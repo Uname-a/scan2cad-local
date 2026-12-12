@@ -19,6 +19,7 @@ import os from 'node:os'
 import { cutAtLimit, fallbackReason, isKeyRefused } from './llm.js'
 import { PATH_KEYS, confineCall, opensSession, pathKeys } from './enginetools.js'
 import { overhangWords } from './profile.js'
+import { elementWords, pairWords } from './angles.js'
 
 const IMAGE_CHAR_COST = 6000
 /** The least one tool answer is given when a turn's room is used up: enough for a refusal or a short answer, and the note saying where the rest is. */
@@ -135,7 +136,7 @@ How to work
 2. Nobody watches live. Where a guide says to ask the person or post in the chat, decide yourself using the guide's stated defaults, record the decision with reverse_note_add (it needs a place: at, a point on the part — the part's middle for a decision about the whole of it), and list it in finish.assumptions. Never wait for an answer. The user's own description of the part, when given, outranks the defaults. Where a decision could fairly go the other way and changes the part — a hole through or blind, a missing side mirrored or left open, a nominal snapped or kept as measured, a round or a sharp edge — also offer it in finish.choices: what you built, the other reading, and the instruction in words that would build the other one, so the person can switch with one click. Up to 6, the ones that matter most.
 3. Gates before the first feature, as the guides say: classify the process and archetype, choose T, write the region inventory, and call reverse_plan_set with archetype, regions and target.
 4. Measure, never guess: every length, radius, angle and position comes from an app answer (fits, sections, reverse_section_fit, scan_heightmap, reverse_body_fillet_read). Coordinates come from answers, never from pictures.
-5. The design loop: build a feature group, tick the plan's regions it built (reverse_plan_tick { region, feature }) and reverse_body_review { tolerance: T } in one batch, then work on its place 1, then review again — until the plan's verdict says met or the budget runs low. Tick as you build, never at the end: a region not ticked keeps the verdict open however good the score. When a review's verdict says met, stop: finish at once, or after one batch of closing checks. A part that meets its target is done — do not refine it further.
+5. The design loop: build a feature group, tick the plan's regions it built (reverse_plan_tick { region, feature }) and reverse_body_review { tolerance: T } in one batch, then work on its place 1, then review again — until the plan's verdict says met or the budget runs low. Tick as you build, never at the end: a region not ticked keeps the verdict open however good the score. When a review's verdict says met, stop: finish at once, or after one batch of closing checks. A part that meets its target is done — do not refine it further. One thing the score cannot see is checked for you: once it reaches the target the app adds its angle check under your review — faces that lean against the scan by more than ±0.5°, a wall not quite upright, a sweep a little askew. Correct those at the feature that makes them, as it says; then the verdict's "met" is the place to stop.
 6. Missed scan data — predict and correct it instead of copying the defect. Scanners miss what they cannot see: inside holes and deep pockets, undersides and contact faces, black or shiny areas, edges at grazing angles; parts may be broken or cut off. So:
    - list what the scan does not show (scan_qa rims and notes, mesh_inspect holes, heightmap nulls, the review's noScan and inferred areas);
    - infer the missing geometry from evidence: the part's own symmetry (element_construct plane-symmetry, mirror), its repeats (scan_pattern), the neighbouring walls and rounds continued, the function and standard nominals (clearance and tap holes, catalogue bores, sheet gauges, draft angles, equal radii);
@@ -806,10 +807,12 @@ export async function primer({ engine, signal, max = PRIMER_CHARS, order = 'guid
  * 65: no region of the plan was ticked until the last turns, so the verdict read "5 regions open" at 99 %; and the
  * one run whose verdict was met (the fulcrum, turn 37) worked 15 turns more. '' below the target.
  */
-export function verdictNote(target) {
+export function verdictNote(target, { anglesOff = 0 } = {}) {
   if (!target || typeof target.met !== 'boolean') return ''
   const got = Number(target.got)
   const want = Number(target.target)
+  // Met by the score and the plan, the angles below asked for (anglesNote): not yet the place to stop.
+  if (target.met && anglesOff > 0) return `\n\nThe plan's verdict is met (${got} % ≥ ${want} %, nothing open): the score and the plan are done. What is left is the angles below — correct them, then review again; finish when the app's angle check passes, or when it says it asks no more.`
   if (target.met)
     return `\n\nThe plan's verdict is met (${got} % ≥ ${want} %, nothing open). Stop here. Leave the final part the only visible body and call finish with status "met" and this review's numbers — next turn, or after one batch of closing checks. Do not go on refining a part that meets its target: each further change risks it, and ${MET_END} turns after a verdict met the app ends the run itself.`
   if (!(got >= want)) return ''
@@ -818,6 +821,64 @@ export function verdictNote(target) {
     return `\n\nThe score meets the plan's target (${got} % ≥ ${want} %). What keeps the verdict open is the plan: ${open.length} region${open.length > 1 ? 's' : ''} not ticked (${open.join(', ')}). Tick each one that is built — reverse_plan_tick { region, feature } — all in one banana_batch with a reverse_body_review after them. Build on only for a region that is truly not built, or that this review's places show off the scan; a region you cannot build better in the turns left stays open, and finish says not_done with it. When the verdict says met, finish.`
   return target.next ? `\n\nThe score meets the plan's target (${got} % ≥ ${want} %); the verdict is still open: ${target.next}\nClose it as rule 12 says — then review again, and when the verdict says met, finish.` : ''
 }
+/** How many times the app's angle check asks the model to correct what it finds; after them it only says what is left. */
+export const ANGLE_ROUNDS = 3
+/** The turns that must be left for it to ask: a correction, a review and a finish want room. */
+export const ANGLE_TURNS = 6
+const ANGLE_FACES = 12
+const ANGLE_PAIRS = 6
+
+/**
+ * The app's angle check (angles.js angleCheck, as pipeline.js anglesMidRun
+ * reads it on the part mid-run) in words for the model, under a review whose
+ * score reaches the plan's target: the faces that lean against the scan by
+ * more than the limit, those of one feature that lean alike as one cause
+ * (sweeps), the pairs off, and how each is corrected. ask: false once the
+ * rounds are used up or the turns too few — what is left, to be named in the
+ * summary, and nothing more to do. '' where nothing is off and nothing was
+ * asked before. The lock-side scale of 11 Dec finished "met" at 99.5 % and
+ * was held at "target reached" by 15 angles the model was never told of.
+ */
+export function anglesNote(a, { round = 1, rounds = ANGLE_ROUNDS, ask = true, asked = round > 0 } = {}) {
+  if (!a) return ''
+  const lim = `±${a.limitDeg}°`
+  const d2 = (x) => Number(Number(x).toFixed(2))
+  if (!(a.off > 0)) return asked ? `\n\nThe app's angle check: every face and pair read is within ${lim} now.` : ''
+  const off = (a.elements ?? []).filter((e) => e.verdict === 'off')
+  const pairs = (a.pairList ?? []).filter((p) => p.verdict === 'off')
+  const counts = [a.faces?.off ? `${a.faces.off} face${a.faces.off === 1 ? '' : 's'} lean${a.faces.off === 1 ? 's' : ''} against the scan` : '', a.pairs?.off ? `${a.pairs.off} pair${a.pairs.off === 1 ? ' is' : 's are'} off` : ''].filter(Boolean).join(' and ')
+  if (!ask) return `\n\nThe app's angle check: ${counts}, by more than ${lim} (${off.slice(0, ANGLE_FACES).map((e) => `${e.id} ${d2(e.tiltDeg)}°`).join(', ')}${off.length > ANGLE_FACES ? ', …' : ''}). It asks no more: leave them, and name them in finish's summary — the app's report will say "target reached" for them, not "done".`
+  const at = (p) => (p ?? []).map((x) => Number(Number(x).toFixed(1))).join(', ')
+  const sign = (x) => (x < 0 ? '−' : '+')
+  const how = (e) => {
+    if (e.kind !== 'plane') return `the scan's round there leans ${d2(e.tiltDeg)}° from its axis`
+    const parts = []
+    if (e.lean && Math.abs(e.lean.deg) >= 0.1) parts.push(`the scan's face looks ${d2(Math.abs(e.lean.deg))}° more toward ${sign(e.lean.deg)}${e.lean.axis} than yours (a lean)`)
+    if (Math.abs(e.turnDeg ?? 0) >= 0.1) parts.push(`${parts.length ? 'and is ' : "the scan's face is "}turned ${d2(Math.abs(e.turnDeg))}° about ${e.lean?.axis ?? 'it'} (its line in the sketch)`)
+    return parts.join(' ') || `${d2(e.tiltDeg)}° off the scan's face`
+  }
+  const swept = new Set((a.sweeps ?? []).flatMap((s) => s.ids))
+  const tilt = new Map(off.map((e) => [e.id, d2(e.tiltDeg)]))
+  const sweeps = (a.sweeps ?? []).map(
+    (s) =>
+      `- ${s.feature}: ${s.ids.length} of its walls lean alike (${s.ids.map((id) => `${id} ${tilt.get(id) ?? '?'}°`).join(', ')}) — the scan's walls there run along [${s.scanDir.join(', ')}], ${d2(s.offDeg)}° off the [${s.partDir.join(', ')}] yours run along. One cause, one change: sweep the feature along the scan's direction (an extrude's \`direction\`, set by reverse_feature_update) or put its sketch on a plane square to it; that brings ${s.mends} of the ${s.ids.length} within ${lim}.`,
+  )
+  const single = off.filter((e) => !swept.has(e.id))
+  const faces = single.slice(0, ANGLE_FACES).map((e) => `- ${elementWords(e)}${e.diameter ? ` Ø${e.diameter}` : ''} at ${at(e.at)}: ${d2(e.tiltDeg)}° — ${how(e)}`)
+  const more = single.length - faces.length
+  const pairLines = pairs.slice(0, ANGLE_PAIRS).map((p) => `- ${pairWords(p)}: ${d2(p.offDeg)}° off on the part${p.scanOffDeg === null || p.scanOffDeg === undefined ? '' : `, ${d2(p.scanOffDeg)}° on the scan`}`)
+  const left = rounds - round
+  return [
+    `\n\nThe app's angle check (round ${round} of ${rounds}) — the one its report makes, each flat face and round face's axis against the scan under it at ${lim}: ${counts}. The score does not show it (a wall 1° off moves 0.03 mm over 2 mm of height), but the report holds the part at "target reached", not "done", until they are within ${lim}.`,
+    sweeps.length ? `Leaning alike:\n${sweeps.join('\n')}` : '',
+    faces.length ? `${sweeps.length ? 'The others, each' : 'Each'} at x, y, z:\n${faces.join('\n')}${more > 0 ? `\n- and ${more} more, smaller` : ''}` : '',
+    pairLines.length ? `Pairs meant parallel or square that the scan does not have so (they follow their faces):\n${pairLines.join('\n')}${pairs.length > pairLines.length ? `\n- and ${pairs.length - pairLines.length} more` : ''}` : '',
+    `Correct each at the feature that makes the face, never by a patch over it: a lean by the sweep's \`direction\`, \`draftDeg\` or a draft; a turn by its line's direction in the sketch; a round's axis by the plane or direction it is cut along. Read the scan's own angle first where the number above is not enough (scan_draft, reverse_section_fit's leanDeg, element_fit on the scan's face). Then one reverse_body_review: the app checks again${left > 0 ? ` (${left} round${left === 1 ? '' : 's'} more)` : ', a last time'}. Keep the score: a correction that costs the review more than it gains is undone (history_undo). A face you cannot bring within ${lim} stays, named in finish's summary.`,
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+}
+
 /** Turns after a verdict met with no finish: the model is told again, then the app ends the run. */
 export const MET_NUDGE = 2
 export const MET_END = 5
@@ -828,7 +889,9 @@ export const stayLeft = (maxSteps) => Math.max(10, Math.ceil(maxSteps / 4))
 /**
  * Run the agent. Returns { finish, steps, usage, error? }.
  * opts: { engine, llm, reviewer?, job: { id, dir, name }, context: string, maxSteps, contextTokens?, signal, log, onEvent,
- *   instruction?, onTurnEnd?(usage), pauseSignal?(), language?, fallback?, fallbackRefused?, overhangs? } — overhangs: the
+ *   instruction?, onTurnEnd?(usage), pauseSignal?(), language?, fallback?, fallbackRefused?, overhangs?, angles?() } — angles:
+ *   the app's angle check on the part as it stands (pipeline.js anglesMidRun), put under the model's reviews once the
+ *   score reaches the target (anglesNote). overhangs: the
  *   scan's (pipeline.js scanFacts), for naming the review's places on them when a finish is sent back. pauseSignal: returns the
  *   signal of a pause asked (jobs.js), which ends a wait to try a call again (AUDIT-2026-11-30 L6). language: the app's, its English name (languageNote). onTurnEnd: awaited after each turn (pipeline.js checkpoints). instruction: a person's change to a finished part (instructionPrompt); no second opinion
  *   and no sending back to close the plan's verdict: the change asked for is the goal, not the score.
@@ -918,6 +981,9 @@ export async function runAgent(opts) {
   let met = null
   // Told under a review what keeps the verdict open (verdictNote): a finish not_done after it is not sent back for it.
   let verdictTold = false
+  // The app's angle check under the model's reviews (opts.angles, anglesNote): the rounds asked, and the checks that could not be made.
+  let anglesAsked = 0
+  let anglesFailed = 0
   // The best closed part a review found so far (keepBest): { withinT, turn, checkpoint, file }, for the pipeline to put
   // back where the run ends on a worse part or none.
   let best = null
@@ -1293,10 +1359,30 @@ export async function runAgent(opts) {
         if (out.places && opts.overhangs?.length) out.content += hide(overhangPlacesNote(overhangPlaces(out.places, opts.overhangs)))
         // The verdict under a review that meets the target: met — stop — or what alone keeps it open.
         if (out.target && !opts.instruction && !out.isError) {
-          const note = verdictNote(out.target)
+          // The app's angle check with it, once the score reaches the target: at the first such review — the base
+          // is built, a lean is cheapest to correct then — and at each whose verdict is met. Asked ANGLE_ROUNDS
+          // times while turns are left to correct in; after that only said.
+          let angled = ''
+          let anglesOff = 0
+          if (opts.angles && anglesFailed < 2 && Number(out.target.got) >= Number(out.target.target) && (anglesAsked === 0 || out.target.met === true)) {
+            const a = await opts.angles().catch((err) => (err.code === 'cancelled' || err.code === 'page_lost' ? Promise.reject(err) : null))
+            if (!a) anglesFailed++
+            else {
+              const ask = a.off > 0 && anglesAsked < ANGLE_ROUNDS && maxSteps - usage.turns >= ANGLE_TURNS
+              if (ask) {
+                anglesAsked++
+                anglesOff = a.off
+                log(`The app's angle check put to the model (round ${anglesAsked} of ${ANGLE_ROUNDS}): ${a.faces?.off ?? 0} faces and ${a.pairs?.off ?? 0} pairs off${a.sweeps?.length ? `, ${a.sweeps.map((s) => `${s.ids.length} walls of ${s.feature} leaning alike`).join(', ')}` : ''}`)
+              } else if (a.off > 0) log(`The app's angle check: ${a.off} still off; the model is not asked again`)
+              angled = anglesNote(a, { round: anglesAsked, ask, asked: anglesAsked > 0 })
+              record({ angles: { turn: usage.turns, off: a.off, faces: a.faces?.off ?? 0, pairs: a.pairs?.off ?? 0, sweeps: a.sweeps ?? [], asked: ask, round: anglesAsked } })
+            }
+          }
+          const note = verdictNote(out.target, { anglesOff }) + angled
           if (note) out.content += hide(note)
-          // Met again by a later review: the turn of the first stands, the numbers are the latest.
-          if (out.target.met === true) met = { turn: met?.turn ?? usage.turns, withinT: Number(out.target.got), T: Number(out.target.tolerance), nudged: met?.nudged ?? false }
+          // Met again by a later review: the turn of the first stands, the numbers are the latest. Not met for the app
+          // while its angle check has a correction asked: the model works on, and nothing ends the run under it.
+          if (out.target.met === true && !anglesOff) met = { turn: met?.turn ?? usage.turns, withinT: Number(out.target.got), T: Number(out.target.tolerance), nudged: met?.nudged ?? false }
           else {
             met = null
             if (note) verdictTold = true

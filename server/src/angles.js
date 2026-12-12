@@ -38,6 +38,8 @@ const MIN_WIDTH = 1
 const MIN_READINGS = 12
 /** Readings that scatter less than this about a plane, mm, all agree on it. */
 const AGREED = 0.015
+/** A round face whose readings' directions from the axis average this long (of 1) is a short arc: under about ±20° of the turn. */
+const SHORT_ARC = 0.98
 /** The most a slope may be in doubt (one standard error, degrees) and still be read. */
 const MAX_SE_DEG = 0.2
 const DEG = 180 / Math.PI
@@ -335,8 +337,29 @@ export function measureElements(elements, readings, { T = 0.1 } = {}) {
         continue
       }
       const [, , , c3, c4] = fit.coef
-      const tilt = Math.atan(Math.hypot(c3, c4)) * DEG
-      const se = Math.sqrt((fit.cov[3][3] + fit.cov[4][4]) / 2) * DEG
+      // The angle between the round face and the scan's surface under it, at its largest over the readings: along the
+      // axis the scan stands c3·cos + c4·sin off per mm at each of them. Round a whole bore that is the axis's own
+      // tilt; on a short arc of a large round — a wall — only the lean across the wall shows in the surface, and a
+      // turn of the axis within the wall moves nothing the scan can tell (an R448 wall 8 mm long read 6.5° off where
+      // the scan leaned 0.8°, the lock-side scale of 11 Dec).
+      let lean = 0
+      let at = null
+      for (const row of rows) {
+        const l = Math.abs(c3 * row[1] + c4 * row[2])
+        if (l > lean) [lean, at] = [l, row]
+      }
+      const tilt = Math.atan(lean) * DEG
+      const [ca, sa] = at ? [at[1], at[2]] : [Math.SQRT1_2, Math.SQRT1_2]
+      const se = Math.sqrt(Math.max(0, ca * ca * fit.cov[3][3] + 2 * ca * sa * fit.cov[3][4] + sa * sa * fit.cov[4][4])) * DEG
+      // The scan's axis: as fitted round most of a turn; on a short arc the part of it the surface shows, across the arc's middle.
+      let [a3, a4] = [c3, c4]
+      const mc = rows.reduce((n, row) => n + row[1], 0) / rows.length
+      const ms = rows.reduce((n, row) => n + row[2], 0) / rows.length
+      const spread = Math.hypot(mc, ms)
+      if (spread > SHORT_ARC) {
+        const along = (c3 * mc + c4 * ms) / spread
+        ;[a3, a4] = [(along * mc) / spread, (along * ms) / spread]
+      }
       if (!(se <= MAX_SE_DEG)) {
         e.unread = 'too short or too little of its round scanned to read its axis'
         continue
@@ -345,7 +368,7 @@ export function measureElements(elements, readings, { T = 0.1 } = {}) {
         e.unread = `the scan round it is not round (rms ${fit.s.toFixed(2)} mm off a cylinder): no axis to read — the deviation shows where it differs`
         continue
       }
-      e.scan = { readings: fit.n, tiltDeg: tilt, seDeg: se, rms: fit.s, dir: unit(add(ax, add(scale(e1, c3), scale(e2, c4)))) }
+      e.scan = { readings: fit.n, tiltDeg: tilt, seDeg: se, rms: fit.s, dir: unit(add(ax, add(scale(e1, a3), scale(e2, a4)))) }
     }
   }
   return elements
@@ -405,12 +428,133 @@ export function pairsOf(elements, { T = 0.1, limit = ANGLE_LIMIT_DEG, window = P
 
 const RANK = { off: 0, look: 1, 'as-scanned': 2, ok: 3 }
 
+/** How far two walls' normals must stand apart to say which way both run, as the length of their cross product (about 3°). */
+const APART = 0.05
+/** A face is a wall of a sweep where its normal is this near square to the sweep's direction (the part's own faces: exact). */
+const WALL = 1e-4
+/** The sweep directions tried for one feature, and the walls two of which seed the scan's direction: a part of hundreds of planes stays quick. */
+const SWEEP_DIRS = 6
+const SWEEP_SEEDS = 40
+const clamp1 = (x) => Math.max(-1, Math.min(1, x))
+/** A direction with its largest component positive: one name for a line's two ways. */
+const upright = (d) => {
+  const k = [0, 1, 2].reduce((m, i) => (Math.abs(d[i]) > Math.abs(d[m]) ? i : m), 0)
+  return d[k] < 0 ? scale(d, -1) : d
+}
+
+/**
+ * How the scan's face under a plane stands off it, split about the part's
+ * axis most nearly in the plane (Z for an upright wall): { axis, leanDeg —
+ * the scan's face tipped toward +axis (negative: toward −axis), turnDeg —
+ * turned about it }. A lean is a wall not upright (a draft, a sweep askew);
+ * a turn is its line in the sketch a little off.
+ */
+export function leanOf(dir, scanDir) {
+  const k = [2, 0, 1].reduce((m, i) => (Math.abs(dir[i]) < Math.abs(dir[m]) - 1e-9 ? i : m), 2)
+  const D = [0, 0, 0]
+  D[k] = 1
+  const flat = (v) => sub(v, scale(D, dot(v, D)))
+  const [p, q] = [flat(dir), flat(scanDir)]
+  return {
+    axis: 'XYZ'[k],
+    leanDeg: (Math.asin(clamp1(dot(scanDir, D))) - Math.asin(clamp1(dot(dir, D)))) * DEG,
+    turnDeg: Math.atan2(dot(D, cross(p, q)), dot(p, q)) * DEG,
+  }
+}
+
+/**
+ * The walls of one feature that lean alike. A feature swept along one
+ * direction (an extrude) has walls that all run along it; where the scan's
+ * faces under them run along another, one cause tilts them all — the
+ * direction the feature is swept along — and one change mends them, where
+ * face by face they read as so many faults. For each feature with three or
+ * more planes read as walls of one sweep, two of them off: { feature, walls,
+ * read, alike (the walls whose scan runs along scanDir, within half the
+ * limit), ids (those of them off), partDir, scanDir, offDeg, mends (of ids,
+ * how many the turned sweep brings within the limit) }. The lock-side scale
+ * of 11 Dec: six outline walls 0.6° to 1° off, all as its extrude turned
+ * 0.85° about X, a lean of 0.03 mm over their height that no score at
+ * ±0.1 mm shows.
+ */
+export function sweepsOf(elements, { limit = ANGLE_LIMIT_DEG } = {}) {
+  const by = new Map()
+  for (const e of elements) {
+    if (e.kind !== 'plane' || e.features?.length !== 1) continue
+    if (!by.has(e.features[0])) by.set(e.features[0], [])
+    by.get(e.features[0]).push(e)
+  }
+  const out = []
+  for (const [feature, planes] of by) {
+    if (planes.filter((e) => e.scan).length < 3) continue
+    // Every direction two of the feature's planes both run along: a block has three, and its walls lean about one.
+    const dirs = []
+    const large = planes.length > SWEEP_SEEDS ? [...planes].sort((x, y) => y.area - x.area).slice(0, SWEEP_SEEDS) : planes
+    for (let i = 0; i < large.length; i++) {
+      for (let j = i + 1; j < large.length; j++) {
+        const c = cross(large[i].dir, large[j].dir)
+        if (len(c) < APART) continue
+        const d = upright(unit(c))
+        if (!dirs.some((x) => dot(x, d) > 1 - 1e-9)) dirs.push(d)
+      }
+    }
+    // Of them — the few with the most walls — the one whose turn mends the most.
+    const swept = dirs
+      .map((d) => ({ d, walls: planes.filter((e) => Math.abs(dot(e.dir, d)) < WALL) }))
+      .filter((x) => x.walls.length >= 3)
+      .sort((x, y) => y.walls.length - x.walls.length)
+      .slice(0, SWEEP_DIRS)
+    let best = null
+    for (const { d, walls } of swept) {
+      const s = sweepAlong(walls, d, limit)
+      if (s && (!best || s.mends > best.mends || (s.mends === best.mends && s.alike > best.alike))) best = s
+    }
+    if (best) out.push({ feature, ...best })
+  }
+  return out.sort((x, y) => y.ids.length - x.ids.length)
+}
+
+/** One sweep's walls (planes running along partDir) against the scan under them: sweepsOf's entry without its feature, or null. */
+function sweepAlong(walls, partDir, limit) {
+  const read = walls.filter((e) => e.scan)
+  if (read.length < 3 || read.filter((e) => e.verdict === 'off').length < 2) return null
+  // The direction the scan's faces under them run along: of every two's, the one most of them agree on — the two
+  // taken from the largest walls, where there are very many.
+  const offIt = (e, d) => Math.abs(Math.asin(clamp1(dot(e.scan.dir, d)))) * DEG
+  const seeds = read.length > SWEEP_SEEDS ? [...read].sort((x, y) => y.area - x.area).slice(0, SWEEP_SEEDS) : read
+  let alike = []
+  for (let i = 0; i < seeds.length; i++) {
+    for (let j = i + 1; j < seeds.length; j++) {
+      const c = cross(seeds[i].scan.dir, seeds[j].scan.dir)
+      if (len(c) < APART) continue
+      const d = unit(c)
+      const a = read.filter((e) => offIt(e, d) <= limit / 2)
+      if (a.length > alike.length) alike = a
+    }
+  }
+  if (alike.length < 3) return null
+  // Fitted over those: partDir + a·u + b·v square to each scan normal.
+  const [u, v] = basisOf(partDir)
+  const fit = leastSquares(
+    alike.map((e) => [dot(e.scan.dir, u), dot(e.scan.dir, v)]),
+    alike.map((e) => -dot(e.scan.dir, partDir)),
+  )
+  if (!fit) return null
+  const scanDir = unit(add(partDir, add(scale(u, fit.coef[0]), scale(v, fit.coef[1]))))
+  const offDeg = Math.acos(clamp1(dot(scanDir, partDir))) * DEG
+  const ids = alike.filter((e) => e.verdict === 'off')
+  if (!(offDeg > limit / 2) || ids.length < 2) return null
+  // Each wall as the turned sweep would leave it: its normal square to scanDir, against the scan's.
+  const mends = ids.filter((e) => Math.acos(clamp1(dot(e.scan.dir, unit(sub(e.dir, scale(scanDir, dot(e.dir, scanDir))))))) * DEG <= limit).length
+  return { walls: walls.length, read: read.length, alike: alike.length, ids: ids.map((e) => e.id), partDir: partDir.map((x) => r3(x, 5)), scanDir: scanDir.map((x) => r3(x, 5)), offDeg: r3(offDeg), mends }
+}
+
 /**
  * The whole check: the elements measured against the readings (when there
  * are any), the pairs, and the verdict. Returns { limitDeg, windowDeg, met,
  * off, faces: { checked, read, ok, off, unread }, pairs: { checked, exact,
- * ok, off, asScanned, look }, elements, pairList } — elements and pairList
- * plain to write, every number rounded, the exact pairs counted but not listed.
+ * ok, off, asScanned, look }, sweeps (sweepsOf), elements, pairList } —
+ * elements and pairList plain to write, every number rounded, the exact pairs
+ * counted but not listed.
  */
 export function angleCheck(elements, readings, { T = 0.1, limit = ANGLE_LIMIT_DEG, listPairs = 40 } = {}) {
   if (readings?.count) measureElements(elements, readings, { T })
@@ -451,7 +595,9 @@ export function angleCheck(elements, readings, { T = 0.1, limit = ANGLE_LIMIT_DE
     at: e.at.map((x) => r3(x, 2)),
     dir: e.dir.map((x) => r3(x, 5)),
     ...(e.radius ? { diameter: r3(2 * e.radius, 3) } : {}),
-    ...(e.scan ? { readings: e.scan.readings, tiltDeg: r3(e.scan.tiltDeg), seDeg: r3(e.scan.seDeg), rms: r3(e.scan.rms, 4) } : { unread: e.unread ?? 'no scan readings' }),
+    ...(e.scan ? { readings: e.scan.readings, tiltDeg: r3(e.scan.tiltDeg), seDeg: r3(e.scan.seDeg), rms: r3(e.scan.rms, 4), scanDir: e.scan.dir.map((x) => r3(x, 5)) } : { unread: e.unread ?? 'no scan readings' }),
+    // Which way a plane's scan stands off it (leanOf), where it is off.
+    ...(e.scan && e.kind === 'plane' && e.verdict === 'off' ? (({ axis, leanDeg, turnDeg }) => ({ lean: { axis, deg: r3(leanDeg, 2) }, turnDeg: r3(turnDeg, 2) }))(leanOf(e.dir, e.scan.dir)) : {}),
     verdict: e.verdict,
   })
   const name = (id) => {
@@ -465,6 +611,7 @@ export function angleCheck(elements, readings, { T = 0.1, limit = ANGLE_LIMIT_DE
     off,
     faces,
     pairs: pairCounts,
+    sweeps: sweepsOf(elements, { limit }),
     elements: elements.map(plainElement).sort((x, y) => RANK[x.verdict] - RANK[y.verdict] || (y.tiltDeg ?? -1) - (x.tiltDeg ?? -1)),
     pairList: listed.map((p) => ({ ...p, a: name(p.a), b: name(p.b), offDeg: r3(p.offDeg), scanOffDeg: p.scanOffDeg === null ? null : r3(p.scanOffDeg), ...(p.offsetMm !== undefined ? { offsetMm: r3(p.offsetMm) } : {}) })),
   }

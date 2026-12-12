@@ -812,3 +812,109 @@ test('the session as it stands, the sections due before the first measurement an
   assert.equal(blind.seen[0][0].content.length, 1)
   assert.doesNotMatch(blind.seen[0][0].content[0].text, /the picture with this message/)
 })
+
+/** An angle check's answer (angles.js angleCheck) with two walls of one sweep off, a face and a round of their own, and a pair. */
+const anglesOff = () => ({
+  limitDeg: 0.5,
+  met: false,
+  off: 5,
+  faces: { checked: 12, read: 10, ok: 6, off: 4, unread: 2 },
+  pairs: { checked: 40, exact: 30, ok: 9, off: 1, asScanned: 0, look: 0 },
+  sweeps: [{ feature: 'Scale blank', walls: 6, read: 5, alike: 4, ids: ['P1', 'P2'], partDir: [0, 0, 1], scanDir: [0, -0.01484, 0.99989], offDeg: 0.853, mends: 2 }],
+  elements: [
+    { id: 'P1', kind: 'plane', features: ['Scale blank'], at: [41.74, -12.08, 1.09], tiltDeg: 0.853, verdict: 'off', lean: { axis: 'Z', deg: -0.85 }, turnDeg: 0.02 },
+    { id: 'P2', kind: 'plane', features: ['Scale blank'], at: [44.32, 14.74, 1.26], tiltDeg: 0.844, verdict: 'off', lean: { axis: 'Z', deg: 0.84 }, turnDeg: -0.03 },
+    { id: 'P7', kind: 'plane', features: ['Tip recess'], at: [-55.41, -10.57, 2.72], tiltDeg: 1.243, verdict: 'off', lean: { axis: 'Z', deg: -0.4 }, turnDeg: 1.18 },
+    { id: 'A3', kind: 'axis', features: ['Pivot seat'], diameter: 9.47, at: [-10.24, 8.27, 2.96], tiltDeg: 0.644, verdict: 'off' },
+    { id: 'P9', kind: 'plane', features: ['Scale blank'], at: [0, 0, 5], tiltDeg: 0.1, verdict: 'ok' },
+  ],
+  pairList: [{ a: { id: 'P7', kind: 'plane', features: ['Tip recess'] }, b: { id: 'P9', kind: 'plane', features: ['Scale blank'] }, relation: 'square', nominal: 90, offDeg: 1.254, scanOffDeg: 0.11, verdict: 'off' }],
+})
+const anglesOk = () => ({ limitDeg: 0.5, met: true, off: 0, faces: { checked: 12, read: 10, ok: 10, off: 0, unread: 2 }, pairs: { checked: 40, exact: 30, ok: 10, off: 0 }, sweeps: [], elements: [], pairList: [] })
+const metTarget = (got = 99.5) => ({ target: 90, got, tolerance: 0.1, met: true, regions: { open: [] } })
+
+test("the app's angle check in words for the model: walls leaning alike as one cause, the rest face by face, the pairs, how to correct", async () => {
+  const { anglesNote, verdictNote, ANGLE_ROUNDS } = await import('../src/agent.js')
+  const note = anglesNote(anglesOff(), { round: 1 })
+  assert.match(note, new RegExp(`^\\n\\nThe app's angle check \\(round 1 of ${ANGLE_ROUNDS}\\)`))
+  assert.match(note, /at ±0\.5°: 4 faces lean against the scan and 1 pair is off\./)
+  assert.match(note, /- Scale blank: 2 of its walls lean alike \(P1 0\.85°, P2 0\.84°\) — the scan's walls there run along \[0, -0\.01484, 0\.99989\], 0\.85° off the \[0, 0, 1\] yours run along\./)
+  assert.match(note, /an extrude's `direction`, set by reverse_feature_update.*brings 2 of the 2 within ±0\.5°/)
+  // The walls of the sweep are not said again face by face; the others are, each with which way the scan stands off it.
+  assert.doesNotMatch(note, /- plane P1 \(Scale blank\) at/)
+  assert.match(note, /- plane P7 \(Tip recess\) at -55\.4, -10\.6, 2\.7: 1\.24° — the scan's face looks 0\.4° more toward −Z than yours \(a lean\) and is turned 1\.18° about Z \(its line in the sketch\)/)
+  assert.match(note, /- axis A3 \(Pivot seat\) Ø9\.47 at -10\.2, 8\.3, 3: 0\.64° — the scan's round there leans 0\.64° from its axis/)
+  assert.match(note, /- plane P7 \(Tip recess\) square to plane P9 \(Scale blank\): 1\.25° off on the part, 0\.11° on the scan/)
+  assert.match(note, /Then one reverse_body_review: the app checks again \(2 rounds more\)/)
+  assert.match(anglesNote(anglesOff(), { round: ANGLE_ROUNDS }), /the app checks again, a last time/)
+  // The rounds used up: what is left, and nothing more asked.
+  const last = anglesNote(anglesOff(), { round: ANGLE_ROUNDS, ask: false })
+  assert.match(last, /4 faces lean against the scan and 1 pair is off, by more than ±0\.5° \(P1 0\.85°, P2 0\.84°, P7 1\.24°, A3 0\.64°\)\. It asks no more: leave them, and name them in finish's summary/)
+  // Nothing off: said only where a correction was asked before.
+  assert.equal(anglesNote(anglesOk(), { round: 0 }), '')
+  assert.match(anglesNote(anglesOk(), { round: 1 }), /every face and pair read is within ±0\.5° now/)
+  assert.equal(anglesNote(null), '')
+  // The verdict met with angles asked for: not the place to stop.
+  const held = verdictNote(metTarget(), { anglesOff: 5 })
+  assert.doesNotMatch(held, /Stop here/)
+  assert.match(held, /The plan's verdict is met \(99\.5 % ≥ 90 %, nothing open\).* What is left is the angles below/)
+})
+
+test('angles off under a verdict met: the model is asked to correct them, the run is not ended under it, and met stands once they pass', async () => {
+  const answers = [anglesOff(), anglesOk()]
+  let asked = 0
+  const angles = async () => answers[Math.min(asked++, answers.length - 1)]
+  const engine = reviewEngine([metTarget(99.5), metTarget(99.4)])
+  const llm = scriptedLlm([reviewCall('r1'), workCall('a'), workCall('b'), workCall('c'), workCall('d'), workCall('e'), workCall('f'), reviewCall('r2'), { calls: [{ id: 'f', name: 'finish', args: { status: 'met', summary: 'mine' } }] }])
+  const logs = []
+  const r = await runAgent({ engine, llm, job: job(), context: 'Part', maxSteps: 30, primer: false, angles, log: (l) => logs.push(l) })
+  const first = toolAnswers(llm.seen[1])[0]
+  assert.match(first, /What is left is the angles below/)
+  assert.match(first, /The app's angle check \(round 1 of 3\)/)
+  assert.doesNotMatch(first, /Stop here/)
+  // Six turns of correcting: no word that the verdict has been met, and the app did not end the run.
+  assert.ok(!saidTo(llm.seen.at(-1)).some((x) => /has been met since/.test(x)))
+  const second = toolAnswers(llm.seen[8]).at(-1)
+  assert.match(second, /The plan's verdict is met \(99\.4 % ≥ 90 %, nothing open\)\. Stop here\./)
+  assert.match(second, /every face and pair read is within ±0\.5° now/)
+  assert.equal(asked, 2)
+  assert.equal(r.finish.summary, 'mine')
+  assert.equal(r.usage.turns, 9)
+  assert.ok(logs.some((l) => /angle check put to the model \(round 1 of 3\): 4 faces and 1 pairs off, 2 walls of Scale blank leaning alike/.test(l)))
+})
+
+test('the angle check asks three times, then only says what is left; before the verdict is met it asks once; none where it cannot be made', async () => {
+  const { ANGLE_ROUNDS } = await import('../src/agent.js')
+  // Off every time: three rounds asked, the fourth review says it asks no more and the verdict's met stands.
+  let asked = 0
+  const engine = reviewEngine([metTarget()])
+  const llm = scriptedLlm([reviewCall('r1'), reviewCall('r2'), reviewCall('r3'), reviewCall('r4'), { calls: [{ id: 'f', name: 'finish', args: { status: 'met', summary: 'angles left: P7' } }] }])
+  const r = await runAgent({ engine, llm, job: job(), context: 'Part', maxSteps: 30, primer: false, angles: async () => (asked++, anglesOff()) })
+  assert.equal(asked, ANGLE_ROUNDS + 1)
+  const answers = toolAnswers(llm.seen[4])
+  assert.match(answers[2], /round 3 of 3.*a last time/s)
+  assert.match(answers[3], /Stop here\..*It asks no more: leave them, and name them in finish's summary/s)
+  assert.equal(r.finish.summary, 'angles left: P7')
+  // The score over the target with regions still open: asked once, as soon as it is — not again until the verdict is met.
+  let early = 0
+  const open = { target: 90, got: 93.8, tolerance: 0.1, met: false, regions: { open: ['Hooks'] }, featurePatches: { overT: 0 }, next: 'not done: 1 region open (Hooks)' }
+  const building = reviewEngine([{ ...open, got: 88 }, open, open, metTarget()])
+  const llm2 = scriptedLlm([reviewCall('r1'), reviewCall('r2'), reviewCall('r3'), reviewCall('r4'), { calls: [{ id: 'f', name: 'finish', args: { status: 'not_done', summary: 'x' } }] }])
+  await runAgent({ engine: building, llm: llm2, job: job(), context: 'Part', maxSteps: 30, primer: false, angles: async () => (early++, anglesOff()) })
+  assert.equal(early, 2, 'not below the target; once while building; again at the verdict met')
+  const built = toolAnswers(llm2.seen[4])
+  assert.doesNotMatch(built[0], /angle check/)
+  assert.match(built[1], /1 region not ticked \(Hooks\).*The app's angle check \(round 1 of 3\)/s)
+  assert.doesNotMatch(built[2], /angle check/)
+  assert.match(built[3], /What is left is the angles below.*round 2 of 3/s)
+  // The check cannot be made (no closed solid, the comparison refused): the verdict speaks alone, and after two tries it is not asked for.
+  let failed = 0
+  const llm3 = scriptedLlm([reviewCall('r1'), reviewCall('r2'), reviewCall('r3'), { calls: [{ id: 'f', name: 'finish', args: { status: 'met', summary: 'y' } }] }])
+  await runAgent({ engine: reviewEngine([metTarget()]), llm: llm3, job: job(), context: 'Part', maxSteps: 30, primer: false, angles: async () => (failed++, null) })
+  assert.equal(failed, 2)
+  assert.match(toolAnswers(llm3.seen[1])[0], /Stop here\./)
+  // Too few turns left to correct in: said, not asked.
+  const llm4 = scriptedLlm([reviewCall('r1'), { calls: [{ id: 'f', name: 'finish', args: { status: 'met', summary: 'z' } }] }])
+  await runAgent({ engine: reviewEngine([metTarget()]), llm: llm4, job: job(), context: 'Part', maxSteps: 5, primer: false, angles: async () => anglesOff() })
+  assert.match(toolAnswers(llm4.seen[1])[0], /Stop here\..*It asks no more/s)
+})

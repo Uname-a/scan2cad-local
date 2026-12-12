@@ -1030,6 +1030,8 @@ ${resumeNote(resume)}` : opening}`
       maxTokens: tokenLimit(s, before),
       // The scan's overhangs, for a finish sent back: the review's worst places on them named (agent.js overhangPlaces).
       overhangs: facts?.overhangs ?? [],
+      // The app's angle check under the model's reviews once the score reaches the target (agent.js anglesNote).
+      angles: () => anglesMidRun({ dir: job.dir, T: tol.T, call, log }),
       language: languageName(languageOf(s)),
       // The part's and its files' names kept out of what the model reads (F9): the job's choice, else the settings'.
       hideNames: job.hideNames ?? s.privacy?.hideNames === true,
@@ -1845,22 +1847,9 @@ export function anglesWords(a) {
  */
 export async function checkAngles({ dir, T, result, tryCall, log = () => {} }) {
   const t0 = Date.now()
-  const r = await tryCall('reverse_body_describe', { edges: false }, { quiet: true })
-  let json = r?.json
-  // A long answer is saved whole beside the part, and the answer says where: read there, then taken away.
-  if (json?.truncated && typeof json.file === 'string' && path.resolve(json.file).startsWith(path.resolve(dir) + path.sep)) {
-    try {
-      json = JSON.parse(fs.readFileSync(json.file, 'utf8'))
-    } catch {
-      json = null
-    }
-    // Its folder too, once empty (AUDIT-2026-11-30 R5).
-    dropWorkFile(r.json.file, dir)
-  }
   // The bodies held against the scan: a replacement piece's whole part, else every closed solid.
   const wanted = new Set(result.broken?.whole ? [result.broken.whole] : (result.bodyCheck ?? []).filter((b) => b.closed && b.solids >= 1).map((b) => b.name))
-  const bodies = (json?.bodies ?? []).filter((b) => wanted.has(b.name))
-  const elements = elementsOf(bodies)
+  const elements = await partElements({ dir, wanted, tryCall })
   if (!elements.length) {
     log('Angle check: no flat face or axis to read')
     return null
@@ -1877,6 +1866,70 @@ export async function checkAngles({ dir, T, result, tryCall, log = () => {} }) {
   const said = a.off ? anglesWords(a) : `all within ±${a.limitDeg}°`
   log(`Angle check: ${a.faces.read} of ${a.faces.checked} planes and axes read against the scan, ${a.pairs.checked - a.pairs.exact} pairs not exactly parallel, square or coaxial; ${said} (${((Date.now() - t0) / 1000).toFixed(1)} s)`)
   return { ...a, elements: a.elements.slice(0, 40), pairList: a.pairList.slice(0, 40) }
+}
+
+/** The planes and axes (angles.js elementsOf) of the bodies named, read from reverse.body.describe. */
+async function partElements({ dir, wanted, tryCall }) {
+  const r = await tryCall('reverse_body_describe', { edges: false }, { quiet: true })
+  let json = r?.json
+  // A long answer is saved whole beside the part, and the answer says where: read there, then taken away.
+  if (json?.truncated && typeof json.file === 'string' && path.resolve(json.file).startsWith(path.resolve(dir) + path.sep)) {
+    try {
+      json = JSON.parse(fs.readFileSync(json.file, 'utf8'))
+    } catch {
+      json = null
+    }
+    // Its folder too, once empty (AUDIT-2026-11-30 R5).
+    dropWorkFile(r.json.file, dir)
+  }
+  return elementsOf((json?.bodies ?? []).filter((b) => wanted.has(b.name)))
+}
+
+/** How long the comparison behind a mid-run angle check may take: past it the run goes on without the check. */
+export const ANGLES_MID_RUN_MS = 2 * 60 * 1000
+
+/**
+ * The angle check on the part as it stands while the model builds it, for the
+ * model (agent.js opts.angles): the visible closed solids compared in
+ * Deviation as the model's own compare_in_deviation does, their part-side
+ * readings written beside the transcript and read as checkAngles reads the
+ * finished part's. The app's report held the lock-side scale of 11 Dec at
+ * "target reached" for 15 angles off that the model never heard of: a wall
+ * leaning 1° moves 0.03 mm over 2 mm, inside any score at ±0.1 mm. Returns
+ * the check (angles.js angleCheck), or null where it could not be made;
+ * nothing is warned of and nothing is written to the result.
+ */
+export async function anglesMidRun({ dir, T, call, log = () => {} }) {
+  const t0 = Date.now()
+  const quiet = async (tool, args, opts) => {
+    try {
+      return await call(tool, args, opts)
+    } catch (err) {
+      if (err.code === 'cancelled' || err.code === 'page_lost') throw err
+      log(`Angle check for the model: ${tool} refused (${err.message})`)
+      return null
+    }
+  }
+  const check = await quiet('reverse_body_check', {})
+  const wanted = new Set((check?.json?.bodies ?? []).filter((b) => b.closed && b.solids >= 1).map((b) => b.name))
+  if (!wanted.size) return null
+  if (!(await quiet('reverse_body_compare_in_deviation', { tolerance: T }, { timeoutMs: ANGLES_MID_RUN_MS }))) return null
+  const file = path.join(dir, 'agent', 'angles-reference.ply')
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  try {
+    if (!(await quiet('deviation_export', { side: 'reference', format: 'ply', path: file })) || !fs.existsSync(file)) return null
+    const elements = await partElements({ dir, wanted, tryCall: quiet })
+    if (!elements.length) return null
+    const a = await angleCheckApart(file, elements, { T, limit: ANGLE_LIMIT_DEG })
+    log(`Angle check for the model: ${a.faces.read} of ${a.faces.checked} planes and axes read, ${a.off ? anglesWords(a) : `all within ±${a.limitDeg}°`} (${((Date.now() - t0) / 1000).toFixed(1)} s)`)
+    return a
+  } catch (err) {
+    if (err.code === 'cancelled' || err.code === 'page_lost') throw err
+    log(`Angle check for the model: not read (${err.message})`)
+    return null
+  } finally {
+    fs.rmSync(file, { force: true })
+  }
 }
 
 /**

@@ -282,3 +282,88 @@ test("the model's best closed part put back where its run ended on none or a wor
     assert.equal(kept.left, false)
   }
 })
+
+test("the angle check mid-run, for the model: the part's closed solids compared, read and checked; null and quiet where it cannot be made", async () => {
+  const [{ anglesMidRun }, fs, path, os] = await Promise.all([import('../src/pipeline.js'), import('node:fs'), import('node:path'), import('node:os')])
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-angles-'))
+  // A 40 × 20 × 5 block whose scan's long walls lean 0.85°, as a sweep turned about X.
+  const th = (0.85 * Math.PI) / 180
+  const walls = [
+    { o: [0, 20, 0], eu: [40, 0, 0], ev: [0, 0, 5], n: [0, 1, 0], ns: [0, Math.cos(th), Math.sin(th)] },
+    { o: [0, 0, 0], eu: [40, 0, 0], ev: [0, 0, 5], n: [0, -1, 0], ns: [0, -Math.cos(th), -Math.sin(th)] },
+    { o: [40, 0, 0], eu: [0, 20, 0], ev: [0, 0, 5], n: [1, 0, 0] },
+    { o: [0, 0, 0], eu: [0, 20, 0], ev: [0, 0, 5], n: [-1, 0, 0] },
+    { o: [0, 0, 5], eu: [40, 0, 0], ev: [0, 20, 0], n: [0, 0, 1] },
+    { o: [0, 0, 0], eu: [40, 0, 0], ev: [0, 20, 0], n: [0, 0, -1] },
+  ]
+  const mid = (w) => w.o.map((x, k) => x + w.eu[k] / 2 + w.ev[k] / 2)
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+  const writePly = (file) => {
+    const pts = []
+    for (const w of walls) {
+      const c = mid(w)
+      for (let i = 0; i < 24; i++) {
+        for (let j = 0; j < 12; j++) {
+          const p = w.o.map((x, k) => x + ((i + 0.5) / 24) * w.eu[k] + ((j + 0.5) / 12) * w.ev[k])
+          pts.push([...p, dot(p.map((x, k) => x - c[k]), w.ns ?? w.n)])
+        }
+      }
+    }
+    const head = Buffer.from(`ply\nformat binary_little_endian 1.0\nelement vertex ${pts.length}\nproperty float x\nproperty float y\nproperty float z\nproperty float deviation\nproperty uchar measured\nend_header\n`, 'latin1')
+    const body = Buffer.alloc(pts.length * 17)
+    pts.forEach((p, i) => {
+      p.forEach((x, k) => body.writeFloatLE(x, i * 17 + 4 * k))
+      body.writeUInt8(1, i * 17 + 16)
+    })
+    fs.writeFileSync(file, Buffer.concat([head, body]))
+  }
+  const faceList = walls.map((w, index) => ({ index, kind: 'plane', area: Math.hypot(...w.eu) * Math.hypot(...w.ev), centroid: mid(w), normal: w.n, madeBy: { name: 'Blank' } }))
+  const answer = (json) => ({ text: JSON.stringify(json), json, images: [] })
+  const engine = (over = {}) => {
+    const calls = []
+    const call = async (tool, args) => {
+      calls.push(tool)
+      if (over[tool]) return over[tool](args)
+      if (tool === 'reverse_body_check') return answer({ bodies: [{ name: 'Part', closed: true, solids: 1 }, { name: 'Sheet', closed: false, solids: 0 }] })
+      if (tool === 'reverse_body_compare_in_deviation') return answer({ reference: 'Bodies' })
+      if (tool === 'deviation_export') return (writePly(args.path), answer({ readings: 1 }))
+      if (tool === 'reverse_body_describe') return answer({ bodies: [{ name: 'Part', faceList }, { name: 'Sheet', faceList: [{ index: 0, kind: 'plane', area: 50, centroid: [0, 0, 9], normal: [0, 0, 1] }] }] })
+      throw new Error(`unexpected ${tool}`)
+    }
+    return { call, calls }
+  }
+  try {
+    const logs = []
+    const e = engine()
+    const a = await anglesMidRun({ dir, T: 0.1, call: e.call, log: (l) => logs.push(l) })
+    assert.deepEqual(e.calls, ['reverse_body_check', 'reverse_body_compare_in_deviation', 'deviation_export', 'reverse_body_describe'])
+    assert.deepEqual({ off: a.off, faces: a.faces.off, checked: a.faces.checked }, { off: 2, faces: 2, checked: 6 })
+    assert.deepEqual({ feature: a.sweeps[0].feature, ids: a.sweeps[0].ids.length, mends: a.sweeps[0].mends }, { feature: 'Blank', ids: 2, mends: 2 })
+    assert.ok(Math.abs(a.sweeps[0].offDeg - 0.85) < 0.01)
+    assert.ok(logs.some((l) => /Angle check for the model: 6 of 6 planes and axes read, 2 faces tilted against the scan off by more than ±0\.5°/.test(l)), logs.join('\n'))
+    // Its readings are not left beside the transcript.
+    assert.deepEqual(fs.readdirSync(path.join(dir, 'agent')), [])
+    // No closed solid: nothing compared.
+    const none = engine({ reverse_body_check: () => answer({ bodies: [{ name: 'Sheet', closed: false, solids: 0 }] }) })
+    assert.equal(await anglesMidRun({ dir, T: 0.1, call: none.call }), null)
+    assert.deepEqual(none.calls, ['reverse_body_check'])
+    // The comparison refused: null, said in the log, nothing thrown.
+    const refused = engine({
+      reverse_body_compare_in_deviation: () => {
+        throw Object.assign(new Error('took too long'), { code: 'timeout' })
+      },
+    })
+    const said = []
+    assert.equal(await anglesMidRun({ dir, T: 0.1, call: refused.call, log: (l) => said.push(l) }), null)
+    assert.match(said[0], /reverse_body_compare_in_deviation refused \(took too long\)/)
+    // A cancel is a cancel.
+    const stopped = engine({
+      reverse_body_check: () => {
+        throw Object.assign(new Error('cancelled'), { code: 'cancelled' })
+      },
+    })
+    await assert.rejects(anglesMidRun({ dir, T: 0.1, call: stopped.call }), { code: 'cancelled' })
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})

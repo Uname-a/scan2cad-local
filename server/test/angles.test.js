@@ -4,7 +4,7 @@
 // meant parallel, square, 45° or coaxial, at ±0.5°.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { angleCheck, elementsOf, leastSquares, pairWords } from '../src/angles.js'
+import { angleCheck, elementsOf, leanOf, leastSquares, pairWords } from '../src/angles.js'
 import { bandShares } from '../src/scanwork.js'
 import { anglesWords } from '../src/pipeline.js'
 
@@ -302,4 +302,63 @@ test("a narrow face the scan agrees with is not tilted by the readings on its ed
   assert.ok(read(small).tiltDeg < 0.7, `${read(small).tiltDeg}`)
   // The same answer every time.
   assert.equal(read([...face, ...edges(500)]).tiltDeg, read([...face, ...edges(500)]).tiltDeg)
+})
+
+test("a short arc of a large round — a wall: the lean the scan's surface shows, not a turn of its axis within the wall", () => {
+  // An R448 wall 8 mm long and 2 mm high (the lock-side scale of 11 Dec, read 6.5° off): the scan's leans 0.8°, and its
+  // axis is turned 6° within the wall as well, which moves the surface by microns.
+  const lean = 0.8 * RAD
+  const twist = 6 * RAD
+  const as = unit([-Math.sin(twist), Math.sin(lean), Math.cos(lean) * Math.cos(twist)])
+  const bodies = [{ name: 'Solid 1', faceList: [face(0, 'cylinder', 16, [0, 448, 1], [0, 0, 1], { center: [0, 0, 0], radius: 448, side: 'boss' })] }]
+  const samples = cylinderSamples({ c: [0, 0, 0], a: [0, 0, 1], R: 448, t0: 0, t1: 2, from: -0.5, to: 0.5, as, nt: 12, na: 40 })
+  const wall = angleCheck(elementsOf(bodies), readingsOf(samples), { T: 0.1 }).elements[0]
+  assert.ok(wall.tiltDeg > 0.7 && wall.tiltDeg < 0.95, `read ${wall.tiltDeg}°`)
+  assert.equal(wall.verdict, 'off')
+  // Its axis as the surface shows it: leaned across the wall, not turned within it.
+  assert.ok(Math.acos(wall.scanDir[2]) / RAD < 1, `${wall.scanDir}`)
+  // A whole bore's axis is read as before: its tilt, whichever way it goes.
+  const bore = [{ name: 'Solid 1', faceList: [face(0, 'cylinder', 300, [10, 10, 5], [0, 0, 1], { center: [10, 10, 5], radius: 5, side: 'bore' })] }]
+  const tilted = unit([Math.sin(0.7 * RAD) * Math.SQRT1_2, Math.sin(0.7 * RAD) * Math.SQRT1_2, Math.cos(0.7 * RAD)])
+  const round = angleCheck(elementsOf(bore), readingsOf(cylinderSamples({ c: [10, 10, 5], a: [0, 0, 1], R: 5, t0: -5, t1: 5, as: tilted, bore: true })), { T: 0.1 }).elements[0]
+  assert.ok(Math.abs(round.tiltDeg - 0.7) < 0.02, `read ${round.tiltDeg}°`)
+})
+
+test('walls of one feature that lean alike: one sweep askew, its direction on the part and on the scan; each face split into lean and turn', () => {
+  // A 40 × 20 × 5 block; the scan's long walls lean 0.85° as the block swept along a direction turned about X, its ends and caps as built.
+  const th = 0.85 * RAD
+  const by = 'Scale blank'
+  const walls = [
+    { o: [0, 20, 0], eu: [40, 0, 0], ev: [0, 0, 5], n: [0, 1, 0], ns: [0, Math.cos(th), Math.sin(th)] },
+    { o: [0, 0, 0], eu: [40, 0, 0], ev: [0, 0, 5], n: [0, -1, 0], ns: [0, -Math.cos(th), -Math.sin(th)] },
+    { o: [40, 0, 0], eu: [0, 20, 0], ev: [0, 0, 5], n: [1, 0, 0] },
+    { o: [0, 0, 0], eu: [0, 20, 0], ev: [0, 0, 5], n: [-1, 0, 0] },
+    { o: [0, 0, 5], eu: [40, 0, 0], ev: [0, 20, 0], n: [0, 0, 1] },
+    { o: [0, 0, 0], eu: [40, 0, 0], ev: [0, 20, 0], n: [0, 0, -1] },
+  ]
+  const mid = (w) => w.o.map((x, k) => x + w.eu[k] / 2 + w.ev[k] / 2)
+  const bodies = [{ name: 'Solid 1', faceList: walls.map((w, i) => face(i, 'plane', Math.hypot(...w.eu) * Math.hypot(...w.ev), mid(w), w.n, { by })) }]
+  const samples = walls.flatMap((w) => planeSamples({ ...w, ns: w.ns ?? w.n, q0: mid(w) }))
+  const a = angleCheck(elementsOf(bodies), readingsOf(samples), { T: 0.1 })
+  assert.equal(a.faces.off, 2)
+  assert.equal(a.sweeps.length, 1)
+  const s = a.sweeps[0]
+  assert.deepEqual({ feature: s.feature, walls: s.walls, read: s.read, alike: s.alike, ids: s.ids.length, mends: s.mends, partDir: s.partDir }, { feature: by, walls: 4, read: 4, alike: 4, ids: 2, mends: 2, partDir: [0, 0, 1] })
+  assert.ok(Math.abs(s.offDeg - 0.85) < 0.01, `${s.offDeg}`)
+  assert.ok(Math.abs(s.scanDir[1] + Math.sin(th)) < 1e-4 && Math.abs(s.scanDir[0]) < 1e-4, `${s.scanDir}`)
+  // The two that lean: about Z, the axis in the wall; one toward +Z, one toward −Z, neither turned.
+  const off = a.elements.filter((e) => e.verdict === 'off')
+  assert.deepEqual(off.map((e) => e.lean.axis), ['Z', 'Z'])
+  assert.deepEqual(off.map((e) => Math.abs(e.lean.deg)), [0.85, 0.85])
+  assert.equal(off[0].lean.deg + off[1].lean.deg, 0)
+  assert.ok(off.every((e) => Math.abs(e.turnDeg) < 0.01))
+  // A wall whose line is a little off in the sketch is turned, not leaned.
+  const turned = leanOf([0.6, -0.8, 0], unit([0.6 * Math.cos(0.3 * RAD) + 0.8 * Math.sin(0.3 * RAD), -0.8 * Math.cos(0.3 * RAD) + 0.6 * Math.sin(0.3 * RAD), 0]))
+  assert.equal(turned.axis, 'Z')
+  assert.ok(Math.abs(turned.turnDeg - 0.3) < 1e-6 && Math.abs(turned.leanDeg) < 1e-9, JSON.stringify(turned))
+  // Walls that lean each its own way are no sweep: said face by face.
+  const own = walls.map((w, i) => (i === 1 ? { ...w, ns: [0, -Math.cos(th), Math.sin(th)] } : w))
+  const b = angleCheck(elementsOf(bodies), readingsOf(own.flatMap((w) => planeSamples({ ...w, ns: w.ns ?? w.n, q0: mid(w) }))), { T: 0.1 })
+  assert.equal(b.faces.off, 2)
+  assert.deepEqual(b.sweeps, [])
 })

@@ -123,7 +123,7 @@ test('writing outside the job folder is refused, on every platform; inside it is
 
 /** The calls the model's tools sent, without the review the agent runs itself at the end. */
 /** The primer's reads (agent.js primer): the app's own, before the model's first turn. */
-const primed = (c) => (c.name === 'guide_read' && Array.isArray(c.args?.topic)) || (c.name === 'reverse_feature_schema' && c.args?.kind && !c.args.field)
+const primed = (c) => (c.name === 'guide_read' && Array.isArray(c.args?.topic)) || (c.name === 'view_render' && c.args?.views?.length === 6 && c.args.show?.elements === false)
 const sent = (engine) => engine.calls.filter((c) => !primed(c)).map((c) => c.name).filter((n) => n !== 'reverse_body_review')
 
 test('the engine batch named through banana is checked call by call: no reserved tool, no path outside, at any depth', async () => {
@@ -583,10 +583,10 @@ test('the guides and the core schemas are read for the model into its opening, k
   const llm = scriptedLlm([{ calls: [{ id: 'f', name: 'finish', args: { status: 'met', summary: 's' } }] }])
   await runAgent({ engine, llm, job: job(), context: 'Part', maxSteps: 10 })
   const opening = llm.seen[0][0].content[0].text
-  assert.match(opening, /^Part\n\n---\nRead for you before your first turn/)
+  assert.match(opening, /^Part\n\n---\nRead and asked for you before your first turn/)
   // In order: both guides, the building section (not the lettering one), the tools, the feature kinds.
   const at = (re) => opening.search(re)
-  const order = [/guide_read \{ topic: "model" \}:/, /guide_read \{ topic: "scan-to-cad" \}:/, /guide_read \{ topic: "model", section: "2\. Building" \}:/, /banana_tools \{ names: \["reverse_plan_set", "reverse_body_review", "reverse_feature_add"\] \}/, /reverse_feature_schema \{ kind: "sketch" \}:\n\{"kind":"sketch"\}/]
+  const order = [/guide_read \{ topic: "model" \}:/, /guide_read \{ topic: "scan-to-cad" \}:/, /guide_read \{ topic: "model", section: "2\. Building" \}:/, /banana_tools \{ names: \["reverse_plan_set", "reverse_body_review", "reverse_feature_add", "reverse_feature_schema"/, /reverse_feature_schema \{ kind: "sketch" \}:\n\{"kind":"sketch"\}/]
   for (const re of order) assert.ok(at(re) > 0, String(re))
   assert.deepEqual(order.map(at), order.map(at).toSorted((x, y) => x - y))
   assert.doesNotMatch(opening, /section: "9\. Lettering" \}:/, 'a section for later is left for its moment')
@@ -610,7 +610,7 @@ test('a small context: the model guide, its building section and the tools first
   const opening = llm.seen[0][0].content[0].text
   assert.match(opening, /guide_read \{ topic: "model" \}:/)
   assert.match(opening, /section: "2\. Building"/)
-  assert.match(opening, /banana_tools \{ names: \["reverse_plan_set", "reverse_body_review", "reverse_feature_add"\] \}/)
+  assert.match(opening, /banana_tools \{ names: \["reverse_plan_set", "reverse_body_review", "reverse_feature_add", "reverse_feature_schema"/)
   assert.doesNotMatch(opening, /topic: "scan-to-cad"/, 'the long guide left for the model to read')
   assert.ok(opening.length < 0.6 * 130000 + 200)
 })
@@ -627,7 +627,7 @@ test('a small context hands over: the guides read for it leave the opening, the 
     vision: true,
     async chat(req) {
       const last = JSON.stringify(req.messages.at(-1))
-      asked.push({ handover: last.includes('Write a handover for yourself'), carry: last.includes('go with the reset'), primed: JSON.stringify(req.messages[0]).includes('Read for you before your first turn'), system: req.system })
+      asked.push({ handover: last.includes('Write a handover for yourself'), carry: last.includes('go with the reset'), primed: JSON.stringify(req.messages[0]).includes('Read and asked for you before your first turn'), system: req.system })
       if (asked.at(-1).handover) return { text: 'HANDOVER: the plan is set.', toolCalls: [], usage: { input: 1, output: 1 } }
       const n = asked.filter((x) => !x.handover).length
       return n < 8 ? { text: '', toolCalls: [{ id: `q${n}`, name: 'banana', args: { tool: 'scan_qa', arguments: {} } }], usage: { input: 1, output: 1 } } : { text: '', toolCalls: [{ id: 'f', name: 'finish', args: { status: 'not_done', summary: 's' } }], usage: { input: 1, output: 1 } }
@@ -670,4 +670,138 @@ test('the best closed part a review scores is kept: an open one or another toler
   const j = job()
   const r = await runAgent({ engine, llm, job: j, context: 'Part', maxSteps: 20, primer: false })
   assert.deepEqual(r.best, { withinT: 85, T: 0.1, turn: 3, checkpoint: 'c2', file: path.join(j.dir, 'best-part.bananascan') })
+})
+
+/** An engine whose reviews answer the targets given, in order (the last again after them). */
+function reviewEngine(targets) {
+  const engine = fakeEngine()
+  const base = engine.call
+  let at = -1
+  engine.call = async (name, args) => {
+    if (name === 'reverse_body_review') {
+      at = Math.min(at + 1, targets.length - 1)
+      const target = targets[at]
+      const json = { tolerance: 0.1, score: { withinT: target.got }, target }
+      return { text: JSON.stringify(json), json, images: [] }
+    }
+    if (name === 'reverse_body_check') return { text: '{}', json: { bodies: [{ closed: true, solids: 1 }] }, images: [] }
+    return base(name, args)
+  }
+  return engine
+}
+const reviewCall = (id) => ({ calls: [{ id, name: 'banana', args: { tool: 'reverse_body_review', arguments: {} } }] })
+const workCall = (id) => ({ calls: [{ id, name: 'banana', args: { tool: 'scan_qa', arguments: {} } }] })
+const toolAnswers = (messages) => messages.filter((m) => m.role === 'tool').flatMap((m) => m.results.map((x) => x.content))
+const saidTo = (messages) => messages.filter((m) => m.role === 'user').map((m) => m.content?.[0]?.text ?? '')
+
+test('under a review at or over the target: met — stop; regions not ticked — tick them; else what keeps it open; nothing below it', async () => {
+  const { verdictNote, MET_END } = await import('../src/agent.js')
+  assert.equal(verdictNote(null), '')
+  assert.equal(verdictNote({ target: 90, got: 88.9, met: false, regions: { open: ['Hooks'] }, next: 'not done: 88.9 % of 90' }), '', 'below the target the review speaks for itself')
+  const met = verdictNote({ target: 90, got: 98.4, met: true, regions: { open: [] } })
+  assert.match(met, /The plan's verdict is met \(98\.4 % ≥ 90 %, nothing open\)\. Stop here\./)
+  assert.match(met, new RegExp(`${MET_END} turns after a verdict met the app ends the run itself`))
+  const open = verdictNote({ target: 90, got: 99, met: false, regions: { open: ['Outline and plate', 'Left underside cove'] }, featurePatches: { overT: 0 }, next: 'not done: 2 regions open' })
+  assert.match(open, /The score meets the plan's target \(99 % ≥ 90 %\)\. What keeps the verdict open is the plan: 2 regions not ticked \(Outline and plate, Left underside cove\)\./)
+  assert.match(open, /reverse_plan_tick \{ region, feature \}/)
+  const patch = verdictNote({ target: 90, got: 95.7, met: false, regions: { open: ['Hooks'] }, featurePatches: { overT: 2 }, next: 'not done: 2 feature patches over T' })
+  assert.match(patch, /the verdict is still open: not done: 2 feature patches over T\nClose it as rule 12 says/)
+})
+
+test('the verdict met: the model is told under the review, told again two turns on, and the app ends the run five turns on', async () => {
+  const engine = reviewEngine([{ target: 90, got: 98.4, tolerance: 0.1, met: true, regions: { open: [] } }])
+  const llm = scriptedLlm([reviewCall('r'), workCall('a'), workCall('b'), workCall('c'), workCall('d'), workCall('e'), workCall('f'), workCall('g')])
+  const logs = []
+  const r = await runAgent({ engine, llm, job: job(), context: 'Part', maxSteps: 30, primer: false, log: (l) => logs.push(l) })
+  assert.match(toolAnswers(llm.seen[1])[0], /The plan's verdict is met \(98\.4 % ≥ 90 %, nothing open\)\. Stop here\./)
+  assert.equal(r.usage.turns, 6, 'the review and five turns after it')
+  assert.deepEqual({ status: r.finish.status, withinT: r.finish.withinT, tolerance: r.finish.tolerance, byApp: r.finish.byApp }, { status: 'met', withinT: 98.4, tolerance: 0.1, byApp: true })
+  assert.match(r.finish.summary, /met at turn 1: 98\.4 % .* went on for 5 turns without calling finish/)
+  const told = saidTo(llm.seen.at(-1)).filter((x) => /has been met since turn 1/.test(x))
+  assert.equal(told.length, 1, 'told once, two turns on')
+  assert.match(told[0], /Call finish now.* 3 turns from now the app ends the run itself/)
+  assert.ok(logs.some((l) => /the run ends here/.test(l)))
+})
+
+test('the verdict met and the model finishes: its own finish, no word from the app; a later review not met takes the stop back', async () => {
+  const engine = reviewEngine([{ target: 90, got: 98.4, tolerance: 0.1, met: true, regions: { open: [] } }])
+  const llm = scriptedLlm([reviewCall('r'), { calls: [{ id: 'f', name: 'finish', args: { status: 'met', summary: 'mine' } }] }])
+  const r = await runAgent({ engine, llm, job: job(), context: 'Part', maxSteps: 30, primer: false })
+  assert.equal(r.finish.summary, 'mine')
+  assert.equal(r.finish.byApp, undefined)
+  assert.equal(r.usage.turns, 2)
+  // Met, then a change that opened it again: the run goes on past five turns.
+  const again = reviewEngine([
+    { target: 90, got: 98.4, tolerance: 0.1, met: true, regions: { open: [] } },
+    { target: 90, got: 97, tolerance: 0.1, met: false, regions: { open: ['Hooks'] }, featurePatches: { overT: 0 }, next: 'not done: 1 region open (Hooks)' },
+  ])
+  const llm2 = scriptedLlm([reviewCall('r1'), reviewCall('r2'), workCall('a'), workCall('b'), workCall('c'), workCall('d'), workCall('e'), workCall('g'), { calls: [{ id: 'f', name: 'finish', args: { status: 'not_done', summary: 'hooks open' } }] }])
+  const r2 = await runAgent({ engine: again, llm: llm2, job: job(), context: 'Part', maxSteps: 30, primer: false })
+  assert.equal(r2.finish.summary, 'hooks open')
+  assert.equal(r2.usage.turns, 9)
+  // Told under its review what keeps the verdict open, its finish not_done is not sent back for that.
+  assert.ok(!saidTo(llm2.seen.at(-1)).some((x) => /verdict is still open/.test(x)))
+  assert.match(toolAnswers(llm2.seen[2])[1], /1 region not ticked \(Hooks\)/)
+})
+
+test('a finish sent back and answered with words alone stands; its tool answer says it ended nothing', async () => {
+  const engine = fakeEngine()
+  const base = engine.call
+  engine.call = async (name, args) =>
+    name === 'reverse_body_review' && args?.places === 6
+      ? { text: '', images: [], json: { target: { target: 90, got: 98.8, met: false, next: 'not done: 1 region open (End hooks)' } } }
+      : base(name, args)
+  const llm = scriptedLlm([
+    { calls: [{ id: 'f1', name: 'finish', args: { status: 'not_done', summary: 'hooks unresolved' } }] },
+    { text: 'The run has already been finalized as not_done.' },
+    { text: 'Still finalized.' },
+  ])
+  const logs = []
+  const r = await runAgent({ engine, llm, job: job(), context: 'Part', maxSteps: 20, primer: false, log: (l) => logs.push(l) })
+  assert.equal(r.finish.summary, 'hooks unresolved')
+  assert.equal(r.usage.turns, 2, 'the turn of words ends the run: none spent telling it nobody reads the chat')
+  assert.match(toolAnswers(llm.seen[1])[0], /^Not accepted yet: the app sent this finish back/)
+  assert.ok(logs.some((l) => /its finish stands/.test(l)))
+  // Sent back, then at work again: a later turn of words alone is not that finish standing.
+  const llm2 = scriptedLlm([
+    { calls: [{ id: 'f1', name: 'finish', args: { status: 'not_done', summary: 'first' } }] },
+    workCall('a'),
+    { text: 'Thinking aloud.' },
+    { calls: [{ id: 'f2', name: 'finish', args: { status: 'not_done', summary: 'second' } }] },
+  ])
+  const r2 = await runAgent({ engine, llm: llm2, job: job(), context: 'Part', maxSteps: 20, primer: false })
+  assert.equal(r2.finish.summary, 'second')
+  assert.equal(r2.usage.turns, 4)
+})
+
+test('the session as it stands, the sections due before the first measurement and feature, and six views go in the opening', async () => {
+  const engine = guideEngine()
+  for (const n of ['bananascan_status', 'session_state']) engine.tools.set(n, { name: n, description: `${n}.`, inputSchema: { type: 'object' } })
+  const base = engine.call
+  engine.call = async (name, args) => {
+    if (name === 'bananascan_status') return { text: '{"connected":true}', json: { connected: true }, images: [] }
+    if (name === 'session_state') return { text: '{"scan":{"fileName":"part.stl"}}', json: {}, images: [] }
+    if (name === 'guide_read' && [args.topic].flat()[0] === 'scan-to-cad' && !args.section) {
+      const o = { guides: [{ topic: 'scan-to-cad', text: 's'.repeat(59000), later: [{ section: '3. Measuring', when: 'before the first measurement for a feature — a fit, a section read, a height map' }] }] }
+      return { text: JSON.stringify(o), json: o, images: [] }
+    }
+    return base(name, args)
+  }
+  const llm = scriptedLlm([{ calls: [{ id: 'f', name: 'finish', args: { status: 'met', summary: 's' } }] }])
+  const j = job()
+  await runAgent({ engine, llm, job: j, context: 'Part', maxSteps: 10 })
+  const [text, image] = llm.seen[0][0].content
+  assert.match(text.text, /bananascan_status \{\}, as it answers now:\n\{"connected":true\}/)
+  assert.match(text.text, /session_state \{\}, as it answers now:\n\{"scan":\{"fileName":"part\.stl"\}\}/)
+  assert.match(text.text, /guide_read \{ topic: "scan-to-cad", section: "3\. Measuring" \}:/)
+  assert.match(text.text, /guide_read \{ topic: "model", section: "2\. Building" \}:/)
+  assert.match(text.text, /reverse_feature_schema \{ kind: "sketch", field: "sketch\.fit" \}:/)
+  assert.match(text.text, /view_render \{ views: \["iso","top","bottom","front","rear","left"\] \}: the picture with this message/)
+  assert.deepEqual(image, { type: 'image', mime: 'image/png', data: 'AAAA' })
+  assert.ok(fs.existsSync(path.join(j.dir, 'agent', 'view-opening.png')))
+  // A model that does not see gets no picture.
+  const blind = scriptedLlm([{ calls: [{ id: 'f', name: 'finish', args: { status: 'met', summary: 's' } }] }], { vision: false })
+  await runAgent({ engine, llm: blind, job: job(), context: 'Part', maxSteps: 10 })
+  assert.equal(blind.seen[0][0].content.length, 1)
+  assert.doesNotMatch(blind.seen[0][0].content[0].text, /the picture with this message/)
 })

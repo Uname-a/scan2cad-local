@@ -131,11 +131,11 @@ You drive Banana Scan, a scan-measuring and reverse-engineering app, through too
 The scan is already open, checked (scan_qa, mesh_inspect), cleaned of specks and small holes where safe, and roughly aligned (align_auto). The first message gives those results.
 
 How to work
-1. ${primed === 'read' ? 'The app\'s guides were read for you at the run\'s start, in your first context (your handover says what you took from them): read a guide\'s section again (guide_read with topic and section) where you need its words, and its named sections when the moment comes; look tools up with banana_tools.' : primed ? 'The app\'s guides, read for you, are in the opening message (guide_read { topic: ["model", "scan-to-cad"] } as it answers), with the input schemas of the tools every run uses: do not read them again; read the guides\' named sections when the moment comes (guide_read with topic and section), and look up other tools with banana_tools.' : 'First read the app\'s guides — banana { tool: "guide_read", arguments: { topic: ["model", "scan-to-cad"] } } — and read their named sections when the moment comes (guide_read with topic and section).'} They were written for an agent like you; follow them, with the differences below.
-2. Nobody watches live. Where a guide says to ask the person or post in the chat, decide yourself using the guide's stated defaults, record the decision with reverse_note_add, and list it in finish.assumptions. Never wait for an answer. The user's own description of the part, when given, outranks the defaults. Where a decision could fairly go the other way and changes the part — a hole through or blind, a missing side mirrored or left open, a nominal snapped or kept as measured, a round or a sharp edge — also offer it in finish.choices: what you built, the other reading, and the instruction in words that would build the other one, so the person can switch with one click. Up to 6, the ones that matter most.
+1. ${primed === 'read' ? 'The app\'s guides were read for you at the run\'s start, in your first context (your handover says what you took from them): read a guide\'s section again (guide_read with topic and section) where you need its words, and its named sections when the moment comes; look tools up with banana_tools.' : primed ? 'The app\'s guides, read for you, are in the opening message (guide_read as it answers, with the sections due before the first measurement and the first feature), with bananascan_status and session_state as they answer now, a picture of the scan from six sides where you see pictures, and the input schemas of the tools every run uses: do not read or ask for them again — start with the measurements. Read the guides\' other named sections when the moment comes (guide_read with topic and section), and look up other tools with banana_tools.' : 'First read the app\'s guides — banana { tool: "guide_read", arguments: { topic: ["model", "scan-to-cad"] } } — and read their named sections when the moment comes (guide_read with topic and section).'} They were written for an agent like you; follow them, with the differences below.
+2. Nobody watches live. Where a guide says to ask the person or post in the chat, decide yourself using the guide's stated defaults, record the decision with reverse_note_add (it needs a place: at, a point on the part — the part's middle for a decision about the whole of it), and list it in finish.assumptions. Never wait for an answer. The user's own description of the part, when given, outranks the defaults. Where a decision could fairly go the other way and changes the part — a hole through or blind, a missing side mirrored or left open, a nominal snapped or kept as measured, a round or a sharp edge — also offer it in finish.choices: what you built, the other reading, and the instruction in words that would build the other one, so the person can switch with one click. Up to 6, the ones that matter most.
 3. Gates before the first feature, as the guides say: classify the process and archetype, choose T, write the region inventory, and call reverse_plan_set with archetype, regions and target.
 4. Measure, never guess: every length, radius, angle and position comes from an app answer (fits, sections, reverse_section_fit, scan_heightmap, reverse_body_fillet_read). Coordinates come from answers, never from pictures.
-5. The design loop: build a feature group, then reverse_body_review { tolerance: T }, then work on its place 1, then review again — until the plan's verdict says met or the budget runs low.
+5. The design loop: build a feature group, tick the plan's regions it built (reverse_plan_tick { region, feature }) and reverse_body_review { tolerance: T } in one batch, then work on its place 1, then review again — until the plan's verdict says met or the budget runs low. Tick as you build, never at the end: a region not ticked keeps the verdict open however good the score. When a review's verdict says met, stop: finish at once, or after one batch of closing checks. A part that meets its target is done — do not refine it further.
 6. Missed scan data — predict and correct it instead of copying the defect. Scanners miss what they cannot see: inside holes and deep pockets, undersides and contact faces, black or shiny areas, edges at grazing angles; parts may be broken or cut off. So:
    - list what the scan does not show (scan_qa rims and notes, mesh_inspect holes, heightmap nulls, the review's noScan and inferred areas);
    - infer the missing geometry from evidence: the part's own symmetry (element_construct plane-symmetry, mirror), its repeats (scan_pattern), the neighbouring walls and rounds continued, the function and standard nominals (clearance and tap holes, catalogue bores, sheet gauges, draft angles, equal radii);
@@ -144,8 +144,8 @@ How to work
 7. Quality: one continuous solid (reverse_body_check: closed, one solid, no voids); analytic faces where the part has them; rounds where the scan shows rounds (sketch rounds, fillet radius "fit"); symmetric where the part is; snap to a nominal only within T. Simple, clean topology beats the last percent of fit.
 8. Files: never call scan_open, session_reset, project_load or bananascan_open — the pipeline owns the scan. Do not export: after finish the pipeline exports the visible solid bodies to STEP and STL itself, so leave exactly the final part visible (hide or remove helper and tool bodies with reverse_body_set or by joining them).
 9. Context: answers over ${MAX_RESULT_CHARS} characters are cut, and the full answer is saved to a file named in the cut answer — read it with banana { tool: "bananascan_read", arguments: { path, offset } } when you need more. Prefer brief detail levels, section_render and reverse_body_review over full dumps; render pictures at 1024 px or less.${limits.small ? ` Your context is small (about ${Math.round((limits.contextChars / 3.2 / 0.62) / 1024)}k tokens): read guides one section at a time (guide_read with topic and section), request one picture at a time, and keep your own messages short.` : ''}
-10. Budget: about ${maxSteps} model turns in all. Group independent calls with banana_batch. When told the budget is nearly spent: stop adding features; make sure the best body is visible and valid, run a final reverse_body_review, close its verdict (rule 12), and call finish.
-11. finish exactly once, honestly: status "met" only when the last reverse_body_review's plan verdict says met; otherwise "not_done" with what is still open. Report the review's own numbers — no rounding up.
+10. Budget: about ${maxSteps} model turns in all. Group independent calls with banana_batch (bananascan_status and bananascan_read are the server's own and are not batched: call each alone). When told the budget is nearly spent: stop adding features; make sure the best body is visible and valid, run a final reverse_body_review, close its verdict (rule 12), and call finish.
+11. finish ends the run — honestly: status "met" only when the last reverse_body_review's plan verdict says met; otherwise "not_done" with what is still open. Report the review's own numbers — no rounding up. Where the app sends a finish back with something to do first, that finish ended nothing: do it, then call finish again.
 12. Close the verdict, honestly, before finishing. The review's target.next lists what keeps it open besides the score: a feature removed after failing and not built again — build it another way, or, when another built feature made it needless, reverse_plan_replace { removed, by, reason }; a feature patch over T — model it, or, only when it truly is warp, lettering or scan noise and not the part's geometry, record the region skipped with that reason (reverse_plan_set or reverse_plan_update). Never skip, replace or remove real geometry to turn the verdict to met.`
 }
 
@@ -221,7 +221,7 @@ export function agentTools() {
     },
     {
       name: 'finish',
-      description: 'End the run. Call exactly once, after a final reverse_body_review.',
+      description: 'End the run, after a final reverse_body_review. A finish the app sends back ended nothing: call it again when what it asked is done.',
       parameters: {
         type: 'object',
         properties: {
@@ -612,7 +612,7 @@ async function runEngineTool({ engine, job, signal, name, args, fit }) {
     try {
       const r = await engine.call(tool, call.args, { signal })
       const review = tool === 'reverse_body_review' ? r.json : null
-      return { content: r.text || JSON.stringify(r.json), clipAs: tool, images: r.images, ...(Array.isArray(review?.places) ? { places: review.places } : {}), ...(Number.isFinite(review?.score?.withinT) ? { score: { withinT: review.score.withinT, T: review.tolerance ?? null } } : {}) }
+      return { content: r.text || JSON.stringify(r.json), clipAs: tool, images: r.images, ...(Array.isArray(review?.places) ? { places: review.places } : {}), ...(Number.isFinite(review?.score?.withinT) ? { score: { withinT: review.score.withinT, T: review.tolerance ?? null } } : {}), ...(review?.target ? { target: review.target } : {}) }
     } catch (err) {
       // The engine's page lost the session: the run ends, cut short with its checkpoint, not the model left paying
       // for turns against an empty page (AUDIT-2026-11-30 J11).
@@ -638,7 +638,7 @@ async function runEngineTool({ engine, job, signal, name, args, fit }) {
       const r = await engine.call('bananascan_batch', bargs, { signal })
       // A review in the batch: its places kept, as for one called alone.
       const reviewed = (Array.isArray(r.json?.results) ? r.json.results : []).filter((x) => x?.tool === 'reverse_body_review' && x.ok !== false && x.result).at(-1)?.result
-      return { content: r.text || JSON.stringify(r.json), clipAs: 'batch', images: r.images, ...(Array.isArray(reviewed?.places) ? { places: reviewed.places } : {}), ...(Number.isFinite(reviewed?.score?.withinT) ? { score: { withinT: reviewed.score.withinT, T: reviewed.tolerance ?? null } } : {}) }
+      return { content: r.text || JSON.stringify(r.json), clipAs: 'batch', images: r.images, ...(Array.isArray(reviewed?.places) ? { places: reviewed.places } : {}), ...(Number.isFinite(reviewed?.score?.withinT) ? { score: { withinT: reviewed.score.withinT, T: reviewed.tolerance ?? null } } : {}), ...(reviewed?.target ? { target: reviewed.target } : {}) }
     } catch (err) {
       if (err.code === 'cancelled' || err.code === 'page_lost') throw err
       return { content: `Refused (${err.code}): ${err.message}`, isError: true }
@@ -683,76 +683,144 @@ Cut a section square to the wall through each (section_cut, section_render), bui
 }
 
 /**
- * The tools nearly every run looks up before its first feature, most looked up first: 15 GPT-6 runs of 18 Nov to 11
- * Dec spent a third of their 70 turns before it (turns 19 to 27), 7 to 13 of them on banana_tools and
- * reverse_feature_schema alone, 4 to 8 on the guides and 3 to 9 reading the rest of answers cut short. Their schemas
- * come to about 71k characters (11 Dec).
+ * The tools nearly every run looks up, most looked up first: 15 GPT-6 runs of 18 Nov to 11 Dec spent a third of their
+ * 70 turns before the first feature (turns 19 to 27), 7 to 13 of them on banana_tools and reverse_feature_schema
+ * alone, 4 to 8 on the guides and 3 to 9 reading the rest of answers cut short. With the first primer (11 Dec) the
+ * first feature came at turns 13 to 16, and every run still opened with the same seven turns: banana_tools for
+ * session_state, view_render, guide_read and reverse_feature_schema, then each of them called — so those are here
+ * too, with what the four runs looked up later.
  */
-export const PRIMER_TOOLS = ['reverse_plan_set', 'reverse_note_add', 'reverse_section_fit', 'reverse_body_review', 'reverse_feature_add', 'reverse_body_check', 'section_cut', 'reverse_plan_tick', 'reverse_body_describe', 'element_fit', 'reverse_parameter_add', 'scan_heightmap', 'reverse_feature_update', 'reverse_sketch_edit', 'section_render', 'scan_segment', 'reverse_section_stack']
-/** The feature kinds whose schemas are most looked up (reverse_feature_schema), most first. */
-export const PRIMER_KINDS = ['sketch', 'extrude', 'cutPlane']
+export const PRIMER_TOOLS = [
+  'reverse_plan_set', 'reverse_note_add', 'reverse_section_fit', 'reverse_body_review', 'reverse_feature_add', 'reverse_body_check', 'section_cut',
+  'reverse_plan_tick', 'reverse_feature_schema', 'reverse_body_describe', 'element_fit', 'reverse_parameter_add', 'scan_heightmap', 'reverse_feature_update',
+  'reverse_sketch_edit', 'section_render', 'scan_segment', 'reverse_section_stack', 'session_state', 'view_render', 'guide_read', 'align_datum', 'bananascan_read',
+  'reverse_feature_list', 'reverse_body_set', 'reverse_note_list', 'reverse_note_resolve', 'reverse_plan_update', 'reverse_plan_replace',
+  'reverse_body_compare_in_deviation', 'deviation_settings', 'history_undo',
+]
+/** The feature schemas most looked up (reverse_feature_schema's arguments), most first. */
+export const PRIMER_KINDS = [{ kind: 'sketch' }, { kind: 'sketch', field: 'sketch.fit' }, { kind: 'sketch', field: 'sketch.shapes' }, { kind: 'extrude' }, { kind: 'cutPlane' }]
 /** The guides every run reads first, in order. */
 export const PRIMER_GUIDES = ['model', 'scan-to-cad']
-/** The primer's most, characters, for a large context: all of it (about 200k on 11 Dec, some 55k tokens). */
-export const PRIMER_CHARS = 220000
+/** What every run asked first of the session, before anything else: answered for it. */
+export const PRIMER_STATE = ['bananascan_status', 'session_state']
+/** The picture every run asked for first (view_render), attached to the opening for a model that sees. */
+export const PRIMER_VIEWS = { views: ['iso', 'top', 'bottom', 'front', 'rear', 'left'], width: 1024, show: { elements: false, sections: false } }
+/** The primer's most, characters, for a large context: all of it (about 260k on 11 Dec, some 70k tokens, cached). */
+export const PRIMER_CHARS = 290000
 /** A small context's primer, a share of its room (agentLimits contextChars): for its first context only. */
 export const PRIMER_SMALL_SHARE = 0.6
 
 /**
  * What the model reads before its first feature, read for it and put in its opening message, in zero turns: the
- * guides' first reads one at a time (an answer holds one: "did not fit in this answer, read it next"), the sections a
- * first read leaves for the moment before the first feature, the schemas of PRIMER_TOOLS and of the PRIMER_KINDS
- * features. Each piece whole or not at all, in the order given (order: 'guides' or 'small' — the model guide, its
- * building section and the tools first, the long scan-to-cad guide last), as many as fit in max characters. ''
- * when the first guide cannot be read (the model reads them itself, as before).
+ * session as it stands (PRIMER_STATE), the guides' first reads one at a time (an answer holds one: "did not fit in
+ * this answer, read it next"), the sections a first read leaves for "before the first" measurement or feature, the
+ * schemas of PRIMER_TOOLS and the PRIMER_KINDS feature schemas. Each piece whole or not at all, as many as fit in max
+ * characters; order 'small' takes the model guide, its sections and the tools before the long scan-to-cad guide.
+ * '' when the first guide cannot be read (the model reads them itself, as before).
  */
 export async function primer({ engine, signal, max = PRIMER_CHARS, order = 'guides' }) {
   const quiet = (err) => (err.code === 'cancelled' || err.code === 'page_lost' ? Promise.reject(err) : null)
-  const textOf = (r) => (r ? r.text || (r.json ? JSON.stringify(r.json) : '') : '')
-  // The pieces, read lazily: { label, read() → text }.
-  const guide = (topic) => ({ label: `guide_read { topic: "${topic}" }`, guide: topic, read: async () => textOf(await engine.call('guide_read', { topic: [topic] }, { signal }).catch(quiet)) })
-  const section = (topic, name) => ({ label: `guide_read { topic: "${topic}", section: "${name}" }`, read: async () => textOf(await engine.call('guide_read', { topic, section: name }, { signal }).catch(quiet)) })
-  const tool = (name) => ({
-    label: name,
-    tool: true,
-    read: async () => {
-      const t = engine.tools?.get(name)
-      return t ? JSON.stringify({ name: t.name, description: t.description, inputSchema: t.inputSchema }) : ''
-    },
-  })
-  const kind = (k) => ({ label: `reverse_feature_schema { kind: "${k}" }`, kind: true, read: async () => (engine.tools?.has('reverse_feature_schema') ? textOf(await engine.call('reverse_feature_schema', { kind: k }, { signal }).catch(quiet)) : '') })
-  // The first guide read first, always: its answer names the sections it leaves for later.
-  const first = guide(PRIMER_GUIDES[0])
-  const firstText = await first.read()
-  if (!firstText || firstText.length > max) return ''
-  const later = (() => {
-    try {
-      return (JSON.parse(firstText).guides?.[0]?.later ?? []).filter((l) => /first feature/i.test(l.when ?? '')).map((l) => section(PRIMER_GUIDES[0], l.section))
-    } catch {
-      return []
-    }
-  })()
-  const rest = PRIMER_GUIDES.slice(1).map(guide)
-  const pieces = order === 'small' ? [...later, ...PRIMER_TOOLS.map(tool), ...rest, ...PRIMER_KINDS.map(kind)] : [...rest, ...later, ...PRIMER_TOOLS.map(tool), ...PRIMER_KINDS.map(kind)]
-  let room = max - firstText.length
-  const kept = [{ label: first.label, text: firstText }]
-  for (const p of pieces) {
-    // A guide longer than the room left is not read.
-    if (room < 1000) break
-    const text = await p.read()
-    if (!text || text.length > room) continue
-    kept.push({ label: p.label, text, tool: p.tool, kind: p.kind })
-    room -= text.length
+  const read = async (tool, args) => {
+    const r = await engine.call(tool, args, { signal }).catch(quiet)
+    return r ? r.text || (r.json ? JSON.stringify(r.json) : '') : ''
   }
-  const tools = kept.filter((k) => k.tool)
-  const read = kept.filter((k) => !k.tool)
-  // The tools after the guides (in a small context, after the model guide and its sections), before the feature kinds.
-  const guides = read.filter((k) => !k.kind).length
-  const toolsAt = order === 'small' ? Math.min(guides, 1 + kept.filter((k) => later.some((l) => l.label === k.label)).length) : guides
-  const parts = read.map((k) => `${k.label}:\n${k.text}`)
-  if (tools.length) parts.splice(toolsAt, 0, `banana_tools { names: [${tools.map((k) => `"${k.label}"`).join(', ')}] } — the input schemas of the tools every run uses:\n[${tools.map((k) => k.text).join(',\n')}]`)
-  return ['---', 'Read for you before your first turn — no turns spent on them; do not read them again:', '', parts.join('\n\n')].join('\n')
+  let room = max
+  const take = (text) => Boolean(text) && text.length <= room && ((room -= text.length), true)
+  const words = (args) => `{ ${Object.entries(args).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(', ')} }`
+  /** A guide's first read, and the sections it leaves for the moment before the first measurement or feature. */
+  const guideRead = async (topic) => {
+    const text = await read('guide_read', { topic: [topic] })
+    let later = []
+    try {
+      later = (JSON.parse(text).guides?.[0]?.later ?? []).filter((l) => /^before the first/i.test(l.when ?? '')).map((l) => ({ topic, section: l.section }))
+    } catch {
+      /* not JSON: no sections named */
+    }
+    return { text, later }
+  }
+  // An engine with no guides (an older build) has nothing to read: the model starts as before.
+  if (!engine.tools?.has('guide_read')) return ''
+  const first = await guideRead(PRIMER_GUIDES[0])
+  if (!take(first.text)) return ''
+  const guides = [`guide_read ${words({ topic: PRIMER_GUIDES[0] })}:\n${first.text}`]
+  const tools = []
+  const kinds = []
+  const state = []
+  for (const tool of PRIMER_STATE) {
+    if (!engine.tools?.has(tool)) continue
+    const text = await read(tool, {})
+    if (take(text)) state.push(`${tool} {}, as it answers now:\n${text}`)
+  }
+  const sections = async (list) => {
+    for (const s of list) {
+      if (room < 1000) return
+      const text = await read('guide_read', s)
+      if (take(text)) guides.push(`guide_read ${words(s)}:\n${text}`)
+    }
+  }
+  const others = async () => {
+    for (const topic of PRIMER_GUIDES.slice(1)) {
+      // A guide longer than the room left is not read for nothing.
+      if (room < 1000) return
+      const g = await guideRead(topic)
+      if (!take(g.text)) continue
+      guides.push(`guide_read ${words({ topic })}:\n${g.text}`)
+      await sections(g.later)
+    }
+  }
+  const addTools = () => {
+    for (const name of PRIMER_TOOLS) {
+      const t = engine.tools?.get(name)
+      if (!t) continue
+      const one = JSON.stringify({ name: t.name, description: t.description, inputSchema: t.inputSchema })
+      if (take(one)) tools.push({ name, text: one })
+    }
+  }
+  const addKinds = async () => {
+    if (!engine.tools?.has('reverse_feature_schema')) return
+    for (const args of PRIMER_KINDS) {
+      if (room < 500) return
+      const text = await read('reverse_feature_schema', args)
+      if (take(text)) kinds.push(`reverse_feature_schema ${words(args)}:\n${text}`)
+    }
+  }
+  if (order === 'small') {
+    await sections(first.later)
+    addTools()
+    await others()
+  } else {
+    await others()
+    await sections(first.later)
+    addTools()
+  }
+  await addKinds()
+  const parts = [...state, ...guides]
+  if (tools.length) parts.push(`banana_tools { names: [${tools.map((k) => `"${k.name}"`).join(', ')}] } — the input schemas of the tools every run uses:\n[${tools.map((k) => k.text).join(',\n')}]`)
+  parts.push(...kinds)
+  return ['---', 'Read and asked for you before your first turn — no turns spent on them; do not read or ask them again:', '', parts.join('\n\n')].join('\n')
 }
+
+/**
+ * Under a review the model calls, where the score meets the plan's target: the verdict met — stop and finish — or
+ * what alone keeps it open. The runs of 11 Dec passed their 90 % target at turns 19 to 31 and went on to turn 62 or
+ * 65: no region of the plan was ticked until the last turns, so the verdict read "5 regions open" at 99 %; and the
+ * one run whose verdict was met (the fulcrum, turn 37) worked 15 turns more. '' below the target.
+ */
+export function verdictNote(target) {
+  if (!target || typeof target.met !== 'boolean') return ''
+  const got = Number(target.got)
+  const want = Number(target.target)
+  if (target.met)
+    return `\n\nThe plan's verdict is met (${got} % ≥ ${want} %, nothing open). Stop here. Leave the final part the only visible body and call finish with status "met" and this review's numbers — next turn, or after one batch of closing checks. Do not go on refining a part that meets its target: each further change risks it, and ${MET_END} turns after a verdict met the app ends the run itself.`
+  if (!(got >= want)) return ''
+  const open = target.regions?.open ?? []
+  if (open.length && !(target.featurePatches?.overT > 0))
+    return `\n\nThe score meets the plan's target (${got} % ≥ ${want} %). What keeps the verdict open is the plan: ${open.length} region${open.length > 1 ? 's' : ''} not ticked (${open.join(', ')}). Tick each one that is built — reverse_plan_tick { region, feature } — all in one banana_batch with a reverse_body_review after them. Build on only for a region that is truly not built, or that this review's places show off the scan; a region you cannot build better in the turns left stays open, and finish says not_done with it. When the verdict says met, finish.`
+  return target.next ? `\n\nThe score meets the plan's target (${got} % ≥ ${want} %); the verdict is still open: ${target.next}\nClose it as rule 12 says — then review again, and when the verdict says met, finish.` : ''
+}
+/** Turns after a verdict met with no finish: the model is told again, then the app ends the run. */
+export const MET_NUDGE = 2
+export const MET_END = 5
 
 /** A finish far short of the target is sent back while at least this many turns are left: a quarter of the budget, 10 at least. */
 export const stayLeft = (maxSteps) => Math.max(10, Math.ceil(maxSteps / 4))
@@ -803,12 +871,27 @@ export async function runAgent(opts) {
   // The part's and its files' names kept out of what is sent (F9): the opening, every answer and the second opinion's through hide.
   const hider = opts.hideNames ? nameHider(job, os.homedir(), pathKeys(engine.tools)) : null
   const hide = hider?.hide ?? ((text) => text)
-  let opening = { role: 'user', content: [{ type: 'text', text: hide(primed ? `${opts.context}\n\n${primed}` : opts.context) }] }
+  // The picture every run asked for first (PRIMER_VIEWS), for a model that sees, in a large context: on the opening.
+  const picture =
+    primed && llm.vision && !limits.small && engine.tools?.has('view_render')
+      ? ((await engine.call('view_render', PRIMER_VIEWS, { signal }).catch((err) => (err.code === 'cancelled' || err.code === 'page_lost' ? Promise.reject(err) : null)))?.images?.[0] ?? null)
+      : null
+  const pictured = picture ? `\n\nview_render { views: ${JSON.stringify(PRIMER_VIEWS.views)} }: the picture with this message — the scan from six sides.` : ''
+  let opening = {
+    role: 'user',
+    content: [{ type: 'text', text: hide(primed ? `${opts.context}\n\n${primed}${pictured}` : opts.context) }, ...(picture ? [{ type: 'image', mime: picture.mime, data: picture.data }] : [])],
+  }
   let primerOn = Boolean(primed)
   let messages = [opening]
-  let chars = opening.content[0].text.length
+  let chars = historyChars([opening])
   // What was sent, for the viewer (F9): the run's start with its system prompt and opening as sent, and each note the app adds.
   record({ start: { model: llm.label, instruction: Boolean(opts.instruction), hiddenNames: Boolean(hider), vision: Boolean(llm.vision), system, context: opening.content[0].text, tools: tools.map((x) => x.name), toolsChars: JSON.stringify(tools).length } })
+  if (picture) {
+    const file = `view-opening.${String(picture.mime ?? '').split('/')[1]?.replace(/\+.*$/, '').replace(/\W/g, '') || 'png'}`
+    fs.writeFileSync(path.join(workDir, file), Buffer.from(picture.data, 'base64'))
+    record({ pictures: [{ file, mime: picture.mime, bytes: Math.floor((String(picture.data).length * 3) / 4), sent: true }] })
+    onEvent({ type: 'image', mime: picture.mime, file })
+  }
   // What the app told the model since its last answer (say): put back after a hand-over, which starts the context
   // afresh, so a warning said on the turn of a hand-over is not lost (AUDIT-2026-11-30 L6).
   let unanswered = []
@@ -817,7 +900,24 @@ export async function runAgent(opts) {
     record({ user: text })
     unanswered.push(text)
   }
+  /** The finish just called sent back with something to do first: its answer says so, not "Recorded." */
+  const sendBack = (text) => {
+    sentBack = finish
+    finish = null
+    const answer = messages.at(-1)?.results?.find((x) => x.content === 'Recorded.')
+    if (answer) answer.content = 'Not accepted yet: the app sent this finish back — read its message, do what it asks, and call finish again. This call ended nothing.'
+    say(text)
+  }
   let finish = null
+  // A finish the app sent back with something to do first (sendBack): taken as final where the model, asked to go on,
+  // answers with no tool call — it stands by it. The runs of 11 Dec spent their last 4 to 7 turns so, each saying the
+  // run was "already finalized".
+  let sentBack = null
+  // The review the model called that said the plan's verdict met, { turn, withinT, T, nudged }: null again when a
+  // later review says otherwise.
+  let met = null
+  // Told under a review what keeps the verdict open (verdictNote): a finish not_done after it is not sent back for it.
+  let verdictTold = false
   // The best closed part a review found so far (keepBest): { withinT, turn, checkpoint, file }, for the pipeline to put
   // back where the run ends on a worse part or none.
   let best = null
@@ -1057,6 +1157,20 @@ export async function runAgent(opts) {
         stoppedBy = 'turns'
         break
       }
+      // The verdict met and no finish: told again, then ended by the app with the part as the review found it.
+      if (met && !opts.instruction) {
+        const since = usage.turns - met.turn
+        if (since >= MET_END) {
+          log(`The plan's verdict was met at turn ${met.turn} (${met.withinT} %) and the model went on ${since} turns without finishing: the run ends here`)
+          finish = { status: 'met', summary: `The plan's verdict was met at turn ${met.turn}: ${met.withinT} % of the scan within tolerance. The model went on for ${since} turns without calling finish, so the app ended the run there.`, ...(Number.isFinite(met.T) ? { tolerance: met.T } : {}), withinT: met.withinT, byApp: true }
+          record({ finishByApp: finish })
+          break
+        }
+        if (since >= MET_NUDGE && !met.nudged) {
+          met.nudged = true
+          say(`The plan's verdict has been met since turn ${met.turn} (${met.withinT} %). Call finish now, with status "met" and that review's numbers. ${MET_END - since} turns from now the app ends the run itself.`)
+        }
+      }
       // The spend known so far counts, even where a call of unknown cost was among them (AUDIT-2026-11-30 M1).
       if (maxCost && usage.cost >= maxCost) {
         log(`Spend limit reached: $${usage.cost.toFixed(2)} of $${maxCost.toFixed(2)}`)
@@ -1126,6 +1240,12 @@ export async function runAgent(opts) {
         if (thoughts.length > 3) thoughts.shift()
       }
 
+      if (!r.toolCalls.length && sentBack && !cut) {
+        log('The model answered the finish sent back with no tool call: its finish stands')
+        record({ finishStands: true })
+        finish = sentBack
+        continue
+      }
       if (!r.toolCalls.length) {
         // A turn with no tool call: nudge once toward tools or finish; one cut off before it called any, told so.
         if (cut) log(`The model's answer was cut at its output limit before it called a tool`)
@@ -1138,6 +1258,8 @@ export async function runAgent(opts) {
         continue
       }
 
+      // Working again after a finish sent back: a later turn of words alone is not that finish standing.
+      sentBack = null
       const results = []
       let images = []
       // What this turn's answers may still add to the context: one long answer leaves the rest of the turn less (R7).
@@ -1169,6 +1291,16 @@ export async function runAgent(opts) {
         // A review's worst places on the scan's overhangs named under it, each time: the lock-side scale's model was
         // told of them in its brief and only at its finish sent back, 11 turns from the end, and built none of them.
         if (out.places && opts.overhangs?.length) out.content += hide(overhangPlacesNote(overhangPlaces(out.places, opts.overhangs)))
+        // The verdict under a review that meets the target: met — stop — or what alone keeps it open.
+        if (out.target && !opts.instruction && !out.isError) {
+          const note = verdictNote(out.target)
+          if (note) out.content += hide(note)
+          if (out.target.met === true) met ??= { turn: usage.turns, withinT: Number(out.target.got), T: Number(out.target.tolerance), nudged: false }
+          else {
+            met = null
+            if (note) verdictTold = true
+          }
+        }
         // Scores at one tolerance only: the first review's, or the best's.
         if (!opts.instruction && out.score && (!best || (out.score.T === best.T && out.score.withinT > best.withinT))) await keepBest(out.score)
         room -= out.content.length
@@ -1176,7 +1308,10 @@ export async function runAgent(opts) {
         if (label === 'reverse_body_review' && !out.isError) lastReview = out.content
         record({ tool: call.name, args: call.args, ms: Date.now() - t0, isError: Boolean(out.isError), result: out.content.slice(0, 4000), chars: out.content.length, images: out.images?.length ?? 0 })
         if (out.isError) onEvent({ type: 'tool_error', name: label, text: out.content.slice(0, 400) })
-        if (out.finish) finish = out.finish
+        if (out.finish) {
+          finish = out.finish
+          sentBack = null
+        }
         results.push({ id: call.id, name: call.name, content: out.content, isError: Boolean(out.isError) })
         for (const img of out.images ?? []) {
           // Numbered as well as timed: two pictures in one millisecond are two files (R14).
@@ -1214,8 +1349,7 @@ export async function runAgent(opts) {
         const none = check?.refused ? /^invalid_state\b|no body/i.test(check.refused) : Array.isArray(check?.bodies) && !check.bodies.some((b) => b.closed && b.solids >= 1)
         if (none) {
           log('The model finished with no closed solid: asking it to build the part')
-          finish = null
-          say(`There is no closed solid in the session: nothing you added was built${refusedCount ? ` (${refusedCount} of your Banana Scan calls were refused)` : ''}, so this finish does not describe a part. Build it — a sketch feature first, then an extrude or revolve that uses it; banana { "tool": "reverse_feature_schema", "arguments": { "kind": "sketch" } } gives a kind's fields with an example — check it with reverse_body_check, review it, and call finish once more. ${maxSteps - usage.turns} turns left.`)
+          sendBack(`There is no closed solid in the session: nothing you added was built${refusedCount ? ` (${refusedCount} of your Banana Scan calls were refused)` : ''}, so this finish does not describe a part. Build it — a sketch feature first, then an extrude or revolve that uses it; banana { "tool": "reverse_feature_schema", "arguments": { "kind": "sketch" } } gives a kind's fields with an example — check it with reverse_body_check, review it, and call finish once more. ${maxSteps - usage.turns} turns left.`)
         }
       }
 
@@ -1232,15 +1366,14 @@ export async function runAgent(opts) {
         // moulded cap of 1 Dec at 15 % with 23 of its 70 turns left, a route the guides give for the shell untried.
         if (target && target.met === false && Number(target.got) < Number(target.target) && left >= stayLeft(maxSteps)) {
           log(`The model finished at ${target.got} % of ${target.target} % with ${left} turns left: asking it to try another way`)
-          finish = null
-          say(`The part fits ${target.got} % of the scan within tolerance, the plan's target ${target.target} %, and ${left} of your turns are left — too many to stop on. Do not polish what is there: change the route for what misses most. Read the review's worst places, then the scan-to-cad guide's §4a for this archetype and its Fallbacks, and build it another way — for a surface no profile follows, \`reverse_freeform_body\` between planes, slab by slab. Keep the better part: review each try, and history_undo one that does worse.${hide(onOverhangs)} Then review again and call finish once more.`)
-        } else if (target && target.met === false && Number(target.got) >= Number(target.target) && target.next) {
+          sendBack(`The part fits ${target.got} % of the scan within tolerance, the plan's target ${target.target} %, and ${left} of your turns are left — too many to stop on. Do not polish what is there: change the route for what misses most. Read the review's worst places, then the scan-to-cad guide's §4a for this archetype and its Fallbacks, and build it another way — for a surface no profile follows, \`reverse_freeform_body\` between planes, slab by slab. Keep the better part: review each try, and history_undo one that does worse.${hide(onOverhangs)} Then review again and call finish once more.`)
+        } else if (target && target.met === false && Number(target.got) >= Number(target.target) && target.next && !verdictTold) {
+          // Not where its reviews already said what keeps the verdict open (verdictNote): it finished knowing.
           log(`Target reached (${target.got} % ≥ ${target.target} %) but the verdict is open: asking the model to close it`)
-          finish = null
           // Its own count of the turns left: the budget's "stop adding features" straight after it would undo it (the
           // lock-side scale of 11 Dec, sent back with 11 turns left, stopped at once).
           turnsSaid = true
-          say(`The score meets the plan's target (${target.got} % ≥ ${target.target} %), but the verdict is still open:
+          sendBack(`The score meets the plan's target (${target.got} % ≥ ${target.target} %), but the verdict is still open:
 
 ${hide(target.next)}${hide(onOverhangs)}
 
@@ -1255,8 +1388,7 @@ Close it as rule 12 says — honestly; never by skipping or replacing real geome
         if (advice) {
           record({ reviewer: advice })
           onEvent({ type: 'thought', text: `Second opinion (${opts.reviewer.label}):\n${advice.slice(0, 1500)}` })
-          finish = null
-          say(`A second model (${opts.reviewer.label}) reviewed the part against the scan and suggests:\n\n${advice}\n\nApply what the scan's evidence supports — check each claim with a measurement first — then review again and call finish once more.`)
+          sendBack(`A second model (${opts.reviewer.label}) reviewed the part against the scan and suggests:\n\n${advice}\n\nApply what the scan's evidence supports — check each claim with a measurement first — then review again and call finish once more.`)
         }
       }
     }

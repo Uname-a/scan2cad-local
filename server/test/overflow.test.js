@@ -252,7 +252,7 @@ test('two pictures in the same millisecond are two files (R14)', async () => {
   Date.now = () => 1763000000000
   const j = job()
   try {
-    await runAgent({ engine, llm, job: j, context: 'Part', maxSteps: 5 })
+    await runAgent({ engine, llm, job: j, context: 'Part', maxSteps: 5, primer: false })
   } finally {
     Date.now = realNow
   }
@@ -275,9 +275,9 @@ test('a context smaller than assumed: the guides read for the model taken out of
   const r = await runAgent({ engine, llm, job: job(), context: 'Part: test', maxSteps: 20, log: (s) => logs.push(s) })
   assert.equal(r.error, undefined, r.error)
   assert.equal(r.finish?.status, 'not_done')
-  assert.match(textOf(seen[0].messages), /Read for you before your first turn/, 'the first request had the guides')
+  assert.match(textOf(seen[0].messages), /Read and asked for you before your first turn/, 'the first request had the guides')
   assert.ok(logs.some((l) => /taken out of its opening/.test(l)))
   const last = seen.at(-1)
-  assert.doesNotMatch(textOf(last.messages), /Read for you before your first turn/, 'later requests do not')
+  assert.doesNotMatch(textOf(last.messages), /Read and asked for you before your first turn/, 'later requests do not')
   assert.match(last.messages[0].content, /First read the app's guides/, 'the system prompt says to read them again')
 })

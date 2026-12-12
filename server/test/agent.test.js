@@ -998,3 +998,43 @@ test('a run whose verdict stays open is asked the angle check again twelve turns
   assert.match(answers[ANGLE_GAP], /The app's angle check \(round 2 of 3\)/)
   assert.doesNotMatch(answers[ANGLE_GAP - 1], /The app's angle check/)
 })
+
+test('a correction that turns a true face off is said to the model once, the rounds used up or not, to be taken back', async () => {
+  const { anglesWorse, anglesNote } = await import('../src/agent.js')
+  // The ledge of 12 Dec: its extrude's draftDeg set for one wall leaned the slit's wall, true until then, and 40 pairs with it.
+  const broken = () => {
+    const a = anglesOff()
+    a.elements[4] = { id: 'P24', kind: 'plane', features: ['Lock ledge'], faceList: [{ body: 'Part', index: 53 }], at: [0.03, 0, 5.02], tiltDeg: 1.436, verdict: 'off', lean: { axis: 'X', deg: 0 }, turnDeg: -1.44 }
+    for (let i = 0; i < 40; i++) a.pairList.push({ a: { id: 'P24', kind: 'plane', features: ['Lock ledge'] }, b: { id: `A${i}`, kind: 'axis', features: ['Scale blank'] }, relation: 'parallel', nominal: 0, offDeg: 1.45, scanOffDeg: 0.014, verdict: 'off' })
+    Object.assign(a, { off: 46, faces: { ...a.faces, off: 5 }, pairs: { ...a.pairs, off: 41 } })
+    return a
+  }
+  const w = anglesWorse(anglesOff(), broken())
+  assert.deepEqual([w.was, w.now, w.faces.map((e) => [e.id, e.pairs])], [5, 46, [['P24', 40]]])
+  // No more off in all, or what is newly off was not there before (a feature built since): nothing to take back.
+  assert.equal(anglesWorse(broken(), broken()), null)
+  assert.equal(anglesWorse(null, broken()), null)
+  const built = broken()
+  built.elements[4].at = [30, 2, 1]
+  assert.equal(anglesWorse(anglesOff(), built), null)
+  // In words: with the rounds used up, and within a round.
+  const said = anglesNote(broken(), { round: 3, ask: false, worse: w })
+  assert.match(said, /Worse than at the last check: 46 off where 5 were\. A face that read true then is off now: plane P24 \(Lock ledge\), face 53, at 0, 0, 5, 1\.44° \(in 40 of the pairs off\)\. What you changed since moved it: a correction leans its own face only — an extrude's `draftDeg` or `direction` leans every wall of the feature, a sketch line turned moves every face drawn from it\. Take that change back \(history_undo, or the value set back to what it was\) and leave the face it was meant for as it stood, named in finish's summary; then one reverse_body_review\. Of the rest it asks no more: leave them/)
+  assert.match(anglesNote(broken(), { round: 2, worse: w }), /±0\.5°\.\n\nWorse than at the last check: 46 off where 5 were\./)
+  assert.doesNotMatch(anglesNote(broken(), { round: 3, ask: false }), /Worse than/)
+  assert.match(anglesNote(anglesOff(), { round: 1 }), /The extrude's own `draftDeg` leans every wall of it, the true ones too: only where all of them lean alike/)
+  // In the run: three rounds, then the check reads worse — said, and the run not ended under it; put back, it asks no
+  // more; worse a second time, not said again.
+  const checks = [anglesOff, anglesOff, anglesOff, broken, anglesOff, broken]
+  let n = 0
+  const logs = []
+  const llm = scriptedLlm([...checks.map((_, i) => reviewCall(`r${i}`)), { calls: [{ id: 'f', name: 'finish', args: { status: 'met', summary: 's' } }] }])
+  await runAgent({ engine: reviewEngine([metTarget()]), llm, job: job(), context: 'Part', maxSteps: 40, primer: false, onEvent: (e) => e.type === 'log' && logs.push(e.text), log: (l) => logs.push(l), angles: async () => checks[Math.min(n++, checks.length - 1)]() })
+  const answers = toolAnswers(llm.seen.at(-1))
+  assert.match(answers[2], /The app's angle check \(round 3 of 3\)/)
+  assert.match(answers[3], /Worse than at the last check: 46 off where 5 were\..*Of the rest it asks no more/s)
+  assert.match(answers[3], /What is left is the angles below/, 'the verdict is not yet the place to stop')
+  assert.match(answers[4], /It asks no more: leave them/)
+  assert.doesNotMatch(answers[4], /Worse than/)
+  assert.doesNotMatch(answers[5], /Worse than/)
+})

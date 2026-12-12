@@ -827,6 +827,25 @@ export const ANGLE_ROUNDS = 3
 export const ANGLE_TURNS = 6
 /** Turns after a round of the angle check before the next is asked of a run whose verdict is still open. */
 export const ANGLE_GAP = 12
+/** The turns that must be left to tell the model a correction of its own turned a true face off: an undo and a review. */
+export const ANGLE_BACK_TURNS = 3
+
+/**
+ * Faces that read true at the last angle check and are off at this one, where more is off in all: what the model
+ * changed in between moved them. was, a: two checks (angles.js angleCheck). Returns { was, now, faces: [the element,
+ * with pairs — how many of the pairs off it is in] } or null. The lock-side scale of 12 Dec: to lean one wall of a
+ * ledge the model set the extrude's draftDeg, which leaned them all — the slit's wall, square on the scan, stood
+ * 1.44° off and 40 pairs with it; the check went from 7 off to 43, said "it asks no more", and the run ended so.
+ */
+export function anglesWorse(was, a) {
+  if (!was || !a || !(a.off > was.off)) return null
+  const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 0.5
+  const ok = (was.elements ?? []).filter((e) => e.verdict === 'ok')
+  const faces = (a.elements ?? []).filter((e) => e.verdict === 'off' && ok.some((o) => o.kind === e.kind && near(o.at, e.at)))
+  if (!faces.length) return null
+  const pairs = (id) => (a.pairList ?? []).filter((p) => p.verdict === 'off' && (p.a?.id === id || p.b?.id === id)).length
+  return { was: was.off, now: a.off, faces: faces.map((e) => ({ ...e, pairs: pairs(e.id) })) }
+}
 const ANGLE_FACES = 12
 const ANGLE_PAIRS = 6
 
@@ -841,7 +860,7 @@ const ANGLE_PAIRS = 6
  * asked before. The lock-side scale of 11 Dec finished "met" at 99.5 % and
  * was held at "target reached" by 15 angles the model was never told of.
  */
-export function anglesNote(a, { round = 1, rounds = ANGLE_ROUNDS, ask = true, asked = round > 0, met = true } = {}) {
+export function anglesNote(a, { round = 1, rounds = ANGLE_ROUNDS, ask = true, asked = round > 0, met = true, worse = null } = {}) {
   if (!a) return ''
   const lim = `±${a.limitDeg}°`
   const d2 = (x) => Number(Number(x).toFixed(2))
@@ -849,8 +868,15 @@ export function anglesNote(a, { round = 1, rounds = ANGLE_ROUNDS, ask = true, as
   const off = (a.elements ?? []).filter((e) => e.verdict === 'off')
   const pairs = (a.pairList ?? []).filter((p) => p.verdict === 'off')
   const counts = [a.faces?.off ? `${a.faces.off} face${a.faces.off === 1 ? '' : 's'} lean${a.faces.off === 1 ? 's' : ''} against the scan` : '', a.pairs?.off ? `${a.pairs.off} pair${a.pairs.off === 1 ? ' is' : 's are'} off` : ''].filter(Boolean).join(' and ')
-  if (!ask) return `\n\nThe app's angle check: ${counts}, by more than ${lim} (${off.slice(0, ANGLE_FACES).map((e) => `${e.id} ${d2(e.tiltDeg)}°`).join(', ')}${off.length > ANGLE_FACES ? ', …' : ''}). It asks no more: leave them, and name them in finish's summary — the app's report will say "target reached" for them, not "done".`
   const at = (p) => (p ?? []).map((x) => Number(Number(x).toFixed(1))).join(', ')
+  // What the model changed since the last check turned a face that read true off (anglesWorse): taken back, not kept.
+  const worseWords = worse
+    ? `Worse than at the last check: ${worse.now} off where ${worse.was} were. ${worse.faces.length === 1 ? 'A face that read true then is' : 'Faces that read true then are'} off now: ${worse.faces
+        .slice(0, 4)
+        .map((e) => `${elementWords(e)}${Number.isInteger(e.faceList?.[0]?.index) ? `, face ${e.faceList[0].index}` : ''}, at ${at(e.at)}, ${d2(e.tiltDeg)}°${e.pairs ? ` (in ${e.pairs} of the pairs off)` : ''}`)
+        .join('; ')}${worse.faces.length > 4 ? `; and ${worse.faces.length - 4} more` : ''}. What you changed since moved ${worse.faces.length === 1 ? 'it' : 'them'}: a correction leans its own face only — an extrude's \`draftDeg\` or \`direction\` leans every wall of the feature, a sketch line turned moves every face drawn from it. Take that change back (history_undo, or the value set back to what it was) and leave the face it was meant for as it stood, named in finish's summary; then one reverse_body_review.`
+    : ''
+  if (!ask) return `\n\nThe app's angle check: ${counts}, by more than ${lim} (${off.slice(0, ANGLE_FACES).map((e) => `${e.id} ${d2(e.tiltDeg)}°`).join(', ')}${off.length > ANGLE_FACES ? ', …' : ''}). ${worse ? `${worseWords} Of the rest it asks no more` : 'It asks no more'}: leave them, and name them in finish's summary — the app's report will say "target reached" for them, not "done".`
   const sign = (x) => (x < 0 ? '−' : '+')
   const how = (e) => {
     if (e.kind !== 'plane') return `the scan's round there leans ${d2(e.tiltDeg)}° from its axis`
@@ -884,11 +910,12 @@ export function anglesNote(a, { round = 1, rounds = ANGLE_ROUNDS, ask = true, as
   const left = rounds - round
   return [
     `\n\nThe app's angle check (round ${round} of ${rounds}) — the one its report makes, each flat face and round face's axis against the scan under it at ${lim}: ${counts}. The score does not show it (a wall 1° off moves 0.03 mm over 2 mm of height), but the report holds the part at "target reached", not "done", until they are within ${lim}.`,
+    worseWords,
     sweeps.length ? `Leaning alike:\n${sweeps.join('\n')}` : '',
     faces.length ? `${sweeps.length ? 'The others, each' : 'Each'} at x, y, z:\n${faces.join('\n')}${more > 0 ? `\n- and ${more} more, smaller` : ''}` : '',
     pairLines.length ? `Pairs meant parallel or square that the scan does not have so (they follow their faces):\n${pairLines.join('\n')}${pairs.length > pairLines.length ? `\n- and ${pairs.length - pairLines.length} more` : ''}` : '',
     `Correct each at the feature that makes the face, never by a patch over it:
-- a wall that leans: a draft on it at the scan's own angle — reverse_feature_add { feature: { kind: "draft", body, neutral: <the plane its foot stands on>, faces: [<its face number>], angleDeg: "fit" } }, the scan inside the face's outline setting the lean (several walls at once: \`groups\`). Where it is refused because the faces beside it cannot follow, put it before them: the same call with after: <the feature that made the wall> and faces: [{ near: { at: [x, y, z], radius: 3 }, kind: "plane" }]. Or the extrude's \`draftDeg\`; walls leaning alike, the sweep's \`direction\`;
+- a wall that leans: a draft on it at the scan's own angle — reverse_feature_add { feature: { kind: "draft", body, neutral: <the plane its foot stands on>, faces: [<its face number>], angleDeg: "fit" } }, the scan inside the face's outline setting the lean (several walls at once: \`groups\`). Where it is refused because the faces beside it cannot follow, put it before them: the same call with after: <the feature that made the wall> and faces: [{ near: { at: [x, y, z], radius: 3 }, kind: "plane" }]. The extrude's own \`draftDeg\` leans every wall of it, the true ones too: only where all of them lean alike; walls leaning alike, the sweep's \`direction\`;
 - a flat of a curve drawn as lines (said above): neither a draft nor a line turned — the row redrawn as one arc${rowCalls.length ? `:\n${rowCalls.join('\n')}` : ' (reverse_sketch_edit: its pieces removed, an arc through its end corners added, coincident with the pieces it joined)'};
 ${strips ? `- a flat with a strip off along one edge (said above): neither a draft nor a line turned — that edge moved to where the scan turns: the round, bevel or chamfer beside the face made that much larger (its radius, its distance, its sketch's line) so it takes the strip, or the face's own feature ended at the point given;\n` : ''}- a face turned: its line's direction in the sketch;
 - a round's axis: the plane or direction it is cut along.
@@ -1030,6 +1057,9 @@ export async function runAgent(opts) {
   let anglesAsked = 0
   let anglesFailed = 0
   let anglesTurn = 0
+  // The last angle check no worse than the one before it, and whether the model was told a change of its own made one worse.
+  let anglesSeen = null
+  let anglesBack = false
   // The rows of short lines already said to the model (opts.curves, curvesNote): each once.
   const curvesTold = new Set()
   // The best closed part a review found so far (keepBest): { withinT, turn, checkpoint, file }, for the pipeline to put
@@ -1432,14 +1462,24 @@ export async function runAgent(opts) {
             if (!a) anglesFailed++
             else {
               const ask = a.off > 0 && anglesAsked < ANGLE_ROUNDS && maxSteps - usage.turns >= ANGLE_TURNS
+              // A face that read true at the last check and is off now: what the model changed in between is taken
+              // back — said once, the rounds used up or not, and the run does not end under it.
+              const worse = anglesWorse(anglesSeen, a)
+              const back = Boolean(worse) && !anglesBack && maxSteps - usage.turns >= ANGLE_BACK_TURNS
+              if (!worse) anglesSeen = a
+              if (back) {
+                anglesBack = true
+                anglesOff = a.off
+                log(`The app's angle check: worse than at the last one, ${a.off} off where ${worse.was} were — ${worse.faces.slice(0, 4).map((e) => `${e.id} (${e.features?.[0] ?? e.kind}) ${e.tiltDeg}°`).join(', ')} read true then; the model is told to take its change back`)
+              }
               if (ask) {
                 anglesAsked++
                 anglesTurn = usage.turns
                 anglesOff = a.off
                 log(`The app's angle check put to the model (round ${anglesAsked} of ${ANGLE_ROUNDS}): ${a.faces?.off ?? 0} faces and ${a.pairs?.off ?? 0} pairs off${a.sweeps?.length ? `, ${a.sweeps.map((s) => `${s.ids.length} walls of ${s.feature} leaning alike`).join(', ')}` : ''}`)
-              } else if (a.off > 0) log(`The app's angle check: ${a.off} still off; the model is not asked again`)
-              angled = anglesNote(a, { round: anglesAsked, ask, asked: anglesAsked > 0, met: out.target.met === true })
-              record({ angles: { turn: usage.turns, off: a.off, faces: a.faces?.off ?? 0, pairs: a.pairs?.off ?? 0, sweeps: a.sweeps ?? [], asked: ask, round: anglesAsked } })
+              } else if (a.off > 0 && !back) log(`The app's angle check: ${a.off} still off; the model is not asked again`)
+              angled = anglesNote(a, { round: anglesAsked, ask, asked: anglesAsked > 0, met: out.target.met === true, worse: back ? worse : null })
+              record({ angles: { turn: usage.turns, off: a.off, faces: a.faces?.off ?? 0, pairs: a.pairs?.off ?? 0, sweeps: a.sweeps ?? [], asked: ask, round: anglesAsked, ...(back ? { worse: worse.faces.map((e) => e.id) } : {}) } })
             }
           }
           const note = verdictNote(out.target, { anglesOff }) + angled

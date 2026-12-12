@@ -219,7 +219,7 @@ const STRIP_SHARE = 0.5
  * positive where the part stands outside the scan), boundary (how far
  * along way the flat ends), tiltDeg (the flat's own), readings } or null.
  */
-export function stripOf(rows, ys, fit, { limit = ANGLE_LIMIT_DEG } = {}) {
+export function stripOf(rows, ys, fit, { limit = ANGLE_LIMIT_DEG, mid = [0, 0] } = {}) {
   const [a, b] = fit.coef
   const g = Math.hypot(a, b)
   if (!(g > 0) || rows.length < 2 * MIN_READINGS) return null
@@ -253,13 +253,13 @@ export function stripOf(rows, ys, fit, { limit = ANGLE_LIMIT_DEG } = {}) {
   const [R, Y] = [own.map((i) => rows[i]), own.map((i) => ys[i])]
   const ways = waysOf(own).sort((p, q) => Math.abs(q[0] * a + q[1] * b) - Math.abs(p[0] * a + p[1] * b))
   for (const [gx, gy] of [ways[0], [a / g, b / g], ways[1]]) {
-    const strip = stripAlong(R, Y, gx, gy, limit)
+    const strip = stripAlong(R, Y, gx, gy, limit, mid)
     if (strip) return strip
   }
   return null
 }
 
-function stripAlong(rows, ys, gx, gy, limit) {
+function stripAlong(rows, ys, gx, gy, limit, middle) {
   const t = rows.map((r) => r[0] * gx + r[1] * gy)
   const median = (xs) => [...xs].sort((x, y) => x - y)[xs.length >> 1]
   let [lo, hi] = [Math.min(...t), Math.max(...t)]
@@ -309,6 +309,11 @@ function stripAlong(rows, ys, gx, gy, limit) {
   if (!strip) return null
   // The flat alone against the scan: within the limit, or the face leans as well.
   const [from, to] = [lo + (best[0] * span) / nb, lo + ((best[1] + 1) * span) / nb]
+  // The face's own middle lies in the flat: where it lies in the strip, the level part is another face's that lies
+  // nearly in this one's plane, and the face itself is what stands off (the ledge wall of 12 Dec, leaned 1.4° by its
+  // extrude's draft beside the slit wall it had stood flush with: 52 mm of that wall level, the face's 15 mm the "strip").
+  const tm = middle[0] * gx + middle[1] * gy
+  if (!(tm >= from && tm <= to)) return null
   const keep = []
   for (let i = 0; i < t.length; i++) if (t[i] >= from && t[i] <= to) keep.push(i)
   // What most of its readings agree on, where they do: a corner of the scan at one end of the face turns a fit to them all.
@@ -437,12 +442,12 @@ export function measureElements(elements, readings, { T = 0.1, limit = ANGLE_LIM
       }
       e.scan = { readings: fit.n, tiltDeg: tilt, seDeg: se, rms: fit.s, dir: unit(add(n, add(scale(u, a), scale(v, b)))) }
       // Off: a lean of the whole face, or its flat true and one strip along an edge off the scan (stripOf).
-      const strip = tilt > limit ? stripOf(rows, ys, fit, { limit }) : null
+      const mid = sub(e.at ?? e.point, e.point)
+      const strip = tilt > limit ? stripOf(rows, ys, fit, { limit, mid: [dot(mid, u), dot(mid, v)] }) : null
       if (strip) {
         const [wx, wy] = strip.way
         const dir = unit(add(scale(u, wx), scale(v, wy)))
         // Where the flat ends, on the face's middle line: the face's own point moved along the way, the rest of it kept.
-        const mid = sub(e.at ?? e.point, e.point)
         const along = dot(mid, dir)
         e.scan.strip = { dir, at: add(add(e.point, sub(mid, scale(dir, along))), scale(dir, strip.boundary)), widthMm: strip.widthMm, flatMm: strip.flatMm, offMm: strip.offMm, tiltDeg: strip.tiltDeg }
       }

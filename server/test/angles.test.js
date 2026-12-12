@@ -480,6 +480,12 @@ test('a flat true to the scan but for a strip along one edge: said as that, not 
     assert.equal(l.strip, undefined, `${deg}°: ${JSON.stringify(l.strip)}`)
     assert.ok(Math.abs(l.tiltDeg - deg) < 0.15, `${deg}°: ${l.tiltDeg}`)
   }
+  // A wall leaned 3° beside a longer one it had stood flush with, a band of whose readings lies on its plane, level
+  // with the scan: the level part is not the face's — its own middle stands in what is off — so no strip, a lean.
+  const leaned = planeSamples({ o: [-61, -10.52, 1.95], eu: [14, 0, 0], ev: [0, 0, 1.55], n: [0, -1, 0], nu: 60, nv: 16, ns: unit([0, -Math.cos(3 * RAD), Math.sin(3 * RAD)]), q0: [-54, -10.52, 1.95] })
+  const band = planeSamples({ o: [-47, -10.52, 1.95], eu: [52, 0, 0], ev: [0, 0, 0.4], n: [0, -1, 0], nu: 130, nv: 4 })
+  const b = read([...leaned, ...band])
+  assert.deepEqual([b.verdict, b.strip], ['off', undefined], JSON.stringify(b))
   // A strip as wide as the flat: a bend, not an edge — none.
   const half = grid.map((s) => ({ ...s, value: s.p[2] >= 2.9 ? -0.017 : -0.017 + 0.05 * (2.9 - s.p[2]) }))
   assert.equal(read(half).strip, undefined)

@@ -367,3 +367,85 @@ test("the angle check mid-run, for the model: the part's closed solids compared,
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('walls leaned to the scan after the model: a draft as the last feature, else right after the feature that made the wall; kept only where the part, its fit and its angles hold', async () => {
+  const { mendAngles, MEND_LOSS } = await import('../src/pipeline.js')
+  const answer = (json) => ({ text: JSON.stringify(json), json, images: [] })
+  const wall = (id, index, at, deg, feature = 'Blank') => ({ id, kind: 'plane', features: [feature], faceList: [{ body: 'Part', index }], area: 30, at, tiltDeg: Math.abs(deg), verdict: 'off', lean: { axis: 'Z', deg }, turnDeg: 0.02 })
+  const check = (walls, more = []) => ({ limitDeg: 0.5, off: walls.length + more.length, faces: { off: walls.length + more.length }, pairs: { off: 0 }, sweeps: [], elements: [...walls, ...more], pairList: [] })
+  // A fake engine: the walls still off, the features added, and what each draft does as told by `drafts` (in order).
+  const engine = ({ walls, more = [], drafts, withinT = [99] }) => {
+    const s = { walls: [...walls], features: [], calls: [], marks: [], n: 0, score: withinT[0], solids: 1 }
+    const call = async (tool, args) => {
+      s.calls.push([tool, args])
+      if (tool === 'reverse_body_check') return answer({ bodies: [{ name: 'Part', closed: true, solids: s.solids, valid: true }] })
+      if (tool === 'reverse_body_compare') return answer({ within: Math.round(s.score * 10), read: 1000, far: { count: 0 } })
+      if (tool === 'history_checkpoint') return (s.marks.push(JSON.stringify({ walls: s.walls, features: s.features.filter((f) => f.status === 'ok'), score: s.score, solids: s.solids })), answer({ checkpoint: `cp${s.marks.length}` }))
+      if (tool === 'history_restore') {
+        // A failed feature is no step of the history: it stays.
+        const failed = s.features.filter((f) => f.status === 'failed')
+        const was = JSON.parse(s.marks[Number(args.checkpoint.slice(2)) - 1])
+        Object.assign(s, { walls: was.walls, features: [...was.features, ...failed], score: was.score, solids: was.solids })
+        return answer({ undone: [] })
+      }
+      if (tool === 'reverse_feature_list') return answer({ features: s.features })
+      if (tool === 'reverse_feature_remove') return ((s.features = s.features.filter((f) => f.id !== args.feature)), answer({ removed: args.feature }))
+      if (tool === 'reverse_feature_add') {
+        const d = drafts[s.n++] ?? { refuse: 'no more' }
+        if (d.refuse) throw Object.assign(new Error(d.refuse), { code: 'failed' })
+        const id = 60 + s.n
+        s.features.push({ id, kind: 'draft', status: d.status ?? 'ok' })
+        if ((d.status ?? 'ok') === 'ok') {
+          if (d.mends) s.walls = s.walls.filter((w) => w.id !== d.mends)
+          if (d.score !== undefined) s.score = d.score
+          if (d.solids !== undefined) s.solids = d.solids
+        }
+        return answer({ id, status: d.status ?? 'ok', fitted: { angleDeg: { value: d.value ?? -0.64 } }, picked: [{ where: true, faces: d.picked ?? [6] }] })
+      }
+      throw new Error(`unexpected ${tool}`)
+    }
+    return { s, call, read: async () => check(s.walls, more) }
+  }
+  const adds = (e) => e.s.calls.filter(([t]) => t === 'reverse_feature_add').map(([, a]) => a)
+  // Two walls: the first takes a draft as it stands; the second fails there (a bevel cannot follow) and takes it after its maker.
+  const two = engine({ walls: [wall('P28', 80, [23.69, 15.43, 0.82], -1.1, 'Scale joined'), wall('P15', 88, [40.33, -12.18, 1.09], -0.61, 'Scale blank')], drafts: [{ mends: 'P28', value: -1.25 }, { status: 'failed' }, { mends: 'P15' }] })
+  const logs = []
+  const md = await mendAngles({ dir: '.', T: 0.1, call: two.call, read: two.read, log: (l) => logs.push(l) })
+  assert.deepEqual({ left: md.left, before: md.before, mended: md.mended.map((m) => [m.id, m.feature, m.way, m.angleDeg, m.wasDeg]) }, { left: 0, before: 2, mended: [['P28', 'Scale joined', 'end', -1.25, 1.1], ['P15', 'Scale blank', 'after', -0.64, 0.61]] })
+  const [a1, a2, a3] = adds(two)
+  // About a plane a hair under the wall's middle, at the scan's own angle; the face by its number, or inserted by where it is.
+  assert.deepEqual(a1, { feature: { kind: 'draft', body: 'Part', neutral: { kind: 'world', axis: 'z', offset: 0.8 }, faces: [80], angleDeg: 'fit' }, detail: 'none' })
+  assert.equal(a2.after, undefined)
+  assert.deepEqual({ after: a3.after, faces: a3.feature.faces, neutral: a3.feature.neutral }, { after: 'Scale blank', faces: [{ near: { at: [40.33, -12.18, 1.09], radius: Math.sqrt(30) }, kind: 'plane' }], neutral: { kind: 'world', axis: 'z', offset: 1.07 } })
+  // The draft that failed is out of the tree, though the history did not hold it.
+  assert.deepEqual(two.s.features.map((f) => f.status), ['ok', 'ok'])
+  assert.match(logs[0], /Angle mended: plane P28 \(Scale joined\) at 23\.7, 15\.4, 0\.8 leaned 1\.25° to the scan \(it stood 1\.1° off\); 1 off left, 99 % within ±0\.1 mm/)
+  assert.match(logs[1], /plane P15 \(Scale blank\).*the draft put right after Scale blank; every angle within ±0\.5° now/)
+  // A draft that builds but costs the fit, splits the part, or mends no angle is undone; the wall is said left as built.
+  for (const bad of [{ score: 99 - MEND_LOSS - 0.1 }, { solids: 2 }, {}]) {
+    const e = engine({ walls: [wall('P17', 91, [41.74, -12.08, 1.09], -0.64)], drafts: [bad, bad] })
+    const said = []
+    const r = await mendAngles({ dir: '.', T: 0.1, call: e.call, read: e.read, log: (l) => said.push(l) })
+    assert.deepEqual({ mended: r.mended, left: r.left }, { mended: [], left: 1 }, JSON.stringify(bad))
+    assert.deepEqual(e.s.features, [], 'both tries undone')
+    assert.deepEqual({ score: e.s.score, solids: e.s.solids }, { score: 99, solids: 1 })
+    assert.match(said[0], /plane P17 \(Blank\) at 41\.7, -12\.1, 1\.1, 0\.64° off, takes no draft that keeps the part and its fit; left as built/)
+  }
+  // Too little scan inside the face for the engine's own fit: the lean the check read, as a number.
+  const thin = engine({ walls: [wall('P3', 5, [0, 0, 2], 0.9)], drafts: [{ refuse: 'The draft’s angle cannot be fitted: not every one picked reads' }, { mends: 'P3', value: undefined }] })
+  const t = await mendAngles({ dir: '.', T: 0.1, call: thin.call, read: thin.read })
+  assert.equal(adds(thin)[1].feature.angleDeg, 0.9)
+  assert.equal(t.left, 0)
+  // An inserted draft whose pick lands on more than one face is not kept.
+  const wide = engine({ walls: [wall('P4', 7, [0, 0, 2], 0.9)], drafts: [{ refuse: 'no' }, { mends: 'P4', picked: [6, 9] }] })
+  assert.equal((await mendAngles({ dir: '.', T: 0.1, call: wide.call, read: wide.read })).left, 1)
+  // A face turned rather than leaned, and a round's axis, are the sketch's to mend: not drafted. Nothing off: nothing done.
+  const turned = { ...wall('P5', 9, [0, 0, 2], 0.1), tiltDeg: 0.8, turnDeg: 0.79 }
+  const round = { id: 'A1', kind: 'axis', features: ['Bore'], faceList: [{ body: 'Part', index: 3 }], at: [1, 1, 1], tiltDeg: 0.7, verdict: 'off' }
+  const none = engine({ walls: [], more: [turned, round], drafts: [] })
+  assert.deepEqual(await mendAngles({ dir: '.', T: 0.1, call: none.call, read: none.read }), { mended: [], left: 2, before: 2, seconds: 0 })
+  assert.equal(adds(none).length, 0)
+  const clean = engine({ walls: [], drafts: [] })
+  assert.equal(await mendAngles({ dir: '.', T: 0.1, call: clean.call, read: clean.read }), null)
+  assert.equal(clean.s.calls.length, 0)
+})

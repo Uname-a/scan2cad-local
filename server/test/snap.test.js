@@ -316,6 +316,12 @@ test('the report says what was snapped, what was left as fitted and why', async 
   assert.match(md, /Faces snapped square, parallel or to a standard angle \(30, 45, 60°\), each within ±0\.5° of it: 2 faces snapped \(1 on the part’s axes, 1 at 45°\), by 0\.153° at most/)
   assert.match(md, /Left as fitted, though within ±0\.5°: a face 0\.4° off parallel in Sketch z \(it would move the outline 0\.3 mm\)/)
   assert.doesNotMatch(renderReport(base), /snapped/)
+  // Walls the app leaned to the scan after the model (pipeline.js mendAngles): which, by how much, and what is left.
+  const mended = [{ id: 'P28', feature: 'Scale joined', at: [23.69, 15.43, 0.82], wasDeg: 1.108, angleDeg: -1.25, way: 'end' }, { id: 'P15', feature: 'Scale blank', at: [40.33, -12.18, 1.09], wasDeg: 0.606, angleDeg: -0.64, way: 'after' }]
+  const all = renderReport({ ...base, route: 'agent', anglesMended: { mended, left: 0, before: 2, seconds: 110 } })
+  assert.match(all, /Walls leaned to the scan by the app, a draft each at the scan's own angle: Scale joined's wall at 23\.7, 15\.4, 0\.8 by 1\.25° \(it stood 1\.11° off\); Scale blank's wall at 40\.3, -12\.2, 1\.1 by 0\.64° \(it stood 0\.61° off\)\. All 2 angles that were off are within ±0\.5° now\./)
+  assert.match(renderReport({ ...base, route: 'agent', anglesMended: { mended: mended.slice(0, 1), left: 3, before: 4, seconds: 60 } }), /3 angles off left of 4\./)
+  assert.doesNotMatch(renderReport({ ...base, anglesMended: { mended: [], left: 2, before: 2 } }), /leaned to the scan/)
 })
 
 /** What an AI model built, as the engine lists it, and the part's score before and after the snaps. */

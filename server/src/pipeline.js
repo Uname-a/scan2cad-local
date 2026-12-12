@@ -32,7 +32,7 @@ import { cadScripts, readTree } from './cadscript.js'
 import { LATE_MOST, fitLimitOf, fitOutline, isLate, limited } from './outlinefit.js'
 import { angleCheckApart, bandSharesApart, localScatterApart, markPointsApart, openScanApart, strayPiecesApart } from './scanwork.js'
 import { removeStrays } from './strays.js'
-import { ANGLE_LIMIT_DEG, elementsOf } from './angles.js'
+import { ANGLE_LIMIT_DEG, elementWords, elementsOf } from './angles.js'
 import { copyFileAtomic, writeFileAtomic } from './atomic.js'
 import { removeMarkerDots } from './markers.js'
 import { MM_PER, chooseUnits, unitsHint } from './units.js'
@@ -1114,6 +1114,14 @@ ${resumeNote(resume)}` : opening}`
       for (const r of sp.refused) log(`${r.sketch}: a face ${r.offDeg}° off ${r.words} left as fitted: ${r.why}, past ±${tol.T} mm`)
     }
   }
+  // Walls the model left leaning against the scan, leaned to it by a draft where the part and its fit hold (mendAngles).
+  if (route === 'agent' && hasBody() && !signal?.aborted && !job.broken) {
+    const md = await mendAngles({ dir: job.dir, T: tol.T, call, log })
+    if (md?.mended.length) {
+      result.anglesMended = md
+      check = (await tryCall('reverse_body_check', {}, { quiet: true }))?.json ?? check
+    }
+  }
   result.route = route
   result.bodyCheck = (check?.bodies ?? []).map((b) => ({ name: b.name, valid: b.valid, closed: b.closed, solids: b.solids, voids: b.voids, volume: b.volume, faces: b.faces }))
   if (!hasBody()) throw new Error('No closed solid could be built from this scan.')
@@ -1930,6 +1938,109 @@ export async function anglesMidRun({ dir, T, call, log = () => {} }) {
   } finally {
     fs.rmSync(file, { force: true })
   }
+}
+
+/** The walls the app's own angle mending tries, the time it may take in all, and one draft's build. */
+export const MEND_TRIES = 8
+export const MEND_MS = 8 * 60 * 1000
+const MEND_STEP_MS = 3 * 60 * 1000
+/** How far under a wall's middle the plane it is leaned about lies, mm. */
+const MEND_UNDER = 0.02
+/** The most of the scan's share within T a mended wall may cost, percentage points: a rounding step. */
+export const MEND_LOSS = 0.2
+
+/**
+ * The part's leaning walls leaned to the scan, after the model: each flat
+ * face the angle check finds off by a lean (angles.js leanOf — not a turn,
+ * which is its line in the sketch) gets a draft at the scan's own angle
+ * about a plane through its middle, so nothing but its angle moves. First as
+ * the last feature; where the faces cut later cannot follow it (a bevel
+ * split off a fitted surface), inserted right after the feature that made
+ * the wall, the rest built again on it. Each is kept only where the part is
+ * the same closed solids after, fits the scan as well (MEND_LOSS) and has
+ * fewer angles off; otherwise it is undone. The lock-side scale of 11 Dec:
+ * the model named two walls 1.1° and 0.61° off in its finish and left them,
+ * 12 turns from its budget's end; the first took a draft as it stood, the
+ * second only after the outline's extrude.
+ * Returns { mended: [{ id, feature, at, wasDeg, angleDeg, way }], left,
+ * before, seconds } or null where nothing was off or nothing could be read.
+ * read: the angle check as anglesMidRun makes it (for a test).
+ */
+export async function mendAngles({ dir, T, call, log = () => {}, read = () => anglesMidRun({ dir, T, call }), clock = Date.now }) {
+  const t0 = clock()
+  let a = await read()
+  if (!a?.off) return null
+  const before = a.off
+  const quiet = async (tool, args, opts) => {
+    try {
+      return await call(tool, args, opts)
+    } catch (err) {
+      if (err.code === 'cancelled' || err.code === 'page_lost') throw err
+      return { refused: String(err.message ?? err) }
+    }
+  }
+  // The part as it stands: its closed solids, and the scan's share within T.
+  const state = async () => {
+    const bodies = (await quiet('reverse_body_check', {}))?.json?.bodies
+    const withinT = compareScore((await quiet('reverse_body_compare', { tolerance: T, detail: 'score' }))?.json)?.withinT
+    if (!Array.isArray(bodies) || !Number.isFinite(withinT)) return null
+    return { withinT, solids: JSON.stringify(bodies.filter((b) => b.closed).map((b) => [b.name, b.solids, b.valid !== false])) }
+  }
+  let was = await state()
+  if (!was) return null
+  const mended = []
+  const tried = new Set()
+  const key = (e) => e.at.map((x) => Math.round(x)).join(',')
+  const done = () => ({ mended, left: a.off, before, seconds: Math.round((clock() - t0) / 1000) })
+  for (let n = 0; n < MEND_TRIES && a.off > 0 && clock() - t0 < MEND_MS; n++) {
+    const e = a.elements.find((x) => x.verdict === 'off' && x.kind === 'plane' && x.lean && Math.abs(x.lean.deg) > Math.abs(x.turnDeg ?? 0) && x.faceList?.length === 1 && !tried.has(key(x)))
+    if (!e) break
+    tried.add(key(e))
+    const k = 'XYZ'.indexOf(e.lean.axis)
+    // The plane the wall turns about: through its middle, so nothing but its angle moves — a hair under it, for the
+    // kernel leans a face by the side of the plane its middle lies on, and one lying in the plane went either way (a
+    // wall 0.64° off came back 1.31° off).
+    const neutral = { kind: 'world', axis: 'xyz'[k], offset: Number((e.at[k] - MEND_UNDER).toFixed(3)) }
+    const said = `${elementWords(e)} at ${e.at.map((x) => Number(Number(x).toFixed(1))).join(', ')}`
+    let kept = null
+    for (const way of e.features?.length === 1 ? ['end', 'after'] : ['end']) {
+      const mark = (await quiet('history_checkpoint', {}))?.json?.checkpoint
+      if (mark === undefined) return done()
+      // As the last feature the face is picked by its number; inserted, as the plane whose middle lies nearest where it is now.
+      const faces = way === 'end' ? [e.faceList[0].index] : [{ near: { at: e.at, radius: Math.max(3, Math.sqrt(e.area ?? 0)) }, kind: 'plane' }]
+      const add = (angleDeg) => quiet('reverse_feature_add', { feature: { kind: 'draft', body: e.faceList[0].body, neutral, faces, angleDeg }, ...(way === 'after' ? { after: e.features[0] } : {}), detail: 'none' }, { timeoutMs: MEND_STEP_MS })
+      let r = await add('fit')
+      // Too little scan inside the face's outline for the engine's own fit: the lean the check read.
+      if (r?.refused && /cannot be fitted/i.test(r.refused)) r = await add(e.lean.deg)
+      let after = null
+      let b = null
+      if (r?.json?.status === 'ok' && (way === 'end' || r.json.picked?.[0]?.faces?.length === 1)) {
+        after = await state()
+        if (after && after.solids === was.solids && after.withinT >= was.withinT - MEND_LOSS) b = await read()
+      }
+      if (b && b.off < a.off) {
+        kept = { id: e.id, feature: e.features?.[0] ?? null, at: e.at, wasDeg: e.tiltDeg, angleDeg: Number(Number(r.json.fitted?.angleDeg?.value ?? e.lean.deg).toFixed(2)), way }
+        a = b
+        was = after
+        break
+      }
+      // Not kept: undone. A draft that failed is no step of the history and stays in the tree after it (the lock-side
+      // scale's second wall): taken out by name. Where it will not go, the part is left alone from here.
+      await quiet('history_restore', { checkpoint: mark })
+      if (r?.json?.id !== undefined) {
+        const still = ((await quiet('reverse_feature_list', {}))?.json?.features ?? []).some((f) => f.id === r.json.id)
+        if (still && !(await quiet('reverse_feature_remove', { feature: r.json.id }))?.json) {
+          log(`Angle mending: a draft on ${said} could not be taken back; nothing more is tried`)
+          return done()
+        }
+      }
+    }
+    if (kept) {
+      mended.push(kept)
+      log(`Angle mended: ${said} leaned ${Math.abs(kept.angleDeg)}° to the scan (it stood ${kept.wasDeg}° off)${kept.way === 'after' ? `, the draft put right after ${kept.feature}` : ''}; ${a.off ? `${a.off} off left` : `every angle within ±${a.limitDeg}° now`}, ${was.withinT} % within ±${T} mm`)
+    } else log(`Angle mending: ${said}, ${e.tiltDeg}° off, takes no draft that keeps the part and its fit; left as built`)
+  }
+  return done()
 }
 
 /**

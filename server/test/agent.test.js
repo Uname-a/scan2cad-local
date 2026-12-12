@@ -824,7 +824,7 @@ const anglesOff = () => ({
   elements: [
     { id: 'P1', kind: 'plane', features: ['Scale blank'], at: [41.74, -12.08, 1.09], tiltDeg: 0.853, verdict: 'off', lean: { axis: 'Z', deg: -0.85 }, turnDeg: 0.02 },
     { id: 'P2', kind: 'plane', features: ['Scale blank'], at: [44.32, 14.74, 1.26], tiltDeg: 0.844, verdict: 'off', lean: { axis: 'Z', deg: 0.84 }, turnDeg: -0.03 },
-    { id: 'P7', kind: 'plane', features: ['Tip recess'], at: [-55.41, -10.57, 2.72], tiltDeg: 1.243, verdict: 'off', lean: { axis: 'Z', deg: -0.4 }, turnDeg: 1.18 },
+    { id: 'P7', kind: 'plane', features: ['Tip recess'], faceList: [{ body: 'Part', index: 20 }], at: [-55.41, -10.57, 2.72], tiltDeg: 1.243, verdict: 'off', lean: { axis: 'Z', deg: -0.4 }, turnDeg: 1.18 },
     { id: 'A3', kind: 'axis', features: ['Pivot seat'], diameter: 9.47, at: [-10.24, 8.27, 2.96], tiltDeg: 0.644, verdict: 'off' },
     { id: 'P9', kind: 'plane', features: ['Scale blank'], at: [0, 0, 5], tiltDeg: 0.1, verdict: 'ok' },
   ],
@@ -842,8 +842,12 @@ test("the app's angle check in words for the model: walls leaning alike as one c
   assert.match(note, /an extrude's `direction`, set by reverse_feature_update.*brings 2 of the 2 within ±0\.5°/)
   // The walls of the sweep are not said again face by face; the others are, each with which way the scan stands off it.
   assert.doesNotMatch(note, /- plane P1 \(Scale blank\) at/)
-  assert.match(note, /- plane P7 \(Tip recess\) at -55\.4, -10\.6, 2\.7: 1\.24° — the scan's face looks 0\.4° more toward −Z than yours \(a lean\) and is turned 1\.18° about Z \(its line in the sketch\)/)
-  assert.match(note, /- axis A3 \(Pivot seat\) Ø9\.47 at -10\.2, 8\.3, 3: 0\.64° — the scan's round there leans 0\.64° from its axis/)
+  assert.match(note, /- plane P7 \(Tip recess\), face 20, at -55\.4, -10\.6, 2\.7: 1\.24° — the scan's face looks 0\.4° more toward −Z than yours \(a lean\) and is turned 1\.18° about Z \(its line in the sketch\)/)
+  assert.match(note, /- axis A3 \(Pivot seat\) Ø9\.47, at -10\.2, 8\.3, 3: 0\.64° — the scan's round there leans 0\.64° from its axis/)
+  // The correction a leaning wall takes, as a call: a draft at the scan's own angle.
+  assert.match(note, /kind: "draft", body, neutral: <the plane its foot stands on>, faces: \[<its face number>\], angleDeg: "fit"/)
+  // Asked while the part is still being built: now, and when the app looks again.
+  assert.match(anglesNote(anglesOff(), { round: 1, met: false }), /Now is the cheapest time — what you build next stands on these faces\. The app checks again at the review whose verdict is met\./)
   assert.match(note, /- plane P7 \(Tip recess\) square to plane P9 \(Scale blank\): 1\.25° off on the part, 0\.11° on the scan/)
   assert.match(note, /Then one reverse_body_review: the app checks again \(2 rounds more\)/)
   assert.match(anglesNote(anglesOff(), { round: ANGLE_ROUNDS }), /the app checks again, a last time/)

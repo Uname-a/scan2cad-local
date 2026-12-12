@@ -434,6 +434,8 @@ const APART = 0.05
 const WALL = 1e-4
 /** The sweep directions tried for one feature, and the walls two of which seed the scan's direction: a part of hundreds of planes stays quick. */
 const SWEEP_DIRS = 6
+/** The share of a sweep's walls read whose scan must run along one direction for the sweep to be called askew. */
+const SWEEP_SHARE = 0.8
 const SWEEP_SEEDS = 40
 const clamp1 = (x) => Math.max(-1, Math.min(1, x))
 /** A direction with its largest component positive: one name for a line's two ways. */
@@ -470,11 +472,10 @@ export function leanOf(dir, scanDir) {
  * face by face they read as so many faults. For each feature with three or
  * more planes read as walls of one sweep, two of them off: { feature, walls,
  * read, alike (the walls whose scan runs along scanDir, within half the
- * limit), ids (those of them off), partDir, scanDir, offDeg, mends (of ids,
- * how many the turned sweep brings within the limit) }. The lock-side scale
- * of 11 Dec: six outline walls 0.6° to 1° off, all as its extrude turned
- * 0.85° about X, a lean of 0.03 mm over their height that no score at
- * ±0.1 mm shows.
+ * limit, SWEEP_SHARE of them at least), ids (those of them off), partDir,
+ * scanDir, offDeg, mends (of ids, how many the turned sweep brings within
+ * the limit) }. A lean of 1° is 0.03 mm over a wall 2 mm high: no score at
+ * ±0.1 mm shows it.
  */
 export function sweepsOf(elements, { limit = ANGLE_LIMIT_DEG } = {}) {
   const by = new Map()
@@ -531,7 +532,10 @@ function sweepAlong(walls, partDir, limit) {
       if (a.length > alike.length) alike = a
     }
   }
-  if (alike.length < 3) return null
+  // Most of the walls must agree: where part of a feature leans and the rest stands true, turning the sweep sets the
+  // true walls off (the lock-side scale's arm leaned, its handle did not: 10 of 16 alike, and the outline swept along
+  // their direction went from 15 angles off to 88).
+  if (alike.length < 3 || alike.length < SWEEP_SHARE * read.length) return null
   // Fitted over those: partDir + a·u + b·v square to each scan normal.
   const [u, v] = basisOf(partDir)
   const fit = leastSquares(

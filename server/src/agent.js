@@ -839,7 +839,7 @@ const ANGLE_PAIRS = 6
  * asked before. The lock-side scale of 11 Dec finished "met" at 99.5 % and
  * was held at "target reached" by 15 angles the model was never told of.
  */
-export function anglesNote(a, { round = 1, rounds = ANGLE_ROUNDS, ask = true, asked = round > 0 } = {}) {
+export function anglesNote(a, { round = 1, rounds = ANGLE_ROUNDS, ask = true, asked = round > 0, met = true } = {}) {
   if (!a) return ''
   const lim = `±${a.limitDeg}°`
   const d2 = (x) => Number(Number(x).toFixed(2))
@@ -864,7 +864,9 @@ export function anglesNote(a, { round = 1, rounds = ANGLE_ROUNDS, ask = true, as
       `- ${s.feature}: ${s.ids.length} of its walls lean alike (${s.ids.map((id) => `${id} ${tilt.get(id) ?? '?'}°`).join(', ')}) — the scan's walls there run along [${s.scanDir.join(', ')}], ${d2(s.offDeg)}° off the [${s.partDir.join(', ')}] yours run along. One cause, one change: sweep the feature along the scan's direction (an extrude's \`direction\`, set by reverse_feature_update) or put its sketch on a plane square to it; that brings ${s.mends} of the ${s.ids.length} within ${lim}.`,
   )
   const single = off.filter((e) => !swept.has(e.id))
-  const faces = single.slice(0, ANGLE_FACES).map((e) => `- ${elementWords(e)}${e.diameter ? ` Ø${e.diameter}` : ''} at ${at(e.at)}: ${d2(e.tiltDeg)}° — ${how(e)}`)
+  // The face's number as reverse_body_describe has it now: what a draft or a pick takes.
+  const no = (e) => (Number.isInteger(e.faceList?.[0]?.index) ? `, face ${e.faceList.map((f) => f.index).slice(0, 3).join(', ')}${e.faceList.length > 3 ? ', …' : ''}` : '')
+  const faces = single.slice(0, ANGLE_FACES).map((e) => `- ${elementWords(e)}${e.diameter ? ` Ø${e.diameter}` : ''}${no(e)}, at ${at(e.at)}: ${d2(e.tiltDeg)}° — ${how(e)}`)
   const more = single.length - faces.length
   const pairLines = pairs.slice(0, ANGLE_PAIRS).map((p) => `- ${pairWords(p)}: ${d2(p.offDeg)}° off on the part${p.scanOffDeg === null || p.scanOffDeg === undefined ? '' : `, ${d2(p.scanOffDeg)}° on the scan`}`)
   const left = rounds - round
@@ -873,7 +875,11 @@ export function anglesNote(a, { round = 1, rounds = ANGLE_ROUNDS, ask = true, as
     sweeps.length ? `Leaning alike:\n${sweeps.join('\n')}` : '',
     faces.length ? `${sweeps.length ? 'The others, each' : 'Each'} at x, y, z:\n${faces.join('\n')}${more > 0 ? `\n- and ${more} more, smaller` : ''}` : '',
     pairLines.length ? `Pairs meant parallel or square that the scan does not have so (they follow their faces):\n${pairLines.join('\n')}${pairs.length > pairLines.length ? `\n- and ${pairs.length - pairLines.length} more` : ''}` : '',
-    `Correct each at the feature that makes the face, never by a patch over it: a lean by the sweep's \`direction\`, \`draftDeg\` or a draft; a turn by its line's direction in the sketch; a round's axis by the plane or direction it is cut along. Read the scan's own angle first where the number above is not enough (scan_draft, reverse_section_fit's leanDeg, element_fit on the scan's face). Then one reverse_body_review: the app checks again${left > 0 ? ` (${left} round${left === 1 ? '' : 's'} more)` : ', a last time'}. Keep the score: a correction that costs the review more than it gains is undone (history_undo). A face you cannot bring within ${lim} stays, named in finish's summary.`,
+    `Correct each at the feature that makes the face, never by a patch over it:
+- a wall that leans: a draft on it at the scan's own angle — reverse_feature_add { feature: { kind: "draft", body, neutral: <the plane its foot stands on>, faces: [<its face number>], angleDeg: "fit" } }, the scan inside the face's outline setting the lean (several walls at once: \`groups\`). Where it is refused because the faces beside it cannot follow, put it before them: the same call with after: <the feature that made the wall> and faces: [{ near: { at: [x, y, z], radius: 3 }, kind: "plane" }]. Or the extrude's \`draftDeg\`; walls leaning alike, the sweep's \`direction\`;
+- a face turned: its line's direction in the sketch;
+- a round's axis: the plane or direction it is cut along.
+Face numbers are reverse_body_describe's as the part stands now; they shift with each feature. ${met ? `Then one reverse_body_review: the app checks again${left > 0 ? ` (${left} round${left === 1 ? '' : 's'} more)` : ', a last time'}.` : `Now is the cheapest time — what you build next stands on these faces. The app checks again at the review whose verdict is met${left > 0 ? '' : ', a last time'}.`} Keep the score: a correction that costs the review more than it gains is undone (history_undo). A face you cannot bring within ${lim} stays, named in finish's summary.`,
   ]
     .filter(Boolean)
     .join('\n\n')
@@ -1374,7 +1380,7 @@ export async function runAgent(opts) {
                 anglesOff = a.off
                 log(`The app's angle check put to the model (round ${anglesAsked} of ${ANGLE_ROUNDS}): ${a.faces?.off ?? 0} faces and ${a.pairs?.off ?? 0} pairs off${a.sweeps?.length ? `, ${a.sweeps.map((s) => `${s.ids.length} walls of ${s.feature} leaning alike`).join(', ')}` : ''}`)
               } else if (a.off > 0) log(`The app's angle check: ${a.off} still off; the model is not asked again`)
-              angled = anglesNote(a, { round: anglesAsked, ask, asked: anglesAsked > 0 })
+              angled = anglesNote(a, { round: anglesAsked, ask, asked: anglesAsked > 0, met: out.target.met === true })
               record({ angles: { turn: usage.turns, off: a.off, faces: a.faces?.off ?? 0, pairs: a.pairs?.off ?? 0, sweeps: a.sweeps ?? [], asked: ask, round: anglesAsked } })
             }
           }

@@ -219,6 +219,14 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
     if (sn.undone) L.push(`The snaps were taken back: ${sn.undone.why}.`)
     L.push('')
   }
+  // Walls leaned to the scan after the model, by a draft each (pipeline.js mendAngles).
+  const md = r.anglesMended
+  if (md?.mended?.length) {
+    L.push(
+      `Walls leaned to the scan by the app, a draft each at the scan's own angle: ${md.mended.map((m) => `${m.feature ? `${m.feature}'s wall` : 'a wall'} at ${m.at.map((x) => n(x, 1)).join(', ')} by ${n(Math.abs(m.angleDeg), 2)}° (it stood ${n(m.wasDeg, 2)}° off)`).join('; ')}. ${md.left ? `${md.left} angle${md.left === 1 ? '' : 's'} off left of ${md.before}` : `All ${md.before} angles that were off are within ±0.5° now`}.`,
+      '',
+    )
+  }
   // Bent round bars swept along their centrelines (bars.js, AUDIT Q5).
   for (const b of r.profile?.bars ?? []) L.push(`A bent bar swept along its centreline, read off the scan: Ø${n(b.diameter, 2)} mm, ${b.bends.length} bend${b.bends.length === 1 ? '' : 's'} (${b.bends.map((x) => `${n(x, 1)}°`).join(', ')}) at R${n(b.bendRadius, 2)} mm.`)
   if (r.profile?.bars?.length) L.push('')

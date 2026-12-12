@@ -556,29 +556,92 @@ test('a pause asked while a failed call waits to be tried again stops the run th
   assert.deepEqual(seen, [pause.signal, null])
 })
 
-test('the guides and the core schemas are read for the model into its opening; not for a small context, nor past the cap', async () => {
-  const { primer } = await import('../src/agent.js')
+/** An engine whose guides answer as Banana Scan's do: one guide an answer, the model guide naming its building section. */
+function guideEngine({ model = 21000, scan = 59000, building = 32000 } = {}) {
   const engine = fakeEngine()
-  engine.tools.set('reverse_feature_add', { name: 'reverse_feature_add', description: 'Add a feature.', inputSchema: { type: 'object', properties: { feature: { type: 'object' } } } })
+  engine.tools.set('reverse_feature_add', { name: 'reverse_feature_add', description: 'Add a feature.', inputSchema: { type: 'object', properties: { feature: { type: 'object', description: 'f'.repeat(3800) } } } })
+  engine.tools.set('reverse_plan_set', { name: 'reverse_plan_set', description: 'Set the plan.', inputSchema: { type: 'object', properties: { regions: { type: 'array', description: 'r'.repeat(4400) } } } })
   engine.tools.set('reverse_feature_schema', { name: 'reverse_feature_schema', description: 'A kind.', inputSchema: { type: 'object' } })
+  const base = engine.call
+  engine.call = async (name, args) => {
+    if (name === 'guide_read') {
+      const answer = (o) => ({ text: JSON.stringify(o), json: o, images: [] })
+      if (args.section) return answer({ topic: args.topic, section: args.section, text: 'b'.repeat(building) })
+      const topic = [args.topic].flat()[0]
+      if (topic === 'model') return answer({ guides: [{ topic, text: 'm'.repeat(model), later: [{ section: '2. Building', when: 'before the first feature is added' }, { section: '9. Lettering', when: 'when the part has lettering' }] }] })
+      return answer({ guides: [{ topic, text: 's'.repeat(scan) }] })
+    }
+    if (name === 'reverse_feature_schema') return { text: `{"kind":"${args.kind}"}`, json: { kind: args.kind }, images: [] }
+    return base(name, args)
+  }
+  return engine
+}
+
+test('the guides and the core schemas are read for the model into its opening, kept through a hand-over in a large context', async () => {
+  const { primer } = await import('../src/agent.js')
+  const engine = guideEngine()
   const llm = scriptedLlm([{ calls: [{ id: 'f', name: 'finish', args: { status: 'met', summary: 's' } }] }])
   await runAgent({ engine, llm, job: job(), context: 'Part', maxSteps: 10 })
   const opening = llm.seen[0][0].content[0].text
   assert.match(opening, /^Part\n\n---\nRead for you before your first turn/)
-  assert.match(opening, /guide_read \{ topic: \["model", "scan-to-cad"\] \}:\nx{20000}/)
-  assert.match(opening, /"name":"reverse_feature_add","description":"Add a feature\."/)
-  assert.match(opening, /reverse_feature_schema \{ kind: "sketch" \}:/)
-  assert.deepEqual(engine.calls.find((c) => c.name === 'guide_read').args, { topic: ['model', 'scan-to-cad'] })
-  // A small context reads the guides a section at a time, as before: nothing read for it.
-  const small = fakeEngine()
-  const llm2 = scriptedLlm([{ calls: [{ id: 'f', name: 'finish', args: { status: 'met', summary: 's' } }] }])
-  await runAgent({ engine: small, llm: llm2, job: job(), context: 'Part', maxSteps: 10, contextTokens: 32768 })
-  assert.equal(llm2.seen[0][0].content[0].text, 'Part')
-  assert.equal(small.calls.length, 0)
-  // Guides past the cap, or none read: no primer.
-  assert.equal(await primer({ engine: fakeEngine(), max: 10000 }), '')
+  // In order: both guides, the building section (not the lettering one), the tools, the feature kinds.
+  const at = (re) => opening.search(re)
+  const order = [/guide_read \{ topic: "model" \}:/, /guide_read \{ topic: "scan-to-cad" \}:/, /guide_read \{ topic: "model", section: "2\. Building" \}:/, /banana_tools \{ names: \["reverse_plan_set", "reverse_body_review", "reverse_feature_add"\] \}/, /reverse_feature_schema \{ kind: "sketch" \}:\n\{"kind":"sketch"\}/]
+  for (const re of order) assert.ok(at(re) > 0, String(re))
+  assert.deepEqual(order.map(at), order.map(at).toSorted((x, y) => x - y))
+  assert.doesNotMatch(opening, /section: "9\. Lettering" \}:/, 'a section for later is left for its moment')
+  // Past the cap, or no guide read: none.
+  assert.equal(await primer({ engine: guideEngine(), max: 10000 }), '')
   const failing = { tools: new Map(), call: async () => Promise.reject(Object.assign(new Error('no page'), { code: 'engine' })) }
   assert.equal(await primer({ engine: failing }), '')
+  // A piece that does not fit is left out, the smaller ones after it kept.
+  const fit = await primer({ engine: guideEngine(), max: 80000 })
+  assert.doesNotMatch(fit, /topic: "scan-to-cad"/)
+  assert.match(fit, /section: "2\. Building"/)
+  assert.match(fit, /banana_tools/)
+})
+
+test('a small context: the model guide, its building section and the tools first, for the first context only', async () => {
+  // 65 536 tokens: about 130k characters of room, 78k of them for the primer.
+  const engine = guideEngine()
+  const turns = [{ calls: [{ id: 'a', name: 'banana', args: { tool: 'scan_qa', arguments: {} } }] }, { calls: [{ id: 'f', name: 'finish', args: { status: 'met', summary: 's' } }] }]
+  const llm = scriptedLlm(turns)
+  await runAgent({ engine, llm, job: job(), context: 'Part', maxSteps: 10, contextTokens: 65536 })
+  const opening = llm.seen[0][0].content[0].text
+  assert.match(opening, /guide_read \{ topic: "model" \}:/)
+  assert.match(opening, /section: "2\. Building"/)
+  assert.match(opening, /banana_tools \{ names: \["reverse_plan_set", "reverse_body_review", "reverse_feature_add"\] \}/)
+  assert.doesNotMatch(opening, /topic: "scan-to-cad"/, 'the long guide left for the model to read')
+  assert.ok(opening.length < 0.6 * 130000 + 200)
+})
+
+test('a small context hands over: the guides read for it leave the opening, the handover is asked to carry what it needs', async () => {
+  const { runAgent: run } = await import('../src/agent.js')
+  const engine = guideEngine()
+  const base = engine.call
+  // Long answers fill the room: a hand-over after a few turns.
+  engine.call = async (name, args) => (name === 'scan_qa' ? { text: 'q'.repeat(11000), json: {}, images: [] } : base(name, args))
+  const asked = []
+  const llm = {
+    label: 'fake',
+    vision: true,
+    async chat(req) {
+      const last = JSON.stringify(req.messages.at(-1))
+      asked.push({ handover: last.includes('Write a handover for yourself'), carry: last.includes('go with the reset'), primed: JSON.stringify(req.messages[0]).includes('Read for you before your first turn'), system: req.system })
+      if (asked.at(-1).handover) return { text: 'HANDOVER: the plan is set.', toolCalls: [], usage: { input: 1, output: 1 } }
+      const n = asked.filter((x) => !x.handover).length
+      return n < 8 ? { text: '', toolCalls: [{ id: `q${n}`, name: 'banana', args: { tool: 'scan_qa', arguments: {} } }], usage: { input: 1, output: 1 } } : { text: '', toolCalls: [{ id: 'f', name: 'finish', args: { status: 'not_done', summary: 's' } }], usage: { input: 1, output: 1 } }
+    },
+  }
+  const logs = []
+  await run({ engine, llm, job: job(), context: 'Part', maxSteps: 20, contextTokens: 65536, log: (l) => logs.push(l) })
+  const h = asked.findIndex((x) => x.handover)
+  assert.ok(h > 0, 'handed over')
+  assert.equal(asked[h].carry, true, 'told the guides go with the reset')
+  assert.ok(asked[0].primed)
+  assert.equal(asked[h + 1].primed, false, 'the fresh context has no primer')
+  assert.match(asked[h + 1].system, /were read for you at the run's start/)
+  assert.ok(logs.some((l) => /a small context, handed over/.test(l)))
 })
 
 test('the best closed part a review scores is kept: an open one or another tolerance is not', async () => {

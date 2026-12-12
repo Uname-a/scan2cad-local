@@ -125,13 +125,13 @@ export function systemPrompt({ maxSteps, limits = agentLimits(), primed = false 
 You drive Banana Scan, a scan-measuring and reverse-engineering app, through tools:
 - banana: call one Banana Scan tool by name with its arguments.
 - banana_batch: several Banana Scan calls in one go, in order (bananascan_batch).
-- banana_tools: list the Banana Scan tools (no names), or give the full input schema of named ones. Look a tool up before its first use${primed ? ' — unless the opening message already gives its schema' : ''}.
+- banana_tools: list the Banana Scan tools (no names), or give the full input schema of named ones. Look a tool up before its first use${primed === true ? ' — unless the opening message already gives its schema' : ''}.
 - finish: end the run with an honest verdict.
 
 The scan is already open, checked (scan_qa, mesh_inspect), cleaned of specks and small holes where safe, and roughly aligned (align_auto). The first message gives those results.
 
 How to work
-1. ${primed ? 'The app\'s guides, read for you, are in the opening message (guide_read { topic: ["model", "scan-to-cad"] } as it answers), with the input schemas of the tools every run uses: do not read them again; read the guides\' named sections when the moment comes (guide_read with topic and section), and look up other tools with banana_tools.' : 'First read the app\'s guides — banana { tool: "guide_read", arguments: { topic: ["model", "scan-to-cad"] } } — and read their named sections when the moment comes (guide_read with topic and section).'} They were written for an agent like you; follow them, with the differences below.
+1. ${primed === 'read' ? 'The app\'s guides were read for you at the run\'s start, in your first context (your handover says what you took from them): read a guide\'s section again (guide_read with topic and section) where you need its words, and its named sections when the moment comes; look tools up with banana_tools.' : primed ? 'The app\'s guides, read for you, are in the opening message (guide_read { topic: ["model", "scan-to-cad"] } as it answers), with the input schemas of the tools every run uses: do not read them again; read the guides\' named sections when the moment comes (guide_read with topic and section), and look up other tools with banana_tools.' : 'First read the app\'s guides — banana { tool: "guide_read", arguments: { topic: ["model", "scan-to-cad"] } } — and read their named sections when the moment comes (guide_read with topic and section).'} They were written for an agent like you; follow them, with the differences below.
 2. Nobody watches live. Where a guide says to ask the person or post in the chat, decide yourself using the guide's stated defaults, record the decision with reverse_note_add, and list it in finish.assumptions. Never wait for an answer. The user's own description of the part, when given, outranks the defaults. Where a decision could fairly go the other way and changes the part — a hole through or blind, a missing side mirrored or left open, a nominal snapped or kept as measured, a round or a sharp edge — also offer it in finish.choices: what you built, the other reading, and the instruction in words that would build the other one, so the person can switch with one click. Up to 6, the ones that matter most.
 3. Gates before the first feature, as the guides say: classify the process and archetype, choose T, write the region inventory, and call reverse_plan_set with archetype, regions and target.
 4. Measure, never guess: every length, radius, angle and position comes from an app answer (fits, sections, reverse_section_fit, scan_heightmap, reverse_body_fillet_read). Coordinates come from answers, never from pictures.
@@ -685,53 +685,73 @@ Cut a section square to the wall through each (section_cut, section_render), bui
 /**
  * The tools nearly every run looks up before its first feature, most looked up first: 15 GPT-6 runs of 18 Nov to 11
  * Dec spent a third of their 70 turns before it (turns 19 to 27), 7 to 13 of them on banana_tools and
- * reverse_feature_schema alone, 4 to 8 on the guides and 3 to 9 reading the rest of answers cut short.
+ * reverse_feature_schema alone, 4 to 8 on the guides and 3 to 9 reading the rest of answers cut short. Their schemas
+ * come to about 71k characters (11 Dec).
  */
 export const PRIMER_TOOLS = ['reverse_plan_set', 'reverse_note_add', 'reverse_section_fit', 'reverse_body_review', 'reverse_feature_add', 'reverse_body_check', 'section_cut', 'reverse_plan_tick', 'reverse_body_describe', 'element_fit', 'reverse_parameter_add', 'scan_heightmap', 'reverse_feature_update', 'reverse_sketch_edit', 'section_render', 'scan_segment', 'reverse_section_stack']
 /** The feature kinds whose schemas are most looked up (reverse_feature_schema), most first. */
 export const PRIMER_KINDS = ['sketch', 'extrude', 'cutPlane']
-/** The primer's most, characters: the guides and as many schemas as fit (about 40k tokens). */
-export const PRIMER_CHARS = 140000
+/** The guides every run reads first, in order. */
+export const PRIMER_GUIDES = ['model', 'scan-to-cad']
+/** The primer's most, characters, for a large context: all of it (about 200k on 11 Dec, some 55k tokens). */
+export const PRIMER_CHARS = 220000
+/** A small context's primer, a share of its room (agentLimits contextChars): for its first context only. */
+export const PRIMER_SMALL_SHARE = 0.6
 
 /**
- * What the model reads before its first feature, read for it and put in its opening message: the guides' first reads
- * (guide_read { topic: ["model", "scan-to-cad"] }, whole, not cut), then the schemas of PRIMER_TOOLS and of the
- * PRIMER_KINDS features, as many as fit in max characters. The opening survives a hand-over, so nothing in it is read
- * twice. '' when the guides cannot be read (the model reads them itself, as before).
+ * What the model reads before its first feature, read for it and put in its opening message, in zero turns: the
+ * guides' first reads one at a time (an answer holds one: "did not fit in this answer, read it next"), the sections a
+ * first read leaves for the moment before the first feature, the schemas of PRIMER_TOOLS and of the PRIMER_KINDS
+ * features. Each piece whole or not at all, in the order given (order: 'guides' or 'small' — the model guide, its
+ * building section and the tools first, the long scan-to-cad guide last), as many as fit in max characters. ''
+ * when the first guide cannot be read (the model reads them itself, as before).
  */
-export async function primer({ engine, signal, max = PRIMER_CHARS }) {
+export async function primer({ engine, signal, max = PRIMER_CHARS, order = 'guides' }) {
   const quiet = (err) => (err.code === 'cancelled' || err.code === 'page_lost' ? Promise.reject(err) : null)
-  const read = await engine.call('guide_read', { topic: ['model', 'scan-to-cad'] }, { signal }).catch(quiet)
-  const guides = read ? read.text || (read.json ? JSON.stringify(read.json) : '') : ''
-  if (!guides || guides.length > max) return ''
-  let room = max - guides.length
-  const tools = []
-  for (const name of PRIMER_TOOLS) {
-    const t = engine.tools?.get(name)
-    if (!t) continue
-    const one = JSON.stringify({ name: t.name, description: t.description, inputSchema: t.inputSchema })
-    if (one.length > room) continue
-    tools.push(one)
-    room -= one.length
-  }
-  const kinds = []
-  if (engine.tools?.has('reverse_feature_schema'))
-    for (const kind of PRIMER_KINDS) {
-      const r = await engine.call('reverse_feature_schema', { kind }, { signal }).catch(quiet)
-      const one = r ? r.text || JSON.stringify(r.json) : ''
-      if (!one || one.length > room) continue
-      kinds.push(`reverse_feature_schema { kind: "${kind}" }:\n${one}`)
-      room -= one.length
+  const textOf = (r) => (r ? r.text || (r.json ? JSON.stringify(r.json) : '') : '')
+  // The pieces, read lazily: { label, read() → text }.
+  const guide = (topic) => ({ label: `guide_read { topic: "${topic}" }`, guide: topic, read: async () => textOf(await engine.call('guide_read', { topic: [topic] }, { signal }).catch(quiet)) })
+  const section = (topic, name) => ({ label: `guide_read { topic: "${topic}", section: "${name}" }`, read: async () => textOf(await engine.call('guide_read', { topic, section: name }, { signal }).catch(quiet)) })
+  const tool = (name) => ({
+    label: name,
+    tool: true,
+    read: async () => {
+      const t = engine.tools?.get(name)
+      return t ? JSON.stringify({ name: t.name, description: t.description, inputSchema: t.inputSchema }) : ''
+    },
+  })
+  const kind = (k) => ({ label: `reverse_feature_schema { kind: "${k}" }`, kind: true, read: async () => (engine.tools?.has('reverse_feature_schema') ? textOf(await engine.call('reverse_feature_schema', { kind: k }, { signal }).catch(quiet)) : '') })
+  // The first guide read first, always: its answer names the sections it leaves for later.
+  const first = guide(PRIMER_GUIDES[0])
+  const firstText = await first.read()
+  if (!firstText || firstText.length > max) return ''
+  const later = (() => {
+    try {
+      return (JSON.parse(firstText).guides?.[0]?.later ?? []).filter((l) => /first feature/i.test(l.when ?? '')).map((l) => section(PRIMER_GUIDES[0], l.section))
+    } catch {
+      return []
     }
-  return [
-    '---',
-    'Read for you before your first turn — no turns spent on them; do not read them again:',
-    '',
-    'guide_read { topic: ["model", "scan-to-cad"] }:',
-    guides,
-    ...(tools.length ? ['', `banana_tools { names: [${tools.length} tools] } — the input schemas of the tools every run uses:`, `[${tools.join(',\n')}]`] : []),
-    ...(kinds.length ? ['', ...kinds] : []),
-  ].join('\n')
+  })()
+  const rest = PRIMER_GUIDES.slice(1).map(guide)
+  const pieces = order === 'small' ? [...later, ...PRIMER_TOOLS.map(tool), ...rest, ...PRIMER_KINDS.map(kind)] : [...rest, ...later, ...PRIMER_TOOLS.map(tool), ...PRIMER_KINDS.map(kind)]
+  let room = max - firstText.length
+  const kept = [{ label: first.label, text: firstText }]
+  for (const p of pieces) {
+    // A guide longer than the room left is not read.
+    if (room < 1000) break
+    const text = await p.read()
+    if (!text || text.length > room) continue
+    kept.push({ label: p.label, text, tool: p.tool, kind: p.kind })
+    room -= text.length
+  }
+  const tools = kept.filter((k) => k.tool)
+  const read = kept.filter((k) => !k.tool)
+  // The tools after the guides (in a small context, after the model guide and its sections), before the feature kinds.
+  const guides = read.filter((k) => !k.kind).length
+  const toolsAt = order === 'small' ? Math.min(guides, 1 + kept.filter((k) => later.some((l) => l.label === k.label)).length) : guides
+  const parts = read.map((k) => `${k.label}:\n${k.text}`)
+  if (tools.length) parts.splice(toolsAt, 0, `banana_tools { names: [${tools.map((k) => `"${k.label}"`).join(', ')}] } — the input schemas of the tools every run uses:\n[${tools.map((k) => k.text).join(',\n')}]`)
+  return ['---', 'Read for you before your first turn — no turns spent on them; do not read them again:', '', parts.join('\n\n')].join('\n')
 }
 
 /** A finish far short of the target is sent back while at least this many turns are left: a quarter of the budget, 10 at least. */
@@ -752,10 +772,13 @@ export async function runAgent(opts) {
   const { engine, llm, job, maxSteps, signal, log = () => {}, onEvent = () => {} } = opts
   // Lowered during the run when the model's context proves smaller than assumed (learnSmaller).
   const limits = { ...agentLimits(opts.contextTokens) }
-  // The guides and core schemas read for the model (primer): not for a person's change, nor a small context, which
-  // reads the guides a section at a time.
-  const primed = !opts.instruction && !limits.small && opts.primer !== false ? await primer({ engine, signal }) : ''
-  if (primed) log(`The guides and core tools' schemas read for the model: ${Math.round(primed.length / 1000)}k characters in its opening`)
+  // The guides and core schemas read for the model (primer), not for a person's change: kept in the opening through
+  // every hand-over in a large context; in a small one, what fits in a share of it, for the first context only.
+  const primed =
+    !opts.instruction && opts.primer !== false
+      ? await primer({ engine, signal, ...(limits.small ? { max: Math.round(limits.contextChars * PRIMER_SMALL_SHARE), order: 'small' } : {}) })
+      : ''
+  if (primed) log(`The guides and core tools' schemas read for the model: ${Math.round(primed.length / 1000)}k characters in its opening${limits.small ? ', for its first context' : ''}`)
   let system = (opts.instruction ? instructionPrompt({ maxSteps, limits }) : systemPrompt({ maxSteps, limits, primed: Boolean(primed) })) + languageNote(opts.language)
   const tools = agentTools()
   const workDir = path.join(job.dir, 'agent')
@@ -904,18 +927,23 @@ export async function runAgent(opts) {
    * The model's context proved smaller than assumed (its size not known, or set larger than its runner's): the request
    * of about `size` characters overflowed it. From now on hand over well below that, with shorter answers and one picture a turn.
    */
+  /** The primer out of the opening (a small context's at its first hand-over; any where the context overflows). */
+  function dropPrimer(why) {
+    if (!primerOn) return
+    primerOn = false
+    const was = opening
+    opening = { role: 'user', content: [{ type: 'text', text: hide(opts.context) }] }
+    if (messages[0] === was) messages[0] = opening
+    // Read already, once the model has had a turn: it reads a section again where it needs its words.
+    system = systemPrompt({ maxSteps, limits, primed: usage.turns > 0 ? 'read' : false }) + languageNote(opts.language)
+    record({ primer: 'dropped', why })
+    log(`The guides read for the model taken out of its opening: ${why}`)
+  }
+
   function learnSmaller(size) {
     // A context smaller than assumed: the primer out of the opening first — kept in it, a fresh start after a
-    // hand-over would not fit either. The model reads the guides itself, as before.
-    if (primerOn) {
-      primerOn = false
-      const was = opening
-      opening = { role: 'user', content: [{ type: 'text', text: hide(opts.context) }] }
-      if (messages[0] === was) messages[0] = opening
-      system = systemPrompt({ maxSteps, limits }) + languageNote(opts.language)
-      record({ primer: 'dropped' })
-      log("The guides read for the model taken out of its opening: its context is smaller than assumed")
-    }
+    // hand-over would not fit either.
+    dropPrimer('its context is smaller than assumed')
     const fit = Math.max(8000, Math.round(size * 0.6))
     if (fit < limits.contextChars) limits.contextChars = fit
     limits.resultChars = Math.min(limits.resultChars, Math.max(1500, Math.round(limits.contextChars * 0.1)))
@@ -977,7 +1005,12 @@ export async function runAgent(opts) {
     log(overflowed ? "The model's context overflowed: asking for a handover from a shortened history and starting a fresh context" : 'Context is full: asking the model for a handover summary and starting a fresh context')
     const ask = {
       role: 'user',
-      content: [{ type: 'text', text: 'Your context is nearly full and will be reset. Write a handover for yourself: the part, T, the plan and regions, every feature built and what it fixed, the last review numbers, what is inferred and why, decisions taken, and the next steps. Plain text, no tool calls.' }],
+      content: [
+        {
+          type: 'text',
+          text: `Your context is nearly full and will be reset. Write a handover for yourself: the part, T, the plan and regions, every feature built and what it fixed, the last review numbers, what is inferred and why, decisions taken, and the next steps.${primerOn && limits.small ? " The guides and tool schemas read for you go with the reset: carry over the rules and the schema details you still need, in a few lines, and name the guide sections to read again." : ''} Plain text, no tool calls.`,
+        },
+      ],
     }
     record({ user: ask.content[0].text, handoverAsk: true })
     let text = null
@@ -1001,6 +1034,7 @@ export async function runAgent(opts) {
     }
     if (!text) text = digest()
     record({ handover: text })
+    if (limits.small) dropPrimer('a small context, handed over')
     messages = [
       opening,
       { role: 'assistant', text: 'I worked on this part earlier; my handover follows.', toolCalls: [] },

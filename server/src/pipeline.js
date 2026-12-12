@@ -2088,9 +2088,13 @@ export async function mendAngles({ dir, T, call, log = () => {}, read = () => an
   const tried = new Set()
   const key = (e) => e.at.map((x) => Math.round(x)).join(',')
   const done = () => ({ mended, left: a.off, before, seconds: Math.round((clock() - t0) / 1000) })
+  for (const e of a.elements.filter((x) => x.verdict === 'off' && x.strip))
+    log(`Angle mending: ${elementWords(e)} at ${e.at.map((x) => Number(x.toFixed(1))).join(', ')}, ${e.tiltDeg}° off, is flat to the scan (${e.strip.flatTiltDeg}°) but for a ${e.strip.widthMm} mm strip along its edge toward ${e.strip.toward}, ${Math.abs(e.strip.offMm)} mm ${e.strip.offMm > 0 ? 'outside' : 'inside'} the scan: its edge is misplaced, no lean to draft; left as built`)
   for (let n = 0; n < MEND_TRIES && a.off > 0 && clock() - t0 < MEND_MS; n++) {
-    // Not a flat of a curve drawn as lines (rowsUnder): its lean is the curve's reading, and a draft would lean a wall that stands true.
-    const e = a.elements.find((x) => x.verdict === 'off' && x.kind === 'plane' && !x.row && x.lean && Math.abs(x.lean.deg) > Math.abs(x.turnDeg ?? 0) && x.faceList?.length === 1 && !tried.has(key(x)))
+    // Not a flat of a curve drawn as lines (rowsUnder): its lean is the curve's reading, and a draft would lean a wall
+    // that stands true. Nor a flat true to the scan with a strip along one edge off it (angles.js stripOf): its edge is
+    // in the wrong place, and the handle-tip wall of 12 Dec took a kernel's five minutes to refuse the draft.
+    const e = a.elements.find((x) => x.verdict === 'off' && x.kind === 'plane' && !x.row && !x.strip && x.lean && Math.abs(x.lean.deg) > Math.abs(x.turnDeg ?? 0) && x.faceList?.length === 1 && !tried.has(key(x)))
     if (!e) break
     tried.add(key(e))
     const k = 'XYZ'.indexOf(e.lean.axis)

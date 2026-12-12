@@ -445,3 +445,42 @@ test('rows that are curves at the tolerance become one sketch edit: an arc each,
   const right = rowsOfSketch([{ kind: 'line', id: 1, a: [-30, 80], b: [75 * Math.cos(0.9), 75 * Math.sin(0.9)] }, ...arcLines(75, [0, 0], 0.9, -0.04, 8, 2)])
   assert.deepEqual(arcsForRows(right, 50).add.constraints, [{ kind: 'coincident', p: { entity: 50, at: 'b' }, q: { entity: 1, at: 'b' } }])
 })
+
+test('a flat true to the scan but for a strip along one edge: said as that, not as a lean; a wall that leans has none', () => {
+  // The handle-tip wall of 12 Dec: 14 mm long, Z 1.95 to 3.5, facing −Y. The scan's wall is under it from Z 2.4 up, the
+  // part a hair inside it; below, the scan turns into a bevel and the wall stands up to 0.16 mm outside it.
+  const wall = { id: 'P1', kind: 'plane', dir: [0, -1, 0], point: [-54, -10.52, 2.73], at: [-54, -10.52, 2.73], area: 21.7, faces: [{ body: 'B', index: 4 }], features: ['Scale blank'] }
+  const off = (z) => (z >= 2.4 ? -0.017 : -0.017 + 0.177 * ((2.4 - z) / 0.45) ** 2)
+  const grid = planeSamples({ o: [-61, -10.52, 1.95], eu: [14, 0, 0], ev: [0, 0, 1.55], n: [0, -1, 0], nu: 30, nv: 16, noise: 0.002 }).map((s) => ({ ...s, value: s.value + off(s.p[2]) }))
+  // Its lower edge's own samples, many; another face's edge crossing the plane far below; the scan's corner at one end.
+  const edge = Array.from({ length: 220 }, (_, i) => ({ p: [-61 + (14 * i) / 220, -10.52, 1.95], value: 0.16 }))
+  const stray = Array.from({ length: 22 }, (_, i) => ({ p: [-42.7, -10.52, (1.9 * i) / 22], value: 0 }))
+  const end = Array.from({ length: 120 }, (_, i) => ({ p: [-47.6 + (i % 2) * 0.3, -10.52, 1.95 + (1.55 * i) / 120], value: -0.18 }))
+  const read = (samples) => angleCheck([{ ...wall }], readingsOf(samples)).elements[0]
+  const e = read([...grid, ...edge, ...stray, ...end])
+  assert.equal(e.verdict, 'off')
+  assert.ok(e.tiltDeg > 2, `read as a lean of ${e.tiltDeg}°`)
+  assert.equal(e.strip.toward, '−Z')
+  assert.ok(Math.abs(e.strip.at[2] - 2.4) <= 0.15 && Math.abs(e.strip.at[0] + 54) < 0.3 && e.strip.at[1] === -10.52, `${e.strip.at}`)
+  assert.ok(Math.abs(e.strip.widthMm - 0.45) <= 0.15 && Math.abs(e.strip.flatMm - 1.1) <= 0.15, JSON.stringify(e.strip))
+  assert.ok(e.strip.offMm > 0.14 && e.strip.offMm < 0.2 && e.strip.flatTiltDeg < 0.2, JSON.stringify(e.strip))
+  // Other surfaces' readings where they cross the wall's plane, a few to the millimetre over the part's 110 mm, some
+  // far off the scan: the wall's own readings are told from them, and the strip is the same.
+  const crossing = Array.from({ length: 90 }, (_, i) => ({ p: [-60 + (110 * i) / 90, -10.52, (3.5 * ((i * 7) % 10)) / 10], value: i > 80 ? 0.2 : 0 }))
+  const c = read([...grid, ...edge, ...stray, ...end, ...crossing])
+  assert.deepEqual([c.verdict, c.strip?.toward, Math.abs(c.strip?.at[0] + 54) < 0.5, Math.abs(c.strip?.widthMm - e.strip.widthMm) <= 0.1], ['off', '−Z', true, true], JSON.stringify(c.strip))
+  // The scan standing out along the upper edge instead: the strip toward +Z, the part inside the scan there.
+  const flare = planeSamples({ o: [-61, -10.52, 1.95], eu: [14, 0, 0], ev: [0, 0, 1.55], n: [0, -1, 0], nu: 30, nv: 16, noise: 0.002 }).map((s) => ({ ...s, value: s.value - (s.p[2] > 3.1 ? 0.3 * (s.p[2] - 3.1) : 0) }))
+  const f = read([...flare, ...edge.map((s) => ({ p: [s.p[0], s.p[1], 3.5], value: -0.12 })), ...edge.slice(0, 80).map((s) => ({ p: [s.p[0], s.p[1], 3.5], value: -0.12 }))])
+  assert.deepEqual([f.verdict, f.strip?.toward, f.strip?.offMm < -0.08], ['off', '+Z', true], JSON.stringify(f))
+  // A wall that leans, 1.2° and 4°: no strip — no part of it lies level with the scan; nor one within the limit.
+  for (const deg of [1.2, 4, 0.3]) {
+    const leans = planeSamples({ o: [-61, -10.52, 1.95], eu: [14, 0, 0], ev: [0, 0, 1.55], n: [0, -1, 0], nu: 60, nv: 31, noise: 0.002, ns: unit([0, -Math.cos(deg * RAD), Math.sin(deg * RAD)]), q0: [-54, -10.52, 2.73] })
+    const l = read(leans)
+    assert.equal(l.strip, undefined, `${deg}°: ${JSON.stringify(l.strip)}`)
+    assert.ok(Math.abs(l.tiltDeg - deg) < 0.15, `${deg}°: ${l.tiltDeg}`)
+  }
+  // A strip as wide as the flat: a bend, not an edge — none.
+  const half = grid.map((s) => ({ ...s, value: s.p[2] >= 2.9 ? -0.017 : -0.017 + 0.05 * (2.9 - s.p[2]) }))
+  assert.equal(read(half).strip, undefined)
+})

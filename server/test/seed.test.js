@@ -517,4 +517,12 @@ test('the sketches\' curves drawn as lines are read off the tree; the walls off 
   const md = await mendAngles({ dir: '.', T: 0.1, call, read: async () => only })
   assert.deepEqual({ mended: md.mended, left: md.left }, { mended: [], left: 1 })
   assert.ok(!calls.includes('reverse_feature_add') && !calls.includes('history_checkpoint'), calls.join(' '))
+  // Nor a wall flat to the scan but for a strip along one edge (angles.js stripOf): no lean to draft; said in the log.
+  calls.length = 0
+  const said = []
+  const edged = { ...a, off: 1, elements: [{ ...wall('P25', [-54.16, -10.52, 2.73], [0, -1, 0], ['Scale blank']), tiltDeg: 4.14, lean: { axis: 'Z', deg: -4.14 }, strip: { toward: '−Z', at: [-54.17, -10.52, 2.28], widthMm: 0.4, flatMm: 1.09, offMm: 0.177, flatTiltDeg: 0.05 } }] }
+  const me = await mendAngles({ dir: '.', T: 0.1, call, read: async () => edged, log: (l) => said.push(l) })
+  assert.deepEqual({ mended: me.mended, left: me.left }, { mended: [], left: 1 })
+  assert.ok(!calls.includes('reverse_feature_add') && !calls.includes('history_checkpoint'), calls.join(' '))
+  assert.deepEqual(said, ['Angle mending: plane P25 (Scale blank) at -54.2, -10.5, 2.7, 4.14° off, is flat to the scan (0.05°) but for a 0.4 mm strip along its edge toward −Z, 0.177 mm outside the scan: its edge is misplaced, no lean to draft; left as built'])
 })

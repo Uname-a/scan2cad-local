@@ -288,6 +288,14 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
         '',
       )
     }
+    // Faces off that are flat and true to the scan but for a strip along one edge (angles.js stripOf).
+    const strips = a.elements.filter((e) => e.verdict === 'off' && e.strip && !e.row)
+    if (strips.length) {
+      L.push(
+        `Of those off, ${strips.length} face${strips.length === 1 ? ' is' : 's are'} flat and true to the scan but for a strip along one edge (${strips.map((e) => `${e.id}: ${n(e.strip.flatTiltDeg, 2)}° over ${n(e.strip.flatMm, 1)} mm of it, the ${n(e.strip.widthMm, 1)} mm toward ${e.strip.toward} from ${e.strip.at.map((x) => n(x, 1)).join(', ')} up to ${n(Math.abs(e.strip.offMm), 2)} mm ${e.strip.offMm > 0 ? 'outside' : 'inside'} the scan`).join('; ')}). The scan turns there — a round, a bevel or a step the face runs over or stops short of — and the check, which reads each face to its edges, counts the strip as a lean. The face's edge moved to that line ends it; a draft does not.`,
+        '',
+      )
+    }
     const read = a.elements.filter((e) => e.verdict !== 'unread').slice(0, 20)
     if (read.length) {
       L.push(...head(mark('Face'), mark('Where (x, y, z mm)'), mark('Against the scan'), '±', mark('Readings'), ''))

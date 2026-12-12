@@ -335,6 +335,11 @@ test('the report says what was snapped, what was left as fitted and why', async 
   const flats = renderReport({ ...base, route: 'agent', angles })
   assert.match(flats, /Of those off, 1 face and 1 pair are flats of a curve drawn as a row of short lines \(Scale plan: 3 lines, pieces 24–26, about R 19\.9 mm; Scale plan: 8 lines, pieces 16–23, about R 75\.3 mm\)\. A flat wall laid along a curved edge reads tilted/)
   assert.doesNotMatch(renderReport({ ...base, route: 'agent', angles: { ...angles, elements: angles.elements.map(({ row: _r, ...e }) => e) } }), /flats of a curve/)
+  // A face off that is flat and true to the scan but for a strip along one edge (angles.js stripOf): said as that.
+  const strip = { toward: '−Z', dir: [-0.016, 0, -1], at: [-54.17, -10.52, 2.28], widthMm: 0.4, flatMm: 1.09, offMm: 0.177, flatTiltDeg: 0.05 }
+  const edged = renderReport({ ...base, route: 'agent', angles: { ...angles, off: 1, pairs: { ...angles.pairs, off: 0 }, pairList: [], elements: [el('P25', 'off', { tiltDeg: 4.14, at: [-54.16, -10.52, 2.73], strip }), el('P30', 'ok')] } })
+  assert.match(edged, /Of those off, 1 face is flat and true to the scan but for a strip along one edge \(P25: 0\.05° over 1\.1 mm of it, the 0\.4 mm toward −Z from -54\.2, -10\.5, 2\.3 up to 0\.18 mm outside the scan\)\. The scan turns there — a round, a bevel or a step the face runs over or stops short of — and the check, which reads each face to its edges, counts the strip as a lean\. The face's edge moved to that line ends it; a draft does not\./)
+  assert.doesNotMatch(flats, /but for a strip along one edge/)
 })
 
 /** What an AI model built, as the engine lists it, and the part's score before and after the snaps. */

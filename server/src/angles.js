@@ -195,6 +195,132 @@ function laidOut(rows, by = rows) {
   })
 }
 
+/** A flat face's edge strip: the bins its readings are laid in across it, fewest and most. */
+const STRIP_BINS = [8, 40]
+/** Readings within this of the face's level are the flat's, mm; a strip stands this far off it at its edge. */
+const STRIP_FLAT = 0.01
+const STRIP_OFF = 0.03
+/** The flat is this share of the face's width at least: under it, the face is a slope, not a flat with a strip. */
+const STRIP_SHARE = 0.5
+
+/**
+ * A flat face that reads tilted for one strip along an edge: across the
+ * way its readings slope, most of its width lies level with the scan and
+ * a strip at one side stands off it, more toward the edge — the scan turns
+ * away there into a round, a bevel or a step the face runs over (or stops
+ * short of). No lean: the face's own flat is true, its edge is in the
+ * wrong place. The lock-side scale of 12 Dec: a wall 1.6 mm high, flat on
+ * the scan's own wall over its upper 1.1 mm, its lowest 0.45 mm up to
+ * 0.16 mm outside the scan where the bevel under it begins — read as 4.1°
+ * and 3.9° of lean in two runs, which no draft mended.
+ * rows: [x, y, 1] in the face's plane; ys: the readings; fit: the fit to
+ * them all. Returns { way: [gx, gy] — in the plane, from the flat toward
+ * the strip —, widthMm, flatMm, offMm (at the edge, signed as the readings:
+ * positive where the part stands outside the scan), boundary (how far
+ * along way the flat ends), tiltDeg (the flat's own), readings } or null.
+ */
+export function stripOf(rows, ys, fit, { limit = ANGLE_LIMIT_DEG } = {}) {
+  const [a, b] = fit.coef
+  const g = Math.hypot(a, b)
+  if (!(g > 0) || rows.length < 2 * MIN_READINGS) return null
+  // Across the face's own way — its narrow one or its long one — that the readings slope most nearly along, where an
+  // edge is square to; then along the slope itself, and the face's other way: a second edge off the scan (a corner at
+  // one end) turns the slope between the two.
+  const waysOf = (list) => {
+    const n = list.length
+    let [mx, my, xx, xy, yy] = [0, 0, 0, 0, 0]
+    for (const i of list) [mx, my] = [mx + rows[i][0] / n, my + rows[i][1] / n]
+    for (const i of list) [xx, xy, yy] = [xx + (rows[i][0] - mx) ** 2, xy + (rows[i][0] - mx) * (rows[i][1] - my), yy + (rows[i][1] - my) ** 2]
+    const turn = Math.atan2(2 * xy, xx - yy) / 2
+    return [[Math.cos(turn), Math.sin(turn)], [-Math.sin(turn), Math.cos(turn)]]
+  }
+  // The face's own readings: those on its plane are every surface's that crosses it, a few to the millimetre all along
+  // the part (the wall of 12 Dec: 14 mm long, strays over 110 mm, which read as a flat 91 mm long with the wall its
+  // strip). Along each way, from the first to the last stretch that holds a tenth as many as a reading's own does.
+  let own = rows.map((_, i) => i)
+  for (const [wx, wy] of waysOf(own)) {
+    const t = own.map((i) => rows[i][0] * wx + rows[i][1] * wy)
+    const [lo, hi] = [Math.min(...t), Math.max(...t)]
+    if (!(hi > lo)) return null
+    const counts = new Array(STRIP_BINS[1]).fill(0)
+    const bin = (x) => Math.min(STRIP_BINS[1] - 1, Math.floor(((x - lo) / (hi - lo)) * STRIP_BINS[1]))
+    for (const x of t) counts[bin(x)]++
+    const least = Math.max(3, counts.reduce((s, c) => s + c * c, 0) / t.length / 10)
+    const dense = counts.map((c, i) => (c >= least ? i : -1)).filter((i) => i >= 0)
+    own = own.filter((_, k) => bin(t[k]) >= dense[0] && bin(t[k]) <= dense.at(-1))
+  }
+  if (own.length < 2 * MIN_READINGS) return null
+  const [R, Y] = [own.map((i) => rows[i]), own.map((i) => ys[i])]
+  const ways = waysOf(own).sort((p, q) => Math.abs(q[0] * a + q[1] * b) - Math.abs(p[0] * a + p[1] * b))
+  for (const [gx, gy] of [ways[0], [a / g, b / g], ways[1]]) {
+    const strip = stripAlong(R, Y, gx, gy, limit)
+    if (strip) return strip
+  }
+  return null
+}
+
+function stripAlong(rows, ys, gx, gy, limit) {
+  const t = rows.map((r) => r[0] * gx + r[1] * gy)
+  const median = (xs) => [...xs].sort((x, y) => x - y)[xs.length >> 1]
+  let [lo, hi] = [Math.min(...t), Math.max(...t)]
+  let [span, nb, bins] = [0, 0, []]
+  // Laid in bins across the face, twice: the readings lie on the face's whole plane, and the odd one far along it is
+  // another face's edge that crosses the plane — the bins are laid anew over those the face's own readings fill.
+  for (let pass = 0; pass < 2; pass++) {
+    span = hi - lo
+    if (span < MIN_WIDTH) return null
+    nb = Math.max(STRIP_BINS[0], Math.min(STRIP_BINS[1], Math.round(span / 0.1)))
+    bins = Array.from({ length: nb }, () => [])
+    for (let i = 0; i < t.length; i++) if (t[i] >= lo && t[i] <= hi) bins[Math.min(nb - 1, Math.floor(((t[i] - lo) / span) * nb))].push(ys[i])
+    if (pass) break
+    const counts = bins.map((xs) => xs.length).filter((c) => c >= 3)
+    if (!counts.length) return null
+    const least = Math.max(3, median(counts) / 4)
+    const dense = bins.map((xs, i) => (xs.length >= least ? i : -1)).filter((i) => i >= 0)
+    ;[lo, hi] = [lo + (dense[0] * span) / nb, lo + ((dense.at(-1) + 1) * span) / nb]
+  }
+  const mid = bins.map((xs) => (xs.length >= 3 ? median(xs) : null))
+  const filled = mid.filter((m) => m !== null)
+  if (filled.length < STRIP_BINS[0]) return null
+  // The face's level: what most of its width reads, each bin one voice — an edge's samples lie many to the bin.
+  const level = median(filled)
+  const flat = mid.map((m) => (m === null ? null : Math.abs(m - level) <= STRIP_FLAT))
+  // The longest run of level bins, an empty one within it no break.
+  let best = null
+  for (let i = 0; i < nb; i++) {
+    if (flat[i] !== true) continue
+    let j = i
+    for (let k = i + 1; k < nb && flat[k] !== false; k++) if (flat[k]) j = k
+    if (!best || j - i > best[1] - best[0]) best = [i, j]
+    i = j
+  }
+  if (!best || (best[1] - best[0] + 1) / nb < STRIP_SHARE || ((best[1] - best[0] + 1) * span) / nb < MIN_WIDTH) return null
+  // The strip at each side: every bin of it off the level the same way, the one at the edge by STRIP_OFF at least.
+  const side = (from, to, outer) => {
+    const ms = mid.slice(from, to).filter((m) => m !== null)
+    if (!ms.length) return null
+    const off = ms[outer ? ms.length - 1 : 0]
+    if (!(Math.abs(off - level) >= STRIP_OFF) || ms.some((m) => (m - level) * (off - level) <= 0)) return null
+    return { bins: to - from, offMm: off - level }
+  }
+  const low = side(0, best[0], false)
+  const high = side(best[1] + 1, nb, true)
+  const strip = low && high ? (Math.abs(low.offMm) >= Math.abs(high.offMm) ? low : high) : (low ?? high)
+  if (!strip) return null
+  // The flat alone against the scan: within the limit, or the face leans as well.
+  const [from, to] = [lo + (best[0] * span) / nb, lo + ((best[1] + 1) * span) / nb]
+  const keep = []
+  for (let i = 0; i < t.length; i++) if (t[i] >= from && t[i] <= to) keep.push(i)
+  // What most of its readings agree on, where they do: a corner of the scan at one end of the face turns a fit to them all.
+  const [fr, fy] = [keep.map((i) => rows[i]), keep.map((i) => ys[i])]
+  const own = keep.length >= MIN_READINGS ? (majorityFit(fr, fy) ?? robustFit(fr, fy)) : null
+  if (!own) return null
+  const tiltDeg = Math.atan(Math.hypot(own.coef[0], own.coef[1])) * DEG
+  if (!(tiltDeg <= limit)) return null
+  const toward = strip === low ? -1 : 1
+  return { way: [toward * gx, toward * gy], widthMm: (strip.bins * span) / nb, flatMm: to - from, offMm: strip.offMm, boundary: toward * (strip === low ? from : to), tiltDeg, readings: own.n }
+}
+
 /** How wide the readings on a face lie, mm. */
 const widthOf = (rows) => Math.min(...laidOut(rows).map((w) => w.hi - w.lo))
 
@@ -258,7 +384,7 @@ export function majorityFit(rows, ys) {
  * each: scan { readings, tiltDeg, seDeg, rms, dir } — dir the scan's normal
  * or axis — or unread, why not.
  */
-export function measureElements(elements, readings, { T = 0.1 } = {}) {
+export function measureElements(elements, readings, { T = 0.1, limit = ANGLE_LIMIT_DEG } = {}) {
   const { positions: P, values: V, count } = readings
   // Readings further off than this are another surface's scan, not this face's.
   const cap = Math.max(1, 5 * T)
@@ -310,6 +436,16 @@ export function measureElements(elements, readings, { T = 0.1 } = {}) {
         continue
       }
       e.scan = { readings: fit.n, tiltDeg: tilt, seDeg: se, rms: fit.s, dir: unit(add(n, add(scale(u, a), scale(v, b)))) }
+      // Off: a lean of the whole face, or its flat true and one strip along an edge off the scan (stripOf).
+      const strip = tilt > limit ? stripOf(rows, ys, fit, { limit }) : null
+      if (strip) {
+        const [wx, wy] = strip.way
+        const dir = unit(add(scale(u, wx), scale(v, wy)))
+        // Where the flat ends, on the face's middle line: the face's own point moved along the way, the rest of it kept.
+        const mid = sub(e.at ?? e.point, e.point)
+        const along = dot(mid, dir)
+        e.scan.strip = { dir, at: add(add(e.point, sub(mid, scale(dir, along))), scale(dir, strip.boundary)), widthMm: strip.widthMm, flatMm: strip.flatMm, offMm: strip.offMm, tiltDeg: strip.tiltDeg }
+      }
     } else {
       const ax = e.dir
       const [e1, e2] = basisOf(ax)
@@ -480,7 +616,8 @@ export function leanOf(dir, scanDir) {
 export function sweepsOf(elements, { limit = ANGLE_LIMIT_DEG } = {}) {
   const by = new Map()
   for (const e of elements) {
-    if (e.kind !== 'plane' || e.features?.length !== 1) continue
+    // Not a flat with a strip off along one edge (stripOf): what it reads is its edge, no lean of a sweep's.
+    if (e.kind !== 'plane' || e.features?.length !== 1 || e.scan?.strip) continue
     if (!by.has(e.features[0])) by.set(e.features[0], [])
     by.get(e.features[0]).push(e)
   }
@@ -561,7 +698,7 @@ function sweepAlong(walls, partDir, limit) {
  * counted but not listed.
  */
 export function angleCheck(elements, readings, { T = 0.1, limit = ANGLE_LIMIT_DEG, listPairs = 40 } = {}) {
-  if (readings?.count) measureElements(elements, readings, { T })
+  if (readings?.count) measureElements(elements, readings, { T, limit })
   for (const e of elements) e.verdict = e.scan ? (e.scan.tiltDeg <= limit ? 'ok' : 'off') : 'unread'
   const pairs = pairsOf(elements, { T, limit })
   const exact = (p) => p.offDeg < 0.001 && p.verdict === 'ok'
@@ -602,6 +739,13 @@ export function angleCheck(elements, readings, { T = 0.1, limit = ANGLE_LIMIT_DE
     ...(e.scan ? { readings: e.scan.readings, tiltDeg: r3(e.scan.tiltDeg), seDeg: r3(e.scan.seDeg), rms: r3(e.scan.rms, 4), scanDir: e.scan.dir.map((x) => r3(x, 5)) } : { unread: e.unread ?? 'no scan readings' }),
     // Which way a plane's scan stands off it (leanOf), where it is off.
     ...(e.scan && e.kind === 'plane' && e.verdict === 'off' ? (({ axis, leanDeg, turnDeg }) => ({ lean: { axis, deg: r3(leanDeg, 2) }, turnDeg: r3(turnDeg, 2) }))(leanOf(e.dir, e.scan.dir)) : {}),
+    // A flat true to the scan with one strip along an edge off it (stripOf): toward — the part's axis the strip lies along the face to, signed.
+    ...(e.scan?.strip && e.verdict === 'off'
+      ? (({ dir, at, widthMm, flatMm, offMm, tiltDeg }) => {
+          const k = [0, 1, 2].reduce((m, i) => (Math.abs(dir[i]) > Math.abs(dir[m]) ? i : m), 0)
+          return { strip: { toward: `${dir[k] < 0 ? '−' : '+'}${'XYZ'[k]}`, dir: dir.map((x) => r3(x, 3)), at: at.map((x) => r3(x, 2)), widthMm: r3(widthMm, 2), flatMm: r3(flatMm, 2), offMm: r3(offMm), flatTiltDeg: r3(tiltDeg, 2) } }
+        })(e.scan.strip)
+      : {}),
     verdict: e.verdict,
   })
   const name = (id) => {

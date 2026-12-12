@@ -871,7 +871,11 @@ export function anglesNote(a, { round = 1, rounds = ANGLE_ROUNDS, ask = true, as
   // A flat wall of a curve the sketch draws as a row of short lines (pipeline.js rowsUnder): no lean to draft.
   const rowOf = new Map((a.elements ?? []).filter((e) => e.row).map((e) => [e.id, e.row]))
   const rowWords = (r) => `one flat of a curve — ${r.sketch} draws that edge as ${r.lines} short lines (pieces ${r.pieces[0]}–${r.pieces.at(-1)}), and a flat along a curve reads tilted: redraw the row as one arc, no draft`
-  const faces = single.slice(0, ANGLE_FACES).map((e) => `- ${elementWords(e)}${e.diameter ? ` Ø${e.diameter}` : ''}${no(e)}, at ${at(e.at)}: ${d2(e.tiltDeg)}° — ${e.row ? rowWords(e.row) : how(e)}`)
+  // A flat true to the scan with a strip along one edge off it (angles.js stripOf): no lean to draft, an edge to move.
+  const stripWords = ({ toward, at: where, widthMm, flatMm, offMm, flatTiltDeg }) =>
+    `no lean — its flat reads ${d2(flatTiltDeg)}° to the scan over ${d2(flatMm)} mm, and only the ${d2(widthMm)} mm strip along its edge toward ${toward} stands off it, up to ${d2(Math.abs(offMm))} mm ${offMm > 0 ? 'outside' : 'inside'} the scan: ${offMm > 0 ? 'the scan turns away there — a round, a bevel or a step the face runs over' : 'the scan stands out there — a step, a rib or a flare the face cuts through'}. No draft: the flat ends at ${at(where)}`
+  const strips = single.some((e) => e.strip && !e.row)
+  const faces = single.slice(0, ANGLE_FACES).map((e) => `- ${elementWords(e)}${e.diameter ? ` Ø${e.diameter}` : ''}${no(e)}, at ${at(e.at)}: ${d2(e.tiltDeg)}° — ${e.row ? rowWords(e.row) : e.strip ? stripWords(e.strip) : how(e)}`)
   const more = single.length - faces.length
   const pairLines = pairs
     .slice(0, ANGLE_PAIRS)
@@ -886,7 +890,7 @@ export function anglesNote(a, { round = 1, rounds = ANGLE_ROUNDS, ask = true, as
     `Correct each at the feature that makes the face, never by a patch over it:
 - a wall that leans: a draft on it at the scan's own angle — reverse_feature_add { feature: { kind: "draft", body, neutral: <the plane its foot stands on>, faces: [<its face number>], angleDeg: "fit" } }, the scan inside the face's outline setting the lean (several walls at once: \`groups\`). Where it is refused because the faces beside it cannot follow, put it before them: the same call with after: <the feature that made the wall> and faces: [{ near: { at: [x, y, z], radius: 3 }, kind: "plane" }]. Or the extrude's \`draftDeg\`; walls leaning alike, the sweep's \`direction\`;
 - a flat of a curve drawn as lines (said above): neither a draft nor a line turned — the row redrawn as one arc${rowCalls.length ? `:\n${rowCalls.join('\n')}` : ' (reverse_sketch_edit: its pieces removed, an arc through its end corners added, coincident with the pieces it joined)'};
-- a face turned: its line's direction in the sketch;
+${strips ? `- a flat with a strip off along one edge (said above): neither a draft nor a line turned — that edge moved to where the scan turns: the round, bevel or chamfer beside the face made that much larger (its radius, its distance, its sketch's line) so it takes the strip, or the face's own feature ended at the point given;\n` : ''}- a face turned: its line's direction in the sketch;
 - a round's axis: the plane or direction it is cut along.
 Face numbers are reverse_body_describe's as the part stands now; they shift with each feature. ${met ? `Then one reverse_body_review: the app checks again${left > 0 ? ` (${left} round${left === 1 ? '' : 's'} more)` : ', a last time'}.` : `Now is the cheapest time — what you build next stands on these faces. The app checks again at the review whose verdict is met${left > 0 ? '' : ', a last time'}.`} Keep the score: a correction that costs the review more than it gains is undone (history_undo). A face you cannot bring within ${lim} stays, named in finish's summary.`,
   ]

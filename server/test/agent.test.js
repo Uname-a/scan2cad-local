@@ -969,6 +969,18 @@ test('a curve drawn as a row of short lines is said under the answer that drew i
   // The wall that only leans keeps its own words.
   assert.match(angled, /plane P1 \(Scale blank\), at 41\.7, -12\.1, 1\.1: 0\.85° — the scan's face looks 0\.85° more toward −Z than yours \(a lean\)/)
   assert.match(anglesNote(anglesOff(), { round: 1 }), /the row redrawn as one arc \(reverse_sketch_edit: its pieces removed/)
+  // A wall flat to the scan but for a strip along one edge (angles.js stripOf): no lean said, no draft — the edge to move.
+  const s = anglesOff()
+  s.sweeps = []
+  s.elements[2] = { id: 'P25', kind: 'plane', features: ['Scale blank'], faceList: [{ body: 'Part', index: 4 }], at: [-54.16, -10.52, 2.73], tiltDeg: 4.14, verdict: 'off', lean: { axis: 'Z', deg: -4.14 }, turnDeg: -0.07, strip: { toward: '−Z', dir: [-0.016, 0, -1], at: [-54.17, -10.52, 2.28], widthMm: 0.4, flatMm: 1.09, offMm: 0.177, flatTiltDeg: 0.05 } }
+  const edged = anglesNote(s, { round: 1 })
+  assert.match(edged, /plane P25 \(Scale blank\), face 4, at -54\.2, -10\.5, 2\.7: 4\.14° — no lean — its flat reads 0\.05° to the scan over 1\.09 mm, and only the 0\.4 mm strip along its edge toward −Z stands off it, up to 0\.18 mm outside the scan: the scan turns away there — a round, a bevel or a step the face runs over\. No draft: the flat ends at -54\.2, -10\.5, 2\.3\n/)
+  assert.match(edged, /- a flat with a strip off along one edge \(said above\): neither a draft nor a line turned — that edge moved to where the scan turns: the round, bevel or chamfer beside the face made that much larger/)
+  assert.doesNotMatch(edged, /P25[^\n]*\(a lean\)/)
+  // The scan standing out there instead; and no such bullet where no face has a strip.
+  s.elements[2].strip.offMm = -0.09
+  assert.match(anglesNote(s, { round: 1 }), /up to 0\.09 mm inside the scan: the scan stands out there — a step, a rib or a flare the face cuts through/)
+  assert.doesNotMatch(anglesNote(anglesOff(), { round: 1 }), /a strip off along one edge/)
 })
 
 test('a run whose verdict stays open is asked the angle check again twelve turns on, three rounds in all', async () => {

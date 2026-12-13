@@ -7,6 +7,14 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Banana Scan moved to 6fe34e3** (pull request 67): ScanRuler 0.11.3 to
+  0.15.0 taken in. Mesh Tools gains Stretch, Magic extend and Smart scale;
+  the deviation map can export the reference pre-deformed; PDF flatbed
+  scans open; the engine's page is in English or German. The nine tools
+  the engine lists that the app had not reviewed (five of ScanRuler's, and
+  Mesh Doctor's four, listed now the engine's list is regenerated) are in
+  the model's guard: none touches a file but the pre-deformed export, which
+  writes one.
 - **Clean the scan before modelling** (Settings › Pipeline, off unless
   chosen): a scan for CAD has the table or turntable it stood on, any
   doubled layers and a point cloud's floating specks taken away first,

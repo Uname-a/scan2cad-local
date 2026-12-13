@@ -189,8 +189,12 @@ export function checkCloud(jobDir) {
     blocksOnBase = +blocksOnBase.toFixed(3)
   }
   if (loose) words.push(`${loose} piece${loose === 1 ? '' : 's'} apart from the part`)
+  // How many of the pieces the isolation names are marker pieces: they come first (beforerun.js takes only those from
+  // a mesh).
+  let markerPieces = 0
   if (markers.length || loose) {
     const named = [...markers, ...away].slice(0, 50)
+    markerPieces = Math.min(markers.length, named.length)
     const at = pointsOf(c, pieces.labels, [0, ...named.map((p) => p.k)])
     steps.push({ op: 'isolate', params: { rate: 15, ...(named.length ? { keep: [at.get(0)], remove: named.map((p) => at.get(p.k)) } : {}) } })
   }
@@ -222,6 +226,7 @@ export function checkCloud(jobDir) {
     base: pieces.base ? { point: pieces.base.point.map((v) => +v.toFixed(3)), normal: pieces.base.normal.map((v) => +v.toFixed(4)) } : null,
     pieces: pieces.pieces.length,
     blocks: blocks.length,
+    markerPieces,
     blocksOnBase,
     dots: dots.length + listed.length,
     colours: Boolean(whole.colors),

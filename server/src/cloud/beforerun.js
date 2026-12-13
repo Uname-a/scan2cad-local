@@ -80,8 +80,11 @@ export function cleanForRun({ file, workDir, out, units = null, mesh = false }, 
     const check = checkCloud(workDir)
     // Loose pieces only in a point cloud, and only specks: a mesh's are the run's, told by its triangles. Marker blocks
     // the check named (by a point on each) go from either, and nothing else does by size from a mesh.
-    for (const { op, params } of stepsFor(check, RUN_PRESET)) {
-      if (op === 'isolate' && mesh && !params.remove?.length) continue
+    // The check names the marker pieces first, then the other pieces standing apart (analyse.js, K75): a mesh loses
+    // only the first.
+    for (const { op, params: found } of stepsFor(check, RUN_PRESET)) {
+      const params = op === 'isolate' && mesh ? { ...found, remove: (found.remove ?? []).slice(0, check.markerPieces ?? 0) } : found
+      if (op === 'isolate' && mesh && !params.remove.length) continue
       state = addStep(state, { op, params: op === 'isolate' ? { ...params, rate: mesh ? 0 : ISOLATE_RATE } : params, by: 'app' }).state
     }
     // A cloud written out as cleaned, in mm, read by the run as any PLY cloud; taken back below where not used.

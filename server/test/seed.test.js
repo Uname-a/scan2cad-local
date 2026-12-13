@@ -825,7 +825,7 @@ test("the angle check looks at the scan's own triangles where the part has a fla
 })
 
 test("the fin check: with the mid-run angle check and on the finished part, the part's own mesh read for a wall a hair thick, the engine's rays for its thickness and its two faces; quiet where the engine gives no mesh", async () => {
-  const [{ anglesMidRun, checkFins, finsWarning, finsWords }, fs, path, os] = await Promise.all([import('../src/pipeline.js'), import('node:fs'), import('node:path'), import('node:os')])
+  const [{ anglesMidRun, checkFins, finsWarning, finsWords, partFins }, fs, path, os] = await Promise.all([import('../src/pipeline.js'), import('node:fs'), import('node:path'), import('node:os')])
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-fins-'))
   // A block 20 × 10 × 3 with a fin 8.6 × 0.1 × 2 standing on its top, at y 4 to 4.1: a slot cut 0.1 mm short of a face.
   const quad = (a, b, c, d) => [a, b, c, a, c, d]
@@ -903,6 +903,18 @@ test("the fin check: with the mid-run angle check and on the finished part, the 
     assert.equal(finsWords({ T: 0.1, limitMm: 0.3, list: [] }), 'none')
     // Neither the mesh nor the readings are left beside the transcript.
     assert.deepEqual(fs.readdirSync(path.join(dir, 'agent')), [])
+    // A fin known from a reading before (the snaps' check, no scan readings yet) is passed on as read then, not measured again.
+    const again = engine()
+    const known = [{ ...fin, at: [9.9, 4.05, 4.4] }]
+    const second = await partFins({ stl: path.join(dir, 'fins-snap.stl'), T: 0.1, wanted: new Set(['Part']), tryCall: (tool, args) => again.call(tool, args).catch(() => null), known })
+    assert.deepEqual(again.calls, ['reverse_export_stl'])
+    assert.equal(second.list.length, 1)
+    assert.equal(second.list[0], known[0])
+    // Known elsewhere only: this one is new, and measured.
+    const fresh = engine()
+    const third = await partFins({ stl: path.join(dir, 'fins-snap.stl'), T: 0.1, wanted: new Set(['Part']), tryCall: (tool, args) => fresh.call(tool, args).catch(() => null), known: [{ ...fin, at: [15, 4.05, 4] }] })
+    assert.deepEqual(fresh.calls, ['reverse_export_stl', 'reverse_body_probe', 'reverse_feature_list'])
+    assert.deepEqual([third.list[0].thickMm, third.list[0].scan, fs.existsSync(path.join(dir, 'fins-snap.stl'))], [[0.1, 0.1], undefined, false])
     // The engine's rays find the part thick there: the mesh's own doing, and no fin.
     const thick = engine({ reverse_body_probe: (args) => answer({ rays: args.rays.map(() => ({ hits: [{ t: 0.05, way: 'enter', body: part, face: blank }, { t: 3.05, way: 'leave', body: part, face: slot }] })) }) })
     const said = []

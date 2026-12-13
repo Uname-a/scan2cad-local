@@ -3,7 +3,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FIN_MM, RAY_START, finCause, finCauseWords, finProbed, finWords, finsOf, thinSpots } from '../src/fins.js'
+import { FIN_MM, FIN_SAME_MM, RAY_START, finCause, finCauseWords, finProbed, finSame, finWords, finsOf, thinSpots } from '../src/fins.js'
 
 /** A box's twelve triangles, each wound to look out of it; without: a side left open (0 its −z, 1 its +z, …). */
 function box(lo, hi, without = -1) {
@@ -137,6 +137,9 @@ test("the engine's rays through a fin give its exact thickness and the two faces
   assert.equal(finCauseWords({ thickMm: [0, 0], cause: { cut: 'Cove undercut', short: 'Lip stock' } }), 'Cove undercut ends exactly on the face Lip stock made there')
   assert.equal(finCauseWords(read), '')
   assert.equal(finCause(read, ['Scale blank']), null)
+  // Two readings of one fin: in the same place, whatever their size or thickness.
+  assert.equal(finSame(read, { ...fin, at: [61.5, 2.3, 4.5] }), true)
+  assert.equal(finSame(read, { ...fin, at: [61.53 + FIN_SAME_MM + 0.1, 2.25, 4] }), false)
   assert.equal(finCause(fin, ['Scale blank', 'Tip recess']), null)
   // A wall of no thickness: the ray enters and leaves in one place, or only touches.
   const flat = finProbed({ ...fin, thickMm: [0, 0] }, [{ hits: [{ t: 0.05, way: 'touch', body, face: recess }] }, ray(recess, blank, 0.05, 0.05)])

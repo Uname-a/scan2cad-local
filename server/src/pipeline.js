@@ -31,7 +31,7 @@ import { chamferEdges, closedCuts, cutThreads, cutsNote, drilledPatternItems, ex
 import { cadScripts, readTree } from './cadscript.js'
 import { LATE_MOST, fitLimitOf, fitOutline, isLate, limited } from './outlinefit.js'
 import { angleCheckApart, bandSharesApart, finsApart, localScatterApart, markPointsApart, openScanApart, strayPiecesApart } from './scanwork.js'
-import { FIN_MM, finCause, finCauseWords, finProbed, finWords } from './fins.js'
+import { FIN_MM, finCause, finCauseWords, finProbed, finSame, finWords } from './fins.js'
 import { removeStrays } from './strays.js'
 import { ANGLE_LIMIT_DEG, arcsForRows, curveRows, elementWords, elementsOf, lineOfFace, otherWords, rowOfWall, rowsOfSketch, turnOfLine } from './angles.js'
 import { copyFileAtomic, writeFileAtomic } from './atomic.js'
@@ -1129,12 +1129,23 @@ ${resumeNote(resume)}` : opening}`
   // other within ±0.5° as the built-in route's are, kept only where the part
   // fits the scan as well after (snap.js, AUDIT Q1).
   if (route === 'agent' && hasBody() && !signal?.aborted) {
-    const sp = await snapPart({ T: tol.T, tryCall })
+    // A snap that leaves a fin on the part is taken back by itself (snap.js): the part's bodies meshed and read
+    // before the first snap and after each that holds. No scan readings yet: every thin wall counts, before and after.
+    const solid = new Set(partBodies(check, result.leftovers, hidden).filter((b) => b.closed && b.solids >= 1).map((b) => b.name))
+    const fins = async (known) => {
+      try {
+        return (await partFins({ stl: path.join(job.dir, 'fins-snap.stl'), T: tol.T, wanted: solid, tryCall, known }))?.list ?? null
+      } catch (err) {
+        if (err.code === 'cancelled' || err.code === 'page_lost') throw err
+        return null
+      }
+    }
+    const sp = await snapPart({ T: tol.T, tryCall, ...(solid.size ? { fins } : {}) })
     if (sp) {
       result.snapped = { snaps: sp.snaps, refused: sp.refused, ...(sp.undone ? { undone: sp.undone } : {}) }
       if (sp.snaps.length) log(`Snapped what the model built: ${snapSummary(sp.snaps)}; ${sp.after?.withinT} % within ±${tol.T} mm after, ${sp.before?.withinT} % before`)
       if (sp.undone) log(`${sp.undone.snaps} snaps taken back: ${sp.undone.why}`)
-      for (const r of sp.refused) log(`${r.sketch}: a face ${r.offDeg}° off ${r.words} left as fitted: ${r.why}, past ±${tol.T} mm`)
+      for (const r of sp.refused) log(`${r.sketch}: a face ${r.offDeg}° off ${r.words} left as fitted: ${r.why}${r.fin ? '' : `, past ±${tol.T} mm`}`)
     }
   }
   // Walls the model left leaning against the scan, leaned to it by a draft where the part and its fit hold (mendAngles).
@@ -1930,7 +1941,7 @@ export async function checkAngles({ dir, T, result, tryCall, log = () => {} }) {
  * list: [fin, with cause { cut, short } where the later feature of the two
  * is known] }, or null where the part could not be meshed or read.
  */
-export async function partFins({ stl, file, T, wanted, tryCall }) {
+export async function partFins({ stl, file, T, wanted, tryCall, known = [] }) {
   fs.mkdirSync(path.dirname(stl), { recursive: true })
   try {
     const bodies = [...(wanted ?? [])]
@@ -1941,6 +1952,12 @@ export async function partFins({ stl, file, T, wanted, tryCall }) {
     const list = []
     let features = null
     for (const { rays, ...fin } of found) {
+      // One known from a reading before (the snaps' check): as it was read then, not measured again.
+      const was = known.find((k) => finSame(k, fin))
+      if (was) {
+        list.push(was)
+        continue
+      }
       const answer = wholeAnswer((await tryCall('reverse_body_probe', { rays, ...(bodies.length ? { bodies } : {}) }, { quiet: true }))?.json)?.rays
       const f = finProbed(fin, answer)
       // The engine read the rays and found no thin wall on any: the mesh's own doing.

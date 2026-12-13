@@ -322,6 +322,12 @@ export function finCause(f, features) {
   return ia > ib ? { cut: a, short: b } : { cut: b, short: a }
 }
 
+/** Two readings of a fin count as one fin with their middles this near, mm. */
+export const FIN_SAME_MM = 2
+
+/** Whether two fins, read at two times, are one: in the same place. */
+export const finSame = (a, b) => Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1], a.at[2] - b.at[2]) <= FIN_SAME_MM
+
 /** A fin's cause in words: the cut stops short of the earlier face, or — a wall of no thickness — ends exactly on it. */
 export function finCauseWords(f) {
   if (!f.cause) return ''

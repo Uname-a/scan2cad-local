@@ -479,6 +479,19 @@ test('walls leaned to the scan after the model: a draft as the last feature, els
   const none = engine({ walls: [], more: [turned, round], drafts: [] })
   assert.deepEqual(await mendAngles({ dir: '.', T: 0.1, call: none.call, read: none.read }), { mended: [], left: 2, before: 2, seconds: 0 })
   assert.equal(adds(none).length, 0)
+  // A flat face so far off that the scan has another surface there (angles.js OTHER_SURFACE_DEG) is no wall to lean
+  // and no line to turn: said, and left — the wall beside it that only leans is still mended.
+  const strip = { ...wall('P19', 30, [25.39, -12.27, 2], 43.49, 'Scale blank'), other: { underShare: 0.25, reachMm: 1, insideMm: 0.95, outsideMm: 0 } }
+  const swung = { ...wall('P41', 31, [-46.07, 15.29, 2], 0.1, 'Scale blank'), tiltDeg: 17.75, turnDeg: 17.74, line: { sketch: 'Scale master', piece: 4, tiltDeg: 17.74, lineDeg: 17.74, edit: { sketch: 'Scale master' } }, other: { underShare: 0.99, reachMm: 1, insideMm: 0.97, outsideMm: 0 } }
+  const beside = engine({ walls: [strip, swung, wall('P17', 91, [41.74, -12.08, 1.09], -0.64)], drafts: [{ mends: 'P17' }] })
+  const told = []
+  const bs = await mendAngles({ dir: '.', T: 0.1, call: beside.call, read: beside.read, log: (l) => told.push(l) })
+  assert.deepEqual({ mended: bs.mended.map((m) => m.id), left: bs.left, before: bs.before }, { mended: ['P17'], left: 2, before: 3 })
+  assert.deepEqual(adds(beside).map((a) => a.feature.faces), [[91]])
+  assert.equal(beside.s.calls.some(([t]) => t === 'reverse_sketch_edit'), false)
+  assert.match(told[0], /^Angle mending: plane P19 \(Scale blank\) at 25\.4, -12\.3, 2, 43\.49° off, does not lean: the scan has another surface there \(scan within 1 mm of 25 % of it, the face up to 0\.95 mm inside the scan there\), no draft or turn of a line sets that right; left as built$/)
+  assert.match(told[1], /^Angle mending: plane P41 \(Scale blank\) at -46\.1, 15\.3, 2, 17\.75° off, does not lean: the scan has another surface there \(scan within 1 mm of 99 % of it/)
+  assert.equal(told.filter((l) => /takes no (draft|turn)/.test(l)).length, 0)
   const clean = engine({ walls: [], drafts: [] })
   assert.equal(await mendAngles({ dir: '.', T: 0.1, call: clean.call, read: clean.read }), null)
   assert.equal(clean.s.calls.length, 0)

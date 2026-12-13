@@ -4,7 +4,7 @@
 // meant parallel, square, 45° or coaxial, at ±0.5°.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { angleCheck, arcsForRows, curveRows, elementsOf, facetsUnder, leanOf, leastSquares, lineOfFace, outlineOf, pairWords, rowOfWall, rowsOfSketch, tallOf, turnOfLine } from '../src/angles.js'
+import { OTHER_SURFACE_DEG, angleCheck, arcsForRows, curveRows, elementsOf, facetsUnder, leanOf, leastSquares, lineOfFace, otherWords, outlineOf, pairWords, rowOfWall, rowsOfSketch, tallOf, turnOfLine } from '../src/angles.js'
 import { bandShares } from '../src/scanwork.js'
 import { anglesWords } from '../src/pipeline.js'
 
@@ -903,4 +903,30 @@ test("a flat wall whose scan is a few facets reaching across it is read by their
   assert.equal(check(quad).byCorners, undefined)
   // No readings, no look at the scan.
   assert.equal(angleCheck(elementsOf(body()), null, { T: 0.1, scan: zigzag }).byCorners, undefined)
+})
+
+test('a flat face read 5° or more off is marked as another surface of the scan, with how much of it has scan near and how far off it stands; a lean is not', () => {
+  // The lock-side scale of 12 Dec: an upright strip 18.5 mm long where the scan has its 45° bevel, which meets the
+  // strip's top edge and runs out from it downward. Scan was found within reach of a quarter of the strip — along its
+  // foot, 0.95 mm inside the scan, and along its top, on it — and the plane through the two bands is the bevel's: a
+  // clean angle, and no lean of the face.
+  const wall = { id: 'P19', kind: 'plane', dir: [0, -1, 0], point: [25.4, -12.27, 2], at: [25.4, -12.27, 2], area: 20, faces: [{ body: 'B', index: 30 }], features: ['Scale blank'] }
+  const grid = planeSamples({ o: [16.15, -12.27, 1.42], eu: [18.5, 0, 0], ev: [0, 0, 1.08], n: [0, -1, 0], nu: 40, nv: 16, noise: 0.002 })
+  const bands = grid.map((s) => ({ ...s, value: s.p[2] < 1.58 || s.p[2] > 2.37 ? s.value + (s.p[2] - 2.5) * Math.tan(42 * RAD) : NaN }))
+  const read = (samples) => angleCheck([{ ...wall }], readingsOf(samples)).elements[0]
+  const e = read(bands)
+  assert.equal(e.verdict, 'off', e.unread)
+  assert.ok(Math.abs(e.tiltDeg - 42) < 0.3 && e.rms < 0.01, `${e.tiltDeg}°, rms ${e.rms}`)
+  assert.deepEqual([e.other.underShare, e.other.reachMm, e.other.outsideMm], [0.25, 1, 0])
+  assert.ok(e.other.insideMm > 0.9 && e.other.insideMm < 1, `${e.other.insideMm}`)
+  assert.equal(otherWords({ ...e.other, insideMm: 0.95 }), 'scan within 1 mm of 25 % of it, the face up to 0.95 mm inside the scan there')
+  // Its lean is still given, for what reads the direction; the words are the consumers' to choose.
+  assert.equal(e.lean.axis, 'Z')
+  // A wall that leans, scan under all of it: marked from 5° on only — with the scan on both sides of it — and never within the limit.
+  const leans = (deg) => read(planeSamples({ o: [16.15, -12.27, 1.42], eu: [18.5, 0, 0], ev: [0, 0, 1.08], n: [0, -1, 0], nu: 40, nv: 16, noise: 0.002, ns: unit([0, -Math.cos(deg * RAD), Math.sin(deg * RAD)]), q0: [25.4, -12.27, 2] }))
+  for (const deg of [0.3, 1.2, 4.8]) assert.equal(leans(deg).other, undefined, `${deg}°`)
+  const six = leans(6)
+  assert.ok(Math.abs(six.tiltDeg - 6) < 0.15 && six.other.underShare === 1 && six.other.insideMm > 0.04 && six.other.outsideMm > 0.04, JSON.stringify(six.other))
+  assert.match(otherWords(six.other), /^scan within 1 mm of 100 % of it, the face from 0\.0\d mm inside the scan to 0\.0\d mm outside it there$/)
+  assert.equal(OTHER_SURFACE_DEG, 5)
 })

@@ -8,7 +8,7 @@ import { nameOf } from './standards.js'
 import { reportBrand } from './settings.js'
 import { snapSummary } from './profile.js'
 import { patternWords } from './details.js'
-import { elementWords, pairWords } from './angles.js'
+import { elementWords, otherWords, pairWords } from './angles.js'
 import { flatWords } from './flatpattern.js'
 import { roundWords } from './rounds.js'
 import { translatorFor } from './locale.js'
@@ -311,6 +311,15 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
     if (strips.length) {
       L.push(
         `Of those off, ${strips.length} face${strips.length === 1 ? ' is' : 's are'} flat and true to the scan but for a strip along one edge (${strips.map((e) => `${e.id}: ${n(e.strip.flatTiltDeg, 2)}° over ${n(e.strip.flatMm, 1)} mm of it, the ${n(e.strip.widthMm, 1)} mm toward ${e.strip.toward} from ${e.strip.at.map((x) => n(x, 1)).join(', ')} up to ${n(Math.abs(e.strip.offMm), 2)} mm ${e.strip.offMm > 0 ? 'outside' : 'inside'} the scan`).join('; ')}). The scan turns there — a round, a bevel or a step the face runs over or stops short of — and the check, which reads each face to its edges, counts the strip as a lean. The face's edge moved to that line ends it; a draft does not.`,
+        '',
+      )
+    }
+    // Flat faces so far off that the scan has another surface there (angles.js OTHER_SURFACE_DEG): no leans.
+    const others = a.elements.filter((e) => e.verdict === 'off' && e.other && !e.row && !e.strip)
+    if (others.length) {
+      const some = others.slice(0, 8)
+      L.push(
+        `Of those off, ${others.length} flat face${others.length === 1 ? ' is' : 's are'} too far off to be leaning (${some.map((e) => `${e.id}: ${n(e.tiltDeg, 2)}°, ${otherWords(e.other)}`).join('; ')}${others.length > some.length ? `; and ${others.length - some.length} more` : ''}). The scan has another surface there — a bevel, a round or a step where the part's face is flat, or no face where the part has one — and the angle is that of a plane laid through what scan lies near the face, not a lean of it. A draft does not set it right; the face is to be rebuilt as the scan runs there. ${others.length === 1 ? 'It stays counted, with the pairs it is in' : 'They stay counted, with the pairs they are in'}.`,
         '',
       )
     }

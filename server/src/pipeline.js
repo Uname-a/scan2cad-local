@@ -32,7 +32,7 @@ import { cadScripts, readTree } from './cadscript.js'
 import { LATE_MOST, fitLimitOf, fitOutline, isLate, limited } from './outlinefit.js'
 import { angleCheckApart, bandSharesApart, localScatterApart, markPointsApart, openScanApart, strayPiecesApart } from './scanwork.js'
 import { removeStrays } from './strays.js'
-import { ANGLE_LIMIT_DEG, arcsForRows, curveRows, elementWords, elementsOf, lineOfFace, rowOfWall, rowsOfSketch, turnOfLine } from './angles.js'
+import { ANGLE_LIMIT_DEG, arcsForRows, curveRows, elementWords, elementsOf, lineOfFace, otherWords, rowOfWall, rowsOfSketch, turnOfLine } from './angles.js'
 import { copyFileAtomic, writeFileAtomic } from './atomic.js'
 import { removeMarkerDots } from './markers.js'
 import { MM_PER, chooseUnits, unitsHint } from './units.js'
@@ -1917,12 +1917,15 @@ export async function checkAngles({ dir, T, result, tryCall, log = () => {} }) {
 /**
  * What an angle check made of the scan's own facets, for the log: the round walls left unread for them — "; 1 round wall
  * left unread, the scan's facets under it too coarse to show its angle" — and the flat faces read by their corners —
- * "; 2 flat faces read by the corners of the scan's facets" — or nothing.
+ * "; 2 flat faces read by the corners of the scan's facets" — or nothing. And, of the faces off, those so far off
+ * that the scan has another surface there (angles.js OTHER_SURFACE_DEG): "; 1 of the faces off stands where the scan
+ * has another surface (P19 43.49°)".
  */
 export function coarseWords(a) {
   const n = a?.coarse?.length ?? 0
   const c = a?.byCorners?.length ?? 0
-  return `${n ? `; ${n} round wall${n === 1 ? '' : 's'} left unread, the scan's facets under ${n === 1 ? 'it' : 'them'} too coarse to show ${n === 1 ? 'its angle' : 'their angles'}` : ''}${c ? `; ${c} flat face${c === 1 ? '' : 's'} read by the corners of the scan's facets` : ''}`
+  const o = (a?.elements ?? []).filter((e) => e.verdict === 'off' && e.other && !e.row && !e.strip)
+  return `${n ? `; ${n} round wall${n === 1 ? '' : 's'} left unread, the scan's facets under ${n === 1 ? 'it' : 'them'} too coarse to show ${n === 1 ? 'its angle' : 'their angles'}` : ''}${c ? `; ${c} flat face${c === 1 ? '' : 's'} read by the corners of the scan's facets` : ''}${o.length ? `; ${o.length} of the faces off stand${o.length === 1 ? 's' : ''} where the scan has another surface (${o.slice(0, 4).map((e) => `${e.id} ${e.tiltDeg}°`).join(', ')}${o.length > 4 ? ', …' : ''})` : ''}`
 }
 
 /** The sketches read for rows of short lines, the latest of the tree. */
@@ -1985,11 +1988,12 @@ const LINE_BOUND = ['tangent', 'symmetric']
  * it cannot turn under, by kind) or edit (the reverse_sketch_edit that
  * turns it to the scan's about the face's middle) }. A face of one feature,
  * an extrude of a sketch on a plane of the part's axes; not a flat of a
- * curve drawn as lines, nor one with a strip off along an edge.
+ * curve drawn as lines, nor one with a strip off along an edge, nor one so
+ * far off that the scan has another surface there.
  * get: (tool, args) → the answer's json, or null.
  */
 export async function linesUnder(a, get) {
-  const off = (a?.elements ?? []).filter((e) => e.kind === 'plane' && e.verdict === 'off' && !e.row && !e.strip && Array.isArray(e.scanDir) && e.features?.length === 1)
+  const off = (a?.elements ?? []).filter((e) => e.kind === 'plane' && e.verdict === 'off' && !e.row && !e.strip && !e.other && Array.isArray(e.scanDir) && e.features?.length === 1)
   if (!off.length) return a
   const features = (await get('reverse_feature_list', {}))?.features ?? []
   const read = new Map()
@@ -2200,6 +2204,10 @@ export async function mendAngles({ dir, T, call, log = () => {}, read = () => an
   const done = () => ({ mended, left: a.off, before, seconds: Math.round((clock() - t0) / 1000) })
   for (const e of a.elements.filter((x) => x.verdict === 'off' && x.strip))
     log(`Angle mending: ${elementWords(e)} at ${e.at.map((x) => Number(x.toFixed(1))).join(', ')}, ${e.tiltDeg}° off, is flat to the scan (${e.strip.flatTiltDeg}°) but for a ${e.strip.widthMm} mm strip along its edge toward ${e.strip.toward}, ${Math.abs(e.strip.offMm)} mm ${e.strip.offMm > 0 ? 'outside' : 'inside'} the scan: its edge is misplaced, no lean to draft; left as built`)
+  // Nor a flat face so far off that the scan has another surface there (angles.js OTHER_SURFACE_DEG): the lock-side
+  // scale of 12 Dec had an upright strip where the scan has its 45° bevel, 43.5° off, and a draft was tried on it.
+  for (const e of a.elements.filter((x) => x.verdict === 'off' && x.other && !x.row && !x.strip))
+    log(`Angle mending: ${elementWords(e)} at ${e.at.map((x) => Number(x.toFixed(1))).join(', ')}, ${e.tiltDeg}° off, does not lean: the scan has another surface there (${otherWords(e.other)}), no draft or turn of a line sets that right; left as built`)
   for (let n = 0; n < MEND_TRIES && a.off > 0 && clock() - t0 < MEND_MS; n++) {
     // Not a flat of a curve drawn as lines (rowsUnder): its lean is the curve's reading, and a draft would lean a wall
     // that stands true. Nor a flat true to the scan with a strip along one edge off it (angles.js stripOf): its edge is
@@ -2213,7 +2221,7 @@ export async function mendAngles({ dir, T, call, log = () => {}, read = () => an
     // between the least and the most along it, and what is left after is the wall's tilt less that). One that
     // already has a draft is left: its lean is the draft's to set right.
     const rounds = (x) => x.kind === 'axis' && Array.isArray(x.wall) && x.lean && x.draftDeg === undefined && Math.abs(x.lean.deg) >= MEND_ROUND_MIN && x.tiltDeg - Math.abs(x.lean.deg) <= ANGLE_LIMIT_DEG
-    const e = a.elements.find((x) => x.verdict === 'off' && (rounds(x) || (x.kind === 'plane' && !x.row && !x.strip && (leans(x) || turns(x)))) && x.faceList?.length === 1 && !tried.has(key(x)))
+    const e = a.elements.find((x) => x.verdict === 'off' && (rounds(x) || (x.kind === 'plane' && !x.row && !x.strip && !x.other && (leans(x) || turns(x)))) && x.faceList?.length === 1 && !tried.has(key(x)))
     if (!e) break
     tried.add(key(e))
     const round = e.kind === 'axis'

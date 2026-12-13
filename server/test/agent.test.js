@@ -997,6 +997,20 @@ test('a curve drawn as a row of short lines is said under the answer that drew i
   s.elements[2].strip.offMm = -0.09
   assert.match(anglesNote(s, { round: 1 }), /up to 0\.09 mm inside the scan: the scan stands out there — a step, a rib or a flare the face cuts through/)
   assert.doesNotMatch(anglesNote(anglesOff(), { round: 1 }), /a strip off along one edge/)
+  // A flat face so far off that the scan has another surface there (angles.js OTHER_SURFACE_DEG): counted apart, no
+  // lean said, no draft and no line turned — the face to rebuild. The lock-side scale's strip under the 45° bevel.
+  const o = anglesOff()
+  o.sweeps = []
+  o.elements[2] = { id: 'P19', kind: 'plane', features: ['Scale blank'], faceList: [{ body: 'Part', index: 30 }], at: [25.39, -12.27, 2], tiltDeg: 43.491, verdict: 'off', lean: { axis: 'Z', deg: 43.49 }, turnDeg: -0.01, other: { underShare: 0.25, reachMm: 1, insideMm: 0.95, outsideMm: 0 }, line: { sketch: 'Scale master', piece: 4, tiltDeg: 0.01, lineDeg: 0.01, edit: { sketch: 'Scale master' } } }
+  const far = anglesNote(o, { round: 1 })
+  assert.match(far, /at ±0\.5°: 3 faces lean against the scan, 1 face stands where the scan has another surface and 1 pair is off\./)
+  assert.match(far, /plane P19 \(Scale blank\), face 30, at 25\.4, -12\.3, 2: 43\.49° — no lean — that far off, the scan has another surface there: a bevel, a round or a step where yours is flat, or no face where yours stands \(scan within 1 mm of 25 % of it, the face up to 0\.95 mm inside the scan there\)\. No draft, no line turned\n/)
+  assert.match(far, /- a face where the scan has another surface \(said above\): neither a draft nor a line turned — cut a section through it square to the face \(section_cut, section_render\) and rebuild what makes the face as the scan runs there: the bevel, round or step it lacks added, or the cut that made it taken back where the scan is solid;\n- a face turned/)
+  assert.doesNotMatch(far, /P19[^\n]*\(a lean\)|P19: reverse_sketch_edit/)
+  // The others keep their words, and where no face is that far off nothing of it is said.
+  assert.match(far, /plane P1 \(Scale blank\), at 41\.7, -12\.1, 1\.1: 0\.85° — the scan's face looks 0\.85° more toward −Z than yours \(a lean\)/)
+  assert.match(anglesNote(anglesOff(), { round: 1 }), /at ±0\.5°: 4 faces lean against the scan and 1 pair is off\./)
+  assert.doesNotMatch(anglesNote(anglesOff(), { round: 1 }), /another surface/)
 })
 
 test('a run whose verdict stays open is asked the angle check again twelve turns on, three rounds in all', async () => {

@@ -40,6 +40,15 @@ const MIN_READINGS = 12
 const AGREED = 0.015
 /** A round face whose readings' directions from the axis average this long (of 1) is a short arc: under about ±20° of the turn. */
 const SHORT_ARC = 0.98
+/**
+ * A flat face read this far off the scan, degrees, is no lean of it: the scan has another surface there — a bevel, a
+ * round or a step where the part's face is flat, or none where the part has one — and neither a draft nor its line
+ * turned answers it. The flat faces off in the 19 runs of Nov and Dec fall in two: 37 up to 3.2°, and 14 from 5.5°
+ * up, each with another surface of the scan under it (the lock-side scale of 12 Dec: an upright strip where the scan
+ * has its 45° bevel, scan within reach of a quarter of it in two bands along its edges, read a clean 43.5° — "a
+ * lean", the model was told, and it and the app each tried a draft on it).
+ */
+export const OTHER_SURFACE_DEG = 5
 /** The most a slope may be in doubt (one standard error, degrees) and still be read. */
 const MAX_SE_DEG = 0.2
 const DEG = 180 / Math.PI
@@ -961,6 +970,13 @@ export function measureElements(elements, readings, { T = 0.1, limit = ANGLE_LIM
         const along = dot(mid, dir)
         e.scan.strip = { dir, at: add(add(e.point, sub(mid, scale(dir, along))), scale(dir, strip.boundary)), widthMm: strip.widthMm, flatMm: strip.flatMm, offMm: strip.offMm, tiltDeg: strip.tiltDeg }
       }
+      // Further off than a lean goes (OTHER_SURFACE_DEG): how much of the face has scan within reach at all, and how
+      // far inside and outside the scan the face stands where it has (all but the outermost twentieth each way).
+      if (e.scan.tiltDeg >= OTHER_SURFACE_DEG && !strip) {
+        const sorted = Float64Array.from(ys).sort()
+        const q = (f) => sorted[Math.min(sorted.length - 1, Math.floor(f * sorted.length))]
+        e.scan.other = { under: rows.length / near, reach: cap, inside: Math.max(0, -q(0.05)), outside: Math.max(0, q(0.95)) }
+      }
     } else {
       // A round face shorter along its axis than a flat one may be narrow: the readings near it are its neighbours'
       // as much as its own — the walls it runs into, tangent to it, and the edges above and under it — and what they
@@ -1315,6 +1331,8 @@ export function angleCheck(elements, readings, { T = 0.1, limit = ANGLE_LIMIT_DE
           return { strip: { toward: `${dir[k] < 0 ? '−' : '+'}${'XYZ'[k]}`, dir: dir.map((x) => r3(x, 3)), at: at.map((x) => r3(x, 2)), widthMm: r3(widthMm, 2), flatMm: r3(flatMm, 2), offMm: r3(offMm), flatTiltDeg: r3(tiltDeg, 2) } }
         })(e.scan.strip)
       : {}),
+    // A flat face so far off that the scan has another surface there (OTHER_SURFACE_DEG): the share of it with scan within reach, and how far it stands off the scan there.
+    ...(e.scan?.other && e.verdict === 'off' ? { other: { underShare: r3(e.scan.other.under, 2), reachMm: r3(e.scan.other.reach, 2), insideMm: r3(e.scan.other.inside, 2), outsideMm: r3(e.scan.other.outside, 2) } } : {}),
     verdict: e.verdict,
   })
   const name = (id) => {
@@ -1338,6 +1356,17 @@ export function angleCheck(elements, readings, { T = 0.1, limit = ANGLE_LIMIT_DE
     elements: elements.map(plainElement).sort((x, y) => RANK[x.verdict] - RANK[y.verdict] || (y.tiltDeg ?? -1) - (x.tiltDeg ?? -1)),
     pairList: listed.map((p) => ({ ...p, a: name(p.a), b: name(p.b), offDeg: r3(p.offDeg), scanOffDeg: p.scanOffDeg === null ? null : r3(p.scanOffDeg), ...(p.offsetMm !== undefined ? { offsetMm: r3(p.offsetMm) } : {}) })),
   }
+}
+
+/**
+ * What a flat face read OTHER_SURFACE_DEG or more off has under it (an element's `other`), in words: "scan within
+ * 1 mm of 25 % of it, the face up to 0.95 mm inside the scan there".
+ */
+export function otherWords(o) {
+  const mm = (x) => Number(Number(x).toFixed(2))
+  const [i, out] = [o.insideMm >= 0.02, o.outsideMm >= 0.02]
+  const where = i && out ? `from ${mm(o.insideMm)} mm inside the scan to ${mm(o.outsideMm)} mm outside it` : i ? `up to ${mm(o.insideMm)} mm inside the scan` : out ? `up to ${mm(o.outsideMm)} mm outside the scan` : ''
+  return `scan within ${mm(o.reachMm)} mm of ${Math.round(100 * o.underShare)} % of it${where ? `, the face ${where} there` : ''}`
 }
 
 /** One element or datum in words: "plane P3 (Extrude 2)", "the X axis". */

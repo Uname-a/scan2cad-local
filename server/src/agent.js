@@ -19,7 +19,7 @@ import os from 'node:os'
 import { cutAtLimit, fallbackReason, isKeyRefused } from './llm.js'
 import { PATH_KEYS, confineCall, opensSession, pathKeys } from './enginetools.js'
 import { overhangWords } from './profile.js'
-import { elementWords, pairWords } from './angles.js'
+import { elementWords, otherWords, pairWords } from './angles.js'
 
 const IMAGE_CHAR_COST = 6000
 /** The least one tool answer is given when a turn's room is used up: enough for a refusal or a short answer, and the note saying where the rest is. */
@@ -867,7 +867,16 @@ export function anglesNote(a, { round = 1, rounds = ANGLE_ROUNDS, ask = true, as
   if (!(a.off > 0)) return asked ? `\n\nThe app's angle check: every face and pair read is within ${lim} now.` : ''
   const off = (a.elements ?? []).filter((e) => e.verdict === 'off')
   const pairs = (a.pairList ?? []).filter((p) => p.verdict === 'off')
-  const counts = [a.faces?.off ? `${a.faces.off} face${a.faces.off === 1 ? '' : 's'} lean${a.faces.off === 1 ? 's' : ''} against the scan` : '', a.pairs?.off ? `${a.pairs.off} pair${a.pairs.off === 1 ? ' is' : 's are'} off` : ''].filter(Boolean).join(' and ')
+  // Flat faces so far off that the scan has another surface there (angles.js OTHER_SURFACE_DEG): counted apart, no leans.
+  const other = (e) => Boolean(e.other) && !e.row && !e.strip
+  const others = off.filter(other).length
+  const leaning = (a.faces?.off ?? 0) - others
+  const counted = [
+    leaning > 0 ? `${leaning} face${leaning === 1 ? '' : 's'} lean${leaning === 1 ? 's' : ''} against the scan` : '',
+    others ? `${others} face${others === 1 ? ' stands' : 's stand'} where the scan has another surface` : '',
+    a.pairs?.off ? `${a.pairs.off} pair${a.pairs.off === 1 ? ' is' : 's are'} off` : '',
+  ].filter(Boolean)
+  const counts = counted.length > 2 ? `${counted.slice(0, -1).join(', ')} and ${counted.at(-1)}` : counted.join(' and ')
   const at = (p) => (p ?? []).map((x) => Number(Number(x).toFixed(1))).join(', ')
   // What the model changed since the last check turned a face that read true off (anglesWorse): taken back, not kept.
   const worseWords = worse
@@ -906,7 +915,10 @@ export function anglesNote(a, { round = 1, rounds = ANGLE_ROUNDS, ask = true, as
   const stripWords = ({ toward, at: where, widthMm, flatMm, offMm, flatTiltDeg }) =>
     `no lean — its flat reads ${d2(flatTiltDeg)}° to the scan over ${d2(flatMm)} mm, and only the ${d2(widthMm)} mm strip along its edge toward ${toward} stands off it, up to ${d2(Math.abs(offMm))} mm ${offMm > 0 ? 'outside' : 'inside'} the scan: ${offMm > 0 ? 'the scan turns away there — a round, a bevel or a step the face runs over' : 'the scan stands out there — a step, a rib or a flare the face cuts through'}. No draft: the flat ends at ${at(where)}`
   const strips = single.some((e) => e.strip && !e.row)
-  const faces = single.slice(0, ANGLE_FACES).map((e) => `- ${elementWords(e)}${e.diameter ? ` Ø${e.diameter}` : ''}${no(e)}, at ${at(e.at)}: ${d2(e.tiltDeg)}° — ${e.row ? rowWords(e.row) : e.strip ? stripWords(e.strip) : how(e)}`)
+  // A flat face so far off that the scan has another surface there: no lean to draft, no line to turn — the face to rebuild.
+  const otherLine = (o) => `no lean — that far off, the scan has another surface there: a bevel, a round or a step where yours is flat, or no face where yours stands (${otherWords(o)}). No draft, no line turned`
+  const apart = single.some(other)
+  const faces = single.slice(0, ANGLE_FACES).map((e) => `- ${elementWords(e)}${e.diameter ? ` Ø${e.diameter}` : ''}${no(e)}, at ${at(e.at)}: ${d2(e.tiltDeg)}° — ${e.row ? rowWords(e.row) : e.strip ? stripWords(e.strip) : other(e) ? otherLine(e.other) : how(e)}`)
   const more = single.length - faces.length
   const pairLines = pairs
     .slice(0, ANGLE_PAIRS)
@@ -915,7 +927,7 @@ export function anglesNote(a, { round = 1, rounds = ANGLE_ROUNDS, ask = true, as
   // The faces turned, each with the one edit that turns its line to the scan's about the face's middle.
   const lineCalls = single
     .slice(0, ANGLE_FACES)
-    .filter((e) => e.line?.edit && !e.row && !e.strip && e.line.tiltDeg > Math.abs(e.lean?.deg ?? 0))
+    .filter((e) => e.line?.edit && !e.row && !e.strip && !e.other && e.line.tiltDeg > Math.abs(e.lean?.deg ?? 0))
     .map((e) => `  ${e.id}: reverse_sketch_edit ${JSON.stringify(e.line.edit)}`)
   const left = rounds - round
   return [
@@ -927,7 +939,7 @@ export function anglesNote(a, { round = 1, rounds = ANGLE_ROUNDS, ask = true, as
     `Correct each at the feature that makes the face, never by a patch over it:
 - a wall that leans: a draft on it at the scan's own angle — reverse_feature_add { feature: { kind: "draft", body, neutral: <the plane its foot stands on>, faces: [<its face number>], angleDeg: "fit" } }, the scan inside the face's outline setting the lean (several walls at once: \`groups\`). Where it is refused because the faces beside it cannot follow, put it before them: the same call with after: <the feature that made the wall> and faces: [{ near: { at: [x, y, z], radius: 3 }, kind: "plane" }]. The extrude's own \`draftDeg\` leans every wall of it, the true ones too: only where all of them lean alike; walls leaning alike, the sweep's \`direction\`;
 - a flat of a curve drawn as lines (said above): neither a draft nor a line turned — the row redrawn as one arc${rowCalls.length ? `:\n${rowCalls.join('\n')}` : ' (reverse_sketch_edit: its pieces removed, an arc through its end corners added, coincident with the pieces it joined)'};
-${strips ? `- a flat with a strip off along one edge (said above): neither a draft nor a line turned — that edge moved to where the scan turns: the round, bevel or chamfer beside the face made that much larger (its radius, its distance, its sketch's line) so it takes the strip, or the face's own feature ended at the point given;\n` : ''}- a face turned: its line's direction in the sketch${lineCalls.length ? ` — turned about the point under the face's middle, so nothing but its angle moves, the relation that held it level, upright or parallel taken out with it:\n${lineCalls.join('\n')}` : ''};
+${strips ? `- a flat with a strip off along one edge (said above): neither a draft nor a line turned — that edge moved to where the scan turns: the round, bevel or chamfer beside the face made that much larger (its radius, its distance, its sketch's line) so it takes the strip, or the face's own feature ended at the point given;\n` : ''}${apart ? `- a face where the scan has another surface (said above): neither a draft nor a line turned — cut a section through it square to the face (section_cut, section_render) and rebuild what makes the face as the scan runs there: the bevel, round or step it lacks added, or the cut that made it taken back where the scan is solid;\n` : ''}- a face turned: its line's direction in the sketch${lineCalls.length ? ` — turned about the point under the face's middle, so nothing but its angle moves, the relation that held it level, upright or parallel taken out with it:\n${lineCalls.join('\n')}` : ''};
 - a round's axis: the plane or direction it is cut along.
 Face numbers are reverse_body_describe's as the part stands now; they shift with each feature. ${met ? `Then one reverse_body_review: the app checks again${left > 0 ? ` (${left} round${left === 1 ? '' : 's'} more)` : ', a last time'}.` : `Now is the cheapest time — what you build next stands on these faces. The app checks again at the review whose verdict is met${left > 0 ? '' : ', a last time'}.`} Keep the score: a correction that costs the review more than it gains is undone (history_undo). A face you cannot bring within ${lim} stays, named in finish's summary.`,
   ]

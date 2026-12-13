@@ -416,6 +416,68 @@ test('what the model built is snapped, and kept while it fits the scan as well; 
   assert.match((await snapPart({ T: 0.1, tryCall: broke.tryCall })).undone.why, /Boss would not build on them/)
 })
 
+test('a snap that leaves a fin on the part is taken back by itself and said; the others are kept', async () => {
+  // Three snaps that all hold within T; the part has a fin while the parallel one is in.
+  const e = engine({ candidates: [cand('horizontal', [1], 0.05), cand('vertical', [2], 0.1), cand('parallel', [5, 6], 0.15)], moves: { horizontal: 0.01, vertical: 0.01, parallel: 0.008 } })
+  const asked = []
+  const keeps = {
+    before: async () => asked.push('before'),
+    after: async () => (asked.push('after'), e.held.flat().some((c) => c.kind === 'parallel') ? 'it would leave a fin on the part (5.7 × 2.1 mm, 0 mm thick, at -27.52, 0, 0.87)' : null),
+  }
+  const r = await snapSketch({ sketch: 'Upper walls profile', T: 0.1, tryCall: e.tryCall, keeps })
+  assert.deepEqual(r.snaps.map((s) => s.kind), ['horizontal', 'vertical'])
+  assert.deepEqual(r.refused, [{ sketch: 'Upper walls profile', kind: 'parallel', words: 'parallel', pieces: [5, 6], offDeg: 0.15, movedMm: 0.008, why: 'it would leave a fin on the part (5.7 × 2.1 mm, 0 mm thick, at -27.52, 0, 0.87)', fin: true }])
+  // All three, taken back; the first two, kept; the third alone, taken back.
+  assert.deepEqual(e.calls.map(([n]) => n).filter((n) => n !== 'reverse_sketch_candidates' && n !== 'reverse_feature_list'), ['reverse_sketch_edit', 'history_undo', 'reverse_sketch_edit', 'reverse_sketch_edit', 'history_undo'])
+  assert.deepEqual(asked, ['before', 'after', 'before', 'after', 'before', 'after'])
+  assert.equal(e.held.length, 1)
+  // Said without the outline's "past ±T".
+  assert.equal(snapLog('Upper walls profile', r, 0.1, snapSummary)[1], 'Upper walls profile: a face 0.15° off parallel left as fitted: it would leave a fin on the part (5.7 × 2.1 mm, 0 mm thick, at -27.52, 0, 0.87)')
+  // A snap past T is not asked about: taken back as before.
+  const far = engine({ candidates: [cand('vertical', [2], 0.4)], moves: { vertical: 0.3 } })
+  const calls = []
+  const f = await snapSketch({ sketch: 'Sketch z', T: 0.1, tryCall: far.tryCall, keeps: { before: async () => calls.push('before'), after: async () => (calls.push('after'), 'a fin') } })
+  assert.deepEqual([f.snaps, f.refused.map((x) => [x.why, x.fin]), calls], [[], [['it would move the outline 0.3 mm', undefined]], ['before']])
+})
+
+test("what the model built: the part's fins read before the first snap and after each that holds; a fin known before is not the snaps' doing", async () => {
+  const { snapPart } = await import('../src/snap.js')
+  const fin = (at, thickMm = [0, 0]) => ({ at, sizeMm: [5.7, 2.1], thickMm })
+  // No fin before, one after the snap: taken back alone, and said — the part as it was, nothing restored wholesale.
+  const made = partEngine({ scores: [90, 90] })
+  const seen = []
+  let reads = 0
+  const r = await snapPart({ T: 0.1, tryCall: made.tryCall, fins: async (known) => (seen.push(known), reads++ ? [fin([-27.52, 0, 0.87])] : []) })
+  assert.deepEqual(r.snaps, [])
+  assert.deepEqual(r.refused.map((x) => [x.why, x.fin]), [['it would leave a fin on the part (5.7 × 2.1 mm, 0 mm thick, at -27.52, 0, 0.87)', true]])
+  assert.equal(r.undone, false)
+  assert.deepEqual(seen, [[], []])
+  assert.deepEqual(made.calls.filter((n) => /^history_|sketch_edit$/.test(n)), ['history_checkpoint', 'reverse_sketch_edit', 'history_undo'])
+  // The same fin there before (read a little apart): the snap is kept, and the fin passed on as known.
+  const had = partEngine({ scores: [90, 90] })
+  const before = [fin([-27.5, 0.01, 0.9], [0.01, 0.02])]
+  const passed = []
+  const k = await snapPart({ T: 0.1, tryCall: had.tryCall, fins: async (known) => (passed.push(known), passed.length === 1 ? before : [fin([-27.52, 0, 0.87], [0.011, 0.02])]) })
+  assert.equal(k.snaps.length, 1)
+  assert.deepEqual(k.refused, [])
+  assert.equal(passed[1], before)
+  // A second fin elsewhere after: the snap's doing.
+  const more = partEngine({ scores: [90, 90] })
+  let n = 0
+  const m = await snapPart({ T: 0.1, tryCall: more.tryCall, fins: async () => (n++ ? [...before, fin([21.3, 0.6, 3.3], [0.02, 0.03])] : before) })
+  assert.match(m.refused[0].why, /^it would leave a fin on the part \(5\.7 × 2\.1 mm, 0\.02–0\.03 mm thick, at 21\.3, 0\.6, 3\.3\)$/)
+  // The fins cannot be read (no mesh from the engine): the snaps go on as they did, and it is asked once only.
+  const blind = partEngine({ scores: [90, 90.2] })
+  let tries = 0
+  const b = await snapPart({ T: 0.1, tryCall: blind.tryCall, fins: async () => (tries++, null) })
+  assert.deepEqual([b.snaps.length, tries], [1, 1])
+  // Nothing to snap: the part is not meshed for it.
+  const none = partEngine({ scores: [90, 90] })
+  let asked = 0
+  const quiet = async (name, args) => (name === 'reverse_sketch_candidates' ? { json: { candidates: [] } } : none.tryCall(name, args))
+  assert.deepEqual([(await snapPart({ T: 0.1, tryCall: quiet, fins: async () => (asked++, []) })).snaps, asked], [[], 0])
+})
+
 test('a slab’s slivers, under 2 mm², are left out of its solid regions', async () => {
   const { solidRegions } = await import('../src/profile.js')
   const r = (key, area, min, max) => ({ key, area, holes: 0, min, max })

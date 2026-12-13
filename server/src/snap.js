@@ -8,8 +8,13 @@
 // reads off the fit (reverse.sketch.candidates), added to the sketch. A snap
 // that would move the outline more than T off where the scan put it, or
 // leave its pieces further off their points than T, is taken back and said.
+// So is one that leaves a fin on the part (fins.js): a cut the model ended
+// exactly on a face goes through it while the two lines agree to the
+// kernel's tolerance, and a snap's re-solve moves one a micron and leaves
+// a wall of no thickness standing (the lock-side scale of 13 Dec).
 
 import { SNAP_DEG, SNAP_SHORT_DEG, compareScore, snapPicks, snapWords } from './profile.js'
+import { finSame } from './fins.js'
 
 const round = (x, d = 4) => Math.round(x * 10 ** d) / 10 ** d
 
@@ -26,10 +31,13 @@ function editOutcome(json) {
  * put it. Each edit re-solves the sketch, seconds on a sketch of a hundred
  * pieces or more (a scanned free-form section, not a drawn profile): the edits
  * a sketch gets are capped by its size (snapEdits), and the snaps not reached
- * are left as fitted and counted. Returns { snaps: [{ sketch, kind, words,
- * pieces, offDeg, nominal?, movedMm }], refused: [{ …, why }], untried }.
+ * are left as fitted and counted. keeps: { before(), after() } — before()
+ * ahead of the first edit, after() once a group holds: a reason it is taken
+ * back all the same (a fin it leaves on the part, snapPart), or null.
+ * Returns { snaps: [{ sketch, kind, words, pieces, offDeg, nominal?,
+ * movedMm }], refused: [{ …, why, fin? }], untried }.
  */
-export async function snapSketch({ sketch, T, tryCall, maxDeg = SNAP_DEG, short = false }) {
+export async function snapSketch({ sketch, T, tryCall, maxDeg = SNAP_DEG, short = false, keeps = null }) {
   const read = (await tryCall('reverse_sketch_candidates', { sketch, net: { angleDeg: short ? Math.max(maxDeg, SNAP_SHORT_DEG) : maxDeg, mm: 0.001 }, limit: 400 }, { quiet: true }))?.json
   // The relations it holds already: a snap they imply is not added again.
   if (!snapPicks(read?.candidates, { maxDeg: short ? Math.max(maxDeg, SNAP_SHORT_DEG) : maxDeg }).length) return { snaps: [], refused: [], untried: 0 }
@@ -55,10 +63,14 @@ export async function snapSketch({ sketch, T, tryCall, maxDeg = SNAP_DEG, short 
       return
     }
     edits--
+    await keeps?.before()
     const r = await tryCall('reverse_sketch_edit', { sketch, add: { constraints: group.flatMap((c) => c.constraints) }, detail: 'brief' }, { quiet: true })
     const o = r ? editOutcome(r.json) : { ok: false, moved: 0, redundant: 0 }
     const most = Math.max(0, ...(r?.json?.moved?.pieces ?? []).map((p) => (travel.get(p.id) ?? 0) + (Number(p.mm) || 0)))
-    if (r && within({ ...o, moved: most })) {
+    const held = Boolean(r) && within({ ...o, moved: most })
+    // Within T and solved, and still not kept: what it leaves on the part (a fin).
+    const left = held && keeps ? await keeps.after() : null
+    if (held && !left) {
       for (const p of r.json?.moved?.pieces ?? []) travel.set(p.id, (travel.get(p.id) ?? 0) + (Number(p.mm) || 0))
       snaps.push(...group.map((c) => said(c, o.moved)))
       return
@@ -70,8 +82,9 @@ export async function snapSketch({ sketch, T, tryCall, maxDeg = SNAP_DEG, short 
       await tryGroup(group.slice(half))
       return
     }
+    if (left) refused.push({ ...said(group[0], o.moved, left), fin: true })
     // Refused outright, a solve that failed, or a relation said twice: a conflict with the snaps already in, no news.
-    if (r && o.ok && !(o.redundant > 0)) refused.push(said(group[0], most, `it would move the outline ${round(most, 3)} mm`))
+    else if (r && o.ok && !(o.redundant > 0)) refused.push(said(group[0], most, `it would move the outline ${round(most, 3)} mm`))
   }
   await tryGroup(picks)
   return { snaps, refused, untried }
@@ -119,7 +132,7 @@ export function snapLog(sketch, { snaps, refused, untried = 0 }, T, summary) {
   const lines = []
   if (snaps.length) lines.push(`${sketch}: ${summary(snaps)}`)
   if (untried) lines.push(`${sketch}: ${untried} face${untried === 1 ? '' : 's'} within ±0.5° of square, parallel or a standard angle left as fitted, not tried: a sketch this large takes seconds an edit`)
-  for (const r of refused) lines.push(`${sketch}: a face ${r.offDeg}° off ${r.words} left as fitted: ${r.why}, past ±${T} mm`)
+  for (const r of refused) lines.push(`${sketch}: a face ${r.offDeg}° off ${r.words} left as fitted: ${r.why}${r.fin ? '' : `, past ±${T} mm`}`)
   return lines
 }
 
@@ -128,10 +141,13 @@ export function snapLog(sketch, { snaps, refused, untried = 0 }, T, summary) {
  * sketch in the feature tree, the part rebuilt on them. The part is read
  * against the scan before and after; where the snaps cost it more than
  * slack points of the share within ±T, or leave a feature failed, every snap
- * is taken back (history.restore) and that is said. Returns { snaps,
- * refused, before, after, undone } or null when there is no sketch.
+ * is taken back (history.restore) and that is said. fins(known): the part's
+ * fins as they stand (pipeline.js partFins; those known before passed, not
+ * measured again), or null where they cannot be read — a snap that leaves
+ * one not there before is taken back by itself, the others kept. Returns
+ * { snaps, refused, before, after, undone } or null when there is no sketch.
  */
-export async function snapPart({ T, tryCall, slack = 0.5 }) {
+export async function snapPart({ T, tryCall, slack = 0.5, fins = null }) {
   const features = (await tryCall('reverse_feature_list', {}, { quiet: true }))?.json?.features ?? []
   // A feature that stood failed or unbuilt before is not the snaps' doing.
   const down = (fs) => fs.filter((f) => !f.rolledBack && !['ok', 'suppressed', 'rolled back'].includes(f.status ?? 'ok')).map((f) => f.name)
@@ -144,8 +160,25 @@ export async function snapPart({ T, tryCall, slack = 0.5 }) {
   const before = await score()
   const snaps = []
   const refused = []
+  // The fins the part has before the first snap, read once and only where a sketch has a snap to try; after each
+  // group that holds, the fins again: one not among them is the snap's doing.
+  let known
+  const keeps = fins && {
+    before: async () => {
+      if (known === undefined) known = (await fins([])) ?? null
+    },
+    after: async () => {
+      if (!known) return null
+      const now = await fins(known)
+      if (!now) return null
+      const fresh = now.find((f) => !known.some((k) => finSame(k, f)))
+      if (fresh) return `it would leave a fin on the part (${fresh.sizeMm.join(' × ')} mm, ${fresh.thickMm[1] - fresh.thickMm[0] < 0.005 ? fresh.thickMm[1] : fresh.thickMm.join('–')} mm thick, at ${fresh.at.join(', ')})`
+      known = now
+      return null
+    },
+  }
   for (const sketch of sketches) {
-    const r = await snapSketch({ sketch, T, tryCall })
+    const r = await snapSketch({ sketch, T, tryCall, keeps: keeps || null })
     snaps.push(...r.snaps)
     refused.push(...r.refused)
   }

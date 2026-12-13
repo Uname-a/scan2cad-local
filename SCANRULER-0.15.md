@@ -204,8 +204,8 @@ Cleared, with no change needed:
   gives up inside the mesh worker; the review holds its volume compare to
   300 s or its `limit` and answers without it past that. On the tray: the
   network with limit 30 ended in 120 s (kernel restart included), the review
-  with limit 60 in 92 s, `volume` null. Left for the app once that is merged
-  and the pin moved: pass `limit` in `details.js` and `freeform.js` and to
+  with limit 60 in 92 s, `volume` null. Merged (banana-scan PR 71) and pinned 13 Dec at d0b9333 (a137340). Left for
+  the app: pass `limit` in `details.js` and `freeform.js` and to
   the reviews in `pipeline.js`, and take a stopped body off the tree as
   `addEdgeFeature` does.
 - [ ] **SR12 · P3 · to check · New refusals in the built-in route.** A profile

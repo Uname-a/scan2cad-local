@@ -11,7 +11,7 @@
 // feature for the standard size it matches. Each is a feature the person can
 // change in the tree; one the kernel will not build is taken off.
 
-import { addEdgeFeature, EDGE_LIMIT_S } from './rounds.js'
+import { addEdgeFeature, EDGE_LIMIT_S, limitedCall, SURFACE_LIMIT_S } from './rounds.js'
 import { wholeAnswer } from './spilled.js'
 
 /** Thread reads on at most this many round faces: each reads thousands of scan points. */
@@ -219,12 +219,16 @@ export async function cutThreads({ tryCall, body, had = [], log = () => {}, max 
  * over the whole scan (reverse.network.auto — its creases as crease curves,
  * the regions between cut into cells, a surface fitted to each and sewn).
  * Kept only where the cells close into a solid; else taken off. Returns {
- * body, feature, withinT, rms, cells } or { closed: false, why }.
+ * body, feature, withinT, rms, cells } or { closed: false, why }. Each call
+ * is given SURFACE_LIMIT_S: past it the engine stops the build and the body
+ * is taken off, as one refused.
  */
 export async function surfaceBody({ tryCall, scoreOf, T = 0.1, at = null, bounds = null, log = () => {}, name = 'Surfaces', now = Date.now }) {
   // First by the shape of the whole scan (reverse.freeform.body): where that is closed and has no hole through it, it closes.
   if (at) {
-    const made = (await tryCall('reverse_freeform_body', { at, tolerance: T, tries: 2, name }, { quiet: true }))?.json
+    const { answer, stopped } = await limitedCall(tryCall, 'reverse_freeform_body', { at, tolerance: T, tries: 2, name, limit: SURFACE_LIMIT_S }, name, { quiet: true })
+    const made = answer?.json
+    if (stopped) log(`Surfaces over the whole scan did not build within ${SURFACE_LIMIT_S} s: left off`)
     if (made?.closed && made.valid !== false) {
       const { withinT, rms } = await scoreOf(name, { quiet: true })
       log(`Surfaces fitted over the whole scan in ${made.faces ?? '?'} faces, a closed solid: ${withinT}% of the scan within tolerance`)
@@ -246,7 +250,12 @@ export async function surfaceBody({ tryCall, scoreOf, T = 0.1, at = null, bounds
   }
   const bodiesNow = async () => (await tryCall('reverse_body_check', {}, { quiet: true }))?.json?.bodies ?? []
   const before = new Set((await bodiesNow()).map((b) => b.name))
-  const made = await tryCall('reverse_network_auto', { name, detail: 'none' }, { quiet: true })
+  const { answer: made, stopped } = await limitedCall(tryCall, 'reverse_network_auto', { name, detail: 'none', limit: SURFACE_LIMIT_S }, name, { quiet: true })
+  if (stopped) {
+    const why = `its network did not build within ${SURFACE_LIMIT_S} s`
+    log(`Surfaces laid out over the scan: ${why}; left off`)
+    return { closed: false, why }
+  }
   if (!made) return { closed: false, why: 'no region of the scan came out a cell' }
   const body = (await bodiesNow()).find((b) => !before.has(b.name) && b.closed && (Number(b.solids) || 1) >= 1)
   const cells = made.json?.layout?.cells ?? null
@@ -301,7 +310,9 @@ export async function slabBody({ tryCall, bounds, T, name, log = () => {}, now =
   while (todo.length) {
     if (now() > until) return (log(`Surfaces in slabs: out of time after ${made.length}`), takeBack())
     const [a, b] = todo.shift()
-    const piece = await slab({ tryCall, axis, a, b, ends: [lo, hi], bounds, T, name: `${name} ${made.length + 1}` })
+    // Each slab its own limit, never past what the slabs have left.
+    const limit = Math.max(1, Math.min(SURFACE_LIMIT_S, Math.round((until - now()) / 1000)))
+    const piece = await slab({ tryCall, axis, a, b, ends: [lo, hi], bounds, T, name: `${name} ${made.length + 1}`, limit })
     if (piece) {
       made.push(piece)
       continue
@@ -362,8 +373,11 @@ export function cutsNote(cuts) {
   return `- Where a plane cuts the scan in closed loops (a freeform slab's planes must, else it is refused "open where plane … cuts it"): ${said}. Slab along ${'XYZ'[cuts.axis]}.`
 }
 
-/** One slab between a and b along the axis: { name, faces } or null, taken off where it is not a valid closed solid. */
-async function slab({ tryCall, axis, a, b, ends, bounds, T, name }) {
+/**
+ * One slab between a and b along the axis: { name, faces } or null, taken off where it is not a valid closed solid or
+ * did not build within `limit` s.
+ */
+async function slab({ tryCall, axis, a, b, ends, bounds, T, name, limit = SURFACE_LIMIT_S }) {
   const along = (s) => [0, 1, 2].map((k) => (k === axis ? s : 0))
   const planes = [
     ...(a > ends[0] ? [{ point: along(a), normal: along(1) }] : []),
@@ -375,7 +389,7 @@ async function slab({ tryCall, axis, a, b, ends, bounds, T, name }) {
   const q = (await tryCall('scan_query', { box, limit: 1, fields: 'all' }, { quiet: true }))?.json
   const at = q?.points?.[0]
   if (!at) return null
-  const made = (await tryCall('reverse_freeform_body', { at, planes, sink: planes.length ? SLAB_SINK : 0, tolerance: T, tries: 3, name, detail: 'none' }, { quiet: true }))?.json
+  const made = (await limitedCall(tryCall, 'reverse_freeform_body', { at, planes, sink: planes.length ? SLAB_SINK : 0, tolerance: T, tries: 3, name, detail: 'none', limit }, name, { quiet: true })).answer?.json
   if (made?.closed && made.valid !== false) return { name, faces: made.faces ?? null }
   if (made) await tryCall('reverse_feature_remove', { feature: name, detail: 'none' }, { quiet: true })
   return null

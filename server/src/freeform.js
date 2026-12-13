@@ -17,6 +17,7 @@
 // where it fits the scan clearly better than every profile (pipeline.js).
 
 import { distToRoute } from './bars.js'
+import { limitedCall, SURFACE_LIMIT_S } from './rounds.js'
 
 /** Tried where the profiles fit less of the scan than this, %, and kept where it fits this many points more. */
 export const FREEFORM_BELOW = 90
@@ -423,7 +424,13 @@ export async function freeformOnto({ tryCall, body, stand, T, log = () => {} }) 
     let why = 'the engine refused it'
     for (const cut of CUTS) {
       const point = stand.point.map((v, k) => v + cut * stand.normal[k])
-      const r = (await tryCall('reverse_freeform_body', { at: piece.top, planes: [{ point, normal: stand.normal }], sink: cut + 1, tolerance: T, name }, { quiet: true }))?.json
+      const { answer, stopped } = await limitedCall(tryCall, 'reverse_freeform_body', { at: piece.top, planes: [{ point, normal: stand.normal }], sink: cut + 1, tolerance: T, name, limit: SURFACE_LIMIT_S }, name, { quiet: true })
+      // Past its time on one cut, it would be on the next: taken off (limitedCall), and the piece left.
+      if (stopped) {
+        why = `it did not build within ${SURFACE_LIMIT_S} s`
+        break
+      }
+      const r = answer?.json
       if (!r) continue
       const within = r.deviation?.within?.find((w) => Math.abs(w.mm - T) < 1e-6)?.pct ?? r.deviation?.within?.[0]?.pct ?? 0
       if (r.closed && r.valid !== false && within >= FOLLOWS) {

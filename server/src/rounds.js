@@ -235,11 +235,26 @@ export const EDGE_LIMIT_S = 90
  * refused and nothing added. tryCall says in the log what the engine said: the earlier rounds its edges ran into.
  */
 export async function addEdgeFeature(tryCall, feature, { quiet = false, limit = EDGE_LIMIT_S } = {}) {
-  const answer = await tryCall('reverse_feature_add', { feature, detail: 'none', limit }, { quiet })
+  return limitedCall(tryCall, 'reverse_feature_add', { feature, detail: 'none', limit }, feature.name, { quiet })
+}
+
+/**
+ * Seconds a surface body may take, its layouts tried and then its build each (reverse_freeform_body,
+ * reverse_network_auto: SCANRULER-0.15.md SR10). On a moulded tray scanned open each ran the engine's whole 600 s; a
+ * freeform slab that builds takes under a minute on its own, four on a loaded machine.
+ */
+export const SURFACE_LIMIT_S = 180
+
+/**
+ * A call that adds the feature `name` and takes `limit` in its input: { answer }; { stopped: true } where the engine
+ * stopped the build past it and left `name` in the tree suppressed — taken off here; {} where it was refused.
+ */
+export async function limitedCall(tryCall, tool, input, name, { quiet = false } = {}) {
+  const answer = await tryCall(tool, input, { quiet })
   if (answer) return { answer }
-  const left = (await tryCall('reverse_feature_list', {}, { quiet: true }))?.json?.features?.find((f) => f.name === feature.name)
+  const left = (await tryCall('reverse_feature_list', {}, { quiet: true }))?.json?.features?.find((f) => f.name === name)
   if (left?.status !== 'suppressed') return {}
-  await tryCall('reverse_feature_remove', { feature: feature.name, detail: 'none' }, { quiet: true })
+  await tryCall('reverse_feature_remove', { feature: name, detail: 'none' }, { quiet: true })
   return { stopped: true }
 }
 

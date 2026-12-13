@@ -6,6 +6,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { scriptPlan } from '../src/cadscript.js'
 import { barPiece, freeformOnto, inPiece, pastFace, pieceWords, standingPieces, turnedPiece, withoutPieces } from '../src/freeform.js'
+import { SURFACE_LIMIT_S } from '../src/rounds.js'
 
 /** Points over the top of a 80 × 50 × 12 block and its underside, and lumps on the top: { at, r, h }, as { positions, count, lump }. */
 function cloud(lumps = [], step = 1) {
@@ -147,7 +148,7 @@ test('a freeform body over the piece, cut off a little past the face, joined to 
   const e = engine()
   const made = await freeformOnto({ tryCall: e.tryCall, body: 'Body z base', stand: STAND, T: 0.1 })
   assert.deepEqual(made, [{ name: 'Freeform 1', features: ['Freeform 1', 'Freeform 1 joined'], faces: 22, withinT: 99.9, box: STAND.pieces[0].box }])
-  assert.deepEqual(e.calls[0][1], { at: [30, 25, 42], planes: [{ point: [40, 25, 12.3], normal: [0, 0, 1] }], sink: 1.3, tolerance: 0.1, name: 'Freeform 1' })
+  assert.deepEqual(e.calls[0][1], { at: [30, 25, 42], planes: [{ point: [40, 25, 12.3], normal: [0, 0, 1] }], sink: 1.3, tolerance: 0.1, name: 'Freeform 1', limit: SURFACE_LIMIT_S })
   assert.deepEqual(e.calls[1][1].feature, { kind: 'boolean', name: 'Freeform 1 joined', op: 'join', body: 'Body z base', tool: 9 })
   const on = pastFace({ stand: STAND, made })
   assert.deepEqual([[30, 25, 20], [30, 25, 12], [70, 25, 12], [30, 25, 6]].map(on), [true, true, false, false])
@@ -163,6 +164,21 @@ test('one that does not close or follow its piece is cut further off, and left o
   const none = engine({ fits: () => null })
   assert.deepEqual(await freeformOnto({ tryCall: none.tryCall, body: 'B', stand: STAND, T: 0.1, log: (m) => said.push(m) }), [])
   assert.match(said[0], /1 piece standing on the base could not be made: the engine refused it/)
+})
+
+test('one the engine stopped at its time limit is taken off, and not tried again cut further off (SR10)', async () => {
+  // The engine past the limit: the call fails, the body left in the tree suppressed.
+  const calls = []
+  const tryCall = async (tool, a) => {
+    calls.push([tool, a])
+    if (tool === 'reverse_feature_list') return { json: { features: [{ name: 'Freeform 1', status: 'suppressed' }] } }
+    return tool === 'reverse_freeform_body' ? null : { json: {} }
+  }
+  const said = []
+  assert.deepEqual(await freeformOnto({ tryCall, body: 'B', stand: STAND, T: 0.1, log: (m) => said.push(m) }), [])
+  assert.equal(calls.filter(([t]) => t === 'reverse_freeform_body').length, 1)
+  assert.deepEqual(calls.filter(([t]) => t === 'reverse_feature_remove').map(([, a]) => a.feature), ['Freeform 1'])
+  assert.match(said[0], new RegExp(`did not build within ${SURFACE_LIMIT_S} s`))
 })
 
 test('one that will not join into a single solid is taken off', async () => {

@@ -179,6 +179,52 @@ test('surfaces laid out over the scan: kept when they close into a solid, taken 
   assert.deepEqual(removed, ['Surfaces'])
 })
 
+test('a surface body the engine stopped at its time limit is taken off: the whole scan’s, then the network’s (SR10)', async () => {
+  const { surfaceBody } = await import('../src/details.js')
+  const { SURFACE_LIMIT_S } = await import('../src/rounds.js')
+  const calls = []
+  const left = new Set()
+  // Every surface call past its limit: it fails, the feature left in the tree suppressed. No closed cut for slabs.
+  const tryCall = async (name, args) => {
+    calls.push([name, args])
+    if (name === 'reverse_freeform_body' || name === 'reverse_network_auto') return (left.add(args.name), null)
+    if (name === 'reverse_feature_list') return { json: { features: [...left].map((n) => ({ name: n, status: 'suppressed' })) } }
+    if (name === 'reverse_feature_remove') return (left.delete(args.feature), { json: {} })
+    if (name === 'reverse_section_stack') return { json: { levels: [] } }
+    if (name === 'reverse_body_check') return { json: { bodies: [] } }
+    return null
+  }
+  const said = []
+  const got = await surfaceBody({ tryCall, scoreOf: async () => ({}), T: 0.1, at: [0, 0, 5], bounds: { min: [0, 0, 0], max: [10, 10, 10] }, log: (m) => said.push(m) })
+  assert.deepEqual(got, { closed: false, why: `its network did not build within ${SURFACE_LIMIT_S} s` })
+  for (const tool of ['reverse_freeform_body', 'reverse_network_auto']) assert.equal(calls.find(([n]) => n === tool)[1].limit, SURFACE_LIMIT_S)
+  assert.deepEqual(calls.filter(([n]) => n === 'reverse_feature_remove').map(([, a]) => a.feature), ['Surfaces', 'Surfaces'])
+  assert.equal(left.size, 0, 'nothing left suppressed in the tree')
+  assert.equal(said.filter((m) => /did not build within/.test(m)).length, 2)
+})
+
+test('a slab is given what the slabs have left, never more than a surface body’s limit', async () => {
+  const { surfaceBody } = await import('../src/details.js')
+  const { SURFACE_LIMIT_S } = await import('../src/rounds.js')
+  const limits = []
+  let t = 0
+  const tryCall = async (name, args) => {
+    if (name === 'reverse_section_stack') return { json: { levels: args.offsets.map((offset) => ({ offset, chains: args.plane === 'XY' ? [{ closed: true }] : [] })) } }
+    if (name === 'scan_query') return { json: { points: [[0, 0, (args.box.min[2] + args.box.max[2]) / 2]] } }
+    if (name === 'reverse_freeform_body') {
+      if (!args.planes) return null
+      limits.push(args.limit)
+      t += 10 * 60 * 1000 // each slab ten minutes
+      return { json: { closed: true, valid: true, faces: 4 } }
+    }
+    if (name === 'reverse_feature_add') return { json: { status: 'ok' } }
+    return null
+  }
+  await surfaceBody({ tryCall, scoreOf: async () => ({ withinT: 50 }), T: 0.1, at: [0, 0, 65], bounds: { min: [-5, -5, 0], max: [5, 5, 130] }, now: () => t })
+  // 12 minutes for the slabs: the first given the most a body may take, the second the two minutes left.
+  assert.deepEqual(limits, [SURFACE_LIMIT_S, 120])
+})
+
 test('a freeform body refused whole is made in slabs cut where sections close, a refused slab cut again, the slabs joined', async () => {
   const { surfaceBody } = await import('../src/details.js')
   // A cover 148 across X, 130 along Z, a window through it between Z 7 and 18: a slab holding it whole is refused. Its

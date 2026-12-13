@@ -1670,6 +1670,9 @@ export async function followRealignment({ dir, result, tryCall, log = () => {} }
   return true
 }
 
+/** Seconds the review at the model’s looser T may spend on its volume compare: only its target is read there. */
+const LOOSER_VOLUME_S = 30
+
 export async function finishPart({ dir, outDir, base, cad = base, T, givenT = false, result, call, tryCall, log, stage, clock = null, exportStl = true, printOptions = {}, isMet, printPdf = null, inScanFrame = false, lang = 'en', inspectOnly = false, purpose = null, job = null, namedPoints = null }) {
   // A replacement piece (broken.js): the whole part is what is held against
   // the scan; the piece is exported as the part, the whole beside it.
@@ -1681,6 +1684,8 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
   const review = await tryCall('reverse_body_review', { tolerance: T, picture: true, inline: true, places: 8, ...(pc ? { bodies: [pc.whole] } : {}) })
   if (review) {
     writeJson(dir, 'review.json', review.json)
+    // Past its time the engine's volume compare is given up on (300 s) and the review answers without it.
+    if (review.json?.volumeWhy) log(review.json.volumeWhy)
     review.images.forEach((img, i) => fs.writeFileSync(path.join(outDir, `${base}_deviation${i ? `-${i}` : ''}.png`), Buffer.from(img.data, 'base64')))
     result.review = {
       withinT: review.json?.score?.withinT ?? null,
@@ -1863,7 +1868,8 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
     result.warnings.push(`Judged at the run's ±${T} mm: ${looser.refused}.`)
     log(`Judged at ±${T} mm: ${looser.refused}`)
   } else if (looser) {
-    const again = await tryCall('reverse_body_review', { tolerance: looser.T, picture: false, places: 1, ...(pc ? { bodies: [pc.whole] } : {}) }, { quiet: true })
+    // Only its target is read: the volume compare, measured already above, not waited for long.
+    const again = await tryCall('reverse_body_review', { tolerance: looser.T, picture: false, places: 1, limit: LOOSER_VOLUME_S, ...(pc ? { bodies: [pc.whole] } : {}) }, { quiet: true })
     if (again?.json?.target) {
       target = again.json.target
       result.judgedAt = { T: looser.T, withinT: again.json.score?.withinT ?? null, modelT: Number(modelT), cut: looser.cut, target }

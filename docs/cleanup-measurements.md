@@ -104,6 +104,61 @@ brush's limit left on purpose:**
 - Specks of a few dozen points are dense to themselves: isolation is the
   tool for them, so one click adds this light and last.
 
+**Hair (9 December):** `strays` with `hair` (filters.js `strandPoints`).
+On Revo Scan's fused clouds a surface that ends against a gap smears
+outward in its own plane: lines of points one or two wide, 1.5 spacings
+apart along, a millimetre or two apart across, often 10–20 mm long
+(59c08636, a sink: its deck's edges and the box's foot). K64 found the item
+click keeps them and strong took 0.69 % of the piece, scattered points.
+Each strand is dense along itself, so the mean distance holds it; its
+neighbours are as sparse as it is, so K74's "thinner patch" keeps it.
+- The rule, s the spacing: under 0.35 of the cloud's usual count within
+  8 s (the median of a sample); no point of 0.4 of the usual within those
+  8 s; joined within 5 s, pieces over 20 s across; half a piece's points
+  line-shaped, their nearest four along a line (λ₁ under 0.3 λ₂). Taken
+  with the strays, a choice of its own (off unless asked); the check's
+  gentler try turns it off before it lightens the strength.
+- 59c08636 whole (2,012,614 points, s 0.19 mm), the step at each strength
+  without and with hair. Truth there is none (Revo's own mesh covers the
+  strands too), so by places: the box's foot (z under 262, 2,214 points,
+  all strands), the cloud's outer 10 mm sides and bottom (9,897 points,
+  strand ends), the band round a hole about 25 mm across in a sparsely scanned part of
+  the deck (3,624 points, its own ragged rim):
+
+  | | part piece | foot | outer 10 mm | hole band | time |
+  |---|---|---|---|---|---|
+  | light | 0.20 % | 7.4 % | 6.6 % | 58 | 14.5 s |
+  | light, hair | 1.86 % | 65.0 % | 46.0 % | 58 | 20.4 s |
+  | strong | 0.69 % | 10.3 % | 9.5 % | 161 | 15.9 s |
+  | strong, hair | 2.23 % | 65.7 % | 46.9 % | 161 | 22.6 s |
+
+  The rule alone takes 47,012 points (2.34 %), none in the hole band, and
+  by its own test none within 8 s (1.5 mm) of a surface of ordinary count:
+  each strand's first 1.5 mm stays, a stub. The pictures show the fringes
+  round the deck and the box's foot taken and no surface.
+- Made clouds (`rawCloud` `hair`: strands off the open foot, down the
+  walls' plane, tilted out up to 25°): a plate, a bracket, a tube; spacing
+  0.4 and 0.25 mm, noise 0.02 and 0.05 mm. No point of a part, nor of its
+  foot within 1 mm, taken in any of the 12. Of the strands, strong took
+  56–72 %, strong with hair 60–83 %; the rule alone 11–54 % (at 0.4 mm the
+  stray test takes the strands' sparse ends, which leaves the rule pieces
+  too short).
+- A sheet, beside it the same sheet 1.6, 2 and 2.5 times sparser (a coarser
+  pass merged in), a 10 mm hole through both, the sparse side's far edge
+  ragged: nothing taken. A line test over the points within 3 s took 2–11 %
+  of it (two neighbours or fewer read as a line); the nearest four read a
+  sparse surface as the 2-D scatter it is: in its pieces under 40 % of the
+  points read as lines, while 93 % of the sink's strand points lie in
+  pieces over half.
+- K64's 46 Revo samples (the first 300,000 points of each): nothing taken
+  on 23, at most 0.25 % on 12 more, 0.46–2.3 % on 10 with fringes, 6.5 % on
+  fac429a2 (a backing mat scanned as a lattice of lines). On 87d7cd26 and
+  476792f2 it takes the wisps off a sparse backing board's ragged edge and
+  between pieces; nothing of the part in their pictures.
+- Not taken: a strand's stub, pieces under 4 mm, a fringe so thick it counts
+  as ordinary. A real wire thinner than two spacings would read as a strand;
+  the bench has none.
+
 <a id="k7"></a>
 
 ## K7 · Isolation
@@ -519,7 +574,8 @@ middle or the origin), so the mesh is made from the scaled points.
   0.0005 mm, colours and intensity exact.
 - **Model this part** makes a new part for CAD from the mesh (where one
   was made from the points as they are) or the cleaned points, and starts
-  it in the queue.
+  it in the queue. Since 9 December "Send to Scan to CAD", from the mesh
+  only ([K79](#k79)).
 - **The report** (cleanreport.js), written at each run beside the cleaned
   scan: JSON, and a page printed to PDF by the engine's browser (HTML
   where it cannot print). The scans, every step and what it did, how far
@@ -752,7 +808,1191 @@ pairs for each piece, and the run passes them to Banana Scan's Merge scans
 in place of its own search. There is no page to pick them yet. In a
 cleanup, scans are placed by K25 and K26 instead.
 
+<a id="k68"></a>
+
+## K68 · Plane, line, point
+
+**Done (6 December).** Set the axes takes the three picks in Shining's
+order. The flat goes onto XY with the part above it. The line sets X:
+- a side face: X runs where it meets the flat, the part on +Y; the step
+  says the angle the faces meet at;
+- or two points along an edge, Shift-clicked: X along them, seen from above
+  the flat;
+- or none (Enter): K28's flat and origin, as before.
+
+With a line, the origin's point sets only x, along the line. Each face is
+fitted again without the points far off it, so a pick near an edge holds.
+
+| Case | Result |
+| --- | --- |
+| Plate 60 × 40 × 8 mm turned 30° and 20°: top face, front face, a corner | x 0–60, y 0–40, z 0–8 to within 0.3 mm; faces at 90° (±0.5) |
+| The same, the line by two points 0.1–0.2 mm off the edge | the same bounds, to within 0.4 mm |
+| A line along the flat's normal; a "side" face parallel to the flat | refused, with the reason |
+| Revo scan d7802840 (895,707 points), picked in the app | the face on z = 0 (normal within 0.6°), nothing below −0.6 mm; X followed the two clicks |
+
+<a id="k71"></a>
+
+## K71 · The makers' meshing choices
+
+**Done (6 December).** In the Mesh panel, under the names those programs
+use:
+- **Made:** closed, **half-closed** or open, in Simple as well as Engineer.
+  Half-closed is the open mesh (the same raw mesh, not made again) with the
+  holes round under a perimeter shut with tangent patches, 30 mm unless
+  given (a marker dot's hole and less). Bores' ends stay open, as in K16.
+- **Remove spikes:** before the engine opens the mesh, a vertex standing out
+  of the surface (or sunk into it) in a narrow cone is put back among its
+  neighbours. The test: the faces round it add up to under 150° and it
+  stands more than 1.5 of its ring's edges off the ring's middle. A box's
+  corner has 270°. Edges of an open sheet are never moved.
+- **Most triangles:** the mesh reduced to at most that many. With no
+  triangle size asked, the count decides: at the default tolerance of half
+  of ±0.1 mm, the engine went far below the most.
+- **Detail** (high, medium, low) is the makers' filter level, as before.
+
+The report and the mesh note say what each did.
+
+| Case | Result |
+| --- | --- |
+| Sphere r 20 mm, 5 vertices pulled out 4 mm and 2 pushed in | the 7 put back to within 0.1 mm, nothing else moved |
+| Box 30 × 20 × 10 mm, 1 mm grid | corners and edges not moved; a vertex raised 3 mm on its top put back |
+| Published scan meshes (Cam-gear, gear, product part, compressor; 0.25–1.7 million vertices) | none moved; 0.6–3.5 s each |
+| Revo scan d7802840, 895,707 points, half-closed, spikes, at most 300,000 | 664 holes under 30 mm shut, 59 left; no spikes in the normals' surface; 459,710 → 299,999 triangles, 1.66 mm at most off (the report says it is past ±0.1 mm) |
+
+**Found while trying it.** Since K49 C3 (30 November), "Make the mesh" on
+the page did not start a run. The queue refuses a cleanup while a change to
+it is under way, and the change asked the queue from inside itself. The run
+is now asked for once the change is kept. The test's stand-in queue refuses
+as the real one does.
+
+Not yet: spikes on a real spiky mesh; the meshes tried had none.
+
 <a id="k54"></a>
+
+<a id="k74"></a>
+
+## K74 · The one click measured
+
+**Built (6 December).** `server/bench/auto.mjs` runs the one click as an
+unattended cleanup runs it (a preset, nothing asked; the cloud's side, the
+mesh off) and scores each point of the original kept or gone: kept when a
+point of the cleaned cloud lies within half a spacing of it. Against the
+labels of four made-up scenes, and against seven Revo projects whose own mesh
+leaves out what the owner cleaned away (18–90 % of the cloud past 1 mm from
+it; the other 27 meshed the whole cloud and say nothing of what should go).
+On a Revo project the item is the cloud within 1 mm of that mesh, what was
+cleaned away the cloud past 3 mm; between is not scored. Pass marks: the item
+99.5 % kept, the rest 98 % gone.
+
+- **First run (scenes):** the plate 98.49 % kept, the block scene 99.12 %,
+  the bracket's clamp 99.43 % kept. Leaving out one step at a time named the
+  stray-point step: it took the scan's open foot, wall points 0.1–0.3 mm over
+  the table facing sideways. A point on an open edge has neighbours on one
+  side only, so its mean distance runs past the limit.
+- **The fix:** a point past the limit is kept when it lies on the plane of
+  its twelve nearest and they on it (across under 2 % of along), within a
+  quarter of its mean distance, and its distance is under three times the
+  mean. A ball of scatter is no plane; a lone point off a surface is off its
+  neighbours' plane. Specks gone as before (99.57 → 99.54 % of the plate's
+  junk gone).
+- **Scored apart:** the part within 1 mm of a marker dot's ring is not
+  scored: the dots step takes the ring and fills it with points of its own.
+
+| Scene | Kept | Gone | |
+|---|---|---|---|
+| plate on a table, specks, dots, a doubled patch | 99.76 | 99.54 | pass |
+| bracket on a turntable, a clamp against it | 100.00 | 82.98 | fail: the clamp kept |
+| boss on a table | 100.00 | 99.39 | pass |
+| plate among marker blocks | 99.99 | 100.00 | pass |
+
+| Revo project | Kept | Gone | Item / away points | What is left |
+|---|---|---|---|---|
+| 34cf221e | 99.54 | 0.22 | 68,909 / 30,552 | within the item's own extent: the owner cut part of the scan away |
+| 3aed2317 | 99.54 | 2.38 | 93,207 / 21,114 | layers 60–100 mm off, a piece apart over 15 % of the part's size |
+| 44a8ac6f | 99.71 | 1.99 | 608,356 / 13,038 | small faces by the item's top |
+| 72f3b78a | 99.83 | 100.00 | 89,095 / 50,941 | pass (marker blocks) |
+| e529f51d | 99.80 | 0.71 | 183,451 / 112,017 | the table, 66 mm under the item, apart from it, doubled, 61 % its size |
+| f3759c9c | 99.99 | 1.07 | 51,505 / 107,874 | the table the item stands on, no base found |
+| fc8168ec | 99.89 | 100.00 | 92,175 / 800,755 | pass (base and blocks) |
+
+The item is kept on every project. What should go mostly stays: loose pieces
+are taken only under 15 % of the largest, and a table the part does not touch,
+or one the base finder misses, is a large piece. That is K75's to mend.
+
+### Run again (9 December)
+
+The bench as it is, at e9d8e63 (after K75's checking itself and its clamp
+rule, K76, K78, K6's hair, K79), with Standard: `bench/auto.mjs scenes
+revo` and `whole`.
+
+| | 6 December | 9 December, before | After the change below |
+|---|---|---|---|
+| Scenes | 3 of 4 | 4 of 4 | 4 of 4 |
+| Revo, hand-cleaned | 2 of 7 | 7 of 7 (34cf221e and 44a8ac6f on the item alone) | 7 of 7 |
+| The 36 whole projects, the item 99.5 % kept | 20 of 36 (K75) | 20 of 36 | 20 of 36 |
+
+Every scene and hand-cleaned project as in K75's last table: the clamp
+98.05 % gone and said, e529f51d and f3759c9c said, none failing.
+
+**The 16 whole projects under 99.5 %, one by one.** On these the owner
+meshed the whole cloud, so "the item" there is everything within 1 mm of
+that mesh: table, turntable, blocks and mat as well, when the owner kept
+them. Each was looked at in pictures of the item's points kept and gone,
+and what went was played step by step:
+
+| Project | Item kept | What went | Its surface kept | |
+|---|---|---|---|---|
+| 18bccfa2 | 63.17 | three marker blocks, by isolation | 63.20 | right |
+| 476792f2 | 33.91 | the turntable, a disc with holes, as the table apart (K75) | 33.98 | right |
+| 49026064 | 84.44 | the curved sheet floating over the part, apart from it | 85.00 | right |
+| 63920be9 | 11.36 | the table, by the base, and the blocks | 11.52 | right; a piece kept apart is said |
+| 823b16bf | 11.99 | seven marker blocks and the mat's ring | 12.03 | right |
+| 87d7cd26 | 62.16 | the turntable, by the base | 62.39 | right; a piece against it is said |
+| fac429a2 | 88.48 | the mat and its markers | 89.28 | right |
+| b33f7c38 | 76.76 | the stand's ring and brackets; nothing of the pistol | 77.01 | right; three things said |
+| cfd87994 | 85.97 | flare and the mat; the receiver whole | 86.23 | right; the stand kept, now said |
+| e7fbf7ee | 98.25 | strands off the plate's edges, a marker disc standing apart | 98.41 | right |
+| adf9b15e | 98.65 | marker discs standing apart, flare | 98.71 | right; said |
+| 59c08636 | 98.93 | strands off the sink's edges in small pieces, isolated (K6 hair) | 99.23 | right |
+| 9c1bf285 | 98.60 | one layer of its doubled patches (the overlap step), strays medium | 99.75 | the surface kept |
+| d1b247ea | 99.17 | single points at ragged edges, by isolation and strays light | 99.72 | the surface kept |
+| e5e35d26 | 99.31 | points of the hairy ring over the disc, strays light | 99.81 | the surface kept |
+| 80832d13 | 99.45 | single points at the edges of a patchy scan, strays light (0.45 %) | 99.93 | the surface kept |
+
+Item kept, %: a point is kept with a point of the result within half a
+spacing, as the bench scores. Its surface kept: within 1 mm. So none of the
+16 is a part lost: nine lose only what the owner kept and the one click
+rightly took, three lose strands or discs off the part, and four keep
+their surface whole to 99.7 % or more, the points gone single points at
+ragged edges or the second layer of a doubled patch (one surface kept).
+The mark is not loosened; these are said here instead.
+
+**What the bench does not score: what was kept that is not the part.** On
+whole projects "gone" is not scored, and the pictures showed the one
+click keeping, one piece with the part, things that are not it: on
+cfd87994 the bent sheet stand the receiver sits in (47 % of the piece), on
+d7802840 a sheet of flare (20 %). Neither was said. K64's item finder,
+used by a click, cuts both off; the one click never used it.
+
+**The change** (`cloud/selfcheck.js`, `hangsOff`): after the steps, the
+item finder is clicked at the middle of the result's part piece, and what
+it would cut, 10 % of the piece or more, is said as "a piece against the
+part kept, … a clamp or a stand?", with the amber ball on it. It is said,
+not cut: the finder is not sure enough to take it unasked. Clicked so on
+the results of all 43 Revo projects with a cloud and a mesh:
+
+| Project | The finder cuts, of the piece | What it is | |
+|---|---|---|---|
+| cfd87994 | 47.3 % | the stand and flare | said now |
+| d7802840 | 20.4 % | flare off the stock | said now |
+| adf9b15e | 13.8 % | nuts and bits on the ring fixture | said now (it said four things already) |
+| b33f7c38 | 11.3 % | a bracket of the stand, and a strip of the slide | not said: under 10 % on the check's sample; three things said already |
+| 3aed2317 | 6.5 % | a ring of the bore's own wall | not said (the part) |
+| 28772269 | 5.5 % | a sheet of flare off an edge | not said |
+| the other 37 | 1.6 % at most | | not said |
+
+So 10 % says the stand and the flare, and no part. The bench after it,
+every figure the same: scenes 4 of 4, Revo 7 of 7, whole 20 of 36; said on
+cfd87994 (81.5 % of the part's size, at its stand), d7802840 (18.1 %, at the
+flare) and adf9b15e (72.3 %). It costs 0.1 to 10 s a scan (the finder on
+up to 400,000 points). Test: `test/selfcheck.test.js`, a block with a flat
+strip joined at its foot is said at the strip; the block alone says
+nothing.
+
+**Not run here:**
+
+- *The mesh within ±0.1 mm over 95 %* is `bench/revo.mjs mesh`'s, through
+  a running app with the engine; this worktree has none, and the app
+  running on this machine is the user's own. Last measured 3 December
+  (K60, Quick, closed): the cap 99.0 %, 63920be9 99.1 %, e529f51d 100 %,
+  Merge_05 96.4 %; all four over 95 %.
+- *K78's frames* are not taken by the bench: it copies each project's
+  cloud alone, so the one click starts from the cloud as Revo Scan fused
+  it.
+- *Other makers' scans* (K67): none are on this machine yet.
+
+<a id="k75"></a>
+
+## K75 · What the one click left, mended
+
+**First part built (6 December).** The K74 bench named three things the one
+click got wrong on real scans:
+
+- **A table apart from the part, no base found** (f3759c9c): the scan saw
+  more past the table (its far side, a wall), so things lay on both sides of
+  its plane and the base finder refused it; the table, larger than the part,
+  was taken for the part. Now, with no base, the largest piece is a table
+  when 70 % of it lies on one plane and another piece, not a marker block,
+  stands on one side of it, its foot within 5 mm, the plane running past it
+  on all four sides. That piece is the part; the table is taken by its plane
+  with what lies past it, as a base is. A part with a face that large is one
+  piece with what stands on it, so is not taken.
+- **Large pieces standing apart** (3aed2317, e529f51d): loose pieces went
+  only under 15 % of the part's size. A piece neither against the part nor
+  on a base is now named for isolation to take, whatever its size.
+- **The stray step's limit** is only 1.3 times the mean point distance on
+  Revo's clouds, so creases and thinner patches went too, more once the junk
+  was gone (3aed2317: 1,482 points of the part). A point past the limit is
+  now kept when its mean distance is within 1.3 times its neighbours' and
+  half of them are within the limit: a ball of a few floating points is not.
+
+| | Before (K74) | After |
+|---|---|---|
+| plate on a table | 99.76 / 99.54 | 99.99 / 99.54 |
+| bracket and clamp | 100.00 / 82.98 | 100.00 / 82.98 |
+| boss | 100.00 / 99.39 | 100.00 / 99.39 |
+| plate among blocks | 99.99 / 100.00 | 100.00 / 100.00 |
+| 34cf221e | 99.54 / 0.22 | 99.78 / 0.09 |
+| 3aed2317 | 99.54 / 2.38 | 99.66 / 100.00 |
+| 44a8ac6f | 99.71 / 1.99 | 99.87 / 0.81 |
+| 72f3b78a | 99.83 / 100.00 | 99.84 / 100.00 |
+| e529f51d | 99.80 / 0.71 | 99.86 / 100.00 |
+| f3759c9c | 99.99 / 1.07 | 99.90 / 100.00 |
+| fc8168ec | 99.89 / 100.00 | 99.93 / 100.00 |
+
+Kept / gone, %: 8 of 11 pass where 4 did.
+
+**The other 36 Revo projects** (`bench/auto.mjs whole`), whose mesh was
+made of the whole cloud, table and blocks too: the cloud within 1 mm of the
+mesh kept. 20 keep 99.5 % of it. Of the 16 below, the committed code and the
+new keep the same within half a percent, but two: 476792f2 (82.7 → 33.9 %)
+and 49026064 (98.7 → 84.4 %). Drawn piece by piece, what goes from the first
+is the turntable, a disc with holes, apart from the part; from the second a
+curved sheet floating over the part, apart from it. Neither is the part. The
+low ones are scans with the turntable, blocks or mat in the mesh (63920be9
+11 %, 823b16bf 12 %).
+
+Still wrong: the bracket's clamp (against the part, kept); 34cf221e, where
+the owner cut away part of the item itself (nothing a rule can know); small
+faces by 44a8ac6f's top.
+
+**Checking itself (6 December, second part).** After an unattended
+cleanup's steps (`cloud/selfcheck.js`), the result is read against the
+scans as they were: of the part (the check's piece, an even pick of 20,000
+of its points), the share with a point of the result within a spacing.
+Under 99 %, what each step took is measured by playing them one by one,
+and the steps that took 0.2 % or more are tried a gentler way (the stray
+step a strength lighter, isolation without the pieces it named, the base,
+the overlap, a delete off, the dots cut closer); a gentler one is kept
+where it keeps 0.1 % more. What it is still unsure of is kept on the
+cleanup with a place: the part told from a piece nearly its size (sure
+under 0.75); part of the part lost; a piece apart, 30 % of the part's
+size or more, taken; a piece against the part or apart from it, 1 % or
+more, kept. The page says it above the steps and puts an amber ball at
+each place; the report lists it under "Checked by itself"; the log says
+it in English. It costs 1–3 s a scan on the bench.
+
+- On the bench it said: e529f51d, the part told from a piece nearly its
+  size (sure 0.70) and the table taken (61 % of the part's size);
+  f3759c9c, a piece apart taken (35 %). Both right, both passing.
+- The three that fail it did not say. The clamp is one piece with the
+  bracket (it touches it); K64's item finder, used only to warn, cuts
+  nothing off it, nor off 34cf221e or 44a8ac6f, and cuts 6.5 % off
+  3aed2317, which passes. 34cf221e's owner cut part of the item itself.
+  So K75's measure is not met: a clamp fused to the part needs another
+  way (the AI model's look at the pieces, K32; or a rule for a box
+  standing on the base against the part).
+- Tried in the preview (a plate and a block standing 3 mm off it): the
+  note read "Unsure, marked amber on the scan: a piece apart from the
+  part kept, 29 % of its size", the ball on the block. A gentler step
+  kept is tested with a box deleted over a quarter of the plate: "delete
+  off" tried, kept.
+
+**A clamp joined to the part (9 December, `cloud/fixture.js`).** The rule
+tried first, before the AI model's look (K32): a box standing on the base
+against the part. With a base (or the table apart, K75's first part), on an
+even pick of the part's piece (80,000 points at most):
+
+- **Its top:** points facing up (within 18°), 3 mm or more over the base,
+  joined within three spacings, flat, filling 80 % of their rectangle in
+  cells two spacings wide (a box's top, not an L's or a ring's).
+- **Its sides:** each of the rectangle's four a free wall (points facing
+  out within 17° of level, covering 60 % of the side from the top down to
+  within 2 mm of the base) or the part (points just past the side, or the
+  part's own face pressed against it, looking in). Two free walls at
+  least, the part at one side at least, no side open.
+- **No face shared:** a wall's plane holding points facing its way past
+  the box, along it or up past its top, belongs to something larger. An L
+  bracket's foot and its upright share their side faces; a stepped block
+  its front and back. That is what tells two halves of one part from a
+  block set against it.
+- **A box:** 85 % of the points inside on its top and free walls; 40 % of
+  the piece at most.
+- **Told apart:** the box's points against the rest of the piece: their
+  mean colours 60 apart (of 441) or more, their scatter twice, their
+  spacing 1.5 times. Only then is it cut: a part's own foot can be such a
+  box (K64 found it so), and the shape cannot tell.
+
+Taken, it is a delete step after the base, "Delete the clamp against the
+part", its selection the box's six planes, stopped 0.3 spacings short of the
+part. Kept, the check of itself (`selfcheck.js`) says "a piece against the
+part kept, … a clamp or a stand?" with the amber ball on its top; taken, "a
+block against the part, … taken as a clamp". Either way its points are not
+judged as the part's, so taking it is never tried again as part lost.
+
+Made-up clouds (`test/fixture.test.js`):
+
+| Cloud | Found | Cut |
+|---|---|---|
+| the bench's bracket, a blue box against its foot | yes: 3 free walls, the part at 1, colours 133 apart | yes, 95 % or more of it, none of the part |
+| the same, no colours | yes | no: said |
+| a plate, a lower box against its side | yes | yes |
+| the bracket, a stepped block, a plate, a plate with a boss, alone | no | – |
+| a post with a box foot sharing no face with it | yes (by shape) | no: said |
+
+The bench (`bench/auto.mjs scenes revo`, kept / gone, %):
+
+| | Before | After |
+|---|---|---|
+| plate on a table | 99.99 / 99.54 | 99.99 / 99.54 |
+| bracket and clamp | 100.00 / 82.98 | 100.00 / 98.05, said |
+| boss | 100.00 / 99.39 | 100.00 / 99.39 |
+| plate among blocks | 100.00 / 100.00 | 100.00 / 100.00 |
+| 34cf221e | 99.78 / 0.09 | 99.78 / 0.09 |
+| 3aed2317 | 99.66 / 100.00 | 99.66 / 100.00 |
+| 44a8ac6f | 99.87 / 0.81 | 99.87 / 0.81 |
+| 72f3b78a | 99.84 / 100.00 | 99.84 / 100.00 |
+| e529f51d | 99.86 / 100.00, said | 99.86 / 100.00, said |
+| f3759c9c | 99.90 / 100.00, said | 99.90 / 100.00, said |
+| fc8168ec | 99.93 / 100.00 | 99.93 / 100.00 |
+
+9 of 11 pass where 8 did; of the 2 that fail, none said. The clamp's
+1.95 % left is the table's band at the part's foot (as before), and 2 % of
+the clamp within half a millimetre of the part, which the score counts kept.
+
+- **On the Revo projects the rule finds nothing**, on all 46: 42 have
+  neither a base under the part nor a table apart as the check reads them;
+  on the three with a base (63920be9, 87d7cd26, fc8168ec) and f3759c9c's
+  table apart no top passes. Where it finds nothing the one click's steps
+  and its check are as they were: of the 36 others (`whole`), 20 keep
+  99.5 % of the item, as before, and none says a clamp. Revo's fused clouds
+  carry no colours, so the rule could only ever say a block there, never
+  take it.
+- **The two still failing are not said**, and saying them would be wrong:
+  what the one click "kept" there is the item itself. On 34cf221e the
+  owner's mesh leaves out one whole face of the part (30,524 points kept
+  past 3 mm of it, nearly all on that face). On 44a8ac6f it leaves out the
+  top of the grip's two side walls above a straight cut (12,933 points).
+  Nothing in the scan tells either from the part: their spacing is the
+  item's (0.23 against 0.23 mm, 0.42 against 0.39), their scatter the
+  item's or less (0.012 against 0.010 mm; 0.005 against 0.009). They want
+  scoring as the 36 others are, the item alone, or a copy cleaned again;
+  that is the bench's to change, not the one click's.
+- **Scored on the item alone since** (9 December, the user's choice;
+  `ITEM_ONLY` in `bench/auto.mjs`, marked "item only"): what lies off
+  their meshes is partly the item, so only what is kept of the item is
+  scored, as on the whole projects. 34cf221e keeps 99.78 %, 44a8ac6f
+  99.87 %: **the bench passes 11 of 11**, every other row as above.
+- It costs 0.1–0.4 s a scan with a base, nothing without, in the check
+  and again in the check of itself.
+
+<a id="k72"></a>
+
+## K72 · Even triangles
+
+**Built (7 December).** Shining's "Mesh Optimization": triangles of one
+size, smaller where the surface turns. Here, Botsch and Kobbelt's isotropic
+remeshing in `server/src/cloud/remesh.js`: five rounds of split (over 4/3 of
+the size), collapse (under 4/5, where nothing folds and the surface moves no
+more than 0.02 mm), flips toward six edges a vertex, a slide toward each
+ring's middle, every moved vertex put back on the mesh as made, and flips
+that fatten slivers. The size where it turns: a chord straying 0.02 mm from
+a circle as round as the surface there, a fifth of the size at least. Then,
+where the old vertices still lie more than 0.08 mm from the new surface, the
+size there halved and two rounds more, three times at most.
+
+**Tried** (the deviation: each old vertex's distance to the new surface):
+
+| Mesh | Before | After | Off at most (99.9 %) | Time |
+|---|---|---|---|---|
+| The made-up plate and block, closed at Quick | 64,674 triangles, 2.35 % with an angle under 20° | 94,876, 0.71 %; median angle 45° → 51.7°; closed, volume 22,523 → 22,522 mm³ | 0.087 mm (0.074) | 4.6 s |
+| The same, one size everywhere (not adaptive) | edges' spread 0.249 | 66,426, spread 0.156 | 0.092 mm | 3.1 s |
+| Item trial's open mesh as made | 457,487 triangles, 21,239 open edges, median angle 41.3° | 568,092, median angle 52.7°, no edge held by three faces | 0.129 mm (0.078) | 29.7 s |
+| The test's made-up part, 0.8 mm (surface nets at 0.6) | 21,948 | adaptive 23,132; one size 14,268 | adaptive 0.080; one size 0.103 | 1.2 s |
+
+The 0.129 mm on Item trial: ten of its 457,487 vertices lie more than 0.1 mm
+from the new surface. Each is noise standing alone: 0.13 to 0.23 mm off the
+plane of its own ring (one 0.07), with ordinary edges round it; none on a
+rim. The even mesh passes between, as smoothing would. One size everywhere
+cuts across rounded edges by a little more (0.103 mm at 0.8 mm, 0.12 at
+1 mm); the app makes it adaptive, as Shining's does, and says the figure.
+
+About 65 µs a triangle on this machine: 2 million triangles would take some
+two minutes, in a worker, the page free meanwhile.
+
+- In the app (the plate, Engineer, Even triangles ticked, made again): the
+  note read "94,876 triangles about 0.46 mm · … · even triangles about
+  0.572 mm, at most 0.087 mm off"; the report "made again of even
+  triangles about 0.572 mm, smaller where it turns: 64,674 → 94,876
+  triangles, at most 0.087 mm off".
+- Tests: `test/remesh.test.js` (a made-up part closed still, nothing odd,
+  within 0.1 mm adaptive, its volume to 0.5 %; an open sheet's rim kept;
+  an STL to another at its own average edge), `test/cleanmesh.test.js` (the
+  setting: the engine opens the even mesh, the size not reduced to again),
+  `test/cleanreport.test.js`, `test/cleanpresets.test.js`.
+
+<a id="k73"></a>
+
+## K73 · Area, volume and the box
+
+**Built (7 December).** Revo Scan shows a scan's box, Creality Scan a
+mesh's area, Shining's program its area and volume. Here:
+
+- **The points:** beside their count in the cleanup's status line, the box
+  they span, X × Y × Z to a tenth of a mm; with a selection, the box of all
+  it selects, counted over every point by the service (the select route's
+  `size`).
+- **The mesh:** its area, its volume where it is closed (none where it is
+  open: an open mesh closes nothing), and its box, read from the STL
+  written, in the mesh's note and the report.
+
+**Tried:**
+
+| Case | Area | Volume | Box |
+|---|---|---|---|
+| A 10 mm cube's STL | 600 mm², exactly | 1,000 mm³, exactly | 10 × 10 × 10 |
+| A block 20 × 15 × 6 seen all round, closed by its normals (the test) | within 60 mm² of 1,020 | within 120 mm³ of 1,800 | within 1 mm on each side |
+| The made-up plate and block, closed at Quick (64,674 triangles) | 8,687 mm² | 22,522.9 mm³; Banana Scan's own reading 22,522.871 | 77.0 × 41.9 × 11.4 mm; its points 75.3 × 40.3 × 10.1 |
+| The same, the plate picked with Item | | | 60.3 × 40.3 × 8.1 mm |
+
+The mesh's box is larger than its points' by about 0.8 mm on each side:
+3,502 of its 32,337 vertices lie more than 0.3 mm outside the points' box,
+3,409 of them on made-up surface, most (2,684) on the underside drawn
+across below the lowest scanned point. The box says what the mesh is,
+made-up surface and all; the points' box says what was scanned.
+
+- Tests: `test/cleanmesh.test.js` (the cube; a closed block; an open
+  mesh has no volume), `test/clean.test.js` (a selection's box),
+  `test/cleanreport.test.js` (the report's words, closed and open).
+
+<a id="k64"></a>
+
+## K64 · The item's wrong cuts
+
+**Fixed (7 December).** One click selects the item whole; a segment beyond
+an inward fold is cut away where it hangs off like a strip of table (it
+meets the rest only at the fold, is smaller, and ends in more open edge
+facing its own way than the fold). On the Revo scans two walls of parts did
+that too: 3aed2317's bore, seen on three sides, its far end ragged, and
+d1b247ea's body. What tells them apart is how far a segment's normals turn
+round one axis (the least-spread way of their scatter), the circle less its
+widest gap:
+
+| Segment | Cells | Turns round its axis | Scatter along the axis |
+|---|---|---|---|
+| 3aed2317's bore wall | 2,089 | 270° | 0.143 |
+| d1b247ea's body | 4,500 | 295° | 0.046 |
+| cfd87994's sheets of flare | | 195° at most | 0.031 at most |
+| d7802840's strip | | 40° | |
+
+So a segment turning 240° or more, with under 0.2 of its scatter along the
+axis, is a wall of the part and never cut. A click on a speck of surface the
+rest does not hold to (grown over fewer than 48 cells where the piece has 20
+times as many) takes the piece, as the piece tool does: on e5e35d26 the
+click at the part piece's middle landed on 20 points of a disc of 180,000,
+and took only them.
+
+On the 46 Revo clouds (300,000 points each, the click at the part piece's
+middle), the share of the piece that goes, where it changed:
+
+| Scan | Before | After |
+|---|---|---|
+| 3aed2317 | 6.5 % (the bore wall) | 0.4 % |
+| d1b247ea | 28.8 % (the body) | 5.1 % (a flat ragged band of table, meeting it at one cell of fold) |
+| e5e35d26 | 100 % (the speck alone kept) | 0 % |
+| 9c1bf285, too tangled to judge | 40.6 % | 11.1 % |
+| 500c2269, too tangled to judge | 42.5 % | 41.6 % |
+
+The rest the same: the part whole on 38 of 46 (at most 2 % left); a strip
+of table or flare cut on d7802840 (15.2 %), cfd87994 (45.0 %), adf9b15e
+(92.9 %, the click on a bracket of a ring fixture) and d1b247ea; 59c08636's
+hairy fringe (4.5 %, K51's); b33f7c38 too tangled (8.1 %). 87d7cd26, cut
+5.5 % when K64 was built, kept all already before this change.
+
+- Tests: `test/item.test.js`, "a wall that turns round an axis stays" (a
+  boss seen on three sides, its top unseen, ragged and holed: 2.6 % of it
+  kept before, 98.9 % now; a strip off the same plate still cut) and "a click
+  on a speck … takes the piece".
+
+### The three too tangled, judged (8 December)
+
+Looked at here only, in shaded pictures of the 300,000 points the bench
+takes, each segment cut in its own colour (none kept):
+
+- 500c2269 and 9c1bf285 are a person, head and shoulders: the whole piece is
+  the item. Their shoulders, scanned in layers that did not line up (the
+  overlap step's, K10), went as strips do: they meet the rest only at a
+  fold, are smaller than it and end in open edge.
+- b33f7c38 is a pistol on a turntable stand among marker blocks: the item is
+  the pistol. A marker block touching its side is in the same piece, and is
+  the rest. The click cut the block (right) and the trigger in its guard
+  (wrong).
+
+What told them apart: how sharply a segment folds against the rest (the
+mean normals of four cells either side of where they meet), and how far its
+normals spread out of one plane (the least of their scatter). The crease a
+piece is split along is a turn of over 30° between neighbouring cells, which
+the noise of a layered or ragged surface makes too; over four cells a table
+meeting a part still turns sharply.
+
+| Segment | Cells | Fold | Scatter out of a plane |
+|---|---|---|---|
+| 500c2269's and 9c1bf285's shoulders, the 19 pieces of over 100 cells | 123–9,629 | 1–35° (one 46°) | 0.021–0.112 |
+| b33f7c38's trigger | 567 | 48° | 0.034 |
+| b33f7c38's marker block | 2,469 | 62° | 0.207 |
+| the strips and flare of over 150 cells cut on d7802840, cfd87994 and d1b247ea | 157–49,982 | 2–92° | 0.014 at most |
+
+So a segment beyond a fold softer than 50°, curved both ways (its normals
+0.025 to 0.2 of their scatter out of one plane: not flat or bent one way as
+a strip or a sheet is, not every way as a block or a ring is), is the item's
+own body and never cut. The item kept, and the rest taken:
+
+| Scan | The item kept, before | After | The rest taken |
+|---|---|---|---|
+| 500c2269, a person | 58.4 % | 99.3 % | none in the piece |
+| 9c1bf285, a person | 88.9 % | 99.1 % | none in the piece |
+| b33f7c38, the pistol; the rest its marker block (5.1 % of the piece, as first cut) | 96.9 % | 99.3 % | 100 %, before and after |
+
+The 46 again, the share of the piece that goes where it changed; no point is
+newly cut on any:
+
+| Scan | Before | After |
+|---|---|---|
+| 500c2269 | 41.6 % | 0.7 % |
+| 9c1bf285 | 11.1 % | 0.9 % |
+| b33f7c38 | 8.1 % | 5.9 % (the marker block, and threads) |
+| adf9b15e | 92.9 % | 80.9 % (the click on a bracket of a ring fixture: more of the ring kept with it, its flare still cut) |
+| 59c08636 | 4.5 % | 3.2 % (a curved wall under the deck by a tap hole given back; the strands below the back wall still cut) |
+| 44a8ac6f | 1.1 % | 0.8 % (a patch inside the grip given back) |
+| 4607f53e | 0.2 % | 0 % (a patch inside the grip) |
+| 16fa2252, 49026064, e1f6f02a | 0.1–0.2 % | 0–0.1 % |
+
+So the item is right on 45 of 46: whole on 40 (at most 1 % left, threads at
+the edges), a strip of table, flare or a marker block cut on 5 (d7802840,
+cfd87994, adf9b15e, d1b247ea, b33f7c38). The 46th, 59c08636, a sink, is
+kept whole, but with the strands of points that stand off its deck's edges
+along the scanner's rays: dense enough to be held surface, so the click
+keeps them; the stray step (K6) at its strongest takes 0.69 % of its whole
+cloud's piece (2 million points), scattered points, not the strands. They
+are not the click's work, nor K51's (which measured large clouds); a rule for
+them belongs in the stray step (points whose neighbours lie along one line,
+standing off a surface's edge), not done. 28772269 has none: on its whole
+cloud (193,000 points) its edges are clean and the click keeps its piece
+whole. The click on the two people takes 1.1 and 1.8 s (was 1.5 and 2.3),
+fewer segments weighed.
+
+- Tests: `test/item.test.js`, "a body curved both ways, met at a soft fold,
+  stays; at a sharp fold it goes" (a made-up bust seen from the front: at a
+  fold of 40° its shoulders were all cut before, all kept now; at 75° they
+  still go).
+
+### The strands off its edges left out (9 December)
+
+59c08636, a sink, whole (2,012,614 points, s 0.19 mm). K6's hair rule
+(`strandPoints`) over the whole cloud finds 34,778 strand points in the
+part's piece; the click kept 31,621 of them (90.9 %).
+
+- **Why the click kept them:** the cells. On a cloud of millions they are
+  widened to stay under 400,000: 0.95 mm on the sink, 5 spacings, not 2.5.
+  At that width a fringe of strands a millimetre or two apart holds together
+  as a surface does, and no cell of it reads as a thread. On the sink's
+  sample of 300,000 points (cells at their own width) the click kept 55 of
+  the rule's 415 (13 %). A made plate with strands 0.5–1 mm apart shows the
+  same: 56 % kept at the cells' own width, 91 % at cells 3.5 times fewer.
+- **The step:** the rule, run by the click last, where the item is sparse.
+  A cell is sparse where it holds, with its 26 neighbours, under half the
+  item's median: on the sink 99.98 % of the rule's strand points lie in
+  such cells, 6.4 % of the piece (at 0.45: 99.8 %, 5.3 %; at 0.6: 100 %,
+  9.7 %). In boxes 2 reach wide (3.1 mm) holding a point of a sparse cell,
+  every point of the cloud may be found; every point in those boxes and
+  those about them is counted. The usual count is the whole cloud's, worked
+  out as the rule does (`usualCount`: the same sample and median, read
+  through boxes round the sample instead of a grid of it all; the same
+  number on the six clouds tried).
+- **The sink:** the click keeps 797 of the 34,778 (2.3 %), and leaves out
+  63 points more that the rule over the whole cloud keeps. 2.3 s, now 5.0 s
+  (the usual count 0.6 s of it, the rule most of the rest).
+
+| | The rule's strand points kept by the click | Beyond the rule's, left out |
+|---|---|---|
+| Before | 31,621 (90.9 %) | |
+| The rule on the piece's points in sparse cells only, the piece's usual count | 2,505 (7.2 %) | 3,207 |
+| Now | 797 (2.3 %) | 63 |
+
+- **Turns that went wrong, on K64's 46 samples:**
+  - Only the item's own points as strands: a strand whose end the click had
+    cut away read as too short (the sink's sample: 55 kept, 34 once the
+    piece's points past the item were let in).
+  - Only the piece's points counted, or found: on ec3c6def 26 points of a
+    line through a sparsely scanned patch, beside another piece, went. The
+    whole rule keeps them: the patch's other points, the other piece's too,
+    join them into a piece of points under half line-shaped, a patch.
+  - The piece's own usual count: 3–7 % over the whole cloud's (fac429a2 126
+    against 118, d7802840 66 against 64). Sparsely scanned patches there
+    tipped into strands (71 and 62 points). The rule is that sensitive at
+    its edge: on d7802840's sample at 64 it finds 810 strand points, at 66
+    1,104.
+  - Boxes 2 reach + a cell's diagonal wide and the cutoff at 0.6, every
+    point in them found: the same on the sink, the step 8 s.
+- **The 46** (the first 300,000 points of each, the click at the part
+  piece's middle), without the step and with it: 34 the same; 12 lose 1 to
+  168 points, at most 0.10 % of the piece; none gets a point back. Every
+  point newly left out is one the rule over the whole sample takes too, but
+  one on d7802840; the rule's were looked at on 9 December (K6), nothing of
+  a part among them. The 46 clicks took 12.8 s together, now 25.9 s.
+
+  | Scan | Newly left out | Of the piece |
+  |---|---|---|
+  | 12a751e2 | 168 | 0.06 % |
+  | fac429a2 | 104 | 0.05 % |
+  | e1f6f02a | 94 | 0.05 % |
+  | f997697d | 68 | 0.07 % |
+  | 80832d13 | 52 | 0.10 % |
+  | 59c08636 | 38 | 0.01 % |
+  | 8651cd4d, d7802840 | 30 | 0.01 % |
+  | adf9b15e | 17 | 0.01 % |
+  | 52302f27 | 15 | 0.01 % |
+  | cfd87994 | 6 | 0.00 % |
+  | 44a8ac6f | 1 | 0.00 % |
+
+- **Still kept on the sink:** each strand's first 1.5 mm (the rule's stub),
+  and its side wings. There the fringe is so thick that, of the points the
+  click keeps past x 300 mm, 48 % have 0.4 of the usual count or more
+  within 8 spacings, and only 21 % under 0.3; the sparsely scanned deck on
+  the other side, which is surface, reads the same (0.3 to 0.8). Count
+  cannot tell them apart. Their shape could: the wing's strands lie one
+  way, side by side; the deck's scan lines cross two ways. Not done.
+- **Thin parts:** a plate with a rib 1.2 mm thick, a cup's lip 1 mm thick
+  and a wire 1 mm across, 0.4 mm spacing: the step takes nothing, at the
+  cells' own width or widened 3.5 times; a wire 0.6 mm across neither. Seen
+  on the way, and as before the step: with cells widened to 1.4 mm the
+  click leaves a wire 1 mm across out as a thread (22 % of it kept); at the
+  cells' own width all of it.
+- Tests: `test/item.test.js`, "the strands off its open edges are left out,
+  nothing of the part or its open foot" (the plate with strands, cells
+  widened as the sink's: 91 % of the strands kept before, 46 % now)
+  and "thin parts of it stay, a rib, a lip, a wire".
+
+<a id="k69"></a>
+
+## K69 · Markers picked by hand
+
+**Built (7 December).** Where the automatic match by markers (K27) is
+refused or wrong, the person clicks three or more of the same markers on
+each of two scans side by side, in any order and not as many on each, and
+presses "By the markers picked".
+
+1. Each click lands on its scan's marker within 3 mm: from the scan's
+   marker file (Revo Scan cuts its markers out of its points), else a dot
+   found on its points. The plain snap of a click does the same now: a
+   marker a marker file lists comes first.
+2. The picks are matched by the distances among them (as K27 matches all
+   the markers). Where they match more than one way, and there are as many
+   on each, they are taken as pairs in the order picked; otherwise the
+   person is asked for a fourth.
+3. From there, every marker of the scan that lies within 1 mm of one of the
+   other's is taken too, and the pose fitted on them all; with "Fit closely
+   after", fitted by shape from there, as for pairs.
+
+**Tried:**
+
+| Case | By itself (K27) | By three markers picked, 0.4 to 0.9 mm off their centres, in another order |
+|---|---|---|
+| A mat in rows 20 mm apart, the scans sharing three columns of four (the test) | refused, ambiguous (one column along lays four on four) | placed on its 15 shared markers, rms under 0.01 mm, within 0.05 mm of the truth |
+| Revo's Merge_05 | refused, ambiguous | placed on its 16 shared markers, rms 0.044 mm; 0.48 mm from the shape's fit (0.030 mm from Revo's merge) on the markers, the same after the close fit |
+| Revo's Merge_04, the cap turned over between scans | placed by the mat, the part moved on it (K59) | placed on 5 shared markers, rms 0.031; the same as the shape's offered fit after the close fit |
+
+The picks for Revo's merges were markers the shape's fit lays on one
+another; Merge_02's and Merge_03's scans share none under it (the part
+moved on the mat). In the page, three picks or more on each switch the
+button on, and picks that are not the same markers are refused with a
+message. Not tried on Creality or Shining files, which K67 waits on.
+
+- Tests: `test/align.test.js`, "markers picked by hand" (the mat in rows;
+  picks not the same markers refused; two picks refused);
+  `test/snapaxes.test.js`, a click snapping to a listed marker.
+
+<a id="k70"></a>
+
+## K70 · Aligning that holds
+
+**Built (7 December).** Placed right or refused, never placed wrongly: the
+1 mm sheet seen from both sides (K57), the nearly round cup (K58), the 300
+mm box (K51).
+
+**What went wrong.** The fit matched each point with the nearest of the
+other scan's. A sheet's two faces lie closer than the fit's gate (1.5
+spacings of the points it thins the scans to), so as soon as the scans were
+near, the top face was matched with the underside's and the scan was laid
+1.0 mm off, the two faces as one.
+
+**What was done:**
+
+1. Every fit by shape (the rough fit's close fits, the fits over all the
+   scans, the fine fit and the fit offered) matches a point only with one
+   facing its way (its normal and the other's at under 90°).
+2. Which way each faces: the scanner's own normals, where the scan has
+   them and they agree among neighbours. The app's own guess (from the
+   point furthest out, spread over neighbours) joins a thin shell's two
+   faces round its rim: on three Revo scans 47 %, 63 % and 64 % of the
+   normals faced in. Revo's own disagree between points within two
+   spacings 0.0 to 0.4 % of the time; a scan whose normals disagree more
+   than a tenth of the time, or has none, keeps the app's guess.
+3. The close fit after markers (K76) and after three points counts a scan
+   as lying on the others on points facing its way only.
+
+**The bench** (`bench/alignhard.mjs`, made-up scenes, their true poses
+known; placed right: every corner within 0.1 mm and a spacing). Three poses
+and eight seeds each:
+
+| Scene | Before | After |
+|---|---|---|
+| The L, plate 1 mm, top and underside | 12 of 12 tried placed 1.0 mm off | 19 right (0.06–0.11 mm), 5 refused (ambiguous), none wrong |
+| The L, plate 2.5 mm, turned over (K57) | at the tests' pose 8 of 8 refused; at two others 1 of 8 placed, 0.03 mm | 24 right (0.02–0.05 mm) |
+| The box, 300 × 200 × 100 mm and seven other scales, two poses | 14 right, 2 refused | the same, within 0.012 mm |
+
+The match by facing alone, without it in the rough fit's close fits, left
+the 2.5 mm L 0 right, 11 refused and 1 wrong. The box's far corner reads up
+to 0.37 mm off at the first pose at the larger scales (a 0.05° turn on a
+part 600 mm long), the same before. K51's own box views (10 million points
+a scan) were not kept; at its scales this box is refused at two of
+sixteen.
+
+**Revo's merges** (`bench/revo.mjs align`, seeds 1, 1001, 2001 and 3001;
+o: offered, not placed; the second scan's distance from Revo's merge):
+
+| Merge | K58 | K70 |
+|---|---|---|
+| Merge_05 | 0.032 each | 0.030 each |
+| Merge_02, plate | o 0.005 each | 0.005; 0.005; 0.005; o 0.005 |
+| Merge_04, cap | o 0.28; o 0.66; o 1.23; o 0.28 | o 0.105 each |
+| Merge_03, cup, scan 2 | 0.13; 0.10; 0.10; o 0.12 | o 0.092; 0.092; o 0.126; o 0.197 |
+| Merge_01 | 0.61 each | o 5.4; o 0.18; o 7.1; o 0.17 |
+
+The bench now fits each scan onto Revo's merge by facing too, with Revo's
+normals: plain, it fitted a scan on whichever face of a thin wall was
+nearer. Merge_01 is such a wall: 85 % of the points of Revo's merge have
+the other face 1.8 to 2.4 mm behind them, and each of its two scans sees
+one face only (1.3 % and 2.0 % have another). Its old 0.61 mm placement
+was the two faces drawn together (96 % of its matched points faced against
+each other); by shape it is now refused, its offered fit often far off.
+
+**The one click** (`bench/revo.mjs oneclick`, K76): Merge_05 0.007 and
+0.030 mm, Merge_02 0.005 and 0.089, Merge_04 one scan left out, as before.
+The cup: one scan placed, two left out (one more than before). Merge_01:
+placed by its markers 2.48 mm off Revo's merge, fitted closely to 1.03 mm
+(an extra pass from 1 mm: 0.94), with 69 % of it on the merge, so it was
+placed.
+
+**Settled or not** (the same day). The close fit after markers moved
+Merge_01's scan 7.2 mm on average (10.5 at worst) from where its 29 markers
+put it, 0.007 mm apart; fitted again from 1.5 mm off along each axis, it
+landed 0.05 to 0.64 mm from its first place, its overlap the same each
+time: the shape lets it slide. Merge_02's, from the same starts, landed
+within 0.005 mm. The fit onto Revo's merge slides with it (from the
+markers' place 2.48 mm, from the fit's 1.03, from the six starts 0.93 to
+1.46), so which is right is not known. The one click now tries each close
+fit again from six starts 0.5 mm off (on 10,000 of its points), and where
+one lands more than 0.1 mm (or a spacing) from it, leaves the scan out, its
+markers' place offered.
+
+| Merge, one click | Before | Now |
+|---|---|---|
+| Merge_02 | placed, 0.089 mm from Revo's merge; 17 s | the same (the tries 0.019 mm apart); 23 s |
+| Merge_01 | placed, 1.03 mm from Revo's merge; 49 s | left out, not settled (the tries 9.6 mm apart); 57 s |
+
+The other merges' scans are not placed by markers (theirs ambiguous, or
+the part moved on the mat) and do not come to the close fit.
+
+- Tests: `test/oneclickscans.test.js`, "a shape the close fit slides along"
+  (a round bar, the part 1 mm along it on the mat: left out, the markers'
+  place offered). `test/align.test.js`, "a plate 1 mm thick seen from both sides"
+  (placed within 0.15 mm; was 1.0 mm off). The test of a refused fit offered
+  now uses the 1 mm plate (seed 3): the 2.5 mm plate's seed 2, doubted
+  before, is placed right.
+
+**Placed right, or offered near the truth (9 December).** The open
+problems: a thin part's offered fit often far off (K57), the cup offered more
+often than placed (K58).
+
+**The truth.** Revo's merge holds each source's points, so each scan's true
+place is the fit that lays most of it on the merge: the first scan where it
+stands; the others fitted by shape and from where their markers put them,
+the better kept (`bench/revo.mjs`, cached in
+`testdata/bench-results/revo-truth.json`). The bench used to judge a scan
+by how far a close fit onto the merge moved it. That fit slides where the
+shape lets it, so it read a wrong fit as near. Merge_01's markers are not
+the truth either: they put its second scan 59.1 mm (128.6 at worst) from
+where Revo's merge has it, because the part was turned over on the mat. On
+the merge, scan 0 lies 100 % within 0.18 mm and scan 1 75 %, at 0.044 mm.
+
+**Why Merge_01's offered fit was far off.** It was the sheet turned over,
+64 to 67 mm from the truth and turned 180°. Its two faces were laid as one,
+1.42 mm along the normal. The pair's rough fits were scored, and its fits
+judged, on points matched with any face, and on one scan passing inside the
+other only one way round. The turned-over fit then scored as well as the
+right one.
+
+**What was done:**
+
+1. The pair's rough fits, its quick ranking and its judge count only points
+   matched with one facing their way. A scan passing inside the other is
+   judged both ways round. Merge_01's pair fit now lands 0.09 mm from the
+   truth.
+2. **The far side of a sheet.** Merge_01 was then placed 0.394 mm (0.65 at
+   worst) from the truth on every seed: 0.397 mm along the normal, 0.006
+   across, turned 0.37°. Each scan sees one face; they share only the rims,
+   which hold the two faces' distance apart loosely. The overlap along the
+   normal peaks broadly near −0.3 mm. A scan placed by shape is checked after the
+   last fit. Where half its points or more have another scan's opposite face
+   behind them, 6 spacings or less away and in line with the normal, it is
+   not placed. Its fit is offered, said as the far side of a sheet (why
+   `sheet`), with the scans placed through it. The share behind:
+
+   | Case | Behind | Placed before this check |
+   |---|---|---|
+   | Merge_01, 2.1 mm sheet | 0.80 | 0.39 mm off |
+   | Made-up sheet, each scan seeing part of its walls | 0.61–0.63 | 0.42, 0.59, 0.78 mm off |
+   | Made-up sheet, whole walls | 0.58 | 0.023 mm off |
+   | The 2.5 mm L, turned over (bench) | 0.53 | 0.02–0.05 mm off |
+   | Merge_02, plate | 0.14 | 0.17 mm off |
+
+   No gate tried, other than this share, told the right placements from the
+   wrong ones: how firmly the shared points hold the scan along the normal,
+   how far it slides from nearby starts, or how much of it is on the others.
+   The share itself sits 0.03 apart between right (0.58) and wrong (0.61),
+   so it is set at 0.5, below both. The 2.5 mm L, placed right before, is
+   now offered, its fit 0.02–0.05 mm from the truth.
+3. **The cup.** It is nearly round, and fits nearly as well turned a lug
+   along. Rough fits seldom offer that pose, so it was placed turned 30°
+   (seed 1001). Each pair's best fit is now also tried turned about each
+   axis of the scan's spread, every 20°. A turned fit clearly better (by
+   0.05 of the score) is taken. One landing elsewhere nearly as good (its
+   score within a tenth of the best's overlap, as little inside, its rms
+   under 1.5 times) makes the fit ambiguous.
+
+**Why the cup is refused, not placed.** Fitted onto Revo's merge, scan 1
+lies 73 % on it at its true place (60 % and 57 % at the next turns): it is
+clear there. Scan 2 is not: 59 % at its true place, 62 % turned 30°. The
+scans themselves:
+
+- Scans 0 and 2 share 11.1 % at every turn: the turntable, under the cup.
+- Scans 1 and 2 share about 60 % at every candidate. The truth scores
+  0.246, against 0.27 for the wrong turns, and the rough fits never find it.
+- Their stray points and the turntable widen the spacing the fit works on
+  to 2.32 mm (scan 0 is 197 × 191 × 62 mm).
+
+By shape, the cup's raw scans do not tell its turn, so it is refused. A
+test cup with a ring of 12 lugs, seen from two sides, is placed right or
+refused at every seed.
+
+**The bench of hard cases** (`bench/alignhard.mjs`, three poses, eight
+seeds; o: offered, the fit's distance from the truth):
+
+| Scene | Before | After |
+|---|---|---|
+| The L, plate 1 mm, top and underside | 19 right (0.06–0.11 mm), 5 refused (o 134.83 ×3, 33.68, 0.09) | 24 right (0.058–0.107 mm) |
+| The L, plate 2.5 mm, turned over (K57) | 24 right (0.02–0.05 mm) | 24 refused, sheet (o 0.02–0.05) |
+| The box, eight scales, two poses | 14 right, 2 refused (o 167.22, 238.89) | 14 right, 2 refused (o 0.02, 0.03) |
+
+**Revo's merges** (`bench/revo.mjs align`, seeds 1, 1001, 2001, 3001; each
+scan's distance from its true place; o: offered; little: too little in
+common, nothing offered):
+
+| Merge | Before | After |
+|---|---|---|
+| Merge_05 | 0.029 each | the same |
+| Merge_02, plate | 0.172; 0.172; 0.172; o 22.1 (turned 90°) | the same |
+| Merge_04, cap | o 0.104 each | the same |
+| Merge_03, cup, scan 1 | little; o 21.0; little; little | little each |
+| Merge_03, cup, scan 2 | o 20.5; **placed 20.5 (turned 30°)**; o 76.5; o 0.156 | o 76.5; o 20.5; o 76.5; o 0.156 |
+| Merge_01, 2.1 mm sheet | o 66.1; o 64.4; o 66.8; o 64.4 (turned 180°) | o 0.394 each (sheet) |
+
+Nothing that was placed right went wrong. The cup's scan placed wrongly is
+now refused. Merge_01's offered fit went from 64 mm off to 0.39. The cup's
+offered fit is still far off at three seeds of four: refusing it is right,
+but its offer is not near the truth. Times: 9 to 20 s a merge, against 4 to
+11 before (the turns tried); the bench's scenes 5 to 10 s each (4 to 10).
+
+**The one click** (`bench/revo.mjs oneclick`): the same before and after.
+Merge_05 placed 0.029 mm from the truth; Merge_04, Merge_01 and two of the
+cup's scans left out. Merge_02's second scan is placed by its markers and
+fitted closely, 0.089 mm from Revo's merge with 83 % on it. It lies 21.4 mm
+from the truth, turned 180°: the D-shaped plate was turned on the mat, and
+fits the merge nearly as well turned over. This was there before K70 (K76's
+marker route, not by shape) and is not mended here.
+
+- Tests (`test/align.test.js`):
+  - "a sheet seen from each side, each scan seeing part of its walls, is
+    offered, not placed": a sheet with holes and a round end. Why `sheet`,
+    offered within 1 mm.
+  - "a cup with a ring of lugs ... never placed a lug along".
+  - The test of a refused fit offered uses the 2.5 mm L again (offered as
+    a sheet); the 1 mm plate's seed 3 is placed right now.
+  - The K57 thin L may be refused as a sheet.
+
+<a id="k70-markers"></a>
+
+**Markers settle what the shape leaves open (9 December, later).** The two
+cases left: the cup refused at every seed, its offered fit far off; a sheet's
+far side offered, not placed, even when right.
+
+**What the scans tell.** Each scan was laid at its true place in Revo's merge
+and the others there too:
+
+- *The cup.* Turned about its axis every 10° and fitted closely from there
+  (gate 0.38 mm, two spacings), its first scan lands at a turn of 30° each
+  time, 30.2 % on the others at the truth, 30.6 to 33.4 % at the eleven
+  other turns. Its second scan likewise: 34.8 % at the truth, 34.1 to 38.4 %
+  elsewhere. The thread does not hold it: a turn of 30° slid it 0.04 mm
+  along the axis. By shape the turn is not told, at any gate.
+- *The cup's markers.* Laid by the truth, the second scan's 63 markers and
+  the first's 45 share 32, 0.09 to 0.17 mm apart: the cup did not move on
+  the turntable between them. The first scan's 33 share none with either
+  (nearest 2.7 mm): it was laid on its side.
+- *Merge_01's far side.* The offer lies 0.394 mm out along the sheet's normal,
+  0.026 across, turned 0.37°: the sheet reads 2.30 mm thick between the two
+  scans, 1.95 in Revo's merge. Each scan's own glimpse of the far face round
+  its rims (2.8 % and 3.8 % of its points) reads 2.65 and 2.54 mm: no help.
+  Slid along the normal, the share of the scan on the other peaks 0.07 mm
+  from the truth. On the made-up sheet of the tests it peaks 0.85 to 1.29 mm
+  from the truth, on the wrong side (0.30 to 0.55 mm thinner where the truth
+  is 0.56 to 0.73 thicker), as clear as Merge_01's: no test.
+
+**What was done:**
+
+1. A scan the shape leaves open (ambiguous, or the far side of a sheet) is
+   placed by its markers where the shape agrees there. Its markers (its
+   marker file, else the dots on its points) matched with the placed scans',
+   four at least, not ambiguously; a close fit from their place moving it no
+   more than 1 mm (the cup's next lug is 12 mm round), a sheet across it no
+   more than 0.1 mm or a spacing; lying on the others (10 %) and passing
+   through none of them, judged both ways. A round part is placed at the
+   close fit, a sheet where its markers put it (the close fit slides along
+   its normal). Judged first against the shape's own best, as a fit nearly as
+   good: on a made-up cup the best was a wrong turn 46 mm off, one side's view
+   laid on the other's, 100 % in common, the truth 67 %: refused. Dropped.
+2. A sheet's pair fit, a scan under a twentieth as thick as it is long (its
+   spread across over its spread along), is checked the other way round as
+   K57's side-by-side fits are. The new scene `sheetm` turned up a wrong
+   placement by shape alone: K70's test sheet at the bench's first pose, seed
+   1, its underside laid on its top turned over, 70 % in common and passing
+   through nothing, the truth 23 % (its walls): placed 82 mm off. Fitted the
+   other way round it lands 0.7 mm from the truth; refused now. How thin:
+   Merge_01 0.011 and 0.019, the made-up sheet 0.02, Merge_02's plate 0.10,
+   the L 0.15, the rest 0.15 to 0.87. Tried first: counting a point straight
+   out in front of the other's open edge as passing through it (the sheet's
+   walls, 1.4 mm high, are edge all through). It placed 8 of 12 made-up cups
+   a wrong turn: taken out.
+3. `bench/revo.mjs align` lays each project's marker list beside its scan,
+   as the one click and the truth do; the app's "Align by shape" reads them.
+
+**The bench of hard cases** (`bench/alignhard.mjs`, three poses and eight
+seeds, four poses or seeds for the new scenes; markers read 0.03 mm off along
+each axis; o: offered, its distance from the truth):
+
+| Scene | Before | After |
+|---|---|---|
+| The L, plate 1 mm | 24 right (0.058–0.107 mm) | the same |
+| The L, plate 2.5 mm | 24 refused, sheet (o 0.02–0.05) | the same |
+| The box, eight scales | 14 right, 2 refused (o 0.02–0.03) | the same |
+| cupm: the lug cup, 24 markers on its turntable | 12 refused, ambiguous (o 45.8) | 12 right by markers (0.009–0.023 mm) |
+| cupm-moved: the cup turned 37° on the turntable | 12 refused (o 45.8) | the same |
+| sheetm: the test sheet in a frame of 16 markers turned with it | 15 refused, sheet (o 0.59–0.81); **1 placed 82 mm off** | 16 right by markers (0.011–0.044 mm) |
+| sheetm-moved: the sheet turned in the frame alone | 15 refused (o 0.59–0.81); **1 placed 82 mm off** | 16 refused (o 0.59–0.81; 82.0 once) |
+
+Before, for the new scenes: the code before this, which never asks the
+markers. Nothing placed wrongly in the 120 cases after. Times: 5 to 10 s a
+scene as before; the sheets 12 to 18 s (6 to 10), fitted both ways round.
+
+**Revo's merges** (`bench/revo.mjs align`, seeds 1, 1001, 2001, 3001; each
+scan's distance from its true place):
+
+| Merge | Before | After |
+|---|---|---|
+| Merge_05 | 0.029 each | the same |
+| Merge_02, plate | 0.172; 0.172; 0.172; o 22.1 | the same (its markers would pass it through the other) |
+| Merge_04, cap | o 0.104 each | the same |
+| Merge_03, cup, scan 1 | little each | the same |
+| Merge_03, cup, scan 2 | o 76.5; o 20.5; o 76.5; o 0.156 | **0.156 each, by 32 markers** |
+| Merge_01, 2.1 mm sheet | o 0.394 each (sheet) | the same |
+
+Times: Merge_01 17 s (10 before, fitted both ways round), the others as before.
+
+**The one click** (`bench/revo.mjs oneclick`): the same before and after.
+Merge_05 0.029 mm from the truth; Merge_02 0.172; the cup's scan 2 placed by
+its markers 0.156 (K76's route), scan 1 left out; Merge_04 and Merge_01 left
+out.
+
+- Tests (`test/align.test.js`):
+  - "the cup its shape leaves open, its turn told by the turntable's
+    markers; the cup turned on them, never placed so".
+  - "a sheet's far side, held in a frame of markers turned over with it,
+    placed by them; turned in the frame alone, still offered".
+  - "a sheet seen from each side is not laid turned over on itself, its two
+    faces as one" (the 82 mm case).
+- Left: a sheet's far side with no markers that turned with it is offered,
+  not placed; the cup's first scan, sharing no marker, is refused; a part
+  turned on its markers by exactly a turn of its own symmetry would be placed
+  so, as no scan can tell it.
+
+<a id="k78"></a>
+
+## K78 · The one click from the frames
+
+**Built (6 December).** A scan taken to be cleaned unattended with a preset,
+or pressed whole in Simple (Y41), from a project that kept its frames, now
+starts from them, in the scanner's bridge:
+
+1. the frames checked (Y71) and every step the check proposes taken;
+2. the marker layout checked (Y66) where it was scanned on markers: how
+   many markers, how many read poorly, how many places it could be better,
+   said in the report beside the scan's other settings;
+3. fused again (Y19, on the graphics card where there is one) at the
+   preset's point distance: a new preset field, `fuseMm` (none: the scan's
+   own distance; 0: the scan as its program fused it). A preset kept from a
+   cleanup of a scan fused again keeps its distance;
+4. kept where the program's own scan has points (within three of the
+   fusion's spacings, twice the scan's own, 1 mm at least);
+5. cleaned with the preset, as before.
+
+A check that cannot be made is left out and said; where the fusion fails,
+the scan is taken as its program fused it, and said. `{ frames: false }`
+takes the scan as it is; a take without a preset is not the one click.
+
+Step 4 was not in the plan. Tried on a real Revo project (28bbdd58), the
+scan fused again from all its 12,325 frames held 1.3 million points: the
+table, the mat and the marker blocks. Revo Scan's own scan of it holds
+19,332, the item alone, cut down by its owner. The cleanup of the 1.3
+million kept 246,425, with "a piece against the part kept, 78.6 % of its
+size" and "the part told from another piece nearly its size" said. Kept
+near Revo Scan's scan, 39,550 points were left, 97 % of them within 0.3 mm
+of one of Revo Scan's (the fusion is denser: 0.18 mm apart against 0.23);
+114 of Revo Scan's points have none of them within 0.3 mm.
+
+| 28bbdd58 at 0.3 mm | Check | Layout | Fusion | Taken | Cleanup |
+|---|---|---|---|---|---|
+| Time | 12,325 frames, none to mend, 0.018 mm from Revo Scan's places | 88 markers: 51 read well, 7 fairly, 22 poorly; 2 too close | 9 s on the card | 42 s in all | 3.4 s, strays only, 99.39 % of the part kept |
+
+- Test (`test/revo.test.js`, "the one click from the frames"): eight
+  frames, one stored 30 mm off; Revo Scan's scan cut to half the surface.
+  Taken with Standard: frame 6 left out, fused at the scan's own 0.14 mm,
+  nothing past 1 mm beyond the cut; with a preset of 0.5 mm, at 0.5; a
+  preset of 0, `frames: false` or no preset: the scan as it was; the fusion
+  failing: the draft taken away, the scan as it was, said.
+- Set by hand (6 December, after): Engineer's "Keep as a preset" row has a
+  field for it, shown while a scanner add-on is on. Blank keeps the
+  distance the scan was fused again at (or none: the scan's own); 0, the
+  scan as its program fused it; 0 to 10 mm, under 0.05 none. Tried in the
+  scratch app: kept as 0.2 mm.
+
+<a id="k76"></a>
+
+## K76 · Several scans in the one click
+
+**Built (6 December).** A job of several scans cleaned unattended (the
+inbox, the command line, a scanner's bridge) no longer waits to be aligned
+by hand. Before the preset, the scans are placed: by their marker files
+where two or more have them (each project's list beside its scan), each so
+placed then fitted closely by shape onto the others from there (markers
+place the mat, not the part: K59); the rest by shape, those placed held
+still; then merged. A scan not placed, or only offered (its fit in doubt,
+or another nearly as good), is left out by a delete step of its own, its
+note saying so; switched off, the scan comes back as it stood. The offered
+fit is kept on the cleanup. Then the check, the preset and the self-check
+as for one scan; the self-check leaves the scans left out out of the scans
+as they were and does not try their steps again, and with scans merged
+judges a point kept within 1.5 of a scan's spacing (two made-up views:
+98.0 % kept within one spacing, 99.6 % within 1.33, 100 % within 2: the
+merge keeps the better seen copy, which side-on is sparser). A scan left
+out is said first among what it was unsure of ("the scan … not placed for
+sure: left out"), in every language, in the log and the report. Placing
+and merging are one undo, the preset another. Where the scans cannot be
+aligned at all (too few points), it says so and waits, as before.
+
+`bench/revo.mjs oneclick` runs the Revo merges' sources as one job each,
+preset Standard, judged against Revo Scan's merged cloud as `align` is:
+
+| Merge | Scans | Placed | From Revo's merge | Part kept | Left out, said |
+|---|---|---|---|---|---|
+| Merge_05 | 2 | by shape | 0.007, 0.032 mm | 99.53 % | – |
+| Merge_03, cup | 3 | by shape | 0.068, 0.126 mm | 98.10 % | scan 2 (doubt); 1.9 % of the part lost said |
+| Merge_02, plate | 2 | by markers, fitted close | 0.005, 0.09 mm | 98.44 % | 1.6 % of the part lost said |
+| Merge_04, cap | 2 | by shape | 0.002 mm | 99.61 % | scan 2 (doubt) |
+| Merge_01 | 2 | by markers, fitted close | 0.002, 0.71 mm | 99.69 % | – |
+
+- **Markers alone were wrong twice:** Merge_02's second scan stood 2.5 mm
+  off Revo's merge and Merge_01's 3.2 mm, with 83 % and 67 % of it on the
+  merge, so the mat-moved check (under 20 % on the others) let both
+  through. Fitted closely from 5 mm, then again from three spacings:
+  0.09 mm and 0.71 mm (one pass: 0.18 and 0.44). Merge_01's figure is
+  loose: by shape alone both its scans read 0.61 mm from Revo's merge
+  (K58), so Revo's merge itself stands off there.
+- **The two left out** were offered, not placed, by shape in every K58
+  run too (Merge_04's cap 0.28–6 mm, Merge_03's scan 1 short of overlap):
+  the one click does not guess where the page would ask.
+- Time: 7–110 s a merge, most of it the alignment and the scans' reading.
+- Tests (`test/oneclickscans.test.js`): two views of a part placed within
+  0.1 mm and merged, nothing unsure; a peg's scan among them left out and
+  said, not counted against the part; marker files with the mat moved
+  1 mm under the part, placed by them and fitted close within 0.1 mm.
+
+**The part turned over on the mat (9 December).** Read against each scan's
+true place (K70's bench: the fit that lays most of the scan on Revo's
+merge), Merge_02's second scan was placed wrongly: its markers matched (71
+of them), the close fit laid it 0.089 mm from Revo's merge with 83 % on it,
+yet it stood 21.4 mm from its true place, turned 180°. The D-shaped plate
+was turned over on the mat between the scans, and it fits the merge nearly
+as well turned over. The 0.09 mm in the table above is that wrong place.
+
+Between the two scans alone, the shape cannot tell them apart by overlap:
+
+| Merge_02, scan 2 on scan 1 | In common | Passes through, each way |
+|---|---|---|
+| The true place | 37 % | 0.1 %, 0.1 % |
+| Where its markers put it | 68 % | 10.2 %, 22.8 % |
+| That, fitted closely (what the one click kept) | 89 % | 2.1 %, 8.2 % |
+| The shape's fit, scan 2 onto 1 (seeds 1, 1001, 2001, 3001) | 89 % | 1.9–2.1 % one way: the turned place, 20.9 mm off |
+| The shape's fit, scan 1 onto 2 | 35 % (23 % at seed 1) | 0 %: the true place, 0.15–0.16 mm off (seed 1: a third, 21.9 mm off) |
+
+What tells them apart is what the wrong place passes through, judged both
+ways (as K70 judges fits): 8.2 % the other way round. So after the close
+fit, each scan placed by markers is now fitted by shape alone with the
+others as they stand (`alignShape`, each way round), and both places
+judged alike: in common, the most either passes through the other, and a
+score (in common less twenty times that). The markers are not trusted
+(`markersElsewhere`) where the shape's fit is sure (not ambiguous, 10 % in
+common, passing 2 % through at most), scores 0.1 more, lies five spacings
+away and more, and lays fewer than three of the scan's markers on the
+others'. The scan is then left to the shape with the rest, the markers'
+place offered should the shape not place it either. On Merge_02 the
+shape's fit scored 0.19 against the markers' −0.67, 34 mm away, no marker
+on another; the shape then placed the scan by itself:
+
+| Merge (`bench/revo.mjs oneclick`, K70's) | Before | After |
+|---|---|---|
+| Merge_02, plate, scan 2 | placed by markers, **21.355 mm** from its true place (39.3 at worst), turned 179.8°; 20 s | placed by shape, 0.172 mm (0.306 at worst; its points 0.30 mm apart), turned 0.35°, 100 % on Revo's merge; 32 s |
+| Merge_05 | placed, 0.029 mm | the same |
+| Merge_04, cap | scan 2 left out | the same |
+| Merge_01 | scan 2 left out (not settled, K70) | the same |
+| Merge_03, cup | scans 2 and 3 left out | the same |
+
+The log says it: "where its markers put it, it passes 7.9 % through the
+others; its shape lays it 34.2 mm from there, 0.2 % through, none of its
+markers on theirs: the part moved on the mat, left to its shape". The
+check's own fit at seed 1 was the third place, not the true one: it only
+says the markers' place is wrong; the place is the shape's alignment's,
+as for any scan without markers. The check cost 11 s on Merge_02, the
+only merge whose scans stay placed by markers after the close fit.
+
+- Test (`test/oneclickscans.test.js`, "the part turned over on the mat"): a
+  D-shaped plate 40 mm across, 4 mm thick, a notch in its round side and a
+  low boss on top, seen from above and from below, the mat turned with it
+  for the second scan. Without the check it is placed by its markers turned
+  over (21.8 mm off); with it, said, and placed by shape within 0.5 mm at
+  its far corners (0.39: the scans share only the 4 mm rim). At 0.6 mm
+  between points the boss read as an open edge and nothing passed through:
+  the test's scans are 0.3 mm apart, as Revo's.
 
 ## K54 · Pieces placed by hand, through a cleanup
 
@@ -1311,3 +2551,134 @@ turned over between the scans, eight seeds at the tests' pose:
   wrong (40, 75, 79 and 135 mm off): it is offered as not placed for
   certain, but it is not a good guess.
 
+## K66: the cutting plane through three markers
+
+**Built (7 December).** Revo's tx22 (`raw_preview.ply`, 547,948 points,
+with its `marker_framework.mkf`), in the window:
+
+- **The markers:** the search for dots took 2 min 19 s; the marker file's
+  123 markers (of 143, the rest off the points) 0.6 s. So the plane takes
+  the file's markers where there is one.
+- **Refused:** markers 2, 4, 6, the third 2.5 mm off the line through the
+  other two (5.7 mm needed): said, and the third let go.
+- **Cut:** through markers 1, 2, 4, the side away from the arrow, 92,867
+  points; 455,081 left.
+- **Changed afterwards:** the step opened, marker 4 swapped for 3, flipped:
+  one step still, 36,977 points left. Undone: back to 455,081.
+- **Why 5 mm and 2 mm:** a marker's centre found 0.05 mm off tilts a plane
+  across 5 mm by 0.6°, past the ±0.5° the parts are made to. Two centres
+  under 2 mm apart are one marker: markers are 3 or 6 mm across.
+
+<a id="k63"></a>
+
+## K63 · The texture in the view
+
+**Built (9 December).** No Revo Scan project scanned in colour is on this
+machine (the four project copies found have no colour pictures), so two
+textured OBJs were made and cleaned in a scratch app, the mesh made "as
+scanned" with an OBJ asked for:
+
+- **A real scan:** Revo's mesh of project 49026064 (515,014 triangles), a
+  2048 picture of coloured squares laid on from above. 515,009 triangles
+  kept the scan's UVs, 5 laid on again. In the view the squares lie on the
+  part as the picture was laid on; "Mesh in" changes it to grey with what is
+  made up in amber, or plain grey. Brightness 60 and contrast −50, typed and
+  not yet kept, show at once, lighter and flatter.
+- **Two million triangles:** a 100 × 100 mm surface, 1001 × 1001 vertices,
+  an 8192 picture. The texture step took 29.2 s; making the view's picture
+  (4096 a side, untoned, PNG at zlib level 1) adds 2.2 s of that on an
+  8192 picture. The page loaded the STL (100 MB), the marks (2 MB), the
+  UVs (48 MB) and the picture in 1.8 s; its script heap 245 to 300 MB with
+  the mesh shown. Turned with the mouse: 37 frames a second textured, 30
+  plain grey (the pane is the app's own browser; the two the same within
+  its noise).
+- **Memory:** the view's picture is at most 4096 a side, 64 MB as a texture
+  where an 8192 one is 256 MB, and has no mipmaps (the squares laid on
+  again sit side by side with no margin, and a smaller copy would mix each
+  with its neighbours). The made-up colours are a byte a channel, 18 MB in
+  place of 72 on two million triangles. The page's summary no longer shows
+  the texture's PNG as a picture of the part: at 8192 a side it decoded
+  256 MB for a thumbnail.
+- **Turned off:** the texture turned off and the mesh made again, the UVs
+  and picture are taken away (404) and "Mesh in" offers grey with what is
+  made up in amber, or plain grey.
+- Tried in `server/test/textureview.test.js`: the view's picture made
+  smaller (two by two to one, their mean), untoned where the file's is
+  toned; the worker's view picture the same as the file's at brightness 0;
+  the route's UVs the worker's, the picture the view's size, both 404
+  before the mesh is made, after the texture is taken away, and for a job
+  that is not a cleanup.
+
+<a id="k77"></a>
+
+## K77 · The watched folder, meshed with the engine
+
+**Tried 9 December** in a scratch service with its own data folder, no AI
+keys, and the engine from the main checkout (Banana Scan 0.11.2). The
+watched folder a temporary folder, the preset Standard (meshes, closed,
+Quick), a results folder set.
+
+| Dropped in | Taken after | Run | Kept | Mesh |
+| --- | --- | --- | --- | --- |
+| A made-up box 40 × 30 × 20 mm, 32,952 points, XYZ | a few seconds | 12.4 s | all, 1 step | 33,864 triangles, closed, no faults |
+| Revo's Merge_03 (`pc_merge.ply`, 116,964 points, 2.8 MB) | 6 s | 33.5 s | 116,413 (0.2 % seen twice), 2 steps | 351,488 triangles, closed by its normals, 2,169 mm² (21.8 %) drawn across where not scanned, no faults |
+| The box again, written in 6 pieces 3 s apart | 6 s after the last piece | 9.1 s | all 32,952 points | 33,588 triangles, closed |
+
+Each result folder held the cleaned PLY, the mesh's STL (Merge_03's
+17.6 MB), the report's JSON and PDF. The watched folder held only the
+files put there: nothing moved, renamed or written beside them.
+
+- **A restart.** The service stopped, a new box copied in, started again:
+  only the new one was taken (6 s after the start; the engine started for
+  it), the three taken before were not. The service stopped in the middle
+  of a mesh: after the restart the job reads "The app stopped while this
+  job ran. Retry it." and its scan is not taken again.
+- **A line of points** (3,000 points 0.02 mm apart along 60 mm): sat in the
+  mesh step for 8.6 minutes, its worker busy, until cancelled (the cancel
+  ended it at once). No point had a neighbour within the search grid, so
+  the median spacing was 0 and the closing grid's cell about 0.000005 mm
+  (worked out from the code: 0.000001 mm grown until the bricks fit); the
+  time went into the winding number at millions of brick corners. With the
+  cell floor alone (the longest side over 20,000, 0.003 mm here) it closed
+  in 41 s, a mesh of nothing; refused before closing, the job failed in
+  7.5 s: "No mesh made: the points left after cleaning lie along a line
+  60.0 mm long, with no surface to make a mesh of".
+- **The engine's page killed while Merge_03 was meshed.** Before the fix,
+  killed while its points were closed: the job failed 16 s later with the
+  engine's words to an agent, its pairing link and token. After: killed
+  at the same place, "Page lost during scan_open; pairing again", a new
+  page in 1 s, and the mesh made as before (351,488 triangles, closed) in
+  58 s in all. Killed after the scan was opened (mending): failed 17 s later,
+  "The Banana Scan page was lost during mesh_fill_holes_preview and a new
+  one holds nothing of the part"; started again from the list, it ran
+  through and was copied.
+
+**Tests:** `server/test/cleanmesh.test.js` (a line, a point, too few points
+refused; a box and a flat sheet not), `server/test/closecloud.test.js`
+(points along a line get a cell no finer than the line over 20,000),
+`server/test/enginepage.test.js` (the text refusal's code read, the page
+paired again, the token cut).
+
+<a id="k79"></a>
+
+## K79 · The cleanup ends in a mesh, sent to Scan to CAD
+
+**Built (9 December).** The mesh's part of the cleanup panel ends in
+"Download the mesh" and "Send to Scan to CAD"; the mesh steps show in
+Simple too; the cleaned points are saved second. The button makes a new
+part from the mesh's STL for what Scan to CAD has chosen, starts it, turns
+the app to Scan to CAD and shows it. Without a mesh, or with one the points
+changed since, it is refused (409) and the button is off.
+
+**Tried in the app** (a scratch service, its own data, no AI model): a
+made-up block 40 × 30 × 12 mm on a table with 20 specks, 30,695 points.
+Tidy it up left 8,172; Make the mesh gave 20,312 triangles, closed. The
+panel showed the download as a button and the send beside it. Sent first
+with the app on Scan to CAD, then from Clean a scan: each time the app
+turned to Scan to CAD with the new part building, for printing as chosen
+there. The first made its STEP, 3MF and STL (the built-in route, no AI
+model, so its own verdict "not done"). No errors on the page.
+
+**Tests** (`server/test/cleanmesh.test.js`): refused while the mesh is
+stale, refused with none, the STL sent when it is current, the purpose
+kept for print and turned to editing for checking.

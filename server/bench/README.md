@@ -147,3 +147,17 @@ node bench/revo.mjs --compare ../testdata/bench-results/revo-<a>.json ../testdat
 A scan is named by the start of its folder's name or a part of it. Results
 go to `testdata/bench-results/revo-*.json`. Each mesh takes a minute or two:
 run it on a quiet machine.
+
+## The alignment's hard cases
+
+`bench/alignhard.mjs` fits the made-up scenes the alignment found hard, their
+true poses known (CLEANUP.md K70), and counts each fit placed right, refused
+or placed wrong, the last never allowed: `sheet`, an L whose plate is 1 mm
+thick seen from both sides; `thinL`, the same at 2.5 mm, turned over
+between scans; `box`, a part 300 × 200 × 100 mm seen from two sides, at
+eight scales. Each at three poses (the box at two) and `--seeds n`, 8 by
+default. About 4 s a fit.
+
+```
+node bench/alignhard.mjs sheet thinL --seeds 4
+```

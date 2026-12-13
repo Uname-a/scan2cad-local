@@ -38,7 +38,7 @@ const b64 = (buf) => Buffer.from(buf).toString('base64')
 const OP_SCHEMA = {
   delete: 'selection — take away the points a selection holds',
   keep: 'selection — keep only the points a selection holds',
-  strays: 'strength: light | medium | strong — points far from their neighbours',
+  strays: 'strength: light | medium | strong, hair (true: also the strands smeared off the open edges of a surface) — points far from their neighbours',
   isolate: 'gap (mm), rate (%), keep: [points], remove: [points] — loose pieces',
   base: 'tolerance (mm), above (mm) — the table it stood on, found by itself',
   overlap: 'distance (mm) — a surface seen twice, a little apart',
@@ -46,12 +46,12 @@ const OP_SCHEMA = {
   smooth: 'strength (0–1), limit (mm), keepEdges, selection (optional: only there) — the points evened out',
   far: 'distance (mm), keep: [a point on the part] — walls and background further than that from the part',
   scale: 'factor, or factors: [x, y, z]; about: centre | origin — the scan made larger or smaller',
-  place: 'flat: a point on a flat face (it goes onto XY, the part above), origin: a point (it goes to 0, 0, 0) — the part\'s axes',
+  place: 'flat: a point on a flat face (it goes onto XY, the part above), line (optional): { flat: a point on a side face } (X along where it meets the flat, the part on +Y) or { from, to } (X along two points of an edge), origin: a point (it goes to 0, 0, 0; with a line, to x = 0 along it) — the part\'s axes, 3-2-1',
   simplify: 'method: uniform | geometric, ratio (share removed) or spacing (mm)',
   merge: 'cell (mm) — scans placed on one another, the better seen kept where they overlap',
 }
 const MESH_SCHEMA = {
-  fillHoles: 'size (mm) or holes: [rim numbers] or at: point; patch: tangent | curved | flat',
+  fillHoles: 'size (mm) or perimeter (mm, the holes round under it) or holes: [rim numbers] or at: point; patch: tangent | curved | flat',
   bridge: 'from, to: points on a hole\'s rim',
   smooth: 'size, limit, keepEdges, spheres: [{ centre, radius }]',
   simplify: 'ratio or tolerance (mm) or triangles',
@@ -61,7 +61,7 @@ const MESH_SCHEMA = {
   mirror: 'plane, offset, mode: whole | symmetric, keep',
   flip: '— every triangle turned over',
 }
-const SELECTIONS = `A selection (for delete, keep, and smooth to smooth only there) is one of: { kind: "box", min: [x,y,z], max: [x,y,z] }; { kind: "sphere", centre: [x,y,z], radius }; { kind: "plane", point, normal } (the side the normal points to); { kind: "piece", point } (the piece a point on it is in, as the pieces are lettered: give the piece's "point on it", never its box's centre, which may be in the air); { kind: "scan", scan: k }; { kind: "many", parts: [selection …], op: "or" }; any may carry invert: true. Places are points in mm, never point numbers.`
+const SELECTIONS = `A selection (for delete, keep, and smooth to smooth only there) is one of: { kind: "box", min: [x,y,z], max: [x,y,z] }; { kind: "sphere", centre: [x,y,z], radius }; { kind: "plane", point, normal } (the side the normal points to); { kind: "piece", point } (the piece a point on it is in, as the pieces are lettered: give the piece's "point on it", never its box's centre, which may be in the air); { kind: "item", point } (the item a point is on, whole: its piece with what only hangs off it, a strip of table or a sheet of flare joined to it, cut away where they meet; "keep" with it keeps the part and nothing else); { kind: "scan", scan: k }; { kind: "many", parts: [selection …], op: "or" }; any may carry invert: true. Places are points in mm, never point numbers.`
 
 // ---------------------------------------------------------------- what the cloud holds
 

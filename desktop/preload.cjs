@@ -17,6 +17,8 @@ contextBridge.exposeInMainWorld('scan2cad', {
   saveSteps: (ids) => ipcRenderer.invoke('save-steps', Array.isArray(ids) ? ids.map(String) : []),
   startDrag: (id, file) => ipcRenderer.send('start-drag', String(id), String(file)),
   pickFolder: (start) => ipcRenderer.invoke('pick-folder', String(start ?? '')),
+  // The scan waited for after "Scan with …" has landed (server capture/bridge.js, CAPTURE.md Y12): the window to the front.
+  comeForward: () => ipcRenderer.invoke('come-forward'),
   updates: () => ipcRenderer.invoke('updates'),
   checkUpdates: () => ipcRenderer.invoke('updates-check'),
   restartToUpdate: () => ipcRenderer.invoke('updates-restart'),

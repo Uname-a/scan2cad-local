@@ -327,6 +327,7 @@ one before it changes:
 | `box` | `min`, `max` | |
 | `sphere` | `centre`, `radius` | |
 | `plane` | `point`, `normal` | The side the normal points to. |
+| `plane` | `through` (three markers' centres), `flip?` | The plane through them (K66), the side (b − a) × (c − a) points to, turned round with `flip`. Refused where two are under 2 mm apart, or the third lies under 5 mm (or 5 % of the longest side) off the line through the other two. |
 | `scan` | `scan` | Every point of one of the job's scans, by its number. |
 | `piece` | `point` | The piece the point is on, the base taken out first (as `…/clean/analyse/pieces` tells them apart); the base where the point is on it. |
 | `connected` | `point`, `gap?` | Every point joined to it within the gap (mm; four times the spacing by default). |
@@ -385,7 +386,12 @@ What the cloud holds, read without changing it. `pieces` (`{ first, box? }`):
 `kind` one of `part`, `loose`, `fixture`, `unknown`, and `first` each of the
 view's first points' piece (uint16, 65535 for none or the base) in base64.
 `dots`: `{ dots: [{ centre, normal, d, how, doubtful }], spacing }`, looked
-for off the base. `check`: `{ points, spacing, noise, doubled, base, pieces,
+for off the base. With `{ listed: true }` (the cutting plane, K66): the
+marker files' markers alone, even where a markers step took them out, and
+the search only where the files give none. `planes`: `{ planes: [{ k,
+name, point, normal }] }`, the cutting planes the scans' own marker files
+hold (a P3's), placed with each scan's pose; the files only, never the
+cloud (K66). `check`: `{ points, spacing, noise, doubled, base, pieces,
 dots, colours, raw, words, steps }`, `steps` the ones `…/clean/tidy` adds.
 
 ### `POST /api/jobs/{id}/clean/mesh`
@@ -397,7 +403,10 @@ wanted, defaults, preset }`, each left out kept as it is.
 |---|---|---|
 | `method` | `closed` \| `open` | `closed`: the surface the points' normals close, drawn across what was not scanned and mended by Mesh Doctor; the engine's wrap where that cannot be mended to a closed skin with no faults. `open`: that surface, left open where nothing was scanned. |
 | `quality` | `quick` \| `fine` | Made from at most 600,000 or 3,000,000 of the cloud's points, on a closing grid of at most 15 or 30 million cells. |
-| `formats` | of `stl`, `3mf`, `obj`, `ply`, `glb` | The mesh's files; STL always. |
+| `even` | boolean | The mesh as made made again of even triangles (CLEANUP.md K72): about the triangle size given, else its own average edge, smaller where it turns; the size is then not reduced to again. |
+| `texture` | boolean | Where a scan came textured (OBJ with its MTL, PLY naming a picture, glTF, GLB, FBX): its picture on the OBJ, PLY, glTF, GLB and FBX written (CLEANUP.md K63), on unless false. A triangle that is one of the scan's own keeps its UVs; any other is laid on again from the scan's surface nearest it. One picture, `<name>_clean_mesh_texture.png`, beside them; the 3MF has none. Where no scan came textured but one was taken from a Revo Scan project scanned in colour, still as it was, the texture is made from that project's colour pictures instead. |
+| `brightness`, `contrast` | −100 to 100 | Set on the texture's picture; 0 leaves it. The points' colours are not changed. |
+| `formats` | of `stl`, `3mf`, `obj`, `ply`, `glb`, `gltf`, `fbx` | The mesh's files; STL always. |
 | `cloudFormats` | of `ply`, `xyz`, `asc`, `pts`, `pcd`, `e57`, `obj` | The cloud's files; PLY always. |
 | `wanted` | boolean | Make the mesh. |
 | `defaults` | true | A mesh with no steps gets the app's: Mesh Doctor's repair, and the holes under Settings' size filled with tangent patches. |
@@ -410,19 +419,42 @@ played on the engine, read back and written. Answer: the cleanup, with `queued`.
 The cleanup's `mesh` holds the settings, `steps`, `stale` (the cloud's steps
 changed since it was made) and `current`: `{ triangles, closed, open, holes: {
 count, list: [{ number, across, perimeter, centre, fill }] }, doctor: { faults,
-kinds }, steps: [{ id, did, error? }], files, how, drawnAcross }`;
+kinds }, steps: [{ id, did, error? }], files, how, drawnAcross, area, volume,
+box }`; `area` in mm², `volume` in mm³ (null where the mesh is open), `box`
+`{ min, max, size }` in mm, all of the STL written;
 `drawnAcross`: the mm² drawn across where nothing was scanned, null where it
-is not measured (the wrap's bridges). `madeUp: { area, share, reach }`: what
+is not measured (the wrap's bridges). `even`, where asked: `{ from, to, size,
+adaptive, deviation: { max, p999, rms }, ms }`, the triangles before and after,
+the size in mm and how far the mesh as made lies from the new, mm. `madeUp: { area, share, reach }`: what
 of the mesh is made up rather than scanned, each triangle whose middle lies
 further than `reach` mm from every cleaned point; the PLY, OBJ and GLB are
 coloured by it, amber made up and grey scanned; where the points have colours,
-each scanned vertex takes its nearest point's.
+each scanned vertex takes its nearest point's. `texture`, where one was laid
+on: `{ kept, baked, width, height, picture }`, the triangles that kept the
+scan's own UVs and those laid on again, the picture's size and its file; made
+from a project's colour pictures, also `from: 'frames'`, `frames` (the pictures
+used), `seen` (the triangles coloured) and `unseen` (those no picture saw, left
+grey).
 
 ### `GET /api/jobs/{id}/clean/madeup`
 
 The made-up marks of the mesh last made, as `application/octet-stream`: a byte
 a triangle of its STL, in the STL's order, 1 where made up. Empty where no
 mesh was made since the marks were kept.
+
+### `GET /api/jobs/{id}/clean/texture/uv`, `GET …/clean/texture/picture`
+
+The texture laid on the mesh last made, as the page's view takes it
+(CLEANUP.md K63). `uv`: `application/octet-stream`, the u and v of each
+corner of each triangle of its STL, in the STL's order (6 little-endian
+Float32 a triangle, v up from the picture's bottom). `picture`: `image/png`,
+the picture those UVs fall in, made smaller where it is larger than 4096 a
+side, and without the texture's brightness and contrast: the view sets them
+as the mesh's settings stand, so a change shows before the mesh is made
+again (the picture written beside the mesh has them). 404 where the mesh
+last made has none: no scan came textured nor from a project with colour
+pictures, the texture is off, or no format that carries one (OBJ, PLY, glTF,
+GLB, FBX) was asked for.
 
 ### `POST /api/jobs/{id}/clean/meshsteps`, `PATCH` and `DELETE …/clean/meshsteps/{step}`
 
@@ -449,10 +481,11 @@ or a run that failed. Answer: the cleanup, with `queued`.
 
 ### `POST /api/jobs/{id}/clean/model`
 
-Model this part: a new part for CAD, made from the cleanup's mesh (where one
-was made from the points as they are) or else its cleaned points, with the
-cleanup's name, description and tolerance, and started in the queue. Answer:
-the new part. 409 when nothing has been cleaned yet.
+Send to Scan to CAD (CLEANUP.md K79): a new part made from the cleanup's mesh,
+with the cleanup's name, description and tolerance, and started in the queue
+for its STEP. `{ purpose }`: what the part is for, `cad`, `print` or `sheet`
+(anything else, `cad`). Answer: the new part. 409 when no mesh is made, or the
+points have changed since it was.
 
 ### `POST /api/jobs/{id}/clean/align`
 
@@ -465,10 +498,13 @@ which?, … }`:
 | `auto` | `which` (scans' `k`; the shown ones) | By their shape: each pair tried, the scans joined from the locked ones (the largest where none) along the pairs that share most, then each fitted again to all the others. A scan whose best fit another fits nearly as well (a symmetric part), whose best fit passes through the others or stands off them, or that shares under a tenth with them is not placed, and says why. |
 | `pairs` | `move` (a scan's `k`), `pairs` (`[{ from, to }]`, three or more; `from` on that scan, `to` on the others, as they stand), `fine` (true) | By the pairs, refused along a line; with `fine`, fitted closely to the others from there, kept where it lays more of the scan on them. |
 | `markers` | `sizes` (inner diameters, mm), `which` | By the marker dots each scan has as read, matched by the distances among them; three in common at least. |
+| `picked` | `move`, `onto` (scans' `k`), `from`, `to` (three or more markers picked on each, `[x, y, z]` as they stand, in any order), `fine` (true) | By markers picked by hand (CLEANUP.md K69): each pick lands on its scan's marker within 3 mm (from its marker file, else a dot found), the picks matched by the distances among them (or, as many on each, in the order picked), then every other marker of `move` within 1 mm of one of `onto`'s taken too; with `fine`, fitted closely as `pairs`. |
 
 Answer, for `auto` and `markers`: `{ scans: [{ k, name, placed, fixed, from,
 overlap, rms, matched?, ambiguous, why, delta, pose }] }`; for `pairs`: `{ k,
-delta, pose, errors, rms, fine: { overlap, rms, used } }`. `delta` moves the
+delta, pose, errors, rms, fine: { overlap, rms, used } }`; for `picked`, the
+same with `picked`, `snapped` (picks that landed on a marker, on each) and
+`matched` (the markers the pose rests on; 0 where only the picks). `delta` moves the
 scan from where it stands, `pose` is where it would stand; `why` is
 `ambiguous`, `conflict`, `little`, `empty` or `markers`. For `markers`, each
 scan placed and not held still also has `onOthers`, the share of it within
@@ -590,9 +626,10 @@ bytes, each point's scan as a byte, each part padded to 4 bytes.
 ### `POST /api/jobs/{id}/clean/select`
 
 How much a selection takes of every point: `{ selection, first, box? }`.
-Answer: `{ count, total, first }`, `first` a byte for each of the first
+Answer: `{ count, total, size, first }`, `first` a byte for each of the first
 `first` points (those inside `box`, with one), 1 where selected, in base64:
-the points `…/clean/points` gave, marked.
+the points `…/clean/points` gave, marked. `size`: the box of every point
+selected, `{ min, max, size }` in mm, `null` when none is.
 
 ## Changing a finished part
 

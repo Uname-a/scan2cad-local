@@ -19,12 +19,22 @@ const median = (a) => {
 /** The strengths Simple offers, as how many standard deviations past the mean a point's distance may run. */
 export const STRAY_SIGMA = { light: 3, medium: 2.2, strong: 1.5 }
 
+/** A point past the limit is kept when its mean distance is within this many times its neighbours'. */
+const LOCAL = 1.3
+
 /**
  * The stray points: a byte a point, 1 for a stray. statistical: a point whose mean distance to its k nearest is more
  * than sigma standard deviations past the cloud's mean; radius: a point with fewer than minNeighbours within radius
- * (mm). Both where both are given. Returns { mask, spacing, mean, sd }.
+ * (mm). Both where both are given. hair: the strands off a surface's open edges too (strandPoints; true, or its
+ * numbers). Returns { mask, spacing, mean, sd, edges, strands (taken by hair alone) }.
+ * - edges (CLEANUP.md K74): a surface's open edge is not a stray. A point there has neighbours on one side only, so
+ *   its mean distance runs past the limit, and the scan's open foot, the rim of a bore not scanned through, the edge of
+ *   every pass, went (the plate's foot: 1.5 % of the part). A point past the limit is kept when it lies on the plane
+ *   of its neighbours and they on it, a flat patch, and its distance is under three times the mean: a floating speck
+ *   is a ball of scatter, not a plane, and a lone point off a surface lies off its neighbours' plane. Kept too when its
+ *   neighbours are about as far apart as it is (LOCAL): a thinner patch, a crease.
  */
-export function strayPoints(cloud, { k = 8, sigma = 2.2, radius = null, minNeighbours = 0 } = {}) {
+export function strayPoints(cloud, { k = 8, sigma = 2.2, radius = null, minNeighbours = 0, edges = true, hair = false } = {}) {
   const n = cloud.count
   const spacing = spacingOf(cloud.positions, n)
   const grid = gridFor(cloud, spacing)
@@ -55,6 +65,65 @@ export function strayPoints(cloud, { k = 8, sigma = 2.2, radius = null, minNeigh
   const sd = m ? Math.sqrt(Math.max(0, sum2 / m - mean * mean)) : 0
   const limit = mean + sigma * sd
   for (let i = 0; i < n; i++) if (!(md[i] <= limit)) mask[i] = 1
+  let kept = 0
+  if (edges && m) {
+    const P = cloud.positions
+    const ke = Math.max(k, 12)
+    const ei = new Int32Array(ke)
+    const ed = new Float64Array(ke)
+    for (let i = 0; i < n; i++) {
+      if (!mask[i] || !(md[i] <= 3 * mean)) continue
+      const f = grid.knn(i, ke, ei, ed, 4)
+      if (f < ke) continue
+      // Its neighbours as far apart as it is: a thinner patch of the surface, or an edge or crease, not a point off
+      // it (on 3aed2317, with the limit 1.3 times the mean, 1,482 points of the part went, spread over it).
+      // Half of them within the limit themselves: a ball of a few points floating, each as far from the rest, is not.
+      let nm = 0
+      let nc = 0
+      let within = 0
+      for (let a = 0; a < k; a++) if (Number.isFinite(md[ei[a]])) {
+        nm += md[ei[a]]
+        nc++
+        if (md[ei[a]] <= limit) within++
+      }
+      if (within >= k / 2 && md[i] <= LOCAL * (nm / nc)) {
+        mask[i] = 0
+        kept++
+        continue
+      }
+      let cx = 0
+      let cy = 0
+      let cz = 0
+      for (let a = 0; a < f; a++) {
+        cx += P[3 * ei[a]]
+        cy += P[3 * ei[a] + 1]
+        cz += P[3 * ei[a] + 2]
+      }
+      cx /= f
+      cy /= f
+      cz /= f
+      const c = [0, 0, 0, 0, 0, 0]
+      for (let a = 0; a < f; a++) {
+        const x = P[3 * ei[a]] - cx
+        const y = P[3 * ei[a] + 1] - cy
+        const z = P[3 * ei[a] + 2] - cz
+        c[0] += x * x
+        c[1] += x * y
+        c[2] += x * z
+        c[3] += y * y
+        c[4] += y * z
+        c[5] += z * z
+      }
+      const e = eigen3(c)
+      // A flat patch: across it (the least) far under along it (the middle); a line of points is not one.
+      if (!(e.values[0] <= 0.02 * e.values[1])) continue
+      const nv = e.vectors[0]
+      const off = Math.abs(nv[0] * (P[3 * i] - cx) + nv[1] * (P[3 * i + 1] - cy) + nv[2] * (P[3 * i + 2] - cz))
+      if (off > 0.25 * md[i]) continue
+      mask[i] = 0
+      kept++
+    }
+  }
   if (radius > 0 && minNeighbours > 0) {
     const P = cloud.positions
     for (let i = 0; i < n; i++) {
@@ -64,7 +133,190 @@ export function strayPoints(cloud, { k = 8, sigma = 2.2, radius = null, minNeigh
       if (c < minNeighbours) mask[i] = 1
     }
   }
-  return { mask, spacing, mean, sd }
+  let strands = 0
+  if (hair) {
+    const h = strandPoints(cloud, { spacing, grid, ...(hair === true ? {} : hair) })
+    for (let i = 0; i < n; i++) if (h.mask[i] && !mask[i]) {
+      mask[i] = 1
+      strands++
+    }
+  }
+  return { mask, spacing, mean, sd, edges: kept, strands }
+}
+
+/**
+ * The cloud's usual count within r of a point (the strand rule's, CLEANUP.md K6): the median over every n/samples-th
+ * point of how many others lie within r, the same number strandPoints works out. Read through boxes r wide round the
+ * points sampled, in one pass over the cloud (the item click, K64, asks it of 2 million points: about 0.6 s).
+ */
+export function usualCount(cloud, r, samples = 20000) {
+  const n = cloud.count
+  const P = cloud.positions
+  if (!n || !(r > 0)) return 0
+  const step = Math.max(1, Math.floor(n / samples))
+  const K = 2 ** 17
+  const box = (v) => Math.floor(v / r) + K / 2
+  const lists = new Map()
+  for (let i = 0; i < n; i += step) {
+    const bx = box(P[3 * i])
+    const by = box(P[3 * i + 1])
+    const bz = box(P[3 * i + 2])
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+      const k = ((bx + dx) * K + by + dy) * K + bz + dz
+      if (!lists.has(k)) lists.set(k, [])
+    }
+  }
+  for (let i = 0; i < n; i++) lists.get((box(P[3 * i]) * K + box(P[3 * i + 1])) * K + box(P[3 * i + 2]))?.push(i)
+  const r2 = r * r
+  const counts = []
+  for (let i = 0; i < n; i += step) {
+    const x = P[3 * i]
+    const y = P[3 * i + 1]
+    const z = P[3 * i + 2]
+    const bx = box(x)
+    const by = box(y)
+    const bz = box(z)
+    let c = -1
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+      for (const j of lists.get(((bx + dx) * K + by + dy) * K + bz + dz)) if ((P[3 * j] - x) ** 2 + (P[3 * j + 1] - y) ** 2 + (P[3 * j + 2] - z) ** 2 <= r2) c++
+    }
+    counts.push(c)
+  }
+  return median(counts)
+}
+
+/** The strand rule's numbers (CLEANUP.md K6, hair), in the cloud's spacings and its usual count within REACH. */
+export const STRAND = { reach: 8, sparse: 0.35, ordinary: 0.4, nearest: 4, line: 0.3, lines: 0.5, link: 5, length: 20 }
+
+/**
+ * The strands that stand off a surface's open edges along the scanner's rays ("hair", CLEANUP.md K6): a byte a
+ * point, 1 for a strand's. On Revo Scan's fused clouds, where a surface ends against a gap the depth smears outward
+ * in its own plane: lines of points one or two wide, a fringe of them a millimetre or two apart, often 10–20 mm long
+ * (59c08636, a sink: its deck's edges and the box's foot). Each is dense along itself, so the stray test's mean
+ * distance holds it, and its neighbours are as sparse as it is, so the open-edge rule (K74) keeps it as a thinner
+ * patch. What tells it is the surface about it, at a larger reach (s the spacing, the numbers STRAND's):
+ * - sparse: within reach (8 s) it has under `sparse` of the cloud's usual count (the median over a sample): a
+ *   fringe, a strand's tip, a speck; a surface's open edge has half its usual count;
+ * - standing off: no point of ordinary count (`ordinary` of the usual) within reach: a surface's own edge row, ragged
+ *   or not, lies beside its surface, so nothing within 8 s (1.5 mm on the sink) of a surface goes;
+ * - long: the points so found joined within `link` s, a piece under `length` s across (about 4 mm) is kept: the
+ *   ragged rim of a hole in a sparsely scanned patch leaves pieces of a few points, a fringe pieces of tens;
+ * - of lines: half its points at least (`lines`) line-shaped, their `nearest` few along one line (λ₁ under `line` ×
+ *   λ₂). The nearest, not those within a radius: a surface scanned at twice the spacing of the rest (a coarser pass
+ *   merged in) is as sparse and as far from the rest, but its points' nearest lie about them, 2-D (under 40 % of a
+ *   made one's points read as lines; of the sink's strands, 93 % lie in pieces over half).
+ * usual: the usual count, where the caller knows it (the item click, K64, gives the points round a piece's sparse
+ * places and the whole cloud's usual count, usualCount). only: a byte a point, the only points that may be strands; the others are
+ * still counted round them. Returns { mask, count, usual }.
+ */
+export function strandPoints(cloud, { spacing = null, grid = null, usual: given = null, only = null, ...opts } = {}) {
+  const o = { ...STRAND, ...opts }
+  const n = cloud.count
+  const P = cloud.positions
+  const s = spacing ?? spacingOf(P, n)
+  const mask = new Uint8Array(n)
+  if (n < 16 || !(s > 0)) return { mask, count: 0, usual: 0 }
+  const fine = grid ?? gridFor(cloud, s)
+  const reach = o.reach * s
+  // Counts within reach on a grid of cells half its width (the fine grid's would read 9³ cells a point).
+  const coarse = new Grid(P, n, reach / 2)
+  const countAt = (i, cap) => {
+    let c = -1
+    coarse.near(P[3 * i], P[3 * i + 1], P[3 * i + 2], reach, () => ++c < cap)
+    return c
+  }
+  let usual = given
+  if (!(usual > 0)) {
+    const sample = []
+    const step = Math.max(1, Math.floor(n / 20000))
+    for (let i = 0; i < n; i += step) sample.push(countAt(i, Infinity))
+    usual = median(sample)
+  }
+  const sparse = o.sparse * usual
+  const ordinary = Math.ceil(o.ordinary * usual)
+  // Each point's count, stopped at ordinary (all the rule asks of it), worked out when first asked (−1 till then).
+  const count = new Int32Array(n).fill(-1)
+  const countOf = (i) => (count[i] >= 0 ? count[i] : (count[i] = countAt(i, ordinary)))
+  const near = new Int32Array(o.nearest)
+  const nd = new Float64Array(o.nearest)
+  const found = new Uint8Array(n)
+  const lineish = new Uint8Array(n)
+  let candidates = 0
+  for (let t = 0; t < n; t++) {
+    const i = coarse.order[t]
+    if (only && !only[i]) continue
+    if (!(countOf(i) < sparse)) continue
+    const x0 = P[3 * i]
+    const y0 = P[3 * i + 1]
+    const z0 = P[3 * i + 2]
+    // Line-shaped: its nearest few (as many as there are within reach), whatever their distance, so a surface
+    // sampled sparsely reads as the 2-D scatter it is.
+    const m = fine.knn(i, o.nearest, near, nd, Math.ceil(o.reach / 2))
+    if (m >= 2) {
+      let cx = x0
+      let cy = y0
+      let cz = z0
+      for (let a = 0; a < m; a++) {
+        cx += P[3 * near[a]]
+        cy += P[3 * near[a] + 1]
+        cz += P[3 * near[a] + 2]
+      }
+      cx /= m + 1
+      cy /= m + 1
+      cz /= m + 1
+      const c = [0, 0, 0, 0, 0, 0]
+      for (let a = -1; a < m; a++) {
+        const j = a < 0 ? i : near[a]
+        const x = P[3 * j] - cx
+        const y = P[3 * j + 1] - cy
+        const z = P[3 * j + 2] - cz
+        c[0] += x * x
+        c[1] += x * y
+        c[2] += x * z
+        c[3] += y * y
+        c[4] += y * z
+        c[5] += z * z
+      }
+      const e = eigen3(c)
+      if (e.values[1] < o.line * e.values[2]) lineish[i] = 1
+    } else lineish[i] = 1
+    // Standing off: no point of ordinary count within reach.
+    let off = true
+    coarse.near(x0, y0, z0, reach, (j) => {
+      if (countOf(j) >= ordinary) off = false
+      return off
+    })
+    if (!off) continue
+    found[i] = 1
+    candidates++
+  }
+  // Long: pieces of what was found, joined within link spacings, at least length spacings across.
+  if (candidates) {
+    const { labels, sizes } = components(cloud, o.link * s, found)
+    const lo = new Float64Array(sizes.length * 3).fill(Infinity)
+    const hi = new Float64Array(sizes.length * 3).fill(-Infinity)
+    for (let i = 0; i < n; i++) {
+      const l = labels[i]
+      if (l < 0) continue
+      for (let a = 0; a < 3; a++) {
+        if (P[3 * i + a] < lo[3 * l + a]) lo[3 * l + a] = P[3 * i + a]
+        if (P[3 * i + a] > hi[3 * l + a]) hi[3 * l + a] = P[3 * i + a]
+      }
+    }
+    const len = o.length * s
+    const lines = new Float64Array(sizes.length)
+    for (let i = 0; i < n; i++) if (labels[i] >= 0) lines[labels[i]] += lineish[i]
+    let c = 0
+    for (let i = 0; i < n; i++) {
+      const l = labels[i]
+      if (l < 0 || lines[l] < o.lines * sizes[l]) continue
+      if (Math.hypot(hi[3 * l] - lo[3 * l], hi[3 * l + 1] - lo[3 * l + 1], hi[3 * l + 2] - lo[3 * l + 2]) < len) continue
+      mask[i] = 1
+      c++
+    }
+    return { mask, count: c, usual }
+  }
+  return { mask, count: 0, usual }
 }
 
 // ---------------------------------------------------------------- K12: simplify

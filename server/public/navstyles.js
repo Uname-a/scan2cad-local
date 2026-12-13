@@ -49,13 +49,13 @@ export const MOUSE_STYLES = {
       ['F6', mark('fit')],
       ['0–6', VIEWS_0_6],
     ],
-    note: mark("Fusion has no keys for the standard views: 0–6 are this app's own."),
+    note: mark('Fusion has no keys for the standard views: 0–6 are this app’s own.'),
     zoomAtPointer: true,
     wheelAwayZoomsOut: false,
     wheelDoubleClickFits: true,
   },
   solidworks: {
-    label: 'SolidWorks',
+    label: 'SOLIDWORKS',
     help: mark('middle-drag turns, Ctrl + middle-drag pans, Shift + middle-drag zooms, the wheel zooms at the pointer (rolled away, out); double-click the wheel to fit'),
     keys: [
       [mark('Ctrl + 1–7'), mark('standard views: 1 front, 2 back, 3 left, 4 right, 5 top, 6 bottom, 7 isometric')],

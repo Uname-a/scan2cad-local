@@ -9,7 +9,8 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { classifyInputs } from './meshprep.js'
+import { classifyInputs, ext } from './meshprep.js'
+import { ENGINE_UNREAD, meshAsPly } from './cloud/meshread.js'
 import { checkStlApart, closeCloudApart, cloudToSplatsApart, stretchScanApart } from './cloudwork.js'
 import { SNAP_DEG, closeOpenChains, compareScore, levelParameterPlan, overhangWords, profileCombos, regionPicks, slabCuts, slabExtent, snapSummary, solidRegions } from './profile.js'
 import { snapLog, snapPart, snapSketch, squareShort } from './snap.js'
@@ -30,8 +31,9 @@ import { noisySummary, scanAdvice, unseenSides } from './scanadvice.js'
 import { chamferEdges, closedCuts, cutThreads, cutsNote, drilledPatternItems, exactPatterns, holePatternFeatures, holePatterns, patternWords, readBevels, roundsOrBevels, sketchPatternItems, surfaceBody } from './details.js'
 import { cadScripts, readTree } from './cadscript.js'
 import { LATE_MOST, fitLimitOf, fitOutline, isLate, limited } from './outlinefit.js'
-import { angleCheckApart, bandSharesApart, finsApart, localScatterApart, markPointsApart, openScanApart, strayPiecesApart } from './scanwork.js'
+import { angleCheckApart, bandSharesApart, finsApart, localScatterApart, markPointsApart, openScanApart, openSurenessApart, strayPiecesApart } from './scanwork.js'
 import { FIN_MM, finCause, finCauseWords, finProbed, finWords } from './fins.js'
+import { surenessWarnings, unsureLimit } from './sureness.js'
 import { removeStrays } from './strays.js'
 import { ANGLE_LIMIT_DEG, arcsForRows, curveRows, elementWords, elementsOf, lineOfFace, otherWords, rowOfWall, rowsOfSketch, turnOfLine } from './angles.js'
 import { copyFileAtomic, writeFileAtomic } from './atomic.js'
@@ -40,9 +42,9 @@ import { MM_PER, chooseUnits, unitsHint } from './units.js'
 import { caliperReferences, describeScale } from './caliper.js'
 import { appliedCalibration, calibrationStep } from './calibration.js'
 import { stretchCloud } from './scanfile.js'
-import { referenceOf, placeOnReference, inspectVerdict } from './inspect.js'
+import { bandsFor, referenceOf, placeOnReference, inspectVerdict, scannerCheck, withPoints } from './inspect.js'
 import { mostlyFreeform, readRegions, regionsNote } from './regions.js'
-import { frameOf, hintFacts, hintsInRun, ignoreRegions } from './hints.js'
+import { frameOf, hintFacts, hintsInRun, ignoreRegions, toRun } from './hints.js'
 import { fillScanHoles } from './holes.js'
 import { dimensionPart } from './dimensions.js'
 import { dropEmptyWork, dropWorkFile, partProvenance } from './provenance.js'
@@ -72,6 +74,9 @@ import { applyEdits, planEdits, readModel, brokenBy, brokenWords } from './model
 import { languageOf, languageName } from './locale.js'
 import { dropRenamed, outputBase, stlInches, stepSchema } from './exportnames.js'
 import { describeReduction, largeScanNote, reduceTolerance } from './reduction.js'
+import { fingerprint, filesOf, recordName, recordOf, writeRecord } from './record.js'
+import { reportBrand } from './settings.js'
+import { isPointsList, measurePoints, pointsCsv, readPointsList } from './points.js'
 
 const AXES = [
   { axis: 'x', plane: 'YZ', i: 0 },
@@ -132,13 +137,18 @@ export function sheetMetal(qa) {
 /**
  * T from the user, the settings, or the scan: ±0.1 mm, the ideal, unless the
  * scan's own scatter is wider (3 σ of its noise, rounded up to 0.01 mm): then
- * that, and said. A sheet-metal guess widens nothing by itself.
+ * that, and said. A sheet-metal guess widens nothing by itself. A scan fused
+ * from a scanner's frames (sureness: sureness.js surenessOf, CAPTURE.md Y20)
+ * gives its scatter as the frames that saw each point disagreed, read rather
+ * than guessed from the mesh's roughness: that is taken where there is one.
  */
-export function chooseTolerance({ jobTolerance, defaultTolerance, qa }) {
+export function chooseTolerance({ jobTolerance, defaultTolerance, qa, sureness = null }) {
   const given = Number(jobTolerance) || Number(defaultTolerance)
   if (given > 0) return { T: given, why: 'given' }
-  const noise = Number(qa?.noise?.median) || 0
+  const fromFrames = Number.isFinite(sureness?.medianMm) && sureness.medianMm !== null
+  const noise = fromFrames ? sureness.medianMm : Number(qa?.noise?.median) || 0
   const three = Math.ceil(Number((3 * noise * 100).toFixed(6))) / 100
+  const own = fromFrames ? "the scan's own scatter, as the frames that saw each point disagreed, is" : "the scan's own scatter is"
   const gauge = sheetMetal(qa)
   const skins = qa?.sheet?.gauge?.p50
   const sheet = gauge
@@ -147,9 +157,9 @@ export function chooseTolerance({ jobTolerance, defaultTolerance, qa }) {
       ? `the two skins scan_qa found ${Number(skins.toFixed(2))} mm apart are thin walls, not sheet metal (${qa?.tessellation?.cad ? 'a CAD export' : 'an uneven or thick gauge'})`
       : ''
   if (three > IDEAL_T) {
-    return { T: three, widened: true, why: `wider than the ideal ±${IDEAL_T} mm: the scan's own scatter is ${Number(noise.toFixed(4))} mm (3 σ = ${three} mm), more than ±${IDEAL_T} mm can hold${sheet ? `; ${sheet}` : ''}` }
+    return { T: three, widened: true, why: `wider than the ideal ±${IDEAL_T} mm: ${own} ${Number(noise.toFixed(4))} mm (3 σ = ${three} mm), more than ±${IDEAL_T} mm can hold${sheet ? `; ${sheet}` : ''}`, ...(fromFrames ? { fromFrames: true } : {}) }
   }
-  return { T: IDEAL_T, why: `the ideal ±${IDEAL_T} mm; the scan's scatter (3 σ = ${three} mm) needs no more${sheet ? `; ${sheet}` : ''}` }
+  return { T: IDEAL_T, why: `the ideal ±${IDEAL_T} mm; the scan's scatter${fromFrames ? ', as the frames that saw each point disagreed,' : ''} (3 σ = ${three} mm) needs no more${sheet ? `; ${sheet}` : ''}`, ...(fromFrames ? { fromFrames: true } : {}) }
 }
 
 /** A JSON file the run wrote, or null. */
@@ -359,8 +369,9 @@ async function runJob(job, ctx) {
   const { engine, settings, log, stage, signal } = ctx
   const event = ctx.event ?? (() => {})
   const s = settings.get()
-  // A cloud model chosen with no key to call it (AUDIT Q4): stopped before anything is done or cleared.
-  requireModel(settings, log)
+  // A cloud model chosen with no key to call it (AUDIT Q4): stopped before anything is done or cleared. Not a check
+  // against a CAD part: it models nothing, so it needs no model.
+  if (job.purpose !== 'inspect') requireModel(settings, log)
   const inputDir = path.join(job.dir, 'input')
   const outDir = path.join(job.dir, 'out')
   fs.mkdirSync(outDir, { recursive: true })
@@ -374,6 +385,8 @@ async function runJob(job, ctx) {
   }
   const base = safeName(job.name)
   const result = { id: job.id, name: job.name, started: new Date().toISOString(), stages: {}, prep: [], warnings: [] }
+  // What a scan taken through a scanner add-on was made with (CAPTURE.md Y13), for the report.
+  if (job.capture) result.capture = job.capture
   const call = async (tool, args, { timeoutMs } = {}) => whole(await engine.call(tool, args, { signal, ...(timeoutMs ? { timeoutMs } : {}) }))
   const tryCall = async (tool, args, { quiet = false, refused = null, timeoutMs } = {}) => {
     try {
@@ -420,15 +433,32 @@ async function runJob(job, ctx) {
   // stopped partway): the cloud is meshed again, and they are not taken for a mesh the user dropped.
   removeCloudMade(inputDir)
   removeCalibrated(job.dir)
-  const files = fs.readdirSync(inputDir).filter((f) => fs.statSync(path.join(inputDir, f)).isFile()).map((f) => path.join(inputDir, f))
+  const dropped = fs.readdirSync(inputDir).filter((f) => fs.statSync(path.join(inputDir, f)).isFile()).map((f) => path.join(inputDir, f))
+  // A list of named points (points.js, CAPTURE.md Y48) is not a scan: kept apart, read once the scan lies on the CAD part.
+  const lists = dropped.filter(isPointsList)
+  // A glTF, GLB or FBX (CLEANUP.md K61): written as a PLY in its own units for the engine, which does not open them.
+  const files = dropped.filter((f) => !lists.includes(f)).map((f) => {
+    if (!ENGINE_UNREAD.has(ext(f))) return f
+    const u = chooseUnits(f, job.units)
+    log(`${path.basename(f)} read as a PLY for the engine (${u.units}: ${u.from})`)
+    return meshAsPly(f, path.join(job.dir, 'converted', `${path.parse(f).name}.ply`), u.units)
+  })
   // A STEP beside the scan is the part as drawn: the scan is checked against it, not modelled (inspect.js).
   const ref = job.inspect === false ? null : referenceOf(files, (f) => fs.statSync(f).size)
   const picked = classifyInputs(ref ? ref.rest : files)
+  let namedPoints = null
   if (ref) {
     result.inspect = { reference: path.basename(ref.reference) }
     log(`Checking the scan against ${result.inspect.reference}, the CAD part dropped with it`)
     if (ref.others.length) result.warnings.push(`More than one STEP came with the scan: checked against ${result.inspect.reference}, the largest; ${ref.others.join(', ')} left out.`)
-  }
+    if (lists.length) {
+      const list = readPointsList(fs.readFileSync(lists[0], 'utf8'))
+      namedPoints = { file: path.basename(lists[0]), points: list.points }
+      log(`${list.points.length} named points to read, from ${namedPoints.file}${list.skipped.length ? `; ${list.skipped.length} lines left out (line ${list.skipped[0].line}: ${list.skipped[0].why})` : ''}`)
+      if (list.skipped.length) result.warnings.push(`${list.skipped.length} lines of ${namedPoints.file} were left out: line ${list.skipped[0].line}, ${list.skipped[0].why}${list.skipped.length > 1 ? ', and others' : ''}.`)
+      if (lists.length > 1) result.warnings.push(`More than one list of points came with the scan: ${namedPoints.file} read, ${lists.slice(1).map((f) => path.basename(f)).join(', ')} left out.`)
+    }
+  } else if (lists.length) result.warnings.push(`${lists.map((f) => path.basename(f)).join(', ')} left out: named points are read only against a CAD part, dropped with the scan as a STEP.`)
   let scanFile = picked.mesh
   // A part scanned in pieces: the largest opened, the others merged into it (pieces.js).
   const pieces = job.pieces && picked.meshes.length > 1 ? piecesOf(picked.meshes) : []
@@ -437,7 +467,8 @@ async function runJob(job, ctx) {
   const markFiles = picked.cloud && !picked.mesh ? [picked.cloud] : pieces.length > 1 ? [...pieces] : [scanFile]
   let pieceWarnings = []
   let cloud = null
-  // Cleaned before it is modelled, where Settings ask (CLEANUP.md decision 5, cloud/beforerun.js): only what is not
+  // Cleaned before it is modelled, where Settings ask (CLEANUP.md decision 5, cloud/beforerun.js) or the scan was taken
+  // whole from a scanner's program (job.cleanFirst, CAPTURE.md Y41): only what is not
   // the part taken away; a part in pieces, each piece before they are merged. A STEP is a drawing. The copy, in mm, is
   // what is opened or merged; a piece's copy keeps its name, by which it is told and its pairs are found.
   let cloudFile = picked.cloud
@@ -445,7 +476,7 @@ async function runJob(job, ctx) {
   /** A cleaned copy's file name → the piece's own, and its units as read. */
   const cleanedAs = new Map()
   const pieceName = (file) => cleanedAs.get(path.basename(file))?.name ?? path.basename(file)
-  const toClean = s.cleaning?.beforeRuns === true && job.purpose !== 'clean' ? (pieces.length > 1 ? pieces : [scanFile ?? picked.cloud]).filter((f) => f && !/\.(step|stp)$/i.test(f)) : []
+  const toClean = (s.cleaning?.beforeRuns === true || job.cleanFirst === true) && job.purpose !== 'clean' ? (pieces.length > 1 ? pieces : [scanFile ?? picked.cloud]).filter((f) => f && !/\.(step|stp)$/i.test(f)) : []
   if (toClean.length) {
     stage('cleanfirst', 3)
     result.cleaned = []
@@ -760,7 +791,23 @@ async function runJob(job, ctx) {
 
   // The tolerance the run will hold to, from the first reading of the scan:
   // the reduction holds a share of it, and the scan checks weigh what they find against it.
-  const tol = chooseTolerance({ jobTolerance: job.tolerance, defaultTolerance: s.pipeline.defaultTolerance, qa })
+  // A cloud fused from a scanner's frames keeps how sure each point is (sureness.js, CAPTURE.md Y20): read off the
+  // service's thread, for the tolerance here and, once the part's axes are known, where the scan is unsure.
+  const sure = await openSurenessApart(cloudFile, { signal }).catch((err) => {
+    if (err.code === 'cancelled' || signal?.aborted) throw err
+    log(`How sure the scan is could not be read: ${err.message}`)
+    return null
+  })
+  const tol = chooseTolerance({ jobTolerance: job.tolerance, defaultTolerance: s.pipeline.defaultTolerance, qa, sureness: sure })
+  // Where the frames disagree by more than a third of the tolerance, in the scan's own coordinates until the axes are known.
+  let unsureAt = null
+  if (sure) {
+    try {
+      unsureAt = await sure.places(unsureLimit(tol.T))
+    } finally {
+      sure.close()
+    }
+  }
   // Reduced after the repairs (the marker dots and holes are read on the scan as
   // scanned) and before the alignment, which then votes the faces of the light
   // mesh, not millions of triangles (reduction.js, AUDIT O2, O4).
@@ -797,6 +844,13 @@ async function runJob(job, ctx) {
   // Where the file's coordinates now lie (hints.js): the hints, placed in any
   // earlier run's axes, follow the part into these.
   result.frame = frameOf(pose, mmPer, stretch)
+  if (sure) {
+    // How sure the scan is, its unsure places in these axes.
+    const { places: _p, close: _c, ...sum } = sure
+    const unsure = unsureAt && { ...unsureAt, places: unsureAt.places.map((p) => ({ ...p, at: toRun(p.at, result.frame).map((v) => Number(v.toFixed(1))) })) }
+    result.sureness = { ...sum, unsure }
+    log(`How sure the scan is: ${sum.onePct} % seen by one frame only; the others' frames disagree by ${sum.medianMm ?? '—'} mm at the median${unsure ? `, by more than ${unsure.limitMm} mm over ${unsure.pct} % of it` : ''}`)
+  }
   result.hints = hintsInRun(job.hints, result.frame).map((h) => ({ ...h, used: h.kind === 'ignore' ? ignored.includes(h.id) : null }))
   // Keep only the scan inside the box (Prepare the scan), in these axes: a turntable, putty or the table cut away.
   const box = boxInRun(job.prepare, result.frame)
@@ -829,6 +883,10 @@ async function runJob(job, ctx) {
   // skin from the scan's points and normals, faces out of parallel, a bowed face.
   forgetScanPoints(job.dir, { marked: Boolean(result.marked) })
   result.scanChecks = await checkScan({ dir: job.dir, qa, T: tol.T, tryCall, log })
+  for (const w of surenessWarnings(result.sureness)) {
+    log(`Scan check: ${w.text}`)
+    result.scanChecks.push(w)
+  }
   if (!result.marked && fs.existsSync(path.join(job.dir, 'scan-points.ply'))) noteScanPoints(job.dir, { frame: result.frame, scan: result.scanPrint })
   // The scan's faces (regions.js): flat and round, for the 3D view's Regions tool and the model's brief.
   const regions = await readRegions({ tryCall, log })
@@ -861,7 +919,7 @@ async function runJob(job, ctx) {
   }
 
   result.tolerance = tol
-  if (ref) return inspectAndFinish({ engine, s, job, result, call, tryCall, log, stage, tol, base, outDir, refFile: ref.reference })
+  if (ref) return inspectAndFinish({ engine, s, job, result, call, tryCall, log, stage, tol, base, outDir, refFile: ref.reference, namedPoints })
   // The checkpoint: what the run knows so far and the prepared scan's project, to pick up from if the app stops.
   writeCheckpoint(job.dir, { result, qa, inspect, align, bounds, tol, turns: 0, usage: null }, path.join(outDir, `${base}_prep.bananascan`))
   let kept = false
@@ -881,7 +939,7 @@ async function runJob(job, ctx) {
  * coordinates, the part brought in as the body, then the run's own review and reports, without exports
  * of the part (it is the person's own). Pass or fail at the tolerance.
  */
-async function inspectAndFinish({ engine, s, job, result, call, tryCall, log, stage, tol, base, outDir, refFile }) {
+async function inspectAndFinish({ engine, s, job, result, call, tryCall, log, stage, tol, base, outDir, refFile, namedPoints = null }) {
   stage('model', 40)
   const placed = await placeOnReference({ refFile, T: tol.T, call, tryCall, log })
   result.inspect = { ...result.inspect, fit: placed.fit }
@@ -892,6 +950,7 @@ async function inspectAndFinish({ engine, s, job, result, call, tryCall, log, st
   if (placed.fit.ambiguous) result.warnings.push('More than one way round fits the scan onto the CAD part nearly as well (a symmetric part): check the deviation map is not of the part turned.')
   return finishPart({
     dir: job.dir,
+    job,
     outDir,
     base,
     T: tol.T,
@@ -903,6 +962,7 @@ async function inspectAndFinish({ engine, s, job, result, call, tryCall, log, st
     stage,
     lang: languageOf(s),
     inspectOnly: true,
+    namedPoints,
     isMet: () => false,
   })
 }
@@ -1170,6 +1230,7 @@ ${resumeNote(resume)}` : opening}`
   // The agent's verdict counts only when the score agrees with it.
   return finishPart({
     dir: job.dir,
+    job,
     outDir,
     base,
     T: tol.T,
@@ -1553,7 +1614,7 @@ export async function runEdit(job, request, ctx) {
   // A change by hand can claim the plan's verdict only where the review says so. Back to the part as built, it is
   // judged as the build judged it (builtMet): the built-in route's part never claims it (AUDIT-2026-11-30 J10).
   const isMet = request.revert ? (target) => builtMet(result, target) : (target) => target?.met === true
-  return finishPart({ dir: job.dir, outDir, base, T: result.tolerance?.T, givenT: result.tolerance?.why === 'given', result, call, tryCall, log, stage, printPdf: (file) => engine.printPdf(file), exportStl: settings.get().pipeline.exportStl, printOptions: { export3mf: settings.get().pipeline.export3mf !== false || job.purpose === 'print', clearanceMm: settings.get().pipeline.printClearanceMm ?? 0.15, stlInches: settings.get().pipeline.exportStlInches === true, stepSchema: settings.get().pipeline.stepSchema, kFactor: settings.get().pipeline.kFactor }, purpose: job.purpose, cad: outputBase(settings.get().pipeline.fileNames, job, base), inScanFrame: job.scanFrame ?? settings.get().pipeline.keepScanFrame === true, lang: languageOf(settings.get()), isMet })
+  return finishPart({ dir: job.dir, job, outDir, base, T: result.tolerance?.T, givenT: result.tolerance?.why === 'given', result, call, tryCall, log, stage, printPdf: (file) => engine.printPdf(file), exportStl: settings.get().pipeline.exportStl, printOptions: { export3mf: settings.get().pipeline.export3mf !== false || job.purpose === 'print', clearanceMm: settings.get().pipeline.printClearanceMm ?? 0.15, stlInches: settings.get().pipeline.exportStlInches === true, stepSchema: settings.get().pipeline.stepSchema, kFactor: settings.get().pipeline.kFactor }, purpose: job.purpose, cad: outputBase(settings.get().pipeline.fileNames, job, base), inScanFrame: job.scanFrame ?? settings.get().pipeline.keepScanFrame === true, lang: languageOf(settings.get()), isMet })
 }
 
 /**
@@ -1584,7 +1645,7 @@ export async function followRealignment({ dir, result, tryCall, log = () => {} }
   return true
 }
 
-export async function finishPart({ dir, outDir, base, cad = base, T, givenT = false, result, call, tryCall, log, stage, exportStl = true, printOptions = {}, isMet, printPdf = null, inScanFrame = false, lang = 'en', inspectOnly = false, purpose = null }) {
+export async function finishPart({ dir, outDir, base, cad = base, T, givenT = false, result, call, tryCall, log, stage, exportStl = true, printOptions = {}, isMet, printPdf = null, inScanFrame = false, lang = 'en', inspectOnly = false, purpose = null, job = null, namedPoints = null }) {
   // A replacement piece (broken.js): the whole part is what is held against
   // the scan; the piece is exported as the part, the whole beside it.
   const pc = result.broken?.piece ? result.broken : null
@@ -1787,10 +1848,31 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
   const reached = Boolean(target && Number(target.got) >= Number(target.target))
   const anglesOff = result.angles?.off > 0
   result.status = isMet(target) && !anglesOff ? 'done' : reached ? 'target_reached' : 'not_done'
-  // A check against a CAD part: pass or fail at the tolerance (inspect.js), said as done or not done.
+  // A check against a CAD part: pass or fail at the tolerance (inspect.js), said as done or not done. The scanner's
+  // last check and its error said with it; a verdict its error could turn either way, "cannot be told" (Y89).
   if (inspectOnly) {
-    result.inspect = { ...result.inspect, verdict: inspectVerdict({ review: result.review, T }) }
+    const box = (await tryCall('session_state', {}, { quiet: true }))?.json?.scan?.bounds
+    const check = scannerCheck(result.calibration, box ? Math.max(...[0, 1, 2].map((i) => box.max[i] - box.min[i])) : null)
+    let shares = null
+    if (check?.errorMm > 0) {
+      const at = bandsFor(T, check.errorMm)
+      const file = path.join(dir, 'deviation-scan.ply')
+      const got = fs.existsSync(file) ? await bandSharesApart(file, at).catch(() => null) : null
+      if (got?.measured) shares = { low: T - check.errorMm > 0 ? got.within[at[0]] : 0, high: got.within[at.at(-1)] }
+    }
+    result.inspect = { ...result.inspect, check, verdict: inspectVerdict({ review: result.review, T, check, shares }) }
+    // Named points (Y48): each read off the scan, judged at its own tolerance with the scanner's error; a point outside
+    // it fails the part, one the error could take either way leaves a pass untold. Kept beside the report as a CSV too.
+    if (namedPoints?.points.length) {
+      const pts = await measurePoints(namedPoints.points, { call, T, e: check?.errorMm ?? 0 })
+      result.inspect.points = { file: namedPoints.file, ...pts }
+      result.inspect.verdict = withPoints(result.inspect.verdict, pts)
+      fs.writeFileSync(path.join(outDir, `${base}_points.csv`), pointsCsv(pts.points))
+      log(`Named points: ${pts.in} of ${pts.points.length} within their tolerance${pts.out ? `, ${pts.out} outside` : ''}${pts.untold ? `, ${pts.untold} cannot be told` : ''}${pts.none ? `, ${pts.none} with no scan there` : ''}`)
+    }
     result.status = result.inspect.verdict?.pass ? 'done' : 'not_done'
+    log(check ? `The scanner's last check: its calibration "${check.name}" of ${check.date}, an error of about ±${check.errorMm} mm over this part` : 'No check of the scanner on record: the verdict takes it to read true')
+    if (result.inspect.verdict?.untold) log(result.inspect.verdict.words)
   }
   if (anglesOff && !inspectOnly) result.warnings.push(`${anglesWords(result.angles)}: the part is not met until they are within ±${result.angles.limitDeg}°.`)
   // Changed after the build, by hand or in words: the person's changes outrank
@@ -1809,7 +1891,54 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
   dropEmptyWork(outDir)
   writeJson(dir, 'result.json', result)
   writeReport(path.join(outDir, `${base}_REPORT.md`), result, { lang })
+  await writeRunRecord({ job, dir, outDir, base, result, tryCall, log })
   return result
+}
+
+/** The app's version, as its package says. */
+const APP_VERSION = (() => {
+  try {
+    return JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version ?? null
+  } catch {
+    return null
+  }
+})()
+
+/** The engine commit the app is pinned to (engine.json beside the checkout or the installed app), or null. */
+function enginePin() {
+  for (const at of ['../../engine.json', '../../ENGINE.json']) {
+    try {
+      return JSON.parse(fs.readFileSync(new URL(at, import.meta.url), 'utf8')).commit ?? null
+    } catch {
+      /* the next */
+    }
+  }
+  return null
+}
+
+/**
+ * The record behind the reports (record.js, CAPTURE.md Y107): <base>_record.json beside them, with the job's own
+ * files fingerprinted, the report's too. Said in the log where it cannot be written; the run goes on.
+ */
+async function writeRunRecord({ job, dir, outDir, base, result, tryCall, log }) {
+  try {
+    const input = path.join(dir, 'input')
+    const own = (fs.existsSync(input) ? fs.readdirSync(input) : []).filter((f) => !madeByRun(f) && !f.startsWith('.')).map((f) => path.join(input, f)).filter((f) => fs.statSync(f).isFile())
+    const reportFile = path.join(outDir, `${base}_REPORT.md`)
+    const status = (await tryCall('bananascan_status', {}, { quiet: true }))?.json
+    const record = recordOf({
+      job: job ?? {},
+      result,
+      files: await filesOf(own),
+      report: { file: path.basename(reportFile), sha256: await fingerprint(reportFile) },
+      versions: { app: APP_VERSION, engine: { pin: enginePin(), page: status?.page?.version ?? null } },
+      who: reportBrand()?.company || null,
+    })
+    writeRecord(path.join(outDir, recordName(base)), record)
+    log(`The record behind the report: ${recordName(base)}, ${record.files.length} file${record.files.length === 1 ? '' : 's'} fingerprinted`)
+  } catch (err) {
+    log(`The record behind the report could not be written: ${err.message}`)
+  }
 }
 
 export const DEVIATION_LIMIT_MS = 10 * 60 * 1000

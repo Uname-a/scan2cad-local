@@ -158,3 +158,18 @@ test('crumbs apart from the skin, under 3 mm across, are taken; the skin and lar
   // A skin alone, however small, is never a crumb.
   assert.equal(withoutCrumbs({ positions: Float64Array.from(parts[2].P.map((x, i) => x)), triangles: Uint32Array.from(parts[0].T) }).crumbs, 0)
 })
+
+test('points along a line, none near another, get a cell no finer than the line over 20,000 (K77)', () => {
+  // Their spacing is 0 (no neighbour found): the cell was a millionth of a millimetre, the run hours long.
+  const n = 30
+  const positions = new Float32Array(n * 3)
+  const normals = new Float32Array(n * 3)
+  for (let i = 0; i < n; i++) {
+    positions[3 * i] = i * 2
+    normals[3 * i + 2] = 1
+  }
+  const t = Date.now()
+  const m = closeCloud({ positions, normals, count: n })
+  assert.ok(m.cell >= 58 / 20000, `cell ${m.cell}`)
+  assert.ok(Date.now() - t < 20000)
+})

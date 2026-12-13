@@ -6,6 +6,7 @@
 //   node bench/revo.mjs mesh [--port 8470] [--token <api token>] [--preset standard]
 //                            [--quality quick,fine] [--method closed,open] [--label <name>] [--no-normals] [scan ...]
 //   node bench/revo.mjs align [--label <name>] [--seed 1] [merge ...]
+//   node bench/revo.mjs oneclick [--label <name>] [--preset standard] [merge ...]
 //   node bench/revo.mjs --compare <results.json> <results.json> ...
 //
 // mesh: through a running app, as the page works. Each scan is a cleanup job
@@ -18,11 +19,24 @@
 // of K15 and Merge_05.
 //
 // align: in this process, no app. Each merge's sources (the .revox's
-// merge_depends) aligned by the app's own alignment; each scan placed, then
+// merge_depends), each project's marker list beside its scan, aligned by the
+// app's alignment by shape (its markers asked only where the shape leaves a
+// scan open, K70); each scan placed, then
 // fitted closely onto Revo Scan's merged cloud from there: how far that moved
 // it, and how much of it lies on the merge. The merge lies in the first
 // source's frame, so the first scan reads near 0 whichever scan is held
-// still; the others' figures are the alignment's error.
+// still; the others' figures are the alignment's error. That fit slides where
+// the shape lets it (a sheet's faces, a cup turned about its axis), so each scan
+// is also set against its true place (K70): Revo's merge holds each source's
+// points, so each is fitted onto it from where it stands (the first), from
+// scratch by shape and from where its markers put it, the fit laying most of it
+// within a spacing of the merge kept; found once, in
+// testdata/bench-results/revo-truth.json, so later runs are read against the same.
+//
+// oneclick (K76): the same sources as one cleanup job, as the inbox or the
+// scanner's bridge makes it (each project's marker list beside its scan),
+// cleaned unattended with the preset: aligned, merged, tidied, checked. Judged
+// as align is, with what was left out, the part kept and what it was unsure of.
 //
 // Results go to testdata/bench-results/revo-<when>-<what>-<label>.json. Run it
 // on a quiet machine: one scan at a time, each heavy (a minute or two a mesh).
@@ -34,7 +48,8 @@ import { fileURLToPath } from 'node:url'
 import { cloudToMesh } from './cloudmesh.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const REVO = path.resolve(HERE, '../../testdata/revo')
+// The scans: SCAN2CAD_REVO, else this checkout's testdata/revo, else the main checkout's (a worktree has none).
+const REVO = [process.env.SCAN2CAD_REVO, path.resolve(HERE, '../../testdata/revo'), path.resolve(HERE, '../../../../../testdata/revo')].find((d) => d && fs.existsSync(d)) ?? path.resolve(HERE, '../../testdata/revo')
 const RESULTS = path.resolve(HERE, '../../testdata/bench-results')
 /** The scans K15 measured (not seen all round, cleaned with Standard) and a merge seen all round. */
 const SCANS = ['fc8168ec', '63920be9', '823b16bf', '476792f2', 'e529f51d', '12a751e2', 'Merge_05']
@@ -188,6 +203,8 @@ async function alignBench(o) {
   const { readCloud } = await import('../src/cloud/store.js')
   const { Grid } = await import('../src/cloud/grid.js')
   const sub = (c, max = 300000) => [c.positions.subarray(0, 3 * Math.min(c.count, max)), Math.min(c.count, max)]
+  // The scan's own normals, as far as sub takes its points (K70: which way each faces).
+  const ownN = (c, max = 300000) => ({ N: c.normals ? c.normals.subarray(0, 3 * Math.min(c.count, max)) : null })
   // How far apart two poses put a scan's points: mean and largest, on an even pick.
   const apart = (S, A, B) => {
     let mx = 0
@@ -203,51 +220,152 @@ async function alignBench(o) {
     }
     return { mean: +(sum / n).toFixed(3), max: +mx.toFixed(3) }
   }
-  const run = { what: 'align', label: o.label, seed: o.seed, started: new Date().toISOString(), merges: [] }
-  const file = resultFile('align', o.label)
+  const { alignMarkers } = await import('../src/cloud/align.js')
+  const truthFile = path.join(RESULTS, 'revo-truth.json')
+  const truths = fs.existsSync(truthFile) ? JSON.parse(fs.readFileSync(truthFile, 'utf8')) : {}
+  /** Each source's true place in the merge's frame (the first source's), found once (K70). */
+  const truthOf = (md, deps, M, pm, grid, sp) => {
+    if (truths[md]) return truths[md]
+    const tdir = fs.mkdtempSync(path.join(os.tmpdir(), 'revo-truth-'))
+    try {
+      const input = path.join(tdir, 'input')
+      fs.mkdirSync(input, { recursive: true })
+      const files = deps.map((d, k) => {
+        const base = `${k + 1}-${path.basename(d, path.extname(d))}`
+        const to = path.join(input, `${base}${path.extname(d)}`)
+        fs.copyFileSync(d, to)
+        const mkf = path.join(path.dirname(path.dirname(d)), 'marker_framework.mkf')
+        if (fs.existsSync(mkf)) fs.copyFileSync(mkf, path.join(input, `${base}.mkf`))
+        return to
+      })
+      const scans = clean.importScans(tdir, files)
+      const state = { ...clean.readState(tdir), scans }
+      clean.replay(tdir, state)
+      const mk = alignMarkers(tdir, state, {}).scans
+      const C = scans.map((s) => readCloud(clean.scanFile(tdir, s.k), { only: ['positions', 'normals'] }))
+      const out = C.map((c, k) => {
+        const [P, n] = sub(c)
+        const ps = R.prepareScan(P, n, 2 * sp, { dense: 60000, ...ownN(c) })
+        const starts = [{ T: R.IDENTITY, from: 'where it stands' }]
+        if (k > 0) {
+          const v = R.voxelFor(P, n, 8000)
+          const f = R.fitSteady(R.prepareScan(P, n, v, ownN(c)), R.prepareScan(...sub(M, 600000), v, ownN(M, 600000)), { seed: 5 })
+          if (f) starts.push({ T: f.T, from: 'shape' })
+          if (mk[k]?.placed && mk[0]?.placed) starts.push({ T: R.compose(R.invert(mk[0].pose), mk[k].pose), from: 'its markers' })
+        }
+        const got = starts
+          .map((x) => {
+            const g = R.icp(ps.dense.P, ps.dense.n, x.T, pm.dense.P, pm.dense.N, grid, [4 * sp, 2 * sp, sp], { iters: 20, NP: ps.dense.N })
+            return { T: g.T, from: x.from, ...R.measure(ps.dense.P, ps.dense.n, g.T, pm.dense.P, pm.dense.N, grid, sp, 1, ps.dense.N) }
+          })
+          .sort((x, y) => y.overlap - x.overlap)
+        console.log(`  truth of scan ${k}: ${got.map((g) => `from ${g.from} ${Math.round(100 * g.overlap)} % within ${sp.toFixed(2)} mm`).join(', ')}: the first kept`)
+        return got[0].T.map((x) => +x.toFixed(9))
+      })
+      truths[md] = out
+      fs.writeFileSync(truthFile, JSON.stringify(truths, null, 2) + '\n')
+      return out
+    } finally {
+      fs.rmSync(tdir, { recursive: true, force: true })
+    }
+  }
+  const what = o.what === 'oneclick' ? 'oneclick' : 'align'
+  const run = { what, label: o.label, seed: o.seed, preset: what === 'oneclick' ? o.preset : undefined, started: new Date().toISOString(), merges: [] }
+  const file = resultFile(what, o.label)
   const merges = fs.readdirSync(REVO).filter((d) => /Merge_/.test(d) && (!o.names.length || o.names.some((p) => d.startsWith(p) || d.includes(p))))
   for (const md of merges) {
     const revox = fs.readdirSync(path.join(REVO, md)).find((f) => f.endsWith('.revox'))
     const deps = JSON.parse(fs.readFileSync(path.join(REVO, md, revox), 'utf8')).point_clouds[0].merge_depends.map((x) => cloudOf(project(x.path.replace(/\\/g, '/').split('/').at(-2).slice(0, 8))))
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'revo-align-'))
     try {
-      const scans = clean.importScans(dir, deps)
-      const state = { ...clean.readState(dir), scans }
-      clean.replay(dir, state)
-      const S = scans.map((s) => readCloud(clean.scanFile(dir, s.k), { only: ['positions'] }))
-      const t0 = Date.now()
+      let scans
       let res
-      try {
-        res = alignAuto(dir, state, { log: () => {}, seed: o.seed })
-      } catch (e) {
-        res = { error: e.message, scans: [] }
+      let oneclick = null
+      const t0 = Date.now()
+      if (what === 'oneclick') {
+        // One job: the sources in its input, named in their order, each project's marker list beside its scan.
+        const input = path.join(dir, 'input')
+        fs.mkdirSync(input, { recursive: true })
+        fs.mkdirSync(path.join(dir, 'out'))
+        deps.forEach((d, k) => {
+          const base = `${k + 1}-${path.basename(d, path.extname(d))}`
+          fs.copyFileSync(d, path.join(input, `${base}${path.extname(d)}`))
+          const mkf = path.join(path.dirname(path.dirname(d)), 'marker_framework.mkf')
+          if (fs.existsSync(mkf)) fs.copyFileSync(mkf, path.join(input, `${base}.mkf`))
+        })
+        const { runClean } = await import('../src/cloud/cleanjobs.js')
+        const { BUILT_IN } = await import('../src/cloud/cleanpresets.js')
+        const preset = { ...BUILT_IN.find((p) => p.id === o.preset), mesh: false }
+        const lines = []
+        try {
+          await runClean({ dir, name: md, cleanPreset: preset }, { log: (l) => lines.push(l), stage: () => {} })
+        } catch (e) {
+          lines.push(`Failed: ${e.message}`)
+        }
+        const st = clean.readState(dir)
+        scans = st.scans
+        const left = new Set(st.steps.filter((x) => x.enabled && x.op === 'delete' && x.params?.selection?.kind === 'scan').map((x) => x.params.selection.scan))
+        res = { scans: scans.map((x) => ({ k: x.k, placed: !left.has(x.k), fixed: false, pose: x.pose, why: left.has(x.k) ? 'left out' : null })) }
+        oneclick = { played: st.preset?.played ?? false, aligned: st.preset?.aligned ?? null, partKept: st.preset?.partKept ?? null, unsure: st.preset?.unsure ?? [], kept: st.current?.count ?? null, steps: st.steps.filter((x) => x.enabled).map((x) => x.op), log: lines.filter((l) => /^(Aligned|By their marker|Unsure|Tried again|Several scans|Failed)/.test(l) || /left out$/.test(l)) }
+      } else {
+        // Each project's marker list beside its scan, as a Revo project comes in (K70: the markers settle what the
+        // shape leaves open).
+        const input = path.join(dir, 'input')
+        fs.mkdirSync(input, { recursive: true })
+        const files = deps.map((d, k) => {
+          const base = `${k + 1}-${path.basename(d, path.extname(d))}`
+          const to = path.join(input, `${base}${path.extname(d)}`)
+          fs.copyFileSync(d, to)
+          const mkf = path.join(path.dirname(path.dirname(d)), 'marker_framework.mkf')
+          if (fs.existsSync(mkf)) fs.copyFileSync(mkf, path.join(input, `${base}.mkf`))
+          return to
+        })
+        scans = clean.importScans(dir, files)
+        const state = { ...clean.readState(dir), scans }
+        clean.replay(dir, state)
+        try {
+          res = alignAuto(dir, state, { log: () => {}, seed: o.seed })
+        } catch (e) {
+          res = { error: e.message, scans: [] }
+        }
       }
+      const S = scans.map((s) => readCloud(clean.scanFile(dir, s.k), { only: ['positions', 'normals'] }))
       const seconds = +((Date.now() - t0) / 1000).toFixed(1)
       // Revo Scan's merged cloud, in the first source's frame: each scan put there by the app's poses, then fitted.
       const [ms] = clean.importScans(path.join(dir, 'merge'), [path.join(REVO, md, 'pointclouds/pc_merge.ply')])
-      const M = readCloud(clean.scanFile(path.join(dir, 'merge'), 0), { only: ['positions'] })
+      const M = readCloud(clean.scanFile(path.join(dir, 'merge'), 0), { only: ['positions', 'normals'] })
       const sp = Math.max(ms.spacing, ...scans.map((s) => s.spacing))
-      const pm = R.prepareScan(...sub(M, 600000), 2 * sp, { dense: 300000 })
+      const pm = R.prepareScan(...sub(M, 600000), 2 * sp, { dense: 300000, ...ownN(M, 600000) })
       const grid = new Grid(pm.dense.P, pm.dense.n, 4 * sp)
       const p0 = res.scans.find((x) => x.k === 0)
       const pose0 = p0 && (p0.placed ? p0.pose : p0.doubt?.pose)
+      const truth = truthOf(md, deps, M, pm, grid, sp)
       const judged = res.scans.map((s) => {
-        const out = { k: s.k, source: path.relative(REVO, deps[s.k]), placed: s.placed, fixed: s.fixed ?? false, overlap: s.overlap ?? null, rms: s.rms ?? null, why: s.why ?? null }
+        const out = { k: s.k, source: path.relative(REVO, deps[s.k]), placed: s.placed, fixed: s.fixed ?? false, overlap: s.overlap ?? null, rms: s.rms ?? null, why: s.why ?? null, byMarkers: s.byMarkers ?? 0 }
         if (s.doubt) out.offered = { overlap: s.doubt.overlap, rms: s.doubt.rms }
         const pose = s.placed ? s.pose : s.doubt?.pose
         if (!pose || !pose0) return out
         const rel = R.compose(R.invert(pose0), pose)
-        const ps = R.prepareScan(...sub(S[s.k]), 2 * sp, { dense: 60000 })
+        const ps = R.prepareScan(...sub(S[s.k]), 2 * sp, { dense: 60000, ...ownN(S[s.k]) })
         const before = R.measure(ps.dense.P, ps.dense.n, rel, pm.dense.P, pm.dense.N, grid, 2 * sp)
-        const f = R.icp(ps.dense.P, ps.dense.n, rel, pm.dense.P, pm.dense.N, grid, [8 * sp, 4 * sp, 2 * sp, sp], { iters: 20 })
+        // Each point matched with one facing its way: a thin wall's two faces both in the merge, the scan is not fitted
+        // onto the wrong one (K70).
+        const f = R.icp(ps.dense.P, ps.dense.n, rel, pm.dense.P, pm.dense.N, grid, [8 * sp, 4 * sp, 2 * sp, sp], { iters: 20, NP: ps.dense.N })
         const after = R.measure(ps.dense.P, ps.dense.n, f.T, pm.dense.P, pm.dense.N, grid, 2 * sp)
         out.onMerge = { before: +before.overlap.toFixed(3), after: +after.overlap.toFixed(3), rms: +after.rms.toFixed(3), moved: apart(S[s.k], rel, f.T) }
+        // From its true place (K70), the first scan's error taken out as the merge's frame is the first's.
+        const t = R.compose(R.invert(truth[0]), truth[s.k])
+        out.fromTruth = { ...apart(S[s.k], t, rel), turn: +R.turnOf(R.compose(R.invert(t), rel)).toFixed(3) }
         return out
       })
-      const rec = { merge: md, points: S.map((c) => c.count), spacing: res.spacing ?? null, seconds, error: res.error ?? null, scans: judged }
+      const rec = { merge: md, points: S.map((c) => c.count), spacing: res.spacing ?? null, seconds, error: res.error ?? null, scans: judged, ...(oneclick ? { oneclick } : {}) }
       run.merges.push(rec)
       console.log(`${md}: ${seconds} s${rec.error ? `, ${rec.error}` : ''}`)
-      for (const s of judged) console.log(`  scan ${s.k}: ${s.fixed ? 'held still' : s.placed ? 'placed' : s.offered ? 'offered' : `not placed (${s.why})`}${s.onMerge ? `, ${s.onMerge.moved.mean} mm from Revo's merge (${s.onMerge.moved.max} at worst), ${Math.round(100 * s.onMerge.after)} % on it` : ''}`)
+      if (oneclick) {
+        console.log(`  ${oneclick.played ? 'played' : 'not played'}, ${oneclick.aligned ? `${oneclick.aligned.placed} of ${scans.length} placed (${oneclick.aligned.byMarkers} by markers)` : 'not aligned'}, the part ${oneclick.partKept === null ? '–' : (100 * oneclick.partKept).toFixed(2) + ' %'} kept, steps ${oneclick.steps.join(' ')}`)
+        for (const l of oneclick.log) console.log(`  | ${l}`)
+      }
+      for (const s of judged) console.log(`  scan ${s.k}: ${s.fixed ? 'held still' : s.placed ? `placed${s.byMarkers ? ` by ${s.byMarkers} markers` : ''}` : s.offered ? `offered (${s.why})` : `not placed (${s.why})`}${s.onMerge ? `, ${s.onMerge.moved.mean} mm from Revo's merge (${s.onMerge.moved.max} at worst), ${Math.round(100 * s.onMerge.after)} % on it; ${s.fromTruth.mean} mm from its true place (${s.fromTruth.max} at worst), turned ${s.fromTruth.turn}°` : ''}`)
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
     }
@@ -324,9 +442,9 @@ else {
     process.exit(2)
   }
   if (o.what === 'mesh') await meshBench(o)
-  else if (o.what === 'align') await alignBench(o)
+  else if (o.what === 'align' || o.what === 'oneclick') await alignBench(o)
   else {
-    console.error('Say what to run: mesh or align (or --compare). See the top of bench/revo.mjs.')
+    console.error('Say what to run: mesh, align or oneclick (or --compare). See the top of bench/revo.mjs.')
     process.exit(2)
   }
 }

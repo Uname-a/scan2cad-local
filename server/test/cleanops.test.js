@@ -11,7 +11,7 @@ import path from 'node:path'
 import { LABEL, blockScene, moved, poseOf, rawCloud, writeCloudPly } from '../bench/rawclouds.js'
 import { box, cyl, diff, rng, union } from '../bench/shapes.js'
 import { Grid, spacingOf } from '../src/cloud/grid.js'
-import { overlapMask, simplifyMask, smoothPoints, strayPoints } from '../src/cloud/filters.js'
+import { overlapMask, simplifyMask, smoothPoints, strandPoints, strayPoints } from '../src/cloud/filters.js'
 import { BLOCK_MAX, baseMask, components, farMask, findBase, isolationMask, scorePieces } from '../src/cloud/clusters.js'
 import { REVO_FILL, findDots, takeDots } from '../src/cloud/dots.js'
 import { markersPlaced, writeMarkerFile } from '../src/cloud/markerfile.js'
@@ -121,6 +121,84 @@ test('stray points: the specks go first, and light takes almost nothing of the p
   assert.ok(light.part[0] / light.part[1] < 0.005, `light part ${light.part}`)
   // A speck of a few dozen points close together reads dense to itself: isolation is what takes those. Stronger takes more.
   assert.ok(strong.speck[0] > light.speck[0] && strong.speck[0] / strong.speck[1] > 5 * (strong.part[0] / strong.part[1]), `strong speck ${strong.speck}, part ${strong.part}`)
+})
+
+test('stray points: a scan’s open edge is not taken; a lone point off it and a speck are (K74)', () => {
+  // A sheet 20 × 10 mm, points 0.5 mm apart a little jittered: its rim is an open edge, neighbours on one side.
+  const r = rng(3)
+  const P = []
+  for (let y = 0; y <= 10; y += 0.5) for (let x = 0; x <= 20; x += 0.5) P.push(x + (r() - 0.5) * 0.1, y + (r() - 0.5) * 0.1, (r() - 0.5) * 0.02)
+  const sheet = P.length / 3
+  // A lone point 1.2 mm over it, and a speck: a ball of six points 3 mm over it.
+  P.push(10, 5, 1.2)
+  for (let k = 0; k < 6; k++) P.push(5 + (r() - 0.5) * 0.6, 5 + (r() - 0.5) * 0.6, 3 + (r() - 0.5) * 0.6)
+  const c = { positions: Float32Array.from(P), count: P.length / 3 }
+  const was = strayPoints(c, { sigma: 1.5, edges: false })
+  const now = strayPoints(c, { sigma: 1.5 })
+  let rimWas = 0
+  let rimNow = 0
+  for (let i = 0; i < sheet; i++) {
+    rimWas += was.mask[i]
+    rimNow += now.mask[i]
+  }
+  assert.ok(rimWas > 10, `the rim taken without the rule: ${rimWas}`)
+  assert.equal(rimNow, 0)
+  assert.equal(now.edges, rimWas)
+  for (let i = sheet; i < c.count; i++) assert.equal(now.mask[i], 1, `point ${i - sheet} off the sheet kept`)
+  // The strands rule (hair) reads the rim as the surface's edge too.
+  const hair = strayPoints(c, { sigma: 1.5, hair: true })
+  let rimHair = 0
+  for (let i = 0; i < sheet; i++) rimHair += hair.mask[i]
+  assert.equal(rimHair, 0)
+  assert.equal(hair.strands, 0)
+})
+
+test('stray points with hair: the strands smeared off an open edge go, nothing of the part or its open foot (K6)', () => {
+  // The plate seen from above, its foot an open edge, strands smeared down off it in the walls' plane, as Revo
+  // Scan's fused clouds have them (59c08636): the stray test alone takes the sparse ends and leaves the rest.
+  const c = rawCloud(plate, { spacing: 0.25, seed: 4, table: null, hair: { gap: [0.8, 1.6], length: [3, 12] } })
+  const foot = (mask) => {
+    let k = 0
+    for (let i = 0; i < c.count; i++) if (c.labels[i] === LABEL.part && c.positions[3 * i + 2] < c.truth.bottomZ + 1) k += mask[i]
+    return k
+  }
+  const was = strayPoints(c, { sigma: 1.5 })
+  const now = strayPoints(c, { sigma: 1.5, hair: true })
+  const tw = tally(c, was.mask)
+  const tn = tally(c, now.mask)
+  assert.equal(tn.part[0], 0, `part ${tn.part}`)
+  assert.equal(foot(now.mask), 0)
+  assert.ok(tn.hair[0] / tn.hair[1] > 0.7 && tn.hair[0] - tw.hair[0] > 0.1 * tn.hair[1], `strands ${tw.hair} → ${tn.hair}`)
+  assert.equal(now.strands, tn.hair[0] - tw.hair[0])
+  // By itself: about half the strands (the rest within 8 spacings of the wall, or in pieces too short), none of the part.
+  const s = strandPoints(c)
+  const ts = tally(c, s.mask)
+  assert.equal(ts.part[0], 0)
+  assert.ok(ts.hair[0] / ts.hair[1] > 0.4, `strands alone ${ts.hair}`)
+  // As a step: a choice of its own, off unless asked, said in what it did.
+  assert.equal(checkStep('strays', { strength: 'strong' }).hair, false)
+  const step = OPS.strays.apply(c, checkStep('strays', { strength: 'strong', hair: true }))
+  assert.equal(step.did.strands, now.strands)
+})
+
+test('stray points with hair: a surface scanned sparser than the rest, a hole through it, is not hair (K6)', () => {
+  // A sheet 0.25 mm apart, beside it the same sheet up to 2.5 times sparser (a coarser pass merged in), a round hole
+  // through both, the sparse side's far edge ragged: as sparse as a fringe and as far from the dense, but 2-D.
+  for (const sparse of [1.6, 2, 2.5]) {
+    const r = rng(1)
+    const P = []
+    const keep = (x, y) => Math.hypot(x - 20, y - 15) > 5 && !(x > 36 && r() < 0.3)
+    const add = (x, y) => {
+      const px = x + (r() - 0.5) * 0.1
+      const py = y + (r() - 0.5) * 0.1
+      if (keep(px, py)) P.push(px, py, (r() - 0.5) * 0.02)
+    }
+    for (let y = 0; y <= 30; y += 0.25) for (let x = 0; x <= 20; x += 0.25) add(x, y)
+    const d = 0.25 * sparse
+    for (let y = 0; y <= 30; y += d) for (let x = 20 + d; x <= 40; x += d * (0.6 + r() * 0.8)) add(x, y)
+    const c = { positions: Float32Array.from(P), count: P.length / 3 }
+    assert.equal(strandPoints(c).count, 0, `${sparse} times sparser`)
+  }
 })
 
 test('smoothing moves no point past its limit, and brings a noisy face toward its plane', () => {
@@ -305,6 +383,26 @@ function patches(at, { w = 14, spacing = 0.5, label = LABEL.block, seed = 5, axe
   }
   return { positions: Float32Array.from(P), labels: new Int32Array(P.length / 3).fill(label), count: P.length / 3 }
 }
+
+test('a table apart from the part, no base found for it, is not taken for the part (K75)', () => {
+  // A part 2 mm over a table larger than it, and past the table's edge, below it, something else (its far side, a
+  // wall): with things on both sides the base finder refuses the table, and by size the table was the part.
+  const part = moved(rawCloud(box([0, 0, 0], [30, 20, 10]), { spacing: 0.5, seed: 21, table: null }), poseOf([0, 0, 0], [45, 50, 2]))
+  const r = rng(22)
+  const P = Array.from(part.positions.subarray(0, 3 * part.count))
+  for (let y = 0; y <= 120; y += 0.5) for (let x = 0; x <= 120; x += 0.5) P.push(x + (r() - 0.5) * 0.1, y + (r() - 0.5) * 0.1, (r() - 0.5) * 0.04)
+  for (let y = 0; y <= 40; y += 0.5) for (let x = 140; x <= 180; x += 0.5) P.push(x, y, -20 + (r() - 0.5) * 0.04)
+  const c = { positions: Float32Array.from(P), count: P.length / 3 }
+  assert.equal(findBase(c), null)
+  const s = scorePieces(c)
+  assert.equal(s.pieces[0].kind, 'part')
+  assert.ok(Math.abs(s.pieces[0].count - part.count) < 0.01 * part.count, `the part ${s.pieces[0].count} of ${part.count}`)
+  const table = s.pieces.find((p) => p.kind === 'base')
+  assert.ok(table?.apart && table.count > 50000)
+  assert.ok(s.tableApart.normal[2] > 0.99, JSON.stringify(s.tableApart))
+  // A plate with a boss on its face is one piece: its face is not a table.
+  assert.equal(scorePieces(rawCloud(union(box([0, 0, 0], [80, 80, 3]), cyl('z', [40, 40, 0], 6, 0, 12)), { spacing: 0.5, seed: 23, table: null })).tableApart, undefined)
+})
 
 test('the marker mat: in pieces in a plane of its own, taken; a plate’s own pieces in its plane, kept; blocks on a tilted base', () => {
   const part = rawCloud(cyl('z', [0, 0, 0], 20, 0, 30), { spacing: 0.5, seed: 6, table: null })

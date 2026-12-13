@@ -15,6 +15,7 @@
 // thread never imports them through here, so scancheck.js can call in
 // without a cycle.
 
+import fs from 'node:fs'
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
 
 const cancelled = () => Object.assign(new Error('Cancelled'), { code: 'cancelled' })
@@ -113,6 +114,46 @@ export async function openScanApart(file, { signal } = {}) {
       thread: () => w.call('thread'),
       close: () => w.close(),
     }
+  } catch (err) {
+    w.close()
+    throw err
+  }
+}
+
+/** Whether a file is a PLY whose points keep how sure each is (a cloud fused from a scanner's frames): its header alone read. */
+export function keepsSureness(file) {
+  if (!file || !/\.ply$/i.test(file)) return false
+  let fd
+  try {
+    fd = fs.openSync(file, 'r')
+    const head = Buffer.alloc(4096)
+    const got = fs.readSync(fd, head, 0, head.length, 0)
+    const text = head.subarray(0, got).toString('latin1')
+    const end = text.indexOf('end_header')
+    const props = text.slice(0, end)
+    return end > 0 && /\nproperty \w+ scatter\r?\n/.test(props) && /\nproperty \w+ frames\r?\n/.test(props)
+  } catch {
+    return false
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd)
+  }
+}
+
+/**
+ * A fused cloud's sureness (sureness.js, CAPTURE.md Y20), read once in a worker: null where the file keeps none, else
+ * surenessOf's { points, onePct, checked, medianMm, p95Mm } with places(limitMm) (unsurePlaces) and close. Close it
+ * when done.
+ */
+export async function openSurenessApart(file, { signal } = {}) {
+  if (!keepsSureness(file)) return null
+  const w = new Apart({ signal })
+  try {
+    const sum = await w.call('sureOpen', { file })
+    if (!sum) {
+      w.close()
+      return null
+    }
+    return { ...sum, places: (limitMm) => w.call('surePlaces', { limitMm }), close: () => w.close() }
   } catch (err) {
     w.close()
     throw err
@@ -251,6 +292,15 @@ const WORK = {
   },
   async thread() {
     return (await import('node:worker_threads')).threadId
+  },
+  async sureOpen(st, { file }) {
+    const [{ readPointCloud }, { surenessOf }] = await Promise.all([import('./pointcloud.js'), import('./sureness.js')])
+    const c = readPointCloud(file)
+    st.sure = c.scatter && c.frames ? { count: c.count, positions: c.positions, frames: c.frames, scatter: c.scatter } : null
+    return surenessOf(st.sure)
+  },
+  async surePlaces(st, { limitMm }) {
+    return st.sure ? (await import('./sureness.js')).unsurePlaces(st.sure, limitMm) : null
   },
   async doubledSkins(st, { file, opts }) {
     const { doubledSkins, readCloudPly } = await import('./scancheck.js')

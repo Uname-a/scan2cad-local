@@ -14,6 +14,7 @@ import { BASE_REACH, ISOLATE_RATE, RUN_PRESET, cleanForRun, describeCleaned } fr
 import { scanTriangles } from '../src/scanfile.js'
 import { madeByRun } from '../src/pipeline.js'
 import { DEFAULTS } from '../src/settings.js'
+import { JobStore } from '../src/jobs.js'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scan2cad-beforerun-'))
 const plate = diff(box([0, 0, 0], [60, 40, 8]), cyl('z', [20, 20, 0], 4, -1, 9))
@@ -201,6 +202,14 @@ test('off unless chosen, and the copies a run made are not taken for scans', () 
   assert.equal(madeByRun('s2c-cleaned-plate.ply'), true)
   assert.equal(madeByRun('s2c-calibrated-plate.stl'), true)
   assert.equal(madeByRun('plate.ply'), false)
+})
+
+test('a scan taken whole from a scanner is cleaned first, a cleanup never; told to the run', () => {
+  const dir = path.join(tmp, 'jobs')
+  const store = new JobStore({ dir, engine: null, settings: { get: () => ({}) }, runners: { run: async () => ({}), edit: async () => ({}) } })
+  assert.equal(store.create({ name: 'a', purpose: 'cad', cleanFirst: true }).cleanFirst, true)
+  assert.equal(store.create({ name: 'b', purpose: 'clean', cleanFirst: true }).cleanFirst, undefined)
+  assert.equal(store.create({ name: 'c', purpose: 'cad' }).cleanFirst, undefined)
 })
 
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }))

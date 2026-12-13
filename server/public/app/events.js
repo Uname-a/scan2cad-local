@@ -8,6 +8,8 @@ import { onLocalProgress } from './localmodels.js'
 import { addLogLine } from './log.js'
 import { renderJobs } from './parts.js'
 import { renderQueue } from './queue.js'
+import { onButton, onLive } from './scannerlive.js'
+import { loadScans, onFusing, onScanLanded } from './scanners.js'
 import { renderSteps } from './run.js'
 import { showEngine } from './updates.js'
 
@@ -71,6 +73,11 @@ export function connect() {
     else if (msg.type === 'local-progress') onLocalProgress(msg)
     else if (msg.type === 'engine-log' && /connected|closed|exited/i.test(msg.line)) refresh()
     else if (msg.type === 'engine-update') showEngine(msg.state)
+    else if (msg.type === 'scan-landed') onScanLanded(msg)
+    else if (msg.type === 'scanner-waiting') loadScans()
+    else if (msg.type === 'scan-fusing') onFusing(msg)
+    else if (msg.type === 'scanner-live') onLive(msg)
+    else if (msg.type === 'scanner-button') onButton(msg)
   }
   es.onerror = async () => {
     es.close()

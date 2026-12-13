@@ -10,8 +10,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { MESH_OPS, checkMeshStep } from '../src/cloud/meshops.js'
 import { addStep, meshSettings, readState, redo, saveList, undo, useList, writeState } from '../src/cloud/clean.js'
-import { writeCloudAs, writeMeshAs, indexedMesh } from '../src/cloud/files.js'
-import { buildMesh, lostWords, madeUpFile, startEngine } from '../src/cloud/meshing.js'
+import { writeCloudAs, writeMeshAs, indexedMesh, stlMeasures } from '../src/cloud/files.js'
+import { buildMesh, lostWords, madeUpFile, notASurface, startEngine } from '../src/cloud/meshing.js'
 import { CleanJobs, runClean } from '../src/cloud/cleanjobs.js'
 import { readPointCloud } from '../src/pointcloud.js'
 import { rawCloud, writeCloudPly } from '../bench/rawclouds.js'
@@ -50,7 +50,9 @@ function fakeEngine({ triangles = 1000, rims = [], doctor = null } = {}) {
 }
 
 test('mesh steps: their numbers checked, every size given to the engine', async () => {
-  assert.deepEqual(checkMeshStep('fillHoles', {}), { size: 8, patch: 'tangent', holes: null, at: null, kind: null, bores: false, note: null })
+  assert.deepEqual(checkMeshStep('fillHoles', {}), { size: 8, perimeter: null, patch: 'tangent', holes: null, at: null, kind: null, bores: false, note: null })
+  assert.equal(checkMeshStep('fillHoles', { perimeter: 30 }).size, null)
+  assert.throws(() => checkMeshStep('fillHoles', { perimeter: 30, holes: [1] }), /one of them/)
   assert.throws(() => checkMeshStep('fillHoles', { holes: [1], at: [0, 0, 0] }), /not both/)
   assert.throws(() => checkMeshStep('fillHoles', { patch: 'wavy' }), /tangent/)
   assert.throws(() => checkMeshStep('repair', { kinds: ['everything'] }), /Kinds/)
@@ -132,6 +134,15 @@ test('the cloud written as XYZ, ASC, PTS and PCD, each read back the same by the
   assert.deepEqual(w.slice(3).map((x) => Math.round(x * 255)), [...c.colors.subarray(3 * 77, 3 * 77 + 3)])
 })
 
+test('a mesh’s area, the volume it closes and its box, from its STL (CLEANUP.md K73)', () => {
+  const f = path.join(tmp, 'cube-measures.stl')
+  cubeStl(f)
+  const m = stlMeasures(f)
+  assert.ok(Math.abs(m.area - 600) < 1e-6, `${m.area}`)
+  assert.ok(Math.abs(m.volume - 1000) < 1e-6, `${m.volume}`)
+  assert.deepEqual(m.box, { min: [0, 0, 0], max: [10, 10, 10], size: [10, 10, 10] })
+})
+
 test('the mesh written as OBJ, PLY and GLB from its STL: corners joined, the same triangles', () => {
   const stl = path.join(tmp, 'cube.stl')
   cubeStl(stl)
@@ -181,6 +192,9 @@ test('a mesh built on the engine: made open by the normals, its steps played in 
   assert.deepEqual(r.current.doctor, { faults: 3, kinds: { nonManifoldEdges: 3 } })
   assert.deepEqual(r.current.files, ['block_clean_mesh.stl', 'block_clean_mesh.obj', 'block_clean_mesh.3mf'])
   for (const f of r.current.files) assert.ok(fs.existsSync(path.join(dir, 'out', f)), f)
+  // Its area and box, and no volume: it is open (CLEANUP.md K73).
+  assert.ok(r.current.area > 0 && r.current.box.size.every((v) => v > 0), JSON.stringify(r.current.box))
+  assert.equal(r.current.volume, null)
   // Asked again with only its steps changed: the mesh from the cloud kept, not made again.
   const again = await buildMesh({ dir, name: 'block', mesh: { ...s.mesh, raw: r.raw, steps: [] }, engine: fakeEngine(), settings: { spacing: 0.6 } })
   assert.equal(again.raw.made, false)
@@ -208,6 +222,10 @@ test('a closed mesh of a part seen all round: the surface its normals close, men
   assert.equal(typeof r.current.drawnAcross, 'number')
   assert.equal(r.current.drawnAcross, Number(/(\d+) mm²/.exec(r.raw.how)[1]))
   assert.equal(r.raw.drawnAcross, r.current.drawnAcross)
+  // Closed: its area, volume and box, near the block's 1,020 mm², 1,800 mm³ and 20 × 15 × 6 (its edges rounded).
+  assert.ok(Math.abs(r.current.area - 1020) < 60, `area ${r.current.area}`)
+  assert.ok(Math.abs(r.current.volume - 1800) < 120, `volume ${r.current.volume}`)
+  assert.ok(r.current.box.size.every((v, a) => Math.abs(v - [20, 15, 6][a]) < 1), JSON.stringify(r.current.box))
   // The made-up triangles marked, a byte each, beside the mesh (CLEANUP.md K48).
   assert.ok(r.current.madeUp && r.current.madeUp.share >= 0 && r.current.madeUp.share <= 1)
   assert.ok(fs.statSync(madeUpFile(dir)).size > 0)
@@ -284,7 +302,7 @@ test('a job: the mesh asked for in one click gets the app’s steps and goes in 
   assert.equal(v.mesh.steps.length, 0)
 })
 
-test('Model this part: a new part for CAD from the cleaned points (the mesh stale), started in the queue', async () => {
+test('Send to Scan to CAD (K79): a new part from the mesh, started in the queue; none while the mesh is stale or not made', async () => {
   const dir = path.join(tmp, 'job')
   const made = path.join(tmp, 'made')
   const jobs = {
@@ -300,12 +318,27 @@ test('Model this part: a new part for CAD from the cleaned points (the mesh stal
     start: (id) => ({ id, status: 'queued' }),
     summary: (j) => j,
   }
-  const v = await new CleanJobs(jobs).modelIt('j')
+  const clean = new CleanJobs(jobs)
+  const s = readState(dir)
+  const meshed = { triangles: 10, files: ['block_clean_mesh.stl', 'block_clean_mesh.ply'] }
+  fs.writeFileSync(path.join(dir, 'out', 'block_clean_mesh.stl'), 'solid m endsolid m')
+  // A mesh the points have changed since (a cloud step after it): refused, the cleaned points not sent in its place.
+  writeState(dir, { ...s, mesh: { ...s.mesh, stale: true, current: meshed } })
+  await assert.rejects(clean.modelIt('j'), (e) => e.status === 409 && /make it again/.test(e.message))
+  assert.equal(jobs.spec, undefined)
+  // No mesh made: refused too.
+  writeState(dir, { ...s, mesh: { ...s.mesh, stale: false, current: null } })
+  await assert.rejects(clean.modelIt('j'), (e) => e.status === 409 && /Make the mesh first/.test(e.message))
+  // Made and of the points as they are: its STL goes, for what Scan to CAD had chosen; checking is not offered.
+  writeState(dir, { ...s, mesh: { ...s.mesh, stale: false, current: meshed } })
+  const v = await clean.modelIt('j', { purpose: 'print' })
   assert.deepEqual(v, { id: 'n', status: 'queued' })
-  assert.equal(jobs.spec.purpose, 'cad')
+  assert.equal(jobs.spec.purpose, 'print')
   assert.equal(jobs.spec.tolerance, 0.1)
-  // The mesh above is stale (a cloud step since), so the cleaned points go.
-  assert.deepEqual(fs.readdirSync(path.join(made, 'input')), ['block_clean.ply'])
+  assert.equal(jobs.spec.source, 'cleanup')
+  assert.deepEqual(fs.readdirSync(path.join(made, 'input')), ['block_clean_mesh.stl'])
+  await clean.modelIt('j', { purpose: 'inspect' })
+  assert.equal(jobs.spec.purpose, 'cad')
 })
 
 test('the engine started a second time when the first start fails; not for consent or a cancel', async () => {
@@ -343,4 +376,71 @@ test('what a large part loses, said in the mesh note (K51)', () => {
   assert.equal(lostWords({ points: 300000, read: 300000 }, { cell: 0.3, spacing: 0.2 }), '')
   assert.equal(lostWords({ points: 2090512, read: 14627543 }, null), '; made from 2,090,512 of its 14,627,543 points')
   assert.equal(lostWords({ points: 2090512, read: 14627543 }, { cell: 0.3412, spacing: 0.15 }), '; made from 2,090,512 of its 14,627,543 points, on a 0.34 mm grid for points 0.15 mm apart')
+})
+
+test('the makers’ choices (K71): half-closed shuts the small holes and leaves the large; spikes off first; a most triangles', async () => {
+  const dir = path.join(tmp, 'half')
+  fs.mkdirSync(path.join(dir, 'input'), { recursive: true })
+  fs.mkdirSync(path.join(dir, 'out'), { recursive: true })
+  writeCloudPly(path.join(dir, 'input', 'block.ply'), rawCloud(box([0, 0, 0], [20, 15, 6]), { spacing: 0.6, seed: 3, table: null }))
+  await runClean({ dir, name: 'block' }, { log: () => {}, stage: () => {} })
+  let s = readState(dir)
+  assert.throws(() => meshSettings(s, { triangles: 10 }), /Most triangles/)
+  assert.throws(() => meshSettings(s, { holes: 0 }), /round under/)
+  assert.throws(() => meshSettings(s, { spikes: 'yes' }), /Spikes/)
+  s = meshSettings(s, { method: 'half', holes: 40, triangles: 2000, spikes: true, wanted: true })
+  writeState(dir, s)
+  // Two holes on the top face: one 20 mm round (shut), one 70 mm (left).
+  const rims = [{ number: 1, across: 6, perimeter: 20, centre: [5, 5, 6], fill: true }, { number: 2, across: 22, perimeter: 70, centre: [14, 9, 6], fill: false }]
+  const engine = fakeEngine({ triangles: 4000, rims })
+  const lines = []
+  const r = await buildMesh({ dir, name: 'block', mesh: s.mesh, engine, settings: { spacing: 0.6, holeSize: 8 }, log: (l) => lines.push(l) })
+  assert.match(r.raw.how, /open where it was not scanned/, 'made as open')
+  // The engine opened the mesh with its spikes off.
+  assert.match(engine.calls.find((c) => c[0] === 'scan_open')[1].path, /mesh-despiked.stl$/)
+  assert.equal(typeof r.current.spikes.moved, 'number')
+  const fills = engine.calls.filter((c) => c[0] === 'mesh_fill_holes')
+  assert.deepEqual(fills.map((c) => c[1].holes), [[1]], lines.join(String.fromCharCode(10)))
+  assert.deepEqual(r.current.half, { perimeter: 40, filled: null, keptOpen: 0 })
+  // At most 2,000 triangles of the 4,000 made: reduced to that.
+  assert.equal(engine.calls.find((c) => c[0] === 'mesh_reduce')[1].maxTriangles, 2000)
+  assert.equal(r.current.shaped.most, 2000)
+  // Half-closed made from the open mesh kept: asked again open, not made again.
+  const open = await buildMesh({ dir, name: 'block', mesh: { ...s.mesh, method: 'open', spikes: false, triangles: null, raw: r.raw }, engine: fakeEngine(), settings: { spacing: 0.6 } })
+  assert.equal(open.raw.made, false)
+})
+
+test('even triangles (K72): the mesh as made made again before the engine opens it, the size asked not reduced to again', async () => {
+  const dir = path.join(tmp, 'even')
+  fs.mkdirSync(path.join(dir, 'input'), { recursive: true })
+  fs.mkdirSync(path.join(dir, 'out'), { recursive: true })
+  writeCloudPly(path.join(dir, 'input', 'block.ply'), rawCloud(box([0, 0, 0], [20, 15, 6]), { spacing: 0.6, seed: 3, table: null }))
+  await runClean({ dir, name: 'block' }, { log: () => {}, stage: () => {} })
+  let s = readState(dir)
+  assert.throws(() => meshSettings(s, { even: 'yes' }), /Even triangles/)
+  s = meshSettings(s, { even: true, size: 1.5, wanted: true })
+  assert.equal(s.mesh.even, true)
+  const engine = fakeEngine({ triangles: 4000 })
+  const lines = []
+  const r = await buildMesh({ dir, name: 'block', mesh: s.mesh, engine, settings: { spacing: 0.6, holeSize: 8 }, log: (l) => lines.push(l) })
+  // The last opened: the mesh made even (the first, the closed mesh as made, read for its faults and mended).
+  assert.match(engine.calls.findLast((c) => c[0] === 'scan_open')[1].path, /mesh-even.stl$/)
+  assert.equal(r.current.even.size, 1.5)
+  assert.equal(r.current.even.adaptive, true)
+  assert.ok(r.current.even.to > 0 && r.current.even.deviation.max >= 0)
+  assert.ok(lines.some((l) => /^Even triangles about 1.5 mm/.test(l)), lines.join(String.fromCharCode(10)))
+  // The size made the triangles: not reduced to it again.
+  assert.equal(engine.calls.find((c) => c[0] === 'mesh_reduce'), undefined)
+})
+
+test('a cloud with no surface is refused before it is meshed, in words (K77)', () => {
+  const size = (x, y, z) => ({ size: [x, y, z] })
+  assert.equal(notASurface({ points: 32952, bounds: size(40, 30, 20) }), null)
+  // A flat sheet is a surface.
+  assert.equal(notASurface({ points: 5000, bounds: size(40, 30, 0) }), null)
+  assert.match(notASurface({ points: 3000, bounds: size(59.98, 0, 0) }), /lie along a line 60\.0 mm long/)
+  assert.match(notASurface({ points: 3000, bounds: size(0, 0.01, 50) }), /along a line/)
+  assert.match(notASurface({ points: 2, bounds: size(1, 1, 1) }), /2 points left after cleaning, too few/)
+  assert.match(notASurface({ points: 0, bounds: size(-Infinity, -Infinity, -Infinity) }), /0 points/)
+  assert.match(notASurface({ points: 10, bounds: size(0, 0, 0) }), /all at one place/)
 })

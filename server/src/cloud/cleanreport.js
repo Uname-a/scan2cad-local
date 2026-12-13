@@ -11,6 +11,8 @@ import { mark } from '../../public/i18n.js'
 import { translatorFor } from '../locale.js'
 import { OPS } from './ops.js'
 import { MESH_OPS } from './meshops.js'
+import { captureWords } from '../capture/words.js'
+import { triedText, unsureText } from '../../public/clean/unsure.js'
 
 const r3 = (v) => (Number.isFinite(Number(v)) ? +Number(v).toFixed(3) : null)
 
@@ -24,7 +26,7 @@ export function reportFiles(name) {
  * What the report says, as data: { name, made, scans, steps, result, moved, inferred, mesh, preset }. state: the
  * cleanup's (clean.js); name: the job's.
  */
-export function reportOf(state, { name = 'scan' } = {}) {
+export function reportOf(state, { name = 'scan', capture = null } = {}) {
   const did = new Map((state.current?.steps ?? []).map((s) => [s.id, s]))
   const total = state.scans.reduce((n, s) => n + (s.count ?? 0), 0)
   const steps = state.steps.map((s) => {
@@ -38,11 +40,14 @@ export function reportOf(state, { name = 'scan' } = {}) {
       removed: d && !d.error ? (d.did?.removed ?? Math.max(0, (d.before ?? 0) - (d.after ?? 0))) : null,
       moved: d?.did?.moved ? { max: r3(d.did.moved.max), median: r3(d.did.moved.median) } : null,
       dots: s.op === 'markers' && d?.did ? { taken: d.did.taken ?? 0, filled: d.did.filled ?? 0 } : null,
+      // Scaling moves every point, on purpose: how far the furthest went (CAPTURE.md Y89).
+      shifted: s.op === 'scale' && Number.isFinite(d?.did?.shifted) ? d.did.shifted : null,
       error: d?.error ?? null,
     }
   })
   const moved = steps.filter((s) => s.enabled && s.moved).reduce((m, s) => Math.max(m, s.moved.max ?? 0), 0)
   const scaled = steps.some((s) => s.enabled && s.op === 'scale')
+  const shifted = steps.filter((s) => s.enabled && s.shifted !== null).reduce((m, s) => Math.max(m, s.shifted), 0)
   const c = state.mesh?.current
   // The mesh's own figure; a mesh made before it was kept, from its words (either wording: "N mm² drawn across",
   // "N mm² (x %) drawn across").
@@ -50,7 +55,8 @@ export function reportOf(state, { name = 'scan' } = {}) {
   const meshDid = new Map((c?.steps ?? []).map((s) => [s.id, s]))
   const meshSteps = (state.mesh?.steps ?? []).map((s) => {
     const d = meshDid.get(s.id)
-    return { op: s.op, words: MESH_OPS[s.op]?.words ?? s.op, by: s.by ?? 'person', enabled: s.enabled !== false, did: d?.did ?? null, error: d?.error ?? null }
+    // A smoothing moves the mesh no further than its limit (meshops.js): said with it (CAPTURE.md Y89).
+    return { op: s.op, words: MESH_OPS[s.op]?.words ?? s.op, by: s.by ?? 'person', enabled: s.enabled !== false, did: d?.did ?? null, error: d?.error ?? null, limit: s.op === 'smooth' ? (Number(s.params?.limit) > 0 ? Number(s.params.limit) : 0.05) : null }
   })
   // Reductions sized by the person (a simplify, a triangle size) do what was asked, and are said where they stray past
   // ±0.1 mm from the mesh they were made of (CLEANUP.md, the accuracy rule; K44).
@@ -66,15 +72,20 @@ export function reportOf(state, { name = 'scan' } = {}) {
     name,
     made: new Date().toISOString(),
     preset: state.preset?.played ? state.preset.name : null,
+    // The one click's check of itself (CLEANUP.md K75): the part kept, the steps tried again, what it is unsure of.
+    checked: state.preset?.played && state.preset.partKept != null ? { partKept: state.preset.partKept, tried: (state.preset.tried ?? []).filter((x) => x.kept).map((x) => ({ op: x.op, words: OPS[x.op]?.words ?? x.op, was: x.was, now: x.now })), unsure: state.preset.unsure ?? [] } : null,
+    // What a scan taken through a scanner add-on was made with (CAPTURE.md Y13).
+    capture: capture ?? null,
     scans: state.scans.map((s) => ({ name: s.name, points: s.count, format: s.format, units: s.units, unitsFrom: s.unitsFrom, placed: Array.isArray(s.pose) && s.pose.some((v, i) => v !== [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1][i]) })),
     steps,
-    result: { points: state.current?.count ?? null, of: total },
+    // The box of the points kept (CLEANUP.md K73).
+    result: { points: state.current?.count ?? null, of: total, size: state.current?.bounds?.size?.map(r3) ?? null },
     // How far points were moved (smoothing; scaling moves every point, on purpose), and what is made up, not scanned.
-    moved: { max: r3(moved), scaled },
+    moved: { max: r3(moved), scaled, shifted: r3(shifted) },
     inferred: { dotPoints: steps.filter((s) => s.enabled && s.dots).reduce((n, s) => n + s.dots.filled, 0), holesFilled: filledHoles, drawnAcross: drawn },
     pastSpec,
     mesh: c
-      ? { triangles: c.triangles, edge: c.edge ?? null, closed: Boolean(c.closed), how: c.how ?? null, shaped: c.shaped ?? null, faults: c.doctor?.faults ?? null, holesLeft: kinds, steps: meshSteps, files: c.files ?? [], stale: Boolean(state.mesh.stale), madeUp: c.madeUp ?? null }
+      ? { triangles: c.triangles, edge: c.edge ?? null, closed: Boolean(c.closed), area: c.area ?? null, volume: c.closed ? (c.volume ?? null) : null, box: c.box ?? null, how: c.how ?? null, shaped: c.shaped ?? null, spikes: c.spikes ?? null, even: c.even ?? null, half: c.half ?? null, faults: c.doctor?.faults ?? null, holesLeft: kinds, steps: meshSteps, files: c.files ?? [], stale: Boolean(state.mesh.stale), madeUp: c.madeUp ?? null }
       : null,
   }
 }
@@ -95,10 +106,20 @@ export function reportHtml(r, { lang = 'en' } = {}) {
           ? t(mark('{dots} dots, {filled} points laid where they were'), { dots: s.dots.taken, filled: fmt(s.dots.filled) })
           : s.moved
             ? t(mark('moved at most {mm} mm'), { mm: s.moved.max })
+            : s.shifted !== null && s.shifted !== undefined
+              ? t(mark('every point moved, at most {mm} mm'), { mm: s.shifted })
             : t(mark('−{n} points'), { n: fmt(s.removed ?? 0) })
     return `<tr><td>${H(s.note || t(s.words))}</td><td>${H(by[s.by] ?? s.by)}</td><td>${H(what)}</td></tr>`
   }
   const m = r.mesh
+  // A box's size, to a tenth of a mm (CLEANUP.md K73).
+  const tenth = (v) => Number(v).toLocaleString(lang === 'en' ? 'en' : lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+  const sizeWords = (z) => t(mark('{x} × {y} × {z} mm'), { x: tenth(z[0]), y: tenth(z[1]), z: tenth(z[2]) })
+  const meshSize = m?.area
+    ? m.volume !== null && m.volume !== undefined
+      ? t(mark('Area {mm2} mm², volume {mm3} mm³, {size} across.'), { mm2: fmt(Math.round(m.area)), mm3: fmt(Math.round(m.volume)), size: m.box ? sizeWords(m.box.size) : '?' })
+      : t(mark('Area {mm2} mm², {size} across; open, so no volume.'), { mm2: fmt(Math.round(m.area)), size: m.box ? sizeWords(m.box.size) : '?' })
+    : ''
   const KIND = {
     bore: (n) => tn(n, '{n} bore end', '{n} bore ends'),
     marker: (n) => tn(n, '{n} marker hole', '{n} marker holes'),
@@ -108,10 +129,18 @@ export function reportHtml(r, { lang = 'en' } = {}) {
   }
   const sh = m?.shaped
   const shapedWords = sh
-    ? [sh.detail && sh.detail !== 'high' ? t(mark('smoothed for {detail} detail'), { detail: t(sh.detail) }) : null, sh.size && sh.to !== sh.from ? t(mark('reduced to triangles about {mm} mm, at most {max} mm off'), { mm: sh.size, max: sh.deviation?.max ?? '?' }) + (sh.deviation?.max > 0.1 ? ` · ${t(mark('reduced past ±0.1 mm, as asked'))}` : '') : null].filter(Boolean).join('; ')
+    ? [sh.most && sh.to !== sh.from ? t(mark('reduced to at most {n} triangles, at most {max} mm off'), { n: fmt(sh.most), max: sh.deviation?.max ?? '?' }) + (sh.deviation?.max > 0.1 ? ` · ${t(mark('reduced past ±0.1 mm, as asked'))}` : '') : null, sh.detail && sh.detail !== 'high' ? (sh.limit ? t(mark('smoothed for {detail} detail, moved at most {mm} mm'), { detail: t(sh.detail), mm: sh.limit }) : t(mark('smoothed for {detail} detail'), { detail: t(sh.detail) })) : null, sh.size && sh.to !== sh.from ? t(mark('reduced to triangles about {mm} mm, at most {max} mm off'), { mm: sh.size, max: sh.deviation?.max ?? '?' }) + (sh.deviation?.max > 0.1 ? ` · ${t(mark('reduced past ±0.1 mm, as asked'))}` : '') : null].filter(Boolean).join('; ')
     : ''
+  // The makers' choices (CLEANUP.md K71): spikes moved, as smoothing moves points; half-closed's holes shut.
+  const k71Words = [
+    // CLEANUP.md K72: made again of even triangles, and how far the mesh as made lies from them.
+    m?.even ? t(mark('made again of even triangles about {mm} mm, smaller where it turns: {from} → {to} triangles, at most {max} mm off'), { mm: m.even.size, from: fmt(m.even.from), to: fmt(m.even.to), max: m.even.deviation?.max ?? '?' }) : null,
+    m?.spikes?.moved ? t(mark('spikes taken off: {n} vertices moved back among their neighbours, the furthest {mm} mm'), { n: fmt(m.spikes.moved), mm: m.spikes.largest }) : null,
+    m?.half ? t(mark('half-closed: the holes round under {mm} mm shut, the larger left open'), { mm: m.half.perimeter }) : null,
+  ].filter(Boolean).join('; ')
   // A mesh step's row: a reduction says how far it strays, and past ±0.1 mm where it does.
   const meshDid = (s) => {
+    if (s.op === 'smooth' && s.enabled && s.limit) return ` — ${t(mark('moved at most {mm} mm'), { mm: s.limit })}`
     const dv = s.op === 'simplify' && s.enabled ? s.did?.deviation : null
     return dv?.max == null ? '' : ` — ${t(mark('at most {mm} mm off'), { mm: dv.max })}${dv.max > 0.1 ? ` · ${t(mark('reduced past ±0.1 mm, as asked'))}` : ''}`
   }
@@ -124,17 +153,21 @@ th { font-weight: 600; color: #5f6b7a; font-size: 9.5pt }
 </style></head><body>
 <h1>${H(t(mark('Cleaned scan: {name}'), { name: r.name }))}</h1>
 <div class="dim">${H(new Date(r.made).toLocaleString(lang === 'en' ? 'en-GB' : lang))}${r.preset ? ` · ${H(t(mark('cleaned with the preset {name}'), { name: r.preset }))}` : ''}</div>
-<h2>${H(t(mark('Scans')))}</h2>
+${r.capture ? `<div class="dim">${H(t(mark('Scanned with {what}'), { what: captureWords(r.capture, t) }))}</div>
+` : ''}<h2>${H(t(mark('Scans')))}</h2>
 <table><tr><th>${H(t(mark('Scan')))}</th><th>${H(t(mark('Points')))}</th><th>${H(t(mark('Units')))}</th></tr>${r.scans.map((s) => `<tr><td>${H(s.name)}${s.placed ? ` <span class="dim">(${H(t(mark('placed on the others')))})</span>` : ''}</td><td>${fmt(s.points)}</td><td>${H(s.units)}</td></tr>`).join('')}</table>
 <h2>${H(t(mark('Steps')))}</h2>
 ${r.steps.length ? `<table><tr><th>${H(t(mark('Step')))}</th><th>${H(t(mark('Made')))}</th><th>${H(t(mark('What it did')))}</th></tr>${r.steps.map(stepRow).join('')}</table>` : `<p>${H(t(mark('No steps: the scan as read.')))}</p>`}
-<p>${H(t(mark('{kept} of {of} points kept.'), { kept: fmt(r.result.points), of: fmt(r.result.of) }))}</p>
+<p>${H(t(mark('{kept} of {of} points kept.'), { kept: fmt(r.result.points), of: fmt(r.result.of) }))}${r.result.size ? ` ${H(t(mark('They span {size}.'), { size: sizeWords(r.result.size) }))}` : ''}</p>
+${r.checked ? `<h2>${H(t(mark('Checked by itself')))}</h2><p>${H(t(mark('Of the part as scanned, {pct} % kept.'), { pct: +(100 * r.checked.partKept).toFixed(2) }))}</p>${r.checked.tried.map((x) => `<p>${H(triedText(x, t(x.words), t))}</p>`).join('')}${r.checked.unsure.length ? `<p><b>${H(t(mark('Unsure of:')))}</b></p><ul>${r.checked.unsure.map((u) => `<li>${H(unsureText(u, t))}${u.at ? ` <span class="dim">(${u.at.map((v) => Number(v).toFixed(1)).join(', ')} mm)</span>` : ''}</li>`).join('')}</ul>` : `<p>${H(t(mark('Nothing it was unsure of.')))}</p>`}` : ''}
 <h2>${H(t(mark('Accuracy')))}</h2>
-<p>${H(r.moved.max > 0 ? t(mark('Smoothing moved no point more than {mm} mm.'), { mm: r.moved.max }) : t(mark('No step moved a point: what is kept lies where it was scanned.')))}${r.moved.scaled ? ` ${H(t(mark('The scan was scaled on purpose.')))}` : ''}</p>
+<p>${H(r.moved.max > 0 ? t(mark('Smoothing moved no point more than {mm} mm.'), { mm: r.moved.max }) : t(mark('No step moved a point: what is kept lies where it was scanned.')))}${r.moved.scaled ? ` ${H(r.moved.shifted > 0 ? t(mark('The scan was scaled on purpose: its points moved up to {mm} mm.'), { mm: r.moved.shifted }) : t(mark('The scan was scaled on purpose.')))}` : ''}</p>
 <p>${H(t(mark('Made up rather than scanned: {dots} points where marker dots were, {holes} holes filled, {drawn} mm² drawn across where nothing was scanned.'), { dots: fmt(r.inferred.dotPoints), holes: fmt(r.inferred.holesFilled), drawn: fmt(r.inferred.drawnAcross) }))}</p>
 ${r.pastSpec?.length ? `<p><b>${H(t(mark('reduced past ±0.1 mm, as asked')))}</b>: ${H(t(mark('at most {mm} mm off'), { mm: Math.max(...r.pastSpec.map((x) => x.max)) }))}</p>` : ''}
 ${m ? `<h2>${H(t(mark('Mesh')))}</h2><p>${H(tn(m.triangles ?? 0, '{n} triangle', '{n} triangles', { n: fmt(m.triangles ?? 0) }))}${m.edge ? `, ${H(t(mark('about {mm} mm'), { mm: Number(m.edge).toPrecision(2) }))}` : ''} · ${H(m.closed ? t(mark('closed')) : t(mark('open')))}${m.faults !== null ? ` · ${H(m.faults ? tn(m.faults, '{n} fault left', '{n} faults left') : t(mark('no faults')))}` : ''}${m.stale ? ` · ${H(t(mark('the points changed since: make it again to follow them')))}` : ''}</p>
+${meshSize ? `<p>${H(meshSize)}</p>` : ''}
 ${shapedWords ? `<p>${H(shapedWords)}</p>` : ''}
+${k71Words ? `<p>${H(k71Words)}</p>` : ''}
 ${Object.keys(m.holesLeft).length ? `<p>${H(t(mark('Left open:')))} ${Object.entries(m.holesLeft).map(([k, n]) => H((KIND[k] ?? KIND.unknown)(n))).join(', ')}</p>` : ''}
 ${m.steps.length ? `<table><tr><th>${H(t(mark('Mesh step')))}</th><th>${H(t(mark('Made')))}</th></tr>${m.steps.map((s) => `<tr><td>${H(t(s.words))}${s.enabled ? '' : ` (${H(t(mark('off')))})`}${s.error ? ` — ${H(s.error)}` : H(meshDid(s))}</td><td>${H(by[s.by] ?? s.by)}</td></tr>`).join('')}</table>` : ''}
 ${m.madeUp ? `<p>${H(t(mark('{pct} % of its surface made up rather than scanned: amber in the PLY, OBJ and GLB; the STL and 3MF carry no colour.'), { pct: (100 * m.madeUp.share).toFixed(1) }))}</p>` : ''}
@@ -146,9 +179,9 @@ ${m.madeUp ? `<p>${H(t(mark('{pct} % of its surface made up rather than scanned:
  * The report written beside the cleaned scan (out/): JSON, and the page printed to PDF where printPdf is given and
  * works, else kept as HTML. Returns the files written.
  */
-export async function writeReport(outDir, state, { name, lang = 'en', printPdf = null, log = () => {} } = {}) {
+export async function writeReport(outDir, state, { name, capture = null, lang = 'en', printPdf = null, log = () => {} } = {}) {
   const f = reportFiles(name)
-  const r = reportOf(state, { name })
+  const r = reportOf(state, { name, capture })
   fs.writeFileSync(path.join(outDir, f.json), `${JSON.stringify(r, null, 1)}\n`)
   const html = path.join(outDir, f.html)
   fs.writeFileSync(html, reportHtml(r, { lang }))

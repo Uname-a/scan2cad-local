@@ -187,7 +187,7 @@ export function scanWarnings({ doubled, qa, warp, T = 0.1 }) {
       const note = (qa.notes ?? []).find((s) => /should be parallel/.test(s))
       out.push({
         kind: 'tilt',
-        say: { key: mark("Faces that should be parallel are {deg}° apart: the scanner's tracking may have drifted along the part, or it is tapered."), vars: { deg: t.tiltDeg } },
+        say: { key: mark('Faces that should be parallel are {deg}° apart: the scanner’s tracking may have drifted along the part, or it is tapered.'), vars: { deg: t.tiltDeg } },
         text: note ?? `Faces that should be parallel are ${t.tiltDeg}° apart: the scanner's tracking may have drifted along the part, or it is tapered.`,
       })
     }
@@ -195,7 +195,7 @@ export function scanWarnings({ doubled, qa, warp, T = 0.1 }) {
   if (warp && (Number(warp.bow) > Math.max(T, 0.1) || Number(warp.rise) > Math.max(T, 0.1))) {
     out.push({
       kind: 'warp',
-      say: { key: mark("The largest face is not flat: it bows {bow} mm. The scanner's tracking may have bent a long part, or the part itself is warped."), vars: { bow: warp.bow ?? '?' } },
+      say: { key: mark('The largest face is not flat: it bows {bow} mm. The scanner’s tracking may have bent a long part, or the part itself is warped.'), vars: { bow: warp.bow ?? '?' } },
       text: `The largest face is not flat: it bows ${warp.bow ?? '?'} mm${warp.rise !== undefined ? ` (rises ${warp.rise} mm)` : ''}. The scanner's tracking may have bent a long part, or the part itself is warped${warp.note ? ` — ${warp.note}` : ''}.`,
     })
   }

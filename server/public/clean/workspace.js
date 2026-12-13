@@ -17,8 +17,11 @@ import { STLLoader } from '../vendor/three/STLLoader.js'
 import { TransformControls } from '../vendor/three/TransformControls.js'
 import { $, api, esc, state } from '../app/core.js'
 import { mark, t, tn } from '../i18n.js'
+import { num } from '../format.js'
 import { fail, notify } from '../ui.js'
 import { spanOf } from './attrs.js'
+import { unsureText } from './unsure.js'
+import { planeThrough } from './plane3.js'
 
 /** How many points the view holds: an even sample of a larger cloud. */
 const SAMPLE = 600_000
@@ -35,6 +38,7 @@ let sampleBox = null
 let sel = null
 let selMask = null
 let selCount = 0
+let selSize = null // the box of all that is selected, mm (CLEANUP.md K73)
 let tool = 'orbit'
 let colourBy = 'colour'
 let attrs = null
@@ -52,12 +56,16 @@ let dots = null
 let addedDots = []
 /** Three points picked on the base, as they are picked. */
 let basePicks = []
-/** The part's axes being picked (CLEANUP.md K28): the flat, then the origin. */
-let axesPicks = []
+/** The part's axes being picked the 3-2-1 way (CLEANUP.md K28, K68): the flat, the line (a side face, two points
+ * along an edge with Shift, or none), then the origin. */
+let axesPicks = { flat: null, line: undefined, from: null }
+const noAxes = () => ({ flat: null, line: undefined, from: null })
 /** The step whose numbers the form shows to change, or null for a new one. */
 let editing = null
 
 const fmt = (n) => Number(n).toLocaleString()
+/** A box's size across X, Y and Z, to a tenth of a mm (CLEANUP.md K73). */
+const sizeText = (size) => t('{x} × {y} × {z} mm', { x: num(size[0], 1), y: num(size[1], 1), z: num(size[2], 1) })
 
 // ---------------------------------------------------------------- panes
 
@@ -139,7 +147,11 @@ function unpack(buf) {
     o += (count * 3 + 3) & ~3
   }
   const scan = flags & 2 ? new Uint8Array(buf, o, count) : null
-  return { count, total, positions, colors, scan }
+  if (scan) o += (count + 3) & ~3
+  // How sure each point is, a scan fused from a scanner's frames (CAPTURE.md Y20): the frames' scatter, how many saw it.
+  const scatter = flags & 4 ? new Float32Array(buf, o, count) : null
+  const frames = flags & 4 ? new Uint16Array(buf, o + count * 4, count) : null
+  return { count, total, positions, colors, scan, scatter, frames }
 }
 
 async function loadPoints(box = null) {
@@ -256,6 +268,26 @@ function baseColours() {
     $('#cl-legend').textContent = `${t('The gap to the nearest point of another scan: blue on it, red {mm} or more apart; grey where no other scan is near.', { mm: `${Number((2 * gaps.gate).toPrecision(2))} mm` })} ${on ? t('On the others: {list}.', { list: on }) : ''}`
     return out
   }
+  if (colourBy === 'sure') {
+    // How sure each point is (CAPTURE.md Y20): how far the frames that saw it disagreed, blue none, red the sample's
+    // 95th percentile or more; grey where one frame alone saw it, so nothing checked it.
+    if (!sample.scatter) {
+      for (let i = 0; i < n * 3; i++) out[i] = GREY[i % 3]
+      $('#cl-legend').textContent = t('This scan does not keep how sure each point is: only a scan fused again here from its frames does.')
+      return out
+    }
+    const seen = []
+    for (let i = 0; i < n; i++) if (sample.frames[i] >= 2) seen.push(sample.scatter[i])
+    seen.sort((a, b) => a - b)
+    const hi = Math.max(0.001, seen.length ? seen[Math.floor(0.95 * (seen.length - 1))] : 0.001)
+    for (let i = 0; i < n; i++) {
+      if (sample.frames[i] >= 2) ramp(sample.scatter[i] / hi, out, 3 * i)
+      else out.set(GREY, 3 * i)
+    }
+    const median = seen.length ? seen[Math.floor(0.5 * (seen.length - 1))] : null
+    $('#cl-legend').textContent = t('How far the frames that saw each point disagreed: blue not at all, red {hi} or more (the median {median}); grey where one frame alone saw it.', { hi: `${Number(hi.toPrecision(2))} mm`, median: median === null ? '—' : `${Number(median.toPrecision(2))} mm` })
+    return out
+  }
   if (colourBy === 'piece') {
     // Each piece its colour, the part first; the base and what is in no piece grey. Found on the service, once a sample.
     if (pieces?.sample !== sample) {
@@ -321,10 +353,15 @@ function workAttrs() {
 function status() {
   const s = []
   if (sample) s.push(sampleBox ? t('{n} of the {total} points here', { n: fmt(sample.count), total: fmt(sample.total) }) : sample.count < sample.total ? t('{n} of {total} points shown', { n: fmt(sample.count), total: fmt(sample.total) }) : tn(sample.total, '{n} point', '{n} points', { n: fmt(sample.total) }))
+  // The box of the points, or of the selection, beside the count (CLEANUP.md K73).
+  if (sample && !sampleBox && !sel && view?.current?.bounds?.size && sample.total) s.push(sizeText(view.current.bounds.size))
   if (sel) s.push(tn(selCount, '{n} selected', '{n} selected', { n: fmt(selCount) }))
+  if (sel && selSize && selCount) s.push(sizeText(selSize.size))
   if (split) s.push(t('Pairs picked: {a} and {b}', { a: pairs.a.length, b: pairs.b.length }))
   $('#cl-status').textContent = s.join(' · ')
   for (const id of ['#cl-delete', '#cl-keep', '#cl-invert', '#cl-clear', '#cl-grow', '#cl-shrink']) $(id).disabled = !sel
+  // What "Keep only" keeps and what goes, counted over every point.
+  $('#cl-keep').title = sel && sample ? t('Keep the {n} selected and delete the other {m}', { n: fmt(selCount), m: fmt(Math.max(0, sample.total - selCount)) }) : ''
 }
 
 // ---------------------------------------------------------------- selecting
@@ -363,6 +400,7 @@ async function preview() {
     const r = await api(`/api/jobs/${job.id}/clean/select`, { method: 'POST', body: JSON.stringify({ selection: sel, first: sample.count, box: sampleBox }) })
     selMask = Uint8Array.from(atob(r.first), (c) => c.charCodeAt(0))
     selCount = r.count
+    selSize = r.size ?? null
   } catch (err) {
     sel = null
     selMask = null
@@ -389,6 +427,24 @@ function drawShape(cursor = null) {
   g.strokeStyle = '#ff7a00'
   g.fillStyle = 'rgba(255,122,0,0.12)'
   g.lineWidth = 1.5
+  if (tool === 'line' && drawing.start && cursor) {
+    const [a, b] = [px(drawing.start), px(cursor)]
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1])
+    if (l < 2) return
+    const far = (c.width + c.height) / l
+    g.setLineDash([6, 4])
+    g.beginPath()
+    g.moveTo(a[0] - (b[0] - a[0]) * far, a[1] - (b[1] - a[1]) * far)
+    g.lineTo(b[0] + (b[0] - a[0]) * far, b[1] + (b[1] - a[1]) * far)
+    g.stroke()
+    g.setLineDash([])
+    g.lineWidth = 2.5
+    g.beginPath()
+    g.moveTo(a[0], a[1])
+    g.lineTo(b[0], b[1])
+    g.stroke()
+    return
+  }
   if (tool === 'rect' && drawing.start && cursor) {
     const [a, b] = [px(drawing.start), px(cursor)]
     g.fillRect(a[0], a[1], b[0] - a[0], b[1] - a[1])
@@ -405,6 +461,39 @@ function drawShape(cursor = null) {
 }
 
 const howOf = (e) => (e.shiftKey ? 'add' : e.ctrlKey || e.metaKey || e.altKey ? 'remove' : 'replace')
+
+/**
+ * A cut along a line drawn across the view: everything on its smaller side, front and back (the side holding fewer of
+ * the points shown; Invert takes the other). Sent as a polygon on screen running far past the view's edges, so the
+ * selection is a shape like any other.
+ */
+function lineSelection(a, b) {
+  const d = [b[0] - a[0], b[1] - a[1]]
+  const l = Math.hypot(...d)
+  const u = [d[0] / l, d[1] / l]
+  const n = [-u[1], u[0]]
+  const m = new THREE.Matrix4().multiplyMatrices(main.camera.projectionMatrix, main.camera.matrixWorldInverse).elements
+  const P = sample.positions
+  let plus = 0
+  let minus = 0
+  for (let i = 0; i < sample.count; i++) {
+    const x = P[3 * i]
+    const y = P[3 * i + 1]
+    const z = P[3 * i + 2]
+    const w = m[3] * x + m[7] * y + m[11] * z + m[15]
+    if (!(w > 1e-9)) continue
+    const sx = (m[0] * x + m[4] * y + m[8] * z + m[12]) / w - a[0]
+    const sy = (m[1] * x + m[5] * y + m[9] * z + m[13]) / w - a[1]
+    if (sx * n[0] + sy * n[1] > 0) plus++
+    else minus++
+  }
+  const side = plus <= minus ? 1 : -1
+  const L = 1e4
+  const A = [a[0] - u[0] * L, a[1] - u[1] * L]
+  const B = [b[0] + u[0] * L, b[1] + u[1] * L]
+  const pts = [A, B, [B[0] + side * n[0] * L, B[1] + side * n[1] * L], [A[0] + side * n[0] * L, A[1] + side * n[1] * L]]
+  return { ...screenSelection('polygon', pts), through: true, viewport: undefined }
+}
 
 function finishPolygon() {
   const pts = drawing.pts
@@ -476,8 +565,11 @@ function clearMarkers(group) {
 /** A click with a tool that takes a place: a piece selected, a base point, a dot added. */
 function placeClick(e) {
   const at = pickAt(e)
+  // A marker for the cutting plane (K66): a click in the hole Revo Scan cut where the dot was still finds it.
+  if (tool === 'mark3') return pickMarkNear(e, at)
   if (!at) return
   if (tool === 'piece') return choose({ kind: 'piece', point: at }, howOf(e))
+  if (tool === 'item') return choose({ kind: 'item', point: at }, howOf(e))
   if (tool === 'bridge') {
     bridgePicks.push(at)
     marker(at, spacingNow() * 4, 0x2f81f7, 'bridge')
@@ -495,14 +587,23 @@ function placeClick(e) {
     return
   }
   if (tool === 'axes') {
-    axesPicks.push(at)
-    marker(at, spacingNow() * 4, axesPicks.length === 1 ? 0x22a06b : 0xd9534f, 'axes')
-    if (axesPicks.length < 2) return notify(t('The flat is picked: now click the point to be the origin.'))
-    const [flat, origin] = axesPicks
-    axesPicks = []
-    clearMarkers('axes')
-    setTool('orbit')
-    return addStep('place', { flat, origin })
+    const a = axesPicks
+    if (!a.flat) {
+      a.flat = at
+      marker(at, spacingNow() * 4, 0x22a06b, 'axes')
+      return notify(t('The flat is picked: now click a side face for the X axis, or Shift-click two points along an edge. Enter goes on without a line.'))
+    }
+    if (a.line === undefined) {
+      marker(at, spacingNow() * 4, 0x2f81f7, 'axes')
+      if (e.shiftKey && !a.from) {
+        a.from = at
+        return notify(t('Now Shift-click a second point along the edge.'))
+      }
+      a.line = a.from ? { from: a.from, to: at } : { flat: at }
+      return notify(t('The line is picked: now click the point to be the origin.'))
+    }
+    marker(at, spacingNow() * 4, 0xd9534f, 'axes')
+    return placeAxes(at)
   }
   if (tool === 'base3') {
     basePicks.push(at)
@@ -528,9 +629,18 @@ function placeClick(e) {
   }
 }
 
+/** The axes picked made a step: the line left out where none was picked (K28's flat and origin). */
+function placeAxes(origin) {
+  const { flat, line } = axesPicks
+  axesPicks = noAxes()
+  clearMarkers('axes')
+  setTool('orbit')
+  return addStep('place', line ? { flat, line, origin } : { flat, origin })
+}
+
 function initDrawing() {
   const c = $('#cl-draw')
-  const clicks = new Set(['piece', 'dot', 'base3', 'bridge', 'axes'])
+  const clicks = new Set(['piece', 'item', 'dot', 'base3', 'bridge', 'axes', 'mark3'])
   let downAt = null
   c.addEventListener('pointerdown', (e) => {
     if (tool === 'orbit' || split) return
@@ -595,6 +705,7 @@ function initDrawing() {
     drawShape()
     if (tool === 'rect' && Math.abs(p[0] - start[0]) * c.width > 6 && Math.abs(p[1] - start[1]) * c.height > 6) choose(screenSelection('rect', [start, p]), drawing.how)
     if (tool === 'lasso' && pts.length >= 3) choose(screenSelection('polygon', pts), drawing.how)
+    if (tool === 'line' && Math.hypot((p[0] - start[0]) * c.width, (p[1] - start[1]) * c.height) > 12) choose(lineSelection(start, p), drawing.how)
   })
   c.addEventListener('dblclick', () => tool === 'polygon' && finishPolygon())
 }
@@ -612,13 +723,14 @@ function setTool(name) {
     clearMarkers('base')
   }
   if (name !== 'axes') {
-    axesPicks = []
+    axesPicks = noAxes()
     clearMarkers('axes')
   }
   if (name !== 'bridge') {
     bridgePicks = []
     clearMarkers('bridge')
   }
+  $('#cl-plane-marks').setAttribute('aria-pressed', String(name === 'mark3'))
   drawShape()
 }
 
@@ -639,14 +751,223 @@ function togglePlane() {
     mesh.position.set(...b.min.map((v, a) => (v + b.max[a]) / 2))
     const gizmo = new TransformControls(main.camera, main.renderer.domElement)
     gizmo.attach(mesh)
-    gizmo.addEventListener('dragging-changed', (e) => (main.controls.enabled = !e.value && tool === 'orbit'))
+    gizmo.addEventListener('dragging-changed', (e) => {
+      main.controls.enabled = !e.value && tool === 'orbit'
+      // Moved by hand: no longer through the markers picked (K66).
+      if (e.value && plane?.through) {
+        plane.through = null
+        marks3.picks = []
+        showPlaneMarks(t('Moved off the markers: the plane is now set by hand.'))
+      }
+    })
     gizmo.addEventListener('objectChange', clip)
     main.scene.add(mesh, gizmo.getHelper())
-    plane = { mesh, gizmo, cut: new THREE.Plane() }
+    plane = { mesh, gizmo, cut: new THREE.Plane(), through: null }
+    loadFilePlanes()
   }
   $('#cl-plane').setAttribute('aria-pressed', String(Boolean(plane)))
   $('#cl-plane-acts').hidden = !plane
+  if (!plane) {
+    marks3.picks = []
+    $('#cl-plane-pick').hidden = true
+    clearMarkers('plane3')
+    stopPlaneEditing()
+    if (tool === 'mark3') setTool('orbit')
+  }
   clip()
+}
+
+/** The plane set where it goes: its middle at point, its arrow (the side kept) along arrow. */
+function setPlane(point, arrow) {
+  plane.mesh.position.set(...point)
+  plane.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...arrow).normalize())
+  clip()
+}
+
+/** What the plane cuts away, as a step's selection: the side away from its arrow, through the markers where it is. */
+function planeSelection() {
+  const { point, normal } = planeNow()
+  if (!plane.through) return { kind: 'plane', point, normal: normal.map((v) => -v) }
+  // The markers' own normal, (b − a) × (c − a), turned round where it points the arrow's way.
+  const n0 = planeThrough(plane.through).normal
+  return { kind: 'plane', through: plane.through, flip: n0[0] * normal[0] + n0[1] * normal[1] + n0[2] * normal[2] > 0 }
+}
+
+// ---------------------------------------------------------------- the cutting plane through three markers (K66)
+
+/** The markers the scan has (its marker files' and the dots found), null until read; the three picked, their centres. */
+const marks3 = { list: null, picks: [] }
+/** The plane step being changed (a click on its words, Engineer), or null. */
+let planeEditing = null
+
+const sameAt = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 0.01
+
+/** The words for a plane the three markers cannot set (plane3.js planeThrough). */
+function planeRefused(r) {
+  if (r.error === 'close') return t('Two of the three markers are {mm} mm apart: pick three different markers, at least {min} mm apart.', { mm: num(r.apart, 1), min: 2 })
+  return t('The three markers lie nearly in a line (the third {off} mm off it, {need} mm needed): pick markers spread as a triangle.', { off: num(r.off, 1), need: num(r.need, 1) })
+}
+
+/** Picking on: the markers read (once), ringed in the view and listed; a click near one picks it. */
+async function startPlaneMarks() {
+  if (!plane) togglePlane()
+  setTool('mark3')
+  $('#cl-plane-pick').hidden = false
+  if (!marks3.list) {
+    showPlaneMarks(t('Looking for the markers…'))
+    try {
+      const r = await api(`/api/jobs/${job.id}/clean/analyse/dots`, { method: 'POST', body: JSON.stringify({ listed: true }) })
+      marks3.list = r.dots
+    } catch (err) {
+      $('#cl-plane-pick').hidden = true
+      if (tool === 'mark3') setTool('orbit')
+      return fail(err)
+    }
+  }
+  showPlaneMarks()
+}
+
+/** The markers ringed (the picked ones blue) and listed, with a note: what to do next, or what was said. */
+function showPlaneMarks(said = null) {
+  const list = marks3.list ?? []
+  const picked = (c) => marks3.picks.findIndex((p) => sameAt(p, c))
+  const n = marks3.picks.length
+  $('#cl-plane-pick-note').textContent =
+    said ??
+    (marks3.list && !list.length
+      ? t('No markers found on this scan. Set the plane by hand, or add the dots the search missed with Marker dots.')
+      : n === 3 && plane?.through
+        ? t('The plane goes through the three markers. Flip turns which side is kept; Delete what it hides cuts the other side away.')
+        : t('Click near three markers, or tick three in the list: {n} of 3 picked.', { n }))
+  $('#cl-plane-list').innerHTML = list
+    .map((d, i) => {
+      const k = picked(d.centre)
+      return `<li data-mark="${i}" class="${k >= 0 ? 'picked' : ''}"><label><input type="checkbox" ${k >= 0 ? 'checked' : ''}> <span>${esc(t('Marker {n}', { n: i + 1 }))}</span></label> <span class="dim small">${esc(t('{d} mm dot', { d: d.d }))} · ${esc(d.how.split('+').map((h) => HOW[h]?.() ?? h).join(', '))}${d.doubtful ? ` · ${esc(t('doubtful'))}` : ''}</span></li>`
+    })
+    .join('')
+  clearMarkers('plane3')
+  for (const d of list) {
+    const r = d.d / 2 + 1
+    const on = picked(d.centre) >= 0
+    const ring = new THREE.Mesh(new THREE.RingGeometry(r, r + Math.max(0.4, r * (on ? 0.35 : 0.15)), 32), new THREE.MeshBasicMaterial({ color: on ? 0x2f81f7 : 0xff7a00, side: THREE.DoubleSide, depthTest: false, transparent: true, opacity: 0.9 }))
+    ring.position.set(...d.centre)
+    if (d.normal) ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...d.normal))
+    else ring.lookAt(main.camera.position)
+    ring.renderOrder = 3
+    ring.userData.group = 'plane3'
+    main.marks.add(ring)
+  }
+}
+
+/** A marker picked or let go; with three, the plane set through them, its arrow to the side more of the scan is on. */
+function toggleMark(centre) {
+  const at = marks3.picks.findIndex((p) => sameAt(p, centre))
+  if (at >= 0) {
+    marks3.picks.splice(at, 1)
+    if (plane) plane.through = null
+    return showPlaneMarks()
+  }
+  if (marks3.picks.length >= 3) return showPlaneMarks(t('Three markers are picked: untick one first.'))
+  marks3.picks.push(centre)
+  if (marks3.picks.length < 3) return showPlaneMarks()
+  const r = planeThrough(marks3.picks)
+  if (r.error) {
+    // The last one let go: the two kept, another to pick.
+    marks3.picks.pop()
+    notify(planeRefused(r), { bad: true })
+    return showPlaneMarks(planeRefused(r))
+  }
+  if (!plane) togglePlane()
+  let above = 0
+  let below = 0
+  for (let i = 0; i < (sample?.count ?? 0); i += 7) {
+    const s = (sample.positions[3 * i] - r.point[0]) * r.normal[0] + (sample.positions[3 * i + 1] - r.point[1]) * r.normal[1] + (sample.positions[3 * i + 2] - r.point[2]) * r.normal[2]
+    if (s > 0) above++
+    else below++
+  }
+  setPlane(r.point, above >= below ? r.normal : r.normal.map((v) => -v))
+  plane.through = r.through
+  showPlaneMarks()
+}
+
+/** A click in the view: the marker shown nearest it on screen (within 30 px), the one nearest the surface hit first. */
+function pickMarkNear(e, at) {
+  const list = marks3.list ?? []
+  const box = main.el.getBoundingClientRect()
+  const near = []
+  for (const d of list) {
+    const v = new THREE.Vector3(...d.centre).project(main.camera)
+    if (v.z > 1) continue
+    const px = Math.hypot(box.left + ((v.x + 1) / 2) * box.width - e.clientX, box.top + ((1 - v.y) / 2) * box.height - e.clientY)
+    if (px <= 30) near.push({ d, px, mm: at ? Math.hypot(d.centre[0] - at[0], d.centre[1] - at[1], d.centre[2] - at[2]) : Infinity })
+  }
+  if (!near.length) return showPlaneMarks(t('No marker near there: click on one of the rings.'))
+  const onSurface = near.filter((c) => c.mm <= Math.max(10, c.d.d * 1.5)).sort((a, b) => a.mm - b.mm)[0]
+  toggleMark((onSurface ?? near.sort((a, b) => a.px - b.px)[0]).d.centre)
+}
+
+// ---------------------------------------------------------------- the cutting plane from a P3 file (K66, K61)
+
+/** The cutting planes the scans' marker files hold (a P3's), placed with their scans; the one the next click sets. */
+const filePlanes = { list: [], next: 0 }
+
+/** The files' planes read each time the plane is shown (an alignment may have moved the scans); the button shown where there is one. */
+async function loadFilePlanes() {
+  $('#cl-plane-file').hidden = true
+  try {
+    filePlanes.list = (await api(`/api/jobs/${job.id}/clean/analyse/planes`, { method: 'POST', body: '{}' })).planes ?? []
+  } catch {
+    filePlanes.list = []
+  }
+  filePlanes.next = 0
+  $('#cl-plane-file').hidden = !plane || !filePlanes.list.length
+}
+
+/** The plane set as a P3 file holds it, its arrow along the file's normal (Flip turns it); with several files, each click the next. */
+function planeFromFile() {
+  const list = filePlanes.list
+  if (!plane || !list.length) return
+  const at = filePlanes.next % list.length
+  const p = list[at]
+  filePlanes.next++
+  if (tool === 'mark3') setTool('orbit')
+  marks3.picks = []
+  plane.through = null
+  $('#cl-plane-pick').hidden = true
+  clearMarkers('plane3')
+  setPlane(p.point, p.normal)
+  notify(
+    list.length > 1
+      ? t('The plane from {file} ({n} of {m}: a click again for the next). Flip turns which side is kept; Delete what it hides cuts the other side away.', { file: p.name, n: at + 1, m: list.length })
+      : t('The plane from {file}. Flip turns which side is kept; Delete what it hides cuts the other side away.', { file: p.name }),
+  )
+}
+
+/** A plane step (a click on its words, Engineer): the plane set as it was, to change and keep again. */
+function editPlaneStep(s) {
+  const p = s.params.selection
+  if (!plane) togglePlane()
+  planeEditing = s.id
+  $('#cl-plane-del').textContent = t('Change the step')
+  for (const li of document.querySelectorAll('#cl-steps li')) li.classList.toggle('picked', li.dataset.step === s.id)
+  if (p.through) {
+    const r = planeThrough(p.through, p.flip)
+    // The step cuts the side its normal points to: the arrow, the side kept, the other way.
+    setPlane(r.point, r.normal.map((v) => -v))
+    plane.through = r.through
+    marks3.picks = r.through.map((c) => [...c])
+    startPlaneMarks()
+  } else {
+    setPlane(p.point, p.normal.map((v) => -v))
+    plane.through = null
+  }
+  notify(t('Changing the step: pick other markers, flip the plane or move it, then Change the step.'))
+}
+
+function stopPlaneEditing() {
+  planeEditing = null
+  $('#cl-plane-del').textContent = t('Delete what it hides')
+  for (const li of document.querySelectorAll('#cl-steps li.picked')) li.classList.remove('picked')
 }
 
 /** The plane as it stands: { point, normal } (the side its arrow points to is kept). */
@@ -808,6 +1129,7 @@ const WHY = {
 const DOUBT = {
   conflict: (d) => t('not placed for certain: its best fit, shown, passes through the others in places ({pct} % of it). Two scans seeing an edge differently do that; so does a wrong fit. Look it over: tick it to keep it, or use three points.', { pct: Math.max(1, Math.round((d.inside ?? 0) * 100)) }),
   ambiguous: () => t('not placed for certain: its best fit, shown, is one of two nearly as good (a part that looks the same turned). Look it over: tick it to keep it, or use three points.'),
+  sheet: () => t('not placed for certain: it is the far side of a sheet, sharing only its edges with the others, which do not fix how far apart the two sides lie; its best fit, shown, may lie a little off across the sheet. Look it over: tick it to keep it, or use three points.'),
 }
 
 const swatchOf = (k) => PALETTE[k % PALETTE.length].map((v) => Math.round(v * 255)).join(',')
@@ -873,17 +1195,17 @@ function keepReady() {
   $('#cl-align-keep').disabled = !proposal || !proposal.scans.some((s) => (s.placed && !s.fixed) || (s.doubt && proposal.kept?.has(s.k)))
 }
 
-/** A proposal asked of the service ('auto', 'pairs', 'markers'), shown on the view, nothing kept. */
+/** A proposal asked of the service ('auto', 'pairs', 'markers', 'picked'), shown on the view, nothing kept. */
 async function align(how, body = {}) {
   stopMove()
   const note = $('#cl-align-note')
   note.hidden = false
-  note.textContent = how === 'markers' ? t('Finding the marker dots on each scan, then matching them…') : how === 'pairs' ? t('Placing it by the pairs…') : t('Aligning the scans: a few seconds for each pair of them…')
-  const buttons = ['#cl-align-auto', '#cl-align-pairs', '#cl-align-dots', '#cl-pairs-align']
+  note.textContent = how === 'markers' ? t('Finding the marker dots on each scan, then matching them…') : how === 'pairs' ? t('Placing it by the pairs…') : how === 'picked' ? t('Matching the markers picked…') : t('Aligning the scans: a few seconds for each pair of them…')
+  const buttons = ['#cl-align-auto', '#cl-align-pairs', '#cl-align-dots', '#cl-pairs-align', '#cl-pairs-markers']
   for (const b of buttons) $(b).disabled = true
   try {
     const r = await post('align', { how, ...body })
-    proposal = how === 'pairs' ? { how, scans: [{ ...r, name: scanOf(r.k)?.name, placed: true, fixed: false }] } : { how, scans: r.scans, kept: new Set() }
+    proposal = how === 'pairs' || how === 'picked' ? { how, scans: [{ ...r, name: scanOf(r.k)?.name, placed: true, fixed: false }] } : { how, scans: r.scans, kept: new Set() }
     if (split) toggleSplit()
     if (colourBy !== 'scan') {
       colourBy = 'scan'
@@ -893,6 +1215,8 @@ async function align(how, body = {}) {
     // Revo Scan's marker files (server cloud/markerfile.js): the frame they were fitted on, or why it was not.
     if (r.frame) said.push(r.frame.used ? t('Fitted on the marker frame {name} ({n} markers) as well as on each other. Markers place the mat: a part moved on it between scans is placed wrong.', { name: r.frame.name, n: r.frame.markers }) : t('The marker frame {name} was left out: no scan held still fits it.', { name: r.frame.name }))
     if (r.bad?.length) said.push(t('Not read as Revo Scan marker files: {names}.', { names: r.bad.join(', ') }))
+    // The markers picked (K69): how many landed on a marker, and how many the pose rests on.
+    if (how === 'picked') said.push(t('{n} markers picked matched, {mm} mm apart at worst; placed on {m} markers in all.', { n: r.picked, mm: Math.max(...r.errors).toFixed(2), m: r.matched || r.picked }))
     note.textContent = said.join(' ')
     showProposal()
     paint()
@@ -924,6 +1248,8 @@ function pairsChanged() {
   const n = Math.min(pairs.a.length, pairs.b.length)
   const ready = split && n >= 3 && pairs.a.length === pairs.b.length && $('#cl-pane-a').value !== $('#cl-pane-b').value
   $('#cl-pairs-align').disabled = !ready
+  // The markers picked (K69): three or more on each, in any order, not as many on each.
+  $('#cl-pairs-markers').disabled = !(split && pairs.a.length >= 3 && pairs.b.length >= 3 && $('#cl-pane-a').value !== $('#cl-pane-b').value)
   $('#cl-pairs-errors').textContent = ''
   if (!ready) return
   const mine = JSON.stringify([pairs.a, pairs.b])
@@ -1198,7 +1524,16 @@ const OP_WORDS = {
   scale: () => t('Scale'),
   place: () => t('Set the axes'),
 }
-const opWords = (s) => (s.params?.note ? s.params.note : s.op === 'delete' && s.params?.selection?.kind === 'plane' ? t('Delete beyond a plane') : (OP_WORDS[s.op]?.() ?? s.op))
+const opWords = (s) =>
+  s.params?.note
+    ? s.params.note
+    : s.op === 'delete' && s.params?.fixture
+      ? t('Delete the clamp against the part')
+      : s.op === 'delete' && s.params?.selection?.kind === 'plane'
+        ? s.params.selection.through
+          ? t('Delete beyond the plane through three markers')
+          : t('Delete beyond a plane')
+        : (OP_WORDS[s.op]?.() ?? s.op)
 
 /** What a step did, in a few words. */
 function didWords(s, d) {
@@ -1208,7 +1543,7 @@ function didWords(s, d) {
   if (s.op === 'base' && d.did?.found === false) return t('no base found')
   if (s.op === 'smooth') return t('moved at most {mm} mm', { mm: d.did?.moved?.max ?? 0 })
   if (s.op === 'scale') return `× ${(d.did?.scaled ?? []).join(' × ')}`
-  if (s.op === 'place') return t('turned {deg}°, moved to its origin', { deg: d.did?.turned ?? 0 })
+  if (s.op === 'place') return d.did?.between != null ? t('turned {deg}°, moved to its origin; the faces meet at {angle}°', { deg: d.did.turned ?? 0, angle: d.did.between }) : t('turned {deg}°, moved to its origin', { deg: d.did?.turned ?? 0 })
   if (s.op === 'markers') return t('{dots} dots, {filled} points laid where they were', { dots: d.did?.taken ?? 0, filled: fmt(d.did?.filled ?? 0) })
   return t('−{n} points', { n: fmt(d.did?.removed ?? d.before - d.after) })
 }
@@ -1281,7 +1616,11 @@ function addStep(op, params) {
 
 /** Each operation's numbers as the form shows them: [key, label, kind, options]. */
 const FIELDS = {
-  strays: [['strength', () => t('Strength'), 'select', [['light', () => t('light')], ['medium', () => t('medium')], ['strong', () => t('strong')]]]],
+  strays: [
+    ['strength', () => t('Strength'), 'select', [['light', () => t('light')], ['medium', () => t('medium')], ['strong', () => t('strong')]]],
+    // The strands off a surface's open edges (CLEANUP.md K6, hair).
+    ['hair', () => t('Strands off the edges (hair)'), 'check', { value: false }],
+  ],
   isolate: [
     ['rate', () => t('Isolation rate, %'), 'number', { min: 0, max: 100, step: 1, value: 15 }],
     ['gap', () => t('Gap, mm'), 'number', { min: 0.01, max: 50, step: 0.05, auto: true }],
@@ -1369,6 +1708,8 @@ function stopEditing() {
 /** A step's numbers in the form, to change them (Engineer: a click on its words). */
 function editStep(id) {
   const s = view.steps.find((x) => x.id === id)
+  // A cut by a plane (K66): the cutting plane set as it was, to change.
+  if (s?.op === 'delete' && s.params?.selection?.kind === 'plane') return editPlaneStep(s)
   if (!s || !FIELDS[s.op]) return
   editing = id
   $('#cl-op').value = s.op
@@ -1484,12 +1825,16 @@ function checkWords(c) {
 function checkWord(w) {
   let m
   if (w === 'a base the part stood on') return t('a base the part stood on')
+  if (w === 'the table under the part, apart from it') return t('the table under the part, apart from it')
+  if (w === 'a clamp against the part') return t('a clamp against the part')
+  if (w === 'clamps against the part') return t('clamps against the part')
   if ((m = w.match(/^(\d+) marker blocks? round the part$/))) return tn(Number(m[1]), '{n} marker block round the part', '{n} marker blocks round the part')
   if (w === 'the marker mat round the part') return t('the marker mat round the part')
   if ((m = w.match(/^the marker mat round the part, in (\d+) pieces$/))) return t('the marker mat round the part, in {n} pieces', { n: m[1] })
   if ((m = w.match(/^(\d+) pieces? apart from the part$/))) return tn(Number(m[1]), '{n} piece apart from the part', '{n} pieces apart from the part')
   if ((m = w.match(/^([\d.]+) % of it seen twice, a little apart$/))) return t('{pct} % of it seen twice, a little apart', { pct: m[1] })
   if ((m = w.match(/^(\d+) marker dots?$/))) return tn(Number(m[1]), '{n} marker dot', '{n} marker dots')
+  if ((m = w.match(/^fused by (.+) at ([\d.]+) mm, its points now about ([\d.]+) mm apart$/))) return t('fused by {software} at {mm} mm, its points now about {s} mm apart', { software: m[1], mm: m[2], s: m[3] })
   if ((m = w.match(/^too noisy to fix: ([\d.]+) mm of scatter/))) return t('too noisy to fix: {mm} mm of scatter, more than the ±0.1 mm a part is held to. Scan it again closer, slower, or with scanning spray.', { mm: m[1] })
   return w
 }
@@ -1513,6 +1858,7 @@ const PRESETS_BUILT_IN = [
   ['draft', mark('Draft'), 'Draft'],
   ['standard', mark('Standard cleanup'), 'Standard'],
   ['fine', mark('Fine detail'), 'Fine detail'],
+  ['measuring', mark('Measuring: no point moved'), 'Measuring'],
 ]
 /** The cleanup presets in the list: the built-in ones, then yours (Settings cleaning.presets). */
 function showPresets(pick = null) {
@@ -1525,17 +1871,31 @@ function showPresets(pick = null) {
   const match = [...$('#cl-preset').options].find((o) => o.value.toLowerCase() === id)
   $('#cl-preset').value = match?.value ?? 'standard'
   $('#cl-preset-del').hidden = !own.some((p) => p.name === $('#cl-preset').value)
+  // The distance a scan is fused again at from its frames (CLEANUP.md K78): a scanner add-on's, so shown while one is on.
+  $('#cl-preset-fuse').hidden = !Object.values(state?.settings?.addons ?? {}).some((on) => on === true)
 }
 
 /** The preset a cleanup opens with: the one it came in with, else the one scans dropped for cleaning take, else Standard. */
 const presetOfJob = () => job?.cleanPreset || state?.settings?.cleaning?.preset || 'standard'
 
-/** What the run did with the job's preset, said above the steps. */
+/** What the run did with the job's preset, said above the steps; what it was unsure of (K75) marked on the scan. */
 function showPlayed() {
   const p = view.preset
   if (!p) return
   $('#cl-tidy-note').hidden = false
-  $('#cl-tidy-note').textContent = p.played ? [t('Cleaned with {name} as it came in', { name: presetWords(p.name) }), ...(p.found ?? []).map((w) => checkWord(w))].join(' · ') : t('Several scans: align them, then Tidy it up with {name}.', { name: presetWords(p.name) })
+  const unsure = p.played ? (p.unsure ?? []) : []
+  $('#cl-tidy-note').textContent = p.played
+    ? [t('Cleaned with {name} as it came in', { name: presetWords(p.name) }), ...(p.found ?? []).map((w) => checkWord(w))].join(' · ') +
+      (unsure.length ? ` — ${t('Unsure, marked amber on the scan: {list}', { list: unsure.map((u) => unsureText(u, t)).join('; ') })}` : '')
+    : t('Several scans: align them, then Tidy it up with {name}.', { name: presetWords(p.name) })
+}
+
+/** Each place the run was unsure of, an amber ball on the scan: after the view is loaded, which clears the marks. */
+function markUnsure() {
+  clearMarkers('unsure')
+  const p = view.preset
+  if (!p?.played) return
+  for (const u of p.unsure ?? []) if (Array.isArray(u.at)) marker(u.at, spacingNow() * 8, 0xf0a020, 'unsure')
 }
 const presetWords = (name) => {
   const b = PRESETS_BUILT_IN.find(([, , n]) => n === name)
@@ -1546,11 +1906,14 @@ async function keepPreset() {
   const name = $('#cl-preset-name').value.trim()
   if (!name) return notify(t('Give the preset a name.'), { bad: true })
   try {
-    const r = await post('preset', { name, scanner: $('#cl-preset-scanner').value.trim() })
+    const fuse = $('#cl-preset-fuse').value.trim()
+    if (fuse && !(Number(fuse) >= 0 && Number(fuse) <= 10)) return notify(t('A distance to fuse at from 0 to 10 mm, or blank.'), { bad: true })
+    const r = await post('preset', { name, scanner: $('#cl-preset-scanner').value.trim(), fuseMm: fuse ? Number(fuse) : null })
     if (state?.settings) state.settings.cleaning = { ...state.settings.cleaning, presets: r.presets }
     showPresets(r.preset.name)
     document.dispatchEvent(new Event('clean-presets'))
     $('#cl-preset-name').value = ''
+    $('#cl-preset-fuse').value = ''
     const LEFT = { delete: () => t('selections'), keep: () => t('selections'), simplify: () => t('thinning by a share'), merge: () => t('merging scans') }
     const left = [...new Set(r.left.map((op) => (op.startsWith('mesh ') ? (MOP_WORDS[op.slice(5)]?.() ?? op) : (LEFT[op]?.() ?? op))))]
     $('#cl-preset-note').hidden = false
@@ -1693,15 +2056,33 @@ function showMeshPanel() {
   $('#cl-mesh-quality').value = m.quality
   $('#cl-mesh-detail').value = m.detail ?? 'high'
   $('#cl-mesh-size').value = m.size ?? ''
+  $('#cl-mesh-holes').value = m.holes ?? ''
+  $('#cl-mesh-most').value = m.triangles ?? ''
+  $('#cl-mesh-spikes').checked = m.spikes === true
+  $('#cl-mesh-even').checked = m.even === true
+  $('#cl-mesh-holes-at').hidden = m.method !== 'half'
   for (const b of document.querySelectorAll('[data-mformat]')) b.checked = m.formats.includes(b.dataset.mformat)
   for (const b of document.querySelectorAll('[data-cformat]')) b.checked = m.cloudFormats.includes(b.dataset.cformat)
+  // CLEANUP.md K63: the texture, on unless turned off; its brightness and contrast.
+  $('#cl-mesh-texture').checked = m.texture !== false
+  $('#cl-tex-bright').value = m.brightness ? m.brightness : ''
+  $('#cl-tex-contrast').value = m.contrast ? m.contrast : ''
+  toneView(m.brightness, m.contrast)
   $('#cl-mesh-make').textContent = c ? t('Make the mesh again') : t('Make the mesh')
   $('#cl-mesh-make').classList.toggle('primary', !c || m.stale)
   $('#cl-mesh-note').hidden = !c && !m.stale
   $('#cl-mesh-note').textContent = !c
     ? ''
-    : `${tn(c.triangles ?? 0, '{n} triangle', '{n} triangles', { n: fmt(c.triangles ?? 0) })}${c.edge ? ` ${t('about {mm} mm', { mm: Number(c.edge).toPrecision(2) })}` : ''} · ${c.closed ? t('closed') : tn(c.holes.count, 'open: {n} rim', 'open: {n} rims')}${c.shaped?.said === 'coarser already' ? ` · ${t('coarser than the size asked already: Fine quality makes it finer')}` : ''}${c.shaped?.deviation?.max > 0.1 ? ` · ${t('reduced past ±0.1 mm, as asked')}` : ''}${c.madeUp?.share >= 0.001 ? ` · ${t('{pct} % made up rather than scanned, in amber', { pct: (100 * c.madeUp.share).toFixed(1) })}` : ''}${m.stale ? ` · ${t('the points changed since: make it again to follow them')}` : ''}`
+    : `${tn(c.triangles ?? 0, '{n} triangle', '{n} triangles', { n: fmt(c.triangles ?? 0) })}${c.edge ? ` ${t('about {mm} mm', { mm: Number(c.edge).toPrecision(2) })}` : ''} · ${c.closed ? t('closed') : tn(c.holes.count, 'open: {n} rim', 'open: {n} rims')}${c.area ? ` · ${t('area {mm2} mm²', { mm2: num(c.area, 0) })}` : ''}${c.closed && c.volume ? ` · ${t('volume {mm3} mm³', { mm3: num(c.volume, 0) })}` : ''}${c.box ? ` · ${sizeText(c.box.size)}` : ''}${c.half ? ` · ${tn(c.half.filled ?? 0, 'half-closed: {n} hole round under {mm} mm shut', 'half-closed: {n} holes round under {mm} mm shut', { n: fmt(c.half.filled ?? 0), mm: c.half.perimeter })}` : ''}${c.spikes?.moved ? ` · ${tn(c.spikes.moved, '{n} spike taken off', '{n} spikes taken off', { n: fmt(c.spikes.moved) })}` : ''}${c.even ? ` · ${t('even triangles about {mm} mm, at most {max} mm off', { mm: c.even.size, max: c.even.deviation?.max ?? '?' })}` : ''}${c.shaped?.said === 'coarser already' ? ` · ${t('coarser than the size asked already: Fine quality makes it finer')}` : ''}${c.shaped?.deviation?.max > 0.1 ? ` · ${t('reduced past ±0.1 mm, as asked')}` : ''}${c.madeUp?.share >= 0.001 ? ` · ${t('{pct} % made up rather than scanned, in amber', { pct: (100 * c.madeUp.share).toFixed(1) })}` : ''}${c.texture ? ` · ${c.texture.from === 'frames' ? t('textured from {n} colour pictures: {seen} triangles coloured, {unseen} seen in none', { n: fmt(c.texture.frames), seen: fmt(c.texture.seen), unseen: fmt(c.texture.unseen) }) : t('textured: {kept} triangles as scanned, {baked} laid on again', { kept: fmt(c.texture.kept), baked: fmt(c.texture.baked) })}` : ''}${m.stale ? ` · ${t('the points changed since: make it again to follow them')}` : ''}`
   $('#cl-mesh-files').innerHTML = (c?.files ?? []).map((f) => `<li><a href="/api/jobs/${job.id}/out/${encodeURIComponent(f)}?download" download>${esc(f)}</a></li>`).join('')
+  // The cleanup's end (CLEANUP.md K79): the mesh to download, or sent to Scan to CAD for its STEP; neither while the
+  // points have changed since it was made.
+  const stl = c?.files?.find((f) => /\.stl$/i.test(f))
+  $('#cl-mesh-done').hidden = !stl
+  if (stl) $('#cl-mesh-get').href = `/api/jobs/${job.id}/out/${encodeURIComponent(stl)}?download`
+  $('#cl-mesh-get').classList.toggle('primary', !m.stale)
+  $('#cl-model').disabled = Boolean(m.stale)
+  $('#cl-model').title = m.stale ? t('The points changed since the mesh was made: make it again first.') : t('Opens Scan to CAD with a new part made from this mesh, its STEP made there')
   // The openings left open, each with its kind (CLEANUP.md K16) and its colour in the view: each to fill on asking,
   // or all of a kind.
   const left = (c?.holes?.list ?? []).filter((h) => !h.fill)
@@ -1737,15 +2118,95 @@ const faultWords = (kinds) =>
     .map(([k, n]) => `${fmt(n)} ${FAULTS[k]?.() ?? k}`)
     .join(', ')
 
+/** The mesh's ways of being coloured, made once a mesh (CLEANUP.md K48, K63): plain, made up in amber, textured. */
+let meshLooks = null
+/** The texture's brightness and contrast as they stand, in the view's terms: x the shift, y the contrast's factor. */
+const toneUniform = { value: new THREE.Vector2(0, 1) }
+
+/**
+ * A material that lays the texture on, with the brightness and contrast set as the files' are (texture.js toneOf): on
+ * the picture's sRGB values, before the light, so a change shows at once, before the mesh is made again.
+ */
+function texturedMaterial(map) {
+  const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.8, metalness: 0, side: THREE.DoubleSide })
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTone = toneUniform
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+uniform vec2 uTone;
+vec3 toneSrgb( vec3 c ) { return mix( c * 12.92, pow( c, vec3( 1.0 / 2.4 ) ) * 1.055 - 0.055, step( vec3( 0.0031308 ), c ) ); }
+vec3 toneLinear( vec3 c ) { return mix( c / 12.92, pow( ( c + 0.055 ) / 1.055, vec3( 2.4 ) ), step( vec3( 0.04045 ), c ) ); }`,
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#ifdef USE_MAP
+  vec4 sampledDiffuseColor = texture2D( map, vMapUv );
+  sampledDiffuseColor.rgb = toneLinear( clamp( ( toneSrgb( sampledDiffuseColor.rgb ) - 0.5 ) * uTone.y + 0.5 + uTone.x, 0.0, 1.0 ) );
+  diffuseColor *= sampledDiffuseColor;
+#endif`,
+      )
+  }
+  return mat
+}
+
+/** The texture's brightness and contrast (−100 to 100) on the view, as the file's picture gets them. */
+function toneView(brightness, contrast) {
+  toneUniform.value.set((Number(brightness) || 0) * 0.005, 1 + (Number(contrast) || 0) / 100)
+}
+
+/** The mesh coloured as chosen: its texture, made up in amber, or one grey. */
+function lookMesh() {
+  if (!meshObj || !meshLooks) return
+  meshObj.material = meshLooks[$('#cl-mesh-look').value] ?? meshLooks.textured ?? meshLooks.madeUp ?? meshLooks.plain
+}
+
+/** The mesh's materials let go, its texture's picture with them: the most memory the view holds after the mesh. */
+function dropMeshLooks() {
+  for (const m of Object.values(meshLooks ?? {})) {
+    m.map?.dispose()
+    m.dispose()
+  }
+  meshLooks = null
+}
+
+/**
+ * The texture laid on the mesh last made, for the view (CLEANUP.md K63): its UVs, a corner at a time in the STL's
+ * order, and its picture, at most 4096 a side; null where it has none or they do not match the mesh.
+ */
+async function meshTexture(tris, at) {
+  try {
+    const res = await fetch(`/api/jobs/${job.id}/clean/texture/uv`)
+    if (!res.ok) return null
+    const buf = await res.arrayBuffer()
+    if (buf.byteLength !== 24 * tris) return null
+    const map = await new THREE.TextureLoader().loadAsync(`/api/jobs/${job.id}/clean/texture/picture?at=${encodeURIComponent(at)}`)
+    map.colorSpace = THREE.SRGBColorSpace
+    // No mipmaps: the squares laid on again sit side by side with no margin, and a smaller copy would mix each with
+    // its neighbours, colours from elsewhere on the part.
+    map.generateMipmaps = false
+    map.minFilter = THREE.LinearFilter
+    return { uv: new Float32Array(buf), map }
+  } catch {
+    return null
+  }
+}
+
 /** The mesh shown in the view, loaded once a run: its STL from the job's files. */
 async function loadMesh() {
   const c = view.mesh.current
   const file = c?.files?.find((f) => /\.stl$/i.test(f))
   const key = file && `${file}|${c.at}`
   if (!file) {
-    if (meshObj) main.scene.remove(meshObj)
+    if (meshObj) {
+      main.scene.remove(meshObj)
+      meshObj.geometry.dispose()
+    }
+    dropMeshLooks()
     meshObj = null
     meshShown = null
+    $('#cl-look-row').hidden = true
     showHoleRings()
     return
   }
@@ -1761,17 +2222,36 @@ async function loadMesh() {
   const tris = geometry.getAttribute('position').count / 3
   const flags = marks && marks.byteLength === tris ? new Uint8Array(marks) : null
   if (flags) {
-    const grey = new THREE.Color(0xb8c4d0)
-    const amber = new THREE.Color(0xf29e21)
-    const col = new Float32Array(9 * tris)
+    // A byte a channel: a quarter of the memory floats take, on a mesh of millions of triangles.
+    const col = new Uint8Array(9 * tris)
     for (let t = 0; t < tris; t++) {
-      const c = flags[t] ? amber : grey
-      for (let k = 0; k < 3; k++) col.set([c.r, c.g, c.b], 9 * t + 3 * k)
+      const rgb = flags[t] ? [0xf2, 0x9e, 0x21] : [0xb8, 0xc4, 0xd0]
+      for (let k = 0; k < 3; k++) col.set(rgb, 9 * t + 3 * k)
     }
-    geometry.setAttribute('color', new THREE.BufferAttribute(col, 3))
+    geometry.setAttribute('color', new THREE.BufferAttribute(col, 3, true))
   }
-  if (meshObj) main.scene.remove(meshObj)
-  meshObj = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: flags ? 0xffffff : 0xb8c4d0, vertexColors: Boolean(flags), roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide }))
+  // Its texture (CLEANUP.md K63), where one was laid on.
+  const tex = c.texture ? await meshTexture(tris, c.at) : null
+  if (tex) geometry.setAttribute('uv', new THREE.BufferAttribute(tex.uv, 2))
+  if (meshObj) {
+    main.scene.remove(meshObj)
+    meshObj.geometry.dispose()
+  }
+  const hadTexture = Boolean(meshLooks?.textured)
+  dropMeshLooks()
+  const look = { roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide }
+  meshLooks = { plain: new THREE.MeshStandardMaterial({ color: 0xb8c4d0, ...look }) }
+  if (flags) meshLooks.madeUp = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, ...look })
+  if (tex) meshLooks.textured = texturedMaterial(tex.map)
+  // The colouring chosen, kept while it can be: else (and when a texture comes) the texture where there is one, else
+  // what is made up. The choice is offered only where there is one.
+  const choose = $('#cl-mesh-look')
+  for (const o of choose.options) o.hidden = !meshLooks[o.value]
+  if (!meshLooks[choose.value] || !meshShown || (tex && !hadTexture)) choose.value = tex ? 'textured' : flags ? 'madeUp' : 'plain'
+  $('#cl-look-row').hidden = Object.keys(meshLooks).length < 2
+  toneView(view.mesh.brightness, view.mesh.contrast)
+  meshObj = new THREE.Mesh(geometry, meshLooks.plain)
+  lookMesh()
   main.scene.add(meshObj)
   meshShown = key
   showHoleRings()
@@ -1862,21 +2342,30 @@ const addMeshStep = (op, params) => changed(post('meshsteps', { op, params }))
 function presetMesh() {
   const v = $('#cl-preset').value
   const own = (state?.settings?.cleaning?.presets ?? []).find((p) => p.name === v)
-  return own ? { method: own.method, quality: own.quality } : { method: 'closed', quality: v === 'fine' ? 'fine' : 'quick' }
+  return own ? { method: own.method, quality: own.quality, even: own.even === true } : { method: 'closed', quality: v === 'fine' ? 'fine' : 'quick' }
 }
 
 function makeMesh() {
   const v = view.mesh
   // Simple's first mesh as the preset makes it; Engineer's as chosen, and a mesh made already as it was made.
+  // The way it is made (closed, half-closed, open) shows in Simple too (CLEANUP.md K71): chosen there, it stays.
   if (!v.current && document.body.dataset.level !== 'engineer') {
     const m = presetMesh()
-    $('#cl-mesh-method').value = m.method
+    if (!$('#cl-mesh-method').dataset.chosen) $('#cl-mesh-method').value = m.method
     $('#cl-mesh-quality').value = m.quality
+    // Even triangles sit in Engineer's row: in Simple, as the preset has them.
+    $('#cl-mesh-even').checked = m.even === true
   }
+  const num = (id) => ($(id).value === '' ? null : Number($(id).value))
   const detail = $('#cl-mesh-detail').value
-  const size = $('#cl-mesh-size').value === '' ? null : Number($('#cl-mesh-size').value)
-  if (v.current && !v.stale && v.method === $('#cl-mesh-method').value && v.quality === $('#cl-mesh-quality').value && (v.detail ?? 'high') === detail && (v.size ?? null) === size) return changed(post('remesh'))
-  return meshPost({ wanted: true, method: $('#cl-mesh-method').value, quality: $('#cl-mesh-quality').value, detail, size, defaults: true, preset: $('#cl-preset').value })
+  const size = num('#cl-mesh-size')
+  const method = $('#cl-mesh-method').value
+  const holes = method === 'half' ? num('#cl-mesh-holes') : (v.holes ?? null)
+  const triangles = num('#cl-mesh-most')
+  const spikes = $('#cl-mesh-spikes').checked
+  const even = $('#cl-mesh-even').checked
+  if (v.current && !v.stale && v.method === method && v.quality === $('#cl-mesh-quality').value && (v.detail ?? 'high') === detail && (v.size ?? null) === size && (v.holes ?? null) === holes && (v.triangles ?? null) === triangles && (v.spikes === true) === spikes && (v.even === true) === even) return changed(post('remesh'))
+  return meshPost({ wanted: true, method, quality: $('#cl-mesh-quality').value, detail, size, holes, triangles, spikes, even, defaults: true, preset: $('#cl-preset').value })
 }
 
 function stopMeshEditing() {
@@ -1899,18 +2388,31 @@ function initMesh() {
     else addMeshStep(op, params)
   }
   $('#cl-mesh-make').onclick = makeMesh
-  // Model this part: a new part made from the cleaned scan, and shown.
+  $('#cl-mesh-method').onchange = (e) => {
+    e.target.dataset.chosen = '1'
+    $('#cl-mesh-holes-at').hidden = e.target.value !== 'half'
+  }
+  // Send to Scan to CAD (CLEANUP.md K79): a new part made from the mesh, for what Scan to CAD last had chosen
+  // (checking against a CAD part needs that part, so editing in CAD then), its STEP made there; the app turned to
+  // Scan to CAD and the new part shown.
   $('#cl-model').onclick = async () => {
+    const b = $('#cl-model')
+    b.disabled = true
     try {
-      const made = await post('model')
-      const { select } = await import('../app/detail.js')
+      const purpose = $('#next-purpose')?.value
+      const made = await post('model', { purpose: ['cad', 'print', 'sheet'].includes(purpose) ? purpose : 'cad' })
+      const [{ setMode }, { select }] = await Promise.all([import('../app/upload.js'), import('../app/detail.js')])
+      setMode('cad')
       select(made.id)
     } catch (err) {
       fail(err)
+    } finally {
+      b.disabled = Boolean(view?.mesh?.stale)
     }
   }
   $('#cl-mesh-repair').onclick = () => addMeshStep('repair', { patch: 'tangent' })
   $('#cl-show').onchange = showWhat
+  $('#cl-mesh-look').onchange = lookMesh
   $('#cl-compare').onchange = compare
   $('#cl-mesh-holes').onclick = (e) => {
     const li = e.target.closest('[data-hole]')
@@ -1927,6 +2429,11 @@ function initMesh() {
         cloudFormats: [...document.querySelectorAll('[data-cformat]:checked')].map((x) => x.dataset.cformat),
       })
   }
+  // The texture (CLEANUP.md K63): kept with the mesh's settings, written when the mesh is made next.
+  const texturePost = () => meshPost({ texture: $('#cl-mesh-texture').checked, brightness: $('#cl-tex-bright').value || 0, contrast: $('#cl-tex-contrast').value || 0 })
+  for (const id of ['#cl-mesh-texture', '#cl-tex-bright', '#cl-tex-contrast']) $(id).onchange = texturePost
+  // Shown on the view as they are typed, before the mesh is made again.
+  for (const id of ['#cl-tex-bright', '#cl-tex-contrast']) $(id).oninput = () => toneView($('#cl-tex-bright').value, $('#cl-tex-contrast').value)
   $('#cl-msteps').onclick = (e) => {
     const li = e.target.closest('[data-mstep]')
     if (!li) return
@@ -2003,11 +2510,24 @@ function init() {
     plane.mesh.rotateX(Math.PI)
     clip()
   }
-  // What the plane hides goes: the side away from its arrow.
+  // What the plane hides goes: the side away from its arrow; or the plane step being changed, changed (K66).
   $('#cl-plane-del').onclick = () => {
     if (!plane) return
-    const { point, normal } = planeNow()
-    addStep('delete', { selection: { kind: 'plane', point, normal: normal.map((v) => -v) } })
+    const selection = planeSelection()
+    const id = planeEditing
+    if (!id) return addStep('delete', { selection })
+    const had = view.steps.find((x) => x.id === id)?.params ?? {}
+    stopPlaneEditing()
+    changed(api(`/api/jobs/${job.id}/clean/steps/${id}`, { method: 'PATCH', body: JSON.stringify({ params: { ...had, selection } }) }))
+  }
+  // Through three markers (K66): picking on, or off again.
+  $('#cl-plane-marks').onclick = () => (tool === 'mark3' ? setTool('orbit') : startPlaneMarks())
+  // From its P3 file (K66's other half): the plane where the scan's marker file puts it.
+  $('#cl-plane-file').onclick = planeFromFile
+  $('#cl-plane-list').onchange = (e) => {
+    const li = e.target.closest('[data-mark]')
+    const d = li && marks3.list?.[Number(li.dataset.mark)]
+    if (d) toggleMark(d.centre)
   }
   $('#cl-split').onclick = toggleSplit
   initMesh()
@@ -2102,6 +2622,7 @@ function init() {
     $('#cl-align-note').textContent = t('Left: the scan to move. Right: the scan to put it on. Click the same place in each, three times or more.')
   }
   $('#cl-pairs-align').onclick = () => align('pairs', { move: Number($('#cl-pane-a').value), pairs: pairsNow(), fine: $('#cl-pairs-fine').checked })
+  $('#cl-pairs-markers').onclick = () => align('picked', { move: Number($('#cl-pane-a').value), onto: Number($('#cl-pane-b').value), from: pairs.a, to: pairs.b, fine: $('#cl-pairs-fine').checked })
   $('#cl-align-keep').onclick = keepProposal
   $('#cl-align-list').addEventListener('click', (e) => {
     if (e.target.closest('button[data-byshape]')) align('auto')
@@ -2221,8 +2742,14 @@ function init() {
     else if (k === 'l') setTool('polygon')
     else if (k === 'b') setTool('brush')
     else if (k === 'p') setTool('piece')
+    else if (k === 'i') setTool('item')
+    else if (k === 'k') setTool('line')
     else if (k === 'c') togglePlane()
     else if (k === 'enter' && tool === 'polygon') finishPolygon()
+    else if (k === 'enter' && tool === 'axes' && axesPicks.flat && axesPicks.line === undefined && !axesPicks.from) {
+      axesPicks.line = null
+      notify(t('The line is picked: now click the point to be the origin.'))
+    }
     else if (k === 'escape') {
       if (drawing.pts.length) {
         drawing.pts = []
@@ -2278,6 +2805,7 @@ export async function showClean(j) {
     await loadPoints(null)
     fit(main, view.current.bounds)
     await loadMesh()
+    markUnsure()
   } catch (err) {
     fail(err)
   }

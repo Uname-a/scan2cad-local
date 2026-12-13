@@ -187,6 +187,54 @@ body[data-mode="clean"] .empty-cad, body:not([data-mode="clean"]) .empty-clean {
 .purpose-note:empty { display: none; }
 @media (max-width: 860px), (max-height: 640px) { .purpose-note { display: none; } }
 .inbox { flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The scanner add-ons' scans beside the drop (app/scanners.js, CAPTURE.md Y11). */
+.scanners { flex: none; display: flex; flex-direction: column; gap: var(--s1); }
+.scanners .list-h { margin: 0 var(--s1); }
+.scan-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s1); }
+.scan-item { display: grid; grid-template-columns: 44px 1fr; gap: 2px var(--s2); align-items: center; padding: var(--s1); border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.scan-item.fresh { border-color: var(--accent); }
+.scan-pic { width: 44px; height: 44px; border-radius: 4px; object-fit: cover; background: var(--soft); }
+.scan-t { display: flex; flex-direction: column; min-width: 0; font-size: var(--fs-s); }
+.scan-n, .scan-s, .scan-c, .scan-from { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scan-new { color: var(--accent); font-weight: 600; font-size: var(--fs-xs); }
+.scan-odd { color: var(--warn); font-weight: 600; }
+.scan-acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; }
+.scan-acts button { padding: 2px 8px; }
+#scanners-more { align-self: flex-start; margin-left: var(--s1); }
+/* Scans ticked as the pieces of one part (CAPTURE.md Y14). */
+.scan-pick { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: var(--fs-xs); white-space: nowrap; }
+.scan-pieces { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--s2); margin: 0 var(--s1); font-size: var(--fs-s); }
+/* A scan fused again from its project's saved frames (CAPTURE.md Y19), and the fusion's progress. */
+.scan-fuse { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); white-space: nowrap; }
+.scan-fuse input[type="number"] { width: 5.5em; padding: 1px 4px; }
+#scanners-fusing { margin: 0 var(--s1); }
+.scan-mend { grid-column: 1 / -1; font-size: var(--fs-xs); }
+.scan-mend p { margin: 4px 0 2px; }
+.scan-steps { list-style: none; margin: 0; padding: 0; max-height: 12em; overflow: auto; }
+.scan-steps label { display: flex; gap: 6px; align-items: flex-start; padding: 1px 0; }
+.scan-steps input { margin-top: 2px; }
+/* What has changed behind a part's reports since they were made (CAPTURE.md Y107). */
+.behind { margin: 2px 0 0; color: var(--warn); }
+/* "Scan with …" and the waiting for its scan (CAPTURE.md Y12). */
+.scan-go { display: flex; flex-direction: column; gap: var(--s1); margin: 0 var(--s1); }
+.scan-go:empty { display: none; }
+.scan-go > button { align-self: flex-start; }
+.scan-wait { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--s2); margin: 0; font-size: var(--fs-s); }
+.scan-temp { margin: 0; }
+.scan-temp.bad { color: var(--bad); }
+.scan-allow { display: block; white-space: pre-wrap; word-break: break-all; user-select: all; }
+/* The scanner's camera, live (app/scannerlive.js). */
+.scan-live { display: grid; gap: var(--s2); }
+.live-box { display: grid; gap: 4px; }
+.live-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.live-pic { width: 100%; max-width: 480px; height: auto; background: #000; border-radius: 4px; }
+.live-warn { margin: 0; color: var(--warn); }
+.live-state, .live-why { margin: 0; }
+.live-why.bad { color: var(--bad); }
+.addon-list { display: flex; flex-direction: column; gap: var(--s3); }
+/* An add-on's own settings, shown once it is switched on (Settings › Add-ons). */
+.addon-more { margin-left: 26px; padding-left: var(--s3); border-left: 2px solid var(--line); display: flex; flex-direction: column; gap: var(--s2); }
+.addon-more h3 { margin: 0; }
 .damaged { margin: 0; padding: var(--s2) 10px; font-size: var(--fs-xs); color: var(--warn); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); border-radius: var(--radius); word-break: break-word; flex: none; }
 /* The queue strip (app/queue.js renderQueue): building in blue, paused in amber, set for a time in plain. */
 .q-strip { flex: none; display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s2) var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--panel); font-size: var(--fs-s); }
@@ -719,6 +767,34 @@ table.cmp td { word-break: break-word; }
 .sk-con-box input { width: auto; margin: 0; }
 .regions-list li { display: inline-flex; align-items: center; gap: 6px; }
 .regions-list .sw { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+/* A marker layout check on the part (app/markerview.js). */
+.ml-dlg { width: 94vw; max-width: none; height: 90vh; max-height: none; padding: 0; }
+.ml-dlg[open] { display: flex; flex-direction: column; }
+.ml-dlg > header { padding: var(--s2) var(--s3); gap: var(--s3); align-items: center; }
+.ml-dlg > header h2 { margin: 0; }
+.ml-dlg > header form { margin: 0; }
+.ml-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr min(360px, 34%); }
+.ml-view { position: relative; overflow: hidden; min-height: 0; }
+.ml-view canvas { display: block; }
+.ml-labels { position: absolute; inset: 0; pointer-events: none; }
+.ml-num { position: absolute; left: 0; top: 0; pointer-events: auto; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px; border: 2px solid #fff; background: var(--measure); color: #fff; font-size: var(--fs-xs); font-weight: 600; line-height: 18px; cursor: pointer; }
+.ml-num.on { background: #fff; color: var(--measure); border-color: var(--measure); z-index: 1; }
+.ml-num.off { opacity: 0.3; }
+.ml-list { margin: 0; padding: var(--s2) var(--s3); list-style: none; overflow: auto; border-left: 1px solid var(--line); font-size: var(--fs-xs); }
+.ml-list li { padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+.ml-list li b { display: inline-block; min-width: 1.6em; color: var(--measure); }
+.ml-list li:hover, .ml-list li.on { background: var(--soft); }
+.ml-key { display: flex; flex-wrap: wrap; gap: var(--s3); padding: var(--s2) var(--s3); border-top: 1px solid var(--line); }
+.ml-key i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+.ml-key i.ml-add { border-radius: 0; width: 10px; height: 2px; vertical-align: 3px; }
+/* A scan's frames left out or put back by hand (app/frameview.js). */
+.fp-side { padding: var(--s2) var(--s3); overflow: auto; border-left: 1px solid var(--line); }
+.fp-side p { margin: 0 0 var(--s2); }
+.fp-slide { width: 100%; margin: 0 0 var(--s2); }
+.fp-range { display: flex; gap: var(--s3); flex-wrap: wrap; }
+.fp-range label { display: flex; flex-direction: column; gap: 2px; }
+.fp-range input { width: 8em; }
+.fp-acts { gap: var(--s2); }
 .guide-dlg { width: min(640px, 94vw); }
 .guide-dlg form { padding: var(--s3) var(--s4) var(--s4); display: grid; gap: var(--s3); max-height: 82vh; overflow: auto; }
 .guide-dlg header h2 { margin: 0; }
@@ -763,7 +839,7 @@ table.cmp td { word-break: break-word; }
 .clean-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
 .clean-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .clean-group button, .clean-bar > button { font-size: var(--fs-s); padding: 4px 10px; min-height: 24px; }
-.clean-group button[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); color: var(--link); font-weight: 600; }
+.clean-group button[aria-pressed="true"], .clean-bar > button[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); color: var(--link); font-weight: 600; }
 .clean-work { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: var(--s3); }
 @media (max-width: 900px) { .clean-work { grid-template-columns: 1fr; } }
 .clean-views { display: flex; gap: var(--s2); min-width: 0; }
@@ -773,6 +849,9 @@ table.cmp td { word-break: break-word; }
 .clean-draw.on { pointer-events: auto; }
 .clean-side { display: grid; align-content: start; gap: var(--s2); font-size: var(--fs-s); }
 .clean-side h3 { margin: var(--s2) 0 0; font-size: var(--fs-m); }
+.clean-plane-pick { display: grid; gap: 4px; }
+.clean-plane-pick p { margin: 0; }
+#cl-plane-list { max-height: 8.5em; overflow: auto; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
 .clean-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .clean-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 4px 6px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--panel); }
 .clean-list li.off .clean-step-words { text-decoration: line-through; color: var(--dim); }
@@ -834,7 +913,7 @@ body[data-level="engineer"] .clean-step-words { cursor: pointer; }
 .clean-ai-out .differ { color: var(--warn, #b45309); }
 .clean-ai-ask { display: grid; gap: 4px; border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
 .clean-mesh .row label, .clean-formats label { display: inline-flex; align-items: center; gap: 4px; }
-.clean-formats input[type="checkbox"], #cl-msteps input[type="checkbox"] { width: auto; flex: none; }
+.clean-formats input[type="checkbox"], #cl-msteps input[type="checkbox"], .clean-mesh .row input[type="checkbox"] { width: auto; flex: none; }
 #cl-msteps li > label { flex: none; }
 .clean-side { min-width: 0; }
 .clean-side > *, .clean-mesh > *, .clean-ops > *, .clean-find > * { min-width: 0; }

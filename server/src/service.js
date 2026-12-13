@@ -40,6 +40,9 @@ import { EngineUpdates } from './engineupdate.js'
 import { JobStore } from './jobs.js'
 import { LiveTry } from './live.js'
 import { Inbox, scansWaiting } from './inbox.js'
+import { WatchedFolder, overlaps as watchedOverlaps } from './watched.js'
+import { makeScannerBridge } from './capture/bridge.js'
+import { changedSince, fingerprint, readRecord } from './record.js'
 import { PROVIDERS, isLocalUrl } from './providers.js'
 import { listModels, runsHere, testLlm } from './llm.js'
 import { sectionSvg, sectionDxf } from './sections.js'
@@ -374,6 +377,43 @@ export async function startService({ pageHost = null, pageName = null, port = PO
     }
   }
   if (openInbox && settings.get().inbox.enabled) startInbox()
+  // The watched folder (watched.js, CLEANUP.md K77): each scan that lands in it cleaned and meshed, its files only read.
+  const watched = new WatchedFolder({ jobs, settings: () => settings.get(), log: syslog, stateFile: path.join(CONFIG_DIR, 'watched-taken.json') })
+  /** Why the watched folder cannot be watched as set: it is the inbox's (or in it, or holds it), which moves scans away. */
+  const watchedClash = () => {
+    const s = settings.get()
+    return s.watched.enabled && s.inbox.enabled && watchedOverlaps(s.watched.folder, s.inbox.folder || defaultInbox()) ? `The watched folder ${s.watched.folder} is the inbox folder, or inside it, or holds it: the inbox moves its scans away. Choose another folder.` : null
+  }
+  const applyWatched = () => {
+    if (!openInbox) return null
+    const clash = watchedClash()
+    if (clash) {
+      watched.stop()
+      syslog(`Watched folder: not watched. ${clash}`)
+      return clash
+    }
+    watched.apply()
+    return null
+  }
+  applyWatched()
+
+  /**
+   * A draft job from the details a dropped scan has (POST /api/jobs) or a scan taken through a scanner add-on (capture/bridge.js:
+   * extra, its source and what it was made with, never from a request). Throws { status: 400 } for a cleanup preset
+   * that is not there.
+   */
+  const jobFromDetails = (b, extra = {}) => {
+    // A preset, and material and process over it (presets.js, AUDIT F4): the description and tolerance they make.
+    const d = b.preset || b.material || b.process ? jobDetails(settings.get().presets, b) : null
+    if (d) Object.assign(b, { description: d.description, tolerance: b.tolerance || d.tolerance })
+    // A cleanup cleaned unattended with a preset (CLEANUP.md K38): the preset as it is now, kept with the job.
+    let cleanPreset = null
+    if (b.purpose === 'clean' && typeof b.cleanPreset === 'string' && b.cleanPreset.trim()) {
+      cleanPreset = cleanPresetNamed(settings.get().cleaning?.presets, b.cleanPreset)
+      if (!cleanPreset) throw Object.assign(new Error(`No cleanup preset named "${b.cleanPreset.slice(0, 60)}".`), { status: 400 })
+    }
+    return jobs.markPreset(jobs.create({ cleanPreset, name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units, checkAxes: b.checkAxes === true, broken: b.broken, scanFrame: typeof b.scanFrame === 'boolean' ? b.scanFrame : null, hideNames: typeof b.hideNames === 'boolean' ? b.hideNames : null, pieces: b.pieces === true, agent: b.agent === 'external' ? 'external' : null, route: b.route === 'builtin' ? 'builtin' : null, calibration: typeof b.calibration === 'string' ? b.calibration : null, purpose: typeof b.purpose === 'string' ? b.purpose : null, ...(extra.source === 'scanner' ? { source: 'scanner', capture: extra.capture ?? null, cleanFirst: extra.cleanFirst === true } : {}) }), d?.preset)
+  }
 
   // The slicers on this computer (slicing.js): the desktop app's own list, else the same search where it is at hand. slicing: for tests.
   let slicingMade = givenSlicing
@@ -388,6 +428,17 @@ export async function startService({ pageHost = null, pageName = null, port = PO
   const sliced = new Map()
   const slicingNow = new Set()
 
+  /** Files' fingerprints by path, kept while their size and time stand (a record's files, read again on each look). */
+  const prints = new Map()
+  const fingerprintKept = async (file) => {
+    const st = fs.statSync(file)
+    const had = prints.get(file)
+    if (had && had.size === st.size && had.mtime === st.mtimeMs) return had.sha256
+    const sha256 = await fingerprint(file)
+    if (prints.size > 500) prints.clear()
+    prints.set(file, { size: st.size, mtime: st.mtimeMs, sha256 })
+    return sha256
+  }
   /** Calibrations read and not yet saved, by id: the last ten. */
   const measuredCalibrations = new Map()
   const clients = new Set()
@@ -396,13 +447,18 @@ export async function startService({ pageHost = null, pageName = null, port = PO
     for (const c of clients) c.write(data)
   }
   jobs.on(broadcast)
+  // The scanner add-ons switched on (capture/addons.js, CAPTURE.md Y11): their programs' projects watched, read-only,
+  // new scans offered in the window.
+  const bridge = makeScannerBridge({ settings, jobs, makeJob: jobFromDetails, broadcast, log: syslog, recordingsDir: path.join(DATA_DIR, 'recordings'), handFile: path.join(DATA_DIR, 'frames-by-hand.json') })
+  if (openInbox) bridge.apply()
   // A part the inbox made, copied to the results folder as it finishes (settings inbox.results): <results>/<scan name>/,
   // made again after a change. A copy that fails is logged, never the part. Only on the queue's one "finished" event
   // of a part made: a rename, a hint or the clean-up touching an old part copies nothing (AUDIT-2026-11-30 J6).
+  // A cleanup the watched folder made, the same way to its own results folder (watched.results, CLEANUP.md K77).
   jobs.on((msg) => {
     const j = msg.type === 'finished' && msg.outcome === 'made' ? (msg.job ?? jobs.get(msg.id)) : null
-    const to = settings.get().inbox?.results
-    if (!j || !to || j.source !== 'inbox') return
+    const to = j?.source === 'inbox' ? settings.get().inbox?.results : j?.source === 'watched' ? settings.get().watched?.results : null
+    if (!j || !to) return
     try {
       const dest = resultsFolder(to, safeName(j.name.replace(/\.[^.]+$/, '')) || j.id, path.join(jobs.dirOf(j.id), RESULTS_RECORD))
       fs.mkdirSync(dest, { recursive: true })
@@ -528,6 +584,8 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       llmLocal: Boolean(PROVIDERS[llm.provider]?.local) || isLocalUrl(base),
       engine: await engineState(),
       inbox: { folder: inbox.folder, running: Boolean(inbox.timer) },
+      watched: { folder: watched.folder, running: watched.running },
+      scanners: bridge.status(),
       queue: jobs.queueState(),
       dataDir: DATA_DIR,
       jobsDir: JOBS_DIR,
@@ -688,11 +746,18 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       if (r.cert) settings.keepPrinterCert(one.id, r.cert)
       return send(res, 200, { says: r.says, state: r.state ?? null })
     }
+    if (p.startsWith('/api/scanners') && (await bridge.route(req, res, url, { send, readJson }))) return
     // The scans already in an inbox folder (PLAN COST-3): asked before the inbox is switched on or moved, as each would be a run.
     if (p === '/api/inbox/waiting' && m === 'GET') {
       // ?folder=: that one; ?default: the default inbox (the folder box left empty); neither: the one set.
       const folder = url.searchParams.get('folder') || (url.searchParams.has('default') ? defaultInbox() : settings.get().inbox.folder || defaultInbox())
       return send(res, 200, { folder, scans: scansWaiting(folder, settings.get().presets, settings.get().cleaning) })
+    }
+    // The scans in a folder not yet taken (watched.js, CLEANUP.md K77): asked before the watched folder is switched on or
+    // moved, as each would be cleaned at once. ?folder=: that one; none: the one set.
+    if (p === '/api/watched/waiting' && m === 'GET') {
+      const folder = url.searchParams.get('folder') || settings.get().watched.folder
+      return send(res, 200, { folder, scans: folder ? watched.waiting(folder) : 0 })
     }
     if (p === '/api/settings' && m === 'POST') {
       const before = settings.get().inbox.folder || defaultInbox()
@@ -700,13 +765,27 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       // "Only scans saved from now on": what the folder holds now is left where it is (inbox.js skipExisting). Not a setting.
       const fromNow = body.inboxFromNow === true
       delete body.inboxFromNow
+      // The same for the watched folder: what it holds now marked as taken (watched.js skipExisting).
+      const watchedFromNow = body.watchedFromNow === true
+      delete body.watchedFromNow
       const view = settings.update(body)
       const s = settings.get()
       const folder = s.inbox.folder || defaultInbox()
       if (folder !== before) inbox.setFolder(folder)
+      if (openInbox) bridge.apply()
       if (fromNow && s.inbox.enabled) inbox.skipExisting()
       const inboxError = s.inbox.enabled ? startInbox() : (inbox.stop(), null)
       if (inboxError) return send(res, 400, { error: `The inbox folder ${folder} could not be opened: ${inboxError}` })
+      // Marked before it is watched: its first look then finds them taken.
+      if (watchedFromNow && s.watched.enabled && s.watched.folder) {
+        watched.setFolder(s.watched.folder)
+        watched.skipExisting()
+      }
+      const clash = applyWatched()
+      if (clash) {
+        settings.update({ watched: { enabled: false } })
+        return send(res, 400, { error: clash })
+      }
       return send(res, 200, view)
     }
     // Settings back to the defaults, but for what the person set up (settings.js reset, PLAN UX-9).
@@ -718,6 +797,9 @@ export async function startService({ pageHost = null, pageName = null, port = PO
         const r = importSettings(settings, await readJson(req, SETTINGS_FILE_MAX))
         if (settings.get().inbox.enabled) startInbox()
         else inbox.stop()
+        if (openInbox) bridge.apply()
+        // The watched folder stays as it was here (settingsio.js); the inbox read in may now be the same folder.
+        applyWatched()
         return send(res, 200, r)
       } catch (err) {
         if (err.status) return send(res, err.status, { error: err.message })
@@ -795,7 +877,7 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       const { list } = settings.get().calibration
       if (!list.some((c) => c.id === calOne[1])) return send(res, 404, { error: 'No such calibration' })
       const b = m === 'POST' ? await readJson(req) : null
-      settings.update({ calibration: { list: m === 'DELETE' ? list.filter((c) => c.id !== calOne[1]) : list.map((c) => (c.id === calOne[1] ? { ...c, apply: b.apply === 'axes' ? 'axes' : 'uniform' } : c)) } })
+      settings.update({ calibration: { list: m === 'DELETE' ? list.filter((c) => c.id !== calOne[1]) : list.map((c) => (c.id === calOne[1] ? { ...c, ...('apply' in b ? { apply: b.apply === 'axes' ? 'axes' : 'uniform' } : {}), ...(b.scanner === null ? { scanner: null } : {}) } : c)) } })
       return send(res, 200, settings.get().calibration)
     }
     // What a part costs with a model, about, and this month's spend against its limit (cost.js, AUDIT F3).
@@ -938,17 +1020,12 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       return
     }
     if (p === '/api/jobs' && m === 'POST') {
-      const b = await readJson(req)
-      // A preset, and material and process over it (presets.js, AUDIT F4): the description and tolerance they make.
-      const d = b.preset || b.material || b.process ? jobDetails(settings.get().presets, b) : null
-      if (d) Object.assign(b, { description: d.description, tolerance: b.tolerance || d.tolerance })
-      // A cleanup cleaned unattended with a preset (CLEANUP.md K38): the preset as it is now, kept with the job.
-      let cleanPreset = null
-      if (b.purpose === 'clean' && typeof b.cleanPreset === 'string' && b.cleanPreset.trim()) {
-        cleanPreset = cleanPresetNamed(settings.get().cleaning?.presets, b.cleanPreset)
-        if (!cleanPreset) return send(res, 400, { error: `No cleanup preset named "${b.cleanPreset.slice(0, 60)}".` })
+      try {
+        return send(res, 200, jobs.summary(jobFromDetails(await readJson(req))))
+      } catch (err) {
+        if (err.status) return send(res, err.status, { error: err.message })
+        throw err
       }
-      return send(res, 200, jobs.summary(jobs.markPreset(jobs.create({ cleanPreset, name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units, checkAxes: b.checkAxes === true, broken: b.broken, scanFrame: typeof b.scanFrame === 'boolean' ? b.scanFrame : null, hideNames: typeof b.hideNames === 'boolean' ? b.hideNames : null, pieces: b.pieces === true, agent: b.agent === 'external' ? 'external' : null, route: b.route === 'builtin' ? 'builtin' : null, calibration: typeof b.calibration === 'string' ? b.calibration : null, purpose: typeof b.purpose === 'string' ? b.purpose : null }), d?.preset)))
     }
     // "Try it with a sample part" (sample.js): a job made from the synthetic plate, and started.
     if (p === '/api/sample' && m === 'POST') {
@@ -1048,6 +1125,24 @@ export async function startService({ pageHost = null, pageName = null, port = PO
         return send(res, 400, { error: err.message })
       }
     }
+    // The record behind the part's reports (record.js, CAPTURE.md Y107), and what has changed behind them since:
+    // { record, changed: [{ kind, words }] }; { record: null } for a part with none.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/record$/)
+    if (mm && m === 'GET') {
+      const j = jobs.get(mm[1])
+      if (!j) return send(res, 404, { error: 'No such job' })
+      const out = path.join(jobs.dirOf(j.id), 'out')
+      const name = fs.existsSync(out) ? fs.readdirSync(out).find((f) => f.endsWith('_record.json')) : null
+      const record = name ? readRecord(path.join(out, name)) : null
+      if (!record) return send(res, 200, { record: null, changed: [] })
+      const input = path.join(jobs.dirOf(j.id), 'input')
+      const files = new Map()
+      for (const f of record.files ?? []) {
+        const file = path.join(input, path.basename(String(f.name)))
+        files.set(f.name, fs.existsSync(file) ? await fingerprintKept(file) : null)
+      }
+      return send(res, 200, { record, file: name, changed: changedSince(record, { calibrations: settings.get().calibration?.list ?? [], files, app: APP_VERSION }) })
+    }
     // Every file the part has, in one zip (zip.js), named after the part.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/zip$/)
     if (mm && m === 'GET') {
@@ -1063,7 +1158,8 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       const j = jobs.get(mm[1])
       if (!j) return send(res, 404, { error: 'No such job' })
       const name = decodePart(mm[2])
-      if (!ACCEPTED_EXT.has(ext(name)) && !(MARKER_EXT.has(ext(name)) && j.purpose === 'clean')) return send(res, 415, { error: `Not a scan file: ${name}` })
+      // A list of named points (points.js, CAPTURE.md Y48) goes with a scan checked against its CAD part.
+      if (!ACCEPTED_EXT.has(ext(name)) && !(MARKER_EXT.has(ext(name)) && j.purpose === 'clean') && !(ext(name) === 'csv' && j.purpose === 'inspect')) return send(res, 415, { error: `Not a scan file: ${name}` })
       if (Number(req.headers['content-length'] || 0) > maxUpload) return send(res, 413, { error: 'File too large' })
       const target = jobs.inputPath(j.id, name)
       const tmp = path.join(jobs.dirOf(j.id), `.upload-${crypto.randomBytes(6).toString('hex')}.part`)
@@ -1092,7 +1188,7 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       }
     }
     // A cleanup (cloud/cleanjobs.js, CLEANUP.md K1, K3; docs/api/http.md): its list of steps and what they leave.
-    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model|align|poses|gaps|ai|pictures|preset|report|snap|madeup)(?:\/([^/]+))?)?$/)
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model|align|poses|gaps|ai|pictures|preset|report|snap|madeup|texture)(?:\/([^/]+))?)?$/)
     if (mm) {
       const [, id, part, sub] = mm
       try {
@@ -1107,7 +1203,7 @@ export async function startService({ pageHost = null, pageName = null, port = PO
         if (part === 'select' && m === 'POST') {
           const b = await readJson(req)
           const r = await cleaning.select(id, b.selection, b.first, b.box ?? null)
-          return send(res, 200, { count: r.count, total: r.total, first: Buffer.from(r.first.buffer, r.first.byteOffset, r.first.length).toString('base64') })
+          return send(res, 200, { count: r.count, total: r.total, size: r.size ?? null, first: Buffer.from(r.first.buffer, r.first.byteOffset, r.first.length).toString('base64') })
         }
         if (part === 'steps' && !sub && m === 'POST') {
           const b = await readJson(req)
@@ -1121,7 +1217,7 @@ export async function startService({ pageHost = null, pageName = null, port = PO
         if (part === 'steps' && sub && m === 'DELETE') return send(res, 200, await cleaning.removeStep(id, sub))
         if (part === 'analyse' && sub && m === 'POST') {
           const b = await readJson(req)
-          const r = await cleaning.analyse(id, sub, { first: b.first, box: b.box ?? null, sizes: b.sizes, find: b.find })
+          const r = await cleaning.analyse(id, sub, { first: b.first, box: b.box ?? null, sizes: b.sizes, find: b.find, listed: b.listed === true })
           if (r.first instanceof Uint16Array) return send(res, 200, { ...r, first: Buffer.from(r.first.buffer, r.first.byteOffset, r.first.byteLength).toString('base64') })
           return send(res, 200, r)
         }
@@ -1133,6 +1229,13 @@ export async function startService({ pageHost = null, pageName = null, port = PO
         if (part === 'madeup' && m === 'GET') {
           const body = cleaning.madeUp(id)
           res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'Cache-Control': 'no-store' })
+          return res.end(body)
+        }
+        // The mesh's texture for the view (CLEANUP.md K63): its UVs, a corner at a time in its STL's order, and its picture.
+        if (part === 'texture' && m === 'GET') {
+          const body = cleaning.texture(id, sub)
+          if (!body) return send(res, 404, { error: 'The mesh last made has no texture.' })
+          res.writeHead(200, { 'Content-Type': sub === 'uv' ? 'application/octet-stream' : 'image/png', 'Content-Length': body.length, 'Cache-Control': 'no-store' })
           return res.end(body)
         }
         // Where a pick should land (CLEANUP.md K26).
@@ -1147,18 +1250,18 @@ export async function startService({ pageHost = null, pageName = null, port = PO
         // The list as it stands kept as a cleanup preset of yours (CLEANUP.md K38).
         if (part === 'preset' && m === 'POST') {
           const b = await readJson(req)
-          return send(res, 200, await cleaning.savePreset(id, { name: b.name, scanner: b.scanner ?? '' }))
+          return send(res, 200, await cleaning.savePreset(id, { name: b.name, scanner: b.scanner ?? '', fuseMm: b.fuseMm ?? null }))
         }
         // The mesh (CLEANUP.md phase 2): how it is made and written, its own steps, made again.
         if (part === 'mesh' && m === 'POST') {
           const b = await readJson(req)
-          return send(res, 200, await cleaning.meshSettings(id, { method: b.method, quality: b.quality, detail: b.detail, size: b.size, formats: b.formats, cloudFormats: b.cloudFormats, wanted: b.wanted, defaults: b.defaults === true, preset: typeof b.preset === 'string' && b.preset ? b.preset : null, fillHolesMm: Number(settings.get().pipeline?.fillHolesUnderMm) || 8 }))
+          return send(res, 200, await cleaning.meshSettings(id, { method: b.method, quality: b.quality, detail: b.detail, size: b.size, holes: b.holes, triangles: b.triangles, spikes: b.spikes, even: b.even, texture: b.texture, brightness: b.brightness, contrast: b.contrast, formats: b.formats, cloudFormats: b.cloudFormats, wanted: b.wanted, defaults: b.defaults === true, preset: typeof b.preset === 'string' && b.preset ? b.preset : null, fillHolesMm: Number(settings.get().pipeline?.fillHolesUnderMm) || 8 }))
         }
         if (part === 'remesh' && m === 'POST') return send(res, 200, await cleaning.remesh(id))
         // Aligning (CLEANUP.md phase 3): a proposal, then the poses kept; the gaps between the scans for the view.
         if (part === 'align' && m === 'POST') {
           const b = await readJson(req)
-          return send(res, 200, await cleaning.align(id, { how: b.how, which: b.which ?? null, move: b.move, pairs: b.pairs, fine: b.fine, sizes: b.sizes }))
+          return send(res, 200, await cleaning.align(id, { how: b.how, which: b.which ?? null, move: b.move, onto: b.onto, pairs: b.pairs, from: b.from, to: b.to, fine: b.fine, sizes: b.sizes }))
         }
         if (part === 'poses' && m === 'POST') {
           const b = await readJson(req)
@@ -1186,8 +1289,11 @@ export async function startService({ pageHost = null, pageName = null, port = PO
           const focus = q.has('min') && q.has('max') ? { min: q.get('min').split(',').map(Number), max: q.get('max').split(',').map(Number) } : null
           return send(res, 200, await cleaning.pictures(id, focus))
         }
-        // Model this part: a new part for CAD from the cleaned scan, started.
-        if (part === 'model' && m === 'POST') return send(res, 200, await cleaning.modelIt(id))
+        // Send to Scan to CAD: a new part from the cleaned mesh, started for its STEP.
+        if (part === 'model' && m === 'POST') {
+          const b = await readJson(req)
+          return send(res, 200, await cleaning.modelIt(id, { purpose: String(b.purpose ?? 'cad') }))
+        }
         if (part === 'meshsteps' && !sub && m === 'POST') {
           const b = await readJson(req)
           return send(res, 200, await cleaning.addStep(id, { op: String(b.op ?? ''), params: b.params, by: b.by === 'ai' ? 'ai' : 'person', before: b.before ?? null, list: 'mesh' }))
@@ -1799,6 +1905,8 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       await Promise.race([jobs.shutDown(), new Promise((r) => setTimeout(r, 3000).unref?.())])
       await live.stop().catch(() => {})
       inbox.stop()
+      watched.stop()
+      bridge.stop()
       for (const c of clients) c.end()
       await new Promise((r) => server.close(r))
       await engine.stop()

@@ -516,7 +516,7 @@ function refusedText(s, t) {
   if (s.version) return refusedFile(s, t)
   switch (s.reason) {
     case 'signature':
-      return t("Refused: the update list is not signed by the app's maker, or it was changed after it was signed. Nothing was downloaded.")
+      return t('Refused: the update list is not signed by the app’s maker, or it was changed after it was signed. Nothing was downloaded.')
     case 'format':
       return t('Refused: the update address did not give an update list.')
     case 'app':

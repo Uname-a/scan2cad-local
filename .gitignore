@@ -16,3 +16,10 @@ desktop/build/icon.html
 # Real-world test scans (testdata/README.md says where from): kept out of git
 testdata/
 /engines/
+
+# The graphics card helper, built by scripts/build-capture-helper.mjs (CAPTURE.md Y55)
+/native/capture-helper/build/
+# The Revopoint add-on's control-channel helper, built by scripts/build-revopoint-hid.mjs (CAPTURE.md Y88)
+/native/revopoint-hid/build/
+# The camera reader, built by scripts/build-camera-reader.mjs (CAPTURE.md Y108)
+/native/camera-reader/build/

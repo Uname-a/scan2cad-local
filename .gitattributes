@@ -1,0 +1,2 @@
+# The udev rule goes into Linux packages as it is checked out: a CR at a line's end would end up inside its last value.
+/desktop/build/linux/*.rules text eol=lf

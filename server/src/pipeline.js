@@ -78,7 +78,7 @@ import { describeReduction, largeScanNote, reduceTolerance } from './reduction.j
 import { fingerprint, filesOf, recordName, recordOf, writeRecord } from './record.js'
 import { reportBrand } from './settings.js'
 import { isPointsList, measurePoints, pointsCsv, readPointsList } from './points.js'
-import { runClock } from './runclock.js'
+import { runClock, stoppedWords } from './runclock.js'
 
 const AXES = [
   { axis: 'x', plane: 'YZ', i: 0 },
@@ -329,8 +329,17 @@ export function reviewerConfigured(settings, warn = () => {}) {
  * Returns the result object written to result.json.
  */
 export async function runPipeline(job, ctx) {
+  // The run's result and its clock, as runJob makes them: for a run that ends with no result (below).
+  const run = {}
   try {
-    return await runJob(job, ctx)
+    return await runJob(job, ctx, run)
+  } catch (err) {
+    // Failed or cancelled, the run writes no result: the log says where its seconds went (runclock.js, GPU.md GP2 —
+    // a scan of 4.4 million triangles stopped after 45 minutes left nothing to read its time from).
+    run.clock?.stop()
+    const words = stoppedWords(run.result?.clock)
+    if (words) ctx.log?.(words)
+    throw err
   } finally {
     // A run that failed or was cancelled before the wrap leaves no triangles made for the engine behind: twice the cloud's size.
     removeCloudMade(path.join(job.dir, 'input'))
@@ -367,7 +376,7 @@ function removeCalibrated(dir) {
   fs.rmSync(path.join(dir, `${CLEANED}pieces`), { recursive: true, force: true })
 }
 
-async function runJob(job, ctx) {
+async function runJob(job, ctx, run = {}) {
   const { engine, settings, log, signal } = ctx
   const event = ctx.event ?? (() => {})
   const s = settings.get()
@@ -389,6 +398,7 @@ async function runJob(job, ctx) {
   const result = { id: job.id, name: job.name, started: new Date().toISOString(), prep: [], warnings: [] }
   // Where the run's seconds go (runclock.js, GPU.md GP1): each stage's, and the app's own calls to the engine.
   const clock = runClock(result)
+  Object.assign(run, { result, clock })
   const stage = (name, progress) => {
     clock.stage(name)
     ctx.stage(name, progress)

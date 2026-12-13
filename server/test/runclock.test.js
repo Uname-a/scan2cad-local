@@ -3,7 +3,7 @@
 // the AI model's time apart from its tool calls' — in the result, the report and the bench's table.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { agentClock, longest, runClock } from '../src/runclock.js'
+import { agentClock, longest, runClock, stoppedWords } from '../src/runclock.js'
 import { renderReport } from '../src/report.js'
 import { table, times } from '../bench/table.js'
 
@@ -146,4 +146,24 @@ test("the bench's table has the seconds by stage, for the parts that have a cloc
   const two = times([{ label: 'a', model: 'x', parts: [part('plate', CLOCK)] }, { label: 'b', model: 'built-in', parts: [part('plate', builtIn)] }])
   assert.match(two, /Run\s+Part\s+open\s+repair\s+model\s+export\s+verify\s+wrap\s+engine calls/)
   assert.match(two, /b\s+plate\s+1\.5\s+—\s+20\.0\s+—\s+—\s+3\.0\s+10\.0\s+—\s+—/)
+})
+
+test('a run stopped with no result says in the log where its seconds went', () => {
+  const h = hand()
+  const result = {}
+  const clock = runClock(result, { now: h.now })
+  clock.stage('open')
+  h.pass(12000)
+  clock.stage('repair')
+  return clock
+    .engine('mesh_fill_holes', async () => h.pass(1112000))
+    .then(() => clock.engine('scan_qa', async () => h.pass(40)))
+    .then(() => {
+      clock.stop()
+      assert.equal(stoppedWords(result.clock), "Time until the run stopped: repair 1112 s, open 12 s; 1112 s of it in the app's calls to the engine (mesh_fill_holes 1112 s ×1)")
+      assert.match(stoppedWords({ ...CLOCK }), /; the AI model waited for 600 s, its tool calls 190\.2 s$/)
+      // Ended at once (a key refused, a file not found): nothing to say.
+      assert.equal(stoppedWords({ stages: { ingest: 0.2 }, engine: { seconds: 0, calls: 0, tools: {} } }), null)
+      assert.equal(stoppedWords(undefined), null)
+    })
 })

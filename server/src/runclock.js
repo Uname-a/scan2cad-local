@@ -138,3 +138,17 @@ export function runClock(result, { now = Date.now } = {}) {
 
 /** The stages of a clock with their seconds, longest first; the tools of one of its lists likewise. */
 export const longest = (map, key = (v) => v) => Object.entries(map ?? {}).sort((a, b) => key(b[1]) - key(a[1]))
+
+/**
+ * A run that failed or was cancelled writes no result: where its seconds went, for the log (which stays English).
+ * Null for a run that ended within a second, which has nothing to say.
+ */
+export function stoppedWords(clock) {
+  const stages = longest(clock?.stages).filter(([, s]) => s >= 0.1)
+  if (stages.reduce((sum, [, s]) => sum + s, 0) < 1) return null
+  const tools = longest(clock.engine?.tools, (v) => v.seconds).filter(([, v]) => v.seconds >= 0.1).slice(0, 5)
+  const engine = tools.length ? `; ${clock.engine.seconds} s of it in the app's calls to the engine (${tools.map(([k, v]) => `${k} ${v.seconds} s ×${v.calls}`).join(', ')})` : ''
+  const m = clock.modelling
+  const model = m ? `; the AI model waited for ${m.thinking} s, its tool calls ${m.tools} s` : ''
+  return `Time until the run stopped: ${stages.map(([k, s]) => `${k} ${s} s`).join(', ')}${engine}${model}`
+}

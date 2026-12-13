@@ -2,11 +2,19 @@
 # Scan2CAD Local: work on the graphics card, the plan
 
 Written 13 December 2026. What in the app can run on the graphics card to
-make a run faster, in the order worth doing. Ids `GP1` to `GP24`.
+make a run faster, in the order worth doing. Ids `GP1` to `GP25`.
 
-**Where it stands.** GP1 is done (13 December): a run's result has its
-clock. Nothing else is built. Next: GP2 (the numbers before any change),
-then GP3 (the engine's browser on the card).
+**Where it stands.** GP1 and GP2 are done (13 December): a run's result has
+its clock, and three parts are timed as they are today. Nothing is on the
+card yet. Next: GP3 (the engine's browser on the card).
+
+**What the first numbers say** (GP2): on the built-in route the card can
+reach a small share of a run. The deviation map is 39 s of the plate's 99 s,
+21 s of the cap's 247 s and 6.6 s of the bracket's 694 s; the bracket's time
+is the CAD kernel's (GP19), and the largest Revo mesh never left its repair
+(GP25). Phase 1 is still the cheapest thing here and worth doing, but the
+kernel and the repair are where the minutes are. A run with an AI model,
+which reviews and draws pictures many times over, is not timed yet.
 
 **It has to work on AMD, NVIDIA and Intel cards** (the user, 13 December):
 see the rule "Every maker's card" and GP7, GP21 to GP24. Only NVIDIA can be
@@ -104,10 +112,47 @@ Priorities: **P1** first, **P2** soon, **P3** when the clock says it pays.
   is 38.1 s of it: the deviation map (`reverse_body_compare_in_deviation`),
   the search GP3 puts on the card. Then `reverse_body_compare`, 12 s over
   30 calls.
-- [ ] **GP2 · P1 · The parts the clock is read on.** A small one (the bench's
-  `plate`), the fridge bracket, the largest Revo scan in `testdata/revo`, and
-  `cap(0.30mm).ply`. The built-in route, so no model is paid for. The numbers
-  before any change go in this file.
+- [x] **GP2 · P1 · The parts the clock is read on.** *Done 13 December,
+  three parts of four.* The built-in route, so no model is paid for:
+
+  ```
+  node bench/run.mjs --port <port> --token <token> --settings '{"pipeline":{"useLlm":false}}' plate ../testdata/own-metroy-fridge-bracket ../testdata/clock/cap
+  ```
+
+  `testdata/clock/cap` and `testdata/clock/revo-tx22` hold a
+  `reference.json` with no sizes beside the scan (`cap(0.30mm).ply`; the
+  largest Revo mesh, `b33f7c38-tx22-3_/meshs/Mesh 1129_2.ply`).
+
+  **run · As it is today** (engine `d0b9333`, app `e6c384d`, this
+  computer with other work going on, one run each; kept in
+  `testdata/bench-results/2026-12-13-19-32-gp2-before.json`). Seconds:
+
+  | Part | Triangles | Whole run | open | inspect | repair | align | model | review | export | verify | In engine calls |
+  |---|---|---|---|---|---|---|---|---|---|---|---|
+  | plate | 135 000 | 99 | 0.4 | 0.8 | 3.3 | 2.4 | 31.6 | 6.1 | 0.5 | 51.4 | 89.3 |
+  | fridge bracket | 289 000 | 694 | 1.0 | 1.9 | 2.1 | 26.1 | 615.4 | 10.6 | 2.0 | 33.0 | 668.3 |
+  | cap | 1 365 000 | 247 | 3.8 | 7.1 | 60.7 | 17.3 | 105.3 | 18.0 | 0.5 | 31.7 | 217.7 |
+  | Revo tx22 | 4 356 000 | over 2700, stopped | 12 | 24 | not left | | | | | | |
+
+  The longest engine calls of each:
+
+  - **plate:** the deviation map (`reverse_body_compare_in_deviation`)
+    39 s in one call; `reverse_body_compare` 12 s over 30;
+    `reverse_feature_add` 6.3 s over 28; the review 6.1 s; pictures 3.6 s.
+  - **fridge bracket:** `reverse_feature_add` 202 s over 83 calls;
+    `reverse_sketch_edit` 136 s over 114; `reverse_body_compare` 108 s
+    over 26; `history_undo` 58 s over 67; `reverse_feature_remove` 32 s
+    over 57. The deviation map 6.6 s, the review 10.6 s, pictures 4.3 s.
+  - **cap:** `mesh_reduce` 29 s; `reverse_sketch_edit` 27 s over 55;
+    `reverse_feature_add` 24 s over 51; the deviation map 21 s; the review
+    18 s; `element_fit` 15 s over 10.
+  - **Revo tx22:** never left the repair. Filling 270 holes under 8 mm took
+    one call of 1112 s, then calls of 242, 223 and 698 s, each refused
+    ("every rim crosses itself too much"), until the bench stopped it at
+    45 minutes. It is no timing part until the repair ends (GP25).
+
+  A run stopped this way wrote no result, so no clock: since then a run that
+  fails or is cancelled says in its log where its seconds went.
 
 ## Phase 1 · The engine's browser on the card
 
@@ -184,7 +229,13 @@ Small, in the app only, and it turns on what the engine already has.
 In Banana Scan, each by the shader's tree walk that `gpuNearest.ts` has.
 Only where GP1 shows the time.
 
-- [ ] **GP10 · P2 · Both ways of the deviation.** The part-side readings
+- [ ] **GP10 · P2 · Both ways of the deviation.** What is inside the
+  deviation map's one call is not known yet: it meshes the bodies to a
+  0.01 mm chord, then reads the scan against them and them against the scan.
+  The plate's scan has 68 000 vertices, under the search's floor, and its
+  call is the longest of the three (39 s), so the search on the scan's side
+  is not what it waits for there. **To check** first, with GP3 on: which
+  part of the call the card shortens. The part-side readings
   (`deviation-reference.ply`, which the angle check, the fin check and the
   review read) go through the same search: **to check** that they pass the
   100 000-vertex floor and take the card's route, and what the floor should
@@ -234,8 +285,15 @@ suits a card, but Node has no WebGPU of its own. The largest piece here.
 - [ ] **GP19 · note · The CAD kernel.** Features, cuts, rounds and the STEP
   export are OCCT, one thing after another on B-rep, and Manifold's mesh
   cuts: no card route. The long "export" gaps in the logs are here (one of
-  them a kernel worker that did not answer for 779 s), so they want their
-  own look, apart from this plan.
+  them a kernel worker that did not answer for 779 s), and so is the fridge
+  bracket's run (GP2): 615 of its 694 s in the modelling, the kernel adding,
+  editing, comparing and undoing features. They want their own look, apart
+  from this plan, and it is where the built-in route's minutes are.
+- [ ] **GP25 · P1 · note · The repair of a large mesh.** The largest Revo
+  mesh (4.4 million triangles) spent over 44 minutes filling 270 small
+  holes and did not finish (GP2). Not work for a card; its own look, in the
+  engine's hole filling or in what the app asks of it on a scan this size
+  (a limit, fewer tries, reducing first).
 - [ ] **GP20 · note · The AI model's turns.** With a cloud model, much of a
   run's clock is the model thinking, which no card here touches; a local
   model is on the card already.

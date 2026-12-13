@@ -15,7 +15,9 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   report has it under "Time"; the bench keeps it with each result and
   prints "Seconds by stage" under its table, so two runs compare on time
   step by step. A run picked up from its checkpoint goes on counting; a
-  change to a finished part keeps the run's clock (GPU.md, GP1).
+  change to a finished part keeps the run's clock. A run that fails or is
+  cancelled writes no result, so its log says where its seconds went
+  (GPU.md, GP1 and GP2).
 
 - **Banana Scan moved to d0b9333** (pull requests 70 to 73). The engine's
   freeform body and patch network take a time limit of their own, holding

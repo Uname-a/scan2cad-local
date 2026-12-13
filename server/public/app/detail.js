@@ -24,7 +24,7 @@ import { showTree, showTried, tree, treeEdits } from './tree.js'
 import { showUpload } from './upload.js'
 import { showSections, showViewer } from './view.js'
 import { showClean } from '../clean/workspace.js'
-import { failureOf, grade, routeWord, stageWord, statusWord } from './words.js'
+import { failureOf, grade, routeWord, stageWord, statusLine } from './words.js'
 
 // A job picked: its name at once, the rest when its detail arrives; a later pick wins over an earlier answer.
 let picking = 0
@@ -177,7 +177,7 @@ export function renderDetailHead() {
   const v = verdictOf(job, result)
   $('#d-verdict').className = `verdict ${v.cls}`
   $('#d-verdict').textContent = v.text
-  $('#d-sub').textContent = `${job.result?.clean ? t('Cleaned') : statusWord(job.status)}${job.stage && job.status === 'running' ? ` · ${stageWord(job.stage)}` : ''}${job.usage ? ` · ${tn(job.usage.turns, '{n} turn', '{n} turns')}` : ''}`
+  $('#d-sub').textContent = `${job.result?.clean ? t('Cleaned') : statusLine(job.status)}${job.stage && job.status === 'running' ? ` · ${stageWord(job.stage)}` : ''}${job.usage ? ` · ${tn(job.usage.turns, '{n} turn', '{n} turns')}` : ''}`
   const busy = ['running', 'queued'].includes(job.status)
   $('#d-progress').hidden = !busy
   $('#d-bar').style.width = `${job.progress || 2}%`

@@ -8,6 +8,10 @@ import { mark, t } from '../i18n.js'
 
 const STATUS = { draft: mark('draft'), queued: mark('queued'), running: mark('running'), waiting: mark('check the axes'), interrupted: mark('cut short'), paused: mark('paused'), done: mark('met'), target_reached: mark('target reached'), changed: mark('changed'), not_done: mark('not done'), failed: mark('failed'), cancelled: mark('cancelled') }
 export const statusWord = (s) => (STATUS[s] ? t(STATUS[s]) : s)
+// Under a part's verdict, where there is room: a target reached is said with what it leaves open, as the report says
+// it, so that it does not read against "Not met yet" on the line above.
+const STATUS_LONG = { target_reached: mark('target reached, verdict open') }
+export const statusLine = (s) => (STATUS_LONG[s] ? t(STATUS_LONG[s]) : statusWord(s))
 // The steps of a run (pipeline.js stage()), as the job's line says them.
 const STAGES = { engine: mark('starting the engine'), ingest: mark('reading the files'), cleanfirst: mark('cleaning the scan'), merge: mark('merging the scans'), open: mark('opening the scan'), wrap: mark('closing the point cloud'), inspect: mark('checking the scan'), repair: mark('repairing the scan'), align: mark('aligning'), model: mark('modelling'), review: mark('second opinion'), export: mark('exporting'), verify: mark('measuring against the scan'), report: mark('writing the report'), edit: mark('making the change'), try: mark('trying the change'), revert: mark('going back'), instruction: mark('making the change'), clean: mark('starting'), scans: mark('reading the scans'), steps: mark('playing the steps'), mesh: mark('making the mesh'), mend: mark('mending the mesh'), meshread: mark('reading the mesh') }
 export const stageWord = (s) => (STAGES[s] ? t(STAGES[s]) : (s ?? ''))

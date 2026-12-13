@@ -529,12 +529,20 @@ export function within(steps) {
     const pad = ON_EDGE + slack
     ;[x0, y0, x1, y1] = [Math.min(x0, ax - pad, bx - pad), Math.min(y0, ay - pad, by - pad), Math.max(x1, ax + pad, bx + pad), Math.max(y1, ay + pad, by + pad)]
   }
+  // The steps by bands of y, each band with those that pass it or come within their reach of it: a point is held
+  // against its own band's alone — an outline of a thousand steps, asked of every triangle of the scan near its plane.
+  const bands = Math.max(1, Math.min(256, steps.length >> 2))
+  const tall = (y1 - y0) / bands || 1
+  const band = (y) => Math.min(bands - 1, Math.max(0, Math.floor((y - y0) / tall)))
+  const lists = Array.from({ length: bands }, () => [])
+  for (const s of steps) for (let k = band(Math.min(s[1], s[3]) - ON_EDGE - s[4]); k <= band(Math.max(s[1], s[3]) + ON_EDGE + s[4]); k++) lists[k].push(s)
   return (x, y) => {
     if (x < x0 || x > x1 || y < y0 || y > y1) return false
+    const near = lists[band(y)]
     let inside = false
-    for (const [ax, ay, bx, by] of steps) if (ay > y !== by > y && x < ax + ((y - ay) / (by - ay)) * (bx - ax)) inside = !inside
+    for (const [ax, ay, bx, by] of near) if (ay > y !== by > y && x < ax + ((y - ay) / (by - ay)) * (bx - ax)) inside = !inside
     if (inside) return true
-    for (const [ax, ay, bx, by, slack] of steps) {
+    for (const [ax, ay, bx, by, slack] of near) {
       const [dx, dy] = [bx - ax, by - ay]
       const l2 = dx * dx + dy * dy
       const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)) : 0
@@ -667,6 +675,214 @@ export function facetsUnder(elements, corners, { T = 0.1 } = {}) {
   return elements
 }
 
+/** A triangle of the scan lies under a flat face with its normal this near the face's, degrees; a long one is counted in pieces no longer than this, mm, each where its middle lies within the face's outline and FACET_REACH of its plane. */
+const CORNER_NORMAL_DEG = 15
+const CORNER_PIECE = 0.5
+const CORNER_PIECES = 64
+/** A facet under a flat face counts with this share of the facets found under it or more: a sliver the cutting left, its normal a rounding's, is no facet. Those that count cover this share of them together, or the face is not theirs to say. */
+const CORNER_FACET_SHARE = 0.02
+const CORNER_FACETS_COVER = 0.9
+/** A corner of a facet: a point of its rim this far, mm, off the line between its neighbours. */
+const CORNER_BEND = 0.002
+/** A flat face stands on facets reaching across it where none of their corners lies within this share of its width of its middle line, they count for this many by area or more, and have this many corners or more. */
+const CORNER_MIDDLE = 0.25
+const CORNER_FACETS = 1.5
+const CORNER_MIN = 5
+/** More facets than this under a face are a scanner's mesh, a facet a triangle: nothing to look for. */
+const CORNER_FACETS_MOST = 400
+/** The corners lie on one curve where they stand within this share of the limit's rise across the face of it, or this, mm; the curve may bow under the face this many times what a face not flat lies off its plane. */
+const CORNER_FIT_SHARE = 0.25
+const CORNER_FIT_MM = 0.003
+const CORNER_BOW = 2
+
+/** The corners of a flat facet from the points of its triangles, [x, y, …] in its plane: its rim's, those the cutting set on a straight edge left out. */
+function rimCorners(points) {
+  const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  if (p.length < 3) return p
+  const turn = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+  const half = (list) => {
+    const h = []
+    for (const q of list) {
+      while (h.length >= 2 && turn(h[h.length - 2], h[h.length - 1], q) <= 0) h.pop()
+      h.push(q)
+    }
+    return h.slice(0, -1)
+  }
+  let rim = [...half(p), ...half([...p].reverse())]
+  // A point all but on the line between its neighbours is one the cutting set there.
+  for (let again = true; again && rim.length > 3; ) {
+    again = false
+    for (let i = 0; i < rim.length && rim.length > 3; i++) {
+      const [a, q, b] = [rim[(i + rim.length - 1) % rim.length], rim[i], rim[(i + 1) % rim.length]]
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1])
+      if (l > 0 && Math.abs(turn(a, b, q)) / l > CORNER_BEND) continue
+      rim = rim.filter((x) => x !== q)
+      again = true
+      break
+    }
+  }
+  return rim
+}
+
+/**
+ * The scan's own corners under each flat face that has its outline, where
+ * the scan there is a few flat facets reaching right across the face: the
+ * scan's triangles (corners: nine numbers a triangle, in the part's frame)
+ * near the face's plane, those in one plane taken as one facet whole, as
+ * facetsUnder takes them. A CAD export has a corner only where two of its
+ * edges meet: the corners lie on the part, the triangles between them on
+ * chords of it, and a wall that curves a little along its length is cut
+ * into triangles that each lean — the one standing on a long chord of the
+ * foot one way, the one hanging from a shorter chord of the top edge the
+ * other, by less. The readings lie on the triangles, and their lean is
+ * read as the wall's: the lock-side scale's lower wall of 12 Dec (2.1 mm
+ * tall, 30.8 mm long, bowing 0.15 mm) stands on three corners at its foot
+ * and five at its top, each end's top corner right above its foot's; its
+ * six triangles lean 0° to −0.98°, and the wall read 0.33° to 0.78° off in
+ * eight runs and was leaned 0.56° to 0.83° to the triangles in five.
+ *
+ * Adds to each such face corners { count, facets, tiltDeg, dir, leftMm,
+ * bowMm }: the scan's normal at the face's middle by a fit through the
+ * corners — their height over the face a + b·s + c·t + d·s² (s along the
+ * face, t across it; with seven corners or more a twist e·s·t too) —
+ * leftMm what the corners stand off that, bowMm the curve's bulge over the
+ * face's length. Not where a corner lies in the middle of the face's width
+ * (a scanner's mesh, corners all over), where the facets are one in effect
+ * (a flat the scan has flat), where the corners are fewer than five or all
+ * along one edge, or where they do not lie on one such curve: those faces
+ * are read by their readings, as all were.
+ */
+export function cornersUnder(elements, corners, { T = 0.1, limit = ANGLE_LIMIT_DEG } = {}) {
+  const reach = Math.max(FACET_REACH, 3 * T)
+  const cap = Math.max(1, 5 * T)
+  const near = Math.cos(CORNER_NORMAL_DEG / DEG)
+  const count = Math.floor((corners?.length ?? 0) / 9)
+  const triangle = (i) => [0, 3, 6].map((k) => [corners[9 * i + k], corners[9 * i + k + 1], corners[9 * i + k + 2]])
+  if (!count || !elements.some((e) => e.kind === 'plane' && e.outline?.length)) return elements
+  // Every triangle's normal and area, once: each face looks through them all.
+  const normals = new Float32Array(3 * count)
+  const areas = new Float32Array(count)
+  for (let i = 0; i < count; i++) {
+    const c = 9 * i
+    const [ax, ay, az, bx, by, bz] = [corners[c + 3] - corners[c], corners[c + 4] - corners[c + 1], corners[c + 5] - corners[c + 2], corners[c + 6] - corners[c], corners[c + 7] - corners[c + 1], corners[c + 8] - corners[c + 2]]
+    const [nx, ny, nz] = [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx]
+    const l = Math.hypot(nx, ny, nz)
+    areas[i] = l / 2
+    if (l > 2e-9) [normals[3 * i], normals[3 * i + 1], normals[3 * i + 2]] = [nx / l, ny / l, nz / l]
+  }
+  each: for (const e of elements) {
+    if (e.kind !== 'plane' || !e.outline?.length) continue
+    const n = e.dir
+    const [u, v] = basisOf(n)
+    const o = e.point
+    const mid = e.at ?? e.point
+    const own = within(e.outline.map(([a, b, slack]) => [...flat(sub(a, o), u, v), ...flat(sub(b, o), u, v), slack]))
+    const lo = [Infinity, Infinity, Infinity]
+    const hi = [-Infinity, -Infinity, -Infinity]
+    for (const [a, b, slack] of e.outline) for (const p of [a, b]) for (let k = 0; k < 3; k++) [lo[k], hi[k]] = [Math.min(lo[k], p[k] - slack - reach), Math.max(hi[k], p[k] + slack + reach)]
+    // A facet's plane: where its normal looks off the face's, and how far it lies from the face's middle.
+    const keyOf = (nn, p) => [(dot(nn, u) * DEG) / FLAT_DEG, (dot(nn, v) * DEG) / FLAT_DEG, dot(nn, sub(p, mid)) / FLAT_MM]
+    const facetAt = (cells, key) => {
+      const cell = key.map(Math.floor)
+      for (let a = 0; a < 27; a++) {
+        // The facet's own cell first, then those round it.
+        const d = [((a + 13) % 27) % 3, Math.floor(((a + 13) % 27) / 3) % 3, Math.floor(((a + 13) % 27) / 9)]
+        const g = cells.get(`${cell[0] + d[0] - 1},${cell[1] + d[1] - 1},${cell[2] + d[2] - 1}`)?.find((x) => x.key.every((y, k) => Math.abs(y - key[k]) <= 1))
+        if (g) return g
+      }
+      return null
+    }
+    const put = (cells, g) => {
+      const at = g.key.map(Math.floor).join(',')
+      cells.set(at, [...(cells.get(at) ?? []), g])
+    }
+    // A triangle facing as the face does, within CORNER_NORMAL_DEG: its normal and area, else null.
+    const facing = (i) => (areas[i] > 1e-9 && normals[3 * i] * n[0] + normals[3 * i + 1] * n[1] + normals[3 * i + 2] * n[2] >= near ? { area: areas[i], nn: [normals[3 * i], normals[3 * i + 1], normals[3 * i + 2]] } : null)
+    // The facets under the face, each with the area of it within the outline: a long triangle by its pieces.
+    const cells = new Map()
+    const groups = []
+    const pieces = []
+    for (let i = 0; i < count; i++) {
+      let on = true
+      for (let k = 0; on && k < 3; k++) on = Math.max(corners[9 * i + k], corners[9 * i + 3 + k], corners[9 * i + 6 + k]) >= lo[k] && Math.min(corners[9 * i + k], corners[9 * i + 3 + k], corners[9 * i + 6 + k]) <= hi[k]
+      if (!on) continue
+      const f = facing(i)
+      if (!f) continue
+      const t = triangle(i)
+      const k = Math.min(CORNER_PIECES, Math.max(1, Math.ceil(Math.max(len(sub(t[1], t[0])), len(sub(t[2], t[1])), len(sub(t[0], t[2]))) / CORNER_PIECE)))
+      let inside = 0
+      // k² pieces: the small triangles of the lattice, upright and upside down, by their middles.
+      for (let a = 0; a < k; a++) {
+        for (let b = 0; b < k - a; b++) {
+          for (const third of b < k - a - 1 ? [1 / 3, 2 / 3] : [1 / 3]) {
+            const [wa, wb] = [(a + third) / k, (b + third) / k]
+            const w = sub([0, 1, 2].map((j) => t[0][j] + wa * (t[1][j] - t[0][j]) + wb * (t[2][j] - t[0][j])), o)
+            if (Math.abs(dot(w, n)) > reach) continue
+            const [x, y] = flat(w, u, v)
+            if (!own(x, y)) continue
+            inside += f.area / (k * k)
+            pieces.push([x, y, f.area / (k * k)])
+          }
+        }
+      }
+      if (!(inside > 0)) continue
+      const key = keyOf(f.nn, t[0])
+      let g = facetAt(cells, key)
+      if (!g) {
+        if (groups.length >= CORNER_FACETS_MOST) continue each
+        g = { key, area: 0, points: new Map() }
+        groups.push(g)
+        put(cells, g)
+      }
+      g.area += inside
+    }
+    const A = groups.reduce((s, g) => s + g.area, 0)
+    if (!(A >= FACET_SHARE * e.area)) continue
+    // One facet in effect: a flat the scan has flat, read as it was.
+    if (A * A < CORNER_FACETS * groups.reduce((s, g) => s + g.area * g.area, 0)) continue
+    const kept = groups.filter((g) => g.area >= CORNER_FACET_SHARE * A)
+    if (kept.reduce((s, g) => s + g.area, 0) < CORNER_FACETS_COVER * A) continue
+    // Each of them whole, wherever it reaches: every triangle of the scan in its plane.
+    for (let i = 0; i < count; i++) {
+      const f = facing(i)
+      if (!f) continue
+      const key = keyOf(f.nn, [corners[9 * i], corners[9 * i + 1], corners[9 * i + 2]])
+      const g = kept.find((x) => Math.abs(x.key[0] - key[0]) <= 1 && Math.abs(x.key[1] - key[1]) <= 1 && Math.abs(x.key[2] - key[2]) <= 1)
+      if (!g) continue
+      for (const p of triangle(i)) {
+        const w = sub(p, o)
+        g.points.set(p.join(','), [dot(w, u), dot(w, v), dot(w, n)])
+      }
+    }
+    const found = new Map()
+    for (const g of kept) for (const p of rimCorners(g.points.values())) if (Math.abs(p[2]) <= cap) found.set(`${p[0].toFixed(4)},${p[1].toFixed(4)},${p[2].toFixed(4)}`, p)
+    // The face's own lie: its middle and its long and short way, by the area of the scan under it.
+    const mean = (f) => pieces.reduce((s, r) => s + r[2] * f(r), 0) / A
+    const [mx, my] = [mean((r) => r[0]), mean((r) => r[1])]
+    const [sxx, sxy, syy] = [mean((r) => (r[0] - mx) ** 2), mean((r) => (r[0] - mx) * (r[1] - my)), mean((r) => (r[1] - my) ** 2)]
+    const q = 0.5 * Math.atan2(2 * sxy, sxx - syy)
+    const [lx, ly] = [Math.cos(q), Math.sin(q)]
+    const width = Math.sqrt(12 * Math.max(0, (sxx + syy) / 2 - Math.hypot((sxx - syy) / 2, sxy)))
+    const length = Math.sqrt(12 * ((sxx + syy) / 2 + Math.hypot((sxx - syy) / 2, sxy)))
+    const P = [...found.values()].map(([x, y, h]) => [(x - mx) * lx + (y - my) * ly, (y - my) * lx - (x - mx) * ly, h])
+    if (P.length < CORNER_MIN || P.some((p) => Math.abs(p[1]) < CORNER_MIDDLE * width)) continue
+    // Corners along both edges: one edge's alone say nothing of the lean.
+    if (!P.some((p) => p[1] > 0) || !P.some((p) => p[1] < 0)) continue
+    const rowOf = P.length >= 7 ? (p) => [1, p[0], p[1], p[0] * p[0], p[0] * p[1]] : (p) => [1, p[0], p[1], p[0] * p[0]]
+    const fit = leastSquares(P.map(rowOf), P.map((p) => p[2]))
+    if (!fit) continue
+    const rise = Math.tan(limit / DEG) * width
+    const bow = (fit.coef[3] * length * length) / 4
+    if (fit.s > Math.max(CORNER_FIT_MM, CORNER_FIT_SHARE * rise) || Math.abs(bow) > CORNER_BOW * Math.max(T, 0.05)) continue
+    const [hs, ht] = [fit.coef[1], fit.coef[2]]
+    // The scan's surface stands h over the face: its normal the face's less the slope, along and across.
+    const along = add(scale(u, lx), scale(v, ly))
+    const across = sub(scale(v, lx), scale(u, ly))
+    e.corners = { count: P.length, facets: kept.length, tiltDeg: Math.atan(Math.hypot(hs, ht)) * DEG, dir: unit(sub(n, add(scale(along, hs), scale(across, ht)))), leftMm: fit.s, bowMm: bow }
+  }
+  return elements
+}
+
 /**
  * Each element against the scan under it, from the part-side readings
  * ({ positions, values, count }: values the scan's signed distance, positive
@@ -733,9 +949,11 @@ export function measureElements(elements, readings, { T = 0.1, limit = ANGLE_LIM
         continue
       }
       e.scan = { readings: fit.n, tiltDeg: tilt, seDeg: se, rms: fit.s, dir: unit(add(n, add(scale(u, a), scale(v, b)))) }
-      // Off: a lean of the whole face, or its flat true and one strip along an edge off the scan (stripOf).
+      // Where the scan under it is a few flat facets reaching right across it, its angle is their corners' (cornersUnder): the readings lie on the facets, the corners on the part.
+      if (e.corners) e.scan = { ...e.scan, tiltDeg: e.corners.tiltDeg, dir: e.corners.dir, corners: { count: e.corners.count, facets: e.corners.facets, readTiltDeg: tilt } }
+      // Off: a lean of the whole face, or its flat true and one strip along an edge off the scan (stripOf) — by the readings, where the face is read by them.
       const mid = sub(e.at ?? e.point, e.point)
-      const strip = tilt > limit ? stripOf(rows, ys, fit, { limit, mid: [dot(mid, u), dot(mid, v)] }) : null
+      const strip = !e.corners && tilt > limit ? stripOf(rows, ys, fit, { limit, mid: [dot(mid, u), dot(mid, v)] }) : null
       if (strip) {
         const [wx, wy] = strip.way
         const dir = unit(add(scale(u, wx), scale(v, wy)))
@@ -1033,8 +1251,11 @@ function sweepAlong(walls, partDir, limit) {
  * counted but not listed.
  */
 export function angleCheck(elements, readings, { T = 0.1, limit = ANGLE_LIMIT_DEG, listPairs = 40, scan = null } = {}) {
-  // The scan's own triangles, where they are given: a round wall on facets too coarse is left unread.
-  if (readings?.count && scan?.length) facetsUnder(elements, scan, { T })
+  // The scan's own triangles, where they are given: a round wall on facets too coarse is left unread, a flat one on facets reaching across it read by their corners.
+  if (readings?.count && scan?.length) {
+    facetsUnder(elements, scan, { T })
+    cornersUnder(elements, scan, { T, limit })
+  }
   if (readings?.count) measureElements(elements, readings, { T, limit })
   for (const e of elements) e.verdict = e.scan ? (e.scan.tiltDeg <= limit ? 'ok' : 'off') : 'unread'
   const pairs = pairsOf(elements, { T, limit })
@@ -1076,6 +1297,8 @@ export function angleCheck(elements, readings, { T = 0.1, limit = ANGLE_LIMIT_DE
     // A wall with a draft on it (a cone near a cylinder): the draft.
     ...(e.slope ? { draftDeg: r3(Math.atan(e.slope) * DEG, 2) } : {}),
     ...(e.scan ? { readings: e.scan.readings, tiltDeg: r3(e.scan.tiltDeg), seDeg: r3(e.scan.seDeg), rms: r3(e.scan.rms, 4), scanDir: e.scan.dir.map((x) => r3(x, 5)) } : { unread: e.unread ?? 'no scan readings' }),
+    // A flat face read by the corners of the scan's facets under it: how many of each, and what the readings on the facets said.
+    ...(e.scan?.corners ? { corners: { count: e.scan.corners.count, facets: e.scan.corners.facets, readTiltDeg: r3(e.scan.corners.readTiltDeg) } } : {}),
     // A round wall left unread for the scan's facets under it: how many, how far off the round, and what the limit is over its height.
     ...(!e.scan && e.coarse ? { coarse: { facets: e.coarse.facets, sagMm: r3(e.coarse.sagMm), riseMm: r3(e.coarse.riseMm) } } : {}),
     // Which way a plane's scan stands off it (leanOf), where it is off.
@@ -1100,6 +1323,8 @@ export function angleCheck(elements, readings, { T = 0.1, limit = ANGLE_LIMIT_DE
   }
   // The round walls left unread for the scan's facets under them (facetsUnder), each said: the list of elements is cut short on its way to the result.
   const coarse = elements.filter((e) => !e.scan && e.coarse).map((e) => ({ id: e.id, features: e.features, diameter: r3(2 * e.radius, 3), at: e.at.map((x) => r3(x, 2)), facets: e.coarse.facets, sagMm: r3(e.coarse.sagMm), riseMm: r3(e.coarse.riseMm), tallMm: r3(e.tall, 2) }))
+  // The flat faces read by the corners of the scan's facets (cornersUnder), each said, for the same reason.
+  const byCorners = elements.filter((e) => e.scan?.corners).map((e) => ({ id: e.id, features: e.features, area: r3(e.area, 1), at: e.at.map((x) => r3(x, 2)), corners: e.scan.corners.count, facets: e.scan.corners.facets, tiltDeg: r3(e.scan.tiltDeg), readTiltDeg: r3(e.scan.corners.readTiltDeg), verdict: e.verdict }))
   return {
     limitDeg: limit,
     windowDeg: PAIR_WINDOW_DEG,
@@ -1107,6 +1332,7 @@ export function angleCheck(elements, readings, { T = 0.1, limit = ANGLE_LIMIT_DE
     off,
     faces,
     ...(coarse.length ? { coarse } : {}),
+    ...(byCorners.length ? { byCorners } : {}),
     pairs: pairCounts,
     sweeps: sweepsOf(elements, { limit }),
     elements: elements.map(plainElement).sort((x, y) => RANK[x.verdict] - RANK[y.verdict] || (y.tiltDeg ?? -1) - (x.tiltDeg ?? -1)),

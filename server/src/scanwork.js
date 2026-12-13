@@ -147,7 +147,8 @@ export const deviationSampleApart = (file, max, { signal } = {}) => once('deviat
  * The angle check (angles.js angleCheck) off the service's thread: the
  * elements read against the part-side deviation readings in file (or the
  * pairs alone, file null). opts.scanStl: the scan's own triangles, for the
- * round walls on facets too coarse to read (angles.js facetsUnder).
+ * round walls on facets too coarse to read and the flat faces read by their
+ * facets' corners (angles.js facetsUnder, cornersUnder).
  */
 export const angleCheckApart = (file, elements, opts, { signal } = {}) => once('angleCheck', { file, elements, opts }, { signal })
 

@@ -286,6 +286,14 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
         '',
       )
     }
+    // Flat faces read by the corners of the scan's facets under them (angles.js cornersUnder): said, with what the readings on the facets gave.
+    if (a.byCorners?.length) {
+      const some = a.byCorners.slice(0, 8)
+      L.push(
+        `Of those read, ${a.byCorners.length} flat face${a.byCorners.length === 1 ? ' stands' : 's stand'} on a few flat facets of the scan that reach right across ${a.byCorners.length === 1 ? 'it, and is' : 'them, and are'} read by those facets' corners, not by the readings between them (${some.map((e) => `${e.id}: ${n(e.tiltDeg, 3)}° by ${e.corners} corners, ${n(e.readTiltDeg, 3)}° by the readings`).join('; ')}${a.byCorners.length > some.length ? `; and ${a.byCorners.length - some.length} more` : ''}). The scan there is a mesh of long flat triangles, as a CAD export is: its corners lie on the part, the triangles between them on chords of it, each leaning its own way, and a lean read from them would be the triangles', not the part's.`,
+        '',
+      )
+    }
     // Faces and pairs off that are flats of a curve the sketch draws as a row of short lines (pipeline.js rowsUnder).
     const rowOf = new Map(a.elements.filter((e) => e.row).map((e) => [e.id, e.row]))
     const flats = a.elements.filter((e) => e.verdict === 'off' && e.row)

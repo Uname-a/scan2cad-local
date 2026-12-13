@@ -805,3 +805,102 @@ test('a round wall whose scan is flat facets too coarse to show its angle is lef
   // No readings, no look at the scan: the pairs alone.
   assert.equal(angleCheck(elementsOf(body()), null, { T: 0.1, scan: zigzag }).coarse, undefined)
 })
+
+/**
+ * A wall standing on y = y(x), upright (or leaning k a millimetre of z), as a CAD export cuts it: corners on the curve
+ * at low along its foot (z 0) and at high along its top (z tall), triangles zig-zag between them, facing +y.
+ */
+function stripFacets({ y, low, high, tall = 2, k = 0 }) {
+  const foot = low.map((x) => [x, y(x), 0])
+  const top = high.map((x) => [x, y(x) + k * tall, tall])
+  const tris = []
+  let [i, j] = [0, 0]
+  // Whichever edge's next corner comes first along the wall closes the next triangle.
+  while (i < foot.length - 1 || j < top.length - 1) {
+    if (j === top.length - 1 || (i < foot.length - 1 && foot[i + 1][0] <= top[j + 1][0])) tris.push([foot[i + 1], foot[i++], top[j]])
+    else tris.push([top[j + 1], foot[i], top[j++]])
+  }
+  return Float32Array.from(tris.flat(2))
+}
+
+/** Where a mesh of a wall near y = 0 stands at (x, z): the y of the triangle over it. */
+function wallAt(corners, x, z) {
+  for (let i = 0; i < corners.length; i += 9) {
+    const [a, b, c] = [0, 3, 6].map((k) => corners.subarray(i + k, i + k + 3))
+    const d = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2])
+    const u = ((x - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (z - a[2])) / d
+    const v = ((b[0] - a[0]) * (z - a[2]) - (x - a[0]) * (b[2] - a[2])) / d
+    if (u >= -1e-9 && v >= -1e-9 && u + v <= 1 + 1e-9) return a[1] + u * (b[1] - a[1]) + v * (c[1] - a[1])
+  }
+  return NaN
+}
+
+test("a flat wall whose scan is a few facets reaching across it is read by their corners, which lie on the part: upright where the triangles lean, leaning where it leans; a fine mesh, one flat, corners off one curve are read as before", () => {
+  // The lock-side scale's lower wall of 12 Dec: 30 × 2 mm, drawn flat; the scan bows 0.15 mm along it, upright, with three corners at its foot and five at its top.
+  const bow = (x) => 0.15 * (1 - ((x - 15) / 15) ** 2)
+  const wall = face(0, 'plane', 60, [15, 0, 1], [0, 1, 0])
+  const rect = [[0, 0, 0], [30, 0, 0], [30, 0, 2], [0, 0, 2]]
+  const body = () => [{ name: 'Solid 1', faceList: [wall], edgeList: rect.map((p, i) => lineEdge(p, rect[(i + 1) % 4], [0, i + 1])) }]
+  // The readings: the part's wall against the triangles, as the deviation has it.
+  const readOn = (mesh) => {
+    const out = []
+    for (let i = 0; i < 120; i++) for (let j = 0; j < 16; j++) out.push({ p: [(i + 0.5) / 4, 0, (j + 0.5) / 8], value: -wallAt(mesh, (i + 0.5) / 4, (j + 0.5) / 8) })
+    return readingsOf(out)
+  }
+  const check = (mesh, scan = mesh) => angleCheck(elementsOf(body()), readOn(mesh), { T: 0.1, ...(scan ? { scan } : {}) })
+  const zigzag = stripFacets({ y: bow, low: [0, 15, 30], high: [0, 7.5, 15, 22.5, 30] })
+  assert.equal(zigzag.length, 6 * 9)
+  // By the readings alone the wall leans: the two triangles on the foot's long chords outweigh the four hanging from the top.
+  const blind = check(zigzag, null)
+  assert.equal(blind.elements[0].verdict, 'off')
+  assert.ok(blind.elements[0].tiltDeg > 0.52 && blind.byCorners === undefined, `read ${blind.elements[0].tiltDeg}°`)
+  // By the corners it stands upright, and both are said.
+  const seen = check(zigzag)
+  const e = seen.elements[0]
+  assert.deepEqual([e.verdict, e.corners.count, e.corners.facets, e.corners.readTiltDeg], ['ok', 8, 6, blind.elements[0].tiltDeg])
+  assert.ok(e.tiltDeg < 0.01, `read ${e.tiltDeg}°`)
+  assert.deepEqual([seen.off, seen.faces.off], [0, 0])
+  assert.deepEqual(seen.byCorners, [{ id: 'P1', features: ['Extrude 1'], area: 60, at: [15, 0, 1], corners: 8, facets: 6, tiltDeg: e.tiltDeg, readTiltDeg: e.corners.readTiltDeg, verdict: 'ok' }])
+  // Cut small, as the app cuts a CAD export: the same six facets and eight corners.
+  const cut = check(cutInFour(cutInFour(cutInFour(zigzag)))).elements[0]
+  assert.deepEqual([cut.verdict, cut.corners.count, cut.corners.facets], ['ok', 8, 6])
+  assert.ok(cut.tiltDeg < 0.01, `read ${cut.tiltDeg}°`)
+  // The scan's wall leaning 0.8°: off by that, whichever way the triangles lean, and which way is the corners'.
+  const k = Math.tan(0.8 * RAD)
+  const leaning = check(stripFacets({ y: bow, low: [0, 15, 30], high: [0, 7.5, 15, 22.5, 30], k })).elements[0]
+  assert.equal(leaning.verdict, 'off')
+  assert.ok(Math.abs(leaning.tiltDeg - 0.8) < 0.005, `read ${leaning.tiltDeg}°`)
+  assert.ok(Math.hypot(...sub(leaning.scanDir, unit([0, 1, -k]))) < 1e-4, `${leaning.scanDir}`)
+  assert.deepEqual([leaning.lean.axis, leaning.strip], ['Z', undefined])
+  // A scanner's mesh of the same wall, corners all over it: read by its readings, as it was.
+  const noise = scatter(11, 0.003)
+  const grid = Array.from({ length: 121 }, (_, i) => Array.from({ length: 9 }, (_, j) => [i / 4, bow(i / 4) + noise(), j / 4]))
+  const fine = []
+  for (let i = 0; i < 120; i++) for (let j = 0; j < 8; j++) fine.push(grid[i + 1][j], grid[i][j], grid[i + 1][j + 1], grid[i][j], grid[i][j + 1], grid[i + 1][j + 1])
+  const mesh = check(Float32Array.from(fine.flat()))
+  assert.equal(mesh.byCorners, undefined)
+  assert.ok(mesh.elements[0].tiltDeg < 0.05 && mesh.elements[0].corners === undefined, `read ${mesh.elements[0].tiltDeg}°`)
+  // The same wall ruled fine with no noise — 120 strips, each flat from foot to top, none of them a fiftieth of the wall: not a few facets, read as before.
+  const ruled = check(stripFacets({ y: bow, low: Array.from({ length: 121 }, (_, i) => i / 4), high: Array.from({ length: 121 }, (_, i) => i / 4) }))
+  assert.equal(ruled.byCorners, undefined)
+  assert.ok(ruled.elements[0].tiltDeg < 0.01, `read ${ruled.elements[0].tiltDeg}°`)
+  // One flat — two triangles in one plane, leaning 0.3°: nothing for the corners to add.
+  const one = check(stripFacets({ y: () => 0, low: [0, 30], high: [0, 30], k: Math.tan(0.3 * RAD) }))
+  assert.equal(one.byCorners, undefined)
+  assert.ok(Math.abs(one.elements[0].tiltDeg - 0.3) < 0.005, `read ${one.elements[0].tiltDeg}°`)
+  // A top corner 0.05 mm off the curve the others lie on — no such wall: read as before.
+  const bent = stripFacets({ y: (x) => bow(x) + (x === 7.5 ? 0.05 : 0), low: [0, 15, 30], high: [0, 7.5, 15, 22.5, 30] })
+  bent.forEach((_, i) => {
+    if (i % 3 === 0 && bent[i] === 7.5 && bent[i + 2] === 0) bent[i + 1] = bow(7.5)
+  })
+  const off = check(bent)
+  assert.deepEqual([off.byCorners, off.elements[0].tiltDeg], [undefined, check(bent, null).elements[0].tiltDeg])
+  // Four corners — a quad of two triangles with a twist: too few to say.
+  const quad = stripFacets({ y: (x) => (x ? 0.02 : 0), low: [0, 30], high: [0, 30] })
+  quad.forEach((_, i) => {
+    if (i % 3 === 0 && quad[i] === 30 && quad[i + 2] === 0) quad[i + 1] = 0
+  })
+  assert.equal(check(quad).byCorners, undefined)
+  // No readings, no look at the scan.
+  assert.equal(angleCheck(elementsOf(body()), null, { T: 0.1, scan: zigzag }).byCorners, undefined)
+})

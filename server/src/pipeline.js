@@ -1914,10 +1914,15 @@ export async function checkAngles({ dir, T, result, tryCall, log = () => {} }) {
   return { ...a, elements: a.elements.slice(0, 40), pairList: a.pairList.slice(0, 40) }
 }
 
-/** The round walls an angle check left unread for the scan's facets under them, for the log: "; 1 round wall left unread, the scan's facets under it too coarse to show its angle", or nothing. */
+/**
+ * What an angle check made of the scan's own facets, for the log: the round walls left unread for them — "; 1 round wall
+ * left unread, the scan's facets under it too coarse to show its angle" — and the flat faces read by their corners —
+ * "; 2 flat faces read by the corners of the scan's facets" — or nothing.
+ */
 export function coarseWords(a) {
   const n = a?.coarse?.length ?? 0
-  return n ? `; ${n} round wall${n === 1 ? '' : 's'} left unread, the scan's facets under ${n === 1 ? 'it' : 'them'} too coarse to show ${n === 1 ? 'its angle' : 'their angles'}` : ''
+  const c = a?.byCorners?.length ?? 0
+  return `${n ? `; ${n} round wall${n === 1 ? '' : 's'} left unread, the scan's facets under ${n === 1 ? 'it' : 'them'} too coarse to show ${n === 1 ? 'its angle' : 'their angles'}` : ''}${c ? `; ${c} flat face${c === 1 ? '' : 's'} read by the corners of the scan's facets` : ''}`
 }
 
 /** The sketches read for rows of short lines, the latest of the tree. */
@@ -2037,14 +2042,15 @@ async function partElements({ dir, wanted, tryCall }) {
 
 /**
  * The scan as the engine holds it, in the part's pose, written to file for
- * the angle check's own look at its triangles (angles.js facetsUnder): a
- * round wall on flat facets too coarse to show its angle is left unread.
- * Only where a round face has its outline to be judged by; null where there
- * is none, or the engine gives no mesh (a point cloud), and the check reads
- * as it did — nothing said of it. The caller takes the file away.
+ * the angle check's own look at its triangles (angles.js facetsUnder,
+ * cornersUnder): a round wall on flat facets too coarse to show its angle
+ * is left unread, a flat face on a few facets reaching across it read by
+ * their corners. Only where a face has its outline to be judged by; null
+ * where none has, or the engine gives no mesh (a point cloud), and the
+ * check reads as it did — nothing said of it. The caller takes the file away.
  */
 async function scanFacets({ file, elements, call }) {
-  if (!elements.some((e) => e.kind === 'axis' && e.outline?.length)) return null
+  if (!elements.some((e) => e.outline?.length)) return null
   fs.mkdirSync(path.dirname(file), { recursive: true })
   try {
     return (await call('export_stl', { format: 'stl', path: file }, { quiet: true })) && fs.existsSync(file) ? file : null

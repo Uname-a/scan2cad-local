@@ -723,3 +723,81 @@ test("the angle check looks at the scan's own triangles where the part has a rou
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test("the angle check looks at the scan's own triangles where the part has a flat face too: a wall on a few facets reaching across it is read by their corners and said; no mesh to look at, it reads as it did", async () => {
+  const [{ anglesMidRun }, fs, path, os] = await Promise.all([import('../src/pipeline.js'), import('node:fs'), import('node:path'), import('node:os')])
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-corners-'))
+  // A wall 30 × 2 mm drawn flat at y = 0; the scan bows 0.15 mm along it, upright, three corners at its foot and five at its top.
+  const bow = (x) => 0.15 * (1 - ((x - 15) / 15) ** 2)
+  const foot = [0, 15, 30].map((x) => [x, bow(x), 0])
+  const top = [0, 7.5, 15, 22.5, 30].map((x) => [x, bow(x), 2])
+  // Six triangles zig-zag between them, facing +y.
+  const tris = [[top[1], foot[0], top[0]], [foot[1], foot[0], top[1]], [top[2], foot[1], top[1]], [top[3], foot[1], top[2]], [foot[2], foot[1], top[3]], [top[4], foot[2], top[3]]]
+  const standsAt = (x, z) => {
+    for (const [a, b, c] of tris) {
+      const d = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2])
+      const u = ((x - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (z - a[2])) / d
+      const v = ((b[0] - a[0]) * (z - a[2]) - (x - a[0]) * (b[2] - a[2])) / d
+      if (u >= -1e-9 && v >= -1e-9 && u + v <= 1 + 1e-9) return a[1] + u * (b[1] - a[1]) + v * (c[1] - a[1])
+    }
+    return NaN
+  }
+  const rect = [[0, 0, 0], [30, 0, 0], [30, 0, 2], [0, 0, 2]]
+  const part = { name: 'Part', faceList: [{ index: 0, kind: 'plane', area: 60, centroid: [15, 0, 1], normal: [0, 1, 0], madeBy: { name: 'Plate' } }], edgeList: rect.map((p, i) => ({ kind: 'line', mid: p.map((x, k) => (x + rect[(i + 1) % 4][k]) / 2), ends: [p, rect[(i + 1) % 4]], faces: [0, i + 1] })) }
+  const writePly = (file) => {
+    const pts = []
+    for (let i = 0; i < 120; i++) for (let j = 0; j < 16; j++) pts.push([(i + 0.5) / 4, 0, (j + 0.5) / 8, -standsAt((i + 0.5) / 4, (j + 0.5) / 8)])
+    const head = Buffer.from(`ply\nformat binary_little_endian 1.0\nelement vertex ${pts.length}\nproperty float x\nproperty float y\nproperty float z\nproperty float deviation\nproperty uchar measured\nend_header\n`, 'latin1')
+    const body = Buffer.alloc(pts.length * 17)
+    pts.forEach((p, i) => {
+      p.forEach((x, k) => body.writeFloatLE(x, i * 17 + 4 * k))
+      body.writeUInt8(1, i * 17 + 16)
+    })
+    fs.writeFileSync(file, Buffer.concat([head, body]))
+  }
+  const writeStl = (file) => {
+    const buf = Buffer.alloc(84 + 50 * tris.length)
+    buf.writeUInt32LE(tris.length, 80)
+    tris.forEach((t, i) => t.flat().forEach((x, k) => buf.writeFloatLE(x, 84 + 50 * i + 12 + 4 * k)))
+    fs.writeFileSync(file, buf)
+  }
+  const answer = (json) => ({ text: JSON.stringify(json), json, images: [] })
+  const engine = (exportStl) => {
+    const calls = []
+    const call = async (tool, args) => {
+      calls.push(tool)
+      if (tool === 'reverse_body_check') return answer({ bodies: [{ name: 'Part', closed: true, solids: 1 }] })
+      if (tool === 'session_state') return answer({ plugins: { reverse: { bodies: [] } } })
+      if (tool === 'reverse_body_compare_in_deviation') return answer({ reference: 'Bodies' })
+      if (tool === 'deviation_export') return (writePly(args.path), answer({ readings: 1 }))
+      if (tool === 'reverse_body_describe') return answer({ bodies: [part] })
+      if (tool === 'export_stl') return exportStl(args)
+      if (tool === 'reverse_feature_list') return answer({ features: [] })
+      if (tool === 'reverse_parameter_list') return answer({ parameters: [] })
+      throw new Error(`unexpected ${tool}`)
+    }
+    return { call, calls }
+  }
+  try {
+    assert.equal(tris.length, 6)
+    // A scan with no mesh to give: the wall is read by the readings on its triangles, and leans.
+    const blind = engine(() => {
+      throw new Error('The scan has no triangles')
+    })
+    const b = await anglesMidRun({ dir, T: 0.1, call: blind.call })
+    assert.deepEqual([b.faces.off, b.byCorners], [1, undefined])
+    assert.ok(b.elements[0].tiltDeg > 0.52, `read ${b.elements[0].tiltDeg}°`)
+    // With it: upright by its corners, and said in the log.
+    const logs = []
+    const e = engine((args) => (writeStl(args.path), answer({ file: { path: args.path } })))
+    const a = await anglesMidRun({ dir, T: 0.1, call: e.call, log: (l) => logs.push(l) })
+    assert.ok(e.calls.includes('export_stl'))
+    assert.deepEqual([a.off, a.faces.off, a.faces.read], [0, 0, 1])
+    assert.deepEqual(a.byCorners.map((x) => [x.id, x.features, x.corners, x.facets, x.readTiltDeg, x.verdict]), [['P1', ['Plate'], 8, 6, b.elements[0].tiltDeg, 'ok']])
+    assert.ok(a.byCorners[0].tiltDeg < 0.01, `read ${a.byCorners[0].tiltDeg}°`)
+    assert.match(logs.at(-1), /^Angle check for the model: 1 of 1 planes and axes read, all within ±0\.5°; 1 flat face read by the corners of the scan's facets \(/)
+    assert.deepEqual(fs.readdirSync(path.join(dir, 'agent')), [])
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})

@@ -156,6 +156,8 @@
         </div>
       </div>
     </div>
+    <!-- The list's heading, search and selection: they stay at the top while the side scrolls under them. -->
+    <div class="list-top">
     <div class="list-head">
       <h2 class="list-h">Parts</h2>
       <button type="button" id="j-select" class="link" hidden>Select</button>
@@ -187,6 +189,7 @@
         <button type="button" id="j-sel-csv" class="small" disabled title="The results as a table (CSV): name, share within tolerance, rms, cost, time and model">Results as CSV</button>
         <button type="button" id="j-sel-delete" class="small danger" disabled>Delete</button>
       </span>
+    </div>
     </div>
     <ul id="jobs" class="jobs"></ul>
     <p id="jobs-none" class="dim small" hidden>No part matches.</p>

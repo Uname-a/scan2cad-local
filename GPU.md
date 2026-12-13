@@ -1,0 +1,168 @@
+<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+# Scan2CAD Local: work on the graphics card, the plan
+
+Written 13 December 2026. What in the app can run on the graphics card to
+make a run faster, in the order worth doing. Ids `GP1` to `GP20`.
+
+**Where it stands.** A plan only: nothing here is built. Next: GP1 (a clock
+for each stage), then GP3 (the engine's browser on the card).
+
+How sure each item is: **run** (seen on this machine), **read** (followed in
+the code, not run), **to check**.
+Priorities: **P1** first, **P2** soon, **P3** when the clock says it pays.
+
+## What was found
+
+- **run · The engine's browser gets no graphics card.** The service starts
+  it with `--use-angle=swiftshader` (`server/src/browser.js` `browserArgs`).
+  Headless Chrome on this machine, 13 December, both ways:
+
+  | Started with | WebGPU adapter | WebGL drawn by |
+  |---|---|---|
+  | the app's switches | none | SwiftShader, on the CPU |
+  | no SwiftShader switch | NVIDIA (RTX 5070 Ti) | the RTX 5070 Ti, Direct3D 11 |
+
+- **read · The engine has a search on the card that never runs here.**
+  `engine/src/core/deviation/gpuNearest.ts` finds each scan vertex's nearest
+  face of the reference in a compute shader, for scans of 100 000 vertices
+  and more (`meshWorker.ts`), and answers null with no adapter, so the CPU
+  tree is searched. Its own timings: 655 000 vertices on 328 000 faces, 990 ms
+  on the CPU and 71 ms on the card; 2.6 million on 1.3 million, 5.2 s and
+  0.28 s; a scan standing well off the reference, 24 s and 0.11 s. The
+  reading itself, distance and sign, is still worked out on the CPU in
+  doubles: the two agreed to 3e-6 mm.
+- **run · Every picture is drawn on the CPU.** The views the AI model looks
+  at and the review's pictures come from that browser's WebGL.
+- **read · The switches in `desktop/main.cjs`** (`enable-unsafe-swiftshader`,
+  `ignore-gpu-blocklist`) are for the app's own windows. The engine runs in
+  the Chrome or Edge found on the computer, not in those windows.
+- **read · Only the local AI model uses the card today** (llama.cpp over
+  Vulkan, `localModels.js`). The service's own arithmetic is JavaScript in
+  worker threads (`scanwork.js`, `cloudwork.js`, `cloud/work.js`); the
+  engine's is workers, the OCCT kernel and Manifold in WebAssembly.
+- **run · Where the clock goes, roughly.** The 12 longest job logs in
+  `Documents/Scan2CAD/jobs` (November runs), the time between a log line and
+  the next, summed: after "Deviation readings" 2120 s over 33 lines, after a
+  picture 1619 s over 168, after "export" 1289 s over 38, after "review"
+  497 s over 38. The AI model's thinking is inside those gaps, so they are
+  upper bounds and not a profile. That is what GP1 is for.
+
+## Rules for every item
+
+- **The same answers.** The card searches (which face, which neighbour) in
+  single precision; the reading is worked out on the CPU in doubles, as
+  `gpuNearest.ts` does. An item is done when its readings agree with the CPU
+  route to 1e-5 mm on the bench parts.
+- **Never needed.** With no card, a refused driver or a lost device, the CPU
+  route runs as today and the log says which ran. Clients' computers differ.
+- **Clocked before and after** on the same parts (GP2), the numbers written
+  into the item.
+- **Engine work lands in Banana Scan** (AGPL, its own repository and tests),
+  and the app's pin in `engine.json` moves after, benched.
+- Tests light on the CPU: the touched files only, one at a time.
+
+## Phase 0 · Measure
+
+- [ ] **GP1 · P1 · A clock for each stage, the model's time apart.** A run's
+  result says how many seconds each stage took and, within the modelling,
+  how long the engine's tools ran against how long the model thought. Some
+  is there already (`result.prep` has seconds a step; the angle and fin
+  checks log theirs). Shown in the report's details and kept in the bench's
+  results, so two runs compare on time by stage.
+- [ ] **GP2 · P1 · The parts the clock is read on.** A small one (the bench's
+  `plate`), the fridge bracket, the largest Revo scan in `testdata/revo`, and
+  `cap(0.30mm).ply`. The built-in route, so no model is paid for. The numbers
+  before any change go in this file.
+
+## Phase 1 · The engine's browser on the card
+
+Small, in the app only, and it turns on what the engine already has.
+
+- [ ] **GP3 · P1 · The card first, SwiftShader where there is none.**
+  `browserArgs` no longer forces `--use-angle=swiftshader`.
+  `--enable-unsafe-swiftshader` stays, so Chromium may still fall back by
+  itself. **To check:** that with that one switch left, WebGL is on the card
+  and WebGPU has its adapter (seen so far with neither switch).
+- [ ] **GP4 · P1 · The engine says what it draws with, and mends itself.**
+  After the page is up, the service reads its WebGL renderer and WebGPU
+  adapter and logs one line ("Engine graphics: NVIDIA GeForce RTX 5070 Ti" or
+  "software"). If the page does not come up on the card, or its graphics
+  context is lost twice, the browser is started again on SwiftShader and the
+  run goes on.
+- [ ] **GP5 · P2 · A setting.** Engine graphics: Auto (the default), Graphics
+  card, Software. In the diagnostics bundle with the line from GP4. An
+  environment variable forces Software for the tests.
+- [ ] **GP6 · P1 · The same results both ways.** The bench parts run on
+  Software and on the card: deviation readings within 1e-5 mm, the same
+  sizes, fit and angle check. Pictures differ at edges only. Tests that
+  compare pictures stay on Software; `openpage.test.js` follows the new
+  arguments.
+- [ ] **GP7 · P2 · Other computers.** **To check** each: Edge on Windows; a
+  laptop with two cards (the strong one is chosen); Linux, where headless
+  WebGPU may need a switch of its own (the Steam Deck, AMD); a Mac; a
+  virtual machine with no card (falls back, GP4).
+- [ ] **GP8 · P2 · The card shared with a local model.** A local model's
+  context is planned from the card's free memory (`localModels.js`). The
+  engine's buffers are small beside it (tens of megabytes for millions of
+  vertices), but **to check** on a 16 GB card with a model loaded: the search
+  still runs, and when it cannot it falls back and says so.
+- [ ] **GP9 · P1 · Clocked, and written down.** GP2's parts again; the
+  README's "GPU switches" paragraph and the changelog say what changed.
+
+## Phase 2 · More of the engine on the card
+
+In Banana Scan, each by the shader's tree walk that `gpuNearest.ts` has.
+Only where GP1 shows the time.
+
+- [ ] **GP10 · P2 · Both ways of the deviation.** The part-side readings
+  (`deviation-reference.ply`, which the angle check, the fin check and the
+  review read) go through the same search: **to check** that they pass the
+  100 000-vertex floor and take the card's route, and what the floor should
+  be once a device is already set up.
+- [ ] **GP11 · P2 · The alignment's closest-point passes.** Each ICP pass
+  pairs every sample with the reference, the bulk of the pass, on helper
+  workers today (`icpPool.ts`), and not at all past 1.5 million reference
+  triangles. On the card: the pairing; the median and the 6×6 solve stay on
+  the CPU in doubles.
+- [ ] **GP12 · P2 · Wall thickness.** Rays from every vertex through the
+  scan's tree (`thickness/parallel.ts`): 720 000 triangles, a 6-ray cone,
+  11.2 s on one core and 1.8 s on 16 helpers. A ray walk in the shader.
+- [ ] **GP13 · P3 · What else the clock names.** Segmentation, curvature,
+  the mesh wrap and Mesh Doctor are per-vertex work that may suit; none is
+  planned until GP1 shows it costs.
+
+## Phase 3 · The service's own cloud work
+
+The cleanup and the cloud stages (`server/src/cloud`, `pointcloud.js`,
+`closecloud.js`) are neighbour arithmetic over millions of points, which
+suits a card, but Node has no WebGPU of its own. The largest piece here.
+
+- [ ] **GP14 · P3 · Which way: decide first.** Three, **to check**:
+  1. In the engine's page, by WebGPU: there after phase 1 on every maker's
+     card; costs sending the points over (20 million points, 240 MB).
+  2. A native helper by CUDA, as the capture branch has
+     (`native/capture-helper`): fastest, NVIDIA only, so Linux with AMD and
+     Macs keep the CPU.
+  3. WebGPU for Node (Dawn's bindings): one code for every card, if it is fit
+     to ship in the installer.
+- [ ] **GP15 · P3 · Neighbours.** The grid and its searches (`cloud/grid.js`):
+  normals and the plane fitted round each point, the stray-point filter, the
+  doubled layers, the smoothing (`cloud/filters.js`).
+- [ ] **GP16 · P3 · Scans placed on one another.** The description of each
+  point (FPFH), the scoring of the rough fits (RANSAC) and the fine fit's
+  pairing (`cloud/register.js`).
+- [ ] **GP17 · P3 · The closed skin.** The winding number at every cell of
+  the grid, summed over the points (`closecloud.js`).
+- [ ] **GP18 · P3 · The cloud's pictures** (`cloud/pictures.js`). Splats into
+  a depth buffer; small beside the rest. Likely left as it is.
+
+## What stays on the CPU
+
+- [ ] **GP19 · note · The CAD kernel.** Features, cuts, rounds and the STEP
+  export are OCCT, one thing after another on B-rep, and Manifold's mesh
+  cuts: no card route. The long "export" gaps in the logs are here (one of
+  them a kernel worker that did not answer for 779 s), so they want their
+  own look, apart from this plan.
+- [ ] **GP20 · note · The AI model's turns.** With a cloud model, much of a
+  run's clock is the model thinking, which no card here touches; a local
+  model is on the card already.

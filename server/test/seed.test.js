@@ -656,7 +656,7 @@ test('a round wall that leans takes a draft by the lean the check read, and is r
   }
 })
 
-test("the angle check looks at the scan's own triangles where the part has a round wall: on flats too coarse it is left unread and said; no mesh to look at, it reads as it did", async () => {
+test("the angle check looks at the scan's own triangles where the part has a round wall: on coarse flats it is read by their corners and said, or left unread and said where they lie on no one round; no mesh to look at, it reads as it did", async () => {
   const [{ anglesMidRun }, fs, path, os] = await Promise.all([import('../src/pipeline.js'), import('node:fs'), import('node:path'), import('node:os')])
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-facets-'))
   // A wall, an R 100 arc over ±11.5° about +Y and 5 mm tall, whose scan leans 0.8°.
@@ -677,10 +677,11 @@ test("the angle check looks at the scan's own triangles where the part has a rou
     })
     fs.writeFileSync(file, Buffer.concat([head, body]))
   }
-  // The scan's wall as a CAD export has it: four flats wide, a zig-zag of nine long triangles.
-  const writeStl = (file) => {
+  // The scan's wall as a CAD export has it: four flats wide, a zig-zag of nine long triangles — upright, or its top
+  // corners in and out of the round by turns.
+  const writeStl = (file, wave = 0) => {
     const low = [0, 1, 2, 3, 4].map((i) => at(-11.5 + i * 5.75, -2.5))
-    const high = [at(-11.5, 2.5), ...[0, 1, 2, 3].map((i) => at(-11.5 + (i + 0.5) * 5.75, 2.5)), at(11.5, 2.5)]
+    const high = [-11.5, ...[0, 1, 2, 3].map((i) => -11.5 + (i + 0.5) * 5.75), 11.5].map((deg, i) => at(deg, 2.5, 100 + wave * (i % 2 ? 1 : -1)))
     const tris = [...[0, 1, 2, 3].map((i) => [low[i], low[i + 1], high[i + 1]]), ...[0, 1, 2, 3, 4].map((i) => [high[i], low[i], high[i + 1]])]
     const buf = Buffer.alloc(84 + 50 * tris.length)
     buf.writeUInt32LE(tris.length, 80)
@@ -712,11 +713,19 @@ test("the angle check looks at the scan's own triangles where the part has a rou
     // The scan is asked for after the part's faces, as the engine holds it, beside the readings.
     assert.deepEqual(e.calls, ['reverse_body_check', 'session_state', 'reverse_body_compare_in_deviation', 'deviation_export', 'reverse_body_describe', 'export_stl'])
     assert.deepEqual(e.asked.export_stl, { format: 'stl', path: path.join(dir, 'agent', 'angles-scan.stl') })
-    assert.deepEqual([a.off, a.faces.off, a.faces.unread], [0, 0, 1])
-    assert.deepEqual(a.coarse.map((x) => [x.id, x.features, x.diameter, x.facets, x.sagMm, x.riseMm]), [['A1', ['Plate'], 200, 9, 0.114, 0.044]])
-    assert.match(logs.at(-1), /^Angle check for the model: 0 of 1 planes and axes read, all within ±0\.5°; 1 round wall left unread, the scan's facets under it too coarse to show its angle \(/)
+    // The facets' corners lie on an upright round: the wall is read by them, where the readings on the triangles lean 0.8°.
+    assert.deepEqual([a.off, a.faces.off, a.faces.unread, a.coarse], [0, 0, 0, undefined])
+    assert.deepEqual(a.byCorners.map((x) => [x.id, x.kind, x.features, x.diameter, x.corners, x.facets, x.verdict]), [['A1', 'axis', ['Plate'], 200, 11, 9, 'ok']])
+    assert.ok(a.byCorners[0].tiltDeg < 0.01 && Math.abs(a.byCorners[0].readTiltDeg - 0.8) < 0.05, JSON.stringify(a.byCorners[0]))
+    assert.match(logs.at(-1), /^Angle check for the model: 1 of 1 planes and axes read, all within ±0\.5°; 1 round wall read by the corners of the scan's facets \(/)
     // Neither the readings nor the scan are left beside the transcript.
     assert.deepEqual(fs.readdirSync(path.join(dir, 'agent')), [])
+    // Corners on no one round: nothing to read the wall by, and it is left unread and said.
+    const w = engine((args) => (writeStl(args.path, 0.03), answer({ file: { path: args.path } })))
+    const u = await anglesMidRun({ dir, T: 0.1, call: w.call, log: (l) => logs.push(l) })
+    assert.deepEqual([u.off, u.faces.off, u.faces.unread, u.byCorners], [0, 0, 1, undefined])
+    assert.deepEqual(u.coarse.map((x) => [x.id, x.features, x.diameter, x.facets, x.riseMm]), [['A1', ['Plate'], 200, 9, 0.044]])
+    assert.match(logs.at(-1), /^Angle check for the model: 0 of 1 planes and axes read, all within ±0\.5°; 1 round wall left unread, the scan's facets under it too coarse to show its angle \(/)
     // A scan with no mesh to give — a point cloud — or one the engine writes nothing for: the wall is read as it
     // was, off by its lean, and nothing is said of the asking.
     for (const none of [() => { throw new Error('The scan has no triangles') }, () => answer({ status: 'nothing written' })]) {

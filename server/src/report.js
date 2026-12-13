@@ -287,10 +287,20 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
       )
     }
     // Flat faces read by the corners of the scan's facets under them (angles.js cornersUnder): said, with what the readings on the facets gave.
-    if (a.byCorners?.length) {
-      const some = a.byCorners.slice(0, 8)
+    const flatsByCorners = (a.byCorners ?? []).filter((e) => e.kind !== 'axis')
+    const roundsByCorners = (a.byCorners ?? []).filter((e) => e.kind === 'axis')
+    // Round walls read so too (angles.js facetsUnder): short arcs of large rounds on facets coarse enough to lean them.
+    if (roundsByCorners.length) {
+      const some = roundsByCorners.slice(0, 8)
       L.push(
-        `Of those read, ${a.byCorners.length} flat face${a.byCorners.length === 1 ? ' stands' : 's stand'} on a few flat facets of the scan that reach right across ${a.byCorners.length === 1 ? 'it, and is' : 'them, and are'} read by those facets' corners, not by the readings between them (${some.map((e) => `${e.id}: ${n(e.tiltDeg, 3)}° by ${e.corners} corners, ${n(e.readTiltDeg, 3)}° by the readings`).join('; ')}${a.byCorners.length > some.length ? `; and ${a.byCorners.length - some.length} more` : ''}). The scan there is a mesh of long flat triangles, as a CAD export is: its corners lie on the part, the triangles between them on chords of it, each leaning its own way, and a lean read from them would be the triangles', not the part's.`,
+        `Of those read, ${roundsByCorners.length} round wall${roundsByCorners.length === 1 ? ' stands' : 's stand'} on flat facets of the scan coarse enough to lean ${roundsByCorners.length === 1 ? 'it, and is' : 'them, and are'} read by those facets' corners, not by the readings between them (${some.map((e) => `${e.id} Ø${n(e.diameter, 2)}: ${n(e.tiltDeg, 3)}° by ${e.corners} corners, ${n(e.readTiltDeg, 3)}° by the readings`).join('; ')}${roundsByCorners.length > some.length ? `; and ${roundsByCorners.length - some.length} more` : ''}). The scan there is a mesh of long flat triangles, as a CAD export is: its corners lie on the round, the triangles between them on chords of it, each leaning by its own distance off the round, and a lean read from them would be the triangles', not the part's.`,
+        '',
+      )
+    }
+    if (flatsByCorners.length) {
+      const some = flatsByCorners.slice(0, 8)
+      L.push(
+        `Of those read, ${flatsByCorners.length} flat face${flatsByCorners.length === 1 ? ' stands' : 's stand'} on a few flat facets of the scan that reach right across ${flatsByCorners.length === 1 ? 'it, and is' : 'them, and are'} read by those facets' corners, not by the readings between them (${some.map((e) => `${e.id}: ${n(e.tiltDeg, 3)}° by ${e.corners} corners, ${n(e.readTiltDeg, 3)}° by the readings`).join('; ')}${flatsByCorners.length > some.length ? `; and ${flatsByCorners.length - some.length} more` : ''}). The scan there is a mesh of long flat triangles, as a CAD export is: its corners lie on the part, the triangles between them on chords of it, each leaning its own way, and a lean read from them would be the triangles', not the part's.`,
         '',
       )
     }

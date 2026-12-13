@@ -752,7 +752,19 @@ function cutInFour(corners) {
   return Float32Array.from(out.flat())
 }
 
-test('a round wall whose scan is flat facets too coarse to show its angle is left unread; a fine mesh, upright flats cut small, a whole bore on flats are read', () => {
+/** A scan's corners moved off the round about c by f(degrees round +Y, mm along Z) each, outward. */
+function movedOff(corners, c, f) {
+  const out = Float32Array.from(corners)
+  for (let i = 0; i < out.length; i += 3) {
+    const [dx, dy] = [out[i] - c[0], out[i + 1] - c[1]]
+    const r = Math.hypot(dx, dy)
+    const by = f(Math.atan2(-dx, dy) / RAD, out[i + 2] - c[2]) / r
+    ;[out[i], out[i + 1]] = [out[i] + dx * by, out[i + 1] + dy * by]
+  }
+  return out
+}
+
+test("a round wall whose scan is flat facets coarse enough to lean it is read by the facets' corners, which lie on the round: upright where the triangles lean, leaning where it leans; corners off one round or at one end only, it is left unread; a fine mesh, upright flats cut small, a whole bore on flats are read", () => {
   // The R 100 wall over ±11.5° about +Y, 5 mm tall, its scan leaning 0.8°: off, read by the readings alone.
   const c = [0, -98, 2.5]
   const at = (deg, t, r = 100) => [c[0] - r * Math.sin(deg * RAD), c[1] + r * Math.cos(deg * RAD), c[2] + t]
@@ -770,17 +782,39 @@ test('a round wall whose scan is flat facets too coarse to show its angle is lef
   const [found] = facetsUnder(elementsOf(body()), zigzag)
   assert.equal(found.facets.count, 9)
   assert.ok(Math.abs(found.facets.sagMm - 0.1141) < 1e-3 && Math.abs(found.facets.area - 200.7) < 0.1, JSON.stringify(found.facets))
-  const coarse = angleCheck(elementsOf(body()), readings, { T: 0.1, scan: zigzag })
-  assert.deepEqual([coarse.off, coarse.faces.off, coarse.faces.unread], [0, 0, 1])
-  assert.deepEqual(coarse.coarse.map((x) => [x.id, x.diameter, x.facets, x.riseMm, x.tallMm]), [['A1', 200, 9, 0.044, 5.01]])
-  assert.equal(coarse.coarse[0].sagMm, 0.114)
-  assert.match(coarse.elements[0].unread, /^the scan under it is 9 flat facets lying 0\.114 mm off its round, over half of what ±0\.5° is across its 5\.0 mm \(0\.044 mm\): too coarse to show its angle$/)
-  assert.deepEqual([coarse.elements[0].verdict, coarse.elements[0].coarse.facets], ['unread', 9])
-  // Cut small, as the app cuts a CAD export's triangles before it measures: the same nine flats.
+  // Their eleven corners — five along the foot, six along the top — lie on the round, upright: the wall is read by
+  // them and stands as the scan does, where the readings on the triangles said 0.8°.
+  assert.equal(found.facets.corners.count, 11)
+  assert.ok(Math.abs(found.facets.corners.lean) < 1e-6 && found.facets.corners.leftMm < 1e-4, JSON.stringify(found.facets.corners))
+  const seen = angleCheck(elementsOf(body()), readings, { T: 0.1, scan: zigzag })
+  assert.deepEqual([seen.off, seen.faces.off, seen.faces.unread, seen.coarse], [0, 0, 0, undefined])
+  assert.deepEqual(seen.byCorners.map((x) => [x.id, x.kind, x.diameter, x.corners, x.facets, x.verdict]), [['A1', 'axis', 200, 11, 9, 'ok']])
+  assert.ok(seen.elements[0].tiltDeg < 0.01 && Math.abs(seen.elements[0].corners.readTiltDeg - 0.8) < 0.05, JSON.stringify(seen.elements[0]))
+  assert.deepEqual([seen.byCorners[0].tiltDeg, seen.byCorners[0].readTiltDeg], [seen.elements[0].tiltDeg, seen.elements[0].corners.readTiltDeg])
+  // Cut small, as the app cuts a CAD export's triangles before it measures: the same nine flats, the same eleven corners.
   const cut = facetsUnder(elementsOf(body()), cutInFour(cutInFour(zigzag)))[0].facets
-  assert.equal(cut.count, 9)
+  assert.deepEqual([cut.count, cut.corners.count], [9, 11])
   assert.ok(Math.abs(cut.sagMm - found.facets.sagMm) < 1e-4, `${cut.sagMm} against ${found.facets.sagMm}`)
-  assert.equal(angleCheck(elementsOf(body()), readings, { T: 0.1, scan: cutInFour(cutInFour(zigzag)) }).faces.unread, 1)
+  assert.deepEqual(angleCheck(elementsOf(body()), readings, { T: 0.1, scan: cutInFour(cutInFour(zigzag)) }).byCorners.map((x) => [x.corners, x.facets, x.verdict]), [[11, 9, 'ok']])
+  // A scan that does lean 0.8°, its corners on the cone: read by them as leaning, the way the readings alone have it.
+  const blind = angleCheck(elementsOf(body()), readings, { T: 0.1 }).elements[0]
+  const cone = angleCheck(elementsOf(body()), readings, { T: 0.1, scan: movedOff(zigzag, c, (deg, t) => -Math.tan(0.8 * RAD) * t) })
+  assert.deepEqual([cone.faces.off, cone.byCorners.map((x) => [x.corners, x.verdict])], [1, [[11, 'off']]])
+  assert.ok(Math.abs(cone.elements[0].tiltDeg - 0.8) < 0.01, `read ${cone.elements[0].tiltDeg}°`)
+  assert.deepEqual([cone.elements[0].lean, cone.elements[0].wall], [blind.lean, blind.wall])
+  // Corners that lie on no one round — the top's 0.03 mm in and out by turns: nothing to read it by, and it stands
+  // unread, the facets too coarse to show its angle.
+  const wavy = movedOff(zigzag, c, (deg, t) => (t > 0 ? 0.03 * (Math.round((deg + 11.5) / 5.75) % 2 ? 1 : -1) : 0))
+  assert.equal(facetsUnder(elementsOf(body()), wavy)[0].facets.corners, undefined)
+  const coarse = angleCheck(elementsOf(body()), readings, { T: 0.1, scan: wavy })
+  assert.deepEqual([coarse.off, coarse.faces.off, coarse.faces.unread, coarse.byCorners], [0, 0, 1, undefined])
+  assert.deepEqual(coarse.coarse.map((x) => [x.id, x.diameter, x.facets, x.riseMm, x.tallMm]), [['A1', 200, 9, 0.044, 5.01]])
+  assert.ok(Math.abs(coarse.coarse[0].sagMm - 0.114) < 0.01, `sag ${coarse.coarse[0].sagMm}`)
+  assert.match(coarse.elements[0].unread, /^the scan under it is 9 flat facets lying 0\.1\d\d mm off its round, over half of what ±0\.5° is across its 5\.0 mm \(0\.044 mm\): too coarse to show its angle$/)
+  assert.deepEqual([coarse.elements[0].verdict, coarse.elements[0].coarse.facets], ['unread', 9])
+  // A scan whose wall stops short of the part's top: corners along the foot, none along the top, and unread as well.
+  const short = angleCheck(elementsOf(body()), readings, { T: 0.1, scan: wallFacets({ ...wall, t1: 1, n: 4, staggered: true }) })
+  assert.deepEqual([short.faces.unread, short.byCorners, short.coarse?.length], [1, undefined, 1])
   // A fine mesh — a scanner's, a millimetre a triangle — shows the lean: read, and off, as without it.
   const fine = angleCheck(elementsOf(body()), readings, { T: 0.1, scan: wallFacets({ ...wall, n: 40, staggered: true }) })
   assert.deepEqual([fine.faces.off, fine.coarse, fine.elements[0].coarse], [1, undefined, undefined])
@@ -860,7 +894,7 @@ test("a flat wall whose scan is a few facets reaching across it is read by their
   assert.deepEqual([e.verdict, e.corners.count, e.corners.facets, e.corners.readTiltDeg], ['ok', 8, 6, blind.elements[0].tiltDeg])
   assert.ok(e.tiltDeg < 0.01, `read ${e.tiltDeg}°`)
   assert.deepEqual([seen.off, seen.faces.off], [0, 0])
-  assert.deepEqual(seen.byCorners, [{ id: 'P1', features: ['Extrude 1'], area: 60, at: [15, 0, 1], corners: 8, facets: 6, tiltDeg: e.tiltDeg, readTiltDeg: e.corners.readTiltDeg, verdict: 'ok' }])
+  assert.deepEqual(seen.byCorners, [{ id: 'P1', kind: 'plane', features: ['Extrude 1'], area: 60, at: [15, 0, 1], corners: 8, facets: 6, tiltDeg: e.tiltDeg, readTiltDeg: e.corners.readTiltDeg, verdict: 'ok' }])
   // Cut small, as the app cuts a CAD export: the same six facets and eight corners.
   const cut = check(cutInFour(cutInFour(cutInFour(zigzag)))).elements[0]
   assert.deepEqual([cut.verdict, cut.corners.count, cut.corners.facets], ['ok', 8, 6])

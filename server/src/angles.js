@@ -601,6 +601,18 @@ const FACET_SQUARE_DEG = 15
 const FACET_SHARE = 0.5
 /** A round face stands unread where its scan's facets lie this share of the limit's rise over its height off the round. */
 export const COARSE_SHARE = 0.5
+/**
+ * A wall whose scan's facets lie this share of the limit's rise off the round, or more, is read by the facets' own
+ * corners where they say its angle (facetsUnder): this many or more, this many along its foot and along its top —
+ * within ROUND_CORNER_END of the wall's own height of each end, or past it — none further round the axis from the
+ * wall's middle than this, radians, and all on one round to what CORNER_FIT_MM and CORNER_FIT_SHARE allow a flat
+ * wall's. A scan whose wall stops short of the part's has no corners at one end, and the wall is read as it was.
+ */
+const ROUND_CORNER_SHARE = 0.25
+const ROUND_CORNER_MIN = 8
+const ROUND_CORNER_EDGE = 3
+const ROUND_CORNER_END = 0.25
+const ROUND_CORNER_ARC = 0.6
 
 /**
  * The scan's flat facets under each round face that has its outline: the
@@ -617,8 +629,21 @@ export const COARSE_SHARE = 0.5
  * triangles leaning −0.1° to 2.0°, 0.037 mm off the round, and read 0.62°
  * off a scan that is upright there. A scanner's mesh has a facet a triangle,
  * a fraction of a millimetre wide, and nothing to say here.
+ *
+ * The facets' corners lie on the scan's round, as a flat wall's lie on its
+ * curve (cornersUnder): where the facets are coarse enough to lean the wall
+ * (ROUND_CORNER_SHARE) the corners of each — its rim's, the facet taken
+ * whole wherever it reaches — are fitted for the wall's lean: how far each
+ * stands off the part's round, a + b·φ + c·φ² + (k + w·φ)·t, φ round the
+ * axis from the wall's middle and t along it. The curve in φ takes up a
+ * round a little larger, smaller or off centre; k + w·φ is what the scan's
+ * radius gains a millimetre of the axis more than the part's, at φ. Adds
+ * facets.corners { count, lean: k, twist: w, from: the middle's angle,
+ * leftMm, seDeg } where the corners say it. The lock-side scale's long
+ * rear wall of 12 Dec (Ø146, 2.6 mm tall, 38 facets) read 1.64° off by
+ * its triangles; its 40 corners lie on an upright round to 0.0001 mm.
  */
-export function facetsUnder(elements, corners, { T = 0.1 } = {}) {
+export function facetsUnder(elements, corners, { T = 0.1, limit = ANGLE_LIMIT_DEG } = {}) {
   const reach = Math.max(FACET_REACH, 3 * T)
   const square = Math.sin(FACET_SQUARE_DEG / DEG)
   const count = Math.floor((corners?.length ?? 0) / 9)
@@ -632,6 +657,8 @@ export function facetsUnder(elements, corners, { T = 0.1 } = {}) {
     const mid = e.at ?? e.point
     const round = (w) => [Math.atan2(dot(w, e2), dot(w, e1)), dot(w, ax)]
     const own = around(e.outline.map(([a, b, slack]) => [...round(sub(a, o)), ...round(sub(b, o)), slack]), R)
+    // A facet's plane: where its normal looks round the axis and along it, and how far it lies from the face's middle.
+    const keyOf = (n, p) => [(Math.atan2(dot(n, e2), dot(n, e1)) * DEG) / FLAT_DEG, (Math.asin(dot(n, ax)) * DEG) / FLAT_DEG, dot(n, sub(p, mid)) / FLAT_MM]
     // The box the face lies in, a first sieve.
     const lo = [Infinity, Infinity, Infinity]
     const hi = [-Infinity, -Infinity, -Infinity]
@@ -658,14 +685,13 @@ export function facetsUnder(elements, corners, { T = 0.1 } = {}) {
       const n = scale(nf, 1 / (2 * area))
       const up = dot(n, ax)
       if (Math.abs(up) > square) continue
-      // Its plane: where its normal looks round the axis and along it, and how far it lies from the face's middle.
-      const key = [(Math.atan2(dot(n, e2), dot(n, e1)) * DEG) / FLAT_DEG, (Math.asin(up) * DEG) / FLAT_DEG, dot(n, sub(v[0], mid)) / FLAT_MM]
+      const key = keyOf(n, v[0])
       const cell = key.map(Math.floor)
       let g = null
       for (let a = -1; !g && a <= 1; a++) for (let b = -1; !g && b <= 1; b++) for (let d = -1; !g && d <= 1; d++) g = cells.get(`${cell[0] + a},${cell[1] + b},${cell[2] + d}`)?.find((x) => x.key.every((y, k) => Math.abs(y - key[k]) <= 1)) ?? null
       if (!g) {
         // The way it reaches round the face: square to the axis, in its plane.
-        g = { key, along: unit(cross(ax, n)), from: Infinity, to: -Infinity, area: 0 }
+        g = { key, n, along: unit(cross(ax, n)), from: Infinity, to: -Infinity, area: 0 }
         groups.push(g)
         const at = cell.join(',')
         cells.set(at, [...(cells.get(at) ?? []), g])
@@ -680,6 +706,45 @@ export function facetsUnder(elements, corners, { T = 0.1 } = {}) {
     if (!(A >= FACET_SHARE * e.area)) continue
     const sag = (g) => R - Math.sqrt(Math.max(0, R * R - Math.min(R, (g.to - g.from) / 2) ** 2))
     e.facets = { count: groups.length, area: A, sagMm: groups.reduce((s, g) => s + g.area * sag(g), 0) / A }
+    // Coarse enough to lean the wall: what their corners say of it.
+    if (!(e.facets.sagMm >= ROUND_CORNER_SHARE * Math.tan(limit / DEG) * e.tall) || groups.length > CORNER_FACETS_MOST) continue
+    // Each facet whole, wherever it reaches: every triangle of the scan in its plane and on the round.
+    for (const g of groups) [g.u, g.v, g.points] = [...basisOf(g.n), new Map()]
+    const from = Math.atan2(dot(sub(mid, o), e2), dot(sub(mid, o), e1))
+    for (let i = 0; i < count; i++) {
+      const v = [0, 3, 6].map((k) => [corners[9 * i + k], corners[9 * i + k + 1], corners[9 * i + k + 2]])
+      const q = v.map((p) => {
+        const w = sub(p, o)
+        const t = dot(w, ax)
+        const [x, y] = [dot(w, e1), dot(w, e2)]
+        return [Math.atan2(y, x), t, Math.hypot(x, y) - R - grow * t]
+      })
+      if (q.some((p) => Math.abs(p[2]) > reach)) continue
+      const nf = cross(sub(v[1], v[0]), sub(v[2], v[0]))
+      const l = len(nf)
+      if (!(l > 2e-9)) continue
+      const n = scale(nf, 1 / l)
+      if (Math.abs(dot(n, ax)) > square) continue
+      const key = keyOf(n, v[0])
+      const g = groups.find((x) => Math.abs(x.key[0] - key[0]) <= 1 && Math.abs(x.key[1] - key[1]) <= 1 && Math.abs(x.key[2] - key[2]) <= 1)
+      if (!g) continue
+      v.forEach((p, k) => g.points.set(p.join(','), [dot(sub(p, mid), g.u), dot(sub(p, mid), g.v), Math.atan2(Math.sin(q[k][0] - from), Math.cos(q[k][0] - from)), q[k][1], q[k][2]]))
+    }
+    const found = new Map()
+    for (const g of groups) for (const p of rimCorners(g.points.values())) found.set(`${p[2].toFixed(6)},${p[3].toFixed(4)},${p[4].toFixed(4)}`, [p[2], p[3], p[4]])
+    const P = [...found.values()]
+    if (P.length < ROUND_CORNER_MIN || P.some((p) => Math.abs(p[0]) > ROUND_CORNER_ARC)) continue
+    // The wall's own reach along the axis. Corners along its foot and along its top: one edge's say nothing of the lean.
+    const ends = e.outline.flatMap(([a, b]) => [dot(sub(a, o), ax), dot(sub(b, o), ax)])
+    const [t0, t1] = [Math.min(...ends), Math.max(...ends)]
+    const span = t1 - t0
+    if (!(span > 0) || P.filter((p) => p[1] <= t0 + ROUND_CORNER_END * span).length < ROUND_CORNER_EDGE || P.filter((p) => p[1] >= t1 - ROUND_CORNER_END * span).length < ROUND_CORNER_EDGE) continue
+    const tm = (t0 + t1) / 2
+    const fit = leastSquares(P.map((p) => [1, p[0], p[0] * p[0], p[1] - tm, p[0] * (p[1] - tm)]), P.map((p) => p[2]))
+    if (!fit || fit.s > Math.max(CORNER_FIT_MM, CORNER_FIT_SHARE * Math.tan(limit / DEG) * span)) continue
+    const seDeg = Math.sqrt(Math.max(0, fit.cov[3][3])) * DEG
+    if (!(seDeg <= MAX_SE_DEG)) continue
+    e.facets.corners = { count: P.length, lean: fit.coef[3], twist: fit.coef[4], from, leftMm: fit.s, seDeg }
   }
   return elements
 }
@@ -1058,6 +1123,22 @@ export function measureElements(elements, readings, { T = 0.1, limit = ANGLE_LIM
         const sign = e.side === 'bore' ? -1 : 1
         if (e.side) wall = { dir: unit(scale(sub(out, scale(ax, grow)), sign)), scanDir: unit(scale(sub(out, scale(ax, grow + (least + most) / 2)), sign)) }
       }
+      // A wall whose scan is flat facets coarse enough to lean it, with corners that say its angle (facetsUnder): read
+      // by them — what the scan's radius gains a millimetre of the axis more than the part's, at each reading's place
+      // round the axis — where the readings find a round at all. The readings lie on the facets, the corners on the part.
+      const rc = spread > SHORT_ARC && fit.s <= flatLimit ? e.facets?.corners : null
+      if (rc) {
+        let [lo, hi] = [Infinity, -Infinity]
+        const leanAt = (c, s) => rc.lean + rc.twist * Math.atan2(Math.sin(Math.atan2(s, c) - rc.from), Math.cos(Math.atan2(s, c) - rc.from))
+        for (const row of rows) {
+          const signed = leanAt(row[1], row[2])
+          ;[lo, hi] = [Math.min(lo, signed), Math.max(hi, signed)]
+        }
+        const along = leanAt(mc, ms)
+        if (wall) wall.scanDir = unit(scale(sub(add(scale(e1, mc / spread), scale(e2, ms / spread)), scale(ax, grow + (lo + hi) / 2)), e.side === 'bore' ? -1 : 1))
+        e.scan = { readings: fit.n, tiltDeg: Math.atan(Math.max(Math.abs(lo), Math.abs(hi))) * DEG, seDeg: rc.seDeg, rms: fit.s, dir: unit(add(ax, add(scale(e1, (along * mc) / spread), scale(e2, (along * ms) / spread)))), ...(wall ? { wall } : {}), corners: { count: rc.count, facets: e.facets.count, readTiltDeg: tilt } }
+        continue
+      }
       // A wall whose scan is flat facets too coarse to show its angle (facetsUnder): each leans by its own distance
       // off the round over the wall's height, and the lean read is theirs. Round most of a turn they lean every way
       // and the axis fitted through them is the round's own: a bore on eighteen flats is read as it was.
@@ -1274,7 +1355,7 @@ function sweepAlong(walls, partDir, limit) {
 export function angleCheck(elements, readings, { T = 0.1, limit = ANGLE_LIMIT_DEG, listPairs = 40, scan = null } = {}) {
   // The scan's own triangles, where they are given: a round wall on facets too coarse is left unread, a flat one on facets reaching across it read by their corners.
   if (readings?.count && scan?.length) {
-    facetsUnder(elements, scan, { T })
+    facetsUnder(elements, scan, { T, limit })
     cornersUnder(elements, scan, { T, limit })
   }
   if (readings?.count) measureElements(elements, readings, { T, limit })
@@ -1318,7 +1399,7 @@ export function angleCheck(elements, readings, { T = 0.1, limit = ANGLE_LIMIT_DE
     // A wall with a draft on it (a cone near a cylinder): the draft.
     ...(e.slope ? { draftDeg: r3(Math.atan(e.slope) * DEG, 2) } : {}),
     ...(e.scan ? { readings: e.scan.readings, tiltDeg: r3(e.scan.tiltDeg), seDeg: r3(e.scan.seDeg), rms: r3(e.scan.rms, 4), scanDir: e.scan.dir.map((x) => r3(x, 5)) } : { unread: e.unread ?? 'no scan readings' }),
-    // A flat face read by the corners of the scan's facets under it: how many of each, and what the readings on the facets said.
+    // A flat face, or a round wall, read by the corners of the scan's facets under it: how many of each, and what the readings on the facets said.
     ...(e.scan?.corners ? { corners: { count: e.scan.corners.count, facets: e.scan.corners.facets, readTiltDeg: r3(e.scan.corners.readTiltDeg) } } : {}),
     // A round wall left unread for the scan's facets under it: how many, how far off the round, and what the limit is over its height.
     ...(!e.scan && e.coarse ? { coarse: { facets: e.coarse.facets, sagMm: r3(e.coarse.sagMm), riseMm: r3(e.coarse.riseMm) } } : {}),
@@ -1347,7 +1428,7 @@ export function angleCheck(elements, readings, { T = 0.1, limit = ANGLE_LIMIT_DE
   // The round walls left unread for the scan's facets under them (facetsUnder), each said: the list of elements is cut short on its way to the result.
   const coarse = elements.filter((e) => !e.scan && e.coarse).map((e) => ({ id: e.id, features: e.features, diameter: r3(2 * e.radius, 3), at: e.at.map((x) => r3(x, 2)), facets: e.coarse.facets, sagMm: r3(e.coarse.sagMm), riseMm: r3(e.coarse.riseMm), tallMm: r3(e.tall, 2) }))
   // The flat faces read by the corners of the scan's facets (cornersUnder), each said, for the same reason.
-  const byCorners = elements.filter((e) => e.scan?.corners).map((e) => ({ id: e.id, features: e.features, area: r3(e.area, 1), at: e.at.map((x) => r3(x, 2)), corners: e.scan.corners.count, facets: e.scan.corners.facets, tiltDeg: r3(e.scan.tiltDeg), readTiltDeg: r3(e.scan.corners.readTiltDeg), verdict: e.verdict }))
+  const byCorners = elements.filter((e) => e.scan?.corners).map((e) => ({ id: e.id, kind: e.kind, features: e.features, area: r3(e.area, 1), at: e.at.map((x) => r3(x, 2)), ...(e.kind === 'axis' ? { diameter: r3(2 * e.radius, 3) } : {}), corners: e.scan.corners.count, facets: e.scan.corners.facets, tiltDeg: r3(e.scan.tiltDeg), readTiltDeg: r3(e.scan.corners.readTiltDeg), verdict: e.verdict }))
   return {
     limitDeg: limit,
     windowDeg: PAIR_WINDOW_DEG,

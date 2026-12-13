@@ -1917,15 +1917,17 @@ export async function checkAngles({ dir, T, result, tryCall, log = () => {} }) {
 /**
  * What an angle check made of the scan's own facets, for the log: the round walls left unread for them — "; 1 round wall
  * left unread, the scan's facets under it too coarse to show its angle" — and the flat faces read by their corners —
- * "; 2 flat faces read by the corners of the scan's facets" — or nothing. And, of the faces off, those so far off
+ * "; 2 flat faces read by the corners of the scan's facets", "; 1 round wall read by the corners of the scan's
+ * facets" — or nothing. And, of the faces off, those so far off
  * that the scan has another surface there (angles.js OTHER_SURFACE_DEG): "; 1 of the faces off stands where the scan
  * has another surface (P19 43.49°)".
  */
 export function coarseWords(a) {
   const n = a?.coarse?.length ?? 0
-  const c = a?.byCorners?.length ?? 0
+  const w = (a?.byCorners ?? []).filter((e) => e.kind === 'axis').length
+  const c = (a?.byCorners?.length ?? 0) - w
   const o = (a?.elements ?? []).filter((e) => e.verdict === 'off' && e.other && !e.row && !e.strip)
-  return `${n ? `; ${n} round wall${n === 1 ? '' : 's'} left unread, the scan's facets under ${n === 1 ? 'it' : 'them'} too coarse to show ${n === 1 ? 'its angle' : 'their angles'}` : ''}${c ? `; ${c} flat face${c === 1 ? '' : 's'} read by the corners of the scan's facets` : ''}${o.length ? `; ${o.length} of the faces off stand${o.length === 1 ? 's' : ''} where the scan has another surface (${o.slice(0, 4).map((e) => `${e.id} ${e.tiltDeg}°`).join(', ')}${o.length > 4 ? ', …' : ''})` : ''}`
+  return `${n ? `; ${n} round wall${n === 1 ? '' : 's'} left unread, the scan's facets under ${n === 1 ? 'it' : 'them'} too coarse to show ${n === 1 ? 'its angle' : 'their angles'}` : ''}${c ? `; ${c} flat face${c === 1 ? '' : 's'} read by the corners of the scan's facets` : ''}${w ? `; ${w} round wall${w === 1 ? '' : 's'} read by the corners of the scan's facets` : ''}${o.length ? `; ${o.length} of the faces off stand${o.length === 1 ? 's' : ''} where the scan has another surface (${o.slice(0, 4).map((e) => `${e.id} ${e.tiltDeg}°`).join(', ')}${o.length > 4 ? ', …' : ''})` : ''}`
 }
 
 /** The sketches read for rows of short lines, the latest of the tree. */

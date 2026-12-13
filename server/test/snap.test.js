@@ -365,6 +365,15 @@ test('the report says what was snapped, what was left as fitted and why', async 
   const many = renderReport({ ...base, route: 'agent', angles: { ...angles, byCorners: Array.from({ length: 10 }, (_, i) => by(`P${i + 1}`, 0.01 * i, 0.6)) } })
   assert.match(many, /Of those read, 10 flat faces stand on a few flat facets of the scan that reach right across them, and are read by those facets' corners, not by the readings between them \(P1: 0° by 8 corners, 0\.6° by the readings; .*P8: 0\.07° by 8 corners, 0\.6° by the readings; and 2 more\)\./)
   assert.doesNotMatch(flats, /read by those facets' corners/)
+  // Round walls read so (angles.js facetsUnder): said apart from the flat faces, with their diameters.
+  const wall = (id, diameter, tiltDeg, readTiltDeg) => ({ id, kind: 'axis', features: ['Plate blank'], area: 80.1, at: [-71.2, -14.6, 1.3], diameter, corners: 40, facets: 38, tiltDeg, readTiltDeg, verdict: 'ok' })
+  const rounds = renderReport({ ...base, route: 'agent', angles: { ...angles, off: 0, pairs: { ...angles.pairs, off: 0 }, pairList: [], elements: [el('P30', 'ok')], byCorners: [wall('A2', 146.117, 0, 1.64), by('P9', 0.04, 0.709)] } })
+  assert.match(rounds, /Of those read, 1 round wall stands on flat facets of the scan coarse enough to lean it, and is read by those facets' corners, not by the readings between them \(A2 Ø146\.12: 0° by 40 corners, 1\.64° by the readings\)\. The scan there is a mesh of long flat triangles, as a CAD export is: its corners lie on the round, the triangles between them on chords of it, each leaning by its own distance off the round, and a lean read from them would be the triangles', not the part's\./)
+  assert.match(rounds, /Of those read, 1 flat face stands on a few flat facets of the scan that reach right across it, and is read by those facets' corners, not by the readings between them \(P9: 0\.04° by 8 corners, 0\.709° by the readings\)\./)
+  const two = renderReport({ ...base, route: 'agent', angles: { ...angles, byCorners: [wall('A2', 146.117, 0, 1.64), wall('A1', 595.77, 0, 0.617)] } })
+  assert.match(two, /Of those read, 2 round walls stand on flat facets of the scan coarse enough to lean them, and are read by those facets' corners, not by the readings between them \(A2 Ø146\.12: 0° by 40 corners, 1\.64° by the readings; A1 Ø595\.77: 0° by 40 corners, 0\.617° by the readings\)\./)
+  assert.doesNotMatch(two, /flat faces? stands? on a few flat facets/)
+  assert.doesNotMatch(cornered, /round walls? stands? on flat facets of the scan coarse enough/)
 })
 
 /** What an AI model built, as the engine lists it, and the part's score before and after the snaps. */

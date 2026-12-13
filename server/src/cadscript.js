@@ -443,8 +443,11 @@ export function scriptPlan({ features = [], parameters = [], elements = [], sect
       const x = f.extent ?? {}
       const e = exprsOf(f)
       // Up to a plane, or between two, where the plane lies square to the extrusion: the same extrude, its ends at the
-      // planes' distances from the sketch (AUDIT-2026-11-30 R4). The engine runs it far past and keeps the side of each
-      // plane the sketch is on, so the sketch lies between the planes, or before the one it reaches to.
+      // planes' distances from the sketch (AUDIT-2026-11-30 R4). As the engine builds them since ScanRuler 0.12
+      // (SCANRULER-0.15.md SR3): between two planes it keeps what lies between them wherever the sketch is; up to a plane
+      // it runs from its start towards the plane, on whichever side that lies, and takes away what is past the plane as
+      // seen from the sketch — so a plane between the sketch and the start leaves it without an end, and one through
+      // the sketch itself has no side to see it from.
       if (sk && sk.frame?.origin && (x.kind === 'betweenPlanes' || x.kind === 'toPlane')) {
         const ends = (x.kind === 'betweenPlanes' ? [x.a, x.b] : [x.plane]).map((p) => endOn(planeFrame(p, planes), sk.frame))
         const bad = ends.findIndex((q) => q.why)
@@ -452,13 +455,16 @@ export function scriptPlan({ features = [], parameters = [], elements = [], sect
         let why = bad >= 0 ? `${x.kind === 'betweenPlanes' ? `its plane ${bad ? 'b' : 'a'}` : 'the plane it reaches to'} ${ends[bad].why}` : null
         if (!why && x.kind === 'betweenPlanes') {
           const [lo, hi] = [Math.min(ends[0].at, ends[1].at), Math.max(ends[0].at, ends[1].at)]
-          if (!(lo <= 1e-9 && hi >= -1e-9)) why = 'its sketch is not between its two planes'
-          else if (hi - lo < 1e-6) why = 'its two planes are one'
+          if (hi - lo < 1e-6) why = 'its two planes are one'
           else span = { from: lo, to: hi, exprs: {} }
         } else if (!why) {
           const from = Number.isFinite(x.from) ? x.from : 0
-          if (!(ends[0].at > 1e-9 && ends[0].at - from > 1e-6)) why = 'the plane it reaches to lies behind its sketch'
-          else span = { from, to: ends[0].at, exprs: { from: e['extent.from'] } }
+          const at = ends[0].at
+          if (Math.abs(at) <= 1e-9) why = 'the plane it reaches to is its sketch\'s own'
+          else if (Math.abs(at - from) <= 1e-6) why = 'it starts on the plane it reaches to'
+          else if (at > 0 ? from > at : from < at) why = 'the plane it reaches to lies between its sketch and where it starts'
+          // Before the sketch, from the start up to the plane; behind it, from the plane up to the start.
+          else span = at > 0 ? { from, to: at, exprs: { from: e['extent.from'] } } : { from: at, to: from, exprs: { to: e['extent.from'] } }
         }
         if (why) missed.push(`${f.name}: ${why}`)
         else steps.push({ kind: 'extrude', name: f.name, key: `b${f.id}`, sketch: sk.name, op: f.op ?? 'new', target: targetKey(f, bodyKey), symmetric: false, from: span.from, to: span.to, exprs: span.exprs })

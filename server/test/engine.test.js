@@ -113,3 +113,35 @@ test("the model's relative path stays in its job, wherever the engine takes one 
   assert.deepEqual(fs.readdirSync(jobs).sort(), ['a', 'b'], 'nothing loose in the jobs folder')
   assert.equal(fs.readdirSync(engine.outDir).filter((f) => f.endsWith('.bananascan')).length, 1)
 })
+
+// SCANRULER-0.15.md SR3: an extrude between two planes, or up to one, ends in the scripts where the engine ends it —
+// the sketch to one side of both planes or on one of them, the plane behind the sketch.
+test('an extrude between two planes or up to one has the ends the engine builds it with', { skip: skipPage, timeout: 300000 }, async () => {
+  const { readTree, scriptPlan } = await import('../src/cadscript.js')
+  const call = (tool, args) => engine.call(tool, args)
+  const z = (offset) => ({ kind: 'world', axis: 'z', offset })
+  const added = await call('reverse_feature_add', { feature: { kind: 'sketch', name: 'Ends', plane: z(2), sketch: { shapes: [{ kind: 'rectangle', from: [0, 0, 2], to: [10, 10, 2], world: true }] } }, detail: 'none' })
+  assert.equal(added.json?.status ?? 'ok', 'ok', added.text)
+  // Each: the extent, and the part's ends along Z as the engine has to build it (the sketch is at z 2).
+  const cases = [
+    ['Past both', { kind: 'betweenPlanes', a: z(4), b: z(7) }, [4, 7]],
+    ['On one', { kind: 'betweenPlanes', a: z(2), b: z(6) }, [2, 6]],
+    ['Behind', { kind: 'toPlane', from: 0, plane: z(-1) }, [-1, 2]],
+    ['Behind, from before', { kind: 'toPlane', from: 1, plane: z(-1) }, [-1, 3]],
+    ['Before, from behind', { kind: 'toPlane', from: -1, plane: z(5) }, [1, 5]],
+  ]
+  for (const [name, extent] of cases) {
+    const r = await call('reverse_feature_add', { feature: { kind: 'extrude', name, sketchId: 'Ends', regions: 'all', extent, op: 'new' }, detail: 'brief' })
+    assert.equal(r.json?.status ?? 'ok', 'ok', `${name}: ${r.text}`)
+  }
+  const plan = scriptPlan(await readTree(call))
+  assert.deepEqual(plan.missed, [])
+  const tree = (await call('reverse_feature_list', { detail: 'full' })).json
+  for (const [name, , ends] of cases) {
+    const step = plan.steps.find((s) => s.name === name)
+    assert.deepEqual([2 + step.from, 2 + step.to], ends, `${name}, in the scripts`)
+    const body = tree.features.find((f) => f.name === name)?.result?.bodies?.[0]
+    const bounds = (await call('reverse_body_describe', { body })).json?.bodies?.[0]?.bounds
+    assert.deepEqual([bounds?.min[2], bounds?.max[2]], ends, `${name}, in the engine`)
+  }
+})

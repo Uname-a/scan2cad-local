@@ -15,6 +15,12 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   Mesh Doctor's four, listed now the engine's list is regenerated) are in
   the model's guard: none touches a file but the pre-deformed export, which
   writes one.
+- **Extrudes up to a plane behind the sketch are in the CAD scripts.** The
+  FreeCAD, Fusion and SOLIDWORKS scripts left out an extrude between two
+  planes whose sketch was not between them, and one up to a plane behind
+  its sketch: the engine used to build those wrong. It builds them right
+  since ScanRuler 0.12, so the scripts now make them, with the ends the
+  engine gives them (checked against the engine).
 - **Clean the scan before modelling** (Settings › Pipeline, off unless
   chosen): a scan for CAD has the table or turntable it stood on, any
   doubled layers and a point cloud's floating specks taken away first,

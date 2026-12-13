@@ -306,10 +306,27 @@ test('plane cuts across a coordinate plane, and extrudes up to planes or between
   assert.deepEqual(vbaProblems(solidworks), [])
   // Where the tree does not give enough: each said, and why.
   const off = (feature, more = {}) => scriptPlan({ features: [sketch, feature], elements, sections, ...more }).missed
-  assert.deepEqual(off(between({ kind: 'world', axis: 'z', offset: 4 }, { kind: 'plane', id: 5 })), ['Slab: its sketch is not between its two planes'])
+  assert.deepEqual(off(between({ kind: 'world', axis: 'z', offset: 4 }, { kind: 'world', axis: 'z', offset: 4 })), ['Slab: its two planes are one'])
   assert.deepEqual(off(between({ kind: 'world', axis: 'z', offset: -3 }, { kind: 'plane', id: 6 })), ['Slab: its plane b is not parallel to its sketch'])
   assert.deepEqual(off(between({ kind: 'plane', id: 99 }, { kind: 'plane', id: 5 })), ['Slab: its plane a is not here'])
-  assert.deepEqual(off({ ...features[3], extent: { kind: 'toPlane', from: 0, plane: { kind: 'world', axis: 'z', offset: 0 } } }), ['Boss: the plane it reaches to lies behind its sketch'])
+  const toZ = (from, offset) => ({ ...features[3], extent: { kind: 'toPlane', from, plane: { kind: 'world', axis: 'z', offset } } })
+  assert.deepEqual(off(toZ(0, 2)), ["Boss: the plane it reaches to is its sketch's own"])
+  assert.deepEqual(off(toZ(1, 3)), ['Boss: it starts on the plane it reaches to'])
+  assert.deepEqual(off(toZ(3, 3)), ['Boss: the plane it reaches to lies between its sketch and where it starts'])
+  assert.deepEqual(off(toZ(-3, 1)), ['Boss: the plane it reaches to lies between its sketch and where it starts'])
+  // As the engine builds them since ScanRuler 0.12 (SCANRULER-0.15.md SR3; with the engine in engine.test.js): what lies
+  // between two planes whichever side of them the sketch is on, and towards a plane behind the sketch, where the start
+  // is then the far end and takes its expression there.
+  const ends = (feature) => {
+    const made = scriptPlan({ features: [sketch, feature], elements, sections })
+    const step = made.steps.find((x) => x.name === feature.name)
+    return [made.missed, step?.from, step?.to, step?.exprs]
+  }
+  assert.deepEqual(ends(between({ kind: 'world', axis: 'z', offset: 4 }, { kind: 'plane', id: 5 })), [[], 2, 4, {}])
+  assert.deepEqual(ends(between({ kind: 'world', axis: 'z', offset: 2 }, { kind: 'plane', id: 5 })), [[], 0, 4, {}])
+  assert.deepEqual(ends(toZ(0, 0)), [[], -2, 0, { to: 'lift' }])
+  assert.deepEqual(ends(toZ(1, 0)), [[], -2, 1, { to: 'lift' }])
+  assert.deepEqual(ends(toZ(-1, 5)), [[], -1, 3, { from: 'lift' }])
   assert.deepEqual(off({ ...features[2], plane: { kind: 'section', id: 99 } }), ['Trim: its plane is not given'])
   assert.deepEqual(off({ ...features[2], body: 11 }, { features: [sketch, { id: 11, kind: 'network', name: 'Grip' }, { ...features[2], body: 11 }] }), ['Grip: a network', 'Trim: the body it cuts is not here'])
   // The sections come with the tree, off the session.

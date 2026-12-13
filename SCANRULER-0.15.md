@@ -7,9 +7,8 @@ pull request 67), and the app's pin moved to that merge the same day
 scan-to-CAD work from those versions: what it has as it is, what it has to
 change to use, and what is still to check. Ids `SR1` to `SR13`.
 
-**Where it stands.** The pin is moved and benched (SR1, SR2). Nothing below
-SR2 is built. The order to do it in: SR3, SR4, SR10, SR6, then the rest as
-wanted.
+**Where it stands.** The pin is moved and benched (SR1, SR2), and SR3 is
+done. The order for the rest: SR4, SR10, SR6, then as wanted.
 
 How sure each item is: **run** (seen on the new engine), **read** (followed in
 the engine's and the app's code, not run), **to check**.
@@ -63,7 +62,7 @@ Cleared, with no change needed:
 
 ## To change in the app
 
-- [ ] **SR3 · P2 · read · The CAD-script export refuses extrudes the engine
+- [x] **SR3 · P2 · run · The CAD-script export refuses extrudes the engine
   now builds.** `server/src/cadscript.js:445-466` writes an extrude *between
   two planes* only when its sketch lies between them, and one *to a plane*
   only when the plane lies in front of the sketch: the old engine built the
@@ -77,6 +76,13 @@ Cleared, with no change needed:
   when:** `cadscript.test.js` has a sketch on one of its two planes, one to
   the side of both, and a plane behind its sketch, each built in the engine
   and exported with the same ends.
+  **Done 12 Dec:** between two planes the span is the two distances, whatever
+  their signs; up to a plane behind the sketch, from the plane up to the
+  start, which takes the start's expression at that end. Still left out,
+  each as the engine leaves it without an end or without a side to see it
+  from: a plane between the sketch and the start, a plane the extrude
+  starts on, and the sketch's own plane. Five cases built in the engine
+  with the same ends as the scripts (`engine.test.js`); `cadscript.test.js`.
 - [ ] **SR4 · P2 · read · A round has no time limit of its own.**
   `server/src/rounds.js:226` (`add`) and `mouldedboxes.js:204` add fillets
   with the engine's 300 s a step. `reverse_feature_add` now takes `limit`

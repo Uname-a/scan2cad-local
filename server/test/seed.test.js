@@ -642,3 +642,84 @@ test('a round wall that leans takes a draft by the lean the check read, and is r
     assert.deepEqual([(await mendAngles({ dir: '.', T: 0.1, call: none.call, read: none.read })).mended, drafts(none).length], [[], 0])
   }
 })
+
+test("the angle check looks at the scan's own triangles where the part has a round wall: on flats too coarse it is left unread and said; no mesh to look at, it reads as it did", async () => {
+  const [{ anglesMidRun }, fs, path, os] = await Promise.all([import('../src/pipeline.js'), import('node:fs'), import('node:path'), import('node:os')])
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-facets-'))
+  // A wall, an R 100 arc over ±11.5° about +Y and 5 mm tall, whose scan leans 0.8°.
+  const RAD = Math.PI / 180
+  const c = [0, -98, 2.5]
+  const at = (deg, t, r = 100) => [c[0] - r * Math.sin(deg * RAD), c[1] + r * Math.cos(deg * RAD), c[2] + t]
+  const rim = (t, faces) => ({ kind: 'circle', mid: at(0, t), ends: [at(-11.5, t), at(11.5, t)], axis: [0, 0, 1], radius: 100, faces })
+  const upright = (deg) => ({ kind: 'line', mid: at(deg, 0), ends: [at(deg, -2.5), at(deg, 2.5)], faces: [0, 3] })
+  const part = { name: 'Part', faceList: [{ index: 0, kind: 'cylinder', area: 200.7, centroid: at(0, 0, (100 * Math.sin(11.5 * RAD)) / (11.5 * RAD)), axis: [0, 0, 1], center: c, radius: 100, side: 'boss', madeBy: { name: 'Plate' } }], edgeList: [rim(-2.5, [0, 1]), rim(2.5, [0, 2]), upright(-11.5), upright(11.5)] }
+  const writePly = (file) => {
+    const pts = []
+    for (let i = 0; i < 16; i++) for (let j = 0; j < 40; j++) pts.push([...at(-11.5 + ((j + 0.5) / 40) * 23, -2.5 + ((i + 0.5) / 16) * 5), Math.tan(0.8 * RAD) * (-2.5 + ((i + 0.5) / 16) * 5)])
+    const head = Buffer.from(`ply\nformat binary_little_endian 1.0\nelement vertex ${pts.length}\nproperty float x\nproperty float y\nproperty float z\nproperty float deviation\nproperty uchar measured\nend_header\n`, 'latin1')
+    const body = Buffer.alloc(pts.length * 17)
+    pts.forEach((p, i) => {
+      p.forEach((x, k) => body.writeFloatLE(x, i * 17 + 4 * k))
+      body.writeUInt8(1, i * 17 + 16)
+    })
+    fs.writeFileSync(file, Buffer.concat([head, body]))
+  }
+  // The scan's wall as a CAD export has it: four flats wide, a zig-zag of nine long triangles.
+  const writeStl = (file) => {
+    const low = [0, 1, 2, 3, 4].map((i) => at(-11.5 + i * 5.75, -2.5))
+    const high = [at(-11.5, 2.5), ...[0, 1, 2, 3].map((i) => at(-11.5 + (i + 0.5) * 5.75, 2.5)), at(11.5, 2.5)]
+    const tris = [...[0, 1, 2, 3].map((i) => [low[i], low[i + 1], high[i + 1]]), ...[0, 1, 2, 3, 4].map((i) => [high[i], low[i], high[i + 1]])]
+    const buf = Buffer.alloc(84 + 50 * tris.length)
+    buf.writeUInt32LE(tris.length, 80)
+    tris.forEach((t, i) => t.flat().forEach((x, k) => buf.writeFloatLE(x, 84 + 50 * i + 12 + 4 * k)))
+    fs.writeFileSync(file, buf)
+  }
+  const answer = (json) => ({ text: JSON.stringify(json), json, images: [] })
+  const engine = (exportStl) => {
+    const calls = []
+    const asked = {}
+    const call = async (tool, args) => {
+      calls.push(tool)
+      asked[tool] = args
+      if (tool === 'reverse_body_check') return answer({ bodies: [{ name: 'Part', closed: true, solids: 1 }] })
+      if (tool === 'session_state') return answer({ plugins: { reverse: { bodies: [] } } })
+      if (tool === 'reverse_body_compare_in_deviation') return answer({ reference: 'Bodies' })
+      if (tool === 'deviation_export') return (writePly(args.path), answer({ readings: 1 }))
+      if (tool === 'reverse_body_describe') return answer({ bodies: [part] })
+      if (tool === 'export_stl') return exportStl(args)
+      if (tool === 'reverse_feature_list') return answer({ features: [] })
+      throw new Error(`unexpected ${tool}`)
+    }
+    return { call, calls, asked }
+  }
+  try {
+    const logs = []
+    const e = engine((args) => (writeStl(args.path), answer({ file: { path: args.path } })))
+    const a = await anglesMidRun({ dir, T: 0.1, call: e.call, log: (l) => logs.push(l) })
+    // The scan is asked for after the part's faces, as the engine holds it, beside the readings.
+    assert.deepEqual(e.calls, ['reverse_body_check', 'session_state', 'reverse_body_compare_in_deviation', 'deviation_export', 'reverse_body_describe', 'export_stl'])
+    assert.deepEqual(e.asked.export_stl, { format: 'stl', path: path.join(dir, 'agent', 'angles-scan.stl') })
+    assert.deepEqual([a.off, a.faces.off, a.faces.unread], [0, 0, 1])
+    assert.deepEqual(a.coarse.map((x) => [x.id, x.features, x.diameter, x.facets, x.sagMm, x.riseMm]), [['A1', ['Plate'], 200, 9, 0.114, 0.044]])
+    assert.match(logs.at(-1), /^Angle check for the model: 0 of 1 planes and axes read, all within ±0\.5°; 1 round wall left unread, the scan's facets under it too coarse to show its angle \(/)
+    // Neither the readings nor the scan are left beside the transcript.
+    assert.deepEqual(fs.readdirSync(path.join(dir, 'agent')), [])
+    // A scan with no mesh to give — a point cloud — or one the engine writes nothing for: the wall is read as it
+    // was, off by its lean, and nothing is said of the asking.
+    for (const none of [() => { throw new Error('The scan has no triangles') }, () => answer({ status: 'nothing written' })]) {
+      const said = []
+      const p = engine(none)
+      const b = await anglesMidRun({ dir, T: 0.1, call: p.call, log: (l) => said.push(l) })
+      assert.deepEqual([b.faces.off, b.faces.unread, b.coarse], [1, 0, undefined])
+      assert.ok(!said.some((l) => /export_stl/.test(l)), said.join('\n'))
+      assert.deepEqual(fs.readdirSync(path.join(dir, 'agent')), [])
+    }
+    // A cancel while the scan is written is a cancel.
+    const stopped = engine(() => {
+      throw Object.assign(new Error('cancelled'), { code: 'cancelled' })
+    })
+    await assert.rejects(anglesMidRun({ dir, T: 0.1, call: stopped.call }), { code: 'cancelled' })
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})

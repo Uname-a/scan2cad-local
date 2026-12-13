@@ -346,6 +346,10 @@ test('the report says what was snapped, what was left as fitted and why', async 
   const edged = renderReport({ ...base, route: 'agent', angles: { ...angles, off: 1, pairs: { ...angles.pairs, off: 0 }, pairList: [], elements: [el('P25', 'off', { tiltDeg: 4.14, at: [-54.16, -10.52, 2.73], strip }), el('P30', 'ok')] } })
   assert.match(edged, /Of those off, 1 face is flat and true to the scan but for a strip along one edge \(P25: 0\.05° over 1\.1 mm of it, the 0\.4 mm toward −Z from -54\.2, -10\.5, 2\.3 up to 0\.18 mm outside the scan\)\. The scan turns there — a round, a bevel or a step the face runs over or stops short of — and the check, which reads each face to its edges, counts the strip as a lean\. The face's edge moved to that line ends it; a draft does not\./)
   assert.doesNotMatch(flats, /but for a strip along one edge/)
+  // A round wall left unread for the scan's own facets under it (angles.js facetsUnder): said, with its figures.
+  const facets = renderReport({ ...base, route: 'agent', angles: { ...angles, off: 0, faces: { checked: 3, read: 2, ok: 2, off: 0, unread: 1 }, pairs: { ...angles.pairs, off: 0 }, pairList: [], elements: [el('P30', 'ok'), el('P46', 'ok')], coarse: [{ id: 'A1', features: ['Plate blank'], diameter: 595.77, at: [42.17, 14.9, 1.2], facets: 12, sagMm: 0.037, riseMm: 0.021, tallMm: 2.42 }] } })
+  assert.match(facets, /Of those not read, 1 round wall stands on flat facets of the scan too coarse to show its angle \(A1 Ø595\.77: 12 facets lying 0\.037 mm off its round, over half of what ±0\.5° is across its 2\.4 mm \(0\.021 mm\)\)\. The scan there is a mesh of long flat triangles, as a CAD export is: each leans by its own distance off the round, and a lean read there would be the triangles', not the part's\./)
+  assert.doesNotMatch(flats, /flat facets of the scan/)
 })
 
 /** What an AI model built, as the engine lists it, and the part's score before and after the snaps. */

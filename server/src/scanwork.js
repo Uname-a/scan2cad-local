@@ -146,7 +146,8 @@ export const deviationSampleApart = (file, max, { signal } = {}) => once('deviat
 /**
  * The angle check (angles.js angleCheck) off the service's thread: the
  * elements read against the part-side deviation readings in file (or the
- * pairs alone, file null).
+ * pairs alone, file null). opts.scanStl: the scan's own triangles, for the
+ * round walls on facets too coarse to read (angles.js facetsUnder).
  */
 export const angleCheckApart = (file, elements, opts, { signal } = {}) => once('angleCheck', { file, elements, opts }, { signal })
 
@@ -265,7 +266,17 @@ const WORK = {
   async angleCheck(st, { file, elements, opts }) {
     const { angleCheck } = await import('./angles.js')
     const readings = file ? (await import('./deviation.js')).readDeviationPly(file) : null
-    return angleCheck(elements, readings, opts)
+    // The scan's own triangles (opts.scanStl, as the engine exports it): read here, never passed between threads.
+    const { scanStl, ...rest } = opts ?? {}
+    let scan = null
+    if (scanStl && readings) {
+      try {
+        scan = (await import('./verify.js')).stlCorners((await import('node:fs')).readFileSync(scanStl))
+      } catch {
+        scan = null
+      }
+    }
+    return angleCheck(elements, readings, { ...rest, scan })
   },
   async markPoints(st, { ply, dir, scan, mmPer, stretch }) {
     const [{ readCloudPly }, { MARK_POINTS, markedOf, writeMarkPoints }, path] = await Promise.all([import('./scancheck.js'), import('./marks.js'), import('node:path')])

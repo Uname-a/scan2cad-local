@@ -4,7 +4,7 @@
 // meant parallel, square, 45° or coaxial, at ±0.5°.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { angleCheck, arcsForRows, curveRows, elementsOf, leanOf, leastSquares, lineOfFace, outlineOf, pairWords, rowOfWall, rowsOfSketch, tallOf, turnOfLine } from '../src/angles.js'
+import { angleCheck, arcsForRows, curveRows, elementsOf, facetsUnder, leanOf, leastSquares, lineOfFace, outlineOf, pairWords, rowOfWall, rowsOfSketch, tallOf, turnOfLine } from '../src/angles.js'
 import { bandShares } from '../src/scanwork.js'
 import { anglesWords } from '../src/pipeline.js'
 
@@ -718,4 +718,90 @@ test('a round wall that leans: which way its scan looks, as a flat wall is said;
   assert.deepEqual(elementsOf([bevel]), [])
   assert.deepEqual(elementsOf([{ ...cone, edgeList: cone.edgeList.slice(1) }]), [])
   assert.deepEqual(elementsOf([{ name: 'Solid 1', faceList: cone.faceList }]), [])
+})
+
+/**
+ * A wall of a scan as flat triangles: n flats round an arc of a round along Z about c, their corners on it — the top
+ * corners over the bottom ones (upright quads, two triangles a flat) or, staggered, midway between them (a zig-zag,
+ * every triangle its own flat, leaning). Nine numbers a triangle.
+ */
+function wallFacets({ c, R, t0, t1, from, to, n, staggered = false }) {
+  const at = (deg, t) => [c[0] - R * Math.sin(deg * RAD), c[1] + R * Math.cos(deg * RAD), c[2] + t]
+  const step = (to - from) / n
+  const low = Array.from({ length: n + 1 }, (_, i) => at(from + i * step, t0))
+  const high = staggered ? [at(from, t1), ...Array.from({ length: n }, (_, i) => at(from + (i + 0.5) * step, t1)), at(to, t1)] : Array.from({ length: n + 1 }, (_, i) => at(from + i * step, t1))
+  const tris = []
+  if (staggered) {
+    for (let i = 0; i < n; i++) tris.push([low[i], low[i + 1], high[i + 1]])
+    for (let i = 0; i <= n; i++) tris.push([high[i], low[i], high[i + 1]])
+  } else {
+    for (let i = 0; i < n; i++) tris.push([low[i], low[i + 1], high[i + 1]], [low[i], high[i + 1], high[i]])
+  }
+  return Float32Array.from(tris.flat(2))
+}
+
+/** Every triangle cut in four at the middles of its sides, as the app cuts a CAD export's small. */
+function cutInFour(corners) {
+  const out = []
+  for (let i = 0; i < corners.length; i += 9) {
+    const [a, b, c] = [0, 3, 6].map((k) => Array.from(corners.subarray(i + k, i + k + 3)))
+    const m = (p, q) => p.map((x, k) => (x + q[k]) / 2)
+    const [ab, bc, ca] = [m(a, b), m(b, c), m(c, a)]
+    out.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca)
+  }
+  return Float32Array.from(out.flat())
+}
+
+test('a round wall whose scan is flat facets too coarse to show its angle is left unread; a fine mesh, upright flats cut small, a whole bore on flats are read', () => {
+  // The R 100 wall over ±11.5° about +Y, 5 mm tall, its scan leaning 0.8°: off, read by the readings alone.
+  const c = [0, -98, 2.5]
+  const at = (deg, t, r = 100) => [c[0] - r * Math.sin(deg * RAD), c[1] + r * Math.cos(deg * RAD), c[2] + t]
+  const rim = (t, faces) => ({ kind: 'circle', mid: at(0, t), ends: [at(-11.5, t), at(11.5, t)], axis: [0, 0, 1], radius: 100, faces })
+  const upright = (deg) => ({ kind: 'line', mid: at(deg, 0), ends: [at(deg, -2.5), at(deg, 2.5)], faces: [0, 3] })
+  // Its middle lies sin(h)/h of the radius from the axis, h half its arc: what its height is read from (tallOf).
+  const body = () => [{ name: 'Solid 1', faceList: [face(0, 'cylinder', 200.7, at(0, 0, (100 * Math.sin(11.5 * RAD)) / (11.5 * RAD)), [0, 0, 1], { center: c, radius: 100, side: 'boss' })], edgeList: [rim(-2.5, [0, 1]), rim(2.5, [0, 2]), upright(-11.5), upright(11.5)] }]
+  const readings = readingsOf(wallSamples({ c, R: 100, ks: -Math.tan(0.8 * RAD), t0: -2.5, t1: 2.5, from: -11.5, to: 11.5 }))
+  const wall = { c, R: 100, t0: -2.5, t1: 2.5, from: -11.5, to: 11.5 }
+  assert.equal(angleCheck(elementsOf(body()), readings, { T: 0.1 }).elements[0].verdict, 'off')
+  // Its scan four flats wide, a zig-zag of nine triangles — seven 10 mm long, 0.125 mm off the round at their
+  // middles, and a half one at each end: 0.114 mm by area, where ±0.5° is 0.044 mm across the wall's 5 mm. The lean
+  // read is the triangles'.
+  const zigzag = wallFacets({ ...wall, n: 4, staggered: true })
+  const [found] = facetsUnder(elementsOf(body()), zigzag)
+  assert.equal(found.facets.count, 9)
+  assert.ok(Math.abs(found.facets.sagMm - 0.1141) < 1e-3 && Math.abs(found.facets.area - 200.7) < 0.1, JSON.stringify(found.facets))
+  const coarse = angleCheck(elementsOf(body()), readings, { T: 0.1, scan: zigzag })
+  assert.deepEqual([coarse.off, coarse.faces.off, coarse.faces.unread], [0, 0, 1])
+  assert.deepEqual(coarse.coarse.map((x) => [x.id, x.diameter, x.facets, x.riseMm, x.tallMm]), [['A1', 200, 9, 0.044, 5.01]])
+  assert.equal(coarse.coarse[0].sagMm, 0.114)
+  assert.match(coarse.elements[0].unread, /^the scan under it is 9 flat facets lying 0\.114 mm off its round, over half of what ±0\.5° is across its 5\.0 mm \(0\.044 mm\): too coarse to show its angle$/)
+  assert.deepEqual([coarse.elements[0].verdict, coarse.elements[0].coarse.facets], ['unread', 9])
+  // Cut small, as the app cuts a CAD export's triangles before it measures: the same nine flats.
+  const cut = facetsUnder(elementsOf(body()), cutInFour(cutInFour(zigzag)))[0].facets
+  assert.equal(cut.count, 9)
+  assert.ok(Math.abs(cut.sagMm - found.facets.sagMm) < 1e-4, `${cut.sagMm} against ${found.facets.sagMm}`)
+  assert.equal(angleCheck(elementsOf(body()), readings, { T: 0.1, scan: cutInFour(cutInFour(zigzag)) }).faces.unread, 1)
+  // A fine mesh — a scanner's, a millimetre a triangle — shows the lean: read, and off, as without it.
+  const fine = angleCheck(elementsOf(body()), readings, { T: 0.1, scan: wallFacets({ ...wall, n: 40, staggered: true }) })
+  assert.deepEqual([fine.faces.off, fine.coarse, fine.elements[0].coarse], [1, undefined, undefined])
+  // Upright flats two triangles each are one facet a flat, however small they are cut: four, and coarse as the zig-zag.
+  const quads = facetsUnder(elementsOf(body()), cutInFour(wallFacets({ ...wall, n: 4 })))[0].facets
+  assert.equal(quads.count, 4)
+  assert.ok(Math.abs(quads.sagMm - 0.1251) < 2e-3)
+  // Too little of the wall on the scan's triangles to judge it by them — one flat of the four: read as it was.
+  const part = angleCheck(elementsOf(body()), readings, { T: 0.1, scan: wallFacets({ ...wall, to: -5.75, n: 1, staggered: true }) })
+  assert.deepEqual([part.faces.off, part.coarse], [1, undefined])
+  // A whole bore on eight flats, 0.3 mm off its round: they lean every way round it, and its axis is read as it was.
+  const b = [0, 0, 0]
+  const ring = (t) => arcEdge([0, 4, t], [0, -4, t], [0, 4, t], [0, t ? 2 : 1], { axis: [0, 0, 1] })
+  const bore = () => [{ name: 'Solid 1', faceList: [face(0, 'cylinder', 2 * Math.PI * 4 * 6, [0, 0, 3], [0, 0, 1], { center: b, radius: 4, side: 'bore' })], edgeList: [ring(0), ring(6), lineEdge([0, 4, 0], [0, 4, 6], [0])] }]
+  const tilted = unit([Math.sin(0.3 * RAD), 0, Math.cos(0.3 * RAD)])
+  const round = readingsOf(cylinderSamples({ c: b, a: [0, 0, 1], R: 4, t0: 0, t1: 6, as: tilted, bore: true }))
+  const flats = wallFacets({ c: b, R: 4, t0: 0, t1: 6, from: 0, to: 360, n: 8, staggered: true })
+  assert.ok(facetsUnder(elementsOf(bore()), flats)[0].facets.sagMm > 0.25)
+  const whole = angleCheck(elementsOf(bore()), round, { T: 0.1, scan: flats })
+  assert.deepEqual([whole.faces.unread, whole.coarse], [0, undefined])
+  assert.ok(Math.abs(whole.elements[0].tiltDeg - 0.3) < 0.02, `read ${whole.elements[0].tiltDeg}°`)
+  // No readings, no look at the scan: the pairs alone.
+  assert.equal(angleCheck(elementsOf(body()), null, { T: 0.1, scan: zigzag }).coarse, undefined)
 })

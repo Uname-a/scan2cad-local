@@ -1891,12 +1891,16 @@ export async function checkAngles({ dir, T, result, tryCall, log = () => {} }) {
     return null
   }
   const file = path.join(dir, 'deviation-reference.ply')
+  const scanFile = path.join(dir, 'angles-scan.stl')
   let a
   try {
-    a = await angleCheckApart(fs.existsSync(file) ? file : null, elements, { T, limit: ANGLE_LIMIT_DEG })
+    const scanStl = fs.existsSync(file) ? await scanFacets({ file: scanFile, elements, call: tryCall }) : null
+    a = await angleCheckApart(fs.existsSync(file) ? file : null, elements, { T, limit: ANGLE_LIMIT_DEG, scanStl })
   } catch (err) {
     log(`Angle check: not read (${err.message})`)
     return null
+  } finally {
+    fs.rmSync(scanFile, { force: true })
   }
   // The faces off that are flats of a curve the sketch draws as lines, marked for the report; the others' lines in their sketches.
   if (a.off) {
@@ -1906,8 +1910,14 @@ export async function checkAngles({ dir, T, result, tryCall, log = () => {} }) {
   }
   fs.writeFileSync(path.join(dir, 'angles.json'), JSON.stringify(a, null, 1))
   const said = a.off ? anglesWords(a) : `all within ±${a.limitDeg}°`
-  log(`Angle check: ${a.faces.read} of ${a.faces.checked} planes and axes read against the scan, ${a.pairs.checked - a.pairs.exact} pairs not exactly parallel, square or coaxial; ${said} (${((Date.now() - t0) / 1000).toFixed(1)} s)`)
+  log(`Angle check: ${a.faces.read} of ${a.faces.checked} planes and axes read against the scan, ${a.pairs.checked - a.pairs.exact} pairs not exactly parallel, square or coaxial; ${said}${coarseWords(a)} (${((Date.now() - t0) / 1000).toFixed(1)} s)`)
   return { ...a, elements: a.elements.slice(0, 40), pairList: a.pairList.slice(0, 40) }
+}
+
+/** The round walls an angle check left unread for the scan's facets under them, for the log: "; 1 round wall left unread, the scan's facets under it too coarse to show its angle", or nothing. */
+export function coarseWords(a) {
+  const n = a?.coarse?.length ?? 0
+  return n ? `; ${n} round wall${n === 1 ? '' : 's'} left unread, the scan's facets under ${n === 1 ? 'it' : 'them'} too coarse to show ${n === 1 ? 'its angle' : 'their angles'}` : ''
 }
 
 /** The sketches read for rows of short lines, the latest of the tree. */
@@ -2025,6 +2035,25 @@ async function partElements({ dir, wanted, tryCall }) {
   return elementsOf((json?.bodies ?? []).filter((b) => wanted.has(b.name)))
 }
 
+/**
+ * The scan as the engine holds it, in the part's pose, written to file for
+ * the angle check's own look at its triangles (angles.js facetsUnder): a
+ * round wall on flat facets too coarse to show its angle is left unread.
+ * Only where a round face has its outline to be judged by; null where there
+ * is none, or the engine gives no mesh (a point cloud), and the check reads
+ * as it did — nothing said of it. The caller takes the file away.
+ */
+async function scanFacets({ file, elements, call }) {
+  if (!elements.some((e) => e.kind === 'axis' && e.outline?.length)) return null
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  try {
+    return (await call('export_stl', { format: 'stl', path: file }, { quiet: true })) && fs.existsSync(file) ? file : null
+  } catch (err) {
+    if (err.code === 'cancelled' || err.code === 'page_lost') throw err
+    return null
+  }
+}
+
 /** How long the comparison behind a mid-run angle check may take: past it the run goes on without the check. */
 export const ANGLES_MID_RUN_MS = 2 * 60 * 1000
 
@@ -2056,12 +2085,13 @@ export async function anglesMidRun({ dir, T, call, log = () => {} }) {
   if (!wanted.size) return null
   if (!(await quiet('reverse_body_compare_in_deviation', { tolerance: T }, { timeoutMs: ANGLES_MID_RUN_MS }))) return null
   const file = path.join(dir, 'agent', 'angles-reference.ply')
+  const scanFile = path.join(dir, 'agent', 'angles-scan.stl')
   fs.mkdirSync(path.dirname(file), { recursive: true })
   try {
     if (!(await quiet('deviation_export', { side: 'reference', format: 'ply', path: file })) || !fs.existsSync(file)) return null
     const elements = await partElements({ dir, wanted, tryCall: quiet })
     if (!elements.length) return null
-    const a = await angleCheckApart(file, elements, { T, limit: ANGLE_LIMIT_DEG })
+    const a = await angleCheckApart(file, elements, { T, limit: ANGLE_LIMIT_DEG, scanStl: await scanFacets({ file: scanFile, elements, call }) })
     // The walls off that are flats of a curve drawn as lines, and the edit that redraws it (sketchCurves).
     if (a.off) {
       const get = treeOnce(async (tool, args) => (await quiet(tool, args))?.json ?? null)
@@ -2071,7 +2101,7 @@ export async function anglesMidRun({ dir, T, call, log = () => {} }) {
       await linesUnder(a, get)
     }
     const onRows = a.elements.filter((e) => e.verdict === 'off' && e.row).length
-    log(`Angle check for the model: ${a.faces.read} of ${a.faces.checked} planes and axes read, ${a.off ? anglesWords(a) : `all within ±${a.limitDeg}°`}${onRows ? `, ${onRows} of the faces on a curve drawn as lines` : ''} (${((Date.now() - t0) / 1000).toFixed(1)} s)`)
+    log(`Angle check for the model: ${a.faces.read} of ${a.faces.checked} planes and axes read, ${a.off ? anglesWords(a) : `all within ±${a.limitDeg}°`}${onRows ? `, ${onRows} of the faces on a curve drawn as lines` : ''}${coarseWords(a)} (${((Date.now() - t0) / 1000).toFixed(1)} s)`)
     return a
   } catch (err) {
     if (err.code === 'cancelled' || err.code === 'page_lost') throw err
@@ -2079,6 +2109,7 @@ export async function anglesMidRun({ dir, T, call, log = () => {} }) {
     return null
   } finally {
     fs.rmSync(file, { force: true })
+    fs.rmSync(scanFile, { force: true })
   }
 }
 

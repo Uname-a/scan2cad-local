@@ -279,6 +279,13 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
     const word = { ok: t('ok'), off: `**${t('off')}**`, unread: t('not read'), 'as-scanned': t('as the scan has it'), look: t('check it') }
     L.push(`## ${t('Angles')}`, '', lang !== 'en' ? t("Each flat face and each round face's axis against the scan under it; then the pairs within {window}° of parallel, square, 45° or coaxial, with each other and with the part's axes, against the exact angle.", { window: a.windowDeg }) : `Each flat face and round face's axis against the scan under it, read from the deviation readings on it; then every pair within ${a.windowDeg}° of parallel, square, 45° or coaxial — with each other and with the part's X, Y and Z — against the exact angle. Limit ±${a.limitDeg}°. ${a.off ? `**${a.off} off**: the part is not met until they are within it.` : 'All within it.'}`, '')
     L.push(`Planes and axes: ${a.faces.checked}, ${a.faces.read} read against the scan (${a.faces.ok} within ±${a.limitDeg}°, ${a.faces.off} off), ${a.faces.unread} with too little scan to read. Pairs: ${a.pairs.checked}, ${a.pairs.exact} exact, ${a.pairs.ok - a.pairs.exact} within ±${a.limitDeg}°, ${a.pairs.off} off${a.pairs.asScanned ? `, ${a.pairs.asScanned} off as the scan has them` : ''}${a.pairs.look ? `, ${a.pairs.look} off with no scan to say` : ''}.`, '')
+    // Round walls left unread for the scan's own facets under them (angles.js facetsUnder): said for what they are, not as too little scan.
+    if (a.coarse?.length) {
+      L.push(
+        `Of those not read, ${a.coarse.length} round wall${a.coarse.length === 1 ? ' stands' : 's stand'} on flat facets of the scan too coarse to show ${a.coarse.length === 1 ? 'its angle' : 'their angles'} (${a.coarse.map((e) => `${e.id} Ø${n(e.diameter, 2)}: ${e.facets} facet${e.facets === 1 ? '' : 's'} lying ${n(e.sagMm, 3)} mm off its round, over half of what ±${a.limitDeg}° is across its ${n(e.tallMm, 1)} mm (${n(e.riseMm, 3)} mm)`).join('; ')}). The scan there is a mesh of long flat triangles, as a CAD export is: each leans by its own distance off the round, and a lean read there would be the triangles', not the part's.`,
+        '',
+      )
+    }
     // Faces and pairs off that are flats of a curve the sketch draws as a row of short lines (pipeline.js rowsUnder).
     const rowOf = new Map(a.elements.filter((e) => e.row).map((e) => [e.id, e.row]))
     const flats = a.elements.filter((e) => e.verdict === 'off' && e.row)

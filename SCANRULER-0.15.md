@@ -8,7 +8,7 @@ scan-to-CAD work from those versions: what it has as it is, what it has to
 change to use, and what is still to check. Ids `SR1` to `SR13`.
 
 **Where it stands.** The pin is moved and benched (SR1, SR2), and SR3 and
-SR4 are done. The order for the rest: SR10, SR6, then as wanted.
+SR4 are done and SR10 is checked: nothing to fix. Next: SR6, then as wanted.
 
 How sure each item is: **run** (seen on the new engine), **read** (followed in
 the engine's and the app's code, not run), **to check**.
@@ -147,13 +147,29 @@ Cleared, with no change needed:
 
 ## To check on the new engine
 
-- [ ] **SR10 · P2 · to check · An open scan keeps the winding of its file.**
+- [x] **SR10 · P2 · run · An open scan keeps the winding of its file.**
   The engine turned a scan over by the volume its triangles enclose, which an
   open scan does not have; it now turns only a closed mesh (0.12.2). A
   one-sided scan that used to be turned, rightly or wrongly, opens as its
   file says. **Check:** the open Revo scans in `testdata/revo` through the
   built-in route, against their runs on the old pin. **Done when:** none
   comes out inside-out, or `prepare.js` turns the ones that do.
+  **Checked 12 Dec: nothing to fix, and nine scans the better for it.** Of
+  the 82 mesh scans under `testdata` (59 open), the old rule turned nine
+  over and the new one turns none: all nine are open Revo meshes. Each was
+  read two ways that do not use the enclosed volume: its winding against the
+  normals the scanner stored in the file (99.7 % of the area agrees, or
+  more), and rays from 3,000 triangles along the winding normal and against
+  it (fewer hit the part again along it in eight; the ninth is a sheet,
+  1 % both ways). All nine are wound right in their files, so the old engine
+  was turning them inside-out, and what was run on them before the pin moved
+  was run on a part facing inward. The other 55 Revo meshes read the same
+  way: none is wound wrong in its file. With the engine: the shoe scan of
+  `fac429a2`, one of the nine, opened with 1,212 of 1,212 sampled normals
+  agreeing with the stored ones. The nine: `28772269`, `2e8df7b4`,
+  `476792f2`, `59c08636`, `63920be9`, `87d7cd26`, `b33f7c38` (both meshes)
+  and `fac429a2`. The cap part (`cap(0.30mm).ply`) is closed and was not
+  among them. Not done: those nine run through the route again.
 - [ ] **SR12 · P3 · to check · New refusals in the built-in route.** A profile
   whose pieces do not meet end to end is refused, naming the pieces, where a
   sheet used to lose faces without a word; a shell that opens nothing is

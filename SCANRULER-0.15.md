@@ -1,0 +1,149 @@
+<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+# Scan2CAD Local: what ScanRuler 0.15.0 brings, the plan
+
+Written 12 December 2026. Banana Scan took in ScanRuler 0.11.3 to 0.15.0 (its
+pull request 67), and the app's pin moved to that merge the same day
+(`594abaf`, engine `6fe34e3`). This file is what the app does with ScanRuler's
+scan-to-CAD work from those versions: what it has as it is, what it has to
+change to use, and what is still to check. Ids `SR1` to `SR13`.
+
+**Where it stands.** The pin is moved and benched (SR1, SR2). Nothing below
+SR2 is built. The order to do it in: SR3, SR4, SR10, SR6, then the rest as
+wanted.
+
+How sure each item is: **run** (seen on the new engine), **read** (followed in
+the engine's and the app's code, not run), **to check**.
+Priorities: **P2** soon, **P3** when convenient. Nothing here holds a build.
+
+## Done
+
+- [x] **SR1 · run · The pin is at the merge.** `engine.json` names `6fe34e3`.
+  On it: the engine tests, 24 pass; the built-in route on the plate, 8 of 8
+  sizes and a 100 % fit; on the fridge bracket, 84.7 % within 0.1 mm
+  (`594abaf`).
+- [x] **SR2 · run · The engine's new tools are in the model's guard.** Nine
+  tools the app had not reviewed are in `enginetools.js` `REVIEWED`:
+  `deviation_pre_deform` (writes a file), Stretch, Magic extend, Smart scale,
+  find patterns, and Mesh Doctor's four (`594abaf`).
+
+## What the app has as it is
+
+Nothing to change: these are in the engine the app now runs. All **read**.
+
+- **A cone fits a chamfer** (0.13.0). The centre, radius and taper are solved
+  together; on short chamfer arcs the old fit went far off. The face fits of
+  `regions.js` and the cones of `facefeature.js` use it.
+- **Rounds on a curved edge read true, and one radius fits on a curved foot**
+  (0.12.0). `rounds.js` and `details.js` read rounds and chamfers through
+  `reverse_body_fillet_read`: fewer "cannot be one number" refusals, and a
+  radius within 0.3 % where it was up to 4 % off.
+- **The kernel refuses a broken result** (occt-wasm 5.27.0). A fillet, a
+  chamfer, a shell, an offset or a thickening that comes out broken or empty
+  is refused; before, the broken body went on to the next step. The
+  moulded-shell route and the rounds gain most.
+- **A failed shell names the creases and slivers first**, and **a sketch's
+  answer names joins a hair off tangent** (0.13.0). Both reach the AI model in
+  the answers it already reads.
+- **A cylinder too scattered to fit is read from slices**, and a hexagon taken
+  for a round is said as one (0.12.1). `regions.js` asks for a cylinder where
+  strips read as one; a refusal there is passed over as before (SR7 uses it).
+- **Move face keeps a wall's draft** (0.14.0): a change in words that moves a
+  face no longer leaves a step under it.
+- **The guides** the model reads (`guide_read`) say all of the above, the
+  extent *From a body* and a region's own tolerance included.
+
+Cleared, with no change needed:
+
+- **A change's answer lists 40 faces and edges in all**, not 20 a body. The
+  built-in route adds with `detail: 'none'` and reads faces from
+  `reverse_body_describe`; no code reads them off a change's answer.
+- **The agent server keeps its folders per port.** The app's engine on 7417
+  starts with none; each job opens its scan through it, and the engine tests
+  and the bench wrote their files (SR1).
+
+## To change in the app
+
+- [ ] **SR3 · P2 · read · The CAD-script export refuses extrudes the engine
+  now builds.** `server/src/cadscript.js:445-466` writes an extrude *between
+  two planes* only when its sketch lies between them, and one *to a plane*
+  only when the plane lies in front of the sketch: the old engine built the
+  other cases wrong, so the export called them missed. The engine now keeps
+  what lies between the two planes wherever the sketch is, and runs towards
+  the plane whichever side it lies on (`engine/plugins/reverse/core/build.ts`,
+  "seen from midway"). **Fix:** between two planes, the span is the two
+  planes' distances from the sketch, whatever their signs; to a plane behind
+  the sketch, from `from` back to the plane. Keep the refusals for a plane
+  that runs along the extrusion and for two planes that are one. **Done
+  when:** `cadscript.test.js` has a sketch on one of its two planes, one to
+  the side of both, and a plane behind its sketch, each built in the engine
+  and exported with the same ends.
+- [ ] **SR4 · P2 · read · A round has no time limit of its own.**
+  `server/src/rounds.js:226` (`add`) and `mouldedboxes.js:204` add fillets
+  with the engine's 300 s a step. `reverse_feature_add` now takes `limit`
+  (seconds): past it the step is stopped and the feature suppressed, and the
+  answer names the earlier rounds its edges ran into. **Fix:** give the
+  built-in route's rounds a limit (start at 60 s; read the bench's longest
+  round first), and take a stopped round as a failed one: removed, and said in
+  the log with the rounds it met. **Done when:** a test with a round stopped
+  at its limit, and the bench's times no worse.
+- [ ] **SR5 · P3 · read · An extrude to a body or from one is not in the
+  CAD-script export.** `cadscript.js:467` writes extents `distance` and
+  `symmetric` (and SR3's two) and lists every other as missed. *From a body*
+  is new (0.12.1): a boss or a fitting that stays joined when the part under
+  it changes, and the guide now tells the model to use it. *To a body* was
+  missed before too. **Fix:** write both as the target program's own "to
+  object" extent where it has one (Fusion, SOLIDWORKS), and as the distance
+  the engine found at the last build where it has none. **Done when:** a part
+  with one of each exports and builds in Fusion (the self-test script).
+- [ ] **SR6 · P2 · read · A region's own tolerance is not seen by the app.**
+  A region of the plan can carry a `tolerance` and a share `withinT` of its
+  own (0.12.1; a nut at ±0.3 mm on a form held to ±1), and
+  `reverse_body_review` scores each under `regions`. The app keeps and
+  reports the whole part's score alone (`agent.js` `keepBest`, the report).
+  **Fix:** (1) the brief's step 3 (`agent.js:137`) says to give a region of
+  small features its own tolerance; (2) the best part kept is the best by the
+  plan's verdict, regions included, not by the one share; (3) the report
+  lists the regions that fell short, each at its tolerance. **Done when:**
+  one real-model run on the lock part with a region at its own tolerance, and
+  the report shows it. Costs a run.
+- [ ] **SR7 · P3 · read · A hexagon is built as a round, or passed over.**
+  `element_fit` now refuses a hexagon as *not round: 6 flats round the axis*,
+  with its size across flats, its corners and its axis
+  (`engine/src/core/fit/fitCylinderFromSeed.ts:165`). `regions.js:413` passes
+  a refused cylinder over. **Fix:** read that refusal and build the hexagon: a
+  polygon sketch across the flats on the axis' plane, extruded over the
+  strips' length, a boss or a pocket by the side it faces. **Done when:** a
+  test part with a hex boss and a hex socket builds both, within T.
+
+## New outputs, for you to decide
+
+- [ ] **SR8 · P3 · A pre-deformed STL.** `deviation_pre_deform` writes the
+  part moved the opposite way to how a print of it came out, so the next
+  print comes out as drawn. It needs a scan of the printed part beside the
+  CAD: a second kind of job ("compare a print with its model"), not a step of
+  scan-to-CAD. Worth building only if clients print the parts.
+- [ ] **SR9 · P3 · A printable copy at another scale with walls that print.**
+  `mesh_smart_scale` scales a part and thickens the walls the scale took
+  under a limit. It would sit beside the printable files (`printable.js`).
+- [ ] **SR11 · P3 · A known diameter held in a fit.** A cylinder can be fitted
+  with a diameter held (a dowel, a reamed bore). A hint that gives one
+  (`hints.js`) could hold it. With SR13, part of "a part of known size" (K47).
+
+## To check on the new engine
+
+- [ ] **SR10 · P2 · to check · An open scan keeps the winding of its file.**
+  The engine turned a scan over by the volume its triangles enclose, which an
+  open scan does not have; it now turns only a closed mesh (0.12.2). A
+  one-sided scan that used to be turned, rightly or wrongly, opens as its
+  file says. **Check:** the open Revo scans in `testdata/revo` through the
+  built-in route, against their runs on the old pin. **Done when:** none
+  comes out inside-out, or `prepare.js` turns the ones that do.
+- [ ] **SR12 · P3 · to check · New refusals in the built-in route.** A profile
+  whose pieces do not meet end to end is refused, naming the pieces, where a
+  sheet used to lose faces without a word; a shell that opens nothing is
+  refused. The plate and the bracket pass (SR1). **Check:** the rest of the
+  bench set once, reading the log for "do not meet" and "opens nothing".
+- [ ] **SR13 · P3 · to check · The lock parts with the AI model.** test10-lock
+  and test11-lock ran on the old pin on 12 December. One run on the new one
+  says whether the new answers (the shell's creases, a round's limit, a
+  region's tolerance) change what the model does. Costs a run: with SR6.

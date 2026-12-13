@@ -2,10 +2,15 @@
 # Scan2CAD Local: work on the graphics card, the plan
 
 Written 13 December 2026. What in the app can run on the graphics card to
-make a run faster, in the order worth doing. Ids `GP1` to `GP20`.
+make a run faster, in the order worth doing. Ids `GP1` to `GP24`.
 
 **Where it stands.** A plan only: nothing here is built. Next: GP1 (a clock
 for each stage), then GP3 (the engine's browser on the card).
+
+**It has to work on AMD, NVIDIA and Intel cards** (the user, 13 December):
+see the rule "Every maker's card" and GP7, GP21 to GP24. Only NVIDIA can be
+tried on this computer; an AMD card is in the Steam Deck; an Intel one has
+to be found.
 
 How sure each item is: **run** (seen on this machine), **read** (followed in
 the code, not run), **to check**.
@@ -40,6 +45,17 @@ Priorities: **P1** first, **P2** soon, **P3** when the clock says it pays.
   Vulkan, `localModels.js`). The service's own arithmetic is JavaScript in
   worker threads (`scanwork.js`, `cloudwork.js`, `cloud/work.js`); the
   engine's is workers, the OCCT kernel and Manifold in WebAssembly.
+- **read · The engine's search asks for nothing one maker has alone.** It is
+  WebGPU: it asks for the high-performance adapter and that adapter's own
+  buffer limits, and cuts the work to fit them (`gpuNearest.ts`). Chromium
+  runs it on each maker's own driver (Direct3D 12 on Windows, Vulkan on
+  Linux, Metal on a Mac).
+- **run · What is here to try it on.** This computer: one NVIDIA card (RTX
+  5070 Ti) and a Ryzen 7 5700X3D, which has no graphics of its own. The Steam
+  Deck: AMD, on Linux. No Intel card, and no AMD card on Windows.
+- **read · `hardware.js` leaves Intel cards out** when it picks the card for
+  a local model (`usable`): right for models, wrong for the engine. What the
+  engine draws with is asked of the browser itself (GP4), not read from there.
 - **run · Where the clock goes, roughly.** The 12 longest job logs in
   `Documents/Scan2CAD/jobs` (November runs), the time between a log line and
   the next, summed: after "Deviation readings" 2120 s over 33 lines, after a
@@ -53,6 +69,11 @@ Priorities: **P1** first, **P2** soon, **P3** when the clock says it pays.
   single precision; the reading is worked out on the CPU in doubles, as
   `gpuNearest.ts` does. An item is done when its readings agree with the CPU
   route to 1e-5 mm on the bench parts.
+- **Every maker's card.** AMD, NVIDIA and Intel, on a card of its own or
+  graphics built into the processor. So the work is WebGPU and WebGL, which
+  all three run; a route only one maker has (CUDA) is never the only fast
+  one. An item is done when it has run on a card of each maker and given the
+  same answers there.
 - **Never needed.** With no card, a refused driver or a lost device, the CPU
   route runs as today and the log says which ran. Clients' computers differ.
 - **Clocked before and after** on the same parts (GP2), the numbers written
@@ -92,15 +113,49 @@ Small, in the app only, and it turns on what the engine already has.
 - [ ] **GP5 · P2 · A setting.** Engine graphics: Auto (the default), Graphics
   card, Software. In the diagnostics bundle with the line from GP4. An
   environment variable forces Software for the tests.
-- [ ] **GP6 · P1 · The same results both ways.** The bench parts run on
-  Software and on the card: deviation readings within 1e-5 mm, the same
-  sizes, fit and angle check. Pictures differ at edges only. Tests that
-  compare pictures stay on Software; `openpage.test.js` follows the new
-  arguments.
-- [ ] **GP7 · P2 · Other computers.** **To check** each: Edge on Windows; a
-  laptop with two cards (the strong one is chosen); Linux, where headless
-  WebGPU may need a switch of its own (the Steam Deck, AMD); a Mac; a
-  virtual machine with no card (falls back, GP4).
+- [ ] **GP6 · P1 · The same results both ways, on each maker's card.** The
+  bench parts run on Software and on the card: deviation readings within
+  1e-5 mm, the same sizes, fit and angle check. Pictures differ at edges
+  only. Each maker's driver compiles the shader its own way, so a near tie
+  between two faces may fall the other way from one card to the next: the
+  reading in doubles is what has to agree. Tests that compare pictures stay
+  on Software; `openpage.test.js` follows the new arguments.
+- [ ] **GP7 · P1 · AMD, NVIDIA and Intel, each run.** GP4's line, GP6's
+  check and GP9's clock on each row. **To check**, all but the first:
+
+  | Card | System | Where |
+  |---|---|---|
+  | NVIDIA, a card of its own | Windows | this computer |
+  | AMD, built in | Linux | the Steam Deck |
+  | AMD, a card of its own | Windows | to find |
+  | Intel, built in | Windows | to find |
+  | Intel Arc | Windows | to find, if one can be |
+  | any | Edge in place of Chrome | this computer |
+  | none | a virtual machine | falls back (GP4) |
+
+  A Mac when the Mac build is taken up again. Linux first of the unknowns:
+  headless WebGPU there may need a switch of its own.
+- [ ] **GP21 · P1 · The strong card on a computer with two.** A laptop with
+  Intel or AMD graphics built in and an NVIDIA or AMD card beside it: the
+  engine asks for the high-performance adapter, and **to check** is that a
+  headless browser gives it (Chromium has a switch to force it). GP4's line
+  names the card in use, and GP5's setting can name the other.
+- [ ] **GP22 · P1 · Small cards.** Built-in graphics share the computer's
+  memory and allow smaller buffers. The search already cuts its work to the
+  adapter's limits; **to check** on Intel built-in graphics with the largest
+  Revo scan: it runs, or it falls back to the CPU and says so. It never
+  fails the run.
+- [ ] **GP23 · P2 · Where a card is slower than the processor.** Built-in
+  graphics may lose to the CPU's helpers on some work. Each item is clocked
+  on a built-in card as well as a strong one (GP2's parts); where the card
+  loses, the CPU route is kept for that kind of adapter, and the floor of
+  100 000 vertices is set from those numbers.
+- [ ] **GP24 · P2 · A driver the browser refuses.** Chromium refuses some old
+  Intel and AMD drivers: then there is no adapter and the CPU runs, as
+  today. GP4's line says so in words a person can act on ("the graphics
+  driver is too old for the browser: update it"). The engine's browser is
+  not told to ignore the refusal by default: a refused driver can draw
+  wrongly. Whether GP5's "Graphics card" choice may force it: to decide.
 - [ ] **GP8 · P2 · The card shared with a local model.** A local model's
   context is planned from the card's free memory (`localModels.js`). The
   engine's buffers are small beside it (tens of megabytes for millions of
@@ -145,6 +200,9 @@ suits a card, but Node has no WebGPU of its own. The largest piece here.
      Macs keep the CPU.
   3. WebGPU for Node (Dawn's bindings): one code for every card, if it is fit
      to ship in the installer.
+
+  By the rule "Every maker's card", way 2 alone is out: it is way 1 or
+  way 3, and CUDA at most beside one of them.
 - [ ] **GP15 · P3 · Neighbours.** The grid and its searches (`cloud/grid.js`):
   normals and the plane fitted round each point, the stray-point filter, the
   doubled layers, the smoothing (`cloud/filters.js`).

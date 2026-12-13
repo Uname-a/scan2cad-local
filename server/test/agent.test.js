@@ -1068,3 +1068,59 @@ test('a correction that turns a true face off is said to the model once, the rou
   assert.doesNotMatch(answers[4], /Worse than/)
   assert.doesNotMatch(answers[5], /Worse than/)
 })
+
+test("the app's fin check in words for the model: each fin with its faces and the cut that left it; the verdict held open while one is asked for; asked twice, then only said", async () => {
+  const { finsNote, verdictNote, FIN_ROUNDS } = await import('../src/agent.js')
+  const fin = { at: [61.53, 2.25, 4], sizeMm: [8.6, 2.2], areaMm2: 17, thickMm: [0.006, 0.122], spots: 707, scan: { read: 1, within: 0.05, none: 0.79 }, probed: 5, faces: [{ index: 73, kind: 'plane', feature: 'Tip recess' }, { index: 34, kind: 'cylinder', feature: 'Scale blank' }], cause: { cut: 'Tip recess', short: 'Scale blank' } }
+  const flat = { at: [-41.52, -12.65, 0.84], sizeMm: [2.8, 1.9], areaMm2: 2.2, thickMm: [0, 0], spots: 405, scan: { read: 1, within: 0, none: 0.99 } }
+  const fins = (...list) => ({ T: 0.1, limitMm: 0.3, list })
+  const note = finsNote(fins(fin, flat), { round: 1 })
+  assert.match(note, /^\n\nThe app's fin check \(round 1 of 2\) — the part's own mesh read for walls under 0\.3 mm thick, each then measured exactly through the solid: 2 fins, where the scan has no such wall\.\n- 8\.6 × 2\.2 mm, 0\.006–0\.122 mm thick, at 61\.53, 2\.25, 4 between a plane of Tip recess \(face 73\) and a cylinder of Scale blank \(face 34\); the scan within ±0\.1 mm on 5 % of it, none in reach on 79 % — Tip recess stops short of the face Scale blank made there: run its sketch, or its extent, past that face — 0\.5 mm or more beyond it — so the cut leaves nothing standing\n- 2\.8 × 1\.9 mm, 0 mm thick, at -41\.52, -12\.65, 0\.84; the scan within ±0\.1 mm on 0 % of it, none in reach on 99 % — two faces in one place, back to back: a cut that ends exactly on another face/)
+  assert.match(note, /A fin is no wall of the part: a cut whose sketch or extent ends on an edge or a hair short of it, or of another cut, leaves it standing\..*review again: the check runs with each review that reaches the target, and the report warns of a fin left\.$/s)
+  // Its faces known, the later feature not: the cut to look for.
+  assert.match(finsNote(fins({ ...flat, faces: fin.faces, cause: fin.cause })), /— Tip recess ends exactly on the face Scale blank made there: run its sketch/)
+  assert.match(finsNote(fins({ ...fin, cause: undefined })), /— the later of the two features is the cut that ends there: run it through to the face beyond, or end it clear of it/)
+  // The rounds used up: what is left, and nothing more asked.
+  assert.equal(finsNote(fins(fin), { round: FIN_ROUNDS, ask: false }), "\n\nThe app's fin check: 1 fin still on the part (8.6 × 2.2 mm at 61.53, 2.25, 4). It asks no more: leave it, and name it in finish's summary — the app's report warns of it.")
+  // None: said only where one was asked for before. No check made: nothing.
+  assert.equal(finsNote(fins(), { round: 0 }), '')
+  assert.equal(finsNote(fins(), { round: 1 }), "\n\nThe app's fin check: no wall of the part under 0.3 mm thick that the scan does not have, now.")
+  assert.equal(finsNote(undefined), '')
+  // The verdict met with a fin asked for, alone or with angles: not the place to stop.
+  const held = verdictNote(metTarget(), { fins: 1 })
+  assert.doesNotMatch(held, /Stop here/)
+  assert.match(held, /nothing open\): the score and the plan are done\. What is left is the fin below — correct them, then review again; finish when the app's check passes, or when it says it asks no more\.$/)
+  assert.match(verdictNote(metTarget(), { anglesOff: 3, fins: 2 }), /What is left is the angles and the fins below — correct them, then review again; finish when the app's checks pass, or when they say they ask no more\.$/)
+  assert.match(verdictNote(metTarget(), { anglesOff: 3 }), /What is left is the angles below/)
+
+  // In a run: angles all true, a fin on the part — asked, the run not ended under it, and met once it is gone.
+  const answers = [{ ...anglesOk(), fins: fins(fin) }, { ...anglesOk(), fins: fins() }]
+  let asked = 0
+  const llm = scriptedLlm([reviewCall('r1'), workCall('a'), workCall('b'), workCall('c'), workCall('d'), workCall('e'), workCall('f'), reviewCall('r2'), { calls: [{ id: 'f', name: 'finish', args: { status: 'met', summary: 'mine' } }] }])
+  const logs = []
+  const r = await runAgent({ engine: reviewEngine([metTarget(99.5), metTarget(99.4)]), llm, job: job(), context: 'Part', maxSteps: 30, primer: false, angles: async () => answers[Math.min(asked++, answers.length - 1)], log: (l) => logs.push(l) })
+  const first = toolAnswers(llm.seen[1])[0]
+  assert.match(first, /What is left is the fin below/)
+  assert.match(first, /The app's fin check \(round 1 of 2\)/)
+  assert.doesNotMatch(first, /Stop here|angle check/)
+  assert.ok(!saidTo(llm.seen.at(-1)).some((x) => /has been met since/.test(x)))
+  const second = toolAnswers(llm.seen[8]).at(-1)
+  assert.match(second, /The plan's verdict is met \(99\.4 % ≥ 90 %, nothing open\)\. Stop here\./)
+  assert.match(second, /The app's fin check: no wall of the part under 0\.3 mm thick that the scan does not have, now\./)
+  assert.equal(r.usage.turns, 9)
+  assert.ok(logs.some((l) => /fin check put to the model \(round 1 of 2\): 1 fin$/.test(l)), logs.join('\n'))
+  // Left standing: asked twice, the third review says it asks no more and the verdict's met stands. With angles off too, both are asked.
+  let again = 0
+  const llm2 = scriptedLlm([reviewCall('r1'), reviewCall('r2'), reviewCall('r3'), { calls: [{ id: 'f', name: 'finish', args: { status: 'met', summary: 'a fin left at the tip' } }] }])
+  const said = []
+  await runAgent({ engine: reviewEngine([metTarget()]), llm: llm2, job: job(), context: 'Part', maxSteps: 30, primer: false, angles: async () => (again++ === 0 ? { ...anglesOff(), fins: fins(fin) } : { ...anglesOk(), fins: fins(fin) }), log: (l) => said.push(l) })
+  const three = toolAnswers(llm2.seen[3])
+  assert.match(three[0], /What is left is the angles and the fin below.*The app's angle check \(round 1 of 3\).*The app's fin check \(round 1 of 2\)/s)
+  assert.match(three[1], /What is left is the fin below.*every face and pair read is within ±0\.5° now.*The app's fin check \(round 2 of 2\)/s)
+  assert.match(three[2], /Stop here\..*The app's fin check: 1 fin still on the part \(8\.6 × 2\.2 mm at 61\.53, 2\.25, 4\)\. It asks no more/s)
+  assert.ok(said.some((l) => /The app's fin check: 1 still on the part; the model is not asked again/.test(l)), said.join('\n'))
+  // Too few turns left to cut it away in: said, not asked.
+  const llm3 = scriptedLlm([reviewCall('r1'), { calls: [{ id: 'f', name: 'finish', args: { status: 'met', summary: 'z' } }] }])
+  await runAgent({ engine: reviewEngine([metTarget()]), llm: llm3, job: job(), context: 'Part', maxSteps: 5, primer: false, angles: async () => ({ ...anglesOk(), fins: fins(fin) }) })
+  assert.match(toolAnswers(llm3.seen[1])[0], /Stop here\..*1 fin still on the part.*It asks no more/s)
+})

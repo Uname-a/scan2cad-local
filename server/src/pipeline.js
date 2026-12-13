@@ -21,7 +21,7 @@ import { LOOSER_FACTOR, looserCap, looserTolerance } from './looser.js'
 import { halveSketches, mirrorPart, wholeByMirror } from './mirror.js'
 import { BAR_GAIN, FREEFORM_BELOW, FREEFORM_GAIN, freeformOnto, inPiece, pastFace, pieceWords } from './freeform.js'
 import { buildRounds, cornerArcs, readRounds, roundWords, sharpen } from './rounds.js'
-import { whole } from './spilled.js'
+import { whole, wholeAnswer } from './spilled.js'
 import { cutOpenings, gearFaces, gearFields, gearsOnBest, gearTurn, holesOffTeeth, onTeeth, readGears } from './gears.js'
 import { draftWalls, pickDrafted } from './walldraft.js'
 import { boxesWords, buildBoxes, readBoxes } from './mouldedboxes.js'
@@ -30,7 +30,8 @@ import { noisySummary, scanAdvice, unseenSides } from './scanadvice.js'
 import { chamferEdges, closedCuts, cutThreads, cutsNote, drilledPatternItems, exactPatterns, holePatternFeatures, holePatterns, patternWords, readBevels, roundsOrBevels, sketchPatternItems, surfaceBody } from './details.js'
 import { cadScripts, readTree } from './cadscript.js'
 import { LATE_MOST, fitLimitOf, fitOutline, isLate, limited } from './outlinefit.js'
-import { angleCheckApart, bandSharesApart, localScatterApart, markPointsApart, openScanApart, strayPiecesApart } from './scanwork.js'
+import { angleCheckApart, bandSharesApart, finsApart, localScatterApart, markPointsApart, openScanApart, strayPiecesApart } from './scanwork.js'
+import { FIN_MM, finCause, finCauseWords, finProbed, finWords } from './fins.js'
 import { removeStrays } from './strays.js'
 import { ANGLE_LIMIT_DEG, arcsForRows, curveRows, elementWords, elementsOf, lineOfFace, otherWords, rowOfWall, rowsOfSketch, turnOfLine } from './angles.js'
 import { copyFileAtomic, writeFileAtomic } from './atomic.js'
@@ -1723,6 +1724,9 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
   result.bands = await toleranceBands({ dir, T, log })
   // Each flat face and axis against the scan, and the pairs meant parallel, square or coaxial (angles.js, AUDIT Q2).
   result.angles = await checkAngles({ dir, T, result, tryCall, log })
+  // Walls of the part a hair thick that the scan does not have (fins.js): a cut that stops just short of an edge.
+  result.fins = await checkFins({ dir, T, result, tryCall, log })
+  if (result.fins?.list.length) result.warnings.push(finsWarning(result.fins))
   // Each hole and boss beside the nearest standard size (standards.js); a replacement piece still hidden.
   result.standards = await standardSizes({ tryCall, T, log })
   // Sections across X, Y and Z (sections.js): the outline over the scan, for the results page, the report and CAD.
@@ -1912,6 +1916,81 @@ export async function checkAngles({ dir, T, result, tryCall, log = () => {} }) {
   const said = a.off ? anglesWords(a) : `all within ±${a.limitDeg}°`
   log(`Angle check: ${a.faces.read} of ${a.faces.checked} planes and axes read against the scan, ${a.pairs.checked - a.pairs.exact} pairs not exactly parallel, square or coaxial; ${said}${coarseWords(a)} (${((Date.now() - t0) / 1000).toFixed(1)} s)`)
   return { ...a, elements: a.elements.slice(0, 40), pairList: a.pairList.slice(0, 40) }
+}
+
+/**
+ * The part's fins (fins.js): the bodies named meshed by the engine beside
+ * the part (stl, taken away after), read in a worker for patches thinner
+ * than FIN_MM between skins facing opposite ways, against the part-side
+ * deviation readings in file (the scan on both skins: the part's own thin
+ * wall, no fin). Each found is then read exactly by the engine's own rays
+ * through it (reverse_body_probe) — its thickness, and the two faces it
+ * stands between with the features that made them — and one the engine does
+ * not find thin is the mesh's doing and dropped. Returns { T, limitMm,
+ * list: [fin, with cause { cut, short } where the later feature of the two
+ * is known] }, or null where the part could not be meshed or read.
+ */
+export async function partFins({ stl, file, T, wanted, tryCall }) {
+  fs.mkdirSync(path.dirname(stl), { recursive: true })
+  try {
+    const bodies = [...(wanted ?? [])]
+    const made = await tryCall('reverse_export_stl', { path: stl, resolution: 'normal', wait: true, ...(bodies.length ? { bodies } : {}) }, { quiet: true })
+    if (!made || !fs.existsSync(stl)) return null
+    const found = await finsApart(stl, file && fs.existsSync(file) ? file : null, { T })
+    if (!found) return null
+    const list = []
+    let features = null
+    for (const { rays, ...fin } of found) {
+      const answer = wholeAnswer((await tryCall('reverse_body_probe', { rays, ...(bodies.length ? { bodies } : {}) }, { quiet: true }))?.json)?.rays
+      const f = finProbed(fin, answer)
+      // The engine read the rays and found no thin wall on any: the mesh's own doing.
+      if (answer?.length && !f.probed) continue
+      if (f.faces?.length === 2) {
+        features ??= ((await tryCall('reverse_feature_list', { detail: 'brief' }, { quiet: true }))?.json?.features ?? []).map((x) => x.name)
+        const cause = finCause(f, features)
+        if (cause) f.cause = cause
+      }
+      list.push(f)
+    }
+    return { T, limitMm: FIN_MM, list }
+  } finally {
+    fs.rmSync(stl, { force: true })
+  }
+}
+
+/** The fins in a phrase for the log: "1 fin (8.6 × 2.2 mm, 0.006–0.122 mm thick, at …)", "none". */
+export function finsWords(fins) {
+  const n = fins?.list.length ?? 0
+  if (!n) return 'none'
+  return `${n} fin${n === 1 ? '' : 's'} (${fins.list.slice(0, 3).map((f) => finWords(f, { T: fins.T })).join('; ')}${n > 3 ? `; and ${n - 3} more` : ''})`
+}
+
+/** The warning a finished part's fins leave in its result, and so in its report: each, with the cut that left it. */
+export function finsWarning(fins) {
+  const n = fins.list.length
+  const said = fins.list.slice(0, 4).map((f) => `${finWords(f, { T: fins.T })}${f.cause ? ` — ${finCauseWords(f)}` : ''}`)
+  return `The part has ${n === 1 ? 'a fin' : `${n} fins`}: ${n === 1 ? 'a wall' : 'walls'} under ${fins.limitMm} mm thick that the scan does not have (${said.join('; ')}${n > said.length ? `; and ${n - said.length} more` : ''}). A cut that ends on an edge, or a hair short of it, leaves one: the solid is valid, but no mill or printer makes it. Check the STEP before using it.`
+}
+
+/**
+ * The fin check on the finished part (partFins), after the deviation
+ * readings: written to the result and warned of. null where it could not be
+ * made — nothing is said then.
+ */
+export async function checkFins({ dir, T, result, tryCall, log = () => {} }) {
+  const t0 = Date.now()
+  const wanted = new Set(result.broken?.whole ? [result.broken.whole] : (result.bodyCheck ?? []).filter((b) => b.closed && b.solids >= 1).map((b) => b.name))
+  if (!wanted.size) return null
+  try {
+    const fins = await partFins({ stl: path.join(dir, 'fins-part.stl'), file: path.join(dir, 'deviation-reference.ply'), T, wanted, tryCall })
+    if (!fins) return null
+    log(`Fin check: ${fins.list.length ? `${finsWords(fins)} — under ${FIN_MM} mm thick, and the scan has no such wall` : `no wall of the part under ${FIN_MM} mm thick that the scan does not have`} (${((Date.now() - t0) / 1000).toFixed(1)} s)`)
+    return fins
+  } catch (err) {
+    if (err.code === 'cancelled' || err.code === 'page_lost') throw err
+    log(`Fin check: not made (${err.message})`)
+    return null
+  }
 }
 
 /**
@@ -2114,6 +2193,15 @@ export async function anglesMidRun({ dir, T, call, log = () => {} }) {
     }
     const onRows = a.elements.filter((e) => e.verdict === 'off' && e.row).length
     log(`Angle check for the model: ${a.faces.read} of ${a.faces.checked} planes and axes read, ${a.off ? anglesWords(a) : `all within ±${a.limitDeg}°`}${onRows ? `, ${onRows} of the faces on a curve drawn as lines` : ''}${coarseWords(a)} (${((Date.now() - t0) / 1000).toFixed(1)} s)`)
+    // The part's fins with it (fins.js), on the same readings: a wall a hair thick that the scan does not have.
+    const t1 = Date.now()
+    // Where the engine cannot mesh or probe the part, nothing is said of it.
+    const silent = (tool, args, opts) => call(tool, args, opts).catch((err) => (err.code === 'cancelled' || err.code === 'page_lost' ? Promise.reject(err) : null))
+    const fins = await partFins({ stl: path.join(dir, 'agent', 'fins-part.stl'), file, T, wanted, tryCall: silent }).catch((err) => (err.code === 'cancelled' || err.code === 'page_lost' ? Promise.reject(err) : null))
+    if (fins) {
+      a.fins = fins
+      if (fins.list.length) log(`Fin check for the model: ${finsWords(fins)} (${((Date.now() - t1) / 1000).toFixed(1)} s)`)
+    }
     return a
   } catch (err) {
     if (err.code === 'cancelled' || err.code === 'page_lost') throw err

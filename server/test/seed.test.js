@@ -341,7 +341,7 @@ test("the angle check mid-run, for the model: the part's closed solids compared,
     const e = engine()
     const a = await anglesMidRun({ dir, T: 0.1, call: e.call, log: (l) => logs.push(l) })
     // The sketches are read for curves drawn as lines only where something is off.
-    assert.deepEqual(e.calls, ['reverse_body_check', 'session_state', 'reverse_body_compare_in_deviation', 'deviation_export', 'reverse_body_describe', 'reverse_feature_list'])
+    assert.deepEqual(e.calls, ['reverse_body_check', 'session_state', 'reverse_body_compare_in_deviation', 'deviation_export', 'reverse_body_describe', 'reverse_feature_list', 'reverse_export_stl'])
     // The faces are asked for with their edges: each is read by the readings within its own outline.
     assert.equal(e.asked.reverse_body_describe.edges, true)
     assert.deepEqual({ off: a.off, faces: a.faces.off, checked: a.faces.checked }, { off: 2, faces: 2, checked: 6 })
@@ -711,7 +711,7 @@ test("the angle check looks at the scan's own triangles where the part has a rou
     const e = engine((args) => (writeStl(args.path), answer({ file: { path: args.path } })))
     const a = await anglesMidRun({ dir, T: 0.1, call: e.call, log: (l) => logs.push(l) })
     // The scan is asked for after the part's faces, as the engine holds it, beside the readings.
-    assert.deepEqual(e.calls, ['reverse_body_check', 'session_state', 'reverse_body_compare_in_deviation', 'deviation_export', 'reverse_body_describe', 'export_stl'])
+    assert.deepEqual(e.calls, ['reverse_body_check', 'session_state', 'reverse_body_compare_in_deviation', 'deviation_export', 'reverse_body_describe', 'export_stl', 'reverse_export_stl'])
     assert.deepEqual(e.asked.export_stl, { format: 'stl', path: path.join(dir, 'agent', 'angles-scan.stl') })
     // The facets' corners lie on an upright round: the wall is read by them, where the readings on the triangles lean 0.8°.
     assert.deepEqual([a.off, a.faces.off, a.faces.unread, a.coarse], [0, 0, 0, undefined])
@@ -819,6 +819,126 @@ test("the angle check looks at the scan's own triangles where the part has a fla
     assert.ok(a.byCorners[0].tiltDeg < 0.01, `read ${a.byCorners[0].tiltDeg}°`)
     assert.match(logs.at(-1), /^Angle check for the model: 1 of 1 planes and axes read, all within ±0\.5°; 1 flat face read by the corners of the scan's facets \(/)
     assert.deepEqual(fs.readdirSync(path.join(dir, 'agent')), [])
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("the fin check: with the mid-run angle check and on the finished part, the part's own mesh read for a wall a hair thick, the engine's rays for its thickness and its two faces; quiet where the engine gives no mesh", async () => {
+  const [{ anglesMidRun, checkFins, finsWarning, finsWords }, fs, path, os] = await Promise.all([import('../src/pipeline.js'), import('node:fs'), import('node:path'), import('node:os')])
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-fins-'))
+  // A block 20 × 10 × 3 with a fin 8.6 × 0.1 × 2 standing on its top, at y 4 to 4.1: a slot cut 0.1 mm short of a face.
+  const quad = (a, b, c, d) => [a, b, c, a, c, d]
+  const box = ([x0, y0, z0], [x1, y1, z1], foot = true) => [
+    ...(foot ? quad([x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [x1, y0, z0]) : []),
+    ...quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]),
+    ...quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]),
+    ...quad([x0, y1, z0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0]),
+    ...quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]),
+    ...quad([x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]),
+  ]
+  const writeStl = (file) => {
+    const corners = [...box([0, 0, 0], [20, 10, 3]), ...box([5, 4, 3], [13.6, 4.1, 5], false)]
+    const buf = Buffer.alloc(84 + (50 * corners.length) / 3)
+    buf.writeUInt32LE(corners.length / 3, 80)
+    for (let i = 0; i < corners.length / 3; i++) corners.slice(3 * i, 3 * i + 3).flat().forEach((x, k) => buf.writeFloatLE(x, 84 + 50 * i + 12 + 4 * k))
+    fs.writeFileSync(file, buf)
+  }
+  // The part-side readings: the scan on the block's top clear of the fin's foot, none in reach of the fin's two faces.
+  const writePly = (file) => {
+    const pts = []
+    for (let x = 0.1; x < 20; x += 0.2) for (let y = 0.1; y < 10; y += 0.2) if (Math.abs(y - 4.05) > 0.6) pts.push([x, y, 3, 0.01, 1])
+    for (const y of [4, 4.1]) for (let x = 5.1; x < 13.6; x += 0.2) for (let z = 3.1; z < 5; z += 0.2) pts.push([x, y, z, 0, 0])
+    const head = Buffer.from(`ply\nformat binary_little_endian 1.0\nelement vertex ${pts.length}\nproperty float x\nproperty float y\nproperty float z\nproperty float deviation\nproperty uchar measured\nend_header\n`, 'latin1')
+    const body = Buffer.alloc(pts.length * 17)
+    pts.forEach((p, i) => {
+      p.slice(0, 4).forEach((x, k) => body.writeFloatLE(x, i * 17 + 4 * k))
+      body.writeUInt8(p[4], i * 17 + 16)
+    })
+    fs.writeFileSync(file, Buffer.concat([head, body]))
+  }
+  const answer = (json) => ({ text: JSON.stringify(json), json, images: [] })
+  const top = { index: 1, kind: 'plane', area: 200, centroid: [10, 5, 3], normal: [0, 0, 1], madeBy: { name: 'Blank' } }
+  const part = { id: 2, name: 'Part' }
+  const blank = { index: 7, kind: 'plane', madeBy: { id: 2, name: 'Blank' } }
+  const slot = { index: 9, kind: 'plane', madeBy: { id: 5, name: 'Slot' } }
+  const engine = (over = {}) => {
+    const calls = []
+    const asked = {}
+    const call = async (tool, args) => {
+      calls.push(tool)
+      asked[tool] = args
+      if (over[tool]) return over[tool](args)
+      if (tool === 'reverse_body_check') return answer({ bodies: [{ name: 'Part', closed: true, solids: 1 }] })
+      if (tool === 'session_state') return answer({ plugins: { reverse: { bodies: [] } } })
+      if (tool === 'reverse_body_compare_in_deviation') return answer({ reference: 'Bodies' })
+      if (tool === 'deviation_export') return (writePly(args.path), answer({ readings: 1 }))
+      if (tool === 'reverse_body_describe') return answer({ bodies: [{ name: 'Part', faceList: [top] }] })
+      if (tool === 'reverse_export_stl') return (writeStl(args.path), answer({ file: { path: args.path }, triangles: 22 }))
+      // Each ray enters by the skin it starts beside and leaves 0.1 mm on, by the other.
+      if (tool === 'reverse_body_probe') return answer({ bodies: [part], rays: args.rays.map((r) => ({ from: r.from, dir: r.dir, hits: [{ t: 0.05, way: 'enter', body: part, face: r.dir[1] > 0 ? blank : slot }, { t: 0.15, way: 'leave', body: part, face: r.dir[1] > 0 ? slot : blank }] })) })
+      if (tool === 'reverse_feature_list') return answer({ features: [{ name: 'Outline' }, { name: 'Blank' }, { name: 'Slot profile' }, { name: 'Slot' }] })
+      throw new Error(`unexpected ${tool}`)
+    }
+    return { call, calls, asked }
+  }
+  try {
+    const logs = []
+    const e = engine()
+    const a = await anglesMidRun({ dir, T: 0.1, call: e.call, log: (l) => logs.push(l) })
+    assert.equal(a.off, 0)
+    // The part's own bodies meshed beside the transcript, at the engine's normal resolution, and waited for.
+    assert.deepEqual(e.asked.reverse_export_stl, { path: path.join(dir, 'agent', 'fins-part.stl'), resolution: 'normal', wait: true, bodies: ['Part'] })
+    assert.deepEqual(e.asked.reverse_body_probe.bodies, ['Part'])
+    assert.equal(a.fins.T, 0.1)
+    assert.equal(a.fins.limitMm, 0.3)
+    assert.equal(a.fins.list.length, 1)
+    const [fin] = a.fins.list
+    assert.deepEqual([fin.sizeMm, fin.thickMm, fin.scan, fin.rays], [[8.6, 2], [0.1, 0.1], { read: 1, within: 0, none: 1 }, undefined])
+    assert.ok(fin.probed >= 3)
+    assert.deepEqual(fin.faces.map((f) => f.feature).sort(), ['Blank', 'Slot'])
+    assert.deepEqual(fin.cause, { cut: 'Slot', short: 'Blank' })
+    assert.match(logs.at(-1), /^Fin check for the model: 1 fin \(8\.6 × 2 mm, 0\.1 mm thick, at 9\.3, 4\.05, 4 between a plane of (Blank \(face 7\) and a plane of Slot \(face 9\)|Slot \(face 9\) and a plane of Blank \(face 7\)); the scan within ±0\.1 mm on 0 % of it, none in reach on 100 %\) \(\d/)
+    assert.equal(finsWords(a.fins).startsWith('1 fin (8.6 × 2 mm'), true)
+    assert.equal(finsWords({ T: 0.1, limitMm: 0.3, list: [] }), 'none')
+    // Neither the mesh nor the readings are left beside the transcript.
+    assert.deepEqual(fs.readdirSync(path.join(dir, 'agent')), [])
+    // The engine's rays find the part thick there: the mesh's own doing, and no fin.
+    const thick = engine({ reverse_body_probe: (args) => answer({ rays: args.rays.map(() => ({ hits: [{ t: 0.05, way: 'enter', body: part, face: blank }, { t: 3.05, way: 'leave', body: part, face: slot }] })) }) })
+    const said = []
+    assert.deepEqual((await anglesMidRun({ dir, T: 0.1, call: thick.call, log: (l) => said.push(l) })).fins.list, [])
+    assert.ok(!said.some((l) => /Fin check/.test(l)), said.join('\n'))
+    // No mesh from the engine — it refuses, or writes nothing: the angle check stands alone, nothing said of fins.
+    for (const none of [() => { throw new Error('No solid body to export') }, () => answer({ status: 'nothing written' })]) {
+      const quiet = []
+      const p = engine({ reverse_export_stl: none })
+      const b = await anglesMidRun({ dir, T: 0.1, call: p.call, log: (l) => quiet.push(l) })
+      assert.deepEqual([b.off, b.fins], [0, undefined])
+      assert.ok(!quiet.some((l) => /Fin check|refused/.test(l)), quiet.join('\n'))
+    }
+    // A cancel while the part is meshed is a cancel.
+    const stopped = engine({ reverse_export_stl: () => { throw Object.assign(new Error('cancelled'), { code: 'cancelled' }) } })
+    await assert.rejects(anglesMidRun({ dir, T: 0.1, call: stopped.call }), { code: 'cancelled' })
+    // The finished part: against the readings beside it, logged, and warned of with the cut that left it.
+    writePly(path.join(dir, 'deviation-reference.ply'))
+    const done = engine()
+    const end = []
+    const tryCall = (tool, args) => done.call(tool, args).catch(() => null)
+    const fins = await checkFins({ dir, T: 0.1, result: { bodyCheck: [{ name: 'Part', closed: true, solids: 1 }, { name: 'Sheet', closed: false, solids: 0 }] }, tryCall, log: (l) => end.push(l) })
+    assert.deepEqual(done.calls, ['reverse_export_stl', 'reverse_body_probe', 'reverse_feature_list'])
+    assert.deepEqual(done.asked.reverse_export_stl, { path: path.join(dir, 'fins-part.stl'), resolution: 'normal', wait: true, bodies: ['Part'] })
+    assert.equal(fs.existsSync(path.join(dir, 'fins-part.stl')), false)
+    assert.match(end[0], /^Fin check: 1 fin \(8\.6 × 2 mm, 0\.1 mm thick, at 9\.3, 4\.05, 4 between .*\) — under 0\.3 mm thick, and the scan has no such wall \(\d/)
+    assert.match(finsWarning(fins), /^The part has a fin: a wall under 0\.3 mm thick that the scan does not have \(8\.6 × 2 mm, 0\.1 mm thick, at 9\.3, 4\.05, 4 between .*; the scan within ±0\.1 mm on 0 % of it, none in reach on 100 % — Slot stops short of the face Blank made there\)\. A cut that ends on an edge, or a hair short of it, leaves one: the solid is valid, but no mill or printer makes it\. Check the STEP before using it\.$/)
+    assert.match(finsWarning({ ...fins, list: [fin, fin, fin, fin, fin] }), /^The part has 5 fins: walls under 0\.3 mm thick that the scan does not have \(.*; and 1 more\)\./)
+    // A part with none: said so. No closed solid, or no mesh: nothing said.
+    const clean = engine({ reverse_export_stl: (args) => (fs.writeFileSync(args.path, (() => { const b = Buffer.alloc(84 + 50 * 12); b.writeUInt32LE(12, 80); box([0, 0, 0], [20, 10, 3]).forEach((p, i) => p.forEach((x, k) => b.writeFloatLE(x, 84 + 50 * Math.floor(i / 3) + 12 + 4 * (3 * (i % 3) + k)))); return b })()), answer({ triangles: 12 })) })
+    const none = []
+    assert.deepEqual((await checkFins({ dir, T: 0.1, result: { bodyCheck: [{ name: 'Part', closed: true, solids: 1 }] }, tryCall: (tool, args) => clean.call(tool, args).catch(() => null), log: (l) => none.push(l) })).list, [])
+    assert.match(none[0], /^Fin check: no wall of the part under 0\.3 mm thick that the scan does not have \(\d/)
+    assert.equal(await checkFins({ dir, T: 0.1, result: { bodyCheck: [{ name: 'Sheet', closed: false, solids: 0 }] }, tryCall, log: (l) => none.push(l) }), null)
+    assert.equal(await checkFins({ dir, T: 0.1, result: { bodyCheck: [{ name: 'Part', closed: true, solids: 1 }] }, tryCall: async () => null, log: (l) => none.push(l) }), null)
+    assert.equal(none.length, 1)
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }

@@ -20,6 +20,7 @@ import { cutAtLimit, fallbackReason, isKeyRefused } from './llm.js'
 import { PATH_KEYS, confineCall, opensSession, pathKeys } from './enginetools.js'
 import { overhangWords } from './profile.js'
 import { elementWords, otherWords, pairWords } from './angles.js'
+import { finCauseWords, finWords } from './fins.js'
 
 const IMAGE_CHAR_COST = 6000
 /** The least one tool answer is given when a turn's room is used up: enough for a refusal or a short answer, and the note saying where the rest is. */
@@ -807,12 +808,15 @@ export async function primer({ engine, signal, max = PRIMER_CHARS, order = 'guid
  * 65: no region of the plan was ticked until the last turns, so the verdict read "5 regions open" at 99 %; and the
  * one run whose verdict was met (the fulcrum, turn 37) worked 15 turns more. '' below the target.
  */
-export function verdictNote(target, { anglesOff = 0 } = {}) {
+export function verdictNote(target, { anglesOff = 0, fins = 0 } = {}) {
   if (!target || typeof target.met !== 'boolean') return ''
   const got = Number(target.got)
   const want = Number(target.target)
   // Met by the score and the plan, the angles below asked for (anglesNote): not yet the place to stop.
-  if (target.met && anglesOff > 0) return `\n\nThe plan's verdict is met (${got} % ≥ ${want} %, nothing open): the score and the plan are done. What is left is the angles below — correct them, then review again; finish when the app's angle check passes, or when it says it asks no more.`
+  if (target.met && anglesOff > 0 && !fins) return `\n\nThe plan's verdict is met (${got} % ≥ ${want} %, nothing open): the score and the plan are done. What is left is the angles below — correct them, then review again; finish when the app's angle check passes, or when it says it asks no more.`
+  // So with a fin asked for (finsNote), alone or with the angles.
+  if (target.met && fins > 0)
+    return `\n\nThe plan's verdict is met (${got} % ≥ ${want} %, nothing open): the score and the plan are done. What is left is ${anglesOff > 0 ? 'the angles and ' : ''}the fin${fins === 1 ? '' : 's'} below — correct them, then review again; finish when the app's check${anglesOff > 0 ? 's pass' : ' passes'}, or when ${anglesOff > 0 ? 'they say they ask' : 'it says it asks'} no more.`
   if (target.met)
     return `\n\nThe plan's verdict is met (${got} % ≥ ${want} %, nothing open). Stop here. Leave the final part the only visible body and call finish with status "met" and this review's numbers — next turn, or after one batch of closing checks. Do not go on refining a part that meets its target: each further change risks it, and ${MET_END} turns after a verdict met the app ends the run itself.`
   if (!(got >= want)) return ''
@@ -821,6 +825,46 @@ export function verdictNote(target, { anglesOff = 0 } = {}) {
     return `\n\nThe score meets the plan's target (${got} % ≥ ${want} %). What keeps the verdict open is the plan: ${open.length} region${open.length > 1 ? 's' : ''} not ticked (${open.join(', ')}). Tick each one that is built — reverse_plan_tick { region, feature } — all in one banana_batch with a reverse_body_review after them. Build on only for a region that is truly not built, or that this review's places show off the scan; a region you cannot build better in the turns left stays open, and finish says not_done with it. When the verdict says met, finish.`
   return target.next ? `\n\nThe score meets the plan's target (${got} % ≥ ${want} %); the verdict is still open: ${target.next}\nClose it as rule 12 says — then review again, and when the verdict says met, finish.` : ''
 }
+/** How many times the app's fin check asks the model to cut a fin away; after them it only says what is left. */
+export const FIN_ROUNDS = 2
+
+/**
+ * The app's fin check (fins.js, as pipeline.js anglesMidRun makes it with
+ * its angle check) in words for the model, under a review whose score
+ * reaches the plan's target: each wall of the part under a few tenths of a
+ * millimetre thick that the scan does not have, where it is, the two faces
+ * it stands between and the cut that left it. ask: false once the rounds
+ * are used up or the turns too few — what is left, to be named in the
+ * summary. '' where there is none and none was asked for before. The
+ * lock-side scale of 13 Dec: a recess cut to a straight line 0.12 mm inside
+ * the blank's round edge left a fin 8.6 × 2 mm; the solid was valid, the
+ * score 99 %, and the one sign was the edge's wall read 1° off the scan.
+ */
+export function finsNote(fins, { round = 1, rounds = FIN_ROUNDS, ask = true, asked = round > 0 } = {}) {
+  if (!fins) return ''
+  const list = fins.list ?? []
+  if (!list.length) return asked ? `\n\nThe app's fin check: no wall of the part under ${fins.limitMm} mm thick that the scan does not have, now.` : ''
+  const n = list.length
+  const line = (f) => {
+    const how = f.cause
+      ? `${finCauseWords(f)}: run its sketch, or its extent, past that face — 0.5 mm or more beyond it — so the cut leaves nothing standing`
+      : f.thickMm[1] === 0
+        ? 'two faces in one place, back to back: a cut that ends exactly on another face — run it past that face, or end it clear of it'
+        : 'the later of the two features is the cut that ends there: run it through to the face beyond, or end it clear of it'
+    return `- ${finWords(f, { T: fins.T })} — ${how}`
+  }
+  const lines = list.slice(0, 6).map(line)
+  if (!ask) return `\n\nThe app's fin check: ${n} fin${n === 1 ? '' : 's'} still on the part (${list.slice(0, 3).map((f) => `${f.sizeMm[0]} × ${f.sizeMm[1]} mm at ${f.at.join(', ')}`).join('; ')}${n > 3 ? '; …' : ''}). It asks no more: leave ${n === 1 ? 'it' : 'them'}, and name ${n === 1 ? 'it' : 'them'} in finish's summary — the app's report warns of ${n === 1 ? 'it' : 'them'}.`
+  return [
+    `\n\nThe app's fin check (round ${round} of ${rounds}) — the part's own mesh read for walls under ${fins.limitMm} mm thick, each then measured exactly through the solid: ${n} fin${n === 1 ? '' : 's'}, where the scan has no such wall.`,
+    ...lines,
+    n > lines.length ? `- and ${n - lines.length} more.` : '',
+    `A fin is no wall of the part: a cut whose sketch or extent ends on an edge or a hair short of it, or of another cut, leaves it standing. The solid stays valid and closed and the score does not show it — a fin is a cubic millimetre or less — but it is in the STEP, and no mill or printer makes it. Read the cut's sketch (reverse_feature_list { feature }), move the line or the extent that ends short past the face it should cut through, and review again: the check runs with each review that reaches the target, and the report warns of a fin left.`,
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
 /** How many times the app's angle check asks the model to correct what it finds; after them it only says what is left. */
 export const ANGLE_ROUNDS = 3
 /** The turns that must be left for it to ask: a correction, a review and a finish want room. */
@@ -1077,6 +1121,7 @@ export async function runAgent(opts) {
   let verdictTold = false
   // The app's angle check under the model's reviews (opts.angles, anglesNote): the rounds asked, and the checks that could not be made.
   let anglesAsked = 0
+  let finsAsked = 0
   let anglesFailed = 0
   let anglesTurn = 0
   // The last angle check no worse than the one before it, and whether the model was told a change of its own made one worse.
@@ -1478,6 +1523,7 @@ export async function runAgent(opts) {
           // once at turn 15 and ended with 23 angles off, where the run before it took three rounds from 9 faces to 1.
           let angled = ''
           let anglesOff = 0
+          let finsOpen = 0
           const due = anglesAsked === 0 || out.target.met === true || (anglesAsked < ANGLE_ROUNDS && usage.turns - anglesTurn >= ANGLE_GAP)
           if (opts.angles && anglesFailed < 2 && Number(out.target.got) >= Number(out.target.target) && due) {
             const a = await opts.angles().catch((err) => (err.code === 'cancelled' || err.code === 'page_lost' ? Promise.reject(err) : null))
@@ -1502,13 +1548,24 @@ export async function runAgent(opts) {
               } else if (a.off > 0 && !back) log(`The app's angle check: ${a.off} still off; the model is not asked again`)
               angled = anglesNote(a, { round: anglesAsked, ask, asked: anglesAsked > 0, met: out.target.met === true, worse: back ? worse : null })
               record({ angles: { turn: usage.turns, off: a.off, faces: a.faces?.off ?? 0, pairs: a.pairs?.off ?? 0, sweeps: a.sweeps ?? [], asked: ask, round: anglesAsked, ...(back ? { worse: worse.faces.map((e) => e.id) } : {}) } })
+              // The fin check made with it (a.fins): asked FIN_ROUNDS times while turns are left, after that only said.
+              const fins = a.fins?.list?.length ?? 0
+              const askFins = fins > 0 && finsAsked < FIN_ROUNDS && maxSteps - usage.turns >= ANGLE_TURNS
+              if (askFins) {
+                finsAsked++
+                finsOpen = fins
+                log(`The app's fin check put to the model (round ${finsAsked} of ${FIN_ROUNDS}): ${fins} fin${fins === 1 ? '' : 's'}`)
+              } else if (fins > 0) log(`The app's fin check: ${fins} still on the part; the model is not asked again`)
+              angled += finsNote(a.fins, { round: finsAsked, ask: askFins, asked: finsAsked > 0 })
+              if (a.fins && (fins > 0 || finsAsked > 0)) record({ fins: { turn: usage.turns, fins, asked: askFins, round: finsAsked } })
             }
           }
-          const note = verdictNote(out.target, { anglesOff }) + angled
+          const note = verdictNote(out.target, { anglesOff, fins: finsOpen }) + angled
           if (note) out.content += hide(note)
           // Met again by a later review: the turn of the first stands, the numbers are the latest. Not met for the app
-          // while its angle check has a correction asked: the model works on, and nothing ends the run under it.
-          if (out.target.met === true && !anglesOff) met = { turn: met?.turn ?? usage.turns, withinT: Number(out.target.got), T: Number(out.target.tolerance), nudged: met?.nudged ?? false }
+          // while its angle check has a correction asked, or its fin check a fin: the model works on, and nothing ends
+          // the run under it.
+          if (out.target.met === true && !anglesOff && !finsOpen) met = { turn: met?.turn ?? usage.turns, withinT: Number(out.target.got), T: Number(out.target.tolerance), nudged: met?.nudged ?? false }
           else {
             met = null
             if (note) verdictTold = true

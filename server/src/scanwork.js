@@ -153,6 +153,14 @@ export const deviationSampleApart = (file, max, { signal } = {}) => once('deviat
 export const angleCheckApart = (file, elements, opts, { signal } = {}) => once('angleCheck', { file, elements, opts }, { signal })
 
 /**
+ * The fin check (fins.js finsOf) off the service's thread: the part's own
+ * mesh (stl, as the engine exports it) read for thin patches, against the
+ * part-side deviation readings in file (null: none to ask). null where
+ * either cannot be read.
+ */
+export const finsApart = (stl, file, opts, { signal } = {}) => once('fins', { stl, file, opts }, { signal })
+
+/**
  * The points of the scan just opened (ply, as the engine wrote it) worked over for marking (marks.js): kept for the
  * page, and those the marks leave out found: { count, vertices (by number) or null for none }.
  */
@@ -278,6 +286,14 @@ const WORK = {
       }
     }
     return angleCheck(elements, readings, { ...rest, scan })
+  },
+  async fins(st, { stl, file, opts }) {
+    const [{ finsOf }, { stlCorners }, { readDeviationPly }, fs] = await Promise.all([import('./fins.js'), import('./verify.js'), import('./deviation.js'), import('node:fs')])
+    try {
+      return finsOf(stlCorners(fs.readFileSync(stl)), file ? readDeviationPly(file) : null, opts ?? {})
+    } catch {
+      return null
+    }
   },
   async markPoints(st, { ply, dir, scan, mmPer, stretch }) {
     const [{ readCloudPly }, { MARK_POINTS, markedOf, writeMarkPoints }, path] = await Promise.all([import('./scancheck.js'), import('./marks.js'), import('node:path')])

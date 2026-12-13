@@ -52,9 +52,9 @@ Priorities: **P1** first, **P2** soon, **P3** when the clock says it pays.
   Linux, Metal on a Mac).
 - **run · What is here to try it on.** This computer: one NVIDIA card (RTX
   5070 Ti) and a Ryzen 7 5700X3D, which has no graphics of its own. The Steam
-  Deck: AMD, on Linux. The user's laptop: Intel Iris Xe, built in (told 13
-  December; its system, and whether it has a second card, not yet known). No
-  AMD card on Windows.
+  Deck: AMD, on Linux. The user's laptop: Windows, Intel Iris Xe built in and
+  no second card (told 13 December). No AMD card on Windows, and no computer
+  with two cards (GP21).
 - **read · `hardware.js` leaves Intel cards out** when it picks the card for
   a local model (`usable`): right for models, wrong for the engine. What the
   engine draws with is asked of the browser itself (GP4), not read from there.
@@ -130,8 +130,9 @@ Small, in the app only, and it turns on what the engine already has.
   | NVIDIA, a card of its own | Windows | this computer |
   | AMD, built in | Linux | the Steam Deck |
   | AMD, a card of its own | Windows | to find |
-  | Intel, built in (Iris Xe) | the laptop's | the user's laptop |
+  | Intel, built in (Iris Xe) | Windows | the user's laptop |
   | Intel Arc | Windows | to find, if one can be |
+  | two cards (GP21) | Windows | to find |
   | any | Edge in place of Chrome | this computer |
   | none | a virtual machine | falls back (GP4) |
 

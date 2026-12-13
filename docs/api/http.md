@@ -195,6 +195,13 @@ sandboxed, pictures and PDFs as they are. `?download` adds
 Every file in `out/`, as one zip named after the part, streamed as it is made.
 `404` when it has none yet.
 
+### `GET /api/jobs/{id}/record`
+
+The record behind the part's reports, and what has changed behind them
+since: `{ record, file, changed: [{ kind, words }] }`. `changed` lists the
+scan files, calibrations and app version that are no longer the ones the
+record names. `{ record: null, changed: [] }` for a part with no record.
+
 ### `POST /api/parts/csv` and `POST /api/parts/steps`
 
 Several parts at once: `{ ids: [...] }`. `csv` answers a CSV of their results
@@ -819,6 +826,12 @@ sets); `GET` it back (`404` when there is none); `DELETE` it.
 The scans already in an inbox folder, asked before it is switched on or moved
 (each would be a run): `{ folder, scans }`. `?folder=` for that folder,
 `?default` for the default inbox; neither, the one set.
+
+### `GET /api/watched/waiting`
+
+The scans in a watched folder not yet taken, asked before it is switched on
+or moved (each would be cleaned at once): `{ folder, scans }`, `scans` a
+count. `?folder=` for that folder; none, the one set (`0` when none is set).
 
 ## AI models
 

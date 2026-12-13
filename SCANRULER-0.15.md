@@ -122,6 +122,11 @@ Cleared, with no change needed:
   lists the regions that fell short, each at its tolerance. **Done when:**
   one real-model run on the lock part with a region at its own tolerance, and
   the report shows it. Costs a run.
+  **Built 13 Dec (f367db9):** (1) the brief's step 3; (2) `ownregions.js`
+  `partBetter`, used by `keepBest` and `keepBestOfRun` (the last part read
+  by a review with a 30 s volume compare); (3) the report's rows, one a
+  region, the short ones in bold, in all ten languages. Left: the real-model
+  run on the lock part (with SR13).
 - [ ] **SR7 · P3 · read · A hexagon is built as a round, or passed over.**
   `element_fit` now refuses a hexagon as *not round: 6 flats round the axis*,
   with its size across flats, its corners and its axis

@@ -88,6 +88,13 @@ export function tallOf(area, off, radius, slack = 0) {
   return area / ((lo + hi) * radius)
 }
 
+/**
+ * A cone this near a cylinder is a round wall with a draft on it, and read
+ * as one, degrees of half-angle: what a draft leans a wall by. A bevel round
+ * a boss or a countersink is a cone too, and no wall.
+ */
+export const WALL_CONE_DEG = 5
+
 /** How near its outline a reading off a face still counts as the face's, mm: its edges' own, which lie on the line. */
 const ON_EDGE = 0.05
 /** The straight steps a round edge is followed in, a whole turn. */
@@ -165,7 +172,10 @@ export function outlineOf(edges) {
  * them, or all of them as one where they lie round it together (a bore in
  * two halves, a boss in rings). Where the body's edges are listed too
  * (edgeList), each carries outline, its faces' own (outlineOf): the
- * readings on it are those within it (measureElements).
+ * readings on it are those within it (measureElements). A round wall with
+ * a draft on it — a cone within WALL_CONE_DEG of a cylinder, its two rims
+ * among the edges — is an axis too: radius at its middle, slope the radius
+ * gained per mm along the axis, side unknown (the answer does not say).
  */
 export function elementsOf(bodies, { minArea = MIN_AREA } = {}) {
   const planes = []
@@ -195,7 +205,7 @@ export function elementsOf(bodies, { minArea = MIN_AREA } = {}) {
         else planes.push({ kind: 'plane', dir: n, point: f.centroid, area: f.area, largest: f.area, at: f.centroid, faces: [ref], features: feature ? [feature] : [], outline })
       } else if (f.kind === 'cylinder' && Array.isArray(f.axis) && Array.isArray(f.center) && f.radius > 0) {
         const a = unit(f.axis)
-        let g = axes.find((p) => Math.abs(dot(p.dir, a)) > 1 - 1e-9 && lineDistance(p.point, p.dir, f.center) < 1e-3 && Math.abs(p.radius - f.radius) < 1e-3)
+        let g = axes.find((p) => !p.slope && Math.abs(dot(p.dir, a)) > 1 - 1e-9 && lineDistance(p.point, p.dir, f.center) < 1e-3 && Math.abs(p.radius - f.radius) < 1e-3)
         if (g) into(g)
         else axes.push((g = { kind: 'axis', dir: a, point: f.center, radius: f.radius, side: f.side ?? null, area: f.area, largest: f.area, at: f.centroid ?? f.center, faces: [ref], features: feature ? [feature] : [], tall: 0, moment: [0, 0, 0], outline }))
         // How far it runs along its axis: this face's own, and the faces' together by their common middle.
@@ -204,6 +214,21 @@ export function elementsOf(bodies, { minArea = MIN_AREA } = {}) {
         // The answer's figures hold six digits: two of them go into each distance.
         const slack = 2e-5 * Math.max(g.radius, ...c.map(Math.abs), ...g.point.map(Math.abs))
         g.tall = Math.max(g.tall, tallOf(f.area, lineDistance(g.point, g.dir, c), g.radius, slack), tallOf(g.area, lineDistance(g.point, g.dir, scale(g.moment, 1 / g.area)), g.radius, slack))
+      } else if (f.kind === 'cone' && Array.isArray(f.axis) && Array.isArray(f.center) && Array.isArray(f.centroid) && outline) {
+        const a = unit(f.axis)
+        // Its rims: the circles round its axis among its edges, each at its place along it.
+        const rims = border
+          .get(f.index)
+          .filter((x) => x.kind === 'circle' && x.radius > 0 && Array.isArray(x.axis) && Math.abs(dot(unit(x.axis), a)) > 1 - 1e-9 && Math.abs(lineDistance(f.center, a, x.ends[0]) - x.radius) < 1e-3)
+          .map((x) => ({ t: dot(sub(x.ends[0], f.center), a), r: x.radius }))
+          .sort((x, y) => x.t - y.t)
+        const [lo, hi] = [rims[0], rims.at(-1)]
+        if (!lo || !(hi.t - lo.t > 1e-6)) continue
+        const slope = (hi.r - lo.r) / (hi.t - lo.t)
+        if (Math.atan(Math.abs(slope)) * DEG > WALL_CONE_DEG) continue
+        // Counted from the axis's point level with the face's middle, where its radius is the wall's.
+        const tm = dot(sub(f.centroid, f.center), a)
+        axes.push({ kind: 'axis', dir: a, point: add(f.center, scale(a, tm)), radius: lo.r + slope * (tm - lo.t), slope, side: null, area: f.area, largest: f.area, at: f.centroid, faces: [ref], features: feature ? [feature] : [], tall: hi.t - lo.t, moment: [0, 0, 0], outline })
       }
     }
   }
@@ -637,6 +662,8 @@ export function measureElements(elements, readings, { T = 0.1, limit = ANGLE_LIM
       const ax = e.dir
       const [e1, e2] = basisOf(ax)
       const R = e.radius
+      // A wall with a draft on it: its radius grows by this along the axis.
+      const grow = e.slope ?? 0
       // Outward from the axis on a boss, into it on a bore: the scan's distance from the axis grows by −d on a boss, d in a bore.
       const way = e.side === 'bore' ? 1 : -1
       const [ox, oy, oz] = e.point
@@ -649,7 +676,7 @@ export function measureElements(elements, readings, { T = 0.1, limit = ANGLE_LIM
         const t = dot(w, ax)
         const r = sub(w, scale(ax, t))
         const rl = len(r)
-        if (Math.abs(rl - R) > ON_CYLINDER) continue
+        if (Math.abs(rl - R - grow * t) > ON_CYLINDER) continue
         if (own && !own(Math.atan2(dot(r, e2), dot(r, e1)), t)) continue
         near++
         const d = V[i]
@@ -672,8 +699,12 @@ export function measureElements(elements, readings, { T = 0.1, limit = ANGLE_LIM
       // the scan leaned 0.8°, the lock-side scale of 11 Dec).
       let lean = 0
       let at = null
+      // The least and the most the scan leans along the arc, signed: midway between them is the draft that leaves least.
+      let [least, most] = [Infinity, -Infinity]
       for (const row of rows) {
-        const l = Math.abs(c3 * row[1] + c4 * row[2])
+        const signed = c3 * row[1] + c4 * row[2]
+        ;[least, most] = [Math.min(least, signed), Math.max(most, signed)]
+        const l = Math.abs(signed)
         if (l > lean) [lean, at] = [l, row]
       }
       const tilt = Math.atan(lean) * DEG
@@ -684,9 +715,16 @@ export function measureElements(elements, readings, { T = 0.1, limit = ANGLE_LIM
       const mc = rows.reduce((n, row) => n + row[1], 0) / rows.length
       const ms = rows.reduce((n, row) => n + row[2], 0) / rows.length
       const spread = Math.hypot(mc, ms)
+      let wall = null
       if (spread > SHORT_ARC) {
         const along = (c3 * mc + c4 * ms) / spread
         ;[a3, a4] = [(along * mc) / spread, (along * ms) / spread]
+        // A wall, then, with a face's own way to look: out of the part at its middle — away from the axis on a boss,
+        // toward it in a bore — on the part, and on the scan, whose radius gains more per mm of the axis: midway
+        // between the least and the most along the arc, the lean one draft answers best.
+        const out = add(scale(e1, mc / spread), scale(e2, ms / spread))
+        const sign = e.side === 'bore' ? -1 : 1
+        if (e.side) wall = { dir: unit(scale(sub(out, scale(ax, grow)), sign)), scanDir: unit(scale(sub(out, scale(ax, grow + (least + most) / 2)), sign)) }
       }
       if (!(se <= MAX_SE_DEG)) {
         e.unread = 'too short or too little of its round scanned to read its axis'
@@ -696,7 +734,7 @@ export function measureElements(elements, readings, { T = 0.1, limit = ANGLE_LIM
         e.unread = `the scan round it is not round (rms ${fit.s.toFixed(2)} mm off a cylinder): no axis to read — the deviation shows where it differs`
         continue
       }
-      e.scan = { readings: fit.n, tiltDeg: tilt, seDeg: se, rms: fit.s, dir: unit(add(ax, add(scale(e1, a3), scale(e2, a4)))) }
+      e.scan = { readings: fit.n, tiltDeg: tilt, seDeg: se, rms: fit.s, dir: unit(add(ax, add(scale(e1, a3), scale(e2, a4)))), ...(wall ? { wall } : {}) }
     }
   }
   return elements
@@ -931,9 +969,16 @@ export function angleCheck(elements, readings, { T = 0.1, limit = ANGLE_LIMIT_DE
     at: e.at.map((x) => r3(x, 2)),
     dir: e.dir.map((x) => r3(x, 5)),
     ...(e.radius ? { diameter: r3(2 * e.radius, 3) } : {}),
+    // A wall with a draft on it (a cone near a cylinder): the draft.
+    ...(e.slope ? { draftDeg: r3(Math.atan(e.slope) * DEG, 2) } : {}),
     ...(e.scan ? { readings: e.scan.readings, tiltDeg: r3(e.scan.tiltDeg), seDeg: r3(e.scan.seDeg), rms: r3(e.scan.rms, 4), scanDir: e.scan.dir.map((x) => r3(x, 5)) } : { unread: e.unread ?? 'no scan readings' }),
     // Which way a plane's scan stands off it (leanOf), where it is off.
     ...(e.scan && e.kind === 'plane' && e.verdict === 'off' ? (({ axis, leanDeg, turnDeg }) => ({ lean: { axis, deg: r3(leanDeg, 2) }, turnDeg: r3(turnDeg, 2) }))(leanOf(e.dir, e.scan.dir)) : {}),
+    // Which way a round wall's scan leans off it — a short arc of a round along one of the part's axes, read as the
+    // flat wall it nearly is: what a draft on it takes.
+    ...(e.scan?.wall && e.verdict === 'off' && e.dir.some((x) => Math.abs(x) > 1 - 1e-9)
+      ? { lean: { axis: 'XYZ'[e.dir.findIndex((x) => Math.abs(x) > 1 - 1e-9)], deg: r3(leanOf(e.scan.wall.dir, e.scan.wall.scanDir, e.dir.findIndex((x) => Math.abs(x) > 1 - 1e-9)).leanDeg, 2) }, wall: e.scan.wall.dir.map((x) => r3(x, 5) || 0) }
+      : {}),
     // A flat true to the scan with one strip along an edge off it (stripOf): toward — the part's axis the strip lies along the face to, signed.
     ...(e.scan?.strip && e.verdict === 'off'
       ? (({ dir, at, widthMm, flatMm, offMm, tiltDeg }) => {

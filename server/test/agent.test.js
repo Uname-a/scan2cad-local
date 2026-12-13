@@ -858,6 +858,11 @@ test("the app's angle check in words for the model: walls leaning alike as one c
   assert.match(tied, /\(its line in the sketch: piece 1 of Upper bevel cutter profile, tangent to the piece beside it, which turns with it\)/)
   assert.doesNotMatch(tied, /P33: reverse_sketch_edit/)
   // Asked while the part is still being built: now, and when the app looks again.
+  // A round wall that leans: which way, and that its draft takes the angle as a number; one already drafted, its draft.
+  const rim = { id: 'A1', kind: 'axis', features: ['Plate blank'], faceList: [{ body: 'Solid 1', index: 60 }], area: 94, at: [42.17, 14.9, 1.2], dir: [0, 0, 1], diameter: 595.77, tiltDeg: 0.617, scanDir: [0, -0.0063, 0.99998], lean: { axis: 'Z', deg: 0.33 }, wall: [0.012, 0.9999, 0], verdict: 'off' }
+  const leaning = anglesNote({ ...anglesOff(), elements: [rim, { ...rim, id: 'A2', lean: undefined, wall: undefined, draftDeg: -0.8 }] }, { round: 1 })
+  assert.match(leaning, /- axis A1 \(Plate blank\) Ø595\.77, face 60, at 42\.2, 14\.9, 1\.2: 0\.62° — at its most; along the whole of it the scan's wall looks 0\.33° more toward \+Z than yours \(a lean of a round wall: a draft on it takes the angle as a number, angleDeg: 0\.33 — "fit" reads flat faces only — and a wall that runs tangent into the rounds beside it takes none alone\)/)
+  assert.match(leaning, /- axis A2 \(Plate blank\) Ø595\.77, face 60, at 42\.2, 14\.9, 1\.2: 0\.62° — the scan's round there leans 0\.62° from its axis \(a round wall with a draft of -0\.8°: the draft's angle is what to set\)/)
   assert.match(anglesNote(anglesOff(), { round: 1, met: false }), /Now is the cheapest time — what you build next stands on these faces\. The app checks again at the review whose verdict is met\./)
   assert.match(note, /- plane P7 \(Tip recess\) square to plane P9 \(Scale blank\): 1\.25° off on the part, 0\.11° on the scan/)
   assert.match(note, /Then one reverse_body_review: the app checks again \(2 rounds more\)/)

@@ -879,7 +879,10 @@ export function anglesNote(a, { round = 1, rounds = ANGLE_ROUNDS, ask = true, as
   if (!ask) return `\n\nThe app's angle check: ${counts}, by more than ${lim} (${off.slice(0, ANGLE_FACES).map((e) => `${e.id} ${d2(e.tiltDeg)}°`).join(', ')}${off.length > ANGLE_FACES ? ', …' : ''}). ${worse ? `${worseWords} Of the rest it asks no more` : 'It asks no more'}: leave them, and name them in finish's summary — the app's report will say "target reached" for them, not "done".`
   const sign = (x) => (x < 0 ? '−' : '+')
   const how = (e) => {
-    if (e.kind !== 'plane') return `the scan's round there leans ${d2(e.tiltDeg)}° from its axis`
+    // A round wall with a lean one draft answers (angles.js: a short arc of a large round, read as the wall it is).
+    if (e.kind !== 'plane' && e.lean && Math.abs(e.lean.deg) >= 0.1)
+      return `at its most; along the whole of it the scan's wall looks ${d2(Math.abs(e.lean.deg))}° more toward ${sign(e.lean.deg)}${e.lean.axis} than yours (a lean of a round wall: a draft on it takes the angle as a number, angleDeg: ${e.lean.deg} — "fit" reads flat faces only — and a wall that runs tangent into the rounds beside it takes none alone)`
+    if (e.kind !== 'plane') return `the scan's round there leans ${d2(e.tiltDeg)}° from its axis${e.draftDeg !== undefined ? ` (a round wall with a draft of ${e.draftDeg}°: the draft's angle is what to set)` : ''}`
     const parts = []
     if (e.lean && Math.abs(e.lean.deg) >= 0.1) parts.push(`the scan's face looks ${d2(Math.abs(e.lean.deg))}° more toward ${sign(e.lean.deg)}${e.lean.axis} than yours (a lean)`)
     // Its line, where the app found it (pipeline.js linesUnder): the piece, and what holds its direction.

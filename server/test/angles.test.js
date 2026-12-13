@@ -660,3 +660,62 @@ test('a round face is read by its own readings: the walls it runs into, and its 
   assert.equal(r.readings, inside.length)
   assert.ok(Math.abs(r.tiltDeg - 0.3) < 0.02, `read ${r.tiltDeg}°`)
 })
+
+/** A wall — an arc of a round along Z about c, R at its middle height, its radius gaining k per mm — against a scan's gaining ks. */
+function wallSamples({ c, R, k = 0, ks, t0, t1, from, to, bore = false, nt = 16, na = 40 }) {
+  const out = []
+  for (let i = 0; i < nt; i++) {
+    const t = t0 + ((i + 0.5) / nt) * (t1 - t0)
+    for (let j = 0; j < na; j++) {
+      const th = (from + ((j + 0.5) / na) * (to - from)) * RAD
+      const r = R + k * t
+      // The part stands outside the scan where its radius is the larger on a boss, the smaller in a bore.
+      out.push({ p: [c[0] - r * Math.sin(th), c[1] + r * Math.cos(th), c[2] + t], value: (bore ? -1 : 1) * (k - ks) * t })
+    }
+  }
+  return out
+}
+
+test('a round wall that leans: which way its scan looks, as a flat wall is said; leaned by a draft it is a cone, read as the wall it is', () => {
+  // An R 100 wall over ±11.5° about +Y, 5 mm tall (tried in the engine, 12 Dec): the scan's radius shrinks going up,
+  // 0.8° — on a boss the scan's face looks toward +Z, in a bore toward −Z.
+  const c = [0, -98, 2.5]
+  const ks = -Math.tan(0.8 * RAD)
+  const at = (deg, t, r = 100) => [c[0] - r * Math.sin(deg * RAD), c[1] + r * Math.cos(deg * RAD), c[2] + t]
+  const rim = (t, r = 100, faces = [0, 1]) => ({ kind: 'circle', mid: at(0, t, r), ends: [at(-11.5, t, r), at(11.5, t, r)], axis: [0, 0, 1], radius: r, faces })
+  const upright = (deg, r0 = 100, r1 = 100) => ({ kind: 'line', mid: at(deg, 0, (r0 + r1) / 2), ends: [at(deg, -2.5, r0), at(deg, 2.5, r1)], faces: [0, 3] })
+  const cyl = (side) => ({ name: 'Solid 1', faceList: [face(0, 'cylinder', 200.7, at(0, 0, 99.9), [0, 0, 1], { center: c, radius: 100, side })], edgeList: [rim(-2.5), rim(2.5, 100, [0, 2]), upright(-11.5), upright(11.5)] })
+  const boss = angleCheck(elementsOf([cyl('boss')]), readingsOf(wallSamples({ c, R: 100, ks, t0: -2.5, t1: 2.5, from: -11.5, to: 11.5 })), { T: 0.1 }).elements[0]
+  assert.equal(boss.verdict, 'off')
+  assert.ok(Math.abs(boss.tiltDeg - 0.8) < 0.01, `read ${boss.tiltDeg}°`)
+  assert.deepEqual([boss.lean, boss.wall], [{ axis: 'Z', deg: 0.8 }, [0, 1, 0]])
+  const bore = angleCheck(elementsOf([cyl('bore')]), readingsOf(wallSamples({ c, R: 100, ks, t0: -2.5, t1: 2.5, from: -11.5, to: 11.5, bore: true })), { T: 0.1 }).elements[0]
+  assert.deepEqual([bore.lean, bore.wall], [{ axis: 'Z', deg: -0.8 }, [0, -1, 0]])
+  // A wall the scan leans one way at one end and the other at the other: off, and midway between them no lean.
+  const twist = wallSamples({ c, R: 100, ks: 0, t0: -2.5, t1: 2.5, from: -11.5, to: 11.5 }).map((s) => ({ ...s, value: -Math.tan(0.8 * RAD) * (s.p[0] / 20) * (s.p[2] - 2.5) }))
+  const twisted = angleCheck(elementsOf([cyl('boss')]), readingsOf(twist), { T: 0.1 }).elements[0]
+  assert.equal(twisted.verdict, 'off')
+  assert.ok(Math.abs(twisted.lean.deg) < 0.05, `lean ${twisted.lean.deg}°`)
+  // Within the limit nothing is said of its lean; a whole round has an axis's tilt, no wall's lean.
+  const near = angleCheck(elementsOf([cyl('boss')]), readingsOf(wallSamples({ c, R: 100, ks: -Math.tan(0.3 * RAD), t0: -2.5, t1: 2.5, from: -11.5, to: 11.5 })), { T: 0.1 }).elements[0]
+  assert.deepEqual([near.verdict, near.lean, near.wall], ['ok', undefined, undefined])
+  // Leaned 0.8° by a draft about its middle the wall is a cone, its rims 99.965 and 100.035 from the axis: an axis
+  // still, with its draft, read against the scan as the wall it is — true to it now.
+  const k = ks
+  const cone = { name: 'Solid 1', faceList: [{ index: 0, kind: 'cone', area: 200.7, centroid: at(0, 0, 99.9), axis: [0, 0, 1], center: c, madeBy: { name: 'Draft 2' } }], edgeList: [rim(-2.5, 100 - 2.5 * k), rim(2.5, 100 + 2.5 * k, [0, 2]), upright(-11.5, 100 - 2.5 * k, 100 + 2.5 * k), upright(11.5, 100 - 2.5 * k, 100 + 2.5 * k)] }
+  const [el] = elementsOf([cone])
+  assert.deepEqual([el.kind, el.side, el.tall], ['axis', null, 5])
+  assert.ok(Math.abs(el.slope - k) < 1e-9 && Math.abs(el.radius - 100) < 1e-6, `${el.slope} ${el.radius}`)
+  const leaned = angleCheck([el], readingsOf(wallSamples({ c, R: 100, k, ks, t0: -2.5, t1: 2.5, from: -11.5, to: 11.5 })), { T: 0.1 }).elements[0]
+  assert.deepEqual([leaned.verdict, leaned.draftDeg, leaned.readings], ['ok', -0.8, 640])
+  assert.ok(leaned.tiltDeg < 0.01, `read ${leaned.tiltDeg}°`)
+  // Against a scan that stands upright the same cone is 0.8° off: a draft the scan does not have.
+  const upr = angleCheck(elementsOf([cone]), readingsOf(wallSamples({ c, R: 100, k, ks: 0, t0: -2.5, t1: 2.5, from: -11.5, to: 11.5 })), { T: 0.1 }).elements[0]
+  assert.ok(upr.verdict === 'off' && Math.abs(upr.tiltDeg - 0.8) < 0.01, `read ${upr.tiltDeg}°`)
+  // A bevel round a boss is a cone too, and no wall; nor is a cone with one rim, or one listed without its edges.
+  const bevelK = -1
+  const bevel = { ...cone, edgeList: [rim(-2.5, 100 - 2.5 * bevelK), rim(2.5, 100 + 2.5 * bevelK, [0, 2]), upright(-11.5, 100 - 2.5 * bevelK, 100 + 2.5 * bevelK), upright(11.5, 100 - 2.5 * bevelK, 100 + 2.5 * bevelK)] }
+  assert.deepEqual(elementsOf([bevel]), [])
+  assert.deepEqual(elementsOf([{ ...cone, edgeList: cone.edgeList.slice(1) }]), [])
+  assert.deepEqual(elementsOf([{ name: 'Solid 1', faceList: cone.faceList }]), [])
+})

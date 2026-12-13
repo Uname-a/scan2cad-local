@@ -2090,6 +2090,8 @@ const MEND_STEP_MS = 3 * 60 * 1000
 const MEND_UNDER = 0.02
 /** The most of the scan's share within T a mended wall may cost, percentage points: a rounding step. */
 export const MEND_LOSS = 0.2
+/** A round wall is leaned only where the scan leans this much of one draft, degrees: under it, it is a twist no draft answers. */
+const MEND_ROUND_MIN = 0.1
 
 /**
  * The part's leaning walls leaned to the scan, after the model: each flat
@@ -2110,7 +2112,13 @@ export const MEND_LOSS = 0.2
  * second only after the outline's extrude. A flat of a curve the sketch
  * draws as a row of short lines is left alone: what reads as its lean is
  * the curve (the run of 12 Dec: an end wall read 0.84° where the mesh's
- * facets lean 0.00°).
+ * facets lean 0.00°). A round wall that leans — a short arc of a large
+ * round — takes a draft the same way, by the lean the check read (the
+ * engine fits a draft on flat faces only), and is read after as the cone it
+ * has become; the kernel leans none that runs tangent into the faces
+ * beside it (the lock-side scale's rear rim of 12 Dec, R 298 between two
+ * rounds: refused alone, with its neighbours and with the whole chain), and
+ * that one is left as built.
  * Returns { mended: [{ id, feature, at, wasDeg, angleDeg, way }], left,
  * before, seconds } or null where nothing was off or nothing could be read.
  * read: the angle check as anglesMidRun makes it (for a test).
@@ -2143,7 +2151,8 @@ export async function mendAngles({ dir, T, call, log = () => {}, read = () => an
   // true. A pair with a wall still wrong is that wall's, but it counts: a wall leaned to the scan beside one 3.9°
   // off that takes no draft traded one face for three pairs (the run of 12 Dec), and the report's count rose.
   const better = (x, y, e) => {
-    const w = (y.elements ?? []).find((f) => f.kind === 'plane' && Math.hypot(f.at[0] - e.at[0], f.at[1] - e.at[1], f.at[2] - e.at[2]) < 0.5)
+    // A round wall leaned is a cone, which the check reads as the wall it is (angles.js WALL_CONE_DEG).
+    const w = (y.elements ?? []).find((f) => f.kind === e.kind && Math.hypot(f.at[0] - e.at[0], f.at[1] - e.at[1], f.at[2] - e.at[2]) < 0.5)
     if (w?.verdict !== 'ok' || facesOff(y) >= facesOff(x) || y.off > x.off) return false
     const off = new Set(y.elements.filter((f) => f.verdict === 'off').map((f) => f.id))
     return !(y.pairList ?? []).some((p) => p.verdict === 'off' && (p.a?.id === w.id || p.b?.id === w.id) && !off.has(p.a?.id) && !off.has(p.b?.id))
@@ -2162,10 +2171,16 @@ export async function mendAngles({ dir, T, call, log = () => {}, read = () => an
     // from a line drawn level where the scan's ran on 3.5° turned stood 1.1° off, and no draft brought it in.
     const turns = (x) => Boolean(x.line?.edit) && x.line.tiltDeg > Math.abs(x.lean?.deg ?? 0)
     const leans = (x) => x.lean && Math.abs(x.lean.deg) > (x.line ? x.line.tiltDeg : Math.abs(x.turnDeg ?? 0))
-    const e = a.elements.find((x) => x.verdict === 'off' && x.kind === 'plane' && !x.row && !x.strip && (leans(x) || turns(x)) && x.faceList?.length === 1 && !tried.has(key(x)))
+    // A round wall — a short arc of a large round, along one of the part's axes — leans as a flat one does, and takes
+    // a draft: where one draft answers it, the scan leaning much the same all along the arc (the lean is midway
+    // between the least and the most along it, and what is left after is the wall's tilt less that). One that
+    // already has a draft is left: its lean is the draft's to set right.
+    const rounds = (x) => x.kind === 'axis' && Array.isArray(x.wall) && x.lean && x.draftDeg === undefined && Math.abs(x.lean.deg) >= MEND_ROUND_MIN && x.tiltDeg - Math.abs(x.lean.deg) <= ANGLE_LIMIT_DEG
+    const e = a.elements.find((x) => x.verdict === 'off' && (rounds(x) || (x.kind === 'plane' && !x.row && !x.strip && (leans(x) || turns(x)))) && x.faceList?.length === 1 && !tried.has(key(x)))
     if (!e) break
     tried.add(key(e))
-    const byLine = turns(e)
+    const round = e.kind === 'axis'
+    const byLine = !round && turns(e)
     const k = 'XYZ'.indexOf(e.lean.axis)
     // The plane the wall turns about: through its middle, so nothing but its angle moves — a hair under it, for the
     // kernel leans a face by the side of the plane its middle lies on, and one lying in the plane went either way (a
@@ -2177,10 +2192,11 @@ export async function mendAngles({ dir, T, call, log = () => {}, read = () => an
       const mark = (await quiet('history_checkpoint', {}))?.json?.checkpoint
       if (mark === undefined) return done()
       // As the last feature the face is picked by its number; inserted, as the plane whose middle lies nearest where it is now.
-      const faces = way === 'end' ? [e.faceList[0].index] : [{ near: { at: e.at, radius: Math.max(3, Math.sqrt(e.area ?? 0)) }, kind: 'plane' }]
+      const faces = way === 'end' ? [e.faceList[0].index] : [{ near: { at: e.at, radius: Math.max(3, Math.sqrt(e.area ?? 0)) }, kind: round ? 'cylinder' : 'plane' }]
       const add = (angleDeg) => quiet('reverse_feature_add', { feature: { kind: 'draft', body: e.faceList[0].body, neutral, faces, angleDeg }, ...(way === 'after' ? { after: e.features[0] } : {}), detail: 'none' }, { timeoutMs: MEND_STEP_MS })
       // The line turned about the point under the face's middle, the relations that held its direction taken out with it.
-      let r = byLine ? await quiet('reverse_sketch_edit', { ...e.line.edit, detail: 'brief' }, { timeoutMs: MEND_STEP_MS }) : await add('fit')
+      // A round wall by the lean the check read: the engine's own fit reads flat faces only.
+      let r = byLine ? await quiet('reverse_sketch_edit', { ...e.line.edit, detail: 'brief' }, { timeoutMs: MEND_STEP_MS }) : await add(round ? e.lean.deg : 'fit')
       // Too little scan inside the face's outline for the engine's own fit: the lean the check read.
       if (!byLine && r?.refused && /cannot be fitted/i.test(r.refused)) r = await add(e.lean.deg)
       let after = null

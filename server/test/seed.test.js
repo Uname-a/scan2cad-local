@@ -590,3 +590,55 @@ test('a face turned against the scan is mended by its line in the sketch: found 
   const left = await mendAngles({ dir: '.', T: 0.1, call: none.call, read: async () => check([{ ...bound }]) })
   assert.deepEqual({ mended: left.mended, left: left.left, edits: none.s.calls.filter(([t]) => t === 'reverse_sketch_edit').length }, { mended: [], left: 1, edits: 0 })
 })
+
+test('a round wall that leans takes a draft by the lean the check read, and is read after as the cone it has become; refused, a twist or still off, it is left as built', async () => {
+  const { mendAngles } = await import('../src/pipeline.js')
+  // A plate whose long side is an R 100 arc between two corners, the scan's leaned 0.8° (tried in the engine, 12 Dec).
+  const wall = (more = {}) => ({ id: 'A1', kind: 'axis', features: ['Plate'], faceList: [{ body: 'Part', index: 2 }], area: 201.4, at: [0, 1.35, 2.5], dir: [0, 0, 1], diameter: 200.04, tiltDeg: 0.802, scanDir: [0, -0.01399, 0.9999], lean: { axis: 'Z', deg: 0.79 }, wall: [0, 1, 0], verdict: 'off', ...more })
+  const check = (elements) => ({ limitDeg: 0.5, off: elements.filter((e) => e.verdict === 'off').length, sweeps: [], elements, pairList: [] })
+  const answer = (json) => ({ text: JSON.stringify(json), json, images: [] })
+  const engine = ({ after = { tiltDeg: 0.009, verdict: 'ok' }, refuse = [], first = wall() } = {}) => {
+    const s = { calls: [], leaned: false, restored: 0 }
+    const call = async (tool, args) => {
+      s.calls.push([tool, args])
+      if (tool === 'reverse_body_check') return answer({ bodies: [{ name: 'Part', closed: true, solids: 1, valid: true }] })
+      if (tool === 'reverse_body_compare') return answer({ within: 992, read: 1000, far: { count: 0 } })
+      if (tool === 'history_checkpoint') return answer({ checkpoint: 'cp1' })
+      if (tool === 'history_restore') return ((s.leaned = false), s.restored++, answer({ undone: [] }))
+      if (tool === 'reverse_feature_list') return answer({ features: [] })
+      if (tool === 'reverse_feature_add') {
+        if (refuse.includes(args.after ? 'after' : 'end')) return answer({ id: 9, status: 'failed', failed: [{ id: 9, message: 'The face does not lean at 0.79°' }] })
+        return ((s.leaned = true), answer({ id: 9, status: 'ok', picked: [{ where: true, faces: [7] }] }))
+      }
+      throw new Error(`unexpected ${tool}`)
+    }
+    // Leaned, the wall is a cone: an axis still, with its draft, where it stood.
+    const read = async () => check([s.leaned ? wall({ id: 'A2', features: ['Draft 2'], lean: undefined, wall: undefined, draftDeg: -0.79, ...after }) : first])
+    return { s, call, read }
+  }
+  const drafts = (e) => e.s.calls.filter(([t]) => t === 'reverse_feature_add').map(([, x]) => x)
+  const good = engine()
+  const logs = []
+  const md = await mendAngles({ dir: '.', T: 0.1, call: good.call, read: good.read, log: (l) => logs.push(l) })
+  assert.deepEqual(md.mended, [{ id: 'A1', feature: 'Plate', at: [0, 1.35, 2.5], wasDeg: 0.802, angleDeg: 0.79, way: 'end' }])
+  // By the lean the check read, about a plane a hair under the wall's middle: the engine's fit reads flat faces only.
+  assert.deepEqual(drafts(good), [{ feature: { kind: 'draft', body: 'Part', neutral: { kind: 'world', axis: 'z', offset: 2.48 }, faces: [2], angleDeg: 0.79 }, detail: 'none' }])
+  assert.deepEqual(logs, ['Angle mended: axis A1 (Plate) at 0, 1.4, 2.5 leaned 0.79° to the scan (it stood 0.802° off); every angle within ±0.5° now, 99.2 % within ±0.1 mm'])
+  // Refused as the last feature: right after the feature that made it, picked as the round face there.
+  const later = engine({ refuse: ['end'] })
+  assert.deepEqual((await mendAngles({ dir: '.', T: 0.1, call: later.call, read: later.read })).mended.map((m) => m.way), ['after'])
+  assert.deepEqual(drafts(later)[1], { feature: { kind: 'draft', body: 'Part', neutral: { kind: 'world', axis: 'z', offset: 2.48 }, faces: [{ near: { at: [0, 1.35, 2.5], radius: Math.sqrt(201.4) }, kind: 'cylinder' }], angleDeg: 0.79 }, after: 'Plate', detail: 'none' })
+  // Refused both ways — a wall that runs tangent into the rounds beside it — or still off after: undone, and said.
+  for (const [bad, tries] of [[engine({ refuse: ['end', 'after'] }), 2], [engine({ after: { tiltDeg: 0.7, verdict: 'off' } }), 2]]) {
+    const said = []
+    const r = await mendAngles({ dir: '.', T: 0.1, call: bad.call, read: bad.read, log: (l) => said.push(l) })
+    assert.deepEqual({ mended: r.mended, left: r.left, tries: drafts(bad).length, restored: bad.s.restored }, { mended: [], left: 1, tries, restored: 2 })
+    assert.deepEqual(said, ['Angle mending: axis A1 (Plate) at 0, 1.4, 2.5, 0.802° off, takes no draft that keeps the part and its fit; left as built'])
+  }
+  // No draft is tried on a twist (the scan leans one way at one end and the other at the other), on a wall whose lean
+  // one draft leaves over the limit, on one that has its draft already, or on a whole round, which has no wall's lean.
+  for (const first of [wall({ lean: { axis: 'Z', deg: 0.05 } }), wall({ tiltDeg: 1.6 }), wall({ draftDeg: 0.5 }), wall({ lean: undefined, wall: undefined })]) {
+    const none = engine({ first })
+    assert.deepEqual([(await mendAngles({ dir: '.', T: 0.1, call: none.call, read: none.read })).mended, drafts(none).length], [[], 0])
+  }
+})

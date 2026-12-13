@@ -2056,7 +2056,7 @@ function showMeshPanel() {
   $('#cl-mesh-quality').value = m.quality
   $('#cl-mesh-detail').value = m.detail ?? 'high'
   $('#cl-mesh-size').value = m.size ?? ''
-  $('#cl-mesh-holes').value = m.holes ?? ''
+  $('#cl-mesh-holes-under').value = m.holes ?? ''
   $('#cl-mesh-most').value = m.triangles ?? ''
   $('#cl-mesh-spikes').checked = m.spikes === true
   $('#cl-mesh-even').checked = m.even === true
@@ -2360,7 +2360,7 @@ function makeMesh() {
   const detail = $('#cl-mesh-detail').value
   const size = num('#cl-mesh-size')
   const method = $('#cl-mesh-method').value
-  const holes = method === 'half' ? num('#cl-mesh-holes') : (v.holes ?? null)
+  const holes = method === 'half' ? num('#cl-mesh-holes-under') : (v.holes ?? null)
   const triangles = num('#cl-mesh-most')
   const spikes = $('#cl-mesh-spikes').checked
   const even = $('#cl-mesh-even').checked

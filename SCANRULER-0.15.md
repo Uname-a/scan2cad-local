@@ -204,8 +204,13 @@ Cleared, with no change needed:
   gives up inside the mesh worker; the review holds its volume compare to
   300 s or its `limit` and answers without it past that. On the tray: the
   network with limit 30 ended in 120 s (kernel restart included), the review
-  with limit 60 in 92 s, `volume` null. Merged (banana-scan PR 71) and pinned 13 Dec at d0b9333 (a137340). Left for
-  the app: pass `limit` in `details.js` and `freeform.js` and to
+  with limit 60 in 92 s, `volume` null. Merged (banana-scan PR 71) and pinned 13 Dec at d0b9333 (a137340).
+  **The app passes them, 13 Dec:** freeform bodies (whole, slabs, pieces on a
+  base) and the network 180 s each (`SURFACE_LIMIT_S`, slabs within their
+  12 min), a stopped body taken off (`limitedCall`); the looser-T review's
+  volume compare 30 s; the final review keeps 300 s and logs `volumeWhy`.
+  The open tray's checkpoint: surfaces left off in 564 s, against 1200 s
+  and more. The to-do this closes: pass `limit` in `details.js` and `freeform.js` and to
   the reviews in `pipeline.js`, and take a stopped body off the tree as
   `addEdgeFeature` does.
 - [ ] **SR12 · P3 · to check · New refusals in the built-in route.** A profile

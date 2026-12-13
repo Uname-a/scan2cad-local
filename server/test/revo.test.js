@@ -48,8 +48,9 @@ const ply = (n) => `ply\nformat ascii 1.0\nelement vertex ${n}\nproperty float x
 function project(folder, id, { name = 'Bracket', version = '6.1', clouds = [], meshes = [], preview = true, markers = false, at = Date.now() / 1000, sn = '', lineType = 16 } = {}) {
   const dir = path.join(folder, id)
   fs.mkdirSync(dir, { recursive: true })
+  // A file named the Windows way (Revo Scan writes its projects there) is put where the reader looks for it.
   const write = (rel, text, t) => {
-    const f = path.join(dir, rel)
+    const f = path.join(dir, rel.replace(/\\/g, '/'))
     if (!f.startsWith(dir)) return
     fs.mkdirSync(path.dirname(f), { recursive: true })
     fs.writeFileSync(f, text)
@@ -228,8 +229,11 @@ test('what a scan was made with: read, kept on a job without the serial, and sai
 })
 
 test('the add-on: off by default, nothing shown or taken; on, scans taken with their settings and their scanner\'s calibration', async () => {
-  const folder = defaultProjectsFolder()
-  assert.equal(folder, path.join(root, 'appdata', 'Revopoint', 'RevoScan6', 'Projects'))
+  // Revo Scan's own folder on Windows, where its installer puts it; elsewhere there is none, and the add-on is
+  // pointed at a folder as a person would point it.
+  const own = defaultProjectsFolder()
+  assert.equal(own, process.platform === 'win32' ? path.join(root, 'appdata', 'Revopoint', 'RevoScan6', 'Projects') : null)
+  const folder = own ?? path.join(root, 'revo-projects')
   const dir = project(folder, '20261203120000', { name: 'Cap', clouds: [{ file: 'pointclouds/f.ply', name: 'Fused (0.30mm)', n: 11 }], meshes: [{ file: 'meshs/m.ply', name: 'Mesh' }], markers: true, sn: 'SN-TEST-0001', lineType: 2 })
   const other = project(folder, '20261203130000', { name: 'Other', clouds: [{ file: 'pointclouds/o.ply', name: 'Fused' }], sn: 'SN-TEST-0002' })
   const before = snapshot(dir)
@@ -264,7 +268,7 @@ test('the add-on: off by default, nothing shown or taken; on, scans taken with t
 
   // Switched on, with a calibration new scans take and Fine detail last used with it.
   const cal = { id: 'cal-0a0b0c0d0e', name: 'Metro', created: '2026-12-01T00:00:00.000Z', uniform: { factor: 1.001, u: 0.01 } }
-  r = await call('POST', '/api/settings', { addons: { revopoint: true }, calibration: { use: cal.id, list: [cal] }, cleaning: { lastFor: [{ scanner: 'Metro', preset: 'fine' }] } })
+  r = await call('POST', '/api/settings', { addons: { revopoint: true }, ...(own ? {} : { scanners: { revopoint: { folder } } }), calibration: { use: cal.id, list: [cal] }, cleaning: { lastFor: [{ scanner: 'Metro', preset: 'fine' }] } })
   assert.equal(r.status, 200)
   r = await call('GET', '/api/scanners')
   assert.deepEqual(

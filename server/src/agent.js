@@ -22,6 +22,7 @@ import { overhangWords } from './profile.js'
 import { elementWords, otherWords, pairWords } from './angles.js'
 import { finCauseWords, finWords } from './fins.js'
 import { agentClock } from './runclock.js'
+import { partBetter, partScore } from './ownregions.js'
 
 const IMAGE_CHAR_COST = 6000
 /** The least one tool answer is given when a turn's room is used up: enough for a refusal or a short answer, and the note saying where the rest is. */
@@ -136,7 +137,7 @@ The scan is already open, checked (scan_qa, mesh_inspect), cleaned of specks and
 How to work
 1. ${primed === 'read' ? 'The app\'s guides were read for you at the run\'s start, in your first context (your handover says what you took from them): read a guide\'s section again (guide_read with topic and section) where you need its words, and its named sections when the moment comes; look tools up with banana_tools.' : primed ? 'The app\'s guides, read for you, are in the opening message (guide_read as it answers, with the sections due before the first measurement and the first feature), with bananascan_status and session_state as they answer now, a picture of the scan from six sides where you see pictures, and the input schemas of the tools every run uses: do not read or ask for them again — start with the measurements. Read the guides\' other named sections when the moment comes (guide_read with topic and section), and look up other tools with banana_tools.' : 'First read the app\'s guides — banana { tool: "guide_read", arguments: { topic: ["model", "scan-to-cad"] } } — and read their named sections when the moment comes (guide_read with topic and section).'} They were written for an agent like you; follow them, with the differences below.
 2. Nobody watches live. Where a guide says to ask the person or post in the chat, decide yourself using the guide's stated defaults, record the decision with reverse_note_add (it needs a place: at, a point on the part — the part's middle for a decision about the whole of it), and list it in finish.assumptions. Never wait for an answer. The user's own description of the part, when given, outranks the defaults. Where a decision could fairly go the other way and changes the part — a hole through or blind, a missing side mirrored or left open, a nominal snapped or kept as measured, a round or a sharp edge — also offer it in finish.choices: what you built, the other reading, and the instruction in words that would build the other one, so the person can switch with one click. Up to 6, the ones that matter most.
-3. Gates before the first feature, as the guides say: classify the process and archetype, choose T, write the region inventory, and call reverse_plan_set with archetype, regions and target.
+3. Gates before the first feature, as the guides say: classify the process and archetype, choose T, write the region inventory, and call reverse_plan_set with archetype, regions and target. Where the part's T would hide a region's small features (a nut seat, lugs, clips, a bore's lip), give that region a tolerance of its own, with at as a box round it, and withinT where it is held to another share: reverse_body_review reads it at that T, the verdict holds it there, and the app ranks the parts it keeps by those regions first.
 4. Measure, never guess: every length, radius, angle and position comes from an app answer (fits, sections, reverse_section_fit, scan_heightmap, reverse_body_fillet_read). Coordinates come from answers, never from pictures.
 5. The design loop: build a feature group, tick the plan's regions it built (reverse_plan_tick { region, feature }) and reverse_body_review { tolerance: T } in one batch, then work on its place 1, then review again — until the plan's verdict says met or the budget runs low. Tick as you build, never at the end: a region not ticked keeps the verdict open however good the score. When a review's verdict says met, stop: finish at once, or after one batch of closing checks. A part that meets its target is done — do not refine it further. One thing the score cannot see is checked for you: once it reaches the target the app adds its angle check under your review — faces that lean against the scan by more than ±0.5°, a wall not quite upright, a sweep a little askew. Correct those at the feature that makes them, as it says; then the verdict's "met" is the place to stop.
 6. Missed scan data — predict and correct it instead of copying the defect. Scanners miss what they cannot see: inside holes and deep pockets, undersides and contact faces, black or shiny areas, edges at grazing angles; parts may be broken or cut off. So:
@@ -615,7 +616,7 @@ async function runEngineTool({ engine, job, signal, name, args, fit }) {
     try {
       const r = await engine.call(tool, call.args, { signal })
       const review = tool === 'reverse_body_review' ? r.json : null
-      return { content: r.text || JSON.stringify(r.json), clipAs: tool, images: r.images, ...(Array.isArray(review?.places) ? { places: review.places } : {}), ...(Number.isFinite(review?.score?.withinT) ? { score: { withinT: review.score.withinT, T: review.tolerance ?? null } } : {}), ...(review?.target ? { target: review.target } : {}) }
+      return { content: r.text || JSON.stringify(r.json), clipAs: tool, images: r.images, ...(Array.isArray(review?.places) ? { places: review.places } : {}), ...(partScore(review) ? { score: partScore(review) } : {}), ...(review?.target ? { target: review.target } : {}) }
     } catch (err) {
       // The engine's page lost the session: the run ends, cut short with its checkpoint, not the model left paying
       // for turns against an empty page (AUDIT-2026-11-30 J11).
@@ -641,7 +642,7 @@ async function runEngineTool({ engine, job, signal, name, args, fit }) {
       const r = await engine.call('bananascan_batch', bargs, { signal })
       // A review in the batch: its places kept, as for one called alone.
       const reviewed = (Array.isArray(r.json?.results) ? r.json.results : []).filter((x) => x?.tool === 'reverse_body_review' && x.ok !== false && x.result).at(-1)?.result
-      return { content: r.text || JSON.stringify(r.json), clipAs: 'batch', images: r.images, ...(Array.isArray(reviewed?.places) ? { places: reviewed.places } : {}), ...(Number.isFinite(reviewed?.score?.withinT) ? { score: { withinT: reviewed.score.withinT, T: reviewed.tolerance ?? null } } : {}), ...(reviewed?.target ? { target: reviewed.target } : {}) }
+      return { content: r.text || JSON.stringify(r.json), clipAs: 'batch', images: r.images, ...(Array.isArray(reviewed?.places) ? { places: reviewed.places } : {}), ...(partScore(reviewed) ? { score: partScore(reviewed) } : {}), ...(reviewed?.target ? { target: reviewed.target } : {}) }
     } catch (err) {
       if (err.code === 'cancelled' || err.code === 'page_lost') throw err
       return { content: `Refused (${err.code}): ${err.message}`, isError: true }
@@ -1132,7 +1133,7 @@ export async function runAgent(opts) {
   let anglesBack = false
   // The rows of short lines already said to the model (opts.curves, curvesNote): each once.
   const curvesTold = new Set()
-  // The best closed part a review found so far (keepBest): { withinT, turn, checkpoint, file }, for the pipeline to put
+  // The best closed part a review found so far (keepBest): { withinT, T, regions?, turn, checkpoint, file }, for the pipeline to put
   // back where the run ends on a worse part or none.
   let best = null
   let warnedLow = false
@@ -1271,7 +1272,7 @@ export async function runAgent(opts) {
    * lock-side run of 11 Dec had 90.4 % in a closed solid at turn 53, then opened it building the cove, and the run
    * ended with none: the built-in route's stepped part was exported in its place.
    */
-  async function keepBest({ withinT, T }) {
+  async function keepBest({ withinT, T, regions }) {
     const quiet = (err) => (err.code === 'cancelled' || err.code === 'page_lost' ? Promise.reject(err) : null)
     const check = (await engine.call('reverse_body_check', {}, { signal }).catch(quiet))?.json
     if (!(check?.bodies ?? []).some((b) => b.closed && b.solids >= 1)) return
@@ -1279,8 +1280,8 @@ export async function runAgent(opts) {
     const file = path.join(job.dir, 'best-part.bananascan')
     const saved = Boolean(await engine.call('project_save', { path: file }, { signal }).catch(quiet))
     if (checkpoint === undefined && !saved) return
-    best = { withinT, T, turn: usage.turns, checkpoint, file: saved ? file : null }
-    log(`The best closed part so far kept: ${withinT} % within T at turn ${usage.turns}`)
+    best = { withinT, T, ...(regions ? { regions } : {}), turn: usage.turns, checkpoint, file: saved ? file : null }
+    log(`The best closed part so far kept: ${withinT} % within T${regions ? `, ${regions.met} of ${regions.of} regions at their own T met` : ''} at turn ${usage.turns}`)
   }
 
   /** The tool's answer, whole: the turn's loop cuts it to the room left (clip). clipAs names the file a long one is saved to. */
@@ -1574,8 +1575,8 @@ export async function runAgent(opts) {
             if (note) verdictTold = true
           }
         }
-        // Scores at one tolerance only: the first review's, or the best's.
-        if (!opts.instruction && out.score && (!best || (out.score.T === best.T && out.score.withinT > best.withinT))) await keepBest(out.score)
+        // Scores at one tolerance only: the first review's, or the best's. Ranked by the regions at their own T met first (SR6).
+        if (!opts.instruction && out.score && (!best || (out.score.T === best.T && partBetter(out.score, best)))) await keepBest(out.score)
         room -= out.content.length
         trail.push({ label, isError: Boolean(out.isError) })
         if (label === 'reverse_body_review' && !out.isError) lastReview = out.content

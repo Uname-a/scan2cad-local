@@ -106,6 +106,11 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
   // So too when the model's part fitted less well than the built-in one it started from, which is kept (keepBetterOfSeed).
   const madeByRoute = r.route === 'agent+profile' || Boolean(r.seedKept)
   L.push(`| ${t('Within T')} | ${t('{pct} % of the scan', { pct: n(r.review?.withinT, 1) })}${f?.withinT !== undefined && !madeByRoute ? ` (${f.tolerance && Number(f.tolerance) !== Number(r.tolerance?.T) ? t('model reported {pct} % within its own ±{T} mm', { pct: n(f.withinT, 1), T: n(f.tolerance) }) : t('model reported {pct} %', { pct: n(f.withinT, 1) })})` : ''} |`)
+  // The plan's regions at a tolerance of their own (ownregions.js, SR6), each against its share there; those short in bold.
+  for (const g of r.review?.regions ?? []) {
+    const read = g.got === null ? t('no scan in its box') : t('{pct} % of the scan in its box, held to {target} %', { pct: n(g.got, 1), target: n(g.target, 1) })
+    L.push(`| — ${t('{name} at ±{T} mm', { name: g.name, T: n(g.tolerance) })} | ${g.met ? read : `**${read}: ${t('short of its share')}**`} |`)
+  }
   // Judged at the model's own looser T, where it counted (looser.js).
   const j = r.judgedAt
   if (j) L.push(`| ${t('Judged at')} | ${t('±{T} mm, the model’s own tolerance (counted up to {factor}× T, the STL being watertight): {pct} % of the scan', { T: n(j.T), factor: LOOSER_FACTOR, pct: n(j.withinT, 1) })}${j.cut ? ` (${t('it chose ±{T} mm', { T: n(j.modelT) })})` : ''} |`)

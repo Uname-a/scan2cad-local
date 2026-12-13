@@ -283,6 +283,41 @@ test("the model's best closed part put back where its run ended on none or a wor
   }
 })
 
+test('with regions at their own T, the best and the last part are ranked by those met first, read by a review (SR6)', async () => {
+  const { keepBestOfRun } = await import('../src/pipeline.js')
+  const fsm = await import('node:fs')
+  const osm = await import('node:os')
+  const pathm = await import('node:path')
+  // The best kept: 88 % within T, the nut seat at ±0.3 met, the clips not.
+  const best = (file) => ({ withinT: 88, T: 0.1, regions: { met: 1, of: 2 }, turn: 40, checkpoint: 'c4', file })
+  const run = async ({ within, met }) => {
+    const file = pathm.join(fsm.mkdtempSync(pathm.join(osm.tmpdir(), 's2c-best-')), 'best-part.bananascan')
+    fsm.writeFileSync(file, 'x')
+    const calls = []
+    const ownT = [{ name: 'Nut seat', tolerance: 0.3, target: 70, got: met >= 1 ? 75 : 50, met: met >= 1 }, { name: 'Clips', tolerance: 0.2, target: 90, got: met >= 2 ? 92 : 60, met: met >= 2 }]
+    const tryCall = async (name, args) => {
+      calls.push([name, args])
+      if (name === 'reverse_body_check') return { json: { bodies: [{ closed: true, solids: 1 }] } }
+      if (name === 'reverse_body_review') return { json: { tolerance: args.tolerance, score: { withinT: within }, target: { regions: { ownT } } } }
+      if (name === 'history_restore') return { json: { ok: true } }
+      return null
+    }
+    const result = { warnings: [] }
+    return { back: await keepBestOfRun({ tryCall, call: null, best: best(file), result }), calls, result }
+  }
+  // More of the scan within T, but the nut seat lost: the best put back, said so.
+  const lost = await run({ within: 93, met: 0 })
+  assert.equal(lost.back, true)
+  assert.match(lost.result.warnings[0], /^The model's last part fitted 93 % of the scan within ±0\.1 mm, 0 of 2 regions at their own T met, worse than its best; its best closed part, 88 % of the scan within ±0\.1 mm, 1 of 2 regions at their own T met at turn 40, is exported/)
+  const review = lost.calls.find(([n]) => n === 'reverse_body_review')[1]
+  assert.deepEqual([review.tolerance, review.picture, Number.isFinite(review.limit)], [0.1, false, true])
+  assert.ok(!lost.calls.some(([n]) => n === 'reverse_body_compare'))
+  // Less of the scan, but the clips met too: the last part stands. As many met and within a point: so too.
+  for (const o of [{ within: 80, met: 2 }, { within: 87.5, met: 1 }]) assert.equal((await run(o)).back, false)
+  // As many met, more than a point worse: put back.
+  assert.equal((await run({ within: 85, met: 1 })).back, true)
+})
+
 test("the angle check mid-run, for the model: the part's closed solids compared, read and checked; null and quiet where it cannot be made", async () => {
   const [{ anglesMidRun }, fs, path, os] = await Promise.all([import('../src/pipeline.js'), import('node:fs'), import('node:path'), import('node:os')])
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-angles-'))

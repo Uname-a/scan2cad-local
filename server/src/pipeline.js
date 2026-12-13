@@ -19,6 +19,7 @@ import { draftPockets } from './pockets.js'
 import { drillScanHoles } from './scanholes.js'
 import { exportClosed } from './meshout.js'
 import { LOOSER_FACTOR, looserCap, looserTolerance } from './looser.js'
+import { ownRegions, partBetter, partScore, regionsShort } from './ownregions.js'
 import { halveSketches, mirrorPart, wholeByMirror } from './mirror.js'
 import { BAR_GAIN, FREEFORM_BELOW, FREEFORM_GAIN, freeformOnto, inPiece, pastFace, pieceWords } from './freeform.js'
 import { buildRounds, cornerArcs, readRounds, roundWords, sharpen } from './rounds.js'
@@ -1672,6 +1673,8 @@ export async function followRealignment({ dir, result, tryCall, log = () => {} }
 
 /** Seconds the review at the model’s looser T may spend on its volume compare: only its target is read there. */
 const LOOSER_VOLUME_S = 30
+/** The same for the review of the model's last part against its best, at the run's end (keepBestOfRun). */
+const BEST_VOLUME_S = 30
 
 export async function finishPart({ dir, outDir, base, cad = base, T, givenT = false, result, call, tryCall, log, stage, clock = null, exportStl = true, printOptions = {}, isMet, printPdf = null, inScanFrame = false, lang = 'en', inspectOnly = false, purpose = null, job = null, namedPoints = null }) {
   // A replacement piece (broken.js): the whole part is what is held against
@@ -1695,7 +1698,11 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
       excess: review.json?.volume?.excess ?? null,
       target: review.json?.target ?? null,
       places: (review.json?.places ?? []).slice(0, 8),
+      // The plan's regions at their own T, each against its share there (SR6): the report says which fell short.
+      ...(ownRegions(review.json).length ? { regions: ownRegions(review.json) } : {}),
     }
+    const short = regionsShort(result.review.regions)
+    if (short.length) log(`Regions short of their share at their own T: ${short.map((r) => `${r.name} ${r.got ?? '—'} % of ${r.target} at ±${r.tolerance} mm`).join('; ')}`)
   } else if (!inspectOnly) {
     // No review: the score of the part before a change must not stand for the changed one (AUDIT-2026-11-30 V3).
     result.review = { withinT: null, rms: null, p95: null, missing: null, excess: null, target: null, places: [] }
@@ -2648,22 +2655,27 @@ async function seedOrModel({ tryCall, call, signal, T, result, log, seed }) {
  * or one fitting the scan more than margin points worse at the best's
  * tolerance. The second lock-side run of 11 Dec reached 90.4 % in a closed
  * solid and ended with none; the built-in route's stepped part was exported.
- * The best's saved project is removed after. Returns whether it was put back.
+ * Where the plan has regions at their own T, the parts are ranked by those
+ * met first (ownregions.js partBetter, as agent.js kept the best). The best's
+ * saved project is removed after. Returns whether it was put back.
  */
 export async function keepBestOfRun({ tryCall, call, best, result, log = () => {}, signal, margin = 1 }) {
   try {
     const check = (await tryCall('reverse_body_check', {}, { quiet: true }))?.json
     const closed = (check?.bodies ?? []).some((b) => b.closed && b.solids >= 1)
-    const now = closed ? compareScore((await tryCall('reverse_body_compare', { tolerance: best.T ?? undefined, detail: 'score' }, { quiet: true }))?.json)?.withinT : null
-    if (closed && (!Number.isFinite(now) || now >= best.withinT - margin)) return false
+    // Where the plan has regions at their own T, the last part's are read as the best's were, by a review (SR6).
+    const last = !closed ? null : best.regions ? partScore((await tryCall('reverse_body_review', { tolerance: best.T ?? undefined, picture: false, places: 1, limit: BEST_VOLUME_S }, { quiet: true }))?.json) : null
+    const now = !closed ? null : last ? last.withinT : compareScore((await tryCall('reverse_body_compare', { tolerance: best.T ?? undefined, detail: 'score' }, { quiet: true }))?.json)?.withinT
+    if (closed && (!Number.isFinite(now) || !partBetter(best, last ?? { withinT: now, ...(best.regions ? { regions: { met: 0, of: best.regions.of } } : {}) }, margin))) return false
     if (!(await backToMark(best, { tryCall, call, log, signal }))) {
       log(`The model's best closed part (${best.withinT} % at turn ${best.turn}) could not be put back`)
       return false
     }
     const T = Number.isFinite(best.T) ? ` within ±${best.T} mm` : ' within T'
-    const said = closed ? `The model's last part fitted ${now} % of the scan${T}, less than its best` : 'The model left no closed solid at the end'
-    log(`${said}: its best closed part, ${best.withinT} %${T} at turn ${best.turn}, put back`)
-    result.warnings.push(`${said}; its best closed part, ${best.withinT} % of the scan${T} at turn ${best.turn}, is exported in its place.`)
+    const met = (s) => (s?.regions ? `, ${s.regions.met} of ${s.regions.of} regions at their own T met` : '')
+    const said = closed ? `The model's last part fitted ${now} % of the scan${T}${met(last)}, ${last ? 'worse' : 'less'} than its best` : 'The model left no closed solid at the end'
+    log(`${said}: its best closed part, ${best.withinT} %${T}${met(best)} at turn ${best.turn}, put back`)
+    result.warnings.push(`${said}; its best closed part, ${best.withinT} % of the scan${T}${met(best)} at turn ${best.turn}, is exported in its place.`)
     result.bestKept = { turn: best.turn, withinT: best.withinT, last: closed ? now : null }
     return true
   } finally {

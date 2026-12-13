@@ -7,6 +7,19 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Banana Scan moved to d0b9333** (pull requests 70 to 73). The engine's
+  freeform body and patch network take a time limit of their own, holding
+  the meshing after the last build step too, and the review answers
+  without its volume compare past 300 s rather than failing at the
+  engine's 600: on an open moulded tray, a network given 30 s ends in
+  120 s and a review given 60 s in 92 s. The app does not pass these
+  limits yet (SCANRULER-0.15.md, SR10). Also in: Banana Scan's STL to CAD
+  workspace, in beta and off unless switched on in the engine's Settings
+  (its three tools are not listed to the app's model while it is off),
+  three-mesh-bvh 0.10. No tool the app had reviewed changed. Engine tests
+  6 pass. Bench, built-in route: plate 8/8 sizes, fit 100 %; fridge
+  bracket 84.7 % within 0.1 mm, as before.
+
 - **Banana Scan moved to 6fe34e3** (pull request 67): ScanRuler 0.11.3 to
   0.15.0 taken in. Mesh Tools gains Stretch, Magic extend and Smart scale;
   the deviation map can export the reference pre-deformed; PDF flatbed

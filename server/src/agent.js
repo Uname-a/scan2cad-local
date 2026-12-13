@@ -21,6 +21,7 @@ import { PATH_KEYS, confineCall, opensSession, pathKeys } from './enginetools.js
 import { overhangWords } from './profile.js'
 import { elementWords, otherWords, pairWords } from './angles.js'
 import { finCauseWords, finWords } from './fins.js'
+import { agentClock } from './runclock.js'
 
 const IMAGE_CHAR_COST = 6000
 /** The least one tool answer is given when a turn's room is used up: enough for a refusal or a short answer, and the note saying where the rest is. */
@@ -1064,6 +1065,8 @@ export async function runAgent(opts) {
     })
 
   const usage = { input: 0, output: 0, cost: 0, costKnown: true, turns: 0, byModel: {} }
+  // The seconds the model's answers are waited for and its tool calls take (runclock.js, GPU.md GP1).
+  const clock = agentClock({ onChange: opts.onClock })
   // The model answering now: the first, or the fallback once the first has failed (F6).
   let active = llm
   let fallback = opts.fallback ?? null
@@ -1331,7 +1334,7 @@ export async function runAgent(opts) {
       // replayed, is refused with a 400; with all thinking left out nothing is bound, and the tools keep the cache.
       const asked = [...withoutThinking(shrinkHistory(messages, level)), ask]
       try {
-        const r = await askModel({ system, messages: asked, tools, signal })
+        const r = await clock.thinking(() => askModel({ system, messages: asked, tools, signal }))
         addUsage(r.usage)
         text = r.text?.trim() || null
         // A handover cut at the output limit (L3) is kept, and the model reading it told where it stops.
@@ -1425,7 +1428,7 @@ export async function runAgent(opts) {
       // The request's size as sent: each request carries the system prompt, the tools and the whole history (F9).
       const sent = { chars: system.length + historyChars(messages), images: messages.reduce((n, m) => n + (m.images?.length ?? 0), 0) }
       try {
-        r = await askModel({ system, messages, tools, signal })
+        r = await clock.thinking(() => askModel({ system, messages, tools, signal }))
         overflows = 0
       } catch (err) {
         // The request did not fit the model's context (R7): hand over from a shortened history and carry on, rather
@@ -1576,7 +1579,9 @@ export async function runAgent(opts) {
         room -= out.content.length
         trail.push({ label, isError: Boolean(out.isError) })
         if (label === 'reverse_body_review' && !out.isError) lastReview = out.content
-        record({ tool: call.name, args: call.args, ms: Date.now() - t0, isError: Boolean(out.isError), result: out.content.slice(0, 4000), chars: out.content.length, images: out.images?.length ?? 0 })
+        const took = Date.now() - t0
+        clock.tool(call.name === 'banana_batch' ? 'batch' : String(label ?? call.name), took)
+        record({ tool: call.name, args: call.args, ms: took, isError: Boolean(out.isError), result: out.content.slice(0, 4000), chars: out.content.length, images: out.images?.length ?? 0 })
         if (out.isError) onEvent({ type: 'tool_error', name: label, text: out.content.slice(0, 400) })
         if (out.finish) {
           finish = out.finish

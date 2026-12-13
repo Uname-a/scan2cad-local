@@ -7,6 +7,16 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A run's clock.** A run's result says where its seconds went
+  (`clock`): each step's, the app's own calls to the engine tool by
+  tool, and with an AI model the time its answers were waited for apart
+  from the time its tool calls took. Before, the one clock was the run's
+  whole time, and the gaps in a log had the model's thinking in them. The
+  report has it under "Time"; the bench keeps it with each result and
+  prints "Seconds by stage" under its table, so two runs compare on time
+  step by step. A run picked up from its checkpoint goes on counting; a
+  change to a finished part keeps the run's clock (GPU.md, GP1).
+
 - **Banana Scan moved to d0b9333** (pull requests 70 to 73). The engine's
   freeform body and patch network take a time limit of their own, holding
   the meshing after the last build step too, and the review answers

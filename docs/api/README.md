@@ -248,6 +248,7 @@ a script most often wants:
 | `bands` | The deviation in bands, for the report. |
 | `warnings` | What to know, in sentences. |
 | `started`, `finished` | ISO times. |
+| `clock` | Where the run's seconds went: `stages` (seconds in each stage, in the order entered), `engine` (the app's own calls to the engine: `seconds`, `calls`, and `tools` by name) and, with an AI model, `modelling` (`thinking`: its answers waited for; `tools`: its tool calls, with `calls` and `byTool`). A change to a finished part keeps the run's. |
 | `agent.finish` | What the model said at `finish`: summary, inferred regions, choices, assumptions, what is open. |
 | `edits` | Changes made to the finished part. |
 | `step`, `stl`, `threeMf` | The files exported and their checks. |

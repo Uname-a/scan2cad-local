@@ -2637,5 +2637,8 @@
   "Download the mesh": "下载网格",
   "Send to Scan to CAD": "发送到扫描转 CAD",
   "Opens Scan to CAD with a new part made from this mesh, its STEP made there": "用此网格生成的新零件打开“扫描转 CAD”，在那里生成 STEP",
-  "The points changed since the mesh was made: make it again first.": "生成网格后点已改变：请先重新生成网格。"
+  "The points changed since the mesh was made: make it again first.": "生成网格后点已改变：请先重新生成网格。",
+  "Of the modelling, {model} was spent waiting for the AI model and {tools} in its tool calls.": "建模过程中，等待 AI 模型用了 {model}，其工具调用用了 {tools}。",
+  "Its longest tool calls: {list}.": "其耗时最长的工具调用：{list}。",
+  "The app itself called the engine for {total}. The longest: {list}.": "应用自身调用引擎共 {total}。耗时最长的：{list}。"
 }

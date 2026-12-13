@@ -77,6 +77,7 @@ import { describeReduction, largeScanNote, reduceTolerance } from './reduction.j
 import { fingerprint, filesOf, recordName, recordOf, writeRecord } from './record.js'
 import { reportBrand } from './settings.js'
 import { isPointsList, measurePoints, pointsCsv, readPointsList } from './points.js'
+import { runClock } from './runclock.js'
 
 const AXES = [
   { axis: 'x', plane: 'YZ', i: 0 },
@@ -366,7 +367,7 @@ function removeCalibrated(dir) {
 }
 
 async function runJob(job, ctx) {
-  const { engine, settings, log, stage, signal } = ctx
+  const { engine, settings, log, signal } = ctx
   const event = ctx.event ?? (() => {})
   const s = settings.get()
   // A cloud model chosen with no key to call it (AUDIT Q4): stopped before anything is done or cleared. Not a check
@@ -384,10 +385,16 @@ async function runJob(job, ctx) {
     dropCheckpoint(job.dir)
   }
   const base = safeName(job.name)
-  const result = { id: job.id, name: job.name, started: new Date().toISOString(), stages: {}, prep: [], warnings: [] }
+  const result = { id: job.id, name: job.name, started: new Date().toISOString(), prep: [], warnings: [] }
+  // Where the run's seconds go (runclock.js, GPU.md GP1): each stage's, and the app's own calls to the engine.
+  const clock = runClock(result)
+  const stage = (name, progress) => {
+    clock.stage(name)
+    ctx.stage(name, progress)
+  }
   // What a scan taken through a scanner add-on was made with (CAPTURE.md Y13), for the report.
   if (job.capture) result.capture = job.capture
-  const call = async (tool, args, { timeoutMs } = {}) => whole(await engine.call(tool, args, { signal, ...(timeoutMs ? { timeoutMs } : {}) }))
+  const call = async (tool, args, { timeoutMs } = {}) => clock.engine(tool, async () => whole(await engine.call(tool, args, { signal, ...(timeoutMs ? { timeoutMs } : {}) })))
   const tryCall = async (tool, args, { quiet = false, refused = null, timeoutMs } = {}) => {
     try {
       return await call(tool, args, { timeoutMs })
@@ -402,6 +409,8 @@ async function runJob(job, ctx) {
 
   if (resume) {
     Object.assign(result, resume.result, { started: result.started, resumed: { savedAt: resume.savedAt ?? null, turns: resume.turns ?? 0 } })
+    // The clock goes on from what the run cut short had counted.
+    clock.from(resume.result?.clock)
     stage('engine', 5)
     await engine.ensurePage()
     await call('session_reset', { discard: true })
@@ -417,7 +426,7 @@ async function runJob(job, ctx) {
     }
     let kept = false
     try {
-      return await modelAndFinish({ engine, settings, s, job, result, call, tryCall, log, stage, event, signal, qa: resume.qa, inspect: resume.inspect, align: resume.align, bounds: resume.bounds, tol: resume.tol, base, outDir, resume })
+      return await modelAndFinish({ engine, settings, s, job, result, call, tryCall, log, stage, clock, event, signal, qa: resume.qa, inspect: resume.inspect, align: resume.align, bounds: resume.bounds, tol: resume.tol, base, outDir, resume })
     } catch (err) {
       kept = keepsCheckpoint(err)
       throw err
@@ -913,18 +922,19 @@ async function runJob(job, ctx) {
     await tryCall('export_cloud', { format: 'ply', path: path.join(job.dir, 'scan-points.ply') }, { quiet: true })
     result.status = 'waiting'
     result.bounds = bounds
+    clock.stop()
     writeJson(job.dir, 'result.json', result)
     log('Waiting: check the axes in the 3D view, then model')
     return result
   }
 
   result.tolerance = tol
-  if (ref) return inspectAndFinish({ engine, s, job, result, call, tryCall, log, stage, tol, base, outDir, refFile: ref.reference, namedPoints })
+  if (ref) return inspectAndFinish({ engine, s, job, result, call, tryCall, log, stage, clock, tol, base, outDir, refFile: ref.reference, namedPoints })
   // The checkpoint: what the run knows so far and the prepared scan's project, to pick up from if the app stops.
   writeCheckpoint(job.dir, { result, qa, inspect, align, bounds, tol, turns: 0, usage: null }, path.join(outDir, `${base}_prep.bananascan`))
   let kept = false
   try {
-    return await modelAndFinish({ engine, settings, s, job, result, call, tryCall, log, stage, event, signal, qa, inspect, align, bounds, tol, base, outDir, resume: null })
+    return await modelAndFinish({ engine, settings, s, job, result, call, tryCall, log, stage, clock, event, signal, qa, inspect, align, bounds, tol, base, outDir, resume: null })
   } catch (err) {
     kept = keepsCheckpoint(err)
     throw err
@@ -939,7 +949,7 @@ async function runJob(job, ctx) {
  * coordinates, the part brought in as the body, then the run's own review and reports, without exports
  * of the part (it is the person's own). Pass or fail at the tolerance.
  */
-async function inspectAndFinish({ engine, s, job, result, call, tryCall, log, stage, tol, base, outDir, refFile, namedPoints = null }) {
+async function inspectAndFinish({ engine, s, job, result, call, tryCall, log, stage, clock = null, tol, base, outDir, refFile, namedPoints = null }) {
   stage('model', 40)
   const placed = await placeOnReference({ refFile, T: tol.T, call, tryCall, log })
   result.inspect = { ...result.inspect, fit: placed.fit }
@@ -960,6 +970,7 @@ async function inspectAndFinish({ engine, s, job, result, call, tryCall, log, st
     tryCall,
     log,
     stage,
+    clock,
     lang: languageOf(s),
     inspectOnly: true,
     namedPoints,
@@ -1006,7 +1017,7 @@ export function dropCheckpoint(dir) {
  * checkpoint's (resume: what the cut-short run had spent and built). While
  * the AI model works, the project is saved every few turns as the checkpoint.
  */
-async function modelAndFinish({ engine, settings, s, job, result, call, tryCall, log, stage, event, signal, qa, inspect, align, bounds, tol, base, outDir, resume }) {
+async function modelAndFinish({ engine, settings, s, job, result, call, tryCall, log, stage, clock, event, signal, qa, inspect, align, bounds, tol, base, outDir, resume }) {
   // ---- model
   stage('model', 25)
   // Asked to pause (jobs.js pause) before modelling began: stopped here, the checkpoint saved before modelling kept.
@@ -1108,6 +1119,8 @@ ${resumeNote(resume)}` : opening}`
       },
       // A pause asked while a failed call waits to be tried again stops the run there, not after the wait (jobs.js, AUDIT-2026-11-30 L6).
       pauseSignal: () => job.pause?.signal ?? null,
+      // The model's waits and its tool calls' seconds, into the run's clock as they are counted.
+      onClock: clock.agent(),
       contextTokens: chosen.contextTokens,
       signal,
       log,
@@ -1252,6 +1265,7 @@ ${resumeNote(resume)}` : opening}`
     tryCall,
     log,
     stage,
+    clock,
     exportStl: s.pipeline.exportStl,
     printOptions: { export3mf: s.pipeline.export3mf !== false || job.purpose === 'print', clearanceMm: s.pipeline.printClearanceMm ?? 0.15, stlInches: s.pipeline.exportStlInches === true, stepSchema: s.pipeline.stepSchema, kFactor: s.pipeline.kFactor },
     cad: outputBase(s.pipeline.fileNames, job, base),
@@ -1656,7 +1670,7 @@ export async function followRealignment({ dir, result, tryCall, log = () => {} }
   return true
 }
 
-export async function finishPart({ dir, outDir, base, cad = base, T, givenT = false, result, call, tryCall, log, stage, exportStl = true, printOptions = {}, isMet, printPdf = null, inScanFrame = false, lang = 'en', inspectOnly = false, purpose = null, job = null, namedPoints = null }) {
+export async function finishPart({ dir, outDir, base, cad = base, T, givenT = false, result, call, tryCall, log, stage, clock = null, exportStl = true, printOptions = {}, isMet, printPdf = null, inScanFrame = false, lang = 'en', inspectOnly = false, purpose = null, job = null, namedPoints = null }) {
   // A replacement piece (broken.js): the whole part is what is held against
   // the scan; the piece is exported as the part, the whole beside it.
   const pc = result.broken?.piece ? result.broken : null
@@ -1900,6 +1914,9 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
   // The engine's work folder, made in out/ while a change has the project open there, gone when empty: not one of
   // the part's files (AUDIT-2026-11-30 R5).
   dropEmptyWork(outDir)
+  // The run's clock stops here (runclock.js): what follows writes the result it is part of. A change to a finished
+  // part has none of its own, and the result keeps the run's.
+  clock?.stop()
   writeJson(dir, 'result.json', result)
   writeReport(path.join(outDir, `${base}_REPORT.md`), result, { lang })
   await writeRunRecord({ job, dir, outDir, base, result, tryCall, log })

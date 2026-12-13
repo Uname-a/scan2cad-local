@@ -51,6 +51,13 @@ remakes them); results, with each model's STL, go to
 `testdata/bench-results/`. A run with a cloud model costs what its jobs
 cost; the table lists it.
 
+Each result keeps the run's clock (`clock`, `src/runclock.js`): the
+seconds of each stage, of the app's own calls to the engine, and with an AI
+model of its answers waited for and of its tool calls. The table prints them
+as **Seconds by stage** under the scores, and `--compare` sets two runs'
+side by side. Time a change only back to back with the run before it, on a
+computer doing nothing else: the same plate has taken 124 s and 444 s.
+
 ## What is scored
 
 The part as drawn: the run's print clearance (which loosens threads in the

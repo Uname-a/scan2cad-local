@@ -18,6 +18,13 @@ import { mark } from '../public/i18n.js'
 import { captureWords } from './capture/words.js'
 import { surenessWords } from './sureness.js'
 import { pointsWords } from './points.js'
+import { clock as minutes } from './compare.js'
+import { longest } from './runclock.js'
+
+/** The steps of a run (pipeline.js stage()), as the job's line says them (public/app/words.js STAGES). */
+const STAGE_WORDS = { engine: mark('starting the engine'), ingest: mark('reading the files'), cleanfirst: mark('cleaning the scan'), merge: mark('merging the scans'), open: mark('opening the scan'), wrap: mark('closing the point cloud'), inspect: mark('checking the scan'), repair: mark('repairing the scan'), align: mark('aligning'), model: mark('modelling'), review: mark('second opinion'), export: mark('exporting'), verify: mark('measuring against the scan'), report: mark('writing the report') }
+/** A time of the run's clock: seconds under a minute, m:ss from there. */
+const span = (seconds) => (seconds < 60 ? `${n(seconds, 1)} s` : minutes(seconds))
 
 const n = (x, d = 3) => (typeof x === 'number' && Number.isFinite(x) ? Number(x.toFixed(d)).toString() : '—')
 
@@ -417,6 +424,21 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
     const said = new Map((r.scanChecks ?? []).map((c) => [c.text, checkWords(c, { t, lang })]))
     for (const w of r.warnings) L.push(`- ${said.get(w) ?? w}`)
     L.push('')
+  }
+  // Where the run's seconds went (runclock.js, GPU.md GP1): each step, and within the modelling the AI model's time
+  // apart from its tool calls'.
+  const c = r.clock
+  if (c?.stages && Object.keys(c.stages).length) {
+    const list = (tools) => longest(tools, (v) => v.seconds).slice(0, 5).map(([name, v]) => `${name} ${span(v.seconds)} (${v.calls}×)`).join(', ')
+    L.push(`## ${t('Time')}`, '', ...head(mark('Step'), mark('Time')))
+    for (const [name, seconds] of Object.entries(c.stages)) L.push(`| ${STAGE_WORDS[name] ? t(STAGE_WORDS[name]) : name} | ${span(seconds)} |`)
+    L.push('')
+    if (c.modelling) {
+      L.push(t('Of the modelling, {model} was spent waiting for the AI model and {tools} in its tool calls.', { model: span(c.modelling.thinking), tools: span(c.modelling.tools) }))
+      if (c.modelling.calls) L.push(t('Its longest tool calls: {list}.', { list: list(c.modelling.byTool) }))
+      L.push('')
+    }
+    if (c.engine?.calls) L.push(t('The app itself called the engine for {total}. The longest: {list}.', { total: span(c.engine.seconds), list: list(c.engine.tools) }), '')
   }
   L.push(`## ${t('Files')}`, '')
   if (r.step) L.push(`- ${r.step.file} — ${t('the solid for CAD')}`)

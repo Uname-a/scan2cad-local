@@ -2721,5 +2721,8 @@
   "Download the mesh": "Scarica la mesh",
   "Send to Scan to CAD": "Invia a Scansione in CAD",
   "Opens Scan to CAD with a new part made from this mesh, its STEP made there": "Apre «Scansione in CAD» con un nuovo pezzo fatto da questa mesh; il suo STEP si crea lì",
-  "The points changed since the mesh was made: make it again first.": "I punti sono cambiati da quando la mesh è stata creata: ricreala prima."
+  "The points changed since the mesh was made: make it again first.": "I punti sono cambiati da quando la mesh è stata creata: ricreala prima.",
+  "Of the modelling, {model} was spent waiting for the AI model and {tools} in its tool calls.": "Della modellazione, {model} sono stati spesi in attesa del modello di IA e {tools} nelle sue chiamate agli strumenti.",
+  "Its longest tool calls: {list}.": "Le sue chiamate agli strumenti più lunghe: {list}.",
+  "The app itself called the engine for {total}. The longest: {list}.": "L’app stessa ha chiamato il motore per {total}. Le più lunghe: {list}."
 }

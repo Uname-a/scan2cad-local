@@ -122,6 +122,11 @@ test('a job whose key is refused stops with plain words, its checkpoint kept, th
   const cp = readCheckpoint(dir)
   assert.ok(cp, 'the checkpoint is kept')
   assert.equal(cp.turns, 0)
+  // The run's clock is in the checkpoint's result, to go on counting from (runclock.js): the stage, the wait for the
+  // model and the app's own call that saved the project.
+  assert.ok(cp.result.clock.stages.model >= 0)
+  assert.ok(cp.result.clock.modelling.thinking >= 0)
+  assert.equal(cp.result.clock.engine.tools.project_save.calls, 1)
   assert.ok(engine.seen.includes('project_save'))
   // Never the built-in route quietly in its place.
   assert.ok(!engine.seen.some((t) => /^reverse_(body_check|feature_add|build)/.test(t)), engine.seen.join(' '))

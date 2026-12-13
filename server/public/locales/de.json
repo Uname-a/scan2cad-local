@@ -2679,5 +2679,8 @@
   "Download the mesh": "Netz herunterladen",
   "Send to Scan to CAD": "An Scan zu CAD senden",
   "Opens Scan to CAD with a new part made from this mesh, its STEP made there": "Öffnet „Scan zu CAD“ mit einem neuen Teil aus diesem Netz; sein STEP wird dort erstellt",
-  "The points changed since the mesh was made: make it again first.": "Die Punkte haben sich geändert, seit das Netz erzeugt wurde: Erzeugen Sie es zuerst neu."
+  "The points changed since the mesh was made: make it again first.": "Die Punkte haben sich geändert, seit das Netz erzeugt wurde: Erzeugen Sie es zuerst neu.",
+  "Of the modelling, {model} was spent waiting for the AI model and {tools} in its tool calls.": "Vom Modellieren entfielen {model} auf das Warten auf das KI-Modell und {tools} auf seine Werkzeugaufrufe.",
+  "Its longest tool calls: {list}.": "Seine längsten Werkzeugaufrufe: {list}.",
+  "The app itself called the engine for {total}. The longest: {list}.": "Die App selbst hat die Engine {total} lang aufgerufen. Am längsten: {list}."
 }

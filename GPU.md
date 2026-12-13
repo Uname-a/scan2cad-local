@@ -4,8 +4,9 @@
 Written 13 December 2026. What in the app can run on the graphics card to
 make a run faster, in the order worth doing. Ids `GP1` to `GP24`.
 
-**Where it stands.** A plan only: nothing here is built. Next: GP1 (a clock
-for each stage), then GP3 (the engine's browser on the card).
+**Where it stands.** GP1 is done (13 December): a run's result has its
+clock. Nothing else is built. Next: GP2 (the numbers before any change),
+then GP3 (the engine's browser on the card).
 
 **It has to work on AMD, NVIDIA and Intel cards** (the user, 13 December):
 see the rule "Every maker's card" and GP7, GP21 to GP24. Only NVIDIA can be
@@ -86,12 +87,23 @@ Priorities: **P1** first, **P2** soon, **P3** when the clock says it pays.
 
 ## Phase 0 · Measure
 
-- [ ] **GP1 · P1 · A clock for each stage, the model's time apart.** A run's
-  result says how many seconds each stage took and, within the modelling,
-  how long the engine's tools ran against how long the model thought. Some
-  is there already (`result.prep` has seconds a step; the angle and fin
-  checks log theirs). Shown in the report's details and kept in the bench's
-  results, so two runs compare on time by stage.
+- [x] **GP1 · P1 · A clock for each stage, the model's time apart.** *Done
+  13 December.* A run's result has `clock` (`server/src/runclock.js`):
+  the seconds of each stage; the app's own calls to the engine, tool by
+  tool; and with an AI model, within the modelling, the seconds its answers
+  were waited for apart from the seconds its tool calls took. The report
+  has it under "Time", the bench keeps it with each result and prints
+  "Seconds by stage", and `--compare` sets two runs' side by side. A run
+  picked up from its checkpoint goes on counting; a change to a finished
+  part keeps the run's clock.
+
+  **run · The first reading:** the plate by the built-in route (engine
+  `d0b9333`, this computer, other work going on): 95 s, of them 86.6 s in
+  274 calls to the engine. By stage: measuring against the scan 50.2 s,
+  modelling 29 s, the review 6.6 s, repair 4.3 s, aligning 2.5 s. One call
+  is 38.1 s of it: the deviation map (`reverse_body_compare_in_deviation`),
+  the search GP3 puts on the card. Then `reverse_body_compare`, 12 s over
+  30 calls.
 - [ ] **GP2 · P1 · The parts the clock is read on.** A small one (the bench's
   `plate`), the fridge bracket, the largest Revo scan in `testdata/revo`, and
   `cap(0.30mm).ply`. The built-in route, so no model is paid for. The numbers

@@ -136,6 +136,8 @@ async function runPart(api, refFile, { timeout, keepDir, log, jobId = null }) {
     T,
     seconds: jobId && s.job?.created && s.job?.finished ? Math.round((Date.parse(s.job.finished) - Date.parse(s.job.created)) / 1000) : Math.round((Date.now() - t0) / 1000),
     cost: usage ? { usd: Number((usage.cost ?? 0).toFixed(4)), known: Boolean(usage.costKnown), turns: usage.turns ?? null } : null,
+    // Where the run's seconds went (src/runclock.js): its stages, the app's engine calls, the model's time and its tools'.
+    clock: r.clock ?? null,
     dims: null,
     surface: null,
     stl: null,

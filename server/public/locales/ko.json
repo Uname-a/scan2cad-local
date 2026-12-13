@@ -2637,5 +2637,8 @@
   "Download the mesh": "메시 내려받기",
   "Send to Scan to CAD": "스캔에서 CAD로 보내기",
   "Opens Scan to CAD with a new part made from this mesh, its STEP made there": "이 메시로 만든 새 부품으로 '스캔에서 CAD로'를 열고 거기서 STEP을 만듭니다",
-  "The points changed since the mesh was made: make it again first.": "메시를 만든 뒤 점이 바뀌었습니다. 먼저 다시 만드세요."
+  "The points changed since the mesh was made: make it again first.": "메시를 만든 뒤 점이 바뀌었습니다. 먼저 다시 만드세요.",
+  "Of the modelling, {model} was spent waiting for the AI model and {tools} in its tool calls.": "모델링 중 AI 모델의 응답을 기다리는 데 {model}, 그 도구 호출에 {tools}이(가) 걸렸습니다.",
+  "Its longest tool calls: {list}.": "가장 오래 걸린 도구 호출: {list}.",
+  "The app itself called the engine for {total}. The longest: {list}.": "앱 자체의 엔진 호출에는 {total}이(가) 걸렸습니다. 가장 긴 호출: {list}."
 }

@@ -2637,5 +2637,8 @@
   "Download the mesh": "メッシュをダウンロード",
   "Send to Scan to CAD": "スキャンから CAD へ送る",
   "Opens Scan to CAD with a new part made from this mesh, its STEP made there": "このメッシュから作った新しい部品で「スキャンから CAD」を開き、そこで STEP を作ります",
-  "The points changed since the mesh was made: make it again first.": "メッシュを作った後に点が変わりました。先に作り直してください。"
+  "The points changed since the mesh was made: make it again first.": "メッシュを作った後に点が変わりました。先に作り直してください。",
+  "Of the modelling, {model} was spent waiting for the AI model and {tools} in its tool calls.": "モデリングのうち、AI モデルの応答待ちに {model}、そのツール呼び出しに {tools} かかりました。",
+  "Its longest tool calls: {list}.": "最も時間のかかったツール呼び出し: {list}。",
+  "The app itself called the engine for {total}. The longest: {list}.": "アプリ自体のエンジン呼び出しは {total} でした。最も長いもの: {list}。"
 }

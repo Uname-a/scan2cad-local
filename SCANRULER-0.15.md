@@ -196,7 +196,18 @@ Cleared, with no change needed:
   there is nothing to stop. The review only reads. So the fix is the engine's,
   in Banana Scan: `reverse.freeform.body` and `reverse.network.auto` taking a
   `limit` as `reverse.feature.add` does (the feature suppressed when stopped),
-  and the review's sampling heeding the command's stop signal. Not started.
+  and the review's sampling heeding the command's stop signal.
+  **Made in Banana Scan, 13 Dec:** branch `feature/surface-limits`
+  (d200446), not pushed. `reverse.freeform.body` and `reverse.network.auto`
+  take `limit`, which holds the build outside its steps too (the body
+  suppressed when stopped); `reverse.body.volume_compare` takes `limit` and
+  gives up inside the mesh worker; the review holds its volume compare to
+  300 s or its `limit` and answers without it past that. On the tray: the
+  network with limit 30 ended in 120 s (kernel restart included), the review
+  with limit 60 in 92 s, `volume` null. Left for the app once that is merged
+  and the pin moved: pass `limit` in `details.js` and `freeform.js` and to
+  the reviews in `pipeline.js`, and take a stopped body off the tree as
+  `addEdgeFeature` does.
 - [ ] **SR12 · P3 · to check · New refusals in the built-in route.** A profile
   whose pieces do not meet end to end is refused, naming the pieces, where a
   sheet used to lose faces without a word; a shell that opens nothing is

@@ -183,8 +183,20 @@ Cleared, with no change needed:
     to the engine's 600 s (`reverse_freeform_body`, `reverse_network_auto`),
     and in a second run the review did too (`reverse_body_review`), so the job
     took 29 to 60 min against 15. Inside-out, the freeform body was refused at
-    once (8 holes through the region). Not fixed here: those calls could be
-    given a shorter limit by the app.
+    once (8 holes through the region).
+  **A shorter limit from the app: tried 13 Dec, and not kept.** None of the
+  three takes a limit; the engine gives each a fixed 600 s
+  (`COMMAND_TIMEOUT_MS`). The app's only lever is `reverse_build_stop`, sent
+  while the call runs. On the tray's checkpoint: the surface network is in a
+  kernel build and stops, but its call still took 311 s with the stop at 30 s;
+  a freeform slab caught at 15 s, while the kernel tessellated it, took 237 s,
+  where left alone it finished at 50 s at 90 % within ±0.1 mm. A stop outside
+  a build step suppresses nothing, so the kernel, started again, rebuilds the
+  part with the same feature in it. While a freeform body fits (not builds)
+  there is nothing to stop. The review only reads. So the fix is the engine's,
+  in Banana Scan: `reverse.freeform.body` and `reverse.network.auto` taking a
+  `limit` as `reverse.feature.add` does (the feature suppressed when stopped),
+  and the review's sampling heeding the command's stop signal. Not started.
 - [ ] **SR12 · P3 · to check · New refusals in the built-in route.** A profile
   whose pieces do not meet end to end is refused, naming the pieces, where a
   sheet used to lose faces without a word; a shell that opens nothing is

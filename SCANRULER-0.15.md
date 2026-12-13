@@ -169,7 +169,22 @@ Cleared, with no change needed:
   agreeing with the stored ones. The nine: `28772269`, `2e8df7b4`,
   `476792f2`, `59c08636`, `63920be9`, `87d7cd26`, `b33f7c38` (both meshes)
   and `fac429a2`. The cap part (`cap(0.30mm).ply`) is closed and was not
-  among them. Not done: those nine run through the route again.
+  among them.
+  **Two of the nine run again, 13 Dec**, on the built-in route in a scratch
+  app on the new pin: each as its file winds it (as the new engine opens it)
+  and turned inside-out (as the old engine did). Share of the scan within
+  ±0.1 mm / ±0.25 mm by the deviation readings:
+  - `63920be9` (long bar): 76.9 % / 82.0 % the right way out, 70.3 % / 79.9 %
+    inside-out; the profile kept 70.4 % against 64 %. Better the right way out.
+  - `2e8df7b4` (moulded tray): 15.1 % / 26.4 % the right way out, 17.7 % /
+    35.6 % inside-out; the profile kept 8.7 % against 10.2 %. Both beyond the
+    built-in route, and no better the right way out. What did change: right
+    way out, the freeform body and the surface network are tried and each runs
+    to the engine's 600 s (`reverse_freeform_body`, `reverse_network_auto`),
+    and in a second run the review did too (`reverse_body_review`), so the job
+    took 29 to 60 min against 15. Inside-out, the freeform body was refused at
+    once (8 holes through the region). Not fixed here: those calls could be
+    given a shorter limit by the app.
 - [ ] **SR12 · P3 · to check · New refusals in the built-in route.** A profile
   whose pieces do not meet end to end is refused, naming the pieces, where a
   sheet used to lose faces without a word; a shell that opens nothing is

@@ -693,8 +693,13 @@ const CORNER_FACET_SHARE = 0.02
 const CORNER_FACETS_COVER = 0.9
 /** A corner of a facet: a point of its rim this far, mm, off the line between its neighbours. */
 const CORNER_BEND = 0.002
-/** A flat face stands on facets reaching across it where none of their corners lies within this share of its width of its middle line, they count for this many by area or more, and have this many corners or more. */
-const CORNER_MIDDLE = 0.25
+/**
+ * A flat face stands on facets reaching across it where they count for this many by area or more, and have this many
+ * corners or more. Where a corner lies across the face did not matter in the end: one near its middle line was held
+ * to mean the facets did not reach across, and a wall with one was read by its triangles — the lock-side scale of 12
+ * Dec had two such, upright to 0.27° and 0.08° by their corners and 1.02° and 0.62° off by the triangles, which the
+ * model then leaned to the triangles. What the corners do not lie flat on is caught by the fit left over (CORNER_FIT_MM).
+ */
 const CORNER_FACETS = 1.5
 const CORNER_MIN = 5
 /** More facets than this under a face are a scanner's mesh, a facet a triangle: nothing to look for. */
@@ -874,7 +879,7 @@ export function cornersUnder(elements, corners, { T = 0.1, limit = ANGLE_LIMIT_D
     const width = Math.sqrt(12 * Math.max(0, (sxx + syy) / 2 - Math.hypot((sxx - syy) / 2, sxy)))
     const length = Math.sqrt(12 * ((sxx + syy) / 2 + Math.hypot((sxx - syy) / 2, sxy)))
     const P = [...found.values()].map(([x, y, h]) => [(x - mx) * lx + (y - my) * ly, (y - my) * lx - (x - mx) * ly, h])
-    if (P.length < CORNER_MIN || P.some((p) => Math.abs(p[1]) < CORNER_MIDDLE * width)) continue
+    if (P.length < CORNER_MIN) continue
     // Corners along both edges: one edge's alone say nothing of the lean.
     if (!P.some((p) => p[1] > 0) || !P.some((p) => p[1] < 0)) continue
     const rowOf = P.length >= 7 ? (p) => [1, p[0], p[1], p[0] * p[0], p[0] * p[1]] : (p) => [1, p[0], p[1], p[0] * p[0]]

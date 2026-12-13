@@ -895,6 +895,20 @@ test("a flat wall whose scan is a few facets reaching across it is read by their
   })
   const off = check(bent)
   assert.deepEqual([off.byCorners, off.elements[0].tiltDeg], [undefined, check(bent, null).elements[0].tiltDeg])
+  // A corner at the wall's half height too, on the curve — the second triangle cut in three about it: the facets no
+  // longer each reach across, and the corners still lie on the part. Read by them (the lock-side scale's rear deck
+  // walls of 12 Dec had one such corner each, were read by their triangles, and the model leaned them to those).
+  const withMid = (dy) => {
+    const [f1, f0, t1] = [0, 3, 6].map((k) => [...zigzag.subarray(9 + k, 12 + k)])
+    const m = [8, bow(8) + dy, 1]
+    return Float32Array.from([...zigzag.subarray(0, 9), ...f1, ...f0, ...m, ...m, ...f0, ...t1, ...f1, ...m, ...t1, ...zigzag.subarray(18)])
+  }
+  const mid = check(withMid(0))
+  assert.deepEqual([mid.elements[0].verdict, mid.elements[0].corners.count, mid.elements[0].corners.facets], ['ok', 9, 8])
+  assert.ok(mid.elements[0].tiltDeg < 0.01 && mid.elements[0].corners.readTiltDeg > 0.4, JSON.stringify(mid.elements[0]))
+  // That corner 0.05 mm off the curve: the wall is bent across, no flat for corners to say — read as before.
+  const dent = check(withMid(0.05))
+  assert.deepEqual([dent.byCorners, dent.elements[0].tiltDeg], [undefined, check(withMid(0.05), null).elements[0].tiltDeg])
   // Four corners — a quad of two triangles with a twist: too few to say.
   const quad = stripFacets({ y: (x) => (x ? 0.02 : 0), low: [0, 30], high: [0, 30] })
   quad.forEach((_, i) => {

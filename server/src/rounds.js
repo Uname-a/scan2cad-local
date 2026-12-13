@@ -222,9 +222,31 @@ export async function sharpen(tryCall, sketch, corners) {
   return n
 }
 
-/** A feature added: true; taken off again where it did not build: false; refused: null. */
+/**
+ * Seconds a round or a chamfer may take to build (SCANRULER-0.15.md SR4). The longest on the bench's parts took 26 s;
+ * the engine's own limit is 300 s a step, and a round over edges that run into earlier rounds can take all of it.
+ */
+export const EDGE_LIMIT_S = 90
+
+/**
+ * A round or a chamfer added with that limit: { answer } as the engine gave it; { stopped: true } where its build was
+ * stopped, at the limit or the engine's own — the engine then fails the call and leaves the feature in the tree,
+ * suppressed, the part built without it: taken off here, as one the kernel will not build; {} where the call was
+ * refused and nothing added. tryCall says in the log what the engine said: the earlier rounds its edges ran into.
+ */
+export async function addEdgeFeature(tryCall, feature, { quiet = false, limit = EDGE_LIMIT_S } = {}) {
+  const answer = await tryCall('reverse_feature_add', { feature, detail: 'none', limit }, { quiet })
+  if (answer) return { answer }
+  const left = (await tryCall('reverse_feature_list', {}, { quiet: true }))?.json?.features?.find((f) => f.name === feature.name)
+  if (left?.status !== 'suppressed') return {}
+  await tryCall('reverse_feature_remove', { feature: feature.name, detail: 'none' }, { quiet: true })
+  return { stopped: true }
+}
+
+/** A feature added: true; taken off again where it did not build, or did not within its time: false; refused: null. */
 async function add(tryCall, feature) {
-  const f = await tryCall('reverse_feature_add', { feature, detail: 'none' })
+  const { answer: f, stopped } = await addEdgeFeature(tryCall, feature)
+  if (stopped) return false
   if (!f) return null
   if ((f.json?.status ?? 'ok') === 'ok') return true
   await tryCall('reverse_feature_remove', { feature: feature.name, detail: 'none' }, { quiet: true })

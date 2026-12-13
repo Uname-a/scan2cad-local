@@ -11,7 +11,7 @@
 // One more candidate (pipeline.js), kept only where it fits the scan better.
 
 import { draftFeature, MIN_DEG } from './walldraft.js'
-import { readRounds, roundSize } from './rounds.js'
+import { addEdgeFeature, readRounds, roundSize } from './rounds.js'
 
 const AXES = ['x', 'y', 'z']
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -143,7 +143,8 @@ export async function buildBoxes({ boxes, tryCall, log = () => {}, name = 'Body 
   const made = []
   const rounds = []
   const add = async (feature) => {
-    const r = await tryCall('reverse_feature_add', { feature, detail: 'none' }, { quiet: true })
+    // A round with a time limit of its own; one stopped at it is taken off there.
+    const r = feature.kind === 'fillet' ? ((await addEdgeFeature(tryCall, feature, { quiet: true })).answer ?? null) : await tryCall('reverse_feature_add', { feature, detail: 'none' }, { quiet: true })
     if (ok(r)) {
       made.push(feature.name)
       return r

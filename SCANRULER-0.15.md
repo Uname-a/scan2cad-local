@@ -7,8 +7,8 @@ pull request 67), and the app's pin moved to that merge the same day
 scan-to-CAD work from those versions: what it has as it is, what it has to
 change to use, and what is still to check. Ids `SR1` to `SR13`.
 
-**Where it stands.** The pin is moved and benched (SR1, SR2), and SR3 is
-done. The order for the rest: SR4, SR10, SR6, then as wanted.
+**Where it stands.** The pin is moved and benched (SR1, SR2), and SR3 and
+SR4 are done. The order for the rest: SR10, SR6, then as wanted.
 
 How sure each item is: **run** (seen on the new engine), **read** (followed in
 the engine's and the app's code, not run), **to check**.
@@ -83,7 +83,7 @@ Cleared, with no change needed:
   from: a plane between the sketch and the start, a plane the extrude
   starts on, and the sketch's own plane. Five cases built in the engine
   with the same ends as the scripts (`engine.test.js`); `cadscript.test.js`.
-- [ ] **SR4 · P2 · read · A round has no time limit of its own.**
+- [x] **SR4 · P2 · run · A round has no time limit of its own.**
   `server/src/rounds.js:226` (`add`) and `mouldedboxes.js:204` add fillets
   with the engine's 300 s a step. `reverse_feature_add` now takes `limit`
   (seconds): past it the step is stopped and the feature suppressed, and the
@@ -92,6 +92,16 @@ Cleared, with no change needed:
   round first), and take a stopped round as a failed one: removed, and said in
   the log with the rounds it met. **Done when:** a test with a round stopped
   at its limit, and the bench's times no worse.
+  **Done 12 Dec:** rounds and chamfers of the built-in route are added with
+  `limit: 90` (`rounds.js` `addEdgeFeature`, `EDGE_LIMIT_S`; the longest in
+  the jobs kept here took 26 s), in `rounds.js`, `mouldedboxes.js` and
+  `details.js`. Found on the way: the engine answers a stopped round by
+  failing the call and leaving the feature in the tree suppressed, which the
+  app took for a call refused and left there, at the engine's own 300 s too.
+  It is now looked for and taken off. Tried with the engine: a round given
+  1 ms is stopped and off the tree, the same round given its time builds
+  (`engine.test.js`); `rounds.test.js`. Not run: the bench, since the limit
+  changes nothing for a round that builds.
 - [ ] **SR5 · P3 · read · An extrude to a body or from one is not in the
   CAD-script export.** `cadscript.js:467` writes extents `distance` and
   `symmetric` (and SR3's two) and lists every other as missed. *From a body*

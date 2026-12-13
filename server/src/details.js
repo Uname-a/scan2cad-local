@@ -11,6 +11,7 @@
 // feature for the standard size it matches. Each is a feature the person can
 // change in the tree; one the kernel will not build is taken off.
 
+import { addEdgeFeature, EDGE_LIMIT_S } from './rounds.js'
 import { wholeAnswer } from './spilled.js'
 
 /** Thread reads on at most this many round faces: each reads thousands of scan points. */
@@ -89,7 +90,8 @@ export async function chamferEdges({ tryCall, body, skip = () => false, exclude 
   const made = []
   for (const [d, edges] of groups) {
     const feature = `Chamfer C${Number(d)}`
-    const f = await tryCall('reverse_feature_add', { feature: { kind: 'chamfer', name: feature, body, edges, distance: Number(d), skipFailing: true }, detail: 'none' }, { quiet: true })
+    const { answer: f, stopped } = await addEdgeFeature(tryCall, { kind: 'chamfer', name: feature, body, edges, distance: Number(d), skipFailing: true }, { quiet: true })
+    if (stopped) log(`Chamfer C${Number(d)} did not build within ${EDGE_LIMIT_S} s: left off`)
     if (!f) continue
     if ((f.json?.status ?? 'ok') !== 'ok') {
       await tryCall('reverse_feature_remove', { feature, detail: 'none' }, { quiet: true })

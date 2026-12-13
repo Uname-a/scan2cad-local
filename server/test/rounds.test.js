@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { freecadMacro, readTree, scriptPlan } from '../src/cadscript.js'
 import { parameterPlan } from '../src/dimensions.js'
-import { buildRounds, cornerArcs, radiusLine, readRounds, roundSize, roundWords, roundsRead, runsAlong, sharpen, unsure } from '../src/rounds.js'
+import { addEdgeFeature, buildRounds, cornerArcs, EDGE_LIMIT_S, radiusLine, readRounds, roundSize, roundWords, roundsRead, runsAlong, sharpen, unsure } from '../src/rounds.js'
 
 const TS = Array.from({ length: 9 }, (_, i) => 0.2 + (0.6 * i) / 8)
 const stations = TS.map((t) => ({ t, at: [0, 0, 0] }))
@@ -113,6 +113,33 @@ test('a round the kernel refuses is left off whole, and its feature taken off', 
   assert.equal(e.added().length, 1)
   assert.ok(e.calls.some(([t, a]) => t === 'reverse_feature_remove' && a.feature === 'Round R2.50'))
   assert.deepEqual(said, ['Round R2.50 would not build on the part: left off'])
+})
+
+test('a round stopped at its time limit is taken off the tree, where the engine leaves it suppressed (SR4)', async () => {
+  const said = []
+  const calls = []
+  const tree = []
+  // The engine as it answers a round past its limit: the call fails, the feature stays in the list, suppressed.
+  const tryCall = async (tool, args) => {
+    calls.push([tool, args])
+    if (tool === 'reverse_feature_add') {
+      const slow = args.feature.edges.length > 1
+      tree.push({ name: args.feature.name, status: slow ? 'suppressed' : 'ok' })
+      return slow ? null : { json: { status: 'ok' } }
+    }
+    if (tool === 'reverse_feature_list') return { json: { features: tree } }
+    if (tool === 'reverse_feature_remove') tree.splice(tree.findIndex((f) => f.name === args.feature), 1)
+    return { json: {} }
+  }
+  const at = (x, radius) => ({ mid: [x, 0, 0], radius })
+  const made = await buildRounds({ tryCall, body: 'B', running: [], one: [at(10, 2), at(20, 2), at(30, 1)], log: (m) => said.push(m) })
+  assert.deepEqual(made, [{ radius: 1, edges: 1, feature: 'Round R1.00' }])
+  assert.deepEqual(tree, [{ name: 'Round R1.00', status: 'ok' }])
+  assert.deepEqual(said.slice(0, 1), ['Round R2.00 would not build on the part: left off'])
+  assert.ok(calls.filter(([t]) => t === 'reverse_feature_add').every(([, a]) => a.limit === EDGE_LIMIT_S))
+  // A call refused with nothing added is not looked for in the tree's other features.
+  const refused = async (tool) => (tool === 'reverse_feature_list' ? { json: { features: [{ name: 'Round R2.00', status: 'ok' }] } } : null)
+  assert.deepEqual(await addEdgeFeature(refused, { kind: 'fillet', name: 'Round R2.00' }), {})
 })
 
 test('an edge left out — a gear’s teeth — is not read again', async () => {

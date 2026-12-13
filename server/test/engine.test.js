@@ -145,3 +145,28 @@ test('an extrude between two planes or up to one has the ends the engine builds 
     assert.deepEqual([bounds?.min[2], bounds?.max[2]], ends, `${name}, in the engine`)
   }
 })
+
+// SCANRULER-0.15.md SR4: a round past its time limit, as the engine really answers it — the call fails, the round is
+// left suppressed — is taken off the tree, and the same round given its time builds.
+test('a round stopped at its time limit is taken off the tree, and builds when given its time', { skip: skipPage, timeout: 300000 }, async () => {
+  const { addEdgeFeature } = await import('../src/rounds.js')
+  const said = []
+  const tryCall = async (tool, args) => {
+    try {
+      return await engine.call(tool, args)
+    } catch (err) {
+      said.push(err.message)
+      return null
+    }
+  }
+  const body = (await engine.call('reverse_feature_list', {})).json.features.find((f) => f.name === 'Past both').bodies[0]
+  // The top edge along X of the slab from z 4 to 7.
+  const round = { kind: 'fillet', name: 'Round R1', body, edges: [{ through: { at: [5, 0, 7] } }], radius: 1 }
+  const names = async () => (await engine.call('reverse_feature_list', {})).json.features.map((f) => f.name)
+  assert.deepEqual(await addEdgeFeature(tryCall, round, { limit: 0.001 }), { stopped: true })
+  assert.match(said[0], /Round R1 .*did not build within .*\(limit\).*suppressed/)
+  assert.ok(!(await names()).includes('Round R1'), 'taken off the tree')
+  const built = await addEdgeFeature(tryCall, round)
+  assert.equal(built.answer?.json?.status, 'ok', said.join('\n'))
+  assert.ok((await names()).includes('Round R1'))
+})

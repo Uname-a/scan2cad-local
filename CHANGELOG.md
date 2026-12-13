@@ -15,6 +15,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   Mesh Doctor's four, listed now the engine's list is regenerated) are in
   the model's guard: none touches a file but the pre-deformed export, which
   writes one.
+- **A round or a chamfer has 90 seconds to build.** One the built-in route
+  reads off the scan and the kernel cannot finish used to hold the run for
+  the engine's five minutes, and was then left in the part's tree switched
+  off. It is now stopped at 90 seconds and taken off, like one the kernel
+  refuses, and the log says which earlier rounds its edges ran into.
 - **Extrudes up to a plane behind the sketch are in the CAD scripts.** The
   FreeCAD, Fusion and SOLIDWORKS scripts left out an extrude between two
   planes whose sketch was not between them, and one up to a plane behind

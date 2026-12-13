@@ -339,6 +339,8 @@ body[data-level="simple"] .jobs-tools input { flex: 1.3 1 0; min-width: 0; }
 .progress { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
 .progress div { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); gap: var(--s2); }
+/* Even rows (app/detail.js evenStats): --cols columns, free to narrow so that the page's width is never held by them. */
+.stats.even { grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); }
 .stat { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-s); padding: 6px 10px; }
 .stat b { display: block; font-size: var(--fs-l); }
 .stat span { font-size: var(--fs-xs); color: var(--dim); }
@@ -837,6 +839,7 @@ table.cmp td { word-break: break-word; }
   #detail #d-stats:not(:empty) { display: grid !important; }
   #detail [data-dpane="report"]:not(:has(#d-report:empty)) { break-before: page; }
   .stat, .banner, .card, .images a { break-inside: avoid; }
+  .stats.even { grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); }
   a { color: inherit; text-decoration: none; }
 }
 

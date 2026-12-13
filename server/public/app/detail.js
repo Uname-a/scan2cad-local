@@ -87,6 +87,25 @@ function unmadeEdits() {
   return Boolean(job && tree?.jobId === job.id && tree.data && !tree.busy && treeEdits().length)
 }
 
+/**
+ * The figures in even rows: as many columns as fit at their least width, then as few as fill the rows those take —
+ * eight figures where seven fit stand four and four, not seven and one. Set as --cols (style.css .stats).
+ */
+function evenStats() {
+  const el = $('#d-stats')
+  const n = el.children.length
+  const w = el.clientWidth
+  if (n && w) {
+    const gap = parseFloat(getComputedStyle(el).columnGap) || 0
+    const fit = Math.max(1, Math.floor((w + gap) / (STAT_MIN_PX + gap)))
+    el.style.setProperty('--cols', String(Math.ceil(n / Math.ceil(n / fit))))
+  }
+  el.classList.toggle('even', Boolean(n && w))
+}
+/** A figure's least width, px: style.css .stats' minmax. */
+const STAT_MIN_PX = 108
+new ResizeObserver(evenStats).observe($('#d-stats'))
+
 export function stat(label, value) {
   return `<div class="stat"><b>${esc(value)}</b><span>${esc(label)}</span></div>`
 }
@@ -359,6 +378,7 @@ function renderDetail() {
   if (result?.calibration && !result.calibration.calipers) st.push(stat(t('scanner calibration'), result.calibration.name))
   $('#d-stats').innerHTML = st.join('')
   $('#d-stats').hidden = !st.length
+  evenStats()
   renderChecks()
   // Cut short when the app stopped: picked up from its checkpoint, or the change made again.
   const cut = job.interrupted

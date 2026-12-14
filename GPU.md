@@ -321,7 +321,8 @@ Small, in the app only, and it turns on what the engine already has.
   refusal): the line names the card and its driver, 621.47 as
   `nvidia-smi` says it; on the card it says nothing more. **To check**
   with a driver Chromium really refuses (GP7): none is here.
-- [ ] **GP8 · P2 · The card shared with a local model.** A local model's
+- [x] **GP8 · P2 · The card shared with a local model.** *Done 14 December,
+  on an 8 GB card.* A local model's
   context is planned from the card's free memory (`localModels.js`). The
   engine's buffers are small beside it (tens of megabytes for millions of
   vertices), but **to check** on a card with a model loaded: the search
@@ -345,8 +346,35 @@ Small, in the app only, and it turns on what the engine already has.
   fail and fall back: what can suffer is the speed of whichever is paged
   out. The app's plan for this card (`planWays`): 7.2 GB usable of 8;
   Gemma 4 E4B the one model in the catalogue all on the card, 7.13 GB at a
-  16k context; Qwen3 8B partly on the processor. With the model loaded:
-  **to run** (the model's speed alone, beside the search, after).
+  16k context; Qwen3 8B partly on the processor.
+
+  **run, with the model** (the same day and bench): Gemma 4 E4B loaded
+  first by the app's own `prepareLocalModel`, which read 2.4 GB already
+  held by other programs and planned a 16k context partly on the
+  processor (3.4 GB on the card, 2.0 GB left free); then the page. The
+  model's speed answering a 400-token question, tokens a second:
+
+  | Case | No view drawn | A view of 4 million points drawn every frame |
+  |---|---|---|
+  | the model alone | 25 | 25 to 27 |
+  | while the search ran 22 times | 27.2 (searches 0.11 to 0.13 s) | 26.8 (0.14 to 0.15 s) |
+  | after, the page left open | 26.8 | 6 |
+  | the page holding 8 GB more | 12.2 | 5.7 |
+
+  The search beside the model ran on the card every time, its first in
+  0.36 to 0.39 s and its map within 3e-7 mm of the processor's, and took
+  nothing from the model; the page and the search took 0.2 GB. What slows
+  a model is a view drawn without pause, and the card overfilled. The
+  engine's view does not draw without pause: its frame loop sleeps after
+  half a second with nothing to draw (`src/viewer/frameLoop.ts`), so its
+  pictures cost the model a moment each, not a share of its speed (the
+  view drawn every frame is my bench's, not the engine's). Overfilled,
+  Windows pages instead of refusing, the search keeps the card and the
+  model halves (12.2): a run started now plans against the memory free
+  then, and a program that takes more later is not the app's to stop.
+  Nothing to change in the app. **To check** on Linux and macOS, where the
+  card may refuse instead of paging: there the search falls back and,
+  with the engine's `458c842`, says so (`mapSearchWords`).
 
   *Which search ran, said, 14 December:* the search answered null for
   every reason it could not run, and the map fell back without a word.
@@ -355,9 +383,9 @@ Small, in the app only, and it turns on what the engine already has.
   (`deviation.search`). The app logs it once a map (`engine.js`
   `mapSearchWords`): "Deviation map: nearest faces searched on the
   graphics card (nvidia turing), the map in 0.64 s", or "on the processor,
-  as the browser offered no WebGPU adapter, …". The engine's change is on
-  its own branch until it is pushed and the pin moved (GP9's bench), so
-  until then the app's line is not said.
+  as the browser offered no WebGPU adapter, …". The engine's change is
+  Banana Scan `458c842` on its `dev`; the app's pin moves to it after GP9's
+  bench, so until then the app's line is not said.
 - [ ] **GP9 · P1 · Clocked, and written down.** GP2's parts again; the
   README's "GPU switches" paragraph and the changelog say what changed.
   *Mostly done 14 December:* the plate and the cap clocked both ways

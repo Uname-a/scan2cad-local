@@ -416,7 +416,7 @@ Only where GP1 shows the time.
   *The part-side readings, done 14 December:* they did not take the card at
   all. The map on the reference (`deviate-reference`) read every reading
   against the scan by the CPU tree, on one thread, whatever its size.
-  Banana Scan `8765744` (branch `feature/gpu-reference-readings`) sends a
+  Banana Scan `8765744`, pinned the same day (without GP9's bench), sends a
   reference cut into 100 000 readings or more to the same search on the
   card, the other way round: the scan is the surface searched. Each
   reading's reach, facing and squareness stay on the CPU in doubles. The

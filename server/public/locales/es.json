@@ -1354,6 +1354,8 @@
   "Or by hand: put this in its claude_desktop_config.json (Settings → Developer → Edit Config), then restart it:": "O a mano: ponga esto en su claude_desktop_config.json (Ajustes → Desarrollador → Editar configuración) y reinícielo:",
   "Bore Ø{d} along {dir}": "Agujero Ø{d} según {dir}",
   "Boss Ø{d} along {dir}": "Saliente Ø{d} según {dir}",
+  "Hex socket {s} across flats, along {dir}": "Alojamiento hexagonal de {s} entre caras, según {dir}",
+  "Hex boss {s} across flats, along {dir}": "Saliente hexagonal de {s} entre caras, según {dir}",
   "Faces of the scan": "Caras del escaneo",
   "Flat face, {area} mm², facing {dir}": "Cara plana, {area} mm², hacia {dir}",
   "Leave it": "Dejarlo",

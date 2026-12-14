@@ -1288,6 +1288,8 @@
   "Or by hand: put this in its claude_desktop_config.json (Settings → Developer → Edit Config), then restart it:": "または手動で: これを claude_desktop_config.json（設定 → 開発者 → 構成を編集）に入れて、再起動してください:",
   "Bore Ø{d} along {dir}": "穴 Ø{d}（{dir} 方向）",
   "Boss Ø{d} along {dir}": "ボス Ø{d}（{dir} 方向）",
+  "Hex socket {s} across flats, along {dir}": "六角穴 二面幅 {s}（{dir} 方向）",
+  "Hex boss {s} across flats, along {dir}": "六角ボス 二面幅 {s}（{dir} 方向）",
   "Faces of the scan": "スキャンの面",
   "Flat face, {area} mm², facing {dir}": "平面、{area} mm²、{dir} 向き",
   "Leave it": "やめる",

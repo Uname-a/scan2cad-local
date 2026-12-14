@@ -18,6 +18,7 @@ function faceWords(f) {
   if (f.kind === 'plane') return t('Flat face, {area} mm², facing {dir}', { area: num(Math.round(f.area)), dir: axis(f.normal) })
   if (f.kind === 'sphere') return f.side === 'bore' ? t('Hollow sphere R{r}', { r: num(f.radius, 2) }) : t('Sphere R{r}', { r: num(f.radius, 2) })
   const along = axis(f.axis).replace(/^[+−]/, '')
+  if (f.kind === 'hexagon') return f.side === 'bore' ? t('Hex socket {s} across flats, along {dir}', { s: num(f.across, 2), dir: along }) : t('Hex boss {s} across flats, along {dir}', { s: num(f.across, 2), dir: along })
   if (f.kind === 'cone') return f.side === 'bore' ? t('Conical hole, {deg}° across, along {dir}', { deg: num(2 * f.halfAngle, 1), dir: along }) : t('Cone, {deg}° across, along {dir}', { deg: num(2 * f.halfAngle, 1), dir: along })
   return f.side === 'bore' ? t('Bore Ø{d} along {dir}', { d: num(2 * f.radius, 2), dir: along }) : t('Boss Ø{d} along {dir}', { d: num(2 * f.radius, 2), dir: along })
 }
@@ -33,12 +34,12 @@ $('#r-list').addEventListener('click', async (e) => {
     $('#r-note').textContent = t('Open the part’s features first, and wait for a change being made.')
     return
   }
-  const { kind, side, axis, centre, radius, halfAngle, box, point } = f
+  const { kind, side, axis, centre, radius, halfAngle, across, corner, flatDir, box, point } = f
   // A freeform surface faces the way its strips do on the whole, the larger counting more.
   const normal = kind === 'freeform' ? meanNormal(f.strips) : f.normal
   // A sketch on the face, to draw on and add or cut (newsketch.js).
   if (on) return drawNew({ plane: { normal, point, scan: false }, words: t('New sketch on the face at ({at})', { at: point.map((v) => v.toFixed(1)).join(', ') }) })
-  await sendTree({ edits: [{ type: 'add', kind: 'face', face: { kind, side, axis, centre, radius, halfAngle, box, normal, point } }] }, '#r-error')
+  await sendTree({ edits: [{ type: 'add', kind: 'face', face: { kind, side, axis, centre, radius, halfAngle, across, corner, flatDir, box, normal, point } }] }, '#r-error')
 })
 /** The strips' normals summed, each by its box's span across it: their way on the whole, of length 1. */
 export function meanNormal(strips) {

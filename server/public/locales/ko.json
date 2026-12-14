@@ -1288,6 +1288,8 @@
   "Or by hand: put this in its claude_desktop_config.json (Settings → Developer → Edit Config), then restart it:": "또는 직접: 이것을 claude_desktop_config.json(설정 → 개발자 → 구성 편집)에 넣고 다시 시작하세요:",
   "Bore Ø{d} along {dir}": "구멍 Ø{d}, {dir} 방향",
   "Boss Ø{d} along {dir}": "보스 Ø{d}, {dir} 방향",
+  "Hex socket {s} across flats, along {dir}": "육각 구멍, 맞변 거리 {s}, {dir} 방향",
+  "Hex boss {s} across flats, along {dir}": "육각 보스, 맞변 거리 {s}, {dir} 방향",
   "Faces of the scan": "스캔의 면",
   "Flat face, {area} mm², facing {dir}": "평면, {area} mm², {dir} 방향",
   "Leave it": "그만두기",

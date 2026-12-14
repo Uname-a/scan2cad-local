@@ -970,6 +970,13 @@
     <section data-pane="engine" role="tabpanel" hidden>
       <label class="row check"><input type="checkbox" id="e-show"> <span>Show the engine window (watch the model work)</span></label>
       <label id="e-browser-wrap">Browser for the engine <input id="e-browser" placeholder="auto: Chrome or Edge"></label>
+      <label>Engine graphics <select id="e-graphics">
+        <option value="auto">Auto: the graphics card, software where it fails</option>
+        <option value="card">Graphics card</option>
+        <option value="software">Software (slower; for a graphics driver that draws wrongly)</option>
+      </select></label>
+      <p class="small dim" id="e-graphics-now" role="status"></p>
+      <p class="small dim" id="e-graphics-restart" hidden>The app draws on the processor or the card as it starts: this takes effect when it is started again.</p>
       <div class="row"><button type="button" id="e-restart" class="ghost">Restart engine</button> <span id="e-msg" class="dim" role="status"></span></div>
     </section>
 

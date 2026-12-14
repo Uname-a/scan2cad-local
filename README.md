@@ -518,9 +518,21 @@ the engine's searches (GPU.md, GP3). Until 14 December 2026 it was also
 started with `use-angle=swiftshader`, which drew everything in software.
 Set `SCANLOCAL_ENGINE_GRAPHICS=software` to have it so again (a test that
 compares pictures, a driver that draws wrongly); a page that does not come
-up on the card is started once more in software by itself. Either way the
+up on the card is started once more in software by itself, and so is one
+that lost its graphics context twice, before the next run. Either way the
 service's log says what the engine draws with, in a line that starts
 "Engine graphics:".
+
+Settings › Engine › Engine graphics chooses it by hand (GPU.md, GP5):
+**Auto** (the default, as above), **Graphics card** (never moved to software
+by the app: a page that does not come up there fails, as before 14 December)
+or **Software**. In the desktop app, Software turns off the graphics card for
+the whole app as it starts (Chromium draws every window in one process), so
+a change there is taken at the app's next start; the app cannot move its
+engine window to software by itself, and its log says to choose Software
+when the page has lost its graphics twice. The line that says what the
+engine draws with, and how many times it lost its graphics, is under the
+setting and in the diagnostics bundle.
 
 Security problems: see [SECURITY.md](SECURITY.md).
 

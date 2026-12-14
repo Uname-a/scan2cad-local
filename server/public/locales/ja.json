@@ -2644,5 +2644,11 @@
   "The points changed since the mesh was made: make it again first.": "メッシュを作った後に点が変わりました。先に作り直してください。",
   "Of the modelling, {model} was spent waiting for the AI model and {tools} in its tool calls.": "モデリングのうち、AI モデルの応答待ちに {model}、そのツール呼び出しに {tools} かかりました。",
   "Its longest tool calls: {list}.": "最も時間のかかったツール呼び出し: {list}。",
-  "The app itself called the engine for {total}. The longest: {list}.": "アプリ自体のエンジン呼び出しは {total} でした。最も長いもの: {list}。"
+  "The app itself called the engine for {total}. The longest: {list}.": "アプリ自体のエンジン呼び出しは {total} でした。最も長いもの: {list}。",
+  "Engine graphics": "エンジンのグラフィックス",
+  "Auto: the graphics card, software where it fails": "自動：グラフィックカード、失敗した場合はソフトウェア",
+  "Graphics card": "グラフィックカード",
+  "Software (slower; for a graphics driver that draws wrongly)": "ソフトウェア（低速。描画がおかしいグラフィックドライバー向け）",
+  "The app draws on the processor or the card as it starts: this takes effect when it is started again.": "アプリは起動時にプロセッサーかカードのどちらで描画するかを決めます。変更は次回の起動から有効です。",
+  "graphics lost": "グラフィックスの喪失"
 }

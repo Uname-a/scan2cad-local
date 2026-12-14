@@ -548,7 +548,9 @@ export async function startService({ pageHost = null, pageName = null, port = PO
     if (/connected|closed|exited/i.test(m)) engineKnown = false
     log(m)
   })(engine.log)
-  const shapeStatus = (st, busy = false) => ({ running: true, connected: Boolean(st?.connected), version: st?.page?.version ?? null, tools: engine.tools.size, ...(busy ? { busy: true } : {}) })
+  // graphics: what the page draws with and the contexts it lost (GPU.md GP4), for Settings › Engine and the diagnostics bundle.
+  const graphicsNow = () => (engine.graphics ? { graphics: { line: engine.graphics.line, card: engine.graphics.card, lost: engine.graphicsLost ?? 0 } } : {})
+  const shapeStatus = (st, busy = false) => ({ running: true, connected: Boolean(st?.connected), version: st?.page?.version ?? null, tools: engine.tools.size, ...graphicsNow(), ...(busy ? { busy: true } : {}) })
   const engineState = async () => {
     try {
       if (!engine.client) {

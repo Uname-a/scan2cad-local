@@ -7,6 +7,17 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Engine graphics, a setting, and a page that loses its graphics.**
+  Settings › Engine › Engine graphics: Auto, Graphics card or Software
+  (GPU.md, GP5). Auto is as before, and now also starts the service's
+  engine browser again in software, before the next run, once its page
+  has lost its graphics context twice (a driver that resets); Graphics
+  card never moves it; Software draws on the processor, in the desktop
+  app from its next start. The engine's page counts the contexts it
+  loses, not those it lets go of itself, and the log says each one
+  (GP4). What the engine draws with and how often it lost its graphics
+  are shown under the setting and kept in the diagnostics bundle.
+
 - **The engine on the graphics card when the service runs on its own.**
   The headless Chrome or Edge the service starts for the engine page was
   told to draw in software; it now draws on the graphics card, and its

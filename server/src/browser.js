@@ -56,6 +56,80 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 export const softwareWanted = (env = process.env) => String(env.SCANLOCAL_ENGINE_GRAPHICS ?? '').toLowerCase() === 'software'
 
 /**
+ * Settings › Engine › Engine graphics (GPU.md GP5): auto, the card where the browser will use one and software after a
+ * page that did not come up on it or lost its graphics twice (GP4); card, never moved to software by the app; software,
+ * always. SCANLOCAL_ENGINE_GRAPHICS=software outweighs the setting.
+ */
+export const GRAPHICS_CHOICES = ['auto', 'card', 'software']
+export function graphicsChoice(settings, env = process.env) {
+  if (softwareWanted(env)) return 'software'
+  const c = settings?.engine?.graphics
+  return GRAPHICS_CHOICES.includes(c) ? c : 'auto'
+}
+
+/**
+ * Put into the engine's page once it pairs (GPU.md GP4): counts the graphics contexts the page loses and does not let
+ * go of itself. Every WebGL canvas the page makes from now on, and those it has, are listened to; a loss asked for by
+ * WEBGL_lose_context (a view let go, the probe above) is not counted. A WebGPU device lost for any reason but its own
+ * destroy() is counted too. Only the page's own: a worker's device is not seen (the engine's search there falls back
+ * to the processor by itself). Run again on the same page it changes nothing. Answers the count so far.
+ */
+export const GRAPHICS_WATCH = `(() => {
+  const w = globalThis.__scan2cadGraphics ??= { lost: 0, deviceLost: 0 }
+  if (!w.on) {
+    w.on = true
+    const watch = (c) => {
+      if (!c || c.__scan2cadWatched || typeof c.addEventListener !== 'function') return
+      c.__scan2cadWatched = true
+      c.addEventListener('webglcontextlost', () => {
+        if (c.__scan2cadLetGo) c.__scan2cadLetGo = false
+        else w.lost++
+      })
+    }
+    for (const C of [globalThis.HTMLCanvasElement, globalThis.OffscreenCanvas]) {
+      const p = C && C.prototype
+      if (!p || typeof p.getContext !== 'function') continue
+      const get = p.getContext
+      p.getContext = function (type, ...rest) {
+        const ctx = get.call(this, type, ...rest)
+        if (ctx && /webgl/i.test(String(type))) watch(this)
+        return ctx
+      }
+    }
+    for (const G of [globalThis.WebGLRenderingContext, globalThis.WebGL2RenderingContext]) {
+      const p = G && G.prototype
+      if (!p || typeof p.getExtension !== 'function') continue
+      const ext = p.getExtension
+      p.getExtension = function (name, ...rest) {
+        const e = ext.call(this, name, ...rest)
+        if (!e || String(name).toUpperCase() !== 'WEBGL_LOSE_CONTEXT' || e.__scan2cadWrapped) return e
+        const canvas = this.canvas
+        const lose = e.loseContext.bind(e)
+        e.loseContext = () => {
+          if (canvas) canvas.__scan2cadLetGo = true
+          lose()
+        }
+        e.__scan2cadWrapped = true
+        return e
+      }
+    }
+    document.querySelectorAll('canvas').forEach(watch)
+    const A = globalThis.GPUAdapter && globalThis.GPUAdapter.prototype
+    if (A && typeof A.requestDevice === 'function') {
+      const ask = A.requestDevice
+      A.requestDevice = async function (...a) {
+        const d = await ask.apply(this, a)
+        d?.lost?.then((info) => {
+          if (info?.reason !== 'destroyed') w.deviceLost++
+        })
+        return d
+      }
+    }
+  }
+  return w.lost + w.deviceLost
+})()`
+
+/**
  * What the browser is started with. It opens on a blank page and is sent to the engine's pairing link over the pipe
  * (AUDIT-2026-11-30 S6): the link carries the engine's token, and a command line is read by any user of the computer
  * on Linux and macOS (ps), while the token lets a program call any engine tool, past the job-folder fence.
@@ -259,13 +333,31 @@ export class BrowserHost {
     this.proc = null
     this.cdp = null
     this.visible = null
-    /** Drawn in software (GPU.md GP3): asked by SCANLOCAL_ENGINE_GRAPHICS, or after the page did not come up on the card (useSoftware). */
-    this.software = softwareWanted()
+    /** Moved to software by the app (useSoftware): the page did not come up on the card, or lost its graphics (GPU.md GP4). */
+    this.fellBack = false
+    /** Whether the running browser was started drawing in software; null while none runs. */
+    this.startedSoftware = null
   }
 
-  /** The browser stopped, to be started again drawing in software (GPU.md GP4): the page did not come up on the card. */
+  /** The engine graphics setting, the environment over it (GPU.md GP5): auto, card or software. */
+  graphicsChoice() {
+    return graphicsChoice(this.settings.get())
+  }
+
+  /** Whether the browser is (or is next) started drawing in software: asked for, or moved there under auto. */
+  get software() {
+    const c = this.graphicsChoice()
+    return c === 'software' || (c === 'auto' && this.fellBack)
+  }
+
+  /** Whether the app may move the page to software by itself: not when the setting asks for the card. */
+  mayFallBack() {
+    return this.graphicsChoice() !== 'card'
+  }
+
+  /** The browser stopped, to be started again drawing in software (GPU.md GP4): the page did not come up on the card, or lost its graphics. */
   async useSoftware() {
-    this.software = true
+    this.fellBack = true
     await this.stop()
   }
 
@@ -283,7 +375,11 @@ export class BrowserHost {
   async open(url) {
     const showWindow = Boolean(this.settings.get().engine.showWindow)
     if (await this.alive()) {
-      if (this.visible === showWindow) {
+      // The engine graphics setting changed since it started: started again as it now asks.
+      if (this.startedSoftware !== null && this.startedSoftware !== this.software) {
+        this.log(`Engine graphics changed: starting the browser again${this.software ? ', drawing in software' : ', on the graphics card'}`)
+        await this.stop()
+      } else if (this.visible === showWindow) {
         if (await this.#page()) {
           await this.#navigate(url)
           return
@@ -295,8 +391,9 @@ export class BrowserHost {
     const exe = findBrowser(this.settings.get().engine.browserPath)
     if (!exe) throw new Error('No Chrome or Edge found. Install Chrome, or set its path under Settings → Engine.')
     fs.mkdirSync(this.profile, { recursive: true })
-    const args = browserArgs({ profile: this.profile, showWindow, software: this.software })
-    this.log(`Starting ${showWindow ? 'visible' : 'headless'} browser${this.software ? ', drawing in software' : ''}: ${exe}`)
+    const software = this.software
+    const args = browserArgs({ profile: this.profile, showWindow, software })
+    this.log(`Starting ${showWindow ? 'visible' : 'headless'} browser${software ? ', drawing in software' : ''}: ${exe}`)
     const proc = spawn(exe, args, { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'], detached: false, windowsHide: !showWindow })
     this.proc = proc
     this.cdp = new PipeCdp(proc.stdio[3], proc.stdio[4])
@@ -308,6 +405,7 @@ export class BrowserHost {
       }
     })
     this.visible = showWindow
+    this.startedSoftware = software
     for (let i = 0; i < 40 && !(await this.alive()); i++) await sleep(250)
     if (!(await this.alive())) throw new Error('The browser started but never answered on its pipe.')
     // Started on a blank page, then sent to the pairing link over the pipe: the link carries the engine's token (AUDIT-2026-11-30 S6).
@@ -397,5 +495,6 @@ export class BrowserHost {
     this.proc = null
     this.cdp = null
     this.visible = null
+    this.startedSoftware = null
   }
 }

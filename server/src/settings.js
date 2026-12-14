@@ -81,6 +81,9 @@ export const DEFAULTS = {
   engine: {
     showWindow: false,
     browserPath: '',
+    /** What the engine's page draws with (GPU.md GP5, browser.js graphicsChoice): auto (the card, software where it
+     *  fails), card (never moved to software by the app) or software. The desktop app takes a change at its next start. */
+    graphics: 'auto',
     consent: false, // the person accepted that the agent's reads go to the chosen model
     token: '',
   },
@@ -185,6 +188,7 @@ const CHOICES = {
   'ui.onClose': ['ask', 'tray', 'quit'],
   'pipeline.purpose': ['cad', 'print', 'inspect', 'sheet', 'clean'],
   'pipeline.stepSchema': ['AP214', 'AP242'],
+  'engine.graphics': ['auto', 'card', 'software'],
   'updates.channel': ['stable', 'beta'],
   // A scan waited for with "Scan with …" (capture/bridge.js, CAPTURE.md Y12): shown, or taken straight in.
   ...scannerChoices(),

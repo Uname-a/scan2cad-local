@@ -122,6 +122,11 @@ export function openSettings(tab = 'model') {
   fillChoices(s)
   $('#e-show').checked = s.engine.showWindow
   $('#e-browser').value = s.engine.browserPath
+  $('#e-graphics').value = s.engine.graphics ?? 'auto'
+  $('#e-graphics-restart').hidden = !desktop
+  // What the page draws with now (GPU.md GP4), in the log's words: they stay English, as the log does.
+  const g = state.engine?.graphics
+  $('#e-graphics-now').textContent = g?.line ? g.line + (g.lost ? ` (${t('graphics lost')}: ${g.lost})` : '') : ''
   $('#e-browser-wrap').hidden = desktop
   $('#i-enabled').checked = s.inbox.enabled
   $('#i-folder').value = s.inbox.folder
@@ -358,7 +363,7 @@ export function collectSettings() {
       seedFromRoute: $('#s-seed').checked,
       printClearanceMm: $('#p-clear').value === '' ? 0.15 : Number($('#p-clear').value),
     },
-    engine: { showWindow: $('#e-show').checked, browserPath: $('#e-browser').value.trim() },
+    engine: { showWindow: $('#e-show').checked, browserPath: $('#e-browser').value.trim(), graphics: $('#e-graphics').value || 'auto' },
     inbox: { enabled: $('#i-enabled').checked, folder: $('#i-folder').value.trim(), results: $('#i-results').value.trim() },
     watched: { enabled: $('#w-enabled').checked, folder: $('#w-folder').value.trim(), preset: $('#w-preset').value, results: $('#w-results').value.trim() },
     addons: Object.fromEntries(addonBlocks().map((b) => [b.dataset.addon, b.querySelector('[data-a="on"]').checked])),

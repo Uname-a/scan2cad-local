@@ -2644,5 +2644,11 @@
   "The points changed since the mesh was made: make it again first.": "生成网格后点已改变：请先重新生成网格。",
   "Of the modelling, {model} was spent waiting for the AI model and {tools} in its tool calls.": "建模过程中，等待 AI 模型用了 {model}，其工具调用用了 {tools}。",
   "Its longest tool calls: {list}.": "其耗时最长的工具调用：{list}。",
-  "The app itself called the engine for {total}. The longest: {list}.": "应用自身调用引擎共 {total}。耗时最长的：{list}。"
+  "The app itself called the engine for {total}. The longest: {list}.": "应用自身调用引擎共 {total}。耗时最长的：{list}。",
+  "Engine graphics": "引擎图形",
+  "Auto: the graphics card, software where it fails": "自动：使用显卡，失败时使用软件",
+  "Graphics card": "显卡",
+  "Software (slower; for a graphics driver that draws wrongly)": "软件（较慢；适用于绘制错误的显卡驱动）",
+  "The app draws on the processor or the card as it starts: this takes effect when it is started again.": "应用在启动时决定用处理器还是显卡绘制：更改在下次启动后生效。",
+  "graphics lost": "图形丢失次数"
 }

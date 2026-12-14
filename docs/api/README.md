@@ -261,7 +261,7 @@ a script most often wants:
 |---|---|---|
 | `SCANLOCAL_PORT` | service | The service's port (8470). A free one is taken if it is held. |
 | `SCANLOCAL_ENGINE_PORT` | service | The engine's agent server (7417). |
-| `SCANLOCAL_ENGINE_GRAPHICS=software` | service | The engine page's own browser (the service run without the desktop app) draws in software, as it did before 14 December 2026; otherwise on the graphics card. |
+| `SCANLOCAL_ENGINE_GRAPHICS=software` | service, desktop | The engine page draws in software, over Settings › Engine › Engine graphics (`engine.graphics`: `auto`, `card` or `software`). The service's own browser is started so, as it was before 14 December 2026; the desktop app turns off the graphics card as it starts. Otherwise on the graphics card. |
 | `SCANLOCAL_API_TOKEN` | service | This launch's token (installed app: only with `--devtools`). `none`: no token, from source only. |
 | `SCANLOCAL_USER_DATA` | desktop, `scan2cad`, `scan2cad-mcp` | A separate profile: its own control file, settings and single-instance lock. |
 | `SCANLOCAL_JOBS_DIR`, `SCANLOCAL_INBOX_DIR`, `SCANLOCAL_CONFIG_DIR`, `SCANLOCAL_DATA_DIR`, `SCANLOCAL_MODELS_DIR` | service | Where jobs, the inbox, settings and keys, data and downloaded models live. |

@@ -4,11 +4,13 @@
 Written 13 December 2026. What in the app can run on the graphics card to
 make a run faster, in the order worth doing. Ids `GP1` to `GP25`.
 
-**Where it stands.** GP1 to GP4 are done (13 and 14 December): a run's
-result has its clock, three parts are timed, and the service's own browser
-for the engine draws on the card and says so. Next: GP6's readings compared
-to 1e-5 mm, then the other makers' cards (GP7) on the Steam Deck and the
-Iris Xe laptop.
+**Where it stands.** GP1 to GP5 are done (13 and 14 December): a run's
+result has its clock, three parts are timed, the service's own browser
+for the engine draws on the card and says so, moves to software once its
+page has lost its graphics twice, and a setting chooses. Next: GP6's
+readings compared to 1e-5 mm, then the other makers' cards (GP7) on the
+Steam Deck and the Iris Xe laptop. The test scans (`testdata/`) are on the
+computer with the RTX 5070 Ti: the bench runs there.
 
 **What the numbers say** (GP2, GP3). Two things were not as this plan first
 said:
@@ -213,12 +215,42 @@ Small, in the app only, and it turns on what the engine already has.
   Linux form) and Apple. A page that does not come up on the card is started
   once more drawing in software, where its host can (the service's own
   browser; the desktop app's window cannot, its drawing chosen as the app
-  starts). **Not done:** a graphics context lost twice during a run starting
-  the browser again in software; the page does not report it yet.
-- [ ] **GP5 · P2 · A setting.** Engine graphics: Auto (the default), Graphics
-  card, Software. In the diagnostics bundle with the line from GP4. *The
-  environment variable is done:* `SCANLOCAL_ENGINE_GRAPHICS=software` draws
-  the service's own browser in software (14 December).
+  starts). *Lost graphics, done 14 December:* once the page pairs, the app
+  puts a watch into it (`browser.js` `GRAPHICS_WATCH`) that counts each
+  WebGL context lost and each WebGPU device lost, but not one the page lets
+  go of itself (`WEBGL_lose_context`, `destroy()`). The engine reads the
+  count every 20 s at most during a run and at every pairing, and logs each
+  loss ("The engine page lost its graphics context (1 time since it
+  started)"). Twice, and the next pairing (the next run, or the page found
+  gone) starts the service's browser again in software. Not in the middle
+  of a run: the page holds the part, and a new one holds nothing (AUDIT
+  J11); the run goes on, Chromium giving the context back. The desktop
+  app's window cannot move, so its log says to choose Software (GP5) once.
+  A worker's WebGPU device is not seen: the engine's search there falls
+  back to the processor by itself. The engine's side is tested with
+  stand-ins (`enginegraphics.test.js`). **run**, the watch in headless
+  Chrome on the RTX 2070 SUPER (14 December), a page with a WebGL canvas
+  made before the watch went in: a context let go with
+  `WEBGL_lose_context` counted 0; the graphics process crashed
+  (`Browser.crashGpuProcess`) counted 1. The same drawing in software:
+  SwiftShader runs in the graphics process too, so its crash is a loss
+  there as well, and a page already in software that loses twice is only
+  told of (the log line), not moved.
+- [x] **GP5 · P2 · A setting.** *Done 14 December.* Settings › Engine ›
+  Engine graphics (`engine.graphics`): **Auto** (the default: the card,
+  software where the page does not come up on it or lost its graphics
+  twice), **Graphics card** (the app never moves it to software: a page
+  that does not come up fails, as before) and **Software**.
+  `SCANLOCAL_ENGINE_GRAPHICS=software` outweighs it. The service's own
+  browser is started again when the setting changes, at its next page. The
+  desktop app reads it as it starts and, for Software, turns off the card
+  for the whole app (`app.disableHardwareAcceleration()`: Chromium draws
+  every window in one process), so there a change is taken at the next
+  start; the setting says so. GP4's line and the count of lost graphics
+  are under the setting, in `/api/state`'s `engine.graphics`, and in the
+  diagnostics bundle (`versions.json` `engine.graphics`). Whether Graphics
+  card should also pass `ignore-gpu-blocklist` to the service's browser is
+  GP24's question, still open: it does not.
 - [ ] **GP6 · P1 · The same results both ways, on each maker's card.** The
   bench parts run on Software and on the card: deviation readings within
   1e-5 mm, the same sizes, fit and angle check. Pictures differ at edges
@@ -236,6 +268,7 @@ Small, in the app only, and it turns on what the engine already has.
   | Card | System | Where |
   |---|---|---|
   | NVIDIA, a card of its own | Windows | this computer |
+  | NVIDIA, an older one (RTX 2070 SUPER, Turing) | Windows | the user's second desktop: GP4's line run (headless Chrome: "NVIDIA GeForce RTX 2070 SUPER; WebGPU on nvidia turing"); no test scans there for GP6 or GP9 |
   | AMD, built in | Linux | the Steam Deck |
   | AMD, a card of its own | Windows | to find |
   | Intel, built in (Iris Xe) | Windows | the user's laptop |

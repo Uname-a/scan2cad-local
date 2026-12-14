@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { browserArgs, cardName, graphicsWords, softwareRenderer, softwareWanted } from '../src/browser.js'
+import { BrowserHost, GRAPHICS_WATCH, browserArgs, cardName, graphicsChoice, graphicsWords, softwareRenderer, softwareWanted } from '../src/browser.js'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scanlocal-enginegraphics-'))
 process.env.SCANLOCAL_DATA_DIR = tmp
@@ -133,4 +133,158 @@ test('a page whose graphics cannot be read still pairs, and the log says it was 
   await engine.ensurePage({ timeoutMs: 1500 })
   assert.ok(lines.includes('Engine graphics: not read (the page did not answer)'), lines.join('\n'))
   assert.equal(engine.graphics.card, null)
+})
+
+test('the engine graphics setting: auto unless it says card or software; the environment over it (GP5)', () => {
+  assert.equal(graphicsChoice({ engine: {} }, {}), 'auto')
+  assert.equal(graphicsChoice({ engine: { graphics: 'card' } }, {}), 'card')
+  assert.equal(graphicsChoice({ engine: { graphics: 'software' } }, {}), 'software')
+  assert.equal(graphicsChoice({ engine: { graphics: 'fast' } }, {}), 'auto')
+  assert.equal(graphicsChoice({ engine: { graphics: 'card' } }, { SCANLOCAL_ENGINE_GRAPHICS: 'software' }), 'software')
+  // The service's own browser: software when asked, or after a fall back under auto; never moved off the card under card.
+  const env = process.env.SCANLOCAL_ENGINE_GRAPHICS
+  delete process.env.SCANLOCAL_ENGINE_GRAPHICS
+  try {
+    let graphics = 'auto'
+    const host = new BrowserHost({ settings: { get: () => ({ engine: { graphics } }) }, profile: path.join(tmp, 'profile') })
+    assert.equal(host.software, false)
+    assert.equal(host.mayFallBack(), true)
+    host.fellBack = true
+    assert.equal(host.software, true)
+    graphics = 'card'
+    assert.equal(host.software, false)
+    assert.equal(host.mayFallBack(), false)
+    graphics = 'software'
+    host.fellBack = false
+    assert.equal(host.software, true)
+  } finally {
+    if (env !== undefined) process.env.SCANLOCAL_ENGINE_GRAPHICS = env
+  }
+})
+
+test('a page that does not come up on the card is not moved to software when the setting asks for the card', async () => {
+  const { engine, opened, host } = engineWith({ cardWorks: false })
+  host.mayFallBack = () => false
+  await assert.rejects(engine.ensurePage({ timeoutMs: 1200 }), { code: 'no_page' })
+  assert.deepEqual(opened, ['card'])
+})
+
+/**
+ * The page's watch run as the page would (GP4): a stand-in document, canvases and WebGL contexts, the watch's script
+ * evaluated with them as its globals. Returns the stand-ins and a count() that reads the page's tally.
+ */
+function pageWithWatch() {
+  class Canvas {
+    constructor() {
+      this.on = {}
+    }
+    addEventListener(type, fn) {
+      ;(this.on[type] ??= []).push(fn)
+    }
+    fire(type) {
+      for (const fn of this.on[type] ?? []) fn({ type })
+    }
+    getContext(type) {
+      if (!/webgl/.test(type)) return { kind: '2d' }
+      return (this.gl ??= new GL(this))
+    }
+  }
+  class GL {
+    constructor(canvas) {
+      this.canvas = canvas
+    }
+    getExtension(name) {
+      if (name !== 'WEBGL_lose_context') return null
+      const canvas = this.canvas
+      return (this.lose ??= { loseContext: () => canvas.fire('webglcontextlost'), restoreContext: () => {} })
+    }
+  }
+  const lostDevices = []
+  class Adapter {
+    async requestDevice() {
+      let fire
+      const lost = new Promise((r) => (fire = r))
+      lostDevices.push(fire)
+      return { lost }
+    }
+  }
+  const before = new Canvas()
+  const g = { HTMLCanvasElement: Canvas, WebGLRenderingContext: GL, GPUAdapter: Adapter, document: { querySelectorAll: () => [before] } }
+  g.globalThis = g
+  const run = new Function('globalThis', 'HTMLCanvasElement', 'document', `return ${GRAPHICS_WATCH}`)
+  const watch = () => run(g, Canvas, g.document)
+  return { g, Canvas, Adapter, before, lostDevices, watch }
+}
+
+test("the page's watch counts graphics lost, not those let go on purpose, and is put in once (GP4)", async () => {
+  const { Canvas, Adapter, before, lostDevices, watch } = pageWithWatch()
+  assert.equal(watch(), 0)
+  // A canvas made before the watch is heard; one made after with WebGL too; a 2D one never fires.
+  before.fire('webglcontextlost')
+  assert.equal(watch(), 1)
+  const c = new Canvas()
+  const gl = c.getContext('webgl2')
+  c.fire('webglcontextlost')
+  assert.equal(watch(), 2)
+  // Let go by the page itself (a view closed, the graphics probe): not counted.
+  gl.getExtension('WEBGL_lose_context').loseContext()
+  assert.equal(watch(), 2)
+  // Run again, the watch does not listen twice.
+  c.fire('webglcontextlost')
+  assert.equal(watch(), 3)
+  // A WebGPU device lost by the driver is counted; one destroyed by the page is not.
+  await new Adapter().requestDevice()
+  await new Adapter().requestDevice()
+  lostDevices[0]({ reason: 'unknown' })
+  lostDevices[1]({ reason: 'destroyed' })
+  await new Promise((r) => setTimeout(r, 10))
+  assert.equal(watch(), 4)
+})
+
+/** An engine whose page says `losses()` lost graphics to the watch, and the probe to anything else. */
+function engineLosing({ hostCanFallBack = true } = {}) {
+  const made = engineWith({ cardWorks: true, hostCanFallBack })
+  let n = 0
+  const probe = made.host.evaluate
+  made.host.evaluate = async (expr) => (/__scan2cadGraphics/.test(expr) ? n : probe(expr))
+  made.lose = (k = 1) => {
+    n += k
+  }
+  return made
+}
+
+test('a page that lost its graphics twice is started again in software before the next run, and says so (GP4)', async () => {
+  const { engine, lines, opened, lose } = engineLosing()
+  await engine.ensurePage({ timeoutMs: 1500 })
+  assert.deepEqual(opened, ['card'])
+  lose()
+  await engine.ensurePage({ timeoutMs: 1500 })
+  assert.ok(lines.includes('The engine page lost its graphics context (1 time since it started)'), lines.join('\n'))
+  assert.deepEqual(opened, ['card'], 'one loss is not enough')
+  assert.equal(engine.graphics.lost, 1)
+  lose()
+  await engine.ensurePage({ timeoutMs: 1500 })
+  assert.ok(lines.includes('The engine page lost its graphics 2 times: starting it again, drawing in software'), lines.join('\n'))
+  assert.deepEqual(opened, ['card', 'software'])
+  assert.equal(engine.graphics.card, false)
+  assert.equal(engine.graphicsLost, 0)
+})
+
+test("a host that cannot change its drawing, or a setting that asks for the card, is told what to do once, not moved (GP4, GP5)", async () => {
+  // The desktop app's window: the setting is taken at the app's next start.
+  const app = engineLosing({ hostCanFallBack: false })
+  await app.engine.ensurePage({ timeoutMs: 1500 })
+  app.lose(2)
+  await app.engine.ensurePage({ timeoutMs: 1500 })
+  await app.engine.ensurePage({ timeoutMs: 1500 })
+  assert.deepEqual(app.opened, ['card'])
+  const advice = app.lines.filter((l) => /Engine graphics: Software/.test(l))
+  assert.deepEqual(advice, ['The engine page lost its graphics 2 times: Settings › Engine › Engine graphics: Software draws it on the processor once the app is started again'])
+  const card = engineLosing()
+  card.host.mayFallBack = () => false
+  await card.engine.ensurePage({ timeoutMs: 1500 })
+  card.lose(3)
+  await card.engine.ensurePage({ timeoutMs: 1500 })
+  assert.deepEqual(card.opened, ['card'])
+  assert.ok(card.lines.some((l) => /^The engine page lost its graphics 3 times: Settings › Engine › Engine graphics: Software draws it on the processor$/.test(l)), card.lines.join('\n'))
 })

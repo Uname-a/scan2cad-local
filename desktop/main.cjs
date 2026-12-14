@@ -75,6 +75,19 @@ process.env.SCANLOCAL_ENGINES_DIR = process.env.SCANLOCAL_ENGINES_DIR || path.jo
 // WebGL for the engine page on machines whose GPU Chromium refuses.
 app.commandLine.appendSwitch('enable-unsafe-swiftshader')
 app.commandLine.appendSwitch('ignore-gpu-blocklist')
+// Settings › Engine › Engine graphics: Software (GPU.md GP5), or SCANLOCAL_ENGINE_GRAPHICS=software: the app draws on
+// the processor, its own windows with the engine's, since one process draws for every window. Read as the app starts,
+// before the service is up: a change is taken at the next start.
+if (engineGraphicsSoftware()) app.disableHardwareAcceleration()
+
+function engineGraphicsSoftware() {
+  if (String(process.env.SCANLOCAL_ENGINE_GRAPHICS ?? '').toLowerCase() === 'software') return true
+  try {
+    return JSON.parse(fs.readFileSync(path.join(process.env.SCANLOCAL_CONFIG_DIR, 'settings.json'), 'utf8'))?.engine?.graphics === 'software'
+  } catch {
+    return false
+  }
+}
 
 if (!app.requestSingleInstanceLock()) {
   app.quit()

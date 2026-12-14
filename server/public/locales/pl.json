@@ -2770,5 +2770,11 @@
   "The points changed since the mesh was made: make it again first.": "Punkty zmieniły się od utworzenia siatki: najpierw utwórz ją ponownie.",
   "Of the modelling, {model} was spent waiting for the AI model and {tools} in its tool calls.": "Z modelowania {model} zajęło oczekiwanie na model AI, a {tools} jego wywołania narzędzi.",
   "Its longest tool calls: {list}.": "Jego najdłuższe wywołania narzędzi: {list}.",
-  "The app itself called the engine for {total}. The longest: {list}.": "Sama aplikacja wywoływała silnik przez {total}. Najdłuższe: {list}."
+  "The app itself called the engine for {total}. The longest: {list}.": "Sama aplikacja wywoływała silnik przez {total}. Najdłuższe: {list}.",
+  "Engine graphics": "Grafika silnika",
+  "Auto: the graphics card, software where it fails": "Automatycznie: karta graficzna, programowo tam, gdzie zawodzi",
+  "Graphics card": "Karta graficzna",
+  "Software (slower; for a graphics driver that draws wrongly)": "Programowo (wolniej; dla sterownika grafiki, który rysuje błędnie)",
+  "The app draws on the processor or the card as it starts: this takes effect when it is started again.": "Aplikacja wybiera procesor lub kartę przy starcie: zmiana zadziała po ponownym uruchomieniu.",
+  "graphics lost": "utracona grafika"
 }

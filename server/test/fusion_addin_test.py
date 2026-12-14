@@ -354,6 +354,45 @@ class Runner(unittest.TestCase):
         self.assertEqual(got(False, exprs={'to': 'sin(h)'}), (None, 0.5), 'what Fusion could not take: the number')
         self.assertEqual(runner.plain(1e-7), '0.0000001')
 
+    def test_an_extrude_up_to_a_body_or_from_one_is_fusion_s_own_to_object(self):
+        # SCANRULER-0.15.md SR5: from the typed end to the body, the way it lies — read off its box where not given.
+        fusion.OffsetStartDefinition.create = lambda v: v
+        fusion.ToEntityExtentDefinition.create = lambda body, chained: ('to', body, chained)
+        d = fusion.ExtentDirections
+        for sign, k in ((1, 2), (-1, 1)):
+            n = [1 if i == k else 0 for i in range(3)]
+            at = lambda mm: [mm if i == k else 0 for i in range(3)]  # noqa: E731
+            sk = {'kind': 'sketch', 'name': 's', 'origin': at(10), 'normal': n, 'pieces': []}
+            base = {'kind': 'extrude', 'name': 'base', 'key': 'b2', 'sketch': 's', 'op': 'new', 'target': None, 'symmetric': False, 'from': -10, 'to': -8, 'exprs': {}}
+            up = {'kind': 'toBody', 'body': 'b2', 'at': 1, 'start': at(11), 'dir': n, 'toward': 0, 'ways': 1}
+            post = {'kind': 'extrude', 'name': 'post', 'key': 'b4', 'sketch': 's', 'op': 'new', 'target': None, 'symmetric': False, 'exprs': {}, 'upTo': up}
+            boss = dict(post, name='boss', op='join', target='b2', upTo=dict(up, kind='fromBody', at=4, start=at(14), toward=-1, ways=-1, expr='lift'))
+            c = Component(xz_sign=sign)
+            made, outs = c._extrude, []
+
+            def extrude(inp):
+                outs.append(made(inp))
+                for b in outs[-1].bodies:  # 0 to 2 mm along the normal, in cm
+                    b.boundingBox = types.SimpleNamespace(minPoint=Pt(0, 0, 0), maxPoint=Pt(*[0.2 if i == k else 1 for i in range(3)]))
+                return outs[-1]
+            c.features.extrudeFeatures.add = extrude
+            self.assertEqual(runner.build_steps(App(), c, [sk, base, post, boss], ['lift']), [])
+            body = outs[0].bodies[0]
+            # The sketch's own normal runs against the frame's (sign -1): the start and the way turned round with it.
+            _, p, b = c.extrudes
+            self.assertAlmostEqual(p.startExtent.v, sign * 0.1)
+            self.assertEqual(p.setOneSideExtent.call_args[0], (('to', body, False), d.NegativeExtentDirection if sign > 0 else d.PositiveExtentDirection))
+            self.assertEqual(b.startExtent.v, 'lift' if sign > 0 else '-(lift)')
+            self.assertEqual(b.setOneSideExtent.call_args[0], (('to', body, False), d.NegativeExtentDirection if sign > 0 else d.PositiveExtentDirection))
+            self.assertEqual(b.participantBodies, [body])
+        # A body Fusion holds in two pieces is no one entity to reach to.
+        c = Component()
+        c.regions = 2
+        sk = {'kind': 'sketch', 'name': 's', 'origin': [0, 0, 10], 'normal': [0, 0, 1], 'pieces': []}
+        base = {'kind': 'extrude', 'name': 'base', 'key': 'b2', 'sketch': 's', 'op': 'new', 'target': None, 'symmetric': False, 'from': -10, 'to': -8, 'exprs': {}}
+        post = {'kind': 'extrude', 'name': 'post', 'key': 'b4', 'sketch': 's', 'op': 'new', 'target': None, 'symmetric': False, 'exprs': {}, 'upTo': {'kind': 'toBody', 'body': 'b2', 'at': 0, 'start': [0, 0, 10], 'dir': [0, 0, 1], 'toward': -1, 'ways': 1}}
+        self.assertEqual(runner.build_steps(App(), c, [sk, base, post], []), ['post: the body it reaches to is 2 bodies in Fusion'])
+
     def test_the_profiles_of_a_solid(self):
         def kept(*profs):
             return [p.box for p in runner.solid_profiles(types.SimpleNamespace(profiles=Coll(profs)))]

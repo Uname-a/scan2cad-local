@@ -61,6 +61,27 @@ export async function readTree(call) {
     const heights = was?.bounds ? await readHeights(call, { sheet: t.id, axis, box: was.bounds }).catch(() => null) : null
     if (heights) f.heights = { ...heights, away: Math.sign(out) }
   }
+  // An extrude up to a body or from one: where it met the body at the last build, which the tree does not keep — read off
+  // the edges it made, on the body as it stood just after it (SCANRULER-0.15.md SR5).
+  for (const f of features) {
+    if (f.kind !== 'extrude' || f.suppressed || f.rolledBack || !['toBody', 'fromBody'].includes(f.extent?.kind)) continue
+    const fr = sketchOf(features, f.sketchId)?.frame
+    const ids = f.result?.status === 'ok' && Array.isArray(f.result.bodies) ? f.result.bodies : []
+    if (!fr?.origin || !ids.length) continue
+    const later = features.slice(features.indexOf(f) + 1).filter((g) => !g.suppressed && !g.rolledBack)
+    const edges = []
+    for (const id of ids) {
+      // Before the next feature that works on the body; the engine keeps the part as it stood before each such feature.
+      let got = null
+      for (const g of later.filter((x) => worksOn(x, id, features)).slice(0, 4)) {
+        got = wholeAnswer((await call('reverse_body_describe', { body: id, before: g.id }).catch(() => null))?.json)
+        if (got?.bodies?.length) break
+      }
+      if (!got?.bodies?.length) got = wholeAnswer((await call('reverse_body_describe', { body: id }).catch(() => null))?.json)
+      edges.push(...(got?.bodies ?? []).flatMap((b) => b.edgeList ?? []))
+    }
+    f.found = foundEnd(f, fr, edges)
+  }
   const parameters = (await call('reverse_parameter_list', {}).catch(() => null))?.json?.parameters ?? []
   const state = (await call('session_state', {}).catch(() => null))?.json
   const elements = state?.elements ?? []
@@ -84,6 +105,47 @@ const world = (frame, [u, v]) => add(add(frame.origin, mul(frame.basisU, u)), mu
 /** The sketch feature an extrude or revolve names: by id or by name. */
 function sketchOf(features, ref) {
   return features.find((f) => f.kind === 'sketch' && (f.id === ref || f.name === ref)) ?? null
+}
+
+/** Whether a feature may work on a body (its number): names it as its body, target, tool or the body an extrude reaches,
+ *  or is a join or a cut that meets every body it touches. */
+function worksOn(g, id, features) {
+  const named = (r) => r === id || (typeof r === 'number' && Math.floor(r) === Math.floor(id)) || (typeof r === 'string' && features.some((x) => x.name === r && x.id === Math.floor(id)))
+  const refs = [g.body, g.target, g.extent?.body, ...(Array.isArray(g.tool) ? g.tool : [g.tool]), ...(Array.isArray(g.tools) ? g.tools : [])]
+  return refs.some((r) => r != null && named(r)) || ((g.kind === 'extrude' || g.kind === 'revolve') && g.op && g.op !== 'new' && g.target == null)
+}
+
+const NOT_READ = 'where it met the body at the last build is not known'
+
+/**
+ * Where an extrude up to a body, or from one, met the body at the last build, mm along its sketch's normal from the
+ * sketch: { at }, or { why } it is not one number (SCANRULER-0.15.md SR5). The tree keeps only the end that was typed;
+ * the other is read off the edges the extrude made (edges: reverse.body.describe's edgeList), each side running from the
+ * typed end to the body's skin. Up to a body the far ends have to be one: on a curved or slanted skin the extrude ends
+ * on the skin itself, which no distance makes. From a body the deepest, as the engine starts there — on a skin that
+ * dips under the middle of the profile deeper than at its sides that leaves a gap, which the sides do not show.
+ */
+export function foundEnd(f, frame, edges) {
+  const x = f.extent ?? {}
+  const n = unit3(frame.normal ?? cross3(frame.basisU, frame.basisV))
+  if (!n) return { why: NOT_READ }
+  const typed = x.kind === 'toBody' ? (Number.isFinite(x.from) ? x.from : 0) : Number.isFinite(x.to) ? x.to : 0
+  const t = (p) => dot3(sub3(p, frame.origin), n)
+  const sides = []
+  const rest = []
+  for (const e of edges) {
+    if (e?.madeBy?.id !== f.id || !Array.isArray(e.ends) || e.ends.length !== 2) continue
+    const [a, b] = e.ends.map(t)
+    const d = unit3(sub3(e.ends[1], e.ends[0]))
+    if (e.kind === 'line' && d && Math.abs(dot3(d, n)) > 1 - 1e-6) sides.push(Math.abs(a - typed) >= Math.abs(b - typed) ? a : b)
+    else rest.push(...[...e.ends, ...(Array.isArray(e.mid) ? [e.mid] : [])].map(t).filter((v) => Math.abs(v - typed) > 1e-6))
+  }
+  const ends = sides.length ? sides : rest
+  if (!ends.length) return { why: NOT_READ }
+  const far = ends.reduce((p, q) => (Math.abs(q - typed) > Math.abs(p - typed) ? q : p))
+  if (x.kind === 'toBody' && Math.max(...ends) - Math.min(...ends) > 1e-3) return { why: 'it ends on the body at more than one distance (a curved or slanted skin)' }
+  if (Math.abs(far - typed) < 1e-6) return { why: NOT_READ }
+  return { at: Number(far.toFixed(6)) }
 }
 
 /** An edge pick as a point on the edge: a query's point, or a fingerprint's middle. */
@@ -470,6 +532,29 @@ export function scriptPlan({ features = [], parameters = [], elements = [], sect
         else steps.push({ kind: 'extrude', name: f.name, key: `b${f.id}`, sketch: sk.name, op: f.op ?? 'new', target: targetKey(f, bodyKey), symmetric: false, from: span.from, to: span.to, exprs: span.exprs })
         continue
       }
+      // Up to a body, or from one (SCANRULER-0.15.md SR5): Fusion's and SOLIDWORKS' own extrude up to a body, which finds
+      // it again as the part changes; one from a body as the same extrude turned round, from its typed end back up to the
+      // body. FreeCAD's extrusion has neither: it takes the distance the engine found at the last build (readTree), where
+      // that is one number, and leaves the step out where it is not.
+      if (sk?.frame?.origin && (x.kind === 'toBody' || x.kind === 'fromBody')) {
+        const up = x.kind === 'toBody'
+        if (unmade(features, x.body, made) || !features.some((g) => g.id === Math.floor(Number(x.body)) || g.name === x.body)) {
+          missed.push(`${f.name}: the body it ${up ? 'reaches to' : 'starts from'} is not here`)
+          continue
+        }
+        const n = unit3(sk.frame.normal ?? cross3(sk.frame.basisU, sk.frame.basisV))
+        const at = up ? (Number.isFinite(x.from) ? x.from : 0) : Number.isFinite(x.to) ? x.to : 0
+        const expr = e[up ? 'extent.from' : 'extent.to']
+        // The way the engine looks for the body where it lies both ways: along the normal up to it, back past the sketch
+        // from it (against the normal from the sketch itself); the other way with reverse.
+        const back = at < 0 ? 1 : -1
+        const ways = up ? (x.reverse ? -1 : 1) : x.reverse ? -back : back
+        const end = Number.isFinite(f.found?.at) && Math.abs(f.found.at - at) > 1e-6 ? f.found.at : null
+        const span = end === null ? null : at < end ? { from: at, to: end, exprs: { from: expr } } : { from: end, to: at, exprs: { to: expr } }
+        const upTo = { kind: x.kind, body: bodyKey(typeof x.body === 'number' ? Math.floor(x.body) : x.body), at, start: add(sk.frame.origin, mul(n, at)), dir: n, toward: end === null ? 0 : Math.sign(end - at), ways, ...(expr ? { expr } : {}), ...(span ? {} : { why: f.found?.why ?? NOT_READ }) }
+        steps.push({ kind: 'extrude', name: f.name, key: `b${f.id}`, sketch: sk.name, op: f.op ?? 'new', target: targetKey(f, bodyKey), symmetric: false, ...(span ?? { exprs: {} }), upTo })
+        continue
+      }
       if (!sk || !['distance', 'symmetric'].includes(x.kind)) {
         missed.push(`${f.name}: ${sk ? `an extent ${x.kind ?? 'not given'}` : 'from a face, not a sketch'}`)
         continue
@@ -583,8 +668,17 @@ const IDENT = /^[A-Za-z_]\w*$/
 /** A parameter expression for FreeCAD's spreadsheet: names as the sheet's aliases. */
 const fcExpr = (e, names) => String(e).replace(/[A-Za-z_]\w*/g, (w) => (names.has(w) ? `Parameters.${w}` : w))
 
+/** An extrude up to a body or from one that FreeCAD cannot build: no distance found at the last build. */
+const freecadCannot = (s) => s.kind === 'extrude' && s.upTo && !(Number.isFinite(s.from) && Number.isFinite(s.to))
+
+/** What the FreeCAD macro alone leaves out, said as the others are. */
+export function freecadMissed(steps) {
+  return steps.filter(freecadCannot).map((s) => `${s.name}: ${s.upTo.kind === 'toBody' ? 'up to' : 'from'} a body in Fusion and SOLIDWORKS alone — ${s.upTo.why}`)
+}
+
 /** The FreeCAD macro: Part workbench objects, each parametric, the parameters in a spreadsheet. */
-export function freecadMacro({ name, steps, missed, parameters }) {
+export function freecadMacro({ name, steps, missed: all, parameters }) {
+  const missed = [...all, ...freecadMissed(steps)]
   const names = new Set(parameters.map((p) => p.name).filter((n) => IDENT.test(n)))
   const L = []
   L.push('# -*- coding: utf-8 -*-')
@@ -663,8 +757,11 @@ export function freecadMacro({ name, steps, missed, parameters }) {
   }
   const bind = (obj, prop, e) => (e && /^[\w\s.+\-*/()]+$/.test(e) ? [`${obj}.setExpression(${py(prop)}, ${py(fcExpr(e, names))})`] : [])
   steps.forEach((s, i) => {
+    if (freecadCannot(s)) return
     const v = `o${i}`
     L.push(`# ${oneLine(s.name)}`)
+    // Up to a body or from one: the distance the engine found at the last build, which stays as it is when the body moves.
+    if (s.upTo) L.push(`# ${s.upTo.kind === 'toBody' ? 'Up to' : 'From'} body ${oneLine(s.upTo.body)} in the engine: here the distance it found at the last build.`)
     L.push('try:')
     const B = []
     if (s.kind === 'sketch') {
@@ -897,6 +994,12 @@ function swLines(s, revolve, frame) {
     if (!['new', 'join', 'cut'].includes(s.op)) return null
     // Along the sketch's own normal, which SOLIDWORKS has up its axis whichever way the frame's runs.
     const down = frame?.normal.some((v) => v < -0.5)
+    if (s.upTo) {
+      // Up to a body, SOLIDWORKS' own: from the typed end, the way the body lies (0: read off its box there).
+      const k = down ? -1 : 1
+      const u = s.upTo
+      return [`ExtrudeTo ${vbs(s.name)}, ${vbs(s.sketch)}, ${vbs(s.op)}, ${vbs(u.body)}, ${vb(k * u.at)}, ${vb(k * u.toward)}, ${vb(k * u.ways)}, ${[...u.start, ...u.dir.map((v) => k * v)].map(vb).join(', ')}, ${vbs(s.key)}`]
+    }
     const [from, to] = down ? [-(s.to ?? 0), -(s.from ?? 0)] : [s.from ?? 0, s.to ?? 0]
     return [`Extrude ${vbs(s.name)}, ${vbs(s.sketch)}, ${vbs(s.op)}, ${s.symmetric ? 'True' : 'False'}, ${vb(s.total ?? 0)}, ${vb(from)}, ${vb(to)}, ${vbs(s.key)}`]
   }
@@ -1137,6 +1240,49 @@ Sub Extrude(nm As String, sketch As String, op As String, symmetric As Boolean, 
     f.Name = nm
     If op = "new" Then Keep f, nm, key
 End Sub
+
+' An extrusion of a sketch up to a body (swEndCondUpToBody, 7), starting startAt mm off its plane along its normal: one from
+' a body is the same turned round, from its typed end back to the body. way: 1 along the normal, -1 against it, 0 to read
+' it off the body's box from where it starts (px, py, pz along nx, ny, nz), and ways where the body lies both sides.
+Sub ExtrudeTo(nm As String, sketch As String, op As String, body As String, startAt As Double, way As Double, ways As Double, px As Double, py As Double, pz As Double, nx As Double, ny As Double, nz As Double, key As String)
+    Dim reach As Object, sel As Object, f As Object, t0 As Long, back As Boolean, w As Double
+    Set reach = BodyNamed(body)
+    w = way
+    If w = 0 Then w = Lies(reach, px, py, pz, nx, ny, nz)
+    If w = 0 Then w = ways
+    back = w < 0
+    SelectSketch sketch
+    ' The body the end condition reaches to, marked 1 as its reference.
+    Set sel = Part.SelectionManager.CreateSelectData
+    sel.Mark = 1
+    If Not reach.Select2(True, sel) Then Fail "the body it reaches to could not be picked"
+    If Abs(startAt) > 0.000000001 Then t0 = 3 ' swStartOffset
+    If op = "cut" Then
+        Set f = Part.FeatureManager.FeatureCut4(True, False, Not back, 7, 0, 0, 0, False, False, False, False, 0, 0, False, False, False, False, False, True, True, False, False, False, t0, Abs(startAt) * MM, startAt < 0, False)
+    Else
+        Set f = Part.FeatureManager.FeatureExtrusion3(True, False, back, 7, 0, 0, 0, False, False, False, False, 0, 0, False, False, False, False, op = "join", True, True, t0, Abs(startAt) * MM, startAt < 0)
+    End If
+    If f Is Nothing Then Fail "SOLIDWORKS did not make it"
+    f.Name = nm
+    If op = "new" Then Keep f, nm, key
+End Sub
+
+' The way a body lies from a point (mm) along a direction, read off its box: 1 along it, -1 against it, 0 both ways.
+Function Lies(b As Object, px As Double, py As Double, pz As Double, nx As Double, ny As Double, nz As Double) As Double
+    Dim bx As Variant, i As Integer, t As Double, lo As Double, hi As Double
+    bx = b.GetBodyBox
+    lo = 1E+30: hi = -1E+30
+    For i = 0 To 7
+        t = (bx(IIf(i And 1, 3, 0)) / MM - px) * nx + (bx(IIf(i And 2, 4, 1)) / MM - py) * ny + (bx(IIf(i And 4, 5, 2)) / MM - pz) * nz
+        If t < lo Then lo = t
+        If t > hi Then hi = t
+    Next
+    If hi <= 0.000001 Then
+        Lies = -1
+    ElseIf lo >= -0.000001 Then
+        Lies = 1
+    End If
+End Function
 
 Sub Revolve(nm As String, sketch As String, op As String, angleDeg As Double, key As String)
     SelectSketch sketch
@@ -1410,5 +1556,5 @@ End Sub
 /** The scripts for a part, from its tree as read off the engine: { freecad, fusion, solidworks, missed, steps }. */
 export function cadScripts(name, tree) {
   const plan = scriptPlan(tree)
-  return { freecad: freecadMacro({ name, ...plan }), fusion: fusionScript({ name, ...plan }), solidworks: solidworksMacro({ name, ...plan }), missed: plan.missed, steps: plan.steps.length }
+  return { freecad: freecadMacro({ name, ...plan }), fusion: fusionScript({ name, ...plan }), solidworks: solidworksMacro({ name, ...plan }), missed: [...plan.missed, ...freecadMissed(plan.steps)], steps: plan.steps.length }
 }

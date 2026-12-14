@@ -513,7 +513,9 @@ The cleanup and the cloud stages (`server/src/cloud`, `pointcloud.js`,
 `closecloud.js`) are neighbour arithmetic over millions of points, which
 suits a card, but Node has no WebGPU of its own. The largest piece here.
 
-- [ ] **GP14 · P3 · Which way: decide first.** Three, **to check**:
+- [x] **GP14 · P3 · Which way: decide first.** *Decided 14 December: way 3,
+  WebGPU in Node by Dawn's bindings, the CPU route kept for every computer
+  without a card.* Three, **to check**:
   1. In the engine's page, by WebGPU: there after phase 1 on every maker's
      card; costs sending the points over (20 million points, 240 MB).
   2. A native helper by CUDA, as the capture branch has
@@ -524,6 +526,48 @@ suits a card, but Node has no WebGPU of its own. The largest piece here.
 
   By the rule "Every maker's card", way 2 alone is out: it is way 1 or
   way 3, and CUDA at most beside one of them.
+
+  **run · Both tried on one search** (14 December, the RTX 2070 SUPER): the
+  k nearest of every point (k 8, rings out to 4), the search under the
+  stray-point filter, mirroring `Grid.knn` exactly (the same hashed cells,
+  rings, stop rule and order in a cell). The card says which neighbours;
+  their mean distance is worked out after, in doubles. One WGSL kernel run
+  both ways, on a scanned surface made up (a lumpy egg 120 × 80 × 60 mm,
+  scattered 0.02 mm, strays off it): `scripts/gpu-cloud-bench/`.
+
+  | Points | The service's CPU, one thread | Way 1, the engine's browser | Way 3, WebGPU in Node |
+  |---|---|---|---|
+  | 1 million | 6.0 s | 1.7 s | |
+  | 2 million | 14.8 s | 2.1 s | 3.3 s, its first start (Dawn's files read) |
+  | 8 million | 68.8 s | 3.9 s | 1.6 s |
+
+  Every point had the same k neighbours all three ways (the means within
+  3e-10 mm). The search itself is the same on the card either way (0.15 s
+  for 2 million, 0.53 s for 8). What differs is around it:
+  - **Way 1** sends the points over: 473 MB for 8 million (the points by
+    cell, their table) fetched by the page from the service, and the
+    answer posted back, 1.6 s of its 3.9; and the browser up and a device
+    set up first, 1.1 s. It needs nothing new and the page is proven on
+    the card (GP3), but it shares the engine's browser and waits on it.
+  - **Way 3** hands the arrays straight to the card: no sending, no
+    browser. Dawn's `webgpu` 0.6.2 (the Dawn team's own package, MIT;
+    Dawn BSD-3) loads in a worker thread, as the cloud work runs
+    (`cloud/work.js`), again after the worker ends, in 0.2 to 0.3 s. Its
+    module is N-API, so the same file loads in Node and in the desktop
+    app's Electron, where the service runs in the main process. It runs
+    each maker's driver the way Chrome does (Direct3D 12, Vulkan, Metal).
+    With no real card it offers no adapter (asked for a fallback, it gave
+    none), so the CPU route runs, as the rule "Never needed" wants.
+
+  So way 3: faster where the clouds are large, and free of the browser.
+  The cost is in the installer: 33 MB on Windows x64 (`dawn.node`,
+  `dxcompiler.dll`, `d3dcompiler_47.dll`), 21 MB on Linux x64 and on a
+  Mac. **To check** before it ships: `d3dcompiler_47.dll`'s terms
+  (Microsoft's, from the Windows SDK; Windows 10 and later carry it
+  already), NOTICE.md for Dawn, Tint and DXC; Linux needs a Vulkan loader
+  (`libvulkan.so.1`), so the Steam Deck first (GP7); a 0.x package, so it
+  is pinned and its version bumped on purpose. CUDA beside it: not
+  wanted, since the same kernel runs on NVIDIA through Dawn.
 - [ ] **GP15 · P3 · Neighbours.** The grid and its searches (`cloud/grid.js`):
   normals and the plane fitted round each point, the stray-point filter, the
   doubled layers, the smoothing (`cloud/filters.js`).

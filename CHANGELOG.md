@@ -7,6 +7,14 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **The map on the reference says where its search ran too.** Its line in
+  the log reads "Deviation map on the reference: nearest scan faces
+  searched on the graphics card (…), the map in … s", or on the
+  processor and why. With Banana Scan's next pin, a reference cut into
+  100,000 readings or more is searched on the card: 0.5 s where the
+  processor took 3 to 9 s, the same readings within 1e-5 mm (GPU.md,
+  GP10).
+
 - **Banana Scan moved to 458c842.** A deviation map says which search
   found its nearest faces, the graphics card or the processor and why, and
   the log above says it. No tool the app had reviewed changed; the app's

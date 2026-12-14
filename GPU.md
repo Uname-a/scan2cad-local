@@ -412,6 +412,36 @@ Only where GP1 shows the time.
   review read) go through the same search: **to check** that they pass the
   100 000-vertex floor and take the card's route, and what the floor should
   be once a device is already set up.
+
+  *The part-side readings, done 14 December:* they did not take the card at
+  all. The map on the reference (`deviate-reference`) read every reading
+  against the scan by the CPU tree, on one thread, whatever its size.
+  Banana Scan `8765744` (branch `feature/gpu-reference-readings`) sends a
+  reference cut into 100 000 readings or more to the same search on the
+  card, the other way round: the scan is the surface searched. Each
+  reading's reach, facing and squareness stay on the CPU in doubles. The
+  card keeps the two surfaces, so the two maps do not re-upload each
+  other's. The map says which ran, and the app logs it: "Deviation map on
+  the reference: nearest scan faces searched on the graphics card (nvidia
+  turing), the map in 0.87 s".
+
+  Run on the RTX 2070 SUPER (a noisy sphere scan, a sphere reference cut
+  as the engine cuts it; the same bench as GP8):
+
+  | Readings | Scan vertices | Card, search + readings | Processor | Worst difference |
+  |---|---|---|---|---|
+  | 4 500 | 655 000 | 0.16 s, the device set up first | 0.03 s | 4e-7 mm |
+  | 16 700 | 655 000 | 0.05 s | 0.07 s | 1e-6 mm |
+  | 57 600 | 655 000 | 0.05 to 0.08 s | 0.18 s | 8e-7 mm |
+  | 187 600 | 655 000 | 0.12 to 0.24 s | 0.55 s | 8e-7 mm |
+  | 1 126 000 | 2 621 000 | 0.37 to 0.54 s | 2.8 s | 7e-6 mm |
+  | 1 126 000, the scan 1.5 mm off | 2 621 000 | 0.49 s | 9.0 s | 5e-6 mm |
+
+  Every reading the same with and without a value, both ways, and no face
+  the card could not give. The floor stays at 100 000: below it the card
+  wins tens of milliseconds once set up, and loses them setting up. Still
+  **to check** on the test scans: which part of the plate's 39 s call the
+  card shortens (GP9's bench, on the other computer).
 - [ ] **GP11 · P2 · The alignment's closest-point passes.** Each ICP pass
   pairs every sample with the reference, the bulk of the pass, on helper
   workers today (`icpPool.ts`), and not at all past 1.5 million reference

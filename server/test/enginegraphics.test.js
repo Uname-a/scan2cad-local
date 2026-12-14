@@ -380,3 +380,26 @@ test("a deviation map's search said in the log, once a map: the card, or the pro
     ],
   )
 })
+
+test("the map on the reference says its search too, apart from the scan's map (GP10)", async () => {
+  const { mapSearchWords } = await import('../src/engine.js')
+  assert.equal(
+    mapSearchWords({ on: 'card', adapter: 'nvidia turing', seconds: 0.54 }, true),
+    'Deviation map on the reference: nearest scan faces searched on the graphics card (nvidia turing), the map in 0.54 s',
+  )
+  const { engine, lines } = engineWith({ cardWorks: true })
+  const scanMap = { on: 'card', adapter: 'nvidia turing', seconds: 0.64 }
+  let onReference = { map: 'running' }
+  engine.client.callTool = async () => ({ content: [{ type: 'text', text: JSON.stringify({ deviation: { map: 'ready', search: scanMap, on: 'reference', onReference } }) }] })
+  await engine.call('deviation_measure')
+  onReference = { spacing: 0.4, search: { on: 'processor', why: 'the reference is cut into fewer than 100,000 readings', seconds: 0.31 } }
+  await engine.call('session_state')
+  await engine.call('session_state')
+  assert.deepEqual(
+    lines.filter((l) => l.startsWith('Deviation map')),
+    [
+      'Deviation map: nearest faces searched on the graphics card (nvidia turing), the map in 0.64 s',
+      'Deviation map on the reference: nearest scan faces searched on the processor, as the reference is cut into fewer than 100,000 readings, the map in 0.31 s',
+    ],
+  )
+})

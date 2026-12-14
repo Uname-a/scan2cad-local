@@ -170,11 +170,13 @@ export const ANSWER_S = 240
  * A deviation map's search in a line for the log (GPU.md GP8), from Banana Scan's deviation.search: { on: 'card',
  * adapter, seconds } or { on: 'processor', why, seconds }. Null for anything else.
  */
-export function mapSearchWords(s) {
+export function mapSearchWords(s, onReference = false) {
   if (!s || typeof s !== 'object' || !['card', 'processor'].includes(s.on)) return null
   const secs = Number.isFinite(s.seconds) ? `, the map in ${s.seconds < 10 ? s.seconds.toFixed(2) : s.seconds.toFixed(1)} s` : ''
-  if (s.on === 'card') return `Deviation map: nearest faces searched on the graphics card${s.adapter ? ` (${s.adapter})` : ''}${secs}`
-  return `Deviation map: nearest faces searched on the processor${s.why ? `, as ${s.why}` : ''}${secs}`
+  // The map on the reference (GP10) reads the reference's readings against the scan: the faces found are the scan's.
+  const head = onReference ? 'Deviation map on the reference: nearest scan faces searched' : 'Deviation map: nearest faces searched'
+  if (s.on === 'card') return `${head} on the graphics card${s.adapter ? ` (${s.adapter})` : ''}${secs}`
+  return `${head} on the processor${s.why ? `, as ${s.why}` : ''}${secs}`
 }
 
 /** Graphics contexts the page may lose before the next pairing starts it again in software (GPU.md GP4). */
@@ -531,10 +533,18 @@ export class Engine {
    * says which ran). An engine before it says nothing.
    */
   #sayMapSearch(json) {
-    const line = mapSearchWords(json?.deviation?.search)
-    if (!line || line === this.lastMapSearch) return
-    this.lastMapSearch = line
-    this.log(line)
+    const d = json?.deviation
+    const line = mapSearchWords(d?.search)
+    if (line && line !== this.lastMapSearch) {
+      this.lastMapSearch = line
+      this.log(line)
+    }
+    // The map on the reference says its own (Banana Scan's deviation.onReference.search, GP10).
+    const onReference = mapSearchWords(d?.onReference?.search, true)
+    if (onReference && onReference !== this.lastReferenceSearch) {
+      this.lastReferenceSearch = onReference
+      this.log(onReference)
+    }
   }
 
   /** During a run, the page's lost graphics read now and then: never waited for, never failing a call. */

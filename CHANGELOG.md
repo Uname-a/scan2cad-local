@@ -24,6 +24,53 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   than 100,000 vertices". Not benched on the test scans: the change adds
   a few words to the map's answer and moves no search (GPU.md, GP8).
 
+- **A scan is shown before it runs.** A scan dropped on the window no longer
+  starts by itself. It is read from its file — no engine, no AI model,
+  nothing spent — and shown in the 3D view with its size, its triangles or
+  points, and the units it is read in. A panel over it holds what it is to
+  be (what it is for, the units, a tolerance, a description, the axes check),
+  and **Measure**, **Prepare** (a box to keep, the brush and the lasso,
+  smoothing, holes) and **Hints** work on it as its file has it. One button,
+  **Build this part** (or **Clean this scan**, **Check it against the
+  part**), keeps all of it and starts the run; several dropped together wait
+  in the list, with **Start all**. A mesh over 400,000 triangles is drawn
+  thinned; the run reads all of it. A box drawn here is cut in the file's
+  own axes before the scan is aligned, so what it left out cannot come back
+  inside a box squared to other axes, and the alignment reads the part
+  alone. A part under 8 mm with no units stated offers **Read it as inches**
+  before anything is built. Turn it off under Settings → Pipeline ("Show
+  each scan before it runs"); the inbox, the command line and your own AI
+  agent's scans start at once, as before. The tools are left for after the
+  run on a part scanned in pieces, a scan far from its file's origin, and a
+  scan in other units cleaned before it is modelled.
+- **The box to keep is dragged by its sides.** While Prepare is open, the
+  box in the 3D view has a dot at the middle of each side: drag one and that
+  side follows the pointer along its own axis, the fields following it to a
+  tenth of a millimetre. A side stops short of its opposite side, and of
+  flying out of sight. Typing the numbers works as before. The dots are put
+  away while the brush or the lasso has the pointer, and a side seen end-on
+  is left to the view: turn it, then drag.
+- **Fixed in the 3D view's tools.**
+  - Axes: the long side chosen on one part stayed chosen on the next, whose
+    view was then turned by a choice nobody made for it. "Build with these
+    axes" could act on the part shown before, and did nothing where the 3D
+    view could not start.
+  - Prepare: opening a part while another's model was still in the view
+    started its box from the other part's size. A box field left empty was
+    sent as 0.
+  - Features: a change cancelled while it waited in line left the list
+    saying "Rebuilding…" for good. A number cleared from a field was sent as
+    0. A change sent just as another part was picked locked that part's
+    list.
+  - Add a feature: a point picked on one part was kept, and used, on the
+    next.
+  - Measure: a part under way shown after another kept the other's
+    measurements over it.
+  - Faces: opening it counted as the person switching the scan's points on,
+    so they stayed over every later part's deviation colours; a face listed
+    before a rebuild could be made into a feature of the rebuilt part.
+  - Hints asked for before anything was in the view were not drawn until
+    the list changed.
 - **The log says where a deviation map's search ran.** Each deviation
   map's line in the log reads
   "Deviation map: nearest faces searched on the graphics card (…), the map

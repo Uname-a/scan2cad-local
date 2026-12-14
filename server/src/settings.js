@@ -77,6 +77,10 @@ export const DEFAULTS = {
     /** What the parts are for (ROADMAP C1), asked by the drop and remembered: cad (a STEP and the scripts to edit it), print (a 3MF first),
      *  inspect (checked against the CAD part dropped with the scan, inspect.js), sheet (the outline to cut, sections.js cutterDxf). */
     purpose: 'cad',
+    /** A scan dropped on the window is shown as its file has it, and waits for the person to start it (look.js): what it is for, its
+     *  units, a box to keep and what to leave out set first. Off: it runs as soon as it is in. The inbox, the command line and an
+     *  agent's scans always run at once. */
+    lookFirst: true,
   },
   engine: {
     showWindow: false,

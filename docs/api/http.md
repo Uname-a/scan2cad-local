@@ -178,7 +178,7 @@ the job's summary.
 
 | Field | What |
 |---|---|
-| `job` | The job's summary: `id`, `name`, `status`, `stage`, `progress` (0–100), `created`, `finished`, `error`, `description`, `tolerance`, `units`, `checkAxes`, `orientation`, `broken`, `scanFrame`, `pieces`, `purpose`, `preset`, `llm` (`{ provider: "external" }` for your agent, `"none"` for the built-in route), `hints`, `calipers`, `prepare`, `interrupted`, `pausing`, `canPause`, `canHint`, `usage`, `spent`, `outputs`, `source`, `againOf`, `versions`, and flags for hints, prepare or calipers changed since the last run. |
+| `job` | The job's summary: `id`, `name`, `status`, `stage`, `progress` (0–100), `created`, `finished`, `error`, `description`, `tolerance`, `units`, `checkAxes`, `orientation`, `broken`, `scanFrame`, `pieces`, `purpose`, `preset`, `llm` (`{ provider: "external" }` for your agent, `"none"` for the built-in route), `hints`, `calipers`, `prepare`, `interrupted`, `pausing`, `canPause`, `canHint`, `look` (not yet run: its scan can be looked at first), `usage`, `spent`, `outputs`, `source`, `againOf`, `versions`, and flags for hints, prepare or calipers changed since the last run. |
 | `log` | The job's log, the last 400 lines: `{ t, msg, … }[]`. |
 | `result` | `result.json` once the run has written it, else null (see [the result](README.md#the-result)). |
 | `files` | What `out/` holds: `{ name, size }[]`. |
@@ -255,6 +255,49 @@ So they stay on the same spot when the part is run again in other axes or
 units. They can be set while a job waits for its axes or once it has
 finished, not while it runs.
 
+A job not yet run can take them too, once its scan has been read for a look
+(`GET /api/jobs/{id}/look`, below): they are then given and taken in the
+scan's own axes as its file has them, in millimetres. The window does this
+for every scan dropped on it, unless `pipeline.lookFirst` is off in the
+settings: it uploads the files, shows the scan, and calls
+`POST /api/jobs/{id}/start` only when the person presses the button. A job
+made over this API runs as soon as it is started, as before.
+
+### `GET /api/jobs/{id}/look` and `GET /api/jobs/{id}/look/shape`
+
+A scan as its file has it, before the job has run (`look.js`). Read from the
+file on first asking, with no engine and no AI model; `409` once the job has
+run. The summary's `look` flag says whether a job can be looked at.
+
+| Field | |
+|---|---|
+| `kind` | `mesh`, `cloud`, `step`, or `null` for no scan among the files. |
+| `file`, `files` | The scan the run will open; every piece of a part in pieces. |
+| `reference` | The STEP the scan is checked against, when one came with it. |
+| `triangles`, `points` | How many the file has. |
+| `units`, `unitsFrom`, `mmPerUnit` | The units the run will read the file in, and why (`as chosen`, what the file says, or assumed). |
+| `unitsFixed` | `true` for a file that states its own units: a choice is not taken. |
+| `sizeMm` | Its size in those units, as mm. |
+| `unitsHint` | `{ sizeMm, ifInches }` for a part under 8 mm whose units were assumed; else `null`. |
+| `shown` | `{ kind: "mesh" or "points", count, thinned }`: what `/look/shape` holds; `null` when nothing is drawn, with `why` (`none`, `step`, `large`, `unread`). |
+| `tools` | `{ mark, brush, why }`: whether hints and a box (`mark`) and the brush's marks (`brush`) can be placed before the run. Off (`why`) for a cleanup (`clean`), a part in pieces (`pieces`), a scan far from its file's origin (`far`), or one cleaned into millimetres first (`cleaned`). |
+| `job` | The job's summary. |
+
+`/look/shape` is what to draw: float32 `x, y, z` in the file's units, less
+`origin`; three corners a triangle for `shown.kind` `mesh`, a point each for
+`points`. At most about 400,000 of either: a larger mesh is thinned by
+clustering its vertices, a larger cloud taken evenly. `404` when nothing is
+drawn.
+
+### `POST /api/jobs/{id}/details`
+
+What a job is to be, changed before its first run: any of `description`,
+`tolerance`, `sprayMm`, `units` (`mm`, `cm`, `m`, `in`, or `null` for what the
+file says), `checkAxes`, `scanFrame`, `purpose` (`cad`, `print` or `sheet`,
+for a job that is one of them) and, for a cleanup, `cleanPreset` (a preset's
+name). Only what is named changes. `409` once the job has run. Answer: the
+job's summary.
+
 ### `POST /api/jobs/{id}/axes`
 
 The part's axes as seen on screen, and the job run with them:
@@ -269,11 +312,11 @@ Prepare the scan before modelling (`prepare.js`):
 
 | Field | |
 |---|---|
-| `box` | `{ min: [x, y, z], max: [x, y, z] }`: keep only what lies inside (more than 0.1 mm across every way). `null` for none. |
+| `box` | `{ min: [x, y, z], max: [x, y, z] }`: keep only what lies inside (more than 0.1 mm across every way). `null` for none. Set on a job not yet run, it is in the scan's own axes, and the run cuts it there, before it aligns the scan. |
 | `smooth` | `none`, `light`, `medium` or `texture` (a textured or lettered surface: bumps up to 3 mm across smoothed away, sharp edges rounded off by up to 0.8 mm). |
 | `fillHolesMm` | Fill holes up to this many mm across (0 to 100). |
 | `marks` | What is brushed away (`marks.js`): left out, as it is; `null`, none. |
-| `preview` | `true`: run to the axes check again, in seconds and with no model, to show the scan as it will be modelled. |
+| `preview` | `true`: run to the axes check again, in seconds and with no model, to show the scan as it will be modelled. A job not yet run has nothing to go back to: it is kept for the run, and not started. |
 
 Answer: the job's summary.
 
@@ -281,7 +324,8 @@ Answer: the job's summary.
 
 The scan's points to brush over, with what is marked so far, as packed bytes
 (`server/public/marks.js` `unpackPoints` reads them). `404` when the points
-are not kept for this part (run it again first).
+are not kept for this part (run it again first). For a job not yet run they
+are the file's own points, where `look`'s `tools.brush` is `true`.
 
 ### `POST /api/jobs/{id}/hints` and `DELETE /api/jobs/{id}/hints/{hint}`
 

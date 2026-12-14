@@ -103,6 +103,16 @@ run: choose **More info → Run anyway**. On Linux, the AppImage may need
    pictures of the part, file names) goes to that model's provider, unless
    the model runs on this computer.
 
+**Look first:** a scan dropped on the window is shown before anything runs:
+the 3D view has it as its file does, with its size and the units it is read
+in. Say what it is for, set its units or a tolerance, and use the tools over
+the view — **Measure**, **Prepare** (a box to keep, dragged by its sides; a
+brush for what is not the part; smoothing) and **Hints** — then press
+**Build this part**. All of
+it goes with the run. Several scans dropped together wait in the list, and
+**Start all** runs them. To have dropped scans start at once instead, turn
+off "Show each scan before it runs" in Settings → Pipeline.
+
 **Standard sizes:** the report lists every hole and peg with its diameter as
 built and as the scan has it, beside the nearest standard size (ISO and ANSI
 clearance holes and tap drills, socket-head counterbores, bearing seats and

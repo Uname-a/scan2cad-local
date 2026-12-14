@@ -106,6 +106,8 @@ export async function submitFiles(fileList) {
   // One scan that fails does not stop the others: each is tried, and those that failed are said together at the end
   // (AUDIT-2026-11-30 U6).
   const failed = []
+  // Those left to be looked at before they run.
+  const waiting = []
   for (const scan of pieces ? scans.slice(0, 1) : scans) {
     // Sidecars only: a folder dropped whole may hold notes or other files the service would refuse.
     // A glTF's .bin goes with it. Cleaning, the marker lists (Revo Scan's .mkf, Shining's .p3, a text list) go too, for
@@ -145,7 +147,11 @@ export async function submitFiles(fileList) {
         before += f.size
       }
       uploads.delete(job.id)
-      await api(`/api/jobs/${job.id}/start`, { method: 'POST' })
+      // Shown first (app/look.js), unless that is turned off: the scan in the view, what it is to be, and a button to
+      // start it. A cleanup done by hand has nothing to wait for: starting it opens its workspace, its scan shown there.
+      const lookFirst = state.settings?.pipeline?.lookFirst !== false && !(job.purpose === 'clean' && !job.cleanPreset)
+      if (lookFirst) waiting.push(job)
+      else await api(`/api/jobs/${job.id}/start`, { method: 'POST' })
     } catch (err) {
       uploads.delete(job.id)
       await api(`/api/jobs/${job.id}?forever`, { method: 'DELETE' }).catch(() => {})
@@ -171,7 +177,10 @@ export async function submitFiles(fileList) {
   $('#next-agent').checked = state.settings?.pipeline?.ownAgent === true
   $('#next-details').open = false
   await refresh()
-  if (selected) select(selected)
+  // Several dropped together: the first is the one to look at first, the others waiting under it in the list.
+  if (waiting.length > 1) select(waiting[0].id)
+  else if (selected) select(selected)
+  if (waiting.length > 1) notify(t('{n} scans are in: look each over and start it, or start them all from the first.', { n: waiting.length }))
   if (failed.length) throw new Error(failed.join(' · '))
 }
 

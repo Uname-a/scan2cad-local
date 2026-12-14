@@ -10,9 +10,10 @@ import { measuring, setAvail, showDeviation } from '../tools/bar.js'
 import { forgetMarks } from '../tools/brush.js'
 import { placeHint, placing, setPlacing, showHintFields, showHints } from '../tools/hints.js'
 import { addMeasurePoint, setMeasures, setPendingPts, showCalipers, showMeasures } from '../tools/measure.js'
-import { showPrepare } from '../tools/prepare.js'
+import { boxDragged, showPrepare } from '../tools/prepare.js'
 import { fail } from '../ui.js'
 import { syncInferred } from './assumptions.js'
+import { lookOf, looking, showLookPanel } from './look.js'
 import { thumbOf } from './parts.js'
 import { askPointing, pointing, setAddAt, setAskPointing, showAddFeature, writePoint } from './pointing.js'
 import { openSettings } from './settings.js'
@@ -98,6 +99,7 @@ async function makeViewer() {
   $('#v-dev-on').onchange = recolour
   $('#v-dev-t').onchange = recolour
   $('#v-dev-r').onchange = recolour
+  viewer.onClipBox(boxDragged)
   viewer.onPick(({ point, d }) => {
     if (askPointing) {
       const was = pointing
@@ -249,7 +251,64 @@ function coverWhileLoading(job) {
 /** The part this load was for is no longer the one picked: what it brings is not shown (AUDIT-2026-11-30 U2). */
 const passedOver = (job) => selected !== job.id
 
+/**
+ * A scan looked at before it runs (look.js): drawn as its file has it, in millimetres, with the tools that mark it —
+ * Measure, Prepare and Hints — and none of a run's (the axes, the deviation, the faces).
+ */
+async function showLook(job) {
+  const wrap = $('#d-viewer-wrap')
+  setAvail('axes', false)
+  showDeviation(null)
+  let got
+  try {
+    got = await lookOf(job)
+  } catch (err) {
+    if (passedOver(job)) return
+    wrap.hidden = true
+    wrap.classList.remove('looking')
+    ;['hints', 'prepare', 'regions'].forEach((x) => setAvail(x, false))
+    $('#lk-facts').textContent = err.message
+    return
+  }
+  if (passedOver(job) || !detail || detail.job.id !== job.id) return
+  // The job as the service has it once its scan is read: its tools as the look allows them.
+  const now = got.facts.job
+  if (looking(now)) detail.job = now
+  showLookPanel(detail.job)
+  if (!looking(detail.job)) return
+  if (!got.shape?.length) {
+    wrap.hidden = true
+    wrap.classList.remove('looking')
+    showHints(detail.job)
+    showPrepare(detail.job)
+    return
+  }
+  wrap.hidden = false
+  wrap.classList.add('looking')
+  try {
+    await ensureViewer()
+    if (passedOver(job)) return
+    const drawn = viewer.showLook(job.id, got.facts.key, { kind: got.facts.shown.kind, shape: got.shape, mmPer: got.facts.mmPerUnit })
+    if (drawn) viewer.setPreview(null)
+    showHintFields()
+    showHints(detail.job)
+    showPrepare(detail.job)
+    showCalipers(detail.job)
+    if (!drawn) return // already shown
+    setMeasures([])
+    setPendingPts([])
+    showMeasures()
+    $('#v-pick').textContent = ''
+    $('#v-note').textContent = got.facts.shown.kind === 'mesh' ? t('The scan as its file has it, before anything is done to it. Turn it round: is it the right one, and all of it the part?') : t('The scan’s points as its file has them, before anything is done to them. Turn them round: is it the right scan, and all of it the part?')
+  } catch (err) {
+    if (passedOver(job)) return
+    $('#v-note').textContent = t('The 3D view could not start here ({error}). The scan can still be started.', { error: err.message })
+  }
+}
+
 export async function showViewer(job, files, result) {
+  if (looking(job)) return showLook(job)
+  $('#d-viewer-wrap').classList.remove('looking')
   // A replacement piece (a broken part): the whole part shown with its deviation colours, the piece over it in orange.
   const wholeName = result?.broken?.files?.stl
   const pieceFile = wholeName ? files.find((f) => /\.stl$/i.test(f.name) && f.name !== wholeName) : null
@@ -277,6 +336,11 @@ export async function showViewer(job, files, result) {
       if (got) {
         $('#v-scan').checked = true
         viewer.setVisible({ model: true, scan: true })
+        // Another part's measurements are not this one's.
+        setMeasures([])
+        setPendingPts([])
+        showMeasures()
+        $('#v-pick').textContent = ''
       }
       $('#v-note').textContent = t('The scan, aligned: the part is being modelled on it.')
     } catch {

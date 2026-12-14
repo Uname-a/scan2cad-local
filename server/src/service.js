@@ -64,7 +64,8 @@ import { storageReport } from './storage.js'
 import { part3mfEntries, partStl } from './calpart.js'
 import { checkReadings, newCalibrationId } from './calibration.js'
 import { calibrateApart } from './cloudwork.js'
-import { markViewApart } from './scanwork.js'
+import { lookApart, lookMarkViewApart, markViewApart } from './scanwork.js'
+import { LOOK_SHAPE, keptLook, lookScans, lookTools, lookUnits, lookView } from './look.js'
 import { MM_PER, UNITS, chooseUnits } from './units.js'
 import { SAMPLE, writeSample } from './sample.js'
 import { agentSession, agentSessions, mcpSetup } from './external.js'
@@ -413,6 +414,21 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       if (!cleanPreset) throw Object.assign(new Error(`No cleanup preset named "${b.cleanPreset.slice(0, 60)}".`), { status: 400 })
     }
     return jobs.markPreset(jobs.create({ cleanPreset, name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units, checkAxes: b.checkAxes === true, broken: b.broken, scanFrame: typeof b.scanFrame === 'boolean' ? b.scanFrame : null, hideNames: typeof b.hideNames === 'boolean' ? b.hideNames : null, pieces: b.pieces === true, agent: b.agent === 'external' ? 'external' : null, route: b.route === 'builtin' ? 'builtin' : null, calibration: typeof b.calibration === 'string' ? b.calibration : null, purpose: typeof b.purpose === 'string' ? b.purpose : null, ...(extra.source === 'scanner' ? { source: 'scanner', capture: extra.capture ?? null, cleanFirst: extra.cleanFirst === true } : {}) }), d?.preset)
+  }
+
+  // A scan looked at before it runs (look.js): its facts as kept, else read now in a worker — once, however many ask
+  // while it is read. Kept with the job for its tools (jobs.setLook).
+  const looking = new Map()
+  const lookOf = async (j) => {
+    const dir = jobs.dirOf(j.id)
+    const inputDir = path.join(dir, 'input')
+    let facts = keptLook(dir, inputDir, j)
+    if (!facts) {
+      if (!looking.has(j.id)) looking.set(j.id, lookApart({ dir, inputDir, job: { pieces: j.pieces === true, inspect: j.inspect ?? null } }).finally(() => looking.delete(j.id)))
+      facts = await looking.get(j.id)
+    }
+    jobs.setLook(j.id, facts)
+    return facts
   }
 
   // The slicers on this computer (slicing.js): the desktop app's own list, else the same search where it is at hand. slicing: for tests.
@@ -1189,6 +1205,49 @@ export async function startService({ pageHost = null, pageName = null, port = PO
         return send(res, err.status ?? 400, { error: err.message })
       }
     }
+    // A scan looked at before it runs (look.js): GET what it is — its counts, its size in the units it is read in, what
+    // can be marked on it — read from its file on first asking; /look/shape, what the page draws of it (float32 x y z,
+    // three corners a triangle or a point each, in the file's units less the look's origin).
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/look(?:\/(shape))?$/)
+    if (mm && m === 'GET') {
+      const j = jobs.get(mm[1])
+      if (!j) return send(res, 404, { error: 'No such job' })
+      if (!jobs.canLook(j)) return send(res, 409, { error: 'This part has run: its scan is shown as the run left it.' })
+      let facts
+      try {
+        facts = await lookOf(j)
+      } catch (err) {
+        syslog(`A look at ${j.name}: ${err.message}`)
+        return send(res, 500, { error: 'The scan could not be read to show it. It can still be built.' })
+      }
+      if (mm[2] === 'shape') {
+        const f = path.join(jobs.dirOf(j.id), LOOK_SHAPE)
+        if (!facts.shown || !fs.existsSync(f)) return send(res, 404, { error: 'Nothing of this scan is drawn before it runs.' })
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': fs.statSync(f).size, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
+        return fs.createReadStream(f).pipe(res)
+      }
+      const now = jobs.get(j.id) ?? j
+      return send(res, 200, { ...lookView(facts, now, { cleanedFirst: jobs.cleanedFirst(now) }), job: jobs.summary(now) })
+    }
+    // What a part is to be, changed before its first run (jobs.setDetails): { description, tolerance, sprayMm, units,
+    // checkAxes, scanFrame, purpose (cad, print or sheet), cleanPreset (a cleanup: a preset's name, '' for by hand) },
+    // only those named.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/details$/)
+    if (mm && m === 'POST') {
+      try {
+        const b = await readJson(req)
+        const patch = {}
+        for (const k of ['description', 'tolerance', 'sprayMm', 'units', 'checkAxes', 'scanFrame', 'purpose']) if (Object.hasOwn(b ?? {}, k)) patch[k] = b[k]
+        if (Object.hasOwn(b ?? {}, 'cleanPreset')) {
+          const name = typeof b.cleanPreset === 'string' ? b.cleanPreset.trim() : ''
+          patch.cleanPreset = name ? cleanPresetNamed(settings.get().cleaning?.presets, name) : null
+          if (name && !patch.cleanPreset) return send(res, 400, { error: `No cleanup preset named "${name.slice(0, 60)}".` })
+        }
+        return send(res, 200, jobs.summary(jobs.setDetails(mm[1], patch)))
+      } catch (err) {
+        return send(res, err.status ?? 400, { error: err.message })
+      }
+    }
     // A cleanup (cloud/cleanjobs.js, CLEANUP.md K1, K3; docs/api/http.md): its list of steps and what they leave.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model|align|poses|gaps|ai|pictures|preset|report|snap|madeup|texture)(?:\/([^/]+))?)?$/)
     if (mm) {
@@ -1327,6 +1386,14 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       let view = null
       try {
         if (j.frame) view = await markViewApart(jobs.dirOf(j.id), j.frame)
+        else if (jobs.canLook(j)) {
+          // Before any run (look.js): the points of the file itself, where the brush's marks can be bound to it.
+          const facts = await lookOf(j)
+          const now = jobs.get(j.id) ?? j
+          const frame = jobs.frameFor(now)
+          const scan = lookScans(path.join(jobs.dirOf(j.id), 'input'), now).scans[0]
+          if (frame && scan && lookTools(facts, { cleanedFirst: jobs.cleanedFirst(now), units: lookUnits(facts, now.units).units, purpose: now.purpose }).brush) view = await lookMarkViewApart(jobs.dirOf(j.id), scan, frame)
+        }
       } catch (err) {
         syslog(`Points to mark: ${err.message}`)
         return send(res, 500, { error: 'The scan’s points could not be read.' })

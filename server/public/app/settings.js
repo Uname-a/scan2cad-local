@@ -110,6 +110,7 @@ export function openSettings(tab = 'model') {
   $('#p-holes').value = s.pipeline.fillHolesUnderMm
   $('#p-islands').checked = s.pipeline.removeIslands
   $('#p-markers').checked = s.pipeline.removeMarkers !== false
+  $('#p-look').checked = s.pipeline.lookFirst !== false
   $('#p-cleanfirst').checked = s.cleaning?.beforeRuns === true
   $('#p-stl').checked = s.pipeline.exportStl
   $('#p-3mf').checked = s.pipeline.export3mf !== false
@@ -356,6 +357,7 @@ export function collectSettings() {
       fillHolesUnderMm: Number($('#p-holes').value) || 0,
       removeIslands: $('#p-islands').checked,
       removeMarkers: $('#p-markers').checked,
+      lookFirst: $('#p-look').checked,
       exportStl: $('#p-stl').checked,
       export3mf: $('#p-3mf').checked,
       keepScanFrame: $('#p-frame').checked,

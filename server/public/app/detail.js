@@ -16,12 +16,14 @@ import { showAssumptions } from './assumptions.js'
 import { diagLinks, renderFiles } from './files.js'
 import { refresh } from './header.js'
 import { addLogLine, mdToHtml } from './log.js'
+import { looking, showLookPanel } from './look.js'
 import { AGENT_PAST, renderJobs, setSideOpen, sideOpen } from './parts.js'
 import { renderSteps } from './run.js'
+import { forgetPointing } from './pointing.js'
 import { openSettings } from './settings.js'
 import { syncTabs, tabAvail } from './tabs.js'
 import { showTree, showTried, tree, treeEdits } from './tree.js'
-import { showUpload } from './upload.js'
+import { showUpload, uploads } from './upload.js'
 import { showSections, showViewer } from './view.js'
 import { showClean } from '../clean/workspace.js'
 import { failureOf, grade, routeWord, stageWord, statusLine } from './words.js'
@@ -47,6 +49,7 @@ export async function select(id, { keepSide = false } = {}) {
     $('#d-verdict').textContent = t('Loading…')
     $('#pane').scrollTop = 0
     closeTool()
+    forgetPointing()
   }
   let d
   try {
@@ -160,12 +163,16 @@ export function verdictOf(job, result) {
   if (s === 'paused') return { cls: 'turn', text: t('Paused: its checkpoint is kept. Resume it when you are ready.') }
   if (s === 'waiting') return { cls: 'turn', text: t('Your turn: check the axes, then build.') }
   if (s === 'failed') return { cls: 'failed', text: failureOf(job).title }
+  // Shown before it runs (look.js): the scan in the view, what it is to be, and one button to start it.
+  if (s === 'draft' && looking(job)) return { cls: 'turn', text: t('Your turn: look the scan over, then start.') }
   if (s === 'cancelled') return { cls: '', text: t('Cancelled.') }
   if (s === 'interrupted') return { cls: 'turn', text: t('Stopped when the app closed.') }
   return { cls: '', text: t('Not started.') }
 }
 menu($('#v-more'))
 menu($('#d-dots'))
+/** A job whose files are still on their way in: nothing of it to build yet. */
+const uploading = (job) => uploads.has(job.id)
 $('#d-folder').onclick = () => shownJob() && window.scan2cad?.openJobFolder(shownJob().id)
 
 /** The head of a job: name, sentence, buttons, bar, banners and steps; drawn again on every live update. */
@@ -174,6 +181,7 @@ export function renderDetailHead() {
   const result = detail.result
   $('#d-name').textContent = job.name
   showUpload()
+  showLookPanel(job)
   const v = verdictOf(job, result)
   $('#d-verdict').className = `verdict ${v.cls}`
   $('#d-verdict').textContent = v.text
@@ -189,7 +197,7 @@ export function renderDetailHead() {
   $('#d-up').hidden = at < 1
   $('#d-down').hidden = at < 0 || at >= state.queue.order.length - 1
   // A job that starts under an open detail: no Build again, and no Delete while it runs; waiting, the banner builds.
-  $('#d-retry').hidden = busy || job.status === 'waiting'
+  $('#d-retry').hidden = busy || job.status === 'waiting' || looking(job) || uploading(job)
   renderRunChoices(job, detail?.result)
   $('#d-delete').hidden = job.status === 'running'
   renderVersions(job)
@@ -418,8 +426,9 @@ function renderDetail() {
   renderPieces(job, result)
 
   renderFiles(job, files)
-  // A cleanup (CLEANUP.md K1) has its own workspace in place of the part's view.
-  if (job.purpose === 'clean') {
+  // A cleanup (CLEANUP.md K1) has its own workspace in place of the part's view; one looked at before a preset
+  // cleans it (look.js) is shown in the view first.
+  if (job.purpose === 'clean' && !looking(job)) {
     $('#d-viewer-wrap').hidden = true
     showClean(job)
   } else {

@@ -740,6 +740,22 @@ async function runJob(job, ctx, run = {}) {
     result.prep.push({ step: `cut out ${ignored.length} area${ignored.length === 1 ? '' : 's'} marked to ignore`, note: 'marked in the 3D view as not the part: omitted' })
     log(`Hints: ${ignored.length} area${ignored.length === 1 ? '' : 's'} to ignore cut out of the scan`)
   }
+  // A box drawn on the scan as its file has it, before any run (look.js, jobs.js setPrepare): cut here, in the file's
+  // own axes, where it is the box that was drawn. Squared to the run's axes it would be the box round its turned
+  // corners, the larger, and what it left out (a turntable, the table) would be partly back; and the alignment below
+  // then reads the part alone.
+  if (job.prepare?.boxFrame === 'file' && job.prepare.box?.length) {
+    const fileBox = boxInRun(job.prepare, { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0], mmPerUnit: mmPer, ...(stretch ? { stretch } : {}) })
+    const b = (await tryCall('session_state', {}))?.json?.scan?.bounds
+    let cut = 0
+    for (const c of boxCuts(fileBox, b)) if (await tryCall('mesh_cut', c, { quiet: true })) cut++
+    if (cut) {
+      edited = true
+      result.clipFile = fileBox
+      result.prep.push({ step: `kept only the scan inside the box ${describeBox(fileBox)}, as the scan lay in its file`, note: 'the rest cut away before the scan was aligned, as drawn on it before the run: omitted, not part of the part' })
+      log(`Prepare: the scan cut to the box ${describeBox(fileBox)} in its file's axes (${cut} side${cut === 1 ? '' : 's'})`)
+    }
+  }
   // MetroY's marker dots first, while the scan is as scanned: each a small
   // disc proud of the surface, which every fit would take for the part.
   if (s.pipeline.removeMarkers !== false) {
@@ -874,7 +890,9 @@ async function runJob(job, ctx, run = {}) {
   result.hints = hintsInRun(job.hints, result.frame).map((h) => ({ ...h, used: h.kind === 'ignore' ? ignored.includes(h.id) : null }))
   // Keep only the scan inside the box (Prepare the scan), in these axes: a turntable, putty or the table cut away.
   const box = boxInRun(job.prepare, result.frame)
-  if (box) {
+  // Cut already, in the file's own axes: the box is said as it lies in these, and nothing is cut twice.
+  if (box && result.clipFile) result.clip = box
+  else if (box) {
     const b = (await call('session_state', {})).json?.scan?.bounds
     let cut = 0
     for (const c of boxCuts(box, b)) if (await tryCall('mesh_cut', c, { quiet: true })) cut++

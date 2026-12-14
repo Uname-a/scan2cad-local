@@ -482,6 +482,27 @@ Only where GP1 shows the time.
 - [ ] **GP12 · P2 · Wall thickness.** Rays from every vertex through the
   scan's tree (`thickness/parallel.ts`): 720 000 triangles, a 6-ray cone,
   11.2 s on one core and 1.8 s on 16 helpers. A ray walk in the shader.
+
+  *Clocked 14 December, not started:* the app's runs never call it. The
+  thickness map is the engine's `thickness_measure` tool, which only the
+  model may call; `scan_qa`'s thickness, which the pipeline reads, is read
+  on a grid, not by these rays. So it is not on GP1's clock, and phase 2
+  is only where the clock shows the time. Through the app on the RTX 2070
+  SUPER, 16 threads, a 2.6 million vertex scan (a closed egg):
+
+  | Thickness map | Time |
+  |---|---|
+  | the scan's tree built, the first map only | 7.5 s |
+  | one ray along the normal, the default (one thread: helpers start at 4 rays a point) | 4.5 s |
+  | a 6-ray cone (14 helpers) | 6.7 s |
+  | the sphere (helpers) | 2.5 s |
+
+  On the card the rays would take well under a second, but the first map
+  would still wait on the tree (12 s down to some 8 s), which the card
+  does not build. Worth more first, on the CPU: the thickness tree is a
+  second tree of the same scan beside the one the deviation searches
+  (`scanSurfaceOf`); one tree for both would save the 7.5 s wherever a
+  deviation came first.
 - [ ] **GP13 · P3 · What else the clock names.** Segmentation, curvature,
   the mesh wrap and Mesh Doctor are per-vertex work that may suit; none is
   planned until GP1 shows it costs.

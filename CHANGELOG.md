@@ -7,6 +7,8 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+## 0.12.0 — 2026-12-13
+
 - **The map on the reference says where its search ran too.** Its line in
   the log reads "Deviation map on the reference: nearest scan faces
   searched on the graphics card (…), the map in … s", or on the

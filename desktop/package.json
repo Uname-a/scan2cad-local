@@ -1,7 +1,7 @@
 {
   "name": "scan2cad-local",
   "productName": "Scan2CAD Local",
-  "version": "0.11.7",
+  "version": "0.12.0",
   "description": "Drag a 3D scan in, get a STEP part out — locally, driven by Banana Scan and your choice of AI model.",
   "author": "Uname-a",
   "license": "UNLICENSED",

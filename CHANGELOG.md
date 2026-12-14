@@ -7,6 +7,13 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **The log says where a deviation map's search ran.** Once Banana Scan
+  says it with the map, each deviation map's line in the log reads
+  "Deviation map: nearest faces searched on the graphics card (…), the map
+  in … s", or on the processor and why (a small scan, no WebGPU adapter, a
+  card that refused). Before, a search that could not run on the card fell
+  back to the processor without a word (GPU.md, GP8).
+
 - **A graphics driver the browser refuses is no longer forced.** The
   desktop app stopped passing `ignore-gpu-blocklist`: where Chromium
   refuses a computer's graphics driver (some old Intel and AMD drivers),

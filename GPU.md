@@ -324,8 +324,40 @@ Small, in the app only, and it turns on what the engine already has.
 - [ ] **GP8 · P2 · The card shared with a local model.** A local model's
   context is planned from the card's free memory (`localModels.js`). The
   engine's buffers are small beside it (tens of megabytes for millions of
-  vertices), but **to check** on a 16 GB card with a model loaded: the search
-  still runs, and when it cannot it falls back and says so.
+  vertices), but **to check** on a card with a model loaded: the search
+  still runs, and when it cannot it falls back and says so. The smallest
+  card to hold to is 8 GB (the user, 14 December).
+
+  **run, so far** (14 December, the RTX 2070 SUPER, 8 GB, Windows, headless
+  Chrome; a bench page, not committed, running `gpuNearest.ts` on an
+  icosphere reference of 1.3 million faces and a noisy sphere scan of 2.6
+  million vertices, a WebGL view drawing 4 million points beside it):
+
+  | Case | Search ran on | Search | Map | Card used |
+  |---|---|---|---|---|
+  | alone | the card | 0.33 s | 0.31 s; the processor's 6.8 s, within 3e-7 mm | +0.2 GB for the page |
+  | the page holding 16 GB more | the card | 0.31 s | 0.35 s | 7.5 of 8 GB |
+  | drawn in software | the processor, "no WebGPU adapter" | | 6.7 s | |
+
+  On Windows the card's memory does not run out for the page: 16 GB of
+  buffers on an 8 GB card were all given, the driver paging what is not in
+  use to the computer's memory. So beside a model the search does not
+  fail and fall back: what can suffer is the speed of whichever is paged
+  out. The app's plan for this card (`planWays`): 7.2 GB usable of 8;
+  Gemma 4 E4B the one model in the catalogue all on the card, 7.13 GB at a
+  16k context; Qwen3 8B partly on the processor. With the model loaded:
+  **to run** (the model's speed alone, beside the search, after).
+
+  *Which search ran, said, 14 December:* the search answered null for
+  every reason it could not run, and the map fell back without a word.
+  Banana Scan's `nearestFacesOnCard` now gives the adapter or why not, the
+  worker sends it with the map, and deviation answers carry it
+  (`deviation.search`). The app logs it once a map (`engine.js`
+  `mapSearchWords`): "Deviation map: nearest faces searched on the
+  graphics card (nvidia turing), the map in 0.64 s", or "on the processor,
+  as the browser offered no WebGPU adapter, …". The engine's change is on
+  its own branch until it is pushed and the pin moved (GP9's bench), so
+  until then the app's line is not said.
 - [ ] **GP9 · P1 · Clocked, and written down.** GP2's parts again; the
   README's "GPU switches" paragraph and the changelog say what changed.
   *Mostly done 14 December:* the plate and the cap clocked both ways

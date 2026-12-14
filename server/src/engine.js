@@ -166,6 +166,17 @@ export function emptyOut(dir, { now = Date.now(), keptMs = OUT_KEPT_MS } = {}) {
  */
 export const ANSWER_S = 240
 
+/**
+ * A deviation map's search in a line for the log (GPU.md GP8), from Banana Scan's deviation.search: { on: 'card',
+ * adapter, seconds } or { on: 'processor', why, seconds }. Null for anything else.
+ */
+export function mapSearchWords(s) {
+  if (!s || typeof s !== 'object' || !['card', 'processor'].includes(s.on)) return null
+  const secs = Number.isFinite(s.seconds) ? `, the map in ${s.seconds < 10 ? s.seconds.toFixed(2) : s.seconds.toFixed(1)} s` : ''
+  if (s.on === 'card') return `Deviation map: nearest faces searched on the graphics card${s.adapter ? ` (${s.adapter})` : ''}${secs}`
+  return `Deviation map: nearest faces searched on the processor${s.why ? `, as ${s.why}` : ''}${secs}`
+}
+
 /** Graphics contexts the page may lose before the next pairing starts it again in software (GPU.md GP4). */
 export const GRAPHICS_LOSSES = 2
 /** Seconds at least between two reads of the page's lost graphics during a run. */
@@ -514,6 +525,18 @@ export class Engine {
     return this.graphicsLost
   }
 
+  /**
+   * Which search found a deviation map's nearest faces, from an answer that carries the map (Banana Scan's
+   * deviation.search: the graphics card, or the processor and why), said once a map in the log (GPU.md GP8: the log
+   * says which ran). An engine before it says nothing.
+   */
+  #sayMapSearch(json) {
+    const line = mapSearchWords(json?.deviation?.search)
+    if (!line || line === this.lastMapSearch) return
+    this.lastMapSearch = line
+    this.log(line)
+  }
+
   /** During a run, the page's lost graphics read now and then: never waited for, never failing a call. */
   #glanceAtGraphics() {
     if (!this.graphics || this.graphicsChecking || Date.now() - this.graphicsAt < GRAPHICS_CHECK_S * 1000) return
@@ -594,6 +617,7 @@ export class Engine {
         if (this.#reloaded(r, name)) throw this.#lose(name)
         this.#glanceAtGraphics()
         if (r.json?.queued && r.json?.job) r = await this.#waitJob(r.json.job, timeoutMs, signal)
+        this.#sayMapSearch(r.json)
         if (LOADS_SESSION.has(name)) {
           this.holds = name !== 'session_reset'
           this.lost = null

@@ -351,3 +351,32 @@ test('the engine says which card the browser refused once the page pairs; not wh
   assert.equal(read, 0)
   assert.equal(chosen.engine.graphics.refused, undefined)
 })
+
+test("a deviation map's search said in the log, once a map: the card, or the processor and why (GP8)", async () => {
+  const { mapSearchWords } = await import('../src/engine.js')
+  assert.equal(mapSearchWords({ on: 'card', adapter: 'nvidia turing', seconds: 0.64 }), 'Deviation map: nearest faces searched on the graphics card (nvidia turing), the map in 0.64 s')
+  assert.equal(
+    mapSearchWords({ on: 'processor', why: 'the browser offered no WebGPU adapter', seconds: 12.34 }),
+    'Deviation map: nearest faces searched on the processor, as the browser offered no WebGPU adapter, the map in 12.3 s',
+  )
+  assert.equal(mapSearchWords(undefined), null)
+  assert.equal(mapSearchWords({ on: 'elsewhere' }), null)
+  // Every answer that carries the map says it; the same map read again is not said twice. An engine that does not say
+  // which ran (before Banana Scan has it) says nothing.
+  const { engine, lines } = engineWith({ cardWorks: true })
+  let search = { on: 'card', adapter: 'nvidia turing', seconds: 0.64 }
+  engine.client.callTool = async () => ({ content: [{ type: 'text', text: JSON.stringify({ deviation: { map: 'ready', ...(search ? { search } : {}) } }) }] })
+  await engine.call('deviation_measure')
+  await engine.call('session_state')
+  search = { on: 'processor', why: 'the scan has fewer than 100,000 vertices', seconds: 0.2 }
+  await engine.call('deviation_measure')
+  search = null
+  await engine.call('deviation_measure')
+  assert.deepEqual(
+    lines.filter((l) => l.startsWith('Deviation map:')),
+    [
+      'Deviation map: nearest faces searched on the graphics card (nvidia turing), the map in 0.64 s',
+      'Deviation map: nearest faces searched on the processor, as the scan has fewer than 100,000 vertices, the map in 0.20 s',
+    ],
+  )
+})

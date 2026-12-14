@@ -7,7 +7,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { bodyKeys, cadScripts, loopsUsed, readTree, scriptPlan, solidworksMacro } from '../src/cadscript.js'
+import { bodyKeys, cadScripts, foundEnd, loopsUsed, readTree, scriptPlan, solidworksMacro } from '../src/cadscript.js'
 
 const tree = JSON.parse(fs.readFileSync(new URL('./fixtures/block-tree.json', import.meta.url), 'utf8'))
 
@@ -334,4 +334,95 @@ test('plane cuts across a coordinate plane, and extrudes up to planes or between
   const read = await readTree(call)
   assert.deepEqual(read.sections, sections)
   assert.deepEqual(scriptPlan(read).missed, [])
+})
+
+test('an extrude up to a body and one from a body: the program’s own up to a body, and in FreeCAD the distance found at the last build (SCANRULER-0.15.md SR5)', async () => {
+  const square = (c, h) => [[c - h, c - h], [c + h, c - h], [c + h, c + h], [c - h, c + h]].map((p, i, all) => ({ id: i + 1, kind: 'line', a: p, b: all[(i + 1) % 4] }))
+  const sketch = (id, name, z, c, h) => ({ id, kind: 'sketch', name, frame: { origin: [0, 0, z], normal: [0, 0, 1], basisU: [1, 0, 0], basisV: [0, 1, 0] }, sketch: { entities: square(c, h) } })
+  const features = [
+    sketch(1, 'S', 2, 5, 5),
+    // The base, z 0 to 2.
+    { id: 2, kind: 'extrude', name: 'Base', sketchId: 1, op: 'new', extent: { kind: 'distance', from: -2, to: 0 }, result: { status: 'ok', bodies: [2] } },
+    // A post of its own from z 10 down to the base: the base lies behind its sketch.
+    sketch(3, 'T', 10, 2, 1),
+    { id: 4, kind: 'extrude', name: 'Post', sketchId: 3, op: 'new', extent: { kind: 'toBody', from: 0, body: 2 }, result: { status: 'ok', bodies: [4] } },
+    // A boss joined to the base, from its skin up to 4 mm past its sketch at z 8.
+    sketch(5, 'U', 8, 7, 1),
+    { id: 6, kind: 'extrude', name: 'Boss', sketchId: 5, op: 'join', target: 2, extent: { kind: 'fromBody', to: 4, body: 2 }, exprs: { 'extent.to': 'lift' }, result: { status: 'ok', bodies: [2] } },
+    { id: 7, kind: 'mirror', name: 'Mirror', body: 2, plane: { kind: 'world', axis: 'x', offset: 20 }, join: false },
+  ]
+  // The sides each made, as reverse.body.describe gives them: the post's from z 10 to 2, the boss's from 12 to 2.
+  const sides = (id, c, h, z0, z1) => [[c - h, c - h], [c + h, c - h], [c + h, c + h], [c - h, c + h]].map(([x, y]) => ({ kind: 'line', ends: [[x, y, z0], [x, y, z1]], mid: [x, y, (z0 + z1) / 2], madeBy: { id } }))
+  const asked = []
+  const call = async (tool, args) => {
+    if (tool === 'reverse_body_describe') {
+      asked.push(args)
+      const edges = args.body === 4 ? sides(4, 2, 1, 10, 2) : [...sides(6, 7, 1, 12, 2), ...sides(2, 5, 5, 0, 2)]
+      return { json: { bodies: [{ id: args.body, edgeList: edges }] } }
+    }
+    return { json: tool === 'reverse_feature_list' ? { features: structuredClone(features) } : tool === 'session_state' ? { elements: [] } : { parameters: [] } }
+  }
+  const tree = await readTree(call)
+  // The boss's body read as it stood before the next feature that works on it; the post's as it stands.
+  assert.deepEqual(asked, [{ body: 4 }, { body: 2, before: 7 }])
+  assert.deepEqual(tree.features.filter((f) => f.found).map((f) => [f.name, f.found]), [['Post', { at: -8 }], ['Boss', { at: -6 }]])
+  const plan = scriptPlan(tree)
+  assert.deepEqual(plan.missed, [])
+  const by = (name) => plan.steps.find((s) => s.name === name)
+  assert.deepEqual([by('Post').from, by('Post').to, by('Post').upTo], [-8, 0, { kind: 'toBody', body: 'b2', at: 0, start: [0, 0, 10], dir: [0, 0, 1], toward: -1, ways: 1 }])
+  assert.deepEqual([by('Boss').from, by('Boss').to, by('Boss').exprs, by('Boss').target, by('Boss').upTo], [-6, 4, { to: 'lift' }, 'b2', { kind: 'fromBody', body: 'b2', at: 4, start: [0, 0, 12], dir: [0, 0, 1], toward: -1, ways: -1, expr: 'lift' }])
+  const { freecad, fusion, solidworks, missed } = cadScripts('posts', tree)
+  assert.deepEqual(missed, [])
+  // FreeCAD: the distances, the boss's typed end still bound to its parameter.
+  assert.doesNotMatch(freecad, /Not rebuilt here/)
+  assert.match(freecad, /# Up to body b2 in the engine: here the distance it found at the last build\.\ntry:\n(.*\n){5} {4}o\d+\.LengthFwd = 0\n {4}o\d+\.LengthRev = 8\n/)
+  assert.match(freecad, /LengthFwd = 4\n {4}o\d+\.LengthRev = 6\n {4}o\d+\.setExpression\("LengthFwd", "lift"\)/)
+  // Fusion: the steps as data, the runner's To object.
+  assert.match(fusion, /\\"upTo\\":\{\\"kind\\":\\"fromBody\\",\\"body\\":\\"b2\\"/)
+  assert.match(fusion, /ToEntityExtentDefinition\.create\(reach\[0\], False\)/)
+  // SOLIDWORKS: up to the body, from the typed end, the way it was found.
+  assert.deepEqual(vbaProblems(solidworks), [])
+  assert.match(solidworks, /^ {4}ExtrudeTo "Post", "T", "new", "b2", 0, -1, 1, 0, 0, 10, 0, 0, 1, "b4"$/m)
+  assert.match(solidworks, /^ {4}ExtrudeTo "Boss", "U", "join", "b2", 4, -1, -1, 0, 0, 12, 0, 0, 1, "b6"$/m)
+  assert.match(solidworks, /FeatureExtrusion3\(True, False, back, 7, /)
+  // A sketch facing down: SOLIDWORKS' own normal runs up its axis, so the numbers turn round with it.
+  const down = solidworksMacro({ name: 'x', missed: [], parameters: [], steps: [{ ...plan.steps.find((s) => s.name === 'T'), frame: { origin: [0, 0, 10], normal: [0, 0, -1], basisU: [0, 1, 0], basisV: [1, 0, 0] } }, { ...by('Post'), upTo: { ...by('Post').upTo, at: 1, dir: [0, 0, -1], toward: 1 } }] })
+  assert.match(down, /^ {4}ExtrudeTo "Post", "T", "new", "b2", -1, -1, -1, 0, 0, 10, 0, 0, 1, "b4"$/m)
+})
+
+test('an extrude up to a body whose distance is not known: in Fusion and SOLIDWORKS, and named in FreeCAD’s (SCANRULER-0.15.md SR5)', () => {
+  const frame = { origin: [0, 0, 10], normal: [0, 0, 1], basisU: [1, 0, 0], basisV: [0, 1, 0] }
+  const sq = [[0, 0], [2, 0], [2, 2], [0, 2]].map((p, i, all) => ({ id: i + 1, kind: 'line', a: p, b: all[(i + 1) % 4] }))
+  const features = [
+    { id: 1, kind: 'sketch', name: 'S', frame: { ...frame, origin: [0, 0, 0] }, sketch: { entities: sq } },
+    { id: 2, kind: 'extrude', name: 'Base', sketchId: 1, op: 'new', extent: { kind: 'distance', from: -2, to: 0 } },
+    { id: 3, kind: 'sketch', name: 'T', frame, sketch: { entities: sq } },
+    { id: 4, kind: 'extrude', name: 'Post', sketchId: 3, op: 'new', extent: { kind: 'toBody', from: 1, body: 2, reverse: true } },
+  ]
+  const plan = scriptPlan({ features })
+  assert.deepEqual(plan.missed, [])
+  const post = plan.steps.at(-1)
+  assert.deepEqual([post.from, post.to, post.upTo.toward, post.upTo.ways, post.upTo.why], [undefined, undefined, 0, -1, 'where it met the body at the last build is not known'])
+  const { freecad, solidworks, missed } = cadScripts('post', { features })
+  const said = 'Post: up to a body in Fusion and SOLIDWORKS alone — where it met the body at the last build is not known'
+  assert.deepEqual(missed, [said])
+  assert.ok(freecad.includes(`# Not rebuilt here (the STEP has them): ${said}.`))
+  assert.doesNotMatch(freecad, /^# Post$/m)
+  // SOLIDWORKS reads the way off the body's box (0), the way the engine takes where it lies both sides after.
+  assert.match(solidworks, /^ {4}ExtrudeTo "Post", "T", "new", "b2", 1, 0, -1, 0, 0, 11, 0, 0, 1, "b4"$/m)
+  assert.doesNotMatch(solidworks, /Note "Post/)
+  // A curved skin: the post's sides end at more than one height, which no one distance makes.
+  const curved = (zs) => zs.map((z, i) => ({ kind: 'line', ends: [[i, 0, 10], [i, 0, z]], madeBy: { id: 4 } }))
+  const end = (f, edges) => foundEnd(f, frame, edges)
+  assert.deepEqual(end(features[3], curved([2, 2.5, 2, 2])), { why: 'it ends on the body at more than one distance (a curved or slanted skin)' })
+  assert.deepEqual(end(features[3], curved([2, 2.0004, 2, 2])), { at: -8 })
+  // From a body the deepest is taken, as the engine buries the start there; a round boss's circles where it has no sides.
+  const from = { id: 4, extent: { kind: 'fromBody', to: 3, body: 2 } }
+  assert.deepEqual(end(from, curved([2, 2.5, 1.5, 2]).map((e) => ({ ...e, ends: [[e.ends[0][0], 0, 13], e.ends[1]] }))), { at: -8.5 })
+  assert.deepEqual(end(from, [{ kind: 'circle', ends: [[1, 0, 13], [1, 0, 13]], mid: [-1, 0, 13], madeBy: { id: 4 } }, { kind: 'circle', ends: [[1, 0, 4], [1, 0, 4]], mid: [-1, 0, 4], madeBy: { id: 4 } }]), { at: -6 })
+  assert.deepEqual(end(from, [{ kind: 'line', ends: [[0, 0, 0], [0, 0, 5]], madeBy: { id: 2 } }]), { why: 'where it met the body at the last build is not known' })
+  // A body no script makes, or none at all.
+  const gone = (body, more = []) => scriptPlan({ features: [...features.slice(0, 3), ...more, { ...features[3], extent: { kind: 'fromBody', to: 3, body } }] }).missed
+  assert.deepEqual(gone(9, [{ id: 9, kind: 'network', name: 'Grip' }]), ['Grip: a network', 'Post: the body it starts from is not here'])
+  assert.deepEqual(gone(12), ['Post: the body it starts from is not here'])
 })

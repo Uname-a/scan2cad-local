@@ -161,6 +161,35 @@ def offsets(s, flip, known):
     plainly = not e.get('from') and abs(s['from']) < 1e-9
     return first, V.createByString(hi if plainly else '(' + hi + ') - (' + lo + ')')
 
+def lies(body, start, n):
+    # The way a body lies from a point (mm) along a direction, read off its box: 1 along it, -1 against it, 0 both ways.
+    lo, hi = body.boundingBox.minPoint, body.boundingBox.maxPoint
+    ts = [((x / CM) - start[0]) * n[0] + ((y / CM) - start[1]) * n[1] + ((z / CM) - start[2]) * n[2] for x in (lo.x, hi.x) for y in (lo.y, hi.y) for z in (lo.z, hi.z)]
+    if max(ts) <= 1e-6:
+        return -1
+    if min(ts) >= -1e-6:
+        return 1
+    return 0
+
+def up_to(inp, sk, n, u, bodies, known):
+    # Up to a body, Fusion's own To object, which finds the body again as the part changes: from the typed end (at, mm
+    # along the frame's normal n), the way the body lies. One from a body is the same turned round, from its typed end
+    # back to the body.
+    reach = live(bodies, u['body'])
+    if len(reach) != 1:
+        raise RuntimeError('the body it reaches to is %d bodies in Fusion' % len(reach))
+    pn = sk.xDirection.crossProduct(sk.yDirection)
+    sign = -1 if pn.x * n[0] + pn.y * n[1] + pn.z * n[2] < 0 else 1
+    way = u.get('toward') or lies(reach[0], u['start'], u['dir']) or u['ways']
+    V = adsk.core.ValueInput
+    e = with_units(u['expr'], known) if u.get('expr') else None
+    if e:
+        inp.startExtent = adsk.fusion.OffsetStartDefinition.create(V.createByString(e if sign > 0 else '-(' + e + ')'))
+    elif abs(u['at']) > 1e-9:
+        inp.startExtent = adsk.fusion.OffsetStartDefinition.create(V.createByReal(sign * u['at'] * CM))
+    d = adsk.fusion.ExtentDirections
+    inp.setOneSideExtent(adsk.fusion.ToEntityExtentDefinition.create(reach[0], False), d.PositiveExtentDirection if way * sign > 0 else d.NegativeExtentDirection)
+
 def leaning(face, n):
     # How far a flat face looks along a direction, or None for one that is not flat.
     if face.geometry.surfaceType != adsk.core.SurfaceTypes.PlaneSurfaceType:
@@ -241,7 +270,9 @@ def build_steps(app, root, steps, known, occ=None):
                 if k == 'extrude':
                     profs = solid_profiles(sk)
                     inp = root.features.extrudeFeatures.createInput(profs, op)
-                    if s['symmetric']:
+                    if s.get('upTo'):
+                        up_to(inp, sk, n, s['upTo'], bodies, known)
+                    elif s['symmetric']:
                         inp.setSymmetricExtent(length_input(s['total'], s['exprs'].get('total'), known), True)
                     else:
                         # The sketch's own normal may run against the frame's: the offsets turned round to match.

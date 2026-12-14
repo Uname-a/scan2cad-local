@@ -170,11 +170,17 @@ export const ANSWER_S = 240
  * A deviation map's search in a line for the log (GPU.md GP8), from Banana Scan's deviation.search: { on: 'card',
  * adapter, seconds } or { on: 'processor', why, seconds }. Null for anything else.
  */
-export function mapSearchWords(s, onReference = false) {
+export function mapSearchWords(s, of = 'scan') {
   if (!s || typeof s !== 'object' || !['card', 'processor'].includes(s.on)) return null
-  const secs = Number.isFinite(s.seconds) ? `, the map in ${s.seconds < 10 ? s.seconds.toFixed(2) : s.seconds.toFixed(1)} s` : ''
+  const what = of === 'fit' ? 'the fit' : 'the map'
+  const secs = Number.isFinite(s.seconds) ? `, ${what} in ${s.seconds < 10 ? s.seconds.toFixed(2) : s.seconds.toFixed(1)} s` : ''
   // The map on the reference (GP10) reads the reference's readings against the scan: the faces found are the scan's.
-  const head = onReference ? 'Deviation map on the reference: nearest scan faces searched' : 'Deviation map: nearest faces searched'
+  // The fit (GP11) pairs its samples of the scan with the reference's nearest faces.
+  const head = {
+    scan: 'Deviation map: nearest faces searched',
+    reference: 'Deviation map on the reference: nearest scan faces searched',
+    fit: 'Alignment: nearest faces for its samples searched',
+  }[of]
   if (s.on === 'card') return `${head} on the graphics card${s.adapter ? ` (${s.adapter})` : ''}${secs}`
   return `${head} on the processor${s.why ? `, as ${s.why}` : ''}${secs}`
 }
@@ -540,10 +546,16 @@ export class Engine {
       this.log(line)
     }
     // The map on the reference says its own (Banana Scan's deviation.onReference.search, GP10).
-    const onReference = mapSearchWords(d?.onReference?.search, true)
+    const onReference = mapSearchWords(d?.onReference?.search, 'reference')
     if (onReference && onReference !== this.lastReferenceSearch) {
       this.lastReferenceSearch = onReference
       this.log(onReference)
+    }
+    // And the fit, once a fit (Banana Scan's deviation.align.search, GP11).
+    const fit = mapSearchWords(d?.align?.search, 'fit')
+    if (fit && fit !== this.lastFitSearch) {
+      this.lastFitSearch = fit
+      this.log(fit)
     }
   }
 

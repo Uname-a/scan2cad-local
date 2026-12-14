@@ -442,11 +442,42 @@ Only where GP1 shows the time.
   wins tens of milliseconds once set up, and loses them setting up. Still
   **to check** on the test scans: which part of the plate's 39 s call the
   card shortens (GP9's bench, on the other computer).
-- [ ] **GP11 · P2 · The alignment's closest-point passes.** Each ICP pass
+- [x] **GP11 · P2 · The alignment's closest-point passes.** Each ICP pass
   pairs every sample with the reference, the bulk of the pass, on helper
   workers today (`icpPool.ts`), and not at all past 1.5 million reference
   triangles. On the card: the pairing; the median and the 6×6 solve stay on
-  the CPU in doubles.
+  the CPU in doubles. *Done 14 December, in Banana Scan `378a417`.*
+
+  Clocked first, on the bench page (a 2.6 million vertex scan of a lumpy
+  egg, turned and moved off its reference; the RTX 2070 SUPER): nearly all
+  of an automatic fit is its screening, every start pose given a few passes
+  of 4 000 samples, many from far off the part. That was 20.9 of 21.5 s on a
+  1.3 million face reference and 43.9 of 44.9 s on 5.2 million; the coarse
+  and fine passes took under a second. The helpers never started: they
+  need a cross-origin isolated page, and the engine's is not, in the app or
+  in Chrome.
+
+  The passes now find each sample's nearest face with the deviation map's
+  search on the card, and the pair is read off that face on the CPU, as
+  before (`icpCard.ts`). The reach, the facing test and the facing search
+  are unchanged. With no card, or one that fails, a pass goes to the
+  helpers or is paired on the CPU. The automatic fit and the fit from
+  picked pairs use it; the fine fit on a marked surface starts close and
+  does not.
+
+  | Reference faces | Fit on the card | On the processor | Through the app, before → after |
+  |---|---|---|---|
+  | 330 000 | 1.5 s | 11.1 s | 12.5 → 2.7 s |
+  | 1 310 000 | 2.2 s | 22.9 s | 22.3 → 3.2 s |
+  | 5 240 000 | 4.2 s | 44.0 s | 43.7 → 4.7 s |
+
+  The fits agree within 8e-6 mm at 50 mm from the centre; a fit given each
+  sample's own nearest face is identical to the tree's (the engine's
+  `icpCard.test.ts`). Drawn in software, the fit runs on the processor as
+  before (28.5 s) and says why. The app logs it once a fit: "Alignment:
+  nearest faces for its samples searched on the graphics card (nvidia
+  turing), the fit in 2.47 s". **To check** on the test scans (GP9's
+  bench).
 - [ ] **GP12 · P2 · Wall thickness.** Rays from every vertex through the
   scan's tree (`thickness/parallel.ts`): 720 000 triangles, a 6-ray cone,
   11.2 s on one core and 1.8 s on 16 helpers. A ray walk in the shader.

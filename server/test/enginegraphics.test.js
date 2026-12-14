@@ -384,7 +384,7 @@ test("a deviation map's search said in the log, once a map: the card, or the pro
 test("the map on the reference says its search too, apart from the scan's map (GP10)", async () => {
   const { mapSearchWords } = await import('../src/engine.js')
   assert.equal(
-    mapSearchWords({ on: 'card', adapter: 'nvidia turing', seconds: 0.54 }, true),
+    mapSearchWords({ on: 'card', adapter: 'nvidia turing', seconds: 0.54 }, 'reference'),
     'Deviation map on the reference: nearest scan faces searched on the graphics card (nvidia turing), the map in 0.54 s',
   )
   const { engine, lines } = engineWith({ cardWorks: true })
@@ -402,4 +402,18 @@ test("the map on the reference says its search too, apart from the scan's map (G
       'Deviation map on the reference: nearest scan faces searched on the processor, as the reference is cut into fewer than 100,000 readings, the map in 0.31 s',
     ],
   )
+})
+
+test("the fit says which search paired its samples, once a fit (GP11)", async () => {
+  const { mapSearchWords } = await import('../src/engine.js')
+  assert.equal(
+    mapSearchWords({ on: 'card', adapter: 'nvidia turing', seconds: 2.18 }, 'fit'),
+    'Alignment: nearest faces for its samples searched on the graphics card (nvidia turing), the fit in 2.18 s',
+  )
+  const { engine, lines } = engineWith({ cardWorks: true })
+  const align = { source: 'auto', rms: 0.014, search: { on: 'card', adapter: 'nvidia turing', seconds: 2.18 } }
+  engine.client.callTool = async () => ({ content: [{ type: 'text', text: JSON.stringify({ deviation: { align, map: 'idle' } }) }] })
+  await engine.call('deviation_align')
+  await engine.call('session_state')
+  assert.deepEqual(lines.filter((l) => l.startsWith('Alignment:')), ['Alignment: nearest faces for its samples searched on the graphics card (nvidia turing), the fit in 2.18 s'])
 })

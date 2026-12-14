@@ -7,6 +7,13 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **The log says where the alignment's search ran.** Once a fit, the log
+  reads "Alignment: nearest faces for its samples searched on the graphics
+  card (…), the fit in … s", or on the processor and why. With Banana
+  Scan's next pin, the automatic fit pairs its samples on the card: on a
+  2.6 million vertex scan, 2.7 to 4.7 s where it took 12.5 to 43.7 s, the
+  fit the same within 1e-5 mm (GPU.md, GP11).
+
 ## 0.12.0 — 2026-12-13
 
 - **The map on the reference says where its search ran too.** Its line in

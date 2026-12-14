@@ -446,7 +446,8 @@ Only where GP1 shows the time.
   pairs every sample with the reference, the bulk of the pass, on helper
   workers today (`icpPool.ts`), and not at all past 1.5 million reference
   triangles. On the card: the pairing; the median and the 6×6 solve stay on
-  the CPU in doubles. *Done 14 December, in Banana Scan `378a417`.*
+  the CPU in doubles. *Done 14 December, in Banana Scan `378a417`, pinned
+  the same day (without GP9's bench).*
 
   Clocked first, on the bench page (a 2.6 million vertex scan of a lumpy
   egg, turned and moved off its reference; the RTX 2070 SUPER): nearly all

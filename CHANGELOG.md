@@ -9,10 +9,17 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 - **The log says where the alignment's search ran.** Once a fit, the log
   reads "Alignment: nearest faces for its samples searched on the graphics
-  card (…), the fit in … s", or on the processor and why. With Banana
-  Scan's next pin, the automatic fit pairs its samples on the card: on a
-  2.6 million vertex scan, 2.7 to 4.7 s where it took 12.5 to 43.7 s, the
-  fit the same within 1e-5 mm (GPU.md, GP11).
+  card (…), the fit in … s", or on the processor and why. The automatic
+  fit pairs its samples on the card: on a 2.6 million vertex scan, 2.7 to
+  4.7 s where it took 12.5 to 43.7 s, the fit the same within 1e-5 mm
+  (GPU.md, GP11).
+
+- **Banana Scan moved to 378a417.** The alignment's closest-point passes
+  find their nearest faces on the graphics card, and the fit says which
+  search ran. No tool the app had reviewed changed; the app's tests
+  against the engine pass. Not benched on the test scans, which are on the
+  other computer: on synthetic scans the fits agreed with the processor's
+  within 8e-6 mm (GPU.md, GP11).
 
 ## 0.12.0 — 2026-12-13
 

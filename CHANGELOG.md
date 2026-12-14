@@ -56,6 +56,17 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   flying out of sight. Typing the numbers works as before. The dots are put
   away while the brush or the lasso has the pointer, and a side seen end-on
   is left to the view: turn it, then drag.
+- **Dependencies with known vulnerabilities moved to fixed versions**
+  (`npm audit` reads 0 in `server` and `desktop`). In what ships:
+  cross-spawn 7.0.6 → 7.1.2 (three command and argument injections on
+  Windows; the service has it through the MCP SDK). In the tools that only
+  build the installers, never installed on a client's computer: tar 7.5.23 →
+  8.1.8, glob 7.2.3 → 14.0.9 and minimatch 11.0.8 → 11.0.13, held there by
+  `overrides` in `desktop/package.json`, since electron-builder 26 still
+  asks for the old ones. With glob 14, `@electron/asar` 3's own
+  `createPackage` no longer returns; electron-builder does not call it (it
+  packs through `createPackageFromStreams`), and a Windows installer of a
+  small app was built with these versions to see it.
 - **Fixed in the 3D view's tools.**
   - Axes: the long side chosen on one part stayed chosen on the next, whose
     view was then turned by a choice nobody made for it. "Build with these

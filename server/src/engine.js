@@ -12,7 +12,7 @@ import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
 import { ENGINE_DIR, ENGINE_OUT_DIR, ENGINE_PORT, HOST, MCP_CONFIG_DIR, engineDist, mcpBin } from './config.js'
-import { BrowserHost } from './browser.js'
+import { BrowserHost, GRAPHICS_PROBE, graphicsWords } from './browser.js'
 
 export class EngineError extends Error {
   constructor(code, message, detail) {
@@ -389,8 +389,23 @@ export class Engine {
       throw new EngineError('consent', 'The engine page needs your consent first: open the service in your browser and press "Start engine".')
     }
     const link = this.pairingLink()
+    try {
+      return await this.#openAndPair(link, timeoutMs)
+    } catch (err) {
+      // Not come up on the graphics card: once more drawing in software (GPU.md GP4), where the page's host can start
+      // so. The desktop app's window cannot: its drawing is the app's own, chosen as it starts.
+      if (err?.code !== 'no_page' || typeof this.browser.useSoftware !== 'function' || this.browser.software) throw err
+      this.log('The engine page did not come up on the graphics card: starting it again, drawing in software')
+      await this.browser.useSoftware()
+      return await this.#openAndPair(link, timeoutMs)
+    }
+  }
+
+  /** The page opened at the pairing link and waited for until it is connected: its status. */
+  async #openAndPair(link, timeoutMs) {
     this.log('Opening the Banana Scan page and pairing it')
     await this.browser.open(link)
+    let st
     const until = Date.now() + timeoutMs
     while (Date.now() < until) {
       try {
@@ -402,11 +417,24 @@ export class Engine {
       if (st?.connected) {
         await this.refreshTools()
         this.log(`Page connected (Banana Scan ${st.page?.version ?? ''}, ${this.tools.size} tools)`)
+        await this.#readGraphics()
         return st
       }
       await sleep(1000)
     }
     throw new EngineError('no_page', `The Banana Scan page did not connect within ${Math.round(timeoutMs / 1000)} s.`)
+  }
+
+  /**
+   * What the page draws with, in the log and in this.graphics (GPU.md GP4): the graphics card or software, and
+   * whether its WebGPU has an adapter for the engine's searches. Never fails the pairing.
+   */
+  async #readGraphics() {
+    // Ten seconds at most; a page that cannot answer (gone, or busy) is said not read.
+    const g = await Promise.race([Promise.resolve(this.browser.evaluate?.(GRAPHICS_PROBE)), sleep(10000).then(() => null)]).catch(() => null)
+    const words = graphicsWords(g)
+    this.graphics = { ...(g ?? {}), card: words.card, line: words.line }
+    this.log(words.line)
   }
 
   async #raw(name, args, timeoutMs, signal) {

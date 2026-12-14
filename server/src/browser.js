@@ -49,11 +49,23 @@ export function findBrowser(preferred) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 /**
+ * Whether the engine's page is drawn in software (GPU.md GP3): SCANLOCAL_ENGINE_GRAPHICS=software asks for it, for a
+ * test that compares pictures or a computer whose graphics driver draws wrongly. Otherwise the graphics card, where
+ * the browser will use one.
+ */
+export const softwareWanted = (env = process.env) => String(env.SCANLOCAL_ENGINE_GRAPHICS ?? '').toLowerCase() === 'software'
+
+/**
  * What the browser is started with. It opens on a blank page and is sent to the engine's pairing link over the pipe
  * (AUDIT-2026-11-30 S6): the link carries the engine's token, and a command line is read by any user of the computer
  * on Linux and macOS (ps), while the token lets a program call any engine tool, past the job-folder fence.
+ *
+ * On the graphics card (GPU.md GP3): the page's WebGPU has the card's adapter, so the engine's searches run there,
+ * and its WebGL draws on it. Software only when asked (software: true), as every start was before 14 December 2026.
+ * Where there is no card the browser will use, Chromium draws in SwiftShader by itself, allowed by
+ * --enable-unsafe-swiftshader, and the page has no WebGPU adapter: the engine's searches run on the processor.
  */
-export function browserArgs({ profile, showWindow }) {
+export function browserArgs({ profile, showWindow, software = false }) {
   const args = [
     '--remote-debugging-pipe',
     `--user-data-dir=${profile}`,
@@ -63,14 +75,90 @@ export function browserArgs({ profile, showWindow }) {
     '--disable-renderer-backgrounding',
     '--disable-backgrounding-occluded-windows',
     '--disable-features=CalculateNativeWinOcclusion',
-    // WebGL without a GPU in headless mode: SwiftShader, allowed explicitly.
+    // WebGL where there is no graphics card to use: SwiftShader, allowed explicitly.
     '--enable-unsafe-swiftshader',
-    '--use-angle=swiftshader',
+    // Drawn in software only when asked: otherwise on the card.
+    ...(software ? ['--use-angle=swiftshader'] : []),
     '--window-size=1400,900',
   ]
   if (showWindow) args.push('--app=about:blank')
   else args.push('--headless=new', '--mute-audio', 'about:blank')
   return args
+}
+
+/**
+ * What the engine's page draws with, read in the page (GPU.md GP4): its WebGPU adapter, which the engine's searches
+ * run on, and its WebGL renderer, which draws the views. The WebGL context made to read it is let go at once.
+ */
+export const GRAPHICS_PROBE = `(async () => {
+  const o = {}
+  try {
+    const a = navigator.gpu ? await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }) : null
+    o.webgpu = a ? { vendor: a.info?.vendor || null, architecture: a.info?.architecture || null, fallback: a.info?.isFallbackAdapter === true } : null
+  } catch (e) { o.webgpu = null; o.webgpuError = String(e && e.message || e) }
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2')
+    const d = gl && gl.getExtension('WEBGL_debug_renderer_info')
+    o.webgl = gl ? (d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) : null
+    gl?.getExtension('WEBGL_lose_context')?.loseContext()
+  } catch (e) { o.webgl = null }
+  return o
+})()`
+
+/** Whether a WebGL renderer draws in software (SwiftShader, Microsoft's Basic Render Driver, llvmpipe). */
+export const softwareRenderer = (r) => /swiftshader|basic render|llvmpipe|softpipe/i.test(String(r ?? ''))
+
+/**
+ * A WebGL renderer as a card's name: "ANGLE (NVIDIA, NVIDIA GeForce RTX 5070 Ti (0x00002C05) Direct3D11 vs_5_0 ps_5_0,
+ * D3D11)" → "NVIDIA GeForce RTX 5070 Ti". A renderer not in ANGLE's form is given as it is.
+ */
+export function cardName(renderer) {
+  const r = String(renderer ?? '').trim()
+  if (!r) return null
+  if (/swiftshader/i.test(r)) return 'SwiftShader'
+  const m = r.match(/^ANGLE \((.*)\)$/)
+  if (!m) return r
+  // Split at the commas outside brackets: the vendor, the device, the backend.
+  const parts = []
+  let depth = 0
+  let cur = ''
+  for (const c of m[1]) {
+    if (c === ',' && depth === 0) {
+      parts.push(cur.trim())
+      cur = ''
+      continue
+    }
+    if (c === '(') depth++
+    else if (c === ')') depth = Math.max(0, depth - 1)
+    cur += c
+  }
+  parts.push(cur.trim())
+  // The device less its bracketed id and driver words, and the backend's words after it.
+  let device = parts[1] ?? parts[0]
+  let prev
+  do {
+    prev = device
+    device = device.replace(/\s*\([^()]*\)/g, '')
+  } while (device !== prev)
+  device = device
+    .replace(/^ANGLE \w+ Renderer:\s*/i, '')
+    .replace(/\s+(Direct3D\d*|D3D\d*|OpenGL|Vulkan|Metal)(\s.*)?$/i, '')
+    .trim()
+  return device || r
+}
+
+/**
+ * GRAPHICS_PROBE's answer in a line for the log (which stays English), and card: true where WebGL draws on a graphics
+ * card and WebGPU has its adapter, false where the page draws in software, null where it could not be read.
+ */
+export function graphicsWords(g) {
+  if (!g || (g.webgl == null && g.webgpu == null)) return { card: null, line: 'Engine graphics: not read (the page did not answer)' }
+  const gpu = g.webgpu && !g.webgpu.fallback ? g.webgpu : null
+  const searches = gpu
+    ? `WebGPU on ${[gpu.vendor, gpu.architecture].filter(Boolean).join(' ') || 'the card'}, for the engine's searches`
+    : "no WebGPU adapter, so the engine's searches run on the processor"
+  if (softwareRenderer(g.webgl)) return { card: false, line: `Engine graphics: software (${cardName(g.webgl)}); ${searches}` }
+  return { card: Boolean(gpu), line: `Engine graphics: ${cardName(g.webgl) ?? 'a graphics card'}; ${searches}` }
 }
 
 /**
@@ -171,6 +259,14 @@ export class BrowserHost {
     this.proc = null
     this.cdp = null
     this.visible = null
+    /** Drawn in software (GPU.md GP3): asked by SCANLOCAL_ENGINE_GRAPHICS, or after the page did not come up on the card (useSoftware). */
+    this.software = softwareWanted()
+  }
+
+  /** The browser stopped, to be started again drawing in software (GPU.md GP4): the page did not come up on the card. */
+  async useSoftware() {
+    this.software = true
+    await this.stop()
   }
 
   async alive() {
@@ -199,8 +295,8 @@ export class BrowserHost {
     const exe = findBrowser(this.settings.get().engine.browserPath)
     if (!exe) throw new Error('No Chrome or Edge found. Install Chrome, or set its path under Settings → Engine.')
     fs.mkdirSync(this.profile, { recursive: true })
-    const args = browserArgs({ profile: this.profile, showWindow })
-    this.log(`Starting ${showWindow ? 'visible' : 'headless'} browser: ${exe}`)
+    const args = browserArgs({ profile: this.profile, showWindow, software: this.software })
+    this.log(`Starting ${showWindow ? 'visible' : 'headless'} browser${this.software ? ', drawing in software' : ''}: ${exe}`)
     const proc = spawn(exe, args, { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'], detached: false, windowsHide: !showWindow })
     this.proc = proc
     this.cdp = new PipeCdp(proc.stdio[3], proc.stdio[4])

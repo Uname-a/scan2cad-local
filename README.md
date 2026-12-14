@@ -511,6 +511,17 @@ which is why Chromium keeps them off. The app's windows only ever load the
 service's and the engine's own pages on 127.0.0.1 (links elsewhere open in
 your browser), so the content WebGL sees is the app's and your scans.
 
+The service run on its own (no desktop app) hosts the engine page in a
+headless Chrome or Edge of its own, started with `enable-unsafe-swiftshader`
+only: the page draws on the graphics card, and its WebGPU has the card for
+the engine's searches (GPU.md, GP3). Until 14 December 2026 it was also
+started with `use-angle=swiftshader`, which drew everything in software.
+Set `SCANLOCAL_ENGINE_GRAPHICS=software` to have it so again (a test that
+compares pictures, a driver that draws wrongly); a page that does not come
+up on the card is started once more in software by itself. Either way the
+service's log says what the engine draws with, in a line that starts
+"Engine graphics:".
+
 Security problems: see [SECURITY.md](SECURITY.md).
 
 ## Build the installers

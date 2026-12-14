@@ -7,6 +7,18 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **The engine on the graphics card when the service runs on its own.**
+  The headless Chrome or Edge the service starts for the engine page was
+  told to draw in software; it now draws on the graphics card, and its
+  WebGPU has the card for the engine's searches. Back to back on this
+  computer, the built-in route took half the time: the plate 101.5 s to
+  49.9 s, the cap 247.2 s to 123.4 s, with the same results. The desktop
+  app's own engine window was on the card already. The log now says what
+  the engine draws with ("Engine graphics: …"), in the app and the service
+  alike; a page that does not come up on the card is started once more in
+  software, and `SCANLOCAL_ENGINE_GRAPHICS=software` asks for software
+  (GPU.md, GP3 and GP4).
+
 - **A run's clock.** A run's result says where its seconds went
   (`clock`): each step's, the app's own calls to the engine tool by
   tool, and with an AI model the time its answers were waited for apart

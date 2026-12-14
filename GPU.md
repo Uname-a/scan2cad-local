@@ -4,17 +4,29 @@
 Written 13 December 2026. What in the app can run on the graphics card to
 make a run faster, in the order worth doing. Ids `GP1` to `GP25`.
 
-**Where it stands.** GP1 and GP2 are done (13 December): a run's result has
-its clock, and three parts are timed as they are today. Nothing is on the
-card yet. Next: GP3 (the engine's browser on the card).
+**Where it stands.** GP1 to GP4 are done (13 and 14 December): a run's
+result has its clock, three parts are timed, and the service's own browser
+for the engine draws on the card and says so. Next: GP6's readings compared
+to 1e-5 mm, then the other makers' cards (GP7) on the Steam Deck and the
+Iris Xe laptop.
 
-**What the first numbers say** (GP2): on the built-in route the card can
-reach a small share of a run. The deviation map is 39 s of the plate's 99 s,
-21 s of the cap's 247 s and 6.6 s of the bracket's 694 s; the bracket's time
-is the CAD kernel's (GP19), and the largest Revo mesh never left its repair
-(GP25). Phase 1 is still the cheapest thing here and worth doing, but the
-kernel and the repair are where the minutes are. A run with an AI model,
-which reviews and draws pictures many times over, is not timed yet.
+**What the numbers say** (GP2, GP3). Two things were not as this plan first
+said:
+
+- **The desktop app's engine was on the card already.** It runs in a window
+  of the app (`desktop/engine-window.cjs`), whose switches never forced
+  software. Only the service run on its own forced it, in the headless
+  Chrome it starts, and that is the route the bench takes: GP2's numbers are
+  software numbers, not the installed app's.
+- **On the card a whole run took half the time, not only the deviation.**
+  Back to back on 14 December, the same parts and code, only the drawing
+  changed: the plate 101.5 s in software and 49.9 s on the card, the cap
+  247.2 s and 123.4 s, the same results. The CAD kernel's own calls got
+  faster too (the plate's feature adds 6.5 s to 2.3 s, the cap's sketch
+  edits 28.2 s to 10.5 s). My reading, not proven: drawing the page's view
+  in software took processor cores the kernel needed. So on the installed
+  app, already on the card, these runs should be about the card's numbers;
+  the fridge bracket's kernel-bound 694 s was not run again.
 
 **It has to work on AMD, NVIDIA and Intel cards** (the user, 13 December):
 see the rule "Every maker's card" and GP7, GP21 to GP24. Only NVIDIA can be
@@ -47,9 +59,16 @@ Priorities: **P1** first, **P2** soon, **P3** when the clock says it pays.
   doubles: the two agreed to 3e-6 mm.
 - **run · Every picture is drawn on the CPU.** The views the AI model looks
   at and the review's pictures come from that browser's WebGL.
-- **read · The switches in `desktop/main.cjs`** (`enable-unsafe-swiftshader`,
-  `ignore-gpu-blocklist`) are for the app's own windows. The engine runs in
-  the Chrome or Edge found on the computer, not in those windows.
+- **run · The desktop app's engine window is on the card.** Corrected 14
+  December: this said the engine runs in the Chrome or Edge found on the
+  computer. That is the service run on its own. The installed app runs the
+  engine page in an offscreen window of its own (`desktop/engine-window.cjs`),
+  with the app's switches (`enable-unsafe-swiftshader`,
+  `ignore-gpu-blocklist`, `desktop/main.cjs`) and no forced software. A
+  window made the same way, Electron 45.2.1 on this computer, offscreen and
+  hidden, with and without `ignore-gpu-blocklist`: WebGPU on the NVIDIA
+  adapter (Blackwell, not a fallback), WebGL on the RTX 5070 Ti. Not read
+  in the app's own window; GP4's line now says it there.
 - **read · Only the local AI model uses the card today** (llama.cpp over
   Vulkan, `localModels.js`). The service's own arithmetic is JavaScript in
   worker threads (`scanwork.js`, `cloudwork.js`, `cloud/work.js`); the
@@ -158,27 +177,59 @@ Priorities: **P1** first, **P2** soon, **P3** when the clock says it pays.
 
 Small, in the app only, and it turns on what the engine already has.
 
-- [ ] **GP3 · P1 · The card first, SwiftShader where there is none.**
-  `browserArgs` no longer forces `--use-angle=swiftshader`.
-  `--enable-unsafe-swiftshader` stays, so Chromium may still fall back by
-  itself. **To check:** that with that one switch left, WebGL is on the card
-  and WebGPU has its adapter (seen so far with neither switch).
-- [ ] **GP4 · P1 · The engine says what it draws with, and mends itself.**
-  After the page is up, the service reads its WebGL renderer and WebGPU
-  adapter and logs one line ("Engine graphics: NVIDIA GeForce RTX 5070 Ti" or
-  "software"). If the page does not come up on the card, or its graphics
-  context is lost twice, the browser is started again on SwiftShader and the
-  run goes on.
+- [x] **GP3 · P1 · The card first, SwiftShader where there is none.** *Done
+  14 December.* `browserArgs` no longer forces `--use-angle=swiftshader`;
+  `--enable-unsafe-swiftshader` stays. **run**, headless Chrome on this
+  computer, the page served from 127.0.0.1 as the engine's is:
+
+  | Started with | WebGPU | WebGL |
+  |---|---|---|
+  | the old switches | none | SwiftShader |
+  | `--enable-unsafe-swiftshader` only | NVIDIA, Blackwell | RTX 5070 Ti, Direct3D 11 |
+  | the same and the service's other switches | NVIDIA, Blackwell | RTX 5070 Ti |
+  | `--disable-gpu` (as a computer with no card) | none | SwiftShader |
+
+  **run**, the plate and the cap back to back, built-in route, engine
+  `d0b9333` (`testdata/bench-results/2026-12-14-03-04-gp3-card.json` and
+  `…-03-08-gp3-software.json`). Seconds:
+
+  | Part | Drawn | Whole run | repair | model | review | verify | Deviation map | Pictures |
+  |---|---|---|---|---|---|---|---|---|
+  | plate | software | 101.5 | 3.8 | 33.6 | 6.5 | 52.7 | 40.6 | 3.7 |
+  | plate | card | 49.9 | 1.8 | 14.6 | 3.8 | 26.9 | 20.7 | 0.3 |
+  | cap | software | 247.2 | 62.7 | 106.1 | 17.6 | 31.5 | 20.8 | 2.5 |
+  | cap | card | 123.4 | 35.6 | 44.0 | 9.7 | 18.1 | 11.4 | 0.3 |
+
+  The same results both ways: the plate 8 of 8 sizes, 99.4 % within
+  ±0.1 mm; the cap 2.4 %.
+- [x] **GP4 · P1 · The engine says what it draws with, and mends itself.**
+  *Done 14 December, but the lost context.* Once the page pairs, the engine
+  reads its WebGPU adapter and WebGL renderer and logs one line, on either
+  host: "Engine graphics: NVIDIA GeForce RTX 5070 Ti; WebGPU on nvidia
+  blackwell, for the engine's searches", or "Engine graphics: software
+  (SwiftShader); no WebGPU adapter, so the engine's searches run on the
+  processor" (`browser.js` `graphicsWords`, kept in `engine.graphics`). The
+  card's name is read for NVIDIA, Intel, AMD (Windows and the Steam Deck's
+  Linux form) and Apple. A page that does not come up on the card is started
+  once more drawing in software, where its host can (the service's own
+  browser; the desktop app's window cannot, its drawing chosen as the app
+  starts). **Not done:** a graphics context lost twice during a run starting
+  the browser again in software; the page does not report it yet.
 - [ ] **GP5 · P2 · A setting.** Engine graphics: Auto (the default), Graphics
-  card, Software. In the diagnostics bundle with the line from GP4. An
-  environment variable forces Software for the tests.
+  card, Software. In the diagnostics bundle with the line from GP4. *The
+  environment variable is done:* `SCANLOCAL_ENGINE_GRAPHICS=software` draws
+  the service's own browser in software (14 December).
 - [ ] **GP6 · P1 · The same results both ways, on each maker's card.** The
   bench parts run on Software and on the card: deviation readings within
   1e-5 mm, the same sizes, fit and angle check. Pictures differ at edges
   only. Each maker's driver compiles the shader its own way, so a near tie
   between two faces may fall the other way from one card to the next: the
   reading in doubles is what has to agree. Tests that compare pictures stay
-  on Software; `openpage.test.js` follows the new arguments.
+  on Software; `openpage.test.js` follows the new arguments. **So far
+  (14 December):** the plate and the cap give the same sizes and the same
+  share within tolerance both ways (GP3); the readings themselves are not
+  yet compared to 1e-5 mm. No test compares pictures: `engine.test.js`, the
+  one that starts a real browser, passes on the card.
 - [ ] **GP7 · P1 · AMD, NVIDIA and Intel, each run.** GP4's line, GP6's
   check and GP9's clock on each row. **To check**, all but the first:
 
@@ -216,6 +267,12 @@ Small, in the app only, and it turns on what the engine already has.
   driver is too old for the browser: update it"). The engine's browser is
   not told to ignore the refusal by default: a refused driver can draw
   wrongly. Whether GP5's "Graphics card" choice may force it: to decide.
+  **Found 14 December:** the desktop app already passes
+  `ignore-gpu-blocklist` to every window, the engine's among them
+  (`desktop/main.cjs`, there since 17 November for WebGL on odd drivers;
+  README "GPU switches"). So in the installed app a refused driver is used.
+  Keep it, or drop it now that a refused driver falls back to SwiftShader
+  by itself: **to decide.** The service's own browser is not given it.
 - [ ] **GP8 · P2 · The card shared with a local model.** A local model's
   context is planned from the card's free memory (`localModels.js`). The
   engine's buffers are small beside it (tens of megabytes for millions of
@@ -223,6 +280,9 @@ Small, in the app only, and it turns on what the engine already has.
   still runs, and when it cannot it falls back and says so.
 - [ ] **GP9 · P1 · Clocked, and written down.** GP2's parts again; the
   README's "GPU switches" paragraph and the changelog say what changed.
+  *Mostly done 14 December:* the plate and the cap clocked both ways
+  (GP3); the README, the API reference and the changelog written. The
+  fridge bracket not run again.
 
 ## Phase 2 · More of the engine on the card
 

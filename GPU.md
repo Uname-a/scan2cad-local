@@ -384,8 +384,12 @@ Small, in the app only, and it turns on what the engine already has.
   `mapSearchWords`): "Deviation map: nearest faces searched on the
   graphics card (nvidia turing), the map in 0.64 s", or "on the processor,
   as the browser offered no WebGPU adapter, …". The engine's change is
-  Banana Scan `458c842` on its `dev`; the app's pin moves to it after GP9's
-  bench, so until then the app's line is not said.
+  Banana Scan `458c842` on its `dev`, and the app is pinned to it (14
+  December, without GP9's bench: it adds words to the map's answer and
+  moves no search). Through the app on this card, a map of a 160,000-vertex
+  scan logged "…on the graphics card (nvidia turing), the map in 0.48 s",
+  one of 10,000 "…on the processor, as the scan has fewer than 100,000
+  vertices".
 - [ ] **GP9 · P1 · Clocked, and written down.** GP2's parts again; the
   README's "GPU switches" paragraph and the changelog say what changed.
   *Mostly done 14 December:* the plate and the cap clocked both ways

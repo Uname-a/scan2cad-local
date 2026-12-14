@@ -7,8 +7,17 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
-- **The log says where a deviation map's search ran.** Once Banana Scan
-  says it with the map, each deviation map's line in the log reads
+- **Banana Scan moved to 458c842.** A deviation map says which search
+  found its nearest faces, the graphics card or the processor and why, and
+  the log above says it. No tool the app had reviewed changed; the app's
+  tests against the engine pass, and a map measured through the app on an
+  RTX 2070 SUPER logged "searched on the graphics card (nvidia turing)",
+  a scan under 100,000 vertices "on the processor, as the scan has fewer
+  than 100,000 vertices". Not benched on the test scans: the change adds
+  a few words to the map's answer and moves no search (GPU.md, GP8).
+
+- **The log says where a deviation map's search ran.** Each deviation
+  map's line in the log reads
   "Deviation map: nearest faces searched on the graphics card (…), the map
   in … s", or on the processor and why (a small scan, no WebGPU adapter, a
   card that refused). Before, a search that could not run on the card fell

@@ -42,7 +42,7 @@ export function parseNvidiaSmi(text) {
     }))
 }
 
-/** PowerShell: the display adapters' DriverDesc and HardwareInformation.qwMemorySize, as JSON. */
+/** PowerShell: the display adapters' DriverDesc, HardwareInformation.qwMemorySize and DriverVersion (Ver), as JSON. */
 export function parseWindowsAdapters(json) {
   if (!json) return []
   let list
@@ -57,7 +57,7 @@ export function parseWindowsAdapters(json) {
     .map((a) => {
       const name = String(a.DriverDesc)
       const vendor = /nvidia/i.test(name) ? 'nvidia' : /amd|radeon/i.test(name) ? 'amd' : /intel/i.test(name) ? 'intel' : 'other'
-      return { vendor, name, vramBytes: Number(a.Mem), freeBytes: null, driver: null, api: vendor === 'nvidia' ? 'cuda' : 'vulkan' }
+      return { vendor, name, vramBytes: Number(a.Mem), freeBytes: null, driver: a.Ver ? String(a.Ver) : null, api: vendor === 'nvidia' ? 'cuda' : 'vulkan' }
     })
 }
 
@@ -266,7 +266,7 @@ export async function detectHardware({ refresh = false } = {}) {
       const ps = await run('powershell', [
         '-NoProfile',
         '-Command',
-        "Get-ItemProperty 'HKLM:\\SYSTEM\\ControlSet001\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0*' -ErrorAction SilentlyContinue | Where-Object { $_.'HardwareInformation.qwMemorySize' } | ForEach-Object { [pscustomobject]@{ DriverDesc = $_.DriverDesc; Mem = [uint64]$_.'HardwareInformation.qwMemorySize' } } | ConvertTo-Json -Compress",
+        "Get-ItemProperty 'HKLM:\\SYSTEM\\ControlSet001\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0*' -ErrorAction SilentlyContinue | Where-Object { $_.'HardwareInformation.qwMemorySize' } | ForEach-Object { [pscustomobject]@{ DriverDesc = $_.DriverDesc; Mem = [uint64]$_.'HardwareInformation.qwMemorySize'; Ver = $_.DriverVersion } } | ConvertTo-Json -Compress",
       ])
       for (const g of parseWindowsAdapters(ps)) if (!hw.gpus.some((x) => x.name === g.name)) hw.gpus.push(g)
       hw.memory = parseMemoryModules(

@@ -223,16 +223,52 @@ export function cardName(renderer) {
 
 /**
  * GRAPHICS_PROBE's answer in a line for the log (which stays English), and card: true where WebGL draws on a graphics
- * card and WebGPU has its adapter, false where the page draws in software, null where it could not be read.
+ * card and WebGPU has its adapter, false where the page draws in software, null where it could not be read. A refusal
+ * (graphicsRefusal) is said after it, in words a person can act on.
  */
-export function graphicsWords(g) {
+export function graphicsWords(g, refusal = null) {
   if (!g || (g.webgl == null && g.webgpu == null)) return { card: null, line: 'Engine graphics: not read (the page did not answer)' }
-  const gpu = g.webgpu && !g.webgpu.fallback ? g.webgpu : null
+  const gpu = hasAdapter(g)
   const searches = gpu
     ? `WebGPU on ${[gpu.vendor, gpu.architecture].filter(Boolean).join(' ') || 'the card'}, for the engine's searches`
     : "no WebGPU adapter, so the engine's searches run on the processor"
-  if (softwareRenderer(g.webgl)) return { card: false, line: `Engine graphics: software (${cardName(g.webgl)}); ${searches}` }
-  return { card: Boolean(gpu), line: `Engine graphics: ${cardName(g.webgl) ?? 'a graphics card'}; ${searches}` }
+  const after = refusal ? `. ${refusal.words}` : ''
+  if (softwareRenderer(g.webgl)) return { card: false, line: `Engine graphics: software (${cardName(g.webgl)}); ${searches}${after}` }
+  return { card: Boolean(gpu), line: `Engine graphics: ${cardName(g.webgl) ?? 'a graphics card'}; ${searches}${after}` }
+}
+
+/** The page's WebGPU adapter, if it is a card's (not the software fallback). */
+const hasAdapter = (g) => (g?.webgpu && !g.webgpu.fallback ? g.webgpu : null)
+
+/** A card's makers whose drivers the browser may refuse; anything else the system lists (a virtual adapter) is no card. */
+const CARD_MAKERS = new Set(['nvidia', 'amd', 'intel', 'apple'])
+
+/** Chromium's word for a feature it does not run on the card: "unavailable_software", "disabled_off", … */
+const turnedOff = (status) => typeof status === 'string' && !status.startsWith('enabled')
+
+/**
+ * Why the page is not on the graphics card, where the browser chose so itself (GPU.md GP24): { kind, words }, or null.
+ * g: GRAPHICS_PROBE's answer; features: the browser's own feature status (Chromium's chrome://gpu, over the pipe or
+ * Electron's app.getGPUFeatureStatus()); cards: the system's graphics cards (hardware.js gpus: vendor, name, driver);
+ * asked: software was asked for (the setting, the environment) or the app moved the page there itself, so not refused.
+ *
+ *   card    WebGL in software though the system has a card: the browser refused it, mostly for its driver (Chromium
+ *           names it in chrome://gpu, "Problems detected", which is not readable from here).
+ *   webgpu  WebGL on the card but WebGPU turned off for it: the engine's searches run on the processor. Not said on
+ *           Linux, where headless WebGPU is off by default whatever the driver (GP7).
+ */
+export function graphicsRefusal({ g, features = null, cards = [], asked = false, platform = process.platform }) {
+  if (asked || !g || (g.webgl == null && g.webgpu == null)) return null
+  const real = (cards ?? []).filter((c) => c && CARD_MAKERS.has(c.vendor) && c.name)
+  if (!real.length) return null
+  const which = real.map((c) => `${c.name}${c.driver ? ` (driver ${c.driver})` : ''}`).join(', ')
+  if (softwareRenderer(g.webgl) || turnedOff(features?.webgl)) {
+    return { kind: 'card', words: `The browser would not draw on ${which}: it refuses some graphics drivers, mostly older ones, and updating the driver may let it` }
+  }
+  if (!hasAdapter(g) && turnedOff(features?.webgpu) && platform !== 'linux') {
+    return { kind: 'webgpu', words: `The browser turned WebGPU off for ${which}: updating the driver may give the engine's searches the card` }
+  }
+  return null
 }
 
 /**
@@ -353,6 +389,18 @@ export class BrowserHost {
   /** Whether the app may move the page to software by itself: not when the setting asks for the card. */
   mayFallBack() {
     return this.graphicsChoice() !== 'card'
+  }
+
+  /** Whether drawing in software was chosen (the setting, the environment, or the app's own move), not the browser's refusal (GP24). */
+  softwareChosen() {
+    return this.graphicsChoice() === 'software' || this.fellBack
+  }
+
+  /** The browser's own feature status, as chrome://gpu has it ({ webgl: 'enabled', webgpu: 'unavailable_software', … }); null if unread. */
+  async gpuFeatures() {
+    if (!(await this.alive())) return null
+    const info = await this.cdp.send('SystemInfo.getInfo', {}, undefined, 5000).catch(() => null)
+    return info?.gpu?.featureStatus ?? null
   }
 
   /** The browser stopped, to be started again drawing in software (GPU.md GP4): the page did not come up on the card, or lost its graphics. */

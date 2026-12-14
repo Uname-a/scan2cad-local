@@ -12,7 +12,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   refuses a computer's graphics driver (some old Intel and AMD drivers),
   the app draws in software, as the service's own browser already did,
   rather than on a driver that can draw wrongly or crash. The log's
-  "Engine graphics:" line says which (GPU.md, GP24).
+  "Engine graphics:" line says which, and where the browser refused a
+  card the computer has it names the card and its driver and says that
+  updating the driver may let the engine draw there; likewise where
+  WebGPU alone was turned off for it (GPU.md, GP24). Settings › Engine
+  shows the line.
 
 - **Engine graphics, a setting, and a page that loses its graphics.**
   Settings › Engine › Engine graphics: Auto, Graphics card or Software

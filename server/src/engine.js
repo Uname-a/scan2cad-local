@@ -12,7 +12,8 @@ import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
 import { ENGINE_DIR, ENGINE_OUT_DIR, ENGINE_PORT, HOST, MCP_CONFIG_DIR, engineDist, mcpBin } from './config.js'
-import { BrowserHost, GRAPHICS_PROBE, GRAPHICS_WATCH, graphicsWords } from './browser.js'
+import { BrowserHost, GRAPHICS_PROBE, GRAPHICS_WATCH, graphicsRefusal, graphicsWords } from './browser.js'
+import { detectHardware } from './hardware.js'
 
 export class EngineError extends Error {
   constructor(code, message, detail) {
@@ -192,8 +193,10 @@ export async function pairOrFallBack(engine, pair) {
 }
 
 export class Engine {
-  constructor({ settings, log = () => {}, port = ENGINE_PORT, outDir = ENGINE_OUT_DIR, pageHost = null, dir = ENGINE_DIR }) {
+  constructor({ settings, log = () => {}, port = ENGINE_PORT, outDir = ENGINE_OUT_DIR, pageHost = null, dir = ENGINE_DIR, hardware = detectHardware }) {
     this.settings = settings
+    /** The system's graphics cards (hardware.js), read only where the page is not on one: to say which the browser refused. */
+    this.hardware = hardware
     /** The engine's folder (dist/, mcp/): the bundled one, or one installed by an engine update (engineupdate.js), set while stopped. */
     this.dir = dir
     /**
@@ -457,9 +460,25 @@ export class Engine {
   async #readGraphics() {
     // Ten seconds at most; a page that cannot answer (gone, or busy) is said not read.
     const g = await Promise.race([Promise.resolve(this.browser.evaluate?.(GRAPHICS_PROBE)), sleep(10000).then(() => null)]).catch(() => null)
-    const words = graphicsWords(g)
-    this.graphics = { ...(g ?? {}), card: words.card, line: words.line, lost: this.graphicsLost }
+    const refusal = await this.#graphicsRefusal(g)
+    const words = graphicsWords(g, refusal)
+    this.graphics = { ...(g ?? {}), card: words.card, line: words.line, lost: this.graphicsLost, ...(refusal ? { refused: refusal.kind } : {}) }
     this.log(words.line)
+  }
+
+  /**
+   * Why the page is not on the graphics card, where the browser refused it (GPU.md GP24): its feature status and the
+   * system's cards read only then, each in a few seconds at most. Never fails the pairing.
+   */
+  async #graphicsRefusal(g) {
+    if (!g || (g.webgl == null && g.webgpu == null)) return null
+    if (g.webgpu && !g.webgpu.fallback) return null
+    const b = this.browser
+    const asked = typeof b.softwareChosen === 'function' ? b.softwareChosen() : Boolean(b.software)
+    if (asked) return null
+    const within = (p, ms) => Promise.race([Promise.resolve(p), sleep(ms).then(() => null)]).catch(() => null)
+    const [features, hw] = await Promise.all([within(b.gpuFeatures?.(), 5000), within(this.hardware?.(), 15000)])
+    return graphicsRefusal({ g, features, cards: hw?.gpus ?? [], asked })
   }
 
   /** Whether the page's host can start it again drawing in software, and may (GPU.md GP4, GP5): not where it already is, nor when the setting asks for the card. */

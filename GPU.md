@@ -293,7 +293,7 @@ Small, in the app only, and it turns on what the engine already has.
   on a built-in card as well as a strong one (GP2's parts); where the card
   loses, the CPU route is kept for that kind of adapter, and the floor of
   100 000 vertices is set from those numbers.
-- [ ] **GP24 · P2 · A driver the browser refuses.** Chromium refuses some old
+- [x] **GP24 · P2 · A driver the browser refuses.** Chromium refuses some old
   Intel and AMD drivers: then there is no adapter and the CPU runs, as
   today. GP4's line says so in words a person can act on ("the graphics
   driver is too old for the browser: update it"). The engine's browser is
@@ -303,9 +303,24 @@ Small, in the app only, and it turns on what the engine already has.
   WebGL on odd drivers; it is dropped, so a refused driver is left refused
   in the app as in the service's own browser, and the page draws in
   SwiftShader and says so (GP4). GP5's "Graphics card" does not force it
-  either. **Still to do:** the line in words a person can act on, which
-  needs Chromium's reason read (`chrome://gpu` or the GPU info over the
-  pipe); **to check** on an old Intel or AMD driver.
+  either. *The words, done 14 December:* Chromium's reason ("Problems
+  detected" in `chrome://gpu`) cannot be read from outside, and once it
+  draws in software it no longer lists the card (`SystemInfo.getInfo`,
+  run on the RTX 2070 SUPER: only SwiftShader). Its feature status can be
+  read (over the pipe, or Electron's `app.getGPUFeatureStatus()`): WebGL
+  `unavailable_software` with no one having chosen software, while the
+  system lists a card (`hardware.js`, now with the driver version on
+  Windows for every maker), is the browser refusing it. GP4's line then
+  ends: "The browser would not draw on Intel(R) Iris(R) Xe Graphics
+  (driver …): it refuses some graphics drivers, mostly older ones, and
+  updating the driver may let it" (`browser.js` `graphicsRefusal`). WebGL
+  on the card with WebGPU turned off for it is said too, but not on
+  Linux, where headless WebGPU is off whatever the driver. Kept in
+  `engine.graphics.refused`. **run**, the RTX 2070 SUPER, Chrome made to
+  draw in software with `--disable-gpu` (the same feature status as a
+  refusal): the line names the card and its driver, 621.47 as
+  `nvidia-smi` says it; on the card it says nothing more. **To check**
+  with a driver Chromium really refuses (GP7): none is here.
 - [ ] **GP8 · P2 · The card shared with a local model.** A local model's
   context is planned from the card's free memory (`localModels.js`). The
   engine's buffers are small beside it (tens of megabytes for millions of

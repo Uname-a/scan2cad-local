@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { BrowserHost, GRAPHICS_WATCH, browserArgs, cardName, graphicsChoice, graphicsWords, softwareRenderer, softwareWanted } from '../src/browser.js'
+import { BrowserHost, GRAPHICS_WATCH, browserArgs, cardName, graphicsChoice, graphicsRefusal, graphicsWords, softwareRenderer, softwareWanted } from '../src/browser.js'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scanlocal-enginegraphics-'))
 process.env.SCANLOCAL_DATA_DIR = tmp
@@ -70,7 +70,7 @@ test('what the page draws with, in a line: the card, software, or not read', () 
  * An engine whose page comes up only drawing in software (`cardWorks` false), or on the card. The page's host
  * stands in for BrowserHost: it records each open and whether it was in software.
  */
-function engineWith({ cardWorks, probe = { webgpu: { vendor: 'nvidia', architecture: 'blackwell', fallback: false }, webgl: NVIDIA }, hostCanFallBack = true }) {
+function engineWith({ cardWorks, probe = { webgpu: { vendor: 'nvidia', architecture: 'blackwell', fallback: false }, webgl: NVIDIA }, hostCanFallBack = true, cards = [] }) {
   const lines = []
   const opened = []
   const host = {
@@ -87,7 +87,7 @@ function engineWith({ cardWorks, probe = { webgpu: { vendor: 'nvidia', architect
         }
       : {}),
   }
-  const engine = new Engine({ settings: { get: () => ({ engine: { consent: true, token: 't' } }) }, pageHost: host, log: (l) => lines.push(l), outDir: path.join(tmp, 'out') })
+  const engine = new Engine({ settings: { get: () => ({ engine: { consent: true, token: 't' } }) }, pageHost: host, log: (l) => lines.push(l), outDir: path.join(tmp, 'out'), hardware: async () => ({ gpus: cards }) })
   const up = () => opened.length > 0 && (cardWorks || host.software)
   engine.client = {
     callTool: async ({ name }) => ({ content: [{ type: 'text', text: JSON.stringify(name === 'bananascan_status' ? { connected: up(), page: { version: '0.15.0' } } : {}) }] }),
@@ -287,4 +287,67 @@ test("a host that cannot change its drawing, or a setting that asks for the card
   await card.engine.ensurePage({ timeoutMs: 1500 })
   assert.deepEqual(card.opened, ['card'])
   assert.ok(card.lines.some((l) => /^The engine page lost its graphics 3 times: Settings › Engine › Engine graphics: Software draws it on the processor$/.test(l)), card.lines.join('\n'))
+})
+
+// As this computer's Chrome and the system said them on 14 December 2026 (an RTX 2070 SUPER); the Iris Xe as the
+// Windows registry writes an Intel card.
+const RTX2070 = { vendor: 'nvidia', name: 'NVIDIA GeForce RTX 2070 SUPER', driver: '32.0.16.2147' }
+const IRIS = { vendor: 'intel', name: 'Intel(R) Iris(R) Xe Graphics', driver: '31.0.101.2111' }
+const SOFTWARE_FEATURES = { webgl: 'unavailable_software', webgpu: 'unavailable_software', gpu_compositing: 'disabled_software' }
+
+test('a card the browser refused is named with its driver, in words a person can act on (GP24)', () => {
+  const soft = { webgpu: null, webgl: SWIFTSHADER }
+  const refused = graphicsRefusal({ g: soft, features: SOFTWARE_FEATURES, cards: [IRIS] })
+  assert.deepEqual(refused, {
+    kind: 'card',
+    words: 'The browser would not draw on Intel(R) Iris(R) Xe Graphics (driver 31.0.101.2111): it refuses some graphics drivers, mostly older ones, and updating the driver may let it',
+  })
+  assert.equal(
+    graphicsWords(soft, refused).line,
+    "Engine graphics: software (SwiftShader); no WebGPU adapter, so the engine's searches run on the processor. The browser would not draw on Intel(R) Iris(R) Xe Graphics (driver 31.0.101.2111): it refuses some graphics drivers, mostly older ones, and updating the driver may let it",
+  )
+  // Software chosen (the setting, the environment, the app's own move), or no card the system knows: nothing refused.
+  assert.equal(graphicsRefusal({ g: soft, features: SOFTWARE_FEATURES, cards: [IRIS], asked: true }), null)
+  assert.equal(graphicsRefusal({ g: soft, features: SOFTWARE_FEATURES, cards: [] }), null)
+  assert.equal(graphicsRefusal({ g: soft, features: SOFTWARE_FEATURES, cards: [{ vendor: 'other', name: 'Microsoft Hyper-V Video' }] }), null)
+  // WebGL turned off though a renderer was read (the status alone says it); a card with no driver read is named alone.
+  assert.equal(graphicsRefusal({ g: { webgpu: null, webgl: NVIDIA }, features: { webgl: 'unavailable_off' }, cards: [{ vendor: 'nvidia', name: 'NVIDIA GeForce RTX 2070 SUPER' }] }).words.startsWith('The browser would not draw on NVIDIA GeForce RTX 2070 SUPER:'), true)
+})
+
+test('WebGPU turned off for a card that draws WebGL is said, but not on Linux; a page on the card says nothing more (GP24)', () => {
+  const noGpu = { webgpu: null, webgl: 'ANGLE (NVIDIA, NVIDIA GeForce RTX 2070 SUPER (0x00001E84) Direct3D11 vs_5_0 ps_5_0, D3D11)' }
+  const features = { webgl: 'enabled', webgpu: 'unavailable_off' }
+  assert.deepEqual(graphicsRefusal({ g: noGpu, features, cards: [RTX2070], platform: 'win32' }), {
+    kind: 'webgpu',
+    words: "The browser turned WebGPU off for NVIDIA GeForce RTX 2070 SUPER (driver 32.0.16.2147): updating the driver may give the engine's searches the card",
+  })
+  assert.equal(graphicsRefusal({ g: noGpu, features, cards: [RTX2070], platform: 'linux' }), null)
+  // WebGPU not read as off (enabled, or no status): no reason to name.
+  assert.equal(graphicsRefusal({ g: noGpu, features: { webgl: 'enabled', webgpu: 'enabled' }, cards: [RTX2070], platform: 'win32' }), null)
+  assert.equal(graphicsRefusal({ g: noGpu, features: null, cards: [RTX2070], platform: 'win32' }), null)
+  const onCard = { webgpu: { vendor: 'nvidia', architecture: 'turing', fallback: false }, webgl: noGpu.webgl }
+  assert.equal(graphicsRefusal({ g: onCard, features: { webgl: 'enabled', webgpu: 'enabled' }, cards: [RTX2070] }), null)
+})
+
+test('the engine says which card the browser refused once the page pairs; not where software was chosen (GP24)', async () => {
+  const soft = { webgpu: null, webgl: SWIFTSHADER }
+  const { engine, lines, host } = engineWith({ cardWorks: true, probe: soft, cards: [IRIS] })
+  host.gpuFeatures = async () => SOFTWARE_FEATURES
+  host.softwareChosen = () => false
+  await engine.ensurePage({ timeoutMs: 1500 })
+  assert.ok(lines.some((l) => /^Engine graphics: software \(SwiftShader\); .*\. The browser would not draw on Intel\(R\) Iris\(R\) Xe Graphics \(driver 31\.0\.101\.2111\)/.test(l)), lines.join('\n'))
+  assert.equal(engine.graphics.refused, 'card')
+  // Chosen: the plain line, and the system's cards never read.
+  let read = 0
+  const chosen = engineWith({ cardWorks: true, probe: soft })
+  chosen.engine.hardware = async () => {
+    read++
+    return { gpus: [IRIS] }
+  }
+  chosen.host.gpuFeatures = async () => SOFTWARE_FEATURES
+  chosen.host.softwareChosen = () => true
+  await chosen.engine.ensurePage({ timeoutMs: 1500 })
+  assert.ok(chosen.lines.includes("Engine graphics: software (SwiftShader); no WebGPU adapter, so the engine's searches run on the processor"), chosen.lines.join('\n'))
+  assert.equal(read, 0)
+  assert.equal(chosen.engine.graphics.refused, undefined)
 })

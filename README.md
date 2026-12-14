@@ -509,7 +509,9 @@ could reach through WebGL, which is why Chromium keeps it off. Until 14
 December 2026 the shell also passed `ignore-gpu-blocklist`, which used a GPU
 whose driver Chromium has blocklisted; it was dropped (GPU.md, GP24), since a
 blocklisted driver can draw wrongly, hang, or crash the GPU process, and the
-page now falls back to SwiftShader by itself and says so. The app's windows only ever load the
+page now falls back to SwiftShader by itself and says so. Where the browser
+refused a card the system has, the "Engine graphics:" line names it and its
+driver and says that updating the driver may let it draw there. The app's windows only ever load the
 service's and the engine's own pages on 127.0.0.1 (links elsewhere open in
 your browser), so the content WebGL sees is the app's and your scans.
 

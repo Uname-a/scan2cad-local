@@ -65,7 +65,7 @@ Priorities: **P1** first, **P2** soon, **P3** when the clock says it pays.
   December: this said the engine runs in the Chrome or Edge found on the
   computer. That is the service run on its own. The installed app runs the
   engine page in an offscreen window of its own (`desktop/engine-window.cjs`),
-  with the app's switches (`enable-unsafe-swiftshader`,
+  with the app's switches (`enable-unsafe-swiftshader`, and until GP24
   `ignore-gpu-blocklist`, `desktop/main.cjs`) and no forced software. A
   window made the same way, Electron 45.2.1 on this computer, offscreen and
   hidden, with and without `ignore-gpu-blocklist`: WebGPU on the NVIDIA
@@ -248,9 +248,8 @@ Small, in the app only, and it turns on what the engine already has.
   every window in one process), so there a change is taken at the next
   start; the setting says so. GP4's line and the count of lost graphics
   are under the setting, in `/api/state`'s `engine.graphics`, and in the
-  diagnostics bundle (`versions.json` `engine.graphics`). Whether Graphics
-  card should also pass `ignore-gpu-blocklist` to the service's browser is
-  GP24's question, still open: it does not.
+  diagnostics bundle (`versions.json` `engine.graphics`). Graphics card
+  does not force a driver Chromium refuses (GP24).
 - [ ] **GP6 · P1 · The same results both ways, on each maker's card.** The
   bench parts run on Software and on the card: deviation readings within
   1e-5 mm, the same sizes, fit and angle check. Pictures differ at edges
@@ -299,13 +298,14 @@ Small, in the app only, and it turns on what the engine already has.
   today. GP4's line says so in words a person can act on ("the graphics
   driver is too old for the browser: update it"). The engine's browser is
   not told to ignore the refusal by default: a refused driver can draw
-  wrongly. Whether GP5's "Graphics card" choice may force it: to decide.
-  **Found 14 December:** the desktop app already passes
-  `ignore-gpu-blocklist` to every window, the engine's among them
-  (`desktop/main.cjs`, there since 17 November for WebGL on odd drivers;
-  README "GPU switches"). So in the installed app a refused driver is used.
-  Keep it, or drop it now that a refused driver falls back to SwiftShader
-  by itself: **to decide.** The service's own browser is not given it.
+  wrongly. **Decided 14 December (the user): never forced.** The desktop
+  app passed `ignore-gpu-blocklist` to every window since 17 November, for
+  WebGL on odd drivers; it is dropped, so a refused driver is left refused
+  in the app as in the service's own browser, and the page draws in
+  SwiftShader and says so (GP4). GP5's "Graphics card" does not force it
+  either. **Still to do:** the line in words a person can act on, which
+  needs Chromium's reason read (`chrome://gpu` or the GPU info over the
+  pipe); **to check** on an old Intel or AMD driver.
 - [ ] **GP8 · P2 · The card shared with a local model.** A local model's
   context is planned from the card's free memory (`localModels.js`). The
   engine's buffers are small beside it (tens of megabytes for millions of

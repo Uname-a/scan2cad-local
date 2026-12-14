@@ -499,15 +499,17 @@ token, so it never clashes with a Banana Scan MCP server you run for another
 tool on 7317.
 
 **GPU switches.** The desktop shell starts Chromium with
-`enable-unsafe-swiftshader` and `ignore-gpu-blocklist` (`desktop/main.cjs`).
-They are the price of WebGL for the engine page everywhere: the second uses a
-GPU whose driver Chromium has blocklisted, the first falls back to SwiftShader,
-WebGL drawn on the CPU, where there is no usable GPU at all (a virtual machine,
-a remote desktop, an old driver). Chromium's switches are per process, so they
-apply to every window of the app, not just the engine's. What they cost: a
-blocklisted driver can draw wrongly, hang, or crash the GPU process;
-SwiftShader is slow, so a big scan turns and fits slowly; and both widen what a hostile page could reach through WebGL,
-which is why Chromium keeps them off. The app's windows only ever load the
+`enable-unsafe-swiftshader` (`desktop/main.cjs`). It is the price of WebGL for
+the engine page everywhere: it falls back to SwiftShader, WebGL drawn on the
+CPU, where there is no usable GPU at all (a virtual machine, a remote desktop,
+a driver Chromium refuses). Chromium's switches are per process, so it applies
+to every window of the app, not just the engine's. What it costs: SwiftShader
+is slow, so a big scan turns and fits slowly; and it widens what a hostile page
+could reach through WebGL, which is why Chromium keeps it off. Until 14
+December 2026 the shell also passed `ignore-gpu-blocklist`, which used a GPU
+whose driver Chromium has blocklisted; it was dropped (GPU.md, GP24), since a
+blocklisted driver can draw wrongly, hang, or crash the GPU process, and the
+page now falls back to SwiftShader by itself and says so. The app's windows only ever load the
 service's and the engine's own pages on 127.0.0.1 (links elsewhere open in
 your browser), so the content WebGL sees is the app's and your scans.
 

@@ -7,6 +7,13 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A graphics driver the browser refuses is no longer forced.** The
+  desktop app stopped passing `ignore-gpu-blocklist`: where Chromium
+  refuses a computer's graphics driver (some old Intel and AMD drivers),
+  the app draws in software, as the service's own browser already did,
+  rather than on a driver that can draw wrongly or crash. The log's
+  "Engine graphics:" line says which (GPU.md, GP24).
+
 - **Engine graphics, a setting, and a page that loses its graphics.**
   Settings › Engine › Engine graphics: Auto, Graphics card or Software
   (GPU.md, GP5). Auto is as before, and now also starts the service's

@@ -3,7 +3,9 @@
 // as the run read them (regions.js, regions.json). A bore is a hole cut along its
 // axis, as far as the scan shows its wall; a boss a cylinder joined to the part; a
 // flat face a cut of the part by its plane, what lies past it taken off; a cone or
-// a sphere turned about its axis, cut where the scan is hollow there; a freeform
+// a sphere turned about its axis, cut where the scan is hollow there; a hexagon (a
+// hex socket or boss, SR7) six sides across its flats, square to its axis, cut or joined
+// as a bore or a boss is, over the length its strips run; a freeform
 // surface fitted through the scan's points on it and the part cut to it, what lies
 // past it taken off, within the surface's own outline. A change like any other (model.js planEdits and applyEdits): checked before it is kept.
 
@@ -25,6 +27,17 @@ export function checkFace(f) {
     const ok = num3(f.axis) && num3(f.centre) && Math.hypot(...f.axis) > 0.5 && f.radius > 0 && f.radius < 500 && num3(f.box?.min) && num3(f.box?.max) && ['bore', 'boss'].includes(f.side)
     return ok ? { kind: 'cylinder', side: f.side, axis: unit(f.axis), centre: f.centre, radius: f.radius, box: { min: f.box.min, max: f.box.max } } : 'That round face has no place.'
   }
+  if (f?.kind === 'hexagon') {
+    const ok = num3(f.axis) && num3(f.centre) && num3(f.flatDir) && Math.hypot(...f.axis) > 0.5 && f.across > 0 && f.across < 1000 && num3(f.box?.min) && num3(f.box?.max) && ['bore', 'boss'].includes(f.side)
+    const axis = ok ? unit(f.axis) : null
+    // A flat's way out, square to the axis.
+    const out = ok ? f.flatDir.map((v, k) => v - dot(f.flatDir, axis) * axis[k]) : null
+    if (!ok || !(Math.hypot(...out) > 0.5 * Math.hypot(...f.flatDir)) || !(Math.hypot(...f.flatDir) > 0.5)) return 'That hexagon has no place.'
+    // Its corners: as read, but never inside its flats nor past sharp ones.
+    const sharp = f.across / Math.sqrt(3)
+    const corner = f.corner >= f.across / 2 && f.corner <= sharp ? f.corner : sharp
+    return { kind: 'hexagon', side: f.side, axis, centre: f.centre, across: f.across, corner, flatDir: unit(out), box: { min: f.box.min, max: f.box.max } }
+  }
   if (f?.kind === 'cone') {
     const ok = num3(f.axis) && num3(f.centre) && Math.hypot(...f.axis) > 0.5 && f.radius > 0 && f.radius < 500 && f.halfAngle > 0 && f.halfAngle < 89 && num3(f.box?.min) && num3(f.box?.max) && ['bore', 'boss'].includes(f.side)
     return ok ? { kind: 'cone', side: f.side, axis: unit(f.axis), centre: f.centre, radius: f.radius, halfAngle: f.halfAngle, box: { min: f.box.min, max: f.box.max } } : 'That cone has no place.'
@@ -37,8 +50,8 @@ export function checkFace(f) {
   return 'Pick a flat or a round face.'
 }
 
-/** What the feature is called: "Bore Ø6", "Boss Ø12", "Cut by a face". */
-export const faceWord = (f) => (f.kind === 'plane' ? 'Cut by a face' : f.kind === 'freeform' ? 'Cut to a surface' : f.kind === 'cone' ? `${f.side === 'bore' ? 'Conical hole' : 'Cone'} ${Number((2 * f.halfAngle).toFixed(1))}°` : f.kind === 'sphere' ? `${f.side === 'bore' ? 'Hollow sphere' : 'Sphere'} R${Number(f.radius.toFixed(3))}` : `${f.side === 'bore' ? 'Bore' : 'Boss'} Ø${Number((2 * f.radius).toFixed(3))}`)
+/** What the feature is called: "Bore Ø6", "Boss Ø12", "Hex socket 10 AF" (across flats), "Cut by a face". */
+export const faceWord = (f) => (f.kind === 'plane' ? 'Cut by a face' : f.kind === 'hexagon' ? `Hex ${f.side === 'bore' ? 'socket' : 'boss'} ${Number(f.across.toFixed(3))} AF` : f.kind === 'freeform' ? 'Cut to a surface' : f.kind === 'cone' ? `${f.side === 'bore' ? 'Conical hole' : 'Cone'} ${Number((2 * f.halfAngle).toFixed(1))}°` : f.kind === 'sphere' ? `${f.side === 'bore' ? 'Hollow sphere' : 'Sphere'} R${Number(f.radius.toFixed(3))}` : `${f.side === 'bore' ? 'Bore' : 'Boss'} Ø${Number((2 * f.radius).toFixed(3))}`)
 
 /** How far a box runs along a direction through a point. */
 function reach({ min, max }, p, d) {
@@ -46,10 +59,10 @@ function reach({ min, max }, p, d) {
   for (const x of [min[0], max[0]]) for (const y of [min[1], max[1]]) for (const z of [min[2], max[2]]) ts.push(dot([x - p[0], y - p[1], z - p[2]], d))
   return [Math.min(...ts), Math.max(...ts)]
 }
-/** The ends of a round face along its axis: its box's, less what its own roundness adds. */
+/** The ends of a round face along its axis: its box's, less what its own roundness adds (a hexagon's, out to its corners). */
 export function ends(f) {
   const [lo, hi] = reach(f.box, f.centre, f.axis)
-  const over = f.radius * f.axis.reduce((s, v) => s + Math.abs(v) * Math.sqrt(Math.max(0, 1 - v * v)), 0)
+  const over = (f.kind === 'hexagon' ? f.corner : f.radius) * f.axis.reduce((s, v) => s + Math.abs(v) * Math.sqrt(Math.max(0, 1 - v * v)), 0)
   return hi - lo > 2 * over ? [lo + over, hi - over] : [lo, hi]
 }
 
@@ -75,14 +88,17 @@ export async function faceFeatures(f, { body, bounds, name, inside, frameOf = nu
     if (at?.[0]) lo -= 0.5
     if (at?.[1]) hi += 0.5
   }
-  const made = [...cylinder(f.centre, f.axis, f.radius, lo, hi, name, f.side === 'bore' ? 'cut' : 'join', body)]
+  const op = f.side === 'bore' ? 'cut' : 'join'
+  const made = f.kind === 'hexagon' ? await hexagon(f, lo, hi, name, op, body, frameOf) : [...cylinder(f.centre, f.axis, f.radius, lo, hi, name, op, body)]
+  // A boss's holes lie inside its circle, or inside a hexagon's flats.
+  const inner = f.kind === 'hexagon' ? f.across / 2 : f.radius
   // A boss joined over the part's own holes fills them where it stands: each drilled again there, as far as it went.
   if (f.side === 'boss')
     for (const [k, b] of (await bores()).entries()) {
       const [blo, bhi] = [dot(sub(b.center, f.centre), f.axis) - b.length / 2, dot(sub(b.center, f.centre), f.axis) + b.length / 2]
       const off = sub(sub(b.center, f.centre), f.axis.map((v) => v * dot(sub(b.center, f.centre), f.axis)))
       const [from, to] = [Math.max(lo, blo), Math.min(hi, bhi)]
-      if (b.side !== 'bore' || Math.abs(dot(b.axis, f.axis)) < 0.999 || Math.hypot(...off) + b.radius > f.radius + 1e-6 || to - from < 0.01) continue
+      if (b.side !== 'bore' || Math.abs(dot(b.axis, f.axis)) < 0.999 || Math.hypot(...off) + b.radius > inner + 1e-6 || to - from < 0.01) continue
       made.push(...cylinder(along(f.centre, f.axis, dot(sub(b.center, f.centre), f.axis) * 0).map((v, j) => v + off[j]), f.axis, b.radius, from - 0.01, to + 0.01, `${name} hole ${k + 1}`, 'cut', body))
     }
   return made
@@ -137,6 +153,37 @@ function cylinder(centre, axis, radius, lo, hi, name, op, body) {
   const mid = along(centre, axis, (lo + hi) / 2).map(r4)
   return [
     { kind: 'sketch', name: sketch, plane: { kind: 'oriented', point: mid, normal: axis.map((v) => Number(v.toFixed(8)) + 0) }, sketch: { shapes: [{ kind: 'circle', center: mid, world: true, radius: r4(radius) }] } },
+    { kind: 'extrude', name, sketchId: sketch, regions: 'all', extent: { kind: 'symmetric', total: r4(hi - lo) }, op, target: body },
+  ]
+}
+
+/**
+ * A hexagon along its axis from lo to hi along it: six sides across its flats on the plane square to the axis through
+ * their middle, one flat facing flatDir, and an extrude both ways from there. Drawn as the sketch's own polygon, sized
+ * across its flats (circumscribed), turned on the plane's frame (frameOf, reverse.plane.describe); with no frame, its six
+ * corners as world points joined.
+ */
+async function hexagon(f, lo, hi, name, op, body, frameOf) {
+  const sketch = `${name} hexagon`
+  const normal = f.axis.map((v) => Number(v.toFixed(8)) + 0)
+  const mid = along(f.centre, f.axis, (lo + hi) / 2).map(r4)
+  const plane = { kind: 'oriented', point: mid, normal }
+  const frame = frameOf ? await frameOf(plane) : null
+  let shape
+  if (num3(frame?.basisU) && num3(frame?.basisV)) {
+    const angleDeg = (Math.atan2(dot(f.flatDir, frame.basisV), dot(f.flatDir, frame.basisU)) * 180) / Math.PI
+    shape = { kind: 'polygon', center: mid, world: true, sides: 6, fit: 'circumscribed', radius: r4(f.across / 2), angleDeg: r4(angleDeg) }
+  } else {
+    const w = [f.axis[1] * f.flatDir[2] - f.axis[2] * f.flatDir[1], f.axis[2] * f.flatDir[0] - f.axis[0] * f.flatDir[2], f.axis[0] * f.flatDir[1] - f.axis[1] * f.flatDir[0]]
+    const r = f.across / Math.sqrt(3)
+    const points = [0, 1, 2, 3, 4, 5].map((k) => {
+      const t = ((2 * k + 1) * Math.PI) / 6
+      return mid.map((v, j) => r4(v + r * (Math.cos(t) * f.flatDir[j] + Math.sin(t) * w[j])))
+    })
+    shape = { kind: 'polyline', points, closed: true, world: true }
+  }
+  return [
+    { kind: 'sketch', name: sketch, plane, sketch: { shapes: [shape] } },
     { kind: 'extrude', name, sketchId: sketch, regions: 'all', extent: { kind: 'symmetric', total: r4(hi - lo) }, op, target: body },
   ]
 }

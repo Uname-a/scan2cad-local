@@ -18,6 +18,14 @@
 // that lie on the one found are its. The engine takes up to minutes over a fit
 // that comes to nothing, so only what the strips themselves could be is asked
 // for (couldBeSphere, couldBeCone).
+//
+// A hexagon (a hex boss, a hex socket) the segmenting reads as one round run,
+// a cylinder too scattered to be one. Where its strips all face square to that
+// cylinder's axis it is asked for as a cylinder, and the engine refuses one
+// that has flats round its axis, saying their count, their size across, their
+// corners, the axis and which way a flat faces (fitCylinderFromSeed). Six flats
+// are a hexagon face (flatsIn, hexagonFace); a refusal that cannot be read so
+// is passed over, as before, and logged.
 
 import { noisyCandidates } from './scanadvice.js'
 import { wholeAnswer } from './spilled.js'
@@ -308,10 +316,23 @@ const SPHERE_OFF = [0.08, 0.3, 0.5]
 const SPHERE_PAST = [1, 1.25]
 const CONE_OFF = 0.08
 
-/** How far a point lies off a fitted sphere or cone, and its surface's outward normal there. */
+/** A hexagon's six flats' outward normals: its flatDir turned round the axis a sixth of a turn at a time. */
+function hexNormals(f) {
+  const across = cross(f.axis, f.flatDir)
+  return [0, 1, 2, 3, 4, 5].map((k) => add(mul(f.flatDir, Math.cos((k * Math.PI) / 3)), mul(across, Math.sin((k * Math.PI) / 3))))
+}
+
+/** How far a point lies off a fitted sphere, cone or hexagon, and its surface's outward normal there. */
 function offSurface(f, p) {
   const d = sub(p, f.centre)
   if (f.kind === 'sphere') return { off: len(d) - f.radius, normal: unit(d) ?? [0, 0, 1] }
+  if (f.kind === 'hexagon') {
+    // Off the flat it stands furthest out from: a point near a flat is off that one.
+    const out = sub(d, mul(f.axis, dot(d, f.axis)))
+    return hexNormals(f)
+      .map((n) => ({ off: dot(out, n) - f.across / 2, normal: n }))
+      .reduce((a, b) => (b.off > a.off ? b : a))
+  }
   const t = dot(d, f.axis)
   const out = sub(d, mul(f.axis, t))
   const a = (f.halfAngle * Math.PI) / 180
@@ -332,6 +353,51 @@ export function fittedFace(json, noise) {
   // The axis from its wide end to its narrow one; radius1 is at its start.
   const axis = unit(f.axis)
   return { kind: 'cone', centre: r3(f.center), axis: r3(f.radius2 > f.radius1 ? mul(axis, -1) : axis), radius: r2(f.radius), halfAngle: r2(f.halfAngle), tol, area: r2(region.area), box: region.box }
+}
+
+/** A number and a vector as the engine writes them in a refusal. */
+const NUM = '-?\\d+(?:\\.\\d+)?(?:e-?\\d+)?'
+const VEC = `\\[(${NUM}), (${NUM}), (${NUM})\\]`
+/**
+ * The flats round the axis a refused cylinder showed, in the engine's words (fitCylinderFromSeed turnedDownAs): "not round:
+ * 6 flats round the axis in 9 of 10 slices, 5.00 from it (10.00 across), corners to R5.70[, round at …]; axis [0, 0, 1]
+ * through [10, 20, 5], one flat square to [1, 0, 0]".
+ */
+const FLATS = new RegExp(`not round: (\\d+) flats round the axis in \\d+ of \\d+ slices, (${NUM}) from it(?: \\((${NUM}) across\\))?, corners to R(${NUM})[^;]*; axis ${VEC} through ${VEC}, one flat square to ${VEC}`)
+
+/** A refusal of element_fit's cylinder read for its flats: { count, apothem, across, corner, axis, point, flatDir }, or null where it says none. */
+export function flatsIn(message) {
+  const m = FLATS.exec(String(message ?? ''))
+  if (!m) return null
+  const n = m.slice(1).map((x) => (x === undefined ? null : Number(x)))
+  const out = { count: n[0], apothem: n[1], across: n[2] ?? 2 * n[1], corner: n[3], axis: n.slice(4, 7), point: n.slice(7, 10), flatDir: n.slice(10, 13) }
+  return [out.count, out.apothem, out.across, out.corner, ...out.axis, ...out.point, ...out.flatDir].every(Number.isFinite) ? out : null
+}
+
+/** A hexagon's corners lie this far out at most, as a share of its flats' (a sharp corner 1.155 of it; the rest the scan's scatter). */
+const HEX_CORNER = 1.25
+/** A flat faces this near square to the axis at least (a cosine). */
+const HEX_SQUARE = 0.1
+
+/**
+ * The flats of a refused cylinder (flatsIn) as a face, if they are a hexagon's: { kind: 'hexagon', axis, centre, across,
+ * corner, flatDir, tol, area, box }, its box the strips', its tol theirs; null for any other count or a reading that
+ * does not hold together. side is the caller's, by the way its strips face.
+ */
+export function hexagonFace(h, strips, noise, area) {
+  if (h?.count !== 6 || !(h.apothem > 0) || !(h.corner >= h.apothem && h.corner <= HEX_CORNER * h.apothem)) return null
+  const axis = unit(h.axis)
+  const flat = unit(h.flatDir ?? [])
+  const boxes = strips.filter((s) => s.box).map((s) => s.box)
+  if (!axis || !flat || Math.abs(dot(axis, flat)) > HEX_SQUARE || !boxes.length) return null
+  const tol = r2(Math.max(3 * Math.max(...strips.map((s) => s.sigma ?? noise)), 0.05))
+  return { kind: 'hexagon', axis: r3(axis), centre: r3(h.point), across: r2(2 * h.apothem), corner: r2(h.corner), flatDir: r3(unit(sub(flat, mul(axis, dot(flat, axis))))), tol, area: r2(area ?? 0), box: union(boxes) }
+}
+
+/** Whether a run read as a scattered cylinder could be a prism round its axis: every strip facing square to it. */
+export function couldBePrism(strips, cyl) {
+  const a = unit(cyl?.axis ?? [])
+  return Boolean(a) && strips.length >= 2 && strips.every((s) => Math.abs(dot(unit(s.normal) ?? a, a)) <= HEX_SQUARE)
 }
 
 /** The n unknowns of A x = b that leave least, by the normal equations, or null where they do not settle it. */
@@ -383,7 +449,7 @@ export async function conesAndSpheres({ tryCall, seg, now = Date.now, log = () =
   const onOne = (f, s) => {
     const { off, normal } = offSurface(f, s.point)
     // A strip is flat where the surface is round: its middle a little inside. Facing as the surface does, or straight back.
-    return Math.abs(off) <= Math.max(0.25, 0.05 * f.radius) && Math.abs(dot(normal, s.normal)) > 0.9
+    return Math.abs(off) <= Math.max(0.25, 0.05 * (f.radius ?? f.across / 2)) && Math.abs(dot(normal, s.normal)) > 0.9
   }
   let asked = 0
   let late = 0
@@ -400,7 +466,8 @@ export async function conesAndSpheres({ tryCall, seg, now = Date.now, log = () =
     // A cylinder as true as the scan's own noise is one.
     if (run.cylinder && run.cylinder.sigma <= 1.5 * noise) continue
     if (asked >= ASKED || (run.area ?? 0) < MIN_ROUND_AREA) continue
-    const kinds = [...(couldBeSphere(strips) ? ['sphere'] : []), ...(couldBeCone(strips) ? ['cone'] : [])]
+    // A scattered cylinder whose strips all face square to its axis is asked for as one first: a hexagon is refused with its flats.
+    const kinds = [...(couldBePrism(strips, run.cylinder) ? ['cylinder'] : []), ...(couldBeSphere(strips) ? ['sphere'] : []), ...(couldBeCone(strips) ? ['cone'] : [])]
     if (!kinds.length) continue
     if (now() - from > ASK_MS) {
       late++
@@ -410,7 +477,24 @@ export async function conesAndSpheres({ tryCall, seg, now = Date.now, log = () =
     const mid = [...strips].sort((a, b) => (b.area ?? 0) - (a.area ?? 0))[0]
     for (const kind of kinds) {
       const name = `Face ${kind} ${run.id}`
-      const json = (await tryCall('element_fit', { kind, at: { point: mid.point }, name }, { quiet: true }))?.json
+      let refusal = ''
+      const json = (await tryCall('element_fit', { kind, at: { point: mid.point }, name }, { quiet: true, refused: (e) => (refusal = String(e?.message ?? '')) }))?.json
+      if (kind === 'cylinder') {
+        // One after all: the run stays the cylinder it was read as, and may still be a cone.
+        if (json?.element) {
+          await tryCall('element_remove', { element: name }, { quiet: true })
+          continue
+        }
+        const face = hexagonFace(flatsIn(refusal), strips, noise, run.area)
+        if (face && onOne(face, mid)) {
+          face.side = dot(offSurface(face, mid.point).normal, mid.normal) >= 0 ? 'boss' : 'bore'
+          found.push({ face, runs: [run.id] })
+          break
+        }
+        // Flats said but not read as a hexagon on these strips: passed over, as before.
+        if (/\bflats\b/.test(refusal)) log(`Round run ${run.id}: the engine saw flats round its axis, not read as a hexagon here, passed over (${refusal.slice(0, 300)})`)
+        continue
+      }
       if (!json?.element) continue
       await tryCall('element_remove', { element: name }, { quiet: true })
       const face = fittedFace(json, noise)
@@ -450,7 +534,7 @@ export async function readRegions({ tryCall, log = () => {} }) {
   // The faces that may read noisy, for the scan advice (scanadvice.js), from their scatter before it is dropped.
   const r = { ...base, rounds: [...base.rounds, ...round].sort((a, b) => b.area - a.area), noisy: noisyCandidates(seg) }
   const count = (k) => r.rounds.filter((x) => x.kind === k).length
-  const also = ['cone', 'sphere'].filter((k) => count(k)).map((k) => `${count(k)} ${k}${count(k) === 1 ? '' : 's'}`).join(', ')
+  const also = ['cone', 'sphere', 'hexagon'].filter((k) => count(k)).map((k) => `${count(k)} ${k}${count(k) === 1 ? '' : 's'}`).join(', ')
   log(`Faces read off the scan: ${r.faces.length} flat, ${r.rounds.length} round${also ? ` (${also})` : ''}${r.freeform.length ? `, ${r.freeform.length} freeform` : ''}`)
   return r
 }
@@ -460,6 +544,7 @@ const v = (p) => `[${p.map((x) => r2(x)).join(', ')}]`
 /** A round face in words: "a bore Ø20 along [0, 0, 1] through [0, 0, 3]". */
 export function roundWords(c) {
   if (c.kind === 'sphere') return `a ${c.side === 'bore' ? 'hollow ' : ''}sphere R${r2(c.radius)} centred at ${v(c.centre)}`
+  if (c.kind === 'hexagon') return `a hex ${c.side === 'bore' ? 'socket' : 'boss'} ${r2(c.across)} across flats (corners to R${r2(c.corner)}), a flat facing ${v(c.flatDir)}, along ${v(c.axis)} through ${v(c.centre)}`
   if (c.kind === 'cone') return `a ${c.side === 'bore' ? 'conical hole' : 'cone'}, ${r2(2 * c.halfAngle)}° across, narrowing along ${v(c.axis)}, Ø${r2(2 * c.radius)} at ${v(c.centre)}`
   return `a ${c.side} Ø${r2(2 * c.radius)} along ${v(c.axis)} through ${v(c.centre)}`
 }

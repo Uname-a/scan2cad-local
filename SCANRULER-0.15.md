@@ -135,6 +135,18 @@ Cleared, with no change needed:
   polygon sketch across the flats on the axis' plane, extruded over the
   strips' length, a boss or a pocket by the side it faces. **Done when:** a
   test part with a hex boss and a hex socket builds both, within T.
+  **Built 13 Dec (2a68b56):** `regions.js` `conesAndSpheres` asks a
+  scattered round run for a cylinder first where its strips all face square
+  to its axis (`couldBePrism`); the refusal's flats are read (`flatsIn`) and
+  six of them are a hexagon face (`hexagonFace`), a boss or a socket by the
+  way its strips face. Another count, or words that cannot be read, are
+  passed over as before and logged. `facefeature.js` `hexagon` builds it:
+  the sketch's polygon, six sides across the flats, on the plane square to
+  the axis, extruded over the strips' length, joined or cut. The brief and
+  the Regions tool say it (two new texts, ten languages); `regions.test.js`
+  with the engine's answers faked. Not run: the engine. The test part built
+  within T is left, and the polygon's arguments are read off the engine's
+  schema, not tried.
 
 ## New outputs, for you to decide
 

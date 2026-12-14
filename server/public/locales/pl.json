@@ -1387,6 +1387,8 @@
   "Or by hand: put this in its claude_desktop_config.json (Settings → Developer → Edit Config), then restart it:": "Albo ręcznie: wpisz to do jego claude_desktop_config.json (Ustawienia → Deweloper → Edytuj konfigurację), a potem uruchom go ponownie:",
   "Bore Ø{d} along {dir}": "Otwór Ø{d} wzdłuż {dir}",
   "Boss Ø{d} along {dir}": "Czop Ø{d} wzdłuż {dir}",
+  "Hex socket {s} across flats, along {dir}": "Gniazdo sześciokątne {s} pod klucz, wzdłuż {dir}",
+  "Hex boss {s} across flats, along {dir}": "Czop sześciokątny {s} pod klucz, wzdłuż {dir}",
   "Faces of the scan": "Powierzchnie skanu",
   "Flat face, {area} mm², facing {dir}": "Płaska powierzchnia, {area} mm², zwrócona w {dir}",
   "Leave it": "Zostaw",

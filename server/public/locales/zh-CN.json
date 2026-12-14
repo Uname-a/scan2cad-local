@@ -1288,6 +1288,8 @@
   "Or by hand: put this in its claude_desktop_config.json (Settings → Developer → Edit Config), then restart it:": "或手动：将以下内容放入其 claude_desktop_config.json（设置 → 开发者 → 编辑配置），然后重启它：",
   "Bore Ø{d} along {dir}": "孔 Ø{d}，沿 {dir}",
   "Boss Ø{d} along {dir}": "凸台 Ø{d}，沿 {dir}",
+  "Hex socket {s} across flats, along {dir}": "六角孔，对边 {s}，沿 {dir}",
+  "Hex boss {s} across flats, along {dir}": "六角凸台，对边 {s}，沿 {dir}",
   "Faces of the scan": "扫描的面",
   "Flat face, {area} mm², facing {dir}": "平面，{area} mm²，朝向 {dir}",
   "Leave it": "不用了",

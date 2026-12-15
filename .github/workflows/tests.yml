@@ -4,17 +4,32 @@
 # deviation readings, marker dots, units and axes. They need no engine, no
 # model and no network, so this takes a minute.
 name: tests
+# Actions minutes: pushes run here only on main and dev, since every other
+# branch is tested by its pull request (a branch push and its pull request
+# used to run the same tests twice). Changes to Markdown and docs/ alone run
+# nothing. A newer push to a branch or pull request cancels the older run,
+# except on main.
 on:
   push:
+    branches: [main, dev]
+    paths-ignore: ['**.md', 'docs/**']
   pull_request:
+    paths-ignore: ['**.md', 'docs/**']
+  workflow_dispatch:
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 permissions:
   contents: read
 jobs:
   service:
     strategy:
       fail-fast: false
+      # Windows minutes count double, so the Windows leg runs for main and
+      # for pull requests into main (releases), and by hand; dev and its
+      # pull requests run Linux only.
       matrix:
-        os: [ubuntu-24.04, windows-latest]
+        os: ${{ fromJSON((github.ref == 'refs/heads/main' || github.base_ref == 'main' || github.event_name == 'workflow_dispatch') && '["ubuntu-24.04","windows-latest"]' || '["ubuntu-24.04"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:

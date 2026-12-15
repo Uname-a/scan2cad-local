@@ -40,8 +40,12 @@ async function freePort() {
   }
 }
 
-// The engine's settings as the service keeps them: a token of this run's own, and the page's consent given.
-const engineSettings = { token: crypto.randomBytes(16).toString('hex'), consent: true, showWindow: false }
+// The engine's settings as the service keeps them: a token of this run's own, and the page's consent given. The page
+// drawn in software, as every start was before GPU.md GP3: the round stopped at its 0.001 s limit below is stopped by
+// the engine's check of a step in play, every 20 ms or so, and on CI's runner without a card the page left to draw as
+// it likes lets that round build between two checks, so the limit never stops it. GP3's own tests are in
+// enginegraphics.test.js, and a runner without a card draws in SwiftShader either way.
+const engineSettings = { token: crypto.randomBytes(16).toString('hex'), consent: true, showWindow: false, graphics: 'software' }
 const settings = { get: () => ({ engine: engineSettings }) }
 
 let engine = null
@@ -160,11 +164,8 @@ test('a round stopped at its time limit is taken off the tree, and builds when g
     }
   }
   const body = (await engine.call('reverse_feature_list', {})).json.features.find((f) => f.name === 'Past both').bodies[0]
-  // Every edge of the slab from z 4 to 7 (all inside the box), its corners blended too. The engine looks at a step's
-  // time every 20 ms or so and stops it only if it is still building; on CI's runner, since the page stopped being
-  // forced to draw in software (GPU.md GP3), one straight edge builds within that, so the round is one that takes the
-  // kernel a while.
-  const round = { kind: 'fillet', name: 'Round R1', body, edges: [{ box: { min: [-1, -1, 3], max: [11, 11, 8] } }], radius: 1 }
+  // The top edge along X of the slab from z 4 to 7.
+  const round = { kind: 'fillet', name: 'Round R1', body, edges: [{ through: { at: [5, 0, 7] } }], radius: 1 }
   const names = async () => (await engine.call('reverse_feature_list', {})).json.features.map((f) => f.name)
   assert.deepEqual(await addEdgeFeature(tryCall, round, { limit: 0.001 }), { stopped: true })
   assert.match(said[0], /Round R1 .*did not build within .*\(limit\).*suppressed/)

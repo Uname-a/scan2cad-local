@@ -7,6 +7,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Banana Scan moved to f0d6735.** Its agent server takes cross-spawn
+  7.1.2 in place of 7.0.6, which the weekly audit flagged (three command
+  and argument injections on Windows). Nothing else in the engine changed.
+
 - **The log says where the alignment's search ran.** Once a fit, the log
   reads "Alignment: nearest faces for its samples searched on the graphics
   card (…), the fit in … s", or on the processor and why. The automatic

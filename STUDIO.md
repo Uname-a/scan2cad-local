@@ -511,5 +511,12 @@ at in the running app before the next, and committed.
 | Item | State |
 |---|---|
 | W1 to W3 | done 23 December (6eb4bb2): icons, the view cube, the cutaway. The cut is not capped: one looks into a hollow shell. |
-| W16, W17 | done 23 December (9ac2e37): the session, its routes, the desktop window. Tried on the live engine with the fulcrum; the desktop window itself has not been run. |
-| W5 to W14, W18 to W40 | planned, 23 December; W5 to W10, W12 to W14, W18 to W26, W29 to W33, W36 in the making |
+| W5 to W10, W12 to W14 | done 23 December (aafa8ec): the cleanup page selects as Revo Scan does, the strip, the plane, the panel in stages. Not tried: the plane through three markers and from a P3 file, Item, Grow, Shrink, the right button under each mouse style. |
+| W11 | in the making |
+| W16, W17 | done 23 December (9ac2e37, e038e0a): the session, its routes, the desktop window. Tried on the live engine with the fulcrum; the desktop window itself has not been run. |
+| W18 to W20, W24 to W26, W29 | built 23 December, seen working in the scratch app; committed with W22 and W23 |
+| W21 | the form done 23 December (98c0004); the tool's box in the making with W22 and W23 |
+| W22, W23 | in the making |
+| W27, W28 | planned |
+| W30 to W33, W36 | done 23 December (962e322). Not seen: the desktop app's menu entry and window. |
+| W38 to W40 | planned |

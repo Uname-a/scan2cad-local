@@ -1061,6 +1061,16 @@ What a part costs, about, and this month's spend against its limit
 `?provider=&model=` for another model than Settings' (`provider=none`: the
 built-in route).
 
+### `GET /api/howlong`
+
+About how long a run takes, from the clocks of past runs by the same route
+and the same AI model (`howlong.js`): `{ seconds, runs, scans }`. `?job=<id>`
+for a job, or `?scan=<format>:<bytes>` (`scan=stl:1234567`) for each scan not
+sent yet, with `purpose` and `agent=external` as `POST /api/jobs` takes them;
+several scans are added up. `seconds` is `null` until three such runs are
+known, for a cleanup, for your own AI agent and for a run picked up from its
+checkpoint.
+
 ### Models on this computer
 
 | Route | What |

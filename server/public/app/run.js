@@ -5,6 +5,7 @@ import { $, detail, esc, level, state } from './core.js'
 import { num } from '../format.js'
 import { t } from '../i18n.js'
 import { verdictOf } from './detail.js'
+import { heardOf, howLongFor, usualWords } from './howlong.js'
 import { fmtDur, stageWord } from './words.js'
 
 const RUN_ORDER = ['ingest', 'cleanfirst', 'merge', 'open', 'wrap', 'inspect', 'repair', 'align', 'model', 'review', 'export', 'verify', 'report']
@@ -54,11 +55,19 @@ export function renderSteps() {
         const took = s === now && at[s] ? fmtDur(Date.now() - at[s]) : done && at[s] && next ? fmtDur(next - at[s]) : ''
         return `<li class="${cls}"><span>${esc(stageWord(s))}</span>${took ? `<span class="took">${esc(took)}</span>` : ''}</li>`
       })
-      .join('') + (run.length ? `<li class="run-time">${esc(runSoFar(job, run[0].at))}</li>` : `<li class="run-time">${esc(verdictOf(job, detail.result).text)}</li>`)
+      .join('') + (run.length ? `<li class="run-time">${esc(runSoFar(job, run[0].at, usual(job, edit)))}</li>` : `<li class="run-time">${esc([verdictOf(job, detail.result).text, usual(job, edit)].filter(Boolean).join(' · '))}</li>`)
+}
+/** What a run like this one usually takes (howlong.js), asked once as it is shown; '' for a change to a part, and until it is known. */
+function usual(job, edit = false) {
+  if (edit || job.purpose === 'clean') return ''
+  const about = heardOf(job)
+  if (about === undefined) howLongFor(job).then((x) => x && detail?.job?.id === job.id && renderSteps()).catch(() => {})
+  return about ? usualWords(about) : ''
 }
 /** A run's time so far, and, live, what the AI model has spent of its limit and (for the engineer) its turns of the budget. */
-function runSoFar(job, since) {
+function runSoFar(job, since, usually) {
   const bits = [t('{time} so far', { time: fmtDur(Date.now() - since) })]
+  if (usually) bits.push(usually)
   const u = job.usage
   const llm = state?.settings?.llm ?? {}
   if (u?.turns && level() === 'engineer') bits.push(t('turn {n} of {max}', { n: u.turns, max: llm.maxSteps ?? '?' }))

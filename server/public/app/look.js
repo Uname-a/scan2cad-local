@@ -11,6 +11,7 @@ import { keepPrepare } from '../tools/prepare.js'
 import { fail, notify } from '../ui.js'
 import { select } from './detail.js'
 import { refresh } from './header.js'
+import { howLongFor, takesWords } from './howlong.js'
 import { answeredFor, uploads } from './upload.js'
 
 /** A job the window shows before it runs: not started (or cancelled before any run), its files all in. */
@@ -103,6 +104,14 @@ function fillCleanPresets(job) {
   }
 }
 
+/** About how long the run takes, once enough runs like it are known (howlong.js). */
+async function showTime(job) {
+  const about = await howLongFor(job)
+  if (detail?.job?.id !== job.id) return
+  $('#lk-time').hidden = !about
+  $('#lk-time').textContent = about ? takesWords(about) : ''
+}
+
 let formOf = null
 /** The panel over the view, for the job shown: hidden unless it is looked at; its fields filled when the job changes. */
 export function showLookPanel(job) {
@@ -150,6 +159,8 @@ export function showLookPanel(job) {
   // Filled from the job when another is shown; kept as typed while it is the same one.
   if (formOf === job.id) return
   formOf = job.id
+  $('#lk-time').hidden = true
+  showTime(job).catch(() => {})
   // Asked in New scan just now: folded, there to be changed.
   $('#lk-set').open = !answeredFor.has(job.id)
   if (!clean && !inspect) $('#lk-purpose').value = ['cad', 'print', 'sheet'].includes(job.purpose) ? job.purpose : 'cad'

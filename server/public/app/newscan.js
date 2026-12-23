@@ -6,6 +6,7 @@
 import { $, esc, level, state } from './core.js'
 import { refreshCost } from '../choices.js'
 import { t, tn } from '../i18n.js'
+import { howLong, takesWords } from './howlong.js'
 import { fail } from '../ui.js'
 import { looksFirst, purposeNow, showPurpose, sortFiles, submitFiles } from './upload.js'
 import { fmtSize } from './words.js'
@@ -63,6 +64,21 @@ function goWords() {
   // Shown before it runs (look.js), the button there is the one that starts it.
   $('#new-go').textContent = looksFirst(p, $('#next-clean').value) ? tn(many, 'Next: look at the scan', 'Next: look at {n} scans') : p === 'clean' ? tn(many, 'Clean the scan', 'Clean {n} scans') : p === 'inspect' ? tn(many, 'Check against the CAD part', 'Check {n} scans') : tn(many, 'Build the part', 'Build {n} parts')
   $('#new-go').disabled = !n || Boolean(sorted?.wrong)
+  showTime(p).catch(() => {})
+}
+/** About how long these scans take, once enough runs like them are known (howlong.js). */
+let timeAsked = 0
+async function showTime(purpose) {
+  const ticket = ++timeAsked
+  const line = $('#new-time')
+  const kind = (f) => f.name.split('.').pop().toLowerCase()
+  let scans = sorted?.wrong ? [] : (sorted?.scans ?? [])
+  // Pieces of one part are one scan, as large as they are together.
+  if ($('#next-pieces').checked && scans.length > 1) scans = [{ name: scans[0].name, size: scans.reduce((n, f) => n + f.size, 0) }]
+  const about = scans.length && purpose !== 'clean' ? await howLong([...scans.map((f) => ['scan', `${kind(f)}:${f.size}`]), ['purpose', purpose], ...($('#next-agent').checked ? [['agent', 'external']] : [])]) : null
+  if (ticket !== timeAsked) return
+  line.hidden = !about
+  line.textContent = about ? takesWords(about) : ''
 }
 
 $('#new-files').onclick = (e) => {
@@ -74,6 +90,7 @@ $('#new-files').onclick = (e) => {
 }
 $('#next-pieces').onchange = goWords
 $('#next-clean').addEventListener('change', goWords)
+$('#next-agent').addEventListener('change', goWords)
 // What it is for decides what a STEP beside the scan is: sorted again.
 document.addEventListener('purpose-shown', () => dlg.open && showFiles().catch(fail))
 

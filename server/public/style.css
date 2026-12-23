@@ -171,6 +171,7 @@ body.dragging .pane { outline: 2px dashed var(--accent); outline-offset: -8px; }
 .new-dlg > footer { flex-wrap: wrap; border: 0; border-top: 1px solid var(--line); }
 .new-dlg > footer .check { margin: 0 auto 0 0; flex: 1 1 220px; }
 .new-dlg > footer .cost-line { flex: 1 1 100%; }
+.new-dlg > footer .time-line { flex: 1 1 100%; margin: 0; }
 .new-body { flex: 0 1 auto; min-height: 0; overflow: auto; display: grid; gap: var(--s3); padding: var(--s3) var(--s4); }
 .new-body > label, .new-body > p { margin: 0; }
 .new-body .two { margin: 0; }

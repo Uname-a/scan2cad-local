@@ -60,6 +60,7 @@ import { exportSettings, importSettings, MAX_BYTES as SETTINGS_FILE_MAX } from '
 import { partsCsv, partsOf, stepsOf } from './partsout.js'
 import { versionFacts, versionFile, versionSide } from './versions.js'
 import { costSource, estimatePart, monthSpend, priceOf } from './cost.js'
+import { aboutHowLong, routeFor, runsOf, scanSize, sizeIn } from './howlong.js'
 import { jobDetails } from './presets.js'
 import { compareRuns, runFacts } from './compare.js'
 import { storageReport } from './storage.js'
@@ -436,6 +437,9 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
     }
     return jobs.markPreset(jobs.create({ cleanPreset, name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units, checkAxes: b.checkAxes === true, broken: b.broken, scanFrame: typeof b.scanFrame === 'boolean' ? b.scanFrame : null, hideNames: typeof b.hideNames === 'boolean' ? b.hideNames : null, pieces: b.pieces === true, agent: b.agent === 'external' ? 'external' : null, route: b.route === 'builtin' ? 'builtin' : null, calibration: typeof b.calibration === 'string' ? b.calibration : null, purpose: typeof b.purpose === 'string' ? b.purpose : null, ...(extra.source === 'scanner' ? { source: 'scanner', capture: extra.capture ?? null, cleanFirst: extra.cleanFirst === true } : {}) }), d?.preset)
   }
+
+  /** The past runs an estimate of a run's time goes by (howlong.js). */
+  const pastRuns = runsOf(jobs)
 
   // A scan looked at before it runs (look.js): its facts as kept, else read now in a worker — once, however many ask
   // while it is read. Kept with the job for its tools (jobs.setLook).
@@ -948,6 +952,20 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         ? { usd: 0, basis: 'none', runs: 0, tokens: null, capped: false, limit: 0 }
         : estimatePart({ provider, model, local: runsHere(settings, provider), jobs: list, price: runsHere(settings, provider) ? null : await priceOf(settings, provider, model), maxCostUsd: s.llm.maxCostUsd })
       return send(res, 200, { provider: none ? 'none' : provider, model: none ? '' : model || PROVIDERS[provider]?.defaultModel || '', part, month: monthSpend(jobs.dir, { limit: s.llm.maxMonthUsd, jobs: list }), cost: none ? { source: 'local' } : costSource(settings, provider, model), tokenLimit: Number(s.llm.maxRunMTokens) || 0 })
+    }
+    // About how long a run takes, from past runs like it (howlong.js, STUDIO.md W46): ?job= for a job, or ?scan=<format>:<bytes>
+    // for each scan not sent yet, with purpose= and agent=external as the job will have them. seconds null: not known.
+    if (p === '/api/howlong' && m === 'GET') {
+      const q = url.searchParams
+      const j = q.has('job') ? jobs.get(q.get('job')) : null
+      if (q.has('job') && !j) return send(res, 404, { error: 'No such job' })
+      const like = routeFor(settings.get(), j ?? { purpose: q.get('purpose'), llm: q.get('agent') === 'external' ? { provider: 'external' } : null })
+      const sizes = j ? [sizeIn(jobs.dirOf(j.id))] : q.getAll('scan').slice(0, 1000).map((s) => scanSize([{ name: `.${s.split(':')[0]}`.replace(/^\./, 'scan.'), bytes: Number(s.split(':')[1]) }]))
+      const runs = like && sizes.length ? pastRuns(like) : []
+      // One after the other, as the queue runs them. A run picked up from its checkpoint is not a whole one: not said.
+      const said = j?.resume ? [null] : sizes.map((size) => aboutHowLong({ like, size, runs }))
+      const known = said.length > 0 && said.every(Boolean)
+      return send(res, 200, { seconds: known ? said.reduce((n, x) => n + x.seconds, 0) : null, runs: known ? said[0].runs : 0, scans: sizes.length })
     }
     if (p === '/api/models' && m === 'GET') {
       const provider = url.searchParams.get('provider') || settings.get().llm.provider

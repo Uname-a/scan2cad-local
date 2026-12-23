@@ -881,6 +881,7 @@ body[data-level="engineer"] .clean-step-words { cursor: pointer; }
 .clean-fields { display: grid; gap: 4px; }
 .clean-fields label { display: grid; grid-template-columns: 1fr 110px; align-items: center; gap: 6px; }
 .clean-fields label.check { display: flex; }
+.clean-fields input[type="checkbox"] { width: auto; flex: none; }
 .clean-fields input[type="number"], .clean-fields input[type="text"], .clean-fields select { width: 100%; min-width: 0; }
 .clean-list li.picked { border-color: var(--accent); background: var(--soft); }
 .clean-list li[data-step] > label span { cursor: pointer; }

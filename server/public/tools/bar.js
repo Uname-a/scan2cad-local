@@ -10,7 +10,7 @@ import { putMarksAway } from './brush.js'
 import { startFaces, stopFaces } from './faces.js'
 import { setPlacing } from './hints.js'
 import { setCaliperOf, setPendingPts, showCalipers, showMeasures } from './measure.js'
-import { showRegions } from './regions.js'
+import { hideRegions, showRegions } from './regions.js'
 
 // One row of tool buttons over the view; the open tool's controls in a strip
 // under it, one at a time. A tool is offered when it applies to the job shown
@@ -19,6 +19,8 @@ import { showRegions } from './regions.js'
 const toolAvail = { measure: true, faces: false, deviation: false, axes: false, hints: false, prepare: false, regions: false }
 export let openTool = ''
 export const measuring = () => openTool === 'measure'
+/** How the part was shown before the Deviation tool coloured it. */
+let lookBefore = ''
 
 export function setAvail(tool, on) {
   toolAvail[tool] = on
@@ -50,7 +52,10 @@ export function openToolNamed(tool) {
     showMeasures()
     showCalipers(detail?.job)
   }
-  if (tool === 'deviation') showLook('deviation')
+  if (tool === 'deviation') {
+    lookBefore = viewer?.look() ?? ''
+    showLook('deviation')
+  }
   if (tool === 'faces') startFaces()
   if (tool === 'regions') showRegions().catch((err) => ($('#r-note').textContent = err.message))
 }
@@ -67,7 +72,9 @@ export function closeTool() {
     showMeasures()
   }
   if (was === 'hints') setPlacing(false)
-  if (was === 'regions') viewer?.setRegionColours(null)
+  if (was === 'regions') hideRegions()
+  // The colours were this tool's: the part's faces again, unless its colours were what was looked at before, or are still asked for (Inferred).
+  if (was === 'deviation' && lookBefore === 'faces' && !$('#v-inferred').checked) showLook('faces')
   if (was === 'faces') stopFaces()
   if (was === 'prepare') putMarksAway()
   for (const p of document.querySelectorAll('[data-tool-panel]')) p.hidden = true

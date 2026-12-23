@@ -24,6 +24,15 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   shows the faces read off the scan is now "Scan faces". The faces are read
   with OpenCascade (occt-wasm 5.27.0), a new part of the service.
 
+- **Seven faults in the window.** A part the person changed read "Good
+  match" at its head and "Close" in the list: both go by one rule. Simple's
+  "More tools" menu was cut off at the left, and Simple told people to tick
+  "Inferred", which only Engineer has. After the Deviation tool the next part
+  opened in its colours: each part opens on its STEP's faces, and closing
+  Deviation or Scan faces puts the view back as it was. A scan nothing was
+  done to yet says "Not cleaned yet", not "Cleaned". Cleaning in Engineer no
+  longer scrolls sideways, and its two links look like buttons again.
+
 - **The engine on the graphics card when the service runs on its own.**
   The headless Chrome or Edge the service starts for the engine page was
   told to draw in software; it now draws on the graphics card, and its

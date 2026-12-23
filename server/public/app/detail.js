@@ -24,7 +24,7 @@ import { showTree, showTried, tree, treeEdits } from './tree.js'
 import { showUpload } from './upload.js'
 import { showSections, showViewer } from './view.js'
 import { showClean } from '../clean/workspace.js'
-import { failureOf, grade, routeWord, stageWord, statusLine } from './words.js'
+import { badgeOf, failureOf, grade, notCleaned, opensCount, routeWord, stageWord, statusLine } from './words.js'
 
 // A job picked: its name at once, the rest when its detail arrives; a later pick wins over an earlier answer.
 let picking = 0
@@ -126,6 +126,7 @@ export function verdictOf(job, result) {
   const s = job.status
   if (FINISHED.includes(s) && job.result?.clean) {
     const c = job.result.clean
+    if (notCleaned(c)) return { cls: '', text: t('Not cleaned yet: {points} points read.', { points: num(c.points) }) }
     return { cls: 'good', text: t('Cleaned: {points} points read, {kept} now.', { kept: num(c.kept), points: num(c.points) }) }
   }
   if (FINISHED.includes(s)) {
@@ -134,7 +135,7 @@ export function verdictOf(job, result) {
     if (w === undefined || T === undefined) return { cls: 'good', text: t('Finished.') }
     if (w === null) return { cls: 'look', text: t('Not judged: the check against the scan did not answer. Build it again to have it measured.') }
     // What keeps the verdict open, said in the line itself (AUDIT-2026-11-30 V2, R1).
-    const open = s === 'changed' || s === 'done' ? [] : openOf(result)
+    const open = opensCount(s) ? openOf(result) : []
     const g = grade(s, w, open.length > 0)
     if (s === 'target_reached' && !open.length) open.push(t('the plan’s verdict (see the report)'))
     const vars = { pct: num(w), T: num(T) }
@@ -177,7 +178,7 @@ export function renderDetailHead() {
   const v = verdictOf(job, result)
   $('#d-verdict').className = `verdict ${v.cls}`
   $('#d-verdict').textContent = v.text
-  $('#d-sub').textContent = `${job.result?.clean ? t('Cleaned') : statusLine(job.status)}${job.stage && job.status === 'running' ? ` · ${stageWord(job.stage)}` : ''}${job.usage ? ` · ${tn(job.usage.turns, '{n} turn', '{n} turns')}` : ''}`
+  $('#d-sub').textContent = `${job.result?.clean ? badgeOf(job).text : statusLine(job.status)}${job.stage && job.status === 'running' ? ` · ${stageWord(job.stage)}` : ''}${job.usage ? ` · ${tn(job.usage.turns, '{n} turn', '{n} turns')}` : ''}`
   const busy = ['running', 'queued'].includes(job.status)
   $('#d-progress').hidden = !busy
   $('#d-bar').style.width = `${job.progress || 2}%`

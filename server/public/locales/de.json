@@ -708,7 +708,6 @@
   "no": "nein",
   "no frontier model in this list ({models} do this best)": "kein Frontier-Modell in dieser Liste ({models} können das am besten)",
   "no scan in its box": "kein Scan in ihrem Kasten",
-  "no scan near (amber with Inferred on)": "kein Scan in der Nähe (bernsteinfarben mit „Abgeleitet“)",
   "no suitable GPU: models run on the CPU, {gb} for a model": "keine geeignete GPU: Modelle laufen auf der CPU, {gb} für ein Modell",
   "none": "keine",
   "not done": "nicht erfüllt",
@@ -2714,5 +2713,9 @@
     "other": "{n} Flächen gewählt, {area} mm²"
   },
   "Editing faces": "Flächen bearbeiten",
-  "The finished part opens on the faces of its STEP file. “Edit faces” (Engineer) lets you click faces and delete them, or combine ones that touch into one: each edit is tried at once with its fit against the scan, and kept with “Update the part”.": "Das fertige Teil öffnet sich mit den Flächen seiner STEP-Datei. Mit „Flächen bearbeiten“ (Ingenieur) klicken Sie Flächen an und löschen sie oder fassen sich berührende zu einer zusammen: Jede Änderung wird sofort ausprobiert, mit ihrer Passung zum Scan, und mit „Teil aktualisieren“ übernommen."
+  "The finished part opens on the faces of its STEP file. “Edit faces” (Engineer) lets you click faces and delete them, or combine ones that touch into one: each edit is tried at once with its fit against the scan, and kept with “Update the part”.": "Das fertige Teil öffnet sich mit den Flächen seiner STEP-Datei. Mit „Flächen bearbeiten“ (Ingenieur) klicken Sie Flächen an und löschen sie oder fassen sich berührende zu einer zusammen: Jede Änderung wird sofort ausprobiert, mit ihrer Passung zum Scan, und mit „Teil aktualisieren“ übernommen.",
+  "Not cleaned yet": "Noch nicht bereinigt",
+  "Not cleaned yet: {points} points read.": "Noch nicht bereinigt: {points} Punkte gelesen.",
+  "no scan near": "kein Scan in der Nähe",
+  "(amber with Inferred on)": "(bernsteinfarben mit „Abgeleitet“)"
 }

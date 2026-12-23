@@ -724,7 +724,6 @@
   "no": "nie",
   "no frontier model in this list ({models} do this best)": "brak czołowego modelu na tej liście ({models} radzą sobie najlepiej)",
   "no scan in its box": "brak skanu w jej ramce",
-  "no scan near (amber with Inferred on)": "brak skanu w pobliżu (bursztynowe z włączonym Wywnioskowane)",
   "no suitable GPU: models run on the CPU, {gb} for a model": "brak odpowiedniego GPU: modele działają na CPU, {gb} na model",
   "none": "brak",
   "not done": "nie spełniono",
@@ -2802,5 +2801,9 @@
     "many": "Wybrano {n} ścian, {area} mm²"
   },
   "Editing faces": "Edycja ścian",
-  "The finished part opens on the faces of its STEP file. “Edit faces” (Engineer) lets you click faces and delete them, or combine ones that touch into one: each edit is tried at once with its fit against the scan, and kept with “Update the part”.": "Gotowa część otwiera się ze ścianami swojego pliku STEP. „Edytuj ściany” (Inżynier) pozwala klikać ściany i je usuwać albo łączyć stykające się w jedną: każda zmiana jest od razu próbowana, z dopasowaniem do skanu, i zachowana przez „Zaktualizuj część”."
+  "The finished part opens on the faces of its STEP file. “Edit faces” (Engineer) lets you click faces and delete them, or combine ones that touch into one: each edit is tried at once with its fit against the scan, and kept with “Update the part”.": "Gotowa część otwiera się ze ścianami swojego pliku STEP. „Edytuj ściany” (Inżynier) pozwala klikać ściany i je usuwać albo łączyć stykające się w jedną: każda zmiana jest od razu próbowana, z dopasowaniem do skanu, i zachowana przez „Zaktualizuj część”.",
+  "Not cleaned yet": "Jeszcze nieoczyszczony",
+  "Not cleaned yet: {points} points read.": "Jeszcze nieoczyszczony: wczytano {points} punktów.",
+  "no scan near": "brak skanu w pobliżu",
+  "(amber with Inferred on)": "(bursztynowe z włączonym Wywnioskowane)"
 }

@@ -50,6 +50,17 @@ export function meanNormal(strips) {
   const l = Math.hypot(...sum)
   return l > 0 ? sum.map((v) => v / l) : null
 }
+/** The scan's points were hidden, and are shown for this tool alone. */
+let broughtScan = false
+/** The tool closed: the scan's points as they were, in their own colours. */
+export function hideRegions() {
+  viewer?.setRegionColours(null)
+  if (broughtScan && $('#v-scan').checked) {
+    $('#v-scan').checked = false
+    viewer?.setVisible({ model: $('#v-model').checked, scan: false })
+  }
+  broughtScan = false
+}
 export async function showRegions() {
   const job = detail?.job
   if (!job) return
@@ -64,10 +75,10 @@ export async function showRegions() {
     return
   }
   if (openTool !== 'regions' || detail?.job?.id !== job.id) return
-  // The faces are painted on the scan's points: shown, if they were hidden.
+  // The faces are painted on the scan's points: shown, if they were hidden, until the tool is closed.
   if (!$('#v-scan').checked) {
-    $('#v-scan').checked = true
-    $('#v-scan').onchange()
+    $('#v-scan').checked = broughtScan = true
+    viewer?.setVisible({ model: $('#v-model').checked, scan: true })
   }
   const xyz = viewer?.scanPositions()
   const list = regionList(r)

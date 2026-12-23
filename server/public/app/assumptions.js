@@ -8,7 +8,7 @@ import { $, FINISHED, api, detail, esc, level, state, viewer } from './core.js'
 import { t, tn } from '../i18n.js'
 import { ask } from '../ui.js'
 import { select } from './detail.js'
-import { showLook } from './view.js'
+import { showLook, writeNote } from './view.js'
 
 const pointOk = (at) => Array.isArray(at) && at.length === 3 && at.every(Number.isFinite)
 
@@ -18,6 +18,7 @@ export function syncInferred(result) {
   if (on) showLook('deviation')
   viewer?.setInferred(on, result?.agent?.finish?.inferred ?? [])
   if (on) $('#v-note').textContent = t('Amber: the part where no scan is near — inferred by the model, or not scanned. The numbers are the regions the model named, listed under the view.')
+  else writeNote()
 }
 
 /** Each choice's state from the part's changes: switched (to the other reading) or as built. */

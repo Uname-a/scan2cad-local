@@ -118,7 +118,8 @@ export const fail = (err) => (err?.quiet ? undefined : notify(err?.message ?? er
 function fitMenu(list) {
   Object.assign(list.style, { maxHeight: '', overflowY: '', left: '', right: '' })
   const r = list.getBoundingClientRect()
-  if (r.left < 4) Object.assign(list.style, { left: '0', right: 'auto' })
+  // Under the pane's own left edge too, which cuts off what runs past it.
+  if (r.left < (list.closest('.pane')?.getBoundingClientRect().left ?? 0) + 4) Object.assign(list.style, { left: '0', right: 'auto' })
   Object.assign(list.style, { maxHeight: `${Math.max(120, innerHeight - r.top - 8)}px`, overflowY: 'auto' })
 }
 

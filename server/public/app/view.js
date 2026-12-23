@@ -21,6 +21,8 @@ import { tabAvail } from './tabs.js'
 import { showTried } from './tree.js'
 
 let scanTouched = false
+/** The part last shown: another one opens on its STEP's faces, whatever the last was looked at in. */
+let lastShown = null
 
 /** The 4×4 (row-major) taking the scanner's coordinates (mm) to the run's axes: p = R·q + t. */
 const toRunMatrix = (f) => [f.rotation[0], f.rotation[1], f.rotation[2], f.translation[0], f.rotation[3], f.rotation[4], f.rotation[5], f.translation[1], f.rotation[6], f.rotation[7], f.rotation[8], f.translation[2], 0, 0, 0, 1]
@@ -249,7 +251,7 @@ function coverWhileLoading(job) {
 
 /** The line under the view for each look of the part shown: { faces, deviation }. */
 let notes = null
-const writeNote = () => {
+export const writeNote = () => {
   if (notes && viewer) $('#v-note').textContent = notes[viewer.look()]
 }
 /** The part by its STEP's faces, or by its colours against the scan. */
@@ -336,6 +338,11 @@ export async function showViewer(job, files, result) {
     // Its faces deleted or combined: of a part of its own, not a replacement piece, nor the person's own CAD part.
     setAvail('faces', !waiting && viewer.hasFaces() && Boolean(viewer.deviation()) && !result?.broken?.files && !result?.inspect)
     if (!got) return // already shown
+    if (lastShown !== job.id) {
+      lastShown = job.id
+      viewer.setLook('faces')
+      $('#v-inferred').checked = false
+    }
     // Another part: its own measurements.
     setMeasures([])
     setPendingPts([])

@@ -34,11 +34,15 @@ export function grade(status, withinT, open = false) {
 }
 /** Whether a job's summary (jobs.js) holds something that keeps its verdict open. */
 export const openIn = (r) => Boolean(r && (r.manifold === false || r.anglesOff > 0 || r.hollows > 0))
+/** Whether what is open counts against a part of this status: not once the person changed it, whose changes outrank the scan. The list's badge and the part's own sentence both ask here. */
+export const opensCount = (status) => status !== 'changed' && status !== 'done'
+/** A cleanup nothing was done in yet: its scans read, no step made. clean: the job's result.clean. */
+export const notCleaned = (c) => c.steps === 0 && c.kept === c.points && !c.mesh
 const PLAIN = { good: mark('Good match'), close: mark('Close'), look: mark('Needs a look'), busy: mark('Building'), queued: mark('In line'), turn: mark('Your turn'), failed: mark('Failed'), cancelled: mark('Cancelled'), stopped: mark('Stopped'), paused: mark('Paused'), draft: mark('Not started') }
 /** A job's badge: the plain grade or state (its colour in both levels), the exact status word in Engineer. */
 export function badgeOf(j) {
   const s = j.status
-  const cls = FINISHED.includes(s) ? grade(s, j.result?.withinT, openIn(j.result)) : s === 'running' ? 'busy' : s === 'queued' ? 'queued' : s === 'waiting' ? 'turn' : s === 'failed' ? 'failed' : s === 'cancelled' ? 'cancelled' : s === 'interrupted' ? 'stopped' : s === 'paused' ? 'paused' : 'draft'
+  const cls = FINISHED.includes(s) ? grade(s, j.result?.withinT, opensCount(s) && openIn(j.result)) : s === 'running' ? 'busy' : s === 'queued' ? 'queued' : s === 'waiting' ? 'turn' : s === 'failed' ? 'failed' : s === 'cancelled' ? 'cancelled' : s === 'interrupted' ? 'stopped' : s === 'paused' ? 'paused' : 'draft'
   const css = { queued: 'busy', stopped: 'turn', paused: 'turn', cancelled: '', draft: '' }[cls] ?? cls
   // A part waiting: its place in line, "Next" for the first.
   if (cls === 'queued') {
@@ -47,7 +51,7 @@ export function badgeOf(j) {
     if (at > 0) return { cls: css, text: t('#{n} in line', { n: at + 1 }) }
   }
   // A cleanup (CLEANUP.md K1): cleaned, no fit to judge.
-  if (FINISHED.includes(s) && j.result?.clean) return { cls: 'good', text: t('Cleaned') }
+  if (FINISHED.includes(s) && j.result?.clean) return notCleaned(j.result.clean) ? { cls: '', text: t('Not cleaned yet') } : { cls: 'good', text: t('Cleaned') }
   // Checked against a CAD part (server inspect.js): pass or fail, in both levels.
   if (FINISHED.includes(s) && typeof j.result?.inspect?.pass === 'boolean') return j.result.inspect.pass ? { cls: 'good', text: t('Pass') } : { cls: 'look', text: t('Fail') }
   return { cls: css, text: level() === 'engineer' ? statusWord(s) : t(PLAIN[cls]) }

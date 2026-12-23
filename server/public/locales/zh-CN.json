@@ -700,7 +700,6 @@
   "no": "否",
   "no frontier model in this list ({models} do this best)": "此列表中没有前沿模型（{models} 做得最好）",
   "no scan in its box": "其框内没有扫描数据",
-  "no scan near (amber with Inferred on)": "附近没有扫描（开启“推断”时为琥珀色）",
   "no suitable GPU: models run on the CPU, {gb} for a model": "没有合适的 GPU：模型在 CPU 上运行，可为模型提供 {gb}",
   "none": "无",
   "not done": "未达成",
@@ -2670,5 +2669,9 @@
     "other": "已选 {n} 个面，{area} mm²"
   },
   "Editing faces": "编辑面",
-  "The finished part opens on the faces of its STEP file. “Edit faces” (Engineer) lets you click faces and delete them, or combine ones that touch into one: each edit is tried at once with its fit against the scan, and kept with “Update the part”.": "完成的零件以其 STEP 文件的面显示。“编辑面”（工程师）可点击面并将其删除，或把相接的面合并为一个：每次编辑都会立即试验并给出与扫描的吻合度，用“更新零件”保存。"
+  "The finished part opens on the faces of its STEP file. “Edit faces” (Engineer) lets you click faces and delete them, or combine ones that touch into one: each edit is tried at once with its fit against the scan, and kept with “Update the part”.": "完成的零件以其 STEP 文件的面显示。“编辑面”（工程师）可点击面并将其删除，或把相接的面合并为一个：每次编辑都会立即试验并给出与扫描的吻合度，用“更新零件”保存。",
+  "Not cleaned yet": "尚未清理",
+  "Not cleaned yet: {points} points read.": "尚未清理：已读入 {points} 个点。",
+  "no scan near": "附近没有扫描",
+  "(amber with Inferred on)": "（开启“推断”时为琥珀色）"
 }

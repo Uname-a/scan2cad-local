@@ -700,7 +700,6 @@
   "no": "なし",
   "no frontier model in this list ({models} do this best)": "この一覧にフロンティアモデルはありません（{models} が最も得意です）",
   "no scan in its box": "ボックス内にスキャンなし",
-  "no scan near (amber with Inferred on)": "近くにスキャンなし（「推定」オンで琥珀色）",
   "no suitable GPU: models run on the CPU, {gb} for a model": "適した GPU がありません：モデルは CPU で動作、モデル用に {gb}",
   "none": "なし",
   "not done": "未達成",
@@ -2670,5 +2669,9 @@
     "other": "{n} 個の面を選択、{area} mm²"
   },
   "Editing faces": "面の編集",
-  "The finished part opens on the faces of its STEP file. “Edit faces” (Engineer) lets you click faces and delete them, or combine ones that touch into one: each edit is tried at once with its fit against the scan, and kept with “Update the part”.": "完成した部品は STEP ファイルの面で表示されます。「面を編集」（エンジニア）では、面をクリックして削除したり、接している面を一つに結合したりできます。編集ごとにスキャンとの一致度とともにすぐ試され、「部品を更新」で保存されます。"
+  "The finished part opens on the faces of its STEP file. “Edit faces” (Engineer) lets you click faces and delete them, or combine ones that touch into one: each edit is tried at once with its fit against the scan, and kept with “Update the part”.": "完成した部品は STEP ファイルの面で表示されます。「面を編集」（エンジニア）では、面をクリックして削除したり、接している面を一つに結合したりできます。編集ごとにスキャンとの一致度とともにすぐ試され、「部品を更新」で保存されます。",
+  "Not cleaned yet": "未クリーン",
+  "Not cleaned yet: {points} points read.": "未クリーン：{points} 点を読み込みました。",
+  "no scan near": "近くにスキャンなし",
+  "(amber with Inferred on)": "（「推定」オンで琥珀色）"
 }

@@ -4,6 +4,7 @@
 import { $, api, detail, state } from './core.js'
 import { syncTools } from '../tools/bar.js'
 import { fail } from '../ui.js'
+import { showAssumptions, syncInferred } from './assumptions.js'
 import { renderChecks, renderDetailHead } from './detail.js'
 import { renderJobs } from './parts.js'
 import { setTab } from './settings.js'
@@ -22,9 +23,14 @@ export async function setLevel(next, { save = true } = {}) {
     renderDetailHead()
     // A direction in a scan check: an axis in Simple, the engine's vector in Engineer (AUDIT-2026-11-30 U12).
     renderChecks()
+    // Its switch is the engineer's: no part left in its colours with no way out of them.
+    if (next === 'simple' && $('#v-inferred').checked) {
+      $('#v-inferred').checked = false
+      syncInferred(detail.result)
+    }
+    // The model's working notes: open for an engineer, folded in Simple; and no word of a switch Simple does not have.
+    showAssumptions(detail.job, detail.result)
   }
-  // The model's working notes: open for an engineer, folded in Simple (showAssumptions).
-  $('#a-more').open = next === 'engineer'
   if (document.querySelector('.tabs button.on')?.matches('.eng') && next === 'simple') setTab('model')
   if (!save) return
   try {

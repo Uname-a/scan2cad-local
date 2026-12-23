@@ -716,7 +716,6 @@
   "no": "no",
   "no frontier model in this list ({models} do this best)": "ningún modelo de vanguardia en esta lista ({models} lo hacen mejor)",
   "no scan in its box": "ningún escaneo en su caja",
-  "no scan near (amber with Inferred on)": "sin escaneo cerca (ámbar con Inferido activado)",
   "no suitable GPU: models run on the CPU, {gb} for a model": "no hay GPU adecuada: los modelos se ejecutan en la CPU, {gb} para un modelo",
   "none": "ninguno",
   "not done": "no cumplido",
@@ -2758,5 +2757,9 @@
     "many": "{n} caras elegidas, {area} mm²"
   },
   "Editing faces": "Editar caras",
-  "The finished part opens on the faces of its STEP file. “Edit faces” (Engineer) lets you click faces and delete them, or combine ones that touch into one: each edit is tried at once with its fit against the scan, and kept with “Update the part”.": "La pieza terminada se abre con las caras de su archivo STEP. «Editar caras» (Ingeniero) permite hacer clic en caras y eliminarlas, o combinar en una las que se tocan: cada edición se prueba al momento, con su ajuste al escaneo, y se guarda con «Actualizar la pieza»."
+  "The finished part opens on the faces of its STEP file. “Edit faces” (Engineer) lets you click faces and delete them, or combine ones that touch into one: each edit is tried at once with its fit against the scan, and kept with “Update the part”.": "La pieza terminada se abre con las caras de su archivo STEP. «Editar caras» (Ingeniero) permite hacer clic en caras y eliminarlas, o combinar en una las que se tocan: cada edición se prueba al momento, con su ajuste al escaneo, y se guarda con «Actualizar la pieza».",
+  "Not cleaned yet": "Aún sin limpiar",
+  "Not cleaned yet: {points} points read.": "Aún sin limpiar: {points} puntos leídos.",
+  "no scan near": "sin escaneo cerca",
+  "(amber with Inferred on)": "(ámbar con Inferido activado)"
 }

@@ -716,7 +716,6 @@
   "no": "não",
   "no frontier model in this list ({models} do this best)": "nenhum modelo de ponta nesta lista ({models} fazem isso melhor)",
   "no scan in its box": "nenhum escaneamento em sua caixa",
-  "no scan near (amber with Inferred on)": "sem escaneamento por perto (âmbar com Inferido ligado)",
   "no suitable GPU: models run on the CPU, {gb} for a model": "sem GPU adequada: os modelos rodam na CPU, {gb} para um modelo",
   "none": "nenhum",
   "not done": "não atingido",
@@ -2758,5 +2757,9 @@
     "many": "{n} faces escolhidas, {area} mm²"
   },
   "Editing faces": "Editar faces",
-  "The finished part opens on the faces of its STEP file. “Edit faces” (Engineer) lets you click faces and delete them, or combine ones that touch into one: each edit is tried at once with its fit against the scan, and kept with “Update the part”.": "A peça pronta abre nas faces de seu arquivo STEP. “Editar faces” (Engenheiro) permite clicar em faces e excluí-las, ou combinar em uma as que se tocam: cada edição é testada na hora, com seu ajuste ao escaneamento, e salva com “Atualizar a peça”."
+  "The finished part opens on the faces of its STEP file. “Edit faces” (Engineer) lets you click faces and delete them, or combine ones that touch into one: each edit is tried at once with its fit against the scan, and kept with “Update the part”.": "A peça pronta abre nas faces de seu arquivo STEP. “Editar faces” (Engenheiro) permite clicar em faces e excluí-las, ou combinar em uma as que se tocam: cada edição é testada na hora, com seu ajuste ao escaneamento, e salva com “Atualizar a peça”.",
+  "Not cleaned yet": "Ainda não limpo",
+  "Not cleaned yet: {points} points read.": "Ainda não limpo: {points} pontos lidos.",
+  "no scan near": "sem escaneamento por perto",
+  "(amber with Inferred on)": "(âmbar com Inferido ligado)"
 }

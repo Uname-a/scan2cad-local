@@ -716,7 +716,6 @@
   "no": "non",
   "no frontier model in this list ({models} do this best)": "aucun modèle de pointe dans cette liste ({models} font cela le mieux)",
   "no scan in its box": "aucun scan dans sa boîte",
-  "no scan near (amber with Inferred on)": "aucun scan proche (ambre avec Déduit activé)",
   "no suitable GPU: models run on the CPU, {gb} for a model": "pas de GPU adapté : les modèles s’exécutent sur le CPU, {gb} pour un modèle",
   "none": "aucune",
   "not done": "non atteint",
@@ -2758,5 +2757,9 @@
     "many": "{n} faces choisies, {area} mm²"
   },
   "Editing faces": "Modifier les faces",
-  "The finished part opens on the faces of its STEP file. “Edit faces” (Engineer) lets you click faces and delete them, or combine ones that touch into one: each edit is tried at once with its fit against the scan, and kept with “Update the part”.": "La pièce terminée s’ouvre sur les faces de son fichier STEP. « Modifier les faces » (Ingénieur) permet de cliquer sur des faces et de les supprimer, ou d’en combiner qui se touchent en une seule : chaque modification est essayée aussitôt, avec son ajustement au scan, et gardée avec « Mettre à jour la pièce »."
+  "The finished part opens on the faces of its STEP file. “Edit faces” (Engineer) lets you click faces and delete them, or combine ones that touch into one: each edit is tried at once with its fit against the scan, and kept with “Update the part”.": "La pièce terminée s’ouvre sur les faces de son fichier STEP. « Modifier les faces » (Ingénieur) permet de cliquer sur des faces et de les supprimer, ou d’en combiner qui se touchent en une seule : chaque modification est essayée aussitôt, avec son ajustement au scan, et gardée avec « Mettre à jour la pièce ».",
+  "Not cleaned yet": "Pas encore nettoyé",
+  "Not cleaned yet: {points} points read.": "Pas encore nettoyé : {points} points lus.",
+  "no scan near": "aucun scan proche",
+  "(amber with Inferred on)": "(ambre avec Déduit activé)"
 }

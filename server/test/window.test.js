@@ -44,7 +44,7 @@ function cubeStl(size = 20) {
   return buf
 }
 const LONG = 'milwaukee-m12-charger-pegboard-adapter-left.stl'
-function makePart(jobsDir, i, name) {
+function makePart(jobsDir, i, name, { status = 'done', summary = {}, warnings = [] } = {}) {
   const id = `20261118-1200${String(i).padStart(2, '0')}-a${String(i).padStart(5, '0')}`
   const dir = path.join(jobsDir, id)
   const base = name.replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{N}_-]+/gu, '_')
@@ -59,7 +59,7 @@ function makePart(jobsDir, i, name) {
   const created = `2026-11-18T12:00:${String(i).padStart(2, '0')}.000Z`
   fs.writeFileSync(
     path.join(dir, 'job.json'),
-    JSON.stringify({ id, name, status: 'done', stage: 'report', progress: 100, created, finished: created, outputs, result: { withinT: 97.9, T: 0.1, route: 'agent', manifold: true, warnings: 0, inferred: 1 }, hints: [], frame: null, source: 'upload' }),
+    JSON.stringify({ id, name, status, stage: 'report', progress: 100, created, finished: created, outputs, result: { withinT: 97.9, T: 0.1, route: 'agent', manifold: true, warnings: 0, inferred: 1, ...summary }, hints: [], frame: null, source: 'upload' }),
   )
   fs.writeFileSync(
     path.join(dir, 'result.json'),
@@ -71,7 +71,7 @@ function makePart(jobsDir, i, name) {
       review: { withinT: 97.9, rms: 0.06 },
       bands: { tolerable: { mm: 0.25, pct: 99.3 } },
       stl: { manifold: true },
-      warnings: [],
+      warnings,
       agent: {
         usage: { turns: 40, cost: 0.15, costKnown: true },
         finish: {
@@ -89,6 +89,7 @@ function makePart(jobsDir, i, name) {
 
 // ---- The browser, over its DevTools pipe.
 const ids = []
+let changed
 let svc
 let proc
 let cdp
@@ -97,6 +98,8 @@ const problems = []
 before(async () => {
   if (skip) return
   for (let i = 1; i <= 6; i++) ids.push(makePart(path.join(tmp, 'jobs'), i, i === 6 ? LONG : `part ${i}.stl`))
+  // One the person changed, with angles still off: the oldest, so the last in the list.
+  changed = makePart(path.join(tmp, 'jobs'), 0, 'changed.stl', { status: 'changed', summary: { withinT: 99.6, anglesOff: 3 } })
   const { startService } = await import('../src/service.js')
   svc = await startService({ port: 0, log: () => {}, openInbox: false })
   proc = spawn(exe, ['--headless=new', '--remote-debugging-pipe', `--user-data-dir=${path.join(tmp, 'profile')}`, '--no-first-run', '--no-default-browser-check', '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--mute-audio', 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] })
@@ -212,6 +215,18 @@ test('Simple: the inferred regions and the choices first, the working notes fold
   const notes = await js("(() => { const d = document.querySelector('#a-other')?.closest('details'); return { folded: !!d && !d.open, inferred: document.querySelector('#a-inferred').textContent } })()")
   assert.match(notes.inferred, /underside/)
   assert.equal(notes.folded, true, 'the other decisions sit under Details')
+})
+
+test('a part says the same of itself in the list and at its head; Simple names no switch it does not have', { skip }, async () => {
+  await level('simple')
+  await js(`document.querySelector('#jobs li[data-id="${changed}"] .job').click()`)
+  await until("document.querySelector('#d-name').textContent === 'changed.stl' && !document.querySelector('#detail.loading')", 'the changed part')
+  await settle()
+  const said = await js(`({ badge: document.querySelector('#jobs li[data-id="${changed}"] .badge').textContent, head: document.querySelector('#d-verdict').textContent })`)
+  assert.equal(said.badge, 'Good match')
+  assert.ok(said.head.startsWith(said.badge), `the head and the list agree ("${said.head}")`)
+  const words = await js("[...document.querySelectorAll('#detail *')].filter((e) => !e.children.length && e.getClientRects().length).map((e) => e.textContent).join(' ')")
+  assert.doesNotMatch(words, /Inferred/)
 })
 
 test('at 760 × 560: the sentence, Save STEP and some of the view; another part two clicks away', { skip }, async () => {

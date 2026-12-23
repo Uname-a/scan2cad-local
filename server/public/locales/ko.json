@@ -700,7 +700,6 @@
   "no": "아니요",
   "no frontier model in this list ({models} do this best)": "이 목록에 최첨단 모델이 없습니다({models}이(가) 가장 잘합니다)",
   "no scan in its box": "상자 안에 스캔 없음",
-  "no scan near (amber with Inferred on)": "근처에 스캔 없음(\"추론\"을 켜면 호박색)",
   "no suitable GPU: models run on the CPU, {gb} for a model": "적합한 GPU 없음: 모델은 CPU에서 실행, 모델에 {gb}",
   "none": "없음",
   "not done": "미충족",
@@ -2670,5 +2669,9 @@
     "other": "면 {n}개 선택됨, {area} mm²"
   },
   "Editing faces": "면 편집",
-  "The finished part opens on the faces of its STEP file. “Edit faces” (Engineer) lets you click faces and delete them, or combine ones that touch into one: each edit is tried at once with its fit against the scan, and kept with “Update the part”.": "완성된 부품은 STEP 파일의 면으로 표시됩니다. “면 편집”(엔지니어)에서는 면을 클릭해 삭제하거나, 서로 닿은 면을 하나로 결합할 수 있습니다. 편집할 때마다 스캔과의 일치도와 함께 바로 시험되며 “부품 업데이트”로 저장됩니다."
+  "The finished part opens on the faces of its STEP file. “Edit faces” (Engineer) lets you click faces and delete them, or combine ones that touch into one: each edit is tried at once with its fit against the scan, and kept with “Update the part”.": "완성된 부품은 STEP 파일의 면으로 표시됩니다. “면 편집”(엔지니어)에서는 면을 클릭해 삭제하거나, 서로 닿은 면을 하나로 결합할 수 있습니다. 편집할 때마다 스캔과의 일치도와 함께 바로 시험되며 “부품 업데이트”로 저장됩니다.",
+  "Not cleaned yet": "아직 정리되지 않음",
+  "Not cleaned yet: {points} points read.": "아직 정리되지 않음: 점 {points}개를 읽었습니다.",
+  "no scan near": "근처에 스캔 없음",
+  "(amber with Inferred on)": "(\"추론\"을 켜면 호박색)"
 }

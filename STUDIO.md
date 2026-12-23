@@ -512,10 +512,11 @@ at in the running app before the next, and committed.
 |---|---|
 | W1 to W3 | done 23 December (6eb4bb2): icons, the view cube, the cutaway. The cut is not capped: one looks into a hollow shell. |
 | W5 to W10, W12 to W14 | done 23 December (aafa8ec): the cleanup page selects as Revo Scan does, the strip, the plane, the panel in stages. Not tried: the plane through three markers and from a P3 file, Item, Grow, Shrink, the right button under each mouse style. |
-| W11 | in the making |
-| W16, W17 | done 23 December (9ac2e37, e038e0a): the session, its routes, the desktop window. Tried on the live engine with the fulcrum, and in the desktop app run from the sources as a separate copy: Studio opens in a window of its own, one a part; Update the part made a new version, which the main window then showed; Close Studio and Discard close the window. Not tried: the Tools menu's entry. |
+| W11 | done 23 December (5181831, 03c8440): with a mesh made the strip turns from Points to Mesh; triangles are selected, deleted and kept, the hole a delete leaves filled on request; the plane cuts the mesh. Tried in the scratch app on a mesh of 85,732 triangles: a rectangle took 4,873, Delete, Undo. Not tried: meshes of millions of triangles (selecting runs on the page's own thread), a real scanner's P3 file. Left: the cleanup presets do not hold the mesh's delete, keep and cut. |
+| W16, W17 | done 23 December (9ac2e37, e038e0a): the session, its routes, the desktop window. Tried on the live engine with the fulcrum, and in the desktop app run from the sources as a separate copy: Studio opens in a window of its own, one a part; Update the part made a new version, which the main window then showed; Close Studio and Discard close the window. |
 | W18 to W26, W29 | done 23 December (89bba4a, the form 98c0004): the ribbon in eight tabs with seventy tools, every other engine tool by search, each tool's box with Preview, Cancel and OK, picks in the view, Objects, History, parameters, the fit after each change. Tried in the scratch app: a body check, the search, an edge picked and rounded with Preview then Cancel. Of the ribbon's tools, eight were refused by the engine on the test part with no success seen (sphere fit, sweep, shell, delete a face, split, surface, thicken, freeform) and four were only opened (trim, wrap, change a network, try a round's sizes). Answers and the engine's own sentences are English. |
 | W27, W28 | in the making |
-| W30 to W33, W36 | done 23 December (962e322). Studio is offered at the Engineer level only. |
-| W38 | planned: the new texts in the nine other languages |
-| W39, W40 | in the making |
+| W30 to W33, W36 | done 23 December (962e322). Not tried: a click on the desktop menu's "Search commands…" itself; what it calls on the page opens the search. |
+| W38 | in the making |
+| W39 | done 23 December (df4c89d): the page's tests reach Studio and the cleanup page's selecting; they found no fault in Studio's page. |
+| W40 | written, to be committed with W11, W27 and W28, which it describes |

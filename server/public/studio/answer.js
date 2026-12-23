@@ -51,8 +51,14 @@ function short(v) {
   const pairs = Object.entries(v).filter(([, x]) => plain(x) || numbers(x))
   return pairs.slice(0, 4).map(([k, x]) => `${labelOf(k).toLowerCase()} ${short(x)}`).join(', ') + (pairs.length > 4 ? ' …' : '')
 }
-const withUnit = (key, v) => {
-  const unit = typeof v === 'number' || numbers(v) ? unitOfKey(key) : ''
+/** Where the object a number stands in says more than its name: a picture's width and height are pixels, a file's size bytes. */
+const unitIn = (o, key) => {
+  if (typeof o?.mimeType === 'string' && key === 'size') return 'bytes'
+  if (/^image\//.test(o?.file?.mimeType ?? '') && (key === 'width' || key === 'height')) return 'px'
+  return unitOfKey(key)
+}
+const withUnit = (key, v, o) => {
+  const unit = typeof v === 'number' || numbers(v) ? unitIn(o, key) : ''
   return unit ? `${short(v)}${unit === '°' || unit === '%' ? '' : ' '}${unit}` : short(v)
 }
 
@@ -99,7 +105,7 @@ function pairs(o, depth = 0) {
   const box = make('div', { class: 'an-pairs' })
   if (flat.length) {
     const dl = make('dl', {})
-    for (const [k, v] of flat) dl.append(make('dt', { text: labelOf(k) }), make('dd', { text: withUnit(k, v) }))
+    for (const [k, v] of flat) dl.append(make('dt', { text: labelOf(k) }), make('dd', { text: withUnit(k, v, o) }))
     box.append(dl)
   }
   for (const [k, v] of deep) box.append(depth > 6 ? make('p', { text: `${labelOf(k)}: ${short(v)}` }) : part(k, v, depth))

@@ -39,7 +39,7 @@ import { Engine } from './engine.js'
 import { EngineUpdates } from './engineupdate.js'
 import { JobStore } from './jobs.js'
 import { LiveTry } from './live.js'
-import { Studio, STUDIO_CONFLICTS } from './studio.js'
+import { Studio, STUDIO_CONFLICTS, STUDIO_INPUT } from './studio.js'
 import { Inbox, scansWaiting } from './inbox.js'
 import { WatchedFolder, overlaps as watchedOverlaps } from './watched.js'
 import { makeScannerBridge } from './capture/bridge.js'
@@ -1905,6 +1905,25 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
     // A finished part worked on by hand in Studio's window (studio.js says what each answers, docs/api/http.md in full):
     // whether it is open, and { action: open | beat | undo | redo | reset | stop | keep | discard }; the engine's tools;
     // one of them run; the part built and read; and a shape's files, as a live try's are given.
+    // A file for one of its tools to read (a STEP to import), put apart from the part's scans: a STEP among those is
+    // the CAD part the next run would check the scan against instead of modelling.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio\/files\/([^/]+)$/)
+    if (mm && m === 'PUT') {
+      const j = jobs.get(mm[1])
+      if (!j) return send(res, 404, { error: 'No such job' })
+      const name = decodePart(mm[2])
+      if (!['step', 'stp'].includes(ext(name))) return send(res, 415, { error: `Not a STEP file: ${name}` })
+      if (Number(req.headers['content-length'] || 0) > maxUpload) return send(res, 413, { error: 'File too large' })
+      let target
+      try {
+        target = studio.uploadTo(j.id, path.basename(jobs.inputPath(j.id, name)))
+      } catch (err) {
+        return send(res, err.status ?? (STUDIO_CONFLICTS.has(err.code) ? 409 : 400), { error: err.message, code: err.code ?? null })
+      }
+      const size = await receiveUpload(req, res, target, path.join(jobs.dirOf(j.id), `.upload-${crypto.randomBytes(6).toString('hex')}.part`), maxUpload)
+      if (size === null) return
+      return send(res, 200, { ok: true, name: `${STUDIO_INPUT}/${path.basename(target)}`, size })
+    }
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio(?:\/(tools|call|shape))?$/)
     if (mm && (m === 'GET' || m === 'POST')) {
       const [, id, part] = mm

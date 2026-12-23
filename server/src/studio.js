@@ -38,7 +38,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { writeFileAtomic } from './atomic.js'
-import { confineCall, opensSession } from './enginetools.js'
+import { confineCall, opensSession, READS_INTO_PART } from './enginetools.js'
 import { readMakers } from './makers.js'
 import { summarizeModel } from './model.js'
 import { closedSolid, ENGINE_EDIT_FILE, projectFiles, waitForBodies } from './pipeline.js'
@@ -50,6 +50,8 @@ import { whole } from './spilled.js'
 /** A finished part's statuses a session may be opened on. */
 const FINISHED = new Set(['done', 'target_reached', 'not_done', 'changed'])
 const STUDIO_DIR = 'studio'
+/** In the part's input/: what a tool is given to read (uploadTo), never taken for a scan. */
+export const STUDIO_INPUT = 'studio'
 /** The session of a window gone quiet, or as it stood at the last shape: the engine's project, and what was done beside it. */
 export const AUTOSAVE_FILE = 'studio-autosave.bananascan'
 const AUTOSAVE_NOTE = 'studio-autosave.json'
@@ -634,6 +636,8 @@ export class Studio {
         } catch (err) {
           if (err.code === 'cancelled' || err.code === 'page_lost') throw err
           refused = plain(err)
+        } finally {
+          if (READS_INTO_PART.has(tool)) this.#dropRead(s, checked.args)
         }
         const seq = s.seq
         // Refused, some of it may have been done all the same (the first of several features).
@@ -721,10 +725,37 @@ export class Studio {
   }
 
   #clean(dir) {
-    try {
-      fs.rmSync(path.join(dir, STUDIO_DIR), { recursive: true, force: true })
-    } catch {
-      /* a file still read by the page: gone with the next session */
+    for (const d of [path.join(dir, STUDIO_DIR), path.join(dir, 'input', STUDIO_INPUT)]) {
+      try {
+        fs.rmSync(d, { recursive: true, force: true })
+      } catch {
+        /* a file still read by the page: gone with the next session */
+      }
+    }
+  }
+
+  /**
+   * Where a file for one of the tools to read is put (a STEP to import): input/studio/ of the part open here, apart from
+   * its scans. A STEP among the scans is the CAD part a run checks the scan against instead of modelling (pipeline.js);
+   * one left there by an import would turn the next "Build again" into that. Gone once read, and with the session.
+   */
+  uploadTo(id, name) {
+    const s = this.#of(id)
+    const dir = path.join(s.dir, 'input', STUDIO_INPUT)
+    fs.mkdirSync(dir, { recursive: true })
+    return path.join(dir, path.basename(name))
+  }
+
+  /** What a tool read into the part from input/studio/ is not needed again: the engine keeps it with the project. */
+  #dropRead(s, args) {
+    const dir = path.join(s.dir, 'input', STUDIO_INPUT)
+    for (const v of Object.values(args ?? {})) {
+      if (typeof v !== 'string' || path.dirname(path.resolve(v)) !== path.resolve(dir)) continue
+      try {
+        fs.rmSync(v, { force: true })
+      } catch {
+        /* still held: gone with the session */
+      }
     }
   }
 

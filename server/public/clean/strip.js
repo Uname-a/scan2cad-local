@@ -5,8 +5,10 @@
 import { $ } from '../app/core.js'
 import { t } from '../i18n.js'
 
-/** The tools that select points: put aside while the tools act on the mesh. */
+/** The tools that select: points, or with the strip turned to the mesh its triangles (STUDIO.md W11). */
 export const SELECTS = ['rect', 'polygon', 'lasso', 'piece', 'line', 'brush', 'item']
+/** Of those, the ones for points alone. */
+export const ON_POINTS = ['item']
 /** The tools that act on the mesh. */
 export const ON_MESH = ['msmooth', 'bridge']
 /** Those that take a click, not a drag: the left button held and moved turns the view under them. */
@@ -55,10 +57,10 @@ export function setBrushSize(px) {
 /** A step of [ or ]: a fifth, one px at least. */
 export const stepBrush = (up) => setBrushSize(up ? Math.max(size + 1, size * 1.2) : Math.min(size - 1, size / 1.2))
 
-/** A button's own words kept, and others over them while it cannot be used. */
-function say(b, why) {
+/** A button's own words, or others over them while the tools act on the mesh. */
+function say(b, other) {
   b._title ??= b.title
-  b.title = why || b._title
+  b.title = other || b._title
 }
 
 /** The strip as it stands: { tool, target ('points' | 'mesh'), hasMesh, selected (whether anything is), split }. */
@@ -68,17 +70,16 @@ export function showStrip({ tool, target, hasMesh, selected, split }) {
   $('#cl-target').hidden = !hasMesh
   $('#cl-strip-mesh').hidden = !mesh
   for (const b of document.querySelectorAll('[data-cl-target]')) b.setAttribute('aria-pressed', String(b.dataset.clTarget === target))
-  const why = mesh ? t('It works on the points: choose Points first. Selecting the mesh’s triangles comes with the next step.') : ''
   for (const b of document.querySelectorAll('#cl-strip [data-cl-tool]')) {
     b.setAttribute('aria-pressed', String(b.dataset.clTool === tool))
-    if (!SELECTS.includes(b.dataset.clTool)) continue
-    b.disabled = mesh
-    say(b, why)
+    if (ON_POINTS.includes(b.dataset.clTool)) b.hidden = mesh
   }
-  for (const id of ['#cl-delete', '#cl-invert', '#cl-keep', '#cl-grow', '#cl-shrink']) $(id).disabled = mesh || !selected
-  $('#cl-through').disabled = mesh
-  for (const id of ['#cl-delete', '#cl-invert', '#cl-through', '#cl-grow', '#cl-shrink', '#cl-plane-select', '#cl-plane-del']) say($(id), why)
-  $('#cl-plane-select').disabled = $('#cl-plane-del').disabled = mesh
+  for (const id of ['#cl-delete', '#cl-invert', '#cl-keep', '#cl-grow', '#cl-shrink']) $(id).disabled = !selected
+  say($('#cl-grow'), mesh ? t('Grow the selection by one ring of triangles') : '')
+  say($('#cl-shrink'), mesh ? t('Shrink the selection by one ring of triangles') : '')
+  say($('#cl-plane-fit'), mesh ? t('Lay the plane on the triangles selected: select a flat piece of the mesh') : '')
+  $('#cl-fill-row').hidden = !mesh
+  $('#cl-plane-mesh').hidden = !mesh
   $('#cl-size-row').hidden = split || !BRUSHES.has(tool)
   $('#cl-keys').textContent = keysOf(tool, split)
 }

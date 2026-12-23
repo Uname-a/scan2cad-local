@@ -184,6 +184,34 @@ test('a call: confined to the job, its answer and the state after it, a refusal 
   await studio.close()
 })
 
+test('a file for a tool to read is kept apart from the part’s scans, and gone once read or the session is over', async (t) => {
+  const { studio, calls, dir } = rig()
+  // The tool that reads a file into the part, for this test alone: the others count the tools.
+  TOOLS.set(...tool('reverse_import_step', false, { path: { type: 'string', description: 'a file path' }, name: { type: 'string' } }))
+  t.after(() => TOOLS.delete('reverse_import_step'))
+  assert.throws(() => studio.uploadTo('j1', 'mate.step'), code('ended'), 'no session: nowhere to put it')
+  await studio.open('j1')
+  fs.mkdirSync(path.join(dir, 'input'), { recursive: true })
+  fs.writeFileSync(path.join(dir, 'input', 'scan.stl'), 'scan')
+  const file = studio.uploadTo('j1', '../mate.step')
+  assert.equal(file, path.join(dir, 'input', 'studio', 'mate.step'))
+  fs.writeFileSync(file, 'step')
+  // What a run takes for the part's scans (pipeline.js reads input/'s own files): the scan alone.
+  const scans = () => fs.readdirSync(path.join(dir, 'input')).filter((f) => fs.statSync(path.join(dir, 'input', f)).isFile())
+  assert.deepEqual(scans(), ['scan.stl'])
+  const r = await studio.call('j1', 'reverse_import_step', { path: 'studio/mate.step', name: 'mate' })
+  assert.equal(r.ok, true)
+  assert.equal(calls.findLast((c) => c[0] === 'reverse_import_step')[1].path, file)
+  assert.equal(fs.existsSync(file), false, 'read into the part: not kept')
+  assert.deepEqual(scans(), ['scan.stl'])
+  // One sent and never read goes with the session.
+  fs.writeFileSync(studio.uploadTo('j1', 'other.stp'), 'step')
+  assert.throws(() => studio.uploadTo('j2', 'x.step'), code('ended'), 'another part is not open')
+  await studio.discard('j1')
+  assert.equal(fs.existsSync(path.join(dir, 'input', 'studio')), false)
+  assert.deepEqual(scans(), ['scan.stl'])
+})
+
 test('calls run one at a time, in order', async () => {
   let running = 0
   let most = 0

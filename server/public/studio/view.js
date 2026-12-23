@@ -220,7 +220,7 @@ function relight() {
 let asked = null
 const HINTS = {
   face: () => t('Click a face of the part'),
-  edge: () => t('Click by an edge of the part'),
+  edge: () => t('Click near an edge of the part'),
   point: () => t('Click a point on the scan or the part'),
   element: () => t('Click a reference element'),
 }

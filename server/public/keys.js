@@ -35,7 +35,7 @@ export const CLEAN_SHORTCUTS = [
   [mark('Ctrl + drag'), mark('turn the view under any tool')],
   [mark('Shift + drag'), mark('move the view under any tool')],
   [mark('Ctrl + Shift or Alt + drag'), mark('take away from the selection')],
-  [mark('Delete'), mark('delete what is selected')],
+  [mark('Delete / Backspace'), mark('delete what is selected')],
   [mark('Esc'), mark('drop a half-drawn shape, then clear the selection')],
   [mark('Ctrl + A'), mark('select everything')],
   [mark('Ctrl + Shift + I'), mark('invert the selection')],

@@ -7,6 +7,63 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **The cleanup page selects and deletes as a scanner program does.** The
+  tools were a row of words over the view, and the view stood still while one
+  was held. They are now one strip at the view's foot, with pictures, in Revo
+  Scan's order, and the view moves under every tool: Ctrl + drag turns it,
+  Shift + drag moves it, the wheel zooms.
+  **What your hands knew has changed.** A shape now adds to the selection
+  without a key (before, it replaced it, and Shift added); Ctrl + Shift, or
+  Alt, takes away (before, Ctrl did). **B** is now Piece (it was P) and **C**
+  is Clip (it was K), a line across the view that selects one side of it; the
+  cutting plane went from C to **K**, the brush that selects from B to **N**,
+  and its size is on `[` and `]`. Item is in Engineer only now. The keys stand in a line under the view and in Help → Keyboard.
+  A selection takes only what is shown: a scan switched off, or what the
+  plane hides, is left alone. The cutting plane is in Simple too. It is set by
+  three clicks, by what is selected, through three markers, from a scan's P3
+  file or square to X, Y or Z, and what it hides can be selected or deleted.
+  With a mesh made, the strip turns from Points to **Mesh**: the same tools
+  select its triangles, Delete takes them off as a step, and a tick fills the
+  hole that leaves. The plane cuts the mesh where it stands, the cut closed or
+  left open. The panel shows one stage at a time — Tidy, Align, Mesh, Files —
+  with the steps always under it. Not tried yet: a real scanner's P3 file, and
+  meshes of millions of triangles, where selecting may lag.
+
+- **Studio: a finished part worked on by hand, with every tool of the
+  engine.** A window of its own for one part, laid out as CAD programs are.
+  Press **Studio** under Edit (Engineer), or "Edit in Studio…" under ⋯. The
+  tools are in a ribbon, the commonest first: planes and cylinders fitted to
+  the scan, extrude, revolve, hole, pattern, mirror, round, chamfer, shell,
+  draft, faces moved or deleted, bodies combined, the checks against the scan.
+  Every other tool the engine has is under All tools, and Ctrl+K finds any of
+  them. A tool opens as a box over the view, with Pick buttons for faces,
+  edges and points, a Preview for what builds a feature, Cancel and OK. On the
+  left are the part's objects and parameters, and its history: a feature is
+  changed by a double click, and renamed, suppressed, moved, deleted or rolled
+  back to from its menu. After each change the part is built again and its fit
+  against the scan is said, before and after. "Update the part" measures and
+  exports it and keeps it as a new version, the one before kept too; "Back to
+  as opened" and "Discard" take everything back. While a part is open there,
+  the engine is held for it and nothing else is built. Changes left in a
+  window that was closed are saved and offered again. Not there yet: drawing
+  in a sketch, and a sketch made from the scan's cut. A new sketch is begun
+  from a circle, a rectangle or a slot; to draw in one, use the Features tab
+  of the main window.
+
+- **The main window: a view cube, a cutaway, a search of commands, and
+  Settings in groups.** A cube in the view's corner turns with the part and
+  takes the place of the four view buttons: click a side to look from there,
+  drag it to turn the part, press the house for the whole part. It is in
+  Simple too, and on the cleanup page. **Cutaway** (Engineer: under Show;
+  Simple: "Cut the part open" under More tools) opens the view across X, Y or
+  Z to look inside; the part's files stay whole. The cut is not closed over
+  yet: you look into a hollow shell. The tools over the view have pictures
+  beside their names. **Ctrl+K** finds any command, tool, Settings pane or
+  part by its name. Settings lists its panes down the left under four headings
+  (AI, Scans, Output, This app), with a field to find a setting. **Ctrl+Z**
+  goes back to the part as it was before its last change; it asks first, and
+  the part as it is now is kept as a version.
+
 - **The app updates itself from its GitHub releases.** The update check had
   no address built in, so it checked nothing. It now asks the latest release
   of github.com/Uname-a/scan2cad-local when the app starts and once a day,

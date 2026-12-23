@@ -374,7 +374,7 @@ function filterTabs() {
   const found = [...document.querySelectorAll('.tabs button')].filter((b) => tabOffered(b) && !b.classList.contains('miss'))
   const entry = found.find((b) => b.classList.contains('on')) ?? found[0]
   for (const b of document.querySelectorAll('.tabs button')) b.tabIndex = b === entry ? 0 : -1
-  $('#s-find-none').textContent = any ? '' : t('No setting has these words.')
+  $('#s-find-none').textContent = any ? '' : t('No setting matches these words.')
   fillPick()
 }
 function clearFind() {

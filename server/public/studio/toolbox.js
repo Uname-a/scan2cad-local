@@ -390,11 +390,9 @@ async function runTool(now) {
   return call(now.def.name, args)
 }
 
-/** A file put beside the part's scan, where the engine may read it. Its name there. */
+/** A file for the tool to read, put where only Studio's tools look: never among the part's scans. Its name there. */
 async function sendFile(file) {
-  // Under a name of its own: never over the scan or another file of the part.
-  const name = `studio-${file.name}`
-  const res = await fetch(`/api/jobs/${jobId}/files/${encodeURIComponent(name)}`, { method: 'PUT', body: file })
+  const res = await fetch(`/api/jobs/${jobId}/studio/files/${encodeURIComponent(file.name)}`, { method: 'PUT', body: file })
   const body = await res.json().catch(() => null)
   if (!res.ok) throw new Error(body?.error ?? res.statusText)
   return body.name

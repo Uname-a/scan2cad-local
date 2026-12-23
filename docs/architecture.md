@@ -60,6 +60,7 @@ flowchart TB
 |---|---|---|
 | **The service** | A Node server on 127.0.0.1 only. Job queue, pipeline, the AI model's loop, the API the window and scripts call. Each launch makes a token; the window carries it as a cookie, scripts send `x-scan2cad-token`. | `server/src/service.js`, `main.js` |
 | **The desktop shell** | Electron. Runs the service inside its own main process (`startService`), shows the window, and hosts the Banana Scan page in a hidden window of its own, and the graphics card's page in another. Writes `control.json` (the service's address and token) for the command line and `scan2cad-mcp`. | `desktop/main.cjs`, `engine-window.cjs`, `card-window.cjs` |
+| **Studio** | A finished part worked on by hand in a window of its own, a page apart from the main window's: it takes nothing from `app/`, `tools/` or `clean/`. The service keeps the session: one part at a time, the engine held for it, one tool call at a time, the result queued as a change. The plan: `STUDIO.md`; the routes (`/api/jobs/{id}/studio…`): `docs/api/http.md`. | `server/public/studio.html`, `server/public/studio/`, `server/src/studio.js` |
 | **The engine client** | The service's one door to Banana Scan. An MCP client that starts `banana-scan-mcp` as a child process over stdio, makes sure a page is paired, and turns every engine tool call into a result or an `EngineError`. Every pipeline stage and the AI model go through `call()`. | `server/src/engine.js` |
 | **banana-scan-mcp** | Banana Scan's own agent server, unchanged. It serves the built page (`--serve engine/dist`) and listens for it on a WebSocket, and offers the page's commands as MCP tools. | `engine/mcp` |
 | **The Banana Scan page** | Where the scan work happens: Banana Scan is a web app (WebGL, workers, WebAssembly CAD kernel). In the desktop app it runs in an offscreen window; with the service run on its own, in a Chrome or Edge the service starts headless and drives over a pipe. | `engine/dist`; `desktop/engine-window.cjs`, `server/src/browser.js` |
@@ -207,6 +208,9 @@ separate programs:
 | What the AI model may call, its brief, budget and fence | `server/src/agent.js` |
 | The built-in route | `server/src/profile.js`, `scanholes.js`, `pockets.js`, `freeform.js` |
 | The window: the tools over the 3D view, the rest of it, what they share | `server/public/tools/`, `server/public/app/`, `app/core.js` (`app.js` starts it) |
+| Studio: its page, its ribbon's tools, its session with the engine | `server/public/studio/` (`main.js` starts it, `commands.js` is the ribbon's list), `server/src/studio.js` |
+| The cleanup page's hand tools, the mesh's triangles | `server/public/clean/` (`workspace.js`, `strip.js`), `server/src/cloud/select.js`, `triangles.js` |
+| What every page shares: the icons, the view cube, the keys | `server/public/icons.js`, `viewcube.js`, `keys.js` |
 | Slicing a part, the printers it is sent to | `server/src/slicing.js`, `printers.js`, `server/public/printers.js` |
 | Outside agents (Claude Code, Claude Desktop) | `server/bin/scan2cad-mcp.mjs`, `server/src/external.js`, `mcpb.js` |
 | The engine's version | `engine.json`, then `scripts/setup.ps1` |

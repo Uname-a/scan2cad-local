@@ -543,9 +543,22 @@ in the queue.
 | `simplify` | `ratio` (0.5) or `tolerance` (mm) or `triangles` | Reduced and applied. |
 | `islands` | `size` (mm, 3) | Pieces smaller across go. |
 | `repair` | `kinds?`, `holePerimeter` (10), `pieceSize` (3), `patch` | Mesh Doctor's repair. |
-| `cut` | `plane` (`XY` \| `YZ` \| `XZ`), `offset`, `keep` (`plus` \| `minus`), `cap` | |
+| `cut` | `plane` (`XY` \| `YZ` \| `XZ`), `offset`, `keep` (`plus` \| `minus`), `cap`; or `point`, `normal`, `cap` | Cut along a plane; `cap` closes the cut with a flat face. With `point` and `normal`, any plane: the side the normal points to stays. |
+| `delete` | `selection`, `fill` (false), `patch` (`tangent` \| `curved` \| `flat`) | The triangles selected taken away (below). `fill`: the holes that leaves are closed; an opening the mesh had already, made larger by it, stays open. |
+| `keep` | `selection` | All but the triangles selected taken away. |
 | `mirror` | `plane`, `offset?`, `mode` (`whole` \| `symmetric`), `keep` | |
 | `flip` | | Every triangle turned over. |
+
+A `selection` of a mesh's triangles is written as [a cloud's](#a-cleanup) and
+kept as its shape, so the step finds its triangles again on a mesh made
+otherwise. A triangle is taken where its middle is in the shape, by a `sphere`
+also where it passes within a quarter of the radius of the centre. The kinds `scan`, `item` and
+`connected` are the points' alone and refused; `piece` is the piece of the mesh
+at `point`, corner to corner, none where the mesh is over 5 mm away; `grow` and
+`shrink` take `rings` (1 to 50, rings of neighbouring triangles) in place of
+`by`; of `shown` only its `plane` counts. What `did` says: `{ removed }`, and
+of a delete with `fill` `filled` and `leftOpen`, rims counted. A step that would
+leave nothing of the mesh is not played and has an `error`.
 
 ### `POST /api/jobs/{id}/clean/remesh`
 
@@ -858,6 +871,16 @@ engine's answer, `text` its words where it is no JSON. A refusal is an answer
 too (status 200): `ok: false`, `error` in the engine's words. `state` comes
 with every tool that may change the part, and with a refusal that changed it.
 `stopped: true`: stopped by `stop`.
+
+#### `PUT /api/jobs/{id}/studio/files/{name}`
+
+A file for one of the tools to read: a STEP for `reverse_import_step`, sent as
+the request's body. It is put in the part's `input/studio/`, apart from its
+scans (a STEP among those is the CAD part the next run checks the scan against
+instead of modelling), and is gone once the tool has read it or the session is
+over. Answer: `{ ok, name, size }`, `name` (`studio/{name}`) being what to
+give the tool as its `path`. 415 for a file that is no STEP; 409 with code
+`ended` when this part is not open in Studio.
 
 #### `POST /api/jobs/{id}/studio/shape`
 

@@ -1525,6 +1525,24 @@ export function instructionMessage({ job, result, tree, instruction, maxSteps })
 /** The part as edited by hand in Banana Scan's own window, saved in the job's folder until it is measured and exported. */
 export const ENGINE_EDIT_FILE = 'engine-edit.bananascan'
 
+/** What was done in Studio, in the change's note, at most. */
+const NOTE_CHARS = 400
+/** The change's one line in the part's history and its version: what was done, shortened. */
+export function studioNote(did) {
+  const lines = (did ?? []).map(String).filter((l, i, all) => l && l !== all[i - 1])
+  if (!lines.length) return 'Edited in Studio'
+  let text = ''
+  for (const [i, l] of lines.entries()) {
+    const next = text ? `${text}; ${l}` : l
+    if (next.length > NOTE_CHARS) {
+      if (!text) return `Edited in Studio: ${l.slice(0, NOTE_CHARS)}…`
+      return `Edited in Studio: ${text}; and ${lines.length - i} more`
+    }
+    text = next
+  }
+  return `Edited in Studio: ${text}`
+}
+
 /** A change tried first (runEdit with request.preview): only numbers and features added by hand, which cost nothing. */
 export const previewable = (request) => Boolean(request?.edits?.length) && !request.instruction && !request.revert && !request.fromEngine
 
@@ -1534,9 +1552,9 @@ export async function runEdit(job, request, ctx) {
   const outDir = path.join(job.dir, 'out')
   const { base, project, asBuilt } = projectFiles(job.dir, job.name)
   const result = JSON.parse(fs.readFileSync(path.join(job.dir, 'result.json'), 'utf8'))
-  // Edited by hand in Banana Scan's own window (service.js /banana): the project as the person left it there.
+  // Edited by hand in Banana Scan's own window (service.js /banana) or in Studio (studio.js, request.studio: what was done there): the project as the person left it.
   const from = request.revert ? asBuilt : request.fromEngine ? path.join(job.dir, ENGINE_EDIT_FILE) : project
-  if (!fs.existsSync(from)) throw new Error(request.revert ? 'This part has not been changed: there is no earlier version to go back to.' : request.fromEngine ? 'The part as edited in Banana Scan was not saved: open it there again.' : 'This job has no Banana Scan project to change.')
+  if (!fs.existsSync(from)) throw new Error(request.revert ? 'This part has not been changed: there is no earlier version to go back to.' : request.fromEngine ? `The part as edited in ${request.studio ? 'Studio' : 'Banana Scan'} was not saved: open it there again.` : 'This job has no Banana Scan project to change.')
   // Warnings of the export are made again; the run's own stay.
   result.warnings = (result.warnings ?? []).filter((w) => !/^The STL/.test(w) && !/off by more than ±[\d.]+°: the part is not met/.test(w))
   const call = async (tool, args, { timeoutMs } = {}) => whole(await engine.call(tool, args, { signal, ...(timeoutMs ? { timeoutMs } : {}) }))
@@ -1617,8 +1635,8 @@ export async function runEdit(job, request, ctx) {
     if (fin.status !== 'met') log(`The model could not fully make the change: ${String(fin.summary ?? '').slice(0, 400)}`)
   } else if (request.fromEngine) {
     if (!fs.existsSync(asBuilt)) fs.copyFileSync(project, asBuilt)
-    changes = ['edited by hand in Banana Scan']
-    log('Opened the part as edited in Banana Scan')
+    changes = [request.studio ? studioNote(request.studio) : 'edited by hand in Banana Scan']
+    log(`Opened the part as edited in ${request.studio ? 'Studio' : 'Banana Scan'}`)
   } else {
     stage('edit', 30)
     // Planned against the tree as it stands now, not as last saved.

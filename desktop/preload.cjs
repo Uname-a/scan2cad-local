@@ -6,6 +6,7 @@ const { contextBridge, ipcRenderer } = require('electron')
 contextBridge.exposeInMainWorld('scan2cad', {
   desktop: true,
   openJobFolder: (id) => ipcRenderer.invoke('open-job-folder', String(id)),
+  openStudio: (id) => ipcRenderer.invoke('open-studio', String(id)),
   openInbox: () => ipcRenderer.invoke('open-inbox'),
   showEngine: () => ipcRenderer.invoke('show-engine'),
   hideEngine: () => ipcRenderer.invoke('hide-engine'),

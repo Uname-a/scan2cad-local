@@ -18,7 +18,8 @@ export const LOCALES_DIR = path.join(SERVER_DIR, 'public', 'locales')
 export function sources() {
   const pub = path.join(SERVER_DIR, 'public')
   // The window's parts are in folders of their own (app.js).
-  const js = ['.', 'app', 'tools', 'clean'].flatMap((dir) =>
+  // Studio's window (studio.html, studio/) is a page of its own, read where it is there.
+  const js = ['.', 'app', 'tools', 'clean', 'studio'].filter((dir) => fs.existsSync(path.join(pub, dir))).flatMap((dir) =>
     fs
       .readdirSync(path.join(pub, dir))
       .filter((f) => f.endsWith('.js') && f !== 'i18n.js')
@@ -27,7 +28,7 @@ export function sources() {
   // The scanner add-ons (src/capture): the core's words and each brand's own, wherever its files are.
   const capture = fs.readdirSync(path.join(SERVER_DIR, 'src', 'capture'), { recursive: true }).map(String).filter((f) => f.endsWith('.js')).map((f) => path.join(SERVER_DIR, 'src', 'capture', f))
   const more = [...['inspection.js', 'report.js', 'scancheck.js', 'sureness.js', 'points.js', 'cloud/cleanreport.js'].map((f) => path.join(SERVER_DIR, 'src', f)), ...capture, ...['main.cjs', 'updates.cjs'].map((f) => path.join(SERVER_DIR, '..', 'desktop', f))].filter((f) => fs.existsSync(f))
-  return { html: ['index.html', 'setup.html'].map((f) => path.join(pub, f)), js: [...js, ...more] }
+  return { html: ['index.html', 'setup.html', 'studio.html'].map((f) => path.join(pub, f)).filter((f) => fs.existsSync(f)), js: [...js, ...more] }
 }
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", apos: "'", nbsp: '\u00a0' }

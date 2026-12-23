@@ -1,0 +1,391 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// Studio's session on the server (studio.js, STUDIO.md W16): a finished part
+// kept open in a stand-in engine while its tools are called by hand — opened,
+// held against the engine's other users, its calls confined and in order, its
+// history undone and redone, its shape read, saved when its window goes quiet,
+// and kept as a change that says it was made in Studio.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { AUTOSAVE_FILE, didLine, QUIET_MS, Studio, toolChanges, toolList } from '../src/studio.js'
+import { ENGINE_EDIT_FILE, studioNote } from '../src/pipeline.js'
+
+const SOLID = { bodies: [{ closed: true, solids: 1 }] }
+const refusal = (code, message) => Object.assign(new Error(`${code}: ${message}`), { code })
+const code = (c) => (e) => e.code === c
+const tick = () => new Promise((r) => setTimeout(r, 5))
+
+const tool = (name, readOnlyHint, properties = {}, more = {}) => [name, { name, title: `${name} title`, description: `What ${name} does. And more.`, inputSchema: { type: 'object', properties }, annotations: { readOnlyHint }, ...more }]
+const TOOLS = new Map([
+  tool('session_reset', false, { discard: { type: 'boolean' } }),
+  tool('project_load', false, { path: { type: 'string', description: 'The file to read.' }, discard: { type: 'boolean' } }),
+  tool('bananascan_batch', false),
+  tool('project_save', false, { path: { type: 'string', description: 'a file path' } }),
+  tool('reverse_feature_list', true),
+  tool('reverse_feature_add', false, { feature: { type: 'object', properties: { kind: { type: 'string', enum: ['sketch', 'fillet'] } } } }, { title: 'Add a feature' }),
+  tool('reverse_export_step', false, { path: { type: 'string', description: 'Where to write the file: a file path' } }),
+  tool('history_undo', false),
+])
+
+/** A part "Part" (j1) and another (j2), an engine holding a list of features with a history, and Studio on them. */
+function rig({ status = 'done', busy = () => null, steps = {}, result = { tolerance: { T: 0.1 } }, answer = null, edit = null } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-studio-'))
+  const list = {}
+  for (const id of ['j1', 'j2']) {
+    fs.mkdirSync(path.join(root, id, 'out'), { recursive: true })
+    fs.writeFileSync(path.join(root, id, 'out', 'Part.bananascan'), 'x')
+    fs.writeFileSync(path.join(root, id, 'result.json'), JSON.stringify(result))
+    list[id] = { id, name: id === 'j1' ? 'Part' : 'Other', status, finished: 'f1' }
+  }
+  const dir = path.join(root, 'j1')
+  const calls = []
+  const saves = []
+  const e = { past: [], future: [] }
+  const engine = {
+    tools: TOOLS,
+    ensurePage: async () => calls.push(['ensurePage']),
+    call: async (name, args, { signal } = {}) => {
+      if (signal?.aborted) throw refusal('cancelled', 'Cancelled')
+      calls.push([name, args])
+      const own = await answer?.(name, args, { signal, e })
+      if (own !== undefined && own !== null) return own
+      if (name === 'project_load') Object.assign(e, { past: [], future: [] })
+      if (name === 'history_checkpoint') return { json: { checkpoint: `cp${e.past.length}`, top: e.past.at(-1) ?? null, steps: e.past.length } }
+      if (name === 'history_undo') {
+        if (!e.past.length) throw refusal('invalid_state', 'There is nothing to undo.')
+        e.future.push(e.past.pop())
+      }
+      if (name === 'history_redo') {
+        if (!e.future.length) throw refusal('invalid_state', 'There is nothing to redo.')
+        e.past.push(e.future.pop())
+      }
+      if (name === 'history_restore') {
+        const undone = e.past.splice(Number(args.checkpoint.slice(2)))
+        return { json: { undone } }
+      }
+      if (name === 'reverse_feature_add') {
+        const name = args.feature.name
+        Object.assign(e, { past: [...e.past, name], future: [] })
+        return { json: { feature: { id: 10 + e.past.length, name } }, text: '{}', images: [{ mime: 'image/png', data: 'AA' }] }
+      }
+      if (name === 'session_state') return { json: { history: { undo: e.past.at(-1) ? `Agent: ${e.past.at(-1)}` : null, redo: e.future.at(-1) ?? null }, elements: [{ id: 5, name: 'Plane 1' }], plugins: { reverse: { bodies: [{ id: 64, name: 'Solid 1', closed: true, visible: true }] } } } }
+      if (name === 'reverse_feature_list') return { json: { features: [{ id: 1, name: 'Plate', kind: 'extrude', status: 'ok' }, ...e.past.map((n, i) => ({ id: 11 + i, name: n, kind: 'fillet', status: n === 'Bad' ? 'failed' : 'ok', ...(n === 'Bad' ? { message: 'Too large.' } : {}) }))], rollback: { at: 1, of: 1 }, build: 'built' } }
+      if (name === 'reverse_parameter_list') return { json: { parameters: [{ id: 7, name: 'width', expression: '10' }] } }
+      if (name === 'reverse_body_compare') return { json: { within: 980, read: 1000, rms: 0.04 } }
+      if (name === 'project_save') {
+        saves.push(path.basename(args.path))
+        fs.writeFileSync(args.path, `saved ${e.past.join(',')}`)
+      }
+      if (name === 'reverse_export_stl' || name === 'reverse_export_step') fs.writeFileSync(args.path, 'part')
+      return { json: {}, text: '{}', images: [] }
+    },
+  }
+  let freed = 0
+  const edits = []
+  const jobs = {
+    get: (id) => list[id] ?? null,
+    dirOf: (id) => path.join(root, id),
+    engineFree: () => freed++,
+    edit: (id, request) => {
+      if (edit) edit()
+      edits.push([id, request])
+      list[id].status = 'queued'
+      return list[id]
+    },
+  }
+  const clock = { t: 1e9 }
+  const told = []
+  const studio = new Studio({
+    engine,
+    jobs,
+    busy,
+    stopLive: async () => calls.push(['live.stop']),
+    tell: (m) => told.push(m),
+    now: () => clock.t,
+    steps: {
+      waitForBodies: async () => SOLID,
+      measure: async ({ dir: d }) => (fs.writeFileSync(path.join(d, 'live-scan.bin'), 's'), fs.writeFileSync(path.join(d, 'live-reference.bin'), 'r'), { measured: 5 }),
+      readFaces: async ({ file }) => (fs.writeFileSync(file, 'faces'), { faces: 6 }),
+      ...steps,
+    },
+  })
+  return { studio, calls, saves, dir, list, edits, told, clock, e, freed: () => freed, names: () => calls.map((c) => c[0]) }
+}
+const add = (name) => ({ feature: { kind: 'fillet', name } })
+
+test('a part is opened in order, held while open, and its state read', async () => {
+  const { studio, names, told, freed } = rig()
+  assert.equal(studio.state(), null)
+  assert.deepEqual(studio.view('j1'), { open: false, opening: false, running: null, state: null, autosave: false, canOpen: true, why: null })
+  const opening = studio.open('j1')
+  assert.equal(studio.state().job, 'j1', 'the engine is held from the start')
+  assert.equal(studio.view('j1').opening, true)
+  const { state, T, tools } = await opening
+  assert.deepEqual(names().slice(0, 5), ['live.stop', 'ensurePage', 'session_reset', 'project_load', 'history_checkpoint'])
+  assert.deepEqual([T, tools], [0.1, 5])
+  assert.deepEqual([state.job, state.seq, state.changed, state.canUndo, state.canRedo, state.did], ['j1', 0, false, false, false, []])
+  assert.deepEqual(state.features, [{ id: 1, name: 'Plate', kind: 'extrude', status: 'ok', suppressed: false, rolledBack: false }])
+  assert.deepEqual(state.fit, { withinT: 98, rms: 0.04 })
+  assert.deepEqual(state.before, state.fit)
+  assert.equal(state.elements[0].name, 'Plane 1')
+  assert.equal(state.bodies[0].solid, true)
+  assert.equal(state.tree.parameters[0].name, 'width')
+  assert.deepEqual(told, [{ job: 'j1', open: true }])
+  assert.equal(freed(), 0)
+  // Opened again: the same session.
+  assert.equal((await studio.open('j1')).state.seq, 0)
+  assert.equal(names().filter((n) => n === 'project_load').length, 1)
+  // Another part, meanwhile, is refused, and says which is open.
+  await assert.rejects(studio.open('j2'), (e) => e.code === 'busy' && /^Part is open in Studio/.test(e.message))
+  assert.match(studio.view('j2').why, /^Part is open in Studio/)
+  await assert.rejects(studio.call('j2', 'reverse_feature_list'), code('ended'))
+  await studio.close()
+})
+
+test('refused while the engine is wanted elsewhere, or for a part that cannot be opened', async () => {
+  const busy = rig({ busy: () => 'A part is being built: open this one in Studio when it has finished.' })
+  await assert.rejects(busy.studio.open('j1'), (e) => e.code === 'busy' && /being built/.test(e.message))
+  assert.deepEqual([busy.studio.view('j1').canOpen, busy.studio.state()], [false, null])
+  await assert.rejects(rig({ status: 'running' }).studio.open('j1'), code('busy'))
+  await assert.rejects(rig({ status: 'draft' }).studio.open('j1'), code('gone'))
+  await assert.rejects(rig({ result: {} }).studio.open('j1'), code('gone'))
+  await assert.rejects(rig().studio.open('nope'), code('gone'))
+  await assert.rejects(rig().studio.open('j1', { from: 'autosave' }), code('gone'))
+  const none = rig()
+  fs.rmSync(path.join(none.dir, 'out', 'Part.bananascan'))
+  await assert.rejects(none.studio.open('j1'), /no Banana Scan project/)
+  // An opening that fails lets the engine go.
+  const fails = rig({ answer: (n) => { if (n === 'project_load') throw refusal('failed', 'not a project') } })
+  await assert.rejects(fails.studio.open('j1'), /not a project/)
+  assert.deepEqual([fails.studio.state(), fails.freed(), fails.told.at(-1).open], [null, 1, false])
+})
+
+test('a call: confined to the job, its answer and the state after it, a refusal in the engine’s words', async () => {
+  const { studio, calls, dir } = rig({ answer: (n, a) => { if (a?.feature?.name === 'No') throw refusal('invalid_input', 'There is no such edge.') } })
+  await studio.open('j1')
+  const n = calls.length
+  for (const [tool, args, why] of [['project_load', { path: 'x' }, /cannot be used/], ['bananascan_batch', {}, /one at a time/], ['reverse_export_step', { path: path.join(dir, 'out', 'Part.step') }, /outside it/], ['reverse_export_step', { path: '../job.json' }, /outside it/], ['nope', {}, /no tool/], [undefined, {}, /Name the tool/]]) {
+    const r = await studio.call('j1', tool, args)
+    assert.equal(r.ok, false)
+    assert.match(r.error, why)
+  }
+  assert.equal(calls.length, n, 'none reached the engine')
+  const read = await studio.call('j1', 'reverse_feature_list', {})
+  assert.deepEqual([read.ok, read.json.features.length, read.state], [true, 1, undefined])
+  const r = await studio.call('j1', 'reverse_feature_add', add('Round 3'))
+  assert.deepEqual([r.ok, r.json.feature.name, r.text, r.images.length, r.error], [true, 'Round 3', '', 1, null])
+  assert.deepEqual([r.state.seq, r.state.changed, r.state.canUndo, r.state.undo, r.state.did], [1, true, true, 'Round 3', ['Add a feature: Round 3']])
+  const no = await studio.call('j1', 'reverse_feature_add', add('No'))
+  assert.deepEqual([no.ok, no.error, no.state], [false, 'There is no such edge.', undefined])
+  await studio.call('j1', 'reverse_export_step', { path: 'mine.step' })
+  assert.equal(calls.findLast((c) => c[0] === 'reverse_export_step')[1].path, path.join(dir, 'input', 'mine.step'))
+  await studio.close()
+})
+
+test('calls run one at a time, in order', async () => {
+  let running = 0
+  let most = 0
+  const order = []
+  const { studio } = rig({ answer: async (n, a) => {
+    most = Math.max(most, ++running)
+    await tick()
+    running--
+    if (n === 'reverse_feature_add') order.push(a.feature.name)
+  } })
+  await studio.open('j1')
+  const all = await Promise.all(['A', 'B', 'C'].map((x) => studio.call('j1', 'reverse_feature_add', add(x))))
+  assert.deepEqual([order, most, all.map((r) => r.state.seq)], [['A', 'B', 'C'], 1, [1, 2, 3]])
+  await studio.close()
+})
+
+test('undo, redo and reset, what was done following them', async () => {
+  const { studio, names } = rig()
+  await studio.open('j1')
+  await assert.rejects(studio.undo('j1'), (e) => e.code === 'refused' && e.message === 'There is nothing to undo.')
+  await studio.call('j1', 'reverse_feature_add', add('A'))
+  await studio.call('j1', 'reverse_feature_add', add('B'))
+  let { state } = await studio.undo('j1')
+  assert.deepEqual([state.did, state.canRedo, state.seq], [['Add a feature: A'], true, 3])
+  ;({ state } = await studio.redo('j1'))
+  assert.deepEqual([state.did, state.canRedo], [['Add a feature: A', 'Add a feature: B'], false])
+  // Called as a tool, the engine's undo is followed too.
+  assert.deepEqual((await studio.call('j1', 'history_undo')).state.did, ['Add a feature: A'])
+  ;({ state } = await studio.reset('j1'))
+  assert.deepEqual([state.did, state.changed, state.features.length], [[], false, 1])
+  assert.equal(names().filter((n) => n === 'project_load').length, 1, 'by the history, not opened again')
+  await studio.close()
+  // A mark the history no longer reaches: the part opened afresh.
+  const gone = rig({ answer: (n) => { if (n === 'history_restore') throw refusal('invalid_state', 'gone') } })
+  await gone.studio.open('j1')
+  await gone.studio.call('j1', 'reverse_feature_add', add('A'))
+  ;({ state } = await gone.studio.reset('j1'))
+  assert.deepEqual([state.changed, state.canUndo, gone.names().filter((n) => n === 'project_load').length], [false, false, 2])
+  assert.ok(state.seq > 1)
+  await gone.studio.close()
+})
+
+test('the part’s shape: its files, faces, colours and fit; the latest two kept; nothing changed, not made again', async () => {
+  let solid = true
+  const { studio, dir, saves, names } = rig({ steps: { waitForBodies: async () => { if (!solid) throw Object.assign(new Error('none'), { code: 'no_solid' }); return SOLID } } })
+  await studio.open('j1')
+  const first = await studio.shape('j1')
+  assert.deepEqual(first, { seq: 1, solid: true, faces: true, colours: true, fit: { withinT: 98, rms: 0.04 }, before: { withinT: 98, rms: 0.04 }, failed: [] })
+  assert.ok(['stl', 'faces', 'scan', 'reference'].every((w) => studio.file('j1', 1, w)))
+  assert.deepEqual([studio.file('j1', 1, 'x'), studio.file('j2', 1, 'stl'), studio.file('j1', 9, 'stl')], [null, null, null])
+  assert.equal((await studio.shape('j1')).seq, 1)
+  assert.equal(names().filter((n) => n === 'reverse_export_stl').length, 1)
+  await studio.work
+  assert.deepEqual(saves, [], 'nothing changed, nothing to pick up')
+  await studio.call('j1', 'reverse_feature_add', add('Bad'))
+  const second = await studio.shape('j1')
+  assert.deepEqual([second.seq, second.failed], [2, [{ id: 11, name: 'Bad', message: 'Too large.' }]])
+  await studio.work
+  assert.ok(fs.existsSync(path.join(dir, AUTOSAVE_FILE)), 'the session saved after a changed shape')
+  await studio.call('j1', 'reverse_feature_add', add('C'))
+  await studio.shape('j1')
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'studio')).sort(), ['2', '3'])
+  solid = false
+  await studio.call('j1', 'reverse_feature_add', add('D'))
+  const none = await studio.shape('j1')
+  assert.deepEqual([none.seq, none.solid, none.faces, none.fit, studio.file('j1', 4, 'stl')], [4, false, false, null, null])
+  // No solid: the part is not updated, and the session goes on.
+  await assert.rejects(studio.keep('j1'), code('no_solid'))
+  assert.equal(studio.state().job, 'j1')
+  await studio.discard('j1')
+  assert.deepEqual([fs.existsSync(path.join(dir, 'studio')), fs.existsSync(path.join(dir, AUTOSAVE_FILE))], [false, false])
+})
+
+test('update the part: saved where a change by hand is taken from, queued as one, and the session over', async () => {
+  const { studio, dir, edits, freed, told } = rig()
+  await studio.open('j1')
+  await assert.rejects(studio.keep('j1'), code('unchanged'))
+  await studio.call('j1', 'reverse_feature_add', add('Round 3'))
+  await studio.shape('j1')
+  const job = await studio.keep('j1')
+  assert.equal(job.id, 'j1')
+  assert.equal(fs.readFileSync(path.join(dir, ENGINE_EDIT_FILE), 'utf8'), 'saved Round 3')
+  assert.deepEqual(edits, [['j1', { fromEngine: true, studio: ['Add a feature: Round 3'] }]])
+  assert.deepEqual([studio.state(), freed(), told.at(-1)], [null, 1, { job: 'j1', open: false }])
+  assert.ok(!fs.existsSync(path.join(dir, AUTOSAVE_FILE)) && !fs.existsSync(path.join(dir, 'studio')))
+  await assert.rejects(studio.call('j1', 'reverse_feature_list'), code('ended'))
+  // A change that cannot be queued leaves the session as it is.
+  const no = rig({ edit: () => { throw new Error('Only a finished part can be changed.') } })
+  await no.studio.open('j1')
+  await no.studio.call('j1', 'reverse_feature_add', add('A'))
+  await assert.rejects(no.studio.keep('j1'), /Only a finished part/)
+  assert.deepEqual([no.studio.state().job, no.freed()], ['j1', 0])
+  await no.studio.close()
+})
+
+test('the change’s note: what was done, shortened', () => {
+  assert.equal(studioNote([]), 'Edited in Studio')
+  assert.equal(studioNote(['Add a feature: Round 3', 'Undo', 'Undo']), 'Edited in Studio: Add a feature: Round 3; Undo')
+  const long = studioNote(Array.from({ length: 60 }, (_, i) => `Add a feature: Round ${i}`))
+  assert.ok(long.length < 450)
+  assert.match(long, /; and \d+ more$/)
+})
+
+test('a window gone quiet: its session saved, the engine let go, and picked up again', async () => {
+  const { studio, dir, clock, freed, list, e } = rig()
+  await studio.open('j1')
+  await studio.call('j1', 'reverse_feature_add', add('A'))
+  clock.t += QUIET_MS - 1000
+  assert.deepEqual(studio.beat('j1'), { ok: true })
+  clock.t += QUIET_MS - 1000
+  assert.equal(await studio.lookQuiet(), false, 'heard from since')
+  clock.t += 1000
+  assert.equal(await studio.lookQuiet(), true)
+  assert.deepEqual([studio.state(), freed()], [null, 1])
+  assert.equal(fs.readFileSync(path.join(dir, AUTOSAVE_FILE), 'utf8'), 'saved A')
+  assert.throws(() => studio.beat('j1'), code('ended'))
+  assert.equal(studio.view('j1').autosave, true)
+  const { state } = await studio.open('j1', { from: 'autosave' })
+  assert.deepEqual([state.changed, state.did, e.past], [true, ['Add a feature: A'], []])
+  assert.equal(studio.view('j1').autosave, false, 'open: nothing to offer')
+  // Left again with nothing more done, it is still there.
+  clock.t += QUIET_MS
+  await studio.lookQuiet()
+  assert.equal(studio.view('j1').autosave, true)
+  // The part changed otherwise since: the saved session is of another part.
+  list.j1.finished = 'f2'
+  assert.equal(studio.view('j1').autosave, false)
+  await assert.rejects(studio.open('j1', { from: 'autosave' }), code('gone'))
+  // Nothing done: nothing saved.
+  const idle = rig()
+  await idle.studio.open('j1')
+  idle.clock.t += QUIET_MS
+  assert.equal(await idle.studio.lookQuiet(), true)
+  assert.deepEqual([idle.saves, idle.studio.state()], [[], null])
+})
+
+test('a long call is no quiet window; stopped, it says so and the session goes on', async () => {
+  let started
+  const begun = new Promise((r) => (started = r))
+  const { studio, clock } = rig({ answer: (n, a, { signal }) => (a?.feature?.name === 'Long' ? new Promise((_, no) => (started(), signal.addEventListener('abort', () => no(refusal('cancelled', 'Cancelled'))))) : undefined) })
+  await studio.open('j1')
+  const long = studio.call('j1', 'reverse_feature_add', add('Long'))
+  const waiting = studio.undo('j1')
+  await begun
+  assert.equal(studio.view('j1').running, 'reverse_feature_add')
+  clock.t += 2 * QUIET_MS
+  assert.equal(await studio.lookQuiet(), false)
+  assert.deepEqual(studio.stop('j1'), { ok: true, stopped: 2 })
+  await assert.rejects(waiting, code('stopped'))
+  const r = await long
+  assert.deepEqual([r.ok, r.stopped, r.state.job], [false, true, 'j1'])
+  assert.equal((await studio.call('j1', 'reverse_feature_add', add('B'))).ok, true)
+  await studio.close()
+})
+
+test('discarded while a call runs: it ends, and the engine is let go only then', async () => {
+  let settle
+  const { studio, freed } = rig({ answer: (n, a) => (a?.feature?.name === 'Long' ? new Promise((_, no) => (settle = () => no(refusal('cancelled', 'Cancelled')))) : undefined) })
+  await studio.open('j1')
+  const long = studio.call('j1', 'reverse_feature_add', add('Long')).catch((e) => e)
+  await tick()
+  const over = studio.discard('j1')
+  await tick()
+  assert.deepEqual([freed(), studio.state()?.job], [0, 'j1'], 'still settling')
+  await assert.rejects(studio.shape('j1'), code('ended'))
+  settle()
+  assert.deepEqual(await over, { ok: true })
+  assert.equal((await long).code, 'ended')
+  assert.deepEqual([freed(), studio.state()], [1, null])
+})
+
+test('the engine’s page lost: the session ends, and says whether it can be picked up', async () => {
+  let lost = false
+  const { studio, freed } = rig({ answer: () => { if (lost) throw refusal('page_lost', 'lost') } })
+  await studio.open('j1')
+  await studio.call('j1', 'reverse_feature_add', add('A'))
+  await studio.shape('j1')
+  await studio.work
+  lost = true
+  await assert.rejects(studio.call('j1', 'reverse_feature_add', add('B')), (e) => e.code === 'ended' && /picked up/.test(e.message))
+  assert.deepEqual([studio.state(), freed(), studio.view('j1').autosave], [null, 1, true])
+  lost = false
+  await studio.open('j1')
+  lost = true
+  await assert.rejects(studio.undo('j1'), code('ended'))
+  assert.equal(studio.state(), null)
+})
+
+test('the engine’s tools as the window lists them', () => {
+  const { tools, kinds } = toolList(TOOLS)
+  assert.deepEqual(tools.map((t) => [t.name, t.group, t.changes]), [
+    ['project_save', 'project', false],
+    ['reverse_feature_list', 'reverse.feature', false],
+    ['reverse_feature_add', 'reverse.feature', true],
+    ['reverse_export_step', 'reverse.export', false],
+    ['history_undo', 'history', true],
+  ])
+  assert.deepEqual(kinds, ['sketch', 'fillet'])
+  // An engine that says nothing of its tools: by their names; when unsure, it may change the part.
+  assert.deepEqual(['scan_qa', 'reverse_body_check', 'reverse_feature_add', 'new_thing'].map((name) => toolChanges({ name })), [false, false, true, true])
+  assert.equal(toolList(new Map([['a_b', { name: 'a_b', description: 'Does it. Well.' }]])).tools[0].title, 'Does it.')
+  const s = { features: [{ id: 3, name: 'Lug pad' }], parameters: [{ id: 1, name: 'width' }] }
+  assert.equal(didLine({ title: 'Suppress features' }, { features: [3, 'Hole 1'] }, {}, s), 'Suppress features: Lug pad, Hole 1')
+  assert.equal(didLine({ title: 'Set a parameter' }, { parameter: 1, expression: '12 mm' }, {}, s), 'Set a parameter: width = 12 mm')
+})

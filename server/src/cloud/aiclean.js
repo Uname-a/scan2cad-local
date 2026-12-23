@@ -57,7 +57,9 @@ const MESH_SCHEMA = {
   simplify: 'ratio or tolerance (mm) or triangles',
   islands: 'size (mm) — small pieces of the mesh',
   repair: 'Mesh Doctor\'s repair',
-  cut: 'plane: XY | YZ | XZ, offset, keep: plus | minus, cap',
+  cut: 'plane: XY | YZ | XZ, offset, keep: plus | minus, cap; or point, normal (the side the normal points to stays), cap',
+  delete: 'selection (as for the points, but never scan or item), fill (true: the holes it leaves are closed), patch: tangent | curved | flat — the triangles selected taken away',
+  keep: 'selection (as for the points, but never scan or item) — all but the triangles selected taken away',
   mirror: 'plane, offset, mode: whole | symmetric, keep',
   flip: '— every triangle turned over',
 }

@@ -65,7 +65,7 @@ export function reportOf(state, { name = 'scan', capture = null } = {}) {
     ...meshSteps.filter((s) => s.enabled && s.op === 'simplify' && s.did?.deviation?.max > SPEC).map((s) => ({ what: 'simplify', max: s.did.deviation.max })),
     ...(c?.shaped?.deviation?.max > SPEC ? [{ what: 'size', max: c.shaped.deviation.max }] : []),
   ]
-  const filledHoles = meshSteps.filter((s) => s.enabled && s.op === 'fillHoles').reduce((n, s) => n + (Number(s.did?.filled) || 0), 0)
+  const filledHoles = meshSteps.filter((s) => s.enabled && (s.op === 'fillHoles' || s.op === 'delete')).reduce((n, s) => n + (Number(s.did?.filled) || 0), 0)
   const kinds = {}
   for (const h of c?.holes?.list ?? []) if (!h.fill) kinds[h.kind ?? 'unknown'] = (kinds[h.kind ?? 'unknown'] ?? 0) + 1
   return {

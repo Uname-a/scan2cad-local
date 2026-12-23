@@ -32,6 +32,7 @@ export function initChoices(shared) {
   $('#again-provider').onchange = () => (againModel(), againCost())
   $('#again-model').oninput = () => againCost()
   $('#cmp-other').onchange = () => showCompare().catch(fail)
+  $('#cmp-live').onclick = () => compareLive().catch(fail)
   $('#p-names').oninput = namesExample
   // Where the cost of the model in the form comes from, and its price where none says it (PLAN COST-1, COST-4).
   $('#s-provider').addEventListener('change', () => costSource())
@@ -278,6 +279,18 @@ async function showCompare() {
   const c = await app.api(`/api/jobs/${job.id}/compare/${other}`)
   $('#cmp-table').innerHTML = compareTable(c, [t('This run'), t('The other')])
   $('#cmp-note').textContent = c.sameT ? t('The better of the two is marked at each row.') : t('The two were held to different tolerances: their scores are not compared.')
+}
+
+/** The two runs in two live views (app/twoviews.js), its code fetched when first asked for. */
+async function compareLive() {
+  const job = app.detail()?.job
+  const other = $('#cmp-other').value
+  if (!job || !other) return
+  const { openTwo } = await import('./app/twoviews.js')
+  await openTwo([
+    { job: job.id, n: 'now', title: t('This run') },
+    { job: other, n: 'now', title: t('The other') },
+  ])
 }
 
 /** Two runs' figures side by side (server compare.js), the better marked at each row: the table's inside. heads: what each is called. */

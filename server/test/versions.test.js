@@ -8,7 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { JobStore, cleanJobs } from '../src/jobs.js'
 import { RUN_FILES } from '../src/pipeline.js'
-import { MAX_VERSIONS, howMade, keepVersion, listVersions, restoreVersion, stateOf, versionFacts, versionFile } from '../src/versions.js'
+import { MAX_VERSIONS, howMade, keepVersion, listVersions, restoreVersion, stateOf, versionFacts, versionFile, versionSide } from '../src/versions.js'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-versions-'))
 process.env.SCANLOCAL_DATA_DIR = path.join(tmp, 'svc')
@@ -207,4 +207,38 @@ test('the service: the list, a picture and a STEP, side by side, back — and wh
   assert.equal((await fetch(`${at}/9/back`, { method: 'POST' })).status, 400)
   assert.equal((await fetch(`${at}/1/back`, { method: 'POST' })).status, 200)
   assert.equal(step(dir), 'p.step of state 1')
+})
+
+test('what the two live views draw of a version: its facts, its STL and the readings on it, each of its own state', async () => {
+  const base = svc.url.replace(/\/$/, '')
+  const job = svc.jobs.create({ name: 'p.stl' })
+  const dir = svc.jobs.dirOf(job.id)
+  const at = `${base}/api/jobs/${job.id}/versions`
+  // One reading, as the engine writes them: on the part, 0.25 mm outside the scan.
+  const head = Buffer.from('ply\nformat binary_little_endian 1.0\nelement vertex 1\nproperty float x\nproperty float y\nproperty float z\nproperty float deviation\nproperty uchar measured\nend_header\n')
+  const body = Buffer.alloc(17)
+  ;[1, 2, 3, 0.25].forEach((v, i) => body.writeFloatLE(v, 4 * i))
+  body[16] = 1
+  const state = (k, more) => {
+    const j = build(dir, k, { extra: { 'out/p.stl': `stl ${k}`, 'out/p_inches.stl': 'inches', 'deviation-reference.ply': Buffer.concat([head, body]) } })
+    const file = path.join(dir, 'result.json')
+    fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), stl: { file: 'p.stl' }, scanPrint: 'print', ...more }))
+    Object.assign(svc.jobs.get(job.id), j, { id: job.id })
+  }
+  state(1, { deviationMap: { reference: { file: 'deviation-reference.ply' } } })
+  keepVersion(dir, svc.jobs.get(job.id), { runFiles: RUN_FILES, free })
+  state(2, { exportFrame: 'scan', deviationMap: null })
+  const one = await (await fetch(`${at}/1/side`)).json()
+  assert.deepEqual([one.job, one.n, one.withinT, one.T, one.scan, one.readings, one.toRun, one.frame.translation[0]], [job.id, 1, 90.1, 0.1, 'print', true, null, 1])
+  const now = await (await fetch(`${at}/now/side`)).json()
+  assert.deepEqual([now.n, now.readings, now.toRun[3]], ['now', false, 2])
+  assert.equal(await (await fetch(`${at}/1/stl`)).text(), 'stl 1')
+  assert.equal(await (await fetch(`${at}/now/stl`)).text(), 'stl 2')
+  // Positive where the scan stands outside, as the 3D view has them.
+  assert.deepEqual([...new Float32Array(await (await fetch(`${at}/1/reference`)).arrayBuffer())], [1, 2, 3, -0.25])
+  for (const bad of ['now/reference', '9/side', '9/stl', 'compare/side']) assert.equal((await fetch(`${at}/${bad}`)).status, 404, bad)
+  // A record that names a file elsewhere: only one in the version's own folder is given.
+  state(3, { stl: { file: '../job.json' } })
+  assert.equal(versionSide(dir, job, 'now').files.stl, null)
+  assert.equal((await fetch(`${at}/now/side`)).status, 404)
 })

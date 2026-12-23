@@ -1442,6 +1442,7 @@
     <label>Compare with <select id="cmp-other"></select></label>
     <table class="cmp" id="cmp-table"></table>
     <p id="cmp-note" class="dim small"></p>
+    <p class="eng"><button type="button" id="cmp-live">Show both in 3D…</button></p>
   </form>
 </dialog>
 
@@ -1452,9 +1453,23 @@
     <div id="ver-compare" hidden>
       <div id="ver-pics" class="ver-pics"></div>
       <table class="cmp" id="ver-table"></table>
+      <p class="eng"><button type="button" id="ver-live">Show both in 3D…</button></p>
     </div>
     <ol id="ver-list" class="ver-list"></ol>
   </form>
+</dialog>
+
+<!-- Two versions of a part, or two runs, in two live views that turn as one (STUDIO.md W57; app/twoviews.js). -->
+<dialog id="tv-dlg" class="ml-dlg tv-dlg" aria-labelledby="tv-title">
+  <header class="row"><h2 id="tv-title">Two parts in 3D</h2>
+    <span class="seg" role="group" aria-label="How the two are laid out"><button type="button" data-tv-mode="beside" aria-pressed="true" title="One beside the other: turn either and both turn">Side by side</button><button type="button" data-tv-mode="over" aria-pressed="false" title="One over the other in one view: drag the line between them">One over the other</button></span>
+    <span class="seg" id="tv-look" role="group" aria-label="What the colours say"><button type="button" data-tv-look="deviation" aria-pressed="true" title="Both coloured by their distance from the scan, on one scale">Deviation</button><button type="button" data-tv-look="plain" aria-pressed="false" title="Each part in a colour of its own">Plain</button></span>
+    <button type="button" id="tv-fit" class="small ghost" style="margin-left: auto">Fit</button><form method="dialog"><button value="close" class="ghost icon" aria-label="Close">✕</button></form></header>
+  <div id="tv-view" class="tv-view"><div id="tv-tag-a" class="tv-tag a"></div><div id="tv-tag-b" class="tv-tag b"></div>
+    <div id="tv-line" class="tv-line" role="slider" tabindex="0" aria-label="The line between the two parts" aria-valuemin="0" aria-valuemax="100"></div>
+    <p id="tv-say" class="tv-say" role="status"></p></div>
+  <footer class="tv-foot small"><p id="tv-note" class="warn-line" hidden></p>
+    <div id="tv-scale" class="legend" hidden><div class="legend-scale"><div id="tv-bar" class="legend-bar"></div><div id="tv-ticks" class="legend-ticks"></div><div class="legend-ends small dim"><span>scan inside the part: part too big</span><span>scan outside the part: part too small</span></div></div></div></footer>
 </dialog>
 
 <!-- A finished part sliced and sent to a printer (ROADMAP D7; printers.js). -->

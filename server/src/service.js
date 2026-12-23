@@ -58,7 +58,7 @@ import { RUNTIMES, PROVIDER_RUNTIME, IDLE_UNLOAD_MIN, localOverview, prepareLoca
 import { checkZipSize, streamZip, zipFiles } from './zip.js'
 import { exportSettings, importSettings, MAX_BYTES as SETTINGS_FILE_MAX } from './settingsio.js'
 import { partsCsv, partsOf, stepsOf } from './partsout.js'
-import { versionFacts, versionFile } from './versions.js'
+import { versionFacts, versionFile, versionSide } from './versions.js'
 import { costSource, estimatePart, monthSpend, priceOf } from './cost.js'
 import { jobDetails } from './presets.js'
 import { compareRuns, runFacts } from './compare.js'
@@ -1474,8 +1474,9 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         return send(res, 400, { error: err.message })
       }
     }
-    // A part's versions (versions.js): the list, back to one, two side by side, a version's picture or STEP.
-    mm = p.match(/^\/api\/jobs\/([\w-]+)\/versions(?:\/(now|\d{1,6}|compare)(?:\/(back|picture|step))?)?$/)
+    // A part's versions (versions.js): the list, back to one, two side by side, a version's picture or STEP, and what the
+    // two live views draw of it (its facts, its STL, the readings on it).
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/versions(?:\/(now|\d{1,6}|compare)(?:\/(back|picture|step|side|stl|reference))?)?$/)
     if (mm) {
       const j = jobs.get(mm[1])
       if (!j) return send(res, 404, { error: 'No such job' })
@@ -1496,6 +1497,17 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         } catch (err) {
           return send(res, 400, { error: err.message })
         }
+      }
+      if (n !== null && ['side', 'stl', 'reference'].includes(mm[3]) && m === 'GET') {
+        const side = versionSide(dir, j, n)
+        if (!side) return send(res, 404, { error: 'This version is not kept any more.' })
+        if (mm[3] === 'side') return side.files.stl ? send(res, 200, side.facts) : send(res, 404, { error: 'This version has no STL file to show.' })
+        const file = side.files[mm[3]]
+        if (!file) return send(res, 404, { error: 'Not there.' })
+        const packed = mm[3] === 'reference' ? packReadings(readDeviationPly(file), { max: 600000, flip: true }) : null
+        const body = packed ? Buffer.from(packed.buffer) : fs.readFileSync(file)
+        res.writeHead(200, { 'Content-Type': packed ? 'application/octet-stream' : 'model/stl', 'Content-Length': body.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
+        return res.end(body)
       }
       if (n !== null && (mm[3] === 'picture' || mm[3] === 'step') && m === 'GET') {
         const file = versionFile(dir, n, mm[3])

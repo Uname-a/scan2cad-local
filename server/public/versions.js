@@ -19,6 +19,7 @@ export function initVersions(given) {
   $('#d-versions').onclick = () => open().catch(fail)
   $('#ver-list').onclick = onList
   $('#ver-list').onchange = onPick
+  $('#ver-live').onclick = () => openLive().catch(fail)
 }
 
 /** The ⋯ menu's item, for a part with a version to go back to. */
@@ -99,6 +100,20 @@ export async function backTo(id, n) {
   app.select(id)
 }
 
+/** The two picked, the older first. */
+const inAge = () => {
+  const age = (x) => (x === 'now' ? Infinity : Number(x))
+  return [...picked].sort((x, y) => age(x) - age(y))
+}
+
+/** The two picked in two live views (app/twoviews.js), its code fetched when first asked for. */
+async function openLive() {
+  if (picked.length < 2) return
+  const sides = inAge().map((n) => ({ job: list.id, n, title: nameOf(n) }))
+  const { openTwo } = await import('./app/twoviews.js')
+  await openTwo(sides)
+}
+
 /** Two picked: side by side. A third picked takes the place of the first. */
 async function onPick(e) {
   const n = e.target.dataset.pick
@@ -108,8 +123,7 @@ async function onPick(e) {
   if (picked.length < 2) return ($('#ver-compare').hidden = true)
   try {
     // The older on the left, now on the right.
-    const age = (x) => (x === 'now' ? Infinity : Number(x))
-    const [a, b] = [...picked].sort((x, y) => age(x) - age(y))
+    const [a, b] = inAge()
     const c = await app.api(`/api/jobs/${list.id}/versions/compare?a=${a}&b=${b}`)
     const pic = (x) => `<figure><img src="/api/jobs/${list.id}/versions/${x}/picture" alt="${esc(nameOf(x))}"><figcaption class="small">${esc(nameOf(x))}</figcaption></figure>`
     $('#ver-pics').innerHTML = pic(a) + pic(b)

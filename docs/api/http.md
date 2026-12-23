@@ -908,6 +908,9 @@ A part keeps its earlier versions as it is changed (`versions.js`).
 | `POST /api/jobs/{id}/versions/{n}/back` | Back to version `{n}`. Answer: the job's summary. Refused with 409 and code `busy` while the part is open in [Studio](#studio-a-part-worked-on-by-hand-studio). |
 | `GET /api/jobs/{id}/versions/{n}/picture` | Its picture (PNG). `{n}` may be `now`. |
 | `GET /api/jobs/{id}/versions/{n}/step` | Its STEP, as `<name>_v<n>.step`. |
+| `GET /api/jobs/{id}/versions/{n}/side` | What the two live views need to know of it: `job`, `n`, `name`, `finished`, `withinT`, `T`, `scan` (which scan it was built on, or `null`), `frame` (where that scan lies in its axes), `toRun` (the 4×4, by rows, that brings its STL to its axes, or `null`) and `readings` (whether the readings on the part are kept). `{n}` may be `now`. |
+| `GET /api/jobs/{id}/versions/{n}/stl` | Its STL as exported. |
+| `GET /api/jobs/{id}/versions/{n}/reference` | The readings on it: float32 `x, y, z, d` each, as `…/deviation/reference` gives them. |
 
 ## Your own AI agent
 

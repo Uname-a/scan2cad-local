@@ -16,6 +16,7 @@ import { copyFileAtomic, writeFileAtomic } from './atomic.js'
 import { runFacts } from './compare.js'
 import { checkRoom } from './disk.js'
 import { MARK_POINTS, SCAN_POINTS_NOTE } from './marks.js'
+import { toRunMatrix } from './scanframe.js'
 
 export const VERSIONS = 'versions'
 /** The most versions a part keeps: past it the oldest goes, but the first, the part as built. */
@@ -174,6 +175,27 @@ export function versionFile(dir, n, what) {
   }
   const found = what === 'picture' ? names.find((f) => /_model\.png$/i.test(f)) : names.filter((f) => /\.(step|stp)$/i.test(f)).sort((a, b) => /_whole\./i.test(a) - /_whole\./i.test(b) || (a < b ? -1 : 1))[0]
   return found ? path.join(out, found) : null
+}
+
+/**
+ * What the two live views show of a version (public/twoparts.js; STUDIO.md W57), or null where it is not kept: its fit,
+ * the scan it was built on and where that scan lies in its axes, and its files: stl, reference (the readings on the part,
+ * if they are kept), each a full path. toRun: the 4×4 its STL is placed by, where that is in the scanner's coordinates.
+ */
+export function versionSide(dir, job, n) {
+  const home = n === 'now' ? dir : path.join(versionsDir(dir), String(n))
+  const result = n === 'now' || listVersions(dir).some((v) => v.n === n) ? readJson(path.join(home, 'result.json')) : null
+  if (!result) return null
+  const there = (f) => (f && fs.existsSync(f) ? f : null)
+  // The names are of the record, so only their last part is used. A broken part: the whole of it, not the piece.
+  const inOut = (name) => (typeof name === 'string' && name ? there(path.join(home, 'out', path.basename(name))) : null)
+  const f = runFacts(job, result)
+  const frame = result.frame?.rotation && result.frame?.translation ? result.frame : null
+  const map = result.deviationMap?.reference ? there(path.join(home, 'deviation-reference.ply')) : null
+  return {
+    facts: { job: job.id, n, name: job.name, finished: f.finished, withinT: f.withinT, T: f.T, scan: result.scanPrint ?? null, frame, toRun: result.exportFrame === 'scan' && frame ? toRunMatrix(frame) : null, readings: Boolean(map) },
+    files: { stl: inOut(result.broken?.files?.stl) ?? inOut(result.stl?.file), reference: map },
+  }
 }
 
 /** A version's facts for compare.js; n 'now': the part as it stands. Null where it is not kept. */

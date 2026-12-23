@@ -987,6 +987,24 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .ver-pics { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
 .ver-pics figure { margin: 0; min-width: 0; }
 .ver-pics img { width: 100%; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--bg); }
+/* Two parts in two live views (app/twoviews.js): one canvas, a tag on each side, the line between them. */
+.tv-dlg .legend { margin: 0; }
+.tv-view { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; background: var(--bg); border-block: 1px solid var(--line); }
+.tv-view canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+.tv-tag { position: absolute; bottom: var(--s2); max-width: calc(50% - var(--s5)); padding: 4px 10px; border: 1px solid var(--line); border-left: 4px solid var(--tv, var(--line)); border-radius: var(--radius-s); background: var(--panel); font-size: var(--fs-s); pointer-events: none; overflow-wrap: anywhere; }
+.tv-tag.a { left: var(--s2); } .tv-tag.b { left: calc(50% + var(--s2)); }
+.tv-view.over .tv-tag.b { left: auto; right: var(--s2); }
+.tv-line { position: absolute; top: 0; bottom: 0; left: 50%; width: 1px; background: var(--field-line); pointer-events: none; }
+.tv-view.over .tv-line { width: 25px; margin-left: -12px; background: linear-gradient(var(--accent), var(--accent)) center / 2px 100% no-repeat; pointer-events: auto; cursor: ew-resize; touch-action: none; }
+.tv-view.over .tv-line::after { content: "⇔"; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); display: grid; place-items: center; width: 28px; height: 28px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); }
+.tv-line:focus-visible { outline: none; }
+.tv-line:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tv-say { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; text-align: center; padding: var(--s4); pointer-events: none; }
+.tv-say:empty { display: none; }
+.tv-foot { padding: var(--s2) var(--s3); display: grid; gap: var(--s2); }
+.tv-foot p { margin: 0; }
+.tv-foot:not(:has(> :not([hidden]))) { display: none; }
+.tv-foot .warn-line { color: var(--warn); }
 table.cmp { width: 100%; border-collapse: collapse; font-size: var(--fs-s); font-variant-numeric: tabular-nums; }
 table.cmp th, table.cmp td { text-align: left; padding: 6px var(--s2); border-bottom: 1px solid var(--line); vertical-align: top; }
 table.cmp tr:first-child th { color: var(--dim); font-weight: 600; font-size: var(--fs-xs); }

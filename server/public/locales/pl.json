@@ -2773,7 +2773,7 @@
   "The app itself called the engine for {total}. The longest: {list}.": "Sama aplikacja wywoływała silnik przez {total}. Najdłuższe: {list}.",
   "Click the faces to edit.": "Kliknij ściany, które chcesz edytować.",
   "Combine": "Połącz",
-  "Combine makes one face of those picked: the largest runs on over the others. Delete takes them off, and the faces round them close the gap.": "„Połącz” robi z wybranych ścian jedną: największa przedłuża się na pozostałe. „Usuń” je zdejmuje, a ściany wokół zamykają lukę.",
+  "Combine makes one smooth face of those picked. Delete takes them off, and the faces round them close the gap.": "„Połącz” robi z wybranych ścian jedną gładką. „Usuń” je zdejmuje, a ściany wokół zamykają lukę.",
   "Delete also takes the other faces of the hole, boss or round a picked face is part of": "„Usuń” zabiera też pozostałe ściany otworu, występu lub zaokrąglenia, do którego należy wybrana ściana",
   "Delete the faces picked (Delete key)": "Usuń wybrane ściany (klawisz Delete)",
   "Delete the whole hole, boss or round": "Usuń cały otwór, występ lub zaokrąglenie",

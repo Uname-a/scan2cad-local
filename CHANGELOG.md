@@ -13,14 +13,16 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   are one press away ("STEP faces | Deviation colours"), in Simple and
   Engineer. In Engineer, **Edit faces** picks faces by a click and deletes
   them (a hole, boss or round whole, if wanted), those round them closing
-  the gap, or combines faces that touch into one, the largest running on
-  over the others. Each edit is tried on the part at once with its fit
-  before and after, can be undone, and is kept with "Update the part"; one
-  that cannot be made is refused with the reason, and one the engine is
-  still at after 30 s is given up. Combining does not fit a new curve
-  through a run of narrow strips: those are refused. The tool that shows
-  the faces read off the scan is now "Scan faces". The faces are read with
-  OpenCascade (occt-wasm 5.27.0), a new part of the service.
+  the gap, or combines faces that touch into one. Combined, a run of
+  faces off one extruded outline — the narrow strips a curve was built of —
+  becomes one smooth face: its pieces in the sketch give way to one line,
+  arc or curve, and the part is built again on it. Other faces are combined
+  by the largest running on over the rest. Each edit is tried on the part
+  at once with its fit before and after, can be undone, and is kept with
+  "Update the part"; one that cannot be made is refused with the reason, and
+  a deletion the engine is still at after 30 s is given up. The tool that
+  shows the faces read off the scan is now "Scan faces". The faces are read
+  with OpenCascade (occt-wasm 5.27.0), a new part of the service.
 
 - **The engine on the graphics card when the service runs on its own.**
   The headless Chrome or Edge the service starts for the engine page was

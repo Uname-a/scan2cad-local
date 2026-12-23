@@ -416,7 +416,7 @@
   "Cloud provider": "Cloud provider",
   "Colour by": "Colour by",
   "Combine": "Combine",
-  "Combine makes one face of those picked: the largest runs on over the others. Delete takes them off, and the faces round them close the gap.": "Combine makes one face of those picked: the largest runs on over the others. Delete takes them off, and the faces round them close the gap.",
+  "Combine makes one smooth face of those picked. Delete takes them off, and the faces round them close the gap.": "Combine makes one smooth face of those picked. Delete takes them off, and the faces round them close the gap.",
   "Company name": "Company name",
   "Compare": "Compare",
   "Compare with": "Compare with",

@@ -669,7 +669,7 @@ Queue a change to the finished part. One of:
 | Body | What |
 |---|---|
 | `{ edits: [...] }` | Numbers changed, or a fillet, chamfer or hole added, as in [`scan2cad_set`](mcp.md#scan2cad_set). Checked against the tree before the job is queued. |
-| `{ edits: [{ type: "faces", op, faces, whole }] }` | Faces of the part deleted (`op: "delete"`), the faces round them closing the gap, or combined into one (`op: "combine"`), the largest running on over the others. `faces`: each `{ kind, at, way, area }` as `GET …/faces` gives it. `whole: true` (delete) takes the rest of the hole, boss or round each is part of. |
+| `{ edits: [{ type: "faces", op, faces, whole }] }` | Faces of the part deleted (`op: "delete"`), the faces round them closing the gap, or combined into one (`op: "combine"`), a line, arc or curve drawn in their place where they are pieces of one extruded sketch, else the largest running on over the others. `faces`: each `{ kind, at, way, area }` as `GET …/faces` gives it. `whole: true` (delete) takes the rest of the hole, boss or round each is part of. |
 | `{ edits: [...], preview: true }` | Tried first, measured against the scan, nothing kept. |
 | `{ instruction: "…" }` | A change in words, made by the app's AI model (under 2000 characters). Needs a model and its key set up. |
 | `{ choice: n }` | One of the model's offered choices (`result.agent.finish.choices[n]`) built; with `back: true`, built back as it was first. |

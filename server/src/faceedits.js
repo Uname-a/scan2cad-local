@@ -2,13 +2,16 @@
 // Faces picked on the finished part (the 3D view's faces of the STEP file,
 // stepfaces.js) deleted, or combined into one, as a CAD program's direct edit
 // does. Both are Banana Scan's Delete face: the faces taken off, those round
-// them run on to close the gap. Combined, the largest face picked is the one
-// that stays, and runs on over the others.
+// them run on to close the gap. Combined, faces of one extruded outline become one
+// smooth face through its sketch (facecurve.js); of others the largest face
+// picked is the one that stays, and runs on over the rest.
 //
 // A face is known by what it is — its kind, its middle, its area, which way it
 // faces — and found by that on the body as it stands when the edit is made:
 // the STEP's order of faces is not the engine's. One not found, faces that do
 // not touch, or a gap that does not close is refused, and nothing is changed.
+
+import { combineByCurve } from './facecurve.js'
 
 const KINDS = ['plane', 'cylinder', 'cone', 'sphere', 'torus', 'other']
 /** The most faces one edit takes. */
@@ -117,6 +120,8 @@ export async function makeFaceEdit(call, a, bodies) {
   let kept = null
   if (a.op === 'combine') {
     if (!connected(indices, edgeList)) throw new Error(`${a.name}: the faces picked do not all touch. Pick faces that lie side by side.`)
+    const curved = await combineByCurve(call, { faces: indices.map((i, n) => ({ ...faceAt.get(i), way: a.faces[n].way })), body, before: faceList.length, describe })
+    if (curved) return `combined ${indices.length} faces into one ${curved.word} face`
     kept = indices.map((i) => faceAt.get(i)).sort((x, y) => y.area - x.area)[0]
     gone = indices.filter((i) => i !== kept.index)
   }
@@ -133,15 +138,15 @@ export async function makeFaceEdit(call, a, bodies) {
   }
   if ((r.json?.status ?? 'ok') !== 'ok') {
     await back()
-    throw new Error(a.op === 'combine' ? `${a.name}: the largest face does not run on over the others and close the part. Pick faces that lie side by side on nearly the same surface.` : `${a.name}: the faces round them do not run on to close the gap. Pick every face of the hole, boss or round, or fewer faces.`)
+    throw new Error(a.op === 'combine' ? `${a.name}: they do not come to one face that closes the part. Pick faces that lie side by side and go on smoothly from one to the next.` : `${a.name}: the faces round them do not run on to close the gap. Pick every face of the hole, boss or round, or fewer faces.`)
   }
   const now = (await describe(body)).faceList ?? []
   if (kept) {
-    // Taken off, but closed over by other faces: not what was asked.
+    // One still there, or closed over by other faces: not what was asked.
     const over = gone.reduce((s, i) => s + faceAt.get(i).area, 0)
-    if (sizeNow(now, kept) - kept.area < over / 2) {
+    if (now.length > faceList.length - gone.length || sizeNow(now, kept) - kept.area < over / 2) {
       await back()
-      throw new Error(`${a.name}: other faces would close over them, not the largest one picked. Pick faces that lie side by side on nearly the same surface.`)
+      throw new Error(`${a.name}: they do not come to one face. Pick faces that lie side by side and go on smoothly from one to the next.`)
     }
     return `combined ${indices.length} faces into one`
   }

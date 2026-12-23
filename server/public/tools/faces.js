@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 // Edit faces (Engineer): faces of the finished part picked in the 3D view by
 // a click, as in a CAD program, then deleted — those round them run on to
-// close the gap — or combined into one, the largest running on over the others
+// close the gap — or combined into one smooth face
 // (server faceedits.js). Each edit is tried live at once on the part (live.js)
 // with its fit against the scan; one that cannot be made is said and left out.
 // Nothing is kept until the part is updated, the edits going in with the
@@ -71,7 +71,7 @@ export function showFaceEdits() {
   $('#f-combine').disabled = busy || picked.length < 2 || apart
   $('#f-delete').disabled = busy || !picked.length
   $('#f-clear').disabled = working || !picked.length
-  $('#f-note').textContent = tree && !tree.data && !tree.busy ? t('This part’s features are still being read, or it has none to change.') : apart ? t('To combine faces, pick ones that touch.') : t('Combine makes one face of those picked: the largest runs on over the others. Delete takes them off, and the faces round them close the gap.')
+  $('#f-note').textContent = tree && !tree.data && !tree.busy ? t('This part’s features are still being read, or it has none to change.') : apart ? t('To combine faces, pick ones that touch.') : t('Combine makes one smooth face of those picked. Delete takes them off, and the faces round them close the gap.')
   const made = faceEdits.filter((e) => e !== trying).length
   $('#f-edits').hidden = !made
   $('#f-list').textContent = tn(made, '{n} edit of faces, not kept yet', '{n} edits of faces, not kept yet')

@@ -91,7 +91,7 @@ test('refused with the reason, and the feature taken off again', async () => {
   assert.equal(open.names().at(-1), 'reverse_feature_remove')
 
   const others = engine({ after: [plane(0, 100, 0)] })
-  await assert.rejects(makeFaceEdit(others.call, edit('combine', [0, 1, 2]), ['Body']), /other faces would close over them/)
+  await assert.rejects(makeFaceEdit(others.call, edit('combine', [0, 1, 2]), ['Body']), /do not come to one face/)
   assert.equal(others.names().at(-1), 'reverse_feature_remove')
 
   const gone = engine()

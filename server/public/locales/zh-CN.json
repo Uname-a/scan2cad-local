@@ -2647,7 +2647,7 @@
   "The app itself called the engine for {total}. The longest: {list}.": "应用自身调用引擎共 {total}。耗时最长的：{list}。",
   "Click the faces to edit.": "点击要编辑的面。",
   "Combine": "合并",
-  "Combine makes one face of those picked: the largest runs on over the others. Delete takes them off, and the faces round them close the gap.": "“合并”把所选的面变成一个面：最大的面延伸覆盖其他面。“删除”去掉所选的面，周围的面会延伸闭合缺口。",
+  "Combine makes one smooth face of those picked. Delete takes them off, and the faces round them close the gap.": "“合并”把所选的面变成一个光滑的面。“删除”去掉所选的面，周围的面会延伸闭合缺口。",
   "Delete also takes the other faces of the hole, boss or round a picked face is part of": "“删除”还会去掉所选面所属的孔、凸台或圆角的其他面",
   "Delete the faces picked (Delete key)": "删除所选的面（Delete 键）",
   "Delete the whole hole, boss or round": "删除整个孔、凸台或圆角",

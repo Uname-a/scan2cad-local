@@ -2689,7 +2689,7 @@
   "The app itself called the engine for {total}. The longest: {list}.": "Die App selbst hat die Engine {total} lang aufgerufen. Am längsten: {list}.",
   "Click the faces to edit.": "Klicken Sie auf die Flächen, die bearbeitet werden sollen.",
   "Combine": "Zusammenfassen",
-  "Combine makes one face of those picked: the largest runs on over the others. Delete takes them off, and the faces round them close the gap.": "„Zusammenfassen“ macht aus den gewählten Flächen eine: Die größte läuft über die anderen weiter. „Löschen“ entfernt sie, und die Flächen ringsum schließen die Lücke.",
+  "Combine makes one smooth face of those picked. Delete takes them off, and the faces round them close the gap.": "„Zusammenfassen“ macht aus den gewählten Flächen eine glatte Fläche. „Löschen“ entfernt sie, und die Flächen ringsum schließen die Lücke.",
   "Delete also takes the other faces of the hole, boss or round a picked face is part of": "„Löschen“ nimmt auch die übrigen Flächen der Bohrung, des Zapfens oder der Verrundung mit, zu der eine gewählte Fläche gehört",
   "Delete the faces picked (Delete key)": "Gewählte Flächen löschen (Entf-Taste)",
   "Delete the whole hole, boss or round": "Ganze Bohrung, ganzen Zapfen oder ganze Verrundung löschen",

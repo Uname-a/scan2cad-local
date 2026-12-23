@@ -2647,7 +2647,7 @@
   "The app itself called the engine for {total}. The longest: {list}.": "앱 자체의 엔진 호출에는 {total}이(가) 걸렸습니다. 가장 긴 호출: {list}.",
   "Click the faces to edit.": "편집할 면을 클릭하세요.",
   "Combine": "결합",
-  "Combine makes one face of those picked: the largest runs on over the others. Delete takes them off, and the faces round them close the gap.": "“결합”은 선택한 면을 하나로 만듭니다: 가장 큰 면이 다른 면 위로 이어집니다. “삭제”는 선택한 면을 없애고, 주변 면이 빈틈을 닫습니다.",
+  "Combine makes one smooth face of those picked. Delete takes them off, and the faces round them close the gap.": "“결합”은 선택한 면을 하나의 매끄러운 면으로 만듭니다. “삭제”는 선택한 면을 없애고, 주변 면이 빈틈을 닫습니다.",
   "Delete also takes the other faces of the hole, boss or round a picked face is part of": "“삭제”는 선택한 면이 속한 구멍, 보스 또는 라운드의 다른 면도 없앱니다",
   "Delete the faces picked (Delete key)": "선택한 면 삭제(Delete 키)",
   "Delete the whole hole, boss or round": "구멍, 보스 또는 라운드 전체 삭제",

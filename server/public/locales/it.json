@@ -2731,7 +2731,7 @@
   "The app itself called the engine for {total}. The longest: {list}.": "L’app stessa ha chiamato il motore per {total}. Le più lunghe: {list}.",
   "Click the faces to edit.": "Fai clic sulle facce da modificare.",
   "Combine": "Combina",
-  "Combine makes one face of those picked: the largest runs on over the others. Delete takes them off, and the faces round them close the gap.": "«Combina» fa una sola faccia di quelle scelte: la più grande prosegue sulle altre. «Elimina» le toglie, e le facce intorno chiudono il vuoto.",
+  "Combine makes one smooth face of those picked. Delete takes them off, and the faces round them close the gap.": "«Combina» fa una sola faccia liscia di quelle scelte. «Elimina» le toglie, e le facce intorno chiudono il vuoto.",
   "Delete also takes the other faces of the hole, boss or round a picked face is part of": "«Elimina» toglie anche le altre facce del foro, della sporgenza o del raccordo di cui fa parte una faccia scelta",
   "Delete the faces picked (Delete key)": "Elimina le facce scelte (tasto Canc)",
   "Delete the whole hole, boss or round": "Elimina tutto il foro, la sporgenza o il raccordo",

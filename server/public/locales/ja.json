@@ -2647,7 +2647,7 @@
   "The app itself called the engine for {total}. The longest: {list}.": "アプリ自体のエンジン呼び出しは {total} でした。最も長いもの: {list}。",
   "Click the faces to edit.": "編集する面をクリックしてください。",
   "Combine": "結合",
-  "Combine makes one face of those picked: the largest runs on over the others. Delete takes them off, and the faces round them close the gap.": "「結合」は選んだ面を一つの面にします：最も大きい面が他の面の上まで延びます。「削除」は選んだ面を取り除き、周りの面がすき間を閉じます。",
+  "Combine makes one smooth face of those picked. Delete takes them off, and the faces round them close the gap.": "「結合」は選んだ面を一つの滑らかな面にします。「削除」は選んだ面を取り除き、周りの面がすき間を閉じます。",
   "Delete also takes the other faces of the hole, boss or round a picked face is part of": "「削除」は、選んだ面が属する穴・ボス・丸みの他の面も取り除きます",
   "Delete the faces picked (Delete key)": "選んだ面を削除（Delete キー）",
   "Delete the whole hole, boss or round": "穴・ボス・丸みを丸ごと削除",

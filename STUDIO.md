@@ -38,10 +38,11 @@ each item is marked there as it is built.
    The engine can do far more (29 kinds of feature, reference geometry,
    suppress, roll back, reorder, patterns, lofts, freeform surfaces: 180
    tools) and the window reaches a few dozen of them. Phase 2 is **Studio**:
-   a window of its own, laid out as QuickSurface, Fusion and FreeCAD are —
-   tools in tabs across the top, the part's tree on the left, the tool's
-   options on the right, the history along the bottom — where every engine
-   tool can be run on the part, and the result kept as a new version.
+   a window of its own, laid out as QuickSurface is, with what Fusion and
+   FreeCAD add — tools in tabs across the top, the part's objects and its
+   history on the left, each tool's options in a box over the view — where
+   every engine tool can be run on the part, and the result kept as a new
+   version.
 3. **The main window stays the short way.** Simple keeps one thing to do at a
    time; Engineer keeps its workbench. Phase 3 adds what was missing round
    them: a view cube and a cutaway in every 3D view, icons on the tools, a
@@ -123,8 +124,8 @@ working are taken, never code or pictures.
 | Program | What it does | Taken |
 |---|---|---|
 | **Revo Scan 6** | The edit tools are one strip at the foot of the 3D view, an icon with its name under it: Orbit, Rectangular, Polygon, Lasso, Select Connection, Clip, Invert Selection, Delete, Select Through, Smooth Brush, Undo, Redo (keys V, M, L, U, B, C, S). Under a selection tool the left button selects, Ctrl + drag turns the view, Shift + drag pans, the wheel zooms; Ctrl + Shift + a shape takes away from the selection; Del deletes, Esc lets go. Clip is a line dragged across the screen: what lies on its arrow's side is selected. The same strip works on a fused cloud and on a mesh, switched at its start. It has no plane that stands in 3D, no brush that selects, and its users ask for both, and for a way to take away from a selection that can be found. | Phase 1: the strip at the view's foot in the same order with the same keys, the left button selecting while Ctrl turns and Shift pans, the switch between points and mesh at its start, Clip. Kept from this app, since Revo Scan lacks them: the plane that stands in 3D, the brush with a size, every step undone at any time. |
-| **QuickSurface** | One window: big tools in tabbed groups across the top, a tree of meshes, reference geometry, sketches, surfaces and solids on the left, the open tool's options in a panel with OK and Cancel, the deviation from the mesh shown live as you work. Order of work: reference geometry off the mesh, a sketch on a section, extrude or revolve, rounds, check, export. | Studio's layout, its tabs (Reference, Sketch, Solid, Surface, Inspect), fit shown after every change, the section sketch. |
-| **Fusion** | Tabs of tools, a browser with eyes to show and hide, a timeline of features along the bottom with a marker to roll back, a search of every command (S), a view cube, one dialog per tool with picks made in the view. | The browser's eyes, the timeline with its marker, the command search, the view cube, picks in the view. |
+| **QuickSurface 8** | One window. A ribbon across the top: a Main tab with the commonest tools in the order of the work (scan data, primitives, align, cross sections, surfacing, freeform, compare, export), then tabs of their own for scan data, construction, freeform, surfacing, CAD and analysis. On the left a tree of objects with a tick to show or hide each (meshes, primitives, sketches, surfaces, solids), and under it the history, the features in the order made. A tool opens as a small box over the view's top-left corner, ending in OK and Cancel (Create and stay, Preview). In the view: a cube top-right, the deviation's colour bar on the right edge, a tag saying the state ("Solid body"), a line of hint, and buttons that appear beside what was just picked (a sketch picked offers Extrude first). A feature is edited again by a double click; "Disable all next" rolls the history back. Order of work: select on the mesh, extract primitives, align, cut a section and sketch on it, extrude or revolve, trim, pattern, round, compare, export. | Studio's layout whole: the Main tab in the order of the work and the tabs after it, objects over history on the left, the tool's box over the view's corner, the colour bar, the state's tag, the hint, the buttons for what is picked, the double click, the rollback. |
+| **Fusion** | Tabs of tools, a browser with eyes to show and hide, a timeline of features with a marker to roll back, a search of every command (S), a view cube, one dialog per tool with picks made in the view. | The command search, the view cube, picks made in the view, the marker that rolls the history back. |
 | **FreeCAD** | Workbenches; a model tree where a feature is edited by a double click, suppressed or deleted from its menu; a task panel with OK and Cancel; a property table for what is picked. | Edit by double click, the tree's menu, the panel showing the properties of what is picked when no tool is open. |
 
 ## The design
@@ -202,32 +203,56 @@ The two paths end in different editors, because they edit different things:
 ### Studio
 
 ```
-┌──────────────────────────────────────────────────────────────────────┐
-│ fulcrum.stl — Studio   ↶ ↷   🔍 Search tools (Ctrl+K)   Discard  Update the part │
-├──────────────────────────────────────────────────────────────────────┤
-│ Scan  Reference  Sketch  Solid  Modify  Surface  Inspect  All tools  │
-│ ┌Create──────────────┐ ┌Repeat───────┐ ┌Bring in─┐                   │
-│ │Extrude Revolve Sweep│ │Pattern Mirror│ │Import  │                   │
-├────────────┬───────────────────────────────────────┬─────────────────┤
-│ Browser    │                                 cube  │ Extrude         │
-│ ▾ Scan   👁 │                                       │ Sketch  [pick]  │
-│ ▾ Reference│              3D view                  │ Distance 10 mm  │
-│ ▾ Parameters│   Faces · Deviation · Scan           │ Add / Cut       │
-│ ▾ Features │                                       │                 │
-│   Sketch 1 │                                       │ [Cancel]  [OK]  │
-│   Extrude 1│                                       │                 │
-├────────────┴───────────────────────────────────────┴─────────────────┤
-│ ▣ Sketch 1 ▣ Extrude 1 ▣ Round 1 ┃ ▢ Hole 2 (rolled back)            │
-├──────────────────────────────────────────────────────────────────────┤
-│ 98.3 % within ±0.1 mm (was 98.1 %) · face 12, flat, 41 mm² · mm      │
-└──────────────────────────────────────────────────────────────────────┘
+┌───────────────────────────────────────────────────────────────────────┐
+│ fulcrum.stl · Studio   ↶ ↷   Search tools (Ctrl+K)   Discard  Update the part │
+├───────────────────────────────────────────────────────────────────────┤
+│ Main  Scan  Reference  Sketch  Solid  Modify  Surface  Inspect  All tools │
+│ ┌Reference────┐┌Sketch───────────┐┌Solid──────────┐┌Modify─┐┌Check─┐   │
+│ │Plane Cylinder││New  From the cut ││Extrude Revolve ││Round  ││Fit   │   │
+├────────────┬──────────────────────────────────────────────────────────┤
+│ Objects    │ ┌ Extrude ─────────┐              Solid body        cube  │
+│ ☑ Scan     │ │ Sketch   [Pick]  │                                  ┃   │
+│ ☑ Reference│ │ Distance 10 mm   │                                  ┃ + │
+│ ☑ Sketches │ │ ○ Add  ○ Cut     │           3D view                ┃   │
+│ ☑ Bodies   │ │ Preview Cancel OK│                                  ┃ 0 │
+│ Parameters │ └──────────────────┘                                  ┃   │
+├────────────┤                              ┌ picked: Sketch 2 ───┐  ┃ − │
+│ History    │                              │ Extrude Revolve Edit │      │
+│ 1 Sketch 1 │                              └──────────────────────┘      │
+│ 2 Extrude 1│   Faces · Deviation · Scan                                 │
+│ 3 Round 1  │                                                            │
+│ ┄ rolled back ┄                                                         │
+│ 4 Hole 2   │                    Click a sketch, or pick one in the tree │
+├────────────┴──────────────────────────────────────────────────────────┤
+│ 98.3 % within ±0.1 mm (was 98.1 %) · face 12, flat, 41 mm² · mm        │
+└───────────────────────────────────────────────────────────────────────┘
 ```
 
+- **The ribbon** has a Main tab first, as QuickSurface has: the dozen tools
+  most parts need, in the order of the work (reference geometry, a sketch
+  from the scan's cut, extrude, revolve, round, the fit against the scan),
+  then a tab for each kind of tool.
+- **On the left, Objects over History.** Objects: the scan, reference
+  geometry, sketches, bodies, each with a tick to show or hide it, and the
+  parameters. History: the features in the order made, each with its state;
+  a double click edits one; its menu renames, suppresses, deletes, moves it
+  or rolls the history back to it; what is rolled back is grey and slanted.
+- **A tool opens as a box over the view's top-left corner**, as
+  QuickSurface's do: its fields, then Preview where it has one, Cancel and
+  OK. It can be dragged aside, and scrolls when it is long.
+- **In the view**: the cube top-right, the deviation's colour bar down the
+  right edge while those colours show, a tag saying the state (a solid
+  body, or not), a line of hint for the open tool, and **buttons for what is
+  picked**: a sketch offers Extrude, Revolve, Edit; a face Sketch on it,
+  Move, Delete; an edge Round, Chamfer; a feature Edit, Suppress, Delete.
+- **The line at the foot**: the fit against the scan, what is picked and
+  its numbers, the engine's state.
+
 **How a tool is used.** Click it (or find it with Ctrl+K): its options open
-in the panel. A field that needs something from the part has a Pick button:
+in its box over the view. A field that needs something from the part has a Pick button:
 click a face, a place near an edge, or a point on the scan in the view. OK
 runs it; the part rebuilds, the view and the fit against the scan are
-brought up to date, and the feature joins the tree and the timeline. A
+brought up to date, and the feature joins the history. A
 feature is edited again by a double click on it. Undo and Redo are the
 engine's own. Nothing reaches the part's files until **Update the part**:
 then it is measured and exported as any change is, and kept as a version to
@@ -249,6 +274,7 @@ go back from.
 
 | Tab | Group | Tools (engine tool or feature kind) |
 |---|---|---|
+| Main | in the order of the work | Fit a plane · Fit a cylinder · Sketch from the scan's cut · New sketch · Extrude · Revolve · Hole · Pattern · Mirror · Round · Chamfer · Fit against the scan · Check the body |
 | Scan | Read | Check the scan `scan_qa` · Inspect the mesh `mesh_inspect` · Find faults `mesh_doctor` · Thickness `thickness_measure` |
 | | Find | Flat regions `scan_segment` · Curvature `scan_curvature` · Outline `scan_outline` · Heights `scan_heightmap` · Repeats round an axis `scan_pattern` · Draft `scan_draft` · Gears `scan_gear` · Thread `reverse_thread_read` · Tube centreline `reverse_scan_tube_trace` |
 | Reference | Fit to the scan | Plane · Cylinder · Cone · Sphere · Circle · Line · Point `element_fit` · Curved patch `scan_fit_surface` |
@@ -361,27 +387,31 @@ priority (P1 gets in the way, P2 clutter or missing, P3 polish).
   of its own per part (`open-studio`), in a browser a new tab
   (`/studio.html#job=…`); documented in `docs/api/http.md`.
 - **W18 · Studio · L · P1 · The window's shell**: head, ribbon in tabs and
-  groups, browser, view, panel, timeline, status line; panes' widths dragged
-  and kept; light and dark as the app.
+  groups with Main first, Objects over History on the left, the view, the
+  tool's box over the view's corner, the line at the foot; the left
+  column's width dragged and kept; light and dark as the app.
 - **W19 · Studio · M · P1 · The view**: the part by its faces, by its
   deviation, the scan; cube and cutaway; picks of a face, of an edge by a
   point near it, of a point on the scan, of a fitted element.
-- **W20 · Studio · M · P1 · The browser**: the scan, reference geometry,
-  parameters, sketches and features in order with their state, bodies; an eye
-  on what can be hidden; a menu on each: Edit, Rename, Suppress, Delete, Roll
-  back to here, Move up or down.
-- **W21 · Studio · L · P1 · The panel, and the form drawn from a schema**:
-  numbers with their unit and with expressions, choices, switches, lists,
-  either-or fields; Pick buttons for a face, an edge, a plane, a point, a
-  body, a sketch; OK, Cancel; a refusal shown in the panel in the engine's
-  words. With no tool open: what is picked, and its numbers.
+- **W20 · Studio · M · P1 · Objects**: the scan, reference geometry,
+  sketches, bodies, each with a tick to show or hide it and a menu (rename,
+  delete, where the engine allows); the parameters.
+- **W21 · Studio · L · P1 · The tool's box, and the form drawn from a
+  schema**: numbers with their unit and with expressions, choices, switches,
+  lists, either-or fields; Pick buttons for a face, an edge, a plane, a
+  point, a body, a sketch; Preview where the tool has one, Cancel, OK, and
+  "OK and again" for tools used several times running (a fitted plane, a
+  hole); a refusal shown in the box in the engine's words. The buttons for
+  what is picked (a sketch: Extrude, Revolve, Edit; a face; an edge; a
+  feature).
 - **W22 · Studio · M · P1 · The ribbon's tools**, as the table above.
 - **W23 · Studio · M · P1 · Every engine tool**: the All tools tab and the
   search (Ctrl+K, and S as in Fusion); an answer shown as a table where it
   is one, its pictures shown, the rest as it came.
-- **W24 · Studio · M · P2 · The timeline**: the features in order; the
-  rollback marker dragged; a double click edits; failed in red, suppressed
-  dimmed.
+- **W24 · Studio · M · P1 · History**: the features in the order made, their
+  state said (failed in red, suppressed dimmed, rolled back grey and
+  slanted); a double click edits; a menu on each: Edit, Rename, Suppress,
+  Delete, Move up or down, Roll back to here, and Bring all back.
 - **W25 · Studio · M · P1 · After every change**: the rebuild waited for, the
   view and the fit brought up to date ("98.1 % → 98.3 % within ±0.1 mm"),
   a feature that no longer builds named.

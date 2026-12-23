@@ -479,6 +479,80 @@ test('the queue strip: held with parts waiting, then set for a time; waiting par
   await until("document.querySelector('#q-strip').hidden", 'the strip to go')
 })
 
+test('the cleanup page: under the Rectangle tool a drag selects, Ctrl + drag turns the view and leaves the selection, Esc lets it go', { skip }, async () => {
+  await size(1440, 900)
+  // A flat cloud of 60 × 40 points; a cleanup's own run needs no engine.
+  const job = svc.jobs.create({ name: 'sheet.xyz', purpose: 'clean' })
+  const input = path.join(svc.jobs.dirOf(job.id), 'input')
+  fs.mkdirSync(input, { recursive: true })
+  fs.writeFileSync(path.join(input, 'sheet.xyz'), Array.from({ length: 2400 }, (_, i) => `${(i % 60) * 0.5} ${Math.floor(i / 60) * 0.5} ${(0.2 * Math.sin(i)).toFixed(3)}`).join('\n'))
+  svc.jobs.start(job.id)
+  for (let i = 0; i < 200 && ['queued', 'running'].includes(svc.jobs.get(job.id).status); i++) await new Promise((r) => setTimeout(r, 100))
+  assert.equal(svc.jobs.get(job.id).status, 'done', svc.jobs.get(job.id).error ?? '')
+  await open(`#job=${job.id}`)
+  await until("!document.querySelector('#d-clean').hidden && !document.querySelector('#cl-main').hidden && /^2,400 points/.test(document.querySelector('#cl-status').textContent)", 'the cleanup page with its points')
+  const strip = await where('#cl-strip')
+  assert.ok(inView(strip) && strip.onTop, 'the strip of tools on screen')
+  const v = await where('#cl-view')
+  const at = (x, y) => [v.left + (v.right - v.left) * x, v.top + (v.bottom - v.top) * y]
+  const drag = async (from, to, modifiers = 0) => {
+    const mouse = (type, [x, y], buttons) => send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1, modifiers })
+    await mouse('mousePressed', from, 1)
+    for (const k of [0.25, 0.5, 0.75, 1]) await mouse('mouseMoved', from.map((a, i) => a + (to[i] - a) * k), 1)
+    await mouse('mouseReleased', to, 0)
+  }
+  const picked = () => js("document.querySelector('#cl-picked').hidden ? null : document.querySelector('#cl-picked-n').textContent")
+  const turn = () => js("document.querySelector('#cl-cube .vcube-body').style.getPropertyValue('--turn')")
+  await js("document.querySelector('[data-cl-tool=rect]').click()")
+  assert.equal(await js("document.querySelector('[data-cl-tool=rect]').getAttribute('aria-pressed')"), 'true')
+  assert.equal(await picked(), null)
+  const before = await turn()
+  await drag(at(0.4, 0.4), at(0.6, 0.6))
+  await until("/^[\\d,.]+ points selected/.test(document.querySelector('#cl-picked-n').textContent) && !document.querySelector('#cl-picked').hidden", 'how many are selected')
+  const count = await picked()
+  assert.doesNotMatch(count, /^(0|2,400) /, 'some of them, not all')
+  assert.equal(await turn(), before, 'the view stood still')
+  await drag(at(0.4, 0.4), at(0.55, 0.45), 2)
+  await until(`document.querySelector('#cl-cube .vcube-body').style.getPropertyValue('--turn') !== ${JSON.stringify(before)}`, 'the view turned')
+  assert.equal(await picked(), count, 'the selection stays as the view turns')
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
+  await until("document.querySelector('#cl-picked').hidden", 'the selection let go')
+  svc.jobs.remove(job.id)
+})
+
+test('Studio with no part to open, and with the engine not started: said, with what to do, at both sizes', { skip }, async () => {
+  const cover = () =>
+    js("({ title: document.querySelector('#st-cover-title').textContent, text: document.querySelector('#st-cover-text').textContent, acts: [...document.querySelectorAll('#st-cover-acts button')].map((b) => b.textContent), main: document.querySelector('#st-cover-acts .primary')?.textContent, held: document.querySelector('.st-work').inert, name: document.querySelector('#st-name').textContent })")
+  const studio = async (hash, title) => {
+    await send('Page.navigate', { url: 'about:blank' })
+    await send('Page.navigate', { url: `${new URL('/studio.html', svc.url)}${hash}` })
+    await until(`document.querySelector('#st-cover-title')?.textContent === '${title}'`, title)
+    const card = await where('.st-card')
+    assert.ok(inView(card) && card.onTop, 'what it says is on screen')
+    assert.ok(inView(await where('#st-cover-acts .primary')), 'and its button')
+    assert.ok((await js('Math.max(document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight)')) <= 0, 'nothing runs out of the window')
+    return cover()
+  }
+  // Studio opens a part by its project; the engine never loads this one.
+  const id = ids[3]
+  fs.writeFileSync(path.join(tmp, 'jobs', id, 'out', 'part_4.bananascan'), 'x')
+  svc.settings.update({ engine: { consent: false } })
+  for (const [w, h] of [[1440, 900], [1100, 700]]) {
+    await size(w, h)
+    const none = await studio('', 'No part to open')
+    assert.match(none.text, /finished part/)
+    assert.deepEqual([none.acts, none.held], [['Back to the main window'], true])
+    const off = await studio(`#job=${id}`, 'The engine is not started yet')
+    assert.equal(off.name, 'part 4.stl')
+    assert.match(off.text, /runs on this computer/)
+    assert.deepEqual([off.main, off.acts.length, off.held], ['I understand — start the engine', 2, true])
+    assert.deepEqual(problems, [])
+  }
+  svc.settings.update({ engine: { consent: true } })
+  await size(1280, 800)
+  await open()
+})
+
 test('no script error and nothing refused by the page’s policy, all along; no id used twice', { skip }, async () => {
   assert.deepEqual(problems, [])
   const twice = await js("(() => { const seen = new Set(), dup = []; for (const e of document.querySelectorAll('[id]')) { if (seen.has(e.id)) dup.push(e.id); seen.add(e.id) } return dup })()")

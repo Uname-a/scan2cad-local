@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Studio's ribbon as a list (public/studio/commands.js, STUDIO.md W22): every tool on it can be found, drawn and opened.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { hasIcon } from '../public/icons.js'
+
+// The list asks the session what the engine can do, and the session reads its part from the page's address as it loads.
+globalThis.location ??= { hash: '' }
+const { COMMANDS, TABS, available, commandOf } = await import('../public/studio/commands.js')
+const { session } = await import('../public/studio/session.js')
+
+test('every tool of the ribbon has an id of its own, a tab there is, words, a picture, and one thing it does', () => {
+  const tabs = TABS.map((x) => x.id)
+  assert.equal(new Set(tabs).size, tabs.length)
+  assert.ok(TABS.every((x) => x.label))
+  assert.ok(COMMANDS.length > 60, 'the list was read')
+  const ids = COMMANDS.map((c) => c.id)
+  assert.deepEqual(ids.filter((id, i) => ids.indexOf(id) !== i), [], 'each id once')
+  const wrong = []
+  for (const c of COMMANDS) {
+    const no = (what) => wrong.push(`${c.id ?? c.label}: ${what}`)
+    if (!c.id) no('no id')
+    for (const tab of [c.tab, ...(c.also ?? [])]) if (!tabs.includes(tab)) no(`no tab "${tab}"`)
+    if (c.also?.includes('main') && !c.mainGroup) no('on Main in no group')
+    if (!c.label || !c.group || !c.tip) no('no label, group or tip')
+    if (!hasIcon(c.icon)) no(`no icon "${c.icon}"`)
+    const does = ['tool', 'kind', 'action'].filter((k) => c[k])
+    if (does.length !== 1) no(`${does.join(' and ') || 'nothing'} to do, not one of tool, kind, action`)
+  }
+  assert.deepEqual(wrong, [])
+  for (const tab of tabs) assert.ok(COMMANDS.some((c) => c.tab === tab || c.also?.includes(tab)), `nothing under ${tab}`)
+})
+
+test('a tool is found by its id; one this engine does not have is left out, and before a part is open none is', () => {
+  assert.equal(commandOf('extrude').kind, 'extrude')
+  assert.equal(commandOf('no-such'), null)
+  assert.ok(COMMANDS.every(available))
+  Object.assign(session, { tools: [{ name: 'scan_qa' }], kinds: ['extrude'] })
+  assert.deepEqual(['scan-check', 'mesh-inspect', 'extrude', 'revolve', 'cutaway'].map((id) => available(commandOf(id))), [true, false, true, false, true])
+})

@@ -511,4 +511,5 @@ at in the running app before the next, and committed.
 | Item | State |
 |---|---|
 | W1 to W3 | done 23 December (6eb4bb2): icons, the view cube, the cutaway. The cut is not capped: one looks into a hollow shell. |
-| W5 to W40 | planned, 23 December |
+| W16, W17 | done 23 December (9ac2e37): the session, its routes, the desktop window. Tried on the live engine with the fulcrum; the desktop window itself has not been run. |
+| W5 to W14, W18 to W40 | planned, 23 December; W5 to W10, W12 to W14, W18 to W26, W29 to W33, W36 in the making |

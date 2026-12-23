@@ -644,8 +644,8 @@ body.bench .log { max-height: none; }
 /* ---- The tabs under the view ---- */
 .dtabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--line); margin-top: var(--s2); position: sticky; bottom: calc(-1 * var(--s5)); z-index: 1; background: var(--bg); scroll-margin-top: 110px; }
 @media (max-width: 860px) { .dtabs { bottom: calc(-1 * var(--s3)); } }
-.dtabs button, .tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: var(--s2) var(--s3); color: var(--dim); }
-.dtabs button[aria-selected="true"], .tabs button.on { border-bottom-color: var(--accent); color: var(--ink); font-weight: 600; }
+.dtabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: var(--s2) var(--s3); color: var(--dim); }
+.dtabs button[aria-selected="true"] { border-bottom-color: var(--accent); color: var(--ink); font-weight: 600; }
 .dpane { display: grid; gap: var(--s3); padding-top: var(--s1); }
 .dtabs-note { align-self: center; margin-left: var(--s2); }
 .settings [inert] { opacity: .5; }
@@ -743,6 +743,41 @@ body[data-level="simple"] #t-ask-setup { grid-column: 1 / -1; }
 .prov.part { color: var(--warn); border-color: var(--warn); }
 .prov.inf { color: var(--inferred-ink); border-color: var(--inferred-ink); }
 
+/* ---- The main window's icons, search of commands and door to Studio (STUDIO.md W30 to W32) ---- */
+/* The tools' row measured by itself: too narrow for the words, the icons stand alone, their words in the tooltip and
+   for screen readers. Over the view's own bar (.vview), so "More tools" opens over it. */
+.vtools { container: vtools / inline-size; z-index: 3; }
+/* The head and its menus over both, and over the view's cube. */
+.d-head { z-index: 4; }
+.vtools button[data-icon] { font-size: var(--fs-s); padding: 4px 10px; }
+/* Engineer's eleven with their words on one row in a window 1440 px wide; at 1100 px the icons alone. */
+@container vtools (max-width: 1180px) {
+  body[data-level="engineer"] .vgroup + .vgroup { padding-left: var(--s2); margin-left: calc(-1 * var(--s2)); }
+  body[data-level="engineer"] .vtools button[data-icon] { padding: 4px 8px; }
+}
+@container vtools (max-width: 1060px) {
+  body[data-level="engineer"] .vtools button[data-icon] { padding: 5px 8px; }
+  body[data-level="engineer"] .vtools button[data-icon] > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+body.live-on #v-studio { display: none; }
+.menu-list > button[data-icon] { align-items: center; }
+.menu-list > button > .ico { color: var(--dim); }
+#d-studio-note { margin: 0; }
+.pal-dlg { width: min(620px, 92vw); margin-top: 12vh; overflow: hidden; }
+#pal-q { border: 0; border-radius: 0; border-bottom: 1px solid var(--line); padding: var(--s3) var(--s4); font-size: var(--fs-l); background: transparent; }
+#pal-q:focus-visible { outline: 0; border-bottom-color: var(--accent); }
+#pal-list { list-style: none; margin: 0; padding: var(--s1); max-height: min(420px, 60vh); overflow-y: auto; }
+#pal-list li { display: flex; align-items: baseline; gap: var(--s3); padding: 7px var(--s3); border-radius: 6px; cursor: pointer; scroll-margin: var(--s1); }
+#pal-list li[aria-selected="true"] { background: var(--soft); box-shadow: inset 2px 0 0 var(--accent); }
+#pal-list li[aria-disabled="true"] { cursor: default; color: var(--dim); }
+.pal-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pal-off { font-size: var(--fs-xs); }
+.pal-off::before { content: "· "; }
+.pal-where { flex: none; max-width: 45%; font-size: var(--fs-xs); color: var(--dim); }
+#pal-list li[aria-selected="true"] :is(.pal-where, .pal-off), #pal-list li[aria-selected="true"][aria-disabled="true"] { color: var(--ink); }
+#pal-none { margin: 0; padding: var(--s3) var(--s4); }
+#pal-none:empty { display: none; }
+
 /* ---- Settings ---- */
 dialog { border: 1px solid var(--line); border-radius: 12px; padding: 0; background: var(--panel); color: var(--ink); width: min(720px, 94vw); }
 dialog::backdrop { background: rgb(0 0 0 / .45); }
@@ -750,19 +785,39 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 /* Never taller than the window: the open tab scrolls, the head and the buttons stay. */
 #settings > .settings { display: flex; flex-direction: column; max-height: calc(100vh - 2em - 8px); }
 #settings > .settings > * { flex: none; }
-#settings > .settings > section { flex: 0 1 auto; min-height: 0; }
 .settings header h2 { margin: 0; }
 .settings footer { border-bottom: 0; border-top: 1px solid var(--line); }
 .settings footer .grow { flex: 1; }
-.settings section { padding: var(--s2) var(--s4) var(--s3); max-height: 62vh; overflow: auto; }
+.settings section { padding: var(--s2) var(--s4) var(--s3); }
 .settings header .lang { display: flex; align-items: center; gap: 6px; margin: 0 0 0 auto; font-size: var(--fs-s); }
 .settings header .lang select { width: auto; }
-/* Settings' tabs on one row (AUDIT-2026-11-30 U15): the dialog wide enough for Engineer's ten at 1280 px, and where
-   they still do not fit (a narrow window, longer words) the row scrolls sideways rather than wrapping into two. */
+/* The panes listed down the left in groups, the one open at the right (STUDIO.md W33). One height for every pane, so the
+   window does not jump from one to the next; the list and the pane scroll each on their own. */
 #settings { width: min(940px, 94vw); }
-.tabs { display: flex; gap: 2px; padding: var(--s1) var(--s3) 0; border-bottom: 1px solid var(--line); flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
-.tabs button { flex: none; white-space: nowrap; padding-inline: 10px; }
+#settings > .settings > .s-body { flex: 0 1 620px; min-height: 0; display: grid; grid-template-columns: 200px minmax(0, 1fr); }
+.s-nav { min-height: 0; overflow-y: auto; padding: var(--s3) var(--s2); border-right: 1px solid var(--line); scrollbar-width: thin; }
+.s-panes { min-width: 0; min-height: 0; overflow: auto; }
+.s-nav #s-pick { display: none; }
+#s-find-none { margin: var(--s2) 10px; }
+#s-find-none:empty { display: none; }
+.tab-group { display: grid; margin-top: var(--s2); }
+.tab-group:not(:has(> button:not([hidden], .miss))), body[data-level="simple"] .tab-group:not(:has(> button:not([hidden], .miss, .eng))) { display: none; }
+.tab-h { padding: var(--s1) 10px; font-size: var(--fs-xs); font-weight: 600; color: var(--dim); }
+.tabs button { border: 0; border-left: 2px solid transparent; border-radius: 0 var(--radius-s) var(--radius-s) 0; padding: 5px 10px; text-align: left; color: var(--ink); }
+.tabs button:hover { background: var(--bg); }
+.tabs button.on { border-left-color: var(--accent); background: var(--soft); color: var(--link); }
+.tabs button.miss { display: none; }
 .tabs button:focus-visible { outline-offset: -2px; }
+/* The setting that was looked for, lit for a moment (app/settings.js markFound). */
+.s-panes .found { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; background: var(--soft); }
+@media (max-width: 700px) {
+  #settings > .settings > .s-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .s-nav { display: flex; gap: var(--s2); border-right: 0; border-bottom: 1px solid var(--line); padding: var(--s2) var(--s4); }
+  .s-nav > * { flex: 1 1 0; min-width: 0; }
+  .s-nav #s-pick { display: block; }
+  .s-nav .tabs { display: none; }
+  .settings footer { flex-wrap: wrap; }
+}
 /* Settings › AI model: how to add the app's MCP server to the person's own AI agent. */
 .agent-setup { border-top: 1px solid var(--line); margin-top: var(--s3); padding-top: var(--s2); }
 .agent-setup p { margin: var(--s2) 0 var(--s1); }

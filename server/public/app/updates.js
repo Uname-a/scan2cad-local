@@ -105,6 +105,7 @@ const busyWords = (why) =>
     queue: () => t('scans wait in the queue'),
     live: () => t('a part is open live'),
     edit: () => t('a part is open in Banana Scan'),
+    studio: () => t('a part is open in Studio'),
   })[why]?.() ?? ''
 function refusedWords(last) {
   switch (last.code) {

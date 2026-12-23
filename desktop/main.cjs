@@ -773,6 +773,7 @@ function buildMenu() {
     {
       label: t('View'),
       submenu: [
+        pageItem(t('Search commands…'), 'CmdOrCtrl+K', 'palette'),
         { label: t('Show engine window'), click: () => engineWin?.show() },
         { type: 'separator' },
         ...(devTools ? [{ role: 'reload' }, { role: 'toggleDevTools' }, { type: 'separator' }] : []),

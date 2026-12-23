@@ -120,7 +120,11 @@ test('the keys: which is which, left to a field being typed in, to a dialog, and
   }
   for (const e of [k('o', { ctrlKey: true, altKey: true }), k('s', { ctrlKey: true, shiftKey: true }), k('x'), k('a', { ctrlKey: true }), k('o')]) assert.equal(shortcutOf(e), null)
   assert.equal(shortcutOf(k('F1'), { dialog: true }), null)
-  assert.equal(SHORTCUTS.length, 8)
+  assert.equal(shortcutOf(k('k', { ctrlKey: true }), { typing: true }), 'palette')
+  assert.equal(shortcutOf(k('z', { metaKey: true })), 'undo')
+  assert.equal(shortcutOf(k('z', { ctrlKey: true }), { typing: true }), null, 'a field has its own undo')
+  assert.equal(shortcutOf(k('Z', { ctrlKey: true, shiftKey: true })), null)
+  assert.equal(SHORTCUTS.length, 10)
   assert.equal(stepTo(['a', 'b', 'c'], 'a', 'down'), 'b')
   assert.equal(stepTo(['a', 'b', 'c'], 'a', 'up'), null)
   assert.equal(stepTo(['a', 'b', 'c'], 'c', 'down'), null)

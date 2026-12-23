@@ -69,7 +69,7 @@ initSettingsFile({
 const shownDetail = () => (shownJob() ? detail : null)
 initChoices({ api, state: () => state, detail: shownDetail, select: (id) => select(id), refresh: () => refresh() })
 initPrinters({ api, state: () => state, refresh: () => refresh(), detail: () => detail, openSettings: (tab) => openSettings(tab) })
-initVersions({ api, detail: shownDetail, select: (id) => select(id), refresh: () => refresh() })
+initVersions({ api, state: () => state, detail: shownDetail, select: (id) => select(id), refresh: () => refresh() })
 initLive({ api, edits: treeEdits, viewer: () => viewer, show: showDeviation, changed: trackChanges })
 initSketcher({
   api,

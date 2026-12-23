@@ -9,11 +9,18 @@ import { pickTab } from '../app/tabs.js'
 import { showLook, syncLook } from '../app/view.js'
 import { num } from '../format.js'
 import { t } from '../i18n.js'
+import { decorate } from '../icons.js'
 import { putMarksAway } from './brush.js'
 import { startFaces, stopFaces } from './faces.js'
 import { setPlacing } from './hints.js'
 import { setCaliperOf, setPendingPts, showCalipers, showMeasures } from './measure.js'
 import { hideRegions, showRegions } from './regions.js'
+
+// Each tool's icon before its word (STUDIO.md W31); where the row has no room for the words they fold away (style.css).
+decorate($('.vtools'))
+decorate($('#v-show'))
+// The tooltip begins with the tool's name, for an icon that stands alone.
+for (const b of document.querySelectorAll('.vtools [data-tool]')) b.title = `${b.textContent.trim()}: ${b.title}`
 
 // A tool is offered when it applies to the job shown (setAvail); the
 // engineer's are .eng, hidden in Simple.
@@ -51,8 +58,9 @@ export function syncTools() {
     b.setAttribute('aria-pressed', String(openTool === b.dataset.tool))
     b.classList.toggle('borrowed', shownInSimple(b.dataset.tool))
   }
-  // A group with no tool to offer says nothing.
-  for (const g of document.querySelectorAll('.vgroup')) g.hidden = ![...g.querySelectorAll('[data-tool]')].some((b) => toolShown(b.dataset.tool))
+  // A group with no tool to offer says nothing; Studio's button (app/studio.js) is one, though no tool of this view.
+  const studio = level() === 'engineer' && !$('#v-studio').hidden ? $('#v-studio') : null
+  for (const g of document.querySelectorAll('.vgroup')) g.hidden = !g.contains(studio) && ![...g.querySelectorAll('[data-tool]')].some((b) => toolShown(b.dataset.tool))
   $('#v-panel-h').textContent = document.querySelector(`[data-tool="${openTool}"]`)?.textContent ?? ''
   $('#v-panels').classList.toggle('open', Boolean(openTool))
   // "More tools" offers the tools that apply to the part shown, and are not over the view already.

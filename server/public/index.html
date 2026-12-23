@@ -195,6 +195,7 @@
               <button type="button" id="d-compare" hidden>Compare with another run…</button>
               <button type="button" id="d-versions" hidden>Versions…</button>
               <button type="button" id="d-folder" hidden>Open folder</button>
+              <button type="button" id="d-studio" hidden>Edit in Studio…</button>
               <button type="button" id="d-banana" class="eng" hidden title="Edit the part by hand in Banana Scan’s own window, then bring the changes back: the app measures it against the scan and exports it again">Edit in Banana Scan…</button>
               <button type="button" id="d-sent" hidden>What was sent to the AI model…</button>
               <button type="button" id="d-delete" class="danger">Delete</button>
@@ -262,6 +263,13 @@
         <button type="button" id="d-banana-take" class="primary">Bring the changes back</button>
         <button type="button" id="d-banana-discard" class="ghost">Discard</button>
       </div>
+      <!-- Open in Studio's window (app/studio.js): on the part itself, the way there; on another, why it cannot be opened there. -->
+      <div id="d-studio-open" class="banner turn" hidden>
+        <span><b>This part is open in Studio.</b> Update it there, or discard what was done. Nothing else is built meanwhile.</span>
+        <button type="button" id="d-studio-go" class="primary">Go to Studio</button>
+        <button type="button" id="d-studio-discard" class="ghost" title="For a Studio window that was lost: the part stays as it was">Discard what was done there</button>
+      </div>
+      <p id="d-studio-note" class="dim small" hidden></p>
       <div id="d-fail" class="banner bad" hidden></div>
       <div id="d-units" class="banner" hidden></div>
       <div id="d-pieces" class="banner" hidden></div>
@@ -527,34 +535,36 @@
           <div class="vtools" role="toolbar" aria-label="3D view tools">
             <div class="vgroup" role="group" aria-label="Inspect">
               <span class="vg-h eng" aria-hidden="true">Inspect</span>
-              <button type="button" data-tool="measure" aria-pressed="false" title="Distances, angles and round sizes, on the part or the scan">Measure</button>
-              <button type="button" data-tool="deviation" class="eng" aria-pressed="false" title="How far the part is from the scan: the colours’ tolerance and range" hidden>Deviation</button>
-              <button type="button" data-tool="section" class="eng" aria-pressed="false" title="The part’s outline over the scan, cut at a plane; its DXF" hidden>Section</button>
+              <button type="button" data-tool="measure" data-icon="measure" data-icon-size="18" aria-pressed="false" title="Distances, angles and round sizes, on the part or the scan"><span>Measure</span></button>
+              <button type="button" data-tool="deviation" data-icon="deviation" data-icon-size="18" class="eng" aria-pressed="false" title="How far the part is from the scan: the colours’ tolerance and range" hidden><span>Deviation</span></button>
+              <button type="button" data-tool="section" data-icon="section" data-icon-size="18" class="eng" aria-pressed="false" title="The part’s outline over the scan, cut at a plane; its DXF" hidden><span>Section</span></button>
             </div>
             <div class="vgroup" role="group" aria-label="Edit">
               <span class="vg-h eng" aria-hidden="true">Edit</span>
-              <button type="button" data-tool="faces" class="eng" aria-pressed="false" title="Faces of the part picked in the view, combined or deleted" hidden>Faces</button>
-              <button type="button" data-tool="feature" class="eng" aria-pressed="false" title="A round, a chamfer or a hole, added where you click" hidden>Feature</button>
-              <button type="button" data-tool="sketch" class="eng" aria-pressed="false" title="A sketch on a new plane, to add or cut with" hidden>Sketch</button>
+              <button type="button" data-tool="faces" data-icon="faces" data-icon-size="18" class="eng" aria-pressed="false" title="Faces of the part picked in the view, combined or deleted" hidden><span>Faces</span></button>
+              <button type="button" data-tool="feature" data-icon="feature" data-icon-size="18" class="eng" aria-pressed="false" title="A round, a chamfer or a hole, added where you click" hidden><span>Feature</span></button>
+              <button type="button" data-tool="sketch" data-icon="sketch" data-icon-size="18" class="eng" aria-pressed="false" title="A sketch on a new plane, to add or cut with" hidden><span>Sketch</span></button>
+              <!-- Not a tool of this view: it opens the part in Studio's window (app/studio.js). -->
+              <button type="button" id="v-studio" data-icon="studio" data-icon-size="18" class="eng" hidden><span>Studio</span></button>
             </div>
             <div class="vgroup" role="group" aria-label="Scan">
               <span class="vg-h eng" aria-hidden="true">Scan</span>
-              <button type="button" data-tool="axes" class="eng" aria-pressed="false" title="Which way is up, and along which axis the part lies" hidden>Axes</button>
-              <button type="button" data-tool="hints" class="eng" aria-pressed="false" title="What a place on the scan is, told to the next build" hidden>Hints</button>
-              <button type="button" data-tool="prepare" class="eng" aria-pressed="false" title="The scan cut, smoothed or brushed before the next build" hidden>Prepare</button>
-              <button type="button" data-tool="regions" class="eng" aria-pressed="false" title="The flat and round faces the app reads off the scan" hidden>Scan faces</button>
+              <button type="button" data-tool="axes" data-icon="axes" data-icon-size="18" class="eng" aria-pressed="false" title="Which way is up, and along which axis the part lies" hidden><span>Axes</span></button>
+              <button type="button" data-tool="hints" data-icon="hints" data-icon-size="18" class="eng" aria-pressed="false" title="What a place on the scan is, told to the next build" hidden><span>Hints</span></button>
+              <button type="button" data-tool="prepare" data-icon="prepare" data-icon-size="18" class="eng" aria-pressed="false" title="The scan cut, smoothed or brushed before the next build" hidden><span>Prepare</span></button>
+              <button type="button" data-tool="regions" data-icon="regions" data-icon-size="18" class="eng" aria-pressed="false" title="The flat and round faces the app reads off the scan" hidden><span>Scan faces</span></button>
             </div>
             <!-- Simple: one of the engineer's tools opened on its own, the rest of the window left as it is (tools/bar.js borrowTool). -->
             <div class="menu simple-only" id="v-more">
               <button type="button" class="link" aria-haspopup="true" aria-expanded="false">More tools</button>
               <div class="menu-list" hidden>
-                <button type="button" data-borrow="deviation">Deviation colours</button>
-                <button type="button" data-borrow="axes">Axes</button>
-                <button type="button" data-borrow="hints">Hints on the scan</button>
-                <button type="button" data-borrow="prepare">Prepare the scan</button>
-                <button type="button" data-borrow="regions">Faces of the scan</button>
+                <button type="button" data-borrow="deviation" data-icon="deviation" data-icon-size="18">Deviation colours</button>
+                <button type="button" data-borrow="axes" data-icon="axes" data-icon-size="18">Axes</button>
+                <button type="button" data-borrow="hints" data-icon="hints" data-icon-size="18">Hints on the scan</button>
+                <button type="button" data-borrow="prepare" data-icon="prepare" data-icon-size="18">Prepare the scan</button>
+                <button type="button" data-borrow="regions" data-icon="regions" data-icon-size="18">Faces of the scan</button>
                 <hr>
-                <button type="button" id="v-cut-simple">Cut the part open</button>
+                <button type="button" id="v-cut-simple" data-icon="cutaway" data-icon-size="18">Cut the part open</button>
                 <button type="button" id="v-shot-simple">Save a picture of the view</button>
                 <button type="button" data-show-engineer>Every tool (Engineer)</button>
               </div>
@@ -574,7 +584,7 @@
                 <label class="row"><input type="checkbox" id="v-model" checked> Model</label>
                 <label class="row"><input type="checkbox" id="v-scan" checked> Scan points</label>
                 <label class="row" id="v-inferred-wrap" hidden><input type="checkbox" id="v-inferred"> Inferred</label>
-                <button type="button" id="v-cut-open" title="The part cut open at a plane, to look inside">Cutaway</button>
+                <button type="button" id="v-cut-open" data-icon="cutaway" data-icon-size="18" title="The part cut open at a plane, to look inside">Cutaway</button>
                 <hr>
                 <button type="button" id="v-shot" title="Save a picture of the view as it is">Picture</button>
                 <button type="button" id="v-bg" title="The view’s background: as the app, light or dark"></button>
@@ -938,19 +948,40 @@
 <dialog id="settings" aria-labelledby="s-title">
   <form method="dialog" class="settings">
     <header><h2 id="s-title">Settings</h2><label class="lang">Language <select id="s-lang" data-i18n-skip></select></label><button type="button" id="s-close" class="ghost icon" aria-label="Close">✕</button></header>
-    <div class="tabs" role="tablist">
-      <button type="button" role="tab" data-tab="model" class="on" aria-selected="true">AI model</button>
-      <button type="button" role="tab" data-tab="reviewer" class="eng" aria-selected="false">Second opinion</button>
-      <button type="button" role="tab" data-tab="pipeline" class="eng" aria-selected="false">Pipeline</button>
-      <button type="button" role="tab" data-tab="inbox" aria-selected="false">Inbox</button>
-      <button type="button" role="tab" data-tab="report" aria-selected="false">Report</button>
-      <button type="button" role="tab" data-tab="engine" class="eng" aria-selected="false">Engine</button>
-      <button type="button" role="tab" data-tab="view" class="eng" aria-selected="false">3D view</button>
-      <button type="button" role="tab" data-tab="scanner" class="eng" aria-selected="false">Scanner</button>
-      <button type="button" role="tab" data-tab="printers" aria-selected="false">Printers</button>
-      <button type="button" role="tab" data-tab="storage" aria-selected="false">Storage</button>
-      <button type="button" role="tab" data-tab="addons" aria-selected="false">Add-ons</button>
-      <button type="button" role="tab" data-tab="updates" aria-selected="false" hidden>Updates</button>
+    <!-- The panes listed at the left in four groups, the one open at the right (STUDIO.md W33, app/settings.js). In a
+         narrow window the list is one box to choose from. A new pane goes into its group here: the field that finds a
+         setting and the search of commands read the list. -->
+    <div class="s-body">
+    <div class="s-nav">
+      <input type="search" id="s-find" placeholder="Find a setting" aria-label="Find a setting" autocomplete="off" spellcheck="false">
+      <select id="s-pick" aria-label="Settings page"></select>
+      <div class="tabs" role="tablist" aria-label="Settings pages" aria-orientation="vertical">
+        <div class="tab-group" role="none">
+          <span class="tab-h" role="presentation">AI</span>
+          <button type="button" role="tab" data-tab="model" class="on" aria-selected="true">AI model</button>
+          <button type="button" role="tab" data-tab="reviewer" class="eng" aria-selected="false">Second opinion</button>
+          <button type="button" role="tab" data-tab="pipeline" class="eng" aria-selected="false">Pipeline</button>
+        </div>
+        <div class="tab-group" role="none">
+          <span class="tab-h" role="presentation">Scans</span>
+          <button type="button" role="tab" data-tab="inbox" aria-selected="false">Inbox</button>
+          <button type="button" role="tab" data-tab="scanner" class="eng" aria-selected="false">Scanner</button>
+          <button type="button" role="tab" data-tab="view" class="eng" aria-selected="false">3D view</button>
+        </div>
+        <div class="tab-group" role="none">
+          <span class="tab-h" role="presentation">Output</span>
+          <button type="button" role="tab" data-tab="report" aria-selected="false">Report</button>
+          <button type="button" role="tab" data-tab="printers" aria-selected="false">Printers</button>
+          <button type="button" role="tab" data-tab="storage" aria-selected="false">Storage</button>
+        </div>
+        <div class="tab-group" role="none">
+          <span class="tab-h" role="presentation">This app</span>
+          <button type="button" role="tab" data-tab="engine" class="eng" aria-selected="false">Engine</button>
+          <button type="button" role="tab" data-tab="addons" aria-selected="false">Add-ons</button>
+          <button type="button" role="tab" data-tab="updates" aria-selected="false" hidden>Updates</button>
+        </div>
+      </div>
+      <p id="s-find-none" class="dim small" role="status"></p>
     </div>
 
     <section data-pane="model" role="tabpanel">
@@ -1029,6 +1060,14 @@
         <label class="row check"><input type="checkbox" id="s-agent-default"> <span>Tick “Model it with your own AI agent” for every new scan</span></label>
       </div>
     </section>
+<!-- The search of commands, Ctrl + K (STUDIO.md W32, app/palette.js): what it lists is read from the page as it opens. -->
+<dialog id="pal-dlg" class="pal-dlg" role="dialog" aria-labelledby="pal-title">
+  <h2 id="pal-title" hidden>Search commands</h2>
+  <input id="pal-q" type="text" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list" aria-labelledby="pal-title" placeholder="Search commands, settings and parts" autocomplete="off" spellcheck="false">
+  <ul id="pal-list" role="listbox" aria-labelledby="pal-title"></ul>
+  <p id="pal-none" class="dim small" role="status"></p>
+</dialog>
+
 
     <section data-pane="reviewer" role="tabpanel" hidden>
       <p class="dim">A second model (any provider) looks at the finished part against the scan: the deviation map and pictures. It suggests corrections, which the first model checks and applies. It runs once per job, only when the target wasn’t met.</p>
@@ -1046,6 +1085,7 @@
 
     <section data-pane="pipeline" role="tabpanel" hidden>
       <div class="two">
+    <div class="s-panes">
         <label>Default tolerance ± mm <input id="p-tol" type="number" step="0.01" min="0" placeholder="auto"> <small class="dim">Empty: ±0.1 mm, the ideal, wider only where the scan’s own scatter needs it. The share within ±0.25 mm, the tolerable band, is reported beside it.</small></label>
         <label>Reduce scans above, triangles <input id="p-maxtri" type="number" step="10000" min="20000"></label>
       </div>
@@ -1333,6 +1373,8 @@
     <div id="pf-made" class="pf-made" hidden>
       <p><b id="pf-facts"></b></p>
       <ul id="pf-warn" class="small bad-text"></ul>
+    </div>
+    </div>
       <p class="dim small">Supports, the bed and the first layer are as the slicer’s settings have them. To look the job over first, save it and open it in the slicer.</p>
       <p id="pf-bambu" class="dim small" hidden>It is put in the printer’s storage: start it on the printer’s screen.</p>
       <label id="pf-start-wrap" class="row check"><input type="checkbox" id="pf-start"> <span>Start printing at once <small class="dim">(the bed must be clear)</small></span></label>

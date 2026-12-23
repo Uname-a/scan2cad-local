@@ -10,6 +10,8 @@ export const SHORTCUTS = [
   [mark('Ctrl + O'), mark('add a scan')],
   [mark('Ctrl + S'), mark("save the part: the file on its Save button")],
   [mark('Ctrl + ,'), mark('the settings')],
+  [mark('Ctrl + K'), mark('search every command, setting and part')],
+  [mark('Ctrl + Z'), mark('go back to the part as it was before its last change (asked first)')],
   ['/', mark('search the parts')],
   ['↑ ↓', mark('in the list of parts: the part above or below')],
   [mark('Home / End'), mark('in the list of parts: the first or the last')],
@@ -37,16 +39,17 @@ export const CLEAN_SHORTCUTS = [
 
 /**
  * What a key pressed asks for, or null: 'open', 'save', 'settings', 'search',
- * 'guide', 'up', 'down', 'first', 'last' or 'delete'. where: typing (in a
- * field: its keys are its own, but for those with Ctrl and F1), list (in the
- * list of parts), dialog (one is open: none of these).
+ * 'guide', 'palette', 'undo', 'up', 'down', 'first', 'last' or 'delete'.
+ * where: typing (in a field: its keys are its own, Ctrl + Z too, but for the
+ * others with Ctrl and F1), list (in the list of parts), dialog (one is open:
+ * none of these).
  */
 export function shortcutOf({ key = '', ctrlKey = false, metaKey = false, shiftKey = false, altKey = false } = {}, { typing = false, list = false, dialog = false } = {}) {
   if (dialog) return null
   const ctrl = ctrlKey || metaKey
   // Ctrl + Alt is AltGr on many keyboards: a character.
   if (altKey) return null
-  if (ctrl) return shiftKey ? null : ({ o: 'open', s: 'save', ',': 'settings' }[key.toLowerCase()] ?? null)
+  if (ctrl) return shiftKey ? null : ({ o: 'open', s: 'save', ',': 'settings', k: 'palette', z: typing ? null : 'undo' }[key.toLowerCase()] ?? null)
   if (key === 'F1') return 'guide'
   if (typing) return null
   // Shift + 7 on some keyboards.

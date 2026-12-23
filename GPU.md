@@ -12,14 +12,14 @@ mended. A cleanup's neighbour searches run on the card too (GP15), and so
 does the deviation map's facing search (GP10): the plate's map on the
 reference in 1.2 s for 25.2, its whole run in 34 to 40 s for 62.
 
-`engine.json` pins Banana Scan `e9fc3e7` (23 December, its 0.15.11). It is
-`ff3cf8c`, which the bench below ran on, with a version number on top, and it
+`engine.json` pins Banana Scan `e9fc3e7` (23 December, its 0.15.11), which
 holds that mend (`5ab8a13`) and the facing search (`564e431`; its pull
-requests 88 and 89). Benched before the pin moved, against the engine before
+requests 88 and 89). Benched first, on `ff3cf8c` and
+again on this one, which adds a version number, against the engine before
 (`f0d6735` with the mend and the facing search) and against software: the
 three parts' results, STEP data and STL files are the same, every reading
 within 1.3e-6 mm of software's, and the Revo cleanup job's mesh has the same
-figures. **Not in an installed app before the next release.**
+figures (that job on `ff3cf8c` alone). **Not in an installed app before the next release.**
 
 Next, on this computer: scans placed on one another (GP16). On others: AMD
 and Intel (GP7) on the Steam Deck and the Iris Xe laptop. The test scans
@@ -513,7 +513,7 @@ Only where GP1 shows the time.
   the same map takes 48.5 s, the page's drawing beside it.
 
   *The facing search, 23 December, in Banana Scan `564e431` (pinned the
-  same day, `ff3cf8c`):* **run**, the reading above
+  same day):* **run**, the reading above
   holds. Profiled outside the app, 14.4 of the plate map's 15.5 s were
   `closestFacing`, 80 378 searches of which 45 350 found nothing and so
   opened every scan face in reach. The card now makes that search, the facing

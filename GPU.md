@@ -12,7 +12,8 @@ mended. A cleanup's neighbour searches run on the card too (GP15), and so
 does the deviation map's facing search (GP10): the plate's map on the
 reference in 1.2 s for 25.2, its whole run in 34 to 40 s for 62.
 
-`engine.json` pins Banana Scan `ff3cf8c` (23 December, its 0.15.10), which
+`engine.json` pins Banana Scan `e9fc3e7` (23 December, its 0.15.11). It is
+`ff3cf8c`, which the bench below ran on, with a version number on top, and it
 holds that mend (`5ab8a13`) and the facing search (`564e431`; its pull
 requests 88 and 89). Benched before the pin moved, against the engine before
 (`f0d6735` with the mend and the facing search) and against software: the

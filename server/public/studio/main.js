@@ -9,16 +9,18 @@ import { decorate } from '../icons.js'
 import { styleOf } from '../navstyles.js'
 import { ask } from '../ui.js'
 import { api, jobId } from './api.js'
-import { initContext } from './context.js'
+import { initContext, lastTool, openFor } from './context.js'
 import { deleteFeature, featureOf, initHistory } from './history.js'
+import { commandOfKey, toolKeysFree } from './keys.js'
 import { initObjects, removeElement } from './objects.js'
 import { initPalette } from './palette.js'
 import { initRibbon } from './ribbon.js'
 import { beat, discard, keep, on, open, redo, reset, session, undo } from './session.js'
 import { step } from './shell-act.js'
 import { $, dragEdge, make, popMenu } from './shell-ui.js'
+import { sketching } from './sketch-edit.js'
 import { initStatus } from './status.js'
-import { closeTool, initToolbox, openNow } from './toolbox.js'
+import { closeTool, initToolbox, openNow, putBack } from './toolbox.js'
 import { endPick, initView, picked, picking, setLook, setPicked, viewer } from './view.js'
 
 const desktop = Boolean(window.scan2cad?.desktop)
@@ -232,8 +234,28 @@ function removePicked() {
   }
 }
 
+/** The button last pressed with the mouse: it has the keyboard, though nobody went to it with the keys. */
+let clicked = null
+/** Whether Enter is a button's own: the keyboard was moved to it. */
+const enterTaken = (el) => {
+  const own = el?.closest?.('button, a, summary')
+  return Boolean(own) && own !== clicked && !putBack(own)
+}
+/** A tool's own key, or Enter for the last tool again. True where the key was one of them. */
+function toolKey(e, free) {
+  const id = commandOfKey(e)
+  const again = e.key === 'Enter' && !e.shiftKey && !openNow() && !enterTaken(e.target)
+  if (!id && !again) return false
+  if (!free) return Boolean(id)
+  // The tool open already keeps what was typed in it.
+  if (id) openNow()?.id === id || openFor(id)
+  else lastTool()?.run()
+  return true
+}
+
 function key(e) {
   if (e.defaultPrevented || document.querySelector('dialog[open]') || !$('#st-cover').hidden || !session.state) return
+  if (e.key === 'Tab') clicked = null
   if (e.key === 'Escape') {
     if (picking()) endPick(null)
     else if (openNow()) closeTool()
@@ -254,6 +276,7 @@ function key(e) {
   if (ctrl || e.altKey || e.repeat) return
   if (e.key === 'Enter' && picking() && !at.closest?.('button, a, summary')) endPick('done')
   else if (e.key === 'Delete') removePicked()
+  else if (toolKey(e, toolKeysFree({ writing: false, picking: picking(), sketching: sketching(), busy: session.busy, ended: session.ended }))) return e.preventDefault()
   else if (letter === 'f' || e.key === 'F6') viewer()?.fit()
   else if (['1', '2', '3'].includes(e.key)) setLook(['faces', 'deviation', 'scan'][Number(e.key) - 1])
   else return
@@ -288,6 +311,7 @@ async function main() {
   initEdges()
   on('ended', over)
   document.addEventListener('keydown', key)
+  document.addEventListener('pointerdown', (e) => (clicked = e.target.closest?.('button, a, summary') ?? null), true)
   // Another part in the same window: opened afresh. The session left behind is saved by the service.
   addEventListener('hashchange', () => location.reload())
   let ready = false

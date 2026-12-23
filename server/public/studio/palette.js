@@ -7,13 +7,13 @@
 import { mark, t, tn } from '../i18n.js'
 import { TABS, COMMANDS, available } from './commands.js'
 import { labelOf } from './formmodel.js'
+import { keyOfCommand, lastUsed, withKey } from './keys.js'
 import { session } from './session.js'
-import { $, keepFor, kept, make, picture } from './shell-ui.js'
+import { $, make, picture } from './shell-ui.js'
 import { openCommand, openTool } from './toolbox.js'
 import { picking } from './view.js'
 
 const SHOWN = 60
-const LAST = 5
 
 /** What can be found: [{ key, label, where, name, icon, words, about, run }], the ribbon's first. */
 function all() {
@@ -23,7 +23,7 @@ function all() {
     // The engine's own word for it is found too: "fillet" finds Round.
     const name = c.tool ?? c.kind ?? ''
     const where = t(tabs.get(c.tab))
-    return { key: `c:${c.id}`, label: t(c.label), where, name, icon: c.icon, words: [t(c.label), c.label, name, where, t(c.group)], about: `${t(c.tip)} ${def?.title ?? ''}`, run: () => openCommand(c.id) }
+    return { key: `c:${c.id}`, label: t(c.label), where, name, icon: c.icon, words: [t(c.label), c.label, name, where, t(c.group)], about: `${withKey(t(c.tip), c.id)} ${def?.title ?? ''}`, shortcut: keyOfCommand(c.id), run: () => openCommand(c.id) }
   })
   const drawn = new Set(COMMANDS.map((c) => c.tool))
   const rest = session.tools
@@ -51,15 +51,6 @@ export function rank(item, typed) {
     else return null
   }
   return sum
-}
-
-const lastUsed = () => {
-  try {
-    const v = JSON.parse(kept('tools.last') ?? '[]')
-    return Array.isArray(v) ? v : []
-  } catch {
-    return []
-  }
 }
 
 let items = []
@@ -102,7 +93,7 @@ function draw() {
     more += Math.max(0, group.length - cut)
     for (const x of group.slice(0, cut)) {
       const n = rows.length
-      const row = make('div', { role: 'option', id: `st-pal-${n}`, class: 'pal-row', title: x.about.slice(0, 300) }, picture(x.icon, 18), make('span', { class: 'pal-name', text: x.label }), make('span', { class: 'pal-where dim', text: x.where }), make('code', { text: x.name }))
+      const row = make('div', { role: 'option', id: `st-pal-${n}`, class: 'pal-row', title: x.about.slice(0, 300) }, picture(x.icon, 18), make('span', { class: 'pal-name' }, x.label, ' ', x.shortcut ? make('kbd', { text: x.shortcut }) : null), make('span', { class: 'pal-where dim', text: x.where }), make('code', { text: x.name }))
       row.onclick = () => take(n)
       row.onpointermove = () => at !== n && point(n, false)
       rows.push({ x, row })
@@ -128,7 +119,6 @@ function point(n, scroll = true) {
 function take(n) {
   const hit = rows[n]?.x
   if (!hit) return
-  keepFor('tools.last', JSON.stringify([hit.key, ...lastUsed().filter((k) => k !== hit.key)].slice(0, LAST)))
   $('#st-palette').close()
   hit.run()
 }

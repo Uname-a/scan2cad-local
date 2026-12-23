@@ -16,6 +16,7 @@ import { jobId } from './api.js'
 import { COMMANDS, commandOf } from './commands.js'
 import { schemaForm } from './form.js'
 import { changesOf, pickResolver, sharedDefs } from './formmodel.js'
+import { noteUsed } from './keys.js'
 import { call, emit, featureFull, featureSchema, lists, on, session, stop, toolDef } from './session.js'
 import { $, make, picture } from './shell-ui.js'
 import { crossOn, cutForm } from './sketch-cut.js'
@@ -35,6 +36,8 @@ let turn = 0
 let place = null
 /** When a pick last ended: the Enter that ended it is not the box's OK. */
 let pickEnded = -Infinity
+/** The button the keyboard went back to as the box closed, until it goes elsewhere. */
+let returned = null
 
 const host = () => $('#st-toolbox')
 const quietly = (tool, args) => call(tool, args, { quiet: true })
@@ -53,8 +56,8 @@ export const openNow = () => (box ? { ...(box.id ? { id: box.id } : { name: box.
 export async function openCommand(id, preset = {}) {
   const entry = commandOf(id)
   if (!entry) return
-  if (entry.action === 'cutaway') return openCutaway()
-  if (entry.action === 'sketch') return (await settle()) ? editSketch(preset.id) : undefined
+  if (entry.action === 'cutaway') return (noteUsed(`c:${id}`), openCutaway())
+  if (entry.action === 'sketch') return (await settle()) ? (noteUsed(`c:${id}`), editSketch(preset.id)) : undefined
   await openBox({ id, entry, given: preset, title: t(entry.label), tip: t(entry.tip), icon: entry.icon, kind: entry.kind, def: entry.tool ? toolDef(entry.tool) : null }, preset)
 }
 
@@ -68,7 +71,8 @@ export async function openTool(name, preset = {}) {
 export async function editFeature(id) {
   const row = session.state?.features.find((f) => f.id === id)
   if (!row) return
-  if (row.kind === 'sketch') return openCommand('sketch-edit', { id })
+  // Changing what stands is no tool used: not among the last.
+  if (row.kind === 'sketch') return (await settle()) ? editSketch(id) : undefined
   // The words and the picture of the ribbon's tool for its kind; every field is shown, for each may be what is to change.
   const like = COMMANDS.find((c) => c.kind === row.kind)
   await openBox({ name: `edit:${id}`, title: t('Edit {name}', { name: row.name }), tip: '', icon: like?.icon ?? null, like: like && { labels: like.labels, picks: like.picks, lists: like.lists }, kind: row.kind, editing: id })
@@ -103,6 +107,7 @@ async function openBox(spec, preset = {}) {
   const mine = ++turn
   box = { editing: null, made: null, mark: null, running: false, form: null, ...spec, back: document.activeElement }
   const now = box
+  if (!now.editing) noteUsed(now.id ? `c:${now.id}` : `t:${now.name}`)
   drawBox()
   emit('tool')
   if (spec.entry?.action === 'cut') return drawOwn()
@@ -140,8 +145,14 @@ function shut() {
   box = null
   host().replaceChildren()
   emit('tool')
-  if (held && back?.isConnected) back.focus({ preventScroll: true })
+  if (held && back?.isConnected && back !== document.body) {
+    back.focus({ preventScroll: true })
+    returned = back
+    back.addEventListener('blur', () => (returned = null), { once: true })
+  }
 }
+/** Whether the keyboard is on a button only because a box that closed put it back there: nobody went to it. */
+export const putBack = (el) => el !== null && el === returned
 
 /** Close without keeping: a preview is taken back. False where that could not be done. */
 async function cancel() {

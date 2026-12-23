@@ -5,6 +5,7 @@
 
 import { mark, t } from '../i18n.js'
 import { COMMANDS, TABS, available } from './commands.js'
+import { keyOfCommand, withKey } from './keys.js'
 import { on, session } from './session.js'
 import { $, keepFor, kept, make, picture, popMenu } from './shell-ui.js'
 import { openCommand, openNow, openTool } from './toolbox.js'
@@ -100,7 +101,7 @@ function drawTools() {
           'div',
           { class: 'st-tbuttons' },
           ...items.map((c) => {
-            const b = make('button', { class: 'st-tool', 'data-command': c.id, title: c.tip ? t(c.tip) : t(c.label) }, picture(c.icon, 24), make('span', { text: t(c.label) }))
+            const b = make('button', { class: 'st-tool', 'data-command': c.id, title: withKey(c.tip ? t(c.tip) : t(c.label), c.id), 'aria-keyshortcuts': keyOfCommand(c.id) || null }, picture(c.icon, 24), make('span', { text: t(c.label) }))
             b.onclick = () => openCommand(c.id)
             return b
           }),

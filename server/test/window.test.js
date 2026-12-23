@@ -229,6 +229,38 @@ test('a part says the same of itself in the list and at its head; Simple names n
   assert.doesNotMatch(words, /Inferred/)
 })
 
+test('Engineer: the panel beside the view, the open tool in it, the marks of a list by its button; stacked where there is no room', { skip }, async () => {
+  await size(1366, 820)
+  await level('engineer')
+  await js(`document.querySelector('#jobs li[data-id="${ids[5]}"] .job').click()`)
+  await until(`document.querySelector('#d-name').textContent === ${JSON.stringify(LONG)} && !document.querySelector('#detail.loading')`, 'the part')
+  await settle()
+  const view = await where('#d-viewer')
+  const dock = await where('#d-dock')
+  assert.ok(inView(view) && inView(dock) && dock.left >= view.right, `side by side (view to ${Math.round(view.right)}, panel from ${Math.round(dock.left)})`)
+  assert.ok(view.height >= 480, `the view has the height (${Math.round(view.height)} px of ${view.vh})`)
+  assert.equal(await js("(() => { const p = document.querySelector('#pane'); return p.scrollHeight - p.clientHeight })()"), 0, 'the pane does not scroll')
+  await js(`document.querySelector('[data-tool="measure"]').click()`)
+  const panel = await where('#v-panels')
+  assert.ok(inView(panel) && panel.left >= dock.left - 1, 'the tool’s options at the top of the panel')
+  assert.equal(await js("document.querySelector('#v-panel-h').textContent"), 'Measure')
+  assert.equal((await where('#d-viewer')).height, view.height, 'the view as tall with a tool open')
+  await js("document.querySelector('#v-panel-x').click()")
+  assert.equal((await where('#v-panels')).shown, false, 'closed by its cross')
+  await js(`document.querySelector('#d-stats [data-go="assumed"]').click()`)
+  assert.deepEqual(await js("({ tab: document.querySelector('[data-dtab][aria-selected=true]').dataset.dtab, on: document.querySelector('#a-show').getAttribute('aria-pressed') })"), { tab: 'summary', on: 'true' })
+  // Folded, the list is a strip and its parts are still a click away; the view is wider.
+  await js("document.querySelector('#side-fold').click()")
+  await until(`document.querySelector('#d-viewer').getBoundingClientRect().width > ${view.right - view.left + 100}`, 'the wider view')
+  assert.ok(inView(await where('#jobs .job')), 'a part in the strip')
+  await js("document.querySelector('#side-fold').click()")
+  // No room for both: one over the other, and no wider than the pane.
+  await size(1000, 780)
+  await until("!document.body.classList.contains('bench')", 'the stacked page')
+  assert.ok((await js("(() => { const p = document.querySelector('#pane'); return p.scrollWidth - p.clientWidth })()")) <= 0, 'nothing sideways')
+  await level('simple')
+})
+
 test('at 760 × 560: the sentence, Save STEP and some of the view; another part two clicks away', { skip }, async () => {
   await size(760, 560)
   await open(`#job=${ids[5]}`)

@@ -161,6 +161,7 @@
     <div class="list-head">
       <h2 class="list-h">Parts</h2>
       <button type="button" id="j-select" class="link" hidden>Select</button>
+      <button type="button" id="side-fold" class="ghost small eng" aria-expanded="true" aria-controls="side-body" aria-label="Fold the parts away to a strip" title="Fold the parts away to a strip">«</button>
     </div>
     <div class="jobs-tools" id="jobs-tools" hidden>
       <input id="j-search" type="search" placeholder="Search parts" aria-label="Search parts" spellcheck="false">
@@ -241,7 +242,6 @@
           <p id="d-verdict" class="verdict" aria-live="polite"></p>
           <!-- What has changed behind the reports since they were made (CAPTURE.md Y107). -->
           <p id="d-behind" class="behind small" hidden></p>
-          <p id="d-sub" class="dim small eng"></p>
         </div>
         <div class="d-actions">
           <button type="button" id="d-up" class="ghost" hidden>Move up</button>
@@ -272,8 +272,9 @@
           </div>
         </div>
       </div>
+      <!-- The part's results on one line; every figure stands under Checks (detail.js renderFigures). -->
+      <div class="statline eng"><span id="d-sub"></span><span id="d-stats" class="stat-items"></span></div>
       <div class="progress" id="d-progress"><div id="d-bar"></div></div>
-      <div id="d-stats" class="stats eng"></div>
       <div id="d-wait" class="banner turn" hidden>
         <span><b>Your turn.</b> Check the part is the right way up in the 3D view. If it is not, turn it with Up and Long side, then build.</span>
         <button type="button" id="d-wait-go" class="primary">Build with these axes</button>
@@ -550,16 +551,29 @@
         </div>
       </section>
 
+      <div id="d-work" class="work">
       <section id="d-viewer-wrap" class="viewer-wrap" hidden>
-        <div class="vbar" role="toolbar" aria-label="3D view tools">
-          <div class="vtools">
-            <button type="button" data-tool="measure" aria-pressed="false">Measure</button>
-            <button type="button" data-tool="faces" class="eng" aria-pressed="false" hidden>Edit faces</button>
-            <button type="button" data-tool="deviation" class="eng" aria-pressed="false" hidden>Deviation</button>
-            <button type="button" data-tool="axes" class="eng" aria-pressed="false" hidden>Axes</button>
-            <button type="button" data-tool="hints" class="eng" aria-pressed="false" hidden>Hints</button>
-            <button type="button" data-tool="prepare" class="eng" aria-pressed="false" hidden>Prepare</button>
-            <button type="button" data-tool="regions" class="eng" aria-pressed="false" hidden>Scan faces</button>
+        <div class="vbar">
+          <div class="vtools" role="toolbar" aria-label="3D view tools">
+            <div class="vgroup" role="group" aria-label="Inspect">
+              <span class="vg-h eng" aria-hidden="true">Inspect</span>
+              <button type="button" data-tool="measure" aria-pressed="false" title="Distances, angles and round sizes, on the part or the scan">Measure</button>
+              <button type="button" data-tool="deviation" class="eng" aria-pressed="false" title="How far the part is from the scan: the colours’ tolerance and range" hidden>Deviation</button>
+              <button type="button" data-tool="section" class="eng" aria-pressed="false" title="The part’s outline over the scan, cut at a plane; its DXF" hidden>Section</button>
+            </div>
+            <div class="vgroup" role="group" aria-label="Edit">
+              <span class="vg-h eng" aria-hidden="true">Edit</span>
+              <button type="button" data-tool="faces" class="eng" aria-pressed="false" title="Faces of the part picked in the view, combined or deleted" hidden>Faces</button>
+              <button type="button" data-tool="feature" class="eng" aria-pressed="false" title="A round, a chamfer or a hole, added where you click" hidden>Feature</button>
+              <button type="button" data-tool="sketch" class="eng" aria-pressed="false" title="A sketch on a new plane, to add or cut with" hidden>Sketch</button>
+            </div>
+            <div class="vgroup" role="group" aria-label="Scan">
+              <span class="vg-h eng" aria-hidden="true">Scan</span>
+              <button type="button" data-tool="axes" class="eng" aria-pressed="false" title="Which way is up, and along which axis the part lies" hidden>Axes</button>
+              <button type="button" data-tool="hints" class="eng" aria-pressed="false" title="What a place on the scan is, told to the next build" hidden>Hints</button>
+              <button type="button" data-tool="prepare" class="eng" aria-pressed="false" title="The scan cut, smoothed or brushed before the next build" hidden>Prepare</button>
+              <button type="button" data-tool="regions" class="eng" aria-pressed="false" title="The flat and round faces the app reads off the scan" hidden>Scan faces</button>
+            </div>
             <!-- Simple: one of the engineer's tools opened on its own, the rest of the window left as it is (tools/bar.js borrowTool). -->
             <div class="menu simple-only" id="v-more">
               <button type="button" class="link" aria-haspopup="true" aria-expanded="false">More tools</button>
@@ -570,24 +584,42 @@
                 <button type="button" data-borrow="prepare">Prepare the scan</button>
                 <button type="button" data-borrow="regions">Faces of the scan</button>
                 <hr>
+                <button type="button" id="v-shot-simple">Save a picture of the view</button>
                 <button type="button" data-show-engineer>Every tool (Engineer)</button>
               </div>
             </div>
           </div>
-          <div class="vview">
+          <!-- How the part is shown: laid over the view's top edge (style.css .vview). -->
+          <div class="vview" role="group" aria-label="The view">
             <div class="seg" id="v-look" role="group" aria-label="How the part is shown" hidden>
-              <button type="button" data-look="faces" aria-pressed="true" title="The part as in its STEP file, each face in a colour of its own">STEP faces</button>
-              <button type="button" data-look="deviation" aria-pressed="false" title="The part coloured by its distance from the scan">Deviation colours</button>
+              <button type="button" data-look="faces" aria-pressed="true" title="The part as in its STEP file, each face in a colour of its own"><span class="simple-only">Part</span><span class="eng">STEP faces</span></button>
+              <button type="button" data-look="deviation" aria-pressed="false" title="The part coloured by its distance from the scan"><span class="simple-only">Match to scan</span><span class="eng">Deviation</span></button>
+              <button type="button" data-look="scan" aria-pressed="false" title="The scan’s points alone">Scan</button>
             </div>
-            <label class="row"><input type="checkbox" id="v-model" checked> Model</label>
-            <label class="row"><input type="checkbox" id="v-scan" checked> Scan points</label>
-            <label class="row eng" id="v-inferred-wrap" hidden><input type="checkbox" id="v-inferred"> Inferred</label>
-            <button type="button" id="v-fit" class="ghost small">Fit</button>
-            <button type="button" id="v-shot" class="ghost small" title="Save a picture of the view as it is">Picture</button>
-            <button type="button" id="v-bg" class="ghost small eng" title="The view’s background: as the app, light or dark"></button>
-            <button type="button" id="v-mouse" class="ghost small eng" title="How the mouse and keys move the view: chosen in Settings → 3D view"></button>
+            <div class="seg eng" id="v-views" role="group" aria-label="Standard views">
+              <button type="button" data-view="top">Top</button>
+              <button type="button" data-view="front">Front</button>
+              <button type="button" data-view="right">Right</button>
+              <button type="button" data-view="iso">Iso</button>
+            </div>
+            <button type="button" id="v-fit" class="small" title="The whole part in the view">Fit</button>
+            <div class="menu eng" id="v-show">
+              <button type="button" class="small" aria-haspopup="true" aria-expanded="false" title="What the view shows, its picture and its background">Show ▾</button>
+              <div class="menu-list" hidden>
+                <label class="row"><input type="checkbox" id="v-model" checked> Model</label>
+                <label class="row"><input type="checkbox" id="v-scan" checked> Scan points</label>
+                <label class="row" id="v-inferred-wrap" hidden><input type="checkbox" id="v-inferred"> Inferred</label>
+                <hr>
+                <button type="button" id="v-shot" title="Save a picture of the view as it is">Picture</button>
+                <button type="button" id="v-bg" title="The view’s background: as the app, light or dark"></button>
+                <button type="button" id="v-mouse" title="How the mouse and keys move the view: chosen in Settings → 3D view"></button>
+              </div>
+            </div>
           </div>
         </div>
+        <!-- The open tool's controls and its lists: over the view, or at the top of the panel beside it (app/bench.js). -->
+        <div id="v-panels" class="vpanels">
+          <div class="vpanel-head"><h3 id="v-panel-h"></h3><button type="button" id="v-panel-x" class="ghost small" aria-label="Close the tool" title="Close the tool">✕</button></div>
         <!-- Faces of the finished part deleted or combined (tools/faces.js): Engineer only. -->
         <div class="vpanel" data-tool-panel="faces" id="v-faces" hidden>
           <span id="f-picked" role="status"></span>
@@ -607,6 +639,7 @@
           <label class="row"><input type="checkbox" id="v-dev-on" checked> Deviation colours</label>
           <label class="row">Tolerance ± <input type="number" id="v-dev-t" class="num" min="0.01" step="0.05"> mm</label>
           <label class="row">Range ± <input type="number" id="v-dev-r" class="num" min="0.02" step="0.1"> mm</label>
+          <p class="small eng note" id="v-dev-stats"></p>
         </div>
         <div class="vpanel" data-tool-panel="axes" id="v-axes" hidden>
           <label class="row">Up <select id="v-up"></select></label>
@@ -679,6 +712,37 @@
           </span>
           <button type="button" id="m-cal-run" class="primary" hidden>Build again at this size</button>
         </div>
+        <!-- The part's outline over the scan, cut at a plane (sections.js). -->
+        <div class="vpanel sections eng" data-tool-panel="section" id="d-sections" hidden>
+          <div class="row wrap">
+            <label class="row">Across <select id="s-plane"><option value="XY">Z (seen from above)</option><option value="XZ">Y (seen from the front)</option><option value="YZ">X (seen from the side)</option></select></label>
+            <label class="row">At <select id="s-level"><option value="25">a quarter</option><option value="50" selected>the middle</option><option value="75">three quarters</option></select></label>
+            <a id="s-dxf" class="btn" href="#">Download DXF</a>
+          </div>
+          <a id="s-big" target="_blank" rel="noopener" title="The picture on its own, full size"><img id="s-img" alt="The part’s outline over the scan, cut at a plane"></a>
+          <p class="dim small">The part’s outline (dark) over the scan cut at the same plane, each scan point coloured by its distance from the outline: red where the scan stands outside the part, blue inside, green within tolerance. The DXF has the outline as lines, arcs and circles and the scan as points, in millimetres, on the axes shown (the part’s own x, y and z as the run left it).</p>
+        </div>
+        <!-- A feature added by hand (model.js planEdits, type add): a round or chamfer on the edge picked, a hole into the face picked. -->
+        <div class="vpanel eng" data-tool-panel="feature" id="t-add" hidden>
+          <select id="ta-kind" aria-label="Kind of feature"><option value="fillet">Round</option><option value="chamfer">Chamfer</option><option value="hole">Hole</option></select>
+          <label class="row small"><span id="ta-size-label">Radius</span> <input id="ta-size" type="number" class="num" min="0.05" step="0.1" value="1"> mm</label>
+          <label class="row small" id="ta-depth-wrap" hidden>Depth <input id="ta-depth" type="number" class="num" min="0.1" step="0.5" placeholder="through"> mm</label>
+          <button type="button" id="ta-pick" class="ghost">Pick on the part</button>
+          <span class="small dim" id="ta-at">Pick the edge to round or chamfer.</span>
+          <button type="button" id="ta-go" class="primary" disabled>Add and rebuild</button>
+          <p id="ta-error" class="error small note" role="alert" hidden></p>
+        </div>
+        <!-- A sketch on a new plane, drawn in the sketch editor (newsketch.js). -->
+        <div class="vpanel eng" data-tool-panel="sketch" id="t-new" hidden>
+          <select id="tn-plane" aria-label="Its plane"><option value="2">XY, from above</option><option value="1">XZ, from the front</option><option value="0">YZ, from the side</option></select>
+          <label class="row small">at <input id="tn-at" type="number" class="num" step="0.5" value="0"> mm</label>
+          <label class="small sk-con-box"><input type="checkbox" id="tn-scan"> <span>From the scan’s outline there</span></label>
+          <button type="button" id="tn-draw">Draw it</button>
+        </div>
+        <ol id="h-list" class="hints-list small" hidden></ol>
+        <ol id="m-list" class="measure-list small" hidden></ol>
+        <ol id="m-cal-list" class="measure-list small" hidden></ol>
+        </div>
         <div class="viewer-box">
           <!-- A canvas says nothing to a screen reader: named, and described by the part's verdict and the last reading
                clicked (AUDIT-2026-11-30 U14). -->
@@ -689,9 +753,7 @@
             <button type="button" id="v-restart" class="primary">Start the view again</button>
           </div>
         </div>
-        <ol id="h-list" class="hints-list small" hidden></ol>
-        <ol id="m-list" class="measure-list small" hidden></ol>
-        <ol id="m-cal-list" class="measure-list small" hidden></ol>
+        <div class="vunder">
         <div id="v-legend" class="legend" hidden>
           <div class="legend-scale">
             <div id="v-legend-bar" class="legend-bar"></div>
@@ -701,30 +763,43 @@
           <span class="small"><span class="swatch none"></span> <span>no scan near</span> <span class="eng">(amber with Inferred on)</span></span>
         </div>
         <p class="small" id="v-pick" role="status"></p>
-        <p class="small eng" id="v-dev-stats"></p>
         <p class="live" id="v-live" role="status"><span class="spin" hidden></span><span></span></p>
         <p class="dim small" id="v-note"></p>
+        </div>
       </section>
 
+      <!-- Beside the view in Engineer, under it in Simple and in a narrow window (app/bench.js). -->
+      <div id="d-grip" class="grip eng" role="separator" aria-orientation="vertical" aria-label="The panel’s width" tabindex="0" title="Drag to make the panel wider or narrower; double-click for its usual width"></div>
+      <div id="d-dock" class="dock">
       <div class="dtabs" role="tablist" id="d-tabs" aria-label="About this part">
-        <button type="button" role="tab" data-dtab="summary" aria-selected="true">Summary</button>
-        <button type="button" role="tab" data-dtab="ask" aria-selected="false">Ask for a change</button>
         <button type="button" role="tab" data-dtab="features" class="eng" aria-selected="false">Features</button>
-        <button type="button" role="tab" data-dtab="sections" class="eng" aria-selected="false">Sections</button>
+        <button type="button" role="tab" data-dtab="summary" aria-selected="true"><span class="simple-only">Summary</span><span class="eng">Checks</span></button>
+        <button type="button" role="tab" data-dtab="ask" aria-selected="false"><span class="simple-only">Ask for a change</span><span class="eng">Ask</span></button>
         <button type="button" role="tab" data-dtab="report" class="eng" aria-selected="false">Report</button>
         <button type="button" role="tab" data-dtab="activity" class="eng" aria-selected="false">Activity</button>
         <span id="d-tabs-note" class="dim small dtabs-note" hidden>What happened, step by step</span>
       </div>
 
       <section data-dpane="summary" role="tabpanel" class="dpane">
+        <!-- The angles the line at the top counts as off, marked on the part by their numbers (detail.js showOff). -->
+        <section id="d-off" class="eng" hidden>
+          <h3 id="d-off-h"></h3>
+          <ol id="d-off-list" class="assume-list small"></ol>
+          <button type="button" id="d-off-show" class="small" aria-pressed="false">Show them on the part</button>
+        </section>
         <div id="d-checks" class="banner" hidden></div>
         <section id="d-assume" class="assume" hidden>
           <h3>What the model assumed</h3>
           <ol id="a-inferred" class="assume-list"></ol>
+          <button type="button" id="a-show" class="small" aria-pressed="false" hidden>Show them on the part</button>
           <ul id="a-choices" class="choice-list"></ul>
           <details class="a-more" id="a-more"><summary id="a-more-sum">Other decisions</summary><ul id="a-other" class="assume-list small"></ul></details>
           <p class="dim small" id="a-note"></p>
           <p id="a-error" class="small bad-text" role="alert" hidden></p>
+        </section>
+        <section id="d-figures-wrap" class="eng" hidden>
+          <h3>Figures</h3>
+          <div id="d-figures" class="stats"></div>
         </section>
         <div id="d-images" class="images"></div>
         <p class="dim small" id="d-summary-empty" hidden>Nothing more to show for this part yet.</p>
@@ -760,40 +835,10 @@
           <!-- A change tried first (ROADMAP C2): its effect on the fit, then made or left. -->
           <div class="tried banner quiet" id="t-tried" hidden><span id="t-tried-text"></span> <button type="button" id="t-tried-make" class="primary">Make it</button> <button type="button" id="t-tried-leave" class="ghost">Leave it</button></div>
           <p class="small bad-text" id="t-error" role="alert" hidden></p>
-          <!-- A feature added by hand (model.js planEdits, type add): a round or chamfer on the edge picked, a hole into the face picked. -->
-          <div class="add-feature" id="t-add">
-            <b class="small">Add a feature</b>
-            <select id="ta-kind" aria-label="Kind of feature"><option value="fillet">Round</option><option value="chamfer">Chamfer</option><option value="hole">Hole</option></select>
-            <label class="row small"><span id="ta-size-label">Radius</span> <input id="ta-size" type="number" class="num" min="0.05" step="0.1" value="1"> mm</label>
-            <label class="row small" id="ta-depth-wrap" hidden>Depth <input id="ta-depth" type="number" class="num" min="0.1" step="0.5" placeholder="through"> mm</label>
-            <button type="button" id="ta-pick" class="ghost">Pick on the part</button>
-            <span class="small dim" id="ta-at">Pick the edge to round or chamfer.</span>
-            <button type="button" id="ta-go" disabled>Add and rebuild</button>
-          </div>
-          <!-- A sketch on a new plane, drawn in the sketch editor (newsketch.js). -->
-          <div class="add-feature eng" id="t-new">
-            <b class="small">New sketch</b>
-            <select id="tn-plane" aria-label="Its plane"><option value="2">XY, from above</option><option value="1">XZ, from the front</option><option value="0">YZ, from the side</option></select>
-            <label class="row small">at <input id="tn-at" type="number" class="num" step="0.5" value="0"> mm</label>
-            <label class="small sk-con-box"><input type="checkbox" id="tn-scan"> <span>From the scan’s outline there</span></label>
-            <button type="button" id="tn-draw">Draw it</button>
-          </div>
           <ul id="tn-list" class="new-sketches"></ul>
           <div id="t-params"></div>
           <ol id="t-features" class="features"></ol>
         </section>
-      </section>
-
-      <section data-dpane="sections" role="tabpanel" class="dpane" hidden>
-        <div id="d-sections" class="sections">
-          <div class="row wrap">
-            <label class="row">Across <select id="s-plane"><option value="XY">Z (seen from above)</option><option value="XZ">Y (seen from the front)</option><option value="YZ">X (seen from the side)</option></select></label>
-            <label class="row">At <select id="s-level"><option value="25">a quarter</option><option value="50" selected>the middle</option><option value="75">three quarters</option></select></label>
-            <a id="s-dxf" class="btn" href="#">Download DXF</a>
-          </div>
-          <img id="s-img" alt="The part’s outline over the scan, cut at a plane">
-          <p class="dim small">The part’s outline (dark) over the scan cut at the same plane, each scan point coloured by its distance from the outline: red where the scan stands outside the part, blue inside, green within tolerance. The DXF has the outline as lines, arcs and circles and the scan as points, in millimetres, on the axes shown (the part’s own x, y and z as the run left it).</p>
-        </div>
       </section>
 
       <section data-dpane="report" role="tabpanel" class="dpane" hidden>
@@ -815,6 +860,8 @@
         </div>
         <ol id="d-log" class="log"></ol>
       </section>
+      </div>
+      </div>
     </article>
   </main>
 </div>

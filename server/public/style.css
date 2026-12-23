@@ -338,6 +338,14 @@ body[data-level="simple"] .jobs-tools input { flex: 1.3 1 0; min-width: 0; }
 
 .progress { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
 .progress div { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+/* Engineer: the part's results on one line under its name (app/detail.js renderFigures); all of them under Checks. */
+.statline { display: flex; flex-wrap: wrap; gap: 2px var(--s4); font-size: var(--fs-s); color: var(--dim); }
+.stat-items { display: contents; }
+.stat-item b { color: var(--ink); font-weight: 600; }
+button.stat-item { border: 0; background: none; padding: 0; font-size: inherit; color: var(--link); text-decoration: underline dotted; text-underline-offset: 3px; }
+button.stat-item b { color: var(--warn); }
+button.stat-item:hover { text-decoration-style: solid; }
+#d-sub:empty { display: none; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); gap: var(--s2); }
 /* Even rows (app/detail.js evenStats): --cols columns, free to narrow so that the page's width is never held by them. */
 .stats.even { grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); }
@@ -361,12 +369,12 @@ body[data-level="simple"] .vtools [data-tool].borrowed:not([hidden]) { display: 
 /* A part the built-in route made that fits well: said, with "Improve with an AI model", without a warning's colour. */
 .banner.quiet { border-color: var(--line); background: var(--panel); }
 /* The numbers tried live: the view stays in sight over them, with its legend, and the line that says what a change does. */
-body.live-on:not(.faces-on) .viewer-wrap { position: sticky; top: 0; z-index: 4; background: var(--bg); padding-bottom: var(--s2); border-bottom: 1px solid var(--line); }
-body.live-on:not(.faces-on) .viewer-wrap .viewer { max-height: 34vh; min-height: 200px; }
+body.live-on:not(.faces-on):not(.bench) .viewer-wrap { position: sticky; top: 0; z-index: 4; background: var(--bg); padding-bottom: var(--s2); border-bottom: 1px solid var(--line); }
+body.live-on:not(.faces-on):not(.bench) .viewer-wrap .viewer { max-height: 34vh; min-height: 200px; }
 body.live-on .d-head { position: static; }
 body:not(.live-on) #v-live, body.live-on #t-live-box { display: none; }
 body.live-on #v-note, body.live-on #v-dev-stats { display: none; }
-body.live-on:not(.faces-on) .viewer-wrap > .vbar .vtools > :not([data-tool="faces"]) { display: none !important; }
+body.live-on:not(.faces-on) .vtools [data-tool]:not([data-tool="faces"], [data-tool="feature"], [data-tool="sketch"]), body.live-on .vgroup:not(:has([data-tool="faces"])) { display: none !important; }
 @media (max-height: 560px) { body.live-on .viewer-wrap { position: static; } }
 /* The sketch editor (sketcher.js): the sheet, what is picked beside it. */
 .sk-dlg { width: 96vw; max-width: none; height: 94vh; max-height: none; }
@@ -428,14 +436,31 @@ body.live-on:not(.faces-on) .viewer-wrap > .vbar .vtools > :not([data-tool="face
 @media (prefers-reduced-motion: reduce) { .run-steps li.now::before { animation: none; } }
 
 /* ---- The 3D view and its tools ---- */
-.viewer-wrap { display: grid; gap: var(--s2); }
-.vbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
-.vtools, .vview { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.vview { margin-left: auto; gap: var(--s3); }
-.vview label.row { margin: 0; font-size: var(--fs-s); min-height: 24px; }
+/* The tools over the view, the open one's controls, the view with how it is shown laid over its top edge, and what is
+   said of it under it. Every piece keeps its own place, so one that is empty leaves no gap. */
+.viewer-wrap { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "tools" "panels" "view" "under"; }
+.vbar { display: contents; }
+.vtools { grid-area: tools; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); padding-bottom: var(--s2); }
+.vgroup { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.vgroup + .vgroup { border-left: 1px solid var(--line); padding-left: var(--s4); }
+.vg-h { font-size: var(--fs-xs); color: var(--dim); margin-right: 2px; }
 .vtools button { min-height: 24px; }
-.vtools > button[data-tool] { font-size: var(--fs-s); padding: 4px 10px; }
-.vtools > button[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); color: var(--link); font-weight: 600; }
+.vtools button[data-tool] { font-size: var(--fs-s); padding: 4px 10px; }
+.vtools button[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); color: var(--link); font-weight: 600; }
+.vview { grid-area: view; z-index: 2; align-self: start; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px var(--s2); padding: var(--s2); pointer-events: none; }
+.vview > * { pointer-events: auto; }
+.vview .seg:not([hidden]) { background: var(--panel); }
+.vview .seg button { padding: 3px 9px; }
+.vview .seg button[aria-pressed="true"] { background: var(--soft); color: var(--link); }
+#v-look { margin-right: auto; }
+.menu-list > label.row { margin: 0; padding: 4px 10px; font-size: var(--fs-s); }
+.viewer-box { grid-area: view; min-width: 0; }
+.vunder { grid-area: under; display: grid; gap: 4px; }
+.vunder > :first-child { margin-top: var(--s2); }
+.vunder p { margin: 0; }
+.vpanels { grid-area: panels; display: grid; gap: var(--s2); padding-bottom: var(--s2); }
+.vpanels:not(.open):not(:has(> ol:not([hidden]))) { display: none; }
+.vpanel-head { display: none; }
 .vpanel { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); padding: var(--s2) var(--s3); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-s); font-size: var(--fs-s); }
 .vpanel label.row { margin: 0; }
 .vpanel select { width: auto; }
@@ -480,7 +505,6 @@ body.live-on:not(.faces-on) .viewer-wrap > .vbar .vtools > :not([data-tool="face
 #mk-count { flex-basis: 100%; min-height: 1.4em; }
 #mk-count:empty { display: none; }
 #mk-count.bad-text { font-weight: 600; }
-.viewer-wrap > p { margin: 0; }
 #v-dev-stats:empty, #v-pick:empty, #v-note:empty { display: none; }
 .legend { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px var(--s4); }
 .legend-scale { flex: 1 1 320px; max-width: 560px; min-width: 0; }
@@ -499,6 +523,80 @@ body.live-on:not(.faces-on) .viewer-wrap > .vbar .vtools > :not([data-tool="face
 .hints-list .k-ignore::marker { color: var(--hint-ignore); }
 .hints-list .k-symmetric::marker { color: var(--hint-sym); }
 .measure-list li::marker { color: var(--measure); font-weight: 700; }
+
+/* ---- Engineer's workbench (app/bench.js) ----
+   The view and, beside it, one panel: the open tool's options over the part's tabs. The page does not scroll: the view
+   takes the height there is and the panel scrolls on its own. A window too small for both has them one over the other,
+   the panel's pieces under the view. */
+.work, .dock { display: contents; }
+.grip { display: none; }
+body.bench .pane { padding: var(--s2) var(--s4) var(--s3); }
+body.bench .detail { display: flex; flex-direction: column; gap: 6px; height: 100%; }
+body.bench .detail > * { flex: none; }
+body.bench .d-head { position: static; margin: 0; padding: 0; border: 0; align-items: center; }
+body.bench .d-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s3); flex: 1; }
+body.bench .d-title h2 { font-size: var(--fs-l); max-width: 100%; }
+body.bench .verdict { margin: 0; font-size: var(--fs-s); }
+body.bench .behind { flex-basis: 100%; }
+body.bench .d-actions button, body.bench .d-actions a.btn { padding-block: 5px; }
+body.bench .detail > .work { flex: 1 1 0; min-height: 340px; display: grid; grid-template-columns: minmax(0, 1fr) 13px var(--dock-w, 372px); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "tools tools tools" "view grip dock"; }
+body.bench .viewer-wrap { display: contents; }
+body.bench .viewer-box { min-height: 0; }
+body.bench .viewer { height: 100%; }
+/* What is said of the view lies over its foot, on a card, so the view keeps its height. */
+body.bench .vunder { grid-area: view; z-index: 2; align-self: end; justify-self: start; max-width: 100%; box-sizing: border-box; padding: var(--s2); pointer-events: none; }
+body.bench .vunder > * { justify-self: start; margin: 0; max-width: 100%; box-sizing: border-box; padding: 4px 10px; border: 1px solid var(--line); border-radius: var(--radius-s); background: color-mix(in srgb, var(--panel) 92%, transparent); }
+body.bench .vunder > :empty, body.bench #v-note.look { display: none; }
+body.bench .legend { width: 440px; }
+body.bench .legend-scale { flex-basis: 100%; }
+body.bench .grip { grid-area: grip; display: block; cursor: col-resize; touch-action: none; position: relative; }
+body.bench .grip::before { content: ""; position: absolute; inset: 0 6px; background: var(--line); }
+body.bench .grip::after { content: ""; position: absolute; left: 4px; top: 50%; width: 5px; height: 36px; margin-top: -18px; border-radius: 3px; background: var(--field-line); opacity: .6; }
+body.bench .grip:hover::before, body.bench .grip.dragging::before, body.bench .grip:hover::after, body.bench .grip.dragging::after { background: var(--accent); opacity: 1; }
+body.bench .dock { grid-area: dock; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+body.bench .dock > * { flex: none; }
+body.bench .dock > .run-steps { max-height: 45%; overflow: auto; margin-bottom: var(--s2); }
+body.bench .vpanels { flex: 0 1 auto; max-height: 60%; overflow: auto; align-content: start; margin-bottom: var(--s2); padding: var(--s2) var(--s3) var(--s3); border: 1px solid var(--accent); border-radius: var(--radius-s); background: var(--panel); }
+body.bench .vpanels:not(.open) { border-color: var(--line); }
+body.bench .vpanels.open > .vpanel-head { display: flex; align-items: center; justify-content: space-between; }
+.vpanel-head h3 { margin: 0; font-size: var(--fs-m); }
+body.bench .vpanel { padding: 0; border: 0; background: none; }
+body.bench .vpanel .h-text { flex: 1 1 100%; }
+body.bench .dtabs { position: static; margin: 0; }
+body.bench .dtabs button { padding: 6px 9px; font-size: var(--fs-s); }
+body.bench .dpane { flex: 1 1 0; min-height: 0; overflow: auto; align-content: start; padding: var(--s2) 4px var(--s3) 0; scrollbar-gutter: stable; }
+body.bench .tree { gap: var(--s2); }
+/* Update the part stays at hand while the features scroll under it. */
+body.bench .tree-head { position: sticky; top: calc(-1 * var(--s2)); z-index: 1; padding: var(--s2) 0; margin-top: calc(-1 * var(--s2)); background: var(--bg); border-bottom: 1px solid var(--line); }
+body.bench .images { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+body.bench .log { max-height: none; }
+#d-off h3, #d-figures-wrap h3 { margin: 0 0 var(--s1); }
+#d-off { display: grid; gap: var(--s2); justify-items: start; }
+#a-show { justify-self: start; }
+:is(#d-off-show, #a-show)[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); color: var(--link); }
+
+/* The parts folded to a strip of pictures (Engineer; a wide window only: a narrow one has them behind Parts). */
+.jobs .ini { display: none; }
+@media (min-width: 861px) {
+  body[data-level="engineer"].side-folded .app { grid-template-columns: 68px 1fr; }
+  body[data-level="engineer"].side-folded .side { padding: var(--s2) 6px; }
+  body[data-level="engineer"].side-folded .side-body > :not(.list-top, .jobs), body[data-level="engineer"].side-folded .list-top > :not(.list-head), body[data-level="engineer"].side-folded .list-head > :not(#side-fold) { display: none !important; }
+  body[data-level="engineer"].side-folded .side-body { scrollbar-width: none; }
+  body[data-level="engineer"].side-folded .list-head { justify-content: center; }
+  body[data-level="engineer"].side-folded .jobs .job { grid-template-columns: 1fr; justify-items: center; padding: 4px; }
+  body[data-level="engineer"].side-folded .jobs .job > :not(.thumb, .ini, .jbar) { display: none; }
+  body[data-level="engineer"].side-folded .jobs .thumb { grid-row: auto; }
+  body[data-level="engineer"].side-folded .jobs .ini { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 6px; background: var(--bg); font-weight: 600; color: var(--dim); }
+  /* How it went, by the edge's colour: the word is in the list unfolded, and at the part's head. */
+  body[data-level="engineer"].side-folded .jobs .job { border-bottom-width: 3px; }
+  body[data-level="engineer"].side-folded .jobs .job[data-cls="good"] { border-bottom-color: var(--ok); }
+  body[data-level="engineer"].side-folded .jobs .job:is([data-cls="close"], [data-cls="turn"]) { border-bottom-color: var(--warn); }
+  body[data-level="engineer"].side-folded .jobs .job:is([data-cls="look"], [data-cls="failed"]) { border-bottom-color: var(--bad); }
+  body[data-level="engineer"].side-folded .jobs .job[data-cls="busy"] { border-bottom-color: var(--accent); }
+  body[data-level="engineer"].side-folded #drop { padding: var(--s2) 0; }
+  body[data-level="engineer"].side-folded #drop .drop-compact { justify-content: center; }
+  body[data-level="engineer"].side-folded #drop-new, body[data-level="engineer"].side-folded .mode { display: none; }
+}
 
 /* ---- The tabs under the view ---- */
 .dtabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--line); margin-top: var(--s2); position: sticky; bottom: calc(-1 * var(--s5)); z-index: 1; background: var(--bg); scroll-margin-top: 110px; }
@@ -831,14 +929,16 @@ table.cmp td { word-break: break-word; }
   :root { --bg: #fff; --panel: #fff; --ink: #000; --dim: #444; --line: #bbb; --soft: #fff; color-scheme: light; }
   html, body { height: auto; background: #fff; color: #000; }
   .top, .side, .side-shade, #stale-token, #setup, #empty, dialog, .toast, .d-actions, #d-progress, #d-steps, #d-viewer-wrap, .dtabs,
-  #detail .banner.turn, #d-resume, #d-units, #d-route, [data-dpane="ask"], [data-dpane="features"], [data-dpane="sections"], [data-dpane="activity"],
-  button, a.btn, #a-note, #d-summary-empty { display: none !important; }
+  #detail .banner.turn, #d-resume, #d-units, #d-route, [data-dpane="ask"], [data-dpane="features"], [data-dpane="activity"], .grip,
+  button, a.btn, #a-note, #a-show, #d-summary-empty { display: none !important; }
   .app { display: block; height: auto; }
   .pane { overflow: visible; padding: 0; }
+  body.bench .detail, body.bench .detail > .work, body.bench .dock { display: block; height: auto; }
   .d-head { position: static; margin: 0 0 var(--s3); }
   /* Shown whatever tab is open and whatever the level: the summary, the figures and the report. */
   #detail [data-dpane="summary"], #detail [data-dpane="report"] { display: grid !important; }
-  #detail #d-stats:not(:empty) { display: grid !important; }
+  #detail #d-figures-wrap:not([hidden]) { display: block !important; }
+  .statline, #d-off button { display: none !important; }
   #detail [data-dpane="report"]:not(:has(#d-report:empty)) { break-before: page; }
   .stat, .banner, .card, .images a { break-inside: avoid; }
   .stats.even { grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); }

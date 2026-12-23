@@ -5,7 +5,7 @@
 import { $, FINISHED, api, detail, esc, level, selected, setDetail, setSelected, shownJob, state } from './core.js'
 import { renderJob as renderRunChoices } from '../choices.js'
 import { num, plainDirections, timeText, usd } from '../format.js'
-import { language, t, tn } from '../i18n.js'
+import { language, mark, t, tn } from '../i18n.js'
 import { closeTool } from '../tools/bar.js'
 import { showHints } from '../tools/hints.js'
 import { showCalipers } from '../tools/measure.js'
@@ -16,10 +16,11 @@ import { showAssumptions } from './assumptions.js'
 import { diagLinks, renderFiles } from './files.js'
 import { refresh } from './header.js'
 import { addLogLine, mdToHtml } from './log.js'
+import { addMarks, showMarks, syncMarks } from './marks.js'
 import { AGENT_PAST, renderJobs, setSideOpen, sideOpen } from './parts.js'
 import { renderSteps } from './run.js'
 import { openSettings } from './settings.js'
-import { syncTabs, tabAvail } from './tabs.js'
+import { pickTab, syncTabs, tabAvail } from './tabs.js'
 import { showTree, showTried, tree, treeEdits } from './tree.js'
 import { showUpload } from './upload.js'
 import { showSections, showViewer } from './view.js'
@@ -92,7 +93,7 @@ function unmadeEdits() {
  * eight figures where seven fit stand four and four, not seven and one. Set as --cols (style.css .stats).
  */
 function evenStats() {
-  const el = $('#d-stats')
+  const el = $('#d-figures')
   const n = el.children.length
   const w = el.clientWidth
   if (n && w) {
@@ -104,11 +105,56 @@ function evenStats() {
 }
 /** A figure's least width, px: style.css .stats' minmax. */
 const STAT_MIN_PX = 108
-new ResizeObserver(evenStats).observe($('#d-stats'))
+new ResizeObserver(evenStats).observe($('#d-figures'))
 
 export function stat(label, value) {
   return `<div class="stat"><b>${esc(value)}</b><span>${esc(label)}</span></div>`
 }
+
+/**
+ * The part's figures (Engineer): [{ label, value, line, go }]. Those marked line stand on one line under its name, the
+ * share within tolerance being in the sentence there already; go: a click on it shows what it counts. All of them
+ * stand under Checks.
+ */
+function renderFigures(figures) {
+  $('#d-stats').innerHTML = figures
+    .filter((f) => f.line)
+    .map((f) => (f.go ? `<button type="button" class="stat-item" data-go="${f.go}" title="${esc(t('Show them on the part'))}">${esc(f.label)} <b>${esc(f.value)}</b></button>` : `<span class="stat-item">${esc(f.label)} <b>${esc(f.value)}</b></span>`))
+    .join('')
+  $('#d-figures').innerHTML = figures.map((f) => stat(f.label, f.value)).join('')
+  $('#d-figures-wrap').hidden = !figures.length
+  evenStats()
+}
+
+// ---- The angles off (server angles.js), numbered in a list and at the same numbers on the part.
+const RELATIONS = { parallel: mark('parallel'), square: mark('square'), coaxial: mark('coaxial') }
+/** Each angle off: what it is of, how far off, and where: [{ text, at: [points] }]. */
+function anglesOff(result) {
+  const a = result?.angles
+  if (!a) return []
+  const of = (e) => (e.features?.length ? e.features.join(', ') : (e.id ?? ''))
+  const place = (e) => (Array.isArray(e?.at) && e.at.every(Number.isFinite) ? [e.at] : [])
+  return [
+    ...(a.elements ?? []).filter((e) => e.verdict === 'off').map((e) => ({ text: t('{what}: {deg}° off the scan under it', { what: `${of(e)} (${e.id})`, deg: num(e.tiltDeg, 2) }), at: place(e) })),
+    ...(a.pairList ?? [])
+      .filter((p) => p.verdict === 'off')
+      .map((p) => ({ text: t('{a} to {b}: {deg}° off {relation}', { a: p.a.id, b: p.b.id, deg: num(p.offDeg, 2), relation: RELATIONS[p.relation] ? t(RELATIONS[p.relation]) : p.relation }), at: [...place(p.a), ...place(p.b)] })),
+  ]
+}
+addMarks('off', { button: '#d-off-show', colour: '#cf222e', places: () => (FINISHED.includes(detail?.job?.status) ? anglesOff(detail.result) : []).flatMap((o, i) => o.at.map((at) => ({ at, text: String(i + 1) }))) })
+function renderOff(job, result) {
+  const list = FINISHED.includes(job.status) ? anglesOff(result) : []
+  $('#d-off').hidden = !list.length
+  $('#d-off-h').textContent = t('Angles off by more than ±{deg}°', { deg: num(result?.angles?.limitDeg ?? 0.5) })
+  $('#d-off-list').innerHTML = list.map((o) => `<li>${esc(o.text)}</li>`).join('')
+}
+$('#d-stats').addEventListener('click', (e) => {
+  const go = e.target.closest('[data-go]')?.dataset.go
+  if (!go) return
+  pickTab('summary')
+  showMarks(go)
+  $(go === 'off' ? '#d-off' : '#d-assume').scrollIntoView({ block: 'nearest' })
+})
 
 /** What keeps a finished part's verdict open, in short words: angles off, hollows sealed in, an open STL. */
 function openOf(result) {
@@ -357,29 +403,29 @@ function renderDetail() {
   $('#detail').hidden = false
   renderDetailHead()
 
-  const st = []
+  const figures = []
+  const figure = (label, value, more = {}) => figures.push({ label, value, ...more })
   // Numbers as the page's language writes them, "37,5 %" in German (AUDIT-2026-11-30 U13).
-  if (result?.review) st.push(stat(t('within ±{T} mm', { T: num(result.tolerance?.T) }), `${num(result.review.withinT ?? '?')} %`))
+  if (result?.review) figure(t('within ±{T} mm', { T: num(result.tolerance?.T) }), `${num(result.review.withinT ?? '?')} %`)
   // The tolerable band beside T (AUDIT Q3), and the ideal band where T was widened past it.
   const bands = result?.bands
-  if (bands?.ideal && Number(result.tolerance?.T) !== bands.ideal.mm) st.push(stat(t('within ±{T} mm, the ideal', { T: num(bands.ideal.mm) }), `${num(bands.ideal.pct ?? '?')} %`))
-  if (bands?.tolerable) st.push(stat(t('within ±{T} mm, tolerable', { T: num(bands.tolerable.mm) }), `${num(bands.tolerable.pct ?? '?')} %`))
+  if (bands?.ideal && Number(result.tolerance?.T) !== bands.ideal.mm) figure(t('within ±{T} mm, the ideal', { T: num(bands.ideal.mm) }), `${num(bands.ideal.pct ?? '?')} %`, { line: true })
+  if (bands?.tolerable) figure(t('within ±{T} mm, tolerable', { T: num(bands.tolerable.mm) }), `${num(bands.tolerable.pct ?? '?')} %`, { line: true })
   const ang = result?.angles
-  if (ang) st.push(stat(t('angles within ±{deg}°', { deg: num(ang.limitDeg) }), ang.off ? tn(ang.off, '{n} off', '{n} off') : t('all')))
-  if (result?.review?.rms !== undefined) st.push(stat(t('rms deviation'), `${num(result.review.rms)} mm`))
-  if (result?.route) st.push(stat(t('route'), routeWord(result.route)))
-  if (result?.stl) st.push(stat('STL', result.stl.manifold ? t('watertight') : t('open edges')))
-  if (result?.agent?.finish?.inferred?.length) st.push(stat(t('inferred regions'), String(result.agent.finish.inferred.length)))
+  if (ang) figure(t('angles within ±{deg}°', { deg: num(ang.limitDeg) }), ang.off ? tn(ang.off, '{n} off', '{n} off') : t('all'), { line: true, go: ang.off ? 'off' : '' })
+  if (result?.review?.rms !== undefined) figure(t('rms deviation'), `${num(result.review.rms)} mm`, { line: true })
+  if (result?.route) figure(t('route'), routeWord(result.route))
+  if (result?.stl) figure('STL', result.stl.manifold ? t('watertight') : t('open edges'), { line: true })
+  if (result?.agent?.finish?.inferred?.length) figure(t('inferred regions'), String(result.agent.finish.inferred.length), { line: true, go: 'assumed' })
   const u = job.usage || result?.agent?.usage
-  if (u) st.push(stat(job.spent?.runs > 1 ? t('model turns, last run') : t('model turns'), `${num(u.turns)}${u.costKnown && u.cost ? ` · ${usd(u.cost)}` : ''}`))
+  if (u) figure(job.spent?.runs > 1 ? t('model turns, last run') : t('model turns'), `${num(u.turns)}${u.costKnown && u.cost ? ` · ${usd(u.cost)}` : ''}`)
   // The part's whole spend, over every run and change.
-  if (job.spent?.runs > 1) st.push(stat(t('model cost in all, {runs} runs and changes', { runs: job.spent.runs }), job.spent.costKnown ? usd(job.spent.cost) : t('at least ${cost}', { cost: num(job.spent.cost, 2) })))
-  if (job.status === 'changed') st.push(stat(t('changed after the build'), tn(result?.edits?.length ?? 0, '{n} change', '{n} changes')))
+  if (job.spent?.runs > 1) figure(t('model cost in all, {runs} runs and changes', { runs: job.spent.runs }), job.spent.costKnown ? usd(job.spent.cost) : t('at least ${cost}', { cost: num(job.spent.cost, 2) }))
+  if (job.status === 'changed') figure(t('changed after the build'), tn(result?.edits?.length ?? 0, '{n} change', '{n} changes'))
   // The scanner's error taken out of the scan (server calibration.js); the calipers' own scale goes before it.
-  if (result?.calibration && !result.calibration.calipers) st.push(stat(t('scanner calibration'), result.calibration.name))
-  $('#d-stats').innerHTML = st.join('')
-  $('#d-stats').hidden = !st.length
-  evenStats()
+  if (result?.calibration && !result.calibration.calipers) figure(t('scanner calibration'), result.calibration.name)
+  renderFigures(figures)
+  renderOff(job, result)
   renderChecks()
   // Cut short when the app stopped: picked up from its checkpoint, or the change made again.
   const cut = job.interrupted
@@ -429,6 +475,7 @@ function renderDetail() {
   }
   showSections(job, result)
   showAssumptions(job, result)
+  syncMarks()
   // A scan checked against the person's CAD part (server inspect.js): the part is theirs, not the app's to change.
   tabAvail.ask = FINISHED.includes(job.status) && !job.result?.inspect && job.purpose !== 'clean'
   showTree(job)

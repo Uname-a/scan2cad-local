@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
-// The tabs under the view.
+// The part's tabs: beside the view in Engineer's workbench (bench.js), under it elsewhere.
 
 import { $, level } from './core.js'
 
-// Summary · Ask for a change · Features · Sections · Report · Activity: each
+// Features · Checks (Summary) · Ask for a change · Report · Activity: each
 // offered when it has something (tabAvail); the one picked is kept while
 // another job is shown, and comes back when it has something again.
 
-export const tabAvail = { summary: true, ask: false, features: false, sections: false, report: false, activity: true }
-let wantTab = 'summary'
+export const tabAvail = { summary: true, ask: false, features: false, report: false, activity: true }
+let wantTab = ''
 try {
-  wantTab = localStorage.getItem('detailTab') || 'summary'
+  wantTab = localStorage.getItem('detailTab') || ''
 } catch {
-  /* the summary */
+  /* the first there is */
 }
 
 function tabShown(b) {
@@ -34,7 +34,7 @@ export function syncTabs() {
   // Simple, a run's activity folded: the tab says what it holds (PLAN UX-9), rather than a tab over nothing.
   $('#d-tabs-note').hidden = tab !== null || !shown.length
 }
-function pickTab(tab) {
+export function pickTab(tab) {
   wantTab = tab
   try {
     localStorage.setItem('detailTab', tab)

@@ -81,6 +81,9 @@ export function createViewer(el) {
   const INFERRED = [0.93, 0.6, 0.12]
   const inferGroup = new THREE.Group()
   group.add(inferGroup)
+  // Places marked with a number and a colour (setFlags): the angles off, what the model assumed.
+  const flagGroup = new THREE.Group()
+  group.add(flagGroup)
   let inferredOn = false
   let inferredKey = ''
   // Measurements (measure.js): their points, lines and values, drawn over the part.
@@ -287,6 +290,14 @@ export function createViewer(el) {
     inferredKey = ''
   }
 
+  function clearFlags() {
+    for (const o of [...flagGroup.children]) {
+      flagGroup.remove(o)
+      o.material.map.dispose()
+      o.material.dispose()
+    }
+  }
+
   function clearHints() {
     for (const o of [...hintGroup.children]) {
       hintGroup.remove(o)
@@ -300,19 +311,25 @@ export function createViewer(el) {
   /** A number that faces the camera and stays the same size on screen. */
   function label(text, colour) {
     const c = document.createElement('canvas')
-    c.width = c.height = 64
-    const g = c.getContext('2d')
+    const font = 'bold 34px system-ui, sans-serif'
+    let g = c.getContext('2d')
+    g.font = font
+    // A dot, as wide as its text needs: "1, 2, 3" is no more cut than "1".
+    const wide = Math.max(64, Math.ceil(g.measureText(text).width) + 36)
+    c.width = wide
+    c.height = 64
+    g = c.getContext('2d')
     g.fillStyle = colour
     g.beginPath()
-    g.arc(32, 32, 28, 0, Math.PI * 2)
+    g.roundRect(4, 4, wide - 8, 56, 28)
     g.fill()
     g.fillStyle = '#fff'
-    g.font = 'bold 34px system-ui, sans-serif'
+    g.font = font
     g.textAlign = 'center'
     g.textBaseline = 'middle'
-    g.fillText(text, 32, 34)
+    g.fillText(text, wide / 2, 34)
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, sizeAttenuation: false }))
-    s.scale.set(0.035, 0.035, 1)
+    s.scale.set((0.035 * wide) / 64, 0.035, 1)
     s.renderOrder = 4
     return s
   }
@@ -320,6 +337,7 @@ export function createViewer(el) {
   function clear() {
     clearHints()
     clearInferred()
+    clearFlags()
     clearMeasures()
     clearClip()
     markLayer?.drop()
@@ -684,6 +702,8 @@ export function createViewer(el) {
     look: () => (facesShown() ? 'faces' : 'deviation'),
     /** Whether the kept part's STEP faces are there to show, and the faces shown now: [{ kind, at, way, area, meets, … }]. */
     hasFaces: () => Boolean(kept ? kept.solid : solid),
+    /** What there is to show: the part, the scan's points. */
+    has: () => ({ model: Boolean(model), scan: Boolean(points) }),
     faces: () => solid?.faces ?? [],
     /** Show the part by its STEP's faces, or by the deviation's colours. */
     setLook(next) {
@@ -817,6 +837,16 @@ export function createViewer(el) {
       if (dev) paint()
       else draw()
       return Boolean(dev?.modelD)
+    },
+    /** Places marked on the part: [{ at, text }], each a short text on a dot of the colour; none to take them away. */
+    setFlags(list = [], colour = '#cf222e') {
+      clearFlags()
+      for (const f of list) {
+        const tag = label(f.text, colour)
+        tag.position.set(...f.at)
+        flagGroup.add(tag)
+      }
+      draw()
     },
     /** What is shown, in the part's axes: { min, max } of the part and the scan. */
     bounds() {

@@ -11,13 +11,13 @@ import { forgetMarks } from '../tools/brush.js'
 import { placeHint, placing, setPlacing, showHintFields, showHints } from '../tools/hints.js'
 import { addMeasurePoint, setMeasures, setPendingPts, showCalipers, showMeasures } from '../tools/measure.js'
 import { showPrepare } from '../tools/prepare.js'
-import { fail } from '../ui.js'
+import { fail, menu } from '../ui.js'
 import { liveChanged } from '../live.js'
 import { syncInferred } from './assumptions.js'
 import { thumbOf } from './parts.js'
 import { askPointing, pointing, setAddAt, setAskPointing, showAddFeature, writePoint } from './pointing.js'
 import { openSettings } from './settings.js'
-import { tabAvail } from './tabs.js'
+import { bench, syncBench } from './bench.js'
 import { showTried } from './tree.js'
 
 let scanTouched = false
@@ -30,14 +30,14 @@ const toRunMatrix = (f) => [f.rotation[0], f.rotation[1], f.rotation[2], f.trans
 /** The part's sections over the scan (sections.js): a plane and a level chosen, its picture and its DXF. */
 export function showSections(job, result) {
   const list = result?.sections ?? []
-  tabAvail.sections = list.length > 0
+  setAvail('section', list.length > 0)
   if (!list.length) return
   const draw = () => {
     const plane = $('#s-plane').value
     const lvl = $('#s-level').value
     const has = list.some((s) => s.plane === plane && String(s.level) === lvl)
-    $('#s-img').hidden = !has
-    if (has) $('#s-img').src = `/api/jobs/${job.id}/sections/${plane}/${lvl}.svg?t=${encodeURIComponent(job.finished ?? '')}`
+    $('#s-big').hidden = !has
+    if (has) $('#s-big').href = $('#s-img').src = `/api/jobs/${job.id}/sections/${plane}/${lvl}.svg?t=${encodeURIComponent(job.finished ?? '')}`
     $('#s-dxf').href = `/api/jobs/${job.id}/sections/${plane}/${lvl}.dxf`
   }
   $('#s-plane').onchange = draw
@@ -88,13 +88,17 @@ function ensureViewer() {
 async function makeViewer() {
   const { createViewer } = await import('../viewer.js')
   setViewer(createViewer($('#d-viewer')))
-  const sync = () => viewer.setVisible({ model: $('#v-model').checked, scan: $('#v-scan').checked })
+  const sync = () => {
+    viewer.setVisible({ model: $('#v-model').checked, scan: $('#v-scan').checked })
+    syncLook()
+  }
   $('#v-model').onchange = sync
   $('#v-scan').onchange = () => {
     scanTouched = true
     sync()
   }
   $('#v-fit').onclick = () => viewer.fit()
+  for (const b of document.querySelectorAll('[data-view]')) b.onclick = () => viewer.view(b.dataset.view)
   // The mouse as the CAD program the person knows, chosen in Settings (applyMouseStyle).
   applyMouseStyle()
   const recolour = () => showDeviation(viewer.setDeviation({ on: $('#v-dev-on').checked, T: Number($('#v-dev-t').value), R: Number($('#v-dev-r').value) }))
@@ -147,6 +151,8 @@ $('#v-restart').onclick = () => {
 const fileBase = (name) => name.replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '') || 'part'
 
 // A picture of the view as it is, on the view's own background, saved as a PNG.
+menu($('#v-show'))
+$('#v-shot-simple').onclick = () => $('#v-shot').click()
 $('#v-shot').onclick = () => {
   if (!viewer || !detail) return
   const shot = viewer.snapshot()
@@ -198,9 +204,12 @@ const AFTER_ALIGN = ['model', 'review', 'export', 'verify', 'report']
 /**
  * The 3D view as tall as the pane leaves it, so the tab row under it is on screen without scrolling (PLAN UX-2):
  * what sits above the view (banners, the engineer's tiles, an open tool) and under it (the legend, its notes) taken
- * off. Never under 280 px: in a small window the tab row then sticks to the pane's foot (style.css .dtabs).
+ * off. Never under 280 px: in a small window the tab row then sticks to the pane's foot (style.css .dtabs). In the
+ * workbench (bench.js) the page's own grid gives it the room there is.
  */
 function fitViewer() {
+  syncBench()
+  if (bench()) return
   const wrap = $('#d-viewer-wrap')
   const box = $('#d-viewer')
   const pane = $('#pane')
@@ -252,11 +261,49 @@ function coverWhileLoading(job) {
 /** The line under the view for each look of the part shown: { faces, deviation }. */
 let notes = null
 export const writeNote = () => {
-  if (notes && viewer) $('#v-note').textContent = notes[viewer.look()]
+  if (notes && viewer) setNote(notes[viewer.look()], true)
 }
-/** The part by its STEP's faces, or by its colours against the scan. */
+/** The line's words. look: they only say what the view shows, which the workbench leaves to its buttons (style.css). */
+export function setNote(text, look = false) {
+  $('#v-note').textContent = text
+  $('#v-note').classList.toggle('look', look)
+}
+
+/** The scan's points were shown with the part before the scan was looked at alone. */
+let scanWith = false
+const scanAlone = () => $('#v-scan').checked && !$('#v-model').checked
+/** The switch over the view: the looks this part has, the one shown pressed. */
+export function syncLook() {
+  const d = viewer?.deviation()
+  const has = viewer?.has() ?? {}
+  const own = d ? viewer.look() : 'faces'
+  const now = scanAlone() ? 'scan' : own
+  const there = { faces: has.model && !(d && !viewer.hasFaces()), deviation: has.model && Boolean(d), scan: Boolean(has.scan && has.model) }
+  for (const b of document.querySelectorAll('[data-look]')) {
+    b.hidden = !there[b.dataset.look]
+    b.setAttribute('aria-pressed', String(b.dataset.look === now))
+  }
+  $('#v-look').hidden = Object.values(there).filter(Boolean).length < 2
+}
+/** The part by its STEP's faces, by its colours against the scan, or the scan's points alone ('scan'). */
 export function showLook(look) {
-  if (!viewer || viewer.look() === look) return
+  if (!viewer) return
+  if (look === 'scan') {
+    if (scanAlone()) return
+    if (openTool === 'faces') closeTool()
+    scanWith = $('#v-scan').checked && $('#v-model').checked
+    $('#v-model').checked = false
+    $('#v-scan').checked = true
+    viewer.setVisible({ model: false, scan: true })
+    return syncLook()
+  }
+  if (scanAlone()) {
+    $('#v-model').checked = true
+    $('#v-scan').checked = scanWith
+    viewer.setVisible({ model: true, scan: scanWith })
+    syncLook()
+  }
+  if (viewer.look() === look) return
   // Faces are picked on the STEP's faces only.
   if (look !== 'faces' && openTool === 'faces') closeTool()
   viewer.setLook(look)
@@ -304,7 +351,8 @@ export async function showViewer(job, files, result) {
         $('#v-scan').checked = true
         viewer.setVisible({ model: true, scan: true })
       }
-      $('#v-note').textContent = t('The scan, aligned: the part is being modelled on it.')
+      syncLook()
+      setNote(t('The scan, aligned: the part is being modelled on it.'))
     } catch {
       if (!passedOver(job)) wrap.hidden = true
     }
@@ -342,7 +390,13 @@ export async function showViewer(job, files, result) {
       lastShown = job.id
       viewer.setLook('faces')
       $('#v-inferred').checked = false
+      if (scanAlone() && got.model) {
+        $('#v-model').checked = true
+        $('#v-scan').checked = scanWith
+        viewer.setVisible({ model: true, scan: scanWith })
+      }
     }
+    document.dispatchEvent(new Event('part-loaded'))
     // Another part: its own measurements.
     setMeasures([])
     setPendingPts([])
@@ -372,7 +426,7 @@ export async function showViewer(job, files, result) {
   } catch (err) {
     if (passedOver(job)) return
     showDeviation(null)
-    $('#v-note').textContent = t('The 3D view could not start here ({error}); the pictures below show the model from every side.', { error: err.message })
+    setNote(t('The 3D view could not start here ({error}); the pictures below show the model from every side.', { error: err.message }))
   }
 }
 

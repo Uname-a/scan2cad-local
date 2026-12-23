@@ -86,7 +86,7 @@ export function renderJobs() {
     const meta = [sub, dateText(j.finished ?? j.created, { day: 'numeric', month: 'short' }), madeWith(j)].filter(Boolean).join(' · ')
     const thumb = thumbOf(j)
     const picked = chosen?.has(j.id)
-    li.innerHTML = `${chosen ? `<input type="checkbox" class="pick" ${picked ? 'checked' : ''} aria-label="${esc(j.name)}">` : ''}<button type="button" class="job${j.id === selected && !chosen ? ' sel' : ''}${picked ? ' picked' : ''}${thumb ? ' thumbed' : ''}" title="${esc(j.name)}" ${j.id === selected ? 'aria-current="true"' : ''}>${thumb ? `<span class="thumb" style="background-image: url(&quot;${esc(thumb)}&quot;)"></span>` : ''}<span class="jn">${esc(j.name)}</span>
+    li.innerHTML = `${chosen ? `<input type="checkbox" class="pick" ${picked ? 'checked' : ''} aria-label="${esc(j.name)}">` : ''}<button type="button" data-cls="${b.cls}" class="job${j.id === selected && !chosen ? ' sel' : ''}${picked ? ' picked' : ''}${thumb ? ' thumbed' : ''}" title="${esc(j.name)}" ${j.id === selected ? 'aria-current="true"' : ''}>${thumb ? `<span class="thumb" style="background-image: url(&quot;${esc(thumb)}&quot;)"></span>` : `<span class="ini" aria-hidden="true">${esc(j.name.slice(0, 2))}</span>`}<span class="jn">${esc(j.name)}</span>
       <span class="jmeta"><span class="badge ${b.cls}">${esc(b.text)}</span><span class="js">${esc(meta)}</span></span>
       ${j.status === 'running' || j.status === 'queued' || up ? `<span class="jbar"><i style="width:${up ? Math.floor((100 * up.loaded) / Math.max(1, up.total)) : j.progress || 2}%"></i></span>` : ''}</button>`
     const toggle = () => {

@@ -43,7 +43,7 @@ $('#ta-pick').onclick = () => {
 $('#ta-go').onclick = async () => {
   const kind = $('#ta-kind').value
   const depth = $('#ta-depth').value.trim()
-  await sendTree({ edits: [{ type: 'add', kind, at: addAt, size: Number($('#ta-size').value), ...(kind === 'hole' && depth ? { depth: Number(depth) } : {}) }] })
+  await sendTree({ edits: [{ type: 'add', kind, at: addAt, size: Number($('#ta-size').value), ...(kind === 'hole' && depth ? { depth: Number(depth) } : {}) }] }, '#ta-error')
   addAt = null
   showAddFeature()
 }

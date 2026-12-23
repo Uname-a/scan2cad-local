@@ -38,9 +38,9 @@ test('the level is kept in the settings: Simple for a new one, Engineer kept, an
 test('the page: the engineer\'s tools and tabs are marked .eng, the everyday ones are not', () => {
   const html = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'index.html'), 'utf8')
   const classOf = (attr) => html.match(new RegExp(`<[^>]*${attr}[^>]*>`))?.[0].match(/class="([^"]*)"/)?.[1].split(/\s+/) ?? []
-  for (const tool of ['deviation', 'axes', 'hints', 'prepare']) assert.ok(classOf(`data-tool="${tool}"`).includes('eng'), `tool ${tool}`)
+  for (const tool of ['deviation', 'section', 'faces', 'feature', 'sketch', 'axes', 'hints', 'prepare', 'regions']) assert.ok(classOf(`data-tool="${tool}"`).includes('eng'), `tool ${tool}`)
   assert.ok(!classOf('data-tool="measure"').includes('eng'), 'Measure is for everyone')
-  for (const tab of ['features', 'sections', 'report', 'activity']) assert.ok(classOf(`data-dtab="${tab}"`).includes('eng'), `tab ${tab}`)
+  for (const tab of ['features', 'report', 'activity']) assert.ok(classOf(`data-dtab="${tab}"`).includes('eng'), `tab ${tab}`)
   for (const tab of ['summary', 'ask']) assert.ok(!classOf(`data-dtab="${tab}"`).includes('eng'), `tab ${tab} is for everyone`)
   for (const pane of ['reviewer', 'pipeline', 'engine', 'view']) assert.ok(classOf(`data-tab="${pane}"`).includes('eng'), `settings ${pane}`)
   for (const pane of ['model', 'inbox']) assert.ok(!classOf(`data-tab="${pane}"`).includes('eng'), `settings ${pane} is for everyone`)

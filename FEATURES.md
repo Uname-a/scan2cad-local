@@ -223,7 +223,7 @@ the work is in Banana Scan (its own repository), "app" means it is here.
 - **Measure in the 3D view:** a distance (two points, with its X, Y and Z
   parts), an angle (three points, at the middle one), or a radius and Ø
   (three points on a rim), clicked on the part or the scan's points, drawn
-  with their values and listed under the view.
+  with their values and listed with the Measure tool.
 - **Spend limit per run** ($5 by default, Settings → AI model): the model is
   told to wrap up at 80 % and stopped at the limit, the part left as it
   stood; it applies where the cost of a call is known (OpenRouter says it,
@@ -288,8 +288,8 @@ the work is in Banana Scan (its own repository), "app" means it is here.
   - The history and the report record the words, the change, the model and its turns. **Back to the part as built** undoes it.
 
 - **Point at the part** (Ask for a change): a click writes the place into the request, and the AI model finds what is there.
-- **Edit faces** (Engineer, the 3D view): faces of the finished part's STEP picked by a click, deleted, or combined into one smooth face (`server/src/facecurve.js`), tried live and kept with "Update the part" (`server/src/faceedits.js`, `server/src/stepfaces.js`, `server/public/tools/faces.js`). The view opens on the STEP's faces in both levels.
-- **Add a feature by hand** (Engineer, Features): a round, chamfer or hole picked on the part, built, measured and exported with no AI model. **Edit in Banana Scan…**: the part opened in Banana Scan's own window, the queue held, the changes brought back as a change.
+- **Faces, under Edit** (Engineer, the 3D view): faces of the finished part's STEP picked by a click, deleted, or combined into one smooth face (`server/src/facecurve.js`), tried live and kept with "Update the part" (`server/src/faceedits.js`, `server/src/stepfaces.js`, `server/public/tools/faces.js`). The view opens on the STEP's faces in both levels.
+- **Add a feature by hand** (Engineer, Feature under Edit): a round, chamfer or hole picked on the part, built, measured and exported with no AI model. **Edit in Banana Scan…**: the part opened in Banana Scan's own window, the queue held, the changes brought back as a change.
 - **Into your CAD program, editable:** a FreeCAD macro and a Fusion script beside each STEP build the part again from its feature tree (sketches, extrusions, revolves, booleans, rounds, chamfers, holes, drafts, shells, mirrors, a fitted roof, parameters); what they cannot build is named (`server/src/cadscript.js`).
 - **The built-in route's details** (`server/src/details.js`): chamfers read off the edges left sharp, threads on round faces at the standard size they match, holes in a pattern named, and a part beyond the profiles laid out in surfaces where they close into a better solid.
 

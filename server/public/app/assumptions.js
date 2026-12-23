@@ -8,18 +8,25 @@ import { $, FINISHED, api, detail, esc, level, state, viewer } from './core.js'
 import { t, tn } from '../i18n.js'
 import { ask } from '../ui.js'
 import { select } from './detail.js'
-import { showLook, writeNote } from './view.js'
+import { addMarks, showMarks } from './marks.js'
+import { setNote, showLook, writeNote } from './view.js'
 
 const pointOk = (at) => Array.isArray(at) && at.length === 3 && at.every(Number.isFinite)
 
 export function syncInferred(result) {
   const on = $('#v-inferred').checked
-  // The shading is on the deviation's look of the part, not on its STEP's faces.
-  if (on) showLook('deviation')
+  // The shading is on the deviation's look of the part, not on its STEP's faces; it numbers the regions itself.
+  if (on) {
+    showLook('deviation')
+    showMarks('assumed', false)
+  }
   viewer?.setInferred(on, result?.agent?.finish?.inferred ?? [])
-  if (on) $('#v-note').textContent = t('Amber: the part where no scan is near — inferred by the model, or not scanned. The numbers are the regions the model named, listed under the view.')
+  if (on) setNote(t('Amber: the part where no scan is near — inferred by the model, or not scanned. The numbers are the regions the model named, listed under What the model assumed.'))
   else writeNote()
 }
+
+// Each region it named a place for, at its number in the list.
+addMarks('assumed', { button: '#a-show', colour: '#d9861a', places: () => (detail?.result?.agent?.finish?.inferred ?? []).flatMap((r, i) => (pointOk(r.at) ? [{ at: r.at, text: String(i + 1) }] : [])) })
 
 /** Each choice's state from the part's changes: switched (to the other reading) or as built. */
 function choiceStates(result) {
@@ -60,9 +67,7 @@ export function showAssumptions(job, result) {
   $('#a-more-sum').textContent = tn(other.length, 'One other decision', '{n} other decisions')
   $('#a-note').textContent = choices.length
     ? t('A switch asks the AI model to rebuild the part that way, as "Ask for a change" does (usually a few cents and a minute or two). Back to the part as built, under Ask for a change, undoes every change.')
-    : inferred.length && level() === 'engineer'
-      ? t('Tick Inferred in the 3D view to see where.')
-      : ''
+    : ''
 }
 
 $('#a-choices').onclick = async (e) => {

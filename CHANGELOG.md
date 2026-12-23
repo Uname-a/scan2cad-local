@@ -24,6 +24,19 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   shows the faces read off the scan is now "Scan faces". The faces are read
   with OpenCascade (occt-wasm 5.27.0), a new part of the service.
 
+- **Engineer is a workbench.** The 3D view stands beside one panel with the
+  open tool's options and the part's tabs (Features, Checks, Ask, Report,
+  Activity), so the view is some 620 px tall in a 1366 × 820 window where it
+  was 280, and nothing scrolls but the panel. The panel's edge is dragged (or
+  moved with the arrow keys) and its width kept; the parts' list folds to a
+  strip. The tools are in three groups: Inspect (Measure, Deviation,
+  Section), Edit (Faces, Feature, Sketch) and Scan (Axes, Hints, Prepare,
+  Scan faces). How the view shows the part lies over it: STEP faces,
+  Deviation or Scan alone, the standard views, and a Show menu. The results
+  are on one line under the name, all figures under Checks; a click on the
+  angles off, or on the inferred regions, numbers them on the part and lists
+  them beside it. A window too small for both has the panel under the view.
+
 - **Seven faults in the window.** A part the person changed read "Good
   match" at its head and "Close" in the list: both go by one rule. Simple's
   "More tools" menu was cut off at the left, and Simple told people to tick

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
-// Edit faces (Engineer): faces of the finished part picked in the 3D view by
+// Faces, under Edit (Engineer): faces of the finished part picked in the 3D view by
 // a click, as in a CAD program, then deleted — those round them run on to
 // close the gap — or combined into one smooth face
 // (server faceedits.js). Each edit is tried live at once on the part (live.js)

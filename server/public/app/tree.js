@@ -12,7 +12,15 @@ import { ask } from '../ui.js'
 import { showFaceEdits } from '../tools/faces.js'
 import { showAddFeature } from './pointing.js'
 import { openSettings } from './settings.js'
+import { setAvail } from '../tools/bar.js'
 import { syncTabs, tabAvail } from './tabs.js'
+
+/** The part's features are there to change, or not: their tab, and the tools that add to them. */
+function offerFeatures(on) {
+  tabAvail.features = on
+  setAvail('feature', on)
+  setAvail('sketch', on)
+}
 
 // The feature tree: the part's numbers — parameters, each feature's
 // key number, the sketches' dimensions — changed here and rebuilt by the job.
@@ -166,7 +174,7 @@ function renderTree(job, data) {
   $('#t-revert').hidden = !data.canRevert
   const fields = tr.parameters.length + tr.features.filter((f) => f.editable).length + tr.features.reduce((n, f) => n + (f.dimensions?.filter((d) => d.editable).length ?? 0), 0)
   tree.fields = fields
-  tabAvail.features = (tr.features.length > 0 || tr.parameters.length > 0) && !detail?.job?.result?.inspect
+  offerFeatures((tr.features.length > 0 || tr.parameters.length > 0) && !detail?.job?.result?.inspect)
   syncTabs()
   trackChanges()
 }
@@ -195,7 +203,7 @@ export function trackChanges() {
   $('#t-try').hidden = $('#t-live').checked
   $('#t-discard').hidden = busy || n === 0
   $('#t-revert').disabled = busy
-  for (const i of document.querySelectorAll('#d-tree input')) i.disabled = busy || (i.dataset.type === 'dimension' && sketchEdits.has(Number(i.dataset.sketch)))
+  for (const i of document.querySelectorAll('#d-tree input, #t-add input, #t-new input')) i.disabled = busy || (i.dataset.type === 'dimension' && sketchEdits.has(Number(i.dataset.sketch)))
   for (const row of document.querySelectorAll('[data-sk-row]')) {
     const steps = sketchEdits.get(Number(row.dataset.skRow))?.length ?? 0
     const [pill, back, open] = row.children
@@ -240,7 +248,7 @@ export async function showTree(job) {
   }
   // A cleanup (CLEANUP.md K1) has no part, so no features to ask for.
   if (!FINISHED.includes(job.status) || job.purpose === 'clean') {
-    tabAvail.features = false
+    offerFeatures(false)
     tree = null
     syncTabs()
     liveShown(null)
@@ -266,7 +274,7 @@ export async function showTree(job) {
     $('#t-history-wrap').hidden = true
     $('#t-revert').hidden = true
     tree.fields = 0
-    tabAvail.features = false
+    offerFeatures(false)
     syncTabs()
     trackChanges()
     $('#t-note').textContent = err.message

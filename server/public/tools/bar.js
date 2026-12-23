@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
-// The 3D view's tools: one row of buttons over the view, the open tool's
-// controls in a strip under it, one at a time; and the deviation's legend.
+// The 3D view's tools: one row of buttons over the view, in groups (Inspect,
+// Edit, Scan), the open tool's controls under it or at the top of the panel
+// beside the view (app/bench.js), one at a time; and the deviation's legend.
 
 import { $, detail, level, mmText, viewer } from '../app/core.js'
-import { showLook } from '../app/view.js'
+import { pointing, setAskPointing } from '../app/pointing.js'
+import { pickTab } from '../app/tabs.js'
+import { showLook, syncLook } from '../app/view.js'
 import { num } from '../format.js'
 import { t } from '../i18n.js'
 import { putMarksAway } from './brush.js'
@@ -12,11 +15,10 @@ import { setPlacing } from './hints.js'
 import { setCaliperOf, setPendingPts, showCalipers, showMeasures } from './measure.js'
 import { hideRegions, showRegions } from './regions.js'
 
-// One row of tool buttons over the view; the open tool's controls in a strip
-// under it, one at a time. A tool is offered when it applies to the job shown
-// (setAvail); the engineer's are .eng, hidden in Simple.
+// A tool is offered when it applies to the job shown (setAvail); the
+// engineer's are .eng, hidden in Simple.
 
-const toolAvail = { measure: true, faces: false, deviation: false, axes: false, hints: false, prepare: false, regions: false }
+const toolAvail = { measure: true, deviation: false, section: false, faces: false, feature: false, sketch: false, axes: false, hints: false, prepare: false, regions: false }
 export let openTool = ''
 export const measuring = () => openTool === 'measure'
 /** How the part was shown before the Deviation tool coloured it. */
@@ -39,6 +41,10 @@ export function syncTools() {
     b.setAttribute('aria-pressed', String(openTool === b.dataset.tool))
     b.classList.toggle('borrowed', borrowed === b.dataset.tool)
   }
+  // A group with no tool to offer says nothing.
+  for (const g of document.querySelectorAll('.vgroup')) g.hidden = ![...g.querySelectorAll('[data-tool]')].some((b) => toolShown(b.dataset.tool))
+  $('#v-panel-h').textContent = document.querySelector(`[data-tool="${openTool}"]`)?.textContent ?? ''
+  $('#v-panels').classList.toggle('open', Boolean(openTool))
   // "More tools" offers the tools that apply to the part shown.
   for (const b of document.querySelectorAll('[data-borrow]')) b.hidden = !toolAvail[b.dataset.borrow]
   for (const p of document.querySelectorAll('[data-tool-panel]')) p.hidden = openTool !== p.dataset.toolPanel
@@ -57,6 +63,9 @@ export function openToolNamed(tool) {
     showLook('deviation')
   }
   if (tool === 'faces') startFaces()
+  // What these two make is kept with the numbers changed under Features, and made by its button there.
+  if (tool === 'feature' || tool === 'sketch') pickTab('features')
+  if (tool === 'feature') setAskPointing(true, 'add')
   if (tool === 'regions') showRegions().catch((err) => ($('#r-note').textContent = err.message))
 }
 /** Close the open tool: a measurement under way dropped, a hint being placed stopped. */
@@ -72,6 +81,7 @@ export function closeTool() {
     showMeasures()
   }
   if (was === 'hints') setPlacing(false)
+  if (was === 'feature' && pointing === 'add') setAskPointing(false)
   if (was === 'regions') hideRegions()
   // The colours were this tool's: the part's faces again, unless its colours were what was looked at before, or are still asked for (Inferred).
   if (was === 'deviation' && lookBefore === 'faces' && !$('#v-inferred').checked) showLook('faces')
@@ -79,6 +89,12 @@ export function closeTool() {
   if (was === 'prepare') putMarksAway()
   for (const p of document.querySelectorAll('[data-tool-panel]')) p.hidden = true
   for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', 'false')
+  $('#v-panels').classList.remove('open')
+}
+$('#v-panel-x').onclick = () => {
+  const was = openTool
+  closeTool()
+  document.querySelector(`[data-tool="${was}"]`)?.focus()
 }
 for (const b of document.querySelectorAll('[data-tool]')) b.onclick = () => (openTool === b.dataset.tool ? closeTool() : openToolNamed(b.dataset.tool))
 /** Simple: an engineer's tool opened on its own from "More tools", its button shown beside Measure until it is closed. */
@@ -92,11 +108,9 @@ for (const b of document.querySelectorAll('[data-borrow]')) b.onclick = () => bo
 /** The deviation's legend, shares and controls, as the viewer has them now. */
 export function showDeviation(d) {
   setAvail('deviation', Boolean(d))
-  // The part by its STEP's faces, or by the deviation's colours: a switch where it has both, the legend with the colours.
-  const look = viewer?.look()
-  $('#v-look').hidden = !d || !viewer?.hasFaces()
-  for (const b of document.querySelectorAll('[data-look]')) b.setAttribute('aria-pressed', String(b.dataset.look === look))
-  $('#v-legend').hidden = !d || !d.on || look === 'faces'
+  syncLook()
+  // The legend with the colours.
+  $('#v-legend').hidden = !d || !d.on || viewer.look() === 'faces'
   if (!d) {
     $('#v-dev-stats').textContent = ''
     $('#v-pick').textContent = ''

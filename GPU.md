@@ -2,7 +2,8 @@
 # Scan2CAD Local: work on the graphics card, the plan
 
 Written 13 December 2026. What in the app can run on the graphics card to
-make a run faster, in the order worth doing. Ids `GP1` to `GP25`.
+make a run faster, in the order worth doing. Ids `GP1` to `GP25`; `GP26`
+and `GP27` (phase 4, the window's own views) were added on 23 December.
 
 **Where it stands.** GP1 to GP5 are done (13 and 14 December): a run's
 result has its clock, three parts are timed, the service's own browser
@@ -578,6 +579,34 @@ suits a card, but Node has no WebGPU of its own. The largest piece here.
   the grid, summed over the points (`closecloud.js`).
 - [ ] **GP18 · P3 · The cloud's pictures** (`cloud/pictures.js`). Splats into
   a depth buffer; small beside the rest. Likely left as it is.
+
+## Phase 4 · The window's own views
+
+Added 23 December by a review of every open plan. The three phases above
+are the engine's browser and the service; these are the page a person
+looks at, where the card already draws (WebGL, every maker's). Neither is
+begun.
+
+- [ ] **GP26 · P2 · Selecting on the card.** On the cleanup page a shape
+  drawn on a mesh finds its triangles on the page's own thread, and the
+  brush's ray tries every triangle (`clean/workspace.js`); the largest mesh
+  tried was 85,732 triangles, and Revo Scan's own run to 4.4 million.
+  `STUDIO.md` W42 moves the search to a worker with a tree first. If that
+  does not hold 30 frames a second under the brush, the card's way: each
+  triangle drawn once in its own number to a picture off the screen, and
+  the shape read from that picture. It is WebGL 2, which all three makers
+  run, and "seen only" comes with it; "through" stays the worker's.
+  *Done when:* W42's figures, on a card of each maker (GP7's computers).
+- [ ] **GP27 · P3 · A large mesh drawn in levels.** The cleanup page loads
+  and draws the whole mesh: two million triangles turned at 30 to 37 frames
+  a second on the computer it was measured on
+  (`docs/cleanup-measurements.md`, which does not name the card). Not read
+  on built-in graphics. The points are already drawn as a sample that fills in
+  on zooming; the scan looked at before a run is thinned past 400,000
+  triangles. The same for a mesh on the cleanup page and in Studio past a
+  count the card's own speed sets, the whole mesh still what every tool
+  works on. *Done when:* the 4.4 million triangle mesh turns at 30 frames a
+  second on the Iris Xe laptop and the Steam Deck.
 
 ## What stays on the CPU
 

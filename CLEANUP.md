@@ -13,6 +13,10 @@ and the order; each item now says what was built, and its figures are in
 scanning program. What that adds is [phase 7](#phase-7--any-scanners-captures-6-december)
 (K61 to K79); the order is in `CAPTURE.md` under "The order now".
 
+**Added 23 December:** [phase 8](#phase-8--after-the-hand-tools-a-review-of-every-open-plan-23-december)
+(K80 to K94), from a review of every open plan against the code. None of it
+is built.
+
 ## The short version
 
 - **A new purpose, "Clean the scan"**, beside print, CAD, check and sheet. Drop
@@ -128,6 +132,7 @@ what the review of 2 December found.
 | K77 A watched folder | built 7 December: a folder of its own beside the inbox, set in Settings › Inbox; each scan that lands cleaned and meshed with the preset chosen, its files only read; each once, remembered past a restart; a file still written waited for; asked about the scans already there | made-up files in temp folders: one file once, a half-written file waited for, the files there at start-up, switched off; with the engine 9 December: a made-up box and Revo's Merge_03 cleaned with Standard and meshed, closed, their files copied to the results folder; a file written in pieces waited for; a restart took only the scan added while stopped; a line of points and the engine's page lost now reported, not left running ([measured](docs/cleanup-measurements.md#k77)) |
 | K79 The cleanup ends in a mesh, sent to Scan to CAD for its STEP | built 9 December: the mesh to download as a button, its steps shown in Simple too, and "Send to Scan to CAD" (was "Model this part") turning the app to Scan to CAD with a new part made from the mesh, for what Scan to CAD has chosen; refused with no mesh or one the points changed since | made-up block: tidied, meshed, sent from Clean a scan; the app turned to Scan to CAD and the new part, for printing as chosen there, made its STEP, 3MF and STL |
 | K78 From the frames, in the one click | built 6 December: a one-click take from a project that kept its frames is checked (every step taken), its marker layout checked, fused again at the preset's distance, kept near the program's own scan, then cleaned | on a real project 42 s before the cleanup; the preset's distance kept from a cleanup fused so, or set in "Keep as a preset" |
+| K80 to K94 What a review of every open plan added | to do: phase 8, 23 December, none begun | P1: K80 one press from a capture to the STEP, K81 unsure places one click each. Each was checked against the code as not there; none was tried in the running app |
 
 **Open problems,** in one place:
 
@@ -1485,6 +1490,136 @@ is built yet.
   the cleaned points where no mesh is made: with none, or one the points
   have changed since, it is refused and the button is off.
 
+### Phase 8 · After the hand tools: a review of every open plan (23 December)
+
+Every open plan was read again on 23 December and each idea below checked
+against the code at `3f9f260` as not there. None is built. The page's own
+layout is `STUDIO.md` (phase 5, W41 to W66); what follows is what the
+cleanup could do and does not. The rule held to: Simple gets one more
+answer or one more button, never one more question; Engineer gets the tool
+on the strip or in the stage it belongs to.
+
+*The strong one press, finished.*
+
+- **K80 · One press from a capture to the STEP · Both · M · P1.** Your word
+  of 6 December asked for one press from a raw capture "and on to the CAD
+  part". Today it is two: the cleanup ends in "Send to Scan to CAD" (K79),
+  and a scan dropped for CAD is cleaned only lightly before it is modelled
+  (the table, doubled layers, specks: decision 5). A scan for CAD that is a
+  raw capture (a table under it, several pieces, marker blocks, a project
+  with its frames) takes the whole one click first (K75, K76, K78), then
+  goes on to its STEP as one job, from New scan, the inbox and the command
+  line alike. The result says in one line what the cleanup took, with a
+  door back to the cleanup to change it, after which the part is built
+  again. It stops only where the cleanup is unsure (K81). Behind the
+  setting decision 5 made, and on by default only once the bench shows no
+  loss. *Done when:* on K74's Revo scenes, the STEP made from the raw
+  capture fits the hand-cleaned scan no worse than the STEP made from the
+  hand-cleaned scan itself.
+- **K81 · Unsure places, one click each · Both · S · P1.** The one click
+  says what it is unsure of (K75) as one line of words and amber balls on
+  the scan; nothing can be clicked. Each becomes a line of its own: a click
+  turns the view to the place, and the line carries its two answers ("Keep
+  it", "Take it"), one at a time in Simple. The AI's second look (K36) the
+  same: the place shown before its "Do it".
+
+*More scans, and more than one part.*
+
+- **K82 · A scan added to a cleanup already begun · Both · M · P2.** A
+  cleanup's scans are fixed when it starts; a scan dropped on the page
+  begins a new job. A drop on a cleanup, or "Add a scan" in its list of
+  scans, joins it and is placed as K76 places pieces. A scan can be taken
+  out again, and renamed. Each is a step, so each is undone. The underside
+  scanned afterwards is the common case (`ROADMAP.md` B8 is the same for a
+  finished part).
+- **K88 · A selection kept as a scan of its own · Both · M · P2.** Nothing
+  saves a selection or splits a scan: the way today is Keep only, save,
+  undo. "Split off" makes the selection a scan of its own in the job, or a
+  cleanup of its own, in the same coordinates; the files' stage saves each.
+  With `ROADMAP.md` A9, for several parts scanned together.
+
+*Seeing what was done.*
+
+- **K83 · Holes walked one by one · Both · S · P2.** The openings left are
+  listed (the first 30) with a size, a kind and "Fill it". The patch is
+  always tangent, and nothing says which ring in the view a line belongs
+  to. A click on a line turns the view to its hole; Next and Previous walk
+  them. Each hole takes its own patch (flat, tangent, curved, a bridge) or
+  "Leave it open", which the report then says. A filled hole stays in the
+  list, to be opened again. All of them, not thirty.
+- **K84 · Before and after, by a line to drag · Both · M · P2.** "Compare"
+  chooses after, before or both (the before as a grey layer), for the
+  points alone. A line dragged across the view, before on its left and
+  after on its right, for the points and for the mesh. And Colour by "how
+  far it moved", for what smoothing, simplifying and meshing did (K48's
+  open "colour by distance"). In Simple the one click's result opens with
+  the line in the middle.
+- **K85 · Measure on the cleanup page · Both · S · P2.** The parity table
+  counts distance, angle and circle as had. They are in the part's view;
+  the cleanup page has the box, the area and the volume alone. The same
+  Measure tool (`tools/measure.js`) on the strip, on the points and on the
+  mesh.
+- **K87 · A slice, seen flat · Engineer · S · P2.** The cutting plane hides
+  what is behind it. A thin slab at the plane, drawn flat in a small box
+  beside the view, each scan in its colour: doubled layers, the gap between
+  two scans before a merge and a wall's thickness are seen at once, and
+  measured (K85).
+
+*Selecting by what the points are.*
+
+- **K86 · Select what is like this · Engineer · M · P2.** Every selection
+  is by a shape drawn or by what touches; none by what the points are. A
+  click takes the joined points of like colour, intensity or roughness,
+  with a slider for how alike: a painted clamp, putty, a hand, a label.
+  "Facing this way" takes what faces within an angle of the clicked point.
+  Beside the plane's "Select what it hides": "Select what lies within … mm
+  of it", for what is left of a table or for one face. K75 already tells a
+  clamp apart by colour, scatter and spacing: the same measures, by hand.
+- **K89 · Each finding with its step · Engineer · S · P2.** "Check the
+  scan" prints what it found as words ("12 % of it seen twice, a little
+  apart"). Each finding gets the step that mends it as a button, its
+  numbers filled in. "Tidy it up" still does them all in one press.
+
+*The mesh, for a copy that is printed.*
+
+- **K90 · The mesh made to fit · Engineer · M · P2.** A cleanup for
+  printing ends in the mesh as scanned. The engine has tools the page does
+  not reach (they are in the reviewed list alone, `enginetools.js`): a
+  clearance all over (`mesh_offset`), hollowed to a wall (`mesh_shell`),
+  scaled with its walls kept thick enough to print (`mesh_smart_scale`,
+  `SCANRULER-0.15.md` SR9), stretched, or carried on past where the scan
+  ends (`mesh_stretch`, `mesh_magic_extend`), another mesh joined or cut
+  away (`mesh_boolean`). Each a mesh step like the others, with its
+  numbers, undone like them. ScanRuler's newer bore tools (bores found and
+  resized) wait for the pin to carry them (SR14). *Done when:* the cap,
+  hollowed to 1.2 mm and given 0.2 mm of clearance, is closed, with no wall
+  under the limit.
+- **K91 · The unscanned side filled from the other · Engineer · M · P3.**
+  The mirror step lays one whole half over the other, on XY, YZ or XZ. For
+  a part that is its own mirror: the plane found (the engine's
+  `align_symmetry`) or picked, and only where there is no scan is the other
+  side's surface brought across, marked as made up (K48) and counted in the
+  report.
+- **K92 · A region made flat or round · Engineer · M · P3.** Where putty, a
+  label or a dent sat on a face that was flat or round. The selected
+  triangles are fitted with a plane or a cylinder and moved onto it; how
+  far they moved is said, and past half the spec the step says so as a
+  reduction does (the accuracy rule). Later, if these two prove worth it:
+  an edge the scanner rounded, made sharp where two fitted faces meet.
+
+*Small things.*
+
+- **K93 · Many cleanups in one table · Engineer · S · P3.** The list's CSV
+  has a CAD run's columns (the fit, the cost, the model). For cleanups
+  picked: points in and out, what each step took, holes filled and left,
+  the area made up, the mesh's triangles, closed or open, and what it was
+  unsure of.
+- **K94 · Kept lists put right · Both · S · P3.** "How it works" above says
+  results are kept side by side, five by default. What is kept is five
+  lists of steps, in Engineer, played again when one is used. A kept list
+  gets its Delete (the route is there, the button is not) and shows in
+  Simple as "Go back to…"; two kept lists are compared by K84's line.
+
 ## Parity with Revo Scan 6.4.5
 
 Post-processing only. "Have" means in the app before this plan.
@@ -1492,7 +1627,7 @@ Post-processing only. "Have" means in the app before this plan.
 | Revo Scan 6 | Here |
 |---|---|
 | One-click Edit, with a panel of steps and numbers | K23, K38 |
-| Up to five fusion and mesh results kept | K1 |
+| Up to five fusion and mesh results kept | K1: five lists of steps, played again when used, not five results (K94) |
 | Fusion of raw frames, point distance | Not possible from an export. The point distance itself: K12 |
 | Remove Outliers | K6 |
 | Remove Marker: inner diameter, offset | K13, K17; Revo Scan's own marker files read (K27) |
@@ -1513,7 +1648,7 @@ Post-processing only. "Have" means in the app before this plan.
 | Transform Model | K28 |
 | Feature alignment, up to 9, with preview | K25, K29 |
 | Manual alignment, three or more pairs | K26 |
-| Two-point measure | Have: distance, angle, circle |
+| Two-point measure | Have: distance, angle, circle, in the part's view; on the cleanup page K85 |
 | Texture, texture capture, 3DGS | Out. Point colour is kept (K2) |
 | Import STL, OBJ, PLY | Have. `.revox` out: undocumented |
 | Export cloud PLY, OBJ, ASC; mesh PLY, OBJ, STL, GLTF, 3MF, FBX | K22 (GLB for GLTF), the cloud as OBJ (K55). FBX out |
@@ -1566,6 +1701,11 @@ projects (`CAPTURE.md` Y115 to Y118) and FBX (K61, K62).
    Y116); every tool by hand (K64, K65, K68, K71); auto, strong (K67, K74,
    K75, K76, K78); aligning that holds (K70, K69); the rest (K62, K63, K66,
    K72, K73, K77).
+
+8. **Phase 8** (23 December, from a review of every open plan): K80 and
+   K81 first, which finish the strong one press; then K82 and K88 (more
+   scans, more parts), K83 to K85 and K87 (seeing what was done), K86 and
+   K89, K90; K91 to K94 as they are wanted.
 
 Engine pull requests wanted along the way: tangent fill and bridges (K16), a
 list of mesh defects by kind (K20). K18's brush and K31 use what the engine

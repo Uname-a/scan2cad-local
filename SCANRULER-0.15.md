@@ -5,7 +5,8 @@ Written 12 December 2026. Banana Scan took in ScanRuler 0.11.3 to 0.15.0 (its
 pull request 67), and the app's pin moved to that merge the same day
 (`594abaf`, engine `6fe34e3`). This file is what the app does with ScanRuler's
 scan-to-CAD work from those versions: what it has as it is, what it has to
-change to use, and what is still to check. Ids `SR1` to `SR13`.
+change to use, and what is still to check. Ids `SR1` to `SR13`; `SR14` was
+added on 23 December.
 
 **Where it stands.** The pin is moved and benched (SR1, SR2), and SR3 and
 SR4 are done and SR10 is checked: nothing to fix. Next: SR6, then as wanted.
@@ -176,6 +177,20 @@ Cleared, with no change needed:
 - [ ] **SR11 · P3 · A known diameter held in a fit.** A cylinder can be fitted
   with a diameter held (a dowel, a reamed bore). A hint that gives one
   (`hints.js`) could hold it. With SR13, part of "a part of known size" (K47).
+
+- [ ] **SR14 · P3 · read · The mesh tools reach no person.** Added 23
+  December by a review of every open plan. Stretch, Magic extend, Smart
+  scale, the mesh's offset, shell and boolean are in the model's guard
+  (`enginetools.js` `REVIEWED`, SR2) and under Studio's All tools, where
+  they act on the scan a part is measured against. Nobody cleaning a scan
+  for a printed copy can use one: the cleanup page's mesh steps are eleven
+  of its own. `CLEANUP.md` K90 makes each a mesh step there, and takes SR9
+  with it. **To check first:** ScanRuler's later versions also find a
+  mesh's bores and resize one (`mesh_find_bores`, `mesh_resize_bore`);
+  neither name is in the app or in the engine checked out here. Whether
+  the pinned engine has them is read off its own tool list, and the guard's
+  test fails for a tool not reviewed, so they are reviewed before K90 uses
+  them.
 
 ## To check on the new engine
 

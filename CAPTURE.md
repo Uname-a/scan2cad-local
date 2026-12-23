@@ -2719,6 +2719,14 @@ K60) and Revo Scan 6's projects come in by themselves (routes 1 and 2).
    markers; even triangles; area and volume; a watched folder.
 7. **Before it goes to anyone** (K47, K49's rest, K56): a part of known
    size scanned, what the audit left open, the release.
+8. **What a review of every open plan added** (23 December; `CLEANUP.md`
+   phase 8, K80 to K94; none built). First the two that finish "a very
+   strong auto conversion": one press from a raw capture through the
+   cleanup to its STEP as one job (K80), and each place the one press is
+   unsure of shown by a click, with its two answers (K81). Then a scan
+   added to a cleanup already begun (K82) and the rest as wanted. The
+   window's own items are `STUDIO.md` phase 5; a scan added to a finished
+   part is `ROADMAP.md` B8.
 
 Set aside until you say, in the order they had: our own points from the
 cameras' pictures (Y106), commands to the scanner (Y110), a scan of our

@@ -207,6 +207,19 @@ agent tools and the command line. Nothing is taken out of Engineer.
   whose built-in fit is over 90 %, seeding cost 12 % more and took 70 %
   longer, the large ones (block, flange, plate) included. The setting stays,
   off, for an engineer who wants a model to improve on the built-in part.
+- **A9 · Several parts from one scan · Both · L · P2.** Added 23 December by
+  a review of every open plan (the audit of 30 November, G5); not built. A
+  scan that holds more than one part (two halves laid on one table, a small
+  assembly scanned whole) is modelled as one part today, or the smaller is
+  taken for a loose piece and dropped. The cleanup already finds and lists
+  a scan's pieces (`cloud/clusters.js`, K7). Where two or more are each
+  large enough to be a part, the scan check asks once, with a picture:
+  "This scan holds 3 parts: model each?" Yes makes a part of each in the
+  scanner's coordinates, so their STEPs line up again as one assembly.
+  Engineer splits by hand too (`CLEANUP.md` K88). A finished part of
+  several bodies is kept as it is already. *Done when:* two bench parts
+  scanned on one table give two parts, each with its own sizes in
+  tolerance, and one STEP of both in place.
 
 ## B. Getting a good scan in
 
@@ -271,6 +284,34 @@ agent tools and the command line. Nothing is taken out of Engineer.
 - **B6 · More point cloud formats · Simple · M · P3.** E57 and LAS from
   long-range scanners. Done (22 November), readers written in, no dependency;
   LAZ still refused.
+- **B7 · Inspection by datums and limits · Engineer · L · P2.** Added 23
+  December by a review of every open plan (the audit of 30 November, G4);
+  not built. B3 lays the scan on the CAD part by best fit and gives one pass
+  or fail, which is what Revopoint's own users say is all they get. A shop
+  checks from datums: a plane, a line and a point picked on the CAD part's
+  faces (3-2-1, which the cleanup has as K68), and the scan set by them.
+  Then sizes with limits, each picked on the part ("this bore Ø8 +0.015/0",
+  "these two faces 40 ±0.1"), measured on the scan and passed or failed on
+  its own. The report gets the table a first-article check needs, and a
+  CSV. The engine has the tools (`align_datum`, `dimension_add`,
+  `dimension_set_limit`). Simple stays as it is: best fit, one answer.
+  *Done when:* on the M12 against its STEP, with datums and five sizes given
+  limits, each reading is within the scan's noise of the calipers', and a
+  size out of its limits fails alone.
+- **B8 · A scan added to a part already built · Both · M · P1.** Added 23
+  December by the same review; not built. Where a side was not scanned, the
+  page says to scan it again turned over "and drop both scans together as
+  one part": start again. A finished part gets "Add a scan". The new scan
+  is placed on the first as pieces are (by shape or by markers, refused
+  rather than guessed), and what was inferred is measured against it. Where
+  the part still fits, its faces only change from inferred to measured.
+  Where the new scan shows otherwise, the places are listed and the part is
+  built again there (the AI model's change, or the built-in route's run),
+  the part before kept as a version. `STUDIO.md` W44 offers it as the next
+  thing to do; the cleanup's side is `CLEANUP.md` K82. *Done when:* the
+  bench flange (its bore too deep to scan) and the plate (its underside
+  open), each given a second scan, go from inferred to measured with no
+  size lost.
 
 ## C. The page, from simple to deep
 
@@ -401,6 +442,25 @@ agent tools and the command line. Nothing is taken out of Engineer.
   picture for the printer's screen (thumbnail.js), but a Bambu's. Not done: starting a Bambu
   (its screen does), Cura and QIDI Studio (OrcaSlicer has QIDI's printers),
   several parts on one plate, the job's picture before it is sent.
+- **D8 · A drawing of the part · Both · M · P2.** Added 23 December by a
+  review of every open plan (`STUDIO.md`'s "other things" 7); not built.
+  Front, top, side and one view at an angle. The sizes the report already
+  reads, each once: the box, every hole with the standard size it matches,
+  a pattern as "6 × Ø6.6 on Ø80", the rounds. A title block with the name,
+  the part's own fields (`STUDIO.md` W53), the tolerance, the scale and the
+  date; a size that was inferred, not measured, is marked so. A PDF and a
+  DXF, in the units shown (W52). Simple: one line under More files. The
+  outlines are what the sections already cut (`sections.js`), the page is
+  printed as the inspection PDF is. *Done when:* the bench plate's drawing
+  gives every one of its eight sizes, each equal to the model's, on one A4
+  or Letter sheet.
+- **D9 · A copy anyone can open · Both · M · P3.** Added 23 December by the
+  same review; not built. To show a client the part and its proof is to
+  send a STEP and a PDF. One HTML file holds the part, the deviation
+  colours, the verdict and its numbers, turned and zoomed in any browser,
+  with nothing fetched from the net and no app needed. Under More files, "A
+  copy to send". *Done when:* the bracket's file opens offline in Chrome,
+  Edge, Firefox and Safari, and is under 10 MB.
 
 ## E. What users of these programs ask for
 
@@ -463,6 +523,11 @@ against the program itself before relying on it.
 4. Throughout: PLAN.md's open items (SEC-3 to SEC-6, BUG-4 to BUG-7, UX-10,
    PRO-3, PRO-4, QA-3) and REL-1, which waits on the first signed release
    (updates come from the GitHub releases since 23 December).
+5. **Phase 4 (added 23 December, from a review of every open plan; none
+   built):** B8 a scan added to a part already built, then B7 inspection by
+   datums and limits, D8 a drawing of the part, A9 several parts from one
+   scan, D9 a copy anyone can open. The window's own items are `STUDIO.md`
+   phase 5 (W41 to W66), the cleanup's `CLEANUP.md` phase 8 (K80 to K94).
 
 ## Decisions (22 November 2026)
 

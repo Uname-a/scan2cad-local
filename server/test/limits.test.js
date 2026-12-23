@@ -160,6 +160,18 @@ test("the app's pages may run only their own scripts; a job's files are sandboxe
   assert.ok(!/unsafe-inline'[^;]*;?\s*$/.test(csp.split('script-src')[1]), 'no inline script but by its hash')
   const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8')
   assert.match(pageCsp(html), /'sha256-/, "index.html's import map is let through")
+  // Studio's window (STUDIO.md W39) under the same policy: one map for both, and nothing in either the policy would refuse.
+  const studio = fs.readFileSync(new URL('../public/studio.html', import.meta.url), 'utf8')
+  const mapOf = (page) => page.match(/<script type="importmap">([\s\S]*?)<\/script>/)?.[1]
+  assert.ok(mapOf(html), 'the map is read')
+  assert.equal(mapOf(studio), mapOf(html), "studio.html's import map is index.html's")
+  assert.equal(pageCsp(studio), pageCsp(html))
+  for (const [name, page] of Object.entries({ 'index.html': html, 'studio.html': studio })) {
+    const inline = [...page.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)].filter(([, tag, code]) => code.trim() && !/type="importmap"/.test(tag))
+    assert.deepEqual(inline.map((m) => m[0].slice(0, 80)), [], `${name}: no script written in the page`)
+    assert.deepEqual([...page.matchAll(/<[a-z][^>]*\son[a-z]+\s*=[^>]*>/gi)].map((m) => m[0].slice(0, 80)), [], `${name}: no handler written in the page`)
+    assert.doesNotMatch(page, /(?:href|src)="(?:javascript:|https?:[^"]*\.js")/i, `${name}: no script from elsewhere`)
+  }
   assert.match(outFileHeaders('part_inspection.html')['Content-Security-Policy'], /^sandbox/)
   assert.match(outFileHeaders('section.svg')['Content-Security-Policy'], /^sandbox/)
   assert.equal(outFileHeaders('part_inspection.pdf')['Content-Security-Policy'], undefined)

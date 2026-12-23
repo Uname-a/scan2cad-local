@@ -4,8 +4,8 @@
 // what a CAD program shows when it opens the file, where the STL is one skin of
 // triangles that says nothing of faces.
 //
-// Read by OpenCascade (occt-wasm, the engine's own kernel at the engine's
-// version), in a worker (scanwork.js stepFacesApart) and written beside the part
+// Read by OpenCascade (occt-wasm, the engine's own kernel; its version is the
+// service's own, package.json), in a worker (scanwork.js stepFacesApart) and written beside the part
 // as faces.bin, read again only when the STEP is another one.
 //
 // The file: "S2F1", the header's length (uint32), the header (JSON, padded to 4

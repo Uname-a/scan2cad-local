@@ -38,7 +38,7 @@ licence.
 
 ## OpenCascade (occt-wasm) — LGPL-2.1 with the OCCT exception
 
-The faces of a part's STEP file are read, for the 3D view, by occt-wasm 5.27.0
+The faces of a part's STEP file are read, for the 3D view, by occt-wasm 5.28.0
 (MIT or Apache-2.0), unchanged, which contains OpenCascade Technology under the
 LGPL-2.1 with the Open CASCADE exception. It is in
 `resources/server/node_modules/occt-wasm` with its licences; `SOURCE.txt`

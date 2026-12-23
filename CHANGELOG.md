@@ -22,7 +22,7 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   "Update the part"; one that cannot be made is refused with the reason, and
   a deletion the engine is still at after 30 s is given up. The tool that
   shows the faces read off the scan is now "Scan faces". The faces are read
-  with OpenCascade (occt-wasm 5.27.0), a new part of the service.
+  with OpenCascade (occt-wasm 5.28.0), a new part of the service.
 
 - **Features and faces found from each other.** Under Features (Engineer) a
   feature's name lights the faces it made on the part, their outline seen

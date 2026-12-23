@@ -15,16 +15,16 @@
     "types": "node scripts/types.mjs"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "1.20.0",
-    "@modelcontextprotocol/sdk": "1.32.2",
-    "occt-wasm": "5.27.0",
-    "ws": "8.23.2"
+    "@anthropic-ai/sdk": "1.23.0",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "occt-wasm": "5.28.0",
+    "ws": "8.23.4"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@types/node": "22.20.5",
+    "@types/node": "26.6.12",
     "eslint": "10.17.0",
     "globals": "17.15.0",
-    "typescript": "7.0.2"
+    "typescript": "7.1.2"
   }
 }

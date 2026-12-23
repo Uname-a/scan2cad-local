@@ -104,7 +104,7 @@ function banner() {
   if (el.hidden) return
   const button = (text, run, cls = 'small') => make('button', { class: cls, text, click: run })
   const rows = []
-  if (trouble) rows.push(make('div', { class: 'st-trouble' }, make('span', { text: t('The view is behind the part: {why}', { why: trouble }) }), button(t('Bring it up to date'), () => refreshShape())))
+  if (trouble) rows.push(make('div', { class: 'st-trouble' }, make('span', { text: t('The view is out of date: {why}', { why: trouble }) }), button(t('Bring it up to date'), () => refreshShape())))
   if (key && key !== away) {
     for (const f of failed.slice(0, 2)) rows.push(make('div', { class: 'st-trouble' }, make('span', {}, make('b', { text: t('{name} does not build.', { name: f.name }) }), ` ${plain(f.message)}`), button(t('Edit it'), () => session.busy || editFeature(f.id))))
     if (failed.length > 2) rows.push(make('div', { class: 'dim small', text: tn(failed.length - 2, 'and {n} more, red in History', 'and {n} more, red in History') }))

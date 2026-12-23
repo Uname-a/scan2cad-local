@@ -1274,7 +1274,7 @@ function editPlaneStep(s) {
     setPlane(p.point, p.normal.map((v) => -v))
     plane.through = null
   }
-  notify(t('Changing the step: pick other markers, flip the plane or move it, then Change the step.'))
+  notify(t('Changing the step: pick other markers, flip the plane or move it, then press “Change the step”.'))
 }
 
 /** The mesh's cut at a plane (a click on its words, Engineer): the plane set as it was, to change and cut at again (W11). */
@@ -1287,7 +1287,7 @@ function editCutStep(s) {
   cutEditing = s.id
   $('#cl-plane-cap').checked = s.params.cap
   $('#cl-plane-cut').textContent = t('Change the step')
-  notify(t('Changing the cut: move or flip the plane, then Change the step.'))
+  notify(t('Changing the cut: move or flip the plane, then press “Change the step”.'))
 }
 
 /** The mesh cut where the plane stands, the side its arrow points to kept: closed flat, or left open (W11). */

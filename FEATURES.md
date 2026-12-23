@@ -7,7 +7,9 @@ the work is in Banana Scan (its own repository), "app" means it is here.
 ## Built
 
 ### Scans in
-- Drag and drop onto the window, or save into the **Inbox** folder
+- **New scan** opens one window with the files, what each is taken for, what
+  they are for and the details that help; a scan dropped anywhere opens it
+  too, or starts at once where that is ticked. Or save into the **Inbox** folder
   (`Documents/Scan2CAD/Inbox`) for hands-off processing. Point Revo Scan's
   export folder there.
 - **Open from the file manager:** "Open with → Scan2CAD Local" on an STL,
@@ -76,10 +78,10 @@ the work is in Banana Scan (its own repository), "app" means it is here.
     - Off by one switch; the page says where the pictures go.
   - Phase 5, ease of use:
     - Cleanup presets (Draft, Standard, Fine detail, your own per scanner).
-    - Many at once: "Clean it with" by the drop, the inbox's Clean folder,
+    - Many at once: "Clean it with" in New scan, the inbox's Clean folder,
       `scan2cad --clean`.
     - The guide's topics and the cleanup's keys in Help › Keyboard.
-    - Scan to CAD and Clean a scan as two modes at the top left, not a
+    - Scan to CAD and Clean a scan as two modes in New scan, not a
       choice in a list.
   - The plan's gaps: walls and background, simplify to a count, dots by
     intensity, too noisy said, smoothing a selection, scale, the part's
@@ -105,13 +107,13 @@ the work is in Banana Scan (its own repository), "app" means it is here.
   - It's cut out and filled by continuing the surface, and listed in the report as *omitted*, with its position.
   - A dot cut by an edge is left alone rather than risk taking a feature.
   - On by default (Settings → Pipeline).
-- **Scanning spray offset:** for a sprayed part, "Details for the next scan" takes the coat's thickness (0.2 mm at most). The whole scan is shrunk by it before measuring, and the report says so.
+- **Scanning spray offset:** for a sprayed part, "More details" takes the coat's thickness (0.2 mm at most). The whole scan is shrunk by it before measuring, and the report says so.
 - **Check the axes** (like QuickSurface's Quick Align):
   - The 3D view shows the part's axes (X red, Y green, Z blue). Choose which way is up and which way the long side runs; the view turns to preview it.
   - **Run again with these axes** rebuilds the part in that pose, and a choice made on an already-turned part adds to the earlier turn.
-  - With "Let me check the axes before modelling" in "Details for the next scan", a job stops after alignment, before any AI is used, and waits for **Model with these axes**. Other jobs run meanwhile.
+  - With "Let me check the axes before modelling" in "More details", a job stops after alignment, before any AI is used, and waits for **Model with these axes**. Other jobs run meanwhile.
 - **Units, mm or inch:**
-  - A file is read in the units you choose in "Details for the next scan", else the units its header names, else millimetres.
+  - A file is read in the units you choose in "More details", else the units its header names, else millimetres.
   - A 3MF scales itself by its declared unit.
   - A part under 8 mm across with no unit stated is never rescaled by itself. The results say how big it would be in inches and offer **Run again in inches**.
   - The report states the units and where they came from.
@@ -152,7 +154,7 @@ the work is in Banana Scan (its own repository), "app" means it is here.
   scan, and the deviation map.
 - **Keep the scanner's coordinates:** the STEP, STL and 3MF where the part
   sat in the scan, as Revo Scan wrote it, so parts of an assembly scanned
-  together line up — per scan ("Details for the next scan"), as a default
+  together line up — per scan ("More details"), as a default
   in Settings, or `scan2cad --scanner-coordinates`. The part is moved there
   for the exports alone; the review, the pictures and the 3D view stay in
   the axes it was squared to.

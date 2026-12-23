@@ -46,27 +46,8 @@
 
 <div class="app">
   <aside class="side">
-    <!-- The app's two modes (pipeline.purpose 'clean' or not): a scan made into a CAD part, or a scan cleaned and meshed. -->
-    <div class="mode" id="mode" role="radiogroup" aria-label="What to do with a scan">
-      <button type="button" class="mode-opt" role="radio" data-mode="cad" aria-checked="true" title="Turn a scan into a CAD part">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zm0 0v18m8-13.5L12 12 4 7.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
-        <span class="mode-t"><b>Scan to CAD</b><span class="mode-d">A STEP part to edit, print or check</span></span>
-      </button>
-      <button type="button" class="mode-opt" role="radio" data-mode="clean" aria-checked="false" title="Clean a point cloud or mesh, then mesh it">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4l1.6 4.4L16 10l-4.4 1.6L10 16l-1.6-4.4L4 10l4.4-1.6L10 4zm8 9l.8 2.2L21 16l-2.2.8L18 19l-.8-2.2L15 16l2.2-.8L18 13z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
-        <span class="mode-t"><b>Clean a scan</b><span class="mode-d">Fix a point cloud and mesh it, no CAD</span></span>
-      </button>
-    </div>
-    <label id="drop" class="drop" tabindex="0" role="button" aria-label="Add a scan">
-      <input id="file" type="file" multiple hidden accept=".stl,.ply,.obj,.3mf,.gltf,.glb,.fbx,.bin,.step,.stp,.mtl,.png,.jpg,.jpeg,.asc,.xyz,.pts,.pcd,.ptx,.txt,.csv,.las,.laz,.e57,.mkf,.p3">
-      <span class="drop-inner">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0-12l-4 4m4-4l4 4M4 15v4a2 2 0 002 2h12a2 2 0 002-2v-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <b id="drop-title">Drop a scan here</b>
-        <span class="dim small" id="drop-what">A mesh (STL, PLY, OBJ with its MTL and textures, 3MF, STEP) or a point cloud (PLY, ASC, XYZ, PTS, PTX, LAS, E57), from Revo Scan or any scanner; or click to pick</span>
-        <span class="dim small" id="drop-more">With a STEP of the part beside it, the scan is checked against the CAD part instead</span>
-      </span>
-      <span class="drop-compact"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span id="drop-new">New scan</span></span>
-    </label>
+    <!-- A new scan: its files and all that is asked of it, in one window (#new-dlg, app/newscan.js); dropped anywhere, it opens too. -->
+    <button type="button" id="new-scan" class="new-scan" data-new-scan title="Pick a scan, or drop it anywhere in this window"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>New scan</span></button>
     <!-- A narrow window (under 860 px): the side is one row, New scan and Parts; Parts opens the rest over the page. -->
     <button type="button" id="side-toggle" class="side-toggle" aria-expanded="false" aria-controls="side-body"><span>Parts</span> <span id="side-count" class="dim"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <div class="side-body" id="side-body">
@@ -88,55 +69,6 @@
       <button type="button" class="link small" id="scanners-more" hidden></button>
       <input type="file" id="scanners-step" accept=".step,.stp" hidden>
     </section>
-    <!-- What the scans are for (ROADMAP C1): one question, remembered; it sets the files each part leads with. -->
-    <label class="purpose row" id="purpose-row">What is it for? <select id="next-purpose">
-      <option value="cad">Editing in CAD</option>
-      <option value="print">Printing a copy</option>
-      <option value="inspect">Checking against its CAD part</option>
-      <option value="sheet">Cutting from sheet</option>
-    </select></label>
-    <p class="dim small purpose-note" id="purpose-note"></p>
-    <!-- Cleaned unattended with a preset (CLEANUP.md K38, K39): each scan dropped, the inbox's Clean folder, the command line. -->
-    <label class="row clean-with" id="next-clean-row" hidden>Clean it with <select id="next-clean">
-      <option value="">Myself, step by step</option>
-      <option value="draft">Draft</option>
-      <option value="standard">Standard cleanup</option>
-      <option value="fine">Fine detail</option>
-      <option value="measuring">Measuring: no point moved</option>
-    </select></label>
-    <p class="dim small purpose-note" id="next-clean-note" hidden></p>
-    <details class="next" id="next-details">
-      <summary>Details for the next scan <span class="dim">(optional, helps the model)</span></summary>
-      <div class="preset-row">
-        <label class="grow">Preset <select id="next-preset"><option value="">None</option></select></label>
-        <button type="button" class="link" id="next-preset-save" title="Material, process, tolerance and description, saved under a name for the next parts like this one">Save as a preset…</button>
-        <button type="button" class="link danger" id="next-preset-del" hidden>Delete preset</button>
-      </div>
-      <div class="two">
-        <label>Material <input id="next-material" maxlength="80" placeholder="e.g. Aluminium 6061"></label>
-        <label>Process <input id="next-process" maxlength="80" placeholder="e.g. machined, cast, printed"></label>
-      </div>
-      <label>What is it? <textarea id="next-desc" rows="3" placeholder="e.g. Aluminium mounting bracket, machined; M5 clearance holes; the underside wasn’t scanned"></textarea></label>
-      <label>Is it broken? <select id="next-broken">
-        <option value="">Not broken</option>
-        <option value="whole">Broken: rebuild it whole</option>
-        <option value="piece">Broken: make only the missing piece, to print</option>
-      </select> <small class="dim">The AI model finds the break and rebuilds the part across it, from its symmetry, repeats and the walls round the gap.</small></label>
-      <label id="next-clearance-wrap" hidden>Fit clearance, mm <input id="next-clearance" type="number" step="0.05" min="0" max="1" value="0.2"> <small class="dim">The piece’s broken face is set back by this from the break, so it fits against the part.</small></label>
-      <label class="row check"><input type="checkbox" id="next-hide"> <span>Keep this scan’s file names out of what the AI model reads <small class="dim">(it reads "part" and "part.stl" instead)</small></span></label>
-      <label class="row check"><input type="checkbox" id="next-agent"> <span>Model it with your own AI agent <small class="dim">(Claude Code, Claude Desktop or another MCP client, on your own account: the scan is prepared, then waits for your agent to take it up. Settings → AI model says how to connect it.)</small></span></label>
-      <div class="eng">
-        <label>Tolerance ± mm <input id="next-tol" type="number" step="0.01" min="0" placeholder="auto"> <small class="dim">Empty: ±0.1 mm, the ideal, wider only where the scan’s own scatter needs it. The share within ±0.25 mm, the tolerable band, is reported beside it.</small></label>
-        <label class="row check"><input type="checkbox" id="next-axes"> <span>Let me check the axes and mark the scan before modelling <small class="dim">(the job waits after alignment, the scan in the 3D view: turn its axes, or place hints such as “a Ø8 bore” or “ignore this”)</small></span></label>
-        <label class="row check"><input type="checkbox" id="next-pieces"> <span>These scans are one part, scanned in pieces: merge them <small class="dim">(its top and its underside, say, dropped together: each placed on the largest where they share surface, then modelled as one part)</small></span></label>
-        <label class="row check"><input type="checkbox" id="next-frame"> <span>Keep the scanner’s coordinates <small class="dim">(the STEP, STL and 3MF where the part sat in the scan, as Revo Scan wrote it — so parts of an assembly, scanned together, line up; otherwise squared to the axes)</small></span></label>
-        <label id="next-cal-wrap" hidden>Scanner calibration <select id="next-cal"><option value="none">None</option></select></label>
-        <label>Units of the file <select id="next-units"><option value="">Auto: what the file says, else mm</option><option value="mm">Millimetres</option><option value="cm">Centimetres</option><option value="in">Inches</option></select></label>
-      </div>
-      <label id="next-spray-wrap" class="eng">Scanning spray, mm thick <input id="next-spray" type="number" step="0.005" min="0" max="0.2" placeholder="none"> <small class="dim">The scan is shrunk by it before measuring: sprayed parts scan fat by the coat (often 0.01–0.04 mm).</small></label>
-      <button type="button" class="link simple-only" data-show-engineer>More options</button>
-    </details>
-    <p class="cost-line small" id="cost-line" role="status" hidden></p>
     <div class="inbox dim small eng" id="inbox-line"></div>
     <p class="damaged" id="settings-damaged" role="alert" hidden></p>
     <!-- The queue, when there is one: what builds, what waits, and holding it (app/queue.js renderQueue). -->
@@ -170,7 +102,7 @@
         <option value="busy">Building</option>
         <option value="turn">Your turn</option>
         <option value="good">Good match</option>
-        <option value="close">Close</option>
+        <option value="close">Close match</option>
         <option value="look">Needs a look</option>
         <option value="failed">Failed</option>
       </select>
@@ -221,17 +153,18 @@
     </section>
 
     <div id="empty" class="empty">
-      <!-- What the mode does (the tiles at the top of the side), said where nothing is open yet. -->
+      <!-- What the mode does (the tiles in New scan), said where nothing is open yet. -->
       <div class="empty-clean">
         <h2>Scan in, clean mesh out</h2>
         <p>Drop a point cloud or a mesh, raw or from Revo Scan. Tidy it up takes the table, loose bits, doubled layers, marker dots and stray points; Make the mesh meshes what is left and mends it. Every step can be changed or undone, and nothing is modelled.</p>
-        <p class="dim small">Choose “Clean it with” on the left to have each scan cleaned and meshed as it comes in, several at once.</p>
+        <p><button type="button" class="primary" data-new-scan>New scan</button></p>
+        <p class="dim small">Choose “Clean it with” there to have each scan cleaned and meshed as it comes in, several at once.</p>
       </div>
       <div class="empty-cad">
       <h2>Scan in, STEP out</h2>
       <p data-i18n-html>Drop a scan exported from Revo Scan. Each one is checked and repaired, aligned, then rebuilt as a solid: planes, extrusions, cylinders, fillets. The model fills gaps the scanner missed, using the part’s own symmetry and patterns, and labels them <i>inferred</i>. You get a STEP, a printable STL, deviation maps and an honest report.</p>
-      <p><button type="button" id="try-sample" class="primary">Try it with a sample part</button></p>
-      <p class="dim small">A machined plate made up for the purpose, built as any scan is: a few minutes, and a few cents with a cloud AI model.</p>
+      <p class="row"><button type="button" class="primary" data-new-scan>New scan</button> <button type="button" id="try-sample">Try it with a sample part</button></p>
+      <p class="dim small">The sample: a machined plate made up for the purpose, built as any scan is: a few minutes, and a few cents with a cloud AI model.</p>
       </div>
     </div>
 
@@ -780,6 +713,22 @@
         <span id="d-tabs-note" class="dim small dtabs-note" hidden>What happened, step by step</span>
       </div>
 
+      <!-- In Simple the request and the summary stand one under the other, always there (tabs.js); in Engineer each is a tab. -->
+      <section data-dpane="ask" role="tabpanel" class="dpane" hidden>
+        <div class="ask">
+          <label for="t-ask"><span class="simple-only">Ask for a change, in your own words</span><span class="eng">Say what to change, in your own words</span></label>
+          <textarea id="t-ask" rows="3" maxlength="2000" placeholder="Make the two mounting holes Ø8 mm, through. Add a 1 mm fillet on the top edges."></textarea>
+          <div class="ask-row"><span id="t-ask-model" class="dim small"></span><button type="button" id="t-ask-point" class="ghost" title="Click the part in the 3D view: where you clicked is written into the request">Point at the part</button><button type="button" id="t-ask-go" class="primary">Update the part</button></div>
+          <div id="t-ask-setup" class="ask-row" hidden><span class="small">Asking for a change needs an AI model.</span><button type="button" id="t-ask-choose">Choose a model</button></div>
+        </div>
+        <p class="small bad-text" id="t-ask-error" role="alert" hidden></p>
+        <p id="d-assumed" class="assumed-line small simple-only" hidden><button type="button" class="link" id="d-assumed-go"></button> <button type="button" class="link" id="d-assumed-show" aria-pressed="false" hidden>Show them on the part</button></p>
+        <div id="t-history-wrap" class="history" hidden>
+          <div class="history-head"><h3>Changes so far</h3><button type="button" id="t-revert" class="ghost" hidden>Back to the part as built</button></div>
+          <ol id="t-history" class="small"></ol>
+        </div>
+      </section>
+
       <section data-dpane="summary" role="tabpanel" class="dpane">
         <!-- The angles the line at the top counts as off, marked on the part by their numbers (detail.js showOff). -->
         <section id="d-off" class="eng" hidden>
@@ -802,21 +751,7 @@
           <div id="d-figures" class="stats"></div>
         </section>
         <div id="d-images" class="images"></div>
-        <p class="dim small" id="d-summary-empty" hidden>Nothing more to show for this part yet.</p>
-      </section>
-
-      <section data-dpane="ask" role="tabpanel" class="dpane" hidden>
-        <div class="ask">
-          <label for="t-ask">Say what to change, in your own words</label>
-          <textarea id="t-ask" rows="3" maxlength="2000" placeholder="Make the two mounting holes Ø8 mm, through. Add a 1 mm fillet on the top edges."></textarea>
-          <div class="ask-row"><span id="t-ask-model" class="dim small"></span><button type="button" id="t-ask-point" class="ghost" title="Click the part in the 3D view: where you clicked is written into the request">Point at the part</button><button type="button" id="t-ask-go" class="primary">Update the part</button></div>
-          <div id="t-ask-setup" class="ask-row" hidden><span class="small">Asking for a change needs an AI model.</span><button type="button" id="t-ask-choose">Choose a model</button></div>
-        </div>
-        <p class="small bad-text" id="t-ask-error" role="alert" hidden></p>
-        <div id="t-history-wrap" class="history" hidden>
-          <div class="history-head"><h3>Changes so far</h3><button type="button" id="t-revert" class="ghost" hidden>Back to the part as built</button></div>
-          <ol id="t-history" class="small"></ol>
-        </div>
+        <p class="dim small eng" id="d-summary-empty" hidden>Nothing more to show for this part yet.</p>
       </section>
 
       <section data-dpane="features" role="tabpanel" class="dpane" hidden>
@@ -865,6 +800,90 @@
     </article>
   </main>
 </div>
+
+<!-- A new scan (app/newscan.js): the files, what they are for, and what the model cannot see in them. -->
+<dialog id="new-dlg" class="new-dlg" aria-labelledby="new-title">
+  <header class="row"><h2 id="new-title">New scan</h2><button type="button" id="new-x" class="ghost icon" aria-label="Close">✕</button></header>
+  <div class="new-body">
+    <ul id="new-files" class="new-files" hidden></ul>
+    <label id="drop" class="drop" tabindex="0" role="button" aria-label="Add a scan">
+      <input id="file" type="file" multiple hidden accept=".stl,.ply,.obj,.3mf,.gltf,.glb,.fbx,.bin,.step,.stp,.mtl,.png,.jpg,.jpeg,.asc,.xyz,.pts,.pcd,.ptx,.txt,.csv,.las,.laz,.e57,.mkf,.p3">
+      <span class="drop-inner">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0-12l-4 4m4-4l4 4M4 15v4a2 2 0 002 2h12a2 2 0 002-2v-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <b id="drop-title">Drop a scan here</b>
+        <span class="dim small" id="drop-what">A mesh (STL, PLY, OBJ with its MTL and textures, 3MF, STEP) or a point cloud (PLY, ASC, XYZ, PTS, PTX, LAS, E57), from Revo Scan or any scanner; or click to pick</span>
+        <span class="dim small" id="drop-more">With a STEP of the part beside it, the scan is checked against the CAD part instead</span>
+      </span>
+      <span class="drop-compact"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Add more files</span></span>
+    </label>
+    <p id="new-note" class="small bad-text" role="status" hidden></p>
+    <label class="row check" id="next-pieces-row" hidden><input type="checkbox" id="next-pieces"> <span>These scans are one part, scanned in pieces: merge them <small class="dim">(its top and its underside, say, dropped together: each placed on the largest where they share surface, then modelled as one part)</small></span></label>
+    <!-- The app's two modes (pipeline.purpose 'clean' or not): a scan made into a CAD part, or a scan cleaned and meshed. -->
+    <div class="mode" id="mode" role="radiogroup" aria-label="What to do with a scan">
+      <button type="button" class="mode-opt" role="radio" data-mode="cad" aria-checked="true" title="Turn a scan into a CAD part">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zm0 0v18m8-13.5L12 12 4 7.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+        <span class="mode-t"><b>Scan to CAD</b><span class="mode-d">A STEP part to edit, print or check</span></span>
+      </button>
+      <button type="button" class="mode-opt" role="radio" data-mode="clean" aria-checked="false" title="Clean a point cloud or mesh, then mesh it">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4l1.6 4.4L16 10l-4.4 1.6L10 16l-1.6-4.4L4 10l4.4-1.6L10 4zm8 9l.8 2.2L21 16l-2.2.8L18 19l-.8-2.2L15 16l2.2-.8L18 13z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+        <span class="mode-t"><b>Clean a scan</b><span class="mode-d">Fix a point cloud and mesh it, no CAD</span></span>
+      </button>
+    </div>
+    <!-- What the scans are for (ROADMAP C1): one question, remembered; it sets the files each part leads with. -->
+    <label class="purpose row" id="purpose-row">What is it for? <select id="next-purpose">
+      <option value="cad">Editing in CAD</option>
+      <option value="print">Printing a copy</option>
+      <option value="inspect">Checking against its CAD part</option>
+      <option value="sheet">Cutting from sheet</option>
+    </select></label>
+    <p class="dim small purpose-note" id="purpose-note"></p>
+    <!-- Cleaned unattended with a preset (CLEANUP.md K38, K39): each scan dropped, the inbox's Clean folder, the command line. -->
+    <label class="row clean-with" id="next-clean-row" hidden>Clean it with <select id="next-clean">
+      <option value="">Myself, step by step</option>
+      <option value="draft">Draft</option>
+      <option value="standard">Standard cleanup</option>
+      <option value="fine">Fine detail</option>
+      <option value="measuring">Measuring: no point moved</option>
+    </select></label>
+    <p class="dim small purpose-note" id="next-clean-note" hidden></p>
+    <label>What is it? <textarea id="next-desc" rows="2" placeholder="e.g. Aluminium mounting bracket, machined; M5 clearance holes; the underside wasn’t scanned"></textarea></label>
+    <div class="two">
+      <label>Material <input id="next-material" maxlength="80" placeholder="e.g. Aluminium 6061"></label>
+      <label>Process <input id="next-process" maxlength="80" placeholder="e.g. machined, cast, printed"></label>
+    </div>
+    <details class="next" id="next-details">
+      <summary>More details <span class="dim">(optional, helps the model)</span></summary>
+      <div class="preset-row">
+        <label class="grow">Preset <select id="next-preset"><option value="">None</option></select></label>
+        <button type="button" class="link" id="next-preset-save" title="Material, process, tolerance and description, saved under a name for the next parts like this one">Save as a preset…</button>
+        <button type="button" class="link danger" id="next-preset-del" hidden>Delete preset</button>
+      </div>
+      <label>Is it broken? <select id="next-broken">
+        <option value="">Not broken</option>
+        <option value="whole">Broken: rebuild it whole</option>
+        <option value="piece">Broken: make only the missing piece, to print</option>
+      </select> <small class="dim">The AI model finds the break and rebuilds the part across it, from its symmetry, repeats and the walls round the gap.</small></label>
+      <label id="next-clearance-wrap" hidden>Fit clearance, mm <input id="next-clearance" type="number" step="0.05" min="0" max="1" value="0.2"> <small class="dim">The piece’s broken face is set back by this from the break, so it fits against the part.</small></label>
+      <label class="row check"><input type="checkbox" id="next-hide"> <span>Keep this scan’s file names out of what the AI model reads <small class="dim">(it reads "part" and "part.stl" instead)</small></span></label>
+      <label class="row check"><input type="checkbox" id="next-agent"> <span>Model it with your own AI agent <small class="dim">(Claude Code, Claude Desktop or another MCP client, on your own account: the scan is prepared, then waits for your agent to take it up. Settings → AI model says how to connect it.)</small></span></label>
+      <div class="eng">
+        <label>Tolerance ± mm <input id="next-tol" type="number" step="0.01" min="0" placeholder="auto"> <small class="dim">Empty: ±0.1 mm, the ideal, wider only where the scan’s own scatter needs it. The share within ±0.25 mm, the tolerable band, is reported beside it.</small></label>
+        <label class="row check"><input type="checkbox" id="next-axes"> <span>Let me check the axes and mark the scan before modelling <small class="dim">(the job waits after alignment, the scan in the 3D view: turn its axes, or place hints such as “a Ø8 bore” or “ignore this”)</small></span></label>
+        <label class="row check"><input type="checkbox" id="next-frame"> <span>Keep the scanner’s coordinates <small class="dim">(the STEP, STL and 3MF where the part sat in the scan, as Revo Scan wrote it — so parts of an assembly, scanned together, line up; otherwise squared to the axes)</small></span></label>
+        <label id="next-cal-wrap" hidden>Scanner calibration <select id="next-cal"><option value="none">None</option></select></label>
+        <label>Units of the file <select id="next-units"><option value="">Auto: what the file says, else mm</option><option value="mm">Millimetres</option><option value="cm">Centimetres</option><option value="in">Inches</option></select></label>
+      </div>
+      <label id="next-spray-wrap" class="eng">Scanning spray, mm thick <input id="next-spray" type="number" step="0.005" min="0" max="0.2" placeholder="none"> <small class="dim">The scan is shrunk by it before measuring: sprayed parts scan fat by the coat (often 0.01–0.04 mm).</small></label>
+      <button type="button" class="link simple-only" data-show-engineer>More options</button>
+    </details>
+  </div>
+  <footer>
+    <p class="cost-line small" id="cost-line" role="status" hidden></p>
+    <label class="row check small"><input type="checkbox" id="new-straight"> <span>Start scans as they are dropped, with these answers</span></label>
+    <button type="button" id="new-close">Cancel</button>
+    <button type="button" id="new-go" class="primary" disabled>Build the part</button>
+  </footer>
+</dialog>
 
 <dialog id="settings" aria-labelledby="s-title">
   <form method="dialog" class="settings">
@@ -933,7 +952,7 @@
       </div>
       <label class="row check eng"><input type="checkbox" id="s-seed"> <span>Start the AI model from the built-in route’s part <small class="dim">(the profiles, holes and rounds built first, at no cost: the model adds what they lack rather than starting empty. Not used where that part fits under half the scan.)</small></span></label>
       <label class="row check eng"><input type="checkbox" id="s-vision"> <span>Send pictures of the part (models that read images)</span></label>
-      <label class="row check"><input type="checkbox" id="s-hide-names"> <span>Keep file names out of what the model reads <small class="dim">(the part is called "part" and its scans "part.stl"; each scan can say otherwise under "Details for the next scan". A part’s ⋯ menu shows what was sent.)</small></span></label>
+      <label class="row check"><input type="checkbox" id="s-hide-names"> <span>Keep file names out of what the model reads <small class="dim">(the part is called "part" and its scans "part.stl"; each scan can say otherwise under "More details". A part’s ⋯ menu shows what was sent.)</small></span></label>
       <div class="eng" id="f-wrap">
         <h3>Fallback model</h3>
         <label class="row check"><input type="checkbox" id="f-enabled"> <span>Carry on with a second model when this one fails</span></label>
@@ -991,7 +1010,7 @@
       <label class="row check"><input type="checkbox" id="p-inches"> <span>And an STL in inches <small class="dim">(every point divided by 25.4, for a program that reads an STL as inches). The STEP stays in millimetres, which the file says: CAD set to inches opens it at its true size.</small></span></label>
       <label>K-factor for bent sheet <input id="p-k" type="number" step="0.01" min="0.1" max="0.5" placeholder="auto"> <small class="dim">For the flat pattern. Empty: by each bend’s radius, as DIN 6935 has it.</small></label>
       <label>STEP format <select id="p-step"><option value="AP214">AP214: any CAD program</option><option value="AP242">AP242: newer CAD programs that ask for it</option></select> <small class="dim">The same solids either way.</small></label>
-      <label class="row check"><input type="checkbox" id="p-frame"> <span>Export in the scanner’s coordinates by default <small class="dim">(where the part sat in the scan; each scan can say otherwise under "Details for the next scan")</small></span></label>
+      <label class="row check"><input type="checkbox" id="p-frame"> <span>Export in the scanner’s coordinates by default <small class="dim">(where the part sat in the scan; each scan can say otherwise under "More details")</small></span></label>
       <label>Thread print clearance, mm <input id="p-clear" type="number" step="0.05" min="0" max="1"> <small class="dim">Threads in the STL and 3MF are made this much looser so they print and screw in; the STEP keeps them nominal. 0 prints them as built.</small></label>
       <label>Name the STEP, STL and 3MF <input id="p-names" maxlength="120" placeholder="{name}" spellcheck="false" data-i18n-skip> <small class="dim">{name} the part, {date} the day it was added, {id} the job, {preset} its preset. The pictures and the report keep the part’s name.</small> <small id="p-names-eg" class="dim"></small></label>
     </section>

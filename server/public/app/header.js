@@ -11,7 +11,8 @@ import { fail, notify } from '../ui.js'
 import { localData } from './localmodels.js'
 import { renderJobs } from './parts.js'
 import { openSettings } from './settings.js'
-import { heldFiles, setHeldFiles, submitFiles } from './upload.js'
+import { takeFiles } from './newscan.js'
+import { heldFiles, setHeldFiles } from './upload.js'
 
 export async function refresh() {
   setState(await api('/api/state'))
@@ -162,6 +163,6 @@ $('#setup-consent-btn').onclick = async () => {
   if (heldFiles && state.settings.engine.consent) {
     const files = heldFiles
     setHeldFiles(null)
-    submitFiles(files).catch(fail)
+    takeFiles(files).catch(fail)
   }
 }

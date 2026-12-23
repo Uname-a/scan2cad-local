@@ -156,14 +156,14 @@ circles, the scan as points. The inspection report has the three through the
 middle.
 
 **Keep the scanner's coordinates:** a part is squared to its own axes for
-modelling; tick "Keep the scanner's coordinates" (Details for the next scan,
+modelling; tick "Keep the scanner's coordinates" (New scan → More details,
 or as the default in Settings) and its STEP, STL and 3MF come out where it sat
 in the scan instead, as Revo Scan wrote it. Scan the parts of an assembly
 together, and the parts modelled one by one line up in CAD.
 
 **A part scanned in pieces:** a part scanned in two goes — its top, then
 turned over for its underside — comes as two files. Tick "These scans are one
-part, scanned in pieces" (Details for the next scan) and drop them together:
+part, scanned in pieces" in New scan, once both are in it:
 one job, each piece placed on the largest where the two share surface and
 merged into it before anything is measured. Pieces with a good band of
 surface in common place best; one that cannot be placed is left out, and the
@@ -253,7 +253,7 @@ appears in the app as built by "your own AI agent".
 
 Settings → AI model shows the setup command and the Claude Desktop entry for
 this install, ready to copy. To start from the app instead, tick "Model it
-with your own AI agent" under "Details for the next scan" and drop the scan
+with your own AI agent" under "New scan → More details" and drop the scan
 (Settings can tick it for every new scan). The scan is prepared, then waits
 at the modelling step; ask your agent to "take up the job waiting in Scan2CAD
 Local": it calls `scan2cad_jobs` and `scan2cad_join`. Its files stay in the

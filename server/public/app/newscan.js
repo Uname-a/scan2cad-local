@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// A new scan's window (#new-dlg): the files dropped or picked, what each is
+// taken for, and the questions asked of them. A scan dropped anywhere opens
+// it; ticked so, a drop goes straight in with the answers it has.
+
+import { $, esc, level, state } from './core.js'
+import { refreshCost } from '../choices.js'
+import { t, tn } from '../i18n.js'
+import { fail } from '../ui.js'
+import { purposeNow, showPurpose, sortFiles, submitFiles } from './upload.js'
+import { fmtSize } from './words.js'
+
+const dlg = $('#new-dlg')
+/** The files waiting in the window, and what they were sorted into last. */
+let files = []
+let sorted = null
+
+/** A drop's or a picker's files: into the window, or straight in as jobs where that is ticked and the window is closed. */
+export async function takeFiles(list) {
+  const got = [...list]
+  if (!got.length) return
+  // Before the engine is started they are held (upload.js), and come here once it is.
+  if (!state.settings.engine.consent || (!dlg.open && $('#new-straight').checked)) return submitFiles(got)
+  const key = (f) => `${f.name}|${f.size}|${f.lastModified}`
+  const have = new Set(files.map(key))
+  files.push(...got.filter((f) => !have.has(key(f))))
+  openNew()
+}
+
+/** The window, with what it holds; details: the rest of the questions open too. */
+export function openNew({ details = false } = {}) {
+  if (details || level() === 'engineer') $('#next-details').open = true
+  if (!dlg.open) {
+    dlg.showModal()
+    // The scan is asked for first; with one there, the button that builds it is a Tab or two away.
+    $(files.length ? '#next-desc' : '#drop').focus()
+  }
+  refreshCost(true)
+  showFiles().catch(fail)
+}
+
+/** The files by what each is taken for, and the button by what it will do. */
+async function showFiles() {
+  const now = files
+  const s = await sortFiles(files)
+  if (now !== files) return
+  sorted = s
+  const role = (f) => (s.scans.includes(f) ? t('Scan') : s.cads.includes(f) ? t('CAD part to check against') : s.lists.includes(f) ? t('Named points') : s.sidecars.includes(f) ? t('Goes with the scan') : t('Not used'))
+  $('#new-files').hidden = !files.length
+  $('#new-files').innerHTML = files
+    .map((f, i) => `<li class="${s.unused.includes(f) ? 'unused' : ''}"><span class="fname">${esc(f.name)}</span><span class="dim small">${esc(role(f))} · ${esc(fmtSize(f.size))}</span><button type="button" class="ghost small" data-new-drop="${i}" aria-label="${esc(t('Take {name} out', { name: f.name }))}">✕</button></li>`)
+    .join('')
+  $('#drop').classList.toggle('compact', files.length > 0)
+  $('#next-pieces-row').hidden = s.scans.length < 2
+  $('#new-note').textContent = files.length ? s.wrong : ''
+  $('#new-note').hidden = !$('#new-note').textContent
+  goWords()
+}
+function goWords() {
+  const n = $('#next-pieces').checked ? Math.min(1, sorted?.scans.length ?? 0) : (sorted?.scans.length ?? 0)
+  const p = sorted?.cads.length ? 'inspect' : purposeNow()
+  const many = Math.max(1, n)
+  $('#new-go').textContent = p === 'clean' ? tn(many, 'Clean the scan', 'Clean {n} scans') : p === 'inspect' ? tn(many, 'Check against the CAD part', 'Check {n} scans') : tn(many, 'Build the part', 'Build {n} parts')
+  $('#new-go').disabled = !n || Boolean(sorted?.wrong)
+}
+
+$('#new-files').onclick = (e) => {
+  const i = e.target.closest('[data-new-drop]')?.dataset.newDrop
+  if (i === undefined) return
+  files = files.filter((f, k) => k !== Number(i))
+  showFiles().catch(fail)
+  $('#drop').focus()
+}
+$('#next-pieces').onchange = goWords
+// What it is for decides what a STEP beside the scan is: sorted again.
+document.addEventListener('purpose-shown', () => dlg.open && showFiles().catch(fail))
+
+$('#new-go').onclick = async () => {
+  const go = files
+  files = []
+  dlg.close()
+  try {
+    await submitFiles(go)
+  } catch (err) {
+    // None went in: they are here for another try, the answers as they were.
+    if (err?.noneIn && !files.length) files = go
+    fail(err)
+  }
+}
+const closeNew = () => {
+  files = []
+  dlg.close()
+}
+$('#new-x').onclick = closeNew
+$('#new-close').onclick = closeNew
+// Esc; not the file picker's own cancel, which comes up from its input.
+dlg.addEventListener('cancel', (e) => e.target === dlg && (files = []))
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('[data-new-scan]')) return
+  showPurpose()
+  openNew()
+})
+
+// Kept in this window: a scan dropped builds at once, as it did for whoever drops many with the same answers.
+try {
+  $('#new-straight').checked = localStorage.getItem('newStraight') === '1'
+} catch {
+  /* asked each time */
+}
+$('#new-straight').onchange = (e) => {
+  try {
+    localStorage.setItem('newStraight', e.target.checked ? '1' : '0')
+  } catch {
+    /* for this window only */
+  }
+}

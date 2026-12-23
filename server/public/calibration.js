@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 // Settings → Scanner: the calibration part to print, its scan read with the
 // caliper readings, and the calibrations kept (server calibration.js); and
-// which one the next scan is corrected by, under "Details for the next scan".
+// which one the next scan is corrected by, under New scan, More details.
 // app.js calls initCalibration once with what it shares, then the hooks below.
 
 import { num } from './format.js'

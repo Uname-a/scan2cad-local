@@ -36,6 +36,19 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   are on one line under the name, all figures under Checks; a click on the
   angles off, or on the inferred regions, numbers them on the part and lists
   them beside it. A window too small for both has the panel under the view.
+  A view taller than wide keeps the whole part in sight as it is narrowed.
+
+- **Simple asks less at a time.** The left column holds New scan and the
+  parts, nothing else. A scan dropped anywhere in the window, or New scan,
+  opens one window with the files and what each is taken for (a scan, the CAD
+  part to check against, a texture, not used), then the questions that were
+  in the column. The button says what it will do ("Build 2 parts"). Ticked
+  "Start scans as they are dropped", a drop starts at once as before.
+  Under the part, the request for a change is a bar in place of a tab, on
+  screen with the part but in a very low window; under it, one line says how
+  many things the model assumed and numbers them on the part. The line at a
+  part's head opens with the word the list has on it, and "Close", which read
+  as a button to close the part, is "Close match".
 
 - **Seven faults in the window.** A part the person changed read "Good
   match" at its head and "Close" in the list: both go by one rule. Simple's

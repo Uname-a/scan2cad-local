@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 // Choices before and around a run, kept apart from app.js:
 // - what a part costs with the AI model, about, and the month's spend against its limit (F3, server cost.js);
-// - presets in "Details for the next scan" (F4, server presets.js);
+// - presets in New scan, More details (F4, server presets.js);
 // - "Build again with another model…" and two runs side by side (F5, server jobs.js runAgain, compare.js);
 // - the files' naming pattern and the STL in inches in Settings (F14, server exportnames.js);
 // - what the built-in route is for, on a part beyond it (O10).
@@ -43,7 +43,7 @@ export function initChoices(shared) {
 let costAt = 0
 let costBusy = null
 
-/** The cost line under the drop: asked again at most every 5 s unless forced (a settings change, the details opened). */
+/** The cost line in New scan: asked again at most every 5 s unless forced (a settings change, the details opened). */
 export function refreshCost(force = false) {
   if (!app?.state() || (!force && Date.now() - costAt < 5000)) return costBusy
   costAt = Date.now()

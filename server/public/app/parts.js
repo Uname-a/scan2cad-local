@@ -52,7 +52,6 @@ export function renderJobs() {
   const at = ul.contains(document.activeElement) ? document.activeElement : null
   const held = at && { id: at.closest('li')?.dataset.id, pick: at.classList.contains('pick') }
   ul.innerHTML = ''
-  $('#drop').classList.toggle('compact', state.jobs.length > 0)
   // The tools once the list is long enough to need them, or while they are in use.
   $('#jobs-tools').hidden = state.jobs.length < 5 && !listView.q && !listView.filter && !searchAsked
   $('#j-select').hidden = !state.jobs.length || Boolean(chosen)

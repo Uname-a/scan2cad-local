@@ -8,6 +8,7 @@ import { mark, t, tn } from '../i18n.js'
 import { fail, notify } from '../ui.js'
 import { select } from './detail.js'
 import { refresh } from './header.js'
+import { takeFiles } from './newscan.js'
 import { clearDetail, renderJobs } from './parts.js'
 
 $('#next-broken').onchange = () => ($('#next-clearance-wrap').hidden = $('#next-broken').value !== 'piece')
@@ -51,6 +52,42 @@ export function showUpload() {
 export let heldFiles = null
 export const setHeldFiles = (v) => (heldFiles = v)
 
+const nameBase = (n) => n.replace(/\.[^.]+$/, '').toLowerCase()
+/** A marker list (CSV, TXT, ASC with "marker" in its name) is not a scan (CLEANUP.md K61). */
+const markerList = (f) => /\.(txt|asc|csv)$/i.test(f.name) && /marker/i.test(f.name)
+
+/**
+ * What each file is taken for, as the next scans' purpose has it: scans; cads, the STEP a scan is checked against;
+ * lists of named points for that check; sidecars (MTL, textures, a glTF's .bin, marker lists when cleaning); and unused.
+ * wrong: why nothing can start with them, in words, or ''.
+ */
+export async function sortFiles(files) {
+  const purpose = purposeNow()
+  // Lists of named points and marker lists are not scans.
+  const named = await pointsLists(files)
+  const all = files.filter((f) => /\.(stl|ply|obj|3mf|step|stp|asc|xyz|pts|pcd|ptx|las|laz|e57|gltf|glb|fbx|csv)$/i.test(f.name) && !named.includes(f) && !markerList(f))
+  // A STEP beside scans is the CAD part to check them against (server inspect.js): it goes with the scan of its
+  // name, or with every scan when it is the only one. A STEP alone is a scan, as before.
+  const isCad = (f) => /\.(step|stp)$/i.test(f.name)
+  // Cleaning, a STEP beside the scans is not a part to check them against: it is left out.
+  const cads = purpose !== 'clean' && all.some((f) => !isCad(f)) ? all.filter(isCad) : []
+  const scans = cads.length ? all.filter((f) => !isCad(f)) : all
+  const cadFor = (scan) => cads.find((c) => nameBase(c.name) === nameBase(scan.name)) ?? (cads.length === 1 ? cads[0] : null)
+  // A list of named points (CAPTURE.md Y48): a CSV or TXT whose header names a point and x, y, z, read off each scan
+  // checked against a STEP; of the scan's name, or the only one.
+  const lists = cads.length ? named : []
+  // Sidecars only: a folder dropped whole may hold notes or other files the service would refuse.
+  // A glTF's .bin goes with it. Cleaning, the marker lists (Revo Scan's .mkf, Shining's .p3, a text list) go too, for
+  // marker alignment (server cloud/markerfile.js).
+  const sidecars = files.filter((f) => !scans.includes(f) && (/\.(mtl|png|jpe?g|bmp|webp|bin)$/i.test(f.name) || (purpose === 'clean' && (/\.(mkf|p3)$/i.test(f.name) || markerList(f)))))
+  const wrong = !scans.length
+    ? t('No scan among these files. Drop an STL, PLY, OBJ or 3MF.')
+    : purpose === 'inspect' && !scans.some(cadFor)
+      ? t('To check a scan against its CAD part, drop the STEP of the part with the scan.')
+      : ''
+  return { scans, cads, lists, sidecars, cadFor, wrong, unused: files.filter((f) => ![...scans, ...cads, ...lists, ...sidecars].includes(f)) }
+}
+
 export async function submitFiles(fileList) {
   const files = [...fileList]
   if (!files.length) return
@@ -64,32 +101,11 @@ export async function submitFiles(fileList) {
     notify(t('Start the engine first: your scan is kept, and goes in as soon as the engine starts.'))
     return
   }
-  // Lists of named points and marker lists (CSV, TXT, ASC with "marker" in the name) are not scans (CLEANUP.md K61).
-  const named = await pointsLists(files)
-  const markerList = (f) => /\.(txt|asc|csv)$/i.test(f.name) && /marker/i.test(f.name)
-  const all = files.filter((f) => /\.(stl|ply|obj|3mf|step|stp|asc|xyz|pts|pcd|ptx|las|laz|e57|gltf|glb|fbx|csv)$/i.test(f.name) && !named.includes(f) && !markerList(f))
-  if (!all.length) {
-    notify(t('No scan among these files. Drop an STL, PLY, OBJ or 3MF.'), { bad: true })
-    return
-  }
-  // One job per scan; sidecars (MTL, textures) go with the scan that shares their base name, else the first.
-  const base = (n) => n.replace(/\.[^.]+$/, '').toLowerCase()
-  // A STEP beside scans is the CAD part to check them against (server inspect.js): it goes with the scan of its
-  // name, or with every scan when it is the only one. A STEP alone is a scan, as before.
-  const isCad = (f) => /\.(step|stp)$/i.test(f.name)
-  // Cleaning, a STEP beside the scans is not a part to check them against: it is left out.
-  const cads = purposeNow() !== 'clean' && all.some((f) => !isCad(f)) ? all.filter(isCad) : []
-  const scans = cads.length ? all.filter((f) => !isCad(f)) : all
-  const cadFor = (scan) => cads.find((c) => base(c.name) === base(scan.name)) ?? (cads.length === 1 ? cads[0] : null)
-  // A list of named points (CAPTURE.md Y48): a CSV or TXT whose header names a point and x, y, z, read off each scan
-  // checked against a STEP; of the scan's name, or the only one.
-  const lists = cads.length ? named : []
-  const listFor = (scan) => lists.find((l) => base(l.name) === base(scan.name)) ?? (lists.length === 1 ? lists[0] : null)
+  const { scans, lists, sidecars, cadFor, wrong } = await sortFiles(files)
+  if (wrong) return notify(wrong, { bad: true })
+  // One job per scan; sidecars go with the scan that shares their base name, or with the only one.
+  const listFor = (scan) => lists.find((l) => nameBase(l.name) === nameBase(scan.name)) ?? (lists.length === 1 ? lists[0] : null)
   const purpose = purposeNow()
-  if (purpose === 'inspect' && !scans.some(cadFor)) {
-    notify(t('To check a scan against its CAD part, drop the STEP of the part with the scan.'), { bad: true })
-    return
-  }
   const desc = $('#next-desc').value.trim()
   const tol = $('#next-tol').value
   const spray = Number($('#next-spray').value) || 0
@@ -107,11 +123,7 @@ export async function submitFiles(fileList) {
   // (AUDIT-2026-11-30 U6).
   const failed = []
   for (const scan of pieces ? scans.slice(0, 1) : scans) {
-    // Sidecars only: a folder dropped whole may hold notes or other files the service would refuse.
-    // A glTF's .bin goes with it. Cleaning, the marker lists (Revo Scan's .mkf, Shining's .p3, a text list) go too, for
-    // marker alignment (server cloud/markerfile.js).
-    const sidecar = (f) => /\.(mtl|png|jpe?g|bmp|webp|bin)$/i.test(f.name) || (purpose === 'clean' && (/\.(mkf|p3)$/i.test(f.name) || markerList(f)))
-    const group = pieces ? files.filter((f) => scans.includes(f) || sidecar(f)) : [scan, ...files.filter((f) => !scans.includes(f) && sidecar(f) && (base(f.name) === base(scan.name) || scans.length === 1))]
+    const group = pieces ? files.filter((f) => scans.includes(f) || sidecars.includes(f)) : [scan, ...sidecars.filter((f) => nameBase(f.name) === nameBase(scan.name) || scans.length === 1)]
     const cad = cadFor(scan)
     if (cad) group.push(cad)
     const list = cad ? listFor(scan) : null
@@ -156,7 +168,7 @@ export async function submitFiles(fileList) {
     }
   }
   // Every scan failed: the details stay as they were, for the scans to be dropped again.
-  if (failed.length && failed.length === (pieces ? 1 : scans.length)) throw new Error(failed.join(' · '))
+  if (failed.length && failed.length === (pieces ? 1 : scans.length)) throw Object.assign(new Error(failed.join(' · ')), { noneIn: true })
   $('#next-desc').value = ''
   $('#next-tol').value = ''
   resetDetails()
@@ -175,7 +187,7 @@ export async function submitFiles(fileList) {
   if (failed.length) throw new Error(failed.join(' · '))
 }
 
-// What the scans are for (ROADMAP C1; server settings pipeline.purpose): one question by the drop, remembered.
+// What the scans are for (ROADMAP C1; server settings pipeline.purpose): one question with the scan, remembered.
 const PURPOSE_NOTES = {
   cad: mark('A STEP to open in your CAD program, and scripts that build it again with its history in FreeCAD and Fusion.'),
   print: mark('A 3MF to open in your slicer first, threads loosened to print, with the STEP beside it.'),
@@ -185,7 +197,7 @@ const PURPOSE_NOTES = {
 
 const POINTS_NOTE = mark('With a CSV of named points beside them (a header of name, x, y, z, and nx, ny, nz and tol if wanted), each point is read off the scan too, against its own tolerance.')
 
-// The app's two modes (the tiles at the top of the side): Scan to CAD, its purpose chosen under it, or Clean a scan
+// The app's two modes (the tiles in New scan): Scan to CAD, its purpose chosen under it, or Clean a scan
 // (purpose 'clean'). Switching back to CAD takes up the CAD purpose last chosen.
 let mode = 'cad'
 /** What the next scans are for: 'clean' in the cleaning mode, else the CAD purpose chosen. */
@@ -195,13 +207,11 @@ const DROP_WORDS = {
     title: mark('Drop a scan here'),
     what: mark('A mesh (STL, PLY, OBJ with its MTL and textures, 3MF, STEP) or a point cloud (PLY, ASC, XYZ, PTS, PTX, LAS, E57), from Revo Scan or any scanner; or click to pick'),
     more: mark('With a STEP of the part beside it, the scan is checked against the CAD part instead'),
-    compact: mark('New scan'),
   },
   clean: {
     title: mark('Drop a scan to clean'),
     what: mark('A point cloud (PLY, ASC, XYZ, PTS, PCD, PTX, LAS, E57) or a mesh (STL, OBJ, 3MF), raw or already processed; or click to pick'),
     more: mark('The table, loose bits, marker dots and stray points are taken, and it is meshed. Several dropped at once are each cleaned.'),
-    compact: mark('New scan to clean'),
   },
 }
 
@@ -223,7 +233,6 @@ export function showPurpose(initial) {
   $('#drop-title').textContent = t(w.title)
   $('#drop-what').textContent = t(w.what)
   $('#drop-more').textContent = t(w.more)
-  $('#drop-new').textContent = t(w.compact)
   $('#drop').setAttribute('aria-label', mode === 'clean' ? t('Add a scan to clean') : t('Add a scan'))
   document.body.dataset.mode = mode
   const p = purposeNow()
@@ -233,6 +242,7 @@ export function showPurpose(initial) {
   $('#purpose-note').textContent = mode === 'clean' ? '' : PURPOSE_NOTES[p] ? `${t(PURPOSE_NOTES[p])}${p === 'inspect' ? ` ${t(POINTS_NOTE)}` : ''}` : ''
   $('#next-clean-row').hidden = mode !== 'clean'
   showCleanPresets()
+  document.dispatchEvent(new Event('purpose-shown'))
 }
 
 /** The purpose kept in Settings, as the next scans take it. */
@@ -339,7 +349,7 @@ drop.addEventListener('dragleave', () => drop.classList.remove('over'))
 /** A drop's files in as scans; a part's own file dragged out and let go over the window again is not one (dragout.js). */
 const takeDrop = (dt) =>
   droppedFiles(dt)
-    .then((files) => (cameBack(files) ? undefined : submitFiles(files)))
+    .then((files) => (cameBack(files) ? undefined : takeFiles(files)))
     .catch(fail)
 drop.addEventListener('drop', (e) => {
   e.preventDefault()
@@ -402,7 +412,7 @@ window.addEventListener('beforeunload', (e) => {
   e.returnValue = ''
 })
 $('#file').addEventListener('change', (e) => {
-  submitFiles(e.target.files)
+  takeFiles(e.target.files)
     .catch(fail)
     .finally(() => (e.target.value = ''))
 })

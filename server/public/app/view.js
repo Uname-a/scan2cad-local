@@ -2,7 +2,7 @@
 // The 3D view of the part shown (viewer.js): made on first use, filled, fitted to
 // the window; its mouse, background and pictures; and the cuts through the part.
 
-import { $, detail, esc, mmText, selected, setViewer, state, viewer } from './core.js'
+import { $, detail, esc, level, mmText, selected, setViewer, state, viewer } from './core.js'
 import { mark, t } from '../i18n.js'
 import { MOUSE_STYLES, keyAction, styleName } from '../navstyles.js'
 import { showAxes } from '../tools/axes.js'
@@ -202,9 +202,10 @@ applyViewBg()
 const AFTER_ALIGN = ['model', 'review', 'export', 'verify', 'report']
 
 /**
- * The 3D view as tall as the pane leaves it, so the tab row under it is on screen without scrolling (PLAN UX-2):
- * what sits above the view (banners, the engineer's tiles, an open tool) and under it (the legend, its notes) taken
- * off. Never under 280 px: in a small window the tab row then sticks to the pane's foot (style.css .dtabs). In the
+ * The 3D view as tall as the pane leaves it, so what is under it is on screen without scrolling (PLAN UX-2): the tab
+ * row, and in Simple the request and the line of what was assumed. What sits above the view (banners, an open tool) and
+ * under it (the legend, its notes) is taken off. Never under 280 px: in a small window the tab row, or the request, then
+ * sticks to the pane's foot (style.css .dtabs, .ask). In the
  * workbench (bench.js) the page's own grid gives it the room there is.
  */
 function fitViewer() {
@@ -218,10 +219,10 @@ function fitViewer() {
   const viewBox = box.getBoundingClientRect()
   const top = viewBox.top - paneBox.top + pane.scrollTop
   const under = wrap.getBoundingClientRect().bottom - viewBox.bottom
-  const tabs = $('#d-tabs')
   const gap = parseFloat(getComputedStyle($('#detail')).rowGap) || 0
-  const tabsH = tabs.hidden ? 0 : tabs.offsetHeight + gap + (parseFloat(getComputedStyle(tabs).marginTop) || 0)
-  const h = Math.max(280, Math.floor(pane.clientHeight - top - under - tabsH - (parseFloat(getComputedStyle(pane).paddingBottom) || 0)))
+  const kept = [$('#d-tabs'), ...(level() === 'simple' ? [$('#d-dock .ask'), $('#d-assumed')] : [])]
+  const keptH = kept.reduce((h, el) => h + (el.offsetHeight ? el.offsetHeight + gap + (parseFloat(getComputedStyle(el).marginTop) || 0) : 0), 0)
+  const h = Math.max(280, Math.floor(pane.clientHeight - top - under - keptH - (parseFloat(getComputedStyle(pane).paddingBottom) || 0)))
   if (Math.abs(box.offsetHeight - h) > 2) box.style.height = `${h}px`
 }
 let fitQueued = false

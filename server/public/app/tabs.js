@@ -3,8 +3,9 @@
 
 import { $, level } from './core.js'
 
-// Features · Checks (Summary) · Ask for a change · Report · Activity: each
-// offered when it has something (tabAvail); the one picked is kept while
+// Engineer: Features · Checks · Ask · Report · Activity. Simple has no tabs:
+// the request, then the summary, always there under the view; a run's activity
+// is folded behind the one button the row has while it runs. Each is offered when it has something (tabAvail); the one picked is kept while
 // another job is shown, and comes back when it has something again.
 
 export const tabAvail = { summary: true, ask: false, features: false, report: false, activity: true }
@@ -20,19 +21,31 @@ function tabShown(b) {
 }
 export function syncTabs() {
   const buttons = [...document.querySelectorAll('[data-dtab]')]
+  if (level() === 'simple') return syncSimple(buttons)
   for (const b of buttons) b.hidden = !tabAvail[b.dataset.dtab]
   const shown = buttons.filter(tabShown)
-  let tab = shown.find((b) => b.dataset.dtab === wantTab)?.dataset.dtab ?? shown[0]?.dataset.dtab ?? null
-  // In Simple a run's activity is folded, one click away, unless it was asked for.
-  if (level() === 'simple' && tab === 'activity' && wantTab !== 'activity') tab = null
+  const tab = shown.find((b) => b.dataset.dtab === wantTab)?.dataset.dtab ?? shown[0]?.dataset.dtab ?? null
   for (const b of buttons) {
     b.setAttribute('aria-selected', String(b.dataset.dtab === tab))
     b.tabIndex = b.dataset.dtab === (tab ?? shown[0]?.dataset.dtab) ? 0 : -1
   }
   for (const p of document.querySelectorAll('[data-dpane]')) p.hidden = p.dataset.dpane !== tab
   $('#d-tabs').hidden = !shown.length
-  // Simple, a run's activity folded: the tab says what it holds (PLAN UX-9), rather than a tab over nothing.
-  $('#d-tabs-note').hidden = tab !== null || !shown.length
+  $('#d-tabs-note').hidden = true
+}
+function syncSimple(buttons) {
+  const activity = buttons.find((b) => b.dataset.dtab === 'activity')
+  const can = tabShown(activity)
+  const open = can && wantTab === 'activity'
+  for (const b of buttons) {
+    b.hidden = b !== activity || !can
+    b.setAttribute('aria-selected', String(b === activity && open))
+    b.tabIndex = 0
+  }
+  for (const p of document.querySelectorAll('[data-dpane]')) p.hidden = !({ ask: tabAvail.ask, summary: tabAvail.summary, activity: open }[p.dataset.dpane] ?? false)
+  $('#d-tabs').hidden = !can
+  // Folded, the button says what it holds (PLAN UX-9).
+  $('#d-tabs-note').hidden = !can || open
 }
 export function pickTab(tab) {
   wantTab = tab
@@ -51,7 +64,8 @@ function showTabPane() {
 }
 for (const b of document.querySelectorAll('[data-dtab]')) {
   b.onclick = () => {
-    pickTab(b.dataset.dtab)
+    // Simple's activity folds again by the same button.
+    pickTab(level() === 'simple' && b.getAttribute('aria-selected') === 'true' ? '' : b.dataset.dtab)
     showTabPane()
   }
 }

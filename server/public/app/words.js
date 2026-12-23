@@ -38,7 +38,7 @@ export const openIn = (r) => Boolean(r && (r.manifold === false || r.anglesOff >
 export const opensCount = (status) => status !== 'changed' && status !== 'done'
 /** A cleanup nothing was done in yet: its scans read, no step made. clean: the job's result.clean. */
 export const notCleaned = (c) => c.steps === 0 && c.kept === c.points && !c.mesh
-const PLAIN = { good: mark('Good match'), close: mark('Close'), look: mark('Needs a look'), busy: mark('Building'), queued: mark('In line'), turn: mark('Your turn'), failed: mark('Failed'), cancelled: mark('Cancelled'), stopped: mark('Stopped'), paused: mark('Paused'), draft: mark('Not started') }
+const PLAIN = { good: mark('Good match'), close: mark('Close match'), look: mark('Needs a look'), busy: mark('Building'), queued: mark('In line'), turn: mark('Your turn'), failed: mark('Failed'), cancelled: mark('Cancelled'), stopped: mark('Stopped'), paused: mark('Paused'), draft: mark('Not started') }
 /** A job's badge: the plain grade or state (its colour in both levels), the exact status word in Engineer. */
 export function badgeOf(j) {
   const s = j.status

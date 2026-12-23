@@ -70,7 +70,7 @@ export const DEFAULTS = {
     stepSchema: 'AP214',
     /** The K-factor a bent sheet's flat pattern is laid out with (flatpattern.js); null: DIN 6935's, by each bend's radius. */
     kFactor: null,
-    /** New scans ticked for the person's own AI agent (external.js) under "Details for the next scan"; each scan can say otherwise. */
+    /** New scans ticked for the person's own AI agent (external.js) in New scan, More details; each scan can say otherwise. */
     ownAgent: false,
     /** The AI model starts from the built-in route's part, built first at no cost, rather than from an empty tree (pipeline.js seedFromRoute). */
     seedFromRoute: false,

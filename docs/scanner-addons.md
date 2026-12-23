@@ -24,7 +24,7 @@ All of it is in `server/src/capture/`, and none of it names a brand:
 
 The window side is shared too:
 
-- `public/app/scanners.js` draws the list beside the drop, with "Clean it", "Model it" and "Inspect it".
+- `public/app/scanners.js` draws the list above the parts, with "Clean it", "Model it" and "Inspect it".
 - `public/app/settings.js` draws one block per brand in Settings › Add-ons from `state.scanners`: the switch, "Show {program}'s new scans", the folder and Browse.
 - `public/calibration.js` shows a calibration tied to a scanner and offers "Forget the scanner".
 

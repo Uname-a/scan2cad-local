@@ -184,7 +184,7 @@ test('first run: the setup alone', { skip }, async () => {
   await size(1280, 800)
 })
 
-test('a finished part at 1280 × 800: its sentence, Save STEP, the whole view and the tabs, nothing scrolled', { skip }, async () => {
+test('a finished part at 1280 × 800: its sentence, Save STEP, the whole view and the request or the tabs, nothing scrolled', { skip }, async () => {
   svc.settings.update({ engine: { consent: true }, setup: { done: true, choice: 'skip' }, pipeline: { useLlm: false } })
   await size(1280, 800)
   await open(`#job=${ids[5]}`)
@@ -197,8 +197,11 @@ test('a finished part at 1280 × 800: its sentence, Save STEP, the whole view an
     const view = await where('#d-viewer')
     assert.ok(inView(view), `${l}: the whole 3D view on screen (${Math.round(view?.top)}–${Math.round(view?.bottom)} of ${view?.vh})`)
     assert.ok(view.height >= 280, `${l}: the view is a usable size (${Math.round(view.height)} px)`)
-    const tabs = await where('#d-tabs')
-    assert.ok(inView(tabs) && tabs.onTop, `${l}: the tab row on screen, under nothing (${Math.round(tabs?.top)}–${Math.round(tabs?.bottom)})`)
+    // Simple has the request under the view, and no tabs (tabs.js).
+    const under = l === 'simple' ? '.ask' : '#d-tabs'
+    const it = await where(under)
+    assert.ok(inView(it) && it.onTop, `${l}: ${under} on screen, under nothing (${Math.round(it?.top)}–${Math.round(it?.bottom)})`)
+    assert.equal((await where('#d-tabs')).shown, l === 'engineer', `${l}: the tab row`)
   }
   await level('simple')
 })
@@ -211,7 +214,8 @@ test('the list: a long name whole (up to three lines, as wide fonts need), its p
 })
 
 test('Simple: the inferred regions and the choices first, the working notes folded', { skip }, async () => {
-  await js(`document.querySelector('[data-dtab="summary"]').click()`)
+  const line = await js("({ said: document.querySelector('#d-assumed-go').textContent, marks: document.querySelector('#d-assumed-show').hidden })")
+  assert.deepEqual(line, { said: '2 things the model assumed', marks: false })
   const notes = await js("(() => { const d = document.querySelector('#a-other')?.closest('details'); return { folded: !!d && !d.open, inferred: document.querySelector('#a-inferred').textContent } })()")
   assert.match(notes.inferred, /underside/)
   assert.equal(notes.folded, true, 'the other decisions sit under Details')
@@ -299,6 +303,50 @@ test('Settings: opened, saved, closed', { skip }, async () => {
   await until("document.querySelector('#settings').open", 'Settings')
   await js("document.querySelector('#s-save').click()")
   await until("!document.querySelector('#settings').open", 'Settings to close')
+})
+
+test('New scan: a drop opens it with what each file is taken for, and starts when told; ticked, a drop starts at once', { skip }, async () => {
+  // Held: nothing is built here.
+  svc.jobs.setQueue({ paused: true })
+  await level('simple')
+  const cube = cubeStl().toString('base64')
+  const dropOn = (sel, names) =>
+    js(`(() => {
+      const bytes = Uint8Array.from(atob('${cube}'), (c) => c.charCodeAt(0))
+      const dt = new DataTransfer()
+      for (const n of ${JSON.stringify(names)}) dt.items.add(new File([/\\.stl$/.test(n) ? bytes : 'x'], n))
+      document.querySelector('${sel}').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }))
+    })()`)
+  const jobs = () => svc.jobs.list().map((j) => j.name)
+  const before = jobs().length
+  await dropOn('#pane', ['bracket.stl', 'bracket.step', 'notes.docx'])
+  await until("document.querySelector('#new-dlg').open && document.querySelectorAll('#new-files li').length === 3", 'New scan with the files')
+  assert.deepEqual(await js("[...document.querySelectorAll('#new-files li .dim')].map((e) => e.textContent.split(' · ')[0])"), ['Scan', 'CAD part to check against', 'Not used'])
+  assert.equal(await js("document.querySelector('#new-go').textContent"), 'Check against the CAD part')
+  assert.equal(jobs().length, before, 'nothing starts by itself')
+  // Without the STEP and the notes, a second scan beside it: two parts, or one in pieces.
+  await js("document.querySelector('[data-new-drop=\"2\"]').click()")
+  await until("document.querySelectorAll('#new-files li').length === 2", 'the notes taken out')
+  await js("document.querySelector('[data-new-drop=\"1\"]').click()")
+  await until("document.querySelector('#new-go').textContent === 'Build the part'", 'the scan alone')
+  await dropOn('#new-dlg', ['lid.stl'])
+  await until("document.querySelector('#new-go').textContent === 'Build 2 parts'", 'both scans')
+  assert.equal((await where('#next-pieces-row')).shown, true, 'one part in pieces is offered')
+  await js("document.querySelector('#new-go').click()")
+  await until(`[...document.querySelectorAll('#jobs .jn')].filter((e) => ['bracket.stl', 'lid.stl'].includes(e.textContent)).length === 2`, 'both in the list')
+  assert.equal(await js("document.querySelector('#new-dlg').open"), false)
+  // Ticked, a drop goes straight in.
+  await js("document.querySelector('#new-straight').click()")
+  await dropOn('#pane', ['third.stl'])
+  await until("[...document.querySelectorAll('#jobs .jn')].some((e) => e.textContent === 'third.stl')", 'the third, at once')
+  assert.equal(await js("document.querySelector('#new-dlg').open"), false)
+  await js("document.querySelector('#new-straight').click()")
+  await until("!document.querySelector('#jobs .up, #d-upload:not([hidden])')", 'the uploads done')
+  for (const j of svc.jobs.list().filter((x) => ['bracket.stl', 'lid.stl', 'third.stl'].includes(x.name))) {
+    svc.jobs.cancel(j.id)
+    svc.jobs.remove(j.id)
+  }
+  svc.jobs.setQueue({ paused: false })
 })
 
 test('the queue strip: held with parts waiting, then set for a time; waiting parts show their place, not an old run', { skip }, async () => {

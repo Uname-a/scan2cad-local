@@ -3,10 +3,10 @@
 // that are off, the regions the model assumed. One list at a time, by its own
 // button; the marks go with the part they belong to.
 
-import { $, detail, viewer } from './core.js'
+import { detail, viewer } from './core.js'
 import { t } from '../i18n.js'
 
-/** Each list's button, its colour, and its places on the part shown: [{ at: [x, y, z], text }]. */
+/** Each list's buttons (a selector), its colour, and its places on the part shown: [{ at: [x, y, z], text }]. */
 const lists = {}
 /** The list marked, and the part it is marked on ('' for none). */
 let shown = { list: '', job: '' }
@@ -27,10 +27,11 @@ export function syncMarks() {
   for (const [name, l] of Object.entries(lists)) {
     const own = l.places()
     const on = marked(name) && own.length > 0
-    const b = $(l.button)
-    b.hidden = !own.length
-    b.setAttribute('aria-pressed', String(on))
-    b.textContent = on ? t('Take the marks off the part') : t('Show them on the part')
+    for (const b of document.querySelectorAll(l.button)) {
+      b.hidden = !own.length
+      b.setAttribute('aria-pressed', String(on))
+      b.textContent = on ? t('Take the marks off the part') : t('Show them on the part')
+    }
     if (on) [places, colour] = [own, l.colour]
   }
   // Two numbers at one place are one mark.
@@ -44,6 +45,6 @@ export function syncMarks() {
 
 export function addMarks(name, { button, colour, places }) {
   lists[name] = { button, colour, places }
-  $(button).onclick = () => showMarks(name, !marked(name))
+  for (const b of document.querySelectorAll(button)) b.onclick = () => showMarks(name, !marked(name))
 }
 document.addEventListener('part-loaded', syncMarks)

@@ -130,10 +130,7 @@ body.first-run .pane { display: flex; justify-content: center; align-items: flex
   /* The first run has no side: the setup has the whole window. */
   body.first-run .app { grid-template-rows: 1fr; }
   .side { flex-direction: row; align-items: center; gap: var(--s2); padding: 0 var(--s3); border-right: 0; border-bottom: 1px solid var(--line); overflow: visible; }
-  .side .drop { padding: 5px var(--s3); border-style: solid; text-align: left; }
-  .side .drop .drop-inner { display: none; }
-  .side .drop .drop-compact { display: flex; align-items: center; gap: var(--s2); font-weight: 600; color: var(--accent); }
-  .side .drop .drop-compact svg { width: 18px; height: 18px; margin: 0; }
+  .new-scan { padding: 5px var(--s3); }
   .side-toggle { display: inline-flex; padding: 5px var(--s3); }
   .side-toggle svg { width: 16px; height: 16px; transition: transform .15s; }
   .side-toggle[aria-expanded="true"] { border-color: var(--accent); }
@@ -159,6 +156,32 @@ body.first-run .pane { display: flex; justify-content: center; align-items: flex
 .drop.compact .drop-inner { display: none; }
 .drop.compact .drop-compact { display: flex; align-items: center; gap: var(--s2); font-weight: 600; color: var(--accent); }
 .drop.compact .drop-compact svg { width: 18px; height: 18px; margin: 0; }
+/* New scan: the button at the top of the side, and its window (app/newscan.js). */
+.new-scan { flex: none; display: flex; align-items: center; justify-content: center; gap: var(--s2); padding: 10px var(--s3); font-weight: 600; color: var(--accent); border-color: var(--accent); background: var(--panel); }
+.new-scan:hover { background: var(--soft); }
+.new-scan svg { width: 18px; height: 18px; }
+body.dragging .new-scan { border-style: dashed; background: var(--soft); }
+body.dragging .pane { outline: 2px dashed var(--accent); outline-offset: -8px; }
+.new-dlg { width: min(640px, 94vw); max-height: calc(100vh - 24px); }
+.new-dlg[open] { display: flex; flex-direction: column; }
+.new-dlg > header, .new-dlg > footer { flex: none; display: flex; align-items: center; gap: var(--s2) var(--s3); padding: var(--s3) var(--s4); border-bottom: 1px solid var(--line); }
+.new-dlg > header h2 { margin: 0 auto 0 0; }
+.new-dlg > footer { flex-wrap: wrap; border: 0; border-top: 1px solid var(--line); }
+.new-dlg > footer .check { margin: 0 auto 0 0; flex: 1 1 220px; }
+.new-dlg > footer .cost-line { flex: 1 1 100%; }
+.new-body { flex: 0 1 auto; min-height: 0; overflow: auto; display: grid; gap: var(--s3); padding: var(--s3) var(--s4); }
+.new-body > label, .new-body > p { margin: 0; }
+.new-body .two { margin: 0; }
+.new-body .two label { margin: 0; }
+.new-body .next { max-height: none; overflow: visible; }
+.new-body .purpose, .new-body .clean-with { padding: 0; font-size: inherit; }
+.new-body .purpose-note { margin: calc(-1 * var(--s2)) 0 0; }
+/* Cleaning, what it is made of and how is not asked: nothing is modelled. */
+body[data-mode="clean"] .new-body > .two { display: none; }
+.new-files { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.new-files li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--s2); padding: 4px 4px 4px 10px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--bg); }
+.new-files .fname { overflow-wrap: anywhere; font-weight: 600; }
+.new-files .unused .fname { color: var(--dim); font-weight: 400; }
 body.dragging .drop { border-style: dashed; border-color: var(--accent); background: var(--soft); }
 .next { flex: none; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); padding: var(--s2) var(--s3); max-height: 50vh; overflow: auto; }
 .next summary { cursor: pointer; font-size: var(--fs-s); }
@@ -176,21 +199,11 @@ body.dragging .drop { border-style: dashed; border-color: var(--accent); backgro
 .mode-opt[aria-checked="true"] { background: var(--panel); border-color: var(--accent); box-shadow: 0 1px 3px rgb(0 0 0 / .08); }
 .mode-opt[aria-checked="true"] svg { color: var(--accent); }
 .mode-opt[aria-checked="true"] b { color: var(--accent); }
-/* A narrow window: the modes as one small switch in the side's row, their names alone; narrower still, no icons. */
-@media (max-width: 860px) {
-  .mode { display: inline-flex; padding: 2px; gap: 2px; }
-  .mode-opt { flex-direction: row; align-items: center; gap: 6px; padding: 4px var(--s2); }
-  .mode-opt svg { width: 16px; height: 16px; }
-  .mode-d { display: none; }
-  .mode-opt b { white-space: nowrap; font-size: var(--fs-xs); }
-}
-@media (max-width: 520px) { .mode-opt svg { display: none; } }
 body[data-mode="clean"] .empty-cad, body:not([data-mode="clean"]) .empty-clean { display: none; }
 .purpose { flex: none; display: flex; align-items: center; gap: var(--s2); font-size: var(--fs-s); padding: 0 var(--s1); }
 .purpose select { flex: 1; min-width: 0; }
 .purpose-note { flex: none; margin: calc(-1 * var(--s1)) var(--s1) 0; }
 .purpose-note:empty { display: none; }
-@media (max-width: 860px), (max-height: 640px) { .purpose-note { display: none; } }
 .inbox { flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* The scanner add-ons' scans beside the drop (app/scanners.js, CAPTURE.md Y11). */
 .scanners { flex: none; display: flex; flex-direction: column; gap: var(--s1); }
@@ -593,9 +606,8 @@ body.bench .log { max-height: none; }
   body[data-level="engineer"].side-folded .jobs .job:is([data-cls="close"], [data-cls="turn"]) { border-bottom-color: var(--warn); }
   body[data-level="engineer"].side-folded .jobs .job:is([data-cls="look"], [data-cls="failed"]) { border-bottom-color: var(--bad); }
   body[data-level="engineer"].side-folded .jobs .job[data-cls="busy"] { border-bottom-color: var(--accent); }
-  body[data-level="engineer"].side-folded #drop { padding: var(--s2) 0; }
-  body[data-level="engineer"].side-folded #drop .drop-compact { justify-content: center; }
-  body[data-level="engineer"].side-folded #drop-new, body[data-level="engineer"].side-folded .mode { display: none; }
+  body[data-level="engineer"].side-folded .new-scan { padding: 10px 0; }
+  body[data-level="engineer"].side-folded .new-scan span { display: none; }
 }
 
 /* ---- The tabs under the view ---- */
@@ -621,6 +633,8 @@ body.bench .log { max-height: none; }
 .images img { width: 100%; border-radius: var(--radius-s); border: 1px solid var(--line); background: #888; display: block; }
 .report { font-size: var(--fs-s); overflow-x: auto; }
 .report table { border-collapse: collapse; margin: 6px 0; }
+/* Beside the view the panel is narrow: a wide table scrolls by itself, the text round it does not. */
+@media screen { body.bench .report table { display: block; max-width: 100%; overflow-x: auto; } }
 .report td, .report th { border: 1px solid var(--line); padding: 3px var(--s2); text-align: left; vertical-align: top; }
 .log { list-style: none; margin: 0; padding: 0; max-height: 60vh; overflow: auto; font-size: var(--fs-xs); border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--panel); }
 .log li { padding: var(--s1) 10px; border-bottom: 1px solid var(--line); white-space: pre-wrap; word-break: break-word; }
@@ -646,6 +660,19 @@ body.bench .log { max-height: none; }
 .ask textarea { min-height: 4.5em; }
 .ask-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .ask-row button { margin-left: auto; }
+/* Simple: the request is a bar under the view, always there; in a small window it stays at the pane's foot. */
+body[data-level="simple"] .dpane[data-dpane="ask"]:not([hidden]) { display: contents; }
+body[data-level="simple"] .ask { grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; gap: 6px var(--s2); position: sticky; bottom: calc(-1 * var(--s5)); z-index: 3; }
+body[data-level="simple"] .ask > .ask-row:not(#t-ask-setup) { display: contents; }
+body[data-level="simple"] .ask > label { grid-area: 1 / 1; }
+body[data-level="simple"] #t-ask-model { grid-area: 3 / 1 / auto / -1; }
+body[data-level="simple"] #t-ask-model:empty { display: none; }
+body[data-level="simple"] .ask > textarea { grid-area: 2 / 1; min-height: 2.6em; max-height: 9em; field-sizing: content; margin: 0; }
+body[data-level="simple"] :is(#t-ask-point, #t-ask-go) { grid-row: 2; }
+body[data-level="simple"] #t-ask-setup { grid-column: 1 / -1; }
+@media (max-width: 860px) { body[data-level="simple"] .ask { bottom: calc(-1 * var(--s3)); } }
+.assumed-line { margin: 0; display: flex; flex-wrap: wrap; gap: 2px var(--s4); }
+.assumed-line .link { font-size: inherit; }
 .history { display: grid; gap: 6px; }
 .history-head { display: flex; align-items: center; gap: var(--s3); }
 .history-head h3 { margin: 0; }
@@ -917,7 +944,7 @@ table.cmp td { word-break: break-word; }
    takes the window's height less the header's, so scrolled to, it is seen whole. The head stays stuck: the part's
    sentence and Save STEP are on screen at every size (PLAN UX-10, test/window.test.js). */
 @media (max-height: 700px) {
-  .dtabs { position: static; }
+  .dtabs, body[data-level="simple"] .ask { position: static; }
   .viewer { height: max(300px, calc(100vh - 190px)); }
 }
 

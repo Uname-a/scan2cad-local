@@ -29,7 +29,8 @@ export function createViewer(el) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   el.appendChild(renderer.domElement)
   const scene = new THREE.Scene()
-  const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100000)
+  const FOV = 35
+  const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 100000)
   camera.up.set(0, 0, 1) // Banana Scan's Z is up
   const controls = new OrbitControls(camera, renderer.domElement)
   controls.enableDamping = true
@@ -112,6 +113,9 @@ export function createViewer(el) {
     if (!w || !h) return
     renderer.setSize(w, h, false)
     camera.aspect = w / h
+    // Taller than wide, the angle is held across it instead: what was seen from side to side still is, as the panel beside
+    // the view is widened or the window made narrow.
+    camera.fov = w >= h ? FOV : THREE.MathUtils.radToDeg(2 * Math.atan((Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * h) / w))
     camera.updateProjectionMatrix()
     draw()
   }
@@ -153,7 +157,7 @@ export function createViewer(el) {
     if (box.isEmpty()) return
     const centre = box.getCenter(new THREE.Vector3())
     const r = box.getSize(new THREE.Vector3()).length() / 2
-    const dist = (r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * 1.05
+    const dist = (r / Math.sin(THREE.MathUtils.degToRad(FOV / 2))) * 1.05
     turnTo(centre, centre.clone().addScaledVector(new THREE.Vector3(...dirs).normalize(), dist), dist / 100, dist * 100)
   }
 
@@ -201,7 +205,7 @@ export function createViewer(el) {
     const centre = box.getCenter(new THREE.Vector3())
     const r = size.length() / 2
     axes.scale.setScalar(Math.max(size.x, size.y, size.z) * 0.6)
-    const dist = r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.05
+    const dist = r / Math.sin(THREE.MathUtils.degToRad(FOV / 2)) * 1.05
     // From front, right and above, as Banana Scan's iso view.
     const dir = new THREE.Vector3(1, -1.4, 0.9).normalize()
     camera.position.copy(centre).addScaledVector(dir, dist)

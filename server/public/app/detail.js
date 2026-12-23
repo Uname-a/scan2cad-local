@@ -19,6 +19,7 @@ import { addLogLine, mdToHtml } from './log.js'
 import { addMarks, showMarks, syncMarks } from './marks.js'
 import { AGENT_PAST, renderJobs, setSideOpen, sideOpen } from './parts.js'
 import { renderSteps } from './run.js'
+import { openNew } from './newscan.js'
 import { openSettings } from './settings.js'
 import { pickTab, syncTabs, tabAvail } from './tabs.js'
 import { showTree, showTried, tree, treeEdits } from './tree.js'
@@ -191,10 +192,15 @@ export function verdictOf(job, result) {
       if (iv.untold) return { cls: 'close', text: t('Cannot be told: {pct} % of the scan within ±{T} mm of {file}, against the {mark} % it takes to pass, and the scanner’s own error (±{e} mm by its last check) could take it either way.', { ...ref, e: num(iv.errorMm) }) }
       return iv.pass ? { cls: 'good', text: t('Pass: {pct} % of the scan within ±{T} mm of {file}.', ref) } : { cls: 'look', text: t('Fail: {pct} % of the scan within ±{T} mm of {file}, under the {mark} % it takes to pass. The red and blue areas show where the part differs from it.', ref) }
     }
-    if (g !== 'good' && open.length) return { cls: g, text: t('Not met yet: {pct} % of the scan within ±{T} mm. Still open: {open}.', { ...vars, open: open.join('; ') }) }
+    if (g !== 'good' && open.length) {
+      const and = { ...vars, open: open.join('; ') }
+      // Simple opens with the word its list has on the part; Engineer's list has the exact status.
+      if (level() === 'engineer') return { cls: g, text: t('Not met yet: {pct} % of the scan within ±{T} mm. Still open: {open}.', and) }
+      return { cls: g, text: g === 'close' ? t('Close match: {pct} % of the scan within ±{T} mm. Still open: {open}.', and) : t('Needs a look: {pct} % of the scan within ±{T} mm. Still open: {open}.', and) }
+    }
     return {
       cls: g,
-      text: g === 'good' ? t('Good match: {pct} % of the scan within ±{T} mm.', vars) : g === 'close' ? t('Close: {pct} % of the scan within ±{T} mm. The coloured areas show where it differs.', vars) : t('Needs a look: {pct} % of the scan within ±{T} mm. The red and blue areas show where it differs.', vars),
+      text: g === 'good' ? t('Good match: {pct} % of the scan within ±{T} mm.', vars) : g === 'close' ? t('Close match: {pct} % of the scan within ±{T} mm. The coloured areas show where it differs.', vars) : t('Needs a look: {pct} % of the scan within ±{T} mm. The red and blue areas show where it differs.', vars),
     }
   }
   if (s === 'running') return { cls: 'busy', text: t('Building: {stage}…', { stage: stageWord(job.stage) }) }
@@ -333,13 +339,9 @@ function adviceHtml(a) {
 
 /** The spray's thickness for the next scan, one click from the advice: its field shown (Simple too) and focused. */
 function openSpray() {
-  const d = $('#next-details')
-  // A narrow window keeps the side folded away: opened over the page first.
-  if (!d.getClientRects().length) setSideOpen(true)
-  d.open = true
+  openNew({ details: true })
   $('#next-spray-wrap').classList.remove('eng')
   $('#next-spray').focus()
-  d.scrollIntoView({ block: 'nearest' })
 }
 
 /**

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
-// The scanner add-ons' scans beside the drop (CAPTURE.md Y11, the bridge):
+// The scanner add-ons' scans above the parts (CAPTURE.md Y11, the bridge):
 // the scans each scanner program switched on in Settings › Add-ons has made,
 // newest first, each with its project's picture, its point count and point
 // distance, and "Clean it", "Model it", "Inspect it". A scan that lands while

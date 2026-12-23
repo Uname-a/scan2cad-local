@@ -26,7 +26,7 @@ export function syncInferred(result) {
 }
 
 // Each region it named a place for, at its number in the list.
-addMarks('assumed', { button: '#a-show', colour: '#d9861a', places: () => (detail?.result?.agent?.finish?.inferred ?? []).flatMap((r, i) => (pointOk(r.at) ? [{ at: r.at, text: String(i + 1) }] : [])) })
+addMarks('assumed', { button: '#a-show, #d-assumed-show', colour: '#d9861a', places: () => (detail?.result?.agent?.finish?.inferred ?? []).flatMap((r, i) => (pointOk(r.at) ? [{ at: r.at, text: String(i + 1) }] : [])) })
 
 /** Each choice's state from the part's changes: switched (to the other reading) or as built. */
 function choiceStates(result) {
@@ -42,6 +42,10 @@ export function showAssumptions(job, result) {
   const other = f?.assumptions ?? []
   const box = $('#d-assume')
   box.hidden = !f || (!inferred.length && !choices.length && !other.length)
+  // Simple: said on one line under the request, the list itself a click below.
+  const n = inferred.length + choices.length
+  $('#d-assumed').hidden = !n
+  $('#d-assumed-go').textContent = tn(n, 'One thing the model assumed', '{n} things the model assumed')
   $('#v-inferred-wrap').hidden = !inferred.length && !result?.deviationMap?.reference
   if (box.hidden) return
   $('#a-error').hidden = true
@@ -70,6 +74,7 @@ export function showAssumptions(job, result) {
     : ''
 }
 
+$('#d-assumed-go').onclick = () => $('#d-assume').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
 $('#a-choices').onclick = async (e) => {
   const b = e.target.closest('button[data-choice]')
   if (!b || !detail) return

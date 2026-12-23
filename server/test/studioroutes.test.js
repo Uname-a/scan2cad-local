@@ -26,6 +26,21 @@ const post = async (p, body = {}) => {
   return { status: r.status, body: await r.json() }
 }
 
+test('a file for Studio’s tools: a STEP only, and only for the part open there', async () => {
+  const id = (await post('/api/jobs', { name: 'c.stl' })).body.id
+  const put = async (name) => {
+    const r = await fetch(`${base}/api/jobs/${id}/studio/files/${name}`, { method: 'PUT', body: 'ISO-10303-21;' })
+    return { status: r.status, body: await r.json() }
+  }
+  assert.equal((await put('scan.stl')).status, 415)
+  const no = await put('mate.step')
+  assert.deepEqual([no.status, no.body.code], [409, 'ended'])
+  // Nothing was written among the part's scans, where a STEP would be taken for the CAD part to check against.
+  const input = path.join(tmp, 'jobs', id, 'input')
+  assert.deepEqual(fs.existsSync(input) ? fs.readdirSync(input).filter((f) => /\.ste?p$/i.test(f)) : [], [])
+  assert.equal((await fetch(`${base}/api/jobs/nope/studio/files/mate.step`, { method: 'PUT', body: 'x' })).status, 404)
+})
+
 test('back to an earlier version is refused while the part is open in Studio, and only then', async (t) => {
   const [open, other] = [(await post('/api/jobs', { name: 'a.stl' })).body.id, (await post('/api/jobs', { name: 'b.stl' })).body.id]
   // No engine here: the session is only said to be open.

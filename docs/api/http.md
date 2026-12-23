@@ -872,6 +872,16 @@ too (status 200): `ok: false`, `error` in the engine's words. `state` comes
 with every tool that may change the part, and with a refusal that changed it.
 `stopped: true`: stopped by `stop`.
 
+#### `PUT /api/jobs/{id}/studio/files/{name}`
+
+A file for one of the tools to read: a STEP for `reverse_import_step`, sent as
+the request's body. It is put in the part's `input/studio/`, apart from its
+scans (a STEP among those is the CAD part the next run checks the scan against
+instead of modelling), and is gone once the tool has read it or the session is
+over. Answer: `{ ok, name, size }`, `name` (`studio/{name}`) being what to
+give the tool as its `path`. 415 for a file that is no STEP; 409 with code
+`ended` when this part is not open in Studio.
+
 #### `POST /api/jobs/{id}/studio/shape`
 
 The part as it stands, built and read:

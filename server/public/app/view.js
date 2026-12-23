@@ -89,7 +89,8 @@ function ensureViewer() {
 
 async function makeViewer() {
   const { createViewer } = await import('../viewer.js')
-  setViewer(createViewer($('#d-viewer')))
+  // The cube outside the view's own element, which is one picture to a screen reader.
+  setViewer(createViewer($('#d-viewer'), { cubeHost: $('#v-cube') }))
   const sync = () => {
     viewer.setVisible({ model: $('#v-model').checked, scan: $('#v-scan').checked })
     syncLook()
@@ -100,7 +101,6 @@ async function makeViewer() {
     sync()
   }
   $('#v-fit').onclick = () => viewer.fit()
-  for (const b of document.querySelectorAll('[data-view]')) b.onclick = () => viewer.view(b.dataset.view)
   // The mouse as the CAD program the person knows, chosen in Settings (applyMouseStyle).
   applyMouseStyle()
   const recolour = () => showDeviation(viewer.setDeviation({ on: $('#v-dev-on').checked, T: Number($('#v-dev-t').value), R: Number($('#v-dev-r').value) }))

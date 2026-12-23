@@ -554,6 +554,7 @@
                 <button type="button" data-borrow="prepare">Prepare the scan</button>
                 <button type="button" data-borrow="regions">Faces of the scan</button>
                 <hr>
+                <button type="button" id="v-cut-simple">Cut the part open</button>
                 <button type="button" id="v-shot-simple">Save a picture of the view</button>
                 <button type="button" data-show-engineer>Every tool (Engineer)</button>
               </div>
@@ -566,12 +567,6 @@
               <button type="button" data-look="deviation" aria-pressed="false" title="The part coloured by its distance from the scan"><span class="simple-only">Match to scan</span><span class="eng">Deviation</span></button>
               <button type="button" data-look="scan" aria-pressed="false" title="The scan’s points alone">Scan</button>
             </div>
-            <div class="seg eng" id="v-views" role="group" aria-label="Standard views">
-              <button type="button" data-view="top">Top</button>
-              <button type="button" data-view="front">Front</button>
-              <button type="button" data-view="right">Right</button>
-              <button type="button" data-view="iso">Iso</button>
-            </div>
             <button type="button" id="v-fit" class="small" title="The whole part in the view">Fit</button>
             <div class="menu eng" id="v-show">
               <button type="button" class="small" aria-haspopup="true" aria-expanded="false" title="What the view shows, its picture and its background">Show ▾</button>
@@ -579,11 +574,27 @@
                 <label class="row"><input type="checkbox" id="v-model" checked> Model</label>
                 <label class="row"><input type="checkbox" id="v-scan" checked> Scan points</label>
                 <label class="row" id="v-inferred-wrap" hidden><input type="checkbox" id="v-inferred"> Inferred</label>
+                <button type="button" id="v-cut-open" title="The part cut open at a plane, to look inside">Cutaway</button>
                 <hr>
                 <button type="button" id="v-shot" title="Save a picture of the view as it is">Picture</button>
                 <button type="button" id="v-bg" title="The view’s background: as the app, light or dark"></button>
                 <button type="button" id="v-mouse" title="How the mouse and keys move the view: chosen in Settings → 3D view"></button>
               </div>
+            </div>
+            <!-- Under the bar: the cutaway's controls while it is open (tools/cutaway.js), and the cube (viewcube.js), so neither ever lies over the bar. -->
+            <div class="vlow">
+              <div id="v-cut" class="vcut" role="group" aria-label="Cutaway" hidden>
+                <div class="seg" role="group" aria-label="Cut across">
+                  <button type="button" data-cut="x" aria-pressed="false" data-i18n-skip>X</button>
+                  <button type="button" data-cut="y" aria-pressed="false" data-i18n-skip>Y</button>
+                  <button type="button" data-cut="z" aria-pressed="false" data-i18n-skip>Z</button>
+                </div>
+                <input type="range" id="v-cut-at" aria-label="Where the part is cut">
+                <label class="row"><input type="number" id="v-cut-mm" class="num" aria-label="Where the part is cut, in mm"> mm</label>
+                <button type="button" id="v-cut-flip" class="small" title="Cut the other side away">Flip</button>
+                <button type="button" id="v-cut-x" class="ghost small" aria-label="Make the part whole again" title="Make the part whole again">✕</button>
+              </div>
+              <div id="v-cube" class="vcube-host"></div>
             </div>
           </div>
         </div>

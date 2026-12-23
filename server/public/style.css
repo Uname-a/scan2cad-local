@@ -66,6 +66,8 @@ button.danger:hover { border-color: var(--bad); }
 button:disabled { opacity: .5; cursor: default; }
 button.link { border: 0; background: none; padding: 0; color: var(--link); font-size: var(--fs-xs); }
 button.link:hover { text-decoration: underline; }
+/* An icon (icons.js): in the colour and on the line of the text beside it. */
+.ico { display: inline-block; flex: none; vertical-align: -0.28em; }
 .nowrap { white-space: nowrap; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -461,11 +463,40 @@ body.live-on:not(.faces-on) .vtools [data-tool]:not([data-tool="faces"], [data-t
 .vtools button[data-tool] { font-size: var(--fs-s); padding: 4px 10px; }
 .vtools button[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); color: var(--link); font-weight: 600; }
 .vview { grid-area: view; z-index: 2; align-self: start; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px var(--s2); padding: var(--s2); pointer-events: none; }
-.vview > * { pointer-events: auto; }
+.vview > :not(.vlow) { pointer-events: auto; }
 .vview .seg:not([hidden]) { background: var(--panel); }
 .vview .seg button { padding: 3px 9px; }
 .vview .seg button[aria-pressed="true"] { background: var(--soft); color: var(--link); }
 #v-look { margin-right: auto; }
+/* Under the bar: the cutaway's controls at the left while they are open, the cube at the right. The room between is the view's. */
+.vlow { flex: 1 0 100%; min-width: 0; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s2); }
+.vlow > .vcut { pointer-events: auto; }
+.vcut { flex: 0 1 460px; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--s2); padding: 5px var(--s2); border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--panel); font-size: var(--fs-s); }
+.vcut input[type="range"] { flex: 1 1 110px; width: 110px; min-width: 0; padding: 0; }
+.vcut label.row { margin: 0; }
+.vcut input.num { padding: 3px 6px; }
+.vcube-host { position: relative; flex: none; margin-left: auto; }
+
+/* The view cube (viewcube.js): six buttons turned in space. The host is the view's; in one that is not laid out for it, the cube keeps to its top right corner. */
+.vcube { --edge: 52px; position: absolute; top: var(--s2); right: var(--s2); display: flex; align-items: flex-start; pointer-events: none; }
+.vcube-host > .vcube { position: relative; top: auto; right: auto; }
+.vcube-room { width: 84px; height: 84px; display: grid; place-items: center; }
+.vcube-body { width: var(--edge); height: var(--edge); --turn: translateZ(0); position: relative; perspective: 420px; }
+.vcube-face { pointer-events: auto; position: absolute; inset: 0; justify-content: center; padding: 0; min-width: 0; overflow: hidden; border: 1px solid var(--field-line); border-radius: 3px; background: var(--panel); color: var(--ink); font-size: 11px; font-weight: 600; line-height: 1; backface-visibility: hidden; cursor: pointer; user-select: none; touch-action: none; }
+.vcube-face:hover { background: var(--soft); border-color: var(--accent); color: var(--link); }
+.vcube-face:focus-visible { outline-offset: -3px; }
+.vcube-room.dragging .vcube-face { cursor: grabbing; }
+.vcube-face.front { transform: var(--turn) translateZ(calc(var(--edge) / 2)); }
+.vcube-face.back { transform: var(--turn) rotateY(180deg) translateZ(calc(var(--edge) / 2)); }
+.vcube-face.right { transform: var(--turn) rotateY(90deg) translateZ(calc(var(--edge) / 2)); }
+.vcube-face.left { transform: var(--turn) rotateY(-90deg) translateZ(calc(var(--edge) / 2)); }
+.vcube-face.top { transform: var(--turn) rotateX(90deg) translateZ(calc(var(--edge) / 2)); }
+.vcube-face.bottom { transform: var(--turn) rotateX(-90deg) translateZ(calc(var(--edge) / 2)); }
+.vcube-home { pointer-events: auto; width: 26px; height: 26px; padding: 0; justify-content: center; border-radius: 999px; color: var(--dim); }
+.vcube-home:hover { color: var(--link); }
+/* The name of the face the keyboard is on, which may be turned away. */
+.vcube-said { position: absolute; top: 100%; right: 0; width: 84px; text-align: center; font-size: var(--fs-xs); pointer-events: none; }
+.vcube:not(:has(.vcube-face:focus-visible)) .vcube-said { display: none; }
 .menu-list > label.row { margin: 0; padding: 4px 10px; font-size: var(--fs-s); }
 .viewer-box { grid-area: view; min-width: 0; }
 .vunder { grid-area: under; display: grid; gap: 4px; }

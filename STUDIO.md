@@ -1,7 +1,9 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Scan2CAD Local: the window's layout, hand tools for cleanup, and Studio — the plan
 
-Written 23 December 2026, on `dev` at `15155ae` (0.12.0). Ids `W1` to `W40`.
+Written 23 December 2026, on `dev` at `15155ae` (0.12.0). Ids `W1` to `W40`;
+`W41` to `W66` were added the same day by a review of every open plan
+([phase 5](#phase-5--after-the-first-build-a-review-of-every-open-plan-23-december)).
 
 **What was asked.** Go through the window and find a better layout of its
 tabs, features and buttons: Simple straightforward, Engineer easy to use with
@@ -451,24 +453,219 @@ priority (P1 gets in the way, P2 clutter or missing, P3 polish).
 - **W40 · both · S · P2 · The guide, Help › Keyboard, What's new, the
   changelog** say what is new.
 
+### Phase 5 · After the first build: a review of every open plan (23 December)
+
+Every open plan was read again (this one, `CLEANUP.md`, `CAPTURE.md`,
+`GPU.md`, `SCANRULER-0.15.md`, `ROADMAP.md`, `PLAN.md`, both audits) and
+each idea below checked against the code at `3f9f260`, so that nothing here
+is in the app already. What belongs to the window is here. What is a new
+function is in the plan that owns it: `ROADMAP.md` (A9, B7, B8, D8, D9),
+`CLEANUP.md` phase 8 (K80 to K94), `GPU.md` phase 4 (GP26, GP27),
+`SCANRULER-0.15.md` (SR14).
+
+The rule each was held to: Simple gets one more answer or one more button,
+never one more question; Engineer gets the tool beside the view; Studio gets
+it on the bench. Nothing is taken out.
+
+*What the first build left.*
+
+- **W41 · Studio · M · P1 · Every tool of the ribbon seen to work.** Of the
+  ribbon's seventy, eight were refused by the engine on the test part with no
+  success seen (sphere fit, sweep, shell, delete a face, split, surface,
+  thicken, freeform) and four were only opened. A button that never works is
+  worse than none. A small made-up part for each (a ball, a bent tube, a
+  block to shell), each tool run through to OK with the engine, in the
+  engine's test job. A tool the engine cannot run on a finished part comes
+  off the ribbon, or says why before its box opens. *Done when:* each of the
+  seventy has a success on record or a reason on the page.
+- **W42 · both · M · P1 · Selecting on a mesh of millions of triangles**
+  (W11's "not tried"). The triangles under a shape are found on the page's
+  own thread, the highlight is a second mesh built again at every change,
+  and the brush's ray tries every triangle (`clean/workspace.js`). The
+  largest tried was 85,732 triangles; Revo Scan's own meshes run to 4.4
+  million. The search goes to a worker, the brush's ray through a tree of
+  the triangles, and the highlight becomes a colour on each triangle. *Done
+  when:* on the 4.4 million triangle Revo mesh a lasso lights in under a
+  second and the view keeps 30 frames a second under the brush, the figures
+  in `docs/cleanup-measurements.md`. If a worker is not enough, `GPU.md`
+  GP26 is the card's way.
+- **W43 · both · M · P2 · The cut, capped and dragged** (W3's leftover,
+  F13). The cut face is filled and hatched, so a solid reads as a solid and
+  a wall's thickness can be seen; the scan's own cut is a line on it. A
+  handle in the view drags the plane (the slider stays). Engineer and
+  Studio: the plane set on a face clicked, at any angle. The cut is kept
+  with the part while the app runs, not dropped when another part is shown.
+
+*Simple: the next thing to do.*
+
+- **W44 · both · M · P1 · What to do next, in one line with one button.** A
+  result that reads "Close match" or "Needs a look" says where it differs
+  and stops there. The page already knows most of what helps, each in its
+  own place: a side that was not scanned, a part built with no AI model
+  while one is set up, angles that are off, a part that may be in inches, a
+  face that reads noisy. Under the sentence, one of them is chosen and
+  offered as the one button: "Add a scan of the underside" (`ROADMAP.md`
+  B8), "Improve with an AI model", "Check the axes and build again", "Read
+  it as inches", or "Show me where" (W45). The others fold under "Other
+  things to try"; Engineer shows them all. *Done when:* on the bench's eight
+  parts and on five real jobs that ended short, the button offered is the
+  one you would have pressed.
+- **W45 · both · M · P1 · The worst places, one click each.** The places
+  over tolerance are numbered and listed in the PDF alone. In the page:
+  Simple's "Show me where" turns the view to the worst place and says it in
+  plain words ("material missing, 0.4 mm deep, on the top face"), with Next.
+  Engineer has the list under Deviation with the PDF's own numbers; a click
+  turns the view; "Ask for a change here" and "A hint here" start from the
+  place. In Studio the Review tool's places are clicked the same way, and
+  the fit at the window's foot opens the list. One list on the server
+  (`inspection.js` has it), so the page and the PDF never disagree.
+- **W46 · both · S · P2 · About how long.** A run shows the time so far and
+  the cost to come, not the time to come. Before a run and under its steps:
+  "about 6 minutes", from the clocks of past runs by the same route and
+  model (`result.clock`), scaled by the scan's size. Said as "about"; not
+  said at all until three runs are known.
+- **W47 · both · S · P2 · The part's size, seen.** No 3D view gives a sense
+  of size. A scale bar that follows the zoom in every view (the part's, the
+  scan looked at before a run, the cleanup's, Studio's), and the part's box
+  beside its name ("110.7 × 42 × 30 mm"). A scan read in the wrong units is
+  then seen at a glance, at both levels.
+
+*Engineer: the workbench.*
+
+- **W48 · E · S · P2 · Suppress, delete and roll back under Features**
+  (was "other things" 1). The menu Studio's History has, on the Features
+  tab's rows: Suppress, Delete, Roll back to here. Tried live as the tab's
+  other edits are, kept with "Update the part".
+- **W49 · both · M · P2 · A right-click menu in every view** (was 2). On
+  the part: Fit, the six views, Measure from here, A hint here, Ask about
+  this place, Copy this point. In Studio also what the picked thing offers,
+  and "The last tool again". Only on a click that did not drag, since the
+  right button moves the view in two of the mouse styles. On a part in the
+  list: the ⋯ menu's entries.
+- **W50 · both · M · P2 · Undo for each thing done by hand.** Ctrl + Z goes
+  back a version of the part, and the brush, the faces and the sketch
+  editor have their own undo. A hint placed, a measurement, the Prepare box
+  and an edit under Features have none (remove, Clear, or Discard all).
+  Ctrl + Z takes back the last thing done in the tool that is open, Ctrl + Y
+  puts it back; and a part taken back a version offers "Forward again".
+- **W51 · E, Studio · S · P2 · A flat view.** The camera is always in
+  perspective, so parallel edges do not look parallel and the cube's six
+  views are not a drawing's views. Under Show: Perspective or Flat
+  (orthographic), kept as a setting; Studio the same.
+- **W52 · both · M · P2 · Inches shown.** A scan can be read in inches, and
+  the STL written in them, but every number on the screen is millimetres.
+  One choice in Settings: sizes shown in mm or in inches. Measurements, the
+  features' numbers, the report, the PDF and the drawing (`ROADMAP.md` D8)
+  follow it, a typed number is taken in the unit shown, and the model
+  itself stays as it is. *Done when:* a part from an inch scan shows its
+  Ø6.35 hole as 0.2500, and a number typed in inches builds the same part
+  as its millimetres.
+- **W53 · E · S · P2 · A part's own fields.** A part number, a revision, a
+  customer and a note, beside the description, material and process New
+  scan already asks for, none of which is printed anywhere today. All of
+  them in the report's head, the inspection PDF, the CSV of several parts
+  and the drawing's title block, and found by the list's search.
+- **W54 · E · M · P2 · Edits not yet sent are kept.** The sketch editor's
+  steps and the edits under Features live in the page's memory: a reload or
+  a crash loses them. They are kept beside the part as Studio's session is,
+  and offered again when the part is next opened.
+- **W55 · both · S · P2 · The window as it was left.** The main window opens
+  at 1360 × 900 and Studio at 1400 × 900, wherever they were, and the first
+  part in the list is shown. Kept: each window's size, place and screen, and
+  the part last shown.
+- **W56 · both · S · P2 · The list as pictures, and a picture for a
+  cleanup** (was 8 and 9). A switch on the list between rows and a grid of
+  pictures. A cleanup shows initials today, since only a CAD run writes a
+  picture: it gets one from the drawing the AI's pictures already use
+  (`cloud/pictures.js`). A small part is framed to fill its picture.
+- **W57 · E · M · P3 · Two parts in two live views** (was 5). Versions and
+  "Compare with another run" show pictures and a table. Two views side by
+  side that turn as one, or one part over the other with a line to drag
+  between them.
+- **W58 · both · M · P3 · Parts in groups.** The list has a search, a filter
+  by state and a sort; a shop with a few hundred parts has nothing else. A
+  group per customer or assembly, scans dropped together offered as one
+  group, a pin to keep a part at the top. The folders on disk do not move.
+- **W59 · both · S · P3 · Help where the tool is.** A "?" on each open
+  tool's strip, and on a Studio tool's box, opens its topic of the guide;
+  the guide gets a field to search it.
+
+*Studio.*
+
+- **W60 · Studio · L · P1 · Studio on a scan with no part yet** (was 6; the
+  audit of 30 November, G2: hands-on modelling for what the automation gets
+  wrong). A third route beside the AI model and the built-in one: "Model it
+  by hand". The scan is prepared as for any run (repaired, squared, its
+  tolerance set) and Studio opens on it with an empty history, the person in
+  the AI model's place. "Update the part" ends it in the same checks, review
+  and files as any run. It is the route an outside agent takes today, so the
+  server's side is there. Changes decision 3.
+- **W61 · Studio · L · P2 · Ask in words, in Studio.** The main window's
+  "Ask for a change" cannot be used while a part is open in Studio. The same
+  box in Studio's head: the AI model works in the Studio session, and each
+  thing it does is a line in History to edit, suppress or undo, with the fit
+  said after. Nothing is kept until "Update the part"; the spend limit of a
+  change applies. Your own agent joins the same way over MCP, and is
+  watched. The automation gets most of a part right; this lets the person
+  fix the rest by hand and hand one step back in words.
+- **W62 · Studio · M · P2 · A handle in the view for a tool's main number.**
+  Every number is typed in the tool's box. An arrow on an extrude's end, an
+  arc on a revolve's angle, a dot on a round: dragged, the preview follows
+  and the box shows the number; typed, the handle follows. *Done when:* an
+  extrude's distance is set by dragging on the bracket, each step previewed
+  in under half a second.
+- **W63 · Studio · S · P2 · Keys for the commonest tools, and the last tool
+  again.** Studio has keys for the view and the history, none for a tool.
+  Fusion's letters where this window has not used them (E Extrude, H Hole,
+  I Measure, M Move a face); Round is Shift + F, since F fits the view.
+  Enter with no tool open opens the last tool again. "Last used" in the
+  search counts tools opened from the ribbon too. All in the keys' list and
+  the tooltips.
+
+*Reach.*
+
+- **W64 · both · M · P3 · Touch and pen** (was 3). What the check found:
+  under a drawing tool the first finger draws, so two fingers may not turn
+  or pinch; taking away from a selection needs a key; the sketch editor
+  zooms by the wheel alone. Two fingers always move the view, a "Take away"
+  switch on the strip, a pinch in the sketch editor, the pen's eraser end
+  taking away.
+- **W65 · E, Studio · S · P3 · A 3D mouse.** A SpaceMouse turns and moves
+  the view in the desktop app (WebHID), by the mouse style's own sense.
+- **W66 · both · S · P3 · High contrast, and a real screen reader.**
+  Windows' contrast themes (`forced-colors`) have no rules here. The ribbon,
+  the strip and the tool's box read through by a real screen reader, which
+  `PLAN.md` UX-10 left open for the main window too.
+
+**The order.** W41 and W42 first: they are faults in what is built. Then
+W45 and W44, which Simple gains most from, and W60. The P2s as wanted, the
+small ones (W46, W47, W48, W51, W53, W55, W56, W63) a day or less each.
+
 ## Other things worth doing, not in this plan
+
+As first written. All but one are items now (phase 5, or `ROADMAP.md`).
 
 1. **Suppress, delete and roll back from the Features tab** of the main
    window (they are in Studio; the tab could offer the two commonest).
+   *Now W48.*
 2. **A right-click menu in every view**: Fit, the views, Measure from here,
-   a hint here, ask about this place.
+   a hint here, ask about this place. *Now W49.*
 3. **Touch and pen** for the selection tools (a tablet beside the scanner).
-4. **A first-run tour** of three steps for each of the two paths.
+   *Now W64.*
+4. **A first-run tour** of three steps for each of the two paths. *Not
+   taken up: an empty list already offers "Try it with a sample part", and
+   W44 says the next thing to do where it is needed.*
 5. **Two parts side by side** in the main window, for comparing runs by eye.
+   *Now W57.*
 6. **Studio on a scan with no part yet**: model by hand from an empty tree,
    the person in the place of the AI model (the route an outside agent takes
-   today), ending in the same checks and files.
+   today), ending in the same checks and files. *Now W60.*
 7. **A measured drawing** (views, dimensions, a title block) as a PDF from a
-   finished part.
+   finished part. *Now `ROADMAP.md` D8.*
 8. **The parts' list as a grid of pictures**, for people who know their parts
-   by sight.
+   by sight. *Now W56.*
 9. **A thumbnail for a cleanup job** and a better one for small parts (the
-   fulcrum's is a speck in the list).
+   fulcrum's is a speck in the list). *Now W56.*
 
 ## Decisions taken for you, to change if you see them otherwise
 
@@ -485,6 +682,15 @@ priority (P1 gets in the way, P2 clutter or missing, P3 polish).
 5. **Tools that change the scan are not on the ribbon**, only under All
    tools, since the part is measured against the scan.
 6. **Studio has no Simple level.**
+
+Phase 5 adds three, none taken yet:
+
+7. **Studio opens a scan with no part too** (W60), which changes decision
+   3. A cleanup's mesh is still edited on the cleanup page.
+8. **Where "sizes shown in inches" lives** (W52): one choice for the whole
+   app in Settings, as proposed, or one per part.
+9. **The AI model in Studio spends money** (W61): held to the spend limit of
+   a change, asked before the first call of a session, as proposed.
 
 ## How it is built
 
@@ -520,3 +726,4 @@ at in the running app before the next, and committed.
 | W38 | set aside at the owner's word (23 December): English only until told otherwise. A first pass of the nine other languages (635 texts each) stands in the checkout's language files, not committed; the texts added since are in none of them, and `server/test/i18n.test.js` fails for those languages meanwhile. What the translators found unclear in the English was put right (4008d2e and the ribbon's names). |
 | W39 | done 23 December (df4c89d): the page's tests reach Studio and the cleanup page's selecting; they found no fault in Studio's page. |
 | W40 | done 23 December (a5e803f): two new topics in the guide, the changelog, README, FEATURES, the architecture notes. What's new shows the new entries once the version is raised. To be brought up to date when W27 and W28 land. |
+| W41 to W66 | to do: added 23 December by the review of every open plan (phase 5), none begun. P1: W41, W42, W44, W45, W60. Each was checked against the code at `3f9f260` as not there; none was tried in the running app. |

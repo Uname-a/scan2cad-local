@@ -302,6 +302,22 @@ In every style keys 0–6 turn to the standard views (0 iso, 1 front, 2 top,
 3 right, 4 rear, 5 bottom, 6 left); with SolidWorks, Ctrl + 1–7 too (front,
 rear, left, right, top, bottom, iso). A left click picks a point.
 
+**The view cube** in the corner of the 3D view, on the cleanup page and in
+Studio too, turns with the part: click a side to look from there, drag it to
+turn the part. **Cutaway** (Engineer:
+Show; Simple: More tools) cuts the view open to look inside, never the part.
+
+**Studio:** a finished part worked on by hand, in a window of its own, with
+every tool of the engine: a ribbon of tools, the part's objects and history
+beside the view, a box for the tool in use. Open it with **Studio** under
+Edit in Engineer, or **Edit in Studio…** under ⋯; **Update the part** there
+keeps the result as a new version. The plan behind it: [STUDIO.md](STUDIO.md).
+
+**Cleaning a scan by hand:** the cleanup page has its tools in a strip at the
+view's foot, with Revo Scan's keys: rectangle, polygon, lasso, piece, clip and
+a cutting plane select points, or a made mesh's triangles, and Delete takes
+them away as a step that can be undone. Help → Keyboard lists the keys.
+
 **The 3D view** shows the finished part coloured by its distance from the
 scan: green within tolerance, yellow to red where the scan stands outside the
 part (the part is too small there), cyan to blue where it lies inside (too

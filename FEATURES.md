@@ -91,6 +91,16 @@ the work is in Banana Scan (its own repository), "app" means it is here.
   - Clean the scan before modelling, a setting: the table, doubled layers
     and a cloud's specks taken from a scan for CAD before the run models
     it.
+  - Hand tools as in Revo Scan (STUDIO.md, phase 1; `server/public/clean/`):
+    - One strip at the view's foot; the view turns and moves under every
+      tool. A shape adds, Ctrl + Shift or Alt takes away, only what is shown
+      is taken.
+    - Clip, and a cutting plane set by three clicks, by the selection, by
+      markers or square to an axis; what it hides selected or deleted.
+    - A mesh's triangles selected and deleted by the same tools
+      (`server/src/cloud/triangles.js`), the hole filled or left; the mesh cut
+      at the plane.
+    - The panel in stages: Tidy, Align, Mesh, Files.
   - Marker blocks round the part found by their shape (small, faceted, a
     set of them; joined by a mat or not) and taken, the part kept even
     where a chain of blocks outnumbers it.
@@ -176,6 +186,9 @@ the work is in Banana Scan (its own repository), "app" means it is here.
 - **No doubled-skin alarm on a thread or ribs:** two faces with any
   surface between them are two faces of the part, not two passes.
 - **3D view:** turn, zoom and fit, with the part and the scan's points.
+  - **A view cube** in its corner, at both levels, on the cleanup page and in
+    Studio (`server/public/viewcube.js`), and **a cutaway** across X, Y or Z to
+    look inside; the cut is not capped (`server/public/tools/cutaway.js`).
   - **Mouse as the CAD program you know,** each with that program's own
     defaults; the choice is remembered, and the left button picks in all:
     - Scan2CAD (the app's own): middle turns, right or Ctrl + middle pans,
@@ -310,6 +323,8 @@ the work is in Banana Scan (its own repository), "app" means it is here.
 - **Point at the part** (Ask for a change): a click writes the place into the request, and the AI model finds what is there.
 - **Faces, under Edit** (Engineer, the 3D view): faces of the finished part's STEP picked by a click, deleted, or combined into one smooth face (`server/src/facecurve.js`), tried live and kept with "Update the part" (`server/src/faceedits.js`, `server/src/stepfaces.js`, `server/public/tools/faces.js`). The view opens on the STEP's faces in both levels.
 - **A feature and its faces, each found from the other** (Engineer): a name picked under Features lights the faces it made on the part, a face clicked finds its feature in the list; live tries too (`server/public/app/featurelink.js`). Which feature made each face is read from the engine at every run and update, kept as `made.json` and put on the STEP's faces by their kind, place and size (`server/src/makers.js`).
+- **Studio** (STUDIO.md): a finished part in a window of its own (`server/public/studio.html`, `server/public/studio/`) with the engine's tools in a ribbon, every other one by search, and forms drawn from the engine's own schemas. Objects, parameters and history beside the view: features changed, suppressed, moved, deleted, rolled back; the fit said after each change; the result kept as a version. The session is the service's (`server/src/studio.js`), the engine held for it. Drawing in a sketch and a sketch from the scan's cut are to come.
+- **A search of commands** (Ctrl+K), Settings in four groups with a field to find one, and Ctrl+Z back to the version before the last change.
 - **Add a feature by hand** (Engineer, Feature under Edit): a round, chamfer or hole picked on the part, built, measured and exported with no AI model. **Edit in Banana Scan…**: the part opened in Banana Scan's own window, the queue held, the changes brought back as a change.
 - **Into your CAD program, editable:** a FreeCAD macro and a Fusion script beside each STEP build the part again from its feature tree (sketches, extrusions, revolves, booleans, rounds, chamfers, holes, drafts, shells, mirrors, a fitted roof, parameters); what they cannot build is named (`server/src/cadscript.js`).
 - **The built-in route's details** (`server/src/details.js`): chamfers read off the edges left sharp, threads on round faces at the standard size they match, holes in a pattern named, and a part beyond the profiles laid out in surfaces where they close into a better solid.

@@ -16,8 +16,12 @@ neighbour searches run on the card too (GP15). The same branch has the
 deviation map's facing search on the card (GP10, `564e431`): the plate's map
 on the reference in 1.2 s for 25.2, its whole run in 40 s for 62.
 
-Next, on this computer: that branch merged and pinned; then scans placed on
-one another (GP16). On others: AMD
+The branch has Banana Scan's dev of 23 December merged in (`53f6c10`,
+three-mesh-bvh 0.10.1 with it: the card's answers there are the same).
+
+Next, on this computer: that branch merged and pinned, the bench run again
+first, since the pin then takes in all of dev since `f0d6735`; then scans
+placed on one another (GP16). On others: AMD
 and Intel (GP7) on the Steam Deck and the Iris Xe laptop. The test scans
 (`testdata/`) are on the computer with the RTX 5070 Ti: the bench runs there.
 

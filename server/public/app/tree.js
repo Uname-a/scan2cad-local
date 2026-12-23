@@ -10,6 +10,7 @@ import { openSketch } from '../sketcher.js'
 import { dimensionStep } from '../sketchmath.js'
 import { ask } from '../ui.js'
 import { showFaceEdits } from '../tools/faces.js'
+import { isDeleted, setAsked, showFeatureStates, stateEdits } from './featureacts.js'
 import { forgetFeature, syncFeature } from './featurelink.js'
 import { showAddFeature } from './pointing.js'
 import { openSettings } from './settings.js'
@@ -78,6 +79,7 @@ const LABEL_WORDS = {
 }
 const wordOf = (words, s) => (words[s] ? t(words[s]) : (s ?? ''))
 export const kindWord = (kind) => wordOf(KIND_WORDS, kind)
+export const stateWord = (state) => wordOf(STATUS_WORDS, state)
 /** The sketches changed in the sketch editor and not yet made: their steps, by the sketch's id. */
 export const sketchEdits = new Map()
 /** Sketches on new planes, drawn and not yet made: [{ id, plane, ops, extrude: { op, depth }, words }] (newsketch.js). */
@@ -140,7 +142,9 @@ function renderTree(job, data) {
       : `<span class="driven" title="${esc(t('Follows this expression: change its parameter'))}">= ${esc(f.expr ?? '')}</span> ${esc(num(f.value))} ${esc(f.unit)}`
   $('#t-features').innerHTML = tr.features
     .map((f) => {
-      const status = f.status === 'ok' ? '' : `<span class="pill ${f.status === 'failed' ? 'bad' : 'warn'}">${esc(wordOf(STATUS_WORDS, f.status))}</span>`
+      // How it stands, or will: filled in by showFeatureStates, with what is asked for and not made yet.
+      const status = `<span class="f-state pill" hidden></span><button type="button" class="f-back link" hidden>${esc(t('Undo'))}</button>`
+      const more = `<button type="button" class="f-more ghost small eng" aria-haspopup="menu" aria-label="${esc(t('What to do with {name}', { name: f.name }))}" title="${esc(t('Suppress, delete or roll back'))}">⋯</button>`
       // Where its faces come from (provenance.js): measured, partial, inferred.
       const pv = provenanceOf.get(f.name)
       const prov = pv
@@ -153,14 +157,14 @@ function renderTree(job, data) {
           )}</span>`
         : ''
       const label = wordOf(LABEL_WORDS, f.label)
-      const value = f.value !== undefined ? `<span class="fval"><span class="dim small">${esc(label)}</span> ${number({ type: 'feature', id: f.id, ...f }, `${f.name} ${label}`)}</span>` : ''
+      const value = f.value !== undefined ? `<span class="fval"><span class="dim small">${esc(label)}</span> ${number({ type: 'feature', id: f.id, ...f }, `${f.name} ${label}`)}${more}</span>` : ''
       const dims = f.dimensions?.length
         ? `<ul class="dims">${f.dimensions
             .map((d) => `<li><span>${esc(wordOf(LABEL_WORDS, d.label))}</span><span class="fval">${number({ type: 'dimension', sketch: f.id, ...d, id: d.id }, `${f.name} ${wordOf(LABEL_WORDS, d.label)}`)}</span></li>`)
             .join('')}</ul>`
         : ''
-      const draw = f.kind === 'sketch' && f.status !== 'rolled back' ? `<span class="sk-row eng" data-sk-row="${esc(f.id)}"><span class="pill" hidden></span><button type="button" class="link" data-sk-back="${esc(f.id)}" hidden>${esc(t('Undo'))}</button><button type="button" class="small ghost" data-sk-open="${esc(f.id)}">${esc(t('Edit the sketch'))}</button></span>` : ''
-      return `<li data-feature="${esc(f.id)}"><div class="feat"><button type="button" class="fname" aria-pressed="false" title="${esc(t('Show its faces on the part'))}">${esc(f.name)}</button><span class="fkind">${esc(kindWord(f.kind))}</span>${status}${prov}${value}${draw}</div>${f.message ? `<div class="msg">${esc(f.message)}</div>` : ''}${dims}</li>`
+      const draw = f.kind === 'sketch' && f.status !== 'rolled back' ? `<span class="sk-row eng" data-sk-row="${esc(f.id)}"><span class="pill" hidden></span><button type="button" class="link" data-sk-back="${esc(f.id)}" hidden>${esc(t('Undo'))}</button><button type="button" class="small ghost" data-sk-open="${esc(f.id)}">${esc(t('Edit the sketch'))}</button>${value ? '' : more}</span>` : ''
+      return `<li data-feature="${esc(f.id)}"><div class="feat"><button type="button" class="fname" aria-pressed="false" title="${esc(t('Show its faces on the part'))}">${esc(f.name)}</button><span class="fkind">${esc(kindWord(f.kind))}</span>${status}${prov}${value}${draw}${value || draw ? '' : more}</div>${f.message ? `<div class="msg">${esc(f.message)}</div>` : ''}${dims}</li>`
     })
     .join('')
   const edits = data.edits ?? []
@@ -188,13 +192,15 @@ export function treeEdits() {
     // A sketch changed in the editor has its dimensions there.
     // A field emptied is no number to build with (Number('') is 0): it is not a change until something is typed in it.
     .filter((i) => i.value.trim() !== '' && i.value.trim() !== i.dataset.orig && !(i.dataset.type === 'dimension' && sketchEdits.has(Number(i.dataset.sketch))))
+    // Nor one of a feature to be deleted.
+    .filter((i) => i.dataset.type === 'parameter' || !isDeleted(Number(i.dataset.sketch ?? i.dataset.id)))
     .map((i) => {
       const id = Number(i.dataset.id)
       if (i.dataset.type === 'parameter') return { type: 'parameter', id, expression: i.value.trim() }
       if (i.dataset.type === 'feature') return { type: 'feature', id, value: Number(i.value) }
       return { type: 'dimension', sketch: Number(i.dataset.sketch), id, value: Number(i.value) }
     })
-  return [...numbers, ...[...sketchEdits].map(([sketch, ops]) => ({ type: 'sketch', sketch, ops })), ...newSketches.map(newSketchEdit), ...faceEdits]
+  return [...numbers, ...[...sketchEdits].filter(([sketch]) => !isDeleted(sketch)).map(([sketch, ops]) => ({ type: 'sketch', sketch, ops })), ...stateEdits(), ...newSketches.map(newSketchEdit), ...faceEdits]
 }
 
 export function trackChanges() {
@@ -215,6 +221,7 @@ export function trackChanges() {
     pill.textContent = steps ? tn(steps, '{n} change in the sketch', '{n} changes in the sketch') : ''
     back.disabled = open.disabled = Boolean(busy)
   }
+  showFeatureStates()
   showAddFeature()
   renderNew()
   // Asking for a change in words: only with an AI model set up; without one, the way to set one up.
@@ -273,6 +280,7 @@ export async function showTree(job) {
   }
   // Another part, or this one as changed: what was drawn on the last is made, or let go. A change refused keeps it, to be put right.
   if (tree?.jobId !== job.id || !job.error) {
+    setAsked({})
     sketchEdits.clear()
     newSketches.length = 0
     faceEdits.length = 0
@@ -311,6 +319,7 @@ $('#d-tree').addEventListener('input', (e) => {
 })
 $('#t-discard').onclick = () => {
   for (const i of document.querySelectorAll('#d-tree input[data-type]')) i.value = i.dataset.orig
+  setAsked({})
   sketchEdits.clear()
   newSketches.length = 0
   faceEdits.length = 0

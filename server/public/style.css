@@ -808,6 +808,12 @@ body[data-level="simple"] #t-ask-setup { grid-column: 1 / -1; }
 .v-feature button { pointer-events: auto; }
 .v-feature.listed #v-feature-list { display: none; }
 .v-feature button.ghost { padding: 0 6px; }
+/* Suppress, delete, roll back (app/featureacts.js): a feature to be left out paler, one to be deleted struck out. */
+.features > li.out .fname, .features > li.out .fkind { opacity: .6; }
+.features > li.gone .fname { text-decoration: line-through; }
+.features > li.roll-line { border: 0; border-top: 2px solid var(--warn); border-radius: 0; background: none; padding: 4px 2px 0; display: flex; gap: var(--s3); align-items: baseline; }
+.feat .f-more { padding: 0 8px; }
+.feat > .f-more { margin-left: auto; }
 .feat .fkind { color: var(--dim); font-size: var(--fs-xs); }
 .feat .fval { margin-left: auto; display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
 .tree input.num { width: 7em; }

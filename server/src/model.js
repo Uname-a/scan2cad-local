@@ -13,6 +13,7 @@ import { madeFrom } from './makers.js'
 import { addNewSketch, checkNewSketch, freeName, MAX_NEW } from './newsketch.js'
 import { checkOps, opsWords, playOps } from './sketchedit.js'
 import { wholeAnswer } from './spilled.js'
+import { applyStates, brokenHere, isStateEdit, planStates, reason } from './treestate.js'
 
 /** The dimensions a sketch can carry, and their units. */
 const DIMENSION_KINDS = { length: 'mm', distance: 'mm', radius: 'mm', diameter: 'mm', angle: '°' }
@@ -196,12 +197,13 @@ export async function readModel(call) {
 
 /**
  * The features that built before a change and do not after it, with the engine's reason: [{ name, message }]. The part may
- * be a closed solid all the same — without them. tree: readModel's, from before. call: (tool, args) → { json }.
+ * be a closed solid all the same — without them. tree: readModel's, from before; plan: the change's (planEdits), whose
+ * features left out on purpose are not broken. call: (tool, args) → { json }.
  */
-export async function brokenBy(call, tree) {
+export async function brokenBy(call, tree, plan = null) {
   const was = new Map(tree.features.map((f) => [f.id, f.status]))
   const now = wholeAnswer((await call('reverse_feature_list', { detail: 'brief' })).json)?.features ?? []
-  return now.filter((f) => was.get(f.id) === 'ok' && f.status !== 'ok').map((f) => ({ name: f.name, message: String(f.message ?? f.status).slice(0, 300) }))
+  return now.filter((f) => brokenHere(f, was.get(f.id), plan?.states)).map((f) => ({ name: f.name, message: reason(f.message ?? f.status) }))
 }
 
 /** Those features in words: "Gear (The teeth come to a point…)". */
@@ -252,7 +254,8 @@ export function planEdits(tree, edits) {
   const sketches = new Map()
   const sheets = []
   const adds = []
-  for (const e of edits) {
+  const states = planStates(tree, edits, problems)
+  for (const e of edits.filter((x) => !isStateEdit(x))) {
     if (e?.type === 'parameter') {
       const p = tree.parameters.find((x) => x.id === e.id)
       const expression = String(e.expression ?? '').trim()
@@ -329,7 +332,7 @@ export function planEdits(tree, edits) {
   }
   for (const s of sheets) if (sketches.has(s.id)) problems.push(`${s.name}: change its dimensions in the sketch or in the list, not in both.`)
   if (problems.length) throw new Error(problems.join(' '))
-  return { params, features, sketches: [...sketches.values()], sheets, adds }
+  return { params, features, sketches: [...sketches.values()], sheets, states, adds }
 }
 
 /**
@@ -367,6 +370,8 @@ export async function applyEdits(call, plan) {
     }
     done.push(`${s.name}: ${opsWords(s.ops)}`)
   }
+  // Before what is added: that was picked on the part as these leave it.
+  if (plan.states) done.push(...(await applyStates(call, plan.states)))
   // Features added by hand, on the part's one closed body: a round or chamfer on the edge passing within 1 mm of the
   // point, a hole square into the flat face the point is on. One the kernel will not build is taken off and said.
   if (plan.adds?.length) {

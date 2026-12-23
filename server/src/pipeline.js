@@ -74,6 +74,7 @@ import { detectHardware } from './hardware.js'
 import { prepareLocalModel } from './localModels.js'
 import { MADE_FILE, keepMakers } from './makers.js'
 import { applyEdits, planEdits, readModel, brokenBy, brokenWords } from './model.js'
+import { needsWords } from './treestate.js'
 import { languageOf, languageName } from './locale.js'
 import { dropRenamed, outputBase, stlInches, stepSchema } from './exportnames.js'
 import { describeReduction, largeScanNote, reduceTolerance } from './reduction.js'
@@ -1585,6 +1586,7 @@ export async function runEdit(job, request, ctx) {
   let changes
   // The tree before a change of numbers: what it must not break.
   let edited = null
+  let planned = null
   let instructionRecord = null
   if (request.revert) {
     changes = ['back to the part as first built']
@@ -1657,12 +1659,13 @@ export async function runEdit(job, request, ctx) {
       } catch (err) {
         if (err.code !== 'no_solid') throw err
       }
-      const broken = built && closedSolid(built) ? await brokenBy(call, tree) : []
+      const broken = built && closedSolid(built) ? await brokenBy(call, tree, plan) : []
       const now = built && closedSolid(built) && !broken.length ? await score() : null
       log(broken.length ? `Tried: ${brokenWords(broken)} cannot be built after the change; nothing kept` : now ? `Tried: ${was?.withinT ?? '?'} % → ${now.withinT} % of the scan within ±${T} mm; nothing kept` : 'Tried: no closed solid after the change; nothing kept')
       return { status: 'preview', preview: { edits: request.edits, changes, T, before: was ? { withinT: was.withinT, rms: was.rms } : null, after: now ? { withinT: now.withinT, rms: now.rms } : null, solid: Boolean(now), ...(broken.length ? { broken } : {}), at: new Date().toISOString() } }
     }
     edited = tree
+    planned = plan
   }
   // The change rebuilds the part, and may still be at it.
   let check
@@ -1681,7 +1684,9 @@ export async function runEdit(job, request, ctx) {
   result.bodyCheck = partBodies(check, lo, shown && closedSolid(shown.check) ? shown.hidden : [])
   if (!closedSolid(check)) throw new Error('After the change there is no closed solid: nothing was exported. Try another value.')
   // Nor a solid without a feature it had: the change is refused, the reason said.
-  const broken = edited ? await brokenBy(call, edited) : []
+  const broken = edited ? await brokenBy(call, edited, planned) : []
+  const needs = broken.length ? needsWords(broken, planned?.states) : ''
+  if (needs) throw new Error(`Nothing was exported: ${needs}.`)
   if (broken.length) throw new Error(`After the change ${brokenWords(broken)} cannot be built: nothing was exported. Try another value.`)
   result.edits = request.revert ? [] : [...(result.edits ?? []), { at: new Date().toISOString(), changes, ...(instructionRecord ?? {}) }]
   if (request.revert) result.reverted = new Date().toISOString()

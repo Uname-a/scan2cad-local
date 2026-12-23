@@ -90,12 +90,13 @@ export function opsWords(ops) {
   return [...n(moved.size, 'piece moved', 'pieces moved'), ...n(drawn, 'drawn', 'drawn'), ...n(gone, 'piece taken out', 'pieces taken out'), ...n(trimmed, 'trimmed', 'trimmed'), ...n(held, 'relation or dimension set', 'relations or dimensions set'), ...n(freed, 'relation let go', 'relations let go')].join(', ')
 }
 
-/** The steps played on a sketch, the features above it held back meanwhile and built once after. */
+/** The steps played on a sketch, the features above it held back meanwhile and built once after, up to where the part is rolled back to. */
 export async function playOps(call, sketch, ops) {
+  const { at, of } = (await call('reverse_feature_list', { detail: 'brief' }))?.json?.rollback ?? {}
   await call('reverse_feature_rollback', { after: sketch, detail: 'none' })
   try {
     for (const op of ops) await playOp(call, sketch, op)
   } finally {
-    await call('reverse_feature_rollback', { to: null, detail: 'none' })
+    await call('reverse_feature_rollback', { to: at < of ? at : null, detail: 'none' })
   }
 }

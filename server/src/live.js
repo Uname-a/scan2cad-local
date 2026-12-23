@@ -25,6 +25,7 @@ import { applyEdits, brokenBy, brokenWords, planEdits, readModel } from './model
 import { closedSolid, projectFiles, waitForBodies } from './pipeline.js'
 import { compareScore } from './profile.js'
 import { measureLiveApart, scanMeshApart, stepFacesApart } from './scanwork.js'
+import { needsWords } from './treestate.js'
 import { checkPlane, enginePlane, freeName, makeNewSketch, UNDER } from './newsketch.js'
 import { checkOps, followed, playOp, scanCut, sheetOf, vanished } from './sketchedit.js'
 import { sessionScanMesh } from './scanmesh.js'
@@ -306,8 +307,8 @@ export class LiveTry {
       }
       if (!check || !closedSolid(check)) return { seq, solid: false, changes, before: s.before, after: null }
       // A solid, but without a feature the part had: no such part is shown.
-      const broken = await brokenBy(call, s.tree)
-      if (broken.length) return { seq, error: brokenWords(broken) }
+      const broken = await brokenBy(call, s.tree, plan)
+      if (broken.length) return { seq, error: needsWords(broken, plan.states) || brokenWords(broken) }
       if (seq < s.latest) return { seq, superseded: true }
       const dir = this.#dirFor(s, seq)
       const stl = path.join(dir, 'part.stl')

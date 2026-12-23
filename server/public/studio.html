@@ -67,7 +67,7 @@
     <span id="st-tag" class="st-tag" hidden></span>
     <div id="st-bar" class="st-bar" hidden>
       <label class="small"><span>±</span><input id="st-bar-range" type="number" min="0" step="0.05" aria-label="The colours’ limits, ± mm" title="Where the colours end, ± mm"><span class="dim" data-i18n-skip>mm</span></label>
-      <div class="st-bar-body" title="Above: the scan stands outside the part. Below: it lies inside."><div id="st-bar-scale" class="st-bar-scale"></div><div id="st-bar-ticks" class="st-bar-ticks"></div></div>
+      <div class="st-bar-body" title="Above zero the scan stands outside the part, below zero it lies inside it."><div id="st-bar-scale" class="st-bar-scale"></div><div id="st-bar-ticks" class="st-bar-ticks"></div></div>
       <span id="st-bar-none" class="small" hidden>Not measured</span>
     </div>
     <div class="st-low">
@@ -85,6 +85,41 @@
       </div>
     </div>
     <div id="st-context"></div>
+    <!-- The sketch editor (sketcher.js), the main window's, over the view (studio/sketch-edit.js). -->
+    <section id="sk-dlg" class="sk-in" aria-labelledby="sk-name" hidden>
+      <header class="sk-head">
+        <h2 id="sk-name" data-i18n-skip></h2>
+        <span class="sk-tools" role="toolbar" aria-label="Drawing tools">
+          <button type="button" class="small" data-sk-tool="select" aria-pressed="true" title="Select (S)">Select</button>
+          <button type="button" class="small" data-sk-tool="line" aria-pressed="false" title="Line (L)">Line</button>
+          <button type="button" class="small" data-sk-tool="rectangle" aria-pressed="false" title="Rectangle (R)">Rectangle</button>
+          <button type="button" class="small" data-sk-tool="circle" aria-pressed="false" title="Circle (C)">Circle</button>
+          <button type="button" class="small" data-sk-tool="arc" aria-pressed="false" title="Arc through three points (A)">Arc</button>
+          <button type="button" class="small" data-sk-tool="spline" aria-pressed="false" title="Curve through points (U)">Curve</button>
+          <button type="button" class="small" data-sk-tool="trim" aria-pressed="false" title="Trim (T)">Trim</button>
+          <label class="small sk-con-box" title="A construction piece is part of no outline: an axis, a line to mirror about"><input type="checkbox" id="sk-con"> <span>Construction</span></label>
+        </span>
+        <button type="button" id="sk-undo" class="small ghost" title="Undo (Ctrl + Z)">Undo</button>
+        <button type="button" id="sk-redo" class="small ghost" title="Redo (Ctrl + Y)">Redo</button>
+        <button type="button" id="sk-fit" class="small ghost" title="The whole sketch in view (F)">Fit</button>
+        <label class="row small" title="How far along the sheet’s normal the scan is cut">Cut at <input type="number" id="sk-offset" class="num" step="0.5" value="0"> mm</label>
+        <label class="row small" title="The radius of a corner rounded; empty: as the scan has it">Round R <input type="number" id="sk-round" class="num" min="0" step="0.5"> mm</label>
+      </header>
+      <div class="sk-body">
+        <svg id="sk-sheet" class="sk-sheet" role="img" aria-label="The sketch over the scan’s cut" tabindex="0"></svg>
+        <aside id="sk-side" class="sk-side"></aside>
+      </div>
+      <footer class="sk-foot">
+        <span class="sk-key"><i class="sk-k-within"></i> within tolerance <i class="sk-k-off"></i> off <i class="sk-k-far"></i> not of this sketch</span>
+        <span id="sk-grid" class="dim small"></span>
+        <p class="dim small" id="sk-hint"></p>
+        <p class="live small" role="status"><span class="spin" id="sk-busy" hidden></span><span id="sk-say"></span></p>
+        <span class="acts">
+          <button type="button" id="sk-cancel" class="ghost">Cancel</button>
+          <button type="button" id="sk-done" class="primary" title="Keep the sketch as it stands and build the part with it">Done</button>
+        </span>
+      </footer>
+    </section>
   </section>
 </main>
 <footer class="st-foot">
@@ -113,11 +148,21 @@
       <dt><kbd>Ctrl+K</kbd> <kbd>S</kbd></dt><dd>Find a tool</dd>
       <dt><kbd>Ctrl+Z</kbd> <kbd>Ctrl+Y</kbd></dt><dd>Undo, redo</dd>
       <dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>Faces, deviation, scan</dd>
-      <dt><kbd>F</kbd></dt><dd>The whole part in view</dd>
-      <dt><kbd>Enter</kbd></dt><dd>Done picking; in History, change the feature</dd>
+      <dt><kbd>F</kbd> <kbd>F6</kbd></dt><dd>The whole part in view</dd>
+      <dt><kbd>Enter</kbd></dt><dd>Done picking; in a tool’s box, OK; in History, change the feature</dd>
       <dt><kbd>Esc</kbd></dt><dd>End a pick, close the tool, let go of what is picked</dd>
       <dt><kbd>Delete</kbd></dt><dd>Delete the feature or element picked</dd>
       <dt><kbd>F2</kbd></dt><dd>In History, rename the feature</dd>
+    </dl>
+    <h3>In a sketch</h3>
+    <dl>
+      <dt><kbd>S</kbd> <kbd>L</kbd> <kbd>R</kbd> <kbd>C</kbd> <kbd>A</kbd> <kbd>U</kbd> <kbd>T</kbd></dt><dd>Select, line, rectangle, circle, arc, curve, trim</dd>
+      <dt><kbd>Shift</kbd> + click</dt><dd>Add to what is picked</dd>
+      <dt><kbd>Alt</kbd></dt><dd>No snapping while it is held</dd>
+      <dt><kbd>Delete</kbd></dt><dd>Take out what is picked</dd>
+      <dt><kbd>Enter</kbd></dt><dd>End a curve</dd>
+      <dt><kbd>F</kbd></dt><dd>The whole sketch in view</dd>
+      <dt><kbd>Esc</kbd></dt><dd>Step back: the tool, then what is picked, then out of the sketch</dd>
     </dl>
     <p class="dim small" id="st-keys-mouse"></p>
     <div class="acts"><button class="primary">Close</button></div>

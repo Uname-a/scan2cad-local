@@ -137,6 +137,28 @@ li:hover > .st-more, li.on > .st-more, .st-more:focus-visible, .st-more:hover { 
 .st-cut input { width: 160px; padding: 0; }
 #st-cut-say { min-width: 62px; font-variant-numeric: tabular-nums; }
 
+/* ---- The sketch editor over the view, the rest held ---- */
+#sk-dlg.sk-in { position: absolute; inset: 0; z-index: 8; display: flex; flex-direction: column; background: var(--panel); }
+#sk-dlg.sk-in[hidden] { display: none; }
+.sk-in :is(.sk-head, .sk-foot) { gap: 4px var(--s2); padding: 6px var(--s3); }
+.sk-in .sk-head h2 { font-size: var(--fs-m); max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-in .sk-head button { padding: 3px 7px; }
+.sk-in .sk-head label.row { margin: 0; gap: 4px; white-space: nowrap; }
+.sk-in .sk-head .num { width: 4.4em; padding: 2px 5px; }
+.sk-in .sk-foot .live { flex: 1 1 40%; height: auto; min-height: 1.5em; max-height: 3em; }
+body.sketching :is(#st-tabs, #st-tools, #st-side, .st-undo, #st-search, #st-reset, #st-keep) { opacity: .4; }
+
+/* The form of "Sketch from the scan's cut" in the tool's box (sketch-cut.js). */
+.cut-form { display: grid; gap: var(--s2); }
+.cut-form h3 { margin: 0; font-size: var(--fs-s); }
+.cut-line { display: flex; align-items: center; gap: var(--s2); }
+.cut-line label { flex: 0 0 72px; margin: 0; }
+.cut-line :is(select, input) { flex: 1; min-width: 0; }
+.cut-line button { flex: none; }
+.cut-form input[type="range"] { width: 100%; padding: 0; }
+.cut-said { margin: 0; }
+.cut-said:empty { display: none; }
+
 /* ---- The foot ---- */
 .st-foot { display: flex; align-items: center; gap: var(--s4); min-height: 26px; padding: 2px var(--s3); background: var(--panel); border-top: 1px solid var(--line); font-size: var(--fs-xs); white-space: nowrap; }
 #st-fit { font-variant-numeric: tabular-nums; }
@@ -160,6 +182,7 @@ li:hover > .st-more, li.on > .st-more, .st-more:focus-visible, .st-more:hover { 
 .st-keys dl { display: grid; grid-template-columns: auto 1fr; gap: 6px var(--s4); margin: 0 0 var(--s3); }
 .st-keys dt { white-space: nowrap; }
 .st-keys dd { margin: 0; }
+.st-keys h3 { margin: var(--s3) 0 var(--s2); font-size: 13px; }
 .st-keys .acts { display: flex; justify-content: flex-end; }
 
 @media (max-width: 1280px) {
@@ -169,6 +192,7 @@ li:hover > .st-more, li.on > .st-more, .st-more:focus-visible, .st-more:hover { 
 }
 @media (max-width: 1180px) {
   #st-unkept { display: none; }
+  .sk-in .sk-side { width: 240px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .st-spin, .st-wait::before { animation-duration: 4s; }

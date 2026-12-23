@@ -51,7 +51,8 @@ export function createStage(el, { cubeHost = null } = {}) {
   const elementGroup = new THREE.Group()
   const sketchGroup = new THREE.Group()
   const litGroup = new THREE.Group()
-  scene.add(group, elementGroup, sketchGroup, litGroup)
+  const drawnGroup = new THREE.Group()
+  scene.add(group, elementGroup, sketchGroup, litGroup, drawnGroup)
   const axes = new THREE.AxesHelper(1)
   axes.material.depthTest = false
   axes.renderOrder = 2
@@ -431,6 +432,18 @@ export function createStage(el, { cubeHost = null } = {}) {
     draw()
   }
 
+  /** What a tool draws in the view meanwhile, seen through the part: [{ points: [[x, y, z], …], colour: a variable's name }]; none takes it away. */
+  function setDrawn(list = []) {
+    empty(drawnGroup)
+    list.forEach(({ points, colour }, i) => {
+      const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points.map(V)), new THREE.LineBasicMaterial({ color: css(colour), depthTest: false, transparent: true }))
+      // The later over the earlier, where they lie on each other.
+      l.renderOrder = 3 + i / 1000
+      drawnGroup.add(l)
+    })
+    draw()
+  }
+
   // ---- the cutaway: the part and the scan left out on one side of a plane square to an axis
 
   let cut = null
@@ -621,6 +634,7 @@ export function createStage(el, { cubeHost = null } = {}) {
     setLit,
     setElements,
     setSketches,
+    setDrawn,
     setCutaway,
     cutaway: () => (cut ? { ...cut } : null),
     partAt,

@@ -45,10 +45,12 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   exports it and keeps it as a new version, the one before kept too; "Back to
   as opened" and "Discard" take everything back. While a part is open there,
   the engine is held for it and nothing else is built. Changes left in a
-  window that was closed are saved and offered again. Not there yet: drawing
-  in a sketch, and a sketch made from the scan's cut. A new sketch is begun
-  from a circle, a rectangle or a slot; to draw in one, use the Features tab
-  of the main window.
+  window that was closed are saved and offered again. A sketch is drawn in
+  and changed there too, in the same editor as the main window's, over the
+  view: "Edit the sketch", "New sketch" on a plane or a flat face, and
+  "Sketch from the scan's cut", which cuts the scan at a plane you move,
+  fits lines and arcs to the cut and opens them to edit. Done makes the edit
+  one step of the history; Cancel leaves nothing of it.
 
 - **The main window: a view cube, a cutaway, a search of commands, and
   Settings in groups.** A cube in the view's corner turns with the part and

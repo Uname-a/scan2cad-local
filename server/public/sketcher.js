@@ -8,6 +8,10 @@
 //
 // The steps are the edit: undo takes the last off, and the engine is asked for
 // what the rest come to. The latest list always wins.
+//
+// Two windows have it: the main one, and Studio's (studio/sketch-edit.js), each
+// with the same markup (#sk-dlg). What differs is the host's (initSketcher):
+// how the steps are solved, what Done and Cancel do, how the sheet is shown.
 
 import { mark, t, tn } from './i18n.js'
 import { liveFit, liveOpen } from './live.js'
@@ -56,9 +60,26 @@ let app = null
 let s = null
 let seq = 0
 
-/** given: { api, tree, changed(), jobId() } — pending: the sketches changed and not yet made, by id. */
+/** The main window's way, where the host says no other: the steps solved in the live session, the editor a dialog. */
+const MAIN = {
+  open: () => liveOpen(),
+  solve: ({ job, sketch, about, ops, seq: n, cut }) => app.api(`/api/jobs/${job}/live`, { method: 'POST', body: JSON.stringify({ action: 'sketch', sketch: about ? { new: sketch.new } : sketch, ops, seq: n, ...(cut ? { cut } : {}) }) }),
+  show: () => $('#sk-dlg').showModal(),
+  hide: () => $('#sk-dlg').close(),
+  closed: () => {},
+}
+
+/**
+ * given, the host: { ask(text, { ok, cancel }), closed() }, and past MAIN's:
+ *   open()              ready to solve; throws with why not
+ *   solve({ job, sketch, about, ops, seq, cut })   { sheet, refused?: { at, why }, cut?, superseded? } (live.js sketch)
+ *   show(), hide()      the editor put up and away
+ *   keep(sketch, ops, about), editsWith(…), api   the main window's: Done keeps the steps, "Check the part" tries them
+ *   done(ops), cancel(ops)   in their place, where the steps are made already: Done and Cancel wait for them, and the
+ *                       editor stays, saying why, where one throws
+ */
 export function initSketcher(given) {
-  app = given
+  app = { ...MAIN, ...given }
   const svg = $('#sk-sheet')
   svg.addEventListener('pointerdown', down)
   svg.addEventListener('pointermove', move)
@@ -70,7 +91,7 @@ export function initSketcher(given) {
   $('#sk-undo').onclick = undo
   $('#sk-redo').onclick = redo
   $('#sk-fit').onclick = () => (fitView(), draw())
-  $('#sk-check').onclick = check
+  if ($('#sk-check')) $('#sk-check').onclick = check
   $('#sk-done').onclick = done
   $('#sk-cancel').onclick = leave
   $('#sk-offset').oninput = () => {
@@ -82,27 +103,40 @@ export function initSketcher(given) {
   // Esc steps back: the drawing, then the pieces picked, then the sheet left (asked first when changed). Taken from the
   // key itself: the browser's own Esc lets a dialog refuse it only once without a click between, so a second Esc closed
   // the editor whatever "Leave the sketch…?" was answered (AUDIT-2026-11-30 U8). The cancel event stays for any other way.
-  const escape = () => {
-    if (s?.drawing?.length || s?.tool !== 'select') pickTool('select')
-    else if (s?.picked.length) ((s.picked = []), show())
-    else leave()
-  }
   $('#sk-dlg').addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || !s || e.defaultPrevented) return
     e.preventDefault()
-    escape()
+    stepBack()
   })
   $('#sk-dlg').addEventListener('cancel', (e) => {
     e.preventDefault()
-    escape()
+    stepBack()
   })
   $('#sk-dlg').addEventListener('keydown', keys)
   new ResizeObserver(() => s && draw()).observe(svg)
 }
 
-/** Open a sketch of the part, with the steps it has been changed by already. */
-export async function openSketch({ job, sketch, name, T, ops = [], first = [], about = null }) {
-  s = { job, sketch, name, T, about, ops: [...ops, ...first], had: JSON.stringify(ops), redo: [], sheet: null, cut: null, pts: [], read: [], readings: new Map(), picked: [], tool: 'select', drawing: [], drag: null, at: null, view: null, busy: true, ended: false }
+function stepBack() {
+  if (s?.ending) return
+  if (s?.drawing?.length || s?.tool !== 'select') pickTool('select')
+  else if (s?.picked.length) ((s.picked = []), show())
+  else leave()
+}
+
+/** A key pressed while the editor is open but nothing in it has the keyboard, for a host whose editor is no dialog. */
+export function sketchKey(e) {
+  if (!s) return
+  if (e.key !== 'Escape') return keys(e)
+  e.preventDefault()
+  stepBack()
+}
+
+/** The editor away as it is, nothing kept or taken back: what it worked in is gone. */
+export const dropSketch = () => s && close()
+
+/** Open a sketch of the part, with the steps it has been changed by already. fresh: made just now, and gone again with Cancel. */
+export async function openSketch({ job, sketch, name, T, ops = [], first = [], about = null, fresh = false }) {
+  s = { job, sketch, name, T, about, fresh, ending: false, asked: null, ops: [...ops, ...first], had: JSON.stringify(ops), redo: [], sheet: null, cut: null, pts: [], read: [], readings: new Map(), picked: [], tool: 'select', drawing: [], drag: null, at: null, view: null, busy: true, ended: false }
   const mine = s
   $('#sk-name').textContent = name
   $('#sk-offset').value = '0'
@@ -111,10 +145,10 @@ export async function openSketch({ job, sketch, name, T, ops = [], first = [], a
   $('#sk-side').innerHTML = ''
   say(t('Opening the part…'), true)
   pickTool('select')
-  $('#sk-dlg').showModal()
+  app.show()
   draw()
   try {
-    await liveOpen()
+    await app.open()
     if (s !== mine) return
     await askFor({ offset: null })
     if (s !== mine || !s.sheet) return
@@ -126,7 +160,11 @@ export async function openSketch({ job, sketch, name, T, ops = [], first = [], a
 }
 
 /** The engine's answer to the steps as they stand; cut: the scan's with it. The latest asked for is the one shown. */
-async function askFor(cut = null) {
+function askFor(cut = null) {
+  if (!s || s.ending) return
+  return (s.asked = solve(cut))
+}
+async function solve(cut) {
   const mine = s
   const n = ++seq
   s.busy = true
@@ -135,7 +173,7 @@ async function askFor(cut = null) {
   buttons()
   let r
   try {
-    r = await app.api(`/api/jobs/${s.job}/live`, { method: 'POST', body: JSON.stringify({ action: 'sketch', sketch: s.about ? { new: s.sketch.new } : s.sketch, ops: s.ops, seq: n, ...(s.wantCut ? { cut: s.wantCut } : {}) }) })
+    r = await app.solve({ job: s.job, sketch: s.sketch, about: s.about, ops: [...s.ops], seq: n, cut: s.wantCut ?? null })
   } catch (err) {
     if (s === mine && n === seq) fail(err.message)
     return
@@ -174,20 +212,20 @@ function reread() {
 
 /** A step on the sketch. */
 function step(op) {
-  if (!s || s.ended) return
+  if (!s || s.ended || s.ending) return
   s.ops.push(op)
   s.redo = []
   askFor()
 }
 
 function undo() {
-  if (!s?.ops.length) return
+  if (!s?.ops.length || s.ended || s.ending) return
   s.redo.push(s.ops.pop())
   askFor()
 }
 
 function redo() {
-  if (!s?.redo.length) return
+  if (!s?.redo.length || s.ended || s.ending) return
   s.ops.push(s.redo.pop())
   askFor()
 }
@@ -523,11 +561,14 @@ function drawingPath(px) {
 
 function buttons() {
   if (!s) return
-  $('#sk-undo').disabled = !s.ops.length || s.ended
-  $('#sk-redo').disabled = !s.redo.length || s.ended
-  $('#sk-check').disabled = s.busy || s.ended
-  $('#sk-done').disabled = false
-  for (const b of document.querySelectorAll('[data-sk-tool]')) b.disabled = s.ended || !s.sheet
+  const over = s.ended || s.ending
+  $('#sk-undo').disabled = !s.ops.length || over
+  $('#sk-redo').disabled = !s.redo.length || over
+  if ($('#sk-check')) $('#sk-check').disabled = s.busy || over
+  // Where Done is made of steps in the engine, there have to be some answers first.
+  $('#sk-done').disabled = s.ending || Boolean(app.done && (!s.sheet || s.ended))
+  $('#sk-cancel').disabled = s.ending
+  for (const b of document.querySelectorAll('[data-sk-tool]')) b.disabled = over || !s.sheet
 }
 
 const pieceWords = (e) => {
@@ -548,7 +589,7 @@ function show() {
   const only = new Set(s.picked.map((x) => x.piece))
   const { n, within } = cutShare(s.read, s.mine, s.T)
   const facts = [
-    n ? t('{pct} % of the scan’s cut here is within ±{T} mm of the sketch.', { pct: num(Math.round((1000 * within) / n) / 10), T: s.T }) : s.about && s.cut?.chains?.length ? '' : t('The scan is not cut here: change the height of the cut.'),
+    n ? t('{pct} % of the scan’s cut here is within ±{T} mm of the sketch.', { pct: num(Math.round((1000 * within) / n) / 10), T: s.T }) : (s.about || s.fresh) && s.cut?.chains?.length ? '' : t('The scan is not cut here: change the height of the cut.'),
     tn(sheet.regions, '{n} closed region.', '{n} closed regions.'),
     sheet.open ? tn(sheet.open, 'The outline is open at {n} place.', 'The outline is open at {n} places.') : '',
     sheet.loose?.length ? tn(sheet.loose.length, '{n} piece can still move.', '{n} pieces can still move.') : '',
@@ -672,19 +713,51 @@ async function check() {
   }
 }
 
-function done() {
-  app.keep(s.sketch, s.ops, s.about)
-  close()
+async function done() {
+  if (!s || s.ending) return
+  if (!app.done) {
+    app.keep(s.sketch, s.ops, s.about)
+    return close()
+  }
+  // The last step may be refused yet: said, and the editor stays.
+  const mine = s
+  const n = s.ops.length
+  await s.asked
+  if (s === mine && !s.ended && s.ops.length === n) await end(app.done, t('Rebuilding…'))
 }
 
 async function leave() {
-  if (s && JSON.stringify(s.ops) !== s.had && !(await app.ask(t('Leave the sketch without its changes?')))) return
-  close()
+  if (!s || s.ending) return
+  const mine = s
+  // One fitted to the scan's cut just now is work too, though no step was made on it.
+  const changed = JSON.stringify(s.ops) !== s.had || (s.fresh && s.sheet?.pieces.some((x) => !x.construction))
+  if (changed && !(await app.ask(s.fresh ? t('Leave without the new sketch?') : t('Leave the sketch without its changes?'), { ok: t('Leave'), cancel: t('Go on editing') }))) return
+  if (s !== mine) return
+  if (!app.cancel) return close()
+  await end(app.cancel, t('Taking the changes back…'))
+}
+
+/** What the host does at the end, waited for; the editor stays where it cannot. */
+async function end(fn, words) {
+  const mine = s
+  s.ending = true
+  seq++
+  buttons()
+  say(words, true)
+  try {
+    await fn([...s.ops])
+  } catch (err) {
+    if (s !== mine) return
+    s.ending = s.busy = false
+    say(err.message)
+    return buttons()
+  }
+  if (s === mine) close()
 }
 
 function close() {
   s = null
   seq++
-  $('#sk-dlg').close()
+  app.hide()
   app.closed()
 }

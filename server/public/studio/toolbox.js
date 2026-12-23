@@ -18,12 +18,14 @@ import { schemaForm } from './form.js'
 import { changesOf, pickResolver, sharedDefs } from './formmodel.js'
 import { call, emit, featureFull, featureSchema, lists, on, session, stop, toolDef } from './session.js'
 import { $, make, picture } from './shell-ui.js'
+import { crossOn, cutForm } from './sketch-cut.js'
+import { editSketch, initSketchEdit } from './sketch-edit.js'
 import { argsFor, changesScan, fieldSpokenOf, hintsFor, keepFor, plainly, refusalOf, schemaFor, startFor, titleOf, warningsOf } from './tool-run.js'
 import { endPick, pick, picking } from './view.js'
 
 /**
  * The box open now, or null: { id?, name?, title, tip, entry, kind?, def?, editing (a feature's id) or null, schema, form,
- * mark, made, running, el: its elements }. made: the feature as it stands on the part for this box, { id, sent, seq,
+ * mark, made, running, el: its elements, own: the form of an entry that draws its own (sketch-cut.js) }. made: the feature as it stands on the part for this box, { id, sent, seq,
  * added, failed }, null while there is none.
  */
 let box = null
@@ -52,6 +54,7 @@ export async function openCommand(id, preset = {}) {
   const entry = commandOf(id)
   if (!entry) return
   if (entry.action === 'cutaway') return openCutaway()
+  if (entry.action === 'sketch') return (await settle()) ? editSketch(preset.id) : undefined
   await openBox({ id, entry, given: preset, title: t(entry.label), tip: t(entry.tip), icon: entry.icon, kind: entry.kind, def: entry.tool ? toolDef(entry.tool) : null }, preset)
 }
 
@@ -87,7 +90,7 @@ async function settle() {
   if (!box) return true
   if (box.running) return false
   const now = box
-  if (now.made && !now.made.failed && (await ask(t('“{name}” is only previewed. Keep it?', { name: now.title }), { ok: t('Keep it'), cancel: t('Drop it') }))) {
+  if (now.made && !now.made.failed && (await ask(t('“{name}” is only previewed. Keep it?', { name: now.title }), { ok: t('Keep it'), cancel: t('Take it back') }))) {
     if (box === now) shut()
     return true
   }
@@ -102,7 +105,7 @@ async function openBox(spec, preset = {}) {
   const now = box
   drawBox()
   emit('tool')
-  if (spec.entry?.action === 'soon') return drawSoon()
+  if (spec.entry?.action === 'cut') return drawOwn()
   say(t('Opening…'))
   try {
     let schema = now.def?.inputSchema
@@ -133,6 +136,7 @@ function shut() {
   turn++
   if (picking()) endPick(null)
   box.form?.dispose()
+  box.own?.dispose()
   box = null
   host().replaceChildren()
   emit('tool')
@@ -200,10 +204,34 @@ function drawTip(p, tip = '') {
   p.append(' ', more)
 }
 
-function drawSoon() {
-  box.el.form.append(make('p', { text: t('This comes to Studio in its next step. Until then, sketches are drawn and changed in the main window: open the part there, then its Features tab.') }))
+/** A form of the entry's own in the box: what is made of it is a sketch, opened in the editor. */
+function drawOwn() {
+  const now = box
+  now.own = cutForm(now.el.form, {
+    say: (text, how) => box === now && say(text, how),
+    sync: () => box === now && buttons(),
+    picked: () => (pickEnded = performance.now()),
+  })
   buttons()
-  box.el.foot.querySelector('button')?.focus()
+  now.own.focus()
+}
+async function makeOwn(now) {
+  if (!now.own.ready()) return now.own.enter()
+  say('')
+  const r = await running(now, t('Working…'), async () => {
+    await setMark(now)
+    const seq = session.state.seq
+    const got = await now.own.make()
+    const why = got.ok ? failureOf(got.json) : got.error
+    // What failed is not left on the part.
+    if (why && session.state.seq !== seq && now.mark) await call('history_restore', { checkpoint: now.mark })
+    return { ...got, why }
+  })
+  if (!r || box !== now) return
+  if (r.why) return say(plainly(r.why), { bad: true })
+  const { mark: before } = now
+  shut()
+  editSketch(r.json.feature?.id ?? r.json.id, { before })
 }
 
 function drawForm(from) {
@@ -299,12 +327,15 @@ function buttons() {
   if (now.running) {
     foot.append(make('span', { class: 'tb-busy dim' }, make('i', { class: 'tb-spin', 'aria-hidden': 'true' }), make('span', { text: now.running })))
     add('stop', t('Stop'), () => stop().catch((err) => say(err.message, { bad: true })))
+  } else if (now.own) {
+    add('cancel', t('Cancel'), () => closeTool())
+    add('ok', t('Make the sketch'), () => run('ok'), { off: session.busy || Boolean(session.ended) || !now.own.ready(), primary: true, title: now.own.ready() ? undefined : t('Fit lines and arcs first') })
   } else if (now.entry?.action || !now.form) add('cancel', t('Close'), () => closeTool())
   else {
     // Something else is being built (an undo, a feature suppressed in the History): the box waits for it.
     const off = session.busy || Boolean(session.ended)
     const changes = now.kind || now.def?.changes
-    if (now.kind) add('preview', t(WORDS.preview), () => run('preview'), { off, title: t('Build it and look, before keeping it') })
+    if (now.kind && !now.entry?.draws) add('preview', t(WORDS.preview), () => run('preview'), { off, title: t('Build it and look, before keeping it') })
     foot.append(make('span', { class: 'tb-gap' }))
     add('cancel', changes ? t('Cancel') : t('Close'), () => closeTool(), { off: off && Boolean(now.made) && !now.made.untouched })
     if (now.entry?.again && changes) add('again', t(WORDS.again), () => run('again'), { off, title: t('Do it, and keep the box open for the next one') })
@@ -332,9 +363,10 @@ async function running(now, words, fn) {
 
 async function run(how) {
   const now = box
-  if (!now?.form || now.running) return
+  if (!(now?.form || now?.own) || now.running) return
   if (session.busy) return
   if (picking()) endPick(null)
+  if (now.own) return makeOwn(now)
   if (now.entry?.file && !now.file) return complain([{ text: t('Choose the file first.') }])
   const wrong = now.form.problems()
   complain(wrong)
@@ -351,6 +383,11 @@ async function run(how) {
     const message = plainly(now.made.failed)
     const path = fieldSpokenOf(message, now.form.value())
     return complain([{ text: message }, ...(path ? [{ path, text: t('It does not build with this.') }] : [])])
+  }
+  if (now.entry?.draws) {
+    const { made, mark: before } = now
+    shut()
+    return editSketch(made.id, { before })
   }
   const warnings = [...warningsOf(r.json), ...othersFailed(now, r.json)]
   if (how === 'preview') return say([t('A preview: OK keeps it, Cancel takes it back.'), ...warnings].join(' '), { warn: warnings.length > 0 })
@@ -401,6 +438,7 @@ async function sendFile(file) {
 /** The feature added, or changed where the box has it on the part already; an update sends only what differs. */
 async function build(now) {
   const held = now.editing ? now.form.value() : argsFor({ ...now.entry, kind: now.kind }, now.form.value())
+  if (now.entry?.draws) held.sketch = await crossOn(held.plane)
   const names = now.schema.names?.field
   if (now.made && !session.state.features.some((f) => f.id === now.made.id)) {
     // Undone or deleted since, from the History or with Undo.
@@ -517,6 +555,7 @@ function drag(head) {
 
 /** Binds the box to #st-toolbox. */
 export function initToolbox() {
+  initSketchEdit()
   addEventListener('resize', () => box && setPlace())
   // The form keeps Enter from the page; the box takes it as OK. On its way up, before the page's own keys.
   host().addEventListener('keydown', (e) => {

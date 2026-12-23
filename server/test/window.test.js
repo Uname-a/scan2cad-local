@@ -307,7 +307,7 @@ test('Engineer: a feature picked in the list is lit on the part, and a face clic
     for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 })
     await new Promise((r) => setTimeout(r, 200))
   }
-  await js("document.querySelector('[data-view=top]').click(), document.querySelector('[data-dtab=summary]').click()")
+  await js("document.querySelector('#v-cube [data-view=top]').click(), document.querySelector('[data-dtab=summary]').click()")
   // The view turned is drawn at the next frame.
   await new Promise((r) => setTimeout(r, 400))
   const v = await where('#d-viewer')

@@ -29,6 +29,11 @@
 //   within by (mm) of it added, or with every point within by of what it leaves out taken off
 // - { kind: 'all' }
 // and may carry invert: true. { kind: 'many', parts: [selection …], op: 'or' | 'and' } joins several.
+//
+// Any of them may also carry shown: { scans?: [k …], plane?: { point, normal } } (STUDIO.md W10): what the view showed
+// as it was made. Only points of those scans, on the side of the plane its normal points to, can be in it, inverted or
+// not; and in a shape on screen that takes only what is seen, what was not shown hides nothing behind it. Kept with
+// the selection, so a step replays the same; without it every point counts, as before.
 
 import { Grid, spacingOf } from './grid.js'
 import { baseMask, components, pieceAt, scorePieces } from './clusters.js'
@@ -38,9 +43,34 @@ import { planeThrough, planeWhy } from '../../public/clean/plane3.js'
 const finite = (v, n) => Array.isArray(v) && v.length === n && v.every((x) => Number.isFinite(Number(x)))
 const MAX_POLYGON = 4096
 
+/** What was shown as a selection was made, checked: { scans?, plane? }, or null where nothing was hidden. */
+function checkShown(shown) {
+  if (shown === undefined || shown === null) return null
+  if (typeof shown !== 'object') throw new Error('What is shown: the scans’ numbers, a plane, or both.')
+  const out = {}
+  if (shown.scans !== undefined && shown.scans !== null) {
+    if (!Array.isArray(shown.scans) || shown.scans.length > 256 || !shown.scans.every((k) => Number.isInteger(k) && k >= 0 && k <= 255)) throw new Error('The scans shown are a list of their numbers.')
+    out.scans = [...new Set(shown.scans)].sort((a, b) => a - b)
+  }
+  if (shown.plane !== undefined && shown.plane !== null) {
+    if (!finite(shown.plane.point, 3) || !finite(shown.plane.normal, 3)) throw new Error('The plane that hides needs a point and a normal.')
+    const n = shown.plane.normal.map(Number)
+    const l = Math.hypot(...n)
+    if (!(l > 0)) throw new Error('A plane’s normal cannot be zero.')
+    out.plane = { point: shown.plane.point.map(Number), normal: n.map((v) => v / l) }
+  }
+  return out.scans || out.plane ? out : null
+}
+
 /** The selection checked and made plain numbers; throws on anything it cannot be. */
 export function checkSelection(sel, depth = 0) {
   if (!sel || typeof sel !== 'object') throw new Error('A selection is needed.')
+  const out = checkKind(sel, depth)
+  const shown = checkShown(sel.shown)
+  return shown ? { ...out, shown } : out
+}
+
+function checkKind(sel, depth) {
   const invert = sel.invert === true
   switch (sel.kind) {
     case 'all':
@@ -220,9 +250,9 @@ function clipSegment(ax, ay, bx, by, x0, y0, x1, y1) {
 /**
  * The screen shape's mask: inside the shape, and, unless through, nearest the camera in its pixel's neighbourhood —
  * within a depth tolerance of the nearest point there, so the whole of a seen surface is taken, not only one point
- * per pixel, and nothing behind it.
+ * per pixel, and nothing behind it. allow: a byte a point, 0 for one not shown, which hides nothing; or null.
  */
-function screenMask(sel, cloud, mask) {
+function screenMask(sel, cloud, mask, allow = null) {
   const P = cloud.positions
   const n = cloud.count
   const m = sel.matrix
@@ -258,6 +288,7 @@ function screenMask(sel, cloud, mask) {
   const px = new Int32Array(n).fill(-1)
   const dz = new Float32Array(n)
   for (let i = 0; i < n; i++) {
+    if (allow && !allow[i]) continue
     const x = P[3 * i]
     const y = P[3 * i + 1]
     const z = P[3 * i + 2]
@@ -289,7 +320,41 @@ function screenMask(sel, cloud, mask) {
   }
 }
 
-function fill(sel, cloud, mask) {
+/** The points that were shown: a byte a point. */
+function shownMask(shown, cloud) {
+  const n = cloud.count
+  const P = cloud.positions
+  const out = new Uint8Array(n).fill(1)
+  if (shown.scans) {
+    const on = new Uint8Array(256)
+    for (const k of shown.scans) on[k] = 1
+    for (let i = 0; i < n; i++) if (!on[cloud.scan ? cloud.scan[i] : 0]) out[i] = 0
+  }
+  if (shown.plane) {
+    const [px, py, pz] = shown.plane.point
+    const [nx, ny, nz] = shown.plane.normal
+    for (let i = 0; i < n; i++) if ((P[3 * i] - px) * nx + (P[3 * i + 1] - py) * ny + (P[3 * i + 2] - pz) * nz < 0) out[i] = 0
+  }
+  return out
+}
+
+/**
+ * A selection's whole meaning into an empty mask: its kind, then inverted, then less what was not shown. last: the
+ * mask of what was shown made last, for a selection of many shapes drawn on the same view.
+ */
+function take(sel, cloud, mask, last) {
+  let allow = null
+  if (sel.shown) {
+    const key = JSON.stringify(sel.shown)
+    if (last.key !== key) Object.assign(last, { key, mask: shownMask(sel.shown, cloud) })
+    allow = last.mask
+  }
+  fill(sel, cloud, mask, allow, last)
+  if (sel.invert) for (let i = 0; i < cloud.count; i++) mask[i] ^= 1
+  if (allow) for (let i = 0; i < cloud.count; i++) mask[i] &= allow[i]
+}
+
+function fill(sel, cloud, mask, allow, last) {
   const P = cloud.positions
   const n = cloud.count
   switch (sel.kind) {
@@ -323,7 +388,7 @@ function fill(sel, cloud, mask) {
       break
     }
     case 'screen':
-      screenMask(sel, cloud, mask)
+      screenMask(sel, cloud, mask, allow)
       break
     case 'connected': {
       const gap = sel.gap ?? Math.max(4 * spacingOf(P, n), 0.5)
@@ -352,8 +417,7 @@ function fill(sel, cloud, mask) {
     case 'grow':
     case 'shrink': {
       const of = new Uint8Array(n)
-      fill(sel.of, cloud, of)
-      if (sel.of.invert) for (let i = 0; i < n; i++) of[i] ^= 1
+      take(sel.of, cloud, of, last)
       // Grow: a point is in where any selected lies within by. Shrink: a selected point stays where none left out does.
       const want = sel.kind === 'grow' ? 1 : 0
       const g = new Grid(P, n, sel.by)
@@ -377,8 +441,7 @@ function fill(sel, cloud, mask) {
       const part = new Uint8Array(n)
       sel.parts.forEach((p, k) => {
         part.fill(0)
-        fill(p, cloud, part)
-        if (p.invert) for (let i = 0; i < n; i++) part[i] ^= 1
+        take(p, cloud, part, last)
         if (k === 0) mask.set(part)
         else if (sel.op === 'and') for (let i = 0; i < n; i++) mask[i] &= part[i]
         else for (let i = 0; i < n; i++) mask[i] |= part[i]
@@ -392,8 +455,7 @@ function fill(sel, cloud, mask) {
 export function selectionMask(selection, cloud) {
   const sel = checkSelection(selection)
   const mask = new Uint8Array(cloud.count)
-  fill(sel, cloud, mask)
-  if (sel.invert) for (let i = 0; i < cloud.count; i++) mask[i] ^= 1
+  take(sel, cloud, mask, {})
   return mask
 }
 

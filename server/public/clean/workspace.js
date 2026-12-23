@@ -22,6 +22,13 @@ import { fail, notify } from '../ui.js'
 import { spanOf } from './attrs.js'
 import { unsureText } from './unsure.js'
 import { planeThrough } from './plane3.js'
+import { fitPlane, planeOfThree } from './planefit.js'
+import { howOf, leftDoes, moveView } from './viewmouse.js'
+import { BRUSHES, CLICKS, SELECTS, ON_MESH, brushSize, offered, setBrushSize, showStrip, stepBrush, toolButton } from './strip.js'
+import { followWork, initStages, newWork, showStage, stageNow } from './stages.js'
+import { decorate } from '../icons.js'
+import { styleName } from '../navstyles.js'
+import { cubeFor } from '../viewcube.js'
 
 /** How many points the view holds: an even sample of a larger cloud. */
 const SAMPLE = 600_000
@@ -40,6 +47,11 @@ let selMask = null
 let selCount = 0
 let selSize = null // the box of all that is selected, mm (CLEANUP.md K73)
 let tool = 'orbit'
+/** What the tools act on, 'points' or 'mesh' (STUDIO.md W7): the strip's switch, shown while there is a mesh. */
+let target = 'points'
+let cube = null
+/** Three places clicked for the cutting plane, as they are clicked. */
+let planePicks = []
 let colourBy = 'colour'
 let attrs = null
 let worker = null
@@ -80,6 +92,15 @@ function makePane(p, el) {
   p.camera.up.set(0, 0, 1)
   p.controls = new OrbitControls(p.camera, p.renderer.domElement)
   p.controls.enableDamping = true
+  // The mouse as in the part's own view (W5): the wheel, the middle and the right button by the style chosen in
+  // Settings; the left turns, or moves with Shift, wherever the tool held leaves it to the view.
+  p.mouse = moveView({
+    controls: p.controls,
+    canvas: p.renderer.domElement,
+    el,
+    fit: () => fit(p, view.current.bounds),
+    left: (e) => (dragging || handleUnder(e) ? null : leftDoes(e, false)),
+  })
   p.layers = []
   p.marks = new THREE.Group()
   p.scene.add(p.marks)
@@ -114,6 +135,7 @@ function frame() {
     p.controls.update()
     p.renderer.render(p.scene, p.camera)
   }
+  cube?.sync()
   requestAnimationFrame(frame)
 }
 
@@ -226,7 +248,7 @@ function paint() {
         c.array[3 * j + 2] = picked ? PICKED[2] : base[3 * i + 2]
       }
       c.needsUpdate = true
-      l.points.visible = split ? l.k === Number((p === main ? $('#cl-pane-a') : $('#cl-pane-b')).value) : view.scans.find((s) => s.k === l.k)?.visible !== false && !(meshObj && $('#cl-show').value === 'mesh')
+      l.points.visible = split ? l.k === Number((p === main ? $('#cl-pane-a') : $('#cl-pane-b')).value) : view.scans.find((s) => s.k === l.k)?.visible !== false && !(meshObj && $('#cl-show').value === 'mesh') && !($('#cl-compare').value === 'before' && beforeLayer)
     }
   }
   status()
@@ -355,14 +377,19 @@ function status() {
   if (sample) s.push(sampleBox ? t('{n} of the {total} points here', { n: fmt(sample.count), total: fmt(sample.total) }) : sample.count < sample.total ? t('{n} of {total} points shown', { n: fmt(sample.count), total: fmt(sample.total) }) : tn(sample.total, '{n} point', '{n} points', { n: fmt(sample.total) }))
   // The box of the points, or of the selection, beside the count (CLEANUP.md K73).
   if (sample && !sampleBox && !sel && view?.current?.bounds?.size && sample.total) s.push(sizeText(view.current.bounds.size))
-  if (sel) s.push(tn(selCount, '{n} selected', '{n} selected', { n: fmt(selCount) }))
-  if (sel && selSize && selCount) s.push(sizeText(selSize.size))
   if (split) s.push(t('Pairs picked: {a} and {b}', { a: pairs.a.length, b: pairs.b.length }))
   $('#cl-status').textContent = s.join(' · ')
-  for (const id of ['#cl-delete', '#cl-keep', '#cl-invert', '#cl-clear', '#cl-grow', '#cl-shrink']) $(id).disabled = !sel
+  // How much is selected, over the strip (W8).
+  $('#cl-picked').hidden = !sel || split
+  $('#cl-picked-n').textContent = sel ? [tn(selCount, '{n} point selected', '{n} points selected', { n: fmt(selCount) }), ...(selSize && selCount ? [sizeText(selSize.size)] : [])].join(' · ') : ''
+  strip()
+  $('#cl-plane-fit').disabled = !sel || !selCount
   // What "Keep only" keeps and what goes, counted over every point.
-  $('#cl-keep').title = sel && sample ? t('Keep the {n} selected and delete the other {m}', { n: fmt(selCount), m: fmt(Math.max(0, sample.total - selCount)) }) : ''
+  $('#cl-keep').title = !sel || !sample ? t('Keep what is selected and delete the rest') : shownNow() ? t('Keep the {n} selected and delete the rest of what is shown', { n: fmt(selCount) }) : t('Keep the {n} selected and delete the other {m}', { n: fmt(selCount), m: fmt(Math.max(0, (sampleBox ? view.current.count : sample.total) - selCount)) })
 }
+
+/** The strip as things stand (strip.js). */
+const strip = () => showStrip({ tool, target, hasMesh: Boolean(meshObj), selected: Boolean(sel), split })
 
 // ---------------------------------------------------------------- selecting
 
@@ -372,44 +399,93 @@ function ndc(e) {
   return [((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2]
 }
 
+/** Whether shapes take what lies behind too: the strip's Through. */
+const through = () => $('#cl-through').getAttribute('aria-pressed') === 'true'
+
 function screenSelection(shape, points) {
+  main.camera.updateMatrixWorld()
   const m = new THREE.Matrix4().multiplyMatrices(main.camera.projectionMatrix, main.camera.matrixWorldInverse)
-  return { kind: 'screen', shape, points, matrix: [...m.elements], through: $('#cl-through').checked, viewport: [main.el.clientWidth, main.el.clientHeight] }
+  return { kind: 'screen', shape, points, matrix: [...m.elements], through: through(), viewport: [main.el.clientWidth, main.el.clientHeight] }
 }
 
-/** The selection made so far, joined with a new one: replace, add (shift) or take away (ctrl). */
+/**
+ * What the view shows of the points, as a selection keeps it (STUDIO.md W10; select.js): the scans switched on and the
+ * plane's side kept, each only where something is hidden; null where all of it is shown.
+ */
+function shownNow({ behindPlane = false } = {}) {
+  const out = {}
+  if (view.scans.some((s) => s.visible === false)) out.scans = view.scans.filter((s) => s.visible !== false).map((s) => s.k)
+  if (!behindPlane && plane && $('#cl-cut').checked) out.plane = planeNow()
+  return Object.keys(out).length ? out : null
+}
+const within = (s, shown) => (shown ? { ...s, shown } : s)
+/** A selection with everything it is not selected instead, whatever it carries itself. */
+const others = (s) => ({ kind: 'many', op: 'or', parts: [s], invert: true })
+
+/**
+ * The selection as it counts now, less what is no longer shown: a scan switched off after it was drawn, or a plane
+ * moved over it, is left alone by Delete, and is back in it once shown again.
+ */
+const selNow = () => {
+  const shown = sel && shownNow()
+  return shown ? { kind: 'many', op: 'or', parts: [sel], shown } : sel
+}
+
+/** Joined into the parts of one that is of the same kind already, so many shapes drawn do not nest one in another. */
+const joined = (op, a, b) => (a.kind === 'many' && (a.op ?? 'or') === op && !a.invert && !a.shown && a.parts.length < 64 ? { ...a, parts: [...a.parts, b] } : { kind: 'many', op, parts: [a, b] })
+
+/** The selection made so far, joined with a new one, drawn on what is shown now: added to it, or taken away from it. */
 function compose(next, how) {
-  if (!sel || how === 'replace') return next
-  if (how === 'add') return { kind: 'many', op: 'or', parts: [sel, next] }
-  return { kind: 'many', op: 'and', parts: [sel, { ...next, invert: !next.invert }] }
+  if (how === 'replace') return next
+  if (how === 'remove') return sel ? joined('and', sel, others(next)) : null
+  return sel ? joined('or', sel, next) : next
 }
 
-async function choose(next, how) {
-  sel = compose(next, how)
-  await preview()
+async function choose(next, how, shown = shownNow()) {
+  if (target === 'mesh') return
+  const before = sel
+  sel = compose(within(next, shown), how)
+  if ((await preview()) || sel) return
+  // Refused: what was selected before it stays.
+  sel = before
+  if (sel) await preview()
 }
+
+/** The shown scans or the plane changed: what is selected counted again on what is shown. */
+const shownChanged = () => (sel ? preview() : status())
 
 /** The selection measured over every point by the service; the sample's points it takes marked. */
+let previews = 0
 async function preview() {
+  // Shapes drawn one after another: only the last one's answer is shown.
+  const ticket = ++previews
   if (!sel) {
     selMask = null
     selCount = 0
-    return paint()
+    paint()
+    return true
   }
+  let ok = true
   try {
-    const r = await api(`/api/jobs/${job.id}/clean/select`, { method: 'POST', body: JSON.stringify({ selection: sel, first: sample.count, box: sampleBox }) })
+    const r = await api(`/api/jobs/${job.id}/clean/select`, { method: 'POST', body: JSON.stringify({ selection: selNow(), first: sample.count, box: sampleBox }) })
+    if (ticket !== previews) return true
     selMask = Uint8Array.from(atob(r.first), (c) => c.charCodeAt(0))
     selCount = r.count
     selSize = r.size ?? null
   } catch (err) {
+    if (ticket !== previews) return true
+    ok = false
     sel = null
     selMask = null
+    selCount = 0
     fail(err)
   }
   paint()
+  return ok
 }
 
 function clearSelection() {
+  previews++
   sel = null
   selMask = null
   selCount = 0
@@ -417,7 +493,42 @@ function clearSelection() {
 }
 
 /** The drawing over the view: a rectangle dragged, a lasso drawn, a polygon clicked corner by corner. */
-const drawing = { pts: [], start: null, how: 'replace' }
+const drawing = { pts: [], start: null, how: 'add', corners: [], cursor: null }
+
+/**
+ * A polygon's corners are kept on the scan, not on the screen: each at the depth of the surface under it (else of what
+ * the view looks at), so the view can be turned, moved and zoomed between two corners and those set stay where they
+ * were clicked. Every other shape is one drag, and lies on the screen as it is let go.
+ */
+function addCorner(e) {
+  const p = ndc(e)
+  main.camera.updateMatrixWorld()
+  const at = pickAt(e)
+  const depth = (at ? new THREE.Vector3(...at) : main.controls.target.clone()).project(main.camera).z
+  drawing.corners.push(new THREE.Vector3(p[0], p[1], Math.max(-0.999, Math.min(0.999, depth))).unproject(main.camera))
+}
+/** The corners on the screen as the view stands now; null where one has gone behind it. */
+function cornersNow() {
+  main.camera.updateMatrixWorld()
+  const back = new THREE.Vector3()
+  const out = []
+  for (const c of drawing.corners) {
+    if (back.copy(c).applyMatrix4(main.camera.matrixWorldInverse).z > -main.camera.near) return null
+    const v = c.clone().project(main.camera)
+    out.push([v.x, v.y])
+  }
+  return out
+}
+
+/** Whether a shape is half drawn: let go with Esc before the selection is. */
+const halfDrawn = () => Boolean(drawing.start || drawing.corners.length)
+function dropDrawing() {
+  drawing.pts = []
+  drawing.start = null
+  drawing.corners = []
+  clearMarkers('brush')
+  drawShape()
+}
 
 function drawShape(cursor = null) {
   const c = $('#cl-draw')
@@ -427,6 +538,16 @@ function drawShape(cursor = null) {
   g.strokeStyle = '#ff7a00'
   g.fillStyle = 'rgba(255,122,0,0.12)'
   g.lineWidth = 1.5
+  drawing.cursor = cursor
+  // The brush's own size round the pointer.
+  if (BRUSHES.has(tool) && cursor) {
+    const [x, y] = px(cursor)
+    g.beginPath()
+    g.arc(x, y, brushSize(), 0, Math.PI * 2)
+    g.fill()
+    g.stroke()
+    return
+  }
   if (tool === 'line' && drawing.start && cursor) {
     const [a, b] = [px(drawing.start), px(cursor)]
     const l = Math.hypot(b[0] - a[0], b[1] - a[1])
@@ -443,6 +564,22 @@ function drawShape(cursor = null) {
     g.moveTo(a[0], a[1])
     g.lineTo(b[0], b[1])
     g.stroke()
+    // The side it takes: an arrow from the line's middle, to the right of the way it is drawn.
+    const u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]
+    const n = [-u[1], u[0]]
+    const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+    const at = (along, across) => [mid[0] + n[0] * along + u[0] * across, mid[1] + n[1] * along + u[1] * across]
+    g.beginPath()
+    g.moveTo(...mid)
+    g.lineTo(...at(34, 0))
+    g.stroke()
+    g.beginPath()
+    g.moveTo(...at(46, 0))
+    g.lineTo(...at(32, 8))
+    g.lineTo(...at(32, -8))
+    g.closePath()
+    g.fillStyle = '#ff7a00'
+    g.fill()
     return
   }
   if (tool === 'rect' && drawing.start && cursor) {
@@ -451,7 +588,13 @@ function drawShape(cursor = null) {
     g.strokeRect(a[0], a[1], b[0] - a[0], b[1] - a[1])
     return
   }
-  const pts = cursor ? [...drawing.pts, cursor] : drawing.pts
+  const set = tool === 'polygon' ? (cornersNow() ?? []) : drawing.pts
+  const pts = cursor && set.length ? [...set, cursor] : set
+  if (tool === 'polygon') {
+    g.fillStyle = '#ff7a00'
+    for (const [x, y] of set.map(px)) g.fillRect(x - 3, y - 3, 6, 6)
+    g.fillStyle = 'rgba(255,122,0,0.12)'
+  }
   if (pts.length < 2) return
   g.beginPath()
   pts.map(px).forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)))
@@ -460,60 +603,60 @@ function drawShape(cursor = null) {
   g.stroke()
 }
 
-const howOf = (e) => (e.shiftKey ? 'add' : e.ctrlKey || e.metaKey || e.altKey ? 'remove' : 'replace')
-
 /**
- * A cut along a line drawn across the view: everything on its smaller side, front and back (the side holding fewer of
- * the points shown; Invert takes the other). Sent as a polygon on screen running far past the view's edges, so the
- * selection is a shape like any other.
+ * Clip, a line drawn across the view: everything on the side its arrow points to, front and back, which is to the right
+ * of the way it is drawn (drawn the other way, the other side). Sent as a polygon on screen running far past the view's
+ * edges, so the selection is a shape like any other.
  */
 function lineSelection(a, b) {
   const d = [b[0] - a[0], b[1] - a[1]]
   const l = Math.hypot(...d)
   const u = [d[0] / l, d[1] / l]
-  const n = [-u[1], u[0]]
-  const m = new THREE.Matrix4().multiplyMatrices(main.camera.projectionMatrix, main.camera.matrixWorldInverse).elements
-  const P = sample.positions
-  let plus = 0
-  let minus = 0
-  for (let i = 0; i < sample.count; i++) {
-    const x = P[3 * i]
-    const y = P[3 * i + 1]
-    const z = P[3 * i + 2]
-    const w = m[3] * x + m[7] * y + m[11] * z + m[15]
-    if (!(w > 1e-9)) continue
-    const sx = (m[0] * x + m[4] * y + m[8] * z + m[12]) / w - a[0]
-    const sy = (m[1] * x + m[5] * y + m[9] * z + m[13]) / w - a[1]
-    if (sx * n[0] + sy * n[1] > 0) plus++
-    else minus++
-  }
-  const side = plus <= minus ? 1 : -1
+  // On the screen, not in its −1 … 1 squares: a view wider than high would lean the far edge, which does not matter there.
+  const n = [u[1], -u[0]]
   const L = 1e4
   const A = [a[0] - u[0] * L, a[1] - u[1] * L]
   const B = [b[0] + u[0] * L, b[1] + u[1] * L]
-  const pts = [A, B, [B[0] + side * n[0] * L, B[1] + side * n[1] * L], [A[0] + side * n[0] * L, A[1] + side * n[1] * L]]
+  const pts = [A, B, [B[0] + n[0] * L, B[1] + n[1] * L], [A[0] + n[0] * L, A[1] + n[1] * L]]
   return { ...screenSelection('polygon', pts), through: true, viewport: undefined }
 }
 
 function finishPolygon() {
-  const pts = drawing.pts
-  drawing.pts = []
-  drawShape()
-  if (pts.length >= 3) choose(screenSelection('polygon', pts), drawing.how)
+  const pts = cornersNow()
+  if (pts && pts.length < 3) return notify(t('A polygon needs three corners: click one more place.'))
+  dropDrawing()
+  if (!pts) return notify(t('A corner of the polygon is behind you now: draw it again.'), { bad: true })
+  choose(screenSelection('polygon', pts), drawing.how)
+}
+
+/** Whether a place on the scan is on the side the plane shows (all of it is, with none or nothing hidden). */
+function onShownSide(p) {
+  return !plane || !$('#cl-cut').checked || plane.cut.distanceToPoint(p) >= 0
+}
+
+/** The handle of the plane, or of a scan being moved, where the pointer is on one: a press there is the handle's (W5). */
+function handleUnder(e) {
+  for (const g of [plane?.gizmo, moving?.gizmo]) {
+    if (!g?.enabled) continue
+    if (g.dragging) return g
+    g.pointerHover(g._getPointer(e))
+    if (g.axis) return g
+  }
+  return null
 }
 
 /** The point of the cloud under the pointer, in the main view (the nearest the ray passes): [x, y, z], or null. */
-function pickAt(e) {
+function pickAt(e, reach = 2) {
   const r = main.el.getBoundingClientRect()
   const ray = new THREE.Raycaster()
-  ray.params.Points.threshold = spacingNow() * 2
+  ray.params.Points.threshold = spacingNow() * reach
   ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), main.camera)
   // The mesh where it is shown: the first face the ray meets.
   if (meshObj?.visible) {
-    const onMesh = ray.intersectObject(meshObj)[0]
+    const onMesh = ray.intersectObject(meshObj).find((h) => onShownSide(h.point))
     if (onMesh) return onMesh.point.toArray()
   }
-  const hits = ray.intersectObjects(main.layers.filter((l) => l.points.visible).map((l) => l.points)).sort((a, b) => a.distanceToRay - b.distanceToRay || a.distance - b.distance)
+  const hits = ray.intersectObjects(main.layers.filter((l) => l.points.visible).map((l) => l.points)).filter((h) => onShownSide(h.point)).sort((a, b) => a.distanceToRay - b.distanceToRay || a.distance - b.distance)
   // Of those the ray passes near, the nearest the camera among the closest few: the surface seen, not one behind it.
   const front = hits.slice(0, 12).sort((a, b) => a.distance - b.distance)[0]
   return front ? front.point.toArray() : null
@@ -526,9 +669,9 @@ const spacingNow = () => Math.max(0.05, Math.min(...view.scans.map((s) => s.spac
 const stroke = { centres: [], radius: 0 }
 
 function brushRadius(at) {
-  // Fourteen pixels at the point's distance from the camera.
+  // The brush's size in pixels, at the point's distance from the camera.
   const d = main.camera.position.distanceTo(new THREE.Vector3(...at))
-  return (14 * 2 * d * Math.tan((main.camera.fov * Math.PI) / 360)) / Math.max(1, main.el.clientHeight)
+  return (brushSize() * 2 * d * Math.tan((main.camera.fov * Math.PI) / 360)) / Math.max(1, main.el.clientHeight)
 }
 
 function brushAt(e) {
@@ -564,10 +707,12 @@ function clearMarkers(group) {
 
 /** A click with a tool that takes a place: a piece selected, a base point, a dot added. */
 function placeClick(e) {
-  const at = pickAt(e)
+  // A click between the points of a thin place takes the nearest of them.
+  const at = pickAt(e) ?? (tool === 'mark3' ? null : pickAt(e, 8))
   // A marker for the cutting plane (K66): a click in the hole Revo Scan cut where the dot was still finds it.
   if (tool === 'mark3') return pickMarkNear(e, at)
   if (!at) return
+  if (tool === 'plane3') return planeClick(at)
   if (tool === 'piece') return choose({ kind: 'piece', point: at }, howOf(e))
   if (tool === 'item') return choose({ kind: 'item', point: at }, howOf(e))
   if (tool === 'bridge') {
@@ -638,52 +783,73 @@ function placeAxes(origin) {
   return addStep('place', line ? { flat, line, origin } : { flat, origin })
 }
 
+/**
+ * The tools' own presses, taken on the view's box before its canvas sees them (W5): only the left button, and only where
+ * the tool draws with it. Every other button, the wheel, Ctrl + drag, Shift + drag and a press on the plane's handle go
+ * on to the canvas and move the view or the handle, whatever tool is held.
+ */
 function initDrawing() {
   const c = $('#cl-draw')
-  const clicks = new Set(['piece', 'item', 'dot', 'base3', 'bridge', 'axes', 'mark3'])
+  const el = main.el
+  const drawn = () => tool !== 'orbit' && !split
+  const clicks = CLICKS
+  const on = (what, fn) => el.addEventListener(what, fn, true)
   let downAt = null
-  c.addEventListener('pointerdown', (e) => {
-    if (tool === 'orbit' || split) return
-    c.setPointerCapture(e.pointerId)
+  on('pointerdown', (e) => {
+    if (!drawn() || e.button !== 0 || !e.isPrimary || handleUnder(e)) return
     const p = ndc(e)
-    drawing.how = howOf(e)
     if (clicks.has(tool)) {
+      // A click is the tool's; moved with the button down, it turns the view as Turn does.
       downAt = [e.clientX, e.clientY]
       return
     }
-    if (tool === 'brush' || tool === 'msmooth') {
+    if (leftDoes(e, true) !== 'draw') return
+    e.stopPropagation()
+    if (tool !== 'polygon') el.setPointerCapture(e.pointerId)
+    if (!drawing.corners.length) drawing.how = howOf(e)
+    if (BRUSHES.has(tool)) {
       stroke.centres = []
       stroke.radius = 0
       drawing.start = p
       return brushAt(e)
     }
     if (tool === 'polygon') {
-      drawing.pts.push(p)
+      addCorner(e)
       return drawShape(p)
     }
     drawing.start = p
     drawing.pts = [p]
   })
-  c.addEventListener('pointermove', (e) => {
-    if (tool === 'orbit' || split || clicks.has(tool)) return
+  on('pointermove', (e) => {
+    if (!drawn() || clicks.has(tool)) return
     const p = ndc(e)
-    if (tool === 'polygon') return drawing.pts.length && drawShape(p)
+    if (tool === 'polygon') return drawing.corners.length && drawShape(p)
+    if (BRUSHES.has(tool)) drawShape(p)
     if (!drawing.start) return
-    if (tool === 'brush' || tool === 'msmooth') return brushAt(e)
+    e.stopPropagation()
+    if (BRUSHES.has(tool)) return brushAt(e)
     if (tool === 'lasso') {
       const last = drawing.pts.at(-1)
       if (Math.hypot((p[0] - last[0]) * c.width, (p[1] - last[1]) * c.height) > 6) drawing.pts.push(p)
     }
     drawShape(p)
   })
-  c.addEventListener('pointerup', (e) => {
-    if (tool === 'orbit' || split) return
+  on('pointercancel', () => {
+    downAt = null
+    if (drawing.start) dropDrawing()
+  })
+  el.addEventListener('pointerleave', () => BRUSHES.has(tool) && !drawing.start && drawShape())
+  // The view moved between two corners of a polygon: they go with the scan.
+  main.controls.addEventListener('change', () => drawing.corners.length && drawShape(drawing.cursor))
+  on('pointerup', (e) => {
+    if (!drawn() || e.button !== 0) return
     if (clicks.has(tool)) {
       if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 5) placeClick(e)
       downAt = null
       return
     }
     if (tool === 'polygon' || !drawing.start) return
+    e.stopPropagation()
     if (tool === 'brush') {
       drawing.start = null
       clearMarkers('brush')
@@ -707,17 +873,33 @@ function initDrawing() {
     if (tool === 'lasso' && pts.length >= 3) choose(screenSelection('polygon', pts), drawing.how)
     if (tool === 'line' && Math.hypot((p[0] - start[0]) * c.width, (p[1] - start[1]) * c.height) > 12) choose(lineSelection(start, p), drawing.how)
   })
-  c.addEventListener('dblclick', () => tool === 'polygon' && finishPolygon())
+  el.addEventListener('dblclick', () => tool === 'polygon' && drawing.corners.length && finishPolygon())
+}
+
+/** The places half picked for a plane, a base, the axes or a bridge let go; the tool stays. */
+function dropPicks() {
+  planePicks = []
+  basePicks = []
+  bridgePicks = []
+  axesPicks = noAxes()
+  for (const group of ['planepick', 'base', 'bridge', 'axes']) clearMarkers(group)
 }
 
 function setTool(name) {
+  // A tool of the mesh turns the strip to the mesh, one that selects points back to them.
+  if (ON_MESH.includes(name)) setTarget('mesh')
+  else if (SELECTS.includes(name)) setTarget('points')
   tool = name
   for (const b of document.querySelectorAll('[data-cl-tool]')) b.setAttribute('aria-pressed', String(b.dataset.clTool === name))
-  const drawn = name !== 'orbit' && !split
-  $('#cl-draw').classList.toggle('on', drawn)
-  main.controls.enabled = !drawn
+  main.el.classList.toggle('drawing', name !== 'orbit' && !split && !CLICKS.has(name))
+  main.el.classList.toggle('picking', CLICKS.has(name) && !split)
   drawing.pts = []
   drawing.start = null
+  drawing.corners = []
+  if (name !== 'plane3') {
+    planePicks = []
+    clearMarkers('planepick')
+  }
   if (name !== 'base3') {
     basePicks = []
     clearMarkers('base')
@@ -731,7 +913,29 @@ function setTool(name) {
     clearMarkers('bridge')
   }
   $('#cl-plane-marks').setAttribute('aria-pressed', String(name === 'mark3'))
+  // The plane's handle is out of the way while a new place for it is picked: it stands on the scan, over what is clicked.
+  if (plane) plane.gizmo.enabled = plane.gizmo.getHelper().visible = name !== 'plane3' && name !== 'mark3'
+  strip()
   drawShape()
+}
+
+/**
+ * What the tools act on (W7). The view shows it: the mesh for the mesh, the points for the points. Here is where a
+ * selection's target is decided: with 'mesh' the tools that select are put aside, until they take its triangles too (W11).
+ */
+function setTarget(what, { show = true } = {}) {
+  if (what === 'mesh' && !meshObj) what = 'points'
+  if (what === target) return
+  target = what
+  if (what === 'mesh') {
+    clearSelection()
+    if (SELECTS.includes(tool)) setTool('orbit')
+  } else if (ON_MESH.includes(tool)) setTool('orbit')
+  if (show && meshObj && $('#cl-show').value !== 'both') {
+    $('#cl-show').value = what
+    showWhat()
+  }
+  strip()
 }
 
 // ---------------------------------------------------------------- the cutting plane
@@ -752,7 +956,8 @@ function togglePlane() {
     const gizmo = new TransformControls(main.camera, main.renderer.domElement)
     gizmo.attach(mesh)
     gizmo.addEventListener('dragging-changed', (e) => {
-      main.controls.enabled = !e.value && tool === 'orbit'
+      main.controls.enabled = !e.value
+      if (!e.value) shownChanged()
       // Moved by hand: no longer through the markers picked (K66).
       if (e.value && plane?.through) {
         plane.through = null
@@ -766,15 +971,16 @@ function togglePlane() {
     loadFilePlanes()
   }
   $('#cl-plane').setAttribute('aria-pressed', String(Boolean(plane)))
-  $('#cl-plane-acts').hidden = !plane
+  $('#cl-plane-box').hidden = !plane
   if (!plane) {
     marks3.picks = []
     $('#cl-plane-pick').hidden = true
     clearMarkers('plane3')
     stopPlaneEditing()
-    if (tool === 'mark3') setTool('orbit')
+    if (tool === 'mark3' || tool === 'plane3') setTool('orbit')
   }
   clip()
+  shownChanged()
 }
 
 /** The plane set where it goes: its middle at point, its arrow (the side kept) along arrow. */
@@ -782,9 +988,55 @@ function setPlane(point, arrow) {
   plane.mesh.position.set(...point)
   plane.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...arrow).normalize())
   clip()
+  shownChanged()
 }
 
-/** What the plane cuts away, as a step's selection: the side away from its arrow, through the markers where it is. */
+/** A direction across a plane, turned to the side more of the scan is on: the side its arrow keeps. */
+function towardsMore({ point, normal }) {
+  let above = 0
+  let below = 0
+  for (let i = 0; i < (sample?.count ?? 0); i += 7) {
+    const s = (sample.positions[3 * i] - point[0]) * normal[0] + (sample.positions[3 * i + 1] - point[1]) * normal[1] + (sample.positions[3 * i + 2] - point[2]) * normal[2]
+    if (s > 0) above++
+    else below++
+  }
+  return above >= below ? normal : normal.map((v) => -v)
+}
+
+/** The plane no longer set by markers: their picks and list put away. */
+function dropPlaneMarks() {
+  marks3.picks = []
+  if (plane) plane.through = null
+  $('#cl-plane-pick').hidden = true
+  clearMarkers('plane3')
+}
+
+/** Three places clicked on the scan, and the plane through them (W9). */
+function planeClick(at) {
+  planePicks.push(at)
+  marker(at, spacingNow() * 4, 0x2f81f7, 'planepick')
+  if (planePicks.length < 3) return
+  const p = planeOfThree(planePicks)
+  planePicks = []
+  clearMarkers('planepick')
+  if (!p) return notify(t('The three places lie nearly in a line: click three spread as a triangle.'), { bad: true })
+  setTool('orbit')
+  setPlane(p.point, towardsMore(p))
+}
+
+/** The plane laid on the points selected (W9): those of them the view holds. */
+function planeToSelection() {
+  if (!sel || !selMask) return
+  const P = []
+  for (let i = 0; i < selMask.length; i++) if (selMask[i]) P.push(sample.positions[3 * i], sample.positions[3 * i + 1], sample.positions[3 * i + 2])
+  const p = fitPlane(P)
+  if (!p) return notify(t('The selection sets no plane: select a flat piece of the scan.'), { bad: true })
+  dropPlaneMarks()
+  setPlane(p.point, towardsMore(p))
+}
+
+/** What the plane cuts away, as a step's selection: the side away from its arrow, through the markers where it is, of the scans shown. */
+const behindPlane = () => within(planeSelection(), shownNow({ behindPlane: true }))
 function planeSelection() {
   const { point, normal } = planeNow()
   if (!plane.through) return { kind: 'plane', point, normal: normal.map((v) => -v) }
@@ -878,14 +1130,7 @@ function toggleMark(centre) {
     return showPlaneMarks(planeRefused(r))
   }
   if (!plane) togglePlane()
-  let above = 0
-  let below = 0
-  for (let i = 0; i < (sample?.count ?? 0); i += 7) {
-    const s = (sample.positions[3 * i] - r.point[0]) * r.normal[0] + (sample.positions[3 * i + 1] - r.point[1]) * r.normal[1] + (sample.positions[3 * i + 2] - r.point[2]) * r.normal[2]
-    if (s > 0) above++
-    else below++
-  }
-  setPlane(r.point, above >= below ? r.normal : r.normal.map((v) => -v))
+  setPlane(r.point, towardsMore(r))
   plane.through = r.through
   showPlaneMarks()
 }
@@ -931,10 +1176,7 @@ function planeFromFile() {
   const p = list[at]
   filePlanes.next++
   if (tool === 'mark3') setTool('orbit')
-  marks3.picks = []
-  plane.through = null
-  $('#cl-plane-pick').hidden = true
-  clearMarkers('plane3')
+  dropPlaneMarks()
   setPlane(p.point, p.normal)
   notify(
     list.length > 1
@@ -976,14 +1218,20 @@ function planeNow() {
   return { point: plane.mesh.position.toArray(), normal: n.toArray() }
 }
 
+/** What is behind the plane hidden, or not: the points, the mesh however it is coloured, the scans as read. */
 function clip() {
-  if (!main.material) return
-  if (plane && $('#cl-cut').checked) {
+  const cuts = Boolean(plane && $('#cl-cut').checked)
+  if (cuts) {
     const { point, normal } = planeNow()
     plane.cut.setFromNormalAndCoplanarPoint(new THREE.Vector3(...normal), new THREE.Vector3(...point))
-    main.material.clippingPlanes = [plane.cut]
-  } else main.material.clippingPlanes = []
-  main.material.needsUpdate = true
+  }
+  for (const m of [main.material, beforeLayer?.material, ...Object.values(meshLooks ?? {})]) {
+    if (!m) continue
+    // The plane itself is moved in place; a material is made again only as the cut comes or goes.
+    if (Boolean(m.clippingPlanes?.length) === cuts && (!cuts || m.clippingPlanes[0] === plane.cut)) continue
+    m.clippingPlanes = cuts ? [plane.cut] : []
+    m.needsUpdate = true
+  }
 }
 
 // ---------------------------------------------------------------- two panes
@@ -993,6 +1241,9 @@ function toggleSplit() {
   $('#cl-split').setAttribute('aria-pressed', String(split))
   $('#cl-view-b').hidden = !split
   $('#cl-pairs').hidden = !split
+  // The plane and the cube are the one view's: put aside while there are two.
+  if (split && plane) togglePlane()
+  $('#cl-cube').hidden = split
   if (split && !other.renderer) {
     makePane(other, $('#cl-view-b'))
     other.renderer.domElement.addEventListener('pointerdown', (e) => pickStart(other, e))
@@ -1294,7 +1545,11 @@ function startMove(k) {
   main.scene.add(gizmo.getHelper())
   moving = { k, s, pivot, gizmo, layer }
   setTool('orbit')
+  // Its numbers and its Keep are in the Align stage.
+  if (stageNow() !== 'align') showStage('align')
   $('#cl-move').hidden = false
+  // Keep and Cancel in sight: they are under the scans' list.
+  $('#cl-move').scrollIntoView({ block: 'nearest' })
   $('#cl-move-name').textContent = s.name
 }
 
@@ -1560,8 +1815,12 @@ function showSteps() {
         })
         .join('')
     : `<li class="dim small">${esc(t('No steps yet: select what is not the part, then Delete.'))}</li>`
-  $('#cl-undo').disabled = !view.canUndo
-  $('#cl-redo').disabled = !view.canRedo
+  for (const id of ['#cl-undo', '#cl-strip-undo']) $(id).disabled = !view.canUndo
+  for (const id of ['#cl-redo', '#cl-strip-redo']) $(id).disabled = !view.canRedo
+  // Simple's one button (W13): Tidy it up until something is tidied, then on to the mesh.
+  const tidied = view.steps.some((s) => s.enabled)
+  $('#cl-to-mesh').hidden = !tidied
+  leads()
   $('#cl-lists').innerHTML = view.saved.map((s) => `<option>${esc(s.name)}</option>`).join('')
   $('#cl-use-list').disabled = !view.saved.length
   const out = job.outputs?.find?.((f) => /_clean\.ply$/i.test(f))
@@ -1572,7 +1831,29 @@ function showSteps() {
   if (out) $('#cl-report').href = `/api/jobs/${job.id}/clean/report`
 }
 
+/** The main button of each stage in Simple; in Engineer the stage's own work is, as ever. */
+function leads() {
+  const simple = document.body.dataset.level !== 'engineer'
+  const tidied = Boolean(view?.steps.some((s) => s.enabled))
+  $('#cl-to-mesh').classList.toggle('primary', simple && tidied)
+  $('#cl-tidy').classList.toggle('primary', !simple || !tidied)
+  $('#cl-align-auto').classList.toggle('primary', simple)
+  $('#cl-to-files').classList.add('primary')
+}
+
+/** A scan switched on or off, in the list or under Show. */
+function showScan(k, on) {
+  const s = view.scans.find((x) => x.k === k)
+  if (!s) return
+  s.visible = on
+  for (const c of document.querySelectorAll(`[data-scan="${k}"], [data-show-scan="${k}"]`)) c.checked = on
+  paint()
+  shownChanged()
+  api(`/api/jobs/${job.id}/clean/scans/${k}`, { method: 'PATCH', body: JSON.stringify({ visible: on }) }).catch(fail)
+}
+
 function showScans() {
+  $('#cl-show-scans').innerHTML = view.scans.map((s) => `<label class="check"><input type="checkbox" data-show-scan="${s.k}" ${s.visible !== false ? 'checked' : ''}> <span>${esc(s.name)}</span></label>`).join('')
   $('#cl-scans').innerHTML = view.scans
     .map((s) => {
       const c = PALETTE[s.k % PALETTE.length].map((v) => Math.round(v * 255)).join(',')
@@ -1598,6 +1879,7 @@ async function changed(promise) {
     showSteps()
     showMeshPanel()
     clearSelection()
+    if (!view.mesh.current && meshObj) await loadMesh()
     // The scans placed otherwise: their before-and-after layer is of where they stood.
     if (JSON.stringify(view.scans.map((x) => x.pose)) !== JSON.stringify(JSON.parse(before)[2])) dropBefore()
     if (JSON.stringify([view.steps, view.current?.count, view.scans.map((x) => x.pose)]) !== before) await loadPoints(sampleBox)
@@ -2070,6 +2352,7 @@ function showMeshPanel() {
   toneView(m.brightness, m.contrast)
   $('#cl-mesh-make').textContent = c ? t('Make the mesh again') : t('Make the mesh')
   $('#cl-mesh-make').classList.toggle('primary', !c || m.stale)
+  $('#cl-to-files').hidden = !c || m.stale
   $('#cl-mesh-note').hidden = !c && !m.stale
   $('#cl-mesh-note').textContent = !c
     ? ''
@@ -2079,6 +2362,8 @@ function showMeshPanel() {
   // points have changed since it was made.
   const stl = c?.files?.find((f) => /\.stl$/i.test(f))
   $('#cl-mesh-done').hidden = !stl
+  $('#cl-files-lead').hidden = !stl
+  $('#cl-files-none').hidden = Boolean(stl)
   if (stl) $('#cl-mesh-get').href = `/api/jobs/${job.id}/out/${encodeURIComponent(stl)}?download`
   $('#cl-mesh-get').classList.toggle('primary', !m.stale)
   $('#cl-model').disabled = Boolean(m.stale)
@@ -2207,7 +2492,10 @@ async function loadMesh() {
     meshObj = null
     meshShown = null
     $('#cl-look-row').hidden = true
+    setTarget('points')
     showHoleRings()
+    showWhat()
+    strip()
     return
   }
   if (meshShown === key) return showWhat()
@@ -2255,8 +2543,17 @@ async function loadMesh() {
   main.scene.add(meshObj)
   meshShown = key
   showHoleRings()
+  clip()
   if (!view.mesh.stale) $('#cl-show').value = 'mesh'
   showWhat()
+  targetShown()
+  strip()
+}
+
+/** The strip turned to what is shown: the mesh alone, or the points alone; with both it stays. */
+function targetShown() {
+  const what = $('#cl-show').value
+  if (meshObj && what !== 'both') setTarget(what, { show: false })
 }
 
 // ---------------------------------------------------------------- before and after (CLEANUP.md K23)
@@ -2274,6 +2571,7 @@ async function compare() {
       g.setAttribute('position', new THREE.BufferAttribute(got.positions.slice(0, got.count * 3), 3))
       beforeLayer = new THREE.Points(g, new THREE.PointsMaterial({ size: 2, sizeAttenuation: false, color: 0x9aa3ad, transparent: true, opacity: 0.35, depthWrite: false }))
       main.scene.add(beforeLayer)
+      clip()
     } catch (err) {
       $('#cl-compare').value = 'after'
       return fail(err)
@@ -2303,8 +2601,15 @@ function showWhat() {
   // Before alone: the scans as read, nothing of what the steps left.
   const onlyBefore = $('#cl-compare').value === 'before' && beforeLayer
   if (meshObj) meshObj.visible = what !== 'points' && !onlyBefore
-  if (holeRings) holeRings.visible = Boolean(meshObj?.visible)
+  showMarks()
   for (const l of main.layers) l.points.visible = !onlyBefore && what !== 'mesh' && view.scans.find((s) => s.k === l.k)?.visible !== false
+}
+
+/** The marks on the scan, shown or not (W12): the dots found, the places in doubt, the holes' rings. */
+function showMarks() {
+  const on = $('#cl-show-marks').checked
+  if (holeRings) holeRings.visible = on && Boolean(meshObj?.visible)
+  for (const m of main.marks.children) if (['dots', 'unsure'].includes(m.userData.group)) m.visible = on
 }
 
 // Holes by kind (CLEANUP.md K16): their colours on the view and in the list, and their words.
@@ -2331,8 +2636,8 @@ function showHoleRings() {
     ring.renderOrder = 10
     holeRings.add(ring)
   }
-  holeRings.visible = meshObj.visible
   main.scene.add(holeRings)
+  showMarks()
 }
 
 const meshPost = (body) => changed(post('mesh', body))
@@ -2411,7 +2716,10 @@ function initMesh() {
     }
   }
   $('#cl-mesh-repair').onclick = () => addMeshStep('repair', { patch: 'tangent' })
-  $('#cl-show').onchange = showWhat
+  $('#cl-show').onchange = () => {
+    showWhat()
+    targetShown()
+  }
   $('#cl-mesh-look').onchange = lookMesh
   $('#cl-compare').onchange = compare
   $('#cl-mesh-holes').onclick = (e) => {
@@ -2486,37 +2794,103 @@ let ready = false
 function init() {
   if (ready) return
   ready = true
+  decorate($('#d-clean'))
+  initStages()
   makePane(main, $('#cl-view'))
   initDrawing()
+  // The view's cube (W12), standing in for the standard views the page had none of.
+  cube = cubeFor($('#cl-cube'), { camera: main.camera, controls: main.controls, fit: () => fit(main, view.current.bounds) })
   main.renderer.domElement.addEventListener('pointerdown', (e) => pickStart(main, e))
   main.renderer.domElement.addEventListener('pointerup', (e) => pickEnd(main, e))
   main.renderer.domElement.addEventListener('pointermove', (e) => pickMove(main, e))
   main.controls.addEventListener('end', maybeDetail)
   requestAnimationFrame(frame)
-  for (const b of document.querySelectorAll('[data-cl-tool]')) b.onclick = () => setTool(b.dataset.clTool)
+  for (const b of document.querySelectorAll('[data-cl-tool]')) b.onclick = () => takeUp(b.dataset.clTool)
+  for (const b of document.querySelectorAll('[data-cl-target]')) b.onclick = () => setTarget(b.dataset.clTarget)
+  // The person's own level (W14): an engineer's tool in hand is put away as Simple folds it, with its Through.
+  new MutationObserver(() => {
+    if (!view) return
+    if (document.body.dataset.level !== 'engineer') {
+      if (tool !== 'orbit' && tool !== 'mark3' && !toolButton(tool)) setTool('orbit')
+      $('#cl-through').setAttribute('aria-pressed', 'false')
+    }
+    leads()
+  }).observe(document.body, { attributes: true, attributeFilter: ['data-level'] })
+  $('#cl-through').onclick = () => $('#cl-through').setAttribute('aria-pressed', String(!through()))
+  setBrushSize(brushSize())
+  $('#cl-brush-size').oninput = (e) => {
+    setBrushSize(Number(e.target.value))
+    // Its circle in the middle of the view while the slider is moved.
+    drawShape([0, 0])
+  }
+  $('#cl-brush-size').onchange = () => drawShape()
+  $('#cl-show-marks').onchange = showMarks
+  $('#cl-show-scans').onchange = (e) => e.target.dataset.showScan !== undefined && showScan(Number(e.target.dataset.showScan), e.target.checked)
+  // The plane's box stops short of the strip and what is over it, however many rows they take.
+  new ResizeObserver(() => $('.clean-views').style.setProperty('--clean-foot', `${$('.clean-foot').offsetHeight}px`)).observe($('.clean-foot'))
+  // Show's list closes at a press anywhere else, as a menu does.
+  document.addEventListener('pointerdown', (e) => {
+    if ($('#cl-shows').open && !e.target.closest?.('#cl-shows')) $('#cl-shows').open = false
+  })
   $('#cl-colour').onchange = () => {
     colourBy = $('#cl-colour').value
     paint()
   }
-  $('#cl-delete').onclick = () => sel && addStep('delete', { selection: sel })
-  $('#cl-keep').onclick = () => sel && addStep('keep', { selection: sel })
-  $('#cl-invert').onclick = () => sel && ((sel = { ...sel, invert: !sel.invert }), preview())
+  $('#cl-delete').onclick = () => sel && addStep('delete', { selection: selNow() })
+  // What is not shown is neither selected nor let go: kept with the selection.
+  $('#cl-keep').onclick = () => {
+    if (!sel) return
+    const shown = shownNow()
+    addStep('keep', { selection: shown ? { kind: 'many', op: 'or', parts: [selNow(), others({ kind: 'all', shown })] } : sel })
+  }
+  // The rest of what is shown. Inverted twice, it is the selection it was.
+  $('#cl-invert').onclick = () => {
+    if (!sel) return
+    const whole = sel.kind === 'many' && sel.invert && !sel.shown && sel.parts.length === 1
+    sel = whole ? sel.parts[0] : others(sel)
+    preview()
+  }
   $('#cl-clear').onclick = clearSelection
   $('#cl-plane').onclick = togglePlane
-  $('#cl-cut').onchange = clip
+  $('#cl-plane-off').onclick = () => plane && togglePlane()
+  $('#cl-plane-fit').onclick = planeToSelection
+  for (const b of document.querySelectorAll('[data-plane-axis]'))
+    b.onclick = () => {
+      if (!plane) return
+      if (tool === 'mark3' || tool === 'plane3') setTool('orbit')
+      dropPlaneMarks()
+      const normal = [0, 0, 0]
+      normal[Number(b.dataset.planeAxis)] = 1
+      const point = plane.mesh.position.toArray()
+      setPlane(point, towardsMore({ point, normal }))
+    }
+  // Selected, and shown again to be looked at: what is hidden cannot be seen lit.
+  $('#cl-plane-select').onclick = () => {
+    if (!plane) return
+    const next = behindPlane()
+    $('#cl-cut').checked = false
+    clip()
+    choose(next, 'add', next.shown ?? null)
+  }
+  $('#cl-cut').onchange = () => {
+    clip()
+    shownChanged()
+  }
   $('#cl-plane-turn').onclick = () => plane && plane.gizmo.setMode(plane.gizmo.mode === 'rotate' ? 'translate' : 'rotate')
   $('#cl-plane-flip').onclick = () => {
     if (!plane) return
     plane.mesh.rotateX(Math.PI)
     clip()
+    shownChanged()
   }
   // What the plane hides goes: the side away from its arrow; or the plane step being changed, changed (K66).
   $('#cl-plane-del').onclick = () => {
     if (!plane) return
-    const selection = planeSelection()
     const id = planeEditing
-    if (!id) return addStep('delete', { selection })
+    if (!id) return addStep('delete', { selection: behindPlane() })
+    // A step changed is of the scans it was of.
     const had = view.steps.find((x) => x.id === id)?.params ?? {}
+    const selection = within(planeSelection(), had.selection?.shown)
     stopPlaneEditing()
     changed(api(`/api/jobs/${job.id}/clean/steps/${id}`, { method: 'PATCH', body: JSON.stringify({ params: { ...had, selection } }) }))
   }
@@ -2530,6 +2904,8 @@ function init() {
     if (d) toggleMark(d.centre)
   }
   $('#cl-split').onclick = toggleSplit
+  // Side by side is an engineer's button; three points are picked in Simple too, and left here.
+  $('#cl-pairs-close').onclick = () => split && toggleSplit()
   initMesh()
   // Phase 1: the operations, finding, one click.
   showFields($('#cl-op').value)
@@ -2545,7 +2921,7 @@ function init() {
     if ('onlySel' in params) {
       const had = id ? view.steps.find((x) => x.id === id)?.params?.selection : null
       if (params.onlySel && !sel && !had) return notify(t('Select where to smooth first.'), { bad: true })
-      if (params.onlySel) params.selection = sel ?? had
+      if (params.onlySel) params.selection = selNow() ?? had
       delete params.onlySel
     }
     stopEditing()
@@ -2596,6 +2972,8 @@ function init() {
   $('#cl-pairs-clear').onclick = clearPairs
   $('#cl-undo').onclick = () => changed(post('undo'))
   $('#cl-redo').onclick = () => changed(post('redo'))
+  $('#cl-strip-undo').onclick = () => $('#cl-undo').click()
+  $('#cl-strip-redo').onclick = () => $('#cl-redo').click()
   $('#cl-keep-list').onclick = () => changed(post('lists', { name: $('#cl-list-name').value }))
   $('#cl-use-list').onclick = () => $('#cl-lists').value && changed(post(`lists/${encodeURIComponent($('#cl-lists').value)}`))
   $('#cl-whole').onclick = () => {
@@ -2683,12 +3061,7 @@ function init() {
       if (moving?.k === k) stopMove()
       return changed(api(`/api/jobs/${job.id}/clean/scans/${k}`, { method: 'PATCH', body: JSON.stringify({ locked: e.target.checked }) }))
     }
-    const k = Number(e.target.dataset.scan)
-    const s = view.scans.find((x) => x.k === k)
-    if (!s) return
-    s.visible = e.target.checked
-    paint()
-    api(`/api/jobs/${job.id}/clean/scans/${k}`, { method: 'PATCH', body: JSON.stringify({ visible: s.visible }) }).catch(fail)
+    if (e.target.dataset.scan !== undefined) showScan(Number(e.target.dataset.scan), e.target.checked)
   }
   $('#cl-steps').onclick = (e) => {
     const li = e.target.closest('[data-step]')
@@ -2706,9 +3079,12 @@ function init() {
   }
   // Revo Scan's keys, where they mean the same here.
   document.addEventListener('keydown', (e) => {
-    if (!job || $('#d-clean').hidden || e.target.closest?.('input, select, textarea, [contenteditable]')) return
+    if (!job || !view?.ready || e.defaultPrevented || $('#d-clean').hidden || $('#cl-main').hidden || document.querySelector('dialog[open]')) return
+    // A field's keys are its own; a tick box or a slider has none of these. The parts' list has Delete for a part.
+    if (e.target.closest?.('input:not([type="checkbox"], [type="range"]), select, textarea, [contenteditable]')) return
     const k = e.key.toLowerCase()
     const ctrl = e.ctrlKey || e.metaKey
+    if (e.target.closest?.('.side') && (k === 'delete' || k === 'backspace' || (ctrl && k === 'a'))) return
     // A scan moved by hand (K28): the arrows along x and y, Page Up and Down along z; Shift ten times, Alt a tenth.
     if (moving && !ctrl) {
       const step = e.shiftKey ? 10 : e.altKey ? 0.1 : 1
@@ -2730,35 +3106,55 @@ function init() {
       }
     }
     let done = true
-    if (ctrl && e.shiftKey && k === 'i') $('#cl-invert').click()
-    else if (ctrl && e.shiftKey && k === 't') $('#cl-through').click()
-    else if (ctrl && k === 'a') choose({ kind: 'all' }, 'replace')
-    else if (ctrl && k === 'z') !$('#cl-undo').disabled && $('#cl-undo').click()
-    else if (ctrl && k === 'y') !$('#cl-redo').disabled && $('#cl-redo').click()
+    // A key does what its button would, and only where there is one to press (W14).
+    const press = (b) => {
+      if (offered(b)) b.click()
+    }
+    // [ and ] first: on many keyboards they are typed with AltGr, which is Ctrl + Alt.
+    if (k === '[' || k === ']') {
+      if (BRUSHES.has(tool)) {
+        stepBrush(k === ']')
+        drawShape(drawing.cursor)
+      } else done = false
+    } else if (e.altKey) done = false
+    else if (ctrl && e.shiftKey && k === 'i') press($('#cl-invert'))
+    else if (ctrl && e.shiftKey && k === 't') press($('#cl-through'))
+    else if (ctrl && e.shiftKey) done = false
+    else if (ctrl && k === 'a') !split && choose({ kind: 'all' }, 'replace')
+    else if (ctrl && k === 'z') press($('#cl-undo'))
+    else if (ctrl && k === 'y') press($('#cl-redo'))
+    else if (ctrl && k === 'd') press($('#cl-whole'))
     else if (ctrl) done = false
-    else if (k === 'v') setTool('orbit')
-    else if (k === 'm') setTool('rect')
-    else if (k === 'u') setTool('lasso')
-    else if (k === 'l') setTool('polygon')
-    else if (k === 'b') setTool('brush')
-    else if (k === 'p') setTool('piece')
-    else if (k === 'i') setTool('item')
-    else if (k === 'k') setTool('line')
-    else if (k === 'c') togglePlane()
-    else if (k === 'enter' && tool === 'polygon') finishPolygon()
+    else if (TOOL_KEYS[k]) press(toolButton(TOOL_KEYS[k]))
+    else if (k === 'k') press($('#cl-plane'))
+    else if (k === 'enter' && tool === 'polygon' && drawing.corners.length) finishPolygon()
     else if (k === 'enter' && tool === 'axes' && axesPicks.flat && axesPicks.line === undefined && !axesPicks.from) {
       axesPicks.line = null
       notify(t('The line is picked: now click the point to be the origin.'))
     }
     else if (k === 'escape') {
-      if (drawing.pts.length) {
-        drawing.pts = []
-        drawShape()
-      } else clearSelection()
-    } else if ((k === 'delete' || k === 'backspace') && sel) $('#cl-delete').click()
+      // One thing at a time: a shape half drawn, places half picked, then the selection.
+      if ($('#cl-shows').open) $('#cl-shows').open = false
+      else if (split) toggleSplit()
+      else if (halfDrawn()) dropDrawing()
+      else if (planePicks.length || basePicks.length || bridgePicks.length || axesPicks.flat) dropPicks()
+      else clearSelection()
+    } else if ((k === 'delete' || k === 'backspace') && sel) press($('#cl-delete'))
     else done = false
     if (done) e.preventDefault()
   })
+}
+
+/** Revo Scan's keys for its tools, and this app's own N and I. */
+const TOOL_KEYS = { v: 'orbit', m: 'rect', l: 'polygon', u: 'lasso', b: 'piece', c: 'line', s: 'msmooth', n: 'brush', i: 'item' }
+
+/** A tool taken up by its button: pressed again, one that picks places starts again; a plane is there to set by three clicks. */
+function takeUp(name) {
+  if (name === 'plane3') {
+    if (tool === 'plane3') return setTool('orbit')
+    dropPlaneMarks()
+  }
+  setTool(name)
 }
 
 /** The workspace shown for a cleanup job (and the part's own view hidden), or put away for any other. */
@@ -2766,12 +3162,16 @@ export async function showClean(j) {
   const box = $('#d-clean')
   const isClean = j?.purpose === 'clean'
   box.hidden = !isClean
+  // The page laid out for it (style.css): the view the window's height.
+  document.body.classList.toggle('cleaning', isClean && !['queued', 'running'].includes(j.status))
   if (!isClean) {
     job = null
     return
   }
-  const fresh = job?.id !== j.id || job?.finished !== j.finished
+  const another = job?.id !== j.id
+  const fresh = another || job?.finished !== j.finished
   job = j
+  for (const p of [main, other]) p.mouse?.setStyle(styleName(state?.settings?.ui?.mouseStyle))
   const busy = ['queued', 'running'].includes(j.status)
   // While its run is under way, the run's own list of stages (above) says how far it is.
   $('#cl-busy').hidden = true
@@ -2779,6 +3179,7 @@ export async function showClean(j) {
   if (busy || !fresh) return
   init()
   try {
+    const hadMesh = !another && Boolean(view?.mesh?.current)
     view = await api(`/api/jobs/${j.id}/clean`)
     if (job?.id !== j.id) return
     if (!view.ready) {
@@ -2790,6 +3191,11 @@ export async function showClean(j) {
     sel = null
     proposal = null
     gaps = null
+    if (plane && another) togglePlane()
+    marks3.list = null
+    if (tool !== 'orbit') setTool('orbit')
+    if (another) newWork()
+    if (another || Boolean(view.mesh?.current) !== hadMesh) followWork({ scans: view.scans.length, steps: view.steps.length, mesh: Boolean(view.mesh?.current) })
     $('#cl-ai-out').innerHTML = ''
     dropBefore()
     $('#cl-tidy-note').hidden = true

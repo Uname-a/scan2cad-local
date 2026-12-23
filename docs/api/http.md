@@ -403,6 +403,13 @@ one before it changes:
 
 Any of them may carry `invert: true`.
 
+Any of them may carry `shown` too, what of the points was in sight when it was
+made: `{ scans?, plane? }`, the numbers of the scans shown and `{ point,
+normal }`, the plane whose normal points to the side shown. Only those points
+are selected, after `invert` is counted, and with `through: false` a point not
+shown covers none behind it. It is kept with the step, so the step selects the
+same when it is played again.
+
 ### `GET /api/jobs/{id}/clean`
 
 The cleanup as it stands: `{ scans, steps, current, saved, canUndo, canRedo, ops, ready }`.

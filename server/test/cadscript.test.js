@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The part's feature tree as FreeCAD and Fusion scripts (cadscript.js), from
 // the bench's chamfered block as the built-in route left it (fixtures/
 // block-tree.json: three slabs joined, two chamfers, four level parameters).

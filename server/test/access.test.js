@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The window for everyone (PLAN UX-10), as far as its files tell: the colours text is written in are read easily on what
 // they are written on, in both themes; every dialog has a name; no id is used twice.
 import { test } from 'node:test'

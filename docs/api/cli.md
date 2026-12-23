@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # The command line: scan2cad
 
 `scan2cad` turns scans into parts from a terminal or a script: one scan, a

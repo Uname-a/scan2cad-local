@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A broken part: the AI model finds the break and rebuilds the part whole
 // across it — or, as a replacement piece, also makes the missing piece alone,
 // cut at the break and set back from it by a fit clearance, to print and fit

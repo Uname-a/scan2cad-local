@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Security
 
 Scan2CAD Local runs on your computer: a service on 127.0.0.1, the Banana Scan

@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Scan2CAD Local: what ScanRuler 0.15.0 brings, the plan
 
 Written 12 December 2026. Banana Scan took in ScanRuler 0.11.3 to 0.15.0 (its

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // /api/state answers at once while the engine is busy (AUDIT O7): the engine's
 // status is the one last known, asked again in the background at most every
 // 2 s; it is waited for only when none is known — first, and after the engine

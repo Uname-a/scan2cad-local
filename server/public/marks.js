@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Brushing away what is not the part: which of the scan's points are marked.
 // Plain arithmetic on the points, without a browser or three.js, so it can be
 // checked on its own and the service can read what the page sends

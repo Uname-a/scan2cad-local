@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The angle check (AUDIT Q2): each plane and axis of the part against the
 // scan under it, read from the part-side deviation readings, and the pairs
 // meant parallel, square, 45° or coaxial, at ±0.5°.

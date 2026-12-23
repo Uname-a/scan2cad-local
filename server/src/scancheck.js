@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Scan check warnings, before anything is modelled: what in the scan itself
 // would lead the model wrong.
 // - Two skins facing the same way: two passes not aligned to each other, or

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A scanner's camera read live (CAPTURE.md Y108): the camera reader
 // (native/camera-reader, s2c-camera) run with what the brand's add-on says
 // (brands/<id>/camera.js), and what each frame's first bytes say turned into

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A cleanup's files (CLEANUP.md K22, K62): the cloud as PLY (clean.js), XYZ,
 // ASC, PTS, PCD, E57, OBJ or LAS; the mesh as STL or 3MF (the engine writes
 // those) or OBJ, PLY, GLB, glTF and FBX, made here from its STL with its

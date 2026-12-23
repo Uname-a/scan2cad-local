@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The AI model's help with a cleanup (CLEANUP.md phase 4), with a model that
 // answers from a script: the pictures it is shown, its labels set beside the
 // rules' (agreed and sure applied, differences asked), words made into checked

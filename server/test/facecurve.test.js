@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Strips of one extruded outline combined into one smooth face (facecurve.js): the pieces of the sketch the faces
 // stand on, the run they make, the line, arc or curve that follows it, and the part put back where it does not build.
 import { test } from 'node:test'

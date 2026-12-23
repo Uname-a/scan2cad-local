@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A stacked part's slabs made editable (AUDIT Q5): regions picked by a point
 // inside each, extents between two levels, the levels as parameters.
 import { test } from 'node:test'

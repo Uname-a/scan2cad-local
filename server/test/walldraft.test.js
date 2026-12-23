@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Draft on a moulded part's walls (walldraft.js): the walls matched to the
 // scan's leaning patches, grouped by their lean, leaned about the level the
 // profile was cut at, wall by wall where they will not all lean together.

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Builds the camera reader (CAPTURE.md Y108) from
 // native/camera-reader/s2c-camera.cpp into native/camera-reader/build/, and
 // prints its size and SHA-256. It is apart from the graphics card helper

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+# SPDX-License-Identifier: AGPL-3.0-only
 # A weekly look at the dependencies' known vulnerabilities (AUDIT S14), and by
 # hand. Each package's full report is printed; the run fails on a high or
 # critical one in what ships: the service's production dependencies, Electron

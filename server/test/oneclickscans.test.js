@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Several scans of one part in the one click (CLEANUP.md K76): placed on one
 // another and merged with no question; a scan that cannot be placed for sure
 // left out by a step of its own and said, the self-check not counting it.

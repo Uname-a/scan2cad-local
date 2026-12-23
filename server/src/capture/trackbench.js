@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The tracking bench (CAPTURE.md Y59): a scan whose every frame's true place is
 // known (made up, or a good scan's own stored poses), spoiled on purpose in the
 // ways scanning goes wrong, then tracked, and every frame's place held against

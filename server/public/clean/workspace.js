@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The "Clean the scan" workspace (CLEANUP.md K1, K3, K4, phase 3): a cleanup job's
 // cloud in a 3D view of its own, with what the scan can be coloured by (its
 // colour, height, which scan, how far apart its points lie, how rough), a

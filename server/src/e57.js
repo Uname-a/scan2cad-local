@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // E57 point clouds (ASTM E2807), read with no dependency. The file is pages
 // (1024 bytes: 1020 of data and a CRC-32C); a header names where its XML is,
 // and the XML describes each scan (data3D): its pose, and its points as a

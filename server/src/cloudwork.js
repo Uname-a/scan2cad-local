@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The point cloud's heavy stages in a worker thread: reading it, thinning it
 // and estimating its normals (cloudToSplats), closing it round its normals
 // (closeCloud) and checking the exported STL (checkStl). Each takes 5 to 25 s

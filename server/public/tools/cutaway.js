@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The cutaway (STUDIO.md W3): the part in the 3D view cut open at a plane square
 // to X, Y or Z, moved by a slider, to look inside. Only what is seen is cut: the
 // part and its files stay whole. In Engineer under "Show", in Simple under

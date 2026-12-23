@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Updates in the app (AUDIT F1), that clients can trust (L8): apart from Electron so they can be tested
 // (server/test/updates.test.js); main.cjs hands in Electron's net.fetch and starts the installer.
 //

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The units a scan file is in. Banana Scan reads everything in millimetres
 // and scales a file on opening by the units it is told (scan_open units); a
 // 3MF says its own unit and is scaled by it whatever it is told. STL, PLY and

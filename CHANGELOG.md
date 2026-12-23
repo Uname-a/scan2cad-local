@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Changelog
 
 What changed in Scan2CAD Local, newest first. The version is in
@@ -6,6 +6,14 @@ What changed in Scan2CAD Local, newest first. The version is in
 names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
+
+- **The app is open source now: GNU AGPL-3.0-only, with commercial
+  licences.** Scan2CAD Local's own code was proprietary. It is now free
+  software under the AGPL, the licence its engine has, and the same code is
+  sold under a commercial licence to those the AGPL does not suit
+  (`COMMERCIAL.md`, beside `LICENSE` in the installed app). The installer's
+  licence page and Help → About say so. A commercial licence covers the
+  app's own code only: Banana Scan stays AGPL in every copy.
 
 - **A finished part opens on its STEP's faces, and faces can be edited.**
   The 3D view shows the part as a CAD program does: each face of the STEP

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The texture in the cleanup page's view (CLEANUP.md K63): the picture made
 // for the view (at most VIEW_SIDE a side, without the brightness and contrast,
 // which the view sets as they stand), kept beside the mesh with its UVs, and

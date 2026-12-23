@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A scan looked at before it runs (server look.js): shown as its file has it,
 // with what it is to be, the tools to mark it, and one button that keeps all
 // of it and starts the run.

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Run the service without the desktop shell: `npm start` (or node src/main.js).
 // The Banana Scan page then runs in a Chrome or Edge the service starts itself.
 // --open opens the UI in the default browser. The API needs the launch's

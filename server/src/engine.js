@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The engine: a private copy of banana-scan-mcp (its own port, token and
 // config folder, so it never meets the copy an editor or Claude may run on
 // 7317), started over stdio with the MCP SDK and serving the built app, plus

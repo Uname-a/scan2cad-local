@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // What was sent to the AI model (AUDIT F9): the job's agent/transcript.jsonl,
 // written by agent.js, read back in order for the viewer — each run's system
 // prompt and opening message, every tool answer and picture that went to the

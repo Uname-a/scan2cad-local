@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Settings → Save to a file…, Read from a file… (PLAN PRO-3): the settings
 // and presets moved to another computer, keys left out (src/settingsio.js).
 

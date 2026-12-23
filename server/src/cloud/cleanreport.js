@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A cleanup's report (CLEANUP.md K22): what was read, every step and what it
 // did, how far any point was moved, what was made up rather than scanned
 // (dots filled, holes patched, sides drawn across), and the mesh. Kept as

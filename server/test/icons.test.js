@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The app's icons (public/icons.js, STUDIO.md W1): every name the tools ask for is drawn, each drawing is plain and
 // whole, and nothing in one can run or fetch anything.
 import { test } from 'node:test'

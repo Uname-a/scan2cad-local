@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A part's file dragged out of the window (app/files.js, the system's own drag on the desktop) and let go over the
 // window again comes back as a dropped file, as any scan would: it is the part's own file, not a new scan, and is not
 // built again as a new part, paid with a cloud model (AUDIT-2026-11-30 U8). The page sees no end to the system's drag,

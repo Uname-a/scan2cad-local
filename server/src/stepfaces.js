@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The faces of a STEP file, for the 3D view: each face of the solid with its
 // own triangles, its kind and the faces it meets, and the edges between them —
 // what a CAD program shows when it opens the file, where the STL is one skin of

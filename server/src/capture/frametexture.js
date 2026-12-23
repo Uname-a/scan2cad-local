@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A texture made from the colour pictures a scanner's project keeps
 // (CLEANUP.md K63, its second part): Revo Scan's projects scanned in colour
 // keep a picture a frame, taken by a colour camera beside the depth cameras.

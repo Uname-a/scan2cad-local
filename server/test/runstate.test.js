@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The desktop shell's decisions while scans run (desktop/runstate.cjs):
 // closing asks first (AUDIT A15), the computer kept awake (R1), a crashed
 // window reloaded but not forever (R9), developer tools for clients only on request (S13).

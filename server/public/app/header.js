@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The window's head: the engine and the model, what needs attention, and the
 // first set-up; and the state read again from the service.
 

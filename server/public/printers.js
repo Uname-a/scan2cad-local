@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Printers on the person's network (ROADMAP D7; server printers.js, slicing.js):
 // Settings › Printers, where they are added, tried and removed, and the Print
 // window of a finished part: sliced by a slicer on this computer, what that

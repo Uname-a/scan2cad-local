@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Studio (STUDIO.md, W16): a finished part kept open in the engine while a
 // person runs the engine's tools on it by hand, from a window of its own
 // (studio.html). Nothing reaches the part's files until "Update the part":

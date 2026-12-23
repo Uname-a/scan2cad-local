@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Export choices (AUDIT F14): the files' naming pattern and the STL in inches.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

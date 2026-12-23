@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The watched folder (watched.js, CLEANUP.md K77): each scan that lands is cleaned with a preset, once, its files only
 // read; a file still being written waited for; what was there at start-up taken as the inbox takes it; switched off.
 // Made-up files in temporary folders only.

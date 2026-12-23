@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // GPU.md GP14: the k nearest of every point of a scanned surface: the service's CPU grid, and the same search on the
 // card by way 1 (the engine's browser page, the points fetched from the service over HTTP) and way 3 (WebGPU in Node,
 // Dawn). node scripts/gpu-cloud-bench/bench.mjs [millions,...] [ways: cpu,page,node]

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // What of a cleanup's mesh is made up rather than scanned, and the mesh files coloured by it (CLEANUP.md K48).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

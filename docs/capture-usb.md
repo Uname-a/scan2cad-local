@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # The MetroY Ultra on the cable, as it describes itself
 
 What `CAPTURE.md` item Y3 found on 3 December 2026, with the scanner on its

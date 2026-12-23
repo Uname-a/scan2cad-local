@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+# SPDX-License-Identifier: AGPL-3.0-only
 # The steps of a part, built in Fusion. One source for two users: the Scan2CAD
 # add-in beside this file, and the script Scan2CAD Local writes for each part
 # (<part>_fusion.py: server/src/cadscript.js puts what follows the line below

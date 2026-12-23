@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Updates in the app (AUDIT F1, L8)
 
 The engine is updated apart from the app, from a file: see

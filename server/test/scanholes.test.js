@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Round holes read off the scan for the built-in route: found in any
 // direction, once each, with the depth the scan shows; a hole the body
 // already has left alone; the holes kept only where the part fits better.

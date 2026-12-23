@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // GPU.md GP14: the k nearest of every point on the card, mirroring the service's Grid.knn (server/src/cloud/grid.js):
 // the same hashed cells, the same rings out to `reach`, the same stop rule, the same order within a cell. The card
 // finds which neighbours; the mean distance is worked out after, in doubles.

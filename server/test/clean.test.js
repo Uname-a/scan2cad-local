@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // "Clean the scan", phase 0 (CLEANUP.md K1, K2, K3, K5): colour and intensity
 // kept by every reader, the cleanup's cloud files, selections over every
 // point, and a cleanup job's list of steps played on a raw cloud whose truth

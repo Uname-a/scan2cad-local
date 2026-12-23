@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Standard sizes: the nearest standard to a hole or a boss, whether it was
 // snapped and why, the round features read from a body's faces, and the
 // report's table.

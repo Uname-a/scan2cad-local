@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A cleanup's heavy parts in a worker thread (as cloudwork.js does for the
 // modelling run's clouds): reading the scans, playing the steps, a selection
 // or a box over every point. On the service's own thread a 20-million-point

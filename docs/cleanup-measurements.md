@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Scan cleanup: the figures
 
 What each item of [CLEANUP.md](../CLEANUP.md) did when it was built and measured,

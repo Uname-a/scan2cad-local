@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # The MCP server: scan2cad-mcp
 
 `scan2cad-mcp` is Scan2CAD Local as an MCP server. It is for the person's own

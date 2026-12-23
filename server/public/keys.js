@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The app's keys (ROADMAP C7, PLAN PRO-1): what each does, as Help › Keyboard
 // lists them, and which a key pressed is. The 3D view's own are the chosen
 // CAD program's (navstyles.js). The desktop app's menu shows the same keys

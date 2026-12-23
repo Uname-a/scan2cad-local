@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Loose sheets of scan lying over a part's surface: a patch the scanner's
 // software meshed a little off the surface and never joined to it — the
 // toy grip of 2026-11-29 carried one, 9 mm across, 2 mm off a surface that

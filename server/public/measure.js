@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Measuring in the 3D view: the distance between two points, the angle at
 // the middle one of three, and the circle through three points on a rim (its
 // radius and diameter). Points are in the part's axes, mm. Plain maths, no

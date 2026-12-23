@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The page while a part runs: its progress on the taskbar button (AUDIT U2),
 // the pictures the model saw shown in the activity log (U13), and a stale
 // token told apart from other refusals (R11).

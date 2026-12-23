@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Types (PLAN QA-3): TypeScript reads the JSDoc the code carries and checks the
 // calls between the settings, the queue, the service and the desktop shell.
 // It warns and never fails: what it finds is listed, the files it was asked

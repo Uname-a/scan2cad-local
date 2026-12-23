@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Scans opened from outside the app — double-clicked, "Open with", dropped on
 // its icon, or named on its command line: each one a job, started at once,
 // with the files beside it that belong to it (an OBJ's MTL and textures).

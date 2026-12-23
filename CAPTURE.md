@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Scan2CAD Local: scanning in the app, the plan
 
 Written 2 December 2026, on the branch `revopoint-capture`. A plan for one

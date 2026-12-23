@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Marker dots on a cloud (CLEANUP.md K13): the tracking stickers a scan
 // picks up, found three ways and taken out, the place filled.
 // - By shape: a flat disc standing a few hundredths to tenths of a

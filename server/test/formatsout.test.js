@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Every format out (CLEANUP.md K62): glTF beside GLB, FBX, LAS, and the
 // markers as Shining's P3 and Revo Scan's .mkf. Each read back by this app's
 // readers (K61). The FBX, glTF and GLB were also opened in Blender 5.0 on

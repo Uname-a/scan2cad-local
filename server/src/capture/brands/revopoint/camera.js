@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The Revopoint scanner's depth camera, read as Revo Scan left it (CAPTURE.md
 // Y108, Y109; docs/capture-usb.md, "Byte 18, mode by mode" and "Full-field's
 // type, found"). Nothing is sent to the scanner: it keeps the last mode Revo

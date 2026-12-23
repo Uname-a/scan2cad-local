@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Hints the person places on the scan in the 3D view: a note on a feature
 // ("a Ø8 bore, through"), an area to ignore (a clamp, putty, a patch of the
 // turntable), or a plane the part is mirror-symmetric about.

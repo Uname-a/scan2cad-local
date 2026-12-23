@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The built-in route's two readings of the scan (pipeline.js profileRoute):
 // which of a section's closed regions are the part — the outlines, not the
 // holes inside them — and how far the part runs along an axis, from the end

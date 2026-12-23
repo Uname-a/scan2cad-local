@@ -424,7 +424,7 @@
   "Scan check": "スキャンチェック",
   "Scan in, STEP out": "スキャンを入れて、STEP を出す",
   "Scan points": "スキャンの点",
-  "Scan to STEP on this computer. Proprietary software, © 2026 Uname-a. All rights reserved (LICENSE).": "このコンピューターでスキャンから STEP へ。プロプライエタリソフトウェア、© 2026 Uname-a。All rights reserved（LICENSE）。",
+  "Scan to STEP on this computer. Free software under the GNU AGPL v3, © 2026 Uname-a (LICENSE). Commercial licences are available (COMMERCIAL.md).": "このコンピューターでスキャンから STEP へ。GNU AGPL v3 のフリーソフトウェア、© 2026 Uname-a（LICENSE）。商用ライセンスも用意されています（COMMERCIAL.md）。",
   "Scan2CAD Local": "Scan2CAD Local",
   "Scan2CAD Local could not start": "Scan2CAD Local を起動できませんでした",
   "Scan2CAD Local is still running": "Scan2CAD Local は実行中です",

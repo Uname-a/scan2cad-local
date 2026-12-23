@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The box Prepare the scan keeps, dragged by a dot on each of its sides
 // (viewer.js): where the dots sit, which one the pointer is over, how far along
 // a side's axis the pointer has gone, and the box with that side moved. Plain

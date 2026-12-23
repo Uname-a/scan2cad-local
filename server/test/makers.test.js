@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Which feature made each face of the finished part (makers.js), read from the engine, kept beside the part and put on
 // the STEP's faces by what each face is; what an older part's sample of faces can be relied on for; and what the page
 // lights for a feature picked in the list (public/facemesh.js lights, outline).

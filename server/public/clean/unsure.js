@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // What the one click was unsure of (CLEANUP.md K75, server/src/cloud/selfcheck.js),
 // in the reader's language: the page says it above the steps and marks each
 // place on the scan; the report lists it.

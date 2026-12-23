@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The faces of a STEP for the 3D view (stepfaces.js), written by the service and read by the page
 // (public/facemesh.js): each face with its own triangles, the faces it meets, and a colour no face beside it has.
 import { test } from 'node:test'

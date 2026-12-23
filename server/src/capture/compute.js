@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The scanning sums on the graphics card (CAPTURE.md Y55): the service's side
 // of the helper program native/capture-helper (s2c-capture), which CUDA needs
 // because neither the window nor the service can run it. Fusion (Y19) is its

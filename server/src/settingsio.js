@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Settings and presets that move (PLAN PRO-3): a shop sets one computer up,
 // saves its settings to a file and reads them on the rest. What belongs to
 // the one computer or the one person stays behind: the keys and the addresses

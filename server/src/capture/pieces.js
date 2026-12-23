@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A part scanned in pieces, taken from a scanner's program (CAPTURE.md Y14):
 // several scans become one job. To make a part, the pieces are merged before
 // it is modelled (pieces.js): each placed on the first by the markers its

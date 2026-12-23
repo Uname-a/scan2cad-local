@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // How the 3D view is moved: the mouse and the keys as in the CAD programs
 // people know, each with that program's own defaults. Plain functions of the
 // buttons and keys held, so they can be checked without a browser; viewer.js

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The cost of a part before it runs, and the month's spend against its limit
 // (AUDIT F3): past parts first, then the price times a typical part's tokens;
 // the ledger each run is added to; the monthly limit stopping a new run.

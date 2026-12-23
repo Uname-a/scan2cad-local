@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A cleanup's scans placed on one another (CLEANUP.md phase 3): what the page
 // asks — fit them by shape, by three or more pairs of points, by their marker
 // dots — worked out on the cleaned points (the table and the specks gone, not

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The fin check (fins.js): walls of the part a hair thick that the scan does not have.
 
 import { test } from 'node:test'

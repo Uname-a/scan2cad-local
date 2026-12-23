@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The app's language on the server's side (the inspection report, the AI
 // model's notes): the one chosen in Settings, else this computer's — the
 // desktop app says which (SCANLOCAL_LOCALE, Electron's app.getLocale()), else

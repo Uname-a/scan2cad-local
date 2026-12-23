@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A part modelled by the person's own AI agent (external.js): the session a job
 // holds at its modelling step — the agent's calls run on the engine, its files
 // kept to the job's folder, finish handing the part back; an agent gone quiet

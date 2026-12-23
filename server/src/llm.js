@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // One chat-with-tools interface over every provider. Messages are kept in a
 // neutral form and converted per request:
 //   { role: 'user', content: [{ type: 'text', text } | { type: 'image', mime, data }] }

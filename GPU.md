@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Scan2CAD Local: work on the graphics card, the plan
 
 Written 13 December 2026. What in the app can run on the graphics card to

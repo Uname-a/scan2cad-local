@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Live deviation (ROADMAP C3): a finished part kept open in the engine while
 // its numbers are tried, so a change shows in the 3D view as it is made — the
 // part rebuilt, its fit, its colours against the scan — with nothing kept,

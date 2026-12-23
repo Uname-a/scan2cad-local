@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A clamp joined to the part (CLEANUP.md K75, src/cloud/fixture.js): a box
 // standing on the base against the part, sharing no face with it, found by its
 // shape; taken where the scan tells it apart (its colour), else kept and said

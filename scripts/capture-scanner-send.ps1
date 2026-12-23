@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+# SPDX-License-Identifier: AGPL-3.0-only
 # CAPTURE.md Y7: send the scanner one of the commands Revo Scan itself sends, over the HID channel, in the frame
 # Revo Scan uses (docs/capture-usb.md, "What the HID messages say"). It knows ONLY the commands in $Allowed: nothing
 # else can be sent with it, and nothing is ever written to a file on the scanner. Each was agreed with the user

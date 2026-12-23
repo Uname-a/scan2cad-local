@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Settings: the window itself, its tabs, the AI models, and saving.
 
 import { $, api, desktop, detail, esc, level, setState, state } from './core.js'

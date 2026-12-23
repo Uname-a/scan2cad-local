@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A scan's frames left out or put back by hand (CAPTURE.md Y119): Revo Scan's
 // "Key Frames Edit", on top of what the frames check proposes (Y71, mend.js).
 // The frames along the scanner's path are picked in the window, in 3D or by a

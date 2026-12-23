@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A scan checked against its CAD part (ROADMAP B3), beside modelling: a STEP
 // dropped with the scan is the part as drawn. The scan is prepared as for
 // modelling, best-fitted onto the STEP (Banana Scan's deviation_align: a

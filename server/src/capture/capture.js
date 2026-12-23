@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // What every scanner add-on shares (docs/scanner-addons.md): the record a job
 // keeps of the scan it was taken from, the key a scanner is known by, and the
 // rule that a file a project names stays inside the project. Nothing here

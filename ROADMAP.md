@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Scan2CAD Local: the road after 0.10.0
 
 Written 22 November 2026, after 0.10.0. What to build next so the app makes

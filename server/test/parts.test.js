@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Several parts at once and the app's keys (ROADMAP C7): the STEPs under names of their own, the results as a CSV, what
 // the service refuses, and which key is which.
 import { after, test } from 'node:test'

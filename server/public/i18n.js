@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The app in the person's language. English is the source: a text is looked
 // up by its English words in locales/<code>.json, and shown in English where a
 // language has no entry. The page's own HTML is translated as it stands (its

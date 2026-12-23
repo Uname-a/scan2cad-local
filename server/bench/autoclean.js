@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The one click measured (CLEANUP.md K74): a scan cleaned as an unattended
 // cleanup is (runClean with a preset, nothing asked), then each of its
 // points scored kept or gone against what should have been kept: the labels

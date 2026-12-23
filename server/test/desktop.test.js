@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The desktop shell's guards, tested without Electron (desktop/origin.cjs): a link in a window stays in the app only
 // on the service's own pages and opens in the browser only when it is a web page; the app answers IPC only from the
 // service's page; and the IPC handlers take a job id and a printable file name, never a path.

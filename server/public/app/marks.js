@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Places marked on the part with the numbers of a list beside it: the angles
 // that are off, the regions the model assumed. One list at a time, by its own
 // button; the marks go with the part they belong to.

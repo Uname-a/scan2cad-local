@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Settings and presets moved to another computer (settingsio.js, PLAN PRO-3).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

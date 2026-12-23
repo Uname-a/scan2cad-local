@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Run again with another model, and two runs side by side (AUDIT F5); the
 // monthly limit stopping a new run, and a run's own limit held to what the
 // month has left (AUDIT F3).

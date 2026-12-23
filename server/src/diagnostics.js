@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A diagnostics bundle (AUDIT F8, L12): one zip a client can send for support.
 // It holds a job's record, log, agent transcript and pictures, the app's logs
 // (scan2cad.log and the one rotated before it), the versions, the hardware

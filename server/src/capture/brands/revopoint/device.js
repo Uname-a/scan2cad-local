@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The Revopoint scanner itself, over its control channel (CAPTURE.md Y88;
 // docs/capture-usb.md): its temperature, read once a minute, and the
 // temperature it was calibrated at. The channel is reached through the helper

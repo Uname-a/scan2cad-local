@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A scan's frames mended before it is fused again (CAPTURE.md Y71, the first
 // use of the mending pass Y63 plans): every frame the scanner's program saved
 // checked against what the other frames saw, and those that do not belong

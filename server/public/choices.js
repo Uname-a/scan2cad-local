@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Choices before and around a run, kept apart from app.js:
 // - what a part costs with the AI model, about, and the month's spend against its limit (F3, server cost.js);
 // - presets in New scan, More details (F4, server presets.js);

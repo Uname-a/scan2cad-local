@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A body past its limit is refused with 413, and a sender still writing reads the 413 rather than a reset
 // connection: the rest is drained before the connection closes (readBytes, server/src/service.js).
 import { test } from 'node:test'

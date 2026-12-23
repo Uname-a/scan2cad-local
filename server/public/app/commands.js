@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The app's keys (keys.js, ROADMAP C7): the same from the desktop app's menu (scan2cadDo).
 
 import { $, detail, selected } from './core.js'

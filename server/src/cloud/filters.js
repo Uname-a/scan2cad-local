@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // What a cleanup does to the points themselves (CLEANUP.md K6, K10, K11,
 // K12): stray points taken out, doubled layers of passes that did not line
 // up taken down to one, the scatter smoothed onto the surface, the cloud

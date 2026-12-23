@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Jobs: a folder each under jobs/ (input/, out/, job.json, log.jsonl), run one
 // at a time — the engine has one page — in the order they were started. A
 // finished part's edits (pipeline.js runEdit) wait in the same queue.

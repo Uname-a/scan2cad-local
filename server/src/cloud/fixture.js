@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A clamp joined to the part (CLEANUP.md K75). A clamp, a block or a stop set
 // against the part is one piece with it wherever it touches, so the pieces'
 // rules (clusters.js) keep it as part of the part, and the item's click

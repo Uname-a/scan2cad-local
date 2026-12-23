@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A part's versions (ROADMAP C5; server versions.js): the list, newest first,
 // with a picture, how each came to be and how well it fits; back to any; any
 // two side by side, in pictures and figures.

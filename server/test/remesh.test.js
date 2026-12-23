@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Even triangles (CLEANUP.md K72): a mesh made again of triangles of one
 // size, smaller where it turns, each new vertex on the mesh as it was. A
 // made-up part stays closed and in place; an open sheet keeps its rim.

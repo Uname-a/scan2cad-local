@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The sample part for "Try it with a sample part": the bench's synthetic
 // machined plate (bench/parts.js), made as a MetroY would scan it, so a new
 // client sees a whole run before they scan anything. Made when asked (about

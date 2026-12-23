@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A sketch changed piece by piece (ROADMAP C4): its steps checked, played with
 // the features above held back, kept as the part's edit (sketchedit.js,
 // model.js), and solved step by step in the live session (live.js) — a shorter

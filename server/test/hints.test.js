@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Hints on the scan: kept in the file's coordinates, so they stay on the same
 // spot in another run's axes or units; checked as placed; told to the model;
 // the areas to ignore cut in the file's frame; the job store and the report.

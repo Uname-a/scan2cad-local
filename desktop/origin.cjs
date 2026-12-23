@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Whether a link is on one of the app's own pages: the same origin (scheme, host and port), parsed, never compared by
 // the start of the text — "http://127.0.0.1:8470@evil.example/" starts like the service and is another site.
 // Also the shell's decisions built on it, kept free of Electron so they can be tested (server/test/desktop.test.js):

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Prepare the scan (server prepare.js): a box to keep, smoothing, holes
 // to fill — set while a job waits for its axes (or on a finished part), and
 // shown at once by running to that wait again. On a scan looked at before it

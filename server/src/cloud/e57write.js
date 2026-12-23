@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A cleaned cloud written as E57 (ASTM E2807; CLEANUP.md K22), with no
 // dependency: what e57.js reads, written the other way. The file is pages of
 // 1024 bytes, 1020 of data and a CRC-32C of them (big-endian, as libE57

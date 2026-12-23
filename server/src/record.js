@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The record behind a report (CAPTURE.md Y107): an inspection report has to
 // be something that can be made again. Beside each run's reports, a plain
 // JSON file, <part>_record.json, keeps what the report stands on: the job's

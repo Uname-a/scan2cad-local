@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Two runs of a part side by side (AUDIT F5): the score, the deviation, the
 // cost and the time of each, and which is better at each, as the bench
 // compares runs of its parts (bench/table.js, which shares the money and

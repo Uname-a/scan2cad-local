@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The built-in route's details (details.js): chamfers read off the scan's
 // edges, threads on round faces, and holes that repeat in a pattern.
 import { test } from 'node:test'

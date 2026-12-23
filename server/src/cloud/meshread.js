@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Meshes read with what they carry (CLEANUP.md K61): OBJ (its vertex colours,
 // its normals, and its MTL's picture), glTF and GLB, FBX (binary and text),
 // and a textured PLY's picture. Each to { positions, triangles, normals,

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The part's mesh written closed. The engine meshes a solid face by face, and
 // where two edges run nearer each other than its chord — a seam between two
 // slabs a hundredth of a millimetre apart — a face comes out bare or drawn over

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The trial of CAPTURE.md Y19 on a real project: a Revo Scan 6 project's
 // saved frames fused by the service (server/src/capture/fuse.js) and laid over
 // Revo Scan's own fused cloud. Not shipped; nothing in the app uses it.

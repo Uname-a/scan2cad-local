@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The scanner itself (CAPTURE.md Y88, Y34): the Revopoint add-on's helper lines
 // read as temperatures and the calibration's, the link asking once a minute
 // only while Revo Scan is closed, the buttons read from a frame's header, and

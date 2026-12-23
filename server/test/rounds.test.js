@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Rounds read off the scan (ROADMAP A7, rounds.js): one radius along an edge,
 // or one that runs from end to end where the places read along it bear that
 // out; a profile's corner arcs taken out for it; and those rounds in the

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // "Clean the scan": a scan that came as a mesh kept as a mesh (CLEANUP.md
 // K24) — its own triangles, less those a step took a corner of, for STL, OBJ,
 // 3MF and PLY (ASCII and binary); refused for a point cloud, or where a step

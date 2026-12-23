@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Which feature made each face of the finished part, so a feature picked in the
 // list lights its faces in the 3D view, and a face clicked finds its feature.
 //

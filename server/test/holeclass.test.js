@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // "Clean the scan", the mesh's gaps (CLEANUP.md K15, K16, K19, K21): holes
 // told apart — a bore's end kept open, a marker's hole, a gap, a side never
 // scanned — and filled by kind; the detail level and triangle size given to

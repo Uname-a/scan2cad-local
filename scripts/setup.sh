@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+# SPDX-License-Identifier: AGPL-3.0-only
 # Set up the workspace for development or for building the installers (Linux, macOS).
 #   ./scripts/setup.sh
 set -euo pipefail

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The scan reduced to a share of T, before the alignment, and judged by what
 // the reduction measured, not by a second noise reading (AUDIT O2, O4).
 import { test } from 'node:test'

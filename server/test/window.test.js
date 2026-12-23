@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The window in a real browser (PLAN QA-1): the page as a client sees it, at the app's sizes, in both levels, with
 // no script error and nothing refused by the page's security policy. Headless Chrome or Edge, driven over its
 // DevTools pipe as the service drives the engine's page (browser.js), on made-up parts: no engine, no AI model.

@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Scan2CAD Local: audit and to-do list
 
 Audit of 17 November 2026, at commit `1e4722e` on `dev` (version 0.3.0). Four commits landed on `dev` while it was made (sections with a DXF, RAM speed on Linux and macOS, mouse styles and view keys): they are not covered, and line numbers in `server/public/viewer.js`, `FEATURES.md` and `server/src/hardware.js` may have moved.

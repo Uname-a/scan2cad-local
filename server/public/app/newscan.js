@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A new scan's window (#new-dlg): the files dropped or picked, what each is
 // taken for, and the questions asked of them. A scan dropped anywhere opens
 // it; ticked so, a drop goes straight in with the answers it has.

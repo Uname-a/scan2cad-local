@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // How sure the scan itself is (CAPTURE.md Y20). A cloud fused here from a
 // scanner's saved frames (capture/fuse.js, Y19) keeps, for each point, how
 // many frames saw it and how far their points scattered along its normal. A

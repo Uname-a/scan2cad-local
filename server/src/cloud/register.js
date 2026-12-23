@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Scans placed on one another (CLEANUP.md phase 3): the arithmetic, on clouds
 // in hand. A rough fit by shape — each scan thinned to an even few thousand
 // points, each point described by the turn of the surface round it (FPFH),

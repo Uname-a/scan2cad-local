@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A scan's frames mended (CAPTURE.md Y71): made-up laser frames of a curved
 // part, one stored placed wrongly and two of something else; the check finds
 // them, places the first again where it belongs and leaves the others out,

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // CAPTURE.md Y3: node scripts/capture-usb-parse.mjs <scanner-config.bin from capture-usb-probe.ps1> (docs/capture-usb.md). Not shipped.
 // Y3: the scanner's configuration descriptor taken apart (USB 3.2, UVC 1.x, HID): interfaces, endpoints, the video
 // control units (extension units with their GUIDs and control bitmaps), the streaming formats and frames.

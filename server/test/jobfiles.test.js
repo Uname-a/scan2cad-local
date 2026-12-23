@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A part renamed; a job deleted into the trash, brought back, and gone for
 // good after a week; a part's files in one zip, read back; the sample part.
 import { test } from 'node:test'

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The engine, for real: Banana Scan's agent server (engine/mcp) started as the service starts it, on a port of its
 // own, serving the built page and answering over MCP; then, when a Chrome or Edge is here, the page paired in a
 // headless browser and asked for its status. Skipped when engine/ is not built (the plain test job); the engine job

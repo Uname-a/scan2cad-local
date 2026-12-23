@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Scan2CAD Local as an MCP server (bin/scan2cad-mcp.mjs), against a stand-in
 // for the app's service: a scan started for an agent, its brief once prepared,
 // the agent's calls passed through (pictures too), a long one collected with

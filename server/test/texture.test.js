@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The texture carried onto a cleaned mesh (CLEANUP.md K63): read a triangle
 // at a time from each textured format, kept where a triangle is the scan's
 // own, laid on again where it is not, and written in OBJ, PLY, glTF, GLB and

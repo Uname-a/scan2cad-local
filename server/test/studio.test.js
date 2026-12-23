@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Studio's session on the server (studio.js, STUDIO.md W16): a finished part
 // kept open in a stand-in engine while its tools are called by hand — opened,
 // held against the engine's other users, its calls confined and in order, its

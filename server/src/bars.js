@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Bent round bars — a pegboard hook, a handle, a wire form — read off the
 // scan and swept (AUDIT Q5). The built-in route builds a part from profiles
 // extruded along an axis: a round bar that bends up, across and out comes

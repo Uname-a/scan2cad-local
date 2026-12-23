@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Revo Scan 6's frames file, read
 
 What `CAPTURE.md` item Y6 found on 2 December 2026, by your decision 1 of that

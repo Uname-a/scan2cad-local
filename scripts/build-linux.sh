@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+# SPDX-License-Identifier: AGPL-3.0-only
 # Build the Linux installers on Linux: dist-desktop/Scan2CAD-Local-<version>-x86_64.AppImage and the .deb
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"

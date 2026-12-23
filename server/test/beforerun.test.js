@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A scan cleaned before a CAD run models it (CLEANUP.md decision 5,
 // cloud/beforerun.js): only what is not the part taken away, a cloud kept a
 // cloud and a mesh its own triangles, and the copies the run made of the scans

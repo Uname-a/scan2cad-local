@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The app's log kept to a size (desktop/logfile.cjs, AUDIT R5): at the limit
 // scan2cad.log becomes .1, the older ones move up, and only `keep` are kept.
 import { test } from 'node:test'

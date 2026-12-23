@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Point clouds into meshes, with nothing to install. Revo Scan can export a
 // scan as points only (a PLY with no faces, or ASC/XYZ text); Banana Scan opens
 // meshes. Here: read the points (and their normals, when the file has them),

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The scanner's own calibration (CAPTURE.md Y111): a made-up rig written in the
 // layout of docs/capture-frames-file.md, read back. Two cameras turned in
 // towards each other with lenses of their own, laser lines that are known

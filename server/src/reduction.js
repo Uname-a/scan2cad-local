@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The scan reduced for modelling (AUDIT O2, O4): held to a share of the
 // tolerance the part is scored at, and judged by what the engine measured.
 //

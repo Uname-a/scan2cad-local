@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The window's level of detail, kept in the settings: Simple unless chosen,
 // Engineer kept across a restart, anything else put back to Simple. And the
 // page: every engineer's part marked so Simple can fold it.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Selections on a cloud, applied to every point it has (CLEANUP.md K3, K9).
 // The 3D view shows a sample; what is drawn on it is sent as its shape and
 // the camera it was drawn through, and made here into a mask over all the

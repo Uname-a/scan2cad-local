@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // How closely a mesh follows the cloud it was made from (CLEANUP.md K46), for
 // scans with no true shape: each of an even pick of the cloud's points to the
 // nearest triangle (the share within ±0.1 mm, the median, the 95th

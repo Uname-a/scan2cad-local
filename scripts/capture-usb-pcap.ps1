@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+# SPDX-License-Identifier: AGPL-3.0-only
 # CAPTURE.md Y7: the scanner's USB traffic with its bytes, recorded with USBPcap (installed 3 December 2026 with the
 # user's go-ahead; docs/capture-usb.md). Needs admin:
 #   .\scripts\capture-usb-pcap.ps1 -Run [-Out <folder>] [-Minutes 20] [-Snap 1100]

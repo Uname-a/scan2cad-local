@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Studio's form, without the page (STUDIO.md W21): a JSON Schema as the engine
 // publishes one made into the fields a form draws, what the form holds made
 // into the value to send, and what is wrong before it is sent. Nothing here

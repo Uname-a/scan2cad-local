@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The built-in route's finishing details, read off the scan as its rounds are:
 // the chamfers on the edges its profiles left sharp, the threads on its round
 // faces, and the holes that repeat in a pattern (a bolt circle, a row) —

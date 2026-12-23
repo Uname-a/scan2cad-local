@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The inbox: a folder watched for scans. Point Revo Scan's export at it (or
 // drop files in) and each scan becomes a job by itself. A file counts once its
 // size has held still for a few seconds — Revo Scan writes large files

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // API keys at rest: with the system's secure store only encrypted on disk,
 // plain keys from before moved over, a key the store cannot read kept locked.
 import { test } from 'node:test'

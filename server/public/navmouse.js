@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The mouse moving a three.js view as a CAD program does (navstyles.js), for
 // every 3D view the app has (viewer.js, app/markerview.js): OrbitControls does
 // the moving, but which drag turns, pans or zooms is decided here, from the

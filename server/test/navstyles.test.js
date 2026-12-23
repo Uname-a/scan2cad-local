@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The 3D view's mouse and keys as each CAD program has them by default, and
 // the choice kept in the settings (Fusion unless chosen).
 import { test } from 'node:test'

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Settings → Scanner: the calibration part to print, its scan read with the
 // caliper readings, and the calibrations kept (server calibration.js); and
 // which one the next scan is corrected by, under New scan, More details.

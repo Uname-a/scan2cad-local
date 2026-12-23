@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Scan2CAD Local
 
 Drag a 3D scan in, get a STEP part out, on your own computer.
@@ -585,11 +585,23 @@ the source of what ships.
 
 ## License
 
-Scan2CAD Local (`server/`, `desktop/`, `scripts/`) is proprietary,
-© 2026 Uname-a: see `LICENSE`.
+Scan2CAD Local (`server/`, `desktop/`, `scripts/`, `native/`) is free
+software under the **GNU AGPL-3.0-only**, © 2026 Uname-a: see
+[LICENSE](LICENSE). Free to use, change, run for others and pass on. If you
+give it to anyone, or let people use your version over a network, that
+version's complete source must be available to them under the same licence.
 
-Banana Scan, the engine in `engine/`, is a separate program and stays free
-software under the GNU AGPL v3. The app starts it as its own process and talks
+Want it inside closed-source software, or run for customers without
+publishing your changes? **Commercial licences are available**: see
+[COMMERCIAL.md](COMMERCIAL.md). They cover the app's own code, not what it
+includes from others, and a contribution is taken only with an agreement that
+keeps both licences possible. New source files carry the SPDX header as their
+first line: `// SPDX-License-Identifier: AGPL-3.0-only`.
+
+Banana Scan, the engine in `engine/`, is a separate program, also free
+software under the GNU AGPL v3, and mostly another author's work (a fork of
+ScanRuler by Stefan Hermann, CNC Kitchen): a commercial licence for the app
+cannot cover it. The app starts it as its own process and talks
 to it only through its agent server's public protocol (MCP) and the page's
 WebSocket. Every installer carries Banana Scan's complete source for the exact
 commit it was built from (`resources/engine-source.zip`,
@@ -599,4 +611,5 @@ and the generated `resources/THIRD-PARTY-NOTICES.txt` list every third-party
 component and its licence.
 
 Keep it that way: no Banana Scan code or guide text copied into the app's
-folders, and Banana Scan changes made in its own repository.
+folders, and Banana Scan changes made in its own repository. That line is
+what lets the app's own code be licensed commercially.

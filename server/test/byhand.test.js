@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Frames left out and put back by hand (CAPTURE.md Y119), on top of the
 // frames check's steps (Y71): the stretches and their changes; the check's
 // steps and the hand choice together, as fusion takes them; and through the

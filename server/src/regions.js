@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The scan's faces (ROADMAP A1), as Design X's automatic regions show them:
 // read once a run has aligned the scan, from Banana Scan's scan_segment — its
 // flat faces, and the runs of strips it finds to be one round surface. Kept

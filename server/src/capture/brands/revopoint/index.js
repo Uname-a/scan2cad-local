@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The Revopoint scanner add-on (docs/scanner-addons.md): what the core needs
 // from Revopoint and Revo Scan 6, and nothing more. Its readers are beside it:
 // project.js (the projects Revo Scan keeps) and frames.js (the frames it

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // An item selected whole by one click (CLEANUP.md K64): the part, or any
 // other thing in the scan, with nothing that only touches it. A click with the
 // piece tool takes the piece the point is in, the base taken out first

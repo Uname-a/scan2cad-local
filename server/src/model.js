@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The part's feature tree as the results page edits it: the features in
 // order with each one's key number (an extrude's depth, a fillet's radius, a
 // hole's diameter …), the sketches' dimensions, and the model's parameters —

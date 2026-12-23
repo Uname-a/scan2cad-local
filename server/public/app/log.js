@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A part's activity log, and Markdown shown as a page (the report).
 
 import { $, esc, selected } from './core.js'

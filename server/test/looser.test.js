@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The model's own looser T counts a little, and only for a part that comes out watertight (looser.js).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

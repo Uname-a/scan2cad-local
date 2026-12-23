@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A feature of the tree and its faces on the part, each found from the other
 // (Engineer). Its name picked under Features lights the faces it made in the 3D
 // view, the line round them seen through the part; a face clicked there lights

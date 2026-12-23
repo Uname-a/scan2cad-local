@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A cleanup job's clouds on disk (CLEANUP.md K1, K3): every point the scan
 // has, never thinned, with its colour, intensity, normal and the scan it came
 // from where there are such. One binary file each: "S2CC", a version, a JSON

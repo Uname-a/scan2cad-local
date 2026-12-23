@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // What the UI may ask of the desktop app: opening folders, a finished part in a slicer or a CAD program, a file dragged
 // out, and the app's updates (AUDIT F1).
 const { contextBridge, ipcRenderer } = require('electron')

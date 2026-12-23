@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Hints on the scan (server hints.js): placed with a click in the 3D
 // view, used by the next run — the AI model takes them as facts, and the
 // areas to ignore are cut out of the scan first.

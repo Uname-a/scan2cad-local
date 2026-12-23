@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Round holes read off the scan itself, for the built-in route
 // (pipeline.js profileRoute): its profiles are read on one section through
 // the middle of the part, so a hole that does not cross it — a bracket's

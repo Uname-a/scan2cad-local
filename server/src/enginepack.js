@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Engine updates without a new installer (docs/engine-updates.md): a newer Banana Scan engine, packed by
 // scripts/engine-package.mjs, installed from a file into a folder of the user's own (never the app's install folder),
 // chosen at start over the engine the installer bundled while it is the newer one, and dropped for it again when it

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A project's marker layout check shown on the part (CAPTURE.md Y66): the scan's
 // points in grey, each marker a dot coloured by how well its frames read it
 // (green well, yellow fairly, red poorly, grey too seldom in view to say), and

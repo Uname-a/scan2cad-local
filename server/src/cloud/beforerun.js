@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A scan cleaned before a CAD run models it (CLEANUP.md decision 5;
 // Settings › Pipeline, cleaning.beforeRuns, off unless chosen): the scan
 // checked as "Clean a scan" checks one, and only what is surely not the part

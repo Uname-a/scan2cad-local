@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The engine's port and its cancel (AUDIT R3, R8): the engine takes a free
 // port when its own is held, as the service does; a cancel answers at once,
 // stops the build the engine is running and lets the next call wait for it.

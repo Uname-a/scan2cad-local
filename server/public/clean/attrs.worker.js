@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // attrs.js off the page's thread: { positions, count } in, { spacing, roughness } back, handed over.
 
 import { pointAttrs } from './attrs.js'

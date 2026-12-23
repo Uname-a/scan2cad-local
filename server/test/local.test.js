@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Local models: hardware parsing, planning, GGUF facts, verified downloads,
 // finding models on disk, the recommendation, and the agent's limits.
 import { test, after } from 'node:test'

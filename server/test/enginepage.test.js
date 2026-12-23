@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The engine's page lost in the middle of a run (engine.js call, AUDIT-2026-11-30 J11): a call is sent again only to
 // the page that held the session; to a page loaded afresh, holding nothing, it is not, and nor is anything after it
 // until a scan or project is opened again. A stand-in for the engine's server: no engine, no browser.

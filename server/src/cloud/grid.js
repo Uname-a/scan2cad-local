@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Neighbours in a cloud of millions of points (CLEANUP.md phase 1): a uniform
 // grid whose occupied cells are kept in a hash table of typed arrays, the
 // points sorted cell by cell, so a search reads a few cells and nothing is

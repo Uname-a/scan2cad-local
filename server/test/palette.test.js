@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The search of commands and "Find a setting" (public/app/match.js), and which version Ctrl + Z goes back to
 // (public/app/versionbefore.js): what of STUDIO.md's phase 3 can be told without a page.
 import { test } from 'node:test'

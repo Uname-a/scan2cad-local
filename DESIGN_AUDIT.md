@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Scan2CAD Local: design audit and upgrade plan
 
 Audit of 17 November 2026, on `dev` at `343fcb3` (version 0.4.0) with the uncommitted work in the tree (pieces merge). It covers formatting and user experience only; `AUDIT.md` covers bugs, security and licensing.

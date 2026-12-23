@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The scanner add-ons: one for each brand of scanner, each off until switched
 // on in Settings › Add-ons (settings addons.<id>). Everything a brand shares
 // with the others lives in the core beside this file: the watching of its

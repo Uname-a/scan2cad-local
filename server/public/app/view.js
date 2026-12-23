@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The 3D view of the part shown (viewer.js): made on first use, filled, fitted to
 // the window; its mouse, background and pictures; and the cuts through the part.
 

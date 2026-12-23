@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary */
+/* SPDX-License-Identifier: AGPL-3.0-only */
 /* Studio's form (form.js), on style.css's tokens: fields drawn from a schema in a box about 300 px wide. */
 .sform { display: grid; gap: 6px; font-size: var(--fs-s); min-width: 0; }
 .sf-field { min-width: 0; }

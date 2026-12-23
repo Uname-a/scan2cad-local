@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The window's parts (public/app.js, app/, tools/, clean/; PLAN QA-2) hold together: a name imported that its file does not
 // export, or a file that is not there, stops the whole page, which only a browser would otherwise show.
 import { test } from 'node:test'

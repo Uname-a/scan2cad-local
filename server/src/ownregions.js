@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The plan's regions with a tolerance of their own (SCANRULER-0.15.md SR6):
 // a nut seat, a lug or a clip held at ±0.3 on a form read at ±1, or tighter
 // than the part. reverse_body_review reads the scan in each region's box at

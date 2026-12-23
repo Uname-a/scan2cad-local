@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The cube in a 3D view's corner (STUDIO.md W2): it turns as the part does, its
 // faces named; a click on one looks at the part from that side, a drag on it
 // turns the part, the house beside it is the home view. Drawn by the page

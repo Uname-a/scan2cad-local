@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The watched folder (CLEANUP.md K77): any scan that lands in a folder the
 // person names is cleaned and meshed with a cleanup preset, without a press,
 // as a scanner program's projects are by Y41's whole press.

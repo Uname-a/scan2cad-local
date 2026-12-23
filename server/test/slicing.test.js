@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Slicing a part with the slicer on this computer (src/slicing.js) and the service's calls for it: the presets put
 // together out of a made settings folder, the command line each slicer is given, what came of it, and a job sent only
 // while it is the part's own. The slicers here are pretend ones.

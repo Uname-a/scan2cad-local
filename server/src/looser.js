@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The tolerance a part is judged at. The run holds to its T (pipeline.js
 // chooseTolerance): ±0.1 mm, the ideal, unless the scan's scatter needs more.
 // With no T given, the model chooses its own as the guide says, from the part's

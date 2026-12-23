@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Local models: running an open model on this computer's GPU.
 //
 // The app carries its own runner, llama.cpp's llama-server (Vulkan on Windows

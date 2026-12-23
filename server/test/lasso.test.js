@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Selection by hand (CLEANUP.md K65): a lasso's inside looked up in a grid
 // says what the exact test says, corner by corner, for every point; and a cut
 // along a line (a polygon run far past the view) selects one side whole.

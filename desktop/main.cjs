@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Scan2CAD Local, the desktop app: the scanlocal service in the main process,
 // the Banana Scan engine page in a hidden window of its own, and the UI in
 // the main window. Everything listens on 127.0.0.1 only.
@@ -801,7 +801,7 @@ function buildMenu() {
               type: 'info',
               title: 'Scan2CAD Local',
               message: `Scan2CAD Local ${app.getVersion()}`,
-              detail: `${t('Scan to STEP on this computer. Proprietary software, © 2026 Uname-a. All rights reserved (LICENSE).')}\n\n${t(
+              detail: `${t('Scan to STEP on this computer. Free software under the GNU AGPL v3, © 2026 Uname-a (LICENSE). Commercial licences are available (COMMERCIAL.md).')}\n\n${t(
                 'It runs Banana Scan, a fork of ScanRuler by Stefan Hermann (CNC Kitchen), as a separate program. Banana Scan is free software under the GNU AGPL v3: its complete source comes with this app (resources/engine-source.zip) and is at github.com/Uname-a/banana-scan. Help → Third-party notices lists every component and its licence.',
               )}${engineInUse()}`,
             }),

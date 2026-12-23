@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The alignment's hard cases (CLEANUP.md K70), made up, their true poses known:
 // each fit placed right, refused, or placed wrong — the last never allowed.
 //

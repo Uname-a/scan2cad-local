@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The API reference (docs/api) kept true to the code: every /api/ route the
 // service answers, every tool scan2cad-mcp lists with each of its inputs, and
 // every option of scan2cad are in it, and its links and anchors resolve.

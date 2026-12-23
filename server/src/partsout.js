@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Several parts at once (ROADMAP C7, PLAN PRO-2): their STEPs into one folder
 // or one zip, each under a name of its own, and their results as a table for
 // a shop's records.

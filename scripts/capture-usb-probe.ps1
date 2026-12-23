@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+# SPDX-License-Identifier: AGPL-3.0-only
 # CAPTURE.md Y3: a Revopoint scanner's own description, read on Windows with the system's own means (docs/capture-usb.md).
 # Run with the scanner on the cable and Revo Scan closed: .\scripts\capture-usb-probe.ps1 [-Out <folder>]
 # It reads the hub's view of its port, the configuration descriptor (a standard GET_DESCRIPTOR, as Windows sends at

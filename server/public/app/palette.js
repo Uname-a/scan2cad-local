@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The search of commands (STUDIO.md W32): Ctrl + K, a field, and under it what
 // matches. What it lists is read from the page each time it opens — the tools
 // over the view, Settings' panes, the menus, the tabs — so whatever is added to

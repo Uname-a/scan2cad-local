@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The test of CAPTURE.md items Y6 and Y18 (docs/capture-frames-file.md), on a real project: each frame of a Revo
 // Scan 6 project, read by the service's reader (server/src/capture/brands/revopoint/frames.js) and placed by its stored pose, is
 // measured against Revo Scan's own fused cloud. Not shipped; nothing in the app uses it.

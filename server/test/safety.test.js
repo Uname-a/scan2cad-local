@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Files kept safe: a model's removal stays in its own folder, damaged settings are moved aside rather than lost,
 // job files are written whole or not at all, and the desktop's links are matched by origin, not by their first letters.
 import { test } from 'node:test'

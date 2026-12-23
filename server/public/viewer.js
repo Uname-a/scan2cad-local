@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The results page's 3D view: the model (the exported STL) as a solid you can
 // turn round, with the scan's points over it — so whether the whole part was
 // modelled, not one side of it, is plain from every side. Where the job has

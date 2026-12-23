@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Studio's form without the page (public/studio/formmodel.js, STUDIO.md W21): a schema of each construct the engine's
 // schemas are made of read into fields, the value sent, a value opened and sent back whole, and what is wrong found.
 import { test } from 'node:test'

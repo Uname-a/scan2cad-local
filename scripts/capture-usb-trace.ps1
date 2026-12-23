@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+# SPDX-License-Identifier: AGPL-3.0-only
 # CAPTURE.md Y7: what travels on the scanner's cable, recorded with Windows' own USB tracing (no driver installed).
 #   .\scripts\capture-usb-trace.ps1 -Run [-Out <folder>] [-Minutes 20] [-Data full|partial|headers]    needs admin
 # -Run starts the trace, waits until a file named "stop" appears in -Out (or -Minutes pass), then stops it: one

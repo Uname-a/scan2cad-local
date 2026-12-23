@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Made-up Revo Scan 6 projects for the tests (CAPTURE.md Y18, Y19): a folder in
 // the layout of docs/capture-frames-file.md whose frames see a known plane
 // through known poses. Shared by frames.test.js and fuse.test.js.

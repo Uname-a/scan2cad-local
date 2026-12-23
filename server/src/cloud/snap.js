@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A picked point moved onto what it was meant for (CLEANUP.md K26): the
 // centre of a marker dot, or of a round hole's rim (a bore's or a marker's
 // hole), where the click lands near one. Pairs picked so are true to the

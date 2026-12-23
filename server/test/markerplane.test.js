@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The cutting plane through three markers (CLEANUP.md K66): its maths, the side it cuts, three markers too close or
 // in a line refused in words, and the step it makes changed afterwards; and the plane a P3 file holds, placed with its
 // scan (K66's other half).

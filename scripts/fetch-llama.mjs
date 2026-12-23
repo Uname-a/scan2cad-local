@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Fetch the pinned llama.cpp build (llama-release.json) for the installers:
 // download from the project's GitHub release, check the SHA-256, unpack into
 // vendor/llama/<platform>/. Already there and matching: nothing to do.

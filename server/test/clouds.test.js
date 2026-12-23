@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // LAS and E57 point clouds (las.js, e57.js) through readPointCloud: points, units, far clouds moved near the origin,
 // and E57's pages, packets, poses and invalid points. The E57 files are the writer's (cloudfiles.js), whose output
 // libE57Format reads alike (checked through FreeCAD 1.1's Points import; its figures are the ones held to here).

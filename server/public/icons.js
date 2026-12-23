@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The app's icons, one drawing style for all (STUDIO.md W1): lines on a 24 × 24
 // grid in the colour of the text beside them, drawn to be read at 18 to 20 px.
 // Used by the tools over the 3D views, the cleanup page and Studio. Every one

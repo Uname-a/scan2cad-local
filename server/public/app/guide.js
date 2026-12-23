@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Help: the guide, the keys and What's new (ROADMAP C6, PLAN UX-7).
 
 import { $, api, esc, state } from './core.js'

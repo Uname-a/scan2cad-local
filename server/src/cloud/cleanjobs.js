@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // "Clean the scan" jobs in the app (CLEANUP.md K1): the run the queue gives
 // them in place of modelling, and what the page asks of one afterwards —
 // steps added, changed, taken out, undone — each played again at once in a

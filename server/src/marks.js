@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // What the person brushed away (ROADMAP B4): putty, a clamp or a second part
 // marked on the scan in the 3D view, left out before the scan is aligned,
 // measured and modelled.

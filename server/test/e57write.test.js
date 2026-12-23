@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A cleaned cloud written as E57 (CLEANUP.md K22): read back the same by the
 // app's own reader — positions to a micrometre, colour, intensity — over
 // several packets and many pages, each page's CRC-32C right.

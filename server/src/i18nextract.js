@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Every English text the app shows, gathered from its sources into the
 // catalogue the translations follow (public/locales/en.json): the page's HTML
 // as public/i18n.js translatePage reads it, and the texts the code passes to

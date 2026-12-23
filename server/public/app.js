@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The UI: drop scans, follow jobs live (server-sent events), get the files.
 // This file starts the window; its parts are in app/ and tools/ (PLAN QA-2).
 //

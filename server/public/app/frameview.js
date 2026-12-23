@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A scan's frames left out or put back by hand (CAPTURE.md Y119), Revo Scan's
 // "Key Frames Edit": the scanner's path drawn over the scan's points, a dot a
 // frame where its camera was, coloured by what fusion will do with it (as

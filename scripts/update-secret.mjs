@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A passphrase asked for in the terminal, not shown as it is typed (make-update-key.mjs, update-manifest.mjs).
 import readline from 'node:readline'
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The AI model started from the built-in route's part (pipeline.js
 // seedFromRoute), and asked to improve one the built-in route made
 // (improveInstruction).

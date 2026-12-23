@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The update feed's manifest (AUDIT F1 L8, docs/updates.md): built from the installers, signed with the update key,
 // and checked as the app will check it. desktop/updates.cjs defines the format and is used here, so the two agree.
 //

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // s2c-capture: the sums of CAPTURE.md's scanning work on an NVIDIA card (Y55).
 // Its first user is fusion (Y19): the binning half of server/src/capture/fuse.js,
 // the same sums cell by cell, which the service holds to its own (the

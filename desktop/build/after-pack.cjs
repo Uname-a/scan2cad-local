@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // After electron-builder lays out the app:
 // - copy in the service's and the engine's agent-server node_modules
 //   (electron-builder leaves node_modules out of extraResources whatever the

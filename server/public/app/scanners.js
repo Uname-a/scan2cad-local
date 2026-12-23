@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The scanner add-ons' scans above the parts (CAPTURE.md Y11, the bridge):
 // the scans each scanner program switched on in Settings › Add-ons has made,
 // newest first, each with its project's picture, its point count and point

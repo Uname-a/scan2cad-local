@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The part's tabs: beside the view in Engineer's workbench (bench.js), under it elsewhere.
 
 import { $, level } from './core.js'

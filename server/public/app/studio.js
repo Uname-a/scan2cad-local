@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The door to Studio (STUDIO.md W30): a window of its own where a finished
 // part is edited with every tool of the engine (studio.html; server
 // studio.js). Here: the buttons that open it, why it cannot be opened now, and

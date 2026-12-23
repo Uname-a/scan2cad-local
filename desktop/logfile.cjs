@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The app's log, scan2cad.log, kept to a size (AUDIT R5): once it reaches
 // maxBytes it becomes scan2cad.log.1, the one before that .2, and so on; the
 // oldest past `keep` is deleted. Apart from Electron so it can be tested

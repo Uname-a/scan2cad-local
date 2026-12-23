@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A textured scan's picture carried onto the cleaned mesh (CLEANUP.md K63).
 // The cleanup works on points: a scan's triangles, its UVs and its picture are
 // left behind when it comes in, and the mesh is made again or changed by its

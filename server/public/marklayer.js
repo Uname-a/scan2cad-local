@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The brush and the lasso in the 3D view (ROADMAP B4): the scan's points drawn
 // as a shaded surface, the marked ones in red, and the pointer marking them or
 // taking marks back. Which points a stroke takes is worked out in marks.js;

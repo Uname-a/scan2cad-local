@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A part scanned in pieces, placed by hand (CLEANUP.md K54). Its run merges
 // the pieces on the largest, each placed by the shape the two share (pieces.js)
 // or, where given, from pairs of points (K31). Where the shape does not place

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Words typed, found in a list of names (STUDIO.md W32, W33): the search of
 // commands (palette.js) and Settings' "Find a setting" (settings.js) look the
 // same way. Every word typed must be there; nothing is guessed at. No page is

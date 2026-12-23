@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Scan2CAD Local: review of 18 November 2026, and the plan
 
 Review of the whole project at `7197abc` on `dev` (version 0.8.0), with the uncommitted work of another session in the tree (`pockets.js` and its changes to `bars.js`, `pipeline.js`, `profile.js`, `report.js`, `scanwork.js`): that work was not reviewed and is not touched by this plan.

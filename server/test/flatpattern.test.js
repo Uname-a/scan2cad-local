@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A bent sheet's flat pattern (flatpattern.js): its bends read off the faces,
 // each bend's line on the pattern and the skin it lies on, the skin corrected
 // to the blank by the K-factor, and the DXF with its bend lines.

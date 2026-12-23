@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The exported STL checked on its own (verify.js): closed or not, edges shared
 // by more than two triangles, triangles of no area, the volume, and corners a
 // float's jitter apart welded into one.

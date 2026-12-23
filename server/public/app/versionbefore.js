@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Which of a part's versions stood before its last change (STUDIO.md W36). No
 // page is needed here, so the tests read it as it is.
 

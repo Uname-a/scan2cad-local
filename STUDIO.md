@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Scan2CAD Local: the window's layout, hand tools for cleanup, and Studio — the plan
 
 Written 23 December 2026, on `dev` at `15155ae` (0.12.0). Ids `W1` to `W40`.

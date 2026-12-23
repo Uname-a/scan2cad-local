@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Engine updates (docs/engine-updates.md): the package read only as signed and as its index says, installed into a
 // folder of its own, chosen at start while newer than the bundled engine, dropped for the one before when it does not
 // start, and switched to in the service once nothing uses the engine. Small made-up engine folders, throwaway keys.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The tray icon's decisions (desktop/tray.cjs, AUDIT F11): closing the window
 // hides it to the tray while there is work, the tray says what the queue does,
 // Linux gets a tray only where its desktop shows one, and "start with Windows"

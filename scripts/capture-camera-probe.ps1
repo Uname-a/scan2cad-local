@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+# SPDX-License-Identifier: AGPL-3.0-only
 # CAPTURE.md Y4: a Revopoint scanner's cameras opened as cameras, with no vendor command (docs/capture-usb.md, "Opened").
 # Media Foundation, Windows' own camera interface, reads what each camera gives; the HID channel is listened to,
 # opened for reading only. Nothing is ever written to the scanner. Not shipped.

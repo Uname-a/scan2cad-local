@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Moulded parts of several hollow boxes (ROADMAP A3): a bracket whose arm is
 // open underneath and whose plate is open behind has no outline a section
 // closes, and no wall all round that one end opens. Each box is told by its

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // What the Fusion add-in (ROADMAP D2, server/integrations/fusion/Scan2CAD) asks
 // for: the finished parts with a feature tree, one part's steps, and the
 // add-in itself as a zip. All read-only, behind the API's token like the rest.

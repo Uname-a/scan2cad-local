@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Measuring in the 3D view: distance, angle, and the circle through three points.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

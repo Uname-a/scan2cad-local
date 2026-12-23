@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The scanner add-ons in the service (addons.js, CAPTURE.md Y11 and Y13): for
 // each brand switched on, its program's projects watched (watch.js), their
 // scans listed for the window with each project's picture, and a scan taken

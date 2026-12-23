@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Prepare the scan before modelling: keep only what lies inside a box (a
 // turntable, putty or the table cut away), smooth the scan's scatter, and
 // fill its holes up to a size. Set in the 3D view while a job waits for its

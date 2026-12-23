@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A program of the person's own, run when a part finishes (PLAN PRO-5): for
 // their own post-processing — a copy to the server, a CAM step, a print. It
 // is picked in the desktop app's own file dialog (File → Run a program when a

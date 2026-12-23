@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // What the cleanup's view colours a cloud by, besides its own colour (CLEANUP.md
 // K4): for each point of the sample shown, how far apart its neighbours lie
 // (thin or doubled places stand out) and how rough the surface is round it

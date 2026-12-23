@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The queue driven (AUDIT F7, F2, R10, R5): held and released, held until a
 // time, reordered, kept over a restart; a run paused at a safe point and
 // picked up; a record that cannot be saved failing its job, not the queue;

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // What this computer can run: its GPUs and how much memory each has, the
 // system RAM, and how much of either a local model may use. Read once and
 // cached; every probe has a short timeout and a failure only leaves a field

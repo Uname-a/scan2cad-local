@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A cleanup's mesh (CLEANUP.md K15, K16, K18–K22): the cloud as its list of
 // steps left it, made a mesh one of two ways, then the mesh's own list of
 // steps played on it in Banana Scan, then read back (its triangles, whether it

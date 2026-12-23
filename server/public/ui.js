@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The app's own questions, messages and menus, in place of the system's
 // alert() and confirm() boxes (titled with the page's address): ask() for a
 // yes or no, notify() for a message that goes by itself, menu() for a button

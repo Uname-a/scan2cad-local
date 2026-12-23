@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The 3D view's tools: one row of buttons over the view, in groups (Inspect,
 // Edit, Scan), the open tool's controls under it or at the top of the panel
 // beside the view (app/bench.js), one at a time; and the deviation's legend.

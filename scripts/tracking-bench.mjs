@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The tracking bench on real scans (CAPTURE.md Y59): each saved Revo Scan
 // project's markers, frame by frame, tracked by server/src/capture/track.js
 // after being spoiled in each of the bench's ways, with Revo Scan's own stored

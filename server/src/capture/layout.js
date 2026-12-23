@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The marker layout checked (CAPTURE.md Y66): where the dots on a part, a mat or a frame round it will lead the
 // tracker astray or leave it short, each with what to do, and each marker by how well it is seen.
 //

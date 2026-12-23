@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+# SPDX-License-Identifier: AGPL-3.0-only
 # The Fusion add-in's Python, as far as it runs without Fusion: finding the
 # app and its token, the plan's checks, the parameters' names and units, and
 # the runner's calls against a stand-in for Fusion's API (it records; it makes

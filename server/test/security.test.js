@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The audit's security batch: settings held to their types (A18), no
 // __proto__ through a patch (S12), a key never sent in the clear and an
 // address not the provider's own said (S9), the settings file this user's

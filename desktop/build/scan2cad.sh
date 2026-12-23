@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+# SPDX-License-Identifier: AGPL-3.0-only
 # scan2cad: scans to CAD from the command line, through Scan2CAD Local.
 # The app's own executable runs the command as Node.
 here="$(dirname "$(readlink -f "$0")")"

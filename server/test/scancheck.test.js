@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Scan check warnings: a doubled skin found, and a thin wall, a step and a
 // single skin not taken for one; faces out of parallel; a bowed face.
 import { test } from 'node:test'

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The report says what it prints in one voice: the cost in its currency, a moulded part not also called sheet metal (report.js).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

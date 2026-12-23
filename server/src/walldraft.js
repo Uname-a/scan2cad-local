@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Draft on a moulded or cast part's walls (ROADMAP A3): the built-in route
 // extrudes each profile straight, so a side drafted 1.5° comes out upright,
 // off the scan by up to its height × tan 1.5° at one end. Here, along each of

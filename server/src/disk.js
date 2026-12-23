@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Free disk space, checked before a large write: a model download (up to
 // 63 GB) or a job's run, so either is refused with a plain reason rather than
 // failing part way with a full disk.

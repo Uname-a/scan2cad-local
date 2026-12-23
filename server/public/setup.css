@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary */
+/* SPDX-License-Identifier: AGPL-3.0-only */
 /* The setup page, on the app's own tokens (style.css). */
 .setup-page main.su { max-width: 760px; margin: 0 auto; padding: 20px; display: block; }
 .su .card { display: grid; gap: 12px; }

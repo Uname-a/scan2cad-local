@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+# SPDX-License-Identifier: AGPL-3.0-only
 # Build the Windows and Linux installers. Runs by hand (workflow_dispatch) only, and only from main or a v<version>
 # tag on main (PLAN REL-3): what reaches a client is what was merged, never a branch in progress. Each build is
 # started once and runs the sample part before it is uploaded (PLAN REL-4). A draft GitHub release then holds the

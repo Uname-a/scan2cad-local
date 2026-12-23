@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The numbers under Features tried live (ROADMAP C3; server live.js): with
 // Live on, the part is kept open in the engine, and each change shows in the
 // 3D view as it is made, in its colours against the scan, with the fit before

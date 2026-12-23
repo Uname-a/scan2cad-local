@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // How sure the scan itself is (CAPTURE.md Y20): a fused cloud's frames and
 // scatter read into its own scatter, the share one frame alone saw, and where
 // the frames disagree by more than a third of the tolerance; the tolerance

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Scans merged where they overlap (CLEANUP.md K30): once placed, two scans
 // that saw the same surface hold it twice, a little apart — their noise and
 // whatever error is left in the fit. In each small cell of space the scans

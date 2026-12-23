@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { referenceOf, datumsFor, offIdentity, inspectVerdict, boundsOf, bandsFor, scannerCheck, PASS_PCT } from '../src/inspect.js'

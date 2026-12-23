@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Point clouds read a chunk at a time (R6, O9), PCD files by their header
 // (R13), the heavy stages in a worker (O6), and the triangles made for the
 // engine removed once it has wrapped them (O8).

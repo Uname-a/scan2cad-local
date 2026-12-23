@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The part's record of its AI model runs (server transcript.js), for a client who must know what left the
 // building: what went to the model's provider, in order and with sizes, the pictures (served from /seen/),
 // the model's answers marked as received, and whether the part's file names were kept out.

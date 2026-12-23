@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Parts of known shape, for the reference bench: boxes and cylinders joined
 // and cut (a signed distance, negative inside), turned into a scan the way a
 // MetroY would see it — a mesh with noise, marker dots, the faces it could not

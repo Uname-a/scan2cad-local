@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The fin check: places where the part is paper-thin — two of its skins
 // facing opposite ways a few tenths of a millimetre apart — and the scan has
 // no such wall. A cut whose sketch stops just short of the part's edge

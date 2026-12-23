@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Measuring in the 3D view (measure.js): distance, angle, radius and Ø,
 // clicked on the part or the scan while the Measure tool is open; kept while
 // the job is shown.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Studio's form on the page (STUDIO.md W21): the fields formmodel.js reads out
 // of a JSON Schema, drawn into an element and read back. What it holds is one
 // plain object (formmodel.js says its shape), changed as the person types; a

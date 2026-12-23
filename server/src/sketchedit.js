@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A part's sketches changed piece by piece (ROADMAP C4; public/sketcher.js is
 // the sheet): lines, arcs and circles moved, drawn and taken out, relations
 // and dimensions given and let go, over the scan's cut. Banana Scan solves

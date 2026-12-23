@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Where everything lives. The workspace root is the folder above server/;
 // every path can be moved with an environment variable so tests run in a
 // scratch folder without touching real jobs or keys.

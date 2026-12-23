@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // scan2cad: scans to CAD from the command line — one, a folder of them, a
 // night's batch — through Scan2CAD Local, with its settings, its AI model and
 // its keys. It finds the app running (the control file it writes), or starts

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Spikes taken off a mesh (CLEANUP.md K71), as Creality Scan and Shining's
 // programs offer when meshing: a vertex standing out of the surface round it
 // (or sunk into it) in a narrow cone, a stray point the mesher joined in, is

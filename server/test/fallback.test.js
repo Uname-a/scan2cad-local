@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The fallback model (AUDIT F6): the run carries on with it when the first fails for good, from where it stood;
 // never from a model on this computer to one in the cloud without the person's leave.
 import { test, after } from 'node:test'

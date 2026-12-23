@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // What came in, and what Banana Scan can open. Revo Scan (the MetroY's
 // software) exports meshes as STL, PLY, OBJ (with MTL and texture images) or
 // 3MF, and point clouds as PLY or ASC; a long-range laser scanner writes PTX.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Uploads (AUDIT A17): the size limit counted as the bytes arrive, nothing half-written left in input/, and bad
 // requests answered 400, not 500.
 import { test, after } from 'node:test'

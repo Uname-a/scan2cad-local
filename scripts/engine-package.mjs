@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // An engine update (docs/engine-updates.md): the Banana Scan engine engine.json pins, packed into one file that
 // Scan2CAD Local installs from Settings → Updates without a new installer. server/src/enginepack.js defines the format
 // and is used here, so the two agree.

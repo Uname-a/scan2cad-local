@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A part's picture in its sliced job (src/thumbnail.js): the first view of its sheet, cut to the part, at the sizes the
 // printer asks for, after the slicer's own head, the rest of the job as it was.
 import { test, after } from 'node:test'

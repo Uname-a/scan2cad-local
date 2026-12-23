@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Updates in the app (desktop/updates.cjs, AUDIT F1 L8): the signed manifest, its signature by a built-in key or the
 // spare, the installer's SHA-512, what is refused and said, and an update that waits until no scan runs. Every key
 // here is made in the test and thrown away.

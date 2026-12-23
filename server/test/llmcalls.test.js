@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The model calls themselves (AUDIT-2026-11-30 L1, L3, L5), against stand-in servers on this computer: nothing
 // leaves it, and no key is used.
 //   L1: a chat-completions call goes over node:http, not fetch, so a model slow to answer is waited for up to the

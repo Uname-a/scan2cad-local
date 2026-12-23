@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Printers on the network (src/printers.js), against pretend ones on this computer: what each is sent, what each
 // refuses, and that a key goes to the printer's own address alone.
 import { test, after } from 'node:test'

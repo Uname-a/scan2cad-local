@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Revo Scan's marker lists (K27), read for marker alignment. Revo Scan cuts the
 // marker dots out of the points it fuses, so on its scans the dots cannot be
 // found again: its own lists are what places them. Two files, one layout:

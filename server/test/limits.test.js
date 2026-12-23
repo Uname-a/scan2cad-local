@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Limits that keep a run honest and the work safe: the spend limit priced for Anthropic and free on this computer,
 // a model call that stalls given up and tried again, Ollama's variants kept apart by size, the inbox taking only
 // scans, a running job never deleted by a refused delete, a cancelled run's checkpoint kept, and the pages' policy.

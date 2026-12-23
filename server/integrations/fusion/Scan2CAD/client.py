@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+# SPDX-License-Identifier: AGPL-3.0-only
 # Talking to Scan2CAD Local on this computer, and what can be decided without
 # Fusion: nothing here imports adsk, so it is tested outside Fusion
 # (server/test/fusion_addin_test.py).

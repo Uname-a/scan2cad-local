@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Ctrl + Z in the main window (STUDIO.md W36): back to the part as it stood
 // before its last change, asked first. The same as "Back to this version" in
 // its versions, with the version found for you.

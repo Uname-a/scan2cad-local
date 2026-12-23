@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Banana Scan's agent server carries at most 40 000 characters an answer
 // (mcp.js ANSWER_CAP); a longer one is written whole to a file and the answer
 // is { truncated: true, file, bytes, keys, brief }. A part with a long feature

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // "Clean the scan", phase 2 (CLEANUP.md K15–K23): the mesh's steps and their
 // calls to the engine, the list kept with the cloud's under one undo, the
 // files written in each format and read back, and a whole run — scans, steps,

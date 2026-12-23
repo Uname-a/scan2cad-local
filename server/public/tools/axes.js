@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The axes choice under the 3D view: up and the long side as seen on screen,
 // previewed by turning the view; applied by building the job with them. A job
 // waiting at its axes check opens this tool, at either level.

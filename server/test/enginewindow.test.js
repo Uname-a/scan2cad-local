@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The desktop app's engine window (desktop/engine-window.cjs), with a stand-in for Electron: the engine's page lives
 // in a session of its own, apart from the app's windows, which hold the service's token in a cookie of theirs
 // (AUDIT-2026-11-30 S4).

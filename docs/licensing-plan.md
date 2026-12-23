@@ -1,5 +1,7 @@
-<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Licensing plan and the clients' privacy note
+
+> **23 December 2026: the licence changed.** Scan2CAD Local is now under the GNU AGPL-3.0-only, with commercial licences for those the AGPL does not suit (`LICENSE`, `COMMERCIAL.md`). This plan was written for a proprietary app and is not yet reworked. What changes: anyone who has the app under the AGPL may take a licence check out of their copy and pass that copy on, so decisions 1 to 8 (the licence file, its checks, activation, hardening, the trial, the leak id) need a fresh look before any of it is built, and "proprietary" below reads as it stood then. The engine's section (9), the privacy note (10) and the keys (11) stand.
 
 Written 17 November 2026 against `dev`, from `AUDIT.md` section C (L1–L12). Nothing here is built yet. It is a plan to decide from. I am not a lawyer: where the law matters, this names what to ask one (section 9).
 

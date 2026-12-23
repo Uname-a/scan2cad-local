@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A stand-in for Scan2CAD Local, started by the command line in cli.test.js
 // (SCAN2CAD_APP_DIR): it writes the control file, answers the API with one
 // job that stays running, notes in its folder that it was polled, and closes

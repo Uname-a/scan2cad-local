@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The job queue with stand-in runners: runs and changes one at a time, a
 // change that fails leaving the part as it stood, a job waiting for its
 // axes letting the queue go on, runs again in other axes or units, and a

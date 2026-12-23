@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The diagnostics bundle (AUDIT F8, L12): a job's record, logs and transcript,
 // the app's log and settings — and none of the keys and tokens planted in
 // them, in any file; the manifest says what is in it and how much was scrubbed.

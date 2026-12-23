@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // No token on a command line (AUDIT-2026-11-30 S6): on Linux and macOS any user of the computer reads one with ps.
 // The engine's Chrome starts on a blank page and is sent to the pairing link over its pipe; the person's browser is
 // started on a file that leads on to the service's address, not on the address.

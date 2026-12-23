@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A cleaned scan's markers, to write as Shining's P3 or Revo Scan's .mkf
 // beside it (CLEANUP.md K62), so the scan goes back into the maker's program
 // with its markers. In the cleaned scan's frame (its scans as placed): those

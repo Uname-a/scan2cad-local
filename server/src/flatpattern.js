@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A bent sheet's flat pattern (ROADMAP A4): the blank a press brake folds into
 // the part, with its bend lines, as a DXF to cut. The section the cutter DXF
 // takes (sections.js) is only true of a part cut straight through; a bracket

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Where each face of the part comes from: how much of it the scan backs.
 // The part-side deviation readings (deviation-reference.ply) are spread
 // evenly over the part's surface, each with the scan's distance or NaN where

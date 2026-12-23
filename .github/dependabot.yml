@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+# SPDX-License-Identifier: AGPL-3.0-only
 # Update proposals (AUDIT S14) for the service's and the desktop shell's npm
 # dependencies and for the pinned GitHub Actions, as pull requests into dev
 # (main takes only version releases), once a week. Dependabot's separate

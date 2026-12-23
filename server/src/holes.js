@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Filling the small holes a scanner leaves — but not the open end of a bore.
 //
 // Where the face a part stood on was never scanned, each through hole's wall

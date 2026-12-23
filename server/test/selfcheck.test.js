@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The one click checking itself (CLEANUP.md K75): a step that took part of
 // the part tried again a gentler way and the gentler kept; a piece left
 // against the part said, with its place; the words in every language.

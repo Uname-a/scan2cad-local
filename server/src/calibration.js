@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A scanner's scale error, read off the printed calibration part (calpart.js)
 // and taken out of its later scans.
 //

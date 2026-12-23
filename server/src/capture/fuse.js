@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Fusion at any point distance (CAPTURE.md Y19), shared by every scanner
 // add-on: the frames a scanner program saved, read by its brand (addons.js
 // Brand openFrames: Revopoint's for now), placed by their poses and binned

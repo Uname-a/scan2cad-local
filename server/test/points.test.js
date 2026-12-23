@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Deviation at named points (CAPTURE.md Y48): a list told from a point cloud
 // by its header; its points read with their normals and tolerances; each
 // read off made-up scan vertices along its normal, the ball widened where too

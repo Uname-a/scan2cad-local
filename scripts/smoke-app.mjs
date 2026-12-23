@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The built app, started and used once (PLAN REL-4): before an installer goes anywhere, its unpacked folder
 // (dist-desktop/win-unpacked, dist-desktop/linux-unpacked) runs the sample part through the built-in route with
 // the command line a client would use (scan2cad.cmd, scan2cad), in folders of its own: the app starts hidden, the

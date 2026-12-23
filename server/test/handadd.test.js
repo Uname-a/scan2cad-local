@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A feature added by hand on the results page (model.js planEdits, type
 // add): checked before the job is queued, named apart from the tree's, and
 // built on the part's body — a round or chamfer on the edge picked, a hole

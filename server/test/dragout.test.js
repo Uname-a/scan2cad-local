@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A part's file dragged out of the window and let go over it again (public/dragout.js, AUDIT-2026-11-30 U8): not taken
 // for a new scan; any other drop is, and a click in the window ends what was dragged out.
 import { test } from 'node:test'

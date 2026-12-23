@@ -35,6 +35,15 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   one body show what their kept sample of faces tells, and the others say it
   is not known until they are updated or run again.
 
+- **Cleaning a scan is faster on a computer with a graphics card.** The
+  searches for each point's nearest neighbours, under the stray points, the
+  doubled layers, the smoothing, the normals and the marker dots, run on the
+  card for clouds of 100,000 points and more. The cleaned cloud is the same to
+  the last bit as without a card. Made for any maker's card, tried on NVIDIA
+  so far. Where there is none, or it fails, the processor does them as before,
+  and the job's log says which did. Settings › Engine › Engine graphics on Software keeps cleanups
+  off the card too.
+
 - **Engineer is a workbench.** The 3D view stands beside one panel with the
   open tool's options and the part's tabs (Features, Checks, Ask, Report,
   Activity), so the view is some 620 px tall in a 1366 × 820 window where it

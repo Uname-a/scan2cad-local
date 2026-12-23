@@ -26,6 +26,7 @@ afterPack: build/after-pack.cjs
 files:
   - main.cjs
   - engine-window.cjs
+  - card-window.cjs
   - preload.cjs
   - slicers.cjs
   - cadapps.cjs

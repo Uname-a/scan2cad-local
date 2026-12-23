@@ -8,6 +8,7 @@
 
 import { Grid, eigen3, gridFor, localFits, spacingOf } from './grid.js'
 import { components } from './clusters.js'
+import { eachKnn } from './card.js'
 
 const median = (a) => {
   const v = Array.from(a).filter(Number.isFinite).sort((x, y) => x - y)
@@ -39,20 +40,17 @@ export function strayPoints(cloud, { k = 8, sigma = 2.2, radius = null, minNeigh
   const spacing = spacingOf(cloud.positions, n)
   const grid = gridFor(cloud, spacing)
   const mask = new Uint8Array(n)
-  const idx = new Int32Array(k)
-  const d2 = new Float64Array(k)
   const md = new Float32Array(n)
   let sum = 0
   let sum2 = 0
   let m = 0
   // Cell by cell (CLEANUP.md K51): the points of a cell ask after the same cells about them, still in the cache; in
-  // the cloud's own order, shuffled, every one missed it (10 million points 152 s, 116 so).
-  for (let t = 0; t < n; t++) {
-    const i = grid.order[t]
-    const f = grid.knn(i, k, idx, d2, 4)
+  // the cloud's own order, shuffled, every one missed it (10 million points 152 s, 116 so). On the graphics card where
+  // there is one (GPU.md GP15).
+  eachKnn(grid, k, 4, (i, f, idx, d2) => {
     if (f < k) {
       md[i] = Infinity
-      continue
+      return
     }
     let s = 0
     for (let a = 0; a < k; a++) s += Math.sqrt(d2[a])
@@ -60,7 +58,7 @@ export function strayPoints(cloud, { k = 8, sigma = 2.2, radius = null, minNeigh
     sum += md[i]
     sum2 += md[i] * md[i]
     m++
-  }
+  })
   const mean = m ? sum / m : 0
   const sd = m ? Math.sqrt(Math.max(0, sum2 / m - mean * mean)) : 0
   const limit = mean + sigma * sd
@@ -393,15 +391,11 @@ export function smoothPoints(cloud, { strength = 0.5, limit = 0.05, k = 12, keep
   const sp = spacingOf(P, n)
   const grid = gridFor(cloud, sp)
   const out = new Float32Array(P)
-  const idx = new Int32Array(k)
-  const d2 = new Float64Array(k)
   const moves = new Float32Array(n)
   const fits = localFits(cloud, grid, k)
-  for (let i = 0; i < n; i++) {
-    // A selection given: the points outside it stay where they are.
-    if (only && !only[i]) continue
-    const m = grid.knn(i, k, idx, d2)
-    if (m < 3) continue
+  // A selection given: the points outside it stay where they are.
+  eachKnn(grid, k, 3, (i, m, idx) => {
+    if (m < 3) return
     let cx = P[3 * i]
     let cy = P[3 * i + 1]
     let cz = P[3 * i + 2]
@@ -426,7 +420,7 @@ export function smoothPoints(cloud, { strength = 0.5, limit = 0.05, k = 12, keep
     out[3 * i + 1] += move * ny
     out[3 * i + 2] += move * nz
     moves[i] = Math.abs(move)
-  }
+  }, { only })
   let maxMove = 0
   for (let i = 0; i < n; i++) if (moves[i] > maxMove) maxMove = moves[i]
   return { positions: out, maxMove, medianMove: median(moves) }
@@ -455,8 +449,6 @@ export function overlapMask(cloud, { distance = null, k = 24 } = {}, ctx = null)
   const noise = median(fits.scatter.filter((_, i) => i % step === 0))
   const dmax = distance > 0 ? distance : Math.max(4 * spacing, 0.5)
   const gapMin = Math.max(5 * noise, 0.5 * spacing, 0.03)
-  const idx = new Int32Array(k)
-  const d2 = new Float64Array(k)
   const off = new Float64Array(k + 1)
   const cov = [0, 0, 0, 0, 0, 0]
   const doubled = new Uint8Array(n)
@@ -465,11 +457,11 @@ export function overlapMask(cloud, { distance = null, k = 24 } = {}, ctx = null)
   // Point by point, for a region with nothing round it: 1 where this point's layer has less of the wider reach.
   const fallback = new Uint8Array(n)
   let layered = 0
-  for (let i = 0; i < n; i++) {
-    // Two layers make a point's nearest scatter well past a single surface's: only those are looked at closely.
-    if (!(fits.scatter[i] > 2 * noise)) continue
-    const m = grid.knn(i, k, idx, d2)
-    if (m < 8) continue
+  // Two layers make a point's nearest scatter well past a single surface's: only those are looked at closely.
+  const only = new Uint8Array(n)
+  for (let i = 0; i < n; i++) if (fits.scatter[i] > 2 * noise) only[i] = 1
+  eachKnn(grid, k, 3, (i, m, idx, d2) => {
+    if (m < 8) return
     // The normal of all k (both layers, where there are two): steadier than the 12 nearest's, which tilts across them.
     let cx = P[3 * i]
     let cy = P[3 * i + 1]
@@ -502,7 +494,7 @@ export function overlapMask(cloud, { distance = null, k = 24 } = {}, ctx = null)
       off[a + 1] = (P[3 * j] - P[3 * i]) * nx + (P[3 * j + 1] - P[3 * i + 1]) * ny + (P[3 * j + 2] - P[3 * i + 2]) * nz
     }
     const o = Array.from(off.subarray(0, m + 1)).sort((x, y) => x - y)
-    if (o[o.length - 1] - o[0] > dmax + 2 * gapMin) continue
+    if (o[o.length - 1] - o[0] > dmax + 2 * gapMin) return
     let gap = 0
     let at = -1
     for (let a = 1; a < o.length; a++) {
@@ -512,7 +504,7 @@ export function overlapMask(cloud, { distance = null, k = 24 } = {}, ctx = null)
       }
     }
     // Both layers with a few points each, and the gap clear of the scatter.
-    if (gap < gapMin || at < 3 || o.length - at < 3) continue
+    if (gap < gapMin || at < 3 || o.length - at < 3) return
     // Each layer thin (a surface seen twice), not the next face round an edge spread out along the normal; and the
     // neighbours facing the same way.
     const sd = (from, to) => {
@@ -526,13 +518,13 @@ export function overlapMask(cloud, { distance = null, k = 24 } = {}, ctx = null)
       return Math.sqrt(Math.max(0, s2 / c - (s1 / c) ** 2))
     }
     const spread = Math.max(sd(0, at), sd(at, o.length))
-    if (spread > Math.max(3 * noise, 0.02) || gap < 3 * spread) continue
+    if (spread > Math.max(3 * noise, 0.02) || gap < 3 * spread) return
     let agree = 0
     for (let a = 0; a < m; a++) {
       const j = idx[a]
       agree += Math.abs(fits.normals[3 * j] * nx + fits.normals[3 * j + 1] * ny + fits.normals[3 * j + 2] * nz)
     }
-    if (agree / m < 0.9) continue
+    if (agree / m < 0.9) return
     doubled[i] = 1
     facing[3 * i] = nx
     facing[3 * i + 1] = ny
@@ -552,7 +544,7 @@ export function overlapMask(cloud, { distance = null, k = 24 } = {}, ctx = null)
       else if (Math.abs(t - level) < gap / 2) there++
     })
     if (here < there) fallback[i] = 1
-  }
+  }, { only })
   const mask = new Uint8Array(n)
   if (!layered) return { mask, layered, regions: 0, spacing, noise }
   // The doubled places as regions, each one way facing (a doubled corner is three regions, one a face) and joined

@@ -15,6 +15,7 @@
 
 import { searchMarkerDots } from '../markers.js'
 import { gridFor, localFits, spacingOf } from './grid.js'
+import { eachKnn } from './card.js'
 import { baseMask, components, findBase } from './clusters.js'
 import { quadricOf } from './filters.js'
 import { insertEvenly, pick } from './store.js'
@@ -144,13 +145,9 @@ function byHoles(cloud, grid, normals, sizes, spacing, why = null) {
   }
   const n = cloud.count
   const P = cloud.positions
-  const k = 16
-  const idx = new Int32Array(k)
-  const d2 = new Float64Array(k)
   const rim = new Uint8Array(n)
-  for (let i = 0; i < n; i++) {
-    const m = grid.knn(i, k, idx, d2)
-    if (m < 8) continue
+  eachKnn(grid, 16, 3, (i, m, idx, d2) => {
+    if (m < 8) return
     const nx = normals[3 * i]
     const ny = normals[3 * i + 1]
     const nz = normals[3 * i + 2]
@@ -171,7 +168,7 @@ function byHoles(cloud, grid, normals, sizes, spacing, why = null) {
     const oy = sy - along * ny
     const oz = sz - along * nz
     if (Math.hypot(ox, oy, oz) / m > 0.45 * (r / m)) rim[i] = 1
-  }
+  })
   // Joined over a wider gap than the surface's: not every point along a rim reads as one.
   const { labels, sizes: counts } = components(cloud, 4 * spacing, rim)
   const members = counts.map(() => [])

@@ -12,7 +12,8 @@ import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
 import { ENGINE_DIR, ENGINE_OUT_DIR, ENGINE_PORT, HOST, MCP_CONFIG_DIR, engineDist, mcpBin } from './config.js'
-import { BrowserHost, GRAPHICS_PROBE, graphicsWords } from './browser.js'
+import { BrowserHost, GRAPHICS_PROBE, GRAPHICS_WATCH, graphicsRefusal, graphicsWords } from './browser.js'
+import { detectHardware } from './hardware.js'
 
 export class EngineError extends Error {
   constructor(code, message, detail) {
@@ -166,6 +167,30 @@ export function emptyOut(dir, { now = Date.now(), keptMs = OUT_KEPT_MS } = {}) {
 export const ANSWER_S = 240
 
 /**
+ * A deviation map's search in a line for the log (GPU.md GP8), from Banana Scan's deviation.search: { on: 'card',
+ * adapter, seconds } or { on: 'processor', why, seconds }. Null for anything else.
+ */
+export function mapSearchWords(s, of = 'scan') {
+  if (!s || typeof s !== 'object' || !['card', 'processor'].includes(s.on)) return null
+  const what = of === 'fit' ? 'the fit' : 'the map'
+  const secs = Number.isFinite(s.seconds) ? `, ${what} in ${s.seconds < 10 ? s.seconds.toFixed(2) : s.seconds.toFixed(1)} s` : ''
+  // The map on the reference (GP10) reads the reference's readings against the scan: the faces found are the scan's.
+  // The fit (GP11) pairs its samples of the scan with the reference's nearest faces.
+  const head = {
+    scan: 'Deviation map: nearest faces searched',
+    reference: 'Deviation map on the reference: nearest scan faces searched',
+    fit: 'Alignment: nearest faces for its samples searched',
+  }[of]
+  if (s.on === 'card') return `${head} on the graphics card${s.adapter ? ` (${s.adapter})` : ''}${secs}`
+  return `${head} on the processor${s.why ? `, as ${s.why}` : ''}${secs}`
+}
+
+/** Graphics contexts the page may lose before the next pairing starts it again in software (GPU.md GP4). */
+export const GRAPHICS_LOSSES = 2
+/** Seconds at least between two reads of the page's lost graphics during a run. */
+const GRAPHICS_CHECK_S = 20
+
+/**
  * pair() (start the engine and pair its page) with an engine update's fallback (engineupdate.js): when it fails for any
  * reason but a missing consent, engine.onPairFailed(err) may give another engine folder; the engine is stopped, pointed
  * there and paired once more. engine.onPaired() once a page is paired.
@@ -187,8 +212,10 @@ export async function pairOrFallBack(engine, pair) {
 }
 
 export class Engine {
-  constructor({ settings, log = () => {}, port = ENGINE_PORT, outDir = ENGINE_OUT_DIR, pageHost = null, dir = ENGINE_DIR }) {
+  constructor({ settings, log = () => {}, port = ENGINE_PORT, outDir = ENGINE_OUT_DIR, pageHost = null, dir = ENGINE_DIR, hardware = detectHardware }) {
     this.settings = settings
+    /** The system's graphics cards (hardware.js), read only where the page is not on one: to say which the browser refused. */
+    this.hardware = hardware
     /** The engine's folder (dist/, mcp/): the bundled one, or one installed by an engine update (engineupdate.js), set while stopped. */
     this.dir = dir
     /**
@@ -216,6 +243,13 @@ export class Engine {
     this.lost = null
     /** After a cancel: the build being stopped and the engine settling (AUDIT R8); the next call waits for it. */
     this.settling = null
+    /** What the page draws with (GPU.md GP4): { webgpu, webgl, card, line, lost }, set once it pairs. */
+    this.graphics = null
+    /** Graphics contexts the page lost since its browser started (GP4), and the count its current page has said. */
+    this.graphicsLost = 0
+    this.pageLosses = 0
+    this.graphicsAt = 0
+    this.graphicsAdvised = false
   }
 
   get token() {
@@ -383,7 +417,19 @@ export class Engine {
 
   async #ensurePage({ timeoutMs = 90000 } = {}) {
     await this.start()
-    let st = await this.status()
+    // A page that lost its graphics too often is started again drawing in software before the next run (GPU.md GP4).
+    const losses = await this.#checkGraphics()
+    const moved = losses >= GRAPHICS_LOSSES && this.#mayDrawInSoftware()
+    if (moved) {
+      this.log(`The engine page lost its graphics ${losses} times: starting it again, drawing in software`)
+      await this.browser.useSoftware()
+      this.graphicsLost = 0
+      this.pageLosses = 0
+    } else if (losses >= GRAPHICS_LOSSES && !this.graphicsAdvised) {
+      this.graphicsAdvised = true
+      this.log(`The engine page lost its graphics ${losses} times${this.browser.software ? ' while drawing in software' : ''}: Settings › Engine › Engine graphics: Software draws it on the processor${typeof this.browser.useSoftware === 'function' ? '' : ' once the app is started again'}`)
+    }
+    let st = moved ? null : await this.status()
     if (st?.connected) return st
     if (!this.settings.get().engine.consent) {
       throw new EngineError('consent', 'The engine page needs your consent first: open the service in your browser and press "Start engine".')
@@ -394,7 +440,7 @@ export class Engine {
     } catch (err) {
       // Not come up on the graphics card: once more drawing in software (GPU.md GP4), where the page's host can start
       // so. The desktop app's window cannot: its drawing is the app's own, chosen as it starts.
-      if (err?.code !== 'no_page' || typeof this.browser.useSoftware !== 'function' || this.browser.software) throw err
+      if (err?.code !== 'no_page' || !this.#mayDrawInSoftware()) throw err
       this.log('The engine page did not come up on the graphics card: starting it again, drawing in software')
       await this.browser.useSoftware()
       return await this.#openAndPair(link, timeoutMs)
@@ -418,6 +464,7 @@ export class Engine {
         await this.refreshTools()
         this.log(`Page connected (Banana Scan ${st.page?.version ?? ''}, ${this.tools.size} tools)`)
         await this.#readGraphics()
+        await this.#watchGraphics()
         return st
       }
       await sleep(1000)
@@ -432,9 +479,94 @@ export class Engine {
   async #readGraphics() {
     // Ten seconds at most; a page that cannot answer (gone, or busy) is said not read.
     const g = await Promise.race([Promise.resolve(this.browser.evaluate?.(GRAPHICS_PROBE)), sleep(10000).then(() => null)]).catch(() => null)
-    const words = graphicsWords(g)
-    this.graphics = { ...(g ?? {}), card: words.card, line: words.line }
+    const refusal = await this.#graphicsRefusal(g)
+    const words = graphicsWords(g, refusal)
+    this.graphics = { ...(g ?? {}), card: words.card, line: words.line, lost: this.graphicsLost, ...(refusal ? { refused: refusal.kind } : {}) }
     this.log(words.line)
+  }
+
+  /**
+   * Why the page is not on the graphics card, where the browser refused it (GPU.md GP24): its feature status and the
+   * system's cards read only then, each in a few seconds at most. Never fails the pairing.
+   */
+  async #graphicsRefusal(g) {
+    if (!g || (g.webgl == null && g.webgpu == null)) return null
+    if (g.webgpu && !g.webgpu.fallback) return null
+    const b = this.browser
+    const asked = typeof b.softwareChosen === 'function' ? b.softwareChosen() : Boolean(b.software)
+    if (asked) return null
+    const within = (p, ms) => Promise.race([Promise.resolve(p), sleep(ms).then(() => null)]).catch(() => null)
+    const [features, hw] = await Promise.all([within(b.gpuFeatures?.(), 5000), within(this.hardware?.(), 15000)])
+    return graphicsRefusal({ g, features, cards: hw?.gpus ?? [], asked })
+  }
+
+  /** Whether the page's host can start it again drawing in software, and may (GPU.md GP4, GP5): not where it already is, nor when the setting asks for the card. */
+  #mayDrawInSoftware() {
+    const b = this.browser
+    return typeof b.useSoftware === 'function' && !b.software && b.mayFallBack?.() !== false
+  }
+
+  /** The page's lost graphics counted from now (GPU.md GP4): the watch put into the page just paired. Never fails the pairing. */
+  async #watchGraphics() {
+    const n = await Promise.race([Promise.resolve(this.browser.evaluate?.(GRAPHICS_WATCH)), sleep(5000).then(() => null)]).catch(() => null)
+    this.pageLosses = Number.isFinite(n) ? n : 0
+    this.graphicsAt = Date.now()
+  }
+
+  /**
+   * The graphics contexts the page has lost since its browser started (GPU.md GP4): each new one said in the log.
+   * A page that cannot answer, or has no watch (not paired yet, reloaded), adds none.
+   */
+  async #checkGraphics() {
+    this.graphicsAt = Date.now()
+    const ask = '(() => { const w = globalThis.__scan2cadGraphics; return w && w.on ? w.lost + w.deviceLost : null })()'
+    const n = await Promise.race([Promise.resolve(this.browser.evaluate?.(ask)), sleep(3000).then(() => null)]).catch(() => null)
+    if (!Number.isFinite(n)) return this.graphicsLost
+    // A page that reloaded counts from 0 again: what it has said is new.
+    const fresh = n < this.pageLosses ? n : n - this.pageLosses
+    this.pageLosses = n
+    if (fresh > 0) {
+      this.graphicsLost += fresh
+      if (this.graphics) this.graphics.lost = this.graphicsLost
+      this.log(`The engine page lost its graphics context (${this.graphicsLost} ${this.graphicsLost === 1 ? 'time' : 'times'} since it started)`)
+    }
+    return this.graphicsLost
+  }
+
+  /**
+   * Which search found a deviation map's nearest faces, from an answer that carries the map (Banana Scan's
+   * deviation.search: the graphics card, or the processor and why), said once a map in the log (GPU.md GP8: the log
+   * says which ran). An engine before it says nothing.
+   */
+  #sayMapSearch(json) {
+    const d = json?.deviation
+    const line = mapSearchWords(d?.search)
+    if (line && line !== this.lastMapSearch) {
+      this.lastMapSearch = line
+      this.log(line)
+    }
+    // The map on the reference says its own (Banana Scan's deviation.onReference.search, GP10).
+    const onReference = mapSearchWords(d?.onReference?.search, 'reference')
+    if (onReference && onReference !== this.lastReferenceSearch) {
+      this.lastReferenceSearch = onReference
+      this.log(onReference)
+    }
+    // And the fit, once a fit (Banana Scan's deviation.align.search, GP11).
+    const fit = mapSearchWords(d?.align?.search, 'fit')
+    if (fit && fit !== this.lastFitSearch) {
+      this.lastFitSearch = fit
+      this.log(fit)
+    }
+  }
+
+  /** During a run, the page's lost graphics read now and then: never waited for, never failing a call. */
+  #glanceAtGraphics() {
+    if (!this.graphics || this.graphicsChecking || Date.now() - this.graphicsAt < GRAPHICS_CHECK_S * 1000) return
+    this.graphicsChecking = this.#checkGraphics()
+      .catch(() => {})
+      .finally(() => {
+        this.graphicsChecking = null
+      })
   }
 
   async #raw(name, args, timeoutMs, signal) {
@@ -505,7 +637,9 @@ export class Engine {
         }
         // The page reloaded between two calls (the engine's server says so in the answer): this one ran on an empty session.
         if (this.#reloaded(r, name)) throw this.#lose(name)
+        this.#glanceAtGraphics()
         if (r.json?.queued && r.json?.job) r = await this.#waitJob(r.json.job, timeoutMs, signal)
+        this.#sayMapSearch(r.json)
         if (LOADS_SESSION.has(name)) {
           this.holds = name !== 'session_reset'
           this.lost = null
@@ -566,6 +700,8 @@ export class Engine {
     // Stopped on purpose: the next page starts empty, and the next run opens its own session.
     this.holds = false
     this.lost = null
+    this.graphicsLost = 0
+    this.pageLosses = 0
     try {
       await this.client?.close()
     } catch {

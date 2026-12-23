@@ -212,6 +212,43 @@
         <span><b>Your turn.</b> Check the part is the right way up in the 3D view. If it is not, turn it with Up and Long side, then build.</span>
         <button type="button" id="d-wait-go" class="primary">Build with these axes</button>
       </div>
+      <!-- A scan looked at before it runs (app/look.js, server look.js): what it is, what to set, and the one button that starts it. -->
+      <section id="d-look" class="look" hidden>
+        <div class="look-head">
+          <div class="look-say">
+            <b>Before it runs</b>
+            <span id="lk-facts" class="look-facts" role="status"></span>
+            <span id="lk-note" class="dim small"></span>
+          </div>
+          <div class="look-go">
+            <button type="button" id="lk-start" class="primary big"></button>
+            <button type="button" id="lk-all" class="link small" hidden></button>
+          </div>
+        </div>
+        <div id="lk-inches" class="look-inches" hidden></div>
+        <details id="lk-set" class="look-set" open>
+        <summary>Settings for this run</summary>
+        <div class="look-form">
+          <label id="lk-purpose-wrap">What is it for? <select id="lk-purpose">
+            <option value="cad">Editing in CAD</option>
+            <option value="print">Printing a copy</option>
+            <option value="sheet">Cutting from sheet</option>
+          </select></label>
+          <label id="lk-clean-wrap" hidden>Clean it with <select id="lk-clean"></select></label>
+          <label id="lk-units-wrap">Units of the file <select id="lk-units"><option value="">Auto: what the file says, else mm</option><option value="mm">Millimetres</option><option value="cm">Centimetres</option><option value="in">Inches</option></select></label>
+          <label id="lk-tol-wrap">Tolerance ± mm <input id="lk-tol" type="number" step="0.01" min="0" placeholder="auto"></label>
+          <label id="lk-desc-wrap" class="look-wide">What is it? <textarea id="lk-desc" rows="1" maxlength="4000" placeholder="e.g. Aluminium mounting bracket, machined; M5 clearance holes; the underside wasn’t scanned"></textarea></label>
+          <div class="look-checks look-wide">
+            <label class="row check" id="lk-axes-wrap"><input type="checkbox" id="lk-axes"> <span>Stop after aligning, so I can check the axes before anything is modelled</span></label>
+            <label class="row check eng" id="lk-frame-wrap"><input type="checkbox" id="lk-frame"> <span>Keep the scanner’s coordinates</span></label>
+          </div>
+        </div>
+        </details>
+        <div class="look-foot">
+          <p class="dim small look-tools" id="lk-tools"></p>
+          <label class="row check small look-always"><input type="checkbox" id="lk-always" checked> <span>Show each scan before it runs <small class="dim">(off: it starts as soon as it is in, as the inbox’s always do)</small></span></label>
+        </div>
+      </section>
       <div id="d-upload" class="banner turn upload" hidden>
         <span id="d-upload-text"></span>
         <div class="progress"><div id="d-upload-bar"></div></div>
@@ -599,6 +636,7 @@
             X <input type="number" class="num" id="pp-x0" step="0.5"> to <input type="number" class="num" id="pp-x1" step="0.5">
             Y <input type="number" class="num" id="pp-y0" step="0.5"> to <input type="number" class="num" id="pp-y1" step="0.5">
             Z <input type="number" class="num" id="pp-z0" step="0.5"> to <input type="number" class="num" id="pp-z1" step="0.5"> mm
+            <span class="dim small">Or drag a dot on the box in the view to move that side.</span>
           </span>
           <label class="row">Smooth <select id="pp-smooth"><option value="none">no</option><option value="light">lightly</option><option value="medium">more</option><option value="texture" title="For a textured or lettered surface: bumps up to 3 mm across smoothed away, sharp edges rounded off by up to 0.8 mm">texture away</option></select></label>
           <label class="row">Fill holes under <input type="number" class="num" id="pp-fill" min="0" max="100" step="1" placeholder="as set"> mm</label>
@@ -879,7 +917,7 @@
   </div>
   <footer>
     <p class="cost-line small" id="cost-line" role="status" hidden></p>
-    <label class="row check small"><input type="checkbox" id="new-straight"> <span>Start scans as they are dropped, with these answers</span></label>
+    <label class="row check small"><input type="checkbox" id="new-straight"> <span>Skip this window when a scan is dropped, and use these answers</span></label>
     <button type="button" id="new-close">Cancel</button>
     <button type="button" id="new-go" class="primary" disabled>Build the part</button>
   </footer>
@@ -1003,6 +1041,7 @@
         <label>Fill scan holes under, mm <input id="p-holes" type="number" step="0.5" min="0"></label>
         <label class="row check"><input type="checkbox" id="p-islands"> <span>Remove floating specks</span></label>
       </div>
+      <label class="row check"><input type="checkbox" id="p-look"> <span>Show each scan before it runs <small class="dim">(a scan dropped on the window is shown as its file has it and waits: set what it is for, its units, a box to keep and what to leave out, then start it. The inbox, the command line and your own AI agent’s scans always start at once.)</small></span></label>
       <label class="row check"><input type="checkbox" id="p-markers"> <span>Remove marker dots: 6 mm (Revopoint) and 3 mm (aftermarket), cut out and filled, listed in the report</span></label>
       <label class="row check"><input type="checkbox" id="p-cleanfirst"> <span>Clean the scan before modelling <small class="dim">(as Clean a scan does: the table or turntable it stood on, doubled layers and a point cloud’s floating specks taken away first, where it finds them. Nothing is smoothed or thinned; what was taken is listed in the report.)</small></span></label>
       <label class="row check"><input type="checkbox" id="p-stl"> <span>Also export a printable STL</span></label>
@@ -1056,6 +1095,13 @@
     <section data-pane="engine" role="tabpanel" hidden>
       <label class="row check"><input type="checkbox" id="e-show"> <span>Show the engine window (watch the model work)</span></label>
       <label id="e-browser-wrap">Browser for the engine <input id="e-browser" placeholder="auto: Chrome or Edge"></label>
+      <label>Engine graphics <select id="e-graphics">
+        <option value="auto">Auto: the graphics card, software where it fails</option>
+        <option value="card">Graphics card</option>
+        <option value="software">Software (slower; for a graphics driver that draws wrongly)</option>
+      </select></label>
+      <p class="small dim" id="e-graphics-now" role="status"></p>
+      <p class="small dim" id="e-graphics-restart" hidden>The app draws on the processor or the card as it starts: this takes effect when it is started again.</p>
       <div class="row"><button type="button" id="e-restart" class="ghost">Restart engine</button> <span id="e-msg" class="dim" role="status"></span></div>
     </section>
 

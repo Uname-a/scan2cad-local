@@ -1290,7 +1290,7 @@
   "Tried: after this change the part is no closed solid. Nothing was kept.": "試行: この変更の後、部品は閉じたソリッドになりません。何も保存していません。",
   "Tried: {before} % → {after} % of the scan within ±{T} mm ({changes}). Nothing was kept yet.": "試行: スキャンの ±{T} mm 以内が {before} % → {after} %（{changes}）。まだ何も保存していません。",
   "Try it first": "先に試す",
-  "trying the change": "変更を試行中",
+  "trying the change": "変更を試行中",
   "Trying your change against the scan: nothing is kept…": "変更をスキャンに対して試しています。何も保存しません…",
   "A file that does not say its units is read in millimetres; a part under 8 mm is offered in inches. To correct the size from the real part, measure a length in Measure, type what calipers read, and build again: the scan is scaled to it.": "単位が書かれていないファイルはミリメートルとして読みます。8 mm 未満の部品はインチでの読み直しを提案します。実物に合わせてサイズを直すには、「測定」で長さを測り、ノギスの値を入力して作り直してください。スキャンがその値に合わせて拡大縮小されます。",
   "Changing the part": "部品を変更する",
@@ -1438,7 +1438,9 @@
   "Under Features, switch on Live (Engineer): the part stays open, and each number you change shows in the 3D view in its colours against the scan, with the fit before and after. Nothing is kept or exported until “Update the part”. A change that would leave out a feature is refused, and says why.": "「フィーチャー」で「ライブ」をオンにします（エンジニア）。部品は開いたままになり、数値を変えるたびに、スキャンとの差の色と変更前後の一致度が3Dビューに表示されます。「部品を更新」するまで保存も出力もされません。フィーチャーが失われる変更は、理由を示して拒否されます。",
   "{before} % → {after} % of the scan within ±{T} mm.": "±{T} mm 以内：スキャンの {before} % → {after} %。",
   "A relation or a dimension holds it: it did not go all the way. Let go of that first.": "拘束または寸法で保持されているため、そこまで動きませんでした。先にそれを解除してください。",
-  "And {n} joined end.": {"other":"ほかに結合された端点 {n} 個。"},
+  "And {n} joined end.": {
+    "other": "ほかに結合された端点 {n} 個。"
+  },
   "Arc": "円弧",
   "Arc through three points (A)": "3点を通る円弧 (A)",
   "Arc, R{r} mm": "円弧、R{r} mm",
@@ -1493,7 +1495,9 @@
   "Square to": "直角",
   "Take out": "取り除く",
   "Tangent": "接線",
-  "The outline is open at {n} place.": {"other":"輪郭が {n} か所で開いています。"},
+  "The outline is open at {n} place.": {
+    "other": "輪郭が {n} か所で開いています。"
+  },
   "The radius of a corner rounded; empty: as the scan has it": "丸める角の半径。空欄ならスキャンに合わせます",
   "The scan is not cut here: change the height of the cut.": "ここではスキャンが切れていません。断面の位置を変えてください。",
   "The sketch over the scan’s cut": "スキャンの断面に重ねたスケッチ",
@@ -1515,9 +1519,15 @@
   "start": "始点",
   "taken from the part": "部品から取得",
   "within tolerance": "公差内",
-  "{n} change in the sketch": {"other":"スケッチに {n} 件の変更"},
-  "{n} closed region.": {"other":"閉じた領域 {n} 個。"},
-  "{n} piece can still move.": {"other":"まだ動く要素 {n} 個。"},
+  "{n} change in the sketch": {
+    "other": "スケッチに {n} 件の変更"
+  },
+  "{n} closed region.": {
+    "other": "閉じた領域 {n} 個。"
+  },
+  "{n} piece can still move.": {
+    "other": "まだ動く要素 {n} 個。"
+  },
   "{pct} % of the scan’s cut here is within ±{T} mm of the sketch.": "ここのスキャン断面の {pct} % がスケッチから ±{T} mm 以内です。",
   "freeform": "自由曲面",
   "(else it is printed as it lies in the app)": "（選ばない場合はアプリでの向きのまま印刷）",
@@ -1655,7 +1665,9 @@
   "excess": "過剰",
   "fail": "不合格",
   "for printing": "印刷用",
-  "from {n} caliper reading": {"other":"ノギスの読み {n} 件から"},
+  "from {n} caliper reading": {
+    "other": "ノギスの読み {n} 件から"
+  },
   "ideal": "理想",
   "missing": "不足",
   "model reported {pct} %": "モデルの報告は {pct} %",
@@ -1686,14 +1698,20 @@
   "{bands} of the scan’s {n} readings": "スキャンの読み {n} 件のうち {bands}",
   "{bands} of {n} points spread evenly over it, where the scan is near": "スキャンが近い所で、表面に均等に置いた {n} 点のうち {bands}",
   "{file} — {triangles} triangles, {size} mm across": "{file} — 三角形 {triangles} 個、大きさ {size} mm",
-  "{file}: the outline and {n} opening, cut halfway through its {mm} mm": {"other":"{file}：輪郭と開口 {n} 個、{mm} mm の中央で切断"},
+  "{file}: the outline and {n} opening, cut halfway through its {mm} mm": {
+    "other": "{file}：輪郭と開口 {n} 個、{mm} mm の中央で切断"
+  },
   "{from} failed at turn {turn} ({reason}): {to} carried on": "{from} がターン {turn} で失敗（{reason}）：{to} が続行",
   "{name} — scan checked against its CAD part": "{name} — スキャンを CAD 部品と照合",
   "{name} — scan to CAD report": "{name} — スキャンから CAD へのレポート",
-  "{n} angle off by more than ±{deg}° (see \"Angles\")": {"other":"±{deg}° を超える角度 {n} 件（「角度」を参照）"},
+  "{n} angle off by more than ±{deg}° (see \"Angles\")": {
+    "other": "±{deg}° を超える角度 {n} 件（「角度」を参照）"
+  },
   "{n} calls by your own AI agent, on its own account": "ご自身の AI エージェントによる呼び出し {n} 回（そのアカウント）",
   "{n} off by more than ±{deg}°": "±{deg}° を超えるもの {n} 件",
-  "{n} thread {mm} mm looser to print — the STEP keeps them nominal": {"other":"ねじ {n} 本は印刷用に {mm} mm 緩めています — STEP は呼び寸法のまま"},
+  "{n} thread {mm} mm looser to print — the STEP keeps them nominal": {
+    "other": "ねじ {n} 本は印刷用に {mm} mm 緩めています — STEP は呼び寸法のまま"
+  },
   "{n} triangles": "三角形 {n} 個",
   "{pct} % of the scan": "スキャンの {pct} %",
   "{pct} % of the scan in its box, held to {target} %": "ボックス内のスキャンの {pct} %（目標 {target} %）",
@@ -1883,8 +1901,12 @@
   "spacing": "間隔",
   "{n} of the {total} points here": "ここの {total} 点のうち {n} 点",
   "{n} of {total} points shown": "{total} 点のうち {n} 点を表示",
-  "{n} point": {"other":"{n} 点"},
-  "{n} selected": {"other":"{n} 点を選択"},
+  "{n} point": {
+    "other": "{n} 点"
+  },
+  "{n} selected": {
+    "other": "{n} 点を選択"
+  },
   "−{n} points": "−{n} 点",
   "Cleaned": "クリーン済み",
   "3 mm": "3 mm",
@@ -1989,10 +2011,18 @@
   "uniform": "均一",
   "{dots} dots, {filled} points laid where they were": "マーカー {dots} 個、跡に {filled} 点を配置",
   "{d} mm dot": "{d} mm マーカー",
-  "{n} marker dot": {"other":"{n} 個のマーカー"},
-  "{n} piece": {"other":"{n} 個の破片"},
-  "{n} piece apart from the part": {"other":"部品から離れた破片 {n} 個"},
-  "{n} point now": {"other":"現在 {n} 点"},
+  "{n} marker dot": {
+    "other": "{n} 個のマーカー"
+  },
+  "{n} piece": {
+    "other": "{n} 個の破片"
+  },
+  "{n} piece apart from the part": {
+    "other": "部品から離れた破片 {n} 個"
+  },
+  "{n} point now": {
+    "other": "現在 {n} 点"
+  },
   "{n} points, about {s} mm apart, {noise} mm of noise": "{n} 点、間隔約 {s} mm、ノイズ {noise} mm",
   "{pct} % of it seen twice, a little apart": "{pct} % が二重に、少しずれて",
   "3MF": "3MF",
@@ -2016,7 +2046,9 @@
   "Make the mesh again": "メッシュを作り直す",
   "Mesh": "メッシュ",
   "Mesh Doctor: no faults.": "Mesh Doctor：問題なし。",
-  "Mesh Doctor: {n} fault ({kinds}).": {"other":"Mesh Doctor：問題 {n} 件（{kinds}）。"},
+  "Mesh Doctor: {n} fault ({kinds}).": {
+    "other": "Mesh Doctor：問題 {n} 件（{kinds}）。"
+  },
   "Mesh in": "メッシュの色",
   "Mesh steps": "メッシュの手順",
   "Mesh:": "メッシュ：",
@@ -2069,9 +2101,15 @@
   "The mesh reduced to at most this many triangles; empty, as made": "メッシュをこの三角形数以下に減らします。空欄ならそのまま",
   "The small holes shut, those round under the size given; larger openings and bores’ ends left open": "小さな穴（指定した周長未満）をふさぎ、大きな開口部と穴の端は開けたままにします",
   "half-closed": "半閉鎖",
-  "half-closed: {n} hole round under {mm} mm shut": {"other":"半閉鎖：周長 {mm} mm 未満の穴を {n} 個ふさぎました"},
-  "{n} spike taken off": {"other":"スパイクを {n} 個除去"},
-  "open: {n} rim": {"other":"開いている：縁 {n} 個"},
+  "half-closed: {n} hole round under {mm} mm shut": {
+    "other": "半閉鎖：周長 {mm} mm 未満の穴を {n} 個ふさぎました"
+  },
+  "{n} spike taken off": {
+    "other": "スパイクを {n} 個除去"
+  },
+  "open: {n} rim": {
+    "other": "開いている：縁 {n} 個"
+  },
   "playing the steps": "手順を実行",
   "quick": "速い",
   "reading the mesh": "メッシュを読み取り",
@@ -2090,9 +2128,15 @@
   "triangles with no area": "面積のない三角形",
   "{before} faults, {after} left": "問題 {before} 件、残り {after} 件",
   "{mm} mm across": "幅 {mm} mm",
-  "{n} opening left open: fill it only where the part has no opening there.": {"other":"開口 {n} 個はそのまま：部品にその開口がない所だけ埋めてください。"},
-  "{n} triangle": {"other":"三角形 {n} 個"},
-  "{n} triangle after": {"other":"その後 三角形 {n} 個"},
+  "{n} opening left open: fill it only where the part has no opening there.": {
+    "other": "開口 {n} 個はそのまま：部品にその開口がない所だけ埋めてください。"
+  },
+  "{n} triangle": {
+    "other": "三角形 {n} 個"
+  },
+  "{n} triangle after": {
+    "other": "その後 三角形 {n} 個"
+  },
   ": drag the arrows, or use the arrow keys (Page Up and Page Down for height; Shift ten times, Alt a tenth), or type a move.": "：矢印をドラッグするか、矢印キー（高さは Page Up と Page Down、Shift で 10 倍、Alt で 10 分の 1）を使うか、移動量を入力します。",
   "A locked scan stays where it is when aligning": "ロックしたスキャンは位置合わせで動きません",
   "Align automatically": "自動で位置合わせ",
@@ -2280,8 +2324,12 @@
   "small gaps": "小さな隙間",
   "the origin": "原点",
   "{from} → {to} triangles, strays at most {max} mm (99.9 % within {p999} mm)": "三角形 {from} → {to}、ずれは最大 {max} mm（99.9 % が {p999} mm 以内）",
-  "{n} bore end left open": {"other":"{n} 個の穴の端を開けたまま"},
-  "{n} filled": {"other":"{n} 個を埋めた"},
+  "{n} bore end left open": {
+    "other": "{n} 個の穴の端を開けたまま"
+  },
+  "{n} filled": {
+    "other": "{n} 個を埋めた"
+  },
   "A scan that came as a mesh keeps its own triangles, less what the steps took away": "メッシュで届いたスキャンは、手順で取り除いた部分を除いて自分の三角形を保ちます",
   "as scanned": "スキャンのまま",
   "Accuracy": "精度",
@@ -2306,12 +2354,24 @@
   "reduced to triangles about {mm} mm, at most {max} mm off": "約 {mm} mm の三角形に削減、ずれは最大 {max} mm",
   "smoothed for {detail} detail": "ディテール「{detail}」で平滑化",
   "{kept} of {of} points kept.": "{of} 点のうち {kept} 点を残しました。",
-  "{n} bore end": {"other":"穴の端 {n} 個"},
-  "{n} marker hole": {"other":"マーカーの穴 {n} 個"},
-  "{n} small gap": {"other":"小さな隙間 {n} 個"},
-  "{n} side not scanned": {"other":"スキャンされていない面 {n} 個"},
-  "{n} other opening": {"other":"その他の開口 {n} 個"},
-  "{n} fault left": {"other":"不具合が {n} 個残っています"},
+  "{n} bore end": {
+    "other": "穴の端 {n} 個"
+  },
+  "{n} marker hole": {
+    "other": "マーカーの穴 {n} 個"
+  },
+  "{n} small gap": {
+    "other": "小さな隙間 {n} 個"
+  },
+  "{n} side not scanned": {
+    "other": "スキャンされていない面 {n} 個"
+  },
+  "{n} other opening": {
+    "other": "その他の開口 {n} 個"
+  },
+  "{n} fault left": {
+    "other": "不具合が {n} 個残っています"
+  },
   "A pick near a marker dot or a round hole’s rim lands on its centre": "マーカーや丸穴の縁の近くをクリックすると、その中心に合わせます",
   "Click a flat face of the part: it goes onto XY, the part above it. Then a side face, or two points along an edge with Shift, for the X axis (Enter for none). Then click the point to be the origin.": "部品の平らな面をクリック：その面が XY に、部品はその上になります。次に X 軸として側面を、または Shift を押しながら辺に沿った 2 点をクリック（なしなら Enter）。次に原点にする点をクリック。",
   "Set the axes": "軸を設定",
@@ -2332,7 +2392,9 @@
   "cleaning the scan": "スキャンをクリーンアップ中",
   "(as Clean a scan does: the table or turntable it stood on, doubled layers and a point cloud’s floating specks taken away first, where it finds them. Nothing is smoothed or thinned; what was taken is listed in the report.)": "（スキャンをクリーンアップと同じく、置いていた台やターンテーブル、二重になった層、点群の浮いている小片を、見つかった所だけ先に取り除きます。平滑化や間引きはしません。取り除いたものはレポートに記載されます。）",
   "a marker block": "マーカーブロック",
-  "{n} marker block round the part": {"other":"部品の周りのマーカーブロック {n} 個"},
+  "{n} marker block round the part": {
+    "other": "部品の周りのマーカーブロック {n} 個"
+  },
   "keep this fit": "この位置合わせを使う",
   "not placed for certain: its best fit, shown, is one of two nearly as good (a part that looks the same turned). Look it over: tick it to keep it, or use three points.": "確定できません: 表示中の最良の位置合わせは、ほぼ同じくらい良い2つのうちの1つです(回すと同じに見える部品)。確認して、使う場合はチェックを入れるか、3点で合わせてください。",
   "not placed for certain: it is the far side of a sheet, sharing only its edges with the others, which do not fix how far apart the two sides lie; its best fit, shown, may lie a little off across the sheet. Look it over: tick it to keep it, or use three points.": "確定できません: 薄板の裏面で、他のスキャンとは縁しか共有していません。縁では両面の間隔が決まらないため、表示中の最良の位置合わせは板の厚さ方向に少しずれている可能性があります。確認して、使う場合はチェックを入れるか、3点で合わせてください。",
@@ -2600,11 +2662,21 @@
   "The frames along the scanner’s path, picked in 3D or by their numbers, left out of the next fusion or put back, on top of what the check proposes": "スキャナーの軌跡に沿ったフレームを、3D または番号で選び、次の融合から除外したり戻したりします。チェックの提案に加えて行えます。",
   "The frames of {name}": "{name} のフレーム",
   "Through the scan in time": "時間に沿ってスキャンをたどる",
-  "{n} frame left out by hand.": {"other":"{n} フレームを手で除外しました。"},
-  "{n} frame left out by hand: {list}.": {"other":"{n} フレームを手で除外：{list}。"},
-  "{n} frame picked, from {first} to {last}.": {"other":"{n} フレームを選択、{first}〜{last}。"},
-  "{n} frame the check leaves out put back by hand.": {"other":"チェックが除外する {n} フレームを手で戻しました。"},
-  "{n} frame the check leaves out put back: {list}.": {"other":"チェックが除外する {n} フレームを戻しました：{list}。"},
+  "{n} frame left out by hand.": {
+    "other": "{n} フレームを手で除外しました。"
+  },
+  "{n} frame left out by hand: {list}.": {
+    "other": "{n} フレームを手で除外：{list}。"
+  },
+  "{n} frame picked, from {first} to {last}.": {
+    "other": "{n} フレームを選択、{first}〜{last}。"
+  },
+  "{n} frame the check leaves out put back by hand.": {
+    "other": "チェックが除外する {n} フレームを手で戻しました。"
+  },
+  "{n} frame the check leaves out put back: {list}.": {
+    "other": "チェックが除外する {n} フレームを戻しました：{list}。"
+  },
   "From its P3 file": "P3 ファイルから",
   "Set the plane where the scan’s P3 marker file puts it": "スキャンの P3 マーカーファイルが示す位置に平面を置きます",
   "The plane from {file} ({n} of {m}: a click again for the next). Flip turns which side is kept; Delete what it hides cuts the other side away.": "{file} の平面です（{m} 個中 {n} 個目。もう一度クリックすると次へ）。「反転」で残す側を切り替え、「隠れている側を削除」でもう一方を切り取ります。",
@@ -2711,7 +2783,6 @@
   "More details": "その他の詳細",
   "Not used": "使用しません",
   "Pick a scan, or drop it anywhere in this window": "スキャンを選ぶか、このウィンドウのどこにでもドロップしてください",
-  "Start scans as they are dropped, with these answers": "ドロップしたスキャンをこの内容ですぐに開始",
   "Take {name} out": "{name} を外す",
   "The sample: a machined plate made up for the purpose, built as any scan is: a few minutes, and a few cents with a cloud AI model.": "サンプル：この目的のために作った機械加工プレートを、ほかのスキャンと同じように作成します。数分で、クラウドのAIモデルなら数セントです。",
   "Build the part": {
@@ -2730,5 +2801,66 @@
   "Good match, Close match, Needs a look": "よく一致、おおむね一致、要確認",
   "Close match: {pct} % of the scan within ±{T} mm. The coloured areas show where it differs.": "おおむね一致：スキャンの {pct} % が ±{T} mm 以内。色の付いた所が違う箇所です。",
   "Close match: {pct} % of the scan within ±{T} mm. Still open: {open}.": "おおむね一致：スキャンの {pct} % が ±{T} mm 以内。未解決：{open}。",
-  "Needs a look: {pct} % of the scan within ±{T} mm. Still open: {open}.": "要確認：スキャンの {pct} % が ±{T} mm 以内。未解決：{open}。"
+  "Needs a look: {pct} % of the scan within ±{T} mm. Still open: {open}.": "要確認：スキャンの {pct} % が ±{T} mm 以内。未解決：{open}。",
+  "Hex socket {s} across flats, along {dir}": "六角穴 二面幅 {s}（{dir} 方向）",
+  "Hex boss {s} across flats, along {dir}": "六角ボス 二面幅 {s}（{dir} 方向）",
+  "Engine graphics": "エンジンのグラフィックス",
+  "Auto: the graphics card, software where it fails": "自動：グラフィックカード、失敗した場合はソフトウェア",
+  "Graphics card": "グラフィックカード",
+  "Software (slower; for a graphics driver that draws wrongly)": "ソフトウェア（低速。描画がおかしいグラフィックドライバー向け）",
+  "The app draws on the processor or the card as it starts: this takes effect when it is started again.": "アプリは起動時にプロセッサーかカードのどちらで描画するかを決めます。変更は次回の起動から有効です。",
+  "graphics lost": "グラフィックスの喪失",
+  "(a scan dropped on the window is shown as its file has it and waits: set what it is for, its units, a box to keep and what to leave out, then start it. The inbox, the command line and your own AI agent’s scans always start at once.)": "（ウィンドウにドロップしたスキャンは、ファイルのままの状態で表示されて待機します：用途、単位、残すボックス、除外するものを設定してから開始してください。受信フォルダー、コマンドライン、ご自身のAIエージェントのスキャンは、常にすぐに始まります）",
+  "A STEP has no points to show before it is opened: it is shown once it runs.": "STEP には開く前に表示できる点がありません：実行すると表示されます。",
+  "Before it runs": "実行前",
+  "Build this part": "この部品を作成",
+  "Check it against the part": "部品と照合",
+  "Clean this scan": "このスキャンをクリーンアップ",
+  "Drawn with fewer points than it has: the run uses them all.": "実際より少ない点で描いています：実行ではすべての点が使われます。",
+  "Drawn with fewer triangles than it has: the run uses them all.": "実際より少ない三角形で描いています：実行ではすべての三角形が使われます。",
+  "Keep for the run": "実行用に保存",
+  "Kept: the run scales the scan to it. Add another length for a better average.": "保存しました。実行時にスキャンをこの値に合わせて拡大縮小します。平均を良くするには別の長さを追加してください。",
+  "Kept: the run uses it.": "保存しました：実行で使われます。",
+  "Look it over, then start": "確認してから開始",
+  "No scan among this part’s files.": "この部品のファイルにスキャンがありません。",
+  "Nothing is set to keep.": "保存する設定がありません。",
+  "Over the view: Measure it, Prepare it (a box to keep, a brush for what is not the part, smoothing), and Hints for what the scan cannot say. All of it goes with the run.": "ビューの上：「測定」、「準備」（残すボックス、部品でないものを消すブラシ、平滑化）、スキャンでは分からないことを示す「ヒント」。すべて実行で使われます。",
+  "Over the view: Measure it, Prepare it (a box to keep, smoothing), and Hints for what the scan cannot say. All of it goes with the run.": "ビューの上：「測定」、「準備」（残すボックス、平滑化）、スキャンでは分からないことを示す「ヒント」。すべて実行で使われます。",
+  "Read in {unit}, as chosen.": "選択どおり、{unit}で読み込みました。",
+  "Read in {unit}, as the file says.": "ファイルの指定どおり、{unit}で読み込みました。",
+  "Read in {unit}: the file does not say.": "{unit}で読み込みました：ファイルに単位の指定がありません。",
+  "Read it as inches": "インチとして読み込む",
+  "Settings for this run": "この実行の設定",
+  "Show each scan before it runs": "実行前に各スキャンを表示する",
+  "Start all {n} waiting": "待機中の {n} 件をすべて開始",
+  "Start, and stop at the axes check": "開始して、軸の確認で止める",
+  "Stop after aligning, so I can check the axes before anything is modelled": "位置合わせの後で止めて、モデリングの前に軸を確認できるようにする",
+  "The 3D view could not start here ({error}). The scan can still be started.": "ここでは 3D ビューを起動できませんでした（{error}）。スキャンはそのまま開始できます。",
+  "The box is in the scan’s own axes, and is cut before the scan is aligned. Starting the run keeps all of this too.": "ボックスはスキャン自身の軸にあり、スキャンの位置合わせの前に切り取られます。実行を開始したときも、これらはすべて保存されます。",
+  "The box to keep has a side left empty: fill it in, or untick the box.": "残すボックスに空欄の辺があります：入力するか、ボックスのチェックを外してください。",
+  "The pieces are shown as their files have them. They are placed on each other when the part runs: the box, the brush and the hints come after that.": "分割スキャンは、ファイルのままの状態で表示しています。部品の実行時に互いに位置合わせされます：ボックス、ブラシ、ヒントはその後で使えます。",
+  "The scan as its file has it, before anything is done to it. Turn it round: is it the right one, and all of it the part?": "何も処理していない、ファイルのままのスキャンです。回して確認してください：正しいスキャンですか、すべて部品ですか？",
+  "The scan’s points as its file has them, before anything is done to them. Turn them round: is it the right scan, and all of it the part?": "何も処理していない、ファイルのままのスキャンの点です。回して確認してください：正しいスキャンですか、すべて部品ですか？",
+  "This file could not be read to show it. It can still be started: the engine may read it.": "このファイルは表示用に読み込めませんでした。それでも開始できます：エンジンなら読める可能性があります。",
+  "This scan is cleaned into millimetres first: the box, the brush and the hints come once it has run.": "このスキャンは先にミリメートルへクリーンアップされます：ボックス、ブラシ、ヒントは実行後に使えます。",
+  "This scan is too large to show before it runs. It can still be started.": "このスキャンは大きすぎて、実行前に表示できません。それでも開始できます。",
+  "This scan lies far from its file’s origin: it is shown from its corner. The box, the brush and the hints come once it has run.": "このスキャンはファイルの原点から遠くにあります：スキャンの角を基準に表示しています。ボックス、ブラシ、ヒントは実行後に使えます。",
+  "Turn it round to check it is the right scan. Its cleanup has its own tools, once it has started.": "回して、正しいスキャンか確認してください。クリーンアップには、開始後に専用のツールがあります。",
+  "Your turn: look the scan over, then start.": "あなたの番です：スキャンを確認してから開始します。",
+  "centimetres": "センチメートル",
+  "checked against {file}": "{file} と照合",
+  "inches": "インチ",
+  "metres": "メートル",
+  "millimetres": "ミリメートル",
+  "{n} file": {
+    "other": "{n} ファイル"
+  },
+  "{n} scans are in: look each over and start it, or start them all from the first.": "{n} 件のスキャンが入りました：1 つずつ確認して開始するか、最初のスキャンからすべてまとめて開始してください。",
+  "Or drag a dot on the box in the view to move that side.": "または、ビュー内のボックスの点をドラッグしてその面を動かします。",
+  "Skip this window when a scan is dropped, and use these answers": "スキャンをドロップしたときはこのウィンドウを省略し、この内容を使う",
+  "(off: it starts as soon as it is in, as the inbox’s always do)": "（オフ：受信フォルダーのスキャンと同じく、読み込まれるとすぐに始まります）",
+  "From now on a scan starts as soon as it is in. Turn it back on in Settings, Pipeline.": "今後、スキャンは読み込まれるとすぐに始まります。元に戻すには「設定」の「処理」でオンにしてください。",
+  "Next: look at the scan": {
+    "other": "次へ：{n} 件のスキャンを確認"
+  }
 }

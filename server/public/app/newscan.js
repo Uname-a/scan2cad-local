@@ -7,7 +7,7 @@ import { $, esc, level, state } from './core.js'
 import { refreshCost } from '../choices.js'
 import { t, tn } from '../i18n.js'
 import { fail } from '../ui.js'
-import { purposeNow, showPurpose, sortFiles, submitFiles } from './upload.js'
+import { looksFirst, purposeNow, showPurpose, sortFiles, submitFiles } from './upload.js'
 import { fmtSize } from './words.js'
 
 const dlg = $('#new-dlg')
@@ -60,7 +60,8 @@ function goWords() {
   const n = $('#next-pieces').checked ? Math.min(1, sorted?.scans.length ?? 0) : (sorted?.scans.length ?? 0)
   const p = sorted?.cads.length ? 'inspect' : purposeNow()
   const many = Math.max(1, n)
-  $('#new-go').textContent = p === 'clean' ? tn(many, 'Clean the scan', 'Clean {n} scans') : p === 'inspect' ? tn(many, 'Check against the CAD part', 'Check {n} scans') : tn(many, 'Build the part', 'Build {n} parts')
+  // Shown before it runs (look.js), the button there is the one that starts it.
+  $('#new-go').textContent = looksFirst(p, $('#next-clean').value) ? tn(many, 'Next: look at the scan', 'Next: look at {n} scans') : p === 'clean' ? tn(many, 'Clean the scan', 'Clean {n} scans') : p === 'inspect' ? tn(many, 'Check against the CAD part', 'Check {n} scans') : tn(many, 'Build the part', 'Build {n} parts')
   $('#new-go').disabled = !n || Boolean(sorted?.wrong)
 }
 
@@ -72,6 +73,7 @@ $('#new-files').onclick = (e) => {
   $('#drop').focus()
 }
 $('#next-pieces').onchange = goWords
+$('#next-clean').addEventListener('change', goWords)
 // What it is for decides what a STEP beside the scan is: sorted again.
 document.addEventListener('purpose-shown', () => dlg.open && showFiles().catch(fail))
 
@@ -80,7 +82,7 @@ $('#new-go').onclick = async () => {
   files = []
   dlg.close()
   try {
-    await submitFiles(go)
+    await submitFiles(go, { answered: true })
   } catch (err) {
     // None went in: they are here for another try, the answers as they were.
     if (err?.noneIn && !files.length) files = go

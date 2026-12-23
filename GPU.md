@@ -4,11 +4,13 @@
 Written 13 December 2026. What in the app can run on the graphics card to
 make a run faster, in the order worth doing. Ids `GP1` to `GP25`.
 
-**Where it stands.** GP1 to GP4 are done (13 and 14 December): a run's
-result has its clock, three parts are timed, and the service's own browser
-for the engine draws on the card and says so. Next: GP6's readings compared
-to 1e-5 mm, then the other makers' cards (GP7) on the Steam Deck and the
-Iris Xe laptop.
+**Where it stands.** GP1 to GP5 are done (13 and 14 December): a run's
+result has its clock, three parts are timed, the service's own browser
+for the engine draws on the card and says so, moves to software once its
+page has lost its graphics twice, and a setting chooses. Next: GP6's
+readings compared to 1e-5 mm, then the other makers' cards (GP7) on the
+Steam Deck and the Iris Xe laptop. The test scans (`testdata/`) are on the
+computer with the RTX 5070 Ti: the bench runs there.
 
 **What the numbers say** (GP2, GP3). Two things were not as this plan first
 said:
@@ -63,7 +65,7 @@ Priorities: **P1** first, **P2** soon, **P3** when the clock says it pays.
   December: this said the engine runs in the Chrome or Edge found on the
   computer. That is the service run on its own. The installed app runs the
   engine page in an offscreen window of its own (`desktop/engine-window.cjs`),
-  with the app's switches (`enable-unsafe-swiftshader`,
+  with the app's switches (`enable-unsafe-swiftshader`, and until GP24
   `ignore-gpu-blocklist`, `desktop/main.cjs`) and no forced software. A
   window made the same way, Electron 45.2.1 on this computer, offscreen and
   hidden, with and without `ignore-gpu-blocklist`: WebGPU on the NVIDIA
@@ -213,12 +215,41 @@ Small, in the app only, and it turns on what the engine already has.
   Linux form) and Apple. A page that does not come up on the card is started
   once more drawing in software, where its host can (the service's own
   browser; the desktop app's window cannot, its drawing chosen as the app
-  starts). **Not done:** a graphics context lost twice during a run starting
-  the browser again in software; the page does not report it yet.
-- [ ] **GP5 · P2 · A setting.** Engine graphics: Auto (the default), Graphics
-  card, Software. In the diagnostics bundle with the line from GP4. *The
-  environment variable is done:* `SCANLOCAL_ENGINE_GRAPHICS=software` draws
-  the service's own browser in software (14 December).
+  starts). *Lost graphics, done 14 December:* once the page pairs, the app
+  puts a watch into it (`browser.js` `GRAPHICS_WATCH`) that counts each
+  WebGL context lost and each WebGPU device lost, but not one the page lets
+  go of itself (`WEBGL_lose_context`, `destroy()`). The engine reads the
+  count every 20 s at most during a run and at every pairing, and logs each
+  loss ("The engine page lost its graphics context (1 time since it
+  started)"). Twice, and the next pairing (the next run, or the page found
+  gone) starts the service's browser again in software. Not in the middle
+  of a run: the page holds the part, and a new one holds nothing (AUDIT
+  J11); the run goes on, Chromium giving the context back. The desktop
+  app's window cannot move, so its log says to choose Software (GP5) once.
+  A worker's WebGPU device is not seen: the engine's search there falls
+  back to the processor by itself. The engine's side is tested with
+  stand-ins (`enginegraphics.test.js`). **run**, the watch in headless
+  Chrome on the RTX 2070 SUPER (14 December), a page with a WebGL canvas
+  made before the watch went in: a context let go with
+  `WEBGL_lose_context` counted 0; the graphics process crashed
+  (`Browser.crashGpuProcess`) counted 1. The same drawing in software:
+  SwiftShader runs in the graphics process too, so its crash is a loss
+  there as well, and a page already in software that loses twice is only
+  told of (the log line), not moved.
+- [x] **GP5 · P2 · A setting.** *Done 14 December.* Settings › Engine ›
+  Engine graphics (`engine.graphics`): **Auto** (the default: the card,
+  software where the page does not come up on it or lost its graphics
+  twice), **Graphics card** (the app never moves it to software: a page
+  that does not come up fails, as before) and **Software**.
+  `SCANLOCAL_ENGINE_GRAPHICS=software` outweighs it. The service's own
+  browser is started again when the setting changes, at its next page. The
+  desktop app reads it as it starts and, for Software, turns off the card
+  for the whole app (`app.disableHardwareAcceleration()`: Chromium draws
+  every window in one process), so there a change is taken at the next
+  start; the setting says so. GP4's line and the count of lost graphics
+  are under the setting, in `/api/state`'s `engine.graphics`, and in the
+  diagnostics bundle (`versions.json` `engine.graphics`). Graphics card
+  does not force a driver Chromium refuses (GP24).
 - [ ] **GP6 · P1 · The same results both ways, on each maker's card.** The
   bench parts run on Software and on the card: deviation readings within
   1e-5 mm, the same sizes, fit and angle check. Pictures differ at edges
@@ -236,6 +267,7 @@ Small, in the app only, and it turns on what the engine already has.
   | Card | System | Where |
   |---|---|---|
   | NVIDIA, a card of its own | Windows | this computer |
+  | NVIDIA, an older one (RTX 2070 SUPER, Turing) | Windows | the user's second desktop: GP4's line run (headless Chrome: "NVIDIA GeForce RTX 2070 SUPER; WebGPU on nvidia turing"); no test scans there for GP6 or GP9 |
   | AMD, built in | Linux | the Steam Deck |
   | AMD, a card of its own | Windows | to find |
   | Intel, built in (Iris Xe) | Windows | the user's laptop |
@@ -261,23 +293,103 @@ Small, in the app only, and it turns on what the engine already has.
   on a built-in card as well as a strong one (GP2's parts); where the card
   loses, the CPU route is kept for that kind of adapter, and the floor of
   100 000 vertices is set from those numbers.
-- [ ] **GP24 · P2 · A driver the browser refuses.** Chromium refuses some old
+- [x] **GP24 · P2 · A driver the browser refuses.** Chromium refuses some old
   Intel and AMD drivers: then there is no adapter and the CPU runs, as
   today. GP4's line says so in words a person can act on ("the graphics
   driver is too old for the browser: update it"). The engine's browser is
   not told to ignore the refusal by default: a refused driver can draw
-  wrongly. Whether GP5's "Graphics card" choice may force it: to decide.
-  **Found 14 December:** the desktop app already passes
-  `ignore-gpu-blocklist` to every window, the engine's among them
-  (`desktop/main.cjs`, there since 17 November for WebGL on odd drivers;
-  README "GPU switches"). So in the installed app a refused driver is used.
-  Keep it, or drop it now that a refused driver falls back to SwiftShader
-  by itself: **to decide.** The service's own browser is not given it.
-- [ ] **GP8 · P2 · The card shared with a local model.** A local model's
+  wrongly. **Decided 14 December (the user): never forced.** The desktop
+  app passed `ignore-gpu-blocklist` to every window since 17 November, for
+  WebGL on odd drivers; it is dropped, so a refused driver is left refused
+  in the app as in the service's own browser, and the page draws in
+  SwiftShader and says so (GP4). GP5's "Graphics card" does not force it
+  either. *The words, done 14 December:* Chromium's reason ("Problems
+  detected" in `chrome://gpu`) cannot be read from outside, and once it
+  draws in software it no longer lists the card (`SystemInfo.getInfo`,
+  run on the RTX 2070 SUPER: only SwiftShader). Its feature status can be
+  read (over the pipe, or Electron's `app.getGPUFeatureStatus()`): WebGL
+  `unavailable_software` with no one having chosen software, while the
+  system lists a card (`hardware.js`, now with the driver version on
+  Windows for every maker), is the browser refusing it. GP4's line then
+  ends: "The browser would not draw on Intel(R) Iris(R) Xe Graphics
+  (driver …): it refuses some graphics drivers, mostly older ones, and
+  updating the driver may let it" (`browser.js` `graphicsRefusal`). WebGL
+  on the card with WebGPU turned off for it is said too, but not on
+  Linux, where headless WebGPU is off whatever the driver. Kept in
+  `engine.graphics.refused`. **run**, the RTX 2070 SUPER, Chrome made to
+  draw in software with `--disable-gpu` (the same feature status as a
+  refusal): the line names the card and its driver, 621.47 as
+  `nvidia-smi` says it; on the card it says nothing more. **To check**
+  with a driver Chromium really refuses (GP7): none is here.
+- [x] **GP8 · P2 · The card shared with a local model.** *Done 14 December,
+  on an 8 GB card.* A local model's
   context is planned from the card's free memory (`localModels.js`). The
   engine's buffers are small beside it (tens of megabytes for millions of
-  vertices), but **to check** on a 16 GB card with a model loaded: the search
-  still runs, and when it cannot it falls back and says so.
+  vertices), but **to check** on a card with a model loaded: the search
+  still runs, and when it cannot it falls back and says so. The smallest
+  card to hold to is 8 GB (the user, 14 December).
+
+  **run, so far** (14 December, the RTX 2070 SUPER, 8 GB, Windows, headless
+  Chrome; a bench page, not committed, running `gpuNearest.ts` on an
+  icosphere reference of 1.3 million faces and a noisy sphere scan of 2.6
+  million vertices, a WebGL view drawing 4 million points beside it):
+
+  | Case | Search ran on | Search | Map | Card used |
+  |---|---|---|---|---|
+  | alone | the card | 0.33 s | 0.31 s; the processor's 6.8 s, within 3e-7 mm | +0.2 GB for the page |
+  | the page holding 16 GB more | the card | 0.31 s | 0.35 s | 7.5 of 8 GB |
+  | drawn in software | the processor, "no WebGPU adapter" | | 6.7 s | |
+
+  On Windows the card's memory does not run out for the page: 16 GB of
+  buffers on an 8 GB card were all given, the driver paging what is not in
+  use to the computer's memory. So beside a model the search does not
+  fail and fall back: what can suffer is the speed of whichever is paged
+  out. The app's plan for this card (`planWays`): 7.2 GB usable of 8;
+  Gemma 4 E4B the one model in the catalogue all on the card, 7.13 GB at a
+  16k context; Qwen3 8B partly on the processor.
+
+  **run, with the model** (the same day and bench): Gemma 4 E4B loaded
+  first by the app's own `prepareLocalModel`, which read 2.4 GB already
+  held by other programs and planned a 16k context partly on the
+  processor (3.4 GB on the card, 2.0 GB left free); then the page. The
+  model's speed answering a 400-token question, tokens a second:
+
+  | Case | No view drawn | A view of 4 million points drawn every frame |
+  |---|---|---|
+  | the model alone | 25 | 25 to 27 |
+  | while the search ran 22 times | 27.2 (searches 0.11 to 0.13 s) | 26.8 (0.14 to 0.15 s) |
+  | after, the page left open | 26.8 | 6 |
+  | the page holding 8 GB more | 12.2 | 5.7 |
+
+  The search beside the model ran on the card every time, its first in
+  0.36 to 0.39 s and its map within 3e-7 mm of the processor's, and took
+  nothing from the model; the page and the search took 0.2 GB. What slows
+  a model is a view drawn without pause, and the card overfilled. The
+  engine's view does not draw without pause: its frame loop sleeps after
+  half a second with nothing to draw (`src/viewer/frameLoop.ts`), so its
+  pictures cost the model a moment each, not a share of its speed (the
+  view drawn every frame is my bench's, not the engine's). Overfilled,
+  Windows pages instead of refusing, the search keeps the card and the
+  model halves (12.2): a run started now plans against the memory free
+  then, and a program that takes more later is not the app's to stop.
+  Nothing to change in the app. **To check** on Linux and macOS, where the
+  card may refuse instead of paging: there the search falls back and,
+  with the engine's `458c842`, says so (`mapSearchWords`).
+
+  *Which search ran, said, 14 December:* the search answered null for
+  every reason it could not run, and the map fell back without a word.
+  Banana Scan's `nearestFacesOnCard` now gives the adapter or why not, the
+  worker sends it with the map, and deviation answers carry it
+  (`deviation.search`). The app logs it once a map (`engine.js`
+  `mapSearchWords`): "Deviation map: nearest faces searched on the
+  graphics card (nvidia turing), the map in 0.64 s", or "on the processor,
+  as the browser offered no WebGPU adapter, …". The engine's change is
+  Banana Scan `458c842` on its `dev`, and the app is pinned to it (14
+  December, without GP9's bench: it adds words to the map's answer and
+  moves no search). Through the app on this card, a map of a 160,000-vertex
+  scan logged "…on the graphics card (nvidia turing), the map in 0.48 s",
+  one of 10,000 "…on the processor, as the scan has fewer than 100,000
+  vertices".
 - [ ] **GP9 · P1 · Clocked, and written down.** GP2's parts again; the
   README's "GPU switches" paragraph and the changelog say what changed.
   *Mostly done 14 December:* the plate and the cap clocked both ways
@@ -300,14 +412,97 @@ Only where GP1 shows the time.
   review read) go through the same search: **to check** that they pass the
   100 000-vertex floor and take the card's route, and what the floor should
   be once a device is already set up.
-- [ ] **GP11 · P2 · The alignment's closest-point passes.** Each ICP pass
+
+  *The part-side readings, done 14 December:* they did not take the card at
+  all. The map on the reference (`deviate-reference`) read every reading
+  against the scan by the CPU tree, on one thread, whatever its size.
+  Banana Scan `8765744`, pinned the same day (without GP9's bench), sends a
+  reference cut into 100 000 readings or more to the same search on the
+  card, the other way round: the scan is the surface searched. Each
+  reading's reach, facing and squareness stay on the CPU in doubles. The
+  card keeps the two surfaces, so the two maps do not re-upload each
+  other's. The map says which ran, and the app logs it: "Deviation map on
+  the reference: nearest scan faces searched on the graphics card (nvidia
+  turing), the map in 0.87 s".
+
+  Run on the RTX 2070 SUPER (a noisy sphere scan, a sphere reference cut
+  as the engine cuts it; the same bench as GP8):
+
+  | Readings | Scan vertices | Card, search + readings | Processor | Worst difference |
+  |---|---|---|---|---|
+  | 4 500 | 655 000 | 0.16 s, the device set up first | 0.03 s | 4e-7 mm |
+  | 16 700 | 655 000 | 0.05 s | 0.07 s | 1e-6 mm |
+  | 57 600 | 655 000 | 0.05 to 0.08 s | 0.18 s | 8e-7 mm |
+  | 187 600 | 655 000 | 0.12 to 0.24 s | 0.55 s | 8e-7 mm |
+  | 1 126 000 | 2 621 000 | 0.37 to 0.54 s | 2.8 s | 7e-6 mm |
+  | 1 126 000, the scan 1.5 mm off | 2 621 000 | 0.49 s | 9.0 s | 5e-6 mm |
+
+  Every reading the same with and without a value, both ways, and no face
+  the card could not give. The floor stays at 100 000: below it the card
+  wins tens of milliseconds once set up, and loses them setting up. Still
+  **to check** on the test scans: which part of the plate's 39 s call the
+  card shortens (GP9's bench, on the other computer).
+- [x] **GP11 · P2 · The alignment's closest-point passes.** Each ICP pass
   pairs every sample with the reference, the bulk of the pass, on helper
   workers today (`icpPool.ts`), and not at all past 1.5 million reference
   triangles. On the card: the pairing; the median and the 6×6 solve stay on
-  the CPU in doubles.
+  the CPU in doubles. *Done 14 December, in Banana Scan `378a417`, pinned
+  the same day (without GP9's bench).*
+
+  Clocked first, on the bench page (a 2.6 million vertex scan of a lumpy
+  egg, turned and moved off its reference; the RTX 2070 SUPER): nearly all
+  of an automatic fit is its screening, every start pose given a few passes
+  of 4 000 samples, many from far off the part. That was 20.9 of 21.5 s on a
+  1.3 million face reference and 43.9 of 44.9 s on 5.2 million; the coarse
+  and fine passes took under a second. The helpers never started: they
+  need a cross-origin isolated page, and the engine's is not, in the app or
+  in Chrome.
+
+  The passes now find each sample's nearest face with the deviation map's
+  search on the card, and the pair is read off that face on the CPU, as
+  before (`icpCard.ts`). The reach, the facing test and the facing search
+  are unchanged. With no card, or one that fails, a pass goes to the
+  helpers or is paired on the CPU. The automatic fit and the fit from
+  picked pairs use it; the fine fit on a marked surface starts close and
+  does not.
+
+  | Reference faces | Fit on the card | On the processor | Through the app, before → after |
+  |---|---|---|---|
+  | 330 000 | 1.5 s | 11.1 s | 12.5 → 2.7 s |
+  | 1 310 000 | 2.2 s | 22.9 s | 22.3 → 3.2 s |
+  | 5 240 000 | 4.2 s | 44.0 s | 43.7 → 4.7 s |
+
+  The fits agree within 8e-6 mm at 50 mm from the centre; a fit given each
+  sample's own nearest face is identical to the tree's (the engine's
+  `icpCard.test.ts`). Drawn in software, the fit runs on the processor as
+  before (28.5 s) and says why. The app logs it once a fit: "Alignment:
+  nearest faces for its samples searched on the graphics card (nvidia
+  turing), the fit in 2.47 s". **To check** on the test scans (GP9's
+  bench).
 - [ ] **GP12 · P2 · Wall thickness.** Rays from every vertex through the
   scan's tree (`thickness/parallel.ts`): 720 000 triangles, a 6-ray cone,
   11.2 s on one core and 1.8 s on 16 helpers. A ray walk in the shader.
+
+  *Clocked 14 December, not started:* the app's runs never call it. The
+  thickness map is the engine's `thickness_measure` tool, which only the
+  model may call; `scan_qa`'s thickness, which the pipeline reads, is read
+  on a grid, not by these rays. So it is not on GP1's clock, and phase 2
+  is only where the clock shows the time. Through the app on the RTX 2070
+  SUPER, 16 threads, a 2.6 million vertex scan (a closed egg):
+
+  | Thickness map | Time |
+  |---|---|
+  | the scan's tree built, the first map only | 7.5 s |
+  | one ray along the normal, the default (one thread: helpers start at 4 rays a point) | 4.5 s |
+  | a 6-ray cone (14 helpers) | 6.7 s |
+  | the sphere (helpers) | 2.5 s |
+
+  On the card the rays would take well under a second, but the first map
+  would still wait on the tree (12 s down to some 8 s), which the card
+  does not build. Worth more first, on the CPU: the thickness tree is a
+  second tree of the same scan beside the one the deviation searches
+  (`scanSurfaceOf`); one tree for both would save the 7.5 s wherever a
+  deviation came first.
 - [ ] **GP13 · P3 · What else the clock names.** Segmentation, curvature,
   the mesh wrap and Mesh Doctor are per-vertex work that may suit; none is
   planned until GP1 shows it costs.
@@ -318,7 +513,9 @@ The cleanup and the cloud stages (`server/src/cloud`, `pointcloud.js`,
 `closecloud.js`) are neighbour arithmetic over millions of points, which
 suits a card, but Node has no WebGPU of its own. The largest piece here.
 
-- [ ] **GP14 · P3 · Which way: decide first.** Three, **to check**:
+- [x] **GP14 · P3 · Which way: decide first.** *Decided 14 December: way 3,
+  WebGPU in Node by Dawn's bindings, the CPU route kept for every computer
+  without a card.* Three, **to check**:
   1. In the engine's page, by WebGPU: there after phase 1 on every maker's
      card; costs sending the points over (20 million points, 240 MB).
   2. A native helper by CUDA, as the capture branch has
@@ -329,6 +526,48 @@ suits a card, but Node has no WebGPU of its own. The largest piece here.
 
   By the rule "Every maker's card", way 2 alone is out: it is way 1 or
   way 3, and CUDA at most beside one of them.
+
+  **run · Both tried on one search** (14 December, the RTX 2070 SUPER): the
+  k nearest of every point (k 8, rings out to 4), the search under the
+  stray-point filter, mirroring `Grid.knn` exactly (the same hashed cells,
+  rings, stop rule and order in a cell). The card says which neighbours;
+  their mean distance is worked out after, in doubles. One WGSL kernel run
+  both ways, on a scanned surface made up (a lumpy egg 120 × 80 × 60 mm,
+  scattered 0.02 mm, strays off it): `scripts/gpu-cloud-bench/`.
+
+  | Points | The service's CPU, one thread | Way 1, the engine's browser | Way 3, WebGPU in Node |
+  |---|---|---|---|
+  | 1 million | 6.0 s | 1.7 s | |
+  | 2 million | 14.8 s | 2.1 s | 3.3 s, its first start (Dawn's files read) |
+  | 8 million | 68.8 s | 3.9 s | 1.6 s |
+
+  Every point had the same k neighbours all three ways (the means within
+  3e-10 mm). The search itself is the same on the card either way (0.15 s
+  for 2 million, 0.53 s for 8). What differs is around it:
+  - **Way 1** sends the points over: 473 MB for 8 million (the points by
+    cell, their table) fetched by the page from the service, and the
+    answer posted back, 1.6 s of its 3.9; and the browser up and a device
+    set up first, 1.1 s. It needs nothing new and the page is proven on
+    the card (GP3), but it shares the engine's browser and waits on it.
+  - **Way 3** hands the arrays straight to the card: no sending, no
+    browser. Dawn's `webgpu` 0.6.2 (the Dawn team's own package, MIT;
+    Dawn BSD-3) loads in a worker thread, as the cloud work runs
+    (`cloud/work.js`), again after the worker ends, in 0.2 to 0.3 s. Its
+    module is N-API, so the same file loads in Node and in the desktop
+    app's Electron, where the service runs in the main process. It runs
+    each maker's driver the way Chrome does (Direct3D 12, Vulkan, Metal).
+    With no real card it offers no adapter (asked for a fallback, it gave
+    none), so the CPU route runs, as the rule "Never needed" wants.
+
+  So way 3: faster where the clouds are large, and free of the browser.
+  The cost is in the installer: 33 MB on Windows x64 (`dawn.node`,
+  `dxcompiler.dll`, `d3dcompiler_47.dll`), 21 MB on Linux x64 and on a
+  Mac. **To check** before it ships: `d3dcompiler_47.dll`'s terms
+  (Microsoft's, from the Windows SDK; Windows 10 and later carry it
+  already), NOTICE.md for Dawn, Tint and DXC; Linux needs a Vulkan loader
+  (`libvulkan.so.1`), so the Steam Deck first (GP7); a 0.x package, so it
+  is pinned and its version bumped on purpose. CUDA beside it: not
+  wanted, since the same kernel runs on NVIDIA through Dawn.
 - [ ] **GP15 · P3 · Neighbours.** The grid and its searches (`cloud/grid.js`):
   normals and the plane fitted round each point, the stray-point filter, the
   doubled layers, the smoothing (`cloud/filters.js`).

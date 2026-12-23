@@ -17,6 +17,7 @@ import { VIEWS } from './navstyles.js'
 import { driveByMouse } from './navmouse.js'
 import { PALETTE, faceColours, parseFaces } from './facemesh.js'
 import { createMarkLayer } from './marklayer.js'
+import { alongLine, handlesOf, moveSide, nearestOnScreen } from './boxdrag.js'
 import { colourOf, defaultRange, readingGrid, refine, shares, surfaceArea } from './deviation.js'
 
 const css = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
@@ -48,6 +49,8 @@ export function createViewer(el) {
   // A broken part's replacement piece, drawn in orange over the whole part.
   let piece = null
   let points = null
+  // A scan not yet run, as its file has it (showLook): a mesh drawn solid, in the scan's colour.
+  let unrun = null
   let marker = null
   let shown = null
   let loads = 0
@@ -91,14 +94,24 @@ export function createViewer(el) {
   const measureGroup = new THREE.Group()
   group.add(measureGroup)
   const MEASURE = '#d6336c'
-  // The box Prepare the scan keeps: drawn while it is set.
+  // The box Prepare the scan keeps: drawn while it is set. With its dots on (setClipHandles: Prepare open), one at the
+  // middle of each side to drag that side by (boxdrag.js); onClipBox hears of the box as it is dragged.
+  const CLIP = '#2b8a3e'
   let clipBox = null
+  let clipNow = null
+  let clipHandles = false
+  let clipDots = []
+  // The dot under the pointer, or dragged: 'axis/side'.
+  let clipHot = null
+  let clipDrag = null
+  let onClipBox = () => {}
   // The brush and the lasso (marklayer.js): made on first use; over the scan and the part while shown.
   let markLayer = null
   let marking = false
 
   const draw = () => {
     markLayer?.beforeDraw()
+    sizeClipDots()
     sun.position.copy(camera.position)
     renderer.render(scene, camera)
   }
@@ -220,7 +233,7 @@ export function createViewer(el) {
   /** The size of what is shown: the model and the scan, not the hints. */
   function extent() {
     const box = new THREE.Box3()
-    for (const o of [model, points]) {
+    for (const o of [model, points, unrun]) {
       if (!o) continue
       o.geometry.computeBoundingBox()
       box.union(o.geometry.boundingBox)
@@ -231,6 +244,7 @@ export function createViewer(el) {
   }
 
   function clearClip() {
+    clipDots = []
     if (!clipBox) return
     group.remove(clipBox)
     clipBox.traverse((o) => {
@@ -238,6 +252,46 @@ export function createViewer(el) {
       o.material?.dispose()
     })
     clipBox = null
+  }
+
+  /** The box as it is now (clipNow), and its dots while they are on and nothing is being brushed. */
+  function drawClip() {
+    clearClip()
+    if (!clipNow) return
+    const b = new THREE.Box3(new THREE.Vector3(...clipNow.min), new THREE.Vector3(...clipNow.max))
+    const size = b.getSize(new THREE.Vector3())
+    const fill = new THREE.Mesh(new THREE.BoxGeometry(size.x, size.y, size.z), new THREE.MeshBasicMaterial({ color: CLIP, transparent: true, opacity: 0.08, depthWrite: false }))
+    fill.position.copy(b.getCenter(new THREE.Vector3()))
+    clipBox = new THREE.Group()
+    clipBox.add(fill, new THREE.Box3Helper(b, new THREE.Color(CLIP)))
+    if (clipHandles && !marking) {
+      for (const h of handlesOf(clipNow)) {
+        // Over everything, the scan too: a side behind the part is still taken hold of. A white rim, to show on any colour.
+        const dot = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: CLIP, depthTest: false, transparent: true }))
+        const rim = new THREE.Mesh(new THREE.SphereGeometry(1.3, 20, 14), new THREE.MeshBasicMaterial({ color: '#ffffff', depthTest: false, transparent: true }))
+        rim.renderOrder = 7
+        dot.renderOrder = 8
+        dot.add(rim)
+        dot.position.set(...h.at)
+        dot.userData = { axis: h.axis, side: h.side, key: `${h.axis}/${h.side}` }
+        clipBox.add(dot)
+        clipDots.push(dot)
+      }
+    }
+    group.add(clipBox)
+  }
+
+  /** The dots the same size on the screen however near: 7 pixels across the half, the one held or under the pointer larger and brighter. */
+  const dotAt = new THREE.Vector3()
+  function sizeClipDots() {
+    if (!clipDots.length) return
+    group.updateMatrixWorld(true)
+    const perPixel = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / (el.clientHeight || 1)
+    for (const d of clipDots) {
+      const hot = clipHot === d.userData.key
+      d.scale.setScalar(d.getWorldPosition(dotAt).distanceTo(camera.position) * perPixel * (hot ? 9 : 6.5))
+      d.material.color.set(hot ? '#51cf66' : CLIP)
+    }
   }
 
   function clearMeasures() {
@@ -343,9 +397,11 @@ export function createViewer(el) {
     clearInferred()
     clearFlags()
     clearMeasures()
+    clipNow = null
+    clipDrag = null
     clearClip()
     markLayer?.drop()
-    for (const o of new Set([model, points, marker, piece, kept?.model, kept?.points])) {
+    for (const o of new Set([model, points, unrun, marker, piece, kept?.model, kept?.points])) {
       if (!o) continue
       group.remove(o)
       o.geometry.dispose()
@@ -354,6 +410,8 @@ export function createViewer(el) {
     piece = null
     dropSolid(solid)
     if (kept?.solid !== solid) dropSolid(kept?.solid)
+    unrun?.material.dispose()
+    unrun = null
     for (const m of [plain.model, plain.points, coloured.model, coloured.points, marker?.material]) m?.dispose()
     model = points = marker = dev = kept = solid = null
     picked.clear()
@@ -533,6 +591,100 @@ export function createViewer(el) {
     moved = null
     hover(-1)
   })
+  // The box's dots, dragged: taken before the view's own listeners (on the canvas, inside), so a side moved neither
+  // turns the view nor picks a point. The side follows the pointer along its own axis, as far as the pointer has gone
+  // along that axis as seen (boxdrag.js alongLine), from where it was taken hold of.
+  const canvasAt = (e) => {
+    const r = renderer.domElement.getBoundingClientRect()
+    return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width || 1, h: r.height || 1 }
+  }
+  function dotUnder(e) {
+    if (!clipDots.length || e.target !== renderer.domElement) return null
+    const p = canvasAt(e)
+    group.updateMatrixWorld(true)
+    const onScreen = clipDots.map((d) => {
+      const q = d.getWorldPosition(new THREE.Vector3()).project(camera)
+      return Math.abs(q.z) > 1 ? null : [((q.x + 1) / 2) * p.w, ((1 - q.y) / 2) * p.h]
+    })
+    // A finger is wider than a mouse's arrow.
+    return clipDots[nearestOnScreen(onScreen, [p.x, p.y], e.pointerType === 'touch' ? 26 : 14)] ?? null
+  }
+  function sightAt(e) {
+    const p = canvasAt(e)
+    const ray = new THREE.Raycaster()
+    ray.setFromCamera(new THREE.Vector2((p.x / p.w) * 2 - 1, -(p.y / p.h) * 2 + 1), camera)
+    return { origin: ray.ray.origin.toArray(), dir: ray.ray.direction.toArray() }
+  }
+  const setHot = (key) => {
+    if (key === clipHot) return
+    clipHot = key
+    renderer.domElement.style.cursor = key ? (clipDrag ? 'grabbing' : 'grab') : ''
+    draw()
+  }
+  const clipDown = (e) => {
+    if (clipDrag || e.button !== 0 || !e.isPrimary) return
+    const dot = dotUnder(e)
+    if (!dot) return
+    const { axis, side, key } = dot.userData
+    // The side's axis as it lies on screen (the axes preview may have turned the part).
+    const line = { point: dot.getWorldPosition(new THREE.Vector3()).toArray(), dir: new THREE.Vector3().setComponent(axis, 1).transformDirection(group.matrixWorld).toArray() }
+    const from = alongLine(sightAt(e), line)
+    // Seen end-on: no drag says how far. The press is the view's, to turn it by.
+    if (from === null) return
+    e.stopPropagation()
+    e.preventDefault()
+    cancelAnimationFrame(tween)
+    // How far a side may go: what is shown, and as much again round it.
+    const all = extent().union(new THREE.Box3(new THREE.Vector3(...clipNow.min), new THREE.Vector3(...clipNow.max)))
+    const reach = all.getSize(new THREE.Vector3()).length()
+    clipDrag = { axis, side, line, from, was: clipNow, value: clipNow[side][axis], within: [all.min.getComponent(axis) - reach, all.max.getComponent(axis) + reach], pointer: e.pointerId }
+    try {
+      el.setPointerCapture(e.pointerId)
+    } catch {
+      /* a made-up event */
+    }
+    clipHot = null
+    setHot(key)
+  }
+  const clipMove = (e) => {
+    if (!clipDrag) {
+      // Over a dot, no button held: shown as there to be taken hold of.
+      if (!e.buttons) setHot(clipDots.length ? (dotUnder(e)?.userData.key ?? null) : null)
+      return
+    }
+    if (e.pointerId !== clipDrag.pointer) return
+    e.stopPropagation()
+    const at = alongLine(sightAt(e), clipDrag.line)
+    if (at === null || !clipNow) return
+    const next = moveSide(clipNow, clipDrag.axis, clipDrag.side, clipDrag.value + at - clipDrag.from, { within: clipDrag.within })
+    if (next === clipNow) return
+    clipNow = next
+    drawClip()
+    draw()
+    onClipBox(clipNow, { done: false })
+  }
+  const clipUp = (e) => {
+    // The view let go of after a turn: the pointer may have come to rest on a dot, or left one.
+    if (!clipDrag) return setHot(clipDots.length ? (dotUnder(e)?.userData.key ?? null) : null)
+    if (e.pointerId !== clipDrag.pointer) return
+    e.stopPropagation()
+    const { was } = clipDrag
+    clipDrag = null
+    // Called off (the pointer taken by the system): the box as it was.
+    if (e.type === 'pointercancel' && clipNow) {
+      clipNow = was
+      drawClip()
+    }
+    clipHot = null
+    renderer.domElement.style.cursor = ''
+    draw()
+    if (clipNow) onClipBox(clipNow, { done: true })
+  }
+  el.addEventListener('pointerdown', clipDown, true)
+  el.addEventListener('pointermove', clipMove, true)
+  el.addEventListener('pointerup', clipUp, true)
+  el.addEventListener('pointercancel', clipUp, true)
+  el.addEventListener('pointerleave', () => clipDrag || setHot(null))
 
   // A click (not a drag) on the part or the scan's points: the point, in the
   // part's axes (the preview's turn taken off), and the deviation there.
@@ -554,7 +706,7 @@ export function createViewer(el) {
       draw()
       return onFace()
     }
-    const targets = [model, solid?.mesh, points].filter((o) => o?.visible)
+    const targets = [model, solid?.mesh, points, unrun].filter((o) => o?.visible)
     if (!targets.length) return
     const hit = under(e, targets)
     if (!hit) return
@@ -572,7 +724,7 @@ export function createViewer(el) {
     marker.material.color.set(getComputedStyle(el).getPropertyValue('--view-ink').trim() || css('--ink', '#1b1f24'))
     marker.position.copy(p)
     draw()
-    onPick({ point: [p.x, p.y, p.z], d, on: hit.object === points ? 'scan' : 'model' })
+    onPick({ point: [p.x, p.y, p.z], d, on: hit.object === points || hit.object === unrun ? 'scan' : 'model' })
   })
 
   return {
@@ -656,6 +808,42 @@ export function createViewer(el) {
       this.setVisible(this.visible ?? { model: true, scan: true })
       fit()
       return { model: Boolean(model), scan: Boolean(points), deviation: this.deviation(), faces: Boolean(solid) }
+    },
+    /**
+     * A scan not yet run, as its file has it (app/look.js, server look.js): shape, float32 x y z in the file's units —
+     * three corners a triangle (kind 'mesh') or a point each — drawn in millimetres, mmPer to a unit. Does nothing
+     * when that look is already shown. Returns { scan: true }, or null.
+     */
+    showLook(jobId, stamp, { kind, shape, mmPer = 1 }) {
+      const key = `look/${jobId}/${stamp}/${kind}/${mmPer}`
+      if (shown === key) return null
+      shown = key
+      ++loads
+      clear()
+      const xyz = new Float32Array(shape.length)
+      for (let i = 0; i < xyz.length; i++) xyz[i] = shape[i] * mmPer
+      const geometry = new THREE.BufferGeometry()
+      geometry.setAttribute('position', new THREE.BufferAttribute(xyz, 3))
+      plain.points = new THREE.PointsMaterial({ color: css('--scan', '#d4a017'), size: 1.8, sizeAttenuation: false })
+      if (kind === 'mesh') {
+        // Each triangle its own three corners: lit by its own face, as a scan's facets are.
+        geometry.computeVertexNormals()
+        unrun = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: css('--scan', '#d4a017'), metalness: 0.05, roughness: 0.75, side: THREE.DoubleSide }))
+        group.add(unrun)
+      } else {
+        points = new THREE.Points(geometry, plain.points)
+        group.add(points)
+      }
+      group.matrixAutoUpdate = false
+      group.matrix.identity()
+      group.matrixWorldNeedsUpdate = true
+      this.setVisible(this.visible ?? { model: true, scan: true })
+      fit()
+      return { scan: true }
+    },
+    /** Whether what the view holds, or is loading, is this job's: not the part shown before it. */
+    showsJob(jobId) {
+      return shown !== null && (shown.startsWith(`${jobId}/`) || shown.startsWith(`look/${jobId}/`))
     },
     /**
      * A part tried (live.js) in the place of the kept one, the camera where it is: its STL in the run's axes; with
@@ -785,9 +973,10 @@ export function createViewer(el) {
       const key = JSON.stringify(list ?? [])
       if (key === hintsKey) return
       clearHints()
-      hintsKey = key
       const box = extent()
+      // Nothing in the view yet to size them by: drawn when asked again, not taken as drawn.
       if (box.isEmpty()) return
+      hintsKey = key
       const size = box.getSize(new THREE.Vector3())
       const colours = { feature: css('--accent', '#1f6feb'), ignore: '#d13b3b', symmetric: '#8a5cf6' }
       ;(list ?? []).forEach((h, i) => {
@@ -859,18 +1048,28 @@ export function createViewer(el) {
     },
     /** Draw the box Prepare the scan keeps, { min, max } in the part's axes, or none. */
     setClipBox(box) {
-      clearClip()
-      if (box) {
-        const b = new THREE.Box3(new THREE.Vector3(...box.min), new THREE.Vector3(...box.max))
-        const size = b.getSize(new THREE.Vector3())
-        const fill = new THREE.Mesh(new THREE.BoxGeometry(size.x, size.y, size.z), new THREE.MeshBasicMaterial({ color: '#2b8a3e', transparent: true, opacity: 0.08, depthWrite: false }))
-        fill.position.copy(b.getCenter(new THREE.Vector3()))
-        const edges = new THREE.Box3Helper(b, new THREE.Color('#2b8a3e'))
-        clipBox = new THREE.Group()
-        clipBox.add(fill, edges)
-        group.add(clipBox)
-      }
+      // A side being dragged is ahead of what the page has of it (its fields, to a tenth): the drag's own box stands.
+      if (clipDrag && box) return
+      clipDrag = null
+      clipNow = box ? { min: [...box.min], max: [...box.max] } : null
+      drawClip()
       draw()
+    },
+    /** The box's dots, one on each side to drag it by: on while Prepare the scan is open. */
+    setClipHandles(on) {
+      if (clipHandles === Boolean(on)) return
+      clipHandles = Boolean(on)
+      if (!clipHandles) {
+        clipDrag = null
+        clipHot = null
+        renderer.domElement.style.cursor = ''
+      }
+      drawClip()
+      draw()
+    },
+    /** Called with the box { min, max } and { done } as a side of it is dragged, and once more when it is let go. */
+    onClipBox(fn) {
+      onClipBox = fn
     },
     /**
      * Draw the measurements: done [{ kind, pts, text, at, circle? }] and the
@@ -930,7 +1129,9 @@ export function createViewer(el) {
       if (model) model.visible = v.model && !marking && !facesShown()
       if (solid) solid.mesh.visible = solid.lines.visible = v.model && !marking && facesShown()
       if (piece) piece.visible = v.model && !marking
-      if (points) points.visible = v.scan && !marking
+      if (points) points.visible = (v.scan || (!model && !unrun)) && !marking
+      // A scan looked at before it runs is all there is to see: shown whatever the switches say.
+      if (unrun) unrun.visible = !marking
       draw()
     },
     /** The brush and the lasso's layer (marklayer.js), made on first use. */
@@ -942,6 +1143,8 @@ export function createViewer(el) {
     setMarking(on) {
       marking = on
       markLayer?.show(on)
+      // The brush has the pointer: the box stays drawn, its dots put away.
+      if (clipNow) drawClip()
       this.setVisible(this.visible ?? { model: true, scan: true })
     },
     /** The view as it is now, drawn at once onto a canvas of its own (its background left clear, for the page's colour under it). */

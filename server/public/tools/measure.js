@@ -87,10 +87,11 @@ export function showCalipers(job) {
   $('#m-cal-list').innerHTML = list
     .map((c) => `<li>${esc(t(CAL_WORDS[c.what] ?? CAL_WORDS.distance))}: ${esc(t('{scan} mm on the scan, calipers {true} mm', { scan: num(c.measured, 2), true: num(c.true) }))}<button type="button" class="ghost" data-caliper="${esc(c.id)}" aria-label="${esc(t('Remove this caliper reading'))}">×</button></li>`)
     .join('')
-  $('#m-cal-run').hidden = !can || !job.calipersChanged
+  // A scan looked at before it runs (app/look.js): its own button starts it, the readings with it.
+  $('#m-cal-run').hidden = !can || !job.calipersChanged || Boolean(job.look)
   const s = job?.result?.scaled
   if (can && measuring() && !pendingPts.length && $('#m-cal').hidden) {
-    $('#m-note').textContent = job.calipersChanged
+    $('#m-note').textContent = job.calipersChanged && !job.look
       ? t('Changed since this part was built: build again to use the readings.')
       : s
         ? t('This part was scaled ×{k} from the calipers.', { k: num(s.factor, 5) })
@@ -112,7 +113,7 @@ $('#m-cal-go').onclick = async () => {
     caliperOf = null
     $('#m-cal').hidden = true
     showCalipers(j)
-    $('#m-note').textContent = t('Kept: the next build scales the scan to it. Add another length for a better average, or build again now.')
+    $('#m-note').textContent = j.look ? t('Kept: the run scales the scan to it. Add another length for a better average.') : t('Kept: the next build scales the scan to it. Add another length for a better average, or build again now.')
   } catch (err) {
     $('#m-note').textContent = err.message
   }

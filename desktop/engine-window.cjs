@@ -4,7 +4,7 @@
 // service's Engine expects of a page host: open(url), acceptAgentWarning(),
 // evaluate(), alive(), stop().
 
-const { BrowserWindow, session, shell } = require('electron')
+const { app, BrowserWindow, session, shell } = require('electron')
 const { sameOrigin } = require('./origin.cjs')
 
 /**
@@ -109,6 +109,16 @@ class EngineWindow {
 
   async alive() {
     return Boolean(this.win && !this.win.isDestroyed() && !this.win.webContents.isCrashed())
+  }
+
+  /** Software asked for (Settings › Engine › Engine graphics, or the environment): taken as the app started (main.cjs). */
+  softwareChosen() {
+    return String(process.env.SCANLOCAL_ENGINE_GRAPHICS ?? '').toLowerCase() === 'software' || this.settings.get().engine?.graphics === 'software'
+  }
+
+  /** Chromium's own feature status for the app's drawing ({ webgl: 'enabled', … }), as the service's browser gives it (GPU.md GP24). */
+  async gpuFeatures() {
+    return app.getGPUFeatureStatus?.() ?? null
   }
 
   async evaluate(expression) {

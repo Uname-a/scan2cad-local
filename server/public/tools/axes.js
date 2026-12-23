@@ -3,7 +3,7 @@
 // previewed by turning the view; applied by building the job with them. A job
 // waiting at its axes check opens this tool, at either level.
 
-import { $, FINISHED, api, viewer } from '../app/core.js'
+import { $, FINISHED, api, shownJob, viewer } from '../app/core.js'
 import { select } from '../app/detail.js'
 import { t } from '../i18n.js'
 import { fail } from '../ui.js'
@@ -20,6 +20,9 @@ export async function showAxes(job) {
     axesKey = key
     $('#v-up').innerHTML = DIRS.map((d) => `<option value="${d}">${t(LABEL[d])}</option>`).join('')
     $('#v-up').value = '+z'
+    // Another part, or another run of it: the long side as aligned too. Left as the part before had it, the view of
+    // this one was turned by a choice nobody made for it.
+    $('#v-x').innerHTML = ''
     if (waiting) openToolNamed('axes')
   }
   const fillSides = () => {
@@ -46,12 +49,20 @@ export async function showAxes(job) {
     update()
   }
   $('#v-x').onchange = update
-  const go = () =>
-    api(`/api/jobs/${job.id}/axes`, { method: 'POST', body: JSON.stringify(choice()) })
-      .then(() => select(job.id))
-      .catch(fail)
-  $('#v-axes-go').onclick = go
-  $('#d-wait-go').onclick = go
   update()
 }
 export let previewing = false
+
+// "Build with these axes", over the view and in the banner of a job waiting: for the part on screen, whichever part
+// the fields were last filled for. Where the 3D view could not start, or has not filled them for this part yet, the
+// axes are as aligned.
+function go() {
+  const job = shownJob()
+  if (!job) return
+  const mine = axesKey === `${job.id}/${job.finished}` && $('#v-up').value && $('#v-x').value
+  api(`/api/jobs/${job.id}/axes`, { method: 'POST', body: JSON.stringify(mine ? { up: $('#v-up').value, x: $('#v-x').value } : { up: '+z', x: '+x' }) })
+    .then(() => select(job.id))
+    .catch(fail)
+}
+$('#v-axes-go').onclick = go
+$('#d-wait-go').onclick = go

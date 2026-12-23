@@ -27,6 +27,13 @@ export function setAskPointing(on, what = 'ask') {
 /** Features → Add a feature: the kind's size field, the depth for a hole, and the point picked. */
 export let addAt = null
 export const setAddAt = (v) => (addAt = v)
+/** Another part picked: a point picked on the last one, and a pick under way, are let go. */
+export function forgetPointing() {
+  if (askPointing) setAskPointing(false)
+  if (!addAt) return
+  addAt = null
+  showAddFeature()
+}
 export function showAddFeature() {
   const kind = $('#ta-kind').value
   $('#ta-size-label').textContent = kind === 'fillet' ? t('Radius') : kind === 'chamfer' ? t('Distance') : t('Diameter')

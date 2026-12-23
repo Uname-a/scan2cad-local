@@ -9,7 +9,7 @@ the work is in Banana Scan (its own repository), "app" means it is here.
 ### Scans in
 - **New scan** opens one window with the files, what each is taken for, what
   they are for and the details that help; a scan dropped anywhere opens it
-  too, or starts at once where that is ticked. Or save into the **Inbox** folder
+  too, or goes straight in where that is ticked. Or save into the **Inbox** folder
   (`Documents/Scan2CAD/Inbox`) for hands-off processing. Point Revo Scan's
   export folder there.
 - **Open from the file manager:** "Open with → Scan2CAD Local" on an STL,
@@ -212,9 +212,27 @@ the work is in Banana Scan (its own repository), "app" means it is here.
   parallel leaning apart (tracking drift, or a taper), a large face bowed
   (tracking warp, or a warped part) — each weighed against the run's
   tolerance.
-- **Prepare the scan** in the 3D view, while a job waits for its axes or on a
-  finished part: keep only what lies inside a box (a turntable, putty or the
-  table cut away; the box drawn as it is set), smooth the scatter lightly or
+- **Look first:** a scan from New scan or a drop is shown before anything
+  runs, read from its file with no engine and no AI model.
+  - The 3D view shows it as its file has it (a mesh over 400,000 triangles
+    thinned for drawing only), with its size, its count and the units it is
+    read in. A part under 8 mm with no units stated offers **Read it as
+    inches**.
+  - A panel over it holds what it is to be: what it is for, the units, a
+    tolerance, what it is, the axes check; for a cleanup, the preset.
+  - **Measure**, **Prepare** and **Hints** work on it: a box to keep, the
+    brush and the lasso for what is not the part, smoothing, holes to fill,
+    features named, areas to ignore, a symmetry plane, caliper readings.
+  - One button keeps all of it and starts the run. Several scans dropped
+    together wait in the list, with **Start all**.
+  - A box drawn here is cut in the file's own axes, before the scan is
+    aligned.
+  - Off under Settings → Pipeline. Scans from the inbox, the command line
+    and your own AI agent start at once.
+- **Prepare the scan** in the 3D view, before a scan runs, while a job waits
+  for its axes or on a finished part: keep only what lies inside a box (a
+  turntable, putty or the table cut away; the box drawn as it is set, each
+  side dragged by a dot on it or typed), smooth the scatter lightly or
   more (sharp edges kept), fill holes up to a size. **Apply and show** runs
   to the axes check again in seconds, with no model, to show the result. The
   box stays on the same stretch of scan in other axes or units; what it cuts

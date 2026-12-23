@@ -1,7 +1,7 @@
 {
   "name": "scanlocal-server",
   "private": true,
-  "version": "0.11.7",
+  "version": "0.12.0",
   "description": "Local drag-and-drop scan to STEP service around Banana Scan, with LLM-driven reverse engineering.",
   "type": "module",
   "license": "UNLICENSED",
@@ -15,16 +15,16 @@
     "types": "node scripts/types.mjs"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "1.11.0",
+    "@anthropic-ai/sdk": "1.20.0",
     "@modelcontextprotocol/sdk": "1.32.2",
     "occt-wasm": "5.27.0",
-    "ws": "8.23.0"
+    "ws": "8.23.2"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@types/node": "22.20.5",
-    "eslint": "10.15.0",
-    "globals": "17.14.0",
+    "eslint": "10.17.0",
+    "globals": "17.15.0",
     "typescript": "7.0.2"
   }
 }

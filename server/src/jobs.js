@@ -25,7 +25,8 @@ import { checkPiecePairs } from './pieces.js'
 import { runClean } from './cloud/cleanjobs.js'
 import { readState } from './cloud/clean.js'
 import { pairsFromPlaces, partPieces } from './cloud/piecepairs.js'
-import { makePrepare, prepareInRun } from './prepare.js'
+import { boxInRun, makePrepare, prepareInRun } from './prepare.js'
+import { dropLook, lookFrame, lookTools, lookUnits } from './look.js'
 import { MARKS, MARK_POINTS, SCAN_POINTS_NOTE, keepMarks } from './marks.js'
 import { writeFileAtomic } from './atomic.js'
 import { MAX_VERSIONS, VERSIONS, keepVersion, listVersions, restoreVersion, stateOf } from './versions.js'
@@ -50,6 +51,9 @@ function readCheckpointInfo(dir) {
 // interrupted: cut short when the app stopped; offered again from its checkpoint (pipeline.js) or, a change, in its words.
 // paused: stopped on asking at a safe point (between the AI model's turns), its checkpoint kept to resume from.
 const TERMINAL = new Set(['done', 'target_reached', 'not_done', 'changed', 'failed', 'cancelled', 'waiting', 'interrupted', 'paused'])
+
+/** Two boxes ({ min, max }, mm) the same to the tenth of a millimetre the page shows them at. */
+const sameBox = (a, b) => Boolean(a && b) && ['min', 'max'].every((k) => Array.isArray(a[k]) && a[k].length === 3 && a[k].every((v, i) => Math.abs(Number(v) - b[k][i]) <= 0.051))
 
 /** The queue's order and hold, kept in the jobs folder: a queue held for the night outlasts a restart. */
 const QUEUE_FILE = 'queue.json'
@@ -518,9 +522,75 @@ export class JobStore {
 
   summary(job) {
     const { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken, scanFrame, pieces, interrupted, outputs, usage, spent, result, source, hintsChanged, prepareChanged, calipersChanged, preset, llm, againOf, purpose, versions } = job
-    // The hints in the axes the last run left the part in (hints.js); none before a run has shown the scan.
-    const hints = job.frame ? hintsInRun(job.hints, job.frame) : []
-    return { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken: broken ?? null, scanFrame: scanFrame ?? null, pieces: pieces === true, piecePairs: job.piecePairs ?? null, piecesClean: job.piecesClean ?? null, piecesFor: job.piecesFor ?? null, interrupted: interrupted ?? null, pausing: job.pausing === true, canPause: this.running?.id === id && !this.running.request, outputs, usage, spent: spent ?? null, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(job.frame), prepare: job.frame ? prepareInRun(job.prepare, job.frame) : null, prepareChanged: Boolean(prepareChanged), calipers: job.frame ? calipersInRun(job.calipers, job.frame) : [], calipersChanged: Boolean(calipersChanged), purpose: purpose ?? null, cleanPreset: job.cleanPreset?.name ?? null, preview: job.preview ?? null, preset: preset ?? null, llm: llm ?? null, againOf: againOf ?? null, versions: versions ?? 0 }
+    // The hints in the axes the last run left the part in (hints.js); before any run, in the scan's own as it is looked
+    // at (look.js); none where neither shows the scan.
+    const frame = this.frameFor(job)
+    const hints = frame ? hintsInRun(job.hints, frame) : []
+    return { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken: broken ?? null, scanFrame: scanFrame ?? null, pieces: pieces === true, piecePairs: job.piecePairs ?? null, piecesClean: job.piecesClean ?? null, piecesFor: job.piecesFor ?? null, interrupted: interrupted ?? null, pausing: job.pausing === true, canPause: this.running?.id === id && !this.running.request, outputs, usage, spent: spent ?? null, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(frame), prepare: frame ? prepareInRun(job.prepare, frame) : null, prepareChanged: Boolean(prepareChanged), calipers: frame ? calipersInRun(job.calipers, frame) : [], calipersChanged: Boolean(calipersChanged), purpose: purpose ?? null, cleanPreset: job.cleanPreset?.name ?? null, preview: job.preview ?? null, preset: preset ?? null, llm: llm ?? null, againOf: againOf ?? null, versions: versions ?? 0, look: this.canLook(job) }
+  }
+
+  /**
+   * Whether a job is looked at before it runs (look.js): not started yet, or cancelled before any run showed its
+   * scan. The window then shows the scan as its file has it, with what to set and one button to start.
+   */
+  canLook(job) {
+    return Boolean(job) && !job.frame && !job.interrupted && (job.status === 'draft' || job.status === 'cancelled')
+  }
+
+  /** The scan is cleaned into a copy in millimetres before this job is modelled (pipeline.js cleanfirst). */
+  cleanedFirst(job) {
+    return job.purpose !== 'clean' && (job.cleanFirst === true || this.settings?.get?.()?.cleaning?.beforeRuns === true)
+  }
+
+  /**
+   * The frame a job's hints, box and marks are placed in: the one its last run left the part in; before any run, the
+   * scan as its file has it, once it was read for a look and can be marked there (look.js lookTools). Else null.
+   */
+  frameFor(job) {
+    if (job.frame) return job.frame
+    if (!this.canLook(job) || !job.look) return null
+    const units = lookUnits(job.look, job.units).units
+    return lookTools(job.look, { cleanedFirst: this.cleanedFirst(job), units, purpose: job.purpose }).mark ? lookFrame(units) : null
+  }
+
+  /**
+   * A job's scan was read for a look (look.js readLook): what its tools need of the facts kept with the job, so that
+   * every summary need not read them again.
+   */
+  setLook(id, facts) {
+    const job = this.jobs.get(id)
+    if (!job || !this.canLook(job)) return job ?? null
+    const look = { key: facts.key, shown: Boolean(facts.shown), pieces: facts.pieces === true, far: facts.far === true, unread: facts.unread === true, unitsAuto: facts.unitsAuto ?? null, unitsFixed: facts.unitsFixed === true }
+    if (JSON.stringify(job.look ?? null) === JSON.stringify(look)) return job
+    job.look = look
+    this.#save(job)
+    return job
+  }
+
+  /**
+   * What a job is to be, changed before it runs (the window's look at a scan, look.js): only what is named in patch,
+   * checked as create() checks it. purpose: among the CAD ones (cad, print, sheet), for a job that is one of them.
+   * cleanPreset: a cleanup's preset as it is now, or null for one cleaned by hand.
+   */
+  setDetails(id, patch = {}) {
+    const job = this.jobs.get(id)
+    if (!job) throw new Error('No such job')
+    if (!this.canLook(job)) throw Object.assign(new Error('What a part is to be is set before its first run: this one has run. Build it again, or use its tools.'), { status: 409 })
+    const has = (k) => Object.hasOwn(patch, k)
+    if (has('description')) job.description = String(patch.description ?? '').slice(0, 4000)
+    if (has('tolerance')) job.tolerance = Number(patch.tolerance) > 0 ? Number(patch.tolerance) : null
+    if (has('sprayMm')) job.sprayMm = Number(patch.sprayMm) > 0 ? Math.min(0.2, Number(patch.sprayMm)) : null
+    if (has('units')) job.units = UNITS.includes(patch.units) ? patch.units : null
+    if (has('checkAxes')) job.checkAxes = patch.checkAxes === true
+    if (has('scanFrame')) job.scanFrame = typeof patch.scanFrame === 'boolean' ? patch.scanFrame : null
+    const CAD = ['cad', 'print', 'sheet']
+    if (has('purpose') && CAD.includes(patch.purpose) && (job.purpose === null || CAD.includes(job.purpose))) job.purpose = patch.purpose
+    if (has('cleanPreset') && job.purpose === 'clean') {
+      if (patch.cleanPreset && typeof patch.cleanPreset === 'object') job.cleanPreset = patch.cleanPreset
+      else delete job.cleanPreset
+    }
+    this.#save(job)
+    return job
   }
 
   list() {
@@ -807,13 +877,24 @@ export class JobStore {
     const job = this.jobs.get(id)
     if (!job) throw new Error('No such job')
     if (job.status === 'queued' || job.status === 'running') throw new Error('Wait for the job to finish first.')
-    if (!job.frame) throw new Error('The scan is prepared in the 3D view: run the job first. Tick "Check the axes first" to stop before modelling, with the scan shown.')
-    const prepare = makePrepare(input, job.frame)
+    const frame = this.frameFor(job)
+    if (!frame) throw new Error('The scan is prepared in the 3D view: run the job first. Tick "Check the axes first" to stop before modelling, with the scan shown.')
+    // Looked at before any run (look.js): the box is drawn on the scan as its file has it, and cut there.
+    const looking = !job.frame
+    const prepare = makePrepare(input, frame)
+    if (prepare.box && looking) prepare.boxFrame = 'file'
+    else if (prepare.box && job.prepare?.boxFrame === 'file' && sameBox(input.box, boxInRun(job.prepare, frame))) {
+      // The box as it was drawn on the file, shown squared to this run's axes and sent back untouched: kept as drawn,
+      // or the box round its turned corners, the larger, would take its place.
+      prepare.box = job.prepare.box
+      prepare.boxFrame = 'file'
+    }
     // The brush's marks (marks.js): as they were when the page says nothing of them, none for null.
     const marks = input?.marks === undefined ? (job.prepare?.marks ?? null) : keepMarks(path.join(this.dir, id), input.marks)
     job.prepare = marks ? { ...prepare, marks } : prepare
     job.prepareChanged = true
-    if (!preview) {
+    // Before any run there is nothing to go back to and show: kept for the run the person starts.
+    if (!preview || looking) {
       this.#save(job)
       return job
     }
@@ -828,10 +909,11 @@ export class JobStore {
     const job = this.jobs.get(id)
     if (!job) throw new Error('No such job')
     if (job.status === 'queued' || job.status === 'running') throw new Error('Wait for the job to finish first.')
-    if (!job.frame) throw new Error('Hints go on the scan in the 3D view: run the job first. Tick "Check the axes first" to stop before modelling, with the scan shown.')
+    const frame = this.frameFor(job)
+    if (!frame) throw new Error('Hints go on the scan in the 3D view: run the job first. Tick "Check the axes first" to stop before modelling, with the scan shown.')
     job.hints = job.hints ?? []
     if (job.hints.length >= MAX_HINTS) throw new Error(`At most ${MAX_HINTS} hints on a part.`)
-    const hint = makeHint(input, job.frame)
+    const hint = makeHint(input, frame)
     job.hints.push(hint)
     job.hintsChanged = true
     this.#save(job)
@@ -857,10 +939,11 @@ export class JobStore {
     const job = this.jobs.get(id)
     if (!job) throw new Error('No such job')
     if (job.status === 'queued' || job.status === 'running') throw new Error('Wait for the job to finish first.')
-    if (!job.frame) throw new Error('A length is measured on the scan in the 3D view: run the job first. Tick "Check the axes first" to stop before modelling, with the scan shown.')
+    const frame = this.frameFor(job)
+    if (!frame) throw new Error('A length is measured on the scan in the 3D view: run the job first. Tick "Check the axes first" to stop before modelling, with the scan shown.')
     job.calipers = job.calipers ?? []
     if (job.calipers.length >= MAX_CALIPERS) throw new Error(`At most ${MAX_CALIPERS} caliper readings on a part.`)
-    const c = makeCaliper(input, job.frame)
+    const c = makeCaliper(input, frame)
     job.calipers.push(c)
     job.calipersChanged = true
     this.#save(job)
@@ -1287,6 +1370,11 @@ export class JobStore {
         } else ctx.settings = this.#runSettings(job, null, request)
       }
       job.status = 'running'
+      // What was read of the scan to look at it before any run (look.js) goes: the run writes its own points to show.
+      if (job.look) {
+        job.look = undefined
+        dropLook(path.join(this.dir, id))
+      }
       this.#save(job)
       // Room on the disk first: a run writes its outputs and a checkpoint holding the scan, about twice its inputs —
       // refused plainly now rather than failing part way with a full disk.

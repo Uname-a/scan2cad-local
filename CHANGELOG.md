@@ -42,8 +42,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   parts, nothing else. A scan dropped anywhere in the window, or New scan,
   opens one window with the files and what each is taken for (a scan, the CAD
   part to check against, a texture, not used), then the questions that were
-  in the column. The button says what it will do ("Build 2 parts"). Ticked
-  "Start scans as they are dropped", a drop starts at once as before.
+  in the column. Its button leads to the scan shown before it runs (0.12.0),
+  its settings folded there as they were just answered; with that turned off
+  it builds at once and says so ("Build 2 parts"). Ticked "Skip this window",
+  a drop goes straight in with the answers it has. In Engineer what a scan is
+  to be stands in the panel beside the view, not over it.
   Under the part, the request for a change is a bar in place of a tab, on
   screen with the part but in a very low window; under it, one line says how
   many things the model assumed and numbers them on the part. The line at a
@@ -58,6 +61,135 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   Deviation or Scan faces puts the view back as it was. A scan nothing was
   done to yet says "Not cleaned yet", not "Cleaned". Cleaning in Engineer no
   longer scrolls sideways, and its two links look like buttons again.
+- **Banana Scan moved to f0d6735.** Its agent server takes cross-spawn
+  7.1.2 in place of 7.0.6, which the weekly audit flagged (three command
+  and argument injections on Windows). Nothing else in the engine changed.
+
+- **The log says where the alignment's search ran.** Once a fit, the log
+  reads "Alignment: nearest faces for its samples searched on the graphics
+  card (…), the fit in … s", or on the processor and why. The automatic
+  fit pairs its samples on the card: on a 2.6 million vertex scan, 2.7 to
+  4.7 s where it took 12.5 to 43.7 s, the fit the same within 1e-5 mm
+  (GPU.md, GP11).
+
+- **Banana Scan moved to 378a417.** The alignment's closest-point passes
+  find their nearest faces on the graphics card, and the fit says which
+  search ran. No tool the app had reviewed changed; the app's tests
+  against the engine pass. Not benched on the test scans, which are on the
+  other computer: on synthetic scans the fits agreed with the processor's
+  within 8e-6 mm (GPU.md, GP11).
+
+## 0.12.0 — 2026-12-13
+
+- **The map on the reference says where its search ran too.** Its line in
+  the log reads "Deviation map on the reference: nearest scan faces
+  searched on the graphics card (…), the map in … s", or on the
+  processor and why. A reference cut into 100,000 readings or more is
+  searched on the card: 0.5 s where the processor took 3 to 9 s, the same
+  readings within 1e-5 mm (GPU.md, GP10).
+
+- **Banana Scan moved to 8765744.** The map on the reference finds its
+  nearest scan faces on the graphics card, as the scan's map does, and
+  says which search ran. No tool the app had reviewed changed; the app's
+  tests against the engine pass. Not benched on the test scans, which
+  are on the other computer: on synthetic scans every reading agreed with
+  the processor's within 7.2e-6 mm (GPU.md, GP10).
+
+- **Banana Scan moved to 458c842.** A deviation map says which search
+  found its nearest faces, the graphics card or the processor and why, and
+  the log above says it. No tool the app had reviewed changed; the app's
+  tests against the engine pass, and a map measured through the app on an
+  RTX 2070 SUPER logged "searched on the graphics card (nvidia turing)",
+  a scan under 100,000 vertices "on the processor, as the scan has fewer
+  than 100,000 vertices". Not benched on the test scans: the change adds
+  a few words to the map's answer and moves no search (GPU.md, GP8).
+
+- **A scan is shown before it runs.** A scan dropped on the window no longer
+  starts by itself. It is read from its file — no engine, no AI model,
+  nothing spent — and shown in the 3D view with its size, its triangles or
+  points, and the units it is read in. A panel over it holds what it is to
+  be (what it is for, the units, a tolerance, a description, the axes check),
+  and **Measure**, **Prepare** (a box to keep, the brush and the lasso,
+  smoothing, holes) and **Hints** work on it as its file has it. One button,
+  **Build this part** (or **Clean this scan**, **Check it against the
+  part**), keeps all of it and starts the run; several dropped together wait
+  in the list, with **Start all**. A mesh over 400,000 triangles is drawn
+  thinned; the run reads all of it. A box drawn here is cut in the file's
+  own axes before the scan is aligned, so what it left out cannot come back
+  inside a box squared to other axes, and the alignment reads the part
+  alone. A part under 8 mm with no units stated offers **Read it as inches**
+  before anything is built. Turn it off under Settings → Pipeline ("Show
+  each scan before it runs"); the inbox, the command line and your own AI
+  agent's scans start at once, as before. The tools are left for after the
+  run on a part scanned in pieces, a scan far from its file's origin, and a
+  scan in other units cleaned before it is modelled.
+- **The box to keep is dragged by its sides.** While Prepare is open, the
+  box in the 3D view has a dot at the middle of each side: drag one and that
+  side follows the pointer along its own axis, the fields following it to a
+  tenth of a millimetre. A side stops short of its opposite side, and of
+  flying out of sight. Typing the numbers works as before. The dots are put
+  away while the brush or the lasso has the pointer, and a side seen end-on
+  is left to the view: turn it, then drag.
+- **Dependencies with known vulnerabilities moved to fixed versions**
+  (`npm audit` reads 0 in `server` and `desktop`). In what ships:
+  cross-spawn 7.0.6 → 7.1.2 (three command and argument injections on
+  Windows; the service has it through the MCP SDK). In the tools that only
+  build the installers, never installed on a client's computer: tar 7.5.23 →
+  8.1.8, glob 7.2.3 → 14.0.9 and minimatch 11.0.8 → 11.0.13, held there by
+  `overrides` in `desktop/package.json`, since electron-builder 26 still
+  asks for the old ones. With glob 14, `@electron/asar` 3's own
+  `createPackage` no longer returns; electron-builder does not call it (it
+  packs through `createPackageFromStreams`), and a Windows installer of a
+  small app was built with these versions to see it.
+- **Fixed in the 3D view's tools.**
+  - Axes: the long side chosen on one part stayed chosen on the next, whose
+    view was then turned by a choice nobody made for it. "Build with these
+    axes" could act on the part shown before, and did nothing where the 3D
+    view could not start.
+  - Prepare: opening a part while another's model was still in the view
+    started its box from the other part's size. A box field left empty was
+    sent as 0.
+  - Features: a change cancelled while it waited in line left the list
+    saying "Rebuilding…" for good. A number cleared from a field was sent as
+    0. A change sent just as another part was picked locked that part's
+    list.
+  - Add a feature: a point picked on one part was kept, and used, on the
+    next.
+  - Measure: a part under way shown after another kept the other's
+    measurements over it.
+  - Faces: opening it counted as the person switching the scan's points on,
+    so they stayed over every later part's deviation colours; a face listed
+    before a rebuild could be made into a feature of the rebuilt part.
+  - Hints asked for before anything was in the view were not drawn until
+    the list changed.
+- **The log says where a deviation map's search ran.** Each deviation
+  map's line in the log reads
+  "Deviation map: nearest faces searched on the graphics card (…), the map
+  in … s", or on the processor and why (a small scan, no WebGPU adapter, a
+  card that refused). Before, a search that could not run on the card fell
+  back to the processor without a word (GPU.md, GP8).
+
+- **A graphics driver the browser refuses is no longer forced.** The
+  desktop app stopped passing `ignore-gpu-blocklist`: where Chromium
+  refuses a computer's graphics driver (some old Intel and AMD drivers),
+  the app draws in software, as the service's own browser already did,
+  rather than on a driver that can draw wrongly or crash. The log's
+  "Engine graphics:" line says which, and where the browser refused a
+  card the computer has it names the card and its driver and says that
+  updating the driver may let the engine draw there; likewise where
+  WebGPU alone was turned off for it (GPU.md, GP24). Settings › Engine
+  shows the line.
+
+- **Engine graphics, a setting, and a page that loses its graphics.**
+  Settings › Engine › Engine graphics: Auto, Graphics card or Software
+  (GPU.md, GP5). Auto is as before, and now also starts the service's
+  engine browser again in software, before the next run, once its page
+  has lost its graphics context twice (a driver that resets); Graphics
+  card never moves it; Software draws on the processor, in the desktop
+  app from its next start. The engine's page counts the contexts it
+  loses, not those it lets go of itself, and the log says each one
+  (GP4). What the engine draws with and how often it lost its graphics
+  are shown under the setting and kept in the diagnostics bundle.
 
 - **The engine on the graphics card when the service runs on its own.**
   The headless Chrome or Edge the service starts for the engine page was

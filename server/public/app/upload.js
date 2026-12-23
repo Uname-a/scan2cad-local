@@ -88,7 +88,14 @@ export async function sortFiles(files) {
   return { scans, cads, lists, sidecars, cadFor, wrong, unused: files.filter((f) => ![...scans, ...cads, ...lists, ...sidecars].includes(f)) }
 }
 
-export async function submitFiles(fileList) {
+/**
+ * Whether a scan is shown before it runs (app/look.js: in the view, what it is to be, a button to start it), unless
+ * that is turned off. A cleanup done by hand has nothing to wait for: starting it opens its workspace, its scan shown there.
+ */
+export const looksFirst = (purpose, preset) => state.settings?.pipeline?.lookFirst !== false && !(purpose === 'clean' && !preset)
+/** The jobs whose questions were answered in New scan just before: shown with their settings folded (look.js). */
+export const answeredFor = new Set()
+export async function submitFiles(fileList, { answered = false } = {}) {
   const files = [...fileList]
   if (!files.length) return
   if (!state.settings.engine.consent) {
@@ -122,6 +129,8 @@ export async function submitFiles(fileList) {
   // One scan that fails does not stop the others: each is tried, and those that failed are said together at the end
   // (AUDIT-2026-11-30 U6).
   const failed = []
+  // Those left to be looked at before they run.
+  const waiting = []
   for (const scan of pieces ? scans.slice(0, 1) : scans) {
     const group = pieces ? files.filter((f) => scans.includes(f) || sidecars.includes(f)) : [scan, ...sidecars.filter((f) => nameBase(f.name) === nameBase(scan.name) || scans.length === 1)]
     const cad = cadFor(scan)
@@ -157,7 +166,11 @@ export async function submitFiles(fileList) {
         before += f.size
       }
       uploads.delete(job.id)
-      await api(`/api/jobs/${job.id}/start`, { method: 'POST' })
+      if (looksFirst(job.purpose, job.cleanPreset)) {
+        if (answered) answeredFor.add(job.id)
+        waiting.push(job)
+      }
+      else await api(`/api/jobs/${job.id}/start`, { method: 'POST' })
     } catch (err) {
       uploads.delete(job.id)
       await api(`/api/jobs/${job.id}?forever`, { method: 'DELETE' }).catch(() => {})
@@ -183,7 +196,10 @@ export async function submitFiles(fileList) {
   $('#next-agent').checked = state.settings?.pipeline?.ownAgent === true
   $('#next-details').open = false
   await refresh()
-  if (selected) select(selected)
+  // Several dropped together: the first is the one to look at first, the others waiting under it in the list.
+  if (waiting.length > 1) select(waiting[0].id)
+  else if (selected) select(selected)
+  if (waiting.length > 1) notify(t('{n} scans are in: look each over and start it, or start them all from the first.', { n: waiting.length }))
   if (failed.length) throw new Error(failed.join(' · '))
 }
 

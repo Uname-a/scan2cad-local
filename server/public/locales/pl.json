@@ -1389,7 +1389,7 @@
   "Tried: after this change the part is no closed solid. Nothing was kept.": "Wypróbowano: po tej zmianie część nie jest zamkniętą bryłą. Nic nie zapisano.",
   "Tried: {before} % → {after} % of the scan within ±{T} mm ({changes}). Nothing was kept yet.": "Wypróbowano: {before} % → {after} % skanu w granicach ±{T} mm ({changes}). Jeszcze nic nie zapisano.",
   "Try it first": "Najpierw wypróbuj",
-  "trying the change": "próba zmiany",
+  "trying the change": "próba zmiany",
   "Trying your change against the scan: nothing is kept…": "Próba zmiany względem skanu: nic nie zostaje zapisane…",
   "A file that does not say its units is read in millimetres; a part under 8 mm is offered in inches. To correct the size from the real part, measure a length in Measure, type what calipers read, and build again: the scan is scaled to it.": "Plik bez podanych jednostek jest czytany w milimetrach; część poniżej 8 mm jest proponowana w calach. Aby poprawić rozmiar według prawdziwej części, zmierz długość w Pomiar, wpisz odczyt suwmiarki i zbuduj ponownie: skan zostanie przeskalowany.",
   "Changing the part": "Zmiana części",
@@ -1558,7 +1558,12 @@
   "Under Features, switch on Live (Engineer): the part stays open, and each number you change shows in the 3D view in its colours against the scan, with the fit before and after. Nothing is kept or exported until “Update the part”. A change that would leave out a feature is refused, and says why.": "W zakładce Cechy włącz Na żywo (Inżynier): część pozostaje otwarta, a każda zmieniona liczba jest widoczna w widoku 3D w kolorach na tle skanu, z dopasowaniem przed i po. Nic nie jest zachowywane ani eksportowane aż do „Zaktualizuj część”. Zmiana, przez którą zniknęłaby cecha, jest odrzucana z podaniem powodu.",
   "{before} % → {after} % of the scan within ±{T} mm.": "{before} % → {after} % skanu w ±{T} mm.",
   "A relation or a dimension holds it: it did not go all the way. Let go of that first.": "Trzyma to relacja lub wymiar: element nie dotarł do końca. Najpierw ją zwolnij.",
-  "And {n} joined end.": {"one":"I {n} połączony koniec.","few":"I {n} połączone końce.","many":"I {n} połączonych końców.","other":"I {n} połączonego końca."},
+  "And {n} joined end.": {
+    "one": "I {n} połączony koniec.",
+    "few": "I {n} połączone końce.",
+    "many": "I {n} połączonych końców.",
+    "other": "I {n} połączonego końca."
+  },
   "Arc": "Łuk",
   "Arc through three points (A)": "Łuk przez trzy punkty (A)",
   "Arc, R{r} mm": "Łuk, R{r} mm",
@@ -1613,7 +1618,12 @@
   "Square to": "Prostopadłe",
   "Take out": "Usuń",
   "Tangent": "Styczne",
-  "The outline is open at {n} place.": {"one":"Obrys jest otwarty w {n} miejscu.","few":"Obrys jest otwarty w {n} miejscach.","many":"Obrys jest otwarty w {n} miejscach.","other":"Obrys jest otwarty w {n} miejscach."},
+  "The outline is open at {n} place.": {
+    "one": "Obrys jest otwarty w {n} miejscu.",
+    "few": "Obrys jest otwarty w {n} miejscach.",
+    "many": "Obrys jest otwarty w {n} miejscach.",
+    "other": "Obrys jest otwarty w {n} miejscach."
+  },
   "The radius of a corner rounded; empty: as the scan has it": "Promień zaokrąglonego rogu; puste: jak na skanie",
   "The scan is not cut here: change the height of the cut.": "Skan nie jest tu przecięty: zmień wysokość przekroju.",
   "The sketch over the scan’s cut": "Szkic na przekroju skanu",
@@ -1635,9 +1645,24 @@
   "start": "początek",
   "taken from the part": "przejęty z części",
   "within tolerance": "w tolerancji",
-  "{n} change in the sketch": {"one":"{n} zmiana w szkicu","few":"{n} zmiany w szkicu","many":"{n} zmian w szkicu","other":"{n} zmiany w szkicu"},
-  "{n} closed region.": {"one":"{n} zamknięty obszar.","few":"{n} zamknięte obszary.","many":"{n} zamkniętych obszarów.","other":"{n} zamkniętego obszaru."},
-  "{n} piece can still move.": {"one":"{n} element może się jeszcze ruszać.","few":"{n} elementy mogą się jeszcze ruszać.","many":"{n} elementów może się jeszcze ruszać.","other":"{n} elementu może się jeszcze ruszać."},
+  "{n} change in the sketch": {
+    "one": "{n} zmiana w szkicu",
+    "few": "{n} zmiany w szkicu",
+    "many": "{n} zmian w szkicu",
+    "other": "{n} zmiany w szkicu"
+  },
+  "{n} closed region.": {
+    "one": "{n} zamknięty obszar.",
+    "few": "{n} zamknięte obszary.",
+    "many": "{n} zamkniętych obszarów.",
+    "other": "{n} zamkniętego obszaru."
+  },
+  "{n} piece can still move.": {
+    "one": "{n} element może się jeszcze ruszać.",
+    "few": "{n} elementy mogą się jeszcze ruszać.",
+    "many": "{n} elementów może się jeszcze ruszać.",
+    "other": "{n} elementu może się jeszcze ruszać."
+  },
   "{pct} % of the scan’s cut here is within ±{T} mm of the sketch.": "{pct} % przekroju skanu mieści się tu w ±{T} mm od szkicu.",
   "freeform": "powierzchnia swobodna",
   "(else it is printed as it lies in the app)": "(inaczej zostanie wydrukowana tak, jak leży w aplikacji)",
@@ -1775,7 +1800,12 @@
   "excess": "nadmiarowy",
   "fail": "niezgodna",
   "for printing": "do druku",
-  "from {n} caliper reading": {"one":"z {n} pomiaru suwmiarką","few":"z {n} pomiarów suwmiarką","many":"z {n} pomiarów suwmiarką","other":"z {n} pomiaru suwmiarką"},
+  "from {n} caliper reading": {
+    "one": "z {n} pomiaru suwmiarką",
+    "few": "z {n} pomiarów suwmiarką",
+    "many": "z {n} pomiarów suwmiarką",
+    "other": "z {n} pomiaru suwmiarką"
+  },
   "ideal": "idealny",
   "missing": "brakujący",
   "model reported {pct} %": "model podał {pct} %",
@@ -1806,14 +1836,29 @@
   "{bands} of the scan’s {n} readings": "{bands} z {n} odczytów skanu",
   "{bands} of {n} points spread evenly over it, where the scan is near": "{bands} z {n} punktów równomiernie na niej rozłożonych, tam gdzie skan jest blisko",
   "{file} — {triangles} triangles, {size} mm across": "{file} — trójkąty: {triangles}, rozmiar {size} mm",
-  "{file}: the outline and {n} opening, cut halfway through its {mm} mm": {"one":"{file}: obrys i {n} otwór, przecięte w połowie jego {mm} mm","few":"{file}: obrys i {n} otwory, przecięte w połowie jego {mm} mm","many":"{file}: obrys i {n} otworów, przecięte w połowie jego {mm} mm","other":"{file}: obrys i {n} otworu, przecięte w połowie jego {mm} mm"},
+  "{file}: the outline and {n} opening, cut halfway through its {mm} mm": {
+    "one": "{file}: obrys i {n} otwór, przecięte w połowie jego {mm} mm",
+    "few": "{file}: obrys i {n} otwory, przecięte w połowie jego {mm} mm",
+    "many": "{file}: obrys i {n} otworów, przecięte w połowie jego {mm} mm",
+    "other": "{file}: obrys i {n} otworu, przecięte w połowie jego {mm} mm"
+  },
   "{from} failed at turn {turn} ({reason}): {to} carried on": "{from} zawiódł w turze {turn} ({reason}): {to} kontynuował",
   "{name} — scan checked against its CAD part": "{name} — skan sprawdzony względem części CAD",
   "{name} — scan to CAD report": "{name} — raport od skanu do CAD",
-  "{n} angle off by more than ±{deg}° (see \"Angles\")": {"one":"{n} kąt poza ±{deg}° (zob. „Kąty”)","few":"{n} kąty poza ±{deg}° (zob. „Kąty”)","many":"{n} kątów poza ±{deg}° (zob. „Kąty”)","other":"{n} kąta poza ±{deg}° (zob. „Kąty”)"},
+  "{n} angle off by more than ±{deg}° (see \"Angles\")": {
+    "one": "{n} kąt poza ±{deg}° (zob. „Kąty”)",
+    "few": "{n} kąty poza ±{deg}° (zob. „Kąty”)",
+    "many": "{n} kątów poza ±{deg}° (zob. „Kąty”)",
+    "other": "{n} kąta poza ±{deg}° (zob. „Kąty”)"
+  },
   "{n} calls by your own AI agent, on its own account": "wywołania własnego agenta AI: {n}, na jego koncie",
   "{n} off by more than ±{deg}°": "poza ±{deg}°: {n}",
-  "{n} thread {mm} mm looser to print — the STEP keeps them nominal": {"one":"{n} gwint luźniejszy o {mm} mm do druku — STEP zachowuje nominalny","few":"{n} gwinty luźniejsze o {mm} mm do druku — STEP zachowuje nominalne","many":"{n} gwintów luźniejszych o {mm} mm do druku — STEP zachowuje nominalne","other":"{n} gwintu luźniejszego o {mm} mm do druku — STEP zachowuje nominalne"},
+  "{n} thread {mm} mm looser to print — the STEP keeps them nominal": {
+    "one": "{n} gwint luźniejszy o {mm} mm do druku — STEP zachowuje nominalny",
+    "few": "{n} gwinty luźniejsze o {mm} mm do druku — STEP zachowuje nominalne",
+    "many": "{n} gwintów luźniejszych o {mm} mm do druku — STEP zachowuje nominalne",
+    "other": "{n} gwintu luźniejszego o {mm} mm do druku — STEP zachowuje nominalne"
+  },
   "{n} triangles": "trójkąty: {n}",
   "{pct} % of the scan": "{pct} % skanu",
   "{pct} % of the scan in its box, held to {target} %": "{pct} % skanu w jej ramce, wymagane {target} %",
@@ -2003,8 +2048,18 @@
   "spacing": "odstęp",
   "{n} of the {total} points here": "{n} z {total} punktów tutaj",
   "{n} of {total} points shown": "pokazano {n} z {total} punktów",
-  "{n} point": {"one":"{n} punkt","few":"{n} punkty","many":"{n} punktów","other":"{n} punktu"},
-  "{n} selected": {"one":"{n} zaznaczony","few":"{n} zaznaczone","many":"{n} zaznaczonych","other":"{n} zaznaczonego"},
+  "{n} point": {
+    "one": "{n} punkt",
+    "few": "{n} punkty",
+    "many": "{n} punktów",
+    "other": "{n} punktu"
+  },
+  "{n} selected": {
+    "one": "{n} zaznaczony",
+    "few": "{n} zaznaczone",
+    "many": "{n} zaznaczonych",
+    "other": "{n} zaznaczonego"
+  },
   "−{n} points": "−{n} pkt",
   "Cleaned": "Oczyszczony",
   "3 mm": "3 mm",
@@ -2109,10 +2164,30 @@
   "uniform": "równomierna",
   "{dots} dots, {filled} points laid where they were": "{dots} znaczników, {filled} punktów położonych w ich miejscu",
   "{d} mm dot": "Znacznik {d} mm",
-  "{n} marker dot": {"one":"{n} znacznik","few":"{n} znaczniki","many":"{n} znaczników","other":"{n} znacznika"},
-  "{n} piece": {"one":"{n} kawałek","few":"{n} kawałki","many":"{n} kawałków","other":"{n} kawałka"},
-  "{n} piece apart from the part": {"one":"{n} kawałek z dala od części","few":"{n} kawałki z dala od części","many":"{n} kawałków z dala od części","other":"{n} kawałka z dala od części"},
-  "{n} point now": {"one":"teraz {n} punkt","few":"teraz {n} punkty","many":"teraz {n} punktów","other":"teraz {n} punktu"},
+  "{n} marker dot": {
+    "one": "{n} znacznik",
+    "few": "{n} znaczniki",
+    "many": "{n} znaczników",
+    "other": "{n} znacznika"
+  },
+  "{n} piece": {
+    "one": "{n} kawałek",
+    "few": "{n} kawałki",
+    "many": "{n} kawałków",
+    "other": "{n} kawałka"
+  },
+  "{n} piece apart from the part": {
+    "one": "{n} kawałek z dala od części",
+    "few": "{n} kawałki z dala od części",
+    "many": "{n} kawałków z dala od części",
+    "other": "{n} kawałka z dala od części"
+  },
+  "{n} point now": {
+    "one": "teraz {n} punkt",
+    "few": "teraz {n} punkty",
+    "many": "teraz {n} punktów",
+    "other": "teraz {n} punktu"
+  },
   "{n} points, about {s} mm apart, {noise} mm of noise": "{n} punktów, co około {s} mm, {noise} mm szumu",
   "{pct} % of it seen twice, a little apart": "{pct} % widziane dwa razy, nieco przesunięte",
   "3MF": "3MF",
@@ -2136,7 +2211,12 @@
   "Make the mesh again": "Utwórz siatkę ponownie",
   "Mesh": "Siatka",
   "Mesh Doctor: no faults.": "Mesh Doctor: brak usterek.",
-  "Mesh Doctor: {n} fault ({kinds}).": {"one":"Mesh Doctor: {n} usterka ({kinds}).","few":"Mesh Doctor: {n} usterki ({kinds}).","many":"Mesh Doctor: {n} usterek ({kinds}).","other":"Mesh Doctor: {n} usterki ({kinds})."},
+  "Mesh Doctor: {n} fault ({kinds}).": {
+    "one": "Mesh Doctor: {n} usterka ({kinds}).",
+    "few": "Mesh Doctor: {n} usterki ({kinds}).",
+    "many": "Mesh Doctor: {n} usterek ({kinds}).",
+    "other": "Mesh Doctor: {n} usterki ({kinds})."
+  },
   "Mesh in": "Siatka",
   "Mesh steps": "Kroki siatki",
   "Mesh:": "Siatka:",
@@ -2189,9 +2269,24 @@
   "The mesh reduced to at most this many triangles; empty, as made": "Siatka zmniejszona najwyżej do tylu trójkątów; puste: tak, jak powstała",
   "The small holes shut, those round under the size given; larger openings and bores’ ends left open": "Małe otwory zamknięte, te o obwodzie poniżej podanego; większe otwory i końce otworów przelotowych zostają otwarte",
   "half-closed": "półzamknięta",
-  "half-closed: {n} hole round under {mm} mm shut": {"one":"półzamknięta: zamknięto {n} otwór o obwodzie poniżej {mm} mm","few":"półzamknięta: zamknięto {n} otwory o obwodzie poniżej {mm} mm","many":"półzamknięta: zamknięto {n} otworów o obwodzie poniżej {mm} mm","other":"półzamknięta: zamknięto {n} otworu o obwodzie poniżej {mm} mm"},
-  "{n} spike taken off": {"one":"usunięto {n} kolec","few":"usunięto {n} kolce","many":"usunięto {n} kolców","other":"usunięto {n} kolca"},
-  "open: {n} rim": {"one":"otwarta: {n} brzeg","few":"otwarta: {n} brzegi","many":"otwarta: {n} brzegów","other":"otwarta: {n} brzegu"},
+  "half-closed: {n} hole round under {mm} mm shut": {
+    "one": "półzamknięta: zamknięto {n} otwór o obwodzie poniżej {mm} mm",
+    "few": "półzamknięta: zamknięto {n} otwory o obwodzie poniżej {mm} mm",
+    "many": "półzamknięta: zamknięto {n} otworów o obwodzie poniżej {mm} mm",
+    "other": "półzamknięta: zamknięto {n} otworu o obwodzie poniżej {mm} mm"
+  },
+  "{n} spike taken off": {
+    "one": "usunięto {n} kolec",
+    "few": "usunięto {n} kolce",
+    "many": "usunięto {n} kolców",
+    "other": "usunięto {n} kolca"
+  },
+  "open: {n} rim": {
+    "one": "otwarta: {n} brzeg",
+    "few": "otwarta: {n} brzegi",
+    "many": "otwarta: {n} brzegów",
+    "other": "otwarta: {n} brzegu"
+  },
   "playing the steps": "wykonywanie kroków",
   "quick": "szybka",
   "reading the mesh": "odczyt siatki",
@@ -2210,9 +2305,24 @@
   "triangles with no area": "trójkąty bez pola",
   "{before} faults, {after} left": "{before} usterek, zostało {after}",
   "{mm} mm across": "{mm} mm szerokości",
-  "{n} opening left open: fill it only where the part has no opening there.": {"one":"{n} otwór pozostawiony: wypełnij go tylko tam, gdzie część nie ma otworu.","few":"{n} otwory pozostawione: wypełnij każdy tylko tam, gdzie część nie ma otworu.","many":"{n} otworów pozostawionych: wypełnij każdy tylko tam, gdzie część nie ma otworu.","other":"{n} otworu pozostawionego: wypełnij tylko tam, gdzie część nie ma otworu."},
-  "{n} triangle": {"one":"{n} trójkąt","few":"{n} trójkąty","many":"{n} trójkątów","other":"{n} trójkąta"},
-  "{n} triangle after": {"one":"po nim {n} trójkąt","few":"po nim {n} trójkąty","many":"po nim {n} trójkątów","other":"po nim {n} trójkąta"},
+  "{n} opening left open: fill it only where the part has no opening there.": {
+    "one": "{n} otwór pozostawiony: wypełnij go tylko tam, gdzie część nie ma otworu.",
+    "few": "{n} otwory pozostawione: wypełnij każdy tylko tam, gdzie część nie ma otworu.",
+    "many": "{n} otworów pozostawionych: wypełnij każdy tylko tam, gdzie część nie ma otworu.",
+    "other": "{n} otworu pozostawionego: wypełnij tylko tam, gdzie część nie ma otworu."
+  },
+  "{n} triangle": {
+    "one": "{n} trójkąt",
+    "few": "{n} trójkąty",
+    "many": "{n} trójkątów",
+    "other": "{n} trójkąta"
+  },
+  "{n} triangle after": {
+    "one": "po nim {n} trójkąt",
+    "few": "po nim {n} trójkąty",
+    "many": "po nim {n} trójkątów",
+    "other": "po nim {n} trójkąta"
+  },
   ": drag the arrows, or use the arrow keys (Page Up and Page Down for height; Shift ten times, Alt a tenth), or type a move.": ": przeciągnij strzałki, użyj klawiszy strzałek (Page Up i Page Down dla wysokości; Shift dziesięć razy, Alt jedna dziesiąta) lub wpisz przesunięcie.",
   "A locked scan stays where it is when aligning": "Zablokowany skan zostaje na miejscu podczas wyrównywania",
   "Align automatically": "Wyrównaj automatycznie",
@@ -2400,8 +2510,18 @@
   "small gaps": "małe luki",
   "the origin": "początek układu",
   "{from} → {to} triangles, strays at most {max} mm (99.9 % within {p999} mm)": "{from} → {to} trójkątów, odchyla się najwyżej o {max} mm (99,9 % w granicach {p999} mm)",
-  "{n} bore end left open": {"one":"{n} koniec otworu zostawiony otwarty","few":"{n} końce otworów zostawione otwarte","many":"{n} końców otworów zostawionych otwartych","other":"{n} końca otworu zostawione otwarte"},
-  "{n} filled": {"one":"{n} wypełniony","few":"{n} wypełnione","many":"{n} wypełnionych","other":"{n} wypełnione"},
+  "{n} bore end left open": {
+    "one": "{n} koniec otworu zostawiony otwarty",
+    "few": "{n} końce otworów zostawione otwarte",
+    "many": "{n} końców otworów zostawionych otwartych",
+    "other": "{n} końca otworu zostawione otwarte"
+  },
+  "{n} filled": {
+    "one": "{n} wypełniony",
+    "few": "{n} wypełnione",
+    "many": "{n} wypełnionych",
+    "other": "{n} wypełnione"
+  },
   "A scan that came as a mesh keeps its own triangles, less what the steps took away": "Skan, który przyszedł jako siatka, zachowuje własne trójkąty, bez tego, co usunęły kroki",
   "as scanned": "jak zeskanowano",
   "Accuracy": "Dokładność",
@@ -2426,12 +2546,42 @@
   "reduced to triangles about {mm} mm, at most {max} mm off": "zredukowana do trójkątów około {mm} mm, odchylenie najwyżej {max} mm",
   "smoothed for {detail} detail": "wygładzona dla szczegółowości {detail}",
   "{kept} of {of} points kept.": "Zachowano {kept} z {of} punktów.",
-  "{n} bore end": {"one":"{n} koniec otworu","few":"{n} końce otworów","many":"{n} końców otworów","other":"{n} końca otworu"},
-  "{n} marker hole": {"one":"{n} otwór po znaczniku","few":"{n} otwory po znacznikach","many":"{n} otworów po znacznikach","other":"{n} otworu po znacznikach"},
-  "{n} small gap": {"one":"{n} mała luka","few":"{n} małe luki","many":"{n} małych luk","other":"{n} małej luki"},
-  "{n} side not scanned": {"one":"{n} niezeskanowana strona","few":"{n} niezeskanowane strony","many":"{n} niezeskanowanych stron","other":"{n} niezeskanowanej strony"},
-  "{n} other opening": {"one":"{n} inny otwór","few":"{n} inne otwory","many":"{n} innych otworów","other":"{n} innego otworu"},
-  "{n} fault left": {"one":"pozostała {n} wada","few":"pozostały {n} wady","many":"pozostało {n} wad","other":"pozostało {n} wady"},
+  "{n} bore end": {
+    "one": "{n} koniec otworu",
+    "few": "{n} końce otworów",
+    "many": "{n} końców otworów",
+    "other": "{n} końca otworu"
+  },
+  "{n} marker hole": {
+    "one": "{n} otwór po znaczniku",
+    "few": "{n} otwory po znacznikach",
+    "many": "{n} otworów po znacznikach",
+    "other": "{n} otworu po znacznikach"
+  },
+  "{n} small gap": {
+    "one": "{n} mała luka",
+    "few": "{n} małe luki",
+    "many": "{n} małych luk",
+    "other": "{n} małej luki"
+  },
+  "{n} side not scanned": {
+    "one": "{n} niezeskanowana strona",
+    "few": "{n} niezeskanowane strony",
+    "many": "{n} niezeskanowanych stron",
+    "other": "{n} niezeskanowanej strony"
+  },
+  "{n} other opening": {
+    "one": "{n} inny otwór",
+    "few": "{n} inne otwory",
+    "many": "{n} innych otworów",
+    "other": "{n} innego otworu"
+  },
+  "{n} fault left": {
+    "one": "pozostała {n} wada",
+    "few": "pozostały {n} wady",
+    "many": "pozostało {n} wad",
+    "other": "pozostało {n} wady"
+  },
   "A pick near a marker dot or a round hole’s rim lands on its centre": "Kliknięcie blisko znacznika albo krawędzi okrągłego otworu trafia w jego środek",
   "Click a flat face of the part: it goes onto XY, the part above it. Then a side face, or two points along an edge with Shift, for the X axis (Enter for none). Then click the point to be the origin.": "Kliknij płaską ścianę części: trafi na XY, część nad nią. Potem ścianę boczną albo, z Shift, dwa punkty wzdłuż krawędzi dla osi X (Enter, by pominąć). Potem kliknij punkt, który ma być początkiem układu.",
   "Set the axes": "Ustaw osie",
@@ -2452,7 +2602,12 @@
   "cleaning the scan": "czyszczenie skanu",
   "(as Clean a scan does: the table or turntable it stood on, doubled layers and a point cloud’s floating specks taken away first, where it finds them. Nothing is smoothed or thinned; what was taken is listed in the report.)": "(jak Oczyść skan: najpierw usuwany jest stół lub obrotnica, na których stała część, podwójne warstwy i pływające drobiny chmury punktów, tam gdzie zostaną znalezione. Nic nie jest wygładzane ani przerzedzane; to, co usunięto, jest wymienione w raporcie.)",
   "a marker block": "blok z markerami",
-  "{n} marker block round the part": {"one":"{n} blok z markerami wokół części","few":"{n} bloki z markerami wokół części","many":"{n} bloków z markerami wokół części","other":"{n} bloku z markerami wokół części"},
+  "{n} marker block round the part": {
+    "one": "{n} blok z markerami wokół części",
+    "few": "{n} bloki z markerami wokół części",
+    "many": "{n} bloków z markerami wokół części",
+    "other": "{n} bloku z markerami wokół części"
+  },
   "keep this fit": "zachowaj to dopasowanie",
   "not placed for certain: its best fit, shown, is one of two nearly as good (a part that looks the same turned). Look it over: tick it to keep it, or use three points.": "niepewne położenie: najlepsze dopasowanie, pokazane, jest jednym z dwóch niemal równie dobrych (część wygląda tak samo po obróceniu). Sprawdź je: zaznacz, aby je zachować, albo użyj trzech punktów.",
   "not placed for certain: it is the far side of a sheet, sharing only its edges with the others, which do not fix how far apart the two sides lie; its best fit, shown, may lie a little off across the sheet. Look it over: tick it to keep it, or use three points.": "niepewne położenie: to druga strona blachy, która z pozostałymi dzieli tylko krawędzie, a te nie wyznaczają odległości między stronami; najlepsze dopasowanie, pokazane, może być nieco przesunięte w poprzek blachy. Sprawdź je: zaznacz, aby je zachować, albo użyj trzech punktów.",
@@ -2726,11 +2881,36 @@
   "The frames along the scanner’s path, picked in 3D or by their numbers, left out of the next fusion or put back, on top of what the check proposes": "Klatki wzdłuż ścieżki skanera, wybrane w 3D lub po numerach, pominięte w następnym scalaniu lub przywrócone, oprócz tego, co proponuje sprawdzenie",
   "The frames of {name}": "Klatki z {name}",
   "Through the scan in time": "Przez skan w czasie",
-  "{n} frame left out by hand.": {"one":"{n} klatka pominięta ręcznie.","few":"{n} klatki pominięte ręcznie.","many":"{n} klatek pominiętych ręcznie.","other":"{n} klatki pominiętej ręcznie."},
-  "{n} frame left out by hand: {list}.": {"one":"{n} klatka pominięta ręcznie: {list}.","few":"{n} klatki pominięte ręcznie: {list}.","many":"{n} klatek pominiętych ręcznie: {list}.","other":"{n} klatki pominiętej ręcznie: {list}."},
-  "{n} frame picked, from {first} to {last}.": {"one":"Wybrano {n} klatkę, od {first} do {last}.","few":"Wybrano {n} klatki, od {first} do {last}.","many":"Wybrano {n} klatek, od {first} do {last}.","other":"Wybrano {n} klatki, od {first} do {last}."},
-  "{n} frame the check leaves out put back by hand.": {"one":"{n} klatka pomijana przez sprawdzenie przywrócona ręcznie.","few":"{n} klatki pomijane przez sprawdzenie przywrócone ręcznie.","many":"{n} klatek pomijanych przez sprawdzenie przywróconych ręcznie.","other":"{n} klatki pomijanej przez sprawdzenie przywróconej ręcznie."},
-  "{n} frame the check leaves out put back: {list}.": {"one":"{n} klatka pomijana przez sprawdzenie przywrócona: {list}.","few":"{n} klatki pomijane przez sprawdzenie przywrócone: {list}.","many":"{n} klatek pomijanych przez sprawdzenie przywróconych: {list}.","other":"{n} klatki pomijanej przez sprawdzenie przywróconej: {list}."},
+  "{n} frame left out by hand.": {
+    "one": "{n} klatka pominięta ręcznie.",
+    "few": "{n} klatki pominięte ręcznie.",
+    "many": "{n} klatek pominiętych ręcznie.",
+    "other": "{n} klatki pominiętej ręcznie."
+  },
+  "{n} frame left out by hand: {list}.": {
+    "one": "{n} klatka pominięta ręcznie: {list}.",
+    "few": "{n} klatki pominięte ręcznie: {list}.",
+    "many": "{n} klatek pominiętych ręcznie: {list}.",
+    "other": "{n} klatki pominiętej ręcznie: {list}."
+  },
+  "{n} frame picked, from {first} to {last}.": {
+    "one": "Wybrano {n} klatkę, od {first} do {last}.",
+    "few": "Wybrano {n} klatki, od {first} do {last}.",
+    "many": "Wybrano {n} klatek, od {first} do {last}.",
+    "other": "Wybrano {n} klatki, od {first} do {last}."
+  },
+  "{n} frame the check leaves out put back by hand.": {
+    "one": "{n} klatka pomijana przez sprawdzenie przywrócona ręcznie.",
+    "few": "{n} klatki pomijane przez sprawdzenie przywrócone ręcznie.",
+    "many": "{n} klatek pomijanych przez sprawdzenie przywróconych ręcznie.",
+    "other": "{n} klatki pomijanej przez sprawdzenie przywróconej ręcznie."
+  },
+  "{n} frame the check leaves out put back: {list}.": {
+    "one": "{n} klatka pomijana przez sprawdzenie przywrócona: {list}.",
+    "few": "{n} klatki pomijane przez sprawdzenie przywrócone: {list}.",
+    "many": "{n} klatek pomijanych przez sprawdzenie przywróconych: {list}.",
+    "other": "{n} klatki pomijanej przez sprawdzenie przywróconej: {list}."
+  },
   "From its P3 file": "Z jego pliku P3",
   "Set the plane where the scan’s P3 marker file puts it": "Ustaw płaszczyznę tam, gdzie umieszcza ją plik znaczników P3 skanu",
   "The plane from {file} ({n} of {m}: a click again for the next). Flip turns which side is kept; Delete what it hides cuts the other side away.": "Płaszczyzna z {file} ({n} z {m}: kliknij ponownie, by przejść do następnej). Odwróć zmienia stronę, która zostaje; Usuń to, co zakrywa, odcina drugą stronę.",
@@ -2843,7 +3023,6 @@
   "More details": "Więcej szczegółów",
   "Not used": "Nieużywany",
   "Pick a scan, or drop it anywhere in this window": "Wybierz skan albo upuść go w dowolnym miejscu tego okna",
-  "Start scans as they are dropped, with these answers": "Uruchamiaj skany od razu po upuszczeniu, z tymi odpowiedziami",
   "Take {name} out": "Usuń {name} z listy",
   "The sample: a machined plate made up for the purpose, built as any scan is: a few minutes, and a few cents with a cloud AI model.": "Przykład: wymyślona na ten cel frezowana płytka, budowana jak każdy skan: kilka minut, a z modelem AI w chmurze kilka centów.",
   "Build the part": {
@@ -2874,5 +3053,72 @@
   "Good match, Close match, Needs a look": "Dobre dopasowanie, Blisko, Do sprawdzenia",
   "Close match: {pct} % of the scan within ±{T} mm. The coloured areas show where it differs.": "Blisko: {pct} % skanu w granicach ±{T} mm. Kolorowe obszary pokazują, gdzie się różni.",
   "Close match: {pct} % of the scan within ±{T} mm. Still open: {open}.": "Blisko: {pct} % skanu w granicach ±{T} mm. Otwarte: {open}.",
-  "Needs a look: {pct} % of the scan within ±{T} mm. Still open: {open}.": "Wymaga sprawdzenia: {pct} % skanu w granicach ±{T} mm. Otwarte: {open}."
+  "Needs a look: {pct} % of the scan within ±{T} mm. Still open: {open}.": "Wymaga sprawdzenia: {pct} % skanu w granicach ±{T} mm. Otwarte: {open}.",
+  "Hex socket {s} across flats, along {dir}": "Gniazdo sześciokątne {s} pod klucz, wzdłuż {dir}",
+  "Hex boss {s} across flats, along {dir}": "Czop sześciokątny {s} pod klucz, wzdłuż {dir}",
+  "Engine graphics": "Grafika silnika",
+  "Auto: the graphics card, software where it fails": "Automatycznie: karta graficzna, programowo tam, gdzie zawodzi",
+  "Graphics card": "Karta graficzna",
+  "Software (slower; for a graphics driver that draws wrongly)": "Programowo (wolniej; dla sterownika grafiki, który rysuje błędnie)",
+  "The app draws on the processor or the card as it starts: this takes effect when it is started again.": "Aplikacja wybiera procesor lub kartę przy starcie: zmiana zadziała po ponownym uruchomieniu.",
+  "graphics lost": "utracona grafika",
+  "(a scan dropped on the window is shown as its file has it and waits: set what it is for, its units, a box to keep and what to leave out, then start it. The inbox, the command line and your own AI agent’s scans always start at once.)": "(skan upuszczony na okno jest pokazywany tak, jak w pliku, i czeka: ustaw, do czego służy, jego jednostki, prostopadłościan do zachowania i to, co pominąć, a potem go uruchom. Skany ze skrzynki, z wiersza poleceń i od Twojego własnego agenta AI zawsze ruszają od razu.)",
+  "A STEP has no points to show before it is opened: it is shown once it runs.": "STEP nie ma punktów, które można pokazać przed otwarciem: zostanie pokazany po uruchomieniu.",
+  "Before it runs": "Przed uruchomieniem",
+  "Build this part": "Zbuduj tę część",
+  "Check it against the part": "Sprawdź względem części",
+  "Clean this scan": "Oczyść ten skan",
+  "Drawn with fewer points than it has: the run uses them all.": "Narysowany mniejszą liczbą punktów, niż ma: uruchomienie użyje wszystkich.",
+  "Drawn with fewer triangles than it has: the run uses them all.": "Narysowany mniejszą liczbą trójkątów, niż ma: uruchomienie użyje wszystkich.",
+  "Keep for the run": "Zapisz dla uruchomienia",
+  "Kept: the run scales the scan to it. Add another length for a better average.": "Zapisano: uruchomienie przeskaluje skan do tej wartości. Dodaj kolejną długość, by uzyskać lepszą średnią.",
+  "Kept: the run uses it.": "Zapisano: uruchomienie z tego skorzysta.",
+  "Look it over, then start": "Obejrzyj, potem uruchom",
+  "No scan among this part’s files.": "Wśród plików tej części nie ma skanu.",
+  "Nothing is set to keep.": "Nie ustawiono nic do zapisania.",
+  "Over the view: Measure it, Prepare it (a box to keep, a brush for what is not the part, smoothing), and Hints for what the scan cannot say. All of it goes with the run.": "Nad widokiem: Pomiar, Przygotuj (prostopadłościan do zachowania, pędzel na to, co nie jest częścią, wygładzanie) oraz Wskazówki do tego, czego skan nie powie. Wszystko to idzie razem z uruchomieniem.",
+  "Over the view: Measure it, Prepare it (a box to keep, smoothing), and Hints for what the scan cannot say. All of it goes with the run.": "Nad widokiem: Pomiar, Przygotuj (prostopadłościan do zachowania, wygładzanie) oraz Wskazówki do tego, czego skan nie powie. Wszystko to idzie razem z uruchomieniem.",
+  "Read in {unit}, as chosen.": "Odczytano w {unit}, zgodnie z wyborem.",
+  "Read in {unit}, as the file says.": "Odczytano w {unit}, jak mówi plik.",
+  "Read in {unit}: the file does not say.": "Odczytano w {unit}: plik tego nie podaje.",
+  "Read it as inches": "Odczytaj w calach",
+  "Settings for this run": "Ustawienia tego uruchomienia",
+  "Show each scan before it runs": "Pokazuj każdy skan przed uruchomieniem",
+  "Start all {n} waiting": "Uruchom wszystkie oczekujące: {n}",
+  "Start, and stop at the axes check": "Uruchom i zatrzymaj na sprawdzeniu osi",
+  "Stop after aligning, so I can check the axes before anything is modelled": "Zatrzymaj po wyrównaniu i pozwól mi sprawdzić osie, zanim cokolwiek zostanie zamodelowane",
+  "The 3D view could not start here ({error}). The scan can still be started.": "Nie udało się tu uruchomić widoku 3D ({error}). Skan nadal można uruchomić.",
+  "The box is in the scan’s own axes, and is cut before the scan is aligned. Starting the run keeps all of this too.": "Prostopadłościan jest w osiach własnych skanu, a cięcie następuje przed wyrównaniem skanu. Uruchomienie skanu także to wszystko zapisuje.",
+  "The box to keep has a side left empty: fill it in, or untick the box.": "Prostopadłościan do zachowania ma niewypełniony bok: uzupełnij go albo odznacz prostopadłościan.",
+  "The pieces are shown as their files have them. They are placed on each other when the part runs: the box, the brush and the hints come after that.": "Fragmenty są pokazane tak, jak zapisano je w plikach. Zostaną nałożone na siebie, gdy część zostanie uruchomiona: prostopadłościan, pędzel i wskazówki przychodzą potem.",
+  "The scan as its file has it, before anything is done to it. Turn it round: is it the right one, and all of it the part?": "Skan taki, jak w pliku, zanim cokolwiek z nim zrobiono. Obróć go: czy to ten właściwy i czy wszystko w nim to część?",
+  "The scan’s points as its file has them, before anything is done to them. Turn them round: is it the right scan, and all of it the part?": "Punkty skanu takie, jak w pliku, zanim cokolwiek z nimi zrobiono. Obróć je: czy to właściwy skan i czy wszystko w nim to część?",
+  "This file could not be read to show it. It can still be started: the engine may read it.": "Nie udało się odczytać tego pliku, aby go pokazać. Nadal można go uruchomić: silnik może go odczytać.",
+  "This scan is cleaned into millimetres first: the box, the brush and the hints come once it has run.": "Ten skan jest najpierw oczyszczany do milimetrów: prostopadłościan, pędzel i wskazówki pojawią się po jego uruchomieniu.",
+  "This scan is too large to show before it runs. It can still be started.": "Ten skan jest za duży, by pokazać go przed uruchomieniem. Nadal można go uruchomić.",
+  "This scan lies far from its file’s origin: it is shown from its corner. The box, the brush and the hints come once it has run.": "Ten skan leży daleko od początku układu swojego pliku: jest pokazany od swojego rogu. Prostopadłościan, pędzel i wskazówki pojawią się po jego uruchomieniu.",
+  "Turn it round to check it is the right scan. Its cleanup has its own tools, once it has started.": "Obróć go, aby sprawdzić, czy to właściwy skan. Jego czyszczenie ma własne narzędzia, gdy już ruszy.",
+  "Your turn: look the scan over, then start.": "Twoja kolej: obejrzyj skan, potem uruchom.",
+  "centimetres": "centymetrach",
+  "checked against {file}": "sprawdzany względem {file}",
+  "inches": "calach",
+  "metres": "metrach",
+  "millimetres": "milimetrach",
+  "{n} file": {
+    "one": "{n} plik",
+    "few": "{n} pliki",
+    "many": "{n} plików",
+    "other": "{n} pliku"
+  },
+  "{n} scans are in: look each over and start it, or start them all from the first.": "Liczba nowych skanów: {n}. Obejrzyj każdy i uruchom go albo uruchom wszystkie z poziomu pierwszego.",
+  "Or drag a dot on the box in the view to move that side.": "Albo przeciągnij punkt na prostopadłościanie w widoku, aby przesunąć ten bok.",
+  "Skip this window when a scan is dropped, and use these answers": "Pomijaj to okno po upuszczeniu skanu i używaj tych odpowiedzi",
+  "(off: it starts as soon as it is in, as the inbox’s always do)": "(wyłączone: rusza zaraz po wczytaniu, jak zawsze te ze skrzynki)",
+  "From now on a scan starts as soon as it is in. Turn it back on in Settings, Pipeline.": "Od teraz skan rusza zaraz po wczytaniu. Włącz to ponownie w Ustawienia, Przetwarzanie.",
+  "Next: look at the scan": {
+    "one": "Dalej: obejrzyj skan",
+    "other": "Dalej: obejrzyj {n} skanu",
+    "few": "Dalej: obejrzyj {n} skany",
+    "many": "Dalej: obejrzyj {n} skanów"
+  }
 }

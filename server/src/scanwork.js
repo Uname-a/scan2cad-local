@@ -216,6 +216,15 @@ export const stepFacesApart = (args, { signal } = {}) => once('stepFaces', args,
 /** What the page is given to mark (marks.js markView), off the service's thread: bytes, or null. */
 export const markViewApart = (dir, frame, { signal } = {}) => once('markView', { dir, frame }, { signal })
 
+/** A scan not yet run read for a look (look.js readLook), off the service's thread: its facts, its shape kept beside them. */
+export const lookApart = (args, { signal } = {}) => once('look', args, { signal })
+
+/**
+ * What the page is given to mark on a scan not yet run (look.js): the points of the file itself, kept as a run keeps
+ * its own (marks.js writeMarkPoints), then as markView gives them in the look's frame. Bytes, or null.
+ */
+export const lookMarkViewApart = (dir, file, frame, { signal } = {}) => once('lookMarkView', { dir, file, frame }, { signal })
+
 /**
  * The share of the scan within each band, from the scan-side deviation
  * readings (deviation-scan.ply): { measured, within: { [band]: percent } }.
@@ -360,6 +369,22 @@ const WORK = {
   async markView(st, { dir, frame }) {
     const [{ MARK_POINTS, makeMarkPoints, markView }, { readCloudPly }, fs, path] = await Promise.all([import('./marks.js'), import('./scancheck.js'), import('node:fs'), import('node:path')])
     if (!fs.existsSync(path.join(dir, MARK_POINTS))) makeMarkPoints(dir, readCloudPly)
+    return markView(dir, frame)
+  },
+  async look(st, args) {
+    return (await import('./look.js')).readLook(args)
+  },
+  async lookMarkView(st, { dir, file, frame }) {
+    const [{ MARK_POINTS, markView, scanPrint, writeMarkPoints }, { scanPoints }, { MAX_MARK_POINTS }, fs, path] = await Promise.all([import('./marks.js'), import('./scanfile.js'), import('../public/marks.js'), import('node:fs'), import('node:path')])
+    const scan = scanPrint([file])
+    const kept = path.join(dir, MARK_POINTS)
+    if (!fs.existsSync(kept)) {
+      // In the file's own units, as the run's points are kept: a millimetre a unit here, the frame says the rest.
+      const P = scanPoints(file, MAX_MARK_POINTS)
+      const count = Math.floor(P.length / 3)
+      if (!count) return null
+      writeMarkPoints(kept, { positions: P, normals: null, count }, { scan, mmPer: 1 })
+    }
     return markView(dir, frame)
   },
   async measureLive(st, args) {

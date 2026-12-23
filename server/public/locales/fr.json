@@ -1356,7 +1356,7 @@
   "Tried: after this change the part is no closed solid. Nothing was kept.": "Essayé : après cette modification, la pièce n’est plus un solide fermé. Rien n’a été gardé.",
   "Tried: {before} % → {after} % of the scan within ±{T} mm ({changes}). Nothing was kept yet.": "Essayé : {before} % → {after} % du scan à ±{T} mm ({changes}). Rien n’est encore gardé.",
   "Try it first": "Essayer d’abord",
-  "trying the change": "essai de la modification",
+  "trying the change": "essai de la modification",
   "Trying your change against the scan: nothing is kept…": "Essai de votre modification par rapport au scan : rien n’est gardé…",
   "A file that does not say its units is read in millimetres; a part under 8 mm is offered in inches. To correct the size from the real part, measure a length in Measure, type what calipers read, and build again: the scan is scaled to it.": "Un fichier sans unité est lu en millimètres ; une pièce de moins de 8 mm est proposée en pouces. Pour corriger la taille d’après la pièce réelle, mesurez une longueur dans Mesurer, saisissez la valeur du pied à coulisse et reconstruisez : le scan est mis à l’échelle.",
   "Changing the part": "Modifier la pièce",
@@ -1518,7 +1518,11 @@
   "Under Features, switch on Live (Engineer): the part stays open, and each number you change shows in the 3D view in its colours against the scan, with the fit before and after. Nothing is kept or exported until “Update the part”. A change that would leave out a feature is refused, and says why.": "Sous Fonctions, activez En direct (Ingénieur) : la pièce reste ouverte et chaque nombre que vous changez se voit dans la vue 3D, dans ses couleurs par rapport au scan, avec l’ajustement avant et après. Rien n’est gardé ni exporté avant « Mettre à jour la pièce ». Une modification qui ferait perdre une fonction est refusée, avec la raison.",
   "{before} % → {after} % of the scan within ±{T} mm.": "{before} % → {after} % du scan à ±{T} mm.",
   "A relation or a dimension holds it: it did not go all the way. Let go of that first.": "Une relation ou une cote le retient : il n’est pas allé jusqu’au bout. Libérez-la d’abord.",
-  "And {n} joined end.": {"one":"Et {n} extrémité jointe.","many":"Et {n} extrémités jointes.","other":"Et {n} extrémités jointes."},
+  "And {n} joined end.": {
+    "one": "Et {n} extrémité jointe.",
+    "many": "Et {n} extrémités jointes.",
+    "other": "Et {n} extrémités jointes."
+  },
   "Arc": "Arc",
   "Arc through three points (A)": "Arc par trois points (A)",
   "Arc, R{r} mm": "Arc, R{r} mm",
@@ -1573,7 +1577,11 @@
   "Square to": "Perpendiculaires",
   "Take out": "Enlever",
   "Tangent": "Tangents",
-  "The outline is open at {n} place.": {"one":"Le contour est ouvert à {n} endroit.","many":"Le contour est ouvert à {n} endroits.","other":"Le contour est ouvert à {n} endroits."},
+  "The outline is open at {n} place.": {
+    "one": "Le contour est ouvert à {n} endroit.",
+    "many": "Le contour est ouvert à {n} endroits.",
+    "other": "Le contour est ouvert à {n} endroits."
+  },
   "The radius of a corner rounded; empty: as the scan has it": "Le rayon d’un coin arrondi ; vide : celui du scan",
   "The scan is not cut here: change the height of the cut.": "Le scan n’est pas coupé ici : changez la hauteur de la coupe.",
   "The sketch over the scan’s cut": "L’esquisse sur la coupe du scan",
@@ -1595,9 +1603,21 @@
   "start": "début",
   "taken from the part": "repris de la pièce",
   "within tolerance": "dans la tolérance",
-  "{n} change in the sketch": {"one":"{n} modification dans l’esquisse","many":"{n} modifications dans l’esquisse","other":"{n} modifications dans l’esquisse"},
-  "{n} closed region.": {"one":"{n} région fermée.","many":"{n} régions fermées.","other":"{n} régions fermées."},
-  "{n} piece can still move.": {"one":"{n} élément peut encore bouger.","many":"{n} éléments peuvent encore bouger.","other":"{n} éléments peuvent encore bouger."},
+  "{n} change in the sketch": {
+    "one": "{n} modification dans l’esquisse",
+    "many": "{n} modifications dans l’esquisse",
+    "other": "{n} modifications dans l’esquisse"
+  },
+  "{n} closed region.": {
+    "one": "{n} région fermée.",
+    "many": "{n} régions fermées.",
+    "other": "{n} régions fermées."
+  },
+  "{n} piece can still move.": {
+    "one": "{n} élément peut encore bouger.",
+    "many": "{n} éléments peuvent encore bouger.",
+    "other": "{n} éléments peuvent encore bouger."
+  },
   "{pct} % of the scan’s cut here is within ±{T} mm of the sketch.": "{pct} % de la coupe du scan est ici à ±{T} mm de l’esquisse.",
   "freeform": "forme libre",
   "(else it is printed as it lies in the app)": "(sinon elle est imprimée comme elle est posée dans l’application)",
@@ -1735,7 +1755,11 @@
   "excess": "en trop",
   "fail": "non conforme",
   "for printing": "pour l’impression",
-  "from {n} caliper reading": {"one":"d’après {n} mesure au pied à coulisse","many":"d’après {n} mesures au pied à coulisse","other":"d’après {n} mesures au pied à coulisse"},
+  "from {n} caliper reading": {
+    "one": "d’après {n} mesure au pied à coulisse",
+    "many": "d’après {n} mesures au pied à coulisse",
+    "other": "d’après {n} mesures au pied à coulisse"
+  },
   "ideal": "idéal",
   "missing": "manquant",
   "model reported {pct} %": "le modèle a annoncé {pct} %",
@@ -1766,14 +1790,26 @@
   "{bands} of the scan’s {n} readings": "{bands} des {n} mesures du scan",
   "{bands} of {n} points spread evenly over it, where the scan is near": "{bands} de {n} points répartis uniformément dessus, là où le scan est proche",
   "{file} — {triangles} triangles, {size} mm across": "{file} — {triangles} triangles, {size} mm d’envergure",
-  "{file}: the outline and {n} opening, cut halfway through its {mm} mm": {"one":"{file} : le contour et {n} ouverture, coupés à mi-hauteur de ses {mm} mm","many":"{file} : le contour et {n} ouvertures, coupés à mi-hauteur de ses {mm} mm","other":"{file} : le contour et {n} ouvertures, coupés à mi-hauteur de ses {mm} mm"},
+  "{file}: the outline and {n} opening, cut halfway through its {mm} mm": {
+    "one": "{file} : le contour et {n} ouverture, coupés à mi-hauteur de ses {mm} mm",
+    "many": "{file} : le contour et {n} ouvertures, coupés à mi-hauteur de ses {mm} mm",
+    "other": "{file} : le contour et {n} ouvertures, coupés à mi-hauteur de ses {mm} mm"
+  },
   "{from} failed at turn {turn} ({reason}): {to} carried on": "{from} a échoué au tour {turn} ({reason}) : {to} a continué",
   "{name} — scan checked against its CAD part": "{name} — scan contrôlé par rapport à sa pièce CAO",
   "{name} — scan to CAD report": "{name} — rapport du scan à la CAO",
-  "{n} angle off by more than ±{deg}° (see \"Angles\")": {"one":"{n} angle hors de ±{deg}° (voir « Angles »)","many":"{n} angles hors de ±{deg}° (voir « Angles »)","other":"{n} angles hors de ±{deg}° (voir « Angles »)"},
+  "{n} angle off by more than ±{deg}° (see \"Angles\")": {
+    "one": "{n} angle hors de ±{deg}° (voir « Angles »)",
+    "many": "{n} angles hors de ±{deg}° (voir « Angles »)",
+    "other": "{n} angles hors de ±{deg}° (voir « Angles »)"
+  },
   "{n} calls by your own AI agent, on its own account": "{n} appels de votre propre agent d’IA, sur son compte",
   "{n} off by more than ±{deg}°": "{n} hors de ±{deg}°",
-  "{n} thread {mm} mm looser to print — the STEP keeps them nominal": {"one":"{n} filetage desserré de {mm} mm pour l’impression — le STEP le garde nominal","many":"{n} filetages desserrés de {mm} mm pour l’impression — le STEP les garde nominaux","other":"{n} filetages desserrés de {mm} mm pour l’impression — le STEP les garde nominaux"},
+  "{n} thread {mm} mm looser to print — the STEP keeps them nominal": {
+    "one": "{n} filetage desserré de {mm} mm pour l’impression — le STEP le garde nominal",
+    "many": "{n} filetages desserrés de {mm} mm pour l’impression — le STEP les garde nominaux",
+    "other": "{n} filetages desserrés de {mm} mm pour l’impression — le STEP les garde nominaux"
+  },
   "{n} triangles": "{n} triangles",
   "{pct} % of the scan": "{pct} % du scan",
   "{pct} % of the scan in its box, held to {target} %": "{pct} % du scan dans sa boîte, pour {target} % exigés",
@@ -1963,8 +1999,16 @@
   "spacing": "espacement",
   "{n} of the {total} points here": "{n} des {total} points ici",
   "{n} of {total} points shown": "{n} points affichés sur {total}",
-  "{n} point": {"one":"{n} point","many":"{n} points","other":"{n} points"},
-  "{n} selected": {"one":"{n} sélectionné","many":"{n} sélectionnés","other":"{n} sélectionnés"},
+  "{n} point": {
+    "one": "{n} point",
+    "many": "{n} points",
+    "other": "{n} points"
+  },
+  "{n} selected": {
+    "one": "{n} sélectionné",
+    "many": "{n} sélectionnés",
+    "other": "{n} sélectionnés"
+  },
   "−{n} points": "−{n} points",
   "Cleaned": "Nettoyé",
   "3 mm": "3 mm",
@@ -2069,10 +2113,26 @@
   "uniform": "uniforme",
   "{dots} dots, {filled} points laid where they were": "{dots} pastilles, {filled} points posés à leur place",
   "{d} mm dot": "Pastille de {d} mm",
-  "{n} marker dot": {"one":"{n} pastille","many":"{n} pastilles","other":"{n} pastilles"},
-  "{n} piece": {"one":"{n} morceau","many":"{n} morceaux","other":"{n} morceaux"},
-  "{n} piece apart from the part": { "one": "{n} morceau à l’écart de la pièce", "many": "{n} morceaux à l’écart de la pièce", "other": "{n} morceaux à l’écart de la pièce" },
-  "{n} point now": {"one":"{n} point maintenant","many":"{n} points maintenant","other":"{n} points maintenant"},
+  "{n} marker dot": {
+    "one": "{n} pastille",
+    "many": "{n} pastilles",
+    "other": "{n} pastilles"
+  },
+  "{n} piece": {
+    "one": "{n} morceau",
+    "many": "{n} morceaux",
+    "other": "{n} morceaux"
+  },
+  "{n} piece apart from the part": {
+    "one": "{n} morceau à l’écart de la pièce",
+    "many": "{n} morceaux à l’écart de la pièce",
+    "other": "{n} morceaux à l’écart de la pièce"
+  },
+  "{n} point now": {
+    "one": "{n} point maintenant",
+    "many": "{n} points maintenant",
+    "other": "{n} points maintenant"
+  },
   "{n} points, about {s} mm apart, {noise} mm of noise": "{n} points, espacés d’environ {s} mm, {noise} mm de bruit",
   "{pct} % of it seen twice, a little apart": "{pct} % vu deux fois, légèrement décalé",
   "3MF": "3MF",
@@ -2096,7 +2156,11 @@
   "Make the mesh again": "Refaire le maillage",
   "Mesh": "Maillage",
   "Mesh Doctor: no faults.": "Mesh Doctor : aucun défaut.",
-  "Mesh Doctor: {n} fault ({kinds}).": {"one":"Mesh Doctor : {n} défaut ({kinds}).","many":"Mesh Doctor : {n} défauts ({kinds}).","other":"Mesh Doctor : {n} défauts ({kinds})."},
+  "Mesh Doctor: {n} fault ({kinds}).": {
+    "one": "Mesh Doctor : {n} défaut ({kinds}).",
+    "many": "Mesh Doctor : {n} défauts ({kinds}).",
+    "other": "Mesh Doctor : {n} défauts ({kinds})."
+  },
   "Mesh in": "Maillage",
   "Mesh steps": "Étapes du maillage",
   "Mesh:": "Maillage :",
@@ -2149,9 +2213,21 @@
   "The mesh reduced to at most this many triangles; empty, as made": "Le maillage réduit à ce nombre de triangles au plus ; vide, tel que fait",
   "The small holes shut, those round under the size given; larger openings and bores’ ends left open": "Les petits trous bouchés, ceux de périmètre inférieur à la valeur donnée ; les grandes ouvertures et les bouts de perçages restent ouverts",
   "half-closed": "semi-fermé",
-  "half-closed: {n} hole round under {mm} mm shut": {"one":"semi-fermé : {n} trou de périmètre sous {mm} mm bouché","many":"semi-fermé : {n} trous de périmètre sous {mm} mm bouchés","other":"semi-fermé : {n} trous de périmètre sous {mm} mm bouchés"},
-  "{n} spike taken off": {"one":"{n} pointe enlevée","many":"{n} pointes enlevées","other":"{n} pointes enlevées"},
-  "open: {n} rim": {"one":"ouvert : {n} bord","many":"ouvert : {n} bords","other":"ouvert : {n} bords"},
+  "half-closed: {n} hole round under {mm} mm shut": {
+    "one": "semi-fermé : {n} trou de périmètre sous {mm} mm bouché",
+    "many": "semi-fermé : {n} trous de périmètre sous {mm} mm bouchés",
+    "other": "semi-fermé : {n} trous de périmètre sous {mm} mm bouchés"
+  },
+  "{n} spike taken off": {
+    "one": "{n} pointe enlevée",
+    "many": "{n} pointes enlevées",
+    "other": "{n} pointes enlevées"
+  },
+  "open: {n} rim": {
+    "one": "ouvert : {n} bord",
+    "many": "ouvert : {n} bords",
+    "other": "ouvert : {n} bords"
+  },
   "playing the steps": "application des étapes",
   "quick": "rapide",
   "reading the mesh": "lecture du maillage",
@@ -2170,9 +2246,21 @@
   "triangles with no area": "triangles sans aire",
   "{before} faults, {after} left": "{before} défauts, {after} restants",
   "{mm} mm across": "{mm} mm de large",
-  "{n} opening left open: fill it only where the part has no opening there.": { "one": "{n} ouverture laissée : comblez-la seulement si la pièce n’a pas d’ouverture à cet endroit.", "many": "{n} ouvertures laissées : comblez chacune seulement si la pièce n’a pas d’ouverture à cet endroit.", "other": "{n} ouvertures laissées : comblez chacune seulement si la pièce n’a pas d’ouverture à cet endroit." },
-  "{n} triangle": {"one":"{n} triangle","many":"{n} triangles","other":"{n} triangles"},
-  "{n} triangle after": {"one":"{n} triangle après","many":"{n} triangles après","other":"{n} triangles après"},
+  "{n} opening left open: fill it only where the part has no opening there.": {
+    "one": "{n} ouverture laissée : comblez-la seulement si la pièce n’a pas d’ouverture à cet endroit.",
+    "many": "{n} ouvertures laissées : comblez chacune seulement si la pièce n’a pas d’ouverture à cet endroit.",
+    "other": "{n} ouvertures laissées : comblez chacune seulement si la pièce n’a pas d’ouverture à cet endroit."
+  },
+  "{n} triangle": {
+    "one": "{n} triangle",
+    "many": "{n} triangles",
+    "other": "{n} triangles"
+  },
+  "{n} triangle after": {
+    "one": "{n} triangle après",
+    "many": "{n} triangles après",
+    "other": "{n} triangles après"
+  },
   ": drag the arrows, or use the arrow keys (Page Up and Page Down for height; Shift ten times, Alt a tenth), or type a move.": " : faites glisser les flèches, utilisez les touches fléchées (Page préc. et Page suiv. pour la hauteur ; Maj dix fois, Alt un dixième) ou saisissez un déplacement.",
   "A locked scan stays where it is when aligning": "Un scan verrouillé reste en place lors de l’alignement",
   "Align automatically": "Aligner automatiquement",
@@ -2360,8 +2448,16 @@
   "small gaps": "les petits manques",
   "the origin": "l’origine",
   "{from} → {to} triangles, strays at most {max} mm (99.9 % within {p999} mm)": "{from} → {to} triangles, s’écarte d’au plus {max} mm (99,9 % à moins de {p999} mm)",
-  "{n} bore end left open": { "one": "{n} bout d’alésage laissé ouvert", "many": "{n} bouts d’alésage laissés ouverts", "other": "{n} bouts d’alésage laissés ouverts" },
-  "{n} filled": {"one":"{n} comblé","many":"{n} comblés","other":"{n} comblés"},
+  "{n} bore end left open": {
+    "one": "{n} bout d’alésage laissé ouvert",
+    "many": "{n} bouts d’alésage laissés ouverts",
+    "other": "{n} bouts d’alésage laissés ouverts"
+  },
+  "{n} filled": {
+    "one": "{n} comblé",
+    "many": "{n} comblés",
+    "other": "{n} comblés"
+  },
   "A scan that came as a mesh keeps its own triangles, less what the steps took away": "Un scan arrivé en maillage garde ses propres triangles, moins ce que les étapes ont retiré",
   "as scanned": "tel que scanné",
   "Accuracy": "Précision",
@@ -2386,12 +2482,36 @@
   "reduced to triangles about {mm} mm, at most {max} mm off": "réduit à des triangles d’environ {mm} mm, au plus {max} mm d’écart",
   "smoothed for {detail} detail": "lissé pour un détail {detail}",
   "{kept} of {of} points kept.": "{kept} points gardés sur {of}.",
-  "{n} bore end": { "one": "{n} bout d’alésage", "many": "{n} bouts d’alésage", "other": "{n} bouts d’alésage" },
-  "{n} marker hole": {"one":"{n} trou de pastille","many":"{n} trous de pastille","other":"{n} trous de pastille"},
-  "{n} small gap": {"one":"{n} petit manque","many":"{n} petits manques","other":"{n} petits manques"},
-  "{n} side not scanned": {"one":"{n} côté non scanné","many":"{n} côtés non scannés","other":"{n} côtés non scannés"},
-  "{n} other opening": {"one":"{n} autre ouverture","many":"{n} autres ouvertures","other":"{n} autres ouvertures"},
-  "{n} fault left": {"one":"{n} défaut restant","many":"{n} défauts restants","other":"{n} défauts restants"},
+  "{n} bore end": {
+    "one": "{n} bout d’alésage",
+    "many": "{n} bouts d’alésage",
+    "other": "{n} bouts d’alésage"
+  },
+  "{n} marker hole": {
+    "one": "{n} trou de pastille",
+    "many": "{n} trous de pastille",
+    "other": "{n} trous de pastille"
+  },
+  "{n} small gap": {
+    "one": "{n} petit manque",
+    "many": "{n} petits manques",
+    "other": "{n} petits manques"
+  },
+  "{n} side not scanned": {
+    "one": "{n} côté non scanné",
+    "many": "{n} côtés non scannés",
+    "other": "{n} côtés non scannés"
+  },
+  "{n} other opening": {
+    "one": "{n} autre ouverture",
+    "many": "{n} autres ouvertures",
+    "other": "{n} autres ouvertures"
+  },
+  "{n} fault left": {
+    "one": "{n} défaut restant",
+    "many": "{n} défauts restants",
+    "other": "{n} défauts restants"
+  },
   "A pick near a marker dot or a round hole’s rim lands on its centre": "Un clic près d’une pastille ou du bord d’un trou rond tombe en son centre",
   "Click a flat face of the part: it goes onto XY, the part above it. Then a side face, or two points along an edge with Shift, for the X axis (Enter for none). Then click the point to be the origin.": "Cliquez une face plane de la pièce : elle va sur XY, la pièce au-dessus. Puis une face latérale, ou deux points le long d’une arête avec Maj, pour l’axe X (Entrée pour aucune). Puis cliquez le point qui sera l’origine.",
   "Set the axes": "Fixer les axes",
@@ -2412,7 +2532,11 @@
   "cleaning the scan": "nettoyage du scan",
   "(as Clean a scan does: the table or turntable it stood on, doubled layers and a point cloud’s floating specks taken away first, where it finds them. Nothing is smoothed or thinned; what was taken is listed in the report.)": "(comme Nettoyer un scan : la table ou le plateau tournant sur lequel il reposait, les couches doublées et les éclats flottants d’un nuage de points sont retirés d’abord, là où ils sont trouvés. Rien n’est lissé ni allégé ; ce qui a été retiré figure dans le rapport.)",
   "a marker block": "un bloc de marqueurs",
-  "{n} marker block round the part": {"one":"{n} bloc de marqueurs autour de la pièce","many":"{n} blocs de marqueurs autour de la pièce","other":"{n} blocs de marqueurs autour de la pièce"},
+  "{n} marker block round the part": {
+    "one": "{n} bloc de marqueurs autour de la pièce",
+    "many": "{n} blocs de marqueurs autour de la pièce",
+    "other": "{n} blocs de marqueurs autour de la pièce"
+  },
   "keep this fit": "garder cet alignement",
   "not placed for certain: its best fit, shown, is one of two nearly as good (a part that looks the same turned). Look it over: tick it to keep it, or use three points.": "placement incertain : son meilleur alignement, affiché, est l’un de deux presque aussi bons (une pièce qui paraît la même retournée). Vérifiez-le : cochez-le pour le garder, ou utilisez trois points.",
   "not placed for certain: it is the far side of a sheet, sharing only its edges with the others, which do not fix how far apart the two sides lie; its best fit, shown, may lie a little off across the sheet. Look it over: tick it to keep it, or use three points.": "placement incertain : c’est l’autre face d’une tôle, qui ne partage avec les autres que ses bords, et ceux-ci ne fixent pas l’écart entre les deux faces ; son meilleur alignement, affiché, peut être un peu décalé à travers la tôle. Vérifiez-le : cochez-le pour le garder, ou utilisez trois points.",
@@ -2684,11 +2808,31 @@
   "The frames along the scanner’s path, picked in 3D or by their numbers, left out of the next fusion or put back, on top of what the check proposes": "Les images le long du trajet du scanner, choisies en 3D ou par leurs numéros, écartées de la prochaine fusion ou remises, en plus de ce que la vérification propose",
   "The frames of {name}": "Les images de {name}",
   "Through the scan in time": "À travers le scan dans le temps",
-  "{n} frame left out by hand.": {"one":"{n} image écartée à la main.","many":"{n} images écartées à la main.","other":"{n} images écartées à la main."},
-  "{n} frame left out by hand: {list}.": {"one":"{n} image écartée à la main : {list}.","many":"{n} images écartées à la main : {list}.","other":"{n} images écartées à la main : {list}."},
-  "{n} frame picked, from {first} to {last}.": {"one":"{n} image choisie, de {first} à {last}.","many":"{n} images choisies, de {first} à {last}.","other":"{n} images choisies, de {first} à {last}."},
-  "{n} frame the check leaves out put back by hand.": {"one":"{n} image que la vérification écarte remise à la main.","many":"{n} images que la vérification écarte remises à la main.","other":"{n} images que la vérification écarte remises à la main."},
-  "{n} frame the check leaves out put back: {list}.": {"one":"{n} image que la vérification écarte remise : {list}.","many":"{n} images que la vérification écarte remises : {list}.","other":"{n} images que la vérification écarte remises : {list}."},
+  "{n} frame left out by hand.": {
+    "one": "{n} image écartée à la main.",
+    "many": "{n} images écartées à la main.",
+    "other": "{n} images écartées à la main."
+  },
+  "{n} frame left out by hand: {list}.": {
+    "one": "{n} image écartée à la main : {list}.",
+    "many": "{n} images écartées à la main : {list}.",
+    "other": "{n} images écartées à la main : {list}."
+  },
+  "{n} frame picked, from {first} to {last}.": {
+    "one": "{n} image choisie, de {first} à {last}.",
+    "many": "{n} images choisies, de {first} à {last}.",
+    "other": "{n} images choisies, de {first} à {last}."
+  },
+  "{n} frame the check leaves out put back by hand.": {
+    "one": "{n} image que la vérification écarte remise à la main.",
+    "many": "{n} images que la vérification écarte remises à la main.",
+    "other": "{n} images que la vérification écarte remises à la main."
+  },
+  "{n} frame the check leaves out put back: {list}.": {
+    "one": "{n} image que la vérification écarte remise : {list}.",
+    "many": "{n} images que la vérification écarte remises : {list}.",
+    "other": "{n} images que la vérification écarte remises : {list}."
+  },
   "From its P3 file": "Depuis son fichier P3",
   "Set the plane where the scan’s P3 marker file puts it": "Placer le plan là où le fichier de pastilles P3 du scan le met",
   "The plane from {file} ({n} of {m}: a click again for the next). Flip turns which side is kept; Delete what it hides cuts the other side away.": "Le plan de {file} ({n} sur {m} : un autre clic pour le suivant). Retourner change le côté gardé ; Supprimer ce qu’il cache coupe l’autre côté.",
@@ -2799,7 +2943,6 @@
   "More details": "Plus de détails",
   "Not used": "Non utilisé",
   "Pick a scan, or drop it anywhere in this window": "Choisissez un scan, ou déposez-le n’importe où dans cette fenêtre",
-  "Start scans as they are dropped, with these answers": "Lancer les scans dès qu’ils sont déposés, avec ces réponses",
   "Take {name} out": "Retirer {name}",
   "The sample: a machined plate made up for the purpose, built as any scan is: a few minutes, and a few cents with a cloud AI model.": "L’exemple : une plaque usinée inventée pour l’occasion, construite comme n’importe quel scan : quelques minutes, et quelques centimes avec un modèle d’IA dans le cloud.",
   "Build the part": {
@@ -2826,5 +2969,70 @@
   "Good match, Close match, Needs a look": "Bonne correspondance, Proche, À vérifier",
   "Close match: {pct} % of the scan within ±{T} mm. The coloured areas show where it differs.": "Proche : {pct} % du scan à ±{T} mm. Les zones colorées montrent où il diffère.",
   "Close match: {pct} % of the scan within ±{T} mm. Still open: {open}.": "Proche : {pct} % du scan à ±{T} mm. Reste ouvert : {open}.",
-  "Needs a look: {pct} % of the scan within ±{T} mm. Still open: {open}.": "À vérifier : {pct} % du scan à ±{T} mm. Reste ouvert : {open}."
+  "Needs a look: {pct} % of the scan within ±{T} mm. Still open: {open}.": "À vérifier : {pct} % du scan à ±{T} mm. Reste ouvert : {open}.",
+  "Hex socket {s} across flats, along {dir}": "Empreinte hexagonale de {s} sur plats, selon {dir}",
+  "Hex boss {s} across flats, along {dir}": "Bossage hexagonal de {s} sur plats, selon {dir}",
+  "Engine graphics": "Graphismes du moteur",
+  "Auto: the graphics card, software where it fails": "Auto : la carte graphique, le logiciel là où elle échoue",
+  "Graphics card": "Carte graphique",
+  "Software (slower; for a graphics driver that draws wrongly)": "Logiciel (plus lent ; pour un pilote graphique qui dessine mal)",
+  "The app draws on the processor or the card as it starts: this takes effect when it is started again.": "L’app dessine sur le processeur ou la carte dès son démarrage : ce choix prend effet au prochain démarrage.",
+  "graphics lost": "graphismes perdus",
+  "(a scan dropped on the window is shown as its file has it and waits: set what it is for, its units, a box to keep and what to leave out, then start it. The inbox, the command line and your own AI agent’s scans always start at once.)": "(un scan déposé sur la fenêtre est affiché tel qu’il est dans son fichier et attend : indiquez à quoi il sert, ses unités, une boîte à garder et ce qu’il faut écarter, puis démarrez-le. Les scans de la boîte de réception, de la ligne de commande et de votre propre agent IA démarrent toujours tout de suite.)",
+  "A STEP has no points to show before it is opened: it is shown once it runs.": "Un STEP n’a pas de points à afficher avant d’être ouvert : il est affiché une fois exécuté.",
+  "Before it runs": "Avant l’exécution",
+  "Build this part": "Construire cette pièce",
+  "Check it against the part": "Le contrôler par rapport à la pièce",
+  "Clean this scan": "Nettoyer ce scan",
+  "Drawn with fewer points than it has: the run uses them all.": "Dessiné avec moins de points qu’il n’en a : l’exécution les utilise tous.",
+  "Drawn with fewer triangles than it has: the run uses them all.": "Dessiné avec moins de triangles qu’il n’en a : l’exécution les utilise tous.",
+  "Keep for the run": "Enregistrer pour l’exécution",
+  "Kept: the run scales the scan to it. Add another length for a better average.": "Enregistré : l’exécution met le scan à cette échelle. Ajoutez une autre longueur pour une meilleure moyenne.",
+  "Kept: the run uses it.": "Enregistré : l’exécution l’utilise.",
+  "Look it over, then start": "Examinez-le, puis démarrez",
+  "No scan among this part’s files.": "Aucun scan parmi les fichiers de cette pièce.",
+  "Nothing is set to keep.": "Rien n’est défini à enregistrer.",
+  "Over the view: Measure it, Prepare it (a box to keep, a brush for what is not the part, smoothing), and Hints for what the scan cannot say. All of it goes with the run.": "Au-dessus de la vue : Mesurer, Préparer (une boîte à garder, un pinceau pour ce qui n’est pas la pièce, le lissage) et Indications pour ce que le scan ne peut pas dire. Tout cela accompagne l’exécution.",
+  "Over the view: Measure it, Prepare it (a box to keep, smoothing), and Hints for what the scan cannot say. All of it goes with the run.": "Au-dessus de la vue : Mesurer, Préparer (une boîte à garder, le lissage) et Indications pour ce que le scan ne peut pas dire. Tout cela accompagne l’exécution.",
+  "Read in {unit}, as chosen.": "Lu en {unit}, comme choisi.",
+  "Read in {unit}, as the file says.": "Lu en {unit}, comme le dit le fichier.",
+  "Read in {unit}: the file does not say.": "Lu en {unit} : le fichier ne le dit pas.",
+  "Read it as inches": "Le lire en pouces",
+  "Settings for this run": "Paramètres de cette exécution",
+  "Show each scan before it runs": "Afficher chaque scan avant son exécution",
+  "Start all {n} waiting": "Démarrer les {n} en attente",
+  "Start, and stop at the axes check": "Démarrer, et s’arrêter à la vérification des axes",
+  "Stop after aligning, so I can check the axes before anything is modelled": "S’arrêter après l’alignement, pour que je puisse vérifier les axes avant toute modélisation",
+  "The 3D view could not start here ({error}). The scan can still be started.": "La vue 3D n’a pas pu démarrer ici ({error}). Le scan peut quand même être démarré.",
+  "The box is in the scan’s own axes, and is cut before the scan is aligned. Starting the run keeps all of this too.": "La boîte est dans les axes propres du scan, et la découpe se fait avant l’alignement du scan. Démarrer l’exécution enregistre aussi tout cela.",
+  "The box to keep has a side left empty: fill it in, or untick the box.": "La boîte à garder a un côté laissé vide : remplissez-le, ou décochez la boîte.",
+  "The pieces are shown as their files have them. They are placed on each other when the part runs: the box, the brush and the hints come after that.": "Les morceaux sont affichés tels qu’ils sont dans leurs fichiers. Ils sont placés les uns sur les autres quand la pièce s’exécute : la boîte, le pinceau et les indications viennent ensuite.",
+  "The scan as its file has it, before anything is done to it. Turn it round: is it the right one, and all of it the part?": "Le scan tel qu’il est dans son fichier, avant tout traitement. Faites-le tourner : est-ce le bon, et tout y est-il la pièce ?",
+  "The scan’s points as its file has them, before anything is done to them. Turn them round: is it the right scan, and all of it the part?": "Les points du scan tels qu’ils sont dans son fichier, avant tout traitement. Faites-les tourner : est-ce le bon scan, et tout y est-il la pièce ?",
+  "This file could not be read to show it. It can still be started: the engine may read it.": "Ce fichier n’a pas pu être lu pour l’afficher. Il peut quand même être démarré : le moteur le lira peut-être.",
+  "This scan is cleaned into millimetres first: the box, the brush and the hints come once it has run.": "Ce scan est d’abord nettoyé en millimètres : la boîte, le pinceau et les indications viennent une fois qu’il a été exécuté.",
+  "This scan is too large to show before it runs. It can still be started.": "Ce scan est trop grand pour être affiché avant son exécution. Il peut quand même être démarré.",
+  "This scan lies far from its file’s origin: it is shown from its corner. The box, the brush and the hints come once it has run.": "Ce scan est loin de l’origine de son fichier : il est affiché à partir de son coin. La boîte, le pinceau et les indications viennent une fois qu’il a été exécuté.",
+  "Turn it round to check it is the right scan. Its cleanup has its own tools, once it has started.": "Faites-le tourner pour vérifier que c’est le bon scan. Son nettoyage a ses propres outils, une fois démarré.",
+  "Your turn: look the scan over, then start.": "À vous : examinez le scan, puis démarrez.",
+  "centimetres": "centimètres",
+  "checked against {file}": "contrôlé par rapport à {file}",
+  "inches": "pouces",
+  "metres": "mètres",
+  "millimetres": "millimètres",
+  "{n} file": {
+    "one": "{n} fichier",
+    "many": "{n} fichiers",
+    "other": "{n} fichiers"
+  },
+  "{n} scans are in: look each over and start it, or start them all from the first.": "{n} scans sont arrivés : examinez chacun et démarrez-le, ou démarrez-les tous depuis le premier.",
+  "Or drag a dot on the box in the view to move that side.": "Ou faites glisser un point de la boîte dans la vue pour déplacer ce côté.",
+  "Skip this window when a scan is dropped, and use these answers": "Passer cette fenêtre quand un scan est déposé, et utiliser ces réponses",
+  "(off: it starts as soon as it is in, as the inbox’s always do)": "(désactivé : il démarre dès qu’il est chargé, comme le font toujours ceux de la boîte de réception)",
+  "From now on a scan starts as soon as it is in. Turn it back on in Settings, Pipeline.": "Désormais, un scan démarre dès qu’il est chargé. Réactivez l’option dans Paramètres, Traitement.",
+  "Next: look at the scan": {
+    "one": "Suite : voir le scan",
+    "other": "Suite : voir {n} scans",
+    "many": "Suite : voir {n} scans"
+  }
 }

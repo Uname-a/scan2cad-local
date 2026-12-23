@@ -72,9 +72,23 @@ process.env.SCANLOCAL_MODELS_DIR =
 // which an app update replaces.
 process.env.SCANLOCAL_ENGINES_DIR = process.env.SCANLOCAL_ENGINES_DIR || path.join(path.dirname(process.env.SCANLOCAL_MODELS_DIR), 'engines')
 
-// WebGL for the engine page on machines whose GPU Chromium refuses.
+// WebGL for the engine page where there is no graphics card Chromium will use: SwiftShader, on the processor. A driver
+// Chromium refuses is left refused (GPU.md GP24, 14 December 2026): it can draw wrongly, and the page falls back to
+// SwiftShader by itself, as it does with no card.
 app.commandLine.appendSwitch('enable-unsafe-swiftshader')
-app.commandLine.appendSwitch('ignore-gpu-blocklist')
+// Settings › Engine › Engine graphics: Software (GPU.md GP5), or SCANLOCAL_ENGINE_GRAPHICS=software: the app draws on
+// the processor, its own windows with the engine's, since one process draws for every window. Read as the app starts,
+// before the service is up: a change is taken at the next start.
+if (engineGraphicsSoftware()) app.disableHardwareAcceleration()
+
+function engineGraphicsSoftware() {
+  if (String(process.env.SCANLOCAL_ENGINE_GRAPHICS ?? '').toLowerCase() === 'software') return true
+  try {
+    return JSON.parse(fs.readFileSync(path.join(process.env.SCANLOCAL_CONFIG_DIR, 'settings.json'), 'utf8'))?.engine?.graphics === 'software'
+  } catch {
+    return false
+  }
+}
 
 if (!app.requestSingleInstanceLock()) {
   app.quit()

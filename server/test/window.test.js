@@ -305,7 +305,7 @@ test('Settings: opened, saved, closed', { skip }, async () => {
   await until("!document.querySelector('#settings').open", 'Settings to close')
 })
 
-test('New scan: a drop opens it with what each file is taken for, and starts when told; ticked, a drop starts at once', { skip }, async () => {
+test('New scan: a drop opens it with what each file is taken for, then shows the scan, its settings folded; with that off it starts, and ticked, a drop goes straight in', { skip }, async () => {
   // Held: nothing is built here.
   svc.jobs.setQueue({ paused: true })
   await level('simple')
@@ -322,18 +322,36 @@ test('New scan: a drop opens it with what each file is taken for, and starts whe
   await dropOn('#pane', ['bracket.stl', 'bracket.step', 'notes.docx'])
   await until("document.querySelector('#new-dlg').open && document.querySelectorAll('#new-files li').length === 3", 'New scan with the files')
   assert.deepEqual(await js("[...document.querySelectorAll('#new-files li .dim')].map((e) => e.textContent.split(' · ')[0])"), ['Scan', 'CAD part to check against', 'Not used'])
-  assert.equal(await js("document.querySelector('#new-go').textContent"), 'Check against the CAD part')
+  assert.equal(await js("document.querySelector('#new-go').textContent"), 'Next: look at the scan')
   assert.equal(jobs().length, before, 'nothing starts by itself')
   // Without the STEP and the notes, a second scan beside it: two parts, or one in pieces.
   await js("document.querySelector('[data-new-drop=\"2\"]').click()")
   await until("document.querySelectorAll('#new-files li').length === 2", 'the notes taken out')
   await js("document.querySelector('[data-new-drop=\"1\"]').click()")
-  await until("document.querySelector('#new-go').textContent === 'Build the part'", 'the scan alone')
-  await dropOn('#new-dlg', ['lid.stl'])
+  await until("document.querySelector('#new-go').textContent === 'Next: look at the scan'", 'the scan alone')
+  await js("document.querySelector('#new-go').click()")
+  // Shown before it runs (look.js), what was just answered folded, one button to build it.
+  await until("!document.querySelector('#d-look').hidden && document.querySelector('#lk-facts').textContent.includes('triangles')", 'the scan shown')
+  assert.deepEqual(await js("({ open: document.querySelector('#lk-set').open, start: document.querySelector('#lk-start').textContent, dlg: document.querySelector('#new-dlg').open })"), { open: false, start: 'Build this part', dlg: false })
+  for (const l of ['simple', 'engineer']) {
+    await level(l)
+    const go = await where('#lk-start')
+    assert.ok(inView(go) && go.onTop, `${l}: its button on screen`)
+    const view = await where('#d-viewer')
+    assert.ok(inView(view) && view.bottom - view.top >= 280, `${l}: the scan in view (${Math.round(view.top)}–${Math.round(view.bottom)})`)
+    assert.equal(await js("document.querySelector('#d-dock').contains(document.querySelector('#d-look'))"), l === 'engineer', `${l}: where its panel stands`)
+  }
+  await level('simple')
+  assert.equal(svc.jobs.list().find((j) => j.name === 'bracket.stl').status, 'draft', 'not started by itself')
+  await js("document.querySelector('#lk-start').click()")
+  await until("document.querySelector('#d-look').hidden", 'started')
+  // Turned off, New scan's own button builds.
+  await js(`import('/app/core.js').then(async (c) => { await c.api('/api/settings', { method: 'POST', body: JSON.stringify({ pipeline: { lookFirst: false } }) }); c.state.settings.pipeline.lookFirst = false })`)
+  await dropOn('#pane', ['cover.stl', 'lid.stl'])
   await until("document.querySelector('#new-go').textContent === 'Build 2 parts'", 'both scans')
   assert.equal((await where('#next-pieces-row')).shown, true, 'one part in pieces is offered')
   await js("document.querySelector('#new-go').click()")
-  await until(`[...document.querySelectorAll('#jobs .jn')].filter((e) => ['bracket.stl', 'lid.stl'].includes(e.textContent)).length === 2`, 'both in the list')
+  await until(`[...document.querySelectorAll('#jobs .jn')].filter((e) => ['cover.stl', 'lid.stl'].includes(e.textContent)).length === 2`, 'both in the list')
   assert.equal(await js("document.querySelector('#new-dlg').open"), false)
   // Ticked, a drop goes straight in.
   await js("document.querySelector('#new-straight').click()")
@@ -342,7 +360,7 @@ test('New scan: a drop opens it with what each file is taken for, and starts whe
   assert.equal(await js("document.querySelector('#new-dlg').open"), false)
   await js("document.querySelector('#new-straight').click()")
   await until("!document.querySelector('#jobs .up, #d-upload:not([hidden])')", 'the uploads done')
-  for (const j of svc.jobs.list().filter((x) => ['bracket.stl', 'lid.stl', 'third.stl'].includes(x.name))) {
+  for (const j of svc.jobs.list().filter((x) => ['bracket.stl', 'cover.stl', 'lid.stl', 'third.stl'].includes(x.name))) {
     svc.jobs.cancel(j.id)
     svc.jobs.remove(j.id)
   }

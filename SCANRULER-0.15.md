@@ -111,6 +111,21 @@ Cleared, with no change needed:
   object" extent where it has one (Fusion, SOLIDWORKS), and as the distance
   the engine found at the last build where it has none. **Done when:** a part
   with one of each exports and builds in Fusion (the self-test script).
+  **Built 13 Dec:** the engine keeps no number for the end it finds: it
+  finds the body again each build. `readTree` reads it off the edges the
+  extrude made, on the body as it stood just after it (`foundEnd`): up to a
+  body, the far ends of its sides, which have to be one; from a body, the
+  deepest, where the engine starts. Fusion: its own To object
+  (`ToEntityExtentDefinition`, `runner.py` `up_to`) from the typed end.
+  SOLIDWORKS: Up To Body (`ExtrudeTo`, end condition 7). Neither has an
+  extrude *from* a body, so one is the same extrude turned round: from its
+  typed end back to the body. FreeCAD: the distance found; where there is
+  none (a curved or slanted skin, or not read), the step is named in its
+  macro alone. `cadscript.test.js` (one of each in all three scripts, a
+  distance not known, a curved skin); `fusion_addin_test.py` (the runner's
+  calls). Not run: Fusion and SOLIDWORKS are not on this machine, so neither
+  script was built in them, nor was the engine, whose edges `foundEnd`
+  reads. Left: the part with one of each, built in Fusion.
 - [ ] **SR6 · P2 · read · A region's own tolerance is not seen by the app.**
   A region of the plan can carry a `tolerance` and a share `withinT` of its
   own (0.12.1; a nut at ±0.3 mm on a form held to ±1), and
@@ -135,6 +150,18 @@ Cleared, with no change needed:
   polygon sketch across the flats on the axis' plane, extruded over the
   strips' length, a boss or a pocket by the side it faces. **Done when:** a
   test part with a hex boss and a hex socket builds both, within T.
+  **Built 13 Dec (2a68b56):** `regions.js` `conesAndSpheres` asks a
+  scattered round run for a cylinder first where its strips all face square
+  to its axis (`couldBePrism`); the refusal's flats are read (`flatsIn`) and
+  six of them are a hexagon face (`hexagonFace`), a boss or a socket by the
+  way its strips face. Another count, or words that cannot be read, are
+  passed over as before and logged. `facefeature.js` `hexagon` builds it:
+  the sketch's polygon, six sides across the flats, on the plane square to
+  the axis, extruded over the strips' length, joined or cut. The brief and
+  the Regions tool say it (two new texts, ten languages); `regions.test.js`
+  with the engine's answers faked. Not run: the engine. The test part built
+  within T is left, and the polygon's arguments are read off the engine's
+  schema, not tried.
 
 ## New outputs, for you to decide
 

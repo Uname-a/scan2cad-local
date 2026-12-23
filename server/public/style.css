@@ -1060,3 +1060,29 @@ body[data-level="engineer"] .clean-step-words { cursor: pointer; }
 .clean-side select { max-width: 100%; }
 .clean-mesh .row, .clean-formats .row { flex-wrap: wrap; }
 .clean-list li .dim { overflow-wrap: anywhere; }
+
+/* A scan looked at before it runs (app/look.js): what it is, what to set, and the one button that starts it. */
+#d-look { display: grid; gap: var(--s2); border: 1px solid var(--accent); border-radius: var(--radius); background: var(--soft); padding: var(--s3); font-size: var(--fs-s); }
+body.bench #d-look { margin-bottom: var(--s2); }
+.look-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
+.look-say { flex: 1 1 320px; display: grid; gap: 2px; }
+.look-say b { font-size: var(--fs-m); }
+.look-facts { font-variant-numeric: tabular-nums; }
+.look-go { display: grid; gap: var(--s1); justify-items: center; }
+button.big { font-size: 1.05rem; padding: 10px 22px; border-radius: var(--radius); box-shadow: 0 1px 0 rgb(0 0 0 / 0.08), 0 4px 14px rgb(31 111 235 / 0.28); }
+button.big:disabled { box-shadow: none; }
+.look-inches { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); border: 1px solid var(--warn); border-radius: var(--radius-s); background: var(--warn-soft); padding: var(--s2) var(--s3); }
+.look-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--s1) var(--s3); align-items: end; }
+.look-form label { margin: 0; }
+.look-set > summary { cursor: pointer; font-weight: 600; width: fit-content; }
+.look-set[open] > summary { margin-bottom: var(--s1); }
+.look-form .look-wide { grid-column: 1 / -1; }
+.look-checks, .look-foot { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s4); }
+.look-foot { justify-content: space-between; }
+.look-foot .look-tools { flex: 1 1 380px; }
+#d-look .look-tools, #d-look .look-always, .look-checks label { margin: 0; }
+#d-look #lk-desc { resize: vertical; min-height: 2.2em; }
+#d-look [hidden] { display: none; }
+/* A scan looked at before it runs: no model beside it to switch on and off. */
+.viewer-wrap.looking label:has(#v-model),
+.viewer-wrap.looking label:has(#v-scan) { display: none; }

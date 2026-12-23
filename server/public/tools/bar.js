@@ -30,24 +30,38 @@ export function setAvail(tool, on) {
 }
 /** One of the engineer's tools opened in Simple from "More tools": shown there until closed, the level left as it is. */
 let borrowed = ''
+// The engineer's tools shown in Simple too, for the part on screen: a scan looked at before it runs (app/look.js) is
+// stopped for these — the box, the brush, the hints — so they are not folded under "More tools" there.
+let lent = new Set()
+export function lendTools(tools) {
+  const next = new Set(tools)
+  if (next.size === lent.size && [...next].every((x) => lent.has(x))) return
+  lent = next
+  syncTools()
+}
+const shownInSimple = (tool) => borrowed === tool || lent.has(tool)
 function toolShown(tool) {
   const b = document.querySelector(`[data-tool="${tool}"]`)
-  return toolAvail[tool] && !(level() === 'simple' && b?.classList.contains('eng') && borrowed !== tool)
+  return toolAvail[tool] && !(level() === 'simple' && b?.classList.contains('eng') && !shownInSimple(tool))
 }
 export function syncTools() {
   if (openTool && !toolShown(openTool)) closeTool()
   for (const b of document.querySelectorAll('[data-tool]')) {
     b.hidden = !toolAvail[b.dataset.tool]
     b.setAttribute('aria-pressed', String(openTool === b.dataset.tool))
-    b.classList.toggle('borrowed', borrowed === b.dataset.tool)
+    b.classList.toggle('borrowed', shownInSimple(b.dataset.tool))
   }
   // A group with no tool to offer says nothing.
   for (const g of document.querySelectorAll('.vgroup')) g.hidden = ![...g.querySelectorAll('[data-tool]')].some((b) => toolShown(b.dataset.tool))
   $('#v-panel-h').textContent = document.querySelector(`[data-tool="${openTool}"]`)?.textContent ?? ''
   $('#v-panels').classList.toggle('open', Boolean(openTool))
-  // "More tools" offers the tools that apply to the part shown.
-  for (const b of document.querySelectorAll('[data-borrow]')) b.hidden = !toolAvail[b.dataset.borrow]
+  // "More tools" offers the tools that apply to the part shown, and are not over the view already.
+  for (const b of document.querySelectorAll('[data-borrow]')) b.hidden = !toolAvail[b.dataset.borrow] || lent.has(b.dataset.borrow)
+  // Nothing more to offer: no "More tools" to open on an empty list.
+  $('#v-more').hidden = [...document.querySelectorAll('[data-borrow]')].every((b) => b.hidden)
   for (const p of document.querySelectorAll('[data-tool-panel]')) p.hidden = openTool !== p.dataset.toolPanel
+  // The box to keep is dragged by its sides while Prepare is open, and only drawn otherwise.
+  viewer?.setClipHandles(openTool === 'prepare')
 }
 export function openToolNamed(tool) {
   if (openTool === tool) return
@@ -73,7 +87,7 @@ export function closeTool() {
   const was = openTool
   openTool = ''
   if (borrowed === was) borrowed = ''
-  for (const b of document.querySelectorAll('[data-tool].borrowed')) b.classList.remove('borrowed')
+  for (const b of document.querySelectorAll('[data-tool].borrowed')) b.classList.toggle('borrowed', lent.has(b.dataset.tool))
   if (was === 'measure') {
     setPendingPts([])
     setCaliperOf(null)
@@ -86,7 +100,10 @@ export function closeTool() {
   // The colours were this tool's: the part's faces again, unless its colours were what was looked at before, or are still asked for (Inferred).
   if (was === 'deviation' && lookBefore === 'faces' && !$('#v-inferred').checked) showLook('faces')
   if (was === 'faces') stopFaces()
-  if (was === 'prepare') putMarksAway()
+  if (was === 'prepare') {
+    putMarksAway()
+    viewer?.setClipHandles(false)
+  }
   for (const p of document.querySelectorAll('[data-tool-panel]')) p.hidden = true
   for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', 'false')
   $('#v-panels').classList.remove('open')

@@ -1290,7 +1290,7 @@
   "Tried: after this change the part is no closed solid. Nothing was kept.": "시도함: 이 변경 후 부품이 닫힌 솔리드가 아닙니다. 아무것도 저장하지 않았습니다.",
   "Tried: {before} % → {after} % of the scan within ±{T} mm ({changes}). Nothing was kept yet.": "시도함: 스캔의 ±{T} mm 이내 {before} % → {after} %({changes}). 아직 아무것도 저장하지 않았습니다.",
   "Try it first": "먼저 시도",
-  "trying the change": "변경을 시도하는 중",
+  "trying the change": "변경을 시도하는 중",
   "Trying your change against the scan: nothing is kept…": "변경을 스캔에 대해 시도하는 중입니다. 아무것도 저장하지 않습니다…",
   "A file that does not say its units is read in millimetres; a part under 8 mm is offered in inches. To correct the size from the real part, measure a length in Measure, type what calipers read, and build again: the scan is scaled to it.": "단위가 적히지 않은 파일은 밀리미터로 읽습니다. 8 mm 미만인 부품은 인치로 다시 읽기를 제안합니다. 실제 부품에 맞춰 크기를 고치려면 '측정'에서 길이를 재고 캘리퍼스 값을 입력한 뒤 다시 만드세요. 스캔이 그 값에 맞춰 크기가 조정됩니다.",
   "Changing the part": "부품 변경",
@@ -1438,7 +1438,9 @@
   "Under Features, switch on Live (Engineer): the part stays open, and each number you change shows in the 3D view in its colours against the scan, with the fit before and after. Nothing is kept or exported until “Update the part”. A change that would leave out a feature is refused, and says why.": "피처에서 라이브를 켜세요(엔지니어). 부품이 열린 상태로 유지되고, 바꾼 수치마다 스캔과의 차이 색상과 변경 전후의 일치도가 3D 보기에 나타납니다. “부품 업데이트” 전에는 저장하거나 내보내지 않습니다. 피처가 빠지게 되는 변경은 이유와 함께 거부됩니다.",
   "{before} % → {after} % of the scan within ±{T} mm.": "±{T} mm 이내: 스캔의 {before} % → {after} %.",
   "A relation or a dimension holds it: it did not go all the way. Let go of that first.": "구속이나 치수가 잡고 있어 끝까지 가지 못했습니다. 먼저 해제하세요.",
-  "And {n} joined end.": {"other":"그리고 연결된 끝점 {n}개."},
+  "And {n} joined end.": {
+    "other": "그리고 연결된 끝점 {n}개."
+  },
   "Arc": "호",
   "Arc through three points (A)": "세 점을 지나는 호 (A)",
   "Arc, R{r} mm": "호, R{r} mm",
@@ -1493,7 +1495,9 @@
   "Square to": "직각",
   "Take out": "없애기",
   "Tangent": "접선",
-  "The outline is open at {n} place.": {"other":"윤곽이 {n}곳에서 열려 있습니다."},
+  "The outline is open at {n} place.": {
+    "other": "윤곽이 {n}곳에서 열려 있습니다."
+  },
   "The radius of a corner rounded; empty: as the scan has it": "둥근 모서리의 반지름. 비워 두면 스캔대로",
   "The scan is not cut here: change the height of the cut.": "여기서는 스캔이 잘리지 않습니다. 단면 높이를 바꾸세요.",
   "The sketch over the scan’s cut": "스캔 단면 위의 스케치",
@@ -1515,9 +1519,15 @@
   "start": "시작",
   "taken from the part": "부품에서 가져옴",
   "within tolerance": "공차 이내",
-  "{n} change in the sketch": {"other":"스케치 변경 {n}개"},
-  "{n} closed region.": {"other":"닫힌 영역 {n}개."},
-  "{n} piece can still move.": {"other":"아직 움직일 수 있는 요소 {n}개."},
+  "{n} change in the sketch": {
+    "other": "스케치 변경 {n}개"
+  },
+  "{n} closed region.": {
+    "other": "닫힌 영역 {n}개."
+  },
+  "{n} piece can still move.": {
+    "other": "아직 움직일 수 있는 요소 {n}개."
+  },
   "{pct} % of the scan’s cut here is within ±{T} mm of the sketch.": "여기 스캔 단면의 {pct} %가 스케치의 ±{T} mm 이내입니다.",
   "freeform": "자유 곡면",
   "(else it is printed as it lies in the app)": "(선택하지 않으면 앱에 놓인 방향 그대로 출력)",
@@ -1655,7 +1665,9 @@
   "excess": "초과",
   "fail": "불합격",
   "for printing": "출력용",
-  "from {n} caliper reading": {"other":"캘리퍼스 값 {n}개에서"},
+  "from {n} caliper reading": {
+    "other": "캘리퍼스 값 {n}개에서"
+  },
   "ideal": "이상",
   "missing": "부족",
   "model reported {pct} %": "모델 보고 {pct} %",
@@ -1686,14 +1698,20 @@
   "{bands} of the scan’s {n} readings": "스캔 측정값 {n}개 중 {bands}",
   "{bands} of {n} points spread evenly over it, where the scan is near": "스캔이 가까운 곳에서 고르게 퍼진 점 {n}개 중 {bands}",
   "{file} — {triangles} triangles, {size} mm across": "{file} — 삼각형 {triangles}개, 크기 {size} mm",
-  "{file}: the outline and {n} opening, cut halfway through its {mm} mm": {"other":"{file}: 윤곽과 개구 {n}개, {mm} mm의 중간에서 자름"},
+  "{file}: the outline and {n} opening, cut halfway through its {mm} mm": {
+    "other": "{file}: 윤곽과 개구 {n}개, {mm} mm의 중간에서 자름"
+  },
   "{from} failed at turn {turn} ({reason}): {to} carried on": "{from}이(가) {turn}번째 턴에서 실패({reason}): {to}이(가) 이어감",
   "{name} — scan checked against its CAD part": "{name} — CAD 부품과 대조한 스캔",
   "{name} — scan to CAD report": "{name} — 스캔에서 CAD까지 보고서",
-  "{n} angle off by more than ±{deg}° (see \"Angles\")": {"other":"±{deg}°를 벗어난 각도 {n}개(“각도” 참고)"},
+  "{n} angle off by more than ±{deg}° (see \"Angles\")": {
+    "other": "±{deg}°를 벗어난 각도 {n}개(“각도” 참고)"
+  },
   "{n} calls by your own AI agent, on its own account": "사용자 AI 에이전트의 호출 {n}회, 해당 계정 사용",
   "{n} off by more than ±{deg}°": "±{deg}°를 벗어난 것 {n}개",
-  "{n} thread {mm} mm looser to print — the STEP keeps them nominal": {"other":"나사산 {n}개는 출력용으로 {mm} mm 헐겁게 — STEP은 호칭 치수 유지"},
+  "{n} thread {mm} mm looser to print — the STEP keeps them nominal": {
+    "other": "나사산 {n}개는 출력용으로 {mm} mm 헐겁게 — STEP은 호칭 치수 유지"
+  },
   "{n} triangles": "삼각형 {n}개",
   "{pct} % of the scan": "스캔의 {pct} %",
   "{pct} % of the scan in its box, held to {target} %": "상자 안 스캔의 {pct} % (요구 {target} %)",
@@ -1883,8 +1901,12 @@
   "spacing": "간격",
   "{n} of the {total} points here": "여기 점 {total}개 중 {n}개",
   "{n} of {total} points shown": "점 {total}개 중 {n}개 표시",
-  "{n} point": {"other":"점 {n}개"},
-  "{n} selected": {"other":"{n}개 선택됨"},
+  "{n} point": {
+    "other": "점 {n}개"
+  },
+  "{n} selected": {
+    "other": "{n}개 선택됨"
+  },
   "−{n} points": "−{n}개 점",
   "Cleaned": "정리됨",
   "3 mm": "3 mm",
@@ -1989,10 +2011,18 @@
   "uniform": "균일",
   "{dots} dots, {filled} points laid where they were": "마커 {dots}개, 그 자리에 점 {filled}개 배치",
   "{d} mm dot": "{d} mm 마커",
-  "{n} marker dot": {"other":"마커 {n}개"},
-  "{n} piece": {"other":"조각 {n}개"},
-  "{n} piece apart from the part": {"other":"부품과 떨어진 조각 {n}개"},
-  "{n} point now": {"other":"지금 점 {n}개"},
+  "{n} marker dot": {
+    "other": "마커 {n}개"
+  },
+  "{n} piece": {
+    "other": "조각 {n}개"
+  },
+  "{n} piece apart from the part": {
+    "other": "부품과 떨어진 조각 {n}개"
+  },
+  "{n} point now": {
+    "other": "지금 점 {n}개"
+  },
   "{n} points, about {s} mm apart, {noise} mm of noise": "점 {n}개, 간격 약 {s} mm, 노이즈 {noise} mm",
   "{pct} % of it seen twice, a little apart": "{pct} %가 두 번, 조금 어긋나게 잡힘",
   "3MF": "3MF",
@@ -2016,7 +2046,9 @@
   "Make the mesh again": "메시 다시 만들기",
   "Mesh": "메시",
   "Mesh Doctor: no faults.": "Mesh Doctor: 결함 없음.",
-  "Mesh Doctor: {n} fault ({kinds}).": {"other":"Mesh Doctor: 결함 {n}개({kinds})."},
+  "Mesh Doctor: {n} fault ({kinds}).": {
+    "other": "Mesh Doctor: 결함 {n}개({kinds})."
+  },
   "Mesh in": "메시 색",
   "Mesh steps": "메시 단계",
   "Mesh:": "메시:",
@@ -2069,9 +2101,15 @@
   "The mesh reduced to at most this many triangles; empty, as made": "메시를 이 삼각형 수 이하로 줄입니다. 비우면 만든 그대로",
   "The small holes shut, those round under the size given; larger openings and bores’ ends left open": "작은 구멍(지정한 둘레 미만)은 막고, 큰 개구부와 구멍 끝은 열어 둡니다",
   "half-closed": "반폐쇄",
-  "half-closed: {n} hole round under {mm} mm shut": {"other":"반폐쇄: 둘레 {mm} mm 미만 구멍 {n}개 막음"},
-  "{n} spike taken off": {"other":"스파이크 {n}개 제거"},
-  "open: {n} rim": {"other":"열림: 가장자리 {n}개"},
+  "half-closed: {n} hole round under {mm} mm shut": {
+    "other": "반폐쇄: 둘레 {mm} mm 미만 구멍 {n}개 막음"
+  },
+  "{n} spike taken off": {
+    "other": "스파이크 {n}개 제거"
+  },
+  "open: {n} rim": {
+    "other": "열림: 가장자리 {n}개"
+  },
   "playing the steps": "단계 실행",
   "quick": "빠르게",
   "reading the mesh": "메시 읽기",
@@ -2090,9 +2128,15 @@
   "triangles with no area": "넓이가 없는 삼각형",
   "{before} faults, {after} left": "결함 {before}개, 남음 {after}개",
   "{mm} mm across": "너비 {mm} mm",
-  "{n} opening left open: fill it only where the part has no opening there.": {"other":"열린 곳 {n}개를 그대로 두었습니다: 부품에 그 구멍이 없는 곳만 메우세요."},
-  "{n} triangle": {"other":"삼각형 {n}개"},
-  "{n} triangle after": {"other":"이후 삼각형 {n}개"},
+  "{n} opening left open: fill it only where the part has no opening there.": {
+    "other": "열린 곳 {n}개를 그대로 두었습니다: 부품에 그 구멍이 없는 곳만 메우세요."
+  },
+  "{n} triangle": {
+    "other": "삼각형 {n}개"
+  },
+  "{n} triangle after": {
+    "other": "이후 삼각형 {n}개"
+  },
   ": drag the arrows, or use the arrow keys (Page Up and Page Down for height; Shift ten times, Alt a tenth), or type a move.": ": 화살표를 끌거나, 방향키(높이는 Page Up과 Page Down, Shift는 10배, Alt는 10분의 1)를 쓰거나, 이동량을 입력합니다.",
   "A locked scan stays where it is when aligning": "잠근 스캔은 정렬할 때 제자리에 있습니다",
   "Align automatically": "자동 정렬",
@@ -2280,8 +2324,12 @@
   "small gaps": "작은 틈",
   "the origin": "원점",
   "{from} → {to} triangles, strays at most {max} mm (99.9 % within {p999} mm)": "삼각형 {from} → {to}, 최대 {max} mm 벗어남 (99.9 %가 {p999} mm 이내)",
-  "{n} bore end left open": {"other":"구멍 끝 {n}개 열어 둠"},
-  "{n} filled": {"other":"{n}개 메움"},
+  "{n} bore end left open": {
+    "other": "구멍 끝 {n}개 열어 둠"
+  },
+  "{n} filled": {
+    "other": "{n}개 메움"
+  },
   "A scan that came as a mesh keeps its own triangles, less what the steps took away": "메시로 들어온 스캔은 단계에서 없앤 부분을 빼고 자기 삼각형을 그대로 유지합니다",
   "as scanned": "스캔한 그대로",
   "Accuracy": "정확도",
@@ -2306,12 +2354,24 @@
   "reduced to triangles about {mm} mm, at most {max} mm off": "약 {mm} mm 삼각형으로 줄임, 최대 {max} mm 벗어남",
   "smoothed for {detail} detail": "디테일 '{detail}'에 맞춰 매끄럽게 함",
   "{kept} of {of} points kept.": "점 {of}개 중 {kept}개를 남겼습니다.",
-  "{n} bore end": {"other":"구멍 끝 {n}개"},
-  "{n} marker hole": {"other":"마커 구멍 {n}개"},
-  "{n} small gap": {"other":"작은 틈 {n}개"},
-  "{n} side not scanned": {"other":"스캔되지 않은 면 {n}개"},
-  "{n} other opening": {"other":"기타 개구부 {n}개"},
-  "{n} fault left": {"other":"결함 {n}개 남음"},
+  "{n} bore end": {
+    "other": "구멍 끝 {n}개"
+  },
+  "{n} marker hole": {
+    "other": "마커 구멍 {n}개"
+  },
+  "{n} small gap": {
+    "other": "작은 틈 {n}개"
+  },
+  "{n} side not scanned": {
+    "other": "스캔되지 않은 면 {n}개"
+  },
+  "{n} other opening": {
+    "other": "기타 개구부 {n}개"
+  },
+  "{n} fault left": {
+    "other": "결함 {n}개 남음"
+  },
   "A pick near a marker dot or a round hole’s rim lands on its centre": "마커나 둥근 구멍 가장자리 근처를 클릭하면 그 중심에 맞춥니다",
   "Click a flat face of the part: it goes onto XY, the part above it. Then a side face, or two points along an edge with Shift, for the X axis (Enter for none). Then click the point to be the origin.": "부품의 평평한 면을 클릭하세요: 그 면이 XY에 놓이고 부품은 그 위에 놓입니다. 그다음 X축으로 옆면을, 또는 Shift를 누른 채 모서리를 따라 두 점을 클릭하세요(없으면 Enter). 그다음 원점이 될 점을 클릭하세요。",
   "Set the axes": "축 설정",
@@ -2332,7 +2392,9 @@
   "cleaning the scan": "스캔 정리 중",
   "(as Clean a scan does: the table or turntable it stood on, doubled layers and a point cloud’s floating specks taken away first, where it finds them. Nothing is smoothed or thinned; what was taken is listed in the report.)": "(스캔 정리와 같이, 놓여 있던 받침대나 턴테이블, 이중 레이어, 점군의 떠 있는 조각을 찾은 곳에서만 먼저 없앱니다. 매끄럽게 하거나 줄이지 않으며, 없앤 것은 보고서에 나옵니다.)",
   "a marker block": "마커 블록",
-  "{n} marker block round the part": {"other":"부품 주위의 마커 블록 {n}개"},
+  "{n} marker block round the part": {
+    "other": "부품 주위의 마커 블록 {n}개"
+  },
   "keep this fit": "이 정렬 유지",
   "not placed for certain: its best fit, shown, is one of two nearly as good (a part that looks the same turned). Look it over: tick it to keep it, or use three points.": "확실하지 않음: 표시된 최적 정렬은 거의 비슷하게 좋은 두 정렬 중 하나입니다(돌려도 같아 보이는 부품). 확인한 뒤 유지하려면 체크하거나, 세 점으로 정렬하세요.",
   "not placed for certain: it is the far side of a sheet, sharing only its edges with the others, which do not fix how far apart the two sides lie; its best fit, shown, may lie a little off across the sheet. Look it over: tick it to keep it, or use three points.": "확실하지 않음: 얇은 판의 반대쪽 면이라 다른 스캔과 가장자리만 공유하며, 가장자리로는 두 면 사이의 간격이 정해지지 않습니다. 그래서 표시된 최적 정렬이 판 두께 방향으로 조금 어긋나 있을 수 있습니다. 확인한 뒤 유지하려면 체크하거나, 세 점으로 정렬하세요.",
@@ -2600,11 +2662,21 @@
   "The frames along the scanner’s path, picked in 3D or by their numbers, left out of the next fusion or put back, on top of what the check proposes": "스캐너 경로를 따라 있는 프레임을 3D에서 또는 번호로 선택해 다음 융합에서 제외하거나 되돌립니다. 확인이 제안하는 것에 더해 적용됩니다",
   "The frames of {name}": "{name}의 프레임",
   "Through the scan in time": "시간에 따라 스캔 훑어보기",
-  "{n} frame left out by hand.": {"other":"프레임 {n}개를 직접 제외했습니다."},
-  "{n} frame left out by hand: {list}.": {"other":"프레임 {n}개를 직접 제외: {list}."},
-  "{n} frame picked, from {first} to {last}.": {"other":"프레임 {n}개 선택, {first}~{last}."},
-  "{n} frame the check leaves out put back by hand.": {"other":"확인에서 제외하는 프레임 {n}개를 직접 되돌렸습니다."},
-  "{n} frame the check leaves out put back: {list}.": {"other":"확인에서 제외하는 프레임 {n}개를 되돌림: {list}."},
+  "{n} frame left out by hand.": {
+    "other": "프레임 {n}개를 직접 제외했습니다."
+  },
+  "{n} frame left out by hand: {list}.": {
+    "other": "프레임 {n}개를 직접 제외: {list}."
+  },
+  "{n} frame picked, from {first} to {last}.": {
+    "other": "프레임 {n}개 선택, {first}~{last}."
+  },
+  "{n} frame the check leaves out put back by hand.": {
+    "other": "확인에서 제외하는 프레임 {n}개를 직접 되돌렸습니다."
+  },
+  "{n} frame the check leaves out put back: {list}.": {
+    "other": "확인에서 제외하는 프레임 {n}개를 되돌림: {list}."
+  },
   "From its P3 file": "P3 파일에서",
   "Set the plane where the scan’s P3 marker file puts it": "스캔의 P3 마커 파일이 정한 위치에 평면을 놓습니다",
   "The plane from {file} ({n} of {m}: a click again for the next). Flip turns which side is kept; Delete what it hides cuts the other side away.": "{file}의 평면입니다({m}개 중 {n}번째, 다시 클릭하면 다음). \"뒤집기\"는 남길 쪽을 바꾸고, \"가려진 부분 삭제\"는 다른 쪽을 잘라냅니다.",
@@ -2711,7 +2783,6 @@
   "More details": "추가 세부 정보",
   "Not used": "사용 안 함",
   "Pick a scan, or drop it anywhere in this window": "스캔을 고르거나 이 창 아무 곳에나 놓으세요",
-  "Start scans as they are dropped, with these answers": "스캔을 놓는 즉시 이 설정으로 시작",
   "Take {name} out": "{name} 빼기",
   "The sample: a machined plate made up for the purpose, built as any scan is: a few minutes, and a few cents with a cloud AI model.": "샘플: 이를 위해 만든 가공 플레이트를 다른 스캔처럼 만듭니다. 몇 분이면 되고, 클라우드 AI 모델이면 몇 센트입니다.",
   "Build the part": {
@@ -2730,5 +2801,66 @@
   "Good match, Close match, Needs a look": "잘 맞음, 근접, 확인 필요",
   "Close match: {pct} % of the scan within ±{T} mm. The coloured areas show where it differs.": "근접: 스캔의 {pct} %가 ±{T} mm 이내입니다. 색이 칠해진 곳이 다른 부분입니다.",
   "Close match: {pct} % of the scan within ±{T} mm. Still open: {open}.": "근접: 스캔의 {pct} %가 ±{T} mm 이내입니다. 남은 항목: {open}.",
-  "Needs a look: {pct} % of the scan within ±{T} mm. Still open: {open}.": "확인 필요: 스캔의 {pct} %가 ±{T} mm 이내입니다. 남은 항목: {open}."
+  "Needs a look: {pct} % of the scan within ±{T} mm. Still open: {open}.": "확인 필요: 스캔의 {pct} %가 ±{T} mm 이내입니다. 남은 항목: {open}.",
+  "Hex socket {s} across flats, along {dir}": "육각 구멍, 맞변 거리 {s}, {dir} 방향",
+  "Hex boss {s} across flats, along {dir}": "육각 보스, 맞변 거리 {s}, {dir} 방향",
+  "Engine graphics": "엔진 그래픽",
+  "Auto: the graphics card, software where it fails": "자동: 그래픽 카드, 실패하면 소프트웨어",
+  "Graphics card": "그래픽 카드",
+  "Software (slower; for a graphics driver that draws wrongly)": "소프트웨어(느림, 잘못 그리는 그래픽 드라이버용)",
+  "The app draws on the processor or the card as it starts: this takes effect when it is started again.": "앱은 시작할 때 프로세서나 카드 중 무엇으로 그릴지 정합니다. 변경 사항은 다시 시작하면 적용됩니다.",
+  "graphics lost": "그래픽 손실",
+  "(a scan dropped on the window is shown as its file has it and waits: set what it is for, its units, a box to keep and what to leave out, then start it. The inbox, the command line and your own AI agent’s scans always start at once.)": "(창에 끌어다 놓은 스캔은 파일에 있는 그대로 표시되고 기다립니다: 용도, 단위, 남길 상자, 제외할 것을 정한 뒤 시작하세요. 받은 편지함, 명령줄, 사용자의 AI 에이전트의 스캔은 항상 바로 시작합니다.)",
+  "A STEP has no points to show before it is opened: it is shown once it runs.": "STEP은 열기 전에는 보여 줄 점이 없습니다: 실행하면 표시됩니다.",
+  "Before it runs": "실행 전",
+  "Build this part": "이 부품 만들기",
+  "Check it against the part": "부품과 대조",
+  "Clean this scan": "이 스캔 정리",
+  "Drawn with fewer points than it has: the run uses them all.": "실제보다 적은 점으로 그렸습니다: 실행에서는 모두 사용됩니다.",
+  "Drawn with fewer triangles than it has: the run uses them all.": "실제보다 적은 삼각형으로 그렸습니다: 실행에서는 모두 사용됩니다.",
+  "Keep for the run": "실행용으로 저장",
+  "Kept: the run scales the scan to it. Add another length for a better average.": "저장했습니다. 실행에서 스캔을 이 값에 맞춰 크기를 조정합니다. 더 나은 평균을 위해 다른 길이를 추가하세요.",
+  "Kept: the run uses it.": "저장했습니다: 실행에서 사용됩니다.",
+  "Look it over, then start": "살펴본 뒤 시작",
+  "No scan among this part’s files.": "이 부품의 파일 중에 스캔이 없습니다.",
+  "Nothing is set to keep.": "저장할 설정이 없습니다.",
+  "Over the view: Measure it, Prepare it (a box to keep, a brush for what is not the part, smoothing), and Hints for what the scan cannot say. All of it goes with the run.": "보기 위: 측정, 준비(남길 상자, 부품이 아닌 것을 지우는 브러시, 매끄럽게 하기), 그리고 스캔이 알려 줄 수 없는 것을 위한 힌트. 모두 실행에 함께 쓰입니다.",
+  "Over the view: Measure it, Prepare it (a box to keep, smoothing), and Hints for what the scan cannot say. All of it goes with the run.": "보기 위: 측정, 준비(남길 상자, 매끄럽게 하기), 그리고 스캔이 알려 줄 수 없는 것을 위한 힌트. 모두 실행에 함께 쓰입니다.",
+  "Read in {unit}, as chosen.": "선택한 대로 {unit}로 읽었습니다.",
+  "Read in {unit}, as the file says.": "파일에 적힌 대로 {unit}로 읽었습니다.",
+  "Read in {unit}: the file does not say.": "{unit}로 읽었습니다: 파일에 단위가 적혀 있지 않습니다.",
+  "Read it as inches": "인치로 읽기",
+  "Settings for this run": "이 실행의 설정",
+  "Show each scan before it runs": "실행 전에 각 스캔 보여 주기",
+  "Start all {n} waiting": "기다리는 {n}개 모두 시작",
+  "Start, and stop at the axes check": "시작하고 축 확인에서 멈추기",
+  "Stop after aligning, so I can check the axes before anything is modelled": "정렬 후에 멈춰서, 모델링 전에 축을 확인할 수 있게 하기",
+  "The 3D view could not start here ({error}). The scan can still be started.": "여기서는 3D 보기를 시작할 수 없습니다({error}). 그래도 스캔은 시작할 수 있습니다.",
+  "The box is in the scan’s own axes, and is cut before the scan is aligned. Starting the run keeps all of this too.": "상자는 스캔 자체의 축 기준이며, 스캔을 정렬하기 전에 잘라냅니다. 실행을 시작해도 이 모두가 저장됩니다.",
+  "The box to keep has a side left empty: fill it in, or untick the box.": "남길 상자에 비어 있는 변이 있습니다: 값을 채우거나 상자의 체크를 해제하세요.",
+  "The pieces are shown as their files have them. They are placed on each other when the part runs: the box, the brush and the hints come after that.": "조각들은 파일에 있는 그대로 표시됩니다. 부품을 실행할 때 서로 맞춰 놓입니다: 상자, 브러시, 힌트는 그다음에 쓸 수 있습니다.",
+  "The scan as its file has it, before anything is done to it. Turn it round: is it the right one, and all of it the part?": "아무 처리도 하기 전, 파일에 있는 그대로의 스캔입니다. 돌려 보세요: 맞는 스캔인가요, 전부 부품인가요?",
+  "The scan’s points as its file has them, before anything is done to them. Turn them round: is it the right scan, and all of it the part?": "아무 처리도 하기 전, 파일에 있는 그대로의 스캔 점입니다. 돌려 보세요: 맞는 스캔인가요, 전부 부품인가요?",
+  "This file could not be read to show it. It can still be started: the engine may read it.": "이 파일은 보여 주기 위해 읽을 수 없었습니다. 그래도 시작할 수 있습니다: 엔진은 읽을 수도 있습니다.",
+  "This scan is cleaned into millimetres first: the box, the brush and the hints come once it has run.": "이 스캔은 먼저 밀리미터로 정리됩니다: 상자, 브러시, 힌트는 실행한 뒤에 쓸 수 있습니다.",
+  "This scan is too large to show before it runs. It can still be started.": "이 스캔은 너무 커서 실행 전에 보여 줄 수 없습니다. 그래도 시작할 수 있습니다.",
+  "This scan lies far from its file’s origin: it is shown from its corner. The box, the brush and the hints come once it has run.": "이 스캔은 파일의 원점에서 멀리 있습니다: 스캔의 모서리를 기준으로 표시합니다. 상자, 브러시, 힌트는 실행한 뒤에 쓸 수 있습니다.",
+  "Turn it round to check it is the right scan. Its cleanup has its own tools, once it has started.": "돌려 보며 맞는 스캔인지 확인하세요. 정리에는 시작한 뒤에 쓰는 전용 도구가 있습니다.",
+  "Your turn: look the scan over, then start.": "내 차례: 스캔을 살펴본 뒤 시작하세요.",
+  "centimetres": "센티미터",
+  "checked against {file}": "{file}과(와) 대조",
+  "inches": "인치",
+  "metres": "미터",
+  "millimetres": "밀리미터",
+  "{n} file": {
+    "other": "파일 {n}개"
+  },
+  "{n} scans are in: look each over and start it, or start them all from the first.": "스캔 {n}개가 들어왔습니다: 하나씩 살펴보고 시작하거나, 첫 번째에서 모두 시작하세요.",
+  "Or drag a dot on the box in the view to move that side.": "또는 보기에서 상자의 점을 끌어 그 면을 옮깁니다.",
+  "Skip this window when a scan is dropped, and use these answers": "스캔을 놓을 때 이 창을 건너뛰고 이 설정을 사용",
+  "(off: it starts as soon as it is in, as the inbox’s always do)": "(끔: 받은 편지함의 스캔처럼 들어오는 즉시 시작합니다)",
+  "From now on a scan starts as soon as it is in. Turn it back on in Settings, Pipeline.": "이제부터 스캔은 들어오는 즉시 시작합니다. 설정, 처리 과정에서 다시 켤 수 있습니다.",
+  "Next: look at the scan": {
+    "other": "다음: 스캔 {n}개 살펴보기"
+  }
 }

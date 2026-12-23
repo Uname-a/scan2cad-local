@@ -3,8 +3,9 @@
 // round ones from scan_segment's answer, and each scan point given its face.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MIN_ROUND_AREA, conesAndSpheres, couldBeCone, couldBeSphere, cylinderAxis, facetedRounds, fittedFace, mostlyFreeform, roundOnCone, readRegions, regionsNote, regionsOf, roundWords } from '../src/regions.js'
+import { MIN_ROUND_AREA, conesAndSpheres, couldBeCone, couldBePrism, couldBeSphere, cylinderAxis, facetedRounds, fittedFace, flatsIn, hexagonFace, mostlyFreeform, roundOnCone, readRegions, regionsNote, regionsOf, roundWords } from '../src/regions.js'
 import { regionList, regionLabels, labelCounts } from '../public/regions.js'
+import { applyEdits, planEdits } from '../src/model.js'
 
 // A strip of a round surface: its middle on the cylinder at angle a, its normal out (a boss) or in (a bore).
 const strip = (id, centre, r, a, side, z = 3) => {
@@ -277,4 +278,112 @@ test('a freeform surface is one face: its strips tell its points, after the flat
   assert.deepEqual([...labels], [1, 1, 0, -1])
   // A freeform run without strips to tell it by is listed, but colours nothing.
   assert.deepEqual(regionList({ faces: [], rounds: [], freeform: [{ id: 'f3', kind: 'freeform', area: 9 }] }), [])
+})
+
+// SR7: a hexagon the segmenting read as one scattered round run, refused by element_fit's cylinder with its flats.
+/** A flat of a hexagon about centre (x, y), its middle apothem out at angle a, from z0 to z1; facing out (a boss) or in (a socket). */
+const hexFlat = (id, [x, y], apothem, a, side, [z0, z1]) => {
+  const n = [Math.cos(a), Math.sin(a), 0]
+  const h = apothem / Math.sqrt(3)
+  const p = [x + apothem * n[0], y + apothem * n[1]]
+  const ends = [-1, 1].map((s) => [p[0] - s * h * n[1], p[1] + s * h * n[0]])
+  const box = { min: [Math.min(ends[0][0], ends[1][0]), Math.min(ends[0][1], ends[1][1]), z0], max: [Math.max(ends[0][0], ends[1][0]), Math.max(ends[0][1], ends[1][1]), z1] }
+  return { id, normal: n.map((v) => (side === 'bore' ? -v : v) + 0), point: [p[0], p[1], (z0 + z1) / 2], sigma: 0.02, area: 2 * h * (z1 - z0), box }
+}
+/** The engine's refusal of a cylinder on flats (fitCylinderFromSeed turnedDownAs, in fit.cylinder.atPoint.other). */
+const flatsRefusal = ({ count = 6, apothem, corner, through, flatDir }) =>
+  `Couldn't fit a cylinder at this point. Found R${(apothem * 1.07).toFixed(2)} (σ 0.25 over 7.8 mm along the axis — not round: ${count} flats round the axis in 9 of 10 slices, ${apothem.toFixed(2)} from it${count % 2 ? '' : ` (${(2 * apothem).toFixed(2)} across)`}, corners to R${corner.toFixed(2)}, round at -4.0 mm (R${(apothem + 0.1).toFixed(2)}) along it; ` +
+  `axis [0, 0, 1] through [${through.join(', ')}], one flat square to [${flatDir.join(', ')}] — a hexagon: sketch it square to that axis, or fit its flats as planes).`
+// A hex boss 10 across flats standing on a plate's top (z 6) to z 14, a flat facing +x; a hex socket 8 across, 30° round, sunk from the top to z 1.
+const HEX_BOSS = [0, 1, 2, 3, 4, 5].map((k) => hexFlat(30 + k, [10, 20], 5, (k * Math.PI) / 3, 'boss', [6.2, 14]))
+const HEX_SOCKET = [0, 1, 2, 3, 4, 5].map((k) => hexFlat(40 + k, [40, 20], 4, Math.PI / 6 + (k * Math.PI) / 3, 'bore', [1, 5.8]))
+const HEX_SEG = {
+  noise: 0.02,
+  regions: [...HEX_BOSS, ...HEX_SOCKET, { id: 9, area: 2000, normal: [0, 0, 1], point: [25, 20, 6], box: { min: [0, 0, 6], max: [60, 40, 6] } }],
+  curvedRuns: [
+    { id: 11, regions: HEX_BOSS.map((s) => s.id), area: 280, cylinder: { radius: 5.4, sigma: 0.25, axis: [0, 0, 1] } },
+    { id: 12, regions: HEX_SOCKET.map((s) => s.id), area: 140, cylinder: { radius: 4.3, sigma: 0.2, axis: [0, 0, -1] } },
+  ],
+}
+/** The engine faked: a cylinder at either refused, saying the flats it saw there (say(x) of the place asked at); nothing else fits. */
+const hexEngine = (say, asked = []) => async (tool, args, { refused } = {}) => {
+  if (tool === 'scan_segment') return { json: HEX_SEG }
+  asked.push([tool, args.kind ?? args.element])
+  if (tool === 'element_fit' && args.kind === 'cylinder') refused?.(new Error(say(args.at.point[0])))
+  return null
+}
+const BOSS_SAID = flatsRefusal({ apothem: 5, corner: 5.7, through: [10, 20, 10], flatDir: [1, 0, 0] })
+const SOCKET_SAID = `fit_failed: ${flatsRefusal({ apothem: 4, corner: 4.55, through: [40, 20, 3.5], flatDir: [0.866, 0.5, 0] })}`
+const said = (x) => (x < 25 ? BOSS_SAID : SOCKET_SAID)
+
+test('a refused cylinder’s flats read: count, size across, corners, axis, which way a flat faces; words that say none, null', () => {
+  assert.deepEqual(flatsIn(SOCKET_SAID), { count: 6, apothem: 4, across: 8, corner: 4.55, axis: [0, 0, 1], point: [40, 20, 3.5], flatDir: [0.866, 0.5, 0] })
+  // An odd count says no size across: twice its flats' distance.
+  assert.equal(flatsIn(flatsRefusal({ count: 5, apothem: 3, corner: 3.6, through: [0, 0, 0], flatDir: [0, 1, 0] })).across, 6)
+  for (const m of [null, '', 'Couldn’t fit a cylinder at this point.', BOSS_SAID.replace('5.00 from it', 'five from it'), BOSS_SAID.replace('axis [0, 0, 1]', 'axis [0, 0]')]) assert.equal(flatsIn(m), null)
+  // Six flats a hexagon, its strips’ box; five, corners inside the flats or far past them, a flat along the axis: none.
+  const h = flatsIn(BOSS_SAID)
+  const face = hexagonFace(h, HEX_BOSS, 0.02, 280)
+  assert.deepEqual([face.kind, face.across, face.corner, face.flatDir, face.tol, face.box.min[2], face.box.max[2]], ['hexagon', 10, 5.7, [1, 0, 0], 0.06, 6.2, 14])
+  for (const x of [{ count: 5 }, { corner: 4.9 }, { corner: 7 }, { flatDir: [0, 0, 1] }, { apothem: 0 }]) assert.equal(hexagonFace({ ...h, ...x }, HEX_BOSS, 0.02, 280), null)
+  assert.equal(hexagonFace(null, HEX_BOSS, 0.02, 280), null)
+  assert.deepEqual([couldBePrism(HEX_BOSS, { axis: [0, 0, 2] }), couldBePrism(HEX_BOSS, { axis: [1, 0, 0] }), couldBePrism(HEX_BOSS, null)], [true, false, false])
+})
+
+test('a hex boss and a hex socket read as scattered rounds are hexagons: asked for as a cylinder, built from the refusal', async () => {
+  const asked = []
+  const found = await conesAndSpheres({ tryCall: hexEngine(said, asked), seg: HEX_SEG })
+  assert.deepEqual(found.map((f) => [f.face.kind, f.face.side, f.face.across, f.runs]), [['hexagon', 'boss', 10, [11]], ['hexagon', 'bore', 8, [12]]])
+  // One fit a run, the cylinder; no element made, none to remove.
+  assert.deepEqual(asked, [['element_fit', 'cylinder'], ['element_fit', 'cylinder']])
+  const log = []
+  const r = await readRegions({ tryCall: hexEngine(said), log: (m) => log.push(m) })
+  // The hexagons, not the cylinders the runs were read as.
+  assert.deepEqual(r.rounds.map((c) => [c.id, c.kind, c.side]), [['c1', 'hexagon', 'boss'], ['c2', 'hexagon', 'bore']])
+  assert.match(log[0], /2 round \(2 hexagons\)/)
+  assert.equal(roundWords(r.rounds[1]), 'a hex socket 8 across flats (corners to R4.55), a flat facing [0.87, 0.5, 0], along [0, 0, 1] through [40, 20, 3.5]')
+  assert.match(regionsNote(r), /- Round: a hex boss 10 across flats .* through \[10, 20, 10\] mm \(280 mm² seen\)/)
+  // Their points the hexagons’: on the boss's flat, at its corner, on the socket's flat, and off the boss by a millimetre.
+  const list = regionList(r)
+  const labels = regionLabels([15, 21, 9, 10 + 5.7735 * Math.cos(Math.PI / 6), 20 + 5.7735 * Math.sin(Math.PI / 6), 9, 40 + 4 * Math.cos(Math.PI / 6), 22, 3, 16, 20, 9], list)
+  assert.deepEqual([...labels].map((k) => list[k]?.id ?? null), ['c1', 'c1', 'c2', null])
+
+  // Made features as the Regions tool sends them: a polygon across the flats on the plane square to the axis, and an extrude.
+  const made = []
+  const call = async (name, args) => {
+    if (name === 'reverse_body_check') return { json: { bodies: [{ name: 'Part', closed: true, solids: 1 }] } }
+    if (name === 'reverse_body_describe') return { json: { bodies: [{ bounds: { min: [0, 0, 0], max: [60, 40, 6] } }] } }
+    if (name === 'reverse_body_probe') return { json: { points: args.points.map((p) => ({ side: p[2] < 6 ? 'inside' : 'outside' })) } }
+    if (name === 'reverse_plane_describe') return { json: { origin: args.plane.point, basisU: [1, 0, 0], basisV: [0, 1, 0] } }
+    if (name === 'reverse_feature_add') return (made.push(args.feature), { json: { status: 'ok' } })
+    return { json: {} }
+  }
+  const sent = (f) => ({ kind: f.kind, side: f.side, axis: f.axis, centre: f.centre, across: f.across, corner: f.corner, flatDir: f.flatDir, box: f.box })
+  const plan = planEdits({ parameters: [], features: [] }, r.rounds.map((f) => ({ type: 'add', kind: 'face', face: sent(f) })))
+  assert.deepEqual(plan.adds.map((a) => a.name), ['Hex boss 10 AF', 'Hex socket 8 AF'])
+  assert.deepEqual(await applyEdits(call, plan), ['added Hex boss 10 AF', 'added Hex socket 8 AF'])
+  assert.deepEqual(made.map((f) => [f.kind, f.op]), [['sketch', undefined], ['extrude', 'join'], ['sketch', undefined], ['extrude', 'cut']])
+  const [boss, socket] = [made[0], made[2]]
+  assert.deepEqual(boss.plane, { kind: 'oriented', point: [10, 20, 9.85], normal: [0, 0, 1] })
+  assert.deepEqual(boss.sketch.shapes, [{ kind: 'polygon', center: [10, 20, 9.85], world: true, sides: 6, fit: 'circumscribed', radius: 5, angleDeg: 0 }])
+  // Its foot half a millimetre into the plate, its top where the scan has it.
+  assert.deepEqual([made[1].sketchId, made[1].target, made[1].extent], ['Hex boss 10 AF hexagon', 'Part', { kind: 'symmetric', total: 8.3 }])
+  // The socket a flat 30° round, cut from its floor on out through the plate's top.
+  assert.deepEqual([socket.sketch.shapes[0].radius, Math.round(socket.sketch.shapes[0].angleDeg), socket.plane.point, made[3].extent.total], [4, 30, [40, 20, 4], 6])
+})
+
+test('a refusal that is no hexagon, or that cannot be read, is passed over as before and said', async () => {
+  for (const m of [BOSS_SAID.replace('5.00 from it', 'five from it'), flatsRefusal({ count: 5, apothem: 5, corner: 5.9, through: [10, 20, 10], flatDir: [1, 0, 0] })]) {
+    const log = []
+    const r = await readRegions({ tryCall: hexEngine((x) => (x < 25 ? m : 'fit_failed: Couldn’t fit a cylinder at this point.')), log: (s) => log.push(s) })
+    // The runs the cylinders they were read as; the flats said for the one that had them.
+    assert.deepEqual(r.rounds.map((c) => [c.kind, c.side]), [['cylinder', 'boss'], ['cylinder', 'bore']])
+    assert.equal(log.filter((s) => /passed over/.test(s)).length, 1)
+    assert.match(log.find((s) => /passed over/.test(s)), /Round run 11: the engine saw flats round its axis, not read as a hexagon here/)
+  }
+  // A cylinder that fits after all is removed, and its run stays one.
+  const asked = []
+  const fits = async (tool, args) => (asked.push([tool, args.kind ?? args.element]), tool === 'element_fit' && args.kind === 'cylinder' ? { json: { element: { fit: { kind: 'cylinder' } } } } : null)
+  assert.deepEqual(await conesAndSpheres({ tryCall: fits, seg: { ...HEX_SEG, curvedRuns: [HEX_SEG.curvedRuns[0]] } }), [])
+  assert.deepEqual(asked.slice(0, 2), [['element_fit', 'cylinder'], ['element_remove', 'Face cylinder 11']])
 })

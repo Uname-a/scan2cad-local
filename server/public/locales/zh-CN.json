@@ -1290,7 +1290,7 @@
   "Tried: after this change the part is no closed solid. Nothing was kept.": "已试：此更改后零件不是封闭实体。未保存任何内容。",
   "Tried: {before} % → {after} % of the scan within ±{T} mm ({changes}). Nothing was kept yet.": "已试：扫描在 ±{T} mm 以内 {before} % → {after} %（{changes}）。尚未保存任何内容。",
   "Try it first": "先试一下",
-  "trying the change": "正在试更改",
+  "trying the change": "正在试更改",
   "Trying your change against the scan: nothing is kept…": "正在对照扫描试您的更改：不保存任何内容…",
   "A file that does not say its units is read in millimetres; a part under 8 mm is offered in inches. To correct the size from the real part, measure a length in Measure, type what calipers read, and build again: the scan is scaled to it.": "未注明单位的文件按毫米读取；小于 8 mm 的零件会提示改用英寸。要按实物校正尺寸，请在“测量”中测量一段长度，输入卡尺读数，然后重新构建：扫描会按此缩放。",
   "Changing the part": "修改零件",
@@ -1438,7 +1438,9 @@
   "Under Features, switch on Live (Engineer): the part stays open, and each number you change shows in the 3D view in its colours against the scan, with the fit before and after. Nothing is kept or exported until “Update the part”. A change that would leave out a feature is refused, and says why.": "在“特征”中打开“实时”（工程师）：零件保持打开，您更改的每个数值都会在 3D 视图中以与扫描对照的颜色显示，并给出更改前后的吻合度。在“更新零件”之前不会保存或导出任何内容。会丢失某个特征的更改将被拒绝并说明原因。",
   "{before} % → {after} % of the scan within ±{T} mm.": "扫描在 ±{T} mm 以内：{before} % → {after} %。",
   "A relation or a dimension holds it: it did not go all the way. Let go of that first.": "有关系或尺寸约束着它，未能完全移到那里。请先解除。",
-  "And {n} joined end.": {"other":"另有 {n} 个相连端点。"},
+  "And {n} joined end.": {
+    "other": "另有 {n} 个相连端点。"
+  },
   "Arc": "圆弧",
   "Arc through three points (A)": "三点圆弧 (A)",
   "Arc, R{r} mm": "圆弧，R{r} mm",
@@ -1493,7 +1495,9 @@
   "Square to": "垂直于",
   "Take out": "去除",
   "Tangent": "相切",
-  "The outline is open at {n} place.": {"other":"轮廓有 {n} 处未闭合。"},
+  "The outline is open at {n} place.": {
+    "other": "轮廓有 {n} 处未闭合。"
+  },
   "The radius of a corner rounded; empty: as the scan has it": "圆角半径；留空则按扫描",
   "The scan is not cut here: change the height of the cut.": "此处没有剖到扫描：请更改剖切高度。",
   "The sketch over the scan’s cut": "扫描剖面上的草图",
@@ -1515,9 +1519,15 @@
   "start": "起点",
   "taken from the part": "取自零件",
   "within tolerance": "在公差内",
-  "{n} change in the sketch": {"other":"草图中有 {n} 处更改"},
-  "{n} closed region.": {"other":"{n} 个封闭区域。"},
-  "{n} piece can still move.": {"other":"{n} 个图元仍可移动。"},
+  "{n} change in the sketch": {
+    "other": "草图中有 {n} 处更改"
+  },
+  "{n} closed region.": {
+    "other": "{n} 个封闭区域。"
+  },
+  "{n} piece can still move.": {
+    "other": "{n} 个图元仍可移动。"
+  },
   "{pct} % of the scan’s cut here is within ±{T} mm of the sketch.": "此处扫描剖面的 {pct} % 在草图 ±{T} mm 以内。",
   "freeform": "自由曲面",
   "(else it is printed as it lies in the app)": "（否则按应用中的放置方向打印）",
@@ -1655,7 +1665,9 @@
   "excess": "多余",
   "fail": "不合格",
   "for printing": "用于打印",
-  "from {n} caliper reading": {"other":"来自 {n} 个卡尺读数"},
+  "from {n} caliper reading": {
+    "other": "来自 {n} 个卡尺读数"
+  },
   "ideal": "理想",
   "missing": "缺少",
   "model reported {pct} %": "模型报告 {pct} %",
@@ -1686,14 +1698,20 @@
   "{bands} of the scan’s {n} readings": "扫描的 {n} 个读数中 {bands}",
   "{bands} of {n} points spread evenly over it, where the scan is near": "在扫描邻近处、均匀分布于其上的 {n} 个点中 {bands}",
   "{file} — {triangles} triangles, {size} mm across": "{file} — {triangles} 个三角形，尺寸 {size} mm",
-  "{file}: the outline and {n} opening, cut halfway through its {mm} mm": {"other":"{file}：轮廓和 {n} 个开口，在其 {mm} mm 的中间处切开"},
+  "{file}: the outline and {n} opening, cut halfway through its {mm} mm": {
+    "other": "{file}：轮廓和 {n} 个开口，在其 {mm} mm 的中间处切开"
+  },
   "{from} failed at turn {turn} ({reason}): {to} carried on": "{from} 在第 {turn} 轮失败（{reason}）：{to} 继续",
   "{name} — scan checked against its CAD part": "{name} — 扫描与其 CAD 零件核对",
   "{name} — scan to CAD report": "{name} — 从扫描到 CAD 的报告",
-  "{n} angle off by more than ±{deg}° (see \"Angles\")": {"other":"{n} 个角度超出 ±{deg}°（见“角度”）"},
+  "{n} angle off by more than ±{deg}° (see \"Angles\")": {
+    "other": "{n} 个角度超出 ±{deg}°（见“角度”）"
+  },
   "{n} calls by your own AI agent, on its own account": "您自己的 AI 智能体调用 {n} 次，记在其账户上",
   "{n} off by more than ±{deg}°": "{n} 个超出 ±{deg}°",
-  "{n} thread {mm} mm looser to print — the STEP keeps them nominal": {"other":"{n} 处螺纹为打印放松 {mm} mm — STEP 保持公称尺寸"},
+  "{n} thread {mm} mm looser to print — the STEP keeps them nominal": {
+    "other": "{n} 处螺纹为打印放松 {mm} mm — STEP 保持公称尺寸"
+  },
   "{n} triangles": "{n} 个三角形",
   "{pct} % of the scan": "扫描的 {pct} %",
   "{pct} % of the scan in its box, held to {target} %": "其框内 {pct} % 的扫描数据在公差内，要求 {target} %",
@@ -1883,8 +1901,12 @@
   "spacing": "间距",
   "{n} of the {total} points here": "此处 {total} 个点中的 {n} 个",
   "{n} of {total} points shown": "显示 {total} 个点中的 {n} 个",
-  "{n} point": {"other":"{n} 个点"},
-  "{n} selected": {"other":"已选 {n} 个"},
+  "{n} point": {
+    "other": "{n} 个点"
+  },
+  "{n} selected": {
+    "other": "已选 {n} 个"
+  },
   "−{n} points": "−{n} 个点",
   "Cleaned": "已清理",
   "3 mm": "3 mm",
@@ -1989,10 +2011,18 @@
   "uniform": "均匀",
   "{dots} dots, {filled} points laid where they were": "{dots} 个标记点，在原处补上 {filled} 个点",
   "{d} mm dot": "{d} mm 标记点",
-  "{n} marker dot": {"other":"{n} 个标记点"},
-  "{n} piece": {"other":"{n} 块"},
-  "{n} piece apart from the part": {"other":"{n} 块与零件分离"},
-  "{n} point now": {"other":"现在 {n} 个点"},
+  "{n} marker dot": {
+    "other": "{n} 个标记点"
+  },
+  "{n} piece": {
+    "other": "{n} 块"
+  },
+  "{n} piece apart from the part": {
+    "other": "{n} 块与零件分离"
+  },
+  "{n} point now": {
+    "other": "现在 {n} 个点"
+  },
   "{n} points, about {s} mm apart, {noise} mm of noise": "{n} 个点，间距约 {s} mm，噪声 {noise} mm",
   "{pct} % of it seen twice, a little apart": "{pct} % 被扫到两次，略有错开",
   "3MF": "3MF",
@@ -2016,7 +2046,9 @@
   "Make the mesh again": "重新生成网格",
   "Mesh": "网格",
   "Mesh Doctor: no faults.": "Mesh Doctor：无缺陷。",
-  "Mesh Doctor: {n} fault ({kinds}).": {"other":"Mesh Doctor：{n} 个缺陷（{kinds}）。"},
+  "Mesh Doctor: {n} fault ({kinds}).": {
+    "other": "Mesh Doctor：{n} 个缺陷（{kinds}）。"
+  },
   "Mesh in": "网格颜色",
   "Mesh steps": "网格步骤",
   "Mesh:": "网格：",
@@ -2069,9 +2101,15 @@
   "The mesh reduced to at most this many triangles; empty, as made": "将网格减到不超过此三角形数；留空则保持原样",
   "The small holes shut, those round under the size given; larger openings and bores’ ends left open": "补上小孔（周长小于给定值），较大的开口和孔的端口保持开放",
   "half-closed": "半封闭",
-  "half-closed: {n} hole round under {mm} mm shut": {"other":"半封闭：补上 {n} 个周长小于 {mm} mm 的孔"},
-  "{n} spike taken off": {"other":"去除 {n} 个尖刺"},
-  "open: {n} rim": {"other":"开口：{n} 个边缘"},
+  "half-closed: {n} hole round under {mm} mm shut": {
+    "other": "半封闭：补上 {n} 个周长小于 {mm} mm 的孔"
+  },
+  "{n} spike taken off": {
+    "other": "去除 {n} 个尖刺"
+  },
+  "open: {n} rim": {
+    "other": "开口：{n} 个边缘"
+  },
   "playing the steps": "执行步骤",
   "quick": "快速",
   "reading the mesh": "读取网格",
@@ -2090,9 +2128,15 @@
   "triangles with no area": "面积为零的三角形",
   "{before} faults, {after} left": "{before} 个缺陷，剩 {after} 个",
   "{mm} mm across": "宽 {mm} mm",
-  "{n} opening left open: fill it only where the part has no opening there.": {"other":"{n} 处开口保留未补：仅在零件该处本无开口时才填补。"},
-  "{n} triangle": {"other":"{n} 个三角形"},
-  "{n} triangle after": {"other":"之后 {n} 个三角形"},
+  "{n} opening left open: fill it only where the part has no opening there.": {
+    "other": "{n} 处开口保留未补：仅在零件该处本无开口时才填补。"
+  },
+  "{n} triangle": {
+    "other": "{n} 个三角形"
+  },
+  "{n} triangle after": {
+    "other": "之后 {n} 个三角形"
+  },
   ": drag the arrows, or use the arrow keys (Page Up and Page Down for height; Shift ten times, Alt a tenth), or type a move.": "：拖动箭头，或使用方向键（Page Up 和 Page Down 调高度；Shift 十倍，Alt 十分之一），或输入移动量。",
   "A locked scan stays where it is when aligning": "锁定的扫描在对齐时保持不动",
   "Align automatically": "自动对齐",
@@ -2280,8 +2324,12 @@
   "small gaps": "小缺口",
   "the origin": "原点",
   "{from} → {to} triangles, strays at most {max} mm (99.9 % within {p999} mm)": "三角形 {from} → {to}，偏离最多 {max} mm（99.9 % 在 {p999} mm 以内）",
-  "{n} bore end left open": {"other":"{n} 个孔端口保持开放"},
-  "{n} filled": {"other":"已填补 {n} 个"},
+  "{n} bore end left open": {
+    "other": "{n} 个孔端口保持开放"
+  },
+  "{n} filled": {
+    "other": "已填补 {n} 个"
+  },
   "A scan that came as a mesh keeps its own triangles, less what the steps took away": "以网格形式传来的扫描保留它自己的三角形，减去各步骤去掉的部分",
   "as scanned": "保持扫描原样",
   "Accuracy": "精度",
@@ -2306,12 +2354,24 @@
   "reduced to triangles about {mm} mm, at most {max} mm off": "精简为约 {mm} mm 的三角形，偏离最多 {max} mm",
   "smoothed for {detail} detail": "按“{detail}”细节平滑",
   "{kept} of {of} points kept.": "{of} 个点中保留了 {kept} 个。",
-  "{n} bore end": {"other":"{n} 个孔端口"},
-  "{n} marker hole": {"other":"{n} 个标记点孔"},
-  "{n} small gap": {"other":"{n} 个小缺口"},
-  "{n} side not scanned": {"other":"{n} 个未扫描面"},
-  "{n} other opening": {"other":"{n} 个其他开口"},
-  "{n} fault left": {"other":"剩余 {n} 个缺陷"},
+  "{n} bore end": {
+    "other": "{n} 个孔端口"
+  },
+  "{n} marker hole": {
+    "other": "{n} 个标记点孔"
+  },
+  "{n} small gap": {
+    "other": "{n} 个小缺口"
+  },
+  "{n} side not scanned": {
+    "other": "{n} 个未扫描面"
+  },
+  "{n} other opening": {
+    "other": "{n} 个其他开口"
+  },
+  "{n} fault left": {
+    "other": "剩余 {n} 个缺陷"
+  },
   "A pick near a marker dot or a round hole’s rim lands on its centre": "在标记点或圆孔边缘附近点击，会落在其中心",
   "Click a flat face of the part: it goes onto XY, the part above it. Then a side face, or two points along an edge with Shift, for the X axis (Enter for none). Then click the point to be the origin.": "点击零件的一个平面：它会放到 XY 上，零件在其上方。然后点击一个侧面，或按住 Shift 沿一条棱点击两点，作为 X 轴（不需要则按 Enter）。然后点击作为原点的点。",
   "Set the axes": "设定坐标轴",
@@ -2332,7 +2392,9 @@
   "cleaning the scan": "清理扫描中",
   "(as Clean a scan does: the table or turntable it stood on, doubled layers and a point cloud’s floating specks taken away first, where it finds them. Nothing is smoothed or thinned; what was taken is listed in the report.)": "（与“清理扫描”相同：先去掉零件所放的台面或转台、重叠的双层以及点云中的漂浮碎片，仅在找到它们的地方。不做平滑或抽稀；去掉的内容列在报告中。）",
   "a marker block": "标记块",
-  "{n} marker block round the part": {"other":"零件周围的 {n} 个标记块"},
+  "{n} marker block round the part": {
+    "other": "零件周围的 {n} 个标记块"
+  },
   "keep this fit": "保留此对齐",
   "not placed for certain: its best fit, shown, is one of two nearly as good (a part that looks the same turned). Look it over: tick it to keep it, or use three points.": "无法确定位置: 显示的最佳对齐是两个几乎一样好的对齐之一(零件转过来看起来一样)。请检查: 勾选以保留,或使用三点对齐。",
   "not placed for certain: it is the far side of a sheet, sharing only its edges with the others, which do not fix how far apart the two sides lie; its best fit, shown, may lie a little off across the sheet. Look it over: tick it to keep it, or use three points.": "无法确定位置: 它是薄板的另一面,与其他扫描只共有边缘,而边缘不能确定两面之间的距离;显示的最佳对齐可能在板厚方向上略有偏差。请检查: 勾选以保留,或使用三点对齐。",
@@ -2600,11 +2662,21 @@
   "The frames along the scanner’s path, picked in 3D or by their numbers, left out of the next fusion or put back, on top of what the check proposes": "沿扫描仪路径的帧，可在 3D 中或按编号选中，在下一次融合中排除或恢复，作为检查建议之外的补充",
   "The frames of {name}": "{name} 的帧",
   "Through the scan in time": "按时间浏览扫描",
-  "{n} frame left out by hand.": {"other":"已手动排除 {n} 帧。"},
-  "{n} frame left out by hand: {list}.": {"other":"已手动排除 {n} 帧：{list}。"},
-  "{n} frame picked, from {first} to {last}.": {"other":"已选中 {n} 帧，从 {first} 到 {last}。"},
-  "{n} frame the check leaves out put back by hand.": {"other":"检查排除的 {n} 帧已手动恢复。"},
-  "{n} frame the check leaves out put back: {list}.": {"other":"检查排除的 {n} 帧已恢复：{list}。"},
+  "{n} frame left out by hand.": {
+    "other": "已手动排除 {n} 帧。"
+  },
+  "{n} frame left out by hand: {list}.": {
+    "other": "已手动排除 {n} 帧：{list}。"
+  },
+  "{n} frame picked, from {first} to {last}.": {
+    "other": "已选中 {n} 帧，从 {first} 到 {last}。"
+  },
+  "{n} frame the check leaves out put back by hand.": {
+    "other": "检查排除的 {n} 帧已手动恢复。"
+  },
+  "{n} frame the check leaves out put back: {list}.": {
+    "other": "检查排除的 {n} 帧已恢复：{list}。"
+  },
   "From its P3 file": "来自其 P3 文件",
   "Set the plane where the scan’s P3 marker file puts it": "将平面放在扫描的 P3 标记点文件所给的位置",
   "The plane from {file} ({n} of {m}: a click again for the next). Flip turns which side is kept; Delete what it hides cuts the other side away.": "来自 {file} 的平面（第 {n} 个，共 {m} 个：再点一次切换到下一个）。“翻转”切换保留的一侧；“删除被它隐藏的部分”切掉另一侧。",
@@ -2711,7 +2783,6 @@
   "More details": "更多详情",
   "Not used": "未使用",
   "Pick a scan, or drop it anywhere in this window": "选择扫描，或将其拖放到此窗口的任意位置",
-  "Start scans as they are dropped, with these answers": "拖放扫描后立即按这些设置开始",
   "Take {name} out": "移除 {name}",
   "The sample: a machined plate made up for the purpose, built as any scan is: a few minutes, and a few cents with a cloud AI model.": "示例：一块为此专门构造的机加工板，按任何扫描的方式构建：几分钟，使用云端 AI 模型需几美分。",
   "Build the part": {
@@ -2730,5 +2801,66 @@
   "Good match, Close match, Needs a look": "匹配良好、接近、需检查",
   "Close match: {pct} % of the scan within ±{T} mm. The coloured areas show where it differs.": "接近：扫描的 {pct} % 在 ±{T} mm 以内。彩色区域显示差异所在。",
   "Close match: {pct} % of the scan within ±{T} mm. Still open: {open}.": "接近：扫描的 {pct} % 在 ±{T} mm 以内。仍未解决：{open}。",
-  "Needs a look: {pct} % of the scan within ±{T} mm. Still open: {open}.": "需要检查：扫描的 {pct} % 在 ±{T} mm 以内。仍未解决：{open}。"
+  "Needs a look: {pct} % of the scan within ±{T} mm. Still open: {open}.": "需要检查：扫描的 {pct} % 在 ±{T} mm 以内。仍未解决：{open}。",
+  "Hex socket {s} across flats, along {dir}": "六角孔，对边 {s}，沿 {dir}",
+  "Hex boss {s} across flats, along {dir}": "六角凸台，对边 {s}，沿 {dir}",
+  "Engine graphics": "引擎图形",
+  "Auto: the graphics card, software where it fails": "自动：使用显卡，失败时使用软件",
+  "Graphics card": "显卡",
+  "Software (slower; for a graphics driver that draws wrongly)": "软件（较慢；适用于绘制错误的显卡驱动）",
+  "The app draws on the processor or the card as it starts: this takes effect when it is started again.": "应用在启动时决定用处理器还是显卡绘制：更改在下次启动后生效。",
+  "graphics lost": "图形丢失次数",
+  "(a scan dropped on the window is shown as its file has it and waits: set what it is for, its units, a box to keep and what to leave out, then start it. The inbox, the command line and your own AI agent’s scans always start at once.)": "（拖到窗口上的扫描会按其文件中的原样显示并等待：设定用途、单位、要保留的方框和要去掉的部分，然后开始。收件箱、命令行和您自己的 AI 智能体的扫描总是立即开始。）",
+  "A STEP has no points to show before it is opened: it is shown once it runs.": "STEP 在打开前没有可显示的点：运行后才会显示。",
+  "Before it runs": "运行前",
+  "Build this part": "构建此零件",
+  "Check it against the part": "与零件比对",
+  "Clean this scan": "清理此扫描",
+  "Drawn with fewer points than it has: the run uses them all.": "绘制的点比实际少：运行时会使用全部点。",
+  "Drawn with fewer triangles than it has: the run uses them all.": "绘制的三角形比实际少：运行时会使用全部三角形。",
+  "Keep for the run": "保存供运行使用",
+  "Kept: the run scales the scan to it. Add another length for a better average.": "已保存：运行时会按此缩放扫描。再添加一个长度可得到更好的平均值。",
+  "Kept: the run uses it.": "已保存：运行时会使用它。",
+  "Look it over, then start": "查看后开始",
+  "No scan among this part’s files.": "此零件的文件中没有扫描。",
+  "Nothing is set to keep.": "没有可保存的设置。",
+  "Over the view: Measure it, Prepare it (a box to keep, a brush for what is not the part, smoothing), and Hints for what the scan cannot say. All of it goes with the run.": "视图上方：“测量”、“准备”（要保留的方框、去掉非零件部分的画笔、平滑），以及用于标出扫描无法说明内容的“提示”。这些都会随运行一并使用。",
+  "Over the view: Measure it, Prepare it (a box to keep, smoothing), and Hints for what the scan cannot say. All of it goes with the run.": "视图上方：“测量”、“准备”（要保留的方框、平滑），以及用于标出扫描无法说明内容的“提示”。这些都会随运行一并使用。",
+  "Read in {unit}, as chosen.": "按所选，以{unit}读取。",
+  "Read in {unit}, as the file says.": "按文件所示，以{unit}读取。",
+  "Read in {unit}: the file does not say.": "以{unit}读取：文件未说明单位。",
+  "Read it as inches": "按英寸读取",
+  "Settings for this run": "本次运行的设置",
+  "Show each scan before it runs": "运行前显示每个扫描",
+  "Start all {n} waiting": "开始全部 {n} 个等待中的扫描",
+  "Start, and stop at the axes check": "开始，并在坐标轴检查处停下",
+  "Stop after aligning, so I can check the axes before anything is modelled": "对齐后停下，让我在建模前检查坐标轴",
+  "The 3D view could not start here ({error}). The scan can still be started.": "3D 视图无法在此启动（{error}）。扫描仍可以开始。",
+  "The box is in the scan’s own axes, and is cut before the scan is aligned. Starting the run keeps all of this too.": "方框位于扫描自身的坐标轴中，并在扫描对齐之前裁切。开始运行时也会保存这一切。",
+  "The box to keep has a side left empty: fill it in, or untick the box.": "要保留的方框有一边未填：请填写，或取消勾选方框。",
+  "The pieces are shown as their files have them. They are placed on each other when the part runs: the box, the brush and the hints come after that.": "各分块按其文件中的原样显示。零件运行时会把它们相互对位：方框、画笔和提示在那之后才可用。",
+  "The scan as its file has it, before anything is done to it. Turn it round: is it the right one, and all of it the part?": "扫描按其文件中的原样显示，尚未做任何处理。转动查看：是不是要的那个？是否全都是零件？",
+  "The scan’s points as its file has them, before anything is done to them. Turn them round: is it the right scan, and all of it the part?": "扫描点按其文件中的原样显示，尚未做任何处理。转动查看：是不是要的那个扫描？是否全都是零件？",
+  "This file could not be read to show it. It can still be started: the engine may read it.": "无法读取此文件以显示。仍可以开始：引擎也许能读取它。",
+  "This scan is cleaned into millimetres first: the box, the brush and the hints come once it has run.": "此扫描会先清理并换算为毫米：方框、画笔和提示在运行之后才可用。",
+  "This scan is too large to show before it runs. It can still be started.": "此扫描太大，无法在运行前显示。仍可以开始。",
+  "This scan lies far from its file’s origin: it is shown from its corner. The box, the brush and the hints come once it has run.": "此扫描离其文件的原点很远：以它的角点为基准显示。方框、画笔和提示在运行之后才可用。",
+  "Turn it round to check it is the right scan. Its cleanup has its own tools, once it has started.": "转动查看，确认这是要的扫描。开始后，其清理有专用的工具。",
+  "Your turn: look the scan over, then start.": "轮到你了：查看扫描，然后开始。",
+  "centimetres": "厘米",
+  "checked against {file}": "与 {file} 比对",
+  "inches": "英寸",
+  "metres": "米",
+  "millimetres": "毫米",
+  "{n} file": {
+    "other": "{n} 个文件"
+  },
+  "{n} scans are in: look each over and start it, or start them all from the first.": "已加入 {n} 个扫描：逐个查看并开始，或从第一个一次全部开始。",
+  "Or drag a dot on the box in the view to move that side.": "或在视图中拖动方框上的圆点来移动该侧面。",
+  "Skip this window when a scan is dropped, and use these answers": "拖放扫描时跳过此窗口，并使用这些设置",
+  "(off: it starts as soon as it is in, as the inbox’s always do)": "（关闭：载入后立即开始，与收件箱中的扫描一样）",
+  "From now on a scan starts as soon as it is in. Turn it back on in Settings, Pipeline.": "今后扫描载入后会立即开始。可在“设置”的“处理流程”中重新开启。",
+  "Next: look at the scan": {
+    "other": "下一步：查看 {n} 个扫描"
+  }
 }

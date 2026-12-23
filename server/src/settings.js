@@ -77,10 +77,17 @@ export const DEFAULTS = {
     /** What the parts are for (ROADMAP C1), asked by the drop and remembered: cad (a STEP and the scripts to edit it), print (a 3MF first),
      *  inspect (checked against the CAD part dropped with the scan, inspect.js), sheet (the outline to cut, sections.js cutterDxf). */
     purpose: 'cad',
+    /** A scan dropped on the window is shown as its file has it, and waits for the person to start it (look.js): what it is for, its
+     *  units, a box to keep and what to leave out set first. Off: it runs as soon as it is in. The inbox, the command line and an
+     *  agent's scans always run at once. */
+    lookFirst: true,
   },
   engine: {
     showWindow: false,
     browserPath: '',
+    /** What the engine's page draws with (GPU.md GP5, browser.js graphicsChoice): auto (the card, software where it
+     *  fails), card (never moved to software by the app) or software. The desktop app takes a change at its next start. */
+    graphics: 'auto',
     consent: false, // the person accepted that the agent's reads go to the chosen model
     token: '',
   },
@@ -185,6 +192,7 @@ const CHOICES = {
   'ui.onClose': ['ask', 'tray', 'quit'],
   'pipeline.purpose': ['cad', 'print', 'inspect', 'sheet', 'clean'],
   'pipeline.stepSchema': ['AP214', 'AP242'],
+  'engine.graphics': ['auto', 'card', 'software'],
   'updates.channel': ['stable', 'beta'],
   // A scan waited for with "Scan with …" (capture/bridge.js, CAPTURE.md Y12): shown, or taken straight in.
   ...scannerChoices(),

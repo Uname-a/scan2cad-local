@@ -72,6 +72,8 @@ export function renderJobs() {
         ? `${stageWord(j.stage)}${j.usage && level() === 'engineer' ? ` · ${tn(j.usage.turns, '{n} turn', '{n} turns')}` : ''}`
         : j.status === 'waiting'
           ? t('Check the axes, then build')
+          : j.status === 'draft' && j.look
+          ? t('Look it over, then start')
           : j.result?.clean
             ? tn(j.result.clean.kept, '{n} point now', '{n} points now', { n: j.result.clean.kept.toLocaleString() })
             : j.result

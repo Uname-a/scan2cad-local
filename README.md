@@ -103,6 +103,16 @@ run: choose **More info → Run anyway**. On Linux, the AppImage may need
    pictures of the part, file names) goes to that model's provider, unless
    the model runs on this computer.
 
+**Look first:** a scan dropped on the window is shown before anything runs:
+the 3D view has it as its file does, with its size and the units it is read
+in. Say what it is for, set its units or a tolerance, and use the tools over
+the view — **Measure**, **Prepare** (a box to keep, dragged by its sides; a
+brush for what is not the part; smoothing) and **Hints** — then press
+**Build this part**. All of
+it goes with the run. Several scans dropped together wait in the list, and
+**Start all** runs them. To have dropped scans start at once instead, turn
+off "Show each scan before it runs" in Settings → Pipeline.
+
 **Standard sizes:** the report lists every hole and peg with its diameter as
 built and as the scan has it, beside the nearest standard size (ISO and ANSI
 clearance holes and tap drills, socket-head counterbores, bearing seats and
@@ -499,15 +509,19 @@ token, so it never clashes with a Banana Scan MCP server you run for another
 tool on 7317.
 
 **GPU switches.** The desktop shell starts Chromium with
-`enable-unsafe-swiftshader` and `ignore-gpu-blocklist` (`desktop/main.cjs`).
-They are the price of WebGL for the engine page everywhere: the second uses a
-GPU whose driver Chromium has blocklisted, the first falls back to SwiftShader,
-WebGL drawn on the CPU, where there is no usable GPU at all (a virtual machine,
-a remote desktop, an old driver). Chromium's switches are per process, so they
-apply to every window of the app, not just the engine's. What they cost: a
-blocklisted driver can draw wrongly, hang, or crash the GPU process;
-SwiftShader is slow, so a big scan turns and fits slowly; and both widen what a hostile page could reach through WebGL,
-which is why Chromium keeps them off. The app's windows only ever load the
+`enable-unsafe-swiftshader` (`desktop/main.cjs`). It is the price of WebGL for
+the engine page everywhere: it falls back to SwiftShader, WebGL drawn on the
+CPU, where there is no usable GPU at all (a virtual machine, a remote desktop,
+a driver Chromium refuses). Chromium's switches are per process, so it applies
+to every window of the app, not just the engine's. What it costs: SwiftShader
+is slow, so a big scan turns and fits slowly; and it widens what a hostile page
+could reach through WebGL, which is why Chromium keeps it off. Until 14
+December 2026 the shell also passed `ignore-gpu-blocklist`, which used a GPU
+whose driver Chromium has blocklisted; it was dropped (GPU.md, GP24), since a
+blocklisted driver can draw wrongly, hang, or crash the GPU process, and the
+page now falls back to SwiftShader by itself and says so. Where the browser
+refused a card the system has, the "Engine graphics:" line names it and its
+driver and says that updating the driver may let it draw there. The app's windows only ever load the
 service's and the engine's own pages on 127.0.0.1 (links elsewhere open in
 your browser), so the content WebGL sees is the app's and your scans.
 
@@ -518,9 +532,21 @@ the engine's searches (GPU.md, GP3). Until 14 December 2026 it was also
 started with `use-angle=swiftshader`, which drew everything in software.
 Set `SCANLOCAL_ENGINE_GRAPHICS=software` to have it so again (a test that
 compares pictures, a driver that draws wrongly); a page that does not come
-up on the card is started once more in software by itself. Either way the
+up on the card is started once more in software by itself, and so is one
+that lost its graphics context twice, before the next run. Either way the
 service's log says what the engine draws with, in a line that starts
 "Engine graphics:".
+
+Settings › Engine › Engine graphics chooses it by hand (GPU.md, GP5):
+**Auto** (the default, as above), **Graphics card** (never moved to software
+by the app: a page that does not come up there fails, as before 14 December)
+or **Software**. In the desktop app, Software turns off the graphics card for
+the whole app as it starts (Chromium draws every window in one process), so
+a change there is taken at the app's next start; the app cannot move its
+engine window to software by itself, and its log says to choose Software
+when the page has lost its graphics twice. The line that says what the
+engine draws with, and how many times it lost its graphics, is under the
+setting and in the diagnostics bundle.
 
 Security problems: see [SECURITY.md](SECURITY.md).
 

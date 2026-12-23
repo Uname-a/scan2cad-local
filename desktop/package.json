@@ -1,7 +1,7 @@
 {
   "name": "scan2cad-local",
   "productName": "Scan2CAD Local",
-  "version": "0.11.7",
+  "version": "0.12.0",
   "description": "Drag a 3D scan in, get a STEP part out — locally, driven by Banana Scan and your choice of AI model.",
   "author": "Uname-a",
   "license": "UNLICENSED",
@@ -16,10 +16,12 @@
     "dist:linux": "electron-builder --linux"
   },
   "devDependencies": {
-    "electron": "45.4.1",
+    "electron": "45.7.0",
     "electron-builder": "26.18.0"
   },
   "overrides": {
-    "minimatch@>=7.0.0 <11.0.1": "11.0.8"
+    "minimatch@>=7.0.0 <11.0.10": "11.0.13",
+    "glob@<14.0.6": "14.0.9",
+    "tar@<8.0.2": "8.1.8"
   }
 }

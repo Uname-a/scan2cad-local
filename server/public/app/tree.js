@@ -183,7 +183,8 @@ function renderTree(job, data) {
 export function treeEdits() {
   const numbers = [...document.querySelectorAll('#d-tree input[data-type]')]
     // A sketch changed in the editor has its dimensions there.
-    .filter((i) => i.value.trim() !== i.dataset.orig && !(i.dataset.type === 'dimension' && sketchEdits.has(Number(i.dataset.sketch))))
+    // A field emptied is no number to build with (Number('') is 0): it is not a change until something is typed in it.
+    .filter((i) => i.value.trim() !== '' && i.value.trim() !== i.dataset.orig && !(i.dataset.type === 'dimension' && sketchEdits.has(Number(i.dataset.sketch))))
     .map((i) => {
       const id = Number(i.dataset.id)
       if (i.dataset.type === 'parameter') return { type: 'parameter', id, expression: i.value.trim() }
@@ -194,7 +195,7 @@ export function treeEdits() {
 }
 
 export function trackChanges() {
-  for (const i of document.querySelectorAll('#d-tree input[data-type]')) i.classList.toggle('changed', i.value.trim() !== i.dataset.orig)
+  for (const i of document.querySelectorAll('#d-tree input[data-type]')) i.classList.toggle('changed', i.value.trim() !== '' && i.value.trim() !== i.dataset.orig)
   const n = treeEdits().length
   const busy = tree?.busy
   showFaceEdits()
@@ -255,7 +256,17 @@ export async function showTree(job) {
     return
   }
   const key = `${job.id}/${job.finished}`
-  if (tree?.key === key) return
+  if (tree?.key === key) {
+    // The same part as it was, and no longer under way: a change sent was cancelled before it started (the part is
+    // put back as it stood, jobs.cancel), so nothing is being rebuilt.
+    if (tree.busy) {
+      tree.busy = false
+      tree.asking = false
+      tree.trying = false
+      trackChanges()
+    }
+    return
+  }
   // Another part, or this one as changed: what was drawn on the last is made, or let go. A change refused keeps it, to be put right.
   if (tree?.jobId !== job.id || !job.error) {
     sketchEdits.clear()
@@ -348,6 +359,8 @@ export async function sendTree(body, errorBox = '#t-error') {
   $(errorBox).hidden = true
   try {
     await api(`/api/jobs/${jobId}/model`, { method: 'POST', body: JSON.stringify(body) })
+    // Another part picked while it was sent: its tree is not the one being rebuilt.
+    if (tree?.jobId !== jobId) return
     tree.busy = true
     tree.trying = body.preview === true
     // The change takes the engine: the live view ends with it, and comes back with the part as changed.

@@ -46,10 +46,13 @@ export function showHints(job) {
   $('#h-list').hidden = !can || !list.length
   $('#h-list').innerHTML = list.map((h) => `<li class="k-${esc(h.kind)}">${esc(hintWords(h))}<button type="button" class="ghost" data-hint="${esc(h.id)}" aria-label="${esc(t('Remove this hint'))}">×</button></li>`).join('')
   const waiting = job.status === 'waiting'
-  $('#h-run').hidden = waiting || !job.hintsChanged
+  // A scan looked at before it runs (app/look.js): its own button starts it, the hints with it.
+  $('#h-run').hidden = waiting || !job.hintsChanged || Boolean(job.look)
   $('#h-note').textContent = waiting
     ? t('Mark what the scan cannot say, then model: the hints go with it.')
-    : job.hintsChanged
+    : job.look
+      ? t('Mark what the scan cannot say: the next run uses it.')
+      : job.hintsChanged
       ? t('Changed since this part was built: run again to use them.')
       : list.length
         ? t('Used by the last run.')

@@ -24,11 +24,12 @@ export function syncBench() {
     // Moved, a field being typed in loses the keyboard: given back.
     const at = document.activeElement
     if (on) {
-      $('#d-dock').prepend($('#d-steps'), $('#v-panels'))
+      $('#d-dock').prepend($('#d-steps'), $('#d-look'), $('#v-panels'))
       $('#d-viewer').style.height = ''
       pane.scrollTop = 0
     } else {
       $('#d-clean').before($('#d-steps'))
+      $('#d-upload').before($('#d-look'))
       $('#d-viewer-wrap .viewer-box').before($('#v-panels'))
     }
     if (at && at !== document.activeElement && at.isConnected) at.focus({ preventScroll: true })

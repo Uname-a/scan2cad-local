@@ -2,7 +2,7 @@
 # Scan2CAD Local: the window's layout, hand tools for cleanup, and Studio — the plan
 
 Written 23 December 2026, on `dev` at `15155ae` (0.12.0). Ids `W1` to `W40`;
-`W41` to `W66` were added the same day by a review of every open plan
+`W41` to `W67` were added the same day by a review of every open plan
 ([phase 5](#phase-5--after-the-first-build-a-review-of-every-open-plan-23-december)).
 
 **What was asked.** Go through the window and find a better layout of its
@@ -622,6 +622,46 @@ it on the bench. Nothing is taken out.
   search counts tools opened from the ribbon too. All in the keys' list and
   the tooltips.
 
+*Sketching.*
+
+- **W67 · E, Studio · M · P1 · The scan shown under the sketch.** Asked
+  for by the user on 23 December: "for when a person wants to edit a slice
+  of the part as a sketch have an option for the original mesh is shown so
+  that the person can align or reference the pointcloud/mesh when editing
+  the sketch." The sketch editor, in the main window and in Studio, draws
+  the sketch on a sheet that nothing shows through. Of the scan it has one
+  line: the cut at "Cut at … mm", coloured by how near the sketch lies. A
+  bore a few millimetres under the sheet, an edge beside it, the shape the
+  slice belongs to: none is seen.
+  - **Show: the cut, or the scan.** Beside "Cut at" in the editor's bar.
+    "The scan" draws the scan itself under the sketch, seen square to the
+    sheet: its triangles shaded where it is a mesh, its points where it is
+    a cloud. It moves and zooms with the sheet, so a millimetre of the scan
+    is a millimetre of the sketch. The cut's line stays on top of it.
+  - **How much of it.** All of it, or only what lies within so many
+    millimetres of the sheet, so that the far side of the part does not sit
+    under the sketch; what is nearer the sheet is drawn stronger. A slider
+    for how strongly it shows at all.
+  - **Turned to look.** With the scan shown, the middle button (by the mouse
+    style chosen) tilts the sheet and the scan together, to see where the
+    slice sits in the part; F lays it square again. In Studio the sheet goes
+    see-through over Studio's own view instead, which has the scan already.
+  - **A place taken from the scan.** A click on the scan shown, with "Take
+    a point" held, puts a construction point there on the sheet, for the
+    sketch's pieces to be joined to or measured from. "Put it where the
+    scan's cut lies" stays as it is for a piece.
+  - The choice is kept as a setting. Off, the editor is as it is today.
+  - What is drawn is the scan the part is measured against, in the part's
+    axes: both windows have it already (the points the 3D view shows,
+    Studio's `shape/…/scan`), so no new reading of the file is needed for
+    points; the shaded mesh needs the prepared scan's triangles sent.
+
+  *Done when:* on the fulcrum, a bore that lies under the sheet and is not
+  in the cut is seen, a circle drawn over it by eye and then given its
+  size reads the bore's diameter within the tolerance; the scan and the
+  sketch stay together to a pixel through a pan and a zoom; a drag of a
+  piece keeps its frames with 250,000 points shown.
+
 *Reach.*
 
 - **W64 · both · M · P3 · Touch and pen** (was 3). What the check found:
@@ -637,8 +677,9 @@ it on the bench. Nothing is taken out.
   the strip and the tool's box read through by a real screen reader, which
   `PLAN.md` UX-10 left open for the main window too.
 
-**The order.** W41 and W42 first: they are faults in what is built. Then
-W45 and W44, which Simple gains most from, and W60. The P2s as wanted, the
+**The order.** W41 and W42 first: they are faults in what is built; W67
+with them, asked for by name. Then W45 and W44, which Simple gains most
+from, and W60. The P2s as wanted, the
 small ones (W46, W47, W48, W51, W53, W55, W56, W63) a day or less each.
 
 ## Other things worth doing, not in this plan
@@ -726,4 +767,4 @@ at in the running app before the next, and committed.
 | W38 | set aside at the owner's word (23 December): English only until told otherwise. A first pass of the nine other languages (635 texts each) is committed at the owner's word (451a2d4), not read through a second time; the 32 texts added since are in none of them, and `server/test/i18n.test.js` fails for those languages meanwhile. What the translators found unclear in the English was put right (4008d2e, 3f9f260 and the ribbon's names), and the English catalogue is current (efda6ef, 3332 texts). |
 | W39 | done 23 December (df4c89d): the page's tests reach Studio and the cleanup page's selecting; they found no fault in Studio's page. |
 | W40 | done 23 December (a5e803f): two new topics in the guide, the changelog, README, FEATURES, the architecture notes. What's new shows the new entries once the version is raised. Brought up to date with W27 and W28 (3c7e496), Studio's Keys box with the editor's keys. |
-| W41 to W66 | to do: added 23 December by the review of every open plan (phase 5), none begun. P1: W41, W42, W44, W45, W60. Each was checked against the code at `3f9f260` as not there; none was tried in the running app. |
+| W41 to W67 | to do: added 23 December by the review of every open plan (phase 5), none begun; W67, the scan shown under the sketch, asked for by the user the same day. P1: W41, W42, W44, W45, W60, W67. Each was checked against the code at `3f9f260` as not there; none was tried in the running app. |

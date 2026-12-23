@@ -527,7 +527,7 @@ against the program itself before relying on it.
    built):** B8 a scan added to a part already built, then B7 inspection by
    datums and limits, D8 a drawing of the part, A9 several parts from one
    scan, D9 a copy anyone can open. The window's own items are `STUDIO.md`
-   phase 5 (W41 to W66), the cleanup's `CLEANUP.md` phase 8 (K80 to K94).
+   phase 5 (W41 to W67), the cleanup's `CLEANUP.md` phase 8 (K80 to K94).
 
 ## Decisions (22 November 2026)
 

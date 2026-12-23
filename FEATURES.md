@@ -500,13 +500,14 @@ Done since the review:
 **Added by a review of every open plan (23 December), none built.** Each is
 an item in the plan that owns it, checked against the code as not there:
 
-- The window: `STUDIO.md` phase 5 (W41 to W66).
+- The window: `STUDIO.md` phase 5 (W41 to W67).
 - The cleanup: `CLEANUP.md` phase 8 (K80 to K94).
 - New functions: `ROADMAP.md` A9, B7, B8, D8 and D9.
 - The page's own views on the graphics card: `GPU.md` GP26 and GP27.
 - The engine's mesh tools on the cleanup page: `SCANRULER-0.15.md` SR14.
 
-First among them: every tool of Studio's ribbon seen to work (W41),
+First among them: the scan shown under a sketch while it is edited (W67,
+asked for by name), every tool of Studio's ribbon seen to work (W41),
 selecting on a mesh of millions of triangles (W42), the worst places one
 click each (W45), what to do next in one line (W44), a scan added to a part
 already built (B8), one press from a capture to the STEP (K80), the unsure

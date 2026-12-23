@@ -8,22 +8,19 @@ make a run faster, in the order worth doing. Ids `GP1` to `GP25`.
 draws and searches on the card, says so, and moves to software by itself;
 every reading of the three bench parts agrees with the processor's to
 2e-6 mm (GP6), once a fault in the engine's search on long thin faces was
-mended. **That mend is in Banana Scan's dev (`5ab8a13`, pull request 88,
-merged 23 December as `9b59987`), not pinned here yet:** until `engine.json` moves to
-it, a scan of 100 000 vertices and more on a part of bent sheet can read up
-to some hundredths of a millimetre off at a few points. A cleanup's
-neighbour searches run on the card too (GP15). The same branch has the
-deviation map's facing search on the card (GP10, `564e431`): the plate's map
-on the reference in 1.2 s for 25.2, its whole run in 40 s for 62.
+mended. A cleanup's neighbour searches run on the card too (GP15), and so
+does the deviation map's facing search (GP10): the plate's map on the
+reference in 1.2 s for 25.2, its whole run in 34 to 40 s for 62.
 
-The branch has Banana Scan's dev of 23 December merged in (`53f6c10`,
-three-mesh-bvh 0.10.1 with it: the card's answers there are the same) and is
-merged. One line came after the merge and is not in dev: `dfbc44d` on the
-same branch, a comment without which dev's units check fails.
+`engine.json` pins Banana Scan `ff3cf8c` (23 December, its 0.15.10), which
+holds that mend (`5ab8a13`) and the facing search (`564e431`; its pull
+requests 88 and 89). Benched before the pin moved, against the engine before
+(`f0d6735` with the mend and the facing search) and against software: the
+three parts' results, STEP data and STL files are the same, every reading
+within 1.3e-6 mm of software's, and the Revo cleanup job's mesh has the same
+figures. **Not in an installed app before the next release.**
 
-Next, on this computer: that line merged and dev pinned, the bench run again
-first, since the pin then takes in all of dev since `f0d6735`; then scans
-placed on one another (GP16). On others: AMD
+Next, on this computer: scans placed on one another (GP16). On others: AMD
 and Intel (GP7) on the Steam Deck and the Iris Xe laptop. The test scans
 (`testdata/`) are on the computer with the RTX 5070 Ti: the bench runs there.
 
@@ -464,7 +461,7 @@ Small, in the app only, and it turns on what the engine already has.
 In Banana Scan, each by the shader's tree walk that `gpuNearest.ts` has.
 Only where GP1 shows the time.
 
-- [ ] **GP10 · P2 · Both ways of the deviation.** What is inside the
+- [x] **GP10 · P2 · Both ways of the deviation.** What is inside the
   deviation map's one call is not known yet: it meshes the bodies to a
   0.01 mm chord, then reads the scan against them and them against the scan.
   The plate's scan has 68 000 vertices, under the search's floor, and its
@@ -514,8 +511,8 @@ Only where GP1 shows the time.
   face within it. The cap's is 6.8 of 9.9 s, the bracket's 0.7. In software
   the same map takes 48.5 s, the page's drawing beside it.
 
-  *The facing search, 23 December, in Banana Scan `564e431` (in dev,
-  not pinned):* **run**, the reading above
+  *The facing search, 23 December, in Banana Scan `564e431` (pinned the
+  same day, `ff3cf8c`):* **run**, the reading above
   holds. Profiled outside the app, 14.4 of the plate map's 15.5 s were
   `closestFacing`, 80 378 searches of which 45 350 found nothing and so
   opened every scan face in reach. The card now makes that search, the facing
@@ -544,8 +541,7 @@ Only where GP1 shows the time.
   work held the computer at 37 to 41 %, and back to back it took 164 s on the
   engine before and 135 s on the one after, the difference in kernel calls
   this does not touch. If the second search cannot run on the card the
-  processor makes it and the log says why. Left to tick this: the
-  pin, and AMD and Intel (GP7).
+  processor makes it and the log says why. AMD and Intel are GP7's.
 - [x] **GP11 · P2 · The alignment's closest-point passes.** Each ICP pass
   pairs every sample with the reference, the bulk of the pass, on helper
   workers today (`icpPool.ts`), and not at all past 1.5 million reference

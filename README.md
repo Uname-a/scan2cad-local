@@ -566,13 +566,14 @@ build is started once and runs the sample part through its own command line
 before it is kept (`scripts/smoke-app.mjs`, which also runs locally:
 `node scripts/smoke-app.mjs --app dist-desktop/win-unpacked`). The run ends
 with a draft release: the installers, `SHA256SUMS.txt`, the SBOMs and the
-update manifest, the version's changelog section as its notes. Read it and
-publish it.
+update manifest, the version's changelog section as its notes. Read it, sign
+the manifest and publish it.
 
-**Updates in the app** come from a signed manifest that the workflow builds
-from the installers, on `main`. The app checks each update before it
-installs one. Setting it up, publishing a release, and replacing a leaked
-key are in [docs/updates.md](docs/updates.md).
+**Updates in the app** come from this repository's latest GitHub release. Its
+`latest.json`, signed on your own computer, names the installers, and the app
+checks both before it installs anything. A release published without that
+file stops updates until it is added. Publishing a release and replacing a
+leaked key are in [docs/updates.md](docs/updates.md).
 
 **Moving to a newer Banana Scan** is deliberate: set `commit` in
 `engine.json`, run the setup script (it checks that commit out and rebuilds),

@@ -80,6 +80,23 @@ test('the feed: https, or http on this computer alone; Settings first, else the 
   assert.equal(U.feedUrl('http://b.example/l.json', ''), '')
 })
 
+test('the built-in feed is the latest GitHub release, and the workflow names the installers at their own release', () => {
+  const built = JSON.parse(fs.readFileSync(new URL('../../desktop/update-keys.json', import.meta.url), 'utf8'))
+  const feed = U.feedUrl('', built.feed)
+  const m = /^(https:\/\/github\.com\/[\w.-]+\/[\w.-]+)\/releases\/latest\/download\/latest\.json$/.exec(feed)
+  assert.ok(m, feed)
+  assert.equal(U.readUpdateConfig(built).setUp, true)
+  // A download goes to the version's own release, which stays right once a newer one is the latest.
+  const p = payload()
+  p.files['win-nsis'].url = new URL(p.files['win-nsis'].name, `${m[1]}/releases/download/v${p.version}/`).href
+  p.link = `${m[1]}/releases/tag/v${p.version}`
+  assert.deepEqual(U.payloadProblems(p), [])
+  assert.equal(U.pickFile(p, 'win-nsis', feed).url, `${m[1]}/releases/download/v0.6.0/Scan2CAD-Local-Setup-0.6.0.exe`)
+  const yml = fs.readFileSync(new URL('../../.github/workflows/installers.yml', import.meta.url), 'utf8')
+  assert.ok(yml.includes('base="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/v$v/"'))
+  assert.ok(yml.includes('link="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/v$v"'))
+})
+
 test('a manifest signed by the key in use, or by the spare, is taken', () => {
   const a = U.verifyManifest(signed(), config.keys)
   assert.equal(a.ok, true)

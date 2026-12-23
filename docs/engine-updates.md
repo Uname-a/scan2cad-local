@@ -5,7 +5,8 @@ The Banana Scan engine can be updated without a new installer. An engine
 update is one file, `Banana-Scan-<commit>.s2c-engine`. You make it from the
 engine `engine.json` pins and give it to clients however you like: email, a
 download link, a USB stick. Nothing is checked or fetched on its own. There
-is no feed for engine updates (app updates, REL-1, are on hold).
+is no feed for engine updates; the app's own come from the GitHub releases
+([updates.md](updates.md)).
 
 In the app: **Settings → Updates → Banana Scan engine → Install an engine
 update…**, then pick the file.

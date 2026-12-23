@@ -135,8 +135,10 @@ jobs:
   # The update feed's manifest (AUDIT F1, docs/updates.md), from the installers just built: each one's name, size and
   # SHA-512, and this version's section of CHANGELOG.md. Signed here only if the UPDATE_SIGNING_KEY secret is set
   # (with UPDATE_KEY_PASSPHRASE); otherwise the unsigned payload is uploaded, to be signed on your own computer:
-  # node scripts/update-manifest.mjs sign. Variables: UPDATE_BASE_URL, where the installers will be downloaded from
-  # ({version} filled in), when not beside the manifest; UPDATE_LINK, the page a .deb is sent to.
+  # node scripts/update-manifest.mjs sign. The app reads the manifest from this repository's latest release
+  # (desktop/update-keys.json "feed"), and the manifest names the installers at their own release's address, so they
+  # stay right once a newer release is the latest. For another host, the variables UPDATE_BASE_URL (where the
+  # installers are downloaded from) and UPDATE_LINK (the page a .deb is sent to), {version} filled in.
   manifest:
     needs: [ref, build]
     runs-on: ubuntu-24.04
@@ -163,10 +165,11 @@ jobs:
           VERSION: ${{ needs.ref.outputs.version }}
         run: |
           v="$VERSION"
-          args=(build --dir installers --version "$v" --out installers/latest.unsigned.json)
-          if [ -n "$UPDATE_BASE_URL" ]; then args+=(--base-url "${UPDATE_BASE_URL//\{version\}/$v}"); fi
-          if [ -n "$UPDATE_LINK" ]; then args+=(--link "${UPDATE_LINK//\{version\}/$v}"); fi
-          node scripts/update-manifest.mjs "${args[@]}"
+          base="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/v$v/"
+          link="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/v$v"
+          if [ -n "$UPDATE_BASE_URL" ]; then base="${UPDATE_BASE_URL//\{version\}/$v}"; fi
+          if [ -n "$UPDATE_LINK" ]; then link="${UPDATE_LINK//\{version\}/$v}"; fi
+          node scripts/update-manifest.mjs build --dir installers --version "$v" --out installers/latest.unsigned.json --base-url "$base" --link "$link"
           # A beta goes in beside the published stable release, which is not at hand here: signed on your own computer.
           if [ -n "$UPDATE_SIGNING_KEY" ] && [[ "$v" != *-* ]]; then
             umask 077
@@ -183,7 +186,9 @@ jobs:
           retention-days: 3
   # A draft release of this version, for you to read and publish: the installers, SHA256SUMS.txt, the SBOMs and the
   # manifest, the CHANGELOG section as its notes. A draft of this version already there gets the new files; a
-  # release already published is left alone (said in the run).
+  # release already published is left alone (said in the run). The app looks for latest.json on the latest release, so
+  # a release is published only once its signed latest.json is on it (docs/updates.md), and a beta is a pre-release,
+  # which never becomes the latest.
   release:
     needs: [ref, build, manifest]
     runs-on: ubuntu-24.04
@@ -215,11 +220,22 @@ jobs:
           if state=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null); then
             if [ "$state" = "true" ]; then
               gh release upload "$tag" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+              # A latest.json signed for the installers just replaced would have every app refuse the new ones.
+              if [ ! -f latest.json ] && gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -x latest.json > /dev/null; then
+                gh release delete-asset "$tag" latest.json --yes --repo "$GITHUB_REPOSITORY"
+                echo "::warning::The draft's latest.json was signed for the installers before these: taken off. Sign the new latest.unsigned.json."
+              fi
               echo "::notice::The draft release $tag has the new files."
             else
               echo "::warning::$tag is already published: left as it is. The files are in this run's artifacts."
             fi
           else
-            gh release create "$tag" "${files[@]}" --draft --target "$GITHUB_SHA" --title "Scan2CAD Local $v" --notes-file notes.md --repo "$GITHUB_REPOSITORY"
-            echo "::notice::Draft release $tag made: read it and publish it."
+            kind=()
+            if [[ "$v" == *-* ]]; then kind=(--prerelease); fi
+            gh release create "$tag" "${files[@]}" --draft "${kind[@]}" --target "$GITHUB_SHA" --title "Scan2CAD Local $v" --notes-file notes.md --repo "$GITHUB_REPOSITORY"
+            echo "::notice::Draft release $tag made."
+          fi
+          if [ "${state:-true}" = "true" ] && [ ! -f latest.json ]; then
+            if [[ "$v" == *-* ]]; then how="docs/updates.md, Betas"; else how="docs/updates.md, Each release: without latest.json on it, no app finds an update"; fi
+            echo "::notice::Before publishing $tag, sign its latest.unsigned.json on your own computer ($how)."
           fi

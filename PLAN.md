@@ -19,7 +19,7 @@ Priorities: **P1** before a client gets the next build, **P2** soon, **P3** when
 ## The short version
 
 1. **A page from any other local port can drive the app** (SEC-1, verified). It is the one real hole found: small to close, and it should go first.
-2. **Updates are built but not switched on** (REL-1). The keys are in, the address is empty, so no client can receive a fix. Nothing else in this file reaches a client until that is done.
+2. **Updates are switched on, but no release carries them yet** (REL-1). The keys and the address are in since 23 Dec; the first signed release is still to come.
 3. **Names outside plain English letters break files** (BUG-1 verified, BUG-2 read): a download fails outright, or "Gehäuse" becomes "Geh_use" and "部品" becomes "part". The app ships in ten languages.
 4. **The window breaks at its own smallest size** (UX-1, seen), and the 3D view traps the mouse wheel (UX-2, seen).
 5. **The spend limits only work with OpenRouter, Anthropic and local models** (COST-1). With OpenAI, Gemini and the rest, only the 70 turns bound a run.
@@ -104,7 +104,7 @@ Nothing here is taken away from Engineer. These add speed and reach.
 
 ## F. Release and build
 
-- [ ] **REL-1 · P1 · read · Switch the updates on.** `desktop/update-keys.json:3`: `"feed": ""`. Both public keys are in; with no address the app checks nothing. **To do:** choose the host (decision 1 below), set `feed`, publish 0.8.0's installers with a signed `latest.json`, then prove it once: install 0.8.0, publish 0.8.1, watch Windows and the AppImage take it (`docs/updates.md`).
+- [ ] **REL-1 · P1 · read · Switch the updates on.** `desktop/update-keys.json:3`: `"feed": ""`. Both public keys are in; with no address the app checks nothing. **To do:** choose the host (decision 1 below), set `feed`, publish 0.8.0's installers with a signed `latest.json`, then prove it once: install 0.8.0, publish 0.8.1, watch Windows and the AppImage take it (`docs/updates.md`). **23 Dec:** the repository is public, and `feed` is its latest release's `latest.json`; the workflow names the installers at their own release's address. **Left:** the first release with a signed `latest.json`, and one real update from it to the next, on Windows and the AppImage.
 - [x] **REL-2 · P1 · to check · 0.8.0 has no tag.** The tags stop at `v0.7.0`. Tag it and make its release when it is built. **Done 18 Nov:** by the release session meanwhile: `v0.8.0` and `v0.8.1` are tagged and released.
 - [x] **REL-3 · P2 · read · Installers can be built from any commit.** `.github/workflows/installers.yml` runs by hand on any ref. **Fix:** build from a `v*` tag on `main` only; publish SHA-256 sums beside the installers; add a build attestation and an SBOM (AUDIT L11's last line; neither needs the code-signing certificate). **Done 18 Nov:** the workflow first checks the ref: `main`, or a `v<version>` tag that is on `main` and names the version in `desktop/package.json` (which must match `server/package.json`); anything else fails before a build. It writes CycloneDX SBOMs from the lockfiles (the service, the engine's agent server, the shell with Electron) and ends with a draft release holding the installers, `SHA256SUMS.txt`, the SBOMs and the update manifest, the CHANGELOG section as notes (a published release of that version is left alone). Not done: a build attestation (GitHub offers it for private repositories on Enterprise only). Not yet run on GitHub.
 - [x] **REL-4 · P2 · read · No installer is ever started in CI.** The workflow builds and uploads. A file missing from the package (as `node_modules` once was) is found by a client. **Fix:** after the build, start the unpacked app with `--hidden` and scratch folders, wait for `control.json`, run the sample part through the built-in route with `scan2cad`, check a STEP came out, quit. **Done 18 Nov:** `scripts/smoke-app.mjs` starts the unpacked build through its own command line (`scan2cad.cmd`, `scan2cad`) in folders and ports of its own, runs the sample plate through the built-in route, checks a STEP and an STL came out and that the app closed; on failure it prints the app's and the job's logs, and CI keeps its folders. In the workflow after each build (Linux under `xvfb-run`). Run locally on a fresh 0.8.1 Windows build, beside the installed app: passed in 81 s.
@@ -128,7 +128,7 @@ Work on `dev`, stage only the files of each step, and run only the tests a step 
 4. SEC-5 (needs the address: decision 2).
 - **Done when:** the cross-port request is refused, a part named in Japanese and one in German download under their own names, and a changed address asks for the key again.
 
-### Phase 2 · Make a release that can reach clients (2 to 3 days, some of it waiting on you) — done 18 Nov but for REL-1, which waits on decision 1 (where updates come from)
+### Phase 2 · Make a release that can reach clients (2 to 3 days, some of it waiting on you) — done 18 Nov but for REL-1, which waits on the first signed release
 1. REL-1: the host, the feed's address, a signed manifest, one real update from 0.8.0 to the next.
 2. REL-3 and REL-4 in the installers workflow.
 3. REL-2, and BUG-3 (the uninstaller) so the first public installer already cleans up.
@@ -172,7 +172,7 @@ Not planned here; listed so the picture is whole.
 
 ## Decisions for you
 
-1. **Where the updates come from** (REL-1): a host of your own, or the private repository's releases behind a small proxy. Nothing ships to clients without it.
+1. **Where the updates come from** (REL-1): decided 23 Dec, this repository's own releases, now that it is public.
 2. **The security contact** (SEC-5): the address clients write to.
 3. **The inbox by default** (COST-3, UX-8): on, as now, with the questions this plan adds; or off until the person switches it on. Off is the safer default for a paid model.
 4. **The least window size** (UX-1): keep 760 px and build the one-row side, or raise it to about 900 px. Raising it is an hour; the one-row side is a day.

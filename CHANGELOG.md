@@ -7,6 +7,15 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **The app updates itself from its GitHub releases.** The update check had
+  no address built in, so it checked nothing. It now asks the latest release
+  of github.com/Uname-a/scan2cad-local when the app starts and once a day,
+  downloads a newer version in the background, checks it against the maker's
+  signature, and installs it when you restart or quit. Settings → Updates
+  turns it off. Versions 0.6.0 to 0.12.0 take updates too once
+  `https://github.com/Uname-a/scan2cad-local/releases/latest/download/latest.json`
+  is put in Settings → Updates → Update address.
+
 - **The app is open source now: GNU AGPL-3.0-only, with commercial
   licences.** Scan2CAD Local's own code was proprietary. It is now free
   software under the AGPL, the licence its engine has, and the same code is

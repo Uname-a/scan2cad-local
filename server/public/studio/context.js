@@ -144,19 +144,25 @@ const nameOf = (p) => {
   return list.find((x) => x.id === p.id)?.name ?? ''
 }
 
-function draw() {
-  const el = $('#st-context')
-  const had = el.contains(document.activeElement) ? document.activeElement.textContent : null
+/** What is picked and what it offers: { name, buttons: [{ label, icon, title?, run }] }, or null. */
+export function offered() {
   const p = pickedNow()
-  el.replaceChildren()
   // While a tool is open its own Pick buttons do the picking.
-  if (!p || openNow() || session.ended || !session.state) return
+  if (!p || openNow() || session.ended || !session.state) return null
   const more = COMMANDS.filter((c) => c.needs === p.type).map((c) => c.id)
   const ids = [...new Set([...(OFFER[p.type] ?? []), ...(OFFER[p.type] ? [] : more)])]
   const buttons = [...ids.map(commandOf).filter((c) => fits(c, p)).map((c) => ({ label: t(c.label), icon: c.icon, title: withKey(t(c.tip), c.id), run: () => openWith(c.id) })), ...own(p)]
-  if (!buttons.length) return
-  const bar = make('div', { class: 'ctx', role: 'toolbar', 'aria-label': t('For what is picked') }, make('span', { class: 'ctx-name dim', text: nameOf(p) }))
-  for (const b of buttons) bar.append(make('button', { class: 'small', title: b.title, disabled: session.busy, click: b.run }, picture(b.icon, 16), make('span', { text: b.label })))
+  return buttons.length ? { name: nameOf(p), buttons } : null
+}
+
+function draw() {
+  const el = $('#st-context')
+  const had = el.contains(document.activeElement) ? document.activeElement.textContent : null
+  const now = offered()
+  el.replaceChildren()
+  if (!now) return
+  const bar = make('div', { class: 'ctx', role: 'toolbar', 'aria-label': t('For what is picked') }, make('span', { class: 'ctx-name dim', text: now.name }))
+  for (const b of now.buttons) bar.append(make('button', { class: 'small', title: b.title, disabled: session.busy, click: b.run }, picture(b.icon, 16), make('span', { text: b.label })))
   el.append(bar)
   if (had) [...bar.querySelectorAll('button')].find((b) => b.textContent === had)?.focus()
 }

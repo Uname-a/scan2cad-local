@@ -4,8 +4,9 @@
 // over the view, Settings' panes, the menus, the tabs — so whatever is added to
 // one of those is found here with nothing written down twice.
 
-import { $, esc, level, selected, shownJob, state } from './core.js'
+import { $, esc, selected, shownJob, state } from './core.js'
 import { t } from '../i18n.js'
+import { otherLevel, wordsOf } from '../viewmenu.js'
 import { select } from './detail.js'
 import { openGuide } from './guide.js'
 import { matching } from './match.js'
@@ -24,19 +25,6 @@ const MOST = 80
 let entries = []
 let shown = []
 let at = -1
-
-/** Not this level's: the engineer's in Simple, or the other way round. */
-const otherLevel = (el) => Boolean(el.closest(level() === 'simple' ? '.eng' : '.simple-only'))
-/** What a button says: its words at this level, without its picture, its arrow or a file's size. */
-function wordsOf(el) {
-  const out = []
-  const walk = (n) => {
-    if (n.nodeType === 3) out.push(n.nodeValue)
-    else if (n.nodeType === 1 && !n.matches('svg, .size, [hidden]') && (n === el || !otherLevel(n))) n.childNodes.forEach(walk)
-  }
-  el.childNodes.forEach(walk)
-  return out.join(' ').replace(/▾/g, '').replace(/\s+/g, ' ').trim()
-}
 
 /** The buttons and links of a part of the page as entries: those offered now, each done by a click on it. */
 const fromPage = (selector, where) =>

@@ -21,6 +21,7 @@ import { $, dragEdge, make, popMenu } from './shell-ui.js'
 import { sketching } from './sketch-edit.js'
 import { initStatus } from './status.js'
 import { closeTool, initToolbox, openNow, putBack } from './toolbox.js'
+import { initViewMenu } from './viewmenu.js'
 import { endPick, initView, picked, picking, setLook, setPicked, viewer } from './view.js'
 
 const desktop = Boolean(window.scan2cad?.desktop)
@@ -320,6 +321,7 @@ async function main() {
     ready = true
     initToolbox()
     initContext()
+    initViewMenu()
     initPalette()
   })
   // A beat that nothing answers is tried again at the next; the window says so when something is asked of it.

@@ -761,10 +761,15 @@ export function createViewer(el, { cubeHost = null } = {}) {
       draw()
       return onFace()
     }
+    const got = placeAt(e)
+    if (got) onPick(got)
+  })
+  /** What a click there meets, as onPick is told of it, a dot set on it; null where nothing is shown. */
+  function placeAt(e) {
     const targets = [model, solid?.mesh, points, unrun].filter((o) => o?.visible)
-    if (!targets.length) return
+    if (!targets.length) return null
     const hit = under(e, targets)
-    if (!hit) return onPick({ point: null })
+    if (!hit) return { point: null }
     // A scan point: the point itself, not where the ray passed it.
     const world = hit.object === points ? new THREE.Vector3().fromBufferAttribute(points.geometry.getAttribute('position'), hit.index).applyMatrix4(group.matrixWorld) : hit.point.clone()
     const p = group.worldToLocal(world)
@@ -782,12 +787,13 @@ export function createViewer(el, { cubeHost = null } = {}) {
     const on = hit.object === points || hit.object === unrun ? 'scan' : 'model'
     // The STEP's face there, under the deviation's colours too.
     const face = on === 'model' && solid ? solid.faceOf[(hit.object === solid.mesh ? hit : under(e, [solid.mesh]))?.faceIndex] : undefined
-    onPick({ point: [p.x, p.y, p.z], d, on, face })
-  })
+    return { point: [p.x, p.y, p.z], d, on, face }
+  }
 
   return {
     fit,
     view,
+    placeAt,
     setMouseStyle,
     nudge,
     /**

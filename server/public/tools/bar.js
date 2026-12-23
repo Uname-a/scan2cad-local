@@ -47,7 +47,8 @@ export function lendTools(tools) {
   syncTools()
 }
 const shownInSimple = (tool) => borrowed === tool || lent.has(tool)
-function toolShown(tool) {
+/** Whether a tool applies to the part shown, at this level. */
+export function toolShown(tool) {
   const b = document.querySelector(`[data-tool="${tool}"]`)
   return toolAvail[tool] && !(level() === 'simple' && b?.classList.contains('eng') && !shownInSimple(tool))
 }

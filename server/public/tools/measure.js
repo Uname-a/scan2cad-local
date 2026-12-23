@@ -45,6 +45,12 @@ export function addMeasurePoint(point) {
   if (m) offerCaliper(m)
 }
 
+/** Measure begun at a place, the tool open (app/viewmenus.js): what was half measured is let go. */
+export function measureFrom(point) {
+  pendingPts = []
+  addMeasurePoint(point)
+}
+
 // The scan scaled from calipers (server caliper.js): a distance or a rim's Ø just measured, held
 // against what the calipers read on the real part. The next run scales the scan to it before anything
 // is measured, so a scanner that reads a little long (or a photo scan with no size) comes out true.

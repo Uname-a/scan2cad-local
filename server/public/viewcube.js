@@ -15,7 +15,7 @@ import { iconEl } from './icons.js'
 import { VIEWS } from './navstyles.js'
 
 /** The cube's faces, each with its name and what it does in the page's language. */
-const FACES = [
+export const FACES = [
   { name: 'front', label: () => t('Front'), title: () => t('Look at the front') },
   { name: 'back', label: () => t('Back'), title: () => t('Look at the back') },
   { name: 'right', label: () => t('Right'), title: () => t('Look at the right side') },

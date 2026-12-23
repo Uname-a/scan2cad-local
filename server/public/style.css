@@ -350,6 +350,13 @@ body[data-level="simple"] .jobs-tools input { flex: 1.3 1 0; min-width: 0; }
 #d-files { min-width: 300px; }
 .menu-list .size { margin-left: auto; padding-left: var(--s3); color: var(--dim); font-size: var(--fs-xs); white-space: nowrap; }
 .menu-list hr { margin: var(--s1) 0; }
+/* A menu at a place on the page (popmenu.js), in both windows. */
+.menu-list.st-pop { position: fixed; right: auto; top: 0; left: 0; z-index: 30; min-width: 190px; max-width: 380px; max-height: min(70vh, 560px); overflow-y: auto; }
+.st-pop > button { align-items: center; }
+.st-pop > button > span:not(.size) { min-width: 0; overflow-wrap: anywhere; }
+.st-pop > button:disabled { opacity: .5; }
+.st-pop > p { margin: var(--s1) 10px; }
+.pop-gap { flex: none; width: 16px; }
 
 .progress { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
 .progress div { height: 100%; width: 0; background: var(--accent); transition: width .3s; }

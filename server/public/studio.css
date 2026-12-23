@@ -42,13 +42,6 @@ button.st-tool:hover:not(:disabled), .st-tool[aria-pressed="true"] { background:
 .st-tools.all { flex-wrap: wrap; align-content: flex-start; align-items: flex-start; gap: 4px; padding: 5px var(--s2); overflow: hidden auto; }
 .st-tools.all > button { display: inline-flex; align-items: center; gap: 5px; padding: 1px 7px; height: 22px; }
 
-/* A menu at a place (shell-ui.js popMenu): style.css's list, laid on the page. */
-.menu-list.st-pop { position: fixed; right: auto; top: 0; left: 0; z-index: 30; min-width: 190px; max-width: 380px; max-height: min(70vh, 560px); overflow-y: auto; }
-.st-pop > button { align-items: center; }
-.st-pop > button > span:not(.size) { min-width: 0; overflow-wrap: anywhere; }
-.st-pop > button:disabled { opacity: .5; }
-.st-pop > p { margin: var(--s1) 10px; }
-
 /* ---- The lists and the view ---- */
 .st-work { display: grid; grid-template-columns: var(--st-side, 290px) 7px minmax(0, 1fr); min-height: 0; }
 .st-side { display: grid; grid-template-rows: var(--st-top, 50%) 7px minmax(0, 1fr); min-height: 0; background: var(--panel); }

@@ -336,6 +336,19 @@ function click(e) {
   syncHint()
 }
 
+/** A right click there (viewmenu.js): the thing under it picked, as by a click. What is picked stays where it was that, or nothing is there, or a pick is asked for. */
+export function pickAt(e) {
+  const got = asked ? null : under(e)
+  if (!got) return
+  const { value } = got
+  const same = {
+    face: () => (now.type === 'feature' ? facesOf(now.id) : now.type === 'body' ? (bodyFaces().get(now.id) ?? []) : now.type === 'face' ? [now.face] : []).includes(value.face),
+    edge: () => now.type === 'edge' && edges.get(edgeKey(now)) === got.ends,
+    element: () => now.type === 'element' && now.id === value.id,
+  }[got.type]
+  if (!now || !same()) click(e)
+}
+
 function listen(canvas) {
   let down = null
   canvas.addEventListener('pointerdown', (e) => (down = e.button === 0 ? [e.clientX, e.clientY] : null))

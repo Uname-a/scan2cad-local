@@ -15,6 +15,8 @@ import { markTool, setMarkTool } from './brush.js'
 import { pendingPts, setPendingPts, showMeasures } from './measure.js'
 
 export let placing = false
+/** The place a hint is for, chosen before what it says ("A hint here", app/viewmenus.js), or null. */
+let held = null
 
 function hintWords(h) {
   const at = h.point.map((v) => v.toFixed(1)).join(', ')
@@ -27,7 +29,16 @@ function hintWords(h) {
 export function setPlacing(on) {
   placing = on
   $('#d-viewer').classList.toggle('placing', on || measuring() || askPointing)
+  held = null
   $('#h-place').textContent = on ? t('Click the scan… (Esc to stop)') : t('Place on the scan')
+}
+
+/** A hint for a place already chosen, the tool open: what it is said, then its button puts it there. */
+export function hintAt(point) {
+  setPlacing(false)
+  held = point
+  $('#h-place').textContent = t('Place it at ({at})', { at: point.map((v) => v.toFixed(1)).join(', ') })
+  $('#h-text').focus()
 }
 
 export function showHintFields() {
@@ -79,13 +90,21 @@ $('#h-place').onclick = () => {
     $('#h-text').focus()
     return
   }
+  if (held && detail) {
+    const at = held
+    return placeHint(detail.job, at).then(() => setPlacing(false), (e) => ($('#h-note').textContent = e.message))
+  }
   setPlacing(!placing)
 }
+// Said, for a place already chosen: Enter puts it there.
+$('#h-text').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && held && !e.isComposing) $('#h-place').click()
+})
 // Esc: a hint being placed stopped, else a measurement under way started again, else the open tool closed, else a feature picked let go.
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open]')) return
   if (askPointing) setAskPointing(false)
-  else if (placing) setPlacing(false)
+  else if (placing || held) setPlacing(false)
   else if (markTool) setMarkTool('')
   else if (pendingPts.length) {
     setPendingPts([])

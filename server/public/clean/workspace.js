@@ -23,6 +23,7 @@ import { spanOf } from './attrs.js'
 import { unsureText } from './unsure.js'
 import { planeThrough } from './plane3.js'
 import { fitPlane, planeOfThree } from './planefit.js'
+import { paneMenu } from './menu.js'
 import { howOf, leftDoes, moveView } from './viewmouse.js'
 import { pickAgain, pickMesh, pickTriangles, takenOf } from './meshpick.js'
 import { initFold, unfold } from './planebox.js'
@@ -110,6 +111,8 @@ function makePane(p, el) {
     fit: () => fit(p, view.current.bounds),
     left: (e) => (dragging || handleUnder(e) ? null : leftDoes(e, false)),
   })
+  const whole = () => fit(p, view.current.bounds)
+  paneMenu(el, { camera: p.camera, controls: p.controls, fit: whole, whole: p === main ? () => $('#cl-whole').click() : whole })
   p.layers = []
   p.marks = new THREE.Group()
   p.scene.add(p.marks)

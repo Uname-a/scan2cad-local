@@ -8,7 +8,7 @@
 
 import { icon } from '../icons.js'
 import { t, tn } from '../i18n.js'
-import { EXTRA, GIVEN, Kept, fieldRaw, fieldsOf, pickedValue, problemsOf, rawOf, same, shortPick, startField, startOf, startVariant, valueOf } from './formmodel.js'
+import { EXTRA, GIVEN, Kept, changesOf, fieldRaw, fieldsOf, pickedValue, problemsOf, rawOf, same, shortPick, startField, startOf, startVariant, valueOf } from './formmodel.js'
 
 let forms = 0
 
@@ -72,7 +72,8 @@ function pickText(kind, value) {
 
 /**
  * The form of a schema drawn into el.
- * opts: { value: the fields to start from (a feature being edited), hints (formmodel's), defs,
+ * opts: { value: the fields of a feature being edited, start: fields given beforehand to something new, hints (formmodel's, and
+ *   first: [keys] shown first in that order, the others under "More"), defs,
  *   lists: { sketches, bodies, features, elements, parameters, sections, dimensions } of [{ id, name, kind? }],
  *   pick(kind, { multiple, hint }) → Promise (studio/view.js pick; null when given up),
  *   resolve(kind, picked) → Promise: a picked face or edge found on the engine's body (formmodel's pickResolver); null when it is not there,
@@ -84,7 +85,7 @@ export function schemaForm(el, schema, opts = {}) {
   const { lists = {}, onChange = () => {} } = opts
   const fields = fieldsOf(schema, { ...(opts.defs ? { defs: { ...schema?.$defs, ...opts.defs } } : {}), hints: opts.hints })
   // A value given beforehand goes over the defaults; a feature being edited shows what it has.
-  let raw = opts.value === undefined ? startOf(fields) : { ...startOf(fields), ...rawOf(fields, opts.value) }
+  let raw = { ...startOf(fields), ...rawOf(fields, opts.value ?? opts.start ?? {}) }
   const first = opts.value === undefined ? {} : valueOf(fields, rawOf(fields, opts.value))
   /** The fields on the page now: path → { box, put(v), redraw() }. */
   let spots = new Map()
@@ -521,7 +522,7 @@ export function schemaForm(el, schema, opts = {}) {
     }
     const el = mine ?? h('div', { class: 'sf-wrong', id: newId() })
     el.dataset.at = path
-    el.replaceChildren(h('strong', {}, spot.box.classList.contains('sf-axis') ? `${spot.name.split(' ').at(-1)}: ${words}` : words), ...(help ? [h('span', {}, ` ${help}`)] : []))
+    el.replaceChildren(h('strong', {}, spot.box.classList.contains('sf-axis') ? `${spot.name.split(' ').at(-1)}: ${words}` : words), ...(help ? [h('span', {}, `${/[.!?:]$/.test(words) ? '' : ':'} ${help}`)] : []))
     if (!mine) host.append(el)
     input?.setAttribute('aria-invalid', 'true')
     input?.setAttribute('aria-describedby', el.id)
@@ -534,7 +535,10 @@ export function schemaForm(el, schema, opts = {}) {
     for (const path of [...spots.keys()]) say(path, null)
     const loose = []
     for (const p of problems) {
-      if (p.path !== undefined && spots.has(p.path)) say(p.path, problemText(p), shortHelp(helpAt(p.path)))
+      // A part no field shows (the engine names a list's inside, a shape's word): said of the nearest field it is in.
+      let at = p.path
+      while (at && !spots.has(at)) at = at.includes('.') ? at.slice(0, at.lastIndexOf('.')) : ''
+      if (at) say(at, problemText(p), shortHelp(helpAt(at)))
       else loose.push(p.path ? `${p.path}: ${problemText(p)}` : problemText(p))
     }
     general.replaceChildren(...loose.map((x) => h('div', {}, x)))
@@ -558,7 +562,16 @@ export function schemaForm(el, schema, opts = {}) {
 
   function drawAll() {
     spots = new Map()
-    root.replaceChildren(lines, ...groupBody({ fields }, { get: () => raw, set: (v) => (raw = v) }, ''), general)
+    const at = { get: () => raw, set: (v) => (raw = v) }
+    const order = opts.hints?.first
+    if (!order) {
+      root.replaceChildren(lines, ...groupBody({ fields }, at, ''), general)
+      return
+    }
+    // What a person needs most first; a field that must be filled is never put away.
+    const front = [...order.map((k) => fields.find((f) => f.key === k)).filter(Boolean), ...fields.filter((f) => f.required && !order.includes(f.key))]
+    const rest = groupBody({ fields: fields.filter((f) => !front.includes(f)) }, at, '')
+    root.replaceChildren(lines, ...groupBody({ fields: front }, at, ''), ...(rest.length ? [h('details', { class: 'sf-more sf-rest' }, h('summary', {}, t('More')), h('div', { class: 'sf-in' }, ...rest))] : []), general)
   }
 
   // One body, one sketch: no question which.
@@ -590,22 +603,8 @@ export function schemaForm(el, schema, opts = {}) {
       root.remove()
       spots.clear()
     },
-    /**
-     * What to give reverse_feature_update as set: the fields that differ from opts.value, null for one emptied. The
-     * formulas go with any change, for the engine lets one go when its number comes without it.
-     */
-    changes() {
-      const now = value()
-      const out = {}
-      for (const k of Object.keys(now)) if (!same(now[k], first[k])) out[k] = now[k]
-      for (const k of Object.keys(first)) if (now[k] === undefined) out[k] = null
-      const names = schema?.names?.field
-      if (names && Object.keys(out).length && (now[names] || first[names])) {
-        const gone = Object.keys(first[names] ?? {}).filter((k) => now[names]?.[k] === undefined)
-        out[names] = { ...Object.fromEntries(gone.map((k) => [k, null])), ...now[names] }
-      }
-      return out
-    },
+    /** What to give reverse_feature_update as set: what differs from opts.value (formmodel's changesOf). */
+    changes: () => changesOf(first, value(), schema?.names?.field),
   }
 }
 
@@ -613,7 +612,9 @@ const own = (o, k) => o !== undefined && Object.hasOwn(o, k)
 
 /** The first sentence of a help, for beside a problem: the whole is in the field's tooltip. */
 function shortHelp(help = '') {
-  const s = help.split(/(?<=[.;])\s/)[0].replace(/;$/, '')
+  const s = help.split(/(?<=[.;])\s/)[0].replace(/^(mm|°|degrees) — (.)/, (m, unit, c) => c.toUpperCase()).replace(/;$/, '')
+  // Said for a program that calls the engine: of no use to a person.
+  if (/\breverse\./.test(s) || s === 'mm') return ''
   return s.length > 140 ? `${s.slice(0, 139).trimEnd()}…` : s
 }
 

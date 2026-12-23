@@ -3,7 +3,8 @@
 // schemas are made of read into fields, the value sent, a value opened and sent back whole, and what is wrong found.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { EXTRA, Kept, fieldsOf, labelOf, missingRefs, numberOf, pickResolver, pickedValue, problemsOf, rawOf, sharedDefs, shortPick, startOf, unitOf, valueOf, wholeSchema } from '../public/studio/formmodel.js'
+import { EXTRA, Kept, changesOf, fieldRaw, fieldsOf, labelOf, missingRefs, numberOf, pickResolver, pickedValue, problemsOf, rawOf, sharedDefs, shortPick, startOf, unitOf, valueOf, wholeSchema } from '../public/studio/formmodel.js'
+import { argsFor, fieldSpokenOf, plainly, refusalOf } from '../public/studio/tool-run.js'
 
 const obj = (properties, required = [], more = {}) => ({ type: 'object', properties, required, additionalProperties: false, ...more })
 const num = (description, more = {}) => ({ type: 'number', description, ...more })
@@ -285,4 +286,66 @@ test('a kind’s schema put together from the engine’s answers in parts', asyn
   assert.deepEqual(schema.required, ['kind'])
   assert.deepEqual(fieldsOf(schema).map((f) => f.kind), ['choice', 'group', 'json'])
   assert.deepEqual(Object.keys(await sharedDefs(ask, ['plane'])).sort(), ['plane', 'up'])
+})
+
+test('a field the schema calls optional can be asked for, and a shape only begun is opened as that shape', () => {
+  const schema = obj({
+    radius: num('mm'),
+    axis: { oneOf: [obj({ kind: one('element'), id: num('An id.') }, ['kind']), obj({ kind: one('point'), face, at: vec(3, 'mm') }, ['kind', 'face'])] },
+    region: { oneOf: [{ type: 'array', items: { type: 'integer' } }, obj({ box: obj({ min: vec(3, 'mm') }, ['min']) }, ['box'])] },
+  })
+  const fields = fieldsOf(schema, { hints: { need: ['radius'] } })
+  assert.deepEqual(fields.map((f) => f.required), [true, false, false])
+  assert.deepEqual(problemsOf(fields, startOf(fields)), [{ path: 'radius', why: 'needed' }])
+  const raw = rawOf(fields, { axis: { kind: 'point' }, region: { box: {} } })
+  assert.deepEqual([raw.axis.variant, raw.region.variant], [1, 1])
+  assert.deepEqual(valueOf(fields, raw).axis, { kind: 'point' })
+  // One that is no shape's is still kept as it came.
+  assert.ok(rawOf(fields, { axis: { kind: 'moon' } }).axis instanceof Kept)
+})
+
+test('one body by its number or name, or several: a choice from the list, or a list of them', () => {
+  const [f] = fieldsOf(obj({ tool: { oneOf: [num('The body’s id.'), { type: 'string', description: 'Its name.', minLength: 1 }, { type: 'array', items: ref('body'), minItems: 1 }], description: 'A body by id or name, or a list of them.' } }, ['tool']))
+  assert.equal(f.kind, 'either')
+  assert.deepEqual(f.variants.map((v) => [v.field.kind, v.field.list]), [['choice', 'bodies'], ['list', undefined]])
+  assert.deepEqual(trip([f], { tool: 64 }), { tool: 64 })
+  assert.deepEqual(trip([f], { tool: [64, 70] }), { tool: [64, 70] })
+})
+
+test('what a changed feature sends: what differs, its formulas with it, a formula let go only where its number stays', () => {
+  const was = { id: 7, radius: 1, depth: 4.68, exprs: { depth: 'wall' } }
+  assert.deepEqual(changesOf(was, { ...was }, 'exprs'), {})
+  assert.deepEqual(changesOf(was, { ...was, radius: 2 }, 'exprs'), { radius: 2, exprs: { depth: 'wall' } })
+  assert.deepEqual(changesOf(was, { id: 7, radius: 1, depth: 3 }, 'exprs'), { depth: 3, exprs: { depth: null } })
+  assert.deepEqual(changesOf(was, { id: 7, radius: 1 }, 'exprs'), { depth: null })
+  assert.deepEqual(changesOf({ radius: 1 }, { radius: 1, exprs: { radius: 'wall' } }, 'exprs'), { exprs: { radius: 'wall' } })
+})
+
+test('a place in a sketch is two numbers side by side, though the schema allows a third; one that has it is kept', () => {
+  const [center, size] = fieldsOf({ type: 'object', properties: { center: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 3, description: 'Its centre, [u, v] mm.' }, size: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: 'Its width along u and its height along v, mm.' } } })
+  assert.deepEqual(center.tuple, ['U', 'V'])
+  assert.deepEqual(size.tuple, ['U', 'V'])
+  assert.ok(fieldRaw(center, [1, 2, 3]) instanceof Kept)
+})
+
+// ---- What a tool's box sends, and a refusal read (tool-run.js)
+
+test('a ribbon entry’s places and hidden fields are put into what the tool takes', () => {
+  const entry = { tool: 'element_fit', preset: { kind: 'plane' }, hide: ['kind'], places: { at: 1 } }
+  assert.deepEqual(argsFor(entry, { at: [1, 2, 3] }), { kind: 'plane', at: { point: [1, 2, 3] } })
+  assert.deepEqual(argsFor({ places: { at: 3 } }, { at: [[1, 2, 3], [4, 5, 6]] }), { at: [{ point: [1, 2, 3] }, { point: [4, 5, 6] }] })
+  assert.deepEqual(argsFor({ kind: 'sketch', args: ({ shapes, ...o }) => ({ ...o, sketch: { shapes } }) }, { plane: 'XY', shapes: [] }), { kind: 'sketch', plane: 'XY', sketch: { shapes: [] } })
+})
+
+test('a refusal is read into the fields it names, without what is said to programs', () => {
+  assert.deepEqual(refusalOf('input.feature.radius: expected a number; input.feature.radius: must be more than 0 — reverse.feature.schema { "kind": "hole" } gives the fields.', { kind: 'hole' }), [{ path: 'radius', text: 'must be more than 0' }])
+  assert.deepEqual(refusalOf('input.at.point[1]: expected a number', { places: { at: 1 } }), [{ path: 'at.1', text: 'expected a number' }])
+  assert.deepEqual(refusalOf('There is no element 1.'), [{ text: 'There is no element 1.' }])
+  assert.equal(plainly('Too small (reverse.body.check lists such faces); take it off. (Filleting: operation failed [faulty edges: 36000])'), 'Too small; take it off.')
+})
+
+test('the number a failed build speaks of is found in the form', () => {
+  assert.equal(fieldSpokenOf('The edge does not round at 500 mm — it is the edge.', { radius: 500, chain: true }), 'radius')
+  assert.equal(fieldSpokenOf('It does not round at 1500 mm.', { radius: 500 }), null)
+  assert.equal(fieldSpokenOf('No room for 2.5 mm.', { extent: { to: 2.5 } }), 'extent.to')
 })

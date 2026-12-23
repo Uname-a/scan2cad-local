@@ -251,11 +251,11 @@ export async function wholeSchema(ask, kind) {
  *   pick      pick: 'face' | 'edge'
  * pick on another kind: 'point', 'normal' (a face's direction), 'plane', 'element': it can be filled by a pick as well.
  * path: dotted keys, '*' for a list's row; a union's shapes share its path. min/max are kept to, over/under are not reached.
- * hints: { hide: [paths], labels: { path }, picks: { path: 'face' }, lists: { path: 'bodies' }, show: [paths] }. Left out
- * unless show names them: a tool's own wait and timings switches, and its path, a file's (a path that is no text is the tool's own).
+ * hints: { hide: [paths], labels: { path }, picks: { path: 'face' }, lists: { path: 'bodies' }, show: [paths],
+ * need: [paths the schema calls optional and this use wants filled] }. Left out unless show names them: a tool's own wait and timings switches, and its path, a file's (a path that is no text is the tool's own).
  */
 export function fieldsOf(schema, { defs = schema?.$defs ?? {}, hints = {} } = {}) {
-  const ctx = { defs: { ...schema?.$defs, ...schema?.definitions, ...defs }, hints: { hide: [], labels: {}, picks: {}, lists: {}, show: [], ...hints }, refs: [], depth: 0, slots: null }
+  const ctx = { defs: { ...schema?.$defs, ...schema?.definitions, ...defs }, hints: { hide: [], labels: {}, picks: {}, lists: {}, show: [], need: [], ...hints }, refs: [], depth: 0, slots: null }
   const { schema: s, refs } = follow(schema ?? {}, ctx)
   if (!isObject(s?.properties)) {
     const f = fieldOf(s ?? {}, { key: '', path: '', required: true }, { ...ctx, refs })
@@ -305,6 +305,7 @@ function fieldOf(schema, { key, path, required, axes }, ctx) {
   const { schema: s, name, missing, again, refs } = follow(schema, ctx)
   const inner = { ...ctx, refs, depth: ctx.depth + 1 }
   const help = typeof s?.description === 'string' ? s.description : ''
+  required ||= ctx.hints.need.includes(path)
   const base = { key, path, label: ctx.hints.labels[path] ?? labelOf(key), help, required }
   const json = (extra) => ({ ...base, kind: 'json', ...extra })
   const pickHint = ctx.hints.picks[path]
@@ -371,10 +372,12 @@ function fieldOf(schema, { key, path, required, axes }, ctx) {
   }
   if (s.type === 'array') {
     if (!isObject(s.items)) return json()
-    const rows = { min: s.minItems ?? 0, max: s.maxItems ?? Infinity }
     const number = follow(s.items, inner).schema
+    // A place in a sketch may come with a third number nobody types: [u, v] is asked for. One that has it is kept as it is.
+    const inSketch = number.type === 'number' && s.minItems === 2 && (s.maxItems === 3 || /\[u, v\]|\balong u\b.*\balong v\b/.test(help))
+    const rows = { min: s.minItems ?? 0, max: inSketch ? 2 : (s.maxItems ?? Infinity) }
     if (rows.min === rows.max && rows.min >= 2 && rows.min <= 4 && (number.type === 'number' || number.type === 'integer') && !number.enum) {
-      const names = rows.min === 3 ? ['X', 'Y', 'Z'] : rows.min === 2 && /\[?\bd?u, d?v\b/.test(help) ? ['U', 'V'] : rows.min === 2 && /\[?\bx, y\b/i.test(help) ? ['X', 'Y'] : Array.from({ length: rows.min }, (_, i) => String(i + 1))
+      const names = rows.min === 3 ? ['X', 'Y', 'Z'] : rows.min === 2 && (inSketch || /\[?\bd?u, d?v\b/.test(help)) ? ['U', 'V'] : rows.min === 2 && /\[?\bx, y\b/i.test(help) ? ['X', 'Y'] : Array.from({ length: rows.min }, (_, i) => String(i + 1))
       const item = fieldOf(number, { key: '', path: `${path}.*`, required: true, axes: names }, inner)
       const pick = rows.min === 3 ? (pickHint ?? vectorPick(key, help)) : undefined
       const unit = item.unit ?? (pick === 'normal' ? undefined : unitOf(key, help))
@@ -446,7 +449,7 @@ function unionOf(branches, base, ctx, whole) {
   }
 
   // The same among other shapes: an element by number or name, or a plane written out.
-  const byNumber = flat.find((b) => b.schema?.type === 'integer' && !b.schema.enum && /\bid\b/i.test(b.schema.description ?? ''))
+  const byNumber = flat.find((b) => (b.schema?.type === 'integer' || b.schema?.type === 'number') && !b.schema.enum && /\bid\b/i.test(b.schema.description ?? ''))
   const byName = byNumber && flat.find((b) => b.schema?.type === 'string' && !b.schema.enum)
   if (byName) {
     const both = { oneOf: [byNumber.schema, byName.schema] }
@@ -575,6 +578,9 @@ function fits(f, v) {
 /** The same, with fields it does not know let through: a feature read back holds more than the schema says. */
 const fitsLoosely = (f, v) => f.kind === 'group' && isObject(v) && f.fields.every((x) => (x.fixed ? same(v[x.key], x.fixed.value) : v[x.key] !== undefined || !x.required))
 
+/** A shape only begun, as a tool's box starts one ({ kind: 'point' }): all it has is this shape's, some of it still to be filled in. */
+const begins = (f, v) => f.kind === 'group' && isObject(v) && Object.keys(v).length > 0 && Object.keys(v).every((k) => f.fields.some((x) => x.key === k && (!x.fixed || same(v[k], x.fixed.value))))
+
 /** What the form holds for a value there already (a feature being edited): every key of it kept, shown or not. */
 export function rawOf(fields, value) {
   return groupRaw({ fields, names: namesOf(fields) }, isObject(value) ? value : {}, null, '')
@@ -626,6 +632,7 @@ export function fieldRaw(f, v, formulas = null, path = f.path) {
   if (f.kind === 'either') {
     let i = f.variants.findIndex((x) => fits(x.field, v))
     if (i < 0) i = f.variants.findIndex((x) => fitsLoosely(x.field, v))
+    if (i < 0) i = f.variants.findIndex((x) => begins(x.field, v))
     return i < 0 ? new Kept(v) : { variant: i, raw: fieldRaw(f.variants[i].field, v, formulas, path) }
   }
   if (f.kind === 'group') {
@@ -765,6 +772,25 @@ function fieldValue(f, raw, formulas, path) {
     default:
       return raw
   }
+}
+
+/**
+ * What to give reverse_feature_update as set for a feature that was one value and is to be another: the fields that
+ * differ, null for one emptied. names: the field its formulas go in ('exprs'). All its formulas go with any change, for
+ * the engine lets one go when its number comes without it; null lets one go whose number stays, and is refused for one
+ * whose number is gone too.
+ */
+export function changesOf(was, now, names) {
+  const out = {}
+  for (const k of Object.keys(now)) if (!same(now[k], was[k])) put(out, k, now[k])
+  for (const k of Object.keys(was)) if (now[k] === undefined) put(out, k, null)
+  if (names && Object.keys(out).length && (now[names] || was[names])) {
+    const gone = Object.keys(was[names] ?? {}).filter((k) => now[names]?.[k] === undefined && !blank(now[k.split('.')[0]]))
+    const all = { ...Object.fromEntries(gone.map((k) => [k, null])), ...now[names] }
+    if (Object.keys(all).length) put(out, names, all)
+    else delete out[names]
+  }
+  return out
 }
 
 // ---- What is wrong

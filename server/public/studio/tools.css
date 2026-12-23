@@ -1,0 +1,77 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* The tool's box over the view, an engine answer in it, the search of tools and the buttons for what is picked
+   (toolbox.js, answer.js, palette.js, context.js), on style.css's tokens. studio.css places #st-toolbox and #st-context. */
+
+/* ---- The tool's box ---- */
+/* The box is as wide as what it holds asks for (an answer's table, a picture), and scrolls inside, its head and its buttons staying. */
+#st-toolbox:not(:empty) { display: flex; width: auto; overflow: visible; pointer-events: none; }
+#st-toolbox > * { pointer-events: auto; }
+.tbox { display: flex; flex-direction: column; width: 320px; max-width: 100%; min-height: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 24px rgb(0 0 0 / .18); overflow: hidden; }
+.tbox.has-answer { width: 460px; max-width: 100%; }
+.tb-head { display: flex; align-items: center; gap: var(--s2); padding: 6px 6px 6px var(--s3); border-bottom: 1px solid var(--line); cursor: move; touch-action: none; user-select: none; flex: none; }
+.tb-head h2 { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-m); overflow-wrap: anywhere; }
+.tb-x { padding: 5px; border-color: transparent; }
+.tb-body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: var(--s2) var(--s3); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); align-content: start; }
+.tb-tip { margin: 0; font-size: var(--fs-xs); }
+.tb-warn { display: flex; gap: 6px; align-items: flex-start; margin: 0; padding: 6px var(--s2); border-radius: 6px; background: var(--warn-soft); font-size: var(--fs-xs); }
+.tb-warn .ico { color: var(--warn); margin-top: 1px; }
+.tb-form { min-width: 0; font-size: var(--fs-s); }
+.tb-form > p { margin: 0; }
+.tb-file { margin-bottom: 6px; }
+.tb-say:empty { display: none; }
+.tb-say { font-size: var(--fs-xs); color: var(--dim); overflow-wrap: anywhere; }
+.tb-say.bad { color: var(--bad); }
+.tb-say.warn { color: var(--ink); background: var(--warn-soft); border-radius: 6px; padding: 6px var(--s2); }
+.tb-foot { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; padding: var(--s2) var(--s3); border-top: 1px solid var(--line); }
+.tb-foot button { min-height: 28px; }
+.tb-gap { flex: 1; }
+.tb-busy { flex: 1; display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); }
+.tb-spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: tb-spin .8s linear infinite; }
+@keyframes tb-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .tb-spin { animation-duration: 4s; } }
+
+/* ---- An answer ---- */
+.tb-answer { min-width: 0; border-top: 1px solid var(--line); padding-top: var(--s2); }
+.answer { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); font-size: var(--fs-xs); min-width: 0; }
+.an-head { display: flex; align-items: center; justify-content: space-between; }
+.an-bad { margin: 0; color: var(--bad); overflow-wrap: anywhere; }
+.an-none { margin: 0; color: var(--dim); display: flex; gap: 6px; align-items: center; }
+.an-pairs, .an-table { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; }
+.an-pairs dl { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 2px var(--s2); margin: 0; }
+.an-pairs dt { color: var(--dim); overflow-wrap: anywhere; }
+.an-pairs dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.an-part > summary { cursor: pointer; font-weight: 600; min-height: 24px; }
+.an-part > :not(summary) { margin-left: var(--s1); padding-left: var(--s2); border-left: 2px solid var(--line); }
+.an-scroll { overflow: auto; max-height: 320px; border: 1px solid var(--line); border-radius: 6px; }
+.an-scroll table { border-collapse: collapse; min-width: 100%; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.an-scroll th { position: sticky; top: 0; background: var(--panel); text-align: left; font-weight: 600; white-space: nowrap; box-shadow: 0 1px 0 var(--line); }
+.an-scroll th, .an-scroll td { padding: 3px var(--s2); }
+.an-scroll td { border-top: 1px solid var(--line); max-width: 260px; vertical-align: top; }
+.an-scroll .n { text-align: right; white-space: nowrap; }
+.an-scroll .line { white-space: nowrap; max-width: none; }
+.an-list { margin: 0; padding-left: 18px; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.an-text { margin: 0; max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: var(--fs-xs); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: var(--s2); }
+.an-picture { padding: 0; border-radius: 6px; overflow: hidden; cursor: zoom-in; justify-self: start; max-width: 100%; }
+.an-picture img { display: block; max-width: 100%; height: auto; }
+.answer.large .an-picture { cursor: zoom-out; }
+.tbox:has(.answer.large) { width: min(860px, 100%); }
+.an-off { position: fixed; left: -999px; width: 1px; height: 1px; }
+
+/* ---- The search ---- */
+#st-palette { width: min(620px, 94vw); margin-top: 10vh; max-height: 76vh; overflow: hidden; }
+#st-palette[open] { display: flex; flex-direction: column; }
+#st-pal-q { flex: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: var(--s3) var(--s4); font-size: var(--fs-l); background: var(--panel); }
+#st-pal-q:focus-visible { outline-offset: -2px; }
+#st-pal-list { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: var(--s1); }
+.pal-head { padding: var(--s2) 10px 2px; font-size: var(--fs-xs); font-weight: 600; }
+.pal-row { display: grid; grid-template-columns: 18px auto minmax(60px, 1fr) minmax(0, auto); align-items: center; gap: var(--s2); padding: 5px 10px; border-radius: 6px; cursor: pointer; scroll-margin: 28px; }
+.pal-row[aria-selected="true"] { background: var(--soft); box-shadow: inset 2px 0 0 var(--accent); }
+.pal-where { font-size: var(--fs-xs); white-space: nowrap; }
+.pal-row code { justify-self: end; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); }
+#st-pal-said { flex: none; padding: 0 var(--s4); }
+#st-pal-said:not(:empty) { padding-block: 6px; border-top: 1px solid var(--line); }
+
+/* ---- The buttons for what is picked ---- */
+.ctx { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; padding: 5px 6px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 4px 16px rgb(0 0 0 / .15); }
+.ctx-name { padding: 0 var(--s2); font-size: var(--fs-xs); max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctx button { min-height: 28px; }

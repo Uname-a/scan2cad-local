@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The buttons for what is picked in Studio (STUDIO.md W21, W22): a sketch
+// offers Extrude, a face a hole or its deletion, an edge a round, a feature its
+// menu's commonest. A tool opens with what is picked filled in; the rest is one
+// call. A face or an edge is asked of the engine first, for the view numbers
+// its faces its own way.
+
+import { t } from '../i18n.js'
+import { ask, fail } from '../ui.js'
+import { COMMANDS, available, commandOf } from './commands.js'
+import { pickResolver } from './formmodel.js'
+import { deleteFeature, suppressFeature } from './history.js'
+import { removeElement } from './objects.js'
+import { call, on, session } from './session.js'
+import { run } from './shell-act.js'
+import { $, make, picture } from './shell-ui.js'
+import { editFeature, openCommand, openNow } from './toolbox.js'
+import { picked, setPicked } from './view.js'
+
+/** What each pick offers of the ribbon, in order; a list by kind goes before the entries' own needs. */
+const OFFER = {
+  sketch: ['extrude', 'revolve', 'sketch-edit'],
+  face: ['sketch-new', 'hole', 'thread', 'move-face', 'delete-face', 'round', 'chamfer'],
+  edge: ['round', 'chamfer', 'rounds-read'],
+  element: ['sketch-new', 'hole', 'extract', 'construct', 'dimension', 'thread-read'],
+  body: ['move-body', 'shell', 'body-check'],
+  point: ['fit-plane', 'fit-cylinder', 'curvature'],
+}
+/** An element of these kinds does for an entry where the entry's own `takes` is of faces. */
+const ELEMENTS = { 'sketch-new': ['plane'], hole: ['cylinder', 'circle', 'line'] }
+
+const round = (p) => p.map((x) => Math.round(x * 1e4) / 1e4)
+const quietly = (tool, args) => call(tool, args, { quiet: true })
+
+/** What is picked as the fields an entry's form starts with. null: the engine finds no such face or edge. */
+async function presetFor(id, p) {
+  if (p.type === 'sketch') return id === 'sketch-edit' ? { id: p.id } : { sketchId: p.id }
+  if (p.type === 'body') return id === 'move-body' ? { bodies: [p.id] } : { body: p.id }
+  if (p.type === 'point') return { at: round(p.point) }
+  if (p.type === 'element') {
+    if (id === 'sketch-new') return { plane: { kind: 'plane', id: p.id } }
+    if (id === 'hole' || id === 'thread-read') return { axis: { kind: 'element', id: p.id } }
+    if (id === 'extract') return { element: p.id }
+    return { refs: [p.id] }
+  }
+  const got = await pickResolver(quietly)(p.type, p)
+  if (!got) return null
+  const { body, value } = got
+  if (p.type === 'edge') return { body, edges: [value] }
+  if (id === 'sketch-new') return { plane: { kind: 'bodyFace', body, face: value } }
+  if (id === 'hole') return { body, axis: p.kind === 'cylinder' ? { kind: 'face', face: value } : { kind: 'point', face: value, at: round(p.at) } }
+  if (id === 'thread') return { body, face: value }
+  // Every edge round the face.
+  if (id === 'round' || id === 'chamfer') return { body, edges: [{ faces: [value] }] }
+  return { body, faces: [value] }
+}
+
+function fits(entry, p) {
+  if (!entry || !available(entry)) return false
+  if (p.type === 'face') return !entry.takes || entry.takes.includes(p.kind)
+  if (p.type === 'element') {
+    const takes = ELEMENTS[entry.id] ?? entry.takes
+    return !takes || takes.includes(p.kind)
+  }
+  return p.type !== 'point' || p.on === 'scan'
+}
+
+/** What is picked, a sketch as the sketch it is: picked in the History it is a feature by its row. */
+function pickedNow() {
+  const p = picked()
+  return p?.type === 'feature' && session.state?.features.find((f) => f.id === p.id)?.kind === 'sketch' ? { ...p, type: 'sketch' } : p
+}
+
+async function openWith(id) {
+  const p = pickedNow()
+  if (!p) return
+  try {
+    const preset = await presetFor(id, p)
+    if (!preset) return fail(new Error(t('The engine finds nothing there: pick it again, a little to the side.')))
+    // The buttons are for this one pick: the tool has it now.
+    setPicked(null)
+    await openCommand(id, preset)
+  } catch (err) {
+    fail(err)
+  }
+}
+
+async function rename(e) {
+  const name = (await ask(t('Another name for {name}:', { name: e.name }), { input: e.name, ok: t('Rename') }))?.trim()
+  if (name && name !== e.name) await run('element_rename', { element: e.id, name })
+}
+
+/** The buttons that are no ribbon tool. */
+function own(p) {
+  if (p.type === 'element') {
+    const e = session.state.elements.find((x) => x.id === p.id)
+    return e ? [{ label: t('Rename'), icon: 'rename', run: () => rename(e) }, { label: t('Delete'), icon: 'delete', run: () => removeElement(e) }] : []
+  }
+  if (p.type !== 'feature' && p.type !== 'sketch') return []
+  const list = session.state.features
+  const i = list.findIndex((x) => x.id === p.id)
+  const f = list[i]
+  if (!f) return []
+  const last = !list.slice(i + 1).some((x) => !x.rolledBack)
+  return [
+    ...(p.type === 'feature' ? [{ label: t('Edit'), icon: 'parameters', run: () => editFeature(f.id) }] : []),
+    f.suppressed ? { label: t('Bring back'), icon: 'eye', run: () => suppressFeature(f, false) } : { label: t('Suppress'), icon: 'suppress', run: () => suppressFeature(f, true) },
+    { label: t('Delete'), icon: 'delete', run: () => deleteFeature(f) },
+    ...(last ? [] : [{ label: t('Roll back to here'), icon: 'rollback', run: () => run('reverse_feature_rollback', { after: f.id }) }]),
+  ]
+}
+
+const nameOf = (p) => {
+  if (p.type === 'face') return t('Face')
+  if (p.type === 'edge') return t('Edge')
+  if (p.type === 'point') return p.on === 'scan' ? t('Point on the scan') : t('Point on the part')
+  const list = { body: session.state.bodies, element: session.state.elements }[p.type] ?? session.state.features
+  return list.find((x) => x.id === p.id)?.name ?? ''
+}
+
+function draw() {
+  const el = $('#st-context')
+  const had = el.contains(document.activeElement) ? document.activeElement.textContent : null
+  const p = pickedNow()
+  el.replaceChildren()
+  // While a tool is open its own Pick buttons do the picking.
+  if (!p || openNow() || session.ended || !session.state) return
+  const more = COMMANDS.filter((c) => c.needs === p.type).map((c) => c.id)
+  const ids = [...new Set([...(OFFER[p.type] ?? []), ...(OFFER[p.type] ? [] : more)])]
+  const buttons = [...ids.map(commandOf).filter((c) => fits(c, p)).map((c) => ({ label: t(c.label), icon: c.icon, title: t(c.tip), run: () => openWith(c.id) })), ...own(p)]
+  if (!buttons.length) return
+  const bar = make('div', { class: 'ctx', role: 'toolbar', 'aria-label': t('For what is picked') }, make('span', { class: 'ctx-name dim', text: nameOf(p) }))
+  for (const b of buttons) bar.append(make('button', { class: 'small', title: b.title, disabled: session.busy, click: b.run }, picture(b.icon, 16), make('span', { text: b.label })))
+  el.append(bar)
+  if (had) [...bar.querySelectorAll('button')].find((b) => b.textContent === had)?.focus()
+}
+
+/** Listens to what is picked and draws its buttons into #st-context. */
+export function initContext() {
+  for (const what of ['picked', 'state', 'busy', 'tool', 'ended']) on(what, draw)
+  draw()
+}

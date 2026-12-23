@@ -1,0 +1,671 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The 3D scene of Studio's view: the part by its faces or in its deviation's
+// colours, the scan's points, the reference elements and sketches as light
+// shapes, what is lit and picked, the cutaway, and what a ray meets. view.js
+// says what is shown and what a click means.
+//
+// viewer.js draws a job's kept files and reads no others, and keeps its scene
+// to itself; Studio's part is in the session's own files, and its picks need
+// edges, elements and sketches in the same scene. So this is a scene of its
+// own, on the same pieces: facemesh.js, deviation.js, navmouse.js, viewcube.js.
+// What both have goes by the same names here (fit, view, bounds, setCutaway,
+// cutaway, faces, setMouseStyle, canvas).
+
+import * as THREE from 'three'
+import { OrbitControls } from '../vendor/three/OrbitControls.js'
+import { STLLoader } from '../vendor/three/STLLoader.js'
+import { colourOf, defaultRange, readingGrid, refine, shares, surfaceArea } from '../deviation.js'
+import { PALETTE, faceColours, outline, parseFaces } from '../facemesh.js'
+import { driveByMouse } from '../navmouse.js'
+import { curvePoints } from '../sketchmath.js'
+import { cubeFor, standardViews } from '../viewcube.js'
+
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+const FOV = 35
+const V = (p) => new THREE.Vector3(...p)
+
+/** A sketch's piece as points in its plane. */
+function piecePoints(e) {
+  const round = (c, r, from, sweep) => Array.from({ length: 49 }, (_, i) => [c[0] + r * Math.cos(from + (sweep * i) / 48), c[1] + r * Math.sin(from + (sweep * i) / 48)])
+  if (e.kind === 'line') return [e.a, e.b]
+  if (e.kind === 'arc') return round(e.c, e.r, e.start, e.sweep)
+  if (e.kind === 'circle') return round(e.c, e.r, 0, 2 * Math.PI)
+  return e.pts?.length > 1 ? curvePoints(e.pts, e.closed) : []
+}
+
+export function createStage(el, { cubeHost = null } = {}) {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+  renderer.localClippingEnabled = true
+  const canvas = renderer.domElement
+  el.append(canvas)
+  const scene = new THREE.Scene()
+  const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 100000)
+  camera.up.set(0, 0, 1)
+  const controls = new OrbitControls(camera, canvas)
+  controls.enableDamping = true
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.1))
+  const sun = new THREE.DirectionalLight(0xffffff, 1.6)
+  scene.add(sun)
+  const group = new THREE.Group()
+  const elementGroup = new THREE.Group()
+  const sketchGroup = new THREE.Group()
+  const litGroup = new THREE.Group()
+  scene.add(group, elementGroup, sketchGroup, litGroup)
+  const axes = new THREE.AxesHelper(1)
+  axes.material.depthTest = false
+  axes.renderOrder = 2
+  scene.add(axes)
+
+  // The part: read, its faces (facemesh.js) or null; soup, its STL's triangles where the faces could not be read.
+  let part = null
+  let scan = null
+  // The settings of the deviation's colours: T the tolerance, R the range.
+  let dev = null
+  let look = 'faces'
+  let shows = { part: true, scan: true, elements: true }
+  let hiddenFaces = new Set()
+  let first = true
+
+  const draw = () => {
+    sun.position.copy(camera.position)
+    sizeDots()
+    renderer.render(scene, camera)
+    cube?.sync()
+  }
+  const views = standardViews({ camera, controls, fit: () => fit(), draw })
+  const cube = cubeHost ? cubeFor(cubeHost, { camera, controls, fit: () => fit(), draw, views }) : null
+  let frame = 0
+  const loop = () => {
+    frame = requestAnimationFrame(loop)
+    if (controls.update()) draw()
+  }
+  controls.addEventListener('change', draw)
+  const resize = () => {
+    const [w, h] = [el.clientWidth, el.clientHeight]
+    if (!w || !h) return
+    renderer.setSize(w, h, false)
+    camera.aspect = w / h
+    camera.fov = w >= h ? FOV : THREE.MathUtils.radToDeg(2 * Math.atan((Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * h) / w))
+    camera.updateProjectionMatrix()
+    draw()
+  }
+  const sizer = new ResizeObserver(resize)
+  sizer.observe(el)
+  loop()
+  const mouse = driveByMouse(controls, canvas, el, { fit: () => fit(), onPress: () => views.stop() })
+
+  // ---- what is shown
+
+  const drop = (o) => {
+    if (!o) return
+    o.removeFromParent()
+    o.traverse((x) => {
+      x.geometry?.dispose()
+      x.material?.dispose()
+    })
+  }
+  const empty = (g) => [...g.children].forEach(drop)
+
+  function extent() {
+    const box = new THREE.Box3()
+    for (const b of [part?.box, scan?.box]) if (b) box.union(b)
+    return box
+  }
+  const across = () => extent().getSize(new THREE.Vector3()).length() || 50
+
+  function fit() {
+    views.stop()
+    camera.up.set(0, 0, 1)
+    const box = extent()
+    if (box.isEmpty()) return
+    const size = box.getSize(new THREE.Vector3())
+    const centre = box.getCenter(new THREE.Vector3())
+    axes.scale.setScalar(Math.max(size.x, size.y, size.z) * 0.6)
+    const dist = (size.length() / 2 / Math.sin(THREE.MathUtils.degToRad(FOV / 2))) * 1.05
+    camera.position.copy(centre).addScaledVector(new THREE.Vector3(1, -1.4, 0.9).normalize(), dist)
+    camera.near = dist / 100
+    camera.far = dist * 100
+    camera.updateProjectionMatrix()
+    controls.target.copy(centre)
+    controls.update()
+    draw()
+  }
+
+  /** The part's faces as drawn, those of hidden bodies left out; part.of is each drawn triangle's face. */
+  function buildFaces() {
+    const { read } = part
+    drop(part.mesh)
+    drop(part.lines)
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.BufferAttribute(read.positions, 3))
+    g.setAttribute('normal', new THREE.BufferAttribute(read.normals, 3))
+    const colours = new Float32Array(read.positions.length)
+    const palette = PALETTE.map((c) => new THREE.Color(c))
+    faceColours(read.faces).forEach((c, i) => {
+      const [from, n] = read.faces[i].tris
+      for (let k = 3 * from; k < 3 * (from + n); k++) palette[c].toArray(colours, 3 * read.indices[k])
+    })
+    g.setAttribute('color', new THREE.BufferAttribute(colours, 3))
+    const e = new THREE.BufferGeometry()
+    if (hiddenFaces.size) {
+      const seen = read.faces.map((_, i) => i).filter((i) => !hiddenFaces.has(i))
+      const index = []
+      part.of = []
+      for (const i of seen) {
+        const [from, n] = read.faces[i].tris
+        for (let k = 3 * from; k < 3 * (from + n); k++) index.push(read.indices[k])
+        for (let k = 0; k < n; k++) part.of.push(i)
+      }
+      g.setIndex(new THREE.BufferAttribute(Uint32Array.from(index), 1))
+      // The file's edges are not said face by face: drawn from the faces' own rims.
+      const rims = seen.map((i) => outline(read, [i]))
+      const all = new Float32Array(rims.reduce((n, l) => n + l.length, 0))
+      let at = 0
+      for (const l of rims) {
+        all.set(l, at)
+        at += l.length
+      }
+      e.setAttribute('position', new THREE.BufferAttribute(all, 3))
+    } else {
+      g.setIndex(new THREE.BufferAttribute(read.indices, 1))
+      part.of = read.faceOf
+      e.setAttribute('position', new THREE.BufferAttribute(read.edges, 3))
+    }
+    // Pushed a hair back, so the edges on it are drawn whole.
+    part.mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.05, roughness: 0.75, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }))
+    part.lines = new THREE.LineSegments(e, new THREE.LineBasicMaterial({ color: '#1b1f24' }))
+    group.add(part.mesh, part.lines)
+  }
+
+  /** The part in its deviation's colours: made when first looked at, its surface split fine enough to carry them. */
+  function buildColoured() {
+    let soup = part.soup
+    if (part.read) {
+      const g = part.mesh.geometry.toNonIndexed()
+      soup = { positions: g.getAttribute('position').array, normals: g.getAttribute('normal').array }
+      g.dispose()
+    }
+    const { readings } = part
+    const area = surfaceArea(soup.positions)
+    const spacing = readings ? Math.sqrt(area / Math.max(1, readings.length / 4)) : 0
+    const fine = refine(soup.positions, soup.normals, Math.max(2 * spacing, Math.sqrt((2.5 * area) / 350000)))
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.BufferAttribute(fine.positions, 3))
+    g.setAttribute('normal', new THREE.BufferAttribute(fine.normals, 3))
+    const n = fine.positions.length / 3
+    const d = new Float32Array(n).fill(NaN)
+    if (readings?.length) {
+      const grid = readingGrid(readings, 1.6 * spacing)
+      for (let i = 0; i < n; i++) d[i] = grid.at(fine.positions[3 * i], fine.positions[3 * i + 1], fine.positions[3 * i + 2], 1.6 * spacing)
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(3 * n), 3))
+    part.d = d
+    part.coloured = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.05, roughness: 0.7, side: THREE.DoubleSide }))
+    group.add(part.coloured)
+    paint(part.coloured, d)
+  }
+
+  function paint(o, d) {
+    if (!o || !d || !dev) return
+    const col = o.geometry.getAttribute('color')
+    for (let i = 0; i < d.length; i++) col.setXYZ(i, ...colourOf(d[i], dev.T, dev.R))
+    col.needsUpdate = true
+  }
+
+  /** What stands in the scene as the look and the ticks have it. */
+  function dress() {
+    if (part) {
+      const on = shows.part && look !== 'scan'
+      const byFaces = look !== 'deviation' && Boolean(part.read)
+      if (on && !byFaces && !part.coloured) buildColoured()
+      if (part.mesh) part.mesh.visible = part.lines.visible = on && byFaces
+      if (part.coloured) part.coloured.visible = on && !byFaces
+    }
+    if (scan) {
+      scan.points.visible = shows.scan || look === 'scan'
+      const coloured = look === 'deviation' && Boolean(scan.d)
+      const whole = coloured || look === 'scan'
+      const m = scan.points.material
+      m.vertexColors = coloured
+      m.color.set(coloured ? '#ffffff' : css('--scan'))
+      m.size = whole ? 2 : 1.5
+      // Beside the part's faces the scan is a haze over them.
+      m.opacity = whole ? 1 : 0.35
+      m.transparent = !whole
+      m.depthWrite = whole
+      m.needsUpdate = true
+      if (coloured) paint(scan.points, scan.d)
+    }
+    elementGroup.visible = shows.elements
+    clip()
+    draw()
+  }
+
+  /**
+   * Another shape of the part in the place of the last, the camera where it is: { faces, stl, reference } as the routes
+   * give them (null where there is none), T the tolerance.
+   */
+  function setPart({ faces = null, stl = null, reference = null }, T) {
+    for (const o of [part?.mesh, part?.lines, part?.coloured]) drop(o)
+    part = null
+    hiddenFaces = new Set()
+    let read = null
+    try {
+      if (faces) read = parseFaces(faces)
+    } catch {
+      /* shown by its STL */
+    }
+    if (read || stl) {
+      part = { read, readings: reference ? new Float32Array(reference) : null }
+      if (read) buildFaces()
+      else {
+        const g = new STLLoader().parse(stl)
+        part.soup = { positions: g.getAttribute('position').array, normals: g.getAttribute('normal').array }
+      }
+      part.box = new THREE.Box3().setFromArray(read ? read.positions : part.soup.positions)
+    }
+    if (T > 0) dev = { T, R: dev?.T === T ? dev.R : 5 * T }
+    began()
+  }
+  /** The scan's points: x, y, z and their deviation (withD), or x, y, z alone. */
+  function setScan(buffer, withD) {
+    const had = Boolean(scan?.d)
+    drop(scan?.points)
+    scan = null
+    if (!buffer?.byteLength) return began()
+    const a = new Float32Array(buffer)
+    const w = withD ? 4 : 3
+    const n = Math.floor(a.length / w)
+    const xyz = new Float32Array(3 * n)
+    const d = withD ? new Float32Array(n) : null
+    for (let i = 0; i < n; i++) {
+      xyz.set(a.subarray(w * i, w * i + 3), 3 * i)
+      if (d) d[i] = a[w * i + 3]
+    }
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.BufferAttribute(xyz, 3))
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(3 * n), 3))
+    scan = { points: new THREE.Points(g, new THREE.PointsMaterial({ size: 1.5, sizeAttenuation: false })), d, box: new THREE.Box3().setFromArray(xyz) }
+    group.add(scan.points)
+    // The first readings say the range; after that it is the person's.
+    if (d && dev && !had) dev.R = defaultRange(d, dev.T)
+    began()
+  }
+  /** The part's first shape is looked at whole; after that the camera is the person's. */
+  function began() {
+    dress()
+    if (first && part) {
+      first = false
+      fit()
+    }
+  }
+
+  // ---- what is lit
+
+  function litFaces(which, opacity, line) {
+    if (!part?.read) return
+    const { read } = part
+    const list = which.filter((i) => read.faces[i] && !hiddenFaces.has(i))
+    if (!list.length) return
+    const corners = []
+    for (const i of list) {
+      const [from, n] = read.faces[i].tris
+      for (let k = 3 * from; k < 3 * (from + n); k++) corners.push(...read.positions.subarray(3 * read.indices[k], 3 * read.indices[k] + 3))
+    }
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(corners), 3))
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: css('--accent'), transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }))
+    m.renderOrder = 1
+    litGroup.add(m)
+    if (line) litLine(outline(read, list))
+  }
+  /** Seen through the part. */
+  function litLine(ends) {
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(ends), 3))
+    const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: css('--accent'), depthTest: false, transparent: true }))
+    l.renderOrder = 3
+    litGroup.add(l)
+  }
+  function litDot(at) {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: css('--accent'), depthTest: false, transparent: true }))
+    m.position.set(...at)
+    m.renderOrder = 4
+    m.userData.dot = true
+    litGroup.add(m)
+  }
+  /** Dots the same size on the screen however near. */
+  function sizeDots() {
+    const perPixel = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / (el.clientHeight || 1)
+    for (const g of [litGroup, elementGroup]) for (const o of g.children) if (o.userData.dot) o.scale.setScalar(o.position.distanceTo(camera.position) * perPixel * 5)
+  }
+  /** Light faces (numbers), edges (their ends, six numbers a segment) and points in blue; hot: the same, fainter, under the pointer. */
+  function setLit({ faces = [], edges = [], points = [], hot = {} } = {}) {
+    empty(litGroup)
+    litFaces(faces, 0.55, true)
+    litFaces(hot.faces ?? [], 0.25, false)
+    for (const e of [...edges, ...(hot.edges ?? [])]) litLine(e)
+    for (const p of [...points, ...(hot.points ?? [])]) litDot(p)
+    clip()
+    draw()
+  }
+
+  // ---- the reference elements and the sketches
+
+  /** A fitted or constructed element as a light shape, or null for one without a fit. */
+  function shapeOf(e, on) {
+    const f = e.fit
+    if (!f?.center) return null
+    const colour = css(on ? '--accent' : f.kind === 'plane' ? '--hint-sym' : '--measure')
+    const skin = () => new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: on ? 0.4 : 0.2, side: THREE.DoubleSide, depthWrite: false })
+    const pen = () => new THREE.LineBasicMaterial({ color: colour })
+    const size = across()
+    if (f.kind === 'point') {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: colour }))
+      m.position.set(...f.center)
+      m.userData.dot = true
+      return m
+    }
+    const o = new THREE.Group()
+    o.position.set(...f.center)
+    // Made along Y, then turned to its direction.
+    const turned = (dir) => o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), V(dir ?? [0, 0, 1]).normalize())
+    const axis = (l) => new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -0.6 * l, 0), new THREE.Vector3(0, 0.6 * l, 0)]), pen())
+    // A line is thin to click: an unseen rod round it takes the click.
+    const rod = (geometry) => new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }))
+    if (f.kind === 'plane') {
+      const u = V(f.basisU ?? [1, 0, 0]).multiplyScalar(f.extentU || size / 4)
+      const v = V(f.basisV ?? [0, 1, 0]).multiplyScalar(f.extentV || size / 4)
+      const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => u.clone().multiplyScalar(a).addScaledVector(v, b))
+      const g = new THREE.BufferGeometry().setFromPoints(c)
+      g.setIndex([0, 1, 2, 0, 2, 3])
+      o.add(new THREE.Mesh(g, skin()), new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(c), pen()))
+    } else if (f.kind === 'cylinder') {
+      const l = f.length || size / 4
+      const tube = new THREE.CylinderGeometry(f.radius, f.radius, l, 48, 1, true)
+      o.add(new THREE.Mesh(tube, skin()), new THREE.LineSegments(new THREE.EdgesGeometry(tube, 30), pen()), axis(l))
+      turned(f.axis)
+    } else if (f.kind === 'sphere') o.add(new THREE.Mesh(new THREE.SphereGeometry(f.radius, 32, 20), skin()))
+    else if (f.kind === 'circle') {
+      const ring = Array.from({ length: 96 }, (_, i) => new THREE.Vector3(f.radius * Math.cos((i / 48) * Math.PI), 0, f.radius * Math.sin((i / 48) * Math.PI)))
+      o.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(ring), pen()), rod(new THREE.TorusGeometry(f.radius, size / 150, 6, 48).rotateX(Math.PI / 2)))
+      turned(f.normal)
+    } else {
+      // A line; and a cone or a torus, marked where it stands along its axis.
+      const l = f.length || size / 3
+      o.add(axis(l), rod(new THREE.CylinderGeometry(size / 150, size / 150, 1.2 * l, 8)))
+      if (f.kind !== 'line') o.add(new THREE.Mesh(new THREE.SphereGeometry(size / 60, 16, 12), skin()))
+      turned(f.dir ?? f.axis ?? f.normal)
+    }
+    return o
+  }
+
+  /** The elements drawn: rows as the state has them, those in on (ids) in blue. */
+  function setElements(list, on = new Set()) {
+    empty(elementGroup)
+    for (const e of list) {
+      const o = shapeOf(e, on.has(e.id))
+      if (!o) continue
+      o.userData.element = e.id
+      elementGroup.add(o)
+    }
+    draw()
+  }
+
+  /** The sketches drawn: features whole ({ id, frame, sketch }), those in on (ids) in blue. */
+  function setSketches(list, on = new Set()) {
+    empty(sketchGroup)
+    for (const f of list) {
+      if (!f?.frame || !f.sketch?.entities) continue
+      const [o, u, v] = [f.frame.origin, f.frame.basisU, f.frame.basisV].map(V)
+      const ends = []
+      for (const e of f.sketch.entities) {
+        const pts = piecePoints(e).map(([a, b]) => o.clone().addScaledVector(u, a).addScaledVector(v, b))
+        for (let i = 1; i < pts.length; i++) ends.push(pts[i - 1], pts[i])
+      }
+      const l = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(ends), new THREE.LineBasicMaterial({ color: css(on.has(f.id) ? '--accent' : '--inferred'), depthTest: false, transparent: true }))
+      l.renderOrder = 3
+      sketchGroup.add(l)
+    }
+    draw()
+  }
+
+  // ---- the cutaway: the part and the scan left out on one side of a plane square to an axis
+
+  let cut = null
+  const cutPlane = new THREE.Plane()
+  const planes = [cutPlane]
+  function clip() {
+    for (const o of [part?.mesh, part?.lines, part?.coloured, scan?.points, ...litGroup.children]) {
+      const want = cut ? planes : null
+      if (!o || o.material.clippingPlanes === want) continue
+      o.material.clippingPlanes = want
+      o.material.needsUpdate = true
+    }
+  }
+  /** As viewer.js setCutaway: { axis: 'x' | 'y' | 'z', at, flip }, or null for whole. Away goes what lies above at; with flip, below. */
+  function setCutaway(next) {
+    const at = Number(next?.at)
+    cut = next && ['x', 'y', 'z'].includes(next.axis) && Number.isFinite(at) ? { axis: next.axis, at, flip: Boolean(next.flip) } : null
+    if (cut) {
+      const side = cut.flip ? 1 : -1
+      cutPlane.set(new THREE.Vector3().setComponent('xyz'.indexOf(cut.axis), side), -side * cut.at)
+    }
+    clip()
+    draw()
+  }
+
+  // ---- what a ray meets
+
+  const ray = new THREE.Raycaster()
+  /** The ray through a place on the page ({ clientX, clientY }); that place on the canvas, px. */
+  function aim(e) {
+    const r = canvas.getBoundingClientRect()
+    const at = [e.clientX - r.left, e.clientY - r.top]
+    ray.setFromCamera(new THREE.Vector2((at[0] / r.width) * 2 - 1, -(at[1] / r.height) * 2 + 1), camera)
+    return at
+  }
+  const isCut = (p) => cut !== null && cutPlane.distanceToPoint(p) < 0
+  /** The part under the pointer: { face (its number; undefined where the faces are not known), at, normal, far }, or null. */
+  function partAt(e) {
+    aim(e)
+    const o = part && [part.mesh, part.coloured].find((x) => x?.visible)
+    if (!o) return null
+    const seen = (x) => ray.intersectObject(x, false).find((h) => !isCut(h.point))
+    // In the deviation's colours too the faces are known: the same ray on them, though they are not drawn.
+    const hit = (part.mesh ? seen(part.mesh) : null) ?? seen(o)
+    if (!hit) return null
+    const n = hit.object.geometry.getAttribute('normal')
+    const normal = [hit.face.a, hit.face.b, hit.face.c].reduce((s, i) => s.add(new THREE.Vector3().fromBufferAttribute(n, i)), new THREE.Vector3()).normalize()
+    return { face: hit.object === part.mesh ? part.of[hit.faceIndex] : undefined, at: hit.point.toArray(), normal: normal.toArray(), far: hit.distance }
+  }
+  /** The scan's point under the pointer: { point, far }, or null. */
+  function scanAt(e) {
+    if (!scan?.points.visible) return null
+    aim(e)
+    const reach = across() / 300
+    ray.params.Points.threshold = reach
+    const hits = ray.intersectObject(scan.points, false).filter((h) => !isCut(h.point))
+    if (!hits.length) return null
+    // Of the ones met first, the nearest to the ray.
+    const hit = hits.filter((h) => h.distance - hits[0].distance < 4 * reach).reduce((a, b) => (b.distanceToRay < a.distanceToRay ? b : a))
+    return { point: new THREE.Vector3().fromBufferAttribute(scan.points.geometry.getAttribute('position'), hit.index).toArray(), far: hit.distance }
+  }
+  /** The reference element under the pointer: { id, far }, or null. */
+  function elementAt(e) {
+    if (!elementGroup.visible) return null
+    aim(e)
+    ray.params.Line.threshold = across() / 200
+    const hit = ray.intersectObjects(elementGroup.children, true)[0]
+    if (!hit) return null
+    let o = hit.object
+    while (o.userData.element === undefined) o = o.parent
+    return { id: o.userData.element, far: hit.distance }
+  }
+
+  /** The lines between two faces, { faces: [a, b], ends: six numbers a segment }: list, all; of, those of each face. Made once a shape. */
+  function borders() {
+    if (part.borders) return part.borders
+    const { read } = part
+    const key = (i) => [0, 1, 2].map((k) => Math.round(read.positions[3 * i + k] * 1e3)).join()
+    // Each face's rim, by where its sides' ends lie; a side in two faces' rims lies between them.
+    const sides = new Map()
+    read.faces.forEach((f, face) => {
+      const rim = new Map()
+      for (let t = f.tris[0]; t < f.tris[0] + f.tris[1]; t++)
+        for (let k = 0; k < 3; k++) {
+          const [a, b] = [read.indices[3 * t + k], read.indices[3 * t + ((k + 1) % 3)]]
+          const [p, q] = [key(a), key(b)]
+          if (p === q) continue
+          const id = p < q ? `${p} ${q}` : `${q} ${p}`
+          rim.set(id, rim.has(id) ? null : { a, b, p, q, face })
+        }
+      for (const [id, s] of rim) {
+        if (!s) continue
+        if (!sides.has(id)) sides.set(id, [])
+        sides.get(id).push(s)
+      }
+    })
+    const pairs = new Map()
+    for (const two of sides.values()) {
+      if (two.length !== 2) continue
+      const faces = [two[0].face, two[1].face].sort((x, y) => x - y)
+      if (!pairs.has(faces.join())) pairs.set(faces.join(), { faces, segments: [] })
+      pairs.get(faces.join()).segments.push(two[0])
+    }
+    const list = []
+    // Two faces may meet along several lines (a slot's wall and its floor): each run of segments is an edge of its own.
+    for (const { faces, segments } of pairs.values()) {
+      const at = new Map()
+      for (const s of segments)
+        for (const p of [s.p, s.q]) {
+          if (!at.has(p)) at.set(p, [])
+          at.get(p).push(s)
+        }
+      const left = new Set(segments)
+      for (const s of segments) {
+        if (!left.delete(s)) continue
+        const run = [s]
+        for (const r of run) for (const p of [r.p, r.q]) for (const n of at.get(p)) if (left.delete(n)) run.push(n)
+        list.push({ faces, ends: run.flatMap(({ a, b }) => [...read.positions.subarray(3 * a, 3 * a + 3), ...read.positions.subarray(3 * b, 3 * b + 3)]) })
+      }
+    }
+    const of = new Map()
+    for (const b of list)
+      for (const f of b.faces) {
+        if (!of.has(f)) of.set(f, [])
+        of.get(f).push(b)
+      }
+    return (part.borders = { list, of })
+  }
+
+  /**
+   * The part's edge within px of the pointer: { near, faces, ends }, near the point on it by the pointer; or null. hit is
+   * partAt's answer: the edges of the face there; beside the part, any edge, the nearest to the eye first.
+   */
+  function edgeAt(e, px, hit) {
+    if (!part?.read || look === 'scan' || !shows.part) return null
+    const at = aim(e)
+    const { list, of } = borders()
+    const [w, h] = [el.clientWidth, el.clientHeight]
+    const [a, b, onRay, onLine, q] = Array.from({ length: 5 }, () => new THREE.Vector3())
+    let best = null
+    for (const border of hit?.face !== undefined ? (of.get(hit.face) ?? []) : list) {
+      if (border.faces.some((f) => hiddenFaces.has(f))) continue
+      for (let i = 0; i < border.ends.length; i += 6) {
+        ray.ray.distanceSqToSegment(a.fromArray(border.ends, i), b.fromArray(border.ends, i + 3), onRay, onLine)
+        if (isCut(onLine)) continue
+        q.copy(onLine).project(camera)
+        const off = Math.hypot(((q.x + 1) / 2) * w - at[0], ((1 - q.y) / 2) * h - at[1])
+        if (off > px) continue
+        const far = onLine.distanceTo(camera.position)
+        if (!best || (hit ? off < best.off : far < best.far)) best = { near: onLine.toArray(), faces: border.faces, ends: border.ends, off, far }
+      }
+    }
+    return best
+  }
+
+  return {
+    camera,
+    controls,
+    canvas,
+    scene,
+    draw,
+    fit,
+    view: (name) => !extent().isEmpty() && views.view(name),
+    setMouseStyle: (name) => mouse.setStyle(name),
+    setPart,
+    setScan,
+    /** 'faces' | 'deviation' | 'scan' */
+    setLook(next) {
+      look = next
+      dress()
+    },
+    look: () => look,
+    /** { part, scan, elements }: whether each is shown. */
+    setVisible(next) {
+      shows = { ...shows, ...next }
+      dress()
+    },
+    /** Faces left out of the view (those of a hidden body), by their numbers. */
+    setHiddenFaces(list) {
+      const next = new Set(list)
+      if (!part?.read || (next.size === hiddenFaces.size && [...next].every((i) => hiddenFaces.has(i)))) return
+      hiddenFaces = next
+      buildFaces()
+      drop(part.coloured)
+      part.coloured = null
+      dress()
+    },
+    setLit,
+    setElements,
+    setSketches,
+    setCutaway,
+    cutaway: () => (cut ? { ...cut } : null),
+    partAt,
+    scanAt,
+    elementAt,
+    edgeAt,
+    /** The part's faces as its STEP has them: [{ kind, at, way, area, meets, by }]; none where they could not be read. */
+    faces: () => part?.read?.faces ?? [],
+    /** The box round some of the faces: { min, max }. */
+    boxOf(which) {
+      const { faces, indices, positions } = part.read
+      const b = new THREE.Box3()
+      const v = new THREE.Vector3()
+      for (const i of which) for (let k = 3 * faces[i].tris[0]; k < 3 * (faces[i].tris[0] + faces[i].tris[1]); k++) b.expandByPoint(v.fromArray(positions, 3 * indices[k]))
+      return { min: b.min.toArray(), max: b.max.toArray() }
+    },
+    has: () => ({ model: Boolean(part), scan: Boolean(scan) }),
+    bounds() {
+      const b = extent()
+      return b.isEmpty() ? null : { min: b.min.toArray(), max: b.max.toArray() }
+    },
+    /** A point of the part's as it lies on the page now: [clientX, clientY]. */
+    onPage(p) {
+      const r = canvas.getBoundingClientRect()
+      camera.updateMatrixWorld()
+      const q = V(p).project(camera)
+      return [r.left + ((q.x + 1) / 2) * r.width, r.top + ((1 - q.y) / 2) * r.height]
+    },
+    /** The colours' settings { T, R }, scan (its shares within the tolerance) and measured (the part has readings), or null before there is a part. */
+    deviation: () => (dev ? { ...dev, scan: scan?.d ? shares(scan.d, dev.T) : null, measured: Boolean(part?.readings) } : null),
+    /** The colours' range, ± mm. */
+    setDeviation({ R }) {
+      if (!dev || !(R > dev.T)) return
+      dev.R = R
+      paint(part?.coloured, part?.d)
+      dress()
+    },
+    dispose() {
+      cancelAnimationFrame(frame)
+      sizer.disconnect()
+      cube?.dispose()
+      views.dispose()
+      controls.dispose()
+      renderer.dispose()
+      canvas.remove()
+    },
+  }
+}

@@ -1,0 +1,296 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// What is open in Studio's window (STUDIO.md W18, W25): the session the server
+// keeps on the engine, its state as last read, the shape in the view, and the
+// calls that change them. The rest of the window reads `session` and listens
+// with on(); nothing here draws.
+//
+// One change at a time: while one runs, and until the part is built and shown
+// again, session.busy is true and another change is refused. Calls that only
+// read are let through; the server takes them in turn.
+
+import { t } from '../i18n.js'
+import { api, jobId } from './api.js'
+import { wholeSchema } from './formmodel.js'
+
+/**
+ * What is open: live values, read them when needed.
+ * state: the server's State; shape: the last /shape answer or null; busy: a change runs, or the part is being built;
+ * doing: which ('open', 'undo', 'redo', 'reset', 'keep', 'shape', or a tool's name) or null; reading: calls under way
+ * that only read; fitWas: the fit before the last change; shapeError: why the view could not be brought up to date, or
+ * null; ended: { why, code } or null.
+ */
+export const session = { job: null, name: '', T: null, state: null, tools: [], kinds: [], shape: null, busy: false, doing: null, reading: 0, fitWas: null, shapeError: null, ended: null }
+
+const listeners = new Map()
+/**
+ * Listen: 'state' (the State changed), 'shape' (a new shape is in the view), 'busy' (a call began or ended), 'ended' (the
+ * session is over: { why, code }), 'picked' (what is picked changed), 'tool' (a tool's box opened or closed). Returns a
+ * function that stops listening.
+ */
+export function on(event, fn) {
+  if (!listeners.has(event)) listeners.set(event, new Set())
+  listeners.get(event).add(fn)
+  return () => listeners.get(event).delete(fn)
+}
+
+/** Tell the listeners. One that fails does not keep the others from hearing. */
+export function emit(event, detail) {
+  for (const fn of [...(listeners.get(event) ?? [])]) {
+    try {
+      fn(detail)
+    } catch (err) {
+      console.error(err)
+    }
+  }
+}
+
+/** Who shows a shape (view.js): an async function given the /shape answer. */
+let show = async () => {}
+export const showWith = (fn) => (show = fn)
+
+// ---- one change at a time
+
+const BUSY = () => t('The part is still being rebuilt: wait for it, or press Stop.')
+
+async function changing(what, fn) {
+  if (session.busy) throw Object.assign(new Error(BUSY()), { code: 'waiting' })
+  session.busy = true
+  session.doing = what
+  emit('busy')
+  try {
+    return await fn()
+  } catch (err) {
+    throw noteEnd(err)
+  } finally {
+    session.busy = false
+    session.doing = null
+    emit('busy')
+  }
+}
+
+/** The session over: said once. how: 'kept' or 'discarded' where this window ended it itself. */
+function over(why, code, how = null) {
+  if (session.ended) return
+  session.ended = { why, code, how }
+  emit('ended', session.ended)
+}
+/** An error that says the session is over is taken as that; it is given back to be thrown on. */
+function noteEnd(err) {
+  if (err.code === 'ended' && session.state) over(err.message, 'ended')
+  return err
+}
+
+const failedIds = (features) => new Set(features.filter((f) => f.status === 'failed').map((f) => f.id))
+
+function take(state) {
+  if (!state) return
+  session.state = state
+  session.T = state.T ?? session.T
+  emit('state')
+}
+
+/** The state as the last shape found it: the features it says failed, and its fit. */
+function takeShape(shape) {
+  const failed = new Map(shape.failed.map((f) => [f.id, f.message]))
+  const was = failedIds(session.state.features)
+  const features = session.state.features.map((f) => {
+    if (failed.has(f.id)) return { ...f, status: 'failed', message: failed.get(f.id) || f.message }
+    return was.has(f.id) ? { ...f, status: 'ok', message: undefined } : f
+  })
+  session.state = { ...session.state, features, fit: shape.fit, before: shape.before ?? session.state.before, building: false }
+}
+
+/** What the part is built from, as the state says it: the same twice, the same part. Names, elements, dimensions and sections are not of it. */
+const madeOf = (s) =>
+  JSON.stringify([
+    s.features.map(({ name: _n, plane: _p, visible: _v, ...f }) => f),
+    s.rollback,
+    s.parameters.map((p) => p.value),
+    s.bodies.map(({ name: _n, visible: _v, ...b }) => b),
+    s.scan,
+  ])
+/** Tools that write only beside the part: names, notes, reference geometry, dimensions. The part is not built again for them. */
+const BESIDE = /^(element_|dimension_|section_|thickness_|deviation_|flat_|view_|workspace_|reverse_(note|plan|feature_rename)|reverse_parameter_(add|rename|remove))/
+
+/** A feature or a body given another name, and nothing else. */
+const onlyNamed = (tool, args) => (tool === 'reverse_feature_update' && args.set && Object.keys(args.set).join() === 'name') || (tool === 'reverse_body_set' && !('color' in args))
+
+/** After a change: the shape again, where the part may be another. was: the state before it. */
+async function follow(was, tool = null, args = {}) {
+  if (!session.state || session.ended) return
+  if (was && was.seq === session.state.seq && !session.state.building && !session.shapeError) return
+  const same = was && !session.state.building && madeOf(was) === madeOf(session.state)
+  const named = (s) => JSON.stringify([s.features.map((f) => f.name), s.elements, s.dimensions, s.sections])
+  // Undone or redone: beside the part only where something beside it is what changed.
+  if (same && !session.shapeError && (tool ? BESIDE.test(tool) || onlyNamed(tool, args) : named(was) !== named(session.state))) return
+  await shapeNow()
+}
+
+async function shapeNow() {
+  session.doing = 'shape'
+  emit('busy')
+  try {
+    const shape = await api('studio/shape', { body: {} })
+    if (session.shape?.seq !== shape.seq) session.fitWas = session.shape ? (session.shape.fit ?? session.fitWas) : null
+    session.shapeError = null
+    takeShape(shape)
+    await show(shape)
+    session.shape = shape
+    emit('state')
+    emit('shape', shape)
+    return shape
+  } catch (err) {
+    noteEnd(err)
+    session.shapeError = err.code === 'stopped' ? t('Stopped: the view shows the part as it was before.') : err.message
+    emit('state')
+    return null
+  }
+}
+
+// ---- open and close
+
+/** Open the part (from: 'autosave' for the session left earlier), or take up the session open already; then the tools, then its shape. */
+export async function open({ from } = {}) {
+  Object.assign(session, { job: jobId, ended: null, state: null, shape: null, fitWas: null, shapeError: null })
+  await changing('open', async () => {
+    const r = await api('studio', { body: { action: 'open', ...(from ? { from } : {}) } })
+    const list = await api('studio/tools')
+    Object.assign(session, { tools: list.tools, kinds: list.kinds, T: r.T })
+    byName.clear()
+    for (const x of list.tools) byName.set(x.name, x)
+    schemas.clear()
+    emit('opened')
+    take(r.state)
+    await shapeNow()
+  })
+}
+
+/** Update the part: the job's summary. A refusal (codes 'unchanged', 'no_solid') leaves the session open. */
+export async function keep() {
+  return changing('keep', async () => {
+    const job = await api('studio', { body: { action: 'keep' } })
+    over(null, null, 'kept')
+    return job
+  })
+}
+
+/** Nothing kept, the session over. Goes before a change under way, which it ends. */
+export async function discard() {
+  await api('studio', { body: { action: 'discard' } }).catch((err) => {
+    if (err.code !== 'ended') throw err
+  })
+  over(null, null, 'discarded')
+}
+
+const historyStep = (action) =>
+  changing(action, async () => {
+    const was = session.state
+    take((await api('studio', { body: { action } })).state)
+    await follow(was)
+  })
+export async function undo() {
+  await historyStep('undo')
+}
+export async function redo() {
+  await historyStep('redo')
+}
+export async function reset() {
+  await historyStep('reset')
+}
+
+/** Stop the step under way and those behind it. What was stopped answers for itself. */
+export async function stop() {
+  await api('studio', { body: { action: 'stop' } }).catch((err) => {
+    throw noteEnd(err)
+  })
+}
+
+/** The window is still there. Resolves to false where the session is over. */
+export async function beat() {
+  if (!session.state || session.ended) return false
+  try {
+    await api('studio', { body: { action: 'beat' } })
+    return true
+  } catch (err) {
+    noteEnd(err)
+    if (err.code !== 'ended') throw err
+    return false
+  }
+}
+
+// ---- the engine's tools
+
+/**
+ * One engine tool run: the route's answer { ok, json, text, images, error, state }. The State is taken in, and unless
+ * quiet the shape is asked for again when the part changed: it is shown by the time this resolves. Never throws for an
+ * engine refusal (ok false); throws when the session has ended, or nothing answers.
+ */
+export async function call(tool, args = {}, { quiet = false } = {}) {
+  const run = () => api('studio/call', { body: { tool, args } })
+  if (toolDef(tool)?.changes === false) {
+    session.reading++
+    emit('busy')
+    try {
+      return await run()
+    } catch (err) {
+      throw noteEnd(err)
+    } finally {
+      session.reading--
+      emit('busy')
+    }
+  }
+  if (session.busy) return { ok: false, json: null, text: '', images: [], error: BUSY() }
+  return changing(tool, async () => {
+    const was = session.state
+    const r = await run()
+    take(r.state)
+    if (!quiet) await follow(was, tool, args)
+    return r
+  })
+}
+
+/** The part as it stands, built, read and shown in the view: the /shape answer, or null where it could not be (session.shapeError says why). */
+export async function refreshShape() {
+  if (session.busy) return null
+  return changing('shape', shapeNow)
+}
+
+const byName = new Map()
+/** A tool's catalogue entry { name, group, title, description, inputSchema, changes }, or null. */
+export const toolDef = (name) => byName.get(name) ?? null
+
+const schemas = new Map()
+/** What reverse_feature_add takes for a kind: { schema, example, about, what }, the definitions the engine leaves out joined in (formmodel.js wholeSchema); kept once asked. */
+export async function featureSchema(kind) {
+  if (!schemas.has(kind)) {
+    const ask = async (args) => {
+      const r = await call('reverse_feature_schema', args, { quiet: true })
+      if (!r.ok) throw new Error(r.error)
+      return r.json
+    }
+    schemas.set(kind, await wholeSchema(ask, kind))
+  }
+  return schemas.get(kind)
+}
+
+/** The part's things by name, for a form's choices: { sketches, bodies, features, elements, parameters, sections, dimensions }, each [{ id, name, kind? }]. */
+export function lists() {
+  const s = session.state
+  const rows = (list) => (list ?? []).map(({ id, name, kind }) => ({ id, name, ...(kind ? { kind } : {}) }))
+  return {
+    sketches: rows(s?.features.filter((f) => f.kind === 'sketch')),
+    bodies: rows(s?.bodies),
+    features: rows(s?.features),
+    elements: rows(s?.elements),
+    parameters: rows(s?.parameters),
+    sections: rows(s?.sections),
+    dimensions: rows(s?.dimensions),
+  }
+}
+
+/** A feature whole, as reverse_feature_add takes one, with its id: reverse_feature_list { feature: id, detail: 'full' }. */
+export async function featureFull(id) {
+  const r = await call('reverse_feature_list', { feature: id, detail: 'full' })
+  if (!r.ok) throw new Error(r.error)
+  return r.json?.id === id ? r.json : (r.json?.features?.find((f) => f.id === id) ?? null)
+}

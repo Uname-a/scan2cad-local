@@ -42,3 +42,5 @@
 .sf-row > .sf-either { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 4px; }
 .sf-row > .sf-either > .sf-under { margin: 0; }
 .sf-row > .sf-either > :is(.sf-in, .sf-wrong, .sf-note) { grid-column: 1 / -1; }
+/* What a tool's box puts away under "More" (hints.first). */
+.sf-rest > summary { color: var(--dim); }

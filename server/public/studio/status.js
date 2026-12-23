@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// What Studio's window says of the part as it goes (STUDIO.md W25): the line at
+// the foot (the fit against the scan before and after, what is picked, the
+// engine), the tag over the view, "Rebuilding…" in the head, and the features
+// that do not build, named over the view.
+
+import { num } from '../format.js'
+import { t, tn } from '../i18n.js'
+import { featureOf, stateWord } from './history.js'
+import { on, refreshShape, session, stop, undo } from './session.js'
+import { step } from './shell-act.js'
+import { $, faceWord, kindWord, make, shapeWord } from './shell-ui.js'
+import { editFeature } from './toolbox.js'
+import { facesOf, picked, viewer } from './view.js'
+
+/** The engine's words without what it says to programs: "(reverse.feature.update { … })". */
+const plain = (text) => String(text ?? '').replace(/ ?\((?:reverse|element|scan)[._][^()]*\)/g, '')
+const mm = (v, digits) => `${num(v, digits)} mm`
+
+function fitLine() {
+  const el = $('#st-fit')
+  const now = session.shape?.fit
+  const T = num(session.T)
+  if (!session.shape) return el.replaceChildren()
+  if (!now) return el.replaceChildren(make('span', { text: t('Not measured: there is no solid body.') }))
+  const was = session.fitWas
+  const text = was && was.withinT !== now.withinT ? t('{before} % → {after} % within ±{T} mm', { before: num(was.withinT, 1), after: num(now.withinT, 1), T }) : t('{after} % within ±{T} mm', { after: num(now.withinT, 1), T })
+  const opened = session.shape.before
+  el.replaceChildren(make('span', { text }), opened ? make('span', { class: 'dim', text: ` · ${t('as opened {n} %', { n: num(opened.withinT, 1) })}` }) : '')
+  el.title = now.rms === null ? '' : t('Typical distance between the part and the scan: {rms} mm', { rms: num(now.rms, 3) })
+}
+
+/** What is picked and its numbers, in a line. */
+function pickedLine() {
+  const p = picked()
+  if (!p) return ''
+  if (p.type === 'face') {
+    const f = viewer()?.faces()[p.face]
+    if (!f) return t('A place on the part')
+    const by = p.by ? featureOf(p.by) : null
+    return [t('Face'), faceWord(f.kind), t('{n} mm²', { n: num(f.area, f.area < 10 ? 2 : 0) }), by ? t('made by {feature}', { feature: by.name }) : t('which feature made it is not known')].join(' · ')
+  }
+  if (p.type === 'edge') {
+    const names = (p.faces ?? []).map((i) => faceWord(viewer()?.faces()[i]?.kind))
+    return [t('Edge'), names.length === 2 ? t('between {a} and {b}', { a: names[0], b: names[1] }) : ''].filter(Boolean).join(' · ')
+  }
+  if (p.type === 'element') {
+    const e = session.state.elements.find((x) => x.id === p.id)
+    return [e?.name ?? p.name, shapeWord(e?.kind), e?.fit?.radius ? `Ø ${mm(2 * e.fit.radius, 3)}` : '', e?.fit?.formError ? t('the scan strays {n} mm from it', { n: num(e.fit.formError, 3) }) : ''].filter(Boolean).join(' · ')
+  }
+  if (p.type === 'body') {
+    const b = session.state.bodies.find((x) => x.id === p.id)
+    if (!b) return ''
+    return [b.name, t('{n} mm³', { n: num(b.volume, 1) }), tn(b.faces, '{n} face', '{n} faces'), b.bounds?.size ? `${b.bounds.size.map((v) => num(v, 2)).join(' × ')} mm` : ''].filter(Boolean).join(' · ')
+  }
+  const f = featureOf(p.id)
+  if (!f) return ''
+  const n = f.kind === 'sketch' ? 0 : facesOf(f.id).length
+  const why = f.status === 'failed' && f.message ? `${stateWord(f)}: ${plain(f.message)}` : stateWord(f)
+  return [f.name, kindWord(f.kind), f.value !== undefined ? `${num(f.value)} ${f.unit ?? ''}`.trim() : '', f.plane && f.kind === 'sketch' ? t('on {plane}', { plane: f.plane }) : '', n ? tn(n, '{n} face', '{n} faces') : '', why].filter(Boolean).join(' · ')
+}
+function sayPicked() {
+  const line = pickedLine()
+  $('#st-picked').textContent = line
+  $('#st-picked').title = line
+  const f = featureOf(picked()?.id)
+  $('#st-picked').classList.toggle('bad', ['feature', 'sketch'].includes(picked()?.type) && f?.status === 'failed')
+}
+
+function tag() {
+  const el = $('#st-tag')
+  const s = session.state
+  if (!s) return (el.hidden = true)
+  el.hidden = false
+  const solid = s.bodies.filter((b) => b.solid).length
+  // The last shape says whether there is a whole solid; before the first, the state does.
+  const none = session.shape ? !session.shape.solid : !solid
+  const rolled = s.rollback && s.rollback.at < s.rollback.of
+  el.textContent = none ? t('No solid body: the view shows the last one there was') : [solid === 1 ? t('Solid body') : tn(solid, '{n} solid body', '{n} solid bodies'), rolled ? t('rolled back to step {n} of {of}', { n: s.rollback.at, of: s.rollback.of }) : ''].filter(Boolean).join(' · ')
+  el.className = `st-tag ${none ? 'bad' : rolled ? 'warn' : 'ok'}`
+}
+
+/** What the head says is under way. */
+const DOING = { open: () => t('Opening…'), keep: () => t('Saving the changes…'), undo: () => t('Undoing…'), redo: () => t('Redoing…'), reset: () => t('Going back…') }
+function busy() {
+  $('#st-running').hidden = !session.busy
+  $('#st-running-text').textContent = (DOING[session.doing] ?? (() => t('Rebuilding…')))()
+  // Opening and keeping are not stopped half way.
+  $('#st-stop').hidden = ['open', 'keep'].includes(session.doing)
+  document.body.classList.toggle('st-busy', session.busy)
+  const e = $('#st-engine')
+  e.textContent = session.ended ? t('Closed') : session.busy ? t('Engine working') : session.reading ? t('Engine reading') : t('Engine ready')
+}
+
+/** The features that do not build. Put away by the person, they come back when another fails. */
+let away = ''
+function banner() {
+  const el = $('#st-banner')
+  const failed = (session.state?.features ?? []).filter((f) => f.status === 'failed')
+  const key = failed.map((f) => f.id).join()
+  if (!key) away = ''
+  const trouble = session.shapeError
+  el.hidden = !trouble && (!key || key === away)
+  if (el.hidden) return
+  const button = (text, run, cls = 'small') => make('button', { class: cls, text, click: run })
+  const rows = []
+  if (trouble) rows.push(make('div', { class: 'st-trouble' }, make('span', { text: t('The view is behind the part: {why}', { why: trouble }) }), button(t('Bring it up to date'), () => refreshShape())))
+  if (key && key !== away) {
+    for (const f of failed.slice(0, 2)) rows.push(make('div', { class: 'st-trouble' }, make('span', {}, make('b', { text: t('{name} does not build.', { name: f.name }) }), ` ${plain(f.message)}`), button(t('Edit it'), () => session.busy || editFeature(f.id))))
+    if (failed.length > 2) rows.push(make('div', { class: 'dim small', text: tn(failed.length - 2, 'and {n} more, red in History', 'and {n} more, red in History') }))
+    rows.push(make('div', { class: 'st-acts' }, session.state.canUndo ? button(t('Undo'), () => session.busy || step(undo)) : null, button(t('Hide'), () => ((away = key), banner()), 'small ghost')))
+  }
+  el.replaceChildren(...rows)
+}
+
+export function initStatus() {
+  $('#st-stop').onclick = () => step(stop)
+  const all = () => {
+    fitLine()
+    sayPicked()
+    tag()
+    banner()
+  }
+  on('state', all)
+  on('shape', all)
+  on('picked', sayPicked)
+  on('busy', busy)
+  on('ended', busy)
+}

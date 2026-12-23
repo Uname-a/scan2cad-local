@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A selection takes only what the view showed as it was made (STUDIO.md W10): the scans switched off and what the
 // cutting plane hides are left out, on the service, and kept with the step so it replays the same. And the plane the
 // page fits to a selection or sets through three clicked points (public/clean/planefit.js).

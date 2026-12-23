@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The cleanup's panel (STUDIO.md W13): one stage of the work at a time — Tidy, Align, Mesh, Files — with the steps under
 // it, and its width, dragged at its edge in Engineer. Which stage is open follows the work until the person picks one.
 

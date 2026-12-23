@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The cutting plane set by what is on the scan (STUDIO.md W9): fitted to the points selected, or through three clicked
 // places. Plain arithmetic, so it can be checked without a browser. A plane through three markers is plane3.js: its
 // markers are kept with the step, and held to a wider triangle.

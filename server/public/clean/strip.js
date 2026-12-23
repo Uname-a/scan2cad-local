@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The strip of tools at the foot of the cleanup's view (STUDIO.md W7, W8), in Revo Scan's order: what is on it at this
 // level and for what the tools act on, the keys said under the view, the brush's size. What a tool does is workspace.js.
 

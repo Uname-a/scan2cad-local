@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The left button on the cleanup's view (STUDIO.md W5), Revo Scan's way: Turn turns with it (Shift + drag moves), and
 // under a selection tool, where it draws, Ctrl + drag still turns and Shift + drag still moves. The wheel and the
 // other buttons are the CAD program's chosen in Settings (navmouse.js), under every tool.

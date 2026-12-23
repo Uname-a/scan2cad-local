@@ -5,6 +5,7 @@
 // do about it.
 
 import { loadLanguage, pickLanguage, t, tn, translatePage } from '../i18n.js'
+import { initHelp, showGuide } from '../guidebox.js'
 import { decorate } from '../icons.js'
 import { styleOf } from '../navstyles.js'
 import { ask, notify } from '../ui.js'
@@ -213,6 +214,7 @@ function initHead(style) {
   $('#st-keys-mouse').textContent = `${t('The mouse in the view')}: ${t(styleOf(style).help)}.`
   $('#st-more').onclick = () =>
     popMenu($('#st-more'), [
+      { label: t('Guide'), icon: 'help', run: () => showGuide({ topic: 'studio' }) },
       { label: t('Keys'), icon: 'info', run: () => $('#st-keys').showModal() },
       ...(desktop ? [] : [{ label: t('Open the main window'), icon: 'window', run: () => window.open(mainAddress) }]),
     ])
@@ -304,6 +306,7 @@ async function main() {
   await loadLanguage(pickLanguage(ui.language ?? 'auto', navigator.languages))
   translatePage()
   decorate()
+  initHelp()
   initHead(ui.mouseStyle)
   initStatus()
   initView($('#st-canvas'), { mouseStyle: ui.mouseStyle, flatView: ui.flatView })

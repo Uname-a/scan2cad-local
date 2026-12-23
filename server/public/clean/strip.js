@@ -82,4 +82,5 @@ export function showStrip({ tool, target, hasMesh, selected, split }) {
   $('#cl-plane-mesh').hidden = !mesh
   $('#cl-size-row').hidden = split || !BRUSHES.has(tool)
   $('#cl-keys').textContent = keysOf(tool, split)
+  $('#cl-help').dataset.help = `clean-${tool}`
 }

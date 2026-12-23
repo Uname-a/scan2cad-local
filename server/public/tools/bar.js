@@ -63,6 +63,7 @@ export function syncTools() {
   const studio = level() === 'engineer' && !$('#v-studio').hidden ? $('#v-studio') : null
   for (const g of document.querySelectorAll('.vgroup')) g.hidden = !g.contains(studio) && ![...g.querySelectorAll('[data-tool]')].some((b) => toolShown(b.dataset.tool))
   $('#v-panel-h').textContent = document.querySelector(`[data-tool="${openTool}"]`)?.textContent ?? ''
+  $('#v-panel-help').dataset.help = openTool
   $('#v-panels').classList.toggle('open', Boolean(openTool))
   // "More tools" offers the tools that apply to the part shown, and are not over the view already.
   for (const b of document.querySelectorAll('[data-borrow]')) b.hidden = !toolAvail[b.dataset.borrow] || lent.has(b.dataset.borrow)

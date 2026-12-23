@@ -1126,7 +1126,23 @@ table.cmp td { word-break: break-word; }
 .fp-acts { gap: var(--s2); }
 .guide-dlg { width: min(640px, 94vw); }
 .guide-dlg form { padding: var(--s3) var(--s4) var(--s4); display: grid; gap: var(--s3); max-height: 82vh; overflow: auto; }
+.guide-dlg form { padding-top: 0; }
+.guide-dlg header { position: sticky; top: 0; z-index: 1; flex-wrap: wrap; margin: 0 calc(-1 * var(--s4)); padding: var(--s3) var(--s4) var(--s2); background: var(--panel); }
 .guide-dlg header h2 { margin: 0; }
+.guide-find { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
+.guide-find input { flex: 1 1 220px; width: auto; }
+.guide-topic h3:focus { outline: none; }
+.guide-topic.here { border-left: 3px solid var(--accent); padding-left: var(--s3); }
+.guide-here { background: var(--soft); box-shadow: 0 0 0 2px var(--soft); }
+.guide-body mark { background: var(--warn-soft); color: inherit; border-radius: 2px; }
+/* A tool's "?" (guidebox.js). Where the open tool's strip has no head of its own, it stands at the strip's end. */
+.help-q { min-width: 28px; justify-content: center; font-weight: 600; }
+.vpanel-head h3 { flex: 1; }
+body:not(.bench) .vpanels.open { position: relative; }
+body:not(.bench) .vpanels.open > .vpanel-head { display: block; position: absolute; top: var(--s2); right: var(--s2); }
+body:not(.bench) .vpanel-head > :not(.help-q) { display: none; }
+body:not(.bench) .vpanel { padding-right: 44px; }
+.clean-plane h3 { display: flex; align-items: center; gap: 4px; }
 .guide-body h3 { margin: var(--s3) 0 var(--s1); font-size: var(--fs-m, 1rem); }
 .guide-body p, .guide-body li { margin: 0 0 var(--s1); line-height: 1.45; }
 .guide-body ul { padding-left: 1.2em; margin: 0; }

@@ -334,7 +334,7 @@
                   <div class="clean-low">
                     <!-- The cutting plane's box (STUDIO.md W9): open while the plane stands. -->
                     <section id="cl-plane-box" class="clean-plane" aria-label="Cutting plane" hidden>
-                      <h3><button type="button" id="cl-plane-fold" aria-expanded="true" aria-controls="cl-plane-body" title="Fold the box away, or open it">Cutting plane</button></h3>
+                      <h3><button type="button" id="cl-plane-fold" aria-expanded="true" aria-controls="cl-plane-body" title="Fold the box away, or open it">Cutting plane</button><button type="button" class="ghost small help-q" data-help="clean-plane" aria-label="Help with this tool" title="Help with this tool, in the guide">?</button></h3>
                       <div id="cl-plane-body" class="clean-plane-body">
                       <p class="dim small">Drag its handle to move it. The side its arrow points to stays.</p>
                       <div class="clean-plane-set">
@@ -408,6 +408,7 @@
                     <div class="clean-group" role="group" aria-label="Steps">
                       <button type="button" id="cl-strip-undo" data-icon="undo" disabled title="Undo the last step (Ctrl + Z)"><span>Undo</span></button>
                       <button type="button" id="cl-strip-redo" data-icon="redo" disabled title="Redo it (Ctrl + Y)"><span>Redo</span></button>
+                      <button type="button" id="cl-help" data-help="clean-orbit" data-icon="help" title="Help with this tool, in the guide"><span>Help</span></button>
                     </div>
                   </div>
                   <div id="cl-pairs" class="clean-pairs" hidden>
@@ -421,6 +422,7 @@
                     <button type="button" id="cl-pairs-markers" disabled title="The markers clicked on each scan matched by the distances among them, then every other marker that lands on one">By the markers picked</button>
                     <button type="button" id="cl-pairs-clear">Clear the pairs</button>
                     <button type="button" id="cl-pairs-close">Back to one view</button>
+                    <button type="button" class="ghost small help-q" data-help="clean-pairs" aria-label="Help with this tool" title="Help with this tool, in the guide">?</button>
                   </div>
                 </div>
               </div>
@@ -712,6 +714,7 @@
                 <input type="range" id="v-cut-at" aria-label="Where the part is cut">
                 <label class="row"><input type="number" id="v-cut-mm" class="num" aria-label="Where the part is cut, in mm"> mm</label>
                 <button type="button" id="v-cut-flip" class="small" title="Cut the other side away">Flip</button>
+                <button type="button" class="ghost small help-q" data-help="cutaway" aria-label="Help with this tool" title="Help with this tool, in the guide">?</button>
                 <button type="button" id="v-cut-x" class="ghost small" aria-label="Make the part whole again" title="Make the part whole again">✕</button>
                 <p id="v-cut-hint" class="small" role="status" hidden></p>
               </div>
@@ -721,7 +724,7 @@
         </div>
         <!-- The open tool's controls and its lists: over the view, or at the top of the panel beside it (app/bench.js). -->
         <div id="v-panels" class="vpanels">
-          <div class="vpanel-head"><h3 id="v-panel-h"></h3><button type="button" id="v-panel-x" class="ghost small" aria-label="Close the tool" title="Close the tool">✕</button></div>
+          <div class="vpanel-head"><h3 id="v-panel-h"></h3><button type="button" class="ghost small help-q" id="v-panel-help" data-help="" aria-label="Help with this tool" title="Help with this tool, in the guide">?</button><button type="button" id="v-panel-x" class="ghost small" aria-label="Close the tool" title="Close the tool">✕</button></div>
         <!-- Faces of the finished part deleted or combined (tools/faces.js): Engineer only. -->
         <div class="vpanel" data-tool-panel="faces" id="v-faces" hidden>
           <span id="f-picked" role="status"></span>
@@ -1449,7 +1452,9 @@
 <!-- Help › Guide and What's new (ROADMAP C6; app/guide.js GUIDE). -->
 <dialog id="guide-dlg" class="guide-dlg" aria-labelledby="guide-title">
   <form method="dialog">
-    <header class="row"><h2 id="guide-title">Guide</h2><button value="close" class="ghost icon" aria-label="Close" style="margin-left: auto">✕</button></header>
+    <header class="row"><h2 id="guide-title">Guide</h2><button value="close" class="ghost icon" aria-label="Close" style="margin-left: auto">✕</button>
+      <div id="guide-find-row" class="guide-find"><input type="search" id="guide-find" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off" spellcheck="false"><span id="guide-found" class="dim small" role="status"></span></div>
+    </header>
     <div id="guide-body" class="guide-body"></div>
     <p id="guide-about" class="dim small"></p>
   </form>
@@ -1547,6 +1552,7 @@
       <label class="row small" title="How strongly the scan shows; what is nearer the sheet shows stronger">Strength <input type="range" id="sk-strength" min="5" max="100" step="5"></label>
     </span>
     <label class="row small" title="The radius of a corner rounded; empty: as the scan has it">Round R <input type="number" id="sk-round" class="num" min="0" step="0.5"> mm</label>
+    <button type="button" class="ghost small help-q" data-help="sketch" aria-label="Help with this tool" title="Help with this tool, in the guide">?</button>
   </header>
   <div class="sk-body">
     <svg id="sk-sheet" class="sk-sheet" role="img" aria-label="The sketch over the scan’s cut" tabindex="0"></svg>

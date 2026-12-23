@@ -84,6 +84,7 @@
         <input type="range" id="st-cut-at" step="any" aria-label="Where the cut stands">
         <span id="st-cut-say" class="small"></span>
         <button type="button" id="st-cut-flip" class="small" aria-pressed="false" title="Keep the other side">Flip</button>
+        <button type="button" class="ghost small help-q" data-help="cutaway" aria-label="Help with this tool" title="Help with this tool, in the guide">?</button>
       </div>
     </div>
     <div id="st-context"></div>
@@ -112,6 +113,7 @@
           <label class="row small" title="How strongly the scan shows; what is nearer the sheet shows stronger">Strength <input type="range" id="sk-strength" min="5" max="100" step="5"></label>
         </span>
         <label class="row small" title="The radius of a corner rounded; empty: as the scan has it">Round R <input type="number" id="sk-round" class="num" min="0" step="0.5"> mm</label>
+        <button type="button" class="ghost small help-q" data-help="sketch" aria-label="Help with this tool" title="Help with this tool, in the guide">?</button>
       </header>
       <div class="sk-body">
         <svg id="sk-sheet" class="sk-sheet" role="img" aria-label="The sketch over the scan’s cut" tabindex="0"></svg>
@@ -148,6 +150,16 @@
   </div>
 </div>
 
+<!-- The guide, the main window's (guidebox.js): opened over Studio, so the part and an open box stay as they are. -->
+<dialog id="guide-dlg" class="guide-dlg" aria-labelledby="guide-title">
+  <form method="dialog">
+    <header class="row"><h2 id="guide-title">Guide</h2><button value="close" class="ghost icon" aria-label="Close" style="margin-left: auto">✕</button>
+      <div id="guide-find-row" class="guide-find"><input type="search" id="guide-find" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off" spellcheck="false"><span id="guide-found" class="dim small" role="status"></span></div>
+    </header>
+    <div id="guide-body" class="guide-body"></div>
+    <p id="guide-about" class="dim small"></p>
+  </form>
+</dialog>
 <dialog id="st-palette" aria-label="Search tools"></dialog>
 <dialog id="st-keys" class="st-keys" aria-labelledby="st-keys-title">
   <form method="dialog">

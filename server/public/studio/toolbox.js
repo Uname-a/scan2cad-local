@@ -9,6 +9,7 @@
 // taken before it. A feature the engine could not build stands the same way:
 // the box stays open with what was typed and why it failed, and OK tries again.
 
+import { studioHelp } from '../guidetopics.js'
 import { mark, t } from '../i18n.js'
 import { ask } from '../ui.js'
 import { drawAnswer } from './answer.js'
@@ -195,7 +196,7 @@ async function takeBack(now, { quiet = false } = {}) {
 
 function drawBox() {
   const now = box
-  const head = make('div', { class: 'tb-head' }, now.icon ? picture(now.icon, 18) : null, make('h2', { id: 'tb-title', text: now.title }), make('button', { class: 'ghost tb-x', 'aria-label': t('Close'), title: t('Close (Esc)'), click: () => closeTool() }, picture('close', 14)))
+  const head = make('div', { class: 'tb-head' }, now.icon ? picture(now.icon, 18) : null, make('h2', { id: 'tb-title', text: now.title }), make('button', { class: 'ghost tb-x', 'data-help': studioHelp(now.id), 'aria-label': t('Help with this tool'), title: t('Help with this tool, in the guide') }, picture('help', 14)), make('button', { class: 'ghost tb-x', 'aria-label': t('Close'), title: t('Close (Esc)'), click: () => closeTool() }, picture('close', 14)))
   const tip = make('p', { class: 'tb-tip dim' })
   drawTip(tip, now.tip)
   const warn = changesScan(now.def) ? make('p', { class: 'tb-warn' }, picture('warning', 14), make('span', { text: t('This changes the scan itself, which the part is measured against in this session.') })) : null

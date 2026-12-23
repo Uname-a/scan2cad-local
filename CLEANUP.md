@@ -1494,7 +1494,7 @@ is built yet.
 
 Every open plan was read again on 23 December and each idea below checked
 against the code at `3f9f260` as not there. None is built. The page's own
-layout is `STUDIO.md` (phase 5, W41 to W67); what follows is what the
+layout is `STUDIO.md` (phase 5, W41 to W72); what follows is what the
 cleanup could do and does not. The rule held to: Simple gets one more
 answer or one more button, never one more question; Engineer gets the tool
 on the strip or in the stage it belongs to.

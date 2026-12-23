@@ -500,7 +500,7 @@ Done since the review:
 **Added by a review of every open plan (23 December), none built.** Each is
 an item in the plan that owns it, checked against the code as not there:
 
-- The window: `STUDIO.md` phase 5 (W41 to W67).
+- The window: `STUDIO.md` phase 5 (W41 to W72).
 - The cleanup: `CLEANUP.md` phase 8 (K80 to K94).
 - New functions: `ROADMAP.md` A9, B7, B8, D8 and D9.
 - The page's own views on the graphics card: `GPU.md` GP26 and GP27.

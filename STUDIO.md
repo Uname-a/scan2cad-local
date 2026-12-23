@@ -2,7 +2,8 @@
 # Scan2CAD Local: the window's layout, hand tools for cleanup, and Studio — the plan
 
 Written 23 December 2026, on `dev` at `15155ae` (0.12.0). Ids `W1` to `W40`;
-`W41` to `W67` were added the same day by a review of every open plan
+`W41` to `W67` were added the same day by a review of every open plan,
+`W68` to `W72` after it from what the first build left open or untried
 ([phase 5](#phase-5--after-the-first-build-a-review-of-every-open-plan-23-december)).
 
 **What was asked.** Go through the window and find a better layout of its
@@ -495,6 +496,68 @@ it on the bench. Nothing is taken out.
   handle in the view drags the plane (the slider stays). Engineer and
   Studio: the plane set on a face clicked, at any angle. The cut is kept
   with the part while the app runs, not dropped when another part is shown.
+- **W68 · E, Studio · S · P1 · A step that never comes back** (found while
+  W27 was built). A step in the main window's sketch editor is one engine
+  call (`reverse_sketch_edit`) in the live session. Seen: three times, each
+  on an engine just started, the call never answered; the editor stayed
+  busy, and stopping and starting the engine did not free it. Not seen again
+  in seventeen later tries, eight of them on an engine just started, and
+  never in Studio, which makes the same call. Read in the code: the
+  session's steps run one after another and `stop` waits for them
+  (`live.js`), so one call that never settles holds everything behind it;
+  the only limit is the engine's own, five minutes without progress. First
+  the cause: the engine's log and the call kept when a step passes its
+  limit, and the same starts played on the commit before W27 (`622f6b7`) to
+  see whether the hang is older than it. Then, whatever the cause: a step
+  with no answer inside a limit of its own is given up, the line behind it
+  freed, and the editor says so with its steps kept, to try again; Studio's
+  editor the same. P1 though it is rare: when it happens, only closing the
+  app ends it. *Done when:* a call made to hang in a test frees the editor
+  inside the limit, stopping the engine ends the session whatever is
+  pending, and the cause is named or the hang shown to be older than W27.
+- **W69 · both · S · P2 · The cleanup page: what the first build did not
+  try.** Built, and covered by tests, but never run by hand in the app: the
+  plane set through three markers, and from a scanner's marker file (P3;
+  `testdata/revo` has them); Item, Grow and Shrink; the right button under
+  each of the mouse styles while a selecting tool is held; the mesh cut
+  along the plane, which only the agent that built it ran. Two things the
+  build of W11 reported and nobody has looked at since: the flat face the
+  engine closes a cut with (`mesh_cut`, `cap`) can leave triangles of no
+  area; and a kept preset does not hold the mesh's delete, keep and cut. A
+  preset holds no selection by design (`cleanpresets.js`), but a cut along
+  a plane is not one, and whether the page says what was left out when the
+  preset is kept was not looked at. Each is run in the app on a Revo scan
+  with its markers. What fails is mended, or becomes an item; the cut's cap
+  is read with "Inspect the mesh" and mended if it shows; a preset either
+  holds the plane's cut or the page says it does not. *Done when:* each has
+  its line in "Where it stands" saying seen, and on which scan.
+- **W70 · Studio · S · P2 · Sketching in Studio: what the build of W27 and
+  W28 did not try.** Seen in the app: a sketch opened from the ribbon and
+  from History, lines, a rectangle, an arc, a relation by its button, Cancel
+  and Done, a cut square to Z fitted and made, "Update the part" after an
+  edit. Not seen: the Curve tool; a cut on a fitted plane (the fulcrum has
+  none: one is fitted first); the editor opened from a sketch's menu under
+  Objects and from the bar of a picked sketch; a new sketch taken all the
+  way to a solid (drawn, Done, Extrude, OK, "Update the part"); Studio's
+  window closed, or gone quiet, while the editor is open, the later
+  features being held back by the rollback bar at that moment: what the
+  saved session is like when it is picked up; the dark theme; a small
+  window (1100 × 700). *Done when:* each is run on the fulcrum and noted in
+  "Where it stands"; a fault found is mended or becomes an item.
+- **W71 · both · S · P2 · The desktop app: what was not tried.** Studio's
+  window was tried in the desktop app run from the sources, before
+  sketching was in it. Not tried: the app as the installer builds it
+  (`npm run dist:win`), where the page's files come out of the package;
+  the sketch editor in Studio's desktop window, which the page's tests
+  reach in a browser only; a click on the menu's "Search commands…" itself,
+  of which only what it calls on the page was run. *Done when:* each is done
+  once in a built app on a profile of its own, and "What's new" is seen to
+  show the new entries once the version is raised.
+
+Also open from the first build, each with its item already: the ribbon's
+tools never seen to work (W41), a mesh of millions of triangles (W42), the
+cut that is not capped (W43), and the nine other languages (W38, set aside:
+the texts added since the first pass, and a second read of it).
 
 *Simple: the next thing to do.*
 
@@ -529,6 +592,24 @@ it on the bench. Nothing is taken out.
   scan looked at before a run, the cleanup's, Studio's), and the part's box
   beside its name ("110.7 × 42 × 30 mm"). A scan read in the wrong units is
   then seen at a glance, at both levels.
+- **W72 · both · M · P3 · A first look round, three steps for each path**
+  (was "other things" 4, left out by the review; added at the owner's word,
+  23 December). A first start today is the setup (the engine's consent, the
+  AI model), then an empty list with "New scan" and "Try it with a sample
+  part"; the guide under Help explains the rest to whoever opens it. Nothing
+  points at the window itself. Once, when the first part of a path is shown:
+  three small notes, each beside the thing it names, with Next, Back and
+  Skip. Scan to CAD: the sentence that says how well the part matches and
+  what the colours mean; Save STEP and "More files"; "Ask for a change" and,
+  in Engineer, the Edit tools and Studio. Clean a scan: the panel's stages;
+  the strip of selecting tools and Delete; "Send to Scan to CAD". The sample
+  part and W44's one button stay as they are: the notes say where things
+  are, those say what to do. Each note is one sentence of a guide topic,
+  with "More" opening the topic (W59). Never over a run, a question or the
+  setup. Seen once is kept with the settings, a path each, and "Show me
+  round" under Help plays it again. *Done when:* a first start with the
+  sample part shows Scan to CAD's three notes once, Skip ends them for
+  good, and Help plays them again.
 
 *Engineer: the workbench.*
 
@@ -677,14 +758,16 @@ it on the bench. Nothing is taken out.
   the strip and the tool's box read through by a real screen reader, which
   `PLAN.md` UX-10 left open for the main window too.
 
-**The order.** W41 and W42 first: they are faults in what is built; W67
-with them, asked for by name. Then W45 and W44, which Simple gains most
-from, and W60. The P2s as wanted, the
-small ones (W46, W47, W48, W51, W53, W55, W56, W63) a day or less each.
+**The order.** W41, W42 and W68 first: they are faults in what is built, or
+may be; W67 with them, asked for by name. W69 to W71 beside them, an hour or
+two each, since what they find may add to the faults. Then W45 and W44,
+which Simple gains most from, and W60. The P2s as wanted, the small ones
+(W46, W47, W48, W51, W53, W55, W56, W63) a day or less each. W72 after W44
+and W59, which it leans on.
 
 ## Other things worth doing, not in this plan
 
-As first written. All but one are items now (phase 5, or `ROADMAP.md`).
+As first written. All nine are items now (phase 5, or `ROADMAP.md`).
 
 1. **Suppress, delete and roll back from the Features tab** of the main
    window (they are in Studio; the tab could offer the two commonest).
@@ -693,9 +776,10 @@ As first written. All but one are items now (phase 5, or `ROADMAP.md`).
    a hint here, ask about this place. *Now W49.*
 3. **Touch and pen** for the selection tools (a tablet beside the scanner).
    *Now W64.*
-4. **A first-run tour** of three steps for each of the two paths. *Not
-   taken up: an empty list already offers "Try it with a sample part", and
-   W44 says the next thing to do where it is needed.*
+4. **A first-run tour** of three steps for each of the two paths. *Now W72,
+   at the owner's word. The review had left it out, since an empty list
+   already offers "Try it with a sample part" and W44 says the next thing to
+   do; W72 keeps both and points at the window itself.*
 5. **Two parts side by side** in the main window, for comparing runs by eye.
    *Now W57.*
 6. **Studio on a scan with no part yet**: model by hand from an empty tree,
@@ -757,14 +841,15 @@ at in the running app before the next, and committed.
 
 | Item | State |
 |---|---|
-| W1 to W3 | done 23 December (6eb4bb2): icons, the view cube, the cutaway. The cut is not capped: one looks into a hollow shell. |
-| W5 to W10, W12 to W14 | done 23 December (aafa8ec): the cleanup page selects as Revo Scan does, the strip, the plane, the panel in stages. Not tried: the plane through three markers and from a P3 file, Item, Grow, Shrink, the right button under each mouse style. |
-| W11 | done 23 December (5181831, 03c8440): with a mesh made the strip turns from Points to Mesh; triangles are selected, deleted and kept, the hole a delete leaves filled on request; the plane cuts the mesh. Tried in the scratch app on a mesh of 85,732 triangles: a rectangle took 4,873, Delete, Undo. Not tried: meshes of millions of triangles (selecting runs on the page's own thread), a real scanner's P3 file. Left: the cleanup presets do not hold the mesh's delete, keep and cut. |
-| W16, W17 | done 23 December (9ac2e37, e038e0a): the session, its routes, the desktop window. Tried on the live engine with the fulcrum, and in the desktop app run from the sources as a separate copy: Studio opens in a window of its own, one a part; Update the part made a new version, which the main window then showed; Close Studio and Discard close the window. |
-| W18 to W26, W29 | done 23 December (89bba4a, the form 98c0004): the ribbon in eight tabs with seventy tools, every other engine tool by search, each tool's box with Preview, Cancel and OK, picks in the view, Objects, History, parameters, the fit after each change. Tried in the scratch app: a body check, the search, an edge picked and rounded with Preview then Cancel. Of the ribbon's tools, eight were refused by the engine on the test part with no success seen (sphere fit, sweep, shell, delete a face, split, surface, thicken, freeform) and four were only opened (trim, wrap, change a network, try a round's sizes). Answers and the engine's own sentences are English. "Import a STEP" tried since, and mended (622f6b7): the file went among the part's scans, where a STEP makes the next run a check against it; it now goes to `input/studio/` and is gone once read. |
-| W27, W28 | done 23 December (3c7e496): the main window's sketch editor over Studio's view, "New sketch", and "Sketch from the scan's cut". Tried in the scratch app on the fulcrum: a sketch opened from the ribbon and from History, a line, a rectangle, an arc, a relation added by its button; Cancel left the part and its history as they were; a new sketch drawn and kept with Done; the scan cut square to Z, 28 lines fitted, the sketch made and then cancelled away; an existing sketch changed, Done, and "Update the part" kept it as a new version at 98.4 %. The main window's editor still makes its steps. **Open:** while it was built, a step of the main window's editor (`reverse_sketch_edit` in the live session) never came back three times, each on an engine just started, and stopping and starting the engine did not free it; it was not seen again in seventeen later tries, eight of them on an engine just started, and never in Studio. The cause is not known; `src/live.js` sets no time limit on that call. Not tried: the Curve tool in Studio, a cut on a fitted plane, the editor in the packaged desktop app, the dark theme at full size. |
-| W30 to W33, W36 | done 23 December (962e322). Not tried: a click on the desktop menu's "Search commands…" itself; what it calls on the page opens the search. |
+| W1 to W3 | done 23 December (6eb4bb2): icons, the view cube, the cutaway. The cut is not capped: one looks into a hollow shell (W43). |
+| W5 to W10, W12 to W14 | done 23 December (aafa8ec): the cleanup page selects as Revo Scan does, the strip, the plane, the panel in stages. Not tried: the plane through three markers and from a P3 file, Item, Grow, Shrink, the right button under each mouse style (W69). |
+| W11 | done 23 December (5181831, 03c8440): with a mesh made the strip turns from Points to Mesh; triangles are selected, deleted and kept, the hole a delete leaves filled on request; the plane cuts the mesh. Tried in the scratch app on a mesh of 85,732 triangles: a rectangle took 4,873, Delete, Undo. Not tried: meshes of millions of triangles (selecting runs on the page's own thread), a real scanner's P3 file. Left: the cleanup presets do not hold the mesh's delete, keep and cut. To do as W42 (the size) and W69 (the rest). |
+| W16, W17 | done 23 December (9ac2e37, e038e0a): the session, its routes, the desktop window. Tried on the live engine with the fulcrum, and in the desktop app run from the sources as a separate copy: Studio opens in a window of its own, one a part; Update the part made a new version, which the main window then showed; Close Studio and Discard close the window. Not tried: the app as the installer builds it (W71). |
+| W18 to W26, W29 | done 23 December (89bba4a, the form 98c0004): the ribbon in eight tabs with seventy tools, every other engine tool by search, each tool's box with Preview, Cancel and OK, picks in the view, Objects, History, parameters, the fit after each change. Tried in the scratch app: a body check, the search, an edge picked and rounded with Preview then Cancel. Of the ribbon's tools, eight were refused by the engine on the test part with no success seen (sphere fit, sweep, shell, delete a face, split, surface, thicken, freeform) and four were only opened (trim, wrap, change a network, try a round's sizes): to do as W41. Answers and the engine's own sentences are English. "Import a STEP" tried since, and mended (622f6b7): the file went among the part's scans, where a STEP makes the next run a check against it; it now goes to `input/studio/` and is gone once read. |
+| W27, W28 | done 23 December (3c7e496): the main window's sketch editor over Studio's view, "New sketch", and "Sketch from the scan's cut". Tried in the scratch app on the fulcrum: a sketch opened from the ribbon and from History, a line, a rectangle, an arc, a relation added by its button; Cancel left the part and its history as they were; a new sketch drawn and kept with Done; the scan cut square to Z, 28 lines fitted, the sketch made and then cancelled away; an existing sketch changed, Done, and "Update the part" kept it as a new version at 98.4 %. The main window's editor still makes its steps. **Open:** while it was built, a step of the main window's editor (`reverse_sketch_edit` in the live session) never came back three times, each on an engine just started, and stopping and starting the engine did not free it; it was not seen again in seventeen later tries, eight of them on an engine just started, and never in Studio. The cause is not known; `src/live.js` sets no time limit on that call (to do as W68). Not tried: the Curve tool in Studio, a cut on a fitted plane, the editor in the packaged desktop app, the dark theme at full size (W70, W71). |
+| W30 to W33, W36 | done 23 December (962e322). Not tried: a click on the desktop menu's "Search commands…" itself; what it calls on the page opens the search (W71). |
 | W38 | set aside at the owner's word (23 December): English only until told otherwise. A first pass of the nine other languages (635 texts each) is committed at the owner's word (451a2d4), not read through a second time; the 32 texts added since are in none of them, and `server/test/i18n.test.js` fails for those languages meanwhile. What the translators found unclear in the English was put right (4008d2e, 3f9f260 and the ribbon's names), and the English catalogue is current (efda6ef, 3332 texts). |
 | W39 | done 23 December (df4c89d): the page's tests reach Studio and the cleanup page's selecting; they found no fault in Studio's page. |
 | W40 | done 23 December (a5e803f): two new topics in the guide, the changelog, README, FEATURES, the architecture notes. What's new shows the new entries once the version is raised. Brought up to date with W27 and W28 (3c7e496), Studio's Keys box with the editor's keys. |
 | W41 to W67 | to do: added 23 December by the review of every open plan (phase 5), none begun; W67, the scan shown under the sketch, asked for by the user the same day. P1: W41, W42, W44, W45, W60, W67. Each was checked against the code at `3f9f260` as not there; none was tried in the running app. |
+| W68 to W72 | to do: added 23 December at the owner's word, none begun. Every point the first build left open or untried that had no item: the step that never comes back (W68, P1), and what was not tried on the cleanup page (W69), in Studio's sketching (W70) and in the desktop app (W71). And the first look round (W72), the last of the nine "other things" that was no item. Checked against the code at `00ea2e7` as not there. |

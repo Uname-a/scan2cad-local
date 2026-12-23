@@ -387,6 +387,10 @@ test("the map on the reference says its search too, apart from the scan's map (G
     mapSearchWords({ on: 'card', adapter: 'nvidia turing', seconds: 0.54 }, 'reference'),
     'Deviation map on the reference: nearest scan faces searched on the graphics card (nvidia turing), the map in 0.54 s',
   )
+  assert.equal(
+    mapSearchWords({ on: 'card', adapter: 'nvidia turing', facing: 'the graphics card was lost', seconds: 15.5 }, 'reference'),
+    "Deviation map on the reference: nearest scan faces searched on the graphics card (nvidia turing); those facing a reading's way on the processor, as the graphics card was lost, the map in 15.5 s",
+  )
   const { engine, lines } = engineWith({ cardWorks: true })
   const scanMap = { on: 'card', adapter: 'nvidia turing', seconds: 0.64 }
   let onReference = { map: 'running' }

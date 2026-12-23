@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The page a cleanup's neighbour searches run on (GPU.md GP15): the service's
 // own (server/src/cloud/cardpage.js), in a window never shown. It draws
 // nothing; it is there for its WebGPU, which reaches any maker's card. It

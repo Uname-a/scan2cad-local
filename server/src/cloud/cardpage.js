@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The page that works on the graphics card for the cloud work (GPU.md GP15):
 // served to a hidden page of the browser the app has (cardhost.js), it takes
 // a search at a time and answers it in parts. WebGPU, so the same page runs on

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The neighbour searches of a whole cloud, on the graphics card where there is
 // one (GPU.md GP15). eachKnn gives every point's k nearest, one point after
 // another, exactly as Grid.knn would: the same neighbours, in the same order,

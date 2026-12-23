@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The cleanups' neighbour searches on the graphics card (GPU.md GP15): what a
 // search hands on is Grid.knn's own, to the last bit, whether the card answers
 // well, wrongly, late, in part or not at all. The card is a stand-in here (it

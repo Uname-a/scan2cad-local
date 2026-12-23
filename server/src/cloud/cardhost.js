@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The graphics card for the cloud work (GPU.md GP15): the service's side of
 // the hidden page that works on it (cardpage.js). A cleanup's worker (work.js)
 // asks for a search and waits; this, on the service's own thread, which stays

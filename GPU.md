@@ -12,10 +12,12 @@ mended. **That mend is in Banana Scan's branch `fix/card-thin-faces`
 (`5ab8a13`), not merged and not pinned here:** until `engine.json` moves to
 it, a scan of 100 000 vertices and more on a part of bent sheet can read up
 to some hundredths of a millimetre off at a few points. A cleanup's
-neighbour searches run on the card too (GP15).
+neighbour searches run on the card too (GP15). The same branch has the
+deviation map's facing search on the card (GP10, `564e431`): the plate's map
+on the reference in 1.2 s for 25.2, its whole run in 40 s for 62.
 
-Next, on this computer: the deviation map's facing search (GP10), now 25 of
-the plate's 62 s; then scans placed on one another (GP16). On others: AMD
+Next, on this computer: that branch merged and pinned; then scans placed on
+one another (GP16). On others: AMD
 and Intel (GP7) on the Steam Deck and the Iris Xe laptop. The test scans
 (`testdata/`) are on the computer with the RTX 5070 Ti: the bench runs there.
 
@@ -504,9 +506,40 @@ Only where GP1 shows the time.
   (`closestFacing`), made for each reading whose nearest face does not, one
   after another on one thread; where no such face is in reach it opens every
   face within it. The cap's is 6.8 of 9.9 s, the bracket's 0.7. In software
-  the same map takes 48.5 s, the page's drawing beside it. **Next here:**
-  that second search on the card, the same tree walk with the facing test in
-  it.
+  the same map takes 48.5 s, the page's drawing beside it.
+
+  *The facing search, 23 December, in Banana Scan `564e431` (branch
+  `fix/card-thin-faces`, not merged, not pinned):* **run**, the reading above
+  holds. Profiled outside the app, 14.4 of the plate map's 15.5 s were
+  `closestFacing`, 80 378 searches of which 45 350 found nothing and so
+  opened every scan face in reach. The card now makes that search, the facing
+  test in its walk of the tree. Its first form gave one face a reading, and
+  one to four readings a map came out blank on one side only: two faces
+  nearer to alike than single precision tells, one of which passes the
+  squareness test and the other not. So the card gives every face it cannot
+  tell from the nearest, up to eight, and the processor picks in doubles. A
+  face on the facing limit itself, or more than eight, is left to the
+  processor (none on the plate, 25 of 8 699 on the bracket). Against the
+  processor's, at facing limits of 30°, 60° and 90° on the plate and the
+  bracket: every reading the same to the bit, no blank that differs, the
+  plate's 14.8 s in 0.33 s.
+
+  Through the app (GP9's bench, the RTX 5070 Ti), the map on the reference:
+
+  | Part | Readings | Before | After |
+  |---|---|---|---|
+  | plate | 270 478 | 25.2 s | 1.24 s |
+  | cap | 851 938 | 6.80 s | 0.78 s |
+  | fridge bracket | 276 701 | 0.66 s | 0.37 s |
+
+  Against the software run every reading is within 1.3e-6 mm, no blank
+  differs, and the results and STL files are the same. The plate's whole run
+  took 40 s for 62, the cap's 142 for 145. The bracket's says nothing: other
+  work held the computer at 37 to 41 %, and back to back it took 164 s on the
+  engine before and 135 s on the one after, the difference in kernel calls
+  this does not touch. If the second search cannot run on the card the
+  processor makes it and the log says why. Left to tick this: the merge, the
+  pin, and AMD and Intel (GP7).
 - [x] **GP11 · P2 · The alignment's closest-point passes.** Each ICP pass
   pairs every sample with the reference, the bulk of the pass, on helper
   workers today (`icpPool.ts`), and not at all past 1.5 million reference

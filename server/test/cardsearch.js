@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // For card.test.js: a worker that searches a cloud with eachKnn, the card's
 // route open or not, as a cleanup's worker does (work.js), and says what it
 // was given for each point.

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Gather the app's English texts into public/locales/en.json (src/i18nextract.js),
 // and say which texts each other language still lacks or no longer uses.
 //   node scripts/i18n-extract.mjs          write en.json, report the languages

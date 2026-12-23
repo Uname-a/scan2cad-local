@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A part modelled by the person's own AI agent — Claude Code, Claude
 // Desktop, Codex or any MCP client, on their own subscription or key — in
 // place of the app's model. The agent connects through the app's MCP server

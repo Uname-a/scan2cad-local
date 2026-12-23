@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Points from the scanner's pictures (CAPTURE.md Y106, Y28, Y29): line centres
 // found on drawn ridges of known place, and whole laser frames drawn by the
 // made-up scanner (revorig.js) of lines lighting a known surface, then worked

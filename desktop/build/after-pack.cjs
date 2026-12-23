@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // After electron-builder lays out the app:
 // - copy in the service's and the engine's agent-server node_modules
 //   (electron-builder leaves node_modules out of extraResources whatever the
@@ -12,8 +12,11 @@
 //   (resources/engine-source.zip, resources/ENGINE-SOURCE.txt) and its licence
 //   (resources/engine/LICENSE): it is AGPL-3.0, and whoever gets the app gets
 //   its source. A build refuses to run from an engine with uncommitted changes,
-//   since that source would not match.
+//   since that source would not match;
+// - ship the app's own source the same way (resources/app-source.zip,
+//   resources/APP-SOURCE.txt): it is AGPL-3.0 too (LICENSE, COMMERCIAL.md).
 const fs = require('node:fs')
+const os = require('node:os')
 const path = require('node:path')
 const { execFileSync } = require('node:child_process')
 
@@ -63,6 +66,86 @@ function git(...args) {
 
 // The same filter for an engine package (scripts/engine-package.mjs), so it holds what the installer would.
 exports.keep = keep
+
+// The app's own source, which goes with every build as the engine's does: what builds, runs and changes the app.
+// Planning and audit papers stay behind, each by name. A tracked file under neither list stops the build (and
+// server/test/appsource.test.js), so nothing reaches a client, or is kept from one, without being named here.
+const SOURCE = [
+  'server/', 'desktop/', 'scripts/', 'native/', '.github/',
+  'docs/api/', 'docs/architecture.md', 'docs/calibration-bar.md', 'docs/calibration-bar.svg', 'docs/calibration-bar-posts.svg',
+  'docs/engine-updates.md', 'docs/scanner-addons.md', 'docs/updates.md',
+  '.gitattributes', '.gitignore', 'CHANGELOG.md', 'COMMERCIAL.md', 'FEATURES.md', 'LICENSE', 'NOTICE.md', 'README.md', 'SECURITY.md',
+  'engine.json', 'eslint.config.mjs',
+]
+const PAPERS = [
+  'AUDIT-2026-11-30.md', 'AUDIT.md', 'CAPTURE.md', 'CLEANUP.md', 'DESIGN_AUDIT.md', 'GPU.md', 'PLAN.md', 'ROADMAP.md', 'SCANRULER-0.15.md', 'STUDIO.md',
+  'docs/capture-frames-file.md', 'docs/capture-requirements.md', 'docs/capture-usb.md', 'docs/cleanup-measurements.md', 'docs/licensing-plan.md',
+]
+const under = (list, f) => list.some((p) => (p.endsWith('/') ? f.startsWith(p) : f === p))
+
+/** The tracked files that neither list names. */
+function unlistedSource(tracked) {
+  return tracked.filter((f) => !under(SOURCE, f) && !under(PAPERS, f))
+}
+exports.unlistedSource = unlistedSource
+
+/**
+ * The app's source as it stands in a checkout: the commit's files under SOURCE, with what is changed or new there
+ * and not ignored, since the build packs the folders as they are. Gathered through an index of its own, so the
+ * checkout's index is left alone; the zip's text files are as the repository stores them, whatever the computer.
+ */
+function appSource(repo = root) {
+  const index = path.join(os.tmpdir(), `s2c-app-source-${process.pid}-${Date.now()}.index`)
+  const run = (args, env) => execFileSync('git', ['-C', repo, ...args], { encoding: 'buffer', maxBuffer: 512 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'], env: env ?? process.env })
+  const own = { ...process.env, GIT_INDEX_FILE: index }
+  const names = (buf) => buf.toString('utf8').split('\0').filter(Boolean)
+  let commit
+  try {
+    commit = run(['rev-parse', 'HEAD']).toString().trim()
+  } catch (e) {
+    throw new Error(
+      `The app's own source could not be read from git in ${repo} (${String(e.stderr || e.message).trim().split('\n')[0]}). It goes with every build that is given to anyone. ` +
+        'For a build you keep to yourself, from a checkout git cannot read here (a worktree inside Docker, say), set SCAN2CAD_NO_APP_SOURCE=1.',
+      { cause: e },
+    )
+  }
+  const unlisted = unlistedSource(names(run(['ls-files', '-z'])))
+  if (unlisted.length) {
+    throw new Error(`Say in desktop/build/after-pack.cjs whether these go into the app's source zip (SOURCE) or stay behind (PAPERS):\n${unlisted.join('\n')}`)
+  }
+  const paths = SOURCE.map((p) => p.replace(/\/$/, '')).filter((p) => fs.existsSync(path.join(repo, p)))
+  try {
+    run(['read-tree', 'HEAD'], own)
+    run(['add', '-A', '--', ...paths], own)
+    const tree = run(['write-tree'], own).toString().trim()
+    const changed = names(run(['diff-tree', '-r', '--name-only', '-z', 'HEAD', tree]))
+    const zip = run(['-c', 'core.autocrlf=false', 'archive', '--format=zip', `--prefix=scan2cad-local-${commit.slice(0, 7)}/`, tree, '--', ...paths])
+    return { commit, changed, zip }
+  } finally {
+    fs.rmSync(index, { force: true })
+    fs.rmSync(`${index}.lock`, { force: true })
+  }
+}
+exports.appSource = appSource
+
+/** What resources/APP-SOURCE.txt says. `source` null: a build made without it (SCAN2CAD_NO_APP_SOURCE=1). */
+function appSourceNote(source) {
+  const head = [
+    'Scan2CAD Local is free software under the GNU Affero General Public License v3',
+    '(LICENSE, beside this file). Commercial licences are available (COMMERCIAL.md).',
+    '',
+  ]
+  if (!source) return [...head, "This build was made without the app's source: a test build, not one to pass on.", ''].join('\n')
+  return [
+    ...head,
+    `Version in this app: commit ${source.commit}${source.changed.length ? `, with ${source.changed.length} files changed or added since and not yet committed` : ''}`,
+    'Its source: app-source.zip, beside this file. The service, the desktop shell, the',
+    'native helpers, the scripts that build them and the tests, as this build was made',
+    'from them. Banana Scan, the engine, has its own: ENGINE-SOURCE.txt.',
+    '',
+  ].join('\n')
+}
+exports.appSourceNote = appSourceNote
 
 // The Revopoint add-on's helper (CAPTURE.md Y88), built by scripts/build-revopoint-hid.mjs and copied in by
 // electron-builder.yml. Without it the add-on works but reads no temperature, so a build without it, or with one
@@ -142,6 +225,14 @@ exports.default = async function afterPack(context) {
     ].join('\n'),
   )
   fs.copyFileSync(path.join(engine, 'LICENSE'), path.join(resources, 'engine', 'LICENSE'))
+
+  // The app's own source, beside the engine's.
+  const own = process.env.SCAN2CAD_NO_APP_SOURCE === '1' ? null : appSource()
+  if (own) fs.writeFileSync(path.join(resources, 'app-source.zip'), own.zip)
+  else console.warn("  • SCAN2CAD_NO_APP_SOURCE=1: built without the app's source. Not a build to pass on.")
+  if (own?.changed.length) console.warn(`  • the app's source zip holds ${own.changed.length} files changed or added since ${own.commit.slice(0, 7)} and not yet committed`)
+  fs.writeFileSync(path.join(resources, 'APP-SOURCE.txt'), appSourceNote(own))
+
   // Which engine this is, for engine updates (server/src/enginepack.js): one installed later is used only while it is newer.
   const date = git('show', '-s', '--format=%cI', 'HEAD').toString().trim()
   const repository = JSON.parse(fs.readFileSync(path.join(root, 'engine.json'), 'utf8')).repository

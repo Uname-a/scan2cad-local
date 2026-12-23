@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A point cloud read in the file's units, wrapped by the engine in
 // millimetres: its spacing and box are brought to millimetres before the
 // wrap (cloudInMm), so the check that the wrap spans the whole cloud compares

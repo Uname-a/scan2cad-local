@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Where a local model runs: the RAM's speed read, the plan on the CPU, the
 // speeds estimated, auto's pick between a stronger model run slowly and a
 // weaker one run fast, and the device the runner is started on.

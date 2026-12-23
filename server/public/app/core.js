@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // What every part of the window shares: the app's state, the part shown, the
 // 3D view, and the service's API. It imports no other part of the window, and
 // waits for the language, so whatever imports it runs on a translated page.

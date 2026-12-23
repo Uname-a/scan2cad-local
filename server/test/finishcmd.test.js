@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The person's program run when a part finishes (desktop/finishcmd.cjs): kept
 // apart from the service's settings, started the right way for its kind, and
 // run once per finish.

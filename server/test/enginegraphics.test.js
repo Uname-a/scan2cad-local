@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The engine's page on the graphics card (GPU.md GP3, GP4): the service's browser is no longer forced to draw in
 // software, what the page draws with is said in the log, and a page that does not come up on the card is started
 // once more in software. A stand-in for the engine's server and the browser: neither is started.

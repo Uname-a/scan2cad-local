@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Faces that lie side by side round an extruded outline — the narrow strips a
 // curve was built of — combined into one smooth face (faceedits.js). Each is a
 // piece of the sketch the part was extruded from: the run of pieces is taken

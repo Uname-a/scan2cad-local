@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Settings → Updates (AUDIT F1): what the desktop app's update check found, the switch that turns it off, and the
 // feed's address. The app itself checks, downloads and installs (desktop/updates.cjs); in a browser on the service
 // alone there is no such tab.
@@ -105,6 +105,7 @@ const busyWords = (why) =>
     queue: () => t('scans wait in the queue'),
     live: () => t('a part is open live'),
     edit: () => t('a part is open in Banana Scan'),
+    studio: () => t('a part is open in Studio'),
   })[why]?.() ?? ''
 function refusedWords(last) {
   switch (last.code) {

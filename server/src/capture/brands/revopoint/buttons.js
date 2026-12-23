@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The Revopoint scanner's four buttons, as its depth camera carries them in
 // the header over the first pixels of every frame (docs/capture-usb.md, "The
 // buttons ride in the depth camera's frame header"; CAPTURE.md Y34). Nothing

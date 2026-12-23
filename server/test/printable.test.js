@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The printable files: threads loosened for them alone and set back; the
 // slicers found on this computer; what the report says.
 import { test } from 'node:test'

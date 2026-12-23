@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A sketch on a new plane, drawn by hand in the sketch editor (ROADMAP C4), and
 // what is made of it: a boss added to the part or a cut taken out of it. The
 // plane is one of the part's own at a height, or a flat face of the scan. The

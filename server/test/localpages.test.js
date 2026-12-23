@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Pages on other local ports (PLAN SEC-1): another port is another origin but the same site, so the browser sends
 // it the token cookie; its changing requests, its /api requests marked cross-origin and its text/plain bodies are
 // refused, while the app's own page, the command line and curl still work. And downloads under their own names

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The part to print for calibrating a 3D scanner (calibration.js; the idea is
 // scan2stl's printed calibration part, here in 3D): a frame with square posts
 // of different heights, a ball on each, and one flat-topped tower.

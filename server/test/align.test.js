@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Aligning and merging a cleanup's scans (CLEANUP.md phase 3): the fits by
 // shape, by pairs of points and by marker dots on clouds whose true poses are
 // known; a symmetric part refused rather than guessed; the merge; poses kept

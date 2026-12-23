@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The sketch editor (ROADMAP C4): a sketch of a finished part on its sheet,
 // over the scan's cut — its lines, arcs and circles dragged, drawn, trimmed
 // and taken out, relations and dimensions given — each step solved by the

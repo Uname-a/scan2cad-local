@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The UI: drop scans, follow jobs live (server-sent events), get the files.
 // This file starts the window; its parts are in app/ and tools/ (PLAN QA-2).
 //
@@ -37,6 +37,7 @@ import './tools/brush.js'
 import './tools/regions.js'
 import './tools/faces.js'
 import './tools/measure.js'
+import './tools/cutaway.js'
 import './app/assumptions.js'
 import './app/bench.js'
 import './app/newscan.js'
@@ -68,7 +69,7 @@ initSettingsFile({
 const shownDetail = () => (shownJob() ? detail : null)
 initChoices({ api, state: () => state, detail: shownDetail, select: (id) => select(id), refresh: () => refresh() })
 initPrinters({ api, state: () => state, refresh: () => refresh(), detail: () => detail, openSettings: (tab) => openSettings(tab) })
-initVersions({ api, detail: shownDetail, select: (id) => select(id), refresh: () => refresh() })
+initVersions({ api, state: () => state, detail: shownDetail, select: (id) => select(id), refresh: () => refresh() })
 initLive({ api, edits: treeEdits, viewer: () => viewer, show: showDeviation, changed: trackChanges })
 initSketcher({
   api,

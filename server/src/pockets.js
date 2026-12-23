@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A stacked part's pockets with sloped walls (AUDIT Q5): a recess in a
 // face whose sides lean — a chamfered or drafted pocket, the M12 charger
 // adapter's 1 mm recess in its underside, its walls at 45°. The built-in

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A fitted surface as heights over a grid, for the CAD scripts (cadscript.js):
 // Banana Scan fits a roof as heights along one of the part's axes and cuts the
 // part with it; its STEP export writes solids alone, so the sheet is read by

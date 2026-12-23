@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // LAS point clouds (ASPRS LAS 1.0 to 1.4, every point format, 0 to 10), read
 // with no dependency: a public header of fixed layout, variable-length
 // records, then the points as fixed-size records, each starting with its X, Y

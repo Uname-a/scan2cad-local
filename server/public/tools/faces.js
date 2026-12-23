@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Faces, under Edit (Engineer): faces of the finished part picked in the 3D view by
 // a click, as in a CAD program, then deleted — those round them run on to
 // close the gap — or combined into one smooth face

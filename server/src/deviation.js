@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Banana Scan's deviation readings (deviation.export, binary PLY: float x, y,
 // z, deviation and uchar measured per reading) read back for the results
 // page's colour map.

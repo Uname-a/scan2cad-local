@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The reports under the client's name (AUDIT F13): the company and logo set in Settings, the logo checked and kept
 // in the config folder, and both at the head of the inspection PDF's page and the written report.
 import { test } from 'node:test'

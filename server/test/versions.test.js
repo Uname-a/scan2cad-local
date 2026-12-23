@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A part's versions (ROADMAP C5): kept before a change or a build, unchanged files once, gone back to whole, compared;
 // what is not kept twice, how many are kept, a full disk, and the service's side.
 import { after, test } from 'node:test'

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Cleanup presets (CLEANUP.md K38): how a scan is cleaned and meshed when
 // nobody is choosing each step — Simple's Tidy it up and Make the mesh, a scan
 // cleaned unattended from the inbox or the command line, or several dropped

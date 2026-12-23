@@ -436,7 +436,7 @@
   "Scan check": "Vérification du scan",
   "Scan in, STEP out": "Scan en entrée, STEP en sortie",
   "Scan points": "Points du scan",
-  "Scan to STEP on this computer. Proprietary software, © 2026 Uname-a. All rights reserved (LICENSE).": "Du scan au STEP sur cet ordinateur. Logiciel propriétaire, © 2026 Uname-a. Tous droits réservés (LICENSE).",
+  "Scan to STEP on this computer. Free software under the GNU AGPL v3, © 2026 Uname-a (LICENSE): its source comes with this app (resources/app-source.zip). Commercial licences are available (COMMERCIAL.md).": "Du scan au STEP sur cet ordinateur. Logiciel libre sous la GNU AGPL v3, © 2026 Uname-a (LICENSE) : son code source est fourni avec cette application (resources/app-source.zip). Des licences commerciales sont disponibles (COMMERCIAL.md).",
   "Scan2CAD Local": "Scan2CAD Local",
   "Scan2CAD Local could not start": "Scan2CAD Local n’a pas pu démarrer",
   "Scan2CAD Local is still running": "Scan2CAD Local fonctionne toujours",

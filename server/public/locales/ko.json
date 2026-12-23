@@ -424,7 +424,7 @@
   "Scan check": "스캔 점검",
   "Scan in, STEP out": "스캔을 넣고 STEP을 받기",
   "Scan points": "스캔 점",
-  "Scan to STEP on this computer. Proprietary software, © 2026 Uname-a. All rights reserved (LICENSE).": "이 컴퓨터에서 스캔을 STEP으로. 독점 소프트웨어, © 2026 Uname-a. All rights reserved(LICENSE).",
+  "Scan to STEP on this computer. Free software under the GNU AGPL v3, © 2026 Uname-a (LICENSE): its source comes with this app (resources/app-source.zip). Commercial licences are available (COMMERCIAL.md).": "이 컴퓨터에서 스캔을 STEP으로. GNU AGPL v3에 따른 자유 소프트웨어, © 2026 Uname-a(LICENSE): 소스 코드는 이 앱에 함께 들어 있습니다(resources/app-source.zip). 상용 라이선스도 제공됩니다(COMMERCIAL.md).",
   "Scan2CAD Local": "Scan2CAD Local",
   "Scan2CAD Local could not start": "Scan2CAD Local을 시작할 수 없습니다",
   "Scan2CAD Local is still running": "Scan2CAD Local이 계속 실행 중입니다",

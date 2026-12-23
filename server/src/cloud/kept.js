@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A mesh scan's own triangles kept where the cleanup kept every corner
 // (CLEANUP.md K24): "as scanned" in a cleanup's mesh, and a mesh scan cleaned
 // before a CAD run models it (beforerun.js). Apart from meshing.js, which the

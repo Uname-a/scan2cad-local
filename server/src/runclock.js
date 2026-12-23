@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A run's clock (GPU.md GP1): where its seconds went, kept in its result, so
 // two runs compare on time stage by stage and a change meant to make a run
 // faster is judged on the stage it was for. Before, the one clock was the

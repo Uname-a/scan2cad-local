@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Raw point clouds with the truth known, for the cleanup (CLEANUP.md K5): a
 // part of known shape (shapes.js) seen as a scanner sees it, its underside
 // unseen, with what a real scan picks up around it — the table or turntable

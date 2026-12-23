@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A model that keeps sending what the engine refuses: the engine's dotted tool names given as they are called, and
 // a third refusal in a row told what to look up instead (Qwen3 30B A3B on the CP33 buffer, 30 Nov).
 import { test } from 'node:test'

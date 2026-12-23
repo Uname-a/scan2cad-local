@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Profiles where they fit, surfaces where they stop (ROADMAP A6): a part whose
 // base is profiles and that carries what none makes — a bent arm, a moulded
 // lump on a machined plate — is its base, built as ever, and a freeform body

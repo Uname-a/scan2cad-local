@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The app's keys (ROADMAP C7, PLAN PRO-1): what each does, as Help › Keyboard
 // lists them, and which a key pressed is. The 3D view's own are the chosen
 // CAD program's (navstyles.js). The desktop app's menu shows the same keys
@@ -10,6 +10,8 @@ export const SHORTCUTS = [
   [mark('Ctrl + O'), mark('add a scan')],
   [mark('Ctrl + S'), mark("save the part: the file on its Save button")],
   [mark('Ctrl + ,'), mark('the settings')],
+  [mark('Ctrl + K'), mark('search every command, setting and part')],
+  [mark('Ctrl + Z'), mark('go back to the part as it was before its last change (asked first)')],
   ['/', mark('search the parts')],
   ['↑ ↓', mark('in the list of parts: the part above or below')],
   [mark('Home / End'), mark('in the list of parts: the first or the last')],
@@ -21,32 +23,41 @@ export const SHORTCUTS = [
 export const CLEAN_SHORTCUTS = [
   ['V', mark('turn the view')],
   ['M', mark('select with a rectangle')],
-  ['U', mark('select with a lasso')],
   ['L', mark('select with a polygon (Enter closes it)')],
-  ['B', mark('select with a brush')],
-  ['P', mark('select a piece by a click')],
-  ['C', mark('the cutting plane')],
+  ['U', mark('select with a lasso')],
+  ['B', mark('select a piece by a click')],
+  ['C', mark('clip: select one side of a line')],
+  ['I', mark('select an item by a click')],
+  ['N', mark('select with a brush')],
+  ['S', mark('smooth the mesh with a brush')],
+  ['[ ]', mark('a smaller or a larger brush')],
+  ['K', mark('the cutting plane')],
+  [mark('Ctrl + drag'), mark('turn the view under any tool')],
+  [mark('Shift + drag'), mark('move the view under any tool')],
+  [mark('Ctrl + Shift or Alt + drag'), mark('take away from the selection')],
   [mark('Delete'), mark('delete what is selected')],
-  [mark('Esc'), mark('clear the selection')],
+  [mark('Esc'), mark('drop a half-drawn shape, then clear the selection')],
   [mark('Ctrl + A'), mark('select everything')],
   [mark('Ctrl + Shift + I'), mark('invert the selection')],
   [mark('Ctrl + Shift + T'), mark('select through, or what is seen only')],
   [mark('Ctrl + Z / Ctrl + Y'), mark('undo or redo a step')],
+  [mark('Ctrl + D'), mark('show the whole scan')],
   [mark('Arrows, Page Up / Down'), mark('a scan being moved: along X and Y, up and down (Shift ten times, Alt a tenth); Enter keeps it')],
 ]
 
 /**
  * What a key pressed asks for, or null: 'open', 'save', 'settings', 'search',
- * 'guide', 'up', 'down', 'first', 'last' or 'delete'. where: typing (in a
- * field: its keys are its own, but for those with Ctrl and F1), list (in the
- * list of parts), dialog (one is open: none of these).
+ * 'guide', 'palette', 'undo', 'up', 'down', 'first', 'last' or 'delete'.
+ * where: typing (in a field: its keys are its own, Ctrl + Z too, but for the
+ * others with Ctrl and F1), list (in the list of parts), dialog (one is open:
+ * none of these).
  */
 export function shortcutOf({ key = '', ctrlKey = false, metaKey = false, shiftKey = false, altKey = false } = {}, { typing = false, list = false, dialog = false } = {}) {
   if (dialog) return null
   const ctrl = ctrlKey || metaKey
   // Ctrl + Alt is AltGr on many keyboards: a character.
   if (altKey) return null
-  if (ctrl) return shiftKey ? null : ({ o: 'open', s: 'save', ',': 'settings' }[key.toLowerCase()] ?? null)
+  if (ctrl) return shiftKey ? null : ({ o: 'open', s: 'save', ',': 'settings', k: 'palette', z: typing ? null : 'undo' }[key.toLowerCase()] ?? null)
   if (key === 'F1') return 'guide'
   if (typing) return null
   // Shift + 7 on some keyboards.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The Revopoint scanner add-on (CAPTURE.md Y11, Y13): Revo Scan's projects read
 // (paths that lead out refused), watched (a new scan offered only once its file
 // holds still), and a scan taken into a job by the service, the project left as

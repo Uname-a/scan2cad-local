@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Money (PLAN phase 4): a price you give makes any provider's cost known, so the spend limits apply to it (COST-1);
 // a token limit stops a run whatever it costs (COST-1); where a model's cost comes from, Anthropic's table dated
 // (COST-4); Claude through OpenRouter asks for its prompt cache (COST-2); the inbox counts the scans it already

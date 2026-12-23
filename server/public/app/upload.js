@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Scans dropped or picked: what they are for, their details, the uploads.
 
 import { $, api, detail, esc, isStale, selected, staleError, state } from './core.js'

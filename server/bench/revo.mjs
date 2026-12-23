@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The cleanup's bench on real scans (CLEANUP.md K46): the Revo Scan 6 projects
 // copied into testdata/revo (out of the repository), so a figure the plan gives
 // on a real scan can be made again and a change read against the last run.

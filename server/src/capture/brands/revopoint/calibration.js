@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The scanner's own calibration, as Revo Scan copies it into every project's
 // param folder (CAPTURE.md Y111; the layout in docs/capture-frames-file.md,
 // "The calibration files, read further"). One description of a calibration,

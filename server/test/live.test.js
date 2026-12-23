@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Numbers tried live (ROADMAP C3): the session (live.js) — opened once, each
 // try from the part as saved, the latest winning, refused with the reason,
 // ended when a job takes the engine — and the measure (livemeasure.js): a

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The graphics card held to the processor (CAPTURE.md Y55): the same frames
 // binned by the helper on the card and by fuse.js's Cells must give the same
 // cells, the same frame counts, and sums equal but for the order they were

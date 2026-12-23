@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A file written whole or not at all: to a temporary name beside it, then
 // renamed over it. A crash or a power cut mid-write leaves the old file, never
 // half a new one — what settings, a job's record and its checkpoint rely on.

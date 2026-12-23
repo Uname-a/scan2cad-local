@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A part scanned in pieces (pieces.js): the largest piece opened, the others
 // placed on it and merged through the engine's Merge scans; one that cannot
 // be placed left out and said so.

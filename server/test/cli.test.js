@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The command line (AUDIT A16): a job the app's restart cut short ends the
 // wait; Ctrl+C closes an app it started; a scan is sent as it is read, never
 // whole in memory.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // OpenAI itself (AUDIT A12): max_completion_tokens, which its reasoning models
 // need in place of max_tokens, and the Effort setting as reasoning_effort —
 // left off, and the call made again, for a model that refuses it. Other

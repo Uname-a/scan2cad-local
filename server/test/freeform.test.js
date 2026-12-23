@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Profiles where they fit, surfaces where they stop (ROADMAP A6, freeform.js):
 // the pieces of a scan that stand on a flat face and the part misses, a
 // freeform body over each joined to the base, and the CAD scripts without it.

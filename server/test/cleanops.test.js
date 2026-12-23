@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // "Clean the scan", phase 1 (CLEANUP.md K6–K14): each operation on a raw cloud
 // whose every point's truth is known (bench/rawclouds.js), measured by what it
 // takes of what it should and of what it should not; the selections that pick

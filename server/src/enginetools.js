@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // What the engine's tools do with files, for the model's guard (agent.js, PLAN SEC-3 and SEC-4).
 //
 // Which inputs name a file, and which tools open or replace the session, is

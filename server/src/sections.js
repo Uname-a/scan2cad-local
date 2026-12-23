@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Sections of the finished part: the part cut across X, Y and Z at a quarter,
 // half and three quarters of its way along, its exact outline (the kernel's
 // section: lines, arcs, circles), with the scan cut at the same plane laid

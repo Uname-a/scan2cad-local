@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Whether a link is on one of the app's own pages: the same origin (scheme, host and port), parsed, never compared by
 // the start of the text — "http://127.0.0.1:8470@evil.example/" starts like the service and is another site.
 // Also the shell's decisions built on it, kept free of Electron so they can be tested (server/test/desktop.test.js):
@@ -45,6 +45,9 @@ function fromService(frameUrl, serviceUrl) {
 /** A job id as the service makes them: letters, digits, `_` and `-`, nothing that walks a path. */
 const isJobId = (id) => typeof id === 'string' && /^[\w-]+$/.test(id)
 
+/** The page of a part's Studio window: the service's own, the job named after the #. */
+const studioUrl = (serviceUrl, id) => new URL(`/studio.html#job=${encodeURIComponent(id)}`, serviceUrl).href
+
 /** A part's printable file, by its bare name in the job's out folder: a .3mf or .stl, no folder, no drive. */
 const isPrintFile = (name) => typeof name === 'string' && /^[^\\/:*?"<>|]+\.(3mf|stl)$/i.test(name)
 
@@ -54,4 +57,4 @@ const isStepFile = (name) => typeof name === 'string' && /^[^\\/:*?"<>|]+\.(step
 /** Any of a part's files, by its bare name in the job's out folder (dragged out of the window): no folder, no drive, no dot file. */
 const isOutFile = (name) => typeof name === 'string' && name.length <= 255 && /^[^\\/:*?"<>|.][^\\/:*?"<>|]*$/.test(name) && !/[. ]$/.test(name)
 
-module.exports = { sameOrigin, linkAction, fromService, isJobId, isPrintFile, isStepFile, isOutFile }
+module.exports = { sameOrigin, linkAction, fromService, isJobId, studioUrl, isPrintFile, isStepFile, isOutFile }

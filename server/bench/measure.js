@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Measuring a triangle mesh (an exported STL) the way calipers would, and
 // how far points lie from it — plain JavaScript, trusting nothing the engine
 // says, to score a model against the sizes a part really has.

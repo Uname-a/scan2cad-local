@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // An answer past the engine's answer limit, written to a file (spilled.js):
 // read whole, the file taken away; the script tree reads a long tree whole.
 import { test } from 'node:test'

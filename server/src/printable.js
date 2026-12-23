@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The printable files (STL, 3MF) with threads that print: every thread the
 // part has made looser by the print clearance — Banana Scan's thread offset,
 // "every face of the thread moved into the material" — for the exports

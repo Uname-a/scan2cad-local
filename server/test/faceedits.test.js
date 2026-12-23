@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Faces deleted or combined by hand (faceedits.js): what the page sends checked, the faces found again on the body,
 // the engine's Delete face asked for, and each refusal said with the part left as it was.
 import { test } from 'node:test'

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Help › What's new (ROADMAP C6): the CHANGELOG's section for the version
 // running, read from the CHANGELOG.md that ships beside the server (the
 // desktop app's resources; the repository's root in development).

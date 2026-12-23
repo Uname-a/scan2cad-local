@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Every format in (CLEANUP.md K61): glTF and GLB, FBX (binary and text), OBJ
 // with its MTL and picture, a textured PLY, text and CSV clouds with any
 // separator and a header, and the marker files (Shining's P3, text lists).

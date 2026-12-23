@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Brushing away what is not the part: what the brush and the lasso take of the
 // scan's points, undo, the marks kept with a job and carried to every point of
 // the next run's scan, what the service refuses, and what a run does with them.

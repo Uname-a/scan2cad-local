@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // <part>_REPORT.md: the target, what was reached, how it was built, and every
 // inferred, skipped or open region — stated, never rounded up.
 

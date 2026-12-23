@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The part shown: selected, its head, its verdict, and all that is filled in
 // as it changes.
 
@@ -23,6 +23,7 @@ import { renderSteps } from './run.js'
 import { openNew } from './newscan.js'
 import { forgetPointing } from './pointing.js'
 import { openSettings } from './settings.js'
+import { syncStudio } from './studio.js'
 import { pickTab, syncTabs, tabAvail } from './tabs.js'
 import { showTree, showTried, tree, treeEdits } from './tree.js'
 import { showUpload, uploads } from './upload.js'
@@ -260,8 +261,9 @@ export function renderDetailHead() {
   diagLinks(job)
   $('#d-wait').hidden = job.status !== 'waiting'
   // A finished part can be edited by hand in Banana Scan's window (desktop); while it is open there, said, with the way back.
-  $('#d-banana').hidden = !(window.scan2cad?.showEngine && FINISHED.includes(job.status) && !state.engineEdit)
+  $('#d-banana').hidden = !(window.scan2cad?.showEngine && FINISHED.includes(job.status) && !state.engineEdit && !state.studio)
   $('#d-banana-open').hidden = state.engineEdit?.job !== job.id
+  syncStudio()
   // A part for the person's own AI agent (external.js), queued or not yet past modelling: how to hand it over.
   $('#d-agent').hidden = !(job.llm?.provider === 'external' && ['queued', 'running'].includes(job.status) && !AGENT_PAST.has(job.stage))
   // What the agent is doing (service state.agents, external.js): its calls so far and the last one's time; until its first, how to hand the part over.

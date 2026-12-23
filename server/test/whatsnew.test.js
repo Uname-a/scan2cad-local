@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Help › What's new (whatsnew.js): the changelog's section for the version running.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

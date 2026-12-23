@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The angle check (AUDIT Q2): the part's flat faces and round faces' axes,
 // each against the scan under it, then nominally parallel, square, 45° and
 // coaxial pairs against each other and against the part's X, Y and Z axes,

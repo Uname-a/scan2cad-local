@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // What was sent to the AI model (AUDIT F9): the part's file names kept out of everything the model reads when
 // asked, put back in the files it names, and the record of a run read back in order with its sizes.
 import { test } from 'node:test'

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The app's keys (keys.js, ROADMAP C7): the same from the desktop app's menu (scan2cadDo).
 
 import { $, detail, selected } from './core.js'
@@ -8,7 +8,9 @@ import { ask } from '../ui.js'
 import { select } from './detail.js'
 import { openGuide, openKeys } from './guide.js'
 import { LIST_PAGE, chosen, listShown, listed, renderJobs, setListShown, setSearchAsked, setSideOpen, sideOpen } from './parts.js'
+import { openPalette } from './palette.js'
 import { openSettings } from './settings.js'
+import { undoLast } from './undo.js'
 
 const DO = {
   open: () => $('#file').click(),
@@ -16,6 +18,8 @@ const DO = {
     if (!$('#detail').hidden && !$('#d-save').hidden) $('#d-save').click()
   },
   settings: () => openSettings(),
+  palette: () => openPalette(),
+  undo: () => undoLast(),
   guide: () => openGuide(),
   keys: () => openKeys(),
   search: () => {
@@ -50,6 +54,8 @@ document.addEventListener('keydown', (e) => {
   const typing = Boolean(el?.isContentEditable || /^(textarea|select)$/i.test(el?.tagName ?? '') || (el?.tagName === 'INPUT' && !/^(checkbox|radio|range|button)$/.test(el.type)))
   const act = shortcutOf(e, { typing, list: Boolean(el?.closest?.('.jobs')), dialog: Boolean(document.querySelector('dialog[open]')) })
   if (!act) return
+  // An open tool took its own step back (the faces), or the cleanup did, whose undo is its own.
+  if (act === 'undo' && (e.defaultPrevented || !$('#d-clean').hidden)) return
   e.preventDefault()
   if (['up', 'down', 'first', 'last'].includes(act)) DO.step(act)
   else DO[act]()

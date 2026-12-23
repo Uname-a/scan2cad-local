@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The pieces of a cloud and what each is (CLEANUP.md K7, K8): points joined
 // where they lie within a gap of each other, the table or turntable found as
 // the large flat the rest stands on, and each piece scored as the part, the

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // What a cleanup does to its mesh (CLEANUP.md K16, K18–K21): each step a
 // Banana Scan mesh tool, run on the engine in the order of the list, every
 // time the mesh is made again from the cloud. Each checks its numbers here,

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The faces of the part's STEP file as the service gives them (server
 // stepfaces.js), read for the 3D view: each face's own triangles, and a colour
 // that no face beside it has.

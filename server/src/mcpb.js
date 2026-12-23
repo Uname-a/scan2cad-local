@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Scan2CAD Local as a Claude Desktop extension (ROADMAP D6): an MCP Bundle
 // (.mcpb, a zip with manifest.json at its root), opened in Claude Desktop to
 // add the app's MCP server in one step, in place of editing its config file.

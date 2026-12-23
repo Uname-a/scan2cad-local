@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The RAM's speed where Windows' WMI is not there: Linux's dmidecode (as root),
 // an Intel Mac's system_profiler, Apple silicon by its chip, else measured.
 import { test } from 'node:test'

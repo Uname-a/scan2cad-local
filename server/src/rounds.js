@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The built-in route's rounds, read off the scan on the edges its profiles
 // left sharp (ROADMAP A7): one radius along an edge, or one that runs evenly
 // from one end of it to the other — a casting's corner, a rib blended into a

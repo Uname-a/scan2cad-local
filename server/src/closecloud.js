@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A point cloud closed into one solid skin, here, when the engine's wrap
 // cannot: a part scanned standing on its end leaves that end open, and a
 // ball rolled round the points gets in through the opening and carves the

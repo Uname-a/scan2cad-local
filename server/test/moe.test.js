@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A mixture of experts too large for the GPU: its experts' bytes read from
 // the GGUF's tensors table, planned layer by layer into RAM (--n-cpu-moe),
 // the rest on the GPU, and its speed estimated from what each token reads.

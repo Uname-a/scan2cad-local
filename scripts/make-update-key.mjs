@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Makes the Ed25519 key pairs that sign the app's updates (AUDIT F1 L8, docs/updates.md): the one in use and a spare
 // (docs/licensing-plan.md decision 11). Each private key is written encrypted with a passphrase you choose, to a
 // folder outside this repository; the public keys go into desktop/update-keys.json, which is committed. Run it once.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // What a scan taken through a scanner add-on was made with, in words for the
 // reports (CAPTURE.md Y13): the part's report (report.js) and the cleanup's
 // (cloud/cleanreport.js). The words every brand shares are here; the brand

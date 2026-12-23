@@ -1,5 +1,5 @@
 @echo off
-rem SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+rem SPDX-License-Identifier: AGPL-3.0-only
 rem scan2cad: scans to CAD from the command line, through Scan2CAD Local.
 rem The app's own executable runs the command as Node (as VS Code's "code" does).
 setlocal

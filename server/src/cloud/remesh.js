@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Even triangles (CLEANUP.md K72), as Shining's "Mesh Optimization": the mesh
 // made again of triangles of one size, smaller where the surface turns.
 // Botsch and Kobbelt's way, a few rounds of: edges longer than 4/3 of the size

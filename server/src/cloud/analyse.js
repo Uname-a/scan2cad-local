@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // What a cleanup reads off its cloud without changing it (CLEANUP.md K7, K8,
 // K13, K14): the pieces and what each is, the marker dots it would take, and
 // the scan check — how dense, how noisy, how much of it doubled, whether a

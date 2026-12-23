@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The scan's readings in a worker (AUDIT O11): the same answers as on the
 // service's thread, from another thread; cancelling stops it.
 import { test, after } from 'node:test'

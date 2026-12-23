@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The Fusion add-in (ROADMAP D2): the routes it asks (fusionaddin.js), its zip,
 // and its Python as far as it runs without Fusion (fusion_addin_test.py, and
 // its client against this service). Nothing here starts Fusion.

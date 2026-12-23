@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Live updates from the service (server-sent events).
 
 import { detail, isStale, selected, shownJob, stale, staleError, state } from './core.js'
@@ -11,6 +11,7 @@ import { renderQueue } from './queue.js'
 import { onButton, onLive } from './scannerlive.js'
 import { loadScans, onFusing, onScanLanded } from './scanners.js'
 import { renderSteps } from './run.js'
+import { onStudio, syncStudio } from './studio.js'
 import { showEngine } from './updates.js'
 
 // The live connection lost: what came while it was down is read again once it is back (below).
@@ -58,6 +59,8 @@ export function connect() {
         else if (!wasBusy && msg.job.status === 'running') select(selected)
         else renderDetailHead()
       }
+      // Another part starting or ending: whether the one shown can be opened in Studio changes with it.
+      syncStudio()
     } else if (msg.type === 'log' && msg.id === selected) {
       if (detail?.job?.id === msg.id) {
         detail.log.push(msg.line)
@@ -72,6 +75,7 @@ export function connect() {
     } else if (msg.type === 'removed') refresh()
     else if (msg.type === 'local-progress') onLocalProgress(msg)
     else if (msg.type === 'engine-log' && /connected|closed|exited/i.test(msg.line)) refresh()
+    else if (msg.type === 'studio') onStudio(msg)
     else if (msg.type === 'engine-update') showEngine(msg.state)
     else if (msg.type === 'scan-landed') onScanLanded(msg)
     else if (msg.type === 'scanner-waiting') loadScans()

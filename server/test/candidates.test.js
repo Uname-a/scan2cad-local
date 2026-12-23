@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The built-in route's candidates read against the scan (AUDIT-2026-11-30 V10): a profile of several solids, which the
 // engine's comparison refuses by its name, read with its pieces together, and the refusal kept out of the part's
 // warnings. And a model on the app's own runner created under its own provider (M4): its calls cost $0, known.

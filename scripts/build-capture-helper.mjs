@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Builds the graphics card helper (CAPTURE.md Y55) from
 // native/capture-helper/s2c-capture.cu into native/capture-helper/build/, and
 // prints its size and SHA-256 (to be pinned, as llama-server is, once it is

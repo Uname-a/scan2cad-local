@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Lint (AUDIT R15): ESLint's recommended rules for catching mistakes, no style rules — the code's layout is its own.
 // ESLint and its pieces are the service's devDependencies, so they load from server/node_modules:
 //   npm --prefix server run lint

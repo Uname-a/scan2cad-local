@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The one click checking itself (CLEANUP.md K75). After an unattended
 // cleanup's steps are played, the result is read against the scans as they
 // were: how much of the part it kept, and what is left beside it. A step that

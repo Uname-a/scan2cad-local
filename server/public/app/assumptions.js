@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // What the model assumed (agent finish): the regions it inferred, shown
 // amber in the 3D view and numbered where it said they are; the choices that
 // could fairly go the other way, each switched with one click (the change is

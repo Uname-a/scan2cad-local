@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Tracking by markers (CAPTURE.md Y60 to Y67): each frame's dots, seen in its
 // camera, placed on the marker map, which grows as the scan goes on. Shared by
 // every brand: a frame's markers are centres in mm in its camera (and normals

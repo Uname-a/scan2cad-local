@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The operations a cleanup step can be (CLEANUP.md): each checks its numbers,
 // applies itself to the cloud as the steps before it left it, and says what
 // it did. Every one is a function of the cloud and its numbers alone, so the

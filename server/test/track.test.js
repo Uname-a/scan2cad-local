@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Tracking by markers (CAPTURE.md Y59 to Y67) on made-up scans, where every
 // frame's true place is known: held, found anywhere, never a wrong place, a
 // look-alike layout refused, a moved dot named.

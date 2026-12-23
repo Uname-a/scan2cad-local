@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Scan2CAD Local: features
 
 What the app does now, and the to-do list, in order of priority. "Engine" means
@@ -387,9 +387,10 @@ the work is in Banana Scan (its own repository), "app" means it is here.
     by native speakers.
 
 ### Licensing
-- The app is proprietary. Banana Scan stays AGPL as a separate program, its
-  complete source in every installer. Third-party notices are generated at
-  build.
+- The app is free software under the GNU AGPL-3.0-only, and sold under a
+  commercial licence to those the AGPL does not suit (`COMMERCIAL.md`).
+  Banana Scan stays AGPL as a separate program, its complete source in every
+  installer. Third-party notices are generated at build.
 
 ### Testing
 - **Reference bench** (`server/bench`): eight parts of known shape — a

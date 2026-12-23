@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Engine updates in the service (docs/engine-updates.md; the package and the folders: enginepack.js): which engine
 // runs, installing a package, switching the running engine to it once nothing uses the engine, and falling back to
 // the engine before it (else the bundled one) when the new one does not start or pair.

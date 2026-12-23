@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+# SPDX-License-Identifier: AGPL-3.0-only
 # The service's tests on every push and pull request: the pipeline's pieces,
 # the agent with scripted models, local model planning, the feature tree,
 # deviation readings, marker dots, units and axes. They need no engine, no

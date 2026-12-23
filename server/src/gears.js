@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Gears (ROADMAP A5): an involute gear read off the scan and built as a gear.
 //
 // The built-in route draws a gear's teeth as its profiles find them: a

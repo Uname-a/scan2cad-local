@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The part exported where the scanner saw it: in the scan file's own
 // coordinates (millimetres) rather than the axes the run squared it to, so
 // parts of one assembly, scanned together and modelled one by one, line up.

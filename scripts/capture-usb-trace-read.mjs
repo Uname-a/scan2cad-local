@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // CAPTURE.md Y7: the scanner's part of a USB trace taken with scripts/capture-usb-trace.ps1. Windows' tracing keeps
 // each request's header (a control request's whole setup packet, a message's length and direction) but not its bytes.
 //   node scripts/capture-usb-trace-read.mjs <trace.etl> [--out <file.txt>] [--delete]

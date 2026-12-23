@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The service's side of F9 and F13, without the engine: a job's record of what was sent, read and downloaded;
 // a job's own choice to hide its names kept; the reports' logo uploaded, checked, served and removed.
 import { test, after } from 'node:test'

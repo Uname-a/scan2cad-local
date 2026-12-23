@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The scan's faces (server regions.js, public regions.js; ROADMAP A1): the points coloured by the face each lies on,
 // flat and round, as the run read them, with the faces listed beside the view.
 

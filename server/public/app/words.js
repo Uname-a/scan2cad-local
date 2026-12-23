@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // How a part's state is said: its status, stage, grade and badge, a failure in
 // plain words, sizes and times.
 

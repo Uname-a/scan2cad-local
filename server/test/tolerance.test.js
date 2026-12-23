@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The tolerance a run holds to (AUDIT Q3): the engineer's ideal ±0.1 mm by
 // default, wider only where the scan's own scatter needs it, and scan_qa's
 // two skins taken for sheet metal only when they are.

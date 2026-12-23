@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The local service: the UI's static files and a small JSON API, on
 // 127.0.0.1 only. The desktop app runs it in its main process; `npm start`
 // runs it on its own (a headless Linux box, say, with Chrome for the page).
@@ -39,6 +39,7 @@ import { Engine } from './engine.js'
 import { EngineUpdates } from './engineupdate.js'
 import { JobStore } from './jobs.js'
 import { LiveTry } from './live.js'
+import { Studio, STUDIO_CONFLICTS } from './studio.js'
 import { Inbox, scansWaiting } from './inbox.js'
 import { WatchedFolder, overlaps as watchedOverlaps } from './watched.js'
 import { makeScannerBridge } from './capture/bridge.js'
@@ -530,13 +531,28 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
   /** The message of the last engine start that failed, until one succeeds (the page's chip, AUDIT-2026-11-30 U4). */
   let engineStartError = null
   // A part open in Banana Scan for hand editing holds the engine whatever the queue's pause says (AUDIT-2026-11-30 J9).
-  jobs.engineHeld = () => (engineEdit ? 'a part is open in Banana Scan' : null)
+  // So does one open in Studio (studio.js).
+  jobs.engineHeld = () => (engineEdit ? 'a part is open in Banana Scan' : studio.state() ? 'a part is open in Studio' : null)
+  const openInStudio = () => `${jobs.get(studio.state().job)?.name ?? 'A part'} is open in Studio: update it or discard its changes there first.`
+  const openInBanana = () => `${jobs.get(engineEdit.job)?.name ?? 'A part'} is open in Banana Scan: bring its changes back or discard them first.`
   /** A finished part whose numbers are tried live (live.js), a job that starts taking the engine from it. */
   const live = new LiveTry({
     engine,
     jobs,
     log: syslog,
-    busy: () => (jobs.running ? 'A part is being built: the live view needs the engine when it has finished.' : engineEdit ? `${jobs.get(engineEdit.job)?.name ?? 'A part'} is open in Banana Scan: bring its changes back or discard them first.` : null),
+    busy: () => (jobs.running ? 'A part is being built: the live view needs the engine when it has finished.' : engineEdit ? openInBanana() : studio.state() ? openInStudio() : null),
+  })
+  /** A finished part worked on by hand in a window of its own (studio.js, STUDIO.md W16): the engine is its as long as it is open. */
+  const studio = new Studio({
+    engine,
+    jobs,
+    log: syslog,
+    busy: () => (jobs.running ? 'A part is being built: open this one in Studio when it has finished.' : engineEdit ? openInBanana() : engineUpdates.switching ? 'The engine is being updated: open the part in Studio when that is done.' : null),
+    stopLive: () => live.stop(),
+    tell: ({ job, open }) => broadcast({ type: 'studio', job, open }),
+  })
+  jobs.on((msg) => {
+    if (msg.type === 'removed') studio.forget(msg.id).catch(() => {})
   })
   jobs.yieldEngine = () => live.stop()
   // Engine updates (engineupdate.js): the engine chosen (an installed update, else the bundled one), and a switch to a
@@ -547,7 +563,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
     bundledDir: ENGINE_DIR,
     appVersion: APP_VERSION,
     keys: engineKeys ?? bundledUpdateKeys(),
-    busy: () => (jobs.running ? 'building' : jobs.queueState().order.length ? 'queue' : live.state() ? 'live' : engineEdit ? 'edit' : null),
+    busy: () => (jobs.running ? 'building' : jobs.queueState().order.length ? 'queue' : live.state() ? 'live' : studio.state() ? 'studio' : engineEdit ? 'edit' : null),
     wantRunning: () => Boolean(settings.get().engine.consent),
     log: syslog,
     onChange: (state) => broadcast({ type: 'engine-update', state }),
@@ -635,6 +651,8 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       engineEdit,
       // A part open for its numbers to be tried live.
       live: live.state(),
+      // A part open in Studio's window.
+      studio: studio.state(),
       // The person's own AI agents at work (external.js): each job's calls so far and the last one's time, for the part's note.
       agents: agentSessions(),
       jobs: jobs.list(),
@@ -1041,6 +1059,8 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
     if (p === '/api/engine/stop' && m === 'POST') {
       // Not under a job: stopping the engine mid-call failed it and dropped its checkpoint (AUDIT-2026-11-30 J4).
       if (jobs.running) return send(res, 409, { ok: false, error: 'A part is being built: wait for it to finish, or cancel it, then stop the engine.' })
+      // A part open in Studio: its session saved, to be picked up.
+      await studio.leave()
       await engine.stop()
       return send(res, 200, { ok: true })
     }
@@ -1468,6 +1488,8 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       }
       const n = which(mm[2])
       if (n !== null && mm[3] === 'back' && m === 'POST') {
+        // Put back now, it would be replaced by Studio's "Update the part", and what is open there is no longer the part.
+        if (studio.state()?.job === j.id) return send(res, 409, { error: 'This part is open in Studio: update it or discard its changes there first, then go back to an earlier version.', code: 'busy' })
         try {
           if (n === 'now') throw new Error('The part is as it is now.')
           return send(res, 200, jobs.summary(jobs.toVersion(j.id, n)))
@@ -1773,6 +1795,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
           if (!['done', 'target_reached', 'not_done', 'changed'].includes(j.status)) throw new Error('Only a finished part can be opened in Banana Scan.')
           if (engineEdit && engineEdit.job !== j.id) throw new Error(`${jobs.get(engineEdit.job)?.name ?? 'Another part'} is open in Banana Scan: bring its changes back or discard them first.`)
           if (jobs.running) return send(res, 409, { error: 'A part is being built: open this one in Banana Scan when it has finished.' })
+          if (studio.state()) return send(res, 409, { error: openInStudio() })
           const { project } = projectFiles(jobs.dirOf(j.id), j.name)
           if (!fs.existsSync(project)) throw new Error('This part has no Banana Scan project to open.')
           engineEdit = { job: j.id, held: jobs.queueState().paused === true, since: new Date().toISOString() }
@@ -1874,6 +1897,38 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/live\/(\d{1,9})\/(stl|scan|reference|faces)$/)
     if (mm && m === 'GET') {
       const f = jobs.get(mm[1]) ? live.file(mm[1], Number(mm[2]), mm[3]) : null
+      if (!f) return send(res, 404, 'Not found')
+      const body = fs.readFileSync(f)
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'Cache-Control': 'no-store' })
+      return res.end(body)
+    }
+    // A finished part worked on by hand in Studio's window (studio.js says what each answers, docs/api/http.md in full):
+    // whether it is open, and { action: open | beat | undo | redo | reset | stop | keep | discard }; the engine's tools;
+    // one of them run; the part built and read; and a shape's files, as a live try's are given.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio(?:\/(tools|call|shape))?$/)
+    if (mm && (m === 'GET' || m === 'POST')) {
+      const [, id, part] = mm
+      if (!jobs.get(id)) return send(res, 404, { error: 'No such job' })
+      try {
+        if (m === 'GET' && !part) return send(res, 200, studio.view(id))
+        if (m === 'GET' && part === 'tools') return send(res, 200, studio.tools())
+        if (m === 'GET') return send(res, 404, { error: 'Unknown API' })
+        // A sketch's pieces make a long call: as much room as an agent's has.
+        const b = await readJson(req, part === 'call' ? 8e6 : 1e6)
+        if (part === 'call') return send(res, 200, await studio.call(id, b.tool, b.args ?? {}))
+        if (part === 'shape') return send(res, 200, await studio.shape(id))
+        if (part) return send(res, 404, { error: 'Unknown API' })
+        if (b.action === 'open') return send(res, 200, await studio.open(id, { from: b.from ?? null }))
+        if (b.action === 'keep') return send(res, 200, jobs.summary(await studio.keep(id)))
+        if (['beat', 'undo', 'redo', 'reset', 'stop', 'discard'].includes(b.action)) return send(res, 200, await studio[b.action](id))
+        throw new Error('Say open, beat, undo, redo, reset, stop, keep or discard.')
+      } catch (err) {
+        return send(res, err.status ?? (STUDIO_CONFLICTS.has(err.code) ? 409 : 400), { error: err.message, code: err.code ?? null })
+      }
+    }
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio\/shape\/(\d{1,9})\/(stl|scan|reference|faces)$/)
+    if (mm && m === 'GET') {
+      const f = jobs.get(mm[1]) ? studio.file(mm[1], Number(mm[2]), mm[3]) : null
       if (!f) return send(res, 404, 'Not found')
       const body = fs.readFileSync(f)
       res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'Cache-Control': 'no-store' })
@@ -2010,6 +2065,8 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       // The queue first: nothing new starts, and a job under way is cut short as the app's stopping cuts it, kept to
       // pick up, before the engine goes (AUDIT-2026-11-30 J4). Held to 3 s: the desktop app waits 4 s in all.
       await Promise.race([jobs.shutDown(), new Promise((r) => setTimeout(r, 3000).unref?.())])
+      // Held to 2 s as well: what is not saved by then is there as it stood at the last shape.
+      await Promise.race([studio.close().catch(() => {}), new Promise((r) => setTimeout(r, 2000).unref?.())])
       await live.stop().catch(() => {})
       inbox.stop()
       watched.stop()

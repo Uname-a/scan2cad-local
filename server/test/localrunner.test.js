@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The built-in model runner and its downloads (AUDIT A10, S10, S11, R2, R4,
 // R12): a finished part finished, pinned revisions, a key per launch, unloading
 // when idle, a runner left over, free disk space, and the load time limit.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Engineer's workbench: the 3D view and, beside it, one panel with the open
 // tool's options and the part's tabs, so neither pushes the other off the
 // screen. The panel's width is dragged at its edge; the parts' list folds to a

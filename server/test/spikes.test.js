@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Spikes taken off a mesh (CLEANUP.md K71): stray vertices out of a sphere
 // and into it put back; a box's corners and edges, a sphere's own surface
 // and an open sheet's rim left where they are.

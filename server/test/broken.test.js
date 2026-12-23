@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A broken part: the choice checked, what the model is told, and the report.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

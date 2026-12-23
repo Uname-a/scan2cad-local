@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A mesh scan's file made to hurt the reader (CLEANUP.md K49, F1–F4): each refused at once, none read wrong.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

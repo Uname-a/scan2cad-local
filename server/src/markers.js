@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Marker dots: the retroreflective dots stuck on a part so the scanner can
 // track it — 6 mm, Revopoint's own (MetroY and the rest), and 3 mm, the
 // aftermarket size for small parts. Where Revo Scan kept them they stand as small

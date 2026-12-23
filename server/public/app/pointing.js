@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A place on the part pointed at in the 3D view: for asking for a change there,
 // and for adding a feature there without the AI model.
 

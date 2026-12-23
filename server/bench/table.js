@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The bench's results as a text table: one run, or several side by side to
 // compare models or changes on the same parts. Cost and time are written as
 // the app's own comparison of two runs writes them (src/compare.js).

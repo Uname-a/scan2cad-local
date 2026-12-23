@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Settings → Storage (AUDIT F12): each part by size, split into its outputs and the working files the clean-up rules
 // can take; the trash; the route on the service.
 import { test, after } from 'node:test'

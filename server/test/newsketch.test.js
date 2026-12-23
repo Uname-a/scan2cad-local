@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A sketch on a new plane, drawn by hand (newsketch.js, ROADMAP C4): checked, made the same each time, taken off again where it cannot be built.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

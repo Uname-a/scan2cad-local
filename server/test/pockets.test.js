@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A stacked part's pockets with leaning walls (pockets.js, AUDIT Q5): the
 // band's walls read off the scan, a slab's holes found, a draft held to 45°.
 import { test } from 'node:test'

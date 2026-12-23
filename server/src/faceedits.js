@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Faces picked on the finished part (the 3D view's faces of the STEP file,
 // stepfaces.js) deleted, or combined into one, as a CAD program's direct edit
 // does. Both are Banana Scan's Delete face: the faces taken off, those round

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The scanner's camera read live (CAPTURE.md Y108, Y109): the Revopoint
 // add-on's camera (its modes, what a frame's first bytes say, the likely mode),
 // the stream's counts, the camera reader's lines read as the stream's state,

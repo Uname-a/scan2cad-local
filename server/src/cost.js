@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // What a part costs with the AI model, before it runs, and what this month's
 // parts have cost (AUDIT F3).
 //

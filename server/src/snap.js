@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Faces snapped to the part's axes and to each other (AUDIT Q1). A face
 // fitted to a scan comes out 89.9° to the floor where the designer drew 90°:
 // the engineer's bar is ±0.5°, and a face 0.1° off reads as a mistake. Each

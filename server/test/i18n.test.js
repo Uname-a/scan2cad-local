@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The app's languages: the English catalogue up to date with the sources, and
 // every other language holding every text, with the same {names} and tags.
 import { test } from 'node:test'

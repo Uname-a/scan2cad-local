@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // R7: a context that overflows hands over and carries on, against a scripted OpenAI-compatible server that answers
 // as llama-server does, and scripted models that answer as Anthropic and OpenRouter do. R14: pictures in one millisecond.
 import { test, after } from 'node:test'

@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # The HTTP service
 
 The service is the API the app's own window uses, and the one `scan2cad`,
@@ -17,7 +17,7 @@ In the paths below, `{id}` is a job's id. A job that does not exist answers
 - [Jobs](#jobs)
 - [A job's results](#a-jobs-results)
 - [Before and between runs](#before-and-between-runs): axes, prepare, marks, hints, calipers, units
-- [Changing a finished part](#changing-a-finished-part): the feature tree, words, Banana Scan's window, live tries, versions
+- [Changing a finished part](#changing-a-finished-part): the feature tree, words, Banana Scan's window, live tries, Studio, versions
 - [Your own AI agent](#your-own-ai-agent)
 - [The queue and storage](#the-queue-and-storage)
 - [Settings](#settings)
@@ -48,6 +48,7 @@ Everything the window needs at once:
 | `mcp` | How to add `scan2cad-mcp`: `{ command, args, claudeCode, desktop }` (the Claude Code command and the Claude Desktop entry, ready to copy). |
 | `engineEdit` | A part open in Banana Scan's own window: `{ job, held, since }`, or null. |
 | `live` | A part open for live tries, or null. |
+| `studio` | A part open in [Studio](#studio-a-part-worked-on-by-hand-studio): `{ job, since }`, or null. |
 | `agents` | Outside agents at work: `{ job, name, since, calls, lastCall }[]`. |
 | `jobs` | Every job's summary, newest first (as `job` in [`GET /api/jobs/{id}`](#get-apijobsid)). |
 
@@ -67,6 +68,7 @@ A stream of [server-sent events](https://html.spec.whatwg.org/multipage/server-s
 | `event` | `id`, `event` | Something the run did that the window shows as it happens: the AI model's tool calls (`type: "agent"`), turns and spend. |
 | `queue` | `queue` | The queue changed: held, released, moved, a job paused. |
 | `removed` | `id` | A job was deleted. |
+| `studio` | `job`, `open` | A part was opened in Studio, or its session there is over. |
 | `engine-log` | `line` | A line of the engine's log. |
 | `local-progress` | `key`, `runtime`, `id`, `percent`, `status`, `done`, `error` | A model download moving (`POST /api/local/download`). |
 
@@ -400,6 +402,13 @@ one before it changes:
 | `many` | `parts` (selections), `op` (`or` \| `and`) | |
 
 Any of them may carry `invert: true`.
+
+Any of them may carry `shown` too, what of the points was in sight when it was
+made: `{ scans?, plane? }`, the numbers of the scans shown and `{ point,
+normal }`, the plane whose normal points to the side shown. Only those points
+are selected, after `invert` is counted, and with `through: false` a point not
+shown covers none behind it. It is kept with the step, so the step selects the
+same when it is played again.
 
 ### `GET /api/jobs/{id}/clean`
 
@@ -757,6 +766,114 @@ A live try's files: its shape as STL, and its readings on the scan or on the
 part, float32 `x, y, z, d` as the deviation routes give them; its faces as
 `GET /api/jobs/{id}/faces` gives them, where the try asked for them.
 
+### Studio: a part worked on by hand, `…/studio`
+
+A finished part opened in a window of its own, where any of the engine's tools
+is run on it by hand (`studio.js`). The engine keeps the part open between
+calls; nothing reaches the part's files until `keep`. The window is
+`/studio.html#job={id}`: the desktop app opens it with
+`window.scan2cad.openStudio(id)`, one window a part, and in a browser it is
+opened with `window.open('/studio.html#job=' + id)`.
+
+One part can be open at a time. While it is, no job starts (the queue waits,
+unpaused), no part is opened live or in Banana Scan, and the engine is not
+updated. `/api/state` `studio` says which part, and a `studio` event is sent as
+it opens and as its session ends, whatever ended it.
+
+An error is `{ error, code }`, `error` a sentence for the person:
+
+| `code` | Status | When |
+|---|---|---|
+| `busy` | 409 | The engine is wanted elsewhere: a part being built, one open in Banana Scan, another in Studio, an engine update under way; or it was still building after five minutes. |
+| `ended` | 409 | This part is not open in Studio: never opened, let go, or the engine's page was lost (then `error` says whether it can be picked up). |
+| `stopped` | 409 | The step was stopped by `stop`. (A `call` stopped answers 200 with `stopped: true`.) |
+| `engine` | 409 | `GET …/tools` while the engine is not running. |
+| `gone` | 400 | The part cannot be opened: not finished, no project, no tolerance, no saved session to pick up. |
+| `unchanged` | 400 | `keep` with nothing changed. The session goes on. |
+| `no_solid` | 400 | `keep` while the part has no closed solid. The session goes on. |
+| `refused` | 400 | `undo` or `redo` with nothing to undo or redo, in the engine's words. |
+| `bad`, null, any other | 400 | What was asked makes no sense, or the engine failed. |
+
+#### `GET /api/jobs/{id}/studio`
+
+`{ open, opening, running, state, autosave, canOpen, why }`. Asks the engine
+nothing: `state` is the state last read.
+
+| Field | What |
+|---|---|
+| `open`, `opening` | Whether this part is open in Studio; whether it is still being opened (`state` is then null). |
+| `running` | The step under way: a tool's name, or `open`, `undo`, `redo`, `reset`, `shape`, `keep`; else null. |
+| `state` | [The state](#the-state-of-a-studio-session), or null. |
+| `autosave` | Whether a session saved from a window gone quiet lies beside the part, to be picked up. False while the part is open, and once the part has been changed otherwise since. |
+| `canOpen`, `why` | Whether the part could be opened now, and why not: a sentence, or null. |
+
+#### `POST /api/jobs/{id}/studio`
+
+`{ action }`:
+
+| `action` | What |
+|---|---|
+| `open` | Open the part, `from: "autosave"` the saved session. Answer once it stands in the engine (seconds; a minute on a cold engine): `{ state, T, tools }`, `T` the part's tolerance in mm, `tools` how many the engine has. A part already open answers its state. |
+| `beat` | The window is still there: send it every 30 s or so. Answer: `{ ok: true }`. Without a beat or a call for three minutes, and with nothing running, the session is saved beside the part and ended. |
+| `undo`, `redo` | A step of the engine's own history. Answer: `{ state }`. |
+| `reset` | Back to the part as opened. Answer: `{ state }`. |
+| `stop` | Stop the step under way, and those waiting behind it. Answer at once: `{ ok: true, stopped }`, how many. A feature whose build is stopped may be left suppressed: the state says. |
+| `keep` | "Update the part": the engine's project saved and the part queued to be measured and exported as a change, noted "Edited in Studio: …" with what was done. Answer: the job's summary. The session is over. |
+| `discard` | End it and keep nothing, any saved session included. Answer: `{ ok: true }`. |
+
+#### The state of a Studio session
+
+| Field | What |
+|---|---|
+| `job`, `since`, `T` | The part, when it was opened (ISO), its tolerance in mm. |
+| `seq` | Goes up with every step made, undone or redone; the same `seq`, the same part. |
+| `changed` | Whether the part stands otherwise than as kept. |
+| `building` | Whether the engine was still building when this was read. |
+| `canUndo`, `canRedo`, `undo`, `redo` | Whether there is a step to undo or redo, and the engine's name for it, or null. The history holds 64 steps. |
+| `features` | The features in order, each the engine's own row (`id`, `name`, `kind`, `status`, `visible`, and by kind `message`, `value`, `unit`, `exprs`, `uses`, `bodies`, `plane`, `pieces`, `constraints`), with `suppressed` and `rolledBack`. `status`: `ok`, `failed`, `suppressed`, `rolled back` or `not built`. |
+| `rollback` | Where the rollback bar stands: `{ at, of }`, `at` features above it. |
+| `parameters` | `{ id, name, kind, expression, value, unit, comment?, pinned?, usedBy: [{ feature, fields }] }[]`. |
+| `elements`, `dimensions`, `sections` | Fitted and constructed elements, dimensions and section cuts, as `session_state` gives them. |
+| `bodies` | `{ id, name, visible, volume, faces, closed, bounds, solid }[]`. |
+| `tree` | The feature tree as [`GET …/model`](#get-apijobsidmodel) gives it, read now. |
+| `scan` | `{ fileName, triangles, bounds: { min, max } }`, or null. |
+| `fit`, `before` | `{ withinT, rms }` or null: the last shape's fit against the scan, and the part's as it was opened. `withinT` is % of the scan within ±T. |
+| `did` | What was done, a short line each, undone steps left out. |
+
+#### `GET /api/jobs/{id}/studio/tools`
+
+`{ tools, kinds }`: the engine's tools, but those that open or replace what is
+open, and the kinds of feature `reverse_feature_add` takes. Each tool:
+`{ name, group, title, description, inputSchema, changes }`; `group` is the
+name's first word, for the `reverse` tools the first two (`reverse.body`);
+`changes` is false where the tool is known only to read, or to write a file.
+Needs no session, but the engine running.
+
+#### `POST /api/jobs/{id}/studio/call`
+
+`{ tool, args }` (up to 8 MB): one tool run on the part, after the steps before
+it. A file it reads or writes must lie in the job's `input/` folder. Answer:
+`{ ok, json, text, images: [{ mime, data }], error, state? }`. `json` is the
+engine's answer, `text` its words where it is no JSON. A refusal is an answer
+too (status 200): `ok: false`, `error` in the engine's words. `state` comes
+with every tool that may change the part, and with a refusal that changed it.
+`stopped: true`: stopped by `stop`.
+
+#### `POST /api/jobs/{id}/studio/shape`
+
+The part as it stands, built and read:
+`{ seq, solid, faces, colours, fit, before, failed }`. `seq` numbers the shapes
+of this session (not the state's `seq`); with nothing changed since the last,
+the last is answered again. `solid: false`: no closed solid, so no files and no
+`fit`. `faces` and `colours` say whether those files are there. `failed`:
+`{ id, name, message }[]`, the features that did not build. The session is saved
+beside the part after each new shape, so an engine page lost costs little.
+
+#### `GET /api/jobs/{id}/studio/shape/{seq}/stl`, `…/scan`, `…/reference`, `…/faces`
+
+The shape's files, as [a live try's](#get-apijobsidliveseqstl-scan-reference-faces)
+are given; the latest two shapes', while the part is open. Else `404`.
+
 ### Versions
 
 A part keeps its earlier versions as it is changed (`versions.js`).
@@ -765,7 +882,7 @@ A part keeps its earlier versions as it is changed (`versions.js`).
 |---|---|
 | `GET /api/jobs/{id}/versions` | The list. |
 | `GET /api/jobs/{id}/versions/compare?a=&b=` | Two versions side by side; each is a number or `now`. |
-| `POST /api/jobs/{id}/versions/{n}/back` | Back to version `{n}`. Answer: the job's summary. |
+| `POST /api/jobs/{id}/versions/{n}/back` | Back to version `{n}`. Answer: the job's summary. Refused with 409 and code `busy` while the part is open in [Studio](#studio-a-part-worked-on-by-hand-studio). |
 | `GET /api/jobs/{id}/versions/{n}/picture` | Its picture (PNG). `{n}` may be `now`. |
 | `GET /api/jobs/{id}/versions/{n}/step` | Its STEP, as `<name>_v<n>.step`. |
 

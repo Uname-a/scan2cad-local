@@ -1,4 +1,4 @@
-; SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+; SPDX-License-Identifier: AGPL-3.0-only
 ; Windows installer (electron-builder NSIS): once the files are in place, the
 ; app's own AI model setup runs and the installer waits for it. It asks where
 ; the AI runs (this computer, a cloud provider, or not now), checks the local

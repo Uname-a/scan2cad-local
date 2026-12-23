@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // "Make a feature here" (ROADMAP A1): a feature off one of the scan's own faces,
 // as the run read them (regions.js, regions.json). A bore is a hole cut along its
 // axis, as far as the scan shows its wall; a boss a cylinder joined to the part; a

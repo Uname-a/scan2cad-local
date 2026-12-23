@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Points from the scanner's own pictures (CAPTURE.md Y106, Y29): a laser
 // frame's line centres in the left picture, each paired with its partner in
 // the right by the scanner's own curves (calibration.js), and the point worked

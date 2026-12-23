@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Settings › Report (AUDIT F13): the company and logo on the reports.
 
 import { $, api, state } from './core.js'

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The desktop shell's decisions while scans run, apart from Electron so they
 // can be tested (server/test/runstate.test.js): whether closing asks first
 // (AUDIT A15), holding the computer awake (R1), reloading a crashed window (R9),

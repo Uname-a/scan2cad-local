@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The reference bench: runs reference parts through a running Scan2CAD Local
 // and scores each model against the sizes the part truly has.
 //

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A run under way: its steps, each ticked when done, with the time it took.
 
 import { $, detail, esc, level, state } from './core.js'

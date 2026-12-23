@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A finished part sliced by the slicer on this computer (ROADMAP D7): a
 // printer takes a sliced job, never the part itself. The slicer is run by its
 // command line with the person's own printer, process and filament, read out

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The item selected whole by one click (CLEANUP.md K64): a strip of table
 // joined at the part's foot, where no base is found, is cut away at the crease;
 // a part's own faces beyond a crease (a boss, the other leg of a bracket, a

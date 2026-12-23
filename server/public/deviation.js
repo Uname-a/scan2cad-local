@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The deviation colour map's arithmetic, apart from three.js so it can be
 // tested in Node: the colour scale, a grid for "the readings near here", and
 // the part's surface made fine enough to carry the colours.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The scan against a part tried live (live.js), in about a second where the
 // engine's own comparison takes many: each of the scan's points by its signed
 // distance to the part's surface — the same points, and the same sign, as the

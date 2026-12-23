@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary */
+/* SPDX-License-Identifier: AGPL-3.0-only */
 /* The app's look: tokens first (colours, type, spacing), then the frame, then
    each part of the window. setup.css builds the setup page on the same tokens. */
 
@@ -66,6 +66,8 @@ button.danger:hover { border-color: var(--bad); }
 button:disabled { opacity: .5; cursor: default; }
 button.link { border: 0; background: none; padding: 0; color: var(--link); font-size: var(--fs-xs); }
 button.link:hover { text-decoration: underline; }
+/* An icon (icons.js): in the colour and on the line of the text beside it. */
+.ico { display: inline-block; flex: none; vertical-align: -0.28em; }
 .nowrap { white-space: nowrap; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -461,11 +463,40 @@ body.live-on:not(.faces-on) .vtools [data-tool]:not([data-tool="faces"], [data-t
 .vtools button[data-tool] { font-size: var(--fs-s); padding: 4px 10px; }
 .vtools button[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); color: var(--link); font-weight: 600; }
 .vview { grid-area: view; z-index: 2; align-self: start; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px var(--s2); padding: var(--s2); pointer-events: none; }
-.vview > * { pointer-events: auto; }
+.vview > :not(.vlow) { pointer-events: auto; }
 .vview .seg:not([hidden]) { background: var(--panel); }
 .vview .seg button { padding: 3px 9px; }
 .vview .seg button[aria-pressed="true"] { background: var(--soft); color: var(--link); }
 #v-look { margin-right: auto; }
+/* Under the bar: the cutaway's controls at the left while they are open, the cube at the right. The room between is the view's. */
+.vlow { flex: 1 0 100%; min-width: 0; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s2); }
+.vlow > .vcut { pointer-events: auto; }
+.vcut { flex: 0 1 460px; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--s2); padding: 5px var(--s2); border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--panel); font-size: var(--fs-s); }
+.vcut input[type="range"] { flex: 1 1 110px; width: 110px; min-width: 0; padding: 0; }
+.vcut label.row { margin: 0; }
+.vcut input.num { padding: 3px 6px; }
+.vcube-host { position: relative; flex: none; margin-left: auto; }
+
+/* The view cube (viewcube.js): six buttons turned in space. The host is the view's; in one that is not laid out for it, the cube keeps to its top right corner. */
+.vcube { --edge: 52px; position: absolute; top: var(--s2); right: var(--s2); display: flex; align-items: flex-start; pointer-events: none; }
+.vcube-host > .vcube { position: relative; top: auto; right: auto; }
+.vcube-room { width: 84px; height: 84px; display: grid; place-items: center; }
+.vcube-body { width: var(--edge); height: var(--edge); --turn: translateZ(0); position: relative; perspective: 420px; }
+.vcube-face { pointer-events: auto; position: absolute; inset: 0; justify-content: center; padding: 0; min-width: 0; overflow: hidden; border: 1px solid var(--field-line); border-radius: 3px; background: var(--panel); color: var(--ink); font-size: 11px; font-weight: 600; line-height: 1; backface-visibility: hidden; cursor: pointer; user-select: none; touch-action: none; }
+.vcube-face:hover { background: var(--soft); border-color: var(--accent); color: var(--link); }
+.vcube-face:focus-visible { outline-offset: -3px; }
+.vcube-room.dragging .vcube-face { cursor: grabbing; }
+.vcube-face.front { transform: var(--turn) translateZ(calc(var(--edge) / 2)); }
+.vcube-face.back { transform: var(--turn) rotateY(180deg) translateZ(calc(var(--edge) / 2)); }
+.vcube-face.right { transform: var(--turn) rotateY(90deg) translateZ(calc(var(--edge) / 2)); }
+.vcube-face.left { transform: var(--turn) rotateY(-90deg) translateZ(calc(var(--edge) / 2)); }
+.vcube-face.top { transform: var(--turn) rotateX(90deg) translateZ(calc(var(--edge) / 2)); }
+.vcube-face.bottom { transform: var(--turn) rotateX(-90deg) translateZ(calc(var(--edge) / 2)); }
+.vcube-home { pointer-events: auto; width: 26px; height: 26px; padding: 0; justify-content: center; border-radius: 999px; color: var(--dim); }
+.vcube-home:hover { color: var(--link); }
+/* The name of the face the keyboard is on, which may be turned away. */
+.vcube-said { position: absolute; top: 100%; right: 0; width: 84px; text-align: center; font-size: var(--fs-xs); pointer-events: none; }
+.vcube:not(:has(.vcube-face:focus-visible)) .vcube-said { display: none; }
 .menu-list > label.row { margin: 0; padding: 4px 10px; font-size: var(--fs-s); }
 .viewer-box { grid-area: view; min-width: 0; }
 .vunder { grid-area: under; display: grid; gap: 4px; }
@@ -613,8 +644,8 @@ body.bench .log { max-height: none; }
 /* ---- The tabs under the view ---- */
 .dtabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--line); margin-top: var(--s2); position: sticky; bottom: calc(-1 * var(--s5)); z-index: 1; background: var(--bg); scroll-margin-top: 110px; }
 @media (max-width: 860px) { .dtabs { bottom: calc(-1 * var(--s3)); } }
-.dtabs button, .tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: var(--s2) var(--s3); color: var(--dim); }
-.dtabs button[aria-selected="true"], .tabs button.on { border-bottom-color: var(--accent); color: var(--ink); font-weight: 600; }
+.dtabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: var(--s2) var(--s3); color: var(--dim); }
+.dtabs button[aria-selected="true"] { border-bottom-color: var(--accent); color: var(--ink); font-weight: 600; }
 .dpane { display: grid; gap: var(--s3); padding-top: var(--s1); }
 .dtabs-note { align-self: center; margin-left: var(--s2); }
 .settings [inert] { opacity: .5; }
@@ -712,6 +743,41 @@ body[data-level="simple"] #t-ask-setup { grid-column: 1 / -1; }
 .prov.part { color: var(--warn); border-color: var(--warn); }
 .prov.inf { color: var(--inferred-ink); border-color: var(--inferred-ink); }
 
+/* ---- The main window's icons, search of commands and door to Studio (STUDIO.md W30 to W32) ---- */
+/* The tools' row measured by itself: too narrow for the words, the icons stand alone, their words in the tooltip and
+   for screen readers. Over the view's own bar (.vview), so "More tools" opens over it. */
+.vtools { container: vtools / inline-size; z-index: 3; }
+/* The head and its menus over both, and over the view's cube. */
+.d-head { z-index: 4; }
+.vtools button[data-icon] { font-size: var(--fs-s); padding: 4px 10px; }
+/* Engineer's eleven with their words on one row in a window 1440 px wide; at 1100 px the icons alone. */
+@container vtools (max-width: 1180px) {
+  body[data-level="engineer"] .vgroup + .vgroup { padding-left: var(--s2); margin-left: calc(-1 * var(--s2)); }
+  body[data-level="engineer"] .vtools button[data-icon] { padding: 4px 8px; }
+}
+@container vtools (max-width: 1060px) {
+  body[data-level="engineer"] .vtools button[data-icon] { padding: 5px 8px; }
+  body[data-level="engineer"] .vtools button[data-icon] > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+body.live-on #v-studio { display: none; }
+.menu-list > button[data-icon] { align-items: center; }
+.menu-list > button > .ico { color: var(--dim); }
+#d-studio-note { margin: 0; }
+.pal-dlg { width: min(620px, 92vw); margin-top: 12vh; overflow: hidden; }
+#pal-q { border: 0; border-radius: 0; border-bottom: 1px solid var(--line); padding: var(--s3) var(--s4); font-size: var(--fs-l); background: transparent; }
+#pal-q:focus-visible { outline: 0; border-bottom-color: var(--accent); }
+#pal-list { list-style: none; margin: 0; padding: var(--s1); max-height: min(420px, 60vh); overflow-y: auto; }
+#pal-list li { display: flex; align-items: baseline; gap: var(--s3); padding: 7px var(--s3); border-radius: 6px; cursor: pointer; scroll-margin: var(--s1); }
+#pal-list li[aria-selected="true"] { background: var(--soft); box-shadow: inset 2px 0 0 var(--accent); }
+#pal-list li[aria-disabled="true"] { cursor: default; color: var(--dim); }
+.pal-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pal-off { font-size: var(--fs-xs); }
+.pal-off::before { content: "· "; }
+.pal-where { flex: none; max-width: 45%; font-size: var(--fs-xs); color: var(--dim); }
+#pal-list li[aria-selected="true"] :is(.pal-where, .pal-off), #pal-list li[aria-selected="true"][aria-disabled="true"] { color: var(--ink); }
+#pal-none { margin: 0; padding: var(--s3) var(--s4); }
+#pal-none:empty { display: none; }
+
 /* ---- Settings ---- */
 dialog { border: 1px solid var(--line); border-radius: 12px; padding: 0; background: var(--panel); color: var(--ink); width: min(720px, 94vw); }
 dialog::backdrop { background: rgb(0 0 0 / .45); }
@@ -719,19 +785,39 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 /* Never taller than the window: the open tab scrolls, the head and the buttons stay. */
 #settings > .settings { display: flex; flex-direction: column; max-height: calc(100vh - 2em - 8px); }
 #settings > .settings > * { flex: none; }
-#settings > .settings > section { flex: 0 1 auto; min-height: 0; }
 .settings header h2 { margin: 0; }
 .settings footer { border-bottom: 0; border-top: 1px solid var(--line); }
 .settings footer .grow { flex: 1; }
-.settings section { padding: var(--s2) var(--s4) var(--s3); max-height: 62vh; overflow: auto; }
+.settings section { padding: var(--s2) var(--s4) var(--s3); }
 .settings header .lang { display: flex; align-items: center; gap: 6px; margin: 0 0 0 auto; font-size: var(--fs-s); }
 .settings header .lang select { width: auto; }
-/* Settings' tabs on one row (AUDIT-2026-11-30 U15): the dialog wide enough for Engineer's ten at 1280 px, and where
-   they still do not fit (a narrow window, longer words) the row scrolls sideways rather than wrapping into two. */
+/* The panes listed down the left in groups, the one open at the right (STUDIO.md W33). One height for every pane, so the
+   window does not jump from one to the next; the list and the pane scroll each on their own. */
 #settings { width: min(940px, 94vw); }
-.tabs { display: flex; gap: 2px; padding: var(--s1) var(--s3) 0; border-bottom: 1px solid var(--line); flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
-.tabs button { flex: none; white-space: nowrap; padding-inline: 10px; }
+#settings > .settings > .s-body { flex: 0 1 620px; min-height: 0; display: grid; grid-template-columns: 200px minmax(0, 1fr); }
+.s-nav { min-height: 0; overflow-y: auto; padding: var(--s3) var(--s2); border-right: 1px solid var(--line); scrollbar-width: thin; }
+.s-panes { min-width: 0; min-height: 0; overflow: auto; }
+.s-nav #s-pick { display: none; }
+#s-find-none { margin: var(--s2) 10px; }
+#s-find-none:empty { display: none; }
+.tab-group { display: grid; margin-top: var(--s2); }
+.tab-group:not(:has(> button:not([hidden], .miss))), body[data-level="simple"] .tab-group:not(:has(> button:not([hidden], .miss, .eng))) { display: none; }
+.tab-h { padding: var(--s1) 10px; font-size: var(--fs-xs); font-weight: 600; color: var(--dim); }
+.tabs button { border: 0; border-left: 2px solid transparent; border-radius: 0 var(--radius-s) var(--radius-s) 0; padding: 5px 10px; text-align: left; color: var(--ink); }
+.tabs button:hover { background: var(--bg); }
+.tabs button.on { border-left-color: var(--accent); background: var(--soft); color: var(--link); }
+.tabs button.miss { display: none; }
 .tabs button:focus-visible { outline-offset: -2px; }
+/* The setting that was looked for, lit for a moment (app/settings.js markFound). */
+.s-panes .found { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; background: var(--soft); }
+@media (max-width: 700px) {
+  #settings > .settings > .s-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .s-nav { display: flex; gap: var(--s2); border-right: 0; border-bottom: 1px solid var(--line); padding: var(--s2) var(--s4); }
+  .s-nav > * { flex: 1 1 0; min-width: 0; }
+  .s-nav #s-pick { display: block; }
+  .s-nav .tabs { display: none; }
+  .settings footer { flex-wrap: wrap; }
+}
 /* Settings › AI model: how to add the app's MCP server to the person's own AI agent. */
 .agent-setup { border-top: 1px solid var(--line); margin-top: var(--s3); padding-top: var(--s2); }
 .agent-setup p { margin: var(--s2) 0 var(--s1); }
@@ -984,22 +1070,129 @@ table.cmp td { word-break: break-word; }
 /* A cleanup job's workspace (clean/workspace.js, CLEANUP.md K4). */
 .clean { display: grid; gap: var(--s2); }
 .clean-main { display: grid; gap: var(--s2); }
-.clean-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
-.clean-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.clean-group button, .clean-bar > button { font-size: var(--fs-s); padding: 4px 10px; min-height: 24px; }
-.clean-group button[aria-pressed="true"], .clean-bar > button[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); color: var(--link); font-weight: 600; }
-.clean-work { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: var(--s3); }
-@media (max-width: 900px) { .clean-work { grid-template-columns: 1fr; } }
-.clean-views { display: flex; gap: var(--s2); min-width: 0; }
-.clean-view { position: relative; flex: 1; min-width: 0; height: max(360px, calc(100vh - 360px)); border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--panel); overflow: hidden; touch-action: none; }
-.clean-view > canvas:not(.clean-draw) { width: 100%; height: 100%; display: block; }
-.clean-draw { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; cursor: crosshair; }
-.clean-draw.on { pointer-events: auto; }
-.clean-side { display: grid; align-content: start; gap: var(--s2); font-size: var(--fs-s); }
-.clean-side h3 { margin: var(--s2) 0 0; font-size: var(--fs-m); }
+.clean-work { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); }
+/* The view: its choices over its top edge, the strip of tools at its foot, what the keys do under it (STUDIO.md W5 to W12). */
+.clean-stand { display: flex; flex-direction: column; gap: 4px; min-width: 0; min-height: 0; }
+.clean-views { position: relative; container: clean-views / inline-size; flex: 1 1 0; min-height: max(380px, 62vh); display: flex; gap: var(--s2); min-width: 0; }
+.clean-view { position: relative; flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--panel); overflow: hidden; touch-action: none; }
+.clean-view > canvas:not(.clean-draw) { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.clean-draw { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.clean-view.drawing { cursor: crosshair; }
+.clean-view.picking { cursor: pointer; }
+.clean-over, .clean-foot { position: absolute; left: 0; right: 0; z-index: 2; display: flex; flex-direction: column; gap: 6px; padding: var(--s2); pointer-events: none; }
+.clean-over { top: 0; bottom: 0; z-index: 3; }
+.clean-foot { bottom: 0; align-items: center; }
+.clean-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--s2); font-size: var(--fs-s); }
+.clean-top > *, .clean-plane, .clean-foot > * { pointer-events: auto; }
+.clean-top > label { display: inline-flex; align-items: center; gap: 4px; margin: 0; padding: 0 0 0 var(--s2); border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--panel); white-space: nowrap; }
+.clean-top > label select { width: auto; max-width: 12em; border: 0; padding: 4px 4px; background: var(--panel); font-size: var(--fs-s); }
+.clean-top > button, .clean-shows > summary { font-size: var(--fs-s); padding: 3px 9px; min-height: 28px; box-sizing: border-box; }
+.clean-top > button { gap: 5px; }
+.clean-top > button[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); color: var(--link); font-weight: 600; }
+.clean-shows { position: relative; }
+.clean-shows > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--panel); }
+.clean-shows > summary::-webkit-details-marker { display: none; }
+.clean-shows > summary::after { content: "▾"; margin-left: 5px; }
+.clean-shows > summary:hover { border-color: var(--accent); }
+.clean-shows-body { position: absolute; top: calc(100% + 4px); left: 0; z-index: 4; display: grid; gap: 6px; width: max-content; max-width: 280px; max-height: 50vh; overflow: auto; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--panel); box-shadow: 0 8px 24px rgb(0 0 0 / .18); }
+.clean-shows-body label { margin: 0; }
+.clean-shows-body label:not(.check) { display: flex; align-items: center; gap: 6px; }
+.clean-shows-body label.check { display: flex; gap: 6px; overflow-wrap: anywhere; }
+.clean-shows-body input[type="checkbox"], .clean-plane input[type="checkbox"], .clean-pairs input[type="checkbox"] { width: auto; flex: none; }
+.clean-shows-body select { width: auto; }
+.clean-low { flex: 1; min-height: 0; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s2); }
+/* The cutting plane's box, in the view's top left corner; it stops short of the strip, and scrolls where there is no room. */
+.clean-plane { box-sizing: border-box; width: 268px; max-height: calc(100% - var(--clean-foot, 78px)); overflow: auto; display: grid; gap: 6px; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--radius-s); background: color-mix(in srgb, var(--panel) 95%, transparent); font-size: var(--fs-s); }
+.clean-plane h3 { margin: 0; font-size: var(--fs-s); }
+.clean-plane p, .clean-plane label { margin: 0; }
+.clean-plane label.check { display: flex; gap: 6px; }
+.clean-plane-set { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.clean-plane-set > button { font-size: var(--fs-xs); padding: 3px 8px; min-height: 26px; }
+.clean-plane-set > button[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); color: var(--link); font-weight: 600; }
+.clean-plane > .link { justify-self: start; }
 .clean-plane-pick { display: grid; gap: 4px; }
 .clean-plane-pick p { margin: 0; }
-#cl-plane-list { max-height: 8.5em; overflow: auto; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+#cl-plane-list { max-height: 8.5em; overflow: auto; }
+/* The strip: each tool its icon with its name under it. */
+.clean-strip { box-sizing: border-box; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 0; max-width: 100%; padding: 3px; border: 1px solid var(--line); border-radius: var(--radius); background: color-mix(in srgb, var(--panel) 95%, transparent); box-shadow: 0 2px 10px rgb(0 0 0 / .12); }
+.clean-group { display: flex; flex-wrap: wrap; justify-content: center; padding: 0 4px; }
+.clean-group:not([hidden]) ~ .clean-group { border-left: 1px solid var(--line); }
+.clean-group button { flex-direction: column; justify-content: center; gap: 1px; min-width: 44px; padding: 4px 4px 3px; border-color: transparent; background: none; font-size: var(--fs-xs); line-height: 1.25; white-space: nowrap; }
+.clean-group button:hover:not(:disabled) { background: var(--soft); border-color: transparent; }
+.clean-group button[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); color: var(--link); }
+.clean-group button[aria-pressed="true"]:hover { border-color: var(--accent); }
+/* In a view with less room the tools stand closer; in a narrow one they run on from row to row, and the bar's buttons keep their icons alone. */
+@container clean-views (max-width: 900px) {
+  .clean-group { padding: 0 2px; }
+  .clean-group button { min-width: 36px; padding-inline: 2px; }
+}
+@container clean-views (max-width: 700px) {
+  body[data-level="engineer"] .clean-group { display: contents; }
+  .clean-top > button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .clean-top > label select { max-width: 7em; }
+}
+.clean-picked, .clean-size { margin: 0; display: flex; align-items: center; gap: var(--s2); padding: 3px var(--s3); border: 1px solid var(--line); border-radius: 999px; background: var(--panel); font-size: var(--fs-s); }
+.clean-picked { border-color: var(--accent); font-variant-numeric: tabular-nums; }
+.clean-size input { width: 130px; padding: 0; }
+.clean-pairs { box-sizing: border-box; max-width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--s3); padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: var(--fs-s); }
+.clean-pairs label { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
+.clean-pairs select { width: auto; max-width: 12em; }
+.clean-pairs button { font-size: var(--fs-s); padding: 4px 10px; }
+/* Two lines' room whatever tool is held: the view keeps its height, so a shape half drawn stays under the pointer. */
+.clean-under { display: flex; justify-content: space-between; gap: 2px var(--s4); margin: 0; min-height: 2.8em; line-height: 1.4; }
+.clean-under > :last-child { white-space: nowrap; }
+.clean-legend { margin: 0; }
+.clean-legend:empty { display: none; }
+/* The panel (W13): the stage's tabs, the stage, the steps always under it. */
+.clean-side { display: flex; flex-direction: column; gap: var(--s2); font-size: var(--fs-s); min-height: 0; }
+.clean-side h3 { margin: var(--s2) 0 0; font-size: var(--fs-m); }
+.clean-tabs { flex: none; display: flex; border-bottom: 1px solid var(--line); }
+.clean-tabs button { flex: 1; justify-content: center; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 6px 4px; color: var(--dim); font-size: var(--fs-s); }
+.clean-tabs button:hover { color: var(--ink); }
+.clean-tabs button[aria-selected="true"] { border-bottom-color: var(--accent); color: var(--link); font-weight: 600; }
+.clean-stages { flex: 1 1 auto; min-height: 0; }
+.clean-stage, .clean-more-body, .clean-scans { display: grid; gap: var(--s2); min-width: 0; align-content: start; }
+.clean-stage > *, .clean-more-body > * { min-width: 0; }
+.clean-stage p { margin: 0; }
+#cl-align > button { justify-self: start; }
+.clean-lead { font-size: var(--fs-m); }
+body[data-level="engineer"] .clean-lead { display: none; }
+.clean-more > summary { cursor: pointer; color: var(--link); padding: 4px 0; }
+body[data-level="engineer"] .clean-more > summary { display: none; }
+.clean-preset-pick { display: flex; align-items: center; gap: 6px; margin: 0; }
+.clean-steps { flex: none; display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line); padding-top: 6px; min-height: 0; }
+.clean-steps-head { display: flex; align-items: center; gap: 6px; }
+.clean-steps-head h3 { margin: 0 auto 0 0; }
+.clean-steps-head button { font-size: var(--fs-xs); padding: 3px 8px; gap: 4px; }
+.clean-grip { display: none; }
+@media screen and (min-width: 861px) {
+  .clean-work { grid-template-columns: minmax(0, 1fr) 272px; }
+  body[data-level="engineer"] .clean-work { grid-template-columns: minmax(0, 1fr) 13px var(--clean-side, 320px); gap: 0; }
+  body[data-level="engineer"] .clean-grip { display: block; cursor: col-resize; touch-action: none; position: relative; }
+  .clean-grip::before { content: ""; position: absolute; inset: 0 6px; background: var(--line); }
+  .clean-grip::after { content: ""; position: absolute; left: 4px; top: 50%; width: 5px; height: 36px; margin-top: -18px; border-radius: 3px; background: var(--field-line); opacity: .6; }
+  .clean-grip:is(:hover, .dragging)::before, .clean-grip:is(:hover, .dragging)::after { background: var(--accent); opacity: 1; }
+}
+/* The view the window's height and the panel scrolling on its own (F8): the page itself scrolls only to the tabs under it. */
+@media screen and (min-width: 861px) and (min-height: 520px) {
+  body.cleaning .pane:has(> .detail:not([hidden])) { padding: var(--s2) var(--s4) var(--s2); }
+  body.cleaning .detail { display: flex; flex-direction: column; gap: 6px; height: 100%; }
+  body.cleaning .detail > * { flex: none; }
+  body.cleaning .d-head { position: static; margin: 0; padding: 0; border: 0; align-items: center; }
+  body.cleaning .d-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s3); flex: 1; }
+  body.cleaning .d-title h2 { font-size: var(--fs-l); max-width: 100%; }
+  body.cleaning .verdict { margin: 0; font-size: var(--fs-s); }
+  body.cleaning .d-actions button, body.cleaning .d-actions a.btn { padding-block: 5px; }
+  body.cleaning .detail > .clean { flex: 1 1 0; min-height: 360px; grid-template-rows: minmax(0, 1fr); }
+  /* Its tabs in sight, what is in them below the window's edge. */
+  body.cleaning .detail > .work { flex: 0 0 0; height: 0; min-height: 0; display: grid; align-content: start; gap: var(--s3); }
+  body.cleaning[data-level="engineer"] .detail > .work { flex-basis: 36px; height: 36px; }
+  body.cleaning .clean-main, body.cleaning .clean-work { grid-template-rows: minmax(0, 1fr); min-height: 0; }
+  body.cleaning .clean-views { min-height: 0; }
+  body.cleaning .clean-stages { flex: 1 1 0; overflow: auto; padding-right: 4px; scrollbar-gutter: stable; }
+  body.cleaning .clean-steps { max-height: 42%; }
+  body.cleaning #cl-steps { overflow: auto; min-height: 0; }
+}
 .clean-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .clean-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 4px 6px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--panel); }
 .clean-list li.off .clean-step-words { text-decoration: line-through; color: var(--dim); }
@@ -1011,8 +1204,7 @@ body[data-level="engineer"] .clean-step-words { cursor: pointer; }
 .clean-lists input { min-width: 0; flex: 1; }
 .clean-list li > label { display: inline-flex; align-items: center; gap: 4px; flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
 #cl-scans li > .dim { white-space: nowrap; }
-.clean-group > label { display: inline-flex; align-items: center; gap: 4px; }
-.clean-list input[type="checkbox"], .clean-group input[type="checkbox"], #cl-plane-acts input[type="checkbox"] { width: auto; flex: none; }
+.clean-list input[type="checkbox"] { width: auto; flex: none; }
 .clean-ops, .clean-find { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: var(--s2); }
 .clean-fields { display: grid; gap: 4px; }
 .clean-fields label { display: grid; grid-template-columns: 1fr 110px; align-items: center; gap: 6px; }
@@ -1026,7 +1218,9 @@ body[data-level="engineer"] .clean-step-words { cursor: pointer; }
 .clean-kind.loose, .clean-kind.fixture, .clean-kind.marker { color: var(--warn); border-color: var(--warn); }
 #cl-steps li > label { flex: none; }
 .clean-step-words { flex: 1 1 auto; min-width: 0; }
-.clean-mesh { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: var(--s2); }
+.clean-find .row { flex-wrap: wrap; }
+.clean-find .row button { white-space: nowrap; padding-inline: 10px; }
+.clean-mesh { display: grid; gap: 6px; }
 /* Aligning the scans (CLEANUP.md phase 3): the buttons and what they propose, a scan moved by hand. */
 .clean-align, .clean-move { display: grid; gap: 6px; }
 .clean-align .row, .clean-move .row { flex-wrap: wrap; }

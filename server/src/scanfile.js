@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A scan's file read for its points, and written again with each axis scaled
 // (calibration.js): STL, PLY, OBJ and 3MF, in the format they came in, so
 // colours and texture go along untouched.

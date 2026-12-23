@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Loose sheets of scan over a part's surface (strays.js): one lying over a
 // closed face is taken, a piece of the part the scan left apart beside an
 // open rim is kept, and so is a second part standing clear of the first.

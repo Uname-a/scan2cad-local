@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The frontier models suggested in Settings and the setup: matched in what a provider lists, small variants left out.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

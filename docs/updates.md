@@ -1,11 +1,11 @@
-<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Updates in the app (AUDIT F1, L8)
 
 The engine is updated apart from the app, from a file: see
 [engine-updates.md](engine-updates.md).
 
-The desktop app checks a release feed when it starts and once a day after
-that. Settings → Updates shows what it found, and has the switch that
+The desktop app checks this repository's latest GitHub release when it
+starts and once a day after that. Settings → Updates shows what it found, and has the switch that
 turns the check off. When a newer version is out:
 
 1. The app downloads it in the background and checks it.
@@ -64,47 +64,51 @@ depend on it. Once the installers are signed, `verifyInstaller` in
 `desktop/updates.cjs` is where the publisher check goes, as a second check
 before the installer runs.
 
-**What a check sends:** one request for `latest.json`. The server sees the
-computer's internet address, as with any web page, and nothing else: no
+**What a check sends:** one request to GitHub for `latest.json`. GitHub sees
+the computer's internet address, as with any web page, and nothing else: no
 licence, id or version is sent. The update address is shown in Settings,
 and clients can change it or turn the check off.
 
-## Turning it on: what you do once
+## Where it comes from
 
-1. **Make the keys:**
+The feed is the `latest.json` on the latest release of this repository:
 
-   ```bash
-   node scripts/make-update-key.mjs
-   ```
+```
+https://github.com/Uname-a/scan2cad-local/releases/latest/download/latest.json
+```
 
-   It asks for a passphrase twice, and does not show it. Then:
-   - it makes **two** key pairs, `current` and `spare` (licensing plan,
-     decision 11);
-   - it writes each private key, encrypted with the passphrase, to
-     `~/Scan2CAD-update-keys/` (`--out` for elsewhere; never inside the
-     repository);
-   - it fills both public keys into `desktop/update-keys.json`.
+- The address is built into the app (`"feed"` in `desktop/update-keys.json`).
+  GitHub always points it at the release marked **Latest**. Drafts and
+  pre-releases are never that.
+- `latest.json` names each installer at its own release's address
+  (`releases/download/vX.Y.Z/`), so a download under way goes on when a newer
+  release comes out.
+- **A release published without `latest.json` stops updates** for every copy
+  until it is added: the check then says that it could not reach the address.
+- To move to another host, change `"feed"`, and set the repository variables
+  `UPDATE_BASE_URL` and `UPDATE_LINK` (`{version}` is filled in). Copies
+  already out go on asking the old address, so keep `latest.json` there too.
 
-   It never prints a private key.
+**Copies without the address built in:** 0.6.0 to 0.12.0 carry the keys but no
+address. They update too, once the address above is put in Settings → Updates
+→ Update address. 0.5.0 and older have no updater: send those the installer by
+hand.
 
-2. **Keep the private keys safe (L11).**
-   - Put both files and the passphrase in your password manager, plus one
-     offline backup (a USB stick in a drawer).
-   - Delete `scan2cad-update-spare.pem` from the computer. It is needed only
-     if the current key leaks.
-   - Use one key for updates and another for licences (L2), so a leak of
-     one does not touch the other.
+## The keys
 
-3. **Choose where the feed lives** (see "Where to host it", below). Then put
-   the manifest's address in `"feed"` in `desktop/update-keys.json`, for
-   example `https://github.com/<owner>/scan2cad-local-releases/releases/latest/download/latest.json`.
+Both key pairs were made on 17 November 2026 with
+`node scripts/make-update-key.mjs`: `current`, which signs, and `spare`
+(licensing plan, decision 11). The public halves are in
+`desktop/update-keys.json`. The private halves are encrypted with your
+passphrase, in `~/Scan2CAD-update-keys/`, never in the repository.
 
-4. **Commit `desktop/update-keys.json`** (public keys only) and build a
-   release.
-   - A copy built before this step says "Updates are not set up" and checks
-     nothing.
-   - Copies already with clients (0.5.0 and older) have no updater. Send
-     them the first version that has one by hand.
+**Keep the private keys safe (L11).**
+- Put both files and the passphrase in your password manager, plus one
+  offline backup (a USB stick in a drawer).
+- Delete `scan2cad-update-spare.pem` from the computer. It is needed only if
+  the current key leaks.
+- Use one key for updates and another for licences (L2), so a leak of one
+  does not touch the other.
 
 ## Each release
 
@@ -117,34 +121,39 @@ and clients can change it or turn the check off.
    and the notes. It also makes a draft release of the version holding all
    of it, with `SHA256SUMS.txt` and the SBOMs.
 
-2. **Sign** on your own computer, where the key is:
+2. **Sign** on your own computer, where the key is. Read the draft first,
+   then (0.13.0 stands for the version; `dist-desktop/` is not in git):
 
    ```bash
-   node scripts/update-manifest.mjs sign --in latest.unsigned.json --key ~/Scan2CAD-update-keys/scan2cad-update-current.pem --out latest.json --dir <the installers>
+   gh release download v0.13.0 --dir dist-desktop/v0.13.0
+   node scripts/update-manifest.mjs sign --in dist-desktop/v0.13.0/latest.unsigned.json --key ~/Scan2CAD-update-keys/scan2cad-update-current.pem --out dist-desktop/v0.13.0/latest.json --dir dist-desktop/v0.13.0
    ```
 
-   It refuses any key that is not in `desktop/update-keys.json`, because
-   the app would refuse what it signs. It then checks the result as the app
-   will, including each installer's hash.
+   It asks for the passphrase. It refuses any key that is not in
+   `desktop/update-keys.json`, because the app would refuse what it signs. It
+   then checks the result as the app will, including each installer's hash.
 
    To sign in CI instead, set the repository secrets
    `UPDATE_SIGNING_KEY` (the PEM file's text) and `UPDATE_KEY_PASSPHRASE`.
-   The workflow then uploads `latest.json` ready to publish. That puts the
-   key on GitHub, so signing locally is the safer default.
+   The draft then has `latest.json` on it already. That puts the key on
+   GitHub, so signing locally is the safer default.
 
-3. **Publish.** Upload the installers and `latest.json` to the host.
-   - If the installers are downloaded from somewhere other than beside
-     `latest.json` (a GitHub release's own folder, say), build with
-     `--base-url`. In the workflow, that is the variable `UPDATE_BASE_URL`,
-     for example `https://github.com/<owner>/scan2cad-local-releases/releases/download/v{version}/`.
-   - `UPDATE_LINK` (`--link`) is the page a .deb install is sent to.
-   - Publish the installers before `latest.json`, so no app is told about a
-     file it cannot download yet.
+3. **Publish**, with `latest.json` on the draft first:
+
+   ```bash
+   gh release upload v0.13.0 dist-desktop/v0.13.0/latest.json
+   gh release edit v0.13.0 --draft=false --latest
+   ```
+
+   Copies of the app find it at their next start, or within a day.
+   Running the workflow again for a draft replaces its installers and takes
+   off a `latest.json` signed for the ones before: sign again.
 
 4. **Check** a published feed at any time:
 
    ```bash
-   node scripts/update-manifest.mjs verify --in latest.json --dir <the installers>
+   curl -L -o latest.json https://github.com/Uname-a/scan2cad-local/releases/latest/download/latest.json
+   node scripts/update-manifest.mjs verify --in latest.json
    ```
 
 ## Betas
@@ -174,39 +183,28 @@ To publish a beta:
    node scripts/update-manifest.mjs sign --in latest.unsigned.json --with <the published latest.json> --key ~/Scan2CAD-update-keys/scan2cad-update-current.pem --out latest.json --dir <the beta's installers>
    ```
 
-3. **Publish** the beta's installers, then this `latest.json` over the old
-   one, at the same address. On GitHub, mark the beta's release as a
-   pre-release and put `latest.json` on the latest stable release, where
-   `releases/latest/download/` looks. Build with `--base-url`, as each
-   release's installers have their own address.
+3. **Publish** the beta's release, then put this `latest.json` over the one
+   on the latest **stable** release, where the app looks:
+
+   ```bash
+   gh release edit v0.14.0-beta.1 --draft=false
+   gh release upload v0.13.0 latest.json --clobber
+   ```
+
+   The workflow marks a beta's draft as a pre-release. Keep it so: as the
+   latest release it would hide the stable one's `latest.json`.
 
 While the beta is still the newer one, sign the next stable release with
 `--with` too, or the beta drops out of the manifest.
 
-## Where to host it
+## What a public feed means
 
-The repository is private, so clients cannot download from its releases.
-The options:
-
-| | Cost | Work per release | Notes |
-|---|---|---|---|
-| **A public, releases-only GitHub repository** (`scan2cad-local-releases`: no code, only releases) | Free | `gh release create vX.Y.Z <installers> latest.json -R <owner>/scan2cad-local-releases` | HTTPS and a CDN. `releases/latest/download/latest.json` always points to the newest release. Each release's files stay at their own address. Assets can be up to 2 GB each. |
-| A static host (Cloudflare R2 or Pages, S3, Netlify) | Free to a few dollars a month at this size | Upload with its tool | Your own domain. An address nobody lists is not a secret, though. |
-| Your own server | Yours | Copy the files | Only worth it if you later want downloads to need a licence (L4). |
-
-**Recommendation: a public, releases-only GitHub repository.** It costs
-nothing, needs no new account, works through the `gh` you already use, and
-the address is stable.
-
-The trade-off is that **the installers can be downloaded by anyone**. That
-is fine once the licence file (L2) is in, because a copy without a licence
-does not run. Before then, a client could pass the address on. If that
-matters before L2, use a static host whose address you give only to
-clients. The app works the same either way, because the signature, not the
-host, is what makes an update trusted.
-
-Creating that repository, or any account, is your decision. Nothing here
-creates either.
+The repository is public since 23 December 2026, so its releases are the
+feed, with no server or second repository to keep. **Anyone can download the
+installers**, which the AGPL allows them anyway. The signature, not the
+host, is what makes an update trusted: someone who got into the GitHub
+account could take updates away, but could not have the app install anything
+you did not sign.
 
 ## Replacing a leaked key
 

@@ -1,6 +1,6 @@
 {
   "about": "Updates in the app (AUDIT F1, L8). feed: the signed manifest's address, built into the app; Settings -> Updates can change it. keys: the Ed25519 public keys that sign it, base64 DER, as scripts/make-update-key.mjs writes them: 'current' signs releases, 'spare' is kept offline and replaces it if it leaks (docs/updates.md). Until a key is filled in, the app says updates are not set up and checks nothing. Public keys only: never a private key here.",
-  "feed": "",
+  "feed": "https://github.com/Uname-a/scan2cad-local/releases/latest/download/latest.json",
   "keys": {
     "current": "MCowBQYDK2VwAyEAG3QsgPJf6U8iSnoHDDJaDyF8vio/uiHuz+QwfoXNQm0=",
     "spare": "MCowBQYDK2VwAyEAvx4srDMX0lPySwdfMiUhb+na5JHdClPk7nsgMo8kJlw="

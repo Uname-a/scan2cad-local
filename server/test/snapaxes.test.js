@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Picks that land on what they were meant for (CLEANUP.md K26, K27) — a
 // marker dot's centre, a round hole's — and the part's axes set from a flat
 // and an origin (K28).

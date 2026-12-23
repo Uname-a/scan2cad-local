@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Where the part comes from: each face measured, partial or inferred from the
 // part-side readings, summed by feature; what was omitted from the scan.
 import { test } from 'node:test'

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Numbers, money and dates in the language chosen, and a direction said as its axis (public/format.js;
 // AUDIT-2026-11-30 U12, U13).
 import { test, afterEach } from 'node:test'

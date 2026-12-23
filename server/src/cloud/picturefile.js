@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A texture's picture read (CLEANUP.md K61): PNG, and JPEG as cameras and
 // scanning programs save it (baseline, Huffman-coded, any subsampling). Both
 // to { width, height, data: Uint8Array RGB }, so a textured scan's points take

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A part scanned in pieces — its top, then turned over for its underside —
 // comes as several files, each with surface the others lack. A job marked
 // `pieces` merges them into one scan before anything is measured: the

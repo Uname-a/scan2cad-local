@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The written report in the app's language (report.js, PLAN UX-10): its headings, labels, verdicts, table heads and the
 // scan check's warnings; English as it ever was.
 import { test } from 'node:test'

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Writers of small LAS and E57 files for the readers' tests (las.js, e57.js), each by its standard: the E57 one's files
 // are checked against libE57Format too (FreeCAD's Points import), so the reader is held to the standard, not to this.
 

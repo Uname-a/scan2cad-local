@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Changelog
 
 What changed in Scan2CAD Local, newest first. The version is in
@@ -6,6 +6,25 @@ What changed in Scan2CAD Local, newest first. The version is in
 names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
+
+- **The app updates itself from its GitHub releases.** The update check had
+  no address built in, so it checked nothing. It now asks the latest release
+  of github.com/Uname-a/scan2cad-local when the app starts and once a day,
+  downloads a newer version in the background, checks it against the maker's
+  signature, and installs it when you restart or quit. Settings → Updates
+  turns it off. Versions 0.6.0 to 0.12.0 take updates too once
+  `https://github.com/Uname-a/scan2cad-local/releases/latest/download/latest.json`
+  is put in Settings → Updates → Update address.
+
+- **The app is open source now: GNU AGPL-3.0-only, with commercial
+  licences.** Scan2CAD Local's own code was proprietary. It is now free
+  software under the AGPL, the licence its engine has, and the same code is
+  sold under a commercial licence to those the AGPL does not suit
+  (`COMMERCIAL.md`, beside `LICENSE` in the installed app). The installer's
+  licence page and Help → About say so. A commercial licence covers the
+  app's own code only: Banana Scan stays AGPL in every copy. Every installer
+  now carries the app's own source beside the engine's
+  (`resources/app-source.zip`, the commit named in `resources/APP-SOURCE.txt`).
 
 - **A finished part opens on its STEP's faces, and faces can be edited.**
   The 3D view shows the part as a CAD program does: each face of the STEP
@@ -22,7 +41,7 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   "Update the part"; one that cannot be made is refused with the reason, and
   a deletion the engine is still at after 30 s is given up. The tool that
   shows the faces read off the scan is now "Scan faces". The faces are read
-  with OpenCascade (occt-wasm 5.27.0), a new part of the service.
+  with OpenCascade (occt-wasm 5.28.0), a new part of the service.
 
 - **Features and faces found from each other.** Under Features (Engineer) a
   feature's name lights the faces it made on the part, their outline seen

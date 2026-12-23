@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The part's feature tree as a script a CAD program runs to build the part
 // again, editable there: a FreeCAD macro (<part>_freecad.FCMacro) and a
 // Fusion script (<part>_fusion.py). A STEP carries the solid alone; these

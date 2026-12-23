@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Bent round bars read off the scan (bars.js, AUDIT Q5): seeds from the round
 // runs, the centreline walked from the cut through the bar's plane, the bend
 // radius the straights take.

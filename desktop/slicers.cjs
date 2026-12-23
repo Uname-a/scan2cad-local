@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The slicers on this computer, to open a finished part in: OrcaSlicer,
 // Bambu Studio, PrusaSlicer and UltiMaker Cura, where they install by
 // default (Windows), or on the PATH and as Flatpaks (Linux).

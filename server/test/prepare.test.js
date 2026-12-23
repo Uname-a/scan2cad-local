@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Prepare the scan: the box kept in the file's coordinates and found again in
 // another run's axes, the cuts it makes, the settings checked; the job store
 // running to the axes check to show it.

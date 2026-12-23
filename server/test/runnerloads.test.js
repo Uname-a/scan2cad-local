@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Two loads of the built-in model runner at once (Settings → Test while a job starts): the first one's failure no
 // longer stops the runner the second started (AUDIT-2026-11-30 L6). A stand-in llama-server, as localrunner.test.js.
 import { test, after } from 'node:test'

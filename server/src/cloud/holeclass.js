@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Holes told apart (CLEANUP.md K16): each open rim of a cleanup's mesh
 // classed from its size and shape and the cloud round it, so the fill takes
 // what the scan missed and leaves what the part has.

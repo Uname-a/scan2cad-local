@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Bodies beside the part: one the model hid is not one of the part's bodies
 // (pipeline.js shownBodies); a small one left visible is set aside before the
 // exports (setAsideLeftovers), and the report says so.

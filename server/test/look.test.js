@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A scan looked at before it runs: what is read of its file to show it, a
 // large mesh thinned, when the tools that mark it can be used, and the job
 // store keeping a box, a hint and the brush's marks in the file's own axes

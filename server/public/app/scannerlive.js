@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The scanner's camera read live (CAPTURE.md Y108, Y109, Y34), under the
 // scanner add-ons' "Scan with …": the scanner's own pictures as its program
 // left it, how many frames a second come and how many were missed, the kinds of

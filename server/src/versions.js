@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The versions of a part (ROADMAP C5). Before a finished part is changed or
 // built again, all a run made of it is kept in the job's folder —
 // versions/<n>/: its files (out/), its result and readings, and version.json —

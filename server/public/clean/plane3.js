@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The cutting plane through three markers (CLEANUP.md K66), shared by the page and the service: the page shows it as
 // the markers are picked, the service cuts by it (select.js, a plane selection with `through`).
 //

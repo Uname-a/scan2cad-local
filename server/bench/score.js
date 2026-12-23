@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Scoring a finished model against a reference part: each size it should
 // have, measured on the exported STL; and, for a synthetic part whose true
 // shape is known everywhere, how much of the model lies on the true surface,

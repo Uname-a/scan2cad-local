@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A GGUF's header read for planning (gguf.js): the counts a file gives are held to what a model can have, so a
 // crafted or broken file in the models folder cannot hold the service (AUDIT-2026-11-30 S8).
 import { test } from 'node:test'

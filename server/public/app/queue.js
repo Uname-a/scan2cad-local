@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The queue strip over the list: shown while something builds, waits, or the queue is held. Building, it
 // offers Pause (the part under way finishes first) and a menu to run the queue tonight or at a time; held, Resume;
 // set for a time, Start now and the time counted down. The service holds and releases it (server jobs.js setQueue).

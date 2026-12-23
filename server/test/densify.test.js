@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A sparse CAD export densified before modelling: the edge from scan_qa, made
 // coarser past the triangle limit, and left alone for a real scan.
 import { test } from 'node:test'

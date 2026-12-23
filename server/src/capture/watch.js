@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A scanner program's projects watched, for any brand's add-on (addons.js,
 // CAPTURE.md Y11): its projects folder looked at every few seconds, and a cloud
 // or mesh it adds to a project offered in the window once its file has held

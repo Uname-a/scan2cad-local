@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The marker layout checked (CAPTURE.md Y66) on made-up layouts: look-alike groups, rows, dots too close, stretches
 // with too few, and each marker by how well the frames saw it.
 import { test } from 'node:test'

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The scanner calibration: the printed part, its scan read back to the scanner's error, and the scan file corrected.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

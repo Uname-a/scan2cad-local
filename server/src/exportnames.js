@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Export choices (AUDIT F14): the STEP, STL and 3MF named by a pattern, and an
 // STL in inches beside the one in millimetres.
 //

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The scan's faces (server regions.js; public regions.js): flat faces and
 // round ones from scan_segment's answer, and each scan point given its face.
 import { test } from 'node:test'

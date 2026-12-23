@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The built-in route's part made editable as a designer's would be: each
 // fitted sketch dimensioned (a line's length, an arc's radius, a circle's
 // diameter, as measured to 0.01 mm), and the part's main sizes — each

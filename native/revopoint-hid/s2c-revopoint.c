@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // s2c-revopoint: the Revopoint scanner add-on's way to the scanner's control
 // channel (its USB HID interface 4; docs/capture-usb.md). It does two things
 // only, both agreed with the user on 3 December 2026 (CAPTURE.md Y7, Y88):

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A part's versions (ROADMAP C5; server versions.js): the list, newest first,
 // with a picture, how each came to be and how well it fits; back to any; any
 // two side by side, in pictures and figures.
@@ -24,11 +24,24 @@ export function initVersions(given) {
 /** The ⋯ menu's item, for a part with a version to go back to. */
 export function renderVersions(job) {
   $('#d-versions').hidden = !job.versions || ['running', 'queued'].includes(job.status)
-  if ($('#ver-dlg').open && job.id !== list?.id) $('#ver-dlg').close()
+  if (!$('#ver-dlg').open) return
+  if (job.id !== list?.id) $('#ver-dlg').close()
+  // Opened in Studio, or done there, with the list open: its buttons follow.
+  else holdBack()
+}
+
+/** While the part is open in Studio no version is gone back to: what is done there would be of another part (the service refuses it too). */
+function holdBack() {
+  const held = app.state().studio?.job === list.id
+  for (const b of document.querySelectorAll('#ver-list button[data-back]')) {
+    b.disabled = held
+    b.title = held ? t('This part is open in Studio: update it or discard its changes there first.') : ''
+  }
 }
 
 const nameOf = (n) => (n === 'now' ? t('Now') : t('Version {n}', { n }))
-function howWords(how) {
+/** How a version came to be, in words. */
+export function howWords(how) {
   if (how.kind === 'built') return t('as built')
   const what = how.changes.join('; ')
   return how.kind === 'asked' ? `${t('asked “{instruction}”', { instruction: how.instruction })}${what ? `: ${what}` : ''}` : what
@@ -66,6 +79,7 @@ function render() {
         </div></li>`
     })
     .join('')
+  holdBack()
   for (const img of document.querySelectorAll('#ver-list img')) img.onerror = () => (img.style.visibility = 'hidden')
 }
 
@@ -73,15 +87,16 @@ async function onList(e) {
   const n = e.target.closest('button[data-back]')?.dataset.back
   if (!n) return
   if (!(await ask(t('Go back to version {n}? The part as it is now is kept as a version.', { n }), { ok: t('Back to this version') }))) return
-  try {
-    await app.api(`/api/jobs/${list.id}/versions/${n}/back`, { method: 'POST' })
-    $('#ver-dlg').close()
-    notify(t('The part is as it was in version {n}.', { n }))
-    await app.refresh()
-    app.select(list.id)
-  } catch (err) {
-    fail(err)
-  }
+  await backTo(list.id, n).catch(fail)
+}
+
+/** Back to a version of a part, asked already: here, and from Ctrl + Z (app/undo.js). */
+export async function backTo(id, n) {
+  await app.api(`/api/jobs/${id}/versions/${n}/back`, { method: 'POST' })
+  $('#ver-dlg').close()
+  notify(t('The part is as it was in version {n}.', { n }))
+  await app.refresh()
+  app.select(id)
 }
 
 /** Two picked: side by side. A third picked takes the place of the first. */

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The scan scaled from what calipers read on the real part (scan2stl's idea,
 // for a 3D scan): a length measured in the 3D view — two points, a distance
 // along one axis, or a rim's diameter — held against the reading typed in. A

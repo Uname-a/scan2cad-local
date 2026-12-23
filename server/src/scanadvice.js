@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Scan advice in plain words (ROADMAP B5): where the scan reads noisy or is
 // missing, and the usual causes — a shiny, dark or clear surface scattering
 // the scanner's light (a light coat of spray helps, its thickness then taken

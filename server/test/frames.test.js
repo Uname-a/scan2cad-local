@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Revo Scan 6's saved frames (CAPTURE.md Y18): made-up projects written in the
 // layout of docs/capture-frames-file.md, read back and placed. A known plane is
 // put into each frame through the camera, so the frames read and placed by

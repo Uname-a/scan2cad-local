@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Writes the synthetic reference parts' scans and their reference sizes:
 //   node bench/make.mjs [--out <folder>] [part ...]
 // Each part gets a folder: its scan (an STL mesh, or a PLY point cloud as

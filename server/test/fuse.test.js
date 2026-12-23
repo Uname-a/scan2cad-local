@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Fusion at any point distance (CAPTURE.md Y19), on the processor: the binning
 // sums checked by hand, a known plane fused back from made-up Revo Scan frames
 // at several distances, the scatter of two frames that disagree, and what is

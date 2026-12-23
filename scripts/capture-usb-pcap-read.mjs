@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // CAPTURE.md Y7: a USBPcap capture of the scanner (scripts/capture-usb-pcap.ps1) read as a timeline: each control
 // request named with its bytes, each HID message with its bytes (to the last one that is not zero), the picture
 // streams as transfers a second.

@@ -1,7 +1,7 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Settings: the window itself, its tabs, the AI models, and saving.
 
-import { $, api, desktop, detail, esc, setState, state } from './core.js'
+import { $, api, desktop, detail, esc, level, setState, state } from './core.js'
 import { fillSettings as fillChoices, settingsPatch } from '../choices.js'
 import { FRONTIER, frontierFirst, frontierOf } from '../frontier.js'
 import { num, usd } from '../format.js'
@@ -12,6 +12,7 @@ import { ask, fail, notify } from '../ui.js'
 import { fillBrand } from './brand.js'
 import { refresh } from './header.js'
 import { loadLocal, localData, renderLocal } from './localmodels.js'
+import { score } from './match.js'
 import { cleanupRules, fillCleanup, loadStorage } from './storage.js'
 import { trackChanges } from './tree.js'
 import { fillUpdates, loadUpdates } from './updates.js'
@@ -152,6 +153,7 @@ export function openSettings(tab = 'model') {
   fillBrand()
   fillCleanup()
   fillUpdates()
+  clearFind()
   setTab(tab)
   snapshot = collectSettings()
   if (!dlg.open) dlg.showModal()
@@ -276,6 +278,8 @@ $('#s-defaults').onclick = async () => {
 }
 
 export function setTab(tab) {
+  // Opened by something else than the list while the find field folds it away: the list whole again.
+  if (document.querySelector(`.tabs [data-tab="${tab}"]`)?.classList.contains('miss')) clearFind()
   document.querySelectorAll('.tabs button').forEach((b) => {
     b.classList.toggle('on', b.dataset.tab === tab)
     b.setAttribute('aria-selected', String(b.dataset.tab === tab))
@@ -284,12 +288,17 @@ export function setTab(tab) {
     if (b.dataset.tab === tab) b.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   })
   document.querySelectorAll('[data-pane]').forEach((p) => (p.hidden = p.dataset.pane !== tab))
+  $('.s-panes').scrollTop = 0
+  fillPick()
   if (tab === 'storage') loadStorage()
   if (tab === 'printers') loadPrinters()
   if (tab === 'updates') loadUpdates()
 }
 document.querySelectorAll('.tabs button').forEach((b) => {
-  b.onclick = () => setTab(b.dataset.tab)
+  b.onclick = () => {
+    setTab(b.dataset.tab)
+    markFound(b.dataset.tab)
+  }
   // Each tab names its pane and the pane its tab, as a tab list does.
   const pane = document.querySelector(`[data-pane="${b.dataset.tab}"]`)
   b.id = `s-tab-${b.dataset.tab}`
@@ -299,18 +308,123 @@ document.querySelectorAll('.tabs button').forEach((b) => {
     pane.setAttribute('aria-labelledby', b.id)
   }
 })
-// Settings' tabs as the WAI-ARIA tabs pattern has them (AUDIT-2026-11-30 U14): left and right go to the tab before or
-// after, round at the ends, Home and End to the first and last; the tab reached opens. Tabs Simple hides are passed by.
+// Settings' tabs as the WAI-ARIA tabs pattern has them (AUDIT-2026-11-30 U14), standing one under another: up and down
+// (left and right too) go to the tab before or after, round at the ends, Home and End to the first and last; the tab
+// reached opens. Tabs not shown, Simple's or those the find field folds away, are passed by.
 $('.tabs').addEventListener('keydown', (e) => {
-  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
+  if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
   const shown = [...document.querySelectorAll('.tabs button')].filter((b) => b.getClientRects().length)
   if (!shown.length) return
-  const i = shown.findIndex((b) => b.getAttribute('aria-selected') === 'true')
-  const next = e.key === 'Home' ? shown[0] : e.key === 'End' ? shown.at(-1) : shown[(i + (e.key === 'ArrowRight' ? 1 : shown.length - 1)) % shown.length]
+  const on = ['ArrowRight', 'ArrowDown'].includes(e.key)
+  const i = shown.indexOf(document.activeElement)
+  const next = e.key === 'Home' ? shown[0] : e.key === 'End' ? shown.at(-1) : shown[(Math.max(i, 0) + (on ? 1 : shown.length - 1)) % shown.length]
   e.preventDefault()
   setTab(next.dataset.tab)
   next.focus()
 })
+
+// ---- The list in a narrow window: one box to choose from, filled from the tabs shown (style.css shows one or the other).
+const tabOffered = (b) => !b.hidden && !(level() === 'simple' && b.classList.contains('eng'))
+function fillPick() {
+  $('#s-pick').innerHTML = [...document.querySelectorAll('.tab-group')]
+    .map((g) => {
+      const tabs = [...g.querySelectorAll('[data-tab]')].filter((b) => tabOffered(b) && !b.classList.contains('miss'))
+      return tabs.length ? `<optgroup label="${esc(g.querySelector('.tab-h').textContent)}">${tabs.map((b) => `<option value="${b.dataset.tab}"${b.classList.contains('on') ? ' selected' : ''}>${esc(b.textContent)}</option>`).join('')}</optgroup>` : ''
+    })
+    .join('')
+  // None marked as chosen (the open pane is not among those found): no line of the box says it is.
+  if (![...document.querySelectorAll('.tabs button.on')].some((b) => tabOffered(b) && !b.classList.contains('miss'))) $('#s-pick').selectedIndex = -1
+}
+$('#s-pick').onchange = () => {
+  const tab = $('#s-pick').value
+  setTab(tab)
+  markFound(tab)
+}
+
+// ---- "Find a setting" (STUDIO.md W33): the list down to the panes with the words typed, Enter or a click to the setting itself.
+/** What is searched in a pane: each setting by its label, its buttons and headings, the words under them; nothing this level or this computer does not show. */
+function settingsIn(pane) {
+  return [...pane.querySelectorAll('label, legend, summary, h3, button, a, p')].filter((el) => !(level() === 'simple' && el.closest('.eng')) && !el.closest('[hidden]:not([data-pane])') && !(el.tagName !== 'LABEL' && el.closest('label')))
+}
+/** The setting in a pane that answers best: { el, s }, el null where only the pane's own name does; null for none. */
+function bestIn(tab, query) {
+  let best = null
+  const s = score(query, tab.textContent)
+  if (s !== null) best = { el: null, s }
+  for (const el of settingsIn(document.querySelector(`[data-pane="${tab.dataset.tab}"]`))) {
+    // Its own words first; those under it in small print, and what a list offers, after them.
+    const more = [...el.querySelectorAll('small, option')].map((x) => x.textContent).join(' ')
+    const own = [...el.childNodes].map((n) => (n.nodeType === 3 || !n.matches?.('small, select') ? (n.textContent ?? '') : '')).join(' ').trim()
+    const at = score(query, own, more)
+    // A sentence of help says less than a setting's own name.
+    const rank = at === null ? null : at + (el.tagName === 'P' ? 10 : 0.5)
+    if (rank !== null && (!best || rank < best.s)) best = { el, s: rank }
+  }
+  return best
+}
+function filterTabs() {
+  const query = $('#s-find').value.trim()
+  let any = false
+  for (const b of document.querySelectorAll('.tabs button')) {
+    const miss = Boolean(query) && !(tabOffered(b) && bestIn(b, query))
+    b.classList.toggle('miss', miss)
+    if (!miss && tabOffered(b)) any = true
+  }
+  // The keyboard gets into the list by the pane open, or the first found where that is folded away.
+  const found = [...document.querySelectorAll('.tabs button')].filter((b) => tabOffered(b) && !b.classList.contains('miss'))
+  const entry = found.find((b) => b.classList.contains('on')) ?? found[0]
+  for (const b of document.querySelectorAll('.tabs button')) b.tabIndex = b === entry ? 0 : -1
+  $('#s-find-none').textContent = any ? '' : t('No setting has these words.')
+  fillPick()
+}
+function clearFind() {
+  $('#s-find').value = ''
+  filterTabs()
+}
+let marked = null
+/** The setting found in a pane just opened: scrolled to and lit for a moment. focus: the keyboard to it as well. */
+function markFound(tab, { focus = false } = {}) {
+  const query = $('#s-find').value.trim()
+  if (!query) return
+  const el = bestIn(document.querySelector(`.tabs [data-tab="${tab}"]`), query)?.el
+  marked?.classList.remove('found')
+  marked = el ?? null
+  if (el) {
+    for (let d = el.closest('details'); d; d = d.parentElement.closest('details')) d.open = true
+    el.scrollIntoView({ block: 'center' })
+    el.classList.add('found')
+    setTimeout(() => el.classList.remove('found'), 2500)
+  }
+  if (!focus) return
+  const control = el && (el.matches('button, a[href], summary') ? el : (el.control ?? el.querySelector('input, select, textarea, button')))
+  ;(control ?? document.querySelector(`.tabs [data-tab="${tab}"]`)).focus({ preventScroll: true })
+}
+$('#s-find').addEventListener('input', filterTabs)
+$('#s-find').addEventListener('keydown', (e) => {
+  if (e.isComposing) return
+  if (e.key === 'Enter') {
+    // Left to the form, Enter would press its first button.
+    e.preventDefault()
+    const query = $('#s-find').value.trim()
+    if (!query) return
+    const found = [...document.querySelectorAll('.tabs button')].filter(tabOffered).map((b) => ({ tab: b.dataset.tab, best: bestIn(b, query) })).filter((x) => x.best)
+    if (!found.length) return
+    const { tab } = found.reduce((a, b) => (b.best.s < a.best.s ? b : a))
+    setTab(tab)
+    markFound(tab, { focus: true })
+  } else if (e.key === 'Escape' && $('#s-find').value) {
+    // Esc empties the field first, and closes Settings the next time.
+    e.preventDefault()
+    clearFind()
+  } else if (e.key === 'ArrowDown') {
+    const first = [...document.querySelectorAll('.tabs button')].find((b) => b.tabIndex === 0 && b.getClientRects().length)
+    if (!first) return
+    e.preventDefault()
+    first.focus()
+  }
+})
+// "Show advanced settings" pressed here: the engineer's panes join the list.
+new MutationObserver(() => dlg.open && filterTabs()).observe(document.body, { attributes: true, attributeFilter: ['data-level'] })
 $('#s-provider').onchange = showProviderFields
 $('#btn-settings').onclick = () => openSettings()
 

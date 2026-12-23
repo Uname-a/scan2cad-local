@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Laser line centres in a camera picture (CAPTURE.md Y28, Y106): along each
 // row, every bright ridge's centre to a fraction of a pixel. The scanner's
 // lines run up and down the picture, so a row crosses each line once.

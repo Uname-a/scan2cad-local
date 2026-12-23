@@ -1,5 +1,5 @@
 @echo off
-rem SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+rem SPDX-License-Identifier: AGPL-3.0-only
 rem scan2cad-mcp: Scan2CAD Local as an MCP server, for your own AI agent (Claude Code, Claude Desktop, Codex).
 rem The app's own executable runs it as Node, as it does the scan2cad command.
 setlocal

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Revo Scan 6's saved frames (CAPTURE.md Y18; the layout in
 // docs/capture-frames-file.md, found in Y6). A project's cache/frames.dataset
 // is SQLite with its first 16 bytes renamed. It is never opened where it lies:

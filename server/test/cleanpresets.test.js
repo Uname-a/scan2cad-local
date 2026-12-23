@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // "Clean the scan", phase 5 (CLEANUP.md K38, K39): cleanup presets — the
 // steps each makes of what the check found, the mesh it asks, yours kept from
 // a list and offered again for its scanner — and a scan cleaned unattended

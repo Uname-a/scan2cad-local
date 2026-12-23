@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A part's files: the one to save first, the rest in the menu, dragged out, opened
 // in a CAD program, a slicer or Banana Scan.
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Simple and Engineer: the level of detail the window shows.
 
 import { $, api, detail, state } from './core.js'

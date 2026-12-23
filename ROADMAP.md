@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Scan2CAD Local: the road after 0.10.0
 
 Written 22 November 2026, after 0.10.0. What to build next so the app makes
@@ -461,8 +461,8 @@ against the program itself before relying on it.
    D2 Fusion add-in, D5 scan2stl, D7 printers. Done: B6, D2, A7 (rounds), A6
    (pieces on a base) and D7; D5 is dropped: phase 3 is done.
 4. Throughout: PLAN.md's open items (SEC-3 to SEC-6, BUG-4 to BUG-7, UX-10,
-   PRO-3, PRO-4, QA-3) and REL-1, which still waits on where updates come
-   from.
+   PRO-3, PRO-4, QA-3) and REL-1, which waits on the first signed release
+   (updates come from the GitHub releases since 23 December).
 
 ## Decisions (22 November 2026)
 

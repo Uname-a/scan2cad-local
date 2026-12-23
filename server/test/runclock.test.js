@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A run's clock (runclock.js, GPU.md GP1): each stage's seconds, the app's own engine calls, and within the modelling
 // the AI model's time apart from its tool calls' — in the result, the report and the bench's table.
 import { test } from 'node:test'

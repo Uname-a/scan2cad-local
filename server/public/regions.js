@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The scan's faces in the 3D view (ROADMAP A1; server regions.js): each scan
 // point given the face it lies on — within the face's tolerance of its plane
 // cylinder, cone, sphere or hexagon, inside its box — the larger faces first, and a colour a face.

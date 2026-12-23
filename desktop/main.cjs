@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Scan2CAD Local, the desktop app: the scanlocal service in the main process,
 // the Banana Scan engine page in a hidden window of its own, and the UI in
 // the main window. Everything listens on 127.0.0.1 only.
@@ -21,7 +21,7 @@ const { pathToFileURL } = require('node:url')
 const { EngineWindow } = require('./engine-window.cjs')
 const { CardWindow } = require('./card-window.cjs')
 const { commandFor, madePart, readOnFinish, runFor, writeOnFinish } = require('./finishcmd.cjs')
-const { linkAction, fromService, isJobId, isPrintFile, isStepFile, isOutFile } = require('./origin.cjs')
+const { linkAction, fromService, isJobId, studioUrl, isPrintFile, isStepFile, isOutFile } = require('./origin.cjs')
 const { activeJobs, closeAction, closeChoice, quitWhenIdle, PowerHold, CrashGuard, crashed, devToolsAllowed, launchToken, noticeOf, taskbarProgress, sameProgress } = require('./runstate.cjs')
 const { trayQueueAction, queueStartedAtTime, windowCloseAction, queueSummary, sameSummary, trayWanted, loginItemSupported, loginItem, loginItemOn, TRAY_START_ARG, shouldTellTray } = require('./tray.cjs')
 const { RotatingLog, logLimit, LOG_KEEP } = require('./logfile.cjs')
@@ -209,6 +209,38 @@ function createSetupWindow(url, { parent = null, onClosed = () => {} } = {}) {
   return win
 }
 
+/** Studio's windows (STUDIO.md W17), one a part, by job id. */
+const studioWins = new Map()
+/** A finished part opened in a window of its own to be worked on by hand (the service's studio.html); one already open is brought to the front. */
+function createStudioWindow(id) {
+  const open = studioWins.get(id)
+  if (open && !open.isDestroyed()) {
+    if (open.isMinimized()) open.restore()
+    open.show()
+    open.focus()
+    return open
+  }
+  const win = new BrowserWindow({
+    width: 1400,
+    height: 900,
+    minWidth: 1000,
+    minHeight: 640,
+    title: 'Scan2CAD Local Studio',
+    icon: winIcon,
+    autoHideMenuBar: true,
+    show: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, devTools },
+  })
+  studioWins.set(id, win)
+  win.once('ready-to-show', () => win.show())
+  guardLinks(win, new URL(svc.url).origin)
+  win.on('closed', () => {
+    if (studioWins.get(id) === win) studioWins.delete(id)
+  })
+  win.loadURL(studioUrl(svc.url, id))
+  return win
+}
+
 /** Whether the AI model was set up already: the setup finished or skipped, or a model chosen. */
 function setUp(settings) {
   const s = settings.get()
@@ -267,6 +299,8 @@ function createMainWindow(url) {
   })
   mainWin.on('closed', () => {
     mainWin = null
+    // Studio's windows go with it: a part left open there is saved by the service, to be picked up.
+    for (const win of [...studioWins.values()]) if (!win.isDestroyed()) win.destroy()
     if (!background) app.quit()
   })
   watchPage(mainWin)
@@ -740,6 +774,7 @@ function buildMenu() {
     {
       label: t('View'),
       submenu: [
+        pageItem(t('Search commands…'), 'CmdOrCtrl+K', 'palette'),
         { label: t('Show engine window'), click: () => engineWin?.show() },
         { type: 'separator' },
         ...(devTools ? [{ role: 'reload' }, { role: 'toggleDevTools' }, { type: 'separator' }] : []),
@@ -767,7 +802,7 @@ function buildMenu() {
               type: 'info',
               title: 'Scan2CAD Local',
               message: `Scan2CAD Local ${app.getVersion()}`,
-              detail: `${t('Scan to STEP on this computer. Proprietary software, © 2026 Uname-a. All rights reserved (LICENSE).')}\n\n${t(
+              detail: `${t('Scan to STEP on this computer. Free software under the GNU AGPL v3, © 2026 Uname-a (LICENSE): its source comes with this app (resources/app-source.zip). Commercial licences are available (COMMERCIAL.md).')}\n\n${t(
                 'It runs Banana Scan, a fork of ScanRuler by Stefan Hermann (CNC Kitchen), as a separate program. Banana Scan is free software under the GNU AGPL v3: its complete source comes with this app (resources/engine-source.zip) and is at github.com/Uname-a/banana-scan. Help → Third-party notices lists every component and its licence.',
               )}${engineInUse()}`,
             }),
@@ -796,6 +831,12 @@ const handle = (channel, run) =>
 handle('open-job-folder', (_e, id) => {
   if (!isJobId(id)) return
   return shell.openPath(path.join(process.env.SCANLOCAL_JOBS_DIR, id, 'out'))
+})
+// A finished part in Studio's own window (STUDIO.md W17).
+handle('open-studio', (_e, id) => {
+  if (!isJobId(id) || !svc) return false
+  createStudioWindow(id)
+  return true
 })
 // The slicers on this computer (slicers.cjs), looked for once a launch; a part's 3MF or STL opened in one.
 let slicerList = null

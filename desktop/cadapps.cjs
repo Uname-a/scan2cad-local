@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The CAD programs on this computer, to open a finished part's STEP in (AUDIT
 // U14), found the way the slicers are (slicers.cjs): FreeCAD and SolidWorks
 // where they install by default (Windows), FreeCAD on the PATH or as a

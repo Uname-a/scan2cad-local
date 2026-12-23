@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The model's file guard (PLAN SEC-3, SEC-4): every file a call names handed to the engine absolute and in the job's
 // folder, whatever folder the engine would take a relative one from; which inputs are files, and which tools open the
 // session, read from the tools' schemas; the review of a newer engine's tools. With the engine itself: engine.test.js.

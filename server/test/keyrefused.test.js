@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A key the provider refuses (AUDIT Q4): from any provider, the job stops
 // with plain words — the key was refused, set a new one — its checkpoint
 // kept for Run again, never the built-in route in the model's place; the

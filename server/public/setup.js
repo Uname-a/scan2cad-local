@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The AI model's setup (setup.html): where the AI runs, the local runner and
 // the GPU it can use, the device, the model — downloaded, checked and put in
 // use — or a cloud provider, its key (kept by the system's secure store) and

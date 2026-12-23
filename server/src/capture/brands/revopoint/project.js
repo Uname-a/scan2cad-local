@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The Revopoint add-on's reader (brands/revopoint, docs/scanner-addons.md).
 // Revo Scan 6's projects, read (CAPTURE.md Y11, the bridge): each project is a
 // folder in Revo Scan's Projects folder holding <name>.revox (plain JSON),

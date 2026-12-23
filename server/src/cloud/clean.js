@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A "Clean the scan" job (CLEANUP.md K1): the scans it holds, the list of
 // steps made on them, and the cloud those steps leave. The files dropped are
 // never changed. Each scan is read once into clean/scan-<k>.s2cc, in mm, every

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A symmetric part as half and its mirror (mirror.js): the planes tried, the
 // best side kept where it fits as well, and a side the scan never saw left out.
 import { test } from 'node:test'

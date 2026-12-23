@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A scanner maker's own program, found and started as a person would start it
 // (CAPTURE.md Y12): where its installer registered it (Windows' list of
 // installed programs), else where it installs by default. It is only started,

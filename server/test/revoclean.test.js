@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A scan taken from Revo Scan, cleaned (CAPTURE.md Y13): the scan check looks
 // for marker dots at the size Revo Scan's marker list records, says where the
 // points read otherwise than the distance Revo Scan fused at, and the

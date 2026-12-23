@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The sketch editor's geometry (sketcher.js): a sketch's pieces on its sheet
 // ([u, v] in mm) — where their ends are, how they are drawn, how far a point
 // lies from one, how the scan's cut lies on them, the line or circle the cut

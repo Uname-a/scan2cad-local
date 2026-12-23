@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The axes choice on screen: which way is up and which way the long side
 // runs, as a rotation the 3D view previews (as server/src/axes.js applies it).
 

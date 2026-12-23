@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Builds the Revopoint add-on's control-channel helper (CAPTURE.md Y88) from
 // native/revopoint-hid/s2c-revopoint.c into native/revopoint-hid/build/, and
 // prints its size and SHA-256. The installers carry it (electron-builder.yml;

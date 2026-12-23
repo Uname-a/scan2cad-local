@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Settings → Storage (AUDIT F12): the parts and the local AI models by size, and the clean-up rules (jobs.js cleanJobs),
 // saved with the rest of the settings; "Clean up now" applies the rules as they stand in the form, after saying what goes.
 

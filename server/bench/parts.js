@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The synthetic reference parts: each a true shape in millimetres, the
 // sizes a drawing would give it, and how its scan was made — the noise, the
 // marker dots stuck on it, what the scanner could not see, a piece broken

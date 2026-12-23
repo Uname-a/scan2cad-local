@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A scan file's units: chosen, said in its header, or millimetres; a small
 // part with no unit stated gets a hint, never a change. And no source file
 // carries a raw control character (an escape typed as one: a regex's \b

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // What is not the part, brushed away (ROADMAP B4; marks.js, marklayer.js, server marks.js): the scan's points
 // marked with a brush or a lasso, sent with "Apply and show" and left out of the run. The marks stay in the view,
 // as made, while the same run's part is shown; applied, they are kept with the job.

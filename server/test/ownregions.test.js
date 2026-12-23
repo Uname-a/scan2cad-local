@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The plan's regions at a tolerance of their own, as the app reads them off a review (ownregions.js, SR6).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

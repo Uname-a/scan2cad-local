@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // <part>_inspection.pdf: the inspection report on paper — the verdict and
 // its numbers, the colour map with each place over tolerance called out,
 // the sizes read against standards, where the part comes from (measured or

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The key each local model runner was started with (localModels.js BuiltIn),
 // by the exact address it answers on. The app's own model calls (llm.js) look
 // it up, so a runner started with --api-key answers this app and no other

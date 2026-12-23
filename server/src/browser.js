@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The browser that hosts the Banana Scan page when the service runs on its
 // own (the desktop app hosts it in a window of its own). Banana Scan does its
 // scan work in a page (WebGL, workers, WebAssembly), so the service keeps one

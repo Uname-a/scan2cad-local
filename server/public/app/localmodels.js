@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Local models (Settings › AI model): what fits this computer, downloads, use.
 
 import { $, api, esc, state } from './core.js'

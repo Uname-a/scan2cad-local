@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A sparse CAD tessellation (an STL exported from CAD: vertices only on its
 // edges and rims, triangles running right across its faces) densified before
 // anything is measured on it. A section through it has a point only where it

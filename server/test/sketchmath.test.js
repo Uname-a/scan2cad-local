@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The sketch editor's geometry (public/sketchmath.js): distances to pieces,
 // the scan's cut read against them, a piece brought onto it, what can hold
 // what is picked, and a corner's round that leaves the outline its size.

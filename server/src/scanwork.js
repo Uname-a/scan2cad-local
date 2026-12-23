@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The service's own readings of the scan, off its thread (AUDIT O11). The
 // built-in route reads the scan's points (scan-points.ply) for the part's
 // ends, a turned axis, its profile's best angle, the points on each sketch

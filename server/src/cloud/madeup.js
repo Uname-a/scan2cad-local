@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // What of a cleanup's mesh is made up rather than scanned (CLEANUP.md K48): a
 // triangle whose middle lies further than a reach from every point of the
 // cleaned cloud. Sides drawn across what was not scanned, holes filled and

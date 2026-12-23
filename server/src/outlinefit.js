@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A sketch fitted to a cut of the scan, within a time (ROADMAP: the built-in
 // route). The engine fits on its page's own thread, where nothing outside can
 // stop it, so the time is the engine's to keep (fit.timeLimit): past it the

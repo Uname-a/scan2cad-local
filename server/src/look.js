@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A scan looked at before anything runs: dropped on the window, it is read
 // here as its file has it — no engine, no AI model, nothing spent — and
 // shown in the 3D view with its size and counts. The person sets what they

@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # How Scan2CAD Local and Banana Scan fit together
 
 Scan2CAD Local is the app: the window, the job queue, the pipeline, the AI
@@ -22,7 +22,7 @@ flowchart TB
   UI["The window<br/>server/public"]
   OUT["Outside agent<br/>Claude Code, Claude Desktop, Codex"]
 
-  subgraph APP["Scan2CAD Local (proprietary)"]
+  subgraph APP["Scan2CAD Local (AGPL-3.0, or a commercial licence)"]
     SHELL["Desktop shell<br/>desktop/main.cjs"]
     SVC["The service<br/>service.js · 127.0.0.1:8470"]
     S2CMCP["scan2cad-mcp<br/>bin/scan2cad-mcp.mjs"]
@@ -161,7 +161,7 @@ flowchart TB
   S --> E["engine/<br/>dist (the page)<br/>mcp (the agent server)"]
   E --> B["electron-builder<br/>extraResources: engine/dist, engine/mcp"]
   B --> AP["desktop/build/after-pack.cjs<br/>refuses an engine/ at another commit<br/>or with uncommitted changes"]
-  AP --> Z["resources/engine-source.zip<br/>+ ENGINE-SOURCE.txt + licence<br/>(git archive of that commit)"]
+  AP --> Z["resources/engine-source.zip<br/>+ ENGINE-SOURCE.txt + licence<br/>(git archive of that commit)<br/>resources/app-source.zip<br/>+ APP-SOURCE.txt (the app's own)"]
   Z --> I["Installer<br/>(Windows NSIS, AppImage, .deb)"]
 ```
 
@@ -173,8 +173,11 @@ the pin moves.
 
 ## The licence boundary
 
-Banana Scan is AGPL v3; Scan2CAD Local is proprietary. They stay separate
-programs:
+Banana Scan is AGPL v3, and mostly another author's code. Scan2CAD Local is
+AGPL v3 too (`LICENSE`), and its own code is also sold under commercial
+licences (`COMMERCIAL.md`), which cannot cover the engine. So a copy of the
+app under a commercial licence still runs an AGPL engine, and the two stay
+separate programs:
 
 - **Separate processes.** The app starts `banana-scan-mcp` as a child process
   and the page in a browser window. Nothing of Banana Scan is imported into
@@ -187,6 +190,8 @@ programs:
   run time.
 - **Source with every installer**: `engine-source.zip` for the exact commit,
   its licence, and the notices (`NOTICE.md`, `resources/THIRD-PARTY-NOTICES.txt`).
+  The app's own source goes beside it, in a zip of its own
+  (`app-source.zip`, `APP-SOURCE.txt`): the two are never packed together.
 - **Nothing locks the engine.** Licence or integrity checks for clients
   (`docs/licensing-plan.md`) must never cover `resources/engine`: clients stay
   free to replace it.

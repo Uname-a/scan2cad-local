@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Printers on the person's own network (ROADMAP D7): a sliced job (slicing.js)
 // sent to OctoPrint, to Klipper's Moonraker, to PrusaLink, or into a Bambu
 // printer's storage in its LAN mode. A printer is started only where the

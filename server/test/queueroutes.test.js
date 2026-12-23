@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The queue's routes on the service (AUDIT F7, F2, R5): held, its state in
 // /api/state, jobs moved, a pause refused for a job not running, a time
 // refused that is no time, the clean-up's dry run.

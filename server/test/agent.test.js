@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The agent loop against a fake engine and a scripted model.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

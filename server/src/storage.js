@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The disk this app uses, for Settings → Storage (AUDIT F12): each part's
 // folder by size, split into its outputs and the working files the clean-up
 // rules (jobs.js cleanJobs) can take, the trash, and the space left. Reads

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Presets for parts (AUDIT F4): material, process, tolerance and a
 // description, saved under a name in Settings (settings.presets, held by
 // settings.js) and picked for the next scan, or found by the inbox for a

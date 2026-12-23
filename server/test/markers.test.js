@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // MetroY marker dots: found on planes and curved faces, at both sizes, and
 // nothing taken that is not a dot — a bump of a dot's height (O3: the Artec
 // scans' cast surfaces), a disc of another size, a dot alone. Then taken off

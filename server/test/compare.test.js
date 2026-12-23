@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Two runs compared (compare.js): the review's volumes read as the engine gives them.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

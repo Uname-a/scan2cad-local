@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Presets for parts (AUDIT F4): held by the settings' checks, made into a
 // job's details, and found by the inbox for scans saved unattended — in a
 // subfolder named after a preset, or with a details file beside the scan.

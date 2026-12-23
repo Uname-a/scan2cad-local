@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Updates in the app (desktop/updates.cjs, AUDIT F1 L8): the signed manifest, its signature by a built-in key or the
 // spare, the installer's SHA-512, what is refused and said, and an update that waits until no scan runs. Every key
 // here is made in the test and thrown away.
@@ -78,6 +78,23 @@ test('the feed: https, or http on this computer alone; Settings first, else the 
   assert.equal(U.feedUrl('', 'https://a.example/latest.json'), 'https://a.example/latest.json')
   assert.equal(U.feedUrl(' https://b.example/l.json ', 'https://a.example/latest.json'), 'https://b.example/l.json')
   assert.equal(U.feedUrl('http://b.example/l.json', ''), '')
+})
+
+test('the built-in feed is the latest GitHub release, and the workflow names the installers at their own release', () => {
+  const built = JSON.parse(fs.readFileSync(new URL('../../desktop/update-keys.json', import.meta.url), 'utf8'))
+  const feed = U.feedUrl('', built.feed)
+  const m = /^(https:\/\/github\.com\/[\w.-]+\/[\w.-]+)\/releases\/latest\/download\/latest\.json$/.exec(feed)
+  assert.ok(m, feed)
+  assert.equal(U.readUpdateConfig(built).setUp, true)
+  // A download goes to the version's own release, which stays right once a newer one is the latest.
+  const p = payload()
+  p.files['win-nsis'].url = new URL(p.files['win-nsis'].name, `${m[1]}/releases/download/v${p.version}/`).href
+  p.link = `${m[1]}/releases/tag/v${p.version}`
+  assert.deepEqual(U.payloadProblems(p), [])
+  assert.equal(U.pickFile(p, 'win-nsis', feed).url, `${m[1]}/releases/download/v0.6.0/Scan2CAD-Local-Setup-0.6.0.exe`)
+  const yml = fs.readFileSync(new URL('../../.github/workflows/installers.yml', import.meta.url), 'utf8')
+  assert.ok(yml.includes('base="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/v$v/"'))
+  assert.ok(yml.includes('link="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/v$v"'))
 })
 
 test('a manifest signed by the key in use, or by the spare, is taken', () => {

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The inbox when its folder does not let it work as usual (AUDIT-2026-11-30 J5): processed/ cannot be made, a scan
 // cannot be moved away, two scans share a name in the results folder.
 import { test, after } from 'node:test'

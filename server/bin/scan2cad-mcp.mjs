@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // scan2cad-mcp: Scan2CAD Local as an MCP server, for the person's own AI
 // agent — Claude Code or Claude Desktop on their Claude subscription, Codex,
 // or any MCP client — to model a scan in the app's place (server/src/external.js).

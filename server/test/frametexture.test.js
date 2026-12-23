@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A mesh's texture from a Revo Scan project's colour pictures (CLEANUP.md K63): the pictures placed by their markers'
 // dots, each triangle coloured from the picture that sees it best, what no frame sees left grey.
 import { test, after } from 'node:test'

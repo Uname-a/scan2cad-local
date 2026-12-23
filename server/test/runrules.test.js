@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Small rules of a run (AUDIT-2026-11-30 M5, J10): a run picked up from its checkpoint under a monthly limit, and
 // "Back to the part as built" judged as the build judged it.
 import { test } from 'node:test'

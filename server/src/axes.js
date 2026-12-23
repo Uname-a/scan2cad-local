@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The part's axes, as the person sets them: which way is up and which way
 // its long side runs, each one of the six signed axes. Banana Scan's
 // align_auto sets a pose first; an orientation turns that pose square by

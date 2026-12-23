@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The marker map solved as a whole (CAPTURE.md Y64): every placed frame's
 // places and every dot's together, so that error does not pile up along a
 // scan. Each sighting says the dot, seen at a in the camera, lies at pose · a;

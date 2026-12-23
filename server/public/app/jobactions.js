@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A part's buttons: cancel, pause, move in the queue, retry, delete, rename.
 // Each acts on the part shown only once its detail is loaded (core.js shownJob): while the next part picked loads, its
 // name is in the head already, and the part before must not be the one cancelled, deleted or renamed (AUDIT-2026-11-30 U3).

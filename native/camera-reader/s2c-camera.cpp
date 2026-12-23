@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // s2c-camera: a scanner's camera read as an ordinary camera, with nothing sent
 // to the scanner (CAPTURE.md Y108). Windows: Media Foundation, as
 // scripts/capture-camera-probe.ps1 found it works (docs/capture-usb.md, "Opened

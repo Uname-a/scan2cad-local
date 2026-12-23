@@ -1,0 +1,46 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Studio's form (form.js), on style.css's tokens: fields drawn from a schema in a box about 300 px wide. */
+.sform { display: grid; gap: 6px; font-size: var(--fs-s); min-width: 0; }
+.sf-field { min-width: 0; }
+.sf-field:empty { display: none; }
+.sf-line { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: center; gap: var(--s2); }
+.sf-line.bare { display: block; }
+.sf-cell { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.sf-label { display: inline; margin: 0; overflow-wrap: anywhere; }
+.sf-need { color: var(--dim); }
+.sform input, .sform select, .sform textarea { padding: 3px 6px; font-size: var(--fs-s); min-width: 0; border-radius: 6px; }
+.sform input[type="text"], .sform select { height: 28px; width: 100%; flex: 1 1 0; }
+.sform input[type="checkbox"] { width: auto; flex: none; margin: 0; }
+.sform textarea { display: block; font-family: var(--mono); font-size: var(--fs-xs); }
+.sform label.sf-check { margin: 0; align-items: center; }
+.sf-unit { flex: none; color: var(--dim); font-size: var(--fs-xs); }
+.sf-head { display: flex; align-items: center; gap: var(--s2); min-height: 28px; flex-wrap: wrap; }
+.sf-head > .sf-label { flex: 1 1 auto; }
+.sf-acts { display: inline-flex; gap: 4px; margin-left: auto; }
+/* What belongs to a field: a line down its left says how far it goes. */
+.sf-in { display: grid; gap: 6px; margin: 4px 0 2px; padding-left: var(--s2); border-left: 2px solid var(--line); min-width: 0; }
+.sf-under { margin-top: 4px; }
+.sf-in > .sf-group, .sf-row > .sf-group { display: grid; gap: 6px; }
+.sf-more > summary { cursor: pointer; min-height: 24px; }
+.sf-rows { display: grid; gap: 4px; }
+.sf-rows:empty { display: none; }
+.sf-row { display: flex; align-items: flex-start; gap: 4px; min-width: 0; }
+.sf-row > .sf-field { flex: 1 1 0; }
+.sf-row + .sf-row > .sf-group, .sf-row + .sf-row > .sf-either { border-top: 1px solid var(--line); padding-top: 4px; }
+.sf-tuple { display: flex; align-items: center; gap: 4px; }
+.sf-axis { display: flex; flex: 1 1 0; min-width: 0; }
+.sform button.sf-pick, .sform button.sf-add { flex: none; min-height: 26px; padding: 2px var(--s2); }
+.sform button.sf-pick.on { background: var(--soft); border-color: var(--accent); }
+.sform button.sf-icon { flex: none; width: 26px; height: 26px; margin-top: 1px; padding: 0; justify-content: center; border-color: transparent; color: var(--dim); }
+.sform button.sf-icon:hover { border-color: var(--accent); color: var(--ink); }
+.sf-chip { flex: 1 1 0; min-width: 0; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); overflow-wrap: anywhere; }
+.sf-note { color: var(--dim); font-size: var(--fs-xs); margin-top: 2px; }
+.sf-wrong { color: var(--bad); font-size: var(--fs-xs); margin-top: 2px; overflow-wrap: anywhere; }
+.sf-wrong span { color: var(--dim); }
+.sform [aria-invalid="true"] { border-color: var(--bad); }
+/* A row that is one of several shapes: which, and what it holds, on one line where that fits. */
+.sf-row > .sf-either { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 4px; }
+.sf-row > .sf-either > .sf-under { margin: 0; }
+.sf-row > .sf-either > :is(.sf-in, .sf-wrong, .sf-note) { grid-column: 1 / -1; }
+/* What a tool's box puts away under "More" (hints.first). */
+.sf-rest > summary { color: var(--dim); }

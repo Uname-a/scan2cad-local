@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A change to a finished part waits for the page to build the part
 // (pipeline.js waitForBodies): on a cold engine project_load, and the change
 // itself, answer while the CAD kernel is still building the bodies.

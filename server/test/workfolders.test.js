@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Folders left behind or written over: the engine's empty work folder among a changed part's files (AUDIT-2026-11-30
 // R5), and the command line's and MCP bridge's "<name> CAD" folder (AUDIT-2026-11-30 J10).
 import { test, after } from 'node:test'

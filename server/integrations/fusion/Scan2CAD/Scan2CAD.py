@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+# SPDX-License-Identifier: AGPL-3.0-only
 # Scan2CAD for Fusion (ROADMAP D2): two commands in Utilities › Add-Ins.
 #   Build a Scan2CAD part    the finished parts of the running Scan2CAD Local;
 #                            the chosen one is built in the open design, as a

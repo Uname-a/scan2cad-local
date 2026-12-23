@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The tray icon's decisions (AUDIT F11), apart from Electron so they can be
 // tested (server/test/tray.test.js): what closing the window does, what the
 // tray says of the queue, whether this desktop has a tray at all, and the

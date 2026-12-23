@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The built-in route's part dimensioned: a sketch's pieces as measured, the
 // main sizes as parameters, and whatever would over-define or not build put
 // back as it was.

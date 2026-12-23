@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A zip of a job's files, for "Save all as a zip": each file deflated (or
 // stored, when deflating does not make it smaller), names in UTF-8. No
 // dependency; files and the whole archive under 4 GB (no zip64). zipFiles makes

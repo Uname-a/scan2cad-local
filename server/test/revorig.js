@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A made-up scanner for the calibration and line tests (CAPTURE.md Y111,
 // Y106): two cameras turned towards each other with lenses of their own,
 // laser lines that are known planes fanning from a projector between them,

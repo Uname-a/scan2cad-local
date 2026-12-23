@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A symmetric part built as half and its mirror (ROADMAP A2): the finished
 // part cut at a plane through the middle of the scan's faces along X, Y or Z,
 // one side kept, and that side mirrored back and joined — so the two sides

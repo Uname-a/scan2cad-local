@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Numbers, money, dates and directions as the page shows them: in the language chosen in Settings (i18n.js), not the
 // browser's or Windows', so German reads "37,5 %" and "0,32 mm" (AUDIT-2026-11-30 U13); and a direction the server
 // writes as a vector, said as the axis it is nearest in Simple (U12). Needs no browser: tested in Node.

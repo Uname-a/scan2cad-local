@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The app's icon for Windows (build/app.ico): its windows', the tray's and the
 // .exe's (electron-builder.yml), so they are one picture. Every size the title
 // bar, the taskbar and the notification area ask for at each display scale is

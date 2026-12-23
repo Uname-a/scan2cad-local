@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Moulded covers and housings (ROADMAP A3): one wall all round, a roof over it,
 // open at one end, ribs inside. A profile gives such a part its walls and
 // leaves its roof flat and its inside out; a section through it draws the ribs

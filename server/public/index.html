@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- Two levels of detail (app/level.js setLevel): Simple shows the part, its files and
      asking for a change; Engineer adds every tool. An element marked .eng is
      the engineer's alone, .simple-only the other way round. -->
@@ -195,6 +195,7 @@
               <button type="button" id="d-compare" hidden>Compare with another run…</button>
               <button type="button" id="d-versions" hidden>Versions…</button>
               <button type="button" id="d-folder" hidden>Open folder</button>
+              <button type="button" id="d-studio" hidden>Edit in Studio…</button>
               <button type="button" id="d-banana" class="eng" hidden title="Edit the part by hand in Banana Scan’s own window, then bring the changes back: the app measures it against the scan and exports it again">Edit in Banana Scan…</button>
               <button type="button" id="d-sent" hidden>What was sent to the AI model…</button>
               <button type="button" id="d-delete" class="danger">Delete</button>
@@ -262,6 +263,13 @@
         <button type="button" id="d-banana-take" class="primary">Bring the changes back</button>
         <button type="button" id="d-banana-discard" class="ghost">Discard</button>
       </div>
+      <!-- Open in Studio's window (app/studio.js): on the part itself, the way there; on another, why it cannot be opened there. -->
+      <div id="d-studio-open" class="banner turn" hidden>
+        <span><b>This part is open in Studio.</b> Update it there, or discard what was done. Nothing else is built meanwhile.</span>
+        <button type="button" id="d-studio-go" class="primary">Go to Studio</button>
+        <button type="button" id="d-studio-discard" class="ghost" title="For a Studio window that was lost: the part stays as it was">Discard what was done there</button>
+      </div>
+      <p id="d-studio-note" class="dim small" hidden></p>
       <div id="d-fail" class="banner bad" hidden></div>
       <div id="d-units" class="banner" hidden></div>
       <div id="d-pieces" class="banner" hidden></div>
@@ -273,92 +281,159 @@
       <section id="d-clean" class="clean" hidden>
         <p id="cl-busy" class="dim">Reading the scans…</p>
         <div id="cl-main" class="clean-main" hidden>
-          <div class="clean-bar" role="toolbar" aria-label="Cleanup tools">
-            <div class="clean-group" role="group" aria-label="Tidy by hand">
-              <span class="clean-label small dim">Tidy by hand</span>
-              <button type="button" data-cl-tool="orbit" aria-pressed="true" title="Turn the view (V)">Turn</button>
-              <button type="button" data-cl-tool="rect" aria-pressed="false" title="Select with a rectangle (M). Shift adds, Ctrl takes away.">Rectangle</button>
-              <button type="button" data-cl-tool="lasso" aria-pressed="false" title="Select with a lasso (U). Shift adds, Ctrl takes away.">Lasso</button>
-              <button type="button" data-cl-tool="line" aria-pressed="false" title="Drag a line across the view: everything on its smaller side is selected, front and back (K). Invert takes the other side.">Line</button>
-              <button type="button" data-cl-tool="polygon" aria-pressed="false" class="eng" title="Select with a polygon (L): click its corners, double-click or Enter to close">Polygon</button>
-              <button type="button" data-cl-tool="brush" aria-pressed="false" class="eng" title="Paint a selection on the surface (B). Shift adds, Ctrl takes away.">Brush</button>
-              <button type="button" data-cl-tool="piece" aria-pressed="false" title="Click a piece to select all of it (P)">Piece</button>
-              <button type="button" data-cl-tool="item" aria-pressed="false" title="Click an item to select all of it, without the table or noise joined to it (I)">Item</button>
-              <label class="eng" title="Select what lies behind too, not only what is seen (Ctrl + Shift + T)"><input type="checkbox" id="cl-through"> Through</label>
+          <div class="clean-work" id="cl-work">
+            <div class="clean-stand">
+              <div class="clean-views">
+                <div id="cl-view" class="clean-view"><canvas id="cl-draw" class="clean-draw"></canvas></div>
+                <div id="cl-view-b" class="clean-view" hidden></div>
+                <!-- Over the view's top edge (STUDIO.md W12): how it is shown, the plane's box, the cube. -->
+                <div class="clean-over">
+                  <div class="clean-top" role="toolbar" aria-label="How the scan is shown">
+                    <label>Colour by <select id="cl-colour">
+                      <option value="colour">its colour</option>
+                      <option value="height">height</option>
+                      <option value="scan">scan</option>
+                      <option value="spacing">spacing</option>
+                      <option value="roughness">roughness</option>
+                      <option value="piece">piece</option>
+                      <option value="gap">gap between scans</option>
+                      <option value="sure">how sure</option>
+                    </select></label>
+                    <label title="The scans as read beside what the steps left: before, after, or both with what was taken away in grey">Compare <select id="cl-compare">
+                      <option value="after">after</option>
+                      <option value="before">before</option>
+                      <option value="both">before and after</option>
+                    </select></label>
+                    <details class="clean-shows" id="cl-shows">
+                      <summary title="Which scans are shown, the points or the mesh, the marks">Show</summary>
+                      <div class="clean-shows-body">
+                        <label id="cl-show-row" hidden>Show <select id="cl-show">
+                          <option value="points">the points</option>
+                          <option value="mesh">the mesh</option>
+                          <option value="both">both</option>
+                        </select></label>
+                        <div id="cl-show-scans" role="group" aria-label="Scans"></div>
+                        <label class="check"><input type="checkbox" id="cl-show-marks" checked> <span>Marks: dots found, doubtful places, holes</span></label>
+                      </div>
+                    </details>
+                    <label id="cl-look-row" hidden title="The mesh in the texture laid on it, with what is made up rather than scanned in amber, or in one grey">Mesh in <select id="cl-mesh-look">
+                      <option value="textured">its texture</option>
+                      <option value="madeUp">grey, made up in amber</option>
+                      <option value="plain">plain grey</option>
+                    </select></label>
+                    <button type="button" id="cl-split" data-icon="sideBySide" data-icon-size="18" class="eng" aria-pressed="false" title="Two scans side by side, to pick matching points in each"><span>Side by side</span></button>
+                    <button type="button" id="cl-whole" data-icon="fit" data-icon-size="18" title="The whole scan in view (Ctrl + D)"><span>Whole scan</span></button>
+                  </div>
+                  <div class="clean-low">
+                    <!-- The cutting plane's box (STUDIO.md W9): open while the plane stands. -->
+                    <section id="cl-plane-box" class="clean-plane" aria-label="Cutting plane" hidden>
+                      <h3>Cutting plane</h3>
+                      <p class="dim small">Drag its handle to move it. The side its arrow points to stays.</p>
+                      <div class="clean-plane-set">
+                        <span class="small">Set it</span>
+                        <button type="button" data-cl-tool="plane3" aria-pressed="false" title="Click three places on the scan: the plane goes through them">By three clicks</button>
+                        <button type="button" id="cl-plane-fit" disabled title="Lay the plane on the points selected: select part of the table, say">To the selection</button>
+                        <button type="button" id="cl-plane-marks" aria-pressed="false" title="Set the plane through three markers the scan has: click near each, or tick them in the list">Through three markers</button>
+                        <button type="button" id="cl-plane-file" hidden title="Set the plane where the scan’s P3 marker file puts it">From its P3 file</button>
+                      </div>
+                      <div class="clean-plane-set" role="group" aria-label="Square to">
+                        <span class="small">Square to</span>
+                        <button type="button" data-plane-axis="0" title="Square to X, where the plane stands">X</button>
+                        <button type="button" data-plane-axis="1" title="Square to Y, where the plane stands">Y</button>
+                        <button type="button" data-plane-axis="2" title="Square to Z, where the plane stands">Z</button>
+                      </div>
+                      <div id="cl-plane-pick" class="clean-plane-pick" hidden>
+                        <p id="cl-plane-pick-note" class="dim small"></p>
+                        <ul id="cl-plane-list" class="clean-list"></ul>
+                      </div>
+                      <div class="clean-plane-set">
+                        <button type="button" id="cl-plane-turn" title="The handle’s arrows to move it, or its rings to turn it">Move or turn</button>
+                        <button type="button" id="cl-plane-flip" title="Keep the other side">Flip</button>
+                      </div>
+                      <label class="check"><input type="checkbox" id="cl-cut" checked> <span>Hide what is behind it</span></label>
+                      <div class="clean-plane-set">
+                        <button type="button" id="cl-plane-select" title="Select everything behind the plane, to look at before you delete it">Select what it hides</button>
+                        <button type="button" id="cl-plane-del">Delete what it hides</button>
+                      </div>
+                      <button type="button" id="cl-plane-off" class="link">Take the plane away</button>
+                    </section>
+                    <div id="cl-cube" class="vcube-host"></div>
+                  </div>
+                </div>
+                <!-- At its foot (W7, W8): how much is selected, then the tools, in Revo Scan's order. -->
+                <div class="clean-foot">
+                  <p id="cl-picked" class="clean-picked" hidden><span id="cl-picked-n" role="status"></span> <button type="button" id="cl-clear" class="link" title="Let the selection go (Esc)">Clear</button></p>
+                  <label id="cl-size-row" class="clean-size" hidden title="The brush’s size ([ and ])">Brush size <input type="range" id="cl-brush-size" min="4" max="80" step="1" value="14"></label>
+                  <div id="cl-strip" class="clean-strip" role="toolbar" aria-label="Cleanup tools">
+                    <div id="cl-target" class="clean-group" role="group" aria-label="What the tools act on" hidden>
+                      <button type="button" data-cl-target="points" data-icon="points" aria-pressed="true" title="The tools act on the points"><span>Points</span></button>
+                      <button type="button" data-cl-target="mesh" data-icon="mesh" aria-pressed="false" title="The tools act on the mesh"><span>Mesh</span></button>
+                    </div>
+                    <div class="clean-group" role="group" aria-label="Select">
+                      <button type="button" data-cl-tool="orbit" data-icon="turn" aria-pressed="true" title="Turn the view (V)"><span>Turn</span></button>
+                      <button type="button" data-cl-tool="rect" data-icon="rectangle" aria-pressed="false" title="Select with a rectangle (M). Each one adds; Ctrl + Shift or Alt takes away."><span>Rectangle</span></button>
+                      <button type="button" data-cl-tool="polygon" data-icon="polygon" aria-pressed="false" class="eng" title="Select with a polygon (L): click its corners, then Enter or a double click closes it. Ctrl + Shift or Alt takes away."><span>Polygon</span></button>
+                      <button type="button" data-cl-tool="lasso" data-icon="lasso" aria-pressed="false" title="Select with a lasso (U). Each one adds; Ctrl + Shift or Alt takes away."><span>Lasso</span></button>
+                      <button type="button" data-cl-tool="piece" data-icon="piece" aria-pressed="false" title="Click a piece to select all of it (B). Ctrl + Shift or Alt takes it away."><span>Piece</span></button>
+                      <button type="button" data-cl-tool="line" data-icon="clip" aria-pressed="false" title="Drag a line across the view (C): everything on the side its arrow points to is selected, front and back. Drag the other way for the other side."><span>Clip</span></button>
+                      <button type="button" id="cl-plane" data-icon="plane" aria-pressed="false" title="A cutting plane that stands on the scan, to see inside and to cut along (K)"><span>Plane</span></button>
+                      <button type="button" data-cl-tool="brush" data-icon="brush" aria-pressed="false" class="eng" title="Paint a selection on the surface (N); [ and ] change its size. Ctrl + Shift or Alt takes away."><span>Brush</span></button>
+                      <button type="button" data-cl-tool="item" data-icon="item" aria-pressed="false" class="eng" title="Click an item to select all of it, without the table or noise joined to it (I)"><span>Item</span></button>
+                    </div>
+                    <div class="clean-group" role="group" aria-label="The selection">
+                      <button type="button" id="cl-invert" data-icon="invert" disabled title="Select the rest instead (Ctrl + Shift + I)"><span>Invert</span></button>
+                      <button type="button" id="cl-delete" data-icon="delete" disabled title="Delete the selected points (Delete)"><span>Delete</span></button>
+                      <button type="button" id="cl-keep" data-icon="keep" class="eng" disabled><span>Keep only</span></button>
+                      <button type="button" id="cl-through" data-icon="through" class="eng" aria-pressed="false" title="Select what lies behind too, not only what is seen (Ctrl + Shift + T)"><span>Through</span></button>
+                      <button type="button" id="cl-grow" data-icon="grow" class="eng" disabled title="Grow the selection by a few points’ width"><span>Grow</span></button>
+                      <button type="button" id="cl-shrink" data-icon="shrink" class="eng" disabled title="Shrink the selection by a few points’ width"><span>Shrink</span></button>
+                    </div>
+                    <div id="cl-strip-mesh" class="clean-group eng" role="group" aria-label="Mesh" hidden>
+                      <button type="button" data-cl-tool="msmooth" data-icon="smooth" aria-pressed="false" title="Paint where to smooth the mesh (S); [ and ] change the brush’s size"><span>Smooth</span></button>
+                      <button type="button" data-cl-tool="bridge" data-icon="bridge" aria-pressed="false" title="Click two places on a hole’s rim: a strip across it, to fill each half after"><span>Bridge</span></button>
+                    </div>
+                    <div class="clean-group" role="group" aria-label="Steps">
+                      <button type="button" id="cl-strip-undo" data-icon="undo" disabled title="Undo the last step (Ctrl + Z)"><span>Undo</span></button>
+                      <button type="button" id="cl-strip-redo" data-icon="redo" disabled title="Redo it (Ctrl + Y)"><span>Redo</span></button>
+                    </div>
+                  </div>
+                  <div id="cl-pairs" class="clean-pairs" hidden>
+                    <label>Left <select id="cl-pane-a"></select></label>
+                    <label>Right <select id="cl-pane-b"></select></label>
+                    <span class="dim small">Click a point in each, in turn, to pick matching pairs: three or more, spread over the part. Or click three or more of the same markers in each, in any order.</span>
+                    <span id="cl-pairs-errors" class="small"></span>
+                    <label class="check" title="A pick near a marker dot or a round hole’s rim lands on its centre"><input type="checkbox" id="cl-pairs-snap" checked> Snap to dots and holes</label>
+                    <label class="check"><input type="checkbox" id="cl-pairs-fine" checked> Fit closely after</label>
+                    <button type="button" id="cl-pairs-align" class="primary" disabled>Align the left onto the right</button>
+                    <button type="button" id="cl-pairs-markers" disabled title="The markers clicked on each scan matched by the distances among them, then every other marker that lands on one">By the markers picked</button>
+                    <button type="button" id="cl-pairs-clear">Clear the pairs</button>
+                    <button type="button" id="cl-pairs-close">Back to one view</button>
+                  </div>
+                </div>
+              </div>
+              <p class="clean-under dim small"><span id="cl-keys"></span> <span id="cl-status"></span></p>
+              <p id="cl-legend" class="clean-legend dim small"></p>
             </div>
-            <div class="clean-group">
-              <button type="button" id="cl-delete" disabled title="Delete the selected points (Delete)">Delete</button>
-              <button type="button" id="cl-keep" disabled>Keep only</button>
-              <button type="button" id="cl-invert" disabled title="Ctrl + Shift + I">Invert</button>
-              <button type="button" id="cl-clear" disabled title="Esc">Clear</button>
-              <button type="button" id="cl-grow" class="eng" disabled title="Grow the selection by a few points’ width">Grow</button>
-              <button type="button" id="cl-shrink" class="eng" disabled title="Shrink the selection by a few points’ width">Shrink</button>
-            </div>
-            <div class="clean-group">
-              <label>Colour by <select id="cl-colour">
-                <option value="colour">its colour</option>
-                <option value="height">height</option>
-                <option value="scan">scan</option>
-                <option value="spacing">spacing</option>
-                <option value="roughness">roughness</option>
-                <option value="piece">piece</option>
-                <option value="gap">gap between scans</option>
-                <option value="sure">how sure</option>
-              </select></label>
-              <button type="button" id="cl-plane" class="eng" aria-pressed="false" title="A cutting plane to see inside, and to cut along (C)">Cutting plane</button>
-              <button type="button" id="cl-split" class="eng" aria-pressed="false" title="Two scans side by side, to pick matching points in each">Side by side</button>
-              <button type="button" id="cl-whole" title="The whole scan">Whole scan</button>
-              <label title="The scans as read beside what the steps left: before, after, or both with what was taken away in grey">Compare <select id="cl-compare">
-                <option value="after">after</option>
-                <option value="before">before</option>
-                <option value="both">before and after</option>
-              </select></label>
-              <label id="cl-show-row" hidden>Show <select id="cl-show">
-                <option value="points">the points</option>
-                <option value="mesh">the mesh</option>
-                <option value="both">both</option>
-              </select></label>
-              <label id="cl-look-row" hidden title="The mesh in the texture laid on it, with what is made up rather than scanned in amber, or in one grey">Mesh in <select id="cl-mesh-look">
-                <option value="textured">its texture</option>
-                <option value="madeUp">grey, made up in amber</option>
-                <option value="plain">plain grey</option>
-              </select></label>
-            </div>
-          </div>
-          <div id="cl-plane-acts" class="clean-bar" hidden>
-            <label><input type="checkbox" id="cl-cut" checked> Hide what is behind it</label>
-            <button type="button" id="cl-plane-turn">Move or turn</button>
-            <button type="button" id="cl-plane-flip">Flip</button>
-            <button type="button" id="cl-plane-marks" aria-pressed="false" title="Set the plane through three markers the scan has: click near each, or tick them in the list">Through three markers</button>
-            <button type="button" id="cl-plane-file" hidden title="Set the plane where the scan’s P3 marker file puts it">From its P3 file</button>
-            <button type="button" id="cl-plane-del">Delete what it hides</button>
-          </div>
-          <div id="cl-plane-pick" class="clean-plane-pick" hidden>
-            <p id="cl-plane-pick-note" class="dim small"></p>
-            <ul id="cl-plane-list" class="clean-list"></ul>
-          </div>
-          <div id="cl-pairs" class="clean-bar" hidden>
-            <label>Left <select id="cl-pane-a"></select></label>
-            <label>Right <select id="cl-pane-b"></select></label>
-            <span class="dim small">Click a point in each, in turn, to pick matching pairs: three or more, spread over the part. Or click three or more of the same markers in each, in any order.</span>
-            <span id="cl-pairs-errors" class="small"></span>
-            <label class="check" title="A pick near a marker dot or a round hole’s rim lands on its centre"><input type="checkbox" id="cl-pairs-snap" checked> Snap to dots and holes</label>
-            <label class="check"><input type="checkbox" id="cl-pairs-fine" checked> Fit closely after</label>
-            <button type="button" id="cl-pairs-align" class="primary" disabled>Align the left onto the right</button>
-            <button type="button" id="cl-pairs-markers" disabled title="The markers clicked on each scan matched by the distances among them, then every other marker that lands on one">By the markers picked</button>
-            <button type="button" id="cl-pairs-clear">Clear the pairs</button>
-          </div>
-          <div class="clean-work">
-            <div class="clean-views">
-              <div id="cl-view" class="clean-view"><canvas id="cl-draw" class="clean-draw"></canvas></div>
-              <div id="cl-view-b" class="clean-view" hidden></div>
-            </div>
-            <aside class="clean-side">
+            <div id="cl-grip" class="clean-grip" role="separator" aria-orientation="vertical" aria-label="Panel width" tabindex="0" title="Drag for the panel’s width; double-click for the usual one"></div>
+            <aside class="clean-side" aria-label="Cleanup">
+              <!-- One stage at a time (STUDIO.md W13; clean/stages.js), the steps always under it. In Simple a stage is a
+                   sentence and its button, the rest under More. -->
+              <div class="clean-tabs" role="tablist" aria-label="Stages of the cleanup">
+                <button type="button" role="tab" id="cl-tab-tidy" data-cl-stage="tidy" aria-controls="cl-stage-tidy" aria-selected="true">Tidy</button>
+                <button type="button" role="tab" id="cl-tab-align" data-cl-stage="align" aria-controls="cl-stage-align" aria-selected="false" tabindex="-1" hidden>Align</button>
+                <button type="button" role="tab" id="cl-tab-mesh" data-cl-stage="mesh" aria-controls="cl-stage-mesh" aria-selected="false" tabindex="-1">Mesh</button>
+                <button type="button" role="tab" id="cl-tab-files" data-cl-stage="files" aria-controls="cl-stage-files" aria-selected="false" tabindex="-1">Files</button>
+              </div>
+              <div class="clean-stages">
+              <div id="cl-stage-tidy" class="clean-stage" role="tabpanel" aria-labelledby="cl-tab-tidy">
+              <p class="clean-lead">Take away the table, loose bits and stray points, then go on to the mesh.</p>
               <div class="row clean-preset">
                 <button type="button" id="cl-tidy" class="primary" title="Check the scan, then add the steps it calls for: the base, loose pieces, doubled layers, marker dots, stray points">Tidy it up</button>
-                <label class="small">Preset <select id="cl-preset" title="How it is tidied and meshed: Draft thins the points for a quick look, Fine detail keeps the most"></select></label>
+                <button type="button" id="cl-to-mesh" class="clean-lead" data-cl-goto="mesh" hidden>Go on to the mesh</button>
               </div>
               <p id="cl-tidy-note" class="dim small" hidden></p>
+              <details class="clean-more"><summary>More</summary><div class="clean-more-body">
+              <label class="small clean-preset-pick">Preset <select id="cl-preset" title="How it is tidied and meshed: Draft thins the points for a quick look, Fine detail keeps the most"></select></label>
               <div id="cl-ai" class="clean-ai" hidden>
                 <h3>AI help</h3>
                 <label class="check small"><input type="checkbox" id="cl-ai-on"> Use the AI model here</label>
@@ -371,21 +446,67 @@
                 <p id="cl-ai-note" class="dim small" hidden></p>
                 <div id="cl-ai-out" class="clean-ai-out"></div>
               </div>
-              <h3>Scans</h3>
-              <ul id="cl-scans" class="clean-list"></ul>
-              <div id="cl-align" class="clean-align" hidden>
-                <div class="row">
-                  <button type="button" id="cl-align-auto" title="Place the scans on one another by their shape; the locked ones stay">Align automatically</button>
-                  <button type="button" id="cl-align-pairs" title="Pick three or more matching points on two scans, side by side">By three points</button>
-                  <button type="button" id="cl-align-dots" class="eng" title="Place the scans by the marker dots they share">By marker dots</button>
+              <div id="cl-scans-box" class="clean-scans">
+                <h3>Scans</h3>
+                <ul id="cl-scans" class="clean-list"></ul>
+              </div>
+              <div class="eng clean-find">
+                <h3>Find</h3>
+                <div class="row"><button type="button" id="cl-find-pieces">The pieces</button> <button type="button" id="cl-find-dots">Marker dots</button> <button type="button" id="cl-find-check">Check the scan</button></div>
+                <p id="cl-found-note" class="dim small" hidden></p>
+                <ul id="cl-found" class="clean-list"></ul>
+                <div id="cl-dot-acts" class="clean-lists" hidden>
+                  <div class="row"><label>Size <select id="cl-dot-size"><option value="6">6 mm</option><option value="3">3 mm</option></select></label> <button type="button" data-cl-tool="dot" aria-pressed="false" title="Click the middle of a dot the search missed">Add a dot</button></div>
+                  <button type="button" id="cl-dots-take" class="primary">Remove the dots ticked</button>
                 </div>
+              </div>
+              <div class="eng clean-ops">
+                <h3>Add a step</h3>
+                <label>Operation <select id="cl-op">
+                  <option value="strays">Remove stray points</option>
+                  <option value="isolate">Remove loose pieces</option>
+                  <option value="base">Remove the base</option>
+                  <option value="far">Remove what is far from the part</option>
+                  <option value="overlap">Remove overlapping layers</option>
+                  <option value="markers">Remove marker dots</option>
+                  <option value="smooth">Smooth the points</option>
+                  <option value="simplify">Simplify</option>
+                  <option value="merge">Merge the scans</option>
+                  <option value="scale">Scale</option>
+                </select></label>
+                <div id="cl-op-fields" class="clean-fields"></div>
+                <div class="row"><button type="button" id="cl-op-add" class="primary">Add the step</button> <button type="button" id="cl-op-cancel" hidden>Cancel</button></div>
+                <button type="button" data-cl-tool="base3" aria-pressed="false" title="Click three points on the table or turntable the part stood on">Pick the base: three points</button>
+                <button type="button" data-cl-tool="axes" aria-pressed="false" title="Click a flat face of the part: it goes onto XY, the part above it. Then a side face, or two points along an edge with Shift, for the X axis (Enter for none). Then click the point to be the origin.">Set the axes: a flat, a line, the origin</button>
+              </div>
+              <div class="eng clean-lists clean-kept">
+                <h3>Kept for other scans</h3>
+                <label>Kept lists <select id="cl-lists"></select></label> <button type="button" id="cl-use-list">Use</button>
+                <div class="row"><input id="cl-list-name" maxlength="60" placeholder="A name for this list"> <button type="button" id="cl-keep-list">Keep this list</button></div>
+                <div class="row clean-preset-keep"><input id="cl-preset-name" maxlength="60" placeholder="A name for a preset"> <input id="cl-preset-scanner" maxlength="60" placeholder="Its scanner (optional)"> <input id="cl-preset-fuse" type="number" min="0" max="10" step="0.01" placeholder="Fused from its frames at, mm" title="Where a scanner’s project kept its frames, the one click fuses the scan again from them at this distance. Blank: the scan’s own distance, or the one this scan was fused again at; 0: the scan as its program fused it." hidden> <button type="button" id="cl-preset-keep" title="The kinds of step in this list and their numbers, and the mesh’s, kept as a preset for any scan">Keep as a preset</button></div>
+                <button type="button" class="link danger" id="cl-preset-del" hidden>Delete this preset</button>
+                <p id="cl-preset-note" class="dim small" hidden></p>
+              </div>
+              </div></details>
+              </div>
+              <div id="cl-stage-align" class="clean-stage" role="tabpanel" aria-labelledby="cl-tab-align" hidden>
+              <p class="clean-lead">Put the scans on one another by their shape, so they make one part.</p>
+              <div id="cl-align" class="clean-align" hidden>
+                <button type="button" id="cl-align-auto" title="Place the scans on one another by their shape; the locked ones stay">Align automatically</button>
                 <p id="cl-align-note" class="dim small" hidden></p>
                 <ul id="cl-align-list" class="clean-list" hidden></ul>
                 <div id="cl-align-acts" class="row" hidden>
                   <button type="button" id="cl-align-keep" class="primary">Keep this alignment</button>
                   <button type="button" id="cl-align-drop">Discard</button>
                 </div>
-                <button type="button" id="cl-merge" title="Where the scans overlap, keep the better-seen one’s points; the rest stay">Merge the scans</button>
+                <details class="clean-more"><summary>More</summary><div class="clean-more-body">
+                  <div class="row">
+                    <button type="button" id="cl-align-pairs" title="Pick three or more matching points on two scans, side by side">By three points</button>
+                    <button type="button" id="cl-align-dots" class="eng" title="Place the scans by the marker dots they share">By marker dots</button>
+                    <button type="button" id="cl-merge" title="Where the scans overlap, keep the better-seen one’s points; the rest stay">Merge the scans</button>
+                  </div>
+                  <div id="cl-scans-align"></div>
+                </div></details>
               </div>
               <div id="cl-move" class="clean-move" hidden>
                 <p class="small"><b id="cl-move-name"></b>: drag the arrows, or use the arrow keys (Page Up and Page Down for height; Shift ten times, Alt a tenth), or type a move.</p>
@@ -404,20 +525,16 @@
                 <div class="row"><button type="button" id="cl-move-apply">Apply</button> <button type="button" id="cl-move-turn">Move or turn</button></div>
                 <div class="row"><button type="button" id="cl-move-keep" class="primary">Keep the move</button> <button type="button" id="cl-move-cancel">Cancel</button></div>
               </div>
-              <h3>Steps</h3>
-              <div class="row"><button type="button" id="cl-undo" title="Ctrl + Z">Undo</button> <button type="button" id="cl-redo" title="Ctrl + Y">Redo</button></div>
-              <ol id="cl-steps" class="clean-list"></ol>
-              <div class="eng clean-lists">
-                <label>Kept lists <select id="cl-lists"></select></label> <button type="button" id="cl-use-list">Use</button>
-                <div class="row"><input id="cl-list-name" maxlength="60" placeholder="A name for this list"> <button type="button" id="cl-keep-list">Keep this list</button></div>
-                <div class="row clean-preset-keep"><input id="cl-preset-name" maxlength="60" placeholder="A name for a preset"> <input id="cl-preset-scanner" maxlength="60" placeholder="Its scanner (optional)"> <input id="cl-preset-fuse" type="number" min="0" max="10" step="0.01" placeholder="Fused from its frames at, mm" title="Where a scanner’s project kept its frames, the one click fuses the scan again from them at this distance. Blank: the scan’s own distance, or the one this scan was fused again at; 0: the scan as its program fused it." hidden> <button type="button" id="cl-preset-keep" title="The kinds of step in this list and their numbers, and the mesh’s, kept as a preset for any scan">Keep as a preset</button></div>
-                <button type="button" class="link danger" id="cl-preset-del" hidden>Delete this preset</button>
-                <p id="cl-preset-note" class="dim small" hidden></p>
               </div>
-              <a id="cl-save" class="btn" download hidden title="The cleaned points, as a PLY: the mesh is made of them below">Save the cleaned points</a>
-              <a id="cl-report" class="btn" target="_blank" rel="noopener" hidden title="What was read, every step and what it did, what is made up rather than scanned, and the mesh: to read or print">The report</a>
+              <div id="cl-stage-mesh" class="clean-stage" role="tabpanel" aria-labelledby="cl-tab-mesh" hidden>
+              <p class="clean-lead">Make a mesh of the cleaned points: one closed skin, its small faults mended.</p>
               <div class="clean-mesh">
-                <h3>Mesh</h3>
+                <div class="row">
+                  <button type="button" id="cl-mesh-make" class="primary" title="Make a mesh of the cleaned points, then mend it">Make the mesh</button>
+                  <button type="button" id="cl-to-files" class="clean-lead" data-cl-goto="files" hidden>Go on to the files</button>
+                </div>
+                <p id="cl-mesh-note" class="dim small" hidden></p>
+                <details class="clean-more"><summary>More</summary><div class="clean-more-body">
                 <div class="row">
                   <label>Made <select id="cl-mesh-method">
                     <option value="closed" title="One closed skin: every hole shut, what was not scanned drawn across">closed</option>
@@ -442,15 +559,6 @@
                   <label class="check" title="The mesh made again of triangles of one size (the size given, else its own average), smaller where the surface turns; each new corner on the mesh as made"><input type="checkbox" id="cl-mesh-even"> Even triangles</label>
                   <label title="The mesh reduced to at most this many triangles; empty, as made">Most triangles <input id="cl-mesh-most" type="number" min="1000" max="50000000" step="1000" placeholder="as made"></label>
                 </div>
-                <button type="button" id="cl-mesh-make" class="primary" title="Make a mesh of the cleaned points, then mend it">Make the mesh</button>
-                <p id="cl-mesh-note" class="dim small" hidden></p>
-                <!-- The cleanup ends in a mesh (CLEANUP.md K79): to download, to change with the mesh steps below, or to send
-                     to Scan to CAD for its STEP. -->
-                <div id="cl-mesh-done" class="row" hidden>
-                  <a id="cl-mesh-get" class="btn primary" download>Download the mesh</a>
-                  <button type="button" id="cl-model" title="Opens Scan to CAD with a new part made from this mesh, its STEP made there">Send to Scan to CAD</button>
-                </div>
-                <ul id="cl-mesh-files" class="clean-list"></ul>
                 <div id="cl-mesh-holes-box" hidden>
                   <p id="cl-mesh-holes-note" class="small"></p>
                   <div id="cl-mesh-kinds" class="row clean-kinds"></div>
@@ -477,47 +585,42 @@
                   <div class="row"><button type="button" id="cl-mop-add" class="primary">Add the step</button> <button type="button" id="cl-mop-cancel" hidden>Cancel</button></div>
                   <div class="row"><button type="button" data-cl-tool="bridge" aria-pressed="false" title="Click two places on a hole’s rim: a strip across it, to fill each half after">Bridge a hole</button> <button type="button" data-cl-tool="msmooth" aria-pressed="false" title="Paint where to smooth the mesh">Smooth here</button></div>
                 </div>
-                <details class="eng clean-formats">
-                  <summary>Files to write</summary>
+                <div class="eng clean-formats">
+                  <h3>Texture</h3>
+                  <div class="row"><label class="check" title="Where a scan came textured: its picture on the OBJ, PLY, GLB, GLTF and FBX written, kept where a triangle is the scan’s own, laid on again where it is not. A scan taken from a project scanned in colour gets one made from that project’s colour pictures"><input type="checkbox" id="cl-mesh-texture"> Texture from the scans’ pictures</label> <label title="The texture made lighter (up to 100) or darker (down to −100)">Brightness <input id="cl-tex-bright" type="number" min="-100" max="100" step="5" placeholder="0"></label> <label title="The texture’s contrast: up to 100 for more, down to −100 for flat grey">Contrast <input id="cl-tex-contrast" type="number" min="-100" max="100" step="5" placeholder="0"></label></div>
+                </div>
+                </div></details>
+              </div>
+              </div>
+              <div id="cl-stage-files" class="clean-stage" role="tabpanel" aria-labelledby="cl-tab-files" hidden>
+                <p class="clean-lead" id="cl-files-lead">Save the mesh, or send it to Scan to CAD to have its STEP made.</p>
+                <p id="cl-files-none" class="dim small">There is no mesh yet: make it in the Mesh stage.</p>
+                <!-- The cleanup ends in a mesh (CLEANUP.md K79): to download, to change with the mesh steps, or to send
+                     to Scan to CAD for its STEP. -->
+                <div id="cl-mesh-done" class="row" hidden>
+                  <a id="cl-mesh-get" class="btn primary" download>Download the mesh</a>
+                  <button type="button" id="cl-model" title="Opens Scan to CAD with a new part made from this mesh, its STEP made there">Send to Scan to CAD</button>
+                </div>
+                <details class="clean-more"><summary>More</summary><div class="clean-more-body">
+                <ul id="cl-mesh-files" class="clean-list"></ul>
+                <a id="cl-save" class="btn" download hidden title="The cleaned points, as a PLY: the mesh is made of them">Save the cleaned points</a>
+                <a id="cl-report" class="btn" target="_blank" rel="noopener" hidden title="What was read, every step and what it did, what is made up rather than scanned, and the mesh: to read or print">The report</a>
+                <div class="eng clean-formats">
+                  <h3>Files to write</h3>
                   <div class="row">Mesh: <label><input type="checkbox" data-mformat="3mf"> 3MF</label> <label><input type="checkbox" data-mformat="obj"> OBJ</label> <label><input type="checkbox" data-mformat="ply"> PLY</label> <label><input type="checkbox" data-mformat="glb"> GLB</label> <label><input type="checkbox" data-mformat="gltf"> GLTF</label> <label><input type="checkbox" data-mformat="fbx"> FBX</label></div>
                   <div class="row">Points: <label><input type="checkbox" data-cformat="xyz"> XYZ</label> <label><input type="checkbox" data-cformat="asc"> ASC</label> <label><input type="checkbox" data-cformat="pts"> PTS</label> <label><input type="checkbox" data-cformat="pcd"> PCD</label> <label><input type="checkbox" data-cformat="e57"> E57</label> <label><input type="checkbox" data-cformat="obj"> OBJ</label> <label><input type="checkbox" data-cformat="las"> LAS</label></div>
                   <div class="row">Markers: <label><input type="checkbox" data-cformat="p3"> P3</label> <label><input type="checkbox" data-cformat="mkf"> MKF</label></div>
-                  <div class="row"><label class="check" title="Where a scan came textured: its picture on the OBJ, PLY, GLB, GLTF and FBX written, kept where a triangle is the scan’s own, laid on again where it is not. A scan taken from a project scanned in colour gets one made from that project’s colour pictures"><input type="checkbox" id="cl-mesh-texture"> Texture from the scans’ pictures</label> <label title="The texture made lighter (up to 100) or darker (down to −100)">Brightness <input id="cl-tex-bright" type="number" min="-100" max="100" step="5" placeholder="0"></label> <label title="The texture’s contrast: up to 100 for more, down to −100 for flat grey">Contrast <input id="cl-tex-contrast" type="number" min="-100" max="100" step="5" placeholder="0"></label></div>
                   <p class="dim small">STL and PLY are always written.</p>
-                </details>
-              </div>
-              <div class="eng clean-ops">
-                <h3>Add a step</h3>
-                <label>Operation <select id="cl-op">
-                  <option value="strays">Remove stray points</option>
-                  <option value="isolate">Remove loose pieces</option>
-                  <option value="base">Remove the base</option>
-                  <option value="far">Remove what is far from the part</option>
-                  <option value="overlap">Remove overlapping layers</option>
-                  <option value="markers">Remove marker dots</option>
-                  <option value="smooth">Smooth the points</option>
-                  <option value="simplify">Simplify</option>
-                  <option value="merge">Merge the scans</option>
-                  <option value="scale">Scale</option>
-                </select></label>
-                <div id="cl-op-fields" class="clean-fields"></div>
-                <div class="row"><button type="button" id="cl-op-add" class="primary">Add the step</button> <button type="button" id="cl-op-cancel" hidden>Cancel</button></div>
-                <button type="button" data-cl-tool="base3" aria-pressed="false" title="Click three points on the table or turntable the part stood on">Pick the base: three points</button>
-                <button type="button" data-cl-tool="axes" aria-pressed="false" title="Click a flat face of the part: it goes onto XY, the part above it. Then a side face, or two points along an edge with Shift, for the X axis (Enter for none). Then click the point to be the origin.">Set the axes: a flat, a line, the origin</button>
-              </div>
-              <div class="eng clean-find">
-                <h3>Find</h3>
-                <div class="row"><button type="button" id="cl-find-pieces">The pieces</button> <button type="button" id="cl-find-dots">Marker dots</button> <button type="button" id="cl-find-check">Check the scan</button></div>
-                <p id="cl-found-note" class="dim small" hidden></p>
-                <ul id="cl-found" class="clean-list"></ul>
-                <div id="cl-dot-acts" class="clean-lists" hidden>
-                  <div class="row"><label>Size <select id="cl-dot-size"><option value="6">6 mm</option><option value="3">3 mm</option></select></label> <button type="button" data-cl-tool="dot" aria-pressed="false" title="Click the middle of a dot the search missed">Add a dot</button></div>
-                  <button type="button" id="cl-dots-take" class="primary">Remove the dots ticked</button>
                 </div>
+                </div></details>
+              </div>
+              </div>
+              <div class="clean-steps">
+                <div class="clean-steps-head"><h3>Steps</h3> <button type="button" id="cl-undo" data-icon="undo" data-icon-size="16" title="Undo the last step (Ctrl + Z)"><span>Undo</span></button> <button type="button" id="cl-redo" data-icon="redo" data-icon-size="16" title="Redo it (Ctrl + Y)"><span>Redo</span></button></div>
+                <ol id="cl-steps" class="clean-list"></ol>
               </div>
             </aside>
           </div>
-          <p class="dim small"><span id="cl-status"></span> <span id="cl-legend"></span></p>
         </div>
       </section>
 
@@ -527,33 +630,36 @@
           <div class="vtools" role="toolbar" aria-label="3D view tools">
             <div class="vgroup" role="group" aria-label="Inspect">
               <span class="vg-h eng" aria-hidden="true">Inspect</span>
-              <button type="button" data-tool="measure" aria-pressed="false" title="Distances, angles and round sizes, on the part or the scan">Measure</button>
-              <button type="button" data-tool="deviation" class="eng" aria-pressed="false" title="How far the part is from the scan: the colours’ tolerance and range" hidden>Deviation</button>
-              <button type="button" data-tool="section" class="eng" aria-pressed="false" title="The part’s outline over the scan, cut at a plane; its DXF" hidden>Section</button>
+              <button type="button" data-tool="measure" data-icon="measure" data-icon-size="18" aria-pressed="false" title="Distances, angles and round sizes, on the part or the scan"><span>Measure</span></button>
+              <button type="button" data-tool="deviation" data-icon="deviation" data-icon-size="18" class="eng" aria-pressed="false" title="How far the part is from the scan: the colours’ tolerance and range" hidden><span>Deviation</span></button>
+              <button type="button" data-tool="section" data-icon="section" data-icon-size="18" class="eng" aria-pressed="false" title="The part’s outline over the scan, cut at a plane; its DXF" hidden><span>Section</span></button>
             </div>
             <div class="vgroup" role="group" aria-label="Edit">
               <span class="vg-h eng" aria-hidden="true">Edit</span>
-              <button type="button" data-tool="faces" class="eng" aria-pressed="false" title="Faces of the part picked in the view, combined or deleted" hidden>Faces</button>
-              <button type="button" data-tool="feature" class="eng" aria-pressed="false" title="A round, a chamfer or a hole, added where you click" hidden>Feature</button>
-              <button type="button" data-tool="sketch" class="eng" aria-pressed="false" title="A sketch on a new plane, to add or cut with" hidden>Sketch</button>
+              <button type="button" data-tool="faces" data-icon="faces" data-icon-size="18" class="eng" aria-pressed="false" title="Faces of the part picked in the view, combined or deleted" hidden><span>Faces</span></button>
+              <button type="button" data-tool="feature" data-icon="feature" data-icon-size="18" class="eng" aria-pressed="false" title="A round, a chamfer or a hole, added where you click" hidden><span>Feature</span></button>
+              <button type="button" data-tool="sketch" data-icon="sketch" data-icon-size="18" class="eng" aria-pressed="false" title="A sketch on a new plane, to add or cut with" hidden><span>Sketch</span></button>
+              <!-- Not a tool of this view: it opens the part in Studio's window (app/studio.js). -->
+              <button type="button" id="v-studio" data-icon="studio" data-icon-size="18" class="eng" hidden><span>Studio</span></button>
             </div>
             <div class="vgroup" role="group" aria-label="Scan">
               <span class="vg-h eng" aria-hidden="true">Scan</span>
-              <button type="button" data-tool="axes" class="eng" aria-pressed="false" title="Which way is up, and along which axis the part lies" hidden>Axes</button>
-              <button type="button" data-tool="hints" class="eng" aria-pressed="false" title="What a place on the scan is, told to the next build" hidden>Hints</button>
-              <button type="button" data-tool="prepare" class="eng" aria-pressed="false" title="The scan cut, smoothed or brushed before the next build" hidden>Prepare</button>
-              <button type="button" data-tool="regions" class="eng" aria-pressed="false" title="The flat and round faces the app reads off the scan" hidden>Scan faces</button>
+              <button type="button" data-tool="axes" data-icon="axes" data-icon-size="18" class="eng" aria-pressed="false" title="Which way is up, and along which axis the part lies" hidden><span>Axes</span></button>
+              <button type="button" data-tool="hints" data-icon="hints" data-icon-size="18" class="eng" aria-pressed="false" title="What a place on the scan is, told to the next build" hidden><span>Hints</span></button>
+              <button type="button" data-tool="prepare" data-icon="prepare" data-icon-size="18" class="eng" aria-pressed="false" title="The scan cut, smoothed or brushed before the next build" hidden><span>Prepare</span></button>
+              <button type="button" data-tool="regions" data-icon="regions" data-icon-size="18" class="eng" aria-pressed="false" title="The flat and round faces the app reads off the scan" hidden><span>Scan faces</span></button>
             </div>
             <!-- Simple: one of the engineer's tools opened on its own, the rest of the window left as it is (tools/bar.js borrowTool). -->
             <div class="menu simple-only" id="v-more">
               <button type="button" class="link" aria-haspopup="true" aria-expanded="false">More tools</button>
               <div class="menu-list" hidden>
-                <button type="button" data-borrow="deviation">Deviation colours</button>
-                <button type="button" data-borrow="axes">Axes</button>
-                <button type="button" data-borrow="hints">Hints on the scan</button>
-                <button type="button" data-borrow="prepare">Prepare the scan</button>
-                <button type="button" data-borrow="regions">Faces of the scan</button>
+                <button type="button" data-borrow="deviation" data-icon="deviation" data-icon-size="18">Deviation colours</button>
+                <button type="button" data-borrow="axes" data-icon="axes" data-icon-size="18">Axes</button>
+                <button type="button" data-borrow="hints" data-icon="hints" data-icon-size="18">Hints on the scan</button>
+                <button type="button" data-borrow="prepare" data-icon="prepare" data-icon-size="18">Prepare the scan</button>
+                <button type="button" data-borrow="regions" data-icon="regions" data-icon-size="18">Faces of the scan</button>
                 <hr>
+                <button type="button" id="v-cut-simple" data-icon="cutaway" data-icon-size="18">Cut the part open</button>
                 <button type="button" id="v-shot-simple">Save a picture of the view</button>
                 <button type="button" data-show-engineer>Every tool (Engineer)</button>
               </div>
@@ -566,12 +672,6 @@
               <button type="button" data-look="deviation" aria-pressed="false" title="The part coloured by its distance from the scan"><span class="simple-only">Match to scan</span><span class="eng">Deviation</span></button>
               <button type="button" data-look="scan" aria-pressed="false" title="The scan’s points alone">Scan</button>
             </div>
-            <div class="seg eng" id="v-views" role="group" aria-label="Standard views">
-              <button type="button" data-view="top">Top</button>
-              <button type="button" data-view="front">Front</button>
-              <button type="button" data-view="right">Right</button>
-              <button type="button" data-view="iso">Iso</button>
-            </div>
             <button type="button" id="v-fit" class="small" title="The whole part in the view">Fit</button>
             <div class="menu eng" id="v-show">
               <button type="button" class="small" aria-haspopup="true" aria-expanded="false" title="What the view shows, its picture and its background">Show ▾</button>
@@ -579,11 +679,27 @@
                 <label class="row"><input type="checkbox" id="v-model" checked> Model</label>
                 <label class="row"><input type="checkbox" id="v-scan" checked> Scan points</label>
                 <label class="row" id="v-inferred-wrap" hidden><input type="checkbox" id="v-inferred"> Inferred</label>
+                <button type="button" id="v-cut-open" data-icon="cutaway" data-icon-size="18" title="The part cut open at a plane, to look inside">Cutaway</button>
                 <hr>
                 <button type="button" id="v-shot" title="Save a picture of the view as it is">Picture</button>
                 <button type="button" id="v-bg" title="The view’s background: as the app, light or dark"></button>
                 <button type="button" id="v-mouse" title="How the mouse and keys move the view: chosen in Settings → 3D view"></button>
               </div>
+            </div>
+            <!-- Under the bar: the cutaway's controls while it is open (tools/cutaway.js), and the cube (viewcube.js), so neither ever lies over the bar. -->
+            <div class="vlow">
+              <div id="v-cut" class="vcut" role="group" aria-label="Cutaway" hidden>
+                <div class="seg" role="group" aria-label="Cut across">
+                  <button type="button" data-cut="x" aria-pressed="false" data-i18n-skip>X</button>
+                  <button type="button" data-cut="y" aria-pressed="false" data-i18n-skip>Y</button>
+                  <button type="button" data-cut="z" aria-pressed="false" data-i18n-skip>Z</button>
+                </div>
+                <input type="range" id="v-cut-at" aria-label="Where the part is cut">
+                <label class="row"><input type="number" id="v-cut-mm" class="num" aria-label="Where the part is cut, in mm"> mm</label>
+                <button type="button" id="v-cut-flip" class="small" title="Cut the other side away">Flip</button>
+                <button type="button" id="v-cut-x" class="ghost small" aria-label="Make the part whole again" title="Make the part whole again">✕</button>
+              </div>
+              <div id="v-cube" class="vcube-host"></div>
             </div>
           </div>
         </div>
@@ -924,23 +1040,53 @@
   </footer>
 </dialog>
 
+<!-- The search of commands, Ctrl + K (STUDIO.md W32, app/palette.js): what it lists is read from the page as it opens. -->
+<dialog id="pal-dlg" class="pal-dlg" role="dialog" aria-labelledby="pal-title">
+  <h2 id="pal-title" hidden>Search commands</h2>
+  <input id="pal-q" type="text" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list" aria-labelledby="pal-title" placeholder="Search commands, settings and parts" autocomplete="off" spellcheck="false">
+  <ul id="pal-list" role="listbox" aria-labelledby="pal-title"></ul>
+  <p id="pal-none" class="dim small" role="status"></p>
+</dialog>
+
 <dialog id="settings" aria-labelledby="s-title">
   <form method="dialog" class="settings">
     <header><h2 id="s-title">Settings</h2><label class="lang">Language <select id="s-lang" data-i18n-skip></select></label><button type="button" id="s-close" class="ghost icon" aria-label="Close">✕</button></header>
-    <div class="tabs" role="tablist">
-      <button type="button" role="tab" data-tab="model" class="on" aria-selected="true">AI model</button>
-      <button type="button" role="tab" data-tab="reviewer" class="eng" aria-selected="false">Second opinion</button>
-      <button type="button" role="tab" data-tab="pipeline" class="eng" aria-selected="false">Pipeline</button>
-      <button type="button" role="tab" data-tab="inbox" aria-selected="false">Inbox</button>
-      <button type="button" role="tab" data-tab="report" aria-selected="false">Report</button>
-      <button type="button" role="tab" data-tab="engine" class="eng" aria-selected="false">Engine</button>
-      <button type="button" role="tab" data-tab="view" class="eng" aria-selected="false">3D view</button>
-      <button type="button" role="tab" data-tab="scanner" class="eng" aria-selected="false">Scanner</button>
-      <button type="button" role="tab" data-tab="printers" aria-selected="false">Printers</button>
-      <button type="button" role="tab" data-tab="storage" aria-selected="false">Storage</button>
-      <button type="button" role="tab" data-tab="addons" aria-selected="false">Add-ons</button>
-      <button type="button" role="tab" data-tab="updates" aria-selected="false" hidden>Updates</button>
+    <!-- The panes listed at the left in four groups, the one open at the right (STUDIO.md W33, app/settings.js). In a
+         narrow window the list is one box to choose from. A new pane goes into its group here: the field that finds a
+         setting and the search of commands read the list. -->
+    <div class="s-body">
+    <div class="s-nav">
+      <input type="search" id="s-find" placeholder="Find a setting" aria-label="Find a setting" autocomplete="off" spellcheck="false">
+      <select id="s-pick" aria-label="Settings page"></select>
+      <div class="tabs" role="tablist" aria-label="Settings pages" aria-orientation="vertical">
+        <div class="tab-group" role="none">
+          <span class="tab-h" role="presentation">AI</span>
+          <button type="button" role="tab" data-tab="model" class="on" aria-selected="true">AI model</button>
+          <button type="button" role="tab" data-tab="reviewer" class="eng" aria-selected="false">Second opinion</button>
+          <button type="button" role="tab" data-tab="pipeline" class="eng" aria-selected="false">Pipeline</button>
+        </div>
+        <div class="tab-group" role="none">
+          <span class="tab-h" role="presentation">Scans</span>
+          <button type="button" role="tab" data-tab="inbox" aria-selected="false">Inbox</button>
+          <button type="button" role="tab" data-tab="scanner" class="eng" aria-selected="false">Scanner</button>
+          <button type="button" role="tab" data-tab="view" class="eng" aria-selected="false">3D view</button>
+        </div>
+        <div class="tab-group" role="none">
+          <span class="tab-h" role="presentation">Output</span>
+          <button type="button" role="tab" data-tab="report" aria-selected="false">Report</button>
+          <button type="button" role="tab" data-tab="printers" aria-selected="false">Printers</button>
+          <button type="button" role="tab" data-tab="storage" aria-selected="false">Storage</button>
+        </div>
+        <div class="tab-group" role="none">
+          <span class="tab-h" role="presentation">This app</span>
+          <button type="button" role="tab" data-tab="engine" class="eng" aria-selected="false">Engine</button>
+          <button type="button" role="tab" data-tab="addons" aria-selected="false">Add-ons</button>
+          <button type="button" role="tab" data-tab="updates" aria-selected="false" hidden>Updates</button>
+        </div>
+      </div>
+      <p id="s-find-none" class="dim small" role="status"></p>
     </div>
+    <div class="s-panes">
 
     <section data-pane="model" role="tabpanel">
       <label class="row check"><input type="checkbox" id="s-usellm"> <span>Use an AI model to drive the modelling</span></label>
@@ -1228,6 +1374,8 @@
       <div class="row"><button type="button" id="eu-install" class="ghost">Install an engine update…</button><button type="button" id="eu-bundled" class="ghost" hidden>Use the built-in engine</button><button type="button" id="eu-source" class="link">Its source code</button></div>
       <p class="dim small">An engine update is one file (.s2c-engine) from whoever gave you the app, so the engine can be brought up to date without a new installer. It is checked against the maker’s signature and kept beside the app. The app switches to it once no scan is running or waiting, and goes back to the engine before it if it does not start.</p>
     </section>
+    </div>
+    </div>
 
     <footer>
       <span id="s-saved" class="dim small" role="status"></span>

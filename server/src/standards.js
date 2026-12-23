@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Standard sizes in the report: each hole and boss of the part — its size as
 // built, its size as the scan has it — beside the nearest standard size
 // (ISO and ANSI clearance holes and tap drills, socket-head counterbores,

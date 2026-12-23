@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Scanning advice (scanadvice.js): faces that read noisy against the rest of
 // the scan, the sides no scan showed, and the part's share with no scan near.
 import { test } from 'node:test'

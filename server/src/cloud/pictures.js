@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Pictures of a cloud, drawn by the service with no window (CLEANUP.md K32):
 // for the AI model to look at, and for the person's own agent. Each view is
 // the points splatted into a depth buffer — nearer brighter, an outline where

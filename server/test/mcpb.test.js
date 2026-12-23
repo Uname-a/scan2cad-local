@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Scan2CAD Local as a Claude Desktop extension (mcpb.js): the bundle's zip and
 // manifest, and its entry carrying stdio to and from the server it starts.
 import { test } from 'node:test'

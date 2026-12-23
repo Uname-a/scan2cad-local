@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Frontier models: the long, tool-heavy runs a part takes go best on these.
 // Matched against what the provider actually lists, never offered by a made-up
 // id: a provider without one shows no suggestion. Used by Settings and the setup.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Deviation at named points (CAPTURE.md Y48): a list of points on the CAD
 // part, each with a name, its nominal place and, where given, the surface's
 // normal there and a tolerance of its own, read off the scan once it lies in

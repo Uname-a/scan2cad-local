@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // Read a GGUF model file's header: the metadata a runner needs to plan memory
 // (architecture, layers, attention shape, trained context) and whether its
 // chat template knows tools, and — from the tensors' table — how many bytes

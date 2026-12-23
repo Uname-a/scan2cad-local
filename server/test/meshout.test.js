@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // The STL written as finely as its mesh closes (meshout.js).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

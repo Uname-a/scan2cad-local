@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// SPDX-License-Identifier: AGPL-3.0-only
 // A part's picture in its sliced job (ROADMAP D7), for the printer's screen: a
 // slicer run by its command line puts none in. It is the first view of the
 // part's own sheet of six (pipeline.js, <part>_model.png: three across and two

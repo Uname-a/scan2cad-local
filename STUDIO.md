@@ -510,4 +510,5 @@ at in the running app before the next, and committed.
 
 | Item | State |
 |---|---|
-| W1 to W40 | planned, 23 December |
+| W1 to W3 | done 23 December (6eb4bb2): icons, the view cube, the cutaway. The cut is not capped: one looks into a hollow shell. |
+| W5 to W40 | planned, 23 December |

@@ -15,6 +15,7 @@ import { renderVersions } from '../versions.js'
 import { showAssumptions } from './assumptions.js'
 import { diagLinks, renderFiles } from './files.js'
 import { refresh } from './header.js'
+import { keepLastPart } from './lastpart.js'
 import { addLogLine, mdToHtml } from './log.js'
 import { looking, showLookPanel } from './look.js'
 import { addMarks, showMarks, syncMarks } from './marks.js'
@@ -66,6 +67,7 @@ export async function select(id, { keepSide = false } = {}) {
   }
   if (ticket !== picking) return
   setDetail(d)
+  keepLastPart(id)
   $('#detail').classList.remove('loading')
   renderDetail()
   showBehind(id)

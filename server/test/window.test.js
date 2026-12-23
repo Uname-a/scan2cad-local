@@ -553,6 +553,22 @@ test('Studio with no part to open, and with the engine not started: said, with w
   await open()
 })
 
+test('the part last shown is shown at the next start; once it is gone, the first in the list', { skip }, async () => {
+  const shown = "document.querySelector('#jobs .job.sel')?.closest('li').dataset.id"
+  const start = async () => {
+    // Off the page and back, as a start of the app: no part in the address.
+    await send('Page.navigate', { url: 'about:blank' })
+    await open()
+    await until(`!!${shown} && !document.querySelector('#detail.loading')`, 'a part')
+    return js(shown)
+  }
+  await open(`#job=${ids[1]}`)
+  await until(`${shown} === '${ids[1]}' && !document.querySelector('#detail.loading')`, 'the part')
+  assert.equal(await start(), ids[1])
+  await js("localStorage.setItem('lastPart', 'gone')")
+  assert.equal(await start(), await js("document.querySelector('#jobs li').dataset.id"))
+})
+
 test('no script error and nothing refused by the page’s policy, all along; no id used twice', { skip }, async () => {
   assert.deepEqual(problems, [])
   const twice = await js("(() => { const seen = new Set(), dup = []; for (const e of document.querySelectorAll('[id]')) { if (seen.has(e.id)) dup.push(e.id); seen.add(e.id) } return dup })()")

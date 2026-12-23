@@ -14,7 +14,7 @@
 // before (an update). On a normal start the same window opens once while
 // no AI model is set up — the first start on Linux, or after a silent install.
 
-const { app, BrowserWindow, Menu, Notification, Tray, dialog, ipcMain, nativeImage, net, powerSaveBlocker, safeStorage, session, shell } = require('electron')
+const { app, BrowserWindow, Menu, Notification, Tray, dialog, ipcMain, nativeImage, net, powerSaveBlocker, safeStorage, screen, session, shell } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs')
 const { pathToFileURL } = require('node:url')
@@ -24,6 +24,7 @@ const { commandFor, madePart, readOnFinish, runFor, writeOnFinish } = require('.
 const { linkAction, fromService, isJobId, studioUrl, isPrintFile, isStepFile, isOutFile } = require('./origin.cjs')
 const { activeJobs, closeAction, closeChoice, quitWhenIdle, PowerHold, CrashGuard, crashed, devToolsAllowed, launchToken, noticeOf, taskbarProgress, sameProgress } = require('./runstate.cjs')
 const { trayQueueAction, queueStartedAtTime, windowCloseAction, queueSummary, sameSummary, trayWanted, loginItemSupported, loginItem, loginItemOn, TRAY_START_ARG, shouldTellTray } = require('./tray.cjs')
+const { placeWindow, besideOthers, keepPlace } = require('./windowplace.cjs')
 const { RotatingLog, logLimit, LOG_KEEP } = require('./logfile.cjs')
 const updates = require('./updates.cjs')
 
@@ -123,7 +124,8 @@ function log(m) {
   if (!packaged) process.stdout.write(line)
 }
 
-// The shell's own few settings, in its profile: whether the tray's first notice was shown (AUDIT F11).
+// The shell's own few settings, in its profile: whether the tray's first notice was shown (AUDIT F11), and the windows'
+// places (STUDIO.md W55).
 const prefsFile = path.join(app.getPath('userData'), 'desktop.json')
 function readPrefs() {
   try {
@@ -138,6 +140,38 @@ function writePrefs(change) {
   } catch (err) {
     log(`Could not save ${prefsFile}: ${err.message}`)
   }
+}
+
+/** The screens there are, the main one first, each without its taskbar. */
+const screenAreas = () => {
+  const main = screen.getPrimaryDisplay()
+  return [main, ...screen.getAllDisplays().filter((d) => d.id !== main.id)].map((d) => d.workArea)
+}
+// What still waits to be written of the open windows' places, one a window.
+const placeKeepers = new Set()
+/**
+ * A window opened as one of its name ('main', 'studio') was left: its size, place and screen, and whether it was
+ * maximised (windowplace.cjs); shown once its page is ready, and its place kept from then on.
+ */
+function openAsLeft(name, usual, options, others = []) {
+  const screens = screenAreas()
+  const left = placeWindow(readPrefs().windows?.[name], screens, usual)
+  const { maximized, ...at } = placeWindow(besideOthers(left, others), screens, usual)
+  const win = new BrowserWindow({ ...options, ...at, show: false })
+  // Again, now that it stands on its screen: one scaled otherwise than the main screen gives it another size at first.
+  if ('x' in at) win.setBounds(at)
+  const keeper = keepPlace(win, {
+    screenOf: (r) => screen.getDisplayMatching(r).workArea,
+    save: (state) => writePrefs({ windows: { ...readPrefs().windows, [name]: state } }),
+  })
+  placeKeepers.add(keeper)
+  win.on('closed', () => placeKeepers.delete(keeper))
+  win.once('ready-to-show', () => {
+    if (maximized) win.maximize()
+    win.show()
+    keeper.begin()
+  })
+  return win
 }
 
 /** Links in a window of ours: the service's pages stay in the app, the web opens in the browser. */
@@ -220,19 +254,21 @@ function createStudioWindow(id) {
     open.focus()
     return open
   }
-  const win = new BrowserWindow({
-    width: 1400,
-    height: 900,
-    minWidth: 1000,
-    minHeight: 640,
-    title: 'Scan2CAD Local Studio',
-    icon: winIcon,
-    autoHideMenuBar: true,
-    show: false,
-    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, devTools },
-  })
+  const others = [...studioWins.values()].filter((w) => !w.isDestroyed()).map((w) => w.getBounds())
+  const win = openAsLeft(
+    'studio',
+    { width: 1400, height: 900 },
+    {
+      minWidth: 1000,
+      minHeight: 640,
+      title: 'Scan2CAD Local Studio',
+      icon: winIcon,
+      autoHideMenuBar: true,
+      webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, devTools },
+    },
+    others,
+  )
   studioWins.set(id, win)
-  win.once('ready-to-show', () => win.show())
   guardLinks(win, new URL(svc.url).origin)
   win.on('closed', () => {
     if (studioWins.get(id) === win) studioWins.delete(id)
@@ -248,21 +284,19 @@ function setUp(settings) {
 }
 
 function createMainWindow(url) {
-  mainWin = new BrowserWindow({
-    width: 1360,
-    height: 900,
-    minWidth: 760,
-    minHeight: 560,
-    title: 'Scan2CAD Local',
-    icon: winIcon,
-    show: false,
-    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, devTools },
-  })
+  mainWin = openAsLeft(
+    'main',
+    { width: 1360, height: 900 },
+    {
+      minWidth: 760,
+      minHeight: 560,
+      title: 'Scan2CAD Local',
+      icon: winIcon,
+      webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, devTools },
+    },
+  )
   background = false
-  mainWin.once('ready-to-show', () => {
-    mainWin.show()
-    updateTaskbar(true)
-  })
+  mainWin.once('ready-to-show', () => updateTaskbar(true))
   mainWin.on('focus', () => mainWin.flashFrame(false))
   // Pictures and reports from the service open in a window of their own; the web opens outside.
   guardLinks(mainWin, new URL(url).origin)
@@ -1296,6 +1330,8 @@ app.on('before-quit', (e) => {
     askToQuit()
     return
   }
+  // app.exit below closes the windows without a word.
+  for (const k of placeKeepers) k.flush()
   try {
     if (JSON.parse(fs.readFileSync(controlFile, 'utf8')).pid === process.pid) fs.rmSync(controlFile, { force: true })
   } catch {

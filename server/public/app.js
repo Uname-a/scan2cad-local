@@ -12,6 +12,7 @@ import { select } from './app/detail.js'
 import { connect } from './app/events.js'
 import { offerWhatsNew } from './app/guide.js'
 import { refresh, renderHeader, renderSetup } from './app/header.js'
+import { firstShown, lastPart } from './app/lastpart.js'
 import { setLevel } from './app/level.js'
 import { openSettings } from './app/settings.js'
 import { editsWithNew, keepNew, sketchEdits, trackChanges, treeEdits } from './app/tree.js'
@@ -110,11 +111,14 @@ showPurpose(state.settings?.pipeline?.purpose ?? 'cad')
 offerWhatsNew()
 connect()
 setInterval(() => api('/api/state').then((s) => (setState(s), liveState(s), renderHeader(), renderSetup())).catch(() => {}), 10000)
-// A job named in the address (#job=<id>: a scan opened from the file manager), else the newest.
+// A job named in the address (#job=<id>: a scan opened from the file manager), else as firstShown() has it.
 const jobInHash = () => location.hash.match(/job=([\w-]+)/)?.[1] ?? null
-// Else a job the app's stopping cut short, to pick up.
-const wanted = jobInHash() ?? state.jobs.find((j) => j.interrupted)?.id ?? null
-if (wanted || state.jobs[0]) select(wanted ?? state.jobs[0].id)
+const first = firstShown(state.jobs, jobInHash(), lastPart())
+if (first) {
+  select(first)
+  // Its row in sight, however far down a long list.
+  document.querySelector('#jobs .job.sel')?.scrollIntoView({ block: 'nearest' })
+}
 window.addEventListener('hashchange', async () => {
   const id = jobInHash()
   if (!id) return

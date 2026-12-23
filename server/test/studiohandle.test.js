@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The handle in Studio's view for a tool's main number (public/studio/handlemath.js, STUDIO.md W62): where it stands, and
+// the number a drag gives.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { alongLine, angleAt, ghostOf, handleOf, hasHandle, numberFor, onStep, piecePoints, regionsOf, stepAt, turned } from '../public/studio/handlemath.js'
+
+const near = (a, b, by = 1e-6) => [a].flat().forEach((x, i) => assert.ok(Math.abs(x - [b].flat()[i]) < by, `${a} is not ${b}`))
+
+/** A plate 10 × 4 on a plane 2 mm up Y, as the engine gives a sketch: u is Z, v is X; and a small square beside it. */
+const line = (id, a, b) => ({ id, kind: 'line', a, b })
+const box = (from, [u, v], [w, h]) => [line(from, [u, v], [u + w, v]), line(from + 1, [u + w, v], [u + w, v + h]), line(from + 2, [u + w, v + h], [u, v + h]), line(from + 3, [u, v + h], [u, v])]
+const sketch = {
+  frame: { origin: [0, 2, 0], normal: [0, 1, 0], basisU: [0, 0, 1], basisV: [1, 0, 0] },
+  sketch: { entities: [...box(1, [0, 0], [10, 4]), ...box(5, [20, 0], [1, 1]), { ...line(9, [0, -3], [10, -3]), construction: true }] },
+  regions: [
+    { key: '1.2.3.4@5,2', area: 40, inside: [5, 2], min: [0, 0], max: [10, 4] },
+    { key: '5.6.7.8@20.5,0.5', area: 1, inside: [20.5, 0.5], min: [20, 0], max: [21, 1] },
+  ],
+}
+const extrude = (extent, more = {}) => handleOf('extrude', { value: { sketchId: 1, extent, ...more }, sketch, ...more })
+
+test('an extrude’s arrow stands on its end, over the largest region, and at its start while no distance is typed', () => {
+  const h = extrude({ kind: 'distance', from: -1, to: 12 })
+  assert.deepEqual([h.shape, h.path, h.value, h.along, h.base, h.whole], ['arrow', 'extent.to', 12, 12, -1, true])
+  near(h.at, [2, 2, 5])
+  near(h.dir, [0, 1, 0])
+  const none = extrude({ kind: 'distance', from: 3 })
+  assert.deepEqual([none.value, none.along, none.whole], [undefined, 3, false])
+  // Along a direction of its own the offsets count on it.
+  near(extrude({ kind: 'distance', from: 0, to: 5 }, { direction: [0, 3, 4] }).dir, [0, 0.6, 0.8])
+})
+
+test('both ways from the sketch, a mm along is two of the whole length, and it is never nothing', () => {
+  const h = extrude({ kind: 'symmetric', total: 8 })
+  assert.deepEqual([h.path, h.along, h.scale], ['extent.total', 4, 2])
+  assert.equal(numberFor(h, 6, 0.5), 12)
+  assert.equal(numberFor(h, -3, 0.5), 0.5)
+  assert.equal(numberFor(extrude({ kind: 'distance', from: 0, to: 1 }), -3.26, 0.5), -3.5, 'a distance may go behind the plane')
+})
+
+test('no handle where there is no number to drag: up to a face, no sketch, a formula nobody has worked out', () => {
+  assert.equal(extrude({ kind: 'toPlane', from: 0 }), null)
+  assert.equal(handleOf('extrude', { value: { extent: { kind: 'distance', from: 0, to: 1 } }, sketch: null }), null)
+  assert.equal(handleOf('hole', { value: {} }), null)
+  assert.deepEqual(['extrude', 'revolve', 'fillet', 'hole', 'toString'].map(hasHandle), [true, true, true, false, false])
+  const value = { extent: { kind: 'distance', from: 0, to: 9 }, exprs: { 'extent.to': 'width - 1' } }
+  assert.equal(handleOf('extrude', { value, sketch }), null, 'typed here')
+  assert.equal(handleOf('extrude', { value, sketch, given: value }).along, 9, 'the feature’s own, worked out by the engine')
+  assert.equal(handleOf('extrude', { value: { ...value, exprs: { 'extent.to': 'width - 2' } }, sketch, given: value }), null, 'changed since')
+})
+
+test('the regions a feature takes: all, the largest, by key and by a place inside', () => {
+  const [plate, square] = sketch.regions
+  const of = (want) => regionsOf(sketch, want)
+  assert.deepEqual([of(undefined), of('all'), of('largest')], [[plate, square], [plate, square], [plate]])
+  assert.deepEqual([of([square.key]), of([{ at: [1, 1] }]), of([[20.2, 0.2]]), of(['gone'])], [[square], [plate], [square], []])
+  assert.equal(extrude({ kind: 'distance', from: 0, to: 1 }, { regions: [square.key] }).rim.length, 4)
+  assert.equal(extrude({ kind: 'distance', from: 0, to: 1 }).rim.length, 8, 'a construction line is no side')
+})
+
+test('a pointer’s ray read along the arrow, square to it and slanted; none looking along it', () => {
+  near(alongLine({ from: [100, 7, 0], dir: [-1, 0, 0] }, [0, 0, 0], [0, 1, 0]), 7)
+  // From above and to the side, passing the line 3 mm behind it.
+  const to = [0, -4, 3]
+  const from = [50, 40, 3]
+  near(alongLine({ from, dir: to.map((x, i) => (x - from[i]) * 2) }, [0, 0, 0], [0, 1, 0]), -4)
+  assert.equal(alongLine({ from: [1, 90, 0], dir: [0, -1, 0] }, [0, 0, 0], [0, 1, 0]), null)
+})
+
+test('a drag goes by round steps of three pixels or more, and its number has no tail', () => {
+  assert.deepEqual([0.001, 0.02, 0.05, 0.1, 0.3, 1, 5].map(stepAt), [0.01, 0.1, 0.2, 0.5, 1, 5, 20])
+  assert.equal(onStep(0.1 + 0.2, 0.1), 0.3)
+  assert.equal(Object.is(onStep(-0.01, 0.5), 0), true, 'no minus nothing')
+})
+
+test('a revolve’s dot stands on the outermost place of its outline, turned right-handed about the axis', () => {
+  const at = (angleDeg, axis = { kind: 'sketchLine', entity: 9 }) => handleOf('revolve', { value: { sketchId: 1, axis, angleDeg }, sketch, elements: [{ id: 4, name: 'Bore', fit: { center: [0, 0, 0], axis: [0, 0, 2] } }] })
+  const h = at(90)
+  // The line runs along Z at X = -3; the outline's far side is at X = 4.
+  near(h.turn.axis, [0, 0, 1])
+  near([h.turn.centre[0], h.turn.centre[1], h.turn.start[0]], [-3, 2, 4])
+  near(turned(h.turn.start, h.turn, 90).slice(0, 2), [-3, 9])
+  assert.equal(at(undefined).deg, 360, 'a whole turn where none is typed')
+  near(at(10, { kind: 'world', axis: 'x' }).turn.axis, [1, 0, 0])
+  near(at(10, { kind: 'element', name: 'Bore' }).turn.axis, [0, 0, 1])
+  assert.equal(at(10, { kind: 'element', id: 7 }), null)
+  assert.equal(at(720), null)
+  assert.equal(handleOf('revolve', { value: { axis: { kind: 'world', axis: 'x' }, pitch: 2 }, sketch }), null, 'a coil is typed')
+  assert.deepEqual([numberFor(h, 412, 1), numberFor(h, 0, 1), numberFor(h, 44.6, 1)], [360, 1, 45])
+})
+
+test('the angle under the pointer: followed round past half a turn, stopped at a whole one, and read edge on', () => {
+  const turn = { centre: [0, 0, 0], axis: [0, 0, 1], start: [10, 0, 0] }
+  const above = ([x, y]) => [x, -y]
+  const at = (deg, r = 10) => above([r * Math.cos((deg * Math.PI) / 180), r * Math.sin((deg * Math.PI) / 180)])
+  let was = 90
+  for (const deg of [130, 200, 290, 350]) near((was = angleAt(turn, was, at(deg, 14), above)), deg, 0.2)
+  near(angleAt(turn, was, at(20), above), 360, 0.2)
+  const edgeOn = ([x, , z]) => [x, z]
+  near(angleAt(turn, 60, [-5, 0], edgeOn), 120, 0.2)
+  near(angleAt(turn, 300, [-5, 0], edgeOn), 240, 0.2)
+})
+
+test('a round’s dot stands where the round begins on the face, at any angle between the faces', () => {
+  const of = (deg, radius) => handleOf('fillet', { value: { edges: [3], radius }, edge: { at: [1, 1, 0], sides: [[1, 0, 0], [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180), 0]] } })
+  near(of(90, 2).along, 2)
+  near(of(60, 2).along, 2 * Math.sqrt(3))
+  for (const deg of [60, 90, 135]) {
+    const h = of(deg, 2)
+    near(numberFor(h, h.along, 0.01), 2)
+    // Every place of the round lies its radius from one middle, and it ends on both faces.
+    const [arc] = h.rim
+    near(arc[0], [1 + h.along, 1, 0])
+    near(arc.at(-1), h.at.map((x, i) => x + [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180), 0][i] * h.along))
+    const half = (deg * Math.PI) / 360
+    const middle = [1 + (2 / Math.sin(half)) * Math.cos(half), 1 + 2, 0]
+    for (const p of arc) near(Math.hypot(...p.map((x, i) => x - middle[i])), 2)
+  }
+  assert.deepEqual([of(90).along, of(90).whole], [0, false], 'on the edge while no radius is typed')
+  assert.equal(of(179.9, 2), null, 'faces that run on into each other')
+  assert.equal(handleOf('fillet', { value: { edges: [], radius: 1 }, edge: { at: [0, 0, 0], sides: [[1, 0, 0], [0, 1, 0]] } }), null)
+  assert.equal(handleOf('fillet', { value: { edges: [1], radius: 1 }, edge: null }), null, 'no edge picked in the view')
+})
+
+test('the ghost: the outline at both ends and the sides between', () => {
+  const g = ghostOf(extrude({ kind: 'distance', from: 0, to: 6 }, { regions: 'largest' }))
+  assert.equal(g.triangles.length, 4 * 2 * 9)
+  assert.equal(g.lines.length, 2 * 4 * 6)
+  const y = g.triangles.filter((_, i) => i % 3 === 1)
+  near([Math.min(...y), Math.max(...y)], [2, 8])
+  assert.equal(piecePoints({ kind: 'circle', c: [0, 0], r: 1 }).length, 49)
+})

@@ -17,21 +17,12 @@ import { STLLoader } from '../vendor/three/STLLoader.js'
 import { colourOf, defaultRange, readingGrid, refine, shares, surfaceArea } from '../deviation.js'
 import { PALETTE, faceColours, outline, parseFaces } from '../facemesh.js'
 import { driveByMouse } from '../navmouse.js'
-import { curvePoints } from '../sketchmath.js'
 import { cubeFor, standardViews } from '../viewcube.js'
+import { piecePoints } from './handlemath.js'
 
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 const FOV = 35
 const V = (p) => new THREE.Vector3(...p)
-
-/** A sketch's piece as points in its plane. */
-function piecePoints(e) {
-  const round = (c, r, from, sweep) => Array.from({ length: 49 }, (_, i) => [c[0] + r * Math.cos(from + (sweep * i) / 48), c[1] + r * Math.sin(from + (sweep * i) / 48)])
-  if (e.kind === 'line') return [e.a, e.b]
-  if (e.kind === 'arc') return round(e.c, e.r, e.start, e.sweep)
-  if (e.kind === 'circle') return round(e.c, e.r, 0, 2 * Math.PI)
-  return e.pts?.length > 1 ? curvePoints(e.pts, e.closed) : []
-}
 
 export function createStage(el, { cubeHost = null } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
@@ -68,11 +59,14 @@ export function createStage(el, { cubeHost = null } = {}) {
   let hiddenFaces = new Set()
   let first = true
 
+  // Who lays something over the view, told of every drawing of it (handle.js).
+  const drawnToo = new Set()
   const draw = () => {
     sun.position.copy(camera.position)
     sizeDots()
     renderer.render(scene, camera)
     cube?.sync()
+    for (const fn of drawnToo) fn()
   }
   const views = standardViews({ camera, controls, fit: () => fit(), draw })
   const cube = cubeHost ? cubeFor(cubeHost, { camera, controls, fit: () => fit(), draw, views }) : null
@@ -444,6 +438,24 @@ export function createStage(el, { cubeHost = null } = {}) {
     draw()
   }
 
+  /** What a tool is about to make, light and seen through the part: { triangles, lines }, flat lists of places (handlemath.js ghostOf); null takes it away. */
+  const ghostGroup = new THREE.Group()
+  scene.add(ghostGroup)
+  function setGhost(ghost) {
+    if (!ghost && !ghostGroup.children.length) return
+    empty(ghostGroup)
+    if (ghost) {
+      const of = (list) => new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(Float32Array.from(list), 3))
+      const colour = css('--accent')
+      const skin = new THREE.Mesh(of(ghost.triangles), new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false, depthTest: false }))
+      const pen = new THREE.LineSegments(of(ghost.lines), new THREE.LineBasicMaterial({ color: colour, depthTest: false, transparent: true }))
+      skin.renderOrder = 2
+      pen.renderOrder = 3
+      ghostGroup.add(skin, pen)
+    }
+    draw()
+  }
+
   // ---- the cutaway: the part and the scan left out on one side of a plane square to an axis
 
   let cut = null
@@ -492,6 +504,38 @@ export function createStage(el, { cubeHost = null } = {}) {
     const n = hit.object.geometry.getAttribute('normal')
     const normal = [hit.face.a, hit.face.b, hit.face.c].reduce((s, i) => s.add(new THREE.Vector3().fromBufferAttribute(n, i)), new THREE.Vector3()).normalize()
     return { face: hit.object === part.mesh ? part.of[hit.faceIndex] : undefined, at: hit.point.toArray(), normal: normal.toArray(), far: hit.distance }
+  }
+  /** The ray through a place on the page: { from, dir }. */
+  function rayAt(e) {
+    aim(e)
+    return { from: ray.ray.origin.toArray(), dir: ray.ray.direction.toArray() }
+  }
+  /**
+   * An edge where it was picked ({ near, faces } as edgeAt gives it): { at, sides: [a, b] }, the unit ways square to the edge into each
+   * of its two faces; or null. Read off the triangles on it, so it holds after the part is another.
+   */
+  function edgeFrame({ near, faces } = {}) {
+    if (!part?.read || !near || faces?.length !== 2) return null
+    const { read } = part
+    const corner = (i) => new THREE.Vector3().fromArray(read.positions, 3 * i)
+    const at = V(near)
+    const side = new THREE.Line3()
+    const q = new THREE.Vector3()
+    const sides = faces.map((f) => {
+      let best = null
+      const [from, n] = read.faces[f]?.tris ?? [0, 0]
+      for (let t = from; t < from + n; t++)
+        for (let k = 0; k < 3; k++) {
+          const [a, b, c] = [0, 1, 2].map((j) => corner(read.indices[3 * t + ((k + j) % 3)]))
+          const off = side.set(a, b).closestPointToPoint(at, true, q).distanceTo(at)
+          if (!best || off < best.off - 1e-5) best = { off, a, b, c }
+        }
+      if (!best || best.off > 0.05) return null
+      const along = best.b.clone().sub(best.a).normalize()
+      const into = best.c.clone().sub(best.a)
+      return into.addScaledVector(along, -into.dot(along)).normalize().toArray()
+    })
+    return sides.every(Boolean) ? { at: [...near], sides } : null
   }
   /** The scan's point under the pointer: { point, far }, or null. */
   function scanAt(e) {
@@ -635,6 +679,11 @@ export function createStage(el, { cubeHost = null } = {}) {
     setElements,
     setSketches,
     setDrawn,
+    setGhost,
+    /** fn after every drawing of the view. */
+    whenDrawn: (fn) => drawnToo.add(fn),
+    rayAt,
+    edgeFrame,
     setCutaway,
     cutaway: () => (cut ? { ...cut } : null),
     partAt,

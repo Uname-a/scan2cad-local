@@ -80,7 +80,7 @@ async function openWith(id) {
     if (!preset) return fail(new Error(t('The engine finds nothing there: pick it again, a little to the side.')))
     // The buttons are for this one pick: the tool has it now.
     setPicked(null)
-    await openCommand(id, preset)
+    await openCommand(id, preset, p)
   } catch (err) {
     fail(err)
   }

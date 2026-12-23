@@ -16,13 +16,14 @@ import { jobId } from './api.js'
 import { COMMANDS, commandOf } from './commands.js'
 import { schemaForm } from './form.js'
 import { changesOf, pickResolver, sharedDefs } from './formmodel.js'
+import { showHandle } from './handle.js'
 import { noteUsed } from './keys.js'
 import { call, emit, featureFull, featureSchema, lists, on, session, stop, toolDef } from './session.js'
 import { $, make, picture } from './shell-ui.js'
 import { crossOn, cutForm } from './sketch-cut.js'
 import { editSketch, initSketchEdit } from './sketch-edit.js'
 import { argsFor, changesScan, fieldSpokenOf, hintsFor, keepFor, plainly, refusalOf, schemaFor, startFor, titleOf, warningsOf } from './tool-run.js'
-import { endPick, pick, picking } from './view.js'
+import { endPick, pick, picking, viewer } from './view.js'
 
 /**
  * The box open now, or null: { id?, name?, title, tip, entry, kind?, def?, editing (a feature's id) or null, schema, form,
@@ -52,14 +53,17 @@ const planes = () => (planeDefs ??= sharedDefs(schemaPart, ['plane']).catch(() =
 /** The tool open now: { id | name, title } or null. */
 export const openNow = () => (box ? { ...(box.id ? { id: box.id } : { name: box.name }), title: box.title } : null)
 
-/** Open a ribbon tool's box by its id in COMMANDS; preset: fields from what is picked. */
-export async function openCommand(id, preset = {}) {
+/** Open a ribbon tool's box by its id in COMMANDS; preset: fields from what is picked; from: that itself, as the view has it. */
+export async function openCommand(id, preset = {}, from = null) {
   const entry = commandOf(id)
   if (!entry) return
   if (entry.action === 'cutaway') return (noteUsed(`c:${id}`), openCutaway())
   if (entry.action === 'sketch') return (await settle()) ? (noteUsed(`c:${id}`), editSketch(preset.id)) : undefined
-  await openBox({ id, entry, given: preset, title: t(entry.label), tip: t(entry.tip), icon: entry.icon, kind: entry.kind, def: entry.tool ? toolDef(entry.tool) : null }, preset)
+  await openBox({ id, entry, given: preset, edge: from?.type === 'edge' ? edgeOf(from) : null, title: t(entry.label), tip: t(entry.tip), icon: entry.icon, kind: entry.kind, def: entry.tool ? toolDef(entry.tool) : null }, preset)
 }
+
+/** Where an edge was picked, for the handle on it: read now, for the part may be another by the time it is asked. */
+const edgeOf = (p) => viewer()?.edgeFrame(p) ?? null
 
 /** Open any engine tool's box by its name (All tools, the search). */
 export async function openTool(name, preset = {}) {
@@ -131,6 +135,7 @@ async function openBox(spec, preset = {}) {
     if (mine === turn) complain([{ text: err.message }])
   }
   buttons()
+  handle()
 }
 
 /** The box away; the part as it stands stays. */
@@ -143,6 +148,7 @@ function shut() {
   box.form?.dispose()
   box.own?.dispose()
   box = null
+  handle()
   host().replaceChildren()
   emit('tool')
   if (held && back?.isConnected && back !== document.body) {
@@ -259,6 +265,7 @@ function drawForm(from) {
       try {
         const got = await pick(kind, opts)
         now.picked = got
+        if (kind === 'edge' && got) now.edge = edgeOf([got].flat().at(-1))
         return got
       } finally {
         pickEnded = performance.now()
@@ -284,6 +291,24 @@ function changed(now) {
   }
   now.at = held
   if (!now.running) say('')
+  handle()
+}
+
+/** The handle in the view for the number of the box open now (handle.js), brought up to what the form holds. */
+function handle() {
+  const now = box
+  if (!now?.form || !now.kind) return showHandle(null)
+  showHandle({
+    kind: now.kind,
+    value: now.form.value(),
+    given: now.editing ? (now.made?.first ?? now.made?.sent) : null,
+    built: now.made && !now.made.failed ? now.made.sent : null,
+    edge: now.edge,
+    running: () => Boolean(now.running),
+    set: (path, v) => box === now && now.form?.set(path, v),
+    preview: () => box === now && !now.form?.problems().length && run('preview'),
+    ok: () => run('ok'),
+  })
 }
 
 function fileField(now) {
@@ -368,7 +393,7 @@ async function running(now, words, fn) {
     return false
   } finally {
     now.running = false
-    if (box === now) buttons()
+    if (box === now) (buttons(), handle())
   }
 }
 
@@ -504,6 +529,7 @@ function again(now, preset) {
   now.made = null
   now.mark = null
   now.file = null
+  now.edge = null
   drawForm({ start: { ...startFor(now.entry, preset), ...kept } })
 }
 function next(now, r, warnings) {
@@ -512,6 +538,7 @@ function next(now, r, warnings) {
   if (now.entry?.answer) drawResult(now, r)
   say([name ? t('{name} is made. Now the next one.', { name }) : t('Done. Now the next one.'), ...warnings].join(' '), { warn: warnings.length > 0 })
   buttons()
+  handle()
   if (now.entry?.start) startPick()
   else focusForm()
 }
@@ -576,7 +603,7 @@ export function initToolbox() {
     e.stopPropagation()
     run('ok')
   })
-  on('busy', () => box && !box.running && buttons())
+  on('busy', () => box && !box.running && (buttons(), handle()))
   on('ended', () => {
     if (!box) return
     box.made = null

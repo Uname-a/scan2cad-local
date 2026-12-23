@@ -30,6 +30,18 @@
 @keyframes tb-spin { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .tb-spin { animation-duration: 4s; } }
 
+/* ---- The handle in the view (handle.js) ---- */
+.st-handle { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; pointer-events: none; overflow: hidden; }
+.st-view.picking .st-handle { opacity: .35; }
+.hd-line { fill: none; stroke: var(--accent); stroke-width: 2; }
+.hd-grip { pointer-events: auto; cursor: grab; touch-action: none; outline: none; }
+.st-view.picking .hd-grip { pointer-events: none; }
+.dragging .hd-grip { cursor: grabbing; }
+.hd-hit { fill: transparent; }
+.hd-head { fill: var(--accent); stroke: var(--panel); stroke-width: 1.5; }
+.st-handle:not(.by-mouse) .hd-grip:focus-visible .hd-hit { stroke: var(--accent); stroke-width: 2; }
+.hd-said { font-size: var(--fs-s); font-weight: 600; fill: var(--ink); stroke: var(--panel); stroke-width: 4; paint-order: stroke; stroke-linejoin: round; user-select: none; }
+
 /* ---- An answer ---- */
 .tb-answer { min-width: 0; border-top: 1px solid var(--line); padding-top: var(--s2); }
 .answer { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); font-size: var(--fs-xs); min-width: 0; }

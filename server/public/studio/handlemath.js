@@ -1,0 +1,212 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Where the handle of a tool's main number stands in the part, and what
+// dragging it makes of the number (STUDIO.md W62), without the page: an arrow
+// along an extrude's direction, a dot on the circle a revolve turns, a dot
+// where a round begins beside its edge. handle.js draws them and hears the
+// mouse; places are in the part's axes, millimetres.
+
+import { curvePoints } from '../sketchmath.js'
+
+const add = (p, d, k = 1) => [p[0] + d[0] * k, p[1] + d[1] * k, p[2] + d[2] * k]
+const sub = (p, q) => add(p, q, -1)
+const dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2]
+const cross = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]]
+const unit = (p) => {
+  const l = Math.hypot(...p)
+  return l > 1e-9 ? p.map((x) => x / l) : null
+}
+const isPlace = (p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)
+export const getIn = (v, path) => path.split('.').reduce((o, k) => (o === null || o === undefined ? undefined : o[k]), v)
+
+/** A sketch's piece as points in its plane: a round one in so many steps a turn. */
+export function piecePoints(e, turn = 48) {
+  const round = (c, r, from, sweep, n) => Array.from({ length: n + 1 }, (_, i) => [c[0] + r * Math.cos(from + (sweep * i) / n), c[1] + r * Math.sin(from + (sweep * i) / n)])
+  if (e.kind === 'line') return [e.a, e.b]
+  if (e.kind === 'arc') return round(e.c, e.r, e.start, e.sweep, Math.max(2, Math.ceil((turn * Math.abs(e.sweep)) / (2 * Math.PI))))
+  if (e.kind === 'circle') return round(e.c, e.r, 0, 2 * Math.PI, turn)
+  return e.pts?.length > 1 ? curvePoints(e.pts, e.closed) : []
+}
+
+// ---- the number a drag gives
+
+/** The step a drag goes by, mm, where a pixel is so many: 0.1, 0.2, 0.5, 1, …, of three pixels or a little more. */
+export function stepAt(perPixel) {
+  const least = Math.max(0.01, 3 * perPixel)
+  const ten = 10 ** Math.floor(Math.log10(least) + 1e-9)
+  return +(ten * [1, 2, 5, 10].find((k) => ten * k >= least * (1 - 1e-9))).toPrecision(1)
+}
+/** A number on its step, without the tail floating point leaves. */
+export const onStep = (v, step) => +(Math.round(v / step) * step).toFixed(6) + 0
+
+/** How far along a line (a point on it, a unit direction) it comes nearest to a ray { from, dir }; null where the ray runs along it. */
+export function alongLine(ray, at, dir) {
+  const d = unit(ray.dir)
+  const b = dot(d, dir)
+  const off = 1 - b * b
+  if (off < 1e-4) return null
+  const w = sub(at, ray.from)
+  return (b * dot(d, w) - dot(dir, w)) / off
+}
+
+/** The place at an angle on a turn { centre, axis, start }: start a point, turned right-handed about the axis. */
+export function turned(p, { centre, axis }, deg) {
+  const a = (deg * Math.PI) / 180
+  const w = sub(p, centre)
+  const [c, s] = [Math.cos(a), Math.sin(a)]
+  const k = dot(axis, w) * (1 - c)
+  const x = cross(axis, w)
+  return centre.map((o, i) => o + w[i] * c + x[i] * s + axis[i] * k)
+}
+
+/**
+ * The angle whose place on the turn lies nearest the pointer on the page, sought within a third of a turn of where it was, so that it
+ * runs on round and stops at a whole turn instead of jumping to nothing. onPage(p): a point of the part's on the page.
+ */
+export function angleAt(turn, was, pointer, onPage) {
+  const off = (deg, by) => {
+    const [x, y] = onPage(turned(turn.start, turn, deg))
+    // Seen edge on, two angles lie on one place: the nearer to where it was. Found, its last degrees are the pointer's alone.
+    return Math.hypot(x - pointer[0], y - pointer[1]) + (by === 3 ? Math.abs(deg - was) / 100 : 0)
+  }
+  let best = was
+  for (const by of [3, 0.1]) {
+    const mid = best
+    const reach = by === 3 ? 120 : 3
+    for (let d = Math.max(0, mid - reach); d <= Math.min(360, mid + reach) + 1e-9; d += by) if (off(d, by) < off(best, by)) best = d
+  }
+  return best
+}
+
+// ---- where the handle stands
+
+/** The sketch's regions a feature takes: all of them where it names none and there are several. */
+export function regionsOf(sketch, want) {
+  const all = sketch.regions ?? []
+  if (want === undefined || want === 'all') return all
+  if (want === 'largest') return all.length ? [all.reduce((a, b) => (b.area > a.area ? b : a))] : []
+  const holding = ([u, v]) => all.filter((r) => u >= r.min[0] && u <= r.max[0] && v >= r.min[1] && v <= r.max[1]).sort((a, b) => a.area - b.area)[0]
+  return (Array.isArray(want) ? want : []).map((w) => (typeof w === 'string' ? all.find((r) => r.key === w) : holding(Array.isArray(w) ? w : w.at))).filter(Boolean)
+}
+
+/** The pieces round the regions, as lines in the part; every piece that is no construction line where the regions do not say. */
+function rimOf(sketch, regions) {
+  const { origin, basisU, basisV } = sketch.frame
+  const ids = new Set(regions.flatMap((r) => String(r.key).split('@')[0].split('.').map((x) => parseInt(x, 10))))
+  const pieces = (sketch.sketch?.entities ?? []).filter((e) => !e.construction && e.kind !== 'point')
+  const own = pieces.filter((e) => ids.has(e.id))
+  return (own.length ? own : pieces).map((e) => piecePoints(e, 32).map(([u, v]) => add(add(origin, basisU, u), basisV, v)))
+}
+const inPlane = ({ origin, basisU, basisV }, [u, v]) => add(add(origin, basisU, u), basisV, v)
+const middleOf = (lines) => {
+  const all = lines.flat()
+  return [0, 1, 2].map((k) => (Math.min(...all.map((p) => p[k])) + Math.max(...all.map((p) => p[k]))) / 2)
+}
+
+/**
+ * The number at a path; undefined for an empty field, null where it is a formula this window cannot work out: one typed here. given: the
+ * feature as it was opened, whose formulas the engine has worked out.
+ */
+function numberAt(value, path, given) {
+  const formula = value.exprs?.[path]
+  if (formula !== undefined) return given?.exprs?.[path] === formula ? (getIn(given, path) ?? null) : null
+  const v = getIn(value, path)
+  return v === undefined || v === '' ? undefined : typeof v === 'number' && Number.isFinite(v) ? v : null
+}
+
+function extrudeHandle({ value, given, sketch }) {
+  const { extent } = value
+  const sides = extent?.kind === 'symmetric'
+  if (!sketch?.frame || !(sides || extent?.kind === 'distance')) return null
+  const dir = unit(isPlace(value.direction) ? value.direction : sketch.frame.normal)
+  const from = sides ? 0 : numberAt(value, 'extent.from', given)
+  const path = sides ? 'extent.total' : 'extent.to'
+  const now = numberAt(value, path, given)
+  if (!dir || from === null || now === null) return null
+  const regions = regionsOf(sketch, value.regions)
+  const rim = rimOf(sketch, regions)
+  if (!rim.length) return null
+  const main = regions.reduce((a, b) => (a && a.area >= b.area ? a : b), null)
+  const at = main?.inside ? inPlane(sketch.frame, main.inside) : middleOf(rim)
+  const start = from ?? 0
+  const to = now ?? start
+  const half = sides ? 0.5 : 1
+  return { shape: 'arrow', what: 'distance', path, value: now, at, dir, along: to * half, base: sides ? 0 : start, scale: 1 / half, ...(sides ? { over: 0 } : {}), whole: to !== start, rim, moves: (sides ? [-to / 2, to / 2] : [start, to]).map((k) => (p) => add(p, dir, k)) }
+}
+
+function axisOf(axis, sketch, elements) {
+  if (axis?.kind === 'world') return { at: [0, 0, 0], dir: { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }[axis.axis] }
+  if (axis?.kind === 'sketchLine') {
+    const l = sketch.sketch?.entities?.find((e) => e.id === axis.entity && e.kind === 'line')
+    if (!l) return null
+    const [a, b] = [l.a, l.b].map((p) => inPlane(sketch.frame, p))
+    return { at: a, dir: unit(sub(b, a)) }
+  }
+  const e = axis?.kind === 'element' ? elements.find((x) => x.id === axis.id || (axis.name && x.name === axis.name)) : null
+  const dir = e?.fit?.dir ?? e?.fit?.axis ?? e?.fit?.normal
+  return isPlace(dir) && isPlace(e.fit.center) ? { at: e.fit.center, dir: unit(dir) } : null
+}
+
+function revolveHandle({ value, given, sketch, elements }) {
+  // A coil's angle is any number of turns, and climbs: typed.
+  if (!sketch?.frame || value.pitch || value.exprs?.pitch !== undefined) return null
+  const line = axisOf(value.axis, sketch, elements ?? [])
+  const now = numberAt(value, 'angleDeg', given)
+  if (!line?.dir || now === null || now > 360) return null
+  const rim = rimOf(sketch, regionsOf(sketch, value.regions))
+  // On the outermost place of the outline, so that the circle lies outside the part.
+  const foot = (p) => add(line.at, line.dir, dot(sub(p, line.at), line.dir))
+  const far = (p) => Math.hypot(...sub(p, foot(p)))
+  const start = rim.flat().reduce((a, b) => (a && far(a) >= far(b) ? a : b), null)
+  if (!start || far(start) < 1e-6) return null
+  const deg = now ?? 360
+  const turn = { centre: foot(start), axis: line.dir, start }
+  const n = Math.max(1, Math.ceil(deg / 10))
+  return { shape: 'turn', what: 'angle', path: 'angleDeg', value: now, deg, turn, over: 0, most: 360, whole: deg > 0, rim, moves: Array.from({ length: n + 1 }, (_, i) => (p) => turned(p, turn, (deg * i) / n)) }
+}
+
+/** edge: the place picked on it, { at, sides: [a, b] }, the ways square to the edge into its two faces (shell-stage.js edgeFrame). */
+function roundHandle({ value, given, edge }) {
+  const now = numberAt(value, 'radius', given)
+  if (!edge || !value.edges?.length || now === null) return null
+  const [a, b] = edge.sides
+  const half = Math.acos(Math.max(-1, Math.min(1, dot(a, b)))) / 2
+  // Faces that all but run on into each other, or lie on each other, have no round to read a radius off.
+  if (half < 0.05 || half > 1.5) return null
+  const r = now ?? 0
+  const back = r / Math.tan(half)
+  // The round itself where it was picked: from one face to the other about its middle.
+  const centre = add(edge.at, unit(add(a, b)), r / Math.sin(half))
+  const [p, q] = [a, b].map((d) => sub(add(edge.at, d, back), centre))
+  const open = Math.PI - 2 * half
+  const arc = Array.from({ length: 17 }, (_, i) => add(p.map((x) => (x * Math.sin(open * (1 - i / 16))) / Math.sin(open)), q, Math.sin((open * i) / 16) / Math.sin(open))).map((x) => add(centre, x))
+  return { shape: 'dot', what: 'radius', path: 'radius', value: now, at: edge.at, dir: a, along: back, base: 0, scale: Math.tan(half), over: 0, whole: r > 0, rim: r > 0 ? [arc] : [], moves: [(x) => x] }
+}
+
+const KINDS = { extrude: extrudeHandle, revolve: revolveHandle, fillet: roundHandle }
+/** Whether a kind has a handle at all, and whether it stands on its sketch. */
+export const hasHandle = (kind) => Object.hasOwn(KINDS, kind)
+/**
+ * The handle of a feature as its form holds it, or null where it has none now: { shape: 'arrow' | 'turn' | 'dot', what, path (the
+ * field's), value (undefined: none typed), over (more than this) and most, whole (there is something to build), rim and moves (the
+ * ghost) } and for an arrow or a dot { at, dir, along (where it stands on that line), base, scale (the number for a mm along) },
+ * for a turn { deg, turn }.
+ */
+export const handleOf = (kind, given) => KINDS[kind]?.(given) ?? null
+
+/** The number for a place along the handle's line, or for an angle: on its step and within what the field takes. */
+export function numberFor(h, reach, step) {
+  const v = onStep(h.shape === 'turn' ? reach : reach * h.scale, step)
+  return Math.min(h.most ?? Infinity, h.over !== undefined ? Math.max(step, v) : v)
+}
+
+/** The ghost: the outline carried through its moves, { triangles, lines } as flat lists of places. */
+export function ghostOf({ rim, moves }) {
+  const triangles = []
+  const lines = []
+  for (const run of rim) {
+    const at = moves.map((m) => run.map(m))
+    for (const side of new Set([at[0], at.at(-1)])) for (let i = 1; i < side.length; i++) lines.push(...side[i - 1], ...side[i])
+    for (let k = 1; k < at.length; k++) for (let i = 1; i < run.length; i++) triangles.push(...at[k - 1][i - 1], ...at[k - 1][i], ...at[k][i], ...at[k - 1][i - 1], ...at[k][i], ...at[k][i - 1])
+  }
+  return { triangles, lines }
+}

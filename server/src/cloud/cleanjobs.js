@@ -19,6 +19,7 @@ import { reportHtml, reportOf, writeReport } from './cleanreport.js'
 import { unsureWords } from './selfcheck.js'
 import { markerFilesIn } from './markerfile.js'
 import { MAX_INSIDE, MIN_OVERLAP } from './register.js'
+import { ListPictures } from '../listpicture.js'
 import { MAX_OWN_PRESETS, keptPresets, meshFor, presetFromState, presetNamed, rememberFor, stepsFor } from './cleanpresets.js'
 
 /** The mesh's settings and steps, as a run makes the mesh from them: a change to these makes it again. */
@@ -282,6 +283,11 @@ export async function runClean(spec, ctx) {
   } catch (err) {
     log(`The report was not written: ${err.message}`)
   }
+  // Its picture for the parts' list, there when the list asks for it (listpicture.js).
+  await apart('listPicture', { jobDir: dir }, { signal }).catch((err) => {
+    if (signal?.aborted) throw err
+    log(`No picture for the list: ${err.message}`)
+  })
   return { status: 'done', clean: { scans: state.scans.length, points: total, kept: state.current.count, steps: state.steps.filter((s) => s.enabled).length, file: path.basename(out), files: written, mesh } }
 }
 
@@ -291,6 +297,8 @@ export class CleanJobs {
   constructor(jobs) {
     this.jobs = jobs
     this.locks = new Map()
+    // The parts' pictures for the list, a cleanup's made again as its points change.
+    this.pictures = new ListPictures(apart)
     // The store asks before it runs a cleanup (jobs.js #cleanAtRest).
     jobs.cleanBusy = (id) => this.locks.has(id)
   }
@@ -346,7 +354,8 @@ export class CleanJobs {
       const appended = next.steps.length === n + 1 && JSON.stringify(next.steps.slice(0, n)) === JSON.stringify(state.steps) && poses(next) === poses(state) && resultIsFor(dir, state)
       const from = appended ? { current: state.current, step: next.steps[n] } : null
       const ply = path.join(dir, 'out', cleanedName(job.name))
-      if (stepsChanged || !resultIsFor(dir, next)) next.current = await apart('replay', { jobDir: dir, state: next, from, ply }, { log: (l) => this.jobs.log(id, l) })
+      const played = stepsChanged || !resultIsFor(dir, next)
+      if (played) next.current = await apart('replay', { jobDir: dir, state: next, from, ply }, { log: (l) => this.jobs.log(id, l) })
       // A mesh made from the cloud as it was is not of it now: said so, and made again when asked (not at every step).
       if (stepsChanged && next.mesh.current) next.mesh = { ...next.mesh, stale: true }
       writeState(dir, next)
@@ -354,8 +363,19 @@ export class CleanJobs {
       // The mesh's settings or steps changed, and a mesh wanted: the run that makes it, in the queue (the engine has
       // one page).
       start = next.mesh.wanted && meshAsAsked(next.mesh) !== meshAsAsked(state.mesh) && typeof this.jobs.start === 'function'
+      // Made beside the answer, which does not wait for it; where a run starts, it is the run's.
+      if (played && !start) this.#picture(id)
       return { ...viewOf(next), ready: true, queued: start }
     }).then((v) => (start ? this.#started(id, v) : v))
+  }
+
+  /** The picture for the list made of the points as they are now, and the page told. */
+  #picture(id) {
+    this.pictures
+      .file(this.#dir(id))
+      .then(() => this.jobs.pictured?.(id))
+      // None made: the one before stays, and it is tried again when next asked for.
+      .catch(() => {})
   }
 
   /** The cleanup's run queued after a change was kept, its lock let go; the view says whether it went in. */

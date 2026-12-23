@@ -1732,6 +1732,16 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       })
       return fs.createReadStream(f).pipe(res)
     }
+    // The part's picture for the list (listpicture.js), made at the first look where there is none; ?t= is the page's, to
+    // ask anew once it changed.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/picture$/)
+    if (mm && m === 'GET') {
+      const f = jobs.get(mm[1]) ? await cleaning.pictures.file(jobs.dirOf(mm[1])).catch(() => null) : null
+      if (!f) return send(res, 404, { error: 'No picture of this part.' })
+      const png = fs.readFileSync(f)
+      res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': png.length, 'Cache-Control': url.searchParams.has('t') ? 'private, max-age=86400' : 'no-store', ...outFileHeaders(f) })
+      return res.end(png)
+    }
     // A picture the model saw during its run (agent.js view-<time>-<n>.<ext>), shown in its line of the activity log (AUDIT U13).
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/seen\/(view-[\w-]+\.(png|jpe?g|webp|gif))$/)
     if (mm && m === 'GET') {

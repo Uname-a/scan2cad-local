@@ -217,6 +217,15 @@ no STEP; `404` when none had one.
 What was sent to the AI model, in order and with sizes (`transcript.js`).
 `?download` answers the record itself, `agent/transcript.jsonl`, as NDJSON.
 
+### `GET /api/jobs/{id}/picture`
+
+The part's picture for the parts' list: a PNG of the part alone, seen from an
+angle, cut to its edges, its background clear, 400 pixels a side at most. A
+finished part's is cut from the sheet of views its run saved, a cleanup's drawn
+from its points. Made when first asked for and after each change to a cleanup,
+then kept. `404` for a part with nothing to show yet. The summary's `pictured`
+says when a cleanup's was last made again; with `?t=` the answer may be cached.
+
 ### `GET /api/jobs/{id}/seen/{picture}`
 
 A picture the model saw during its run, named as the transcript names it

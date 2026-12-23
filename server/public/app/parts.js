@@ -30,11 +30,16 @@ function madeWith(j) {
 }
 /** Stages past the modelling step's start: a part for the person's own agent no longer waits for it there. */
 export const AGENT_PAST = new Set(['edit', 'instruction', 'revert', 'review', 'export', 'verify', 'report'])
-/** A job's part as a picture: its sheet of views (the iso one shown alone, style.css .thumb). */
+/** Pictures asked for and not there (a part whose view showed nothing): not asked for again. */
+const noPicture = new Set()
+/** A job's part as a picture, the part alone (server listpicture.js): a CAD part's by its sheet of views, a cleanup's by its points. */
 export const thumbOf = (j) => {
-  const png = (j.outputs ?? []).find((f) => /_model\.png$/i.test(f))
-  return png ? `/api/jobs/${j.id}/out/${encodeURIComponent(png)}?t=${encodeURIComponent(j.finished ?? '')}` : null
+  if (!j.result?.clean && !(j.outputs ?? []).some((f) => /_model\.png$/i.test(f))) return null
+  const url = `/api/jobs/${j.id}/picture?t=${encodeURIComponent([j.finished, j.pictured].filter(Boolean).join('_'))}`
+  return noPicture.has(url) ? null : url
 }
+/** The list as a grid of pictures, kept in Settings. */
+const asPictures = () => state.settings?.ui?.list === 'pictures'
 export function listed() {
   const list = state.jobs.filter((j) => foundBy(j, listView.q) && (!listView.filter || badgeOf(j).cls === listView.filter))
   if (listView.sort === 'name') list.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }))
@@ -57,6 +62,9 @@ export function renderJobs() {
   $('#j-select').hidden = !state.jobs.length || Boolean(chosen)
   renderQueue()
   ul.classList.toggle('picking', Boolean(chosen))
+  ul.classList.toggle('grid', asPictures())
+  $('#j-pictures').hidden = !state.jobs.length
+  $('#j-pictures').setAttribute('aria-pressed', String(asPictures()))
   const list = listed()
   // The part shown is always among those drawn, however far down the keys took it.
   const down = list.findIndex((j) => j.id === selected)
@@ -87,7 +95,7 @@ export function renderJobs() {
     const meta = [sub, dateText(j.finished ?? j.created, { day: 'numeric', month: 'short' }), madeWith(j)].filter(Boolean).join(' · ')
     const thumb = thumbOf(j)
     const picked = chosen?.has(j.id)
-    li.innerHTML = `${chosen ? `<input type="checkbox" class="pick" ${picked ? 'checked' : ''} aria-label="${esc(j.name)}">` : ''}<button type="button" data-cls="${b.cls}" class="job${j.id === selected && !chosen ? ' sel' : ''}${picked ? ' picked' : ''}${thumb ? ' thumbed' : ''}" title="${esc(j.name)}" ${j.id === selected ? 'aria-current="true"' : ''}>${thumb ? `<span class="thumb" style="background-image: url(&quot;${esc(thumb)}&quot;)"></span>` : `<span class="ini" aria-hidden="true">${esc(j.name.slice(0, 2))}</span>`}<span class="jn">${esc(j.name)}</span>
+    li.innerHTML = `${chosen ? `<input type="checkbox" class="pick" ${picked ? 'checked' : ''} aria-label="${esc(j.name)}">` : ''}<button type="button" data-cls="${b.cls}" class="job${j.id === selected && !chosen ? ' sel' : ''}${picked ? ' picked' : ''}${thumb ? ' thumbed' : ''}" title="${esc(j.name)}" ${j.id === selected ? 'aria-current="true"' : ''}>${thumb ? `<img class="thumb" src="${esc(thumb)}" alt="" loading="lazy" draggable="false">` : `<span class="ini" aria-hidden="true">${esc(j.name.slice(0, 2))}</span>`}<span class="jn">${esc(j.name)}</span>
       <span class="jmeta"><span class="badge ${b.cls}">${esc(b.text)}</span><span class="js">${esc(meta)}</span></span>
       ${j.status === 'running' || j.status === 'queued' || up ? `<span class="jbar"><i style="width:${up ? Math.floor((100 * up.loaded) / Math.max(1, up.total)) : j.progress || 2}%"></i></span>` : ''}</button>`
     const toggle = () => {
@@ -95,6 +103,10 @@ export function renderJobs() {
       else chosen.add(j.id)
       renderJobs()
     }
+    li.querySelector('.thumb')?.addEventListener('error', () => {
+      noPicture.add(thumb)
+      renderJobs()
+    })
     li.querySelector('.job').onclick = () => (chosen ? toggle() : select(j.id))
     if (chosen) li.querySelector('.pick').onchange = toggle
     ul.appendChild(li)
@@ -136,6 +148,12 @@ $('#j-filter').onchange = (e) => {
 $('#j-sort').onchange = (e) => {
   listView.sort = e.target.value
   renderJobs()
+}
+$('#j-pictures').onclick = async () => {
+  const list = asPictures() ? 'rows' : 'pictures'
+  state.settings.ui = { ...state.settings.ui, list }
+  renderJobs()
+  await api('/api/settings', { method: 'POST', body: JSON.stringify({ ui: { list } }) }).catch(fail)
 }
 $('#j-select').onclick = () => {
   chosen = new Set()

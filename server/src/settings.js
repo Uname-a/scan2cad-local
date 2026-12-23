@@ -29,6 +29,8 @@ export function clampSteps(v) {
 
 /** The window's levels of detail (public/app/level.js): simple, or engineer with every tool. */
 export const UI_LEVELS = ['simple', 'engineer']
+/** The parts' list: a row a part, or a grid of their pictures (STUDIO.md W56). */
+export const UI_LISTS = ['rows', 'pictures']
 
 export const DEFAULTS = {
   /** The model that drives the reverse engineering. */
@@ -129,7 +131,7 @@ export const DEFAULTS = {
    *  The level of detail the window shows: simple (the default: the part, its files, asking for a change) or engineer (every tool).
    *  The sketch editor (public/sketchscan.js): what it shows under the sketch, the scan's cut or the scan itself; of the
    *  scan, what lies within so many millimetres of the sheet (0: all of it), and how strongly, in percent. */
-  ui: { language: 'auto', mouseStyle: DEFAULT_STYLE, flatView: false, level: 'simple', onClose: 'ask', sketchShow: 'cut', sketchWithin: 0, sketchStrength: 60 },
+  ui: { language: 'auto', mouseStyle: DEFAULT_STYLE, flatView: false, level: 'simple', list: 'rows', onClose: 'ask', sketchShow: 'cut', sketchWithin: 0, sketchStrength: 60 },
   /** What the AI model reads (AUDIT F9): hideNames, the part's and its files' names kept out of what is sent — the part
    *  called "part", its scans "part.stl" and the like (agent.js nameHider). A job can say otherwise. */
   privacy: { hideNames: false },
@@ -562,6 +564,7 @@ export class Settings {
     this.data.ui.mouseStyle = styleName(this.data.ui.mouseStyle)
     this.data.ui.flatView = this.data.ui.flatView === true
     if (!UI_LEVELS.includes(this.data.ui.level)) this.data.ui.level = 'simple'
+    if (!UI_LISTS.includes(this.data.ui.list)) this.data.ui.list = 'rows'
     this.save()
     // keyDropped: this save changed a keyed provider's address without a key for it, so the key was dropped.
     return { ...this.publicView(), keyDropped: this.keyDropped }
@@ -589,7 +592,7 @@ export class Settings {
       printers: d.printers,
       report: d.report,
       setup: d.setup,
-      ui: { language: d.ui.language, level: d.ui.level },
+      ui: { language: d.ui.language, level: d.ui.level, list: d.ui.list },
     }
     this.data = checkValues(deepMerge(DEFAULTS, structuredClone(kept)))
     this.save()

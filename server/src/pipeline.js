@@ -1841,7 +1841,7 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
   // plain whether the whole part was modelled, not one side of it; then the
   // model on the scan. A replacement piece is pictured alone, then on the scan where it goes.
   await show(pc?.whole, false)
-  const model = await tryCall('view_render', { views: ['iso', 'iso-rear-left', 'front', 'rear', 'top', 'bottom'], width: 1800, height: 1200, show: { scan: false, elements: false, sections: false } })
+  const model = await tryCall('view_render', { views: ['iso', 'iso-rear-left', 'front', 'rear', 'top', 'bottom'], width: 1800, height: 1200, show: { scan: false, elements: false, sections: false, planes: false } })
   model?.images?.forEach((img) => fs.writeFileSync(path.join(outDir, `${base}_model.png`), Buffer.from(img.data, 'base64')))
   // The scan's points in the pose the model was built in, for the results page's 3D view.
   if (!fs.existsSync(path.join(dir, 'scan-points.ply')) && (await tryCall('export_cloud', { format: 'ply', path: path.join(dir, 'scan-points.ply') }, { quiet: true })) && !result.marked) noteScanPoints(dir, { frame: result.frame, scan: result.scanPrint })

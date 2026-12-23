@@ -24,6 +24,7 @@ import { textureOfJob } from './texture.js'
 import { framesTextureOfJob } from '../capture/frametexture.js'
 import { selfCheck } from './selfcheck.js'
 import { cardWords, openCard } from './card.js'
+import { makePicture } from '../listpicture.js'
 
 const buffersOf = (o) => Object.values(o).filter((v) => ArrayBuffer.isView(v)).map((v) => v.buffer)
 
@@ -85,6 +86,7 @@ const TASKS = {
   alignShape: ({ jobDir, state, move, onto }) => ({ result: alignShape(jobDir, state, { move, onto }) }),
   aiPrepare: ({ jobDir, closeups }) => ({ result: prepareForAi(jobDir, { closeups }) }),
   aiRender: ({ jobDir, focus }) => ({ result: renderForAi(jobDir, focus) }),
+  listPicture: ({ jobDir }) => ({ result: makePicture(jobDir) }),
   aiLook: ({ jobDir, state }) => ({ result: lookItems(jobDir, state) }),
   gaps: ({ jobDir, state, first, box }) => {
     const r = scanGaps(jobDir, state, { first, box })

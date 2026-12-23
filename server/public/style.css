@@ -292,8 +292,23 @@ body[data-level="simple"] .jobs-tools input { flex: 1.3 1 0; min-width: 0; }
 .jobs .job.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .jobs .job.thumbed { grid-template-columns: 44px 1fr; }
 .jobs .job.thumbed .js, .jobs .job.thumbed .jbar, .jobs .job.thumbed .jmeta { grid-column: 2; }
-/* The part's picture: its sheet of six views is three across and two down, the iso view first — that one alone. */
-.jobs .thumb { grid-row: 1 / span 3; align-self: start; width: 44px; height: 44px; border-radius: 6px; background: var(--bg) 0 0 / 300% 200% no-repeat; border: 1px solid var(--line); }
+/* The part's picture, cut to the part: on the same pale ground by day and by night, for a dark part to show on. */
+.jobs .thumb { grid-row: 1 / span 3; align-self: start; width: 44px; height: 44px; padding: 2px; border-radius: 6px; background: #dddcd6; border: 1px solid var(--line); object-fit: contain; }
+/* The list as a grid of pictures (Settings ui.list): the picture, the name and how it went; the rest by its row. */
+.list-head { gap: var(--s2); }
+.list-head .list-h { margin-right: auto; }
+#j-pictures { padding: 5px 6px; align-self: center; line-height: 0; }
+#j-pictures svg { width: 14px; height: 14px; }
+#j-pictures[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); color: var(--link); }
+.jobs.grid { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
+.jobs.grid .job, .jobs.grid .job.thumbed { height: 100%; grid-template-columns: 1fr; align-content: start; padding: 6px; gap: 4px; }
+.jobs.grid .job > *, .jobs.grid .job.thumbed > * { grid-column: 1; }
+.jobs.grid .thumb, .jobs.grid .ini { grid-row: auto; display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; border-radius: 6px; }
+.jobs.grid .ini { display: grid; place-items: center; background: var(--bg); font-size: var(--fs-l); font-weight: 600; color: var(--dim); }
+.jobs.grid .jn { font-size: var(--fs-s); -webkit-line-clamp: 2; }
+.jobs.grid .js { display: none; }
+.jobs.grid .pick { top: 10px; left: 10px; transform: none; }
+.jobs.grid.picking .job { padding-left: 6px; }
 .jobs li { position: relative; }
 .jobs .pick { position: absolute; left: 6px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; margin: 0; z-index: 1; }
 .jobs.picking .job { padding-left: 32px; }
@@ -536,7 +551,7 @@ body.live-on:not(.faces-on) .vtools [data-tool]:not([data-tool="faces"], [data-t
 .v-lost p { margin: 0; }
 .v-lost button { justify-self: center; }
 .v-loading { position: absolute; inset: 1px; display: grid; place-content: center; justify-items: center; gap: var(--s2); border-radius: var(--radius-s); background: var(--panel); color: var(--dim); font-size: var(--fs-s); pointer-events: none; }
-.v-loading .v-load-shot { width: min(240px, 40vw); aspect-ratio: 1; background: transparent 0 0 / 300% 200% no-repeat; border-radius: var(--radius-s); opacity: .85; }
+.v-loading .v-load-shot { width: min(240px, 40vw); aspect-ratio: 1; background: transparent center / contain no-repeat; border-radius: var(--radius-s); opacity: .85; }
 .v-loading .v-load-shot:not([style]) { display: none; }
 .v-loading p { margin: 0; }
 /* The click marker's colour (viewer.js), the view's own ink: against a background set apart from the app's theme the
@@ -658,6 +673,8 @@ body.bench .log { max-height: none; }
   body[data-level="engineer"].side-folded .jobs .job { grid-template-columns: 1fr; justify-items: center; padding: 4px; }
   body[data-level="engineer"].side-folded .jobs .job > :not(.thumb, .ini, .jbar) { display: none; }
   body[data-level="engineer"].side-folded .jobs .thumb { grid-row: auto; }
+  body[data-level="engineer"].side-folded .jobs.grid { grid-template-columns: 1fr; }
+  body[data-level="engineer"].side-folded .jobs.grid :is(.thumb, .ini) { width: 44px; height: 44px; font-size: inherit; }
   body[data-level="engineer"].side-folded .jobs .ini { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 6px; background: var(--bg); font-weight: 600; color: var(--dim); }
   /* How it went, by the edge's colour: the word is in the list unfolded, and at the part's head. */
   body[data-level="engineer"].side-folded .jobs .job { border-bottom-width: 3px; }

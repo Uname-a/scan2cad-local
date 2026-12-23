@@ -19,6 +19,7 @@ const path = require('node:path')
 const fs = require('node:fs')
 const { pathToFileURL } = require('node:url')
 const { EngineWindow } = require('./engine-window.cjs')
+const { CardWindow } = require('./card-window.cjs')
 const { commandFor, madePart, readOnFinish, runFor, writeOnFinish } = require('./finishcmd.cjs')
 const { linkAction, fromService, isJobId, studioUrl, isPrintFile, isStepFile, isOutFile } = require('./origin.cjs')
 const { activeJobs, closeAction, closeChoice, quitWhenIdle, PowerHold, CrashGuard, crashed, devToolsAllowed, launchToken, noticeOf, taskbarProgress, sameProgress } = require('./runstate.cjs')
@@ -1211,6 +1212,8 @@ app.whenReady().then(async () => {
     const vault = systemVault()
     svc = await startService({
       pageHost: engineWin,
+      // The cleanups' searches on the graphics card (GPU.md GP15), in a window never shown.
+      cardPage: new CardWindow(),
       log,
       openInbox: !setupMode,
       apiToken,

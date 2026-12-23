@@ -225,7 +225,7 @@ export async function runClean(spec, ctx) {
     if (state.scans.length === 1 || aligned) {
       stage('tidy', 55)
       writeState(dir, state)
-      const check = await apart('check', { jobDir: dir }, { signal })
+      const check = await apart('check', { jobDir: dir }, { log, signal })
       const holeMm = Number(settingsOf(ctx).pipeline?.fillHolesUnderMm) || 8
       let next = withPreset(state, check, p, holeMm)
       next.current = await apart('replay', { jobDir: dir, state: next, ply: out }, { log, signal })

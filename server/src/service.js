@@ -79,6 +79,9 @@ import { whatsNew } from './whatsnew.js'
 import { Slicing, sliceId } from './slicing.js'
 import { KINDS as PRINTER_KINDS, printDir, printName, sendToPrinter, testPrinter } from './printers.js'
 import { CleanJobs, packPoints } from './cloud/cleanjobs.js'
+import { CardHost } from './cloud/cardhost.js'
+import { useCardHost } from './cloud/work.js'
+import { BrowserHost, graphicsChoice } from './browser.js'
 import { presetNamed as cleanPresetNamed } from './cloud/cleanpresets.js'
 
 const RUNTIME_PROVIDER = Object.fromEntries(Object.entries(PROVIDER_RUNTIME).map(([p, r]) => [r, p]))
@@ -355,14 +358,25 @@ function cookie(req, name) {
   return null
 }
 
+/** The graphics card's page (cloud/cardhost.js) for the service run alone: a headless browser of its own, never shown, in a profile of its own beside the engine's. */
+function cardBrowser(settings) {
+  const hidden = { get: () => ({ engine: { ...settings.get().engine, showWindow: false } }) }
+  let host = null
+  return {
+    open: (url) => (host ??= new BrowserHost({ settings: hidden, profile: path.join(CONFIG_DIR, 'card-profile') })).open(url),
+    close: () => host?.stop(),
+  }
+}
+
 /**
  * startService({ apiToken, vault, onQuit }): apiToken guards /api (none: open,
  * as in the tests); vault keeps API keys encrypted at rest (see Settings);
  * onQuit, given by the desktop app, lets the command line close an app it
  * started hidden (POST /api/app/quit). pageName: a host name of this launch's own under .localhost the page is
- * opened on, the service run alone (main.js); its address is pageUrl.
+ * opened on, the service run alone (main.js); its address is pageUrl. cardPage: { open(url), close() }, the desktop
+ * app's window for the graphics card's page (card-window.cjs); without one, a browser of the service's own.
  */
-export async function startService({ pageHost = null, pageName = null, port = PORT, log = (m) => console.log(m), openInbox = true, apiToken = null, vault = null, onQuit = null, maxUpload = MAX_UPLOAD, slicers = null, slicing: givenSlicing = null, engineKeys = null, enginesDir = ENGINES_DIR } = {}) {
+export async function startService({ pageHost = null, pageName = null, cardPage = null, port = PORT, log = (m) => console.log(m), openInbox = true, apiToken = null, vault = null, onQuit = null, maxUpload = MAX_UPLOAD, slicers = null, slicing: givenSlicing = null, engineKeys = null, enginesDir = ENGINES_DIR } = {}) {
   if (pageName && !/^[a-z0-9-]+\.localhost$/i.test(pageName)) throw new Error(`Not a name under .localhost: ${pageName}`)
   const settings = new Settings(undefined, { vault })
   const syslog = (m) => log(`[${new Date().toLocaleTimeString()}] ${m}`)
@@ -370,6 +384,9 @@ export async function startService({ pageHost = null, pageName = null, port = PO
   const jobs = new JobStore({ dir: JOBS_DIR, engine, settings, log: syslog })
   // "Clean the scan" jobs' lists of steps (cloud/cleanjobs.js, CLEANUP.md K1).
   const cleaning = new CleanJobs(jobs)
+  // The graphics card for their neighbour searches (GPU.md GP15), unless Settings › Engine › Engine graphics is on Software.
+  const card = new CardHost({ ...(cardPage ? { open: (url) => cardPage.open(url), close: () => cardPage.close() } : cardBrowser(settings)), wanted: () => graphicsChoice(settings.get()) !== 'software', log: syslog })
+  useCardHost(card)
   const inbox = new Inbox({ jobs, folder: settings.get().inbox.folder || defaultInbox(), log: syslog, presets: () => settings.get().presets, cleaning: () => settings.get().cleaning, stateFile: path.join(CONFIG_DIR, 'inbox-taken.json') })
   // An inbox folder that cannot be made (a drive gone, no rights) is said, and the app starts without it (AUDIT A18).
   const startInbox = () => {
@@ -2073,6 +2090,7 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       inbox.stop()
       watched.stop()
       bridge.stop()
+      await card.stop().catch(() => {})
       for (const c of clients) c.end()
       await new Promise((r) => server.close(r))
       await engine.stop()

@@ -564,6 +564,16 @@ when the page has lost its graphics twice. The line that says what the
 engine draws with, and how many times it lost its graphics, is under the
 setting and in the diagnostics bundle.
 
+"Clean the scan" has its own searches done on the card too (GPU.md, GP15):
+each point's nearest neighbours, for clouds of 100,000 points and more. They
+run on a page of the service's own, never shown and closed after a minute
+without work: a hidden window of the desktop app, or a second headless browser
+when the service runs on its own. The card only says which points are near; the
+distances and everything after are worked out on the processor, so a cleanup
+gives the same cloud to the last bit with a card or without. Where there is no
+card, on Software, or when the card fails or answers wrongly, the processor
+does the search, and the job's log says which did.
+
 Security problems: see [SECURITY.md](SECURITY.md).
 
 ## Build the installers

@@ -9,6 +9,8 @@
 // And what the cleanup's operations share: the cloud's spacing, its normals
 // where it has none, a plane fitted to a point's neighbours.
 
+import { eachKnn } from './card.js'
+
 const EMPTY = -1
 
 export class Grid {
@@ -215,7 +217,7 @@ export function eigen3(c) {
 /**
  * Each point's local fit over its k nearest: { normals (unit, sign as it falls), variation (λ₀ / (λ₀+λ₁+λ₂): 0 on a
  * plane, up to ⅓ in a cloud of noise), scatter (√λ₀, mm), meanDist (mean distance to the k) }. grid: a Grid over the
- * cloud, its cell about twice the spacing.
+ * cloud, its cell about twice the spacing. The neighbours on the graphics card where there is one (card.js).
  */
 export function localFits(cloud, grid, k = 12) {
   const n = cloud.count
@@ -224,11 +226,8 @@ export function localFits(cloud, grid, k = 12) {
   const variation = new Float32Array(n)
   const scatter = new Float32Array(n)
   const meanDist = new Float32Array(n)
-  const idx = new Int32Array(k)
-  const d2 = new Float64Array(k)
   const cov = [0, 0, 0, 0, 0, 0]
-  for (let i = 0; i < n; i++) {
-    const m = grid.knn(i, k, idx, d2)
+  eachKnn(grid, k, 3, (i, m, idx, d2) => {
     let sx = P[3 * i]
     let sy = P[3 * i + 1]
     let sz = P[3 * i + 2]
@@ -245,7 +244,7 @@ export function localFits(cloud, grid, k = 12) {
       normals[3 * i + 2] = 1
       variation[i] = 1 / 3
       scatter[i] = Infinity
-      continue
+      return
     }
     const c = m + 1
     const mx = sx / c
@@ -270,7 +269,7 @@ export function localFits(cloud, grid, k = 12) {
     variation[i] = total > 0 ? Math.max(0, e.values[0]) / total : 0
     scatter[i] = Math.sqrt(Math.max(0, e.values[0]))
     normals.set(e.vectors[0], 3 * i)
-  }
+  })
   return { normals, variation, scatter, meanDist }
 }
 

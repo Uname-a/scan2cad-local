@@ -24,6 +24,9 @@ class FakeSession {
 const sessions = new Map()
 const windows = []
 class FakeWindow {
+  static getAllWindows() {
+    return windows.filter((w) => !w.gone)
+  }
   constructor(opts) {
     this.opts = opts
     windows.push(this)
@@ -31,13 +34,15 @@ class FakeWindow {
   }
   on() {}
   isDestroyed() {
-    return false
+    return Boolean(this.gone)
   }
   async loadURL(url) {
     this.url = url
   }
   showInactive() {}
-  destroy() {}
+  destroy() {
+    this.gone = true
+  }
 }
 const electron = {
   BrowserWindow: FakeWindow,
@@ -55,6 +60,7 @@ Module._load = function (request, ...rest) {
   return request === 'electron' ? electron : load.call(this, request, ...rest)
 }
 const { EngineWindow } = createRequire(import.meta.url)('../../desktop/engine-window.cjs')
+const { CardWindow } = createRequire(import.meta.url)('../../desktop/card-window.cjs')
 Module._load = load
 
 test("the engine's page has a session of its own, kept on disk, with the app's permissions; its cache cleared there", async () => {
@@ -71,4 +77,30 @@ test("the engine's page has a session of its own, kept on disk, with the app's p
   assert.equal(s.check(null, 'notifications'), false)
   await w.clearCache()
   assert.deepEqual([s.cleared, electron.session.defaultSession.cleared], [1, 0])
+})
+
+test("the graphics card's page (GPU.md GP15): never shown, in a session of its own with no permissions; as the app's last window emptied, not destroyed", async () => {
+  const before = windows.length
+  const w = new CardWindow()
+  await w.open('http://127.0.0.1:5000/token/')
+  const win = windows[before]
+  assert.equal(win.opts.show, false)
+  assert.equal(win.opts.webPreferences.backgroundThrottling, false)
+  const s = win.opts.webPreferences.session
+  assert.ok(!['default', 'persist:engine'].includes(s.partition))
+  assert.equal(await new Promise((resolve) => s.request(null, 'clipboard-sanitized-write', resolve)), false)
+  // Another window is there (the engine's, of the test above): it goes.
+  await w.close()
+  assert.equal(win.gone, true)
+  await w.open('http://127.0.0.1:5001/token/')
+  const next = windows.at(-1)
+  assert.notEqual(next, win)
+  for (const other of windows) if (other !== next) other.gone = true
+  await w.close()
+  assert.equal(next.gone, undefined)
+  assert.equal(next.url, 'about:blank')
+  // And the same window again for the next search.
+  await w.open('http://127.0.0.1:5002/token/')
+  assert.equal(windows.at(-1), next)
+  assert.equal(next.url, 'http://127.0.0.1:5002/token/')
 })

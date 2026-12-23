@@ -113,6 +113,27 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   one body show what their kept sample of faces tells, and the others say it
   is not known until they are updated or run again.
 
+- **Banana Scan moved to e9fc3e7 (its 0.15.11): right readings on long thin
+  faces, and a faster deviation map.** On a scan of 100,000 vertices or more,
+  the search on the graphics card could take the wrong face where a part has
+  long thin ones: on a bracket of bent sheet 135 of 144,293 readings were off,
+  by up to 0.0097 mm. Each is now the processor's to 1.3e-6 mm. The map on the
+  reference makes its second search on the card too: a plate's in 1.2 s for
+  25.2 s. If that search has to run on the processor the log says why. With it
+  come ScanRuler 0.15.1 to 0.15.11 (faster fits of circles, cylinders, cones
+  and tori) and version 5.28 of the CAD kernel. The three bench parts give the
+  same results, STEP and STL as on the engine before. The AI model may use the
+  two new mesh tools, `mesh_find_bores` and `mesh_resize_bore`.
+
+- **Cleaning a scan is faster on a computer with a graphics card.** The
+  searches for each point's nearest neighbours, under the stray points, the
+  doubled layers, the smoothing, the normals and the marker dots, run on the
+  card for clouds of 100,000 points and more. The cleaned cloud is the same to
+  the last bit as without a card. Made for any maker's card, tried on NVIDIA
+  so far. Where there is none, or it fails, the processor does them as before,
+  and the job's log says which did. Settings › Engine › Engine graphics on Software keeps cleanups
+  off the card too.
+
 - **Engineer is a workbench.** The 3D view stands beside one panel with the
   open tool's options and the part's tabs (Features, Checks, Ask, Report,
   Activity), so the view is some 620 px tall in a 1366 × 820 window where it

@@ -23,6 +23,7 @@ import { remeshStl } from './remesh.js'
 import { textureOfJob } from './texture.js'
 import { framesTextureOfJob } from '../capture/frametexture.js'
 import { selfCheck } from './selfcheck.js'
+import { cardWords, openCard } from './card.js'
 
 const buffersOf = (o) => Object.values(o).filter((v) => ArrayBuffer.isView(v)).map((v) => v.buffer)
 
@@ -91,16 +92,24 @@ const TASKS = {
   },
 }
 
+/** The graphics card's page (cardhost.js), where the service has one: a task's worker asks it for its searches. */
+let cardHost = null
+export const useCardHost = (host) => {
+  cardHost = host
+}
+
 /** One task in a worker of its own; its log lines passed on as they come. Cancelling stops the worker. */
 export function apart(task, args, { log = () => {}, signal } = {}) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(Object.assign(new Error('Cancelled'), { code: 'cancelled' }))
-    const w = new Worker(new URL(import.meta.url), { workerData: { cleanTask: task, args } })
+    const host = cardHost?.wanted() ? cardHost : null
+    const w = new Worker(new URL(import.meta.url), { workerData: { cleanTask: task, args, card: Boolean(host) } })
     let settled = false
     const settle = (fn, v) => {
       if (settled) return
       settled = true
       signal?.removeEventListener('abort', onAbort)
+      host?.drop(w)
       fn(v)
     }
     const onAbort = () => {
@@ -109,7 +118,8 @@ export function apart(task, args, { log = () => {}, signal } = {}) {
     }
     signal?.addEventListener('abort', onAbort, { once: true })
     w.on('message', (m) => {
-      if (m.log !== undefined) log(m.log)
+      if (m.card) host?.handle(w, m.card)
+      else if (m.log !== undefined) log(m.log)
       else if (m.error !== undefined) settle(reject, Object.assign(new Error(m.error), m.code ? { code: m.code } : {}))
       else settle(resolve, m.result)
     })
@@ -119,9 +129,15 @@ export function apart(task, args, { log = () => {}, signal } = {}) {
 }
 
 if (!isMainThread && workerData?.cleanTask) {
+  if (workerData.card) openCard((card) => parentPort.postMessage({ card }))
+  const log = (line) => parentPort.postMessage({ log: line })
   // A task answers at once, or (reading a project's frames, K63) when its promise settles.
   Promise.resolve()
-    .then(() => TASKS[workerData.cleanTask](workerData.args, (line) => parentPort.postMessage({ log: line })))
-    .then(({ result, transfer }) => parentPort.postMessage({ result }, [...new Set(transfer ?? [])]))
+    .then(() => TASKS[workerData.cleanTask](workerData.args, log))
+    .then(({ result, transfer }) => {
+      const words = cardWords()
+      if (words) log(words)
+      parentPort.postMessage({ result }, [...new Set(transfer ?? [])])
+    })
     .catch((err) => parentPort.postMessage({ error: err.message, code: err.code }))
 }

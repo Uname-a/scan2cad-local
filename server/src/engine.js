@@ -181,7 +181,10 @@ export function mapSearchWords(s, of = 'scan') {
     reference: 'Deviation map on the reference: nearest scan faces searched',
     fit: 'Alignment: nearest faces for its samples searched',
   }[of]
-  if (s.on === 'card') return `${head} on the graphics card${s.adapter ? ` (${s.adapter})` : ''}${secs}`
+  // The reference's readings whose nearest face looks another way are searched for again, on the card too: where that was
+  // the processor's, the engine says why.
+  const again = typeof s.facing === 'string' && s.facing ? `; those facing a reading's way on the processor, as ${s.facing}` : ''
+  if (s.on === 'card') return `${head} on the graphics card${s.adapter ? ` (${s.adapter})` : ''}${again}${secs}`
   return `${head} on the processor${s.why ? `, as ${s.why}` : ''}${secs}`
 }
 

@@ -5,13 +5,26 @@ Written 13 December 2026. What in the app can run on the graphics card to
 make a run faster, in the order worth doing. Ids `GP1` to `GP25`; `GP26`
 and `GP27` (phase 4, the window's own views) were added on 23 December.
 
-**Where it stands.** GP1 to GP5 are done (13 and 14 December): a run's
-result has its clock, three parts are timed, the service's own browser
-for the engine draws on the card and says so, moves to software once its
-page has lost its graphics twice, and a setting chooses. Next: GP6's
-readings compared to 1e-5 mm, then the other makers' cards (GP7) on the
-Steam Deck and the Iris Xe laptop. The test scans (`testdata/`) are on the
-computer with the RTX 5070 Ti: the bench runs there.
+**Where it stands** (23 December). Phase 1 is done on NVIDIA: the engine
+draws and searches on the card, says so, and moves to software by itself;
+every reading of the three bench parts agrees with the processor's to
+2e-6 mm (GP6), once a fault in the engine's search on long thin faces was
+mended. A cleanup's neighbour searches run on the card too (GP15), and so
+does the deviation map's facing search (GP10): the plate's map on the
+reference in 1.2 s for 25.2, its whole run in 34 to 40 s for 62.
+
+`engine.json` pins Banana Scan `e9fc3e7` (23 December, its 0.15.11), which
+holds that mend (`5ab8a13`) and the facing search (`564e431`; its pull
+requests 88 and 89). Benched first, on `ff3cf8c` and
+again on this one, which adds a version number, against the engine before
+(`f0d6735` with the mend and the facing search) and against software: the
+three parts' results, STEP data and STL files are the same, every reading
+within 1.3e-6 mm of software's, and the Revo cleanup job's mesh has the same
+figures (that job on `ff3cf8c` alone). **Not in an installed app before the next release.**
+
+Next, on this computer: scans placed on one another (GP16). On others: AMD
+and Intel (GP7) on the Steam Deck and the Iris Xe laptop. The test scans
+(`testdata/`) are on the computer with the RTX 5070 Ti: the bench runs there.
 
 **What the numbers say** (GP2, GP3). Two things were not as this plan first
 said:
@@ -251,7 +264,8 @@ Small, in the app only, and it turns on what the engine already has.
   are under the setting, in `/api/state`'s `engine.graphics`, and in the
   diagnostics bundle (`versions.json` `engine.graphics`). Graphics card
   does not force a driver Chromium refuses (GP24).
-- [ ] **GP6 · P1 · The same results both ways, on each maker's card.** The
+- [ ] **GP6 · P1 · The same results both ways, on each maker's card.** *Done
+  on NVIDIA, 23 December; the other makers with GP7.* The
   bench parts run on Software and on the card: deviation readings within
   1e-5 mm, the same sizes, fit and angle check. Pictures differ at edges
   only. Each maker's driver compiles the shader its own way, so a near tie
@@ -259,9 +273,37 @@ Small, in the app only, and it turns on what the engine already has.
   reading in doubles is what has to agree. Tests that compare pictures stay
   on Software; `openpage.test.js` follows the new arguments. **So far
   (14 December):** the plate and the cap give the same sizes and the same
-  share within tolerance both ways (GP3); the readings themselves are not
-  yet compared to 1e-5 mm. No test compares pictures: `engine.test.js`, the
-  one that starts a real browser, passes on the card.
+  share within tolerance both ways (GP3). No test compares pictures:
+  `engine.test.js`, the one that starts a real browser, passes on the card.
+
+  **run · The readings compared** (23 December, the RTX 5070 Ti, engine
+  `f0d6735`): not the same. On the fridge bracket 135 of the scan's 144 293
+  readings were off on the card, by up to 0.0097 mm, on the same part and
+  alignment; the true distance, worked out against every face, was the
+  processor's. Five readings on the reference (four on the plate, one on the
+  cap) had a value one way and none the other. The cause: the shader took a
+  face's plane from its corners in single precision, and on a long thin face
+  that plane leans, by hundredths of a millimetre from a far corner. A bent
+  sheet's flats and rounds are such faces. On a made-up bar of 1 440 of them
+  22 % of the readings were off, by up to 0.028 mm. The map's words, "the
+  readings agreed to 3e-6 mm throughout", were from spheres of even faces.
+
+  Mended in Banana Scan `5ab8a13` (branch `fix/card-thin-faces`, from the
+  pin; merges cleanly into its `dev`): the faces' normals go to the card
+  worked out in doubles, and a point beside a face is measured to its edges.
+  No slower. The same bench with it:
+
+  | Part | Readings, scan and reference | Worst difference | With a value one way only |
+  |---|---|---|---|
+  | plate | 68 288 + 270 478 | 3e-9 mm | 0 |
+  | cap | 54 875 + 851 938 | 5e-7 mm | 0 |
+  | fridge bracket | 144 293 + 276 701 | 1.3e-6 mm | 0 |
+
+  The sizes, the alignment, the angle check, the feature tree and the STL
+  are the same both ways, byte for byte. The alignment's search (GP11) is the
+  same shader, so it is mended with it. One thing that is not the card's:
+  drawn in software the cone and sphere fits run out of their 30 s
+  (`regions.js` `ASK_MS`) sooner, so a slow computer may ask for fewer.
 - [ ] **GP7 · P1 · AMD, NVIDIA and Intel, each run.** GP4's line, GP6's
   check and GP9's clock on each row. **To check**, all but the first:
 
@@ -391,18 +433,37 @@ Small, in the app only, and it turns on what the engine already has.
   scan logged "…on the graphics card (nvidia turing), the map in 0.48 s",
   one of 10,000 "…on the processor, as the scan has fewer than 100,000
   vertices".
-- [ ] **GP9 · P1 · Clocked, and written down.** GP2's parts again; the
+- [x] **GP9 · P1 · Clocked, and written down.** *Done 23 December.* GP2's parts again; the
   README's "GPU switches" paragraph and the changelog say what changed.
   *Mostly done 14 December:* the plate and the cap clocked both ways
-  (GP3); the README, the API reference and the changelog written. The
-  fridge bracket not run again.
+  (GP3); the README, the API reference and the changelog written.
+
+  **run**, all three parts one after the other, nothing else going on
+  (23 December, the RTX 5070 Ti, engine `f0d6735` with GP6's mend, built-in
+  route; `testdata/bench-results/2026-12-23-21-45-gp9-card.json` and
+  `…-21-50-gp9-software.json`). Seconds:
+
+  | Part | Drawn | Whole run | repair | align | model | review | verify | Deviation map | Pictures |
+  |---|---|---|---|---|---|---|---|---|---|
+  | plate | software | 130 | 4.1 | 2.4 | 44.9 | 6.9 | 66.5 | 50.6 | 4.0 |
+  | plate | card | 62 | 2.2 | 1.4 | 18.1 | 5.0 | 32.6 | 26.1 | 0.3 |
+  | cap | software | 312 | 86.9 | 19.0 | 129.5 | 21.7 | 35.2 | 23.3 | 2.5 |
+  | cap | card | 145 | 41.8 | 11.6 | 54.0 | 12.0 | 18.2 | 9.9 | 0.4 |
+  | fridge bracket | software | 416 | 2.6 | 61.9 | 296.2 | 12.5 | 36.0 | 6.2 | 4.3 |
+  | fridge bracket | card | 126 | 1.4 | 33.3 | 64.4 | 4.6 | 17.9 | 1.7 | 0.3 |
+
+  The bracket, kernel work above all, gains the most: its sketch edits 77.5 s
+  to 12.7, its feature adds 76.1 to 19.8. That fits the reading at the top of
+  this plan, that drawing in software takes the cores the kernel needs. Both
+  ways are 17 to 28 % slower than on 14 December (the plate and the cap, an
+  older engine and app); why was not looked into.
 
 ## Phase 2 · More of the engine on the card
 
 In Banana Scan, each by the shader's tree walk that `gpuNearest.ts` has.
 Only where GP1 shows the time.
 
-- [ ] **GP10 · P2 · Both ways of the deviation.** What is inside the
+- [x] **GP10 · P2 · Both ways of the deviation.** What is inside the
   deviation map's one call is not known yet: it meshes the bodies to a
   0.01 mm chord, then reads the scan against them and them against the scan.
   The plate's scan has 68 000 vertices, under the search's floor, and its
@@ -440,9 +501,49 @@ Only where GP1 shows the time.
 
   Every reading the same with and without a value, both ways, and no face
   the card could not give. The floor stays at 100 000: below it the card
-  wins tens of milliseconds once set up, and loses them setting up. Still
-  **to check** on the test scans: which part of the plate's 39 s call the
-  card shortens (GP9's bench, on the other computer).
+  wins tens of milliseconds once set up, and loses them setting up.
+
+  **run · The plate's long call** (GP9's bench): 26.1 s on the card, of which
+  the map on the reference is 25.2 s, though its 270 478 nearest faces are
+  found on the card, which takes well under a second. The scan's side is
+  0.28 s. So what is left is on the processor: **read**, not profiled, the
+  second search, for the nearest face that faces the reading's way
+  (`closestFacing`), made for each reading whose nearest face does not, one
+  after another on one thread; where no such face is in reach it opens every
+  face within it. The cap's is 6.8 of 9.9 s, the bracket's 0.7. In software
+  the same map takes 48.5 s, the page's drawing beside it.
+
+  *The facing search, 23 December, in Banana Scan `564e431` (pinned the
+  same day):* **run**, the reading above
+  holds. Profiled outside the app, 14.4 of the plate map's 15.5 s were
+  `closestFacing`, 80 378 searches of which 45 350 found nothing and so
+  opened every scan face in reach. The card now makes that search, the facing
+  test in its walk of the tree. Its first form gave one face a reading, and
+  one to four readings a map came out blank on one side only: two faces
+  nearer to alike than single precision tells, one of which passes the
+  squareness test and the other not. So the card gives every face it cannot
+  tell from the nearest, up to eight, and the processor picks in doubles. A
+  face on the facing limit itself, or more than eight, is left to the
+  processor (none on the plate, 25 of 8 699 on the bracket). Against the
+  processor's, at facing limits of 30°, 60° and 90° on the plate and the
+  bracket: every reading the same to the bit, no blank that differs, the
+  plate's 14.8 s in 0.33 s.
+
+  Through the app (GP9's bench, the RTX 5070 Ti), the map on the reference:
+
+  | Part | Readings | Before | After |
+  |---|---|---|---|
+  | plate | 270 478 | 25.2 s | 1.24 s |
+  | cap | 851 938 | 6.80 s | 0.78 s |
+  | fridge bracket | 276 701 | 0.66 s | 0.37 s |
+
+  Against the software run every reading is within 1.3e-6 mm, no blank
+  differs, and the results and STL files are the same. The plate's whole run
+  took 40 s for 62, the cap's 142 for 145. The bracket's says nothing: other
+  work held the computer at 37 to 41 %, and back to back it took 164 s on the
+  engine before and 135 s on the one after, the difference in kernel calls
+  this does not touch. If the second search cannot run on the card the
+  processor makes it and the log says why. AMD and Intel are GP7's.
 - [x] **GP11 · P2 · The alignment's closest-point passes.** Each ICP pass
   pairs every sample with the reference, the bulk of the pass, on helper
   workers today (`icpPool.ts`), and not at all past 1.5 million reference
@@ -514,9 +615,11 @@ The cleanup and the cloud stages (`server/src/cloud`, `pointcloud.js`,
 `closecloud.js`) are neighbour arithmetic over millions of points, which
 suits a card, but Node has no WebGPU of its own. The largest piece here.
 
-- [x] **GP14 · P3 · Which way: decide first.** *Decided 14 December: way 3,
-  WebGPU in Node by Dawn's bindings, the CPU route kept for every computer
-  without a card.* Three, **to check**:
+- [x] **GP14 · P3 · Which way: decide first.** *Way 1 since 23 December: a
+  hidden page of the browser the app has, the CPU route kept for every
+  computer without a card. On 14 December this was decided for way 3, WebGPU
+  in Node by Dawn's bindings, which does not load in the desktop app (below).*
+  Three, **to check**:
   1. In the engine's page, by WebGPU: there after phase 1 on every maker's
      card; costs sending the points over (20 million points, 240 MB).
   2. A native helper by CUDA, as the capture branch has
@@ -569,9 +672,70 @@ suits a card, but Node has no WebGPU of its own. The largest piece here.
   (`libvulkan.so.1`), so the Steam Deck first (GP7); a 0.x package, so it
   is pinned and its version bumped on purpose. CUDA beside it: not
   wanted, since the same kernel runs on NVIDIA through Dawn.
-- [ ] **GP15 · P3 · Neighbours.** The grid and its searches (`cloud/grid.js`):
+
+  **run · Way 3 does not run in the installed app** (23 December, this
+  computer, `webgpu` 0.6.2). The table above was made in plain Node; that
+  the file loads in Electron as well was said there without a try, and it is
+  wrong. On Windows `dawn.node` is linked to `node.exe` by name (72
+  functions, not loaded on demand), and Electron 45.4.1 crashed at the
+  `require`, in the main process and in a worker. The desktop app runs the
+  service inside Electron, so there it would take the app down. In plain
+  Node the same package did everything asked of it.
+
+  So way 1, and not in the engine's page: a page of the service's own, so
+  the engine and a cleanup never wait on one another. Nothing new is
+  shipped, the 33 MB are saved, and a graphics driver that crashes takes a
+  browser's graphics process with it, not the app. What it costs is what the
+  table shows: the page up and the points sent over, a second or two a task.
+- [x] **GP15 · P3 · Neighbours.** The grid and its searches (`cloud/grid.js`):
   normals and the plane fitted round each point, the stray-point filter, the
-  doubled layers, the smoothing (`cloud/filters.js`).
+  doubled layers, the smoothing (`cloud/filters.js`), and the rims of the
+  marker dots' holes (`cloud/dots.js`). *Done 23 December, on NVIDIA; the
+  other makers with GP7.*
+
+  All of them ask each point for its k nearest and now go through one
+  function, `eachKnn` (`cloud/card.js`). For 100 000 points and more it asks
+  the card, by a page of the service's own (`cardpage.js`, a kernel in
+  WebGPU): in the desktop app a window never shown (`desktop/card-window.cjs`),
+  otherwise a second headless browser. The page is opened at the first search
+  that wants it and closed after a minute without one. A cleanup's log says
+  which ran: "Neighbours searched on the graphics card (3 searches, 7,397,014
+  points, 14.3 s)", or on the processor and why.
+
+  **The same to the last bit**, not to a tolerance. The card gives four
+  neighbours more than asked, in single precision; the processor works their
+  distances out in doubles, puts them in `Grid.knn`'s own order, ties
+  included, and searches a point again itself where the k-th is too close to
+  the last the card gave (one part in 100 000). 24 points of every half
+  million are searched both ways: a card that answers wrongly is not used
+  further in that task. A search the page refuses, breaks off or does not
+  answer in time goes on on the processor from where it was. After two such
+  failures one after another, or with no adapter, the card is left alone
+  until the app is started again.
+
+  **run** (the RTX 5070 Ti, nothing else going on; a Revo cloud of 2.55
+  million points, the standard cleanup and a smoothing, each task as the app
+  runs it, in Node). Seconds:
+
+  | | Before | Now, processor | Now, card |
+  |---|---|---|---|
+  | the check | 43.1 | 36.6 | 30.0 |
+  | stray points | 30.6 | 26.9 | 4.9 |
+  | smoothing | 88.9 | 63.4 | 14.8 |
+  | all the steps | 127.3 | 97.9 | 27.3 |
+
+  In the desktop app's Electron (45.4.1), the window hidden: the check
+  30.2 s, all the steps 36.0 s, the app's main process never held up for
+  more than 30 ms. The cleaned cloud and the check's findings came out
+  identical every way. So did every neighbour and distance on clouds made to
+  be hard: flat sheets on an even grid, where nearly every distance is
+  another's too, and 20 000 points in one clump. "Now, processor" is faster
+  than before only because the smoothing and the plane fits go cell by cell
+  too (CLEANUP.md K51). What is left of the check is mostly not neighbours:
+  the marker dots' own search (`markers.js`) and the pieces, on one thread.
+
+  **To check** with GP7: headless WebGPU on Linux may want a switch, and on
+  built-in graphics whether 100 000 points is the right floor (GP23).
 - [ ] **GP16 · P3 · Scans placed on one another.** The description of each
   point (FPFH), the scoring of the rough fits (RANSAC) and the fine fit's
   pairing (`cloud/register.js`).

@@ -7,6 +7,7 @@
 // A number driven by an expression (a parameter by name) is shown with the
 // expression and edited through the parameter, never overwritten.
 
+import { checkFaceEdit, faceEditWord, makeFaceEdit } from './faceedits.js'
 import { checkFace, faceFeatures, faceWord } from './facefeature.js'
 import { addNewSketch, checkNewSketch, freeName, MAX_NEW } from './newsketch.js'
 import { checkOps, opsWords, playOps } from './sketchedit.js'
@@ -296,6 +297,11 @@ export function planEdits(tree, edits) {
         const taken = new Set([...(tree.features ?? []).map((f) => f.name), ...adds.flatMap((a) => [a.name, a.sketch])])
         adds.push({ kind: 'newsketch', ...n, sketch: freeName('Sketch', taken), name: freeName(n.extrude.op === 'join' ? 'Boss' : 'Cut', taken) })
       }
+    } else if (e?.type === 'faces') {
+      // Faces of the part itself deleted, or combined into one (faceedits.js).
+      const f = checkFaceEdit(e)
+      if (typeof f === 'string') problems.push(f)
+      else adds.push({ kind: 'faces', ...f, name: freeName(faceEditWord(f), new Set([...(tree.features ?? []).map((x) => x.name), ...adds.flatMap((a) => [a.name, a.sketch])])) })
     } else if (e?.type === 'add' && e.kind === 'face') {
       // A feature off one of the scan's faces (facefeature.js).
       const face = checkFace(e.face)
@@ -367,6 +373,10 @@ export async function applyEdits(call, plan) {
     for (const a of plan.adds) {
       if (a.kind === 'newsketch') {
         done.push(await addNewSketch(call, a, body))
+        continue
+      }
+      if (a.kind === 'faces') {
+        done.push(await makeFaceEdit(call, a, bodies.filter((b) => b.closed).map((b) => b.name)))
         continue
       }
       if (a.kind === 'face') {

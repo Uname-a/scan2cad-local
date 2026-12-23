@@ -6,12 +6,13 @@ import { $, detail, esc, mmText, selected, setViewer, state, viewer } from './co
 import { mark, t } from '../i18n.js'
 import { MOUSE_STYLES, keyAction, styleName } from '../navstyles.js'
 import { showAxes } from '../tools/axes.js'
-import { measuring, setAvail, showDeviation } from '../tools/bar.js'
+import { closeTool, measuring, openTool, setAvail, showDeviation } from '../tools/bar.js'
 import { forgetMarks } from '../tools/brush.js'
 import { placeHint, placing, setPlacing, showHintFields, showHints } from '../tools/hints.js'
 import { addMeasurePoint, setMeasures, setPendingPts, showCalipers, showMeasures } from '../tools/measure.js'
 import { showPrepare } from '../tools/prepare.js'
 import { fail } from '../ui.js'
+import { liveChanged } from '../live.js'
 import { syncInferred } from './assumptions.js'
 import { thumbOf } from './parts.js'
 import { askPointing, pointing, setAddAt, setAskPointing, showAddFeature, writePoint } from './pointing.js'
@@ -246,6 +247,28 @@ function coverWhileLoading(job) {
   }
 }
 
+/** The line under the view for each look of the part shown: { faces, deviation }. */
+let notes = null
+const writeNote = () => {
+  if (notes && viewer) $('#v-note').textContent = notes[viewer.look()]
+}
+/** The part by its STEP's faces, or by its colours against the scan. */
+export function showLook(look) {
+  if (!viewer || viewer.look() === look) return
+  // Faces are picked on the STEP's faces only.
+  if (look !== 'faces' && openTool === 'faces') closeTool()
+  viewer.setLook(look)
+  if (look === 'faces' && $('#v-inferred').checked) {
+    $('#v-inferred').checked = false
+    syncInferred(detail?.result)
+  }
+  showDeviation(viewer.deviation())
+  writeNote()
+  // A part being tried live has its faces read only when they are shown.
+  if (look === 'faces') liveChanged(0)
+}
+for (const b of document.querySelectorAll('[data-look]')) b.onclick = () => showLook(b.dataset.look)
+
 /** The part this load was for is no longer the one picked: what it brings is not shown (AUDIT-2026-11-30 U2). */
 const passedOver = (job) => selected !== job.id
 
@@ -257,7 +280,8 @@ export async function showViewer(job, files, result) {
   const wrap = $('#d-viewer-wrap')
   const waiting = job.status === 'waiting'
   const busy = job.status === 'running' || job.status === 'queued'
-  const offTools = () => ['axes', 'hints', 'prepare'].forEach((x) => setAvail(x, false))
+  notes = null
+  const offTools = () => ['axes', 'hints', 'prepare', 'faces'].forEach((x) => setAvail(x, false))
   // A full run past aligning: the scan as aligned, while the part is modelled.
   if (busy) {
     offTools()
@@ -297,7 +321,7 @@ export async function showViewer(job, files, result) {
     if (passedOver(job)) return uncover()
     // Files in the scanner's coordinates: turned back into the run's axes to sit on the scan here.
     const toRun = result?.exportFrame === 'scan' && result?.frame ? toRunMatrix(result.frame) : null
-    const got = await viewer.show(job.id, waiting ? null : stl.name, `${stl?.size ?? 'scan'}-${job.finished ?? ''}`, waiting ? null : (result?.deviationMap ?? null), waiting ? null : (pieceFile?.name ?? null), toRun).finally(uncover)
+    const got = await viewer.show(job.id, waiting ? null : stl.name, `${stl?.size ?? 'scan'}-${job.finished ?? ''}`, waiting ? null : (result?.deviationMap ?? null), waiting ? null : (pieceFile?.name ?? null), toRun, !waiting && Boolean(result?.step?.file)).finally(uncover)
     // Another part picked while this one's model loaded: its tools (the axes' Build, the hints) stay the other's, or
     // "Build with these axes" on the part on screen would build this one (AUDIT-2026-11-30 U2).
     if (passedOver(job)) return
@@ -309,14 +333,16 @@ export async function showViewer(job, files, result) {
     showPrepare(job)
     showCalipers(job)
     showTried(job)
+    // Its faces deleted or combined: of a part of its own, not a replacement piece, nor the person's own CAD part.
+    setAvail('faces', !waiting && viewer.hasFaces() && Boolean(viewer.deviation()) && !result?.broken?.files && !result?.inspect)
     if (!got) return // already shown
     // Another part: its own measurements.
     setMeasures([])
     setPendingPts([])
     showMeasures()
     $('#v-pick').textContent = ''
-    if (got.deviation && !scanTouched && $('#v-scan').checked) {
-      // The colours on the part say where the scan was; its points would hide them.
+    if ((got.deviation || got.faces) && !scanTouched && $('#v-scan').checked) {
+      // The part's faces, or its colours, which say where the scan was: the scan's points would hide them.
       $('#v-scan').checked = false
       viewer.setVisible({ model: $('#v-model').checked, scan: false })
     } else if (!got.model && got.scan && !$('#v-scan').checked) {
@@ -325,14 +351,16 @@ export async function showViewer(job, files, result) {
       viewer.setVisible({ model: $('#v-model').checked, scan: true })
     }
     showDeviation(got.deviation)
-    $('#v-note').textContent = waiting
+    const plain = waiting
       ? t('The scan as aligned, before modelling.')
       : got.deviation
         ? t('The part coloured by its distance from the scan. Click the part to read the deviation at a point; show the scan’s points to see them coloured the same way.')
         : got.scan
           ? t('The model (solid) with the scan’s points over it: turn it round to check every side was modelled.')
           : t('The model. The scan’s points are not available for this job.')
-    if (pieceFile) $('#v-note').textContent = t('In orange, the replacement piece ({piece}), on the whole part rebuilt ({whole}), which is coloured by its distance from the scan.', { piece: pieceFile.name, whole: wholeName })
+    notes = { deviation: plain, faces: t('The part as in its STEP file: each face has a colour of its own.') }
+    if (pieceFile) notes.deviation = notes.faces = t('In orange, the replacement piece ({piece}), on the whole part rebuilt ({whole}), which is coloured by its distance from the scan.', { piece: pieceFile.name, whole: wholeName })
+    writeNote()
     syncInferred(result)
   } catch (err) {
     if (passedOver(job)) return

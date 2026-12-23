@@ -7,6 +7,21 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A finished part opens on its STEP's faces, and faces can be edited.**
+  The 3D view shows the part as a CAD program does: each face of the STEP
+  file in a colour of its own, its edges drawn. The colours against the scan
+  are one press away ("STEP faces | Deviation colours"), in Simple and
+  Engineer. In Engineer, **Edit faces** picks faces by a click and deletes
+  them (a hole, boss or round whole, if wanted), those round them closing
+  the gap, or combines faces that touch into one, the largest running on
+  over the others. Each edit is tried on the part at once with its fit
+  before and after, can be undone, and is kept with "Update the part"; one
+  that cannot be made is refused with the reason, and one the engine is
+  still at after 30 s is given up. Combining does not fit a new curve
+  through a run of narrow strips: those are refused. The tool that shows
+  the faces read off the scan is now "Scan faces". The faces are read with
+  OpenCascade (occt-wasm 5.27.0), a new part of the service.
+
 - **The engine on the graphics card when the service runs on its own.**
   The headless Chrome or Edge the service starts for the engine page was
   told to draw in software; it now draws on the graphics card, and its

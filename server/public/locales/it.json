@@ -1384,7 +1384,7 @@
   "Shiny, dark or clear parts scan badly: a light coat of scanning spray helps (give its thickness under Details, and it is taken off). Scan every side, or scan it in pieces and tick \"These scans are one part, scanned in pieces\". Overlap the passes, and keep the turntable and putty out of the scan, or cut them away under Prepare. MetroY marker dots are found and filled for you.": "Le parti lucide, scure o trasparenti si scansionano male: uno strato sottile di spray per scansione aiuta (indica lo spessore in Dettagli per la prossima scansione e viene sottratto). Scansiona ogni lato, o a pezzi spuntando «Queste scansioni sono un solo pezzo, scansionato in parti: uniscile». Sovrapponi le passate e tieni piatto girevole e plastilina fuori dalla scansione, o tagliali in Prepara. I marker MetroY vengono trovati e riempiti per te.",
   "Size and units": "Dimensioni e unità",
   "Telling the app what the scan cannot": "Dire all’app ciò che la scansione non dice",
-  "The STEP opens anywhere. The FreeCAD macro, the Fusion script and the SOLIDWORKS macro build the part again with its history and parameters; what they cannot build is named, and the STEP holds it. Faces (Engineer) shows the flat and round faces the app read off the scan.": "Lo STEP si apre ovunque. La macro FreeCAD, lo script Fusion e la macro SOLIDWORKS ricostruiscono la parte con cronologia e parametri; ciò che non sanno costruire è indicato e lo STEP lo contiene. Facce (Engineer) mostra le facce piane e tonde lette dalla scansione.",
+  "The STEP opens anywhere. The FreeCAD macro, the Fusion script and the SOLIDWORKS macro build the part again with its history and parameters; what they cannot build is named, and the STEP holds it. Scan faces (Engineer) shows the flat and round faces the app read off the scan.": "Lo STEP si apre ovunque. La macro FreeCAD, lo script Fusion e la macro SOLIDWORKS ricostruiscono la parte con cronologia e parametri; ciò che non sanno costruire è indicato e lo STEP lo contiene. Facce della scansione (Engineer) mostra le facce piane e tonde lette dalla scansione.",
   "The changes are listed as written, in English.": "Le modifiche sono elencate come scritte, in inglese.",
   "The scans, the parts and the engine stay here. An AI model in the cloud reads measurements, pictures of the part and the file names (Settings can hide the names). The built-in route sends nothing anywhere; your own agent reads what it asks for, in its own app, on your account.": "Le scansioni, le parti e il motore restano qui. Un modello di IA nel cloud legge misure, immagini della parte e i nomi dei file (le impostazioni possono nasconderli). La via integrata non invia nulla; il tuo agente legge ciò che chiede, nella sua app, con il tuo account.",
   "The share of the scan within ±T of the part: T is the tolerance, from the process or as you set it. The deviation colours show where they differ: red where the scan stands outside the part (the part is too small there), blue where it lies inside. Amber is surface the scanner never saw, inferred.": "La quota della scansione entro ±T dalla parte: T è la tolleranza, dal processo o impostata da te. I colori di deviazione mostrano dove differiscono: rosso dove la scansione sta fuori dalla parte (lì è troppo piccola), blu dove sta dentro. L’ambra è superficie mai vista dallo scanner, dedotta.",
@@ -2728,5 +2728,35 @@
   "The points changed since the mesh was made: make it again first.": "I punti sono cambiati da quando la mesh è stata creata: ricreala prima.",
   "Of the modelling, {model} was spent waiting for the AI model and {tools} in its tool calls.": "Della modellazione, {model} sono stati spesi in attesa del modello di IA e {tools} nelle sue chiamate agli strumenti.",
   "Its longest tool calls: {list}.": "Le sue chiamate agli strumenti più lunghe: {list}.",
-  "The app itself called the engine for {total}. The longest: {list}.": "L’app stessa ha chiamato il motore per {total}. Le più lunghe: {list}."
+  "The app itself called the engine for {total}. The longest: {list}.": "L’app stessa ha chiamato il motore per {total}. Le più lunghe: {list}.",
+  "Click the faces to edit.": "Fai clic sulle facce da modificare.",
+  "Combine": "Combina",
+  "Combine makes one face of those picked: the largest runs on over the others. Delete takes them off, and the faces round them close the gap.": "«Combina» fa una sola faccia di quelle scelte: la più grande prosegue sulle altre. «Elimina» le toglie, e le facce intorno chiudono il vuoto.",
+  "Delete also takes the other faces of the hole, boss or round a picked face is part of": "«Elimina» toglie anche le altre facce del foro, della sporgenza o del raccordo di cui fa parte una faccia scelta",
+  "Delete the faces picked (Delete key)": "Elimina le facce scelte (tasto Canc)",
+  "Delete the whole hole, boss or round": "Elimina tutto il foro, la sporgenza o il raccordo",
+  "Edit faces": "Modifica facce",
+  "How the part is shown": "Come viene mostrato il pezzo",
+  "Let the faces picked go (Esc)": "Deseleziona le facce scelte (Esc)",
+  "STEP faces": "Facce STEP",
+  "Scan faces": "Facce della scansione",
+  "The part as in its STEP file, each face in a colour of its own": "Il pezzo come nel suo file STEP, ogni faccia con un colore proprio",
+  "The part as in its STEP file: each face has a colour of its own.": "Il pezzo come nel suo file STEP: ogni faccia ha un colore proprio.",
+  "The part coloured by its distance from the scan": "Il pezzo colorato secondo la sua distanza dalla scansione",
+  "This part’s features are still being read, or it has none to change.": "Le feature di questo pezzo sono ancora in lettura, oppure non ne ha da modificare.",
+  "To combine faces, pick ones that touch.": "Per combinare delle facce, scegline che si tocchino.",
+  "Trying it on the part…": "Prova sul pezzo…",
+  "Undo the last": "Annulla l’ultima",
+  "{n} edit of faces, not kept yet": {
+    "one": "{n} modifica di facce, non ancora salvata",
+    "other": "{n} modifiche di facce, non ancora salvate",
+    "many": "{n} modifiche di facce, non ancora salvate"
+  },
+  "{n} face picked, {area} mm²": {
+    "one": "{n} faccia scelta, {area} mm²",
+    "other": "{n} facce scelte, {area} mm²",
+    "many": "{n} facce scelte, {area} mm²"
+  },
+  "Editing faces": "Modifica delle facce",
+  "The finished part opens on the faces of its STEP file. “Edit faces” (Engineer) lets you click faces and delete them, or combine ones that touch into one: each edit is tried at once with its fit against the scan, and kept with “Update the part”.": "Il pezzo finito si apre sulle facce del suo file STEP. «Modifica facce» (Ingegnere) permette di fare clic sulle facce ed eliminarle, o di combinare in una quelle che si toccano: ogni modifica viene provata subito, con il suo adattamento alla scansione, e salvata con «Aggiorna il pezzo»."
 }

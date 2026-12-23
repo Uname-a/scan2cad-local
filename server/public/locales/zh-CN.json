@@ -1318,7 +1318,7 @@
   "Shiny, dark or clear parts scan badly: a light coat of scanning spray helps (give its thickness under Details, and it is taken off). Scan every side, or scan it in pieces and tick \"These scans are one part, scanned in pieces\". Overlap the passes, and keep the turntable and putty out of the scan, or cut them away under Prepare. MetroY marker dots are found and filled for you.": "反光、深色或透明的零件扫描效果差：薄喷一层扫描喷剂有帮助（在“下一次扫描的详情”中填写厚度，会被扣除）。扫描每一面，或分块扫描并勾选“这些扫描是分块扫描的同一个零件：合并它们”。让各次扫描重叠，转台和胶泥不要进入扫描，或在“准备”中裁掉。MetroY 标记点会自动找到并填补。",
   "Size and units": "尺寸与单位",
   "Telling the app what the scan cannot": "告诉应用扫描说不清的事",
-  "The STEP opens anywhere. The FreeCAD macro, the Fusion script and the SOLIDWORKS macro build the part again with its history and parameters; what they cannot build is named, and the STEP holds it. Faces (Engineer) shows the flat and round faces the app read off the scan.": "STEP 可在任何地方打开。FreeCAD 宏、Fusion 脚本和 SOLIDWORKS 宏会带着历史和参数重建零件；无法构建的部分会注明，STEP 中包含它们。“面”（Engineer）显示应用从扫描中读出的平面和圆柱面。",
+  "The STEP opens anywhere. The FreeCAD macro, the Fusion script and the SOLIDWORKS macro build the part again with its history and parameters; what they cannot build is named, and the STEP holds it. Scan faces (Engineer) shows the flat and round faces the app read off the scan.": "STEP 可在任何地方打开。FreeCAD 宏、Fusion 脚本和 SOLIDWORKS 宏会带着历史和参数重建零件；无法构建的部分会注明，STEP 中包含它们。“扫描面”（Engineer）显示应用从扫描中读出的平面和圆柱面。",
   "The changes are listed as written, in English.": "更改按原文以英文列出。",
   "The scans, the parts and the engine stay here. An AI model in the cloud reads measurements, pictures of the part and the file names (Settings can hide the names). The built-in route sends nothing anywhere; your own agent reads what it asks for, in its own app, on your account.": "扫描、零件和引擎都留在这里。云端 AI 模型会读取测量值、零件图片和文件名（设置中可隐藏名称）。内置流程不发送任何内容；你自己的代理在它自己的应用中、以你的账户读取它请求的内容。",
   "The share of the scan within ±T of the part: T is the tolerance, from the process or as you set it. The deviation colours show where they differ: red where the scan stands outside the part (the part is too small there), blue where it lies inside. Amber is surface the scanner never saw, inferred.": "扫描在零件 ±T 以内的比例：T 是公差，由工艺决定或由你设置。偏差颜色显示差异所在：红色表示扫描在零件外（零件在那里偏小），蓝色表示在内。琥珀色是扫描仪从未见到、推断出的表面。",
@@ -2644,5 +2644,31 @@
   "The points changed since the mesh was made: make it again first.": "生成网格后点已改变：请先重新生成网格。",
   "Of the modelling, {model} was spent waiting for the AI model and {tools} in its tool calls.": "建模过程中，等待 AI 模型用了 {model}，其工具调用用了 {tools}。",
   "Its longest tool calls: {list}.": "其耗时最长的工具调用：{list}。",
-  "The app itself called the engine for {total}. The longest: {list}.": "应用自身调用引擎共 {total}。耗时最长的：{list}。"
+  "The app itself called the engine for {total}. The longest: {list}.": "应用自身调用引擎共 {total}。耗时最长的：{list}。",
+  "Click the faces to edit.": "点击要编辑的面。",
+  "Combine": "合并",
+  "Combine makes one face of those picked: the largest runs on over the others. Delete takes them off, and the faces round them close the gap.": "“合并”把所选的面变成一个面：最大的面延伸覆盖其他面。“删除”去掉所选的面，周围的面会延伸闭合缺口。",
+  "Delete also takes the other faces of the hole, boss or round a picked face is part of": "“删除”还会去掉所选面所属的孔、凸台或圆角的其他面",
+  "Delete the faces picked (Delete key)": "删除所选的面（Delete 键）",
+  "Delete the whole hole, boss or round": "删除整个孔、凸台或圆角",
+  "Edit faces": "编辑面",
+  "How the part is shown": "零件的显示方式",
+  "Let the faces picked go (Esc)": "取消选择的面（Esc）",
+  "STEP faces": "STEP 面",
+  "Scan faces": "扫描面",
+  "The part as in its STEP file, each face in a colour of its own": "与 STEP 文件一致的零件，每个面各有颜色",
+  "The part as in its STEP file: each face has a colour of its own.": "与 STEP 文件一致的零件：每个面各有颜色。",
+  "The part coloured by its distance from the scan": "按与扫描的距离着色的零件",
+  "This part’s features are still being read, or it has none to change.": "此零件的特征仍在读取，或没有可更改的特征。",
+  "To combine faces, pick ones that touch.": "要合并面，请选择相接的面。",
+  "Trying it on the part…": "正在零件上试验…",
+  "Undo the last": "撤销上一次",
+  "{n} edit of faces, not kept yet": {
+    "other": "{n} 处面的编辑，尚未保存"
+  },
+  "{n} face picked, {area} mm²": {
+    "other": "已选 {n} 个面，{area} mm²"
+  },
+  "Editing faces": "编辑面",
+  "The finished part opens on the faces of its STEP file. “Edit faces” (Engineer) lets you click faces and delete them, or combine ones that touch into one: each edit is tried at once with its fit against the scan, and kept with “Update the part”.": "完成的零件以其 STEP 文件的面显示。“编辑面”（工程师）可点击面并将其删除，或把相接的面合并为一个：每次编辑都会立即试验并给出与扫描的吻合度，用“更新零件”保存。"
 }

@@ -64,7 +64,9 @@ import { storageReport } from './storage.js'
 import { part3mfEntries, partStl } from './calpart.js'
 import { checkReadings, newCalibrationId } from './calibration.js'
 import { calibrateApart } from './cloudwork.js'
-import { markViewApart } from './scanwork.js'
+import { markViewApart, stepFacesApart } from './scanwork.js'
+import { toRunMatrix } from './scanframe.js'
+import { partFaces } from './stepfaces.js'
 import { MM_PER, UNITS, chooseUnits } from './units.js'
 import { SAMPLE, writeSample } from './sample.js'
 import { agentSession, agentSessions, mcpSetup } from './external.js'
@@ -1764,7 +1766,7 @@ export async function startService({ pageHost = null, pageName = null, port = PO
         slicingNow.delete(j.id)
       }
     }
-    // A finished part's numbers tried live (live.js, ROADMAP C3): { action: start | try | stop, edits, seq };
+    // A finished part's numbers tried live (live.js, ROADMAP C3): { action: start | try | stop, edits, seq, faces };
     // a sketch of it changed over the scan's cut (ROADMAP C4): { action: sketch, sketch, ops, seq, cut: { offset } }.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/live$/)
     if (mm && m === 'POST') {
@@ -1773,7 +1775,7 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       if (!jobs.get(id)) return send(res, 404, { error: 'No such job' })
       try {
         if (b.action === 'start') return send(res, 200, await live.start(id))
-        if (b.action === 'try') return send(res, 200, await live.try(id, b.edits, b.seq))
+        if (b.action === 'try') return send(res, 200, await live.try(id, b.edits, b.seq, { faces: b.faces === true }))
         if (b.action === 'sketch') return send(res, 200, await live.sketch(id, b))
         if (b.action === 'stop') return send(res, 200, { ok: await live.stop(id) })
         throw new Error('Say start, try or stop.')
@@ -1782,7 +1784,7 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       }
     }
     // A live try's files: its shape, and its readings, x, y, z, d as float32 each as the kept part's are given (below).
-    mm = p.match(/^\/api\/jobs\/([\w-]+)\/live\/(\d{1,9})\/(stl|scan|reference)$/)
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/live\/(\d{1,9})\/(stl|scan|reference|faces)$/)
     if (mm && m === 'GET') {
       const f = jobs.get(mm[1]) ? live.file(mm[1], Number(mm[2]), mm[3]) : null
       if (!f) return send(res, 404, 'Not found')
@@ -1802,6 +1804,24 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       const out = new Float32Array(n * 3)
       for (let i = 0, j = 0; i < cloud.count; i += step, j++) out.set(cloud.positions.subarray(i * 3, i * 3 + 3), j * 3)
       const body = Buffer.from(out.buffer)
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'Cache-Control': 'no-store' })
+      return res.end(body)
+    }
+    // The faces of the part's STEP file, for the 3D view (stepfaces.js): in the run's axes, as the scan's points are.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/faces$/)
+    if (mm && m === 'GET') {
+      if (!jobs.get(mm[1])) return send(res, 404, { error: 'No such job' })
+      const dir = jobs.dirOf(mm[1])
+      let f = null
+      try {
+        const result = JSON.parse(fs.readFileSync(path.join(dir, 'result.json'), 'utf8'))
+        const matrix = result.exportFrame === 'scan' && result.frame ? toRunMatrix(result.frame) : null
+        f = await partFaces(dir, result, { read: stepFacesApart, matrix })
+      } catch (err) {
+        if (err.code !== 'ENOENT') return send(res, 422, { error: `The STEP file's faces could not be read: ${err.message}` })
+      }
+      if (!f) return send(res, 404, { error: 'This part has no STEP file.' })
+      const body = fs.readFileSync(f)
       res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'Cache-Control': 'no-store' })
       return res.end(body)
     }

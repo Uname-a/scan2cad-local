@@ -554,11 +554,12 @@
         <div class="vbar" role="toolbar" aria-label="3D view tools">
           <div class="vtools">
             <button type="button" data-tool="measure" aria-pressed="false">Measure</button>
+            <button type="button" data-tool="faces" class="eng" aria-pressed="false" hidden>Edit faces</button>
             <button type="button" data-tool="deviation" class="eng" aria-pressed="false" hidden>Deviation</button>
             <button type="button" data-tool="axes" class="eng" aria-pressed="false" hidden>Axes</button>
             <button type="button" data-tool="hints" class="eng" aria-pressed="false" hidden>Hints</button>
             <button type="button" data-tool="prepare" class="eng" aria-pressed="false" hidden>Prepare</button>
-            <button type="button" data-tool="regions" class="eng" aria-pressed="false" hidden>Faces</button>
+            <button type="button" data-tool="regions" class="eng" aria-pressed="false" hidden>Scan faces</button>
             <!-- Simple: one of the engineer's tools opened on its own, the rest of the window left as it is (tools/bar.js borrowTool). -->
             <div class="menu simple-only" id="v-more">
               <button type="button" class="link" aria-haspopup="true" aria-expanded="false">More tools</button>
@@ -574,6 +575,10 @@
             </div>
           </div>
           <div class="vview">
+            <div class="seg" id="v-look" role="group" aria-label="How the part is shown" hidden>
+              <button type="button" data-look="faces" aria-pressed="true" title="The part as in its STEP file, each face in a colour of its own">STEP faces</button>
+              <button type="button" data-look="deviation" aria-pressed="false" title="The part coloured by its distance from the scan">Deviation colours</button>
+            </div>
             <label class="row"><input type="checkbox" id="v-model" checked> Model</label>
             <label class="row"><input type="checkbox" id="v-scan" checked> Scan points</label>
             <label class="row eng" id="v-inferred-wrap" hidden><input type="checkbox" id="v-inferred"> Inferred</label>
@@ -582,6 +587,21 @@
             <button type="button" id="v-bg" class="ghost small eng" title="The view’s background: as the app, light or dark"></button>
             <button type="button" id="v-mouse" class="ghost small eng" title="How the mouse and keys move the view: chosen in Settings → 3D view"></button>
           </div>
+        </div>
+        <!-- Faces of the finished part deleted or combined (tools/faces.js): Engineer only. -->
+        <div class="vpanel" data-tool-panel="faces" id="v-faces" hidden>
+          <span id="f-picked" role="status"></span>
+          <button type="button" id="f-combine" disabled>Combine</button>
+          <button type="button" id="f-delete" title="Delete the faces picked (Delete key)" disabled>Delete</button>
+          <button type="button" id="f-clear" class="ghost" title="Let the faces picked go (Esc)" disabled>Clear</button>
+          <label class="row" title="Delete also takes the other faces of the hole, boss or round a picked face is part of"><input type="checkbox" id="f-whole" checked> Delete the whole hole, boss or round</label>
+          <span id="f-edits" class="row wrap" hidden>
+            <span id="f-list" role="status"></span>
+            <button type="button" id="f-undo" class="ghost">Undo the last</button>
+            <button type="button" id="f-keep" class="primary">Update the part</button>
+          </span>
+          <span class="dim small note" id="f-note"></span>
+          <p id="f-error" class="error small note" role="alert" hidden></p>
         </div>
         <div class="vpanel" data-tool-panel="deviation" id="v-dev" hidden>
           <label class="row"><input type="checkbox" id="v-dev-on" checked> Deviation colours</label>

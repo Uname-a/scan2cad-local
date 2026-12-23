@@ -3,9 +3,11 @@
 // controls in a strip under it, one at a time; and the deviation's legend.
 
 import { $, detail, level, mmText, viewer } from '../app/core.js'
+import { showLook } from '../app/view.js'
 import { num } from '../format.js'
 import { t } from '../i18n.js'
 import { putMarksAway } from './brush.js'
+import { startFaces, stopFaces } from './faces.js'
 import { setPlacing } from './hints.js'
 import { setCaliperOf, setPendingPts, showCalipers, showMeasures } from './measure.js'
 import { showRegions } from './regions.js'
@@ -14,7 +16,7 @@ import { showRegions } from './regions.js'
 // under it, one at a time. A tool is offered when it applies to the job shown
 // (setAvail); the engineer's are .eng, hidden in Simple.
 
-const toolAvail = { measure: true, deviation: false, axes: false, hints: false, prepare: false, regions: false }
+const toolAvail = { measure: true, faces: false, deviation: false, axes: false, hints: false, prepare: false, regions: false }
 export let openTool = ''
 export const measuring = () => openTool === 'measure'
 
@@ -48,6 +50,8 @@ export function openToolNamed(tool) {
     showMeasures()
     showCalipers(detail?.job)
   }
+  if (tool === 'deviation') showLook('deviation')
+  if (tool === 'faces') startFaces()
   if (tool === 'regions') showRegions().catch((err) => ($('#r-note').textContent = err.message))
 }
 /** Close the open tool: a measurement under way dropped, a hint being placed stopped. */
@@ -64,6 +68,7 @@ export function closeTool() {
   }
   if (was === 'hints') setPlacing(false)
   if (was === 'regions') viewer?.setRegionColours(null)
+  if (was === 'faces') stopFaces()
   if (was === 'prepare') putMarksAway()
   for (const p of document.querySelectorAll('[data-tool-panel]')) p.hidden = true
   for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', 'false')
@@ -80,7 +85,11 @@ for (const b of document.querySelectorAll('[data-borrow]')) b.onclick = () => bo
 /** The deviation's legend, shares and controls, as the viewer has them now. */
 export function showDeviation(d) {
   setAvail('deviation', Boolean(d))
-  $('#v-legend').hidden = !d || !d.on
+  // The part by its STEP's faces, or by the deviation's colours: a switch where it has both, the legend with the colours.
+  const look = viewer?.look()
+  $('#v-look').hidden = !d || !viewer?.hasFaces()
+  for (const b of document.querySelectorAll('[data-look]')) b.setAttribute('aria-pressed', String(b.dataset.look === look))
+  $('#v-legend').hidden = !d || !d.on || look === 'faces'
   if (!d) {
     $('#v-dev-stats').textContent = ''
     $('#v-pick').textContent = ''

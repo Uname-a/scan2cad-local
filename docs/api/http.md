@@ -243,6 +243,19 @@ The finished part against the scan, for the 3D view's colours: float32
 (about 600,000). `d` is in mm, positive where the scan stands outside the
 part, NaN where nothing counts.
 
+### `GET /api/jobs/{id}/faces`
+
+The faces of the part's STEP file, for the 3D view (`stepfaces.js`), in the
+axes the part is measured in. Binary, little-endian: `S2F1`, the header's
+length (uint32), the header (JSON), then positions (float32 `x, y, z` per
+corner), normals (the same), triangles (uint32, three corners each) and edges
+(float32 `x, y, z` of a segment's two ends). The header has `corners`,
+`triangles`, `segments` and `faces`: each face's `kind` (`plane`,
+`cylinder`, `cone`, `sphere`, `torus`, `other`), `area` (mm²), `at` (its
+middle), `way` (how it faces), `radius` of a cylinder, `meets` (the faces it
+shares an edge with) and `tris` (its first triangle and how many). `404` where
+the part has no STEP file; `422` where it could not be read.
+
 ### `GET /api/jobs/{id}/compare/{other}`
 
 Two runs side by side (`compare.js`): their score, deviation, cost and time.
@@ -656,6 +669,7 @@ Queue a change to the finished part. One of:
 | Body | What |
 |---|---|
 | `{ edits: [...] }` | Numbers changed, or a fillet, chamfer or hole added, as in [`scan2cad_set`](mcp.md#scan2cad_set). Checked against the tree before the job is queued. |
+| `{ edits: [{ type: "faces", op, faces, whole }] }` | Faces of the part deleted (`op: "delete"`), the faces round them closing the gap, or combined into one (`op: "combine"`), the largest running on over the others. `faces`: each `{ kind, at, way, area }` as `GET …/faces` gives it. `whole: true` (delete) takes the rest of the hole, boss or round each is part of. |
 | `{ edits: [...], preview: true }` | Tried first, measured against the scan, nothing kept. |
 | `{ instruction: "…" }` | A change in words, made by the app's AI model (under 2000 characters). Needs a model and its key set up. |
 | `{ choice: n }` | One of the model's offered choices (`result.agent.finish.choices[n]`) built; with `back: true`, built back as it was first. |
@@ -686,17 +700,18 @@ Try a finished part's numbers live, without queueing a change (`live.js`):
 | `action` | Fields | What |
 |---|---|---|
 | `start` | | Open the part on the engine for live tries. |
-| `try` | `edits`, `seq` | Rebuild with these edits and measure; `seq` orders the answers. |
+| `try` | `edits`, `seq`, `faces` | Rebuild with these edits and measure; `seq` orders the answers. `faces: true`: its faces read too. |
 | `sketch` | `sketch`, `ops`, `seq`, `cut: { offset }` | Change a sketch over the scan's cut. |
 | `stop` | | Let the engine go. |
 
 A try ended or the engine busy answers `409` with `code` `ended` or `busy`. A
 job that starts takes the engine back from a live try.
 
-### `GET /api/jobs/{id}/live/{seq}/stl`, `…/scan`, `…/reference`
+### `GET /api/jobs/{id}/live/{seq}/stl`, `…/scan`, `…/reference`, `…/faces`
 
 A live try's files: its shape as STL, and its readings on the scan or on the
-part, float32 `x, y, z, d` as the deviation routes give them.
+part, float32 `x, y, z, d` as the deviation routes give them; its faces as
+`GET /api/jobs/{id}/faces` gives them, where the try asked for them.
 
 ### Versions
 

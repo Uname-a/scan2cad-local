@@ -4,7 +4,7 @@
 
 import { $ } from './core.js'
 import { t } from '../i18n.js'
-import { measuring } from '../tools/bar.js'
+import { closeTool, measuring, openTool } from '../tools/bar.js'
 import { placing, setPlacing } from '../tools/hints.js'
 import { sendTree, tree } from './tree.js'
 
@@ -17,6 +17,8 @@ export function setAskPointing(on, what = 'ask') {
   pointing = on ? what : ''
   askPointing = on
   if (on && placing) setPlacing(false)
+  // A click takes a face while faces are edited: a point is asked for instead.
+  if (on && openTool === 'faces') closeTool()
   $('#d-viewer').classList.toggle('placing', on || placing || measuring())
   $('#t-ask-point').textContent = pointing === 'ask' ? t('Click the part… (Esc to stop)') : t('Point at the part')
   $('#t-ask-point').setAttribute('aria-pressed', String(pointing === 'ask'))

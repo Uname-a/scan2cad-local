@@ -210,6 +210,9 @@ export const markPointsApart = (args, { signal } = {}) => once('markPoints', arg
 /** A part tried live measured against the scan (livemeasure.js measureLive), off the service's thread. */
 export const measureLiveApart = (args, { signal } = {}) => once('measureLive', args, { signal })
 
+/** A STEP file's faces read into a file (stepfaces.js writeStepFaces), off the service's thread. */
+export const stepFacesApart = (args, { signal } = {}) => once('stepFaces', args, { signal })
+
 /** What the page is given to mark (marks.js markView), off the service's thread: bytes, or null. */
 export const markViewApart = (dir, frame, { signal } = {}) => once('markView', { dir, frame }, { signal })
 
@@ -289,6 +292,9 @@ const WORK = {
     const [{ measureScan }, { stlCorners }, { standingPieces }, fs] = await Promise.all([import('./livemeasure.js'), import('./verify.js'), import('./freeform.js'), import('node:fs')])
     const { values } = measureScan(st.cloud.positions, st.cloud.normals, stlCorners(fs.readFileSync(stl)))
     return standingPieces(st.cloud, values, faces, { T, bars })
+  },
+  async stepFaces(st, args) {
+    return (await import('./stepfaces.js')).writeStepFaces(args)
   },
   async thread() {
     return (await import('node:worker_threads')).threadId

@@ -112,7 +112,7 @@ function end() {
 export function liveChanged(wait = SETTLE_MS) {
   if (!ready) return
   clearTimeout(timer)
-  timer = setTimeout(tryNow, wait)
+  timer = setTimeout(() => tryNow(), wait)
 }
 
 /** The part open in the engine, Live switched on for it: for the sketch editor (sketcher.js). Throws with why it cannot be. */
@@ -129,13 +129,30 @@ export async function liveOpen() {
   if (!ready) throw new Error(why ?? t('The live view has ended.'))
 }
 
+/** Whether a part is open live, or being opened. */
+export const liveOn = () => Boolean(jobId)
+
+/** The changes as they stand tried and shown at once: the server's answer, { error } where it was refused (the last one that could be made then stays shown), null where a later try or part took over. */
+export function liveNow() {
+  clearTimeout(timer)
+  return ready ? tryNow({ keepShown: true }) : Promise.resolve(null)
+}
+
+/** Live switched off, as by its box. */
+export function liveOff() {
+  $('#t-live').checked = false
+  livePart = null
+  end()
+  app.changed()
+}
+
 /** Edits measured against the scan, nothing shown: the server's answer. */
 export function liveFit(edits) {
   clearTimeout(timer)
   return post(jobId, { action: 'try', edits, seq: ++seq })
 }
 
-async function tryNow() {
+async function tryNow({ keepShown = false } = {}) {
   const id = jobId
   const edits = app.edits()
   const n = ++seq
@@ -143,24 +160,32 @@ async function tryNow() {
   if (!edits.length) {
     if (app.viewer()?.showKept()) app.show(app.viewer().deviation())
     say(now())
-    return
+    return {}
   }
+  const line = $('#v-live').querySelector('span:last-child').textContent
   say(t('Rebuilding…'), { busy: true })
+  // The part shown by its STEP's faces: the try too.
+  const asFaces = app.viewer()?.hasFaces() && app.viewer().look() === 'faces'
   try {
-    const r = await post(id, { action: 'try', edits, seq: n })
-    if (!mine() || r.superseded) return
+    const r = await post(id, { action: 'try', edits, seq: n, ...(asFaces ? { faces: true } : {}) })
+    if (!mine() || r.superseded) return null
     if (r.error || !r.solid) {
-      if (app.viewer()?.showKept()) app.show(app.viewer().deviation())
-      return say(r.error ? t('This change cannot be made: {why}', { why: r.error }) : t('After this change the part is no closed solid.'))
+      if (!keepShown && app.viewer()?.showKept()) app.show(app.viewer().deviation())
+      const because = r.error ? t('This change cannot be made: {why}', { why: r.error }) : t('After this change the part is no closed solid.')
+      say(keepShown ? line : because)
+      return { error: because }
     }
     const fit = t('{before} % → {after} % of the scan within ±{T} mm.', { before: pct(r.before), after: pct(r.after), T: said.T })
-    const [stl, reference, scan] = await Promise.all([bytes(id, n, 'stl'), r.colours ? bytes(id, n, 'reference') : null, r.colours ? bytes(id, n, 'scan') : null])
-    if (!mine()) return
-    const d = app.viewer()?.showTried(stl, r.colours ? { reference, scan } : null)
+    const [stl, reference, scan, faces] = await Promise.all([bytes(id, n, 'stl'), r.colours ? bytes(id, n, 'reference') : null, r.colours ? bytes(id, n, 'scan') : null, r.faces ? bytes(id, n, 'faces') : null])
+    if (!mine()) return null
+    const d = app.viewer()?.showTried(stl, r.colours ? { reference, scan } : null, faces)
     if (d) app.show(d)
     say(`${fit} ${t('Nothing is kept until you update the part.')}`)
+    return r
   } catch (err) {
-    if (mine()) stopped(err.message)
+    if (!mine()) return null
+    stopped(err.message)
+    return { error: err.message }
   }
 }
 

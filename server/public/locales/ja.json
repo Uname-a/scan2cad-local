@@ -1318,7 +1318,7 @@
   "Shiny, dark or clear parts scan badly: a light coat of scanning spray helps (give its thickness under Details, and it is taken off). Scan every side, or scan it in pieces and tick \"These scans are one part, scanned in pieces\". Overlap the passes, and keep the turntable and putty out of the scan, or cut them away under Prepare. MetroY marker dots are found and filled for you.": "光る・暗い・透明な部品はうまくスキャンできません。スキャン用スプレーを薄く塗ると効果があります（厚さを「次のスキャンの詳細」に入れると差し引きます）。すべての面をスキャンするか、分けてスキャンして「これらのスキャンは分けてスキャンした 1 つの部品：統合する」にチェックしてください。パスを重ね、ターンテーブルや粘土はスキャンに入れないか「準備」で切り取ってください。MetroY のマーカーは自動で見つけて埋めます。",
   "Size and units": "サイズと単位",
   "Telling the app what the scan cannot": "スキャンでわからないことを伝える",
-  "The STEP opens anywhere. The FreeCAD macro, the Fusion script and the SOLIDWORKS macro build the part again with its history and parameters; what they cannot build is named, and the STEP holds it. Faces (Engineer) shows the flat and round faces the app read off the scan.": "STEP はどこでも開けます。FreeCAD マクロ、Fusion スクリプト、SOLIDWORKS マクロは履歴とパラメーター付きで部品を作り直します。作れないものは明記し、STEP に含まれます。「面」（Engineer）はアプリがスキャンから読んだ平面と円筒面を表示します。",
+  "The STEP opens anywhere. The FreeCAD macro, the Fusion script and the SOLIDWORKS macro build the part again with its history and parameters; what they cannot build is named, and the STEP holds it. Scan faces (Engineer) shows the flat and round faces the app read off the scan.": "STEP はどこでも開けます。FreeCAD マクロ、Fusion スクリプト、SOLIDWORKS マクロは履歴とパラメーター付きで部品を作り直します。作れないものは明記し、STEP に含まれます。「スキャンの面」（Engineer）はアプリがスキャンから読んだ平面と円筒面を表示します。",
   "The changes are listed as written, in English.": "変更点は書かれたまま英語で表示します。",
   "The scans, the parts and the engine stay here. An AI model in the cloud reads measurements, pictures of the part and the file names (Settings can hide the names). The built-in route sends nothing anywhere; your own agent reads what it asks for, in its own app, on your account.": "スキャン、部品、エンジンはここに残ります。クラウドの AI モデルは測定値、部品の画像、ファイル名を読みます（設定で名前を隠せます）。組み込みルートは何も送信しません。ご自身のエージェントは、自分のアプリでご自身のアカウントのまま、求めた情報を読みます。",
   "The share of the scan within ±T of the part: T is the tolerance, from the process or as you set it. The deviation colours show where they differ: red where the scan stands outside the part (the part is too small there), blue where it lies inside. Amber is surface the scanner never saw, inferred.": "部品から ±T 以内にあるスキャンの割合です。T は公差で、工程から決めるか設定した値です。偏差の色は違う場所を示します。赤はスキャンが部品の外にある所（部品が小さい）、青は内側にある所です。琥珀色はスキャナーが見ていない推定面です。",
@@ -2644,5 +2644,31 @@
   "The points changed since the mesh was made: make it again first.": "メッシュを作った後に点が変わりました。先に作り直してください。",
   "Of the modelling, {model} was spent waiting for the AI model and {tools} in its tool calls.": "モデリングのうち、AI モデルの応答待ちに {model}、そのツール呼び出しに {tools} かかりました。",
   "Its longest tool calls: {list}.": "最も時間のかかったツール呼び出し: {list}。",
-  "The app itself called the engine for {total}. The longest: {list}.": "アプリ自体のエンジン呼び出しは {total} でした。最も長いもの: {list}。"
+  "The app itself called the engine for {total}. The longest: {list}.": "アプリ自体のエンジン呼び出しは {total} でした。最も長いもの: {list}。",
+  "Click the faces to edit.": "編集する面をクリックしてください。",
+  "Combine": "結合",
+  "Combine makes one face of those picked: the largest runs on over the others. Delete takes them off, and the faces round them close the gap.": "「結合」は選んだ面を一つの面にします：最も大きい面が他の面の上まで延びます。「削除」は選んだ面を取り除き、周りの面がすき間を閉じます。",
+  "Delete also takes the other faces of the hole, boss or round a picked face is part of": "「削除」は、選んだ面が属する穴・ボス・丸みの他の面も取り除きます",
+  "Delete the faces picked (Delete key)": "選んだ面を削除（Delete キー）",
+  "Delete the whole hole, boss or round": "穴・ボス・丸みを丸ごと削除",
+  "Edit faces": "面を編集",
+  "How the part is shown": "部品の表示方法",
+  "Let the faces picked go (Esc)": "選んだ面を解除（Esc）",
+  "STEP faces": "STEP の面",
+  "Scan faces": "スキャンの面",
+  "The part as in its STEP file, each face in a colour of its own": "STEP ファイルどおりの部品。面ごとに色が違います",
+  "The part as in its STEP file: each face has a colour of its own.": "STEP ファイルどおりの部品：面ごとに色が違います。",
+  "The part coloured by its distance from the scan": "スキャンとの距離で色分けした部品",
+  "This part’s features are still being read, or it has none to change.": "この部品のフィーチャーはまだ読み込み中か、変更できるものがありません。",
+  "To combine faces, pick ones that touch.": "面を結合するには、接している面を選んでください。",
+  "Trying it on the part…": "部品で試しています…",
+  "Undo the last": "最後の編集を元に戻す",
+  "{n} edit of faces, not kept yet": {
+    "other": "面の編集 {n} 件、まだ保存されていません"
+  },
+  "{n} face picked, {area} mm²": {
+    "other": "{n} 個の面を選択、{area} mm²"
+  },
+  "Editing faces": "面の編集",
+  "The finished part opens on the faces of its STEP file. “Edit faces” (Engineer) lets you click faces and delete them, or combine ones that touch into one: each edit is tried at once with its fit against the scan, and kept with “Update the part”.": "完成した部品は STEP ファイルの面で表示されます。「面を編集」（エンジニア）では、面をクリックして削除したり、接している面を一つに結合したりできます。編集ごとにスキャンとの一致度とともにすぐ試され、「部品を更新」で保存されます。"
 }

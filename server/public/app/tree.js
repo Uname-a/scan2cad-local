@@ -9,6 +9,7 @@ import { liveChanged, liveEnded, liveShown } from '../live.js'
 import { openSketch } from '../sketcher.js'
 import { dimensionStep } from '../sketchmath.js'
 import { ask } from '../ui.js'
+import { showFaceEdits } from '../tools/faces.js'
 import { showAddFeature } from './pointing.js'
 import { openSettings } from './settings.js'
 import { syncTabs, tabAvail } from './tabs.js'
@@ -71,6 +72,8 @@ const wordOf = (words, s) => (words[s] ? t(words[s]) : (s ?? ''))
 export const sketchEdits = new Map()
 /** Sketches on new planes, drawn and not yet made: [{ id, plane, ops, extrude: { op, depth }, words }] (newsketch.js). */
 export const newSketches = []
+/** Faces deleted or combined on the part and not yet made (tools/faces.js), in the order they were: each on the part the ones before it left. */
+export const faceEdits = []
 let newId = 0
 const newSketchEdit = ({ plane, ops, extrude }) => ({ type: 'newsketch', plane, ops, extrude })
 /** A new sketch opened in the editor: one drawn already, or on a plane. */
@@ -179,13 +182,14 @@ export function treeEdits() {
       if (i.dataset.type === 'feature') return { type: 'feature', id, value: Number(i.value) }
       return { type: 'dimension', sketch: Number(i.dataset.sketch), id, value: Number(i.value) }
     })
-  return [...numbers, ...[...sketchEdits].map(([sketch, ops]) => ({ type: 'sketch', sketch, ops })), ...newSketches.map(newSketchEdit)]
+  return [...numbers, ...[...sketchEdits].map(([sketch, ops]) => ({ type: 'sketch', sketch, ops })), ...newSketches.map(newSketchEdit), ...faceEdits]
 }
 
 export function trackChanges() {
   for (const i of document.querySelectorAll('#d-tree input[data-type]')) i.classList.toggle('changed', i.value.trim() !== i.dataset.orig)
   const n = treeEdits().length
   const busy = tree?.busy
+  showFaceEdits()
   $('#t-apply').disabled = busy || n === 0
   $('#t-try').disabled = busy || n === 0
   $('#t-try').hidden = $('#t-live').checked
@@ -248,6 +252,7 @@ export async function showTree(job) {
   if (tree?.jobId !== job.id || !job.error) {
     sketchEdits.clear()
     newSketches.length = 0
+    faceEdits.length = 0
   }
   if (tree?.jobId !== job.id) liveShown(null)
   tree = { key, jobId: job.id, busy: false }
@@ -282,6 +287,7 @@ $('#t-discard').onclick = () => {
   for (const i of document.querySelectorAll('#d-tree input[data-type]')) i.value = i.dataset.orig
   sketchEdits.clear()
   newSketches.length = 0
+  faceEdits.length = 0
   trackChanges()
   liveChanged()
 }

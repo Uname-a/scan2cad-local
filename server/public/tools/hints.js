@@ -79,7 +79,7 @@ $('#h-place').onclick = () => {
 }
 // Esc: a hint being placed stopped, else a measurement under way started again, else the open tool closed.
 document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return
+  if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open]')) return
   if (askPointing) setAskPointing(false)
   else if (placing) setPlacing(false)
   else if (markTool) setMarkTool('')

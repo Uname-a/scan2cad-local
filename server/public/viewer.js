@@ -5,12 +5,17 @@
 // deviation readings, the part and the points take the deviation's colours:
 // green within tolerance, yellow to red where the scan stands outside the
 // part, cyan to blue where it lies inside, grey where no scan was read.
+//
+// A finished part opens on the faces of its STEP file (facemesh.js), as a CAD
+// program shows them: each face in a colour of its own, the edges drawn. The
+// deviation's colours are the other look of the same part (setLook).
 
 import * as THREE from 'three'
 import { OrbitControls } from './vendor/three/OrbitControls.js'
 import { STLLoader } from './vendor/three/STLLoader.js'
 import { VIEWS } from './navstyles.js'
 import { driveByMouse } from './navmouse.js'
+import { PALETTE, faceColours, parseFaces } from './facemesh.js'
 import { createMarkLayer } from './marklayer.js'
 import { colourOf, defaultRange, readingGrid, refine, shares, surfaceArea } from './deviation.js'
 
@@ -49,7 +54,17 @@ export function createViewer(el) {
   // The deviation, when the job has it: d per model vertex and per point,
   // the grid the part's readings are looked up in, and the colours' settings.
   let dev = null
-  // The part as kept, put by while a tried one is shown in its place (showTried, live.js): { model, points, dev }.
+  // The faces of the part's STEP file: { mesh, lines, faces, faceOf, colours }, shown in the model's place while the look is 'faces'.
+  let solid = null
+  let look = 'faces'
+  const facesShown = () => look === 'faces' && Boolean(solid)
+  // Faces picked by a click (setFacePicking): the ones picked, and the one under the pointer.
+  let facePicking = false
+  let faceHold = false
+  let onFace = () => {}
+  const picked = new Set()
+  let hovered = -1
+  // The part as kept, put by while a tried one is shown in its place (showTried, live.js): { model, points, dev, solid }.
   let kept = null
   const plain = { model: null, points: null }
   const coloured = { model: null, points: null }
@@ -315,10 +330,67 @@ export function createViewer(el) {
     }
     piece?.material.dispose()
     piece = null
+    dropSolid(solid)
+    if (kept?.solid !== solid) dropSolid(kept?.solid)
     for (const m of [plain.model, plain.points, coloured.model, coloured.points, marker?.material]) m?.dispose()
-    model = points = marker = dev = kept = null
+    model = points = marker = dev = kept = solid = null
+    picked.clear()
+    hovered = -1
     plain.model = plain.points = coloured.model = coloured.points = null
     regionsOn = false
+  }
+
+  /** The faces of a STEP (the service's bytes) made to draw, or null where they cannot be read. */
+  function makeSolid(buffer) {
+    let read
+    try {
+      read = parseFaces(buffer)
+    } catch {
+      return null
+    }
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.BufferAttribute(read.positions, 3))
+    g.setAttribute('normal', new THREE.BufferAttribute(read.normals, 3))
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(read.positions.length), 3))
+    g.setIndex(new THREE.BufferAttribute(read.indices, 1))
+    // Pushed a hair back, so the edges on it are drawn whole.
+    const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.05, roughness: 0.75, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }))
+    const e = new THREE.BufferGeometry()
+    e.setAttribute('position', new THREE.BufferAttribute(read.edges, 3))
+    const lines = new THREE.LineSegments(e, new THREE.LineBasicMaterial({ color: '#1b1f24' }))
+    const palette = PALETTE.map((c) => new THREE.Color(c))
+    const made = { mesh, lines, faces: read.faces, faceOf: read.faceOf, colours: faceColours(read.faces).map((c) => palette[c]) }
+    for (let i = 0; i < read.faces.length; i++) paintFace(made, i)
+    group.add(mesh, lines)
+    return made
+  }
+  function dropSolid(s) {
+    if (!s) return
+    for (const o of [s.mesh, s.lines]) {
+      group.remove(o)
+      o.geometry.dispose()
+      o.material.dispose()
+    }
+  }
+  const PICKED = new THREE.Color('#1f6feb')
+  const WHITE = new THREE.Color('#ffffff')
+  /** One face in its colour: the picked ones blue, the one under the pointer lighter. */
+  function paintFace(s, i) {
+    const f = s?.faces[i]
+    if (!f) return
+    const c = (picked.has(i) ? PICKED : s.colours[i]).clone()
+    if (i === hovered) c.lerp(WHITE, 0.35)
+    const col = s.mesh.geometry.getAttribute('color')
+    const at = s.mesh.geometry.index.array
+    for (let k = 3 * f.tris[0]; k < 3 * (f.tris[0] + f.tris[1]); k++) col.setXYZ(at[k], c.r, c.g, c.b)
+    col.needsUpdate = true
+  }
+  /** Nothing picked, and nothing under the pointer: before other faces are shown, or by choice. */
+  function forgetPicked() {
+    const was = [...picked, hovered]
+    picked.clear()
+    hovered = -1
+    for (const i of was) paintFace(solid, i)
   }
 
   /**
@@ -367,6 +439,7 @@ export function createViewer(el) {
   /** A tried part's own objects taken away, the kept ones left as they are. */
   function dropTried() {
     if (!kept) return
+    if (solid !== kept.solid) dropSolid(solid)
     for (const [o, was] of [[model, kept.model], [points, kept.points]]) {
       if (!o || o === was) continue
       group.remove(o)
@@ -403,6 +476,42 @@ export function createViewer(el) {
     draw()
   }
 
+  /** What a ray through the pointer meets first. */
+  function under(e, targets) {
+    const r = renderer.domElement.getBoundingClientRect()
+    const ray = new THREE.Raycaster()
+    ray.params.Points.threshold = extent().getSize(new THREE.Vector3()).length() / 300
+    ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera)
+    return ray.intersectObjects(targets, false)[0]
+  }
+  const pickingNow = () => facePicking && !faceHold && facesShown() && solid.mesh.visible
+  // The face under the pointer lit, once a frame, while faces are picked and no button is held.
+  let moved = null
+  function hover(i) {
+    if (i === hovered) return
+    const was = hovered
+    hovered = i
+    paintFace(solid, was)
+    paintFace(solid, i)
+    draw()
+  }
+  renderer.domElement.addEventListener('pointermove', (e) => {
+    if (!pickingNow() || e.buttons) return
+    if (!moved)
+      requestAnimationFrame(() => {
+        const at = moved
+        moved = null
+        if (!at || !pickingNow()) return
+        const hit = under(at, [solid.mesh])
+        hover(hit ? solid.faceOf[hit.faceIndex] : -1)
+      })
+    moved = e
+  })
+  renderer.domElement.addEventListener('pointerleave', () => {
+    moved = null
+    hover(-1)
+  })
+
   // A click (not a drag) on the part or the scan's points: the point, in the
   // part's axes (the preview's turn taken off), and the deviation there.
   const down = new THREE.Vector2()
@@ -411,13 +520,21 @@ export function createViewer(el) {
     // The left button picks; the others move the view.
     if (e.button !== 0) return
     if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return
-    const targets = [model, points].filter((o) => o?.visible)
+    // Faces being picked: the one clicked is taken, or let go; a click beside the part lets them all go.
+    if (facePicking && faceHold) return
+    if (pickingNow()) {
+      const hit = under(e, [solid.mesh])
+      if (hit) {
+        const i = solid.faceOf[hit.faceIndex]
+        if (!picked.delete(i)) picked.add(i)
+        paintFace(solid, i)
+      } else forgetPicked()
+      draw()
+      return onFace()
+    }
+    const targets = [model, solid?.mesh, points].filter((o) => o?.visible)
     if (!targets.length) return
-    const r = renderer.domElement.getBoundingClientRect()
-    const ray = new THREE.Raycaster()
-    ray.params.Points.threshold = extent().getSize(new THREE.Vector3()).length() / 300
-    ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera)
-    const hit = ray.intersectObjects(targets, false)[0]
+    const hit = under(e, targets)
     if (!hit) return
     // A scan point: the point itself, not where the ray passed it.
     const world = hit.object === points ? new THREE.Vector3().fromBufferAttribute(points.geometry.getAttribute('position'), hit.index).applyMatrix4(group.matrixWorld) : hit.point.clone()
@@ -445,8 +562,9 @@ export function createViewer(el) {
      * Show a job's model and scan; does nothing when that job's files are
      * already shown. deviation: the job's result.deviationMap, or null —
      * with it, the part and the points carry the deviation's colours.
+     * faces: the job has a STEP, its faces asked for too.
      */
-    async show(jobId, stlName, stamp, deviation = null, pieceName = null, toRun = null) {
+    async show(jobId, stlName, stamp, deviation = null, pieceName = null, toRun = null, faces = false) {
       const key = `${jobId}/${stlName}/${pieceName}/${stamp}/${toRun ? toRun.join(',') : ''}`
       if (shown === key) return null
       shown = key
@@ -455,11 +573,12 @@ export function createViewer(el) {
       const mine = ++loads
       clear()
       const get = (url) => fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null), () => null)
-      const [stl, partD, scanD, pieceStl] = await Promise.all([
+      const [stl, partD, scanD, pieceStl, stepFaces] = await Promise.all([
         stlName ? get(`/api/jobs/${jobId}/out/${encodeURIComponent(stlName)}`) : null,
         deviation?.reference ? get(`/api/jobs/${jobId}/deviation/reference`) : null,
         deviation?.scan ? get(`/api/jobs/${jobId}/deviation/scan`) : null,
         pieceName ? get(`/api/jobs/${jobId}/out/${encodeURIComponent(pieceName)}`) : null,
+        faces && stlName ? get(`/api/jobs/${jobId}/faces`) : null,
       ])
       // Without readings on the scan, its plain points.
       const pts = scanD ? null : await get(`/api/jobs/${jobId}/scan-points`)
@@ -484,6 +603,8 @@ export function createViewer(el) {
         }
         model = new THREE.Mesh(geometry, plain.model)
         group.add(model)
+        // Without them (a STEP that could not be read), the part is shown by its STL.
+        if (stepFaces) solid = makeSolid(stepFaces)
       }
       if (pieceStl) {
         const g = placed(new STLLoader().parse(pieceStl))
@@ -512,19 +633,23 @@ export function createViewer(el) {
       }
       this.setVisible(this.visible ?? { model: true, scan: true })
       fit()
-      return { model: Boolean(model), scan: Boolean(points), deviation: this.deviation() }
+      return { model: Boolean(model), scan: Boolean(points), deviation: this.deviation(), faces: Boolean(solid) }
     },
     /**
      * A part tried (live.js) in the place of the kept one, the camera where it is: its STL in the run's axes; with
      * readings { reference, scan } (as the routes give them) in its colours, and before them grey — nothing it shows has
-     * been measured yet. Only over a part that has its own deviation. Returns deviation(), or null.
+     * been measured yet. Only over a part that has its own deviation. faces: its STEP's, where they were read; without
+     * them it is shown by its STL. Returns deviation(), or null.
      */
-    showTried(stl, readings = null) {
+    showTried(stl, readings = null, faces = null) {
       if (!dev || !model) return null
-      kept ??= { model, points, dev }
+      forgetPicked()
+      kept ??= { model, points, dev, solid }
       const { on, T, R } = dev
       dropTried()
       if (kept.model) kept.model.visible = false
+      if (kept.solid) kept.solid.mesh.visible = kept.solid.lines.visible = false
+      solid = faces ? makeSolid(faces) : null
       dev = { ...kept.dev, on, T, R, measuring: !readings }
       const read = readPart(new STLLoader().parse(stl), readings?.reference ? new Float32Array(readings.reference) : null, kept.dev)
       Object.assign(dev, { partD: read.partD, grid: read.grid, radius: read.radius, modelD: read.modelD })
@@ -546,13 +671,45 @@ export function createViewer(el) {
     showKept() {
       if (!kept) return false
       const { on, T, R } = dev
+      forgetPicked()
       dropTried()
-      ;({ model, points, dev } = kept)
+      ;({ model, points, dev, solid } = kept)
       kept = null
       Object.assign(dev, { on, T, R })
       paint()
       this.setVisible(this.visible ?? { model: true, scan: true })
       return true
+    },
+    /** 'faces' while the part is shown by the faces of its STEP, else 'deviation' (or its plain colour). */
+    look: () => (facesShown() ? 'faces' : 'deviation'),
+    /** Whether the kept part's STEP faces are there to show, and the faces shown now: [{ kind, at, way, area, meets, … }]. */
+    hasFaces: () => Boolean(kept ? kept.solid : solid),
+    faces: () => solid?.faces ?? [],
+    /** Show the part by its STEP's faces, or by the deviation's colours. */
+    setLook(next) {
+      look = next
+      if (!facesShown()) forgetPicked()
+      this.setVisible(this.visible ?? { model: true, scan: true })
+    },
+    /** Clicks take the part's faces (fn called after each) instead of reading a point; null to stop. */
+    setFacePicking(fn) {
+      facePicking = Boolean(fn)
+      onFace = fn ?? (() => {})
+      if (marker) marker.visible = !facePicking
+      forgetPicked()
+      draw()
+    },
+    /** No clicks taken for the moment: an edit of the faces picked is being tried. */
+    holdFaces(on) {
+      faceHold = on
+    },
+    /** The faces picked, by their number in faces(). */
+    pickedFaces: () => [...picked],
+    setPickedFaces(list) {
+      forgetPicked()
+      for (const i of list) if (solid?.faces[i]) picked.add(i)
+      for (const i of picked) paintFace(solid, i)
+      draw()
     },
     /** The deviation's settings and shares, or null when the job has none. */
     deviation() {
@@ -736,7 +893,8 @@ export function createViewer(el) {
     },
     setVisible(v) {
       this.visible = v
-      if (model) model.visible = v.model && !marking
+      if (model) model.visible = v.model && !marking && !facesShown()
+      if (solid) solid.mesh.visible = solid.lines.visible = v.model && !marking && facesShown()
       if (piece) piece.visible = v.model && !marking
       if (points) points.visible = v.scan && !marking
       draw()

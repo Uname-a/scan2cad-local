@@ -223,3 +223,25 @@ test('a try’s readings for the 3D view: on the scan’s points, and at their f
   assert.deepEqual(read('live-scan.bin'), [5, 5, 4.2, 0.2, 10, 5, 3.9, -0.1, 10, 5, 9, NaN])
   assert.deepEqual(read('live-reference.bin'), [5, 5, 4, 0.2, 10, 5, 4, -0.1])
 })
+
+test('a try’s faces are read where the page shows the part by them, and a try without them stands', async () => {
+  let fail = false
+  const readFaces = async ({ file }) => {
+    if (fail) throw new Error('no faces')
+    fs.writeFileSync(file, 'faces')
+    return { faces: 6 }
+  }
+  const { live, calls } = rig({ steps: { readFaces } })
+  await live.start('j1')
+  const plain = await live.try('j1', EDIT, 1)
+  assert.equal(plain.faces, undefined)
+  assert.ok(!calls.includes('reverse_export_step'))
+  const with1 = await live.try('j1', EDIT, 2, { faces: true })
+  assert.equal(with1.faces, true)
+  assert.ok(calls.includes('reverse_export_step'))
+  assert.equal(fs.readFileSync(live.file('j1', 2, 'faces'), 'utf8'), 'faces')
+  fail = true
+  const without = await live.try('j1', EDIT, 3, { faces: true })
+  assert.deepEqual([without.solid, without.faces], [true, false])
+  await live.stop()
+})

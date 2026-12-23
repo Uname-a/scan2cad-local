@@ -23,7 +23,7 @@ import path from 'node:path'
 import { applyEdits, brokenBy, brokenWords, planEdits, readModel } from './model.js'
 import { closedSolid, projectFiles, waitForBodies } from './pipeline.js'
 import { compareScore } from './profile.js'
-import { measureLiveApart } from './scanwork.js'
+import { measureLiveApart, stepFacesApart } from './scanwork.js'
 import { checkPlane, enginePlane, freeName, makeNewSketch, UNDER } from './newsketch.js'
 import { checkOps, followed, playOp, scanCut, sheetOf, vanished } from './sketchedit.js'
 import { wholeAnswer } from './spilled.js'
@@ -53,7 +53,7 @@ export class LiveTry {
     this.jobs = jobs
     this.log = log
     this.busy = busy
-    this.steps = { waitForBodies, measure: measureLiveApart, readModel, applyEdits, ...steps }
+    this.steps = { waitForBodies, measure: measureLiveApart, readFaces: stepFacesApart, readModel, applyEdits, ...steps }
     /** { id, dir, T, project, tree, mark, before, abort, latest, sheet: the sketch being changed or null, sheetLatest } */
     this.session = null
     /** The engine's work, one step after another. */
@@ -271,15 +271,15 @@ export class LiveTry {
   /**
    * Try edits on the part as saved: { seq, solid, after: { withinT, rms }, changes, colours }, its shape and (colours)
    * its readings in live/<seq>; { seq, superseded: true } where a later one was asked for meanwhile; { seq, error }
-   * where the engine refused it.
+   * where the engine refused it. faces: its faces too, as the page shows them (stepfaces.js); said in the answer.
    */
-  async try(id, edits, seq) {
+  async try(id, edits, seq, { faces = false } = {}) {
     const s = this.#of(id)
     if (!Number.isInteger(seq) || seq < 1) throw new LiveError('bad', 'A try needs its number.')
     s.latest = Math.max(s.latest, seq)
     return this.#then(s, async () => {
       if (seq < s.latest) return { seq, superseded: true }
-      const { call } = this.#calls(s)
+      const { call, tryCall } = this.#calls(s)
       const back = () => this.#asSaved(s)
       let plan
       try {
@@ -311,8 +311,11 @@ export class LiveTry {
       const stl = path.join(dir, 'part.stl')
       await call('reverse_export_stl', { path: stl, resolution: 'normal' })
       // The app's measure beside the engine's: another process.
-      const [colours, after] = await Promise.all([this.steps.measure({ stl, jobDir: s.dir, dir }, { signal: s.abort.signal }).catch(() => null), this.#score(s)])
-      return { seq, solid: true, changes, before: s.before, after: after ? { withinT: after.withinT, rms: after.rms } : null, colours: Boolean(colours?.measured) }
+      // Its faces, off a STEP of it: a try without them is shown by its STL.
+      const step = path.join(dir, 'part.step')
+      const written = faces ? await tryCall('reverse_export_step', { path: step }) : null
+      const [colours, after, read] = await Promise.all([this.steps.measure({ stl, jobDir: s.dir, dir }, { signal: s.abort.signal }).catch(() => null), this.#score(s), written ? this.steps.readFaces({ step, file: path.join(dir, 'faces.bin') }, { signal: s.abort.signal }).catch(() => null) : null])
+      return { seq, solid: true, changes, before: s.before, after: after ? { withinT: after.withinT, rms: after.rms } : null, colours: Boolean(colours?.measured), ...(faces ? { faces: Boolean(read) } : {}) }
     })
   }
 
@@ -328,10 +331,10 @@ export class LiveTry {
     return true
   }
 
-  /** A file of a try: 'stl', 'scan' or 'reference', or null where it is not there. */
+  /** A file of a try: 'stl', 'scan', 'reference' or 'faces', or null where it is not there. */
   file(id, seq, what) {
     if (this.session?.id !== id || !Number.isInteger(seq)) return null
-    const name = { stl: 'part.stl', scan: 'live-scan.bin', reference: 'live-reference.bin' }[what]
+    const name = { stl: 'part.stl', scan: 'live-scan.bin', reference: 'live-reference.bin', faces: 'faces.bin' }[what]
     if (!name) return null
     const f = path.join(this.session.dir, LIVE_DIR, String(seq), name)
     return fs.existsSync(f) ? f : null

@@ -1318,7 +1318,7 @@
   "Shiny, dark or clear parts scan badly: a light coat of scanning spray helps (give its thickness under Details, and it is taken off). Scan every side, or scan it in pieces and tick \"These scans are one part, scanned in pieces\". Overlap the passes, and keep the turntable and putty out of the scan, or cut them away under Prepare. MetroY marker dots are found and filled for you.": "반짝이거나 어둡거나 투명한 부품은 잘 스캔되지 않습니다. 스캔 스프레이를 얇게 뿌리면 도움이 됩니다(두께를 '다음 스캔 세부 정보'에 적으면 빼 줍니다). 모든 면을 스캔하거나, 나누어 스캔하고 '이 스캔들은 나누어 스캔한 하나의 부품: 합치기'을 선택하세요. 패스를 겹치게 하고 턴테이블과 점토는 스캔에서 빼거나 '준비'에서 잘라 내세요. MetroY 마커 점은 자동으로 찾아 메웁니다.",
   "Size and units": "크기와 단위",
   "Telling the app what the scan cannot": "스캔이 알려 주지 못하는 것을 앱에 알리기",
-  "The STEP opens anywhere. The FreeCAD macro, the Fusion script and the SOLIDWORKS macro build the part again with its history and parameters; what they cannot build is named, and the STEP holds it. Faces (Engineer) shows the flat and round faces the app read off the scan.": "STEP은 어디서나 열립니다. FreeCAD 매크로, Fusion 스크립트, SOLIDWORKS 매크로는 이력과 매개변수와 함께 부품을 다시 만듭니다. 만들 수 없는 것은 이름을 밝히고 STEP에 들어 있습니다. '면'(Engineer)는 앱이 스캔에서 읽은 평면과 원통면을 보여 줍니다.",
+  "The STEP opens anywhere. The FreeCAD macro, the Fusion script and the SOLIDWORKS macro build the part again with its history and parameters; what they cannot build is named, and the STEP holds it. Scan faces (Engineer) shows the flat and round faces the app read off the scan.": "STEP은 어디서나 열립니다. FreeCAD 매크로, Fusion 스크립트, SOLIDWORKS 매크로는 이력과 매개변수와 함께 부품을 다시 만듭니다. 만들 수 없는 것은 이름을 밝히고 STEP에 들어 있습니다. '스캔 면'(Engineer)은 앱이 스캔에서 읽은 평면과 원통면을 보여 줍니다.",
   "The changes are listed as written, in English.": "변경 사항은 작성된 그대로 영어로 표시합니다.",
   "The scans, the parts and the engine stay here. An AI model in the cloud reads measurements, pictures of the part and the file names (Settings can hide the names). The built-in route sends nothing anywhere; your own agent reads what it asks for, in its own app, on your account.": "스캔, 부품, 엔진은 여기에 남습니다. 클라우드의 AI 모델은 측정값, 부품 사진, 파일 이름을 읽습니다(설정에서 이름을 숨길 수 있습니다). 내장 경로는 아무것도 보내지 않으며, 나만의 에이전트는 자기 앱에서 내 계정으로 요청한 것을 읽습니다.",
   "The share of the scan within ±T of the part: T is the tolerance, from the process or as you set it. The deviation colours show where they differ: red where the scan stands outside the part (the part is too small there), blue where it lies inside. Amber is surface the scanner never saw, inferred.": "부품에서 ±T 이내에 있는 스캔의 비율입니다. T는 공정에서 정하거나 직접 설정한 공차입니다. 편차 색은 다른 곳을 보여 줍니다. 빨간색은 스캔이 부품 밖에 있는 곳(부품이 작음), 파란색은 안쪽에 있는 곳입니다. 호박색은 스캐너가 보지 못해 추정한 면입니다.",
@@ -2644,5 +2644,31 @@
   "The points changed since the mesh was made: make it again first.": "메시를 만든 뒤 점이 바뀌었습니다. 먼저 다시 만드세요.",
   "Of the modelling, {model} was spent waiting for the AI model and {tools} in its tool calls.": "모델링 중 AI 모델의 응답을 기다리는 데 {model}, 그 도구 호출에 {tools}이(가) 걸렸습니다.",
   "Its longest tool calls: {list}.": "가장 오래 걸린 도구 호출: {list}.",
-  "The app itself called the engine for {total}. The longest: {list}.": "앱 자체의 엔진 호출에는 {total}이(가) 걸렸습니다. 가장 긴 호출: {list}."
+  "The app itself called the engine for {total}. The longest: {list}.": "앱 자체의 엔진 호출에는 {total}이(가) 걸렸습니다. 가장 긴 호출: {list}.",
+  "Click the faces to edit.": "편집할 면을 클릭하세요.",
+  "Combine": "결합",
+  "Combine makes one face of those picked: the largest runs on over the others. Delete takes them off, and the faces round them close the gap.": "“결합”은 선택한 면을 하나로 만듭니다: 가장 큰 면이 다른 면 위로 이어집니다. “삭제”는 선택한 면을 없애고, 주변 면이 빈틈을 닫습니다.",
+  "Delete also takes the other faces of the hole, boss or round a picked face is part of": "“삭제”는 선택한 면이 속한 구멍, 보스 또는 라운드의 다른 면도 없앱니다",
+  "Delete the faces picked (Delete key)": "선택한 면 삭제(Delete 키)",
+  "Delete the whole hole, boss or round": "구멍, 보스 또는 라운드 전체 삭제",
+  "Edit faces": "면 편집",
+  "How the part is shown": "부품 표시 방식",
+  "Let the faces picked go (Esc)": "선택한 면 해제(Esc)",
+  "STEP faces": "STEP 면",
+  "Scan faces": "스캔 면",
+  "The part as in its STEP file, each face in a colour of its own": "STEP 파일 그대로의 부품, 면마다 색이 다릅니다",
+  "The part as in its STEP file: each face has a colour of its own.": "STEP 파일 그대로의 부품: 면마다 색이 다릅니다.",
+  "The part coloured by its distance from the scan": "스캔과의 거리로 색을 입힌 부품",
+  "This part’s features are still being read, or it has none to change.": "이 부품의 피처를 아직 읽는 중이거나 변경할 피처가 없습니다.",
+  "To combine faces, pick ones that touch.": "면을 결합하려면 서로 닿은 면을 선택하세요.",
+  "Trying it on the part…": "부품에 시험하는 중…",
+  "Undo the last": "마지막 편집 취소",
+  "{n} edit of faces, not kept yet": {
+    "other": "면 편집 {n}개, 아직 저장되지 않음"
+  },
+  "{n} face picked, {area} mm²": {
+    "other": "면 {n}개 선택됨, {area} mm²"
+  },
+  "Editing faces": "면 편집",
+  "The finished part opens on the faces of its STEP file. “Edit faces” (Engineer) lets you click faces and delete them, or combine ones that touch into one: each edit is tried at once with its fit against the scan, and kept with “Update the part”.": "완성된 부품은 STEP 파일의 면으로 표시됩니다. “면 편집”(엔지니어)에서는 면을 클릭해 삭제하거나, 서로 닿은 면을 하나로 결합할 수 있습니다. 편집할 때마다 스캔과의 일치도와 함께 바로 시험되며 “부품 업데이트”로 저장됩니다."
 }

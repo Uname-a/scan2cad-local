@@ -1104,12 +1104,18 @@ table.cmp td { word-break: break-word; }
 /* The cutting plane's box, in the view's top left corner; it stops short of the strip, and scrolls where there is no room. */
 .clean-plane { box-sizing: border-box; width: 268px; max-height: calc(100% - var(--clean-foot, 78px)); overflow: auto; display: grid; gap: 6px; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--radius-s); background: color-mix(in srgb, var(--panel) 95%, transparent); font-size: var(--fs-s); }
 .clean-plane h3 { margin: 0; font-size: var(--fs-s); }
+#cl-plane-fold { width: 100%; justify-content: flex-start; gap: 6px; padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; }
+#cl-plane-fold::before { content: "▾"; }
+#cl-plane-fold[aria-expanded="false"]::before { content: "▸"; }
+.clean-plane-body { display: grid; gap: 6px; }
+.clean-plane-body[hidden] { display: none; }
+.clean-plane:has(> .clean-plane-body[hidden]) { width: auto; padding-block: 2px; }
 .clean-plane p, .clean-plane label { margin: 0; }
 .clean-plane label.check { display: flex; gap: 6px; }
 .clean-plane-set { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .clean-plane-set > button { font-size: var(--fs-xs); padding: 3px 8px; min-height: 26px; }
 .clean-plane-set > button[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); color: var(--link); font-weight: 600; }
-.clean-plane > .link { justify-self: start; }
+.clean-plane-body > .link { justify-self: start; }
 .clean-plane-pick { display: grid; gap: 4px; }
 .clean-plane-pick p { margin: 0; }
 #cl-plane-list { max-height: 8.5em; overflow: auto; }
@@ -1134,6 +1140,9 @@ table.cmp td { word-break: break-word; }
 .clean-picked, .clean-size { margin: 0; display: flex; align-items: center; gap: var(--s2); padding: 3px var(--s3); border: 1px solid var(--line); border-radius: 999px; background: var(--panel); font-size: var(--fs-s); }
 .clean-picked { border-color: var(--accent); font-variant-numeric: tabular-nums; }
 .clean-size input { width: 130px; padding: 0; }
+.clean-picked label { margin: 0; display: inline-flex; align-items: center; gap: 6px; }
+.clean-picked label[hidden] { display: none; }
+.clean-picked input[type="checkbox"] { width: auto; flex: none; }
 .clean-pairs { box-sizing: border-box; max-width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--s3); padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: var(--fs-s); }
 .clean-pairs label { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
 .clean-pairs select { width: auto; max-width: 12em; }

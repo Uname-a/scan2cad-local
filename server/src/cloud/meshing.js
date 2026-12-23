@@ -44,6 +44,7 @@ import { closeCloudApart, cloudToSplatsApart } from '../cloudwork.js'
 import { wrapCloud } from '../pipeline.js'
 import { whole } from '../spilled.js'
 import { apart } from './work.js'
+import { takeTrianglesApart } from './triangles.js'
 
 /**
  * Meshing's quality: how many of the cloud's points it is made from at most, and the closing grid's cells kept near the
@@ -359,12 +360,35 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
     edited = true
     now = await inspect(settings?.holeSize ?? 8)
   }
+  // The engine's edited copy written to a file; false where it has none (a step that found nothing to do made none).
+  const writeEdited = async (to) => {
+    try {
+      await call('mesh_export', { part: 'edited', path: to, format: 'stl' })
+      return true
+    } catch (err) {
+      if (err.code === 'cancelled' || !/no edited copy/i.test(err.message)) throw err
+      return false
+    }
+  }
+  // STUDIO.md W11: triangles taken off the mesh's own file (triangles.js), and the engine given what is left as the mesh.
+  const [stepIn, stepOut] = ['mesh-step-in.stl', 'mesh-step.stl'].map((f) => path.join(cleanDir(dir), f))
+  const take = async (selection, { keep = false, rims = false } = {}) => {
+    const from = edited && (await writeEdited(stepIn)) ? stepIn : made
+    const did = await takeTrianglesApart({ from, to: stepOut, selection, keep, rims }, { signal })
+    if (!did.removed) return did
+    await call('scan_open', { path: stepOut, discard: true, units: 'mm' })
+    made = stepOut
+    edited = false
+    return did
+  }
   for (const step of mesh.steps ?? []) {
     if (!step.enabled) continue
     const t = Date.now()
     try {
-      const did = await MESH_OPS[step.op].apply({ call, holes: classed, mesh: { spacing, triangles: now.triangles ?? 0 } }, step.params)
-      edited = true
+      const taken = ['delete', 'keep'].includes(step.op)
+      const did = await MESH_OPS[step.op].apply({ call, take, holes: classed, mesh: { spacing, triangles: now.triangles ?? 0 } }, step.params)
+      // Triangles taken off leave a file of their own, no edited copy, unless their holes were filled after.
+      if (!taken || did.filled) edited = true
       now = await inspect(settings?.holeSize ?? 8)
       steps.push({ id: step.id, did, triangles: now.triangles ?? null, ms: Date.now() - t })
     } catch (err) {
@@ -397,15 +421,9 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
   const files = []
   const stl = path.join(out, `${base}_clean_mesh.stl`)
   // A step that found nothing to do (a repair with no faults, holes none) made no edited copy: then the mesh as made.
-  if (edited) {
-    try {
-      await call('mesh_export', { part: 'edited', path: stl, format: 'stl' })
-    } catch (err) {
-      if (err.code === 'cancelled' || !/no edited copy/i.test(err.message)) throw err
-      edited = false
-    }
-  }
+  if (edited) edited = await writeEdited(stl)
   if (!edited) fs.copyFileSync(made, stl)
+  for (const f of [stepIn, stepOut]) fs.rmSync(f, { force: true })
   files.push(path.basename(stl))
   // Its area, volume and box, as the file has them (CLEANUP.md K73): a volume only where it is closed.
   const measured = stlMeasures(stl)
@@ -462,7 +480,8 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
       area: +measured.area.toFixed(1),
       volume: closed ? +Math.abs(measured.volume).toFixed(1) : null,
       box: boxOf(measured.box),
-      edge: edgeOf(area, now.triangles) === null ? null : +edgeOf(area, now.triangles).toFixed(3),
+      // Of the mesh as written: its steps may have taken much of it away.
+      edge: edgeOf(measured.area, now.triangles) === null ? null : +edgeOf(measured.area, now.triangles).toFixed(3),
       shaped,
       spikes,
       even: even ? { from: even.from, to: even.to, size: even.size, adaptive: even.adaptive, deviation: even.deviation, ms: even.ms } : null,

@@ -327,7 +327,8 @@
                   <div class="clean-low">
                     <!-- The cutting plane's box (STUDIO.md W9): open while the plane stands. -->
                     <section id="cl-plane-box" class="clean-plane" aria-label="Cutting plane" hidden>
-                      <h3>Cutting plane</h3>
+                      <h3><button type="button" id="cl-plane-fold" aria-expanded="true" aria-controls="cl-plane-body" title="Fold the box away, or open it">Cutting plane</button></h3>
+                      <div id="cl-plane-body" class="clean-plane-body">
                       <p class="dim small">Drag its handle to move it. The side its arrow points to stays.</p>
                       <div class="clean-plane-set">
                         <span class="small">Set it</span>
@@ -355,14 +356,19 @@
                         <button type="button" id="cl-plane-select" title="Select everything behind the plane, to look at before you delete it">Select what it hides</button>
                         <button type="button" id="cl-plane-del">Delete what it hides</button>
                       </div>
+                      <div id="cl-plane-mesh" class="clean-plane-set" hidden>
+                        <button type="button" id="cl-plane-cut" title="Cut the mesh along the plane: the side its arrow points to stays">Cut the mesh here</button>
+                        <label class="check" title="Close the cut with a flat face, where the plane goes all the way round the mesh"><input type="checkbox" id="cl-plane-cap" checked> <span>Close the cut</span></label>
+                      </div>
                       <button type="button" id="cl-plane-off" class="link">Take the plane away</button>
+                      </div>
                     </section>
                     <div id="cl-cube" class="vcube-host"></div>
                   </div>
                 </div>
                 <!-- At its foot (W7, W8): how much is selected, then the tools, in Revo Scan's order. -->
                 <div class="clean-foot">
-                  <p id="cl-picked" class="clean-picked" hidden><span id="cl-picked-n" role="status"></span> <button type="button" id="cl-clear" class="link" title="Let the selection go (Esc)">Clear</button></p>
+                  <p id="cl-picked" class="clean-picked" hidden><span id="cl-picked-n" role="status"></span> <button type="button" id="cl-clear" class="link" title="Let the selection go (Esc)">Clear</button> <label id="cl-fill-row" class="check" hidden title="After Delete, the hole it leaves is closed. An opening the mesh had already, made larger by it, stays open."><input type="checkbox" id="cl-fill"> <span>Fill the hole it leaves</span></label></p>
                   <label id="cl-size-row" class="clean-size" hidden title="The brush’s size ([ and ])">Brush size <input type="range" id="cl-brush-size" min="4" max="80" step="1" value="14"></label>
                   <div id="cl-strip" class="clean-strip" role="toolbar" aria-label="Cleanup tools">
                     <div id="cl-target" class="clean-group" role="group" aria-label="What the tools act on" hidden>
@@ -382,15 +388,15 @@
                     </div>
                     <div class="clean-group" role="group" aria-label="The selection">
                       <button type="button" id="cl-invert" data-icon="invert" disabled title="Select the rest instead (Ctrl + Shift + I)"><span>Invert</span></button>
-                      <button type="button" id="cl-delete" data-icon="delete" disabled title="Delete the selected points (Delete)"><span>Delete</span></button>
+                      <button type="button" id="cl-delete" data-icon="delete" disabled title="Delete what is selected (Delete)"><span>Delete</span></button>
                       <button type="button" id="cl-keep" data-icon="keep" class="eng" disabled><span>Keep only</span></button>
                       <button type="button" id="cl-through" data-icon="through" class="eng" aria-pressed="false" title="Select what lies behind too, not only what is seen (Ctrl + Shift + T)"><span>Through</span></button>
                       <button type="button" id="cl-grow" data-icon="grow" class="eng" disabled title="Grow the selection by a few points’ width"><span>Grow</span></button>
                       <button type="button" id="cl-shrink" data-icon="shrink" class="eng" disabled title="Shrink the selection by a few points’ width"><span>Shrink</span></button>
                     </div>
-                    <div id="cl-strip-mesh" class="clean-group eng" role="group" aria-label="Mesh" hidden>
+                    <div id="cl-strip-mesh" class="clean-group" role="group" aria-label="Mesh" hidden>
                       <button type="button" data-cl-tool="msmooth" data-icon="smooth" aria-pressed="false" title="Paint where to smooth the mesh (S); [ and ] change the brush’s size"><span>Smooth</span></button>
-                      <button type="button" data-cl-tool="bridge" data-icon="bridge" aria-pressed="false" title="Click two places on a hole’s rim: a strip across it, to fill each half after"><span>Bridge</span></button>
+                      <button type="button" data-cl-tool="bridge" data-icon="bridge" aria-pressed="false" class="eng" title="Click two places on a hole’s rim: a strip across it, to fill each half after"><span>Bridge</span></button>
                     </div>
                     <div class="clean-group" role="group" aria-label="Steps">
                       <button type="button" id="cl-strip-undo" data-icon="undo" disabled title="Undo the last step (Ctrl + Z)"><span>Undo</span></button>

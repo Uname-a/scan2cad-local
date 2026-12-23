@@ -10,7 +10,7 @@ import { featureOf, stateWord } from './history.js'
 import { on, refreshShape, session, stop, undo } from './session.js'
 import { step } from './shell-act.js'
 import { $, faceWord, kindWord, make, shapeWord } from './shell-ui.js'
-import { editFeature } from './toolbox.js'
+import { editFeature, showPlaces } from './toolbox.js'
 import { facesOf, picked, viewer } from './view.js'
 
 /** The engine's words without what it says to programs: "(reverse.feature.update { … })". */
@@ -26,8 +26,8 @@ function fitLine() {
   const was = session.fitWas
   const text = was && was.withinT !== now.withinT ? t('{before} % → {after} % within ±{T} mm', { before: num(was.withinT, 1), after: num(now.withinT, 1), T }) : t('{after} % within ±{T} mm', { after: num(now.withinT, 1), T })
   const opened = session.shape.before
-  el.replaceChildren(make('span', { text }), opened ? make('span', { class: 'dim', text: ` · ${t('as opened {n} %', { n: num(opened.withinT, 1) })}` }) : '')
-  el.title = now.rms === null ? '' : t('Typical distance between the part and the scan: {rms} mm', { rms: num(now.rms, 3) })
+  el.replaceChildren(make('button', { class: 'st-fit', text, click: () => session.busy || showPlaces() }), opened ? make('span', { class: 'dim', text: ` · ${t('as opened {n} %', { n: num(opened.withinT, 1) })}` }) : '')
+  el.title = [now.rms === null ? '' : t('Typical distance between the part and the scan: {rms} mm', { rms: num(now.rms, 3) }), t('Click for the worst places.')].filter(Boolean).join('\n')
 }
 
 /** What is picked and its numbers, in a line. */

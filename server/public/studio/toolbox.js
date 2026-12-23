@@ -20,6 +20,7 @@ import { changesOf, pickResolver, sharedDefs } from './formmodel.js'
 import { showHandle } from './handle.js'
 import { noteUsed } from './keys.js'
 import { call, emit, featureFull, featureSchema, lists, on, session, stop, toolDef } from './session.js'
+import { drawPlaces, leavePlaces } from './places.js'
 import { $, make, picture } from './shell-ui.js'
 import { crossOn, cutForm } from './sketch-cut.js'
 import { editSketch, initSketchEdit } from './sketch-edit.js'
@@ -90,6 +91,12 @@ function openCutaway() {
   $('#st-cut-at')?.focus()
 }
 
+/** The Review run at once, for its list of the worst places (the fit at the window's foot). */
+export async function showPlaces() {
+  await openCommand('review', { places: 8, picture: false })
+  if (box?.entry?.id === 'review' && box.form && !box.running) await run('ok')
+}
+
 export async function closeTool() {
   if (box) await cancel()
 }
@@ -146,6 +153,7 @@ function shut() {
   const held = host().contains(document.activeElement) || document.activeElement === document.body
   turn++
   if (picking()) endPick(null)
+  leavePlaces()
   box.form?.dispose()
   box.own?.dispose()
   box = null
@@ -549,8 +557,11 @@ function drawResult(now, r) {
   answer.hidden = !r
   root.classList.toggle('has-answer', Boolean(r))
   answer.replaceChildren()
+  leavePlaces()
   if (!r) return
-  drawAnswer(answer, r, { title: now.title })
+  const places = now.entry?.id === 'review' && r.ok !== false && drawPlaces(answer, r.json)
+  const rest = places ? answer.appendChild(make('div')) : answer
+  drawAnswer(rest, r, { title: now.title, leave: places ? ['places'] : [] })
   answer.scrollIntoView({ block: 'nearest' })
 }
 

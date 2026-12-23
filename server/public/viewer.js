@@ -23,6 +23,7 @@ import { createCutLayer } from './cutlayer.js'
 import { cutOnFace, cutsKept, reachOf, tidyCut } from './cutmath.js'
 import { canBeFlat, movedBy, sizeLabels } from './flatview.js'
 import { scaleBar, sidesOf } from './scalebar.js'
+import { label } from './viewlabel.js'
 
 const css = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
 
@@ -411,32 +412,6 @@ export function createViewer(el, { cubeHost = null } = {}) {
       o.material?.dispose()
     }
     hintsKey = ''
-  }
-
-  /** A number that faces the camera and stays the same size on screen. */
-  function label(text, colour) {
-    const c = document.createElement('canvas')
-    const font = 'bold 34px system-ui, sans-serif'
-    let g = c.getContext('2d')
-    g.font = font
-    // A dot, as wide as its text needs: "1, 2, 3" is no more cut than "1".
-    const wide = Math.max(64, Math.ceil(g.measureText(text).width) + 36)
-    c.width = wide
-    c.height = 64
-    g = c.getContext('2d')
-    g.fillStyle = colour
-    g.beginPath()
-    g.roundRect(4, 4, wide - 8, 56, 28)
-    g.fill()
-    g.fillStyle = '#fff'
-    g.font = font
-    g.textAlign = 'center'
-    g.textBaseline = 'middle'
-    g.fillText(text, wide / 2, 34)
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, sizeAttenuation: false }))
-    s.scale.set((0.035 * wide) / 64, 0.035, 1)
-    s.renderOrder = 4
-    return s
   }
 
   function clear() {
@@ -1150,11 +1125,11 @@ export function createViewer(el, { cubeHost = null } = {}) {
       else draw()
       return Boolean(dev?.modelD)
     },
-    /** Places marked on the part: [{ at, text }], each a short text on a dot of the colour; none to take them away. */
+    /** Places marked on the part: [{ at, text, colour }], each a short text on a dot of its own colour or the list's; none to take them away. */
     setFlags(list = [], colour = '#cf222e') {
       clearFlags()
       for (const f of list) {
-        const tag = label(f.text, colour)
+        const tag = label(f.text, f.colour ?? colour)
         tag.position.set(...f.at)
         flagGroup.add(tag)
       }
@@ -1167,6 +1142,14 @@ export function createViewer(el, { cubeHost = null } = {}) {
       o.geometry.computeBoundingBox()
       const b = o.geometry.boundingBox
       return b.isEmpty() ? null : sidesOf({ min: b.min.toArray(), max: b.max.toArray() })
+    },
+    /** The part's surface in its own axes, { positions, index }, or null: for finding where a place is seen from (places.js sightOf). */
+    surface: () => (model ? { positions: model.geometry.getAttribute('position').array, index: model.geometry.getIndex()?.array ?? null } : null),
+    /** Turn to a place of the part, from its way dir, with so many mm round it in view. */
+    lookAt({ at, dir }, reach) {
+      group.updateMatrixWorld(true)
+      const p = new THREE.Vector3(...at).applyMatrix4(group.matrixWorld)
+      views.toPoint(p.toArray(), new THREE.Vector3(...dir).transformDirection(group.matrixWorld).toArray(), reach / Math.sin(THREE.MathUtils.degToRad(FOV / 2)))
     },
     /** What is shown, in the part's axes: { min, max } of the part and the scan. */
     bounds() {

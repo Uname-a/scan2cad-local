@@ -20,8 +20,9 @@ import { driveByMouse } from '../navmouse.js'
 import { cubeFor, standardViews } from '../viewcube.js'
 import { createCutLayer } from '../cutlayer.js'
 import { tidyCut } from '../cutmath.js'
-import { canBeFlat, movedBy } from '../flatview.js'
+import { canBeFlat, movedBy, sizeLabels } from '../flatview.js'
 import { scaleBar, sidesOf } from '../scalebar.js'
+import { label } from '../viewlabel.js'
 import { piecePoints } from './handlemath.js'
 
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
@@ -65,6 +66,8 @@ export function createStage(el, { cubeHost = null } = {}) {
   let first = true
   // The sketch editor's camera while its sheet is seen through (sketchscan.js), made for the canvas's place on the page.
   let through = null
+  // Where labels that keep their size on the screen hang: sized before each drawing, for the flat view (flatview.js).
+  const labelled = []
   // The cutaway (cutlayer.js): made further down, after the first drawing.
   let cutLayer = null
 
@@ -73,6 +76,7 @@ export function createStage(el, { cubeHost = null } = {}) {
   const draw = () => {
     sun.position.copy(camera.position)
     sizeDots()
+    sizeLabels(camera, labelled)
     clip()
     renderer.render(scene, through?.(canvas.getBoundingClientRect()) ?? camera)
     cube?.sync()
@@ -465,6 +469,21 @@ export function createStage(el, { cubeHost = null } = {}) {
     draw()
   }
 
+  /** Places numbered on the part: [{ at, text, colour }]; none takes them away. */
+  const markGroup = new THREE.Group()
+  scene.add(markGroup)
+  labelled.push(markGroup)
+  function setMarks(list = []) {
+    for (const s of markGroup.children) s.material.map.dispose()
+    empty(markGroup)
+    for (const { at, text, colour } of list) {
+      const s = label(text, colour)
+      s.position.set(...at)
+      markGroup.add(s)
+    }
+    draw()
+  }
+
   // ---- the cutaway: the part and the scan left out on one side of a plane, the cut face filled (cutlayer.js)
 
   let onCutaway = () => {}
@@ -716,6 +735,15 @@ export function createStage(el, { cubeHost = null } = {}) {
       dress()
     },
     setLit,
+    setMarks,
+    /** As viewer.js: the part's surface { positions, index }, or null; and a turn to a place of it (places.js sightOf), which then stands so many px right of the view's middle. */
+    surface: () => (part?.read ? { positions: part.read.positions, index: part.read.indices } : part?.soup ? { positions: part.soup.positions, index: null } : null),
+    lookAt({ at, dir }, reach, right = 0) {
+      const half = THREE.MathUtils.degToRad(FOV / 2)
+      const far = reach / Math.sin(half)
+      const side = Math.hypot(dir[0], dir[1]) < 1e-4 ? V([1, 0, 0]) : new THREE.Vector3(0, 0, 1).cross(V(dir)).normalize()
+      views.toPoint(V(at).addScaledVector(side, (-right * 2 * far * Math.tan(half)) / canvas.clientHeight).toArray(), dir, far)
+    },
     setElements,
     setSketches,
     setDrawn,

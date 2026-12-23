@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { renderInspection, writeInspection } from '../src/inspection.js'
+import { placesOf } from '../public/places.js'
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
 
@@ -56,6 +57,15 @@ test('no place over tolerance: no map, said so; the built-in route named', () =>
   assert.match(html, /No place over ±0\.1 mm to point at/)
   assert.match(html, /the built-in route \(no AI model\)/)
   assert.doesNotMatch(html, /class="legend"/)
+})
+
+test('a face that stands off the scan is said by the side the scan lies on, and the page says the same (STUDIO.md W45)', () => {
+  const off = (n, mean) => ({ n, kind: 'off', mean, maxDepth: 0.3, mm3: 1, area: 4, at: [0, 0, 0], face: null })
+  const review = { ...result.review, places: [off(1, 0.2), off(2, -0.2)] }
+  const html = renderInspection({ ...result, review }, { outDir: os.tmpdir(), base: 'none-such' })
+  assert.match(html, /pin missing">1<\/span>.*Material missing/)
+  assert.match(html, /pin excess">2<\/span>.*Material extra/)
+  assert.deepEqual(placesOf(review).map((p) => p.kind), ['missing', 'excess'])
 })
 
 test('the PDF agrees with itself: the T it was judged at, the STL volume, places with no map (AUDIT-2026-11-30 V6)', () => {

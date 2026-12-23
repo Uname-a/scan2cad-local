@@ -155,8 +155,8 @@ export function createViewCube(host, { onView = () => {}, onHome = () => {}, onT
 /**
  * The standard views of a three.js camera on OrbitControls, Z up, turned to over a fifth of a second. fit(): the view's
  * own fit, done at once: it says what is looked at and from how far. draw(): draws the view, where it does not draw
- * every frame on its own. Returns { view(name), turn(dx, dy), stop(), dispose() }: name is one of navstyles.js VIEWS or
- * 'back' (its 'rear'); turn takes the px of a drag, the part following it; stop leaves a turn under way where it is.
+ * every frame on its own. Returns { view(name), toPoint(point, dir, far), turn(dx, dy), stop(), dispose() }: name is one of navstyles.js VIEWS or
+ * 'back' (its 'rear'); toPoint looks at a point from the way dir, so far off; turn takes the px of a drag, the part following it; stop leaves a turn under way where it is.
  */
 export function standardViews({ camera, controls, fit, draw = () => {} }) {
   let tween = 0
@@ -183,8 +183,16 @@ export function standardViews({ camera, controls, fit, draw = () => {} }) {
     const from = place()
     fit()
     camera.up.set(0, 0, 1) // a roll undone
-    const target1 = controls.target.clone()
-    const far = place().far
+    go(target0, from, controls.target.clone(), place().far, dir)
+  }
+  function toPoint(point, dir, far) {
+    stop()
+    camera.up.set(0, 0, 1)
+    // Straight down or up, the camera's up stays Z, as the top and the bottom view have it.
+    go(controls.target.clone(), place(), controls.target.clone().set(...point), far, Math.hypot(dir[0], dir[1]) < 1e-4 ? [0, -1e-4, dir[2]] : dir)
+  }
+  /** Over a fifth of a second to look at target1 from the way dir, so far off. */
+  function go(target0, from, target1, far, dir) {
     const length = Math.hypot(...dir)
     const to = { far, down: Math.acos(dir[2] / length), round: Math.atan2(dir[1], dir[0]) }
     // Round the shorter way.
@@ -214,6 +222,7 @@ export function standardViews({ camera, controls, fit, draw = () => {} }) {
   }
   return {
     view,
+    toPoint,
     turn,
     stop,
     dispose() {

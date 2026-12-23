@@ -12,12 +12,12 @@ import { t } from '../i18n.js'
 import { fail } from '../ui.js'
 import { matchKept } from '../undostack.js'
 import { previewing } from './axes.js'
-import { closeTool, measuring, openTool, setAvail } from './bar.js'
+import { closeTool, measuring, openTool, openToolNamed, setAvail } from './bar.js'
 import { markTool, setMarkTool } from './brush.js'
 import { pendingPts, setPendingPts, showMeasures } from './measure.js'
 
 export let placing = false
-/** The place a hint is for, chosen before what it says ("A hint here", app/viewmenus.js), or null. */
+/** The place a hint is for, chosen before what it says ("A hint here": the view's menu, app/viewmenus.js; a place over tolerance, app/places.js), or null. */
 let held = null
 
 function hintWords(h) {
@@ -35,8 +35,10 @@ export function setPlacing(on) {
   $('#h-place').textContent = on ? t('Click the scan… (Esc to stop)') : t('Place on the scan')
 }
 
-/** A hint for a place already chosen, the tool open: what it is said, then its button puts it there. */
+/** A hint for a place already chosen, with no click on the scan: the tool opened, what it is said, then its button puts it there. */
 export function hintAt(point) {
+  openToolNamed('hints')
+  if (openTool !== 'hints') return
   setPlacing(false)
   held = point
   $('#h-place').textContent = t('Place it at ({at})', { at: point.map((v) => v.toFixed(1)).join(', ') })

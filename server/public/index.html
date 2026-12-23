@@ -210,6 +210,8 @@
           </div>
         </div>
       </div>
+      <!-- What helps a part that is no good match yet, under its sentence (app/places.js). -->
+      <div id="d-next" class="d-next" hidden><button type="button" id="d-where">Show me where</button></div>
       <!-- The part's results on one line; every figure stands under Checks (detail.js renderFigures). -->
       <div class="statline eng"><span id="d-sub"></span><span id="d-stats" class="stat-items"></span></div>
       <div class="progress" id="d-progress"><div id="d-bar"></div></div>
@@ -747,6 +749,12 @@
           <label class="row">Tolerance ± <input type="number" id="v-dev-t" class="num" min="0.01" step="0.05"> mm</label>
           <label class="row">Range ± <input type="number" id="v-dev-r" class="num" min="0.02" step="0.1"> mm</label>
           <p class="small eng note" id="v-dev-stats"></p>
+          <!-- The places over tolerance, by the inspection report's numbers (app/places.js). -->
+          <section id="v-places" class="places eng note" hidden>
+            <h4 id="v-places-h"></h4>
+            <ol id="v-places-list"></ol>
+            <button type="button" id="v-places-show" class="small" aria-pressed="false" hidden>Show them on the part</button>
+          </section>
         </div>
         <div class="vpanel" data-tool-panel="axes" id="v-axes" hidden>
           <label class="row">Up <select id="v-up"></select></label>
@@ -860,6 +868,13 @@
             <p>The 3D view stopped: the graphics driver was reset.</p>
             <button type="button" id="v-restart" class="primary">Start the view again</button>
           </div>
+        </div>
+        <!-- The place looked at, over the view's foot (app/places.js). -->
+        <div id="v-place" class="v-place" role="group" aria-label="The place shown" hidden>
+          <span id="v-place-n" class="dim small"></span>
+          <span id="v-place-say" role="status"></span>
+          <button type="button" id="v-place-next" class="small"></button>
+          <button type="button" id="v-place-x" class="ghost small" aria-label="Done looking" title="Done looking (Esc)">✕</button>
         </div>
         <div class="vunder">
         <div id="v-legend" class="legend" hidden>

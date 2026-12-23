@@ -4,6 +4,7 @@
 // beside the view (app/bench.js), one at a time; and the deviation's legend.
 
 import { $, detail, level, mmText, viewer } from '../app/core.js'
+import { leavePlaces } from '../app/places.js'
 import { pointing, setAskPointing } from '../app/pointing.js'
 import { pickTab } from '../app/tabs.js'
 import { showLook, syncLook } from '../app/view.js'
@@ -109,6 +110,7 @@ export function closeTool() {
   if (was === 'regions') hideRegions()
   // The colours were this tool's: the part's faces again, unless its colours were what was looked at before, or are still asked for (Inferred).
   if (was === 'deviation' && lookBefore === 'faces' && !$('#v-inferred').checked) showLook('faces')
+  if (was === 'deviation') leavePlaces()
   if (was === 'faces') stopFaces()
   if (was === 'prepare') {
     putMarksAway()

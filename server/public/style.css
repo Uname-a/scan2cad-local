@@ -640,6 +640,20 @@ body.bench .viewer .scalebar { bottom: max(var(--s3), var(--under, 0px)); }
 .hints-list .k-symmetric::marker { color: var(--hint-sym); }
 .measure-list li::marker { color: var(--measure); font-weight: 700; }
 
+/* The places over tolerance (app/places.js): the one looked at, over the view's foot; the list under Deviation. */
+.v-place { grid-area: view; z-index: 3; align-self: end; justify-self: center; display: flex; align-items: center; gap: var(--s2) var(--s3); box-sizing: border-box; max-width: calc(100% - 2 * var(--s3)); margin: var(--s3); padding: 6px 8px 6px 14px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--panel); box-shadow: 0 4px 16px rgb(0 0 0 / .14); font-size: var(--fs-m); }
+.v-place > * { flex: none; }
+.v-place > #v-place-say { flex: 0 1 auto; }
+.places h4 { margin: 0 0 var(--s1); font-size: var(--fs-s); }
+.places ol { list-style: none; margin: 0 0 var(--s2); padding: 0; display: grid; gap: 2px; }
+.places .place { display: flex; align-items: flex-start; gap: var(--s2); width: 100%; text-align: left; border: 1px solid transparent; background: none; padding: 5px 6px; border-radius: 6px; font-weight: 400; }
+.places .place:hover { background: var(--soft); }
+.places .place[aria-pressed="true"] { border-color: var(--accent); background: var(--soft); }
+.places .place-acts { display: flex; flex-wrap: wrap; gap: 6px; padding: 5px 0 6px 32px; }
+.pin { flex: none; min-width: 18px; line-height: 18px; border-radius: 9px; text-align: center; color: #fff; font-size: var(--fs-xs); font-weight: 700; }
+.pin.missing { background: #c62828; } .pin.excess { background: #1e4fd8; }
+.d-next { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--s3); }
+
 /* ---- Engineer's workbench (app/bench.js) ----
    The view and, beside it, one panel: the open tool's options over the part's tabs. The page does not scroll: the view
    takes the height there is and the panel scrolls on its own. A window too small for both has them one over the other,

@@ -161,6 +161,7 @@ body.sketching :is(#st-tabs, #st-tools, #st-side, .st-undo, #st-search, #st-rese
 
 /* ---- The foot ---- */
 .st-foot { display: flex; align-items: center; gap: var(--s4); min-height: 26px; padding: 2px var(--s3); background: var(--panel); border-top: 1px solid var(--line); font-size: var(--fs-xs); white-space: nowrap; }
+#st-fit button.st-fit { border: 0; background: none; padding: 0; color: inherit; font-size: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
 #st-fit { font-variant-numeric: tabular-nums; }
 #st-picked { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #st-picked.bad { color: var(--bad); }

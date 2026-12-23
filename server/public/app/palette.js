@@ -49,6 +49,7 @@ function gather() {
       list.push(...fromPage('#v-more .menu-list > button:not([data-show-engineer])', t('Tool')))
       list.push(...fromPage('#v-fit, #v-show .menu-list > button', t('View')))
     }
+    if (!$('#d-next').hidden) list.push(...fromPage('#d-next button', part))
     if (!$('#d-tabs').hidden) list.push(...fromPage('[data-dtab]', part))
     if (!$('#d-versions').hidden) list.push({ name: t('Undo the last change'), where: part, run: () => undoLast() })
     list.push(...fromPage('.d-actions > button', part))

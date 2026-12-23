@@ -132,9 +132,10 @@ async function copy(text, button) {
 
 /**
  * An engine answer ({ ok, json, text, images, error }) drawn into el: a table where the JSON is rows, key and value pairs
- * where it is an object, its pictures, the engine's words for a refusal, else the text as it came.
+ * where it is an object, its pictures, the engine's words for a refusal, else the text as it came. leave: names drawn
+ * elsewhere, which only the copy has here.
  */
-export function drawAnswer(el, answer, { title = '' } = {}) {
+export function drawAnswer(el, answer, { title = '', leave = [] } = {}) {
   el.replaceChildren()
   const box = make('div', { class: 'answer' })
   el.append(box)
@@ -143,8 +144,9 @@ export function drawAnswer(el, answer, { title = '' } = {}) {
     box.append(make('p', { class: 'an-bad', role: 'alert', text: answer.error || t('The engine refused.') }))
     return
   }
-  const { json, text, images = [] } = answer
-  const whole = json !== null && json !== undefined ? JSON.stringify(json, null, 2) : (text ?? '')
+  const { json: all, text, images = [] } = answer
+  const whole = all !== null && all !== undefined ? JSON.stringify(all, null, 2) : (text ?? '')
+  const json = leave.length && isObject(all) ? Object.fromEntries(Object.entries(all).filter(([k]) => !leave.includes(k))) : all
   if (whole) {
     const b = make('button', { class: 'small ghost an-copy', title: t('Copy the whole answer') }, make('span', { text: t('Copy') }))
     b.onclick = () => copy(whole, b)

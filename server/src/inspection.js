@@ -11,6 +11,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { sectionSvg } from './sections.js'
 import { mark } from '../public/i18n.js'
+import { placesOf, wrongAt } from '../public/places.js'
 import { checkWords } from './scancheck.js'
 import { surenessWords } from './sureness.js'
 import { pointsWords } from './points.js'
@@ -167,7 +168,7 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
 
   // The colour map and its callouts.
   H.push(`<h2>${esc(t('Deviation: the part against the scan'))}</h2>`)
-  const places = rv.places ?? []
+  const places = placesOf(rv)
   if (deviation) {
     H.push(`<figure><img src="${deviation}" alt="${esc(t('Deviation map'))}"><figcaption>${esc(t('The scan coloured by its distance from the part, the scale ±{T} mm; each numbered pin a place over tolerance, listed below.', { T: num(T) }))}</figcaption></figure>`)
     H.push(`<div class="legend"><span>−${num(T)} mm</span><span class="bar"></span><span>+${num(T)} mm</span><span>${esc(t('Red: the scan stands outside the part (material missing on the part). Blue: inside it (material extra).'))}</span></div>`)
@@ -180,7 +181,7 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
   if (places.length) {
     H.push(`<table><thead><tr><th>#</th><th>${esc(t('On the part'))}</th><th class="n">${esc(t('Deepest, mm'))}</th><th class="n">${esc(t('Volume, mm³'))}</th><th class="n">${esc(t('Area, mm²'))}</th><th>${esc(t('Where (x, y, z mm)'))}</th><th>${esc(t('Face made by'))}</th></tr></thead><tbody>`)
     for (const p of places) {
-      H.push(`<tr><td><span class="pin ${p.kind === 'excess' ? 'excess' : 'missing'}">${esc(p.n)}</span></td><td>${esc(r.inspect ? (p.kind === 'excess' ? t('Short of the CAD part') : t('Beyond the CAD part')) : p.kind === 'excess' ? t('Material extra') : t('Material missing'))}${p.region ? ` — ${esc(p.region)}` : ''}</td><td class="n">${num(p.maxDepth, 2)}</td><td class="n">${num(p.mm3, 1)}</td><td class="n">${num(p.area, 1)}</td><td>${at(p.at)}</td><td>${esc(p.face?.madeBy ?? '—')}</td></tr>`)
+      H.push(`<tr><td><span class="pin ${p.kind}">${esc(p.n)}</span></td><td>${esc(wrongAt(p, t, { inspect: Boolean(r.inspect) }))}${p.region ? ` — ${esc(p.region)}` : ''}</td><td class="n">${num(p.mm, 2)}</td><td class="n">${num(p.mm3, 1)}</td><td class="n">${num(p.area, 1)}</td><td>${at(p.at)}</td><td>${esc(p.madeBy || '—')}</td></tr>`)
     }
     H.push('</tbody></table>')
   }

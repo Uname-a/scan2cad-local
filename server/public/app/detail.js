@@ -25,6 +25,7 @@ import { openNew } from './newscan.js'
 import { forgetPointing } from './pointing.js'
 import { openSettings } from './settings.js'
 import { syncStudio } from './studio.js'
+import { showWhere, stops, syncPlaces } from './places.js'
 import { pickTab, syncTabs, tabAvail } from './tabs.js'
 import { showTree, showTried, tree, treeEdits } from './tree.js'
 import { showUpload, uploads } from './upload.js'
@@ -136,17 +137,17 @@ function renderFigures(figures) {
 
 // ---- The angles off (server angles.js), numbered in a list and at the same numbers on the part.
 const RELATIONS = { parallel: mark('parallel'), square: mark('square'), coaxial: mark('coaxial') }
-/** Each angle off: what it is of, how far off, and where: [{ text, at: [points] }]. */
-function anglesOff(result) {
+/** Each angle off: what it is of, how far off, and where: [{ text, plain (in words anyone can read), at: [points] }]. */
+export function anglesOff(result) {
   const a = result?.angles
   if (!a) return []
   const of = (e) => (e.features?.length ? e.features.join(', ') : (e.id ?? ''))
   const place = (e) => (Array.isArray(e?.at) && e.at.every(Number.isFinite) ? [e.at] : [])
   return [
-    ...(a.elements ?? []).filter((e) => e.verdict === 'off').map((e) => ({ text: t('{what}: {deg}° off the scan under it', { what: `${of(e)} (${e.id})`, deg: num(e.tiltDeg, 2) }), at: place(e) })),
+    ...(a.elements ?? []).filter((e) => e.verdict === 'off').map((e) => ({ text: t('{what}: {deg}° off the scan under it', { what: `${of(e)} (${e.id})`, deg: num(e.tiltDeg, 2) }), plain: t('This face leans {deg}° from the scan under it.', { deg: num(e.tiltDeg, 2) }), at: place(e) })),
     ...(a.pairList ?? [])
       .filter((p) => p.verdict === 'off')
-      .map((p) => ({ text: t('{a} to {b}: {deg}° off {relation}', { a: p.a.id, b: p.b.id, deg: num(p.offDeg, 2), relation: RELATIONS[p.relation] ? t(RELATIONS[p.relation]) : p.relation }), at: [...place(p.a), ...place(p.b)] })),
+      .map((p) => ({ text: t('{a} to {b}: {deg}° off {relation}', { a: p.a.id, b: p.b.id, deg: num(p.offDeg, 2), relation: RELATIONS[p.relation] ? t(RELATIONS[p.relation]) : p.relation }), plain: t('This face is {deg}° off {relation} with another.', { deg: num(p.offDeg, 2), relation: RELATIONS[p.relation] ? t(RELATIONS[p.relation]) : p.relation }), at: [...place(p.a), ...place(p.b)] })),
   ]
 }
 addMarks('off', { button: '#d-off-show', colour: '#cf222e', places: () => (FINISHED.includes(detail?.job?.status) ? anglesOff(detail.result) : []).flatMap((o, i) => o.at.map((at) => ({ at, text: String(i + 1) }))) })
@@ -226,6 +227,7 @@ export function verdictOf(job, result) {
   if (s === 'interrupted') return { cls: 'turn', text: t('Stopped when the app closed.') }
   return { cls: '', text: t('Not started.') }
 }
+$('#d-where').onclick = () => showWhere()
 menu($('#v-more'))
 menu($('#d-dots'))
 /** A job whose files are still on their way in: nothing of it to build yet. */
@@ -242,6 +244,8 @@ export function renderDetailHead() {
   const v = verdictOf(job, result)
   $('#d-verdict').className = `verdict ${v.cls}`
   $('#d-verdict').textContent = v.text
+  $('#d-next').hidden = !['close', 'look'].includes(v.cls) || !stops().length
+  syncPlaces()
   $('#d-sub').textContent = `${job.result?.clean ? badgeOf(job).text : statusLine(job.status)}${job.stage && job.status === 'running' ? ` · ${stageWord(job.stage)}` : ''}${job.usage ? ` · ${tn(job.usage.turns, '{n} turn', '{n} turns')}` : ''}`
   const busy = ['running', 'queued'].includes(job.status)
   $('#d-progress').hidden = !busy

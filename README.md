@@ -598,6 +598,16 @@ includes from others, and a contribution is taken only with an agreement that
 keeps both licences possible. New source files carry the SPDX header as their
 first line: `// SPDX-License-Identifier: AGPL-3.0-only`.
 
+Every installer carries the app's own source (`resources/app-source.zip`,
+`resources/APP-SOURCE.txt`): the service, the desktop shell, the native
+helpers, the build scripts and the tests, as the build was made from them.
+Planning and audit papers are left out, each by name. Both lists are in
+`desktop/build/after-pack.cjs` (`SOURCE`, `PAPERS`), and a new file at the
+top level or in `docs/` has to be put in one of them: the build and
+`server/test/appsource.test.js` stop on a file in neither. A build for
+yourself from a checkout git cannot read (a worktree inside Docker) is made
+with `SCAN2CAD_NO_APP_SOURCE=1`, and says so in `APP-SOURCE.txt`.
+
 Banana Scan, the engine in `engine/`, is a separate program, also free
 software under the GNU AGPL v3, and mostly another author's work (a fork of
 ScanRuler by Stefan Hermann, CNC Kitchen): a commercial licence for the app

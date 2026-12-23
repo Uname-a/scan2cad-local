@@ -3,8 +3,11 @@
 
 Scan2CAD Local is free software under the GNU AGPL-3.0-only, © 2026 Uname-a
 (see LICENSE); commercial licences are available for those the AGPL does not
-suit (see COMMERCIAL.md). It includes the components below, each under its own
-licence, whichever of the two the app itself is under.
+suit (see COMMERCIAL.md). Its own source comes with it, as
+`resources/app-source.zip`; `resources/APP-SOURCE.txt` names the exact commit.
+
+It includes the components below, each under its own licence, whichever of
+the two the app itself is under.
 
 ## Banana Scan — GNU AGPL-3.0
 

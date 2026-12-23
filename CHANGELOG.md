@@ -13,7 +13,9 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   sold under a commercial licence to those the AGPL does not suit
   (`COMMERCIAL.md`, beside `LICENSE` in the installed app). The installer's
   licence page and Help → About say so. A commercial licence covers the
-  app's own code only: Banana Scan stays AGPL in every copy.
+  app's own code only: Banana Scan stays AGPL in every copy. Every installer
+  now carries the app's own source beside the engine's
+  (`resources/app-source.zip`, the commit named in `resources/APP-SOURCE.txt`).
 
 - **A finished part opens on its STEP's faces, and faces can be edited.**
   The 3D view shows the part as a CAD program does: each face of the STEP

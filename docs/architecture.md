@@ -160,7 +160,7 @@ flowchart TB
   S --> E["engine/<br/>dist (the page)<br/>mcp (the agent server)"]
   E --> B["electron-builder<br/>extraResources: engine/dist, engine/mcp"]
   B --> AP["desktop/build/after-pack.cjs<br/>refuses an engine/ at another commit<br/>or with uncommitted changes"]
-  AP --> Z["resources/engine-source.zip<br/>+ ENGINE-SOURCE.txt + licence<br/>(git archive of that commit)"]
+  AP --> Z["resources/engine-source.zip<br/>+ ENGINE-SOURCE.txt + licence<br/>(git archive of that commit)<br/>resources/app-source.zip<br/>+ APP-SOURCE.txt (the app's own)"]
   Z --> I["Installer<br/>(Windows NSIS, AppImage, .deb)"]
 ```
 
@@ -189,6 +189,8 @@ separate programs:
   run time.
 - **Source with every installer**: `engine-source.zip` for the exact commit,
   its licence, and the notices (`NOTICE.md`, `resources/THIRD-PARTY-NOTICES.txt`).
+  The app's own source goes beside it, in a zip of its own
+  (`app-source.zip`, `APP-SOURCE.txt`): the two are never packed together.
 - **Nothing locks the engine.** Licence or integrity checks for clients
   (`docs/licensing-plan.md`) must never cover `resources/engine`: clients stay
   free to replace it.

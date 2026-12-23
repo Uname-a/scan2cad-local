@@ -801,7 +801,7 @@ function buildMenu() {
               type: 'info',
               title: 'Scan2CAD Local',
               message: `Scan2CAD Local ${app.getVersion()}`,
-              detail: `${t('Scan to STEP on this computer. Free software under the GNU AGPL v3, © 2026 Uname-a (LICENSE). Commercial licences are available (COMMERCIAL.md).')}\n\n${t(
+              detail: `${t('Scan to STEP on this computer. Free software under the GNU AGPL v3, © 2026 Uname-a (LICENSE): its source comes with this app (resources/app-source.zip). Commercial licences are available (COMMERCIAL.md).')}\n\n${t(
                 'It runs Banana Scan, a fork of ScanRuler by Stefan Hermann (CNC Kitchen), as a separate program. Banana Scan is free software under the GNU AGPL v3: its complete source comes with this app (resources/engine-source.zip) and is at github.com/Uname-a/banana-scan. Help → Third-party notices lists every component and its licence.',
               )}${engineInUse()}`,
             }),

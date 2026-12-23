@@ -430,7 +430,7 @@
   "Scan check": "Scanprüfung",
   "Scan in, STEP out": "Scan rein, STEP raus",
   "Scan points": "Scanpunkte",
-  "Scan to STEP on this computer. Free software under the GNU AGPL v3, © 2026 Uname-a (LICENSE). Commercial licences are available (COMMERCIAL.md).": "Scan zu STEP auf diesem Computer. Freie Software unter der GNU AGPL v3, © 2026 Uname-a (LICENSE). Kommerzielle Lizenzen sind erhältlich (COMMERCIAL.md).",
+  "Scan to STEP on this computer. Free software under the GNU AGPL v3, © 2026 Uname-a (LICENSE): its source comes with this app (resources/app-source.zip). Commercial licences are available (COMMERCIAL.md).": "Scan zu STEP auf diesem Computer. Freie Software unter der GNU AGPL v3, © 2026 Uname-a (LICENSE): Der Quellcode liegt dieser App bei (resources/app-source.zip). Kommerzielle Lizenzen sind erhältlich (COMMERCIAL.md).",
   "Scan2CAD Local": "Scan2CAD Local",
   "Scan2CAD Local could not start": "Scan2CAD Local konnte nicht starten",
   "Scan2CAD Local is still running": "Scan2CAD Local läuft weiter",

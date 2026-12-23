@@ -1471,6 +1471,8 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       }
       const n = which(mm[2])
       if (n !== null && mm[3] === 'back' && m === 'POST') {
+        // Put back now, it would be replaced by Studio's "Update the part", and what is open there is no longer the part.
+        if (studio.state()?.job === j.id) return send(res, 409, { error: 'This part is open in Studio: update it or discard its changes there first, then go back to an earlier version.', code: 'busy' })
         try {
           if (n === 'now') throw new Error('The part is as it is now.')
           return send(res, 200, jobs.summary(jobs.toVersion(j.id, n)))

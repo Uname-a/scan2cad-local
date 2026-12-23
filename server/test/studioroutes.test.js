@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// What the service refuses while a part is open in Studio (STUDIO.md W26):
+// going back to an earlier version, which "Update the part" would replace.
+import { test, after } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scanlocal-studio-svc-'))
+Object.assign(process.env, {
+  SCANLOCAL_DATA_DIR: tmp,
+  SCANLOCAL_JOBS_DIR: path.join(tmp, 'jobs'),
+  SCANLOCAL_CONFIG_DIR: path.join(tmp, 'config'),
+  SCANLOCAL_INBOX_DIR: path.join(tmp, 'inbox'),
+  SCANLOCAL_PORT: '0',
+})
+const { startService } = await import('../src/service.js')
+const { Studio } = await import('../src/studio.js')
+const svc = await startService({ port: 0, log: () => {}, openInbox: false })
+after(() => svc.close())
+const base = svc.url.replace(/\/$/, '')
+
+const post = async (p, body = {}) => {
+  const r = await fetch(base + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  return { status: r.status, body: await r.json() }
+}
+
+test('back to an earlier version is refused while the part is open in Studio, and only then', async (t) => {
+  const [open, other] = [(await post('/api/jobs', { name: 'a.stl' })).body.id, (await post('/api/jobs', { name: 'b.stl' })).body.id]
+  // No engine here: the session is only said to be open.
+  const state = t.mock.method(Studio.prototype, 'state', () => ({ job: open }))
+  const no = await post(`/api/jobs/${open}/versions/1/back`)
+  assert.equal(no.status, 409)
+  assert.equal(no.body.code, 'busy')
+  assert.match(no.body.error, /open in Studio/)
+  // Another part, or this one once Studio let it go: past that refusal, to the one of a version that is not there.
+  assert.equal((await post(`/api/jobs/${other}/versions/1/back`)).status, 400)
+  state.mock.restore()
+  const after = await post(`/api/jobs/${open}/versions/1/back`)
+  assert.equal(after.status, 400)
+  assert.doesNotMatch(after.body.error, /Studio/)
+})

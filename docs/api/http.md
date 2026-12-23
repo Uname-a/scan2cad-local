@@ -882,7 +882,7 @@ A part keeps its earlier versions as it is changed (`versions.js`).
 |---|---|
 | `GET /api/jobs/{id}/versions` | The list. |
 | `GET /api/jobs/{id}/versions/compare?a=&b=` | Two versions side by side; each is a number or `now`. |
-| `POST /api/jobs/{id}/versions/{n}/back` | Back to version `{n}`. Answer: the job's summary. |
+| `POST /api/jobs/{id}/versions/{n}/back` | Back to version `{n}`. Answer: the job's summary. Refused with 409 and code `busy` while the part is open in [Studio](#studio-a-part-worked-on-by-hand-studio). |
 | `GET /api/jobs/{id}/versions/{n}/picture` | Its picture (PNG). `{n}` may be `now`. |
 | `GET /api/jobs/{id}/versions/{n}/step` | Its STEP, as `<name>_v<n>.step`. |
 

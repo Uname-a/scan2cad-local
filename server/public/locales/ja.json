@@ -2862,5 +2862,18 @@
   "From now on a scan starts as soon as it is in. Turn it back on in Settings, Pipeline.": "今後、スキャンは読み込まれるとすぐに始まります。元に戻すには「設定」の「処理」でオンにしてください。",
   "Next: look at the scan": {
     "other": "次へ：{n} 件のスキャンを確認"
-  }
+  },
+  "Let the feature go": "フィーチャーの選択を解除",
+  "Show it under Features": "「フィーチャー」に表示",
+  "Show its faces on the part": "部品上でその面を表示",
+  "Which feature made this face is not known.": "この面を作ったフィーチャーは不明です。",
+  "Update the part, or run it again, to read it.": "読み取るには、部品を更新するか、もう一度実行してください。",
+  "its faces are not known: update the part, or run it again, to read them": "面は不明です。読み取るには、部品を更新するか、もう一度実行してください",
+  "no face of its own on the finished part": "完成した部品に固有の面はありません",
+  "used by {features}": "{features} で使用",
+  "{n} face": {
+    "other": "{n} 個の面"
+  },
+  "Which feature is which": "どのフィーチャーがどれか",
+  "Under Features (Engineer), click a feature’s name: the faces it made turn blue on the part, their outline seen through it. Or click a face on the part to find its feature in the list. The same name again, a click beside the part or Escape lets it go.": "「フィーチャー」（エンジニア）でフィーチャーの名前をクリックすると、それが作った面が部品上で青くなり、輪郭が部品越しに見えます。部品の面をクリックすれば、そのフィーチャーが一覧で見つかります。同じ名前をもう一度クリックするか、部品の外をクリックするか、Esc で解除します。"
 }

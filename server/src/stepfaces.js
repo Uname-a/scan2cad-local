@@ -16,6 +16,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { writeFileAtomic } from './atomic.js'
+import { makersOf, makersStamp, matchMakers } from './makers.js'
 
 const MAGIC = 'S2F1'
 /** How far the triangles may stand off the surface, mm, and how far they may turn from one to the next, radians. */
@@ -139,10 +140,16 @@ export function facesHeader(file) {
   }
 }
 
-/** Read a STEP file's faces into a file; stamp says which STEP they are of. Returns how many. */
-export async function writeStepFaces({ step, file, matrix = null, stamp = null }) {
+/**
+ * Read a STEP file's faces into a file; stamp says which STEP they are of. Returns how many. Each face has the
+ * feature that made it (by: its id) where that is known: from made (makers.js readMakers), or what the finished part's
+ * folder keeps (dir). all: every face was asked for, so a feature with none has none.
+ */
+export async function writeStepFaces({ step, file, matrix = null, stamp = null, made = null, dir = null }) {
   const got = await readStepFaces(fs.readFileSync(step, 'utf8'), { matrix })
-  writeFileAtomic(file, packFaces(got, { stamp }))
+  const { by, all } = made ? { by: matchMakers(got.faces, made), all: true } : dir ? makersOf(dir, got.faces) : { by: null, all: false }
+  by?.forEach((id, i) => id !== null && (got.faces[i].by = id))
+  writeFileAtomic(file, packFaces(got, { stamp, all }))
   return { faces: got.faces.length }
 }
 
@@ -163,11 +170,11 @@ export async function partFaces(dir, result, { read, matrix = null }) {
   const step = shownStep(dir, result)
   if (!step) return null
   const { size, mtimeMs } = fs.statSync(step)
-  const stamp = `1 ${path.basename(step)} ${size} ${mtimeMs} ${matrix ? matrix.join(' ') : ''}`
+  const stamp = `2 ${path.basename(step)} ${size} ${mtimeMs} ${matrix ? matrix.join(' ') : ''} ${makersStamp(dir)}`
   const file = path.join(dir, 'faces.bin')
   if (facesHeader(file)?.stamp === stamp) return file
   const key = `${dir} ${stamp}`
-  if (!making.has(key)) making.set(key, read({ step, file, matrix, stamp }).finally(() => making.delete(key)))
+  if (!making.has(key)) making.set(key, read({ step, file, matrix, stamp, dir }).finally(() => making.delete(key)))
   await making.get(key)
   return file
 }

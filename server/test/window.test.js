@@ -44,6 +44,21 @@ function cubeStl(size = 20) {
   return buf
 }
 const LONG = 'milwaukee-m12-charger-pegboard-adapter-left.stl'
+/** A finished part given a true STEP of its cube, a tree, and the feature that made each face: the sketch's extrude all but the top, a cut the top. */
+async function makeFeatures(dir, base) {
+  const { OcctKernel } = await import('occt-wasm')
+  const { readStepFaces } = await import('../src/stepfaces.js')
+  const k = await OcctKernel.init()
+  const step = k.exportStep(k.makeBox(20, 20, 20))
+  k.releaseAll()
+  fs.writeFileSync(path.join(dir, 'out', `${base}.step`), step)
+  const result = JSON.parse(fs.readFileSync(path.join(dir, 'result.json'), 'utf8'))
+  fs.writeFileSync(path.join(dir, 'result.json'), JSON.stringify({ ...result, step: { file: `${base}.step` } }))
+  const { faces } = await readStepFaces(step)
+  fs.writeFileSync(path.join(dir, 'made.json'), JSON.stringify(faces.map((f, index) => ({ index, kind: f.kind, centroid: f.at, area: f.area, normal: f.way, by: f.way[2] > 0.9 ? 3 : 2 }))))
+  const row = (id, name, kind, more = {}) => ({ id, name, kind, status: 'ok', ...more })
+  fs.writeFileSync(path.join(dir, 'model.json'), JSON.stringify({ features: [row(1, 'Outline', 'sketch', { dimensions: [] }), row(2, 'Block', 'extrude', { from: [1], value: 20, unit: 'mm', label: 'depth', editable: true }), row(3, 'Top cut', 'extrude'), row(4, 'Join', 'boolean')], parameters: [] }))
+}
 function makePart(jobsDir, i, name, { status = 'done', summary = {}, warnings = [] } = {}) {
   const id = `20261118-1200${String(i).padStart(2, '0')}-a${String(i).padStart(5, '0')}`
   const dir = path.join(jobsDir, id)
@@ -98,6 +113,7 @@ const problems = []
 before(async () => {
   if (skip) return
   for (let i = 1; i <= 6; i++) ids.push(makePart(path.join(tmp, 'jobs'), i, i === 6 ? LONG : `part ${i}.stl`))
+  await makeFeatures(path.join(tmp, 'jobs', ids[4]), 'part_5')
   // One the person changed, with angles still off: the oldest, so the last in the list.
   changed = makePart(path.join(tmp, 'jobs'), 0, 'changed.stl', { status: 'changed', summary: { withinT: 99.6, anglesOff: 3 } })
   const { startService } = await import('../src/service.js')
@@ -263,6 +279,61 @@ test('Engineer: the panel beside the view, the open tool in it, the marks of a l
   await until("!document.body.classList.contains('bench')", 'the stacked page')
   assert.ok((await js("(() => { const p = document.querySelector('#pane'); return p.scrollWidth - p.clientWidth })()")) <= 0, 'nothing sideways')
   await level('simple')
+})
+
+test('Engineer: a feature picked in the list is lit on the part, and a face clicked on the part finds its feature', { skip }, async () => {
+  await size(1366, 820)
+  await level('engineer')
+  await js(`document.querySelector('#jobs li[data-id="${ids[4]}"] .job').click()`)
+  await until("document.querySelector('#d-name').textContent === 'part 5.stl' && !document.querySelector('#detail.loading')", 'the part')
+  await settle()
+  await until("!document.querySelector('[data-dtab=features]').hidden", 'its features')
+  await js("document.querySelector('[data-dtab=features]').click()")
+  const pick = (name) => js(`[...document.querySelectorAll('#t-features .fname')].find((b) => b.textContent === '${name}').click()`)
+  const said = () => js("document.querySelector('#v-feature').hidden ? null : document.querySelector('#v-feature-text').textContent")
+  const on = () => js("[...document.querySelectorAll('#t-features li.on .fname')].map((b) => b.textContent).join()")
+  await pick('Block')
+  // Picked while the part may still be loading: said in full once its faces are there.
+  await until("document.querySelector('#v-feature-text').textContent === 'Block extrude · 5 faces'", 'its faces')
+  assert.equal(await on(), 'Block')
+  await pick('Outline')
+  assert.deepEqual([await said(), await on()], ['Outline sketch · used by Block · 5 faces', 'Outline'])
+  await pick('Join')
+  assert.equal(await said(), 'Join combine · no face of its own on the finished part')
+  await pick('Join')
+  assert.deepEqual([await said(), await on()], [null, ''], 'the same one again lets it go')
+  // From above, a click on the middle of the view is on the top.
+  const click = async (x, y) => {
+    for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 })
+    await new Promise((r) => setTimeout(r, 200))
+  }
+  await js("document.querySelector('[data-view=top]').click(), document.querySelector('[data-dtab=summary]').click()")
+  // The view turned is drawn at the next frame.
+  await new Promise((r) => setTimeout(r, 400))
+  const v = await where('#d-viewer')
+  await click((v.left + v.right) / 2 + 30, (v.top + v.bottom) / 2 + 30)
+  assert.equal(await said(), 'Top cut extrude · 1 face')
+  assert.ok((await where('#v-feature-list')).onTop, 'the way to its line in the list')
+  await js("document.querySelector('#v-feature-list').click()")
+  assert.deepEqual([await on(), await js("document.querySelector('#d-tree').closest('[data-dpane]').hidden"), (await where('#v-feature-list')).shown], ['Top cut', false, false])
+  await click(v.left + 25, (v.top + v.bottom) / 2)
+  assert.equal(await said(), null, 'a click beside the part lets it go')
+  await pick('Block')
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
+  assert.equal(await said(), null, 'and so does Escape')
+  // Under the view in a small window: a name picked down the list brings the view back, a face clicked leaves it there.
+  await size(1000, 780)
+  await until("!document.body.classList.contains('bench')", 'the stacked page')
+  await js("document.querySelector('#pane').scrollTop = 1e6")
+  assert.equal(inView(await where('#d-viewer')), false)
+  await pick('Block')
+  await until("(() => { const r = document.querySelector('#d-viewer').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight + 1 })()", 'the view scrolled back')
+  const w = await where('#d-viewer')
+  await click((w.left + w.right) / 2 + 20, (w.top + w.bottom) / 2 + 20)
+  assert.equal(await said(), 'Top cut extrude · 1 face')
+  assert.ok(Math.abs((await where('#d-viewer')).top - w.top) < 5, 'the page stays with the view')
+  await level('simple')
+  assert.equal(await said(), null, 'nothing of it in Simple')
 })
 
 test('at 760 × 560: the sentence, Save STEP and some of the view; another part two clicks away', { skip }, async () => {

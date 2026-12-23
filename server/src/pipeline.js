@@ -71,6 +71,7 @@ import { flatPattern, flatWords } from './flatpattern.js'
 import { PROVIDERS } from './providers.js'
 import { detectHardware } from './hardware.js'
 import { prepareLocalModel } from './localModels.js'
+import { MADE_FILE, keepMakers } from './makers.js'
 import { applyEdits, planEdits, readModel, brokenBy, brokenWords } from './model.js'
 import { languageOf, languageName } from './locale.js'
 import { dropRenamed, outputBase, stlInches, stepSchema } from './exportnames.js'
@@ -1381,7 +1382,7 @@ export function spendWarnings(result, agent, maxCostUsd) {
 }
 
 /** What a run makes in the job folder, beside out/ — written again by every run. */
-export const RUN_FILES = ['result.json', 'review.json', 'model.json', 'qa.json', 'inspect.json', 'align.json', 'scan-points.ply', 'deviation-scan.ply', 'deviation-reference.ply', 'markers-scan.ply', 'provenance.json', 'sections.json', 'angles.json']
+export const RUN_FILES = ['result.json', 'review.json', 'model.json', MADE_FILE, 'qa.json', 'inspect.json', 'align.json', 'scan-points.ply', 'deviation-scan.ply', 'deviation-reference.ply', 'markers-scan.ply', 'provenance.json', 'sections.json', 'angles.json']
 
 /**
  * Clear what the last run made before a new one: every file in out/ (the
@@ -1835,6 +1836,8 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
     return null
   })
   if (tree) writeJson(dir, 'model.json', tree)
+  // Which feature made each face, for the 3D view (makers.js).
+  await keepMakers(call, dir)
   // Reading by reading, for the results page's deviation colours: after the
   // save, so the project is as the model left it.
   // A replacement piece: the readings are the whole part's, the piece hidden meanwhile.

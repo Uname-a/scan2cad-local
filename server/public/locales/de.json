@@ -2948,5 +2948,19 @@
   "Next: look at the scan": {
     "one": "Weiter: Scan ansehen",
     "other": "Weiter: {n} Scans ansehen"
-  }
+  },
+  "Let the feature go": "Feature abwählen",
+  "Show it under Features": "Unter Features zeigen",
+  "Show its faces on the part": "Seine Flächen am Teil zeigen",
+  "Which feature made this face is not known.": "Welches Feature diese Fläche erzeugt hat, ist nicht bekannt.",
+  "Update the part, or run it again, to read it.": "Aktualisieren Sie das Teil oder lassen Sie es erneut laufen, um es zu lesen.",
+  "its faces are not known: update the part, or run it again, to read them": "seine Flächen sind nicht bekannt: Teil aktualisieren oder erneut laufen lassen, um sie zu lesen",
+  "no face of its own on the finished part": "keine eigene Fläche am fertigen Teil",
+  "used by {features}": "verwendet von {features}",
+  "{n} face": {
+    "one": "{n} Fläche",
+    "other": "{n} Flächen"
+  },
+  "Which feature is which": "Welches Feature ist welches",
+  "Under Features (Engineer), click a feature’s name: the faces it made turn blue on the part, their outline seen through it. Or click a face on the part to find its feature in the list. The same name again, a click beside the part or Escape lets it go.": "Klicken Sie unter Features (Ingenieur) auf den Namen eines Features: Die Flächen, die es erzeugt hat, werden am Teil blau, ihr Umriss scheint durch das Teil. Oder klicken Sie eine Fläche am Teil an, um ihr Feature in der Liste zu finden. Derselbe Name noch einmal, ein Klick neben das Teil oder Esc wählt es wieder ab."
 }

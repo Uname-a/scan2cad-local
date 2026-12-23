@@ -30,6 +30,8 @@ export function syncTabs() {
     b.tabIndex = b.dataset.dtab === (tab ?? shown[0]?.dataset.dtab) ? 0 : -1
   }
   for (const p of document.querySelectorAll('[data-dpane]')) p.hidden = p.dataset.dpane !== tab
+  // A feature picked in the view is named under it with the way to its line in the list, while the list is not there.
+  $('#v-feature').classList.toggle('listed', tab === 'features')
   $('#d-tabs').hidden = !shown.length
   $('#d-tabs-note').hidden = true
 }

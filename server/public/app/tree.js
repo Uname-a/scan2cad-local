@@ -10,6 +10,7 @@ import { openSketch } from '../sketcher.js'
 import { dimensionStep } from '../sketchmath.js'
 import { ask } from '../ui.js'
 import { showFaceEdits } from '../tools/faces.js'
+import { forgetFeature, syncFeature } from './featurelink.js'
 import { showAddFeature } from './pointing.js'
 import { openSettings } from './settings.js'
 import { setAvail } from '../tools/bar.js'
@@ -76,6 +77,7 @@ const LABEL_WORDS = {
   'vertical distance': mark('vertical distance'),
 }
 const wordOf = (words, s) => (words[s] ? t(words[s]) : (s ?? ''))
+export const kindWord = (kind) => wordOf(KIND_WORDS, kind)
 /** The sketches changed in the sketch editor and not yet made: their steps, by the sketch's id. */
 export const sketchEdits = new Map()
 /** Sketches on new planes, drawn and not yet made: [{ id, plane, ops, extrude: { op, depth }, words }] (newsketch.js). */
@@ -158,7 +160,7 @@ function renderTree(job, data) {
             .join('')}</ul>`
         : ''
       const draw = f.kind === 'sketch' && f.status !== 'rolled back' ? `<span class="sk-row eng" data-sk-row="${esc(f.id)}"><span class="pill" hidden></span><button type="button" class="link" data-sk-back="${esc(f.id)}" hidden>${esc(t('Undo'))}</button><button type="button" class="small ghost" data-sk-open="${esc(f.id)}">${esc(t('Edit the sketch'))}</button></span>` : ''
-      return `<li><div class="feat"><span class="fname">${esc(f.name)}</span><span class="fkind">${esc(wordOf(KIND_WORDS, f.kind))}</span>${status}${prov}${value}${draw}</div>${f.message ? `<div class="msg">${esc(f.message)}</div>` : ''}${dims}</li>`
+      return `<li data-feature="${esc(f.id)}"><div class="feat"><button type="button" class="fname" aria-pressed="false" title="${esc(t('Show its faces on the part'))}">${esc(f.name)}</button><span class="fkind">${esc(kindWord(f.kind))}</span>${status}${prov}${value}${draw}</div>${f.message ? `<div class="msg">${esc(f.message)}</div>` : ''}${dims}</li>`
     })
     .join('')
   const edits = data.edits ?? []
@@ -177,6 +179,7 @@ function renderTree(job, data) {
   offerFeatures((tr.features.length > 0 || tr.parameters.length > 0) && !detail?.job?.result?.inspect)
   syncTabs()
   trackChanges()
+  syncFeature()
 }
 
 /** The fields changed from what the part was built with, as edits. */
@@ -251,6 +254,7 @@ export async function showTree(job) {
   if (!FINISHED.includes(job.status) || job.purpose === 'clean') {
     offerFeatures(false)
     tree = null
+    forgetFeature()
     syncTabs()
     liveShown(null)
     return
@@ -273,7 +277,10 @@ export async function showTree(job) {
     newSketches.length = 0
     faceEdits.length = 0
   }
-  if (tree?.jobId !== job.id) liveShown(null)
+  if (tree?.jobId !== job.id) {
+    liveShown(null)
+    forgetFeature()
+  }
   tree = { key, jobId: job.id, busy: false }
   let data
   try {

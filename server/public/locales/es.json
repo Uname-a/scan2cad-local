@@ -3034,5 +3034,20 @@
     "one": "Siguiente: ver el escaneo",
     "other": "Siguiente: ver {n} escaneos",
     "many": "Siguiente: ver {n} escaneos"
-  }
+  },
+  "Let the feature go": "Deseleccionar la operación",
+  "Show it under Features": "Mostrarla en Operaciones",
+  "Show its faces on the part": "Mostrar sus caras en la pieza",
+  "Which feature made this face is not known.": "No se sabe qué operación creó esta cara.",
+  "Update the part, or run it again, to read it.": "Actualice la pieza, o vuelva a ejecutarla, para leerlo.",
+  "its faces are not known: update the part, or run it again, to read them": "no se conocen sus caras: actualice la pieza, o vuelva a ejecutarla, para leerlas",
+  "no face of its own on the finished part": "ninguna cara propia en la pieza terminada",
+  "used by {features}": "usada por {features}",
+  "{n} face": {
+    "one": "{n} cara",
+    "other": "{n} caras",
+    "many": "{n} caras"
+  },
+  "Which feature is which": "Qué operación es cuál",
+  "Under Features (Engineer), click a feature’s name: the faces it made turn blue on the part, their outline seen through it. Or click a face on the part to find its feature in the list. The same name again, a click beside the part or Escape lets it go.": "En Operaciones (Ingeniero), haga clic en el nombre de una operación: las caras que creó se vuelven azules en la pieza, con su contorno visible a través de ella. O haga clic en una cara de la pieza para encontrar su operación en la lista. El mismo nombre otra vez, un clic junto a la pieza o Esc la deselecciona."
 }

@@ -6,6 +6,7 @@ import { syncTools } from '../tools/bar.js'
 import { fail } from '../ui.js'
 import { showAssumptions, syncInferred } from './assumptions.js'
 import { renderChecks, renderDetailHead } from './detail.js'
+import { syncFeature } from './featurelink.js'
 import { renderJobs } from './parts.js'
 import { setTab } from './settings.js'
 import { syncTabs } from './tabs.js'
@@ -17,6 +18,7 @@ export async function setLevel(next, { save = true } = {}) {
   // A tool or a tab of the engineer's, open when going to Simple: closed.
   syncTools()
   syncTabs()
+  syncFeature()
   // The badges and lines that say things differently at each level.
   if (state) renderJobs()
   if (detail) {

@@ -3034,5 +3034,20 @@
     "one": "Suite : voir le scan",
     "other": "Suite : voir {n} scans",
     "many": "Suite : voir {n} scans"
-  }
+  },
+  "Let the feature go": "Désélectionner la fonction",
+  "Show it under Features": "L’afficher sous Fonctions",
+  "Show its faces on the part": "Montrer ses faces sur la pièce",
+  "Which feature made this face is not known.": "La fonction qui a créé cette face n’est pas connue.",
+  "Update the part, or run it again, to read it.": "Mettez la pièce à jour, ou relancez-la, pour la lire.",
+  "its faces are not known: update the part, or run it again, to read them": "ses faces ne sont pas connues : mettez la pièce à jour, ou relancez-la, pour les lire",
+  "no face of its own on the finished part": "aucune face à elle sur la pièce finie",
+  "used by {features}": "utilisée par {features}",
+  "{n} face": {
+    "one": "{n} face",
+    "other": "{n} faces",
+    "many": "{n} faces"
+  },
+  "Which feature is which": "Quelle fonction est laquelle",
+  "Under Features (Engineer), click a feature’s name: the faces it made turn blue on the part, their outline seen through it. Or click a face on the part to find its feature in the list. The same name again, a click beside the part or Escape lets it go.": "Sous Fonctions (Ingénieur), cliquez sur le nom d’une fonction : les faces qu’elle a créées deviennent bleues sur la pièce, leur contour visible au travers. Ou cliquez sur une face de la pièce pour trouver sa fonction dans la liste. Le même nom à nouveau, un clic à côté de la pièce ou Échap la désélectionne."
 }

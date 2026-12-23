@@ -24,6 +24,17 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   shows the faces read off the scan is now "Scan faces". The faces are read
   with OpenCascade (occt-wasm 5.27.0), a new part of the service.
 
+- **Features and faces found from each other.** Under Features (Engineer) a
+  feature's name lights the faces it made on the part, their outline seen
+  through it; a click on a face names its feature under the view and marks it
+  in the list. A sketch, or a surface a split cuts with, lights what was made
+  from it; a feature with no face left on the part says so. With Edit faces
+  open, a feature picked in the list picks its faces. It follows a part tried
+  live, and the line stays over the deviation's colours. Each run and update
+  now keeps which feature made every face; of parts made before, those of
+  one body show what their kept sample of faces tells, and the others say it
+  is not known until they are updated or run again.
+
 - **Engineer is a workbench.** The 3D view stands beside one panel with the
   open tool's options and the part's tabs (Features, Checks, Ask, Report,
   Activity), so the view is some 620 px tall in a 1366 × 820 window where it

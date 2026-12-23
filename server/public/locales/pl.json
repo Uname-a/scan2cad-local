@@ -3120,5 +3120,21 @@
     "other": "Dalej: obejrzyj {n} skanu",
     "few": "Dalej: obejrzyj {n} skany",
     "many": "Dalej: obejrzyj {n} skanów"
-  }
+  },
+  "Let the feature go": "Odznacz cechę",
+  "Show it under Features": "Pokaż w Cechach",
+  "Show its faces on the part": "Pokaż jej ściany na części",
+  "Which feature made this face is not known.": "Nie wiadomo, która cecha utworzyła tę ścianę.",
+  "Update the part, or run it again, to read it.": "Zaktualizuj część lub uruchom ją ponownie, aby to odczytać.",
+  "its faces are not known: update the part, or run it again, to read them": "jej ściany nie są znane: zaktualizuj część lub uruchom ją ponownie, aby je odczytać",
+  "no face of its own on the finished part": "brak własnej ściany na gotowej części",
+  "used by {features}": "używane przez: {features}",
+  "{n} face": {
+    "one": "{n} ściana",
+    "other": "{n} ściany",
+    "few": "{n} ściany",
+    "many": "{n} ścian"
+  },
+  "Which feature is which": "Która cecha jest która",
+  "Under Features (Engineer), click a feature’s name: the faces it made turn blue on the part, their outline seen through it. Or click a face on the part to find its feature in the list. The same name again, a click beside the part or Escape lets it go.": "W Cechach (Inżynier) kliknij nazwę cechy: utworzone przez nią ściany stają się na części niebieskie, a ich obrys widać na wylot. Albo kliknij ścianę części, aby znaleźć jej cechę na liście. Ta sama nazwa ponownie, kliknięcie obok części lub Esc odznacza ją."
 }

@@ -9,6 +9,7 @@
 
 import { checkFaceEdit, faceEditWord, makeFaceEdit } from './faceedits.js'
 import { checkFace, faceFeatures, faceWord } from './facefeature.js'
+import { madeFrom } from './makers.js'
 import { addNewSketch, checkNewSketch, freeName, MAX_NEW } from './newsketch.js'
 import { checkOps, opsWords, playOps } from './sketchedit.js'
 import { wholeAnswer } from './spilled.js'
@@ -139,7 +140,8 @@ const round = (v) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 : v)
 /**
  * The tree for the page, from reverse.feature.list (brief and full) and
  * reverse.parameter.list: each feature with its status, its key number and
- * whether it can be edited here, each sketch with its dimensions.
+ * whether it can be edited here, each sketch with its dimensions, and what
+ * each is made from (from: ids of sketches, of surfaces it cuts with).
  */
 export function summarizeModel(brief, full, parameters) {
   const whole = new Map((full?.features ?? []).map((f) => [f.id, f]))
@@ -153,6 +155,7 @@ export function summarizeModel(brief, full, parameters) {
       kind: b.kind,
       status: b.status,
       ...(b.message ? { message: b.message } : {}),
+      ...(madeFrom(f).length ? { from: madeFrom(f) } : {}),
     }
     if (b.value !== undefined && field) {
       Object.assign(row, { value: round(b.value), unit: b.unit, label: keyLabel(f), ...(expr ? { expr } : {}), editable: !expr && b.status !== 'rolled back' })

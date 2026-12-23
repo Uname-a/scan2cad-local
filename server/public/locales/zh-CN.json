@@ -2862,5 +2862,18 @@
   "From now on a scan starts as soon as it is in. Turn it back on in Settings, Pipeline.": "今后扫描载入后会立即开始。可在“设置”的“处理流程”中重新开启。",
   "Next: look at the scan": {
     "other": "下一步：查看 {n} 个扫描"
-  }
+  },
+  "Let the feature go": "取消选择该特征",
+  "Show it under Features": "在“特征”中显示",
+  "Show its faces on the part": "在零件上显示它的面",
+  "Which feature made this face is not known.": "不知道是哪个特征生成了这个面。",
+  "Update the part, or run it again, to read it.": "更新零件或重新运行即可读取。",
+  "its faces are not known: update the part, or run it again, to read them": "它的面未知：更新零件或重新运行即可读取",
+  "no face of its own on the finished part": "在成品零件上没有自己的面",
+  "used by {features}": "用于 {features}",
+  "{n} face": {
+    "other": "{n} 个面"
+  },
+  "Which feature is which": "哪个特征是哪个",
+  "Under Features (Engineer), click a feature’s name: the faces it made turn blue on the part, their outline seen through it. Or click a face on the part to find its feature in the list. The same name again, a click beside the part or Escape lets it go.": "在“特征”（工程师）中点击某个特征的名称：它生成的面会在零件上变为蓝色，轮廓可透过零件看到。或者点击零件上的一个面，在列表中找到它的特征。再次点击同一名称、点击零件旁边或按 Esc 即可取消。"
 }

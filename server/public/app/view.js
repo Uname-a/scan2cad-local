@@ -14,6 +14,7 @@ import { boxDragged, showPrepare } from '../tools/prepare.js'
 import { fail, menu } from '../ui.js'
 import { liveChanged } from '../live.js'
 import { syncInferred } from './assumptions.js'
+import { pickFace, syncFeature } from './featurelink.js'
 import { lookOf, looking, showLookPanel } from './look.js'
 import { thumbOf } from './parts.js'
 import { askPointing, pointing, setAddAt, setAskPointing, showAddFeature, writePoint } from './pointing.js'
@@ -107,7 +108,10 @@ async function makeViewer() {
   $('#v-dev-t').onchange = recolour
   $('#v-dev-r').onchange = recolour
   viewer.onClipBox(boxDragged)
-  viewer.onPick(({ point, d }) => {
+  viewer.onFaces(syncFeature)
+  viewer.onPick(({ point, d, face }) => {
+    // Beside the part: nothing there for a tool; a feature picked is let go.
+    if (!point) return askPointing || placing || measuring() ? undefined : pickFace()
     if (askPointing) {
       const was = pointing
       setAskPointing(false)
@@ -123,6 +127,7 @@ async function makeViewer() {
       placeHint(detail.job, point).catch((e) => ($('#h-note').textContent = e.message))
       return
     }
+    if (face !== undefined) pickFace(face)
     if (d === undefined) return
     $('#v-pick').textContent = Number.isNaN(d)
       ? t('At the point clicked: no scan near it — this surface was inferred or not scanned.')

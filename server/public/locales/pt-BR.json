@@ -3034,5 +3034,20 @@
     "one": "Próximo: ver o escaneamento",
     "other": "Próximo: ver {n} escaneamentos",
     "many": "Próximo: ver {n} escaneamentos"
-  }
+  },
+  "Let the feature go": "Desmarcar o recurso",
+  "Show it under Features": "Mostrar em Recursos",
+  "Show its faces on the part": "Mostrar suas faces na peça",
+  "Which feature made this face is not known.": "Não se sabe qual recurso criou esta face.",
+  "Update the part, or run it again, to read it.": "Atualize a peça, ou execute-a de novo, para ler isso.",
+  "its faces are not known: update the part, or run it again, to read them": "suas faces não são conhecidas: atualize a peça, ou execute-a de novo, para lê-las",
+  "no face of its own on the finished part": "nenhuma face própria na peça pronta",
+  "used by {features}": "usado por {features}",
+  "{n} face": {
+    "one": "{n} face",
+    "other": "{n} faces",
+    "many": "{n} faces"
+  },
+  "Which feature is which": "Qual recurso é qual",
+  "Under Features (Engineer), click a feature’s name: the faces it made turn blue on the part, their outline seen through it. Or click a face on the part to find its feature in the list. The same name again, a click beside the part or Escape lets it go.": "Em Recursos (Engenheiro), clique no nome de um recurso: as faces que ele criou ficam azuis na peça, com o contorno visível através dela. Ou clique em uma face da peça para encontrar seu recurso na lista. O mesmo nome de novo, um clique ao lado da peça ou Esc desmarca."
 }

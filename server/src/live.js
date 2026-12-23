@@ -20,6 +20,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { readMakers } from './makers.js'
 import { applyEdits, brokenBy, brokenWords, planEdits, readModel } from './model.js'
 import { closedSolid, projectFiles, waitForBodies } from './pipeline.js'
 import { compareScore } from './profile.js'
@@ -314,7 +315,8 @@ export class LiveTry {
       // Its faces, off a STEP of it: a try without them is shown by its STL.
       const step = path.join(dir, 'part.step')
       const written = faces ? await tryCall('reverse_export_step', { path: step }) : null
-      const [colours, after, read] = await Promise.all([this.steps.measure({ stl, jobDir: s.dir, dir }, { signal: s.abort.signal }).catch(() => null), this.#score(s), written ? this.steps.readFaces({ step, file: path.join(dir, 'faces.bin') }, { signal: s.abort.signal }).catch(() => null) : null])
+      const made = written ? await readMakers(tryCall) : null
+      const [colours, after, read] = await Promise.all([this.steps.measure({ stl, jobDir: s.dir, dir }, { signal: s.abort.signal }).catch(() => null), this.#score(s), written ? this.steps.readFaces({ step, file: path.join(dir, 'faces.bin'), made }, { signal: s.abort.signal }).catch(() => null) : null])
       return { seq, solid: true, changes, before: s.before, after: after ? { withinT: after.withinT, rms: after.rms } : null, colours: Boolean(colours?.measured), ...(faces ? { faces: Boolean(read) } : {}) }
     })
   }

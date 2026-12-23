@@ -49,6 +49,7 @@ import { sectionSvg, sectionDxf } from './sections.js'
 import { ACCEPTED_EXT, MARKER_EXT, ext } from './meshprep.js'
 import { readPointCloud } from './pointcloud.js'
 import { packReadings, readDeviationPly } from './deviation.js'
+import { withFrom } from './makers.js'
 import { planEdits } from './model.js'
 import { ENGINE_EDIT_FILE, improveInstruction, projectFiles, safeName } from './pipeline.js'
 import { detectHardware } from './hardware.js'
@@ -1685,7 +1686,7 @@ export async function startService({ pageHost = null, pageName = null, port = PO
         } catch {
           /* no result */
         }
-        return send(res, 200, { tree: JSON.parse(fs.readFileSync(treeFile, 'utf8')), edits, canRevert: fs.existsSync(asBuilt) && edits.length > 0 })
+        return send(res, 200, { tree: withFrom(JSON.parse(fs.readFileSync(treeFile, 'utf8')), dir), edits, canRevert: fs.existsSync(asBuilt) && edits.length > 0 })
       }
       if (m === 'POST') {
         const b = await readJson(req)

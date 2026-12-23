@@ -8,6 +8,7 @@
 // numbers changed under Features.
 
 import { $, viewer } from '../app/core.js'
+import { forgetFeature } from '../app/featurelink.js'
 import { faceEdits, sendTree, trackChanges, tree, treeEdits } from '../app/tree.js'
 import { showLook } from '../app/view.js'
 import { touching } from '../facemesh.js'
@@ -35,8 +36,11 @@ export function startFaces() {
     $('#v-model').onchange()
   }
   showLook('faces')
+  // A feature lit is put out: blue is for the faces picked.
+  forgetFeature()
   viewer?.setFacePicking(() => {
     error = ''
+    forgetFeature()
     showFaceEdits()
   })
   $('#d-viewer').classList.add('picking')

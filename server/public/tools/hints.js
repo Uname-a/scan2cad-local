@@ -5,6 +5,7 @@
 
 import { $, api, detail, esc, viewer } from '../app/core.js'
 import { select } from '../app/detail.js'
+import { forgetFeature } from '../app/featurelink.js'
 import { askPointing, setAskPointing } from '../app/pointing.js'
 import { t } from '../i18n.js'
 import { fail } from '../ui.js'
@@ -80,7 +81,7 @@ $('#h-place').onclick = () => {
   }
   setPlacing(!placing)
 }
-// Esc: a hint being placed stopped, else a measurement under way started again, else the open tool closed.
+// Esc: a hint being placed stopped, else a measurement under way started again, else the open tool closed, else a feature picked let go.
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open]')) return
   if (askPointing) setAskPointing(false)
@@ -90,6 +91,7 @@ document.addEventListener('keydown', (e) => {
     setPendingPts([])
     showMeasures()
   } else if (openTool && !(openTool === 'axes' && detail?.job?.status === 'waiting')) closeTool()
+  else forgetFeature()
 })
 $('#h-list').onclick = async (e) => {
   const id = e.target.closest('button[data-hint]')?.dataset.hint

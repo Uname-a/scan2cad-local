@@ -15,7 +15,7 @@ import { OrbitControls } from './vendor/three/OrbitControls.js'
 import { STLLoader } from './vendor/three/STLLoader.js'
 import { VIEWS } from './navstyles.js'
 import { driveByMouse } from './navmouse.js'
-import { PALETTE, faceColours, parseFaces } from './facemesh.js'
+import { PALETTE, faceColours, outline, parseFaces } from './facemesh.js'
 import { createMarkLayer } from './marklayer.js'
 import { alongLine, handlesOf, moveSide, nearestOnScreen } from './boxdrag.js'
 import { colourOf, defaultRange, readingGrid, refine, shares, surfaceArea } from './deviation.js'
@@ -62,6 +62,8 @@ export function createViewer(el) {
   let solid = null
   let look = 'faces'
   const facesShown = () => look === 'faces' && Boolean(solid)
+  // The features lit (setLit): their ids. Their faces are blue, and the line round them is seen through the part.
+  let lit = new Set()
   // Faces picked by a click (setFacePicking): the ones picked, and the one under the pointer.
   let facePicking = false
   let faceHold = false
@@ -75,6 +77,7 @@ export function createViewer(el) {
   // The scan's points painted by the face each lies on (setRegionColours), over the deviation's colours while on.
   let regionsOn = false
   let onPick = () => {}
+  let onFaces = () => {}
   // The person's hints on the scan (hints.js), drawn in the part's axes: a dot
   // for a feature, a red ball for an area to ignore, a plane for a symmetry.
   const hintGroup = new THREE.Group()
@@ -439,14 +442,25 @@ export function createViewer(el) {
     e.setAttribute('position', new THREE.BufferAttribute(read.edges, 3))
     const lines = new THREE.LineSegments(e, new THREE.LineBasicMaterial({ color: '#1b1f24' }))
     const palette = PALETTE.map((c) => new THREE.Color(c))
-    const made = { mesh, lines, faces: read.faces, faceOf: read.faceOf, colours: faceColours(read.faces).map((c) => palette[c]) }
+    const round = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: PICKED, depthTest: false, transparent: true }))
+    round.renderOrder = 2
+    const made = { mesh, lines, round, read, faces: read.faces, faceOf: read.faceOf, colours: faceColours(read.faces).map((c) => palette[c]) }
     for (let i = 0; i < read.faces.length; i++) paintFace(made, i)
-    group.add(mesh, lines)
+    lineLit(made)
+    group.add(mesh, lines, round)
     return made
+  }
+  const isLit = (f) => f.by !== undefined && lit.has(f.by)
+  /** The line round the lit features' faces. */
+  function lineLit(s) {
+    const which = s.faces.flatMap((f, i) => (isLit(f) ? [i] : []))
+    s.round.geometry.dispose()
+    s.round.geometry = new THREE.BufferGeometry()
+    s.round.geometry.setAttribute('position', new THREE.BufferAttribute(which.length ? outline(s.read, which) : new Float32Array(0), 3))
   }
   function dropSolid(s) {
     if (!s) return
-    for (const o of [s.mesh, s.lines]) {
+    for (const o of [s.mesh, s.lines, s.round]) {
       group.remove(o)
       o.geometry.dispose()
       o.material.dispose()
@@ -454,11 +468,11 @@ export function createViewer(el) {
   }
   const PICKED = new THREE.Color('#1f6feb')
   const WHITE = new THREE.Color('#ffffff')
-  /** One face in its colour: the picked ones blue, the one under the pointer lighter. */
+  /** One face in its colour: the picked ones and a lit feature's blue, the one under the pointer lighter. */
   function paintFace(s, i) {
     const f = s?.faces[i]
     if (!f) return
-    const c = (picked.has(i) ? PICKED : s.colours[i]).clone()
+    const c = (picked.has(i) || isLit(f) ? PICKED : s.colours[i]).clone()
     if (i === hovered) c.lerp(WHITE, 0.35)
     const col = s.mesh.geometry.getAttribute('color')
     const at = s.mesh.geometry.index.array
@@ -709,7 +723,7 @@ export function createViewer(el) {
     const targets = [model, solid?.mesh, points, unrun].filter((o) => o?.visible)
     if (!targets.length) return
     const hit = under(e, targets)
-    if (!hit) return
+    if (!hit) return onPick({ point: null })
     // A scan point: the point itself, not where the ray passed it.
     const world = hit.object === points ? new THREE.Vector3().fromBufferAttribute(points.geometry.getAttribute('position'), hit.index).applyMatrix4(group.matrixWorld) : hit.point.clone()
     const p = group.worldToLocal(world)
@@ -724,7 +738,10 @@ export function createViewer(el) {
     marker.material.color.set(getComputedStyle(el).getPropertyValue('--view-ink').trim() || css('--ink', '#1b1f24'))
     marker.position.copy(p)
     draw()
-    onPick({ point: [p.x, p.y, p.z], d, on: hit.object === points || hit.object === unrun ? 'scan' : 'model' })
+    const on = hit.object === points || hit.object === unrun ? 'scan' : 'model'
+    // The STEP's face there, under the deviation's colours too.
+    const face = on === 'model' && solid ? solid.faceOf[(hit.object === solid.mesh ? hit : under(e, [solid.mesh]))?.faceIndex] : undefined
+    onPick({ point: [p.x, p.y, p.z], d, on, face })
   })
 
   return {
@@ -807,6 +824,7 @@ export function createViewer(el) {
       }
       this.setVisible(this.visible ?? { model: true, scan: true })
       fit()
+      onFaces()
       return { model: Boolean(model), scan: Boolean(points), deviation: this.deviation(), faces: Boolean(solid) }
     },
     /**
@@ -858,7 +876,7 @@ export function createViewer(el) {
       const { on, T, R } = dev
       dropTried()
       if (kept.model) kept.model.visible = false
-      if (kept.solid) kept.solid.mesh.visible = kept.solid.lines.visible = false
+      if (kept.solid) kept.solid.mesh.visible = kept.solid.lines.visible = kept.solid.round.visible = false
       solid = faces ? makeSolid(faces) : null
       dev = { ...kept.dev, on, T, R, measuring: !readings }
       const read = readPart(new STLLoader().parse(stl), readings?.reference ? new Float32Array(readings.reference) : null, kept.dev)
@@ -875,6 +893,7 @@ export function createViewer(el) {
       } else if (kept.dev.scanD) dev.scanD = new Float32Array(kept.dev.scanD.length).fill(NaN)
       paint()
       this.setVisible(this.visible ?? { model: true, scan: true })
+      onFaces()
       return this.deviation()
     },
     /** The kept part back in the tried one's place; true where one was shown. */
@@ -888,6 +907,7 @@ export function createViewer(el) {
       Object.assign(dev, { on, T, R })
       paint()
       this.setVisible(this.visible ?? { model: true, scan: true })
+      onFaces()
       return true
     },
     /** 'faces' while the part is shown by the faces of its STEP, else 'deviation' (or its plain colour). */
@@ -897,11 +917,23 @@ export function createViewer(el) {
     /** What there is to show: the part, the scan's points. */
     has: () => ({ model: Boolean(model), scan: Boolean(points) }),
     faces: () => solid?.faces ?? [],
+    /** Whether every one of them was asked which feature made it: of a part made by an older version only some were. */
+    allMade: () => solid?.read.all === true,
     /** Show the part by its STEP's faces, or by the deviation's colours. */
     setLook(next) {
       look = next
       if (!facesShown()) forgetPicked()
       this.setVisible(this.visible ?? { model: true, scan: true })
+    },
+    /** Light these features (their ids; none to put them out): kept lit when the part is shown again, or tried live. */
+    setLit(ids) {
+      lit = new Set(ids)
+      for (const s of new Set([solid, kept?.solid])) {
+        if (!s) continue
+        for (let i = 0; i < s.faces.length; i++) paintFace(s, i)
+        lineLit(s)
+      }
+      draw()
     },
     /** Clicks take the part's faces (fn called after each) instead of reading a point; null to stop. */
     setFacePicking(fn) {
@@ -1109,7 +1141,14 @@ export function createViewer(el) {
       if (pending.length > 1) measureGroup.add(lineThrough(pending))
       draw()
     },
-    /** Called with { point, d, on } when the part or the scan is clicked; d undefined without readings, NaN where none was near. */
+    /** Called when the part's faces are others: another part, one tried live, the kept one back. */
+    onFaces(fn) {
+      onFaces = fn
+    },
+    /**
+     * Called with { point, d, on, face } when the part or the scan is clicked; d undefined without readings, NaN where none
+     * was near; face: the STEP's face there, its number in faces(). { point: null } for a click beside them.
+     */
     onPick(fn) {
       onPick = fn
     },
@@ -1127,7 +1166,11 @@ export function createViewer(el) {
     setVisible(v) {
       this.visible = v
       if (model) model.visible = v.model && !marking && !facesShown()
-      if (solid) solid.mesh.visible = solid.lines.visible = v.model && !marking && facesShown()
+      if (solid) {
+        solid.mesh.visible = solid.lines.visible = v.model && !marking && facesShown()
+        // The line round a lit feature stays over the deviation's colours.
+        solid.round.visible = v.model && !marking
+      }
       if (piece) piece.visible = v.model && !marking
       if (points) points.visible = (v.scan || (!model && !unrun)) && !marking
       // A scan looked at before it runs is all there is to see: shown whatever the switches say.

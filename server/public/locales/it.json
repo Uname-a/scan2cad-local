@@ -3034,5 +3034,20 @@
     "one": "Avanti: guarda la scansione",
     "other": "Avanti: guarda {n} scansioni",
     "many": "Avanti: guarda {n} scansioni"
-  }
+  },
+  "Let the feature go": "Deseleziona la feature",
+  "Show it under Features": "Mostrala in Feature",
+  "Show its faces on the part": "Mostra le sue facce sul pezzo",
+  "Which feature made this face is not known.": "Non si sa quale feature abbia creato questa faccia.",
+  "Update the part, or run it again, to read it.": "Aggiorna il pezzo, o eseguilo di nuovo, per leggerlo.",
+  "its faces are not known: update the part, or run it again, to read them": "le sue facce non sono note: aggiorna il pezzo, o eseguilo di nuovo, per leggerle",
+  "no face of its own on the finished part": "nessuna faccia propria sul pezzo finito",
+  "used by {features}": "usata da {features}",
+  "{n} face": {
+    "one": "{n} faccia",
+    "other": "{n} facce",
+    "many": "{n} facce"
+  },
+  "Which feature is which": "Quale feature è quale",
+  "Under Features (Engineer), click a feature’s name: the faces it made turn blue on the part, their outline seen through it. Or click a face on the part to find its feature in the list. The same name again, a click beside the part or Escape lets it go.": "In Feature (Ingegnere) fai clic sul nome di una feature: le facce che ha creato diventano blu sul pezzo, con il contorno visibile attraverso. Oppure fai clic su una faccia del pezzo per trovare la sua feature nell’elenco. Di nuovo lo stesso nome, un clic accanto al pezzo o Esc la deseleziona."
 }

@@ -62,6 +62,19 @@ function rig({ status = 'done', busy = () => null, steps = {}, broken = false, r
   return { live, calls, made, dir }
 }
 
+test('a try shown by its faces gives each the feature that made it, as the part stands in the engine', async () => {
+  let given
+  const { live, calls } = rig({ steps: { readFaces: async (o) => ((given = o), { faces: 1 }) } })
+  const answer = live.engine.call
+  live.engine.call = async (tool, args, o) => (await answer(tool, args, o), tool === 'reverse_body_describe' ? { json: { bodies: [{ faceList: [{ index: 0, kind: 'plane', centroid: [0, 0, 1], area: 4, normal: [0, 0, 1], madeBy: { id: 2, name: 'Gear' } }] }] } } : answer(tool, args, o))
+  await live.start('j1')
+  assert.equal((await live.try('j1', EDIT, 1, { faces: true })).faces, true)
+  assert.deepEqual(given.made, [{ index: 0, kind: 'plane', centroid: [0, 0, 1], area: 4, normal: [0, 0, 1], by: 2 }])
+  calls.length = 0
+  await live.try('j1', EDIT, 2)
+  assert.ok(!calls.includes('reverse_body_describe'), 'not asked where the faces are not shown')
+})
+
 test('a part is opened once, and each try starts from it as saved', async () => {
   const { live, calls, made, dir } = rig()
   assert.equal(live.state(), null)

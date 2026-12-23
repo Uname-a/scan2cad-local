@@ -2862,5 +2862,18 @@
   "From now on a scan starts as soon as it is in. Turn it back on in Settings, Pipeline.": "이제부터 스캔은 들어오는 즉시 시작합니다. 설정, 처리 과정에서 다시 켤 수 있습니다.",
   "Next: look at the scan": {
     "other": "다음: 스캔 {n}개 살펴보기"
-  }
+  },
+  "Let the feature go": "피처 선택 해제",
+  "Show it under Features": "피처에서 보기",
+  "Show its faces on the part": "부품에서 이 피처의 면 보기",
+  "Which feature made this face is not known.": "이 면을 만든 피처를 알 수 없습니다.",
+  "Update the part, or run it again, to read it.": "부품을 업데이트하거나 다시 실행하면 읽을 수 있습니다.",
+  "its faces are not known: update the part, or run it again, to read them": "면을 알 수 없음: 부품을 업데이트하거나 다시 실행하면 읽을 수 있습니다",
+  "no face of its own on the finished part": "완성된 부품에 자체 면이 없음",
+  "used by {features}": "{features}에서 사용",
+  "{n} face": {
+    "other": "면 {n}개"
+  },
+  "Which feature is which": "어느 피처가 어느 것인지",
+  "Under Features (Engineer), click a feature’s name: the faces it made turn blue on the part, their outline seen through it. Or click a face on the part to find its feature in the list. The same name again, a click beside the part or Escape lets it go.": "피처(엔지니어)에서 피처 이름을 클릭하면 그 피처가 만든 면이 부품에서 파란색으로 바뀌고 윤곽이 부품을 통해 보입니다. 또는 부품의 면을 클릭하면 목록에서 해당 피처를 찾습니다. 같은 이름을 다시 클릭하거나 부품 옆을 클릭하거나 Esc를 누르면 해제됩니다."
 }

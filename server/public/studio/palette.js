@@ -111,7 +111,7 @@ function draw() {
     list.append(box)
   }
   const none = !rows.length
-  $('#st-pal-said').textContent = none ? t('No tool has these words.') : more ? tn(more, '{n} more: type another word', '{n} more: type another word') : ''
+  $('#st-pal-said').textContent = none ? t('No tool matches these words.') : more ? tn(more, '{n} more: type another word', '{n} more: type another word') : ''
   point(0)
 }
 

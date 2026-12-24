@@ -1430,6 +1430,20 @@ body[data-level="engineer"] .clean-step-words { cursor: pointer; }
 /* The AI model's help (CLEANUP.md phase 4): its actions, what it proposes, a picture to answer by. */
 .clean-ai, .clean-ai-acts, .clean-ai-out { display: grid; gap: 6px; }
 .clean-ai .row { flex-wrap: wrap; }
+/* What the one click was not sure of (CLEANUP.md K81): a question in Simple, each on its line in Engineer. */
+.clean-findings { flex: none; display: grid; gap: 6px; border: 1px solid var(--warn); border-radius: var(--radius-s); background: var(--warn-soft); padding: var(--s2); }
+.clean-findings h3 { margin: 0; }
+.clean-findings-list:empty { display: none; }
+.clean-findings-list li { flex-wrap: nowrap; align-items: flex-start; }
+.clean-findings-list li > div { flex: 1; min-width: 0; display: grid; gap: 6px; }
+.clean-findings-list li.settled .find-say { color: var(--dim); }
+.find-n { flex: none; min-width: 1.4em; text-align: center; font-variant-numeric: tabular-nums; }
+.find-say { font-size: inherit; overflow-wrap: anywhere; }
+button.find-say { display: block; width: 100%; padding: 0; border: 0; background: none; text-align: left; font-weight: 400; white-space: normal; color: var(--link); }
+.find-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+@media screen and (min-width: 861px) and (min-height: 520px) {
+  body.cleaning .clean-findings { max-height: 38%; overflow: auto; }
+}
 /* Tidy it up and its preset (CLEANUP.md K38): one line, the button kept whole; the preset's name and choice side by side. */
 .clean-preset { flex-wrap: wrap; align-items: center; gap: 6px; }
 .clean-preset > button { white-space: nowrap; }

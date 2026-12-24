@@ -688,6 +688,87 @@ test('the cleanup page: under the Rectangle tool a drag selects, Ctrl + drag tur
   svc.jobs.remove(job.id)
 })
 
+test('the cleanup page: what the one click was not sure of, one at a time in Simple, all listed in Engineer, settled by a click and taken back by Undo', { skip }, async () => {
+  await size(1440, 900)
+  const { rawCloud, writeCloudPly } = await import('../bench/rawclouds.js')
+  const { box, cyl, diff } = await import('../bench/shapes.js')
+  const { addStep, readState, replay, writeState } = await import('../src/cloud/clean.js')
+  const { selfCheck } = await import('../src/cloud/selfcheck.js')
+  // A plate, a block kept beside it, and one nearly its size taken: what its check of itself then says.
+  const clouds = [diff(box([0, 0, 0], [60, 40, 8]), cyl('z', [20, 20, 0], 4, -1, 9)), box([-16, 5, 0], [-4, 35, 10]), box([95, 0, 0], [135, 35, 10])].map((s, i) => rawCloud(s, { spacing: 1, seed: 32 + i, table: null }))
+  const all = (k) => Float32Array.from(clouds.flatMap((c) => [...c[k].subarray(0, c.count * 3)]))
+  const job = svc.jobs.create({ name: 'blocks.ply', purpose: 'clean' })
+  const dir = svc.jobs.dirOf(job.id)
+  fs.mkdirSync(path.join(dir, 'input'), { recursive: true })
+  writeCloudPly(path.join(dir, 'input', 'blocks.ply'), { positions: all('positions'), normals: all('normals'), count: clouds.reduce((n, c) => n + c.count, 0) }, { withNormals: true })
+  svc.jobs.start(job.id)
+  for (const end = Date.now() + LIMIT; Date.now() < end && ['queued', 'running'].includes(svc.jobs.get(job.id).status); ) await new Promise((r) => setTimeout(r, 100))
+  assert.equal(svc.jobs.get(job.id).status, 'done', svc.jobs.get(job.id).error ?? '')
+  let state = addStep(readState(dir), { op: 'isolate', params: { rate: 15, keep: [[0, 0, 4]], remove: [[110, 15, 10]] }, by: 'app' }).state
+  state = { ...state, undo: [], current: replay(dir, state) }
+  writeState(dir, state)
+  const { unsure, partKept, tried } = selfCheck(dir, state)
+  writeState(dir, { ...state, preset: { name: 'Standard', played: true, found: [], partKept, tried, unsure } })
+
+  const answers = () => js(`fetch('/api/jobs/${job.id}/clean/findings').then((r) => r.json()).then((r) => r.findings.map((f) => [f.why, f.answered]))`)
+  const lines = () => js("[...document.querySelectorAll('#cl-findings-list li')].map((li) => li.dataset.finding.replace(/-.*/, ''))")
+  const turn = () => js("document.querySelector('#cl-cube .vcube-body').style.getPropertyValue('--turn')")
+  const line = (why) => `li[data-finding^="${why}-"]`
+  const press = async (what) => {
+    const sel = `#cl-findings-list ${what}`
+    await js(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({ block: 'nearest' })`)
+    const at = await where(sel)
+    assert.ok(inView(at) && at.onTop, `${what} on screen`)
+    await js(`document.querySelector(${JSON.stringify(sel)}).click()`)
+  }
+  const points = () => js("Number(/^[\\d,]+/.exec(document.querySelector('#cl-status').textContent)[0].replaceAll(',', ''))")
+  const there = () => until("!document.querySelector('#cl-findings').hidden && /^[\\d,]+ points/.test(document.querySelector('#cl-status').textContent)", 'what it was not sure of')
+  svc.settings.update({ engine: { consent: true }, setup: { done: true, choice: 'skip' }, ui: { tour: { cad: true, clean: true } } })
+  await open(`#job=${job.id}`)
+  await there()
+  await level('simple')
+  assert.deepEqual(await answers(), [['which', null], ['taken', null], ['apart', null]])
+  assert.deepEqual(await lines(), ['which'], 'one at a time')
+  assert.equal(await js("document.querySelector('#cl-findings-h').textContent"), '3 places it is not sure of')
+  // Looked at from another side first: a click on the cube.
+  let way = await turn()
+  await js("document.querySelector('#cl-cube .vcube-body button').click()")
+  await until(`document.querySelector('#cl-cube .vcube-body').style.getPropertyValue('--turn') !== ${JSON.stringify(way)}`, 'the cube turning the view')
+  await new Promise((r) => setTimeout(r, 1000))
+  way = await turn()
+  await press('[data-find-show]')
+  await until(`document.querySelector('#cl-cube .vcube-body').style.getPropertyValue('--turn') !== ${JSON.stringify(way)}`, 'the view turned to it')
+  assert.equal(await js("document.querySelector('#cl-findings-list [data-find-show]')"), null, 'shown: no longer offered')
+  await press('[data-answer=keep]')
+  await until("document.querySelector('#cl-findings-list li')?.dataset.finding.startsWith('taken-')", 'the next one asked')
+  assert.deepEqual(await answers(), [['which', 'keep'], ['taken', null], ['apart', null]])
+  // Engineer: every one a line, the settled one with what was answered; a click turns the view and lights the line.
+  await level('engineer')
+  assert.deepEqual(await lines(), ['which', 'taken', 'apart'])
+  assert.equal(await js(`document.querySelector('#cl-findings-list ${line('which')} .find-acts b').textContent`), 'this is the part')
+  way = await turn()
+  await press(`${line('apart')} [data-find-show]`)
+  await until(`document.querySelector('#cl-findings-list ${line('apart')} [data-find-show]').getAttribute('aria-pressed') === 'true'`, 'the line pressed')
+  assert.equal(await js("document.querySelectorAll('#cl-findings-list [aria-pressed=true]').length"), 1)
+  await until(`document.querySelector('#cl-cube .vcube-body').style.getPropertyValue('--turn') !== ${JSON.stringify(way)}`, 'the view turned to the block')
+  const before = await points()
+  await press(`${line('taken')} [data-answer=keep]`)
+  await until("document.querySelectorAll('#cl-findings-list li.settled').length === 2", 'the second settled')
+  await until(`!document.querySelector('#cl-status').textContent.startsWith(${JSON.stringify(before.toLocaleString('en-US'))})`, 'the piece back')
+  assert.ok((await points()) > before)
+  // Undone, it is asked again; the page opened afresh, the first answer stands.
+  await js("document.querySelector('#cl-undo').click()")
+  await until("document.querySelectorAll('#cl-findings-list li.settled').length === 1", 'the second asked again')
+  await send('Page.navigate', { url: 'about:blank' })
+  await open(`#job=${job.id}`)
+  await there()
+  assert.deepEqual(await lines(), ['which', 'taken', 'apart'])
+  assert.deepEqual(await answers(), [['which', 'keep'], ['taken', null], ['apart', null]])
+  assert.deepEqual(problems, [])
+  await level('simple')
+  svc.jobs.remove(job.id)
+})
+
 test('Studio with no part to open, and with the engine not started: said, with what to do, at both sizes', { skip }, async () => {
   const cover = () =>
     js("({ title: document.querySelector('#st-cover-title').textContent, text: document.querySelector('#st-cover-text').textContent, acts: [...document.querySelectorAll('#st-cover-acts button')].map((b) => b.textContent), main: document.querySelector('#st-cover-acts .primary')?.textContent, held: document.querySelector('.st-work').inert, name: document.querySelector('#st-name').textContent })")

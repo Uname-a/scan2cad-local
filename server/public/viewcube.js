@@ -237,8 +237,8 @@ export function standardViews({ camera, controls, fit, draw = () => {} }) {
  * The cube tied to a three.js camera and OrbitControls: views by name (Z up as the part's view), home, turning. fit():
  * the view's own fit, done at once. draw(): draws the view, where it does not draw every frame on its own. views: its
  * standardViews, where the view has made them already.
- * Returns the cube, { el, sync(), view(name), dispose() }: call its sync() after each draw; view turns to a standard
- * view, for the view's own keys.
+ * Returns the cube, { el, sync(), view(name), toPoint(point, dir, far), dispose() }: call its sync() after each draw;
+ * view turns to a standard view, for the view's own keys; toPoint as standardViews has it.
  */
 export function cubeFor(host, { camera, controls, fit, draw, views = null }) {
   const own = views ?? standardViews({ camera, controls, fit, draw })
@@ -248,6 +248,7 @@ export function cubeFor(host, { camera, controls, fit, draw, views = null }) {
     el: cube.el,
     sync: () => cube.sync(camera),
     view: own.view,
+    toPoint: own.toPoint,
     dispose() {
       if (!views) own.dispose()
       cube.dispose()

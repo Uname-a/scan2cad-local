@@ -210,7 +210,8 @@ agent tools and the command line. Nothing is taken out of Engineer.
   longer, the large ones (block, flange, plate) included. The setting stays,
   off, for an engineer who wants a model to improve on the built-in part.
 - **A9 · Several parts from one scan · Both · L · P2.** Added 23 December by
-  a review of every open plan (the audit of 30 November, G5); not built. A
+  a review of every open plan (the audit of 30 November, G5); built 24
+  December, its run on the engine still to do (below). A
   scan that holds more than one part (two halves laid on one table, a small
   assembly scanned whole) is modelled as one part today, or the smaller is
   taken for a loose piece and dropped. The cleanup already finds and lists
@@ -219,7 +220,36 @@ agent tools and the command line. Nothing is taken out of Engineer.
   "This scan holds 3 parts: model each?" Yes makes a part of each in the
   scanner's coordinates, so their STEPs line up again as one assembly.
   Engineer splits by hand too (`CLEANUP.md` K88). A finished part of
-  several bodies is kept as it is already. *Done when:* two bench parts
+  several bodies is kept as it is already.
+  Built: the look at a scan (before its first run) tells its parts
+  (`severalparts.js`) and shows them in colours in the view, each with its
+  size and a tick: "Model each part", or go on as before. Without an answer
+  nothing changes. Each ticked part becomes a job of its own
+  (`partsplit.js`: its own triangles or points, untouched, in the scan
+  file's units and place), all in one group, exported where it lay
+  (`scanFrame`); the scan's job stays, marked "In parts". Two or more of
+  them finished, their files have one STEP of them all in place,
+  each a product with its name (`stepassembly.js`). A piece is a part only
+  where it is large beside the largest, is a body of its own, stands on the
+  table with the table seen round it (or, the table gone, is closed or open
+  underneath as the others are), a plane goes between it and the others,
+  and it has a side toward them. Held against the 196 scan files in
+  testdata, every one of one part, 48 of them in two large pieces or more:
+  none is asked about. Asked about, with the right sizes: six scenes made
+  of the bench's parts and two CAD boxes (two and three parts on a table,
+  as mesh and as points; the table taken off; closed bodies). Not asked:
+  one part on a table, one beside a speck and a block, one with a strip
+  not scanned. An assembly of a box and a cylinder, read back by the CAD
+  kernel, has both where they lay. Limits: a clamp that stands beside the
+  part and touches nothing looks like a part, and is left out by its tick;
+  parts that touch are one piece; no scan of two real parts was at hand.
+  It is asked in the look only: a scan started without it (the inbox, the
+  command line, an agent, the look turned off) is modelled as one, as
+  before, and so is one with a box or marks set, a cleanup, a check or
+  pieces. The scan's colours are not carried to a part's mesh. Left for
+  K88: `jobs.splitInto` takes any files already written, however they were
+  picked. Not run yet: the "Done when" on the engine.
+  *Done when:* two bench parts
   scanned on one table give two parts, each with its own sizes in
   tolerance, and one STEP of both in place.
 

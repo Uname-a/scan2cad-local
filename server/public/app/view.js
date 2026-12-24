@@ -22,6 +22,7 @@ import { loadCover } from './cover.js'
 import { pickFace, syncFeature } from './featurelink.js'
 import { headSize, readSize, recordSize } from './headsize.js'
 import { lookOf, looking, showLookPanel } from './look.js'
+import { askParts } from './severalparts.js'
 import { thumbOf } from './parts.js'
 import { askPointing, pointing, setAddAt, setAskPointing, showAddFeature, writePoint } from './pointing.js'
 import { openSettings } from './settings.js'
@@ -423,6 +424,7 @@ async function showBefore(job) {
     showHints(detail.job)
     showPrepare(detail.job)
     showCalipers(detail.job)
+    askParts(detail.job, `${got.facts.key}/${got.facts.units}`).catch(() => {})
     if (!drawn) return // already shown
     setMeasures([])
     setPendingPts([])

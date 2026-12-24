@@ -13,10 +13,13 @@ import { paidWords } from '../whichmodel.js'
 import { select } from './detail.js'
 import { refresh } from './header.js'
 import { howLongFor, takesWords } from './howlong.js'
+import { forgetParts, modelParts, showParts } from './severalparts.js'
 import { answeredFor, uploads } from './upload.js'
 
 /** A job the window shows before it runs: not started (or cancelled before any run), its files all in. */
 export const looking = (job) => Boolean(job?.look) && !uploads.has(job.id)
+/** One of those still to be started: not a scan whose parts are modelled each by itself (severalparts.js). */
+const waitsToStart = (job) => looking(job) && !job.splitInto
 
 // What the service read of each scan looked at, by job: { key, facts, shape }. The shape (what is drawn) is asked for
 // once for a file as it stands; the facts each time, as the units chosen change them.
@@ -125,6 +128,7 @@ export function showLookPanel(job) {
   lendTools(on ? ['hints', 'prepare'] : [])
   if (!on) {
     formOf = null
+    forgetParts()
     return
   }
   // A tool closed some other way than by its button (Esc, another level): the fields it folded come back.
@@ -147,6 +151,7 @@ export function showLookPanel(job) {
     $('#lk-inches').innerHTML = `<span>${tu('This part is <b>{size} mm</b>, read as millimetres because the file does not say. If the file is in inches it is {inches} mm.', { size: hint.sizeMm.map((v) => lenAsIs(v)).join(' × '), inches: hint.ifInches.map((v) => lenAsIs(v)).join(' × ') })}</span> <button type="button" id="lk-inches-go">${esc(t('Read it as inches'))}</button>`
     $('#lk-inches-go').onclick = () => setUnits('in')
   }
+  showParts(job)
   $('#lk-purpose-wrap').hidden = clean || inspect
   $('#lk-clean-wrap').hidden = !clean
   // A file that says its units (a STEP, a 3MF) is read in them whatever is chosen.
@@ -157,8 +162,8 @@ export function showLookPanel(job) {
   $('#lk-axes-wrap').hidden = clean || inspect
   $('#lk-frame-wrap').hidden = clean
   // The others waiting to be looked at: started as they are, with this one.
-  const others = (state?.jobs ?? []).filter((j) => looking(j) && j.id !== job.id)
-  $('#lk-all').hidden = !others.length
+  const others = (state?.jobs ?? []).filter((j) => waitsToStart(j) && j.id !== job.id)
+  $('#lk-all').hidden = !others.length || Boolean(job.splitInto)
   $('#lk-all').textContent = t('Start all {n} waiting', { n: others.length + 1 })
   $('#lk-always').checked = state?.settings?.pipeline?.lookFirst !== false
   // Filled from the job when another is shown; kept as typed while it is the same one.
@@ -247,7 +252,7 @@ async function start({ all = false } = {}) {
   starting = true
   $('#lk-start').disabled = true
   try {
-    const others = all ? state.jobs.filter((j) => looking(j) && j.id !== job.id) : []
+    const others = all ? state.jobs.filter((j) => waitsToStart(j) && j.id !== job.id) : []
     const now = (await keepDetails()) ?? job
     // Refused where too much is marked: Prepare says so in its own panel, opened for it to be read.
     if (now.canHint && (await keepPrepare(now)) === false) return openToolNamed('prepare')
@@ -269,6 +274,23 @@ async function start({ all = false } = {}) {
   }
 }
 $('#lk-start').onclick = () => start()
+// Each part of the scan modelled by itself (severalparts.js): what was set goes with each, so it is kept first.
+document.addEventListener('model-parts', async (e) => {
+  const job = detail?.job
+  if (!job || !looking(job) || starting) return
+  starting = true
+  $('#lk-start').disabled = true
+  try {
+    const now = (await keepDetails()) ?? job
+    if (now.canHint && (await keepPrepare(now)) === false) return openToolNamed('prepare')
+    await modelParts(now, e.detail.parts)
+  } catch (err) {
+    fail(err)
+  } finally {
+    starting = false
+    $('#lk-start').disabled = false
+  }
+})
 $('#lk-all').onclick = () => start({ all: true })
 
 // "Show each scan before it runs": kept in Settings (pipeline.lookFirst), for the scans dropped from now on.

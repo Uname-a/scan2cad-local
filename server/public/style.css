@@ -1525,6 +1525,11 @@ body.bench #d-look { margin-bottom: var(--s2); }
 button.big { font-size: 1.05rem; padding: 10px 22px; border-radius: var(--radius); box-shadow: 0 1px 0 rgb(0 0 0 / 0.08), 0 4px 14px rgb(31 111 235 / 0.28); }
 button.big:disabled { box-shadow: none; }
 .look-inches { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); border: 1px solid var(--warn); border-radius: var(--radius-s); background: var(--warn-soft); padding: var(--s2) var(--s3); }
+.look-parts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); border: 1px solid var(--accent); border-radius: var(--radius-s); background: var(--soft); padding: var(--s2) var(--s3); }
+.look-parts-each { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }
+.look-parts-each label { margin: 0; align-items: center; }
+.look-parts-each input { margin: 0; }
+.look-parts-each i { width: 12px; height: 12px; border-radius: 3px; flex: none; }
 .look-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--s1) var(--s3); align-items: end; }
 .look-form label { margin: 0; }
 .look-set > summary { cursor: pointer; font-weight: 600; width: fit-content; }

@@ -68,6 +68,8 @@ import { checkZipSize, streamZip, zipFiles } from './zip.js'
 import { exportSettings, importSettings, MAX_BYTES as SETTINGS_FILE_MAX } from './settingsio.js'
 import { OWN_FIELDS } from './partfields.js'
 import { partsCsv, partsOf, stepsOf } from './partsout.js'
+import { PARTS_LABELS, askable, keptParts } from './partsplit.js'
+import { assemblyOf } from './stepassembly.js'
 import { versionFacts, versionFile, versionSide } from './versions.js'
 import { costSource, estimatePart, monthSpend, priceOf } from './cost.js'
 import { aboutHowLong, routeFor, runsOf, scanSize, sizeIn } from './howlong.js'
@@ -77,7 +79,7 @@ import { storageReport } from './storage.js'
 import { part3mfEntries, partStl } from './calpart.js'
 import { checkReadings, newCalibrationId } from './calibration.js'
 import { calibrateApart } from './cloudwork.js'
-import { itemsOnApart, lookApart, lookMarkViewApart, markViewApart, stepFacesApart } from './scanwork.js'
+import { itemsOnApart, lookApart, lookMarkViewApart, markViewApart, partsApart, splitApart, stepFacesApart } from './scanwork.js'
 import { LOOK_SHAPE, keptLook, lookScans, lookTools, lookUnits, lookView } from './look.js'
 import { toRunMatrix } from './scanframe.js'
 import { scanIsMesh } from './scanmesh.js'
@@ -539,6 +541,21 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
     }
     jobs.setLook(j.id, facts)
     return facts
+  }
+
+  // The parts a scan holds (partsplit.js, ROADMAP A9), told in a worker after its look, once however many ask.
+  const telling = new Map()
+  const splitting = new Set()
+  const partsIn = async (j) => {
+    if (!askable(j)) return null
+    await lookOf(j)
+    const dir = jobs.dirOf(j.id)
+    const args = { dir, inputDir: path.join(dir, 'input'), job: { units: j.units ?? null, inspect: j.inspect ?? null } }
+    const kept = keptParts(dir, args.inputDir, args.job)
+    if (kept) return kept
+    const key = `${j.id}/${j.units}`
+    if (!telling.has(key)) telling.set(key, partsApart(args).finally(() => telling.delete(key)))
+    return await telling.get(key)
   }
 
   // The slicers on this computer (slicing.js): the desktop app's own list, else the same search where it is at hand. slicing: for tests.
@@ -1389,6 +1406,59 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       }
       const now = jobs.get(j.id) ?? j
       return send(res, 200, { ...lookView(facts, now, { cleanedFirst: jobs.cleanedFirst(now) }), job: jobs.summary(now) })
+    }
+    // Several parts in one scan (partsplit.js, ROADMAP A9): GET what it holds — { ask: whether to, parts, left } —;
+    // /parts/shape, of which part each thing the look draws is (a byte each, 0 none); POST { parts: [numbers] }, each
+    // named made a part of its own, where it lay, and started.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/parts(?:\/(shape))?$/)
+    if (mm && (m === 'GET' || (m === 'POST' && !mm[2]))) {
+      const j = jobs.get(mm[1])
+      if (!j) return send(res, 404, { error: 'No such job' })
+      if (!jobs.canLook(j)) return send(res, 409, { error: 'A scan is taken apart before its first run: this one has run.' })
+      try {
+        const facts = await partsIn(j)
+        const file = path.join(jobs.dirOf(j.id), PARTS_LABELS)
+        if (m === 'GET' && mm[2]) {
+          if (!facts?.parts.length || !fs.existsSync(file)) return send(res, 404, { error: 'This scan holds no several parts.' })
+          res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': fs.statSync(file).size, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
+          return fs.createReadStream(file).pipe(res)
+        }
+        if (m === 'GET') return send(res, 200, { ask: Boolean(facts?.parts.length) && !jobs.partsMade(j).length, parts: (facts?.parts ?? []).map(({ k, size, share }) => ({ k, size, share })), left: facts?.left ?? null })
+        if (!facts) return send(res, 409, { error: 'What is set on this scan (a box to keep, what is marked) holds for it as one: take it off to model each part.' })
+        const b = await readJson(req)
+        const wanted = [...new Set(Array.isArray(b.parts) ? b.parts : [])].filter((k) => facts.parts.some((x) => x.k === k)).sort((x, y) => x - y)
+        if (!wanted.length) return send(res, 400, { error: 'Name the parts to model, by their numbers.' })
+        if (jobs.partsMade(j).length) return send(res, 409, { error: 'The parts of this scan are modelled already.' })
+        if (splitting.has(j.id)) return send(res, 409, { error: 'The parts are being written out already.' })
+        splitting.add(j.id)
+        try {
+          const dir = jobs.dirOf(j.id)
+          const inputDir = path.join(dir, 'input')
+          checkRoom(jobs.dir, 3 * fs.readdirSync(inputDir).reduce((n, f) => n + fs.statSync(path.join(inputDir, f)).size, 0), { what: 'a scan for each part' })
+          const pieces = await splitApart({ dir, inputDir, job: { units: j.units ?? null, inspect: j.inspect ?? null }, wanted })
+          const units = lookUnits(await lookOf(j), j.units).units
+          return send(res, 200, { jobs: jobs.splitInto(j.id, pieces, { units }).map((c) => jobs.summary(c)) })
+        } finally {
+          splitting.delete(j.id)
+        }
+      } catch (err) {
+        if (!err.status) syslog(`The parts of ${j.name}: ${err.message}`)
+        return send(res, err.status ?? 500, { error: err.status || err.code === 'disk-full' ? err.message : 'The parts of this scan could not be told apart. It can still be built as one.' })
+      }
+    }
+    // One STEP of the parts a scan was taken apart into, each where it lay (stepassembly.js): from the scan's own job or any part's.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/assembly$/)
+    if (mm && m === 'GET') {
+      const j = jobs.get(mm[1])
+      if (!j) return send(res, 404, { error: 'No such job' })
+      try {
+        const a = assemblyOf(jobs, j)
+        if (!a) return send(res, 404, { error: 'One STEP holds a scan’s parts once two of them are finished.' })
+        res.writeHead(200, { 'Content-Type': 'application/step', 'Content-Disposition': attachment(`${safeName(a.name)}_assembly.step`), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
+        return res.end(a.text, 'latin1')
+      } catch (err) {
+        return send(res, 500, { error: `One STEP of the parts could not be made: ${err.message}` })
+      }
     }
     // What a part is to be, changed before its first run (jobs.setDetails): { description, tolerance, sprayMm, units,
     // checkAxes, scanFrame, purpose (cad, print or sheet), cleanPreset (a cleanup: a preset's name, '' for by hand) },

@@ -26,6 +26,7 @@ import { runClean } from './cloud/cleanjobs.js'
 import { readState } from './cloud/clean.js'
 import { pairsFromPlaces, partPieces } from './cloud/piecepairs.js'
 import { boxInRun, makePrepare, prepareInRun } from './prepare.js'
+import { dropParts } from './partsplit.js'
 import { dropLook, lookFrame, lookTools, lookUnits } from './look.js'
 import { changedFields, fieldsOf } from './partfields.js'
 import { MARKS, MARK_POINTS, SCAN_POINTS_NOTE, keepMarks } from './marks.js'
@@ -545,7 +546,7 @@ export class JobStore {
     // at (look.js); none where neither shows the scan.
     const frame = this.frameFor(job)
     const hints = frame ? hintsInRun(job.hints, frame) : []
-    return { runUsage: job.uncounted?.usage ?? null, id, name, status, stage, progress, created, finished, error, description, fields: fields ?? {}, tolerance, sprayMm, units, checkAxes, orientation, broken: broken ?? null, scanFrame: scanFrame ?? null, pieces: pieces === true, piecePairs: job.piecePairs ?? null, piecesClean: job.piecesClean ?? null, piecesFor: job.piecesFor ?? null, interrupted: interrupted ?? null, pausing: job.pausing === true, canPause: this.running?.id === id && !this.running.request, handed: Boolean(job.handed), outputs, usage, spent: spent ?? null, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(frame) && status !== BY_HAND, prepare: frame ? prepareInRun(job.prepare, frame) : null, prepareChanged: Boolean(prepareChanged), calipers: frame ? calipersInRun(job.calipers, frame) : [], calipersChanged: Boolean(calipersChanged), purpose: purpose ?? null, cleanPreset: job.cleanPreset?.name ?? null, preview: job.preview ?? null, preset: preset ?? null, llm: llm ?? null, againOf: againOf ?? null, versions: versions ?? 0, look: this.canLook(job), pictured: job.pictured ?? null, group: job.group ?? null, pinned: job.pinned === true, ...(job.plan ? { plan: { id: job.plan.id, name: job.plan.name, rev: job.plan.rev, own: job.plan.own === true } } : {}) }
+    return { runUsage: job.uncounted?.usage ?? null, id, name, status, stage, progress, created, finished, error, description, fields: fields ?? {}, tolerance, sprayMm, units, checkAxes, orientation, broken: broken ?? null, scanFrame: scanFrame ?? null, pieces: pieces === true, piecePairs: job.piecePairs ?? null, piecesClean: job.piecesClean ?? null, piecesFor: job.piecesFor ?? null, interrupted: interrupted ?? null, pausing: job.pausing === true, canPause: this.running?.id === id && !this.running.request, handed: Boolean(job.handed), outputs, usage, spent: spent ?? null, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(frame) && status !== BY_HAND, prepare: frame ? prepareInRun(job.prepare, frame) : null, prepareChanged: Boolean(prepareChanged), calipers: frame ? calipersInRun(job.calipers, frame) : [], calipersChanged: Boolean(calipersChanged), purpose: purpose ?? null, cleanPreset: job.cleanPreset?.name ?? null, preview: job.preview ?? null, preset: preset ?? null, llm: llm ?? null, againOf: againOf ?? null, versions: versions ?? 0, look: this.canLook(job), pictured: job.pictured ?? null, group: job.group ?? null, pinned: job.pinned === true, ...(job.splitFrom ? { splitFrom: job.splitFrom } : {}), ...(this.partsMade(job).length ? { splitInto: this.partsMade(job) } : {}), ...(job.plan ? { plan: { id: job.plan.id, name: job.plan.name, rev: job.plan.rev, own: job.plan.own === true } } : {}) }
   }
 
   /**
@@ -1246,6 +1247,52 @@ export class JobStore {
     return { part: this.summary(part), pieces }
   }
 
+  /** The jobs a scan was taken apart into (splitInto), those still here. */
+  partsMade(job) {
+    return (job.splitInto ?? []).filter((id) => this.jobs.has(id))
+  }
+
+  /**
+   * Parts of one scan, each made a job of its own (ROADMAP.md A9; what splits a scan by hand comes in here too, K88):
+   * pieces [{ file (written already, moved into its job), min, max (its box in the scan file's units) }] in the scan
+   * file's own units and coordinates; units: which those are. Each has this job's details, the hints that lie on it and
+   * every caliper reading (the scan's scale is theirs all), is exported where it lay in the scan (scanframe.js), and is
+   * started; all in one group. This job stays as it is, not run, and names them. Returns the parts' jobs.
+   */
+  splitInto(id, pieces, { units = 'mm' } = {}) {
+    const job = this.jobs.get(id)
+    if (!job) throw Object.assign(new Error('No such job'), { status: 404 })
+    if (!this.canLook(job)) throw Object.assign(new Error('A scan is taken apart before its first run: this one has run.'), { status: 409 })
+    if (pieces.length < 1) throw Object.assign(new Error('No parts to model.'), { status: 400 })
+    // Dots go: a file is named after its part up to the last one (pipeline.js safeName).
+    const name = job.name.replace(/\./g, ' ').slice(0, 100)
+    const group = job.group ?? job.name.slice(0, 60)
+    const made = []
+    try {
+      pieces.forEach((p, i) => {
+        const c = this.create({ name: `${name} part ${i + 1}`, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units, checkAxes: job.checkAxes, scanFrame: true, hideNames: job.hideNames, purpose: job.purpose, calibration: job.calibration ?? 'none', cleanFirst: job.cleanFirst === true, source: job.source, capture: job.capture ?? null, fields: job.fields ?? null, group })
+        made.push(c)
+        const on = (h) => h.at.every((v, a) => v >= p.min[a] - 0.02 * (p.max[a] - p.min[a]) && v <= p.max[a] + 0.02 * (p.max[a] - p.min[a]))
+        Object.assign(c, { preset: job.preset ?? null, hints: structuredClone((job.hints ?? []).filter(on)), calipers: structuredClone(job.calipers ?? []), prepare: job.prepare ? { ...structuredClone(job.prepare), box: null, marks: null } : null, splitFrom: { id, name: job.name, k: i + 1, of: pieces.length } })
+        if (job.llm) c.llm = structuredClone(job.llm)
+        fs.renameSync(p.file, this.inputPath(c.id, `${name} part ${i + 1}${path.extname(p.file)}`))
+      })
+    } catch (err) {
+      for (const c of made) this.remove(c.id, { forever: true })
+      throw err
+    }
+    job.group = group
+    job.splitInto = made.map((c) => c.id)
+    this.#save(job)
+    this.log(id, `Taken apart: ${made.length === 1 ? 'one part' : `${made.length} parts`} of it modelled by itself (${job.splitInto.join(', ')})`)
+    for (const c of made) {
+      this.#save(c)
+      this.log(c.id, `Part ${c.splitFrom.k} of ${pieces.length} in the scan ${job.name} (${id}), exported where it lay in it`)
+      this.start(c.id)
+    }
+    return made
+  }
+
   markPreset(job, name) {
     if (!job || typeof name !== 'string' || !name) return job
     job.preset = name.slice(0, 60)
@@ -1600,6 +1647,7 @@ export class JobStore {
       if (job.look) {
         job.look = undefined
         dropLook(path.join(this.dir, id))
+        dropParts(path.join(this.dir, id))
       }
       this.#save(job)
       // Room on the disk first: a run writes its outputs and a checkpoint holding the scan, about twice its inputs —

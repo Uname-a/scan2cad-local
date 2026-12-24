@@ -7,6 +7,13 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Several parts in one scan are modelled each by itself.** Two halves laid
+  on one table were modelled as one part, or the smaller was dropped. A scan
+  that holds more than one part now says so before it starts, with each part
+  in a colour and its size: "Model each part" makes a job of every one that
+  is ticked, and without an answer the scan is modelled as before. The parts
+  stay where they lay in the scan, and once two are done one STEP holds them
+  all in place.
 - **Add a scan to a finished part.** A side that was not scanned no longer
   means starting again: "Add a scan…" takes another scan of the part, lays it
   on the first by marker dots or shape, and the faces the app had to guess

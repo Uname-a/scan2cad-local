@@ -222,6 +222,10 @@ export const markViewApart = (dir, frame, { signal } = {}) => once('markView', {
 /** A scan not yet run read for a look (look.js readLook), off the service's thread: its facts, its shape kept beside them. */
 export const lookApart = (args, { signal } = {}) => once('look', args, { signal })
 
+/** The parts a scan holds (partsplit.js readParts), and those wanted written out each by itself (splitScan), off the service's thread. */
+export const partsApart = (args, { signal } = {}) => once('parts', args, { signal })
+export const splitApart = (args, { signal } = {}) => once('split', args, { signal })
+
 /**
  * What the page is given to mark on a scan not yet run (look.js): the points of the file itself, kept as a run keeps
  * its own (marks.js writeMarkPoints), then as markView gives them in the look's frame. Bytes, or null.
@@ -389,6 +393,12 @@ const WORK = {
   },
   async look(st, args) {
     return (await import('./look.js')).readLook(args)
+  },
+  async parts(st, args) {
+    return (await import('./partsplit.js')).readParts(args)
+  },
+  async split(st, args) {
+    return (await import('./partsplit.js')).splitScan(args)
   },
   async lookMarkView(st, { dir, file, frame }) {
     const [{ MARK_POINTS, markView, scanPrint, writeMarkPoints }, { scanPoints }, { MAX_MARK_POINTS }, fs, path] = await Promise.all([import('./marks.js'), import('./scanfile.js'), import('../public/marks.js'), import('node:fs'), import('node:path')])

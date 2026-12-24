@@ -823,6 +823,7 @@
   "Each flat face and each round face’s axis against the scan under it; then the pairs within {window}° of parallel, square, 45° or coaxial, with each other and with the part’s axes, against the exact angle.": "Each flat face and each round face’s axis against the scan under it; then the pairs within {window}° of parallel, square, 45° or coaxial, with each other and with the part’s axes, against the exact angle.",
   "Each flat face and each round face’s axis of the CAD part against the scan under it; then the pairs within {window}° of parallel, square, 45° or coaxial, with each other and with the CAD part’s axes, against the exact angle.": "Each flat face and each round face’s axis of the CAD part against the scan under it; then the pairs within {window}° of parallel, square, 45° or coaxial, with each other and with the CAD part’s axes, against the exact angle.",
   "Each frame {software} saved checked against what the others saw, before the scan is fused again: frames placed wrongly or of nothing are proposed to be placed again or left out": "Each frame {software} saved checked against what the others saw, before the scan is fused again: frames placed wrongly or of nothing are proposed to be placed again or left out",
+  "Each is a run of its own, and one STEP then holds them where they lay. Untick what is no part, a clamp say.": "Each is a run of its own, and one STEP then holds them where they lay. Untick what is no part, a clamp say.",
   "Each pair apart, mm: {list}": "Each pair apart, mm: {list}",
   "Each part in a colour of its own": "Each part in a colour of its own",
   "Each part the inbox makes, its STEP, STL, report and the rest, copied to a folder of its own there as it finishes, and again after a change.": "Each part the inbox makes, its STEP, STL, report and the rest, copied to a folder of its own there as it finishes, and again after a change.",
@@ -1172,6 +1173,7 @@
   "In line: the queue starts at {time}.": "In line: the queue starts at {time}.",
   "In millimetres, to 0.01; X and Y above the first layer. What the printer got wrong is in these readings, so it does not count against the scanner.": "In millimetres, to 0.01; X and Y above the first layer. What the printer got wrong is in these readings, so it does not count against the scanner.",
   "In orange, the replacement piece ({piece}), on the whole part rebuilt ({whole}), which is coloured by its distance from the scan.": "In orange, the replacement piece ({piece}), on the whole part rebuilt ({whole}), which is coloured by its distance from the scan.",
+  "In parts": "In parts",
   "In the 3D view, as in {program}": "In the 3D view, as in {program}",
   "In the queue: {n}": "In the queue: {n}",
   "In the queue: {n}, from {time}": "In the queue: {n}, from {time}",
@@ -1356,6 +1358,7 @@
   "Left out by hand": "Left out by hand",
   "Left out by the check": "Left out by the check",
   "Left out of the part, kept in the list to bring back": "Left out of the part, kept in the list to bring back",
+  "Left out: {what}.": "Left out: {what}.",
   "Left: the scan to move. Right: the scan to put it on. Click the same place in each, three times or more.": "Left: the scan to move. Right: the scan to put it on. Click the same place in each, three times or more.",
   "Length": "Length",
   "Lengths": "Lengths",
@@ -1506,10 +1509,15 @@
   "Mode": "Mode",
   "Model": "Model",
   "Model as one part": "Model as one part",
+  "Model each part": "Model each part",
   "Model it": "Model it",
   "Model it by hand": "Model it by hand",
   "Model it with your own AI agent": "Model it with your own AI agent",
   "Model use": "Model use",
+  "Model {n} part": {
+    "one": "Model {n} part",
+    "other": "Model {n} parts"
+  },
   "Modelled by {who}. Lengths in inches; places in the run’s axes, as exported. The files are in millimetres.": "Modelled by {who}. Lengths in inches; places in the run’s axes, as exported. The files are in millimetres.",
   "Modelled by {who}. Lengths in inches; places in the run’s axes, the files in the scanner’s own coordinates and in millimetres.": "Modelled by {who}. Lengths in inches; places in the run’s axes, the files in the scanner’s own coordinates and in millimetres.",
   "Modelled by {who}. Lengths in millimetres; places in the run’s axes, as exported.": "Modelled by {who}. Lengths in millimetres; places in the run’s axes, as exported.",
@@ -1736,6 +1744,7 @@
   "On this computer": "On this computer",
   "On this computer: nothing to pay.": "On this computer: nothing to pay.",
   "Once this month’s spend reaches it, no new run with a paid model starts until next month, and a run may spend only what the month has left; 0 for none.": "Once this month’s spend reaches it, no new run with a paid model starts until next month, and a run may spend only what the month has left; 0 for none.",
+  "One STEP of its parts, in place": "One STEP of its parts, in place",
   "One beside the other: turn either and both turn": "One beside the other: turn either and both turn",
   "One closed skin: every hole shut, what was not scanned drawn across": "One closed skin: every hole shut, what was not scanned drawn across",
   "One more marker here": "One more marker here",
@@ -2929,10 +2938,16 @@
   "This run was <b>cut short</b> when the app stopped. Its last checkpoint is kept.": "This run was <b>cut short</b> when the app stopped. Its last checkpoint is kept.",
   "This scan does not keep how sure each point is: only a scan fused again here from its frames does.": "This scan does not keep how sure each point is: only a scan fused again here from its frames does.",
   "This scan has no colour of its own.": "This scan has no colour of its own.",
+  "This scan holds {n} part: model it?": {
+    "one": "This scan holds {n} part: model it?",
+    "other": "This scan holds {n} parts: model each?"
+  },
   "This scan is cleaned into millimetres first: the box, the brush and the hints come once it has run.": "This scan is cleaned into millimetres first: the box, the brush and the hints come once it has run.",
   "This scan is locked: unlock it to move it.": "This scan is locked: unlock it to move it.",
   "This scan is too large to show before it runs. It can still be started.": "This scan is too large to show before it runs. It can still be started.",
   "This scan lies far from its file’s origin: it is shown from its corner. The box, the brush and the hints come once it has run.": "This scan lies far from its file’s origin: it is shown from its corner. The box, the brush and the hints come once it has run.",
+  "This scan’s parts are modelled each by itself.": "This scan’s parts are modelled each by itself.",
+  "This scan’s parts are modelled each by itself:": "This scan’s parts are modelled each by itself:",
   "This side of the break": "This side of the break",
   "This side of the break: {own} % within ±{T} mm, the {pct} % of the scan at the break left out": "This side of the break: {own} % within ±{T} mm, the {pct} % of the scan at the break left out",
   "This sketch is worked on in another window too, and your last step was passed over. Your steps are kept: try again.": "This sketch is worked on in another window too, and your last step was passed over. Your steps are kept: try again.",
@@ -3535,6 +3550,7 @@
   "locked": "locked",
   "loft": "loft",
   "loose": "loose",
+  "loose bits": "loose bits",
   "low": "low",
   "made again of even triangles about {mm} mm, smaller where it turns: {from} → {to} triangles, at most {max} mm off": "made again of even triangles about {mm} mm, smaller where it turns: {from} → {to} triangles, at most {max} mm off",
   "made by {feature}": "made by {feature}",
@@ -3832,6 +3848,7 @@
   "the scanner at {c} °C, {d} °C from the {cal} °C it was calibrated at: more than {limit} °C, so its accuracy may be off": "the scanner at {c} °C, {d} °C from the {cal} °C it was calibrated at: more than {limit} °C, so its accuracy may be off",
   "the scanner has a newer calibration, or the one used is gone": "the scanner has a newer calibration, or the one used is gone",
   "the scanner ±{e} mm by its last check ({date})": "the scanner ±{e} mm by its last check ({date})",
+  "the scan’s {n} parts in place, one file": "the scan’s {n} parts in place, one file",
   "the settings": "the settings",
   "the solid for CAD": "the solid for CAD",
   "the table": "the table",
@@ -4148,6 +4165,10 @@
     "one": "{n} line",
     "other": "{n} lines"
   },
+  "{n} marker block": {
+    "one": "{n} marker block",
+    "other": "{n} marker blocks"
+  },
   "{n} marker block round the part": {
     "one": "{n} marker block round the part",
     "other": "{n} marker blocks round the part"
@@ -4193,6 +4214,7 @@
   "{n} not measured": "{n} not measured",
   "{n} not taken in time by this computer": "{n} not taken in time by this computer",
   "{n} of 7 balls read, {rms} mm RMS from where the calipers put them.": "{n} of 7 balls read, {rms} mm RMS from where the calipers put them.",
+  "{n} of the scan’s {of} parts in place, one file": "{n} of the scan’s {of} parts in place, one file",
   "{n} of the {total} points here": "{n} of the {total} points here",
   "{n} of them uses {model}, which costs money.": {
     "one": "{n} of them uses {model}, which costs money.",
@@ -4238,6 +4260,14 @@
   "{n} part measured.": {
     "one": "{n} part measured.",
     "other": "{n} parts measured."
+  },
+  "{n} part of it modelled by itself": {
+    "one": "{n} part of it modelled by itself",
+    "other": "{n} parts of it, each modelled by itself"
+  },
+  "{n} part of the scan is being modelled, in the group “{name}”.": {
+    "one": "{n} part of the scan is being modelled, in the group “{name}”.",
+    "other": "{n} parts of the scan are being modelled, in the group “{name}”."
   },
   "{n} part starts at {time}": {
     "one": "{n} part starts at {time}",

@@ -23,6 +23,7 @@ const DO = {
   redo: () => undoKey('redo'),
   guide: () => openGuide(),
   keys: () => openKeys(),
+  tour: () => $('#h-tour').click(),
   search: () => {
     setSearchAsked(true)
     if (matchMedia('(max-width: 859px)').matches && !sideOpen()) setSideOpen(true)

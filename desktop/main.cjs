@@ -826,6 +826,7 @@ function buildMenu() {
       submenu: [
         pageItem(t('Guide'), 'F1', 'guide'),
         pageItem(t('Keyboard'), null, 'keys'),
+        pageItem(t('Show me round'), null, 'tour'),
         { type: 'separator' },
         { label: t('Open log file'), click: () => shell.openPath(logFile()) },
         { label: t('Save diagnostics…'), enabled: !setupMode, click: saveDiagnostics },

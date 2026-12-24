@@ -45,6 +45,7 @@ import { appliedCalibration, calibrationStep } from './calibration.js'
 import { stretchCloud } from './scanfile.js'
 import { bandsFor, referenceOf, placeOnReference, inspectVerdict, scannerCheck } from './inspect.js'
 import { mostlyFreeform, readRegions, regionsNote } from './regions.js'
+import { correctedByHand } from './handfaces.js'
 import { frameOf, hintFacts, hintsInRun, ignoreRegions, toRun } from './hints.js'
 import { fillScanHoles } from './holes.js'
 import { dimensionPart } from './dimensions.js'
@@ -975,7 +976,8 @@ async function runJob(job, ctx, run = {}) {
   }
   if (!result.marked && fs.existsSync(path.join(job.dir, 'scan-points.ply'))) noteScanPoints(job.dir, { frame: result.frame, scan: result.scanPrint })
   // The scan's faces (regions.js): flat and round, for the 3D view's Regions tool and the model's brief.
-  const regions = await readRegions({ tryCall, log })
+  // Those a person corrected in Studio stand in place of what is read there (handfaces.js).
+  const regions = correctedByHand(job.dir, await readRegions({ tryCall, log }), result.frame, log)
   if (regions) {
     writeJson(job.dir, 'regions.json', regions)
     result.regions = { faces: regions.faces.length, rounds: regions.rounds.length, freeform: regions.freeform.length }

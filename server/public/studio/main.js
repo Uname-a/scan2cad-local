@@ -13,6 +13,7 @@ import { styleOf } from '../navstyles.js'
 import '../toolbarkeys.js'
 import { ask, notify } from '../ui.js'
 import { api, jobId } from './api.js'
+import { askOpened, initAsk } from './ask.js'
 import { initContext, lastTool, openFor } from './context.js'
 import { deleteFeature, featureOf, initHistory } from './history.js'
 import { initKeyPlace } from './keyplace.js'
@@ -86,6 +87,7 @@ async function start({ from = null } = {}) {
     if (session.ended) return
     uncover()
     syncHead()
+    askOpened()
     if (left) notify(t('Studio was left while “{name}” was being edited. The sketch is as far as it had got, and the features after it are back.', { name: left }), { ms: 15000 })
   } catch (err) {
     refused(err, from)
@@ -342,6 +344,7 @@ async function main() {
     initContext()
     initViewMenu()
     initPalette()
+    initAsk()
   })
   // A beat that nothing answers is tried again at the next; the window says so when something is asked of it.
   const alive = () => beat().catch(() => {})

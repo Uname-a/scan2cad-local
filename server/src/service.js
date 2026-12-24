@@ -41,6 +41,7 @@ import { JobStore } from './jobs.js'
 import { LiveTry } from './live.js'
 import { Studio, STUDIO_CONFLICTS, STUDIO_INPUT } from './studio.js'
 import { settledIn } from './steplimit.js'
+import { StudioAsk } from './studioask.js'
 import { Inbox, scansWaiting } from './inbox.js'
 import { WatchedFolder, overlaps as watchedOverlaps } from './watched.js'
 import { makeScannerBridge } from './capture/bridge.js'
@@ -588,6 +589,8 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
     tell: ({ job, open }) => broadcast({ type: 'studio', job, open }),
   })
   jobs.inStudio = (id) => studio.state()?.job === id
+  /** Changes asked for in words there (STUDIO.md W61). */
+  const studioAsk = new StudioAsk({ studio, jobs, settings, log: syslog })
   jobs.on((msg) => {
     if (msg.type === 'removed') studio.forget(msg.id).catch(() => {})
   })
@@ -1817,6 +1820,8 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       }
       if (m === 'POST') {
         const b = await readJson(req)
+        // Queued, it would wait for Studio, whose own "Update the part" would then be refused.
+        if (studio.state()?.job === j.id) return send(res, 409, { error: 'This part is open in Studio: update it or discard its changes there first.', code: 'busy' })
         try {
           if (b.revert === true) return send(res, 200, jobs.summary(jobs.edit(j.id, { revert: true })))
           // One of the model's choices switched (finish.choices): its instruction, from the part's own result; back: built as it was first.
@@ -2025,6 +2030,17 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       if (size === null) return
       return send(res, 200, { ok: true, name: `${STUDIO_INPUT}/${path.basename(target)}`, size })
     }
+    // A change asked for in words there, and how it goes (studioask.js).
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio\/ask$/)
+    if (mm && (m === 'GET' || m === 'POST')) {
+      if (!jobs.get(mm[1])) return send(res, 404, { error: 'No such job' })
+      try {
+        if (m === 'POST') return send(res, 200, studioAsk.start(mm[1], await readJson(req)))
+        return send(res, 200, studioAsk.view(mm[1], { seq: url.searchParams.has('seq') ? Number(url.searchParams.get('seq')) : null }))
+      } catch (err) {
+        return send(res, err.status ?? 400, { error: err.message, code: err.code ?? null })
+      }
+    }
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio(?:\/(tools|call|shape))?$/)
     if (mm && (m === 'GET' || m === 'POST')) {
       const [, id, part] = mm
@@ -2035,6 +2051,9 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         if (m === 'GET') return send(res, 404, { error: 'Unknown API' })
         // A sketch's pieces make a long call: as much room as an agent's has.
         const b = await readJson(req, part === 'call' ? 8e6 : 1e6)
+        // While the AI model works there, the person's own changes wait; Stop stops it as well.
+        if (b.action === 'stop') studioAsk.stop(id)
+        else if (['undo', 'redo', 'reset', 'sketch', 'keep'].includes(b.action) || (part === 'call' && studio.changes(b.tool))) studioAsk.hold(id)
         if (part === 'call') return send(res, 200, await studio.call(id, b.tool, b.args ?? {}, { step: b.step === true }))
         if (part === 'shape') return send(res, 200, await studio.shape(id))
         if (part) return send(res, 404, { error: 'Unknown API' })

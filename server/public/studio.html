@@ -24,6 +24,7 @@
     <button type="button" id="st-redo" class="ghost" data-icon="redo" aria-label="Redo" title="Redo (Ctrl+Y)" disabled></button>
   </div>
   <button type="button" id="st-search" class="st-search" data-icon="search" data-icon-size="16" title="Find a tool by its name (Ctrl+K, or S)"><span>Search tools</span><kbd data-i18n-skip>Ctrl+K</kbd></button>
+  <button type="button" id="st-ask" data-icon="ask" data-icon-size="16" aria-expanded="false" aria-controls="st-ask-box" title="Say what to change in your own words: the AI model does it here, step by step" disabled><span>Ask for a change</span></button>
   <div class="st-running" id="st-running" hidden><span class="st-spin" aria-hidden="true"></span><span id="st-running-text" role="status">Rebuilding…</span><button type="button" id="st-stop" class="small">Stop</button></div>
   <div class="st-keep">
     <span id="st-unkept" class="dim small" hidden>Changes not kept yet</span>
@@ -64,6 +65,17 @@
       <div id="st-hint" class="st-hint" hidden><span id="st-hint-text" role="status"></span><button type="button" id="st-hint-done" class="small primary" title="Done picking (Enter)">Done</button><button type="button" id="st-hint-stop" class="small ghost" title="Pick nothing (Esc)">Cancel</button></div>
       <div id="st-banner" class="st-banner" role="alert" hidden></div>
     </div>
+    <!-- A change asked for in words (studio/ask.js), opened from the head. -->
+    <section id="st-ask-box" class="st-ask" aria-labelledby="st-ask-h" hidden>
+      <div class="st-ask-head"><h2 id="st-ask-h">Ask for a change</h2><button type="button" id="st-ask-close" class="ghost" data-icon="close" data-icon-size="16" aria-label="Close" title="Close (Esc)"></button></div>
+      <p id="st-ask-why" class="small" hidden></p>
+      <div id="st-ask-form">
+        <label for="st-ask-text" class="small">Say what to change, in your own words</label>
+        <textarea id="st-ask-text" rows="3" maxlength="2000" placeholder="Make the two mounting holes Ø8 mm, through. Add a 1 mm fillet on the top edges."></textarea>
+        <div class="st-ask-row"><span id="st-ask-model" class="dim small"></span><button type="button" id="st-ask-go" class="primary" title="Ask the AI model (Ctrl+Enter)">Ask the model</button></div>
+      </div>
+      <div id="st-ask-runs"></div>
+    </section>
     <div id="st-cube" class="vcube-host"></div>
     <span id="st-tag" class="st-tag" hidden></span>
     <div id="st-bar" class="st-bar" hidden>

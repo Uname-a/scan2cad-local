@@ -235,11 +235,15 @@ export function trackChanges() {
   // Asking for a change in words: only with an AI model set up; without one, the way to set one up.
   const llm = state?.settings?.llm
   const hasModel = Boolean(state?.settings?.pipeline?.useLlm && llm?.model)
-  $('#t-ask').disabled = busy || !hasModel
-  $('#t-ask-go').hidden = !hasModel
+  // Open in Studio, a change is asked for there (studio/ask.js).
+  const there = Boolean(tree && state?.studio?.job === tree.jobId)
+  $('#t-ask-studio').hidden = !there
+  $('#t-ask-point').hidden = there
+  $('#t-ask').disabled = busy || !hasModel || there
+  $('#t-ask-go').hidden = !hasModel || there
   $('#t-ask-go').disabled = busy || !$('#t-ask').value.trim()
-  $('#t-ask-setup').hidden = hasModel
-  $('#t-ask-model').textContent = !hasModel
+  $('#t-ask-setup').hidden = hasModel || there
+  $('#t-ask-model').textContent = !hasModel || there
     ? ''
     : busy && tree?.asking
       ? t('The AI model is making your change…')

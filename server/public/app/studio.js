@@ -10,6 +10,7 @@ import { syncTools } from '../tools/bar.js'
 import { ask, fail, notify } from '../ui.js'
 import { refresh } from './header.js'
 import { renderDetailHead, select } from './detail.js'
+import { trackChanges } from './tree.js'
 
 /** Studio's window with this part: opened, or brought forward where it is open already. */
 export function openStudio(id) {
@@ -75,10 +76,13 @@ export function syncStudio() {
 /** The service's word that a part was opened in Studio, or that its session there is over. */
 export function onStudio({ job, open }) {
   state.studio = open ? { job, since: new Date().toISOString() } : state.studio?.job === job ? null : state.studio
-  if (shownJob()) renderDetailHead()
+  if (!shownJob()) return
+  renderDetailHead()
+  // Where a change is asked for now, under Ask.
+  trackChanges()
 }
 
-for (const b of ['#v-studio', '#d-studio', '#d-studio-go', '#d-hand-go']) $(b).onclick = () => shownJob() && openStudio(shownJob().id)
+for (const b of ['#v-studio', '#d-studio', '#d-studio-go', '#d-hand-go', '#t-ask-studio-go']) $(b).onclick = () => shownJob() && openStudio(shownJob().id)
 $('#d-studio-discard').onclick = async () => {
   const job = shownJob()
   if (!job || !(await ask(toModel(job) ? t('Discard what was done to “{name}” in Studio? The scan goes on waiting to be modelled.', { name: job.name }) : t('Discard what was done to “{name}” in Studio? The part stays as it was before.', { name: job.name }), { ok: t('Discard'), danger: true, safe: true }))) return

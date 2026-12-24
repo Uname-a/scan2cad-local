@@ -686,6 +686,17 @@ export class Studio {
     return name ?? null
   }
 
+  /** How many steps the session has made and not undone. */
+  depth(id) {
+    return this.#of(id).steps.length
+  }
+
+  /** Whether a tool of the engine's may change the part, by its name. */
+  changes(tool) {
+    const def = this.engine.tools?.get(tool)
+    return Boolean(def) && toolChanges(def)
+  }
+
   /** The calls under way and waiting are stopped; how many. */
   stop(id) {
     const s = this.#of(id)
@@ -731,9 +742,10 @@ export class Studio {
 
   /**
    * One tool run on the part: its answer, or the engine's refusal in its own words (ok: false). step: one of the sketch
-   * editor's, given up after a time of its own (lost: true, the part as last saved, in a fresh engine page).
+   * editor's, given up after a time of its own (lost: true, the part as last saved, in a fresh engine page). by: who made
+   * it where that is not the person (studioask.js), said in its line.
    */
-  async call(id, tool, args = {}, { step = false } = {}) {
+  async call(id, tool, args = {}, { step = false, by = null } = {}) {
     const s = this.#of(id)
     const def = this.engine.tools?.get(tool)
     const no = (error) => ({ ok: false, json: null, text: '', images: [], error })
@@ -762,7 +774,7 @@ export class Studio {
         }
         const seq = s.seq
         // Refused, some of it may have been done all the same (the first of several features).
-        const state = changes ? await this.#refresh(s, how ? { how: refused ? 'restore' : how, n: refused ? 0 : how === 'restore' ? (r?.json?.undone?.length ?? 0) : 1 } : { line: didLine(def, checked.args, r?.json, s.state), changes: !refused }) : null
+        const state = changes ? await this.#refresh(s, how ? { how: refused ? 'restore' : how, n: refused ? 0 : how === 'restore' ? (r?.json?.undone?.length ?? 0) : 1 } : { line: `${by ? `${by}: ` : ''}${didLine(def, checked.args, r?.json, s.state)}`, changes: !refused }) : null
         if (s.sketch && tool === 'reverse_feature_rollback') s.sketch.from ??= s.steps.length
         if (refused) return { ...no(refused), ...(state && s.seq !== seq ? { state } : {}) }
         return { ok: true, json: r.json ?? null, text: r.json == null ? (r.text ?? '') : '', images: r.images ?? [], error: null, ...(state ? { state } : {}) }

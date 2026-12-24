@@ -798,13 +798,13 @@ body.bench .log { max-height: none; }
 /* Simple: the request is a bar under the view, always there; in a small window it stays at the pane's foot. */
 body[data-level="simple"] .dpane[data-dpane="ask"]:not([hidden]) { display: contents; }
 body[data-level="simple"] .ask { grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; gap: 6px var(--s2); position: sticky; bottom: calc(-1 * var(--s5)); z-index: 3; }
-body[data-level="simple"] .ask > .ask-row:not(#t-ask-setup) { display: contents; }
+body[data-level="simple"] .ask > .ask-row:not(#t-ask-setup, #t-ask-studio) { display: contents; }
 body[data-level="simple"] .ask > label { grid-area: 1 / 1; }
 body[data-level="simple"] #t-ask-model { grid-area: 3 / 1 / auto / -1; }
 body[data-level="simple"] #t-ask-model:empty { display: none; }
 body[data-level="simple"] .ask > textarea { grid-area: 2 / 1; min-height: 2.6em; max-height: 9em; field-sizing: content; margin: 0; }
 body[data-level="simple"] :is(#t-ask-point, #t-ask-go) { grid-row: 2; }
-body[data-level="simple"] #t-ask-setup { grid-column: 1 / -1; }
+body[data-level="simple"] :is(#t-ask-setup, #t-ask-studio) { grid-column: 1 / -1; }
 @media (max-width: 860px) { body[data-level="simple"] .ask { bottom: calc(-1 * var(--s3)); } }
 .assumed-line { margin: 0; display: flex; flex-wrap: wrap; gap: 2px var(--s4); }
 .assumed-line .link { font-size: inherit; }

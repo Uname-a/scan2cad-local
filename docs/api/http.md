@@ -793,7 +793,9 @@ Queue a change to the finished part. One of:
 The part is rebuilt from its Banana Scan project, measured against the scan
 again, and its files made again; its status becomes `changed`. A change that
 cannot be made leaves the part as it was, with `job.error` saying why. Answer:
-the job's summary.
+the job's summary. Refused with 409 and code `busy` while the part is open in
+[Studio](#studio-a-part-worked-on-by-hand-studio): a change in words is asked
+for [there](#post-apijobsidstudioask) then.
 
 ### `GET /api/jobs/{id}/unsent`, `PUT …/unsent`
 
@@ -874,6 +876,7 @@ An error is `{ error, code }`, `error` a sentence for the person:
 | `gone` | 400 | The part cannot be opened: not finished, no project, no tolerance, no saved session to pick up. |
 | `unchanged` | 400 | `keep` with nothing changed, or on a `byhand` job with nothing modelled yet. The session goes on. |
 | `no_solid` | 400 | `keep` while the part has no closed solid. The session goes on. |
+| `asking` | 409 | The AI model is [at work on the part](#post-apijobsidstudioask): a tool that changes it, `undo`, `redo`, `reset`, `sketch` and `keep` wait until it is done or stopped. Reading goes on, and so do `stop` and `discard`. |
 | `refused` | 400 | `undo` or `redo` with nothing to undo or redo, in the engine's words. |
 | `bad`, null, any other | 400 | What was asked makes no sense, or the engine failed. |
 
@@ -900,7 +903,7 @@ nothing: `state` is the state last read.
 | `beat` | The window is still there: send it every 30 s or so. Answer: `{ ok: true }`. Without a beat or a call for three minutes, and with nothing running, the session is saved beside the part and ended. |
 | `undo`, `redo` | A step of the engine's own history. Answer: `{ state }`. |
 | `reset` | Back to the part as opened. Answer: `{ state }`. |
-| `stop` | Stop the step under way, and those waiting behind it. Answer at once: `{ ok: true, stopped }`, how many. A feature whose build is stopped may be left suppressed: the state says. |
+| `stop` | Stop the step under way, those waiting behind it, and the AI model where it is at work. Answer at once: `{ ok: true, stopped }`, how many. A feature whose build is stopped may be left suppressed: the state says. |
 | `sketch` | The window's sketch editor opened on a sketch, said before it moves the rollback bar: `sketch: { id, bar: { to } }`, `to` where the bar stood, null for the end; `sketch: null`: away again. Answer: `{ ok: true }`. A session left, or opened again, with the editor open has the bar put back and the sketch kept as it had got. |
 | `save` | The session as it stands saved beside the part, unless it already is: what a step that is given up goes back to (`call`, `step`). Answer: `{ ok: true }`. |
 | `keep` | "Update the part": the engine's project saved and the part queued to be measured and exported as a change, noted "Edited in Studio: …" with what was done. On a `byhand` job the run is queued to end instead: checked, reviewed, exported and reported as any run; if that fails or is cancelled the job is `byhand` again, `job.error` says why, and the session is there to pick up. Answer: the job's summary. The session is over. |
@@ -924,7 +927,7 @@ nothing: `state` is the state last read.
 | `tree` | The feature tree as [`GET …/model`](#get-apijobsidmodel) gives it, read now. |
 | `scan` | `{ fileName, triangles, bounds: { min, max } }`, or null. |
 | `fit`, `before` | `{ withinT, rms }` or null: the last shape's fit against the scan, and the part's as it was opened. `withinT` is % of the scan within ±T. |
-| `did` | What was done, a short line each, undone steps left out. |
+| `did` | What was done, a short line each, undone steps left out. What the AI model did begins with `AI model: `. |
 
 #### `GET /api/jobs/{id}/studio/tools`
 
@@ -956,6 +959,55 @@ instead of modelling), and is gone once the tool has read it or the session is
 over. Answer: `{ ok, name, size }`, `name` (`studio/{name}`) being what to
 give the tool as its `path`. 415 for a file that is no STEP; 409 with code
 `ended` when this part is not open in Studio.
+
+#### `POST /api/jobs/{id}/studio/ask`
+
+A change asked for in words, made by the AI model named in Settings on the
+part as it stands in the session (`studioask.js`). Each change it makes is a
+step of the session, as one of `…/studio/call` is, to be undone or edited;
+nothing is kept until `keep`. This may pay a model.
+
+`{ text, about?, agreed? }`: `text` the change, at most 2000 characters;
+`about` what the person has picked in the view, in words (400 characters);
+`agreed: true` that they said yes to this model being used. It is needed once
+a session, and again where another model is set up since; without it nothing
+is sent to the model. Answered at once, the request begun, as `GET` below.
+
+It is held to the spend limit of one run in Settings, or to what the month's
+limit leaves where that is less, to the token limit, and to 25 turns. The
+fallback model is not used here. What it spends is added to the part's and
+the month's spend, kept or not.
+
+Refused with 409 and `code` `agree` (not agreed to yet), `asking` (a request is
+under way), `model` (none is set up that the app can call), `limit` (the
+month's limit is reached), `sketch` (the sketch editor is open) or `ended`;
+with 400 and `bad` for no text, or too much.
+
+#### `GET /api/jobs/{id}/studio/ask`
+
+How it goes, asked for again and again while `running`. With `?seq=`, the `seq`
+of the state the caller has: `state` is left out while it is the same.
+
+| Field | What |
+|---|---|
+| `on`, `why`, `problem` | Whether a model is set up that can be asked; if not, `why`: `off` (none), `external` (the person's own agent) or `key`, `problem` then saying what is wrong with it. |
+| `model`, `local`, `cost` | Its name, whether it runs on this computer, and where the price of a call comes from: `local`, `yours`, `table`, `provider` or `none` (not known: no spend limit can stop it). |
+| `limit`, `tokens`, `refused` | What a change may spend in US dollars and in tokens, 0 for no limit; why none may be asked for now (the month's limit), or null. |
+| `agreed` | Whether the person has said yes to this model in this session. |
+| `running` | Whether a request is under way. |
+| `runs` | The session's requests, oldest first (20 at most), below. |
+| `seq`, `state`, `shape` | The [state](#the-state-of-a-studio-session) and its `seq`; the `seq` of the last shape, or null. |
+
+Each of `runs`: `{ id, text, model, at, status, doing, said, assumptions, error,
+before, fit, turns, cost, costKnown, limit, steps }`. `status`: `running`,
+`done`, `not_done` (the model says why in `said`), `stopped`, `spend`, `tokens`
+or `turns` (a limit ended it), or `error`; whatever it is, the steps made stay.
+`doing`: the tool it is at. `before` and `fit`: `{ withinT, rms }` before it
+and now, or null. `steps`: `{ tool, line, features, fit, solid, undone }[]`, those it
+did not take back itself: `line` what was done, `features` the ids of those
+made, or else changed, `fit` the fit after it (null until measured, and where
+the next came first), `solid` whether the part was then a closed solid,
+`undone` whether it has been undone since.
 
 #### `POST /api/jobs/{id}/studio/shape`
 

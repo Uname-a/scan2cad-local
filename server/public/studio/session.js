@@ -17,9 +17,9 @@ import { wholeSchema } from './formmodel.js'
  * state: the server's State; shape: the last /shape answer or null; busy: a change runs, or the part is being built;
  * doing: which ('open', 'undo', 'redo', 'reset', 'keep', 'shape', or a tool's name) or null; reading: calls under way
  * that only read; fitWas: the fit before the last change; shapeError: why the view could not be brought up to date, or
- * null; ended: { why, code } or null.
+ * null; ended: { why, code } or null; byAi: the ids of the features the AI model made or changed here (ask.js).
  */
-export const session = { job: null, name: '', T: null, state: null, tools: [], kinds: [], shape: null, busy: false, doing: null, reading: 0, fitWas: null, shapeError: null, ended: null }
+export const session = { job: null, name: '', T: null, state: null, tools: [], kinds: [], shape: null, busy: false, doing: null, reading: 0, fitWas: null, shapeError: null, ended: null, byAi: new Set() }
 
 const listeners = new Map()
 /**
@@ -241,6 +241,19 @@ export async function beat() {
     return false
   }
 }
+
+/** What the AI model does here (ask.js), one change for all of it: fn is given what takes a State in, and what shows the part as it then stands. */
+export const asked = (fn) =>
+  changing('ask', () =>
+    fn({
+      taken: take,
+      shown: async () => {
+        await shapeNow()
+        session.doing = 'ask'
+        emit('busy')
+      },
+    }),
+  )
 
 // ---- the engine's tools
 

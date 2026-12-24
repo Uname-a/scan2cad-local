@@ -1036,6 +1036,14 @@ export class JobStore {
     this.#save(job)
   }
 
+  /** What an AI model working outside a run has spent so far, kept on the record: cut short, the next start counts it. */
+  holdSpend(id, usage) {
+    const job = this.jobs.get(id)
+    if (!job) return
+    job.uncounted = { usage, at: new Date().toISOString() }
+    this.#save(job)
+  }
+
   /**
    * What AI help outside a run may spend: { refused (why it may not, or null), limit ($ for the one action, the run's
    * limit and what is left of the month's; 0 for none) }.

@@ -94,3 +94,18 @@ test('a part open in Studio is not built again nor changed from the main window,
   state.mock.restore()
   assert.equal((await post(`/api/jobs/${open}/start`)).body.status, 'queued')
 })
+
+test('a change is asked for in Studio while the part is open there: refused in the main window, and "studio/ask" for that part alone', async (t) => {
+  const id = (await post('/api/jobs', { name: 'f.stl' })).body.id
+  const ask = async (p, body) => (body ? post(p, body) : fetch(base + p).then(async (r) => ({ status: r.status, body: await r.json() })))
+  assert.equal((await ask('/api/jobs/nope/studio/ask')).status, 404)
+  for (const r of [await ask(`/api/jobs/${id}/studio/ask`), await ask(`/api/jobs/${id}/studio/ask`, { text: 'Round it', agreed: true })]) assert.deepEqual([r.status, r.body.code], [409, 'ended'])
+  const state = t.mock.method(Studio.prototype, 'state', () => ({ job: id }))
+  for (const body of [{ instruction: 'Round it' }, { edits: [] }, { revert: true }]) {
+    const no = await post(`/api/jobs/${id}/model`, body)
+    assert.deepEqual([no.status, no.body.code], [409, 'busy'])
+    assert.match(no.body.error, /open in Studio/)
+  }
+  state.mock.restore()
+  assert.notEqual((await post(`/api/jobs/${id}/model`, { instruction: 'Round it' })).body.code, 'busy')
+})

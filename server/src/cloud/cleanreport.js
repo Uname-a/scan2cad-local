@@ -10,6 +10,7 @@ import path from 'node:path'
 import { mark } from '../../public/i18n.js'
 import { sizesIn } from '../../public/lengths.js'
 import { translatorFor } from '../locale.js'
+import { nameOf } from './clean.js'
 import { OPS } from './ops.js'
 import { MESH_OPS } from './meshops.js'
 import { captureWords } from '../capture/words.js'
@@ -78,7 +79,7 @@ export function reportOf(state, { name = 'scan', capture = null } = {}) {
     checked: state.preset?.played && state.preset.partKept != null ? { partKept: state.preset.partKept, tried: (state.preset.tried ?? []).filter((x) => x.kept).map((x) => ({ op: x.op, words: OPS[x.op]?.words ?? x.op, was: x.was, now: x.now })), unsure: findingsOf(state).map(({ why, share, sure, name, at, answered }) => ({ why, share, sure, name, at, answered })) } : null,
     // What a scan taken through a scanner add-on was made with (CAPTURE.md Y13).
     capture: capture ?? null,
-    scans: state.scans.map((s) => ({ name: s.name, points: s.count, format: s.format, units: s.units, unitsFrom: s.unitsFrom, placed: Array.isArray(s.pose) && s.pose.some((v, i) => v !== [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1][i]) })),
+    scans: state.scans.map((s) => ({ name: nameOf(s), points: s.count, format: s.format, units: s.units, unitsFrom: s.unitsFrom, placed: Array.isArray(s.pose) && s.pose.some((v, i) => v !== [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1][i]) })),
     steps,
     // The box of the points kept (CLEANUP.md K73).
     result: { points: state.current?.count ?? null, of: total, size: state.current?.bounds?.size?.map(r3) ?? null },

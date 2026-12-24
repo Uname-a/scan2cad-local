@@ -6,7 +6,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { MAX_UNDO, addStep, changeStep, changeScan, forgetList, meshSettings, moveStep, readState, redo, removeStep, resultIsFor, saveList, setPoses, snapshot, undo, useList, writeState } from './clean.js'
+import { MAX_SCANS, MAX_UNDO, addStep, changeStep, changeScan, forgetList, meshSettings, moveStep, readState, redo, removeStep, resultIsFor, saveList, scanFile, setPoses, snapshot, undo, useList, withScans, writeState } from './clean.js'
 import { answer, answerWords, findingsOf, foundPoints, viewOf } from './findings.js'
 import { askInWords, checkProposed, runAssistant, secondLook, stateLines, whichIsPart } from './aiclean.js'
 import { configureLlm, keyProblem } from '../pipeline.js'
@@ -22,8 +22,8 @@ import { languageOf, sizesOf } from '../locale.js'
 import { reportHtml, reportOf, writeReport } from './cleanreport.js'
 import { unsureWords } from './selfcheck.js'
 import { keepChanged, openWhole, readWhole } from './wholeclean.js'
-import { markerFilesIn } from './markerfile.js'
-import { MAX_INSIDE, MIN_OVERLAP } from './register.js'
+import { alignUnattended, placeAdded } from './placescans.js'
+import { allScans, nextK, putBack, renameScan, takeOut } from './scanlist.js'
 import { ListPictures } from '../listpicture.js'
 import { MAX_OWN_PRESETS, keptPresets, meshFor, presetFromState, presetNamed, rememberFor, stepsFor } from './cleanpresets.js'
 
@@ -69,118 +69,6 @@ export function withPreset(state, check, preset, holeMm = 8) {
   return { ...next, undo: [...state.undo, snapshot(state)].slice(-MAX_UNDO), redo: [] }
 }
 
-/** A scan placed by its markers, then fitted closely, is kept placed where this share of it lies on the others. */
-const FINE_ON = 0.3
-
-/**
- * Whether the shape's own fit of a scan placed by its markers (alignShape) says the part moved on the mat (K76): the
- * shape sure of its fit (not ambiguous, enough in common, passing through the others no more than alignAuto allows),
- * scoring SHAPE_BETTER more than the markers' place, judged alike both ways, SHAPE_ELSEWHERE spacings from there and
- * more, and fewer than three of the scan's markers on the others' there (the mat did not move with the part).
- */
-export function markersElsewhere(s) {
-  if (!s?.pose || s.ambiguous || !s.there || !s.here) return false
-  const sure = s.there.overlap >= MIN_OVERLAP && s.there.inside <= MAX_INSIDE
-  return sure && s.there.score >= s.here.score + SHAPE_BETTER && s.apart > SHAPE_ELSEWHERE * s.spacing && s.shared < 3
-}
-
-/** The shape's fit this many of its spacings from the markers' place is elsewhere (markersElsewhere). */
-const SHAPE_ELSEWHERE = 5
-/** By this much of a score more, the shape's fit is clearly the better (markersElsewhere). */
-const SHAPE_BETTER = 0.1
-
-/**
- * Several scans cleaned unattended (CLEANUP.md K76), placed on one another with no question: by their marker files
- * first where two or more have them (a scan whose part moved on the mat left to its shape), each then fitted closely
- * by shape from there; then the rest by shape, those placed held still; and merged. A scan not placed, or placed only
- * with a doubt, is left out by a step of its own, which the person can switch off to have it back, its offered fit
- * kept. One undo. Returns { state (played), placed, byMarkers, left: [{ k, name, why, offered }] }; throws where the
- * scans cannot be aligned at all.
- */
-async function alignUnattended(dir, state, out, { log, signal }) {
-  const all = state.scans.map((s) => s.k)
-  const sure = new Map()
-  const still = new Set()
-  // Scans whose markers placed them but are not trusted (not settled, or the part moved on the mat): { pose, why }.
-  const notTrusted = new Map()
-  const files = markerFilesIn(dir, state.scans)
-  const listed = all.filter((k) => files.byScan.has(k))
-  if (listed.length >= 2 || (files.frame && listed.length)) {
-    const m = await apart('alignMarkers', { jobDir: dir, state, which: files.frame ? all : listed }, { log, signal })
-    for (const s of m.scans) if (s.placed && !s.moved && !s.ambiguous) sure.set(s.k, s.pose)
-    for (const s of m.scans) if (s.fixed && sure.has(s.k)) still.add(s.k)
-    // One alone is nothing placed: the shape chooses which stands still.
-    if (sure.size < 2) sure.clear()
-    log(`By their marker files: ${sure.size} of ${m.scans.length} scans placed`)
-  }
-  let next = state
-  if (sure.size) {
-    next = setPoses(next, Object.fromEntries(sure))
-    next.current = await apart('replay', { jobDir: dir, state: next, ply: out }, { log, signal })
-    // Markers place the mat, not the part (K59): each then fitted closely by shape onto the others; one that lies
-    // little on them is left to the shape.
-    const move = [...sure.keys()].filter((k) => !still.has(k))
-    const fine = move.length ? await apart('alignFine', { jobDir: dir, state: next, move, onto: [...sure.keys()] }, { log, signal }) : []
-    for (const f of fine) {
-      // A fit that does not settle (K70: tried again from a little off, it lands elsewhere) is not trusted, nor is the
-      // markers' place it moved the scan from: left to the shape, the markers' place offered should that fail too.
-      if (f.settled === false) {
-        notTrusted.set(f.k, { pose: sure.get(f.k), why: 'unsettled' })
-        log(`${state.scans.find((s) => s.k === f.k)?.name ?? f.k}: fitted closely, the fit not settled (tried again it lands up to ${f.spread} mm apart)`)
-      }
-      if (f.overlap === null || f.overlap < FINE_ON || f.settled === false) sure.delete(f.k)
-      else sure.set(f.k, f.pose)
-    }
-    if (sure.size < 2) sure.clear()
-    log(`Fitted closely after their markers: ${fine.filter((f) => f.used).length} of ${move.length} moved, ${sure.size} kept placed`)
-    next = setPoses(state, Object.fromEntries(sure))
-    next.current = await apart('replay', { jobDir: dir, state: next, ply: out }, { log, signal })
-    // The shape's own word (K76): a part turned on the mat between scans matches its markers, and the close fit then
-    // lays it on the others the wrong way round, nearly as well (Revo's Merge_02, a D-shaped plate turned over: 0.089
-    // mm from Revo's merge, 83 % on it, 21.4 mm from its true place), but passes through them where it lies (judged
-    // both ways, 7.9 %). Where the shape alone lays a scan elsewhere, clearly better judged alike, sure of it, and
-    // fewer than three of its markers on the others' there (markersElsewhere), the markers are not trusted: the scan
-    // is left to the shape, the markers' place offered should that fail.
-    const ask = [...sure.keys()].filter((k) => !still.has(k))
-    const shape = ask.length ? await apart('alignShape', { jobDir: dir, state: next, move: ask, onto: [...sure.keys()] }, { log, signal }) : []
-    for (const s of shape) {
-      if (!markersElsewhere(s)) continue
-      notTrusted.set(s.k, { pose: sure.get(s.k), why: 'moved' })
-      sure.delete(s.k)
-      const pc = (x) => `${(100 * x).toFixed(1)} %`
-      log(`${state.scans.find((x) => x.k === s.k)?.name ?? s.k}: where its markers put it, it passes ${pc(s.here.inside)} through the others; its shape lays it ${s.apart} mm from there, ${pc(s.there.inside)} through, ${s.shared ? `only ${s.shared}` : 'none'} of its markers on theirs: the part moved on the mat, left to its shape`)
-    }
-    if (shape.some((s) => !sure.has(s.k))) {
-      if (sure.size < 2) sure.clear()
-      next = setPoses(state, Object.fromEntries(sure))
-      next.current = await apart('replay', { jobDir: dir, state: next, ply: out }, { log, signal })
-    }
-  }
-  const left = []
-  if (sure.size < all.length) {
-    const held = { ...next, scans: next.scans.map((s) => (sure.has(s.k) ? { ...s, locked: true } : s)) }
-    const a = await apart('alignAuto', { jobDir: dir, state: held, which: all }, { log, signal })
-    const poses = {}
-    for (const s of a.scans) {
-      if (sure.has(s.k) || s.fixed) continue
-      if (s.placed && !s.ambiguous && !s.doubt) poses[s.k] = s.pose
-      else if (notTrusted.has(s.k)) left.push({ k: s.k, name: s.name, why: notTrusted.get(s.k).why, offered: notTrusted.get(s.k).pose })
-      else left.push({ k: s.k, name: s.name, why: s.doubt ? 'doubt' : s.ambiguous ? 'ambiguous' : s.why || 'unplaced', offered: s.doubt?.pose ?? null })
-    }
-    next = setPoses(next, poses)
-  }
-  for (const l of left) {
-    log(`${l.name}: not placed for sure (${l.why}), left out`)
-    next = addStep(next, { op: 'delete', params: { selection: { kind: 'scan', scan: l.k }, note: `${l.name}: not placed for sure, left out` }, by: 'app' }).state
-  }
-  const placed = all.length - left.length
-  if (placed > 1) next = addStep(next, { op: 'merge', params: {}, by: 'app' }).state
-  next = { ...next, undo: [...state.undo, snapshot(state)].slice(-MAX_UNDO), redo: [] }
-  next.current = await apart('replay', { jobDir: dir, state: next, ply: out }, { log, signal })
-  log(`Aligned: ${placed} of ${all.length} scans placed${sure.size ? `, ${sure.size} by their marker files` : ''}${placed > 1 ? ', merged' : ''}`)
-  return { state: next, placed, byMarkers: sure.size, left }
-}
-
 /**
  * The queue's run of a clean job: its scans read (again only where a file changed or was added), the list of steps
  * played through where the result is not already of them, the cloud written out in the formats asked, and, where a
@@ -197,18 +85,22 @@ export async function runClean(spec, ctx) {
   // Where the run begins, for the window's list of its stages.
   stage('clean', 5)
   let state = readState(dir)
-  const same = state.scans.length === files.length && files.every((f, k) => {
-    const s = state.scans[k]
-    const now = stampOf(f)
-    return s && s.name === path.basename(f) && sameStamp(s.source, now)
-  })
+  // Each file's scan as read before, by its name: one taken out again (CLEANUP.md K82) is not read for that.
+  const was = new Map(allScans(state).filter((s) => !s.made).map((s) => [s.name, s]))
+  const unread = files.filter((f) => !sameStamp(was.get(path.basename(f))?.source, stampOf(f)))
+  const gone = state.scans.filter((s) => !s.made && !files.some((f) => path.basename(f) === s.name))
+  const same = state.scans.length > 0 && !unread.length && !gone.length
   const out = path.join(dir, 'out', cleanedName(spec.name))
   if (!same) {
     stage('scans', 10)
-    const scans = await apart('import', { jobDir: dir, files, units: spec.units ?? null }, { log, signal })
+    let next = nextK(state)
+    const ks = unread.map((f) => was.get(path.basename(f))?.k ?? next++)
+    const read = unread.length ? await apart('import', { jobDir: dir, files: unread, ks, units: spec.units ?? null }, { log, signal }) : []
     // The poses, shown and locked a scan kept by its file's name, should the same files be read again.
-    const was = new Map(state.scans.map((s) => [s.name, s]))
-    state = { ...state, scans: scans.map((s, k) => ({ ...s, source: stampOf(files[k]), ...(was.has(s.name) ? { pose: was.get(s.name).pose, visible: was.get(s.name).visible, locked: was.get(s.name).locked } : {}) })) }
+    const again = new Map(read.map((s, i) => [s.k, { ...s, source: stampOf(unread[i]), ...(was.has(s.name) ? { pose: was.get(s.name).pose, visible: was.get(s.name).visible, locked: was.get(s.name).locked, ...(was.get(s.name).label ? { label: was.get(s.name).label } : {}) } : {}) }]))
+    const nowOf = (s) => again.get(s.k) ?? s
+    const known = new Set(allScans(state).map((s) => s.k))
+    state = { ...state, scans: [...state.scans.filter((s) => !gone.includes(s)).map(nowOf), ...[...again.values()].filter((s) => !known.has(s.k))], ...(state.aside ? { aside: state.aside.map(nowOf) } : {}) }
   } else log('The scans as read before: not read again')
   if (!same || !resultIsFor(dir, state) || !fs.existsSync(out)) {
     stage('steps', 40)
@@ -304,6 +196,9 @@ function dotsAsked({ sizes, find }) {
   return { ...(sizes ? { sizes: p.sizes } : {}), ...(find ? { find: p.find } : {}) }
 }
 
+/** What the parts' list says of a cleanup, its list changed. */
+const countsOf = (state) => ({ kept: state.current.count, steps: state.steps.filter((s) => s.enabled).length, scans: state.scans.length, points: state.scans.reduce((n, s) => n + s.count, 0) })
+
 /** What the page asks of clean jobs: one action at a time a job. */
 export class CleanJobs {
   /** jobs: the store (jobs.js). */
@@ -383,7 +278,7 @@ export class CleanJobs {
       if (!state.scans.length) throw Object.assign(new Error('Its scans are not read yet: run it first.'), { status: 409 })
       const next = change(state)
       // Played again where the steps or a scan's pose changed; a scan shown or hidden is the view's alone.
-      const poses = (s) => JSON.stringify(s.scans.map((x) => x.pose))
+      const poses = (s) => JSON.stringify(s.scans.map((x) => [x.k, x.pose]))
       const stepsChanged = JSON.stringify(next.steps) !== JSON.stringify(state.steps) || poses(next) !== poses(state)
       // A step added last, to a result made from the list as it was: played on that result alone, not from the scans.
       const n = state.steps.length
@@ -395,7 +290,7 @@ export class CleanJobs {
       // A mesh made from the cloud as it was is not of it now: said so, and made again when asked (not at every step).
       if (stepsChanged && next.mesh.current) next.mesh = { ...next.mesh, stale: true }
       writeState(dir, next)
-      if (stepsChanged) this.jobs.cleanChanged?.(id, { kept: next.current.count, steps: next.steps.filter((s) => s.enabled).length })
+      if (stepsChanged) this.jobs.cleanChanged?.(id, countsOf(next))
       // The mesh's settings or steps changed, and a mesh wanted: the run that makes it, in the queue (the engine has
       // one page).
       start = next.mesh.wanted && meshAsAsked(next.mesh) !== meshAsAsked(state.mesh) && typeof this.jobs.start === 'function'
@@ -601,8 +496,62 @@ export class CleanJobs {
     return this.change(id, (s) => forgetList(s, name))
   }
 
-  changeScan(id, k, body) {
-    return this.change(id, (s) => changeScan(s, k, body))
+  /** A scan shown or hidden, locked or not (the view's), or given a name (name; '' for its file's again), one undo. */
+  changeScan(id, k, { name, ...body } = {}) {
+    return this.change(id, (s) => (name !== undefined ? withScans(s, (x) => renameScan(x, k, name)) : changeScan(s, k, body)))
+  }
+
+  /** A scan taken out of the cleanup (CLEANUP.md K82), one undo: the steps made on it with the others stay as they are. */
+  takeOutScan(id, k) {
+    return this.change(id, (s) => withScans(s, (x) => takeOut(x, k)))
+  }
+
+  /** A scan taken out before, had back. */
+  putBackScan(id, k) {
+    return this.change(id, (s) => withScans(s, (x) => putBack(x, k)))
+  }
+
+  /**
+   * The files sent to the cleanup since its scans were read, joined to it (CLEANUP.md K82, placescans.js placeAdded):
+   * read, each placed on the scans there and merged where it is sure, else left out and asked about; one undo. A file
+   * that cannot be read is taken away again, and nothing is changed. Returns the view, with added: { scans, placed,
+   * left ([{ k, name, why }]) }.
+   */
+  addScans(id) {
+    return this.#one(id, async () => {
+      const job = this.#job(id)
+      const dir = this.#dir(id)
+      const state = readState(dir)
+      if (!state.scans.length) throw Object.assign(new Error('Its scans are not read yet: run it first.'), { status: 409 })
+      const known = new Set(allScans(state).map((s) => s.name))
+      const files = scansIn(path.join(dir, 'input')).filter((f) => !known.has(path.basename(f)))
+      if (!files.length) throw Object.assign(new Error('No scan to add: send its file first.'), { status: 400 })
+      const log = (l) => this.jobs.log(id, l)
+      const first = nextK(state)
+      const ks = files.map((_, i) => first + i)
+      try {
+        if (state.scans.length + files.length > MAX_SCANS || ks.at(-1) > 255) throw Object.assign(new Error(`At most ${MAX_SCANS} scans in one cleanup.`), { status: 409 })
+        const read = await this.#work(id, 'import', { jobDir: dir, files, ks, units: job.units ?? null }, { log })
+        const scans = read.map((s, i) => ({ ...s, source: stampOf(files[i]) }))
+        const own = this.jobs.settings?.get?.()?.cleaning?.presets
+        const { state: next, placed, left } = await placeAdded(dir, state, scans, {
+          preset: state.preset?.played ? presetNamed(own, state.preset.name) : null,
+          log,
+          run: (task, args, { log: l } = {}) => this.#work(id, task, args, { log: l }),
+        })
+        next.current = await this.#work(id, 'replay', { jobDir: dir, state: next, ply: path.join(dir, 'out', cleanedName(job.name)) }, { log })
+        if (next.mesh.current) next.mesh = { ...next.mesh, stale: true }
+        writeState(dir, next)
+        this.jobs.cleanChanged?.(id, countsOf(next))
+        this.#picture(id)
+        return { ...viewOf(next), ready: true, added: { scans: ks, placed, left } }
+      } catch (err) {
+        // Nothing of it kept: the cleanup is as it was, and a run again does not find the files.
+        for (const f of files) fs.rmSync(f, { force: true })
+        for (const k of ks) fs.rmSync(scanFile(dir, k), { force: true })
+        throw err
+      }
+    })
   }
 
   /**

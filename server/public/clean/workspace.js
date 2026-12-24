@@ -33,6 +33,7 @@ import { LastOnly, bytesOf } from './lastonly.js'
 import { resized } from './resized.js'
 import { initStop } from './stopwork.js'
 import { addPlace } from './stroke.js'
+import { initScansList, scanRows } from './scanslist.js'
 import { initFold, unfold } from './planebox.js'
 import { BRUSHES, CLICKS, SELECTS, ON_MESH, ON_POINTS, brushSize, initTakeAway, offered, setBrushSize, showStrip, stepBrush, takesAway, toolButton } from './strip.js'
 import { followWork, initStages, newWork, showStage, stageNow } from './stages.js'
@@ -248,12 +249,12 @@ function build() {
     }
     p.layers = []
   }
-  const scans = view.scans.length
-  const per = Array.from({ length: Math.max(1, scans) }, () => [])
-  for (let i = 0; i < sample.count; i++) per[sample.scan ? sample.scan[i] : 0]?.push(i)
+  // By each scan's number (k), which stays its own whatever is added or taken out.
+  const per = new Map(view.scans.map((s) => [s.k, []]))
+  for (let i = 0; i < sample.count; i++) per.get(sample.scan ? sample.scan[i] : view.scans[0].k)?.push(i)
   const mat = new THREE.PointsMaterial({ size: 2, sizeAttenuation: false, vertexColors: true })
-  per.forEach((list, k) => {
-    if (!list.length) return
+  for (const [k, list] of per) {
+    if (!list.length) continue
     const idx = Uint32Array.from(list)
     const pos = new Float32Array(idx.length * 3)
     for (let j = 0; j < idx.length; j++) pos.set(sample.positions.subarray(3 * idx[j], 3 * idx[j] + 3), 3 * j)
@@ -266,7 +267,7 @@ function build() {
       p.scene.add(points)
       p.layers.push({ k, idx, points })
     }
-  })
+  }
   main.material = mat
   clip()
   showScans()
@@ -1620,7 +1621,7 @@ const scanOf = (k) => view.scans.find((x) => x.k === k)
 function previewMoves(deltas = null) {
   for (const p of [main, other]) {
     for (const l of p.layers ?? []) {
-      const d = deltas?.[view.scans[l.k]?.k]
+      const d = deltas?.[l.k]
       l.points.matrixAutoUpdate = false
       if (d) l.points.matrix.fromArray(d)
       else l.points.matrix.identity()
@@ -1762,7 +1763,7 @@ function startMove(k) {
     showProposal()
   }
   if (split) toggleSplit()
-  const layer = main.layers.find((l) => view.scans[l.k]?.k === k)
+  const layer = main.layers.find((l) => l.k === k)
   if (!layer) return
   layer.points.geometry.computeBoundingBox()
   const centre = layer.points.geometry.boundingBox.getCenter(new THREE.Vector3())
@@ -2056,6 +2057,9 @@ function didWords(s, d) {
 }
 const byWords = { app: () => t('by the app'), person: () => t('by you'), ai: () => t('by the AI model') }
 
+/** The scans a step is held to, where the cleanup has others (CLEANUP.md K82). */
+const onScans = (s) => (s.scans && view.scans.some((x) => !s.scans.includes(x.k)) ? ` · ${t('on {scans} alone', { scans: view.scans.filter((x) => s.scans.includes(x.k)).map((x) => x.name).join(', ') || t('scans taken out') })}` : '')
+
 function showSteps() {
   const did = new Map((view.current?.steps ?? []).map((s) => [s.id, s]))
   const back = holdPlace($('#cl-steps'), 'data-step')
@@ -2064,7 +2068,7 @@ function showSteps() {
         .map((s, i) => {
           const d = did.get(s.id)
           const what = didWords(s, d)
-          return `<li data-step="${esc(s.id)}" class="${s.enabled ? '' : 'off'}"><label><input type="checkbox" data-on ${s.enabled ? 'checked' : ''} aria-label="${esc(`${t('On')}: ${opWords(s)}`)}"></label> <span class="clean-step-words" data-edit ${document.body.dataset.level === 'engineer' ? 'role="button" tabindex="0"' : ''} title="${esc(t('Change its numbers'))}">${esc(opWords(s))}</span> <span class="dim small">${esc(what)}<span class="eng"> · ${esc(byWords[s.by]?.() ?? '')}</span></span> <span class="clean-step-acts eng"><button type="button" class="icon" data-up ${i ? '' : 'disabled'} title="${esc(t('Earlier'))}" aria-label="${esc(`${t('Earlier')}: ${opWords(s)}`)}">↑</button><button type="button" class="icon" data-down ${i < view.steps.length - 1 ? '' : 'disabled'} title="${esc(t('Later'))}" aria-label="${esc(`${t('Later')}: ${opWords(s)}`)}">↓</button></span><button type="button" class="icon" data-remove title="${esc(t('Take this step out'))}" aria-label="${esc(`${t('Take this step out')}: ${opWords(s)}`)}">×</button></li>`
+          return `<li data-step="${esc(s.id)}" class="${s.enabled ? '' : 'off'}"><label><input type="checkbox" data-on ${s.enabled ? 'checked' : ''} aria-label="${esc(`${t('On')}: ${opWords(s)}`)}"></label> <span class="clean-step-words" data-edit ${document.body.dataset.level === 'engineer' ? 'role="button" tabindex="0"' : ''} title="${esc(t('Change its numbers'))}">${esc(opWords(s))}</span> <span class="dim small">${esc(what)}<span class="eng"> · ${esc(byWords[s.by]?.() ?? '')}${esc(onScans(s))}</span></span> <span class="clean-step-acts eng"><button type="button" class="icon" data-up ${i ? '' : 'disabled'} title="${esc(t('Earlier'))}" aria-label="${esc(`${t('Earlier')}: ${opWords(s)}`)}">↑</button><button type="button" class="icon" data-down ${i < view.steps.length - 1 ? '' : 'disabled'} title="${esc(t('Later'))}" aria-label="${esc(`${t('Later')}: ${opWords(s)}`)}">↓</button></span><button type="button" class="icon" data-remove title="${esc(t('Take this step out'))}" aria-label="${esc(`${t('Take this step out')}: ${opWords(s)}`)}">×</button></li>`
         })
         .join('')
     : `<li class="dim small">${esc(t('No steps yet: select what is not the part, then Delete.'))}</li>`
@@ -2109,24 +2113,19 @@ function showScan(k, on) {
 
 function showScans() {
   $('#cl-show-scans').innerHTML = view.scans.map((s) => `<label class="check"><input type="checkbox" data-show-scan="${s.k}" ${s.visible !== false ? 'checked' : ''}> <span>${esc(s.name)}</span></label>`).join('')
-  $('#cl-scans').innerHTML = view.scans
-    .map((s) => {
-      const c = PALETTE[s.k % PALETTE.length].map((v) => Math.round(v * 255)).join(',')
-      const several = view.scans.length > 1
-      const acts = several
-        ? ` <label class="small check" title="${esc(t('A locked scan stays where it is when aligning'))}"><input type="checkbox" data-lock="${s.k}" ${s.locked ? 'checked' : ''}> ${esc(t('locked'))}</label><span class="eng clean-scan-acts"><button type="button" class="icon" data-move="${s.k}" title="${esc(t('Move or turn this scan by hand'))}">✥</button><button type="button" class="icon" data-copy="${s.k}" title="${esc(t('Copy where it stands'))}">⧉</button><button type="button" class="icon" data-paste="${s.k}" title="${esc(t('Paste where it stands'))}">⎘</button></span>`
-        : ''
-      return `<li><label><input type="checkbox" data-scan="${s.k}" ${s.visible !== false ? 'checked' : ''}> <i class="swatch" style="background:rgb(${c})"></i> ${esc(s.name)}</label> <span class="dim small">${esc(tn(s.count, '{n} point', '{n} points', { n: fmt(s.count) }))}${s.colors ? '' : ` · ${esc(t('no colour'))}`}</span>${acts}</li>`
-    })
-    .join('')
+  $('#cl-scans').innerHTML = scanRows(view.scans, { colour: swatchOf, count: fmt })
   $('#cl-align').hidden = view.scans.length < 2
 }
+
+/** What the view's points hang on besides the steps: the scans there are, and where each stands. */
+const standing = () => view.scans.map((x) => [x.k, x.pose])
 
 /** The list changed on the service: shown, and the points loaded again where they changed; let be where another part is shown by then. told: who asked says what came of it. */
 async function changed(promise, { told = false } = {}) {
   const gone = leaving()
   try {
-    const before = JSON.stringify([view.steps, view.current?.count, view.scans.map((x) => x.pose)])
+    const before = JSON.stringify([view.steps, view.current?.count, standing()])
+    const [scansWere, staleWas] = [view.scans, view.mesh.stale]
     const got = await promise
     if (gone()) return
     view = got
@@ -2137,12 +2136,19 @@ async function changed(promise, { told = false } = {}) {
     showSteps()
     showMeshPanel()
     clearSelection()
+    if (JSON.stringify(scansWere) !== JSON.stringify(view.scans)) showScans()
+    if (scansWere.length !== view.scans.length) followWork({ scans: view.scans.length, stay: true })
+    // The mesh is not of the points any more: the points are what there is to look at, till it is made again.
+    if (view.mesh.stale && !staleWas) meshAside()
     if (!view.mesh.current && meshObj) await loadMesh()
     if (gone()) return
     // The scans placed otherwise: their before-and-after layer is of where they stood.
-    if (JSON.stringify(view.scans.map((x) => x.pose)) !== JSON.stringify(JSON.parse(before)[2])) dropBefore()
-    if (JSON.stringify([view.steps, view.current?.count, view.scans.map((x) => x.pose)]) !== before) {
-      await loadPoints(sampleBox)
+    if (JSON.stringify(standing()) !== JSON.stringify(JSON.parse(before)[2])) dropBefore()
+    if (JSON.stringify([view.steps, view.current?.count, standing()]) !== before) {
+      await loadPoints(scansWere.length === view.scans.length ? sampleBox : null)
+      if (gone()) return
+      // A scan more or less: all there is in view.
+      if (scansWere.length !== view.scans.length) fit(main, view.current.bounds)
       // Another count of points is said by the sentence over the view.
       if (!told && !gone() && view.current?.count === JSON.parse(before)[1]) tell($('#cl-status').textContent)
     }
@@ -2897,7 +2903,7 @@ async function loadMesh() {
   meshShown = key
   showHoleRings()
   clip()
-  if (!view.mesh.stale) $('#cl-show').value = 'mesh'
+  $('#cl-show').value = view.mesh.stale ? 'points' : 'mesh'
   showWhat()
   targetShown()
   strip()
@@ -2959,6 +2965,13 @@ function showWhat() {
   if (meshObj) meshObj.visible = what !== 'points' && !onlyBefore
   showMarks()
   for (const l of main.layers) l.points.visible = !onlyBefore && what !== 'mesh' && view.scans.find((s) => s.k === l.k)?.visible !== false
+}
+
+/** The points shown where the mesh stood. */
+function meshAside() {
+  if ($('#cl-show').value !== 'mesh') return
+  $('#cl-show').value = 'points'
+  $('#cl-show').dispatchEvent(new Event('change'))
 }
 
 /** The marks on the scan, shown or not (W12): the dots found, the places in doubt, the holes' rings. */
@@ -3153,6 +3166,18 @@ function init() {
   // The view's cube (W12), standing in for the standard views the page had none of.
   cube = cubeFor($('#cl-cube'), { camera: main.camera, controls: main.controls, fit: () => fit(main, view.current.bounds) })
   initUnsure()
+  initScansList({
+    job: () => job,
+    view: () => view,
+    leaving,
+    changed,
+    post,
+    busy: (text) => {
+      $('#cl-scans-note').hidden = !text
+      $('#cl-scans-note').textContent = text ?? ''
+      for (const b of [$('#cl-scan-add'), ...document.querySelectorAll('#cl-scans button')]) b.disabled = Boolean(text)
+    },
+  })
   main.renderer.domElement.addEventListener('pointerdown', (e) => pickStart(main, e))
   main.renderer.domElement.addEventListener('pointerup', (e) => pickEnd(main, e))
   main.renderer.domElement.addEventListener('pointermove', (e) => pickMove(main, e))

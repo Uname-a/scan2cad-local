@@ -56,7 +56,7 @@ const TASKS = {
     return { result: r, transfer: r ? [r.uv.buffer, r.png.buffer, r.view.png.buffer] : [] }
   },
   holeClasses: ({ jobDir, holes, fillUnder }) => ({ result: classifyHoles(readCloud(resultFile(jobDir)), holes, { fillUnder }) }),
-  import: ({ jobDir, files, units }, log) => ({ result: importScans(jobDir, files, { units, log }) }),
+  import: ({ jobDir, files, ks, units }, log) => ({ result: importScans(jobDir, files, { units, ks, log }) }),
   replay: ({ jobDir, state, from, ply }, log, tell) => ({ result: replay(jobDir, state, { log, from, ply, ...tell }) }),
   sample: ({ jobDir, max }) => {
     const r = samplePoints(jobDir, max)
@@ -88,6 +88,7 @@ const TASKS = {
   dots: ({ jobDir, sizes, find, listed }) => ({ result: analyseDots(jobDir, { sizes, find, listed }) }),
   planes: ({ jobDir }) => ({ result: analysePlanes(jobDir) }),
   check: ({ jobDir }) => ({ result: checkCloud(jobDir) }),
+  checkScan: ({ jobDir, scan }) => ({ result: checkCloud(jobDir, scan) }),
   selfCheck: ({ jobDir, state }, log) => ({ result: selfCheck(jobDir, state, { log }) }),
   alignAuto: ({ jobDir, state, which }, log) => ({ result: alignAuto(jobDir, state, { which, log }) }),
   alignPairs: ({ jobDir, state, move, pairs, fine }) => ({ result: alignPairs(jobDir, state, { move, pairs, fine }) }),

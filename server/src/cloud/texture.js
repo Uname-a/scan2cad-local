@@ -531,5 +531,5 @@ export function picturesOf(pic, { brightness = 0, contrast = 0, maxSide = VIEW_S
 
 /** textureOf for a cleanup's job folder: its scans as its state lists them, their files in its input folder (as kept.js reads them). */
 export function textureOfJob(jobDir, stl, { brightness = 0, contrast = 0, log = () => {} } = {}) {
-  return textureOf({ scans: readState(jobDir).scans, fileOf: (s) => path.join(jobDir, 'input', s.name), stl, brightness, contrast, log })
+  return textureOf({ scans: readState(jobDir).scans.filter((s) => !s.made), fileOf: (s) => path.join(jobDir, 'input', s.name), stl, brightness, contrast, log })
 }

@@ -818,7 +818,29 @@ repair and fill: `mesh cut`).
 ### `PATCH /api/jobs/{id}/clean/scans/{k}`
 
 Show or hide a scan in the 3D view, lock it: `{ visible, locked }`. A locked
-scan stays where it is when aligning. Answer: the cleanup.
+scan stays where it is when aligning. With `{ name }` the scan is renamed (80
+characters at most; empty, its file's name again), one undo; its `file` in the
+cleanup's `scans` stays. Answer: the cleanup.
+
+### `POST /api/jobs/{id}/clean/scans`, `DELETE /api/jobs/{id}/clean/scans/{k}`
+
+A scan added to a cleanup whose scans are read. Send its file first, with
+`PUT …/files/{name}`, under a name no file of the cleanup has (`files` in the
+cleanup lists them). `POST` then reads every file not read yet and places each
+on the scans there, which stay where they are: by its marker list, then by its
+shape. The steps there are hold for the scans they were made on (a step's
+`scans`, a list of `k`; left out, every scan). In a cleanup the app tidied,
+the new scan is tidied too, by steps of its own. Placed for sure, it is
+merged; else a step leaves it out and it stands among the `findings`
+(`why: "unplaced"`). One undo for all of it. Answer: the cleanup, with
+`added: { scans: [k], placed: [k], left: [{ k, name, why }] }`. A file that
+cannot be read is deleted again, and nothing is changed.
+
+With `{ "back": k }`, a scan taken out is had back instead (`out: true` in
+`files`).
+
+`DELETE` takes a scan out, one undo; the last one cannot be. A scan's `k` is
+never given to another.
 
 ### `PUT /api/jobs/{id}/scans/{name}`, `POST /api/jobs/{id}/scans`
 

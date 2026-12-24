@@ -8,7 +8,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { pick, readCloud } from './store.js'
-import { readState, resultFile } from './clean.js'
+import { loadScans, readState, resultFile } from './clean.js'
 import { scorePieces } from './clusters.js'
 import { joinedFixtures } from './fixture.js'
 import { dotsFromFiles, findDots, findDotsOffBase } from './dots.js'
@@ -105,10 +105,10 @@ export const TOO_NOISY = 0.1
  * The scan check, on an even sample of the result (its first 400,000 points): { points, spacing, noise (mm, the
  * median scatter off a local plane), doubled (share of points in doubled layers), base (found or not), pieces,
  * colours, raw (a raw scan's signs: doubled layers, uneven spacing), words: [what it says], steps: [{ op, params }] —
- * the steps one click adds }.
+ * the steps one click adds }. scan: one of the cleanup's scans by itself, as it was read, where it stands (K82).
  */
-export function checkCloud(jobDir) {
-  const whole = readCloud(resultFile(jobDir))
+export function checkCloud(jobDir, scan = null) {
+  const whole = scan ? loadScans(jobDir, [scan]) : readCloud(resultFile(jobDir))
   const c = prefix(whole, 400000)
   const spacing = spacingOf(c.positions, c.count)
   const grid = gridFor(c, spacing)
@@ -140,7 +140,7 @@ export function checkCloud(jobDir) {
   const dots = partCount > 100 ? findDots(partCloud, sizes).dots : findDots(c, { ctx, ...sizes }).dots
   // The markers the scans' own files list on the part (K52): Revo Scan leaves a flat disc where each was, nothing to
   // find. Those on the mat go with it.
-  const listed = dotsFromFiles(partCloud, markersPlaced(jobDir, readState(jobDir).scans), spacing).filter((l) => !dots.some((d) => Math.hypot(l.centre[0] - d.centre[0], l.centre[1] - d.centre[1], l.centre[2] - d.centre[2]) < 0.6 * Math.max(l.d, d.d)))
+  const listed = dotsFromFiles(partCloud, markersPlaced(jobDir, scan ? [scan] : readState(jobDir).scans), spacing).filter((l) => !dots.some((d) => Math.hypot(l.centre[0] - d.centre[0], l.centre[1] - d.centre[1], l.centre[2] - d.centre[2]) < 0.6 * Math.max(l.d, d.d)))
   const raw = doubled > 0.01 || uneven > 1.2
   const words = []
   const steps = []

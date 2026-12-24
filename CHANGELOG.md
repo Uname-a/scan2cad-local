@@ -7,6 +7,14 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Another scan can be added to a cleanup already begun:** the underside,
+  say, scanned afterwards. Drop it on the cleanup, or press "Add a scan" in its
+  list of scans: it is read, placed on the scans there and merged with them.
+  Where the place is not sure it is left out, and the page asks. What you did
+  before is left alone. A scan can also be taken out again, and renamed; Undo
+  takes back each of these.
+- **After the points change, the cleanup page shows the points,** not the mesh
+  made before the change.
 - **One press from a raw capture to its STEP.** With "Clean the scan before
   modelling" on (Settings › Pipeline, still off unless chosen), a scan for CAD
   that has its table, marker blocks or a clamp in it, comes in several scans,

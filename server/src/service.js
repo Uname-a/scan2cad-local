@@ -1627,8 +1627,14 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         if (part === 'lists' && sub && m === 'DELETE') return send(res, 200, await cleaning.forgetList(id, decodePart(sub)))
         if (part === 'scans' && sub && /^\d+$/.test(sub) && m === 'PATCH') {
           const b = await readJson(req)
-          return send(res, 200, await cleaning.changeScan(id, Number(sub), { visible: b.visible, locked: b.locked }))
+          return send(res, 200, await cleaning.changeScan(id, Number(sub), { visible: b.visible, locked: b.locked, name: b.name }))
         }
+        // A scan added to the cleanup, its file sent before (CLEANUP.md K82), or one taken out had back; taken out.
+        if (part === 'scans' && !sub && m === 'POST') {
+          const { back } = await readJson(req)
+          return send(res, 200, await (Number.isInteger(back) ? cleaning.putBackScan(id, back) : cleaning.addScans(id)))
+        }
+        if (part === 'scans' && sub && /^\d+$/.test(sub) && m === 'DELETE') return send(res, 200, await cleaning.takeOutScan(id, Number(sub)))
       } catch (err) {
         return send(res, err.status ?? (err.code === 'ENOENT' ? 409 : 400), { error: err.code === 'ENOENT' ? 'Its scans are not read yet: run it first.' : err.message })
       }

@@ -1435,10 +1435,10 @@ export class JobStore {
    * A cleanup's result as its steps changed it (cloud/cleanjobs.js): how many points are kept and how many steps are
    * on, and its files. A finished cleanup only; the page hears of it as of any change to the job.
    */
-  cleanChanged(id, { kept, steps }) {
+  cleanChanged(id, { kept, steps, scans, points }) {
     const job = this.jobs.get(id)
     if (!job?.result?.clean || !FINISHED.has(job.status)) return null
-    job.result = { ...job.result, clean: { ...job.result.clean, kept, steps } }
+    job.result = { ...job.result, clean: { ...job.result.clean, kept, steps, ...(scans ? { scans, points } : {}) } }
     job.outputs = fs.existsSync(path.join(this.dir, id, 'out')) ? fs.readdirSync(path.join(this.dir, id, 'out')) : []
     this.#save(job)
     return job

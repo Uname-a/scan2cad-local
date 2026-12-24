@@ -1478,6 +1478,9 @@ body[data-level="engineer"] .clean-step-words { cursor: pointer; }
 .clean-lists input { min-width: 0; flex: 1; }
 .clean-list li > label { display: inline-flex; align-items: center; gap: 4px; flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
 #cl-scans li > .dim { white-space: nowrap; }
+.clean-scan-own { display: inline-flex; gap: 2px; margin-left: auto; }
+#cl-scan-add { justify-self: start; }
+#d-clean.over { outline: 2px dashed var(--accent); outline-offset: 2px; }
 .clean-list input[type="checkbox"] { width: auto; flex: none; }
 .clean-ops, .clean-find { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: var(--s2); }
 .clean-fields { display: grid; gap: 4px; }

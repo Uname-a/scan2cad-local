@@ -19,7 +19,7 @@ import { writeFileAtomic } from '../atomic.js'
 import { readPointCloud, finiteOnly } from '../pointcloud.js'
 import { scanPoints } from '../scanfile.js'
 import { MM_PER, chooseUnits } from '../units.js'
-import { ARRAYS, concat, readCloud, readHeader, shuffled, pick, writeCloud, boundsOf } from './store.js'
+import { ARRAYS, concat, interleaved, readCloud, readHeader, shuffled, pick, writeCloud, boundsOf } from './store.js'
 import { OPS, checkStep } from './ops.js'
 import { MESH_OPS, checkMeshStep } from './meshops.js'
 import { checkSelection, selectionMask, countSet, madeOf } from './select.js'
@@ -29,6 +29,7 @@ import { CLOUD_FORMATS, MARKER_FORMATS, MESH_FORMATS } from './files.js'
 import { isRigid } from './register.js'
 import { markersPlaced } from './markerfile.js'
 import { spacingOf } from './grid.js'
+import { allScans, playStep, scansAs } from './scanlist.js'
 import { MESH_READ_EXT, readMesh, plyTextureColours } from './meshread.js'
 
 export const CLEAN_DIR = 'clean'
@@ -73,7 +74,12 @@ export function writeState(jobDir, state) {
 export function viewOf(state) {
   const { undo, redo, ...rest } = state
   // large: selecting on it is slow (selectkept.js), which the page says once.
-  return { ...rest, large: tooLarge(state.current?.count ?? 0, state.scans.some((s) => s.normals)), canUndo: undo.length > 0, canRedo: redo.length > 0, ops: Object.entries(OPS).map(([op, o]) => ({ op, words: o.words })), meshOps: Object.entries(MESH_OPS).map(([op, o]) => ({ op, words: o.words })) }
+  // A scan renamed (CLEANUP.md K82) goes by its new name; file: the one it was read from.
+  const scans = rest.scans.map((s) => ({ ...s, name: nameOf(s), file: s.made ? null : s.name }))
+  const { aside: _aside, asked: _asked, ...seen } = rest
+  // The files there are, those of scans taken out too: a name is not given twice.
+  const files = allScans(state).filter((s) => !s.made).map((s) => ({ name: s.name, size: s.source?.size ?? null, k: s.k, out: !state.scans.includes(s) }))
+  return { ...seen, scans, files, large: tooLarge(state.current?.count ?? 0, state.scans.some((s) => s.normals)), canUndo: undo.length > 0, canRedo: redo.length > 0, ops: Object.entries(OPS).map(([op, o]) => ({ op, words: o.words })), meshOps: Object.entries(MESH_OPS).map(([op, o]) => ({ op, words: o.words })) }
 }
 
 // ---------------------------------------------------------------- the scans
@@ -113,13 +119,14 @@ function readScanFile(file, chosenUnits) {
 }
 
 /**
- * Each scan file read into the job's clean folder, in mm: [{ k, name, file, count, format, units, unitsFrom, bounds,
+ * Each scan file read into the job's clean folder, in mm, by its place in the list or its number in ks: [{ k, name, count, format, units, unitsFrom, bounds,
  * spacing, colors, intensity, normals, pose, visible, locked }]. log(line) says what is read.
  */
-export function importScans(jobDir, files, { units = null, log = () => {} } = {}) {
+export function importScans(jobDir, files, { units = null, ks = null, log = () => {} } = {}) {
   if (files.length > MAX_SCANS) throw new Error(`At most ${MAX_SCANS} scans in one cleanup.`)
   fs.mkdirSync(cleanDir(jobDir), { recursive: true })
-  return files.map((file, k) => {
+  return files.map((file, i) => {
+    const k = ks ? ks[i] : i
     const { cloud: read, units: u, notes } = readScanFile(file, units)
     // Read against every point (CLEANUP.md K51): a sample of 200,000 read its own spacing, 1.2 to 3 times the scan's
     // on Revo scans of 0.3 to 2 million points.
@@ -176,43 +183,15 @@ export function applyPose(cloud, m) {
 // ---------------------------------------------------------------- playing the steps
 
 /**
- * The job's scans, each through its pose: one cloud, each point's scan its place in the list. One scan is taken as it
- * is; several are interleaved in proportion to their sizes, so that, each shuffled, any first N of the whole are an
+ * The job's scans, each through its pose: one cloud, each point's scan its number (k). One scan is taken as it is;
+ * several are interleaved in proportion to their sizes, so that, each shuffled, any first N of the whole are an
  * even sample of it, and of every scan.
  */
 export function loadScans(jobDir, scans) {
   const clouds = scans.map((s) => applyPose(readCloud(scanFile(jobDir, s.k)), s.pose))
-  if (clouds.length === 1) return { ...clouds[0], scan: new Uint8Array(clouds[0].count) }
-  const joined = concat(clouds)
+  if (clouds.length === 1) return { ...clouds[0], scan: new Uint8Array(clouds[0].count).fill(scans[0].k) }
+  const joined = concat(clouds, scans.map((s) => s.k))
   return pick(joined, { order: interleaved(clouds.map((c) => c.count)) })
-}
-
-/** The order that takes from lists of these sizes (laid end to end) in proportion: each the next of whichever is furthest behind its share. */
-export function interleaved(sizes) {
-  const total = sizes.reduce((a, b) => a + b, 0)
-  const start = []
-  let at = 0
-  for (const n of sizes) {
-    start.push(at)
-    at += n
-  }
-  const taken = sizes.map(() => 0)
-  const order = new Uint32Array(total)
-  for (let j = 0; j < total; j++) {
-    // Whichever has the most still owed by now: (j + 1) × its share, less what it has given.
-    let best = -1
-    let owed = -Infinity
-    for (let k = 0; k < sizes.length; k++) {
-      if (taken[k] >= sizes[k]) continue
-      const o = ((j + 1) * sizes[k]) / total - taken[k]
-      if (o > owed) {
-        owed = o
-        best = k
-      }
-    }
-    order[j] = start[best] + taken[best]++
-  }
-  return order
 }
 
 /**
@@ -231,7 +210,7 @@ export function replay(jobDir, state, { log = () => {}, from = null, ply = null,
     const t = Date.now()
     const before = cloud.count
     try {
-      const { cloud: next, did } = OPS[step.op].apply(cloud, step.params, ctx)
+      const { cloud: next, did } = playStep(cloud, step, ctx)
       cloud = next
       steps.push({ id: step.id, before, after: cloud.count, did, ms: Date.now() - t })
     } catch (err) {
@@ -241,7 +220,7 @@ export function replay(jobDir, state, { log = () => {}, from = null, ply = null,
     further()
   }
   writing()
-  const header = writeCloud(resultFile(jobDir), cloud, { steps: state.steps.filter((s) => s.enabled).map((s) => s.id) })
+  const header = writeCloud(resultFile(jobDir), cloud, { steps: state.steps.filter((s) => s.enabled).map((s) => s.id), scans: state.scans.map((s) => s.k) })
   // The cleaned scan written out from the points in hand, where asked: not read back from the result.
   if (ply) writePly(ply, cloud)
   return { count: cloud.count, bounds: header.bounds, colors: Boolean(cloud.colors), intensity: Boolean(cloud.intensity), steps, at: new Date().toISOString() }
@@ -256,8 +235,8 @@ export function stepContext(jobDir, state, steps = state.steps) {
 
 const newId = () => crypto.randomBytes(4).toString('hex')
 
-/** Both lists, where each scan stands and what was answered (findings.js, K81), as they are: what undo keeps. */
-export const snapshot = (state) => ({ steps: state.steps, meshSteps: state.mesh?.steps ?? [], answers: state.answers ?? {}, poses: state.scans.map((s) => ({ k: s.k, pose: s.pose })) })
+/** Both lists, the scans there are, their names and where each stands, and what was answered (findings.js, K81), as they are: what undo keeps. */
+export const snapshot = (state) => ({ steps: state.steps, meshSteps: state.mesh?.steps ?? [], answers: state.answers ?? {}, poses: state.scans.map((s) => ({ k: s.k, pose: s.pose })), scans: state.scans.map((s) => ({ k: s.k, ...(s.label ? { label: s.label } : {}) })) })
 
 /** The scans with the poses a snapshot or a kept list had (by k, or by name with names), the others as they are. */
 function withPoses(scans, poses, by = 'k') {
@@ -266,9 +245,10 @@ function withPoses(scans, poses, by = 'k') {
   return scans.map((s) => (of.has(s[by]) && isRigid(of.get(s[by])) ? { ...s, pose: [...of.get(s[by])] } : s))
 }
 
-/** The state with its lists (and poses) as a snapshot had them (one undo kept before phase 2 held the cloud's list alone). */
-function restored(state, entry) {
-  if (Array.isArray(entry)) return { ...state, steps: entry }
+/** The state with its lists (scans and poses) as a snapshot had them (one undo kept before phase 2 held the cloud's list alone). */
+function restored(given, entry) {
+  if (Array.isArray(entry)) return { ...given, steps: entry }
+  const state = scansAs(given, entry.scans)
   return { ...state, steps: entry.steps, mesh: { ...state.mesh, steps: entry.meshSteps ?? state.mesh.steps }, answers: entry.answers ?? state.answers ?? {}, scans: withPoses(state.scans, entry.poses) }
 }
 
@@ -471,6 +451,12 @@ export function changeScan(state, k, { visible, locked } = {}) {
   return { ...state, scans }
 }
 
+/** The state with its scans changed by fn(state) → state (scanlist.js: one taken out, renamed), one undo. */
+export const withScans = (state, fn) => ({ ...fn(state), undo: [...state.undo, snapshot(state)].slice(-MAX_UNDO), redo: [] })
+
+/** What the scan is called: the name the person gave it, else its file's. */
+export const nameOf = (s) => s.label || s.name
+
 // ---------------------------------------------------------------- reading the result
 
 /**
@@ -572,6 +558,8 @@ export function resultIsFor(jobDir, state) {
   try {
     const h = readHeader(resultFile(jobDir))
     const on = state.steps.filter((s) => s.enabled).map((s) => s.id)
+    // Of these scans too (CLEANUP.md K82), where it says which: one made before does not.
+    if (h.scans && JSON.stringify(h.scans) !== JSON.stringify(state.scans.map((s) => s.k))) return false
     return JSON.stringify(h.steps ?? []) === JSON.stringify(on) && h.count === state.current?.count
   } catch {
     return false
@@ -640,4 +628,4 @@ export function writePly(file, c, { comment = 'Scan2CAD Local: cleaned scan, mm'
   return c.count
 }
 
-export { ARRAYS }
+export { ARRAYS, interleaved }

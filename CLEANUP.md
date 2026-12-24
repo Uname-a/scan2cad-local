@@ -1593,6 +1593,22 @@ on the strip or in the stage it belongs to.
   out again, and renamed. Each is a step, so each is undone. The underside
   scanned afterwards is the common case (`ROADMAP.md` B8 is the same for a
   finished part).
+  **Built (24 December).** A file dropped anywhere on the cleanup, or picked
+  with "Add a scan", is read and placed as K76 places pieces, the scans there
+  held still (`cloud/placescans.js`), then merged; one not placed for sure is
+  left out and asked about, as K81 asks. The steps made before are held to
+  the scans they were made on (`cloud/scanlist.js`): a lasso drawn on the
+  first does not take the second's points behind it. Where the app tidied the
+  cleanup, the new scan is tidied by steps of its own before it is placed, so
+  that its table is not taken for the part. A scan keeps its number for good;
+  taken out, or its addition undone, its points stay on the disk for an undo.
+  Tried in the page with made-up scans: added, renamed, taken out, dropped.
+  Measured on two Revo fusions of one scene, 2.5 million points each, the
+  first tidied: the second read, checked, placed (within 0.01 mm of where
+  Revo has it) and merged in 200 s, the service answering all the while (held
+  68 ms at most).
+  The K80 flaw left is mended with it: the points take the place of a mesh
+  that is out of date.
 - **K88 · A selection kept as a scan of its own · Both · M · P2.** Nothing
   saves a selection or splits a scan: the way today is Keep only, save,
   undo. "Split off" makes the selection a scan of its own in the job, or a

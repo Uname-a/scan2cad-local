@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { PARTS, makeScan } from '../bench/parts.js'
 import { applyRot, rotationOf } from '../bench/shapes.js'
-import { pickMesh } from '../public/clean/meshpick.js'
+import { pickMesh } from '../public/mesh/meshpick.js'
 import { RegionWork } from '../public/studio/regionwork.js'
 import { allRims, angleBetween, axisFor, bridged, chainsUnder, cleanest, closedOnAxis, endsOf, joined, looksOut, opensAt, pullOf, squared, standing, stationsOf, taperOf, turnedUnder, wallsBeside } from '../public/studio/wizardmaths.js'
 

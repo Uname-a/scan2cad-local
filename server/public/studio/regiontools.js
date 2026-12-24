@@ -7,8 +7,8 @@
 // far a face may bend while the button is held.
 
 import * as THREE from 'three'
-import { leftDoes, leftMoves, howOf } from '../clean/viewmouse.js'
-import { addPlace } from '../clean/stroke.js'
+import { leftDoes, leftMoves, howOf } from '../mesh/viewmouse.js'
+import { addPlace } from '../mesh/stroke.js'
 import { mark } from '../i18n.js'
 import { fail } from '../ui.js'
 import { columns } from './rigid.js'

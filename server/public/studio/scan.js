@@ -5,7 +5,7 @@
 // fetched; where the scan was moved since, what goes in and out here is moved
 // with it (rigid.js), so that every place given or got is in the part's axes.
 
-import { MeshTriangles } from '../clean/meshselect.js'
+import { MeshTriangles } from '../mesh/meshselect.js'
 import { api, jobId } from './api.js'
 import { back, between, placed, pointed } from './rigid.js'
 import { emit, on, session } from './session.js'

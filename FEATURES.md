@@ -97,7 +97,7 @@ the work is in Banana Scan (its own repository), "app" means it is here.
     answered there or it is gone on with as it is (K80, K81).
   - Selecting on a mesh of millions of triangles off the page's thread: a
     worker finds the triangles, the brush's ray goes through a tree
-    (`server/public/clean/meshselect.js` and its worker; STUDIO.md W42).
+    (`server/public/mesh/meshselect.js` and its worker; STUDIO.md W42).
   - Hand tools as in Revo Scan (STUDIO.md, phase 1; `server/public/clean/`):
     - One strip at the view's foot; the view turns and moves under every
       tool. A shape adds, Ctrl + Shift or Alt takes away, only what is shown

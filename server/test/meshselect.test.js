@@ -5,9 +5,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from '../public/vendor/three/three.module.min.js'
-import { boxOf, sameParts, selectOn, someOf } from '../public/clean/meshfind.js'
-import { nearestTriangle, pickMesh, pickTriangles, stlTriangles } from '../public/clean/meshpick.js'
-import { buildTree, firstMet, meets } from '../public/clean/meshtree.js'
+import { boxOf, sameParts, selectOn, someOf } from '../public/mesh/meshfind.js'
+import { nearestTriangle, pickMesh, pickTriangles, stlTriangles } from '../public/mesh/meshpick.js'
+import { buildTree, firstMet, meets } from '../public/mesh/meshtree.js'
 import { resized } from '../public/clean/resized.js'
 import { checkSelection } from '../src/cloud/select.js'
 

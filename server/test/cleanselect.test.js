@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // A selection takes only what the view showed as it was made (STUDIO.md W10): the scans switched off and what the
 // cutting plane hides are left out, on the service, and kept with the step so it replays the same. And the plane the
-// page fits to a selection or sets through three clicked points (public/clean/planefit.js).
+// page fits to a selection or sets through three clicked points (public/mesh/planefit.js).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { OPS, checkStep } from '../src/cloud/ops.js'
 import { checkSelection, countSet, selectionMask } from '../src/cloud/select.js'
-import { fitPlane, planeOfThree } from '../public/clean/planefit.js'
+import { fitPlane, planeOfThree } from '../public/mesh/planefit.js'
 
 /** Two 21 × 21 mm layers of a 1 mm grid: scan 0 at z = 10, nearer the camera, scan 1 at z = −10. */
 function layers() {

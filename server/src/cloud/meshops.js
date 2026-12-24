@@ -9,7 +9,7 @@
 import { isGone } from '../afresh.js'
 import { HOLE_KINDS, holesToFill } from './holeclass.js'
 import { checkSelection } from './select.js'
-import { MOST_PLACES } from '../../public/clean/stroke.js'
+import { MOST_PLACES } from '../../public/mesh/stroke.js'
 
 const NO = Symbol('none')
 

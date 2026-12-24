@@ -10,6 +10,7 @@
 // Several elements picked with Shift are offered what is made of just them.
 
 import { t } from '../i18n.js'
+import { unitWord } from '../lengths.js'
 import { fail } from '../ui.js'
 import { back, placed, pointed } from './rigid.js'
 import { axisOf, lineAt, lineOf, madeOf, takeRegions } from './regionpick.js'
@@ -226,7 +227,7 @@ const ROW = (label, takes, run) => ({ label, mark: takes, run: () => Promise.res
 /** open(method): the engine's own way, in the Construct box. */
 const MENUS = {
   plane: (open, at) => [
-    ROW(t('Offset from a plane'), t('plane, mm'), () => open('plane-offset')),
+    ROW(t('Offset from a plane'), t('plane, {unit}', { unit: unitWord() }), () => open('plane-offset')),
     ROW(t('Parallel, through a point'), t('plane, point'), () => open('plane-offset-point')),
     ROW(t('Midway between two planes'), t('2 planes'), () => open('plane-midplane')),
     ROW(t('Mean of several planes'), t('planes'), () => meanPlane()),

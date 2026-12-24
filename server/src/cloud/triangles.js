@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Triangles taken off a cleanup's mesh (STUDIO.md W11): the mesh's steps "Delete the selection" and "Keep only the
 // selection". The step holds what was drawn on the mesh; the triangles are found again from that each time it is
-// played (public/clean/meshpick.js, the code the page lights them by), on the mesh as the steps before it left it. The
+// played (public/mesh/meshpick.js, the code the page lights them by), on the mesh as the steps before it left it. The
 // engine's own delete takes a surface by its vertices, only where all three of a triangle's are in it, and has no
 // shape on screen: so the mesh's file is rewritten here without them, the rest of it byte for byte as it was, and the
 // engine opens that. In a worker of its own: a mesh may have millions of triangles.
 
 import fs from 'node:fs'
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
-import { pickMesh, pickTriangles } from '../../public/clean/meshpick.js'
+import { pickMesh, pickTriangles } from '../../public/mesh/meshpick.js'
 
 /** An STL's corners, nine numbers a triangle; binary, as the engine and this app write them. */
 export function stlPositions(buf) {

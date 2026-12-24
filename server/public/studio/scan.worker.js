@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Studio's scan read, cut and selected off the page's thread: the steps of the
-// cleanup's worker (../clean/meshwork.js) and those of Studio's own: a plane's
+// cleanup's worker (../mesh/meshwork.js) and those of Studio's own: a plane's
 // cut, and what is selected and the regions (regionwork.js). scan.js and
 // regions.js are its page's side.
 
-import { meshWork, serve } from '../clean/meshwork.js'
+import { meshWork, serve } from '../mesh/meshwork.js'
 import { packed, unpacked } from './labels.js'
 import { cutOf } from './meshcut.js'
 import { RegionWork } from './regionwork.js'

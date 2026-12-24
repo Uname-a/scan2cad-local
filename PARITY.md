@@ -522,7 +522,7 @@ New:
 - **X3 · app · M · P1 · Selecting on the scan, in Studio: built 24
   December.** The cleanup
   page's selecting tools (`server/public/clean/`, `src/cloud/select.js`,
-  `triangles.js`, and `clean/meshselect.js` with its worker, which answer
+  `triangles.js`, and `mesh/meshselect.js` with its worker, which answer
   on 4.36 million triangles since W42) on Studio's scan: rectangle, lasso,
   polygon, a brush with
   a size, piece, grow and shrink, seen only or through, a shape adds and

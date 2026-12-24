@@ -18,7 +18,7 @@ globalThis.cancelAnimationFrame = () => (due = null)
 const drawn = () => due?.()
 const { PointerEvent } = globalThis
 const { fingerTeller, isEraser, onLongPress, takeFingers } = await import('../public/fingers.js')
-const { howOf, leftDoes } = await import('../public/clean/viewmouse.js')
+const { howOf, leftDoes } = await import('../public/mesh/viewmouse.js')
 
 const near = (a, b, tol = 1e-9) => assert.ok(Math.abs(a - b) <= tol, `${a} is not ${b}`)
 

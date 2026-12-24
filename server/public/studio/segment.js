@@ -12,7 +12,7 @@
 // from them (describe), so one put together by hand is told the same way.
 
 import { alikeAt, ballOf, bentMiss, missOf, offBy, planeOf, pulledAlong, ringOf, roundOf, turnedAbout } from './surfit.js'
-import { pickMesh } from '../clean/meshpick.js'
+import { pickMesh } from '../mesh/meshpick.js'
 import { quantile, sheetOf } from './meshgraph.js'
 
 export const KINDS = ['flat', 'round', 'cone', 'ball', 'ring', 'pulled', 'turned', 'free']

@@ -8,7 +8,7 @@
 // A region corrected by hand (own) stays as it is when the scan is cut into
 // regions again: the slider changes the others.
 
-import { nearestTriangle, pickTriangles } from '../clean/meshpick.js'
+import { nearestTriangle, pickTriangles } from '../mesh/meshpick.js'
 import { ROW, colourOf } from './labels.js'
 import { flood, sheetOf } from './meshgraph.js'
 import { back, placed, pointed } from './rigid.js'

@@ -1283,9 +1283,11 @@ core.
     (Engineer). A check against a CAD part scales the scan back to 20 °C
     before anything is read off it; the report, the inspection PDF, its data
     and the record say from what temperature, by what growth and with what ±.
-    The growth is a handbook's middle figure for the kind of material (22
-    kinds, written from memory, not looked up again); one not known, or filled
-    with fibres, is not guessed at: "24 ppm" behind its name sets it.
+    The growth is a handbook's middle figure for the kind of material (23
+    kinds; the metals, ABS, PC, nylon, PMMA, ASA, PETG and PP set against
+    published tables on 24 December, PLA, POM, PEEK and zamak not); one not
+    known, or filled with fibres, is not guessed at: "24 ppm" behind its name
+    sets it. What a part is only plated with does not count.
   - Tried on the charger, checked in the app at 20 °C and again as PLA at
     40 °C: 121.747 mm across became 121.577, as reckoned. The ± is said but
     does not yet turn a verdict into "cannot be told" as the scanner's error

@@ -25,27 +25,31 @@ const TYPED_C = 1
 const KINDS = [
   ['invar', 1.5, 0.4],
   ['bronze|cusn\\w*', 18, 0.05],
-  ['brass|cuzn\\w*|ms58', 19, 0.05],
+  ['brass|cuzn\\w*|ms58', 19, 0.08],
   ['copper', 17, 0.04],
-  ['titan\\w*|ti-?6al-?4v|grade 5', 8.8, 0.05],
+  ['titan\\w*|ti-?6al-?4v', 8.8, 0.05],
   ['magnesium|az91', 26, 0.04],
-  ['zinc|zamak\\s?\\d*', 27, 0.05],
+  ['zamak\\s?\\d*', 27, 0.05],
+  ['zinc', 30, 0.15],
   ['cast iron|gg-?\\d+|ggg-?\\d+|gjl\\S*|gjs\\S*', 11, 0.1],
   ['4(?:10|20|30|40c?)', 10.4, 0.05],
-  ['stainless|inox|a[24]|30[1-9]l?|316l?|v[24]a|1\\.4[34]\\d\\d', 16.5, 0.06],
-  ['alumin(?:i?um|a?)|alu|(?:20|50|60|70)\\d\\d(?:-?t\\d+)?|adc12|a3[58]\\d', 23.4, 0.05],
+  // Not A2 or A4 alone: a stainless grade on a screw, a tool steel on a die.
+  ['stainless|inox|30[1-9]l?|316l?|v[24]a|1\\.4[34]\\d\\d', 16.5, 0.06],
+  ['alumin(?:i?um|a?)|alu|(?:20|50|60|70)\\d\\d(?:-?t\\d+)?|adc12|a3[58]\\d', 23.4, 0.07],
   ['steel|iron|s[23][357]5\\w*|4140|4130|1045|1018|42crmo4|c45|h13|p20', 11.8, 0.07],
   ['peek', 47, 0.15],
   ['polycarbonate|pc', 68, 0.08],
   ['pla\\+?', 70, 0.15],
-  ['petg|pet', 62, 0.15],
+  ['petg|pet', 68, 0.2],
   ['abs', 90, 0.15],
-  ['asa', 95, 0.12],
+  ['asa', 95, 0.2],
   ['nylon|polyamide?|pa\\s?(?:6|12|66)?', 90, 0.2],
   ['pom|acetal|delrin', 110, 0.12],
   ['pmma|acrylic|plexiglas', 72, 0.1],
-  ['polypropylene|pp', 120, 0.25],
+  ['polypropylene|pp', 120, 0.35],
 ].map(([words, ppm, spread]) => ({ re: new RegExp(`(?:^|[^a-z0-9.])(?:${words})(?=$|[^a-z0-9])`), ppm, spread }))
+/** What a part is only covered with: "zinc plated steel", "steel, zinc-plated", "nickel coated brass". */
+const COVER = /(?:plated|coated|clad) (?:with|in) [a-z]+|[a-z]+[\s-]*(?:plated|coated|clad)\b/g
 const FILLED = /\b(?:gf|cf)\s?\d*\b|glass|carbon.?(?:fib|fill)|fib(?:re|er)|filled|composite/
 
 /** What a material grows: { ppm (a degree), spread (its share) } by the words typed, or null where it is not known. */
@@ -57,7 +61,8 @@ export function expansionOf(material) {
     return ppm > 0 && ppm <= 400 ? { ppm, spread: 0.02 } : null
   }
   if (FILLED.test(s)) return null
-  const kind = KINDS.find((k) => k.re.test(s))
+  const bare = s.replace(COVER, ' ')
+  const kind = KINDS.find((k) => k.re.test(bare))
   return kind ? { ppm: kind.ppm, spread: kind.spread } : null
 }
 

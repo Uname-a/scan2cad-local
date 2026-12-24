@@ -18,7 +18,7 @@ import { showAssumptions } from './assumptions.js'
 import { diagLinks, renderFiles } from './files.js'
 import { refresh } from './header.js'
 import { keepLastPart } from './lastpart.js'
-import { addLogLine, mdToHtml } from './log.js'
+import { mdToHtml, showLog } from './log.js'
 import { forgetSize } from './headsize.js'
 import { looking, showLookPanel } from './look.js'
 import { addMarks, showMarks, syncMarks } from './marks.js'
@@ -529,8 +529,5 @@ function renderDetail() {
   // All that takes room from the 3D view is there now: fitted before it is first drawn, not a frame after.
   fitViewer()
 
-  const ol = $('#d-log')
-  ol.innerHTML = ''
-  log.forEach((l, i) => addLogLine(l, false, i))
-  ol.scrollTop = ol.scrollHeight
+  showLog(log)
 }

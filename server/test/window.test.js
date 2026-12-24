@@ -671,6 +671,20 @@ test('Studio with no part to open, and with the engine not started: said, with w
   await open()
 })
 
+test('the activity of a part with none yet, picked after one that has: its own count, not the one before’s', { skip }, async () => {
+  fs.writeFileSync(path.join(tmp, 'jobs', ids[0], 'log.jsonl'), Array.from({ length: 143 }, (_, n) => `${JSON.stringify({ t: '2026-11-18T12:00:00.000Z', msg: `line ${n}` })}\n`).join(''))
+  const count = async (id) => {
+    await open(`#job=${id}`)
+    await until(`document.querySelector('#jobs .job.sel')?.closest('li').dataset.id === '${id}' && !document.querySelector('#detail.loading')`, 'the part')
+    return js("[document.querySelector('#log-count').textContent, document.querySelectorAll('#d-log li').length]")
+  }
+  assert.deepEqual(await count(ids[0]), ['143 lines', 143])
+  // By its line in the list, the page as it is.
+  await js(`document.querySelector('#jobs li[data-id="${ids[1]}"] .job').click()`)
+  await until(`document.querySelector('#jobs .job.sel')?.closest('li').dataset.id === '${ids[1]}' && !document.querySelector('#detail.loading')`, 'the other part')
+  assert.deepEqual(await js("[document.querySelector('#log-count').textContent, document.querySelectorAll('#d-log li').length]"), ['0 lines', 0])
+})
+
 test('the part last shown is shown at the next start; once it is gone, the first in the list', { skip }, async () => {
   const shown = "document.querySelector('#jobs .job.sel')?.closest('li').dataset.id"
   const start = async () => {

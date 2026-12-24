@@ -24,6 +24,15 @@ export function addLogLine(l, scroll = true, index = null) {
   countLog()
 }
 
+/** The activity of the part now shown, in place of the one before's: its lines, and how many, none too. */
+export function showLog(lines) {
+  const ol = $('#d-log')
+  ol.innerHTML = ''
+  lines.forEach((l, i) => addLogLine(l, false, i))
+  countLog()
+  ol.scrollTop = ol.scrollHeight
+}
+
 // The activity, filtered by kind (the steps, the model's notes, the tools it used, the errors), and copied as text.
 const LOG_KINDS = { stage: ['stage'], thought: ['thought'], tool: ['tool', 'tool-error'], error: ['error', 'tool-error'], image: ['image'] }
 /** A picture the model saw (saved in the job's agent folder), small in its line; a click opens it full size (AUDIT U13). */

@@ -5,6 +5,8 @@
 // against the tree, made in the engine, and what they leave unbuilt told from
 // what they were asked to leave out.
 
+import { isGone } from './afresh.js'
+
 /** The engine's refusal to delete a feature others are made on, in the list's words. */
 const plain = (name, message) => {
   const users = message.match(/ is used by (.+?) — remove (that|those) first/)
@@ -60,7 +62,7 @@ export async function applyStates(call, plan) {
     try {
       await fn()
     } catch (err) {
-      if (err.code === 'cancelled') throw err
+      if (isGone(err)) throw err
       throw new Error(plain(what.replace(/ cannot be deleted$/, ''), err.message) ?? `${what}: ${err.message.replace(/^[a-z_]+: /, '')}`, { cause: err })
     }
   }

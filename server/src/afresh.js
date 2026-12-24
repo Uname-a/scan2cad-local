@@ -2,6 +2,9 @@
 // A run gone on with after the engine's page froze under it (pagewatch.js,
 // STUDIO.md W68): from its checkpoint, on a fresh page, once. A second freeze
 // in the same run ends it, said plainly, its checkpoint kept to pick up from.
+// A change to a finished part goes on the same way, from what its model had
+// done (pipeline.js runEdit); one of numbers is made again. So does a
+// cleanup's mesh (cloud/meshing.js).
 //
 // What a model was paid before the freeze is not asked for again where the
 // checkpoint holds it: the turns since the last one are (pipeline.js
@@ -14,11 +17,44 @@ const FREEZES = 2
 const isFrozen = (err) => err?.frozen === true
 
 /**
+ * Whether an engine call's error ends the work it was part of, whatever that call was for: cancelled, or the engine's
+ * page gone. No refusal of the engine's: a step the work can do without is not to be taken for refused on it.
+ */
+export const isGone = (err) => err?.code === 'cancelled' || err?.code === 'page_lost'
+
+/** For .catch() on a call the work can do without: value where the engine refused it, the error where isGone. */
+export const orElse = (value) => (err) => {
+  if (isGone(err)) throw err
+  return value
+}
+
+/** What the person reads of a freeze, by what it was in: a run, a change to a finished part, or a cleanup's mesh. */
+const WORDS = {
+  run: {
+    second: (tool, at) => `The engine stopped answering a second time in this run, during ${tool}: the run stops here.${at ? ' Its last save is kept: pick it up from there.' : ' Start it again.'}`,
+    again: 'The run had not come to its first save: it starts over.',
+    modelled: 'The run goes on from its last save, the modelling done.',
+    turns: (n) => `The run goes on from its last save, ${n ? `after ${n} turns of modelling` : 'before modelling'}.`,
+  },
+  change: {
+    second: (tool) => `The engine stopped answering a second time in this change, during ${tool}: the change stops here. The part is as it was.`,
+    again: 'The change is made again.',
+    modelled: 'The change goes on from its last save, the model’s work done.',
+    turns: (n) => (n ? `The change goes on from its last save, after ${n} turns of the model’s.` : 'The model had come to no save yet: it is asked again.'),
+  },
+  mesh: {
+    second: (tool) => `The engine stopped answering a second time while the mesh was made, during ${tool}: it is not made. The cleaned points are kept.`,
+    again: 'The mesh is made again.',
+  },
+}
+
+/**
  * attempt(ctx) with ctx as given, and once more after a freeze: job.resume says whether from its checkpoint or, where
  * it had not come to one, from the start. steps: the checkpoint's { read(dir), write(dir, state) }, and added(a, b),
- * two uses of a model as one.
+ * two uses of a model as one. what: 'run', 'change' or 'mesh', in the words said.
  */
-export async function throughFreeze(job, ctx, attempt, steps) {
+export async function throughFreeze(job, ctx, attempt, steps, what = 'run') {
+  const words = WORDS[what]
   // What the model was paid: before this run, where it picks one up, and in it.
   const before = job.resume ? (steps.read(job.dir)?.usage ?? null) : null
   let used = null
@@ -40,12 +76,12 @@ export async function throughFreeze(job, ctx, attempt, steps) {
     } catch (err) {
       if (!isFrozen(err) || ctx.signal?.aborted) throw err
       const at = steps.read(job.dir)
-      if (n >= FREEZES) throw ended(`The engine stopped answering a second time in this run, during ${err.tool}: the run stops here.${at ? ' Its last save is kept: pick it up from there.' : ' Start it again.'}`)
+      if (n >= FREEZES) throw ended(words.second(err.tool, at))
       // Without a checkpoint nothing was modelled, and the scan is prepared again; never a model asked from the start again.
       if (!at && (asked || job.handed)) throw ended(`The engine stopped answering during ${err.tool}, and this run has no save to go on from: start it again.`)
       if (at && used) steps.write(job.dir, { ...at, project: undefined, usage: steps.added(before, used) })
       job.resume = Boolean(at)
-      const from = !at ? 'The run had not come to its first save: it starts over.' : at.modelled ? 'The run goes on from its last save, the modelling done.' : `The run goes on from its last save, ${at.turns ? `after ${at.turns} turns of modelling` : 'before modelling'}.`
+      const from = !at ? words.again : at.modelled ? words.modelled : words.turns(at.turns)
       ctx.log?.(`The engine stopped answering during ${err.tool}. It was closed and is started afresh. ${from}`)
     }
   }

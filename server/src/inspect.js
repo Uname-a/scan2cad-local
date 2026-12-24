@@ -11,6 +11,7 @@
 // scanner's own error could take it either way (CAPTURE.md Y89).
 
 import path from 'node:path'
+import { orElse } from './afresh.js'
 import { ext } from './meshprep.js'
 
 const CAD_EXT = new Set(['step', 'stp'])
@@ -168,7 +169,7 @@ export async function placeOnReference({ refFile, T, call, tryCall, log = () => 
   log(`Fitted onto ${name}: RMS ${Number(a.rms).toFixed(3)} mm over ${a.matched} points${a.ambiguous ? ' (more than one pose fits nearly as well)' : ''}`)
   const moved = await call('align_datum', datumsFor(a.transform))
   // Fitted again in the new pose: what is left of the move is how well the scan sits in the CAD part's coordinates.
-  const again = await fit().catch(() => null)
+  const again = await fit().catch(orElse(null))
   const left = offIdentity(again?.transform)
   if (left && (left.deg > 0.05 || left.mm > Math.max(0.02, T / 4))) throw new Error(`The scan did not settle in ${name}'s coordinates (${left.deg}° and ${left.mm} mm off after the move).`)
   return {

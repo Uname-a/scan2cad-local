@@ -6,6 +6,7 @@
 // engine explicitly: a size left to its panel would carry over from one scan
 // to the next.
 
+import { isGone } from '../afresh.js'
 import { HOLE_KINDS, holesToFill } from './holeclass.js'
 import { checkSelection } from './select.js'
 
@@ -76,7 +77,7 @@ export const MESH_OPS = {
       // The triangles are gone by now: a hole the engine cannot close is left open and said so, not the step refused.
       if (filled)
         await call('mesh_fill_holes', { patch: p.patch, holes: numbers }).catch((err) => {
-          if (err.code === 'cancelled') throw err
+          if (isGone(err)) throw err
           filled = 0
         })
       return { removed: did.removed, filled, leftOpen: did.rims.length - filled }

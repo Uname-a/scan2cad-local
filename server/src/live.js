@@ -20,6 +20,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { isGone } from './afresh.js'
 import { readMakers } from './makers.js'
 import { applyEdits, brokenBy, brokenWords, planEdits, readModel } from './model.js'
 import { closedSolid, projectFiles, waitForBodies } from './pipeline.js'
@@ -80,7 +81,7 @@ export class LiveTry {
       try {
         return await call(tool, args)
       } catch (err) {
-        if (err.code === 'cancelled') throw err
+        if (isGone(err)) throw err
         return null
       }
     }
@@ -313,7 +314,7 @@ export class LiveTry {
       try {
         changes = await this.steps.applyEdits(call, plan)
       } catch (err) {
-        if (err.code === 'cancelled') throw err
+        if (isGone(err)) throw err
         await back()
         return { seq, error: err.message }
       }

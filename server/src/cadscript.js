@@ -23,6 +23,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { orElse } from './afresh.js'
 import { wholeAnswer } from './spilled.js'
 import { heightSurface, readHeights, surfaceAt } from './heightgrid.js'
 
@@ -39,7 +40,7 @@ export async function readTree(call) {
   // A round that runs along its edge has a radius for each end, and the tree not which end is which: read off the part as it stood before the round.
   for (const f of features) {
     if (f.kind !== 'fillet' || !f.variable?.length) continue
-    const was = wholeAnswer((await call('reverse_body_describe', { before: f.id }).catch(() => null))?.json)
+    const was = wholeAnswer((await call('reverse_body_describe', { before: f.id }).catch(orElse(null)))?.json)
     const edges = (was?.bodies ?? []).flatMap((b) => b.edgeList ?? [])
     // The nearest by its middle: a sketch changed since moved it by a hair, and the tree keeps the edge as it was picked.
     const off = (e, v) => Math.hypot(...e.mid.map((x, i) => x - v.edge.mid[i]))
@@ -57,8 +58,8 @@ export async function readTree(call) {
     // The scan's points under it look out of the part: what is cut away lies that way.
     const out = axis >= 0 ? (t.regionBox?.normal?.dir?.[axis] ?? 0) : 0
     if (Math.abs(out) < 1e-6) continue
-    const was = wholeAnswer((await call('reverse_body_describe', { before: f.id, edges: false }).catch(() => null))?.json)?.bodies?.find((b) => b.id === f.body || b.name === f.body)
-    const heights = was?.bounds ? await readHeights(call, { sheet: t.id, axis, box: was.bounds }).catch(() => null) : null
+    const was = wholeAnswer((await call('reverse_body_describe', { before: f.id, edges: false }).catch(orElse(null)))?.json)?.bodies?.find((b) => b.id === f.body || b.name === f.body)
+    const heights = was?.bounds ? await readHeights(call, { sheet: t.id, axis, box: was.bounds }).catch(orElse(null)) : null
     if (heights) f.heights = { ...heights, away: Math.sign(out) }
   }
   // An extrude up to a body or from one: where it met the body at the last build, which the tree does not keep — read off
@@ -74,16 +75,16 @@ export async function readTree(call) {
       // Before the next feature that works on the body; the engine keeps the part as it stood before each such feature.
       let got = null
       for (const g of later.filter((x) => worksOn(x, id, features)).slice(0, 4)) {
-        got = wholeAnswer((await call('reverse_body_describe', { body: id, before: g.id }).catch(() => null))?.json)
+        got = wholeAnswer((await call('reverse_body_describe', { body: id, before: g.id }).catch(orElse(null)))?.json)
         if (got?.bodies?.length) break
       }
-      if (!got?.bodies?.length) got = wholeAnswer((await call('reverse_body_describe', { body: id }).catch(() => null))?.json)
+      if (!got?.bodies?.length) got = wholeAnswer((await call('reverse_body_describe', { body: id }).catch(orElse(null)))?.json)
       edges.push(...(got?.bodies ?? []).flatMap((b) => b.edgeList ?? []))
     }
     f.found = foundEnd(f, fr, edges)
   }
-  const parameters = (await call('reverse_parameter_list', {}).catch(() => null))?.json?.parameters ?? []
-  const state = (await call('session_state', {}).catch(() => null))?.json
+  const parameters = (await call('reverse_parameter_list', {}).catch(orElse(null)))?.json?.parameters ?? []
+  const state = (await call('session_state', {}).catch(orElse(null)))?.json
   const elements = state?.elements ?? []
   // The sections a plane may name (a plane cut, a mirror, an extrude's end): each with its plane in the world.
   const sections = (state?.sections ?? []).filter((s) => Array.isArray(s?.plane?.normal)).map((s) => ({ id: s.id, name: s.name, plane: s.plane }))

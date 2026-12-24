@@ -7,6 +7,7 @@
 // A number driven by an expression (a parameter by name) is shown with the
 // expression and edited through the parameter, never overwritten.
 
+import { isGone, orElse } from './afresh.js'
 import { checkFaceEdit, faceEditWord, makeFaceEdit } from './faceedits.js'
 import { checkFace, faceFeatures, faceWord } from './facefeature.js'
 import { madeFrom } from './makers.js'
@@ -367,7 +368,7 @@ export async function applyEdits(call, plan) {
     try {
       await playOps(call, s.id, s.ops)
     } catch (err) {
-      if (err.code === 'cancelled') throw err
+      if (isGone(err)) throw err
       throw new Error(`${s.name}: ${err.message}`, { cause: err })
     }
     done.push(`${s.name}: ${opsWords(s.ops)}`)
@@ -391,17 +392,17 @@ export async function applyEdits(call, plan) {
       }
       if (a.kind === 'face') {
         const bounds = (await call('reverse_body_describe', { body, edges: false })).json?.bodies?.[0]?.bounds
-        const inside = async (points) => (await call('reverse_body_probe', { points, bodies: [body] }).catch(() => null))?.json?.points?.map((p) => p.side === 'inside') ?? null
+        const inside = async (points) => (await call('reverse_body_probe', { points, bodies: [body] }).catch(orElse(null)))?.json?.points?.map((p) => p.side === 'inside') ?? null
         const made = []
         try {
-          for (const feature of await faceFeatures(a.face, { body, bounds, name: a.name, inside, frameOf: async (plane) => (await call('reverse_plane_describe', { plane })).json, bores: async () => (await call('reverse_body_describe', { body, edges: false, where: { kind: 'cylinder' } }).catch(() => null))?.json?.bodies?.flatMap((b) => b.faceList ?? []) ?? [] })) {
+          for (const feature of await faceFeatures(a.face, { body, bounds, name: a.name, inside, frameOf: async (plane) => (await call('reverse_plane_describe', { plane })).json, bores: async () => (await call('reverse_body_describe', { body, edges: false, where: { kind: 'cylinder' } }).catch(orElse(null)))?.json?.bodies?.flatMap((b) => b.faceList ?? []) ?? [] })) {
             const r = await call('reverse_feature_add', { feature, detail: 'none' })
             made.push(feature.name)
             if ((r.json?.status ?? 'ok') !== 'ok') throw new Error(r.json?.error ?? 'the kernel refused it')
           }
         } catch (err) {
-          if (err.code === 'cancelled') throw err
-          for (const feature of made.reverse()) await call('reverse_feature_remove', { feature, detail: 'none' }).catch(() => {})
+          if (isGone(err)) throw err
+          for (const feature of made.reverse()) await call('reverse_feature_remove', { feature, detail: 'none' }).catch(orElse(null))
           throw new Error(`${a.name} could not be built there: ${err.message}`, { cause: err })
         }
         done.push(`added ${a.name}`)
@@ -418,7 +419,7 @@ export async function applyEdits(call, plan) {
       }
       const r = await call('reverse_feature_add', { feature, detail: 'none' })
       if ((r.json?.status ?? 'ok') !== 'ok') {
-        await call('reverse_feature_remove', { feature: a.name, detail: 'none' }).catch(() => {})
+        await call('reverse_feature_remove', { feature: a.name, detail: 'none' }).catch(orElse(null))
         throw new Error(`${a.name} could not be built there${r.json?.error ? `: ${r.json.error}` : ''} — ${a.kind === 'hole' ? 'pick a flat face' : 'pick nearer the edge'}, or a smaller size.`)
       }
       done.push(`added ${a.name}${a.kind === 'hole' ? (a.depth ? `, ${a.depth} mm deep` : ', through') : ''}`)

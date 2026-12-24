@@ -36,6 +36,9 @@ function ringOf({ centre, r, normal }, from) {
   })
 }
 
+/** What is measured, and the places half picked: the slice draws them too (slicebox.js). */
+export const measured = () => ({ measures, picks })
+
 function draw() {
   for (const o of [...group.children]) {
     o.geometry?.dispose()
@@ -60,6 +63,7 @@ function draw() {
     group.add(tag)
   }
   if (picks.length > 1) group.add(line(picks))
+  work.drawn()
 }
 
 function show(note) {
@@ -118,7 +122,7 @@ export function dropMeasures() {
   if (work) show()
 }
 
-/** lent: { scene() }. */
+/** lent: { scene(), drawn() (what is measured has changed) }. */
 export function initMeasure(lent) {
   work = lent
   $('#cl-m-kind').onchange = () => {

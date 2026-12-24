@@ -35,10 +35,11 @@ import { initStop } from './stopwork.js'
 import { addPlace } from './stroke.js'
 import { meshColours, movedWords, pointColours, readMoved } from './movedlook.js'
 import { wipeOver } from './wipe.js'
-import { dropMeasures, initMeasure, measureAt, measuresFit, measuring, unpickMeasure } from './measuretool.js'
+import { dropMeasures, initMeasure, measureAt, measured, measuresFit, measuring, unpickMeasure } from './measuretool.js'
+import { initSlice, redrawSlice, sliceChanged } from './slicebox.js'
 import { goToHole, holeRingsShown, initHoles, showHoles, showRings } from './holeslist.js'
 import { initScansList, scanFiles, scanRows } from './scanslist.js'
-import { initFold, unfold } from './planebox.js'
+import { initFold, makeRoom, unfold } from './planebox.js'
 import { BRUSHES, CLICKS, SELECTS, ON_MESH, ON_POINTS, brushSize, initTakeAway, offered, setBrushSize, showStrip, stepBrush, takesAway, toolButton } from './strip.js'
 import { followWork, initStages, newWork, showStage, stageNow } from './stages.js'
 import { decorate } from '../icons.js'
@@ -296,6 +297,7 @@ function build() {
 /** Each point's colour as the view is coloured, then the selection over it. */
 function paint() {
   if (!sample) return
+  redrawSlice()
   const base = baseColours()
   for (const p of [main, other]) {
     for (const l of p.layers ?? []) {
@@ -1482,6 +1484,7 @@ function clip() {
     m.clippingPlanes = cuts ? [plane.cut] : []
     m.needsUpdate = true
   }
+  sliceChanged()
 }
 
 // ---------------------------------------------------------------- two panes
@@ -3182,7 +3185,24 @@ function initMesh() {
   }
   $('#cl-mesh-look').onchange = lookMesh
   $('#cl-compare').onchange = compare
-  initMeasure({ scene: () => main.scene })
+  initMeasure({ scene: () => main.scene, drawn: redrawSlice })
+  initSlice({
+    plane: () => plane && planeNow(),
+    get: (path) => api(`/api/jobs/${job.id}/clean/${path}`),
+    mesh: () => (meshObj && !view.mesh.stale ? meshObj.geometry.getAttribute('position').array : null),
+    shown: () => {
+      const off = new Set(view.scans.filter((s) => s.visible === false).map((s) => s.k))
+      return (k) => !off.has(k)
+    },
+    colour: swatchOf,
+    spacing: () => Math.max(...view.scans.map((s) => s.spacing || 0), 0.05),
+    measured,
+    measure: (p) => {
+      if (tool !== 'measure') setTool('measure')
+      measureAt(p)
+    },
+    opened: makeRoom,
+  })
   initHoles({
     view: () => view,
     scene: () => main.scene,

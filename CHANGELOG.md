@@ -28,6 +28,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   how far off the points" what meshing did.
 - **Measure while you clean:** a distance, an angle or a circle, clicked on the
   points or on the mesh of a cleanup, with Measure on the strip (its key is D).
+- **The slice at the cutting plane, seen flat (Engineer):** the thin slab of
+  points there, each scan in its colour and the mesh as a line, in a small box
+  beside the view. Doubled layers, the gap between two scans and a wall's
+  thickness are seen at once, and measured with a click.
 - **After the points change, the cleanup page shows the points,** not the mesh
   made before the change.
 - **One press from a raw capture to its STEP.** With "Clean the scan before

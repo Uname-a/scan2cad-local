@@ -860,6 +860,14 @@ export class CleanJobs {
     return this.#work(id, 'moved', { jobDir, state, stl, first: Math.max(1000, Math.min(5_000_000, Math.floor(Number(first) || 600000))), box: b })
   }
 
+  /** The points in a thin slab at a plane, laid flat: slice.js, K87. */
+  async slice(id, { point, normal, thick }) {
+    this.#job(id, { idle: false })
+    const three = (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)
+    if (!three(point) || !three(normal) || !(Math.hypot(...normal) > 1e-6)) throw Object.assign(new Error('A slice needs a point and a normal, x,y,z each.'), { status: 400 })
+    return this.#work(id, 'slice', { jobDir: this.#dir(id), point, normal, thick: Math.min(50, Math.max(0.01, Number(thick) || 0.5)) })
+  }
+
   /**
    * What the cloud holds, read without changing it (analyse.js): 'pieces' (and the view's points' piece), 'dots',
    * 'planes' (the marker files' cutting planes, K66) or 'check'. listed: the marker files' markers alone, even where a markers step took them out, the search only where

@@ -1490,7 +1490,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       }
     }
     // A cleanup (cloud/cleanjobs.js, CLEANUP.md K1, K3; docs/api/http.md): its list of steps and what they leave.
-    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model|align|poses|gaps|ai|pictures|preset|report|snap|madeup|texture|findings|split|moved|stop)(?:\/([^/]+))?)?$/)
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model|align|poses|gaps|ai|pictures|preset|report|snap|madeup|texture|findings|split|moved|slice|stop)(?:\/([^/]+))?)?$/)
     if (mm) {
       const [, id, part, sub] = mm
       try {
@@ -1589,6 +1589,13 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
           const box = q.has('min') && q.has('max') ? { min: q.get('min').split(',').map(Number), max: q.get('max').split(',').map(Number) } : null
           const r = await cleaning[part](id, { first: q.get('max_points') ?? undefined, box, mesh: sub === 'mesh' })
           return send(res, 200, { ...r, values: Buffer.from(r.values.buffer, r.values.byteOffset, r.values.byteLength).toString('base64') })
+        }
+        // The slab at the cutting plane, laid flat (K87).
+        if (part === 'slice' && !sub && m === 'GET') {
+          const three = (k) => (url.searchParams.get(k) ?? '').split(',').map(Number)
+          const { flat, scan, ...r } = await cleaning.slice(id, { point: three('point'), normal: three('normal'), thick: url.searchParams.get('thick') })
+          const text = (a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString('base64')
+          return send(res, 200, { ...r, flat: text(flat), scan: text(scan) })
         }
         // The AI model's help (CLEANUP.md phase 4): what it can do, its proposals, the assistant, pictures for an agent.
         if (part === 'ai' && !sub && m === 'GET') return send(res, 200, cleaning.aiStatus())

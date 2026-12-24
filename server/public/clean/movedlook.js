@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // "How far it moved" as a colour (CLEANUP.md K84): each point from where it was
 // read, or each triangle of the mesh off the cleaned points, blue where not at
-// all, red at half the spec's ±0.1 mm or more, so what smoothing and meshing
+// all, red at the spec's ±0.1 mm or more, so what smoothing and meshing
 // did is seen and not only their limits. The service works it out (cloud/moved.js).
 
 import { t } from '../i18n.js'

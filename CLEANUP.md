@@ -1676,6 +1676,12 @@ on the strip or in the stage it belongs to.
   beside the view, each scan in its colour: doubled layers, the gap between
   two scans before a merge and a wall's thickness are seen at once, and
   measured (K85).
+  **Built (24 December).** "See the slice flat" in the plane's box
+  (`clean/slicebox.js`, `cloud/slice.js`, `GET clean/slice`): the slab is
+  read off every point, 0.05 to 5 mm thick, and follows the plane once it
+  rests; the mesh is a line in it. A click takes the nearest point there and
+  measures with K85's tool, in the view too. Measured on a Revo fusion of
+  2.5 M points: 0.18 s a slab, the service's thread held 14 ms at most.
 
 *Selecting by what the points are.*
 

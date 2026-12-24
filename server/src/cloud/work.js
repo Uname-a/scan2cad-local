@@ -26,6 +26,7 @@ import { textureOfJob } from './texture.js'
 import { framesTextureOfJob } from '../capture/frametexture.js'
 import { selfCheck } from './selfcheck.js'
 import { meshMoved, pointsMoved } from './moved.js'
+import { sliceOf } from './slice.js'
 import { writeSelected, writeSplit } from './splitoff.js'
 import { placeAndRead } from './addedread.js'
 import { cardWords, openCard } from './card.js'
@@ -110,6 +111,11 @@ const TASKS = {
   moved: ({ jobDir, state, stl, first, box }) => {
     const r = stl ? meshMoved(jobDir, state, stl) : pointsMoved(jobDir, state, { first, box })
     return { result: r, transfer: [r.values.buffer] }
+  },
+  // The slab at the cutting plane, laid flat (slice.js, K87).
+  slice: ({ jobDir, ...at }) => {
+    const r = sliceOf(jobDir, at)
+    return { result: r, transfer: [r.flat.buffer, r.scan.buffer] }
   },
   gaps: ({ jobDir, state, first, box }) => {
     const r = scanGaps(jobDir, state, { first, box })

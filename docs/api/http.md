@@ -937,6 +937,14 @@ within `reach` mm, `p95` what 95 % of them are within.
 mesh, in its STL's order: how far its middle lies off the points' surface.
 `409` while there is no mesh.
 
+### `GET /api/jobs/{id}/clean/slice`
+
+The points in a thin slab at a plane, laid flat: `?point=x,y,z&normal=x,y,z`
+and `thick` (mm, 0.01 to 50; 0.5 by default). Answer: `{ count, thick, u, v,
+flat, scan }`: `u` and `v` the flat's axes, `flat` each point's place along
+them from `point`, as float32 pairs in base64, `scan` its scan, a byte each
+in base64. Past 150,000 points they are an even sample of the `count`.
+
 ### `POST /api/jobs/{id}/clean/select`
 
 How much a selection takes of every point: `{ selection, first, box? }`.

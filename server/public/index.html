@@ -399,10 +399,20 @@
                         <button type="button" id="cl-plane-cut" title="Cut the mesh along the plane: the side its arrow points to stays">Cut the mesh here</button>
                         <label class="check" title="Close the cut with a flat face, where the plane goes all the way round the mesh"><input type="checkbox" id="cl-plane-cap" checked> <span>Close the cut</span></label>
                       </div>
+                      <div class="clean-plane-set eng"><button type="button" id="cl-plane-slice" aria-pressed="false" title="A thin slab of the points at the plane, drawn flat: doubled layers, the gap between two scans, a wall’s thickness">See the slice flat</button></div>
                       <button type="button" id="cl-plane-off" class="link">Take the plane away</button>
                       </div>
                     </section>
-                    <div id="cl-cube" class="vcube-host"></div>
+                    <div class="clean-right">
+                      <div id="cl-cube" class="vcube-host"></div>
+                      <!-- The slab at the plane, flat (CLEANUP.md K87). -->
+                      <section id="cl-slice" class="clean-slice eng" aria-label="The slice, seen flat" hidden>
+                        <header><strong>The slice, seen flat</strong> <button type="button" id="cl-slice-fit" class="ghost small" title="All of the slice in the box">Fit</button> <button type="button" id="cl-slice-off" class="ghost small" title="Close" aria-label="Close the slice">×</button></header>
+                        <canvas id="cl-slice-view" tabindex="0" role="img" aria-label="The points at the cutting plane, seen flat, each scan in its colour; + and − zoom"></canvas>
+                        <label title="Only the points this near the plane are drawn">Thick <input type="range" id="cl-slice-thick" min="0" max="100" step="1" value="50"> <output id="cl-slice-mm"></output></label>
+                        <p id="cl-slice-note" class="dim small" role="status"></p>
+                      </section>
+                    </div>
                   </div>
                 </div>
                 <!-- At its foot (W7, W8): how much is selected, then the tools, in Revo Scan's order. -->

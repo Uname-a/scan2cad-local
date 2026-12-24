@@ -1356,6 +1356,22 @@ body:not(.bench) .vpanel { padding-right: 44px; }
 .clean-shows-body input[type="checkbox"], .clean-plane input[type="checkbox"], .clean-pairs input[type="checkbox"] { width: auto; flex: none; }
 .clean-shows-body select { width: auto; }
 .clean-low { flex: 1; min-height: 0; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s2); }
+/* On its right the cube, with the slice under it (K87); where the view is narrow the slice has the cube's place. */
+.clean-low { container: clean-low / inline-size; }
+.clean-right { flex: none; height: 100%; min-height: 0; margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: var(--s2); pointer-events: none; }
+.clean-slice { box-sizing: border-box; pointer-events: auto; width: 320px; max-height: calc(100% - var(--clean-foot, 78px) - 110px); display: flex; flex-direction: column; gap: 4px; padding: var(--s1) var(--s2); border: 1px solid var(--line); border-radius: var(--radius-s); background: color-mix(in srgb, var(--panel) 95%, transparent); font-size: var(--fs-s); }
+.clean-slice[hidden] { display: none; }
+.clean-slice header { display: flex; align-items: center; gap: 4px; }
+.clean-slice header strong { flex: 1; }
+.clean-slice canvas { display: block; width: 100%; height: 230px; flex: 1 1 auto; min-height: 60px; cursor: crosshair; touch-action: none; color: var(--ink); background: var(--bg); border-radius: var(--radius-s); }
+.clean-slice label { margin: 0; display: flex; align-items: center; gap: 6px; }
+.clean-slice input { flex: 1; min-width: 0; }
+.clean-slice p { margin: 0; }
+@container clean-low (max-width: 620px) {
+  .clean-right:has(.clean-slice:not([hidden])) { width: calc(100% - 130px); }
+  .clean-right:has(.clean-slice:not([hidden])) .vcube-host, .clean-slice p { display: none; }
+  .clean-slice { width: 100%; max-height: calc(100% - var(--clean-foot, 78px)); }
+}
 /* The cutting plane's box, in the view's top left corner; it stops short of the strip, and scrolls where there is no room. */
 .clean-plane { box-sizing: border-box; width: 268px; max-height: calc(100% - var(--clean-foot, 78px)); overflow: auto; display: grid; gap: 6px; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--radius-s); background: color-mix(in srgb, var(--panel) 95%, transparent); font-size: var(--fs-s); }
 .clean-plane h3 { margin: 0; font-size: var(--fs-s); }

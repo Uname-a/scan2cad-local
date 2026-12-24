@@ -105,16 +105,17 @@ function place() {
   mesh.matrixWorldNeedsUpdate = true
 }
 
-/** A place on the page as the scan's triangle there: { triangle, point (the mesh's axes), at (the part's), far }, or null. */
-export function hitAt(e) {
+/** A place on the page as the scan's triangle there: { triangle, point (the mesh's axes), at (the part's), far }, or null. past: only what lies further off than that, mm. */
+export function hitAt(e, past = null) {
   const whole = scanNow()
   const v = viewer()
   if (!whole || !v || !mesh) return null
   const m = moved()
   const ray = v.rayAt(e)
   const home = m ? back(m) : null
-  const seen = v.cutSees
-  const got = whole.mesh.hit({ from: placed(home, ray.from), dir: pointed(home, ray.dir) }, (x, y, z) => seen(placed(m, [x, y, z])))
+  const from = placed(home, ray.from)
+  const beyond = (x, y, z) => past === null || Math.hypot(x - from[0], y - from[1], z - from[2]) > past
+  const got = whole.mesh.hit({ from, dir: pointed(home, ray.dir) }, (x, y, z) => beyond(x, y, z) && v.cutSees(placed(m, [x, y, z])))
   return got ? { triangle: got.triangle, point: got.point, at: placed(m, got.point), far: got.distance } : null
 }
 
@@ -132,6 +133,28 @@ scanSurface({
     const r = hit && labels ? regionOf(labels[hit.triangle]) : null
     return hit && { ...hit, region: r && { id: r.id, ids: [r.id], name: nameOf(r), kind: r.kind } }
   },
+  /** Every region under the pointer, one behind the other, shown or not: [{ region, far }]. */
+  through(e) {
+    const got = new Map()
+    let past = null
+    for (let i = 0; labels && i < 40; i++) {
+      const hit = hitAt(e, past)
+      if (!hit) break
+      past = hit.far + 1e-3
+      const r = regionOf(labels[hit.triangle])
+      if (r && !got.has(r.id)) got.set(r.id, { region: { id: r.id, ids: [r.id], name: nameOf(r), kind: r.kind }, far: hit.far })
+    }
+    return [...got.values()]
+  },
+  /** The regions in a window drawn over the view: rect, its two corners on it, −1 to 1; whole: only those all in it. */
+  async within(rect, whole) {
+    const v = viewer()
+    const sel = { kind: 'screen', shape: 'rect', points: rect, matrix: v.onScreen(moved() ? columns(moved()) : null), viewport: [v.canvas.clientWidth, v.canvas.clientHeight] }
+    const { ids } = await work('within', { sel, whole })
+    return ids.map(regionOf).filter(Boolean).map((r) => ({ id: r.id, ids: [r.id], name: nameOf(r), kind: r.kind }))
+  },
+  /** One picked that the view does not show: the regions are shown with the rest from now on. */
+  see: () => shows() || setTicked(true),
   light: (ids) => light(ids),
   want(yes) {
     if (also === yes) return

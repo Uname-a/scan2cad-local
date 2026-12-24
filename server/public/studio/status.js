@@ -8,6 +8,7 @@ import { num } from '../format.js'
 import { t, tn } from '../i18n.js'
 import { areaNum, inches, len, lenText, saySizes, tu, unitWord, volumeNum } from '../lengths.js'
 import { tell } from '../say.js'
+import { severalOf } from './context.js'
 import { featureOf, stateWord } from './history.js'
 import { chosenLine, kindOf, nameOf, regionOf, sizeOf } from './regions.js'
 import { on, refreshShape, session, stop, undo } from './session.js'
@@ -41,6 +42,10 @@ function pickedLine() {
   if (p.type === 'region') {
     const r = regionOf(p.id)
     return [chosenLine(), p.ids.length > 1 ? tn(p.ids.length, '{n} region picked', '{n} regions picked') : r ? [nameOf(r), kindOf(r), sizeOf(r)].filter(Boolean).join(' · ') : ''].filter(Boolean).join(' · ')
+  }
+  if (p.items) {
+    const area = p.type === 'face' ? p.items.reduce((s, x) => s + (viewer()?.faces()[x.face]?.area ?? 0), 0) : 0
+    return [severalOf(p), area ? tu('{n} mm²', { n: areaNum(area, area < 10 ? 2 : 0) }) : ''].filter(Boolean).join(' · ')
   }
   if (p.type === 'face') {
     const f = viewer()?.faces()[p.face]

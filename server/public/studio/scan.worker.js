@@ -48,6 +48,8 @@ serve({
     return [{}]
   },
   pick: (args) => seen(region().select(args)),
+  /** The regions in a window drawn over the view. */
+  within: ({ sel, whole }) => [{ ids: region().within(sel, whole) }],
   show(next) {
     look = { ...look, ...next }
     return seen({})

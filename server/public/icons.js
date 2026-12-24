@@ -116,6 +116,12 @@ export const ICONS = {
   regionSplit: p('M3 6l7-2.5L8 20l-5-5zM14 3.5l7 3-1 9-8 5z'),
   regionMerge: p('M3 6l9-3 9 3.5-1 9-8 5-9-5.5z') + dash('M12 3l-1.5 17', '2 2'),
 
+  // ---- Studio: what a click takes
+  edge: p(`${BOX}M11 12.4v8.2M12 12v9M13 12.4v8.2`),
+  corner: p(BOX) + dot(12, 12, 2.8),
+  chain: p('M3 18h6c5 0 4-10 9-10h3') + dot(9, 18, 1.6) + dot(18, 8, 1.6),
+  loop: p('M7 5h10a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3z') + dot(7, 5, 1.6) + dot(17, 5, 1.6) + dot(17, 19, 1.6) + dot(7, 19, 1.6),
+
   // ---- Studio: reference
   refPlane: p('M3 17l4.5-10H21l-4.5 10z') + dot(12, 12, 1.2),
   refCylinder: '<ellipse cx="12" cy="6" rx="6" ry="2.5"/>' + p('M6 6v12c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5V6'),

@@ -123,6 +123,10 @@ Delete a face, Split, Trim, Thicken, Freeform body, Patch network by curves,
 Edit a patch network, Surface, Wrap, Try a round's sizes, Fit a feature again.
 Cutaway is the view's own and was switched on there.
 
+What a click takes (`PARITY.md` X40) was tried on the bench bracket: the bar of
+kinds, an edge's loop, windows both ways, the list of what lies under the
+pointer, and seventeen edges given to one Round.
+
 ## Worth knowing
 
 - **Shell, Delete a face**: OK pressed while faces were still being picked used

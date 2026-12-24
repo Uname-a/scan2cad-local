@@ -19,7 +19,7 @@ import { madeOfThese } from './refer.js'
 import { regionOffers } from './regionpick.js'
 import { nameOf as regionName, pickedRegions } from './regions.js'
 import { editFeature, openCommand, openNow, openTool } from './toolbox.js'
-import { picked, setPicked } from './view.js'
+import { picked, pickedAll, setPicked, widen } from './view.js'
 
 /** What each pick offers of the ribbon, in order; a list by kind goes before the entries' own needs. */
 const OFFER = {
@@ -30,6 +30,8 @@ const OFFER = {
   body: ['move-body', 'shell', 'body-check'],
   point: ['fit-plane', 'fit-cylinder', 'curvature'],
 }
+/** Those that take one thing only, where several faces, edges or bodies are picked. */
+const ONE = new Set(['sketch-new', 'hole', 'thread', 'shell', 'body-check', 'rounds-read'])
 /** An element of these kinds does for an entry where the entry's own `takes` is of faces. */
 const ELEMENTS = { 'sketch-new': ['plane'], hole: ['cylinder', 'circle', 'line'] }
 
@@ -39,7 +41,7 @@ const quietly = (tool, args) => call(tool, args, { quiet: true })
 /** What is picked as the fields an entry's form starts with. null: the engine finds no such face or edge. */
 async function presetFor(id, p) {
   if (p.type === 'sketch') return id === 'sketch-edit' ? { id: p.id } : { sketchId: p.id }
-  if (p.type === 'body') return id === 'move-body' ? { bodies: [p.id] } : { body: p.id }
+  if (p.type === 'body') return id === 'move-body' ? { bodies: pickedAll().map((b) => b.id) } : { body: p.id }
   if (p.type === 'point') return { at: round(p.point) }
   if (p.type === 'element') {
     if (id === 'sketch-new') return { plane: { kind: 'plane', id: p.id } }
@@ -47,21 +49,23 @@ async function presetFor(id, p) {
     if (id === 'extract') return { element: p.id }
     return { refs: [p.id] }
   }
-  const got = await pickResolver(quietly)(p.type, p)
-  if (!got) return null
-  const { body, value } = got
-  if (p.type === 'edge') return { body, edges: [value] }
+  const found = (await Promise.all(pickedAll().map((x) => pickResolver(quietly)(p.type, x)))).filter(Boolean)
+  if (!found.length) return null
+  // One body at a time: the first one's.
+  const { body, value } = found[0]
+  const values = [...new Set(found.filter((x) => x.body === body).map((x) => x.value))]
+  if (p.type === 'edge') return { body, edges: values }
   if (id === 'sketch-new') return { plane: { kind: 'bodyFace', body, face: value } }
   if (id === 'hole') return { body, axis: p.kind === 'cylinder' ? { kind: 'face', face: value } : { kind: 'point', face: value, at: round(p.at) } }
   if (id === 'thread') return { body, face: value }
   // Every edge round the face.
-  if (id === 'round' || id === 'chamfer') return { body, edges: [{ faces: [value] }] }
-  return { body, faces: [value] }
+  if (id === 'round' || id === 'chamfer') return { body, edges: values.map((v) => ({ faces: [v] })) }
+  return { body, faces: values }
 }
 
 function fits(entry, p) {
-  if (!entry || !available(entry)) return false
-  if (p.type === 'face') return !entry.takes || entry.takes.includes(p.kind)
+  if (!entry || !available(entry) || (p.items && ONE.has(entry.id))) return false
+  if (p.type === 'face') return !entry.takes || pickedAll().every((x) => entry.takes.includes(x.kind))
   if (p.type === 'element') {
     const takes = ELEMENTS[entry.id] ?? entry.takes
     return !takes || takes.includes(p.kind)
@@ -125,6 +129,11 @@ function own(p) {
     const e = session.state.elements.find((x) => x.id === p.id)
     return e ? [{ label: t('Rename'), icon: 'rename', run: () => rename(e) }, { label: t('Delete'), icon: 'delete', run: () => removeElement(e) }] : []
   }
+  if (p.type === 'edge' && p.faces) return [
+    { label: t('Tangent chain'), icon: 'chain', title: t('The edges this one goes on into smoothly, too'), run: () => widen('chain') },
+    { label: t('Loop'), icon: 'loop', title: t('Every edge round the face it was picked on; again: round the face on its other side'), run: () => widen('loop') },
+  ]
+  if (p.type === 'face' && p.by) return [{ label: t('Its feature’s faces'), icon: 'feature', title: t('Every face the same feature made, too'), run: () => widen('feature') }]
   if (p.type !== 'feature' && p.type !== 'sketch') return []
   const list = session.state.features
   const i = list.findIndex((x) => x.id === p.id)
@@ -139,8 +148,11 @@ function own(p) {
   ]
 }
 
+/** Several faces, edges or bodies in words. */
+export const severalOf = ({ type, items: { length: n } }) => ({ face: () => tn(n, '{n} face', '{n} faces'), edge: () => tn(n, '{n} edge', '{n} edges'), body: () => tn(n, '{n} body', '{n} bodies') })[type]()
 const nameOf = (p) => {
   if (p.type === 'region') return p.ids.length > 1 ? tn(p.ids.length, '{n} region', '{n} regions') : regionName(pickedRegions()[0] ?? p)
+  if (p.items) return severalOf(p)
   if (p.type === 'face') return t('Face')
   if (p.type === 'edge') return t('Edge')
   if (p.type === 'point') return p.on === 'scan' ? t('Point on the scan') : t('Point on the part')

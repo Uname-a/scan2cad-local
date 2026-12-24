@@ -7,6 +7,15 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Several things picked at once in Studio, and only the kind you mean.** A
+  row of small pictures at the foot of the view says what a click takes: scan
+  points, regions, elements, sketches, faces, edges, corners or bodies. Shift
+  and a drag draw a window, to the right for what lies in it, to the left for
+  what it touches too; Ctrl adds one more. A second click in the same place, or
+  the button held, lists all that lies under the pointer, so that a region under
+  the part is picked without hiding the part. An edge widens to its tangent
+  chain or its loop, a face to every face of its feature. What is picked goes to
+  one Round, one Chamfer, one Move or one Delete.
 - **Small gears come out right.** A whole gear with few teeth was read partly
   below its base circle, where there is no involute, and got the wrong
   pressure angle: one of 18 teeth at 20° was built at 25°. It now gets its

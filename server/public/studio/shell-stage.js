@@ -23,7 +23,9 @@ import { tidyCut } from '../cutmath.js'
 import { canBeFlat, movedBy, sizeLabels } from '../flatview.js'
 import { scaleBar, sidesOf } from '../scalebar.js'
 import { label } from '../viewlabel.js'
+import { chainOf, cornersOf, edgeNet, loopOf, middleOf } from './edgewalk.js'
 import { edgeOfRound, piecePoints } from './handlemath.js'
+import { createWindowPick } from './windowpick.js'
 
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 const FOV = 35
@@ -664,6 +666,20 @@ export function createStage(el, { cubeHost = null } = {}) {
     const rim = Array.from({ length: ends.length / 6 }, (_, i) => [0, 3].map((k) => new THREE.Vector3().fromArray(ends, 6 * i + k).add(move).toArray()))
     return { at: pulled?.at ?? at ?? read.faces[face].at, normal: pulled?.dir ?? normal ?? read.faces[face].way, rim }
   }
+  /** The part's faces under the pointer one behind the other, each as partAt gives it, the first of each. */
+  function partThrough(e) {
+    if (!part?.mesh?.visible && !part?.coloured?.visible) return []
+    aim(e)
+    const seen = new Set()
+    const got = []
+    for (const h of part.mesh ? ray.intersectObject(part.mesh, false) : []) {
+      const face = part.of[h.faceIndex]
+      if (seen.has(face) || isCut(h.point)) continue
+      seen.add(face)
+      got.push({ face, at: h.point.toArray(), normal: h.face.normal.toArray(), far: h.distance })
+    }
+    return got
+  }
   /** The scan's point under the pointer: { point, far }, or null. */
   function scanAt(e) {
     if (!scan?.points.visible) return null
@@ -678,23 +694,28 @@ export function createStage(el, { cubeHost = null } = {}) {
     const hit = hits.filter((h) => h.distance - hits[0].distance < 4 * reach).reduce((a, b) => (b.distanceToRay < a.distanceToRay ? b : a))
     return { point: new THREE.Vector3().fromBufferAttribute(scan.points.geometry.getAttribute('position'), hit.index).toArray(), far: hit.distance }
   }
-  /** The reference element under the pointer: { id, far }, or null. */
-  function elementAt(e) {
-    if (!elementGroup.visible) return null
+  /** The reference elements under the pointer, the nearest first: [{ id, far }]. */
+  function elementsThrough(e) {
+    if (!elementGroup.visible) return []
     aim(e)
     ray.params.Line.threshold = across() / 200
-    const hit = ray.intersectObjects(elementGroup.children, true)[0]
-    if (!hit) return null
-    let o = hit.object
-    while (o.userData.element === undefined) o = o.parent
-    return { id: o.userData.element, far: hit.distance }
+    const far = new Map()
+    for (const hit of ray.intersectObjects(elementGroup.children, true)) {
+      let o = hit.object
+      while (o.userData.element === undefined) o = o.parent
+      if (!far.has(o.userData.element)) far.set(o.userData.element, hit.distance)
+    }
+    return [...far].map(([id, d]) => ({ id, far: d }))
   }
+  /** The nearest of them, or null. */
+  const elementAt = (e) => elementsThrough(e)[0] ?? null
 
   /**
    * The sketch drawn with a line within px of the pointer and no face of the part before it: { id, off (px), ends (its
-   * lines, six numbers a segment) }, or null. A sketch is drawn whole beside a cutaway, and is met there so too.
+   * lines, six numbers a segment) }, or null. A sketch is drawn whole beside a cutaway, and is met there so too. behind:
+   * all of them there, whatever lies before them.
    */
-  function sketchAt(e, px) {
+  function sketchAt(e, px, behind = false) {
     const at = aim(e)
     const [w, h] = [el.clientWidth, el.clientHeight]
     const [a, b, onRay, onLine, q] = Array.from({ length: 5 }, () => new THREE.Vector3())
@@ -709,6 +730,7 @@ export function createStage(el, { cubeHost = null } = {}) {
       }
       if (best.at) near.push(best)
     }
+    if (behind) return near.sort((x, y) => x.off - y.off).map(({ id, off, ends }) => ({ id, off, ends }))
     const r = canvas.getBoundingClientRect()
     for (const s of near.sort((x, y) => x.off - y.off)) {
       // Looked at where the line itself is: beside it a sloping face may lie much nearer.
@@ -805,6 +827,50 @@ export function createStage(el, { cubeHost = null } = {}) {
     return best
   }
 
+  /** The edges walked (edgewalk.js), made once a shape. */
+  const net = () => (part.net ??= edgeNet(borders().list))
+  /** An edge as edgeAt gives it, named by its middle. */
+  const edgeNo = (i) => {
+    const b = borders().list[i]
+    return { near: [...middleOf(net().runs[i])], faces: b.faces, ends: b.ends }
+  }
+  /** The edges an edge (its lines, as edgeAt gives them) goes on into: 'chain', smoothly; 'loop', round a face it lies on. Itself first. */
+  function edgesOn(ends, how, face) {
+    const i = part?.read ? borders().list.findIndex((b) => b.ends === ends) : -1
+    if (i < 0) return []
+    return (how === 'chain' ? chainOf(net(), i) : loopOf(net(), i, face)).map(edgeNo)
+  }
+  /** The part's corner within px of the pointer, of the face there (hit, partAt's answer) or of any: { point }, or null. */
+  function cornerAt(e, px, hit) {
+    if (!part?.read || look === 'scan' || !shows.part || hit?.cap) return null
+    const at = aim(e)
+    const list = borders().list
+    const of = hit?.face === undefined ? undefined : list.flatMap((b, i) => (b.faces.includes(hit.face) ? [i] : []))
+    const [q, v] = [new THREE.Vector3(), new THREE.Vector3()]
+    let best = null
+    for (const p of cornersOf(net(), of)) {
+      if (isCut(v.set(...p))) continue
+      q.copy(v).project(camera)
+      const off = Math.hypot(((q.x + 1) / 2) * el.clientWidth - at[0], ((1 - q.y) / 2) * el.clientHeight - at[1])
+      if (off <= px && (!best || off < best.off)) best = { point: [...p], off }
+    }
+    return best && { point: best.point }
+  }
+  /** What of a kind lies in a window drawn over the view (windowmaths.js windowOf): faces by their numbers, edges as edgeAt gives them, elements by their ids. */
+  let windows = null
+  function inWindow(w, kind) {
+    camera.updateMatrixWorld()
+    const now = { camera, width: el.clientWidth, height: el.clientHeight }
+    windows ??= createWindowPick(renderer)
+    if (kind === 'element') return elementGroup.visible ? windows.things(w, now, elementGroup.children).map((o) => o.userData.element) : []
+    if (!part?.mesh || look === 'scan' || !shows.part) return []
+    Object.assign(now, { mesh: part.mesh, of: part.of, read: part.read, clip: cutLayer.lay() })
+    if (kind === 'face') return windows.faces(w, now)
+    const list = borders().list.filter((b) => !b.faces.some((f) => hiddenFaces.has(f)))
+    const got = new Set(windows.edges(w, now, list))
+    return borders().list.flatMap((b, i) => (got.has(b) ? [edgeNo(i)] : []))
+  }
+
   return {
     camera,
     controls,
@@ -868,6 +934,13 @@ export function createStage(el, { cubeHost = null } = {}) {
     /** fn after every drawing of the view. */
     whenDrawn: (fn) => drawnToo.add(fn),
     rayAt,
+    /** From a place in the scan's axes to the screen, sixteen numbers a column after a column; lies: where the scan lies in the part's, the same way, or null. */
+    onScreen(lies) {
+      camera.updateMatrixWorld()
+      const m = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+      if (lies) m.multiply(new THREE.Matrix4().fromArray(lies))
+      return [...m.elements]
+    },
     edgeFrame,
     roundFrame,
     faceFrame,
@@ -878,12 +951,33 @@ export function createStage(el, { cubeHost = null } = {}) {
       onCutaway = fn
     },
     partAt,
+    partThrough,
     scanAt,
     elementAt,
+    elementsThrough,
     sketchAt,
     edgeAt,
+    edgesOn,
+    cornerAt,
+    inWindow,
     /** The part's faces as its STEP has them: [{ kind, at, way, area, meets, by }]; none where they could not be read. */
     faces: () => part?.read?.faces ?? [],
+    /** A place on a face, clear of its edges, and the way it looks there: { at, normal }; off its largest triangle. */
+    placeOn(face) {
+      const { faces, indices, positions } = part.read
+      const [from, n] = faces[face].tris
+      const tri = new THREE.Triangle()
+      const best = { area: -1, at: new THREE.Vector3(), normal: new THREE.Vector3() }
+      for (let k = from; k < from + n; k++) {
+        tri.set(...[0, 1, 2].map((j) => new THREE.Vector3().fromArray(positions, 3 * indices[3 * k + j])))
+        const area = tri.getArea()
+        if (area <= best.area) continue
+        best.area = area
+        tri.getMidpoint(best.at)
+        tri.getNormal(best.normal)
+      }
+      return { at: best.at.toArray(), normal: best.normal.toArray() }
+    },
     /** The box round some of the faces: { min, max }. */
     boxOf(which) {
       const { faces, indices, positions } = part.read
@@ -923,6 +1017,7 @@ export function createStage(el, { cubeHost = null } = {}) {
       views.dispose()
       controls.dispose()
       for (const m of kept.values()) m.dispose()
+      windows?.dispose()
       renderer.dispose()
       canvas.remove()
     },

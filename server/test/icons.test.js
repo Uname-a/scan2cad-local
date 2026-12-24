@@ -7,7 +7,7 @@ import { ICONS, hasIcon, icon } from '../public/icons.js'
 
 const NAMES = `tool search ask settings close ok cancel more warning info undo redo delete rename eye eyeOff save folder play stop up down
 left right plus minus home fit studio window parameters
-turn rectangle polygon lasso piece item clip plane brush invert keep through grow shrink smooth bridge points mesh sideBySide colour
+edge corner chain loop turn rectangle polygon lasso piece item clip plane brush invert keep through grow shrink smooth bridge points mesh sideBySide colour
 measure deviation section faces feature sketch axes hints prepare regions cutaway
 check inspect faults thickness flat curvature outline heights repeats draft gear thread tube
 refPlane refCylinder refCone refSphere refSlot refCircle refLine refPoint patch construct dimension caliper

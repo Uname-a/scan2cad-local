@@ -7,7 +7,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { bodyKeys, cadScripts, foundEnd, loopsUsed, readTree, scriptPlan, solidworksMacro } from '../src/cadscript.js'
+import { bodyKeys, cadScripts, fcAliases, foundEnd, loopsUsed, readTree, scriptPlan, solidworksMacro } from '../src/cadscript.js'
 
 const tree = JSON.parse(fs.readFileSync(new URL('./fixtures/block-tree.json', import.meta.url), 'utf8'))
 
@@ -42,6 +42,11 @@ test('the block: every step scripted, the slabs\' lengths bound to their level p
   assert.doesNotMatch(freecad, /Not rebuilt here/)
   assert.match(fusion, /^STEPS = json\.loads\(/m)
   assert.match(fusion, /def run\(context\):/)
+})
+
+test('a parameter named as a unit or a cell of the sheet gets a name FreeCAD takes', () => {
+  const got = fcAliases(['h', 'z1', 'height', 'z_level_2', 'h_', 'AB12', 'not a name'].map((name) => ({ name })))
+  assert.deepEqual([...got], [['h', 'h__'], ['z1', 'z1_'], ['height', 'height'], ['z_level_2', 'z_level_2'], ['h_', 'h_'], ['AB12', 'AB12_']])
 })
 
 test('what a script cannot build is named, the rest kept', () => {

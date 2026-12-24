@@ -44,6 +44,7 @@ export const GUIDE = [
       mark('The tools stand in a strip at the foot of the view, and work as in Revo Scan: Rectangle, Lasso, Piece (a loose piece by a click), Clip (one side of a line) and, in Engineer, Polygon, Brush and Item. Each shape adds to the selection; with Ctrl + Shift or Alt held it takes away. Ctrl + drag turns the view and Shift + drag moves it under any tool. Delete takes away what is selected, Esc lets it go, Ctrl + Z undoes. Only what is shown is selected: not a scan switched off, nor what the plane hides. Plane stands a cutting plane on the scan, set by three clicks, by the selection, through three markers or square to X, Y or Z; drag its handle, then select or delete what it hides. With a mesh made, turn the strip from Points to Mesh: the same tools select its triangles, Delete takes them off, and “Fill the hole it leaves” closes what that opens.'),
       mark('Turn is for looking and selects nothing: drag turns the scan, Shift + drag moves it, the wheel zooms, and V comes back to it from another tool.'),
       mark('Smooth evens out the mesh where you paint: with the strip on Mesh, hold the button and drag over the rough place, and let go; [ and ] change the brush’s size, and each stroke is a step under Mesh that can be undone.'),
+      mark('Paint as long a stroke as you like with Smooth: it is one step, made when you let go. On a large mesh the line under the view says about how long that takes.'),
       mark('Bridge (Engineer) divides a large hole in the mesh: with the strip on Mesh, click two places on the hole’s rim, across from each other, and a strip is laid between them; then fill each half under Mesh with “Fill it”.'),
       mark('On a touch screen one finger does what the tool in hand does. Two fingers move the view, three turn it, and a finger held still opens the menu. To take something away from a selection without a key, press Take away on the strip, or use the pen’s eraser end.'),
     ],
@@ -102,6 +103,7 @@ export const GUIDE = [
       mark('Under Features, switch on Live (Engineer): the part stays open, and each number you change shows in the 3D view in its colours against the scan, with the fit before and after. Nothing is kept or exported until “Update the part”. A change that would leave out a feature is refused, and says why.'),
       mark('If the engine stops answering, the app starts it afresh and goes on from the last save. The activity log says when.'),
       mark('If the engine stops answering during a change, the app starts it afresh and goes on once by itself; if it happens again, your part is left as it was before the change.'),
+      mark('If a change to a part could not be made while you were on another part, the reason is shown once, in red, under the part’s name when you open it again.'),
     ],
   },
   {
@@ -131,6 +133,7 @@ export const GUIDE = [
       mark('If a sketch has several closed outlines, Extrude and Revolve list them when you press OK: click the ones to use, then OK again.'),
       mark('In Studio, F1 opens this guide, and the window’s own menu (Alt) has Search tools, Keys and Update the part.'),
       mark('If a size or a number of copies looks like a slip, Studio says so at the field; press “Use it anyway” if you mean it.'),
+      mark('In Studio, a brown pin in Review marks where the scan ends and the part was carried on: it is not a fault.'),
     ],
   },
   {

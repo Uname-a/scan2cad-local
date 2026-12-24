@@ -275,7 +275,8 @@ Your agent can also use the app as it is, without modelling: ask it to
 change a finished part in words (`scan2cad_change`), to read or set its
 numbers (`scan2cad_tree`, `scan2cad_set`, which can add a round, chamfer or
 hole), or to read its report (`scan2cad_report`); to place hints on the scan
-(`scan2cad_hint`) and set which way the part sits (`scan2cad_axes`). It can
+(`scan2cad_hint`) and set which way the part sits, or have it stood
+square (`scan2cad_axes`). It can
 also clean a scan's point cloud itself, step by step (`scan2cad_clean`).
 
 The agent's thinking runs in its own client, on your account. The app calls

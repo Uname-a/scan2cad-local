@@ -196,19 +196,37 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   engine stopped under says so in plain words.
 - **Studio asks before a slip of the hand is built:** a pattern of very many
   copies, or a size far too large or too small for the part ("Use it anyway"
-  if you mean it); a pattern the engine could not hold is refused, a swapped
+  if you mean it); a pattern the engine could not hold is refused, wherever
+  in the app a part is changed, with how many it can have; a swapped
   smallest and largest value is put right, and a failed import or patch
   network is no longer left in the history.
 - **A scan checked against its CAD part is shown in 3D,** and "Show me where"
-  goes through the places that differ.
-- **A change that could not be made says why under Features,** and what you
+  goes through the places that differ. It shows that part's size from the
+  start, says Pass or Fail alone, and gives its standard sizes as the CAD
+  part's.
+- **Studio's Review knows a broken part:** it shows where the part was
+  carried on past its scan, lists real faults first, and says how well the
+  rest matches. After you change a part's axes, the report describes how the
+  part stands now. An AI agent can turn a part by directions, or have it
+  stood square.
+- **The Smooth brush smooths everything you painted.** A long stroke stopped
+  at its first 200 places without saying so. It is also much quicker, and the
+  line under the view says about how long a stroke takes on a large mesh.
+  Selecting on a very large scan says that it takes longer there.
+- **A change that could not be made says why where you asked for it,** or at
+  the top of the part when you come back to it, and what you
   changed stays in its fields, after Cancel too. Cancelling a change no longer
   speaks of the first build's turns, and a cancelled run that used no AI model
   no longer speaks of turns paid for. Building a part again says first when
   changes under Features would be let go.
 - **Smaller things in the main window:** what "Try it first" found stays in
   sight at the top of Features; Scan faces stays painted after a change, and
-  its buttons work at the first press.
+  its buttons work at the first press. With "export STL" switched off, a part
+  has its 3D view and its compare to the scan. Searching says where the words
+  were found when they are not in the part's name. The 3D view stays still
+  while a change is tried or made in Engineer, and as a part opens in a
+  narrow window. Screen readers hear a build start once, with the part's
+  name.
 - **"Loading the part…" no longer stays over a part that is there,** which
   could happen when parts were changed quickly or a part was updated as it
   loaded.

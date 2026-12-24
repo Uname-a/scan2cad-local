@@ -89,10 +89,26 @@ export function revoxIn(dir) {
   return revox[0] ?? null
 }
 
+/** The points as scanned, before Revo Scan fuses them (Y15): beside the project file, not named in it. */
+const RAW = 'raw_preview.ply'
+
+/**
+ * What the reader needs of a .revox and does not find as every version so far writes it (Y17), [field names]; none for
+ * a project it can read whole. The rest is passed over where it is not there.
+ */
+export function lacksIn(j) {
+  const lists = (k) => Array.isArray(j[k]) && j[k].every((e) => e && typeof e === 'object' && typeof e.file === 'string')
+  return [
+    ...(typeof j.version === 'string' ? [] : ['version']),
+    ...['point_clouds', 'meshes'].filter((k) => !lists(k)),
+    ...(j.scan && typeof j.scan === 'object' && !Array.isArray(j.scan) ? [] : ['scan']),
+  ]
+}
+
 /**
  * One project, read: { id, dir, name, version, known, created, edited, preview, markers, scanMode, lineType,
- * scans: [{ kind: 'cloud' | 'mesh', name, rel, file, count, faces, spacing, bytes, mtime }] }, the scans
- * whose file is there, newest first. null when the folder has no .revox or one that is not JSON.
+ * lacks (lacksIn), scans: [{ kind: 'cloud' | 'mesh', name, rel, file, count, faces, spacing, bytes, mtime }],
+ * raw: the points as scanned, a scan of the same shape with raw: true, or null }, the scans whose file is there, newest first. null when the folder has no .revox or one that is not JSON.
  */
 export function readProject(dir) {
   const revoxName = revoxIn(dir)
@@ -131,6 +147,7 @@ export function readProject(dir) {
   for (const m of Array.isArray(j.meshes) ? j.meshes : []) take(m, 'mesh')
   scans.sort((a, b) => b.mtime - a.mtime)
   const preview = path.join(dir, 'preview.png')
+  const rawStat = stat(path.join(dir, RAW))
   const markers = path.join(dir, 'marker_framework.mkf')
   const revoxStat = stat(path.join(dir, revoxName))
   return {
@@ -157,7 +174,9 @@ export function readProject(dir) {
       globalMarkers: j.is_global_marker_based_scan === true,
     },
     scanner: scannerKey(ID, j.scan?.scanner_sn),
+    lacks: lacksIn(j),
     scans,
+    raw: rawStat?.isFile() && rawStat.size > 1024 ? { kind: 'cloud', raw: true, name: 'points as scanned', rel: RAW, file: path.join(dir, RAW), count: null, faces: null, spacing: null, bytes: rawStat.size, mtime: rawStat.mtimeMs } : null,
   }
 }
 

@@ -52,7 +52,7 @@ Each brand lives in `server/src/capture/brands/<id>/`. Its `index.js` exports on
 | `name` | The add-on's name in Settings, marked for translation: `mark('Revopoint scanner')`. |
 | `software` | The maker's program as it names itself, not translated: `'Revo Scan'`. |
 | `about` | One line for Settings, marked for translation. |
-| `knownVersions` | The project versions it has read. Another version is still read where it can be, and marked in the window. |
+| `knownVersions` | The project versions it has read. Another version is still read where it can be, and marked in the window. A project that gives `lacks` (fields the brand needs and does not find) is said to be one the app does not know yet. |
 | `defaultFolder(env, platform)` | Where the program keeps its projects, or `null`. |
 | `projectStamp(dir)` | The file in a folder that changes whenever the project is saved, or `null` when the folder is not a project. |
 | `readProject(dir)` | The project (`Project` typedef), or `null`. It only reads. Each scan's `file` must come through `inside()`. |

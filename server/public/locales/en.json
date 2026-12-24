@@ -624,6 +624,7 @@
     "other": "Clean all {n} now"
   },
   "Clean it with": "Clean it with",
+  "Clean the points as scanned": "Clean the points as scanned",
   "Clean the scan": {
     "one": "Clean the scan",
     "other": "Clean {n} scans"
@@ -3231,6 +3232,7 @@
   "The point that is to be 0, 0, 0. With Z or X given it may stay empty: it then stays where it is.": "The point that is to be 0, 0, 0. With Z or X given it may stay empty: it then stays where it is.",
   "The points at the cutting plane, seen flat, each scan in its colour; + and − zoom": "The points at the cutting plane, seen flat, each scan in its colour; + and − zoom",
   "The points changed since the mesh was made: make it again first.": "The points changed since the mesh was made: make it again first.",
+  "The points {software} showed while scanning, before it fused them: mostly fewer than the fused scan has, with doubled layers and marker dots still in, for this app to take away": "The points {software} showed while scanning, before it fused them: mostly fewer than the fused scan has, with doubled layers and marker dots still in, for this app to take away",
   "The printers’ keys are kept on this computer as plain text: it has no secure store the app can use.": "The printers’ keys are kept on this computer as plain text: it has no secure store the app can use.",
   "The queue has started": "The queue has started",
   "The queue starts at {time}": "The queue starts at {time}",
@@ -3497,6 +3499,10 @@
   "This system has no secure store: the key is written as plain text in the settings file, readable by your account. It is sent only to the provider.": "This system has no secure store: the key is written as plain text in the settings file, readable by your account. It is sent only to the provider.",
   "This uses {model}, and {others} for a second opinion or as a fallback. They cost money.": "This uses {model}, and {others} for a second opinion or as a fallback. They cost money.",
   "This uses {model}, which costs money.": "This uses {model}, which costs money.",
+  "This version of {software} ({v}) writes a project this app does not know yet: {n} project passed over.": {
+    "one": "This version of {software} ({v}) writes a project this app does not know yet: {n} project passed over.",
+    "other": "This version of {software} ({v}) writes projects this app does not know yet: {n} projects passed over."
+  },
   "This works on a body, and there is none yet. Make one first: a sketch, then Extrude or Revolve.": "This works on a body, and there is none yet. Make one first: a sketch, then Extrude or Revolve.",
   "This would leave a piece with no size: a line with no length, or a circle with no radius.": "This would leave a piece with no size: a line with no length, or a circle with no radius.",
   "Those points lie in a line (or two are the same): pick three apart.": "Those points lie in a line (or two are the same): pick three apart.",
@@ -4559,6 +4565,7 @@
   "the plan’s verdict (see the report)": "the plan’s verdict (see the report)",
   "the plan’s verdict still open": "the plan’s verdict still open",
   "the points": "the points",
+  "the points as scanned, before {software} fused them": "the points as scanned, before {software} fused them",
   "the points changed since: make it again to follow them": "the points changed since: make it again to follow them",
   "the same as now": "the same as now",
   "the scan": "the scan",
@@ -5154,6 +5161,10 @@
   },
   "{n} points matched; the scan moved into its coordinates, so places here are where the drawing has them": "{n} points matched; the scan moved into its coordinates, so places here are where the drawing has them",
   "{n} points, about {s} mm apart, {noise} mm of noise": "{n} points, about {s} mm apart, {noise} mm of noise",
+  "{n} project of {software} could not be read, and is passed over.": {
+    "one": "{n} project of {software} could not be read, and is passed over.",
+    "other": "{n} projects of {software} could not be read, and are passed over."
+  },
   "{n} region": {
     "one": "{n} region",
     "other": "{n} regions"

@@ -36,6 +36,10 @@ import revopoint from './brands/revopoint/index.js'
  * @property {string | null} scanner  scannerKey(brand id, serial): never the serial
  * @property {{ mode: string | null, modeCode: number | null, halfDepth: boolean, own: object, globalMarkers: boolean }} settings
  * @property {Scan[]} scans  newest first, only files that are there
+ * @property {Scan | null} [raw]  the points as scanned, before the program fused them, where it keeps them: to clean
+ *   here instead (CAPTURE.md Y15), its raw true
+ * @property {string[]} [lacks]  fields the brand needs and does not find: with a version it has not read, the project
+ *   is one this app does not know yet, and is said to be (Y17)
  *
  * @typedef {object} Brand  What a brand's add-on gives the core (brands/<id>/index.js).
  * @property {string} id        BRAND_ID: settings addons.<id> and scanners.<id>, captures' from, /api/scanners/<id>/

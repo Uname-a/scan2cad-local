@@ -1143,6 +1143,13 @@ core.
 - **Y15 · The raw scan, not only the fused one · Engineer · S · P2.**
   `raw_preview.ply` taken as the cloud to clean, for those who want this
   app's own overlap and marker handling in place of Revo's.
+  - **Built 24 December.** "Clean the points as scanned" on a scan's row
+    (Engineer), where the project keeps them; its marker list goes along, and
+    the job says the points are those before fusion. They are never listed as
+    a scan of their own. Tried in the window on a copy of one real project.
+  - **What they are:** a preview, coarser than the fused cloud in 56 of 61
+    projects here (42 % of its points at the median). For full detail with
+    this app's own handling, "Fuse again" from the frames is the better way.
 - **Y16 · Straight to inspection · Both · S · P2.** A STEP kept with a part
   name: each new scan of that name is inspected against it and the PDF
   written, with nothing clicked (the measuring plans of Y49 build on this).
@@ -1151,6 +1158,15 @@ core.
   "this Revo Scan version writes a project this app does not know yet"
   rather than guessing. A test holds one saved project of each version
   seen.
+  - **Built 24 December.** A new version that still has what the reader needs
+    (its version, its clouds and meshes with their files, its scan) is read
+    and marked "?" as before. One that has not, or that cannot be read at
+    all, is counted and said in the window, "This version of Revo Scan (7.0)
+    writes a project this app does not know yet". The test
+    (`test/revoversions.test.js`) holds a project of 6.0 and one of 6.1, with
+    their texts emptied, and fails when a version is called known without
+    one. Files Revo Scan writes beside them (frames, markers, `Pl.bin`)
+    refuse another layout by themselves (Y18).
 - **Y96 · Other Revopoint scanners, by the bridge · Both · M · P2 · needs
   projects from other models.** The bridge reads what Revo Scan 6 writes, so
   it should take a scan from any scanner Revo Scan 6 drives, not only this

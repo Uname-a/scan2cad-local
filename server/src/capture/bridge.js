@@ -278,6 +278,8 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
         defaultFolder: defaultOf(brand),
         found: watch.found,
         watching: watch.running,
+        // Projects of a kind this app does not know yet, passed over (Y17).
+        strange: watch.running ? watch.strange() : null,
         // Its program, for "Scan with …": null where the brand names none; found, once looked for.
         program: brand.program ? { name: brand.program.name, found: found.has(brand.id) ? Boolean(found.get(brand.id)) : null } : null,
         waiting: w ? { since: w.since, purpose: w.details?.purpose ?? null, go: goes(brand, w), whole: w.whole } : null,
@@ -369,7 +371,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     if (!found) throw Object.assign(new Error(`That scan is no longer in ${brand.software}'s projects.`), { status: 404 })
     const { project, scan } = found
     if (body.fuse != null) return takeFused(brand, project, scan, body, { cleanFirst, go })
-    const fromFrames = framesFor(brand, project, scan, body, { cleanFirst })
+    const fromFrames = scan.raw ? null : framesFor(brand, project, scan, body, { cleanFirst })
     if (fromFrames) {
       const job = await takeFromFrames(brand, project, scan, body, { cleanFirst, spacing: fromFrames, go })
       if (job) return job
@@ -751,6 +753,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     kind: scan.kind,
     spacing: scan.kind === 'cloud' ? scan.spacing : null,
     edge: scan.kind === 'mesh' ? scan.spacing : null,
+    raw: scan.raw === true,
     ...project.settings,
     markers: Boolean(project.markers),
     markerMm: brand.markerSize(project),

@@ -13,6 +13,12 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   → Add-ons → *Fuse scans again on* chooses Auto, the graphics card or the
   processor, and says which card was found, or why none. On Auto, a computer
   without one, or a card that fails, uses the processor: slower, the same scan.
+- **Clean the points as scanned.** Where a Revo Scan project keeps its points
+  from before fusion, a scan's row can take those to the cleanup, for this
+  app's own handling of doubled layers and markers (Engineer). They are mostly
+  fewer than the fused scan has.
+- **A new Revo Scan whose projects this app does not know is said to be one,**
+  in place of its scans quietly missing.
 - **Half-size full-field scans are fused better.** Their frames are stored
   tenths of a millimetre apart. *Fuse again* now places them on each other
   first: on five real scans they lie 4 to 45 % nearer each other, and the

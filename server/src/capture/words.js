@@ -23,6 +23,7 @@ export function captureWords(c, t) {
   if (c.globalMarkers) parts.push(t(mark('on a global marker frame')))
   else if (c.markers && c.markerMm) parts.push(t(mark('on markers of {mm} mm'), { mm: n(c.markerMm) }))
   else if (c.markers) parts.push(t(mark('on markers')))
+  if (c.raw) parts.push(t(mark('the points as scanned, before {software} fused them'), { software }))
   if (c.spacing && c.fused) parts.push(t(mark('fused again here from {software}’s saved frames at {mm} mm'), { software, mm: n(c.spacing) }))
   else if (c.spacing) parts.push(t(mark('fused at {mm} mm'), { mm: n(c.spacing) }))
   if (c.fused && c.mended && (c.mended.left || c.mended.placed)) parts.push(t(mark('its frames mended first: {left} left out, {placed} placed again'), { left: c.mended.left, placed: c.mended.placed }))

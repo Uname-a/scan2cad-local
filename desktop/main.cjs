@@ -703,6 +703,7 @@ const NOTICE = {
   not_done: (j) => t('{name}: not done — {pct} % within ±{T} mm. The STEP is ready; the report lists what is open.', fig(j)),
   changed: (j) => t('{name}: changed as asked — {pct} % of the scan within ±{T} mm. The STEP is ready.', fig(j)),
   failed: (j) => (j.error ? t('{name} failed: {error}', { name: j.name, error: j.error }) : t('{name} failed: see its log', { name: j.name })),
+  byhand: (j) => t('{name} is ready: model it in Studio.', { name: j.name }),
   waiting: (j) => t('{name} is waiting: check its axes in the 3D view, then model.', { name: j.name }),
 }
 
@@ -723,7 +724,7 @@ function notifyJobs(jobs) {
     if (mainWin ? mainWin.isFocused() : !background) return
     mainWin?.flashFrame(true)
     if (Notification.isSupported()) {
-      const n = new Notification({ title: kind === 'waiting' ? t('A scan is waiting for you') : kind === 'changed' ? t('A change is made') : t('A scan is finished'), body: say(j), icon })
+      const n = new Notification({ title: kind === 'waiting' || kind === 'byhand' ? t('A scan is waiting for you') : kind === 'changed' ? t('A change is made') : t('A scan is finished'), body: say(j), icon })
       n.on('click', () => showMainWindow(`#job=${j.id}`))
       n.show()
       log(`Notified: ${say(j)}`)

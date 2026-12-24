@@ -7,7 +7,7 @@ import { num } from '../format.js'
 import { mark, t } from '../i18n.js'
 import { uploads } from './upload.js'
 
-const STATUS = { draft: mark('draft'), queued: mark('queued'), running: mark('running'), waiting: mark('check the axes'), interrupted: mark('cut short'), paused: mark('paused'), done: mark('met'), target_reached: mark('target reached'), changed: mark('changed'), not_done: mark('not done'), failed: mark('failed'), cancelled: mark('cancelled') }
+const STATUS = { draft: mark('draft'), queued: mark('queued'), running: mark('running'), waiting: mark('check the axes'), byhand: mark('model it in Studio'), interrupted: mark('cut short'), paused: mark('paused'), done: mark('met'), target_reached: mark('target reached'), changed: mark('changed'), not_done: mark('not done'), failed: mark('failed'), cancelled: mark('cancelled') }
 export const statusWord = (s) => (STATUS[s] ? t(STATUS[s]) : s)
 // Under a part's verdict, where there is room: a target reached is said with what it leaves open, as the report says
 // it, so that it does not read against "Not met yet" on the line above.
@@ -17,7 +17,7 @@ export const statusLine = (s) => (STATUS_LONG[s] ? t(STATUS_LONG[s]) : statusWor
 const STAGES = { engine: mark('starting the engine'), ingest: mark('reading the files'), cleanfirst: mark('cleaning the scan'), merge: mark('merging the scans'), open: mark('opening the scan'), wrap: mark('closing the point cloud'), inspect: mark('checking the scan'), repair: mark('repairing the scan'), align: mark('aligning'), model: mark('modelling'), review: mark('second opinion'), export: mark('exporting'), verify: mark('measuring against the scan'), report: mark('writing the report'), edit: mark('making the change'), try: mark('trying the change'), revert: mark('going back'), instruction: mark('making the change'), clean: mark('starting'), scans: mark('reading the scans'), steps: mark('playing the steps'), mesh: mark('making the mesh'), mend: mark('mending the mesh'), meshread: mark('reading the mesh') }
 export const stageWord = (s) => (STAGES[s] ? t(STAGES[s]) : (s ?? ''))
 // The way a part was made (pipeline.js result.route), in the page's language rather than its code (AUDIT-2026-11-30 U13).
-const ROUTES = { agent: mark('AI model'), profile: mark('built-in route'), 'agent+profile': mark('AI model, then the built-in route'), inspect: mark('checked against a CAD part') }
+const ROUTES = { agent: mark('AI model'), profile: mark('built-in route'), 'agent+profile': mark('AI model, then the built-in route'), inspect: mark('checked against a CAD part'), hand: mark('by hand, in Studio') }
 export const routeWord = (r) => (ROUTES[r] ? t(ROUTES[r]) : (r ?? ''))
 
 /**
@@ -43,7 +43,7 @@ const PLAIN = { good: mark('Good match'), close: mark('Close match'), look: mark
 /** A job's badge: the plain grade or state (its colour in both levels), the exact status word in Engineer. */
 export function badgeOf(j) {
   const s = j.status
-  const cls = FINISHED.includes(s) ? grade(s, j.result?.withinT, opensCount(s) && openIn(j.result)) : s === 'running' ? 'busy' : s === 'queued' ? 'queued' : s === 'waiting' ? 'turn' : s === 'failed' ? 'failed' : s === 'cancelled' ? 'cancelled' : s === 'interrupted' ? 'stopped' : s === 'paused' ? 'paused' : s === 'draft' && j.look && !uploads.has(j.id) ? 'turn' : 'draft'
+  const cls = FINISHED.includes(s) ? grade(s, j.result?.withinT, opensCount(s) && openIn(j.result)) : s === 'running' ? 'busy' : s === 'queued' ? 'queued' : s === 'waiting' || s === 'byhand' ? 'turn' : s === 'failed' ? 'failed' : s === 'cancelled' ? 'cancelled' : s === 'interrupted' ? 'stopped' : s === 'paused' ? 'paused' : s === 'draft' && j.look && !uploads.has(j.id) ? 'turn' : 'draft'
   const css = { queued: 'busy', stopped: 'turn', paused: 'turn', cancelled: '', draft: '' }[cls] ?? cls
   // A part waiting: its place in line, "Next" for the first.
   if (cls === 'queued') {

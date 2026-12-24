@@ -302,10 +302,10 @@ export function createStage(el, { cubeHost = null } = {}) {
     if (d && dev && !had) dev.R = defaultRange(d, dev.T)
     began()
   }
-  /** The part's first shape is looked at whole; after that the camera is the person's. */
+  /** The part's first shape, or the scan where there is no part yet, is looked at whole; after that the camera is the person's. */
   function began() {
     dress()
-    if (first && part) {
+    if (first && (part || scan)) {
       first = false
       fit()
     }

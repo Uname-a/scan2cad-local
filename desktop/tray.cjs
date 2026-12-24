@@ -33,7 +33,7 @@ function queueSummary(list, hold = null) {
   return {
     running: running ? { id: running.id, name: running.name ?? running.id, stage: running.stage ?? null } : null,
     queued: jobs.filter((j) => j.status === 'queued').length,
-    waiting: jobs.filter((j) => j.status === 'waiting').length,
+    waiting: jobs.filter((j) => j.status === 'waiting' || j.status === 'byhand').length,
     paused: Boolean(hold?.paused),
     runAt: hold?.runAt ?? null,
   }

@@ -22,6 +22,8 @@ export function openStudio(id) {
 
 /** A finished part with a CAD model of the app's: no cleanup, and not a scan checked against the person's own part. */
 const editable = (job) => FINISHED.includes(job.status) && job.purpose !== 'clean' && !job.result?.clean && !job.result?.inspect
+/** A scan prepared and waiting to be modelled by hand (server byhand.js): its one way on is Studio. */
+const toModel = (job) => job.status === 'byhand'
 const nameOf = (id) => state.jobs.find((j) => j.id === id)?.name ?? '?'
 
 // What the service says of the part shown (GET …/studio), for the reasons only it knows: no project, no tolerance.
@@ -47,18 +49,24 @@ function whyNow(job) {
 /** The buttons, the banner and the line, as the part shown and the service stand. */
 export function syncStudio() {
   const job = shownJob()
-  const offered = Boolean(job && editable(job))
+  const model = Boolean(job && toModel(job))
+  const offered = Boolean(job && (editable(job) || model))
   const here = Boolean(job && state.studio?.job === job.id)
   if (offered && !here) askService(job)
   const why = offered && !here ? (whyNow(job) ?? (said.job === job.id ? said.why : null)) : null
   const was = $('#v-studio').hidden
   for (const b of [$('#v-studio'), $('#d-studio')]) {
-    b.hidden = !offered
+    b.hidden = !offered || model
     b.disabled = Boolean(why)
     b.title = why ?? t('Edit the part in Studio: every tool, in a window of its own')
   }
   if (was !== $('#v-studio').hidden) syncTools()
   $('#d-studio-open').hidden = !here
+  $('#d-hand').hidden = !model || here
+  $('#d-hand-go').disabled = Boolean(why)
+  $('#d-hand-go').title = why ?? ''
+  $('#d-hand-error').hidden = !model || !job.error
+  $('#d-hand-error').textContent = (model && job.error) || ''
   const elsewhere = offered && state.studio && !here
   $('#d-studio-note').hidden = !elsewhere
   $('#d-studio-note').textContent = elsewhere ? t('“{name}” is open in Studio, so this part cannot be opened there until that is done.', { name: nameOf(state.studio.job) }) : ''
@@ -70,10 +78,10 @@ export function onStudio({ job, open }) {
   if (shownJob()) renderDetailHead()
 }
 
-for (const b of ['#v-studio', '#d-studio', '#d-studio-go']) $(b).onclick = () => shownJob() && openStudio(shownJob().id)
+for (const b of ['#v-studio', '#d-studio', '#d-studio-go', '#d-hand-go']) $(b).onclick = () => shownJob() && openStudio(shownJob().id)
 $('#d-studio-discard').onclick = async () => {
   const job = shownJob()
-  if (!job || !(await ask(t('Discard what was done to “{name}” in Studio? The part stays as it was before.', { name: job.name }), { ok: t('Discard'), danger: true, safe: true }))) return
+  if (!job || !(await ask(toModel(job) ? t('Discard what was done to “{name}” in Studio? The scan goes on waiting to be modelled.', { name: job.name }) : t('Discard what was done to “{name}” in Studio? The part stays as it was before.', { name: job.name }), { ok: t('Discard'), danger: true, safe: true }))) return
   try {
     await api(`/api/jobs/${job.id}/studio`, { method: 'POST', body: JSON.stringify({ action: 'discard' }) })
   } catch (err) {

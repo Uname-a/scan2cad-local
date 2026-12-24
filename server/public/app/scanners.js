@@ -34,7 +34,7 @@ import { fail, notify } from '../ui.js'
 import { select } from './detail.js'
 import { refresh } from './header.js'
 import { renderLive } from './scannerlive.js'
-import { purposeNow } from './upload.js'
+import { handNow, purposeNow } from './upload.js'
 
 const FEW = 3
 const MANY = 12
@@ -246,6 +246,7 @@ function details(purpose) {
     description: $('#next-desc').value.trim(),
     tolerance: $('#next-tol').value || null,
     agent: $('#next-agent').checked ? 'external' : null,
+    route: handNow() ? 'hand' : null,
     ...(purpose === 'clean' && $('#next-clean').value ? { cleanPreset: $('#next-clean').value } : {}),
   }
 }

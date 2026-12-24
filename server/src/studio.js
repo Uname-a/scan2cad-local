@@ -43,6 +43,7 @@ import { writeFileAtomic } from './atomic.js'
 import { confineCall, opensSession, READS_INTO_PART } from './enginetools.js'
 import { readMakers } from './makers.js'
 import { summarizeModel } from './model.js'
+import { BY_HAND, handProject } from './byhand.js'
 import { closedSolid, ENGINE_EDIT_FILE, projectFiles, waitForBodies } from './pipeline.js'
 import { compareScore } from './profile.js'
 import { dropEmptyWork } from './provenance.js'
@@ -180,12 +181,18 @@ export class Studio {
     const job = this.jobs.get(id)
     if (!job) return { code: 'gone', message: 'No such job' }
     if (['queued', 'running'].includes(job.status)) return { code: 'busy', message: 'This part is being built: open it in Studio when it has finished.' }
-    if (!FINISHED.has(job.status)) return { code: 'gone', message: 'Only a finished part can be opened in Studio.' }
-    if (!fs.existsSync(projectFiles(this.jobs.dirOf(id), job.name).project)) return { code: 'gone', message: 'This part has no Banana Scan project to open.' }
+    if (!FINISHED.has(job.status) && job.status !== BY_HAND) return { code: 'gone', message: 'Only a finished part can be opened in Studio.' }
+    if (!fs.existsSync(this.#project(job))) return { code: 'gone', message: 'This part has no Banana Scan project to open.' }
     if (!(this.#result(id)?.tolerance?.T > 0)) return { code: 'gone', message: 'This part has no tolerance to measure by.' }
     if (this.session && this.session.id !== id) return { code: 'busy', message: `${this.jobs.get(this.session.id)?.name ?? 'Another part'} is open in Studio: update it or discard its changes first.` }
     const why = this.busy(id)
     return why ? { code: 'busy', message: why } : null
+  }
+
+  /** What is opened: a finished part's project, or the prepared scan's of a part modelled by hand (byhand.js). */
+  #project(job) {
+    const dir = this.jobs.dirOf(job.id)
+    return job.status === BY_HAND ? handProject(dir) : projectFiles(dir, job.name).project
   }
 
   #result(id) {
@@ -322,7 +329,11 @@ export class Studio {
       name: job.name,
       since: new Date(this.now()).toISOString(),
       T: this.#result(id).tolerance.T,
-      project: saved ? path.join(dir, AUTOSAVE_FILE) : projectFiles(dir, job.name).project,
+      project: saved ? path.join(dir, AUTOSAVE_FILE) : this.#project(job),
+      // A scan with no part yet (byhand.js): "Update the part" ends its run, and there is no part to compare with.
+      byHand: job.status === BY_HAND,
+      // Known to hold no solid yet: none is waited for as it opens.
+      bodiless: job.status === BY_HAND && (!saved || saved.solid === false),
       // What was done before this session, where it picks one up.
       saved: Boolean(saved),
       // The sketch open in the window's editor, or null: see sketch().
@@ -357,7 +368,7 @@ export class Studio {
         await this.#load(s, { call, signal })
         await this.#refresh(s, { must: true })
         s.fit = await this.#score(s, tryCall)
-        s.before ??= s.fit
+        if (!s.byHand) s.before ??= s.fit
         s.state = { ...s.state, fit: s.fit, before: s.before }
       } catch (err) {
         const stopped = signal.aborted
@@ -378,10 +389,10 @@ export class Studio {
     await call('session_reset', { discard: true })
     await call('project_load', { path: s.project, discard: true })
     try {
-      await this.steps.waitForBodies(call, { log: () => {}, signal, ...(s.saved ? { solidMs: 10000 } : {}) })
+      await this.steps.waitForBodies(call, { log: () => {}, signal, ...(s.bodiless ? { solidMs: 0 } : s.saved ? { solidMs: 10000 } : {}) })
     } catch (err) {
       // A session may have been left at a point with no solid: the person goes on from there. A finished part has one.
-      if (!s.saved || err.code !== 'no_solid') throw err
+      if (!(s.saved || s.byHand) || err.code !== 'no_solid') throw err
     }
     s.mark = (await call('history_checkpoint'))?.json?.checkpoint
     if (!s.mark) throw new Error('The engine keeps no mark of the part.')
@@ -511,7 +522,7 @@ export class Studio {
     // Under another name first: a save cut short leaves the last one whole.
     const fresh = path.join(s.dir, AUTOSAVE_NEW)
     await call('project_save', { path: fresh })
-    writeFileAtomic(path.join(s.dir, AUTOSAVE_NOTE), JSON.stringify({ finished: this.jobs.get(s.id)?.finished ?? null, did: this.#did(s), before: s.before, ...(left ? { left } : {}), at: new Date(this.now()).toISOString() }))
+    writeFileAtomic(path.join(s.dir, AUTOSAVE_NOTE), JSON.stringify({ finished: this.jobs.get(s.id)?.finished ?? null, did: this.#did(s), before: s.before, solid: s.shape?.answer.solid ?? null, ...(left ? { left } : {}), at: new Date(this.now()).toISOString() }))
     fs.renameSync(fresh, path.join(s.dir, AUTOSAVE_FILE))
     s.wrote = true
   }
@@ -520,13 +531,22 @@ export class Studio {
   async keep(id) {
     const s = this.#of(id)
     return this.#then(s, 'keep', async ({ call, signal }) => {
-      if (!this.#changed(s)) throw new StudioError('unchanged', 'Nothing was changed: there is nothing to update the part with.')
+      if (!this.#changed(s)) throw new StudioError('unchanged', s.byHand ? 'Nothing is modelled yet: there is nothing to make the part of.' : 'Nothing was changed: there is nothing to update the part with.')
       try {
         await this.steps.waitForBodies(call, { log: () => {}, signal, solidMs: SOLID_MS, pauseMs: 250 })
       } catch (err) {
         // Queued, it would be refused, and what was done here lost with the session.
         if (err.code !== 'no_solid') throw err
+        if (s.byHand) throw new StudioError('no_solid', 'There is no closed solid yet: make one first, with a sketch and then Extrude or Revolve.')
         throw new StudioError('no_solid', 'The part has no closed solid as it stands: undo the last step, or mend it, then update the part.')
+      }
+      if (s.byHand) {
+        // The session as saved is what the run ends on, and stays until it has: one that fails is picked up from it.
+        await this.#autosave(s, call)
+        const made = this.jobs.finishByHand(id, { project: AUTOSAVE_FILE, note: AUTOSAVE_NOTE, did: this.#did(s) })
+        this.log(`Studio: ${s.name} is closed, the part to be checked and exported`)
+        this.#finish(s)
+        return made
       }
       await call('project_save', { path: path.join(s.dir, ENGINE_EDIT_FILE) })
       // Queued while the engine is still held: it starts once the session is over. One that is refused leaves the session open.
@@ -589,6 +609,7 @@ export class Studio {
         seq: s.seq,
         since: s.since,
         changed: this.#changed(s),
+        byHand: s.byHand,
         building: ['waiting', 'building'].includes(brief.build),
         canUndo: Boolean(session.history?.undo),
         canRedo: Boolean(session.history?.redo),
@@ -783,7 +804,7 @@ export class Studio {
       return answer
     })
     // Kept beside the part after the answer is given: a page lost costs what was done since at most.
-    if (made.solid && !s.over && s.kept !== s.seq) {
+    if ((made.solid || s.byHand) && !s.over && s.kept !== s.seq) {
       const seq = s.seq
       this.#then(s, 'autosave', async ({ call }) => {
         await this.#autosave(s, call)

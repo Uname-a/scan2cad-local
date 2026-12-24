@@ -76,6 +76,7 @@ import { MADE_FILE, keepMakers } from './makers.js'
 import { applyEdits, planEdits, readModel, brokenBy, brokenWords } from './model.js'
 import { needsWords } from './treestate.js'
 import { languageOf, languageName } from './locale.js'
+import { clearHalf, dropHandWork, handSteps, waitByHand } from './byhand.js'
 import { dropRenamed, outputBase, stlInches, stepSchema } from './exportnames.js'
 import { describeReduction, largeScanNote, reduceTolerance } from './reduction.js'
 import { fingerprint, filesOf, recordName, recordOf, writeRecord } from './record.js'
@@ -391,6 +392,8 @@ async function runJob(job, ctx, run = {}) {
   fs.mkdirSync(outDir, { recursive: true })
   // Picked up where the app's stopping cut it short: from the checkpoint that run left (checkpoint.json).
   const resume = job.resume ? readCheckpoint(job.dir) : null
+  // The second half of a part modelled by hand (byhand.js): never begun afresh, which would clear what the person drew on.
+  if (job.handed && !resume) throw new Error('The prepared scan is gone: prepare it again.')
   // A run starts clean: nothing the last run made may pass for this one's.
   if (!resume) {
     clearRun(job.dir)
@@ -428,8 +431,11 @@ async function runJob(job, ctx, run = {}) {
     stage('engine', 5)
     await engine.ensurePage()
     await call('session_reset', { discard: true })
-    await call('project_load', { path: resume.project, discard: true })
-    log(`Picked up where the last run stopped: the checkpoint saved ${resume.turns ? `after ${resume.turns} turns of modelling` : 'before modelling'}`)
+    await call('project_load', { path: job.handed ? path.join(job.dir, job.handed.project) : resume.project, discard: true })
+    if (job.handed) {
+      delete result.resumed
+      log('The part modelled by hand in Studio: to be checked, measured and exported')
+    } else log(`Picked up where the last run stopped: the checkpoint saved ${resume.turns ? `after ${resume.turns} turns of modelling` : 'before modelling'}`)
     // Hints, caliper readings or the scan's preparation changed while it was paused: the run goes on with those it began
     // with, and says so rather than dropping them without a word (jobs.js, AUDIT-2026-11-30 J10).
     const unused = changedWords(job.changedSince)
@@ -440,11 +446,20 @@ async function runJob(job, ctx, run = {}) {
     }
     let kept = false
     try {
-      return await modelAndFinish({ engine, settings, s, job, result, call, tryCall, log, stage, clock, event, signal, qa: resume.qa, inspect: resume.inspect, align: resume.align, bounds: resume.bounds, tol: resume.tol, base, outDir, resume })
+      const done = await modelAndFinish({ engine, settings, s, job, result, call, tryCall, log, stage, clock, event, signal, qa: resume.qa, inspect: resume.inspect, align: resume.align, bounds: resume.bounds, tol: resume.tol, base, outDir, resume })
+      if (job.handed) dropHandWork(job.dir, [job.handed.project, job.handed.note])
+      return done
     } catch (err) {
-      kept = keepsCheckpoint(err)
+      kept = Boolean(job.handed) || keepsCheckpoint(err)
+      if (job.handed) {
+        // Back to the scan waiting to be modelled, what the person drew untouched (jobs.js).
+        clearHalf(job.dir)
+        writeJson(job.dir, 'result.json', { ...resume.result, status: 'byhand', bounds: resume.bounds })
+      }
       throw err
     } finally {
+      // The engine's own folder, made beside the project it was given.
+      if (job.handed) dropEmptyWork(job.dir)
       // Cancelled, or stopped by a refused key: the checkpoint stays, so the turns paid for can be picked up (jobs.js offers it).
       if (!signal?.aborted && !kept) dropCheckpoint(job.dir)
     }
@@ -964,6 +979,14 @@ async function runJob(job, ctx, run = {}) {
   if (ref) return inspectAndFinish({ engine, s, job, result, call, tryCall, log, stage, clock, tol, base, outDir, refFile: ref.reference, namedPoints })
   // The checkpoint: what the run knows so far and the prepared scan's project, to pick up from if the app stops.
   writeCheckpoint(job.dir, { result, qa, inspect, align, bounds, tol, turns: 0, usage: null }, path.join(outDir, `${base}_prep.bananascan`))
+  // Modelled by the person in Studio (byhand.js): the run ends here, its checkpoint kept for them to go on from.
+  if (job.byHand) {
+    await waitByHand({ dir: job.dir, result, bounds, tryCall })
+    clock.stop()
+    writeJson(job.dir, 'result.json', result)
+    log('The scan is ready: model it in Studio')
+    return result
+  }
   let kept = false
   try {
     return await modelAndFinish({ engine, settings, s, job, result, call, tryCall, log, stage, clock, event, signal, qa, inspect, align, bounds, tol, base, outDir, resume: null })
@@ -1071,7 +1094,13 @@ async function modelAndFinish({ engine, settings, s, job, result, call, tryCall,
   const facts = (external || llm) && !resume ? await scanFacts({ dir: job.dir, bounds, signal, tol: qa?.tessellation?.cad ? tol.T : null }).catch((err) => (err.code === 'cancelled' ? Promise.reject(err) : (log(`The scan's readings for the model failed: ${err.message}`), null))) : null
   const factsNote = [scanFactsNote(facts), regionsText].filter(Boolean).join('\n\n')
   const seedNote = (external || llm) && !resume && !job.broken && s.pipeline?.seedFromRoute === true ? await seedFromRoute({ engine, bounds, T: tol.T, call, tryCall, log, result, signal, dir: job.dir, cadExport: Boolean(qa?.tessellation?.cad) }) : ''
-  if (external) {
+  if (job.handed) {
+    // The person modelled it, in Studio: taken as it stands, nothing of it snapped, mended or tried against the
+    // built-in route's part.
+    route = 'hand'
+    result.hand = { did: handSteps(job.handed.did) }
+    await waitForBodies(call, { log, signal, solidMs: 10000 }).catch((err) => (err.code === 'no_solid' ? null : Promise.reject(err)))
+  } else if (external) {
     route = 'agent'
     const opening = openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps: s.llm.maxSteps, seedNote, factsNote })
     // The brief the app's own model gets, its system prompt then the opening message: one text for the agent to read first.
@@ -1194,6 +1223,7 @@ ${resumeNote(resume)}` : opening}`
   }
   let check = (await tryCall('reverse_body_check', {}, { quiet: true }))?.json
   const hasBody = () => (check?.bodies ?? []).some((b) => b.closed && b.solids >= 1)
+  if (route === 'hand' && !hasBody()) throw new Error('There is no closed solid to make the part of: open it in Studio again and close it.')
   if (!hasBody()) {
     if (route === 'agent') result.warnings.push(await clearUnfinished({ tryCall, outDir, base, log }))
     route = route === 'agent' ? 'agent+profile' : 'profile'
@@ -1229,6 +1259,11 @@ ${resumeNote(resume)}` : opening}`
       result.warnings.push(`The model left ${lo.kept.length === 1 ? 'a second closed body' : `${lo.kept.length} more closed bodies`} beside the part: ${names}. ${lo.kept.length === 1 ? 'It is' : 'They are'} exported with it, each a solid of its own: check the STEP before using it.`)
       log(`The part came out as ${lo.kept.length + 1} closed bodies: ${names} beside ${lo.part ?? 'the part'}; all exported`)
     }
+  }
+  if (route === 'hand') {
+    // What the person hid is in no file, as after a change made in Studio.
+    const shown = await shownBodies({ check, tryCall })
+    if (closedSolid(shown.check)) hidden = shown.hidden
   }
   // What the model built, its faces snapped to the part's axes and to each
   // other within ±0.5° as the built-in route's are, kept only where the part
@@ -1273,7 +1308,7 @@ ${resumeNote(resume)}` : opening}`
   }
 
   // A broken part made as a replacement piece: both bodies there, named as the model was told (broken.js).
-  result.broken = job.broken ? { ...job.broken } : null
+  result.broken = job.broken && route !== 'hand' ? { ...job.broken } : null
   if (job.broken?.mode === 'piece' && route === 'agent') {
     const named = result.agent?.finish?.bodies ?? {}
     const whole = named.whole || WHOLE_BODY

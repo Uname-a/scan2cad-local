@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Scans dropped or picked: what they are for, their details, the uploads.
 
-import { $, api, detail, esc, isStale, selected, staleError, state } from './core.js'
+import { $, api, detail, esc, isStale, level, selected, staleError, state } from './core.js'
 import { nextDetails, resetDetails } from '../choices.js'
 import { cameBack, dragOutEnded } from '../dragout.js'
 import { mark, t, tn } from '../i18n.js'
@@ -127,6 +127,8 @@ export async function submitFiles(fileList, { answered = false } = {}) {
   const pieces = $('#next-pieces').checked && scans.length > 1
   // Modelled by the person's own AI agent over the app's MCP server (external.js), in place of Settings' model.
   const agent = $('#next-agent').checked ? 'external' : null
+  // Modelled by the person in Studio, once prepared (server byhand.js).
+  const route = handNow() ? 'hand' : null
   // One scan that fails does not stop the others: each is tried, and those that failed are said together at the end
   // (AUDIT-2026-11-30 U6).
   const failed = []
@@ -143,7 +145,7 @@ export async function submitFiles(fileList, { answered = false } = {}) {
     const name = pieces ? tn(scans.length - 1, '{name} and {n} more piece', '{name} and {n} more pieces', { name: scan.name }) : scan.name
     let job
     try {
-      job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ ...nextDetails(), name, description: desc, tolerance: tol || null, sprayMm: spray || null, units, checkAxes, broken, scanFrame, hideNames, pieces, agent, purpose: cad ? 'inspect' : purpose === 'inspect' ? null : purpose, ...(purpose === 'clean' && !cad && $('#next-clean').value ? { cleanPreset: $('#next-clean').value } : {}) }) })
+      job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ ...nextDetails(), name, description: desc, tolerance: tol || null, sprayMm: spray || null, units, checkAxes, broken, scanFrame, hideNames, pieces, agent, route, purpose: cad ? 'inspect' : purpose === 'inspect' ? null : purpose, ...(purpose === 'clean' && !cad && $('#next-clean').value ? { cleanPreset: $('#next-clean').value } : {}) }) })
     } catch (err) {
       // The app restarted (a stale token): every other scan would be refused the same way, and the page says so once.
       if (err?.quiet) throw err
@@ -198,6 +200,7 @@ export async function submitFiles(fileList, { answered = false } = {}) {
   $('#next-frame').checked = state.settings?.pipeline?.keepScanFrame === true
   $('#next-hide').checked = state.settings?.privacy?.hideNames === true
   $('#next-agent').checked = state.settings?.pipeline?.ownAgent === true
+  $('#next-hand').checked = false
   $('#next-details').open = false
   await refresh()
   // Several dropped together: the first is the one to look at first, the others waiting under it in the list.
@@ -221,6 +224,8 @@ const POINTS_NOTE = mark('With a CSV of named points beside them (a header of na
 // The app's two modes (the tiles in New scan): Scan to CAD, its purpose chosen under it, or Clean a scan
 // (purpose 'clean'). Switching back to CAD takes up the CAD purpose last chosen.
 let mode = 'cad'
+/** Whether the next scan is to be modelled by hand: asked in Engineer only, so a tick left there does not count in Simple. */
+export const handNow = () => level() === 'engineer' && $('#next-hand').checked
 /** What the next scans are for: 'clean' in the cleaning mode, else the CAD purpose chosen. */
 export const purposeNow = () => (mode === 'clean' ? 'clean' : $('#next-purpose').value)
 const DROP_WORDS = {

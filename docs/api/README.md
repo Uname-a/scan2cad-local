@@ -191,6 +191,8 @@ stateDiagram-v2
   interrupted --> queued: POST …/resume
   queued --> cancelled: POST …/cancel
   running --> cancelled: POST …/cancel
+  running --> byhand: route "hand", the scan prepared
+  byhand --> queued: Studio's keep, or POST …/start
   done --> changed: a change made
   not_done --> changed
   target_reached --> changed
@@ -202,6 +204,7 @@ stateDiagram-v2
 | `queued` | Waiting its turn. | |
 | `running` | Being built, or a change being made. | |
 | `waiting` | Stopped after alignment for the person to check the axes (`checkAxes`). | yes |
+| `byhand` | The scan is prepared and waits for a person to model it in Studio (`route: "hand"`). | yes |
 | `done` | Built, and the plan's verdict says met. | yes |
 | `target_reached` | Built, within its tolerance target. | yes |
 | `not_done` | Built, the target not reached: the best solid, with what is open. | yes |
@@ -242,7 +245,7 @@ a script most often wants:
 | Field | What |
 |---|---|
 | `status` | The verdict, as the job's status. |
-| `route` | How it was modelled: `agent` (the app's AI model or your own agent), `profile` (the built-in route), `agent+profile` (the model left no closed solid and the built-in route built one), or `inspect` (a part checked against a reference, not modelled). |
+| `route` | How it was modelled: `agent` (the app's AI model or your own agent), `profile` (the built-in route), `hand` (by a person in Studio, the steps in `hand.did`), `agent+profile` (the model left no closed solid and the built-in route built one), or `inspect` (a part checked against a reference, not modelled). |
 | `tolerance.T` | The tolerance held to, ± mm. |
 | `review.withinT` | The share of the scan within ±T of the part, %. |
 | `bands` | The deviation in bands, for the report. |

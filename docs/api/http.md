@@ -107,6 +107,7 @@ is the job's summary.
 | `pieces` | boolean | Its files are pieces of one part, merged before modelling. |
 | `agent` | `"external"` | Modelled by your own AI agent over `scan2cad-mcp` (or [over HTTP](#your-own-ai-agent)), not the app's model. |
 | `route` | `"builtin"` | The built-in route alone: no AI model, nothing spent, whatever Settings say. |
+| | `"hand"` | A person models it in Studio: the scan is prepared, then the job waits (status `byhand`) until Studio's [`keep`](#post-apijobsidstudio) ends the run. No AI model. Left out for a cleanup and a check against a CAD part. |
 | `purpose` | `cad` \| `print` \| `inspect` \| `sheet` \| `clean` | What the part is for: the files it leads with, and a cut outline for sheet. `clean`: the scan cleaned, nothing modelled ([a cleanup](#a-cleanup)). |
 | `partNumber`, `revision`, `customer`, `note` | string | The part's own fields (`partfields.js`; 80, 40, 120 and 1000 characters at most): on the report, the inspection PDF and the CSV of several parts, and found by the list's search. The AI model is not told them. |
 | `calibration` | string | A scanner calibration's id, or `"none"`. Left out: the one Settings use for new scans. |
@@ -817,7 +818,9 @@ part, float32 `x, y, z, d` as the deviation routes give them; its faces as
 
 A finished part opened in a window of its own, where any of the engine's tools
 is run on it by hand (`studio.js`). The engine keeps the part open between
-calls; nothing reaches the part's files until `keep`. The window is
+calls; nothing reaches the part's files until `keep`. A job waiting to be
+modelled by hand (status `byhand`, from `route: "hand"`) opens here too: its
+prepared scan, with no body yet. The window is
 `/studio.html#job={id}`: the desktop app opens it with
 `window.scan2cad.openStudio(id)`, one window a part, and in a browser it is
 opened with `window.open('/studio.html#job=' + id)`.
@@ -836,7 +839,7 @@ An error is `{ error, code }`, `error` a sentence for the person:
 | `stopped` | 409 | The step was stopped by `stop`. (A `call` stopped answers 200 with `stopped: true`.) |
 | `engine` | 409 | `GET …/tools` while the engine is not running. |
 | `gone` | 400 | The part cannot be opened: not finished, no project, no tolerance, no saved session to pick up. |
-| `unchanged` | 400 | `keep` with nothing changed. The session goes on. |
+| `unchanged` | 400 | `keep` with nothing changed, or on a `byhand` job with nothing modelled yet. The session goes on. |
 | `no_solid` | 400 | `keep` while the part has no closed solid. The session goes on. |
 | `refused` | 400 | `undo` or `redo` with nothing to undo or redo, in the engine's words. |
 | `bad`, null, any other | 400 | What was asked makes no sense, or the engine failed. |
@@ -867,8 +870,8 @@ nothing: `state` is the state last read.
 | `stop` | Stop the step under way, and those waiting behind it. Answer at once: `{ ok: true, stopped }`, how many. A feature whose build is stopped may be left suppressed: the state says. |
 | `sketch` | The window's sketch editor opened on a sketch, said before it moves the rollback bar: `sketch: { id, bar: { to } }`, `to` where the bar stood, null for the end; `sketch: null`: away again. Answer: `{ ok: true }`. A session left, or opened again, with the editor open has the bar put back and the sketch kept as it had got. |
 | `save` | The session as it stands saved beside the part, unless it already is: what a step that is given up goes back to (`call`, `step`). Answer: `{ ok: true }`. |
-| `keep` | "Update the part": the engine's project saved and the part queued to be measured and exported as a change, noted "Edited in Studio: …" with what was done. Answer: the job's summary. The session is over. |
-| `discard` | End it and keep nothing, any saved session included. Answer: `{ ok: true }`. |
+| `keep` | "Update the part": the engine's project saved and the part queued to be measured and exported as a change, noted "Edited in Studio: …" with what was done. On a `byhand` job the run is queued to end instead: checked, reviewed, exported and reported as any run; if that fails or is cancelled the job is `byhand` again, `job.error` says why, and the session is there to pick up. Answer: the job's summary. The session is over. |
+| `discard` | End it and keep nothing, any saved session included. A `byhand` job goes on waiting. Answer: `{ ok: true }`. |
 
 #### The state of a Studio session
 
@@ -877,6 +880,7 @@ nothing: `state` is the state last read.
 | `job`, `since`, `T` | The part, when it was opened (ISO), its tolerance in mm. |
 | `seq` | Goes up with every step made, undone or redone; the same `seq`, the same part. |
 | `changed` | Whether the part stands otherwise than as kept. |
+| `byHand` | Whether this is a prepared scan modelled by hand, with no part made of it yet. `before` is then null, and `fit` too until there is a body. |
 | `building` | Whether the engine was still building when this was read. |
 | `canUndo`, `canRedo`, `undo`, `redo` | Whether there is a step to undo or redo, and the engine's name for it, or null. The history holds 64 steps. |
 | `features` | The features in order, each the engine's own row (`id`, `name`, `kind`, `status`, `visible`, and by kind `message`, `value`, `unit`, `exprs`, `uses`, `bodies`, `plane`, `pieces`, `constraints`), with `suppressed` and `rolledBack`. `status`: `ok`, `failed`, `suppressed`, `rolled back` or `not built`. |

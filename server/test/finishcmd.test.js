@@ -70,6 +70,7 @@ test('only the queue saying a part was just made counts: a record saved for a re
   assert.equal(noticeOf({ type: 'finished', outcome: 'made', job: j }), 'done')
   // Waiting for its axes, a run failed, a change not made: told; cancelled, paused, the app quitting: not; none runs the program.
   assert.equal(noticeOf({ type: 'finished', outcome: 'waiting', job: { ...j, status: 'waiting' } }), 'waiting')
+  assert.equal(noticeOf({ type: 'finished', outcome: 'byhand', job: { ...j, status: 'byhand' } }), 'byhand')
   assert.equal(noticeOf({ type: 'finished', outcome: 'failed', job: { ...j, error: 'The change was not made: x' } }), 'failed')
   for (const outcome of ['cancelled', 'paused', 'stopped']) assert.equal(noticeOf({ type: 'finished', outcome, job: j }), null)
   for (const outcome of ['waiting', 'failed', 'cancelled']) assert.equal(madePart({ type: 'finished', outcome, job: j }), null)

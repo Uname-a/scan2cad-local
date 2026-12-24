@@ -16,6 +16,7 @@ import { drawAnswer } from './answer.js'
 import { jobId } from './api.js'
 import { COMMANDS, commandOf } from './commands.js'
 import { schemaForm } from './form.js'
+import { wantsBody } from './needsbody.js'
 import { changesOf, pickResolver, sharedDefs } from './formmodel.js'
 import { showHandle } from './handle.js'
 import { noteUsed } from './keys.js'
@@ -61,7 +62,7 @@ export async function openCommand(id, preset = {}, from = null) {
   if (!entry) return
   if (entry.action === 'cutaway') return (noteUsed(`c:${id}`), openCutaway())
   if (entry.action === 'sketch') return (await settle()) ? (noteUsed(`c:${id}`), editSketch(preset.id)) : undefined
-  await openBox({ id, entry, given: preset, edge: from?.type === 'edge' ? edgeOf(from) : null, title: t(entry.label), tip: t(entry.tip), icon: entry.icon, kind: entry.kind, def: entry.tool ? toolDef(entry.tool) : null }, preset)
+  await openBox({ id, entry, given: preset, edge: from?.type === 'edge' ? edgeOf(from) : null, title: t(entry.label), tip: t(entry.tip), icon: entry.icon, kind: entry.kind, def: entry.tool ? toolDef(entry.tool) : null, wants: wantsBody(entry) }, preset)
 }
 
 /** Where an edge was picked, for the handle on it: read now, for the part may be another by the time it is asked. */
@@ -123,6 +124,7 @@ async function openBox(spec, preset = {}) {
   drawBox()
   emit('tool')
   if (spec.entry?.action === 'cut') return drawOwn()
+  if (spec.wants) return say(spec.wants)
   say(t('Opening…'))
   try {
     let schema = now.def?.inputSchema

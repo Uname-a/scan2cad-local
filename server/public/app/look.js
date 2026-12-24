@@ -63,6 +63,7 @@ const WHY_NO_TOOLS = {
 function startWords(job) {
   if (job.purpose === 'clean') return t('Clean this scan')
   if (job.purpose === 'inspect') return t('Check it against the part')
+  if (job.llm?.provider === 'hand') return job.checkAxes ? t('Start, and stop at the axes check') : t('Prepare the scan')
   return job.checkAxes ? t('Start, and stop at the axes check') : t('Build this part')
 }
 

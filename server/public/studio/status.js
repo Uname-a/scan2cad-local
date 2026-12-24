@@ -22,7 +22,10 @@ function fitLine() {
   const now = session.shape?.fit
   const T = num(session.T)
   if (!session.shape) return el.replaceChildren()
-  if (!now) return el.replaceChildren(make('span', { text: t('Not measured: there is no solid body.') }))
+  if (!now) {
+    el.title = ''
+    return el.replaceChildren(make('span', { text: session.state?.byHand ? t('Fit not known until there is a body') : t('Not measured: there is no solid body.') }))
+  }
   const was = session.fitWas
   const text = was && was.withinT !== now.withinT ? t('{before} % → {after} % within ±{T} mm', { before: num(was.withinT, 1), after: num(now.withinT, 1), T }) : t('{after} % within ±{T} mm', { after: num(now.withinT, 1), T })
   const opened = session.shape.before
@@ -76,8 +79,9 @@ function tag() {
   // The last shape says whether there is a whole solid; before the first, the state does.
   const none = session.shape ? !session.shape.solid : !solid
   const rolled = s.rollback && s.rollback.at < s.rollback.of
-  el.textContent = none ? t('No solid body: the view shows the last one there was') : [solid === 1 ? t('Solid body') : tn(solid, '{n} solid body', '{n} solid bodies'), rolled ? t('rolled back to step {n} of {of}', { n: s.rollback.at, of: s.rollback.of }) : ''].filter(Boolean).join(' · ')
-  el.className = `st-tag ${none ? 'bad' : rolled ? 'warn' : 'ok'}`
+  const never = none && !viewer()?.has().model
+  el.textContent = never ? t('No body yet: the view shows the scan') : none ? t('No solid body: the view shows the last one there was') : [solid === 1 ? t('Solid body') : tn(solid, '{n} solid body', '{n} solid bodies'), rolled ? t('rolled back to step {n} of {of}', { n: s.rollback.at, of: s.rollback.of }) : ''].filter(Boolean).join(' · ')
+  el.className = `st-tag ${never ? '' : none ? 'bad' : rolled ? 'warn' : 'ok'}`
 }
 
 /** What the head says is under way. */

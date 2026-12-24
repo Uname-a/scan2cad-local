@@ -41,6 +41,15 @@ test('a file for Studio’s tools: a STEP only, and only for the part open there
   assert.equal((await fetch(`${base}/api/jobs/nope/studio/files/mate.step`, { method: 'PUT', body: 'x' })).status, 404)
 })
 
+test('"Model it by hand" asked for as a job is made: with no AI model, and not in Studio before its scan is prepared', async () => {
+  const made = (await post('/api/jobs', { name: 'd.stl', route: 'hand' })).body
+  assert.deepEqual(made.llm, { provider: 'hand' })
+  assert.equal((await post('/api/jobs', { name: 'e.stl', route: 'other' })).body.llm, null)
+  const view = await (await fetch(`${base}/api/jobs/${made.id}/studio`)).json()
+  assert.equal(view.canOpen, false)
+  assert.equal((await post(`/api/jobs/${made.id}/studio`, { action: 'open' })).body.code, 'gone')
+})
+
 test('back to an earlier version is refused while the part is open in Studio, and only then', async (t) => {
   const [open, other] = [(await post('/api/jobs', { name: 'a.stl' })).body.id, (await post('/api/jobs', { name: 'b.stl' })).body.id]
   // No engine here: the session is only said to be open.

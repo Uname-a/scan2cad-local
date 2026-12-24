@@ -219,6 +219,12 @@
         <span><b>Your turn.</b> Check the part is the right way up in the 3D view. If it is not, turn it with Up and Long side, then build.</span>
         <button type="button" id="d-wait-go" class="primary">Build with these axes</button>
       </div>
+      <!-- A scan prepared for the person to model (server byhand.js, app/studio.js): the one way on, and why the last try made no part. -->
+      <div id="d-hand" class="banner turn" hidden>
+        <span><b>Your turn.</b> The scan is ready: model it in Studio, then press Update the part there. What you make is kept when you close the window.</span>
+        <button type="button" id="d-hand-go" class="primary">Open in Studio</button>
+        <p id="d-hand-error" class="small" hidden></p>
+      </div>
       <!-- A scan looked at before it runs (app/look.js, server look.js): what it is, what to set, and the one button that starts it. -->
       <section id="d-look" class="look" hidden>
         <div class="look-head">
@@ -1066,6 +1072,7 @@
       <label class="row check"><input type="checkbox" id="next-hide"> <span>Keep this scan’s file names out of what the AI model reads <small class="dim">(it reads "part" and "part.stl" instead)</small></span></label>
       <label class="row check"><input type="checkbox" id="next-agent"> <span>Model it with your own AI agent <small class="dim">(Claude Code, Claude Desktop or another MCP client, on your own account: the scan is prepared, then waits for your agent to take it up. Settings → AI model says how to connect it.)</small></span></label>
       <div class="eng">
+        <label class="row check"><input type="checkbox" id="next-hand"> <span>Model it by hand <small class="dim">(no AI model: the scan is repaired, squared and given its tolerance, then waits for you to model it in Studio)</small></span></label>
         <label>Tolerance ± mm <input id="next-tol" type="number" step="0.01" min="0" placeholder="auto"> <small class="dim">Empty: ±0.1 mm, the ideal, wider only where the scan’s own scatter needs it. The share within ±0.25 mm, the tolerable band, is reported beside it.</small></label>
         <label class="row check"><input type="checkbox" id="next-axes"> <span>Let me check the axes and mark the scan before modelling <small class="dim">(the job waits after alignment, the scan in the 3D view: turn its axes, or place hints such as “a Ø8 bore” or “ignore this”)</small></span></label>
         <label class="row check"><input type="checkbox" id="next-frame"> <span>Keep the scanner’s coordinates <small class="dim">(the STEP, STL and 3MF where the part sat in the scan, as Revo Scan wrote it — so parts of an assembly, scanned together, line up; otherwise squared to the axes)</small></span></label>

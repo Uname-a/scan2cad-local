@@ -8,6 +8,7 @@ import { hasIcon } from '../public/icons.js'
 globalThis.location ??= { hash: '' }
 const { COMMANDS, TABS, available, commandOf } = await import('../public/studio/commands.js')
 const { session } = await import('../public/studio/session.js')
+const { ON_A_BODY, wantsBody } = await import('../public/studio/needsbody.js')
 
 test('every tool of the ribbon has an id of its own, a tab there is, words, a picture, and one thing it does', () => {
   const tabs = TABS.map((x) => x.id)
@@ -37,4 +38,15 @@ test('a tool is found by its id; one this engine does not have is left out, and 
   assert.ok(COMMANDS.every(available))
   Object.assign(session, { tools: [{ name: 'scan_qa' }], kinds: ['extrude'] })
   assert.deepEqual(['scan-check', 'mesh-inspect', 'extrude', 'revolve', 'cutaway'].map((id) => available(commandOf(id))), [true, false, true, false, true])
+})
+
+test('a tool that works on a body says so while there is none, and only then', () => {
+  assert.deepEqual([...ON_A_BODY].filter((id) => !commandOf(id)), [], 'each is a tool of the ribbon')
+  const none = { bodies: [] }
+  Object.assign(session, { state: none })
+  assert.match(wantsBody(commandOf('round')), /there is none yet/)
+  assert.deepEqual(['sketch-new', 'sketch-from-cut', 'extrude', 'fit-plane', 'cutaway'].map((id) => wantsBody(commandOf(id))), [null, null, null, null, null])
+  Object.assign(session, { state: { bodies: [{ id: 1 }] } })
+  assert.equal(wantsBody(commandOf('round')), null)
+  Object.assign(session, { state: null })
 })

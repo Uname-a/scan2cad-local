@@ -156,7 +156,9 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
   const u = r.agent?.usage
   const built = r.agent
     ? `${r.agent.external ? t('your own AI agent') : r.agent.model}${r.agent.fallback ? ` → ${r.agent.fallback.to}` : ''}, ${u?.turns != null ? tn(u.turns, '{n} turn', '{n} turns') : '—'}${u?.costKnown && u.cost ? `, $${u.cost.toFixed(2)}` : ''}`
-    : t('the built-in route (no AI model)')
+    : r.route === 'hand'
+      ? t('a person, by hand in Studio')
+      : t('the built-in route (no AI model)')
   H.push(
     `<p class="built">${esc(
       r.exportFrame === 'scan'

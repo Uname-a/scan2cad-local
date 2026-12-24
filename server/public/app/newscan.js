@@ -8,7 +8,7 @@ import { refreshCost } from '../choices.js'
 import { t, tn } from '../i18n.js'
 import { howLong, takesWords } from './howlong.js'
 import { fail } from '../ui.js'
-import { looksFirst, purposeNow, showPurpose, sortFiles, submitFiles } from './upload.js'
+import { handNow, looksFirst, purposeNow, showPurpose, sortFiles, submitFiles } from './upload.js'
 import { fmtSize } from './words.js'
 
 const dlg = $('#new-dlg')
@@ -62,7 +62,7 @@ function goWords() {
   const p = sorted?.cads.length ? 'inspect' : purposeNow()
   const many = Math.max(1, n)
   // Shown before it runs (look.js), the button there is the one that starts it.
-  $('#new-go').textContent = looksFirst(p, $('#next-clean').value) ? tn(many, 'Next: look at the scan', 'Next: look at {n} scans') : p === 'clean' ? tn(many, 'Clean the scan', 'Clean {n} scans') : p === 'inspect' ? tn(many, 'Check against the CAD part', 'Check {n} scans') : tn(many, 'Build the part', 'Build {n} parts')
+  $('#new-go').textContent = looksFirst(p, $('#next-clean').value) ? tn(many, 'Next: look at the scan', 'Next: look at {n} scans') : p === 'clean' ? tn(many, 'Clean the scan', 'Clean {n} scans') : p === 'inspect' ? tn(many, 'Check against the CAD part', 'Check {n} scans') : handNow() ? tn(many, 'Prepare the scan', 'Prepare {n} scans') : tn(many, 'Build the part', 'Build {n} parts')
   $('#new-go').disabled = !n || Boolean(sorted?.wrong)
   showTime(p).catch(() => {})
 }
@@ -89,6 +89,15 @@ $('#new-files').onclick = (e) => {
   $('#drop').focus()
 }
 $('#next-pieces').onchange = goWords
+// By hand or by an agent, not both: the one ticked last.
+$('#next-hand').onchange = () => {
+  if ($('#next-hand').checked) $('#next-agent').checked = false
+  goWords()
+}
+$('#next-agent').addEventListener('change', () => {
+  if ($('#next-agent').checked) $('#next-hand').checked = false
+  goWords()
+})
 $('#next-clean').addEventListener('change', goWords)
 $('#next-agent').addEventListener('change', goWords)
 // What it is for decides what a STEP beside the scan is: sorted again.

@@ -35,7 +35,7 @@ import { stateLines } from '../src/cloud/aiclean.js'
 /** How long a call is waited for before it answers "still working", ms. */
 export const ANSWER_MS = Number(process.env.SCAN2CAD_MCP_ANSWER_MS) || 45000
 
-const WORDS = { done: 'met', target_reached: 'target reached', not_done: 'not done', changed: 'changed', failed: 'failed', cancelled: 'cancelled', waiting: 'waiting for its axes to be checked in the app', interrupted: 'cut short when the app stopped', paused: 'paused in the app' }
+const WORDS = { done: 'met', target_reached: 'target reached', not_done: 'not done', changed: 'changed', failed: 'failed', cancelled: 'cancelled', waiting: 'waiting for its axes to be checked in the app', byhand: 'waiting for the person to model it in Studio, in the app', interrupted: 'cut short when the app stopped', paused: 'paused in the app' }
 
 const INSTRUCTIONS = `Scan2CAD Local turns a 3D scan (STL, PLY, OBJ, 3MF or a point cloud) into a parametric CAD part, exported as STEP and STL with a report.
 

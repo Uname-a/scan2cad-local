@@ -221,6 +221,7 @@ export function verdictOf(job, result) {
   }
   if (s === 'paused') return { cls: 'turn', text: t('Paused: its checkpoint is kept. Resume it when you are ready.') }
   if (s === 'waiting') return { cls: 'turn', text: t('Your turn: check the axes, then build.') }
+  if (s === 'byhand') return { cls: 'turn', text: t('Your turn: the scan is ready to be modelled in Studio.') }
   if (s === 'failed') return { cls: 'failed', text: failureOf(job).title }
   // Shown before it runs (look.js): the scan in the view, what it is to be, and one button to start it.
   if (s === 'draft' && looking(job)) return { cls: 'turn', text: t('Your turn: look the scan over, then start.') }
@@ -258,7 +259,7 @@ export function renderDetailHead() {
   $('#d-up').hidden = at < 1
   $('#d-down').hidden = at < 0 || at >= state.queue.order.length - 1
   // A job that starts under an open detail: no Build again, and no Delete while it runs; waiting, the banner builds.
-  $('#d-retry').hidden = busy || job.status === 'waiting' || looking(job) || uploading(job)
+  $('#d-retry').hidden = busy || job.status === 'waiting' || job.status === 'byhand' || looking(job) || uploading(job)
   renderRunChoices(job, detail?.result)
   if (offers('improve')) $('#d-route').hidden = true
   $('#d-delete').hidden = job.status === 'running'

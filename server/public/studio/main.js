@@ -29,6 +29,8 @@ const desktop = Boolean(window.scan2cad?.desktop)
 /** The window's word that it is still there. The server lets a session go after three minutes without. */
 const BEAT_MS = 30 * 1000
 const FINISHED = ['done', 'target_reached', 'not_done', 'changed']
+/** A scan with no part yet, modelled here from the start (server byhand.js): "Update the part" makes its first. */
+const byHand = () => session.state?.byHand ?? job?.status === 'byhand'
 
 // ---- the page over the window
 
@@ -70,12 +72,12 @@ async function start({ from = null } = {}) {
     if (!now.open && !now.canOpen) return cover(t('This part cannot be opened now'), now.why, [{ label: t('Try again'), run: () => start({ from }), primary: true }, wayOut()])
     if (!now.open && !(await engineOn(from))) return
     if (!now.open && now.autosave && !from) {
-      return cover(t('Changes from last time are still here'), t('Studio was closed with changes not kept. Go on from there, or begin again from the part as it is.'), [
+      return cover(t('Changes from last time are still here'), byHand() ? t('What was modelled in Studio is kept. Go on from there, or begin again from the scan.') : t('Studio was closed with changes not kept. Go on from there, or begin again from the part as it is.'), [
         { label: t('Pick up where it stopped'), run: () => start({ from: 'autosave' }), primary: true },
-        { label: t('Start from the part'), run: () => start({ from: 'part' }) },
+        { label: byHand() ? t('Start from the scan') : t('Start from the part'), run: () => start({ from: 'part' }) },
       ])
     }
-    cover(now.open ? t('Taking up the session…') : t('Opening the part…'), now.open ? '' : t('The engine loads it and measures it against the scan.'), [], { wait: true })
+    cover(now.open ? t('Taking up the session…') : byHand() ? t('Opening the scan…') : t('Opening the part…'), now.open || byHand() ? '' : t('The engine loads it and measures it against the scan.'), [], { wait: true })
     const left = await open({ from: from === 'autosave' && !now.open ? from : null })
     if (session.ended) return
     uncover()
@@ -125,6 +127,9 @@ async function startEngine(body = {}) {
 
 const names = (list) => list.map((f) => f.name).join(', ')
 async function update() {
+  const none = Boolean(session.shape && !session.shape.solid)
+  // Nothing to make a part of: the service says what to do, there is nothing to ask.
+  if (byHand() && none && !openNow()) return step(keep)
   const failed = session.state.features.filter((f) => f.status === 'failed')
   const rolled = session.state.features.filter((f) => f.rolledBack)
   const why = []
@@ -142,8 +147,10 @@ async function update() {
 
 /** Kept: the server measures and exports the part; followed until it is done. */
 async function follow(did) {
-  const wait = (text) => cover(t('Updating the part…'), text, [], { wait: true, see: true })
-  wait(t('It is measured against the scan and exported, and kept as a new version.'))
+  const first = byHand()
+  const wait = (text) => cover(first ? t('Finishing the part…') : t('Updating the part…'), text, [], { wait: true, see: true })
+  const working = first ? t('It is checked, measured against the scan and exported.') : t('It is measured against the scan and exported, and kept as a new version.')
+  wait(working)
   const was = job?.finished
   let missed = 0
   for (;;) {
@@ -155,21 +162,21 @@ async function follow(did) {
       if (++missed < 5) continue
       return cover(t('No answer from the app'), err.message, [wayOut({ primary: true })])
     }
-    if (job.status === 'running') wait(t('It is measured against the scan and exported, and kept as a new version.'))
+    if (job.status === 'running') wait(working)
     else if (job.status === 'queued') wait(t('It waits for its turn, then it is measured and exported.'))
     else break
   }
   const again = { label: t('Go on editing'), run: () => start() }
   if (!FINISHED.includes(job.status) || job.error || job.finished === was) {
-    return cover(t('The part was not updated'), [job.error ?? '', t('The main window’s Activity says what happened.')], [again, wayOut({ primary: true })])
+    return cover(first ? t('The part was not made') : t('The part was not updated'), [first ? t('What you modelled is kept: go on from it.') : '', job.error ?? '', t('The main window’s Activity says what happened.')], [again, wayOut({ primary: true })])
   }
   const list = did.length ? [make('ul', {}, ...did.slice(0, 8).map((x) => make('li', { text: x }))), did.length > 8 ? t('and {n} more', { n: did.length - 8 }) : ''] : []
   const fit = job.result?.withinT
-  cover(t('Kept as a new version'), [Number.isFinite(fit) ? t('{n} % of the scan lies within ±{T} mm of it.', { n: fit, T: job.result.T }) : '', ...list, t('The version before is kept too: the main window can go back to it.')], [again, wayOut({ primary: true })])
+  cover(first ? t('The part is made') : t('Kept as a new version'), [Number.isFinite(fit) ? t('{n} % of the scan lies within ±{T} mm of it.', { n: fit, T: job.result.T }) : '', ...list, first ? t('Its report and files are in the main window.') : t('The version before is kept too: the main window can go back to it.')], [again, wayOut({ primary: true })])
 }
 
 async function throwAway() {
-  if (session.state?.changed && !(await ask(t('Discard everything changed here? The part stays as it was before Studio.'), { ok: t('Discard'), danger: true, safe: true }))) return
+  if (session.state?.changed && !(await ask(byHand() ? t('Discard everything modelled here? The scan goes on waiting to be modelled.') : t('Discard everything changed here? The part stays as it was before Studio.'), { ok: t('Discard'), danger: true, safe: true }))) return
   await step(discard)
 }
 async function goBack() {
@@ -183,7 +190,7 @@ function over({ why, how }) {
   if (how === 'kept') return follow(session.state?.did ?? [])
   if (how === 'discarded') {
     if (desktop) window.close()
-    return cover(t('Studio is closed'), t('Nothing was kept of the changes: the part is as it was.'), [wayOut({ primary: true }), { label: t('Open it again'), run: () => start() }])
+    return cover(t('Studio is closed'), byHand() ? t('Nothing was kept. The scan goes on waiting to be modelled.') : t('Nothing was kept of the changes: the part is as it was.'), [wayOut({ primary: true }), { label: t('Open it again'), run: () => start() }])
   }
   cover(t('This part is not open in Studio any more'), [why?.startsWith(t('This part is not open in Studio any more')) ? '' : why, t('It was closed elsewhere, or the engine stopped. Changes that were saved are offered when it is opened again.')], [{ label: t('Open it again'), run: () => start(), primary: true }, wayOut()], { see: true })
 }

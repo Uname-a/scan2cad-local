@@ -427,7 +427,8 @@ export async function showViewer(job, files, result) {
   const pieceFile = wholeName ? files.find((f) => /\.stl$/i.test(f.name) && f.name !== wholeName) : null
   const stl = (wholeName && files.find((f) => f.name === wholeName)) || files.find((f) => /\.stl$/i.test(f.name))
   const wrap = $('#d-viewer-wrap')
-  const waiting = job.status === 'waiting'
+  // Only the scan to show: waiting for its axes, or to be modelled in Studio.
+  const waiting = job.status === 'waiting' || job.status === 'byhand'
   const busy = job.status === 'running' || job.status === 'queued'
   notes = null
   const offTools = () => ['axes', 'hints', 'prepare', 'faces'].forEach((x) => setAvail(x, false))

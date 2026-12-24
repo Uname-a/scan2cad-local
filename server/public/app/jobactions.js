@@ -32,7 +32,7 @@ for (const [btn, to] of [['#d-up', 'up'], ['#d-down', 'down']]) {
 $('#d-retry').onclick = async () => {
   const job = shownJob()
   if (!job) return
-  const ai = state.settings?.pipeline?.useLlm
+  const ai = state.settings?.pipeline?.useLlm && job.llm?.provider !== 'hand'
   if ((job.outputs ?? []).length && !(await ask(ai ? t('Build this part again? Its STEP, STL and report are replaced, and the AI model is paid for again.') : t('Build this part again? Its STEP, STL and report are replaced.'), { ok: t('Build again') }))) return
   api(`/api/jobs/${job.id}/start`, { method: 'POST' }).then(() => select(job.id)).catch(fail)
 }

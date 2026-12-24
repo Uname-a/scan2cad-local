@@ -58,7 +58,7 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
   L.push(`# ${r.inspect ? t('{name} — scan checked against its CAD part', { name: r.name }) : t('{name} — scan to CAD report', { name: r.name })}`, '')
   const words = (s) => (s === 'done' ? t('met') : s === 'target_reached' ? t('target reached, verdict open') : t('not done'))
   const verdict = iv ? (iv.untold ? t('cannot be told') : iv.pass ? t('pass') : t('fail')) : r.status === 'changed' ? t('changed after the build') : words(r.status)
-  L.push(`**${t('Verdict: {verdict}', { verdict })}** · ${t('route: {route}', { route: r.route })}${r.agent ? ` (${r.agent.model})` : ''} · ${r.finished ?? ''}`, '')
+  L.push(`**${t('Verdict: {verdict}', { verdict })}** · ${t('route: {route}', { route: r.route === 'hand' ? t('by hand, in Studio') : r.route })}${r.agent ? ` (${r.agent.model})` : ''} · ${r.finished ?? ''}`, '')
   // Checked against a CAD part (inspect.js): the verdict in words, the STEP, and how the scan sat on it.
   if (r.inspect) {
     if (iv) L.push(iv.words, '')
@@ -192,6 +192,7 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
   else if (f?.summary && r.routeKept) L.push(`The AI model's part fitted the scan less well than the built-in route's (${n(r.routeKept.model, 1)} % against ${n(r.routeKept.route, 1)} %), so the built-in route's part is kept. The model's own summary, not borne out by the part: "${f.summary}"`, '')
   else if (f?.summary && madeByRoute) L.push(`The AI model left no closed solid, so the part was built by the built-in route below. The model's own summary, not borne out by the part: "${f.summary}"`, '')
   else if (f?.summary) L.push(f.summary, '')
+  if (r.hand) L.push(t('A person modelled it by hand in Studio, from the prepared scan. No AI model was used.'), '', ...r.hand.did.map((x) => `- ${x}`), '')
   if (r.profile) {
     L.push(`Profile route: a mid-section profile across each axis, extruded over the part (for a turned part, half its profile revolved), and their combinations, each read against the scan — ${(r.profile.options ?? []).map((o) => `${o.label} ${n(o.withinT, 1)} %`).join(', ')}. Kept **${r.profile.kept}**.`)
     const ho = r.profile.holes

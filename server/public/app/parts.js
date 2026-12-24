@@ -27,6 +27,8 @@ function madeWith(j) {
   if (j.llm?.provider === 'none' || /^profile$/.test(j.result?.route ?? '')) return t('built-in route')
   // Modelled by the person's own AI agent over the app's MCP server (external.js).
   if (j.llm?.provider === 'external') return t('your own AI agent')
+  // By the person, in Studio (server byhand.js).
+  if (j.llm?.provider === 'hand') return t('by hand')
   const label = Object.keys(j.usage?.byModel ?? {}).pop() ?? (j.llm?.model || '')
   return label.split('·').pop().trim().split('/').pop()
 }
@@ -102,6 +104,8 @@ export function renderJobs() {
         ? `${stageWord(j.stage)}${j.usage && level() === 'engineer' ? ` · ${tn(j.usage.turns, '{n} turn', '{n} turns')}` : ''}`
         : j.status === 'waiting'
           ? t('Check the axes, then build')
+          : j.status === 'byhand'
+          ? t('Ready to model in Studio')
           : j.status === 'draft' && j.look
           ? t('Look it over, then start')
           : j.result?.clean

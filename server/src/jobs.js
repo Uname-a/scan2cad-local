@@ -36,6 +36,7 @@ import { monthRefusal, monthSpend, recordSpend } from './cost.js'
 import { PROVIDERS } from './providers.js'
 import { runsHere } from './llm.js'
 import { keptCapture } from './capture/capture.js'
+import { BY_HAND, byHand, handReady } from './byhand.js'
 
 // waiting: stopped before modelling for the person to check the axes.
 // changed: a finished part changed after the build, by hand or in words.
@@ -50,8 +51,9 @@ function readCheckpointInfo(dir) {
 }
 
 // interrupted: cut short when the app stopped; offered again from its checkpoint (pipeline.js) or, a change, in its words.
+// byhand: its scan prepared, waiting for the person to model it in Studio (byhand.js).
 // paused: stopped on asking at a safe point (between the AI model's turns), its checkpoint kept to resume from.
-const TERMINAL = new Set(['done', 'target_reached', 'not_done', 'changed', 'failed', 'cancelled', 'waiting', 'interrupted', 'paused'])
+const TERMINAL = new Set(['done', 'target_reached', 'not_done', 'changed', 'failed', 'cancelled', 'waiting', 'interrupted', 'paused', 'byhand'])
 
 /** Two boxes ({ min, max }, mm) the same to the tenth of a millimetre the page shows them at. */
 const sameBox = (a, b) => Boolean(a && b) && ['min', 'max'].every((k) => Array.isArray(a[k]) && a[k].length === 3 && a[k].every((v, i) => Math.abs(Number(v) - b[k][i]) <= 0.051))
@@ -318,6 +320,9 @@ export class JobStore {
           Object.assign(j, before, { before: undefined, error: 'The app stopped before the change was made.' })
           if (j.pending) j.interrupted = { kind: 'edit', request: j.pending, at: new Date().toISOString() }
           j.pending = undefined
+        } else if (j.handed && !TERMINAL.has(j.status) && handReady(path.join(this.dir, id))) {
+          // A part modelled by hand, cut short while it was measured: back to where Studio left it.
+          Object.assign(j, { ...j.handed.was, handed: undefined, resume: false, error: 'The app stopped before the part was finished. What you made in Studio is kept: open it there and update the part again.' })
         } else if (!TERMINAL.has(j.status) && j.status !== 'draft') {
           // A run with a checkpoint (pipeline.js) is offered again from it; one without starts again.
           const cp = readCheckpointInfo(path.join(this.dir, id))
@@ -527,7 +532,7 @@ export class JobStore {
     // at (look.js); none where neither shows the scan.
     const frame = this.frameFor(job)
     const hints = frame ? hintsInRun(job.hints, frame) : []
-    return { id, name, status, stage, progress, created, finished, error, description, fields: fields ?? {}, tolerance, sprayMm, units, checkAxes, orientation, broken: broken ?? null, scanFrame: scanFrame ?? null, pieces: pieces === true, piecePairs: job.piecePairs ?? null, piecesClean: job.piecesClean ?? null, piecesFor: job.piecesFor ?? null, interrupted: interrupted ?? null, pausing: job.pausing === true, canPause: this.running?.id === id && !this.running.request, outputs, usage, spent: spent ?? null, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(frame), prepare: frame ? prepareInRun(job.prepare, frame) : null, prepareChanged: Boolean(prepareChanged), calipers: frame ? calipersInRun(job.calipers, frame) : [], calipersChanged: Boolean(calipersChanged), purpose: purpose ?? null, cleanPreset: job.cleanPreset?.name ?? null, preview: job.preview ?? null, preset: preset ?? null, llm: llm ?? null, againOf: againOf ?? null, versions: versions ?? 0, look: this.canLook(job), pictured: job.pictured ?? null, group: job.group ?? null, pinned: job.pinned === true }
+    return { id, name, status, stage, progress, created, finished, error, description, fields: fields ?? {}, tolerance, sprayMm, units, checkAxes, orientation, broken: broken ?? null, scanFrame: scanFrame ?? null, pieces: pieces === true, piecePairs: job.piecePairs ?? null, piecesClean: job.piecesClean ?? null, piecesFor: job.piecesFor ?? null, interrupted: interrupted ?? null, pausing: job.pausing === true, canPause: this.running?.id === id && !this.running.request, outputs, usage, spent: spent ?? null, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(frame) && status !== BY_HAND, prepare: frame ? prepareInRun(job.prepare, frame) : null, prepareChanged: Boolean(prepareChanged), calipers: frame ? calipersInRun(job.calipers, frame) : [], calipersChanged: Boolean(calipersChanged), purpose: purpose ?? null, cleanPreset: job.cleanPreset?.name ?? null, preview: job.preview ?? null, preset: preset ?? null, llm: llm ?? null, againOf: againOf ?? null, versions: versions ?? 0, look: this.canLook(job), pictured: job.pictured ?? null, group: job.group ?? null, pinned: job.pinned === true }
   }
 
   /**
@@ -647,6 +652,8 @@ export class JobStore {
       ...(agent === 'external' ? { llm: { provider: 'external' } } : {}),
       // The built-in route alone, no AI model whatever Settings say (the command line's --route builtin).
       ...(agent !== 'external' && route === 'builtin' ? { llm: { provider: 'none' } } : {}),
+      // By the person, in Studio, once its scan is prepared (byhand.js). A cleanup and a check against a CAD part model nothing.
+      ...(agent !== 'external' && route === 'hand' && !['clean', 'inspect'].includes(purpose) ? { llm: { provider: 'hand' } } : {}),
       orientation: null,
       // Hints placed on the scan (hints.js), in the file's coordinates; the frame the last run left the part in.
       hints: [],
@@ -716,11 +723,16 @@ export class JobStore {
     if (job.purpose === 'clean' && this.cleanBusy?.(job.id)) throw Object.assign(new Error('A change to its steps is being played: start it again when that is done.'), { status: 409 })
   }
 
-  start(id, { resume = false, was = {} } = {}) {
+  start(id, { resume = false, was = {}, handed = null } = {}) {
     const job = this.jobs.get(id)
     if (!job) throw new Error('No such job')
     if (job.status === 'queued' || job.status === 'running') return job
     this.#cleanAtRest(job)
+    // Open in Studio on a scan with no part yet, the run would clear the scan from under it.
+    if (job.status === BY_HAND && !handed && this.inStudio?.(id)) {
+      Object.assign(job, was)
+      throw Object.assign(new Error('It is open in Studio: update the part or discard what was done there first.'), { status: 409 })
+    }
     const input = path.join(this.dir, id, 'input')
     if (!fs.readdirSync(input).length) throw new Error('The job has no files yet.')
     // A finished part is kept as a version before it is built again, or not built again: the run would clear it with
@@ -741,15 +753,30 @@ export class JobStore {
     const offered =
       job.interrupted?.kind === 'run'
         ? { status: job.status, interrupted: job.interrupted, finished: job.finished ?? null, ...was }
-        : FINISHED.has(job.status)
+        : FINISHED.has(job.status) || job.status === BY_HAND
           ? { status: job.status, stage: job.stage ?? null, progress: job.progress ?? 0, finished: job.finished ?? null, result: job.result ?? null, error: job.error ?? null, interrupted: job.interrupted ?? null, ...was }
           : undefined
-    Object.assign(job, { status: 'queued', stage: null, progress: 0, error: null, finished: null, result: null, interrupted: null, resume: resume === true, offered })
+    Object.assign(job, { status: 'queued', stage: null, progress: 0, error: null, finished: null, result: null, interrupted: null, resume: resume === true, offered, handed: handed ?? undefined })
     this.#save(job)
     this.queue.push({ id })
     this.#saveQueue()
     this.#pump()
     return job
+  }
+
+  /**
+   * A part modelled by hand handed over from Studio (byhand.js): the second half of its run queued, from the session's
+   * project (a file beside the job, note its note) and what was done. Not finished, it is as it was, the project kept.
+   */
+  finishByHand(id, { project, note, did = [] }) {
+    const job = this.jobs.get(id)
+    if (!job) throw new Error('No such job')
+    if (job.status !== BY_HAND) throw new Error('This scan is not waiting to be modelled by hand.')
+    const dir = path.join(this.dir, id)
+    if (!handReady(dir)) throw new Error('The prepared scan is gone: prepare it again.')
+    if (!fs.existsSync(path.join(dir, project))) throw new Error('What was made in Studio was not saved.')
+    const was = { status: BY_HAND, stage: BY_HAND, progress: job.progress ?? 25, finished: job.finished ?? null, result: null }
+    return this.start(id, { resume: true, handed: { project, note, did, was } })
   }
 
   /**
@@ -1108,14 +1135,14 @@ export class JobStore {
     // A change in words is the app's AI model's to make: a part built on the built-in route, or by the person's own
     // agent, is changed by the model in Settings, never refused for the "no model" it was built with
     // (AUDIT-2026-11-30 J8). A part built again with a model of its own (runAgain) is changed by that model.
-    const own = request?.instruction && ['none', 'external'].includes(job.llm?.provider) ? null : (job.llm ?? null)
+    const own = request?.instruction && ['none', 'external', 'hand'].includes(job.llm?.provider) ? null : (job.llm ?? null)
     if (!own && monthLeft == null) return this.settings
     const base = this.settings
     const get = () => {
       const d = base.get()
       const llm = { ...d.llm }
       const pipeline = { ...d.pipeline }
-      if (own?.provider === 'none') pipeline.useLlm = false
+      if (own?.provider === 'none' || own?.provider === 'hand') pipeline.useLlm = false
       else if (own) {
         Object.assign(llm, { provider: own.provider, model: own.model ?? '' })
         pipeline.useLlm = true
@@ -1157,7 +1184,7 @@ export class JobStore {
       this.#save(job, dir)
     } else if (job.status === 'queued' && job.offered) {
       // A pick-up cancelled before it started: offered again as it was, its checkpoint untouched (AUDIT-2026-11-30 J7).
-      Object.assign(job, { ...job.offered, offered: undefined, resume: false })
+      Object.assign(job, { ...job.offered, offered: undefined, resume: false, handed: undefined })
       this.#save(job, dir)
     } else if (!TERMINAL.has(job.status)) {
       job.status = 'cancelled'
@@ -1420,7 +1447,7 @@ export class JobStore {
       // refused plainly now rather than failing part way with a full disk.
       checkRoom(this.dir, 2 * folderBytes(path.join(this.dir, id, 'input')), { what: 'this run', free: this.free })
       const calibration = this.settings?.get?.()?.calibration?.list?.find((c) => c.id === job.calibration) ?? null
-      const spec = { id, dir: path.join(this.dir, id), name: job.name, description: job.description, fields: job.fields ?? {}, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, orientation: job.orientation, checkAxes: job.checkAxes, axesConfirmed: job.axesConfirmed, hints: job.hints ?? [], calipers: job.calipers ?? [], frame: job.frame, broken: job.broken ?? null, prepare: job.prepare ?? null, scanFrame: job.scanFrame ?? null, hideNames: job.hideNames ?? null, pieces: job.pieces === true, piecePairs: job.piecePairs ?? null, purpose: job.purpose ?? null, cleanPreset: job.cleanPreset ?? null, cleanFirst: job.cleanFirst === true, capture: job.capture ?? null, source: job.source ?? null, calibration, calibrationMissing: Boolean(job.calibration) && !calibration, resume: job.resume === true }
+      const spec = { id, dir: path.join(this.dir, id), name: job.name, description: job.description, fields: job.fields ?? {}, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, orientation: job.orientation, checkAxes: job.checkAxes, axesConfirmed: job.axesConfirmed, hints: job.hints ?? [], calipers: job.calipers ?? [], frame: job.frame, broken: job.broken ?? null, prepare: job.prepare ?? null, scanFrame: job.scanFrame ?? null, hideNames: job.hideNames ?? null, pieces: job.pieces === true, piecePairs: job.piecePairs ?? null, purpose: job.purpose ?? null, cleanPreset: job.cleanPreset ?? null, cleanFirst: job.cleanFirst === true, capture: job.capture ?? null, source: job.source ?? null, calibration, calibrationMissing: Boolean(job.calibration) && !calibration, resume: job.resume === true, byHand: byHand(job) && !job.handed, handed: job.handed ?? null }
       // The pause handle (pipeline.js modelAndFinish) rides on the spec unlisted, so the spec stays plain data to copy or save.
       Object.defineProperty(spec, 'pause', { value: ctx.pause, enumerable: false })
       // A run picked up from its checkpoint goes on with the hints, caliper readings and preparation it began with:
@@ -1459,6 +1486,15 @@ export class JobStore {
         outcome = 'waiting'
         return
       }
+      if (result.status === BY_HAND) {
+        // Prepared, and the person's to model (byhand.js): the queue goes on until Studio hands the part back.
+        Object.assign(job, { status: BY_HAND, stage: BY_HAND, progress: 25, result: null })
+        job.outputs = fs.readdirSync(path.join(this.dir, id, 'out'))
+        this.log(id, 'Waiting to be modelled in Studio')
+        outcome = BY_HAND
+        return
+      }
+      job.handed = undefined
       job.status = result.status
       outcome = 'made'
       if (result.clean) {
@@ -1517,6 +1553,20 @@ export class JobStore {
         this.#tryLog(id, stopped ? job.error : cancelled ? 'Change cancelled' : job.error, { kind: 'error' })
         return
       }
+      if (job.handed && handReady(path.join(this.dir, id))) {
+        // A part modelled by hand that did not come to its end: back to Studio's, what was drawn there kept. Not begun
+        // as the app quits, it waits in the queue at the next start.
+        const why = err?.message || String(err)
+        untouched = true
+        if (stopped && !begun) Object.assign(job, { status: 'queued', error: null, resume: true })
+        else {
+          Object.assign(job, { ...job.handed.was, handed: undefined, offered: undefined, error: stopped ? 'The app stopped before the part was finished. What you made in Studio is kept: open it there and update the part again.' : cancelled ? null : `The part was not made: ${why}` })
+          job.outputs = fs.readdirSync(path.join(this.dir, id, 'out'))
+        }
+        this.#tryLog(id, cancelled && !stopped ? 'Cancelled. What was made in Studio is kept.' : (job.error ?? 'Not started: the app is quitting'), { kind: 'error' })
+        return
+      }
+      job.handed = undefined
       // Stopped before it began (the monthly limit, no room on the disk, cancelled as it waited for the engine): nothing
       // touched its checkpoint, so the pick-up it was offered stands, with why it did not start (AUDIT-2026-11-30 J7).
       // A finished part queued to build again, likewise: as it was, files and all (AUDIT-2026-11-30 J10).

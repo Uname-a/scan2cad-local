@@ -171,7 +171,8 @@ function otherRuns(job) {
 export function renderJob(job, result) {
   if (!app) return
   const finished = DONE.includes(job.status) || job.status === 'failed'
-  $('#d-again').hidden = !finished
+  // A scan waiting to be modelled by hand can be given to a model, or to the built-in route, instead.
+  $('#d-again').hidden = !finished && job.status !== 'byhand'
   $('#d-compare').hidden = !DONE.includes(job.status) || !otherRuns(job).length
   const box = $('#d-route')
   const T = result?.tolerance?.T
@@ -260,7 +261,7 @@ async function openAgain({ ai = false } = {}) {
 function runLabel(j) {
   const when = dateTimeText(j.created, { dateStyle: 'short', timeStyle: 'short' })
   const p = j.llm ? app.state().providers[j.llm.provider] : null
-  const how = j.llm?.provider === 'none' ? t('built-in route') : p ? `${p.label}${j.llm.model ? ` · ${j.llm.model}` : ''}` : t('the model set up then')
+  const how = j.llm?.provider === 'none' ? t('built-in route') : j.llm?.provider === 'hand' ? t('by hand, in Studio') : p ? `${p.label}${j.llm.model ? ` · ${j.llm.model}` : ''}` : t('the model set up then')
   return `${when} · ${how}`
 }
 

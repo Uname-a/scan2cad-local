@@ -869,6 +869,7 @@ body.live-on #v-studio { display: none; }
 .menu-list > button[data-icon] { align-items: center; }
 .menu-list > button > .ico { color: var(--dim); }
 #d-studio-note { margin: 0; }
+#d-hand-error { flex-basis: 100%; margin: 0; color: var(--bad); }
 .pal-dlg { width: min(620px, 92vw); margin-top: 12vh; overflow: hidden; }
 #pal-q { border: 0; border-radius: 0; border-bottom: 1px solid var(--line); padding: var(--s3) var(--s4); font-size: var(--fs-l); background: transparent; }
 #pal-q:focus-visible { outline: 0; border-bottom-color: var(--accent); }

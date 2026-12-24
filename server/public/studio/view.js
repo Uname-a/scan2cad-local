@@ -30,6 +30,8 @@ const EDGE_BY = 4
 
 /** The scan begins hidden: its points over the faces and over the colours hide both. It shows by its tick, in its own look, and while a point is asked for. */
 const shown = { scan: false, part: true, elements: true, hiddenElements: new Set(), sketches: new Set(), hiddenBodies: new Set() }
+/** The scan is shown because there is no part yet, not by its tick: hidden again with the first solid. */
+let scanAlone = false
 /** What is shown: { scan, part, elements } switches, and by id: hiddenElements, sketches (shown), hiddenBodies. */
 export const isShown = () => shown
 
@@ -39,7 +41,10 @@ const settle = (set, by) => Object.entries(by).forEach(([id, yes]) => (yes ? set
  * { [id]: true | false } for one or some.
  */
 export function setShown({ scan, part, elements, element, sketch, body } = {}) {
-  if (scan !== undefined) shown.scan = scan
+  if (scan !== undefined) {
+    shown.scan = scan
+    scanAlone = false
+  }
   if (part !== undefined) shown.part = part
   if (elements !== undefined) shown.elements = elements
   const not = (by) => Object.fromEntries(Object.entries(by).map(([id, yes]) => [id, !yes]))
@@ -170,6 +175,12 @@ async function showShape(shape) {
     // Not measured: the scan without its colours, rather than with another shape's.
     stage.setScan(scan ?? (await bytes('scan-points')), Boolean(scan))
   } else if (!stage.has().scan) stage.setScan(await bytes('scan-points'), false)
+  // Opened with no part: the scan is all there is to see, until the first solid.
+  const alone = !stage.has().model
+  if (alone ? shownSeq === null && !shown.scan : scanAlone) {
+    shown.scan = scanAlone = alone
+    emit('shown')
+  }
   shownSeq = shape.seq
   showBox($('#st-size'), stage.size())
   layBodies()

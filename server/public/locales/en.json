@@ -4513,7 +4513,7 @@
     "one": "{n} could not be started: {why}",
     "other": "{n} could not be started: {why}"
   },
-  "{n} cuts across {axis}, each fitted like the first.": "{n} cuts across {axis}, each fitted like the first.",
+  "{n} cuts across {axis}, each fitted into the same pieces.": "{n} cuts across {axis}, each fitted into the same pieces.",
   "{n} dots around {at} mm are laid out like others {mm} mm away, around {other}: one more dot near {add} tells them apart.": "{n} dots around {at} mm are laid out like others {mm} mm away, around {other}: one more dot near {add} tells them apart.",
   "{n} dots around {at} mm lie in a row, which leaves the turn about it loose: one more dot off the line, near {add}.": "{n} dots around {at} mm lie in a row, which leaves the turn about it loose: one more dot off the line, near {add}.",
   "{n} edge": {

@@ -69,13 +69,41 @@ export function wallsBeside(top, dir, regionOf) {
   return [...out.values()]
 }
 
+/** Most of a top's outline stands on walls that go down at least so far: this share of it. */
+const MOST_OF_IT = 0.75
+/** What stands less than this share of the tallest wall is a strip along an edge, not a wall. */
+const STRIP = 0.15
+/** Shallower than the deepest wall by more than this share: another step's wall is among them. */
+const STEP = 0.25
+/**
+ * How a face's own walls stand to it (at: its height; walls: [{ lo, hi, area }], each wall's heights): { basin: true }
+ * where they rise from it, a pocket's floor, else { floor }: the height the face's own step ends at where a few of the walls
+ * go on to the next one, or null where they end together.
+ */
+export function standing(walls, at) {
+  const tall = Math.max(...walls.map((w) => w.hi - w.lo))
+  const wide = walls
+    .filter((w) => w.hi - w.lo >= STRIP * tall)
+    .map((w) => ({ lo: w.lo, width: w.area / Math.max(w.hi - w.lo, 0.1), rises: w.hi - at > at - w.lo }))
+    .sort((a, b) => a.lo - b.lo)
+  const sum = (list) => list.reduce((s, w) => s + w.width, 0)
+  if (sum(wide.filter((w) => w.rises)) > sum(wide) / 2) return { basin: true, floor: null }
+  const deepest = wide[0].lo
+  let so = 0
+  const most = wide.find((w) => (so += w.width) >= MOST_OF_IT * sum(wide)) ?? wide.at(-1)
+  const step = STEP * (at - deepest)
+  if (most.lo - deepest < step) return { basin: false, floor: null }
+  return { basin: false, floor: Math.min(...wide.filter((w) => w.lo > most.lo - step / 2).map((w) => w.lo)) }
+}
+
 /**
  * Where walls begin and end along dir: { lo, hi, loOn, hiOn (the flat region that ends them there, or null) }. top: the
- * height of the face chosen, above which no wall counts. caps: flat regions as they lie; reach: how far off its end a
+ * height of the face chosen, above which no wall counts; floor: where its walls end (standing). caps: flat regions as they lie; reach: how far off its end a
  * cap may lie, for the round between.
  */
-export function endsOf(P, dir, caps, { top = null, reach = 1 } = {}) {
+export function endsOf(P, dir, caps, { top = null, floor = null, reach = 1 } = {}) {
   let { lo, hi } = endsAlong(P, dir)
+  if (floor !== null) lo = floor
   const high = (r) => dot(r.at, dir)
   if (top) hi = high(top)
   const near = (at, way) =>

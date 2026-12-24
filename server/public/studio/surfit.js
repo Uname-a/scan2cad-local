@@ -85,7 +85,9 @@ function least(x, off) {
   }
   let e = off(x)
   // A guess at a patch needs no last digit.
-  const rounds = e.length > 200 ? 12 : 5
+  const guess = e.length <= 200
+  const rounds = guess ? 5 : 12
+  const enough = guess ? 1e-3 : 1e-9
   let sum = by(e, e)
   let damp = 1e-3
   for (let k = 0; k < rounds; k++) {
@@ -107,7 +109,7 @@ function least(x, off) {
       const f = off(y)
       const s = by(f, f)
       if (s < sum) {
-        better = sum - s > 1e-9 * sum
+        better = sum - s > enough * sum
         ;[x, e, sum] = [y, f, s]
         damp /= 5
         if (!better) return x

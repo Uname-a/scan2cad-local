@@ -10,7 +10,7 @@ import { PARTS, makeScan } from '../bench/parts.js'
 import { applyRot, rotationOf } from '../bench/shapes.js'
 import { pickMesh } from '../public/clean/meshpick.js'
 import { RegionWork } from '../public/studio/regionwork.js'
-import { allRims, angleBetween, axisFor, bridged, chainsUnder, cleanest, closedOnAxis, endsOf, joined, looksOut, opensAt, pullOf, squared, stationsOf, taperOf, turnedUnder, wallsBeside } from '../public/studio/wizardmaths.js'
+import { allRims, angleBetween, axisFor, bridged, chainsUnder, cleanest, closedOnAxis, endsOf, joined, looksOut, opensAt, pullOf, squared, standing, stationsOf, taperOf, turnedUnder, wallsBeside } from '../public/studio/wizardmaths.js'
 
 const made = new Map()
 /** A bench part's scan cut into regions, and where the part's own axes went. */
@@ -154,6 +154,16 @@ test('of a cut through a shaft the outline is taken and a cross hole left out', 
   assert.equal(got.length, 1)
   assert.equal(got[0].chain, outline)
   assert.equal(got[0].seat[0], 8)
+})
+
+test('how a face’s walls stand to it: down to its own step, or up from a pocket’s floor', () => {
+  // A bar 8 mm thick on a plate that goes 20 down at one end; and a strip of a wall, as wide as it is low.
+  const bar = [{ lo: -8, hi: 0, area: 560 }, { lo: -8.2, hi: 0, area: 574 }, { lo: -20, hi: 0, area: 560 }, { lo: -0.2, hi: 0, area: 14 }]
+  const got = standing(bar, 0)
+  assert.equal(got.basin, false)
+  assert.ok(Math.abs(got.floor + 8.2) < 0.01)
+  assert.deepEqual(standing([{ lo: -6, hi: 0, area: 480 }, { lo: -5.95, hi: 0, area: 300 }], 0), { basin: false, floor: null })
+  assert.equal(standing([{ lo: 0.4, hi: 5.8, area: 480 }, { lo: 0, hi: 0.2, area: 5 }, { lo: -11.6, hi: 5.7, area: 250 }], 0).basin, true)
 })
 
 test('a half profile is closed on its axis', () => {

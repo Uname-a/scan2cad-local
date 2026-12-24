@@ -19,7 +19,7 @@ import { make } from './shell-ui.js'
 import { dot } from './surfit.js'
 import { plainly } from './tool-run.js'
 import { endPick, pick, viewer } from './view.js'
-import { allRims, axisFor, bridged, chainsUnder, cleanest, closedOnAxis, endsOf, looksOut, pullOf, OPENS_MM, opensAt, stationsOf, taperOf, turnedUnder, wallsBeside } from './wizardmaths.js'
+import { allRims, axisFor, bridged, chainsUnder, cleanest, closedOnAxis, endsOf, looksOut, pullOf, OPENS_MM, opensAt, standing, stationsOf, taperOf, turnedUnder, wallsBeside } from './wizardmaths.js'
 
 const FAR = 1e5
 const AXES = ['x', 'y', 'z']
@@ -54,6 +54,8 @@ const frameOf = async (plane) => {
 async function extrudePlan(list, held) {
   const chosen = list.map(lying)
   let places = await placesOf(list.map((r) => r.id))
+  let floor = null
+  let basin = false
   const pull = pullOf(chosen, places.N)
   if (pull.why) throw new Error(t('These faces are not pulled one way: leave out those that lean another way, or pick a flat top.'))
   const { dir } = pull
@@ -61,10 +63,15 @@ async function extrudePlan(list, held) {
     const walls = wallsBeside(pull.top, dir, (id) => regionOf(id) && lying(regionOf(id)))
     if (!walls.length) throw new Error(t('No wall was found beside this face: pick the walls instead.'))
     places = await placesOf(walls.map((r) => r.id), 4000)
+    // A hole's walls say nothing of how deep the part goes under it.
+    const sides = walls.filter((r) => r.kind !== 'round' || r.out)
+    const own = []
+    for (const r of sides.length ? sides : walls) own.push({ ...endsOf((await placesOf([r.id], 200)).P, dir, []), area: r.area })
+    ;({ floor, basin } = standing(own, dot(pull.top.at, dir)))
   }
   const T = held.tolerance
   const caps = regions.list.regions.filter((r) => r.kind === 'flat').map(lying)
-  const ends = endsOf(places.P, dir, caps, { top: pull.kind === 'top' ? pull.top : null, reach: Math.max(4 * T, 0.03 * span(session.state.scan.bounds)) })
+  const ends = endsOf(places.P, dir, caps, { top: pull.kind === 'top' && !basin ? pull.top : null, floor: basin ? dot(pull.top.at, dir) : floor, reach: Math.max(4 * T, 0.03 * span(session.state.scan.bounds)) })
   const from = held.from ?? r3(ends.lo)
   const to = held.to ?? r3(ends.hi)
   if (Math.abs(to - from) < 0.05) throw new Error(t('The two ends lie on each other: say where it ends.'))
@@ -86,7 +93,7 @@ async function extrudePlan(list, held) {
   const { at } = best
   // What the walls stand on: solid inside it, or for a pocket the hollow.
   const seats = (cut ? best.under.filter((x) => !x.out) : outer.length ? outer : best.under).map((x) => (cut ? x.hollow : x.solid))
-  return { pull, plane, s, from, to, begin: held.from === undefined ? r3(from - low) : from, end: held.to === undefined ? r3(to + high) : to, through: low + high > 0, at, taper, cut, seats, under: best.under, open: best.under.some((x) => !x.chain.closed), whole: pull.kind === 'top' && best.under.length === (got.find((l) => Math.abs(s * l.offset - best.at) < 1e-6)?.chains ?? []).filter((c) => c.pieces?.length).length, ends }
+  return { pull, plane, s, from, to, begin: held.from === undefined ? r3(from - low) : from, end: held.to === undefined ? r3(to + high) : to, through: low + high > 0, at, taper, cut, seats, under: best.under, open: best.under.some((x) => !x.chain.closed), whole: pull.kind === 'top' && !basin && best.under.length === (got.find((l) => Math.abs(s * l.offset - best.at) < 1e-6)?.chains ?? []).filter((c) => c.pieces?.length).length, ends }
 }
 
 const EXTRUDE = {
@@ -338,13 +345,28 @@ const LOFT = {
     const inset = Math.min(0.5, 0.02 * Math.abs(to - from)) * Math.sign(to - from)
     const plane = (offset) => ({ kind: 'world', axis: line, offset })
     const T = held.tolerance
-    const fit = { closeGaps: CLOSE_GAPS, tolerance: T }
-    const first = await add({ kind: 'sketch', plane: plane(heights[0]), sketch: { fit: { chains: 'largest', ...fit, level: r3(inset) } } })
-    const like = session.state.features.find((f) => f.id === first)?.name ?? first
-    const last = await add({ kind: 'sketch', plane: plane(heights.at(-1)), sketch: { fit: { ...fit, like, level: r3(-inset) } } })
     const cut = held.op === 'cut'
-    await add({ kind: 'loft', sections: [{ sketch: first }, ...heights.slice(1, -1).map(plane), { sketch: last }], ...(count > 2 ? { fit: { like } } : {}), ruled: held.sides === 'straight', op: cut ? 'cut' : adding() })
-    return { values: { from, to, count, along: line, op: cut ? 'cut' : 'add' }, said: [t('{n} cuts across {axis}, each fitted like the first.', { n: count, axis: line.toUpperCase() })] }
+    const mid = Math.floor(count / 2)
+    const level = (i) => (i === 0 ? r3(inset) : i === count - 1 ? r3(-inset) : 0)
+    const station = (i, fit) => add({ kind: 'sketch', plane: plane(heights[i]), sketch: { fit: { closeGaps: CLOSE_GAPS, level: level(i), ...fit } } })
+    // Every station falls into the pieces of one: the middle's finely cut, else the first's, where the others fold.
+    const ways = [{ lead: mid, tolerance: T, detail: 0.9 }, { lead: 0, tolerance: T / 2 }, { lead: 0, tolerance: T }]
+    const mark = (await quietly('history_checkpoint')).json?.checkpoint
+    for (const [n, { lead, ...way }] of ways.entries()) {
+      try {
+        const first = await station(lead, { chains: 'largest', ...way })
+        const { json } = await read('reverse_feature_list', { feature: first })
+        const like = (json.features?.find((f) => f.id === first) ?? json).name
+        const sections = []
+        for (let i = 0; i < count; i++) sections.push({ sketch: i === lead ? first : await station(i, { like, tolerance: way.tolerance }) })
+        await add({ kind: 'loft', sections, ruled: held.sides === 'straight', op: cut ? 'cut' : adding() })
+        break
+      } catch (err) {
+        if (n === ways.length - 1 || !mark) throw err
+        await quietly('history_restore', { checkpoint: mark })
+      }
+    }
+    return { values: { from, to, count, along: line, op: cut ? 'cut' : 'add' }, said: [t('{n} cuts across {axis}, each fitted into the same pieces.', { n: count, axis: line.toUpperCase() })] }
   },
 }
 

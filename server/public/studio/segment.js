@@ -29,6 +29,8 @@ const WARP = [1, 2, 4]
 const MOST_FLAT = 600
 /** Patches of one size, one after another, that come to nothing before it is left: a thread or a free face has thousands. */
 const MOST_FAILED = 200
+/** A guess that misses by so many times what a region may is not tried again on the better part of its places. */
+const HOPELESS = 1.2
 /** A region this many triangles wide or less is the edge between two others. */
 const SLIM = 2.6
 const DEG = Math.PI / 180
@@ -71,8 +73,8 @@ const widthOf = (P) => {
   return Math.hypot(...hi.map((v, i) => v - lo[i]))
 }
 
-/** The simplest surface that holds the places within the rules, with its miss; null where none does. only: one kind, whatever its miss. */
-export function surfaceOf({ P, N }, rules, only = null) {
+/** The simplest surface that holds the places within the rules, with its miss; null where none does. only: one kind, whatever its miss. tried: takes down every kind fitted. */
+export function surfaceOf({ P, N }, rules, only = null, tried = null) {
   const wide = widthOf(P)
   const fits = {
     flat: () => planeOf(P, N),
@@ -86,6 +88,7 @@ export function surfaceOf({ P, N }, rules, only = null) {
   for (const [kind, fit] of Object.entries(fits)) {
     if (only && kind !== only) continue
     const s = fit()
+    if (tried) tried[kind] = s
     if (!s) continue
     // So large against what is seen of it that nothing says it bends.
     if (!only && s.r > SHALLOW * wide) continue
@@ -102,14 +105,18 @@ export function surfaceOf({ P, N }, rules, only = null) {
 
 /** The same with the edge let go: the third of the places lying worst on the first of it are left out, and it is fitted to the rest. */
 function guessOf(places, rules) {
-  const s = surfaceOf(places, rules)
+  const tried = {}
+  const s = surfaceOf(places, rules, null, tried)
   if (s) return s
   let best = null
   for (const kind of ['round', 'cone', 'ball', 'ring']) {
     let some = places
     let f = null
     for (let k = 0; k < 2; k++) {
-      f = surfaceOf(some, rules, kind)
+      f = k ? surfaceOf(some, rules, kind) : tried[kind]
+      if (!f) break
+      // Two thirds of it nowhere near what was fitted to it all: the third left out is not what spoils it.
+      if (!k && f.kind !== 'flat' && missOf(f, places.P, places.N).rms > HOPELESS * rules.off) f = null
       if (!f) break
       some = nearest(f, places, 0.67)
     }
@@ -372,7 +379,7 @@ export function segment(sheet, how = {}) {
       const fits = n >= Math.min(size / 3, 40) ? guessOf(placesOf(sheet, queue, n, GUESS_ON), rules) : null
       if (!fits || fits.kind === 'flat') {
         // Its near ones would say the same.
-        for (let i = 0; i < Math.min(n, size / 4); i++) spent[queue[i]] = 1
+        for (let i = 0; i < Math.min(n, size / 2); i++) spent[queue[i]] = 1
         failed++
         continue
       }

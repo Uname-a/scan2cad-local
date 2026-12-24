@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The cleanups' neighbour searches on the graphics card (GPU.md GP15): what a
-// search hands on is Grid.knn's own, to the last bit, whether the card answers
+// The cleanups' neighbour searches and the closed skin's winding number on the
+// graphics card (GPU.md GP15, GP17): what a search hands on is Grid.knn's own,
+// and the skin the processor's own, to the last bit, whether the card answers
 // well, wrongly, late, in part or not at all. The card is a stand-in here (it
 // asks the service for work over HTTP as cardpage.js does, and searches in
 // single precision); the real page on this computer's card where
@@ -12,9 +13,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { Worker } from 'node:worker_threads'
 import { CardHost } from '../src/cloud/cardhost.js'
-import { NONE } from '../src/cloud/cardpage.js'
+import { CLOSE, NONE, UNSURE, WIND_NODE, WIND_POINT } from '../src/cloud/cardpage.js'
 import { BrowserHost } from '../src/browser.js'
-import { rng } from '../bench/shapes.js'
+import { box, cyl, rng, union } from '../bench/shapes.js'
+import { makeScan } from '../bench/parts.js'
 
 /** An egg's skin with a few points off it, and some right on top of one another. */
 function egg(n, seed = 3) {
@@ -55,7 +57,9 @@ function standIn({ hello = { info: { vendor: 'stand-in' } }, wrong = () => {}, m
       const data = async (name, Type) => new Type(await (await fetch(at(`data/${job.id}/${name}`))).arrayBuffer())
       try {
         if (cloud?.id !== job.cloud) {
-          cloud = { id: job.cloud, pos: await data('pos', Float32Array), slotOf: await data('slotOf', Uint32Array), table: await data('table', Int32Array) }
+          cloud = { id: job.cloud }
+          if (job.kind === 'wind') Object.assign(cloud, { nodes: await data('nodes', Uint32Array), points: await data('points', Float32Array) })
+          else Object.assign(cloud, { pos: await data('pos', Float32Array), slotOf: await data('slotOf', Uint32Array), table: await data('table', Int32Array) })
           seen.sent++
         }
         const list = job.listed ? await data('list', Uint32Array) : null
@@ -63,8 +67,12 @@ function standIn({ hello = { info: { vendor: 'stand-in' } }, wrong = () => {}, m
         for (let part = 0; part * job.part < job.count; part++) {
           const from = part * job.part
           const m = Math.min(job.part, job.count - from)
-          const answers = new Uint32Array(m * job.keep).fill(NONE)
-          for (let q = 0; q < m; q++) nearest(cloud, job, list ? list[from + q] : from + q, answers, q * job.keep)
+          const answers = job.kind === 'wind' ? new Float32Array(m) : new Uint32Array(m * job.keep).fill(NONE)
+          for (let q = 0; q < m; q++) {
+            const t = list ? list[from + q] : from + q
+            if (job.kind === 'wind') answers[q] = winding(cloud, job, t)
+            else nearest(cloud, job, t, answers, q * job.keep)
+          }
           wrong(job, part, answers)
           if ((await fetch(at(`answer/${job.id}/${part}`), { method: 'POST', body: answers })).status !== 200) break
         }
@@ -86,6 +94,32 @@ function standIn({ hello = { info: { vendor: 'stand-in' } }, wrong = () => {}, m
       seen.closed++
     },
   }
+}
+
+/** The kernel's walk of the tree: the winding number at a node of the grid. */
+function winding({ nodes, points }, { step, nodes: count, nx, ny, times }, t) {
+  const F = new Float32Array(nodes.buffer)
+  const I = new Int32Array(nodes.buffer)
+  const at = [t % nx, Math.floor(t / nx) % ny, Math.floor(t / (nx * ny))].map((v) => v * times)
+  let w = 0
+  const add = (m, e) => {
+    const d2 = Math.max(e[0] ** 2 + e[1] ** 2 + e[2] ** 2, 1e-18)
+    w += (m[0] * e[0] + m[1] * e[1] + m[2] * e[2]) / (4 * Math.PI * d2 * Math.sqrt(d2))
+  }
+  for (let q = 0; q < count; ) {
+    const o = q * WIND_NODE
+    const away = [0, 1, 2].map((a) => (I[o + a] - at[a]) * step)
+    const e = away.map((v, a) => v + F[o + 4 + a])
+    const own = nodes[o + 11]
+    if (e[0] ** 2 + e[1] ** 2 + e[2] ** 2 > F[o + 7]) add(F.subarray(o + 8, o + 11), e)
+    else if (own) for (let u = own >>> 5; u < (own >>> 5) + (own & 31); u++) add(points.subarray(u * WIND_POINT + 3, u * WIND_POINT + 6), away.map((v, a) => v + points[u * WIND_POINT + a]))
+    else {
+      q++
+      continue
+    }
+    q = nodes[o + 3]
+  }
+  return w
 }
 
 /** The kernel's search, in single precision, every cell within reach read. */
@@ -112,9 +146,9 @@ function nearest({ pos, slotOf, table }, { mask, keep, reach }, t, out, at) {
   for (let a = 0; a < Math.min(keep, near.length); a++) out[at + a] = near[a][1]
 }
 
-const search = (data, host = null) =>
+const search = (data, host = null, file = './cardsearch.js') =>
   new Promise((resolve, reject) => {
-    const w = new Worker(new URL('./cardsearch.js', import.meta.url), { workerData: { reach: 3, only: null, ...data, card: Boolean(host) } })
+    const w = new Worker(new URL(file, import.meta.url), { workerData: { reach: 3, only: null, ...data, card: Boolean(host) } })
     w.on('message', (m) => {
       if (m.card) return host.handle(w, m.card)
       host?.drop(w)
@@ -243,12 +277,73 @@ test('the card\'s page answers only its own address', async () => {
   }
 })
 
+/** A stepped block standing on a peg, its underside never scanned: a side to close. */
+const standing = () => {
+  const part = union(union(box([-9, -7, 4], [9, 7, 10]), box([-9, -7, 9], [2, 7, 15])), cyl('z', [0, 0, 0], 5, 0, 5))
+  const s = makeScan({ part, bounds: [[-9, -7, 0], [9, 7, 15]], cell: 0.6, hidden: [{ normal: [0, 0, -1], minDot: 0.9 }], markers: [], pose: { rotate: [12, 20, -30], move: [140, -60, 25] }, seed: 5 })
+  return { positions: Float32Array.from(s.positions), normals: Float32Array.from(s.normals), count: s.positions.length / 3 }
+}
+const shut = (data, host, floor) => search({ data, floor }, host, './cardclose.js')
+const sameSkin = ({ words: _, ...got }, { words: __, ...want }) => assert.deepEqual(got, want)
+
+test('a cloud closed with the card is closed as without it, though every reading is off by nearly all it may be and some are left unsure', async () => {
+  const data = standing()
+  const want = await shut(data)
+  assert.ok(want.openArea > 50, 'a side was never scanned')
+  assert.equal(want.words, null)
+  let readings = 0
+  const card = standIn({
+    wrong: (job, _, answers) => {
+      readings += answers.length
+      for (let q = 0; q < answers.length; q++) answers[q] = q % 41 === 7 ? UNSURE : answers[q] + (q % 2 ? 0.95 : -0.95) * CLOSE
+    },
+  })
+  const host = new CardHost(card)
+  try {
+    const got = await shut(data, host)
+    sameSkin(got, want)
+    assert.match(got.words, /^Inside and outside told on the graphics card \(2 readings, [\d,]+ places, /)
+    assert.equal(card.seen.sent, 1, 'the tree was sent once')
+    assert.ok(readings > 1000)
+    // Too few places to be worth it: the card is not asked.
+    const small = await shut(data, host, 1e9)
+    sameSkin(small, want)
+    assert.equal(small.words, null)
+    assert.equal(card.seen.searches, 2)
+  } finally {
+    await host.stop()
+  }
+})
+
+test('a cloud closed where the card answers wrongly, or breaks off between its readings, is closed as without it', async () => {
+  const data = standing()
+  const want = await shut(data)
+  for (const [wrong, why] of [
+    [(_, __, answers) => answers.fill(0.2), /^Inside and outside told on the processor: the graphics card answered wrongly$/],
+    [(job) => {
+      if (job.listed) throw new Error('the card was lost')
+    }, /^Inside and outside told on the graphics card \(1 reading, [\d,]+ places, [\d.]+ s\), then on the processor: the card was lost$/],
+  ]) {
+    const host = new CardHost(standIn({ wrong }))
+    try {
+      const got = await shut(data, host)
+      sameSkin(got, want)
+      assert.match(got.words, why)
+    } finally {
+      await host.stop()
+    }
+  }
+})
+
 test('on this computer\'s own card', { skip: process.env.SCANLOCAL_CARD_TEST === '1' ? false : 'SCANLOCAL_CARD_TEST=1 runs it' }, async () => {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'scan2cad-card-'))
   const browser = new BrowserHost({ settings: { get: () => ({ engine: { showWindow: false, browserPath: '', graphics: 'auto' } }) }, profile })
   const host = new CardHost({ open: (u) => browser.open(u), close: () => browser.stop() })
   try {
     for (const data of Object.values(CLOUDS)) assert.match((await same(data, host)).words, /on the graphics card \(1 search, /)
+    const got = await shut(standing(), host)
+    sameSkin(got, await shut(standing()))
+    assert.match(got.words, /on the graphics card \(2 readings, /)
   } finally {
     await host.stop()
     fs.rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })

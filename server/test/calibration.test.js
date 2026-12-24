@@ -242,8 +242,9 @@ test('a 3MF written again, unless parts are turned inside it; a point cloud in m
   a.forEach((v, i) => near(b[i], v * K[i % 3], 1e-9, '3mf'))
   const turned = part3mfEntries().map((e) => ({ ...e, data: Buffer.from(e.data.toString().replace('<item objectid="1"/>', '<item objectid="1" transform="0 1 0 -1 0 0 0 0 1 0 0 0"/>')) }))
   assert.throws(() => stretched('t.3mf', zipFiles(turned)), /turned or moved/)
-  const cloud = { positions: new Float32Array([1, 2, 3]), normals: new Float32Array([Math.SQRT1_2, 0, Math.SQRT1_2]), count: 1 }
+  const cloud = { positions: new Float32Array([1, 2, 3]), normals: new Float32Array([Math.SQRT1_2, 0, Math.SQRT1_2]), count: 1, spacing: 0.2, radii: new Float32Array([0.3]) }
   stretchCloud(cloud, K)
+  assert.ok(!cloud.spacing && !cloud.radii, 'how far apart its points were is so no more')
   cloud.positions.forEach((v, i) => near(v, (i + 1) * K[i], 1e-6))
   near(Math.hypot(...cloud.normals), 1, 1e-6)
   assert.ok(cloud.normals[0] > cloud.normals[2], 'the normal leans to the axis made shorter')

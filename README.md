@@ -570,7 +570,9 @@ run on a page of the service's own, never shown and closed after a minute
 without work: a hidden window of the desktop app, or a second headless browser
 when the service runs on its own. The card only says which points are near; the
 distances and everything after are worked out on the processor, so a cleanup
-gives the same cloud to the last bit with a card or without. Where there is no
+gives the same cloud to the last bit with a card or without. Closing a large
+cloud into a mesh asks the card too, for what lies inside the part (GP17), and
+gives the same mesh. Where there is no
 card, on Software, or when the card fails or answers wrongly, the processor
 does the search, and the job's log says which did.
 

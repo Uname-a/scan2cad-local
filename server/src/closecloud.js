@@ -17,15 +17,78 @@
 // there, as a mesh of it would be; small gaps stay closed.
 
 import fs from 'node:fs'
-import { localRadii, medianSpacing } from './pointcloud.js'
+import { shared } from './cloud/card.js'
+import { CLOSE } from './cloud/cardpage.js'
+import { sure, windOnCard } from './cloud/cardwind.js'
+import { Grid } from './cloud/grid.js'
+import { SPLAT_NEIGHBOURS, localRadii, medianSpacing } from './pointcloud.js'
 
 const FOUR_PI = 4 * Math.PI
 
-/** A tree of the points for the winding number: far clusters count as one dipole. */
-function windingTree(P, N, area, n) {
+/** The points in a leaf of the winding number's tree, at most. */
+const LEAF = 24
+/** A cluster is counted as one dipole where its radius is under this share of its distance. */
+const FAR = 0.4
+
+/** idx from lo to hi sorted by K[i], those equal kept in their order (a merge sort, from runs of 16 sorted in place). */
+function sortBy(K, idx, lo, hi, spare) {
+  const RUN = 16
+  for (let a = lo; a < hi; a += RUN) {
+    const b = Math.min(hi, a + RUN)
+    for (let i = a + 1; i < b; i++) {
+      const v = idx[i]
+      const key = K[v]
+      let j = i - 1
+      while (j >= a && K[idx[j]] > key) {
+        idx[j + 1] = idx[j]
+        j--
+      }
+      idx[j + 1] = v
+    }
+  }
+  let from = idx
+  let to = spare
+  for (let w = RUN; w < hi - lo; w *= 2) {
+    for (let a = lo; a < hi; a += 2 * w) {
+      const m = Math.min(hi, a + w)
+      const b = Math.min(hi, a + 2 * w)
+      let i = a
+      let j = m
+      for (let o = a; o < b; o++) to[o] = i < m && (j >= b || !(K[from[j]] < K[from[i]])) ? from[i++] : from[j++]
+    }
+    const t = from
+    from = to
+    to = t
+  }
+  if (from !== idx) for (let i = lo; i < hi; i++) idx[i] = from[i]
+}
+
+/** A node's numbers in the tree: its middle (weighed by area), how near it is no longer far (squared), its dipole (area × normal, summed). */
+const NODE = 8
+/** A node's links: its points' first and end, its second child (0 where a leaf; its first is the next node). */
+const LINK = 4
+/** A point's numbers in the tree's order: x y z, its normal, its area. */
+const POINT = 8
+
+/**
+ * A tree of the points for the winding number, in flat arrays, each thing read together side by side: { node, link,
+ * point, nodes }, a node's first child the next one.
+ */
+export function windingTree(P, N, area, n) {
+  const most = 4 * Math.ceil(n / LEAF) + 4
+  const node = new Float64Array(NODE * most)
+  const link = new Int32Array(LINK * most)
+  let nodes = 0
   const idx = Int32Array.from({ length: n }, (_, i) => i)
-  const nodes = []
+  const spare = new Int32Array(n)
+  // Each axis's coordinates apart, to sort by.
+  const axis = [0, 1, 2].map((a) => {
+    const K = new Float32Array(n)
+    for (let i = 0; i < n; i++) K[i] = P[3 * i + a]
+    return K
+  })
   const build = (lo, hi) => {
+    const q = nodes++
     let cx = 0, cy = 0, cz = 0, A = 0, dx = 0, dy = 0, dz = 0
     for (let k = lo; k < hi; k++) {
       const i = idx[k]
@@ -34,47 +97,83 @@ function windingTree(P, N, area, n) {
       dx += a * N[3 * i]; dy += a * N[3 * i + 1]; dz += a * N[3 * i + 2]
     }
     cx /= A; cy /= A; cz /= A
-    let r = 0
-    const lo3 = [Infinity, Infinity, Infinity]
-    const hi3 = [-Infinity, -Infinity, -Infinity]
+    let r2 = 0
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity
     for (let k = lo; k < hi; k++) {
       const i = idx[k]
-      r = Math.max(r, Math.hypot(P[3 * i] - cx, P[3 * i + 1] - cy, P[3 * i + 2] - cz))
-      for (let a = 0; a < 3; a++) {
-        lo3[a] = Math.min(lo3[a], P[3 * i + a])
-        hi3[a] = Math.max(hi3[a], P[3 * i + a])
+      const x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2]
+      const e = (x - cx) * (x - cx) + (y - cy) * (y - cy) + (z - cz) * (z - cz)
+      if (e > r2) r2 = e
+      if (x < x0) x0 = x
+      if (y < y0) y0 = y
+      if (z < z0) z0 = z
+      if (x > x1) x1 = x
+      if (y > y1) y1 = y
+      if (z > z1) z1 = z
+    }
+    node.set([cx, cy, cz, r2 / (FAR * FAR), dx, dy, dz], NODE * q)
+    link[LINK * q] = lo
+    link[LINK * q + 1] = hi
+    if (hi - lo > LEAF) {
+      // Split along the longest side at its middle.
+      let ax = 0
+      let side = x1 - x0
+      if (y1 - y0 > side) {
+        ax = 1
+        side = y1 - y0
       }
-    }
-    const node = { c: [cx, cy, cz], d: [dx, dy, dz], r, lo, hi, kids: null }
-    nodes.push(node)
-    if (hi - lo > 24) {
-      // Split along the longest side at its middle (median by partial sort).
-      const ax = [0, 1, 2].reduce((b, a) => (hi3[a] - lo3[a] > hi3[b] - lo3[b] ? a : b), 0)
-      const part = Array.from(idx.subarray(lo, hi)).sort((a, b) => P[3 * a + ax] - P[3 * b + ax])
-      idx.set(part, lo)
+      if (z1 - z0 > side) ax = 2
+      sortBy(axis[ax], idx, lo, hi, spare)
       const mid = (lo + hi) >> 1
-      node.kids = [build(lo, mid), build(mid, hi)]
+      build(lo, mid)
+      link[LINK * q + 2] = build(mid, hi)
     }
-    return node
+    return q
   }
-  const root = build(0, n)
-  const wind = (node, x, y, z) => {
-    const ex = node.c[0] - x, ey = node.c[1] - y, ez = node.c[2] - z
-    const dist = Math.hypot(ex, ey, ez)
-    if (node.r < 0.4 * dist) return (node.d[0] * ex + node.d[1] * ey + node.d[2] * ez) / (FOUR_PI * dist * dist * dist)
-    if (node.kids) return wind(node.kids[0], x, y, z) + wind(node.kids[1], x, y, z)
+  build(0, n)
+  const point = new Float32Array(POINT * n)
+  for (let k = 0; k < n; k++) {
+    const i = 3 * idx[k]
+    const o = POINT * k
+    for (let a = 0; a < 3; a++) {
+      point[o + a] = P[i + a]
+      point[o + 3 + a] = N[i + a]
+    }
+    point[o + 6] = area[idx[k]]
+  }
+  return { node, link, point, nodes }
+}
+
+/** The winding number of the tree's points round (x, y, z): 1 inside, 0 outside, between where the skin is open. */
+export function windingAt({ node, link, point }) {
+  const wind = (q, x, y, z) => {
+    const o = NODE * q
+    const ex = node[o] - x, ey = node[o + 1] - y, ez = node[o + 2] - z
+    const d2 = ex * ex + ey * ey + ez * ez
+    if (d2 > node[o + 3]) return (node[o + 4] * ex + node[o + 5] * ey + node[o + 6] * ez) / (FOUR_PI * d2 * Math.sqrt(d2))
+    const second = link[LINK * q + 2]
+    if (second) return wind(q + 1, x, y, z) + wind(second, x, y, z)
     let w = 0
-    for (let k = node.lo; k < node.hi; k++) {
-      const i = idx[k]
-      const qx = P[3 * i] - x, qy = P[3 * i + 1] - y, qz = P[3 * i + 2] - z
-      const d = Math.max(Math.hypot(qx, qy, qz), 1e-9)
-      w += (area[i] * (N[3 * i] * qx + N[3 * i + 1] * qy + N[3 * i + 2] * qz)) / (FOUR_PI * d * d * d)
+    const end = POINT * link[LINK * q + 1]
+    for (let p = POINT * link[LINK * q]; p < end; p += POINT) {
+      const qx = point[p] - x, qy = point[p + 1] - y, qz = point[p + 2] - z
+      const e2 = Math.max(qx * qx + qy * qy + qz * qz, 1e-18)
+      w += (point[p + 6] * (point[p + 3] * qx + point[p + 4] * qy + point[p + 5] * qz)) / (FOUR_PI * e2 * Math.sqrt(e2))
     }
     return w
   }
-  return (x, y, z) => wind(root, x, y, z)
+  return (x, y, z) => wind(0, x, y, z)
 }
 
+/** A list of whole numbers as the card is sent one. */
+function cardList(list) {
+  const out = shared(Uint32Array, list.length)
+  out.set(list)
+  return out
+}
+
+/** Away from the points the winding number is read at every S3-th node, and between. */
+const S3 = 3
 /** A brick's edge, in grid nodes: the grid is kept only in bricks near the points or the surface (CLEANUP.md K60). */
 const BRICK = 6
 /** A brick's nodes. */
@@ -85,7 +184,8 @@ const MAX_BRICKS = 8e6
 const MIN_CELL_OF = 20000
 
 /**
- * The cloud { positions, normals (outward), count } as a closed mesh:
+ * The cloud { positions, normals (outward), count, spacing and radii where they are known (cloudToSplats) } as a
+ * closed mesh:
  * { positions, triangles, cell, inferredArea (mm², file units²: surface
  * drawn where there were no points), scanned (the triangles but for what was
  * drawn across a side never scanned), openArea (what those left out cover),
@@ -98,8 +198,8 @@ const MIN_CELL_OF = 20000
  * part's whole box, a thin shell or a large part got a coarse cell (the cap's 0.5 mm at Quick, where its points are
  * 0.24 mm apart); kept near the surface, a few per cent of the box, the cell is 1.5 spacings where maxCells allows.
  */
-export function closeCloud({ positions: P, normals: N, count: n }, { maxCells = 8e6 } = {}) {
-  const spacing = medianSpacing(P, n)
+export function closeCloud({ positions: P, normals: N, count: n, spacing: known = null, radii: reaches = null }, { maxCells = 8e6 } = {}) {
+  const spacing = known ?? medianSpacing(P, n)
   const lo = [Infinity, Infinity, Infinity]
   const hi = [-Infinity, -Infinity, -Infinity]
   for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) {
@@ -117,28 +217,22 @@ export function closeCloud({ positions: P, normals: N, count: n }, { maxCells = 
   const nearPoints = ({ h, o, dims, bd, bricks }) => {
     const mark = new Uint8Array(bricks)
     const reach = Math.ceil((2 * h) / h)
+    const first = (v, a) => Math.floor(Math.max(0, Math.round((v - o[a]) / h) - reach) / BRICK)
+    const last = (v, a) => Math.floor(Math.min(dims[a] - 1, Math.round((v - o[a]) / h) + reach) / BRICK)
     for (let p = 0; p < n; p++) {
-      const c = [0, 1, 2].map((a) => Math.round((P[3 * p + a] - o[a]) / h))
-      const b0 = c.map((x) => Math.floor(Math.max(0, x - reach) / BRICK))
-      const b1 = c.map((x, a) => Math.floor(Math.min(dims[a] - 1, x + reach) / BRICK))
-      for (let z = b0[2]; z <= b1[2]; z++) for (let y = b0[1]; y <= b1[1]; y++) for (let x = b0[0]; x <= b1[0]; x++) mark[(z * bd[1] + y) * bd[0] + x] = 1
+      const px = P[3 * p], py = P[3 * p + 1], pz = P[3 * p + 2]
+      const x0 = first(px, 0), x1 = last(px, 0), y0 = first(py, 1), y1 = last(py, 1), z1 = last(pz, 2)
+      for (let z = first(pz, 2); z <= z1; z++) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) mark[(z * bd[1] + y) * bd[0] + x] = 1
     }
     return mark
   }
   // Each brick below one marked (in x, y or z, or several): kept with it.
-  const LOWER = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0], [1, 0, 1], [0, 1, 1], [1, 1, 1]]
   const withLower = (mark, bd) => {
     const out = mark.slice()
-    for (let z = 0; z < bd[2]; z++) for (let y = 0; y < bd[1]; y++) for (let x = 0; x < bd[0]; x++) {
-      const b = (z * bd[1] + y) * bd[0] + x
-      if (out[b]) continue
-      for (const [dx, dy, dz] of LOWER) {
-        const X = x + dx, Y = y + dy, Z = z + dz
-        if (X < bd[0] && Y < bd[1] && Z < bd[2] && mark[(Z * bd[1] + Y) * bd[0] + X]) {
-          out[b] = 1
-          break
-        }
-      }
+    let b = 0
+    for (let z = 0; z < bd[2]; z++) for (let y = 0; y < bd[1]; y++) for (let x = 0; x < bd[0]; x++, b++) {
+      if (!mark[b]) continue
+      for (let dz = z ? 1 : 0; dz >= 0; dz--) for (let dy = y ? 1 : 0; dy >= 0; dy--) for (let dx = x ? 1 : 0; dx >= 0; dx--) out[b - (dz * bd[1] + dy) * bd[0] - dx] = 1
     }
     return out
   }
@@ -161,27 +255,33 @@ export function closeCloud({ positions: P, normals: N, count: n }, { maxCells = 
   const R = 2 * h
   const near = nearPoints(L)
   // The winding number (away from the points, inside where over a half).
-  const radii = localRadii(P, n, 6)
+  const radii = reaches ?? localRadii(P, n, SPLAT_NEIGHBOURS, spacing)
   const area = new Float32Array(n)
   for (let i = 0; i < n; i++) area[i] = (Math.PI * radii[i] * radii[i]) / 6
-  const W = windingTree(P, N, area, n)
+  const tree = windingTree(P, N, area, n)
+  const W = windingAt(tree)
   const at = (i, j, k) => W(o[0] + i * h, o[1] + j * h, o[2] + k * h)
   // At every brick's corners: a brick whose corners cross a half holds surface drawn across, and is kept. Between them,
   // the winding number is read as the corners' trilinear blend, which crosses a half only in a brick whose corners do:
   // every brick not kept is wholly one side, and two that touch agree.
   const cd = bd.map((d) => d + 1)
   const bw = new Float32Array(cd[0] * cd[1] * cd[2])
-  for (let k = 0; k < cd[2]; k++) for (let j = 0; j < cd[1]; j++) for (let i = 0; i < cd[0]; i++) bw[(k * cd[1] + j) * cd[0] + i] = at(i * BRICK, j * BRICK, k * BRICK)
-  const CORNERS = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1]]
+  // On the graphics card where there is one and they are many (GPU.md GP17): each reading then within CLOSE of the
+  // processor's, one that near a half read again here, so that which side it is on is the processor's own answer.
+  // The grid's nodes a third brick apart are what is read below; the corners are every second of them.
+  const half = bd.map((d) => 2 * d + 1)
+  const card = windOnCard(tree, W, o, S3 * h, half, bw.length)
+  const onCard = card?.(null, bw.length, bw, 2) ?? 0
+  for (let b = 0; b < bw.length; b++) {
+    if (b < onCard && sure(bw[b]) && Math.abs(bw[b] - 0.5) > 2 * CLOSE) continue
+    bw[b] = at((b % cd[0]) * BRICK, (Math.floor(b / cd[0]) % cd[1]) * BRICK, Math.floor(b / (cd[0] * cd[1])) * BRICK)
+  }
   const across = new Uint8Array(L.bricks)
+  const [c1, c2] = [cd[0], cd[0] * cd[1]]
   for (let z = 0; z < bd[2]; z++) for (let y = 0; y < bd[1]; y++) for (let x = 0; x < bd[0]; x++) {
-    let lo2 = Infinity, hi2 = -Infinity
-    for (const [a, bb, d] of CORNERS) {
-      const w = bw[((z + d) * cd[1] + (y + bb)) * cd[0] + (x + a)]
-      if (w < lo2) lo2 = w
-      if (w > hi2) hi2 = w
-    }
-    if (lo2 <= 0.5 && hi2 > 0.5) across[(z * bd[1] + y) * bd[0] + x] = 1
+    const a = (z * cd[1] + y) * cd[0] + x
+    const over = (bw[a] > 0.5) + (bw[a + 1] > 0.5) + (bw[a + c1] > 0.5) + (bw[a + c1 + 1] > 0.5) + (bw[a + c2] > 0.5) + (bw[a + c2 + 1] > 0.5) + (bw[a + c2 + c1] > 0.5) + (bw[a + c2 + c1 + 1] > 0.5)
+    if (over && over < 8) across[(z * bd[1] + y) * bd[0] + x] = 1
   }
   const marked = near.slice()
   for (let b = 0; b < marked.length; b++) marked[b] |= across[b]
@@ -192,26 +292,39 @@ export function closeCloud({ positions: P, normals: N, count: n }, { maxCells = 
   for (let b = 0; b < keep.length; b++) if (keep[b]) slot[b] = m++
   const f = new Float32Array(m * BRICK3)
   const best = new Float32Array(m * BRICK3).fill(Infinity)
+  // Each node's brick along an axis, and its place in it.
+  const most = Math.max(nx, ny, nz) + BRICK
+  const brickOf = Int32Array.from({ length: most }, (_, i) => Math.floor(i / BRICK))
+  const placeOf = Int32Array.from({ length: most }, (_, i) => i % BRICK)
   // A node's slot and place in it; -1 where its brick is not kept.
   const nodeAt = (i, j, k) => {
-    const s = slot[(Math.floor(k / BRICK) * bd[1] + Math.floor(j / BRICK)) * bd[0] + Math.floor(i / BRICK)]
-    return s < 0 ? -1 : s * BRICK3 + ((k % BRICK) * BRICK + (j % BRICK)) * BRICK + (i % BRICK)
+    const s = slot[(brickOf[k] * bd[1] + brickOf[j]) * bd[0] + brickOf[i]]
+    return s < 0 ? -1 : s * BRICK3 + (placeOf[k] * BRICK + placeOf[j]) * BRICK + placeOf[i]
   }
   // Near the points: each node's nearest point within R, and the signed distance to its tangent plane.
   const reach = Math.ceil(R / h)
+  // Told at a glance, from the squares: a node past R, or further than its nearest so far, by more than rounding.
+  const R2 = R * R * (1 + 1e-12)
   for (let p = 0; p < n; p++) {
     const px = P[3 * p], py = P[3 * p + 1], pz = P[3 * p + 2]
     const ci = Math.round((px - o[0]) / h), cj = Math.round((py - o[1]) / h), ck = Math.round((pz - o[2]) / h)
-    for (let k = Math.max(0, ck - reach); k <= Math.min(nz - 1, ck + reach); k++) {
+    const i1 = Math.min(nx - 1, ci + reach), j1 = Math.min(ny - 1, cj + reach), k1 = Math.min(nz - 1, ck + reach)
+    for (let k = Math.max(0, ck - reach); k <= k1; k++) {
       const z = o[2] + k * h
-      for (let j = Math.max(0, cj - reach); j <= Math.min(ny - 1, cj + reach); j++) {
+      const zz = (z - pz) * (z - pz)
+      for (let j = Math.max(0, cj - reach); j <= j1; j++) {
         const y = o[1] + j * h
-        for (let i = Math.max(0, ci - reach); i <= Math.min(nx - 1, ci + reach); i++) {
+        const yz = (y - py) * (y - py) + zz
+        if (yz > R2) continue
+        for (let i = Math.max(0, ci - reach); i <= i1; i++) {
           const x = o[0] + i * h
+          const d2 = (x - px) * (x - px) + yz
+          if (d2 > R2) continue
+          const g = nodeAt(i, j, k)
+          if (g < 0 || d2 > best[g] * best[g] * (1 + 1e-12)) continue
           const d = Math.hypot(x - px, y - py, z - pz)
           if (d >= R) continue
-          const g = nodeAt(i, j, k)
-          if (g >= 0 && d < best[g]) {
+          if (d < best[g]) {
             best[g] = d
             f[g] = (x - px) * N[3 * p] + (y - py) * N[3 * p + 1] + (z - pz) * N[3 * p + 2]
           }
@@ -227,8 +340,33 @@ export function closeCloud({ positions: P, normals: N, count: n }, { maxCells = 
   // Away from them, in the bricks near the points or the surface drawn across: the winding number read every third
   // node and between, as before. A brick kept only for the one above it is one side, as one not kept is, so that the
   // two agree.
-  const S3 = 3
   const lw = new Float32Array(27)
+  // Those nodes are shared: a brick's with the bricks round it, its corners read above. Each other one is read once,
+  // for all the bricks that ask for it: `asked` lists them (their numbers in the grid of thirds), `third` where each
+  // one's reading is, by the brick it is lowest in (one past the last along an axis has none of its own) and its place there.
+  const own = new Int32Array(cd[0] * cd[1] * cd[2]).fill(-1)
+  const third = []
+  const asked = []
+  const wants = []
+  /** The brick's 27 nodes: fn(a node's place among them, its number a b c among the thirds). */
+  const nodesOf = (b, fn) => {
+    const bx = 2 * (b % bd[0]), by = 2 * (Math.floor(b / bd[0]) % bd[1]), bz = 2 * Math.floor(b / (bd[0] * bd[1]))
+    for (let c = 0, q = 0; c < 3; c++) for (let bb = 0; bb < 3; bb++) for (let a = 0; a < 3; a++, q++) fn(q, bx + a, by + bb, bz + c)
+  }
+  const cornerOf = (a, bb, c) => ((c >> 1) * cd[1] + (bb >> 1)) * cd[0] + (a >> 1)
+  const placeIn = (a, bb, c) => ((c & 1) * 2 + (bb & 1)) * 2 + (a & 1)
+  const ask = (q, a, bb, c) => {
+    const p = placeIn(a, bb, c)
+    if (!p) return
+    const g = cornerOf(a, bb, c)
+    if (own[g] < 0) {
+      own[g] = third.length / 8
+      for (let e = 0; e < 8; e++) third.push(-1)
+    }
+    if (third[8 * own[g] + p] >= 0) return
+    third[8 * own[g] + p] = asked.length
+    asked.push((c * half[1] + bb) * half[0] + a)
+  }
   for (let b = 0; b < keep.length; b++) {
     const s = slot[b]
     if (s < 0) continue
@@ -239,8 +377,28 @@ export function closeCloud({ positions: P, normals: N, count: n }, { maxCells = 
     let any = false
     for (let q = s * BRICK3; q < (s + 1) * BRICK3 && !any; q++) any = best[q] === Infinity
     if (!any) continue
-    const bx = (b % bd[0]) * BRICK, by = (Math.floor(b / bd[0]) % bd[1]) * BRICK, bz = Math.floor(b / (bd[0] * bd[1])) * BRICK
-    for (let c = 0; c < 3; c++) for (let bb = 0; bb < 3; bb++) for (let a = 0; a < 3; a++) lw[(c * 3 + bb) * 3 + a] = at(bx + a * S3, by + bb * S3, bz + c * S3)
+    wants.push(b)
+    nodesOf(b, ask)
+  }
+  const tw = new Float32Array(asked.length)
+  const read = (a, bb, c) => at(a * S3, bb * S3, c * S3)
+  const thirdsOnCard = card?.(cardList(asked), asked.length, tw) ?? 0
+  for (let e = 0; e < asked.length; e++) if (e >= thirdsOnCard || !sure(tw[e])) tw[e] = read(asked[e] % half[0], Math.floor(asked[e] / half[0]) % half[1], Math.floor(asked[e] / (half[0] * half[1])))
+  const taken = (q, a, bb, c) => {
+    const p = placeIn(a, bb, c)
+    lw[q] = p ? tw[third[8 * own[cornerOf(a, bb, c)] + p]] : bw[cornerOf(a, bb, c)]
+  }
+  const again = (q, a, bb, c) => {
+    lw[q] = read(a, bb, c)
+  }
+  // A blend of the card's readings is as near the processor's as they are: one that near a half, and its brick is read
+  // again on the processor.
+  const loose = onCard || thirdsOnCard ? 2 * CLOSE : -1
+  /** The brick's nodes away from the points told in or out, by its readings (fn: how each is had); whether any was too near to tell. */
+  const blend = (b, fn) => {
+    const s = slot[b]
+    nodesOf(b, fn)
+    let near = false
     for (let k = 0; k < BRICK; k++) for (let j = 0; j < BRICK; j++) for (let i = 0; i < BRICK; i++) {
       const q = s * BRICK3 + (k * BRICK + j) * BRICK + i
       if (best[q] !== Infinity) continue
@@ -252,19 +410,24 @@ export function closeCloud({ positions: P, normals: N, count: n }, { maxCells = 
       const x10 = c(0, 1, 0) * (1 - tx) + c(1, 1, 0) * tx
       const x01 = c(0, 0, 1) * (1 - tx) + c(1, 0, 1) * tx
       const x11 = c(0, 1, 1) * (1 - tx) + c(1, 1, 1) * tx
-      f[q] = (x00 * (1 - ty) + x10 * ty) * (1 - tz) + (x01 * (1 - ty) + x11 * ty) * tz > 0.5 ? -R : R
+      const w = (x00 * (1 - ty) + x10 * ty) * (1 - tz) + (x01 * (1 - ty) + x11 * ty) * tz
+      f[q] = w > 0.5 ? -R : R
+      if (Math.abs(w - 0.5) <= loose) near = true
     }
+    return near
   }
+  for (const b of wants) if (blend(b, taken)) blend(b, again)
   const fAt = (i, j, k) => {
     // The grid's border is outside, whatever the winding said.
     if (i <= 0 || j <= 0 || k <= 0 || i >= nx - 1 || j >= ny - 1 || k >= nz - 1) return R
     const g = nodeAt(i, j, k)
-    return g >= 0 ? f[g] : sideOf((Math.floor(k / BRICK) * bd[1] + Math.floor(j / BRICK)) * bd[0] + Math.floor(i / BRICK))
+    return g >= 0 ? f[g] : sideOf((brickOf[k] * bd[1] + brickOf[j]) * bd[0] + brickOf[i])
   }
-  const mesh = withoutCrumbs(manifoldMesh(sparseNets(fAt, dims, o, h, { slot, bd, count: m })))
+  const mesh = withoutCrumbs(manifoldMesh(sparseNets(fAt, dims, o, h, { slot, bd, count: m, f, sideOf })))
   // Surface drawn where there were no points: its triangles' area, a vertex or more far from any.
   const far = (v) => {
-    const g = nodeAt(...[0, 1, 2].map((a) => Math.min(dims[a] - 1, Math.max(0, Math.round((mesh.positions[3 * v + a] - o[a]) / h)))))
+    const node = (a) => Math.min(dims[a] - 1, Math.max(0, Math.round((mesh.positions[3 * v + a] - o[a]) / h)))
+    const g = nodeAt(node(0), node(1), node(2))
     return g < 0 || best[g] === Infinity
   }
   let inferredArea = 0
@@ -283,9 +446,10 @@ export function closeCloud({ positions: P, normals: N, count: n }, { maxCells = 
 /**
  * Surface nets on the kept bricks (closeCloud): fAt(i, j, k) a node's signed value (negative inside) anywhere on the
  * grid; a vertex per cell the surface crosses whose lowest corner is in a kept brick (every one it crosses, as kept),
- * a quad per crossed grid edge. As surfaceNets, which reads a whole grid.
+ * a quad per crossed grid edge. As surfaceNets, which reads a whole grid. f: the kept bricks' values, slot by slot;
+ * sideOf(b): the value of a brick not kept.
  */
-function sparseNets(fAt, [nx, ny, nz], o, h, { slot, bd, count }) {
+function sparseNets(fAt, [nx, ny, nz], o, h, { slot, bd, count, f, sideOf }) {
   const cx = nx - 1, cy = ny - 1, cz = nz - 1
   const cellVert = new Int32Array(count * BRICK3).fill(-1)
   const cellAt = (i, j, k) => {
@@ -293,36 +457,78 @@ function sparseNets(fAt, [nx, ny, nz], o, h, { slot, bd, count }) {
     const s = slot[(Math.floor(k / BRICK) * bd[1] + Math.floor(j / BRICK)) * bd[0] + Math.floor(i / BRICK)]
     return s < 0 ? -1 : cellVert[s * BRICK3 + ((k % BRICK) * BRICK + (j % BRICK)) * BRICK + (i % BRICK)]
   }
+  // A brick's nodes and the next one's first along each axis, 7 × 7 × 7, read once: every value its cells and edges
+  // ask for. Answers whether the surface passes among them.
+  const SIDE = BRICK + 1
+  const V = new Float64Array(SIDE * SIDE * SIDE)
+  const from = new Int32Array(8)
+  const flat = new Float64Array(8)
+  const block = (b, bx, by, bz) => {
+    let neg = 0
+    // At the grid's border, whose nodes are outside whatever they hold, one by one.
+    if (!bx || !by || !bz || bx + BRICK >= nx - 1 || by + BRICK >= ny - 1 || bz + BRICK >= nz - 1) {
+      for (let k = 0, q = 0; k < SIDE; k++) for (let j = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++, q++) {
+        V[q] = fAt(bx + i, by + j, bz + k)
+        if (V[q] < 0) neg++
+      }
+      return neg > 0 && neg < V.length
+    }
+    for (let c = 0; c < 8; c++) {
+      const g = b + ((c >> 2) * bd[1] + ((c >> 1) & 1)) * bd[0] + (c & 1)
+      from[c] = slot[g] < 0 ? -1 : slot[g] * BRICK3
+      flat[c] = slot[g] < 0 ? sideOf(g) : 0
+    }
+    for (let k = 0, q = 0; k < SIDE; k++) for (let j = 0; j < SIDE; j++) {
+      const c = (k === BRICK ? 4 : 0) + (j === BRICK ? 2 : 0)
+      const row = ((k % BRICK) * BRICK + (j % BRICK)) * BRICK
+      const a = from[c] < 0 ? -1 : from[c] + row
+      for (let i = 0; i < BRICK; i++, q++) {
+        V[q] = a < 0 ? flat[c] : f[a + i]
+        if (V[q] < 0) neg++
+      }
+      V[q] = from[c + 1] < 0 ? flat[c + 1] : f[from[c + 1] + row]
+      if (V[q++] < 0) neg++
+    }
+    return neg > 0 && neg < V.length
+  }
   const pos = []
-  const C = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1]]
-  const E = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]]
+  // A cell's corners, x then y then z, and its edges as pairs of them.
+  const EA = Int32Array.of(0, 2, 4, 6, 0, 1, 4, 5, 0, 1, 2, 3)
+  const EB = Int32Array.of(1, 3, 5, 7, 2, 3, 6, 7, 4, 5, 6, 7)
+  const CORNER = Int32Array.from({ length: 8 }, (_, c) => ((c >> 2) * SIDE + ((c >> 1) & 1)) * SIDE + (c & 1))
   const v = new Float64Array(8)
   const inside = (x) => Math.min(1 - INSET, Math.max(INSET, x))
-  // The kept bricks, lowest first (z, then y, then x), as the dense loop goes.
-  const bricks = []
+  // The kept bricks the surface passes through, lowest first (z, then y, then x), as the dense loop goes: found the
+  // first time round. fn: a node, its place among the kept, and in V.
+  let bricks = []
   for (let b = 0; b < slot.length; b++) if (slot[b] >= 0) bricks.push(b)
   const each = (fn) => {
+    const crossed = []
     for (const b of bricks) {
       const bx = (b % bd[0]) * BRICK, by = (Math.floor(b / bd[0]) % bd[1]) * BRICK, bz = Math.floor(b / (bd[0] * bd[1])) * BRICK
+      if (!block(b, bx, by, bz)) continue
+      crossed.push(b)
       const s = slot[b]
-      for (let dk = 0; dk < BRICK; dk++) for (let dj = 0; dj < BRICK; dj++) for (let di = 0; di < BRICK; di++) fn(bx + di, by + dj, bz + dk, s * BRICK3 + (dk * BRICK + dj) * BRICK + di)
+      for (let dk = 0; dk < BRICK; dk++) for (let dj = 0; dj < BRICK; dj++) for (let di = 0; di < BRICK; di++) fn(bx + di, by + dj, bz + dk, s * BRICK3 + (dk * BRICK + dj) * BRICK + di, (dk * SIDE + dj) * SIDE + di)
     }
+    bricks = crossed
   }
-  each((i, j, k, q) => {
+  each((i, j, k, q, g) => {
     if (i >= cx || j >= cy || k >= cz) return
     let neg = 0
     for (let c = 0; c < 8; c++) {
-      v[c] = fAt(i + C[c][0], j + C[c][1], k + C[c][2])
+      v[c] = V[g + CORNER[c]]
       if (v[c] < 0) neg++
     }
     if (neg === 0 || neg === 8) return
     let sx = 0, sy = 0, sz = 0, m = 0
-    for (const [a, b] of E) {
+    for (let e = 0; e < 12; e++) {
+      const a = EA[e], b = EB[e]
       if (v[a] < 0 === v[b] < 0) continue
       const t = v[a] / (v[a] - v[b])
-      sx += C[a][0] + t * (C[b][0] - C[a][0])
-      sy += C[a][1] + t * (C[b][1] - C[a][1])
-      sz += C[a][2] + t * (C[b][2] - C[a][2])
+      sx += (a & 1) + t * ((b & 1) - (a & 1))
+      sy += ((a >> 1) & 1) + t * (((b >> 1) & 1) - ((a >> 1) & 1))
+      sz += (a >> 2) + t * ((b >> 2) - (a >> 2))
       m++
     }
     cellVert[q] = pos.length / 3
@@ -343,18 +549,18 @@ function sparseNets(fAt, [nx, ny, nz], o, h, { slot, bd, count }) {
     else tris.push(a, b, d, b, c, d)
   }
   // Each crossed edge from a node in a kept brick: its node is the lowest corner of a cell it crosses, so kept.
-  each((i, j, k) => {
-    const a = fAt(i, j, k)
+  each((i, j, k, q, g) => {
+    const a = V[g]
     if (i < cx && j >= 1 && k >= 1 && j < cy && k < cz) {
-      const b = fAt(i + 1, j, k)
+      const b = V[g + 1]
       if (a < 0 !== b < 0) quad(cellAt(i, j - 1, k - 1), cellAt(i, j, k - 1), cellAt(i, j, k), cellAt(i, j - 1, k), !(a < 0))
     }
     if (j < cy && i >= 1 && k >= 1 && i < cx && k < cz) {
-      const b = fAt(i, j + 1, k)
+      const b = V[g + SIDE]
       if (a < 0 !== b < 0) quad(cellAt(i - 1, j, k - 1), cellAt(i - 1, j, k), cellAt(i, j, k), cellAt(i, j, k - 1), !(a < 0))
     }
     if (k < cz && i >= 1 && j >= 1 && i < cx && j < cy) {
-      const b = fAt(i, j, k + 1)
+      const b = V[g + SIDE * SIDE]
       if (a < 0 !== b < 0) quad(cellAt(i - 1, j - 1, k), cellAt(i, j - 1, k), cellAt(i, j, k), cellAt(i - 1, j, k), !(a < 0))
     }
   })
@@ -435,46 +641,68 @@ const PEEL = 3
 function scannedOf({ positions: Q, triangles: T }, { P, N, n, h, spacing }, { minShare = 0.005 } = {}) {
   // The points by cells of the reach looked in: a triangle's nearest point.
   const reach = Math.max(2 * spacing, 1.2 * h)
-  const key = (x, y, z) => `${Math.floor(x / reach)},${Math.floor(y / reach)},${Math.floor(z / reach)}`
-  const cells = new Map()
-  for (let i = 0; i < n; i++) {
-    const k = key(P[3 * i], P[3 * i + 1], P[3 * i + 2])
-    const c = cells.get(k)
-    if (c) c.push(i)
-    else cells.set(k, [i])
+  const grid = new Grid(P, n, reach)
+  // The cells round one that hold points, up to 27, looked up once for the triangles in it: the skin's come brick by
+  // brick, so the last few thousand cells are the ones asked for again.
+  const KEPT = 4096
+  const cellsOf = new Int32Array(3 * KEPT).fill(-2147483648)
+  const many = new Uint8Array(KEPT)
+  const slots = new Int32Array(27 * KEPT)
+  const roundOf = (x, y, z) => {
+    const s = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) & (KEPT - 1)
+    if (cellsOf[3 * s] === x && cellsOf[3 * s + 1] === y && cellsOf[3 * s + 2] === z) return s
+    cellsOf[3 * s] = x
+    cellsOf[3 * s + 1] = y
+    cellsOf[3 * s + 2] = z
+    let m = 0
+    for (let k = -1; k <= 1; k++) for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const q = grid.slotAt(x + i, y + j, z + k)
+      if (q >= 0) slots[27 * s + m++] = q
+    }
+    many[s] = m
+    return s
   }
   const tn = T.length / 3
   const drawn = new Uint8Array(tn)
   const toPoint = new Float64Array(tn)
   const area = new Float64Array(tn)
   let total = 0
+  const reach2 = reach * reach * (1 + 1e-12)
   for (let t = 0; t < tn; t++) {
-    const [a, b, c] = [3 * T[3 * t], 3 * T[3 * t + 1], 3 * T[3 * t + 2]]
-    const e1 = [Q[b] - Q[a], Q[b + 1] - Q[a + 1], Q[b + 2] - Q[a + 2]]
-    const e2 = [Q[c] - Q[a], Q[c + 1] - Q[a + 1], Q[c + 2] - Q[a + 2]]
-    const m = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]]
-    const l = Math.hypot(...m)
+    const a = 3 * T[3 * t], b = 3 * T[3 * t + 1], c = 3 * T[3 * t + 2]
+    const ux = Q[b] - Q[a], uy = Q[b + 1] - Q[a + 1], uz = Q[b + 2] - Q[a + 2]
+    const vx = Q[c] - Q[a], vy = Q[c + 1] - Q[a + 1], vz = Q[c + 2] - Q[a + 2]
+    const mx = uy * vz - uz * vy, my = uz * vx - ux * vz, mz = ux * vy - uy * vx
+    const l = Math.hypot(mx, my, mz)
     area[t] = l / 2
     total += l / 2
-    const p = [0, 1, 2].map((k) => (Q[a + k] + Q[b + k] + Q[c + k]) / 3)
-    const at = p.map((v) => Math.floor(v / reach))
+    const px = (Q[a] + Q[b] + Q[c]) / 3, py = (Q[a + 1] + Q[b + 1] + Q[c + 1]) / 3, pz = (Q[a + 2] + Q[b + 2] + Q[c + 2]) / 3
     let best = reach
-    let near = -1
+    let found = false
     // The points facing as the triangle does, of those in reach: at an edge both faces' points are.
     let facing = false
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
-      for (const q of cells.get(`${at[0] + i},${at[1] + j},${at[2] + k}`) ?? []) {
-        const d = Math.hypot(P[3 * q] - p[0], P[3 * q + 1] - p[1], P[3 * q + 2] - p[2])
+    const s = roundOf(Math.floor((px - grid.lo[0]) / reach), Math.floor((py - grid.lo[1]) / reach), Math.floor((pz - grid.lo[2]) / reach))
+    for (let e = 27 * s; e < 27 * s + many[s]; e++) {
+      const from = grid.start[slots[e]]
+      const end = from + grid.len[slots[e]]
+      for (let u = from; u < end; u++) {
+        const q = 3 * grid.order[u]
+        const dx = P[q] - px, dy = P[q + 1] - py, dz = P[q + 2] - pz
+        const d2 = dx * dx + dy * dy + dz * dz
+        if (d2 > reach2) continue
+        const face = !facing && l > 0 && (mx * N[q] + my * N[q + 1] + mz * N[q + 2]) / l > 0.5
+        if (!face && d2 > best * best * (1 + 1e-12)) continue
+        const d = Math.hypot(dx, dy, dz)
         if (d >= reach) continue
-        if (l > 0 && (m[0] * N[3 * q] + m[1] * N[3 * q + 1] + m[2] * N[3 * q + 2]) / l > 0.5) facing = true
+        if (face) facing = true
         if (d < best) {
           best = d
-          near = q
+          found = true
         }
       }
     }
-    toPoint[t] = near < 0 ? Infinity : best
-    if (near < 0 || !facing) drawn[t] = 1
+    toPoint[t] = found ? best : Infinity
+    if (!found || !facing) drawn[t] = 1
   }
   // The drawn patches: triangles sharing an edge, gathered.
   const byEdge = new Map()
@@ -487,7 +715,8 @@ function scannedOf({ positions: Q, triangles: T }, { P, N, n, h, spacing }, { mi
     if (!drawn[t]) continue
     for (let k = 0; k < 3; k++) {
       const [u, v] = [T[3 * t + k], T[3 * t + ((k + 1) % 3)]]
-      const e = u < v ? u * 4294967296 + v : v * 4294967296 + u
+      // Not u × 2^32 + v: past 2.1 million vertices that is no whole number a double holds, and edges were taken for one another.
+      const e = u < v ? u * (Q.length / 3) + v : v * (Q.length / 3) + u
       const o = byEdge.get(e)
       if (o === undefined) byEdge.set(e, t)
       else parent[root(t)] = root(o)
@@ -513,16 +742,21 @@ function scannedOf({ positions: Q, triangles: T }, { P, N, n, h, spacing }, { mi
     if (gone[t] === 1) openArea += area[t]
   }
   // Peeled back from the openings, a ring at a time, while the skin there lies past the last points.
-  const at = new Map()
-  for (let t = 0; t < tn; t++) if (!gone[t]) for (let k = 0; k < 3; k++) (at.get(T[3 * t + k]) ?? at.set(T[3 * t + k], []).get(T[3 * t + k])).push(t)
   // No further than the skin could have run on: points strewn at random have sparse places all over, which join up.
   let rim = []
   for (let t = 0; t < tn; t++) if (gone[t] === 1) rim.push(t)
+  // Each vertex's triangles still there: at[first[v] … first[v + 1]).
+  const first = new Uint32Array(rim.length ? Q.length / 3 + 2 : 2)
+  if (rim.length) for (let t = 0; t < tn; t++) if (!gone[t]) for (let k = 0; k < 3; k++) first[T[3 * t + k] + 2]++
+  for (let v = 2; v < first.length; v++) first[v] += first[v - 1]
+  const at = new Uint32Array(first.at(-1))
+  if (rim.length) for (let t = 0; t < tn; t++) if (!gone[t]) for (let k = 0; k < 3; k++) at[first[T[3 * t + k] + 1]++] = t
   for (let ring = 0; ring < PEEL && rim.length; ring++) {
     const next = []
     for (const t of rim) {
       for (let k = 0; k < 3; k++) {
-        for (const o of at.get(T[3 * t + k]) ?? []) {
+        for (let a = first[T[3 * t + k]]; a < first[T[3 * t + k] + 1]; a++) {
+          const o = at[a]
           if (gone[o] || toPoint[o] <= PAST * spacing) continue
           gone[o] = 1
           openArea += area[o]
@@ -618,14 +852,30 @@ export function surfaceNets(f, [nx, ny, nz], o, h) {
 export function manifoldMesh({ positions: Q, triangles: T }, nudge = 0.1) {
   const tn = T.length / 3
   const next = (c) => c - (c % 3) + ((c % 3) + 1) % 3
-  // Each edge's half-edges, a corner c being the edge from T[c] to T[next(c)].
-  const edges = new Map()
+  // Each edge's half-edges, a corner c being the edge from T[c] to T[next(c)]: the edges numbered as they are met,
+  // found through a hashed table, each one's corners a chain in their order.
+  let size = 1024
+  while (size < 3 * tn) size *= 2
+  const table = new Int32Array(size).fill(-1)
+  const head = new Int32Array(3 * tn)
+  const tail = new Int32Array(3 * tn)
+  const many = new Int32Array(3 * tn)
+  const after = new Int32Array(3 * tn).fill(-1)
+  let edges = 0
   for (let c = 0; c < 3 * tn; c++) {
-    const u = T[c], v = T[next(c)]
-    const e = u < v ? u * 4294967296 + v : v * 4294967296 + u
-    const l = edges.get(e)
-    if (l) l.push(c)
-    else edges.set(e, [c])
+    const u = Math.min(T[c], T[next(c)]), v = Math.max(T[c], T[next(c)])
+    let s = (Math.imul(u, 0x9e3779b1) ^ Math.imul(v, 0x85ebca6b)) >>> 0
+    s = (s ^ (s >>> 15)) & (size - 1)
+    for (; table[s] >= 0; s = (s + 1) & (size - 1)) {
+      const g = head[table[s]]
+      if (Math.min(T[g], T[next(g)]) === u && Math.max(T[g], T[next(g)]) === v) break
+    }
+    if (table[s] < 0) {
+      head[edges] = c
+      table[s] = edges++
+    } else after[tail[table[s]]] = c
+    tail[table[s]] = c
+    many[table[s]]++
   }
   const parent = Int32Array.from({ length: 3 * tn }, (_, c) => c)
   const root = (c) => {
@@ -652,12 +902,14 @@ export function manifoldMesh({ positions: Q, triangles: T }, nudge = 0.1) {
   let split = 0
   // Each edge paired: a corner of its first pair, and the second pair's two.
   const pairs = []
-  for (const l of edges.values()) {
-    if (l.length === 2) {
-      if (T[l[0]] === T[next(l[1])]) link(l[0], l[1])
+  for (let e = 0; e < edges; e++) {
+    if (many[e] === 2) {
+      if (T[head[e]] === T[next(tail[e])]) link(head[e], tail[e])
       continue
     }
-    if (l.length !== 4) continue
+    if (many[e] !== 4) continue
+    const l = [head[e]]
+    while (l.length < 4) l.push(after[l.at(-1)])
     // Round the edge, by the angle of each triangle's third corner about it.
     const u = Math.min(T[l[0]], T[next(l[0])])
     const v = Math.max(T[l[0]], T[next(l[0])])
@@ -697,7 +949,7 @@ export function manifoldMesh({ positions: Q, triangles: T }, nudge = 0.1) {
   }
   // A vertex for each set of corners joined; a vertex of several, each copy nudged towards its own triangles.
   const id = new Int32Array(3 * tn).fill(-1)
-  const copies = new Map()
+  const copies = new Uint32Array(Q.length / 3)
   let count = 0
   const at = []
   for (let c = 0; c < 3 * tn; c++) {
@@ -705,7 +957,7 @@ export function manifoldMesh({ positions: Q, triangles: T }, nudge = 0.1) {
     if (id[r] < 0) {
       id[r] = count++
       at.push(T[c])
-      copies.set(T[c], (copies.get(T[c]) ?? 0) + 1)
+      copies[T[c]]++
     }
   }
   const P = new Float64Array(3 * count)
@@ -716,14 +968,14 @@ export function manifoldMesh({ positions: Q, triangles: T }, nudge = 0.1) {
   for (let c = 0; c < 3 * tn; c++) {
     const i = id[root(c)]
     tris[c] = i
-    if (copies.get(T[c]) > 1) {
+    if (copies[T[c]] > 1) {
       const t = c - (c % 3)
       fan[i]++
       for (let k = 0; k < 3; k++) pull[3 * i + k] += (Q[3 * T[t] + k] + Q[3 * T[t + 1] + k] + Q[3 * T[t + 2] + k]) / 3 - Q[3 * T[c] + k]
     }
   }
   for (let i = 0; i < count; i++) {
-    if (copies.get(at[i]) < 2) continue
+    if (copies[at[i]] < 2) continue
     for (let k = 0; k < 3; k++) P[3 * i + k] += (nudge * pull[3 * i + k]) / fan[i]
   }
   // An edge paired whose ends are still one vertex each (the skin goes on round them, so no copy parts it): the second

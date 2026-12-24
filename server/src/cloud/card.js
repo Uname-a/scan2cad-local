@@ -35,27 +35,55 @@ const NEXT_MS = 20 * 1000
 
 /** How the worker reaches the card's page: { post(message), floor }, or null: the processor alone. */
 let channel = null
-/** What the card did for this worker's task, for its log. */
-let use = null
+/** What the card did for this worker's task, for its log, by kind of work. */
+let use = {}
 
-/** Told by the worker as it starts (work.js): post sends the service's thread a message. floor: for the tests. */
-export function openCard(post, { floor = CARD_FLOOR } = {}) {
+/** The kinds of work, as the log says them: what was done, one of them, several, and what is counted. */
+const SAID = {
+  near: ['Neighbours searched', 'search', 'searches', 'points'],
+  wind: ['Inside and outside told', 'reading', 'readings', 'places'],
+}
+
+/** Told by the worker as it starts (work.js): post sends the service's thread a message. floor: for the tests, in place of each kind's own. */
+export function openCard(post, { floor = null } = {}) {
   channel = post ? { post, floor } : null
-  use = null
+  use = {}
 }
 
-/** What ran where in this task, in a line for its log; null where no search was large enough to ask the card. */
+/** What ran where in this task, in a line for its log; null where nothing was large enough to ask the card. */
 export function cardWords() {
-  if (!use) return null
   const n = (v) => v.toLocaleString('en')
-  const card = use.searches ? `on the graphics card (${use.searches} ${use.searches === 1 ? 'search' : 'searches'}, ${n(use.points)} points, ${(use.ms / 1000).toFixed(1)} s)` : null
-  if (!use.why) return `Neighbours searched ${card}`
-  return card ? `Neighbours searched ${card}, then on the processor: ${use.why}` : `Neighbours searched on the processor: ${use.why}`
+  const lines = Object.entries(use).map(([kind, u]) => {
+    const [done, one, several, of] = SAID[kind]
+    const card = u.searches ? `on the graphics card (${u.searches} ${u.searches === 1 ? one : several}, ${n(u.points)} ${of}, ${(u.ms / 1000).toFixed(1)} s)` : null
+    if (!u.why) return `${done} ${card}`
+    return card ? `${done} ${card}, then on the processor: ${u.why}` : `${done} on the processor: ${u.why}`
+  })
+  return lines.length ? lines.join('. ') : null
 }
 
-const shared = (Type, length) => new Type(new SharedArrayBuffer(Math.max(4, length * Type.BYTES_PER_ELEMENT)))
+/** Whether the card may be asked for `count` answers, `floor` being the fewest worth it. */
+export const cardFor = (count, floor) => Boolean(channel) && count >= (channel.floor ?? floor)
+
+/** The tally of a kind of work, for the log. What failed once is not waited for again in this task: stop(why). */
+export function tally(kind) {
+  const u = (use[kind] ??= { searches: 0, points: 0, ms: 0, why: null })
+  return {
+    add: (searches, points, ms) => {
+      u.searches += searches
+      u.points += points
+      u.ms += ms
+    },
+    stop: (why) => {
+      u.why = why
+      channel = null
+    },
+  }
+}
+
+export const shared = (Type, length) => new Type(new SharedArrayBuffer(Math.max(4, length * Type.BYTES_PER_ELEMENT)))
 let ids = 0
-const newId = () => `${process.pid}-${Date.now().toString(36)}-${ids++}`
+export const newId = () => `${process.pid}-${Date.now().toString(36)}-${ids++}`
 
 /** What the card is sent of a grid, kept with it: a cloud searched twice is sent once. */
 const sent = new WeakMap()
@@ -166,23 +194,31 @@ export function settle(grid, pos, t, near, at, keep, k, idx, d2, place, dist) {
   return found
 }
 
-/** The search asked of the card and its parts taken as they come: { take(part) → its answers, done() }, or null. */
+/** The search asked of the card. */
 function ask(grid, k, reach, list, count) {
   const g = cardGrid(grid)
   const keep = k + EXTRA
-  const part = Math.min(PART, count)
+  const job = { kind: 'near', cloud: g.id, cell: grid.cell, mask: g.mask, k, keep, reach }
+  return { keep, pos: g.pos, ...askCard(job, { pos: g.pos, slotOf: g.slotOf, table: g.table }, { list, count, part: PART, words: keep }) }
+}
+
+/**
+ * Work asked of the card and its answers taken as they come, `part` at a time, `words` numbers of four bytes each:
+ * { part, take(no) → a part's answers, free(no), done() }. job: the kind of work (cardpage.js) and its numbers; data:
+ * what the card keeps of the cloud, by name; list: the places asked about, where not all.
+ */
+export function askCard(job, data, { list = null, count, part: most, words, answers: Type = Uint32Array }) {
+  const part = Math.min(most, count)
   const id = newId()
   const state = shared(Int32Array, 3)
   const why = shared(Uint8Array, 400)
-  const out = shared(Uint8Array, 2 * part * keep * 4)
-  const answers = new Uint32Array(out.buffer)
+  const out = shared(Uint8Array, 2 * part * words * 4)
+  const answers = new Type(out.buffer)
   const { post } = channel
-  post({ search: { id, state, why, out, ask: { cloud: g.id, cell: grid.cell, mask: g.mask, k, keep, reach, count, listed: Boolean(list), part }, data: { pos: g.pos, slotOf: g.slotOf, table: g.table, ...(list ? { list } : {}) } } })
+  post({ search: { id, state, why, out, ask: { ...job, count, listed: Boolean(list), part, each: words * 4 }, data: { ...data, ...(list ? { list } : {}) } } })
   let late = false
   return {
-    keep,
     part,
-    pos: g.pos,
     /** The part's answers (from `from` on in `answers`), or throws why there are none. */
     take(no) {
       const slot = no % 2
@@ -196,7 +232,7 @@ function ask(grid, k, reach, list, count) {
         }
         Atomics.wait(state, slot, 0, Math.min(left, 1000))
       }
-      return { answers, from: slot * part * keep }
+      return { answers, from: slot * part * words }
     },
     free(no) {
       Atomics.store(state, no % 2, 0)
@@ -222,7 +258,7 @@ export function eachKnn(grid, k, reach, fn, { only = null } = {}) {
     for (let i = 0; i < n; i++) if (only[i]) count++
   }
   let from = 0
-  if (channel && count >= channel.floor) {
+  if (cardFor(count, CARD_FLOOR)) {
     if (only) {
       list = shared(Uint32Array, count)
       for (let t = 0, a = 0; t < n; t++) if (only[order[t]]) list[a++] = t
@@ -245,14 +281,10 @@ export function eachKnn(grid, k, reach, fn, { only = null } = {}) {
 function onCard(grid, k, reach, fn, list, count, idx, d2) {
   const { order } = grid
   const began = performance.now()
-  use ??= { searches: 0, points: 0, ms: 0, why: null }
+  const { add, stop } = tally('near')
   let s = null
   let from = 0
-  // What failed once is not waited for again in this task.
-  const stop = (why) => {
-    use.why = why
-    channel = null
-  }
+  let searches = 0
   const place = new Uint32Array(k + EXTRA)
   const dist = new Float64Array(k + EXTRA)
   const atPlace = (q) => (list ? list[from + q] : from + q)
@@ -285,12 +317,11 @@ function onCard(grid, k, reach, fn, list, count, idx, d2) {
       s.free(no)
       from += m
     }
-    use.searches++
+    searches = 1
     return from
   } finally {
     s?.done()
-    use.points += from
-    use.ms += performance.now() - began
+    add(searches, from, performance.now() - began)
   }
 }
 

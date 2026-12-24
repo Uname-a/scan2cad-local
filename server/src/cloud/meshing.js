@@ -119,7 +119,7 @@ async function rawMesh({ dir, mesh, raw, call, tryCall, log, signal }) {
     // The closing grid, where the cloud was closed by its normals: what a large part loses is said from it (K51).
     let grid = null
     if (mesh.method === 'open' || mesh.method === 'half') {
-      const closed = await closeCloudApart(cloud.data, file, { signal, cells: q.cells })
+      const closed = await closeCloudApart(cloud.data, file, { log, signal, cells: q.cells })
       grid = closed
       how = `closed by its normals, open where it was not scanned (${closed.openArea.toFixed(0)} mm² open, ${closed.inferredArea.toFixed(0)} mm² drawn across)`
       drawnAcross = closed.inferredArea
@@ -189,7 +189,7 @@ const faultsOf = (d) => (d ? d.faults ?? Object.values(d).reduce((n, k) => n + (
  */
 async function closedByNormals({ cloud, file, cells, call, tryCall, log, signal }) {
   const t0 = Date.now()
-  const closed = await closeCloudApart(cloud.data, file, { signal, all: true, cells })
+  const closed = await closeCloudApart(cloud.data, file, { log, signal, all: true, cells })
   const t1 = Date.now()
   const area = stlArea(file)
   const drawn = area > 0 ? closed.inferredArea / area : 1

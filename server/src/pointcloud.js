@@ -892,48 +892,80 @@ export function bulkBounds(positions, n) {
   return { min, max, size: max.map((m, a) => Math.max(0, m - min[a])) }
 }
 
-/** The k nearest neighbours of every point, through a uniform grid. Returns Int32Array(n*k), -1 where fewer. */
-export function nearest(positions, n, k) {
+/**
+ * The k nearest neighbours of every point, or of every step-th, through a uniform grid. Returns Int32Array(n*k), -1
+ * where fewer (and for the points between).
+ */
+export function nearest(positions, n, k, step = 1) {
   const b = bulkBounds(positions, n)
   const cell = spacingOf(b, n) * 2
   const dims = b.size.map((s) => Math.max(1, Math.floor(s / cell) + 1))
-  const key = (x, y, z) => x + y * dims[0] + z * dims[0] * dims[1]
   // A point outside the bulk (or not a number) goes in the cell at the grid's edge nearest it.
   const cellAt = (v, a) => {
     const c = Math.floor((v - b.min[a]) / cell)
     return c > 0 ? Math.min(dims[a] - 1, c) : 0
   }
-  const cellOf = new Int32Array(n * 3)
-  const counts = new Map()
+  // The cells that hold points, numbered as they are met, found through a hashed table: twice as many places as points.
+  let size = 1024
+  while (size < n * 2) size *= 2
+  const table = new Int32Array(size).fill(-1)
+  const keys = new Float64Array(n)
+  const placeOf = (kk) => {
+    let s = (Math.imul(kk | 0, 0x9e3779b1) ^ Math.imul((kk / 4294967296) | 0, 0x85ebca6b)) >>> 0
+    s = (s ^ (s >>> 15)) & (size - 1)
+    while (table[s] >= 0 && keys[table[s]] !== kk) s = (s + 1) & (size - 1)
+    return s
+  }
+  let cells = 0
+  const cellOf = new Int32Array(n)
+  const len = new Int32Array(n)
   for (let i = 0; i < n; i++) {
-    const cx = cellAt(positions[i * 3], 0)
-    const cy = cellAt(positions[i * 3 + 1], 1)
-    const cz = cellAt(positions[i * 3 + 2], 2)
-    cellOf[i * 3] = cx
-    cellOf[i * 3 + 1] = cy
-    cellOf[i * 3 + 2] = cz
-    const kk = key(cx, cy, cz)
-    counts.set(kk, (counts.get(kk) ?? 0) + 1)
+    const kk = cellAt(positions[i * 3], 0) + cellAt(positions[i * 3 + 1], 1) * dims[0] + cellAt(positions[i * 3 + 2], 2) * dims[0] * dims[1]
+    const s = placeOf(kk)
+    if (table[s] < 0) {
+      keys[cells] = kk
+      table[s] = cells++
+    }
+    cellOf[i] = table[s]
+    len[table[s]]++
   }
-  // Points sorted by cell: each cell a [start, end) range.
-  const start = new Map()
-  let s = 0
-  for (const [kk, c] of counts) {
-    start.set(kk, s)
-    s += c
-  }
-  const fill = new Map(start)
+  // Points sorted by cell: each cell a [start, start + len) range.
+  const start = new Int32Array(cells + 1)
+  for (let c = 0; c < cells; c++) start[c + 1] = start[c] + len[c]
+  const fill = start.slice(0, cells)
   const order = new Int32Array(n)
-  for (let i = 0; i < n; i++) {
-    const kk = key(cellOf[i * 3], cellOf[i * 3 + 1], cellOf[i * 3 + 2])
-    const at = fill.get(kk)
-    order[at] = i
-    fill.set(kk, at + 1)
-  }
+  for (let i = 0; i < n; i++) order[fill[cellOf[i]]++] = i
   const out = new Int32Array(n * k).fill(-1)
   const bestD = new Float64Array(k)
   const bestI = new Int32Array(k)
-  for (let i = 0; i < n; i++) {
+  /** The cells round one, itself among them, that hold points: 3×3×3 (r 1) or 5×5×5 (r 2), looked up once for all its points. */
+  const round = [null, { of: -1, count: 0, at: new Int32Array(27) }, { of: -1, count: 0, at: new Int32Array(125) }]
+  const cellsRound = (c, r) => {
+    const o = round[r]
+    if (o.of === c) return o
+    o.of = c
+    o.count = 0
+    const kk = keys[c]
+    const cx = kk % dims[0]
+    const cy = Math.floor(kk / dims[0]) % dims[1]
+    const cz = Math.floor(kk / (dims[0] * dims[1]))
+    for (let dz = -r; dz <= r; dz++) {
+      if (cz + dz < 0 || cz + dz >= dims[2]) continue
+      for (let dy = -r; dy <= r; dy++) {
+        if (cy + dy < 0 || cy + dy >= dims[1]) continue
+        for (let dx = -r; dx <= r; dx++) {
+          if (cx + dx < 0 || cx + dx >= dims[0]) continue
+          const q = table[placeOf(cx + dx + (cy + dy) * dims[0] + (cz + dz) * dims[0] * dims[1])]
+          if (q >= 0) o.at[o.count++] = q
+        }
+      }
+    }
+    return o
+  }
+  // Cell by cell, not in the cloud's own order: the points read round one are those just read.
+  for (let u = 0; u < n; u++) {
+    const i = order[u]
+    if (step > 1 && i % step) continue
     const px = positions[i * 3]
     const py = positions[i * 3 + 1]
     const pz = positions[i * 3 + 2]
@@ -942,36 +974,27 @@ export function nearest(positions, n, k) {
     for (let r = 1; r <= 2 && found < k; r++) {
       found = 0
       bestD.fill(Infinity)
-      for (let dz = -r; dz <= r; dz++) {
-        const z = cellOf[i * 3 + 2] + dz
-        if (z < 0 || z >= dims[2]) continue
-        for (let dy = -r; dy <= r; dy++) {
-          const y = cellOf[i * 3 + 1] + dy
-          if (y < 0 || y >= dims[1]) continue
-          for (let dx = -r; dx <= r; dx++) {
-            const x = cellOf[i * 3] + dx
-            if (x < 0 || x >= dims[0]) continue
-            const kk = key(x, y, z)
-            const st = start.get(kk)
-            if (st === undefined) continue
-            const en = st + counts.get(kk)
-            for (let t = st; t < en; t++) {
-              const j = order[t]
-              if (j === i) continue
-              const d = (positions[j * 3] - px) ** 2 + (positions[j * 3 + 1] - py) ** 2 + (positions[j * 3 + 2] - pz) ** 2
-              if (d >= bestD[k - 1]) continue
-              // Insert into the sorted top-k.
-              let p = k - 1
-              while (p > 0 && bestD[p - 1] > d) {
-                bestD[p] = bestD[p - 1]
-                bestI[p] = bestI[p - 1]
-                p--
-              }
-              bestD[p] = d
-              bestI[p] = j
-              if (found < k) found++
-            }
+      const near = cellsRound(cellOf[i], r)
+      for (let a = 0; a < near.count; a++) {
+        const en = start[near.at[a] + 1]
+        for (let t = start[near.at[a]]; t < en; t++) {
+          const j = order[t]
+          if (j === i) continue
+          const dx = positions[j * 3] - px
+          const dy = positions[j * 3 + 1] - py
+          const dz = positions[j * 3 + 2] - pz
+          const d = dx * dx + dy * dy + dz * dz
+          if (d >= bestD[k - 1]) continue
+          // Insert into the sorted top-k.
+          let p = k - 1
+          while (p > 0 && bestD[p - 1] > d) {
+            bestD[p] = bestD[p - 1]
+            bestI[p] = bestI[p - 1]
+            p--
           }
+          bestD[p] = d
+          bestI[p] = j
+          if (found < k) found++
         }
       }
     }
@@ -1132,9 +1155,10 @@ export function orientNormals(positions, normals, n, { k = 12 } = {}) {
 
 /** The median distance from a point to its nearest neighbour (a sample of points). */
 export function medianSpacing(positions, n) {
-  const nb = nearest(positions, n, 1)
+  const step = Math.max(1, Math.floor(n / 20000))
+  const nb = nearest(positions, n, 1, step)
   const d = []
-  for (let i = 0; i < n; i += Math.max(1, Math.floor(n / 20000))) {
+  for (let i = 0; i < n; i += step) {
     const j = nb[i]
     if (j >= 0) d.push(Math.hypot(positions[j * 3] - positions[i * 3], positions[j * 3 + 1] - positions[i * 3 + 1], positions[j * 3 + 2] - positions[i * 3 + 2]))
   }
@@ -1142,10 +1166,9 @@ export function medianSpacing(positions, n) {
   return d.length ? d[Math.floor(d.length / 2)] : 0
 }
 
-/** Per point: the distance to its k-th nearest neighbour, at least the median spacing. */
-export function localRadii(positions, n, k) {
+/** Per point: the distance to its k-th nearest neighbour, at least the median spacing (med, where the caller has it). */
+export function localRadii(positions, n, k, med = medianSpacing(positions, n)) {
   const nb = nearest(positions, n, k)
-  const med = medianSpacing(positions, n)
   const out = new Float32Array(n)
   for (let i = 0; i < n; i++) {
     let far = 0
@@ -1159,6 +1182,9 @@ export function localRadii(positions, n, k) {
   }
   return out
 }
+
+/** Which neighbour a point's splat reaches to, and its share of the surface goes by (closecloud.js). */
+export const SPLAT_NEIGHBOURS = 6
 
 /** Each point as an equilateral triangle in its tangent plane, circumradius r (a number, or one per point), as a binary STL. */
 export function writeSplatStl(file, positions, normals, n, r) {
@@ -1211,8 +1237,8 @@ export function cloudToSplats(input, outFile, { maxPoints = 1_500_000, log = () 
   // reaches its neighbours' triangles wherever the points lie: a cloud taken
   // from a simplified mesh is dense at curves and millimetres apart on flats,
   // and one size for all leaves the flats full of holes the wrap falls through.
-  const radii = localRadii(cloud.positions, cloud.count, 6)
+  const radii = localRadii(cloud.positions, cloud.count, SPLAT_NEIGHBOURS, spacing)
   writeSplatStl(outFile, cloud.positions, cloud.normals, cloud.count, radii)
-  // The points themselves too: closecloud.js closes them here when the engine's wrap cannot.
-  return { file: outFile, points: cloud.count, read: cloud.thinnedFrom ?? cloud.count, normals: normalsFrom, spacing, bounds: bounds(cloud.positions, cloud.count), data: { positions: cloud.positions, normals: cloud.normals, count: cloud.count } }
+  // The points themselves too, with their spacing and reach: closecloud.js closes them here when the engine's wrap cannot.
+  return { file: outFile, points: cloud.count, read: cloud.thinnedFrom ?? cloud.count, normals: normalsFrom, spacing, bounds: bounds(cloud.positions, cloud.count), data: { positions: cloud.positions, normals: cloud.normals, count: cloud.count, spacing, radii } }
 }

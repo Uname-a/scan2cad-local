@@ -649,36 +649,14 @@ export function prepareScan(P, n, v, { dense = 40000, N: own = null } = {}) {
 // ---------------------------------------------------------------- fitting two scans
 
 /** The nearest of a grid's points to (x, y, z) within r: its index, or −1; its distance² in out[0]. */
-function nearest(grid, x, y, z, r, out) {
-  let best = -1
-  let bd = r * r
-  grid.near(x, y, z, r, (j, d2) => {
-    if (d2 < bd) {
-      bd = d2
-      best = j
-    }
-  })
-  out[0] = bd
-  return best
-}
+const nearest = (grid, x, y, z, r, out) => grid.closest(x, y, z, r, out)
 
 /**
  * The nearest of a grid's points to (x, y, z) within r whose normal (NQ) faces the same way as (a, b, c), not
  * against it: its index, or −1; its distance² in out[0]. The two faces of a sheet thinner than the gate are told
  * apart so (CLEANUP.md K70): one face is not laid on the other.
  */
-function nearestFacing(grid, x, y, z, r, out, NQ, a, b, c) {
-  let best = -1
-  let bd = r * r
-  grid.near(x, y, z, r, (j, d2) => {
-    if (d2 < bd && NQ[3 * j] * a + NQ[3 * j + 1] * b + NQ[3 * j + 2] * c > 0) {
-      bd = d2
-      best = j
-    }
-  })
-  out[0] = bd
-  return best
-}
+const nearestFacing = (grid, x, y, z, r, out, NQ, a, b, c) => grid.closest(x, y, z, r, out, NQ, a, b, c)
 
 /** For each of A's points `from`, the nearest description among B's points `among`: a map from A's point to B's. */
 function nearestOf(FA, from, FB, among) {
@@ -809,21 +787,24 @@ function solve6(A, b) {
 export function icp(P, n, T0, Q, NQ, grid, gates, { iters = 15, NP = null } = {}) {
   let T = T0.slice()
   const d = [0]
+  const X = new Float64Array(n * 3)
+  const J = new Float64Array(6)
+  const H = new Float64Array(36)
   for (const gate of gates) {
     for (let it = 0; it < iters; it++) {
-      const A = Array.from({ length: 6 }, () => new Array(6).fill(0))
+      H.fill(0)
       const b = new Array(6).fill(0)
       // About the moving points' middle, for a system that is well put.
       const c = [0, 0, 0]
-      const X = new Float64Array(n * 3)
       for (let i = 0; i < n; i++) {
-        const p = applyTo(T, P[3 * i], P[3 * i + 1], P[3 * i + 2])
-        X[3 * i] = p[0]
-        X[3 * i + 1] = p[1]
-        X[3 * i + 2] = p[2]
-        c[0] += p[0] / n
-        c[1] += p[1] / n
-        c[2] += p[2] / n
+        const x = P[3 * i]
+        const y = P[3 * i + 1]
+        const z = P[3 * i + 2]
+        for (let a = 0; a < 3; a++) {
+          const v = T[a] * x + T[4 + a] * y + T[8 + a] * z + T[12 + a]
+          X[3 * i + a] = v
+          c[a] += v / n
+        }
       }
       let m = 0
       const huber = gate / 3
@@ -847,15 +828,21 @@ export function icp(P, n, T0, Q, NQ, grid, gates, { iters = 15, NP = null } = {}
         const px = x - c[0]
         const py = y - c[1]
         const pz = z - c[2]
-        const J = [py * nz - pz * ny, pz * nx - px * nz, px * ny - py * nx, nx, ny, nz]
+        J[0] = py * nz - pz * ny
+        J[1] = pz * nx - px * nz
+        J[2] = px * ny - py * nx
+        J[3] = nx
+        J[4] = ny
+        J[5] = nz
         for (let a = 0; a < 6; a++) {
           b[a] -= w * J[a] * r
-          for (let e = a; e < 6; e++) A[a][e] += w * J[a] * J[e]
+          for (let e = a; e < 6; e++) H[6 * a + e] += w * J[a] * J[e]
         }
         m++
       }
       if (m < 12) break
       let tr = 0
+      const A = [0, 1, 2, 3, 4, 5].map((a) => Array.from(H.subarray(6 * a, 6 * a + 6)))
       for (let a = 0; a < 6; a++) {
         for (let e = 0; e < a; e++) A[a][e] = A[e][a]
         tr += A[a][a]
@@ -879,6 +866,8 @@ function roughFits(A, B, pairs, v, rand, { tries = 200000, keep = 24, sure = [] 
   if (C < 3) return []
   const tol = 2 * v
   const found = []
+  // Each match's two points, side by side.
+  const ends = Float64Array.from(pairs.flatMap(([i, j]) => [A[3 * i], A[3 * i + 1], A[3 * i + 2], B[3 * j], B[3 * j + 1], B[3 * j + 2]]))
   const a3 = new Float64Array(9)
   const b3 = new Float64Array(9)
   const dist = (P, i, j) => Math.hypot(P[3 * i] - P[3 * j], P[3 * i + 1] - P[3 * j + 1], P[3 * i + 2] - P[3 * j + 2])
@@ -907,10 +896,11 @@ function roughFits(A, B, pairs, v, rand, { tries = 200000, keep = 24, sure = [] 
     const T = fitPairs(a3, b3, 3)
     tested++
     let votes = 0
-    for (let c = 0; c < C; c++) {
-      const [ia, ib] = pairs[c]
-      const p = applyTo(T, A[3 * ia], A[3 * ia + 1], A[3 * ia + 2])
-      if (Math.abs(p[0] - B[3 * ib]) < tol && Math.abs(p[1] - B[3 * ib + 1]) < tol && Math.abs(p[2] - B[3 * ib + 2]) < tol) votes++
+    for (let c = 0; c < 6 * C; c += 6) {
+      const x = ends[c]
+      const y = ends[c + 1]
+      const z = ends[c + 2]
+      if (Math.abs(T[0] * x + T[4] * y + T[8] * z + T[12] - ends[c + 3]) < tol && Math.abs(T[1] * x + T[5] * y + T[9] * z + T[13] - ends[c + 4]) < tol && Math.abs(T[2] * x + T[6] * y + T[10] * z + T[14] - ends[c + 5]) < tol) votes++
     }
     if (votes < 4) continue
     found.push({ T, votes })

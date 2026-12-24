@@ -650,7 +650,7 @@ async function runJob(job, ctx, run = {}) {
       // By the file's normals, or the estimated ones turned to face out (pointcloud.js orientNormals).
       if (!['file', 'estimated'].includes(cloud.normals) || signal?.aborted) throw err
       log(`${err.message.split(':')[0]}. Closing it by its normals instead`)
-      const closed = await closeCloudApart(cloud.data, closedFile, { signal })
+      const closed = await closeCloudApart(cloud.data, closedFile, { log, signal })
       const reopened = await call('scan_open', { path: closedFile, discard: true, units: units.units })
       const mm = MM_PER[units.units] ?? 1
       w = { closed: true, triangles: closed.triangles, cell: Number((closed.cell * mm).toFixed(3)), inferred: Number((closed.inferredArea * mm * mm).toFixed(0)), open: Number((closed.openArea * mm * mm).toFixed(0)) }

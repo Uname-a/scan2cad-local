@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The graphics card for the cloud work (GPU.md GP15): the service's side of
-// the hidden page that works on it (cardpage.js). A cleanup's worker (work.js)
-// asks for a search and waits; this, on the service's own thread, which stays
+// The graphics card for the cloud work (GPU.md GP15, GP17): the service's side
+// of the hidden page that works on it (cardpage.js). A cleanup's worker
+// (work.js), or the one that closes a cloud (cloudwork.js), asks for a search
+// and waits; this, on the service's own thread, which stays
 // free, hands the search to the page and the page's answers back into memory
 // the worker shares.
 //
@@ -28,6 +29,14 @@ const UP_MS = 30 * 1000
 const ASK_MS = 20 * 1000
 /** Searches failed on the card, one after another, before it is left alone until the app is started again. */
 const FAILS = 2
+
+/** The card's page, where the service has one: the workers' tasks (work.js, cloudwork.js) ask it. */
+let appHost = null
+export const useCardHost = (host) => {
+  appHost = host
+}
+/** It, where a worker may ask for the card now; else null. */
+export const cardHostNow = () => (appHost?.wanted() ? appHost : null)
 
 /** A worker's shared words: what each of the answer's two places holds (0: free, 1: an answer), then how the search stands (0, 1: failed). */
 export const STATE = { slots: 2, failed: 2, words: 3 }
@@ -165,6 +174,9 @@ export class CardHost {
     })
     // An answer is held until the worker has room for it: no limit of the server's own on that.
     server.requestTimeout = 0
+    // Nor is a quiet connection closed: on a busy computer the page's next question met the closing, and the card was
+    // given up for it. The page is the only one here, and stop() closes them all.
+    server.keepAliveTimeout = 0
     this.server = server
     await new Promise((resolve, reject) => {
       server.once('error', reject)
@@ -266,8 +278,8 @@ export class CardHost {
       req.resume()
       return res.writeHead(410).end()
     }
-    let at = slot * job.ask.part * job.ask.keep * 4
-    const end = at + job.ask.part * job.ask.keep * 4
+    let at = slot * job.ask.part * job.ask.each
+    const end = at + job.ask.part * job.ask.each
     for await (const chunk of req) {
       if (at + chunk.length > end) throw new Error('an answer longer than its place')
       job.out.set(chunk, at)

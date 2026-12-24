@@ -14,15 +14,23 @@ import { eachKnn } from './card.js'
 const EMPTY = -1
 
 export class Grid {
-  /** positions: x y z a point; cell: the cells' width (mm). */
+  /** positions: x y z a point; cell: the cells' width (mm), wider where the points lie a billion of them apart: the cells are counted in 32 bits. */
   constructor(positions, count, cell) {
     this.P = positions
     this.n = count
-    this.cell = cell
     let lo = [Infinity, Infinity, Infinity]
-    for (let i = 0; i < count; i++) for (let a = 0; a < 3; a++) if (positions[3 * i + a] < lo[a]) lo[a] = positions[3 * i + a]
+    const hi = [-Infinity, -Infinity, -Infinity]
+    for (let i = 0; i < count; i++) for (let a = 0; a < 3; a++) {
+      const v = positions[3 * i + a]
+      if (v < lo[a]) lo[a] = v
+      if (v > hi[a]) hi[a] = v
+    }
     if (!count) lo = [0, 0, 0]
     this.lo = lo
+    if (count) cell = Math.max(cell, Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2 ** 30)
+    this.cell = cell
+    // The furthest cell along each axis: no search looks past it.
+    this.last = hi.map((v, a) => (count ? Math.floor((v - lo[a]) / cell) : -1))
     const ci = new Int32Array(count * 3)
     for (let i = 0; i < count; i++) for (let a = 0; a < 3; a++) ci[3 * i + a] = Math.floor((positions[3 * i + a] - lo[a]) / cell)
     // The table: twice the points' count of slots at most, a power of two.
@@ -35,10 +43,11 @@ export class Grid {
     this.start = new Int32Array(size).fill(EMPTY)
     this.len = new Int32Array(size)
     const slotOf = new Int32Array(count)
+    this.held = 0
     for (let i = 0; i < count; i++) {
       const s = this.#slot(ci[3 * i], ci[3 * i + 1], ci[3 * i + 2], true)
       slotOf[i] = s
-      this.len[s]++
+      if (!this.len[s]++) this.held++
     }
     // Each cell's points one after another: its start, then filled.
     let at = 0
@@ -82,18 +91,46 @@ export class Grid {
     return this.#slot(x, y, z)
   }
 
-  /** fn(j, d²) for every point within r of (x, y, z); fn returning false stops. */
+  /** The slots that hold points, by cell z, then y, then x: the order `near` comes to them in. */
+  #inTurn() {
+    if (this.turn) return this.turn
+    const { kx, ky, kz } = this
+    const list = new Uint32Array(this.held)
+    for (let s = 0, o = 0; s < this.start.length; s++) if (this.start[s] !== EMPTY) list[o++] = s
+    this.turn = list.sort((a, b) => kz[a] - kz[b] || ky[a] - ky[b] || kx[a] - kx[b])
+    return this.turn
+  }
+
+  /**
+   * fn(j, d²) for every point within r of (x, y, z); fn returning false stops. Where r is so many cells that more of
+   * them lie within it than hold points, those that hold some are gone through instead, in the same order: a search
+   * never costs more than the cloud has cells (AUDIT-2026-11-30 C1).
+   */
   near(x, y, z, r, fn) {
     const c = this.cell
     const lo = this.lo
     const r2 = r * r
-    const x0 = Math.floor((x - r - lo[0]) / c)
-    const x1 = Math.floor((x + r - lo[0]) / c)
-    const y0 = Math.floor((y - r - lo[1]) / c)
-    const y1 = Math.floor((y + r - lo[1]) / c)
-    const z0 = Math.floor((z - r - lo[2]) / c)
-    const z1 = Math.floor((z + r - lo[2]) / c)
+    const last = this.last
+    const x0 = Math.max(0, Math.floor((x - r - lo[0]) / c))
+    const x1 = Math.min(last[0], Math.floor((x + r - lo[0]) / c))
+    const y0 = Math.max(0, Math.floor((y - r - lo[1]) / c))
+    const y1 = Math.min(last[1], Math.floor((y + r - lo[1]) / c))
+    const z0 = Math.max(0, Math.floor((z - r - lo[2]) / c))
+    const z1 = Math.min(last[2], Math.floor((z + r - lo[2]) / c))
     const P = this.P
+    const within = (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1)
+    if (within > 4096 && within > 4 * this.held) {
+      for (const s of this.#inTurn()) {
+        if (this.kx[s] < x0 || this.kx[s] > x1 || this.ky[s] < y0 || this.ky[s] > y1 || this.kz[s] < z0 || this.kz[s] > z1) continue
+        const en = this.start[s] + this.len[s]
+        for (let t = this.start[s]; t < en; t++) {
+          const j = this.order[t]
+          const d2 = (P[3 * j] - x) ** 2 + (P[3 * j + 1] - y) ** 2 + (P[3 * j + 2] - z) ** 2
+          if (d2 <= r2 && fn(j, d2) === false) return
+        }
+      }
+      return
+    }
     for (let cz = z0; cz <= z1; cz++) {
       for (let cy = y0; cy <= y1; cy++) {
         for (let cx = x0; cx <= x1; cx++) {

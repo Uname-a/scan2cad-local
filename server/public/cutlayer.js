@@ -16,7 +16,7 @@
 import * as THREE from 'three'
 import { alongLine, nearestOnScreen } from './boxdrag.js'
 import { dragStep } from './lengthfield.js'
-import { draggedTo, edgeOn, insideOf, planeOf, reachOf, scanLine, sectionOf, slackFor, spacingOf } from './cutmath.js'
+import { draggedTo, edgeOn, fromBehind, insideOf, planeOf, reachOf, scanLine, sectionOf, slackFor, spacingOf } from './cutmath.js'
 
 // Which side of the cut a pixel lies on is read where the face covers it, not at the pixel's middle: at the outline of a
 // face seen edge-on the middle is off it, and lands far along it, which left specks of what is cut away.
@@ -117,6 +117,8 @@ export function createCutLayer({ el, canvas, camera, group, shown, accent, draw,
   for (const o of [...stencils, cap]) o.frustumCulled = false
   const rim = wideLines(RIM, RIM_PX, 12)
   const scan = wideLines(SCAN, SCAN_PX, 13)
+  // Both lie in the plane: with its depth kept, the part's line came through the scan's, drawn after it, in specks.
+  rim.material.depthWrite = false
   const frame = new THREE.LineLoop(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ transparent: true, opacity: 0.6 }))
   // The handle: an arrow each way along the plane's direction, seen through the part.
   const handle = new THREE.Group()
@@ -300,9 +302,9 @@ export function createCutLayer({ el, canvas, camera, group, shown, accent, draw,
       const middle = cap.userData.middle.clone().applyMatrix4(group.matrixWorld)
       const px = pixelAt(camera, middle, h)
       cap.material.uniforms.step.value = 2 ** Math.round(Math.log2(HATCH_PX * Math.SQRT2 * px))
-      // Edge-on the part's cut and the scan's are one line: drawn both, now one and now the other showed through in specks.
-      const sight = camera.isOrthographicCamera ? camera.getWorldDirection(new THREE.Vector3()) : middle.sub(camera.position)
-      scan.material.visible = !(rim.visible && edgeOn(plane, sight.transformDirection(group.matrixWorld.clone().invert()).toArray(), cap.userData.size, px, Math.max(w, h)))
+      // Edge-on, and from behind, the part's cut and the scan's are one line: drawn both, now one and now the other showed through in specks.
+      const sight = (camera.isOrthographicCamera ? camera.getWorldDirection(new THREE.Vector3()) : middle.sub(camera.position)).transformDirection(group.matrixWorld.clone().invert()).toArray()
+      scan.material.visible = !(rim.visible && (fromBehind(plane, sight) || edgeOn(plane, sight, cap.userData.size, px, Math.max(w, h))))
     }
     frame.visible = handle.visible = !away
     frame.material.color.set(accent())

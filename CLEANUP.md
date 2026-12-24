@@ -16,8 +16,8 @@ scanning program. What that adds is [phase 7](#phase-7--any-scanners-captures-6-
 (K61 to K79); the order is in `CAPTURE.md` under "The order now".
 
 **Added 23 December:** [phase 8](#phase-8--after-the-hand-tools-a-review-of-every-open-plan-23-december)
-(K80 to K94), from a review of every open plan against the code. None of it
-is built.
+(K80 to K94), from a review of every open plan against the code. K81 is
+built.
 
 ## The short version
 
@@ -103,7 +103,7 @@ what the review of 2 December found.
 | K46 A bench on the Revo scans | built |  |
 | K47 A part of known size, scanned | to do |  |
 | K48 The guessed surface marked on the mesh | built | 3MF's colour; "Model this part" carrying it; colour by distance |
-| K49 An audit of the cleanup's code | done; P1s fixed | C1, C2, C8, F5–F10 |
+| K49 An audit of the cleanup's code | done; P1s and P2s fixed | C8, F7–F10 |
 | K50 Clouds without normals, measured | built | the same within 0.2 points |
 | K51 Large clouds and large parts, measured | built | 20 million points in 3.5 GB, the view at 144 frames a second |
 | K52 Marker files for dots and holes | built | Revo's discs taken from its files; the hole half not built |
@@ -134,7 +134,7 @@ what the review of 2 December found.
 | K77 A watched folder | built 7 December: a folder of its own beside the inbox, set in Settings › Inbox; each scan that lands cleaned and meshed with the preset chosen, its files only read; each once, remembered past a restart; a file still written waited for; asked about the scans already there | made-up files in temp folders: one file once, a half-written file waited for, the files there at start-up, switched off; with the engine 9 December: a made-up box and Revo's Merge_03 cleaned with Standard and meshed, closed, their files copied to the results folder; a file written in pieces waited for; a restart took only the scan added while stopped; a line of points and the engine's page lost now reported, not left running ([measured](docs/cleanup-measurements.md#k77)) |
 | K79 The cleanup ends in a mesh, sent to Scan to CAD for its STEP | built 9 December: the mesh to download as a button, its steps shown in Simple too, and "Send to Scan to CAD" (was "Model this part") turning the app to Scan to CAD with a new part made from the mesh, for what Scan to CAD has chosen; refused with no mesh or one the points changed since | made-up block: tidied, meshed, sent from Clean a scan; the app turned to Scan to CAD and the new part, for printing as chosen there, made its STEP, 3MF and STL |
 | K78 From the frames, in the one click | built 6 December: a one-click take from a project that kept its frames is checked (every step taken), its marker layout checked, fused again at the preset's distance, kept near the program's own scan, then cleaned | on a real project 42 s before the cleanup; the preset's distance kept from a cleanup fused so, or set in "Keep as a preset" |
-| K80 to K94 What a review of every open plan added | to do: phase 8, 23 December, none begun | P1: K80 one press from a capture to the STEP, K81 unsure places one click each. Each was checked against the code as not there; none was tried in the running app |
+| K80 to K94 What a review of every open plan added | phase 8, 23 December: K81 built (24 December), the rest to do | P1: K80 one press from a capture to the STEP, K81 unsure places one click each. Each was checked against the code as not there; none was tried in the running app |
 
 **Open problems,** in one place:
 
@@ -156,8 +156,8 @@ what the review of 2 December found.
   the cloud (K48, K53); a Revopoint global-marker PLY (K27, never seen); a
   texture made from a project's colour pictures, the texture in the view
   and in the 3MF (K63).
-- **Before shipping:** what the audit left open (K49: C1, C2, F5, F6); the version,
-  the installer and its release, yours to set going (K56).
+- **Before shipping:** the version, the installer and its release, yours
+  to set going (K56).
 - **Yours to decide:** decision 7 (K47).
 
 ## What it rests on
@@ -725,9 +725,11 @@ In three groups: what is wrong now, what is missing, what could be better.
   **Done (3 December).** [Section I of the audit](AUDIT-2026-11-30.md#i-the-cleanup-cleanupmd-k49-2-to-3-december):
   18 findings, three P1, all in reading a stranger's mesh (a PLY that hung
   the service, a 3MF that unpacked to gigabytes, a face that ran it out of
-  memory); those and four smaller ones fixed. Open: unbounded work in a
-  step and the page's workers (C1), `clean.json` growing with the square of
-  the steps (C2), the markers' and E57's slow paths (F5, F6), and five P3s.
+  memory); those and four smaller ones fixed. Open: five P3s
+  (C8, F7–F10). **C1, C2, F5 and F6 fixed (23 and 24 December)**: the
+  work of a step bounded and what the page asks for stoppable, one worker
+  at a time; each step in `clean.json` once; the work of matching markers
+  bounded; and an E57's pages and packets held to the standard's sizes.
 - **K50 · Clouds without normals, measured · S · P2.** The closed mesh
   rests on the normals, and every Revo scan brings its own. The Revo scans
   with their normals taken off (as an XYZ export has none) are meshed, and
@@ -1524,6 +1526,26 @@ on the strip or in the stage it belongs to.
   turns the view to the place, and the line carries its two answers ("Keep
   it", "Take it"), one at a time in Simple. The AI's second look (K36) the
   same: the place shown before its "Do it".
+  **Built (24 December).** Above the stages' tabs: one question at a time in
+  Simple ("Show me where", its two answers, Next), every one a line in
+  Engineer. A click turns the view to where most of the thing is seen and
+  lights its own points in amber, also those of a piece already taken; the
+  mesh is put aside meanwhile. An answer adds a step, takes back the step it
+  doubts, or changes nothing; it is one undo, and stands after a reload and
+  a run again. The two answers are tried while the cleanup checks itself:
+  one no step gives cleanly is not offered, and "Select it yourself", "See
+  the step" or, for a scan left out, "Place it yourself" stands instead. The
+  AI's second look is walked the same way. The report says what was
+  answered. For K80, `cloud/findings.js`: `openFindings(state)` says which
+  are still open, `answerIn(folder, id, 'keep' or 'take')` answers one, with
+  no page and no queue; over HTTP, `…/clean/findings`. Figures:
+  `docs/cleanup-measurements.md` ("K81").
+  **Left.** The mesh is not made again by an answer: it is said to be out of
+  date, as after any step. On two of the scans tried a large piece against
+  the part has no "Take it away", since no one step takes it alone. A scan
+  left out was tested on made-up states, not on real scans; the second look
+  on made-up answers, not an AI model's. `scan2cad_clean` (your own agent)
+  cannot answer one yet. K80 does not use it yet.
 
 *More scans, and more than one part.*
 

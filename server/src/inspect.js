@@ -128,6 +128,9 @@ export function inspectVerdict({ review, T, passPct = PASS_PCT, check = null, sh
   }
 }
 
+/** A check's verdict as the page has it, in the run's log. */
+export const checkedWords = (v) => (!v ? 'not judged' : v.untold ? 'cannot be told' : v.pass ? 'pass' : 'fail')
+
 /**
  * The scan moved onto the CAD part and the part brought in beside it. Returns
  * { reference, fit: { rms, matched, ambiguous, moved }, bodies } — or throws,

@@ -94,6 +94,8 @@ export const STUDIO_CONFLICTS = new Set(['busy', 'ended', 'stopped', 'lost', 'en
 const twiceWords = (title, back) => `The engine stopped answering a second time in this change${title ? `, during “${title}”` : ''}: the change stops here. The part is as it was ${back ? 'before it' : 'last saved'}.`
 const OVER = 'This part is not open in Studio any more.'
 /** The engine's words without its code in front ("invalid_state: There is nothing to undo."). */
+/** What the engine says of a changed extrude that has no sketch. */
+const NO_SKETCH = 'There is no feature 0.'
 const plain = (err) => String(err?.message ?? err).replace(/^[a-z][a-z0-9_]*: /, '')
 
 /** A tool's group: its name's first word, and of the reverse tools the second too, reverse_body_check → reverse.body. */
@@ -887,6 +889,8 @@ export class Studio {
           if (err.code === 'cancelled' || err.code === 'page_lost') throw err
           if (err.code === 'stuck') return { ...no(`The engine did not answer in ${this.stepMs / 1000} s: this step was given up, and the engine started afresh.`), lost: true, state: await this.#afresh(s) }
           refused = plain(err)
+          if (tool === 'reverse_feature_update' && refused === NO_SKETCH) r = await this.#madeAllTheSame(s, checked.args.feature, calls)
+          if (r) refused = null
         } finally {
           if (READS_INTO_PART.has(tool)) this.#dropRead(s, checked.args)
         }
@@ -903,6 +907,23 @@ export class Studio {
       if (err.code === 'stopped') return { ...no(err.message), stopped: true, ...(s.state ? { state: s.state } : {}) }
       throw err
     }
+  }
+
+  /**
+   * An extrude pulled from a face, changed: the engine (0.15.11) makes the change, then looks for the sketch the extrude has
+   * none of and refuses (NO_SKETCH). The answer it owes, once the part is built; null where nothing was changed.
+   */
+  async #madeAllTheSame(s, id, { call }) {
+    const of = async (detail) => {
+      const json = (await call('reverse_feature_list', { feature: id, detail }))?.json
+      return json?.features ? json.features.find((f) => f.id === id || f.name === id) : json
+    }
+    if (!(await of('full'))?.face) return null
+    const { steps = 0 } = (await call('history_checkpoint'))?.json ?? {}
+    if (steps === s.depth && steps < HISTORY_STEPS) return null
+    while ((await call('bananascan_wait', { for: 'idle', timeoutSeconds: 40 }))?.json?.state === 'running');
+    const feature = await of('brief')
+    return feature ? { json: { feature, result: { status: feature.status, message: feature.message } } } : null
   }
 
   /**

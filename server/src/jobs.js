@@ -37,6 +37,7 @@ import { PROVIDERS } from './providers.js'
 import { runsHere } from './llm.js'
 import { keptCapture } from './capture/capture.js'
 import { BY_HAND, byHand, handReady } from './byhand.js'
+import { checkedWords } from './inspect.js'
 
 // waiting: stopped before modelling for the person to check the axes.
 // changed: a finished part changed after the build, by hand or in words.
@@ -1586,7 +1587,7 @@ export class JobStore {
       job.outputs = fs.readdirSync(path.join(this.dir, id, 'out'))
       job.progress = 100
       if (run.pausing) this.log(id, 'It finished before it reached a point to pause at')
-      this.log(id, `Finished: ${result.status === 'done' ? 'met' : result.status === 'target_reached' ? 'target reached, verdict open' : result.status === 'changed' ? 'changed as asked' : 'not done'} — ${job.result.withinT ?? '?'} % within ±${job.result.T} mm${job.result.judged ? `, judged at the model's ±${job.result.judged.T} mm: ${job.result.judged.withinT ?? '?'} %` : ''}`)
+      this.log(id, `Finished: ${job.result.inspect ? checkedWords(result.inspect.verdict) : result.status === 'done' ? 'met' : result.status === 'target_reached' ? 'target reached, verdict open' : result.status === 'changed' ? 'changed as asked' : 'not done'} — ${job.result.withinT ?? '?'} % within ±${job.result.T} mm${job.result.judged ? `, judged at the model's ±${job.result.judged.T} mm: ${job.result.judged.withinT ?? '?'} %` : ''}`)
     } catch (err) {
       const cancelled = err?.code === 'cancelled' || abort.signal.aborted
       // Stopped by the app quitting (shutDown), not by the person: cut short, as the next start would find it.

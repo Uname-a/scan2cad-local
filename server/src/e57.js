@@ -18,9 +18,32 @@ export const isE57Head = (head) => head.length >= 8 && head.toString('latin1', 0
 
 // ---------------------------------------------------------------- pages
 
-/** Logical bytes (the pages' data, their checksums left out) from a physical offset: { at(physical) → logical, read(logical, n) }. */
+/** The one page size the standard has: another is no E57 file, and one of 5 bytes made every read a byte (AUDIT-2026-11-30 F6). */
+const PAGE = 1024
+
+/** So many bytes are read from the file at a time, whole pages: packets of a few bytes ask it nothing more. */
+const BLOCK = 256 * PAGE
+
+/** Logical bytes (the pages' data, their checksums left out) from a physical offset: { toLogical(physical), read(logical, n), size }. */
 function pagedReader(src, pageSize) {
   const data = pageSize - 4
+  const block = Buffer.allocUnsafe(Math.min(BLOCK, Math.max(pageSize, src.size)))
+  let blockAt = -1
+  let blockHas = 0
+  /** The file's bytes from a place, to the block's end at most: a view, good until the next. */
+  const from = (pos) => {
+    const start = Math.floor(pos / BLOCK) * BLOCK
+    if (start !== blockAt) {
+      blockAt = start
+      blockHas = 0
+      while (blockHas < block.length) {
+        const k = src.read(block, blockHas, block.length - blockHas, start + blockHas)
+        if (!k) break
+        blockHas += k
+      }
+    }
+    return block.subarray(Math.min(pos - start, blockHas), blockHas)
+  }
   const toLogical = (phys) => Math.floor(phys / pageSize) * data + (phys % pageSize)
   const read = (logical, n) => {
     // Never more than the file holds: a length from the file is not trusted with memory (AUDIT-2026-11-30 S11).
@@ -31,13 +54,13 @@ function pagedReader(src, pageSize) {
       const page = Math.floor((logical + got) / data)
       const inPage = (logical + got) % data
       const take = Math.min(n - got, data - inPage)
-      const k = src.read(out, got, take, page * pageSize + inPage)
+      const k = from(page * pageSize + inPage).copy(out, got, 0, take)
       if (!k) throw new Error('The E57 file ends before its data does.')
       got += k
     }
     return out
   }
-  return { toLogical, read, size: src.size }
+  return { toLogical, read, size: src.size, left: src.size }
 }
 
 // ---------------------------------------------------------------- XML
@@ -152,24 +175,36 @@ class Unpacker {
     this.c = codec
     this.bytes = Buffer.alloc(0)
     this.at = 0
+    this.end = 0
     this.acc = 0
     this.accBits = 0
     this.big = 0n
   }
   push(buf) {
-    this.bytes = this.at < this.bytes.length ? Buffer.concat([this.bytes.subarray(this.at), buf]) : buf
-    this.at = 0
     // A writer gives each field its share in every packet; one field's bytes piling up while another's never come
-    // would be copied again at each packet, without end (AUDIT-2026-11-30 S11).
-    if (this.bytes.length > WAITING_MAX) throw new Error('An E57 scan’s fields are out of step: one field’s data runs far ahead of the others.')
+    // are let pile only so far (AUDIT-2026-11-30 S11).
+    const waiting = this.end - this.at
+    const need = waiting + buf.length
+    if (need > WAITING_MAX) throw new Error('An E57 scan’s fields are out of step: one field’s data runs far ahead of the others.')
+    // What waits is moved only as the room doubles or half of it is used: packets of a few bytes had it copied whole
+    // at each (F6).
+    if (this.end + buf.length > this.bytes.length) {
+      const into = 2 * need > this.bytes.length ? Buffer.allocUnsafe(Math.max(1024, 2 * need)) : this.bytes
+      this.bytes.copy(into, 0, this.at, this.end)
+      this.bytes = into
+      this.at = 0
+      this.end = waiting
+    }
+    buf.copy(this.bytes, this.end)
+    this.end += buf.length
   }
   /** A value ready to take: a whole float's bytes, or enough bits for an integer. */
   ready() {
     const c = this.c
-    if (c.kind === 'f32') return this.bytes.length - this.at >= 4
-    if (c.kind === 'f64') return this.bytes.length - this.at >= 8
+    if (c.kind === 'f32') return this.end - this.at >= 4
+    if (c.kind === 'f64') return this.end - this.at >= 8
     if (c.bits === 0) return true
-    return this.accBits + 8 * (this.bytes.length - this.at) >= c.bits
+    return this.accBits + 8 * (this.end - this.at) >= c.bits
   }
   take() {
     const c = this.c
@@ -253,7 +288,9 @@ function readScan(paged, scan, push) {
   const sh = paged.read(sectionAt, 32)
   if (sh.readUInt8(0) !== 1) throw new Error('An E57 scan’s points are not where the file says.')
   const sectionLength = Number(sh.readBigUInt64LE(8))
-  if (sectionLength > paged.size) throw new Error('An E57 scan’s points are not where the file says.')
+  // Each scan has a section of its own: many naming one had it read again for each (F6).
+  paged.left -= sectionLength
+  if (paged.left < 0) throw new Error('An E57 scan’s points are not where the file says.')
   const sectionEnd = sectionAt + sectionLength
   let at = paged.toLogical(Number(sh.readBigUInt64LE(16)))
   // The count held to what the section can hold (AUDIT-2026-11-30 S11): each point takes its fields' bits, and a
@@ -273,6 +310,8 @@ function readScan(paged, scan, push) {
     const ph = paged.read(at, 4)
     const type = ph.readUInt8(0)
     const length = ph.readUInt16LE(2) + 1
+    // The standard's packets are whole 4-byte words: a length of 1 had the file read a byte at a time (F6).
+    if (length % 4 !== 0) throw new Error(`An E57 scan holds a packet of ${length} bytes: packets are whole 4-byte words. The file is damaged.`)
     if (type === 1) {
       const packet = paged.read(at, length)
       const streams = packet.readUInt16LE(4)
@@ -313,7 +352,7 @@ function readScan(paged, scan, push) {
 export function readE57(src, head) {
   const h = e57Header(head)
   if (h.major !== 1) throw new Error(`E57 version ${h.major}.${h.minor} is not one this reads.`)
-  if (!(h.pageSize > 4)) throw new Error('This E57 file names no page size.')
+  if (h.pageSize !== PAGE) throw new Error(`This E57 file names pages of ${h.pageSize} bytes: the standard has them of ${PAGE}. The file is damaged.`)
   const paged = pagedReader(src, h.pageSize)
   const xml = paged.read(paged.toLogical(h.xmlOffset), h.xmlLength).toString('utf8')
   const root = child(parseXml(xml), 'e57Root')

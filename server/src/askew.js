@@ -4,7 +4,9 @@
 // bore by the same turn. A draft leans the walls of a part each its own way,
 // those across from one another opposite ways, and leaves its top, its ribs
 // and its bores square; one sloping face leans alone. So the turn is read off
-// all of them, and counts only where most of their area agrees on it.
+// all of them, and counts only where most of their area agrees on it. Where
+// it does not, walls drafted by more than the scan leans say so by standing
+// evenly about the turn, with something that has no draft standing at it.
 
 /** A face or an axis this near one of the part's axes is meant along it, degrees: the most a draft or a scan laid down by hand leans. */
 const MEANT_DEG = 12
@@ -12,6 +14,13 @@ const MEANT_DEG = 12
 const ENOUGH = 0.2
 /** What the area between these two shares of it all reads has to agree: walls drafted both ways stand near half and half. */
 const AGREE = [0.4, 0.6]
+
+/** Readings this near are one, degrees: what a scan's faces scatter, and more. */
+const NEAR_DEG = 0.35
+/** A turn under this is not looked for by the walls: too near what square faces scatter to be told from them. */
+const LEAST_DEG = 1
+/** The share of all the area what has no draft must have to be heard beside drafted walls: a boss's axis; a rim or a floor; a rib; and the walls, to say that it lies square. */
+const HEARD = { axis: 0.005, rib: 0.05, walls: 0.05 }
 
 const r6 = (v) => v.map((x) => Number(x.toFixed(6)) + 0)
 
@@ -58,6 +67,57 @@ function agreed(readings, whole) {
   return Math.min(low * Math.sign(half), high * Math.sign(half)) >= Math.abs(half) / 2 ? half : 0
 }
 
+const areaOf = (list) => list.reduce((s, r) => s + r.area, 0)
+/** The share of the walls' area that stands evenly about the reading c: each wall with as much of it as far the other side; across: of a wall that faces the other way. */
+function evenAbout(walls, c, { across = false } = {}) {
+  const left = walls.map((r) => ({ v: r.v, area: r.area, way: r.way }))
+  let even = 0
+  for (const a of left)
+    for (const b of left) {
+      if (!a.area || !b.area || (across && a !== b && a.way === b.way) || Math.abs(a.v + b.v - 2 * c) > (2 * NEAR_DEG * Math.PI) / 180) continue
+      const both = Math.min(a.area, b.area)
+      even += a === b ? both : 2 * both
+      a.area -= both
+      if (a !== b) b.area -= both
+    }
+  return even / areaOf(walls)
+}
+
+/**
+ * The turn about one axis as a drafted part's walls tell it, of its readings { v, area, along, way, round }: { square } where
+ * they stand evenly about square, so the scan does not lie askew whatever a sloping lid reads; { turn } where they stand
+ * evenly about another reading instead and what has no draft stands at that one and nowhere else. Two ways out of
+ * chance: a front leaning 4° before an upright back is even about 2° too, but its floor and its bosses are square.
+ */
+function byWalls(readings, whole) {
+  const near = (NEAR_DEG * Math.PI) / 180
+  let turn = 0
+  for (const along of new Set(readings.map((r) => r.along))) {
+    const walls = readings.filter((r) => r.along === along && !r.round)
+    if (areaOf(walls) < HEARD.walls * whole) continue
+    const straight = evenAbout(walls, 0)
+    if (straight >= 0.8) return { square: true, turn: 0 }
+    if (straight > 0.6 || areaOf(walls) < ENOUGH * whole) continue
+    const flats = readings.filter((r) => r.along !== along && !r.round)
+    const axes = readings.filter((r) => r.along !== along && r.round)
+    const bores = readings.filter((r) => r.along === along && r.round)
+    const at = (list, c) => list.filter((r) => Math.abs(r.v - c) <= near)
+    if (at(bores, 0).length) continue
+    const says = (c) => {
+      if (Math.abs(c) < (LEAST_DEG * Math.PI) / 180 || evenAbout(walls, c, { across: true }) < 0.8) return false
+      // A floor or a lid at square, and it is no turn. The flat pieces of a domed top read every way: they say nothing.
+      if (areaOf(at(flats, 0)) >= areaOf(flats) / 2 && flats.length) return false
+      if (axes.length) return areaOf(axes) >= HEARD.axis * whole && areaOf(at(axes, c)) >= 0.9 * areaOf(axes)
+      // Ribs: a part of the walls, facing both ways; a lid and its underside that slope are all there is.
+      const ribs = at(walls, c)
+      return areaOf(ribs) >= HEARD.rib * whole && areaOf(walls) - areaOf(ribs) >= ENOUGH * whole && new Set(ribs.map((r) => r.way)).size === 2
+    }
+    const found = [...axes, ...flats, ...walls].sort((a, b) => b.area - a.area).find((r) => says(r.v))
+    if (found && Math.abs(found.v) > Math.abs(turn)) turn = found.v
+  }
+  return { square: false, turn }
+}
+
 /** v turned by w (its way the axis, its length the angle, radians). */
 function turned(v, w) {
   const a = Math.hypot(...w)
@@ -75,8 +135,8 @@ function turned(v, w) {
  */
 export function askewOf(regions) {
   const turn = [[], [], []]
-  const ways = [...(regions?.faces ?? []).map((f) => [f.normal, f.area]), ...(regions?.rounds ?? []).map((f) => [f.axis, f.area])]
-  for (const [n, area] of ways) {
+  const ways = [...(regions?.faces ?? []).map((f) => [f.normal, f.area, false]), ...(regions?.rounds ?? []).map((f) => [f.axis, f.area, true])]
+  for (const [n, area, round] of ways) {
     if (!Array.isArray(n) || n.length !== 3 || !(area > 0)) continue
     const l = Math.hypot(...n)
     const i = [0, 1, 2].reduce((b, k) => (Math.abs(n[k]) > Math.abs(n[b]) ? k : b), 0)
@@ -84,11 +144,15 @@ export function askewOf(regions) {
     // Turned a little by w, the axis i leans by w × i: its two other coordinates each read one of w's.
     const d = n.map((v) => v / n[i])
     const [j, k] = [(i + 1) % 3, (i + 2) % 3]
-    turn[k].push([Math.atan(d[j]), area])
-    turn[j].push([-Math.atan(d[k]), area])
+    const of = { area, round, along: i, way: Math.sign(n[i]) }
+    turn[k].push({ v: Math.atan(d[j]), ...of })
+    turn[j].push({ v: -Math.atan(d[k]), ...of })
   }
   if (!turn.some((t) => t.length)) return null
   const whole = ways.reduce((s, [, area]) => s + (area > 0 ? area : 0), 0)
-  const w = turn.map((t) => agreed(t, whole))
+  const w = turn.map((t) => {
+    const walls = byWalls(t, whole)
+    return walls.square ? 0 : agreed(t.map((r) => [r.v, r.area]), whole) || walls.turn
+  })
   return { deg: Number(((Math.hypot(...w) * 180) / Math.PI).toFixed(2)), up: r6(turned([0, 0, 1], w)), x: r6(turned([1, 0, 0], w)) }
 }

@@ -246,7 +246,9 @@ export function trackChanges() {
   showAskWith(busy)
   keepEdits()
   $('#t-note').textContent = busy
-    ? tree?.asking
+    ? tree?.again
+      ? t('The part is being built again…')
+      : tree?.asking
       ? t('The AI model is making your change…')
       : tree?.trying
         ? t('Trying your change against the scan: nothing is kept…')
@@ -282,7 +284,9 @@ export async function showTree(job) {
   const busy = (job.status === 'running' || job.status === 'queued') && ['edit', 'try', 'revert', 'instruction', 'model', 'review', 'export', 'verify', 'report', 'engine', 'open'].includes(job.stage) && tree?.jobId === job.id
   if (busy) {
     tree.busy = true
-    if (['instruction', 'model'].includes(job.stage)) tree.asking = true
+    // Built again, the part has no result meanwhile: a model at work then makes no change.
+    tree.again = !job.result
+    if (job.result && ['instruction', 'model'].includes(job.stage)) tree.asking = true
     headGone()
     trackChanges()
     return

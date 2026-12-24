@@ -40,11 +40,19 @@ import path from 'node:path'
 const RECORD = 104
 const HEAD = 8
 
+/**
+ * Markers a file may list. Revo's lists have 30 to 167, a frame round a car some hundreds; past this it is no scan's, and
+ * the distances among them alone would fill the memory (AUDIT-2026-11-30 F5).
+ */
+export const MOST_MARKERS = 2000
+const tooMany = (n) => Object.assign(new Error(`${n.toLocaleString('en')} markers, more than the ${MOST_MARKERS.toLocaleString('en')} a scan holds`), { code: 'many' })
+
 /** A Revo marker file's markers with their normals: [{ centre: [x, y, z] (mm), normal: [x, y, z] | null }]. Throws on a file of another layout. */
 export function readMarkers(buf) {
   if (buf.length < HEAD) throw new Error('Not a Revo Scan marker file: too short.')
   const n = buf.readInt32LE(4)
   if (n < 0 || buf.length !== HEAD + RECORD * n) throw new Error('Not a Revo Scan marker file: its length does not match its count.')
+  if (n > MOST_MARKERS) throw tooMany(n)
   const out = []
   for (let i = 0; i < n; i++) {
     const c = [0, 1, 2].map((a) => buf.readDoubleLE(HEAD + RECORD * i + 8 * a))
@@ -133,14 +141,16 @@ export function readMarkerList(name, buf) {
   const text = head.length > 0 && head.every((b) => b === 9 || b === 10 || b === 13 || (b >= 32 && b < 127) || b >= 0xc0)
   if (text) {
     const r = readMarkerText(buf.toString('utf8'))
+    if (r.markers.length > MOST_MARKERS) throw tooMany(r.markers.length)
     if (r.markers.length) return r
     throw new Error(`${name}: no marker in it.`)
   }
   if (ext === '.p3') {
     try {
       return { markers: readMarkers(buf), plane: null }
-    } catch {
-      throw new Error(`${name}: a P3 of a layout not yet read. Its layout is not published: a sample would let it be read.`)
+    } catch (err) {
+      if (err.code === 'many') throw err
+      throw new Error(`${name}: a P3 of a layout not yet read. Its layout is not published: a sample would let it be read.`, { cause: err })
     }
   }
   throw new Error(`${name}: not a marker list.`)
@@ -191,8 +201,9 @@ export function markerFilesIn(jobDir, scans) {
     let read
     try {
       read = readMarkerList(name, fs.readFileSync(path.join(dir, name)))
-    } catch {
-      out.bad.push(name)
+    } catch (err) {
+      // Too many markers is said with the name: the file is one, and the person can cut it down.
+      out.bad.push(err.code === 'many' ? `${name} (${err.message})` : name)
       continue
     }
     const markers = read.markers.map((m) => m.centre)

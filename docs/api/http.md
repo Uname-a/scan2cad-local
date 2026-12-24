@@ -474,12 +474,13 @@ same when it is played again.
 
 ### `GET /api/jobs/{id}/clean`
 
-The cleanup as it stands: `{ scans, steps, current, saved, canUndo, canRedo, ops, ready }`.
+The cleanup as it stands: `{ scans, steps, current, saved, canUndo, canRedo, ops, findings, ready }`.
 `scans`: each `{ k, name, count, format, units, bounds, spacing, colors,
 intensity, normals, pose, visible, locked }`. `steps`: each `{ id, op, params,
 enabled, by, at }`. `current`: what playing them left, `{ count, bounds,
-steps: [{ id, before, after, did, error? }] }`. `ready`: false until the run
-has read the scans.
+steps: [{ id, before, after, did, error? }] }`. `findings`: what its one click
+was unsure of ([below](#get-apijobsidcleanfindings)). `ready`: false until the
+run has read the scans.
 
 ### `POST /api/jobs/{id}/clean/steps`
 
@@ -508,6 +509,19 @@ place: before that step, or last for `null`). `DELETE` takes it out. Answer: the
 ### `POST /api/jobs/{id}/clean/undo` and `POST /api/jobs/{id}/clean/redo`
 
 The list as it was before its last change (50 kept), and back. Answer: the cleanup.
+
+### `POST /api/jobs/{id}/clean/stop`
+
+Gives up what is being worked out for the cleanup and what waits its turn: a
+step played, a look at the cloud, an alignment, a selection. The cleanup stays
+as it was, and what was asked answers 409 with `code` `stopped`. A result
+already being written is finished. Answer: `{ stopped }`, false where there
+was nothing to stop.
+
+One such request a cleanup is worked out at a time, the others in turn (a
+selection beside them). One that has run ten minutes, and three more for each
+million points the scans have, without getting further is stopped by itself:
+409 with `code` `slow`.
 
 ### `POST /api/jobs/{id}/clean/lists`, `POST /api/jobs/{id}/clean/lists/{name}`, `DELETE /api/jobs/{id}/clean/lists/{name}`
 
@@ -668,6 +682,35 @@ move (column-major, as three.js keeps a matrix), refused for a locked scan.
 One change, one undo; the cloud is played again from the scans so placed, and
 kept lists keep the poses by the scans' file names. Answer: the cleanup.
 
+### `GET /api/jobs/{id}/clean/findings`
+
+What an unattended cleanup was unsure of when it checked itself (CLEANUP.md
+K75, K81): `{ findings: [{ id, why, share?, name?, at, lit, words, answers,
+answered, tool }] }`, empty where nothing was. `why`: `against` (a piece
+against the part, kept), `apart` (one apart from it, kept), `taken` (one apart
+from it, taken), `clamp` (a block against it, taken), `lost` (part of the part
+gone with the steps), `which` (the part told from a piece nearly its size) or
+`unplaced` (a scan left out). `words` says it in English; `at` is a place on it
+(null for a scan left out, or once the points were moved by `place` or
+`scale`). `answers`: those it has, `keep` (it is in the cleaned scan) and
+`take` (it is not); one is left out where no step does it cleanly, and `tool`
+then names what the page has for it. `answered`: `keep`, `take`, or null while
+it is open. The answers are for a finding's own scans, so its `id` is the same
+when the same scans are cleaned again.
+
+### `GET /api/jobs/{id}/clean/findings/points`
+
+The points the findings are about, up to 3,000 of each, as `…/clean/points`
+packs them: each point's scan is its finding's `lit`.
+
+### `POST /api/jobs/{id}/clean/findings/{finding}`
+
+Answer one: `{ answer: "keep" | "take" }`, or `{ answer: null }` to ask it
+again. An answer is a change of the list, one undo: a step added, or the step
+it doubts taken back; the one that leaves things as they are changes no step.
+`404` for a finding there is not, `409` for an answer it does not have.
+Answer: the cleanup.
+
 ### `GET /api/jobs/{id}/clean/ai`
 
 What the AI model's help can do in a cleanup: `{ on: true, model, local,
@@ -688,7 +731,7 @@ reached for a paid model.
 |---|---|---|
 | `pieces` | | Which is the part (K33): `{ pieces: [{ letter, at, count, size, rules, rulesSure, model, sure, why, agree }], base: { rules, model, agree }, steps, ask: [{ letter, …, picture }], pictures, model }`. `steps` holds what the rules and the model agree is not the part and are both sure of (Simple keeps these at once); `ask` the pieces they differ on, each with a close-up (PNG, base64). |
 | `words` | `{ text }` | Ask in words (K34): `{ steps: [{ list, op, params }], refused: [{ op, why }], answer }`, the steps checked as the list checks them. |
-| `look` | | A second look (K36) at doubtful marker dots and open mesh holes: `{ items: [{ n, what, at, number, is, sure, why, step }] }`, `step` what to add for it, or null. |
+| `look` | | A second look (K36) at doubtful marker dots and open mesh holes: `{ items: [{ n, what, at, reach, number, is, sure, why, step }] }`, `reach` how far round `at` it goes (mm), `step` what to add for it, or null. |
 | `assist` | `{ ask? }` | The assistant (K35): the model works the list with the cleanup's tools until it finishes, the turn limit (Settings' steps, 40 at most) or the spend limit. `{ summary, turns, changes, stoppedBy, spent, view }`. Its steps are in the list, by `ai`, each undoable. |
 | `apply` | `{ steps: [{ list?, op, params }] }` | The steps kept, added by `ai`, together, one undo. Answer: the cleanup, with `refused`. |
 

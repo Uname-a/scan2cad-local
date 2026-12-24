@@ -39,8 +39,10 @@ test('both ways from the sketch, a mm along is two of the whole length, and it i
   assert.equal(numberFor(extrude({ kind: 'distance', from: 0, to: 1 }), -3.26, 0.5), -3.5, 'a distance may go behind the plane')
 })
 
-test('no handle where there is no number to drag: up to a face, no sketch, a formula nobody has worked out', () => {
+test('no handle where there is no number to drag: up to a face or a plane not known, no sketch, a formula nobody has worked out', () => {
   assert.equal(extrude({ kind: 'toPlane', from: 0 }), null)
+  for (const kind of ['toFace', 'toBody', 'toNext', 'toLast', 'toScan', 'betweenPlanes']) assert.equal(extrude({ kind, from: 0 }), null, kind)
+  for (const plane of ['XY', { kind: 'points', points: [] }, { kind: 'plane', id: 99 }, { kind: 'bodyFace', body: 64, face: 3 }]) assert.equal(extrude({ kind: 'toPlane', from: 0, plane }), null)
   assert.equal(handleOf('extrude', { value: { extent: { kind: 'distance', from: 0, to: 1 } }, sketch: null }), null)
   assert.equal(handleOf('hole', { value: {} }), null)
   assert.deepEqual(['extrude', 'revolve', 'fillet', 'hole', 'toString'].map(hasHandle), [true, true, true, false, false])
@@ -48,6 +50,62 @@ test('no handle where there is no number to drag: up to a face, no sketch, a for
   assert.equal(handleOf('extrude', { value, sketch }), null, 'typed here')
   assert.equal(handleOf('extrude', { value, sketch, given: value }).along, 9, 'the feature’s own, worked out by the engine')
   assert.equal(handleOf('extrude', { value: { ...value, exprs: { 'extent.to': 'width - 2' } }, sketch, given: value }), null, 'changed since')
+})
+
+test('a face pulled: from where it was picked, along the way it looks; opened again, from its middle', () => {
+  const rim = [[[0, 6, 0], [4, 6, 0]], [[4, 6, 0], [0, 6, 0]]]
+  const value = { face: { body: 64, face: 3 }, extent: { kind: 'distance', from: 0, to: -2 } }
+  const h = handleOf('extrude', { value, sketch: null, faces: { face: { at: [1, 6, 1], normal: [0, 2, 0], rim } } })
+  assert.deepEqual([h.path, h.at, h.dir, h.along, h.whole], ['extent.to', [1, 6, 1], [0, 1, 0], -2, true])
+  assert.deepEqual(h.moves.map((m) => m([4, 6, 0])), [[4, 6, 0], [4, 4, 0]])
+  const again = handleOf('extrude', { value: { ...value, face: { body: 64, face: { kind: 'plane', centroid: [2, 6, 2], dir: [0, 1, 0] } }, extent: { kind: 'symmetric', total: 3 } }, sketch: null })
+  assert.deepEqual([again.at, again.along, again.scale, again.rim], [[2, 6, 2], 1.5, 2, []])
+  assert.equal(handleOf('extrude', { value, sketch }), null, 'not known where: its sketch is not what is pulled')
+})
+
+test('up to a plane, its offset is dragged: the way the plane counts it, square to the extrude, facing it, or slanted', () => {
+  // The sketch lies 2 mm up Y, and goes up it.
+  const up = (plane, more) => extrude({ kind: 'toPlane', from: 1, plane }, more)
+  const h = up({ kind: 'world', axis: 'y', offset: 9 })
+  assert.deepEqual([h.what, h.path, h.value, h.at, h.along, h.base, h.scale], ['offset', 'extent.plane.offset', 9, [2, 0, 5], 9, 3, 1])
+  assert.deepEqual(h.moves.map((m) => m([0, 2, 0])), [[0, 3, 0], [0, 9, 0]])
+  assert.equal(up({ kind: 'world', axis: 'x', offset: 9 }), null, 'never reached')
+  assert.equal(up({ kind: 'world', axis: 'y' }).value, undefined, 'none typed is none')
+  // A face that looks back at the sketch: further off is less.
+  const facing = up({ kind: 'bodyFace', body: 64, face: 3, offset: 2 }, { faces: { 'extent.plane': { at: [7, 12, 7], normal: [0, -1, 0] } } })
+  near(facing.moves[1]([0, 2, 0]), [0, 10, 0])
+  near([facing.scale, ...facing.at.map((x, i) => x + facing.dir[i] * facing.along)], [-1, 2, 10, 5])
+  assert.equal(numberFor(facing, facing.along + 1, 0.5), 1)
+  const slanted = up({ kind: 'plane', name: 'Ramp', offset: 1 }, { elements: [{ id: 5, name: 'Ramp', fit: { center: [0, 10, 0], normal: [0.6, 0.8, 0] } }] })
+  near(slanted.scale, 0.8)
+  for (const p of [[2, 2, 5], [0, 2, 0], [4, 2, 1]]) {
+    const [x, y] = slanted.moves[1](p)
+    near(x * 0.6 + (y - 10) * 0.8, 1)
+  }
+  near(slanted.at[1] + slanted.along, slanted.moves[1]([2, 2, 5])[1])
+})
+
+test('from a body’s skin, the end alone is dragged', () => {
+  const h = extrude({ kind: 'fromBody', body: 64, to: 6 })
+  assert.deepEqual([h.path, h.along, h.whole, h.moves.length], ['extent.to', 6, true, 1])
+  assert.equal(extrude({ kind: 'fromBody', body: 64 }).whole, false)
+})
+
+test('a coil’s length: its turns follow at the pitch it has, down the axis for one below nothing', () => {
+  const of = (more) => handleOf('revolve', { value: { sketchId: 1, axis: { kind: 'sketchLine', entity: 9 }, pitch: 4, ...more }, sketch })
+  const h = of({ angleDeg: 900 })
+  assert.deepEqual([h.shape, h.what, h.path, h.value, h.shown, h.turns, h.slow], ['arrow', 'length', 'angleDeg', 900, 10, 2.5, true])
+  // Round Z at X = -3, Y = 2: half a turn on from the outermost place, and 10 mm along.
+  near(h.moves.at(-1)([4, 2, 0]), [-10, 2, 10])
+  near(h.moves[Math.round((h.moves.length - 1) / 10)]([4, 2, 0]), [-3, 9, 1], 1e-6)
+  assert.deepEqual([numberFor(h, 13, 0.5), numberFor(h, -5, 0.5), numberFor(of({ angleDeg: 900, pitch: 7 }), 5, 0.5)], [1170, 45, 257.14])
+  assert.deepEqual([of().turns, of().value], [3, undefined], 'three where none is typed, as the engine has it')
+  const down = of({ angleDeg: 90, pitch: -4 })
+  near(down.dir, [0, 0, -1])
+  near(down.moves.at(-1)([4, 2, 0]), [-3, -5, -1])
+  near(of({ angleDeg: 90, leftHanded: true }).moves.at(-1)([4, 2, 0]), [-3, -5, 1])
+  assert.ok(of({ angleDeg: 360000 }).moves.length < 1000)
+  for (const exprs of [{ turns: 'n' }, { height: 'h' }, { pitch: 'p' }]) assert.equal(of({ exprs }), null, 'by a formula')
 })
 
 test('the regions a feature takes: all, the largest, by key and by a place inside', () => {
@@ -86,7 +144,6 @@ test('a revolve’s dot stands on the outermost place of its outline, turned rig
   near(at(10, { kind: 'element', name: 'Bore' }).turn.axis, [0, 0, 1])
   assert.equal(at(10, { kind: 'element', id: 7 }), null)
   assert.equal(at(720), null)
-  assert.equal(handleOf('revolve', { value: { axis: { kind: 'world', axis: 'x' }, pitch: 2 }, sketch }), null, 'a coil is typed')
   assert.deepEqual([numberFor(h, 412, 1), numberFor(h, 0, 1), numberFor(h, 44.6, 1)], [360, 1, 45])
 })
 

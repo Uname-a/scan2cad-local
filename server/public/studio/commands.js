@@ -17,12 +17,14 @@
 //   start      the first Pick is begun as the box opens
 //   answer     a tool that changes something and whose answer is worth reading: the box stays, showing it
 //   lead       what its answer comes to, said before the rest: from the engine's JSON, [{ head, rest }]
+//   alone      the lead is all that is shown; what more the engine answered is in the copy
 //   offers     what the feature chosen gives the other fields to choose from, read off the engine: (call, what the form holds) => { lists, marks }
 //   file       a file is chosen in the box and sent beside the scan first: { accept, field }
 //   action     no tool of the engine's alone: 'cutaway' (the view's), 'sketch' (the sketch editor, sketch-edit.js), 'cut' (a form of its own in the box, sketch-cut.js)
 //   draws      the sketch it makes begins empty and is opened in the editor
 
 import { mark } from '../i18n.js'
+import { dimensionSaid, roundsSaid } from './answersaid.js'
 import { NETWORK_LISTS, networkOffers } from './networkparts.js'
 import { refitSaid } from './refitsaid.js'
 import { session } from './session.js'
@@ -122,7 +124,7 @@ export const COMMANDS = [
   { id: 'fit-point', tab: 'reference', group: FIT, label: mark('Point'), icon: 'refPoint', tool: 'element_fit', preset: { kind: 'point' }, hide: [...ROUND_HIDE, 'side', 'radius', 'axis', 'within', 'sigma', 'knownDiameter', 'assumed', 'orient'], places: { at: 1 }, need: ['at'], labels: { at: mark('On the scan') }, first: ['at'], again: true, start: true, tip: mark('Click a place on the scan: a point is kept there.') },
   { id: 'fit-patch', tab: 'reference', group: FIT, label: mark('Curved patch'), icon: 'patch', tool: 'scan_fit_surface', hide: ['vertices'], need: ['box'], first: ['box', 'normal', 'model'], tip: mark('Measures a sloped or curved part of the scan as a surface, inside a box.') },
   { id: 'construct', tab: 'reference', group: MAKE, label: mark('Construct'), icon: 'construct', tool: 'element_construct', hide: ['kind', 'vertices'], enums: { method: Object.values(METHODS).flat() }, preset: { method: 'plane-offset' }, reshape: (s) => numbersInOrder({ ...s, required: ['method'] }), args: (a) => ({ ...a, kind: String(a.method ?? '').split('-')[0] }), oneOf: ['refs'], oneOfWhen: madeOfOthers, labels: { refs: mark('Made from'), params: mark('Numbers') }, first: ['method', 'refs', 'params', 'name'], again: true, needs: 'element', tip: mark('Makes a plane, a line, a point or a circle from others and from numbers.') },
-  { id: 'dimension', tab: 'reference', group: MAKE, label: mark('Dimension'), icon: 'dimension', tool: 'dimension_add', enums: { type: MEASURES }, labels: { refs: mark('Between') }, first: ['refs', 'type'], again: true, answer: true, needs: 'element', tip: mark('Measures between fitted elements, or the size of one.') },
+  { id: 'dimension', tab: 'reference', group: MAKE, label: mark('Dimension'), icon: 'dimension', tool: 'dimension_add', enums: { type: MEASURES }, labels: { refs: mark('Between') }, first: ['refs', 'type'], again: true, answer: true, lead: dimensionSaid, alone: true, needs: 'element', tip: mark('Measures between fitted elements, or the size of one.') },
 
   // ---- Sketch
   { id: 'sketch-from-cut', tab: 'sketch', group: NEW, also: ['main'], mainGroup: mark('Sketch'), label: mark('Sketch from the scan’s cut'), icon: 'sketchFromCut', action: 'cut', tip: mark('Cuts the scan at a plane and makes a sketch of the outline.') },
@@ -173,7 +175,7 @@ export const COMMANDS = [
   { id: 'volume-error', tab: 'inspect', group: AGAINST, label: mark('Volume error'), icon: 'volume', tool: 'reverse_body_volume_compare', first: ['tolerance', 'regions'], tip: mark('How much material the part has too much or too little, and where.') },
   { id: 'review', tab: 'inspect', group: AGAINST, label: mark('Review'), icon: 'review', tool: 'reverse_body_review', first: ['tolerance', 'places', 'picture'], tip: mark('The fit and the volume read together: the worst places, with a picture.') },
   { id: 'rounds-read', tab: 'inspect', group: AGAINST, label: mark('Read the rounds'), icon: 'readRounds', tool: 'reverse_body_fillet_read', first: ['body', 'edges', 'shape'], needs: 'edge', tip: mark('Reads off the scan how large the round along an edge is.') },
-  { id: 'rounds-try', tab: 'inspect', group: AGAINST, label: mark('Try a round’s sizes'), icon: 'tryRound', tool: 'reverse_body_fillet_try', labels: { radii: mark('Sizes, mm') }, tip: mark('Tries a round or a chamfer at several sizes and keeps none of them.') },
+  { id: 'rounds-try', tab: 'inspect', group: AGAINST, label: mark('Try a round’s sizes'), icon: 'tryRound', tool: 'reverse_body_fillet_try', lists: { feature: 'rounds' }, labels: { feature: mark('Round or chamfer'), radii: mark('Sizes, mm') }, lead: roundsSaid, alone: true, tip: mark('Tries a round or a chamfer at several sizes and keeps none of them.') },
   { id: 'refit', tab: 'inspect', group: AGAINST, label: mark('Fit a feature again'), icon: 'refit', tool: 'reverse_feature_refit', hide: ['detail'], args: refitArgs, labels: { fields: mark('Only these numbers') }, answer: true, lead: refitSaid, tip: mark('Reads a number off the scan again: a round’s radius, a chamfer’s size, a draft’s angle, how far an extrusion goes.') },
   { id: 'body-check', tab: 'inspect', group: BODY, also: ['main'], mainGroup: mark('Check'), label: mark('Check the body'), icon: 'bodyCheck', tool: 'reverse_body_check', first: ['body', 'tolerance'], needs: 'body', tip: mark('Checks the body for faults that would stop the next step or the export.') },
   { id: 'body-section', tab: 'inspect', group: BODY, label: mark('Cut at a plane'), icon: 'bodySection', tool: 'reverse_body_section', preset: { plane: 'XY' }, first: ['plane', 'offsets'], tip: mark('The body’s outline at a plane, with its exact sizes.') },

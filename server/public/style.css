@@ -418,6 +418,12 @@ body[data-level="simple"] .jobs-tools input { flex: 1.3 1 0; min-width: 0; }
 .progress { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
 /* A change to a finished part: in the gap over the 3D view, which stays where it is (app/holdhead.js). */
 #d-progress.over { height: 3px; transform: translateY(-4.5px); }
+body:not(.bench) #d-progress.over { transform: translateY(-7.5px); }
+/* What stood over the view before the run, left there greyed; and, on a first build, the line that comes there at its end. */
+.d-held { opacity: .45; }
+.d-making button { visibility: hidden; }
+/* A little lower than they are when they can be pressed: the room goes to the gap under them, which the bar has narrowed. */
+.banner:is(.d-held, .d-making) { padding-block: 4px; margin-bottom: 8px; }
 .progress div { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
 /* Engineer: the part's results on one line under its name (app/detail.js renderFigures); all of them under Checks. */
 .statline { display: flex; flex-wrap: wrap; gap: 2px var(--s4); font-size: var(--fs-s); color: var(--dim); }
@@ -522,6 +528,10 @@ body.live-on:not(.faces-on) .vtools [data-tool]:not([data-tool="faces"], [data-t
 .run-steps .run-time::before { display: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .run-steps li.now::before { animation: none; } }
+/* Stacked, with the 3D view on screen: in the view's corner under its cube, so the view is not pushed down (app/bench.js seatSteps). */
+.viewer-wrap > .run-steps { grid-area: view; z-index: 2; align-self: end; justify-self: end; box-sizing: border-box; width: 250px; max-width: calc(100% - 2 * var(--s3)); max-height: calc(var(--view-h, 280px) - 150px); overflow: auto; margin: var(--s3); padding: var(--s2) var(--s3) 0; gap: 3px; font-size: var(--fs-s); border-radius: var(--radius-s); box-shadow: 0 4px 16px rgb(0 0 0 / .14); }
+.viewer-wrap > .run-steps li::before { width: 13px; height: 13px; }
+.viewer-wrap > .run-steps .run-time { position: sticky; bottom: 0; padding-bottom: 6px; background: var(--panel); }
 
 /* ---- The 3D view and its tools ---- */
 /* The tools over the view, the open one's controls, the view with how it is shown laid over its top edge, and what is
@@ -905,6 +915,8 @@ body[data-level="simple"] :is(#t-ask-setup, #t-ask-studio) { grid-column: 1 / -1
   body[data-level="engineer"] .vtools button[data-icon] { padding: 5px 8px; }
   body[data-level="engineer"] .vtools button[data-icon] > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
+/* Engineer at 900 px: without the groups' names all of them stay on one row, so the view keeps its place as the part's tools come. */
+@container vtools (max-width: 620px) { .vg-h { display: none; } }
 body.live-on #v-studio { display: none; }
 .menu-list > button[data-icon] { align-items: center; }
 .menu-list > button > .ico { color: var(--dim); }
@@ -1240,7 +1252,7 @@ body:not(.bench) .vpanel { padding-right: 44px; }
   :root { --bg: #fff; --panel: #fff; --ink: #000; --dim: #444; --line: #bbb; --soft: #fff; color-scheme: light; }
   html, body { height: auto; background: #fff; color: #000; }
   .top, .side, .side-shade, #stale-token, #setup, #empty, dialog, .toast, .d-actions, #d-progress, #d-steps, #d-viewer-wrap, .dtabs,
-  #detail .banner.turn, #d-resume, #d-units, #d-route, [data-dpane="ask"], [data-dpane="features"], [data-dpane="activity"], .grip,
+  #detail .banner.turn, .d-held, .d-making, #d-resume, #d-units, #d-route, [data-dpane="ask"], [data-dpane="features"], [data-dpane="activity"], .grip,
   button, a.btn, #a-note, #a-show, #d-summary-empty { display: none !important; }
   .app { display: block; height: auto; }
   .pane { overflow: visible; padding: 0; }
@@ -1252,6 +1264,13 @@ body:not(.bench) .vpanel { padding-right: 44px; }
   .statline, #d-off button { display: none !important; }
   #detail [data-dpane="report"]:not(:has(#d-report:empty)) { break-before: page; }
   .stat, .banner, .card, .images a { break-inside: avoid; }
+  /* The report on paper (W87): no pane's scroll bar beside it, a heading with what it heads, no table left with one row over a page's end. */
+  #detail .dpane, .report { overflow: visible !important; scrollbar-gutter: auto; }
+  .report :is(h2, h3, h4) { break-after: avoid; }
+  .report :is(tr, li) { break-inside: avoid; }
+  .report tbody tr:nth-child(-n + 2):not(:last-child), .report tr:nth-last-child(2) { break-after: avoid; }
+  #d-name { white-space: normal; overflow: visible; }
+  #d-name, .report code { overflow-wrap: anywhere; } .report { overflow-wrap: break-word; }
   .stats.even { grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); }
   a { color: inherit; text-decoration: none; }
 }
@@ -1453,6 +1472,20 @@ body[data-level="engineer"] .clean-step-words { cursor: pointer; }
 /* The AI model's help (CLEANUP.md phase 4): its actions, what it proposes, a picture to answer by. */
 .clean-ai, .clean-ai-acts, .clean-ai-out { display: grid; gap: 6px; }
 .clean-ai .row { flex-wrap: wrap; }
+/* What the one click was not sure of (CLEANUP.md K81): a question in Simple, each on its line in Engineer. */
+.clean-findings { flex: none; display: grid; gap: 6px; border: 1px solid var(--warn); border-radius: var(--radius-s); background: var(--warn-soft); padding: var(--s2); }
+.clean-findings h3 { margin: 0; }
+.clean-findings-list:empty { display: none; }
+.clean-findings-list li { flex-wrap: nowrap; align-items: flex-start; }
+.clean-findings-list li > div { flex: 1; min-width: 0; display: grid; gap: 6px; }
+.clean-findings-list li.settled .find-say { color: var(--dim); }
+.find-n { flex: none; min-width: 1.4em; text-align: center; font-variant-numeric: tabular-nums; }
+.find-say { font-size: inherit; overflow-wrap: anywhere; }
+button.find-say { display: block; width: 100%; padding: 0; border: 0; background: none; text-align: left; font-weight: 400; white-space: normal; color: var(--link); }
+.find-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+@media screen and (min-width: 861px) and (min-height: 520px) {
+  body.cleaning .clean-findings { max-height: 38%; overflow: auto; }
+}
 /* Tidy it up and its preset (CLEANUP.md K38): one line, the button kept whole; the preset's name and choice side by side. */
 .clean-preset { flex-wrap: wrap; align-items: center; gap: 6px; }
 .clean-preset > button { white-space: nowrap; }

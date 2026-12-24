@@ -6,6 +6,14 @@
 // next (selectkept.js): about 40 bytes a point.
 
 import { Grid } from './grid.js'
+import { Nearby } from './nearby.js'
+
+/**
+ * Searched point by point while that is so many tests a point of the cloud, at most: past it (a distance many times the
+ * spacing, so a cell holds thousands) the points taken from are put in a tree and asked of that. Shrunk by 50 mm, a
+ * million points were tested each against hundreds of thousands (AUDIT-2026-11-30 C1).
+ */
+const TESTS = 64
 
 export class Reach {
   /** positions: x y z a point; r: the distance (mm), and the cells' width, so what is within it lies in the cells beside. */
@@ -82,6 +90,7 @@ export class Reach {
     }
     let changed = false
     const search = new Uint32Array(27)
+    const tree = this.#tree(has, is)
     for (let c = 0; c < cells; c++) {
       const s = start[c]
       const e = start[c + 1]
@@ -97,7 +106,8 @@ export class Reach {
         const x = sorted[3 * t]
         const y = sorted[3 * t + 1]
         const z = sorted[3 * t + 2]
-        for (let k = 0; k < m && !hit; k++) {
+        if (tree && !hit) hit = tree.any(x, y, z, this.r)
+        else for (let k = 0; k < m && !hit; k++) {
           for (let u = start[search[k]], f = start[search[k] + 1]; u < f; u++) {
             if (is[u] && (sorted[3 * u] - x) ** 2 + (sorted[3 * u + 1] - y) ** 2 + (sorted[3 * u + 2] - z) ** 2 <= r2) {
               hit = true
@@ -110,5 +120,37 @@ export class Reach {
       }
     }
     return changed
+  }
+
+  /** The points `want` (is, how many a cell: has) that lie beside others, in a tree, where testing each against each would take too long; else null. */
+  #tree(has, is) {
+    const { cells, start, beside, besideAt, sorted } = this
+    let tests = 0
+    const asked = new Uint8Array(cells)
+    for (let c = 0; c < cells; c++) {
+      const others = start[c + 1] - start[c] - has[c]
+      if (!others) continue
+      let near = has[c]
+      if (has[c]) asked[c] = 1
+      for (let b = besideAt[c]; b < besideAt[c + 1]; b++) if (has[beside[b]]) {
+        near += has[beside[b]]
+        asked[beside[b]] = 1
+      }
+      tests += others * near
+    }
+    if (tests <= Math.max(1e7, TESTS * this.n)) return null
+    let n = 0
+    for (let c = 0; c < cells; c++) if (asked[c]) n += has[c]
+    const points = new Float32Array(3 * n)
+    let o = 0
+    for (let c = 0; c < cells; c++) {
+      if (!asked[c]) continue
+      for (let t = start[c]; t < start[c + 1]; t++) if (is[t]) {
+        points[o++] = sorted[3 * t]
+        points[o++] = sorted[3 * t + 1]
+        points[o++] = sorted[3 * t + 2]
+      }
+    }
+    return new Nearby(points)
   }
 }

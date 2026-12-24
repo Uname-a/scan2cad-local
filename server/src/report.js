@@ -62,7 +62,8 @@ export function renderReport(r, { brand = null, lang = 'en', sizes = 'mm' } = {}
   if (brand?.company) L.push(`**${brand.company.replace(/\*/g, '')}**`, '')
   const iv = r.inspect?.verdict ?? null
   L.push(`# ${r.inspect ? t('{name} — scan checked against its CAD part', { name: r.name }) : t('{name} — scan to CAD report', { name: r.name })}`, '')
-  const words = (s) => (s === 'done' ? t('met') : s === 'target_reached' ? t('target reached, verdict open') : t('not done'))
+  // Built with no AI model there is no target to meet (STUDIO.md W87; the inspection PDF says the same).
+  const words = (s) => (r.status === 'not_done' && !r.agent && (r.judgedAt?.target ?? r.review?.target)?.target == null ? t('no target set') : s === 'done' ? t('met') : s === 'target_reached' ? t('target reached, verdict open') : t('not done'))
   const verdict = iv ? (iv.untold ? t('cannot be told') : iv.pass ? t('pass') : t('fail')) : r.status === 'changed' ? t('changed after the build') : words(r.status)
   L.push(`**${t('Verdict: {verdict}', { verdict })}** · ${r.inspect ? t('checked against a CAD part') : t('route: {route}', { route: r.route === 'hand' ? t('by hand, in Studio') : r.route })}${r.agent ? ` (${r.agent.model})` : ''} · ${r.finished ?? ''}`, '')
   // Checked against a CAD part (inspect.js): the verdict in words, the STEP, and how the scan sat on it.
@@ -127,7 +128,7 @@ export function renderReport(r, { brand = null, lang = 'en', sizes = 'mm' } = {}
   if (r.angles) L.push(`| ${t('Angles')} | ${r.angles.off ? `**${t('{n} off by more than ±{deg}°', { n: r.angles.off, deg: r.angles.limitDeg })}**` : t('all within ±{deg}°', { deg: r.angles.limitDeg })} — ${t('{read} of {checked} planes and axes read against the scan; {pairs} pairs parallel, square, 45° or coaxial (see "Angles")', { read: r.angles.faces.read, checked: r.angles.faces.checked, pairs: r.angles.pairs.checked })} |`)
   L.push(`| RMS / p95 | ${n(r.review?.rms)} / ${n(r.review?.p95)} mm |`)
   if (r.review?.thisSide) L.push(`| ${t('This side of the break')} | ${t('{pct} % of the scan within ±{T} mm, the {left} % of it at the break left out: the part was carried on there, past where the scan ends', { pct: n(r.review.thisSide.withinT, 1), T: n(r.tolerance?.T), left: n(r.review.thisSide.leftOutPct, 1) })} |`)
-  L.push(`| ${t('Missing / excess volume')} | ${n(r.review?.missing?.volume, 1)} / ${n(r.review?.excess?.volume, 1)} mm³ |`)
+  if (r.review?.missing || r.review?.excess) L.push(`| ${t('Missing / excess volume')} | ${n(r.review?.missing?.volume, 1)} / ${n(r.review?.excess?.volume, 1)} mm³ |`)
   if (r.stl) L.push(`| ${t('STL check')} | ${r.stl.manifold ? t('watertight') : t('NOT watertight')}, ${t('{n} triangles', { n: r.stl.triangles })}, ${n(r.stl.volume, 2)} mm³${r.stl.bodyVolume ? ` (${t('solid {mm3} mm³', { mm3: n(r.stl.bodyVolume, 2) })})` : ''} |`)
   // The files to print: the STL and the 3MF, threads loosened to print where the part has them.
   if (r.stl || r.threeMf) {

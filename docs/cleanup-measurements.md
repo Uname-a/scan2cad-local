@@ -2865,3 +2865,36 @@ thirds of it was waiting for a turn. Of the work, 59 % is the search for raised
 discs (a ring fitted at every millimetre of the surface) and 37 % the nearest
 neighbours of every point, for the normals and the holes. No single cause
 stands out, and nothing was changed. Not measured on a quiet machine.
+
+<a id="k81"></a>
+
+## K81 · Unsure places, one click each (24 December)
+
+Standard on the fused clouds of Revo projects, no mesh, each answer then given
+and taken back; the count of points came back to what it was every time.
+
+| Project | Unsure of | Take it away / the other one | Put it back |
+|---|---|---|---|
+| 87d7cd26 | a piece against the part, 9.5 % | −4,129 points | |
+| 63920be9 | a piece apart, kept, 23.8 % | −13,873 | |
+| e529f51d | which piece is the part | −71,404 (the large ring kept instead) | |
+| | a piece apart, taken, 61.1 % | | +111,765 |
+| f3759c9c | a piece apart, taken, 34.6 % | | not offered: "See the step" |
+| adf9b15e | which piece is the part | −55,923 | |
+| | against, 30.4 % | −89,933 | |
+| | against, 83.5 %, 11.1 % and 73.3 % | not offered: "Select it yourself" | |
+| cfd87994 | against, 2.5 % and 81.6 % (the stand) | not offered: "Select it yourself" | |
+
+3aed2317 and 49026064 were unsure of nothing. The first rule let the 11.1 % of
+adf9b15e be taken with the 83.5 % beside it (278,602 points): the trial looked
+only at whether the part was spared. It now looks at all else.
+
+What trying the answers adds to the check of itself, two runs of each, on a
+machine in use: nothing to be told from the noise on 87d7cd26, 49026064 and
+63920be9 (2.7 to 3.4 s, was 1.7 to 4.0); e529f51d 8.8 and 12.0 s, was 2.5 and
+3.0; adf9b15e 11.3 and 12.0 s, was 4.3 and 6.4. An answer plays the steps
+again, some 10 s on e529f51d; "Select it yourself" took 19 s on adf9b15e
+(664,295 points). In the app the question, the view and the lit piece were
+looked at on 87d7cd26, e529f51d and adf9b15e, light and dark, Simple and
+Engineer; on 87d7cd26 the answer stood after a reload and after the whole run
+again, its mesh made from it.

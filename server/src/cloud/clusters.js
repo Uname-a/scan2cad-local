@@ -8,98 +8,164 @@
 import { Grid, eigen3, spacingOf } from './grid.js'
 
 /**
+ * The points a byte a point takes (all without one), sorted by their cell — by z, then y, then x, then number — four
+ * whole numbers a point: x, y, z of its cell and its own number. A digit at a time, the lowest first, each point's
+ * record moved whole: a cloud's points lie in no order, and reading each from its own place is what takes the time.
+ */
+function byCell({ positions: P, count: n }, cell, only) {
+  const lo = [Infinity, Infinity, Infinity]
+  for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) if (P[3 * i + a] < lo[a]) lo[a] = P[3 * i + a]
+  let m = n
+  if (only) {
+    m = 0
+    for (let i = 0; i < n; i++) if (only[i]) m++
+  }
+  let at = new Uint32Array(4 * m)
+  const top = [0, 0, 0]
+  for (let i = 0, o = 0; i < n; i++) {
+    if (only && !only[i]) continue
+    for (let a = 0; a < 3; a++) {
+      at[o + a] = Math.floor((P[3 * i + a] - lo[a]) / cell)
+      if (at[o + a] > top[a]) top[a] = at[o + a]
+    }
+    at[o + 3] = i
+    o += 4
+  }
+  let to = new Uint32Array(4 * m)
+  for (let a = 0; a < 3; a++) {
+    for (let shift = 0; shift < 32 && top[a] >>> shift; shift += 16) {
+      const next = new Uint32Array(Math.min(top[a] >>> shift, 0xffff) + 2)
+      for (let o = a; o < at.length; o += 4) next[((at[o] >>> shift) & 0xffff) + 1]++
+      for (let d = 1; d < next.length; d++) next[d] += next[d - 1]
+      for (let o = 0; o < at.length; o += 4) {
+        const t = 4 * next[(at[o + a] >>> shift) & 0xffff]++
+        to[t] = at[o]
+        to[t + 1] = at[o + 1]
+        to[t + 2] = at[o + 2]
+        to[t + 3] = at[o + 3]
+      }
+      ;[at, to] = [to, at]
+    }
+  }
+  return at
+}
+
+/** The rows of cells beside a row, each pair of rows once: [dz, dy], the row itself first. */
+const ROWS = [[0, 0], [0, 1], [0, 2]]
+for (const dz of [1, 2]) for (const dy of [-2, -1, 0, 1, 2]) ROWS.push([dz, dy])
+
+/**
  * The cloud's pieces: points within gap (mm) of each other joined, through a grid of cells gap/√3 wide (so every
  * point of a cell is within gap of every other) and the cells beside each joined where any two of their points are.
  * only: a byte a point, the points to take (the others get −1). Returns { labels: Int32Array (a piece's number,
- * largest first), sizes: [count …] }.
+ * largest first, of equal ones the one with the lowest point first), sizes: [count …] }.
+ *
+ * The occupied cells are sorted, and each row of them walked beside the rows next to it: a look into a table for each
+ * of a cell's 62 neighbours was nearly all of the time on a cloud of millions of points.
  */
 export function components(cloud, gap, only = null) {
-  const n = cloud.count
   const P = cloud.positions
-  const cell = gap / Math.sqrt(3)
-  const g = new Grid(P, n, cell)
-  const slots = g.start.length
-  // Union–find over the occupied cells.
-  const parent = new Int32Array(slots).fill(-1)
-  const used = new Uint8Array(slots)
-  for (let s = 0; s < slots; s++) {
-    if (g.start[s] < 0) continue
-    if (only) {
-      let any = false
-      for (let t = g.start[s], e = t + g.len[s]; t < e && !any; t++) any = only[g.order[t]] === 1
-      if (!any) continue
+  const pts = byCell(cloud, gap / Math.sqrt(3), only)
+  const m = pts.length / 4
+  // The cells: each one's first point and x. The rows of them: each one's first cell, y and z.
+  const cellAt = new Int32Array(m + 1)
+  const cellX = new Uint32Array(m)
+  const rowAt = new Int32Array(m + 1)
+  const rowY = new Uint32Array(m)
+  const rowZ = new Uint32Array(m)
+  let cells = 0
+  let rows = 0
+  for (let t = 0; t < m; t++) {
+    const x = pts[4 * t]
+    const y = pts[4 * t + 1]
+    const z = pts[4 * t + 2]
+    const row = !rows || rowY[rows - 1] !== y || rowZ[rows - 1] !== z
+    if (!row && cellX[cells - 1] === x) continue
+    if (row) {
+      rowAt[rows] = cells
+      rowY[rows] = y
+      rowZ[rows++] = z
     }
-    used[s] = 1
-    parent[s] = s
+    cellAt[cells] = t
+    cellX[cells++] = x
   }
-  const find = (s) => {
-    while (parent[s] !== s) {
-      parent[s] = parent[parent[s]]
-      s = parent[s]
+  cellAt[cells] = m
+  rowAt[rows] = cells
+  // Union–find over the cells.
+  const parent = new Int32Array(cells)
+  for (let c = 0; c < cells; c++) parent[c] = c
+  const find = (c) => {
+    while (parent[c] !== c) {
+      parent[c] = parent[parent[c]]
+      c = parent[c]
     }
-    return s
+    return c
   }
   const gap2 = gap * gap
-  const slotAt = (x, y, z) => {
-    // The grid's own lookup, by a point's cell coordinates.
-    let s = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) & g.mask
-    for (;;) {
-      if (g.start[s] < 0) return -1
-      if (g.kx[s] === x && g.ky[s] === y && g.kz[s] === z) return s
-      s = (s + 1) & g.mask
+  /** Whether any point of cell c is within gap of any of cell o. */
+  const near = (c, o) => {
+    for (let t = cellAt[c]; t < cellAt[c + 1]; t++) {
+      const i = 3 * pts[4 * t + 3]
+      for (let u = cellAt[o]; u < cellAt[o + 1]; u++) {
+        const j = 3 * pts[4 * u + 3]
+        const dx = P[i] - P[j]
+        const dy = P[i + 1] - P[j + 1]
+        const dz = P[i + 2] - P[j + 2]
+        if (dx * dx + dy * dy + dz * dz <= gap2) return true
+      }
     }
+    return false
   }
-  for (let s = 0; s < slots; s++) {
-    if (!used[s]) continue
-    const x = g.kx[s]
-    const y = g.ky[s]
-    const z = g.kz[s]
-    for (let dz = -2; dz <= 2; dz++) {
-      for (let dy = -2; dy <= 2; dy++) {
-        for (let dx = -2; dx <= 2; dx++) {
-          // Each pair once; cells two apart can still hold points within gap of each other.
-          if (dz < 0 || (dz === 0 && (dy < 0 || (dy === 0 && dx <= 0)))) continue
-          const o = slotAt(x + dx, y + dy, z + dz)
-          if (o < 0 || !used[o]) continue
-          const a = find(s)
-          const b = find(o)
-          if (a === b) continue
-          // Joined where any point of one is within gap of any of the other.
-          let near = false
-          for (let t = g.start[s], e = t + g.len[s]; t < e && !near; t++) {
-            const i = g.order[t]
-            if (only && !only[i]) continue
-            for (let u = g.start[o], f = u + g.len[o]; u < f; u++) {
-              const j = g.order[u]
-              if (only && !only[j]) continue
-              if ((P[3 * i] - P[3 * j]) ** 2 + (P[3 * i + 1] - P[3 * j + 1]) ** 2 + (P[3 * i + 2] - P[3 * j + 2]) ** 2 <= gap2) {
-                near = true
-                break
-              }
-            }
+  // The cells that touch first; then those two apart, which can still hold points within gap of each other, but
+  // are mostly of one piece by then.
+  for (const far of [false, true]) {
+    for (const [dz, dy] of ROWS) {
+      const apart = dz === 2 || Math.abs(dy) === 2
+      if (apart && !far) continue
+      // The row beside goes forward as the row does.
+      let q = 0
+      for (let r = 0; r < rows; r++) {
+        const y = rowY[r] + dy
+        const z = rowZ[r] + dz
+        while (q < rows && (rowZ[q] < z || (rowZ[q] === z && rowY[q] < y))) q++
+        if (q === rows) break
+        if (rowZ[q] !== z || rowY[q] !== y) continue
+        const reach = far ? 2 : 1
+        const end = rowAt[q + 1]
+        let first = rowAt[q]
+        for (let c = rowAt[r]; c < rowAt[r + 1]; c++) {
+          const x = cellX[c]
+          while (first < end && cellX[first] < x - reach) first++
+          for (let o = q === r ? c + 1 : first; o < end && cellX[o] <= x + reach; o++) {
+            // Those that touch were tried the first time round.
+            if (far && !apart && Math.abs(cellX[o] - x) < 2) continue
+            const a = find(c)
+            const b = find(o)
+            if (a !== b && near(c, o)) parent[a] = b
           }
-          if (near) parent[a] = b
         }
       }
     }
   }
-  // Each point's piece, then the pieces numbered by size, largest first.
-  const root = new Int32Array(n).fill(-1)
-  for (let s = 0; s < slots; s++) {
-    if (!used[s]) continue
-    const r = find(s)
-    for (let t = g.start[s], e = t + g.len[s]; t < e; t++) {
-      const i = g.order[t]
-      if (!only || only[i]) root[i] = r
-    }
+  // Each piece's size and lowest point; then the pieces numbered by size, largest first.
+  const size = new Int32Array(cells)
+  const low = new Int32Array(cells).fill(cloud.count)
+  for (let c = 0; c < cells; c++) {
+    const r = find(c)
+    size[r] += cellAt[c + 1] - cellAt[c]
+    low[r] = Math.min(low[r], pts[4 * cellAt[c] + 3])
   }
-  const count = new Map()
-  for (let i = 0; i < n; i++) if (root[i] >= 0) count.set(root[i], (count.get(root[i]) ?? 0) + 1)
-  const ranked = [...count.entries()].sort((a, b) => b[1] - a[1])
-  const number = new Map(ranked.map(([r], k) => [r, k]))
-  const labels = new Int32Array(n).fill(-1)
-  for (let i = 0; i < n; i++) if (root[i] >= 0) labels[i] = number.get(root[i])
-  return { labels, sizes: ranked.map(([, c]) => c) }
+  const roots = []
+  for (let c = 0; c < cells; c++) if (parent[c] === c) roots.push(c)
+  roots.sort((a, b) => size[b] - size[a] || low[a] - low[b])
+  const number = new Int32Array(cells)
+  roots.forEach((r, k) => (number[r] = k))
+  const labels = new Int32Array(cloud.count).fill(-1)
+  for (let c = 0; c < cells; c++) {
+    const k = number[find(c)]
+    for (let t = cellAt[c]; t < cellAt[c + 1]; t++) labels[pts[4 * t + 3]] = k
+  }
+  return { labels, sizes: roots.map((r) => size[r]) }
 }
 
 /** The pieces' boxes and middles: [{ count, min, max, centre }], in the order of sizes. */

@@ -828,9 +828,14 @@ suits a card, but Node has no WebGPU of its own. The largest piece here.
   the sheet and three close-ups in 0.55 s for 1.34, the same pictures to the
   last bit.
 
-  What does take time in that look is finding the pieces (`components` in
-  `cloud/clusters.js`): some 12 s of processor time on the 2.9 million points
-  of b33f7c38, most of them there. No item yet.
+  What took time in that look was finding the pieces (`components` in
+  `cloud/clusters.js`), which ten other places in a cleanup use too: a look
+  into a table for each of a cell's 62 neighbours. The cells are now sorted
+  and walked row beside row, on the processor. **run** (processor time, the
+  machine being shared): 7.9 s became 0.7 on the 2.9 million points of
+  b33f7c38 and 5.6 became 0.6 on 59c08636; the pieces found and told what
+  they are, 10.0 s to 2.1 and 9.0 to 2.0. The same labels on eight scans, six
+  of them at four settings of the gap.
 
 ## Phase 4 · The window's own views
 

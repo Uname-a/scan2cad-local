@@ -71,6 +71,7 @@ import { calibrateApart } from './cloudwork.js'
 import { lookApart, lookMarkViewApart, markViewApart, stepFacesApart } from './scanwork.js'
 import { LOOK_SHAPE, keptLook, lookScans, lookTools, lookUnits, lookView } from './look.js'
 import { toRunMatrix } from './scanframe.js'
+import { scanIsMesh } from './scanmesh.js'
 import { partFaces } from './stepfaces.js'
 import { MM_PER, UNITS, chooseUnits } from './units.js'
 import { SAMPLE, writeSample } from './sample.js'
@@ -1998,6 +1999,21 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       const body = Buffer.from(out.buffer)
       res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'Cache-Control': 'no-store' })
       return res.end(body)
+    }
+    // The prepared scan's triangles, for the sketch editor (scanmesh.js): float32 x, y, z, three corners a triangle, from
+    // the engine the part is open in; 204 where the scan came as points, which the editor shows by scan-points.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/scan-mesh$/)
+    if (mm && m === 'GET') {
+      const j = jobs.get(mm[1])
+      if (!j) return send(res, 404, { error: 'No such job' })
+      if (!scanIsMesh(jobs.dirOf(j.id), j)) return void res.writeHead(204, { 'Cache-Control': 'no-store' }).end()
+      try {
+        const body = fs.readFileSync(await (live.state()?.job === j.id ? live : studio).scanMesh(j.id))
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'Cache-Control': 'no-store' })
+        return res.end(body)
+      } catch (err) {
+        return send(res, err.code === 'ended' ? 409 : 400, { error: err.message, code: err.code ?? null })
+      }
     }
     // The faces of the part's STEP file, for the 3D view (stepfaces.js): in the run's axes, as the scan's points are.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/faces$/)

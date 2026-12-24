@@ -125,8 +125,10 @@ export const DEFAULTS = {
   setup: { done: false, choice: null, at: null },
   /** The app's language: auto (this computer's, else English) or one of public/i18n.js LANGUAGES.
    *  The 3D view's mouse and keys as a CAD program has them (public/navstyles.js MOUSE_STYLES): Fusion unless chosen.
-   *  The level of detail the window shows: simple (the default: the part, its files, asking for a change) or engineer (every tool). */
-  ui: { language: 'auto', mouseStyle: DEFAULT_STYLE, level: 'simple', onClose: 'ask' },
+   *  The level of detail the window shows: simple (the default: the part, its files, asking for a change) or engineer (every tool).
+   *  The sketch editor (public/sketchscan.js): what it shows under the sketch, the scan's cut or the scan itself; of the
+   *  scan, what lies within so many millimetres of the sheet (0: all of it), and how strongly, in percent. */
+  ui: { language: 'auto', mouseStyle: DEFAULT_STYLE, level: 'simple', onClose: 'ask', sketchShow: 'cut', sketchWithin: 0, sketchStrength: 60 },
   /** What the AI model reads (AUDIT F9): hideNames, the part's and its files' names kept out of what is sent — the part
    *  called "part", its scans "part.stl" and the like (agent.js nameHider). A job can say otherwise. */
   privacy: { hideNames: false },
@@ -181,6 +183,8 @@ const RANGES = {
   // Millions of tokens a run may read and write together, whatever they cost; 0 for none (agent.js).
   'llm.maxRunMTokens': [0, 1000],
   'presets[].tolerance': [0.001, 100],
+  'ui.sketchWithin': [0, 10_000],
+  'ui.sketchStrength': [5, 100],
 }
 /** The settings that are one of a few words. */
 const CHOICES = {
@@ -190,6 +194,7 @@ const CHOICES = {
   'fallback.provider': Object.keys(PROVIDERS).filter((p) => p !== 'local'),
   // Closing the desktop app's window while the inbox is on (PLAN UX-8): ask, keep running in the tray, or quit.
   'ui.onClose': ['ask', 'tray', 'quit'],
+  'ui.sketchShow': ['cut', 'scan'],
   'pipeline.purpose': ['cad', 'print', 'inspect', 'sheet', 'clean'],
   'pipeline.stepSchema': ['AP214', 'AP242'],
   'engine.graphics': ['auto', 'card', 'software'],

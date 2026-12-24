@@ -635,6 +635,8 @@ export function sheetOf(f, answer = null) {
     name: f.name,
     pieces: (f.sketch?.entities ?? []).map((e) => ({ ...Object.fromEntries(Object.entries(e).filter(([k]) => k !== 'points' && k !== 'scatter' && k !== 'source')), ...Object.fromEntries(['a', 'b', 'c', 'p', 'pts'].filter((k) => e[k]).map((k) => [k, r4all(e[k])])), ...(fitted[e.id] ? { fitted: fitted[e.id] } : {}) })),
     relations: (f.sketch?.constraints ?? []).map((c) => ({ ...c })),
+    // Where the sheet lies in the part: its origin, and the directions of its u and v.
+    ...(f.frame ? { frame: { origin: f.frame.origin, basisU: f.frame.basisU, basisV: f.frame.basisV } } : {}),
     regions: f.regions?.length ?? 0,
     // Where the outline does not meet, from the last step; unknown before one.
     open: Array.isArray(answer?.open) ? answer.open.length : null,

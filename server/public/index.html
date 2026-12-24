@@ -1529,12 +1529,18 @@
       <button type="button" class="small" data-sk-tool="arc" aria-pressed="false" title="Arc through three points (A)">Arc</button>
       <button type="button" class="small" data-sk-tool="spline" aria-pressed="false" title="Curve through points (U)">Curve</button>
       <button type="button" class="small" data-sk-tool="trim" aria-pressed="false" title="Trim (T)">Trim</button>
+      <button type="button" class="small" id="sk-take" data-sk-tool="take" aria-pressed="false" title="Take a point from the scan (P)" hidden>Take a point</button>
       <label class="small sk-con-box" title="A construction piece is part of no outline: an axis, a line to mirror about"><input type="checkbox" id="sk-con"> <span>Construction</span></label>
     </span>
     <button type="button" id="sk-undo" class="small ghost" title="Undo (Ctrl + Z)">Undo</button>
     <button type="button" id="sk-redo" class="small ghost" title="Redo (Ctrl + Y)">Redo</button>
     <button type="button" id="sk-fit" class="small ghost" title="The whole sketch in view (F)">Fit</button>
     <label class="row small" title="How far along the sheet’s normal the scan is cut">Cut at <input type="number" id="sk-offset" class="num" step="0.5" value="0"> mm</label>
+    <label class="row small" title="What lies under the sketch: the scan’s cut alone, or the scan itself">Show <select id="sk-show"><option value="cut">the cut</option><option value="scan">the scan</option></select></label>
+    <span id="sk-scan-how" class="sk-scan-how" hidden>
+      <label class="row small" title="Only what of the scan lies so near the sheet; empty: all of it">Within <input type="number" id="sk-within" class="num" min="0" step="1" placeholder="all"> mm</label>
+      <label class="row small" title="How strongly the scan shows; what is nearer the sheet shows stronger">Strength <input type="range" id="sk-strength" min="5" max="100" step="5"></label>
+    </span>
     <label class="row small" title="The radius of a corner rounded; empty: as the scan has it">Round R <input type="number" id="sk-round" class="num" min="0" step="0.5"> mm</label>
   </header>
   <div class="sk-body">

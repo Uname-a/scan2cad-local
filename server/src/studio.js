@@ -44,7 +44,8 @@ import { summarizeModel } from './model.js'
 import { closedSolid, ENGINE_EDIT_FILE, projectFiles, waitForBodies } from './pipeline.js'
 import { compareScore } from './profile.js'
 import { dropEmptyWork } from './provenance.js'
-import { measureLiveApart, stepFacesApart } from './scanwork.js'
+import { sessionScanMesh } from './scanmesh.js'
+import { measureLiveApart, scanMeshApart, stepFacesApart } from './scanwork.js'
 import { whole } from './spilled.js'
 
 /** A finished part's statuses a session may be opened on. */
@@ -151,7 +152,7 @@ export class Studio {
     this.stopLive = stopLive
     this.tell = tell
     this.now = now
-    this.steps = { waitForBodies, measure: measureLiveApart, readFaces: stepFacesApart, ...steps }
+    this.steps = { waitForBodies, measure: measureLiveApart, readFaces: stepFacesApart, scanMesh: scanMeshApart, ...steps }
     /** The part open: see open(). Set as long as the engine is held. */
     this.session = null
     /** The engine's work, one step after another. */
@@ -697,6 +698,16 @@ export class Studio {
       }, { quiet: true }).catch((err) => err.code !== 'ended' && this.log(`Studio: the session of ${s.name} could not be saved: ${plain(err)}`))
     }
     return made
+  }
+
+  /** The scan's triangles for the sketch editor (scanmesh.js): their file. */
+  async scanMesh(id) {
+    const s = this.#of(id)
+    s.scanMesh ??= sessionScanMesh({ dir: path.join(s.dir, STUDIO_DIR), then: (fn) => this.#then(s, 'export_stl', fn, { quiet: true }), write: (args) => this.steps.scanMesh(args, { signal: s.abort.signal }) }).catch((err) => {
+      s.scanMesh = null
+      throw this.session === s && !s.over ? err : new StudioError('ended', OVER)
+    })
+    return s.scanMesh
   }
 
   /** A file of a shape: 'stl', 'scan', 'reference' or 'faces', or null where it is not there. */

@@ -15,6 +15,8 @@
 
 import { mark, t, tn } from './i18n.js'
 import { liveFit, liveOpen } from './live.js'
+import { initSketchScan } from './sketchscan.js'
+import { onSheet, panned, sheetMatrix, turned, zoomed } from './sketchview.js'
 import { anchorAt, anchorsOf, arcThrough, boundsOf, carried, constructionStep, cutRuns, cutShare, densified, FIT_MM, dimensionStep, dist, fitToCut, joined, labelAt, measured, movedPiece, nearestAnchor, nearestPiece, pathOf, pieceReadings, readCut, relationPieces, relationsFor, roundStep, setOf } from './sketchmath.js'
 
 const $ = (s) => document.querySelector(s)
@@ -32,6 +34,7 @@ const TOOLS = {
   arc: [mark('Arc'), mark('Click where it begins, where it ends, and a point on it.')],
   spline: [mark('Curve'), mark('Click the points it runs through; Enter or a right click ends it, a click on its first point closes it.')],
   trim: [mark('Trim'), mark('Click the stretch of a piece to take away, up to where others cross it.')],
+  take: [mark('Take a point'), mark('Click the scan: a construction point is put on the sheet there, to join pieces to or measure from.')],
 }
 const RELATION_WORDS = {
   coincident: mark('Join'),
@@ -56,6 +59,8 @@ const RELATION_WORDS = {
 const PIECE_WORDS = { line: mark('Line'), arc: mark('Arc'), circle: mark('Circle'), point: mark('Point'), spline: mark('Curve') }
 
 let app = null
+/** The scan under the sheet (sketchscan.js). */
+let scan = null
 /** The sheet open: { job, sketch, name, T, ops, redo, sheet, cut, offset, picked, tool, drawing, view, … }, or null. */
 let s = null
 let seq = 0
@@ -74,6 +79,7 @@ const MAIN = {
  *   open()              ready to solve; throws with why not
  *   solve({ job, sketch, about, ops, seq, cut })   { sheet, refused?: { at, why }, cut?, superseded? } (live.js sketch)
  *   show(), hide()      the editor put up and away
+ *   scan                what is shown under the sketch, kept (sketchscan.js)
  *   keep(sketch, ops, about), editsWith(…), api   the main window's: Done keeps the steps, "Check the part" tries them
  *   done(ops), cancel(ops)   in their place, where the steps are made already: Done and Cancel wait for them, and the
  *                       editor stays, saying why, where one throws
@@ -81,6 +87,7 @@ const MAIN = {
 export function initSketcher(given) {
   app = { ...MAIN, ...given }
   const svg = $('#sk-sheet')
+  scan = initSketchScan({ svg, host: () => app, redraw: () => draw(), say, switched: scanSwitched })
   svg.addEventListener('pointerdown', down)
   svg.addEventListener('pointermove', move)
   svg.addEventListener('pointerup', up)
@@ -146,6 +153,7 @@ export async function openSketch({ job, sketch, name, T, ops = [], first = [], a
   say(t('Opening the part…'), true)
   pickTool('select')
   app.show()
+  scan.open(job)
   draw()
   try {
     await app.open()
@@ -181,6 +189,7 @@ async function solve(cut) {
   if (s !== mine || n !== seq || r.superseded) return
   s.busy = false
   s.sheet = r.sheet
+  scan.place(r.sheet.frame)
   if (r.cut) {
     s.cut = r.cut
     s.wantCut = null
@@ -245,19 +254,28 @@ function fitView() {
   s.view = { c: [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2], k: Math.min(r.width / (w * 1.15), r.height / (h * 1.15)) }
 }
 
-/** A pointer's place on the sheet, mm. */
-function toSheet(e) {
+/** Where the pointer is, px from the sheet's middle. */
+function fromMiddle(e) {
   const r = box()
-  return [s.view.c[0] + (e.clientX - r.left - r.width / 2) / s.view.k, s.view.c[1] - (e.clientY - r.top - r.height / 2) / s.view.k]
+  return [e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2]
+}
+
+/** A pointer's place on the sheet, mm; null where the sheet is turned too flat for one. */
+const toSheet = (e) => onSheet(s.view, ...fromMiddle(e))
+
+/** The scan shown under the sheet, or no more: the sheet is turned only over it. */
+function scanSwitched(on) {
+  if (!s) return
+  if (!on && s.view?.turn) fitView()
+  if (!on && s.tool === 'take') pickTool('select')
+  else hint()
 }
 
 function wheel(e) {
   if (!s?.view) return
   e.preventDefault()
-  const at = toSheet(e)
   const k = Math.min(2000, Math.max(0.05, s.view.k * Math.exp(-e.deltaY * 0.0015)))
-  const f = s.view.k / k
-  s.view = { c: [at[0] + (s.view.c[0] - at[0]) * f, at[1] + (s.view.c[1] - at[1]) * f], k }
+  s.view = zoomed(s.view, k, ...fromMiddle(e))
   draw()
 }
 
@@ -283,19 +301,19 @@ function down(e) {
   if (!s?.sheet || !s.view) return
   $('#sk-sheet').setPointerCapture(e.pointerId)
   const p = toSheet(e)
-  if (e.button === 1 || e.button === 2 || s.ended) {
-    s.drag = { pan: true, from: p, x: e.clientX, y: e.clientY }
+  if (e.button === 1 || e.button === 2 || s.ended || !p) {
+    s.drag = { pan: true, look: scan.on(), x: e.clientX, y: e.clientY, last: [e.clientX, e.clientY] }
     return
   }
   if (s.tool !== 'select') return
   const hit = under(p)
-  s.drag = { hit, from: p, x: e.clientX, y: e.clientY, pan: !hit, moved: false, shift: e.shiftKey }
+  s.drag = { hit, from: p, x: e.clientX, y: e.clientY, last: [e.clientX, e.clientY], pan: !hit, moved: false, shift: e.shiftKey }
 }
 
 function move(e) {
   if (!s?.view) return
   const p = toSheet(e)
-  s.at = p
+  if (p) s.at = p
   if (!s.drag) {
     if (s.drawing.length) draw()
     return
@@ -303,10 +321,19 @@ function move(e) {
   const d = s.drag
   if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < DRAG_FROM) return
   d.moved = true
-  if (d.pan) {
-    s.view.c = [s.view.c[0] + d.from[0] - p[0], s.view.c[1] + d.from[1] - p[1]]
-  } else drag(d, p, e)
+  if (d.pan) moveView(d, e)
+  else if (p) drag(d, p, e)
   draw()
+}
+
+/** The view moved by a drag; over the scan it is turned or zoomed too, by the mouse style chosen. */
+function moveView(d, e) {
+  const [dx, dy] = [e.clientX - d.last[0], e.clientY - d.last[1]]
+  d.last = [e.clientX, e.clientY]
+  const what = (d.look && scan.on() && scan.action(e)) || 'pan'
+  if (what === 'turn') s.view = turned(s.view, dx, dy)
+  else if (what === 'zoom') s.view = zoomed(s.view, Math.min(2000, Math.max(0.05, s.view.k * Math.exp(-dy * 0.005))))
+  else s.view = panned(s.view, dx, dy)
 }
 
 /** The pieces as a drag leaves them, roughly: the engine solves when it is let go. */
@@ -347,7 +374,7 @@ function up(e) {
   const d = s.drag
   s.drag = null
   const p = toSheet(e)
-  if (s.tool !== 'select' && !d?.pan) return place(p, e)
+  if (s.tool !== 'select' && !d?.pan) return p && place(p, e)
   if (!d) return
   if (!d.moved) {
     if (d.pan && d.hit === undefined) return
@@ -387,9 +414,17 @@ function pickTool(tool) {
   s.tool = tool
   s.drawing = []
   for (const b of document.querySelectorAll('[data-sk-tool]')) b.setAttribute('aria-pressed', String(b.dataset.skTool === tool))
-  $('#sk-hint').textContent = t(TOOLS[tool][1])
+  hint()
   $('#sk-sheet').classList.toggle('sk-drawing', tool !== 'select')
   draw()
+}
+
+/** What the tool in hand does, and over the scan how the sheet is turned. */
+function hint() {
+  const words = [t(TOOLS[s.tool][1]), ...(scan.on() ? [scan.turnWords()] : [])].join(' ')
+  $('#sk-hint').textContent = words
+  // The line is cut where it is too long.
+  $('#sk-hint').title = scan.on() ? words : ''
 }
 
 /** What is drawn, as construction where that is ticked: part of no outline, an axis or a line to mirror about. */
@@ -404,6 +439,12 @@ function place(p, e) {
   if (s.tool === 'trim') {
     const id = nearestPiece(s.sheet.pieces, p, GRAB / s.view.k)
     if (id !== null) step({ trim: [{ piece: id, at: p }] })
+    return
+  }
+  if (s.tool === 'take') {
+    const on = scan.under(s.view, fromMiddle(e))
+    if (on) step({ add: { entities: [{ kind: 'point', p: on, construction: true }], infer: false } })
+    else say(t('There is no scan there.'))
     return
   }
   const at = snapped(p, e)
@@ -452,6 +493,7 @@ function keys(e) {
   else if (k === 'enter' && s.tool === 'spline' && s.drawing.length) endCurve()
   else if ('lrcaut'.includes(k) && k.length === 1) pickTool({ l: 'line', r: 'rectangle', c: 'circle', a: 'arc', u: 'spline', t: 'trim' }[k])
   else if (k === 's' || k === 'v') pickTool('select')
+  else if (k === 'p' && scan.on()) pickTool('take')
   else if (k === 'f') (fitView(), draw())
   else return
   e.preventDefault()
@@ -473,6 +515,7 @@ function draw() {
   const svg = $('#sk-sheet')
   const r = box()
   if (!s.view || !r.width) return void (svg.innerHTML = '')
+  scan.draw(s.view, r)
   const { c, k } = s.view
   svg.setAttribute('viewBox', `${c[0] - r.width / 2 / k} ${-c[1] - r.height / 2 / k} ${r.width / k} ${r.height / k}`)
   const px = (n) => n / k
@@ -492,7 +535,9 @@ function draw() {
     return at ? [`<text x="${at[0]}" y="${-at[1] - px(5)}" font-size="${px(12)}" class="sk-dim${rel.expr ? ' sk-driven' : ''}">${esc(dimWords(rel))}</text>`] : []
   })
   const marks = relationMarks(pieces, px)
+  const turn = sheetMatrix(s.view)
   svg.innerHTML = [
+    turn ? `<g transform="${turn}"><rect class="sk-leaf" x="${c[0] - r.width / 2 / k}" y="${-c[1] - r.height / 2 / k}" width="${r.width / k}" height="${r.height / k}"/>` : '',
     `<path class="sk-grid" d="${grid}"/>`,
     `<path class="sk-axis" d="M${-px(14)} 0H${px(14)}M0 ${-px(14)}V${px(14)}"/>`,
     s.runs ? `<path class="sk-far" d="${poly(s.runs.far)}"/><path class="sk-off" d="${poly(s.runs.off)}"/><path class="sk-within" d="${poly(s.runs.within)}"/>` : '',
@@ -501,6 +546,7 @@ function draw() {
     ...marks,
     ...labels,
     drawingPath(px),
+    turn ? '</g>' : '',
   ].join('')
 }
 
@@ -757,6 +803,7 @@ async function end(fn, words) {
 
 function close() {
   s = null
+  scan.close()
   seq++
   app.hide()
   app.closed()

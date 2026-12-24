@@ -14,10 +14,11 @@ import { t } from '../i18n.js'
 import { dropSketch, initSketcher, openSketch, sketchKey } from '../sketcher.js'
 import { followed, playOp, scanCut, sheetOf, vanished } from '../sketchmath.js'
 import { ask, fail, notify } from '../ui.js'
+import { api } from './api.js'
 import { call, emit, featureFull, on, refreshShape, session } from './session.js'
 import { $, popMenu } from './shell-ui.js'
 import { plainly } from './tool-run.js'
-import { picked, setPicked, viewer } from './view.js'
+import { picked, seeThrough, setPicked, viewer } from './view.js'
 
 /** Where the scan's cut on the sketch's plane does not follow it — it lies on a face of the part — the cut is taken this far off, mm (src/live.js CUT_AT). */
 const CUT_AT = [0.3, -0.3, 1, -1]
@@ -292,6 +293,11 @@ export function initSketchEdit() {
       viewer()?.canvas.focus?.()
       emit('tool')
       if (!session.ended) then?.()
+    },
+    scan: {
+      ui: async () => (await api('/api/state')).settings?.ui,
+      keep: (ui) => api('/api/settings', { body: { ui } }),
+      through: seeThrough,
     },
   })
   document.addEventListener('keydown', keys, true)

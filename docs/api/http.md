@@ -239,6 +239,14 @@ them.
 The scan's points as the part was built on them, thinned to about 250,000:
 raw little-endian float32, `x, y, z` per point.
 
+### `GET /api/jobs/{id}/scan-mesh`
+
+The prepared scan's triangles in the part's axes, thinned to about 400,000, for
+the sketch editor (`scanmesh.js`): raw little-endian float32, `x, y, z`, three
+corners a triangle. The engine writes them, so the part must be open in it, live
+or in Studio: else `409` with `code` `ended`. `204` where the scan came as
+points: `scan-points` has them.
+
 ### `GET /api/jobs/{id}/deviation/scan` and `…/deviation/reference`
 
 The finished part against the scan, for the 3D view's colours: float32

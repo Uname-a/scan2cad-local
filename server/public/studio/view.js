@@ -83,6 +83,15 @@ function layBodies() {
   stage.setVisible({ part: shown.part && !none, scan: shown.scan || asked?.kind === 'point', elements: shown.elements || asked?.kind === 'element' })
 }
 
+/** The view seen by the sketch editor's camera, the scan in it (../sketchscan.js); null: as it was. */
+export function seeThrough(cameraFor) {
+  const was = document.body.classList.contains('sk-through')
+  document.body.classList.toggle('sk-through', Boolean(cameraFor))
+  if (cameraFor && !was) stage?.setVisible({ scan: true })
+  else if (!cameraFor && was) layBodies()
+  stage?.setThrough(cameraFor)
+}
+
 function drawElements() {
   const all = session.state?.elements ?? []
   stage?.setElements(all.filter((e) => asked?.kind === 'element' || !shown.hiddenElements.has(e.id)), new Set(now?.type === 'element' ? [now.id] : []))

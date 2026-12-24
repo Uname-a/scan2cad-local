@@ -58,13 +58,15 @@ export function createStage(el, { cubeHost = null } = {}) {
   let shows = { part: true, scan: true, elements: true }
   let hiddenFaces = new Set()
   let first = true
+  // The sketch editor's camera while its sheet is seen through (sketchscan.js), made for the canvas's place on the page.
+  let through = null
 
   // Who lays something over the view, told of every drawing of it (handle.js).
   const drawnToo = new Set()
   const draw = () => {
     sun.position.copy(camera.position)
     sizeDots()
-    renderer.render(scene, camera)
+    renderer.render(scene, through?.(canvas.getBoundingClientRect()) ?? camera)
     cube?.sync()
     for (const fn of drawnToo) fn()
   }
@@ -652,6 +654,11 @@ export function createStage(el, { cubeHost = null } = {}) {
     fit,
     view: (name) => !extent().isEmpty() && views.view(name),
     setMouseStyle: (name) => mouse.setStyle(name),
+    /** Seen by another camera meanwhile, (the canvas's rect) → camera; null: the view's own again. */
+    setThrough(cameraFor) {
+      through = cameraFor
+      draw()
+    },
     setPart,
     setScan,
     /** 'faces' | 'deviation' | 'scan' */

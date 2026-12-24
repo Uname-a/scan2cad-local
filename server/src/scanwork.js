@@ -210,6 +210,9 @@ export const markPointsApart = (args, { signal } = {}) => once('markPoints', arg
 /** A part tried live measured against the scan (livemeasure.js measureLive), off the service's thread. */
 export const measureLiveApart = (args, { signal } = {}) => once('measureLive', args, { signal })
 
+/** The prepared scan's triangles for the sketch editor (scanmesh.js writeScanMesh), off the service's thread. */
+export const scanMeshApart = (args, { signal } = {}) => once('scanMesh', args, { signal })
+
 /** A STEP file's faces read into a file (stepfaces.js writeStepFaces), off the service's thread. */
 export const stepFacesApart = (args, { signal } = {}) => once('stepFaces', args, { signal })
 
@@ -370,6 +373,9 @@ const WORK = {
     const [{ MARK_POINTS, makeMarkPoints, markView }, { readCloudPly }, fs, path] = await Promise.all([import('./marks.js'), import('./scancheck.js'), import('node:fs'), import('node:path')])
     if (!fs.existsSync(path.join(dir, MARK_POINTS))) makeMarkPoints(dir, readCloudPly)
     return markView(dir, frame)
+  },
+  async scanMesh(st, args) {
+    return (await import('./scanmesh.js')).writeScanMesh(args)
   },
   async look(st, args) {
     return (await import('./look.js')).readLook(args)

@@ -86,6 +86,12 @@ initSketcher({
     trackChanges()
     liveChanged(0)
   },
+  scan: {
+    ui: () => state.settings?.ui,
+    keep: async (ui) => {
+      state.settings = await api('/api/settings', { method: 'POST', body: JSON.stringify({ ui }) })
+    },
+  },
 })
 
 await refresh()

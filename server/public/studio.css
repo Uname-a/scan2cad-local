@@ -133,11 +133,16 @@ li:hover > .st-more, li.on > .st-more, .st-more:focus-visible, .st-more:hover { 
 /* ---- The sketch editor over the view, the rest held ---- */
 #sk-dlg.sk-in { position: absolute; inset: 0; z-index: 8; display: flex; flex-direction: column; background: var(--panel); }
 #sk-dlg.sk-in[hidden] { display: none; }
+/* The sheet turned over the scan (sketchscan.js): the editor clear over Studio's own view, what floats on that view put away. */
+body.sk-through #sk-dlg { background: transparent; }
+body.sk-through :is(.sk-head, .sk-foot, .sk-side) { background: var(--panel); }
+body.sk-through :is(#st-cube, #st-bar, #st-context, #st-toolbox, .st-low, .st-top) { visibility: hidden; }
 .sk-in :is(.sk-head, .sk-foot) { gap: 4px var(--s2); padding: 6px var(--s3); }
 .sk-in .sk-head h2 { font-size: var(--fs-m); max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sk-in .sk-head button { padding: 3px 7px; }
 .sk-in .sk-head label.row { margin: 0; gap: 4px; white-space: nowrap; }
 .sk-in .sk-head .num { width: 4.4em; padding: 2px 5px; }
+.sk-in .sk-head select { padding: 2px 5px; }
 .sk-in .sk-foot .live { flex: 1 1 40%; height: auto; min-height: 1.5em; max-height: 3em; }
 body.sketching :is(#st-tabs, #st-tools, #st-side, .st-undo, #st-search, #st-reset, #st-keep) { opacity: .4; }
 

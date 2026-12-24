@@ -24,9 +24,10 @@ import { readMakers } from './makers.js'
 import { applyEdits, brokenBy, brokenWords, planEdits, readModel } from './model.js'
 import { closedSolid, projectFiles, waitForBodies } from './pipeline.js'
 import { compareScore } from './profile.js'
-import { measureLiveApart, stepFacesApart } from './scanwork.js'
+import { measureLiveApart, scanMeshApart, stepFacesApart } from './scanwork.js'
 import { checkPlane, enginePlane, freeName, makeNewSketch, UNDER } from './newsketch.js'
 import { checkOps, followed, playOp, scanCut, sheetOf, vanished } from './sketchedit.js'
+import { sessionScanMesh } from './scanmesh.js'
 import { wholeAnswer } from './spilled.js'
 
 /** A finished part's statuses a session may be opened on. */
@@ -54,7 +55,7 @@ export class LiveTry {
     this.jobs = jobs
     this.log = log
     this.busy = busy
-    this.steps = { waitForBodies, measure: measureLiveApart, readFaces: stepFacesApart, readModel, applyEdits, ...steps }
+    this.steps = { waitForBodies, measure: measureLiveApart, readFaces: stepFacesApart, scanMesh: scanMeshApart, readModel, applyEdits, ...steps }
     /** { id, dir, T, project, tree, mark, before, abort, latest, sheet: the sketch being changed or null, sheetLatest } */
     this.session = null
     /** The engine's work, one step after another. */
@@ -331,6 +332,16 @@ export class LiveTry {
     this.#clean(s.dir)
     this.log('Live: the part is closed, nothing kept')
     return true
+  }
+
+  /** The scan's triangles for the sketch editor (scanmesh.js): their file. */
+  async scanMesh(id) {
+    const s = this.#of(id)
+    s.scanMesh ??= sessionScanMesh({ dir: path.join(s.dir, LIVE_DIR), then: (fn) => this.#then(s, () => fn(this.#calls(s))), write: (args) => this.steps.scanMesh(args, { signal: s.abort.signal }) }).catch((err) => {
+      s.scanMesh = null
+      throw this.session === s ? err : new LiveError('ended', 'The live view of this part has ended.')
+    })
+    return s.scanMesh
   }
 
   /** A file of a try: 'stl', 'scan', 'reference' or 'faces', or null where it is not there. */

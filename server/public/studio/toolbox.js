@@ -731,7 +731,7 @@ function drawResult(now, r) {
   const places = review && drawPlaces(answer, r.json)
   const rest = places ? answer.appendChild(make('div')) : answer
   // A change's warnings are said under its form.
-  drawAnswer(rest, r, { title: now.title, leave: [...(places ? ['places', 'thisSide'] : []), ...(review ? FOR_PROGRAMS : []), ...(now.def?.changes ? ['warning', 'warnings'] : [])], lead: r.ok === false ? [] : now.entry?.lead?.(r.json) })
+  drawAnswer(rest, r, { title: now.title, leave: [...(places ? ['places', 'thisSide'] : []), ...(review ? FOR_PROGRAMS : []), ...(now.def?.changes ? ['warning', 'warnings'] : [])], lead: r.ok === false ? [] : now.entry?.lead?.(r.json), alone: now.entry?.alone })
   answer.scrollIntoView({ block: 'nearest' })
 }
 

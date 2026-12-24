@@ -327,7 +327,7 @@ export async function featureSchema(kind) {
   return schemas.get(kind)
 }
 
-/** The part's things by name, for a form's choices: { sketches, bodies, features, elements, parameters, sections, dimensions }, each [{ id, name, kind? }]. */
+/** The part's things by name, for a form's choices: { sketches, bodies, features, rounds, networks, elements, parameters, sections, dimensions }, each [{ id, name, kind? }]. */
 export function lists() {
   const s = session.state
   const rows = (list) => (list ?? []).map(({ id, name, kind }) => ({ id, name, ...(kind ? { kind } : {}) }))
@@ -335,6 +335,7 @@ export function lists() {
     sketches: rows(s?.features.filter((f) => f.kind === 'sketch')),
     bodies: rows(s?.bodies),
     features: rows(s?.features),
+    rounds: rows(s?.features.filter((f) => ['fillet', 'chamfer'].includes(f.kind))),
     networks: rows(s?.features.filter((f) => f.kind === 'network')),
     elements: rows(s?.elements),
     parameters: rows(s?.parameters),

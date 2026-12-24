@@ -263,7 +263,7 @@ body.sketching :is(#st-tabs, #st-tools, #st-side, .st-undo, #st-search, #st-rese
 .rg-near button { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline: 4px; }
 .rg-near span { flex: none; }
 .st-view:has(.rg-strip:not([hidden])) .st-top { left: 306px; }
-.st-colour { flex: none; width: 13px; height: 13px; border-radius: 3px; border: 1px solid rgb(0 0 0 / .25); }
+.st-colour { flex: none; width: 13px; height: 13px; border-radius: 3px; border: 1px solid var(--line); }
 
 /* A line drawn over the view (refer.js) */
 .rf-sheet { position: absolute; inset: 0; z-index: 5; cursor: crosshair; touch-action: none; }

@@ -2562,6 +2562,7 @@
   "Shrink the selection by a few points’ width": "Shrink the selection by a few points’ width",
   "Shrink the selection by one ring of triangles": "Shrink the selection by one ring of triangles",
   "Side by side": "Side by side",
+  "Sides": "Sides",
   "Simple": "Simple",
   "Simple solid": "Simple solid",
   "Simplify": "Simplify",
@@ -2685,6 +2686,7 @@
   "Stopping…": "Stopping…",
   "Storage": "Storage",
   "Storage and clean-up…": "Storage and clean-up…",
+  "Straight": "Straight",
   "Strands off the edges (hair)": "Strands off the edges (hair)",
   "Stray vertices standing out of the surface, or sunk into it, in a narrow cone are put back among their neighbours": "Stray vertices standing out of the surface, or sunk into it, in a narrow cone are put back among their neighbours",
   "Strength": "Strength",
@@ -3482,6 +3484,7 @@
   "What it is called in the History. Left empty, it gets a name with a number.": "What it is called in the History. Left empty, it gets a name with a number.",
   "What it reads of the part goes to its provider: sizes, reports, pictures of it and file names. Each change costs money, on your account there.": "What it reads of the part goes to its provider: sizes, reports, pictures of it and file names. Each change costs money, on your account there.",
   "What lies behind too": "What lies behind too",
+  "What lies between two cuts": "What lies between two cuts",
   "What lies under the sketch: the scan’s cut alone, or the scan itself": "What lies under the sketch: the scan’s cut alone, or the scan itself",
   "What stays on this computer": "What stays on this computer",
   "What the AI model should do": "What the AI model should do",
@@ -4460,7 +4463,10 @@
     "one": "{n} arc",
     "other": "{n} arcs"
   },
-  "{n} bends, radius {radii} mm.": "{n} bends, radius {radii} mm.",
+  "{n} bend, radius {radii} mm.": {
+    "one": "{n} bend, radius {radii} mm.",
+    "other": "{n} bends, radius {radii} mm."
+  },
   "{n} body": {
     "one": "{n} body",
     "other": "{n} bodies"

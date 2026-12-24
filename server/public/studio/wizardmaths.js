@@ -89,11 +89,19 @@ export function endsOf(P, dir, caps, { top = null, reach = 1 } = {}) {
 
 /** A cut goes on by this where it opens, mm: ending on the face itself it could leave a skin as thin as the scan's noise. */
 export const OPENS_MM = 1
-/** How far past each end of its walls a cut goes, [low, high]: on where a face ends them that looks away from it, or where nothing was seen but the scan ends there too. */
-export function opensAt({ lo, hi, loOn, hiOn }, dir, bounds) {
+/** How far past each end of its walls a cut goes, [low, high]: on where a face ends them that looks away from it, or where nothing was seen but the scan ends there too, or
+ * (rims) where every face beside the walls is met over an outer edge, as round a hole across a shaft. */
+export function opensAt({ lo, hi, loOn, hiOn }, dir, bounds, rims = false) {
   const corners = Array.from({ length: 8 }, (_, k) => dot([0, 1, 2].map((i) => ((k >> i) & 1 ? bounds.max[i] : bounds.min[i])), dir))
-  const opens = (on, way, gap) => (on ? dot(on.normal, dir) * way > 0 : gap < OPENS_MM)
+  const opens = (on, way, gap) => (on ? dot(on.normal, dir) * way > 0 : rims || gap < OPENS_MM)
   return [opens(loOn, -1, lo - Math.min(...corners)), opens(hiOn, 1, Math.max(...corners) - hi)].map((yes) => (yes ? OPENS_MM : 0))
+}
+
+/** Whether walls meet all that is beside them over outer edges: a hole open at both ends, with no floor. */
+export function allRims(walls) {
+  const own = new Set(walls.map((r) => r.id))
+  const edges = walls.flatMap((r) => r.near.filter((m) => !own.has(m.id) && Math.abs(m.angleDeg) > 20))
+  return edges.length > 0 && edges.every((m) => m.angleDeg > 0)
 }
 
 const flat = (f, p) => {

@@ -10,7 +10,7 @@ import { PARTS, makeScan } from '../bench/parts.js'
 import { applyRot, rotationOf } from '../bench/shapes.js'
 import { pickMesh } from '../public/clean/meshpick.js'
 import { RegionWork } from '../public/studio/regionwork.js'
-import { angleBetween, axisFor, bridged, chainsUnder, cleanest, closedOnAxis, endsOf, joined, looksOut, opensAt, pullOf, squared, stationsOf, taperOf, turnedUnder, wallsBeside } from '../public/studio/wizardmaths.js'
+import { allRims, angleBetween, axisFor, bridged, chainsUnder, cleanest, closedOnAxis, endsOf, joined, looksOut, opensAt, pullOf, squared, stationsOf, taperOf, turnedUnder, wallsBeside } from '../public/studio/wizardmaths.js'
 
 const made = new Map()
 /** A bench part's scan cut into regions, and where the part's own axes went. */
@@ -137,6 +137,12 @@ test('a cut goes on where it opens, and stops on a floor', () => {
   assert.deepEqual(opensAt({ lo: 0.05, hi: 6, loOn: null, hiOn: { normal: up } }, up, bounds), [1, 1])
   assert.deepEqual(opensAt({ lo: 2, hi: 6, loOn: { normal: up }, hiOn: { normal: up } }, up, bounds), [0, 1])
   assert.deepEqual(opensAt({ lo: 3, hi: 6, loOn: null, hiOn: { normal: up } }, up, bounds), [0, 1])
+  // The shaft's cross hole ends in no flat face: its edges say it is open.
+  const { regions } = cut('shaft').list
+  const cross = regions.filter((r) => r.kind === 'round').sort((a, b) => a.r - b.r)[0]
+  assert.ok(Math.abs(cross.r - 2) < 0.05)
+  assert.equal(allRims([cross]), true)
+  assert.deepEqual(opensAt({ lo: 2, hi: 4, loOn: null, hiOn: null }, up, bounds, true), [1, 1])
 })
 
 test('of a cut through a shaft the outline is taken and a cross hole left out', () => {

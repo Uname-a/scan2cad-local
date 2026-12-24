@@ -9,7 +9,7 @@
 
 import { num } from '../format.js'
 import { t } from '../i18n.js'
-import { len, lenAsIs, tu, unitWord } from '../lengths.js'
+import { len, lenAsIs, tnu, tu, unitWord } from '../lengths.js'
 import { CLOSE_GAPS } from './cutmaths.js'
 import { showHandle } from './handle.js'
 import { elementOf, lineAt } from './regionpick.js'
@@ -19,7 +19,7 @@ import { make } from './shell-ui.js'
 import { dot } from './surfit.js'
 import { plainly } from './tool-run.js'
 import { endPick, pick, viewer } from './view.js'
-import { axisFor, bridged, chainsUnder, cleanest, closedOnAxis, endsOf, looksOut, pullOf, OPENS_MM, opensAt, stationsOf, taperOf, turnedUnder, wallsBeside } from './wizardmaths.js'
+import { allRims, axisFor, bridged, chainsUnder, cleanest, closedOnAxis, endsOf, looksOut, pullOf, OPENS_MM, opensAt, stationsOf, taperOf, turnedUnder, wallsBeside } from './wizardmaths.js'
 
 const FAR = 1e5
 const AXES = ['x', 'y', 'z']
@@ -80,7 +80,7 @@ async function extrudePlan(list, held) {
   if (!best) throw new Error(t('The scan has no outline where these walls stand: pick more of them.'))
   const outer = best.under.filter((x) => x.out)
   const cut = held.op ? held.op === 'cut' : !outer.length
-  const [low, high] = cut ? opensAt(ends, dir, session.state.scan.bounds) : [0, 0]
+  const [low, high] = cut ? opensAt(ends, dir, session.state.scan.bounds, allRims(chosen)) : [0, 0]
   if (draft === null && pull.draftDeg > 0.25 && outer.length && outer.length < best.under.length) throw new Error(t('These walls lean, some looking out and some in: take the outer ones first, then the inner ones to cut them out.'))
   const taper = draft ?? taperOf(pull.draftDeg, places.N, dir, !cut)
   const { at } = best
@@ -207,7 +207,7 @@ const REVOLVE = {
     const plane = (angleDeg) => ({ kind: 'radial', axis, angleDeg })
     const f0 = await frameOf(plane(0))
     const up = Math.sign(dot(f0.basisV, dir)) || 1
-    const [low, high] = cut ? opensAt(ends, dir, b) : [0, 0]
+    const [low, high] = cut ? opensAt(ends, dir, b, allRims(chosen)) : [0, 0]
     const heights = [ends.lo, ends.hi].map((h) => up * h - dot(f0.origin, f0.basisV)).sort((x, y) => x - y)
     const pad = Math.max(2 * T, 0.1)
     const seats = Array.from({ length: places.P.length / 3 }, (_, i) => [radiusAt(places.P, i, ax), up * dot([0, 1, 2].map((k) => places.P[3 * i + k]), dir) - dot(f0.origin, f0.basisV)])
@@ -288,8 +288,8 @@ const PIPE = {
     return {
       values: { outer, inner, op: cut ? 'cut' : 'add' },
       said: [
-        bends.length ? tu('{n} bends, radius {radii} mm.', { n: bends.length, radii: radii.join(', ') }) : t('A straight tube.'),
-        j.residual?.rms > 0 ? tu('Its middle strays {n} mm from that line.', { n: len(j.residual.rms, 2) }) : '',
+        bends.length ? tnu(bends.length, '{n} bend, radius {radii} mm.', '{n} bends, radius {radii} mm.', { radii: radii.join(', ') }) : t('A straight tube.'),
+        j.residual?.rms >= 0.005 ? tu('Its middle strays {n} mm from that line.', { n: len(j.residual.rms, 2) }) : '',
         ...(j.stops ?? []).map((s) => (typeof s === 'string' ? plainly(s) : plainly(s.why ?? ''))).slice(0, 2),
       ],
     }
@@ -327,18 +327,23 @@ const LOFT = {
     }
     const k = AXES.indexOf(line)
     const dir = [0, 0, 0].map((_, i) => (i === k ? 1 : 0))
-    const { lo, hi } = endsOf(places.P, dir, [])
+    const caps = regions.list.regions.filter((r) => r.kind === 'flat').map(lying)
+    const { lo, hi } = endsOf(places.P, dir, caps, { reach: Math.max(4 * held.tolerance, 0.03 * span(session.state.scan.bounds)) })
     const from = held.from ?? r3(lo)
     const to = held.to ?? r3(hi)
     const count = Math.round(held.count ?? 5)
     if (!(count >= 2 && count <= 40)) throw new Error(t('Between 2 and 40 stations.'))
-    const heights = stationsOf(from, to, count)
+    const heights = stationsOf(from, to, count, 0)
+    // At an end the scan has no outline to read: read a little inside it, and drawn at the end.
+    const inset = Math.min(0.5, 0.02 * Math.abs(to - from)) * Math.sign(to - from)
     const plane = (offset) => ({ kind: 'world', axis: line, offset })
     const T = held.tolerance
-    const first = await add({ kind: 'sketch', plane: plane(heights[0]), sketch: { fit: { chains: 'largest', closeGaps: CLOSE_GAPS, tolerance: T } } })
-    const name = session.state.features.find((f) => f.id === first)?.name
+    const fit = { closeGaps: CLOSE_GAPS, tolerance: T }
+    const first = await add({ kind: 'sketch', plane: plane(heights[0]), sketch: { fit: { chains: 'largest', ...fit, level: r3(inset) } } })
+    const like = session.state.features.find((f) => f.id === first)?.name ?? first
+    const last = await add({ kind: 'sketch', plane: plane(heights.at(-1)), sketch: { fit: { ...fit, like, level: r3(-inset) } } })
     const cut = held.op === 'cut'
-    await add({ kind: 'loft', sections: [{ sketch: first }, ...heights.slice(1).map(plane)], fit: { like: name ?? first }, op: cut ? 'cut' : adding() })
+    await add({ kind: 'loft', sections: [{ sketch: first }, ...heights.slice(1, -1).map(plane), { sketch: last }], ...(count > 2 ? { fit: { like } } : {}), ruled: held.sides === 'straight', op: cut ? 'cut' : adding() })
     return { values: { from, to, count, along: line, op: cut ? 'cut' : 'add' }, said: [t('{n} cuts across {axis}, each fitted like the first.', { n: count, axis: line.toUpperCase() })] }
   },
 }
@@ -393,6 +398,8 @@ export const wizardForm = (which) => (el, host) => {
   })
   const along = spec.along ? make('select', { id: 'wz-along' }, make('option', { value: 'auto', text: t('As the faces lie') }), ...AXES.map((a) => make('option', { value: a, text: a.toUpperCase() }))) : null
   if (along) along.onchange = () => ((now.held.along = along.value), delete now.held.from, delete now.held.to, lay())
+  const sides = spec.along ? make('select', { id: 'wz-sides', title: t('What lies between two cuts') }, make('option', { value: 'smooth', text: t('Smooth') }), make('option', { value: 'straight', text: t('Straight') })) : null
+  if (sides) sides.onchange = () => ((now.held.sides = sides.value), lay())
   const op = make('select', { id: 'wz-op' }, make('option', { value: '', text: t('As the scan says') }), make('option', { value: 'add', text: t('Add') }), make('option', { value: 'cut', text: t('Cut') }))
   op.onchange = () => {
     if (op.value) now.held.op = op.value
@@ -400,7 +407,7 @@ export const wizardForm = (which) => (el, host) => {
     lay()
   }
   T.onchange = () => lay()
-  el.append(make('div', { class: 'cut-form wz-form' }, make('div', { class: 'cut-line' }, chosen, again, halt), along ? row(t('Along'), 'wz-along', along) : null, ...rows, row(t('Material'), 'wz-op', op), row(t('Tolerance'), 'wz-T', T, make('span', { class: 'dim', text: unitWord() })), said))
+  el.append(make('div', { class: 'cut-form wz-form' }, make('div', { class: 'cut-line' }, chosen, again, halt), along ? row(t('Along'), 'wz-along', along) : null, ...rows, sides ? row(t('Sides'), 'wz-sides', sides) : null, row(t('Material'), 'wz-op', op), row(t('Tolerance'), 'wz-T', T, make('span', { class: 'dim', text: unitWord() })), said))
 
   async function choose() {
     host.say('')
@@ -422,7 +429,7 @@ export const wizardForm = (which) => (el, host) => {
       now.list = [got].flat()
       chosen.textContent = now.list.map(nameOf).join(', ')
     }
-    now.held = Object.fromEntries(Object.entries(now.held).filter(([k]) => k === 'op' || k === 'angleDeg' || k === 'count'))
+    now.held = Object.fromEntries(Object.entries(now.held).filter(([k]) => ['op', 'angleDeg', 'count', 'sides'].includes(k)))
     again.textContent = t('Pick again')
     lay()
   }

@@ -113,8 +113,9 @@ test('a part standing off its table on something unseen: the base trusted where 
   assert.equal(r.kept, L.filter((l) => l === LABEL.part).length)
 })
 
-/** Sheets, n × n squares of h mm (0.3 unless said), at [x, y, z] each, as a binary STL: the triangles of each. */
-function sheets(file, list) {
+/** Sheets, n × n squares of h mm (0.3 unless said), at [x, y, z] each, as a binary STL: the triangles of each. joined: every sheet's
+ *  rim tied to the first's corner by triangles of its own, as a finished mesh's far corners are. */
+function sheets(file, list, { joined = false } = {}) {
   const v = []
   const t = []
   const each = []
@@ -123,6 +124,7 @@ function sheets(file, list) {
     for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) v.push([x + i * h, y + j * h, z + 0.01 * Math.sin(i * 1.7 + j * 2.3)])
     const q = (i, j) => o + j * (n + 1) + i
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) t.push([q(i, j), q(i + 1, j), q(i + 1, j + 1)], [q(i, j), q(i + 1, j + 1), q(i, j + 1)])
+    if (joined && o) for (let i = 0; i < n; i++) t.push([q(i, 0), q(i + 1, 0), 0], [q(i, n), q(i + 1, n), 0], [q(0, i), q(0, i + 1), 0], [q(n, i), q(n, i + 1), 0])
     each.push(t.length - each.reduce((a, b) => a + b, 0))
   }
   const buf = Buffer.alloc(84 + t.length * 50)
@@ -161,6 +163,23 @@ test('a mesh’s loose piece is left: the run’s own steps judge it by its tria
   const r = cleanForRun({ file, workDir: path.join(tmp, 'work5'), out, mesh: true })
   assert.equal(r.used, false)
   assert.equal(r.why, 'nothing to take away')
+  assert.ok(!fs.existsSync(out))
+})
+
+test('a mesh’s flat bits apart by their points: a mat’s pieces where they are shells of their own, the part where triangles join them', () => {
+  const list = [[100, [0, 0, 10]], [12, [40, 0, 0]], [12, [40, 10, 0]], [12, [40, 20, 0]]]
+  const file = path.join(tmp, 'mat.stl')
+  const out = path.join(tmp, 's2c-cleaned-mat.stl')
+  const [main] = sheets(file, list)
+  const apart = cleanForRun({ file, workDir: path.join(tmp, 'work6'), out, mesh: true })
+  assert.equal(apart.used, true, apart.why)
+  assert.equal(apart.triangles.kept, main)
+  fs.rmSync(out)
+  sheets(file, list, { joined: true })
+  const log = []
+  const joined = cleanForRun({ file, workDir: path.join(tmp, 'work7'), out, mesh: true }, (l) => log.push(l))
+  assert.equal(joined.used, false, JSON.stringify(joined.steps))
+  assert.ok(log.some((l) => /joined to it by the mesh’s own triangles/.test(l)), log.join(' | '))
   assert.ok(!fs.existsSync(out))
 })
 

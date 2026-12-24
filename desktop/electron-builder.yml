@@ -34,6 +34,7 @@ files:
   - runstate.cjs
   - windowplace.cjs
   - folders.cjs
+  - textmenu.cjs
   - tray.cjs
   - finishcmd.cjs
   - logfile.cjs

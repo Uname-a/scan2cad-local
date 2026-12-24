@@ -26,6 +26,7 @@ const { activeJobs, closeAction, closeChoice, quitWhenIdle, PowerHold, CrashGuar
 const { trayQueueAction, queueStartedAtTime, windowCloseAction, queueSummary, sameSummary, trayWanted, loginItemSupported, loginItem, loginItemOn, TRAY_START_ARG, shouldTellTray } = require('./tray.cjs')
 const { placeWindow, besideOthers, keepPlace } = require('./windowplace.cjs')
 const { appFolders } = require('./folders.cjs')
+const { textMenu } = require('./textmenu.cjs')
 const { RotatingLog, logLimit, LOG_KEEP } = require('./logfile.cjs')
 const updates = require('./updates.cjs')
 
@@ -1210,6 +1211,12 @@ app.whenReady().then(() => {
 // Nor does any embed another page as a <webview>.
 app.on('web-contents-created', (_event, contents) => {
   contents.on('will-attach-webview', (event) => event.preventDefault())
+  // Cut, copy and paste at a right click on text: Electron brings no menu of its own (STUDIO.md W71).
+  contents.on('context-menu', (_e, params) => {
+    const items = textMenu(params, t)
+    const window = BrowserWindow.fromWebContents(contents)
+    if (items.length && window) Menu.buildFromTemplate(items).popup({ window, x: Math.round(params.x), y: Math.round(params.y) })
+  })
 })
 
 /**

@@ -6,6 +6,7 @@
 
 import { $, FINISHED, api, detail, viewer } from '../app/core.js'
 import { select } from '../app/detail.js'
+import { undoFor } from '../app/undotools.js'
 import { t } from '../i18n.js'
 import { ask } from '../ui.js'
 import { openTool, setAvail } from './bar.js'
@@ -23,6 +24,16 @@ function boxFromFields() {
 const keyOf = (job) => `${job.id}/${job.finished}/${job.units ?? ''}/${job.look ? 'look' : ''}`
 /** What the panel says, as the service takes it (jobs.setPrepare). */
 const bodyNow = (preview) => ({ box: $('#pp-box').checked ? boxFromFields() : null, smooth: $('#pp-smooth').value, fillHolesMm: $('#pp-fill').value === '' ? null : Number($('#pp-fill').value), preview })
+
+// Ctrl + Z while the tool is open (STUDIO.md W50): the box, the smoothing and the holes, one change at a time. The brush has its own.
+const now = () => ({ box: $('#pp-box').checked, sides: BOX_FIELDS.map((id) => $(`#${id}`).value), smooth: $('#pp-smooth').value, fill: $('#pp-fill').value })
+const stack = undoFor('prepare', (s) => {
+  $('#pp-box').checked = s.box
+  BOX_FIELDS.forEach((id, i) => ($(`#${id}`).value = s.sides[i]))
+  $('#pp-smooth').value = s.smooth
+  $('#pp-fill').value = s.fill
+  if (detail) showPrepare(detail.job)
+})
 
 export function showPrepare(job) {
   const busy = job.status === 'running' || job.status === 'queued'
@@ -51,6 +62,7 @@ export function showPrepare(job) {
     if (b) BOX_FIELDS.forEach((id, i) => ($(`#${id}`).value = (i < 3 ? b.min[i] : b.max[i - 3]).toFixed(1)))
     $('#pp-smooth').value = p?.smooth ?? 'none'
     $('#pp-fill').value = p?.fillHolesMm ?? ''
+    stack.reset(now())
   }
   $('#pp-box-fields').hidden = !$('#pp-box').checked
   // The box's sides are dragged by their dots while this tool is open (tools/bar.js puts them away as it closes).
@@ -73,9 +85,10 @@ const say = (job, text) => {
 }
 
 /** A side of the box dragged in the view (viewer.js onClipBox): the fields follow it, as if typed. */
-export function boxDragged(box) {
+export function boxDragged(box, { done = false } = {}) {
   if (!$('#pp-box').checked) return
   BOX_FIELDS.forEach((id, i) => ($(`#${id}`).value = (i < 3 ? box.min[i] : box.max[i - 3]).toFixed(1)))
+  if (done) stack.note(now())
 }
 
 /**
@@ -108,7 +121,10 @@ $('#pp-box').onchange = () => {
     if (b) BOX_FIELDS.forEach((id, i) => ($(`#${id}`).value = (i < 3 ? b.min[i] : b.max[i - 3]).toFixed(1)))
   }
   if (detail) showPrepare(detail.job)
+  stack.note(now())
 }
+// A number once it is typed: while it is, the field's own undo takes back the typing.
+for (const id of [...BOX_FIELDS, 'pp-smooth', 'pp-fill']) $(`#${id}`).addEventListener('change', () => stack.note(now()))
 for (const id of BOX_FIELDS) $(`#${id}`).oninput = () => viewer?.setClipBox($('#pp-box').checked ? boxFromFields() : null)
 $('#pp-apply').onclick = async () => {
   if (!detail) return

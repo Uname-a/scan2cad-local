@@ -7,8 +7,10 @@ import { $, api, detail, esc, viewer } from '../app/core.js'
 import { select } from '../app/detail.js'
 import { forgetFeature } from '../app/featurelink.js'
 import { askPointing, setAskPointing } from '../app/pointing.js'
+import { undoFor } from '../app/undotools.js'
 import { t } from '../i18n.js'
 import { fail } from '../ui.js'
+import { matchKept } from '../undostack.js'
 import { previewing } from './axes.js'
 import { closeTool, measuring, openTool, setAvail } from './bar.js'
 import { markTool, setMarkTool } from './brush.js'
@@ -48,7 +50,24 @@ export function showHintFields() {
   $('#h-text').placeholder = kind === 'feature' ? t('a Ø8 bore, through') : kind === 'ignore' ? t('what it is (optional): putty, a clamp') : t('a note (optional)')
 }
 
+// Ctrl + Z while the tool is open (STUDIO.md W50): a hint placed or removed, one at a time.
+const bare = ({ kind, text, point, radius, axis }) => ({ kind, text, point, radius, axis })
+const now = (job) => (job.hints ?? []).map(bare)
+let undoOf = null
+const stack = undoFor('hints', async (want) => {
+  const job = detail?.job
+  const j = job ? await matchKept(api, `/api/jobs/${job.id}/hints`, job.hints ?? [], want, bare) : null
+  if (!j || detail?.job?.id !== j.id) return
+  detail.job = j
+  showHints(j)
+})
+
 export function showHints(job) {
+  // Another part, or another run of it: its hints as they are, nothing to take back.
+  if (undoOf !== `${job.id}/${job.finished}`) {
+    undoOf = `${job.id}/${job.finished}`
+    stack.reset(now(job))
+  }
   const busy = job.status === 'running' || job.status === 'queued'
   const can = job.canHint && !busy && $('#d-viewer-wrap').hidden === false
   setAvail('hints', Boolean(can))
@@ -81,6 +100,7 @@ export async function placeHint(job, point) {
   $('#h-text').value = ''
   detail.job = j
   showHints(j)
+  stack.note(now(j))
 }
 
 $('#h-kind').onchange = showHintFields
@@ -119,6 +139,7 @@ $('#h-list').onclick = async (e) => {
     const j = await api(`/api/jobs/${detail.job.id}/hints/${id}`, { method: 'DELETE' })
     detail.job = j
     showHints(j)
+    stack.note(now(j))
   } catch (err) {
     fail(err)
   }

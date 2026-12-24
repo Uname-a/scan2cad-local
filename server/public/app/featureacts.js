@@ -10,6 +10,7 @@ import { liveChanged, liveOn, liveOpen } from '../live.js'
 import { popMenu } from '../popmenu.js'
 import { $, esc, level } from './core.js'
 import { anyRolledBack, asEdits, bringAllBack, canRollTo, deleteOne, rollTo, stateOf, suppressOne, undoOne } from './featurestate.js'
+import { noteEdits } from './featureundo.js'
 import { stateWord, trackChanges, tree } from './tree.js'
 
 /** What is asked for and not made yet. */
@@ -23,6 +24,7 @@ export const isDeleted = (id) => asked[id] === 'deleted'
 /** Asked for: shown in the list, and tried on the part, Live switched on for it where it was not. */
 function change(to) {
   asked = to
+  noteEdits()
   trackChanges()
   if (liveOn()) liveChanged(0)
   // Where the part cannot be opened now, the line beside the switch says why; what was asked for stays in the list.

@@ -12,6 +12,7 @@ import { ask } from '../ui.js'
 import { showFaceEdits } from '../tools/faces.js'
 import { isDeleted, setAsked, showFeatureStates, stateEdits } from './featureacts.js'
 import { forgetFeature, syncFeature } from './featurelink.js'
+import { forgetEdits, noteEdits } from './featureundo.js'
 import { showAddFeature } from './pointing.js'
 import { openSettings } from './settings.js'
 import { setAvail } from '../tools/bar.js'
@@ -183,6 +184,7 @@ function renderTree(job, data) {
   offerFeatures((tr.features.length > 0 || tr.parameters.length > 0) && !detail?.job?.result?.inspect)
   syncTabs()
   trackChanges()
+  forgetEdits()
   syncFeature()
 }
 
@@ -323,6 +325,7 @@ $('#t-discard').onclick = () => {
   sketchEdits.clear()
   newSketches.length = 0
   faceEdits.length = 0
+  noteEdits()
   trackChanges()
   liveChanged()
 }
@@ -340,6 +343,7 @@ $('#tn-list').addEventListener('click', (e) => {
   if (e.target.closest('[data-new-open]')) drawNew(n)
   else if (e.target.closest('[data-new-gone]')) {
     newSketches.splice(newSketches.indexOf(n), 1)
+    noteEdits()
     trackChanges()
     liveChanged()
   }
@@ -349,6 +353,7 @@ $('#tn-list').addEventListener('change', (e) => {
   if (!n) return
   if (e.target.matches('[data-new-op]')) n.extrude.op = e.target.value
   else if (Number(e.target.value) > 0) n.extrude.depth = Number(e.target.value)
+  noteEdits()
   trackChanges()
   liveChanged()
 })
@@ -358,6 +363,7 @@ $('#t-features').addEventListener('click', (e) => {
   const back = e.target.closest('[data-sk-back]')
   if (back) {
     sketchEdits.delete(Number(back.dataset.skBack))
+    noteEdits()
     trackChanges()
     liveChanged()
   }

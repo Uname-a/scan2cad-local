@@ -155,7 +155,7 @@ $('#mk-size').oninput = showMarkSize
 $('#mk-undo').onclick = () => viewer?.marks().undo()
 $('#mk-clear').onclick = () => viewer?.marks().clear()
 const MARK_ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
-// The brush's keys, before the view's own: on the view itself the arrows aim and Space paints; [ ] and Ctrl + Z anywhere but a field.
+// The brush's keys, before the view's own: on the view itself the arrows aim and Space paints; [ ], Ctrl + Z and Ctrl + Y anywhere but a field.
 document.addEventListener(
   'keydown',
   (e) => {
@@ -167,6 +167,7 @@ document.addEventListener(
     const ctrl = e.ctrlKey || e.metaKey
     const step = MARK_ARROWS[e.key]
     if (ctrl && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'z') layer.undo()
+    else if (ctrl && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'y') layer.redo()
     else if (!ctrl && (e.key === '[' || e.key === ']')) {
       $('#mk-size').value = String(Number($('#mk-size').value) + (e.key === ']' ? 4 : -4))
       showMarkSize()

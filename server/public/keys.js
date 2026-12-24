@@ -11,7 +11,8 @@ export const SHORTCUTS = [
   [mark('Ctrl + S'), mark("save the part: the file on its Save button")],
   [mark('Ctrl + ,'), mark('the settings')],
   [mark('Ctrl + K'), mark('search every command, setting and part')],
-  [mark('Ctrl + Z'), mark('go back to the part as it was before its last change (asked first)')],
+  [mark('Ctrl + Z'), mark('take back the last thing done in the open tool, or under Features; else go back to the part as it was before its last change (asked first)')],
+  [mark('Ctrl + Y'), mark('put back what was taken back, or go forward to the version gone back from')],
   ['/', mark('search the parts')],
   ['↑ ↓', mark('in the list of parts: the part above or below')],
   [mark('Home / End'), mark('in the list of parts: the first or the last')],
@@ -47,17 +48,18 @@ export const CLEAN_SHORTCUTS = [
 
 /**
  * What a key pressed asks for, or null: 'open', 'save', 'settings', 'search',
- * 'guide', 'palette', 'undo', 'up', 'down', 'first', 'last' or 'delete'.
+ * 'guide', 'palette', 'undo', 'redo', 'up', 'down', 'first', 'last' or 'delete'.
  * where: typing (in a field: its keys are its own, Ctrl + Z too, but for the
- * others with Ctrl and F1), list (in the list of parts), dialog (one is open:
+ * others with Ctrl and F1), text (in a field that takes back its own typing:
+ * every one typed in but a list to pick from), list (in the list of parts), dialog (one is open:
  * none of these).
  */
-export function shortcutOf({ key = '', ctrlKey = false, metaKey = false, shiftKey = false, altKey = false } = {}, { typing = false, list = false, dialog = false } = {}) {
+export function shortcutOf({ key = '', ctrlKey = false, metaKey = false, shiftKey = false, altKey = false } = {}, { typing = false, text = typing, list = false, dialog = false } = {}) {
   if (dialog) return null
   const ctrl = ctrlKey || metaKey
   // Ctrl + Alt is AltGr on many keyboards: a character.
   if (altKey) return null
-  if (ctrl) return shiftKey ? null : ({ o: 'open', s: 'save', ',': 'settings', k: 'palette', z: typing ? null : 'undo' }[key.toLowerCase()] ?? null)
+  if (ctrl) return shiftKey ? null : ({ o: 'open', s: 'save', ',': 'settings', k: 'palette', z: text ? null : 'undo', y: text ? null : 'redo' }[key.toLowerCase()] ?? null)
   if (key === 'F1') return 'guide'
   if (typing) return null
   // Shift + 7 on some keyboards.

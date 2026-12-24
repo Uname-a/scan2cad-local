@@ -15,7 +15,9 @@ import { refresh, renderHeader, renderSetup } from './app/header.js'
 import { firstShown, lastPart } from './app/lastpart.js'
 import { setLevel } from './app/level.js'
 import { openSettings } from './app/settings.js'
+import { noteEdits } from './app/featureundo.js'
 import { editsWithNew, keepNew, sketchEdits, trackChanges, treeEdits } from './app/tree.js'
+import { forwardAgain } from './app/undo.js'
 import { showPurpose } from './app/upload.js'
 import { applyMouseStyle } from './app/view.js'
 import { initCalibration } from './calibration.js'
@@ -73,7 +75,7 @@ initSettingsFile({
 const shownDetail = () => (shownJob() ? detail : null)
 initChoices({ api, state: () => state, detail: shownDetail, select: (id) => select(id), refresh: () => refresh() })
 initPrinters({ api, state: () => state, refresh: () => refresh(), detail: () => detail, openSettings: (tab) => openSettings(tab) })
-initVersions({ api, state: () => state, detail: shownDetail, select: (id) => select(id), refresh: () => refresh() })
+initVersions({ forward: () => forwardAgain(), api, state: () => state, detail: shownDetail, select: (id) => select(id), refresh: () => refresh() })
 initLive({ api, edits: treeEdits, viewer: () => viewer, show: showDeviation, changed: trackChanges })
 initSketcher({
   api,
@@ -85,6 +87,7 @@ initSketcher({
     else sketchEdits.delete(sketch)
   },
   closed: () => {
+    noteEdits()
     trackChanges()
     liveChanged(0)
   },

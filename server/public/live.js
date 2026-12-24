@@ -201,6 +201,14 @@ export function liveEnded() {
   say(null)
 }
 
+/** Another version of the part is taken up: the one held open is let go there too, or the next try would be of it. The switch stays as it is. */
+export async function liveLetGo() {
+  const id = jobId
+  if (!id) return
+  liveEnded()
+  await post(id, { action: 'stop' }).catch(() => {})
+}
+
 /** The tree shows a part (or none: another one, or one being built): its session opened where Live is on. */
 export function liveShown(id) {
   shown = id

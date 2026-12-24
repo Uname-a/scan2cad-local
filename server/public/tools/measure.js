@@ -5,17 +5,44 @@
 
 import { $, api, detail, esc, viewer } from '../app/core.js'
 import { select } from '../app/detail.js'
+import { undoFor } from '../app/undotools.js'
 import { num } from '../format.js'
 import { mark, t, tn } from '../i18n.js'
 import { POINTS, measure } from '../measure.js'
 import { fail } from '../ui.js'
+import { matchKept } from '../undostack.js'
 import { measuring } from './bar.js'
 import { placing, setPlacing } from './hints.js'
 
 export let measures = []
-export const setMeasures = (v) => (measures = v)
+/** Another part's: none, and nothing to take back. */
+export const setMeasures = (v) => {
+  measures = v
+  stack.reset({ ...now(), pts: [] })
+}
 export let pendingPts = []
-export const setPendingPts = (v) => (pendingPts = v)
+export const setPendingPts = (v) => {
+  pendingPts = v
+  noted()
+}
+
+// Ctrl + Z while the tool is open (STUDIO.md W50): the last point, measurement or caliper reading, one at a time.
+const bare = ({ what, a, b, true: reading }) => ({ a, b, true: reading, what })
+const now = () => ({ measures: [...measures], pts: [...pendingPts], calipers: (detail?.job?.calipers ?? []).map(bare) })
+const stack = undoFor('measure', async (s) => {
+  measures = [...s.measures]
+  pendingPts = [...s.pts]
+  caliperOf = null
+  $('#m-cal').hidden = true
+  showMeasures()
+  const job = detail?.job
+  const j = job ? await matchKept(api, `/api/jobs/${job.id}/calipers`, job.calipers ?? [], s.calipers, bare) : null
+  if (!j || detail?.job?.id !== j.id) return
+  detail.job = j
+  showCalipers(j)
+})
+// A measurement made is one step, its points with it.
+const noted = () => stack.note(now(), pendingPts.length ? undefined : (s) => s.pts.length > 0)
 const MEASURE_WORDS = { distance: mark('Distance'), angle: mark('Angle'), circle: mark('Circle') }
 
 export function showMeasures(note) {
@@ -37,10 +64,14 @@ export function showMeasures(note) {
 export function addMeasurePoint(point) {
   const kind = $('#m-kind').value
   pendingPts.push(point)
-  if (pendingPts.length < POINTS[kind]) return showMeasures()
+  if (pendingPts.length < POINTS[kind]) {
+    noted()
+    return showMeasures()
+  }
   const m = measure(kind, pendingPts)
   pendingPts = []
   if (m) measures.push(m)
+  noted()
   showMeasures(m ? undefined : t('Those points lie in a line (or two are the same): pick three apart.'))
   if (m) offerCaliper(m)
 }
@@ -119,6 +150,7 @@ $('#m-cal-go').onclick = async () => {
     caliperOf = null
     $('#m-cal').hidden = true
     showCalipers(j)
+    noted()
     $('#m-note').textContent = j.look ? t('Kept: the run scales the scan to it. Add another length for a better average.') : t('Kept: the next build scales the scan to it. Add another length for a better average, or build again now.')
   } catch (err) {
     $('#m-note').textContent = err.message
@@ -131,6 +163,7 @@ $('#m-cal-list').onclick = async (e) => {
     const j = await api(`/api/jobs/${detail.job.id}/calipers/${id}`, { method: 'DELETE' })
     detail.job = j
     showCalipers(j)
+    noted()
   } catch (err) {
     fail(err)
   }
@@ -141,18 +174,19 @@ $('#m-cal-run').onclick = () =>
     .catch(fail)
 
 $('#m-kind').onchange = () => {
-  pendingPts = []
+  setPendingPts([])
   if (placing) setPlacing(false)
   showMeasures()
 }
 $('#m-clear').onclick = () => {
   measures = []
-  pendingPts = []
+  setPendingPts([])
   showMeasures()
 }
 $('#m-list').onclick = (e) => {
   const i = e.target.closest('button[data-measure]')?.dataset.measure
   if (i === undefined) return
   measures.splice(Number(i), 1)
+  noted()
   showMeasures()
 }

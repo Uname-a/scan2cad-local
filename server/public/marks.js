@@ -99,6 +99,7 @@ export class Marks {
     this.flags = start ? Uint8Array.from(start) : new Uint8Array(n)
     this.count = countOf(this.flags)
     this.strokes = []
+    this.undone = []
     this.open = null
     this.forgotten = false
   }
@@ -123,6 +124,7 @@ export class Marks {
     this.open = null
     if (!s?.length) return false
     this.strokes.push(Uint32Array.from(s))
+    this.undone = []
     if (this.strokes.length > MAX_UNDO) {
       this.strokes.shift()
       this.forgotten = true
@@ -142,12 +144,23 @@ export class Marks {
   /** The last stroke undone; whether there was one. */
   undo() {
     this.commit()
-    const s = this.strokes.pop()
+    return this.#turn(this.strokes, this.undone)
+  }
+
+  /** The last stroke undone made again; whether there was one. */
+  redo() {
+    this.commit()
+    return this.#turn(this.undone, this.strokes)
+  }
+
+  #turn(from, to) {
+    const s = from.pop()
     if (!s) return false
     for (const i of s) {
       this.flags[i] ^= 1
       this.count += this.flags[i] ? 1 : -1
     }
+    to.push(s)
     return true
   }
 

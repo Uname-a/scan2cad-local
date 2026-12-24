@@ -10,7 +10,7 @@ import { openGuide, openKeys } from './guide.js'
 import { LIST_PAGE, chosen, listShown, renderJobs, rowsNow, setListShown, setSearchAsked, setSideOpen, sideOpen, walked } from './parts.js'
 import { openPalette } from './palette.js'
 import { openSettings } from './settings.js'
-import { undoLast } from './undo.js'
+import { undoKey } from './undo.js'
 
 const DO = {
   open: () => $('#file').click(),
@@ -19,7 +19,8 @@ const DO = {
   },
   settings: () => openSettings(),
   palette: () => openPalette(),
-  undo: () => undoLast(),
+  undo: () => undoKey('undo'),
+  redo: () => undoKey('redo'),
   guide: () => openGuide(),
   keys: () => openKeys(),
   search: () => {
@@ -52,10 +53,10 @@ window.scan2cadDo = (what) => (document.querySelector('dialog[open]') ? null : D
 document.addEventListener('keydown', (e) => {
   const el = e.target
   const typing = Boolean(el?.isContentEditable || /^(textarea|select)$/i.test(el?.tagName ?? '') || (el?.tagName === 'INPUT' && !/^(checkbox|radio|range|button)$/.test(el.type)))
-  const act = shortcutOf(e, { typing, list: Boolean(el?.closest?.('.jobs')), dialog: Boolean(document.querySelector('dialog[open]')) })
+  const act = shortcutOf(e, { typing, text: typing && el?.tagName !== 'SELECT', list: Boolean(el?.closest?.('.jobs')), dialog: Boolean(document.querySelector('dialog[open]')) })
   if (!act) return
   // An open tool took its own step back (the faces), or the cleanup did, whose undo is its own.
-  if (act === 'undo' && (e.defaultPrevented || !$('#d-clean').hidden)) return
+  if (['undo', 'redo'].includes(act) && (e.defaultPrevented || !$('#d-clean').hidden)) return
   e.preventDefault()
   if (['up', 'down', 'first', 'last'].includes(act)) DO.step(act)
   else DO[act]()

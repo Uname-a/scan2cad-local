@@ -68,6 +68,12 @@ test('strokes: marked, taken back, undone one at a time, cleared', () => {
   m.undo()
   assert.deepEqual([...m.flags], [0, 1, 0, 0, 0], 'what was marked before stays marked')
   assert.equal(m.undo(), false)
+  const before = [...m.flags]
+  assert.equal(m.redo(), true)
+  assert.notDeepEqual([...m.flags], before)
+  assert.equal(m.count, m.flags.reduce((n, x) => n + x, 0))
+  m.undo()
+  assert.deepEqual([...m.flags], before)
   assert.equal(m.changed, false, 'undone to where it began')
   m.begin()
   assert.equal(m.commit(), false, 'a stroke that changed nothing is no step')

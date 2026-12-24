@@ -343,6 +343,12 @@ export function createMarkLayer({ el, camera, renderer, group, draw, scanColour 
       onChange()
       draw()
     },
+    redo() {
+      end(false)
+      if (marks?.redo()) paintAll()
+      onChange()
+      draw()
+    },
     clear() {
       end(false)
       if (marks?.clear()) paintAll()

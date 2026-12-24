@@ -9,7 +9,9 @@
 
 import { $, viewer } from '../app/core.js'
 import { forgetFeature } from '../app/featurelink.js'
+import { noteEdits } from '../app/featureundo.js'
 import { faceEdits, sendTree, trackChanges, tree, treeEdits } from '../app/tree.js'
+import { undoBy } from '../app/undotools.js'
 import { showLook } from '../app/view.js'
 import { touching } from '../facemesh.js'
 import { num } from '../format.js'
@@ -24,6 +26,8 @@ let trying = null
 /** The part Live was switched on for by an edit here, not by the person: switched off with the edits. */
 let ours = null
 let error = ''
+/** The edits taken back, of the tree they were made on: Ctrl + Y makes the last of them again. */
+let undone = { of: null, edits: [] }
 
 export const editingFaces = () => openTool === 'faces'
 
@@ -94,28 +98,37 @@ function setWorking(on) {
 async function make(op) {
   const picked = viewer?.pickedFaces() ?? []
   if (working || !tree?.data || tree.busy || !picked.length || (op === 'combine' && (picked.length < 2 || !touching(viewer.faces(), picked)))) return
-  const job = tree.jobId
   const faces = viewer.faces()
   const edit = { type: 'faces', op, whole: op === 'delete' && $('#f-whole').checked, faces: picked.map((i) => (({ kind, at, way, area }) => ({ kind, at, way, area }))(faces[i])) }
+  if (await tryOn(edit)) undone = { of: null, edits: [] }
+}
+
+/** An edit tried on the part, and kept with its other changes where it can be made: whether it was. */
+async function tryOn(edit) {
+  const job = tree.jobId
   error = ''
   setWorking(true)
   try {
     if (!liveOn()) ours = job
     await liveOpen()
-    if (tree?.jobId !== job) return
+    if (tree?.jobId !== job) return false
     faceEdits.push(edit)
     trying = edit
     trackChanges()
     const r = await liveNow()
-    if (tree?.jobId !== job) return
+    if (tree?.jobId !== job) return false
     if (r?.error) {
       // Left out: the part stays as it was before it, the same faces picked.
       drop(edit)
       error = r.error
+      return false
     }
+    noteEdits()
+    return true
   } catch (err) {
     drop(edit)
     error = err.message
+    return false
   } finally {
     trying = null
     setWorking(false)
@@ -133,8 +146,10 @@ function drop(edit) {
 async function undo() {
   if (working || !faceEdits.length) return
   error = ''
-  faceEdits.pop()
+  if (undone.of !== tree?.key) undone = { of: tree?.key, edits: [] }
+  undone.edits.push(faceEdits.pop())
   trackChanges()
+  noteEdits()
   if (letGo()) return showFaceEdits()
   setWorking(true)
   try {
@@ -143,6 +158,14 @@ async function undo() {
     setWorking(false)
   }
 }
+
+/** The last edit taken back, made again. */
+async function redo() {
+  if (working || !tree?.data || tree.busy || !canRedo()) return
+  if (await tryOn(undone.edits.at(-1))) undone.edits.pop()
+}
+const canRedo = () => undone.of === tree?.key && undone.edits.length > 0
+undoBy('faces', { can: (way) => (way === 'undo' ? faceEdits.length > 0 : canRedo()), go: (way) => (way === 'undo' ? undo() : redo()) })
 
 $('#f-combine').onclick = () => make('combine')
 $('#f-delete').onclick = () => make('delete')

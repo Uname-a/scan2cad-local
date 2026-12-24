@@ -5,8 +5,10 @@
 
 import { dateTimeText } from './format.js'
 import { t, tn } from './i18n.js'
+import { liveLetGo } from './live.js'
 import { ask, notify, fail } from './ui.js'
 import { compareTable } from './choices.js'
+import { wentBack } from './app/versionbefore.js'
 
 const $ = (s) => document.querySelector(s)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -17,6 +19,7 @@ let picked = []
 export function initVersions(given) {
   app = given
   $('#d-versions').onclick = () => open().catch(fail)
+  $('#d-forward').onclick = () => app.forward()
   $('#ver-list').onclick = onList
   $('#ver-list').onchange = onPick
   $('#ver-live').onclick = () => openLive().catch(fail)
@@ -25,6 +28,7 @@ export function initVersions(given) {
 /** The ⋯ menu's item, for a part with a version to go back to. */
 export function renderVersions(job) {
   $('#d-versions').hidden = !job.versions || ['running', 'queued'].includes(job.status)
+  $('#d-forward').hidden = $('#d-versions').hidden || aheadOf(job.id)?.at !== app.detail()?.result?.finished
   if (!$('#ver-dlg').open) return
   if (job.id !== list?.id) $('#ver-dlg').close()
   // Opened in Studio, or done there, with the list open: its buttons follow.
@@ -91,11 +95,37 @@ async function onList(e) {
   await backTo(list.id, n).catch(fail)
 }
 
-/** Back to a version of a part, asked already: here, and from Ctrl + Z (app/undo.js). */
+/** The versions ahead of a part gone back (app/versionbefore.js wentBack), by the part; kept over a reload of the page. */
+let trails = null
+function allTrails() {
+  try {
+    trails ??= JSON.parse(localStorage.getItem('aheadOf')) ?? {}
+  } catch {
+    trails ??= {}
+  }
+  return trails
+}
+export const aheadOf = (id) => allTrails()[id] ?? null
+function keepTrail(id, trail) {
+  // The last parts gone back only.
+  const { [id]: _was, ...others } = allTrails()
+  trails = Object.fromEntries([...Object.entries(others), ...(trail ? [[id, trail]] : [])].slice(-20))
+  try {
+    localStorage.setItem('aheadOf', JSON.stringify(trails))
+  } catch {
+    /* for this window only */
+  }
+}
+
+/** To a version of a part, asked already: here, and from Ctrl + Z and Ctrl + Y (app/undo.js). */
 export async function backTo(id, n) {
+  const all = await app.api(`/api/jobs/${id}/versions`)
+  const to = all.versions.find((v) => v.n === Number(n))
+  await liveLetGo()
   await app.api(`/api/jobs/${id}/versions/${n}/back`, { method: 'POST' })
   $('#ver-dlg').close()
-  notify(t('The part is as it was in version {n}.', { n }))
+  keepTrail(id, all.now && to ? wentBack(aheadOf(id), all.now.finished, to.finished) : null)
+  notify(t('The part is as it was in version {n}.', { n }), aheadOf(id) ? { action: { label: t('Forward again'), run: () => app.forward() } } : {})
   await app.refresh()
   app.select(id)
 }

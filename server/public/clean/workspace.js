@@ -31,6 +31,7 @@ import { isEraser } from '../fingers.js'
 import { howOf, leftDoes, moveView } from '../mesh/viewmouse.js'
 import { MeshTriangles } from '../mesh/meshselect.js'
 import { LastOnly, bytesOf } from './lastonly.js'
+import { countWords } from './countline.js'
 import { resized } from './resized.js'
 import { initStop } from './stopwork.js'
 import { addPlace } from '../mesh/stroke.js'
@@ -448,16 +449,17 @@ function workAttrs() {
 }
 
 function status() {
-  const s = []
-  if (sample) s.push(sampleBox ? t('{n} of the {total} points here', { n: fmt(sample.count), total: fmt(sample.total) }) : sample.count < sample.total ? t('{n} of {total} points shown', { n: fmt(sample.count), total: fmt(sample.total) }) : tn(sample.total, '{n} point', '{n} points', { n: fmt(sample.total) }))
-  // The box of the points, or of the selection, beside the count (CLEANUP.md K73).
-  if (sample && !sampleBox && !sel && view?.current?.bounds?.size && sample.total) s.push(sizeText(view.current.bounds.size))
+  const onMesh = target === 'mesh'
+  const counted = countWords({ mesh: onMesh && triangles && !split ? triangles.count : null, sample, place: Boolean(sampleBox) })
+  const s = counted ? [counted] : []
+  // The box of the points or the mesh, or of the selection, beside the count (CLEANUP.md K73).
+  const box = onMesh && !split ? view?.mesh?.current?.box?.size : !sampleBox && sample?.total ? view?.current?.bounds?.size : null
+  if (box && !sel) s.push(sizeText(box))
   if (split) s.push(t('Pairs picked: {a} and {b}', { a: pairs.a.length, b: pairs.b.length }))
   $('#cl-status').textContent = s.join(' · ')
   if (job && sample) readSize(sample.total ? view?.current?.bounds?.size : null)
   // How much is selected, over the strip (W8).
   $('#cl-picked').hidden = !sel || split
-  const onMesh = target === 'mesh'
   write($('#cl-picked-n'), sel ? [onMesh ? tn(selCount, '{n} triangle selected', '{n} triangles selected', { n: fmt(selCount) }) : tn(selCount, '{n} point selected', '{n} points selected', { n: fmt(selCount) }), ...(selSize && selCount ? [sizeText(selSize.size)] : [])].join(' · ') : '')
   strip()
   // The selection still being worked out: said beside the count that is on the screen, which is the one before it (none yet: alone).
@@ -1149,7 +1151,7 @@ function setTarget(what, { show = true } = {}) {
     $('#cl-show').value = what
     showWhat()
   }
-  strip()
+  status()
 }
 
 // ---------------------------------------------------------------- the cutting plane
@@ -3050,7 +3052,7 @@ async function loadMesh() {
   $('#cl-show').value = view.mesh.stale ? 'points' : 'mesh'
   showWhat()
   targetShown()
-  strip()
+  status()
 }
 
 /** The strip turned to what is shown: the mesh alone, or the points alone; with both it stays. */

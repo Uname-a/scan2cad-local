@@ -27,6 +27,8 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 - **The note before the engine starts names all that an AI model reads:** the
   part's name, your description and your hints too. And the app no longer has
   spelling dictionaries fetched from Google (Windows and Linux).
+- **Cleaning: with the tools on the mesh, the line under the view counts its
+  triangles,** with the mesh's size, not the points.
 - **Cleaning: a long brush stroke is quick on a large scan.** It is looked
   through once, however many places it was painted at; before, once for each.
   Damaged or made-up LAS, OBJ, text and cleanup files are refused sooner, and

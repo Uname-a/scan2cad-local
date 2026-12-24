@@ -204,11 +204,22 @@ const level = async (l) => {
   await drawn()
 }
 
+/** A part taken out of the list; one just added may have a file still being read, which Windows will not move. */
+async function gone(id) {
+  for (const end = Date.now() + 10000; ; await new Promise((r) => setTimeout(r, 200))) {
+    try {
+      return svc.jobs.remove(id)
+    } catch (err) {
+      if (err.code !== 'busy' || Date.now() > end) throw err
+    }
+  }
+}
+
 /** After a test that failed part way: nothing in line, no scan it added, the page anew on a finished part in Simple. */
 async function recover() {
   for (const j of svc.jobs.list()) {
     if (['queued', 'running'].includes(j.status)) svc.jobs.cancel(j.id)
-    if (j.id !== changed && !ids.includes(j.id)) svc.jobs.remove(j.id)
+    if (j.id !== changed && !ids.includes(j.id)) await gone(j.id)
   }
   svc.jobs.setQueue({ paused: false })
   svc.settings.update({ engine: { consent: true }, setup: { done: true, choice: 'skip' }, pipeline: { useLlm: false }, ui: { tour: { cad: true, clean: true } } })
@@ -590,7 +601,7 @@ test('New scan: a drop opens it with what each file is taken for, then shows the
   await until("!document.querySelector('#jobs .up, #d-upload:not([hidden])')", 'the uploads done')
   for (const j of svc.jobs.list().filter((x) => ['bracket.stl', 'cover.stl', 'lid.stl', 'third.stl'].includes(x.name))) {
     svc.jobs.cancel(j.id)
-    svc.jobs.remove(j.id)
+    await gone(j.id)
   }
   svc.jobs.setQueue({ paused: false })
 })
@@ -722,9 +733,9 @@ test('the activity of a part with none yet, picked after one that has: its own c
   }
   assert.deepEqual(await count(ids[0]), ['143 lines', 143])
   // By its line in the list, the page as it is.
-  await js(`document.querySelector('#jobs li[data-id="${ids[1]}"] .job').click()`)
-  await until(`document.querySelector('#jobs .job.sel')?.closest('li').dataset.id === '${ids[1]}' && !document.querySelector('#detail.loading')`, 'the other part')
-  assert.deepEqual(await js("[document.querySelector('#log-count').textContent, document.querySelectorAll('#d-log li').length]"), ['0 lines', 0])
+  await js(`document.querySelector('#jobs li[data-id="${ids[2]}"] .job').click()`)
+  await until(`document.querySelector('#jobs .job.sel')?.closest('li').dataset.id === '${ids[2]}' && !document.querySelector('#detail.loading')`, 'the other part')
+  assert.deepEqual(await js("[document.querySelector('#log-count').textContent, ...[...document.querySelectorAll('#d-log li')].map((e) => e.textContent)]"), ['0 lines'])
 })
 
 test('the part last shown is shown at the next start; once it is gone, the first in the list', { skip }, async () => {

@@ -68,7 +68,8 @@ function usual(job, edit = false) {
 function runSoFar(job, since, usually) {
   const bits = [t('{time} so far', { time: fmtDur(Date.now() - since) })]
   if (usually) bits.push(usually)
-  const u = job.usage
+  // This run's own: a change by numbers asks no AI model, and the first build's turns are not its.
+  const u = job.runUsage
   const llm = state?.settings?.llm ?? {}
   if (u?.turns && level() === 'engineer') bits.push(t('turn {n} of {max}', { n: u.turns, max: llm.maxSteps ?? '?' }))
   if (u?.costKnown && u.cost > 0) bits.push(llm.maxCostUsd > 0 ? t('${cost} of ${limit} spent', { cost: num(u.cost, 2), limit: num(llm.maxCostUsd, 2) }) : t('${cost} spent', { cost: num(u.cost, 2) }))

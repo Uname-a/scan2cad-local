@@ -1958,7 +1958,7 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
       result.stl = { file: path.basename(stlFile), ...v }
       if (!v.manifold) result.warnings.push(`The STL is not watertight (${v.boundaryEdges} open, ${v.nonManifoldEdges} non-manifold edges) at any of the resolutions tried: look it over in your slicer before printing it. The STEP is the solid itself.`)
       else if (v.volumeDelta !== null && v.volumeDelta > 0.005) result.warnings.push(`The STL's volume is ${(v.volumeDelta * 100).toFixed(2)} % off the solid's.`)
-    }
+    } else delete result.stl // What an earlier export wrote is gone with it.
   }
   // The model alone from every side — front and back, top and bottom — so it is
   // plain whether the whole part was modelled, not one side of it; then the

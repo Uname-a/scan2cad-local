@@ -193,7 +193,7 @@ const showSize = (size = viewer?.size()) => size && readSize(size)
 /** That box as the head is drawn, before the view has its model: the record's, or its room where the view is to bring one. */
 export function syncSize(job, result, files = []) {
   const scan = job.purpose === 'clean' || Boolean(job.result?.clean) || looking(job) || ['waiting', 'byhand'].includes(job.status) || (job.status === 'running' && AFTER_ALIGN.includes(job.stage))
-  headSize(job, recordSize(job, result, files), scan || (!['queued', 'running'].includes(job.status) && files.some((f) => /\.stl$/i.test(f.name))))
+  headSize(job, recordSize(job, result, files), scan || (!['queued', 'running'].includes(job.status) && files.some((f) => /\.stl$/i.test(f.name) || f.name === result?.step?.file)))
 }
 
 /** A part's name as a file name: its extension off, anything but letters, digits, dots and dashes one underscore. */
@@ -472,7 +472,9 @@ export async function showViewer(job, files, result) {
   }
   // A scan checked against the person's own CAD part exports nothing of it: the view shows their STEP.
   const theirs = Boolean(result?.inspect?.reference && result.deviationMap)
-  if (!stl && !waiting && !theirs) {
+  // No STL written (switched off in Settings): the part by its STEP's faces.
+  const byStep = !stl && !theirs && files.some((f) => f.name === result?.step?.file)
+  if (!stl && !waiting && !theirs && !byStep) {
     wrap.hidden = true
     offTools()
     showDeviation(null)
@@ -538,6 +540,8 @@ export async function showViewer(job, files, result) {
           ? t('The model (solid) with the scan’s points over it: turn it round to check every side was modelled.')
           : t('The model. The scan’s points are not available for this job.')
     notes = { deviation: plain, faces: t('The part as in its STEP file: each face has a colour of its own.') }
+    // By its STEP's faces alone, and they could not be read.
+    if (byStep && !got.model) notes.deviation = notes.faces = t('This part has no STL (it is switched off in Settings), and its STEP could not be drawn here: only the scan’s points are shown.')
     if (pieceFile) notes.deviation = notes.faces = t('In orange, the replacement piece ({piece}), on the whole part rebuilt ({whole}), which is coloured by its distance from the scan.', { piece: pieceFile.name, whole: wholeName })
     writeNote()
     syncInferred(result)

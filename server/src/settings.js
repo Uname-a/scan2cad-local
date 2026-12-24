@@ -129,9 +129,10 @@ export const DEFAULTS = {
    *  The 3D view's mouse and keys as a CAD program has them (public/navstyles.js MOUSE_STYLES): Fusion unless chosen.
    *  flatView: the 3D views drawn without perspective (public/flatview.js), in Engineer and in Studio.
    *  The level of detail the window shows: simple (the default: the part, its files, asking for a change) or engineer (every tool).
+   *  tour: the first look round (public/app/tour.js) seen, for each path: Scan to CAD, Clean a scan.
    *  The sketch editor (public/sketchscan.js): what it shows under the sketch, the scan's cut or the scan itself; of the
    *  scan, what lies within so many millimetres of the sheet (0: all of it), and how strongly, in percent. */
-  ui: { language: 'auto', mouseStyle: DEFAULT_STYLE, flatView: false, level: 'simple', list: 'rows', onClose: 'ask', sketchShow: 'cut', sketchWithin: 0, sketchStrength: 60 },
+  ui: { language: 'auto', mouseStyle: DEFAULT_STYLE, flatView: false, level: 'simple', list: 'rows', onClose: 'ask', sketchShow: 'cut', sketchWithin: 0, sketchStrength: 60, tour: { cad: false, clean: false } },
   /** What the AI model reads (AUDIT F9): hideNames, the part's and its files' names kept out of what is sent — the part
    *  called "part", its scans "part.stl" and the like (agent.js nameHider). A job can say otherwise. */
   privacy: { hideNames: false },
@@ -592,7 +593,7 @@ export class Settings {
       printers: d.printers,
       report: d.report,
       setup: d.setup,
-      ui: { language: d.ui.language, level: d.ui.level, list: d.ui.list },
+      ui: { language: d.ui.language, level: d.ui.level, list: d.ui.list, tour: d.ui.tour },
     }
     this.data = checkValues(deepMerge(DEFAULTS, structuredClone(kept)))
     this.save()

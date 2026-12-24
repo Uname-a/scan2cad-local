@@ -57,6 +57,7 @@ import './app/storage.js'
 import './app/updates.js'
 import './app/scanners.js'
 import './app/viewmenus.js'
+import './app/tour.js'
 
 // Choices before and around a run (choices.js): the cost, presets, building again with another model, comparing runs.
 initCalibration({ api, state: () => state, refresh: () => refresh() })

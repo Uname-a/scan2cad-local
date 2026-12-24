@@ -200,6 +200,37 @@ test('first run: the setup alone', { skip }, async () => {
   await size(1280, 800)
 })
 
+test('the first look round: three notes once, beside what they name, and again from Help', { skip }, async () => {
+  // Seen for a cleanup already, so none comes over what the tests below try there.
+  svc.settings.update({ engine: { consent: true }, setup: { done: true, choice: 'skip' }, pipeline: { useLlm: false }, ui: { tour: { clean: true } } })
+  await size(1280, 800)
+  await open(`#job=${ids[5]}`)
+  await until("!!document.querySelector('#tour')", 'the notes by themselves')
+  const over = () => js(`(() => {
+    const box = (e) => e.getBoundingClientRect()
+    const n = box(document.querySelector('#tour'))
+    const rings = [...document.querySelectorAll('.tour-ring')].map(box)
+    return { rings: rings.length, covers: rings.some((r) => n.left < r.right && n.right > r.left && n.top < r.bottom && n.bottom > r.top), whole: n.left >= 0 && n.top >= 0 && n.right <= innerWidth && n.bottom <= innerHeight, said: document.querySelector('#tour-n').textContent }
+  })()`)
+  for (let i = 1; i <= 3; i++) {
+    const o = await over()
+    assert.ok(o.rings > 0 && !o.covers && o.whole, `note ${i} stands beside what it names, whole in the window: ${JSON.stringify(o)}`)
+    assert.equal(o.said, `${i} of 3`)
+    await js("document.querySelector('#tour-next').click()")
+  }
+  assert.equal(await js("document.querySelectorAll('#tour, .tour-ring').length"), 0, 'gone after the last')
+  await until("fetch('/api/state').then((r) => r.json()).then((s) => s.settings.ui.tour.cad)", 'kept as seen')
+  await open()
+  await open(`#job=${ids[5]}`)
+  await settle()
+  await until("document.querySelector('#v-loading').hidden", 'the part loaded')
+  await new Promise((r) => setTimeout(r, 2500))
+  assert.equal(await js("!!document.querySelector('#tour')"), false, 'not a second time')
+  await js("document.querySelector('#h-tour').click()")
+  assert.equal(await js("!!document.querySelector('#tour')"), true, 'again from Help')
+  await js("document.querySelector('#tour-skip').click()")
+})
+
 test('a finished part at 1280 × 800: its sentence, Save STEP, the whole view and the request or the tabs, nothing scrolled', { skip }, async () => {
   svc.settings.update({ engine: { consent: true }, setup: { done: true, choice: 'skip' }, pipeline: { useLlm: false } })
   await size(1280, 800)

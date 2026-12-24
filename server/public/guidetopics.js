@@ -29,12 +29,14 @@ export const GUIDE = [
     title: mark('Cleaning a scan, no CAD'),
     text: [
       mark('Choose “Clean a scan” in New scan, beside “Scan to CAD”. The panel beside the scan goes stage by stage: Tidy, Align (with two scans or more), Mesh, Files. Tidy it up takes the table, loose bits, doubled layers, marker dots and stray points; Make the mesh meshes what is left and mends it. Every step is a line in a list under the stages: switch it off, change its numbers, or undo it, and the rest is played again. With an AI model set up, “Which is the part?” tells the part from a clamp or the table. The cleanup ends in the mesh: download it, change it with its own steps, or Send to Scan to CAD, where its STEP is made.'),
+      mark('What comes of a cleanup stands under Files: the mesh to download, and “Send to Scan to CAD”.'),
     ],
   },
   {
     id: 'selecting',
     title: mark('Selecting and deleting in a cleanup'),
     text: [
+      mark('Select what is not the part with the tools in the strip under the scan, and Delete there takes it away.'),
       mark('The tools stand in a strip at the foot of the view, and work as in Revo Scan: Rectangle, Lasso, Piece (a loose piece by a click), Clip (one side of a line) and, in Engineer, Polygon, Brush and Item. Each shape adds to the selection; with Ctrl + Shift or Alt held it takes away. Ctrl + drag turns the view and Shift + drag moves it under any tool. Delete takes away what is selected, Esc lets it go, Ctrl + Z undoes. Only what is shown is selected: not a scan switched off, nor what the plane hides. Plane stands a cutting plane on the scan, set by three clicks, by the selection, through three markers or square to X, Y or Z; drag its handle, then select or delete what it hides. With a mesh made, turn the strip from Points to Mesh: the same tools select its triangles, Delete takes them off, and “Fill the hole it leaves” closes what that opens.'),
     ],
   },
@@ -56,6 +58,7 @@ export const GUIDE = [
     id: 'match',
     title: mark('Good match, Close match, Needs a look'),
     text: [
+      mark('The sentence with the part’s name says how well it matches the scan, and the colours switched on over the view show where it does not: red where the scan stands outside the part, blue where it lies inside.'),
       mark('The share of the scan within ±T of the part: T is the tolerance, from the process or as you set it. The deviation colours show where they differ: red where the scan stands outside the part (the part is too small there), blue where it lies inside. Amber is surface the scanner never saw, inferred. The cube in the view’s corner turns with the part: click a side to look from there, drag it to turn the part, or press the house for the whole part. To look inside, cut the part open: Cutaway under Show (Engineer), “Cut the part open” under More tools (Simple). Only the view is cut, not the part.'),
     ],
   },
@@ -91,6 +94,8 @@ export const GUIDE = [
     id: 'changing',
     title: mark('Changing the part'),
     text: [
+      mark('“Ask for a change” is where you say in your own words what should be different, once an AI model is set up.'),
+      mark('In Engineer, the tools under Edit change the part by hand, Studio beside them opens it with every tool, and Ask takes a change in your own words.'),
       mark('Under Features every number can be changed: "Try it first" measures what it does to the fit and keeps nothing, "Update the part" makes it. Add a round, a chamfer or a hole there by picking on the part. With an AI model set up, "Ask for a change" takes it in your words. "Back to the part as built" undoes every change, and Ctrl + Z only the last one, once you say yes.'),
     ],
   },
@@ -119,6 +124,7 @@ export const GUIDE = [
     id: 'cad',
     title: mark('Into your CAD program'),
     text: [
+      mark('The Save button at the top saves the part in the file it was built for, a STEP as a rule, and “More files” beside it has all the others.'),
       mark('The STEP opens anywhere. The FreeCAD macro, the Fusion script and the SOLIDWORKS macro build the part again with its history and parameters; what they cannot build is named, and the STEP holds it. Scan faces (Engineer) shows the flat and round faces the app read off the scan.'),
     ],
   },

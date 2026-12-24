@@ -69,6 +69,7 @@ A stream of [server-sent events](https://html.spec.whatwg.org/multipage/server-s
 | `event` | `id`, `event` | Something the run did that the window shows as it happens: the AI model's tool calls (`type: "agent"`), turns and spend. |
 | `queue` | `queue` | The queue changed: held, released, moved, a job paused. |
 | `removed` | `id` | A job was deleted. |
+| `asks` | `id`, `job` | A waiting job was found to need the person's OK to an AI model that costs money (`job.asks`, below); once for each time it comes to wait. |
 | `placed` | `ids` | Parts were put in a group, taken out of one, or pinned or not (`POST /api/parts/place`). |
 | `studio` | `job`, `open` | A part was opened in Studio, or its session there is over. |
 | `engine-log` | `line` | A line of the engine's log. |
@@ -142,6 +143,18 @@ as they are now, with their AI model or, with it off, the built-in route: a
 model chosen for it with `/again` counted for that run only. One made on the
 built-in route by choice stays on it. A run not finished yet keeps its own
 model. The same holds for `/axes` and `/units`.
+
+This call counts as a person's press: the AI models that cost money which the
+run may use are agreed to by it, and the answer names them in `pays`, a list as
+`["OpenRouter · some/model"]` (the one that makes the part first, then a second
+opinion's and a fallback's), or null where nothing is paid. The agreement is
+for that run and those models. A job nobody pressed for that would pay a model
+is not run: it stays `queued` with `asks`, the same kind of list, and waits
+for [the person's OK](#post-apiqueueallow), the jobs behind it going on. That
+is so for a scan from the inbox or opened from the file manager, for any job
+still waiting when the app is started again, and where Settings' model was
+changed after the press to another that costs money. `asks` is null on every
+other job.
 
 A part open in [Studio](#studio-a-part-worked-on-by-hand-studio) is not run
 from outside it: `start`, `resume`, `axes`, `units`, `prepare` with
@@ -236,6 +249,13 @@ The inspection report as data is among the job's files:
 `project`, `part`, `inspector`, `verdict`, `setBy`, `characteristics` (each with
 its limits, `value`, `plusMinus` and `result`: `pass`, `fail`, `cannot be told`
 or `not measured`) and `places`.
+
+### `GET /api/jobs/{id}/report`
+
+The part's report as Markdown (`text/markdown`), written as it is asked for:
+its lengths in the unit and its words in the language Settings have now. The
+file among the part's outputs, `<part>_REPORT.md`, keeps those it was made in.
+`404` for a part with no result.
 
 ### `GET /api/jobs/{id}/record`
 
@@ -1305,9 +1325,10 @@ With no call for 30 minutes the run goes on without the agent.
 
 ### `GET /api/queue`
 
-`{ paused, runAt, running, pausing, order }`: whether the queue is held, until
-when (ISO, or null), the job under way (or null), whether it is pausing, and
-the waiting jobs' ids in order.
+`{ paused, runAt, running, pausing, order, asks }`: whether the queue is held,
+until when (ISO, or null), the job under way (or null), whether it is pausing,
+the waiting jobs' ids in order, and those of them that wait for the person's OK
+to an AI model that costs money: they keep their place, and the others go past.
 
 ### `POST /api/queue`
 
@@ -1326,6 +1347,24 @@ night outlasts a restart. Answer: the queue.
 
 `{ id, to }`: move a waiting job `up`, `down`, to the `top` or `bottom`, or
 to a position (1 is next). Answer: the queue.
+
+### `POST /api/queue/allow`
+
+The person's OK for jobs that wait for one (`asks`). It is theirs to give: an
+agent or a script asks them first.
+
+| Body | |
+|---|---|
+| `ids` | The jobs' ids. Left out: all that wait for an OK. |
+| `models` | The models allowed, as the jobs' `asks` name them. Every one a job would use must be in it. |
+| `route` | `"builtin"`: build them by the built-in route instead, nothing paid (`models` not needed). Such a run starts from the beginning. |
+
+Answer: `{ jobs, queue }`, the summaries of the jobs let go and the queue. They
+run in their turn: a held queue stays held. `409` when none of them waits for
+an OK, when one would use a model not named, for the built-in route on a change
+in words, and with code `month-limit` when the month's spend has reached its
+limit; all of them then keep waiting. `400` for another `route`, or `ids` that
+is no list.
 
 ### `POST /api/cleanup`
 

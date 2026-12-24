@@ -17,6 +17,9 @@ export function againFirst({ on, provider, usable, ai = false }) {
   return ai ? '' : 'none'
 }
 
+/** Whether a provider runs on this computer, where it costs nothing. */
+const here = (state, provider) => Boolean(state.providers[provider]?.local) || /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/i.test(state.settings.keys?.[provider]?.baseUrl ?? '')
+
 const MADE = ['done', 'target_reached', 'not_done', 'changed']
 
 /**
@@ -37,12 +40,38 @@ export function modelNext(job, state, { change = false } = {}) {
   const p = state.providers[provider]
   if (!p) return null
   const model = (own ? own.model : s.llm.model) || p.defaultModel || ''
-  const here = p.local || /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/i.test(s.keys?.[provider]?.baseUrl ?? '')
-  return { provider, model, label: [p.label, model].filter(Boolean).join(' · '), paid: !here }
+  return { provider, model, label: [p.label, model].filter(Boolean).join(' · '), paid: !here(state, provider) }
+}
+
+/**
+ * The models that cost money such a run may ask besides, by label: the second opinion (not for a change in words) and the
+ * fallback of Settings, as the service has them (server cost.js paidModels). None where no AI model makes the part.
+ */
+function besides(job, state, { change = false } = {}) {
+  const main = modelNext(job, state, { change })
+  if (!main) return []
+  const s = state.settings
+  const out = []
+  const add = (r) => {
+    const p = r?.enabled && state.providers[r.provider]
+    if (p && !here(state, r.provider)) out.push([p.label, r.model || p.defaultModel || ''].filter(Boolean).join(' · '))
+  }
+  if (!change) add(s.reviewer)
+  // After a model on this computer, one in the cloud is called only where that was allowed.
+  if (main.paid || s.fallback?.cloudOk === true) add(s.fallback)
+  return [...new Set(out)].filter((x) => x !== main.label)
+}
+
+/** Every model that costs money such a run may use, by label, the one that makes the part first; [] where nothing is paid. */
+export function paidModels(job, state, opts) {
+  const m = modelNext(job, state, opts)
+  return [...(m?.paid ? [m.label] : []), ...besides(job, state, opts)]
 }
 
 /** The line beside a button that starts such a run: '' where nothing is paid. */
 export function paidWords(job, state, opts) {
   const m = modelNext(job, state, opts)
-  return m?.paid ? t('This uses {model}, which costs money.', { model: m.label }) : ''
+  const others = besides(job, state, opts).join(', ')
+  if (!m?.paid) return others ? t('For a second opinion or as a fallback this may use {others}, which costs money.', { others }) : ''
+  return others ? t('This uses {model}, and {others} for a second opinion or as a fallback. They cost money.', { model: m.label, others }) : t('This uses {model}, which costs money.', { model: m.label })
 }

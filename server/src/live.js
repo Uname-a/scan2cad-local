@@ -115,6 +115,8 @@ export class LiveTry {
     this.session = null
     s.abort.abort()
     this.#clean(s.dir)
+    // A step on a sketch that takes this long is the same freeze (steplimit.js).
+    this.engine.afterFreeze?.()
     const closing = Promise.resolve(this.engine.stop?.())
       .catch((err) => this.log(`Live: the engine could not be closed: ${err.message}`))
       .finally(() => {

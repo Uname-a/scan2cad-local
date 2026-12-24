@@ -684,7 +684,7 @@ test('what the engine refuses or cannot build is counted beside the part, once; 
   await studio.call('j1', 'reverse_feature_add', add('Bad'), { by: BY_MODEL })
   // Not sent: no such tool, and a file outside the part.
   await studio.call('j1', 'nothing_like_it', {})
-  await studio.call('j1', 'reverse_export_step', { path: 'C:/elsewhere/a.step' })
+  await studio.call('j1', 'reverse_export_step', { path: path.resolve(dir, '..', 'elsewhere', 'a.step') })
   // The shape says both again, and one more that no step said.
   await studio.shape('j1')
   await studio.shape('j1')

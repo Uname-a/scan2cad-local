@@ -250,23 +250,6 @@ body.sketching :is(#st-tabs, #st-tools, #st-side, .st-undo, #st-search, #st-rese
 /* Nor for a button that cannot be pressed meanwhile, beside what is at work and its Stop: the head ran out of the window. */
 @media (max-width: 1180px) { .st-head:has(#st-running:not([hidden])) #st-reset { display: none; } }
 
-/* ---- Windows' contrast themes (STUDIO.md W66) ---- What style.css's own block, at its end, does not reach. */
-@media (forced-colors: active) {
-  .st-list > li.on { outline: 2px solid Highlight; outline-offset: -2px; }
-  /* A tool that wants a body first: a paler one is no difference here, a broken edge is. */
-  .st-tool.st-nobody:not(:disabled) { opacity: 1; border-style: dashed; }
-  .st-more, li > .st-more { opacity: 1; }
-  .st-bar-scale { forced-color-adjust: none; border-color: CanvasText; }
-  .st-spin { border-color: CanvasText; border-top-color: Canvas; }
-  .st-wait { border: 1px solid CanvasText; height: 6px; }
-  .st-wait::before { forced-color-adjust: none; background: Highlight; }
-  .st-grip:is(:hover, .dragging), .st-split:is(:hover, .dragging) { background: Highlight; }
-  /* Ask for a change: its box open, and a request that ended short, are told by a colour alone. */
-  #st-ask[aria-expanded="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
-  .st-ask-short { border: 2px solid CanvasText; }
-  body.sketching :is(#st-tabs, #st-tools, #st-side, .st-undo, #st-search, #st-reset, #st-keep) { opacity: .6; }
-}
-
 /* ---- Regions of the scan (regionbar.js, regiontools.js) ---- */
 .rg-sheet { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
 .st-view.rg-held canvas { cursor: crosshair; }
@@ -285,9 +268,28 @@ body.sketching :is(#st-tabs, #st-tools, #st-side, .st-undo, #st-search, #st-rese
 .rg-near button { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline: 4px; }
 .rg-near span { flex: none; }
 .st-view:has(.rg-strip:not([hidden])) .st-top { left: 306px; }
-.st-colour { flex: none; width: 13px; height: 13px; border-radius: 3px; border: 1px solid rgb(0 0 0 / .25); }
+.st-colour { flex: none; width: 13px; height: 13px; border-radius: 3px; border: 1px solid var(--line); }
 
 /* A line drawn over the view (refer.js) */
 .rf-sheet { position: absolute; inset: 0; z-index: 5; cursor: crosshair; touch-action: none; }
 .rf-sheet svg { width: 100%; height: 100%; }
 .rf-sheet line { stroke: var(--accent); stroke-width: 2; }
+
+/* ---- Windows' contrast themes (STUDIO.md W66) ---- What style.css's own block, at its end, does not reach. */
+@media (forced-colors: active) {
+  .st-list > li.on { outline: 2px solid Highlight; outline-offset: -2px; }
+  /* A tool that wants a body first: a paler one is no difference here, a broken edge is. */
+  .st-tool.st-nobody:not(:disabled) { opacity: 1; border-style: dashed; }
+  .st-more, li > .st-more { opacity: 1; }
+  .st-bar-scale { forced-color-adjust: none; border-color: CanvasText; }
+  .st-spin { border-color: CanvasText; border-top-color: Canvas; }
+  .st-wait { border: 1px solid CanvasText; height: 6px; }
+  .st-wait::before { forced-color-adjust: none; background: Highlight; }
+  .st-grip:is(:hover, .dragging), .st-split:is(:hover, .dragging) { background: Highlight; }
+  /* Ask for a change: its box open, and a request that ended short, are told by a colour alone. */
+  #st-ask[aria-expanded="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
+  .st-ask-short { border: 2px solid CanvasText; }
+  body.sketching :is(#st-tabs, #st-tools, #st-side, .st-undo, #st-search, #st-reset, #st-keep) { opacity: .6; }
+  /* A region's colour in the list is what tells which it is in the view. */
+  .st-colour { forced-color-adjust: none; border-color: CanvasText; }
+}

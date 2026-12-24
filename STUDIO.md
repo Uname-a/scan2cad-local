@@ -785,13 +785,6 @@ waits for a decision or for something only the owner has.
 - **W76 · clean · M · P3 · A change to the mesh without making every step
   again.** One stroke of Smooth takes a second in the engine, and the whole
   wait is 1 to 3.4 minutes, because each step on the mesh is made anew.
-- **W77 · both · M · P2 · Nothing starts a paid run without the model being
-  in sight.** A queue picked up after a restart, the sample, the inbox, a
-  watched folder, a file opened from the file manager, a scanner's scan,
-  "Send to Scan to CAD", an agent's tools and the command line do not name
-  the model first; and a part put in line while the AI is off is built with
-  the paid model if the AI is switched on before its turn. **(Owner)**:
-  which of them should ask, and which should only say.
 - **W78 · Studio · M · P3 · A handle for the rest of the extrudes:** one of a
   body's face, one up to something, and a coil's length (W62 has the others).
 - **W89 · E, Studio · S · P3 · A rectangle started on a point** is joined to
@@ -810,9 +803,9 @@ waits for a decision or for something only the owner has.
   the angle check counts the 1.4 mm flats under the base circle, 5 to 6° off,
   and on two parts a face of a tooth made whole, where there is no scan: 30
   to 53 angles off, and so "not done" at 97 to 99 %.
-- **W92 · both · S · P3 · Three small ones.** The report under a part keeps
-  the unit it was written in when the setting is changed; the tolerance
-  sentence shows the word "scan_qa"; the engine changes an extrude pulled
+- **W92 · both · S · P3 · One small one left.** (Mended 24 December: the
+  report under a part is written in the unit and language set now, and the
+  tolerance sentence no longer says "scan_qa".) The engine changes an extrude pulled
   from a face and then refuses with "There is no feature 0" (gone round in
   `studio.js`; to be mended in Banana Scan).
 
@@ -844,13 +837,11 @@ waits for a decision or for something only the owner has.
 
 *To decide (Owner).*
 
-- **W88 · both · The freeze.** Whether the engine starts afresh with
-  TurboFan off after a freeze (`SCANLOCAL_ENGINE_TURBOFAN=off`: no freeze in
-  six builds, smoothing 1.6 to 2 times slower); whether a run may outlive
-  more than one (`section_cut` froze in two of four full builds of the test
-  plate, and a resumed run of the bent sheet bracket froze twice and failed,
-  its save kept); the 11 minutes of patience where nothing can be read; whether the
-  report at the foot of this plan goes to Chromium.
+- **W88 · both · The freeze.** Decided 24 December and built (the table below):
+  a run goes on from its last save up to three times, with TurboFan off after
+  the first freeze. Left as they are: the 11 minutes of patience where nothing
+  can be read, and the report at the foot of this plan, which is not sent to
+  Chromium.
 
 ## Other things worth doing, not in this plan
 
@@ -972,10 +963,12 @@ at in the running app before the next, and committed.
 | W71 | tried 23 December in the desktop app run from the sources (its commits “A right click in a text field of the desktop app…”, “The desktop app’s Help menu has Show me round too”, “A click on the desktop app’s notice shows the part it is about…”); **the built app is still to do.** Studio with its sketch editor, the menus, the keys (none swallowed by the shell), right clicks, modelling by hand, the windows as left, quitting, unsent edits and the views were each run once on the fulcrum. Mended: no cut, copy and paste menu in text fields, a click on a notice that did not show its part, Show me round missing from Help. Quitting took 0.2 to 0.9 s with the engine on and 0.6 s with Studio open; one quit in about a dozen took 8.6 s (Studio open, after six minutes of sketching). **The six faults that trial left** (six commits, from “The taskbar button is yellow for a part waiting to be modelled by hand too…” on): five mended. A run cut short says how far it had got, for the built-in route too (“…while the part was being modelled. The scan is kept as it was prepared: modelling starts again from there.”); a part with no activity yet no longer shows “143 lines” of the part before it; on Windows and Linux Studio’s window has its own menu (Search tools, Guide by F1, Keys, Update the part act in Studio; Add a scan and Settings bring up the main window); the taskbar button is yellow for a part waiting to be modelled by hand, as the tray counts it; a call to the engine takes its listener off the session’s signal once answered (52 listeners and as many late cancellations after one sketching session, now none). **Not mended:** the slow quit’s tail is Electron’s own closing (of a 16.3 s quit 0.9 s was the app’s; a bare Electron window took up to 2.2 s on the loaded machine), likely the load and not proven; the log now names the step a slow quit waited for and where the app’s own part ends. Not tried: macOS, where the one menu still acts on the main window; from Studio’s menu Add a scan, the update box and “Run a program”. Windows shows no notice from the sources, so a notice on the screen and a click on it wait for a built app, as do the page’s files out of the package, “What’s new” after the version is raised, and the pinned Electron (the trial ran an older 45.4.1). |
 | W73 | done 24 December (669b36b): while a part is changed or built again, the view keeps its place and its height, in both levels. The run’s steps stand in the view’s lower right corner, and the lines over the view stay, greyed. Read frame by frame: in Simple at 1280 px the view went from 248 to 522 px and back before, and stands at 248 now. A first build by the built-in route has a line where the finished part’s comes. **For the owner to see:** at its least height, 280 px, the steps cover a corner of the part. Still moves: by 21 px in Engineer at 760 px wide, by a line where the result brings or takes “what to do next”, and at the start of a first build as the axes card goes. Not tried: a first build by an AI model. |
 | W74 | done 24 December (33f9f9d): when a tool’s step is taken back is decided in one place, `studio/another.js`, with a test for each way it can end. |
+| W77 | done 24 December (89f9352), as the owner decided: asked first where nobody pressed a button, else the model named. One gate, in the queue: a press names the paid model and agrees to it for that run; the inbox, a file opened from the file manager, a queue kept across a restart, or a model changed since the press wait for an OK (in the list, the part’s pane, `scan2cad allow` or `POST /api/queue/allow`), keeping their place while the others go on. A paid second opinion or fallback nobody was told of is left out of the run. Left: the desktop notice seen in the running app; “Scan with …” and a cleanup’s last answer with a paid model set up. |
 | W78 | done 24 December (ad01b9f, 8da91da): an extrude of a body’s face, the offset of “To plane”, both sides at once and a coil’s length are dragged in the view; from a body’s skin, the end alone. Each seen on the fulcrum, in inches too. **For the owner to see:** a coil is built on Preview only, not as it is dragged: one turn took the engine 14 s, 3.5 turns 95 s, and one of 3 turns gave up at 300 s on a busy machine. Up to a face, a body or the scan there is nothing to drag. The engine (0.15.11) changes an extrude pulled from a face and then refuses with “There is no feature 0.”; `studio.js` reads that as done, the engine’s own fault is still there. |
 | W79 | done 24 December (7f3704b): walls that lean evenly about upright say that the part stands square; evenly about another way, that it lies askew, where a boss, a bore or square ribs say so too. Of 48 ways of lying 1.5 to 3° askew, a 5° dome with a boss is found in 35 (none before), a ribbed one in 46 (28), the cover of the test bench in 44 (29); no alarm on any of those parts laid square, and none new in 320,000 made-up ones. One tried to its end: a 5° cover the engine had laid 6.9° askew came out at 56.2 % and 22 angles off as laid, and at 99.3 % with none off after the axes the app proposed. Not to be told: a cover whose drafts are uneven, with nothing on it undrafted (28 of 48, as before). A little worse: uneven drafts with a flat top are missed in 3 to 6 % of made-up parts, 1 % before. |
 | W87 | done 24 December (6001a58): the report and the inspection PDF made of 13 cases in millimetres and inches and most of them looked at page by page. Mended: a long name that shrank the whole page, one section that filled a page (a shaft’s PDF goes from 6 pages to 4), headings parted from their tables, tables cut with no head on the next page, a scroll bar printed. **For the owner to see:** a part built with no AI model says “No target set” where it said “Not met” in red. A warning of the check or the export is no longer added again at each change. Left: the last page often holds one picture alone. |
 | W89 | done 24 December (201f1dc): a rectangle’s corners are joined to the point, centre or line’s end they are put on, first corner and last, in both windows; one Undo takes both back. |
+| W88 | done 24 December: a run, and a cleanup's mesh, goes on after the engine froze up to three times, not once; the fourth freeze ends it, its save kept. After the first freeze every engine page, in the service's browser and in the desktop app's own window, runs without TurboFan until the app is started again, and the log says so; a sketch step given up after 20 s counts as one. A change to a finished part goes on once, as before. Tried on the real engine with its page held up as the freeze holds it: found in 22 to 23 s, gone on with, the fourth said plainly. In Electron 45 the switch given to one window was measured to act there alone (a script loop 2.5 times slower in it, as fast as before in the next). Not tried: the real freeze itself, and the built desktop app. |
 | The page’s own test | run once on the first round together (8d8900d): 16 of 17, then 17 of 17; the one failure was the test reading the view before the part’s size had come. Both are mended since (the test waits for the model; the size stands from the start). To run once more on the whole at the end. |
 
 ## The engine's freeze: a report for Chromium, written and not sent

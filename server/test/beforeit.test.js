@@ -30,8 +30,8 @@ test('Build again says what it replaces, what is paid for and which changes are 
   assert.equal(letGoWords({ kept: 1 }), lost, 'those kept from before, and offered')
   assert.equal(letGoWords({ edits: 0, kept: 0 }), '')
   assert.equal(againWords(job, null), 'Build this part again? Its STEP, STL and report are replaced.')
-  assert.equal(againWords(job, { paid: false, label: 'x' }, lost), `Build this part again? Its STEP, STL and report are replaced. ${lost}`)
-  assert.match(againWords(job, { paid: true, label: 'Some model' }, lost), /with Some model\?.*paid for again\. Your changes/)
+  assert.equal(againWords(job, [], lost), `Build this part again? Its STEP, STL and report are replaced. ${lost}`)
+  assert.match(againWords(job, ['Some model'], lost), /with Some model\?.*paid for again\. Your changes/)
   assert.equal(againWords({ outputs: [] }, null, lost), null, 'nothing made yet, nothing to ask')
 })
 

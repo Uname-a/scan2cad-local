@@ -26,6 +26,42 @@ async function call(method, p, body) {
   return { status: r.status, body: await r.json() }
 }
 
+test('a part that waits for the OK to a paid model: said by the service, let go only with the model named, or by the built-in route', async () => {
+  await call('POST', '/api/queue', { paused: true })
+  // A made-up model at an address that does not exist, never called: the queue is held throughout.
+  svc.settings.update({ keys: { custom: { baseUrl: 'https://models.invalid/v1', apiKey: 'made-up' } }, llm: { provider: 'custom', model: 'made-up' }, pipeline: { useLlm: true } })
+  const make = async (name) => {
+    const j = (await call('POST', '/api/jobs', { name })).body
+    await fetch(`${base}/api/jobs/${j.id}/files/part.stl`, { method: 'PUT', body: 'solid x\nendsolid x\n' })
+    return j.id
+  }
+  const [a, b, pressed] = [await make('a.stl'), await make('b.stl'), await make('c.stl')]
+  // As the inbox starts them, and as a press does.
+  svc.jobs.start(a)
+  svc.jobs.start(b)
+  const started = (await call('POST', `/api/jobs/${pressed}/start`)).body
+  assert.equal(started.pays.length, 1)
+  assert.match(started.pays[0], /made-up$/)
+  assert.equal(started.asks, null)
+  let q = (await call('GET', '/api/queue')).body
+  assert.deepEqual([q.order, q.asks], [[a, b, pressed], [a, b]])
+  const model = started.pays[0]
+  const seen = (await call('GET', `/api/jobs/${a}`)).body.job
+  assert.deepEqual([seen.status, seen.asks], ['queued', [model]])
+  assert.equal((await call('POST', '/api/queue/allow', { ids: [a] })).status, 409, 'no model named')
+  assert.equal((await call('POST', '/api/queue/allow', { ids: [a], models: ['Another · one'] })).status, 409)
+  assert.equal((await call('POST', '/api/queue/allow', { ids: a, models: [model] })).status, 400, 'ids that is no list is not "all of them"')
+  assert.equal((await call('POST', '/api/queue/allow', { ids: [a], route: 'cheap' })).status, 400)
+  assert.equal((await call('POST', '/api/queue/allow', { ids: [pressed], models: [model] })).status, 409, 'it does not wait')
+  let r = await call('POST', '/api/queue/allow', { ids: [a], models: [model] })
+  assert.equal(r.status, 200)
+  assert.deepEqual([r.body.jobs[0].pays, r.body.queue.asks], [[model], [b]])
+  r = await call('POST', '/api/queue/allow', { route: 'builtin' })
+  assert.deepEqual([r.body.jobs.map((j) => [j.id, j.pays, j.asks]), r.body.queue.asks], [[[b, null, null]], []])
+  for (const id of [a, b, pressed]) await call('POST', `/api/jobs/${id}/cancel`)
+  svc.settings.update({ pipeline: { useLlm: false } })
+})
+
 test('the queue held from the service: jobs wait, move, and are said in /api/state', async () => {
   let r = await call('POST', '/api/queue', { paused: true })
   assert.equal(r.status, 200)

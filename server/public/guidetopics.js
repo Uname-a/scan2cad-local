@@ -217,6 +217,7 @@ export const GUIDE = [
     text: [
       mark('Main holds the tools used most, in the order of the work; each is under its own tab too.'),
       mark('Scan reads the scan and changes nothing on the part: fill in what the box asks for, press Run (OK for Thickness), and the answer stands in the box.'),
+      mark('Regions cuts the scan into its faces, each in a colour of its own: the slider goes from coarse to fine, and a click on a region picks it. Where a region is wrong, select on the scan with Flood, Brush or another tool of the tab, and make a region of the selection, or add it to the one picked or take it from it; Split, Merge and “Set its kind” put the rest right.'),
       mark('Reference lays planes, cylinders, points and the like on the scan, to build from and to measure between: with a Fit tool open, click the scan where the box says, press OK, and what was fitted stands under Objects. Line, Construct and Dimension start from what is fitted already.'),
       mark('Sketch is for the outlines that solids are made from: “New sketch” wants a plane or a flat face, “Sketch from the scan’s cut” a plane to cut the scan at and lines fitted to the cut, and “Edit the sketch” a sketch that is there. Done in the editor keeps what you drew.'),
       mark('Solid makes material, or cuts it away where Operation says so: have ready what it starts from, a sketch for Extrude and Revolve, a face for Hole, a body for Pattern and Mirror, look at it with Preview, and keep it with OK. What is kept stands in History.'),
@@ -263,6 +264,7 @@ export const TOOL_HELP = {
   // Studio's boxes (studioHelp): by the ribbon's tabs, and one of none.
   studio: ['studio', 'A tool opens as a box'],
   'studio-scan': ['ribbon', 'Scan reads the scan'],
+  'studio-regions': ['ribbon', 'Regions cuts the scan'],
   'studio-reference': ['ribbon', 'Reference lays'],
   'studio-sketch': ['ribbon', 'Sketch is for the outlines'],
   'studio-solid': ['ribbon', 'Solid makes material'],

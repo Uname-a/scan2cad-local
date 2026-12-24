@@ -105,7 +105,8 @@ export function renderReport(r, { brand = null, lang = 'en', sizes = 'mm' } = {}
   // Built moulded (builtMoulded): the scan check's "sheet metal" guess in T's reason said as the walls it read.
   const moulded = builtMoulded(r)
   const why = moulded ? String(r.tolerance?.why ?? '').replace(/\bsheet metal, ([\d.]+) mm gauge/, 'walls $1 mm thick (built as a moulded part, not sheet metal)') : (r.tolerance?.why ?? '')
-  L.push(`| ${t('Tolerance T')} | ±${n(r.tolerance?.T)} mm (${why}) |`)
+  // A part made before 24 December names the engine's own tool in it.
+  L.push(`| ${t('Tolerance T')} | ±${n(r.tolerance?.T)} mm (${why.replace('the two skins scan_qa found', 'the scan\'s two skins')}) |`)
   // The model left no solid and the built-in route made the part (pipeline.js): the model's figures are not this part's.
   // So too when the model's part fitted less well than the built-in one it started from, which is kept (keepBetterOfSeed).
   const madeByRoute = r.route === 'agent+profile' || Boolean(r.seedKept)

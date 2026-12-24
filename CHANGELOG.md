@@ -7,6 +7,21 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **No paid AI model runs without your word.** Where nobody pressed a button (a
+  scan from the inbox or the file manager, a part still waiting when the app
+  was closed, a model changed since), the part waits in the list with the
+  model's name, to be built with it or by the built-in route, one at a time or
+  all at once, while the other parts go on. Where you start a part yourself,
+  the model is named beside the button, a second opinion and a fallback too.
+- **The report follows the unit you set.** After switching between millimetres
+  and inches, the report shown with a part is in the new unit. The files made
+  with the part stay as they were.
+- **A run outlives more than one freeze of the engine.** It goes on from its
+  last save up to three times, where the second freeze used to end it. After
+  the first, the engine runs without the part of the browser that freezes it,
+  until the app is started again: some steps, smoothing above all, then take
+  up to twice as long. With an AI model, up to three turns may be paid again
+  each time.
 - **Regions: the scan cut into its faces, in Studio.** A *Regions* tab cuts the
   whole scan into regions with one slider, each in a colour and named by what
   it is: flat, round, cone, ball, ring, pulled, turned or free, with its size,
@@ -551,6 +566,17 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   card tells inside from outside, 31 s; the job's log says so. The meshes are
   otherwise the same to the last bit, with a card or without.
 
+- **A part the built-in route cannot fit no longer spends minutes on its
+  finish.** Without an AI model, the app squares a part's short sides, leans
+  its walls and puts rounds and chamfers on after it has kept its best
+  profile. Where under 25 % of the scan lies within tolerance of that profile,
+  there is too little of it on the part to read these off: the short sides,
+  the walls and the chamfers are now left out, and the log says so; the rounds
+  stay. A freeform mesh kept at 23.7 % took 6 minutes from start to end in
+  place of 25, and ended at the same 23.7 %. Parts that fit better keep every
+  step. On those, where edges were tried both as rounds and as bevels and the
+  rounds stay, what built is put back, in place of every edge being read and
+  tried a third time.
 - **The small holes of a large scan are filled in seconds.** While repairing
   a scan the app closed its holes one at a time wherever some had to stay
   open (the open end of a bore), and each took the engine another pass over

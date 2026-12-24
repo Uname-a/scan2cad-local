@@ -494,12 +494,15 @@ test('Engineer: a feature picked in the list is lit on the part, and a face clic
   })()`)
   assert.deepEqual(refused, { text: 'The change was not made: no.', top: true, typed: '7', busy: false, after: true })
   // Under the view in a small window: a name picked down the list brings the view back, a face clicked leaves it there.
-  await size(1000, 780)
+  // A low window, so the page scrolls well past the view's top whatever fonts the system has; and the view is looked
+  // for in the pane it scrolls in, which begins under the app's bar, not in the whole window.
+  await size(1000, 600)
   await until("!document.body.classList.contains('bench')", 'the stacked page')
   await js("document.querySelector('#pane').scrollTop = 1e6")
-  assert.equal(inView(await where('#d-viewer')), false)
+  const inPane = "(() => { const [r, p] = ['#d-viewer', '#pane'].map((s) => document.querySelector(s).getBoundingClientRect()); return r.top >= p.top - 1 && r.bottom <= p.bottom + 1 })()"
+  assert.equal(await js(inPane), false, 'the view scrolled away')
   await pick('Block')
-  await until("(() => { const r = document.querySelector('#d-viewer').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight + 1 })()", 'the view scrolled back')
+  await until(inPane, 'the view scrolled back')
   const w = await where('#d-viewer')
   await click((w.left + w.right) / 2 + 20, (w.top + w.bottom) / 2 + 20)
   assert.equal(await said(), 'Top cut extrude · 1 face')
@@ -647,6 +650,64 @@ test('the queue strip: held with parts waiting, then set for a time; waiting par
   assert.equal(set.main, 'Start now')
   // Back as it was: the two taken out of line, the queue released with nothing in it.
   for (const id of ids.slice(0, 2)) svc.jobs.cancel(id)
+  svc.jobs.setQueue({ paused: false })
+  await until("document.querySelector('#q-strip').hidden", 'the strip to go')
+})
+
+test('parts nobody pressed for that would use a paid AI model: said with the model in the list and in the part, let go one by one or all at once (STUDIO.md W77)', { skip }, async () => {
+  await size(1280, 800)
+  await level('simple')
+  // A made-up model at an address that does not exist, never called: the queue is held all along.
+  svc.jobs.setQueue({ paused: true })
+  svc.settings.update({ keys: { custom: { baseUrl: 'https://models.invalid/v1', apiKey: 'made-up' } }, llm: { provider: 'custom', model: 'made-up' }, pipeline: { useLlm: true } })
+  // Parts of its own: the tests after this one count what the others have in their logs.
+  const mine = ['asks 1.stl', 'asks 2.stl', 'asks 3.stl'].map((name) => {
+    const { id } = svc.jobs.create({ name })
+    fs.writeFileSync(svc.jobs.inputPath(id, 'scan.stl'), cubeStl())
+    svc.jobs.start(id)
+    return id
+  })
+  const model = svc.jobs.summary(svc.jobs.get(mine[0])).asks[0]
+  assert.match(model, /made-up$/)
+  await open(`#job=${mine[0]}`)
+  await until("document.querySelectorAll('#jobs .jask').length === 3 && !document.querySelector('#d-ask').hidden", 'the three asked about')
+  await until("!document.querySelector('#detail.loading')", 'the part')
+  const row = await js(`(() => {
+    const li = [...document.querySelectorAll('#jobs li')].find((x) => x.querySelector('.jask') && x.textContent.includes('asks 1'))
+    return { badge: li.querySelector('.badge').textContent, turn: li.querySelector('.badge').classList.contains('turn'), text: li.textContent, buttons: [...li.querySelectorAll('.jask button')].map((b) => b.textContent), bar: !!li.querySelector('.jbar') }
+  })()`)
+  assert.equal(row.badge, 'Your turn')
+  assert.equal(row.turn, true)
+  assert.ok(row.text.includes(`Costs money, waits for your OK: ${model}`), row.text)
+  assert.deepEqual(row.buttons, [`Build with ${model}`, 'Use the built-in route'])
+  assert.equal(row.bar, false, 'no progress for one that waits')
+  const pane = await js("({ say: document.querySelector('#d-ask-say').textContent, buttons: [...document.querySelectorAll('#d-ask-acts button')].map((b) => b.textContent), progress: document.querySelector('#d-progress').hidden, cancel: document.querySelector('#d-cancel').hidden })")
+  assert.ok(pane.say.includes(model) && /waits for your OK/.test(pane.say) && /costs money/.test(pane.say), pane.say)
+  assert.deepEqual(pane.buttons, row.buttons)
+  assert.deepEqual([pane.progress, pane.cancel], [true, false])
+  for (const l of ['simple', 'engineer']) {
+    await level(l)
+    const go = await where('#d-ask-acts button')
+    assert.ok(inView(go) && go.onTop, `${l}: its button on screen`)
+    const all = await where('#q-asks-all')
+    assert.ok(inView(all) && all.onTop, `${l}: the one for all on screen`)
+    assert.ok((await where('#jobs')).height >= 140, `${l}: the list keeps room for its parts`)
+  }
+  await level('simple')
+  assert.match(await js("document.querySelector('#q-asks-say').textContent"), /^3 parts wait for your OK/)
+  // One by the built-in route, from its own pane; one press for the two left.
+  await js("document.querySelector('#d-ask-acts [data-allow=\"builtin\"]').click()")
+  await until("document.querySelector('#d-ask').hidden && document.querySelectorAll('#jobs .jask').length === 2", 'the first let go')
+  assert.equal(svc.jobs.get(mine[0]).llm.provider, 'none')
+  await js("document.querySelector('#q-asks-all').click()")
+  await until("document.querySelector('#q-asks').hidden && !document.querySelector('#jobs .jask')", 'the others let go')
+  assert.deepEqual(mine.slice(1).map((id) => svc.jobs.summary(svc.jobs.get(id)).pays), [[model], [model]])
+  assert.equal(svc.jobs.running, null, 'the queue is held still: nothing ran')
+  for (const id of mine) {
+    svc.jobs.cancel(id)
+    await gone(id)
+  }
+  svc.settings.update({ pipeline: { useLlm: false } })
   svc.jobs.setQueue({ paused: false })
   await until("document.querySelector('#q-strip').hidden", 'the strip to go')
 })

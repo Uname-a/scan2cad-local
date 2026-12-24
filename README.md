@@ -190,6 +190,13 @@ Scan2CAD Local. The installer adds the app to that list for STL, PLY, OBJ,
 3MF and point clouds, without making it their default. The scan starts as a
 job at once.
 
+**Your OK before money is spent:** a part nobody pressed a button for is not
+built with an AI model that costs money until you say so: a scan from the inbox
+or opened from the file manager, and any part still waiting when the app was
+closed. It waits in the list with the model's name and two buttons, to build
+with that model or by the built-in route, and the other parts go on. Where you
+start a part yourself, the model is named beside the button.
+
 **Command line:** `scan2cad` in the install folder (Windows:
 `%LOCALAPPDATA%\Programs\Scan2CAD Local\scan2cad.cmd`; Linux: `scan2cad`
 beside the app) runs scans through the app as it is set up — its AI model and

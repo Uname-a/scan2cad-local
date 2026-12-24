@@ -285,6 +285,7 @@ export class Engine {
   async #closeFrozen({ idle, ms, what: tool }) {
     this.log(`The engine page has said nothing for ${Math.round(ms / 1000)} s during ${tool}, ${idle ? 'and does no work: it is frozen, and' : 'though it may be at work: it'} is closed, to start afresh`)
     // Refused from here on, whoever asks while it closes; stop() lets go of a lost session, so it is said again after.
+    this.afterFreeze()
     const lost = { tool, at: new Date().toISOString(), frozen: true }
     this.closing = this.stop()
       .catch((err) => this.log(`The frozen engine could not be closed: ${err.message}`))
@@ -294,6 +295,16 @@ export class Engine {
       })
     await this.closing
     return new FrozenPageError(tool)
+  }
+
+  /**
+   * The page froze: every page from here on, until the app is started again, runs without the script compiler's top
+   * tier (browser.js turbofanOff, STUDIO.md W88). That tier is what froze it in Chrome 159; the engine is slower for it.
+   */
+  afterFreeze() {
+    if (this.browser.withoutTurbofan !== false) return
+    this.browser.plain = true
+    this.log('The engine goes on without its script compiler’s top tier (TurboFan), which can freeze the page. Some steps, smoothing above all, take up to twice as long. Starting the app again turns it back on')
   }
 
   /** Whether the page is frozen, asked now, with no call of its own: closed then. At once where it answers, or there is none; some ten seconds where it says nothing. */
@@ -684,7 +695,7 @@ export class Engine {
    */
   async call(name, args = {}, { timeoutMs = toolLimit(name), signal } = {}) {
     // What opens a session has no need of the page a cancelled call before it is being stopped on: should that prove frozen,
-    // the fresh one is waited for here, and the next part does not spend on it the one freeze a run is gone on after.
+    // the fresh one is waited for here, and the next part does not spend on it one of the freezes a run is gone on after.
     if (this.settling && LOADS_SESSION.has(name)) {
       await inTime(this.settling, { signal })
       if (this.lost?.frozen) await this.ensurePage()

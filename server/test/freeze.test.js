@@ -2,7 +2,7 @@
 // The engine's page frozen under a call (pagewatch.js) and under a run
 // (afresh.js), with a stand-in for the engine whose call never settles and
 // whose page says nothing: the call given up in time, the page closed once, the
-// run gone on with from its checkpoint, a second freeze its end; and a slow page
+// run gone on with from its checkpoint three times, a fourth freeze its end; and a slow page
 // that is at work, waited for.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -43,7 +43,7 @@ const STILL = { pid: 1, worked: 1, all: 5, turn: false, wanting: false, beside: 
 function engineWith(answer, page = { awake: true, works: false }) {
   const lines = []
   const sent = []
-  const host = { stops: 0, asks: 0, stop: async () => void host.stops++, pulse: () => (host.asks++, pulse(page)) }
+  const host = { plain: false, get withoutTurbofan() { return this.plain }, stops: 0, asks: 0, stop: async () => void host.stops++, pulse: () => (host.asks++, pulse(page)) }
   const engine = new Engine({ settings: { get: () => ({ engine: { consent: true, token: 't' } }) }, pageHost: host, outDir: path.join(tmp, 'out'), log: (l) => lines.push(l) })
   let worked = 1
   Object.assign(engine.watch, { lookMs: 10, workMs: 20, look: async () => (page.works === null ? null : { ...STILL, worked: page.works ? (worked += 0.1) : worked, ...page.look }) })
@@ -71,6 +71,8 @@ test('a call whose page says nothing and does nothing is given up in time, the p
   assert.match(both[0].reason.message, /^The engine stopped answering during reverse_sketch_edit and was closed\.$/)
   assert.equal(host.stops, 1)
   assert.ok(lines.some((l) => /has said nothing for .* s during reverse_sketch_edit, and does no work: it is frozen, and is closed/.test(l)), lines.join('\n'))
+  assert.equal(host.plain, true, 'the next page without the compiler’s top tier')
+  assert.equal(lines.filter((l) => /TurboFan/.test(l)).length, 1)
   const n = sent.length
   await assert.rejects(engine.call('reverse_feature_list', {}), pageLost)
   assert.equal(sent.length, n, 'nothing sent to the page that holds nothing')
@@ -278,7 +280,7 @@ test("a program's first thread on this computer: its time grows with its work", 
 const frozen = (tool) => new FrozenPageError(tool)
 const usage = (turns, cost) => ({ input: 100 * turns, output: 10 * turns, cost, costKnown: true, turns })
 
-test('a run goes on from its checkpoint once, what a model was paid kept in it and counted; the second freeze ends it', async () => {
+test('a run goes on from its checkpoint three times, what a model was paid kept in it and counted; the fourth freeze ends it', async () => {
   let kept = { turns: 8, usage: usage(12, 0.6), result: {}, project: 'p' }
   const steps = { read: () => kept && { ...kept }, write: (_dir, s) => (kept = { ...s, project: 'p' }), added: addedUsage }
   const lines = []
@@ -293,15 +295,15 @@ test('a run goes on from its checkpoint once, what a model was paid kept in it a
     if (spent.length === 1) kept = { ...kept, turns: 8, usage: usage(8, 0.4) }
     throw frozen('reverse_feature_add')
   }
-  await assert.rejects(throughFreeze(job, ctx, attempt, steps), (e) => pageLost(e) && /stopped answering a second time in this run, during reverse_feature_add: the run stops here\. Its last save is kept/.test(e.message))
-  assert.deepEqual(spent, [0, 0.3])
-  assert.equal(lines.length, 1)
+  await assert.rejects(throughFreeze(job, ctx, attempt, steps), (e) => pageLost(e) && /stopped answering a fourth time in this run, during reverse_feature_add: the run stops here\. Its last save is kept/.test(e.message))
+  assert.deepEqual(spent.map((x) => Number(x.toFixed(2))), [0, 0.3, 0.6, 0.9])
+  assert.equal(lines.length, 3)
   assert.match(lines[0], /^The engine stopped answering during reverse_feature_add\. It was closed and is started afresh\. The run goes on from its last save, after 8 turns of modelling\.$/)
-  // The four turns before this run and all six of it, the two since the save too.
-  assert.equal(kept.usage.turns, 10)
-  assert.equal(Number(kept.usage.cost.toFixed(2)), 0.5)
+  // The four turns before this run and all it was paid since, each time's two turns after the save too: as it stood when last gone on with.
+  assert.equal(kept.usage.turns, 22)
+  assert.equal(Number(kept.usage.cost.toFixed(2)), 1.1)
   // The job counts a run's spend from its last word on it: the second attempt's goes on from the first's.
-  assert.deepEqual(told.map((e) => e.usage.turns), [6, 12])
+  assert.deepEqual(told.map((e) => e.usage.turns), [6, 12, 18, 24])
 })
 
 test('a run frozen before its first save starts over once, but no model is asked from the start again, and a cancelled one is left', async () => {
@@ -360,10 +362,10 @@ test('the pipeline: a freeze after the model finished asks it nothing again', as
   }
   const lines = []
   const err = await runPipeline({ id: 'j', name: 'part', dir, resume: true }, { engine, settings, log: (m) => lines.push(m), stage: () => {} }).catch((e) => e)
-  assert.match(err.message, /a second time in this run, during reverse_body_check/)
+  assert.match(err.message, /a fourth time in this run, during reverse_body_check/)
   assert.equal(err.code, 'page_lost')
   assert.equal(asked, 1, 'the model was asked once')
-  assert.equal(pages, 2)
+  assert.equal(pages, 4)
   assert.ok(lines.some((l) => /goes on from its last save, the modelling done\.$/.test(l)), lines.join('\n'))
   assert.ok(lines.some((l) => /^The model had finished the part/.test(l)), lines.join('\n'))
   assert.ok(!seen.some((n) => n === 'reverse_feature_add'), 'the built-in route is not run in its place')

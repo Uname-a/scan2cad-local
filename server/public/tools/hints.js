@@ -3,7 +3,7 @@
 // view, used by the next run — the AI model takes them as facts, and the
 // areas to ignore are cut out of the scan first.
 
-import { $, api, detail, esc, viewer } from '../app/core.js'
+import { $, api, detail, esc, state, viewer } from '../app/core.js'
 import { select } from '../app/detail.js'
 import { forgetFeature } from '../app/featurelink.js'
 import { askPointing, setAskPointing } from '../app/pointing.js'
@@ -12,6 +12,7 @@ import { t } from '../i18n.js'
 import { inches, lenAsIs, sizes, tu } from '../lengths.js'
 import { fail } from '../ui.js'
 import { matchKept } from '../undostack.js'
+import { paidWords } from '../whichmodel.js'
 import { previewing } from './axes.js'
 import { closeTool, measuring, openTool, openToolNamed, setAvail } from './bar.js'
 import { markTool, setMarkTool } from './brush.js'
@@ -87,7 +88,7 @@ export function showHints(job) {
     : job.look
       ? t('Mark what the scan cannot say: the next run uses it.')
       : job.hintsChanged
-      ? t('Changed since this part was built: run again to use them.')
+      ? [t('Changed since this part was built: run again to use them.'), paidWords(job, state)].filter(Boolean).join(' ')
       : list.length
         ? t('Used by the last run.')
         : t('Mark what the scan cannot say: the next run uses it.')

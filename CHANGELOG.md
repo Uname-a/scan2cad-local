@@ -7,6 +7,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Your own AI agent answers what a cleanup is unsure of.** `scan2cad_clean`
+  lists the places, settles each with *keep* or *take*, and opens the cleanup of
+  a part that waits for them; with the last one the part is built. A place the
+  cleanup has no button for is settled by your own selection too: once it is
+  gone, or back, the waiting part goes on by itself.
 - **Small gears come out right.** A whole gear with few teeth was read partly
   below its base circle, where there is no involute, and got the wrong
   pressure angle: one of 18 teeth at 20° was built at 25°. It now gets its

@@ -76,7 +76,7 @@ export function viewOf(state) {
   // large: selecting on it is slow (selectkept.js), which the page says once.
   // A scan renamed (CLEANUP.md K82) goes by its new name; file: the one it was read from.
   const scans = rest.scans.map((s) => ({ ...s, name: nameOf(s), file: s.made ? null : s.name }))
-  const { aside: _aside, asked: _asked, ...seen } = rest
+  const { aside: _aside, asked: _asked, standing: _standing, ...seen } = rest
   // The files there are, those of scans taken out too: a name is not given twice.
   const files = allScans(state).filter((s) => !s.made).map((s) => ({ name: s.name, size: s.source?.size ?? null, k: s.k, out: !state.scans.includes(s) }))
   return { ...seen, scans, files, large: tooLarge(state.current?.count ?? 0, state.scans.some((s) => s.normals)), canUndo: undo.length > 0, canRedo: redo.length > 0, ops: Object.entries(OPS).map(([op, o]) => ({ op, words: o.words })), meshOps: Object.entries(MESH_OPS).map(([op, o]) => ({ op, words: o.words })) }

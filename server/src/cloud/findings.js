@@ -8,16 +8,18 @@
 // list (state.answers), so undo and redo take it along, and a run again of the
 // same scans finds it. It stands only while the list still has what it did: the
 // step it added deleted by hand, the finding is open again; the step in doubt
-// switched off by hand, it is answered.
+// switched off by hand, it is answered. So is one that no answer settles
+// (its tool: select it, see the step), once the points it is about are nearly
+// all gone from the cleaned scan, or back in it, by whatever step (standing).
 //
 // Nothing here needs the page or a job of the queue's: openFindings reads a
 // state (clean.js readState), answerIn changes the cleanup in any folder laid
 // out as a cleanup job's.
 
 import fs from 'node:fs'
-import { MAX_UNDO, addStep, changeStep, readState, removeStep, resultIsFor, snapshot, viewOf as listView, writeState } from './clean.js'
+import { MAX_UNDO, addStep, changeStep, readState, removeStep, resultFile, resultIsFor, snapshot, viewOf as listView, writeState } from './clean.js'
 import { foundFile, idOf } from './findanswers.js'
-import { unsureWords } from './selfcheck.js'
+import { keptOf, unsureWords } from './selfcheck.js'
 import { readCloud } from './store.js'
 import { apart } from './work.js'
 
@@ -44,6 +46,35 @@ function stands(state, act, step) {
   return Boolean(s?.enabled) && ['keep', 'remove'].every((k) => (act.params[k] ?? []).every((p) => (s.params[k] ?? []).some((q) => same(p, q))))
 }
 
+/** Of the points a finding is about, the share gone from the cleaned scan, or back in it, that settles it whatever step did it. */
+const NEARLY_ALL = 0.9
+/** What the cleaned scan is made of, for what was read off it to be known to be of it. */
+const madeOf = (state) => JSON.stringify([state.steps.filter((s) => s.enabled).map((s) => [s.id, s.params]), state.scans.map((s) => [s.k, s.pose])])
+
+/**
+ * What the cleaned scan itself says of the findings whose points were kept: { of (the list it was read at), is: { id:
+ * 'keep' or 'take' } }, those only that stand otherwise than the one click left them. Read after a change is played
+ * (cleanjobs.js change, answerIn), kept with the state (state.standing), and worth nothing once the list is another.
+ */
+export function standing(dir, state) {
+  const is = {}
+  const asked = movedSince(state) ? [] : askedOf(state).filter((u) => Number.isInteger(u.lit))
+  const found = asked.length ? foundPoints(dir) : null
+  if (found?.count) {
+    const cloud = readCloud(resultFile(dir))
+    const reach = Math.max(0.1, 2 * Math.max(...state.scans.map((s) => Number(s.spacing) || 0)))
+    for (const u of asked) {
+      const own = []
+      for (let i = 0; i < found.count; i++) if (found.scan[i] === u.lit) own.push(found.positions[3 * i], found.positions[3 * i + 1], found.positions[3 * i + 2])
+      if (!own.length) continue
+      const there = keptOf(Float32Array.from(own), cloud, reach).reduce((n, k) => n + k, 0) / (own.length / 3)
+      const now = there >= NEARLY_ALL ? 'keep' : there <= 1 - NEARLY_ALL ? 'take' : null
+      if (now && now !== (AS_IT_IS[u.why] ?? 'keep')) is[u.id] = now
+    }
+  }
+  return { of: madeOf(state), is }
+}
+
 /** What was answered to a finding, as the list stands: 'keep', 'take', or null while it is open. */
 function answeredTo(state, u) {
   const act = doOf(u)
@@ -55,7 +86,9 @@ function answeredTo(state, u) {
   }
   // The step in doubt taken back, by an answer or by hand.
   const back = ['keep', 'take'].find((is) => act[is]?.as === 'change' && stands(state, act[is]))
-  return back ?? (a && stands(state, act[a.is], a.step) ? a.is : null)
+  if (back) return back
+  if (a && stands(state, act[a.is], a.step)) return a.is
+  return state.standing?.of === madeOf(state) ? (state.standing.is[u.id] ?? null) : null
 }
 
 /** Whether the list's points were moved since the findings were made: their places are elsewhere then. */
@@ -85,6 +118,9 @@ export function findingsOf(state) {
     }
   })
 }
+
+/** Whether the one click was unsure of anything. */
+export const asksOf = (state) => askedOf(state).length > 0
 
 /** Those still to be answered. */
 export const openFindings = (state) => findingsOf(state).filter((f) => !f.answered)
@@ -144,6 +180,7 @@ export async function answerIn(dir, id, is, { ply = null, log = () => {}, signal
   const next = answer(state, id, is)
   if (!same(next.steps, state.steps) || !resultIsFor(dir, next)) {
     next.current = await apart('replay', { jobDir: dir, state: next, ply }, { log, signal })
+    if (asksOf(next)) next.standing = await apart('standing', { jobDir: dir, state: next }, { log, signal })
     if (next.mesh.current) next.mesh = { ...next.mesh, stale: true }
   }
   writeState(dir, next)

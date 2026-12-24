@@ -1557,8 +1557,8 @@ on the strip or in the stage it belongs to.
   the colours and the angle check that need it.
   **Left.** 34cf221e and 44a8ac6f do not
   read as raw captures and get the light cleaning; the second is worse for it.
-  A place with only a tool to settle it by does not count as answered, so it
-  does not send the part on. Figures: `docs/cleanup-measurements.md` ("K80").
+  A place with only a tool to settle it by sends the part on since, once the
+  tool has done it (K81). Figures: `docs/cleanup-measurements.md` ("K80").
 - **K81 · Unsure places, one click each · Both · S · P1.** The one click
   says what it is unsure of (K75) as one line of words and amber balls on
   the scan; nothing can be clicked. Each becomes a line of its own: a click
@@ -1583,8 +1583,14 @@ on the strip or in the stage it belongs to.
   date, as after any step. On two of the scans tried a large piece against
   the part has no "Take it away", since no one step takes it alone. A scan
   left out was tested on made-up states, not on real scans; the second look
-  on made-up answers, not an AI model's. `scan2cad_clean` (your own agent)
-  cannot answer one yet.
+  on made-up answers, not an AI model's.
+  **An agent answers them too (24 December).** `scan2cad_clean` lists the open
+  places in `state`, `answer` settles one, `open` opens the cleanup of a part
+  that waits, and the last one settled answers with the built part; `start`
+  takes a preset, so the one click runs first. A place no answer settles
+  counts as settled once nearly all its points (90 %) are gone from the
+  cleaned scan, or back in it, by any other step. Tested against a stand-in
+  app; not tried with a real agent.
 
 *More scans, and more than one part.*
 

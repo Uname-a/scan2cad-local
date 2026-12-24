@@ -7,7 +7,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { MAX_SCANS, MAX_UNDO, addStep, changeStep, changeScan, cleanDir, forgetList, meshSettings, moveStep, nameOf, readState, redo, removeStep, resultIsFor, saveList, scanFile, setPoses, snapshot, undo, useList, withScans, writeState } from './clean.js'
-import { answer, answerWords, findingsOf, foundPoints, viewOf } from './findings.js'
+import { answer, answerWords, asksOf, findingsOf, foundPoints, openFindings, viewOf } from './findings.js'
 import { askInWords, checkProposed, runAssistant, secondLook, stateLines, whichIsPart } from './aiclean.js'
 import { configureLlm, keyProblem } from '../pipeline.js'
 import { runsHere } from '../llm.js'
@@ -283,16 +283,19 @@ export class CleanJobs {
 
   /**
    * The list changed by change(state) → state, played again, kept, and the cleaned PLY written again. Returns the
-   * view. A change whose playing fails is not kept.
+   * view. A change whose playing fails is not kept. The one that settles the last place a waiting part asked about, by
+   * an answer or by any step, sends the part on (#goesOn). said: what the log says of it.
    */
-  change(id, change) {
+  change(id, change, { said = null, answered = false } = {}) {
     // The mesh's run is started once the change is kept and its lock let go: the queue refuses a cleanup while a
     // change to it is under way (K49 C3), so started from inside, it never ran.
     let start = false
+    let asked = answered
     return this.#one(id, async () => {
       const job = this.#job(id)
       const dir = this.#dir(id)
       const state = readState(dir)
+      asked ||= openFindings(state).length > 0
       if (!state.scans.length) throw Object.assign(new Error('Its scans are not read yet: run it first.'), { status: 409 })
       const next = change(state)
       // Played again where the steps or a scan's pose changed; a scan shown or hidden is the view's alone.
@@ -305,6 +308,7 @@ export class CleanJobs {
       const ply = path.join(dir, 'out', cleanedName(job.name))
       const played = stepsChanged || !resultIsFor(dir, next)
       if (played) next.current = await this.#work(id, 'replay', { jobDir: dir, state: next, from, ply }, { log: (l) => this.jobs.log(id, l) })
+      if (played && asksOf(next)) next.standing = await this.#work(id, 'standing', { jobDir: dir, state: next })
       // A mesh made from the cloud as it was is not of it now: said so, and made again when asked (not at every step).
       if (stepsChanged && next.mesh.current) next.mesh = { ...next.mesh, stale: true }
       writeState(dir, next)
@@ -314,8 +318,29 @@ export class CleanJobs {
       start = next.mesh.wanted && meshAsAsked(next.mesh) !== meshAsAsked(state.mesh) && typeof this.jobs.start === 'function'
       // Made beside the answer, which does not wait for it; where a run starts, it is the run's.
       if (played && !start) this.#picture(id)
+      if (said) this.jobs.log(id, said(findingsOf(next)))
       return { ...viewOf(next), ready: true, queued: start }
-    }).then((v) => (start ? this.#started(id, v) : v))
+    })
+      .then((v) => (asked && !start ? this.#goesOn(id, v) : v))
+      .then((v) => (start ? this.#started(id, v) : v))
+  }
+
+  /**
+   * In the cleanup of a part that waits for its unsure places (K80): once every one is settled, the part is sent on,
+   * and the view names it (sentTo). A place no answer settles counts when its points are gone, or back (findings.js
+   * standing): a selection deleted, the step in doubt changed.
+   */
+  async #goesOn(id, v) {
+    const part = this.jobs.get(this.jobs.get(id)?.cleanOf?.id)
+    if (part?.status !== 'waiting' || part.waitFor !== 'cleaned' || !v.findings.length || v.findings.some((f) => !f.answered)) return v
+    try {
+      await this.#backTo(id, part, { settled: true })
+      return { ...v, sentTo: part.id }
+    } catch (err) {
+      // What was changed is kept all the same: the part is sent for by hand.
+      this.jobs.log(id, `Every place is settled, but ${part.name} could not be built from it: ${err.message}`)
+      return v
+    }
   }
 
   /** The picture for the list made of the points as they are now, and the page told. */
@@ -635,23 +660,10 @@ export class CleanJobs {
 
   /**
    * What the one click was unsure of answered (findings.js, CLEANUP.md K81): is 'keep', 'take', or null to ask again. In
-   * the cleanup of a part that waits for these answers (K80), the last one sends it back: the part goes on, and the view
-   * names it (sentTo).
+   * the cleanup of a part that waits for these answers (K80), the last one sends the part on (#goesOn).
    */
   answer(id, finding, is) {
-    return this.change(id, (s) => answer(s, finding, is)).then((v) => {
-      this.jobs.log(id, answerWords(v.findings.find((f) => f.id === finding), is))
-      const part = this.jobs.get(this.jobs.get(id)?.cleanOf?.id)
-      if (is === null || part?.status !== 'waiting' || part.waitFor !== 'cleaned' || v.findings.some((f) => !f.answered)) return v
-      return this.#backTo(id, part, { settled: true }).then(
-        () => ({ ...v, sentTo: part.id }),
-        // The answer is kept all the same: the part is sent for by hand.
-        (err) => {
-          this.jobs.log(id, `Every place is settled, but ${part.name} could not be built from it: ${err.message}`)
-          return v
-        },
-      )
-    })
+    return this.change(id, (s) => answer(s, finding, is), { said: (found) => answerWords(found.find((f) => f.id === finding), is), answered: is !== null })
   }
 
   /** What the one click was unsure of, each with its answers and what was answered; points: those they are about. */

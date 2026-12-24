@@ -2251,6 +2251,12 @@ async function changed(promise, { told = false } = {}) {
       // Another count of points is said by the sentence over the view.
       if (!told && !gone() && view.current?.count === JSON.parse(before)[1]) tell($('#cl-status').textContent)
     }
+    // The last place a waiting part asked about is settled, by an answer or by hand (CLEANUP.md K80): it goes on, and is shown.
+    if (gone() || !view?.sentTo) return
+    const part = view.sentTo
+    delete view.sentTo
+    notify(t('Every place is settled: the part is now built from this cleanup.'))
+    await toPart(part)
   } catch (err) {
     if (gone()) return
     // A tick put on or off, and not kept: as it was.
@@ -2586,16 +2592,7 @@ function initUnsure() {
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? res.statusText)
       return unpack(await res.arrayBuffer())
     },
-    answer: async (id, is) => {
-      const gone = leaving()
-      await changed(post(`findings/${id}`, { answer: is }), { told: true })
-      // The last place a waiting part asked about (CLEANUP.md K80): it goes on, and is shown.
-      if (gone() || !view?.sentTo) return
-      const part = view.sentTo
-      delete view.sentTo
-      notify(t('Every place is settled: the part is now built from this cleanup.'))
-      await toPart(part)
-    },
+    answer: (id, is) => changed(post(`findings/${id}`, { answer: is }), { told: true }),
     leaving,
     align: async ({ step }) => {
       const gone = leaving()

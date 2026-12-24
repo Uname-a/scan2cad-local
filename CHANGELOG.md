@@ -7,6 +7,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **No more skins over a hole pattern's holes.** The tool that cuts them could
+  stop a fraction of a thousandth of a millimetre short of the part's face,
+  and each hole was closed by a skin with no thickness. It now runs 0.001 mm
+  past both faces, from its plane's exact place.
 - **A part made from a cleanup is not fitted to what the cleanup made up.** The
   sides and wide holes its mesh drew across, amber in the view, are left open
   in the copy the part is modelled from, and the report says how much. The

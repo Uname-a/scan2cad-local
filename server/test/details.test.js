@@ -552,7 +552,7 @@ test('a pattern built as one hole and a pattern feature: kept with its parameter
   assert.deepEqual(adds.map((f) => [f.kind, f.name]), [['sketch', 'Hole pattern hole'], ['extrude', 'Hole pattern tool'], ['pattern', 'Hole pattern'], ['boolean', 'Hole pattern cut']])
   // The first hole at the grid's corner; the plane's normal faces down, so the extent turns with it.
   assert.deepEqual(adds[0].sketch.entities, [{ kind: 'circle', c: [8, 8], r: 3.3 }])
-  assert.deepEqual(adds[1].extent, { kind: 'distance', from: -6, to: 0 })
+  assert.deepEqual(adds[1].extent, { kind: 'distance', from: -6.001, to: 0.001 })
   assert.deepEqual([adds[2].mode, adds[2].count, adds[2].step, adds[2].count2, adds[2].step2], ['linear', 2, 64, 2, 34])
   assert.deepEqual(adds[3], { kind: 'boolean', name: 'Hole pattern cut', op: 'cut', body: 'Body z', tool: 'Hole pattern' })
   assert.ok(!calls.some(([n]) => n === 'history_restore'))
@@ -568,7 +568,7 @@ test('a pattern built as one hole and a pattern feature: kept with its parameter
 test('a through hole’s tool runs past both faces, and a pattern that seals hollows is taken back (AUDIT-2026-11-30 V1)', async () => {
   // The sample part's plate: 6.040615 mm thick, its faces at ±3.0203075. Rounded to the nearest, the tool stopped short of both.
   const item = { words: '4 × Ø6.6', from: 'Sketch z', pattern: { kind: 'grid', count: 4, cols: 2, rows: 2, pitch: 64, pitch2: 34, ideal: [[8, 8], [72, 8], [8, 42], [72, 42]], dirs: [[1, 0], [0, 1]] }, frame: { origin: [0, 0, 0], basisU: [1, 0, 0], basisV: [0, 1, 0], normal: [0, 0, 1] }, span: [-3.0203075, 3.0203075], r: 3.3, remove: async () => true }
-  const run = async (voidsAfter) => {
+  const run = async (voidsAfter, it = item) => {
     const calls = []
     let id = 0
     let cut = false
@@ -582,13 +582,19 @@ test('a through hole’s tool runs past both faces, and a pattern that seals hol
       if (name === 'reverse_feature_update') return { json: { updated: [{ status: 'ok' }] } }
       return { json: {} }
     }
-    const out = await holePatternFeatures({ tryCall, body: 'Body z', items: [item], T: 0.1, withinT: 99.4, score: async () => 99.4 })
+    const out = await holePatternFeatures({ tryCall, body: 'Body z', items: [it], T: 0.1, withinT: 99.4, score: async () => 99.4 })
     return { out, calls }
   }
   const { out, calls } = await run(0)
   const tool = calls.find(([n, a]) => n === 'reverse_feature_add' && a.feature.kind === 'extrude')[1].feature
-  assert.deepEqual(tool.extent, { kind: 'distance', from: -3.0204, to: 3.0204 })
+  assert.deepEqual(tool.extent, { kind: 'distance', from: -3.0214, to: 3.0214 })
   assert.equal(out.made.length, 1)
+  // The bench's plate, its sketch's plane at no round number (A9): the tool's plane at that very place, its ends past the faces.
+  const [o, half] = [3.29583651140274, 3.2954830496018985]
+  const off = await run(0, { ...item, frame: { ...item.frame, origin: [0, 0, o] }, span: [-half, half] })
+  const { pz } = off.calls.find(([n, a]) => n === 'element_construct' && a.kind === 'plane')[1].params
+  const { from, to } = off.calls.find(([n, a]) => n === 'reverse_feature_add' && a.feature.kind === 'extrude')[1].feature.extent
+  assert.ok(pz + to > o + half + 0.0009 && pz + from < o - half - 0.0009)
   const sealed = await run(4)
   assert.deepEqual(sealed.out.made, [], 'the score did not move, but the holes are sealed in')
   assert.ok(sealed.calls.some(([n]) => n === 'history_restore'))

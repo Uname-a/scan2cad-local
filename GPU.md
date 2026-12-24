@@ -26,8 +26,8 @@ three parts' results, STEP data and STL files are the same, every reading
 within 1.3e-6 mm of software's, and the Revo cleanup job's mesh has the same
 figures (that job on `ff3cf8c` alone). **Not in an installed app before the next release.**
 
-Next, on this computer: a clock on the cloud's pictures (GP18), to settle
-whether to leave them; then the window's own views (phase 4). On others: AMD
+Next, on this computer: the window's own views (phase 4); the cloud's
+pictures were clocked and left on the processor (GP18). On others: AMD
 and Intel (GP7) on the Steam Deck and the Iris Xe laptop. The test scans
 (`testdata/`) are on the computer with the RTX 5070 Ti: the bench runs there.
 
@@ -817,8 +817,20 @@ suits a card, but Node has no WebGPU of its own. The largest piece here.
 
   **To check** with GP7 and GP23: on built-in graphics, whether 400,000 is
   the right floor.
-- [ ] **GP18 · P3 · The cloud's pictures** (`cloud/pictures.js`). Splats into
+- [x] **GP18 · P3 · The cloud's pictures** (`cloud/pictures.js`). Splats into
   a depth buffer; small beside the rest. Likely left as it is.
+
+  **Settled (23 December): left on the processor.** They are drawn only for
+  the AI model's look at a cleanup, from 400,000 points at most: the sheet of
+  six views 0.22 to 0.27 s of processor time, a close-up 0.10 to 0.12 s (**run**,
+  8651cd4d and b33f7c38). The card's page takes longer to open. Each
+  close-up drew the whole sheet again and threw it away; it no longer does:
+  the sheet and three close-ups in 0.55 s for 1.34, the same pictures to the
+  last bit.
+
+  What does take time in that look is finding the pieces (`components` in
+  `cloud/clusters.js`): some 12 s of processor time on the 2.9 million points
+  of b33f7c38, most of them there. No item yet.
 
 ## Phase 4 · The window's own views
 

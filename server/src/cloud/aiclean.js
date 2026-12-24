@@ -98,8 +98,8 @@ export function piecesForAi(jobDir, { sample = 400000 } = {}) {
   }
 }
 
-/** The sheet of six views with the pieces coloured and lettered: [{ name, png }]. */
-function piecePictures(facts, focus = null) {
+/** The sheet of six views (or of the views given) with the pieces coloured and lettered, and a close-up of focus: [{ name, png }]. */
+function piecePictures(facts, focus = null, views = undefined) {
   const relabel = new Int32Array(facts.labels.length)
   for (let i = 0; i < relabel.length; i++) {
     const k = facts.labels[i]
@@ -110,7 +110,7 @@ function piecePictures(facts, focus = null) {
   const hi = [0, 1, 2].map((a) => Math.max(...facts.pieces.map((p) => p.max[a])))
   const m = 0.12 * Math.max(...hi.map((v, a) => v - lo[a]), 1)
   const fit = facts.pieces.length ? { min: lo.map((v) => v - m), max: hi.map((v) => v + m) } : null
-  return picturesOf(facts.cloud, { pieces: { labels: relabel, pieces: facts.pieces.map((p, i) => ({ k: i, at: p.at })) }, focus, spacing: facts.spacing, fit })
+  return picturesOf(facts.cloud, { pieces: { labels: relabel, pieces: facts.pieces.map((p, i) => ({ k: i, at: p.at })) }, focus, spacing: facts.spacing, fit, views })
 }
 
 /**
@@ -124,7 +124,7 @@ export function prepareForAi(jobDir, { closeups = true } = {}) {
   if (closeups) {
     for (const p of facts.pieces.slice(1, 8)) {
       const pad = Math.max(...p.size) * 0.4 + 5 * facts.spacing
-      close[p.letter] = piecePictures(facts, { min: p.min, max: p.max, pad, labels: [{ text: p.letter, at: p.at }] }).find((x) => x.name === 'close').png
+      close[p.letter] = piecePictures(facts, { min: p.min, max: p.max, pad, labels: [{ text: p.letter, at: p.at }] }, [])[0].png
     }
   }
   const { pieces, specks, base, spacing } = facts

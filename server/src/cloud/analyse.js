@@ -8,7 +8,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { pick, readCloud } from './store.js'
-import { readState, resultFile } from './clean.js'
+import { loadScans, readState, resultFile } from './clean.js'
 import { scorePieces } from './clusters.js'
 import { joinedFixtures } from './fixture.js'
 import { dotsFromFiles, findDots, findDotsOffBase } from './dots.js'
@@ -100,15 +100,37 @@ function captureOf(jobDir) {
 
 /** Scatter (mm) past which a scan is said to be too noisy to fix: the design spec's ±0.1 mm. */
 export const TOO_NOISY = 0.1
+/** Scatter (mm) from which smoothing is offered: half of what smoothing may move a point by itself (ops.js smooth). */
+const WORTH_SMOOTHING = 0.025
+
+/**
+ * Each finding with the steps that mend it (CLEANUP.md K89): the check's words in its order, the steps those one click
+ * adds. Those of one step — the marker blocks, the mat and the loose pieces go together — are one finding. The strays
+ * and the scatter are said though the check's words do not name them; smoothing is not in the one click, as it moves points.
+ */
+function mendsOf(words, steps, { noise, tooNoisy }) {
+  const of = (test) => words.filter((w) => test.test(w))
+  const by = (op, fixture = false) => steps.filter((s) => s.op === op && Boolean(s.params.fixture) === fixture)
+  const mends = [
+    { words: of(/^a base|^the table/), steps: by('base') },
+    { words: of(/^a clamp|^clamps/), steps: by('delete', true) },
+    { words: of(/marker blocks?|marker mat|apart from the part$/), steps: by('isolate') },
+    { words: of(/seen twice/), steps: by('overlap') },
+    { words: of(/marker dots?$/), steps: by('markers') },
+    { words: ['stray points off the surface'], steps: by('strays') },
+  ]
+  if (noise >= WORTH_SMOOTHING && !tooNoisy) mends.push({ words: [`${noise.toFixed(3)} mm of noise`], steps: [{ op: 'smooth', params: { strength: 0.5, limit: 0.05, keepEdges: true } }] })
+  return mends.filter((m) => m.words.length && m.steps.length)
+}
 
 /**
  * The scan check, on an even sample of the result (its first 400,000 points): { points, spacing, noise (mm, the
  * median scatter off a local plane), doubled (share of points in doubled layers), base (found or not), pieces,
  * colours, raw (a raw scan's signs: doubled layers, uneven spacing), words: [what it says], steps: [{ op, params }] —
- * the steps one click adds }.
+ * the steps one click adds, mends: [{ words, steps }] — each finding with the steps that mend it, by itself (K89) }. scan: one of the cleanup's scans by itself, as it was read, where it stands (K82).
  */
-export function checkCloud(jobDir) {
-  const whole = readCloud(resultFile(jobDir))
+export function checkCloud(jobDir, scan = null) {
+  const whole = scan ? loadScans(jobDir, [scan]) : readCloud(resultFile(jobDir))
   const c = prefix(whole, 400000)
   const spacing = spacingOf(c.positions, c.count)
   const grid = gridFor(c, spacing)
@@ -140,7 +162,7 @@ export function checkCloud(jobDir) {
   const dots = partCount > 100 ? findDots(partCloud, sizes).dots : findDots(c, { ctx, ...sizes }).dots
   // The markers the scans' own files list on the part (K52): Revo Scan leaves a flat disc where each was, nothing to
   // find. Those on the mat go with it.
-  const listed = dotsFromFiles(partCloud, markersPlaced(jobDir, readState(jobDir).scans), spacing).filter((l) => !dots.some((d) => Math.hypot(l.centre[0] - d.centre[0], l.centre[1] - d.centre[1], l.centre[2] - d.centre[2]) < 0.6 * Math.max(l.d, d.d)))
+  const listed = dotsFromFiles(partCloud, markersPlaced(jobDir, scan ? [scan] : readState(jobDir).scans), spacing).filter((l) => !dots.some((d) => Math.hypot(l.centre[0] - d.centre[0], l.centre[1] - d.centre[1], l.centre[2] - d.centre[2]) < 0.6 * Math.max(l.d, d.d)))
   const raw = doubled > 0.01 || uneven > 1.2
   const words = []
   const steps = []
@@ -236,5 +258,6 @@ export function checkCloud(jobDir) {
     tooNoisy,
     words,
     steps,
+    mends: mendsOf(words, steps, { noise, tooNoisy }),
   }
 }

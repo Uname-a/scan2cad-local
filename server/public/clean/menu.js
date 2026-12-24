@@ -10,7 +10,7 @@ import { itemsFrom, itemsOf, menuOn, sideItem, viewEntries } from '../viewmenu.j
 
 const $ = (s) => document.querySelector(s)
 /** The strip's buttons for the selection, in the menu's order; Clear stands beside the count. */
-const SELECTION = ['#cl-delete', '#cl-keep', '#cl-invert', '#cl-grow', '#cl-shrink', '#cl-clear']
+const SELECTION = ['#cl-delete', '#cl-keep', '#cl-split-off', '#cl-invert', '#cl-grow', '#cl-shrink', '#cl-clear']
 
 /** The menu on a pane (workspace.js makePane): el the view, fit() its own fit, whole() what "Whole scan" does there. */
 export function paneMenu(el, { camera, controls, fit, whole }) {

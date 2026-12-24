@@ -8,12 +8,19 @@
 // for the view to colour.
 
 import { readCloud } from './store.js'
-import { OPS } from './ops.js'
+import { playedScans, playStep } from './scanlist.js'
 import { applyPose, loadScans, pointsInBox, resultFile, scanFile, stepContext } from './clean.js'
 import { Grid, spacingOf } from './grid.js'
 import { IDENTITY, compose, fitAll, fitDots, fitOnto, fitsBudget, fitSteady, intrusion, invert, measure, pairsPose, prepareScan, voxelFor } from './register.js'
 import { DOT_SIZES, findDotsOffBase } from './dots.js'
 import { markerFilesIn } from './markerfile.js'
+
+/** Each scan's place in the list, by its number (k). */
+const placesOf = (scans) => {
+  const at = new Int16Array(256).fill(-1)
+  scans.forEach((s, i) => (at[s.k] = i))
+  return at
+}
 
 /** At most this many points of a scan go into its fit: an even sample. */
 const PER_SCAN = 300_000
@@ -23,14 +30,15 @@ const PER_SCAN = 300_000
  * again without it, here and not kept: the overlap a merge takes away is what the fit needs.
  */
 export function alignInput(jobDir, state) {
-  const merging = state.steps.some((s) => s.enabled && s.op === 'merge')
+  // asRead: the state is a trial (placescans.js placeAdded), the result not of it.
+  const merging = state.asRead || state.steps.some((s) => s.enabled && s.op === 'merge')
   if (!merging) return readCloud(resultFile(jobDir), { only: ['positions', 'normals', 'scan'] })
-  let cloud = loadScans(jobDir, state.scans)
+  let cloud = loadScans(jobDir, playedScans(state))
   const ctx = stepContext(jobDir, state)
   for (const step of state.steps) {
     if (!step.enabled || step.op === 'merge') continue
     try {
-      cloud = OPS[step.op].apply(cloud, step.params, ctx).cloud
+      cloud = playStep(cloud, step, ctx).cloud
     } catch {
       /* a step that cannot be applied is left out, as replay does */
     }
@@ -39,16 +47,17 @@ export function alignInput(jobDir, state) {
 }
 
 /**
- * Each scan's points in the cloud (its place in the list: cloud.scan), at most max of each, evenly: [{ P, n, N }], N
+ * Each scan's points in the cloud (cloud.scan: its k), in the list's order, at most max of each, evenly: [{ P, n, N }], N
  * their normals where the cloud has them (null otherwise).
  */
 function byScan(cloud, scans, max = PER_SCAN) {
+  const place = placesOf(scans)
   const count = scans.map(() => 0)
-  for (let i = 0; i < cloud.count; i++) count[cloud.scan ? cloud.scan[i] : 0]++
+  for (let i = 0; i < cloud.count; i++) count[cloud.scan ? place[cloud.scan[i]] : 0]++
   const take = count.map((c) => Math.min(c, max))
   const out = take.map((m) => ({ P: new Float32Array(m * 3), n: 0, N: cloud.normals ? new Float32Array(m * 3) : null }))
   for (let i = 0; i < cloud.count; i++) {
-    const k = cloud.scan ? cloud.scan[i] : 0
+    const k = cloud.scan ? place[cloud.scan[i]] : 0
     const o = out[k]
     if (!o || o.n >= take[k]) continue
     o.P[3 * o.n] = cloud.positions[3 * i]
@@ -573,9 +582,10 @@ export function scanGaps(jobDir, state, { first = 600000, box = null } = {}) {
   for (let i = 0; i < shown.count; i++) values[i] = gapAt(shown.positions[3 * i], shown.positions[3 * i + 1], shown.positions[3 * i + 2], shown.scan ? shown.scan[i] : 0)
   // Each scan's share on the others, on an even 200,000 of the reference.
   const step = Math.max(1, Math.floor(R / 200000))
+  const place = placesOf(state.scans)
   const per = state.scans.map(() => ({ seen: 0, on: 0, gaps: [] }))
   for (let i = 0; i < R; i += step) {
-    const a = per[S[i]]
+    const a = per[place[S[i]]]
     if (!a) continue
     a.seen++
     const g = gapAt(P[3 * i], P[3 * i + 1], P[3 * i + 2], S[i])

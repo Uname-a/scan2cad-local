@@ -61,6 +61,9 @@ function answeredTo(state, u) {
 /** Whether the list's points were moved since the findings were made: their places are elsewhere then. */
 const movedSince = (state) => state.steps.some((s) => s.enabled && (s.op === 'place' || s.op === 'scale'))
 
+/** Every finding of the one click, and of scans added since (placescans.js placeAdded), each with its id; none of a scan no longer there. */
+const askedOf = (state) => [...(state.preset?.played ? (state.preset.unsure ?? []) : []), ...(state.asked ?? [])].filter((u) => u.scan === undefined || state.scans.some((s) => s.k === u.scan)).map((u) => (u.id ? u : { ...u, id: idOf(u) }))
+
 /**
  * What the one click was unsure of, in its order: [{ id, why, share?, sure?, name?, scan?, at (a place on it, or null),
  * lit (its number among the points of foundPoints, or null), words (English), answers (of 'keep' and 'take', those
@@ -68,10 +71,8 @@ const movedSince = (state) => state.steps.some((s) => s.enabled && (s.op === 'pl
  * has for it where an answer is missing, or null) }].
  */
 export function findingsOf(state) {
-  if (!state.preset?.played) return []
   const moved = movedSince(state)
-  return (state.preset.unsure ?? []).map((given) => {
-    const u = given.id ? given : { ...given, id: idOf(given) }
+  return askedOf(state).map((u) => {
     const { do: _acts, lit, tool, pose: _pose, at, ...rest } = u
     return {
       ...rest,
@@ -109,7 +110,7 @@ function takenBack(state, u) {
  * first; the whole one undo. Throws { status } for a finding or an answer there is not.
  */
 export function answer(state, id, is) {
-  const u = (state.preset?.played ? (state.preset.unsure ?? []) : []).map((x) => (x.id ? x : { ...x, id: idOf(x) })).find((x) => x.id === id)
+  const u = askedOf(state).find((x) => x.id === id)
   if (!u) throw refused(404, 'No such place among those the cleanup was unsure of.')
   if (is !== null && is !== 'keep' && is !== 'take') throw refused(400, 'An answer: keep, take, or null to ask again.')
   const act = is && doOf(u)[is]

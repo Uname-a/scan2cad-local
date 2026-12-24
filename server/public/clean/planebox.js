@@ -14,6 +14,8 @@ function fold(folded) {
 
 /** The box opened, where what is in it is needed now: the markers' list, a step being changed. */
 export const unfold = () => fold(false)
+/** And folded where the view has no room for it beside the slice (K87). */
+export const makeRoom = () => $('.clean-low').clientWidth < 620 && fold(true)
 
 export function initFold() {
   fold(short.matches)

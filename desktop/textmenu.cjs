@@ -7,11 +7,14 @@
  * to write in: undo, cut, copy, paste, select all, each as the field allows it now; on picked text elsewhere: copy.
  * Empty where there is nothing to offer: then no menu opens. The event does not come where the page shows a menu of its own.
  */
+/** Marks a text for the catalogue (server/src/i18nextract.js reads this file): it is looked up where the menu is made. */
+const mark = (text) => text
+
 function textMenu({ isEditable = false, selectionText = '', editFlags = {} } = {}, t = (text) => text) {
   const item = (label, role, enabled) => ({ label: t(label), role, enabled: Boolean(enabled) })
-  if (!isEditable) return selectionText.trim() ? [item('Copy', 'copy', editFlags.canCopy)] : []
+  if (!isEditable) return selectionText.trim() ? [item(mark('Copy'), 'copy', editFlags.canCopy)] : []
   const line = { type: 'separator' }
-  return [item('Undo', 'undo', editFlags.canUndo), line, item('Cut', 'cut', editFlags.canCut), item('Copy', 'copy', editFlags.canCopy), item('Paste', 'paste', editFlags.canPaste), line, item('Select all', 'selectAll', editFlags.canSelectAll)]
+  return [item(mark('Undo'), 'undo', editFlags.canUndo), line, item(mark('Cut'), 'cut', editFlags.canCut), item(mark('Copy'), 'copy', editFlags.canCopy), item(mark('Paste'), 'paste', editFlags.canPaste), line, item(mark('Select all'), 'selectAll', editFlags.canSelectAll)]
 }
 
 module.exports = { textMenu }

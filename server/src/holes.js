@@ -13,6 +13,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { pointGrid } from './markers.js'
 import { readPointCloud } from './pointcloud.js'
 
 /** How radial the scan round a hole must be (the mean |n · out|) to be a bore's wall. */
@@ -26,31 +27,11 @@ export const BORE_MIN_MM = 1.5
  */
 export function boreEnds(centres, { positions: P, normals: N, count }) {
   if (!centres.length || !count) return []
-  // A coarse grid over the points near any of the holes only.
-  const cell = 2
-  const grid = new Map()
-  const key = (x, y, z) => `${Math.floor(x / cell)},${Math.floor(y / cell)},${Math.floor(z / cell)}`
-  const lo = centres.map((c) => c.map((x) => x - 30))
-  const hi = centres.map((c) => c.map((x) => x + 30))
-  for (let i = 0; i < count; i++) {
-    const x = P[3 * i]
-    const y = P[3 * i + 1]
-    const z = P[3 * i + 2]
-    if (!lo.some((l, h) => x >= l[0] && y >= l[1] && z >= l[2] && x <= hi[h][0] && y <= hi[h][1] && z <= hi[h][2])) continue
-    const k = key(x, y, z)
-    if (!grid.has(k)) grid.set(k, [])
-    grid.get(k).push(i)
-  }
+  const grid = pointGrid(P, count, 2)
   const near = (c, r) => {
-    const out = []
-    const n = Math.ceil(r / cell)
-    const [gx, gy, gz] = c.map((x) => Math.floor(x / cell))
-    for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) for (let d = -n; d <= n; d++) {
-      for (const i of grid.get(`${gx + a},${gy + b},${gz + d}`) ?? []) {
-        const dist = Math.hypot(P[3 * i] - c[0], P[3 * i + 1] - c[1], P[3 * i + 2] - c[2])
-        if (dist <= r) out.push([i, dist])
-      }
-    }
+    const { idx, n } = grid.near(c, r)
+    const out = new Array(n)
+    for (let j = 0; j < n; j++) out[j] = [idx[j], Math.hypot(P[3 * idx[j]] - c[0], P[3 * idx[j] + 1] - c[1], P[3 * idx[j] + 2] - c[2])]
     return out
   }
   return centres.map((c) => {
@@ -78,78 +59,49 @@ export function boreEnds(centres, { positions: P, normals: N, count }) {
   })
 }
 
-/** How many times the engine's list of holes is gone through, where it holds more than it lists. */
-const LIST_ROUNDS = 10
-/** Every hole narrower than this share of the narrowest bore's end is filled with the rest of them, in one call. */
-const CLEAR_OF_BORES = 0.85
-
 /**
  * The repair stage's hole filling: the holes under `size` mm filled with a
- * curved patch, except the open ends of bores. Those narrower than any bore's
- * end go in one call, and only what is left one at a time: each call finds
- * every hole of the scan again, seconds on a large one, and one at a time a
- * scan of fifty holes took two minutes and one of hundreds nine (DESIGN_AUDIT
- * D22). Returns { holes, filled, bores: [{ centre, radius }] } or null when
- * nothing was filled.
+ * curved patch, except the open ends of bores, in one call. The engine lists
+ * every rim with its number, and the fill names those to close: each call is
+ * an edit of the whole mesh, seconds on a large one, so one a hole took nine
+ * minutes on a scan of hundreds (DESIGN_AUDIT D22) and over forty on one of
+ * 4.4 million triangles (GPU.md GP25). Returns { holes, filled, bores:
+ * [{ centre, radius }] } or null when nothing was filled.
  */
 export async function fillScanHoles({ dir, size, tryCall, log = () => {} }) {
-  const inspect = async () => {
-    const h = (await tryCall('mesh_inspect', { holeSize: size }, { quiet: true }))?.json?.holes
-    return { holes: h?.holes ?? 0, centres: h?.centres ?? [] }
-  }
-  let seen = await inspect()
-  const { holes } = seen
+  const t0 = Date.now()
+  const list = (await tryCall('mesh_fill_holes_preview', { size }, { quiet: true }))?.json?.list
+  const under = Array.isArray(list) ? list.filter((r) => r.fill) : []
+  const holes = under.length
   if (!holes) return null
-  let cloud = null
-  if (seen.centres.length) {
+  // Said before it starts: on a large scan, filling takes a while.
+  log(`Holes: filling ${holes} hole${holes === 1 ? '' : 's'} under ${size} mm in the scan`)
+  // Those wide enough to be a bore's end, looked at against the scan round them.
+  const wide = under.filter((r) => r.across >= BORE_MIN_MM)
+  let bores = []
+  if (wide.length) {
     const file = path.join(dir, 'holes-scan.ply')
     const exported = await tryCall('export_cloud', { format: 'ply', path: file }, { quiet: true })
     if (exported && fs.existsSync(file)) {
       try {
-        cloud = readPointCloud(file)
+        const ends = boreEnds(wide.map((r) => r.centre), readPointCloud(file))
+        bores = ends.map((e, i) => ({ ...e, number: wide[i].number })).filter((e) => e.bore)
       } finally {
         fs.rmSync(file, { force: true })
       }
     }
   }
-  const endsOf = (centres) => (cloud ? boreEnds(centres, cloud) : centres.map((centre) => ({ centre, bore: false })))
-  let ends = endsOf(seen.centres)
-  // Said before it starts: on a large scan, filling takes minutes.
-  log(`Holes: filling ${holes} hole${holes === 1 ? '' : 's'} under ${size} mm in the scan`)
-  // The engine lists 40 holes: a bore's end may be among those it does not, and is not filled with the rest unseen.
-  const listed = () => !cloud || seen.holes <= seen.centres.length
-  const anyBore = () => ends.some((e) => e.bore)
-  const all = async () => ((await tryCall('mesh_fill_holes', { size, patch: 'curved' })) ? { holes, filled: holes, bores: [] } : null)
-  if (!anyBore() && listed()) return all()
-  const t0 = Date.now()
-  const look = async () => {
-    seen = await inspect()
-    ends = endsOf(seen.centres)
-  }
-  const fillUnder = async (under) => {
-    if (under < size && (await tryCall('mesh_fill_holes', { size: under, patch: 'curved' }, { quiet: true }))) await look()
-  }
-  // Every hole too narrow to be a bore at once; then, with every hole that is left listed, those narrower than the bores.
-  await fillUnder(BORE_MIN_MM)
-  if (!anyBore() && listed()) return all()
-  const narrowest = Math.min(...ends.filter((e) => e.bore).map((e) => 2 * e.radius))
-  if (listed() && CLEAR_OF_BORES * narrowest > BORE_MIN_MM) await fillUnder(CLEAR_OF_BORES * narrowest)
-  // What is left, one at a time; the engine lists more as those go.
-  let filled = holes - seen.holes
-  const bores = []
-  for (let round = 0; round < LIST_ROUNDS; round++) {
-    let done = 0
-    for (const e of ends) {
-      if (e.bore) {
-        if (!bores.some((x) => Math.hypot(...x.centre.map((v, k) => v - e.centre[k])) < e.radius)) bores.push(e)
-      } else if (await tryCall('mesh_fill_holes', { at: e.centre, size, patch: 'curved' }, { quiet: true })) done++
-    }
-    filled += done
-    if (listed() || !done) break
-    await look()
+  const open = new Set(bores.map((b) => b.number))
+  const fill = under.filter((r) => !open.has(r.number)).map((r) => r.number)
+  let filled = 0
+  if (fill.length) {
+    // All of them by size, or by their numbers where a bore's end is among them.
+    const r = await tryCall('mesh_fill_holes', { size, patch: 'curved', ...(bores.length ? { holes: fill } : {}) })
+    if (!r && !bores.length) return null
+    if (r) filled = r.json?.report?.filled ?? fill.length
   }
   if (bores.length) log(`Holes: ${bores.length} of ${holes} are the open end of a bore (Ø${bores.map((x) => (2 * x.radius).toFixed(1)).join(', Ø')} mm) — left open`)
-  log(`Holes: ${filled} filled in ${((Date.now() - t0) / 1000).toFixed(1)} s`)
-  // What is past the last round stays open: the model reads them as gaps.
+  const shut = fill.length - filled
+  log(`Holes: ${filled} filled in ${((Date.now() - t0) / 1000).toFixed(1)} s${shut ? `; ${shut} could not be closed, the rim crossing itself` : ''}`)
   return { holes, filled, bores: bores.map(({ centre, radius }) => ({ centre, radius })) }
 }

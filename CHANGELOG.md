@@ -52,6 +52,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   table that goes on has its head again, and no scroll bar is printed. A part
   built with no AI model says "No target set" there, not "Not met". A
   warning about thin walls is no longer repeated for each change made.
+- **A gear with whole teeth broken off is read as a gear** without an AI
+  model, its missing teeth made whole and marked as carried on past the scan.
+  Where the app is not sure, it builds the part as before and the log says
+  why. A scan checked against its CAD part ends its log with pass or fail.
 - **A drafted part that lies a few degrees askew** is found by its bosses,
   its holes or its ribs, and a sloping lid is less often taken for one.
 - **Studio: a handle in the view, keys, the scan under the sketch.** An

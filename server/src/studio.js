@@ -39,6 +39,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { isGone } from './afresh.js'
 import { writeFileAtomic } from './atomic.js'
 import { confineCall, opensSession, READS_INTO_PART } from './enginetools.js'
 import { readMakers } from './makers.js'
@@ -60,6 +61,8 @@ export const STUDIO_INPUT = 'studio'
 /** The session of a window gone quiet, or as it stood at the last shape: the engine's project, and what was done beside it. */
 export const AUTOSAVE_FILE = 'studio-autosave.bananascan'
 const AUTOSAVE_NOTE = 'studio-autosave.json'
+/** The same as it was when a change asked for in words began (askBegun). */
+export const ASKED_FILE = 'studio-before-asked.bananascan'
 const AUTOSAVE_NEW = 'studio-autosave.new.bananascan'
 /** Without a word from the window for this long, and nothing running, the session is saved and the engine let go. */
 export const QUIET_MS = 3 * 60 * 1000
@@ -82,6 +85,8 @@ export class StudioError extends Error {
 /** Codes the service answers with 409; any other is 400. */
 export const STUDIO_CONFLICTS = new Set(['busy', 'ended', 'stopped', 'lost', 'engine'])
 
+/** A change asked for in words that the engine froze under twice (askBegun). title: the tool's it was in; back: the part put back as it was before. */
+const twiceWords = (title, back) => `The engine stopped answering a second time in this change${title ? `, during “${title}”` : ''}: the change stops here. The part is as it was ${back ? 'before it' : 'last saved'}.`
 const OVER = 'This part is not open in Studio any more.'
 /** The engine's words without its code in front ("invalid_state: There is nothing to undo."). */
 const plain = (err) => String(err?.message ?? err).replace(/^[a-z][a-z0-9_]*: /, '')
@@ -217,7 +222,7 @@ export class Studio {
   }
 
   #dropAutosave(dir) {
-    for (const f of [AUTOSAVE_FILE, AUTOSAVE_NOTE, AUTOSAVE_NEW]) {
+    for (const f of [AUTOSAVE_FILE, AUTOSAVE_NOTE, AUTOSAVE_NEW, ASKED_FILE]) {
       try {
         fs.rmSync(path.join(dir, f), { force: true })
       } catch {
@@ -251,6 +256,7 @@ export class Studio {
    * where refused) and signal. quiet: the app's own step, no sign of the window. Stopped by stop() ('stopped'), or cut
    * short by the session's end or the engine's page lost ('ended'). A page that froze under it (pagewatch.js) is started
    * afresh with the part as it was last saved, and the session goes on from there ('lost', with the state).
+   * While a change asked for in words is made (s.asked), the app's own steps are gone on from too: the change is told.
    */
   #then(s, what, fn, { quiet = false } = {}) {
     const ac = new AbortController()
@@ -278,7 +284,7 @@ export class Studio {
         }
         if (gone) {
           // Not for the app's own steps, which the window does not hear the end of, nor as the session opens or is left.
-          const goesOn = gone.frozen && !quiet && s.state && what !== 'open' && !s.leaving
+          const goesOn = gone.frozen && (!quiet || s.asked) && s.state && what !== 'open' && !s.leaving
           const lost = goesOn ? await this.#thawed(s, what, ac.signal.aborted).catch(() => null) : null
           if (lost) throw lost
           const saved = Boolean(this.#autosaved(s.id))
@@ -366,6 +372,11 @@ export class Studio {
       calls: new Set(),
       abort: new AbortController(),
       over: false,
+      // How often the engine was started afresh under it, and the change asked for in words that is being made: see askBegun().
+      life: 0,
+      asked: null,
+      // What it was doing when it last froze.
+      froze: null,
     }
     this.session = s
     this.#clean(dir)
@@ -507,6 +518,52 @@ export class Studio {
   }
 
   /**
+   * A change asked for in words begins (studioask.js): the part saved as it stands, to be put back should the engine
+   * freeze under the change a second time. s.asked: { freezes, begun, before: its saved session's note (null: the part as
+   * made; undefined: it could not be saved) }.
+   */
+  async askBegun(id) {
+    const s = this.#of(id)
+    s.asked = { freezes: 0, begun: false, before: undefined }
+    try {
+      await this.save(id)
+      let note = null
+      if (this.#changed(s)) {
+        note = fs.readFileSync(path.join(s.dir, AUTOSAVE_NOTE), 'utf8')
+        await fs.promises.copyFile(path.join(s.dir, AUTOSAVE_FILE), path.join(s.dir, ASKED_FILE), fs.constants.COPYFILE_FICLONE)
+      }
+      s.asked.before = note
+    } catch (err) {
+      if (err instanceof StudioError || isGone(err)) throw err
+      this.log(`Studio: the part of ${s.name} could not be saved before the change asked for: ${plain(err)}`)
+    }
+    s.asked.begun = true
+  }
+
+  /** That change is over. s: the session it was made in, whatever became of it. */
+  askOver(s) {
+    s.asked = null
+    try {
+      fs.rmSync(path.join(s.dir, ASKED_FILE), { force: true })
+    } catch {
+      /* written over by the next */
+    }
+  }
+
+  /** The saved session as it was when the change asked for in words began, for #afresh to open. */
+  #backBeforeAsked(s) {
+    const { before } = s.asked
+    if (before === null) {
+      this.#dropAutosave(s.dir)
+      s.wrote = s.saved = false
+      return
+    }
+    fs.renameSync(path.join(s.dir, ASKED_FILE), path.join(s.dir, AUTOSAVE_FILE))
+    writeFileAtomic(path.join(s.dir, AUTOSAVE_NOTE), before)
+    s.wrote = true
+  }
+
+  /**
    * A step that never came back (steplimit.js): the engine's page is taken for dead and closed, and the part opened in a
    * fresh one as it was last saved, the session going on from there. Where that cannot be, the session is over.
    */
@@ -517,12 +574,14 @@ export class Studio {
     try {
       await this.engine.stop?.()
       await this.engine.ensurePage()
-      const saved = this.#autosaved(s.id)
+      // Only this session's own: one left by another, not picked up when the part was opened, is not what it stood as.
+      const saved = s.wrote || s.saved ? this.#autosaved(s.id) : null
       s.saved = Boolean(saved)
       s.earlier = saved?.did ?? []
       s.project = saved ? path.join(s.dir, AUTOSAVE_FILE) : this.#project(this.jobs.get(s.id))
       s.shape = null
       await this.#load(s, calls)
+      s.life++
       s.seq++
       await this.#refresh(s, { must: true })
       s.kept = s.seq
@@ -541,9 +600,15 @@ export class Studio {
   async #thawed(s, what, stopped) {
     const was = this.#did(s).length
     const kept = s.kept === s.seq
-    const state = await this.#afresh(s, `stopped answering during ${what}`)
-    const n = kept ? 0 : Math.max(was - this.#did(s).length, 0)
     const title = this.engine.tools?.get(what)?.title
+    // A second time under one change asked for in words: that change is over, the part as it stood before it.
+    const twice = !stopped && s.asked?.begun && ++s.asked.freezes > 1
+    const back = twice && s.asked.before !== undefined
+    if (back) this.#backBeforeAsked(s)
+    s.froze = what
+    const state = await this.#afresh(s, `stopped answering during ${what}`)
+    if (twice) return Object.assign(new StudioError('lost', twiceWords(title, back)), { state, over: true })
+    const n = kept ? 0 : Math.max(was - this.#did(s).length, 0)
     const how = stopped ? 'The engine did not answer Stop, and was started afresh.' : `The engine stopped answering${title ? ` during “${title}”` : ''} and was started afresh.`
     const part = !n ? 'The part is as it was before this step.' : `The part is as it was last saved: the ${n === 1 ? 'step before this one is' : `${n} steps before this one are`} lost too.`
     return Object.assign(new StudioError('lost', `${how} ${part}`), { state })
@@ -559,7 +624,7 @@ export class Studio {
     // Under another name first: a save cut short leaves the last one whole.
     const fresh = path.join(s.dir, AUTOSAVE_NEW)
     await call('project_save', { path: fresh })
-    writeFileAtomic(path.join(s.dir, AUTOSAVE_NOTE), JSON.stringify({ finished: this.jobs.get(s.id)?.finished ?? null, did: this.#did(s), before: s.before, solid: s.shape?.answer.solid ?? null, ...(left ? { left } : {}), at: new Date(this.now()).toISOString() }))
+    writeFileAtomic(path.join(s.dir, AUTOSAVE_NOTE), JSON.stringify({ finished: this.jobs.get(s.id)?.finished ?? null, did: this.#did(s), before: s.before, solid: s.shape?.of === s.seq ? s.shape.answer.solid : null, ...(left ? { left } : {}), at: new Date(this.now()).toISOString() }))
     fs.renameSync(fresh, path.join(s.dir, AUTOSAVE_FILE))
     s.wrote = true
   }
@@ -721,6 +786,11 @@ export class Studio {
     return this.#of(id).steps.length
   }
 
+  /** How often the engine was started afresh under the session: with it, the history and its checkpoints begin again. */
+  life(id) {
+    return this.#of(id).life
+  }
+
   /** Whether a tool of the engine's may change the part, by its name. */
   changes(tool) {
     const def = this.engine.tools?.get(tool)
@@ -773,9 +843,11 @@ export class Studio {
   /**
    * One tool run on the part: its answer, or the engine's refusal in its own words (ok: false). step: one of the sketch
    * editor's, given up after a time of its own. lost: true, given up, or the engine's page frozen: the part as last saved,
-   * in a fresh page. by: who made it where that is not the person (studioask.js), said in its line.
+   * in a fresh page. by: who made it where that is not the person (studioask.js), said in its line. life: the session's
+   * (life()) as who calls last knew it: started afresh since, the call is not made, but answered as one lost. over: true,
+   * lost for the second time under one change asked for in words, which ends with it.
    */
-  async call(id, tool, args = {}, { step = false, by = null } = {}) {
+  async call(id, tool, args = {}, { step = false, by = null, life = null } = {}) {
     const s = this.#of(id)
     const def = this.engine.tools?.get(tool)
     const no = (error) => ({ ok: false, json: null, text: '', images: [], error })
@@ -790,6 +862,10 @@ export class Studio {
     const how = { history_undo: 'undo', history_redo: 'redo', history_restore: 'restore' }[tool] ?? null
     try {
       return await this.#then(s, tool, async (calls) => {
+        if (life !== null && life !== s.life) {
+          const over = s.asked?.freezes > 1
+          throw Object.assign(new StudioError('lost', over ? twiceWords(null, s.asked.before !== undefined) : 'The engine stopped answering after your last call, and was started afresh. This call was not made. The part is as it was last saved.'), { state: s.state, over })
+        }
         const call = step ? (name, given) => inTime(calls.call(name, given), { ms: this.stepMs, signal: calls.signal }) : calls.call
         let r = null
         let refused = null
@@ -810,7 +886,7 @@ export class Studio {
         return { ok: true, json: r.json ?? null, text: r.json == null ? (r.text ?? '') : '', images: r.images ?? [], error: null, ...(state ? { state } : {}) }
       })
     } catch (err) {
-      if (err.code === 'lost') return { ...no(err.message), lost: true, state: err.state }
+      if (err.code === 'lost') return { ...no(err.message), lost: true, state: err.state, ...(err.over ? { over: true } : {}) }
       if (err.code === 'stopped') return { ...no(err.message), stopped: true, ...(s.state ? { state: s.state } : {}) }
       throw err
     }

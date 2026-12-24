@@ -84,7 +84,7 @@ export const IDLE_MS = 30 * 60 * 1000
  *
  * studio: a change asked for in Studio instead of a part to model (studioask.js): { change: its words, done: what finish
  * is answered with, farewell(how): what a call after its end is told, onTaken() }. how: 'finished', 'away' (no call for
- * idleMs, or not taken up for comeMs), or the reason the signal was aborted with, 'closed' where it says none.
+ * idleMs, or not taken up for comeMs), 'frozen' (the engine, a second time), or the reason the signal was aborted with, 'closed' where it says none.
  */
 export function runExternalAgent({ engine, job, brief, signal, hideNames = job?.hideNames === true, log = () => {}, onEvent = () => {}, onCall = async () => {}, idleMs = IDLE_MS, comeMs = idleMs, studio = null }) {
   return new Promise((resolve, reject) => {
@@ -173,9 +173,11 @@ export function runExternalAgent({ engine, job, brief, signal, hideNames = job?.
         // The engine's page is gone, and the part with it: the run takes it from here, not an agent calling an empty page.
         if (err.code !== 'page_lost') throw err
         if (!over) {
-          close()
+          close(err.frozen ? 'frozen' : undefined)
           reject(err)
         }
+        // A change in Studio is not gone on with by a run: it ends here (studioask.js).
+        if (studio) return { content: `${err.message} ${agentFarewell(job.id) ?? ''}`.trim(), isError: true }
         return { content: `${err.message} The app goes on from the part as it last saved it, on a fresh engine: call scan2cad_join with job "${job.id}" for the brief again, then read what stands (reverse_feature_list) before you go on. If the job is no longer waiting for you, the run has ended: tell the person.`, isError: true }
       } finally {
         s.busy--

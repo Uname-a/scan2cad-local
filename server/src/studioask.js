@@ -9,7 +9,10 @@
 // One request at a time, held to the spend limit of a change, and the person
 // asked before the first of a session: the service refuses it (code 'agree')
 // until they have said yes to the model as it is set up. Stopped, failed or at
-// its limit, what was done up to then stays.
+// its limit, what was done up to then stays. Each step is saved as it is made:
+// should the engine freeze (pagewatch.js), it is started afresh and the change
+// goes on from there, once, whoever makes it told what stands; a second freeze
+// ends it with the part as it stood before.
 //
 // Or the person's own AI agent does it, over the app's MCP server (external.js):
 // the same words, the same guarded way into the session, each step seen as it
@@ -52,8 +55,12 @@ const OVER = {
   stopped: 'The person pressed Stop in Studio: this change is over, and the part is theirs again. What you had done stays there for them to keep or undo. Make no more calls for it; ask them what they want next.',
   away: 'This change in Studio was given up: no call came from you for too long. What you had done stays there for the person to keep or undo. Make no more calls for it; if they still want it, they ask for it again in Studio.',
   unwatched: 'Studio\'s window was closed, so this change is over: you work there only while the person can watch. Make no more calls for it; if they still want it, they open the part in Studio and ask again.',
+  frozen: 'This change is over. Make no more calls for it; tell the person, who can ask for it again in Studio.',
   closed: 'The part is not open in Studio any more: it was closed there, or its changes discarded, and this change ended with it. Make no more calls for it; ask the person what they want next.',
 }
+
+/** A change that was over when the engine froze: what of it is gone, by the steps' lines. */
+const lostAtEnd = (lines) => `The engine stopped answering as the change ended, and was started afresh. Not in the part any more: ${lines.join('; ')}. Ask for it again.`
 
 /** A refusal answered with 409. */
 const conflict = (code, message) => Object.assign(new StudioError(code, message), { status: 409 })
@@ -73,10 +80,13 @@ export function touched(was, now, named = []) {
  * call by call, since the session takes one at a time. onCall({ tool }) before one (tool null: over), onDone({ tool, steps, was, state, json })
  * after one that changed the part: steps, how many the session then has. The steps there were before are the person's:
  * the model cannot undo past them. by: what stands before each step's line. Calls made at once are taken in turn.
+ * onLost({ state, over }): the engine froze and was started afresh, the part as last saved; over, for the second
+ * time, and the change with it.
  */
-export function sessionEngine(studio, id, { onCall = () => {}, onDone = async () => {}, by = BY.model } = {}) {
+export function sessionEngine(studio, id, { onCall = () => {}, onDone = async () => {}, onLost = () => {}, by = BY.model } = {}) {
   const tools = studio.engine.tools
-  const floor = studio.depth(id)
+  let floor = studio.depth(id)
+  let life = studio.life(id)
   const marks = new Set()
   let undone = 0
   let before = Promise.resolve()
@@ -101,13 +111,22 @@ export function sessionEngine(studio, id, { onCall = () => {}, onDone = async ()
     const at = studio.depth(id)
     let r
     try {
-      r = await studio.call(id, tool, args, { by })
+      r = await studio.call(id, tool, args, { by, life })
     } catch (err) {
       // The session is over, or its page lost: nothing more can be done on the part.
       throw Object.assign(err, { code: signal?.aborted ? 'cancelled' : 'page_lost' })
     }
     onCall({ tool: null })
     if (r.stopped || signal?.aborted) throw cancelled()
+    if (r.lost) {
+      // A history of its own begins with the fresh page: nothing of the person's in it, and no checkpoint of before.
+      life = studio.life(id)
+      floor = undone = 0
+      marks.clear()
+      onLost({ state: r.state, over: r.over === true })
+      if (r.over) throw Object.assign(new Error(r.error), { code: 'page_lost', frozen: true })
+      throw Object.assign(refused(`${r.error} Your checkpoints and the undo history went with it. Read what stands (reverse_feature_list), and go on from there.`), { afresh: true })
+    }
     const steps = studio.depth(id)
     if (r.state && steps !== at) {
       if (tool === 'history_redo') undone = Math.max(0, undone - (steps - at))
@@ -131,7 +150,8 @@ export function sessionEngine(studio, id, { onCall = () => {}, onDone = async ()
         results.push({ tool, ok: true, result: r.json ?? r.text })
         images.push(...(r.images ?? []))
       } catch (err) {
-        if (err.code !== 'refused') throw err
+        // The engine started afresh under it: what the batch had done, and its mark, may be gone. Said as one answer.
+        if (err.code !== 'refused' || err.afresh) throw err
         const error = { code: err.code, message: err.message }
         results.push({ tool, ok: false, error })
         if (!stopOnError) continue
@@ -226,7 +246,7 @@ export class StudioAsk {
       agent: asked.now?.run.by === 'agent' ? this.#agentAt(id) : null,
       agentWaits: { come: minutes(this.comeMs), away: minutes(this.awayMs) },
       // undone: since, by the person: the session's step at its place is another, or none.
-      runs: asked.runs.map(({ steps, ...r }) => ({ ...r, steps: steps.map(({ at, ...x }) => ({ ...x, undone: s.steps[at - 1] !== `${BY[r.by]}: ${x.line}` })) })),
+      runs: asked.runs.map(({ steps, ...r }) => ({ ...r, steps: steps.map(({ at, place, life, ...x }) => ({ ...x, undone: (life === s.life ? s.steps[at - 1] : s.earlier[place - 1]) !== `${BY[r.by]}: ${x.line}` })) })),
       seq: s.state.seq,
       shape: s.shape?.answer.seq ?? null,
       ...(seq === s.state.seq ? {} : { state: s.state }),
@@ -275,7 +295,10 @@ export class StudioAsk {
     asked.runs = [...asked.runs, run].slice(-RUNS)
     const ac = new AbortController()
     asked.now = { run, ac }
-    asked.now.done = work(run, AbortSignal.any([ac.signal, s.abort.signal])).finally(() => (asked.now = null))
+    asked.now.done = work(run, AbortSignal.any([ac.signal, s.abort.signal])).finally(() => {
+      this.studio.askOver(s)
+      asked.now = null
+    })
   }
 
   /** The part lent to the person's own agent for one change. Their yes is asked for each time: agreed counts for this one. */
@@ -320,14 +343,19 @@ export class StudioAsk {
       .join('\n')
   }
 
-  /** The session made ready for who does it: { engine, look, looked }, each step written into the run with the fit after it. */
+  /**
+   * The session made ready for who does it: { engine, look, looked, missing }, each step written into the run with the
+   * fit after it. missing(): the steps that went with a frozen engine and nobody was told of, by their lines.
+   */
   #bench(s, run) {
     const { id } = s
     const by = BY[run.by]
     // The part shown and measured after a step: beside the model's thinking, its next call waiting behind it.
     let looking = Promise.resolve()
     const look = (step = null) => {
-      looking = this.studio.shape(id).then(
+      // Saved first: a freeze as the part is built and measured then costs none of it.
+      const saved = step ? this.studio.save(id).catch(() => {}) : Promise.resolve()
+      looking = saved.then(() => this.studio.shape(id)).then(
         ({ fit, solid }) => {
           run.fit = fit
           if (step) Object.assign(step, { fit, solid })
@@ -337,8 +365,20 @@ export class StudioAsk {
     }
     // Taken back by who made them, to be there again where they are made again.
     let back = []
+    // Those that stand, by the part's own record of what was done to it.
+    const stands = (x) => (x.life === s.life ? s.steps[x.at - 1] : s.earlier[x.place - 1]) === `${by}: ${x.line}`
     const engine = sessionEngine(this.studio, id, {
       by,
+      onLost: ({ over }) => {
+        const was = run.steps.length
+        // The history begins anew: those that stand lie before it, and nothing undone in it reaches them.
+        run.steps = over ? [] : run.steps.filter(stands).map((x) => Object.assign(x, { at: 0 }))
+        back = []
+        run.doing = null
+        const n = was - run.steps.length
+        this.jobs.log(id, over ? `The engine stopped answering a second time in this change, during ${s.froze}: the change stops here.` : `The engine stopped answering during ${s.froze}. It was closed and is started afresh. The change goes on from its last save${run.steps.length ? `, ${run.steps.length} step${run.steps.length === 1 ? '' : 's'} of it made` : ''}${n ? `; ${n} lost` : ''}.`)
+        look()
+      },
       onCall: ({ tool }) => (run.doing = tool?.startsWith('history_') ? null : tool),
       onDone: async ({ tool, steps, was, state, json }) => {
         // Taken back by the model itself: not among what it did.
@@ -350,20 +390,20 @@ export class StudioAsk {
         }
         if (!/^history_/.test(tool)) {
           back = []
-          const step = { at: steps, tool, line: state.did.at(-1)?.replace(`${by}: `, '') ?? tool, features: touched(was, state, Array.isArray(json?.changed) ? json.changed : []), fit: null, solid: null }
+          const step = { at: steps, place: state.did.length, life: s.life, tool, line: state.did.at(-1)?.replace(`${by}: `, '') ?? tool, features: touched(was, state, Array.isArray(json?.changed) ? json.changed : []), fit: null, solid: null }
           run.steps.push(step)
           look(step)
         } else look(run.steps.at(-1))
       },
     })
-    return { engine, look: () => look(run.steps.at(-1)), looked: () => looking }
+    return { engine, look: () => look(run.steps.at(-1)), looked: () => looking, missing: () => run.steps.filter((x) => !stands(x)).map((x) => x.line) }
   }
 
   async #lent(s, asked, run, signal, about) {
     const { id } = s
     const job = this.jobs.get(id)
     const log = (text, extra) => this.jobs.log(id, text, extra)
-    const { engine, look, looked } = this.#bench(s, run)
+    const { engine, look, looked, missing } = this.#bench(s, run)
     const st = this.settings.get()
     const maxSteps = Math.max(5, Math.min(INSTRUCTION_STEPS, st.llm.maxSteps || INSTRUCTION_STEPS))
     const mine = asked.now
@@ -374,6 +414,7 @@ export class StudioAsk {
     eye.unref?.()
     const end = (status, more = {}) => Object.assign(run, { status, doing: null, ...more })
     let calls = 0
+    let begun = null
     try {
       log(`Your AI agent asked in Studio: "${run.text}"`)
       const out = await runExternalAgent({
@@ -389,6 +430,15 @@ export class StudioAsk {
           calls++
           log(`→ ${e.name}`, { kind: 'tool' })
         },
+        // The part saved as it stands before the agent's first call, not while it is waited for.
+        onCall: async () => {
+          begun ??= this.studio.askBegun(id)
+          await begun.catch((err) => {
+            begun = null
+            // Frozen in the save itself: the call is told so by the session (studio.js call).
+            if (err.code !== 'lost') throw Object.assign(err, { code: signal.aborted ? 'cancelled' : 'page_lost' })
+          })
+        },
         studio: { change: run.text, done: DONE, farewell: (how) => OVER[how] ?? OVER.closed, onTaken: () => (run.taken = true) },
         brief: [
           `${instructionPrompt({ maxSteps })}${languageNote(languageName(languageOf(st)))}`,
@@ -399,6 +449,8 @@ export class StudioAsk {
       })
       await looked()
       const fin = out.finish
+      const gone = missing()
+      if (gone.length) return end('error', { error: lostAtEnd(gone) })
       if (!fin) return end(run.taken ? 'away' : 'never')
       return end(fin.status === 'met' ? 'done' : 'not_done', { said: String(fin.summary ?? '').slice(0, 1500), assumptions: (Array.isArray(fin.assumptions) ? fin.assumptions : []).map(String).slice(0, 12) })
     } catch (err) {
@@ -418,11 +470,12 @@ export class StudioAsk {
     const job = this.jobs.get(id)
     const log = (text, extra) => this.jobs.log(id, text, extra)
     let usage = null
-    const { engine, look, looked } = this.#bench(s, run)
+    const { engine, look, looked, missing } = this.#bench(s, run)
     const end = (status, more = {}) => Object.assign(run, { status, doing: null, ...more })
     try {
       const st = this.settings.get()
       const maxSteps = Math.max(5, Math.min(INSTRUCTION_STEPS, st.llm.maxSteps || INSTRUCTION_STEPS))
+      await this.studio.askBegun(id)
       log(`Asking ${run.model} in Studio: "${run.text}"`)
       const chosen = await inTime(this.configure(this.settings, { log, warn: log }), { signal })
       if (!chosen) return end('error', { error: 'The AI model could not be started: see Settings → AI model.' })
@@ -456,6 +509,8 @@ export class StudioAsk {
       if (signal.aborted) return end('stopped')
       if (out.keyRefused) return end('error', { error: `The AI provider refused the key for ${run.model}: set a new one in Settings → AI model.` })
       if (out.error) return end('error', { error: out.error })
+      const gone = missing()
+      if (gone.length) return end('error', { error: lostAtEnd(gone) })
       // 'spend', 'tokens' or 'turns': a limit reached before it was done.
       if (!fin) return end(out.stoppedBy ?? 'turns')
       return end(fin.status === 'met' ? 'done' : 'not_done', { said: String(fin.summary ?? '').slice(0, 1500), assumptions: (Array.isArray(fin.assumptions) ? fin.assumptions : []).map(String).slice(0, 12) })

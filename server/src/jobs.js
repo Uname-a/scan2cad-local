@@ -7,7 +7,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { RUN_FILES, madeByRun, runEdit, runPipeline } from './pipeline.js'
+import { EDIT_SAVE, RUN_FILES, madeByRun, runEdit, runPipeline } from './pipeline.js'
 import { UNITS } from './units.js'
 import { compose, isIdentity } from './axes.js'
 import { MAX_HINTS, hintsInRun, makeHint } from './hints.js'
@@ -105,7 +105,7 @@ export const CLEAN_DEFAULTS = { days: 30, transcripts: true, pictures: true, che
 const CLEANABLE = new Set(['done', 'target_reached', 'not_done', 'changed', 'failed', 'cancelled'])
 /** A part with something to show for it: changed, kept and gone back to. */
 const FINISHED = new Set(['done', 'target_reached', 'not_done', 'changed'])
-const CHECKPOINT_FILES = ['checkpoint.json', 'checkpoint.bananascan']
+const CHECKPOINT_FILES = ['checkpoint.json', 'checkpoint.bananascan', EDIT_SAVE]
 /** The readings the 3D view colours a part by (pipeline.js): without them the deviation view is empty. */
 const READING_FILES = ['scan-points.ply', 'deviation-scan.ply', 'deviation-reference.ply', 'markers-scan.ply', SCAN_POINTS_NOTE, MARK_POINTS]
 
@@ -1443,6 +1443,9 @@ export class JobStore {
             },
           },
     }
+    // The files of the part as it stood before this change, put back for it to be made again (pipeline.js runEdit).
+    const version = request ? job.before?.version : null
+    if (version != null) ctx.asItStood = () => restoreVersion(path.join(this.dir, id), version, { runFiles: RUN_FILES })
     // A change tried first finishes nothing: the part keeps the time it was last made.
     let tried = false
     // Handed to the pipeline: before then nothing of the part, nor its checkpoint, was touched.

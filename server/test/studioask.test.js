@@ -11,7 +11,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { AUTOSAVE_FILE, Studio } from '../src/studio.js'
+import { ASKED_FILE, AUTOSAVE_FILE, Studio } from '../src/studio.js'
 import { agentFarewell, agentSession, agentSessions, runExternalAgent } from '../src/external.js'
 import { StudioAsk, sessionEngine, touched } from '../src/studioask.js'
 import { banana, call, madeUpModel } from './madeupmodel.js'
@@ -35,14 +35,14 @@ const round = (name) => banana('reverse_feature_add', { feature: { kind: 'fillet
 const done = (more = {}) => ({ calls: [call('finish', { status: 'met', summary: 'The round is on.', ...more })] })
 
 /** A finished part open in Studio, its engine a stand-in whose fit goes up a point a step, and the model the script of turns. */
-async function rig(t, turns, { llm = {}, price = { input: 100, output: 0 }, room = null, useLlm = true, times = {}, hold = null } = {}) {
+async function rig(t, turns, { llm = {}, price = { input: 100, output: 0 }, room = null, useLlm = true, times = {}, hold = null, freeze = () => false } = {}) {
   const model = await madeUpModel(turns)
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-ask-'))
   fs.mkdirSync(path.join(dir, 'out'), { recursive: true })
   fs.mkdirSync(path.join(dir, 'input'))
   fs.writeFileSync(path.join(dir, 'out', 'Part.bananascan'), 'as made')
   fs.writeFileSync(path.join(dir, 'result.json'), JSON.stringify({ tolerance: { T: 0.1 }, review: { withinT: 12 } }))
-  const e = { past: [], future: [] }
+  const e = { past: [], future: [], base: [] }
   const engine = {
     tools: TOOLS,
     ensurePage: async () => {},
@@ -50,7 +50,8 @@ async function rig(t, turns, { llm = {}, price = { input: 100, output: 0 }, room
       if (signal?.aborted) throw refusal('cancelled', 'Cancelled')
       if (hold?.tool === name) await Promise.race([hold.until, new Promise((_, no) => signal?.addEventListener('abort', () => no(refusal('cancelled', 'Cancelled'))))])
       const step = (what) => Object.assign(e, { past: [...e.past, what], future: [] })
-      if (name === 'project_load') Object.assign(e, { past: [], future: [] })
+      if (freeze(name, args)) throw Object.assign(refusal('page_lost', `The engine stopped answering during ${name}`), { frozen: true, tool: name })
+      if (name === 'project_load') Object.assign(e, { past: [], future: [], base: (/^saved (.+)/.exec(fs.readFileSync(args.path, 'utf8'))?.[1] ?? '').split(',').filter(Boolean) })
       if (name === 'history_checkpoint') return { json: { checkpoint: `cp${e.past.length}`, steps: e.past.length } }
       if (name === 'history_undo') e.future.push(e.past.pop())
       if (name === 'history_redo') e.past.push(e.future.pop())
@@ -62,9 +63,9 @@ async function rig(t, turns, { llm = {}, price = { input: 100, output: 0 }, room
       }
       if (name === 'reverse_parameter_set') return (step('width'), { json: {} })
       if (name === 'session_state') return { json: { history: { undo: e.past.at(-1), redo: e.future.at(-1) }, plugins: { reverse: { bodies: [{ id: 1, closed: true }] } } } }
-      if (name === 'reverse_feature_list') return { json: { features: ['Plate', ...e.past].map((n, i) => ({ id: i + 1, name: n, kind: 'fillet', status: 'ok' })) } }
-      if (name === 'reverse_body_compare') return { json: { within: 900 + 10 * e.past.length, read: 1000, rms: 0.04 } }
-      if (name === 'project_save') fs.writeFileSync(args.path, `saved ${e.past.join(',')}`)
+      if (name === 'reverse_feature_list') return { json: { features: ['Plate', ...e.base, ...e.past].map((n, i) => ({ id: i + 1, name: n, kind: 'fillet', status: 'ok' })) } }
+      if (name === 'reverse_body_compare') return { json: { within: 900 + 10 * (e.base.length + e.past.length), read: 1000, rms: 0.04 } }
+      if (name === 'project_save') fs.writeFileSync(args.path, `saved ${[...e.base, ...e.past].join(',')}`)
       if (/^reverse_export_/.test(name)) fs.writeFileSync(args.path, 'part')
       return { json: {} }
     },
@@ -98,7 +99,7 @@ async function rig(t, turns, { llm = {}, price = { input: 100, output: 0 }, room
     while (ask.view('j1').running) await new Promise((r) => setTimeout(r, 5))
     return ask.view('j1').runs.at(-1)
   }
-  return { ask, studio, model, dir, spent, held, edits, logged, data, over, did: () => studio.view('j1').state.did, part: () => fs.readFileSync(path.join(dir, 'out', 'Part.bananascan'), 'utf8') }
+  return { ask, studio, model, dir, spent, held, edits, logged, data, over, did: () => studio.view('j1').state.did, holds: () => [...e.base, ...e.past], part: () => fs.readFileSync(path.join(dir, 'out', 'Part.bananascan'), 'utf8') }
 }
 
 test('a change of three steps: each a step of the history with the fit after it, on top of the person’s own; kept only by the update', async (t) => {
@@ -251,6 +252,53 @@ test('the features a step made, or changed', () => {
   assert.deepEqual(touched({ features: [f(1), f(2)] }, { features: [f(1), f(2)] }, ['F2']), [2])
 })
 
+// ---- the engine's page frozen under a change (pagewatch.js)
+
+/** Freezes at the nth call that is tool and passes the test, for each n given. */
+const freezeAt = (tool, ns, ok = () => true) => {
+  let n = 0
+  return (name, args) => name === tool && ok(args) && ns.includes(++n)
+}
+const isRound = (args) => /^Round/.test(args.feature?.name ?? '')
+
+test('the engine frozen under a change: it goes on from the last step on a fresh one, the model told, the person’s own steps kept', async (t) => {
+  const r = await rig(t, [{ calls: [round('Round 1')] }, { calls: [round('Round 2')] }, { calls: [round('Round 2')] }, { calls: [round('Round 3')] }, done()], { freeze: freezeAt('reverse_feature_add', [2], isRound) })
+  await r.studio.call('j1', 'reverse_feature_add', { feature: { kind: 'fillet', name: 'Mine' } })
+  r.ask.start('j1', { text: 'Round it', agreed: true })
+  const run = await r.over()
+  assert.deepEqual([run.status, run.error, r.holds()], ['done', null, ['Mine', 'Round 1', 'Round 2', 'Round 3']])
+  assert.deepEqual(run.steps.map((s) => [s.line, s.undone]), [1, 2, 3].map((n) => [`Add a feature: Round ${n}`, false]))
+  assert.deepEqual(r.did(), ['Add a feature: Mine', ...[1, 2, 3].map((n) => `AI model: Add a feature: Round ${n}`)])
+  assert.match(JSON.stringify(r.model.seen[2].messages), /stopped answering during “Add a feature” and was started afresh.*undo history went with it/)
+  assert.ok(r.logged.includes('The engine stopped answering during reverse_feature_add. It was closed and is started afresh. The change goes on from its last save, 1 step of it made.'), r.logged.join('\n'))
+  assert.equal(fs.existsSync(path.join(r.dir, ASKED_FILE)), false)
+  await r.studio.keep('j1')
+  assert.equal(r.edits[0].studio.length, 4)
+})
+
+test('frozen as a step is built and measured: nothing of it is lost, and the model is told at its next call', async (t) => {
+  const r = await rig(t, [{ calls: [round('Round 1')] }, { calls: [round('Round 2')] }, { calls: [round('Round 2')] }, done()], { freeze: freezeAt('reverse_body_compare', [2]) })
+  r.ask.start('j1', { text: 'Round it', agreed: true })
+  const run = await r.over()
+  assert.deepEqual([run.status, r.holds()], ['done', ['Round 1', 'Round 2']], JSON.stringify([run, r.logged]))
+  assert.match(JSON.stringify(r.model.seen[2].messages), /after your last call, and was started afresh\. This call was not made/)
+})
+
+test('a second freeze ends the change, the part as it was before it, unsaved steps and all', async (t) => {
+  for (const mine of [true, false]) {
+    const r = await rig(t, (n) => ({ calls: [round(`Round ${n + 1}`)] }), { freeze: freezeAt('reverse_feature_add', [2, 4], isRound) })
+    if (mine) await r.studio.call('j1', 'reverse_feature_add', { feature: { kind: 'fillet', name: 'Mine' } })
+    r.ask.start('j1', { text: 'Round it', agreed: true })
+    const run = await r.over()
+    assert.equal(run.status, 'error')
+    assert.equal(run.error, 'The engine stopped answering a second time in this change, during “Add a feature”: the change stops here. The part is as it was before it.')
+    assert.deepEqual([r.holds(), r.did(), run.steps], mine ? [['Mine'], ['Add a feature: Mine'], []] : [[], [], []])
+    assert.equal(r.model.seen.length, 4)
+    // The next is a change of its own, with a freeze of its own to spare.
+    assert.equal((await r.studio.call('j1', 'reverse_feature_add', { feature: { kind: 'fillet', name: 'After' } })).ok, true)
+  }
+})
+
 // ---- lent to the person's own agent
 
 const mine = { feature: { kind: 'fillet', name: 'Mine' } }
@@ -311,6 +359,24 @@ test('lent to the person’s own agent: listed as a change in Studio, each step 
   ask.hold('j1')
   await studio.keep('j1')
   assert.deepEqual(edits[0].studio.length, 4)
+})
+
+test('the engine frozen under the agent’s change: told and gone on with once; the second time it is over, in words', async (t) => {
+  const r = await rig(t, [done()], { useLlm: false, freeze: freezeAt('reverse_feature_add', [2, 3], isRound) })
+  await r.studio.call('j1', 'reverse_feature_add', mine)
+  lend(r)
+  const s = join()
+  await s.call('banana', add('Round 1'))
+  const first = await s.call('banana', add('Round 2'))
+  assert.equal(first.isError, true)
+  assert.match(first.content, /was started afresh.*go on from there/)
+  assert.equal(r.ask.view('j1').running, true)
+  const second = await s.call('banana', add('Round 2'))
+  assert.match(second.content, /a second time in this change.*Make no more calls for it/)
+  assert.doesNotMatch(second.content, /scan2cad_join/)
+  const run = await r.over()
+  assert.deepEqual([run.status, r.holds()], ['error', ['Mine']])
+  assert.match((await s.call('banana', add('Late'))).content, /This change is over/)
 })
 
 test('the person’s yes is asked for each time; what was agreed for the model does not stand for the agent', async (t) => {

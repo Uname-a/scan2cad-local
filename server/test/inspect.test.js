@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { referenceOf, datumsFor, offIdentity, inspectVerdict, boundsOf, bandsFor, scannerCheck, PASS_PCT } from '../src/inspect.js'
+import { checkedWords, referenceOf, datumsFor, offIdentity, inspectVerdict, boundsOf, bandsFor, scannerCheck, PASS_PCT } from '../src/inspect.js'
 import { renderReport } from '../src/report.js'
 
 test('a STEP beside a scan is the CAD part to check against; a STEP alone is the scan', () => {
@@ -58,6 +58,8 @@ test('pass or fail at the mark, the places over tolerance named', () => {
   assert.match(fail.words, /under the mark of 99 %; 2 places over tolerance/)
   assert.equal(PASS_PCT, 99)
   assert.equal(inspectVerdict({ review: null, T: 0.1 }), null)
+  // The run's last log line says what the page does.
+  assert.deepEqual([pass, fail, { pass: null, untold: true }, null].map(checkedWords), ['pass', 'fail', 'cannot be told', 'not judged'])
 })
 
 test("the scanner's error by its last check: a verdict it could turn either way cannot be told", () => {

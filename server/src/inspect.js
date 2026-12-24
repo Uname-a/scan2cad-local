@@ -128,6 +128,9 @@ export function inspectVerdict({ review, T, passPct = PASS_PCT, check = null, sh
   }
 }
 
+/** A check's verdict as the page has it, in the run's log. */
+export const checkedWords = (v) => (!v ? 'not judged' : v.untold ? 'cannot be told' : v.pass ? 'pass' : 'fail')
+
 /**
  * The part's verdict with its named points (points.js measurePoints, CAPTURE.md Y48): a point outside its tolerance
  * fails the part; one the scanner's error could take either way leaves a pass "cannot be told". Points with no scan

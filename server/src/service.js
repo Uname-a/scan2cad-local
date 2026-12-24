@@ -370,8 +370,29 @@ export async function closeServer(server, { graceMs = 500 } = {}) {
 const CLOSE_KEEP_MS = 2600
 const CLOSE_STOP_MS = 700
 
-/** Every step begun at once and waited for up to ms: one that fails, or never ends, holds up none of the others. */
-const allWithin = (ms, steps) => settledIn(Promise.allSettled(steps.map(async (step) => step())), ms)
+/** A step of the closing this long, ms, is named in the log. */
+const CLOSE_SLOW_MS = 500
+
+/**
+ * Every step ({ name: fn }) begun at once and waited for up to ms: one that fails, or never ends, holds up none of the
+ * others. The slow ones are named in the log, and those not over by then.
+ */
+async function allWithin(ms, steps, log) {
+  const from = Date.now()
+  const left = new Set(Object.keys(steps))
+  const slow = []
+  const run = async ([name, step]) => {
+    try {
+      await step()
+    } finally {
+      left.delete(name)
+      if (Date.now() - from >= CLOSE_SLOW_MS) slow.push(`${name} took ${Date.now() - from} ms`)
+    }
+  }
+  await settledIn(Promise.allSettled(Object.entries(steps).map(run)), ms)
+  const said = [...slow, ...[...left].map((name) => `${name} was not over after ${Date.now() - from} ms`)]
+  if (said.length) log(`Closing: ${said.join(', ')}`)
+}
 
 function cookie(req, name) {
   for (const part of (req.headers.cookie || '').split(';')) {
@@ -2227,23 +2248,23 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       // pick up, before the engine goes (AUDIT-2026-11-30 J4). Beside it what is open in Studio is saved (what is not
       // by then is there as it stood at the last shape), and the live view let go: one after another, a slow one used
       // up the time the others and the engine's own stop need.
-      await allWithin(CLOSE_KEEP_MS, [() => jobs.shutDown(), () => studio.close(), () => live.stop()])
+      await allWithin(CLOSE_KEEP_MS, { 'the scan under way': () => jobs.shutDown(), Studio: () => studio.close(), 'the live view': () => live.stop() }, syslog)
       // The engine and the model runner are told first, and wait for none of the rest: held up there, the desktop
       // app's 4 s were over before either was stopped.
-      await allWithin(stopMs, [
-        () => engine.stop(),
-        () => RUNTIMES.builtin.stop(),
-        () => RUNTIMES.builtin.stopWatching(),
-        () => card.stop(),
-        () => inbox.stop(),
-        () => watched.stop(),
-        () => bridge.stop(),
-        () => Object.values(local.downloads).forEach((d) => d.abort?.abort()),
-        () => {
+      await allWithin(stopMs, {
+        'the engine': () => engine.stop(),
+        'the model runner': () => RUNTIMES.builtin.stop(),
+        "the model runner's watch": () => RUNTIMES.builtin.stopWatching(),
+        'the graphics card page': () => card.stop(),
+        'the inbox': () => inbox.stop(),
+        'the watched folder': () => watched.stop(),
+        'the scanner add-on': () => bridge.stop(),
+        'the model downloads': () => Object.values(local.downloads).forEach((d) => d.abort?.abort()),
+        'the web server': () => {
           for (const c of clients) c.end()
           return closeServer(server)
         },
-      ])
+      }, syslog)
     },
   }
 }

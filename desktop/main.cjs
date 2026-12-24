@@ -1378,13 +1378,20 @@ app.on('before-quit', (e) => {
   closing = true
   // Read before the service closes: an update installs only if nothing ran or waited (AUDIT F1).
   const idle = activeCount() === 0
+  const from = Date.now()
+  let closed = null
   Promise.race([svc.close(), new Promise((r) => setTimeout(r, 4000))])
-    .then(() => installOnQuit(idle))
+    .then(() => {
+      closed = Date.now() - from
+      return installOnQuit(idle)
+    })
     .catch((err) => log(`Quitting: ${err.message}`))
     .finally(() => {
       engineWin?.stop()
       // Gone from the tray at once, not left there until the pointer passes over it.
       tray?.destroy()
+      // Which part a slow quit was slow in: what comes after this line is Electron's own closing.
+      log(`Quitting: the service closed in ${closed ?? '?'} ms, the app's own part over after ${Date.now() - from} ms`)
       app.exit(0)
     })
 })

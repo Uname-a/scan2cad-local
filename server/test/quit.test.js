@@ -85,7 +85,8 @@ test('the whole service closes within its 4 s with a request that never ends and
 test('a job, Studio, the live view and the search page that never stop: closed inside what the desktop app waits, the engine and the model runner told to stop', async (t) => {
   const waits = Number(/Promise\.race\(\[svc\.close\(\), new Promise\(\(r\) => setTimeout\(r, (\d+)\)\)\]\)/.exec(mainCjs())?.[1])
   assert.ok(waits > 0, 'what the desktop app waits')
-  const svc = await startService({ port: 0, log: () => {}, openInbox: false })
+  const lines = []
+  const svc = await startService({ port: 0, log: (m) => lines.push(m), openInbox: false })
   const never = () => new Promise(() => {})
   let running = null
   const runs = new Promise((r) => (running = r))
@@ -112,6 +113,11 @@ test('a job, Studio, the live view and the search page that never stop: closed i
   t.diagnostic(`closed in ${ms} ms, told at ${JSON.stringify(told)}`)
   assert.ok(ms < waits, `${ms} ms, the desktop app waits ${waits}`)
   assert.ok(told.engine < waits - 500 && told.runner < waits - 500, JSON.stringify(told))
+  // The log names what it waited for, and nothing that was quick.
+  const said = lines.filter((l) => l.includes('Closing: ')).join('\n')
+  assert.match(said, /the scan under way was not over after \d+ ms, Studio was not over after \d+ ms, the live view was not over after \d+ ms/)
+  assert.match(said, /the engine was not over after \d+ ms, the graphics card page was not over/)
+  assert.doesNotMatch(said, /inbox|runner/)
 })
 
 test('the desktop app holds back every quit until the first is done', () => {

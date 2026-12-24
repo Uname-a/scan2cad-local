@@ -9,7 +9,7 @@
 // The sizes held (PLAN UX-1, UX-2): at 1280 × 800 a finished part shows its sentence, Save STEP, the whole 3D view
 // and the tab row without the page scrolling; at the window's smallest, 760 × 560, the sentence, Save STEP and some
 // of the 3D view, and another part two clicks away.
-import { test, after, before } from 'node:test'
+import { test as nodeTest, after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -147,13 +147,15 @@ after(async () => {
   await svc?.close()
 })
 
-const send = (method, params = {}, timeoutMs = 15000) => cdp.send(method, params, session, timeoutMs)
+// Every wait below is for the thing itself, with a limit no loaded machine should reach: a pass takes no longer for it.
+const LIMIT = 60000
+const send = (method, params = {}, timeoutMs = LIMIT) => cdp.send(method, params, session, timeoutMs)
 async function js(expression) {
   const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
   if (r.exceptionDetails) throw new Error(`${expression.slice(0, 80)}: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`)
   return r.result.value
 }
-async function until(expression, what, ms = 20000) {
+async function until(expression, what, ms = LIMIT) {
   const end = Date.now() + ms
   for (;;) {
     if (await js(expression)) return
@@ -161,9 +163,13 @@ async function until(expression, what, ms = 20000) {
     await new Promise((r) => setTimeout(r, 150))
   }
 }
+/** The page drawn anew, twice over: what the last action asked for at the next frame is on screen. */
+const drawn = () => js('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))')
 async function size(width, height) {
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+  await until(`innerWidth === ${width} && innerHeight === ${height}`, `a window of ${width} × ${height}`)
   await new Promise((r) => setTimeout(r, 300))
+  await drawn()
 }
 async function open(hash = '') {
   await send('Page.navigate', { url: `${svc.url}${hash}` })
@@ -179,12 +185,43 @@ const where = (sel) =>
     return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height, shown: r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden', onTop: !!top && (el === top || el.contains(top)), vh: innerHeight, vw: innerWidth }
   })()`)
 const inView = (r) => r && r.shown && r.top >= 0 && r.bottom <= r.vh + 0.5 && r.left >= 0 && r.right <= r.vw + 0.5
-const settle = () => until("!document.querySelector('#detail.loading') && document.querySelector('#v-note').textContent.length > 0", 'the part in the 3D view')
+// The model itself in the view: its size stands beside the name once it is there (detail.js select puts it away, view.js
+// showSize brings it back). The note under the view may still be the part's before.
+const settle = async () => {
+  await until("!document.querySelector('#detail.loading') && !document.querySelector('#d-size').hidden && document.querySelector('#v-loading').hidden && document.querySelector('#v-note').textContent.length > 0", 'the part in the 3D view')
+  await drawn()
+}
 const level = async (l) => {
   await js(`document.querySelector('.level [data-level="${l}"]').click()`)
   await until(`document.body.dataset.level === '${l}'`, `the ${l} level`)
   await new Promise((r) => setTimeout(r, 200))
+  await drawn()
 }
+
+/** After a test that failed part way: nothing in line, no scan it added, the page anew on a finished part in Simple. */
+async function recover() {
+  for (const j of svc.jobs.list()) {
+    if (['queued', 'running'].includes(j.status)) svc.jobs.cancel(j.id)
+    if (j.id !== changed && !ids.includes(j.id)) svc.jobs.remove(j.id)
+  }
+  svc.jobs.setQueue({ paused: false })
+  svc.settings.update({ engine: { consent: true }, setup: { done: true, choice: 'skip' }, pipeline: { useLlm: false }, ui: { tour: { cad: true, clean: true } } })
+  await size(1280, 800)
+  await send('Page.navigate', { url: 'about:blank' })
+  await open(`#job=${ids[5]}`)
+  await settle()
+  await level('simple')
+}
+/** A test of the page. One that fails leaves the page as the next expects it, so it does not take that one with it. */
+const test = (name, opts, run) =>
+  nodeTest(name, opts, async (t) => {
+    try {
+      await run(t)
+    } catch (err) {
+      await recover().catch((e) => t.diagnostic(`The page could not be put back: ${e.message}`))
+      throw err
+    }
+  })
 
 test('first run: the setup alone', { skip }, async () => {
   await size(1280, 800)
@@ -365,10 +402,12 @@ test('Engineer: a feature picked in the list is lit on the part, and a face clic
   const click = async (x, y) => {
     for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 })
     await new Promise((r) => setTimeout(r, 200))
+    await drawn()
   }
   await js("document.querySelector('#v-cube [data-view=top]').click(), document.querySelector('[data-dtab=summary]').click()")
   // The view turned is drawn at the next frame.
   await new Promise((r) => setTimeout(r, 400))
+  await drawn()
   const v = await where('#d-viewer')
   await click((v.left + v.right) / 2 + 30, (v.top + v.bottom) / 2 + 30)
   assert.equal(await said(), 'Top cut extrude · 1 face')
@@ -546,7 +585,7 @@ test('the cleanup page: under the Rectangle tool a drag selects, Ctrl + drag tur
   fs.mkdirSync(input, { recursive: true })
   fs.writeFileSync(path.join(input, 'sheet.xyz'), Array.from({ length: 2400 }, (_, i) => `${(i % 60) * 0.5} ${Math.floor(i / 60) * 0.5} ${(0.2 * Math.sin(i)).toFixed(3)}`).join('\n'))
   svc.jobs.start(job.id)
-  for (let i = 0; i < 200 && ['queued', 'running'].includes(svc.jobs.get(job.id).status); i++) await new Promise((r) => setTimeout(r, 100))
+  for (const end = Date.now() + LIMIT; Date.now() < end && ['queued', 'running'].includes(svc.jobs.get(job.id).status); ) await new Promise((r) => setTimeout(r, 100))
   assert.equal(svc.jobs.get(job.id).status, 'done', svc.jobs.get(job.id).error ?? '')
   await open(`#job=${job.id}`)
   await until("!document.querySelector('#d-clean').hidden && !document.querySelector('#cl-main').hidden && /^2,400 points/.test(document.querySelector('#cl-status').textContent)", 'the cleanup page with its points')

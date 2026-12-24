@@ -190,6 +190,21 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   in its box; the cutaway fills the cut where bodies overlap; in the sketch
   editor a finger held still ends a line; a part modelled by hand that the
   engine stopped under says so in plain words.
+- **Studio asks before a slip of the hand is built:** a pattern of very many
+  copies, or a size far too large or too small for the part ("Use it anyway"
+  if you mean it); a pattern the engine could not hold is refused, a swapped
+  smallest and largest value is put right, and a failed import or patch
+  network is no longer left in the history.
+- **A scan checked against its CAD part is shown in 3D,** and "Show me where"
+  goes through the places that differ.
+- **A change that could not be made says why under Features,** and what you
+  changed stays in its fields, after Cancel too. Cancelling a change no longer
+  speaks of the first build's turns, and a cancelled run that used no AI model
+  no longer speaks of turns paid for. Building a part again says first when
+  changes under Features would be let go.
+- **Smaller things in the main window:** what "Try it first" found stays in
+  sight at the top of Features; Scan faces stays painted after a change, and
+  its buttons work at the first press.
 - **Quitting the desktop app** no longer waits up to 4 seconds for its own
   page, and asking to quit twice no longer cuts the first quit short. Run
   from the sources, the desktop app keeps `SCANLOCAL_ENGINE_DIR`,

@@ -56,6 +56,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 export const softwareWanted = (env = process.env) => String(env.SCANLOCAL_ENGINE_GRAPHICS ?? '').toLowerCase() === 'software'
 
 /**
+ * Whether the browser's script compiler runs without its top tier: SCANLOCAL_ENGINE_TURBOFAN=off asks for it. In Chrome
+ * 159 that tier now and then never finishes the engine's sketch solver, and the page freezes (STUDIO.md W68). Off,
+ * the engine's own calculations are slower (docs/api/README.md).
+ */
+export const turbofanOff = (env = process.env) => String(env.SCANLOCAL_ENGINE_TURBOFAN ?? '').toLowerCase() === 'off'
+
+/**
  * Settings › Engine › Engine graphics (GPU.md GP5): auto, the card where the browser will use one and software after a
  * page that did not come up on it or lost its graphics twice (GP4); card, never moved to software by the app; software,
  * always. SCANLOCAL_ENGINE_GRAPHICS=software outweighs the setting.
@@ -139,7 +146,7 @@ export const GRAPHICS_WATCH = `(() => {
  * Where there is no card the browser will use, Chromium draws in SwiftShader by itself, allowed by
  * --enable-unsafe-swiftshader, and the page has no WebGPU adapter: the engine's searches run on the processor.
  */
-export function browserArgs({ profile, showWindow, software = false }) {
+export function browserArgs({ profile, showWindow, software = false, plain = turbofanOff() }) {
   const args = [
     '--remote-debugging-pipe',
     `--user-data-dir=${profile}`,
@@ -153,6 +160,7 @@ export function browserArgs({ profile, showWindow, software = false }) {
     '--enable-unsafe-swiftshader',
     // Drawn in software only when asked: otherwise on the card.
     ...(software ? ['--use-angle=swiftshader'] : []),
+    ...(plain ? ['--js-flags=--no-turbofan'] : []),
     '--window-size=1400,900',
   ]
   if (showWindow) args.push('--app=about:blank')
@@ -441,7 +449,7 @@ export class BrowserHost {
     fs.mkdirSync(this.profile, { recursive: true })
     const software = this.software
     const args = browserArgs({ profile: this.profile, showWindow, software })
-    this.log(`Starting ${showWindow ? 'visible' : 'headless'} browser${software ? ', drawing in software' : ''}: ${exe}`)
+    this.log(`Starting ${showWindow ? 'visible' : 'headless'} browser${software ? ', drawing in software' : ''}${turbofanOff() ? ', TurboFan off' : ''}: ${exe}`)
     const proc = spawn(exe, args, { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'], detached: false, windowsHide: !showWindow })
     this.proc = proc
     this.cdp = new PipeCdp(proc.stdio[3], proc.stdio[4])

@@ -254,6 +254,14 @@ sandboxed, pictures and PDFs as they are. `?download` adds
 Every file in `out/`, as one zip named after the part, streamed as it is made.
 `404` when it has none yet.
 
+### `GET /api/jobs/{id}/copy`
+
+A copy of the part anyone can open: one HTML file, under 10 MB, with the part in
+3D in the deviation's colours, the verdict and its numbers. It fetches nothing
+from the net. Made when asked for, in the language and unit set then; a part
+whose readings were cleared is shown without the colours. `404` for a part with
+no STEP, `409` while it is being worked on.
+
 ### `GET /api/jobs/{id}/measure`
 
 What is measured on a finished check of a scan against its CAD part

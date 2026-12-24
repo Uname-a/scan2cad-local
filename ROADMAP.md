@@ -7,7 +7,7 @@ Written 22 November 2026, after 0.10.0. What to build next so the app makes
 more of the part by itself, stays easy for someone who only wants a STEP, and
 goes as deep as an engineer wants: against the scan-to-CAD programs people buy,
 against your own scan2stl, and against what users of these programs keep asking
-for. Phases 1 to 3 are built, and of phase 4 all but D9 and D10
+for. Phases 1 to 3 are built, and of phase 4 all but D10
 (24 December); each item says what it left.
 
 **What it rests on.** The app as of 0.10.0 (`FEATURES.md`), `PLAN.md`'s open
@@ -673,11 +673,27 @@ agent tools and the command line. Nothing is taken out of Engineer.
   gives every one of its eight sizes, each equal to the model's, on one A4
   or Letter sheet.
 - **D9 · A copy anyone can open · Both · M · P3.** Added 23 December by the
-  same review; not built. To show a client the part and its proof is to
+  same review; built 24 December, not yet opened in Firefox and Safari. To show a client the part and its proof is to
   send a STEP and a PDF. One HTML file holds the part, the deviation
   colours, the verdict and its numbers, turned and zoomed in any browser,
   with nothing fetched from the net and no app needed. Under More files, "A
-  copy to send". *Done when:* the bracket's file opens offline in Chrome,
+  copy to send". Built (`sendcopy.js`, `copymesh.js`, the view
+  `public/copyview.js`): made when it is asked for, in one to two seconds, of
+  the part as it is then, so a part finished before has it too; in the
+  language and unit shown then. The part by its STEP's faces and edges, with
+  the colours of the 3D view (switched off by a tick), turned by mouse, touch
+  or arrow keys; the verdict and tiles of the inspection report, its fields
+  and the company and logo; not the AI model nor what it cost. Of a scan
+  checked against a CAD part, the CAD part is shown. Its own policy lets it
+  fetch nothing. Past 220 000 triangles the colours, then the shape, are
+  carried more coarsely, so any part stays under 10 MB (a made part of
+  720 000: 5 MB). Without WebGL a small picture stands in. Left out: the
+  places over tolerance by number, sizes, sections (the PDF has them), and
+  reading a distance under the pointer. Tried on the bench's bracket, run
+  on the engine, saved from More files: 5.1 MB, opened from the disk with no
+  net in Chrome and Edge 159 in about a second, nothing asked for but the
+  file; the plate and a check against a CAD part the same. Firefox and
+  Safari are not on this computer: left to try. *Done when:* the bracket's file opens offline in Chrome,
   Edge, Firefox and Safari, and is under 10 MB.
 - **D10 · Your own agent or ChatGPT plan in place of an API key · Simple · L ·
   P1.** Asked for by the user, 24 December. **Built (24 December), tried with

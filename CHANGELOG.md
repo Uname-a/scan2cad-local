@@ -7,6 +7,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A copy to send.** *More files* has a line for one file with the part in 3D,
+  its deviation colours, the verdict and its numbers. Whoever gets it opens it
+  in a browser: no app and no internet needed. Nothing is uploaded; you send
+  the file yourself. Under 10 MB, also for a large part.
 - **A Revo Scan point cloud is known by its file as a raw capture.** With "Clean
   the scan before modelling" on, it takes the whole cleaning, also where only
   a few specks stand apart from the part. The setting stays off by default.

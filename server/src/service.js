@@ -66,6 +66,7 @@ import { packReadings, readDeviationPly } from './deviation.js'
 import { withFrom } from './makers.js'
 import { planEdits } from './model.js'
 import { dropOldUnsent, keepUnsent, unsentOf } from './unsent.js'
+import { sendCopy } from './sendcopy.js'
 import { ENGINE_EDIT_FILE, improveInstruction, projectFiles, safeName } from './pipeline.js'
 import { detectHardware } from './hardware.js'
 import { RUNTIMES, PROVIDER_RUNTIME, IDLE_UNLOAD_MIN, localOverview, prepareLocalModel, runnerCheck } from './localModels.js'
@@ -1373,6 +1374,16 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       }
       res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8', 'Cache-Control': 'no-store' })
       return res.end(text)
+    }
+    // The part, its colours and its numbers in one HTML file anyone can open (sendcopy.js, ROADMAP.md D9), made now.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/copy$/)
+    if (mm && m === 'GET') {
+      const j = jobs.get(mm[1])
+      if (!j) return send(res, 404, { error: 'No such job' })
+      if (j.status === 'running') return send(res, 409, { error: 'The part is being worked on: ask again when it is done.', code: 'busy' })
+      const body = await sendCopy({ dir: jobs.dirOf(j.id), lang: languageOf(settings.get()), sizes: sizesOf(settings.get()) })
+      if (!body) return send(res, 404, { error: 'This part has no STEP file.' })
+      return sendFile(res, `${safeName(j.name)}_copy.html`, 'text/html; charset=utf-8', Buffer.from(body, 'utf8'))
     }
     // The record behind the part's reports (record.js, CAPTURE.md Y107), and what has changed behind them since:
     // { record, changed: [{ kind, words }] }; { record: null } for a part with none.

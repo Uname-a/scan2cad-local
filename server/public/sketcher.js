@@ -17,7 +17,7 @@ import { mark, t, tn } from './i18n.js'
 import { liveFit, liveLost, liveOpen } from './live.js'
 import { initSketchScan } from './sketchscan.js'
 import { onSheet, panned, sheetMatrix, turned, zoomed } from './sketchview.js'
-import { anchorAt, anchorsOf, arcThrough, boundsOf, carried, constructionStep, cutRuns, cutShare, densified, FIT_MM, dimensionStep, dist, drawnOn, fitToCut, joined, labelAt, measured, movedPiece, nearestAnchor, nearestPiece, pathOf, pieceReadings, readCut, relationPieces, relationsFor, roundStep, setOf } from './sketchmath.js'
+import { anchorAt, anchorsOf, arcThrough, boundsOf, carried, constructionStep, cutRuns, cutShare, densified, FIT_MM, dimensionStep, dist, drawnOn, fitToCut, joined, labelAt, lastAnswer, measured, movedPiece, nearestAnchor, nearestPiece, pathOf, pieceReadings, readCut, relationPieces, relationsFor, roundStep, setOf } from './sketchmath.js'
 
 const $ = (s) => document.querySelector(s)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -200,14 +200,16 @@ async function solve(cut) {
       s.reopening = null
       if (n !== seq) return
     }
-    r = await app.solve({ job: s.job, sketch: s.sketch, about: s.about, ops: [...s.ops], seq: n, cut: s.wantCut ?? null })
+    const wanted = () => s === mine && n === seq
+    r = await lastAnswer(() => app.solve({ job: s.job, sketch: s.sketch, about: s.about, ops: [...s.ops], seq: n, cut: s.wantCut ?? null }), wanted)
+    if (!r) return stuck(t('This sketch is worked on in another window too, and your last step was passed over. Your steps are kept: try again.'))
   } catch (err) {
     if (s !== mine) return
     if (err.code === 'stuck') stuck(err.why)
     else if (n === seq) fail(err.message)
     return
   }
-  if (s !== mine || n !== seq || r.superseded) return
+  if (s !== mine || n !== seq) return
   s.busy = false
   s.sheet = r.sheet
   scan.place(r.sheet.frame)

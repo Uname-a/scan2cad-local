@@ -644,6 +644,22 @@ export function vanished(sketch) {
 /** A step on a sketch; call: (tool, args) → { json }. Returns the engine's answer. */
 export const playOp = async (call, sketch, op) => (await call('reverse_sketch_edit', { sketch, ...op, detail: 'brief' })).json ?? {}
 
+/**
+ * The answer to the last thing a window asked of a sketch. One that says a later one was asked for, where this window
+ * asked for none (two requests out of order, another window on the same sketch), is asked for again: null where still
+ * asked for (wanted()) and passed over each time, else the answer as it came. waits: ms before each time again, apart
+ * by chance, so that two windows do not go on passing each other over.
+ */
+export async function lastAnswer(ask, wanted, waits = [0, 200, 600, 1500]) {
+  for (let i = 0; ; i++) {
+    const r = await ask()
+    if (!r.superseded || !wanted()) return r
+    if (i === waits.length) return null
+    await new Promise((done) => setTimeout(done, waits[i] * (0.5 + Math.random())))
+    if (!wanted()) return r
+  }
+}
+
 const r4 = (v) => Math.round(v * 1e4) / 1e4
 /** A point, or a list of them, to a tenth of a micron: the page's, small; the engine keeps its own. */
 const r4all = (v) => (typeof v === 'number' ? r4(v) : Array.isArray(v) ? v.map(r4all) : v)

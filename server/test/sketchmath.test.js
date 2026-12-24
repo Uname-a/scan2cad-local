@@ -4,7 +4,7 @@
 // what is picked, and a corner's round that leaves the outline its size.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { constructionStep, anchorsOf, arcThrough, boundsOf, curvePoints, cutRuns, cutShare, densified, dimensionStep, dist, distanceTo, drawnOn, fitCircle, fitLine, fitToCut, joined, labelAt, measured, movedPiece, nearestAnchor, nearestPiece, pathOf, pieceReadings, readCut, relationPieces, relationsFor, roundStep } from '../public/sketchmath.js'
+import { constructionStep, anchorsOf, arcThrough, boundsOf, curvePoints, cutRuns, cutShare, densified, dimensionStep, dist, distanceTo, drawnOn, fitCircle, fitLine, fitToCut, joined, labelAt, lastAnswer, measured, movedPiece, nearestAnchor, nearestPiece, pathOf, pieceReadings, readCut, relationPieces, relationsFor, roundStep } from '../public/sketchmath.js'
 
 const near = (a, b, tol = 1e-6) => assert.ok(Math.abs(a - b) <= tol, `${a} is not ${b} within ${tol}`)
 const LINE = { id: 1, kind: 'line', a: [0, 0], b: [10, 0] }
@@ -159,6 +159,25 @@ test('a piece drawn on a point, or on a centre, is joined to it by name; ends on
   // Steps given ids already, and steps whose ids are not known yet.
   assert.equal(drawnOn(line, from, sheet, [{ add: { entities: [{ id: 20 }] } }]).entities[0].id, 21)
   assert.ok(drawnOn(line, from, sheet, [], true).entities[0].id > 1000)
+})
+
+test('the last step passed over by an older one is asked for again; one no longer wanted is let go', async () => {
+  let asked = 0
+  const says = (...list) => {
+    asked = 0
+    return async () => list[Math.min(++asked, list.length) - 1]
+  }
+  const over = { superseded: true }
+  assert.deepEqual(await lastAnswer(says({ sheet: 1 }), () => true, [0]), { sheet: 1 })
+  assert.equal(asked, 1)
+  assert.deepEqual(await lastAnswer(says(over, over, { sheet: 2 }), () => true, [0, 0]), { sheet: 2 })
+  assert.equal(asked, 3)
+  // Passed over each time: said, not waited for without end.
+  assert.equal(await lastAnswer(says(over), () => true, [0, 0]), null)
+  assert.equal(asked, 3)
+  // A later step of this window's own has taken its place.
+  assert.equal(await lastAnswer(says(over), () => false, [0]), over)
+  assert.equal(asked, 1)
 })
 
 test("a corner's round leaves the outline its size: a side's length is held to the other side instead", () => {

@@ -25,6 +25,7 @@ import { verticesWithin } from './smoothplaces.js'
 import { textureOfJob } from './texture.js'
 import { framesTextureOfJob } from '../capture/frametexture.js'
 import { selfCheck } from './selfcheck.js'
+import { writeSelected, writeSplit } from './splitoff.js'
 import { placeAndRead } from './addedread.js'
 import { cardWords, openCard } from './card.js'
 import { cardHostNow } from './cardhost.js'
@@ -88,6 +89,8 @@ const TASKS = {
   dots: ({ jobDir, sizes, find, listed }) => ({ result: analyseDots(jobDir, { sizes, find, listed }) }),
   planes: ({ jobDir }) => ({ result: analysePlanes(jobDir) }),
   check: ({ jobDir }) => ({ result: checkCloud(jobDir) }),
+  splitOff: ({ jobDir, ...split }) => ({ result: writeSplit(jobDir, split) }),
+  writeSelected: ({ jobDir, selection, file }) => ({ result: writeSelected(jobDir, selection, file) }),
   checkScan: ({ jobDir, scan }) => ({ result: checkCloud(jobDir, scan) }),
   selfCheck: ({ jobDir, state }, log) => ({ result: selfCheck(jobDir, state, { log }) }),
   alignAuto: ({ jobDir, state, which }, log) => ({ result: alignAuto(jobDir, state, { which, log }) }),

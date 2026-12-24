@@ -13,6 +13,9 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   Where the place is not sure it is left out, and the page asks. What you did
   before is left alone. A scan can also be taken out again, and renamed; Undo
   takes back each of these.
+- **Split off:** select a part of a scan and keep it by itself, where it lies:
+  as a scan of the same cleanup, or as a cleanup of its own. The Files stage
+  saves each scan of a cleanup by itself.
 - **After the points change, the cleanup page shows the points,** not the mesh
   made before the change.
 - **One press from a raw capture to its STEP.** With "Clean the scan before

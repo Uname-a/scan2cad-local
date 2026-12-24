@@ -31,7 +31,7 @@ export function reportFiles(name) {
  */
 export function reportOf(state, { name = 'scan', capture = null } = {}) {
   const did = new Map((state.current?.steps ?? []).map((s) => [s.id, s]))
-  const total = state.scans.reduce((n, s) => n + (s.count ?? 0), 0)
+  const total = state.scans.reduce((n, s) => n + (s.made ? 0 : (s.count ?? 0)), 0)
   const steps = state.steps.map((s) => {
     const d = did.get(s.id)
     return {

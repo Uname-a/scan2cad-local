@@ -29,7 +29,7 @@ import { CLOUD_FORMATS, MARKER_FORMATS, MESH_FORMATS } from './files.js'
 import { isRigid } from './register.js'
 import { markersPlaced } from './markerfile.js'
 import { spacingOf } from './grid.js'
-import { allScans, playStep, scansAs } from './scanlist.js'
+import { allScans, playedScans, playStep, scansAs } from './scanlist.js'
 import { MESH_READ_EXT, readMesh, plyTextureColours } from './meshread.js'
 
 export const CLEAN_DIR = 'clean'
@@ -202,7 +202,7 @@ export function loadScans(jobDir, scans) {
  * added last needs, without reading the scans again.
  */
 export function replay(jobDir, state, { log = () => {}, from = null, ply = null, further = () => {}, writing = () => {} } = {}) {
-  let cloud = from ? readCloud(resultFile(jobDir)) : loadScans(jobDir, state.scans)
+  let cloud = from ? readCloud(resultFile(jobDir)) : loadScans(jobDir, playedScans(state))
   const steps = from ? [...from.current.steps] : []
   const ctx = stepContext(jobDir, state, from ? [from.step] : state.steps)
   for (const step of from ? [from.step] : state.steps) {

@@ -133,3 +133,52 @@ test('added to a tidied cleanup: its own table is taken first, by steps of its o
   assert.equal(v.findings.length, 0)
   assert.equal(readState(dir).aside.length, 1)
 })
+
+test('a selection split off is a scan of its own where it lies, the points the same; undone, renamed, saved; a cleanup of its own', async () => {
+  const two = rawCloud(union(PART, box([90, 0, 0], [110, 20, 10])), { spacing: 0.7, seed: 3, table: null })
+  const { dir, clean, logged } = await cleanup('split', { 'two.ply': two })
+  const over = { selection: { kind: 'box', min: [80, -20, -20], max: [130, 60, 40] } }
+  await clean.addStep('j', { op: 'delete', params: { selection: { kind: 'box', min: [-5, 30, -5], max: [8, 45, 15] } } })
+  let v = await clean.view('j')
+  const n = v.current.count
+  const piece = (await clean.select('j', over.selection)).count
+  v = await clean.splitOff('j', { ...over, name: 'The block' })
+  assert.deepEqual(v.scans.map((s) => [s.k, s.name, s.file, s.count === piece]), [[0, 'two.ply', 'two.ply', false], [1, 'The block', null, true]])
+  assert.deepEqual([v.current.count, v.steps.at(-1).op, v.steps.map((s) => s.scans)], [n, 'delete', [[0], [0]]])
+  assert.equal((await clean.select('j', { kind: 'scan', scan: 1 })).count, piece)
+  assert.equal(clean.report('j').json.scans.length, 2)
+  assert.ok(logged.some((l) => l.startsWith('Split off: ')))
+  // Played from the scans again: the same points, each the same scan's.
+  const first = v.steps[0].id
+  await clean.changeStep('j', first, { enabled: false })
+  v = await clean.changeStep('j', first, { enabled: true })
+  assert.equal(v.current.count, n)
+  assert.equal((await clean.select('j', { kind: 'scan', scan: 1 })).count, piece)
+  // Its step off, its points are the first scan's again, once; taken out, the scan goes with it.
+  const split = v.steps[1].id
+  v = await clean.changeStep('j', split, { enabled: false })
+  assert.deepEqual([v.current.count, (await clean.select('j', { kind: 'scan', scan: 1 })).count], [n, 0])
+  v = await clean.removeStep('j', split)
+  assert.deepEqual([v.current.count, v.scans.length], [n, 1])
+  await clean.undo('j')
+  v = await clean.undo('j')
+  assert.deepEqual([v.current.count, v.scans.length, (await clean.select('j', { kind: 'scan', scan: 1 })).count], [n, 2, piece])
+  // The next run of the queue reads no file for it.
+  await runClean({ dir, name: 'part' }, quiet)
+  assert.deepEqual(readState(dir).scans.map((s) => s.k), [0, 1])
+  // Saved by itself, as a PLY of its points.
+  const { name, file } = await clean.scanPly('j', 1)
+  assert.equal(name, 'part The block_clean.ply')
+  const { readPointCloud } = await import('../src/pointcloud.js')
+  const saved = readPointCloud(file)
+  assert.equal(saved.count, piece)
+  let min = Infinity
+  for (let i = 0; i < saved.count; i++) min = Math.min(min, saved.positions[3 * i])
+  assert.ok(min > 85, `it lies at x ${min}`)
+  await assert.rejects(clean.splitOff('j', { selection: { kind: 'box', min: [900, 900, 900], max: [901, 901, 901] } }), /Nothing is selected/)
+  await assert.rejects(clean.splitOff('j', { selection: { kind: 'box', min: [-900, -900, -900], max: [901, 901, 901] } }), /all of the scan/)
+  await clean.undo('j')
+  await clean.undo('j')
+  v = await clean.undo('j')
+  assert.deepEqual([v.scans.length, v.steps.length, v.current.count], [1, 1, n])
+})

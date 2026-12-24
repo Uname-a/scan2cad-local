@@ -9,6 +9,7 @@ import { $, api, esc } from '../app/core.js'
 import { droppedFiles, isMarkerList, sendScan } from '../app/upload.js'
 import { cameBack } from '../dragout.js'
 import { t, tn } from '../i18n.js'
+import { popMenu } from '../popmenu.js'
 import { ask, fail, notify } from '../ui.js'
 
 /** What the workspace lends (initScansList). */
@@ -81,9 +82,54 @@ export async function addScans(files) {
   else notify(tn(placed.length, 'Placed on the others, and merged with them.', '{n} scans placed on the others, and merged with them.'))
 }
 
-/** lent: { job(), view(), leaving(), changed(promise, opts), post(part, body), busy(text, or null) }. */
+/** Each scan of several as it is saved, or cleaned by itself (CLEANUP.md K88): in the files' stage. */
+export function scanFiles(job, scans) {
+  $('#cl-scan-files').hidden = scans.length < 2
+  $('#cl-scan-files').innerHTML =
+    scans.length < 2
+      ? ''
+      : scans
+          .map((s) => `<li><span class="clean-step-words">${esc(s.name)}</span> <a class="btn small" download href="/api/jobs/${job.id}/clean/scans/${s.k}" title="${esc(t('What is left of this scan, as a PLY'))}">${esc(t('Save'))}</a> <button type="button" class="small" data-own="${s.k}" title="${esc(t('A new cleanup of this scan alone, where it lies; this one stays as it is'))}">${esc(t('Clean by itself'))}</button></li>`)
+          .join('')
+}
+
+/** A name for what is split off next: the cleanup's, with the next number. */
+function partName() {
+  const base = work.job().name.replace(/\.[^.]+$/, '')
+  const has = new Set(work.view().scans.map((s) => s.name))
+  for (let n = work.view().scans.length + 1; ; n++) {
+    const name = t('{name}, part {n}', { name: base, n })
+    if (!has.has(name)) return name
+  }
+}
+
+/** A cleanup of its own made of a selection, and the way to it. */
+async function ownCleanup(selection, name) {
+  try {
+    const made = await work.post('split', { selection, to: 'cleanup', name })
+    notify(t('{name} is a cleanup of its own now, where it lay in this one.', { name: made.name }), { action: { label: t('Open it'), run: () => work.open(made.id) } })
+  } catch (err) {
+    fail(err)
+  }
+}
+
+/** lent: { job(), view(), leaving(), changed(promise, opts), post(part, body), busy(text, or null), selected() (the selection there is, once it is worked out, or null), open(id) }. */
 export function initScansList(lent) {
   work = lent
+  $('#cl-split-off').onclick = async (e) => {
+    const b = e.currentTarget
+    const selection = await work.selected()
+    if (!selection) return
+    const name = partName()
+    popMenu(b, [
+      { label: t('As a scan of this cleanup'), icon: 'scan', run: () => work.changed(work.post('split', { selection, name, note: t('Split off: {name}', { name }) })) },
+      { label: t('As a cleanup of its own'), icon: 'plus', run: () => ownCleanup(selection, name) },
+    ], { label: t('Split off') })
+  }
+  $('#cl-scan-files').onclick = (e) => {
+    const k = Number(e.target.closest('[data-own]')?.dataset.own ?? NaN)
+    if (Number.isInteger(k)) ownCleanup({ kind: 'scan', scan: k }, work.view().scans.find((s) => s.k === k).name.replace(/\.[^.]+$/, ''))
+  }
   const url = (k) => `/api/jobs/${work.job().id}/clean/scans/${k}`
   $('#cl-scans').addEventListener('click', async (e) => {
     const b = e.target.closest('button')

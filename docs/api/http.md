@@ -842,6 +842,21 @@ With `{ "back": k }`, a scan taken out is had back instead (`out: true` in
 `DELETE` takes a scan out, one undo; the last one cannot be. A scan's `k` is
 never given to another.
 
+### `GET /api/jobs/{id}/clean/scans/{k}`
+
+What is left of one scan after the steps, as a PLY to save, where it lies.
+
+### `POST /api/jobs/{id}/clean/split`
+
+A selection of the cleaned points kept by itself, in the same coordinates:
+`{ selection, name, to }`. `to: "scan"` (the default) makes it a scan of the
+cleanup, one undo: its points become that scan's, and a `delete` step (with
+`split`, the new scan's `k`) takes them from the scans they were on. With that
+step off the scan is empty; with it taken out, the scan goes too. A mesh made
+before is of the same points still. Answer: the cleanup. `to: "cleanup"` makes
+a new cleanup of it and starts it, and leaves this one as it is; the selection
+`{ "kind": "scan", "scan": k }` does so with one scan. Answer: the new job.
+
 ### `PUT /api/jobs/{id}/scans/{name}`, `POST /api/jobs/{id}/scans`
 
 Another scan added to a finished part: of the side it stood on, or a bore the

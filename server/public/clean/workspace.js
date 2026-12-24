@@ -33,7 +33,7 @@ import { LastOnly, bytesOf } from './lastonly.js'
 import { resized } from './resized.js'
 import { initStop } from './stopwork.js'
 import { addPlace } from './stroke.js'
-import { initScansList, scanRows } from './scanslist.js'
+import { initScansList, scanFiles, scanRows } from './scanslist.js'
 import { initFold, unfold } from './planebox.js'
 import { BRUSHES, CLICKS, SELECTS, ON_MESH, ON_POINTS, brushSize, initTakeAway, offered, setBrushSize, showStrip, stepBrush, takesAway, toolButton } from './strip.js'
 import { followWork, initStages, newWork, showStage, stageNow } from './stages.js'
@@ -2114,6 +2114,7 @@ function showScan(k, on) {
 function showScans() {
   $('#cl-show-scans').innerHTML = view.scans.map((s) => `<label class="check"><input type="checkbox" data-show-scan="${s.k}" ${s.visible !== false ? 'checked' : ''}> <span>${esc(s.name)}</span></label>`).join('')
   $('#cl-scans').innerHTML = scanRows(view.scans, { colour: swatchOf, count: fmt })
+  scanFiles(job, view.scans)
   $('#cl-align').hidden = view.scans.length < 2
 }
 
@@ -3172,6 +3173,8 @@ function init() {
     leaving,
     changed,
     post,
+    selected: async () => ((await selected()) ? selNow() : null),
+    open: async (id) => (await import('../app/detail.js')).select(id),
     busy: (text) => {
       $('#cl-scans-note').hidden = !text
       $('#cl-scans-note').textContent = text ?? ''

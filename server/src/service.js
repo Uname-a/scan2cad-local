@@ -1490,7 +1490,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       }
     }
     // A cleanup (cloud/cleanjobs.js, CLEANUP.md K1, K3; docs/api/http.md): its list of steps and what they leave.
-    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model|align|poses|gaps|ai|pictures|preset|report|snap|madeup|texture|findings|stop)(?:\/([^/]+))?)?$/)
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model|align|poses|gaps|ai|pictures|preset|report|snap|madeup|texture|findings|split|stop)(?:\/([^/]+))?)?$/)
     if (mm) {
       const [, id, part, sub] = mm
       try {
@@ -1633,6 +1633,17 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         if (part === 'scans' && !sub && m === 'POST') {
           const { back } = await readJson(req)
           return send(res, 200, await (Number.isInteger(back) ? cleaning.putBackScan(id, back) : cleaning.addScans(id)))
+        }
+        // One scan of the cleaned ones, a PLY to save; a selection split off as a scan, or as a cleanup, of its own (K88).
+        if (part === 'scans' && sub && /^\d+$/.test(sub) && m === 'GET') {
+          const { name, file } = await cleaning.scanPly(id, Number(sub))
+          res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': fs.statSync(file).size, 'Content-Disposition': attachment(name), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
+          res.once('close', () => fs.rm(file, { force: true }, () => {}))
+          return fs.createReadStream(file).pipe(res)
+        }
+        if (part === 'split' && !sub && m === 'POST') {
+          const b = await readJson(req)
+          return send(res, 200, await (b.to === 'cleanup' ? cleaning.splitToCleanup(id, b) : cleaning.splitOff(id, b)))
         }
         if (part === 'scans' && sub && /^\d+$/.test(sub) && m === 'DELETE') return send(res, 200, await cleaning.takeOutScan(id, Number(sub)))
       } catch (err) {

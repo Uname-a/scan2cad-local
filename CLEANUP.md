@@ -1614,6 +1614,14 @@ on the strip or in the stage it belongs to.
   undo. "Split off" makes the selection a scan of its own in the job, or a
   cleanup of its own, in the same coordinates; the files' stage saves each.
   With `ROADMAP.md` A9, for several parts scanned together.
+  **Built (24 December).** "Split off" on the strip and in the right-click
+  menu, with something selected: "As a scan of this cleanup" or "As a cleanup
+  of its own" (`cloud/splitoff.js`). No point moves, so nothing is played
+  again and a mesh stands. The files' stage, with two scans or more, saves
+  each, and makes a cleanup of each. Tried in the page on a made-up scan of
+  two parts. What was split off is as it was then: a step before it, changed
+  later, does not reach it. On the mesh the button is not there; the
+  selection split is of points.
 
 *Seeing what was done.*
 

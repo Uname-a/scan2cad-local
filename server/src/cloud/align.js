@@ -8,7 +8,7 @@
 // for the view to colour.
 
 import { readCloud } from './store.js'
-import { playStep } from './scanlist.js'
+import { playedScans, playStep } from './scanlist.js'
 import { applyPose, loadScans, pointsInBox, resultFile, scanFile, stepContext } from './clean.js'
 import { Grid, spacingOf } from './grid.js'
 import { IDENTITY, compose, fitAll, fitDots, fitOnto, fitsBudget, fitSteady, intrusion, invert, measure, pairsPose, prepareScan, voxelFor } from './register.js'
@@ -33,7 +33,7 @@ export function alignInput(jobDir, state) {
   // asRead: the state is a trial (placescans.js placeAdded), the result not of it.
   const merging = state.asRead || state.steps.some((s) => s.enabled && s.op === 'merge')
   if (!merging) return readCloud(resultFile(jobDir), { only: ['positions', 'normals', 'scan'] })
-  let cloud = loadScans(jobDir, state.scans)
+  let cloud = loadScans(jobDir, playedScans(state))
   const ctx = stepContext(jobDir, state)
   for (const step of state.steps) {
     if (!step.enabled || step.op === 'merge') continue

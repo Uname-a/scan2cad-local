@@ -427,6 +427,7 @@
                       <button type="button" id="cl-invert" data-icon="invert" disabled title="Select the rest instead (Ctrl + Shift + I)"><span>Invert</span></button>
                       <button type="button" id="cl-delete" data-icon="delete" disabled title="Delete what is selected (Delete)"><span>Delete</span></button>
                       <button type="button" id="cl-keep" data-icon="keep" class="eng" disabled><span>Keep only</span></button>
+                      <button type="button" id="cl-split-off" data-icon="split" aria-haspopup="menu" disabled title="Keep what is selected by itself, where it lies: as a scan of this cleanup, or as a cleanup of its own"><span>Split off</span></button>
                       <button type="button" id="cl-through" data-icon="through" class="eng" aria-pressed="false" title="Select what lies behind too, not only what is seen (Ctrl + Shift + T)"><span>Through</span></button>
                       <button type="button" id="cl-grow" data-icon="grow" class="eng" disabled title="Grow the selection by a few points’ width"><span>Grow</span></button>
                       <button type="button" id="cl-shrink" data-icon="shrink" class="eng" disabled title="Shrink the selection by a few points’ width"><span>Shrink</span></button>
@@ -657,6 +658,7 @@
                 <details class="clean-more"><summary>More</summary><div class="clean-more-body">
                 <ul id="cl-mesh-files" class="clean-list"></ul>
                 <a id="cl-save" class="btn" download hidden title="The cleaned points, as a PLY: the mesh is made of them">Save the cleaned points</a>
+                <ul id="cl-scan-files" class="clean-list" aria-label="Each scan by itself" hidden></ul>
                 <a id="cl-report" class="btn" target="_blank" rel="noopener" hidden title="What was read, every step and what it did, what is made up rather than scanned, and the mesh: to read or print">The report</a>
                 <div class="eng clean-formats">
                   <h3>Files to write</h3>

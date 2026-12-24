@@ -6,7 +6,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { MAX_SCANS, MAX_UNDO, addStep, changeStep, changeScan, forgetList, meshSettings, moveStep, readState, redo, removeStep, resultIsFor, saveList, scanFile, setPoses, snapshot, undo, useList, withScans, writeState } from './clean.js'
+import { MAX_SCANS, MAX_UNDO, addStep, changeStep, changeScan, cleanDir, forgetList, meshSettings, moveStep, nameOf, readState, redo, removeStep, resultIsFor, saveList, scanFile, setPoses, snapshot, undo, useList, withScans, writeState } from './clean.js'
 import { answer, answerWords, findingsOf, foundPoints, viewOf } from './findings.js'
 import { askInWords, checkProposed, runAssistant, secondLook, stateLines, whichIsPart } from './aiclean.js'
 import { configureLlm, keyProblem } from '../pipeline.js'
@@ -21,6 +21,7 @@ import { classifyInputs } from '../meshprep.js'
 import { languageOf, sizesOf } from '../locale.js'
 import { reportHtml, reportOf, writeReport } from './cleanreport.js'
 import { unsureWords } from './selfcheck.js'
+import { withoutStep, withSplit } from './splitoff.js'
 import { keepChanged, openWhole, readWhole } from './wholeclean.js'
 import { alignUnattended, placeAdded } from './placescans.js'
 import { allScans, nextK, putBack, renameScan, takeOut } from './scanlist.js'
@@ -34,6 +35,9 @@ const meshAsAsked = (m) => JSON.stringify([m.method, m.quality, m.detail, m.size
 
 /** The file a cleaned scan is written to, in the job's out/. */
 export const cleanedName = (name) => `${String(name || 'scan').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 100)}_clean.ply`
+
+/** The points read: those of what was split off a scan (splitoff.js) are the scan's. */
+const readOf = (state) => state.scans.reduce((n, s) => n + (s.made ? 0 : s.count), 0)
 
 /** The scans of a job's input folder a cleanup takes: its clouds and meshes, the others (a STEP, pictures) left. */
 export function scansIn(inputDir) {
@@ -159,7 +163,7 @@ export async function runClean(spec, ctx) {
     if (r === 0) log(`No markers on the cleaned scan: no ${format.toUpperCase()} written`)
     else written.push(path.basename(file))
   }
-  const total = state.scans.reduce((n, x) => n + x.count, 0)
+  const total = readOf(state)
   log(`Cleaned: ${state.current.count.toLocaleString('en')} of ${total.toLocaleString('en')} points kept, ${state.steps.filter((s) => s.enabled).length} steps`)
   let mesh = null
   if (state.mesh.wanted) {
@@ -197,7 +201,7 @@ function dotsAsked({ sizes, find }) {
 }
 
 /** What the parts' list says of a cleanup, its list changed. */
-const countsOf = (state) => ({ kept: state.current.count, steps: state.steps.filter((s) => s.enabled).length, scans: state.scans.length, points: state.scans.reduce((n, s) => n + s.count, 0) })
+const countsOf = (state) => ({ kept: state.current.count, steps: state.steps.filter((s) => s.enabled).length, scans: state.scans.length, points: readOf(state) })
 
 /** What the page asks of clean jobs: one action at a time a job. */
 export class CleanJobs {
@@ -336,7 +340,7 @@ export class CleanJobs {
   }
 
   removeStep(id, stepId, list = 'cloud') {
-    return this.change(id, (s) => removeStep(s, stepId, list))
+    return this.change(id, (s) => (list === 'cloud' ? withoutStep(s, stepId) : removeStep(s, stepId, list)))
   }
 
   moveStep(id, stepId, before, list = 'cloud') {
@@ -552,6 +556,57 @@ export class CleanJobs {
         throw err
       }
     })
+  }
+
+  /**
+   * A selection of the cleaned scan split off (CLEANUP.md K88, splitoff.js), one undo: a scan of its own in this cleanup,
+   * named so. note: the words of the step that takes it from the scans it was on. Returns the view.
+   */
+  splitOff(id, { selection, name, note } = {}) {
+    return this.#one(id, async () => {
+      this.#job(id)
+      const dir = this.#dir(id)
+      const state = readState(dir)
+      if (!state.scans.length || !resultIsFor(dir, state)) throw Object.assign(new Error('Its scans are not read yet: run it first.'), { status: 409 })
+      if (state.scans.length >= MAX_SCANS) throw Object.assign(new Error(`At most ${MAX_SCANS} scans in one cleanup.`), { status: 409 })
+      const { state: next, scan } = withSplit(state, { selection, name, note: note || `Split off: ${name || 'a selection'}` })
+      const on = next.steps.filter((s) => s.enabled)
+      const t = Date.now()
+      const { entry, removed, count } = await this.#work(id, 'splitOff', { jobDir: dir, selection, k: scan.k, header: { steps: on.map((s) => s.id), scans: next.scans.map((s) => s.k) } })
+      Object.assign(scan, entry)
+      next.current = { ...state.current, steps: [...state.current.steps, { id: on.at(-1).id, before: count, after: count - removed, did: { removed }, ms: Date.now() - t }], at: new Date().toISOString() }
+      writeState(dir, next)
+      this.jobs.cleanChanged?.(id, countsOf(next))
+      this.jobs.log(id, `Split off: ${removed.toLocaleString('en')} points, a scan of their own (${scan.label})`)
+      return { ...viewOf(next), ready: true }
+    })
+  }
+
+  /** A selection of the cleaned scan made a cleanup of its own, where it lies; this one is left as it is. Returns its summary. */
+  splitToCleanup(id, { selection, name } = {}) {
+    return this.#one(id, async () => {
+      const job = this.#job(id)
+      const made = this.jobs.create({ name: String(name || `${job.name}, a part`).slice(0, 120), description: job.description, fields: job.fields ?? null, tolerance: job.tolerance, units: 'mm', purpose: 'clean', source: 'cleanup', group: job.group })
+      try {
+        await this.#work(id, 'writeSelected', { jobDir: this.#dir(id), selection, file: this.jobs.inputPath(made.id, `${cleanedName(made.name).replace(/_clean\.ply$/, '')}.ply`) })
+      } catch (err) {
+        this.jobs.remove(made.id, { forever: true })
+        throw err
+      }
+      return this.jobs.summary(this.jobs.start(made.id))
+    })
+  }
+
+  /** One scan's points of the cleaned scan, as a PLY made for this once: { name, file }, the file the asker's to delete. */
+  async scanPly(id, k) {
+    const job = this.#job(id, { idle: false })
+    const dir = this.#dir(id)
+    const s = readState(dir).scans.find((x) => x.k === k)
+    if (!s) throw Object.assign(new Error('No such scan.'), { status: 404 })
+    const file = path.join(cleanDir(dir), `save-${k}-${Date.now().toString(36)}.ply`)
+    await this.#work(id, 'writeSelected', { jobDir: dir, selection: { kind: 'scan', scan: k }, file })
+    const [base, its] = [job.name, nameOf(s)].map((n) => n.replace(/\.[^.]+$/, ''))
+    return { name: cleanedName(its.startsWith(base) ? its : `${base} ${its}`), file }
   }
 
   /**
@@ -822,7 +877,7 @@ export class CleanJobs {
     this.#job(id, { idle: false })
     const m = Math.max(1000, Math.min(5_000_000, Math.floor(Number(max) || 500000)))
     // The scans as read, before the steps (CLEANUP.md K23).
-    if (before) return this.#work(id, 'before', { jobDir: this.#dir(id), scans: readState(this.#dir(id)).scans, max: m }, { signal })
+    if (before) return this.#work(id, 'before', { jobDir: this.#dir(id), scans: readState(this.#dir(id)).scans.filter((s) => !s.made), max: m }, { signal })
     return box ? this.#work(id, 'box', { jobDir: this.#dir(id), box, max: m }, { signal }) : this.#work(id, 'sample', { jobDir: this.#dir(id), max: m }, { signal })
   }
 

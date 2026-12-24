@@ -37,6 +37,15 @@ export function playStep(cloud, step, ctx) {
 /** Every scan the cleanup has read: those in it, and those put aside. */
 export const allScans = (state) => [...state.scans, ...(state.aside ?? [])]
 
+/**
+ * The scans whose points are played: all but one split off (splitoff.js) whose step is off or gone, as the points it
+ * was made of are those of the scans it was split from then.
+ */
+export function playedScans({ scans, steps }) {
+  const split = new Set((steps ?? []).filter((s) => s.enabled && s.split !== undefined).map((s) => s.split))
+  return scans.filter((s) => !s.made || split.has(s.k))
+}
+
 /** The number of the next scan read: none is used again. */
 export const nextK = (state) => 1 + Math.max(-1, ...allScans(state).map((s) => s.k))
 

@@ -176,10 +176,11 @@ export function pick(cloud, { mask = null, order = null } = {}) {
 export const NO_COLOUR = 170
 
 /**
- * Several clouds one after another, each point's scan set to its cloud's place in the list: one cloud. Colour is
- * kept where any has it, the others' points grey (NO_COLOUR); normals and intensity only where every cloud has them.
+ * Several clouds one after another: one cloud. Each point's scan is its cloud's place in the list, or its number in ks,
+ * or the one it had where its cloud has scans already. Colour is kept where any has it, the others' points grey
+ * (NO_COLOUR); normals and intensity only where every cloud has them.
  */
-export function concat(clouds) {
+export function concat(clouds, ks = null) {
   const n = clouds.reduce((s, c) => s + c.count, 0)
   const out = { count: n }
   for (const [name, { Type, per }] of Object.entries(ARRAYS)) {
@@ -187,7 +188,7 @@ export function concat(clouds) {
     const b = new Type(n * per)
     let at = 0
     clouds.forEach((c, k) => {
-      if (name === 'scan') b.fill(k, at, at + c.count)
+      if (name === 'scan') c.scan ? b.set(c.scan.subarray(0, c.count), at) : b.fill(ks ? ks[k] : k, at, at + c.count)
       else if (!c[name]) b.fill(NO_COLOUR, at * per, (at + c.count) * per)
       else b.set(c[name].subarray(0, c.count * per), at * per)
       at += c.count
@@ -195,6 +196,34 @@ export function concat(clouds) {
     out[name] = b
   }
   return out
+}
+
+/** The order that takes from lists of these sizes (laid end to end) in proportion: each the next of whichever is furthest behind its share. */
+export function interleaved(sizes) {
+  const total = sizes.reduce((a, b) => a + b, 0)
+  const start = []
+  let at = 0
+  for (const n of sizes) {
+    start.push(at)
+    at += n
+  }
+  const taken = sizes.map(() => 0)
+  const order = new Uint32Array(total)
+  for (let j = 0; j < total; j++) {
+    // Whichever has the most still owed by now: (j + 1) × its share, less what it has given.
+    let best = -1
+    let owed = -Infinity
+    for (let k = 0; k < sizes.length; k++) {
+      if (taken[k] >= sizes[k]) continue
+      const o = ((j + 1) * sizes[k]) / total - taken[k]
+      if (o > owed) {
+        owed = o
+        best = k
+      }
+    }
+    order[j] = start[best] + taken[best]++
+  }
+  return order
 }
 
 /**

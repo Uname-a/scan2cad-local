@@ -19,7 +19,8 @@ import { MM_PER } from '../units.js'
 export function keptTriangles(dir) {
   const state = readState(dir)
   const out = path.join(cleanDir(dir), 'mesh-raw.stl')
-  return keptTrianglesOf({ scans: state.scans, result: readCloud(path.join(cleanDir(dir), 'result.s2cc')), fileOf: (s) => path.join(dir, 'input', s.name), out })
+  // What was split off a scan (K88) has no file of its own: its triangles are in the one it came from.
+  return keptTrianglesOf({ scans: state.scans.filter((s) => !s.made), result: readCloud(path.join(cleanDir(dir), 'result.s2cc')), fileOf: (s) => path.join(dir, 'input', s.name), out })
 }
 
 /**

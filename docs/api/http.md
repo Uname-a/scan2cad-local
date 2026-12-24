@@ -520,6 +520,7 @@ one before it changes:
 | `scan` | `scan` | Every point of one of the job's scans, by its number. |
 | `piece` | `point` | The piece the point is on, the base taken out first (as `…/clean/analyse/pieces` tells them apart); the base where the point is on it. |
 | `connected` | `point`, `gap?` | Every point joined to it within the gap (mm; four times the spacing by default). |
+| `alike` | `point`, `by`, `within?`, `joined?` (`true`) | What is like the point (K86) by its `colour` (within ΔE 1 to 100; 15), `intensity` (1 to 100 % of the scan's range; 10), `rough` (10 to 900 % more scatter, or that much less; 60) or the way it is `facing` (1 to 90°; 15); joined to it, or with `joined: false` wherever it is. |
 | `grow`, `shrink` | `of` (a selection), `by` (mm), `times?` (1 to 1,000; 1) | The selection with every point within `by` of it added, or with every point within `by` of what it leaves out taken off; and that `times` over. At most 200 selections one inside another are read, so a row of the same is one with its `times`. |
 | `all` | | |
 | `many` | `parts` (selections), `op` (`or` \| `and`) | |
@@ -603,7 +604,9 @@ files list, where none of them lies on the scan's points. `planes`: `{ planes: [
 name, point, normal }] }`, the cutting planes the scans' own marker files
 hold (a P3's), placed with each scan's pose; the files only, never the
 cloud (K66). `check`: `{ points, spacing, noise, doubled, base, pieces,
-dots, colours, raw, words, steps }`, `steps` the ones `…/clean/tidy` adds.
+dots, colours, raw, words, steps, mends }`, `steps` the ones `…/clean/tidy`
+adds, `mends`: `[{ words, steps }]`, each finding with the steps that mend it
+alone (K89).
 
 ### `POST /api/jobs/{id}/clean/mesh`
 
@@ -675,7 +678,8 @@ in the queue.
 
 | `op` | `params` | |
 |---|---|---|
-| `fillHoles` | `size` (mm, 8) or `holes` (rim numbers, as `current.holes.list` gives them) or `at` (a point), `patch` (`tangent` \| `curved` \| `flat`) | Banana Scan's Fill holes. |
+| `fillHoles` | `size` (mm, 8) or `of` (holes as `current.holes.list` gives them, each found again by its `centre` and `perimeter`) or `holes` (their numbers) or `at` (a point), `patch` (`tangent` \| `curved` \| `flat`) | Banana Scan's Fill holes. What it filled is in the step's `did.holes`. |
+| `leave` | a hole as `current.holes.list` gives it (`centre`, `across`, `perimeter`, `kind`, `normal`) | The hole left open on purpose: no fill by size or kind takes it, whichever comes first. |
 | `bridge` | `from`, `to` (points on a hole's rim) | A strip across a large hole, to fill each half after. |
 | `smooth` | `size?`, `limit` (0.05), `keepEdges`, `spheres?` (`[{ centre, radius }]`, a brush's strokes) | |
 | `simplify` | `ratio` (0.5) or `tolerance` (mm) or `triangles` | Reduced and applied. |
@@ -686,17 +690,30 @@ in the queue.
 | `keep` | `selection` | All but the triangles selected taken away. |
 | `mirror` | `plane`, `offset?`, `mode` (`whole` \| `symmetric`), `keep` | |
 | `flip` | | Every triangle turned over. |
+| `clearance` | `distance` (mm, 0.2), `direction` (`shrink` \| `expand`) | Every face moved in, or out (K90, as the seven below). |
+| `hollow` | `thickness` (mm, 1.2), `mode` (`hollow` \| `thicken`), `side` (`in` \| `out` \| `both`) | A closed part hollowed to a wall; an open surface made a wall. |
+| `stretch` | `along` (`X` \| `Y` \| `Z`), `amount` (mm, below 0 takes out), `at?` (mm; the middle) | Cut, and what is past the cut moved out by it. |
+| `repeat` | `count` (units put in, below 0 taken out), `along?` | A part that repeats made longer, its ends kept. |
+| `bore` | `at`, `diameter` (mm), `current?` (mm), `mode` (`move` \| `boolean`) | A round hole or boss made another diameter; those found on the mesh are in `current.bores` (`[{ kind, at, axis, diameter, length, sweep }]`, null where the engine finds none). |
+| `body` | `file`, `how` (`subtract` \| `add` \| `intersect`), `shift?` (mm) | A body sent before (below) cut away or joined. |
+| `scaled` | `factor` (0.5), `minWall` (mm, 0.8), `minTopBottom` (mm, 0.6), `grow` (`hidden` \| `both`) | A copy at another scale, walls the scale took under the limits thickened: `<name>_clean_mesh_scaled_50pct.stl` (and `.3mf` where asked for) beside the mesh, which keeps its size, made of it last. `did`: `{ files, factor, size, closed, thickened, thinnestScaled, maxMove, short, thinnest, keptThin, lighter }` (`lighter`: `{ from, to, strays }`, a mesh over 5,000 triangles made lighter first, or null). A part whose scan is such a copy has its `copyScale`. |
 
 A `selection` of a mesh's triangles is written as [a cloud's](#a-cleanup) and
 kept as its shape, so the step finds its triangles again on a mesh made
 otherwise. A triangle is taken where its middle is in the shape, by a `sphere`
-also where it passes within a quarter of the radius of the centre. The kinds `scan`, `item` and
-`connected` are the points' alone and refused; `piece` is the piece of the mesh
+also where it passes within a quarter of the radius of the centre. The kinds `scan`, `item`,
+`alike` and `connected` are the points' alone and refused; `piece` is the piece of the mesh
 at `point`, corner to corner, none where the mesh is over 5 mm away; `grow` and
 `shrink` take `rings` (1 to 50, rings of neighbouring triangles) in place of
 `by`, and `times` as a cloud's do; of `shown` only its `plane` counts. What `did` says: `{ removed }`, and
 of a delete with `fill` `filled` and `leftOpen`, rims counted. A step that would
 leave nothing of the mesh is not played and has an `error`.
+
+### `PUT /api/jobs/{id}/clean/bodies/{name}`
+
+A body for a `body` step, kept with the cleanup under its file's name: a STEP
+file, or a closed STL of at most 4,000 triangles; 64 MB at most. Answer:
+`{ name }`.
 
 ### `POST /api/jobs/{id}/clean/remesh`
 
@@ -841,7 +858,44 @@ repair and fill: `mesh cut`).
 ### `PATCH /api/jobs/{id}/clean/scans/{k}`
 
 Show or hide a scan in the 3D view, lock it: `{ visible, locked }`. A locked
-scan stays where it is when aligning. Answer: the cleanup.
+scan stays where it is when aligning. With `{ name }` the scan is renamed (80
+characters at most; empty, its file's name again), one undo; its `file` in the
+cleanup's `scans` stays. Answer: the cleanup.
+
+### `POST /api/jobs/{id}/clean/scans`, `DELETE /api/jobs/{id}/clean/scans/{k}`
+
+A scan added to a cleanup whose scans are read. Send its file first, with
+`PUT …/files/{name}`, under a name no file of the cleanup has (`files` in the
+cleanup lists them). `POST` then reads every file not read yet and places each
+on the scans there, which stay where they are: by its marker list, then by its
+shape. The steps there are hold for the scans they were made on (a step's
+`scans`, a list of `k`; left out, every scan). In a cleanup the app tidied,
+the new scan is tidied too, by steps of its own. Placed for sure, it is
+merged; else a step leaves it out and it stands among the `findings`
+(`why: "unplaced"`). One undo for all of it. Answer: the cleanup, with
+`added: { scans: [k], placed: [k], left: [{ k, name, why }] }`. A file that
+cannot be read is deleted again, and nothing is changed.
+
+With `{ "back": k }`, a scan taken out is had back instead (`out: true` in
+`files`).
+
+`DELETE` takes a scan out, one undo; the last one cannot be. A scan's `k` is
+never given to another.
+
+### `GET /api/jobs/{id}/clean/scans/{k}`
+
+What is left of one scan after the steps, as a PLY to save, where it lies.
+
+### `POST /api/jobs/{id}/clean/split`
+
+A selection of the cleaned points kept by itself, in the same coordinates:
+`{ selection, name, to }`. `to: "scan"` (the default) makes it a scan of the
+cleanup, one undo: its points become that scan's, and a `delete` step (with
+`split`, the new scan's `k`) takes them from the scans they were on. With that
+step off the scan is empty; with it taken out, the scan goes too. A mesh made
+before is of the same points still. Answer: the cleanup. `to: "cleanup"` makes
+a new cleanup of it and starts it, and leaves this one as it is; the selection
+`{ "kind": "scan", "scan": k }` does so with one scan. Answer: the new job.
 
 ### `PUT /api/jobs/{id}/scans/{name}`, `POST /api/jobs/{id}/scans`
 
@@ -910,6 +964,25 @@ The result's points for the 3D view: `?max_points=` (1,000 to 5,000,000;
 the first that many inside that box. Bytes: the count, the total and flags
 (1 colour, 2 scan) as three uint32, then x y z as float32, the colours as
 bytes, each point's scan as a byte, each part padded to 4 bytes.
+
+### `GET /api/jobs/{id}/clean/moved`
+
+How far each point the view shows lies from where it was read, in mm, less
+the steps that put the scan in its axes or scale it. The points are those of
+`…/clean/points` with the same `max_points` and box. Answer:
+`{ values, reach, most, p95 }`: `values` float32 in base64, NaN where nothing was read
+within `reach` mm, `p95` what 95 % of them are within.
+`GET /api/jobs/{id}/clean/moved/mesh` gives the same for each triangle of the
+mesh, in its STL's order: how far its middle lies off the points' surface.
+`409` while there is no mesh.
+
+### `GET /api/jobs/{id}/clean/slice`
+
+The points in a thin slab at a plane, laid flat: `?point=x,y,z&normal=x,y,z`
+and `thick` (mm, 0.01 to 50; 0.5 by default). Answer: `{ count, thick, u, v,
+flat, scan }`: `u` and `v` the flat's axes, `flat` each point's place along
+them from `point`, as float32 pairs in base64, `scan` its scan, a byte each
+in base64. Past 150,000 points they are an even sample of the `count`.
 
 ### `POST /api/jobs/{id}/clean/select`
 

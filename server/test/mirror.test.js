@@ -241,14 +241,27 @@ test('a sketch cut to its kept half: lines across the plane cut there, pieces pa
   assert.ok(!byId.has(4) && !byId.has(5) && !byId.has(10), 'the far side dropped')
   assert.ok(byId.has(6) && byId.has(11), 'the near hole and the construction line kept')
   // Closed along the plane: from the outline's bottom to the pocket's, and from the pocket's top to the outline's.
-  const closing = h.sketch.entities.filter((e) => e.id >= 17)
+  const closing = h.sketch.entities.filter((e) => e.id >= 17 && !e.construction)
   assert.deepEqual(closing.map((e) => [e.a, e.b]), [
     [[0, -15], [0, -5]],
     [[0, 5], [0, 15]],
   ])
-  assert.equal(h.sketch.nextId, 19)
-  // Constraints on what was cut or dropped go with it; the rest stay.
-  assert.deepEqual(h.sketch.constraints.map((c) => c.id), [13, 16])
+  // A fixed centreline on the plane, past both ends, the closing lines along it and joined to the ends they close.
+  const guide = h.sketch.entities.find((e) => e.id >= 17 && e.construction)
+  assert.deepEqual(guide, { id: 19, kind: 'line', a: [0, -20], b: [0, 20], construction: true, fixed: true })
+  // The relations that hold on the half stay, a corner the cut line keeps among them; its length does not, nor what was on a dropped piece.
+  assert.deepEqual(h.sketch.constraints.filter((c) => c.id < 17).map((c) => c.id), [12, 13, 16])
+  assert.deepEqual(h.sketch.constraints.filter((c) => c.id >= 17).map(({ id: _, ...c }) => c), [
+    { kind: 'collinear', line: 17, on: { line: 19 } },
+    { kind: 'collinear', line: 18, on: { line: 19 } },
+    { kind: 'coincident', p: { entity: 3, at: 'b' }, q: { entity: 17, at: 'a' } },
+    { kind: 'coincident', p: { entity: 7, at: 'a' }, q: { entity: 17, at: 'b' } },
+    { kind: 'coincident', p: { entity: 9, at: 'b' }, q: { entity: 18, at: 'a' } },
+    { kind: 'coincident', p: { entity: 1, at: 'a' }, q: { entity: 18, at: 'b' } },
+  ])
+  const ids = [...h.sketch.entities, ...h.sketch.constraints].map((x) => x.id)
+  assert.equal(new Set(ids).size, ids.length)
+  assert.equal(h.sketch.nextId, 1 + Math.max(...ids))
   // The −X side kept instead: the mirror image.
   const other = halveSketch(sketch, { n: [1, 0], c: 0, keep: -1 })
   assert.ok(other.sketch.entities.some((e) => e.id === 5) && !other.sketch.entities.some((e) => e.id === 6))
@@ -279,10 +292,12 @@ test('a circle across the mirror plane halved to its arc on the kept side, an ar
   assert.equal(arc.kind, 'arc')
   assert.ok(near(arc.start, (-2 * Math.PI) / 3) && near(arc.sweep, (4 * Math.PI) / 3))
   // Closed along the plane round the notch: the outline's bottom to the arc's lower end, its upper end to the top.
-  const closing = h.sketch.entities.filter((e) => e.id >= 7).map((e) => [e.a[1], e.b[1]])
+  const closing = h.sketch.entities.filter((e) => e.id >= 7 && !e.construction).map((e) => [e.a[1], e.b[1]])
   assert.equal(closing.length, 2)
   assert.ok(near(closing[0][0], -10) && near(closing[0][1], -Math.sqrt(3)) && near(closing[1][0], Math.sqrt(3)) && near(closing[1][1], 10))
-  assert.deepEqual(h.sketch.constraints, [])
+  // Its diameter is the arc's too; its centre, 1 mm off the plane, is not held on it.
+  assert.deepEqual(h.sketch.constraints.filter((c) => c.id < 7), [{ id: 6, kind: 'diameter', entity: 5, value: 4 }])
+  assert.ok(!h.sketch.constraints.some((c) => c.kind === 'pointOn'))
   // An arc from −X round through +Y to +X (a rounded end across the plane): the quarter on +X kept.
   const end = halveSketch({ entities: [{ id: 1, kind: 'arc', c: [0, 0], r: 5, start: 0, sweep: Math.PI }, { id: 2, kind: 'line', a: [-5, 0], b: [5, 0] }] }, { n: [1, 0], c: 0, keep: 1 })
   const quarter = end.sketch.entities.find((e) => e.id === 1)
@@ -325,6 +340,10 @@ test('a plate with a centred bore drawn as half: its region picked by key taken 
   // The bore halved to its arc on +X, the outline closed along the plane round it.
   const arc = set.set.sketch.entities.find((e) => e.id === 5)
   assert.deepEqual([arc.kind, Math.round((arc.sweep * 180) / Math.PI)], ['arc', 180])
+  // Its centre held on the centreline, so the bore stays round whatever its radius; every relation given, none to be inferred.
+  const guide = set.set.sketch.entities.find((e) => e.construction)
+  assert.deepEqual(set.set.sketch.constraints.filter((c) => c.kind === 'pointOn').map(({ p, on }) => ({ p, on })), [{ p: { entity: 5, at: 'center' }, on: { line: guide.id } }])
+  assert.equal(set.set.sketch.infer, false)
   // The region by the point inside it, mirrored onto +X.
   assert.deepEqual(regions, { feature: 65, set: { regions: [{ at: [25, 0.003] }] } })
   assert.match(logs[0], /^Drawn as half: Sketch z \(3 cut at the mirror plane, 1 past it left out\)/)
@@ -336,4 +355,46 @@ test('a region picked past the plane mirrored onto the kept side, one on the pla
   assert.deepEqual(intoHalf([5, 3], { n: [1, 0], c: -0.2, keep: 1 }), [5, 3])
   assert.deepEqual(intoHalf([0, 4], { n: [0, 1], c: 1, keep: -1 }), [0, -2])
   assert.deepEqual(intoHalf([0, 0.8], { n: [0, 1], c: 1, keep: -1 }), [0, 0.5])
+})
+
+test('a sketch cut in half keeps the relations that still hold on a piece cut, and no other', () => {
+  const kept = (constraints, more = []) => {
+    const sketch = {
+      entities: [
+        { id: 1, kind: 'line', a: [-20, -10], b: [20, -10] },
+        { id: 2, kind: 'line', a: [20, -10], b: [20, 10] },
+        { id: 3, kind: 'line', a: [20, 10], b: [-20, 10] },
+        { id: 4, kind: 'line', a: [-20, 10], b: [-20, -10] },
+        { id: 5, kind: 'circle', c: [0.01, 0], r: 6 },
+        ...more,
+      ],
+      constraints: constraints.map((c, i) => ({ id: 50 + i, ...c })),
+      nextId: 80,
+    }
+    return halveSketch(sketch, { n: [1, 0], c: 0, keep: 1 }).sketch.constraints
+  }
+  const holds = (c, more) => kept([c], more).some((x) => x.id === 50)
+  const end = (entity, at) => ({ entity, at })
+  // A cut line's direction, the corner it keeps, and a point on the line it runs along.
+  assert.ok(holds({ kind: 'horizontal', entity: 1 }))
+  assert.ok(holds({ kind: 'parallel', a: 1, b: 3 }))
+  assert.ok(holds({ kind: 'perpendicular', a: 1, b: 2 }))
+  assert.ok(holds({ kind: 'coincident', p: end(1, 'b'), q: end(2, 'a') }))
+  assert.ok(holds({ kind: 'distance', p: end(5, 'center'), q: { line: 1 }, value: 10 }))
+  // Not its length, its middle, the corner cut off, or a point held between its ends.
+  assert.ok(!holds({ kind: 'length', entity: 1, value: 40 }))
+  assert.ok(!holds({ kind: 'equal', a: 1, b: 3 }))
+  assert.ok(!holds({ kind: 'pointOn', p: end(1, 'center'), on: { datum: 'yz' } }))
+  assert.ok(!holds({ kind: 'coincident', p: end(3, 'b'), q: end(4, 'a') }))
+  assert.ok(!holds({ kind: 'pointOn', p: end(5, 'center'), on: { line: 1 }, bounded: true }))
+  // A cut circle's radius and centre, not a quarter point of its rim; nothing on a piece dropped, by its curve either.
+  assert.ok(holds({ kind: 'radius', entity: 5, value: 6 }))
+  assert.ok(!holds({ kind: 'coincident', p: end(5, 'q0'), q: end(2, 'a') }))
+  assert.ok(!holds({ kind: 'parallel', a: 2, b: 4 }))
+  assert.ok(!holds({ kind: 'pointOn', p: end(2, 'a'), on: { curve: 6 } }, [{ id: 6, kind: 'circle', c: [-14, 0], r: 2 }]))
+  // Two circles round one centre: one of them held on the centreline says it for both.
+  const ring = { id: 7, kind: 'circle', c: [0.01, 0], r: 3 }
+  const centres = (cs) => kept(cs, [ring]).filter((c) => c.kind === 'pointOn').map((c) => c.p.entity)
+  assert.deepEqual(centres([{ kind: 'concentric', a: 5, b: 7 }]), [5])
+  assert.deepEqual(centres([]), [5, 7])
 })

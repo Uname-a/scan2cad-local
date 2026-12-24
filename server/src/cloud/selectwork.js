@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The worker of a cleanup's selections (selectsession.js): the cloud's places and scans in memory, and from the first
-// Item on its normals, with what the last selections on it came to (selectkept.js), read again when the cloud's file has
+// Item on its normals (its colours, for what is alike), with what the last selections on it came to (selectkept.js), read again when the cloud's file has
 // changed.
 
 import fs from 'node:fs'
 import { parentPort, workerData } from 'node:worker_threads'
-import { needsNormals, previewOn, resultFile } from './clean.js'
+import { previewOn, resultFile } from './clean.js'
+import { goesBy } from './select.js'
 import { readCloud } from './store.js'
 import { KEEP_BYTES, Kept } from './selectkept.js'
 
@@ -25,17 +26,17 @@ function look() {
   stamp = now
 }
 
-/** The normals beside them, 12 bytes a point, where the selection is found by them. */
-function lookCloser() {
-  if (cloud.normals || !cloud.header.sections.some((s) => s.name === 'normals')) return
-  cloud.normals = readCloud(file, { only: ['normals'] }).normals
-  kept.bytes += cloud.normals.byteLength
+/** The normals beside them, 12 bytes a point, or the colours, where the selection is found by them. */
+function lookCloser(name) {
+  if (cloud[name] || !cloud.header.sections.some((s) => s.name === name)) return
+  cloud[name] = readCloud(file, { only: [name] })[name]
+  kept.bytes += cloud[name].byteLength
 }
 
 parentPort.on('message', ({ prepare, by, selection, first, box }) => {
   try {
     look()
-    if (needsNormals(selection)) lookCloser()
+    for (const name of goesBy(selection)) lookCloser(name)
     if (prepare) kept.prepare(by)
     const result = prepare ? true : previewOn(cloud, selection, first, box, kept)
     parentPort.postMessage({ result, over: kept.bytes > KEEP_BYTES }, prepare ? [] : [result.first.buffer])

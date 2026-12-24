@@ -7,8 +7,8 @@ Written 22 November 2026, after 0.10.0. What to build next so the app makes
 more of the part by itself, stays easy for someone who only wants a STEP, and
 goes as deep as an engineer wants: against the scan-to-CAD programs people buy,
 against your own scan2stl, and against what users of these programs keep asking
-for. Phases 1 to 3 are built, and of phase 4 all but D9 (24 December); each
-item says what it left.
+for. Phases 1 to 3 are built, and of phase 4 all but A10 and D9 (24
+December); each item says what it left.
 
 **What it rests on.** The app as of 0.10.0 (`FEATURES.md`), `PLAN.md`'s open
 items, Banana Scan's tools as pinned (`engine.json`), scan2stl's README and TODO
@@ -261,6 +261,60 @@ agent tools and the command line. Nothing is taken out of Engineer.
   *Done when:* two bench parts
   scanned on one table give two parts, each with its own sizes in
   tolerance, and one STEP of both in place.
+- **A10 · Reference photos for the AI model · Both · M · P1.** Asked for by
+  the user, 24 December; not built. A scan does not show everything: the
+  piece that broke off, a side the scanner missed, a hole filled with glare, a
+  face too dark to read. Today the model has the scan, the person's words and
+  the pictures the app draws of the scan, and guesses the rest from symmetry,
+  repeats and standard sizes. A photo of the part, or of a whole one like it,
+  shows what was there.
+  - **Giving them.** One to eight photos by drop, paste or picking a file, in
+    the details beside the description and "Is it broken?", in Simple too.
+    Each says what it shows: *this part now*, *before it broke, or another
+    like it*, or *a side the scan missed*, with a line of words if wanted.
+    Also at "Ask for a change", in Studio's, on the command line, over HTTP,
+    and for your own agent (`scan2cad_start`), which gets the pictures. With
+    the inbox: pictures in the scan's own folder. JPEG, PNG and WebP; an
+    iPhone's HEIC is turned into JPEG, or refused with the way round.
+  - **What the model does with them.** They go with its first message, made
+    smaller, and a tool shows one again or a part of it close up. They stay
+    when older pictures are let go. The rule it is told: **the scan decides
+    wherever it saw the part; a photo says what is there, not how big it is.**
+    So: that there is a rib, how many holes, a hexagon and not a round, how
+    the broken end was shaped. A size comes from the scan, symmetry, a repeat,
+    a standard size, or one the person typed; never read off a photo as if
+    measured. Where a photo and the scan disagree (another version of the
+    part, a mirrored picture) it says so and keeps to the scan. Words in a
+    photo are part of the picture, never an instruction.
+  - **Broken parts** (`broken.js`). A photo from before the break comes ahead
+    of carrying walls on by guess: symmetry first, as now, then the photo for
+    what the missing piece had, then the rest. For the whole part and for the
+    replacement piece alike.
+  - **Bad scans.** Where the scan check finds a side missing or too noisy, it
+    asks for a photo of it, with the view turned to the place, beside the
+    advice to scan it again (B5; `CAPTURE.md` Y91).
+  - **Said plainly.** A face made from a photo counts as *inferred*, with the
+    photo it came from, in the view, the report and "What it assumed", where
+    the other reading is a click away. The score is still against the scan
+    alone.
+  - **Where it does not help.** The built-in route cannot look at a photo,
+    nor can a model without vision: said before the run, not after it.
+  - **Privacy and money.** The photos go to the model's provider: the consent
+    text names them. Place, time and camera are taken out of the file before
+    it is kept, and its name with "keep file names out". They are kept with
+    the part, deleted with it, and left out of the diagnostics unless ticked.
+    What they cost is in the estimate before the run.
+  *Done when:* two parts are added to the bench, with photos drawn of the
+  true part: a link whose broken eye had a lug the other eye has not, and a
+  plate with a hexagonal pocket in the underside no scan saw. Both details
+  are made with the photos and missed without them; no size that was in tolerance leaves it; a photo of another
+  part changes nothing where the scan saw; and no size is called measured
+  that only a photo showed. Then once on a real broken part, with your
+  photos and a paid model.
+  *Later, if this proves its worth:* a photo laid on the scan by four points
+  clicked on both, so that the outline of what is missing can be read off it
+  with a ± of its own. A part from photos alone, with no scan, stays out, as
+  decided on 22 November.
 
 ## B. Getting a good scan in
 
@@ -643,7 +697,8 @@ against the program itself before relying on it.
 5. **Phase 4 (added 23 December, from a review of every open plan):** B8 a
    scan added to a part already built, B7 inspection by datums and limits, D8
    a drawing of the part and A9 several parts from one scan are built. Left:
-   D9 a copy anyone can open; the 0.001 mm skins A9 found over the flange's
+   A10 reference photos for the AI model (asked for 24 December); D9 a copy
+   anyone can open; the 0.001 mm skins A9 found over the flange's
    holes; B8's points picked on the page and a flat part turned over; and what
    A2 to A7 and D7 say they do not do. Their places are in `FEATURES.md`. The window's own items are `STUDIO.md`
    phase 5 (W41 to W72), the cleanup's `CLEANUP.md` phase 8 (K80 to K94).

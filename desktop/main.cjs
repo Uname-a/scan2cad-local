@@ -950,7 +950,7 @@ handle('open-in-cad', (_e, id, file, appId) => {
   log(`Opened ${file} in ${c.name}`)
   return true
 })
-// Settings › AI model, "Add to Claude Desktop" (ROADMAP D6): the app as a Claude Desktop extension (server mcpb.js),
+// Settings › AI model and the first-run window, Claude Desktop's "Connect" (ROADMAP D6, D10): the app as a Claude Desktop extension (server mcpb.js),
 // made for this install, written to the temp folder and opened, which shows Claude Desktop's install dialog.
 // Answers { ok, file } or { error } — no program to open it (Claude Desktop not installed), say.
 handle('add-to-claude', async () => {

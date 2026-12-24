@@ -201,6 +201,9 @@ const hintLine = (h) => `${h.id}: ${h.kind}${h.text ? ` "${h.text}"` : ''} at ($
 export function makeServer({ getApp, log = (m) => console.error(m), answerMs = ANSWER_MS }) {
   let current = null // { id, name, out }
   let pending = null // { what, promise }
+  /** The agent's own name, as it gives it on connecting (MCP clientInfo): the page says who is modelling. */
+  const by = () => server?.getClientVersion()?.name ?? null
+  let greeted = false
   /** The folder each job's files were first copied to (finished): its later copies go there too. */
   const folders = new Map()
 
@@ -279,7 +282,7 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
 
   /** One of the agent's calls, run on the job's engine by the app. */
   async function agentCall(api, name, args) {
-    const r = await api.post(`/api/jobs/${current.id}/agent`, { name, args })
+    const r = await api.post(`/api/jobs/${current.id}/agent`, { name, args, ...(by() ? { by: by() } : {}) })
     if (r.finished) return { finish: !r.studio, result: text(r.content) }
     const content = [{ type: 'text', text: String(r.content ?? '') }]
     for (const im of r.images ?? []) content.push({ type: 'image', data: im.data, mimeType: im.mime || 'image/png' })
@@ -288,6 +291,10 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
 
   async function call(name, args = {}) {
     const api = await getApp()
+    if (!greeted && by()) {
+      greeted = true
+      await api.post('/api/agents/hello', { client: by() }).catch(() => {})
+    }
     if (name === 'scan2cad_wait') {
       if (!pending) return text('Nothing is being waited for.')
       const { what, promise } = pending

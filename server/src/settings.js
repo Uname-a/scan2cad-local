@@ -586,7 +586,7 @@ export class Settings {
     const kept = {
       keys: d.keys,
       llm: { provider: d.llm.provider, model: d.llm.model, contextTokens: d.llm.contextTokens, device: d.llm.device },
-      pipeline: { useLlm: d.pipeline.useLlm },
+      pipeline: { useLlm: d.pipeline.useLlm, ownAgent: d.pipeline.ownAgent },
       engine: { consent: d.engine.consent, token: d.engine.token },
       inbox: d.inbox,
       watched: d.watched,

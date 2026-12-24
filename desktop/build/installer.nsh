@@ -88,7 +88,7 @@
       ${EndIf}
       ${If} ${FileExists} "$R0\*.*"
       ${OrIf} ${FileExists} "$R1\*.*"
-        ${If} ${Cmd} `MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also remove what Scan2CAD Local keeps on this computer?$\r$\n$\r$\n- the AI models it downloaded: $R6, in $R0$\r$\n- its settings, with the saved API keys: $R1$\r$\n$\r$\nYour parts and scans in Documents\Scan2CAD stay either way. Choose No to keep these for a later install." IDYES`
+        ${If} ${Cmd} `MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also remove what Scan2CAD Local keeps on this computer?$\r$\n$\r$\n- the AI models it downloaded: $R6, in $R0$\r$\n- its settings, with the saved API keys: $R1$\r$\n$\r$\nYour parts and scans in Documents\Scan2CAD stay either way.$\r$\n$\r$\nAn AI app you connected (Settings, AI model) keeps its entry for this one whichever you choose, and it does nothing without it. To take it out, in a terminal:$\r$\nclaude mcp remove --scope user scan2cad$\r$\ncodex mcp remove scan2cad$\r$\nIn Claude Desktop: Settings, Extensions.$\r$\n$\r$\nChoose No to keep the models and settings for a later install." IDYES`
           RMDir /r "$R0"
           RMDir "$LOCALAPPDATA\Scan2CAD Local"
           RMDir /r "$R1"

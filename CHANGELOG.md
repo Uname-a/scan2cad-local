@@ -7,6 +7,15 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **An AI app you already have, in place of an API key.** The first-run window
+  and Settings → AI model find Claude Code, Claude Desktop and Codex on this
+  computer, each with a **Connect** button that uses the agent's own command,
+  and say "Ready" once it works; **Disconnect** takes it out again. A scan
+  waiting for your agent shows who is at it, each step and the 30 minutes it
+  waits, with **Open in Codex** or **Copy the request**, and "Go on without
+  it". A part that failed for want of a key can be given to your agent. It
+  runs on your own plan with its maker and uses up that plan's limits; what it
+  reads of a scan goes to that maker.
 - **Small gears come out right.** A whole gear with few teeth was read partly
   below its base circle, where there is no involute, and got the wrong
   pressure angle: one of 18 teeth at 20° was built at 25°. It now gets its

@@ -6,6 +6,7 @@
 
 import { num } from './format.js'
 import { frontierFirst } from './frontier.js'
+import { agentList, anyReady } from './ownagents.js'
 import { t, loadLanguage, translatePage, pickLanguage } from './i18n.js'
 
 const $ = (s) => document.querySelector(s)
@@ -31,6 +32,10 @@ let cloudModels = null // the checked provider's models, or null
 let picked = null // { kind: 'installed' | 'download', id }
 let busy = false
 let finished = false
+
+/** The AI apps the person already has, asked for once that choice is picked. */
+const agents = agentList($('#su-agents'), { api, onRows: () => renderButtons() })
+let askedAgents = false
 
 const choice = () => document.querySelector('input[name="choice"]:checked').value
 const pill = (cls, text) => `<span class="pill ${cls}">${esc(text)}</span>`
@@ -212,7 +217,9 @@ function renderButtons() {
   go.disabled = busy
   const c = choice()
   $('#su-cloud').hidden = c !== 'cloud'
+  $('#su-agent').hidden = c !== 'agent'
   if (c === 'cloud') go.textContent = cloudModels && $('#su-cmodel').value ? t('Use it and finish') : keyToCheck() ? t('Check the key') : t('Finish — I’ll add the key later')
+  else if (c === 'agent') go.textContent = anyReady(agents.rows()) ? t('Use it and finish') : t('Finish — I’ll connect it later')
   else if (c === 'none' || !picked) go.textContent = t('Finish')
   else go.textContent = picked.kind === 'installed' ? t('Use it and finish') : t('Download and finish ({size})', { size: gb(offered().find((x) => x.id === picked.id)?.sizeBytes ?? 0) })
   for (const i of document.querySelectorAll('#su-choice input, #su-device, #su-models input, #su-provider, #su-key, #su-check, #su-month')) i.disabled = busy || finished
@@ -256,6 +263,8 @@ function downloaded(key) {
 }
 
 async function markDone(c, extra = {}) {
+  // The person's own agent is every new scan's model, or no scan's; a setup skipped leaves it as it is.
+  if (c !== 'skipped') extra = { ...extra, pipeline: { ...extra.pipeline, ownAgent: c === 'agent' } }
   await api('/api/settings', { method: 'POST', body: JSON.stringify({ setup: { done: true, choice: c, at: new Date().toISOString() }, ...extra }) })
 }
 
@@ -291,6 +300,14 @@ $('#su-go').onclick = async () => {
       }
       await markDone('cloud', { llm: { provider: id, maxMonthUsd }, pipeline: { useLlm: true } })
       return finish(t('Done. Add your provider’s key and pick a model in Scan2CAD Local: Settings → AI model.'))
+    }
+    if (c === 'agent') {
+      // A model set up before stays for the rest (changes in words, the inbox); with none, the built-in route does it.
+      const { llm, keys, pipeline } = app.settings
+      const usable = pipeline.useLlm && Boolean(llm.model) && (app.providers[llm.provider]?.needsKey === false || keys[llm.provider]?.hasKey)
+      await markDone('agent', { pipeline: { useLlm: usable } })
+      const names = agents.rows().filter((a) => a.entry === 'yes').map((a) => a.name)
+      return finish(names.length ? t('Done. New scans are for your own AI app ({names}). Drop a scan, then hand it over from the part’s page.', { names: names.join(', ') }) : t('Done. Connect Claude Code, Claude Desktop or Codex in Settings → AI model, then drop a scan.'))
     }
     if (c === 'none' || !picked) {
       await markDone('none', { pipeline: { useLlm: false } })
@@ -348,7 +365,14 @@ function leave() {
   setTimeout(() => (location.href = '/'), 300) // in a browser tab that cannot be closed
 }
 
-$('#su-choice').addEventListener('change', render)
+/** The choice's own part shown, its AI apps looked for the first time it is picked. */
+function chosen() {
+  render()
+  if (choice() !== 'agent' || askedAgents) return
+  askedAgents = true
+  agents.load()
+}
+$('#su-choice').addEventListener('change', chosen)
 $('#su-provider').addEventListener('change', () => {
   cloudModels = null
   $('#su-error').hidden = true
@@ -397,4 +421,4 @@ $('#su-where').textContent = fromInstaller ? t('Part of the installation') : ''
   const radio = c && document.querySelector(`input[name="choice"][value="${c}"]`)
   if (radio) radio.checked = true
 }
-load()
+load().then(chosen)

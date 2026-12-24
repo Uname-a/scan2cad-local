@@ -93,6 +93,8 @@ import { MM_PER, UNITS, chooseUnits } from './units.js'
 import { SAMPLE, writeSample } from './sample.js'
 import { agentFarewell, agentSession, agentSessions, mcpSetup } from './external.js'
 import { makeBundle } from './mcpb.js'
+import { OwnAgents, clientOf, requestFor } from './ownagents.js'
+import { agentRoutes } from './agentroutes.js'
 import { addinZip, fusionPart, fusionParts } from './fusionaddin.js'
 import { whatsNew } from './whatsnew.js'
 import { Slicing, sliceId } from './slicing.js'
@@ -438,7 +440,7 @@ function cardBrowser(settings) {
  * opened on, the service run alone (main.js); its address is pageUrl. cardPage: { open(url), close() }, the desktop
  * app's window for the graphics card's page (card-window.cjs); without one, a browser of the service's own.
  */
-export async function startService({ pageHost = null, pageName = null, cardPage = null, port = PORT, log = (m) => console.log(m), openInbox = true, apiToken = null, vault = null, onQuit = null, maxUpload = MAX_UPLOAD, slicers = null, slicing: givenSlicing = null, engineKeys = null, enginesDir = ENGINES_DIR } = {}) {
+export async function startService({ pageHost = null, pageName = null, cardPage = null, port = PORT, log = (m) => console.log(m), openInbox = true, apiToken = null, vault = null, onQuit = null, maxUpload = MAX_UPLOAD, slicers = null, slicing: givenSlicing = null, engineKeys = null, enginesDir = ENGINES_DIR, ownAgents = {} } = {}) {
   if (pageName && !/^[a-z0-9-]+\.localhost$/i.test(pageName)) throw new Error(`Not a name under .localhost: ${pageName}`)
   const settings = new Settings(undefined, { vault })
   const syslog = (m) => log(`[${new Date().toLocaleTimeString()}] ${m}`)
@@ -448,6 +450,8 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
   settings.onSaved = () => jobs.settingsChanged()
   // Points, faces and sizes measured on a scan checked against its CAD part (CAPTURE.md Y48).
   const measuring = new Measuring({ jobs, settings: () => settings.get(), printPdf: (file) => engine.printPdf(file), log: syslog, headed: (job) => plans.numbered(job) })
+  // The person's own AI apps, connected at their click (ownagents.js, ROADMAP D10); ownAgents: other places and programs, in the tests.
+  const agents = new OwnAgents({ dir: CONFIG_DIR, setup: () => mcpSetup(), consent: () => settings.get().engine.consent === true, log: syslog, ...ownAgents })
   // Measuring plans (plans.js, CAPTURE.md Y49): what was measured on one part, run on every next scan of it.
   const plans = new Plans({ dir: path.join(DATA_DIR, 'plans'), log: syslog, itemsOn: itemsOnApart, readFaces: stepFacesApart })
   // "Clean the scan" jobs' lists of steps (cloud/cleanjobs.js, CLEANUP.md K1).
@@ -744,6 +748,14 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       engineKnown = false
       return { running: Boolean(engine.client), connected: false, error: err.message }
     }
+  }
+
+  /** A job that waits for the person's own agent, or is being got ready for it, by its id; throws for any other. */
+  const agentJob = (id) => {
+    const j = jobs.get(String(id ?? ''))
+    if (!j) throw Object.assign(new Error('No such job'), { status: 404 })
+    if (!agentSession(j.id) && !(j.llm?.provider === 'external' && ['queued', 'running', 'waiting'].includes(j.status))) throw Object.assign(new Error('This part does not wait for an AI agent.'), { status: 409 })
+    return j.id
   }
 
   const state = async () => {
@@ -1732,6 +1744,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         return send(res, 400, { error: err.message })
       }
     }
+    if (await agentRoutes({ req, res, p, m, send, readJson, agents, waiting: agentJob, broadcast })) return
     if (await planRoutes({ req, res, p, m, url, send, readJson, receiveUpload, plans, runs: planRuns, jobs, maxUpload })) return
     if (await measureRoutes({ req, res, p, m, send, readJson, measuring })) return
     // The part built again with another model, as a new job beside it (jobs.runAgain): { provider, model }, provider 'none' for the built-in route.
@@ -1913,14 +1926,14 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
     if (p === '/api/agent' && m === 'GET') {
       // And the jobs started for an agent whose scan is still queued or being prepared: scan2cad_join waits for them.
       // (Past modelling — checked, reviewed, exported — a job no longer wants one.)
-      const open = agentSessions()
+      const open = agentSessions().map((a) => ({ ...a, request: requestFor(a.job) }))
       const held = new Set(open.map((x) => x.job))
       const past = new Set(['model', 'edit', 'instruction', 'revert', 'review', 'export', 'verify', 'report'])
       const coming = jobs
         .list()
         .filter((j) => j.llm?.provider === 'external' && ['queued', 'running', 'waiting'].includes(j.status) && !held.has(j.id) && !past.has(j.stage))
         .map((j) => ({ job: j.id, name: j.name, status: j.status, stage: j.stage ?? null, created: j.created }))
-      return send(res, 200, { sessions: open, coming, held: jobs.engineHeld?.() ?? null })
+      return send(res, 200, { sessions: open, coming, held: jobs.engineHeld?.() ?? null, openers: agents.openers() })
     }
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/agent$/)
     if (mm && m === 'GET') {
@@ -1936,12 +1949,26 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       if (!ses) return send(res, 409, { error: jobs.get(mm[1]) ? agentFarewell(mm[1]) ?? 'This job is not waiting for an AI agent: it was not started for one, its scan is still being prepared, or it has finished.' : 'No such job' })
       const b = await readJson(req, 8e6)
       try {
-        return send(res, 200, await ses.call(String(b.name ?? ''), b.args && typeof b.args === 'object' ? b.args : {}))
+        const who = clientOf(b.by)
+        if (who?.id) agents.heard(who.id)
+        return send(res, 200, await ses.call(String(b.name ?? ''), b.args && typeof b.args === 'object' ? b.args : {}, who?.name ?? null))
       } catch (err) {
         // A change in Studio that ended under the call: how, in words the agent can act on.
         const over = agentFarewell(mm[1])
         if (over) return send(res, 409, { error: over })
         return send(res, err.code === 'cancelled' ? 409 : 500, { error: err.code === 'cancelled' ? 'The run was cancelled or paused in the app.' : err.message })
+      }
+    }
+    // The person's word on the page (ROADMAP D10): "leave", go on without the agent; "take", a part whose run had no
+    // model to call given to their agent.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/agent\/(leave|take)$/)
+    if (mm && m === 'POST') {
+      try {
+        if (mm[2] === 'take') return send(res, 200, jobs.summary(jobs.forAgent(mm[1])))
+        if (!agentSession(mm[1])?.leave()) return send(res, 409, { error: agentSession(mm[1]) ? 'Your AI agent is at a step just now: try again in a moment.' : 'This part does not wait for an AI agent.' })
+        return send(res, 200, { ok: true })
+      } catch (err) {
+        return send(res, err.status ?? 409, { error: err.message, code: err.code })
       }
     }
     // A scan added to a part already built (addscan.js, ROADMAP.md B8): its file sent, then added.

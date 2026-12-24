@@ -949,6 +949,25 @@ export class JobStore {
   }
 
   /**
+   * A part given to the person's own AI agent (external.js) after a run that could not call its model: run again for it,
+   * from the checkpoint where one was kept (ROADMAP D10).
+   */
+  forAgent(id) {
+    const job = this.jobs.get(id)
+    if (!job) throw new Error('No such job')
+    if (job.status === 'queued' || job.status === 'running') throw new Error('The part is in the queue already.')
+    if (['clean', 'inspect'].includes(job.purpose)) throw new Error('An AI agent has nothing to model here.')
+    const was = { llm: job.llm ?? null }
+    job.llm = { provider: 'external' }
+    try {
+      return this.start(id, { resume: job.interrupted?.kind === 'run', was, asked: true })
+    } catch (err) {
+      Object.assign(job, was)
+      throw err
+    }
+  }
+
+  /**
    * A part modelled by hand handed over from Studio (byhand.js): the second half of its run queued, from the session's
    * project (a file beside the job, note its note) and what was done. Not finished, it is as it was, the project kept.
    */

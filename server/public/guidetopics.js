@@ -112,6 +112,7 @@ export const GUIDE = [
       mark('Under Features, the ⋯ on a row leaves a feature out, deletes it, or shows the part as it stood after it; nothing is kept until you update the part. Ctrl + Z takes back the last thing you did in the open tool, and Ctrl + Y puts it back. To compare two versions in 3D, open ⋯ › Versions, tick Compare on two of them and choose Show both in 3D; for another run, use ⋯ › Compare with another run.'),
       mark('Changes you have not sent with “Update the part” are kept with the part. When you open it again, a line under Features offers them: “Take them up” puts them back as they were, “Let them go” removes them.'),
       mark('Build again uses the AI model set in Settings, or none if it is off. If it costs money, its name is shown before you press. To use another one this once, choose “Build again with another model”.'),
+      mark('While a part is open in Studio, ask for the change there.'),
     ],
   },
   {
@@ -123,6 +124,7 @@ export const GUIDE = [
       mark('While a part is open in Studio, update it or discard its changes there before you build it again.'),
       mark('In a row of tools, the left and right arrow keys go from one to the next, Home and End to the first and last.'),
       mark('When you sketch from the scan’s cut on a plane fitted to the scan, the scan is cut 0.25 mm to the side the arrow points to. Press Other side if that is the wrong one.'),
+      mark('“Ask for a change” at the top of Studio takes a change in your own words, once an AI model is set up: each thing the model does shows as a step with the fit after it, Stop keeps what is done so far, and nothing is kept until you press “Update the part”.'),
     ],
   },
   {

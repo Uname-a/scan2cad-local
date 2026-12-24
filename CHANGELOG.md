@@ -124,6 +124,12 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   tool opens a sentence about that tool, in Studio about its tab. The part's
   size is there with its name at once, and the 3D view no longer jumps when
   the model comes in.
+- **Ask for a change, in Studio.** With a part open in Studio and an AI
+  model set up, "Ask for a change" at the top takes a change in your own
+  words: the model works on the part as it stands there, each thing it does
+  is a step with the fit after it, yours to edit, suppress or undo, with
+  Stop and the spend limit of a change. Nothing is kept until "Update the
+  part". Tried with a made-up model only so far.
 - **Quitting the desktop app** no longer waits up to 4 seconds for its own
   page, and asking to quit twice no longer cuts the first quit short. Run
   from the sources, the desktop app keeps `SCANLOCAL_ENGINE_DIR`,

@@ -293,12 +293,13 @@ function drawForm(from) {
   const now = box
   now.form?.dispose()
   now.el.form.replaceChildren()
+  now.lists = lists()
   if (now.entry?.file) now.el.form.append(fileField(now))
   now.form = schemaForm(now.el.form, now.schema, {
     ...from,
     ...(now.defs ? { defs: now.defs } : {}),
     hints: hintsFor(now.entry ?? now.like, t),
-    lists: lists(),
+    lists: now.lists,
     pick: async (kind, opts) => {
       try {
         const got = await pick(kind, opts)
@@ -316,6 +317,24 @@ function drawForm(from) {
   now.at = now.form.value()
   // As they are before this box's own step: a pattern's copies are counted on the body it copies.
   now.bodies = session.state?.bodies ?? []
+  offered(now)
+}
+
+/** What the feature chosen offers the form's other fields (commands.js offers), read as it is chosen, and its places numbered in the view. */
+async function offered(now) {
+  if (!now.entry?.offers) return
+  const held = now.form.value()
+  // Read again once the part has changed: a point moved lies elsewhere.
+  const of = JSON.stringify([held.feature, session.state?.seq])
+  if (now.offeredOf === of) return
+  now.offeredOf = of
+  const got = await now.entry.offers(quietly, held).catch(() => null)
+  if (!got || box !== now || !now.form || now.offeredOf !== of) return
+  Object.assign(now.lists, got.lists)
+  const was = document.activeElement?.id
+  now.form.redraw()
+  if (was && !document.activeElement?.closest?.('#st-toolbox')) now.form.focus()
+  viewer()?.setMarks(got.marks)
 }
 
 /** A hole is drilled where its face was clicked, not in the face's middle: the place goes with the face. */
@@ -331,6 +350,7 @@ function changed(now) {
   }
   now.at = held
   now.done = false
+  offered(now)
   if (!now.running) {
     say('')
     if (now.others?.length) (now.others = null), emit('said')
@@ -410,7 +430,7 @@ function buttons() {
   foot.replaceChildren()
   if (now.running) {
     foot.append(make('span', { class: 'tb-busy dim' }, make('i', { class: 'tb-spin', 'aria-hidden': 'true' }), make('span', { text: now.running })))
-    add('stop', t('Stop'), () => stop().catch((err) => say(err.message, { bad: true })))
+    if (now.running !== t('Stopping…')) add('stop', t('Stop'), () => stopIt(now))
   } else if (now.own) {
     add('cancel', t('Cancel'), () => closeTool())
     add('ok', t('Make the sketch'), () => run('ok'), { off: session.busy || Boolean(session.ended) || !now.own.ready(), primary: true, title: now.own.ready() ? undefined : t('Fit lines and arcs first') })
@@ -429,6 +449,19 @@ function buttons() {
 }
 
 // ---- run
+
+/** Stop, said at once: an engine deep in a step hears it only at the step's end, or is started afresh after 20 s. */
+async function stopIt(now) {
+  const was = now.running
+  now.running = t('Stopping…')
+  buttons()
+  await stop().catch((err) => {
+    if (box !== now || !now.running) return
+    now.running = was
+    buttons()
+    say(err.message, { bad: true })
+  })
+}
 
 /** fn while the box waits, with a Stop. What fn answers, or false where it threw: that is said in the box. */
 async function running(now, words, fn) {

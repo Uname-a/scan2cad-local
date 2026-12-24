@@ -17,11 +17,13 @@
 //   start      the first Pick is begun as the box opens
 //   answer     a tool that changes something and whose answer is worth reading: the box stays, showing it
 //   lead       what its answer comes to, said before the rest: from the engine's JSON, [{ head, rest }]
+//   offers     what the feature chosen gives the other fields to choose from, read off the engine: (call, what the form holds) => { lists, marks }
 //   file       a file is chosen in the box and sent beside the scan first: { accept, field }
 //   action     no tool of the engine's alone: 'cutaway' (the view's), 'sketch' (the sketch editor, sketch-edit.js), 'cut' (a form of its own in the box, sketch-cut.js)
 //   draws      the sketch it makes begins empty and is opened in the editor
 
 import { mark } from '../i18n.js'
+import { NETWORK_LISTS, networkOffers } from './networkparts.js'
 import { refitSaid } from './refitsaid.js'
 import { session } from './session.js'
 
@@ -159,9 +161,9 @@ export const COMMANDS = [
 
   // ---- Surface
   { id: 'freeform', tab: 'surface', group: FREE, label: mark('Freeform body'), icon: 'freeform', tool: 'reverse_freeform_body', hide: ['detail'], first: ['at', 'planes', 'tolerance'], labels: { at: mark('On the scan'), planes: mark('Where it ends') }, answer: true, tip: mark('Fits a solid to a part of the scan no sketch describes. Say where it ends: a plane at its foot, its direction into it.') },
-  { id: 'network-auto', tab: 'surface', group: FREE, label: mark('Patch network'), icon: 'network', tool: 'reverse_network_auto', hide: ['detail'], first: ['creases', 'fit'], answer: true, tip: mark('Covers the whole scan with smooth patches. This can take minutes.') },
+  { id: 'network-auto', tab: 'surface', group: FREE, label: mark('Patch network'), icon: 'network', tool: 'reverse_network_auto', hide: ['detail'], first: ['creases', 'fit'], answer: true, tip: mark('Covers the whole scan with smooth patches. A large scan takes minutes.') },
   { id: 'network-draw', tab: 'surface', group: FREE, label: mark('Patch network by curves'), icon: 'network', tool: 'reverse_network_create', hide: ['detail', 'curves.*.along', 'curves.*.side'], reshape: filledAt, need: ['fill'], first: ['curves', 'fill'], labels: { fill: mark('Fill the regions at') }, answer: true, tip: mark('Smooth patches between curves you place on the scan.') },
-  { id: 'network-edit', tab: 'surface', group: FREE, label: mark('Edit a patch network'), icon: 'rename', tool: 'reverse_network_edit', hide: ['detail', 'set.*.along', 'set.*.side', 'add.*.along', 'add.*.side'], first: ['feature', 'move', 'add', 'remove'], answer: true, tip: mark('Moves, adds or removes a patch network’s curves. Their numbers are in “Read a patch network”, under All tools.') },
+  { id: 'network-edit', tab: 'surface', group: FREE, label: mark('Edit a patch network'), icon: 'rename', tool: 'reverse_network_edit', hide: ['detail', 'set.*.along', 'set.*.side', 'add.*.along', 'add.*.side'], first: ['feature', 'move', 'add', 'remove'], lists: NETWORK_LISTS, labels: { feature: mark('Patch network'), 'move.*.node': mark('Point'), 'remove.nodes': mark('Points') }, offers: networkOffers, answer: true, tip: mark('Moves, adds or removes a patch network’s curves and the points they meet at. Choose the network, and its points are numbered in the view.') },
   { id: 'surface', tab: 'surface', group: FREE, label: mark('Surface'), icon: 'surface', kind: 'surface', preset: { region: { box: {} } }, hide: ['constrain'], first: ['region', 'shape', 'fit'], tip: mark('Fits a surface through a part of the scan.') },
   { id: 'extract', tab: 'surface', group: FREE, label: mark('Extract'), icon: 'extract', kind: 'extract', oneOf: ['element', 'section'], first: ['element', 'section', 'thickness', 'op'], labels: { section: mark('Or a shadow section') }, needs: 'element', takes: ['plane', 'cylinder', 'cone', 'sphere', 'torus'], tip: mark('Makes a fitted element into a body.') },
   { id: 'wrap', tab: 'surface', group: FREE, label: mark('Wrap'), icon: 'wrap', kind: 'wrap', oneOf: ['surface', 'region'], first: ['sketchId', 'surface', 'depth', 'op'], labels: { region: mark('Or a region of the scan') }, tip: mark('Lays a sketch round a fitted cylinder or cone, raised or sunk: letters, a logo. The sketch is on a plane that touches it.') },

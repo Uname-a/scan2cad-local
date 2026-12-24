@@ -335,6 +335,7 @@ export function lists() {
     sketches: rows(s?.features.filter((f) => f.kind === 'sketch')),
     bodies: rows(s?.bodies),
     features: rows(s?.features),
+    networks: rows(s?.features.filter((f) => f.kind === 'network')),
     elements: rows(s?.elements),
     parameters: rows(s?.parameters),
     sections: rows(s?.sections),

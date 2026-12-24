@@ -301,6 +301,8 @@
           <label class="lk-own eng">Inspector <input id="lk-inspector" maxlength="80"></label>
           <label class="lk-own eng">Note <input id="lk-pnote" maxlength="1000"></label>
           <div class="look-checks look-wide">
+          <label class="lk-warm eng" title="Such as aluminium 6061. One this app does not know: its growth behind its name, “24 ppm” a degree">Material <input id="lk-material" maxlength="80"></label>
+          <label class="lk-warm eng" title="The part’s own, as it is scanned. A check against a CAD part brings its sizes back to 20 °C, where a drawing has them, by what its material grows">Part temperature (°C) <input type="number" id="lk-temp" min="-60" max="250" step="0.5"></label>
             <label class="row check" id="lk-axes-wrap"><input type="checkbox" id="lk-axes"> <span>Stop after aligning, so I can check the axes before anything is modelled</span></label>
             <label class="row check eng" id="lk-frame-wrap"><input type="checkbox" id="lk-frame"> <span>Keep the scanner’s coordinates</span></label>
           </div>
@@ -1226,6 +1228,7 @@
       <label>Inspector <input id="next-inspector" maxlength="80"></label>
       <label>Note <input id="next-note" maxlength="1000"></label>
       <p class="dim small wide">Printed on the report and found by the list’s search. The AI model is not told these.</p>
+      <label title="The part’s own, as it is scanned. A check against a CAD part brings its sizes back to 20 °C, where a drawing has them, by what its material grows">Part temperature (°C) <input type="number" id="next-temp" min="-60" max="250" step="0.5"></label>
     </div>
     <details class="next" id="next-details">
       <summary>More details <span class="dim">(optional, helps the model)</span></summary>

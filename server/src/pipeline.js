@@ -44,6 +44,7 @@ import { removeMarkerDots } from './markers.js'
 import { MM_PER, chooseUnits, unitsHint } from './units.js'
 import { caliperReferences, describeScale } from './caliper.js'
 import { appliedCalibration, calibrationStep } from './calibration.js'
+import { toTwenty, twentyStep } from './parttemp.js'
 import { trialOf } from './capture/capture.js'
 import { stretchCloud } from './scanfile.js'
 import { bandsFor, referenceOf, placeOnReference, inspectVerdict, scannerCheck } from './inspect.js'
@@ -779,6 +780,25 @@ async function runJob(job, ctx, run = {}) {
     }
   }
   removeCalibrated(job.dir)
+  // A check of a part measured warm or cold: the scan brought back to 20 °C, what a drawing's sizes are at (parttemp.js).
+  if (job.purpose === 'inspect' && !/\.(step|stp)$/i.test(scanFile)) {
+    const twenty = toTwenty(job.fields, result.scan?.size)
+    if (twenty?.unknown) result.warnings.push(`The part was at ${twenty.c} °C, and how much "${twenty.material ?? 'no material'}" grows is not known here: its sizes are not brought back to 20 °C. Write its growth behind the material's name, such as "24 ppm".`)
+    else if (twenty) {
+      const r = await tryCall('scan_scale', { factor: twenty.factor })
+      if (r) {
+        mmPer *= twenty.factor
+        if (result.scan && r.json?.size?.after) result.scan = { ...result.scan, size: r.json.size.after }
+        const told = twentyStep(twenty)
+        result.prep.push(told)
+        log(`Temperature: ${told.step}`)
+      } else {
+        twenty.unknown = true
+        result.warnings.push('The scan could not be brought back to 20 °C: its sizes are those at the temperature it was measured at.')
+      }
+    }
+    if (twenty) result.twenty = twenty
+  }
 
   // What the person brushed away (marks.js): gone before anything is read off the scan, measured against or modelled.
   const left = await leaveOutMarked({ dir: job.dir, files: markFiles, prepare: job.prepare, mmPer, stretch, triangles: result.scan?.triangles, call, tryCall, log, signal, work: markPointsApart })

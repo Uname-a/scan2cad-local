@@ -8,18 +8,19 @@
 // (presets.js describe), as before.
 //
 // job.fields holds those filled in: { project, partNumber, revision, serial,
-// customer, inspector, note, material, process }.
+// customer, inspector, note, material, process, temperature }: the last the
+// part's own as it was measured, °C (parttemp.js).
 
 import { mark } from '../public/i18n.js'
 import { describe } from './presets.js'
 
 /** Those that are the shop's own, as a request or a details file names them, with their longest. */
-const OWN = { project: 120, partNumber: 80, revision: 40, serial: 80, customer: 120, inspector: 80, note: 1000 }
+const OWN = { project: 120, partNumber: 80, revision: 40, serial: 80, customer: 120, inspector: 80, note: 1000, temperature: 8 }
 export const OWN_FIELDS = Object.keys(OWN)
 const LENGTHS = { ...OWN, material: 80, process: 80 }
 
 /** As they are printed, in this order. */
-const LABELS = { project: mark('Project'), partNumber: mark('Part number'), revision: mark('Revision'), serial: mark('Serial number'), customer: mark('Customer'), inspector: mark('Inspector'), material: mark('Material'), process: mark('Process'), description: mark('Description'), note: mark('Note') }
+const LABELS = { project: mark('Project'), partNumber: mark('Part number'), revision: mark('Revision'), serial: mark('Serial number'), customer: mark('Customer'), inspector: mark('Inspector'), material: mark('Material'), process: mark('Process'), description: mark('Description'), note: mark('Note'), temperature: mark('Part temperature (°C)') }
 export const PRINTED = Object.keys(LABELS)
 
 /** The fields given, made safe to keep: only those filled in, on one line but for the note. */
@@ -28,7 +29,10 @@ export function fieldsOf(given) {
   for (const [k, max] of Object.entries(LENGTHS)) {
     if (typeof given?.[k] !== 'string' && typeof given?.[k] !== 'number') continue
     const s = String(given[k]).replace(k === 'note' ? /[\u0000-\u0009\u000b-\u001f\u007f]+/g : /[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max)
-    if (s) out[k] = s
+    if (k === 'temperature') {
+      const c = Number(s.replace(',', '.').replace(/\s*°?\s*c$/i, ''))
+      if (s && c >= -60 && c <= 250) out[k] = String(c)
+    } else if (s) out[k] = s
   }
   return out
 }

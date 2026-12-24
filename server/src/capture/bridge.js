@@ -796,11 +796,14 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     return body.start === false ? job : jobs.start(job.id, go)
   }
 
-  /** The scanner's temperature when the scan was made (its file's time), and at its calibration, where read (Y88). */
-  const temperatureOf = (brand, scan) => {
+  /**
+   * The scanner's temperature when the scan was made (its file's time), and at its calibration, where read (Y88): over
+   * the cable, else as the program's project has them.
+   */
+  const temperatureOf = (brand, project, scan) => {
     const link = links.get(brand.id)
     const r = link?.at(scan.mtime)
-    return r ? { scanner: r.scanner, calibrated: link.state().calibration?.scanner ?? null } : null
+    return r ? { scanner: r.scanner, calibrated: link.state().calibration?.scanner ?? null } : (project.temperature ?? null)
   }
 
   /**
@@ -818,7 +821,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
 
   /** What a job keeps of the scan it was taken from (capture.js keptCapture does the checking). */
   const captureOf = (brand, project, scan, cal) => ({
-    temperature: temperatureOf(brand, scan),
+    temperature: temperatureOf(brand, project, scan),
     from: brand.id,
     software: brand.software,
     version: project.version || null,

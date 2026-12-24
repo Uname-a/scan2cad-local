@@ -1531,7 +1531,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       try {
         const b = await readJson(req)
         const patch = {}
-        for (const k of ['description', 'tolerance', 'sprayMm', 'units', 'checkAxes', 'scanFrame', 'purpose', ...OWN_FIELDS]) if (Object.hasOwn(b ?? {}, k)) patch[k] = b[k]
+        for (const k of ['description', 'tolerance', 'sprayMm', 'units', 'checkAxes', 'scanFrame', 'purpose', 'material', ...OWN_FIELDS]) if (Object.hasOwn(b ?? {}, k)) patch[k] = b[k]
         if (Object.hasOwn(b ?? {}, 'cleanPreset')) {
           const name = typeof b.cleanPreset === 'string' ? b.cleanPreset.trim() : ''
           patch.cleanPreset = name ? cleanPresetNamed(settings.get().cleaning?.presets, name) : null

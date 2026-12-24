@@ -1277,6 +1277,23 @@ core.
     .deb installs it, and from an AppImage the window shows the one command
     that does (docs/scanner-addons.md). The Linux half is compiled and
     answers "no scanner" in WSL, but it has not been tried on a scanner.
+  - **The part's half, built 24 December** (`server/src/parttemp.js`). The
+    part's temperature is a field of its own beside the serial number, in New
+    scan and in the look before a check, where its material is asked for too
+    (Engineer). A check against a CAD part scales the scan back to 20 °C
+    before anything is read off it; the report, the inspection PDF, its data
+    and the record say from what temperature, by what growth and with what ±.
+    The growth is a handbook's middle figure for the kind of material (22
+    kinds, written from memory, not looked up again); one not known, or filled
+    with fibres, is not guessed at: "24 ppm" behind its name sets it.
+  - Tried on the charger, checked in the app at 20 °C and again as PLA at
+    40 °C: 121.747 mm across became 121.577, as reckoned. The ± is said but
+    does not yet turn a verdict into "cannot be told" as the scanner's error
+    does.
+  - **The ball plate check's temperatures** are read from the project file
+    (`measurement.scan_temp` and `cal_temp`) and kept with the scan where the
+    cable gave none. All 106 projects here hold 0 for both, no check having
+    been made, so no filled one has been read.
 - **Y89 · Nothing of ours costs accuracy · Both · M · P1 · done 3 December.** A "measuring"
   cleanup preset that moves no point: no smoothing, no thinning, nothing
   filled. Every step that does move points says by how much. Each

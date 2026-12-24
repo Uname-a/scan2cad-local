@@ -18,7 +18,7 @@ import { ask } from '../ui.js'
 import { changesIn, fieldKey, holdsSketch, takenUp, toKeep } from '../unsent.js'
 import { $, api, detail, level } from './core.js'
 import { noteEdits, now, put } from './featureundo.js'
-import { drawNew, heldByStudio, newSketches, sayRefused, sketchEdits, tree } from './tree.js'
+import { drawNew, heldByStudio, newSketches, sayRefused, sketchEdits, tree, treeEdits } from './tree.js'
 
 /** How long after a change it is written, ms. */
 const SETTLE_MS = 400
@@ -178,6 +178,9 @@ $('#t-kept-leave').onclick = () => {
   flush()
   showKept()
 }
+
+/** Before the part is built anew, which has no place for what is changed under Features or kept: the words that say so, or ''. */
+export const goesWithIt = (job) => (tree?.jobId === job.id && tree.data && (treeEdits().length || (part?.key === tree.key && part.kept.length)) ? t('Your changes under Features are not made yet, and are let go.') : '')
 
 /** Before the part is changed: what is offered and not answered goes with the change, so it is asked. */
 export async function mayLetGo() {

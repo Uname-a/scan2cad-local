@@ -8,12 +8,13 @@
 
 import { $, FINISHED, api, shownJob, state, viewer } from '../app/core.js'
 import { select } from '../app/detail.js'
+import { goesWithIt } from '../app/keptedits.js'
 import { addMarks, showMarks } from '../app/marks.js'
 import { setAskPointing } from '../app/pointing.js'
 import { flatFaceAt, isIdentity, layAxes, onLaid, rows, turnDeg } from '../axes.js'
 import { num } from '../format.js'
 import { t } from '../i18n.js'
-import { fail } from '../ui.js'
+import { ask, fail } from '../ui.js'
 import { paidWords } from '../whichmodel.js'
 import { openToolNamed, setAvail } from './bar.js'
 import { setPlacing } from './hints.js'
@@ -186,9 +187,11 @@ document.addEventListener(
 // "Build with these axes", over the view and in the banner of a job waiting: for the part on screen, whichever part
 // the fields were last filled for. Where the 3D view could not start, or has not filled them for this part yet, the
 // axes are as aligned.
-function go() {
+async function go() {
   const job = shownJob()
   if (!job) return
+  const lost = goesWithIt(job)
+  if (lost && !(await ask([t('Build this part again? Its STEP, STL and report are replaced.'), lost].join(' '), { ok: t('Build again') }))) return
   const mine = axesKey === `${job.id}/${job.finished}` && $('#v-up').value && $('#v-x').value
   api(`/api/jobs/${job.id}/axes`, { method: 'POST', body: JSON.stringify(mine ? chosen() : { up: '+z', x: '+x' }) })
     .then(() => select(job.id))

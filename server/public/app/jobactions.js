@@ -9,6 +9,7 @@ import { ask, fail, notify } from '../ui.js'
 import { modelNext } from '../whichmodel.js'
 import { renderDetailHead, select } from './detail.js'
 import { refresh } from './header.js'
+import { goesWithIt } from './keptedits.js'
 import { clearDetail, restoreJobs } from './parts.js'
 import { tree } from './tree.js'
 
@@ -42,7 +43,7 @@ $('#d-retry').onclick = async () => {
   const job = shownJob()
   if (!job) return
   const m = modelNext(job, state)
-  if ((job.outputs ?? []).length && !(await ask(m?.paid ? t('Build this part again with {model}? Its STEP, STL and report are replaced, and the AI model is paid for again.', { model: m.label }) : t('Build this part again? Its STEP, STL and report are replaced.'), { ok: t('Build again') }))) return
+  if ((job.outputs ?? []).length && !(await ask([m?.paid ? t('Build this part again with {model}? Its STEP, STL and report are replaced, and the AI model is paid for again.', { model: m.label }) : t('Build this part again? Its STEP, STL and report are replaced.'), goesWithIt(job)].filter(Boolean).join(' '), { ok: t('Build again') }))) return
   api(`/api/jobs/${job.id}/start`, { method: 'POST' }).then(() => select(job.id)).catch(fail)
 }
 // Delete at once, with Undo: the job waits in the trash for a week (server jobs.js).

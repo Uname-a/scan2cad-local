@@ -7,7 +7,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { EDIT_SAVE, RUN_FILES, madeByRun, runEdit, runPipeline } from './pipeline.js'
+import { EDIT_SAVE, RUN_FILES, madeByRun, requireModel, runEdit, runPipeline } from './pipeline.js'
 import { UNITS } from './units.js'
 import { compose, isIdentity } from './axes.js'
 import { MAX_HINTS, hintsInRun, makeHint } from './hints.js'
@@ -37,6 +37,7 @@ import { PROVIDERS } from './providers.js'
 import { runsHere } from './llm.js'
 import { keptCapture } from './capture/capture.js'
 import { BY_HAND, byHand, handReady } from './byhand.js'
+import { ADDED, addRequest, addedOf, dropUnused, fitsWorse, rebuildPlan } from './addscan.js'
 
 // waiting: stopped before modelling for the person to check the axes.
 // changed: a finished part changed after the build, by hand or in words.
@@ -318,12 +319,19 @@ export class JobStore {
               this.syslog(`Job ${id}: the files of the part as it stood could not be put back: ${e.message}`)
             }
           }
-          Object.assign(j, before, { before: undefined, error: 'The app stopped before the change was made.' })
+          Object.assign(j, before, { before: undefined, error: j.pending?.addScan ? 'The app stopped before the scan was added.' : 'The app stopped before the change was made.' })
           if (j.pending) j.interrupted = { kind: 'edit', request: j.pending, at: new Date().toISOString() }
           j.pending = undefined
         } else if (j.handed && !TERMINAL.has(j.status) && handReady(path.join(this.dir, id))) {
           // A part modelled by hand, cut short while it was measured: back to where Studio left it.
           Object.assign(j, { ...j.handed.was, handed: undefined, resume: false, error: 'The app stopped before the part was finished. What you made in Studio is kept: open it there and update the part again.' })
+        } else if (j.status === 'running' && j.rebuild) {
+          // Being built again for an added scan (addscan.js): the part as it stood, that scan in it.
+          const { version } = j.rebuild
+          j.rebuild = undefined
+          const was = restoreVersion(path.join(this.dir, id), version, { runFiles: RUN_FILES })
+          Object.assign(j, { status: was.status, stage: 'report', progress: 100, result: was.result ?? null, outputs: fs.readdirSync(path.join(this.dir, id, 'out')), resume: false, finished: new Date().toISOString(), error: 'The app stopped while the part was built again for the added scan: it is as it was, that scan in it.' })
+          if (was.frame) j.frame = was.frame
         } else if (!TERMINAL.has(j.status) && j.status !== 'draft') {
           // A run with a checkpoint (pipeline.js) is offered again from it; one without starts again.
           const cp = readCheckpointInfo(path.join(this.dir, id))
@@ -778,6 +786,8 @@ export class JobStore {
           ? { status: job.status, stage: job.stage ?? null, progress: job.progress ?? 0, finished: job.finished ?? null, result: job.result ?? null, error: job.error ?? null, interrupted: job.interrupted ?? null, ...was }
           : undefined
     Object.assign(job, { status: 'queued', stage: null, progress: 0, error: null, finished: null, result: null, interrupted: null, resume: resume === true, offered, handed: handed ?? undefined })
+    // Built again for an added scan (#buildAgain): said once it is queued; a run asked for by the person is their own.
+    if (!resume) job.rebuild = undefined
     this.#save(job)
     this.queue.push({ id })
     this.#saveQueue()
@@ -841,7 +851,8 @@ export class JobStore {
     if (!fs.existsSync(path.join(this.dir, id, 'result.json'))) throw new Error('This job has no result to change.')
     if (!request.studio) this.#notInStudio(job)
     // Tried first, nothing is kept of the change, nor of the part.
-    if (!request.preview) this.#keep(job)
+    // A scan added (addscan.js) is refused where the part cannot be kept: nothing would bring it back.
+    if (!request.preview) this.#keep(job, { must: Boolean(request.addScan) })
     // The version that holds the part as it stands: put back whole if the change fails part way (AUDIT-2026-11-30 J1).
     const now = request.preview ? null : stateOf(path.join(this.dir, id), job)
     const kept = now ? (listVersions(path.join(this.dir, id)).find((v) => v.finished === now.finished)?.n ?? null) : null
@@ -849,7 +860,7 @@ export class JobStore {
     // Kept with the job until it is made, so a change the app's stopping cut short can be offered again.
     job.pending = request
     job.interrupted = null
-    Object.assign(job, { status: 'queued', stage: request.revert ? 'revert' : request.instruction ? 'instruction' : request.preview ? 'try' : 'edit', progress: 0, error: null })
+    Object.assign(job, { status: 'queued', stage: request.revert ? 'revert' : request.addScan ? 'add' : request.instruction ? 'instruction' : request.preview ? 'try' : 'edit', progress: 0, error: null })
     // A change made, or another tried, replaces what was tried before.
     job.preview = undefined
     this.#save(job)
@@ -899,8 +910,60 @@ export class JobStore {
     for (const k of ['before', 'pending', 'preview']) job[k] = undefined
     job.versions = listVersions(path.join(this.dir, id)).length
     this.#save(job)
+    // The scans added to it by then (addscan.js): a run from the start merges those.
+    job.added = addedOf(path.join(this.dir, id))
+    this.#save(job)
     this.log(id, `Back to version ${n}`)
     return job
+  }
+
+  /**
+   * A scan added to a finished part (addscan.js, ROADMAP.md B8): its file sent to added/<id>/ first. b: { id, file,
+   * units, pairs, shows, rebuild }. Queued as a change is; refused, cancelled or cut short, the part is as it was.
+   */
+  addScan(id, b) {
+    const job = this.jobs.get(id)
+    if (!job) throw Object.assign(new Error('No such job'), { status: 404 })
+    const addScan = addRequest(b)
+    if (job.purpose === 'clean' || job.purpose === 'inspect') throw Object.assign(new Error('A scan is added to a part that was built.'), { status: 409 })
+    if (!fs.existsSync(path.join(this.dir, id, ADDED, addScan.id, addScan.file))) throw Object.assign(new Error('The scan to add is not here: send it first.'), { status: 400 })
+    return this.edit(id, { addScan })
+  }
+
+  /**
+   * After a scan was added and shows otherwise than the part: built again there, by the AI model (a change in words) or
+   * the built-in route (a run, the part as it stands kept as a version, gone back to where the run does not do).
+   */
+  #buildAgain(job, plan) {
+    const id = job.id
+    try {
+      if (plan.how === 'model') {
+        this.edit(id, { instruction: plan.instruction, forScan: plan.scan })
+        return
+      }
+      const now = stateOf(path.join(this.dir, id), job)
+      this.start(id)
+      const version = listVersions(path.join(this.dir, id)).find((v) => v.finished === now?.finished)
+      job.rebuild = version ? { version: version.n, scan: plan.scan } : undefined
+      this.#save(job)
+    } catch (err) {
+      this.#tryLog(id, `Not built again: ${err.message} The part is as it was, the added scan in it.`, { kind: 'error' })
+    }
+  }
+
+  /** The part as it stood before it was built again for an added scan, put back: why, told as the part's error (null: nothing wrong). */
+  #putBack(job, why) {
+    const { version } = job.rebuild
+    job.rebuild = undefined
+    try {
+      const was = restoreVersion(path.join(this.dir, job.id), version, { runFiles: RUN_FILES })
+      Object.assign(job, { status: was.status, stage: 'report', progress: 100, interrupted: null, offered: undefined, result: was.result ?? null, outputs: fs.readdirSync(path.join(this.dir, job.id, 'out')), error: why })
+      if (was.frame) job.frame = was.frame
+      return true
+    } catch (e) {
+      this.#tryLog(job.id, `The part as it stood could not be put back: ${e.message}. Go back to version ${version} under Versions.`, { kind: 'error' })
+      return false
+    }
   }
 
   /**
@@ -1038,6 +1101,41 @@ export class JobStore {
     job.uncounted = { usage, at: new Date().toISOString() }
     this.#count(job)
     this.#save(job)
+  }
+
+  /** The files of added scans that neither the part nor a version of it holds: gone. */
+  #dropAdded(job) {
+    const dir = path.join(this.dir, job.id)
+    try {
+      const keep = new Set([...(job.added ?? []), ...addedOf(dir)].map((a) => a.id))
+      for (const v of listVersions(dir)) for (const a of addedOf(path.join(dir, VERSIONS, String(v.n)))) keep.add(a.id)
+      dropUnused(dir, keep)
+    } catch (err) {
+      this.syslog(`Job ${job.id}: an added scan's file could not be removed: ${err.message}`)
+    }
+  }
+
+  /** A scan was added: how the part is built again where it shows otherwise, or null; said in the log. */
+  #afterAdding(job, result, request) {
+    let llm = false
+    // A part the person had the built-in route make pays no model for this either.
+    if (job.llm?.provider !== 'none') {
+      const s = this.#runSettings(job, null, { instruction: true })
+      try {
+        requireModel(s)
+        llm = s.get().pipeline?.useLlm === true && s.get().llm?.provider !== 'external'
+      } catch {
+        /* no model set up */
+      }
+    }
+    const plan = rebuildPlan({ result, request: request.addScan, llm })
+    if (plan.how) {
+      this.log(job.id, `Built again where the added scan shows otherwise, by ${plan.how === 'model' ? 'the AI model' : 'the built-in route'}`)
+      return { ...plan, scan: request.addScan.id }
+    }
+    if (plan.why === 'fits') this.log(job.id, 'The part fits the added scan: nothing to build again')
+    else this.log(job.id, 'The part differs from the added scan at the places listed: left as it is')
+    return null
   }
 
   /** What an AI model working outside a run has spent so far, kept on the record: cut short, the next start counts it. */
@@ -1457,6 +1555,8 @@ export class JobStore {
     let outcome = null
     // The change asked, kept to offer again should the app's quitting cut it short.
     const asked = job.pending
+    // Once a scan was added: how the part is built again where it shows otherwise (#buildAgain).
+    let again = null
     try {
       if (this.yieldEngine) await this.yieldEngine(id)
       // The monthly limit (cost.js): a run that would pay a model does not start once the month's spend reaches it.
@@ -1479,9 +1579,9 @@ export class JobStore {
       this.#save(job)
       // Room on the disk first: a run writes its outputs and a checkpoint holding the scan, about twice its inputs —
       // refused plainly now rather than failing part way with a full disk.
-      checkRoom(this.dir, 2 * folderBytes(path.join(this.dir, id, 'input')), { what: 'this run', free: this.free })
+      checkRoom(this.dir, 2 * (folderBytes(path.join(this.dir, id, 'input')) + folderBytes(path.join(this.dir, id, ADDED))), { what: 'this run', free: this.free })
       const calibration = this.settings?.get?.()?.calibration?.list?.find((c) => c.id === job.calibration) ?? null
-      const spec = { id, dir: path.join(this.dir, id), name: job.name, description: job.description, fields: job.fields ?? {}, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, orientation: job.orientation, checkAxes: job.checkAxes, axesConfirmed: job.axesConfirmed, hints: job.hints ?? [], calipers: job.calipers ?? [], frame: job.frame, broken: job.broken ?? null, prepare: job.prepare ?? null, scanFrame: job.scanFrame ?? null, hideNames: job.hideNames ?? null, pieces: job.pieces === true, piecePairs: job.piecePairs ?? null, purpose: job.purpose ?? null, cleanPreset: job.cleanPreset ?? null, cleanFirst: job.cleanFirst === true, capture: job.capture ?? null, source: job.source ?? null, calibration, calibrationMissing: Boolean(job.calibration) && !calibration, resume: job.resume === true, byHand: byHand(job) && !job.handed, handed: job.handed ?? null }
+      const spec = { id, dir: path.join(this.dir, id), name: job.name, description: job.description, fields: job.fields ?? {}, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, orientation: job.orientation, checkAxes: job.checkAxes, axesConfirmed: job.axesConfirmed, hints: job.hints ?? [], calipers: job.calipers ?? [], frame: job.frame, broken: job.broken ?? null, prepare: job.prepare ?? null, scanFrame: job.scanFrame ?? null, hideNames: job.hideNames ?? null, pieces: job.pieces === true, piecePairs: job.piecePairs ?? null, purpose: job.purpose ?? null, cleanPreset: job.cleanPreset ?? null, cleanFirst: job.cleanFirst === true, capture: job.capture ?? null, source: job.source ?? null, calibration, calibrationMissing: Boolean(job.calibration) && !calibration, resume: job.resume === true, byHand: byHand(job) && !job.handed, handed: job.handed ?? null, added: job.added ?? [] }
       // The pause handle (pipeline.js modelAndFinish) rides on the spec unlisted, so the spec stays plain data to copy or save.
       Object.defineProperty(spec, 'pause', { value: ctx.pause, enumerable: false })
       // A run picked up from its checkpoint goes on with the hints, caliper readings and preparation it began with:
@@ -1555,10 +1655,27 @@ export class JobStore {
         // The scanner calibration it was corrected by (calibration.js).
         calibration: result.calibration ?? null,
         // Checked against a CAD part (inspect.js): the STEP's name and the verdict.
+        // The last scan added to it (addscan.js), and where it showed otherwise.
+        added: result.addedScans?.length ? { file: result.addedScans.at(-1).file, count: result.addedScans.length, places: result.addedScans.at(-1).places?.length ?? 0, rebuilt: result.addedScans.at(-1).rebuilt === true } : null,
         inspect: result.inspect ? { reference: result.inspect.reference, pass: result.inspect.verdict?.pass ?? null, rms: result.inspect.fit?.rms ?? null } : null,
       }
       job.outputs = fs.readdirSync(path.join(this.dir, id, 'out'))
       job.progress = 100
+      if (request) {
+        job.added = result.addedScans?.length ? result.addedScans : undefined
+        if (request.addScan) again = this.#afterAdding(job, result, request)
+      } else if (job.rebuild) {
+        // Built again for an added scan by the built-in route: kept only where it fits no worse than the part did.
+        const was = listVersions(path.join(this.dir, id)).find((v) => v.n === job.rebuild.version)
+        if (was && fitsWorse(job.result, was)) {
+          const said = `Built again, the part fits worse (${job.result.withinT ?? '?'} % within ±${job.result.T} mm, ${was.withinT ?? '?'} % within ±${was.T} mm before): it stays as it was, the added scan in it.`
+          if (this.#putBack(job, said)) {
+            this.log(id, said)
+            return
+          }
+        }
+        job.rebuild = undefined
+      }
       if (run.pausing) this.log(id, 'It finished before it reached a point to pause at')
       this.log(id, `Finished: ${result.status === 'done' ? 'met' : result.status === 'target_reached' ? 'target reached, verdict open' : result.status === 'changed' ? 'changed as asked' : 'not done'} — ${job.result.withinT ?? '?'} % within ±${job.result.T} mm${job.result.judged ? `, judged at the model's ±${job.result.judged.T} mm: ${job.result.judged.withinT ?? '?'} %` : ''}`)
     } catch (err) {
@@ -1581,12 +1698,23 @@ export class JobStore {
           }
         }
         Object.assign(job, before, { before: undefined })
-        job.error = stopped ? 'The app stopped before the change was made.' : cancelled ? null : `The change was not made: ${err?.message || String(err)}`
+        job.error = stopped ? (request.addScan ? 'The app stopped before the scan was added.' : 'The app stopped before the change was made.') : cancelled ? null : `${request.addScan ? 'The scan was not added' : 'The change was not made'}: ${err?.message || String(err)}`
         // Cut short by the app quitting: offered again in its words, as after any stop of the app.
         if (stopped && asked) job.interrupted = { kind: 'edit', request: asked, at: new Date().toISOString() }
         job.outputs = fs.readdirSync(path.join(this.dir, id, 'out'))
         this.#tryLog(id, stopped ? job.error : cancelled ? 'Change cancelled' : job.error, { kind: 'error' })
+        // The file of a scan not added goes, but one offered again as the app quits.
+        if (request.addScan && !job.interrupted) this.#dropAdded(job)
         return
+      }
+      if (job.rebuild && begun) {
+        // Being built again for an added scan: the part as it stood, the added scan in it, never a failed one.
+        const paused = cancelled && run.paused && Boolean(readCheckpointInfo(path.join(this.dir, id)))
+        const why = stopped ? 'The app stopped while the part was built again for the added scan: it is as it was, that scan in it.' : cancelled ? null : `The part could not be built again for the added scan (${err?.message || String(err)}): it is as it was, that scan in it.`
+        if (!paused && this.#putBack(job, why)) {
+          this.#tryLog(id, why ?? 'Cancelled: the part is as it was, the added scan in it', { kind: 'error' })
+          return
+        }
       }
       if (job.handed && handReady(path.join(this.dir, id))) {
         // A part modelled by hand that did not come to its end: back to Studio's, what was drawn there kept. Not begun
@@ -1615,7 +1743,7 @@ export class JobStore {
           this.#tryLog(id, 'Not started: the app is quitting', { kind: 'error' })
           return
         }
-        Object.assign(job, job.offered, { offered: undefined, error: cancelled ? null : err?.message || String(err) })
+        Object.assign(job, job.offered, { offered: undefined, rebuild: undefined, error: cancelled ? null : err?.message || String(err) })
         untouched = true
         const kept = pickUp ? 'Its checkpoint is still kept.' : 'The part is as it was.'
         this.#tryLog(id, cancelled ? `Cancelled before it started. ${kept}` : `Not started: ${job.error} ${kept}`, { kind: 'error' })
@@ -1671,6 +1799,7 @@ export class JobStore {
       // Told once, as the run or change ends: what the desktop app's notifications and the person's on-finish program go
       // by. A part's record saved later (a rename, a hint, the clean-up) is no finish (AUDIT-2026-11-30 J6).
       if (outcome) this.#emit({ type: 'finished', id, outcome, job: this.summary(job) })
+      if (again && !this.closing) this.#buildAgain(job, again)
       // Taken as the app quit and never begun: back at the head of the queue, where it was.
       if (this.closing && untouched && job.status === 'queued') this.queue.unshift({ id })
       this.#saveQueue()

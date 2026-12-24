@@ -82,6 +82,7 @@ import { languageOf, languageName, sizesOf } from './locale.js'
 import { clearHalf, dropHandWork, handSteps, waitByHand } from './byhand.js'
 import { dropRenamed, outputBase, stlInches, stepSchema } from './exportnames.js'
 import { describeReduction, largeScanNote, reduceTolerance } from './reduction.js'
+import { addScanTo, addedStep, mergeAdded } from './addscan.js'
 import { fingerprint, filesOf, recordName, recordOf, writeRecord } from './record.js'
 import { reportBrand } from './settings.js'
 import { isPointsList, measurePoints, pointsCsv, readPointsList } from './points.js'
@@ -738,6 +739,17 @@ async function runJob(job, ctx, run = {}) {
 
   // The scan's print, which marks made on the points it leaves are bound to (marks.js makeMarkPoints).
   result.scanPrint = scanPrint(markFiles)
+
+  // The scans added to the part once it was built (addscan.js, ROADMAP.md B8), where they were placed then.
+  if (job.added?.length) {
+    stage('merge', 11)
+    const added = await mergeAdded({ job, units: units.units, scale: mmPer / (MM_PER[units.units] ?? 1), stretch, settings: s, call, tryCall, log, signal, warn: (w) => result.warnings.push(w) })
+    if (added.length) {
+      result.addedScans = added
+      for (const a of added) result.prep.push(addedStep({ ...a, source: 'kept' }))
+      if (result.scan) result.scan = { ...result.scan, triangles: (result.scan.triangles ?? 0) + added.reduce((n, a) => n + a.added, 0) }
+    }
+  }
 
   // ---- inspect
   stage('inspect', 12)
@@ -1758,6 +1770,9 @@ async function editOnce(job, request, ctx, kept) {
     if (fin.status !== 'met') log(`The model could not fully make the change: ${String(fin.summary ?? '').slice(0, 400)}`)
     // Paid for: saved, so that a freeze from here on does not ask the model again.
     if (await tryCall('project_save', { path: kept.file }, { quiet: true })) kept.keep({ turns: usage.turns, usage, made: { changes, record: instructionRecord } })
+  } else if (request.addScan) {
+    // Another scan of it: its features stay, what they are measured against grows (addscan.js).
+    await addScanTo({ job, request, result, changed: fs.existsSync(asBuilt), settings: settings.get(), call, tryCall, log, stage, signal })
   } else if (request.fromEngine) {
     if (!fs.existsSync(asBuilt)) fs.copyFileSync(project, asBuilt)
     changes = [request.studio ? studioNote(request.studio) : 'edited by hand in Banana Scan']
@@ -1810,11 +1825,18 @@ async function editOnce(job, request, ctx, kept) {
   const needs = broken.length ? needsWords(broken, planned?.states) : ''
   if (needs) throw new Error(`Nothing was exported: ${needs}.`)
   if (broken.length) throw new Error(`After the change ${brokenWords(broken)} cannot be built: nothing was exported. Try another value.`)
-  result.edits = request.revert ? [] : [...(result.edits ?? []), { at: new Date().toISOString(), changes, ...(instructionRecord ?? {}) }]
+  // Back to the part as first built, its project holds only the scans added before its first change (addscan.js).
+  if (request.revert && result.addedScans?.some((a) => a.afterChange)) {
+    for (const a of result.addedScans.filter((x) => x.afterChange)) result.warnings.push(`The scan added after the part was first changed, ${a.file}, is not in the part as first built: add it again.`)
+    result.addedScans = result.addedScans.filter((a) => !a.afterChange)
+    forgetScanPoints(job.dir, { marked: Boolean(result.marked) })
+  }
+  if (request.forScan) for (const a of result.addedScans ?? []) if (a.id === request.forScan) a.rebuilt = true
+  if (!request.addScan) result.edits = request.revert ? [] : [...(result.edits ?? []), { at: new Date().toISOString(), changes, ...(instructionRecord ?? {}) }]
   if (request.revert) result.reverted = new Date().toISOString()
   // A change by hand can claim the plan's verdict only where the review says so. Back to the part as built, it is
   // judged as the build judged it (builtMet): the built-in route's part never claims it (AUDIT-2026-11-30 J10).
-  const isMet = request.revert ? (target) => builtMet(result, target) : (target) => target?.met === true
+  const isMet = request.revert || (request.addScan && !result.edits?.length) ? (target) => builtMet(result, target) : (target) => target?.met === true
   kept.finishing = true
   return finishPart({ dir: job.dir, job, outDir, base, T: result.tolerance?.T, givenT: result.tolerance?.why === 'given', result, call, tryCall, log, stage, printPdf: (file) => engine.printPdf(file), exportStl: settings.get().pipeline.exportStl, printOptions: { export3mf: settings.get().pipeline.export3mf !== false || job.purpose === 'print', clearanceMm: settings.get().pipeline.printClearanceMm ?? 0.15, stlInches: settings.get().pipeline.exportStlInches === true, stepSchema: settings.get().pipeline.stepSchema, kFactor: settings.get().pipeline.kFactor }, purpose: job.purpose, cad: outputBase(settings.get().pipeline.fileNames, job, base), inScanFrame: job.scanFrame ?? settings.get().pipeline.keepScanFrame === true, lang: languageOf(settings.get()), sizes: sizesOf(settings.get()), isMet })
 }

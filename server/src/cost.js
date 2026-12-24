@@ -121,6 +121,24 @@ export function paidModel(settings) {
   return !runsHere(settings, s.llm.provider)
 }
 
+/**
+ * The paid models a run with these settings may call, each by its label (modelLabel): { main, others }. main: the model
+ * that makes the part, or null where the app pays none; others: the second opinion and the fallback set up beside it
+ * (pipeline.js), asked only where a model makes the part. change: a change in words, which asks no second opinion.
+ */
+export function paidModels(settings, { change = false } = {}) {
+  const s = settings?.get?.() ?? {}
+  if (!s.pipeline?.useLlm || !PROVIDERS[s.llm?.provider]) return { main: null, others: [] }
+  const main = paidModel(settings) ? modelLabel(s.llm.provider, s.llm.model) : null
+  const others = []
+  const r = s.reviewer
+  if (!change && r?.enabled && PROVIDERS[r.provider] && !runsHere(settings, r.provider)) others.push(modelLabel(r.provider, r.model))
+  const f = s.fallback
+  // As llm.js fallbackFor has it: after a model on this computer, one in the cloud is called only where that was allowed.
+  if (f?.enabled && PROVIDERS[f.provider] && !runsHere(settings, f.provider) && (main || f.cloudOk === true)) others.push(modelLabel(f.provider, f.model))
+  return { main, others: [...new Set(others)].filter((x) => x !== main) }
+}
+
 const monthOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 
 /** The spend of every run written so far, oldest first: [{ t, id, cost, costKnown }]. */

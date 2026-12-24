@@ -616,7 +616,7 @@ export function createLlm(cfg) {
 
 /** Whether a provider, at the address set for it, runs on this computer: what it reads then stays here. */
 export function runsHere(settings, provider) {
-  return Boolean(PROVIDERS[provider]?.local) || isLocalUrl(settings.baseUrlFor(provider))
+  return Boolean(PROVIDERS[provider]?.local) || isLocalUrl(settings.baseUrlFor?.(provider))
 }
 
 /**

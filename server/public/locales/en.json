@@ -101,6 +101,7 @@
   "A new scan from {software}: {name}": "A new scan from {software}: {name}",
   "A new sketch on a plane or a flat face, opened to draw in.": "A new sketch on a plane or a flat face, opened to draw in.",
   "A number": "A number",
+  "A paid AI model: your OK is needed": "A paid AI model: your OK is needed",
   "A part is being built: Studio opens when it has finished.": "A part is being built: Studio opens when it has finished.",
   "A part that does not pass": "A part that does not pass",
   "A part that does not pass (it fails, or it cannot be told) can be left at that, stop the plan until you say to go on, or be copied to a folder with its report. The results so far are listed, and saved as a CSV with every value.": "A part that does not pass (it fails, or it cannot be told) can be left at that, stop the plan until you say to go on, or be copied to a folder with its report. The results so far are listed, and saved as a CSV with every value.",
@@ -131,6 +132,7 @@
   "A scan is still running.": "A scan is still running.",
   "A scan is still uploading.": "A scan is still uploading.",
   "A scan is waiting for you": "A scan is waiting for you",
+  "A scan modelled from here uses {model}, which costs money.": "A scan modelled from here uses {model}, which costs money.",
   "A scan saved in the inbox folder, in {folder}, is measured by it too.": "A scan saved in the inbox folder, in {folder}, is measured by it too.",
   "A scan that came as a mesh keeps its own triangles, less what the steps took away": "A scan that came as a mesh keeps its own triangles, less what the steps took away",
   "A scanner may read a little long or short, the same on every part. Print the calibration part, measure it with calipers and scan it: the app works out the scanner’s error and takes it out of later scans.": "A scanner may read a little long or short, the same on every part. Print the calibration part, measure it with calipers and scan it: the app works out the scanner’s error and takes it out of later scans.",
@@ -413,6 +415,10 @@
   "Build again with the hints": "Build again with the hints",
   "Build again with these axes": "Build again with these axes",
   "Build again with {model}": "Build again with {model}",
+  "Build all {n} with it": {
+    "one": "Build all {n} with it",
+    "other": "Build all {n} with it"
+  },
   "Build it and look, before keeping it": "Build it and look, before keeping it",
   "Build it now": {
     "one": "Build it now",
@@ -430,6 +436,7 @@
   "Build this part again with {model}? Its STEP, STL and report are replaced, and the AI model is paid for again.": "Build this part again with {model}? Its STEP, STL and report are replaced, and the AI model is paid for again.",
   "Build this part again? Its STEP, STL and report are replaced.": "Build this part again? Its STEP, STL and report are replaced.",
   "Build with these axes": "Build with these axes",
+  "Build with {model}": "Build with {model}",
   "Build {n} part again, with the settings as they are now? It is kept as a version first.": {
     "one": "Build {n} part again, with the settings as they are now? It is kept as a version first.",
     "other": "Build {n} parts again, with the settings as they are now? They are kept as versions first."
@@ -740,6 +747,7 @@
   "Copy to": "Copy to",
   "Copy where it stands": "Copy where it stands",
   "Cost": "Cost",
+  "Costs money, waits for your OK: {model}": "Costs money, waits for your OK: {model}",
   "Could not check for updates: {error}": "Could not check for updates: {error}",
   "Count": "Count",
   "Counts the scan’s triangles, loose pieces and holes.": "Counts the scan’s triangles, loose pieces and holes.",
@@ -1138,6 +1146,7 @@
   "Follows this expression: change its parameter": "Follows this expression: change its parameter",
   "For Claude Desktop, add it as an extension in one step: Claude Desktop asks you to install it.": "For Claude Desktop, add it as an extension in one step: Claude Desktop asks you to install it.",
   "For a Studio window that was lost: the part stays as it was": "For a Studio window that was lost: the part stays as it was",
+  "For a second opinion or as a fallback this may use {others}, which costs money.": "For a second opinion or as a fallback this may use {others}, which costs money.",
   "For a textured or lettered surface: bumps up to 3 mm across smoothed away, sharp edges rounded off by up to 0.8 mm": "For a textured or lettered surface: bumps up to 3 mm across smoothed away, sharp edges rounded off by up to 0.8 mm",
   "For example {file}": "For example {file}",
   "For the app to ask an AI model, set one up in the main window, under Settings › AI model.": "For the app to ask an AI model, set one up in the main window, under Settings › AI model.",
@@ -1602,6 +1611,7 @@
   "Make it: {other}": "Make it: {other}",
   "Make room on the disk the jobs are kept on, then try again.": "Make room on the disk the jobs are kept on, then try again.",
   "Make the change again": "Make the change again",
+  "Make the change with {model}": "Make the change with {model}",
   "Make the mesh": "Make the mesh",
   "Make the mesh again": "Make the mesh again",
   "Make the part whole again": "Make the part whole again",
@@ -1764,6 +1774,7 @@
     "other": "Next: look at {n} scans"
   },
   "No": "No",
+  "No AI model and nothing to pay: extruded and turned shapes, their rounds and holes.": "No AI model and nothing to pay: extruded and turned shapes, their rounds and holes.",
   "No AI model is set up yet. Set one up now?": "No AI model is set up yet. Set one up now?",
   "No answer from the app": "No answer from the app",
   "No body yet.": "No body yet.",
@@ -1830,6 +1841,7 @@
   "No, take it away": "No, take it away",
   "No, the other one": "No, the other one",
   "No. {number}": "No. {number}",
+  "Nobody chose that model for it here: it came in by itself, was kept from before the app was started again, or the model was changed since. The other parts go on.": "Nobody chose that model for it here: it came in by itself, was kept from before the app was started again, or the model was changed since. The other parts go on.",
   "Noise (median / p90)": "Noise (median / p90)",
   "Noise: {median} mm median, {p90} mm at the 90th percentile.": "Noise: {median} mm median, {p90} mm at the 90th percentile.",
   "None": "None",
@@ -3212,6 +3224,7 @@
   "This block stood against the part and was taken away as a clamp. It is {pct} % of the part’s size.": "This block stood against the part and was taken away as a clamp. It is {pct} % of the part’s size.",
   "This cannot be done: {why}": "This cannot be done: {why}",
   "This change cannot be made: {why}": "This change cannot be made: {why}",
+  "This change waits for your OK: it would use {model}, which costs money.": "This change waits for your OK: it would use {model}, which costs money.",
   "This changes the scan itself, which the part is measured against in this session.": "This changes the scan itself, which the part is measured against in this session.",
   "This computer": "This computer",
   "This computer did not let the scanner’s camera be opened.": "This computer did not let the scanner’s camera be opened.",
@@ -3243,6 +3256,7 @@
   "This part is open in Studio: ask for the change there, under “Ask for a change”.": "This part is open in Studio: ask for the change there, under “Ask for a change”.",
   "This part is open in Studio: undo it there.": "This part is open in Studio: undo it there.",
   "This part is open in Studio: update it or discard its changes there first.": "This part is open in Studio: update it or discard its changes there first.",
+  "This part waits for your OK: it would use {model}, which costs money.": "This part waits for your OK: it would use {model}, which costs money.",
   "This part was scaled ×{k} from the calipers.": "This part was scaled ×{k} from the calipers.",
   "This part’s features are still being read, or it has none to change.": "This part’s features are still being read, or it has none to change.",
   "This piece stands apart from the part and was kept. It is {pct} % of the part’s size.": "This piece stands apart from the part and was kept. It is {pct} % of the part’s size.",
@@ -3284,6 +3298,7 @@
   "This sketch is worked on in another window too, and your last step was passed over. Your steps are kept: try again.": "This sketch is worked on in another window too, and your last step was passed over. Your steps are kept: try again.",
   "This stroke is as long as one can be: from here on nothing more is painted. Let go, and paint the rest as a second stroke.": "This stroke is as long as one can be: from here on nothing more is painted. Let go, and paint the rest as a second stroke.",
   "This system has no secure store: the key is written as plain text in the settings file, readable by your account. It is sent only to the provider.": "This system has no secure store: the key is written as plain text in the settings file, readable by your account. It is sent only to the provider.",
+  "This uses {model}, and {others} for a second opinion or as a fallback. They cost money.": "This uses {model}, and {others} for a second opinion or as a fallback. They cost money.",
   "This uses {model}, which costs money.": "This uses {model}, which costs money.",
   "This works on a body, and there is none yet. Make one first: a sketch, then Extrude or Revolve.": "This works on a body, and there is none yet. Make one first: a sketch, then Extrude or Revolve.",
   "This would leave a piece with no size: a line with no length, or a circle with no radius.": "This would leave a piece with no size: a line with no length, or a circle with no radius.",
@@ -3430,6 +3445,7 @@
   "Use it anyway": "Use it anyway",
   "Use the AI model here": "Use the AI model here",
   "Use the built-in engine": "Use the built-in engine",
+  "Use the built-in route": "Use the built-in route",
   "Use these places for the part": "Use these places for the part",
   "Used by the last run.": "Used by the last run.",
   "Used when the model is down, rate-limited or refuses, or its key or name is refused, once its retries are spent. The fallback carries on from where the run stood, with that provider’s key from above; the log and the report say so, and what each model spent.": "Used when the model is down, rate-limited or refuses, or its key or name is refused, once its retries are spent. The fallback carries on from where the run stood, with that provider’s key from above; the log and the report say so, and what each model spent.",
@@ -3634,6 +3650,7 @@
   "Your turn": "Your turn",
   "Your turn.": "Your turn.",
   "Your turn: check the axes, then build.": "Your turn: check the axes, then build.",
+  "Your turn: it waits for your OK, as it would use an AI model that costs money.": "Your turn: it waits for your OK, as it would use an AI model that costs money.",
   "Your turn: look at what the cleanup took.": "Your turn: look at what the cleanup took.",
   "Your turn: look the scan over, then start.": "Your turn: look the scan over, then start.",
   "Your turn: the scan is ready to be modelled in Studio.": "Your turn: the scan is ready to be modelled in Studio.",
@@ -3999,6 +4016,7 @@
   "move face": "move face",
   "move the view under any tool": "move the view under any tool",
   "moved at most {mm} mm": "moved at most {mm} mm",
+  "needs your OK": "needs your OK",
   "new name": "new name",
   "no": "no",
   "no base found": "no base found",
@@ -4456,6 +4474,7 @@
   "{name} is {kind}: it has no direction to take.": "{name} is {kind}: it has no direction to take.",
   "{name} is {kind}: this takes {kinds}.": "{name} is {kind}: this takes {kinds}.",
   "{name} the part, {date} the day it was added, {id} the job, {preset} its preset. The pictures and the report keep the part’s name.": "{name} the part, {date} the day it was added, {id} the job, {preset} its preset. The pictures and the report keep the part’s name.",
+  "{name} waits for your OK: it would use {model}, which costs money.": "{name} waits for your OK: it would use {model}, which costs money.",
   "{name} was not uploaded: {error}": "{name} was not uploaded: {error}",
   "{name} — drawing": "{name} — drawing",
   "{name} — inspection report": "{name} — inspection report",
@@ -4770,6 +4789,14 @@
   "{n} part waiting": {
     "one": "{n} part waiting",
     "other": "{n} parts waiting"
+  },
+  "{n} part waits for your OK: it would use an AI model that costs money.": {
+    "one": "{n} part waits for your OK: it would use an AI model that costs money.",
+    "other": "{n} parts wait for your OK: they would use an AI model that costs money."
+  },
+  "{n} part waits for your OK: it would use {model}, which costs money.": {
+    "one": "{n} part waits for your OK: it would use {model}, which costs money.",
+    "other": "{n} parts wait for your OK: they would use {model}, which costs money."
   },
   "{n} pass": "{n} pass",
   "{n} picked": {

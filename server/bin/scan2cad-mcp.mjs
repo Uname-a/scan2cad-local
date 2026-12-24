@@ -27,7 +27,7 @@ import { fileURLToPath } from 'node:url'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
-import { DONE, connect, expandInputs, freeFolder, pause } from './scan2cad.mjs'
+import { DONE, connect, expandInputs, freeFolder, pause, paysWords, settled } from './scan2cad.mjs'
 import { filesOf } from '../src/openfiles.js'
 import { addedLines } from '../src/addedwords.js'
 import { agentTools } from '../src/agent.js'
@@ -237,11 +237,11 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
     let s
     for (;;) {
       s = await api.get(`/api/jobs/${job.id}`)
-      if (DONE.has(s.job?.status)) break
+      if (settled(s.job)) break
       await pause(2000)
     }
     const copied = []
-    if (job.out && s.files?.length) {
+    if (job.out && s.files?.length && !s.job.asks) {
       // A folder that held nothing before this job: another part's files, or an earlier run's, are left as they are;
       // this job's later copies (after a change) go to the folder it was given first (AUDIT-2026-11-30 J10).
       if (!folders.has(job.id)) folders.set(job.id, freeFolder(job.out))
@@ -253,13 +253,14 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
         copied.push(to)
       }
     }
-    return text(summary(s, copied))
+    return text(`${summary(s, copied)}${job.pays ? `\nThe app's AI model: it ${job.pays}.` : ''}`)
   }
 
   function summary(s, copied = null) {
     const r = s.result ?? {}
     const st = s.job?.status
     const lines = [`Job ${s.job?.id} (${s.job?.name}): ${WORDS[st] ?? st}${st === 'failed' && s.job?.error ? ` — ${s.job.error}` : ''}.`]
+    if (s.job?.asks) lines.push(`It waits in the queue for the person's OK: it would use ${s.job.asks.join(' and ')}, which costs money. Tell them: the OK is theirs to give, in the app.`)
     // A raw capture cleaned before it was modelled (CLEANUP.md K80), and what stopped the part where that is unsure.
     if (r.whole) lines.push(`Cleaned first: ${r.whole.points - r.whole.kept} of ${r.whole.points} points taken away.`)
     if (st === 'waiting' && s.job.waitFor === 'cleaned') lines.push(`It waits because its cleanup is unsure of: ${r.whole?.unsure?.map((u) => u.words).join('; ')}. The person looks at it in the app; scan2cad_axes with up "+z" and x "+x" goes on as it is.`)
@@ -333,10 +334,11 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
       const agent = name === 'scan2cad_start' ? 'external' : null
       const job = await api.post('/api/jobs', { name: args.name || path.basename(scan), description: args.description, tolerance: args.tolerance, units: args.units, pieces, ...(agent ? { agent } : {}) })
       for (const f of (pieces ? scans : [scan]).flatMap((one) => filesOf(one))) await api.putFile(`/api/jobs/${job.id}/files/${encodeURIComponent(path.basename(f))}`, f)
-      await api.post(`/api/jobs/${job.id}/start`)
-      current = { id: job.id, name: job.name, out: path.resolve(args.out || path.join(path.dirname(scan), `${base} CAD`)) }
+      const started = await api.post(`/api/jobs/${job.id}/start`)
+      const pays = paysWords(started)
+      current = { id: job.id, name: job.name, pays, out: path.resolve(args.out || path.join(path.dirname(scan), `${base} CAD`)) }
       log(`Job ${job.id} started for ${scan}${agent ? '' : ', built the app\'s own way'}`)
-      if (!agent) return settle('building the part (it may be queued behind other parts)', finished(api, current))
+      if (!agent) return settle(`building the part${pays ? `, which ${pays}` : ''} (it may be queued behind other parts)`, finished(api, current))
       return settle('waiting for the scan to be prepared (it may be queued behind other parts)', briefOf(api, job.id))
     }
     // The scan's hints, and the part's axes: what a person sets in the 3D view (hints.js, axes.js).
@@ -366,10 +368,10 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
         }
       }
       const was = current?.id === id ? current : { id, name: (await api.get(`/api/jobs/${id}`)).job?.name, out: null }
-      await api.post(`/api/jobs/${id}/axes`, axes)
+      was.pays = paysWords(await api.post(`/api/jobs/${id}/axes`, axes))
       current = was
       const external = (await api.get(`/api/jobs/${id}/agent`)).external === true
-      return external ? settle('waiting for the scan to be prepared', briefOf(api, id)) : settle('building the part', finished(api, was))
+      return external ? settle('waiting for the scan to be prepared', briefOf(api, id)) : settle(`building the part${was.pays ? `, which ${was.pays}` : ''}`, finished(api, was))
     }
     // A finished part used as it is: its tree read, its numbers or its words changed, its report read.
     if (['scan2cad_change', 'scan2cad_tree', 'scan2cad_set', 'scan2cad_report', 'scan2cad_add_scan'].includes(name)) {
@@ -387,14 +389,14 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
         const file = path.resolve(String(args.file ?? ''))
         if (!args.file || !fs.existsSync(file) || !fs.statSync(file).isFile()) return text(`No such file: ${args.file ?? '(none given)'}`, true)
         const sent = await api.putFile(`/api/jobs/${id}/scans/${encodeURIComponent(path.basename(file))}`, file)
-        await api.post(`/api/jobs/${id}/scans`, { id: sent.id, file: sent.file, units: args.units ?? null, pairs: args.pairs ?? null, ...(args.shows ? { shows: args.shows } : {}), rebuild: args.rebuild !== false })
+        job.pays = paysWords(await api.post(`/api/jobs/${id}/scans`, { id: sent.id, file: sent.file, units: args.units ?? null, pairs: args.pairs ?? null, ...(args.shows ? { shows: args.shows } : {}), rebuild: args.rebuild !== false }))
         current = job
-        return settle('adding the scan', finished(api, job))
+        return settle(`adding the scan${job.pays ? `; built again where it shows otherwise, the part ${job.pays}` : ''}`, finished(api, job))
       }
       const body = name === 'scan2cad_change' ? { instruction: String(args.instruction ?? '') } : { edits: args.edits }
-      await api.post(`/api/jobs/${id}/model`, body)
+      job.pays = paysWords(await api.post(`/api/jobs/${id}/model`, body))
       current = job
-      return settle(name === 'scan2cad_change' ? 'making the change' : 'rebuilding the part', finished(api, job))
+      return settle(name === 'scan2cad_change' ? `making the change${job.pays ? `, which ${job.pays}` : ''}` : 'rebuilding the part', finished(api, job))
     }
     // A cleanup worked by you (CLEANUP.md K35): its steps the list's, made by an AI, each undoable in the app.
     if (name === 'scan2cad_clean') return clean(api, args)
@@ -496,7 +498,7 @@ export async function main() {
     if (app?.started) {
       try {
         const state = await app.api.get('/api/state')
-        if (!state.queue?.running && !state.queue?.order?.length) await app.api.quit()
+        if (!state.queue?.running && (state.queue?.order?.length ?? 0) <= (state.queue?.asks?.length ?? 0)) await app.api.quit()
       } catch {
         /* gone */
       }

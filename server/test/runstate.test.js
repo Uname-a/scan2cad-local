@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
-const { activeJobs, closeAction, closeChoice, CLOSE_CHOICES, quitWhenIdle, PowerHold, CrashGuard, crashed, devToolsAllowed, launchToken } = require('../../desktop/runstate.cjs')
+const { activeJobs, closeAction, closeChoice, CLOSE_CHOICES, quitWhenIdle, PowerHold, CrashGuard, crashed, devToolsAllowed, launchToken, noticeOf, taskbarProgress } = require('../../desktop/runstate.cjs')
 
 test('the jobs that count as working: running and queued, not waiting, finished or drafts', () => {
   const list = ['running', 'queued', 'waiting', 'done', 'failed', 'draft', 'cancelled', 'interrupted', 'not_done'].map((status, i) => ({ id: String(i), status }))
@@ -16,6 +16,14 @@ test('the jobs that count as working: running and queued, not waiting, finished 
     ['running', 'queued'],
   )
   assert.deepEqual(activeJobs(undefined), [])
+})
+
+test('a part in the queue that waits for an OK to a paid AI model waits for the person: it holds nothing awake, and is told', () => {
+  const asks = { id: 'a', status: 'queued', asks: ['OpenRouter · m'] }
+  assert.deepEqual(activeJobs([asks, { id: 'b', status: 'queued', asks: null }]).map((j) => j.id), ['b'])
+  assert.equal(taskbarProgress([asks]).mode, 'paused')
+  assert.equal(noticeOf({ type: 'asks', id: 'a', job: asks }), 'asks')
+  assert.equal(noticeOf({ type: 'job', job: asks }), null)
 })
 
 test('closing asks only while scans run, there is a window, and no one has said quit', () => {

@@ -275,7 +275,9 @@ function showAskWith(busy) {
   $('#t-ask-setup').hidden = hasModel || there
   $('#t-ask-model').textContent = !hasModel || there
     ? ''
-    : busy && tree?.asking
+    : detail?.job?.asks
+      ? ''
+      : busy && tree?.asking
       ? t('The AI model is making your change…')
       : t('The AI model ({model}) makes it, checks it against the scan and exports the part again. Back to the part as built undoes it.', { model: modelNext(null, state, { change: true })?.label ?? llm.model })
 }

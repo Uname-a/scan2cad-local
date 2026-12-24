@@ -328,6 +328,7 @@ export class Inbox {
       // Remembered past a restart too (AUDIT-2026-11-30 J5): it was built, and paid for, again at every start.
       if (stuck.length) this.#remember(stuck)
       this.log(`Inbox: ${path.basename(scan)} → job ${job.id}${measuredBy ? ` (measured by the plan “${measuredBy.name}”)` : cleanWith ? ` (cleaned with ${cleanWith.name})` : ''}${details.preset ? ` (preset ${details.preset})` : ''}${detailsFile ? `, details from ${path.basename(detailsFile)}` : ''}`)
+      // Nobody pressed a button: a paid AI model is asked about first (jobs.js start, STUDIO.md W77).
       this.jobs.start(job.id)
       made.push(job.id)
     }

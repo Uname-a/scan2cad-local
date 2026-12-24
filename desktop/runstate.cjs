@@ -6,9 +6,9 @@
 
 const { waitsForPerson } = require('./tray.cjs')
 
-/** The jobs that are working or will: running, or queued behind one. A job waiting for the person is not. */
+/** The jobs that are working or will: running, or queued behind one. A job waiting for the person is not, nor one in the queue that waits for an OK to a paid AI model. */
 const ACTIVE = new Set(['queued', 'running'])
-const activeJobs = (list) => (list ?? []).filter((j) => ACTIVE.has(j?.status))
+const activeJobs = (list) => (list ?? []).filter((j) => ACTIVE.has(j?.status) && !j.asks)
 
 /**
  * What closing the window, or quitting, does now: 'quit' at once, or 'ask'
@@ -124,9 +124,11 @@ function launchToken({ devTools, env = {}, make }) {
  * What a run's or change's end is worth a notification as (server/src/jobs.js: one 'finished' event as it ends): the
  * part's status when one was made, 'waiting' for its axes, 'byhand' for the person to model it, 'failed' for a run that failed or a change not made — else
  * null (cancelled, paused, the app quitting). A job's record saved later — a rename, a hint, the clean-up, a part from
- * weeks ago after a restart — is no finish (AUDIT-2026-11-30 J6).
+ * weeks ago after a restart — is no finish (AUDIT-2026-11-30 J6). 'asks' for a part that began to wait for the person's
+ * OK to a paid AI model.
  */
 function noticeOf(msg) {
+  if (msg?.type === 'asks' && msg.job) return 'asks'
   if (msg?.type !== 'finished' || !msg.job) return null
   if (msg.outcome === 'made') return msg.job.status
   return ['waiting', 'byhand', 'failed'].includes(msg.outcome) ? msg.outcome : null

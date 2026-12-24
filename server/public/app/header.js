@@ -11,7 +11,7 @@ import { fail, notify } from '../ui.js'
 import { localData } from './localmodels.js'
 import { renderJobs } from './parts.js'
 import { openSettings } from './settings.js'
-import { takeFiles } from './newscan.js'
+import { sayPaid, takeFiles } from './newscan.js'
 import { heldFiles, setHeldFiles } from './upload.js'
 
 export async function refresh() {
@@ -29,6 +29,7 @@ export async function refresh() {
   renderPresets()
   renderCalibrations()
   refreshCost()
+  sayPaid()
 }
 
 function modelLabel(s) {

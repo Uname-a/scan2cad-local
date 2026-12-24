@@ -19,7 +19,7 @@ export function cancelWords(job, asking = false) {
 export const letGoWords = ({ edits = 0, kept = 0 } = {}) => (edits || kept ? t('Your changes under Features are not made yet, and are let go.') : '')
 
 /** Before Build again: the words, or null where there is nothing to replace. model: what makes it, where it is paid for; lost: letGoWords. */
-export function againWords(job, model, lost = '') {
+export function againWords(job, paid, lost = '') {
   if (!(job.outputs ?? []).length) return null
-  return [model?.paid ? t('Build this part again with {model}? Its STEP, STL and report are replaced, and the AI model is paid for again.', { model: model.label }) : t('Build this part again? Its STEP, STL and report are replaced.'), lost].filter(Boolean).join(' ')
+  return [paid?.length ? t('Build this part again with {model}? Its STEP, STL and report are replaced, and the AI model is paid for again.', { model: paid.join(' + ') }) : t('Build this part again? Its STEP, STL and report are replaced.'), lost].filter(Boolean).join(' ')
 }

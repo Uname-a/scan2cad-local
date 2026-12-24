@@ -8,7 +8,8 @@ import { language, t, tn } from '../i18n.js'
 import { lenAsIs, tu } from '../lengths.js'
 import { foundBy, foundIn, foundWords } from '../partsearch.js'
 import { ask, fail, notify } from '../ui.js'
-import { modelNext } from '../whichmodel.js'
+import { paidModels } from '../whichmodel.js'
+import { askRow } from './askpaid.js'
 import { select } from './detail.js'
 import { refresh } from './header.js'
 import { rowsOf } from './listrows.js'
@@ -100,7 +101,9 @@ export function renderJobs() {
     if (j.pinned) li.classList.add('pinned')
     const b = badgeOf(j)
     const up = uploads.get(j.id)
-    const sub = up
+    const sub = j.asks
+      ? t('Costs money, waits for your OK: {model}', { model: j.asks.join(' + ') })
+      : up
       ? t('Uploading: {pct} %', { pct: Math.floor((100 * up.loaded) / Math.max(1, up.total)) })
       : j.status === 'running'
         ? `${stageWord(j.stage)}${j.usage && level() === 'engineer' ? ` · ${tn(j.usage.turns, '{n} turn', '{n} turns')}` : ''}`
@@ -131,7 +134,7 @@ export function renderJobs() {
     const picked = chosen?.has(j.id)
     li.innerHTML = `${chosen ? `<input type="checkbox" class="pick" ${picked ? 'checked' : ''} aria-label="${esc(j.name)}">` : ''}<button type="button" data-cls="${b.cls}" class="job${j.id === selected && !chosen ? ' sel' : ''}${picked ? ' picked' : ''}${thumb ? ' thumbed' : ''}" title="${esc(j.name)}" ${j.id === selected ? 'aria-current="true"' : ''}>${thumb ? `<img class="thumb" src="${esc(thumb)}" alt="" loading="lazy" draggable="false">` : `<span class="ini" aria-hidden="true">${esc(j.name.slice(0, 2))}</span>`}<span class="jn">${esc(j.name)}</span>
       <span class="jmeta"><span class="badge ${b.cls}">${esc(b.text)}</span><span class="js">${esc(meta)}</span></span>${where ? `<span class="jfound" title="${esc(where)}">${esc(where)}</span>` : ''}
-      ${j.status === 'running' || j.status === 'queued' || up ? `<span class="jbar"><i style="width:${up ? Math.floor((100 * up.loaded) / Math.max(1, up.total)) : j.progress || 2}%"></i></span>` : ''}</button>`
+      ${j.status === 'running' || (j.status === 'queued' && !j.asks) || up ? `<span class="jbar"><i style="width:${up ? Math.floor((100 * up.loaded) / Math.max(1, up.total)) : j.progress || 2}%"></i></span>` : ''}</button>`
     const toggle = () => {
       if (chosen.has(j.id)) chosen.delete(j.id)
       else chosen.add(j.id)
@@ -143,7 +146,7 @@ export function renderJobs() {
     })
     li.querySelector('.job').onclick = () => (chosen ? toggle() : select(j.id))
     if (chosen) li.querySelector('.pick').onchange = toggle
-    if (!chosen) li.append(pinButton(j))
+    if (!chosen) li.append(pinButton(j), ...[askRow(j)].filter(Boolean))
     ul.appendChild(li)
   }
   if (rows.length > listShown) {
@@ -265,8 +268,8 @@ $('#j-sel-steps').onclick = async () => {
 $('#j-sel-again').onclick = async () => {
   const ids = [...(chosen ?? [])].filter((id) => !['running', 'queued'].includes(state.jobs.find((j) => j.id === id)?.status))
   if (!ids.length) return notify(t('These are building already.'))
-  const paid = ids.map((id) => modelNext(state.jobs.find((j) => j.id === id), state)).filter((m) => m?.paid)
-  const model = [...new Set(paid.map((m) => m.label))].join(', ')
+  const paid = ids.map((id) => paidModels(state.jobs.find((j) => j.id === id), state)).filter((m) => m.length)
+  const model = [...new Set(paid.flat())].join(' + ')
   const asked = tn(ids.length, 'Build {n} part again, with the settings as they are now? It is kept as a version first.', 'Build {n} parts again, with the settings as they are now? They are kept as versions first.')
   if (!(await ask([asked, paid.length ? ids.length === 1 ? t('This uses {model}, which costs money.', { model }) : tn(paid.length, '{n} of them uses {model}, which costs money.', '{n} of them use {model}, which costs money.', { model }) : ''].filter(Boolean).join(' '), { ok: t('Build again') }))) return
   let started = 0

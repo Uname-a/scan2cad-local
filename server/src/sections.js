@@ -219,7 +219,7 @@ export function sectionSvg(s, { width = 640, maxHeight = 0.75 * width, T = s.sta
   const bar = ([5, 2, 1].map((k) => k * p10).find((b) => b <= span / 4 / one) ?? p10) * one
   const scaleBar = `<line x1="${pad}" y1="${height - 8}" x2="${(pad + bar * scale).toFixed(1)}" y2="${height - 8}" stroke="#5b6475" stroke-width="2"/><text x="${(pad + bar * scale + 4).toFixed(1)}" y="${height - 4}" font-size="10" fill="#5b6475">${sz.inches ? `${Number((bar / one).toPrecision(1))} in` : `${bar} mm`}</text>`
   const words = (text) => sz.say(text)
-  const label = `<text x="${pad}" y="14" font-size="11" fill="#5b6475">${s.plane} at ${s.level} % (${an} →, ${bn} ↑;${s.plane === 'XY' ? 'z' : s.plane === 'XZ' ? 'y' : 'x'} ${words(`= ${s.offset} mm) · within ±${T} mm: ${s.stats.withinT ?? '–'} %, worst ${s.stats.max ?? '–'} mm`)}</text>`
+  const label = `<text x="${pad}" y="14" font-size="11" fill="#5b6475">${s.plane} at ${s.level} % (${an} →, ${bn} ↑; ${s.plane === 'XY' ? 'z' : s.plane === 'XZ' ? 'y' : 'x'} ${words(`= ${s.offset} mm) · within ±${T} mm: ${s.stats.withinT ?? '–'} %, worst ${s.stats.max ?? '–'} mm`)}</text>`
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="#fff"/>${dots}${outline}${scaleBar}${label}</svg>`
 }
 

@@ -30,7 +30,7 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   size beside its name, so a scan read in the wrong units is seen at once.
   Show › Flat view (Engineer) and Flat in Studio draw without perspective,
   so that parallel edges look parallel. The cutaway fills and hatches the
-  cut face, draws the scan's own cut on it as a line, is dragged by a handle
+  cut face, draws the scan's own cut on it as a whole line with no specks, is dragged by a handle
   in the view, can be set on any face clicked (Engineer and Studio), and is
   kept with each part while the app runs. A right click that does not drag
   opens what can be done at that place: measure from it, a hint, a question,
@@ -46,9 +46,22 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   hand": the scan is prepared and opens in Studio with no part yet, for a
   person to model; "Update the part" checks, measures and exports it as any
   run, and no AI model is asked.
+- **The 3D view stays still while a part is changed or built again.** It
+  keeps its place and its height, and the run's steps stand in its corner.
+- **Reports on paper.** Long names break, headings stay with their tables, a
+  table that goes on has its head again, and no scroll bar is printed. A part
+  built with no AI model says "No target set" there, not "Not met". A
+  warning about thin walls is no longer repeated for each change made.
+- **A drafted part that lies a few degrees askew** is found by its bosses,
+  its holes or its ribs, and a sloping lid is less often taken for one.
 - **Studio: a handle in the view, keys, the scan under the sketch.** An
   extrude's distance, a revolve's angle and a round's radius are dragged in
-  the view (a light ghost follows, the part is built when the drag rests).
+  the view (a light ghost follows, the part is built when the drag rests), and
+  so are an extrude pulled from a face or up to a plane, and a spring's length
+  (built on Preview: a spring takes the engine a minute). Changing an extrude
+  pulled from a face no longer ends in "There is no feature 0". A rectangle
+  started or ended on a point or a centre is joined to it. A dimension, and a
+  round tried at several sizes, are answered in plain words.
   E, H, I, M and Shift + F open Extrude, Hole, Measure, Move a face and
   Round, and Enter the last tool again. The sketch editor, here and in the
   main window, can show the scan itself under the sketch, not only its cut:

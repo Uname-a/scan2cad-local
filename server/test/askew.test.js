@@ -55,6 +55,45 @@ test('a scan that lies askew leans whole, and is stood square by the axes said',
   }
 })
 
+/** A drafted cover open below, its top a dome whose flat pieces read every way: outside and inside walls d° drafted, and what it is given besides. */
+const domed = (d, more = []) => [
+  ...[[1, 0, 700], [-1, 0, 700], [0, 1, 1000], [0, -1, 1000]].flatMap(([x, y, area]) => [
+    [[x * Math.cos(rad(d)), y * Math.cos(rad(d)), Math.sin(rad(d))], area],
+    [[-x * Math.cos(rad(d)), -y * Math.cos(rad(d)), -Math.sin(rad(d))], 0.8 * area],
+  ]),
+  ...[[5, 2], [-4, 3], [1, -6], [-7, -5], [3, 7]].map(([x, y]) => [apply(tilt(x, y), [0, 0, 1]), 200]),
+  ...more,
+]
+const ribs = [[[1, 0, 0], 300], [[-1, 0, 0], 300], [[0, 1, 0], 400], [[0, -1, 0], 400]]
+
+test('a heavily drafted cover lying askew is told by its bosses or its ribs, and one that stands square is not (STUDIO.md W79)', () => {
+  for (const d of [2, 3, 5])
+    for (const [dx, dy] of [[2, 0], [0, -1.5], [3, 0], [2, 2], [d, 0]]) {
+      const R = tilt(dx, dy)
+      const boss = { ...regions(domed(d), R), rounds: [{ axis: apply(R, [0, 0, 1]), area: 90 }] }
+      for (const [scan, by] of [[boss, 'boss'], [regions(domed(d, ribs), R), 'ribs']]) {
+        const a = askewOf(scan)
+        assert.ok(Math.abs(a.deg - Math.hypot(dx, dy)) < 0.1, `${d}° drafted, laid ${dx}, ${dy}, by its ${by}: ${a.deg}`)
+        near(apply(rows(a), apply(R, [0, 0, 1])), [0, 0, 1], 2e-3)
+      }
+    }
+  const boss = [{ axis: [0, 0, 1], area: 90 }]
+  for (const d of [1.5, 3, 5]) for (const more of [[], ribs]) for (const rounds of [[], boss]) assert.equal(askewOf({ ...regions(domed(d, more)), rounds }).deg, 0)
+  // Nothing on it without a draft: its walls alone could as well be drafted unevenly.
+  assert.equal(askewOf(regions(domed(3), tilt(2, 0))).deg, 0)
+})
+
+test('a drafted part that stands square under a sloping lid, or with an upright back, is no scan lying askew', () => {
+  const lid = (deg) => [[apply(tilt(0, deg), [0, 0, 1]), 2400], [apply(tilt(0, deg), [0, 0, -1]), 2000]]
+  const walls = domed(3).slice(0, 8)
+  assert.equal(askewOf(regions([...walls, ...lid(3)])).deg, 0)
+  // Its back upright, its front leaning 4°, inside as outside: even about 2°, and a boss that stands square.
+  const wall = (x, d) => [[[x * Math.cos(rad(d)), 0, Math.sin(rad(d))], 700], [[-x * Math.cos(rad(d)), 0, -Math.sin(rad(d))], 560]]
+  const uneven = regions([...wall(1, 4), ...wall(-1, 0), ...domed(2).slice(4)])
+  assert.equal(askewOf(uneven).deg, 0)
+  assert.equal(askewOf({ ...uneven, rounds: [{ axis: [0, 0, 1], area: 90 }] }).deg, 0)
+})
+
 test('a turned part’s axis counts as its faces do; chamfers and slopes do not', () => {
   const R = tilt(3, 0)
   const shaft = { faces: [], rounds: [{ axis: apply(R, [0, 0, -1]), area: 900 }] }

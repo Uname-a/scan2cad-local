@@ -75,3 +75,11 @@ test('the built-in part kept over the model’s worse one: said, the model’s s
   assert.doesNotMatch(md, /model reported/)
   assert.match(renderReport({ ...base, seedKept: { model: null, seed: 94.1 }, agent: { model: 'q', finish } }), /The AI model's part was no closed solid, so the built-in route's part/)
 })
+
+test('a part built with no AI model had no target set: the report does not call it not done, nor print volumes not measured (STUDIO.md W87)', () => {
+  const built = { ...base, status: 'not_done', route: 'profile' }
+  assert.match(renderReport(built), /\*\*Verdict: no target set\*\*/)
+  assert.match(renderReport({ ...built, agent: { model: 'm', finish: {} } }), /\*\*Verdict: not done\*\*/)
+  assert.doesNotMatch(renderReport(built), /Missing \/ excess volume/)
+  assert.match(renderReport({ ...built, review: { ...base.review, missing: { volume: 2 }, excess: { volume: 0 } } }), /Missing \/ excess volume \| 2 \/ 0 mm³/)
+})

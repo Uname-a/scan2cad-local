@@ -596,6 +596,29 @@ export function createStage(el, { cubeHost = null } = {}) {
     }
     return null
   }
+  /**
+   * A flat face for the handle on it: { at, normal, rim (its outline, a run of two places a segment) }, by its number and the place picked.
+   * pulled { at, dir, by }: the face a feature pulled, read off the end of what it made (which: that feature's faces) and brought
+   * back to where it was pulled from, by: how far each way it may have gone.
+   */
+  function faceFrame(which, { at = null, normal = null, pulled = null } = {}) {
+    if (!part?.read) return null
+    const { read } = part
+    const place = (i) => V(read.faces[i].at)
+    const flat = [which].flat().filter((i) => read.faces[i]?.kind === 'plane')
+    let [face, back] = [flat[0], 0]
+    if (pulled) {
+      const dir = V(pulled.dir)
+      const far = (i) => place(i).sub(V(pulled.at)).dot(dir)
+      face = flat.find((i) => Math.abs(Math.abs(V(read.faces[i].way).dot(dir)) - 1) < 1e-4 && pulled.by.some((k) => Math.abs(far(i) - k) < 0.01))
+      if (face !== undefined) back = far(face)
+    }
+    if (face === undefined) return null
+    const ends = outline(read, [face])
+    const move = V(pulled?.dir ?? [0, 0, 0]).multiplyScalar(-back)
+    const rim = Array.from({ length: ends.length / 6 }, (_, i) => [0, 3].map((k) => new THREE.Vector3().fromArray(ends, 6 * i + k).add(move).toArray()))
+    return { at: pulled?.at ?? at ?? read.faces[face].at, normal: pulled?.dir ?? normal ?? read.faces[face].way, rim }
+  }
   /** The scan's point under the pointer: { point, far }, or null. */
   function scanAt(e) {
     if (!scan?.points.visible) return null
@@ -798,6 +821,7 @@ export function createStage(el, { cubeHost = null } = {}) {
     rayAt,
     edgeFrame,
     roundFrame,
+    faceFrame,
     setCutaway,
     cutaway: () => (cutLayer.cut() ? { ...cutLayer.cut() } : null),
     /** Called with the cut as its handle is dragged in the view. */

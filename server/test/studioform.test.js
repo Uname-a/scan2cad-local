@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { EXTRA, Kept, changesOf, fieldRaw, fieldsOf, labelOf, missingRefs, numberOf, pickResolver, pickedValue, problemsOf, rawOf, sharedDefs, shortPick, startOf, unitOf, valueOf, wholeSchema } from '../public/studio/formmodel.js'
 import { setSizes } from '../public/lengths.js'
 import { refitSaid } from '../public/studio/refitsaid.js'
+import { dimensionSaid, roundsSaid } from '../public/studio/answersaid.js'
 import { folded, forPerson, shortHelp } from '../public/studio/plaintext.js'
 import { ASK, MOST, putRight, slipsOf } from '../public/studio/slips.js'
 import { argsFor, fieldSpokenOf, nothingRead, plainly, refusalOf } from '../public/studio/tool-run.js'
@@ -413,6 +414,32 @@ test('a feature fitted again: what it was and what the scan gives, first', () =>
   assert.match(x.rest, /950 points of the scan\.$/)
   assert.match(refitSaid(answer(8.4163, 8.4161))[0].head, /8\.416 mm fitted, the same as before$/)
   assert.deepEqual(refitSaid(null), [])
+})
+
+test('a dimension measured: what it is and between what; its limit kept or not; the engine’s own names left out', () => {
+  // As the engine (0.15.11) answers for two fitted planes.
+  const dimension = { id: 1, name: 'Distance 1', type: 'dist-plane-plane', family: 'dimension', title: 'Plane 1 → Plane 2', refs: [26, 27], label: 'Plane distance', value: 10.4, unit: 'mm', display: '10.400 mm', visible: true, range: [10.396, 10.407], detail: 'Planes 0.02° off parallel · surface to surface 10.396 – 10.407 mm' }
+  assert.deepEqual(dimensionSaid({ dimension }), [{ head: 'Plane distance: 10.400 mm', rest: 'Plane 1 → Plane 2. Planes 0.02° off parallel, surface to surface 10.396 – 10.407 mm.' }])
+  const [angle] = dimensionSaid({ dimension: { label: 'Plane angle', unit: '°', value: 89.987, title: 'Plane 1 → Plane 3', verdict: { pass: false, over: 0.003, allowance: 'limit 0.01°', alarm: '0.003° over the limit' } } })
+  assert.deepEqual(angle, { head: 'Plane angle: 89.99°', rest: 'Plane 1 → Plane 3. Outside its limit: 0.01°. 0.003° over the limit.' })
+  assert.deepEqual(dimensionSaid(null), [])
+  assert.deepEqual(['dist-point-plane', 'angle-axis-axis', 'size-diameter', 'form-flatness', 'loc-coaxiality'].map((x) => fieldsOf({ type: 'object', properties: { type: { type: 'string', enum: [x, 'b'] } } })[0].choices[0].label), ['Distance, point to plane', 'Angle, axis to axis', 'Diameter', 'Flatness', 'Coaxiality'])
+})
+
+test('a round tried: the sizes that build, those that do not, and that nothing was kept; the kernel’s own words left out', () => {
+  const ok = (size) => ({ size, builds: true, closed: true, valid: true, faces: 44, ms: 49 })
+  const bad = { size: 20, builds: false, closed: false, valid: false, faces: 0, ms: 27, message: 'Filleting: operation failed [faulty edges: 27443]' }
+  const kept = 'Nothing was kept; what comes after the feature was not built.'
+  assert.deepEqual(roundsSaid({ feature: { id: 80, name: 'Fillet 1' }, tries: [ok(0.3), ok(3), ok(0.8), bad], largest: 3, status: `Builds at 0.3, 3, 0.8. Fails at 20. ${kept}` }), [
+    { head: 'It builds at 0.3, 3, 0.8 mm.', rest: 'The largest that builds is 3 mm.' },
+    { head: 'It does not build at 20 mm.', rest: 'Nothing was kept: the part is as it was.' },
+  ])
+  // Earlier rounds in its way, and one there was no time for.
+  const met = '1 of its 2 edges meet faces of earlier rounds: Fillet 1 (1 edge, faces there as small as 0.5 mm²). Fillet 1\'s faces are too small for a size of 2, and likely what holds it back: suppress it, or move it below this round (reverse.feature.move), and try again.'
+  const lines = roundsSaid({ tries: [{ ...bad, size: 2 }, { size: 4, tried: false }], status: `Builds at none tried. Fails at 2. Not tried, out of time: 4. ${met} ${kept}` })
+  assert.deepEqual(lines.map((x) => x.head), ['It does not build at 2 mm.', 'There was no time to try 4 mm.'])
+  assert.equal(lines[1].rest, `${met.replace(' (reverse.feature.move)', '')} Nothing was kept: the part is as it was.`)
+  assert.deepEqual(roundsSaid(null), [])
 })
 
 test('a comparison whose box holds none of the scan says so', () => {

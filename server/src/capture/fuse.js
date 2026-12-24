@@ -253,10 +253,11 @@ export function cellsAllowed(free = os.freemem()) {
  * frames), minWeight (cells with less are left out), maxCells, onProgress({ done, total, cells }), signal (an
  * AbortSignal), makeCells (the binning: the processor's by default), and the mending's steps (mend.js, CAPTURE.md
  * Y71): skip (a Set of frame ids left out) and poses (a Map of frame id → the pose it is placed by instead).
+ * settle: false fuses half-size depth frames at their stored places, not placed on each other first (settle.js).
  * Returns { cloud, info: { spacing, kind, frames, points, cells, ms, binMs (reading and binning), warnings } }.
  */
 export async function fuseFrames(projectDir, opts = {}) {
-  const { open, spacing, every = 1, from = 0, workDir, minWeight = 0, onProgress, signal, checkDisk, skip = null, poses = null } = opts
+  const { open, spacing, every = 1, from = 0, workDir, minWeight = 0, onProgress, signal, checkDisk, skip = null, poses = null, settle = true } = opts
   if (typeof open !== 'function') throw new Error("fuseFrames needs the brand's frame reader (open).")
   if (!(spacing >= MIN_SPACING && spacing <= MAX_SPACING)) throw fail(`A point distance of ${spacing} mm: fusion takes ${MIN_SPACING} to ${MAX_SPACING} mm.`)
   const t0 = Date.now()
@@ -268,6 +269,10 @@ export async function fuseFrames(projectDir, opts = {}) {
     const cells = opts.makeCells ? await opts.makeCells(spacing, { maxCells }) : new Cells(spacing, { maxCells })
     const warnings = []
     const step = Math.max(1, every | 0)
+    // Depth kept at half size: its frames placed on each other first (settle.js; loaded here, as it bins with this file).
+    const { settleFrames } = await import('./settle.js')
+    const settled = settle ? await settleFrames(r, { from, every: step, skip, poses, signal, onProgress: ({ total }) => onProgress?.({ done: 0, total, cells: 0 }) }) : null
+    if (settled?.taken) warnings.push(`These frames keep depth at half size, whose stored places disagree by tenths of a millimetre: they were placed on each other first, ${settled.movedMm.toFixed(2)} mm at the median, and now lie ${settled.afterMm.toFixed(3)} mm apart instead of ${settled.beforeMm.toFixed(3)}.`)
     const total = Math.max(0, Math.ceil((ids.length - from) / step))
     let done = 0
     let used = 0
@@ -277,11 +282,11 @@ export async function fuseFrames(projectDir, opts = {}) {
       for (const f of r.frames({ from, every: step })) {
         if (signal?.aborted) throw fail('Cancelled', 'cancelled')
         if (kind === 'depth' && camera && f.width < camera.width && !warnings.length) {
-          warnings.push(`These frames keep depth at ${f.width} × ${f.height}, whose stored poses disagree by tenths of a millimetre (Y6); until the frames are placed on each other (Y63, Y64) this cloud is no better than they are.`)
+          warnings.push(`These frames keep depth at ${f.width} × ${f.height}, whose stored places disagree by tenths of a millimetre, ${settle ? 'and could not be placed nearer each other' : 'taken as they are'}: this cloud is no better than they are.`)
         }
         const n = skip?.has(f.id) ? 0 : f.points.length / 3
         if (n) {
-          await cells.add(f.points, f.weights ?? null, poses?.get(f.id) ?? f.pose, used)
+          await cells.add(f.points, f.weights ?? null, settled?.poses.get(f.id) ?? poses?.get(f.id) ?? f.pose, used)
           used++
           points += n
         }

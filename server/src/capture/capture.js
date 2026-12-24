@@ -102,6 +102,8 @@ export function keptCapture(c) {
     globalMarkers: c.globalMarkers === true,
     markerMm: mm(c.markerMm, 1, 10),
     calibration: ['kept', 'learnt', 'another'].includes(c.calibration) ? c.calibration : null,
+    // The points as scanned, before the program fused them (Y15): named only where they are.
+    ...(c.raw === true && c.fused !== true ? { raw: true } : {}),
     fused: c.fused === true,
     mended: c.fused === true && c.mended && typeof c.mended === 'object' ? { left: count(c.mended.left), placed: count(c.mended.placed) } : null,
     layout: c.fused === true && c.layout && typeof c.layout === 'object' ? { markers: count(c.layout.markers), poor: count(c.layout.poor), findings: count(c.layout.findings) } : null,

@@ -10,6 +10,9 @@ if ($LASTEXITCODE -ne 0) { throw 'The Revopoint helper did not build.' }
 # The camera reader (CAPTURE.md Y108), the same build tools; the build refuses to go on without it too.
 node "$root\scripts\build-camera-reader.mjs"
 if ($LASTEXITCODE -ne 0) { throw 'The camera reader did not build.' }
+# The graphics card helper (CAPTURE.md Y55), the same build tools and no CUDA toolkit; the build refuses to go on without it too.
+node "$root\scripts\build-capture-helper.mjs"
+if ($LASTEXITCODE -ne 0) { throw 'The graphics card helper did not build.' }
 Push-Location "$root\desktop"
 npx electron-builder --win --publish never
 Pop-Location

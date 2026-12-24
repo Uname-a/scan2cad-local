@@ -123,6 +123,16 @@ function deviceLine(a) {
   return `<p class="dim small scan-temp${off ? ' bad' : ''}" title="${esc(t('Read from the scanner once a minute, as {software} does', { software: a.software }))}">${esc(words)}</p>`
 }
 
+/** Projects of a kind this app does not know yet (Y17), said rather than guessed at. */
+function strangeLine(a) {
+  if (!a.strange) return ''
+  const v = a.strange.versions.filter(Boolean).join(', ')
+  const words = v
+    ? tn(a.strange.n, 'This version of {software} ({v}) writes a project this app does not know yet: {n} project passed over.', 'This version of {software} ({v}) writes projects this app does not know yet: {n} projects passed over.', { software: a.software, v, n: number(a.strange.n) })
+    : tn(a.strange.n, '{n} project of {software} could not be read, and is passed over.', '{n} projects of {software} could not be read, and are passed over.', { software: a.software, n: number(a.strange.n) })
+  return `<p class="dim small">${esc(words)}</p>`
+}
+
 /** "Scan with …" for each add-on on whose program is here, or the waiting for its scan; the scanner's temperature. */
 function renderGo(on) {
   $('#scanners-go').innerHTML = on
@@ -135,7 +145,7 @@ function renderGo(on) {
             ? `<button type="button" class="small" data-go="${esc(a.id)}">${esc(t('Scan with {software}', { software: a.software }))}</button>`
             : '') + deviceLine(a),
     )
-    .join('')
+    .join('') + on.map(strangeLine).join('')
   // The scanner's camera, live (Y108), where the add-on reads it.
   renderLive(on)
 }
@@ -186,6 +196,7 @@ export function renderScans() {
           <button type="button" class="small" data-scan="clean" data-i="${i}">${esc(t('Clean it'))}</button>
           <button type="button" class="small" data-scan="model" data-i="${i}">${esc(t('Model it'))}</button>
           <button type="button" class="small ghost" data-scan="inspect" data-i="${i}">${esc(t('Inspect it'))}</button>
+          ${s.raw ? `<button type="button" class="link small eng" data-scan="raw" data-i="${i}" title="${esc(t('The points {software} showed while scanning, before it fused them: mostly fewer than the fused scan has, with doubled layers and marker dots still in, for this app to take away', { software: s.software }))}">${esc(t('Clean the points as scanned'))}</button>` : ''}
           ${s.fusable && s.kind === 'cloud' ? `<label class="scan-fuse" title="${esc(t("Made again here from the frames {software} saved, at the point distance given: each point keeps how many frames saw it and how far they disagreed", { software: s.software }))}"><input type="checkbox" data-fuse="${i}"${fusing.get(keyOf(s))?.on ? ' checked' : ''}> ${esc(t('Fuse again at'))} <input type="number" data-mm data-fuse-mm="${i}" min="0.05" max="10" step="0.01" value="${esc(String(fusing.get(keyOf(s))?.mm || (s.spacing ?? 0.1)))}" aria-label="${esc(t('Point distance, mm'))}"> ${unitWord()}</label>` : ''}
           ${s.fusable && s.kind === 'cloud' ? `<button type="button" class="link small" data-check="${i}" title="${esc(t('Each frame {software} saved checked against what the others saw, before the scan is fused again: frames placed wrongly or of nothing are proposed to be placed again or left out', { software: s.software }))}">${esc(t('Check its frames'))}</button>` : ''}
           ${s.fusable && s.kind === 'cloud' ? `<button type="button" class="link small" data-hand="${i}" title="${esc(t('The frames along the scanner’s path, picked in 3D or by their numbers, left out of the next fusion or put back, on top of what the check proposes'))}">${esc(t('Leave out frames by hand'))}</button>` : ''}
@@ -472,7 +483,8 @@ $('#scanners-list').onclick = async (e) => {
   const s = scans.slice(0, all ? MANY : FEW)[Number(b.dataset.i)]
   if (!s) return
   if (!state.settings?.engine?.consent) return notify(t('Start the engine first, then take the scan from {software}.', { software: s.software }), { bad: true })
-  const fuse = fuseOf(b.dataset.i)
+  const raw = b.dataset.scan === 'raw'
+  const fuse = raw ? null : fuseOf(b.dataset.i)
   if (fuse && !(fuse.spacing >= 0.05 && fuse.spacing <= 10)) return notify(tu('A point distance from 0.05 to 10 mm, to fuse the scan again.'), { bad: true })
   if (b.dataset.scan === 'inspect') {
     inspecting = { ...s, fuse }
@@ -482,7 +494,7 @@ $('#scanners-list').onclick = async (e) => {
   const cad = purposeNow() === 'clean' ? $('#next-purpose').value : purposeNow()
   b.disabled = true
   try {
-    await take({ ...s, fuse }, b.dataset.scan === 'clean' ? 'clean' : cad === 'inspect' ? 'cad' : cad)
+    await take({ ...s, fuse, ...(raw ? { rel: s.raw } : {}) }, raw || b.dataset.scan === 'clean' ? 'clean' : cad === 'inspect' ? 'cad' : cad)
   } catch (err) {
     fail(err)
   } finally {

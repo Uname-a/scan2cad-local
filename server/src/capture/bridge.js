@@ -57,6 +57,8 @@
 // scan with it when it lands.
 //
 //   GET  /api/scanners                            { addons: [each brand's status], scans: [the enabled brands' scans] }
+//   GET  /api/scanners/compute                    what fusion runs on (Y55): { compute: 'auto', 'gpu' or 'cpu' (settings
+//                                                  capture.compute), card: its name or null, why: no card, in words }
 //   GET  /api/scanners/<brand>/preview/<project>  the project's picture
 //   POST /api/scanners/<brand>/take               { project, rel, start, ...the details a dropped scan has } → the job;
 //                                                  { pieces: [{ project, rel }], ... }: several scans of one part (Y14);
@@ -101,7 +103,7 @@ import crypto from 'node:crypto'
 import { checkRoom } from '../disk.js'
 import { BRANDS } from './addons.js'
 import { DRIFT_C } from './capture.js'
-import { chooseCells } from './compute.js'
+import { cardState, chooseCells, withFallback } from './compute.js'
 import { MAX_SPACING, MIN_SPACING, fuseFrames, fusedPly, keptNear } from './fuse.js'
 import { openLive } from './live.js'
 import { checkFrames, mendingOf } from './mend.js'
@@ -126,11 +128,11 @@ const offWords = (brand) => `The ${brand.name} add-on is off: switch it on in Se
  * settings: the app's (addons, scanners, calibration, cleaning); jobs: the job store; makeJob(body, extra): a draft job
  * from the details a dropped scan has, as POST /api/jobs makes one, with extra (source, capture) given to the store
  * as they are (throws { status, message } when refused); broadcast(msg); log(line). brands, folders, program and
- * cells: for tests (other add-ons; { id: folder } in place of each program's own; { find, running, open } in place of
- * program.js; the binning fusion uses, compute.js chooseCells by default). handFile: where the frames left out by hand
+ * cells, card: for tests (other add-ons; { id: folder } in place of each program's own; { find, running, open } in place
+ * of program.js; the binning fusion uses, compute.js chooseCells by default; the graphics card, its cardState). handFile: where the frames left out by hand
  * are kept (Y119); null, in memory only.
  */
-export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {}, log = () => {}, brands = BRANDS, folders = {}, intervalMs, program = { find: findProgram, running: isRunning, open: openProgram }, cells = () => chooseCells('auto'), devices = true, recordingsDir = path.join(os.tmpdir(), 'scan2cad-recordings'), live: liveOpen = openLive, handFile = null } = {}) {
+export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {}, log = () => {}, brands = BRANDS, folders = {}, intervalMs, program = { find: findProgram, running: isRunning, open: openProgram }, cells = (compute) => chooseCells(compute), card = () => cardState(), devices = true, recordingsDir = path.join(os.tmpdir(), 'scan2cad-recordings'), live: liveOpen = openLive, handFile = null } = {}) {
   const byId = new Map(brands.map((brand) => [brand.id, brand]))
   const enabled = (id) => settings.get().addons?.[id] === true
   const own = (id) => settings.get().scanners?.[id] ?? {}
@@ -299,10 +301,14 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
         software: brand.software,
         about: brand.about,
         enabled: enabled(brand.id),
+        // Whether its scans can be fused again here, which the graphics card does where there is one (Y55).
+        fuses: Boolean(brand.openFrames),
         folder: watch.folder,
         defaultFolder: defaultOf(brand),
         found: watch.found,
         watching: watch.running,
+        // Projects of a kind this app does not know yet, passed over (Y17).
+        strange: watch.running ? watch.strange() : null,
         // Its program, for "Scan with …": null where the brand names none; found, once looked for.
         program: brand.program ? { name: brand.program.name, found: found.has(brand.id) ? Boolean(found.get(brand.id)) : null } : null,
         waiting: w ? { since: w.since, purpose: w.details?.purpose ?? null, go: goes(brand, w), whole: w.whole, ...(w.addTo ? { addTo: w.addTo, part: w.part } : {}) } : null,
@@ -395,7 +401,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     if (!found) throw Object.assign(new Error(`That scan is no longer in ${brand.software}'s projects.`), { status: 404 })
     const { project, scan } = found
     if (body.fuse != null) return takeFused(brand, project, scan, body, { cleanFirst, go })
-    const fromFrames = framesFor(brand, project, scan, body, { cleanFirst })
+    const fromFrames = scan.raw ? null : framesFor(brand, project, scan, body, { cleanFirst })
     if (fromFrames) {
       const job = await takeFromFrames(brand, project, scan, body, { cleanFirst, spacing: fromFrames, go })
       if (job) return job
@@ -686,7 +692,8 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       const fused = { ...scan, kind: 'cloud', file: `${stem}.ply`, spacing: mm }
       job = makeJob({ ...rest, name, calibration: cal.calibration, cleanPreset: cal.cleanPreset }, { source: 'scanner', capture: { ...captureOf(brand, project, fused, cal), fused: true, ...(mending ? { mended: { left: mending.left, placed: mending.placed } } : {}), ...(layout ? { layout } : {}) }, cleanFirst: cleanFirst === true })
       checkRoom(jobs.dirOf(job.id), project.framesBytes, { what: "a copy of the scan's frames" })
-      const use = await cells()
+      const compute = settings.get().capture?.compute ?? 'auto'
+      const use = await cells(compute)
       let told = 0
       const say = (msg) => broadcast({ type: 'scan-fusing', addon: brand.id, project: project.name, ...msg })
       log(`${brand.software}: fusing ${project.name}'s frames at ${mm} mm, on the ${use.where === 'gpu' ? 'graphics card' : 'processor'}${mending ? `, ${mending.left} frames left out${mending.byHand ? ` (${mending.byHand} by hand)` : ''} and ${mending.placed} placed again` : ''}`)
@@ -694,18 +701,20 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       let out
       try {
         say({ done: 0, total: null })
-        out = await fuseFrames(project.dir, {
-          open: brand.openFrames,
-          spacing: mm,
-          workDir,
-          makeCells: use.makeCells,
-          ...(mending ? { skip: mending.skip, poses: mending.poses } : {}),
-          onProgress: ({ done, total }) => {
-            if (Date.now() - told < 1000) return
-            told = Date.now()
-            say({ done, total })
-          },
-        })
+        const run = (makeCells) =>
+          fuseFrames(project.dir, {
+            open: brand.openFrames,
+            spacing: mm,
+            workDir,
+            makeCells,
+            ...(mending ? { skip: mending.skip, poses: mending.poses } : {}),
+            onProgress: ({ done, total }) => {
+              if (Date.now() - told < 1000) return
+              told = Date.now()
+              say({ done, total })
+            },
+          })
+        out = await withFallback(use, compute, run, (err) => log(`${brand.software}: the graphics card could not fuse it (${err.message}) Fusing it on the processor instead.`))
       } finally {
         fs.rmSync(workDir, { recursive: true, force: true })
         say({ end: true })
@@ -737,7 +746,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
           /* the draft's folder stays; nothing runs */
         }
       }
-      throw err.status ? err : Object.assign(new Error(err.code === 'disk-full' ? err.message : `The scan could not be fused again: ${err.message}`), { status: err.code === 'disk-full' ? 507 : ['fuse-too-fine', 'fuse-refused', 'frames-unreadable'].includes(err.code) ? 400 : 500 })
+      throw err.status ? err : Object.assign(new Error(err.code === 'disk-full' ? err.message : `The scan could not be fused again: ${err.message}`), { status: err.code === 'disk-full' ? 507 : ['fuse-too-fine', 'fuse-refused', 'frames-unreadable', 'card-unavailable'].includes(err.code) ? 400 : 500 })
     } finally {
       fusing.delete(brand.id)
     }
@@ -774,6 +783,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     kind: scan.kind,
     spacing: scan.kind === 'cloud' ? scan.spacing : null,
     edge: scan.kind === 'mesh' ? scan.spacing : null,
+    raw: scan.raw === true,
     ...project.settings,
     markers: Boolean(project.markers),
     markerMm: brand.markerSize(project),
@@ -874,6 +884,16 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       // Programs not yet looked for are looked for first, so the window knows whether to offer "Scan with …".
       await Promise.all(brands.filter((b) => enabled(b.id) && b.program && !found.has(b.id)).map(lookFor))
       send(res, 200, view())
+      return true
+    }
+    if (p === '/api/scanners/compute' && req.method === 'GET') {
+      // The card is asked only once an add-on that fuses is on: until then nothing of it runs.
+      if (!brands.some((b) => b.openFrames && enabled(b.id))) {
+        send(res, 403, { error: 'No scanner add-on that fuses scans is on: switch one on in Settings → Add-ons.' })
+        return true
+      }
+      const { card: found, why } = await card()
+      send(res, 200, { compute: settings.get().capture?.compute ?? 'auto', card: found?.name ?? null, why })
       return true
     }
     const m = p.match(/^\/api\/scanners\/([^/]+)\/(.+)$/)

@@ -99,6 +99,11 @@ win:
     - from: ../native/camera-reader/build
       to: camera-reader
       filter: ["s2c-camera.exe"]
+    # The graphics card helper (CAPTURE.md Y55): node scripts/build-capture-helper.mjs first; after-pack.cjs checks it
+    # came, with nothing of NVIDIA's in it.
+    - from: ../native/capture-helper/build
+      to: capture-helper
+      filter: ["s2c-capture.exe"]
   target:
     - target: nsis
       arch: [x64]
@@ -124,6 +129,9 @@ linux:
     - from: ../native/camera-reader/build
       to: camera-reader
       filter: ["s2c-camera"]
+    - from: ../native/capture-helper/build
+      to: capture-helper
+      filter: ["s2c-capture"]
     # Its udev rule beside it, for an AppImage's user to copy into /etc/udev/rules.d (the .deb installs it itself).
     - from: build/linux
       to: revopoint-hid

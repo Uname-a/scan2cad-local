@@ -11,15 +11,18 @@
 // centres.js's lineCentres for whole camera frames, found on the card, and the
 // processor's lineCentres stays their twin (test/compute.test.js).
 //
-// "GPU, CPU or Auto", as for local models: 'gpu' asks for the card and says
-// plainly when it cannot have it; 'cpu' never starts the helper; 'auto' uses
-// the card where the helper and an NVIDIA card are both there.
+// "GPU, CPU or Auto", as for local models (settings capture.compute, Settings ›
+// Add-ons): 'gpu' asks for the card and says plainly when it cannot have it;
+// 'cpu' never starts the helper; 'auto' uses the card where the helper and an
+// NVIDIA card are both there, and the processor where the card then fails
+// (withFallback).
 
 import fs from 'node:fs'
 import path from 'node:path'
 import { once } from 'node:events'
 import { spawn, execFile } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { mark } from '../../public/i18n.js'
 import { Cells } from './fuse.js'
 import { lineCentres } from './centres.js'
 
@@ -39,21 +42,43 @@ export function helperPath() {
   return tries.find((f) => fs.existsSync(f)) ?? null
 }
 
-/** The card as the helper sees it: { cards, name, compute, processors, totalBytes, freeBytes, runtime, driver }, or null. */
-export function cardInfo(helper = helperPath()) {
-  if (!helper) return Promise.resolve(null)
+/** Why the helper has no card to use, in its own words (s2c-capture.cpp), the first where it gives a reason not known here. */
+const WHYS = [
+  mark('No NVIDIA card could be used.'),
+  mark('There is no NVIDIA driver on this computer.'),
+  mark('The NVIDIA driver on this computer is too old for this helper.'),
+  mark('This NVIDIA card is too old for this helper (it takes the GTX 16 and RTX 20 series and newer).'),
+]
+
+/**
+ * The card as the helper sees it: { helper: whether it is here, card: { cards, name, compute, processors, totalBytes,
+ * freeBytes, driver } or null, why: in plain words, where there is no card to use }. The helper says a card is there
+ * only once its driver has taken the kernels.
+ */
+export function cardState(helper = helperPath()) {
+  if (!helper) return Promise.resolve({ helper: false, card: null, why: mark('The graphics card helper (s2c-capture) is not here.') })
   return new Promise((resolve) => {
-    execFile(helper, ['info'], { timeout: 20000, windowsHide: true }, (err, out) => {
-      if (err) return resolve(null)
+    const none = (why) => resolve({ helper: true, card: null, why })
+    const answered = (err, out) => {
+      if (err) return none(err.killed ? mark('The graphics card did not answer in 30 seconds.') : mark('The graphics card helper did not start.'))
       try {
         const j = JSON.parse(String(out).trim())
-        resolve(j.cards > 0 ? j : null)
+        if (j.cards > 0) return resolve({ helper: true, card: j, why: null })
+        none(WHYS.includes(j.why) ? j.why : WHYS[0])
       } catch {
-        resolve(null)
+        none(mark('The graphics card helper answered in a way this app does not know.'))
       }
-    })
+    }
+    try {
+      execFile(helper, ['info'], { timeout: 30000, windowsHide: true }, answered)
+    } catch (err) {
+      answered(err) // a file Windows will not run at all is refused before it starts
+    }
   })
 }
+
+/** The card alone, as cardState gives it, or null. */
+export const cardInfo = async (helper = helperPath()) => (await cardState(helper)).card
 
 /**
  * The binning on the card, through the helper: { add, sums, close, count } as Cells has, add and sums returning
@@ -155,12 +180,29 @@ export async function cardCells(spacing, { maxCells = 0xffffffff, helper = helpe
 export async function chooseCells(compute = 'auto', { helper = helperPath() } = {}) {
   const cpu = { makeCells: (spacing, o) => new Cells(spacing, o), where: 'cpu', card: null }
   if (compute === 'cpu') return cpu
-  const card = await cardInfo(helper)
+  const { card, why } = await cardState(helper)
   if (!card) {
-    if (compute === 'gpu') throw fail(helper ? 'No NVIDIA card could be used here (its driver may be too old for the helper). Choose the processor.' : 'The graphics card helper (s2c-capture) is not here. Choose the processor.')
+    if (compute === 'gpu') throw fail(`${why} Choose the processor.`)
     return cpu
   }
   return { makeCells: (spacing, o) => cardCells(spacing, { ...o, helper }), where: 'gpu', card }
+}
+
+/** What the card may stop on that the processor, with the computer's own memory, can still do. */
+const CARD_ONLY = ['card-failed', 'fuse-too-fine']
+
+/**
+ * run(makeCells) with the binning chosen (chooseCells); on 'auto', where the card then fails or its memory is too
+ * small, run once more on the processor, said in onFallback(err). Asked for the card alone, its failure is the answer.
+ */
+export async function withFallback(use, compute, run, onFallback = () => {}) {
+  try {
+    return await run(use.makeCells)
+  } catch (err) {
+    if (use.where !== 'gpu' || compute !== 'auto' || !CARD_ONLY.includes(err.code)) throw err
+    onFallback(err)
+    return run(undefined)
+  }
 }
 
 const CENTRE_DEFAULTS = { minPeak: 48, minContrast: 30, reach: 6, level: 0.15, maxWidth: 24, rowFrom: 0, step: 1 }

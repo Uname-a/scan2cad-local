@@ -7,6 +7,26 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A Revo Scan scan is fused again on the graphics card in an installed app
+  too.** The program that does it on an NVIDIA card (GTX 16, RTX 20 and newer)
+  comes with the installers now, 0.2 MB of it and nothing of NVIDIA's. Settings
+  → Add-ons → *Fuse scans again on* chooses Auto, the graphics card or the
+  processor, and says which card was found, or why none. On Auto, a computer
+  without one, or a card that fails, uses the processor: slower, the same scan.
+- **Clean the points as scanned.** Where a Revo Scan project keeps its points
+  from before fusion, a scan's row can take those to the cleanup, for this
+  app's own handling of doubled layers and markers (Engineer). They are mostly
+  fewer than the fused scan has.
+- **A new Revo Scan whose projects this app does not know is said to be one,**
+  in place of its scans quietly missing.
+- **Half-size full-field scans are fused better.** Their frames are stored
+  tenths of a millimetre apart. *Fuse again* now places them on each other
+  first: on five real scans they lie 4 to 45 % nearer each other, and the
+  scan nearer Revo Scan's own. It stays coarser than the other modes.
+- **Check its frames finds a full-field frame that slid along a flat face.**
+  Most of what such a frame sees is flat, so it still lay on the others'
+  surface and was passed. The check now looks at its edges and its markers
+  too, and proposes to place it again.
 - **An AI app you already have, in place of an API key.** The first-run window
   and Settings → AI model find Claude Code, Claude Desktop and Codex on this
   computer, each with a **Connect** button that uses the agent's own command,

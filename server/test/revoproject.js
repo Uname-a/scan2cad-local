@@ -47,8 +47,8 @@ export function poseBlob(m) {
   return b
 }
 
-/** A depth frame of w × h that sees the plane through its pose, every `step`-th pixel. */
-export function depthBlob(pose, w, h, step = 37) {
+/** A depth frame of w × h that sees the plane (or another surface z(x, y)) through its pose, every `step`-th pixel. */
+export function depthBlob(pose, w, h, step = 37, surface = PLANE) {
   const k = w / 1600
   const fx = CAM.fx * k
   const cx = (CAM.cx + 0.5) * k - 0.5
@@ -65,7 +65,7 @@ export function depthBlob(pose, w, h, step = 37) {
     for (let i = 0; i < 60; i++) {
       const z = (lo + hi) / 2
       const p = apply(pose, dir.map((d) => d * z))
-      if (p[2] - PLANE(p[0], p[1]) > 0) hi = z
+      if (p[2] - surface(p[0], p[1]) > 0) hi = z
       else lo = z
     }
     const z = (lo + hi) / 2

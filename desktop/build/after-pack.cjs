@@ -4,8 +4,8 @@
 //   (electron-builder leaves node_modules out of extraResources whatever the
 //   filter says, and both run from resources/ as plain Node), never dropping a
 //   package's licence or notice file;
-// - check the Revopoint add-on's helper came (resources/revopoint-hid), with its udev rule on Linux, and the
-//   camera reader (resources/camera-reader);
+// - check the Revopoint add-on's helper came (resources/revopoint-hid), with its udev rule on Linux, the
+//   camera reader (resources/camera-reader) and the graphics card helper (resources/capture-helper);
 // - list every bundled package with its version and licence
 //   (resources/THIRD-PARTY-NOTICES.txt);
 // - ship Banana Scan's complete source for the exact commit built
@@ -187,12 +187,33 @@ function checkCameraReader(resources, platform) {
 }
 exports.checkCameraReader = checkCameraReader
 
+/**
+ * The graphics card helper (CAPTURE.md Y55), which fuses a scan on an NVIDIA card: here, built from its source as it
+ * is, and with nothing of NVIDIA's in it. NVIDIA's CUDA run-time may not be put under an open-source licence, which the
+ * helper is under (NOTICE.md), so a helper built with it linked in (as they were until 24 December 2026) is refused.
+ */
+function checkCaptureHelper(resources, platform, repo = root) {
+  if (platform !== 'win32' && platform !== 'linux') return
+  const exe = platform === 'win32' ? 's2c-capture.exe' : 's2c-capture'
+  const shipped = path.join(resources, 'capture-helper', exe)
+  const dir = path.join(repo, 'native', 'capture-helper')
+  const built = path.join(dir, 'build', exe)
+  if (!fs.existsSync(shipped)) throw new Error(`The graphics card helper is not in the build (${shipped}): run node scripts/build-capture-helper.mjs first.`)
+  if (fs.existsSync(built) && ['s2c-capture.cpp', 's2c-capture.h', 's2c-capture.ptx'].some((f) => fs.statSync(built).mtimeMs < fs.statSync(path.join(dir, f)).mtimeMs)) {
+    throw new Error('The graphics card helper is older than its source: run node scripts/build-capture-helper.mjs again.')
+  }
+  if (fs.readFileSync(shipped).includes('cudart')) throw new Error("The graphics card helper has NVIDIA's CUDA run-time in it, which may not go with this app: run node scripts/build-capture-helper.mjs again.")
+  if (platform === 'linux') fs.chmodSync(shipped, 0o755)
+}
+exports.checkCaptureHelper = checkCaptureHelper
+
 exports.default = async function afterPack(context) {
   const resources = context.electronPlatformName === 'darwin'
     ? path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`, 'Contents', 'Resources')
     : path.join(context.appOutDir, 'resources')
   checkRevopointHelper(resources, context.electronPlatformName)
   checkCameraReader(resources, context.electronPlatformName)
+  checkCaptureHelper(resources, context.electronPlatformName)
 
   // Banana Scan's source must be the source of what ships.
   const dirty = git('status', '--porcelain', '--untracked-files=no').toString().trim()

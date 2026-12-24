@@ -4110,6 +4110,8 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   // Holes the middle sections did not cross, read off the scan (scanholes.js) and drilled to the depth it shows them.
   const holesSeen = scan.read && !beyond && !signal?.aborted ? holesOffTeeth(await scanHolesOnce(), gearsMade ? gearsMade.made.map((m) => m.gear) : []) : []
   if (holesSeen.length) result.profile.holes = await drillScanHoles({ holes: holesSeen, body: bodyName, T, withinT: pick.withinT, tryCall, log })
+  // The hole patterns that go as deep as an extrude (dimensions.js depthUpdates).
+  let holeDepths = []
   // Circles of the kept sketches that repeat — a bolt circle, a row, a grid — made an exact pattern where the part fits as well (details.js).
   if (!beyond && !signal?.aborted) {
     const withinNow = result.profile.holes?.withinT ?? pick.withinT
@@ -4122,6 +4124,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     if (items.length && !signal?.aborted) {
       const score = async () => compareScore((await tryCall('reverse_body_compare', { tolerance: T, bodies: [bodyName], detail: 'score' }, { quiet: true }))?.json)?.withinT ?? -1
       const pf = await holePatternFeatures({ tryCall, body: bodyName, items, T, withinT: exact.reduce((m, e) => Math.max(m, e.withinT), withinNow), score, log })
+      holeDepths = pf.made.flatMap((m) => m.depth ?? [])
       if (pf.made.length) {
         result.profile.patternFeatures = pf.made.map(({ name, from, words, count, withinT }) => ({ name, from, words, count, withinT }))
         if (pf.parameters.length) result.profile.patternParameters = pf.parameters
@@ -4239,6 +4242,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       const t = tried.find((x) => x.axis === a)
       return t?.slabs ? [levelParameterPlan({ axis: a[0], levels: t.levels, slabs: t.slabs })] : []
     }),
+    depths: holeDepths,
   })
 
   // A slab's pockets whose walls lean (a chamfered recess): read off the

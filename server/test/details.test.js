@@ -532,7 +532,7 @@ test('a pattern built as one hole and a pattern feature: kept with its parameter
     r: 3.3,
     remove: async () => true,
   })
-  const run = async (score) => {
+  const run = async (score, more = {}) => {
     const calls = []
     let id = 0
     const tryCall = async (name, args) => {
@@ -543,7 +543,7 @@ test('a pattern built as one hole and a pattern feature: kept with its parameter
       if (name === 'reverse_feature_update') return { json: { updated: [{ status: 'ok' }] } }
       return { json: {} }
     }
-    const out = await holePatternFeatures({ tryCall, body: 'Body z', items: [item()], T: 0.1, withinT: 99.4, score: async () => score })
+    const out = await holePatternFeatures({ tryCall, body: 'Body z', items: [{ ...item(), ...more }], T: 0.1, withinT: 99.4, score: async () => score })
     return { out, calls, adds: calls.filter(([n]) => n === 'reverse_feature_add').map(([, a]) => a.feature) }
   }
   const { out, calls, adds } = await run(99.4)
@@ -556,6 +556,8 @@ test('a pattern built as one hole and a pattern feature: kept with its parameter
   assert.deepEqual([adds[2].mode, adds[2].count, adds[2].step, adds[2].count2, adds[2].step2], ['linear', 2, 64, 2, 34])
   assert.deepEqual(adds[3], { kind: 'boolean', name: 'Hole pattern cut', op: 'cut', body: 'Body z', tool: 'Hole pattern' })
   assert.ok(!calls.some(([n]) => n === 'history_restore'))
+  // Its holes an extrude's: said which, and that the tool runs against it, for its depth to follow (dimensions.js depthUpdates).
+  assert.deepEqual((await run(99.4, { follows: 'Body z' })).out.made[0].depth, { tool: 'Hole pattern tool', feature: 'Body z', flip: true })
   // Further from the scan: taken back whole, no parameters.
   const worse = await run(98)
   assert.deepEqual(worse.out, { made: [], parameters: [] })

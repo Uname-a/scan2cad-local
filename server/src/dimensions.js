@@ -199,14 +199,34 @@ export function parameterPlan({ extrudes = [], fillets = [] }) {
   return { parameters, updates }
 }
 
+/** How far a hole's tool runs past the ends of the extrude it goes through, mm: flush with them, a skin could be left. */
+const PAST_END = 0.001
+
+/**
+ * The tools of hole patterns made as deep as the extrudes their holes go through (details.js holePatternFeatures:
+ * depths [{ tool, feature, flip }]), by the numbers those extrudes follow (updates, as parameterPlan's and
+ * levelParameterPlan's): a plate made thicker by its parameter kept its holes at the depth they were built, blind.
+ * flip: the tool runs against its extrude. One whose extrude follows no parameter is left as it is.
+ */
+export function depthUpdates(updates, depths = []) {
+  return depths.flatMap(({ tool, feature, flip }) => {
+    const x = updates.find((u) => u.feature === feature)?.set?.exprs ?? {}
+    const [from, to] = x['extent.total'] ? [`-(${x['extent.total']}) / 2`, `(${x['extent.total']}) / 2`] : [x['extent.from'], x['extent.to']]
+    if (!from || !to) return []
+    const [lo, hi] = flip ? [`-(${to})`, `-(${from})`] : [from, to]
+    return [{ feature: tool, set: { exprs: { 'extent.from': `${lo} - ${PAST_END}`, 'extent.to': `${hi} + ${PAST_END}` } } }]
+  })
+}
+
 /**
  * Dimension the kept sketches and give the main sizes parameters, on the
  * part open in the engine. also: more { parameters, updates } plans (a
  * stacked part's levels, profile.js levelParameterPlan), added with the rest.
+ * depths: the hole patterns whose tools go as deep as an extrude (depthUpdates).
  * Returns { sketches: [{ sketch, dimensions } |
  * { sketch, left: why }], parameters: [names] }.
  */
-export async function dimensionPart({ tryCall, log = () => {}, sketches = [], extrudes = [], fillets = [], also = [], maxEdits = 12 }) {
+export async function dimensionPart({ tryCall, log = () => {}, sketches = [], extrudes = [], fillets = [], also = [], depths = [], maxEdits = 12 }) {
   const out = { sketches: [], parameters: [] }
   // A sketch can take a dimension and the body made from it no longer build (its outline come apart at a corner): the
   // features an answer says failed count, but for those that did before.
@@ -259,8 +279,18 @@ export async function dimensionPart({ tryCall, log = () => {}, sketches = [], ex
   if (plan.parameters.length && (await tryCall('reverse_parameter_add', { parameters: plan.parameters }, { quiet: true }))) {
     const u = (await tryCall('reverse_feature_update', { features: plan.updates, detail: 'none' }, { quiet: true }))?.json
     const ok = u && !u.stopped && (u.updated ?? []).every((x) => x.status === 'ok') && !broke(u)
-    if (ok) out.parameters = plan.parameters.map((p) => p.name)
-    else {
+    if (ok) {
+      out.parameters = plan.parameters.map((p) => p.name)
+      // The holes' depths apart from the rest: one that would not build on them costs the part none of its parameters.
+      const deep = depthUpdates(plan.updates, depths)
+      if (deep.length) {
+        const d = (await tryCall('reverse_feature_update', { features: deep, detail: 'none' }, { quiet: true }))?.json
+        if (!d || d.stopped || !(d.updated ?? []).every((x) => x.status === 'ok') || broke(d)) {
+          if (d) await tryCall('history_undo', {}, { quiet: true })
+          log('The hole patterns were left at the depth they were built: they would not build on the part’s thickness')
+        }
+      }
+    } else {
       // A feature that would not build on its parameter: the features as they
       // were, and the parameters taken off again — a parameter that drives
       // nothing is clutter. Two undo steps: the update (when it was made), the parameters.

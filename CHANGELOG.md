@@ -16,6 +16,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   plate 80 mm wide). A dimension the part will not build on is left off on
   its own, and where only the dimensions or only the parameters would spoil
   the fit, the other is kept.
+- **Holes in a pattern stay through when a part is made thicker.** Built without
+  an AI model, a plate's holes kept the depth they were made with, so a
+  greater thickness left them blind. They now go as deep as the plate, or the
+  step of a stacked part, they were cut through. Parts already built keep
+  theirs until they are run again.
 - **No paid AI model runs without your word.** Where nobody pressed a button (a
   scan from the inbox or the file manager, a part still waiting when the app
   was closed, a model changed since), the part waits in the list with the

@@ -712,8 +712,8 @@ export function holePatternPlan({ name, tag, layout }) {
  * One hole's cylinder, patterned and cut from the body: hole { at, dir (unit), from, to (mm along dir from
  * at), r }; layout as patternLayout's, its directions and centre in the part's frame (dir, dir2, center:
  * [x, y, z]). The features are called after name: "<name> hole" (its sketch), "<name> tool", name (the
- * pattern) and "<name> cut". Returns { features, elements } or null where the engine refused a step — the
- * caller takes back what was made.
+ * pattern) and "<name> cut". Returns { features, elements, flip (its tool runs against dir) } or null where the
+ * engine refused a step — the caller takes back what was made.
  */
 // A tool's end rounded away from the part, never into it: rounded to the nearest, a through hole's tool stopped 8 nm
 // short of a 6.040615 mm plate's faces and each hole was sealed in by a skin (AUDIT-2026-11-30 V1).
@@ -763,7 +763,7 @@ export async function buildHolePattern({ tryCall, body, name, hole, layout }) {
   if (!built(await tryCall('reverse_feature_add', { feature: pattern, detail: 'none' }, { quiet: true }))) return null
   if (!built(await tryCall('reverse_feature_add', { feature: { kind: 'boolean', name: features[3], op: 'cut', body, tool: name }, detail: 'none' }, { quiet: true }))) return null
   for (const element of elements) await tryCall('element_set_visible', { element, visible: false }, { quiet: true })
-  return { features, elements }
+  return { features, elements, flip: along < 0 }
 }
 
 /**
@@ -799,7 +799,7 @@ export async function sketchPatternItems({ tryCall, exact }) {
       skipped.push(`${p.words}: left as circles in ${p.sketch} — its sketch is not one profile extruded a set length`)
       continue
     }
-    items.push({ words: p.words, from: p.sketch, pattern: p, frame: sk.frame, span, r: p.r, remove: async () => Boolean(await tryCall('reverse_sketch_edit', { sketch: p.sketch, remove: { pieces: p.ids }, detail: 'none' }, { quiet: true })) })
+    items.push({ words: p.words, from: p.sketch, follows: users[0].name, pattern: p, frame: sk.frame, span, r: p.r, remove: async () => Boolean(await tryCall('reverse_sketch_edit', { sketch: p.sketch, remove: { pieces: p.ids }, detail: 'none' }, { quiet: true })) })
   }
   return { items, skipped }
 }
@@ -852,9 +852,10 @@ export function drilledPatternItems({ tryCall, holes, drilled, margin = 0.6, tol
  * Patterns of holes, each built as one hole and a pattern feature (buildHolePattern) in place of its holes —
  * items as sketchPatternItems and drilledPatternItems give them: { words, from, pattern (pattern2d's answer),
  * frame (the plane the layout is on: origin, basisU, basisV, normal), span ([from, to] mm along the normal),
- * r, remove() }. Each kept where the part fits the scan as well after (score: its % within ±T; withinT: as it
+ * r, remove(), follows (the extrude its holes went through, where they were its sketch's) }. Each kept where the part fits the scan as well after (score: its % within ±T; withinT: as it
  * fits before), taken back to a checkpoint otherwise; its count and spacing given parameters
- * (patternParameters). Returns { made: [{ name, from, words, count, withinT }], parameters: [names] }.
+ * (patternParameters). Returns { made: [{ name, from, words, count, withinT, depth }], parameters: [names] }, depth
+ * { tool, feature, flip } where it follows an extrude: for dimensions.js depthUpdates, once that has its parameters.
  */
 /** How many hollows the visible bodies have sealed inside them (reverse_body_check), 0 where it does not answer. */
 async function hollows(tryCall) {
@@ -882,7 +883,7 @@ export async function holePatternFeatures({ tryCall, body, items, T, withinT, sc
     const sealed = b ? (await hollows(tryCall)) > sealedBefore : false
     if (b && !sealed && after >= withinT - 0.1) {
       withinT = Math.max(withinT, after)
-      made.push({ name, from: it.from, words: it.words, count: it.pattern.count, withinT: after })
+      made.push({ name, from: it.from, words: it.words, count: it.pattern.count, withinT: after, ...(it.follows ? { depth: { tool: b.features[1], feature: it.follows, flip: b.flip } } : {}) })
       const params = await patternParameters({ tryCall, plan: holePatternPlan({ name, tag, layout }), log })
       parameters.push(...params)
       log(`${name}: ${it.words} — one hole and a pattern feature${params.length ? `, its numbers the parameters ${params.join(', ')}` : ''} (${after}% within ±${T} mm)`)

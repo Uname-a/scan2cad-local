@@ -4,7 +4,7 @@
 // back as it was.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { sketchDimensions, parameterPlan, dimensionPart, dimensionGuarded, impliedLengths } from '../src/dimensions.js'
+import { sketchDimensions, parameterPlan, dimensionPart, dimensionGuarded, impliedLengths, depthUpdates } from '../src/dimensions.js'
 import { halveSketch } from '../src/mirror.js'
 import { renderReport } from '../src/report.js'
 
@@ -238,4 +238,40 @@ test('dimensions and parameters that do not both hold the fit are tried apart, t
   assert.deepEqual((await run((w) => w === 'The parameters alone')).out, { sketches: [{ sketch: 'Sketch z', left: 'the part would fit the scan less well' }], parameters: ['len_z'] })
   assert.deepEqual((await run((w) => w === 'The sketch dimensions alone')).out, { sketches: [{ sketch: 'Sketch z', dimensions: 3 }], parameters: [] })
   assert.deepEqual(await run(() => false), { tried: ['The dimensions', 'The parameters alone', 'The sketch dimensions alone'], out: { sketches: [], parameters: [], undone: true } })
+})
+
+test('a hole pattern goes as deep as the extrude it goes through, by the numbers that one follows', () => {
+  const value = (expr, vars) => Function(...Object.keys(vars), `return ${expr}`)(...Object.values(vars))
+  const ends = (u, vars) => ['extent.from', 'extent.to'].map((k) => Number(value(u.set.exprs[k], vars).toFixed(6)))
+  // A plate extruded both ways of its sketch: half its thickness each way, a hair past both faces, whichever way the tool runs.
+  const plain = parameterPlan({ extrudes: [{ feature: 'Body z', axis: 'z', value: 6.04 }] }).updates
+  for (const flip of [false, true]) {
+    const [u] = depthUpdates(plain, [{ tool: 'Hole pattern tool', feature: 'Body z', flip }])
+    assert.equal(u.feature, 'Hole pattern tool')
+    assert.deepEqual(ends(u, { len_z: 8 }), [-4.001, 4.001])
+  }
+  // A stacked part's slab between two levels, its sketch at 9: turned with a tool that runs against it.
+  const slab = [{ feature: 'Body z level 2', set: { exprs: { 'extent.from': 'z_level_2 - 9', 'extent.to': 'z_level_3 - 9' } } }]
+  const at = { z_level_2: 8, z_level_3: 12 }
+  assert.deepEqual(ends(depthUpdates(slab, [{ tool: 'T', feature: 'Body z level 2', flip: false }])[0], at), [-1.001, 3.001])
+  assert.deepEqual(ends(depthUpdates(slab, [{ tool: 'T', feature: 'Body z level 2', flip: true }])[0], at), [-3.001, 1.001])
+  // An extrude that follows no parameter: its holes left as they are.
+  assert.deepEqual(depthUpdates(plain, [{ tool: 'T', feature: 'Body x', flip: false }]), [])
+  assert.deepEqual(depthUpdates(plain), [])
+})
+
+test('hole patterns that would not build on the thickness are left at their depth, the parameters kept', async () => {
+  const run = async (status) => {
+    const { calls, tryCall } = engine({
+      reverse_feature_list: { features: [] },
+      reverse_parameter_add: { parameters: [] },
+      reverse_feature_update: (a) => ({ updated: [{ status: a.features[0].feature === 'Body z' ? 'ok' : status }] }),
+      history_undo: { ok: true },
+    })
+    const out = await dimensionPart({ tryCall, extrudes: [{ feature: 'Body z', axis: 'z', value: 6.04 }], depths: [{ tool: 'Hole pattern tool', feature: 'Body z', flip: false }] })
+    return { out, updates: calls.filter((c) => c.tool === 'reverse_feature_update').map((c) => c.args.features[0].feature), undone: calls.filter((c) => c.tool === 'history_undo').length }
+  }
+  const out = { sketches: [], parameters: ['len_z'] }
+  assert.deepEqual(await run('ok'), { out, updates: ['Body z', 'Hole pattern tool'], undone: 0 })
+  assert.deepEqual(await run('failed'), { out, updates: ['Body z', 'Hole pattern tool'], undone: 1 })
 })

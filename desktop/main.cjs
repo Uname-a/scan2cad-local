@@ -272,6 +272,7 @@ function createStudioWindow(id) {
     others,
   )
   studioWins.set(id, win)
+  if (process.platform !== 'darwin') win.setMenu(Menu.buildFromTemplate(menuTemplate(true)))
   guardLinks(win, new URL(svc.url).origin)
   win.on('closed', () => {
     if (studioWins.get(id) === win) studioWins.delete(id)
@@ -741,9 +742,9 @@ function notifyJobs(jobs) {
 /** Where the program run when a part finishes is kept: beside the app's own settings, out of the service's reach. */
 const onFinishFile = () => path.join(app.getPath('userData'), 'on-finish.json')
 
-async function pickOnFinish() {
+async function pickOnFinish(win) {
   const was = readOnFinish(onFinishFile())
-  const r = await dialog.showOpenDialog(mainWin ?? undefined, {
+  const r = await dialog.showOpenDialog(boxOver(win), {
     title: t('Run a program when a part finishes'),
     message: t('It is run with the part’s folder, its job id, how it came out and its name.'),
     defaultPath: was?.program,
@@ -777,36 +778,53 @@ function runOnFinish(jobs) {
   })
 }
 
-/** A menu item the page carries out (app/commands.js scan2cadDo), with the key that does the same there. */
-function pageItem(label, accelerator, what) {
+/** Whether a window is one of Studio's. */
+const isStudio = (win) => Boolean(win) && [...studioWins.values()].includes(win)
+/** What a box asked for from the menu stands over: the window the menu is in, else the main one. */
+const boxOver = (win) => (win && !win.isDestroyed() ? win : (mainWin ?? undefined))
+
+/**
+ * A menu item a page carries out (scan2cadDo: app/commands.js, studio/main.js), with the key that does the same there.
+ * inStudio: done by the Studio window the menu is in; else the main window is brought up and does it.
+ */
+function pageItem(label, accelerator, what, inStudio = false) {
   return {
     label,
     enabled: !setupMode,
     ...(accelerator ? { accelerator, registerAccelerator: false } : {}),
-    click: () => {
-      showMainWindow()
+    click: (_item, win) => {
+      const studio = inStudio && isStudio(win)
+      if (!studio) showMainWindow()
       // As from a click, so a file may be asked for.
-      mainWin?.webContents.executeJavaScript(`window.scan2cadDo?.(${JSON.stringify(what)})`, true).catch(() => {})
+      ;(studio ? win : mainWin)?.webContents.executeJavaScript(`window.scan2cadDo?.(${JSON.stringify(what)})`, true).catch(() => {})
     },
   }
 }
 
+/** The menus: the app's, and Studio's windows' own, where a window has one (macOS has the one at the top of the screen). */
 function buildMenu() {
+  Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate(false)))
+  for (const win of studioWins.values()) if (!win.isDestroyed()) win.setMenu(Menu.buildFromTemplate(menuTemplate(true)))
+}
+
+/** What the menu holds. studio: in a Studio window, whose search, guide, keys and "Update the part" stand in the place of the main window's. */
+function menuTemplate(studio) {
   const jobsDir = process.env.SCANLOCAL_JOBS_DIR
-  const template = [
+  return [
     {
       label: t('File'),
       submenu: [
         // The keys are the page's (public/keys.js): shown here, not taken here, so each is done once.
-        pageItem(t('Add a scan…'), 'CmdOrCtrl+O', 'open'),
-        pageItem(t('Save the part'), 'CmdOrCtrl+S', 'save'),
-        pageItem(t('Settings…'), 'CmdOrCtrl+,', 'settings'),
+        // In Studio, no key is shown for what only the main window does.
+        pageItem(t('Add a scan…'), studio ? null : 'CmdOrCtrl+O', 'open'),
+        studio ? pageItem(t('Update the part'), null, 'keep', true) : pageItem(t('Save the part'), 'CmdOrCtrl+S', 'save'),
+        pageItem(t('Settings…'), studio ? null : 'CmdOrCtrl+,', 'settings'),
         { type: 'separator' },
         { label: t('Open inbox folder'), click: () => shell.openPath(svc?.inbox.folder || process.env.SCANLOCAL_INBOX_DIR) },
         { label: t('Open jobs folder'), click: () => shell.openPath(jobsDir) },
         { type: 'separator' },
         // A program of the person's own run when a part finishes (finishcmd.cjs): picked here only, never from a page.
-        { label: t('Run a program when a part finishes…'), click: () => pickOnFinish() },
+        { label: t('Run a program when a part finishes…'), click: (_item, win) => pickOnFinish(win) },
         { label: t('Stop running that program'), enabled: Boolean(readOnFinish(onFinishFile())), click: () => (writeOnFinish(onFinishFile(), null), log('No program is run when a part finishes'), buildMenu()) },
         { type: 'separator' },
         { role: 'quit' },
@@ -815,7 +833,7 @@ function buildMenu() {
     {
       label: t('View'),
       submenu: [
-        pageItem(t('Search commands…'), 'CmdOrCtrl+K', 'palette'),
+        pageItem(studio ? t('Search tools') : t('Search commands…'), 'CmdOrCtrl+K', 'palette', true),
         { label: t('Show engine window'), click: () => engineWin?.show() },
         { type: 'separator' },
         ...(devTools ? [{ role: 'reload' }, { role: 'toggleDevTools' }, { type: 'separator' }] : []),
@@ -827,20 +845,21 @@ function buildMenu() {
     {
       label: t('Help'),
       submenu: [
-        pageItem(t('Guide'), 'F1', 'guide'),
-        pageItem(t('Keyboard'), null, 'keys'),
-        pageItem(t('Show me round'), null, 'tour'),
+        pageItem(t('Guide'), 'F1', 'guide', true),
+        pageItem(studio ? t('Keys') : t('Keyboard'), null, 'keys', true),
+        // Round the main window: not offered in Studio.
+        ...(studio ? [] : [pageItem(t('Show me round'), null, 'tour')]),
         { type: 'separator' },
         { label: t('Open log file'), click: () => shell.openPath(logFile()) },
         { label: t('Save diagnostics…'), enabled: !setupMode, click: saveDiagnostics },
         { label: t('Open settings folder'), click: () => shell.openPath(process.env.SCANLOCAL_CONFIG_DIR) },
-        { label: t('Check for updates…'), enabled: !setupMode, click: () => checkForUpdates() },
+        { label: t('Check for updates…'), enabled: !setupMode, click: (_item, win) => checkForUpdates(win) },
         { label: t('Third-party notices'), click: () => shell.openPath(path.join(resources, 'NOTICE.md')) },
         { type: 'separator' },
         {
           label: t('About Scan2CAD Local'),
-          click: () =>
-            dialog.showMessageBox(mainWin, {
+          click: (_item, win) =>
+            dialog.showMessageBox(boxOver(win), {
               type: 'info',
               title: 'Scan2CAD Local',
               message: `Scan2CAD Local ${app.getVersion()}`,
@@ -852,7 +871,6 @@ function buildMenu() {
       ],
     },
   ]
-  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
 
 /**
@@ -1138,7 +1156,7 @@ async function installOnQuit(idle) {
  * said in a message box. Chosen again while one is under way, nothing more is done.
  */
 let checkingByHand = false
-async function checkForUpdates() {
+async function checkForUpdates(win) {
   if (!updater || checkingByHand) return
   checkingByHand = true
   try {
@@ -1151,7 +1169,7 @@ async function checkForUpdates() {
       show: async (m, signal) => {
         const act = m.action === 'restart' ? (activeCount() ? t('Restart when the scans are done') : t('Restart now and update')) : m.action === 'link' ? t('Download it') : null
         const opts = { type: m.type, title: 'Scan2CAD Local', message: m.message, detail: m.detail, buttons: act ? [act, t('Not now')] : [t('OK')], defaultId: 0, cancelId: act ? 1 : 0, noLink: true, ...(signal ? { signal } : {}) }
-        const { response } = mainWin && !mainWin.isDestroyed() ? await dialog.showMessageBox(mainWin, opts) : await dialog.showMessageBox(opts)
+        const { response } = boxOver(win) ? await dialog.showMessageBox(boxOver(win), opts) : await dialog.showMessageBox(opts)
         return act && response === 0 ? m.action : null
       },
     })

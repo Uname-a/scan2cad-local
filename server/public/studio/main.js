@@ -19,7 +19,7 @@ import { deleteFeature, featureOf, initHistory } from './history.js'
 import { initKeyPlace } from './keyplace.js'
 import { commandOfKey, toolKeysFree } from './keys.js'
 import { initObjects, removeElement } from './objects.js'
-import { initPalette } from './palette.js'
+import { initPalette, openPalette } from './palette.js'
 import { initRibbon } from './ribbon.js'
 import { beat, discard, keep, on, open, redo, reset, session, undo } from './session.js'
 import { step } from './shell-act.js'
@@ -234,6 +234,25 @@ function initHead(style) {
     ])
   for (const what of ['state', 'busy', 'ended']) on(what, syncHead)
 }
+
+// ---- the desktop app's menu, in this window (desktop/main.cjs), and F1
+
+/** The guide: at the sketch editor while a sketch is open, else at Studio. */
+const guideHere = () => showGuide(sketching() ? { tool: 'sketch' } : { topic: 'studio' })
+const DO = {
+  // As Ctrl+K, which the sketch editor holds back.
+  palette: () => sketching() || !$('#st-cover').hidden || openPalette(),
+  guide: guideHere,
+  keys: () => $('#st-keys').showModal(),
+  keep: () => $('#st-keep').inert || !$('#st-cover').hidden || $('#st-keep').click(),
+}
+window.scan2cadDo = (what) => (document.querySelector('dialog[open]') ? null : void DO[what]?.())
+// Before the sketch editor's keys, which keep every other one to themselves.
+addEventListener('keydown', (e) => {
+  if (e.key !== 'F1') return
+  e.preventDefault()
+  if (!document.querySelector('dialog[open]')) guideHere()
+}, true)
 
 // ---- the keys
 

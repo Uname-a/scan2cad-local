@@ -153,10 +153,9 @@ const cloudOf = (dir, name) => {
  * The mesh as the part is modelled from it: without the wide sides and holes it made up (onlyscanned.js, K48), where a
  * cleanup changed by hand was meshed closed, say. { file, left }: left what was left out, or null.
  */
-async function forPart(dir, file, { settings, log, signal }) {
+async function forPart(dir, file, { log, signal }) {
   const out = path.join(cleanDir(dir), 'for-part.stl')
-  const across = Number(settings?.get?.()?.pipeline?.fillHolesUnderMm) || 8
-  const left = await apart('onlyScanned', { jobDir: dir, stl: file, out, across }, { log, signal })
+  const left = await apart('onlyScanned', { jobDir: dir, stl: file, out }, { log, signal })
   return { file: left ? out : file, left }
 }
 
@@ -191,7 +190,7 @@ export async function cleanWhole({ job, files }, { engine, settings, log = () =>
     const file = meshOf(dir)
     if (file) {
       log(had.by === 'person' ? 'Cleaned as you changed it: the cleanup taken as it stands' : 'Cleaned whole before: the cleanup taken as it stands')
-      return { whole: true, ...(await forPart(dir, file, { settings, log, signal })), cloud: cloudOf(dir, job.name), summary: had.summary, by: had.by, at: had.at }
+      return { whole: true, ...(await forPart(dir, file, { log, signal })), cloud: cloudOf(dir, job.name), summary: had.summary, by: had.by, at: had.at }
     }
   }
   const mesh = files.every((f) => MESH_EXT.has(ext(f)) && !(ext(f) === 'ply' && plyHeader(f)?.faces === 0))
@@ -237,7 +236,7 @@ export async function cleanWhole({ job, files }, { engine, settings, log = () =>
   const summary = summaryOf(dir, { why })
   const at = new Date().toISOString()
   writeWhole(job.dir, { key, whole: true, by: 'app', at, summary })
-  return { whole: true, ...(await forPart(dir, file, { settings, log, signal })), cloud: cloudOf(dir, job.name), summary, by: 'app', at }
+  return { whole: true, ...(await forPart(dir, file, { log, signal })), cloud: cloudOf(dir, job.name), summary, by: 'app', at }
 }
 
 /** What a cleanup took, in one line of English: the report's preparation line and the log. */

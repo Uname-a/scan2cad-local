@@ -717,8 +717,8 @@ In three groups: what is wrong now, what is missing, what could be better.
   distance from the cloud.
   **Carried into the modelling (24 December).** The part made from a cleanup
   ("Model this part", or a scan cleaned whole before its run) is modelled
-  from the mesh without its made-up patches wider than the holes the run
-  fills by itself (`cloud/onlyscanned.js`): left open, as a point cloud's
+  from the mesh without the sides and wide holes drawn across
+  (`cloud/onlyscanned.js`): left open to the last points, as a point cloud's
   unscanned side is, and the report says how much. The cleanup's own mesh and
   files stay whole. A mesh cut, mirrored, joined or thickened by hand, or kept
   as scanned, goes as it is: what lies off its points is meant. The bench's

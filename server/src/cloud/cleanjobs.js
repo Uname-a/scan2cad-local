@@ -457,8 +457,7 @@ export class CleanJobs {
       const made = this.jobs.create({ name: job.name, description: job.description, fields: job.fields ?? null, tolerance: job.tolerance, units: 'mm', purpose: MODEL_PURPOSES.includes(purpose) ? purpose : 'cad', source: 'cleanup', group: job.group })
       const to = this.jobs.inputPath(made.id, path.basename(from))
       // What the mesh made up is left open in the part's copy (onlyscanned.js, K48): no face is fitted to a guess.
-      const across = Number(settingsOf(this.jobs).pipeline?.fillHolesUnderMm) || 8
-      const left = await this.#work(id, 'onlyScanned', { jobDir: this.#dir(id), stl: from, out: to, across }).catch((err) => {
+      const left = await this.#work(id, 'onlyScanned', { jobDir: this.#dir(id), stl: from, out: to }).catch((err) => {
         this.jobs.log(made.id, `What the cleanup made up could not be told in its mesh: ${err.message}`)
         return null
       })

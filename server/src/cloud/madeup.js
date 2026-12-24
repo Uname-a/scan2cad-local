@@ -7,12 +7,8 @@
 // triangle's size where the mesh is the coarser.
 
 import fs from 'node:fs'
-import path from 'node:path'
 import { stlCorners } from '../verify.js'
 import { Grid } from './grid.js'
-
-/** Each triangle of a cleanup's mesh as written, 1 where made up rather than scanned: a byte each, in the job's clean folder. */
-export const madeUpFile = (dir) => path.join(dir, 'clean', 'mesh-madeup.bin')
 
 /** The colours the mesh's files give it: grey where scanned, amber where made up (the app's colour for inferred). */
 export const SCANNED_RGB = [191, 196, 204]

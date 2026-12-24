@@ -278,6 +278,9 @@ async function readJson(req, limit = 1e6) {
   }
 }
 
+/** A selection's body at most: hundreds of lassos one on another, each with its corners (STUDIO.md W80). */
+const SELECTION_BYTES = 16e6
+
 /**
  * A body's bytes as they came, limit bytes at most (413 past it). Past the limit it is refused at once, and
  * what the sender still has on the way is read and dropped for two seconds at most before the connection is
@@ -1556,17 +1559,17 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
           return res.end(body)
         }
         if (part === 'select' && m === 'POST') {
-          const b = await readJson(req)
+          const b = await readJson(req, SELECTION_BYTES)
           if (b.prepare === true) return send(res, 200, { prepared: await cleaning.prepareSelect(id, b.by) })
           const r = await cleaning.select(id, b.selection, b.first, b.box ?? null, { signal: gone.signal })
           return send(res, 200, { count: r.count, total: r.total, size: r.size ?? null, first: Buffer.from(r.first.buffer, r.first.byteOffset, r.first.length).toString('base64') })
         }
         if (part === 'steps' && !sub && m === 'POST') {
-          const b = await readJson(req)
+          const b = await readJson(req, SELECTION_BYTES)
           return send(res, 200, await cleaning.addStep(id, { op: String(b.op ?? ''), params: b.params, by: b.by === 'ai' ? 'ai' : 'person', before: b.before ?? null }))
         }
         if (part === 'steps' && sub && m === 'PATCH') {
-          const b = await readJson(req)
+          const b = await readJson(req, SELECTION_BYTES)
           if (b.move) return send(res, 200, await cleaning.moveStep(id, sub, b.before ?? null))
           return send(res, 200, await cleaning.changeStep(id, sub, { enabled: b.enabled, params: b.params }))
         }
@@ -1667,11 +1670,11 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
           return send(res, 200, await cleaning.modelIt(id, { purpose: String(b.purpose ?? 'cad') }))
         }
         if (part === 'meshsteps' && !sub && m === 'POST') {
-          const b = await readJson(req)
+          const b = await readJson(req, SELECTION_BYTES)
           return send(res, 200, await cleaning.addStep(id, { op: String(b.op ?? ''), params: b.params, by: b.by === 'ai' ? 'ai' : 'person', before: b.before ?? null, list: 'mesh' }))
         }
         if (part === 'meshsteps' && sub && m === 'PATCH') {
-          const b = await readJson(req)
+          const b = await readJson(req, SELECTION_BYTES)
           if (b.move) return send(res, 200, await cleaning.moveStep(id, sub, b.before ?? null, 'mesh'))
           return send(res, 200, await cleaning.changeStep(id, sub, { enabled: b.enabled, params: b.params }, 'mesh'))
         }
@@ -1704,7 +1707,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
           return fs.createReadStream(file).pipe(res)
         }
         if (part === 'split' && !sub && m === 'POST') {
-          const b = await readJson(req)
+          const b = await readJson(req, SELECTION_BYTES)
           return send(res, 200, await (b.to === 'cleanup' ? cleaning.splitToCleanup(id, b) : cleaning.splitOff(id, b)))
         }
         if (part === 'scans' && sub && /^\d+$/.test(sub) && m === 'DELETE') return send(res, 200, await cleaning.takeOutScan(id, Number(sub)))

@@ -33,6 +33,7 @@ import { MeshTriangles } from '../mesh/meshselect.js'
 import { LastOnly, bytesOf } from './lastonly.js'
 import { countWords } from './countline.js'
 import { resized } from './resized.js'
+import { folded } from './selectrow.js'
 import { initStop } from './stopwork.js'
 import { addPlace } from '../mesh/stroke.js'
 import { meshColours, movedWords, pointColours, readMoved } from './movedlook.js'
@@ -522,8 +523,8 @@ const joined = (op, a, b) => (a.kind === 'many' && (a.op ?? 'or') === op && !a.i
 /** The selection made so far, joined with a new one, drawn on what is shown now: added to it, or taken away from it. */
 function compose(next, how) {
   if (how === 'replace') return next
-  if (how === 'remove') return sel ? joined('and', sel, others(next)) : null
-  return sel ? joined('or', sel, next) : next
+  if (how === 'remove') return sel ? folded(joined('and', sel, others(next))) : null
+  return sel ? folded(joined('or', sel, next)) : next
 }
 
 async function choose(next, how, shown = shownNow()) {
@@ -3430,7 +3431,7 @@ function init() {
   $('#cl-invert').onclick = () => {
     if (!sel) return
     const whole = sel.kind === 'many' && sel.invert && !sel.shown && sel.parts.length === 1
-    sel = whole ? sel.parts[0] : others(sel)
+    sel = whole ? sel.parts[0] : folded(others(sel))
     preview()
   }
   $('#cl-clear').onclick = clearSelection
@@ -3563,7 +3564,7 @@ function init() {
     choose({ kind: 'piece', point: at }, howOf(e))
   }
   // By two spacings of the points, or by a ring of triangles.
-  const resize = (kind) => sel && ((sel = resized(sel, kind, target === 'mesh' ? { rings: 1 } : { by: growBy() })), preview())
+  const resize = (kind) => sel && ((sel = folded(resized(sel, kind, target === 'mesh' ? { rings: 1 } : { by: growBy() }))), preview())
   $('#cl-grow').onclick = () => resize('grow')
   $('#cl-shrink').onclick = () => resize('shrink')
   $('#cl-pane-a').onchange = () => {

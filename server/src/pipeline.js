@@ -43,6 +43,7 @@ import { removeMarkerDots } from './markers.js'
 import { MM_PER, chooseUnits, unitsHint } from './units.js'
 import { caliperReferences, describeScale } from './caliper.js'
 import { appliedCalibration, calibrationStep } from './calibration.js'
+import { trialOf } from './capture/capture.js'
 import { stretchCloud } from './scanfile.js'
 import { bandsFor, referenceOf, placeOnReference, inspectVerdict, scannerCheck } from './inspect.js'
 import { mostlyFreeform, readRegions, regionsNote } from './regions.js'
@@ -426,6 +427,7 @@ async function runJob(job, ctx, run = {}) {
   }
   // What a scan taken through a scanner add-on was made with (CAPTURE.md Y13), for the report.
   if (job.capture) result.capture = job.capture
+  if (trialOf(job.capture)) log("A trial: the scan's points were put together here from the scanner's saved frames, and how accurate that is has not been shown yet; its reports say so")
   const call = async (tool, args, { timeoutMs } = {}) => clock.engine(tool, async () => whole(await engine.call(tool, args, { signal, ...(timeoutMs ? { timeoutMs } : {}) })))
   const tryCall = async (tool, args, { quiet = false, refused = null, timeoutMs } = {}) => {
     try {

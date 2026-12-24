@@ -8,7 +8,14 @@
 
 import { mark } from '../../public/i18n.js'
 import { brandOf } from './addons.js'
-import { DRIFT_C } from './capture.js'
+import { DRIFT_C, trialOf } from './capture.js'
+
+/** The sentence that goes with every verdict and size read off a trial's scan (capture.js trialOf), or null. */
+export function trialWords(c, t) {
+  if (!trialOf(c)) return null
+  const software = c.software || brandOf(c.from)?.software || c.from
+  return t(mark('Trial: the points of this scan were put together here from {software}’s saved frames, and how accurate that is has not yet been shown on an object of known size. Take the verdict and every size as a trial.'), { software })
+}
 
 /** The line for a job's capture (capture.js keptCapture), in the report's language (t from translatorFor), or null. */
 export function captureWords(c, t) {

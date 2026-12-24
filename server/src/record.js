@@ -7,7 +7,8 @@
 // scanner's last check and its error (Y89), and any trim (Y87, not built:
 // null); the cleanup before modelling as it ran; the preparation; how the
 // scan was fitted onto the CAD part; the tolerance; the measuring plan (Y49)
-// at its rev, or null; the figures the report prints; the app's and the
+// at its rev, or null; "trial" where the scan's route is one (REQ-42); the
+// scanner's temperature where it was read (Y88); the figures the report prints; the app's and the
 // engine's versions; who and when; and a fingerprint of the report itself.
 //
 // Opened later, the record says what has changed behind the report
@@ -17,6 +18,7 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { trialOf } from './capture/capture.js'
 
 /** The record's own layout; a reader refuses a newer one rather than guess. */
 export const RECORD_LAYOUT = 1
@@ -69,12 +71,13 @@ export function recordOf({ job = {}, result = {}, files = [], report = null, ver
     name: result.name ?? job.name ?? null,
     made: result.finished ?? null,
     who: who || null,
-    // No licence marks a trial yet (licensing is on hold): null, never a guess.
-    trial: null,
+    // The scan's own route, where its accuracy is not yet shown (REQ-42); null where it is, or is another program's.
+    trial: trialOf(capture),
     files,
     route: ROUTES[job.source] ?? job.source ?? null,
     scanner: capture ? { ...pick(capture, ['from', 'software', 'version', 'kind', 'mode', 'modeCode', 'spacing', 'edge', 'markerMm', 'calibration', 'fused', 'mended']), firmware: null } : null,
-    temperature: null,
+    // The scanner's at the scan and at its calibration, °C (Y88), where it was read.
+    temperature: capture?.temperature ?? null,
     calibration: result.calibration ? pick(result.calibration, ['id', 'name', 'date', 'apply', 'factors', 'uPct', 'rmsMm', 'calipers']) : null,
     check: result.inspect?.check ?? null,
     trim: null,

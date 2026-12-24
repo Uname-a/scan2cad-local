@@ -7,6 +7,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A scan fused here says it is a trial.** Where the app puts a scan together
+  itself from the scanner's saved frames, the window, the report, the
+  inspection PDF and its data files say so beside the verdict, until that has
+  been shown to be accurate on an object of known size. The record beside the
+  reports has it too, and the scanner's temperature at the scan where it was read.
 - **Slots among *All features* of a checked scan.** A slot, or a key of that
   shape, is found on the CAD part and read off the scan as one thing: its width,
   its length over the round ends and how far its middle is off, each with its own

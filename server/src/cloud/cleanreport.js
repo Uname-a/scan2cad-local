@@ -13,7 +13,7 @@ import { translatorFor } from '../locale.js'
 import { nameOf } from './clean.js'
 import { OPS } from './ops.js'
 import { MESH_OPS } from './meshops.js'
-import { captureWords } from '../capture/words.js'
+import { captureWords, trialWords } from '../capture/words.js'
 import { settledText, triedText, unsureText } from '../../public/clean/unsure.js'
 import { findingsOf } from './findings.js'
 import { holesOf } from '../../public/clean/holes.js'
@@ -167,7 +167,7 @@ th { font-weight: 600; color: #5f6b7a; font-size: 9.5pt }
 </style></head><body>
 <h1>${H(t(mark('Cleaned scan: {name}'), { name: r.name }))}</h1>
 <div class="dim">${H(new Date(r.made).toLocaleString(lang === 'en' ? 'en-GB' : lang))}${r.preset ? ` · ${H(t(mark('cleaned with the preset {name}'), { name: r.preset }))}` : ''}</div>
-${r.capture ? `<div class="dim">${H(t(mark('Scanned with {what}'), { what: sz.say(captureWords(r.capture, translatorFor(lang).t)) }))}</div>
+${r.capture ? `<div class="dim">${H(t(mark('Scanned with {what}'), { what: sz.say(captureWords(r.capture, translatorFor(lang).t)) }))}</div>${trialWords(r.capture, translatorFor(lang).t) ? `<p><b>${H(trialWords(r.capture, translatorFor(lang).t))}</b></p>` : ''}
 ` : ''}<h2>${H(t(mark('Scans')))}</h2>
 <table><tr><th>${H(t(mark('Scan')))}</th><th>${H(t(mark('Points')))}</th><th>${H(t(mark('Units')))}</th></tr>${r.scans.map((s) => `<tr><td>${H(s.name)}${s.placed ? ` <span class="dim">(${H(t(mark('placed on the others')))})</span>` : ''}</td><td>${fmt(s.points)}</td><td>${H(s.units)}</td></tr>`).join('')}</table>
 <h2>${H(t(mark('Steps')))}</h2>

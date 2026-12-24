@@ -11,6 +11,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { placesOf } from '../public/places.js'
 import { writeFileAtomic } from './atomic.js'
+import { trialOf } from './capture/capture.js'
 import { cutName } from './cuts.js'
 import { csvOf } from './csv.js'
 import { characteristicsOf } from './measureset.js'
@@ -45,6 +46,8 @@ export function inspectionData(r, { company = null, app = null } = {}) {
     scan: some({ file: r.scanFile, triangles: r.scan?.triangles, sizeMm: r.scan?.size }),
     calibration: r.calibration ? some({ name: r.calibration.name, date: r.calibration.date, uPct: r.calibration.uPct }) : null,
     scannerCheck: i?.check ?? null,
+    // The scan's route, where its accuracy is not shown yet: the verdict and every size are a trial (REQ-42).
+    trial: trialOf(r.capture),
     verdict: some({ result: verdictWord(r), withinPct: iv?.withinT ?? r.review?.withinT, toleranceMm: iv?.T ?? r.tolerance?.T, passPct: iv?.passPct, lowPct: iv?.lowPct, highPct: iv?.highPct, words: iv?.words }),
     // The colour map's, which stays by best fit where the verdict goes by datums.
     bestFit: some({ rmsMm: r.review?.rms, p95Mm: r.review?.p95 }),
@@ -57,7 +60,7 @@ export function inspectionData(r, { company = null, app = null } = {}) {
 /** The data as a CSV: the head, a line a field; then the characteristics, a line each; then the places over tolerance. */
 export function inspectionCsv(d) {
   const { part: p, verdict: v } = d
-  const head = [['project', d.project], ['part', p.name], ['part_number', p.number], ['revision', p.revision], ['serial', p.serial], ['inspector', d.inspector], ['customer', p.customer], ['company', d.company], ['material', p.material], ['process', p.process], ['cad_part', p.cad], ['scan', d.scan.file], ['made', d.made], ['units', 'mm, deg'], ['result', v.result], ['within_pct', v.withinPct], ['tolerance_mm', v.toleranceMm], ['pass_mark_pct', v.passPct], ['set_by', d.setBy?.how], ['scanner_check', d.scannerCheck?.date]]
+  const head = [['project', d.project], ['part', p.name], ['part_number', p.number], ['revision', p.revision], ['serial', p.serial], ['inspector', d.inspector], ['customer', p.customer], ['company', d.company], ['material', p.material], ['process', p.process], ['cad_part', p.cad], ['scan', d.scan.file], ['made', d.made], ['units', 'mm, deg'], ['trial', d.trial], ['result', v.result], ['within_pct', v.withinPct], ['tolerance_mm', v.toleranceMm], ['pass_mark_pct', v.passPct], ['set_by', d.setBy?.how], ['scanner_check', d.scannerCheck?.date]]
   // The three asked for are always there, empty or not; the others where they are known.
   const rows = head.filter(([k, x]) => ['project', 'part', 'inspector'].includes(k) || (x !== null && x !== undefined)).map(([k, x]) => [k, x ?? ''])
   if (d.characteristics.length) {

@@ -13,6 +13,7 @@ import { sectionSvg } from './sections.js'
 import { mark } from '../public/i18n.js'
 import { sizesIn } from '../public/lengths.js'
 import { placesOf, wrongAt } from '../public/places.js'
+import { trialWords } from './capture/words.js'
 import { checkWords } from './scancheck.js'
 import { surenessWords } from './sureness.js'
 import { measuredHtml, measuredNames } from './measureset.js'
@@ -155,8 +156,12 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
   const fields = fieldLines(r.fields, t)
   if (fields.length) H.push(`<dl class="fields">${fields.map((x) => `<div${x.key === 'description' || x.key === 'note' ? ' class="wide"' : ''}><dt>${esc(x.label)}</dt><dd>${esc(x.value)}</dd></div>`).join('')}</dl>`)
 
+  // A scan by a route whose accuracy is not shown yet (REQ-42): said over the verdict, and in its tile.
+  const trial = trialWords(r.capture, t)
+  if (trial) H.push(`<p class="warning"><b>${esc(trial)}</b></p>`)
   // The numbers that say whether the part holds to the scan.
   const verdictNote = [
+    trial ? t('a trial, as said above') : '',
     iv ? t('pass at {pct} % of the scan within ±{T} mm', { pct: num(iv.passPct, 0), T: num(T) }) : '',
     // The scanner's last check and its error (CAPTURE.md Y89).
     iv ? (r.inspect.check ? t('the scanner ±{e} mm by its last check ({date})', { e: num(r.inspect.check.errorMm, 3), date: r.inspect.check.date ?? '—' }) : t('no check of the scanner on record')) : '',

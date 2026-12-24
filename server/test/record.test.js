@@ -9,6 +9,10 @@ import path from 'node:path'
 import { changedSince, filesOf, fingerprint, readRecord, recordName, recordOf, writeRecord } from '../src/record.js'
 import { inspectVerdict, scannerCheck } from '../src/inspect.js'
 import { renderReport } from '../src/report.js'
+import { renderInspection } from '../src/inspection.js'
+import { inspectionCsv, inspectionData } from '../src/inspectiondata.js'
+import { keptCapture, trialOf } from '../src/capture/capture.js'
+import { reportHtml, reportOf } from '../src/cloud/cleanreport.js'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-record-'))
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }))
@@ -74,6 +78,32 @@ test('the same scan and record give the same report, to the figures printed', as
   moved.review.withinT = 99.5
   fs.writeFileSync(b, renderReport(moved))
   assert.notEqual(await fingerprint(a), await fingerprint(b))
+})
+
+test('a scan fused here from the scanner’s frames is a trial, in the record and on every report; one its own program fused is not (REQ-42)', () => {
+  const capture = keptCapture({ from: 'revopoint', software: 'Revo Scan', kind: 'cloud', spacing: 0.1, fused: true, temperature: { scanner: 29.33, calibrated: 27.1 } })
+  const own = { ...capture, fused: false }
+  assert.deepEqual([trialOf(capture), trialOf(own), trialOf(null)], ['own fusion', null, null])
+  const of = (c) => {
+    const result = { ...finished(), capture: c }
+    const data = inspectionData(result)
+    return {
+      record: recordOf({ job: { capture: c }, result }),
+      data,
+      papers: [renderReport(result), renderInspection(result, { outDir: tmp, base: 'bracket' }), reportHtml(reportOf({ scans: [], steps: [] }, { capture: c }))],
+      csv: inspectionCsv(data),
+    }
+  }
+  const [mine, theirs] = [of(capture), of(own)]
+  assert.deepEqual([mine.record.trial, mine.data.trial, theirs.record.trial, theirs.data.trial], ['own fusion', 'own fusion', null, null])
+  assert.match(mine.csv, /\r\ntrial,own fusion\r\n/)
+  assert.doesNotMatch(theirs.csv, /trial/)
+  for (const text of mine.papers) assert.match(text, /Trial: the points of this scan were put together here from Revo Scan’s saved frames/)
+  for (const text of theirs.papers) assert.doesNotMatch(text, /Trial:/)
+  // Beside the verdict itself on paper.
+  assert.match(mine.papers[1], /a trial, as said above/)
+  // The scanner's temperature with it, where it was read (Y88).
+  assert.deepEqual([theirs.record.temperature, recordOf({ job: { capture: keptCapture({ from: 'revopoint' }) } }).temperature], [{ scanner: 29.33, calibrated: 27.1 }, null])
 })
 
 test('opened later, what has changed behind the report is said', () => {

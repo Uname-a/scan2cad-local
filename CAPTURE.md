@@ -1309,9 +1309,19 @@ core.
     modelling and the preset; the preparation; the fit onto the CAD part;
     the tolerance; the figures the report prints; the app's version and the
     engine's pin and page version; who (the company the reports carry) and
-    when; and the report's own fingerprint. Firmware, temperature, trim,
-    plan and trial are there as null until something gives them (Y87, Y49,
-    licensing); nothing is guessed.
+    when; and the report's own fingerprint. Firmware and trim are there as
+    null until something gives them (Y87); nothing is guessed.
+  - **The scanner's temperature and "trial", since 24 December.** The
+    temperature is the capture's own (Y88): at the scan and at its calibration,
+    null where it was not read. "Trial" is REQ-42's: a scan whose points this app
+    put together from the scanner's saved frames (own fusion) is marked in the
+    window, in the log, in the record, over the verdict of the report and the
+    inspection PDF, in the cleanup's report and in the report's JSON and CSV. A
+    scan taken as Revo Scan fused it is not marked: its points are Revo Scan's.
+    The mark goes when a route is put on one list (`capture.js` `PROVEN`),
+    which is for a passed accuracy check (Y86) and is empty. Not marked: the
+    STEP's drawing. The direct route has no scans of parts yet; it gets the
+    same mark with its first.
   - **What has changed behind it:** `GET /api/jobs/<id>/record` reads the
     record again and says what has changed: a file of the job, a newer
     calibration of the same scanner (or the one used gone), another version

@@ -19,7 +19,7 @@ import { mark } from '../public/i18n.js'
 import { sizesIn } from '../public/lengths.js'
 import { placesOf, wrongAt } from '../public/places.js'
 import { fieldLines } from './partfields.js'
-import { captureWords } from './capture/words.js'
+import { captureWords, trialWords } from './capture/words.js'
 import { surenessWords } from './sureness.js'
 import { measuredMarkdown, measuredNames } from './measureset.js'
 import { clock as minutes } from './compare.js'
@@ -67,6 +67,9 @@ export function renderReport(r, { brand = null, lang = 'en', sizes = 'mm' } = {}
   const words = (s) => (r.status === 'not_done' && !r.agent && (r.judgedAt?.target ?? r.review?.target)?.target == null ? t('no target set') : s === 'done' ? t('met') : s === 'target_reached' ? t('target reached, verdict open') : t('not done'))
   const verdict = iv ? (iv.untold ? t('cannot be told') : iv.pass ? t('pass') : t('fail')) : r.status === 'changed' ? t('changed after the build') : words(r.status)
   L.push(`**${t('Verdict: {verdict}', { verdict })}** · ${r.inspect ? t('checked against a CAD part') : t('route: {route}', { route: r.route === 'hand' ? t('by hand, in Studio') : r.route })}${r.agent ? ` (${r.agent.model})` : ''} · ${r.finished ?? ''}`, '')
+  // A scan by a route whose accuracy is not shown yet (REQ-42): said beside the verdict.
+  const trial = trialWords(r.capture, t)
+  if (trial) L.push(`**${trial}**`, '')
   // Checked against a CAD part (inspect.js): the verdict in words, the STEP, and how the scan sat on it.
   if (r.inspect) {
     if (iv) L.push(iv.words, '')

@@ -51,6 +51,21 @@ const temperatureOf = (t) => {
 export const DRIFT_C = 2
 
 /**
+ * The routes a scan's points can come by whose accuracy has been shown on objects of known size (REQ-37 to REQ-41 in
+ * docs/capture-requirements.md), as trialOf names them: none yet. One is put here when its accuracy check (Y86) passed,
+ * and for no other reason.
+ */
+const PROVEN = new Set([])
+/**
+ * Whether a scan is a trial (REQ-42): 'own fusion' where its points were made here from the program's saved frames, or
+ * null: a scan taken as its maker's program made it is as accurate as that program and its scanner are.
+ */
+export function trialOf(capture) {
+  const route = capture?.fused === true ? 'own fusion' : null
+  return route && !PROVEN.has(route) ? route : null
+}
+
+/**
  * What a job keeps of the scan it was taken from (CAPTURE.md Y13), every field checked: { from (the add-on's id),
  * software (its maker's program, as named), version, kind ('cloud' | 'mesh'), spacing (a cloud's point distance, mm),
  * edge (a mesh's edge length, mm), mode (MODES), modeCode (the brand's own number for it), halfDepth (depth kept at

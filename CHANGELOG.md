@@ -138,6 +138,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 - **The desktop app:** a right click in a text field brings undo, cut,
   copy, paste and select all; a click on a notice shows the part it is
   about; Help has Show me round.
+- **Your own AI agent, in Studio.** Claude Code, Claude Desktop or another
+  MCP client can make a change asked for in words on the part as it is open
+  in Studio: "Ask for a change", then "Let your own AI agent do it". You
+  watch each step, Stop takes the part back, and nothing is kept until
+  "Update the part". Tried with a script in the agent's place only.
 - **Quitting the desktop app** no longer waits up to 4 seconds for its own
   page, and asking to quit twice no longer cuts the first quit short. Run
   from the sources, the desktop app keeps `SCANLOCAL_ENGINE_DIR`,

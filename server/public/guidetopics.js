@@ -124,7 +124,7 @@ export const GUIDE = [
       mark('While a part is open in Studio, update it or discard its changes there before you build it again.'),
       mark('In a row of tools, the left and right arrow keys go from one to the next, Home and End to the first and last.'),
       mark('When you sketch from the scan’s cut on a plane fitted to the scan, the scan is cut 0.25 mm to the side the arrow points to. Press Other side if that is the wrong one.'),
-      mark('“Ask for a change” at the top of Studio takes a change in your own words, once an AI model is set up: each thing the model does shows as a step with the fit after it, Stop keeps what is done so far, and nothing is kept until you press “Update the part”.'),
+      mark('“Ask for a change” at the top of Studio takes a change in your own words, for the AI model set up in Settings or for your own AI agent: each thing it does shows as a step with the fit after it, Stop keeps what is done so far, and nothing is kept until you press “Update the part”.'),
       mark('A sketch that is shown can be picked by clicking one of its lines.'),
     ],
   },
@@ -168,6 +168,7 @@ export const GUIDE = [
     title: mark('Your own AI agent'),
     text: [
       mark('Claude Code, Claude Desktop or another MCP client can model parts on your own subscription. Settings → AI model has the command for Claude Code and "Add to Claude Desktop". Tick "Model it with your own AI agent" for a scan, and ask your agent to take it up.'),
+      mark('In Studio, “Ask for a change” has “Let your own AI agent do it”: say yes, then tell your agent “Take up the job waiting in Scan2CAD Local.” You see each step it makes, Stop takes the part back at any moment, and it has 10 minutes to begin.'),
     ],
   },
   {

@@ -135,6 +135,9 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   a drag takes back all the drag did. A tool's box marks the field it still
   needs and names it ("Needed: Radius"). Sketches on a face of the part now
   open in both windows, and a cut seen edge-on is one clean line.
+- **The desktop app:** a right click in a text field brings undo, cut,
+  copy, paste and select all; a click on a notice shows the part it is
+  about; Help has Show me round.
 - **Quitting the desktop app** no longer waits up to 4 seconds for its own
   page, and asking to quit twice no longer cuts the first quit short. Run
   from the sources, the desktop app keeps `SCANLOCAL_ENGINE_DIR`,

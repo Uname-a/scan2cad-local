@@ -38,7 +38,7 @@ export function showRefused(job) {
   if (box.dataset.drawn === key) return
   box.dataset.drawn = key
   box.innerHTML = `<span><b>${esc(t('{file} was not added.', { file: r.file }))}</b> ${esc(saySizes(r.words.replace(/^./, (c) => c.toUpperCase())))} ${esc(rebuildPaid(job))}</span>
-    <span class="ask-acts">${r.along ? `<label class="row">${esc(t('Calipers read, along {axis}, mm', { axis: r.along }))} <input type="number" id="d-unplaced-across" data-mm min="0" step="0.01"></label> <button type="button" class="primary" data-refused="across">${esc(t('Add it so'))}</button>` : ''}<button type="button" data-refused="points">${esc(t('Pick the same places on both…'))}</button><button type="button" class="link" data-refused="leave">${esc(t('Leave it out'))}</button></span>`
+    <span class="ask-acts">${r.along ? `<label class="row">${esc(tu('Calipers read, along {axis}, mm', { axis: r.along }))} <input type="number" id="d-unplaced-across" data-mm min="0" step="0.01"></label> <button type="button" class="primary" data-refused="across">${esc(t('Add it so'))}</button>` : ''}<button type="button" data-refused="points">${esc(t('Pick the same places on both…'))}</button><button type="button" class="link" data-refused="leave">${esc(t('Leave it out'))}</button></span>`
 }
 
 /** Sent as it was, with what places it now. */
@@ -108,7 +108,7 @@ async function open(job, scan) {
   $('#ab-scan-name').textContent = scan.file
   $('#ab-across-wrap').hidden = !scan.along
   $('#ab-across').value = $('#d-unplaced-across')?.value ?? ''
-  $('#ab-across-axis').textContent = scan.along ? t('What calipers read across it along {axis}, mm (optional: that size is then theirs, not the picking’s)', { axis: scan.along }) : ''
+  $('#ab-across-axis').textContent = scan.along ? tu('What calipers read across it along {axis}, mm (optional: that size is then theirs, not the picking’s)', { axis: scan.along }) : ''
   $('#ab-say').textContent = t('Loading…')
   $('#ab-list').textContent = ''
   $('#ab-go').disabled = true

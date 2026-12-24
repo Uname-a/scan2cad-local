@@ -494,12 +494,15 @@ test('Engineer: a feature picked in the list is lit on the part, and a face clic
   })()`)
   assert.deepEqual(refused, { text: 'The change was not made: no.', top: true, typed: '7', busy: false, after: true })
   // Under the view in a small window: a name picked down the list brings the view back, a face clicked leaves it there.
-  await size(1000, 780)
+  // A low window, so the page scrolls well past the view's top whatever fonts the system has; and the view is looked
+  // for in the pane it scrolls in, which begins under the app's bar, not in the whole window.
+  await size(1000, 600)
   await until("!document.body.classList.contains('bench')", 'the stacked page')
   await js("document.querySelector('#pane').scrollTop = 1e6")
-  assert.equal(inView(await where('#d-viewer')), false)
+  const inPane = "(() => { const [r, p] = ['#d-viewer', '#pane'].map((s) => document.querySelector(s).getBoundingClientRect()); return r.top >= p.top - 1 && r.bottom <= p.bottom + 1 })()"
+  assert.equal(await js(inPane), false, 'the view scrolled away')
   await pick('Block')
-  await until("(() => { const r = document.querySelector('#d-viewer').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight + 1 })()", 'the view scrolled back')
+  await until(inPane, 'the view scrolled back')
   const w = await where('#d-viewer')
   await click((w.left + w.right) / 2 + 20, (w.top + w.bottom) / 2 + 20)
   assert.equal(await said(), 'Top cut extrude · 1 face')

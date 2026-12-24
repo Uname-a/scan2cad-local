@@ -78,6 +78,8 @@ export function recordOf({ job = {}, result = {}, files = [], report = null, ver
     scanner: capture ? { ...pick(capture, ['from', 'software', 'version', 'kind', 'mode', 'modeCode', 'spacing', 'edge', 'markerMm', 'calibration', 'fused', 'mended']), firmware: null } : null,
     // The scanner's at the scan and at its calibration, °C (Y88), where it was read.
     temperature: capture?.temperature ?? null,
+    // The part's own as it was measured, and what brought it back to 20 °C (parttemp.js).
+    part: result.twenty ?? null,
     calibration: result.calibration ? pick(result.calibration, ['id', 'name', 'date', 'apply', 'factors', 'uPct', 'rmsMm', 'calipers']) : null,
     check: result.inspect?.check ?? null,
     trim: null,

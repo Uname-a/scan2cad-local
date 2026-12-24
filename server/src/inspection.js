@@ -23,6 +23,7 @@ import { LOOSER_FACTOR } from './looser.js'
 import { fieldLines } from './partfields.js'
 import { writeInspectionData } from './inspectiondata.js'
 import { photoSource } from './photos.js'
+import { twentyWords } from './parttemp.js'
 
 const VERSION = (() => {
   try {
@@ -298,6 +299,7 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
       : t('Scanner calibration “{name}” of {date} applied to the scan: {factors}, uncertainty ±{u} % (95 %).', { name: cal.name, date: cal.date, factors: cal.words, u: num(cal.uPct, 3) })
     H.push(`<li>${esc(said)}</li>`)
   }
+  if (r.twenty) H.push(`<li>${esc(twentyWords(r.twenty, t, (v) => num(v, 3)))}</li>`)
   H.push(`<li>${esc(t('Noise: {median} mm median, {p90} mm at the 90th percentile.', { median: num(r.qa?.noise?.median, 4), p90: num(r.qa?.noise?.p90, 4) }))}</li>`)
   // How sure the scan itself is, where it was fused from a scanner's frames (sureness.js, CAPTURE.md Y20).
   if (r.sureness) H.push(`<li>${esc(`${t('How sure the scan is')}: ${surenessWords(r.sureness, t, (v) => num(v, 4))}`)}</li>`)

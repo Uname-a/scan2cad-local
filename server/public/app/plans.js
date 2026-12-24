@@ -7,6 +7,7 @@
 import { $, api, desktop, detail, esc, level, state } from './core.js'
 import { itemValue } from './measuredwords.js'
 import { drawCharts } from './plancharts.js'
+import { drawStudy } from './planstudy.js'
 import { select } from './detail.js'
 import { num } from '../format.js'
 import { language, t, tn } from '../i18n.js'
@@ -120,6 +121,7 @@ function draw() {
   $('#mp-lot').hidden = !p.runs
   $('#mp-lot').href = `/api/plans/${p.id}/lot.csv`
   drawCharts($('#mp-charts'), p.charts, { open: openPart })
+  drawStudy($('#mp-study'), p.study, { send: beginStudy, csv: `/api/plans/${p.id}/study.csv` })
   $('#mp-list').innerHTML = p.history
     .slice(0, ROWS)
     .map((l, i) => {
@@ -130,6 +132,12 @@ function draw() {
     })
     .join('')
   $('#mp-table').hidden = !p.runs
+}
+
+/** A repeatability study begun or ended (planstudy.js); another puts the last one's figures away. */
+async function beginStudy(on) {
+  if (on && shown.study && !(await ask(t('Begin another study? The figures of the last one are no longer shown; its scans stay in the results.'), { ok: t('Begin another study') }))) return
+  await send('/study', { on })
 }
 
 /** A part shown, where it is still there. */

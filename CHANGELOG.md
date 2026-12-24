@@ -7,6 +7,31 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **How far your measuring can be trusted, on your own part.** A measuring plan
+  can hold a repeatability study (gauge R&R): the same parts scanned several
+  times by several people. For each point and size it shows how much of the
+  tolerance the scatter alone takes, from repeat and from person. Over 30 % is
+  not fit for that dimension, and the reports after it say so (Engineer).
+- **What a scan still lacks, before you put the scanner down.** Each scan
+  Revo Scan makes is read as it lands: a side not seen, a surface that reads
+  noisy, holes not seen to their ends. Give the CAD part's STEP and the faces
+  no scan has seen yet are named and shown.
+- **Where the marker dots go, before you scan.** *Where do the markers go?*
+  takes the part's sizes or its STEP and says how many dots, how far apart, and
+  whether they go on the part, on a mat or on a frame round it, with a picture
+  to work from.
+- **A part measured warm is checked at 20 °C.** Type its temperature and its
+  material: the check against its CAD part brings the scan back to 20 °C, where
+  a drawing has its sizes, and the report says by how much (Engineer).
+- **A mat's or a fixture's markers kept by name.** *Keep its markers…* under a
+  scan, take away a marker that came off and set the origin on the others.
+  Scans made on it later are placed on it by themselves (Engineer).
+- **A fault report to send** when the scanner, tracking or a scan fails: one
+  text file you read first. No scan in it, names and serial number only when
+  ticked, and the app sends nothing.
+- **Fuse a place of a scan finer than the rest.** Under a Revo Scan scan,
+  *Finer in a place*: click it on the scan, and *Fuse again* makes the points
+  dense there and leaves the rest as light as asked (Engineer).
 - **A Revo Scan point cloud is known by its file as a raw capture.** With "Clean
   the scan before modelling" on, it takes the whole cleaning, also where only
   a few specks stand apart from the part. The setting stays off by default.

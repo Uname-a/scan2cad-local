@@ -10,7 +10,7 @@ import { renderJobs } from './parts.js'
 import { onPlans } from './plans.js'
 import { renderQueue } from './queue.js'
 import { onButton, onLive } from './scannerlive.js'
-import { loadScans, onFusing, onScanLanded } from './scanners.js'
+import { loadScans, onFusing, onScanLanded, onScanSeen } from './scanners.js'
 import { renderSteps } from './run.js'
 import { onStudio, syncStudio } from './studio.js'
 import { showEngine } from './updates.js'
@@ -80,6 +80,7 @@ export function connect() {
     else if (msg.type === 'plans') onPlans(msg)
     else if (msg.type === 'engine-update') showEngine(msg.state)
     else if (msg.type === 'scan-landed') onScanLanded(msg)
+    else if (msg.type === 'scan-seen') onScanSeen(msg)
     else if (msg.type === 'scanner-waiting') loadScans()
     else if (msg.type === 'scan-fusing') onFusing(msg)
     else if (msg.type === 'scanner-live') onLive(msg)

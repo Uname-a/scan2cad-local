@@ -14,6 +14,10 @@
 //  2. Finishing (cellsToCloud): a point a cell, its normal from its
 //     neighbours, the angle and scatter. On the processor either way.
 //
+// Finer in marked places (Y21): what falls within a place's reach goes into finer
+// cells of its own, so the cloud is dense there and as asked elsewhere, each
+// point in one of the two and none in both.
+//
 // Memory is a cell's sums, about 130 bytes a cell, and one frame at a time;
 // a distance too fine for the memory there is is refused before it runs out.
 
@@ -241,6 +245,80 @@ export function cellsToCloud(sums, { minWeight = 0 } = {}) {
   return { count: n, positions, normals, frames, angle, scatter }
 }
 
+/** The most places fused finer, and how far one may reach (mm). */
+export const MAX_PLACES = 12
+export const MAX_REACH = 200
+
+/**
+ * Places to fuse finer (Y21) as asked for, checked: { spacing, places: [{ at: [x, y, z], r }] } in the scan's own
+ * coordinates, at a point distance finer than the scan's; null for none. Throws { status: 400 } for what is none.
+ */
+export function finerOf(asked, spacing) {
+  if (asked == null) return null
+  const refuse = (message) => Object.assign(new Error(message), { status: 400 })
+  const places = Array.isArray(asked.places) ? asked.places : []
+  if (!places.length) return null
+  if (places.length > MAX_PLACES) throw refuse(`At most ${MAX_PLACES} places to fuse finer.`)
+  const s = Number(asked.spacing)
+  if (!(s >= MIN_SPACING && s < spacing)) throw refuse(`The places are fused finer than the rest: from ${MIN_SPACING} mm to under ${spacing} mm.`)
+  return {
+    spacing: s,
+    places: places.map((p) => {
+      const at = Array.isArray(p?.at) && p.at.length === 3 ? p.at.map(Number) : []
+      const r = Number(p?.r)
+      if (at.length !== 3 || !at.every(Number.isFinite) || !(r > 0 && r <= MAX_REACH)) throw refuse(`A place to fuse finer is a point on the scan and how far round it, up to ${MAX_REACH} mm.`)
+      return { at, r }
+    }),
+  }
+}
+
+/** A frame's points parted by whether they fall in a place, placed by pose: { near, far }, each { points, weights } or null where none is. */
+export function partFrame(points, weights, pose, places) {
+  const n = points.length / 3
+  const inside = new Uint8Array(n)
+  let k = 0
+  const [r0, r1, r2, tx, r4, r5, r6, ty, r8, r9, r10, tz] = pose
+  for (let i = 0; i < n; i++) {
+    const [px, py, pz] = [points[3 * i], points[3 * i + 1], points[3 * i + 2]]
+    const x = r0 * px + r1 * py + r2 * pz + tx
+    const y = r4 * px + r5 * py + r6 * pz + ty
+    const z = r8 * px + r9 * py + r10 * pz + tz
+    for (const { at, r } of places) {
+      if ((x - at[0]) ** 2 + (y - at[1]) ** 2 + (z - at[2]) ** 2 > r * r) continue
+      inside[i] = 1
+      k++
+      break
+    }
+  }
+  const all = { points, weights }
+  if (!k) return { near: null, far: all }
+  if (k === n) return { near: all, far: null }
+  const some = (want, count) => {
+    const p = new Float32Array(3 * count)
+    const w = weights ? new Float32Array(count) : null
+    for (let i = 0, j = 0; i < n; i++) {
+      if (inside[i] !== want) continue
+      p.set(points.subarray(3 * i, 3 * i + 3), 3 * j)
+      if (w) w[j] = weights[i]
+      j++
+    }
+    return { points: p, weights: w }
+  }
+  return { near: some(1, k), far: some(0, n - k) }
+}
+
+/** Two clouds as cellsToCloud gives them, as one. */
+function joined(a, b) {
+  const out = { count: a.count + b.count }
+  for (const [key, v] of Object.entries(a)) {
+    if (key === 'count') continue
+    out[key] = new v.constructor(v.length + b[key].length)
+    out[key].set(v)
+    out[key].set(b[key], v.length)
+  }
+  return out
+}
+
 /** How many cells the memory free here allows, keeping half of it for everything else. */
 export function cellsAllowed(free = os.freemem()) {
   return Math.max(1 << 16, Math.floor((free * 0.5) / BYTES_PER_CELL))
@@ -253,11 +331,13 @@ export function cellsAllowed(free = os.freemem()) {
  * frames), minWeight (cells with less are left out), maxCells, onProgress({ done, total, cells }), signal (an
  * AbortSignal), makeCells (the binning: the processor's by default), and the mending's steps (mend.js, CAPTURE.md
  * Y71): skip (a Set of frame ids left out) and poses (a Map of frame id → the pose it is placed by instead).
+ * fine: { spacing, places } (finerOf) fuses those places finer; their cells are the processor's, being few.
  * settle: false fuses half-size depth frames at their stored places, not placed on each other first (settle.js).
- * Returns { cloud, info: { spacing, kind, frames, points, cells, ms, binMs (reading and binning), warnings } }.
+ * Returns { cloud, info: { spacing, kind, frames, points, cells, ms, binMs (reading and binning), warnings, fine:
+ * the points in the finer places, where any } }.
  */
 export async function fuseFrames(projectDir, opts = {}) {
-  const { open, spacing, every = 1, from = 0, workDir, minWeight = 0, onProgress, signal, checkDisk, skip = null, poses = null, settle = true } = opts
+  const { open, spacing, every = 1, from = 0, workDir, minWeight = 0, onProgress, signal, checkDisk, skip = null, poses = null, settle = true, fine = null } = opts
   if (typeof open !== 'function') throw new Error("fuseFrames needs the brand's frame reader (open).")
   if (!(spacing >= MIN_SPACING && spacing <= MAX_SPACING)) throw fail(`A point distance of ${spacing} mm: fusion takes ${MIN_SPACING} to ${MAX_SPACING} mm.`)
   const t0 = Date.now()
@@ -265,8 +345,10 @@ export async function fuseFrames(projectDir, opts = {}) {
   try {
     const { kind, ids, camera } = r.info
     if (!kind) throw fail('These saved frames hold neither laser points nor depth: there is nothing to fuse.')
-    const maxCells = opts.maxCells ?? cellsAllowed()
+    // With places fused finer, two sets of cells share the memory.
+    const maxCells = Math.floor((opts.maxCells ?? cellsAllowed()) / (fine ? 2 : 1))
     const cells = opts.makeCells ? await opts.makeCells(spacing, { maxCells }) : new Cells(spacing, { maxCells })
+    const finer = fine ? new Cells(fine.spacing, { maxCells }) : null
     const warnings = []
     const step = Math.max(1, every | 0)
     // Depth kept at half size: its frames placed on each other first (settle.js; loaded here, as it bins with this file).
@@ -286,12 +368,15 @@ export async function fuseFrames(projectDir, opts = {}) {
         }
         const n = skip?.has(f.id) ? 0 : f.points.length / 3
         if (n) {
-          await cells.add(f.points, f.weights ?? null, settled?.poses.get(f.id) ?? poses?.get(f.id) ?? f.pose, used)
+          const pose = settled?.poses.get(f.id) ?? poses?.get(f.id) ?? f.pose
+          const { near, far } = finer ? partFrame(f.points, f.weights ?? null, pose, fine.places) : { near: null, far: { points: f.points, weights: f.weights ?? null } }
+          if (near) finer.add(near.points, near.weights, pose, used)
+          if (far) await cells.add(far.points, far.weights, pose, used)
           used++
           points += n
         }
         done++
-        onProgress?.({ done, total, cells: cells.count })
+        onProgress?.({ done, total, cells: cells.count + (finer?.count ?? 0) })
         // On the processor nothing here waits: let the service answer and send the progress now and then.
         if (done % YIELD_EVERY === 0) await breathe()
       }
@@ -301,8 +386,15 @@ export async function fuseFrames(projectDir, opts = {}) {
       await cells.close?.() // the card's helper stopped, whatever happened
     }
     const binMs = Date.now() - t0
-    const cloud = cellsToCloud(sums, { minWeight })
-    return { cloud, info: { spacing, kind, frames: used, points, cells: sums.count, ms: Date.now() - t0, binMs, warnings } }
+    let cloud = cellsToCloud(sums, { minWeight })
+    let inFine = 0
+    if (finer) {
+      const near = cellsToCloud(finer.sums(), { minWeight })
+      inFine = near.count
+      if (inFine) cloud = joined(cloud, near)
+      else warnings.push('No frame saw anything in the places marked to be fused finer.')
+    }
+    return { cloud, info: { spacing, kind, frames: used, points, cells: sums.count + (finer?.count ?? 0), ms: Date.now() - t0, binMs, warnings, ...(finer ? { fine: inFine } : {}) } }
   } finally {
     r.close()
   }

@@ -34,8 +34,11 @@ import { inches, len, saySizes, tu, unitWord } from '../lengths.js'
 import { fail, notify } from '../ui.js'
 import { paidModels } from '../whichmodel.js'
 import { select } from './detail.js'
+import { fineFor, fineWrong, placeWords, placesOf } from './finer.js'
 import { refresh } from './header.js'
 import { renderLive } from './scannerlive.js'
+import { keepFrame, renderFrames } from './markerframes.js'
+import { askSeen, cadLine, keepSeen, seenBox, seenLine, setCad, showSeen } from './scanseen.js'
 import { handNow, purposeNow } from './upload.js'
 
 const FEW = 3
@@ -136,14 +139,13 @@ function strangeLine(a) {
 /** "Scan with …" for each add-on on whose program is here, or the waiting for its scan; the scanner's temperature. */
 function renderGo(on) {
   $('#scanners-go').innerHTML = on
-    .filter((a) => a.program?.found || a.waiting || a.device?.connected || a.device?.denied)
-    .map(
+        .map(
       (a) =>
         (a.waiting
           ? `<p class="scan-wait" role="status"><span>${esc(waitWords(a))}</span> <button type="button" class="link small" data-stop="${esc(a.id)}">${esc(t('Stop waiting'))}</button></p>`
           : a.program?.found
             ? `<button type="button" class="small" data-go="${esc(a.id)}">${esc(t('Scan with {software}', { software: a.software }))}</button>`
-            : '') + deviceLine(a),
+            : '') + deviceLine(a) + (a.watching ? cadLine(a) : ''),
     )
     .join('') + on.map(strangeLine).join('')
   // The scanner's camera, live (Y108), where the add-on reads it.
@@ -163,6 +165,7 @@ setInterval(async () => {
   if (!$('#scanners').hidden) renderGo(on)
 }, 60000)
 
+let framesDrawn = false
 export function renderScans() {
   const box = $('#scanners')
   const on = addons.filter((a) => a.enabled && a.watching)
@@ -200,15 +203,23 @@ export function renderScans() {
           ${s.fusable && s.kind === 'cloud' ? `<label class="scan-fuse" title="${esc(t("Made again here from the frames {software} saved, at the point distance given: each point keeps how many frames saw it and how far they disagreed", { software: s.software }))}"><input type="checkbox" data-fuse="${i}"${fusing.get(keyOf(s))?.on ? ' checked' : ''}> ${esc(t('Fuse again at'))} <input type="number" data-mm data-fuse-mm="${i}" min="0.05" max="10" step="0.01" value="${esc(String(fusing.get(keyOf(s))?.mm || (s.spacing ?? 0.1)))}" aria-label="${esc(t('Point distance, mm'))}"> ${unitWord()}</label>` : ''}
           ${s.fusable && s.kind === 'cloud' ? `<button type="button" class="link small" data-check="${i}" title="${esc(t('Each frame {software} saved checked against what the others saw, before the scan is fused again: frames placed wrongly or of nothing are proposed to be placed again or left out', { software: s.software }))}">${esc(t('Check its frames'))}</button>` : ''}
           ${s.fusable && s.kind === 'cloud' ? `<button type="button" class="link small" data-hand="${i}" title="${esc(t('The frames along the scanner’s path, picked in 3D or by their numbers, left out of the next fusion or put back, on top of what the check proposes'))}">${esc(t('Leave out frames by hand'))}</button>` : ''}
+          ${s.fusable && s.kind === 'cloud' ? `<button type="button" class="link small eng" data-hand="${i}" data-finer="1" title="${esc(t('A place clicked on the scan, fused again finer than the rest: small features there keep their shape, and the scan stays light'))}">${esc(t('Finer in a place'))}</button>` : ''}
           ${s.fusable && s.kind === 'cloud' ? `<button type="button" class="link small" data-layout="${i}" title="${esc(t('The markers {software} saw checked with what its frames saw of them: groups laid out alike, dots in a row, dots too close, stretches with too few, and each marker by how well it was read', { software: s.software }))}">${esc(t('Check its markers'))}</button>` : ''}
+          ${s.project.markers ? `<button type="button" class="link small eng" data-keep="${i}" title="${esc(t('A mat’s or a fixture’s markers kept by name: scans made on it later are placed on it by themselves'))}">${esc(t('Keep its markers…'))}</button>` : ''}
+          <button type="button" class="link small" data-seen="${i}" title="${esc(t('The scan read for what it still lacks: a side not seen, a face that reads noisy, holes not seen to their ends'))}">${esc(t('What is still missing?'))}</button>
           <label class="scan-pick" title="${esc(t('Tick two or more scans of one part, scanned in pieces, to clean or model them as one'))}"><input type="checkbox" data-pick="${i}"${picked.has(keyOf(s)) ? ' checked' : ''}> ${esc(t('A piece'))}</label>
         </span>
+        ${seenBox(s, i)}
         ${s.fusable && s.kind === 'cloud' ? mendBox(s, i) : ''}
         ${s.fusable && s.kind === 'cloud' ? layoutBox(s, i) : ''}
       </li>`
     })
     .join('')
   renderPieces()
+  if (!framesDrawn) {
+    framesDrawn = true
+    renderFrames()
+  }
   const more = $('#scanners-more')
   more.hidden = scans.length <= FEW
   more.textContent = all ? t('Show fewer') : t('Show all ({n})', { n: Math.min(scans.length, MANY) })
@@ -227,7 +238,9 @@ function handLine(s) {
 /** A project's check under its row (Y71): what it found, and each step proposed, ticked unless unticked; the frames picked by hand (Y119). */
 function mendBox(s, i) {
   const c = checked.get(projectKey(s))
-  if (!c) return s.byHand ? `<div class="scan-mend">${handLine(s)}</div>` : ''
+  const fine = placesOf(projectKey(s), s.spacing)
+  const finer = fine.places.length ? `<ul class="scan-steps">${fine.places.map((p, k) => `<li><label><input type="checkbox" data-place="${k}" data-i="${i}"${p.off ? '' : ' checked'}> ${esc(placeWords(fine, p))}</label></li>`).join('')}</ul>` : ''
+  if (!c) return s.byHand || finer ? `<div class="scan-mend">${handLine(s)}${finer}</div>` : ''
   const r = c.result
   const head = r.steps.length
     ? tu('{n} frames checked; the good ones agree to {mm} mm. Fused again, the steps ticked mend the scan:', { n: number(r.frames), mm: inches() ? len(r.spreadMm) : number(r.spreadMm) })
@@ -237,7 +250,7 @@ function mendBox(s, i) {
   const steps = r.steps
     .map((x) => `<li><label><input type="checkbox" data-step="${esc(x.id)}" data-i="${i}"${c.off.has(x.id) ? '' : ' checked'}> ${esc(saySizes(x.say ? t(x.say.key, x.say.vars) : x.why))}</label></li>`)
     .join('')
-  return `<div class="scan-mend"><p class="small">${esc(head)}</p>${byMarkers}${steps ? `<ul class="scan-steps">${steps}</ul>` : ''}${handLine(s)}</div>`
+  return `<div class="scan-mend"><p class="small">${esc(head)}</p>${byMarkers}${steps ? `<ul class="scan-steps">${steps}</ul>` : ''}${handLine(s)}${finer}</div>`
 }
 
 /** A project's marker layout check under its row (Y66): how its markers were read, and what to change, each where it is. */
@@ -280,7 +293,8 @@ function fuseOf(i) {
   const s = scans.slice(0, all ? MANY : FEW)[Number(i)]
   const c = s && checked.get(projectKey(s))
   const mend = c ? c.result.steps.filter((x) => !c.off.has(x.id)).map((x) => x.id) : null
-  return { spacing: Number($('#scanners-list').querySelector(`input[data-fuse-mm="${i}"]`)?.value), ...(mend?.length ? { mend } : {}) }
+  const fine = s && fineFor(projectKey(s))
+  return { spacing: Number($('#scanners-list').querySelector(`input[data-fuse-mm="${i}"]`)?.value), ...(mend?.length ? { mend } : {}), ...(fine ? { fine } : {}) }
 }
 
 /** The project's frames checked at the service and kept here: { result, off }. Asked again of a project unchanged, the same. */
@@ -336,6 +350,11 @@ async function pickByHand(b) {
         if (hand.left) fuseOn(i)
         renderScans()
       },
+      onFine: () => {
+        if (fineFor(projectKey(s))) fuseOn(i)
+        renderScans()
+      },
+      marking: b.dataset.finer === '1',
     })
   } catch (err) {
     fail(err)
@@ -357,6 +376,38 @@ async function checkLayout(b) {
   } finally {
     b.disabled = false
   }
+}
+
+/** "What is still missing?" (Y42): the scan read for it, and the answer shown under the row. */
+async function readSeen(b) {
+  const s = scans.slice(0, all ? MANY : FEW)[Number(b.dataset.seen)]
+  if (!s) return
+  b.disabled = true
+  b.textContent = t('Reading the scan…')
+  try {
+    await askSeen(s)
+  } catch (err) {
+    fail(err)
+  }
+  renderScans()
+}
+
+/** A scan that landed, read for what it still lacks (the service's { type: 'scan-seen' }): under its row, and said. */
+export function onScanSeen({ scan, seen }) {
+  keepSeen(scan.addon, seen)
+  renderScans()
+  const line = seenLine(seen)
+  if (line) notify(`${scan.project.name}: ${line}`)
+}
+
+/** The CAD part the add-on's next scans are laid on (Y78), given or taken away. */
+async function giveCad(addon, file) {
+  try {
+    await setCad(addon, file)
+  } catch (err) {
+    fail(err)
+  }
+  await loadScans()
 }
 
 /** "Show on the part" (Y66): the project's layout check drawn on its scan in 3D (markerview.js). */
@@ -384,17 +435,24 @@ async function take(s, purpose, { start = true } = {}) {
 let inspecting = null
 /** The add-on whose whole press waits for its STEP to be picked (Y41). */
 let stepFor = null
+/** The add-on a CAD part is being picked for, its scans to be laid on it (Y78). */
+let cadFor = null
 $('#scanners-step').onchange = async () => {
   const file = $('#scanners-step').files?.[0]
   $('#scanners-step').value = ''
   const s = inspecting
   const addon = stepFor
+  const cad = cadFor
   inspecting = null
   stepFor = null
-  if (!file || (!s && !addon)) return
+  cadFor = null
+  if (!file || (!s && !addon && !cad)) return
   if (!/\.(step|stp)$/i.test(file.name)) return notify(t('That is not a STEP file.'), { bad: true })
+  if (cad) return giveCad(cad, file)
   if (addon) {
     heldStep = { addon, file }
+    // The faces the scan does not see are told as it lands (Y78).
+    giveCad(addon, file)
     const go = $('#scanners-go').querySelector(`button[data-go="${CSS.escape(addon)}"]`)
     return go && goScan(go, 'inspect', true)
   }
@@ -418,6 +476,13 @@ async function inspectWith(s, file) {
 }
 
 $('#scanners-list').onchange = (e) => {
+  const place = e.target.closest('input[data-place]')
+  if (place) {
+    const s = scans.slice(0, all ? MANY : FEW)[Number(place.dataset.i)]
+    const p = s && placesOf(projectKey(s), s.spacing).places[Number(place.dataset.place)]
+    if (p) p.off = !place.checked
+    return
+  }
   const step = e.target.closest('input[data-step]')
   if (step) {
     const s = scans.slice(0, all ? MANY : FEW)[Number(step.dataset.i)]
@@ -474,6 +539,12 @@ $('#scanners-list').onclick = async (e) => {
   if (check) return checkFrames(check)
   const byHand = e.target.closest('button[data-hand]')
   if (byHand) return pickByHand(byHand)
+  const lacks = e.target.closest('button[data-seen]')
+  if (lacks) return readSeen(lacks)
+  const keep = e.target.closest('button[data-keep]')
+  if (keep) return keepFrame(scans.slice(0, all ? MANY : FEW)[Number(keep.dataset.keep)]).catch(fail)
+  const drawn = e.target.closest('button[data-seen-show]')
+  if (drawn) return showSeen(scans.slice(0, all ? MANY : FEW)[Number(drawn.dataset.seenShow)]).catch(fail)
   const shown = e.target.closest('button[data-layout-show]')
   if (shown) return showOnPart(shown)
   const laid = e.target.closest('button[data-layout]')
@@ -486,8 +557,11 @@ $('#scanners-list').onclick = async (e) => {
   const raw = b.dataset.scan === 'raw'
   const fuse = raw ? null : fuseOf(b.dataset.i)
   if (fuse && !(fuse.spacing >= 0.05 && fuse.spacing <= 10)) return notify(tu('A point distance from 0.05 to 10 mm, to fuse the scan again.'), { bad: true })
+  const wrong = fuse && fineWrong(fuse.fine, fuse.spacing)
+  if (wrong) return notify(wrong, { bad: true })
   if (b.dataset.scan === 'inspect') {
     inspecting = { ...s, fuse }
+    stepFor = cadFor = null
     return $('#scanners-step').click()
   }
   // Modelling: the CAD purpose chosen under "What is it for?" (checking against a part is "Inspect it").
@@ -513,6 +587,14 @@ const purposeForScan = () => (purposeNow() === 'clean' ? 'clean' : $('#next-purp
 $('#scanners-go').onclick = async (e) => {
   const go = e.target.closest('button[data-go]')
   const stop = e.target.closest('button[data-stop]')
+  const cad = e.target.closest('button[data-cad]')
+  if (cad) {
+    cadFor = cad.dataset.cad
+    inspecting = stepFor = null
+    return $('#scanners-step').click()
+  }
+  const off = e.target.closest('button[data-cad-off]')
+  if (off) return giveCad(off.dataset.cadOff, null)
   if (stop) {
     if (heldStep?.addon === stop.dataset.stop) heldStep = null
     await api(`/api/scanners/${encodeURIComponent(stop.dataset.stop)}/scan/stop`, { method: 'POST' }).catch(fail)
@@ -526,6 +608,7 @@ $('#scanners-go').onclick = async (e) => {
   const whole = level() === 'simple'
   if (whole && purpose === 'inspect') {
     stepFor = go.dataset.go
+    inspecting = cadFor = null
     return $('#scanners-step').click()
   }
   await goScan(go, purpose, whole)

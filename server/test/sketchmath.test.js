@@ -4,7 +4,7 @@
 // what is picked, and a corner's round that leaves the outline its size.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { constructionStep, anchorsOf, arcThrough, boundsOf, curvePoints, cutRuns, cutShare, densified, dimensionStep, dist, distanceTo, drawnOn, fitCircle, fitLine, fitToCut, joined, labelAt, lastAnswer, measured, movedPiece, nearestAnchor, nearestPiece, pathOf, pieceReadings, readCut, relationPieces, relationsFor, roundStep } from '../public/sketchmath.js'
+import { constructionStep, anchorsOf, arcThrough, boundsOf, curvePoints, cutRuns, cutShare, densified, dimensionStep, dist, distanceTo, drawnOn, fitCircle, fitLine, fitToCut, joined, labelAt, lastAnswer, materialSide, measured, movedPiece, nearestAnchor, nearestPiece, pathOf, pieceReadings, readCut, relationPieces, relationsFor, roundStep } from '../public/sketchmath.js'
 
 const near = (a, b, tol = 1e-6) => assert.ok(Math.abs(a - b) <= tol, `${a} is not ${b} within ${tol}`)
 const LINE = { id: 1, kind: 'line', a: [0, 0], b: [10, 0] }
@@ -159,6 +159,15 @@ test('a piece drawn on a point, or on a centre, is joined to it by name; ends on
   // Steps given ids already, and steps whose ids are not known yet.
   assert.equal(drawnOn(line, from, sheet, [{ add: { entities: [{ id: 20 }] } }]).entities[0].id, 21)
   assert.ok(drawnOn(line, from, sheet, [], true).entities[0].id > 1000)
+})
+
+test('the side of a fitted plane the material is on: what the scan says there, else where more of it lies', () => {
+  const up = [0, 0, 1]
+  assert.equal(materialSide(up, [0.1, 0, 0.99], -1, 9), -1)
+  // The floor of a deep pocket, its plane looking into the material: the scan's own normal decides, not the bulk.
+  assert.equal(materialSide(up, [0, 0, -1], -9, 1), 1)
+  assert.equal(materialSide(up, null, -1, 9), 1)
+  assert.equal(materialSide(up, [1, 0, 0.1], -9, 1), -1)
 })
 
 test('the last step passed over by an older one is asked for again; one no longer wanted is let go', async () => {

@@ -695,6 +695,17 @@ function along(pieces) {
   })
 }
 
+/**
+ * On which side of a plane fitted to the scan the material lies: 1 along the plane's normal, -1 against it. seen: the
+ * scan's outward normal at the plane's middle, or null; where it says nothing (a hole there, an edge), the side with
+ * more of the scan. least, most: how far the scan reaches against and along the normal, mm.
+ */
+export function materialSide(normal, seen, least, most) {
+  const out = seen ? normal.reduce((s, x, i) => s + x * seen[i], 0) : 0
+  if (Math.abs(out) >= 0.5) return out > 0 ? -1 : 1
+  return most > -least ? 1 : -1
+}
+
 /** How much of a sketch a cut follows, 0 to 1: the places along it with the cut within 0.5 mm. A cut grazing a rough face is long, and follows nothing. */
 export function followed(pieces, chains) {
   const places = along(pieces)

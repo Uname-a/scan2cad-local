@@ -12,7 +12,7 @@
 
 import { t, tn } from '../i18n.js'
 import { num } from '../format.js'
-import { scanCut } from '../sketchmath.js'
+import { materialSide, scanCut } from '../sketchmath.js'
 import { pickResolver } from './formmodel.js'
 import { call, session } from './session.js'
 import { make } from './shell-ui.js'
@@ -27,7 +27,7 @@ async function read(tool, args) {
 }
 /** Ends of the cut's lines nearer than this are joined before the fit, mm: a scan has holes. */
 const CLOSE_GAPS = 0.5
-/** On a face of the part itself the scan is read this far inside it, mm: the cut there would run along the face's scatter. */
+/** On a face of the part itself, and on a plane fitted to the scan, the scan is read this far inside it, mm: the cut there would run along the face's scatter. */
 const INSIDE = 0.25
 const SETTLE_MS = 40
 const r3 = (v) => Math.round(v * 1000) / 1000 + 0
@@ -60,8 +60,8 @@ function pointsOf(p) {
  * ended) }. Returns { ready(): whether there is a fit to make a sketch of, enter(), make(): the tool's answer, dispose() }.
  */
 export function cutForm(el, host) {
-  /** at: mm along the plane's normal; on a coordinate plane the coordinate. frame: the plane's, at none. */
-  const now = { plane: { kind: 'world', axis: 'z' }, frame: null, at: null, chains: [], fitted: null, gone: false, face: null }
+  /** at: mm along the plane's normal; on a coordinate plane the coordinate. frame: the plane's, at none. side: which way of its normal the material is, 1 or -1; null on a plane that lies on no surface. */
+  const now = { plane: { kind: 'world', axis: 'z' }, frame: null, at: null, chains: [], fitted: null, gone: false, face: null, side: null }
   const elements = (session.state?.elements ?? []).filter((x) => x.kind === 'plane' && x.fit)
   const where = make(
     'select',
@@ -77,6 +77,9 @@ export function cutForm(el, host) {
   const T = make('input', { type: 'number', id: 'cut-T', step: '0.01', min: '0', value: String(session.T ?? 0.1) })
   const fit = make('button', { class: 'small', text: t('Fit lines and arcs') })
   const said = make('p', { class: 'cut-said', role: 'status' })
+  // On a fitted plane itself: which side the scan is read on, and the other.
+  const other = make('button', { class: 'small', text: t('Other side') })
+  const inside = make('div', { class: 'cut-line', hidden: true }, make('span', { class: 'dim', text: t('The scan is cut {n} mm off the plane, on the side the arrow points to: the plane itself lies in its surface.', { n: INSIDE }) }), other)
   el.append(
     make(
       'div',
@@ -85,6 +88,7 @@ export function cutForm(el, host) {
       make('div', { class: 'cut-line' }, make('label', { for: 'cut-where', text: t('Plane') }), where, face),
       make('div', { class: 'cut-line' }, make('label', { for: 'cut-at', text: t('Distance') }), at, make('span', { class: 'dim', text: 'mm' })),
       range,
+      inside,
       make('h3', { text: t('What to make from it') }),
       make('div', { class: 'cut-line' }, make('label', { for: 'cut-T', text: t('Tolerance') }), T, make('span', { class: 'dim', text: 'mm' }), fit),
       said,
@@ -93,7 +97,16 @@ export function cutForm(el, host) {
 
   const onFace = () => now.plane.kind === 'bodyFace'
   /** Where the scan is read for a sketch at that distance. */
-  const reads = () => (onFace() && now.at === 0 ? -INSIDE : now.at)
+  const reads = () => (now.side && now.at === 0 ? now.side * INSIDE : now.at)
+  const element = (plane) => elements.find((e) => plane.kind === 'plane' && e.id === plane.id)
+  /** The side the material is on: a face of the part looks out of it; a fitted plane may look either way, so the scan is asked. */
+  async function sideOf(plane, frame, least, most) {
+    if (plane.kind === 'bodyFace') return -1
+    const x = element(plane)
+    if (x?.source?.type !== 'fitted') return null
+    const near = await quietly('scan_nearest', { at: { point: x.fit.center } })
+    return materialSide(frame.normal, near.json?.normal ?? null, least, most)
+  }
   const world = (d) => ([u, v]) => now.frame.origin.map((o, i) => o + u * now.frame.basisU[i] + v * now.frame.basisV[i] + d * now.frame.normal[i])
 
   function show() {
@@ -102,13 +115,17 @@ export function cutForm(el, host) {
     // The plane itself, as far as the part goes.
     const b = boundsNow()
     const corners = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [0, 1, 2].map((i) => (k & (1 << i) ? b.max[i] : b.min[i]) - now.frame.origin[i]))
-    const [us, vs] = [now.frame.basisU, now.frame.basisV].map((d) => corners.map((c) => c.reduce((s, x, i) => s + x * d[i], 0)))
+    const { basisU, basisV, normal } = now.frame
+    const [us, vs] = [basisU, basisV].map((d) => corners.map((c) => c.reduce((s, x, i) => s + x * d[i], 0)))
     const m = Math.max(Math.max(...us) - Math.min(...us), Math.max(...vs) - Math.min(...vs)) * 0.06
+    // Which way the scan is read, on a plane fitted to it: an arrow onto its middle.
+    const arrow = inside.hidden ? [] : [[[0, 0, -1.2], [0, 0, 0]], [[0.15, 0.15, -0.35], [0, 0, 0], [-0.15, -0.15, -0.35]]].map((line) => ({ points: line.map(([u, v, w]) => element(now.plane).fit.center.map((o, i) => o + 2 * m * (u * basisU[i] + v * basisV[i] + now.side * w * normal[i]))), colour: '--ink' }))
     const [u0, u1, v0, v1] = [Math.min(...us) - m, Math.max(...us) + m, Math.min(...vs) - m, Math.max(...vs) + m]
     viewer()?.setDrawn([
       { points: [[u0, v0], [u1, v0], [u1, v1], [u0, v1], [u0, v0]].map(put), colour: '--hint-sym' },
       ...now.chains.map((c) => ({ points: (c.closed ? [...c.points, c.points[0]] : c.points).map(put), colour: '--measure' })),
       ...(now.fitted?.pieces ?? []).map((p) => ({ points: pointsOf(p).map(put), colour: '--accent' })),
+      ...arrow,
     ])
   }
 
@@ -164,6 +181,7 @@ export function cutForm(el, host) {
     now.at = Math.max(Number(range.min), Math.min(Number(range.max), r3(v)))
     if (from !== range) range.value = String(now.at)
     if (from !== at) at.value = String(now.at)
+    inside.hidden = now.at !== 0 || !now.side || onFace()
     moved()
   }
 
@@ -178,7 +196,9 @@ export function cutForm(el, host) {
       const b = boundsNow()
       const along = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => f.normal.reduce((s, n, i) => s + n * ((k & (1 << i) ? b.max[i] : b.min[i]) - f.origin[i]), 0))
       const [least, most] = [Math.min(...along), Math.max(...along)]
-      Object.assign(now, { plane, frame: { origin: f.origin, normal: f.normal, basisU: f.basisU, basisV: f.basisV }, chains: [] })
+      const side = await sideOf(plane, f, least, most)
+      if (now.gone || mine !== turn) return
+      Object.assign(now, { plane, side, frame: { origin: f.origin, normal: f.normal, basisU: f.basisU, basisV: f.basisV }, chains: [] })
       range.min = at.min = String(r3(least))
       range.max = at.max = String(r3(most))
       setAt(plane.kind === 'world' ? (least + most) / 2 : 0)
@@ -212,6 +232,10 @@ export function cutForm(el, host) {
       if (!now.gone) host.say(err.message, { bad: true })
       where.value = last
     }
+  }
+  other.onclick = () => {
+    now.side = -now.side
+    moved()
   }
   range.oninput = () => setAt(Number(range.value), range)
   at.oninput = () => at.value.trim() !== '' && Number.isFinite(Number(at.value)) && setAt(Number(at.value), at)

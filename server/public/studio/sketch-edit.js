@@ -210,6 +210,12 @@ async function cutAt(now, offset) {
     const under = now.plane.kind === 'bodyFace' ? await cut(-UNDER) : null
     return under?.chains.length ? under : cut(0)
   }
+  // On a plane that lies in the scan's own surface the cut is its roughness too, which follows any sketch: a little off it, where that does as well.
+  const fitted = now.plane.kind === 'plane' && session.state.elements.some((x) => x.id === now.plane.id && x.source?.type === 'fitted')
+  for (const at of (fitted || now.plane.kind === 'bodyFace') && !now.plane.offset ? CUT_AT.slice(0, 2) : []) {
+    const c = await cut(at)
+    if (followed(now.pieces, c.chains) > 0.8) return c
+  }
   const first = await cut(0)
   let best = { ...first, follows: followed(now.pieces, first.chains) }
   for (const at of best.follows > 0.8 ? [] : CUT_AT) {

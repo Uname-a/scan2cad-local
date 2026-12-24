@@ -24,7 +24,7 @@ import { halveSketches, mirrorPart, wholeByMirror } from './mirror.js'
 import { BAR_GAIN, FREEFORM_BELOW, FREEFORM_GAIN, freeformOnto, inPiece, pastFace, pieceWords } from './freeform.js'
 import { buildRounds, cornerArcs, readRounds, roundWords, sharpen } from './rounds.js'
 import { whole, wholeAnswer } from './spilled.js'
-import { cutOpenings, gearFaces, gearFields, gearsOnBest, gearTurn, holesOffTeeth, onTeeth, readGears } from './gears.js'
+import { cutOpenings, gearFaces, gearFields, gearsOnBest, gearTurn, holesOffTeeth, onTeeth, readGears, snappedTeeth } from './gears.js'
 import { draftWalls, pickDrafted } from './walldraft.js'
 import { boxesWords, buildBoxes, readBoxes } from './mouldedboxes.js'
 import { buildShell, MOULDED_FITS, MOULDED_GAIN, readShell, settleRibs, shellParameters, shellWords } from './moulded.js'
@@ -60,8 +60,8 @@ import { describeCleaned } from './cloud/beforerun.js'
 import { densifySparse } from './densify.js'
 import { standardSizes } from './standards.js'
 import { datumArgs, describe as describeAxes, isIdentity, isOblique, valid as validAxes } from './axes.js'
-import { askewOf } from './askew.js'
-import { pastBreak } from './pastbreak.js'
+import { askewOf, turnedAlign } from './askew.js'
+import { markCarried } from './pastbreak.js'
 import { languageNote, runAgent, systemPrompt } from './agent.js'
 import { isGone, orElse, throughFreeze } from './afresh.js'
 import { runExternalAgent } from './external.js'
@@ -962,6 +962,11 @@ async function runJob(job, ctx, run = {}) {
     // Whether the scan lies askew as a whole, told from walls that lean by a draft (askew.js; STUDIO.md W44).
     result.align.askew = askewOf(regions)
   }
+  // The engine's own words and tilt are of its alignment, before the turn: said of the part as laid, and so to the model.
+  if (result.axes.words !== describeAxes(null)) {
+    const { askew } = result.align
+    result.align = { ...turnedAlign(regions, result.axes.words), ...(askew !== undefined ? { askew } : {}) }
+  }
   // Faces that read noisy, said with their likely cause on the results page (scanadvice.js): each candidate's
   // scatter read on the scan's points, where a shallow curve does not count, against the largest other faces' read so.
   let noisy = null
@@ -1019,7 +1024,7 @@ async function runJob(job, ctx, run = {}) {
 async function inspectAndFinish({ engine, s, job, result, call, tryCall, log, stage, clock = null, tol, base, outDir, refFile, namedPoints = null }) {
   stage('model', 40)
   const placed = await placeOnReference({ refFile, T: tol.T, call, tryCall, log })
-  result.inspect = { ...result.inspect, fit: placed.fit }
+  result.inspect = { ...result.inspect, fit: placed.fit, bounds: placed.bounds }
   result.route = 'inspect'
   const check = (await tryCall('reverse_body_check', {}, { quiet: true }))?.json
   result.bodyCheck = (check?.bodies ?? []).map((b) => ({ name: b.name, valid: b.valid, closed: b.closed, solids: b.solids, voids: b.voids, volume: b.volume, faces: b.faces }))
@@ -1260,7 +1265,8 @@ ${resumeNote(resume)}` : opening}`
     if (told) result.warnings.push(`${told} hint${told === 1 ? '' : 's'} on the scan ${told === 1 ? 'is' : 'are'} read by an AI model only: the built-in route used the areas to ignore alone. Set up a model, then run again.`)
     await profileRoute({ engine, bounds, T: tol.T, call, tryCall, log, result, signal, dir: job.dir, broken: job.broken, cadExport: Boolean(qa?.tessellation?.cad) })
     // A broken part the built-in route made whole by its mirror (mirror.js); else it is as scanned, break and all.
-    if (job.broken && !result.profile?.whole)
+    // A gear's snapped teeth are whole on the gear too (gears.js).
+    if (job.broken && !result.profile?.whole && (job.broken.mode === 'piece' || !(result.profile?.gears ?? []).some((g) => snappedTeeth(g).length)))
       result.warnings.push(
         job.broken.mode === 'piece'
           ? 'A replacement piece is made by an AI model only: the built-in route modelled the part as scanned. Set up a model, then run again.'
@@ -1836,6 +1842,8 @@ export async function followRealignment({ dir, result, tryCall, log = () => {} }
   if (!moved) return false
   result.frame = f
   result.realigned = true
+  // What was read of it before says nothing of the axes it has now (askew.js, the engine's note).
+  result.align = { note: 'Laid anew in axes of its own while it was modelled, after the app had aligned it.' }
   forgetScanPoints(dir, { marked: Boolean(result.marked) })
   log('The part was re-aligned while it was modelled: its axes, and the scan shown with it, follow')
   return true
@@ -1868,7 +1876,7 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
       excess: review.json?.volume?.excess ?? null,
       target: review.json?.target ?? null,
       // Where a broken part was carried on past its scan (pastbreak.js): no fault, and said so wherever places are.
-      places: (review.json?.places ?? []).slice(0, 8).map((p) => (pastBreak(p, result) ? { ...p, pastBreak: true } : p)),
+      places: markCarried((review.json?.places ?? []).slice(0, 8), result),
       // The plan's regions at their own T, each against its share there (SR6): the report says which fell short.
       ...(ownRegions(review.json).length ? { regions: ownRegions(review.json) } : {}),
     }
@@ -2011,7 +2019,7 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
   result.fins = await checkFins({ dir, T, result, tryCall, log })
   if (result.fins?.list.length) result.warnings.push(finsWarning(result.fins))
   // Each hole and boss beside the nearest standard size (standards.js); a replacement piece still hidden.
-  result.standards = await standardSizes({ tryCall, T, log })
+  result.standards = await standardSizes({ tryCall, T, inspect: Boolean(result.inspect), log })
   // Sections across X, Y and Z (sections.js): the outline over the scan, for the results page, the report and CAD.
   const scanBounds = (await tryCall('session_state', {}, { quiet: true }))?.json?.scan?.bounds
   const sections = await cutSections({ tryCall, bounds: scanBounds, T, log })
@@ -3233,7 +3241,7 @@ function openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps
     `Scan bounds after align_auto: ${JSON.stringify(bounds)}`,
     hintFacts(result.hints),
     brokenBrief(job.broken),
-    `align_auto note: ${align?.note ?? ''}`,
+    `align_auto note: ${result.align?.note ?? align?.note ?? ''}`,
     '',
     `scan_qa: ${JSON.stringify(qa).slice(0, 5000)}`,
     '',

@@ -10,7 +10,7 @@ test('a part re-aligned while modelled: the frame follows and the scan points ar
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-realign-'))
   fs.writeFileSync(path.join(dir, 'scan-points.ply'), 'old')
   const frame = { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0], mmPerUnit: 1 }
-  const result = { frame }
+  const result = { frame, align: { note: 'Read off the scan: 60 %', largestTiltDeg: 0.2, askew: { deg: 0 } } }
   let state = { scan: { appliedAlignment: { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0] } } }
   const tryCall = async () => ({ json: state })
   assert.equal(await followRealignment({ dir, result, tryCall }), false)
@@ -20,6 +20,9 @@ test('a part re-aligned while modelled: the frame follows and the scan points ar
   assert.deepEqual(result.frame.rotation, [1, 0, 0, 0, -1, 0, 0, 0, -1])
   assert.deepEqual(result.frame.translation, [0, 0, 35])
   assert.equal(result.realigned, true)
+  // What was read of the axes before is not said of these.
+  assert.deepEqual(Object.keys(result.align), ['note'])
+  assert.match(result.align.note, /Laid anew/)
   assert.ok(!fs.existsSync(path.join(dir, 'scan-points.ply')))
   fs.rmSync(dir, { recursive: true, force: true })
 })

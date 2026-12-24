@@ -290,8 +290,49 @@ export function gearFields(g) {
     width: r4(g.to - g.from),
     flankRms: g.flankRms,
     standard: g.standard?.name ?? null,
-    broken: (g.broken ?? []).map((b) => ({ index: b.index, angleDeg: b.angleDeg })),
+    broken: (g.broken ?? []).map((b) => ({ index: b.index, angleDeg: b.angleDeg, ...(b.tipShort > 0 ? { tipShort: b.tipShort } : {}) })),
+    // Where it stands, so that a tooth counted can be found on the part again.
+    ...(g.axis ? { at: { origin: g.axis.origin, dir: g.axis.dir, zeroDir: g.axis.zeroDir, from: g.from, to: g.to } } : {}),
   }
+}
+
+/** A broken tooth short of the tip circle by this share of a tooth's height or more has snapped off; any other is worn or chipped, and has its scan. */
+const SNAPPED_SHARE = 0.25
+
+/**
+ * Where a gear's snapped teeth stand (its gearFields): a box { min, max } for each run of them side by side, from the root
+ * circle to the tip, a pitch wide a tooth, along the helix. None for a gear kept before its place was.
+ */
+export function snappedTeeth(g) {
+  if (!g?.at) return []
+  const [root, tip] = [g.rootDiameter / 2, g.tipDiameter / 2]
+  const gone = (g.broken ?? []).filter((b) => b.tipShort >= SNAPPED_SHARE * (tip - root)).sort((a, b) => a.index - b.index)
+  const runs = []
+  for (const b of gone) {
+    const last = runs.at(-1)
+    if (last && b.index === last.at(-1).index + 1) last.push(b)
+    else runs.push([b])
+  }
+  // The last tooth stands beside the first.
+  if (runs.length > 1 && runs[0][0].index === 0 && runs.at(-1).at(-1).index === g.teeth - 1) runs[0].unshift(...runs.pop())
+  const { origin, dir, zeroDir, from, to } = g.at
+  const side = [dir[1] * zeroDir[2] - dir[2] * zeroDir[1], dir[2] * zeroDir[0] - dir[0] * zeroDir[2], dir[0] * zeroDir[1] - dir[1] * zeroDir[0]]
+  const beta = (g.helixDeg * Math.PI) / 180
+  // Radians a millimetre along the axis, plus a right hand: tan β over the pitch radius.
+  const twist = Math.tan(beta) / ((g.teeth * g.module) / (2 * Math.cos(beta)))
+  const half = Math.PI / g.teeth
+  return runs.map((run) => {
+    const [min, max] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]]
+    for (const b of run) for (const h of [from, (from + to) / 2, to]) for (const by of [-half, -half / 2, 0, half / 2, half]) for (const r of [root, tip]) {
+      const a = (b.angleDeg * Math.PI) / 180 + twist * h + by
+      for (let k = 0; k < 3; k++) {
+        const v = origin[k] + h * dir[k] + r * (Math.cos(a) * zeroDir[k] + Math.sin(a) * side[k])
+        min[k] = Math.min(min[k], v)
+        max[k] = Math.max(max[k], v)
+      }
+    }
+    return { min, max }
+  })
 }
 
 /**

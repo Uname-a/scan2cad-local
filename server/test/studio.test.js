@@ -117,6 +117,47 @@ function rig({ status = 'done', busy = () => null, steps = {}, result = { tolera
 }
 const add = (name) => ({ feature: { kind: 'fillet', name } })
 
+test('a review marks where a broken part was carried on past its scan as the run does, with the share without it (STUDIO.md W44)', async () => {
+  // The bench's link with one end broken off (pastbreak.test.js); the scan read from where the part was laid.
+  const end = { n: 1, kind: 'excess', mm3: 1517, at: [-33.46, -1.25, 2.11], box: { min: [-44.4, -11.9, 0.1], max: [-19.6, 12, 5] } }
+  const fault = { n: 2, kind: 'missing', mm3: 1, at: [10, 0, 2], box: { min: [9, -1, 1], max: [11, 1, 3] } }
+  const link = { tolerance: { T: 0.1 }, broken: { mode: 'whole' }, route: 'profile', profile: { whole: { axis: 'x', keep: 1, at: -10.461, gain: 20.89, matched: 8.7 } } }
+  const TOOL = tool('reverse_body_review', true)
+  TOOLS.set(...TOOL)
+  let at = 0
+  const answer = (name, args, { e }) => {
+    if (name === 'reverse_body_review') return { json: { tolerance: 0.1, score: { withinT: 92.1 }, places: [end, fault], next: '1: excess' } }
+    if (name === 'reverse_body_compare' && args.within) return (asked.push(args), { json: { within: 1222, read: 2244, far: { inside: { count: 1379 }, outside: 0 } } })
+    if (name === 'reverse_body_compare') return { json: { within: 28639, read: 29721, far: { count: 1379 }, rms: 0.112 } }
+    if (name === 'session_state') return { json: { history: { undo: e.past.at(-1) ?? null }, plugins: { reverse: { bodies: [{ id: 64, closed: true }] } }, scan: { fileName: 'link.stl', bounds: { min: [at, 0, 0], max: [40, 12, 5] } } } }
+  }
+  const asked = []
+  const review = async (studio) => (await studio.call('j1', 'reverse_body_review', {})).json
+  try {
+    const { studio } = rig({ result: link, answer })
+    await studio.open('j1')
+    const first = await review(studio)
+    assert.deepEqual(first.places.map((p) => Boolean(p.pastBreak)), [true, false])
+    assert.deepEqual(first.thisSide, { withinT: 99.8, leftOutPct: 11.6 })
+    assert.deepEqual([asked.length, asked[0].tolerance, asked[0].within.max[0]], [1, 0.1, -19.1])
+    // Changed since: marked all the same.
+    await studio.call('j1', 'reverse_feature_add', add('Edge'))
+    assert.equal((await review(studio)).places[0].pastBreak, true)
+    // The scan moved here: the run's places are elsewhere now.
+    at = -5
+    await studio.call('j1', 'reverse_feature_add', add('Edge 2'))
+    const moved = await review(studio)
+    assert.deepEqual([moved.places, moved.thisSide], [[end, fault], undefined])
+    // A part not said to be broken: as the engine has it.
+    at = 0
+    const other = rig({ result: { ...link, broken: null }, answer }).studio
+    await other.open('j1')
+    assert.deepEqual((await review(other)).places, [end, fault])
+  } finally {
+    TOOLS.delete(TOOL[0])
+  }
+})
+
 test('a part is opened in order, held while open, and its state read', async () => {
   const { studio, names, told, freed } = rig()
   assert.equal(studio.state(), null)

@@ -947,7 +947,11 @@ Needs no session, but the engine running.
 `{ tool, args, step? }` (up to 8 MB): one tool run on the part, after the steps before
 it. A file it reads or writes must lie in the job's `input/` folder. Answer:
 `{ ok, json, text, images: [{ mime, data }], error, state? }`. `json` is the
-engine's answer, `text` its words where it is no JSON. A refusal is an answer
+engine's answer, `text` its words where it is no JSON. In that of
+`reverse_body_review` the places where a broken part was carried on past its
+scan have `pastBreak: true`, as in the job's own review, and `thisSide`
+(`{ withinT, leftOutPct }`) is the share within tolerance without the scan
+there. A refusal is an answer
 too (status 200): `ok: false`, `error` in the engine's words. `state` comes
 with every tool that may change the part, and with a refusal that changed it.
 `stopped: true`: stopped by `stop`. With `step: true` (the sketch editor's

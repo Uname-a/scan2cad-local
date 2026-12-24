@@ -117,6 +117,20 @@ test('standard sizes read from the engine, and the report’s table', async () =
   assert.match(md, /\| bore \(Hole\) \| 3\.4 \| 3\.7 \| Ø3\.4: M3 clearance, medium \(ISO 273\) \| snapped to Ø3\.4, 0\.3 mm off the scan: past ±0\.1 mm — check it \|/)
 })
 
+test('a CAD part’s sizes the scan was held against were neither built nor snapped (STUDIO.md W44)', async () => {
+  const say = (built, measured) => judge({ built, measured, side: 'bore' }, 0.1, { inspect: true }).verdict
+  assert.equal(say(3.4, 3.42), 'the CAD part is at the standard, Ø3.4; the scan is 0.02 mm off it, within ±0.1 mm')
+  assert.equal(say(3.4, 3.7), 'the CAD part is at the standard, Ø3.4; the scan is 0.3 mm off it: past ±0.1 mm — check it')
+  assert.equal(say(3.4, null), 'the CAD part is at the standard, Ø3.4; no scan to read it against')
+  assert.equal(say(6.43, 6.42), 'the CAD part is Ø6.43, no standard size; the standard Ø6.4 is 0.02 mm from the scan, within ±0.1 mm')
+  for (const [b, m] of [[3.4, 3.42], [3.4, 3.7], [6.43, 6.42], [7.5, 7.5], [7.23, 7.2], [30, 30.02], [31.3, 31.3]]) {
+    const [own, cad] = [judge({ built: b, measured: m, side: 'bore' }, 0.1), judge({ built: b, measured: m, side: 'bore' }, 0.1, { inspect: true })]
+    assert.match(cad.verdict, /^the CAD part is /)
+    assert.doesNotMatch(cad.verdict, /built|snapped|kept/)
+    assert.deepEqual([cad.standard, cad.snapped], [own.standard, own.snapped], 'the same judgement')
+  }
+})
+
 test('ASME B18.2.8 clearance holes as the standard gives them, close, normal and loose (AUDIT-2026-11-30 V13)', async () => {
   const { BORES } = await import('../src/standards.js')
   const asme = (s, fit) => BORES.find((b) => b.label === `${s} clearance, ${fit} (ASME)`)?.d

@@ -3,6 +3,7 @@
 // click turns the view to the place and marks it by its number. The list, its
 // words and where a place is looked at from are the main window's (places.js).
 
+import { num } from '../format.js'
 import { t, tn } from '../i18n.js'
 import { len, tu, volumeNum } from '../lengths.js'
 import { placeSentence, placesOf, sightOf } from '../places.js'
@@ -27,7 +28,8 @@ function freeOf(el) {
 
 /** The places of a review drawn above the rest of its answer: el, the answer's box; review, the engine's. False without any. */
 export function drawPlaces(el, review) {
-  const list = placesOf(review)
+  // The part carried on past a break is no fault: after those that are, its number kept (as app/places.js has it).
+  const list = placesOf(review).sort((a, b) => (a.kind === 'carried') - (b.kind === 'carried'))
   if (!list.length) return false
   const surface = viewer()?.surface() ?? null
   const rows = list.map((p) => {
@@ -42,7 +44,9 @@ export function drawPlaces(el, review) {
     }
     return row
   })
-  el.prepend(make('section', { class: 'places' }, make('h4', { text: tn(list.length, '{n} place over tolerance: click it to see it', '{n} places over tolerance: click one to see it') }), make('ol', {}, ...rows.map((r) => make('li', {}, r)))))
+  const own = review.thisSide
+  const side = own ? make('p', { class: 'small', text: tu('This side of the break: {own} % within ±{T} mm, the {pct} % of the scan at the break left out', { own: num(own.withinT, 1), T: len(review.tolerance), pct: num(own.leftOutPct, 1) }) }) : null
+  el.prepend(make('section', { class: 'places' }, make('h4', { text: tn(list.length, '{n} place over tolerance: click it to see it', '{n} places over tolerance: click one to see it') }), make('ol', {}, ...rows.map((r) => make('li', {}, r))), side))
   return true
 }
 

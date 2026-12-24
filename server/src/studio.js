@@ -47,7 +47,8 @@ import { toolRefused } from './manycopies.js'
 import { summarizeModel } from './model.js'
 import { BY_HAND, handProject } from './byhand.js'
 import { closedSolid, ENGINE_EDIT_FILE, projectFiles, waitForBodies } from './pipeline.js'
-import { compareScore } from './profile.js'
+import { markCarried, shareCounted } from './pastbreak.js'
+import { compareCounts, compareScore } from './profile.js'
 import { dropEmptyWork } from './provenance.js'
 import { sessionScanMesh } from './scanmesh.js'
 import { measureLiveApart, scanMeshApart, stepFacesApart } from './scanwork.js'
@@ -112,6 +113,9 @@ export function toolChanges(tool) {
   const says = tool.annotations?.readOnlyHint
   return typeof says === 'boolean' ? !says : !READS.test(tool.name)
 }
+
+/** Where the scan lies, to tell that it was moved. */
+const boundsOf = (state) => JSON.stringify(state?.scan?.bounds ?? null)
 
 const firstSentence = (text) => String(text ?? '').split(/(?<=[.!?])\s|\n/)[0].trim()
 
@@ -391,6 +395,7 @@ export class Studio {
         await this.engine.ensurePage()
         await this.#load(s, { call, signal })
         await this.#refresh(s, { must: true })
+        s.scanAt = boundsOf(s.state)
         s.fit = await this.#score(s, tryCall)
         if (!s.byHand) s.before ??= s.fit
         s.state = { ...s.state, fit: s.fit, before: s.before }
@@ -890,6 +895,7 @@ export class Studio {
         const state = changes ? await this.#refresh(s, how ? { how: refused ? 'restore' : how, n: refused ? 0 : how === 'restore' ? (r?.json?.undone?.length ?? 0) : 1 } : { line: `${by ? `${by}: ` : ''}${didLine(def, checked.args, r?.json, s.state)}`, changes: !refused }) : null
         if (s.sketch && tool === 'reverse_feature_rollback') s.sketch.from ??= s.steps.length
         if (refused) return { ...no(refused), ...(state && s.seq !== seq ? { state } : {}) }
+        if (tool === 'reverse_body_review' && r.json?.places?.length) r = { ...r, json: await this.#carriedOn(s, r.json, checked.args, calls.tryCall) }
         return { ok: true, json: r.json ?? null, text: r.json == null ? (r.text ?? '') : '', images: r.images ?? [], error: null, ...(state ? { state } : {}) }
       })
     } catch (err) {
@@ -897,6 +903,21 @@ export class Studio {
       if (err.code === 'stopped') return { ...no(err.message), stopped: true, ...(s.state ? { state: s.state } : {}) }
       throw err
     }
+  }
+
+  /**
+   * A review's answer with the places marked where a broken part was carried on past its scan, as the run marks its own
+   * (pastbreak.js), and the share of the scan without them (thisSide), by the engine's own count. args: the review's.
+   * Not once the scan was moved here: the run says where they are in the axes it left the part in.
+   */
+  async #carriedOn(s, review, args, tryCall) {
+    if (boundsOf(s.state) !== s.scanAt) return review
+    const places = markCarried(review.places, this.#result(s.id))
+    const boxes = places.filter((p) => p.pastBreak).map((p) => p.box)
+    if (!boxes.length) return review
+    const count = async (within) => compareCounts((await tryCall('reverse_body_compare', { tolerance: review.tolerance ?? s.T, detail: 'score', ...(args.bodies ? { bodies: args.bodies } : {}), ...(within ? { within } : {}) }))?.json)
+    const thisSide = await shareCounted(count, boxes)
+    return { ...review, places, ...(thisSide ? { thisSide } : {}) }
   }
 
   /** The part as it stands, built and read; its files in studio/<seq>/, of the latest two. */

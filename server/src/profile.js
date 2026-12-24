@@ -527,6 +527,13 @@ export function closeOpenChains(entities, box, { margin = null, maxBridge = null
   return { set, add, drop, closed, bridged }
 }
 
+/** What a compare counted of the scan: { hits (within the tolerance), all (those with none of the part near too) }, or null. */
+export function compareCounts(json) {
+  if (!json || !Number.isFinite(json.within) || !Number.isFinite(json.read)) return null
+  const n = (x) => (typeof x === 'number' ? x : (x?.count ?? 0))
+  return { hits: json.within, all: json.read + (json.far?.count ?? n(json.far?.inside) + n(json.far?.outside)) }
+}
+
 /**
  * The share of the scan within ±T of the bodies, from reverse.body.compare's
  * answer: the points within over every point of the scan, the ones too far
@@ -535,11 +542,10 @@ export function closeOpenChains(entities, box, { margin = null, maxBridge = null
  * Returns { withinT (percent, one decimal), rms } or null.
  */
 export function compareScore(json) {
-  if (!json || !Number.isFinite(json.within) || !Number.isFinite(json.read)) return null
-  const n = (x) => (typeof x === 'number' ? x : (x?.count ?? 0))
-  const far = json.far?.count ?? n(json.far?.inside) + n(json.far?.outside)
-  const all = json.read + far
-  return { withinT: all > 0 ? Math.round((1000 * json.within) / all) / 10 : 0, rms: Number.isFinite(json.rms) ? json.rms : Infinity }
+  const c = compareCounts(json)
+  if (!c) return null
+  const { hits, all } = c
+  return { withinT: all > 0 ? Math.round((1000 * hits) / all) / 10 : 0, rms: Number.isFinite(json.rms) ? json.rms : Infinity }
 }
 
 /** The holes drilled across an axis: no wall of a steeper one faces along it. */

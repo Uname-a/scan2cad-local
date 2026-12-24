@@ -674,7 +674,7 @@ function drawResult(now, r) {
   const review = now.entry?.id === 'review' && r.ok !== false
   const places = review && drawPlaces(answer, r.json)
   const rest = places ? answer.appendChild(make('div')) : answer
-  drawAnswer(rest, r, { title: now.title, leave: review ? [...(places ? ['places'] : []), ...FOR_PROGRAMS] : [] })
+  drawAnswer(rest, r, { title: now.title, leave: review ? [...(places ? ['places', 'thisSide'] : []), ...FOR_PROGRAMS] : [] })
   answer.scrollIntoView({ block: 'nearest' })
 }
 

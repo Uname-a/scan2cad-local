@@ -94,9 +94,10 @@ export function nameOf(s) {
 /**
  * The verdict for one round feature: built (the model's diameter), measured
  * (the scan's, or null), T. snapped: the built size is a standard; within:
- * that standard lies within ±T of the scan.
+ * that standard lies within ±T of the scan. inspect: the diameter is the CAD
+ * part's the scan was held against (inspect.js), which nobody built or snapped.
  */
-export function judge({ built, measured, side }, T) {
+export function judge({ built, measured, side }, T, { inspect = false } = {}) {
   const ref = measured ?? built
   const near = nearestStandard(ref, side)
   const asBuilt = nearestStandard(built, side)
@@ -105,6 +106,10 @@ export function judge({ built, measured, side }, T) {
   const offScan = (s) => (measured === null || measured === undefined ? null : r2(Math.abs(s.d - measured)))
   if (snapped) {
     const o = offScan(snapped)
+    if (inspect) {
+      const scan = o === null ? 'no scan to read it against' : `the scan is ${o} mm off it${o > T ? `: past ±${T} mm — check it` : `, within ±${T} mm`}`
+      return { standard: snapped, snapped: true, verdict: `the CAD part is at the standard, Ø${snapped.d}; ${scan}` }
+    }
     return o !== null && o > T
       ? { standard: snapped, snapped: true, verdict: `snapped to Ø${snapped.d}, ${o} mm off the scan: past ±${T} mm — check it` }
       : { standard: snapped, snapped: true, verdict: `snapped to Ø${snapped.d}${o !== null ? `, ${o} mm off the scan, within ±${T} mm` : ''}` }
@@ -112,10 +117,11 @@ export function judge({ built, measured, side }, T) {
   const usable = near && near.kind !== 'round' && Math.abs(near.off) <= T ? near : null
   if (usable) {
     const o = offScan(usable)
+    if (inspect) return { standard: usable, snapped: false, verdict: `the CAD part is Ø${built}, no standard size; the standard Ø${usable.d} is ${o ?? Math.abs(usable.off)} mm from the scan, within ±${T} mm` }
     return { standard: usable, snapped: false, verdict: `not snapped: built Ø${built}; the standard Ø${usable.d} is ${o ?? Math.abs(usable.off)} mm from the scan, within ±${T} mm — it could be` }
   }
-  if (roundSnap) return { standard: roundSnap, snapped: true, verdict: `a round size, Ø${roundSnap.d}; no standard within ±${T} mm of the scan` }
-  return { standard: near && Math.abs(near.off) <= 3 * T ? near : null, snapped: false, verdict: `kept as built, Ø${built}: no standard within ±${T} mm of the scan` }
+  if (roundSnap) return { standard: roundSnap, snapped: true, verdict: `${inspect ? 'the CAD part is at ' : ''}a round size, Ø${roundSnap.d}; no standard within ±${T} mm of the scan` }
+  return { standard: near && Math.abs(near.off) <= 3 * T ? near : null, snapped: false, verdict: `${inspect ? 'the CAD part is' : 'kept as built,'} Ø${built}: no standard within ±${T} mm of the scan` }
 }
 
 const unit = (v) => {
@@ -190,8 +196,8 @@ export function roundFeatures(faces, reads = new Map(), skip = new Set(), edges 
   return out.sort((a, b) => (a.side === b.side ? a.built - b.built : a.side === 'bore' ? -1 : 1))
 }
 
-/** The part's standard sizes, read from the engine. Null when the faces cannot be read. */
-export async function standardSizes({ tryCall, T, log = () => {} }) {
+/** The part's standard sizes, read from the engine; inspect: it is the CAD part the scan was held against (judge). Null when the faces cannot be read. */
+export async function standardSizes({ tryCall, T, inspect = false, log = () => {} }) {
   const d = (await tryCall('reverse_body_describe', { edges: false, where: { kind: 'cylinder' } }, { quiet: true }))?.json
   const faces = (d?.bodies ?? []).flatMap((b) => b.faceList ?? [])
   if (!faces.length) return d ? [] : null
@@ -202,7 +208,7 @@ export async function standardSizes({ tryCall, T, log = () => {} }) {
   const skip = new Set(rows.filter((r) => ['fillet', 'chamfer'].includes(r.kind)).map((r) => r.name))
   const cmp = (await tryCall('reverse_body_compare', { tolerance: T, faces: 200, features: 0, patches: 0, spots: 0, far: 0 }, { quiet: true }))?.json
   const reads = new Map((cmp?.faces ?? []).map((f) => [f.face?.index, { mean: f.mean, read: f.read }]))
-  const list = roundFeatures(faces, reads, skip, edges).map((r) => ({ ...r, ...judge(r, T) }))
+  const list = roundFeatures(faces, reads, skip, edges).map((r) => ({ ...r, ...judge(r, T, { inspect }) }))
   const snapped = list.filter((r) => r.snapped).length
   if (list.length) log(`Standard sizes: ${list.length} round feature${list.length === 1 ? '' : 's'}, ${snapped} at a standard or round size`)
   return list

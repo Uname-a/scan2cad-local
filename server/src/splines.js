@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // A splined shaft's teeth, built as what they are (STUDIO.md W91): one tooth
-// read off cuts across it — two flat flanks between the root circle and the
+// read off cuts across it — its two flanks between the root circle and the
 // tip circle — drawn once and patterned round the turned part. gears.js finds
 // them: teeth that repeat, and are no gear's. As profiles they are an outline
 // of fifty pieces or so with the scan's scatter at every corner, which the
@@ -8,9 +8,12 @@
 // ten-tooth one was cut off after twelve minutes, at 72 % of the scan within
 // ±0.1 mm.
 //
-// Flat flanks are true of a straight-sided spline. An involute spline's
-// flanks are so short that a flat lies within a few hundredths of them; where
-// it does not (FLAT_SHARE), the teeth are left to the profiles.
+// A straight-sided spline's flanks are flat. An involute spline's are so short
+// that an arc lies on them as closely as the scan does, but no flat: 0.02 mm
+// off one, they still turn by some ten degrees from root to tip. Where neither
+// lies near (OFF_SHARE), the teeth are left to the profiles.
+
+import { through } from './gearteeth.js'
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -23,8 +26,10 @@ const built = (r) => Boolean(r) && (r.json?.status ?? 'ok') === 'ok'
 const STEP = 0.1
 /** The flank between these shares of the teeth's height: under it the root's round, over it the tip's chamfer. */
 const FLANK = [0.2, 0.8]
-/** The scan's flanks lie within this share of T of the flat drawn for them (rms), or the teeth are left to the profiles. */
-const FLAT_SHARE = 0.4
+/** The scan's flanks lie within this share of T of what is drawn for them (rms), or the teeth are left to the profiles. */
+const OFF_SHARE = 0.4
+/** A flank that turns by more than this from its middle to its end is drawn as an arc, degrees: a flat one's scatter shows a few tenths, an involute spline's 4 to 6. */
+const CURVED_DEG = 1
 /** A flank this close to parallel to the tooth's middle is parallel to it, degrees: the app's own limit for an angle. */
 const PARALLEL_DEG = 0.5
 /** A cut's points on the flanks of every tooth, at least. */
@@ -34,8 +39,8 @@ const UNDER_ROOT = 0.5
 const PAST_TIP = 1
 /** Teeth further off straight along the axis than this are a helix, not a spline, degrees. */
 const HELIX_MOST = 0.5
-/** With this share of the scan within T the part is the turned body and its teeth, %: no profile is tried. */
-export const SPLINE_FITS = 95
+/** With this share of the scan within T the part is the turned body and its teeth, %: no profile is tried. The page calls it a close match from here on; the profiles of a ten-tooth one gave 72 % after twelve minutes. */
+export const SPLINE_FITS = 85
 
 /** Points every STEP along a chain. */
 function evenly(points, closed) {
@@ -49,9 +54,10 @@ function evenly(points, closed) {
 }
 
 /**
- * The one tooth all of them are, from outlines round their axis at [0, 0]: { angle, half, slope, slopeDeg, tip, root, rms }
- * — angle: the middle of a tooth, radians; half + slope · x: half the tooth's width, mm, x mm out along its middle; tip and
- * root: the circles' radii; rms: how far the flanks lie from the flat. Null where they are no such teeth.
+ * The one tooth all of them are, from outlines round their axis at [0, 0]: { angle, half, slope, bend, mid, slopeDeg, tip, root,
+ * rms } — angle: the middle of a tooth, radians; half + slope · x + bend · (x − mid)²: half the tooth's width, mm, x mm out
+ * along its middle, bend 0 where its sides are flat; tip and root: the circles' radii; rms: how far the flanks lie from that.
+ * Null where they are no such teeth.
  * chains: [{ points: [[x, y]], closed }]; teeth: how many; tip, root: their radii as first read.
  */
 export function toothOf(chains, { teeth, tip, root }) {
@@ -75,31 +81,55 @@ export function toothOf(chains, { teeth, tip, root }) {
     angle += (median(left.map((p) => p.d)) + median(right.map((p) => p.d))) / 2
   }
   let on = flanks.map((p) => ({ x: p.r * Math.cos(off(p)), y: Math.abs(p.r * Math.sin(off(p))) }))
-  let [half, slope, rms] = [0, 0, Infinity]
-  const fit = (parallel) => {
+  let [half, slope, bend, mid, rms] = [0, 0, 0, 0, Infinity]
+  const drawn = (x) => half + slope * x + bend * (x - mid) ** 2
+  const fit = ({ parallel = false, flat = false } = {}) => {
     const n = on.length
     const [mx, my] = [on.reduce((s, p) => s + p.x, 0) / n, on.reduce((s, p) => s + p.y, 0) / n]
     const [sxx, sxy] = [on.reduce((s, p) => s + (p.x - mx) ** 2, 0), on.reduce((s, p) => s + (p.x - mx) * (p.y - my), 0)]
     slope = parallel || !(sxx > 0) ? 0 : sxy / sxx
-    half = my - slope * mx
-    rms = Math.sqrt(on.reduce((s, p) => s + ((p.y - half - slope * p.x) / Math.hypot(1, slope)) ** 2, 0) / n)
+    bend = 0
+    if (!flat && !parallel && sxx > 0) {
+      // The bend beside the slope: least squares in u and u² about the flank's middle.
+      const m2 = sxx / n
+      const [suw, sww, swy] = on.reduce((s, p) => {
+        const [u, w] = [p.x - mx, (p.x - mx) ** 2 - m2]
+        return [s[0] + u * w, s[1] + w * w, s[2] + w * (p.y - my)]
+      }, [0, 0, 0])
+      const det = sxx * sww - suw * suw
+      if (det > 1e-12) {
+        slope = (sxy * sww - swy * suw) / det
+        bend = (swy * sxx - sxy * suw) / det
+      }
+    }
+    mid = mx
+    half = my - slope * mx - (bend * sxx) / n
+    rms = Math.sqrt(on.reduce((s, p) => s + ((p.y - drawn(p.x)) / Math.hypot(1, slope)) ** 2, 0) / n)
   }
   fit()
   // Once more without what lies far off the rest: a speck, a burr.
-  const near = on.filter((p) => Math.abs(p.y - half - slope * p.x) <= 3 * rms * Math.hypot(1, slope))
+  const near = on.filter((p) => Math.abs(p.y - drawn(p.x)) <= 3 * rms * Math.hypot(1, slope))
   if (near.length < 0.9 * on.length) return null
   on = near
   fit()
-  if (Math.abs((Math.atan(slope) * 180) / Math.PI) <= PARALLEL_DEG) fit(true)
+  // Flat, where it turns no more than a flat one's scatter does; and parallel where it is that within the angle limit.
+  if ((Math.atan(Math.abs(bend) * height) * 180) / Math.PI <= CURVED_DEG) {
+    fit({ flat: true })
+    if (Math.abs((Math.atan(slope) * 180) / Math.PI) <= PARALLEL_DEG) fit({ parallel: true })
+  }
+  const flank = { half, slope, bend, mid }
   // The circles: over the tooth's own middle, and midway between two.
-  const width = (r) => (half + slope * r) / r
+  const width = (r) => {
+    const [x, y] = flankAt(flank, r)
+    return Math.atan2(y, x)
+  }
   const over = points.filter((p) => p.r > root + height / 2 && Math.abs(off(p)) < 0.6 * width(tip)).map((p) => p.r)
   const under = points.filter((p) => p.r < root + height / 2 && p.r > root - height && Math.abs(off(p)) > pitch / 2 - 0.5 * (pitch / 2 - width(root))).map((p) => p.r)
   if (!over.length || !under.length) return null
   const [out, inn] = [median(over), median(under)]
   // A tooth with a tip and a gap with a floor.
   if (!(width(out) > 0) || !(width(inn) < pitch / 2) || !(out > inn)) return null
-  return { angle, half, slope, slopeDeg: (Math.atan(slope) * 180) / Math.PI + 0, tip: out, root: inn, rms }
+  return { angle, ...flank, slopeDeg: (Math.atan(slope) * 180) / Math.PI + 0, tip: out, root: inn, rms }
 }
 
 /** The teeth of a band as gears.js found it (scan.gear's answer), read off three cuts across it: toothOf, or null. */
@@ -126,37 +156,48 @@ export async function readTooth({ tryCall, axis, band, T }) {
     }
   }
   const tooth = toothOf(chains, { teeth: band.teeth, tip: band.tipDiameter / 2, root: band.rootDiameter / 2 })
-  return tooth && tooth.rms <= FLAT_SHARE * T ? tooth : null
+  return tooth && tooth.rms <= OFF_SHARE * T ? tooth : null
 }
 
 /** Where a tooth's flank meets the circle of radius r: [out along the tooth's middle, off it]. */
-function flankAt({ half, slope }, r) {
-  const k = 1 + slope * slope
-  const x = (-half * slope + Math.sqrt(Math.max(0, (half * slope) ** 2 - k * (half * half - r * r)))) / k
-  return [x, half + slope * x]
+function flankAt({ half, slope, bend = 0, mid = 0 }, r) {
+  let [x, y] = [r, 0]
+  for (let i = 0; i < 40; i++) {
+    y = half + slope * x + bend * (x - mid) ** 2
+    x = Math.sqrt(Math.max(0, r * r - y * y))
+  }
+  return [x, y]
 }
 
 /** A spline in words, its width at half its height: "10 splines 6 mm wide, their sides parallel, Ø32 × Ø38". */
 export function splineWords(s) {
   const mm = (v) => +v.toFixed(2)
   const wide = mm(2 * flankAt(s, (s.tip + s.root) / 2)[1])
-  return `${s.teeth} splines ${wide} mm wide, their sides ${s.slope === 0 ? 'parallel' : `${mm(Math.abs(s.slopeDeg))}° to their middle`}, Ø${mm(2 * s.root)} × Ø${mm(2 * s.tip)}`
+  return `${s.teeth} splines ${wide} mm wide, their sides ${s.slope === 0 && !s.bend ? 'parallel' : `${s.bend ? 'curved, ' : ''}${mm(Math.abs(s.slopeDeg))}° to their middle`}, Ø${mm(2 * s.root)} × Ø${mm(2 * s.tip)}`
 }
 
-/** The tooth's outline on a sketch (uv: a point of the teeth's own plane, x along the zero direction, to the sketch's): its two flanks, the tip's arc, and a line across inside the root circle. */
-export function toothOutline({ angle, half, slope, tip, root }, uv) {
+/** The tooth's outline on a sketch (uv: a point of the teeth's own plane, x along the zero direction, to the sketch's): its two flanks, each a line or an arc, the tip's arc, and a line across inside the root circle. */
+export function toothOutline({ angle, tip, root, ...flank }, uv) {
   const at = (x, y) => uv(x * Math.cos(angle) - y * Math.sin(angle), x * Math.sin(angle) + y * Math.cos(angle))
-  const [low, high] = [flankAt({ half, slope }, root - UNDER_ROOT), flankAt({ half, slope }, tip)]
+  const [low, halfway, high] = [root - UNDER_ROOT, (root - UNDER_ROOT + tip) / 2, tip].map((r) => flankAt(flank, r))
   const [a, b, c, d] = [at(low[0], -low[1]), at(high[0], -high[1]), at(high[0], high[1]), at(low[0], low[1])]
   const o = uv(0, 0)
-  const turn = (p) => Math.atan2(p[1] - o[1], p[0] - o[0])
-  // The arc runs counter-clockwise on the sketch, whichever way the sketch looks at the teeth.
-  const sweep = Math.atan2(Math.sin(turn(c) - turn(b)), Math.cos(turn(c) - turn(b)))
   const p4 = (p) => p.map(r4)
+  // The short way from p to q round a centre: counter-clockwise on the sketch, whichever way the sketch looks at the teeth.
+  const arc = (p, q, centre, r) => {
+    const [from, to] = [p, q].map((x) => Math.atan2(x[1] - centre[1], x[0] - centre[0]))
+    const sweep = Math.atan2(Math.sin(to - from), Math.cos(to - from))
+    return { kind: 'arc', c: p4(centre), r: r4(r), start: +(sweep > 0 ? from : to).toFixed(7), sweep: +Math.abs(sweep).toFixed(7) }
+  }
+  const side = (p, m, q) => {
+    if (!flank.bend) return { kind: 'line', a: p4(p), b: p4(q) }
+    const round = through(p, m, q)
+    return arc(p, q, round.c, round.r)
+  }
   return [
-    { kind: 'line', a: p4(a), b: p4(b) },
-    { kind: 'arc', c: p4(o), r: r4(tip), start: +(sweep > 0 ? turn(b) : turn(c)).toFixed(7), sweep: +Math.abs(sweep).toFixed(7) },
-    { kind: 'line', a: p4(c), b: p4(d) },
+    side(a, at(halfway[0], -halfway[1]), b),
+    arc(b, c, o, tip),
+    side(c, at(...halfway), d),
     { kind: 'line', a: p4(d), b: p4(a) },
   ]
 }
@@ -230,7 +271,7 @@ export async function splinesOnto({ tryCall, body, read, T, withinT, score, log 
     const name = read.splines.length > 1 ? `Spline ${k + 1}` : 'Spline'
     const tooth = await readTooth({ tryCall, axis: read.axis, band, T })
     if (!tooth) {
-      log(`${name}: its ${band.teeth} teeth have no flat sides to draw, left to the profiles`)
+      log(`${name}: its ${band.teeth} teeth have no sides to draw as a flat or an arc, left to the profiles`)
       continue
     }
     const mark = (await tryCall('history_checkpoint', {}, { quiet: true }))?.json?.checkpoint

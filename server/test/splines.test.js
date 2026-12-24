@@ -27,6 +27,8 @@ function outline({ teeth, tip, root, angle = 0, halfAt }) {
 }
 /** Ten straight sides 6 mm wide, Ø32 × Ø38, turned 7° from the zero direction. */
 const TEN = { teeth: 10, tip: 19, root: 16, angle: (7 * Math.PI) / 180, halfAt: () => 3 }
+/** Sides no flat and no arc lies near. */
+const WAVY = (r) => 3 + 0.2 * Math.sin(5 * (r - 16))
 const near = (a, b, off, what) => assert.ok(Math.abs(a - b) <= off, `${what}: ${a}, not ${b}`)
 
 test('a spline’s tooth is read off its outline: its middle, its width, its sides parallel, its circles', () => {
@@ -40,11 +42,16 @@ test('a spline’s tooth is read off its outline: its middle, its width, its sid
   assert.equal(splineWords({ ...t, teeth: 10 }), '10 splines 6 mm wide, their sides parallel, Ø32 × Ø38')
 })
 
-test('sides that lean are read as they lean; a curved side, and no tooth at all, are told by how far off a flat they lie', () => {
+test('sides that lean are read as they lean, a curved side as it bends; a wavy one lies off both, and a round is no tooth', () => {
   const lean = toothOf(outline({ ...TEN, halfAt: (r) => 3 - 0.4 * (r - 17.5) }), { teeth: 10, tip: 19, root: 16 })
   assert.ok(lean.slopeDeg < -15 && lean.rms < 0.02)
+  assert.equal(lean.bend, 0)
   assert.match(splineWords({ ...lean, teeth: 10 }), /^10 splines 6(\.0\d)? mm wide, their sides \d\d(\.\d+)?° to their middle/)
-  assert.ok(toothOf(outline({ ...TEN, halfAt: (r) => 3 - 0.25 * (r - 17.5) ** 2 }), { teeth: 10, tip: 19, root: 16 }).rms > 0.04)
+  // An involute spline's, 24° at its middle: 0.015 mm off a flat, but ten degrees from root to tip.
+  const bent = toothOf(outline({ ...TEN, halfAt: (r) => 2.5 - 0.45 * (r - 17.5) - 0.03 * (r - 17.5) ** 2 }), { teeth: 10, tip: 19, root: 16 })
+  assert.ok(bent.bend < -0.02 && bent.rms < 0.005, JSON.stringify(bent))
+  assert.match(splineWords({ ...bent, teeth: 10 }), /their sides curved, 2\d(\.\d+)?° to their middle/)
+  assert.ok(toothOf(outline({ ...TEN, halfAt: WAVY }), { teeth: 10, tip: 19, root: 16 }).rms > 0.04)
   const round = Array.from({ length: 400 }, (_, i) => [17 * Math.cos((i * Math.PI) / 200), 17 * Math.sin((i * Math.PI) / 200)])
   assert.equal(toothOf([{ points: round, closed: true }], { teeth: 10, tip: 19, root: 16 }), null)
 })
@@ -62,6 +69,18 @@ test('the tooth’s outline closes, its tip on the tip circle, whichever way the
     // Its foot inside the root circle, to join the body there.
     assert.ok(Math.hypot(l1.a[0] - arc.c[0], l1.a[1] - arc.c[1]) < 16)
   }
+})
+
+test('a curved side is an arc from the foot to the tip, bulging as the tooth does', () => {
+  const tooth = { angle: 0, half: 10.3, slope: -0.45, bend: -0.03, mid: 17.5, tip: 19, root: 16 }
+  const [s1, , s2] = toothOutline(tooth, (x, y) => [x, y])
+  for (const s of [s1, s2]) {
+    assert.equal(s.kind, 'arc')
+    const middle = s.start + s.sweep / 2
+    const [x, y] = [s.c[0] + s.r * Math.cos(middle), s.c[1] + s.r * Math.sin(middle)]
+    near(Math.abs(y), 10.3 - 0.45 * x - 0.03 * (x - 17.5) ** 2, 0.003, 'the arc’s middle')
+  }
+  assert.ok(s2.sweep > 0.05 && s2.sweep < 0.4)
 })
 
 /** The band as gears.js hands it on, and an engine that builds what it is told: normal, the way the sketch's plane faces. */
@@ -113,7 +132,7 @@ test('a spline is kept only where the part fits better with it, and taken back o
   assert.equal(good.made[0].words, '10 splines 6 mm wide, their sides parallel, Ø32 × Ø38')
   assert.match(good.said, /the part 66\.8% → 99\.7% within ±0\.1 mm/)
   for (const bad of [await on(60), await on(99, { refuse: 'Spline' })]) assert.deepEqual([bad.made.length, bad.withinT, bad.back], [0, 66.8, true])
-  // Curved sides, and a helix: nothing drawn at all.
-  const curved = await on(99, { chains: outline({ ...TEN, halfAt: (r) => 3 - 0.25 * (r - 17.5) ** 2 }) })
-  assert.match(curved.said, /have no flat sides to draw, left to the profiles/)
+  // Wavy sides: nothing drawn at all.
+  const wavy = await on(99, { chains: outline({ ...TEN, halfAt: WAVY }) })
+  assert.match(wavy.said, /have no sides to draw as a flat or an arc, left to the profiles/)
 })

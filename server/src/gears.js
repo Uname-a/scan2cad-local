@@ -110,7 +110,7 @@ async function gearsByRepeat({ tryCall, T, spans = {}, log = () => {} }) {
     const near = all.filter((x) => x.flankRms <= limit)
     const gears = near.filter((x) => !whyNoGear(x, T))
     const none = near.filter((x) => !gears.includes(x))
-    for (const x of none) log(`What repeats ${x.teeth} times round ${axis}, from ${r4(x.from)} to ${r4(x.to)} mm, is no gear (${whyNoGear(x, T)}): left to the profiles`)
+    for (const x of none) log(`What repeats ${x.teeth} times round ${axis}, from ${r4(x.from)} to ${r4(x.to)} mm, is no gear (${whyNoGear(x, T)})`)
     const notInvolute = all.filter((x) => !(x.flankRms <= limit))
     for (const x of notInvolute) log(`Teeth round ${axis}, ${x.teeth} of them from ${r4(x.from)} to ${r4(x.to)} mm: their flanks lie ${x.flankRms} mm from true involutes (over ${limit} mm), left to the profiles`)
     if (gears.length || notInvolute.length) return { axis: axis.toLowerCase(), gears, notInvolute, ...(radius ? { rim: true } : {}) }

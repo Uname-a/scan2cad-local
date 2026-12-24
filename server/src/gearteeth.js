@@ -59,7 +59,7 @@ export function hullOf(points) {
 }
 
 /** The circle through three points: { c, r }, or null where they lie in a line. */
-function through([ax, ay], [bx, by], [cx, cy]) {
+export function through([ax, ay], [bx, by], [cx, cy]) {
   const [ux, uy, vx, vy] = [bx - ax, by - ay, cx - ax, cy - ay]
   const d = 2 * (ux * vy - uy * vx)
   if (Math.abs(d) < 1e-9) return null

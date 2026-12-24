@@ -479,7 +479,7 @@ test('a spline whose flanks lie near an involute is no gear; a stub gear, and on
   ]) {
     const [n, said] = await read(spline)
     assert.equal(n, 0)
-    assert.match(said, /repeats (6|10|16|20) times round Z.* is no gear \(its teeth stand (0\.73|0\.99|1\.17|1\.66|1\.84) modules high and reach 0\.\d\d past their middle line, as a spline's do\): left to the profiles/)
+    assert.match(said, /repeats (6|10|16|20) times round Z.* is no gear \(its teeth stand (0\.73|0\.99|1\.17|1\.66|1\.84) modules high and reach 0\.\d\d past their middle line, as a spline's do\)$/)
   }
   // Eight straight sides, 32 × 38, read three times over: how far off the whole reading lay is not lost on the way.
   const first = { ...FEET, teeth: 8, module: 4.233, pressureDeg: 14.5, shift: -0.21, tipDiameter: 38.44, rootDiameter: 31.25, baseDiameter: 32.79, flankRms: 0.111 }

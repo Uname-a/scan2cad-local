@@ -493,7 +493,9 @@ morning; the rows stand in the order to take them.
 K81; B8; Y48, Y49, Y94 (the app's half); Studio's second build with W73, W74,
 W77 to W79, W87 to W89; the floor for parts a built-in model does not fit;
 batch 2 (B7, Y50 but its slots, Y51, Y52, Y92); batch 3 (A9, D8); batch 4's
-named items (X2 to X7, X10, X12, X16). K80 is in, switched off: its "Done
+named items (X2 to X7, X10, X12, X16); the nine language tests that turned
+every push red on GitHub, which let a language on hold lack texts now (W38).
+K80 is in, switched off: its "Done
 when" is not met. In Banana Scan's `dev` (`01878ee`), not in the app yet: Y45,
 Y47, and batch 7 but for the slots and the virtual caliper.
 
@@ -503,7 +505,6 @@ Y47, and batch 7 but for the slots and the virtual caliper.
 |---|---|---|
 | Batch 1, the cleanup: K82 to K89, then K90 with SR14 and SR9 | K82 to K89 on `claude/batch1-cleanup`; K90 being written there | K90; checked and merged |
 | The engine's pin to `01878ee` (Banana Scan's pull requests 91 to 95) | under way on `claude/engine-pin` | the new tools reviewed in the guard; Y45's tolerances and Y47's alignments used in the app; the ribbon's seventy tools run again (`docs/studio-tools.md`) |
-| GitHub's tests, red on every push to `dev` | nine of them, one a language: they ask for every text, and the translations are on hold (W38) | a language on hold lacks texts without failing, so that a real fault is seen again. Nothing is translated |
 | The numbers to change on a part drawn as half and mirrored | under way in a session of its own | checked and merged. Found by K80's runs: the plate came without its sizes |
 | W90 and W91: gears named by the wrong angle, splines, short flats (P2) | `claude/w90-gears`, nothing in it yet | all of it |
 | Y46's slots, the virtual caliper | on `feature/slots` and `feature/virtual-caliper`, on this computer only | brought up to Banana Scan's `dev`, pushed on the owner's yes, merged; the pin moved again; then Y50's slots |

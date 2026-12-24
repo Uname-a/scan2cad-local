@@ -507,8 +507,11 @@ stands (an element marked `data-i18n-html` whole, with its markup; one marked
 `data-i18n-skip` not at all), and the code passes its words through `t()`,
 `tn()` for a count, or `mark()` for a word shown later
 (`server/public/i18n.js`). After changing a text, run the extract script; it
-lists what each language lacks, and `server/test/i18n.test.js` fails until
-`server/public/locales/<code>.json` has it, with the same {names} and tags.
+lists what each language lacks. The nine translations are on hold since 23
+December 2026: a text a language lacks is shown in English, and
+`server/test/i18n.test.js` says how many there are and checks only those it
+has, for the same {names} and tags. With `TRANSLATIONS_ON_HOLD` there set to
+false it fails again until `server/public/locales/<code>.json` has every text.
 
 Layout:
 

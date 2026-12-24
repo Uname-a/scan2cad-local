@@ -22,6 +22,12 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   until the app is started again: some steps, smoothing above all, then take
   up to twice as long. With an AI model, up to three turns may be paid again
   each time.
+- **A comparison the engine cannot finish no longer costs the part.** On a part
+  of very many triangles, comparing it with the scan point by point, for the
+  colours on the results page, could hold the engine until it was closed, each
+  time anew, and the run ended without its part. Now it is left out after the
+  first time, the results say so, and the part is finished without the colours
+  and what is read from them.
 - **Regions: the scan cut into its faces, in Studio.** A *Regions* tab cuts the
   whole scan into regions with one slider, each in a colour and named by what
   it is: flat, round, cone, ball, ring, pulled, turned or free, with its size,

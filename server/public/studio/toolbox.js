@@ -85,7 +85,7 @@ export async function editFeature(id) {
   if (row.kind === 'sketch') return (await settle()) ? editSketch(id) : undefined
   // The words and the picture of the ribbon's tool for its kind; every field is shown, for each may be what is to change.
   const like = COMMANDS.find((c) => c.kind === row.kind)
-  await openBox({ name: `edit:${id}`, title: t('Edit {name}', { name: row.name }), tip: '', icon: like?.icon ?? null, like: like && { labels: like.labels, picks: like.picks, lists: like.lists }, kind: row.kind, editing: id })
+  await openBox({ name: `edit:${id}`, title: t('Edit {name}', { name: row.name }), tip: '', icon: like?.icon ?? null, like: like && { tab: like.tab, labels: like.labels, picks: like.picks, lists: like.lists }, kind: row.kind, editing: id })
 }
 
 /** The view's own cutaway, by the button that opens its controls. */
@@ -215,7 +215,7 @@ async function takeBack(now, { quiet = false } = {}) {
 
 function drawBox() {
   const now = box
-  const head = make('div', { class: 'tb-head' }, now.icon ? picture(now.icon, 18) : null, make('h2', { id: 'tb-title', text: now.title }), make('button', { class: 'ghost tb-x', 'data-help': studioHelp(now.id), 'aria-label': t('Help with this tool'), title: t('Help with this tool, in the guide') }, picture('help', 14)), make('button', { class: 'ghost tb-x', 'aria-label': t('Close'), title: t('Close (Esc)'), click: () => closeTool() }, picture('close', 14)))
+  const head = make('div', { class: 'tb-head' }, now.icon ? picture(now.icon, 18) : null, make('h2', { id: 'tb-title', text: now.title }), make('button', { class: 'ghost tb-x', 'data-help': studioHelp((now.entry ?? now.like)?.tab), 'aria-label': t('Help with this tool'), title: t('Help with this tool, in the guide') }, picture('help', 14)), make('button', { class: 'ghost tb-x', 'aria-label': t('Close'), title: t('Close (Esc)'), click: () => closeTool() }, picture('close', 14)))
   const tip = make('p', { class: 'tb-tip dim', id: 'tb-tip' })
   drawTip(tip, now.tip)
   const warn = changesScan(now.def) ? make('p', { class: 'tb-warn' }, picture('warning', 14), make('span', { text: t('This changes the scan itself, which the part is measured against in this session.') })) : null

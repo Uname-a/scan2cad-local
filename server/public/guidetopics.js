@@ -31,6 +31,9 @@ export const GUIDE = [
     text: [
       mark('Choose “Clean a scan” in New scan, beside “Scan to CAD”. The panel beside the scan goes stage by stage: Tidy, Align (with two scans or more), Mesh, Files. Tidy it up takes the table, loose bits, doubled layers, marker dots and stray points; Make the mesh meshes what is left and mends it. Every step is a line in a list under the stages: switch it off, change its numbers, or undo it, and the rest is played again. With an AI model set up, “Which is the part?” tells the part from a clamp or the table. The cleanup ends in the mesh: download it, change it with its own steps, or Send to Scan to CAD, where its STEP is made.'),
       mark('What comes of a cleanup stands under Files: the mesh to download, and “Send to Scan to CAD”.'),
+      mark('Add a dot (Engineer) is for a marker dot the search missed: press Marker dots under Tidy, choose the dot’s size, click its middle on the scan, then press “Remove the dots ticked”.'),
+      mark('Pick the base (Engineer) takes away the table or turntable where it was not found by itself: click three points on it, well apart, and all that lies on their plane or under it goes.'),
+      mark('Set the axes (Engineer) lays the scan square: click a flat face of the part, which goes onto XY, then a side face for the X axis, or press Enter for none, then the point that is to be the origin.'),
     ],
   },
   {
@@ -39,6 +42,9 @@ export const GUIDE = [
     text: [
       mark('Select what is not the part with the tools in the strip under the scan, and Delete there takes it away.'),
       mark('The tools stand in a strip at the foot of the view, and work as in Revo Scan: Rectangle, Lasso, Piece (a loose piece by a click), Clip (one side of a line) and, in Engineer, Polygon, Brush and Item. Each shape adds to the selection; with Ctrl + Shift or Alt held it takes away. Ctrl + drag turns the view and Shift + drag moves it under any tool. Delete takes away what is selected, Esc lets it go, Ctrl + Z undoes. Only what is shown is selected: not a scan switched off, nor what the plane hides. Plane stands a cutting plane on the scan, set by three clicks, by the selection, through three markers or square to X, Y or Z; drag its handle, then select or delete what it hides. With a mesh made, turn the strip from Points to Mesh: the same tools select its triangles, Delete takes them off, and “Fill the hole it leaves” closes what that opens.'),
+      mark('Turn is for looking and selects nothing: drag turns the scan, Shift + drag moves it, the wheel zooms, and V comes back to it from another tool.'),
+      mark('Smooth evens out the mesh where you paint: with the strip on Mesh, hold the button and drag over the rough place, and let go; [ and ] change the brush’s size, and each stroke is a step under Mesh that can be undone.'),
+      mark('Bridge (Engineer) divides a large hole in the mesh: with the strip on Mesh, click two places on the hole’s rim, across from each other, and a strip is laid between them; then fill each half under Mesh with “Fill it”.'),
     ],
   },
   {
@@ -63,6 +69,7 @@ export const GUIDE = [
       mark('The sentence with the part’s name says how well it matches the scan, and the colours switched on over the view show where it does not: red where the scan stands outside the part, blue where it lies inside.'),
       mark('The share of the scan within ±T of the part: T is the tolerance, from the process or as you set it. The deviation colours show where they differ: red where the scan stands outside the part (the part is too small there), blue where it lies inside. Amber is surface the scanner never saw, inferred. The cube in the view’s corner turns with the part: click a side to look from there, drag it to turn the part, or press the house for the whole part. To look inside, cut the part open: Cutaway under Show (Engineer), “Cut the part open” under More tools (Simple). Only the view is cut, not the part.'),
       mark('Show me where turns the part to the worst place and says what is wrong there; Next goes on to the next one. In the cutaway, drag the blue arrows to move the cut, or press Face and click a face to cut from there (Engineer, Studio); the brown line on the cut is the scan, and Measure works across the cut, to read a wall’s thickness. Right-click the part, without dragging, to measure from that point, ask about it or fit the view; in Engineer also to place a hint, copy the point or turn to a side.'),
+      mark('Section (Engineer) draws the part’s outline over the scan, both cut at one plane: choose the axis to cut across and how far along it, click the picture to see it alone, or take the cut to a CAD program with Download DXF.'),
     ],
   },
   {
@@ -117,6 +124,7 @@ export const GUIDE = [
     title: mark('Telling the app what the scan cannot'),
     text: [
       mark('Hints, in the 3D view: a feature said in words ("a Ø8 bore, through"), an area to ignore, a plane the part is symmetric about. Prepare keeps only the scan inside a box, leaves out what you brush or lasso over (putty, a clamp), and smooths it. Both are used by the next build.'),
+      mark('Axes (Engineer) is for a part that lies the wrong way round: choose which side is up and what its long side lies along, see the view turn to show it, then press “Build again with these axes”.'),
     ],
   },
   {
@@ -125,6 +133,7 @@ export const GUIDE = [
     text: [
       mark('A file that does not say its units is read in millimetres; a part under 8 mm is offered in inches. To correct the size from the real part, measure a length in Measure, type what calipers read, and build again: the scan is scaled to it.'),
       mark('The bar in the view’s corner shows how long a length is where the view turns about; what is nearer looks a little larger. For a view like a drawing’s, tick Flat view under Show (Engineer): there the bar is true everywhere.'),
+      mark('With Measure open, choose a distance, an angle or a radius and click two or three points on the part or on the scan’s points: each reading is listed, and its cross takes it away.'),
     ],
   },
   {
@@ -133,6 +142,7 @@ export const GUIDE = [
     text: [
       mark('The Save button at the top saves the part in the file it was built for, a STEP as a rule, and “More files” beside it has all the others.'),
       mark('The STEP opens anywhere. The FreeCAD macro, the Fusion script and the SOLIDWORKS macro build the part again with its history and parameters; what they cannot build is named, and the STEP holds it. Scan faces (Engineer) shows the flat and round faces the app read off the scan.'),
+      mark('With Scan faces open, the scan’s points are coloured by the face each lies on and the faces are listed with their sizes: the words beside one cut the part there, make the hole or the boss, or start a sketch on a flat one.'),
     ],
   },
   {
@@ -157,24 +167,38 @@ export const GUIDE = [
       mark('The scans, the parts and the engine stay here. An AI model in the cloud reads measurements, pictures of the part and the file names (Settings can hide the names). The built-in route sends nothing anywhere; your own agent reads what it asks for, in its own app, on your account.'),
     ],
   },
+  {
+    id: 'ribbon',
+    title: mark('Studio’s ribbon, tab by tab'),
+    text: [
+      mark('Main holds the tools used most, in the order of the work; each is under its own tab too.'),
+      mark('Scan reads the scan and changes nothing on the part: fill in what the box asks for, press Run (OK for Thickness), and the answer stands in the box.'),
+      mark('Reference lays planes, cylinders, points and the like on the scan, to build from and to measure between: with a Fit tool open, click the scan where the box says, press OK, and what was fitted stands under Objects. Line, Construct and Dimension start from what is fitted already.'),
+      mark('Sketch is for the outlines that solids are made from: “New sketch” wants a plane or a flat face, “Sketch from the scan’s cut” a plane to cut the scan at and lines fitted to the cut, and “Edit the sketch” a sketch that is there. Done in the editor keeps what you drew.'),
+      mark('Solid makes material, or cuts it away where Operation says so: have ready what it starts from, a sketch for Extrude and Revolve, a face for Hole, a body for Pattern and Mirror, look at it with Preview, and keep it with OK. What is kept stands in History.'),
+      mark('Modify changes the body that is there: pick its edges for Round and Chamfer, its faces for Shell, “Move a face” and “Delete a face”, or the body itself, give the size, and press OK. Cancel takes a preview back.'),
+      mark('Surface is for shapes no sketch describes: “Freeform body” wants a place on the scan and where the body ends, Surface a box round what it is to follow, Extract something fitted under Reference, and “Patch network” covers the whole scan by itself. OK builds it, which can take minutes.'),
+      mark('Inspect checks the part and changes nothing on it: press Run, and the answer stands in the box. Two are not like the rest: “Fit a feature again” changes a number of the part to what the scan has, and Cutaway cuts only the view open.'),
+    ],
+  },
 ]
 
 /** The topic and the sentence each tool's "?" opens: [topic, how the sentence begins (English), or nothing for the whole topic]. */
 export const TOOL_HELP = {
   // The main window's tools, by their data-tool.
-  measure: ['units', 'To correct the size'],
+  measure: ['units', 'With Measure open'],
   deviation: ['match', 'The deviation colours'],
-  section: ['match', 'To look inside'],
+  section: ['match', 'Section (Engineer) draws'],
   cutaway: ['match', 'To look inside'],
   faces: ['faces'],
   feature: ['changing', 'Add a round'],
   sketch: ['sketch'],
-  axes: ['hints'],
+  axes: ['hints', 'Axes (Engineer) is'],
   hints: ['hints', 'Hints, in the 3D view'],
   prepare: ['hints', 'Prepare keeps'],
-  regions: ['cad', 'Scan faces'],
+  regions: ['cad', 'With Scan faces open'],
   // The cleanup's, by their data-cl-tool.
-  'clean-orbit': ['selecting'],
+  'clean-orbit': ['selecting', 'Turn is for looking'],
   'clean-rect': ['selecting', 'The tools stand'],
   'clean-lasso': ['selecting', 'The tools stand'],
   'clean-piece': ['selecting', 'The tools stand'],
@@ -184,25 +208,26 @@ export const TOOL_HELP = {
   'clean-item': ['selecting', 'The tools stand'],
   'clean-plane': ['selecting', 'Plane stands'],
   'clean-plane3': ['selecting', 'Plane stands'],
-  'clean-msmooth': ['selecting', 'With a mesh made'],
-  'clean-bridge': ['selecting', 'With a mesh made'],
-  'clean-dot': ['cleaning', 'Tidy it up takes'],
-  'clean-base3': ['cleaning', 'Tidy it up takes'],
-  'clean-axes': ['cleaning'],
+  'clean-msmooth': ['selecting', 'Smooth evens out'],
+  'clean-bridge': ['selecting', 'Bridge (Engineer) divides'],
+  'clean-dot': ['cleaning', 'Add a dot (Engineer)'],
+  'clean-base3': ['cleaning', 'Pick the base (Engineer)'],
+  'clean-axes': ['cleaning', 'Set the axes (Engineer)'],
   'clean-mark3': ['selecting', 'Plane stands'],
   'clean-pairs': ['meshing', 'Several scans are aligned'],
-  // Studio's boxes (studioHelp).
+  // Studio's boxes (studioHelp): by the ribbon's tabs, and one of none.
   studio: ['studio', 'A tool opens as a box'],
-  'studio-sketch': ['studio', 'Under Sketch'],
-  'studio-fit': ['studio', 'The foot says'],
+  'studio-scan': ['ribbon', 'Scan reads the scan'],
+  'studio-reference': ['ribbon', 'Reference lays'],
+  'studio-sketch': ['ribbon', 'Sketch is for the outlines'],
+  'studio-solid': ['ribbon', 'Solid makes material'],
+  'studio-modify': ['ribbon', 'Modify changes the body'],
+  'studio-surface': ['ribbon', 'Surface is for shapes'],
+  'studio-inspect': ['ribbon', 'Inspect checks the part'],
 }
 
-/** Which of those a box in Studio opens: by its id in the ribbon (studio/commands.js); none for a tool of All tools. */
-export function studioHelp(id = '') {
-  if (['sketch-from-cut', 'sketch-new', 'sketch-edit', 'candidates', 'slices'].includes(id)) return 'studio-sketch'
-  if (['fit-scan', 'volume-error', 'review'].includes(id)) return 'studio-fit'
-  return 'studio'
-}
+/** Which of those a box in Studio opens: by the tab its tool has in the ribbon (studio/commands.js); none for a tool of All tools. */
+export const studioHelp = (tab = '') => (TOOL_HELP[`studio-${tab}`] ? `studio-${tab}` : 'studio')
 
 /** A text in its sentences, each with the space after it, so that joined they are the text again. */
 export function sentencesOf(text) {

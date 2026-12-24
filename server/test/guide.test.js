@@ -10,7 +10,7 @@ import { GUIDE, TOOL_HELP, findSentence, searchGuide, sentenceIn, sentencesOf, s
 
 // Studio's parts read the page's address as they load.
 globalThis.location ??= { hash: '' }
-const { COMMANDS } = await import('../public/studio/commands.js')
+const { COMMANDS, TABS } = await import('../public/studio/commands.js')
 
 const PUBLIC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'public')
 const page = (f) => fs.readFileSync(path.join(PUBLIC, f), 'utf8')
@@ -34,16 +34,28 @@ test('every tool has its help: the view’s, the cleanup’s and each box of Stu
   const html = page('index.html')
   for (const tool of valuesOf(html, 'data-tool')) assert.ok(TOOL_HELP[tool], tool)
   for (const tool of [...valuesOf(html, 'data-cl-tool'), 'mark3']) assert.ok(TOOL_HELP[`clean-${tool}`], tool)
-  for (const c of COMMANDS) assert.ok(TOOL_HELP[studioHelp(c.id)], c.id)
-  assert.ok(TOOL_HELP[studioHelp()], 'a tool of All tools')
-  assert.equal(studioHelp('sketch-new'), 'studio-sketch')
-  assert.equal(studioHelp('extrude'), 'studio')
+  // A tool of the ribbon opens the sentence of its own tab; one of All tools has none, and opens how a box works.
+  for (const x of TABS.filter((x) => x.id !== 'main')) assert.equal(studioHelp(x.id), `studio-${x.id}`)
+  for (const c of COMMANDS) assert.equal(studioHelp(c.tab), `studio-${c.tab}`, c.id)
+  assert.equal(studioHelp(), 'studio')
   for (const f of ['index.html', 'studio.html']) {
     const named = valuesOf(page(f), 'data-help')
     assert.ok(named.length)
     for (const x of named) assert.ok(TOOL_HELP[x], `${f}: ${x}`)
     for (const id of ['guide-dlg', 'guide-title', 'guide-find', 'guide-find-row', 'guide-found', 'guide-body', 'guide-about']) assert.ok(page(f).includes(`id="${id}"`), `${f}: ${id}`)
   }
+})
+
+test('the tools with a sentence of their own open that one, not a topic nor another tool’s', () => {
+  const own = ['measure', 'section', 'axes', 'regions', ...['orbit', 'msmooth', 'bridge', 'dot', 'base3', 'axes'].map((x) => `clean-${x}`), ...TABS.filter((x) => x.id !== 'main').map((x) => `studio-${x.id}`)]
+  const said = own.map((tool) => {
+    const [topic, begins] = TOOL_HELP[tool]
+    assert.ok(begins, `${tool}: only the topic ${topic}`)
+    return sentenceIn(topicOf(topic), begins)
+  })
+  assert.ok(said.every(Boolean))
+  assert.equal(new Set(said).size, own.length, 'each its own')
+  for (const [other, at] of Object.entries(TOOL_HELP)) if (!own.includes(other)) assert.ok(!said.includes(sentenceIn(topicOf(at[0]), at[1])), other)
 })
 
 test('a text in its sentences, and one of them in another language', () => {

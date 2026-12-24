@@ -5,9 +5,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
+import vm from 'node:vm'
 
 const require = createRequire(import.meta.url)
-const { linkAction, fromService, isJobId, studioUrl, isPrintFile, isStepFile, isOutFile } = require('../../desktop/origin.cjs')
+const { linkAction, fromService, isJobId, studioUrl, showScript, isPrintFile, isStepFile, isOutFile } = require('../../desktop/origin.cjs')
 const { findCadApps, fusionLink } = require('../../desktop/cadapps.cjs')
 
 const svc = 'http://127.0.0.1:8470'
@@ -39,6 +40,14 @@ test('Studio: a window of its own on the service, the job after the #', () => {
   assert.equal(u, 'http://127.0.0.1:8470/studio.html#job=mn8k2x-4f')
   assert.equal(linkAction(u, svc), 'allow')
   assert.ok(fromService(u, 'http://127.0.0.1:8470/'))
+})
+
+test('a part shown in the open window: its address set, and told again where it is that already', () => {
+  const page = { location: { hash: '' }, told: 0, dispatchEvent: () => page.told++, Event: class {} }
+  vm.runInNewContext(showScript('#job=abc'), page)
+  assert.deepEqual([page.location.hash, page.told], ['#job=abc', 0], 'the browser tells of the change itself')
+  vm.runInNewContext(showScript('#job=abc'), page)
+  assert.deepEqual([page.location.hash, page.told], ['#job=abc', 1])
 })
 
 test("the IPC handlers' arguments: a job id and a part's file name, never a path", () => {

@@ -21,7 +21,7 @@ const { pathToFileURL } = require('node:url')
 const { EngineWindow } = require('./engine-window.cjs')
 const { CardWindow } = require('./card-window.cjs')
 const { commandFor, madePart, readOnFinish, runFor, writeOnFinish } = require('./finishcmd.cjs')
-const { linkAction, fromService, isJobId, studioUrl, isPrintFile, isStepFile, isOutFile } = require('./origin.cjs')
+const { linkAction, fromService, isJobId, studioUrl, showScript, isPrintFile, isStepFile, isOutFile } = require('./origin.cjs')
 const { activeJobs, closeAction, closeChoice, quitWhenIdle, PowerHold, CrashGuard, crashed, devToolsAllowed, launchToken, noticeOf, taskbarProgress, sameProgress } = require('./runstate.cjs')
 const { trayQueueAction, queueStartedAtTime, windowCloseAction, queueSummary, sameSummary, trayWanted, loginItemSupported, loginItem, loginItemOn, TRAY_START_ARG, shouldTellTray } = require('./tray.cjs')
 const { placeWindow, besideOthers, keepPlace } = require('./windowplace.cjs')
@@ -360,7 +360,7 @@ const activeCount = () => (svc ? activeJobs(svc.jobs.list()).length : 0)
 // The inbox, or the watched folder (CLEANUP.md K77): either keeps the app watching with the window closed.
 const inboxOn = () => Boolean(svc && !setupMode && (svc.settings.get().inbox?.enabled || svc.settings.get().watched?.enabled))
 
-/** The main window brought up: shown again from the tray, or opened anew (at `hash`, a job's). */
+/** The main window brought up: shown again from the tray, or opened anew; at `hash`, a job's, where one is given. */
 function showMainWindow(hash = '') {
   if (!svc || setupMode) return
   if (!mainWin) {
@@ -371,6 +371,7 @@ function showMainWindow(hash = '') {
   if (mainWin.isMinimized()) mainWin.restore()
   mainWin.show()
   mainWin.focus()
+  if (hash) mainWin.webContents.executeJavaScript(showScript(hash)).catch(() => {})
 }
 
 /**
@@ -1237,7 +1238,7 @@ function openScanArgs(argv, cwd) {
 app.on('second-instance', (_event, argv, workingDirectory) => {
   const opened = openScanArgs(argv, workingDirectory)
   // A second start without the command line's or the login item's switch: the person wants the window (hidden in the tray, or none yet).
-  if (!argv.includes('--hidden') && !argv.includes(TRAY_START_ARG)) showMainWindow(opened.length ? `#job=${opened[opened.length - 1]}` : '')
+  if (!argv.includes('--hidden') && !argv.includes(TRAY_START_ARG)) showMainWindow(opened.length && !mainWin ? `#job=${opened[opened.length - 1]}` : '')
   else if (mainWin?.isVisible()) mainWin.focus()
 })
 

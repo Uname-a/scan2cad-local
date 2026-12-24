@@ -3159,3 +3159,46 @@ triangles sends them all to the engine, and a click's plane takes over 2 s on
 10 million. The cylinder asked for at a flat place was refused in 0.4 s and in
 11.8 s. Not measured: a mesh over 10 million, a card other than this one, the
 processor drawing, and a computer with less memory.
+
+### What was mended, the same day
+
+The same meshes, script and computer, other work running beside it before and
+after. "Before" is the code of the table above, run again that afternoon.
+
+| | 4.36 million, before | 4.36 million, after | 10.04 million, after |
+|---|---|---|---|
+| Studio opens | 14.2 and 12.8 s | 10.9 and 10.2 s | 19.8 s |
+| A first sketch | 2.2 and 2.5 s | 0.18 s | 0.26 s |
+| An extrude, built and measured | 18.7 and 18.1 s | 1.3 s; 10.4 s within 13 s of opening | 9.5 s |
+| A second sketch; a second extrude | 14.8 and 16.0; 17.6 s | 1.0 and 1.1; 1.2 and 1.3 s | 1.2; 1.5 s |
+| Undo; redo | 8.4 and 15.7; 16.6 and 17.5 s | 1.0; 1.1 s | 2.3; 3.3 s |
+| A plane fitted to a selection, first; again | 4.2 and 5.2 s (0.9 million) | 1.1; 0.2 s (0.9 million) | 3.7; 0.7 s (9.5 million) |
+| A plane fitted at a click | 0.35 to 0.79 s | 0.80; 0.26 s | 1.5; 2.0 s |
+
+The part here is a small disc in the middle of the scan. A part as large as
+the scan takes longer to measure: on a made-up block of 4.36 million with a
+box its own size the measure alone was 14.2 to 14.8 s and is 3.9 s.
+
+What it was:
+
+- After each change the engine was asked for the worst patches and the far
+  places too, which Studio's foot line does not show. It is now asked for the
+  counts alone, and the far ones are the points it did not read.
+- The project was saved after each change, 8 to 14 s in which the engine does
+  nothing else, so the next change waited. Where a save takes over a second it
+  now waits for a pause of twice its length, two minutes of changes at most.
+  An engine that stops can so lose up to those two minutes; on a small scan
+  every change is saved as before.
+- A first sketch waited for a solid that nothing made.
+- The engine's numbers of the points selected were looked up by words; they
+  are looked up by numbers (8.2 to 0.5 s for a whole mesh of 4.36 million).
+
+What is the engine's own, and only it can mend: loading the scan (8.4 s of the
+10 to 11 s on 4.36 million), handing it to the kernel, which the first solid
+after opening waits for (some 9 s), sorting every distance of a comparison
+though no patch is asked for, packing the whole scan into each save, and
+looking 4 to 11 s for a cylinder on a flat place before it refuses.
+
+The share "within the tolerance" was wrong where the part's tolerance is not
+0.1 mm: the engine counts it at the comparison's `range`, which was not
+given and is then 0.1 mm. Studio gives it now.

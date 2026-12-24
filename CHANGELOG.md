@@ -7,6 +7,12 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Studio is quicker on a scan of millions of triangles.** On one of 4.36
+  million a feature is built and measured in 1 to 2 s, where it took 15 to 18,
+  and undone as fast. The first one after opening can still take 10 s. A scan
+  that takes long to save is saved in a pause, or after two minutes of changes.
+  The share of the scan within the tolerance is now read at the part's own
+  tolerance where that is not 0.1 mm.
 - **A Revo Scan point cloud is known by its file as a raw capture.** With "Clean
   the scan before modelling" on, it takes the whole cleaning, also where only
   a few specks stand apart from the part. The setting stays off by default.

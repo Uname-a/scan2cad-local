@@ -2661,6 +2661,24 @@ requests, made under its own rules.
   scatter takes, split into repeat and person, by the published method (gauge
   R&R). Under a tenth is good; over three tenths is not fit for that
   dimension, and the report says so. Works on scans from any route.
+  - **Built 24 December** (`server/src/repeatability.js`, in the plan's
+    window, Engineer): *Begin a study*, and every scan the plan measures from
+    then on counts, by its serial number and its inspector, until *End the
+    study*. For each point and size: how much of its tolerance the repeats, the
+    people and both take (six standard deviations over the tolerance, by the
+    analysis of variance), and a verdict. Beside it the range the share lies
+    in, 95 in 100, which with three people is wide. A scan without a number or
+    an inspector is not counted, nor is the same scan measured twice; people
+    and parts that do not make a whole table are left out, and the count is
+    shown. As a CSV with every run. What the last study found not fit is said
+    over the figures in the report and PDF of each part measured after it.
+  - **Held to** the worked example of the AIAG manual (ten parts, three
+    people, three times): repeat 0.19993, person 0.22684, both 0.30237, part
+    1.04233, four groups, as printed. On made-up studies the share found is the one
+    put in, and nine ranges in ten hold it.
+  - **Not tried:** real people, parts and scans. A dimension with one limit
+    has no share. The share is of the tolerance only; that of the parts' own
+    spread is in the CSV as standard deviations.
 - **Y50 · Features read off the CAD part · Both · M · P2.** *Built 24
   December.* Every plane,
   cylinder, cone, sphere, circle and slot of the STEP offered as a nominal

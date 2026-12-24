@@ -44,7 +44,7 @@ export async function measureCheck({ dir, outDir, base, result, measure, plan = 
         read.points = { list: points.map((p, i) => ({ id: items.points[i].id, from: items.points[i].from, ...p })), ...n }
       }
     }
-    takeMeasured(result, read, { measure: items, every: Boolean(plan) })
+    takeMeasured(result, read, { measure: items, every: Boolean(plan), unfit: plan?.unfit })
     log(measuredWords(result.inspect))
   } else takeMeasured(result, null)
   result.measure = items

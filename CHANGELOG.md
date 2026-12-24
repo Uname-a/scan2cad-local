@@ -7,6 +7,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **How far your measuring can be trusted, on your own part.** A measuring plan
+  can hold a repeatability study (gauge R&R): the same parts scanned several
+  times by several people. For each point and size it shows how much of the
+  tolerance the scatter alone takes, from repeat and from person. Over 30 % is
+  not fit for that dimension, and the reports after it say so (Engineer).
 - **A Revo Scan scan is fused again on the graphics card in an installed app
   too.** The program that does it on an NVIDIA card (GTX 16, RTX 20 and newer)
   comes with the installers now, 0.2 MB of it and nothing of NVIDIA's. Settings

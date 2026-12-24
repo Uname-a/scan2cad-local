@@ -7,6 +7,24 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A check that "cannot be told" is said so everywhere.** The command line and
+  an AI agent's tools called a scan checked against its CAD part "not done"
+  when the scanner's own error leaves its verdict open. They now say *pass*,
+  *fail* or *cannot be told*, the last with its reason, and `--json` has the
+  word as `check`.
+- **Straightness, true position and run-out, in Studio.** *Dimension* on the
+  Reference tab measures them: a hole's position from up to three datums and
+  the place the drawing gives, how straight an axis or a face is, and the
+  circular or total run-out about an axis. Where the scan did not show enough
+  of the part, the value is the least it can be and the limit "cannot be
+  told", never a pass. Straightness and run-out have the scan's own noise in
+  them, and say so. A part with one of these in it does not open in an earlier
+  version of the app.
+- **The scan laid by its drawing, in Studio.** Two more tools on the Scan tab:
+  *On reference points*, where the drawing gives the places of balls, circles
+  or points, and *Zero, Z and X by hand*.
+- **The engine is Banana Scan `01878ee`.** Its wall thickness and deviation
+  share one search tree, with the same readings.
 - **Another scan can be added to a cleanup already begun:** the underside,
   say, scanned afterwards. Drop it on the cleanup, or press "Add a scan" in its
   list of scans: it is read, placed on the scans there and merged with them.

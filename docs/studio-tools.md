@@ -1,11 +1,13 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Studio's tools, each seen to work
 
-Engine: Banana Scan e9fc3e7 (ScanRuler 0.15.11). Run of 2026-12-23.
+Engine: Banana Scan 01878ee (ScanRuler 0.15.11). Run of 2026-12-24.
 
-Each of the ribbon's seventy tools was run once to an OK on a made-up part,
+Seventy-two of the ribbon's tools were each run once to an OK on a made-up part,
 and the part was then put back as it was. A tool that cannot do its work would
-stand here with the reason; in this run there is none.
+stand here with the reason; in this run there is none. The other 29 are not
+tried here: aligning in one box, selecting, the regions, and what is made from
+them. They work in the page, or put several of the engine's tools together.
 
 Run it again after the engine moves, or after a change to the ribbon or to a
 tool's box:
@@ -31,6 +33,8 @@ Both are made in `server/bench/toolpart.js`.
 
 | Tab | Tool | Engine tool or kind | Tried on | Answer |
 |---|---|---|---|---|
+| Scan | On reference points | `align_references` | the ball held every way, two places on the top along Z, one on a side along Y | RMS in mm 0 |
+| Scan | Zero, Z and X by hand | `align_frame` | the ball as the zero point, the plate’s top as Z | move along X in mm 45.002 |
 | Scan | Check the scan | `scan_qa` | the plate’s scan | holes, noise and thickness read |
 | Scan | Inspect the mesh | `mesh_inspect` | the plate’s scan | its triangles counted |
 | Scan | Find faults | `mesh_doctor` | the plate’s scan | the kinds of fault counted |
@@ -42,7 +46,7 @@ Both are made in `server/bench/toolpart.js`.
 | Scan | Repeats round an axis | `scan_pattern` | the gear | count 18 |
 | Scan | Draft of the walls | `scan_draft` | the plate’s scan | 12 walls |
 | Scan | Gears | `scan_gear` | the gear | teeth 18 |
-| Scan | Read a thread | `reverse_thread_read` | the threaded post | pitch 1.742 |
+| Scan | Read a thread | `reverse_thread_read` | the threaded post | pitch 1.743 |
 | Scan | Tube centreline | `reverse_scan_tube_trace` | the bent bar | bend radius 10.003 |
 | Reference | Fit a plane | `element_fit` | the plate’s top | normal along Z 1 |
 | Reference | Fit a cylinder | `element_fit` | the bore | radius 5.001 |
@@ -53,7 +57,7 @@ Both are made in `server/bench/toolpart.js`.
 | Reference | Point | `element_fit` | the plate’s top | Point 1 |
 | Reference | Curved patch | `scan_fit_surface` | the lump | read as a dome |
 | Reference | Construct | `element_construct` | a fitted plane | Plane 2 |
-| Reference | Dimension | `dimension_add` | two fitted planes | distance in mm 8 |
+| Reference | Dimension | `dimension_add` | the bore, from the underside and two sides | true position in mm 0.004 |
 | Sketch | Sketch from the scan’s cut | the page’s own | the plate’s scan, cut at 4 mm | a sketch of 7 lines and arcs |
 | Sketch | New sketch | kind `sketch` | the plate’s top | Sketch 3 |
 | Sketch | Slices at several heights | `reverse_section_stack` | the plate’s scan | heights 3 |
@@ -102,7 +106,7 @@ Both are made in `server/bench/toolpart.js`.
 | Inspect | Clearance | `reverse_body_clearance` | the plate and a block 4 mm over it | a gap of 4 mm |
 | Inspect | Cutaway | the page’s own | the view | the view’s own, no tool of the engine’s: seen in the page |
 
-70 of 70 answered, on Banana Scan 0.15.11.
+72 of 72 answered, on Banana Scan 0.15.11.
 
 "Tried on" says what the tool was given; what it needed first (a sketch, a
 second body, a surface) was made for it.

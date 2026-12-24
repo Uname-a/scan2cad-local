@@ -726,7 +726,8 @@ test('the cleanup page: what the one click was not sure of, one at a time in Sim
     await js(`document.querySelector(${JSON.stringify(sel)}).click()`)
   }
   const points = () => js("Number(/^[\\d,]+/.exec(document.querySelector('#cl-status').textContent)[0].replaceAll(',', ''))")
-  const there = () => until("!document.querySelector('#cl-findings').hidden && /^[\\d,]+ points/.test(document.querySelector('#cl-status').textContent)", 'what it was not sure of')
+  // Its own count: the one before it is said till its points are in, and the view is fitted to them then.
+  const there = () => until(`!document.querySelector('#cl-findings').hidden && document.querySelector('#cl-status').textContent.startsWith(${JSON.stringify(`${readState(dir).current.count.toLocaleString('en-US')} points`)})`, 'what it was not sure of')
   svc.settings.update({ engine: { consent: true }, setup: { done: true, choice: 'skip' }, ui: { tour: { cad: true, clean: true } } })
   await open(`#job=${job.id}`)
   await there()

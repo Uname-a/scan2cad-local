@@ -10,7 +10,8 @@ import path from 'node:path'
 import { MESH_OPS, checkMeshStep, rimNumbers } from '../src/cloud/meshops.js'
 import { checkSelection } from '../src/cloud/select.js'
 import { newRims, stlPositions, takeTriangles, takeTrianglesApart } from '../src/cloud/triangles.js'
-import { distance2, nearestTriangle, pickAgain, pickMesh, pickTriangles, takenOf } from '../public/clean/meshpick.js'
+import { boxOf } from '../public/clean/meshfind.js'
+import { distance2, nearestTriangle, pickAgain, pickMesh, pickTriangles } from '../public/clean/meshpick.js'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scan2cad-triangles-'))
 
@@ -86,7 +87,7 @@ test('piece, brush, grow and shrink, and shapes added and taken away', () => {
   assert.deepEqual(pickAgain(m, less, { sel: both, mask: pickTriangles(m, both) }), mask)
   const longer = { ...both, parts: [...both.parts, rect(0.2)] }
   assert.deepEqual(pickAgain(m, longer, { sel: both, mask: pickTriangles(m, both) }), pickTriangles(m, longer))
-  assert.deepEqual(takenOf(m, piece).size.size, [20, 20, 0])
+  assert.deepEqual(boxOf(m, piece).size.size, [20, 20, 0])
 })
 
 test('a place’s distance from a triangle: inside it, off a side, off a corner', () => {

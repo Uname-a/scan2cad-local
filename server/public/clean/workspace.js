@@ -13,7 +13,6 @@
 
 import * as THREE from 'three'
 import { OrbitControls } from '../vendor/three/OrbitControls.js'
-import { STLLoader } from '../vendor/three/STLLoader.js'
 import { TransformControls } from '../vendor/three/TransformControls.js'
 import { $, api, esc, state } from '../app/core.js'
 import { mark, t, tn } from '../i18n.js'
@@ -25,7 +24,7 @@ import { planeThrough } from './plane3.js'
 import { fitPlane, planeOfThree } from './planefit.js'
 import { paneMenu } from './menu.js'
 import { howOf, leftDoes, moveView } from './viewmouse.js'
-import { pickAgain, pickMesh, pickTriangles, takenOf } from './meshpick.js'
+import { MeshTriangles } from './meshselect.js'
 import { initFold, unfold } from './planebox.js'
 import { BRUSHES, CLICKS, SELECTS, ON_MESH, ON_POINTS, brushSize, offered, setBrushSize, showStrip, stepBrush, toolButton } from './strip.js'
 import { followWork, initStages, newWork, showStage, stageNow } from './stages.js'
@@ -50,10 +49,8 @@ let sel = null
 let selMask = null
 let selCount = 0
 let selSize = null // the box of all that is selected, mm (CLEANUP.md K73)
-/** The mesh shown, to select triangles of (meshpick.js), and those selected: { sel, mask }, lit by a mesh of their own (W11). */
+/** The mesh shown, to select triangles of (W11), in a worker of its own (meshselect.js, W42). */
 let triangles = null
-let picked = null
-let lit = null
 let tool = 'orbit'
 /** What the tools act on, 'points' or 'mesh' (STUDIO.md W7): the strip's switch, shown while there is a mesh. */
 let target = 'points'
@@ -476,7 +473,7 @@ let previews = 0
 async function preview() {
   // Shapes drawn one after another: only the last one's answer is shown.
   const ticket = ++previews
-  if (target === 'mesh') return previewMesh()
+  if (target === 'mesh') return (finding = previewMesh(ticket))
   if (!sel) {
     selMask = null
     selCount = 0
@@ -502,66 +499,37 @@ async function preview() {
   return ok
 }
 
-/** The triangles selected found on the mesh the page holds, at once, and lit (W11). False where it could not be. */
-function previewMesh() {
+/** The mesh's selection as it is being found: a button that acts on it waits for this. */
+let finding = null
+/** The triangles selected found by the mesh's worker, less what the plane hides now, and lit (W11, W42). False where they could not be. */
+async function previewMesh(ticket) {
   let ok = true
+  let got = null
   try {
-    if (sel && triangles) {
-      picked = { sel, mask: pickAgain(triangles, sel, picked) }
-      // Less what the plane hides now, as selNow has it for the step.
-      const shown = shownNow()
-      const mask = picked.mask.slice()
-      if (shown) {
-        const seen = pickTriangles(triangles, { kind: 'all', shown })
-        for (let i = 0; i < mask.length; i++) mask[i] &= seen[i]
-      }
-      const taken = takenOf(triangles, mask)
-      selCount = taken.count
-      selSize = taken.size
-      light(taken.positions)
-    } else {
-      picked = null
-      selCount = 0
-      light(null)
-    }
+    if (sel && triangles) got = await triangles.select(sel, shownNow())
   } catch (err) {
     ok = false
-    sel = null
-    picked = null
-    selCount = 0
-    light(null)
-    fail(err)
+    if (ticket === previews) {
+      sel = null
+      fail(err)
+    }
   }
+  if (ticket !== previews) return true
+  selCount = got?.count ?? 0
+  selSize = got?.size ?? null
+  light(got?.mask ?? null)
   status()
   return ok
 }
 
-/** The triangles selected shown over the mesh in the selection's colour: their corners, or none. */
-function light(positions) {
-  if (lit) {
-    main.scene.remove(lit)
-    lit.geometry.dispose()
-    lit.material.dispose()
-    lit = null
-  }
-  if (!positions?.length) return
-  const g = new THREE.BufferGeometry()
-  g.setAttribute('position', new THREE.BufferAttribute(positions, 3))
-  // On the very faces of the mesh: drawn a little nearer, or the two would flicker through each other. Lit from
-  // itself in part, or a face turned from the light would show it dark brown.
-  // The orange of the shapes drawn, away from the amber of what is made up.
-  const orange = new THREE.Color(0xff6a00)
-  lit = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: orange, emissive: orange, emissiveIntensity: 0.45, roughness: 0.6, metalness: 0, flatShading: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }))
-  main.scene.add(lit)
-  clip()
-}
+/** The triangles selected lit on the mesh in the selection's colour (meshselect.js), or none. */
+const light = (mask) => triangles?.light(mask)
 
 function clearSelection() {
   previews++
   sel = null
   selMask = null
   selCount = 0
-  picked = null
   light(null)
   paint()
 }
@@ -727,8 +695,8 @@ function pickAt(e, reach = 2) {
   ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), main.camera)
   // The mesh where it is shown: the first face the ray meets.
   if (meshObj?.visible) {
-    const onMesh = ray.intersectObject(meshObj).find((h) => onShownSide(h.point))
-    if (onMesh) return onMesh.point.toArray()
+    const onMesh = triangles.met(ray, meshObj, onShownSide)
+    if (onMesh) return onMesh
   }
   const hits = ray.intersectObjects(main.layers.filter((l) => l.points.visible).map((l) => l.points)).filter((h) => onShownSide(h.point)).sort((a, b) => a.distanceToRay - b.distanceToRay || a.distance - b.distance)
   // Of those the ray passes near, the nearest the camera among the closest few: the surface seen, not one behind it.
@@ -1098,11 +1066,13 @@ function planeClick(at) {
 }
 
 /** The plane laid on the points selected (W9): those of them the view holds. */
-function planeToSelection() {
+async function planeToSelection() {
   if (!sel) return
-  const P = target === 'mesh' ? (lit?.geometry.getAttribute('position').array ?? []) : []
+  if (target === 'mesh') await finding
+  const P = []
   if (target !== 'mesh') for (let i = 0; i < (selMask?.length ?? 0); i++) if (selMask[i]) P.push(sample.positions[3 * i], sample.positions[3 * i + 1], sample.positions[3 * i + 2])
-  const p = fitPlane(P)
+  const p = target === 'mesh' ? await triangles?.plane().catch(() => null) : fitPlane(P)
+  if (!plane) return
   if (!p) return notify(t('The selection sets no plane: select a flat piece of the scan.'), { bad: true })
   dropPlaneMarks()
   setPlane(p.point, towardsMore(p))
@@ -1328,7 +1298,7 @@ function clip() {
     const { point, normal } = planeNow()
     plane.cut.setFromNormalAndCoplanarPoint(new THREE.Vector3(...normal), new THREE.Vector3(...point))
   }
-  for (const m of [main.material, lit?.material, beforeLayer?.material, ...Object.values(meshLooks ?? {})]) {
+  for (const m of [main.material, beforeLayer?.material, ...Object.values(meshLooks ?? {})]) {
     if (!m) continue
     // The plane itself is moved in place; a material is made again only as the cut comes or goes.
     if (Boolean(m.clippingPlanes?.length) === cuts && (!cuts || m.clippingPlanes[0] === plane.cut)) continue
@@ -2524,7 +2494,7 @@ const toneUniform = { value: new THREE.Vector2(0, 1) }
  * the picture's sRGB values, before the light, so a change shows at once, before the mesh is made again.
  */
 function texturedMaterial(map) {
-  const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.8, metalness: 0, side: THREE.DoubleSide })
+  const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.8, metalness: 0, side: THREE.DoubleSide, flatShading: true })
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uTone = toneUniform
     sh.fragmentShader = sh.fragmentShader
@@ -2602,6 +2572,7 @@ async function loadMesh() {
     dropMeshLooks()
     meshObj = null
     meshShown = null
+    triangles?.drop()
     triangles = null
     $('#cl-look-row').hidden = true
     setTarget('points')
@@ -2611,27 +2582,25 @@ async function loadMesh() {
     return
   }
   if (meshShown === key) return showWhat()
-  const res = await fetch(`/api/jobs/${job.id}/out/${encodeURIComponent(file)}`)
-  if (!res.ok) return
-  const geometry = new STLLoader().parse(await res.arrayBuffer())
-  geometry.computeVertexNormals()
-  // What is made up rather than scanned, in amber (CLEANUP.md K48): a byte a triangle, in the STL's order.
-  const marks = await fetch(`/api/jobs/${job.id}/clean/madeup`)
-    .then((r) => (r.ok ? r.arrayBuffer() : null))
-    .catch(() => null)
-  const tris = geometry.getAttribute('position').count / 3
-  const flags = marks && marks.byteLength === tris ? new Uint8Array(marks) : null
-  if (flags) {
-    // A byte a channel: a quarter of the memory floats take, on a mesh of millions of triangles.
-    const col = new Uint8Array(9 * tris)
-    for (let t = 0; t < tris; t++) {
-      const rgb = flags[t] ? [0xf2, 0x9e, 0x21] : [0xb8, 0xc4, 0xd0]
-      for (let k = 0; k < 3; k++) col.set(rgb, 9 * t + 3 * k)
-    }
-    geometry.setAttribute('color', new THREE.BufferAttribute(col, 3, true))
+  // Read off the page's thread (W42), with what is made up rather than scanned, in amber (CLEANUP.md K48): a byte a
+  // triangle, in the STL's order.
+  const next = new MeshTriangles()
+  let geometry
+  let tex = null
+  try {
+    geometry = await next.load({ stl: `/api/jobs/${job.id}/out/${encodeURIComponent(file)}`, madeUp: `/api/jobs/${job.id}/clean/madeup` })
+    // Its texture (CLEANUP.md K63), where one was laid on.
+    if (geometry && c.texture) tex = await meshTexture(next.count, c.at)
+  } catch (err) {
+    next.drop()
+    throw err
   }
-  // Its texture (CLEANUP.md K63), where one was laid on.
-  const tex = c.texture ? await meshTexture(tris, c.at) : null
+  // Not there, or another shown meanwhile.
+  if (!geometry || view?.mesh?.current !== c) {
+    tex?.map.dispose()
+    return next.drop()
+  }
+  const flags = geometry.hasAttribute('color')
   if (tex) geometry.setAttribute('uv', new THREE.BufferAttribute(tex.uv, 2))
   if (meshObj) {
     main.scene.remove(meshObj)
@@ -2639,10 +2608,12 @@ async function loadMesh() {
   }
   const hadTexture = Boolean(meshLooks?.textured)
   dropMeshLooks()
-  const look = { roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide }
+  // Each triangle flat, by the card: normals would be as much again to hold as the mesh.
+  const look = { roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide, flatShading: true }
   meshLooks = { plain: new THREE.MeshStandardMaterial({ color: 0xb8c4d0, ...look }) }
   if (flags) meshLooks.madeUp = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, ...look })
   if (tex) meshLooks.textured = texturedMaterial(tex.map)
+  for (const m of Object.values(meshLooks)) next.shows(m)
   // The colouring chosen, kept while it can be: else (and when a texture comes) the texture where there is one, else
   // what is made up. The choice is offered only where there is one.
   const choose = $('#cl-mesh-look')
@@ -2652,7 +2623,8 @@ async function loadMesh() {
   toneView(view.mesh.brightness, view.mesh.contrast)
   meshObj = new THREE.Mesh(geometry, meshLooks.plain)
   // What was selected was on the mesh before it.
-  triangles = pickMesh(geometry.getAttribute('position').array)
+  triangles?.drop()
+  triangles = next
   if (target === 'mesh') clearSelection()
   lookMesh()
   main.scene.add(meshObj)
@@ -2716,7 +2688,6 @@ function showWhat() {
   // Before alone: the scans as read, nothing of what the steps left.
   const onlyBefore = $('#cl-compare').value === 'before' && beforeLayer
   if (meshObj) meshObj.visible = what !== 'points' && !onlyBefore
-  if (lit) lit.visible = Boolean(meshObj?.visible)
   showMarks()
   for (const l of main.layers) l.points.visible = !onlyBefore && what !== 'mesh' && view.scans.find((s) => s.k === l.k)?.visible !== false
 }
@@ -2956,13 +2927,16 @@ function init() {
     colourBy = $('#cl-colour').value
     paint()
   }
-  $('#cl-delete').onclick = () => {
+  $('#cl-delete').onclick = async () => {
     if (!sel) return
     if (target !== 'mesh') return addStep('delete', { selection: selNow() })
-    if (selCount) addMeshStep('delete', { selection: selNow(), fill: $('#cl-fill').checked })
+    await finding
+    if (sel && selCount) addMeshStep('delete', { selection: selNow(), fill: $('#cl-fill').checked })
   }
   // What is not shown is neither selected nor let go: kept with the selection.
-  $('#cl-keep').onclick = () => {
+  $('#cl-keep').onclick = async () => {
+    if (!sel) return
+    if (target === 'mesh') await finding
     if (!sel) return
     const shown = shownNow()
     const selection = shown ? { kind: 'many', op: 'or', parts: [selNow(), others({ kind: 'all', shown })] } : sel
@@ -3325,7 +3299,7 @@ export async function showClean(j) {
       return
     }
     sel = null
-    picked = null
+    previews++
     light(null)
     proposal = null
     gaps = null

@@ -2682,3 +2682,56 @@ model, so its own verdict "not done"). No errors on the page.
 **Tests** (`server/test/cleanmesh.test.js`): refused while the mesh is
 stale, refused with none, the STL sent when it is current, the purpose
 kept for print and turned to editing for checking.
+
+<a id="w42"></a>
+
+## W42 · Selecting on a mesh of millions of triangles
+
+**Built (23 December).** On the cleanup page a worker reads the mesh and
+finds the triangles of a selection (`clean/meshpick.worker.js`,
+`clean/meshfind.js`); a ray goes through a tree of them
+(`clean/meshtree.js`); the selection is a byte a triangle that the one
+mesh's own material looks up, not a second mesh (`clean/meshselect.js`).
+Of a shape seen only, each vertex is put on the picture once rather than
+once a corner, and a triangle's corners are looked at only where it is
+neither plainly seen nor plainly hidden. Grow, Shrink and Invert go on from
+the selection there is.
+
+**The mesh.** Revo Scan's own "Mesh 1129_2" (tx22-3), 4,355,686 triangles:
+dropped into a cleanup, its mesh made "as scanned", none of its triangles
+changed.
+
+**How the figures were taken.** A headless Chrome of its own (the page
+`visible`, 1600 × 1000, the view 918 × 762), an RTX 5070 Ti and a Ryzen 7
+5700X3D that other work kept 75 to 80 % busy. The old page and the new one
+were run a few minutes apart with the same script: pointer events for the
+tools, `performance.now()` from letting go to the frame after the count
+shows, `requestAnimationFrame` for the frames.
+
+| On 4,355,686 triangles | Before | After |
+|---|---|---|
+| Lasso, seen only (2.2 to 3.3 million taken; five of them) | 1.18 to 1.46 s, the page still for all of it | 0.65 to 0.82 s, 144 frames a second |
+| Lasso, through (4.1 million taken) | 0.55 s, still | 0.13 s |
+| Grow, Shrink, Invert (on 2.2 million) | 1.2, 1.5 and 1.7 s, still | 0.09, 0.09 and 0.06 s |
+| Brush, dragged | 3.5 frames a second, 282 ms a move | 144 frames a second, 0.2 ms a move |
+| Brush let go | 0.22 s (40 places) | 0.06 s (200 places) |
+
+With the processor full of other work (100 %) the seen-only lasso took 0.8
+to 1.3 s after, and up to 5.3 s before; the view kept 140 frames a second
+all the same. Right after the mesh comes the first lasso waits for the tree
+and the welded corners to be made: 1 to 4 s, by how busy the processor is.
+Opened from another cleanup, twice each, the page's longest stop was 0.08
+and 0.98 s before, 0.11 and 0.16 s after.
+
+**Delete and Undo.** 1,202,855 triangles deleted: 51 s until the mesh was
+back (the engine's opening, checking and writing of it), the page at 143
+frames a second meanwhile, its longest stop 125 ms. Undo 46 s, its longest
+stop 176 ms. Not measured before.
+
+**The same triangles.** Twelve shapes from three sides on this mesh, seen
+only and through, gave byte for byte what the code before gave; so did every
+count tried on the 85,732 triangle mesh.
+
+**Tests:** `server/test/meshselect.test.js` (the tree against every triangle
+tried, and against three.js for a ray; the search going on from the one
+before against one afresh), `server/test/cleantriangles.test.js`.

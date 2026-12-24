@@ -13,13 +13,13 @@ export function project(m, x, y, z, out) {
   return true
 }
 
-/** Whether (x, y) lies inside a polygon (even–odd). */
-function inPolygon(poly, x, y) {
+/** Whether (x, y) lies inside a polygon (even–odd), its corners' x and y each a list of their own. */
+function inPolygon(xs, ys, x, y) {
   let inside = false
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [xi, yi] = poly[i]
-    const [xj, yj] = poly[j]
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside
+  for (let i = 0, j = xs.length - 1; i < xs.length; j = i++) {
+    const xi = xs[i]
+    const yi = ys[i]
+    if (yi > y !== ys[j] > y && x < ((xs[j] - xi) * (y - yi)) / (ys[j] - yi) + xi) inside = !inside
   }
   return inside
 }
@@ -37,7 +37,9 @@ export function polygonTest(poly) {
   const hx = Math.max(...poly.map((p) => p[0]))
   const ly = Math.min(...poly.map((p) => p[1]))
   const hy = Math.max(...poly.map((p) => p[1]))
-  const exact = (x, y) => x >= lx && x <= hx && y >= ly && y <= hy && inPolygon(poly, x, y)
+  const cornersX = Float64Array.from(poly, (p) => p[0])
+  const cornersY = Float64Array.from(poly, (p) => p[1])
+  const exact = (x, y) => x >= lx && x <= hx && y >= ly && y <= hy && inPolygon(cornersX, cornersY, x, y)
   if (poly.length < 12 && hx - lx < 4 && hy - ly < 4) return exact
   // The grid: the box, kept within [−2, 2] (twice the view); outside it, the exact test.
   const gx0 = Math.max(lx, -2)

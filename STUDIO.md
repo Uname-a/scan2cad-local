@@ -751,8 +751,6 @@ the texts added since the first pass, and a second read of it).
   zooms by the wheel alone. Two fingers always move the view, a "Take away"
   switch on the strip, a pinch in the sketch editor, the pen's eraser end
   taking away.
-- **W65 · E, Studio · S · P3 · A 3D mouse.** A SpaceMouse turns and moves
-  the view in the desktop app (WebHID), by the mouse style's own sense.
 - **W66 · both · S · P3 · High contrast, and a real screen reader.**
   Windows' contrast themes (`forced-colors`) have no rules here. The ribbon,
   the strip and the tool's box read through by a real screen reader, which

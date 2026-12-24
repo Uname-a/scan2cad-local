@@ -44,3 +44,9 @@
 .sf-row > .sf-either > :is(.sf-in, .sf-wrong, .sf-note) { grid-column: 1 / -1; }
 /* What a tool's box puts away under "More" (hints.first). */
 .sf-rest > summary { color: var(--dim); }
+
+/* ---- Windows' contrast themes (STUDIO.md W66) ---- */
+@media (forced-colors: active) {
+  .sform button.sf-pick.on { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
+  .sf-wrong { border-left: 4px solid CanvasText; padding-left: 6px; }
+}

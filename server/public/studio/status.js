@@ -6,6 +6,7 @@
 
 import { num } from '../format.js'
 import { t, tn } from '../i18n.js'
+import { tell } from '../say.js'
 import { featureOf, stateWord } from './history.js'
 import { on, refreshShape, session, stop, undo } from './session.js'
 import { step } from './shell-act.js'
@@ -126,7 +127,11 @@ export function initStatus() {
     banner()
   }
   on('state', all)
-  on('shape', all)
+  on('shape', () => {
+    all()
+    // The part as it is after a change, said once it is known.
+    tell($('#st-fit > :first-child')?.textContent)
+  })
   on('picked', sayPicked)
   on('busy', busy)
   on('ended', busy)

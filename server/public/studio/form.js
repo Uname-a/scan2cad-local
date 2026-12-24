@@ -433,6 +433,8 @@ export function schemaForm(el, schema, opts = {}) {
     if (!opts.pick) return null
     const mine = picking?.path === path
     const b = h('button', { type: 'button', class: `small sf-pick${mine ? ' on' : ''}`, 'aria-pressed': String(mine), title: mine ? t('Picking… click in the view, Esc to stop') : t('Pick in the view') }, mine ? t('Picking…') : t('Pick'))
+    // Several stand in one box: each says what for.
+    b.setAttribute('aria-label', `${b.textContent}: ${f.label}`)
     b.dataset.pick = f.pick
     b.addEventListener('click', () => {
       if (!picking) taken = pickFor(f, at, path, multiple)

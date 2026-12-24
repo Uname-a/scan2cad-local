@@ -24,7 +24,7 @@
     <button type="button" id="st-redo" class="ghost" data-icon="redo" aria-label="Redo" title="Redo (Ctrl+Y)" disabled></button>
   </div>
   <button type="button" id="st-search" class="st-search" data-icon="search" data-icon-size="16" title="Find a tool by its name (Ctrl+K, or S)"><span>Search tools</span><kbd data-i18n-skip>Ctrl+K</kbd></button>
-  <div class="st-running" id="st-running" role="status" hidden><span class="st-spin" aria-hidden="true"></span><span id="st-running-text">Rebuilding…</span><button type="button" id="st-stop" class="small">Stop</button></div>
+  <div class="st-running" id="st-running" hidden><span class="st-spin" aria-hidden="true"></span><span id="st-running-text" role="status">Rebuilding…</span><button type="button" id="st-stop" class="small">Stop</button></div>
   <div class="st-keep">
     <span id="st-unkept" class="dim small" hidden>Changes not kept yet</span>
     <button type="button" id="st-reset" class="ghost" title="Every change made here undone: the part as it was when opened" disabled>Back to as opened</button>
@@ -42,26 +42,26 @@
     <section class="st-pane" id="st-pane-objects" aria-labelledby="st-h-objects">
       <h2 id="st-h-objects">Objects</h2>
       <div class="st-scroll">
-        <ul id="st-objects" class="st-list"></ul>
+        <ul id="st-objects" class="st-list" aria-labelledby="st-h-objects"></ul>
         <button type="button" id="st-params-head" class="st-group" aria-expanded="true" aria-controls="st-params" data-icon="down" data-icon-size="14"><span class="st-name">Parameters</span></button>
-        <ul id="st-params" class="st-list"></ul>
+        <ul id="st-params" class="st-list" aria-labelledby="st-params-head"></ul>
       </div>
     </section>
     <div class="st-split" id="st-split" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Height of Objects over History" title="Drag to share the height between Objects and History; double-click for the usual"></div>
     <section class="st-pane" id="st-pane-history" aria-labelledby="st-h-history">
       <h2 id="st-h-history">History</h2>
       <div class="st-scroll">
-        <ul id="st-history" class="st-list"></ul>
+        <ul id="st-history" class="st-list" aria-labelledby="st-h-history"></ul>
         <p id="st-history-none" class="dim small" hidden>No feature yet: what is made stands here in order.</p>
       </div>
     </section>
   </div>
   <div class="st-grip" id="st-grip" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Width of Objects and History" title="Drag for the lists’ width; double-click for the usual"></div>
   <section class="st-view" id="st-view" aria-label="The part">
-    <div id="st-canvas" class="st-canvas" role="img" aria-label="The part in 3D"></div>
+    <div id="st-canvas" class="st-canvas" role="img" aria-label="The part in 3D. The tools above, Objects and History do the work; the mouse picks on it."></div>
     <div id="st-toolbox"></div>
     <div class="st-top">
-      <div id="st-hint" class="st-hint" role="status" hidden><span id="st-hint-text"></span><button type="button" id="st-hint-done" class="small primary" title="Done picking (Enter)">Done</button><button type="button" id="st-hint-stop" class="small ghost" title="Pick nothing (Esc)">Cancel</button></div>
+      <div id="st-hint" class="st-hint" hidden><span id="st-hint-text" role="status"></span><button type="button" id="st-hint-done" class="small primary" title="Done picking (Enter)">Done</button><button type="button" id="st-hint-stop" class="small ghost" title="Pick nothing (Esc)">Cancel</button></div>
       <div id="st-banner" class="st-banner" role="alert" hidden></div>
     </div>
     <div id="st-cube" class="vcube-host"></div>
@@ -80,7 +80,7 @@
       <button type="button" id="st-cut" class="small" data-icon="cutaway" data-icon-size="16" aria-pressed="false" title="Cut the view open to look inside; the part stays as it is">Cutaway</button>
       <button type="button" id="st-flat" class="small" aria-pressed="false" title="Without perspective: parallel edges look parallel, as on a drawing">Flat</button>
       <div id="st-cut-box" class="st-cut" role="group" aria-label="Cutaway" hidden>
-        <div class="seg"><button type="button" data-axis="x" aria-label="Across X" data-i18n-skip>X</button><button type="button" data-axis="y" aria-label="Across Y" data-i18n-skip>Y</button><button type="button" data-axis="z" aria-label="Across Z" data-i18n-skip>Z</button><button type="button" id="st-cut-face" aria-pressed="false" title="Set the cut on a face you click, at any angle">Face</button></div>
+        <div class="seg" role="group" aria-label="The axis the cut is square to"><button type="button" data-axis="x" aria-label="Across X" data-i18n-skip>X</button><button type="button" data-axis="y" aria-label="Across Y" data-i18n-skip>Y</button><button type="button" data-axis="z" aria-label="Across Z" data-i18n-skip>Z</button><button type="button" id="st-cut-face" aria-pressed="false" title="Set the cut on a face you click, at any angle">Face</button></div>
         <input type="range" id="st-cut-at" step="any" aria-label="Where the cut stands">
         <span id="st-cut-say" class="small"></span>
         <button type="button" id="st-cut-flip" class="small" aria-pressed="false" title="Keep the other side">Flip</button>
@@ -117,7 +117,7 @@
       </header>
       <div class="sk-body">
         <svg id="sk-sheet" class="sk-sheet" role="img" aria-label="The sketch over the scan’s cut" tabindex="0"></svg>
-        <aside id="sk-side" class="sk-side"></aside>
+        <aside id="sk-side" class="sk-side" aria-label="What is picked in the sketch"></aside>
       </div>
       <footer class="sk-foot">
         <span class="sk-key"><i class="sk-k-within"></i> within tolerance <i class="sk-k-off"></i> off <i class="sk-k-far"></i> not of this sketch</span>

@@ -121,7 +121,11 @@ export async function setMarkTool(name) {
     view.tabIndex = 0
     view.setAttribute('role', 'application')
     view.setAttribute('aria-label', t('The scan: what is marked is left out'))
-  } else for (const a of ['tabindex', 'role', 'aria-label']) view.removeAttribute(a)
+  } else {
+    view.removeAttribute('tabindex')
+    view.setAttribute('role', 'img')
+    view.setAttribute('aria-label', t('The part in 3D. The tools over it and the panel beside it do the work.'))
+  }
   showMarks()
 }
 

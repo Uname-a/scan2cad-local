@@ -8,10 +8,12 @@ import { loadLanguage, pickLanguage, t, tn, translatePage } from '../i18n.js'
 import { initHelp, showGuide } from '../guidebox.js'
 import { decorate } from '../icons.js'
 import { styleOf } from '../navstyles.js'
+import '../toolbarkeys.js'
 import { ask, notify } from '../ui.js'
 import { api, jobId } from './api.js'
 import { initContext, lastTool, openFor } from './context.js'
 import { deleteFeature, featureOf, initHistory } from './history.js'
+import { initKeyPlace } from './keyplace.js'
 import { commandOfKey, toolKeysFree } from './keys.js'
 import { initObjects, removeElement } from './objects.js'
 import { initPalette } from './palette.js'
@@ -315,6 +317,7 @@ async function main() {
   translatePage()
   decorate()
   initHelp()
+  initKeyPlace()
   initHead(ui.mouseStyle)
   initStatus()
   initView($('#st-canvas'), { mouseStyle: ui.mouseStyle, flatView: ui.flatView })

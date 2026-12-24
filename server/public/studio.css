@@ -206,3 +206,17 @@ body.sketching :is(#st-tabs, #st-tools, #st-side, .st-undo, #st-search, #st-rese
 @media (prefers-reduced-motion: reduce) {
   .st-spin, .st-wait::before { animation-duration: 4s; }
 }
+
+/* ---- Windows' contrast themes (STUDIO.md W66) ---- What style.css's own block, at its end, does not reach. */
+@media (forced-colors: active) {
+  .st-list > li.on { outline: 2px solid Highlight; outline-offset: -2px; }
+  /* A tool that wants a body first: a paler one is no difference here, a broken edge is. */
+  .st-tool.st-nobody:not(:disabled) { opacity: 1; border-style: dashed; }
+  .st-more, li > .st-more { opacity: 1; }
+  .st-bar-scale { forced-color-adjust: none; border-color: CanvasText; }
+  .st-spin { border-color: CanvasText; border-top-color: Canvas; }
+  .st-wait { border: 1px solid CanvasText; height: 6px; }
+  .st-wait::before { forced-color-adjust: none; background: Highlight; }
+  .st-grip:is(:hover, .dragging), .st-split:is(:hover, .dragging) { background: Highlight; }
+  body.sketching :is(#st-tabs, #st-tools, #st-side, .st-undo, #st-search, #st-reset, #st-keep) { opacity: .6; }
+}

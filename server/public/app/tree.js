@@ -119,11 +119,11 @@ function renderNew() {
     .join('')
 }
 
-function fieldInput({ type, id, sketch, value, number }) {
+function fieldInput({ type, id, sketch, value, number, name }) {
   const attrs = `data-type="${type}" data-id="${id}"${sketch !== undefined ? ` data-sketch="${sketch}"` : ''} data-orig="${esc(value)}" value="${esc(value)}"`
   return number
     ? `<input type="number" step="any" class="num" ${attrs} aria-label="${esc(number)}">`
-    : `<input type="text" class="expr" spellcheck="false" ${attrs} aria-label="${esc(t('expression'))}">`
+    : `<input type="text" class="expr" spellcheck="false" ${attrs} aria-label="${esc(name ? t('Expression of {name}', { name }) : t('expression'))}">`
 }
 
 function renderTree(job, data) {
@@ -131,10 +131,10 @@ function renderTree(job, data) {
   const provenanceOf = new Map((detail?.result?.provenance?.byFeature ?? []).map((g) => [g.feature, g]))
   $('#t-error').hidden = true
   $('#t-params').innerHTML = tr.parameters.length
-    ? `<div class="params"><b class="small">${esc(t('Parameters'))}</b><ul class="params-list">${tr.parameters
+    ? `<div class="params"><b class="small">${esc(t('Parameters'))}</b><ul class="params-list" aria-label="${esc(t('Parameters'))}">${tr.parameters
         .map(
           (p) =>
-            `<li><span>${p.pinned ? '★ ' : ''}<b>${esc(p.name)}</b></span><span class="dim small">${esc(p.drives.length ? t('drives {what}', { what: p.drives.join(', ') }) : t('drives nothing'))}</span><span class="fval">${fieldInput({ type: 'parameter', id: p.id, value: p.expression })}<span class="dim small">= ${esc(num(p.value ?? '?'))} ${esc(p.unit ?? '')}</span></span></li>`,
+            `<li><span>${p.pinned ? '★ ' : ''}<b>${esc(p.name)}</b></span><span class="dim small">${esc(p.drives.length ? t('drives {what}', { what: p.drives.join(', ') }) : t('drives nothing'))}</span><span class="fval">${fieldInput({ type: 'parameter', id: p.id, value: p.expression, name: p.name })}<span class="dim small">= ${esc(num(p.value ?? '?'))} ${esc(p.unit ?? '')}</span></span></li>`,
         )
         .join('')}</ul></div>`
     : ''
@@ -165,7 +165,7 @@ function renderTree(job, data) {
             .map((d) => `<li><span>${esc(wordOf(LABEL_WORDS, d.label))}</span><span class="fval">${number({ type: 'dimension', sketch: f.id, ...d, id: d.id }, `${f.name} ${wordOf(LABEL_WORDS, d.label)}`)}</span></li>`)
             .join('')}</ul>`
         : ''
-      const draw = f.kind === 'sketch' && f.status !== 'rolled back' ? `<span class="sk-row eng" data-sk-row="${esc(f.id)}"><span class="pill" hidden></span><button type="button" class="link" data-sk-back="${esc(f.id)}" hidden>${esc(t('Undo'))}</button><button type="button" class="small ghost" data-sk-open="${esc(f.id)}">${esc(t('Edit the sketch'))}</button>${value ? '' : more}</span>` : ''
+      const draw = f.kind === 'sketch' && f.status !== 'rolled back' ? `<span class="sk-row eng" data-sk-row="${esc(f.id)}"><span class="pill" hidden></span><button type="button" class="link" data-sk-back="${esc(f.id)}" hidden>${esc(t('Undo'))}</button><button type="button" class="small ghost" data-sk-open="${esc(f.id)}" aria-label="${esc(`${t('Edit the sketch')}: ${f.name}`)}">${esc(t('Edit the sketch'))}</button>${value ? '' : more}</span>` : ''
       return `<li data-feature="${esc(f.id)}"><div class="feat"><button type="button" class="fname" aria-pressed="false" title="${esc(t('Show its faces on the part'))}">${esc(f.name)}</button><span class="fkind">${esc(kindWord(f.kind))}</span>${status}${prov}${value}${draw}${value || draw ? '' : more}</div>${f.message ? `<div class="msg">${esc(f.message)}</div>` : ''}${dims}</li>`
     })
     .join('')

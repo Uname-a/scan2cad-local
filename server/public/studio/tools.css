@@ -87,3 +87,10 @@
 .ctx { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; padding: 5px 6px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 4px 16px rgb(0 0 0 / .15); }
 .ctx-name { padding: 0 var(--s2); font-size: var(--fs-xs); max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ctx button { min-height: 28px; }
+
+/* ---- Windows' contrast themes (STUDIO.md W66) ---- */
+@media (forced-colors: active) {
+  .tb-spin { border-color: CanvasText; border-top-color: Canvas; }
+  .tb-say:is(.bad, .warn), .tb-warn { border: 1px solid CanvasText; padding: 6px var(--s2); }
+  .pal-row[aria-selected="true"] code { color: inherit; }
+}

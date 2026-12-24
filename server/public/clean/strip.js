@@ -99,9 +99,12 @@ export function showStrip({ tool, target, hasMesh, selected, split }) {
     b.setAttribute('aria-pressed', String(b.dataset.clTool === tool))
     if (ON_POINTS.includes(b.dataset.clTool)) b.hidden = mesh
   }
+  const at = document.activeElement
   for (const id of ['#cl-delete', '#cl-invert', '#cl-keep', '#cl-grow', '#cl-shrink', '#cl-away']) $(id).disabled = !selected
   // With nothing left to take from, the next shape selects again.
   if (!selected && away) setTakeAway(false)
+  // Its work done, the button waits for the next selection: the keyboard goes on from the tool in hand.
+  if (at?.disabled && $('#cl-strip').contains(at)) toolButton(tool)?.focus({ preventScroll: true })
   say($('#cl-grow'), mesh ? t('Grow the selection by one ring of triangles') : '')
   say($('#cl-shrink'), mesh ? t('Shrink the selection by one ring of triangles') : '')
   say($('#cl-plane-fit'), mesh ? t('Lay the plane on the triangles selected: select a flat piece of the mesh') : '')

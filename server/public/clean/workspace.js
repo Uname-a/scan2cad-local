@@ -18,6 +18,7 @@ import { $, api, esc, state } from '../app/core.js'
 import { mark, t, tn } from '../i18n.js'
 import { num } from '../format.js'
 import { fail, notify } from '../ui.js'
+import { holdPlace, tell } from '../say.js'
 import { spanOf } from './attrs.js'
 import { unsureText } from './unsure.js'
 import { planeThrough } from './plane3.js'
@@ -1906,15 +1907,17 @@ const byWords = { app: () => t('by the app'), person: () => t('by you'), ai: () 
 
 function showSteps() {
   const did = new Map((view.current?.steps ?? []).map((s) => [s.id, s]))
+  const back = holdPlace($('#cl-steps'), 'data-step')
   $('#cl-steps').innerHTML = view.steps.length
     ? view.steps
         .map((s, i) => {
           const d = did.get(s.id)
           const what = didWords(s, d)
-          return `<li data-step="${esc(s.id)}" class="${s.enabled ? '' : 'off'}"><label><input type="checkbox" data-on ${s.enabled ? 'checked' : ''} aria-label="${esc(t('On'))}"></label> <span class="clean-step-words" data-edit title="${esc(t('Change its numbers'))}">${esc(opWords(s))}</span> <span class="dim small">${esc(what)}<span class="eng"> · ${esc(byWords[s.by]?.() ?? '')}</span></span> <span class="clean-step-acts eng"><button type="button" class="icon" data-up ${i ? '' : 'disabled'} title="${esc(t('Earlier'))}">↑</button><button type="button" class="icon" data-down ${i < view.steps.length - 1 ? '' : 'disabled'} title="${esc(t('Later'))}">↓</button></span><button type="button" class="icon" data-remove title="${esc(t('Take this step out'))}">×</button></li>`
+          return `<li data-step="${esc(s.id)}" class="${s.enabled ? '' : 'off'}"><label><input type="checkbox" data-on ${s.enabled ? 'checked' : ''} aria-label="${esc(`${t('On')}: ${opWords(s)}`)}"></label> <span class="clean-step-words" data-edit ${document.body.dataset.level === 'engineer' ? 'role="button" tabindex="0"' : ''} title="${esc(t('Change its numbers'))}">${esc(opWords(s))}</span> <span class="dim small">${esc(what)}<span class="eng"> · ${esc(byWords[s.by]?.() ?? '')}</span></span> <span class="clean-step-acts eng"><button type="button" class="icon" data-up ${i ? '' : 'disabled'} title="${esc(t('Earlier'))}" aria-label="${esc(`${t('Earlier')}: ${opWords(s)}`)}">↑</button><button type="button" class="icon" data-down ${i < view.steps.length - 1 ? '' : 'disabled'} title="${esc(t('Later'))}" aria-label="${esc(`${t('Later')}: ${opWords(s)}`)}">↓</button></span><button type="button" class="icon" data-remove title="${esc(t('Take this step out'))}" aria-label="${esc(`${t('Take this step out')}: ${opWords(s)}`)}">×</button></li>`
         })
         .join('')
     : `<li class="dim small">${esc(t('No steps yet: select what is not the part, then Delete.'))}</li>`
+  back()
   for (const id of ['#cl-undo', '#cl-strip-undo']) $(id).disabled = !view.canUndo
   for (const id of ['#cl-redo', '#cl-strip-redo']) $(id).disabled = !view.canRedo
   // Simple's one button (W13): Tidy it up until something is tidied, then on to the mesh.
@@ -1982,7 +1985,10 @@ async function changed(promise) {
     if (!view.mesh.current && meshObj) await loadMesh()
     // The scans placed otherwise: their before-and-after layer is of where they stood.
     if (JSON.stringify(view.scans.map((x) => x.pose)) !== JSON.stringify(JSON.parse(before)[2])) dropBefore()
-    if (JSON.stringify([view.steps, view.current?.count, view.scans.map((x) => x.pose)]) !== before) await loadPoints(sampleBox)
+    if (JSON.stringify([view.steps, view.current?.count, view.scans.map((x) => x.pose)]) !== before) {
+      await loadPoints(sampleBox)
+      tell($('#cl-status').textContent)
+    }
   } catch (err) {
     fail(err)
   }
@@ -2132,7 +2138,7 @@ function showPieces() {
   $('#cl-found').innerHTML = shown
     .map((p) => {
       const c = PALETTE[p.k % PALETTE.length].map((v) => Math.round(v * 255)).join(',')
-      return `<li data-piece="${p.k}"><i class="swatch" style="background:rgb(${c})"></i> <span class="clean-kind ${p.kind}">${esc(p.mat ? t('the marker mat') : KIND[p.kind]?.() ?? p.kind)}</span> <span class="dim small">${esc(tn(p.count, '{n} point', '{n} points', { n: fmt(p.count) }))}</span></li>`
+      return `<li data-piece="${p.k}"><i class="swatch" style="background:rgb(${c})"></i> <span class="clean-kind ${p.kind}" role="button" tabindex="0">${esc(p.mat ? t('the marker mat') : KIND[p.kind]?.() ?? p.kind)}</span> <span class="dim small">${esc(tn(p.count, '{n} point', '{n} points', { n: fmt(p.count) }))}</span></li>`
     })
     .join('')
 }
@@ -2433,11 +2439,13 @@ function showMeshSteps() {
   const m = view.mesh
   const did = new Map((m.current?.steps ?? []).map((x) => [x.id, x]))
   $('#cl-msteps-box').hidden = !m.wanted
+  const back = holdPlace($('#cl-msteps'), 'data-mstep')
   $('#cl-msteps').innerHTML = m.steps.length
     ? m.steps
-        .map((s, i) => `<li data-mstep="${esc(s.id)}" class="${s.enabled ? '' : 'off'}"><label><input type="checkbox" data-on ${s.enabled ? 'checked' : ''} aria-label="${esc(t('On'))}"></label> <span class="clean-step-words" data-edit title="${esc(t('Change its numbers'))}">${esc(s.params?.note || (MOP_WORDS[s.op]?.() ?? s.op))}</span> <span class="dim small">${esc(meshDidWords(s, did.get(s.id)))}<span class="eng"> · ${esc(byWords[s.by]?.() ?? '')}</span></span> <span class="clean-step-acts eng"><button type="button" class="icon" data-up ${i ? '' : 'disabled'} title="${esc(t('Earlier'))}">↑</button><button type="button" class="icon" data-down ${i < m.steps.length - 1 ? '' : 'disabled'} title="${esc(t('Later'))}">↓</button></span><button type="button" class="icon" data-remove title="${esc(t('Take this step out'))}">×</button></li>`)
+        .map((s, i) => `<li data-mstep="${esc(s.id)}" class="${s.enabled ? '' : 'off'}"><label><input type="checkbox" data-on ${s.enabled ? 'checked' : ''} aria-label="${esc(`${t('On')}: ${s.params?.note || (MOP_WORDS[s.op]?.() ?? s.op)}`)}"></label> <span class="clean-step-words" data-edit ${document.body.dataset.level === 'engineer' ? 'role="button" tabindex="0"' : ''} title="${esc(t('Change its numbers'))}">${esc(s.params?.note || (MOP_WORDS[s.op]?.() ?? s.op))}</span> <span class="dim small">${esc(meshDidWords(s, did.get(s.id)))}<span class="eng"> · ${esc(byWords[s.by]?.() ?? '')}</span></span> <span class="clean-step-acts eng"><button type="button" class="icon" data-up ${i ? '' : 'disabled'} title="${esc(t('Earlier'))}" aria-label="${esc(`${t('Earlier')}: ${s.params?.note || (MOP_WORDS[s.op]?.() ?? s.op)}`)}">↑</button><button type="button" class="icon" data-down ${i < m.steps.length - 1 ? '' : 'disabled'} title="${esc(t('Later'))}" aria-label="${esc(`${t('Later')}: ${s.params?.note || (MOP_WORDS[s.op]?.() ?? s.op)}`)}">↓</button></span><button type="button" class="icon" data-remove title="${esc(t('Take this step out'))}" aria-label="${esc(`${t('Take this step out')}: ${s.params?.note || (MOP_WORDS[s.op]?.() ?? s.op)}`)}">×</button></li>`)
         .join('')
     : `<li class="dim small">${esc(t('No mesh steps: the mesh as made.'))}</li>`
+  back()
 }
 
 /** The mesh's part of the panel: how it is made, what came of it, its holes and faults, its files. */

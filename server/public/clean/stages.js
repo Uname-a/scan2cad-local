@@ -91,6 +91,13 @@ export function initStages() {
       to.focus()
     }
   }
+  // Words in a list that a click works on (a step's numbers, a piece found): Enter and Space do too.
+  $('.clean-side').addEventListener('keydown', (e) => {
+    if ((e.key !== 'Enter' && e.key !== ' ') || !e.target.matches('span[role="button"]')) return
+    e.preventDefault()
+    e.stopPropagation()
+    e.target.click()
+  })
   for (const b of document.querySelectorAll('[data-cl-goto]')) b.onclick = () => showStage(b.dataset.clGoto, { byPerson: true })
   new MutationObserver(syncLevel).observe(document.body, { attributes: true, attributeFilter: ['data-level'] })
   syncLevel()

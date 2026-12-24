@@ -56,7 +56,8 @@ test('Studio’s own styles: every colour is one of the app’s, and text in it 
   let read = 0
   const wrong = []
   for (const file of ['studio.css', 'studio/tools.css', 'studio/form.css']) {
-    const own = fs.readFileSync(path.join(PUBLIC, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    // But the contrast themes' rules, last in each: the system's colours, held to by names.test.js.
+    const own = fs.readFileSync(path.join(PUBLIC, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').split('@media (forced-colors: active)')[0]
     for (const [, sel, body] of own.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       const rule = Object.fromEntries(body.split(';').map((d) => d.split(/:(.*)/s).map((x) => x?.trim())).filter((d) => d[1]))
       for (const [k, v] of Object.entries(rule)) if (k !== 'box-shadow' && /#[0-9a-f]{3}|\brgba?\(|\bhsla?\(/i.test(v)) wrong.push(`${file} ${sel.trim()}: ${k} ${v} is of one theme alone`)

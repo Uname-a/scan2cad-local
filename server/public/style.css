@@ -69,6 +69,8 @@ button.link:hover { text-decoration: underline; }
 /* An icon (icons.js): in the colour and on the line of the text beside it. */
 .ico { display: inline-block; flex: none; vertical-align: -0.28em; }
 .nowrap { white-space: nowrap; }
+/* For a screen reader alone (say.js). */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 input, select, textarea { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--field-line); border-radius: var(--radius-s); padding: 6px var(--s2); width: 100%; }
@@ -1454,3 +1456,55 @@ button.big:disabled { box-shadow: none; }
 /* A scan looked at before it runs: no model beside it to switch on and off. */
 .viewer-wrap.looking label:has(#v-model),
 .viewer-wrap.looking label:has(#v-scan) { display: none; }
+
+/* ---- Windows' contrast themes (STUDIO.md W66) ----
+   With one on, the browser puts the person's few colours in place of the app's, and drops shadows: what was said by a
+   tint or a shadow alone is said again here, in those colours. Both windows' common pieces; Studio's own at the end of
+   its sheets. !important, for a state must win over whatever of the rules above dressed it. */
+@media (forced-colors: active) {
+  :focus-visible { outline: 3px solid CanvasText !important; }
+  /* Pressed, chosen, open: the person's own colour for what is selected. */
+  :is(button, [role="option"], [role="radio"]):is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]), .jobs .job.sel, .tabs button.on { forced-color-adjust: none; background: Highlight !important; color: HighlightText !important; border-color: Highlight !important; }
+  :is(button, [role="option"], [role="radio"]):is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]) *, .jobs .job.sel * { color: inherit !important; border-color: currentColor !important; }
+  .jobs .job.sel .jbar { background: HighlightText; }
+  :is(button, [role="option"]):is([aria-pressed="true"], [aria-selected="true"]):focus-visible, .jobs .job.sel:focus-visible { outline: 3px double HighlightText !important; outline-offset: -4px !important; }
+  /* A border kept clear for its room is drawn by the browser: under a tab it would say "open". */
+  :is(.dtabs, .clean-tabs, .st-tabs) button:not([aria-selected="true"]) { border-bottom-color: Canvas; }
+  .tabs button:not(.on) { border-left-color: Canvas; }
+  .places .place:not([aria-pressed="true"]), .mode-opt:not([aria-checked="true"]) { border-color: Canvas; }
+  /* What cannot be used now: its own colour, whole. */
+  button:disabled { opacity: 1; color: GrayText !important; border-color: GrayText !important; }
+  :is(button, a.btn).primary:not(:disabled) { border: 2px solid Highlight; }
+  :is(button, a.btn):not(:disabled):hover { border-color: Highlight; }
+  :is(.menu-list > a, .menu-list > button:not(:disabled)):is(:hover, :focus-visible) { forced-color-adjust: none; background: Highlight; color: HighlightText !important; outline-offset: -4px; outline-color: HighlightText !important; }
+  :is(.menu-list > a, .menu-list > button:not(:disabled)):is(:hover, :focus-visible) * { color: inherit !important; }
+  button.link { text-decoration: underline; }
+  /* Rows that are lit, and a field changed or wrong. */
+  :is(.features > li.on, .choice-list li.switched, .clean-list li.picked, .model.sel, .ml-list li.on, .scan-item.fresh) { outline: 3px solid Highlight; outline-offset: -3px; }
+  .jobs .job.picked { border: 2px solid Highlight; }
+  .ghead .gfold.holds { border-left: 4px solid Highlight; }
+  .tree input.changed { border: 2px solid Highlight; }
+  [aria-invalid="true"] { border: 2px dashed CanvasText !important; }
+  .guide-here { outline: 2px solid Highlight; }
+  .tour-ring { border: 3px solid Highlight; }
+  /* How far something has got, and that it goes on. */
+  .progress, .jobs .jbar { border: 1px solid CanvasText; }
+  .progress { height: 8px; }
+  .jobs .jbar { height: 5px; }
+  .progress div, .jobs .jbar i { forced-color-adjust: none; background: Highlight; }
+  .live .spin, .run-steps li.now::before { border-color: CanvasText; border-top-color: Canvas; }
+  .run-steps li.done::before { forced-color-adjust: none; }
+  /* The edges to drag. */
+  :is(body.bench .grip, .clean-grip)::before { background: CanvasText; }
+  :is(body.bench .grip, .clean-grip)::after { background: CanvasText; opacity: 1; }
+  :is(body.bench .grip, .clean-grip):is(:hover, .dragging)::before, :is(body.bench .grip, .clean-grip):is(:hover, .dragging)::after { background: Highlight; }
+  .tv-line { background: CanvasText; }
+  /* The colour is what is meant: kept as it is, with an edge to be seen by. */
+  .verdict::before, .swatch, .regions-list .sw, .legend-bar, .hole-dot, .clean-list .swatch, .ml-key i, .sk-key i, .places .pin, .v-place .pin, .ml-num, .live-pic { forced-color-adjust: none; border: 1px solid CanvasText; }
+  .verdict::before { width: 11px; height: 11px; }
+  .sk-key i { height: 5px; }
+  .jobs .thumb, .brand-box, .brand-preview, .viewer:is(.bg-light, .bg-dark) { forced-color-adjust: none; }
+  .tv-tag { forced-color-adjust: none; background: Canvas; color: CanvasText; border-color: CanvasText; border-left-color: var(--tv, CanvasText); }
+  body[data-level="engineer"].side-folded .jobs .job[data-cls]:not(.sel) { forced-color-adjust: none; background: Canvas; border-color: CanvasText; }
+  body[data-level="engineer"].side-folded .jobs .job[data-cls] { border-bottom-width: 5px; }
+}

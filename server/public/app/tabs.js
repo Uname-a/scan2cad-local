@@ -65,6 +65,12 @@ function showTabPane() {
   $('#d-tabs').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
 }
 for (const b of document.querySelectorAll('[data-dtab]')) {
+  // Each tab names its pane, as Settings' do.
+  const pane = document.querySelector(`[data-dpane="${b.dataset.dtab}"]`)
+  pane.id ||= `d-pane-${b.dataset.dtab}`
+  b.id ||= `d-tab-${b.dataset.dtab}`
+  b.setAttribute('aria-controls', pane.id)
+  pane.setAttribute('aria-labelledby', b.id)
   b.onclick = () => {
     // Simple's activity folds again by the same button.
     pickTab(level() === 'simple' && b.getAttribute('aria-selected') === 'true' ? '' : b.dataset.dtab)

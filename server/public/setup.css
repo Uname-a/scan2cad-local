@@ -35,3 +35,9 @@ a.btn:focus-visible, .su-opt:focus-within { outline: 2px solid var(--accent); ou
 .su-details { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
 .su-details summary { cursor: pointer; font-weight: 600; }
 .su-details[open] summary { margin-bottom: 6px; }
+
+/* ---- Windows' contrast themes (STUDIO.md W66) ---- */
+@media (forced-colors: active) {
+  .su-opt:has(input:checked), .su-models li.model.sel { outline: 3px solid Highlight; outline-offset: -3px; }
+  a.btn:focus-visible, .su-opt:focus-within { outline: 3px solid CanvasText; outline-offset: 2px; }
+}

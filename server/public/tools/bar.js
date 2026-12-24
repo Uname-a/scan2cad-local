@@ -125,7 +125,14 @@ $('#v-panel-x').onclick = () => {
   closeTool()
   document.querySelector(`[data-tool="${was}"]`)?.focus()
 }
-for (const b of document.querySelectorAll('[data-tool]')) b.onclick = () => (openTool === b.dataset.tool ? closeTool() : openToolNamed(b.dataset.tool))
+for (const b of document.querySelectorAll('[data-tool]')) {
+  b.onclick = (e) => {
+    if (openTool === b.dataset.tool) return closeTool()
+    openToolNamed(b.dataset.tool)
+    // Opened by the keyboard, it goes on into the tool's box, whose name is said; a mouse leaves it where it is.
+    if (e.detail === 0 && document.activeElement === b) $('#v-panels').querySelector('[data-tool-panel]:not([hidden]) :is(input, select, button, a[href]):not(:disabled, [hidden])')?.focus()
+  }
+}
 /** Simple: an engineer's tool opened on its own from "More tools", its button shown beside Measure until it is closed. */
 function borrowTool(tool) {
   closeTool()

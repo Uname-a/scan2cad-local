@@ -20,6 +20,7 @@ import { editsWithNew, keepNew, sketchEdits, trackChanges, treeEdits } from './a
 import { forwardAgain } from './app/undo.js'
 import { showPurpose } from './app/upload.js'
 import { applyMouseStyle } from './app/view.js'
+import './toolbarkeys.js'
 import { initCalibration } from './calibration.js'
 import { initChoices } from './choices.js'
 import { initLive, liveChanged, liveState } from './live.js'

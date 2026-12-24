@@ -11,6 +11,7 @@
 
 import { studioHelp } from '../guidetopics.js'
 import { mark, t } from '../i18n.js'
+import { tell } from '../say.js'
 import { ask } from '../ui.js'
 import { drawAnswer } from './answer.js'
 import { jobId } from './api.js'
@@ -21,6 +22,7 @@ import { changesOf, pickResolver, sharedDefs } from './formmodel.js'
 import { showHandle } from './handle.js'
 import { noteUsed } from './keys.js'
 import { call, emit, featureFull, featureSchema, lists, on, session, stop, toolDef } from './session.js'
+import { holdFor, sameNow } from './keyplace.js'
 import { drawPlaces, leavePlaces } from './places.js'
 import { $, make, picture } from './shell-ui.js'
 import { crossOn, cutForm } from './sketch-cut.js'
@@ -124,7 +126,10 @@ async function openBox(spec, preset = {}) {
   drawBox()
   emit('tool')
   if (spec.entry?.action === 'cut') return drawOwn()
-  if (spec.wants) return say(spec.wants)
+  if (spec.wants) {
+    say(spec.wants)
+    return now.el.foot.querySelector('button')?.focus()
+  }
   say(t('Opening…'))
   try {
     let schema = now.def?.inputSchema
@@ -162,10 +167,13 @@ function shut() {
   handle()
   host().replaceChildren()
   emit('tool')
-  if (held && back?.isConnected && back !== document.body) {
-    back.focus({ preventScroll: true })
-    returned = back
-    back.addEventListener('blur', () => (returned = null), { once: true })
+  const to = sameNow(back)
+  if (held && to?.isConnected && to !== document.body) {
+    to.focus({ preventScroll: true })
+    // It waits while the part is built: given to it after.
+    if (document.activeElement !== to) return holdFor(to)
+    returned = to
+    to.addEventListener('blur', () => (returned = null), { once: true })
   }
 }
 /** Whether the keyboard is on a button only because a box that closed put it back there: nobody went to it. */
@@ -207,14 +215,14 @@ async function takeBack(now, { quiet = false } = {}) {
 function drawBox() {
   const now = box
   const head = make('div', { class: 'tb-head' }, now.icon ? picture(now.icon, 18) : null, make('h2', { id: 'tb-title', text: now.title }), make('button', { class: 'ghost tb-x', 'data-help': studioHelp(now.id), 'aria-label': t('Help with this tool'), title: t('Help with this tool, in the guide') }, picture('help', 14)), make('button', { class: 'ghost tb-x', 'aria-label': t('Close'), title: t('Close (Esc)'), click: () => closeTool() }, picture('close', 14)))
-  const tip = make('p', { class: 'tb-tip dim' })
+  const tip = make('p', { class: 'tb-tip dim', id: 'tb-tip' })
   drawTip(tip, now.tip)
   const warn = changesScan(now.def) ? make('p', { class: 'tb-warn' }, picture('warning', 14), make('span', { text: t('This changes the scan itself, which the part is measured against in this session.') })) : null
   const form = make('div', { class: 'tb-form' })
   const said = make('div', { class: 'tb-say', role: 'status' })
   const answer = make('div', { class: 'tb-answer', hidden: true })
   const foot = make('div', { class: 'tb-foot' })
-  const el = make('section', { class: 'tbox', role: 'region', 'aria-labelledby': 'tb-title' }, head, make('div', { class: 'tb-body' }, now.tip ? tip : null, warn, form, said, answer), foot)
+  const el = make('section', { class: 'tbox', role: 'dialog', 'aria-labelledby': 'tb-title', 'aria-describedby': now.tip ? 'tb-tip' : null }, head, make('div', { class: 'tb-body' }, now.tip ? tip : null, warn, form, said, answer), foot)
   now.el = { root: el, form, said, answer, foot }
   host().replaceChildren(el)
   drag(head)
@@ -355,6 +363,8 @@ function complain(problems) {
   if (!box) return
   if (box.form) {
     box.form.show(problems)
+    // One said at its field, where the keyboard is not: under the form they are said as they come.
+    tell(problems.filter((p) => p.path).map((p) => p.text).join(' '))
     if (problems.length) box.el.form.querySelector('.sf-wrong:not([hidden])')?.scrollIntoView({ block: 'nearest' })
     say('')
   } else say(problems.map((p) => p.text).join(' '), { bad: true })

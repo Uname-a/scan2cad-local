@@ -46,7 +46,7 @@
 </div>
 
 <div class="app">
-  <aside class="side">
+  <aside class="side" aria-label="Parts">
     <!-- A new scan: its files and all that is asked of it, in one window (#new-dlg, app/newscan.js); dropped anywhere, it opens too. -->
     <button type="button" id="new-scan" class="new-scan" data-new-scan title="Pick a scan, or drop it anywhere in this window"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>New scan</span></button>
     <!-- A narrow window (under 860 px): the side is one row, New scan and Parts; Parts opens the rest over the page. -->
@@ -61,7 +61,7 @@
       <p class="scan-wait" id="scanners-fusing" role="status" hidden></p>
       <ul class="scan-list" id="scanners-list"></ul>
       <!-- Several scans ticked as the pieces of one part (CAPTURE.md Y14). -->
-      <div class="scan-pieces" id="scanners-pieces" role="group" hidden>
+      <div class="scan-pieces" id="scanners-pieces" role="group" aria-labelledby="scanners-pieces-n" hidden>
         <span id="scanners-pieces-n"></span>
         <button type="button" class="small" data-pieces="clean">Clean together</button>
         <button type="button" class="small" data-pieces="model">Model as one part</button>
@@ -127,7 +127,7 @@
       </span>
     </div>
     </div>
-    <ul id="jobs" class="jobs"></ul>
+    <ul id="jobs" class="jobs" aria-label="Parts"></ul>
     <p id="jobs-none" class="dim small" hidden>No part matches.</p>
     </div>
   </aside>
@@ -301,8 +301,8 @@
           <div class="clean-work" id="cl-work">
             <div class="clean-stand">
               <div class="clean-views">
-                <div id="cl-view" class="clean-view"><canvas id="cl-draw" class="clean-draw"></canvas></div>
-                <div id="cl-view-b" class="clean-view" hidden></div>
+                <div id="cl-view" class="clean-view" role="group" aria-label="The scan in 3D. The mouse selects in it; the tools under it and the panel beside it do the rest."><canvas id="cl-draw" class="clean-draw"></canvas></div>
+                <div id="cl-view-b" class="clean-view" role="group" aria-label="The other scan in 3D, to pick matching points on" hidden></div>
                 <!-- Over the view's top edge (STUDIO.md W12): how it is shown, the plane's box, the cube. -->
                 <div class="clean-over">
                   <div class="clean-top" role="toolbar" aria-label="How the scan is shown">
@@ -361,7 +361,7 @@
                         <button type="button" data-plane-axis="2" title="Square to Z, where the plane stands">Z</button>
                       </div>
                       <div id="cl-plane-pick" class="clean-plane-pick" hidden>
-                        <p id="cl-plane-pick-note" class="dim small"></p>
+                        <p id="cl-plane-pick-note" class="dim small" role="status"></p>
                         <ul id="cl-plane-list" class="clean-list"></ul>
                       </div>
                       <div class="clean-plane-set">
@@ -457,7 +457,7 @@
                 <button type="button" id="cl-tidy" class="primary" title="Check the scan, then add the steps it calls for: the base, loose pieces, doubled layers, marker dots, stray points">Tidy it up</button>
                 <button type="button" id="cl-to-mesh" class="clean-lead" data-cl-goto="mesh" hidden>Go on to the mesh</button>
               </div>
-              <p id="cl-tidy-note" class="dim small" hidden></p>
+              <p id="cl-tidy-note" class="dim small" role="status" hidden></p>
               <details class="clean-more"><summary>More</summary><div class="clean-more-body">
               <label class="small clean-preset-pick">Preset <select id="cl-preset" title="How it is tidied and meshed: Draft thins the points for a quick look, Fine detail keeps the most"></select></label>
               <div id="cl-ai" class="clean-ai" hidden>
@@ -466,10 +466,10 @@
                 <p id="cl-ai-where" class="dim small"></p>
                 <div id="cl-ai-acts" class="clean-ai-acts">
                   <div class="row"><button type="button" id="cl-ai-pieces" title="The AI model looks at the pieces with the rules and says which is the part">Which is the part?</button> <button type="button" id="cl-ai-look" class="eng" title="The AI model looks close at the marker dots and holes the rules could not decide">A second look</button></div>
-                  <div class="row"><input id="cl-ai-text" maxlength="2000" placeholder="Say what to do: take off the clamp on the left"> <button type="button" id="cl-ai-ask">Ask</button></div>
+                  <div class="row"><input id="cl-ai-text" aria-label="What the AI model should do" maxlength="2000" placeholder="Say what to do: take off the clamp on the left"> <button type="button" id="cl-ai-ask">Ask</button></div>
                   <button type="button" id="cl-ai-assist" class="eng" title="The AI model cleans it step by step, within the turn and spend limits in Settings; each step can be undone">Let the AI clean it</button>
                 </div>
-                <p id="cl-ai-note" class="dim small" hidden></p>
+                <p id="cl-ai-note" class="dim small" role="status" hidden></p>
                 <div id="cl-ai-out" class="clean-ai-out"></div>
               </div>
               <div id="cl-scans-box" class="clean-scans">
@@ -479,7 +479,7 @@
               <div class="eng clean-find">
                 <h3>Find</h3>
                 <div class="row"><button type="button" id="cl-find-pieces">The pieces</button> <button type="button" id="cl-find-dots">Marker dots</button> <button type="button" id="cl-find-check">Check the scan</button></div>
-                <p id="cl-found-note" class="dim small" hidden></p>
+                <p id="cl-found-note" class="dim small" role="status" hidden></p>
                 <ul id="cl-found" class="clean-list"></ul>
                 <div id="cl-dot-acts" class="clean-lists" hidden>
                   <div class="row"><label>Size <select id="cl-dot-size"><option value="6">6 mm</option><option value="3">3 mm</option></select></label> <button type="button" data-cl-tool="dot" aria-pressed="false" title="Click the middle of a dot the search missed">Add a dot</button></div>
@@ -508,10 +508,10 @@
               <div class="eng clean-lists clean-kept">
                 <h3>Kept for other scans</h3>
                 <label>Kept lists <select id="cl-lists"></select></label> <button type="button" id="cl-use-list">Use</button>
-                <div class="row"><input id="cl-list-name" maxlength="60" placeholder="A name for this list"> <button type="button" id="cl-keep-list">Keep this list</button></div>
-                <div class="row clean-preset-keep"><input id="cl-preset-name" maxlength="60" placeholder="A name for a preset"> <input id="cl-preset-scanner" maxlength="60" placeholder="Its scanner (optional)"> <input id="cl-preset-fuse" type="number" min="0" max="10" step="0.01" placeholder="Fused from its frames at, mm" title="Where a scanner’s project kept its frames, the one click fuses the scan again from them at this distance. Blank: the scan’s own distance, or the one this scan was fused again at; 0: the scan as its program fused it." hidden> <button type="button" id="cl-preset-keep" title="The kinds of step in this list and their numbers, and the mesh’s, kept as a preset for any scan">Keep as a preset</button></div>
+                <div class="row"><input id="cl-list-name" aria-label="A name for this list" maxlength="60" placeholder="A name for this list"> <button type="button" id="cl-keep-list">Keep this list</button></div>
+                <div class="row clean-preset-keep"><input id="cl-preset-name" aria-label="A name for a preset" maxlength="60" placeholder="A name for a preset"> <input id="cl-preset-scanner" aria-label="Its scanner (optional)" maxlength="60" placeholder="Its scanner (optional)"> <input id="cl-preset-fuse" type="number" min="0" max="10" step="0.01" placeholder="Fused from its frames at, mm" title="Where a scanner’s project kept its frames, the one click fuses the scan again from them at this distance. Blank: the scan’s own distance, or the one this scan was fused again at; 0: the scan as its program fused it." hidden> <button type="button" id="cl-preset-keep" title="The kinds of step in this list and their numbers, and the mesh’s, kept as a preset for any scan">Keep as a preset</button></div>
                 <button type="button" class="link danger" id="cl-preset-del" hidden>Delete this preset</button>
-                <p id="cl-preset-note" class="dim small" hidden></p>
+                <p id="cl-preset-note" class="dim small" role="status" hidden></p>
               </div>
               </div></details>
               </div>
@@ -519,7 +519,7 @@
               <p class="clean-lead">Put the scans on one another by their shape, so they make one part.</p>
               <div id="cl-align" class="clean-align" hidden>
                 <button type="button" id="cl-align-auto" title="Place the scans on one another by their shape; the locked ones stay">Align automatically</button>
-                <p id="cl-align-note" class="dim small" hidden></p>
+                <p id="cl-align-note" class="dim small" role="status" hidden></p>
                 <ul id="cl-align-list" class="clean-list" hidden></ul>
                 <div id="cl-align-acts" class="row" hidden>
                   <button type="button" id="cl-align-keep" class="primary">Keep this alignment</button>
@@ -559,7 +559,7 @@
                   <button type="button" id="cl-mesh-make" class="primary" title="Make a mesh of the cleaned points, then mend it">Make the mesh</button>
                   <button type="button" id="cl-to-files" class="clean-lead" data-cl-goto="files" hidden>Go on to the files</button>
                 </div>
-                <p id="cl-mesh-note" class="dim small" hidden></p>
+                <p id="cl-mesh-note" class="dim small" role="status" hidden></p>
                 <details class="clean-more"><summary>More</summary><div class="clean-more-body">
                 <div class="row">
                   <label>Made <select id="cl-mesh-method">
@@ -596,7 +596,7 @@
                 </div>
                 <div id="cl-msteps-box" hidden>
                   <h3>Mesh steps</h3>
-                  <ol id="cl-msteps" class="clean-list"></ol>
+                  <ol id="cl-msteps" class="clean-list" aria-label="Steps of the mesh"></ol>
                   <label>Operation <select id="cl-mop">
                     <option value="fillHoles">Fill holes</option>
                     <option value="repair">Repair the mesh</option>
@@ -643,7 +643,7 @@
               </div>
               <div class="clean-steps">
                 <div class="clean-steps-head"><h3>Steps</h3> <button type="button" id="cl-undo" data-icon="undo" data-icon-size="16" title="Undo the last step (Ctrl + Z)"><span>Undo</span></button> <button type="button" id="cl-redo" data-icon="redo" data-icon-size="16" title="Redo it (Ctrl + Y)"><span>Redo</span></button></div>
-                <ol id="cl-steps" class="clean-list"></ol>
+                <ol id="cl-steps" class="clean-list" aria-label="Steps"></ol>
               </div>
             </aside>
           </div>
@@ -734,7 +734,7 @@
           </div>
         </div>
         <!-- The open tool's controls and its lists: over the view, or at the top of the panel beside it (app/bench.js). -->
-        <div id="v-panels" class="vpanels">
+        <div id="v-panels" class="vpanels" role="group" aria-labelledby="v-panel-h">
           <div class="vpanel-head"><h3 id="v-panel-h"></h3><button type="button" class="ghost small help-q" id="v-panel-help" data-help="" aria-label="Help with this tool" title="Help with this tool, in the guide">?</button><button type="button" id="v-panel-x" class="ghost small" aria-label="Close the tool" title="Close the tool">✕</button></div>
         <!-- Faces of the finished part deleted or combined (tools/faces.js): Engineer only. -->
         <div class="vpanel" data-tool-panel="faces" id="v-faces" hidden>
@@ -785,9 +785,9 @@
         <div class="vpanel" data-tool-panel="prepare" id="v-prepare" hidden>
           <label class="row"><input type="checkbox" id="pp-box"> Keep only inside a box</label>
           <span id="pp-box-fields" class="row wrap" hidden>
-            X <input type="number" class="num" id="pp-x0" step="0.5"> to <input type="number" class="num" id="pp-x1" step="0.5">
-            Y <input type="number" class="num" id="pp-y0" step="0.5"> to <input type="number" class="num" id="pp-y1" step="0.5">
-            Z <input type="number" class="num" id="pp-z0" step="0.5"> to <input type="number" class="num" id="pp-z1" step="0.5"> mm
+            X <input type="number" class="num" id="pp-x0" aria-label="From X" step="0.5"> to <input type="number" class="num" id="pp-x1" aria-label="To X" step="0.5">
+            Y <input type="number" class="num" id="pp-y0" aria-label="From Y" step="0.5"> to <input type="number" class="num" id="pp-y1" aria-label="To Y" step="0.5">
+            Z <input type="number" class="num" id="pp-z0" aria-label="From Z" step="0.5"> to <input type="number" class="num" id="pp-z1" aria-label="To Z" step="0.5"> mm
             <span class="dim small">Or drag a dot on the box in the view to move that side.</span>
           </span>
           <label class="row">Smooth <select id="pp-smooth"><option value="none">no</option><option value="light">lightly</option><option value="medium">more</option><option value="texture" title="For a textured or lettered surface: bumps up to 3 mm across smoothed away, sharp edges rounded off by up to 0.8 mm">texture away</option></select></label>
@@ -869,7 +869,7 @@
         <div class="viewer-box">
           <!-- A canvas says nothing to a screen reader: named, and described by the part's verdict and the last reading
                clicked (AUDIT-2026-11-30 U14). -->
-          <div id="d-viewer" class="viewer" role="img" aria-label="3D view" aria-describedby="d-verdict v-dev-stats v-pick"></div>
+          <div id="d-viewer" class="viewer" role="img" aria-label="The part in 3D. The tools over it and the panel beside it do the work." aria-describedby="d-verdict v-dev-stats v-pick"></div>
           <div id="v-loading" class="v-loading" role="status" hidden><span class="v-load-shot" id="v-load-shot"></span><p>Loading the part…</p></div>
           <div id="v-lost" class="v-lost" role="alert" hidden>
             <p>The 3D view stopped: the graphics driver was reset.</p>
@@ -972,7 +972,7 @@
           <p class="small bad-text" id="t-error" role="alert" hidden></p>
           <ul id="tn-list" class="new-sketches"></ul>
           <div id="t-params"></div>
-          <ol id="t-features" class="features"></ol>
+          <ol id="t-features" class="features" aria-label="Features"></ol>
         </section>
       </section>
 
@@ -1171,7 +1171,7 @@
         <label>Model <span class="inline"><input id="s-model" autocomplete="off" placeholder="pick from the list or type a model id"><button type="button" id="s-load-models" class="ghost nowrap">Load list</button></span></label>
         <!-- A list in the page, not a <datalist>: Electron's datalist popup does not scroll, and OpenRouter lists hundreds. -->
         <div class="picker" id="s-picker" hidden>
-          <input id="s-models-filter" type="search" autocomplete="off" placeholder="Search the list: claude, gpt, gemini…">
+          <input id="s-models-filter" aria-label="Search the list" type="search" autocomplete="off" placeholder="Search the list: claude, gpt, gemini…">
           <select id="s-models" size="9" aria-label="Models"></select>
         </div>
         <small id="s-models-note" class="dim" role="status"></small>
@@ -1226,7 +1226,7 @@
       <label>Provider <select id="r-provider"></select></label>
       <label>Model <span class="inline"><input id="r-model" autocomplete="off" placeholder="pick from the list or type a model id"><button type="button" id="r-load-models" class="ghost nowrap">Load list</button></span></label>
       <div class="picker" id="r-picker" hidden>
-        <input id="r-models-filter" type="search" autocomplete="off" placeholder="Search the list: claude, gpt, gemini…">
+        <input id="r-models-filter" aria-label="Search the list" type="search" autocomplete="off" placeholder="Search the list: claude, gpt, gemini…">
         <select id="r-models" size="9" aria-label="Models"></select>
       </div>
       <small id="r-models-note" class="dim" role="status"></small>
@@ -1583,7 +1583,7 @@
   </header>
   <div class="sk-body">
     <svg id="sk-sheet" class="sk-sheet" role="img" aria-label="The sketch over the scan’s cut" tabindex="0"></svg>
-    <aside id="sk-side" class="sk-side"></aside>
+    <aside id="sk-side" class="sk-side" aria-label="What is picked in the sketch"></aside>
   </div>
   <footer class="sk-foot">
     <span class="sk-key"><i class="sk-k-within"></i> within tolerance <i class="sk-k-off"></i> off <i class="sk-k-far"></i> not of this sketch</span>

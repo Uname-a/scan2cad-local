@@ -12,6 +12,7 @@ import { t, tn } from './i18n.js'
 import { len, tu, unitWord, volumeNum } from './lengths.js'
 import { ask, notify, fail } from './ui.js'
 import { nextCalibration, resetCalibration } from './calibration.js'
+import { againFirst } from './whichmodel.js'
 
 const $ = (s) => document.querySelector(s)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -30,7 +31,7 @@ export function initChoices(shared) {
   $('#next-details').addEventListener('toggle', () => $('#next-details').open && refreshCost(true))
   $('#d-again').onclick = () => openAgain().catch(fail)
   $('#d-compare').onclick = () => openCompare().catch(fail)
-  $('#again-provider').onchange = () => (againModel(), againCost())
+  $('#again-provider').onchange = () => (againModel(), againCost(), againReady())
   $('#again-model').oninput = () => againCost()
   $('#cmp-other').onchange = () => showCompare().catch(fail)
   $('#cmp-live').onclick = () => compareLive().catch(fail)
@@ -206,15 +207,24 @@ function againModel() {
   const s = app.state().settings
   const prov = $('#again-provider').value
   const p = app.state().providers[prov]
-  $('#again-model-wrap').hidden = prov === 'none' || Boolean(p?.local && prov === 'local')
-  $('#again-model').value = prov === s.llm.provider ? s.llm.model : (p?.defaultModel ?? '')
+  $('#again-model-wrap').hidden = !prov || prov === 'none' || Boolean(p?.local && prov === 'local')
+  // The part's own earlier model where Settings has another provider: theirs to choose here, and only here.
+  const own = app.detail()?.job?.llm
+  $('#again-model').value = prov === s.llm.provider ? s.llm.model : own?.provider === prov && own.model ? own.model : (p?.defaultModel ?? '')
 }
+
+/** Nothing is built before a provider is chosen. */
+const againReady = () => ($('#again-go').disabled = !$('#again-provider').value)
 
 let againTimer = null
 function againCost() {
   clearTimeout(againTimer)
   const prov = $('#again-provider').value
   const out = $('#again-cost')
+  if (!prov) {
+    out.textContent = ''
+    return
+  }
   if (prov === 'none') {
     out.textContent = t('The built-in route costs nothing.')
     return
@@ -223,6 +233,8 @@ function againCost() {
   againTimer = setTimeout(async () => {
     try {
       const c = await app.api(`/api/cost?provider=${encodeURIComponent(prov)}&model=${encodeURIComponent($('#again-model').value.trim())}`)
+      // Another picked while it was asked: that one's cost is on its way.
+      if ($('#again-provider').value !== prov) return
       out.textContent = c.part.basis === 'local' ? t('On this computer: nothing to pay.') : c.month.reached ? t('This month’s AI model spend has reached its monthly limit: it would not start.') : costWords(c)
     } catch {
       out.textContent = ''
@@ -243,9 +255,14 @@ async function openAgain({ ai = false } = {}) {
     if (await ask(t('No AI model is set up yet. Set one up now?'), { ok: t('Set up') })) location.href = '/setup.html?back'
     return
   }
-  sel.value = usable.some(([id]) => id === s.llm.provider) ? s.llm.provider : sel.options[0].value
+  // Settings' own model where one is switched on. With the AI model off, the built-in route; asked for an AI model
+  // all the same, none is chosen for them: a provider that costs money is picked only by the person, here.
+  const first = againFirst({ on: s.pipeline.useLlm, provider: s.llm.provider, usable: usable.map(([id]) => id), ai })
+  if (!first) sel.insertAdjacentHTML('afterbegin', `<option value="">${esc(t('Choose one…'))}</option>`)
+  sel.value = first
   againModel()
   againCost()
+  againReady()
   const dlg = $('#again-dlg')
   dlg.returnValue = ''
   dlg.showModal()

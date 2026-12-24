@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { cutAt, cutWords } from '../public/cutshort.js'
+import { cancelledWords, cutAt, cutWords } from '../public/cutshort.js'
 
 const plain = (html) => html.replace(/<\/?b>/g, '')
 
@@ -27,4 +27,10 @@ test('a run with no turns is not said to have stopped before modelling when it w
 test('the turns an AI model had made are said, with what they cost where it is known', () => {
   assert.match(plain(cutWords({ turns: 1, stage: 'model' })), /after 1 turn of modelling\. Its last/)
   assert.match(plain(cutWords({ turns: 12, cost: 0.314, stage: 'export' })), /after 12 turns of modelling, \$0\.31 spent\./)
+})
+
+test('a run cancelled speaks of turns paid for only where there were any', () => {
+  assert.equal(plain(cancelledWords({ turns: 4 })), 'This run was cancelled. Its last checkpoint is kept, so the turns paid for are not lost.')
+  assert.equal(plain(cancelledWords({ turns: 0 })), 'This run was cancelled. Its last checkpoint is kept.')
+  assert.equal(plain(cancelledWords({})), 'This run was cancelled. Its last checkpoint is kept.')
 })

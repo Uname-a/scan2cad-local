@@ -82,6 +82,7 @@ function makePart(jobsDir, i, name, { status = 'done', summary = {}, warnings = 
       id,
       name,
       route: 'agent',
+      finished: created,
       tolerance: { T: 0.1 },
       review: { withinT: 97.9, rms: 0.06 },
       bands: { tolerable: { mm: 0.25, pct: 99.3 } },
@@ -459,6 +460,24 @@ test('Engineer: a feature picked in the list is lit on the part, and a face clic
   await pick('Block')
   await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
   assert.equal(await said(), null, 'and so does Escape')
+  // A change that could not be made (STUDIO.md W54): why, in sight with the list scrolled down, and the number typed kept.
+  const refused = await js(`(async () => {
+    const [{ showTree, tree }, { detail }] = await Promise.all([import('/app/tree.js'), import('/app/core.js')])
+    const field = document.querySelector('#d-tree input[data-type]')
+    field.value = '7'
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    tree.busy = true
+    // As the service leaves it: the part as it stood, the run ended now.
+    await showTree({ ...detail.job, finished: new Date().toISOString(), error: 'The change was not made: no.' })
+    const list = document.querySelector('#d-tree').closest('[data-dpane]')
+    list.scrollTop = 1e6
+    const box = document.querySelector('#t-error')
+    const r = box.getBoundingClientRect()
+    const seen = { text: box.textContent, top: box.contains(document.elementFromPoint(r.left + 5, r.top + 5)), typed: field.isConnected && field.value, busy: tree.busy }
+    document.querySelector('#t-discard').click()
+    return { ...seen, after: box.hidden }
+  })()`)
+  assert.deepEqual(refused, { text: 'The change was not made: no.', top: true, typed: '7', busy: false, after: true })
   // Under the view in a small window: a name picked down the list brings the view back, a face clicked leaves it there.
   await size(1000, 780)
   await until("!document.body.classList.contains('bench')", 'the stacked page')

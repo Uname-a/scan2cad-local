@@ -7,6 +7,7 @@ import { drawNew, sendTree, tree } from '../app/tree.js'
 import { num } from '../format.js'
 import { t } from '../i18n.js'
 import { areaNum, inches, len, tu } from '../lengths.js'
+import { listedOf } from '../regions.js'
 import { openTool } from './bar.js'
 
 const FACING = ['X', 'Y', 'Z']
@@ -29,9 +30,10 @@ const makeWords = (f) => (f.kind === 'freeform' ? t('Cut the part to this surfac
 $('#r-list').addEventListener('click', async (e) => {
   const on = e.target.closest('[data-sketch]')
   const f = made?.list[Number(on?.dataset.sketch ?? e.target.closest('[data-make]')?.dataset.make)]
-  if (!f || made.job !== detail?.job?.id) return
+  const whose = listedOf(made, detail?.job)
+  if (!f || whose === 'other') return
   // The part was built again since the faces were listed: they are read again, not made from the last build's.
-  if (made.at !== detail.job.finished) return showRegions().catch((err) => ($('#r-note').textContent = err.message))
+  if (whose === 'old') return showRegions().catch((err) => ($('#r-note').textContent = err.message))
   // The part's own features are shown, and changed, where its tree is read.
   if (!tree?.data || tree.jobId !== made.job || tree.busy) {
     $('#r-note').textContent = t('Open the part’s features first, and wait for a change being made.')

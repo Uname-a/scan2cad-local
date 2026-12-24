@@ -10,6 +10,7 @@
 // stays as it is until it is answered, whatever is changed meanwhile, here or
 // in another window.
 
+import { letGoWords } from '../beforeit.js'
 import { dateTimeText } from '../format.js'
 import { t, tn } from '../i18n.js'
 import { liveOpen } from '../live.js'
@@ -180,7 +181,7 @@ $('#t-kept-leave').onclick = () => {
 }
 
 /** Before the part is built anew, which has no place for what is changed under Features or kept: the words that say so, or ''. */
-export const goesWithIt = (job) => (tree?.jobId === job.id && tree.data && (treeEdits().length || (part?.key === tree.key && part.kept.length)) ? t('Your changes under Features are not made yet, and are let go.') : '')
+export const goesWithIt = (job) => (tree?.jobId === job.id && tree.data ? letGoWords({ edits: treeEdits().length, kept: part?.key === tree.key ? part.kept.length : 0 }) : '')
 
 /** Before the part is changed: what is offered and not answered goes with the change, so it is asked. */
 export async function mayLetGo() {

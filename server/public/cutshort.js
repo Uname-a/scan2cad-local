@@ -11,6 +11,9 @@ const AFTER = ['review', 'export', 'verify', 'report']
 /** Where a run stopped: 'before' the modelling, in the 'model'ling, 'after' it, or null where it is not known. stage: the step it was at. */
 export const cutAt = (stage) => (!stage ? null : stage === 'model' ? 'model' : AFTER.includes(stage) ? 'after' : 'before')
 
+/** Of a run the person cancelled, as HTML: turns paid for are spoken of only where there were any. */
+export const cancelledWords = (cut) => (cut.turns ? t('This run was <b>cancelled</b>. Its last checkpoint is kept, so the turns paid for are not lost.') : t('This run was <b>cancelled</b>. Its last checkpoint is kept.'))
+
 /** The sentences, as HTML. cut: the job's interrupted; stage: the job's own, for a run cut short before its step was kept in there. */
 export function cutWords(cut, stage = null) {
   if (cut.turns) {

@@ -20,6 +20,7 @@ import { openSettings } from './settings.js'
 import { setAvail } from '../tools/bar.js'
 import { syncTabs, tabAvail } from './tabs.js'
 import { modelNext } from '../whichmodel.js'
+import { triedWords } from '../tried.js'
 import { partKey } from '../unsent.js'
 
 /** The part's features are there to change, or not: their tab, and the tools that add to them. */
@@ -450,13 +451,9 @@ export function showTried(job) {
   const show = Boolean(p) && !running && triedLeft !== p.at
   $('#t-tried').hidden = !show
   if (!show) return
-  const pct = (x) => (x == null ? '?' : x)
-  $('#t-tried-text').textContent = p.broken
-    ? t('This change cannot be made: {why}', { why: p.broken.map((b) => `${b.name} (${saySizes(b.message)})`).join('; ') })
-    : !p.solid
-    ? t('Tried: after this change the part is no closed solid. Nothing was kept.')
-    : tu('Tried: {before} % → {after} % of the scan within ±{T} mm ({changes}). Nothing was kept yet.', { before: pct(p.before?.withinT), after: pct(p.after?.withinT), T: lenAsIs(p.T), changes: saySizes((p.changes ?? []).join('; ')) })
-  $('#t-tried-make').hidden = !p.solid
+  const { text, make } = triedWords(p)
+  $('#t-tried-text').textContent = text
+  $('#t-tried-make').hidden = !make
 }
 $('#t-tried-make').onclick = () => {
   const p = detail?.job?.preview

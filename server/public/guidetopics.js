@@ -101,6 +101,7 @@ export const GUIDE = [
     text: [
       mark('Under Features, switch on Live (Engineer): the part stays open, and each number you change shows in the 3D view in its colours against the scan, with the fit before and after. Nothing is kept or exported until “Update the part”. A change that would leave out a feature is refused, and says why.'),
       mark('If the engine stops answering, the app starts it afresh and goes on from the last save. The activity log says when.'),
+      mark('If the engine stops answering during a change, the app starts it afresh and goes on once by itself; if it happens again, your part is left as it was before the change.'),
     ],
   },
   {

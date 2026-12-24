@@ -175,6 +175,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   afresh and goes on from the last save: a build once, Studio each time,
   saying what is lost. Before, a build could wait half an hour a step.
   Stopping the engine no longer waits half a minute for a frozen page.
+  A change to a finished part goes on the same way, from what the AI model
+  had already done, and so do a change asked for in Studio and a cleanup's
+  mesh; if it happens twice, the part is put back as it was. A computer that
+  is very busy, or has just woken up, no longer has a working engine closed.
 - **A run cut short says how far it had got:** before modelling, while the
   part was being modelled, or after it.
 - **In Studio's window the desktop app's menu is Studio's own** (Windows and

@@ -372,6 +372,39 @@ test('the pipeline: a freeze after the model finished asks it nothing again', as
   assert.equal(cp.usage.turns, 1)
 })
 
+test('the pipeline: a freeze after the built-in route finished keeps its part', async () => {
+  const dir = fs.mkdtempSync(path.join(tmp, 'job-'))
+  for (const d of ['input', 'out']) fs.mkdirSync(path.join(dir, d))
+  const settings = new Settings(path.join(dir, 'settings.json'))
+  settings.update({ pipeline: { useLlm: false } })
+  const qa = { noise: { median: 0.01 } }
+  fs.writeFileSync(path.join(dir, 'checkpoint.bananascan'), 'project')
+  fs.writeFileSync(
+    path.join(dir, 'checkpoint.json'),
+    JSON.stringify({ result: { id: 'j', name: 'part', prep: [], warnings: [], qa, scanFile: 'part.stl', profile: { kept: 'Surfaces' } }, qa, inspect: null, align: {}, bounds: { min: [0, 0, 0], max: [10, 10, 10] }, tol: { T: 0.1, why: 'the id' }, turns: 0, usage: null, modelled: true, route: 'profile' }),
+  )
+  const seen = []
+  let pages = 0
+  const engine = {
+    tools: new Map(),
+    hasTool: () => false,
+    ensurePage: async () => void pages++,
+    call: async (name) => {
+      seen.push(name)
+      if (name === 'reverse_body_check' && pages < 2) throw frozen(name)
+      if (name === 'reverse_body_check') return { json: { bodies: [{ id: 1, name: 'Surfaces', closed: true, solids: 1, faults: 0 }] } }
+      if (name === 'reverse_export_step') throw Object.assign(new Error('stop here'), { code: 'test_stop' })
+      return { text: '{}', json: {}, images: [] }
+    },
+  }
+  const lines = []
+  await runPipeline({ id: 'j', name: 'part', dir, resume: true }, { engine, settings, log: (m) => lines.push(m), stage: () => {} }).catch((e) => e)
+  assert.equal(pages, 2)
+  assert.ok(seen.includes('reverse_export_step'), 'it comes to its export')
+  assert.ok(lines.some((l) => /^The part was built already: it is checked/.test(l)), lines.join('\n'))
+  assert.ok(!seen.some((n) => /^reverse_(sketch|section|feature_add|feature_clear)/.test(n)), `nothing of it is built again: ${seen.join(' ')}`)
+})
+
 // ---- a change to a finished part (pipeline.js runEdit)
 
 /** A finished part, a stand-in engine that freezes where freeze(name, args) says, and runEdit on it, stopped at its export. */

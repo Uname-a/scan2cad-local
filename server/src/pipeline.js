@@ -448,7 +448,7 @@ async function runJob(job, ctx, run = {}) {
     if (job.handed) {
       delete result.resumed
       log('The part modelled by hand in Studio: to be checked, measured and exported')
-    } else log(`Picked up where the last run stopped: the checkpoint saved ${resume.turns ? `after ${resume.turns} turns of modelling` : 'before modelling'}`)
+    } else log(`Picked up where the last run stopped: the checkpoint saved ${resume.turns ? `after ${resume.turns} turns of modelling` : resume.modelled ? 'once the part was built' : 'before modelling'}`)
     // Hints, caliper readings or the scan's preparation changed while it was paused: the run goes on with those it began
     // with, and says so rather than dropping them without a word (jobs.js, AUDIT-2026-11-30 J10).
     const unused = changedWords(job.changedSince)
@@ -1162,7 +1162,7 @@ async function modelAndFinish({ engine, settings, s, job, result, call, tryCall,
   }
   // The person's own AI agent (external.js), through the app's MCP server: no model of the app's own is called.
   const external = s.llm?.provider === 'external' && s.pipeline?.useLlm !== false
-  // Its model had finished when the run was cut short: asked nothing again (saved so, below).
+  // Its model, or the built-in route, had finished when the run was cut short: nothing of it is made again (saved so, below).
   const modelled = resume?.modelled === true
   const chosen = external || modelled ? null : await configureLlm(settings, { log, warn: (w) => (result.warnings.push(w), log(w)) })
   const llm = chosen?.llm ?? null
@@ -1183,8 +1183,8 @@ async function modelAndFinish({ engine, settings, s, job, result, call, tryCall,
     result.hand = { did: handSteps(job.handed.did) }
     await waitForBodies(call, { log, signal, solidMs: 10000 }).catch((err) => (err.code === 'no_solid' ? null : Promise.reject(err)))
   } else if (modelled) {
-    route = 'agent'
-    log('The model had finished the part: it is checked, measured and exported from there')
+    route = resume.route ?? 'agent'
+    log(`${route === 'agent' ? 'The model had finished the part' : 'The part was built already'}: it is checked, measured and exported from there`)
     await waitForBodies(call, { log, signal, solidMs: 10000, busyMs: REOPEN_LIMIT_MS }).catch((err) => (err.code === 'no_solid' ? null : Promise.reject(err)))
   } else if (external) {
     route = 'agent'
@@ -1335,6 +1335,11 @@ ${resumeNote(resume)}` : opening}`
           : 'The built-in route found no plane the part is the mirror of itself across to make it whole by: it is modelled as scanned, break and all. An AI model rebuilds it otherwise: set one up, then run again.',
       )
     check = (await tryCall('reverse_body_check', {}))?.json
+    // The route's part saved as a model's is: minutes of work, and made again it need not come out the same.
+    if (hasBody()) {
+      const saved = await tryCall('project_save', { path: path.join(job.dir, 'checkpoint.bananascan') }, { quiet: true })
+      if (saved) writeCheckpoint(job.dir, { result, qa, inspect, align, bounds, tol, turns: result.agent?.usage?.turns ?? 0, usage: result.agent?.usage ?? null, modelled: true, route })
+    }
   }
   // A small closed body the model left beside its part — a piece a cut split off — set aside before the snaps, the
   // angles, the review and the exports read it as part of the part (setAsideLeftovers). Not a replacement piece's two

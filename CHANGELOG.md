@@ -7,6 +7,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A part built without an AI model is no longer lost to a frozen engine.**
+  It is saved as soon as it is built, as an AI model's part already was, so
+  an engine that stops answering in the last checks costs those checks, not
+  the part. It was built again from the start, and could come out worse.
 - **One press from a raw capture to its STEP.** With "Clean the scan before
   modelling" on (Settings › Pipeline, still off unless chosen), a scan for CAD
   that has its table, marker blocks or a clamp in it, comes in several scans,

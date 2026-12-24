@@ -2901,6 +2901,89 @@ again, its mesh made from it.
 
 <a id="k80"></a>
 
+## K80 · Run again, with splines read (24 December, evening)
+
+The engine at `7300ac9`, the app at `a88012c` (a splined shaft's teeth read
+since, W91); 34cf221e and 44a8ac6f with what follows here built. Otherwise as
+the section below: the same measures, the same arms.
+
+| Revo project | | within T | cover | fit | raw against hand |
+|---|---|---|---|---|---|
+| 3aed2317 | raw | 48.2 | 50.0 / 62.8 | 35.2 / 45.3 | cover at 0.25 mm **7.9 worse**, fit better |
+| | hand | 51.1 | 50.0 / 70.7 | 27.4 / 39.6 | |
+| e529f51d | raw | 55.8 | 74.7 / 89.2 | 51.0 / 61.7 | cover level (0.4 worse, 0.3 better), fit **6.2 and 7.3 worse** |
+| | hand | 77.2 | 75.1 / 88.9 | 57.2 / 69.0 | |
+| 34cf221e | raw | 57.9 | 61.3 / 78.1 | 25.2 / 34.4 | better; read as raw now |
+| | hand | 4.6 | 5.3 / 13.4 | 0.1 / 0.5 | |
+| 44a8ac6f | raw | – | 64.4 / 79.0 | 57.1 / 70.2 | cover **6.6 and 10.1 worse**, fit **15.8 and 20.7 worse**; read as raw now |
+| | hand | 53.0 | 71.0 / 89.1 | 72.9 / 90.9 | |
+
+34cf221e and 44a8ac6f are read as raw captures since: their clouds say in the
+file that the scanner's program wrote them, and the check of the scan finds
+only small pieces to take off (994 of 625,371 points on 44a8ac6f). It moved
+neither by more than about a point from the light cleaning's figures below.
+
+**K80's "Done when" is still not met,** and the setting stays off: 3aed2317,
+e529f51d and 44a8ac6f are behind the hand's in some of it. 72f3b78a, fc8168ec
+and f3759c9c were not run again.
+
+**Where the raw scan has points at all,** the arms are closer. The hand's mesh
+is closed over places the scanner never saw: 16 % of 44a8ac6f's has no raw point
+within 0.25 mm, 1.7 % or less of the others'. Cover of the rest of it alone, and
+fit of the part's surface within 1 mm of a raw point alone:
+
+| | raw: cover | fit | hand: cover | fit |
+|---|---|---|---|---|
+| 3aed2317 | 50.5 / 63.1 | 60.3 / 77.5 | 50.2 / 70.9 | 51.7 / 74.8 |
+| e529f51d | 75.0 / 89.5 | 69.6 / 84.3 | 75.5 / 89.2 | 69.6 / 84.0 |
+| 34cf221e | 62.1 / 79.0 | 32.3 / 44.2 | 5.4 / 13.5 | 7.5 / 22.7 |
+| 44a8ac6f | 75.8 / 92.0 | 72.0 / 87.8 | 73.2 / 91.0 | 74.2 / 92.4 |
+
+So e529f51d is level there, and 44a8ac6f covers more and fits 2 to 5 points
+less. This is not the measure "Done when" asks for.
+
+**None of it is points the cleaning took.** The mesh the raw arm is modelled from covers
+97.7 / 99.1 % of the hand's on 3aed2317, 99.0 / 99.5 % on e529f51d, and
+83.7 / 84.8 % on 44a8ac6f, nearly all the rest never scanned.
+
+**e529f51d's lost fit is a wall neither scan shows.** The raw arm's half
+profile, closed along a side not scanned, makes an inner wall 9.7 to 11.4 mm
+from the axis. It is 15 % of the part's surface and 3 mm or more from anything
+in the hand's mesh or in its own; the hand's arm closes inside with 6 %. It
+comes of where the route closes an open profile, not of the cleaning.
+
+**3aed2317 is no part the route has a form for.** It is turned about one axis
+only over some two thirds of its sides, and half its profile revolved fits half
+the scan in either arm. What it covers then hangs on small things: 20 mm² more
+left open in the raw arm's mesh (0.5 % of it) took it from 50.0 / 62.8 and
+35.2 / 45.3 to 46.1 / 65.8 and 28.0 / 41.7 (K48's first way, not kept for a
+mesh made open). A difference of a few points between its arms says nothing of
+the cleaning.
+
+**Tried for it, and taken out again,** as neither helped:
+
+- The profile read at up to six angles round the axis, not at the best seen
+  alone. 3aed2317, raw: 165° kept at 48.0 %, the others 38.1 to 47.4 %; by
+  hand: 150° kept at 51.6 %, the others 0.3 to 47.1 %. e529f51d's raw arm came
+  out the same.
+- The scan's own surfaces tried wherever the profiles fit under 60 % of the
+  scan, not under 20 % alone. On 3aed2317 they did not close in either arm (35
+  holes through the raw one), after 3 minutes and 1½. On e529f51d's raw arm they
+  closed in 78 faces and fitted 36.2 %, against 43.3 % for its profiles (that mesh
+  too with K48's first way, 155 mm² less of it).
+
+**The first real stall since a comparison is left out after one** (`stallsIn`).
+44a8ac6f's raw arm, 98 freeform faces, 3.25 million triangles as an STL: the
+last check's `reverse_body_compare_in_deviation` said nothing for 13 min 19 s,
+from 22:13:58. The page was closed, the engine started afresh and the run picked
+up from the part as built, which took 6 min 17 s to build again. At the same
+check the log says "the engine did not come to the end of comparing the scan
+with the part earlier in this run; left out", and it went on. The bench's 40
+minutes ended a minute later, before the report: the raw arm's figures are of
+the STL it had exported, by the bench's own measure, and it has no "within T".
+The hand's arm, 0.4 million triangles, did not stall. The bench's bolt stood still for 7 min 50 s
+after its deviation map, and came through by itself, nothing left out.
+
 ## K80 · One press from a capture to the STEP (24 December)
 
 `server/bench/onepress.mjs`: each scan built by the built-in route from its raw

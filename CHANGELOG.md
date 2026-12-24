@@ -7,6 +7,9 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A Revo Scan point cloud is known by its file as a raw capture.** With "Clean
+  the scan before modelling" on, it takes the whole cleaning, also where only
+  a few specks stand apart from the part. The setting stays off by default.
 - **No more skins over a hole pattern's holes.** The tool that cuts them could
   stop a fraction of a thousandth of a millimetre short of the part's face,
   and each hole was closed by a skin with no thickness. It now runs 0.001 mm

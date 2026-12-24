@@ -8,11 +8,13 @@
 // says to be inferred.
 //
 // Read from the cleaned points again and not from the marks the view shows
-// (madeup.js): those say what lies off the points, and a skin that ran on
-// past the last of them made a plate 0.5 mm too thick. Everything stays where
-// the person made surface on purpose (a cut closed, a side mirrored, a body
-// joined, a wall thickened), which lies off the points as well, and where a
-// scan's own triangles were kept: the points there are their corners alone.
+// (madeup.js): those are of what lies off the points alone, and the skin runs
+// on past the last of them, turning in. It still does by a spacing or two, so
+// a size across a side not scanned stays that much too large, as from a point
+// cloud. Everything stays where the person made surface on purpose (a cut
+// closed, a side mirrored, a body joined, a wall thickened), which lies off
+// the points as well, and where a scan's own triangles were kept: the points
+// there are their corners alone.
 // A mesh made open is left so already, by the same reading.
 
 import fs from 'node:fs'

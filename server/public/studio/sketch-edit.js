@@ -87,13 +87,15 @@ export function editSketch(id = null, { before = null } = {}) {
   openSketch({ job: session.job, sketch: f.id, name: f.name, T: session.T, fresh: e.fresh })
 }
 
-/** The bar put just under the sketch, and what is needed to come back. */
-async function start() {
+/** The bar put just under the sketch, and what is needed to come back. saying(text): what is under way, in the editor. */
+async function start(saying = () => {}) {
   const now = e
+  saying(t('Saving the part as it stands, to come back to…'))
   // One that cannot be written costs what a step given up goes back to, not the edit.
   await save().catch((err) => {
     if (err.code === 'ended') throw err
   })
+  saying(t('Opening the sketch…'))
   now.start ??= await markNow()
   now.whole = await featureFull(now.id)
   if (!now.whole?.sketch) throw new Error(t('The engine does not know this feature any more.'))

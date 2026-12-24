@@ -156,6 +156,9 @@ test('a piece drawn on a point, or on a centre, is joined to it by name; ends on
   const round = { kind: 'circle', c: [10, 6], r: 2 }
   assert.deepEqual(drawnOn(round, [from[1], { p: [12, 6] }], sheet).constraints, [{ kind: 'coincident', p: { entity: 13, at: 'center' }, q: { entity: 2, at: 'b' } }])
   assert.deepEqual(drawnOn({ ...round, c: [8, 6] }, [{ p: [8, 6] }, from[1]], sheet), { entities: [{ ...round, c: [8, 6] }] })
+  // A curve that starts on it and one of whose places is a line's end; its last place on another line's end is the engine's.
+  const curve = { kind: 'spline', pts: [[3, 3], [5, 9], [10, 6]] }
+  assert.deepEqual(drawnOn(curve, [from[0], { p: [5, 9] }, from[1]], sheet).constraints, [{ kind: 'coincident', p: { entity: 13, at: 'a' }, q: { entity: 9, at: 'center' } }])
   // Steps given ids already, and steps whose ids are not known yet.
   assert.equal(drawnOn(line, from, sheet, [{ add: { entities: [{ id: 20 }] } }]).entities[0].id, 21)
   assert.ok(drawnOn(line, from, sheet, [], true).entities[0].id > 1000)

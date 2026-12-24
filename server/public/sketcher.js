@@ -83,7 +83,7 @@ const MAIN = {
 
 /**
  * given, the host: { ask(text, { ok, cancel }), closed() }, and past MAIN's:
- *   open()              ready to solve; throws with why not. Again after a solve that threw with code 'stuck'
+ *   open(saying)        ready to solve; throws with why not; saying(text): what it is at. Again after a solve that threw with code 'stuck'
  *   solve({ job, sketch, about, ops, seq, cut })   { sheet, refused?: { at, why }, cut?, superseded? } (live.js sketch)
  *   show(), hide()      the editor put up and away
  *   scan                what is shown under the sketch, kept (sketchscan.js)
@@ -115,7 +115,10 @@ export function initSketcher(given) {
   $('#sk-cancel').onclick = leave
   $('#sk-offset').oninput = () => {
     clearTimeout(s?.cutTimer)
-    if (s) s.cutTimer = setTimeout(() => askFor({ offset: Number($('#sk-offset').value) || 0 }), CUT_SETTLE_MS)
+    if (!s) return
+    // Said at once: a large scan takes seconds to cut, with the last cut's line and its share standing meanwhile.
+    if (s.sheet && !s.ended) (sayCutting(Number($('#sk-offset').value) || 0), show())
+    s.cutTimer = setTimeout(() => askFor({ offset: Number($('#sk-offset').value) || 0 }), CUT_SETTLE_MS)
   }
   $('#sk-side').addEventListener('click', sideClick)
   $('#sk-side').addEventListener('change', sideChange)
@@ -165,17 +168,27 @@ export async function openSketch({ job, sketch, name, T, ops = [], first = [], a
   $('#sk-round').value = ''
   $('#sk-con').checked = false
   $('#sk-side').innerHTML = ''
-  say(t('Opening the part…'), true)
+  say(t('Opening the sketch…'), true)
   pickTool('select')
   app.show()
   scan.open(job)
   draw()
   try {
-    await app.open()
+    await app.open((text) => s === mine && say(text, true))
     if (s !== mine) return
+    // Its pieces first, then the scan's cut under them: seconds on a large scan. Steps kept from before are played with the cut, so that what is said of them stands.
+    if (!s.ops.length) {
+      await askFor()
+      if (s !== mine || !s.sheet || s.ended) return
+      s.cutting = true
+      fitView()
+      show()
+    }
+    const { view } = s
     await askFor({ offset: null })
     if (s !== mine || !s.sheet) return
-    fitView()
+    // Moved meanwhile, it stays where it was put.
+    if (s.view === view) fitView()
     show()
   } catch (err) {
     if (s === mine) fail(err.message)
@@ -187,6 +200,11 @@ function askFor(cut = null) {
   if (!s || s.ending) return
   return (s.asked = solve(cut))
 }
+/** The scan is being cut, at a height or where the sketch opens: said until the cut is there. */
+function sayCutting(offset) {
+  s.cutting = true
+  say(offset === null ? t('Cutting the scan along the sketch’s plane…') : tu('Cutting the scan at {n} mm…', { n: lenNum(offset) }), true)
+}
 async function solve(cut) {
   const mine = s
   const n = ++seq
@@ -194,7 +212,9 @@ async function solve(cut) {
   if (cut) s.wantCut = cut
   const again = s.stuck
   s.stuck = false
-  say(s.sheet && !again && !s.reopening ? null : t('Opening the part…'), true)
+  if (again || s.reopening) say(t('Opening the part…'), true)
+  else if (s.wantCut) sayCutting(s.wantCut.offset)
+  else say(s.sheet ? null : t('Opening the sketch…'), true)
   buttons()
   let r
   try {
@@ -224,6 +244,7 @@ async function solve(cut) {
   if (r.cut) {
     s.cut = r.cut
     s.wantCut = null
+    s.cutting = false
     $('#sk-offset').value = String(r.cut.offset)
     const b = boundsOf(r.sheet.pieces, r.cut.chains)
     const size = b ? Math.max(b.max[0] - b.min[0], b.max[1] - b.min[1]) : 10
@@ -543,10 +564,11 @@ function place(p, e) {
 /** A curve drawn point by point, ended: closed where its first point was clicked again. Points on each other are one. */
 function endCurve(closed = false) {
   if (!s) return
-  const pts = s.drawing.map((x) => x.p).filter((p, i, all) => !i || dist(p, all[i - 1]) > 1e-6)
+  const clicked = s.drawing
+  const pts = clicked.map((x) => x.p).filter((p, i, all) => !i || dist(p, all[i - 1]) > 1e-6)
   if (closed) pts.pop()
   s.drawing = []
-  if (pts.length > 2) step({ add: asDrawn({ entities: [{ kind: 'spline', pts, ...(closed ? { closed: true } : {}) }] }) })
+  if (pts.length > 2) step({ add: asDrawn(drawnOn({ kind: 'spline', pts, ...(closed ? { closed: true } : {}) }, clicked, s.sheet, s.ops, s.busy)) })
   else if (pts.length) say(t('A curve runs through three points or more.'))
   draw()
 }
@@ -709,7 +731,7 @@ function show() {
   const only = new Set(s.picked.map((x) => x.piece))
   const { n, within } = cutShare(s.read, s.mine, s.T)
   const facts = [
-    n ? tu('{pct} % of the scan’s cut here is within ±{T} mm of the sketch.', { pct: num(Math.round((1000 * within) / n) / 10), T: lenAsIs(s.T) }) : (s.about || s.fresh) && s.cut?.chains?.length ? '' : t('The scan is not cut here: change the height of the cut.'),
+    s.cutting ? t('The scan is being cut here…') : n ? tu('{pct} % of the scan’s cut here is within ±{T} mm of the sketch.', { pct: num(Math.round((1000 * within) / n) / 10), T: lenAsIs(s.T) }) : (s.about || s.fresh) && s.cut?.chains?.length ? '' : t('The scan is not cut here: change the height of the cut.'),
     tn(sheet.regions, '{n} closed region.', '{n} closed regions.'),
     sheet.open ? tn(sheet.open, 'The outline is open at {n} place.', 'The outline is open at {n} places.') : '',
     sheet.loose?.length ? tn(sheet.loose.length, '{n} piece can still move.', '{n} pieces can still move.') : '',

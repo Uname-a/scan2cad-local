@@ -22,6 +22,7 @@ import { holdPlace, tell } from '../say.js'
 import { spanOf } from './attrs.js'
 import { unsureText } from './unsure.js'
 import { boxWanted } from './detail.js'
+import { greyNow, onGrey } from './grey.js'
 import { planeThrough } from './plane3.js'
 import { fitPlane, planeOfThree } from './planefit.js'
 import { paneMenu } from './menu.js'
@@ -44,7 +45,11 @@ const SAMPLE = 600_000
 /** Each scan's colour when coloured by scan. */
 const PALETTE = [[0.95, 0.6, 0.2], [0.3, 0.6, 0.95], [0.45, 0.8, 0.4], [0.85, 0.4, 0.75], [0.95, 0.85, 0.3], [0.4, 0.85, 0.85], [0.9, 0.35, 0.35], [0.65, 0.65, 0.65]]
 const PICKED = [1, 0.42, 0]
-const GREY = [0.72, 0.72, 0.74]
+let GREY = greyNow()
+onGrey(() => {
+  GREY = greyNow()
+  paint()
+})
 
 let job = null
 let view = null

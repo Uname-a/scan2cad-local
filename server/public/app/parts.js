@@ -6,7 +6,7 @@ import { $, api, desktop, detail, esc, level, selected, setDetail, setSelected, 
 import { dateText } from '../format.js'
 import { language, t, tn } from '../i18n.js'
 import { lenAsIs, tu } from '../lengths.js'
-import { foundBy } from '../partsearch.js'
+import { foundBy, foundIn, foundWords } from '../partsearch.js'
 import { ask, fail, notify } from '../ui.js'
 import { modelNext } from '../whichmodel.js'
 import { select } from './detail.js'
@@ -122,9 +122,11 @@ export function renderJobs() {
     // When, and with what: three runs of one scan told apart (PLAN UX-4).
     const meta = [j.pinned ? j.group : '', sub, dateText(j.finished ?? j.created, { day: 'numeric', month: 'short' }), madeWith(j)].filter(Boolean).join(' · ')
     const thumb = thumbOf(j)
+    // Under its group's name already, that is not said again.
+    const where = row.group && foundIn(j, listView.q)?.key === 'group' ? '' : foundWords(j, listView.q)
     const picked = chosen?.has(j.id)
     li.innerHTML = `${chosen ? `<input type="checkbox" class="pick" ${picked ? 'checked' : ''} aria-label="${esc(j.name)}">` : ''}<button type="button" data-cls="${b.cls}" class="job${j.id === selected && !chosen ? ' sel' : ''}${picked ? ' picked' : ''}${thumb ? ' thumbed' : ''}" title="${esc(j.name)}" ${j.id === selected ? 'aria-current="true"' : ''}>${thumb ? `<img class="thumb" src="${esc(thumb)}" alt="" loading="lazy" draggable="false">` : `<span class="ini" aria-hidden="true">${esc(j.name.slice(0, 2))}</span>`}<span class="jn">${esc(j.name)}</span>
-      <span class="jmeta"><span class="badge ${b.cls}">${esc(b.text)}</span><span class="js">${esc(meta)}</span></span>
+      <span class="jmeta"><span class="badge ${b.cls}">${esc(b.text)}</span><span class="js">${esc(meta)}</span></span>${where ? `<span class="jfound" title="${esc(where)}">${esc(where)}</span>` : ''}
       ${j.status === 'running' || j.status === 'queued' || up ? `<span class="jbar"><i style="width:${up ? Math.floor((100 * up.loaded) / Math.max(1, up.total)) : j.progress || 2}%"></i></span>` : ''}</button>`
     const toggle = () => {
       if (chosen.has(j.id)) chosen.delete(j.id)

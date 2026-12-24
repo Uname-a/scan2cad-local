@@ -14,7 +14,7 @@ process.env.SCANLOCAL_PORT = '0'
 const { changedFields, fieldLines, fieldsOf, printedFields } = await import('../src/partfields.js')
 const { renderReport } = await import('../src/report.js')
 const { renderInspection } = await import('../src/inspection.js')
-const { foundBy } = await import('../public/partsearch.js')
+const { foundBy, foundIn, foundWords } = await import('../public/partsearch.js')
 const { startService } = await import('../src/service.js')
 const svc = await startService({ port: 0, log: () => {}, openInbox: false })
 after(() => {
@@ -75,6 +75,16 @@ test('found by the search: the name, the description and each field, case aside'
   assert.ok(!foundBy(job, 'bracket'))
   assert.ok(foundBy({ ...job, group: 'Bracket set' }, 'bracket'), 'the group it is in')
   assert.ok(foundBy({ name: 'old.stl' }, 'old') && !foundBy({ name: 'old.stl' }, 'ph'))
+  // Where, for a row whose name does not say it.
+  assert.equal(foundIn(job, 'hub'), null, 'its name has it')
+  assert.equal(foundIn(job, ''), null)
+  assert.equal(foundIn(job, 'bracket'), null, 'not found at all')
+  assert.deepEqual(foundIn({ ...job, group: 'Bracket set' }, 'bracket'), { key: 'group', text: 'Bracket set' })
+  assert.equal(foundWords({ ...job, group: 'Bracket set' }, 'BRACKET'), 'Group: Bracket set')
+  const long = foundIn({ name: 'x', description: 'A long line about the housing of a pump,\nwith a flange that was worn through on one side and mended by hand before' }, 'flange')
+  assert.equal(long.key, 'description')
+  assert.match(long.text, /^….*flange that was worn.*…$/)
+  assert.ok(long.text.length < 80)
 })
 
 test('the service: made with a scan, changed before its first run, copied when built again', async () => {

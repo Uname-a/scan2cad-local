@@ -9,7 +9,7 @@ import { t } from '../i18n.js'
 import { otherLevel, wordsOf } from '../viewmenu.js'
 import { select } from './detail.js'
 import { openGuide } from './guide.js'
-import { foundBy } from '../partsearch.js'
+import { foundBy, foundWords } from '../partsearch.js'
 import { matching } from './match.js'
 import { openNew } from './newscan.js'
 import { openSettings } from './settings.js'
@@ -75,7 +75,7 @@ function gather() {
       $('#guide-about').scrollIntoView({ block: 'nearest' })
     },
   })
-  for (const j of state.jobs) list.push({ name: j.name, where: `${t('Open part')} · ${badgeOf(j).text}`, part: true, found: (words) => foundBy(j, words), off: j.id === selected ? t('Shown now') : '', run: () => select(j.id) })
+  for (const j of state.jobs) list.push({ name: j.name, where: `${t('Open part')} · ${badgeOf(j).text}`, part: true, found: (words) => foundBy(j, words), foundAt: (words) => foundWords(j, words), off: j.id === selected ? t('Shown now') : '', run: () => select(j.id) })
   return list
 }
 
@@ -96,7 +96,7 @@ function render() {
   shown = typed ? matching(typed, entries.map((e) => ({ more: e.where, ...e }))) : entries.filter((e) => !e.off && (!e.part || ++parts <= FEW_PARTS))
   shown = shown.slice(0, MOST)
   box.innerHTML = shown
-    .map((e, i) => `<li role="option" id="pal-o-${i}" aria-selected="false"${e.off ? ' aria-disabled="true"' : ''}><span class="pal-name">${esc(e.name)}${e.off ? ` <span class="pal-off">${esc(e.off)}</span>` : ''}</span><span class="pal-where">${esc(e.where)}</span></li>`)
+    .map((e, i) => `<li role="option" id="pal-o-${i}" aria-selected="false"${e.off ? ' aria-disabled="true"' : ''}><span class="pal-name">${esc(e.name)}${e.off ? ` <span class="pal-off">${esc(e.off)}</span>` : ''}${typed && e.foundAt?.(typed) ? `<span class="pal-found">${esc(e.foundAt(typed))}</span>` : ''}</span><span class="pal-where">${esc(e.where)}</span></li>`)
     .join('')
   box.hidden = !shown.length
   field.setAttribute('aria-expanded', String(shown.length > 0))

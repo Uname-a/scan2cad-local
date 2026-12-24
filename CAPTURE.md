@@ -2381,8 +2381,18 @@ second half of Y78 and for Y83.
     frame. A frame the program measured for the project goes first.
   - Tested on made markers, and in the app with one real scan: its 37 markers
     kept, the origin set, one taken away, and the same scan taken to clean
-    placed by the other 36. A second scan of the same mat has not been tried,
-    and a scan modelled without a cleanup is not moved onto the frame.
+    placed by the other 36. A second scan of the same mat has not been tried.
+  - **A scan taken to model, 24 December**: the copy in its job is moved into
+    the frame's coordinates before anything reads it, its points and normals
+    where they stand in the file (`movePly`), Revo Scan's own file as it was.
+    The part is still built on its own axes; with "Keep the scanner's
+    coordinates" its STEP, STL and 3MF lie in the fixture's. A scan to check
+    is laid on its CAD part instead, and one that is no binary PLY is left as
+    it is, which the log says. Pieces to model are placed by their markers' pairs and
+    not moved as a whole: that would take the pairs in the frame's coordinates
+    too. Tested on made markers; the
+    moving itself on copies of 14 of Revo Scan's own files, right to 0.00004 mm
+    (548,000 points in a quarter of a second). Not run through to a part.
 - **Y81 · Large parts · Engineer · XL · P3.** Coded targets and a scale bar
   photographed with the scanner's own cameras, for a frame that holds over
   metres. The calibration bars of Y90 serve as the scale bars, each as good as

@@ -42,7 +42,8 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   told", not pass or fail (Engineer).
 - **A mat's or a fixture's markers kept by name.** *Keep its markers…* under a
   scan, take away a marker that came off and set the origin on the others.
-  Scans made on it later are placed on it by themselves (Engineer).
+  Scans made on it later are placed on it by themselves, to clean or to model
+  (Engineer).
 - **A fault report to send** when the scanner, tracking or a scan fails: one
   text file you read first. No scan in it, names and serial number only when
   ticked, and the app sends nothing.

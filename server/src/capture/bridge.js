@@ -147,7 +147,7 @@ import { apart } from '../cloud/work.js'
 import { stepFacesApart } from '../scanwork.js'
 import { makeSeen, takeStep } from './seenkept.js'
 import { planSay } from './planmarkers.js'
-import { frameFile, markerFrames, writeStartPoses } from './markerframes.js'
+import { frameFile, markerFrames, movePly, writeStartPoses } from './markerframes.js'
 import { Busy, TakeLine } from './takeline.js'
 import { KEEP_LINES, faultText, lastLines } from './faultreport.js'
 
@@ -594,15 +594,22 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     if (!kept.list().length || list.some((g) => readMarkers(brand.frameOf, g.project)?.length >= 3)) return null
     return kept.matching(list.map((g) => ({ as: g.as, markers: readMarkers(brand.markersOf, g.project) })))
   }
-  /** Scans taken to clean placed on the kept frame they were made on: the frame's file beside them, and where each begins. */
-  function placeOnFrame(brand, job, list) {
-    if (job.purpose !== 'clean') return
+  /**
+   * Scans taken to clean placed on the kept frame they were made on: the frame's file beside them, and where each begins.
+   * One taken to model: its copy in the job moved there, so that its own coordinates are the frame's. One to check is
+   * laid on its CAD part, and pieces to model are placed by their markers' pairs: neither is moved.
+   */
+  async function placeOnFrame(brand, job, list) {
+    const clean = job.purpose === 'clean'
+    if (!clean && (job.purpose === 'inspect' || list.length > 1)) return
     try {
       const on = keptFrameOf(brand, list)
       if (!on) return
-      const [name, bytes] = frameFile(on.frame)
-      fs.writeFileSync(jobs.inputPath(job.id, name), bytes)
-      writeStartPoses(jobs.dirOf(job.id), on.placed)
+      if (clean) {
+        const [name, bytes] = frameFile(on.frame)
+        fs.writeFileSync(jobs.inputPath(job.id, name), bytes)
+        writeStartPoses(jobs.dirOf(job.id), on.placed)
+      } else if (!(await movePly(jobs.inputPath(job.id, on.placed[0].as), on.placed[0].T))) return log(`${brand.software}: ${on.placed[0].as} is no binary PLY, so it was not moved onto the marker frame "${on.frame.name}"`)
       if (job.capture) job.capture = { ...job.capture, onFrame: { name: on.frame.name, markers: Math.min(...on.placed.map((x) => x.matched)) } }
       for (const x of on.placed) log(`${brand.software}: ${x.as} placed on the marker frame "${on.frame.name}" by ${x.matched} markers, ${x.rms} mm RMS`)
     } catch (err) {
@@ -632,7 +639,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     const job = makeJob({ ...body, name, calibration: cal.calibration, cleanPreset: cal.cleanPreset }, { source: 'scanner', capture: captureOf(brand, project, scan, cal), cleanFirst: cleanFirst === true })
     await copyIn(brand, job, [[scan.file, path.basename(scan.file)], ...brand.companions(project, scan, job.purpose)], 'the scan')
     recordSource(brand, project, job, path.basename(scan.file))
-    placeOnFrame(brand, job, [{ as: path.basename(scan.file), project }])
+    await placeOnFrame(brand, job, [{ as: path.basename(scan.file), project }])
     log(`${brand.software}: ${name} taken into job ${job.id}${job.purpose ? ` (${job.purpose})` : ''}`)
     return body.start === false ? job : jobs.start(job.id, go)
   }
@@ -968,7 +975,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       // The marker list goes with it under the fused file's name, as with the scan's own (companions).
       const companions = brand.companions(project, { ...scan, file: path.join(project.dir, `${stem}.ply`) }, job.purpose)
       if (companions.length) await copyIn(brand, job, companions, 'the scan')
-      placeOnFrame(brand, job, [{ as: `${stem}.ply`, project }])
+      await placeOnFrame(brand, job, [{ as: `${stem}.ply`, project }])
     } catch (err) {
       if (job) {
         try {
@@ -1093,7 +1100,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       }
     }
     await copyIn(brand, job, files, 'the scans')
-    placeOnFrame(brand, job, named)
+    await placeOnFrame(brand, job, named)
     if (!clean) {
       const frame = named.map((g) => readMarkers(brand.frameOf, g.project)).find((f) => f?.length >= 3) ?? keptFrameOf(brand, named)?.frame.markers.map((m) => m.p) ?? null
       const { pairs, placed } = piecePairsByMarkers(named.map((g) => ({ name: g.as, project: g.project.id, markers: readMarkers(brand.markersOf, g.project) })), frame)

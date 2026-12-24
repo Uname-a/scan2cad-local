@@ -8,7 +8,8 @@
 // Used by itself: a scan taken to clean, or several as the pieces of one part,
 // whose own markers lie on a kept frame (six at least, by the distances among
 // them, as pieces.js has it) is placed on it. A frame the program measured
-// itself for the project (Brand.frameOf) goes before a kept one.
+// itself for the project (Brand.frameOf) goes before a kept one. A scan taken
+// to model has no places to begin at: the copy in its job is moved there.
 //
 // Kept in one file of the app's: { frames: [{ id, name, made, from, markers:
 // [{ p: [x, y, z] mm, n: [x, y, z] | null }] }] }, no scan and no serial.
@@ -176,6 +177,61 @@ export function markerFrames(file = null, { log = () => {}, now = () => new Date
 
 /** A frame as the file a cleanup takes (cloud/markerfile.js): [name, bytes], named after no scan. */
 export const frameFile = (frame) => [`Marker frame ${frame.name.replace(/[^\w .()-]/g, '_')}.mkf`, writeMarkerFile(frame.markers.map((m) => ({ centre: m.p, normal: m.n })))]
+
+const PLY_BYTES = { char: 1, uchar: 1, int8: 1, uint8: 1, short: 2, ushort: 2, int16: 2, uint16: 2, int: 4, uint: 4, float: 4, int32: 4, uint32: 4, float32: 4, double: 8, float64: 8 }
+/** Of a PLY written over at a time. */
+const PLY_CHUNK = 4 << 20
+
+/**
+ * A PLY's points, and their normals, moved by T (16, column by column) where they stand in the file; the rest of it is as
+ * it was. Only as the scanners' programs write one: binary, little-endian, the vertices first. False, and nothing is
+ * written, for any other.
+ */
+export async function movePly(file, T) {
+  const f = await fs.promises.open(file, 'r+')
+  try {
+    const head = Buffer.alloc(8192)
+    const { bytesRead } = await f.read(head, 0, head.length, 0)
+    const text = head.toString('latin1', 0, bytesRead)
+    const end = text.match(/end_header\r?\n/)
+    if (!text.startsWith('ply') || !end || !/^format binary_little_endian /m.test(text)) return false
+    const [, count, props] = text.slice(0, end.index).match(/^element \w+ (\d+)\r?\n((?:(?!element )[^\n]*\n)*)/m) ?? []
+    if (!/^element vertex /m.test(text.match(/^element .*/m)?.[0] ?? '')) return false
+    const at = {}
+    let stride = 0
+    for (const line of props.split(/\r?\n/)) {
+      const [word, type, name] = line.trim().split(/\s+/)
+      if (word !== 'property') continue
+      if (!PLY_BYTES[type]) return false
+      at[name] = { at: stride, double: PLY_BYTES[type] === 8, real: /^(float|double)/.test(type) }
+      stride += PLY_BYTES[type]
+    }
+    const rows = [[['x', 'y', 'z'], 1], [['nx', 'ny', 'nz'], 0]].filter(([names]) => names.every((n) => at[n]?.real)).map(([names, w]) => ({ of: names.map((n) => at[n]), w }))
+    if (!rows.length || rows[0].w !== 1) return false
+    const start = end.index + end[0].length
+    const n = Number(count)
+    const each = Math.max(1, Math.floor(PLY_CHUNK / stride))
+    if ((await f.stat()).size < start + n * stride) return false
+    const buf = Buffer.alloc(each * stride)
+    for (let i = 0; i < n; i += each) {
+      const bytes = Math.min(each, n - i) * stride
+      await f.read(buf, 0, bytes, start + i * stride)
+      for (let o = 0; o < bytes; o += stride)
+        for (const { of, w } of rows) {
+          const p = of.map((a) => (a.double ? buf.readDoubleLE(o + a.at) : buf.readFloatLE(o + a.at)))
+          of.forEach((a, k) => {
+            const v = T[k] * p[0] + T[4 + k] * p[1] + T[8 + k] * p[2] + w * T[12 + k]
+            if (a.double) buf.writeDoubleLE(v, o + a.at)
+            else buf.writeFloatLE(v, o + a.at)
+          })
+        }
+      await f.write(buf, 0, bytes, start + i * stride)
+    }
+    return true
+  } finally {
+    await f.close()
+  }
+}
 
 /** The place each scan begins at in a cleanup's folder, by its file's name: a Map, empty where none was written. */
 export function startPoses(jobDir) {

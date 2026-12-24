@@ -27,7 +27,18 @@ const EXTEND = mark('Draws it longer than what was measured.')
 /** By the ribbon's id (commands.js), the field's path. */
 const HELPS = {
   'network-auto': {
-    limit: mark('Seconds its patches may take to build. Laying out the scan first, minutes on a large one, is not counted: Stop ends that.'),
+    limit: mark('Seconds it may take in all, laying out the scan and building its patches. Past that it is given up. Left empty, five minutes for each.'),
+  },
+  construct: {
+    refs: mark('What it is made of. The furthest place of the scan: one plane or axis, for the direction. A mean: two planes or more.'),
+    params: mark('Its numbers, in order: an offset or an angle. For the furthest place: 1 as the direction points, −1 the other way.'),
+  },
+  extend: {
+    name: NAME,
+    body: mark('The surface to carry on. It stays the body it was.'),
+    edges: mark('The open edges it goes on past. Press Pick and click them in the view; Loop takes the whole rim.'),
+    distance: mark('How far it goes on, along the surface and square to each edge.'),
+    way: mark('Straight goes on along the slope it has at the edge, curved as it bends there. A flat one stays flat either way.'),
   },
   extrude: {
     name: NAME,

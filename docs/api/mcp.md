@@ -449,7 +449,7 @@ Build a part from a scan the app's own way (its AI model as set up in the
 app, or its built-in route when none is) and answer with the result once it
 is finished; the files are copied beside the scan. For when you are not to
 model it yourself. It takes the same inputs as
-[`scan2cad_start`](#scan2cad_start): `files` (required), `name`,
+[`scan2cad_start`](#scan2cad_start): `files` or `scan` (one is required), `name`,
 `description`, `tolerance`, `units`, `pieces`, `out`, `photos`. It may be queued behind
 other parts, so expect `scan2cad_wait`.
 

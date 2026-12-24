@@ -68,9 +68,9 @@ const FIT_HIDE = ['kind', 'rim', 'mark']
 const ROUND_HIDE = [...FIT_HIDE, 'extend']
 
 const METHODS = {
-  point: ['point-coords', 'point-centroid', 'point-midpoint', 'point-line-plane', 'point-center', 'point-three-planes', 'point-line-line', 'point-project'],
-  line: ['line-two-points', 'line-axis', 'line-plane-plane', 'line-plane-point', 'line-project', 'line-coords'],
-  plane: ['plane-offset', 'plane-three-points', 'plane-offset-point', 'plane-midplane', 'plane-line-point', 'plane-angle', 'plane-line-plane', 'plane-two-lines', 'plane-tangent-sphere', 'plane-tangent-cylinder', 'plane-coords', 'plane-symmetry'],
+  point: ['point-coords', 'point-centroid', 'point-midpoint', 'point-line-plane', 'point-center', 'point-three-planes', 'point-line-line', 'point-project', 'point-furthest'],
+  line: ['line-two-points', 'line-axis', 'line-plane-plane', 'line-plane-point', 'line-project', 'line-parallel-point', 'line-coords'],
+  plane: ['plane-offset', 'plane-three-points', 'plane-offset-point', 'plane-midplane', 'plane-mean', 'plane-line-point', 'plane-angle', 'plane-line-plane', 'plane-two-lines', 'plane-tangent-sphere', 'plane-tangent-cylinder', 'plane-furthest', 'plane-coords', 'plane-symmetry'],
   circle: ['circle-plane-cylinder', 'circle-plane-sphere', 'circle-coords'],
 }
 const MEASURES = ['dist-point-point', 'dist-point-axis', 'dist-point-plane', 'dist-axis-axis', 'dist-axis-plane', 'dist-plane-plane', 'angle-axis-axis', 'angle-axis-plane', 'angle-plane-plane', 'size-diameter', 'size-slot-length', 'size-slot-width', 'form-flatness', 'form-cylindricity', 'form-circularity', 'form-sphericity', 'orient-parallelism', 'orient-perpendicularity', 'orient-angularity', 'loc-coaxiality', 'loc-position', 'form-straightness', 'form-straightness-axis', 'runout-circular', 'runout-total']
@@ -212,6 +212,7 @@ export const COMMANDS = [
   { id: 'network-edit', tab: 'surface', group: FREE, label: mark('Edit a patch network'), icon: 'rename', tool: 'reverse_network_edit', hide: ['detail', 'set.*.along', 'set.*.side', 'add.*.along', 'add.*.side'], first: ['feature', 'move', 'add', 'remove'], lists: NETWORK_LISTS, labels: { feature: mark('Patch network'), 'move.*.node': mark('Point'), 'remove.nodes': mark('Points') }, offers: networkOffers, answer: true, tip: mark('Moves, adds or removes a patch network’s curves and the points they meet at. Choose the network, and its points are numbered in the view.') },
   { id: 'surface', tab: 'surface', group: FREE, label: mark('Fit a surface'), icon: 'surface', action: 'patch', tip: mark('A smooth surface through regions of the scan: its net follows two sliders, with how far it lies off said as they move.') },
   { id: 'surface-box', tab: 'surface', group: FREE, label: mark('Surface in a box'), icon: 'surface', kind: 'surface', over: { field: 'region' }, preset: { region: { box: {} } }, hide: ['constrain'], first: ['region', 'shape', 'fit'], tip: mark('Fits a surface through the scan inside a box, with every setting the engine has.') },
+  { id: 'extend', tab: 'surface', group: FREE, label: mark('Extend'), icon: 'extend', kind: 'extend', first: ['body', 'edges', 'distance', 'way'], labels: { body: mark('Surface to carry on') }, needs: 'edge', tip: mark('Carries a surface on past its open edges, so that it meets the next one: split each by the other, then combine them.') },
   { id: 'extract', tab: 'surface', group: FREE, label: mark('Extract'), icon: 'extract', kind: 'extract', oneOf: ['element', 'section'], first: ['element', 'section', 'thickness', 'op'], labels: { section: mark('Or a shadow section') }, needs: 'element', takes: ['plane', 'cylinder', 'cone', 'sphere', 'torus'], tip: mark('Makes a fitted element into a body.') },
   { id: 'wrap', tab: 'surface', group: FREE, label: mark('Wrap'), icon: 'wrap', kind: 'wrap', over: { field: 'region', instead: ['surface'] }, oneOf: ['surface', 'region'], first: ['sketchId', 'surface', 'depth', 'op'], labels: { region: mark('Or a region of the scan') }, tip: mark('Lays a sketch round a fitted cylinder or cone, raised or sunk: letters, a logo. The sketch is on a plane that touches it.') },
 

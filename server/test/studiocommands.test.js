@@ -99,6 +99,21 @@ test('a slot fitted and a caliper set: one place picked is enough, sent as the e
   assert.deepEqual(problemsOf(fields, rawOf(fields, { at: [1, 2, 3] }), []), [])
 })
 
+test('extend: a surface, its edges picked in the view and how far; the four new ways to construct ask for what they are made of', () => {
+  const extend = commandOf('extend')
+  const pick = { oneOf: [{ type: 'integer', description: 'An edge’s index on the body.' }, { type: 'object', properties: { open: { type: 'boolean' }, through: { type: 'object' } } }] }
+  const engine = { type: 'object', required: ['body', 'edges', 'distance'], properties: { body: { type: 'integer' }, edges: { type: 'array', items: pick, minItems: 1 }, distance: { type: 'number', exclusiveMinimum: 0 }, way: { type: 'string', enum: ['straight', 'curved'] } } }
+  const fields = fieldsOf(schemaFor(extend, engine), { hints: hintsFor(extend, (x) => x) })
+  assert.deepEqual(problemsOf(fields, rawOf(fields, {}), []).map((p) => p.path), ['body', 'edges', 'distance'])
+  assert.equal(fields.find((f) => f.key === 'edges').item.pick, 'edge')
+  assert.deepEqual(argsFor(extend, { body: 4, edges: [3], distance: 5, way: 'curved' }), { kind: 'extend', body: 4, edges: [3], distance: 5, way: 'curved' })
+  const construct = commandOf('construct')
+  for (const method of ['point-furthest', 'line-parallel-point', 'plane-mean', 'plane-furthest']) {
+    assert.ok(construct.enums.method.includes(method), method)
+    assert.ok(hintsFor(construct, (x) => x).oneOfWhen({ method }), `${method}: what it is made from`)
+  }
+})
+
 test('one of several fields asked for: the first marked, and only while the tool cannot do without', () => {
   const num = { type: 'number' }
   const wrong = (id, properties, held) => {

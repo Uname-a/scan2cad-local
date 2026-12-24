@@ -45,6 +45,7 @@ export const GUIDE = [
       mark('Turn is for looking and selects nothing: drag turns the scan, Shift + drag moves it, the wheel zooms, and V comes back to it from another tool.'),
       mark('Smooth evens out the mesh where you paint: with the strip on Mesh, hold the button and drag over the rough place, and let go; [ and ] change the brush’s size, and each stroke is a step under Mesh that can be undone.'),
       mark('Bridge (Engineer) divides a large hole in the mesh: with the strip on Mesh, click two places on the hole’s rim, across from each other, and a strip is laid between them; then fill each half under Mesh with “Fill it”.'),
+      mark('On a touch screen one finger does what the tool in hand does. Two fingers move the view, three turn it, and a finger held still opens the menu. To take something away from a selection without a key, press Take away on the strip, or use the pen’s eraser end.'),
     ],
   },
   {
@@ -109,6 +110,8 @@ export const GUIDE = [
       mark('In Engineer, the tools under Edit change the part by hand, Studio beside them opens it with every tool, and Ask takes a change in your own words.'),
       mark('Under Features every number can be changed: "Try it first" measures what it does to the fit and keeps nothing, "Update the part" makes it. Add a round, a chamfer or a hole there by picking on the part. With an AI model set up, "Ask for a change" takes it in your words. "Back to the part as built" undoes every change, and Ctrl + Z only the last one, once you say yes.'),
       mark('Under Features, the ⋯ on a row leaves a feature out, deletes it, or shows the part as it stood after it; nothing is kept until you update the part. Ctrl + Z takes back the last thing you did in the open tool, and Ctrl + Y puts it back. To compare two versions in 3D, open ⋯ › Versions, tick Compare on two of them and choose Show both in 3D; for another run, use ⋯ › Compare with another run.'),
+      mark('Changes you have not sent with “Update the part” are kept with the part. When you open it again, a line under Features offers them: “Take them up” puts them back as they were, “Let them go” removes them.'),
+      mark('Build again uses the AI model set in Settings, or none if it is off. If it costs money, its name is shown before you press. To use another one this once, choose “Build again with another model”.'),
     ],
   },
   {
@@ -117,6 +120,9 @@ export const GUIDE = [
     text: [
       mark('Studio opens a finished part in a window of its own, with the engine’s tools in a ribbon along the top: press Studio under Edit (Engineer), or “Edit in Studio…” under ⋯. Ctrl + K finds a tool by its name. A tool opens as a box over the view: fill it in, with Pick for a face, an edge or a place in the view, look at it with Preview where there is one, then OK or Cancel. On the left, Objects are shown or hidden by their ticks; History lists the features in order: double-click one to change it, or roll back to it from its menu. Under Sketch, a sketch is drawn and changed in the same editor as the main window’s: “Edit the sketch”, “New sketch” on a plane or a flat face, or “Sketch from the scan’s cut”, which cuts the scan at a plane and fits lines and arcs to the cut. The foot says the fit against the scan after each change. “Update the part” keeps the result as a new version, “Back to as opened” undoes it all, “Discard” closes and keeps nothing. While a part is open there the engine is held for it, and nothing else is built. Changes left unkept in a window that was closed are offered the next time.'),
       mark('With Extrude, Revolve or Round open, drag the blue handle in the view to set its size, holding Alt for fine steps; the part is built when you let go. Press Enter with no tool open to use the last tool again, and OK while still picking: what you have picked is used. If Studio is closed while you edit a sketch, what you drew is kept: open the part in Studio again and choose “Pick up where it stopped”. To model a scan yourself, tick “Model it by hand” under More details in New scan; when the scan is ready, press Open in Studio, draw the part, then press Update the part.'),
+      mark('While a part is open in Studio, update it or discard its changes there before you build it again.'),
+      mark('In a row of tools, the left and right arrow keys go from one to the next, Home and End to the first and last.'),
+      mark('When you sketch from the scan’s cut on a plane fitted to the scan, the scan is cut 0.25 mm to the side the arrow points to. Press Other side if that is the wrong one.'),
     ],
   },
   {
@@ -134,6 +140,7 @@ export const GUIDE = [
       mark('A file that does not say its units is read in millimetres; a part under 8 mm is offered in inches. To correct the size from the real part, measure a length in Measure, type what calipers read, and build again: the scan is scaled to it.'),
       mark('The bar in the view’s corner shows how long a length is where the view turns about; what is nearer looks a little larger. For a view like a drawing’s, tick Flat view under Show (Engineer): there the bar is true everywhere.'),
       mark('With Measure open, choose a distance, an angle or a radius and click two or three points on the part or on the scan’s points: each reading is listed, and its cross takes it away.'),
+      mark('To work in inches, open Settings and set Sizes in to inches. A Ø6.35 mm hole then reads 0.2500, and what you type is taken in inches. The STEP and STL stay in millimetres.'),
     ],
   },
   {

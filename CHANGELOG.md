@@ -115,6 +115,15 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   missing or extra at a place, in place of "off". The cleanup says when a
   marker file was read but none of its markers lies on the scan. Leaving a
   cleanup while its points load no longer shows an error.
+- **Selecting points in a cleanup is many times quicker.** Item, Grow,
+  Shrink and Invert go on from the selection there is: on a scan of 2.9
+  million points Grow takes a third of a second where it took a minute. The
+  count says when a selection is still being worked out, quick clicks no
+  longer queue up, and Delete waits for it.
+- **Help for each tool, and a head that stands still.** The "?" of every
+  tool opens a sentence about that tool, in Studio about its tab. The part's
+  size is there with its name at once, and the 3D view no longer jumps when
+  the model comes in.
 - **Quitting the desktop app** no longer waits up to 4 seconds for its own
   page, and asking to quit twice no longer cuts the first quit short. Run
   from the sources, the desktop app keeps `SCANLOCAL_ENGINE_DIR`,

@@ -77,6 +77,24 @@ test('the window says whether its page answers, and which process it runs in, fo
   windows.length = 0
 })
 
+test('after a freeze the page is opened in a window without the compiler’s top tier, that window alone', async () => {
+  const w = new EngineWindow({ settings: { get: () => ({ engine: { showWindow: false, consent: true } }) } })
+  await w.open('http://127.0.0.1:7417/#agent=7417:token')
+  const first = w.win
+  assert.equal(first.opts.webPreferences.additionalArguments, undefined)
+  assert.equal(w.withoutTurbofan, false)
+  w.plain = true
+  await w.open('http://127.0.0.1:7417/#agent=7417:token')
+  assert.notEqual(w.win, first)
+  assert.equal(first.gone, true)
+  assert.deepEqual(w.win.opts.webPreferences.additionalArguments, ['--js-flags=--no-turbofan'])
+  const second = w.win
+  await w.open('http://127.0.0.1:7417/#agent=7417:token')
+  assert.equal(w.win, second, 'the same window from then on')
+  await w.stop()
+  windows.length = 0
+})
+
 test("the engine's page has a session of its own, kept on disk, with the app's permissions; its cache cleared there", async () => {
   const w = new EngineWindow({ settings: { get: () => ({ engine: { showWindow: false, consent: true } }) } })
   await w.open('http://127.0.0.1:7417/#agent=7417:token')

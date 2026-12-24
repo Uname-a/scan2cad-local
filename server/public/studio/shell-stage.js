@@ -50,6 +50,8 @@ export function createStage(el, { cubeHost = null } = {}) {
   const litGroup = new THREE.Group()
   const drawnGroup = new THREE.Group()
   scene.add(group, elementGroup, sketchGroup, litGroup, drawnGroup)
+  /** The scan's triangles, where the window shows them (regions.js). */
+  let surface = null
   const axes = new THREE.AxesHelper(1)
   axes.material.depthTest = false
   axes.renderOrder = 2
@@ -113,8 +115,19 @@ export function createStage(el, { cubeHost = null } = {}) {
     o.removeFromParent()
     o.traverse((x) => {
       x.geometry?.dispose()
-      x.material?.dispose()
+      if (!x.material?.userData.kept) x.material?.dispose()
     })
+  }
+  /**
+   * The material of what is drawn anew at every move of the pointer, made once for each use and look (how) and kept: with
+   * the last of its kind the browser lets its program go too, and builds it again for the next, a tenth of a second
+   * where there is no graphics card.
+   */
+  const kept = new Map()
+  function heldMaterial(use, Kind, how) {
+    const key = use + JSON.stringify(how)
+    if (!kept.has(key)) kept.set(key, Object.assign(new Kind(how), { userData: { kept: true } }))
+    return kept.get(key)
   }
   const empty = (g) => [...g.children].forEach(drop)
 
@@ -302,6 +315,24 @@ export function createStage(el, { cubeHost = null } = {}) {
     if (d && dev && !had) dev.R = defaultRange(d, dev.T)
     began()
   }
+  /** The scan's points turned and moved: sixteen numbers, a column after a column. */
+  function moveScan(columns) {
+    const g = scan?.points.geometry
+    if (!g) return
+    g.applyMatrix4(new THREE.Matrix4().fromArray(columns))
+    g.computeBoundingSphere()
+    scan.box = new THREE.Box3().setFromArray(g.getAttribute('position').array)
+    // Gone from where the view looks (the scanner's own axes may lie far off): looked at again.
+    if (scan.box.distanceToPoint(controls.target) > scan.box.getSize(new THREE.Vector3()).length() / 2) return fit()
+    draw()
+  }
+  /** The scan's triangles put in the view, or taken out: a mesh whose maker shows and disposes of it. */
+  function setSurface(o) {
+    surface?.removeFromParent()
+    surface = o
+    if (o) scene.add(o)
+    draw()
+  }
   /** The part's first shape, or the scan where there is no part yet, is looked at whole; after that the camera is the person's. */
   function began() {
     dress()
@@ -325,7 +356,7 @@ export function createStage(el, { cubeHost = null } = {}) {
     }
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(corners), 3))
-    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: css('--accent'), transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }))
+    const m = new THREE.Mesh(g, heldMaterial('lit', THREE.MeshBasicMaterial, { color: css('--accent'), transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }))
     m.renderOrder = 1
     litGroup.add(m)
     if (line) litLine(outline(read, list))
@@ -334,13 +365,13 @@ export function createStage(el, { cubeHost = null } = {}) {
   function litLine(ends, whole = false) {
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(ends), 3))
-    const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: css('--accent'), depthTest: false, transparent: true }))
+    const l = new THREE.LineSegments(g, heldMaterial(whole ? 'lit whole' : 'lit', THREE.LineBasicMaterial, { color: css('--accent'), depthTest: false, transparent: true }))
     l.renderOrder = 3
     l.userData.whole = whole
     litGroup.add(l)
   }
   function litDot(at) {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: css('--accent'), depthTest: false, transparent: true }))
+    const m = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), heldMaterial('dot', THREE.MeshBasicMaterial, { color: css('--accent'), depthTest: false, transparent: true }))
     m.position.set(...at)
     m.renderOrder = 4
     m.userData.dot = true
@@ -442,11 +473,12 @@ export function createStage(el, { cubeHost = null } = {}) {
     draw()
   }
 
-  /** What a tool draws in the view meanwhile, seen through the part: [{ points: [[x, y, z], …], colour: a variable's name }]; none takes it away. */
+  /** What a tool draws in the view meanwhile, seen through the part: [{ points: [[x, y, z], …], or ends: six numbers a piece; colour: a variable's name }]; none takes it away. */
   function setDrawn(list = []) {
     empty(drawnGroup)
-    list.forEach(({ points, colour }, i) => {
-      const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points.map(V)), new THREE.LineBasicMaterial({ color: css(colour), depthTest: false, transparent: true }))
+    list.forEach(({ points, ends, colour }, i) => {
+      const g = ends ? new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(ends, 3)) : new THREE.BufferGeometry().setFromPoints(points.map(V))
+      const l = new (ends ? THREE.LineSegments : THREE.Line)(g, heldMaterial('drawn', THREE.LineBasicMaterial, { color: css(colour), depthTest: false, transparent: true }))
       // The later over the earlier, where they lie on each other.
       l.renderOrder = 3 + i / 1000
       drawnGroup.add(l)
@@ -463,8 +495,8 @@ export function createStage(el, { cubeHost = null } = {}) {
     if (ghost) {
       const of = (list) => new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(Float32Array.from(list), 3))
       const colour = css('--accent')
-      const skin = new THREE.Mesh(of(ghost.triangles), new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false, depthTest: false }))
-      const pen = new THREE.LineSegments(of(ghost.lines), new THREE.LineBasicMaterial({ color: colour, depthTest: false, transparent: true }))
+      const skin = new THREE.Mesh(of(ghost.triangles), heldMaterial('ghost', THREE.MeshBasicMaterial, { color: colour, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false, depthTest: false }))
+      const pen = new THREE.LineSegments(of(ghost.lines), heldMaterial('ghost', THREE.LineBasicMaterial, { color: colour, depthTest: false, transparent: true }))
       skin.renderOrder = 2
       pen.renderOrder = 3
       ghostGroup.add(skin, pen)
@@ -510,7 +542,7 @@ export function createStage(el, { cubeHost = null } = {}) {
   })
   function clip() {
     const want = cutLayer?.lay() ?? null
-    for (const o of [part?.mesh, part?.lines, part?.coloured, scan?.points, ...litGroup.children.filter((o) => !o.userData.whole)]) {
+    for (const o of [part?.mesh, part?.lines, part?.coloured, scan?.points, surface, ...litGroup.children.filter((o) => !o.userData.whole)]) {
       if (!o || o.material.clippingPlanes === want) continue
       o.material.clippingPlanes = want
       o.material.needsUpdate = true
@@ -781,6 +813,10 @@ export function createStage(el, { cubeHost = null } = {}) {
     },
     setPart,
     setScan,
+    moveScan,
+    setSurface,
+    /** Whether the cutaway leaves a place [x, y, z] in the view. */
+    cutSees: (p) => cutLayer.seen(V(p)),
     /** 'faces' | 'deviation' | 'scan' */
     setLook(next) {
       look = next
@@ -873,6 +909,7 @@ export function createStage(el, { cubeHost = null } = {}) {
       cube?.dispose()
       views.dispose()
       controls.dispose()
+      for (const m of kept.values()) m.dispose()
       renderer.dispose()
       canvas.remove()
     },

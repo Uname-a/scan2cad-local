@@ -297,8 +297,8 @@ async function shapeMesh({ ctx, mesh, area, log }) {
  * volume, edge (a triangle's average edge, mm), holes: { count, list: [{ number, across, perimeter, centre, fill }] },
  * doctor: { faults, kinds }, shaped, steps: [{ id, did, error, ms }], files, how, drawnAcross (mm², or null), at } —
  * and the raw mesh's record
- * (state.mesh.raw). The engine's page frozen under it (pagewatch.js): once more on a fresh one, the raw mesh not made
- * again where it had come that far; a second freeze ends it.
+ * (state.mesh.raw). The engine's page frozen under it (pagewatch.js): again on a fresh one, up to three times, the raw mesh
+ * not made again where it had come that far; the next freeze ends it.
  */
 export async function buildMesh({ mesh, signal, log = () => {}, ...rest }) {
   let raw = mesh.raw

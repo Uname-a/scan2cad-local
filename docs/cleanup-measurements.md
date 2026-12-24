@@ -2688,10 +2688,10 @@ kept for print and turned to editing for checking.
 ## W42 · Selecting on a mesh of millions of triangles
 
 **Built (23 December).** On the cleanup page a worker reads the mesh and
-finds the triangles of a selection (`clean/meshpick.worker.js`,
-`clean/meshfind.js`); a ray goes through a tree of them
-(`clean/meshtree.js`); the selection is a byte a triangle that the one
-mesh's own material looks up, not a second mesh (`clean/meshselect.js`).
+finds the triangles of a selection (`mesh/meshpick.worker.js`,
+`mesh/meshfind.js`); a ray goes through a tree of them
+(`mesh/meshtree.js`); the selection is a byte a triangle that the one
+mesh's own material looks up, not a second mesh (`mesh/meshselect.js`).
 Of a shape seen only, each vertex is put on the picture once rather than
 once a corner, and a triangle's corners are looked at only where it is
 neither plainly seen nor plainly hidden. Grow, Shrink and Invert go on from

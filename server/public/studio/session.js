@@ -88,6 +88,25 @@ function noteEnd(err) {
   return err
 }
 
+/** A state another route of this session's answered with (regions.js). */
+export const taken = (state) => take(state)
+
+/** Steps made in the window beside the engine's (regions.js): { turn(way): whether the next step 'undo' or 'redo' is one of them, word(), step(way) }. */
+let beside = null
+export const stepsBeside = (steps) => (beside = steps)
+/** Whether there is a step to undo or redo, and what it is. */
+export const canStep = (way) => Boolean(beside?.turn(way) || session.state?.[way === 'undo' ? 'canUndo' : 'canRedo'])
+export const stepWord = (way) => (beside?.turn(way) ? beside.word() : (session.state?.[way] ?? ''))
+
+/** Several steps of the engine's that are one to the person, a wizard's: { from, to } by how many stood before and after. */
+let joined = []
+export function joinSteps(from, to) {
+  joined = joined.filter((g) => g.to <= from)
+  if (to - from > 1) joined.push({ from, to })
+}
+/** How far one press of undo or redo goes, or null: a step. */
+const reachFrom = (way, steps) => (way === 'undo' ? joined.find((g) => g.to === steps)?.from : joined.find((g) => g.from === steps)?.to) ?? null
+
 const failedIds = (features) => new Set(features.filter((f) => f.status === 'failed').map((f) => f.id))
 
 function take(state) {
@@ -203,9 +222,21 @@ export async function discard() {
 
 const historyStep = (action) =>
   changing(action, async () => {
+    if (beside?.turn(action)) return void (await beside.step(action))
     const was = session.state
     try {
-      take((await api('studio', { body: { action } })).state)
+      const to = reachFrom(action, was?.steps)
+      // By the count of steps alone: read while the engine still builds, whether one can be undone is not always told.
+      const more = () => to !== null && (action === 'undo' ? session.state.steps > to : session.state.steps < to)
+      for (let n = 0; !n || more(); n++) {
+        try {
+          take((await api('studio', { body: { action } })).state)
+        } catch (err) {
+          // The history may reach no further back: what was undone of it stands.
+          if (!n || err.code !== 'refused') throw err
+          break
+        }
+      }
     } catch (err) {
       if (err.code === 'lost') {
         take(err.state)
@@ -298,6 +329,8 @@ export async function call(tool, args = {}, { quiet = false, step = false } = {}
     const was = session.state
     const r = await run()
     take(r.state)
+    // A step made after some were undone: those are gone.
+    if (r.state?.steps > was?.steps) joined = joined.filter((g) => g.to <= was.steps)
     if (!quiet) await follow(was, tool, args)
     return r
   })

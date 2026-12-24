@@ -33,7 +33,7 @@ import os from 'node:os'
 import { pipeline as streamPipeline } from 'node:stream/promises'
 import { Transform } from 'node:stream'
 import { HOST, PORT, JOBS_DIR, PUBLIC_DIR, DATA_DIR, ENGINE_DIR, ENGINES_DIR, INBOX_DIR, CONFIG_DIR, ROOT } from './config.js'
-import { Settings, LOGO_MAX_BYTES } from './settings.js'
+import { Settings, LOGO_MAX_BYTES, reportBrand } from './settings.js'
 import { readTranscript } from './transcript.js'
 import { Engine } from './engine.js'
 import { EngineUpdates } from './engineupdate.js'
@@ -43,6 +43,8 @@ import { checkRoom } from './disk.js'
 import { LiveTry } from './live.js'
 import { Studio, STUDIO_CONFLICTS, STUDIO_INPUT } from './studio.js'
 import { settledIn } from './steplimit.js'
+import { refusalsCsv, refusalsReport } from './studiorefusals.js'
+import { MOST_BYTES as MOST_REGION_BYTES } from './studioregions.js'
 import { StudioAsk } from './studioask.js'
 import { Inbox, scansWaiting } from './inbox.js'
 import { WatchedFolder, overlaps as watchedOverlaps } from './watched.js'
@@ -54,7 +56,8 @@ import { changedSince, fingerprint, readRecord } from './record.js'
 import { PROVIDERS, isLocalUrl } from './providers.js'
 import { listModels, runsHere, testLlm } from './llm.js'
 import { sectionSvg, sectionDxf } from './sections.js'
-import { sizesOf } from './locale.js'
+import { languageOf, sizesOf } from './locale.js'
+import { renderReport } from './report.js'
 import { ACCEPTED_EXT, MARKER_EXT, ext } from './meshprep.js'
 import { readPointCloud } from './pointcloud.js'
 import { packReadings, readDeviationPly } from './deviation.js'
@@ -441,6 +444,8 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
   const syslog = (m) => log(`[${new Date().toLocaleTimeString()}] ${m}`)
   const engine = new Engine({ settings, log: syslog, pageHost })
   const jobs = new JobStore({ dir: JOBS_DIR, engine, settings, log: syslog })
+  // A model switched, or a key given: the parts waiting are looked at again (jobs.js, STUDIO.md W77).
+  settings.onSaved = () => jobs.settingsChanged()
   // Points, faces and sizes measured on a scan checked against its CAD part (CAPTURE.md Y48).
   const measuring = new Measuring({ jobs, settings: () => settings.get(), printPdf: (file) => engine.printPdf(file), log: syslog, headed: (job) => plans.numbered(job) })
   // Measuring plans (plans.js, CAPTURE.md Y49): what was measured on one part, run on every next scan of it.
@@ -677,7 +682,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
     bundledDir: ENGINE_DIR,
     appVersion: APP_VERSION,
     keys: engineKeys ?? bundledUpdateKeys(),
-    busy: () => (jobs.running ? 'building' : jobs.queueState().order.length ? 'queue' : live.state() ? 'live' : studio.state() ? 'studio' : engineEdit ? 'edit' : null),
+    busy: () => (jobs.running ? 'building' : jobs.queueState().order.length > jobs.queueState().asks.length ? 'queue' : live.state() ? 'live' : studio.state() ? 'studio' : engineEdit ? 'edit' : null),
     wantRunning: () => Boolean(settings.get().engine.consent),
     log: syslog,
     onChange: (state) => broadcast({ type: 'engine-update', state }),
@@ -1222,7 +1227,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       const job = jobs.create({ name: SAMPLE.name, description: SAMPLE.description, calibration: 'none' })
       try {
         await writeSample(jobs.inputPath(job.id, SAMPLE.file))
-        return send(res, 200, jobs.summary(jobs.start(job.id)))
+        return send(res, 200, jobs.summary(jobs.start(job.id, { asked: true })))
       } catch (err) {
         jobs.remove(job.id)
         return send(res, 500, { error: err.message })
@@ -1321,6 +1326,22 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       } catch (err) {
         return send(res, 400, { error: err.message })
       }
+    }
+    // The part's report as Markdown, written now: its lengths in the unit and its words in the language set now, where the
+    // file in out/ keeps those it was made in (STUDIO.md W92). 404 where the part has no result to write it from.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/report$/)
+    if (mm && m === 'GET') {
+      const j = jobs.get(mm[1])
+      if (!j) return send(res, 404, { error: 'No such job' })
+      let text
+      try {
+        const result = JSON.parse(fs.readFileSync(path.join(jobs.dirOf(j.id), 'result.json'), 'utf8'))
+        text = renderReport(result, { brand: reportBrand(), lang: languageOf(settings.get()), sizes: sizesOf(settings.get()) })
+      } catch {
+        return send(res, 404, { error: 'This part has no report.' })
+      }
+      res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8', 'Cache-Control': 'no-store' })
+      return res.end(text)
     }
     // The record behind the part's reports (record.js, CAPTURE.md Y107), and what has changed behind them since:
     // { record, changed: [{ kind, words }] }; { record: null } for a part with none.
@@ -1834,6 +1855,20 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         return send(res, 400, { error: err.message })
       }
     }
+    // The person's OK for parts that wait because a paid AI model would build them and nobody pressed for it (jobs.js
+    // allow): { ids (all that wait, left out), models: the ones named to them, route: 'builtin' to pay none }.
+    if (p === '/api/queue/allow' && m === 'POST') {
+      try {
+        const b = await readJson(req)
+        const list = (x) => (Array.isArray(x) ? x.map(String) : null)
+        // Not taken for "all of them": the OK is for the parts named.
+        if (b.ids != null && !list(b.ids)) throw new Error('Say ids: a list of job ids, or leave it out for all that wait.')
+        const gone = jobs.allow(list(b.ids), { route: b.route ?? 'model', models: list(b.models) ?? [] })
+        return send(res, 200, { jobs: gone.map((j) => jobs.summary(j)), queue: jobs.queueState() })
+      } catch (err) {
+        return send(res, err.status ?? 400, { error: err.message, ...(err.code ? { code: err.code } : {}) })
+      }
+    }
     // Old parts' working files to the trash (jobs.js cleanJobs): { days, transcripts, pictures, checkpoints, readings, inputs, dryRun },
     // each left out taken from the settings' clean-up rules.
     if (p === '/api/cleanup' && m === 'POST') {
@@ -1845,6 +1880,14 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       }
     }
     // The disk the parts use (storage.js), for Settings → Storage: each part by size, what the clean-up rules could take, the trash, the space left.
+    // What the engine refused or could not build in Studio, over all the parts (studiorefusals.js, PARITY.md X2); ?format=csv as a file.
+    if (p === '/api/refusals' && m === 'GET') {
+      const parts = jobs.list().map((j) => ({ id: j.id, name: j.name, dir: jobs.dirOf(j.id) }))
+      if (url.searchParams.get('format') !== 'csv') return send(res, 200, refusalsReport(parts))
+      const body = Buffer.from(`\ufeff${refusalsCsv(parts)}`)
+      res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Length': body.length, 'Content-Disposition': attachment('refusals.csv'), 'Cache-Control': 'no-store' })
+      return res.end(body)
+    }
     if (p === '/api/storage' && m === 'GET') return send(res, 200, storageReport(jobs.dir, { jobs: [...jobs.jobs.values()] }))
     // Pause the run under way at its next safe point, its checkpoint kept (jobs.pause); /resume picks it up.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/pause$/)
@@ -1960,7 +2003,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/(start|cancel)$/)
     if (mm && m === 'POST') {
       try {
-        if (mm[2] === 'start') return send(res, 200, jobs.summary(jobs.start(mm[1])))
+        if (mm[2] === 'start') return send(res, 200, jobs.summary(jobs.start(mm[1], { asked: true })))
         jobs.cancel(mm[1])
         return send(res, 200, { ok: true })
       } catch (err) {
@@ -2070,7 +2113,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
             const local = Boolean(PROVIDERS[cfg.llm.provider]?.local)
             if (!cfg.pipeline.useLlm || !cfg.llm.model) throw new Error('No AI model is set up: choose one in Settings → AI model.')
             if (!local && PROVIDERS[cfg.llm.provider]?.needsKey !== false && !settings.keyFor(cfg.llm.provider)) throw new Error(`No API key for ${PROVIDERS[cfg.llm.provider]?.label ?? cfg.llm.provider}: add it in Settings → AI model.`)
-            return send(res, 200, jobs.summary(jobs.edit(j.id, choice ? { instruction, choice } : { instruction })))
+            return send(res, 200, jobs.summary(jobs.edit(j.id, choice ? { instruction, choice } : { instruction }, { asked: true })))
           }
           if (!fs.existsSync(treeFile)) throw new Error('This part has no feature tree saved: run it again to get one.')
           planEdits(JSON.parse(fs.readFileSync(treeFile, 'utf8')), b.edits)
@@ -2254,22 +2297,25 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         return send(res, err.status ?? 400, { error: err.message, code: err.code ?? null })
       }
     }
-    mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio(?:\/(tools|call|shape))?$/)
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio(?:\/(tools|call|shape|scan|regions))?$/)
     if (mm && (m === 'GET' || m === 'POST')) {
       const [, id, part] = mm
       if (!jobs.get(id)) return send(res, 404, { error: 'No such job' })
       try {
         if (m === 'GET' && !part) return send(res, 200, studio.view(id))
         if (m === 'GET' && part === 'tools') return send(res, 200, studio.tools())
+        if (m === 'GET' && part === 'regions') return send(res, 200, { regions: studio.regions(id) })
         if (m === 'GET') return send(res, 404, { error: 'Unknown API' })
         // A sketch's pieces make a long call: as much room as an agent's has.
-        const b = await readJson(req, part === 'call' ? 8e6 : 1e6)
+        const b = await readJson(req, part === 'call' ? 8e6 : part === 'regions' ? MOST_REGION_BYTES : 1e6)
         // While the AI model works there, the person's own changes wait; Stop stops it as well.
         if (b.action === 'stop') studioAsk.stop(id)
         else if (b.action === 'beat') studioAsk.seen(id)
         else if (['undo', 'redo', 'reset', 'sketch', 'keep'].includes(b.action) || (part === 'call' && studio.changes(b.tool))) studioAsk.hold(id)
         if (part === 'call') return send(res, 200, await studio.call(id, b.tool, b.args ?? {}, { step: b.step === true }))
         if (part === 'shape') return send(res, 200, await studio.shape(id))
+        if (part === 'scan') return send(res, 200, { scan: await studio.scanWhole(id) })
+        if (part === 'regions') return send(res, 200, studio.keepRegions(id, b.regions ?? null))
         if (part) return send(res, 404, { error: 'Unknown API' })
         if (b.action === 'open') return send(res, 200, await studio.open(id, { from: b.from ?? null }))
         if (b.action === 'keep') return send(res, 200, jobs.summary(await studio.keep(id)))
@@ -2287,6 +2333,20 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       const body = fs.readFileSync(f)
       res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'Cache-Control': 'no-store' })
       return res.end(body)
+    }
+    // The scan whole (studioscan.js): a long file, given piece by piece.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio\/scan\/(\d{1,9})(\/points)?$/)
+    if (mm && m === 'GET') {
+      const f = jobs.get(mm[1]) ? studio.scanFile(mm[1], Number(mm[2]), Boolean(mm[3])) : null
+      if (!f) return send(res, 404, 'Not found')
+      // Its vertices as the engine numbers them: float32 x, y, z.
+      if (mm[3]) {
+        const body = ((v) => Buffer.from(v.buffer, v.byteOffset, v.byteLength))(readPointCloud(f).positions)
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'Cache-Control': 'no-store' })
+        return res.end(body)
+      }
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': fs.statSync(f).size, 'Cache-Control': 'no-store' })
+      return void fs.createReadStream(f).on('error', () => res.destroy()).pipe(res)
     }
     // The scan's points as the model was built on them, thinned for the 3D view: float32 x, y, z.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/scan-points$/)

@@ -34,7 +34,7 @@ import { MARKS, MARK_POINTS, SCAN_POINTS_NOTE, keepMarks } from './marks.js'
 import { writeFileAtomic } from './atomic.js'
 import { MAX_VERSIONS, VERSIONS, keepVersion, listVersions, restoreVersion, stateOf } from './versions.js'
 import { checkRoom } from './disk.js'
-import { monthRefusal, monthSpend, recordSpend } from './cost.js'
+import { modelLabel, monthRefusal, monthSpend, paidModels, recordSpend } from './cost.js'
 import { PROVIDERS } from './providers.js'
 import { runsHere } from './llm.js'
 import { keptCapture } from './capture/capture.js'
@@ -317,6 +317,10 @@ export class JobStore {
         const j = JSON.parse(fs.readFileSync(path.join(this.dir, id, 'job.json'), 'utf8'))
         // Asked to pause when the app stopped: the stop came first.
         j.pausing = undefined
+        // What a press agreed to pay is for the queue it was pressed in: picked up after a restart, a paid model is
+        // asked about again (#lookOver, STUDIO.md W77).
+        j.agreed = undefined
+        if (j.status !== 'queued' || j.before) j.asks = undefined
         // A change waiting or under way when the service stopped was not
         // made; a run under way did not finish.
         if (j.status === 'queued' && !j.before) {
@@ -384,7 +388,9 @@ export class JobStore {
 
   /** The queue as the page and the command line show it: held or not, until when, what runs, what waits in order. */
   queueState() {
-    return { paused: this.hold.paused, runAt: this.hold.runAt, running: this.running?.id ?? null, pausing: Boolean(this.running?.pausing), order: this.queue.map((q) => q.id) }
+    const order = this.queue.map((q) => q.id)
+    // asks: those of the order that wait for the person's OK to a paid model; the others go on past them.
+    return { paused: this.hold.paused, runAt: this.hold.runAt, running: this.running?.id ?? null, pausing: Boolean(this.running?.pausing), order, asks: order.filter((id) => this.jobs.get(id)?.asks) }
   }
 
   /** The queue's order and hold written (best effort: a full disk must not stop the queue), and told to listeners. */
@@ -398,6 +404,116 @@ export class JobStore {
       this.syslog(`The queue's order could not be saved: ${err.message}`)
     }
     this.#emit({ type: 'queue', queue: this.queueState() })
+  }
+
+  /** The settings were saved (settings.js onSaved): the jobs waiting are looked at again, for the models they would pay now. */
+  settingsChanged() {
+    this.#pump()
+  }
+
+  /**
+   * The paid models a job's next run may call, or the change it waits for (request): { main, others }, by label
+   * (cost.js paidModels). None for a cleanup, a check against a CAD part, a part modelled by hand, a change by numbers.
+   */
+  #payable(job, request = null) {
+    if (request ? !request.instruction : ['clean', 'inspect'].includes(job.purpose) || job.handed) return { main: null, others: [] }
+    return paidModels(this.#runSettings(job, null, request), { change: Boolean(request) })
+  }
+
+  /** The paid models a new part would call by the settings as they are, by label: what a press for a scan still to come agrees to. */
+  wouldPay() {
+    const { main, others } = paidModels(this.settings)
+    return main ? [main, ...others] : others
+  }
+
+  /** What a press agrees to: the paid models named beside it. A scan added may have the part built again after it. */
+  #told(job, request = null) {
+    const again = request?.addScan && request.addScan.rebuild !== false && job.llm?.provider !== 'none'
+    const { main, others } = this.#payable(job, again ? { instruction: true } : request)
+    return [main, ...others].filter(Boolean)
+  }
+
+  /** The paid models a waiting job must be given an OK for before it runs, the one that makes the part first, or null. */
+  #toAsk(job, request = null) {
+    const { main, others } = this.#payable(job, request)
+    if (!main || job.agreed?.includes(main)) return null
+    if (!request) {
+      // Stopped for the axes before any model is called: going on from there is a press.
+      if (!job.resume && job.checkAxes && !job.axesConfirmed) return null
+      // Its model had finished when it was cut short: only checked and exported from there.
+      if (job.resume && readCheckpointInfo(path.join(this.dir, job.id))?.modelled === true) return null
+    }
+    try {
+      requireModel(this.#runSettings(job, null, request))
+    } catch (err) {
+      // No key to call it with: it stops before it starts, and says so.
+      if (err.code === 'no-key') return null
+    }
+    return [main, ...others]
+  }
+
+  /**
+   * The one gate for paid models (STUDIO.md W77): every waiting job that would pay a model nobody agreed to for it —
+   * started by the inbox, kept across a restart, or the model changed since the press — is marked as asking (job.asks),
+   * and told once. The pump passes over those; the person's OK (allow) or other settings let them go.
+   */
+  #lookOver() {
+    let changed = false
+    for (const { id, request } of this.queue) {
+      const job = this.jobs.get(id)
+      if (job?.status !== 'queued') continue
+      const models = this.#toAsk(job, request)
+      if (JSON.stringify(models) === JSON.stringify(job.asks?.models ?? null)) continue
+      const first = models && !job.asks
+      job.asks = models ? { models } : undefined
+      changed = true
+      try {
+        this.#save(job)
+      } catch (err) {
+        this.syslog(`Job ${id}: that it waits for an OK could not be saved: ${err.message}`)
+      }
+      if (!first) continue
+      this.#tryLog(id, `Waiting for your OK: it would use ${models.join(' and ')}, which costs money`)
+      this.#emit({ type: 'asks', id, job: this.summary(job) })
+    }
+    if (changed) this.#emit({ type: 'queue', queue: this.queueState() })
+  }
+
+  /**
+   * The person's OK for jobs that ask (#lookOver): ids, or null for all of them. route 'model': built with the paid
+   * models named to the person (models, by label), refused where a job would by now pay another one; 'builtin': by the
+   * built-in route, which pays nothing. Returns the jobs let go.
+   */
+  allow(ids = null, { route = 'model', models = [] } = {}) {
+    if (!['model', 'builtin'].includes(route)) throw Object.assign(new Error('Say route: "model" or "builtin".'), { status: 400 })
+    this.#lookOver()
+    const asking = this.queue.filter((q) => this.jobs.get(q.id)?.asks && (!ids || ids.includes(q.id)))
+    if (!asking.length) throw Object.assign(new Error(ids ? 'This part does not wait for an OK.' : 'No part waits for an OK.'), { status: 409 })
+    const jobs = asking.map((q) => this.jobs.get(q.id))
+    if (route === 'model') {
+      const other = jobs.flatMap((j) => j.asks.models).find((m) => !models.includes(m))
+      if (other) throw Object.assign(new Error(`It would use ${other}, which costs money: name it in the OK.`), { status: 409 })
+      // Over the monthly limit it would be let go only to fail: it keeps its place and waits.
+      const limit = Number(this.settings.get()?.llm?.maxMonthUsd) || 0
+      const refused = limit > 0 && monthRefusal(this.#runSettings(jobs[0], null, asking[0].request), monthSpend(this.dir, { limit, jobs: [...this.jobs.values()] }))
+      if (refused) throw Object.assign(new Error(refused), { status: 409, code: 'month-limit' })
+    } else if (asking.some((q) => q.request)) throw Object.assign(new Error('A change in words is made by an AI model: give your OK, or cancel it.'), { status: 409 })
+    for (const job of jobs) {
+      if (route === 'model') job.agreed = job.asks.models
+      else {
+        // Cancelled before it starts, it is as it was, its model too.
+        if (job.offered) job.offered = { llm: job.llm ?? null, ...job.offered }
+        job.llm = { provider: 'none' }
+        // From the start: a checkpoint holds a part half made by a model.
+        job.resume = false
+      }
+      job.asks = undefined
+      this.#save(job)
+      this.#tryLog(job.id, route === 'model' ? `Your OK: ${job.agreed.join(' and ')} may be used` : 'To be built by the built-in route, which costs nothing')
+    }
+    this.#saveQueue()
+    this.#pump()
+    return jobs
   }
 
   /**
@@ -558,7 +674,7 @@ export class JobStore {
     // at (look.js); none where neither shows the scan.
     const frame = this.frameFor(job)
     const hints = frame ? hintsInRun(job.hints, frame) : []
-    return { runUsage: job.uncounted?.usage ?? null, id, name, status, stage, progress, created, finished, error, description, fields: fields ?? {}, tolerance, sprayMm, units, checkAxes, orientation, broken: broken ?? null, scanFrame: scanFrame ?? null, pieces: pieces === true, piecePairs: job.piecePairs ?? null, piecesClean: job.piecesClean ?? null, piecesFor: job.piecesFor ?? null, interrupted: interrupted ?? null, pausing: job.pausing === true, canPause: this.running?.id === id && !this.running.request, handed: Boolean(job.handed), outputs, usage, spent: spent ?? null, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(frame) && status !== BY_HAND, prepare: frame ? prepareInRun(job.prepare, frame) : null, prepareChanged: Boolean(prepareChanged), calipers: frame ? calipersInRun(job.calipers, frame) : [], calipersChanged: Boolean(calipersChanged), purpose: purpose ?? null, cleanPreset: job.cleanPreset?.name ?? null, preview: job.preview ?? null, preset: preset ?? null, llm: llm ?? null, againOf: againOf ?? null, versions: versions ?? 0, look: this.canLook(job), pictured: job.pictured ?? null, copyScale: job.copyScale ?? null, group: job.group ?? null, pinned: job.pinned === true, ...(job.splitFrom ? { splitFrom: job.splitFrom } : {}), ...(this.partsMade(job).length ? { splitInto: this.partsMade(job) } : {}), ...(job.plan ? { plan: { id: job.plan.id, name: job.plan.name, rev: job.plan.rev, own: job.plan.own === true } } : {}), waitFor: status === 'waiting' ? (job.waitFor ?? 'axes') : null, cleanOf: job.cleanOf?.id ?? null }
+    return { runUsage: job.uncounted?.usage ?? null, id, name, status, stage, progress, created, finished, error, description, fields: fields ?? {}, tolerance, sprayMm, units, checkAxes, orientation, broken: broken ?? null, scanFrame: scanFrame ?? null, pieces: pieces === true, piecePairs: job.piecePairs ?? null, piecesClean: job.piecesClean ?? null, piecesFor: job.piecesFor ?? null, interrupted: interrupted ?? null, pausing: job.pausing === true, canPause: this.running?.id === id && !this.running.request, handed: Boolean(job.handed), outputs, usage, spent: spent ?? null, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(frame) && status !== BY_HAND, prepare: frame ? prepareInRun(job.prepare, frame) : null, prepareChanged: Boolean(prepareChanged), calipers: frame ? calipersInRun(job.calipers, frame) : [], calipersChanged: Boolean(calipersChanged), purpose: purpose ?? null, cleanPreset: job.cleanPreset?.name ?? null, preview: job.preview ?? null, preset: preset ?? null, llm: llm ?? null, againOf: againOf ?? null, versions: versions ?? 0, look: this.canLook(job), pictured: job.pictured ?? null, copyScale: job.copyScale ?? null, group: job.group ?? null, pinned: job.pinned === true, ...(job.splitFrom ? { splitFrom: job.splitFrom } : {}), ...(this.partsMade(job).length ? { splitInto: this.partsMade(job) } : {}), ...(job.plan ? { plan: { id: job.plan.id, name: job.plan.name, rev: job.plan.rev, own: job.plan.own === true } } : {}), waitFor: status === 'waiting' ? (job.waitFor ?? 'axes') : null, cleanOf: job.cleanOf?.id ?? null, asks: job.asks?.models ?? null, pays: job.agreed?.length ? job.agreed : null }
   }
 
   /**
@@ -774,7 +890,11 @@ export class JobStore {
     throw Object.assign(new Error(job.status === BY_HAND ? 'It is open in Studio: update the part or discard what was done there first.' : 'This part is open in Studio: update it or discard its changes there first.'), { status: 409, code: 'busy' })
   }
 
-  start(id, { resume = false, was = {}, handed = null } = {}) {
+  /**
+   * asked: a person asked for this run, the paid model it uses named to them before it (public/whichmodel.js); agreed:
+   * the paid models agreed to for it earlier. With neither, a run that would pay a model waits for an OK (#lookOver).
+   */
+  start(id, { resume = false, was = {}, handed = null, asked = false, agreed = null } = {}) {
     const job = this.jobs.get(id)
     if (!job) throw new Error('No such job')
     if (job.status === 'queued' || job.status === 'running') return job
@@ -819,6 +939,8 @@ export class JobStore {
     Object.assign(job, { status: 'queued', stage: null, progress: 0, error: null, finished: null, result: null, interrupted: null, resume: resume === true, offered, handed: handed ?? undefined })
     // Built again for an added scan (#buildAgain): said once it is queued; a run asked for by the person is their own.
     if (!resume) job.rebuild = undefined
+    job.agreed = asked ? this.#told(job) : (agreed ?? undefined)
+    job.asks = undefined
     this.#save(job)
     this.queue.push({ id })
     this.#saveQueue()
@@ -838,7 +960,7 @@ export class JobStore {
     if (!handReady(dir)) throw new Error('The prepared scan is gone: prepare it again.')
     if (!fs.existsSync(path.join(dir, project))) throw new Error('What was made in Studio was not saved.')
     const was = { status: BY_HAND, stage: BY_HAND, progress: job.progress ?? 25, finished: job.finished ?? null, result: null }
-    return this.start(id, { resume: true, handed: { project, note, did, was } })
+    return this.start(id, { resume: true, handed: { project, note, did, was }, asked: true })
   }
 
   /**
@@ -863,19 +985,19 @@ export class JobStore {
       const request = job.interrupted.request
       this.#notInStudio(job)
       job.interrupted = null
-      return this.edit(id, request)
+      return this.edit(id, request, { asked: true })
     }
     if (!readCheckpointInfo(path.join(this.dir, id))) throw new Error('Its checkpoint is gone: start it again.')
-    return this.start(id, { resume: true })
+    return this.start(id, { resume: true, asked: true })
   }
 
   /**
    * Change a finished part: request { edits } (model.js), { instruction } (the
    * model makes a change described in words) or { revert: true }.
    * The job runs again from its project, and goes back to how it stood if
-   * the change cannot be made.
+   * the change cannot be made. asked, agreed: as start() has them.
    */
-  edit(id, request) {
+  edit(id, request, { asked = false, agreed = null } = {}) {
     const job = this.jobs.get(id)
     if (!job) throw new Error('No such job')
     if (!FINISHED.has(job.status)) throw new Error('Only a finished part can be changed.')
@@ -894,6 +1016,8 @@ export class JobStore {
     Object.assign(job, { status: 'queued', stage: request.revert ? 'revert' : request.addScan ? 'add' : request.instruction ? 'instruction' : request.preview ? 'try' : 'edit', progress: 0, error: null })
     // A change made, or another tried, replaces what was tried before.
     job.preview = undefined
+    job.agreed = asked ? this.#told(job, request) : (agreed ?? undefined)
+    job.asks = undefined
     this.#save(job)
     this.queue.push({ id, request })
     this.#saveQueue()
@@ -958,22 +1082,23 @@ export class JobStore {
     const addScan = addRequest(b)
     if (job.purpose === 'clean' || job.purpose === 'inspect') throw Object.assign(new Error('A scan is added to a part that was built.'), { status: 409 })
     if (!fs.existsSync(path.join(this.dir, id, ADDED, addScan.id, addScan.file))) throw Object.assign(new Error('The scan to add is not here: send it first.'), { status: 400 })
-    return this.edit(id, { addScan })
+    return this.edit(id, { addScan }, { asked: true })
   }
 
   /**
    * After a scan was added and shows otherwise than the part: built again there, by the AI model (a change in words) or
    * the built-in route (a run, the part as it stands kept as a version, gone back to where the run does not do).
+   * agreed: the paid models named as the scan was added.
    */
-  #buildAgain(job, plan) {
+  #buildAgain(job, plan, agreed) {
     const id = job.id
     try {
       if (plan.how === 'model') {
-        this.edit(id, { instruction: plan.instruction, forScan: plan.scan })
+        this.edit(id, { instruction: plan.instruction, forScan: plan.scan }, { agreed })
         return
       }
       const now = stateOf(path.join(this.dir, id), job)
-      this.start(id)
+      this.start(id, { agreed })
       const version = listVersions(path.join(this.dir, id)).find((v) => v.finished === now?.finished)
       job.rebuild = version ? { version: version.n, scan: plan.scan } : undefined
       this.#save(job)
@@ -1013,7 +1138,7 @@ export class JobStore {
     // The scan as cleaned was in the view with them: what that cleanup (by when it was made) was unsure of is settled
     // too (CLEANUP.md K80).
     if (job.status === 'waiting' && job.waitFor === 'cleaned') job.cleanConfirmed = readWhole(path.join(this.dir, id))?.at ?? null
-    return this.start(id, { was })
+    return this.start(id, { was, asked: true })
   }
 
   /**
@@ -1056,7 +1181,7 @@ export class JobStore {
     const was = { checkAxes: job.checkAxes, axesConfirmed: job.axesConfirmed }
     job.checkAxes = true
     job.axesConfirmed = false
-    return this.start(id, { was })
+    return this.start(id, { was, asked: true })
   }
 
   addHint(id, input) {
@@ -1147,7 +1272,7 @@ export class JobStore {
     this.#cleanAtRest(job)
     const was = { units: job.units }
     job.units = units
-    return this.start(id, { was })
+    return this.start(id, { was, asked: true })
   }
 
   /** The preset a new job's details came from (presets.js), kept for the files' naming pattern. Returns the job. */
@@ -1254,7 +1379,7 @@ export class JobStore {
     job.piecesClean = c.id
     this.#save(job)
     this.log(c.id, `The pieces of ${job.name} (${id}), to be placed: ${pieces.map((f) => path.basename(f)).join(', ')}, the first ${c.piecesFor.first}`)
-    return this.start(c.id)
+    return this.start(c.id, { asked: true })
   }
 
   /**
@@ -1319,7 +1444,7 @@ export class JobStore {
     for (const c of made) {
       this.#save(c)
       this.log(c.id, `Part ${c.splitFrom.k} of ${pieces.length} in the scan ${job.name} (${id}), exported where it lay in it`)
-      this.start(c.id)
+      this.start(c.id, { asked: true })
     }
     return made
   }
@@ -1366,21 +1491,25 @@ export class JobStore {
     }
     this.#save(again)
     this.log(again.id, `Built again from ${job.name} (${id}) with ${provider === 'none' ? 'the built-in route' : `${PROVIDERS[provider].label} · ${again.llm.model || PROVIDERS[provider].defaultModel || 'its model'}`}`)
-    return this.start(again.id)
+    return this.start(again.id, { asked: true })
   }
 
   /**
    * The settings a run sees: a model of its own (runAgain) in place of Settings', and the spend limit per run
    * held to what the month has left (cost.js). Everything else, keys too, as set. request: the change it makes, if one.
+   * agreed: the paid models this run may call, by label; one switched to while it runs is not among them, and it goes on
+   * with the model it began with, without a second opinion or fallback nobody agreed to.
    */
-  #runSettings(job, monthLeft, request = null) {
+  #runSettings(job, monthLeft, request = null, agreed = null) {
     // A change in words is made by the model in Settings, whatever the part was built with: never refused for the "no
     // model" it was built with (AUDIT-2026-11-30 J8), and never by a model other than the one named beside the button.
     const own = request?.instruction ? null : (job.llm ?? null)
-    if (!own && monthLeft == null) return this.settings
-    const base = this.settings
+    if (!own && monthLeft == null && !agreed) return this.settings
+    const base = this.settings ?? {}
+    const away = (provider) => PROVIDERS[provider] && !runsHere(base, provider)
+    let began = null
     const get = () => {
-      const d = base.get()
+      const d = base.get?.() ?? {}
       const llm = { ...d.llm }
       const pipeline = { ...d.pipeline }
       if (own?.provider === 'none' || own?.provider === 'hand') pipeline.useLlm = false
@@ -1389,6 +1518,14 @@ export class JobStore {
         pipeline.useLlm = true
       }
       const out = { ...d, llm, pipeline }
+      if (agreed) {
+        const { main } = paidModels({ get: () => out, baseUrlFor: (p) => base.baseUrlFor?.(p) })
+        if (began && main && !agreed.includes(main)) {
+          Object.assign(llm, began.llm)
+          pipeline.useLlm = began.useLlm
+        }
+        for (const k of ['reviewer', 'fallback']) if (d[k]?.enabled && away(d[k].provider) && !agreed.includes(modelLabel(d[k].provider, d[k].model))) out[k] = { ...d[k], enabled: false }
+      }
       // Nothing left of the month (a run let through because its first model runs here): no paid second opinion or
       // fallback is asked, and the limit is never 0, which the agent reads as no limit (AUDIT-2026-11-30 M2).
       if (monthLeft != null && monthLeft <= 0) {
@@ -1404,6 +1541,8 @@ export class JobStore {
       }
       return out
     }
+    // What it began with, read now, before anything can be switched.
+    if (agreed) began = (({ llm: { provider, model, vision, contextTokens }, pipeline }) => ({ llm: { provider, model, vision, contextTokens }, useLlm: pipeline.useLlm }))(get())
     return new Proxy(base, {
       get: (t, k) => (k === 'get' ? get : typeof t[k] === 'function' ? t[k].bind(t) : t[k]),
     })
@@ -1417,6 +1556,7 @@ export class JobStore {
     const queued = this.queue.length
     this.queue = this.queue.filter((q) => q.id !== id)
     if (this.queue.length !== queued) this.#saveQueue()
+    if (this.running?.id !== id) job.asks = job.agreed = undefined
     if (this.running?.id === id) this.running.abort.abort()
     else if (editing && job.before) {
       // An edit not started: the part stays as it was.
@@ -1592,9 +1732,15 @@ export class JobStore {
       if (!this.running) for (const tell of this.idleWaiters.splice(0)) tell()
       return
     }
-    if (this.running || !this.queue.length || this.hold.paused || this.engineHeld?.()) return
-    const { id, request } = this.queue.shift()
+    this.#lookOver()
+    if (this.running || this.hold.paused || this.engineHeld?.()) return
+    // The first that asks nothing: one that waits for an OK keeps its place, and those behind it go on.
+    const next = this.queue.findIndex((q) => !this.jobs.get(q.id)?.asks)
+    if (next < 0) return
+    const [{ id, request }] = this.queue.splice(next, 1)
     const job = this.jobs.get(id)
+    // The paid models this run may call, and its settings held to them from now on.
+    const agreed = job?.agreed ?? []
     if (!job || job.status !== 'queued') {
       this.#saveQueue()
       return this.#pump()
@@ -1673,14 +1819,17 @@ export class JobStore {
       if (this.yieldEngine) await this.yieldEngine(id)
       // The monthly limit (cost.js): a run that would pay a model does not start once the month's spend reaches it.
       if (!request || request.instruction) {
+        const { others } = this.#payable(job, request)
+        const left = others.filter((m) => !agreed.includes(m))
+        if (left.length) this.log(id, `Left out of this run: ${left.join(' and ')}, which costs money and was not named when it was started`)
         const limit = Number(this.settings.get()?.llm?.maxMonthUsd) || 0
         if (limit > 0) {
           const runSettings = this.#runSettings(job, null, request)
           const month = monthSpend(this.dir, { limit, jobs: [...this.jobs.values()] })
           const refused = monthRefusal(runSettings, month)
           if (refused) throw Object.assign(new Error(refused), { code: 'month-limit' })
-          ctx.settings = this.#runSettings(job, month.left, request)
-        } else ctx.settings = this.#runSettings(job, null, request)
+          ctx.settings = this.#runSettings(job, month.left, request, agreed)
+        } else ctx.settings = this.#runSettings(job, null, request, agreed)
       }
       job.status = 'running'
       // What was read of the scan to look at it before any run (look.js) goes: the run writes its own points to show.
@@ -1912,6 +2061,8 @@ export class JobStore {
     } finally {
       // Spent whether or not it worked out, added to the part's and the month's (cost.js, for the monthly limit): the
       // model was paid either way.
+      // Stopped for a look at the scan, the run agreed to is not over: what goes on from there is the same one.
+      if (job.status !== 'waiting') job.agreed = undefined
       job.uncounted = runUsage ? { usage: runUsage, at: new Date().toISOString() } : undefined
       this.#count(job)
       if (!tried && !untouched) job.finished = new Date().toISOString()
@@ -1930,7 +2081,7 @@ export class JobStore {
       // Told once, as the run or change ends: what the desktop app's notifications and the person's on-finish program go
       // by. A part's record saved later (a rename, a hint, the clean-up) is no finish (AUDIT-2026-11-30 J6).
       if (outcome) this.#emit({ type: 'finished', id, outcome, job: this.summary(job) })
-      if (again && !this.closing) this.#buildAgain(job, again)
+      if (again && !this.closing) this.#buildAgain(job, again, agreed)
       // Taken as the app quit and never begun: back at the head of the queue, where it was.
       if (this.closing && untouched && job.status === 'queued') this.queue.unshift({ id })
       this.#saveQueue()

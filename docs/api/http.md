@@ -69,6 +69,7 @@ A stream of [server-sent events](https://html.spec.whatwg.org/multipage/server-s
 | `event` | `id`, `event` | Something the run did that the window shows as it happens: the AI model's tool calls (`type: "agent"`), turns and spend. |
 | `queue` | `queue` | The queue changed: held, released, moved, a job paused. |
 | `removed` | `id` | A job was deleted. |
+| `asks` | `id`, `job` | A waiting job was found to need the person's OK to an AI model that costs money (`job.asks`, below); once for each time it comes to wait. |
 | `placed` | `ids` | Parts were put in a group, taken out of one, or pinned or not (`POST /api/parts/place`). |
 | `studio` | `job`, `open` | A part was opened in Studio, or its session there is over. |
 | `engine-log` | `line` | A line of the engine's log. |
@@ -142,6 +143,18 @@ as they are now, with their AI model or, with it off, the built-in route: a
 model chosen for it with `/again` counted for that run only. One made on the
 built-in route by choice stays on it. A run not finished yet keeps its own
 model. The same holds for `/axes` and `/units`.
+
+This call counts as a person's press: the AI models that cost money which the
+run may use are agreed to by it, and the answer names them in `pays`, a list as
+`["OpenRouter · some/model"]` (the one that makes the part first, then a second
+opinion's and a fallback's), or null where nothing is paid. The agreement is
+for that run and those models. A job nobody pressed for that would pay a model
+is not run: it stays `queued` with `asks`, the same kind of list, and waits
+for [the person's OK](#post-apiqueueallow), the jobs behind it going on. That
+is so for a scan from the inbox or opened from the file manager, for any job
+still waiting when the app is started again, and where Settings' model was
+changed after the press to another that costs money. `asks` is null on every
+other job.
 
 A part open in [Studio](#studio-a-part-worked-on-by-hand-studio) is not run
 from outside it: `start`, `resume`, `axes`, `units`, `prepare` with
@@ -237,6 +250,13 @@ The inspection report as data is among the job's files:
 its limits, `value`, `plusMinus` and `result`: `pass`, `fail`, `cannot be told`
 or `not measured`) and `places`.
 
+### `GET /api/jobs/{id}/report`
+
+The part's report as Markdown (`text/markdown`), written as it is asked for:
+its lengths in the unit and its words in the language Settings have now. The
+file among the part's outputs, `<part>_REPORT.md`, keeps those it was made in.
+`404` for a part with no result.
+
 ### `GET /api/jobs/{id}/record`
 
 The record behind the part's reports, and what has changed behind them
@@ -290,7 +310,10 @@ look at, DXF for CAD.
 
 The scan's faces as the run read them (`regions.js`), for the 3D view's
 Regions tool: `{ faces, rounds, freeform }`. `404` before a run has read
-them.
+them. Where regions corrected by hand in Studio stand among them
+(`handfaces.js`), also `byHand`: `{ regions, inPlaceOf, was }`, how many, for how
+many of the run's own, and how well the part fitted that they were corrected on
+(`{ withinT, T }`); and `own`, the run's own faces before that.
 
 ### `GET /api/jobs/{id}/scan-points`
 
@@ -1131,13 +1154,14 @@ nothing: `state` is the state last read.
 | `byHand` | Whether this is a prepared scan modelled by hand, with no part made of it yet. `before` is then null, and `fit` too until there is a body. |
 | `building` | Whether the engine was still building when this was read. |
 | `canUndo`, `canRedo`, `undo`, `redo` | Whether there is a step to undo or redo, and the engine's name for it, or null. The history holds 64 steps. |
+| `steps` | How many steps can be undone. |
 | `features` | The features in order, each the engine's own row (`id`, `name`, `kind`, `status`, `visible`, and by kind `message`, `value`, `unit`, `exprs`, `uses`, `bodies`, `plane`, `pieces`, `constraints`), with `suppressed` and `rolledBack`. `status`: `ok`, `failed`, `suppressed`, `rolled back` or `not built`. |
 | `rollback` | Where the rollback bar stands: `{ at, of }`, `at` features above it. |
 | `parameters` | `{ id, name, kind, expression, value, unit, comment?, pinned?, usedBy: [{ feature, fields }] }[]`. |
 | `elements`, `dimensions`, `sections` | Fitted and constructed elements, dimensions and section cuts, as `session_state` gives them. |
 | `bodies` | `{ id, name, visible, volume, faces, closed, bounds, solid }[]`. |
 | `tree` | The feature tree as [`GET …/model`](#get-apijobsidmodel) gives it, read now. |
-| `scan` | `{ fileName, triangles, bounds: { min, max } }`, or null. |
+| `scan` | `{ fileName, triangles, bounds: { min, max }, pose, points }`, or null. `pose`: where the scan lies now, `{ r, t }` (nine numbers row by row and three: `p' = r·p + t`, mm) from its file's axes, or null as in the file; `points`: the same for the job's [`scan-points`](#get-apijobsidscan-points). |
 | `fit`, `before` | `{ withinT, rms }` or null: the last shape's fit against the scan, and the part's as it was opened. `withinT` is % of the scan within ±T. |
 | `did` | What was done, a short line each, undone steps left out. What the AI model did begins with `AI model: `. |
 
@@ -1275,6 +1299,37 @@ the last is answered again. `solid: false`: no closed solid, so no files and no
 `{ id, name, message }[]`, the features that did not build. The session is saved
 beside the part after each new shape, so an engine page lost costs little.
 
+#### `POST /api/jobs/{id}/studio/scan`
+
+The scan whole, written out by the engine for a window that cuts and selects
+its triangles itself (`studioscan.js`); the last is answered again while the
+scan is the same. Answer: `{ scan: { n, triangles, pose } }`, or `{ scan: null }`
+where the scan came as points. `pose` is as in the state: how the scan lay when
+the file was written.
+
+#### `GET /api/jobs/{id}/studio/scan/{n}`, `…/points`
+
+Its triangles as a binary STL; and its vertices as the engine numbers them
+(`{ vertex }` in its tools), float32 x, y, z. Only the last `n`, while the part
+is open; else `404`.
+
+#### `GET /api/jobs/{id}/studio/regions`
+
+The regions the scan was cut into (`studioregions.js`), as last changed:
+`{ regions }`, null where there are none, else what the `POST` below took.
+
+#### `POST /api/jobs/{id}/studio/regions`
+
+`{ regions: { key, how, next, regions, labels, corrected } }` keeps them, up to
+40 MB; `{ regions: null }` goes back to what the part has. `key` names the mesh
+they are of; `labels` is the region of each triangle (0 none), an Int32 each,
+gzip, base64; `regions` is `{ id, own, kind, was, name }[]`, `own` where a
+person corrected it; `corrected` says what those are in the axes of the scan's
+file, mm. They are a draft until `keep` makes them the part's; `close` drops
+them. A later run of the part puts the corrected ones in place of what it reads
+there itself (`handfaces.js`), and says so in the log and in its warnings where
+the part fits the scan less well for it. Answer: `{ state }`.
+
 #### `GET /api/jobs/{id}/studio/shape/{seq}/stl`, `…/scan`, `…/reference`, `…/faces`
 
 The shape's files, as [a live try's](#get-apijobsidliveseqstl-scan-reference-faces)
@@ -1343,9 +1398,10 @@ With no call for 30 minutes the run goes on without the agent.
 
 ### `GET /api/queue`
 
-`{ paused, runAt, running, pausing, order }`: whether the queue is held, until
-when (ISO, or null), the job under way (or null), whether it is pausing, and
-the waiting jobs' ids in order.
+`{ paused, runAt, running, pausing, order, asks }`: whether the queue is held,
+until when (ISO, or null), the job under way (or null), whether it is pausing,
+the waiting jobs' ids in order, and those of them that wait for the person's OK
+to an AI model that costs money: they keep their place, and the others go past.
 
 ### `POST /api/queue`
 
@@ -1365,6 +1421,24 @@ night outlasts a restart. Answer: the queue.
 `{ id, to }`: move a waiting job `up`, `down`, to the `top` or `bottom`, or
 to a position (1 is next). Answer: the queue.
 
+### `POST /api/queue/allow`
+
+The person's OK for jobs that wait for one (`asks`). It is theirs to give: an
+agent or a script asks them first.
+
+| Body | |
+|---|---|
+| `ids` | The jobs' ids. Left out: all that wait for an OK. |
+| `models` | The models allowed, as the jobs' `asks` name them. Every one a job would use must be in it. |
+| `route` | `"builtin"`: build them by the built-in route instead, nothing paid (`models` not needed). Such a run starts from the beginning. |
+
+Answer: `{ jobs, queue }`, the summaries of the jobs let go and the queue. They
+run in their turn: a held queue stays held. `409` when none of them waits for
+an OK, when one would use a model not named, for the built-in route on a change
+in words, and with code `month-limit` when the month's spend has reached its
+limit; all of them then keep waiting. `400` for another `route`, or `ids` that
+is no list.
+
 ### `POST /api/cleanup`
 
 Move old parts' working files to the trash (kept a week):
@@ -1373,6 +1447,18 @@ Each one left out is taken from Settings' clean-up rules (by default
 transcripts, pictures and checkpoints of parts that ended more than 30 days
 ago). Running and queued jobs are not touched. The part's files, record and
 log stay. Answer: `{ days, kinds, jobs: [{ id, name, files, bytes }], files, bytes, dryRun }`.
+
+### `GET /api/refusals`
+
+What the engine refused in Studio, or took and could not build, over all the
+parts. Each is kept beside its part (`studio-refusals.jsonl`) as it happens and
+sent nowhere. Answers `{ total, operations: [{ operation, count, parts, last }],
+refusals: [{ job, part, at, outcome, tool, kind, feature, words, ms, by?,
+fields }] }`: the operations by how often they failed, the latest 500 refusals
+first to last back in time. `outcome` is `refused`, `failed` (the feature stands
+and does not build), `broke` (a later feature no longer builds) or `lost` (the
+engine stopped answering); `words` are the engine's own. `?format=csv` gives all
+of them as a file.
 
 ### `GET /api/storage`
 

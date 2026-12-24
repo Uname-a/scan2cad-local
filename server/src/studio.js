@@ -22,6 +22,8 @@
 //                                           { ok, json, text, images, error, stopped?, lost?, state? }
 //   POST /api/jobs/:id/studio/shape         { seq, solid, faces, colours, fit, before, failed }
 //   GET  /api/jobs/:id/studio/shape/:seq/(stl|faces|scan|reference)
+//   POST /api/jobs/:id/studio/scan          { scan: { n, triangles, pose } | null }; the scan whole, written out
+//   GET  /api/jobs/:id/studio/scan/:n       its triangles, a binary STL
 //
 // Codes: 'busy' (the engine is wanted elsewhere), 'ended' (this part is not
 // open in Studio), 'stopped' (the step was stopped by "stop") and 'engine'
@@ -29,7 +31,7 @@
 // cannot be opened), 'unchanged' and 'no_solid' (nothing to update the part
 // with, or no solid: the session goes on), 'bad', 'refused' (an undo, a redo).
 //
-// State: { job, seq, since, changed, building, canUndo, canRedo, undo, redo, T, features, rollback, parameters,
+// State: { job, seq, since, changed, steps, building, canUndo, canRedo, undo, redo, T, features, rollback, parameters,
 // elements, dimensions, sections, bodies, tree, scan, fit, before, did } — docs/api/http.md says each. seq goes up by
 // one with every step of the engine's history made, undone or redone; the shape's seq counts the shapes.
 //
@@ -53,6 +55,9 @@ import { dropEmptyWork } from './provenance.js'
 import { sessionScanMesh } from './scanmesh.js'
 import { measureLiveApart, scanMeshApart, stepFacesApart } from './scanwork.js'
 import { whole } from './spilled.js'
+import { failuresOf, keepRefusals } from './studiorefusals.js'
+import { dropDraft, hasDraft, keepDraft, readStudioRegions, writeDraft } from './studioregions.js'
+import { poseIn, poseOf, wholeScan } from './studioscan.js'
 import { inTime, settledIn, STEP_LIMIT_MS, STOP_WAIT_MS } from './steplimit.js'
 
 /** A finished part's statuses a session may be opened on. */
@@ -117,7 +122,7 @@ export function toolChanges(tool) {
 }
 
 /** Where the scan lies, to tell that it was moved. */
-const boundsOf = (state) => JSON.stringify(state?.scan?.bounds ?? null)
+const boundsOf = (state) => JSON.stringify([state?.scan?.bounds ?? null, state?.scan?.pose ?? null])
 
 const firstSentence = (text) => String(text ?? '').split(/(?<=[.!?])\s|\n/)[0].trim()
 
@@ -354,6 +359,7 @@ export class Studio {
       name: job.name,
       since: new Date(this.now()).toISOString(),
       T: this.#result(id).tolerance.T,
+      points: poseIn(this.#result(id).frame),
       project: saved ? path.join(dir, AUTOSAVE_FILE) : this.#project(job),
       // A scan with no part yet (byhand.js): "Update the part" ends its run, and there is no part to compare with.
       byHand: job.status === BY_HAND,
@@ -380,6 +386,8 @@ export class Studio {
       busy: 0,
       running: null,
       calls: new Set(),
+      // What of it was said not to build, for the count of what fails (#refused).
+      failedSaid: new Set(),
       abort: new AbortController(),
       over: false,
       // How often the engine was started afresh under it, and the change asked for in words that is being made: see askBegun().
@@ -464,6 +472,7 @@ export class Studio {
     const s = this.#of(id)
     await this.#shut(s)
     this.#dropAutosave(s.dir)
+    dropDraft(s.dir)
     this.log(`Studio: ${s.name} is closed, nothing kept`)
     return { ok: true }
   }
@@ -644,6 +653,13 @@ export class Studio {
   async keep(id) {
     const s = this.#of(id)
     return this.#then(s, 'keep', async ({ call, signal }) => {
+      // Only the scan's regions are others: they are the part's from now on, and nothing is built again for them.
+      if (!this.#changed(s) && hasDraft(s.dir)) {
+        keepDraft(s.dir)
+        this.log(`Studio: ${s.name} is closed, its regions kept`)
+        this.#finish(s)
+        return this.jobs.get(id)
+      }
       if (!this.#changed(s)) throw new StudioError('unchanged', s.byHand ? 'Nothing is modelled yet: there is nothing to make the part of.' : 'Nothing was changed: there is nothing to update the part with.')
       try {
         await this.steps.waitForBodies(call, { log: () => {}, signal, solidMs: SOLID_MS, pauseMs: 250 })
@@ -656,6 +672,7 @@ export class Studio {
       if (s.byHand) {
         // The session as saved is what the run ends on, and stays until it has: one that fails is picked up from it.
         await this.#autosave(s, call)
+        keepDraft(s.dir)
         const made = this.jobs.finishByHand(id, { project: AUTOSAVE_FILE, note: AUTOSAVE_NOTE, did: this.#did(s) })
         this.log(`Studio: ${s.name} is closed, the part to be checked and exported`)
         this.#finish(s)
@@ -665,6 +682,7 @@ export class Studio {
       // Queued while the engine is still held: it starts once the session is over. One that is refused leaves the session open.
       const job = this.jobs.edit(id, { fromEngine: true, studio: this.#did(s) })
       this.#dropAutosave(s.dir)
+      keepDraft(s.dir)
       this.log(`Studio: ${s.name} is closed, its changes to be measured and exported`)
       this.#finish(s)
       return job
@@ -721,8 +739,10 @@ export class Studio {
         job: s.id,
         seq: s.seq,
         since: s.since,
-        changed: this.#changed(s),
+        changed: this.#changed(s) || hasDraft(s.dir),
         byHand: s.byHand,
+        // Where in its history of steps it stands: what was undone is not counted.
+        steps: s.steps.length,
         building: ['waiting', 'building'].includes(brief.build),
         canUndo: Boolean(session.history?.undo),
         canRedo: Boolean(session.history?.redo),
@@ -737,7 +757,7 @@ export class Studio {
         sections: session.sections ?? [],
         bodies: (session.plugins?.reverse?.bodies ?? []).map((b) => ({ ...b, solid: b.closed === true })),
         tree: summarizeModel(brief, full, parameters),
-        scan: session.scan ? { fileName: session.scan.fileName, triangles: session.scan.triangles, bounds: session.scan.bounds } : null,
+        scan: session.scan ? { fileName: session.scan.fileName, triangles: session.scan.triangles, bounds: session.scan.bounds, pose: poseOf(session.scan), points: s.points } : null,
         fit: s.fit,
         before: s.before,
         did: this.#did(s),
@@ -842,6 +862,7 @@ export class Studio {
   async reset(id) {
     const s = this.#of(id)
     return this.#then(s, 'reset', async ({ call, tryCall, signal }) => {
+      dropDraft(s.dir)
       const r = s.steps.length < HISTORY_STEPS ? await tryCall('history_restore', { checkpoint: s.mark }) : null
       const n = r?.json?.undone?.length ?? 0
       if (r && n === s.steps.length) return { state: await this.#refresh(s, { how: 'restore', n }) }
@@ -858,8 +879,26 @@ export class Studio {
    * (life()) as who calls last knew it: started afresh since, the call is not made, but answered as one lost. over: true,
    * lost for the second time under one change asked for in words, which ends with it.
    */
-  async call(id, tool, args = {}, { step = false, by = null, life = null } = {}) {
+  async call(id, tool, args = {}, how = {}) {
     const s = this.#of(id)
+    const { features = [] } = s.state ?? {}
+    // Its turn may be long in coming: timed from where the engine is given it.
+    const clock = { from: this.now() }
+    const answer = await this.#callOne(s, tool, args, { ...how, clock })
+    // What the engine would not do is counted (studiorefusals.js); what the app itself did not send is not.
+    if (clock.asked) this.#refused(s, failuresOf(tool, args, answer, features), { args, ms: this.now() - clock.from, by: how.by })
+    return answer
+  }
+
+  /** What failed, kept once: a feature that does not build is said by the step that made it, and by every shape after it. */
+  #refused(s, list, about) {
+    const said = (x) => `${x.name} ${x.words}`
+    const news = list.filter((x) => x.outcome === 'refused' || x.outcome === 'lost' || x.outcome === 'failed' && x.tool || !s.failedSaid.has(said(x)))
+    for (const x of list) if (x.name) s.failedSaid.add(said(x))
+    keepRefusals(s.dir, news, { at: new Date(this.now()).toISOString(), ...about })
+  }
+
+  async #callOne(s, tool, args, { step = false, by = null, life = null, clock }) {
     const def = this.engine.tools?.get(tool)
     const no = (error) => ({ ok: false, json: null, text: '', images: [], error })
     s.last = this.now()
@@ -873,6 +912,7 @@ export class Studio {
     const how = { history_undo: 'undo', history_redo: 'redo', history_restore: 'restore' }[tool] ?? null
     try {
       return await this.#then(s, tool, async (calls) => {
+        clock.from = this.now()
         if (life !== null && life !== s.life) {
           const over = s.asked?.freezes > 1
           throw Object.assign(new StudioError('lost', over ? twiceWords(null, s.asked.before !== undefined) : 'The engine stopped answering after your last call, and was started afresh. This call was not made. The part is as it was last saved.'), { state: s.state, over })
@@ -883,6 +923,7 @@ export class Studio {
         if (many) return no(many)
         let r = null
         let refused = null
+        clock.asked = true
         try {
           r = await call(tool, checked.args)
         } catch (err) {
@@ -955,6 +996,7 @@ export class Studio {
       }
       const now = (await call('reverse_feature_list', { detail: 'brief' }))?.json?.features ?? []
       const failed = now.filter((f) => f.status === 'failed').map((f) => ({ id: f.id, name: f.name, message: f.message ?? '' }))
+      this.#refused(s, failed.map((f) => ({ outcome: 'failed', tool: null, kind: now.find((x) => x.id === f.id)?.kind ?? null, name: f.name, words: f.message })), { args: {} })
       const seq = ++s.shapes
       const answer = { seq, solid: Boolean(check && closedSolid(check)), faces: false, colours: false, fit: null, before: s.before, failed }
       if (answer.solid) {
@@ -997,6 +1039,38 @@ export class Studio {
       throw this.session === s && !s.over ? err : new StudioError('ended', OVER)
     })
     return s.scanMesh
+  }
+
+  /** The scan whole (studioscan.js), for the window to cut and select on: { n, triangles, pose }, or null where it has no triangles. */
+  async scanWhole(id) {
+    const s = this.#of(id)
+    const got = await this.#then(s, 'export_stl', async ({ call }) => (s.whole = (await wholeScan({ dir: path.join(s.dir, STUDIO_DIR), had: s.whole, call })) ?? null), { quiet: true })
+    return got && { n: got.n, triangles: got.triangles, pose: got.pose }
+  }
+
+  /** Its file, by its number, or with points its vertices' in the engine's order; null where it is another's. */
+  scanFile(id, n, points = false) {
+    const got = this.session?.id === id ? this.session.whole : null
+    const file = points ? got?.points : got?.file
+    return got?.n === n && file && fs.existsSync(file) ? file : null
+  }
+
+  /** The scan's regions as they stand (studioregions.js), or null; and those the window made or changed, kept as a draft until the part is updated. */
+  regions(id) {
+    return readStudioRegions(this.#of(id).dir)
+  }
+  keepRegions(id, doc) {
+    const s = this.#of(id)
+    // In the mm this run read the file in: another may take other units.
+    const { frame, review, tolerance } = this.#result(id) ?? {}
+    const { mmPerUnit, stretch } = frame ?? {}
+    // And how well the part fits as it is: a run on them that fits less well says so (handfaces.js).
+    const fit = Number.isFinite(review?.withinT) ? { withinT: review.withinT, T: tolerance?.T } : null
+    if (doc) writeDraft(s.dir, { ...doc, mm: { mmPerUnit, stretch }, ...(fit ? { fit } : {}) })
+    // Undone to what the part has: nothing of it to keep.
+    else dropDraft(s.dir)
+    s.state = { ...s.state, changed: this.#changed(s) || hasDraft(s.dir) }
+    return { state: s.state }
   }
 
   /** A file of a shape: 'stl', 'scan', 'reference' or 'faces', or null where it is not there. */

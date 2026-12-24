@@ -3,7 +3,7 @@
 // edges, threads on round faces, and holes that repeat in a pattern.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { BEVEL_GAIN, chamferEdges, chamferSize, cutThreads, drilledPatternItems, holePatternFeatures, holePatternPlan, holePatterns, patternLayout, patternWords, pattern2d, sketchPatterns, sketchPatternWords, exactPatterns, readBevels, roundsOrBevels, threadPart, threadSure } from '../src/details.js'
+import { BEVEL_GAIN, chamferEdges, chamferSize, cutThreads, drilledPatternItems, holePatternFeatures, holePatternPlan, holePatterns, patternLayout, patternWords, pattern2d, sketchPatterns, sketchPatternWords, exactPatterns, readBevels, roundsOrBevels, threadPart, threadSure, worthFinishing } from '../src/details.js'
 
 const hole = (x, y, r = 3) => ({ dir: [0, 0, 1], start: [x, y, 0], end: [x, y, 10], radius: r })
 
@@ -80,6 +80,64 @@ test('an edge read as a round and as a bevel: built both ways, the one that fits
     const c = await go(opts)
     assert.deepEqual([c.runs, c.restored], [[0], []], JSON.stringify(opts))
   }
+})
+
+test('rounds after all: what built is put back as it was asked for, nothing read or tried again; tried over only where it will not', async () => {
+  const bevels = [{ mid: [1, 0, 0], distance: 1.5 }]
+  const built = [{ kind: 'fillet', name: 'Round R2', body: 'B', radius: 2, edges: [{ through: { at: [1, 0, 0] } }] }, { kind: 'chamfer', name: 'Chamfer C1', body: 'B', distance: 1, skipFailing: true, edges: [{ through: { at: [9, 0, 0] } }] }]
+  const go = async (answer = () => ({ json: { status: 'ok' } })) => {
+    const calls = []
+    const said = []
+    const tryCall = async (name, args) => {
+      calls.push(name === 'reverse_feature_add' ? args.feature : name)
+      if (name === 'history_checkpoint') return { json: { checkpoint: 7 } }
+      if (name === 'reverse_feature_add') return answer(args.feature)
+      return { json: {} }
+    }
+    const runs = []
+    const run = async (skip) => {
+      runs.push(skip([1, 0, 0]))
+      return skip([1, 0, 0]) ? { read: [], rounds: [], chamfers: [], withinT: 23.7, built: [] } : { read: [[1, 0, 0]], rounds: [{ radius: 2 }], chamfers: [{ distance: 1 }], withinT: 23.7, built }
+    }
+    return { got: await roundsOrBevels({ tryCall, bevels, run, log: (m) => said.push(m) }), calls, runs, said }
+  }
+  const a = await go()
+  assert.deepEqual(a.runs, [false, true])
+  assert.deepEqual(a.calls, ['history_checkpoint', 'history_restore', 'history_restore', ...built])
+  assert.deepEqual([a.got.withinT, a.got.rounds, a.got.chamfers], [23.7, [{ radius: 2 }], [{ distance: 1 }]])
+  assert.match(a.said[0], /^1 edge read as a round and as a bevel: .* no better \(23\.7% against 23\.7%\), so .* put back as first built$/)
+  // One that will not build this time, or is refused: the part as it was, and the whole of it tried over.
+  for (const bad of [{ json: { status: 'failed' } }, null]) {
+    const b = await go((f) => (f.kind === 'chamfer' ? bad : { json: { status: 'ok' } }))
+    assert.deepEqual(b.runs, [false, true, false])
+    assert.equal(b.calls.filter((c) => c === 'history_restore').length, 3)
+    assert.equal(b.got.withinT, 23.7)
+    assert.deepEqual(b.said, [])
+  }
+})
+
+test('the finishing steps are left out only where the part misses the scan: the parts they were measured on', () => {
+  // As kept, on the 24 December 2026 runs. Nothing gained: a freeform Revo mesh, a moulded cap, none within reach.
+  for (const at of [23.7, 2.4, 0]) assert.equal(worthFinishing(at), false, String(at))
+  // Gained, or as good: a broken gear (40.9 to 53.5), a screw, a phone mount (73.6 to 85.2), the fridge bracket, the block (85.1 to 92.7), the plate.
+  for (const at of [40.9, 48.4, 73.6, 84.7, 85.1, 99.4]) assert.equal(worthFinishing(at), true, String(at))
+  // A part whose fit could not be read is not one that fits.
+  assert.equal(worthFinishing(undefined), false)
+})
+
+test('the chamfers that built handed on as they were asked for, one that did not left out', async () => {
+  const edges = [{ chamfer: true, distance: 1, nominal: 1, mid: [1, 0, 0] }, { chamfer: true, distance: 0.5, nominal: 0.5, mid: [3, 0, 0] }]
+  const asked = []
+  const tryCall = async (name, args) => {
+    if (name === 'reverse_body_fillet_read') return { json: { edges } }
+    if (name !== 'reverse_feature_add') return { json: {} }
+    asked.push(args.feature)
+    return { json: { status: args.feature.distance === 0.5 ? 'failed' : 'ok' } }
+  }
+  const built = []
+  await chamferEdges({ tryCall, body: 'B', built })
+  assert.equal(asked.length, 2)
+  assert.deepEqual(built, asked.slice(0, 1))
 })
 
 test('the bevels read: outside edges with a size, those left out left out', async () => {

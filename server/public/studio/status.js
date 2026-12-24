@@ -9,6 +9,7 @@ import { t, tn } from '../i18n.js'
 import { areaNum, inches, len, lenText, saySizes, tu, unitWord, volumeNum } from '../lengths.js'
 import { tell } from '../say.js'
 import { featureOf, stateWord } from './history.js'
+import { chosenLine, kindOf, nameOf, regionOf, sizeOf } from './regions.js'
 import { on, refreshShape, session, stop, undo } from './session.js'
 import { longText } from './longtext.js'
 import { folded, plainly } from './plaintext.js'
@@ -36,7 +37,11 @@ function fitLine() {
 /** What is picked and its numbers, in a line. */
 function pickedLine() {
   const p = picked()
-  if (!p) return ''
+  if (!p) return chosenLine()
+  if (p.type === 'region') {
+    const r = regionOf(p.id)
+    return [chosenLine(), p.ids.length > 1 ? tn(p.ids.length, '{n} region picked', '{n} regions picked') : r ? [nameOf(r), kindOf(r), sizeOf(r)].filter(Boolean).join(' · ') : ''].filter(Boolean).join(' · ')
+  }
   if (p.type === 'face') {
     const f = viewer()?.faces()[p.face]
     if (!f) return t('A place on the part')
@@ -140,7 +145,7 @@ export function initStatus() {
     // The part as it is after a change, said once it is known.
     tell($('#st-fit > :first-child')?.textContent)
   })
-  on('picked', sayPicked)
+  for (const what of ['picked', 'regions']) on(what, sayPicked)
   for (const what of ['said', 'tool']) on(what, banner)
   on('busy', busy)
   on('ended', busy)

@@ -164,10 +164,20 @@ test('a round stopped at its time limit is taken off the tree, and builds when g
     }
   }
   const body = (await engine.call('reverse_feature_list', {})).json.features.find((f) => f.name === 'Past both').bodies[0]
-  // The top edge along X of the slab from z 4 to 7.
-  const round = { kind: 'fillet', name: 'Round R1', body, edges: [{ through: { at: [5, 0, 7] } }], radius: 1 }
+  // All twelve edges of the slab from z 4 to 7: the four round its foot and its top, and the four up its corners.
+  const middles = [4, 7].flatMap((h) => [[5, 0, h], [5, 10, h], [0, 5, h], [10, 5, h]]).concat([[0, 0, 5.5], [10, 0, 5.5], [0, 10, 5.5], [10, 10, 5.5]])
+  const round = { kind: 'fillet', name: 'Round R1', body, edges: middles.map((at) => ({ through: { at } })), radius: 1 }
   const names = async () => (await engine.call('reverse_feature_list', {})).json.features.map((f) => f.name)
-  assert.deepEqual(await addEdgeFeature(tryCall, round, { limit: 0.001 }), { stopped: true })
+  // The engine looks at the step in play every 20 ms or so, and a round this small can build between two looks, which no
+  // limit stops: it is taken off then and tried again, at another radius, as one built before is there at once. About
+  // every other try is stopped; none of a hundred is the fault looked for.
+  let first
+  for (let i = 0; i < 100; i++) {
+    first = await addEdgeFeature(tryCall, { ...round, radius: 0.5 + i * 0.004 }, { limit: 0.001 })
+    if (first.answer?.json?.status !== 'ok') break
+    await engine.call('reverse_feature_remove', { feature: 'Round R1', detail: 'none' })
+  }
+  assert.deepEqual(first, { stopped: true })
   assert.match(said[0], /Round R1 .*did not build within .*\(limit\).*suppressed/)
   assert.ok(!(await names()).includes('Round R1'), 'taken off the tree')
   const built = await addEdgeFeature(tryCall, round)

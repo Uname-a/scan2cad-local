@@ -18,7 +18,7 @@ Priorities: **P1** gets in a normal person's way, **P2** clutter or confusion, *
 
 ## Status, 17 November 2026
 
-The plan below is implemented in the working tree on `dev` (not committed), except where an item is left open with a note: the freeze's cause (D22) and moving the 3D view's tools into modules of their own. The four open decisions were taken as this file recommended: one Simple | Engineer switch, Simple by default, "Good match / Close / Needs a look" as the plain words, and a local model already on the computer first when it does a part in time.
+The plan below is implemented and in `dev`. Left open then, both done since: the freeze's cause (D22, mended in c504b2b; its nine minutes were never seen again) and the 3D view's tools in modules of their own (`server/public/tools`). The four open decisions were taken as this file recommended: one Simple | Engineer switch, Simple by default, "Good match / Close / Needs a look" as the plain words, and a local model already on the computer first when it does a part in time.
 
 Checked in the service run alone (scratch folders, 1280 × 800, 820 px, dark mode, German): a finished part (10 controls on screen in Simple, the page not scrolling), the menus, Measure, the switch, the axes check, a failure, a full built-in-route run of the bracket, Settings and its unsaved-changes question, first run on a fresh configuration, and the setup wizard. 248 of 248 tests pass. Not checked: the Electron shell (the worker thread in the installed app, the slicer and folder entries), a run or a change with an AI model, and the eight other languages on screen.
 

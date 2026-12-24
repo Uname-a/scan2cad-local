@@ -13,12 +13,13 @@ and the order; each item now says what was built, and its figures are in
 
 **First priority since 6 December:** this work, widened to any maker's
 scanning program. What that adds is [phase 7](#phase-7--any-scanners-captures-6-december)
-(K61 to K79); the order is in `CAPTURE.md` under "The order now".
+(K61 to K79); all of it is built but K67, which waits for the makers' files.
 
 **Added 23 December:** [phase 8](#phase-8--after-the-hand-tools-a-review-of-every-open-plan-23-december)
 (K80 to K94), from a review of every open plan against the code. K81 to K90
-are built; K80 is built, measured and off, its "Done when" not met. K91 to
-K94 are to do.
+are built; K80 is built, measured and off, its "Done when" not met: what it
+left comes first ("One press, made good" in `FEATURES.md`). K91 to K94 are in
+batch 5 there.
 
 ## The short version
 
@@ -121,7 +122,7 @@ what the review of 2 December found.
 | K63 Texture | built 7 December: a textured scan's picture on the mesh written (OBJ, PLY, glTF, GLB, FBX), kept where a triangle is the scan's own, laid on again where not; brightness and contrast; and one made from a Revo Scan project's colour pictures, each placed by its markers' dots; shown textured in the view (9 December) | Blender's textured cube, every format read back the same colours, glTF and FBX with the picture inside; made up, 180,000 triangles laid on again in 27 s; a 30-frame Revo project, 9 of 10 pictures placed 2.2 to 5.3 px from their markers; in the view, two million triangles with an 8192 picture loaded in 1.8 s and turned at 37 frames a second |
 | K64 The item selected whole | built; its wrong cuts fixed 7 December, the three too tangled judged and fixed 8 December, the strands off its edges left out 9 December | Revo: right on 46 of 46, whole on 41 and a table strip, flare or marker block cut on 5; the sink's whole cloud keeps 2.3 % of its edge strands (was 90.9 %), each strand's first 1.5 mm and a fringe so thick it counts as surface still kept |
 | K65 The selection tools in Simple, and along a line | built | a lasso through 20 million points in about 2.4 s (was 37) |
-| K66 The cutting plane from three markers | built 7 December: through three markers clicked or ticked in a list, a step changed afterwards; the plane read from a P3 file waits for K61 | Revo's tx22, 123 markers from its file in 0.6 s: through markers 1, 2, 4, 92,867 points cut; changed to 1, 2, 3 and flipped; undone. 2, 4, 6 refused, the third 2.5 mm off their line |
+| K66 The cutting plane from three markers | built 7 December: through three markers clicked or ticked in a list, a step changed afterwards; or the plane read from a P3 file (built the same day), whose layout is a guess until a real file comes (K61) | Revo's tx22, 123 markers from its file in 0.6 s: through markers 1, 2, 4, 92,867 points cut; changed to 1, 2, 3 and flipped; undone. 2, 4, 6 refused, the third 2.5 mm off their line |
 | K67 A bench of each maker's scans | to do, P1 | needs your files from Creality Scan and Shining's programs |
 | K68 Plane, line, point; and exact moves | built | a plate turned two ways squared to within 0.3 mm |
 | K69 Markers picked by hand | built 7 December: three or more clicked on each scan, in any order, matched by their distances, then every marker the two share | a mat in rows, refused by itself, placed within 0.05 mm; Revo's Merge_05, refused by itself, placed on its 16 shared markers |
@@ -154,9 +155,8 @@ what the review of 2 December found.
   marker block (K7); a clamp touching the part is one piece with it (K8).
 - **Not there:** the made-up marks and the points' colours in the 3MF, the
   marks in "Model this part", and the mesh coloured by its distance from
-  the cloud (K48, K53); a Revopoint global-marker PLY (K27, never seen); a
-  texture made from a project's colour pictures, the texture in the view
-  and in the 3MF (K63).
+  the cloud, which K84 brings (K48, K53); a Revopoint global-marker PLY (K27,
+  never seen); the texture in the 3MF (K63).
 - **Before shipping:** the version, the installer and its release, yours
   to set going (K56).
 - **Yours to decide:** decision 7 (K47).
@@ -829,15 +829,15 @@ In three groups: what is wrong now, what is missing, what could be better.
   **Checked (2 December).**
   - **The engine:** no package is needed. The cleanup ships only with a new
     app, and the installer builds from the pin only (`engine.json`, at
-    e5354fb since 1 December, PRs 59 to 61 in it). The last release, 0.11.7,
-    has e3df7e8 and no cleanup.
+    e5354fb when this was written; the file itself says where it is now). The
+    last release, 0.11.7, has e3df7e8 and no cleanup.
   - **The guide:** the two topics still hold. A third, "Meshing and aligning
     in a cleanup", says what a closed mesh draws across, Quick and Fine, the
     three ways to align, Revo Scan's marker files, and a fit offered "not
     placed for certain"; in the ten languages, seen in the app's Guide.
   - **The languages:** every text since 1 December is in the ten (the
     translations' test passes).
-  - **Yours:** the version (0.11.7 now; main takes version changes only),
+  - **Yours:** the version (0.12.0 is tagged, with no release; main takes version changes only),
     the installer, and its GitHub release with the changelog's Unreleased
     entries under it.
 
@@ -918,8 +918,8 @@ Shining's EXStar and the like), every format, every tool those programs
 have, and a strong one-press conversion; with the lasso to clear stray
 points and an item picked by a click so that all but it can be deleted.
 The order, the formats table and the tools table are in `CAPTURE.md` under
-"The order now"; the makers' projects are its Y115 to Y119. None of these
-is built yet.
+"The order now"; the makers' projects are its Y115 to Y119. All of
+these are built since but K67.
 
 *Everything in and out.*
 
@@ -1784,11 +1784,11 @@ Post-processing only. "Have" means in the app before this plan.
 |---|---|
 | One-click Edit, with a panel of steps and numbers | K23, K38 |
 | Up to five fusion and mesh results kept | K1: five lists of steps, played again when used, not five results (K94) |
-| Fusion of raw frames, point distance | Not possible from an export. The point distance itself: K12 |
+| Fusion of raw frames, point distance | From an export, not possible; from a project's own frames, yes (K78, `CAPTURE.md` Y19). The point distance itself: K12 |
 | Remove Outliers | K6 |
 | Remove Marker: inner diameter, offset | K13, K17; Revo Scan's own marker files read (K27) |
 | Edit raw data, edit markers | K9, K13's list |
-| Key frames edit | Out: an export has no frames |
+| Key frames edit | An export has no frames; a project's are left out by hand (`CAPTURE.md` Y119) |
 | Isolation, rate | K7 |
 | Overlap detection, vertical distance | K10 |
 | Smooth and simplify the cloud | K11, K12 |
@@ -1805,9 +1805,9 @@ Post-processing only. "Have" means in the app before this plan.
 | Feature alignment, up to 9, with preview | K25, K29 |
 | Manual alignment, three or more pairs | K26 |
 | Two-point measure | Have: distance, angle, circle, in the part's view and, since K85, on the cleanup page |
-| Texture, texture capture, 3DGS | Out. Point colour is kept (K2) |
+| Texture, texture capture, 3DGS | Texture: K63. 3DGS is out. Point colour is kept (K2) |
 | Import STL, OBJ, PLY | Have. `.revox` out: undocumented |
-| Export cloud PLY, OBJ, ASC; mesh PLY, OBJ, STL, GLTF, 3MF, FBX | K22 (GLB for GLTF), the cloud as OBJ (K55). FBX out |
+| Export cloud PLY, OBJ, ASC; mesh PLY, OBJ, STL, GLTF, 3MF, FBX | K22 (GLB for GLTF), the cloud as OBJ (K55), FBX (K62) |
 
 **Beyond it**, from the other programs and from users: steps that can be
 changed after the fact (none has it); click a cluster to keep it; base removal
@@ -1858,7 +1858,8 @@ projects (`CAPTURE.md` Y115 to Y118) and FBX (K61, K62).
    K75, K76, K78); aligning that holds (K70, K69); the rest (K62, K63, K66,
    K72, K73, K77).
 
-8. **Phase 8** (23 December, from a review of every open plan): K80 and
+8. **Phase 8** (23 December, from a review of every open plan; what is left
+   of it is ordered in `FEATURES.md`): K80 and
    K81 first, which finish the strong one press; then K82 and K88 (more
    scans, more parts), K83 to K85 and K87 (seeing what was done), K86 and
    K89, K90: built 24 December. K91 to K94 as they are wanted.

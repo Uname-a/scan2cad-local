@@ -430,7 +430,7 @@ export class CleanJobs {
       const from = this.#meshReady(this.#dir(id))
       const made = this.jobs.create({ name: job.name, description: job.description, fields: job.fields ?? null, tolerance: job.tolerance, units: 'mm', purpose: MODEL_PURPOSES.includes(purpose) ? purpose : 'cad', source: 'cleanup', group: job.group })
       fs.copyFileSync(from, this.jobs.inputPath(made.id, path.basename(from)))
-      return this.jobs.summary(this.jobs.start(made.id))
+      return this.jobs.summary(this.jobs.start(made.id, { asked: true }))
     })
   }
 
@@ -476,7 +476,9 @@ export class CleanJobs {
       if (part.status === 'queued' || part.status === 'running') throw Object.assign(new Error('The part is being built: wait for it to finish first.'), { status: 409 })
       job.cleanOf = { id: part.id, at: keepChanged(this.#dir(part.id), this.#dir(id)) }
       this.jobs.log(id, settled ? `Every place is settled: ${part.name} is built from this cleanup` : `Sent back to ${part.name}: the part is built again from this mesh`)
-      return this.jobs.summary(this.jobs.start(part.id))
+      // Sent back by a press, or by the last answer: that goes on with the run the person started, and asks for a paid
+      // model not named then (jobs.js start).
+      return this.jobs.summary(this.jobs.start(part.id, settled ? { agreed: part.agreed } : { asked: true }))
     })
   }
 

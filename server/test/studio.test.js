@@ -11,6 +11,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { BY_MODEL, AUTOSAVE_FILE, didLine, QUIET_MS, Studio, toolChanges, toolList } from '../src/studio.js'
 import { ENGINE_EDIT_FILE, studioNote } from '../src/pipeline.js'
+import { readRefusals } from '../src/studiorefusals.js'
 
 const SOLID = { bodies: [{ closed: true, solids: 1 }] }
 const refusal = (code, message) => Object.assign(new Error(`${code}: ${message}`), { code })
@@ -667,4 +668,31 @@ test('the engine’s tools as the window lists them', () => {
   const s = { features: [{ id: 3, name: 'Lug pad' }], parameters: [{ id: 1, name: 'width' }] }
   assert.equal(didLine({ title: 'Suppress features' }, { features: [3, 'Hole 1'] }, {}, s), 'Suppress features: Lug pad, Hole 1')
   assert.equal(didLine({ title: 'Set a parameter' }, { parameter: 1, expression: '12 mm' }, {}, s), 'Set a parameter: width = 12 mm')
+})
+
+test('what the engine refuses or cannot build is counted beside the part, once; what the app did not send is not (PARITY.md X2)', async () => {
+  const steps = []
+  const answer = (name, args) => {
+    if (name === 'reverse_feature_add' && args.feature.name === 'No') throw refusal('invalid_input', 'The radius is too large.')
+    if (name === 'reverse_feature_add' && args.feature.name === 'Bad') return { json: { feature: { id: 11, name: 'Bad', kind: 'fillet' }, result: { status: 'failed', message: 'It does not build.' } } }
+    if (name === 'reverse_feature_list') return { json: { features: steps.includes('Bad') ? [{ id: 11, name: 'Bad', kind: 'fillet', status: 'failed', message: 'It does not build.' }, { id: 1, name: 'Plate', kind: 'extrude', status: 'failed', message: 'Nothing to pull.' }] : [], build: 'done' } }
+  }
+  const { studio, dir } = rig({ answer })
+  await studio.open('j1')
+  await studio.call('j1', 'reverse_feature_add', add('No'))
+  steps.push('Bad')
+  await studio.call('j1', 'reverse_feature_add', add('Bad'), { by: BY_MODEL })
+  // Not sent: no such tool, and a file outside the part.
+  await studio.call('j1', 'nothing_like_it', {})
+  await studio.call('j1', 'reverse_export_step', { path: path.resolve(dir, '..', 'elsewhere', 'a.step') })
+  // The shape says both again, and one more that no step said.
+  await studio.shape('j1')
+  await studio.shape('j1')
+  const kept = readRefusals(dir)
+  assert.deepEqual(kept.map((x) => [x.outcome, x.tool, x.kind, x.words, x.by ?? null]), [
+    ['refused', 'reverse_feature_add', 'fillet', 'The radius is too large.', null],
+    ['failed', 'reverse_feature_add', 'fillet', 'It does not build.', BY_MODEL],
+    ['failed', null, 'extrude', 'Nothing to pull.', null],
+  ])
+  assert.ok(kept.every((x) => typeof x.at === 'string'))
 })

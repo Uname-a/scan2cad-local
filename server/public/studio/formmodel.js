@@ -929,6 +929,8 @@ export function pickedValue(field, picked) {
       return picked.id
     case 'plane': {
       const how = field.planes ?? { open: true }
+      // A plane fitted to the scan: the element itself, which the plane then follows.
+      if (picked.element !== undefined && how.open) return { kind: 'plane', id: picked.element }
       // On the body's face, the plane follows it when the part changes; by a point and a direction it stays where it is.
       if (how.face && picked.value !== undefined && picked.body !== undefined && picked.normal) return { kind: how.face, body: picked.body, face: picked.value }
       if (!picked.normal || !at) return undefined

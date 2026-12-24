@@ -50,6 +50,66 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   filled in. "Tidy it up" still does them all.
 - **After the points change, the cleanup page shows the points,** not the mesh
   made before the change.
+- **No paid AI model runs without your word.** Where nobody pressed a button (a
+  scan from the inbox or the file manager, a part still waiting when the app
+  was closed, a model changed since), the part waits in the list with the
+  model's name, to be built with it or by the built-in route, one at a time or
+  all at once, while the other parts go on. Where you start a part yourself,
+  the model is named beside the button, a second opinion and a fallback too.
+- **The report follows the unit you set.** After switching between millimetres
+  and inches, the report shown with a part is in the new unit. The files made
+  with the part stay as they were.
+- **A run outlives more than one freeze of the engine.** It goes on from its
+  last save up to three times, where the second freeze used to end it. After
+  the first, the engine runs without the part of the browser that freezes it,
+  until the app is started again: some steps, smoothing above all, then take
+  up to twice as long. With an AI model, up to three turns may be paid again
+  each time.
+- **Regions: the scan cut into its faces, in Studio.** A *Regions* tab cuts the
+  whole scan into regions with one slider, each in a colour and named by what
+  it is: flat, round, cone, ball, ring, pulled, turned or free, with its size,
+  its noise and the regions beside it. Merge them, split them, make one from a
+  selection, add to one or take from it, grow, shrink, rename them or say
+  their kind. They are kept with the part, and a later run of the app reads
+  the ones you corrected in place of its own; with none corrected it builds
+  what it did before. Where the part then fits the scan less well than the one
+  you corrected them on, the run says so.
+- **Selecting on the scan in Studio.** Flood (a click takes the face up to its
+  edges, the wheel sets the angle), brush, rectangle, lasso, polygon and
+  piece, as on the cleanup page. *Fit a plane* and the other fits take what is
+  selected.
+- **A region can be picked everywhere.** A click on one offers what its kind
+  suggests (a plane, a sketch on it, a cylinder, an axis, a hole, a surface),
+  and the tools that ask for a plane, an axis or a part of the scan take one.
+- **From regions to a feature in one box.** *Extrude*, *Revolve*, *Pipe*,
+  *Loft* and *Simple solid* on the Solid tab: pick the faces on the scan, and
+  the direction, the sketch, both ends and add or cut are found and built at
+  once, to be held against the scan before OK. What is left are ordinary
+  sketches and features; one Undo takes the lot back. *Every region* goes over
+  the whole scan with these by itself, keeps each feature the part fits the scan
+  better by, stops when told, and lists the regions the part does not go over.
+- **Aligning the scan in one box.** *Align* on Studio's Main tab: a flat face, a
+  line and a zero point, and the scan turns as each is picked. Also at once,
+  by symmetry, or back to how it was scanned.
+- **A sketch from the scan, dragged.** *Sketch from the scan's cut* has an arrow
+  in the view that drags the cut through the part, a cut through an axis with
+  its angle dragged, a band's outline or several levels on one sheet, a
+  detail slider, and takes a flat region as its plane.
+- **More ways to a plane, a line and a point.** The Reference tab lists each way
+  with what it takes. New: the axis a region is turned about, the direction
+  walls are pulled along, the mean of several planes, the scan's furthest
+  point along a direction, a plane from a line drawn across the view, a line
+  parallel to another. Two planes picked with Shift offer their mid-plane and
+  the line where they meet.
+- **What the engine would not do, counted.** Help, *Refusals* (Engineer) lists
+  every step in Studio the engine refused or could not build, over all your
+  parts: which operation, on which part, with its fields, the engine's words
+  and how long it took, the ones that fail most first, and all of them as a
+  CSV. It is kept beside your parts and sent nowhere.
+- **A part built without an AI model is no longer lost to a frozen engine.**
+  It is saved as soon as it is built, as an AI model's part already was, so
+  an engine that stops answering in the last checks costs those checks, not
+  the part. It was built again from the start, and could come out worse.
 - **One press from a raw capture to its STEP.** With "Clean the scan before
   modelling" on (Settings › Pipeline, still off unless chosen), a scan for CAD
   that has its table, marker blocks or a clamp in it, comes in several scans,
@@ -549,6 +609,17 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   card tells inside from outside, 31 s; the job's log says so. The meshes are
   otherwise the same to the last bit, with a card or without.
 
+- **A part the built-in route cannot fit no longer spends minutes on its
+  finish.** Without an AI model, the app squares a part's short sides, leans
+  its walls and puts rounds and chamfers on after it has kept its best
+  profile. Where under 25 % of the scan lies within tolerance of that profile,
+  there is too little of it on the part to read these off: the short sides,
+  the walls and the chamfers are now left out, and the log says so; the rounds
+  stay. A freeform mesh kept at 23.7 % took 6 minutes from start to end in
+  place of 25, and ended at the same 23.7 %. Parts that fit better keep every
+  step. On those, where edges were tried both as rounds and as bevels and the
+  rounds stay, what built is put back, in place of every edge being read and
+  tried a third time.
 - **The small holes of a large scan are filled in seconds.** While repairing
   a scan the app closed its holes one at a time wherever some had to stay
   open (the open end of a bore), and each took the engine another pass over

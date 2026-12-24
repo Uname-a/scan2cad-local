@@ -4,8 +4,8 @@
 
 import { $ } from '../app/core.js'
 import { t } from '../i18n.js'
-import { smoothKeys } from './stroke.js'
-import { howOf } from './viewmouse.js'
+import { smoothKeys } from '../mesh/stroke.js'
+import { howOf } from '../mesh/viewmouse.js'
 
 /** The tools that select: points, or with the strip turned to the mesh its triangles (STUDIO.md W11). */
 export const SELECTS = ['rect', 'polygon', 'lasso', 'piece', 'line', 'brush', 'item', 'alike']

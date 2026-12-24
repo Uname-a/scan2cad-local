@@ -11,7 +11,7 @@
 // feature for the standard size it matches. Each is a feature the person can
 // change in the tree; one the kernel will not build is taken off.
 
-import { addEdgeFeature, EDGE_LIMIT_S, limitedCall, SURFACE_LIMIT_S } from './rounds.js'
+import { addEdgeFeature, EDGE_LIMIT_S, limitedCall, putBack, SURFACE_LIMIT_S } from './rounds.js'
 import { wholeAnswer } from './spilled.js'
 
 /** Thread reads on at most this many round faces: each reads thousands of scan points. */
@@ -19,6 +19,18 @@ export const THREAD_FACES = 12
 
 /** Round faces a thread is looked for on, by radius, mm: M1.6 to M30 and their bores. */
 const THREAD_RADII = [0.6, 16]
+
+/**
+ * The part's fit, % of the scan within ±T, from which squaring its short sides, leaning its walls and putting chamfers
+ * on are worth their minutes (pipeline.js). Under it the part misses the scan, and there is little to read them off.
+ * Measured on 24 December 2026: a freeform Revo mesh kept at 23.7 % spent most of 17 minutes on them and gained nothing;
+ * from a broken gear kept at 40.9 % up, parts gain by them. None measured lies between, so the floor stands just over
+ * the first. A part's rounds are not among them: a compressor kept at 17.8 % has five that the scan shows.
+ */
+export const FINISH_FROM = 25
+
+/** Whether a part of this fit is worth those steps. */
+export const worthFinishing = (withinT) => withinT >= FINISH_FROM
 
 const r2 = (v) => Math.round(v * 100) / 100
 // A direction to six places: to two, a pattern at an angle was built 0.48° off, 0.17 mm over 20 mm (AUDIT-2026-11-30 V12).
@@ -57,7 +69,8 @@ export const BEVEL_GAIN = 0.5
  * first; where an edge read as a bevel was read as a round too, built again with the bevels' edges left to them, and
  * kept so where the part fits the scan better for it.
  * bevels: readBevels, before anything is built; run(skip): puts the rounds (none on an edge skip(mid) says) and then the
- * chamfers on, and resolves to { read: the rounds' edges' mids, rounds, chamfers, withinT }. Returns run's answer.
+ * chamfers on, and resolves to { read: the rounds' edges' mids, rounds, chamfers, withinT, built: the features of both,
+ * as they were asked for }. Returns run's answer.
  */
 export async function roundsOrBevels({ tryCall, bevels, run, log = () => {} }) {
   const same = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 1e-2
@@ -73,13 +86,21 @@ export async function roundsOrBevels({ tryCall, bevels, run, log = () => {} }) {
     log(`${both.length} edge${both.length === 1 ? '' : 's'} read as a round and as a bevel: bevelled, ${second.withinT}% of the scan within tolerance against ${first.withinT}%`)
     return second
   }
-  // Rounds after all: undone, and put on as they were.
+  // Rounds after all: undone, and put on as they were — only what built, not read and tried all over: on a part of
+  // many edges that took as long as the first time (GPU.md GP19).
   if (!(await back())) return second
+  if (first.built) {
+    if (await putBack(tryCall, first.built)) {
+      log(`${both.length} edge${both.length === 1 ? '' : 's'} read as a round and as a bevel: bevelled, the part fits the scan no better (${second.withinT}% against ${first.withinT}%), so the rounds and chamfers are put back as first built`)
+      return first
+    }
+    await back()
+  }
   return run(() => false)
 }
 
-/** Chamfers on the body's sharp edges where the scan shows a bevel: [{ distance, edges, feature }]. */
-export async function chamferEdges({ tryCall, body, skip = () => false, exclude = null, log = () => {} }) {
+/** Chamfers on the body's sharp edges where the scan shows a bevel: [{ distance, edges, feature }]. built: filled with the features that built, as they were asked for (rounds.js putBack). */
+export async function chamferEdges({ tryCall, body, skip = () => false, exclude = null, built = [], log = () => {} }) {
   const groups = new Map()
   for (const { mid, distance } of await readBevels({ tryCall, body, skip, exclude })) {
     const key = distance.toFixed(2)
@@ -90,7 +111,8 @@ export async function chamferEdges({ tryCall, body, skip = () => false, exclude 
   const made = []
   for (const [d, edges] of groups) {
     const feature = `Chamfer C${Number(d)}`
-    const { answer: f, stopped } = await addEdgeFeature(tryCall, { kind: 'chamfer', name: feature, body, edges, distance: Number(d), skipFailing: true }, { quiet: true })
+    const asked = { kind: 'chamfer', name: feature, body, edges, distance: Number(d), skipFailing: true }
+    const { answer: f, stopped } = await addEdgeFeature(tryCall, asked, { quiet: true })
     if (stopped) log(`Chamfer C${Number(d)} did not build within ${EDGE_LIMIT_S} s: left off`)
     if (!f) continue
     if ((f.json?.status ?? 'ok') !== 'ok') {
@@ -98,6 +120,7 @@ export async function chamferEdges({ tryCall, body, skip = () => false, exclude 
       log(`Chamfer C${Number(d)} would not build on the part: left off`)
       continue
     }
+    built.push(asked)
     made.push({ distance: Number(d), edges: edges.length, feature })
   }
   if (made.length) log(`Added ${made.length} chamfer${made.length === 1 ? '' : 's'} read off the scan: ${made.map((c) => `C${c.distance} on ${c.edges} edge${c.edges === 1 ? '' : 's'}`).join(', ')}`)

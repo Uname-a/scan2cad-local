@@ -238,6 +238,8 @@ A professional engineer corrected our STEP of the Milwaukee M12 charger pegboard
 
 ## G. Tips
 
+As written on 17 November. The first is done; the second is on hold, and wants a fresh look since the AGPL.
+
 - Fix A1, A2, A3, S1 and S2 before anything else here: each is small, and each is the kind a client finds for you.
 - Do L1, L2 and L3 together. A signed licence with no signed installer protects you and not the client; the reverse leaves you with nothing to sell.
 - Keep Electron on a supported line (the newest three majors get fixes): check once a month, and after each bump run the bracket through the profile route as you do for an engine move.

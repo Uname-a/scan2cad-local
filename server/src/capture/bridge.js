@@ -147,7 +147,10 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
   )
   /** Each project's frames left out and put back by hand (Y119): `${brand}/${project}` → { out, kept, at }. */
   const hand = handStore(handFile, { log })
-  /** Brands waited for after "Scan with …": id → { since, details, whole }. One scan each; pressed again to wait again. */
+  /**
+   * Brands waited for after "Scan with …": id → { since, details, whole, agreed }. One scan each; pressed again to wait
+   * again. agreed: the paid models named at the press (jobs.js wouldPay), all its scan may be modelled with unasked.
+   */
   const waits = new Map()
   /** Each brand's program found or not, looked for when its add-on is on and again on each press: id → { exe, dir } | null. */
   const found = new Map()
@@ -174,7 +177,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     // Checking against a part waits for its STEP, picked in the window: never taken straight in.
     if (!goes(brand, w)) return broadcast({ type: 'scan-landed', scan: said, wanted: true, ...(w.whole ? { whole: true } : {}) })
     try {
-      const job = await take(brand, { ...w.details, project: project.id, rel: scan.rel }, { cleanFirst: w.whole })
+      const job = await take(brand, { ...w.details, project: project.id, rel: scan.rel }, { cleanFirst: w.whole, go: { agreed: w.agreed } })
       broadcast({ type: 'scan-landed', scan: said, wanted: true, job: jobs.summary(job) })
     } catch (err) {
       log(`${brand.software}: the scan waited for could not be taken: ${err.message}`)
@@ -340,7 +343,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     if (!running) program.open(p)
     const details = body?.details && typeof body.details === 'object' && !Array.isArray(body.details) ? body.details : null
     const whole = body?.whole === true
-    waits.set(brand.id, { since: Date.now(), details, whole })
+    waits.set(brand.id, { since: Date.now(), details, whole, agreed: jobs.wouldPay?.() ?? [] })
     log(`${brand.software}: ${running ? 'already open' : 'started'}; waiting for its next scan${details?.purpose ? ` (${details.purpose}${whole ? ', all the way' : ''})` : ''}`)
     broadcast({ type: 'scanner-waiting', addon: brand.id })
     return { opened: !running, waiting: status().find((a) => a.id === brand.id).waiting }
@@ -353,17 +356,18 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
   /**
    * A brand's scan made into a job: its file and the brand's companions copied in; started unless start is false.
    * cleanFirst: cleaned before it is modelled whatever Settings say (a scan taken whole, Y41).
+   * go: how it is started (jobs.js start): asked for by the person here, or on what was agreed to as they pressed "Scan with …".
    */
-  async function take(brand, body, { cleanFirst = false } = {}) {
+  async function take(brand, body, { cleanFirst = false, go = { asked: true } } = {}) {
     if (!enabled(brand.id)) throw Object.assign(new Error(offWords(brand)), { status: 403 })
-    if (Array.isArray(body.pieces)) return takePieces(brand, body)
+    if (Array.isArray(body.pieces)) return takePieces(brand, body, { go })
     const found = watches.get(brand.id).find(body.project, body.rel)
     if (!found) throw Object.assign(new Error(`That scan is no longer in ${brand.software}'s projects.`), { status: 404 })
     const { project, scan } = found
-    if (body.fuse != null) return takeFused(brand, project, scan, body, { cleanFirst })
+    if (body.fuse != null) return takeFused(brand, project, scan, body, { cleanFirst, go })
     const fromFrames = framesFor(brand, project, scan, body, { cleanFirst })
     if (fromFrames) {
-      const job = await takeFromFrames(brand, project, scan, body, { cleanFirst, spacing: fromFrames })
+      const job = await takeFromFrames(brand, project, scan, body, { cleanFirst, spacing: fromFrames, go })
       if (job) return job
     }
     const name = `${project.name} · ${scan.name}`
@@ -372,7 +376,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     await copyIn(brand, job, [[scan.file, path.basename(scan.file)], ...brand.companions(project, scan, job.purpose)], 'the scan')
     recordSource(brand, project, job, path.basename(scan.file))
     log(`${brand.software}: ${name} taken into job ${job.id}${job.purpose ? ` (${job.purpose})` : ''}`)
-    return body.start === false ? job : jobs.start(job.id)
+    return body.start === false ? job : jobs.start(job.id, go)
   }
 
   /** A fusion or a check running for each brand: one at a time, since each copies its project's frames and fills the memory. */
@@ -581,7 +585,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
    * checked, then fused again at spacing mm (takeFused), kept near the program's own scan. A check that cannot be made is left out and said. Returns the
    * job, or null where it could not be fused: the scan is then taken as its program fused it.
    */
-  async function takeFromFrames(brand, project, scan, body, { cleanFirst, spacing }) {
+  async function takeFromFrames(brand, project, scan, body, { cleanFirst, spacing, go }) {
     let mend = []
     try {
       const c = await checkProject(brand, { project: project.id })
@@ -599,7 +603,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       }
     }
     try {
-      return await takeFused(brand, project, scan, { ...body, fuse: { spacing, mend } }, { cleanFirst, layout, near: true })
+      return await takeFused(brand, project, scan, { ...body, fuse: { spacing, mend } }, { cleanFirst, layout, near: true, go })
     } catch (err) {
       log(`${brand.software}: ${project.name} could not be fused again from its frames (${err.message}): the scan taken as ${brand.software} fused it`)
       return null
@@ -632,7 +636,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
    * cloud that keeps how sure each point is (Y20). The project is only read: the brand's reader works from a copy in
    * the job's folder, deleted after. The draft is taken away again where the fusion fails.
    */
-  async function takeFused(brand, project, scan, body, { cleanFirst, layout = null, near = false }) {
+  async function takeFused(brand, project, scan, body, { cleanFirst, layout = null, near = false, go }) {
     const spacing = Number(body.fuse?.spacing)
     if (!(spacing >= MIN_SPACING && spacing <= MAX_SPACING)) throw Object.assign(new Error(`A point distance from ${MIN_SPACING} to ${MAX_SPACING} mm, to fuse the scan again.`), { status: 400 })
     if (!brand.openFrames) throw Object.assign(new Error(`This app cannot read the frames ${brand.software} saves.`), { status: 400 })
@@ -708,7 +712,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       fusing.delete(brand.id)
     }
     log(`${brand.software}: ${name} taken into job ${job.id}${job.purpose ? ` (${job.purpose})` : ''}`)
-    return body.start === false ? job : jobs.start(job.id)
+    return body.start === false ? job : jobs.start(job.id, go)
   }
 
   /** The scanner's temperature when the scan was made (its file's time), and at its calibration, where read (Y88). */
@@ -768,7 +772,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
    * or the frame both fit, by shape where neither (capture/pieces.js); a cloud as its project's mesh, since pieces are
    * merged as meshes. The calibration and capture are the largest's.
    */
-  async function takePieces(brand, body) {
+  async function takePieces(brand, body, { go }) {
     const list = body.pieces
     if (list.length < 2 || list.length > 8) throw Object.assign(new Error('Two to eight scans to take as the pieces of one part.'), { status: 400 })
     const watch = watches.get(brand.id)
@@ -830,7 +834,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       for (const p of placed) log(`${brand.software}: ${p.name}: ${how[p.by]}${p.matched ? ` (${p.matched} markers, ${p.rms} mm RMS)` : ''}`)
     }
     log(`${brand.software}: ${named.length} scans taken into job ${job.id} as the pieces of one part${job.purpose ? ` (${job.purpose})` : ''}`)
-    return body.start === false ? job : jobs.start(job.id)
+    return body.start === false ? job : jobs.start(job.id, go)
   }
 
   /** The routes: true when answered. send(res, status, body) and readJson(req) as the service has them. */

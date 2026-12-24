@@ -7,7 +7,7 @@ import { $, api, detail, shownJob, state } from './core.js'
 import { againWords, cancelWords } from '../beforeit.js'
 import { t } from '../i18n.js'
 import { ask, fail, notify } from '../ui.js'
-import { modelNext } from '../whichmodel.js'
+import { paidModels } from '../whichmodel.js'
 import { renderDetailHead, select } from './detail.js'
 import { refresh } from './header.js'
 import { goesWithIt } from './keptedits.js'
@@ -36,7 +36,7 @@ for (const [btn, to] of [['#d-up', 'up'], ['#d-down', 'down']]) {
 $('#d-retry').onclick = async () => {
   const job = shownJob()
   if (!job) return
-  const first = againWords(job, modelNext(job, state), goesWithIt(job))
+  const first = againWords(job, paidModels(job, state), goesWithIt(job))
   if (first && !(await ask(first, { ok: t('Build again') }))) return
   api(`/api/jobs/${job.id}/start`, { method: 'POST' }).then(() => select(job.id)).catch(fail)
 }

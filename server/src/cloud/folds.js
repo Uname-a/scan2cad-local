@@ -6,7 +6,7 @@
 // without the pairs. Taken out together, the mesh is as closed as it was and its volume is the same.
 
 import fs from 'node:fs'
-import { pickMesh } from '../../public/clean/meshpick.js'
+import { pickMesh } from '../../public/mesh/meshpick.js'
 import { stlPositions } from './triangles.js'
 
 /** The triangles, by number and in order, that lie on another of the same corners facing the other way, pair by pair. */

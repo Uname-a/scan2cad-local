@@ -1,0 +1,449 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The triangles selected on Studio's scan (PARITY.md X3) and its regions
+// (X4, X5): what is chosen, which region each triangle is of, what each region
+// is, and the edits by hand with their undo. Plain functions of a mesh, run in
+// the page's worker (scan.worker.js), so that the view stays free on a scan of
+// millions of triangles; regions.js is the page's side.
+//
+// A region corrected by hand (own) stays as it is when the scan is cut into
+// regions again: the slider changes the others.
+
+import { nearestTriangle, pickTriangles } from '../mesh/meshpick.js'
+import { ROW, colourOf } from './labels.js'
+import { flood, sheetOf } from './meshgraph.js'
+import { back, placed, pointed } from './rigid.js'
+import { KINDS, describe, meetings, ready, rulesOf, runsOf, segmentMesh } from './segment.js'
+import { normalAt } from './surfit.js'
+
+/** Edits by hand kept to be undone. */
+const MOST_UNDO = 60
+/** Places of a region given for a fit made on the page, at most. */
+const MOST_PLACES = 4000
+/** The kinds whose surface has a normal to be read off it. */
+const SURFACES = new Set(['flat', 'round', 'cone', 'ball', 'ring'])
+
+const PLAIN = [184, 196, 208]
+const CHOSEN = [255, 106, 0]
+
+export class RegionWork {
+  #sheet = null
+  #told = new Map()
+  #near = null
+  #undo = []
+  #redo = []
+
+  constructor(mesh) {
+    this.mesh = mesh
+    /** 1 where a triangle is selected. */
+    this.mask = new Uint8Array(mesh.count)
+    /** The region a triangle is of, 0: none. */
+    this.label = new Int32Array(mesh.count)
+    /** By a region's number: { own: made or corrected by hand, kind: as set by hand or null, was: as it was grown, name }. */
+    this.regions = new Map()
+    this.how = { fine: 0.5, T: 0.1 }
+    this.next = 1
+  }
+
+  get sheet() {
+    return (this.#sheet ??= sheetOf(this.mesh))
+  }
+
+  // ---- what is selected
+
+  /**
+   * The selection changed: how 'set', 'add' or 'remove' by what sel takes (meshpick.js), or of its own kinds: 'flood' {
+   * point, deg }, 'region' { id }; 'grow' and 'shrink' change what is selected by a ring, 'invert' and 'none' all of it. again: in place of the flood before.
+   */
+  select({ how = 'set', sel, again = false }) {
+    const { mask, mesh } = this
+    // The same click with another angle: from what was selected before it.
+    if (again && this.before) mask.set(this.before)
+    else if (sel.kind === 'flood') this.before = mask.slice()
+    if (sel.kind === 'none') mask.fill(0)
+    else if (sel.kind === 'invert') for (let t = 0; t < mask.length; t++) mask[t] ^= 1
+    else if (sel.kind === 'grow' || sel.kind === 'shrink') this.#ring(mask, sel.kind === 'grow')
+    else {
+      let took
+      if (sel.kind === 'flood') took = flood(this.sheet, nearestTriangle(mesh, sel.point), sel.deg).mask
+      else if (sel.kind === 'region') took = this.label.map((l) => (l === sel.id ? 1 : 0))
+      else took = pickTriangles(mesh, sel)
+      if (how === 'set') mask.fill(0)
+      const to = how === 'remove' ? 0 : 1
+      for (let t = 0; t < mask.length; t++) if (took[t]) mask[t] = to
+    }
+    return this.chosen()
+  }
+
+  /** A ring of neighbours (edge to edge) more, or less. */
+  #ring(mask, more) {
+    const { over } = this.sheet
+    const flip = []
+    for (let t = 0; t < mask.length; t++) {
+      if (Boolean(mask[t]) === more) continue
+      for (let e = 0; e < 3; e++) {
+        const q = over[3 * t + e]
+        if (q >= 0 && Boolean(mask[q]) === more) {
+          flip.push(t)
+          break
+        }
+      }
+    }
+    for (const t of flip) mask[t] = more ? 1 : 0
+  }
+
+  /** { count, area (mm²) } of what is selected. */
+  chosen() {
+    let [count, area] = [0, 0]
+    const A = this.sheet.area
+    for (let t = 0; t < this.mask.length; t++) if (this.mask[t]) (count++, (area += A[t]))
+    return { count, area }
+  }
+
+  // ---- the regions
+
+  /** The scan cut into regions; those corrected by hand stay. */
+  segment(how) {
+    this.how = { ...this.how, ...how }
+    const got = segmentMesh(this.mesh, this.sheet, this.how)
+    const before = this.#before()
+    const own = new Map([...this.regions].filter(([, r]) => r.own))
+    const label = new Int32Array(this.label.length)
+    // Numbered from the largest, clear of the numbers of those that stay.
+    const area = new Map()
+    for (let t = 0; t < label.length; t++) if (got.label[t] > 0 && !own.has(this.label[t])) area.set(got.label[t], (area.get(got.label[t]) ?? 0) + this.sheet.area[t])
+    const id = new Map()
+    let n = 1
+    for (const [l] of [...area].sort((a, b) => b[1] - a[1])) {
+      while (own.has(n)) n++
+      id.set(l, n++)
+    }
+    for (let t = 0; t < label.length; t++) label[t] = own.has(this.label[t]) ? this.label[t] : (id.get(got.label[t]) ?? 0)
+    this.label = label
+    this.regions = new Map([...own, ...[...id].map(([l, k]) => [k, { own: false, kind: null, was: got.kinds.get(l), name: null }])])
+    this.next = Math.max(n, ...[...own.keys()].map((k) => k + 1))
+    this.#told.clear()
+    this.#near = null
+    this.#step(before)
+    return this.list()
+  }
+
+  /** What the scan needs before the first cut into regions, made while nobody waits for it. */
+  warm() {
+    ready(this.sheet)
+  }
+
+  /** The regions: { regions: [{ id, name, own, given, kind, area, … (segment.js describe), near: [{ id, length, angleDeg }] }], runs, free: the area of none, mm², how, undo, redo }. */
+  list() {
+    const { sheet, label, regions } = this
+    const only = new Set([...regions.keys()].filter((id) => !this.#told.has(id)))
+    if (only.size) {
+      const kinds = new Map([...regions].flatMap(([id, r]) => (r.kind ? [[id, r.kind]] : [])))
+      const was = new Map([...regions].flatMap(([id, r]) => (r.was !== undefined ? [[id, r.was]] : [])))
+      for (const r of describe(sheet, label, rulesOf(sheet, this.how), { kinds, was, only })) this.#told.set(r.id, r)
+    }
+    const meets = (this.#near ??= meetings(sheet, label))
+    const near = new Map()
+    for (const m of meets) for (const [a, b] of [[m.a, m.b], [m.b, m.a]]) near.set(a, [...(near.get(a) ?? []), { id: b, length: m.length, angleDeg: m.angleDeg }])
+    const list = [...regions].flatMap(([id, r]) => {
+      const told = this.#told.get(id)
+      return told ? [{ ...told, name: r.name, own: r.own, near: (near.get(id) ?? []).sort((a, b) => b.length - a.length) }] : []
+    })
+    let all = 0
+    for (const a of sheet.area) all += a
+    return { regions: list.sort((a, b) => a.id - b.id), runs: runsOf(list, meets), all, free: all - list.reduce((s, r) => s + r.area, 0), noise: sheet.noise, how: this.how, undo: this.#undo.length, redo: this.#redo.length }
+  }
+
+  /** The region at a place, or 0. */
+  at(point) {
+    const t = nearestTriangle(this.mesh, point)
+    return t < 0 ? 0 : this.label[t]
+  }
+
+  // ---- corrected by hand, each one step to undo
+
+  /**
+   * One edit: { do: 'new' (the selection a region of its own), 'split' (id: what is selected of it), 'cut' (id: into its
+   * joined pieces), 'merge' (ids), 'add' | 'take' (id: the selection), 'grow' | 'shrink' (id: a ring), 'kind' (id, kind,
+   * null: as it looks), 'name' (id, name), 'delete' (ids) }. Answers { id: the region it is about, …list() }, or
+   * { why: 'none' | 'all' | 'one' } where there is nothing to do.
+   */
+  edit({ do: what, id, ids = [], kind = null, name = null }) {
+    const before = this.#before()
+    const { label, mask, regions } = this
+    const put = (t, l) => {
+      this.#touch(label[t])
+      this.#touch(l)
+      label[t] = l
+    }
+    const make = (was) => {
+      regions.set(this.next, { own: true, kind: null, was, name: null })
+      return this.next++
+    }
+    let to = id
+    if (what === 'new' || what === 'split') {
+      let [n, of] = [0, 0]
+      for (let t = 0; t < label.length; t++) {
+        if (what === 'split' && label[t] !== id) continue
+        of++
+        n += mask[t]
+      }
+      if (!n) return { why: 'none' }
+      if (what === 'split' && n === of) return { why: 'all' }
+      to = make(undefined)
+      for (let t = 0; t < label.length; t++) if (mask[t] && (what === 'new' || label[t] === id)) put(t, to)
+      if (what === 'split') this.#correct(id)
+      mask.fill(0)
+    } else if (what === 'cut') {
+      const parts = this.#pieces(id)
+      if (parts.length < 2) return { why: 'one' }
+      for (const list of parts.slice(1)) {
+        const l = make(regions.get(id).was)
+        for (const t of list) put(t, l)
+      }
+      this.#correct(id)
+    } else if (what === 'merge') {
+      const some = ids.filter((i) => regions.has(i))
+      if (some.length < 2) return { why: 'one' }
+      // The largest keeps its number and its name.
+      const size = new Map(some.map((i) => [i, 0]))
+      for (let t = 0; t < label.length; t++) if (size.has(label[t])) size.set(label[t], size.get(label[t]) + this.sheet.area[t])
+      to = [...size].sort((a, b) => b[1] - a[1])[0][0]
+      for (let t = 0; t < label.length; t++) if (label[t] !== to && size.has(label[t])) put(t, to)
+      this.#correct(to)
+    } else if (what === 'add' || what === 'take') {
+      let n = 0
+      for (let t = 0; t < label.length; t++) {
+        if (!mask[t] || (label[t] === id) === (what === 'add')) continue
+        put(t, what === 'add' ? id : 0)
+        n++
+      }
+      if (!n) return { why: 'none' }
+      this.#correct(id)
+      mask.fill(0)
+    } else if (what === 'grow' || what === 'shrink') {
+      const now = label.map((l) => (l === id ? 1 : 0))
+      const next = Uint8Array.from(now)
+      this.#ring(next, what === 'grow')
+      for (let t = 0; t < label.length; t++) if (next[t] !== now[t]) put(t, next[t] ? id : 0)
+      this.#correct(id)
+    } else if (what === 'kind') {
+      if (kind !== null && !KINDS.includes(kind)) throw new Error(`No such kind of region: ${kind}`)
+      regions.set(id, { ...regions.get(id), kind, own: true })
+      this.#told.delete(id)
+    } else if (what === 'name') regions.set(id, { ...regions.get(id), name: name?.trim() || null })
+    else if (what === 'delete') {
+      const gone = new Set(ids)
+      for (let t = 0; t < label.length; t++) if (gone.has(label[t])) put(t, 0)
+      to = null
+    } else throw new Error(`No such edit of a region: ${what}`)
+    this.#sweep()
+    this.#step(before)
+    return { id: to, ...this.list() }
+  }
+
+  /** A region changed by hand: it stays when the scan is cut again, and what it was grown as says nothing of it now. */
+  #correct(id) {
+    const r = this.regions.get(id)
+    if (r) this.regions.set(id, { ...r, own: true, was: undefined })
+  }
+  #touch(id) {
+    this.#told.delete(id)
+    this.#near = null
+  }
+  /** Regions with no triangle left are gone. */
+  #sweep() {
+    const there = new Set(this.label)
+    for (const id of [...this.regions.keys()]) if (!there.has(id)) (this.regions.delete(id), this.#told.delete(id))
+  }
+
+  /** The joined pieces of a region, the largest first. */
+  #pieces(id) {
+    const { over } = this.sheet
+    const seen = new Uint8Array(this.label.length)
+    const out = []
+    for (let from = 0; from < seen.length; from++) {
+      if (seen[from] || this.label[from] !== id) continue
+      const list = [from]
+      seen[from] = 1
+      for (const t of list) {
+        for (let e = 0; e < 3; e++) {
+          const q = over[3 * t + e]
+          if (q >= 0 && !seen[q] && this.label[q] === id) (seen[q] = 1), list.push(q)
+        }
+      }
+      out.push(list)
+    }
+    return out.sort((a, b) => b.length - a.length)
+  }
+
+  // ---- undo
+
+  #before() {
+    return { label: this.label.slice(), regions: new Map(this.regions), next: this.next, how: this.how }
+  }
+  #step(was) {
+    this.#undo.push(this.#diff(was))
+    if (this.#undo.length > MOST_UNDO) this.#undo.shift()
+    this.#redo = []
+  }
+  /** What it takes to go back to `was`: only the triangles whose region is another. */
+  #diff(was) {
+    const at = []
+    for (let t = 0; t < this.label.length; t++) if (this.label[t] !== was.label[t]) at.push(t)
+    return { at: Uint32Array.from(at), to: Int32Array.from(at, (t) => was.label[t]), regions: was.regions, next: was.next, how: was.how }
+  }
+  #go(from, to) {
+    const d = from.pop()
+    if (!d) return null
+    const back = { at: d.at, to: Int32Array.from(d.at, (t) => this.label[t]), regions: this.regions, next: this.next, how: this.how }
+    d.at.forEach((t, i) => (this.label[t] = d.to[i]))
+    Object.assign(this, { regions: d.regions, next: d.next, how: d.how })
+    to.push(back)
+    this.#told.clear()
+    this.#near = null
+    return this.list()
+  }
+  undo() {
+    return this.#go(this.#undo, this.#redo)
+  }
+  redo() {
+    return this.#go(this.#redo, this.#undo)
+  }
+
+  // ---- kept, and given to the tools
+
+  /** What tells this mesh from another whatever its pose: triangles, corners and mm² of surface. */
+  get key() {
+    let all = 0
+    for (const a of this.sheet.area) all += a
+    return `${this.mesh.count}:${this.mesh.corners.count}:${all.toPrecision(6)}`
+  }
+  /** To be kept with the part: { key, how, next, regions }, and the labels beside it. */
+  kept() {
+    return { key: this.key, how: this.how, next: this.next, regions: [...this.regions].map(([id, r]) => ({ id, own: r.own, kind: r.kind, ...(r.was === undefined ? {} : { was: r.was }), name: r.name })) }
+  }
+  /**
+   * What a run of its own reads of the regions corrected by hand (handfaces.js), in the axes of the scan's file, mm: the
+   * surface of each, its area, and places over it with their normals. pose: from the file to these triangles (rigid.js).
+   */
+  corrected(pose, most = 400) {
+    const own = [...this.regions].filter(([, r]) => r.own).map(([id]) => id)
+    if (!own.length) return []
+    const home = pose ? back(pose) : null
+    const near = (p) => p.map((v) => Number(v.toFixed(5)))
+    const by = new Map(this.list().regions.map((r) => [r.id, r]))
+    return own.flatMap((id) => {
+      const r = by.get(id)
+      if (!r) return []
+      const { P, N } = this.places([id], most)
+      const each = (A, of) => Array.from({ length: A.length / 3 }, (_, i) => near(of(home, [A[3 * i], A[3 * i + 1], A[3 * i + 2]])))
+      return [{
+        id, kind: r.kind, name: r.name, area: Number(r.area.toFixed(2)), rms: r.rms ?? null,
+        at: near(placed(home, r.at)),
+        ...Object.fromEntries(['normal', 'axis', 'dir'].filter((k) => r[k]).map((k) => [k, near(pointed(home, r[k]))])),
+        ...Object.fromEntries(['r', 'R', 'halfAngle', 'out', 'draftDeg'].filter((k) => r[k] !== undefined).map((k) => [k, r[k]])),
+        points: each(P, placed),
+        normals: each(N, pointed),
+      }]
+    })
+  }
+
+  /** Taken up as kept: false where they are of another mesh. No step to undo. */
+  take({ key, how, next, regions }, label) {
+    if (key !== this.key || label.length !== this.label.length) return false
+    this.label = Int32Array.from(label)
+    this.regions = new Map(regions.map(({ id, own, kind, was, name }) => [id, { own, kind, was, name }]))
+    Object.assign(this, { how: { ...this.how, ...how }, next })
+    this.#told.clear()
+    this.#near = null
+    this.#undo = []
+    this.#redo = []
+    return true
+  }
+
+  /** The triangles meant: of some regions (ids), or what is selected. */
+  #meant(ids) {
+    const some = ids && new Set(ids)
+    const out = []
+    for (let t = 0; t < this.label.length; t++) if (some ? some.has(this.label[t]) : this.mask[t]) out.push(t)
+    return out
+  }
+  /**
+   * Places with their normals and the share of the surface each stands for, for a fit on the page. A normal is its
+   * region's own surface's there, where the region has one: a triangle's own is off by degrees on a noisy scan. Answers
+   * { P, N, W, box: { min, max }, area }.
+   */
+  places(ids, most = MOST_PLACES) {
+    const { at, N, area } = this.sheet
+    const list = this.#meant(ids)
+    const m = Math.min(list.length, most)
+    const own = new Map(this.list().regions.filter((r) => SURFACES.has(r.kind)).map((r) => [r.id, r]))
+    const out = { P: new Float64Array(3 * m), N: new Float64Array(3 * m), W: new Float64Array(m), box: { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] }, area: 0 }
+    for (let i = 0; i < m; i++) {
+      const t = list[Math.floor((i * list.length) / m)]
+      for (let k = 0; k < 3; k++) {
+        out.P[3 * i + k] = at[3 * t + k]
+        out.N[3 * i + k] = N[3 * t + k]
+      }
+      const s = own.get(this.label[t])
+      if (s) {
+        const n = normalAt(s, at[3 * t], at[3 * t + 1], at[3 * t + 2])
+        const way = n[0] * N[3 * t] + n[1] * N[3 * t + 1] + n[2] * N[3 * t + 2] < 0 ? -1 : 1
+        for (let k = 0; k < 3; k++) out.N[3 * i + k] = way * n[k]
+      }
+      out.W[i] = area[t]
+    }
+    for (const t of list) {
+      out.area += area[t]
+      for (let o = 9 * t; o < 9 * t + 9; o++) {
+        const v = this.mesh.positions[o]
+        if (v < out.box.min[o % 3]) out.box.min[o % 3] = v
+        if (v > out.box.max[o % 3]) out.box.max[o % 3] = v
+      }
+    }
+    return out
+  }
+
+  /**
+   * The engine's own numbers of the scan's vertices there, an even share of them where there are more than most. cloud: the
+   * engine's vertices in its order, x, y, z each, as the triangles lie.
+   */
+  vertices(ids, cloud, most = MOST_PLACES) {
+    const { corners, positions: P } = this.mesh
+    if (!this.numbers || this.numbers.of !== cloud) {
+      // Both files are the same floats: found by their bits, with −0 as 0.
+      const by = new Map()
+      const key = (A, o) => `${A[o] + 0},${A[o + 1] + 0},${A[o + 2] + 0}`
+      for (let v = 0; v < cloud.length / 3; v++) by.set(key(cloud, 3 * v), v)
+      const to = new Int32Array(corners.count)
+      for (let c = 0; c < corners.count; c++) to[c] = by.get(key(P, 3 * corners.first[c])) ?? -1
+      this.numbers = { of: cloud, to }
+    }
+    const seen = new Set()
+    for (const t of this.#meant(ids)) for (let k = 0; k < 3; k++) seen.add(this.numbers.to[corners.of[3 * t + k]])
+    seen.delete(-1)
+    const list = [...seen]
+    if (list.length <= most) return list
+    return Array.from({ length: most }, (_, i) => list[Math.floor((i * list.length) / most)])
+  }
+
+  /** The colour of every triangle, four bytes each, in rows of ROW. regions: whether they are shown; hot: those picked, lighter than the rest. */
+  picture({ regions = true, hot = [] } = {}) {
+    const { label, mask } = this
+    const out = new Uint8Array(4 * ROW * Math.max(1, Math.ceil(label.length / ROW)))
+    const lit = new Set(hot)
+    const by = new Map([...this.regions.keys()].map((id) => {
+      const c = colourOf(id)
+      return [id, lit.size ? c.map((v) => (lit.has(id) ? Math.min(255, v + 40) : Math.round(0.35 * v + 0.65 * 200))) : c]
+    }))
+    for (let t = 0; t < label.length; t++) {
+      const c = mask[t] ? CHOSEN : ((regions && by.get(label[t])) || PLAIN)
+      const o = 4 * t
+      out[o] = c[0]
+      out[o + 1] = c[1]
+      out[o + 2] = c[2]
+      out[o + 3] = 255
+    }
+    return out
+  }
+}

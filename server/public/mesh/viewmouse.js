@@ -26,6 +26,11 @@ export const howOf = (e, away = false) => (away || isEraser(e) || e.altKey || ((
  */
 export function moveView({ controls, canvas, el, fit, left }) {
   const mouse = driveByMouse(controls, canvas, el, { fit })
+  leftMoves(controls, canvas, left)
+  return mouse
+}
+/** The left button of a view that navmouse.js moves already, given left as moveView is. */
+export function leftMoves(controls, canvas, left) {
   // After navmouse.js's own listener, which leaves the left button alone in every style.
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'touch' || e.button !== 0 || !controls.enabled) return
@@ -35,5 +40,4 @@ export function moveView({ controls, canvas, el, fit, left }) {
     else return
     controls.state = STATES[what]
   })
-  return mouse
 }

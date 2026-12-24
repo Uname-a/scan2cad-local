@@ -27,9 +27,9 @@ import { whole, wholeAnswer } from './spilled.js'
 import { cutOpenings, gearFaces, gearFields, gearsOnBest, gearTurn, holesOffTeeth, onTeeth, readGears, snappedTeeth } from './gears.js'
 import { draftWalls, pickDrafted } from './walldraft.js'
 import { boxesWords, buildBoxes, readBoxes } from './mouldedboxes.js'
-import { buildShell, MOULDED_FITS, MOULDED_GAIN, readShell, settleRibs, shellParameters, shellWords } from './moulded.js'
+import { buildShell, MOULDED_FITS, MOULDED_GAIN, readOtherwise, readShell, settleRibs, shellParameters, shellWords } from './moulded.js'
 import { noisySummary, scanAdvice, unseenSides } from './scanadvice.js'
-import { chamferEdges, closedCuts, cutThreads, cutsNote, drilledPatternItems, exactPatterns, holePatternFeatures, holePatterns, patternWords, readBevels, roundsOrBevels, sketchPatternItems, surfaceBody } from './details.js'
+import { chamferEdges, closedCuts, cutThreads, cutsNote, drilledPatternItems, exactPatterns, FINISH_FROM, holePatternFeatures, holePatterns, patternWords, readBevels, roundsOrBevels, sketchPatternItems, surfaceBody, worthFinishing } from './details.js'
 import { cadScripts, readTree } from './cadscript.js'
 import { LATE_MOST, fitLimitOf, fitOutline, isLate, limited } from './outlinefit.js'
 import { angleCheckApart, bandSharesApart, shareOutsideApart, finsApart, localScatterApart, markPointsApart, openScanApart, openSurenessApart, strayPiecesApart } from './scanwork.js'
@@ -45,6 +45,7 @@ import { appliedCalibration, calibrationStep } from './calibration.js'
 import { stretchCloud } from './scanfile.js'
 import { bandsFor, referenceOf, placeOnReference, inspectVerdict, scannerCheck } from './inspect.js'
 import { mostlyFreeform, readRegions, regionsNote } from './regions.js'
+import { correctedByHand, fellByHand } from './handfaces.js'
 import { frameOf, hintFacts, hintsInRun, ignoreRegions, toRun } from './hints.js'
 import { fillScanHoles } from './holes.js'
 import { dimensionPart } from './dimensions.js'
@@ -169,7 +170,7 @@ export function chooseTolerance({ jobTolerance, defaultTolerance, qa, sureness =
   const sheet = gauge
     ? `sheet metal, ${Number(gauge.toFixed(2))} mm gauge`
     : skins > 0
-      ? `the two skins scan_qa found ${Number(skins.toFixed(2))} mm apart are thin walls, not sheet metal (${qa?.tessellation?.cad ? 'a CAD export' : 'an uneven or thick gauge'})`
+      ? `the scan's two skins ${Number(skins.toFixed(2))} mm apart are thin walls, not sheet metal (${qa?.tessellation?.cad ? 'a CAD export' : 'an uneven or thick gauge'})`
       : ''
   if (three > IDEAL_T) {
     return { T: three, widened: true, why: `wider than the ideal ±${IDEAL_T} mm: ${own} ${Number(noise.toFixed(4))} mm (3 σ = ${three} mm), more than ±${IDEAL_T} mm can hold${sheet ? `; ${sheet}` : ''}`, ...(fromFrames ? { fromFrames: true } : {}) }
@@ -345,7 +346,7 @@ export async function runPipeline(job, ctx) {
   // The run's result and its clock, as runJob makes them: for a run that ends with no result (below).
   const run = {}
   try {
-    // Once more, from its checkpoint, where the engine's page froze under it (afresh.js).
+    // Again, from its checkpoint, where the engine's page froze under it (afresh.js).
     const checkpoint = { read: readCheckpoint, write: writeCheckpoint, added: addedUsage }
     return await throughFreeze(job, ctx, (c) => (run.clock?.stop(), runJob(job, c, run)), checkpoint)
   } catch (err) {
@@ -448,7 +449,7 @@ async function runJob(job, ctx, run = {}) {
     if (job.handed) {
       delete result.resumed
       log('The part modelled by hand in Studio: to be checked, measured and exported')
-    } else log(`Picked up where the last run stopped: the checkpoint saved ${resume.turns ? `after ${resume.turns} turns of modelling` : 'before modelling'}`)
+    } else log(`Picked up where the last run stopped: the checkpoint saved ${resume.turns ? `after ${resume.turns} turns of modelling` : resume.modelled ? 'once the part was built' : 'before modelling'}`)
     // Hints, caliper readings or the scan's preparation changed while it was paused: the run goes on with those it began
     // with, and says so rather than dropping them without a word (jobs.js, AUDIT-2026-11-30 J10).
     const unused = changedWords(job.changedSince)
@@ -1015,10 +1016,11 @@ async function runJob(job, ctx, run = {}) {
   }
   if (!result.marked && fs.existsSync(path.join(job.dir, 'scan-points.ply'))) noteScanPoints(job.dir, { frame: result.frame, scan: result.scanPrint })
   // The scan's faces (regions.js): flat and round, for the 3D view's Regions tool and the model's brief.
-  const regions = await readRegions({ tryCall, log })
+  // Those a person corrected in Studio stand in place of what is read there (handfaces.js).
+  const regions = correctedByHand(job.dir, await readRegions({ tryCall, log }), result.frame, log)
   if (regions) {
     writeJson(job.dir, 'regions.json', regions)
-    result.regions = { faces: regions.faces.length, rounds: regions.rounds.length, freeform: regions.freeform.length }
+    result.regions = { faces: regions.faces.length, rounds: regions.rounds.length, freeform: regions.freeform.length, ...(regions.byHand ? { byHand: regions.byHand } : {}) }
     // Whether the scan lies askew as a whole, told from walls that lean by a draft (askew.js; STUDIO.md W44).
     result.align.askew = askewOf(regions)
   }
@@ -1168,7 +1170,7 @@ async function modelAndFinish({ engine, settings, s, job, result, call, tryCall,
   }
   // The person's own AI agent (external.js), through the app's MCP server: no model of the app's own is called.
   const external = s.llm?.provider === 'external' && s.pipeline?.useLlm !== false
-  // Its model had finished when the run was cut short: asked nothing again (saved so, below).
+  // Its model, or the built-in route, had finished when the run was cut short: nothing of it is made again (saved so, below).
   const modelled = resume?.modelled === true
   const chosen = external || modelled ? null : await configureLlm(settings, { log, warn: (w) => (result.warnings.push(w), log(w)) })
   const llm = chosen?.llm ?? null
@@ -1189,8 +1191,8 @@ async function modelAndFinish({ engine, settings, s, job, result, call, tryCall,
     result.hand = { did: handSteps(job.handed.did) }
     await waitForBodies(call, { log, signal, solidMs: 10000 }).catch((err) => (err.code === 'no_solid' ? null : Promise.reject(err)))
   } else if (modelled) {
-    route = 'agent'
-    log('The model had finished the part: it is checked, measured and exported from there')
+    route = resume.route ?? 'agent'
+    log(`${route === 'agent' ? 'The model had finished the part' : 'The part was built already'}: it is checked, measured and exported from there`)
     await waitForBodies(call, { log, signal, solidMs: 10000, busyMs: REOPEN_LIMIT_MS }).catch((err) => (err.code === 'no_solid' ? null : Promise.reject(err)))
   } else if (external) {
     route = 'agent'
@@ -1341,6 +1343,11 @@ ${resumeNote(resume)}` : opening}`
           : 'The built-in route found no plane the part is the mirror of itself across to make it whole by: it is modelled as scanned, break and all. An AI model rebuilds it otherwise: set one up, then run again.',
       )
     check = (await tryCall('reverse_body_check', {}))?.json
+    // The route's part saved as a model's is: minutes of work, and made again it need not come out the same.
+    if (hasBody()) {
+      const saved = await tryCall('project_save', { path: path.join(job.dir, 'checkpoint.bananascan') }, { quiet: true })
+      if (saved) writeCheckpoint(job.dir, { result, qa, inspect, align, bounds, tol, turns: result.agent?.usage?.turns ?? 0, usage: result.agent?.usage ?? null, modelled: true, route })
+    }
   }
   // A small closed body the model left beside its part — a piece a cut split off — set aside before the snaps, the
   // angles, the review and the exports read it as part of the part (setAsideLeftovers). Not a replacement piece's two
@@ -1959,6 +1966,13 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
       ...(ownRegions(review.json).length ? { regions: ownRegions(review.json) } : {}),
     }
     const short = regionsShort(result.review.regions)
+    const fell = fellByHand(result, T)
+    if (fell) {
+      result.warnings.push(fell)
+      log(fell)
+    }
+    // Said of the run alone, not of what is changed on the part after it.
+    delete result.regions?.byHand?.was
     if (short.length) log(`Regions short of their share at their own T: ${short.map((r) => `${r.name} ${r.got ?? '—'} % of ${r.target} at ±${r.tolerance} mm`).join('; ')}`)
   } else if (!inspectOnly) {
     // No review: the score of the part before a change must not stand for the changed one (AUDIT-2026-11-30 V3).
@@ -3613,15 +3627,23 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   if (scan.read && dir && !gearsRead?.gears.length && !signal?.aborted) {
     let faces = null
     let roundFaces = []
+    let own = null
     try {
       const read = JSON.parse(fs.readFileSync(path.join(dir, 'regions.json'), 'utf8'))
       faces = read.faces
       roundFaces = read.rounds ?? []
+      own = read.own ?? null
     } catch {
       // No faces read: nothing to tell a moulded part by.
     }
     const walls = faces ? await scan.roundWalls(ends) : []
-    let shell = faces ? readShell(faces, ends, [...roundFaces.filter((c) => !walls.some((w) => w.side === c.side && Math.abs(w.radius - c.radius) < 1)), ...walls]) : null
+    const shellOf = (planes, rounds) => readShell(planes, ends, [...rounds.filter((c) => !walls.some((w) => w.side === c.side && Math.abs(w.radius - c.radius) < 1)), ...walls])
+    let shell = faces ? shellOf(faces, roundFaces) : null
+    // Regions corrected by hand (handfaces.js): where another part is read off them, what would have been is told.
+    if (own) {
+      const otherwise = readOtherwise(shell, shellOf(own.faces, own.rounds))
+      if (otherwise) log(otherwise)
+    }
     if (shell?.ribs.length || shell?.bosses?.length) shell = await settleRibs(shell, scan.sketchSamples)
     const made = shell ? await buildShell({ shell, ends, faces, tryCall, fitProfile, log, name: 'Body shell' }) : null
     if (made) {
@@ -4079,8 +4101,12 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   const untried = keptSketches.reduce((n, s) => n + (snapsBy.get(s)?.untried ?? 0), 0)
   result.snapped = { snaps: snapped, refused: unsnapped, ...(untried ? { untried } : {}) }
   if (snapped.length) log(`Snapped on the part as kept: ${snapSummary(snapped)}`)
+  // Short sides squared, walls drafted and chamfers only on a part that lies on the scan well enough for them to be read
+  // off it (details.js FINISH_FROM); under it its rounds alone, put on once.
+  let finish = worthFinishing(pick.withinT)
   // Its short sides, squared where the part still fits and its mesh still closes (snap.js squareShort).
-  if (keptSketches.length && dir && !beyond && !gearsMade && !freeform && !moulded && !signal?.aborted) {
+  const squareSides = async () => {
+    if (!keptSketches.length || !dir || beyond || gearsMade || freeform || moulded || signal?.aborted) return
     const closed = async () => {
       const probe = path.join(dir, 'short-probe.stl')
       try {
@@ -4099,6 +4125,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       log(`Short sides: ${snapSummary(squared.snaps)}`)
     }
   }
+  if (finish) await squareSides()
   if (unsnapped.length) result.warnings?.push(`${unsnapped.length} face${unsnapped.length === 1 ? ' was' : 's were'} left as fitted, within ±${SNAP_DEG}° of square, parallel or a standard angle: snapping ${unsnapped.length === 1 ? 'it' : 'them'} would have moved the part more than ±${T} mm off the scan.`)
 
   // Holes the middle sections did not cross, read off the scan (scanholes.js) and drilled to the depth it shows them.
@@ -4129,8 +4156,16 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     log(`Holes in a pattern: ${patterns.map(patternWords).join('; ')}`)
   }
 
+  // A part under the floor as kept, read again with its holes and patterns: they can bring it over.
+  if (!finish && !signal?.aborted) {
+    const { withinT } = await scoreOf(bodyName)
+    finish = worthFinishing(withinT)
+    if (finish) await squareSides()
+    else log(`Short sides, leaning walls and chamfers not tried: only ${withinT}% of the scan lies within ±${T} mm of the part, too little to read them off it (under ${FINISH_FROM}%)`)
+  }
+
   // Walls drafted where the scan shows them leaned — a moulded or cast part's — before their edges are rounded (walldraft.js); not a turned part, nor a gear (a draft on a body with its teeth held the kernel for 300 s), nor a moulded shell, drafted as it was made.
-  if (!beyond && !signal?.aborted && !pick.axes.includes('turned') && !gearsMade && !freeform && !moulded) {
+  if (finish && !beyond && !signal?.aborted && !pick.axes.includes('turned') && !gearsMade && !freeform && !moulded) {
     const was = (await scoreOf(bodyName)).withinT
     const score = async () => compareScore((await tryCall('reverse_body_compare', { tolerance: T, bodies: [bodyName], detail: 'score' }, { quiet: true }))?.json)?.withinT ?? -1
     const d = await draftWalls({ tryCall, body: bodyName, ends, T, withinT: was, score, log })
@@ -4140,25 +4175,29 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   // Rounds on the edges the profile left sharp, where the scan shows one round along the edge, or one that runs (rounds.js).
   // Those a kept profile brought with its corners left sharp (above) are the part's already.
   const brought = pick.axes.flatMap((a) => tried.find((t) => t.axis === a)?.rounds ?? [])
-  const withChamfers = !beyond && !signal?.aborted
+  const detailed = !beyond && !signal?.aborted
+  const withChamfers = detailed && finish
   const roundsAndChamfers = async (bevelled) => {
     let added = []
     let read = []
-    const roundsRun = await guarded('The rounds', (await scoreOf(bodyName)).withinT, async () => {
+    const built = { rounds: [], chamfers: [] }
+    const before = (await scoreOf(bodyName)).withinT
+    const roundsRun = await guarded('The rounds', before, async () => {
       const off = notAt()
       const found = await readRounds({ tryCall, body: bodyName, exclude: madeApart(), skip: (p) => off(p) || bevelled(p) })
       read = [...found.running, ...found.one].map((e) => e.mid)
-      added = await buildRounds({ tryCall, body: bodyName, ...found, taken: new Set(brought.map((r) => r.feature)), log })
+      added = await buildRounds({ tryCall, body: bodyName, ...found, taken: new Set(brought.map((r) => r.feature)), built: built.rounds, log })
     })
     const rounds = roundsRun.kept ? added : []
-    if (!withChamfers) return { read, rounds, chamfers: [], withinT: roundsRun.withinT }
+    if (!roundsRun.kept) built.rounds = []
+    if (!withChamfers) return { read, rounds, chamfers: [], withinT: roundsRun.kept ? (roundsRun.withinT ?? before) : before, built: built.rounds }
     // Chamfers on the edges left sharp, read off the scan (details.js): taken back where the part fits the scan worse.
     const was = (await scoreOf(bodyName)).withinT
     let chamfers = []
     const c = await guarded('The chamfers', was, async () => {
-      chamfers = await chamferEdges({ tryCall, body: bodyName, skip: notAt(), exclude: madeApart(), log })
+      chamfers = await chamferEdges({ tryCall, body: bodyName, skip: notAt(), exclude: madeApart(), built: built.chamfers, log })
     })
-    return { read, rounds, chamfers: c.kept ? chamfers : [], withinT: c.kept ? (c.withinT ?? was) : was }
+    return { read, rounds, chamfers: c.kept ? chamfers : [], withinT: c.kept ? (c.withinT ?? was) : was, built: [...built.rounds, ...(c.kept ? built.chamfers : [])] }
   }
   // A moulded shell's were read on its outside before it was hollowed (moulded.js); its inside's dozens of edges at ribs and a freeform roof took the engine past its time.
   const bevels = withChamfers && !moulded ? await readBevels({ tryCall, body: bodyName, skip: notAt(), exclude: madeApart() }) : []
@@ -4167,7 +4206,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   result.profile.fillets = fillets.map(({ radius, variable, edges }) => ({ ...(variable ? { variable } : { radius }), edges }))
 
   // Threads on the round faces, read off the scan (details.js), taken back where the part fits the scan worse.
-  if (withChamfers) {
+  if (detailed) {
     if (edged.chamfers.length) result.profile.chamfers = edged.chamfers.map(({ distance, edges }) => ({ distance, edges }))
     let threads = []
     const th = await guarded('The threads', edged.withinT, async () => {

@@ -4,11 +4,12 @@
 // a door to the cleanup to change it, after which the part is built again; and
 // where the cleanup is unsure of a place, the banner of the part that waits.
 
-import { $, FINISHED, api, esc, shownJob } from './core.js'
+import { $, FINISHED, api, esc, shownJob, state } from './core.js'
 import { num } from '../format.js'
 import { mark, t, tn } from '../i18n.js'
 import { fail } from '../ui.js'
 import { unsureText } from '../clean/unsure.js'
+import { paidWords } from '../whichmodel.js'
 
 /** What each step took, as the line lists it. */
 const TOOK = { base: mark('the table'), isolate: mark('what stood apart from the part'), delete: mark('a clamp'), overlap: mark('doubled layers'), markers: mark('marker dots'), strays: mark('stray points') }
@@ -29,7 +30,7 @@ export function showWhole(job, result) {
   $('#d-unsure').hidden = !waits
   if (waits) {
     const list = (w?.unsure ?? []).map((u) => `<li>${esc(unsureText(u, t))}</li>`).join('')
-    $('#d-unsure-say').innerHTML = `<b>${esc(t('Your turn.'))}</b> ${esc(t('The scan was cleaned first, and the app is not sure of what is listed here. Open the cleanup to settle each with a click, and the part is then built. Or go on as it is.'))}${list ? `<ul>${list}</ul>` : ''}`
+    $('#d-unsure-say').innerHTML = `<b>${esc(t('Your turn.'))}</b> ${esc(t('The scan was cleaned first, and the app is not sure of what is listed here. Open the cleanup to settle each with a click, and the part is then built. Or go on as it is.'))} ${esc(paidWords(job, state))}${list ? `<ul>${list}</ul>` : ''}`
   }
   $('#d-whole').hidden = !w || !(FINISHED.includes(job.status) || waits)
   if (!$('#d-whole').hidden) $('#d-whole-say').textContent = lineOf(w)

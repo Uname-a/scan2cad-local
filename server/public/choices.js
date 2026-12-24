@@ -12,7 +12,7 @@ import { t, tn } from './i18n.js'
 import { len, tu, unitWord, volumeNum } from './lengths.js'
 import { ask, notify, fail } from './ui.js'
 import { nextCalibration, resetCalibration } from './calibration.js'
-import { againFirst, paidWords } from './whichmodel.js'
+import { againFirst, paidModels, paidWords } from './whichmodel.js'
 
 const $ = (s) => document.querySelector(s)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -238,6 +238,11 @@ function againCost() {
       // Another picked while it was asked: that one's cost is on its way.
       if ($('#again-provider').value !== prov) return
       out.textContent = c.part.basis === 'local' ? t('On this computer: nothing to pay.') : c.month.reached ? t('This month’s AI model spend has reached its monthly limit: it would not start.') : costWords(c)
+      // The model picked is named above it; the second opinion and the fallback of Settings go with it.
+      const model = $('#again-model').value.trim() || app.state().providers[prov]?.defaultModel || ''
+      const own = `${app.state().providers[prov]?.label} · ${model}`
+      const others = paidModels({ status: 'draft', llm: { provider: prov, model } }, app.state()).filter((x) => x !== own).join(', ')
+      if (others) out.textContent += ` ${t('For a second opinion or as a fallback this may use {others}, which costs money.', { others })}`
     } catch {
       out.textContent = ''
     }

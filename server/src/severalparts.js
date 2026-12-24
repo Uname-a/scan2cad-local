@@ -33,7 +33,7 @@ import { Grid, eigen3, gridFor, localFits } from './cloud/grid.js'
 import { shuffled } from './cloud/store.js'
 import { readPointCloud } from './pointcloud.js'
 import { scanTriangles } from './scanfile.js'
-import { weld } from '../public/clean/meshpick.js'
+import { weld } from '../public/mesh/meshpick.js'
 
 /** The points a scan's pieces are told by: an even sample of its surface. */
 const SAMPLE = 200_000

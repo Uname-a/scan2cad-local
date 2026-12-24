@@ -240,7 +240,7 @@ test('a closed mesh of a part seen all round: the surface its normals close, men
   assert.ok(stuck.calls.some((c) => c[0] === 'mesh_wrap'))
 })
 
-test('the engine frozen under a mesh: made again once on a fresh one, the raw mesh kept; a second time said plainly', async () => {
+test('the engine frozen under a mesh: made again on a fresh one up to three times, the raw mesh kept; a fourth said plainly', async () => {
   const dir = path.join(tmp, 'frozen')
   fs.mkdirSync(path.join(dir, 'input'), { recursive: true })
   fs.mkdirSync(path.join(dir, 'out'), { recursive: true })
@@ -250,7 +250,7 @@ test('the engine frozen under a mesh: made again once on a fresh one, the raw me
   s = addStep(s, { op: 'repair', params: {}, list: 'mesh' }).state
   writeState(dir, s)
   // In a call whose refusal costs nothing, in a step of the list, and in the last call of all.
-  for (const [tool, times, formats] of [['mesh_doctor', 1, []], ['mesh_repair', 1, []], ['mesh_export', 1, ['3mf']], ['mesh_repair', 2, []]]) {
+  for (const [tool, times, formats] of [['mesh_doctor', 1, []], ['mesh_repair', 1, []], ['mesh_export', 1, ['3mf']], ['mesh_repair', 3, []], ['mesh_repair', 4, []]]) {
     const engine = fakeEngine()
     const { call } = engine
     let left = times
@@ -261,8 +261,9 @@ test('the engine frozen under a mesh: made again once on a fresh one, the raw me
     const lines = []
     const made = await buildMesh({ dir, name: 'block', mesh: { ...s.mesh, formats: ['stl', ...formats] }, engine, settings: { spacing: 0.6 }, log: (l) => lines.push(l) }).catch((e) => e)
     assert.ok(lines.includes(`The engine stopped answering during ${tool}. It was closed and is started afresh. The mesh is made again.`), lines.join('\n'))
-    if (times > 1) {
-      assert.equal(made.message, 'The engine stopped answering a second time while the mesh was made, during mesh_repair: it is not made. The cleaned points are kept.')
+    assert.equal(lines.filter((l) => /is started afresh\. The mesh is made again/.test(l)).length, Math.min(times, 3))
+    if (times > 3) {
+      assert.equal(made.message, 'The engine stopped answering a fourth time while the mesh was made, during mesh_repair: it is not made. The cleaned points are kept.')
       continue
     }
     assert.equal(made.raw.made, false, 'the points are not meshed twice')

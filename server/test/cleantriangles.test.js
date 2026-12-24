@@ -11,8 +11,8 @@ import { MESH_OPS, checkMeshStep, rimNumbers } from '../src/cloud/meshops.js'
 import { checkSelection } from '../src/cloud/select.js'
 import { evenFlat, evenFlatStl } from '../src/cloud/capflat.js'
 import { newRims, stlPositions, takeTriangles, takeTrianglesApart } from '../src/cloud/triangles.js'
-import { boxOf } from '../public/clean/meshfind.js'
-import { distance2, nearestTriangle, pickAgain, pickMesh, pickTriangles } from '../public/clean/meshpick.js'
+import { boxOf } from '../public/mesh/meshfind.js'
+import { distance2, nearestTriangle, pickAgain, pickMesh, pickTriangles } from '../public/mesh/meshpick.js'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scan2cad-triangles-'))
 

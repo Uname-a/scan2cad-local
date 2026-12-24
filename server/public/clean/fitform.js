@@ -118,7 +118,7 @@ export function fitRead(op, p) {
 
 /**
  * What stands with the fields: why there is nothing to choose, the file to send, what a copy is. send(file) → its name
- * once it is with the cleanup; again(): the form drawn again with it.
+ * once it is with the cleanup, or null where another is shown by then; again(): the form drawn again with it.
  */
 export function fitBeside(op, { send, again, fail }) {
   const box = $('#cl-mop-beside')
@@ -141,6 +141,8 @@ export function fitBeside(op, { send, again, fail }) {
       b.disabled = true
       try {
         const name = await send(pick.files[0])
+        // Another cleanup is shown by now: the file is with the one it was sent to.
+        if (name === null) return
         bodies = [name, ...bodies.filter((f) => f !== name)]
         again()
       } catch (err) {

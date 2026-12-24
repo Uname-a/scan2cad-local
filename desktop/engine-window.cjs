@@ -35,6 +35,20 @@ class EngineWindow {
     this.icon = icon
     this.win = null
     this.origin = null
+    /** Set once the page has frozen (the service's engine.js): its window from then on has the script compiler's top tier off. */
+    this.plain = false
+    /** Whether the window there is was made so. */
+    this.madePlain = false
+  }
+
+  /** Without the compiler's top tier: after a freeze, or SCANLOCAL_ENGINE_TURBOFAN=off (the service's browser.js turbofanOff). */
+  get withoutTurbofan() {
+    return this.plain || String(process.env.SCANLOCAL_ENGINE_TURBOFAN ?? '').toLowerCase() === 'off'
+  }
+
+  /** Whether the window there is can show the page as it is wanted now: on screen or off, with or without that tier. */
+  #fits() {
+    return Boolean(this.win && !this.win.isDestroyed() && this.visible === this.#wantVisible() && this.madePlain === this.withoutTurbofan)
   }
 
   #wantVisible() {
@@ -44,13 +58,14 @@ class EngineWindow {
   #ensure() {
     const visible = this.#wantVisible()
     if (this.win && !this.win.isDestroyed()) {
-      if (this.visible === visible) return this.win
-      // Offscreen and on-screen are different kinds of window: make the other kind.
+      if (this.#fits()) return this.win
+      // Offscreen and on-screen are different kinds of window, and a page's compiler is set as its window is made: make the other kind.
       this.quitting = true
       this.win.destroy()
       this.quitting = false
     }
     this.visible = visible
+    this.madePlain = this.withoutTurbofan
     this.win = new BrowserWindow({
       width: 1400,
       height: 900,
@@ -69,6 +84,8 @@ class EngineWindow {
         nodeIntegration: false,
         sandbox: true,
         spellcheck: false,
+        // For this page's process alone: the app's own windows keep their speed.
+        ...(this.madePlain ? { additionalArguments: ['--js-flags=--no-turbofan'] } : {}),
       },
     })
     const wc = this.win.webContents
@@ -98,11 +115,11 @@ class EngineWindow {
     this.origin = new URL(url).origin
     this.lastUrl = url
     // A window blanked for an engine switch loads the page anew: no reload after.
-    const fresh = this.blanked || !(this.win && !this.win.isDestroyed() && this.visible === this.#wantVisible())
+    const fresh = this.blanked || !this.#fits()
     this.blanked = false
     const win = this.#ensure()
     if (this.visible) win.showInactive()
-    this.log(`Loading the engine page${this.visible ? ' (window shown)' : ' (offscreen)'}`)
+    this.log(`Loading the engine page${this.visible ? ' (window shown)' : ' (offscreen)'}${this.madePlain ? ', TurboFan off' : ''}`)
     await win.loadURL(url)
     // On a page already open, a hash-only change (the pairing link) does not reload: make it.
     if (!fresh) win.webContents.reload()

@@ -23,7 +23,7 @@ const { CardWindow } = require('./card-window.cjs')
 const { commandFor, madePart, readOnFinish, runFor, writeOnFinish } = require('./finishcmd.cjs')
 const { linkAction, fromService, isJobId, studioUrl, showScript, isPrintFile, isStepFile, isOutFile } = require('./origin.cjs')
 const { activeJobs, closeAction, closeChoice, quitWhenIdle, PowerHold, CrashGuard, crashed, devToolsAllowed, launchToken, noticeOf, taskbarProgress, sameProgress } = require('./runstate.cjs')
-const { trayQueueAction, queueStartedAtTime, windowCloseAction, queueSummary, sameSummary, trayWanted, loginItemSupported, loginItem, loginItemOn, TRAY_START_ARG, shouldTellTray } = require('./tray.cjs')
+const { trayQueueAction, queueReady, queueStartedAtTime, windowCloseAction, queueSummary, sameSummary, trayWanted, loginItemSupported, loginItem, loginItemOn, TRAY_START_ARG, shouldTellTray } = require('./tray.cjs')
 const { placeWindow, besideOthers, keepPlace } = require('./windowplace.cjs')
 const { appFolders } = require('./folders.cjs')
 const { textMenu } = require('./textmenu.cjs')
@@ -722,8 +722,33 @@ const NOTICE = {
  * for something else (AUDIT-2026-11-30 J6).
  */
 function notifyJobs(jobs) {
+  // Parts that wait for an OK to a paid AI model: told together, as an inbox may take many at once, and at the start for
+  // those kept from before. Nothing builds them until the person looks, so said with no window too.
+  const asked = new Set(jobs.queueState().asks)
+  let soon = null
+  const tellAsks = () => {
+    clearTimeout(soon)
+    soon = setTimeout(() => {
+      const ids = [...asked].filter((id) => jobs.get(id)?.asks)
+      asked.clear()
+      if (!ids.length || (mainWin ? mainWin.isFocused() : hiddenMode)) return
+      mainWin?.flashFrame(true)
+      if (!Notification.isSupported()) return
+      const j = jobs.get(ids[0])
+      const say = ids.length === 1 ? t('{name} waits for your OK: it would use {model}, which costs money.', { name: j.name, model: j.asks.models.join(', ') }) : tn(ids.length, '{n} part waits for your OK: it would use an AI model that costs money.', '{n} parts wait for your OK: they would use an AI model that costs money.')
+      const n = new Notification({ title: t('A paid AI model: your OK is needed'), body: say, icon })
+      n.on('click', () => showMainWindow(`#job=${j.id}`))
+      n.show()
+      log(`Notified: ${say}`)
+    }, 2000)
+  }
+  if (asked.size) tellAsks()
   jobs.on((msg) => {
     const kind = noticeOf(msg)
+    if (kind === 'asks') {
+      asked.add(msg.id)
+      return tellAsks()
+    }
     const say = kind && NOTICE[kind]
     if (!say) return
     const j = msg.job
@@ -1332,7 +1357,7 @@ app.whenReady().then(async () => {
       if (msg.type !== 'queue') return
       // The queue set for a time started by itself: said, as the person set it and went away.
       if (queueStartedAtTime(queueWas, msg.queue) && Notification.isSupported()) {
-        const n = msg.queue.order.length + (msg.queue.running ? 1 : 0)
+        const n = queueReady(msg.queue) + (msg.queue.running ? 1 : 0)
         const note = new Notification({ title: t('The queue has started'), body: tn(n, 'It started at the time you set: {n} scan to build.', 'It started at the time you set: {n} scans to build.'), icon })
         note.on('click', () => showMainWindow())
         note.show()

@@ -11,7 +11,7 @@ import { HOLE_KINDS, holesToFill } from './holeclass.js'
 import { fitOps } from './meshfit.js'
 import { checkSelection } from './select.js'
 import { holeOf, matchHoles } from '../../public/clean/holes.js'
-import { MOST_PLACES } from '../../public/clean/stroke.js'
+import { MOST_PLACES } from '../../public/mesh/stroke.js'
 
 const NO = Symbol('none')
 

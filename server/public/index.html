@@ -34,6 +34,7 @@
         <button type="button" id="h-tour" title="Three notes on where things are, for the part shown">Show me round</button>
         <hr>
         <a id="h-diag" href="/api/diagnostics" title="A zip for support: the app’s versions, settings and logs, keys and tokens taken out. Nothing is sent: you choose whom to give it.">Save diagnostics</a>
+        <button type="button" id="h-refusals" class="eng" title="What the engine would not do in Studio, counted, over all your parts. Kept on this computer only.">Refusals…</button>
         <button type="button" id="h-storage">Storage and clean-up…</button>
       </div>
     </div>
@@ -49,6 +50,8 @@
   <aside class="side" aria-label="Parts">
     <!-- A new scan: its files and all that is asked of it, in one window (#new-dlg, app/newscan.js); dropped anywhere, it opens too. -->
     <button type="button" id="new-scan" class="new-scan" data-new-scan title="Pick a scan, or drop it anywhere in this window"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>New scan</span></button>
+    <!-- Where a dropped scan starts at once, the paid AI model it would use (app/newscan.js sayPaid). -->
+    <p class="dim small" id="drop-paid" hidden></p>
     <!-- A narrow window (under 860 px): the side is one row, New scan and Parts; Parts opens the rest over the page. -->
     <button type="button" id="side-toggle" class="side-toggle" aria-expanded="false" aria-controls="side-body"><span>Parts</span> <span id="side-count" class="dim"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <div class="side-body" id="side-body">
@@ -58,6 +61,7 @@
       <div class="scan-go" id="scanners-go"></div>
       <!-- The scanner's camera read live (CAPTURE.md Y108, app/scannerlive.js): nothing sent to the scanner; the laser on only while shown. -->
       <div class="scan-live" id="scanners-live" hidden></div>
+      <p class="dim small" id="scanners-paid" hidden></p>
       <p class="scan-wait" id="scanners-fusing" role="status" hidden></p>
       <ul class="scan-list" id="scanners-list"></ul>
       <!-- Several scans ticked as the pieces of one part (CAPTURE.md Y14). -->
@@ -88,6 +92,12 @@
           </div>
         </div>
       </div>
+    </div>
+    <!-- Several parts wait for the person's OK to a paid AI model (app/askpaid.js): one press for them all. -->
+    <div id="q-asks" class="q-asks" hidden>
+      <span id="q-asks-say" role="status"></span>
+      <button type="button" id="q-asks-all" class="small primary"></button>
+      <button type="button" id="q-asks-free" class="small">Use the built-in route</button>
     </div>
     <!-- The list's heading, search and selection: they stay at the top while the side scrolls under them. -->
     <div class="list-top">
@@ -167,7 +177,7 @@
       <h2>Scan in, STEP out</h2>
       <p data-i18n-html>Drop a scan exported from Revo Scan. Each one is checked and repaired, aligned, then rebuilt as a solid: planes, extrusions, cylinders, fillets. The model fills gaps the scanner missed, using the part’s own symmetry and patterns, and labels them <i>inferred</i>. You get a STEP, a printable STL, deviation maps and an honest report.</p>
       <p class="row"><button type="button" class="primary" data-new-scan>New scan</button> <button type="button" id="try-sample">Try it with a sample part</button></p>
-      <p class="dim small">The sample: a machined plate made up for the purpose, built as any scan is: a few minutes, and a few cents with a cloud AI model.</p>
+      <p class="dim small">The sample: a machined plate made up for the purpose, built as any scan is: a few minutes, and a few cents with a cloud AI model. <span id="sample-paid"></span></p>
       </div>
     </div>
 
@@ -219,6 +229,11 @@
       <!-- The part's results on one line; every figure stands under Checks (detail.js renderFigures). -->
       <div class="statline eng"><span id="d-sub"></span><span id="d-stats" class="stat-items"></span></div>
       <div class="progress" id="d-progress"><div id="d-bar"></div></div>
+      <!-- A run nobody pressed for that would use a paid AI model waits for the person's OK (app/askpaid.js, STUDIO.md W77). -->
+      <div id="d-ask" class="banner turn" hidden>
+        <span id="d-ask-say"></span>
+        <span id="d-ask-acts" class="ask-acts"></span>
+      </div>
       <div id="d-wait" class="banner turn" hidden>
         <span><b>Your turn.</b> Check the part is the right way up in the 3D view. If it is not, turn it with Up and Long side, then build. <span id="d-wait-model"></span></span>
         <button type="button" id="d-wait-go" class="primary">Build with these axes</button>
@@ -688,6 +703,7 @@
               <div id="cl-stage-files" class="clean-stage" role="tabpanel" aria-labelledby="cl-tab-files" hidden>
                 <p class="clean-lead" id="cl-files-lead">Save the mesh, or send it to Scan to CAD to have its STEP made.</p>
                 <p class="small" id="cl-files-fit" hidden></p>
+                <p id="cl-model-paid" class="dim small" hidden></p>
                 <p id="cl-files-none" class="dim small">There is no mesh yet: make it in the Mesh stage.</p>
                 <!-- The cleanup ends in a mesh (CLEANUP.md K79): to download, to change with the mesh steps, or to send
                      to Scan to CAD for its STEP. -->
@@ -964,6 +980,7 @@
             <button type="button" id="m-cal-go">Scale the scan to it</button>
           </span>
           <button type="button" id="m-cal-run" class="primary" hidden>Build again at this size</button>
+          <span class="dim small note" id="m-cal-paid"></span>
         </div>
         <!-- The part's outline over the scan, cut at a plane (sections.js). -->
         <div class="vpanel sections eng" data-tool-panel="section" id="d-sections" hidden>
@@ -1225,6 +1242,7 @@
   </div>
   <footer>
     <p class="time-line small dim" id="new-time" role="status" hidden></p>
+    <p class="small dim" id="new-paid" hidden></p>
     <p class="cost-line small" id="cost-line" role="status" hidden></p>
     <label class="row check small"><input type="checkbox" id="new-straight"> <span>Skip this window when a scan is dropped, and use these answers</span></label>
     <button type="button" id="new-close">Cancel</button>

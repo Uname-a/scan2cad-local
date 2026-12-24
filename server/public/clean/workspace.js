@@ -15,6 +15,7 @@ import * as THREE from 'three'
 import { OrbitControls } from '../vendor/three/OrbitControls.js'
 import { TransformControls } from '../vendor/three/TransformControls.js'
 import { $, api as ask, esc, state } from '../app/core.js'
+import { paidWords } from '../whichmodel.js'
 import { mark, t, tn } from '../i18n.js'
 import { areaNum, inches, len, lenAsIs, lenText, tnu, tu, volumeNum } from '../lengths.js'
 import { fail, notify } from '../ui.js'
@@ -23,16 +24,16 @@ import { spanOf } from './attrs.js'
 import { initFindings, letFindingsGo, showFindings, showSecondLook } from './findings.js'
 import { boxWanted } from './detail.js'
 import { greyNow, onGrey } from './grey.js'
-import { planeThrough } from './plane3.js'
-import { fitPlane, planeOfThree } from './planefit.js'
+import { planeThrough } from '../mesh/plane3.js'
+import { fitPlane, planeOfThree } from '../mesh/planefit.js'
 import { paneMenu } from './menu.js'
 import { isEraser } from '../fingers.js'
-import { howOf, leftDoes, moveView } from './viewmouse.js'
-import { MeshTriangles } from './meshselect.js'
+import { howOf, leftDoes, moveView } from '../mesh/viewmouse.js'
+import { MeshTriangles } from '../mesh/meshselect.js'
 import { LastOnly, bytesOf } from './lastonly.js'
 import { resized } from './resized.js'
 import { initStop } from './stopwork.js'
-import { addPlace } from './stroke.js'
+import { addPlace } from '../mesh/stroke.js'
 import { meshColours, movedWords, pointColours, readMoved } from './movedlook.js'
 import { wipeOver } from './wipe.js'
 import { FIT_WORDS, copyNote, fitBeside, fitChanged, fitDid, fitFields, fitForget, fitFrom, fitRead, fitShown } from './fitform.js'
@@ -2733,10 +2734,12 @@ function showMeshFields(op, params = null) {
   showFields(op, fitShown(op, params), MFIELDS, '#cl-mop-fields')
   fitBeside(op, { send: sendBody, again: () => showMeshFields(op, params), fail })
 }
-/** A body's file sent to be kept with the cleanup: its name there. */
+/** A body's file sent to be kept with the cleanup: its name there, or null where another cleanup is shown by then. */
 async function sendBody(file) {
+  const gone = leaving()
   const res = await fetch(`/api/jobs/${job.id}/clean/bodies/${encodeURIComponent(file.name)}`, { method: 'PUT', body: file })
   const r = await res.json().catch(() => null)
+  if (gone()) return null
   if (!res.ok) throw new Error(r?.error ?? res.statusText)
   return r.name
 }
@@ -2854,6 +2857,10 @@ function showMeshPanel() {
   $('#cl-mesh-get').classList.toggle('primary', !m.stale && !forPart)
   $('#cl-model').classList.toggle('primary', !m.stale && Boolean(forPart))
   $('#cl-files-lead').textContent = forPart ? t('Build the part again from this mesh, or save the mesh.') : t('Save the mesh, or send it to Scan to CAD to have its STEP made.')
+  // The press starts a run: a model that costs money is named beside it.
+  const paid = stl && !m.stale ? paidWords(forPart ? state.jobs.find((j) => j.id === job.cleanOf) : { purpose: 'cad' }, state) : ''
+  $('#cl-model-paid').hidden = !paid
+  $('#cl-model-paid').textContent = paid
   $('#cl-model').textContent = forPart ? t('Build the part again') : t('Send to Scan to CAD')
   $('#cl-model').title = m.stale ? t('The points changed since the mesh was made: make it again first.') : forPart ? t('Builds the part this cleanup was opened from again, from this mesh. The part as it was is kept as a version.') : t('Opens Scan to CAD with a new part made from this mesh, its STEP made there')
   showHoles()

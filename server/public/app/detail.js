@@ -41,8 +41,9 @@ import { showWhole } from './whole.js'
 import { editsKept } from './keptedits.js'
 import { showClean } from '../clean/workspace.js'
 import { write } from '../say.js'
-import { modelNext, paidWords } from '../whichmodel.js'
-import { badgeOf, failureOf, grade, notCleaned, opensCount, routeWord, stageWord, statusLine } from './words.js'
+import { paidModels, paidWords } from '../whichmodel.js'
+import { showAsk } from './askpaid.js'
+import { badgeOf, failureOf, grade, notCleaned, opensCount, placeOf, routeWord, stageWord, statusLine } from './words.js'
 
 // A job picked: its name at once, the rest when its detail arrives; a later pick wins over an earlier answer.
 let picking = 0
@@ -227,12 +228,13 @@ export function verdictOf(job, result) {
     }
   }
   if (s === 'running') return { cls: 'busy', text: t('Building: {stage}…', { stage: stageWord(job.stage ?? 'clean') }) }
+  if (job.asks) return { cls: 'turn', text: t('Your turn: it waits for your OK, as it would use an AI model that costs money.') }
   if (s === 'queued') {
     const q = state.queue
     if (q?.runAt) return { cls: 'busy', text: t('In line: the queue starts at {time}.', { time: timeText(q.runAt, { hour: '2-digit', minute: '2-digit' }) }) }
     if (q?.paused) return { cls: 'busy', text: t('In line: the queue is paused.') }
     // None before it: it starts at once, and is said to be starting, as it will be.
-    if (!(q?.order?.indexOf(job.id) > 0) && (!q?.running || q.running === job.id) && !state.jobs.some((j) => j.id !== job.id && j.status === 'running')) return { cls: 'busy', text: t('Building: {stage}…', { stage: stageWord('clean') }) }
+    if (!(placeOf(job.id) > 0) && (!q?.running || q.running === job.id) && !state.jobs.some((j) => j.id !== job.id && j.status === 'running')) return { cls: 'busy', text: t('Building: {stage}…', { stage: stageWord('clean') }) }
     return { cls: 'busy', text: t('In line: it starts when the job before it finishes.') }
   }
   if (s === 'paused') return { cls: 'turn', text: t('Paused: its checkpoint is kept. Resume it when you are ready.') }
@@ -271,9 +273,9 @@ function drawHead() {
   syncPlaces()
   // A scan checked against a CAD part: its line above opens with Pass or Fail, which the run's own "not done" would speak over.
   const judged = FINISHED.includes(job.status) && result?.inspect?.verdict
-  $('#d-sub').textContent = `${judged ? '' : job.result?.clean ? badgeOf(job).text : job.waitFor === 'cleaned' ? t('check the cleanup') : statusLine(job.status)}${job.stage && job.status === 'running' ? ` · ${stageWord(job.stage)}` : ''}${job.usage ? ` · ${tn(job.usage.turns, '{n} turn', '{n} turns')}` : ''}`
+  $('#d-sub').textContent = `${judged ? '' : job.result?.clean ? badgeOf(job).text : job.asks ? t('needs your OK') : job.waitFor === 'cleaned' ? t('check the cleanup') : statusLine(job.status)}${job.stage && job.status === 'running' ? ` · ${stageWord(job.stage)}` : ''}${job.usage ? ` · ${tn(job.usage.turns, '{n} turn', '{n} turns')}` : ''}`
   const busy = ['running', 'queued'].includes(job.status)
-  $('#d-progress').hidden = !busy
+  $('#d-progress').hidden = !busy || Boolean(job.asks)
   $('#d-bar').style.width = `${job.progress || 2}%`
   $('#d-cancel').hidden = !busy
   // Pause a run at its next safe point; asked and not yet paused, Resume calls it off. A queued job moves up or down.
@@ -285,8 +287,10 @@ function drawHead() {
   // A job that starts under an open detail: no Build again, and no Delete while it runs; waiting, the banner builds.
   $('#d-retry').hidden = busy || job.status === 'waiting' || job.status === 'byhand' || looking(job) || uploading(job)
   // A model that costs money is named before the press, here and beside every other button that starts a run.
-  const next = modelNext(job, state)
-  $('#d-retry').textContent = next?.paid ? t('Build again with {model}', { model: next.label }) : t('Build again')
+  const paid = paidModels(job, state)
+  $('#d-retry').textContent = paid.length ? t('Build again with {model}', { model: paid.join(' + ') }) : t('Build again')
+  $('#d-retry').title = paidWords(job, state)
+  showAsk(job)
   $('#d-wait-model').textContent = paidWords(job, state)
   renderRunChoices(job, detail?.result)
   if (offers('improve')) $('#d-route').hidden = true
@@ -419,7 +423,7 @@ function renderPieces(job, result) {
   box.hidden = busy || !(forPart || forPieces)
   if (box.hidden) return
   if (forPart) {
-    const said = job.piecePairs ? t('Places for its pieces are kept: the next build merges them so.') : t('Not every piece was placed by its shape. Place them yourself in a cleanup: by shape, by marker dots or by three points on each.')
+    const said = job.piecePairs ? [t('Places for its pieces are kept: the next build merges them so.'), paidWords(job, state)].filter(Boolean).join(' ') : t('Not every piece was placed by its shape. Place them yourself in a cleanup: by shape, by marker dots or by three points on each.')
     box.innerHTML = `<span>${esc(said)}</span> <button type="button" id="d-pieces-place"${job.piecePairs ? '' : ' class="primary"'}>${esc(t('Place the pieces'))}</button>${job.piecePairs ? ` <button type="button" id="d-pieces-build" class="primary">${esc(t('Build again'))}</button>` : ''}`
     $('#d-pieces-place').onclick = () => api(`/api/jobs/${job.id}/pieces/place`, { method: 'POST' }).then((c) => select(c.id)).catch(fail)
     if ($('#d-pieces-build')) $('#d-pieces-build').onclick = () => api(`/api/jobs/${job.id}/start`, { method: 'POST' }).then(() => select(job.id)).catch(fail)
@@ -551,7 +555,9 @@ function renderDetail() {
   const rep = files.find((f) => /_REPORT\.md$/.test(f.name))
   tabAvail.report = Boolean(rep)
   $('#d-report').innerHTML = ''
-  if (rep) fetch(`/api/jobs/${job.id}/out/${encodeURIComponent(rep.name)}`).then((r) => r.text()).then((md) => detail?.job?.id === job.id && ($('#d-report').innerHTML = mdToHtml(md)))
+  // In the unit and the language set now; the file beside the part stays as it was written.
+  const asWritten = () => fetch(`/api/jobs/${job.id}/out/${encodeURIComponent(rep.name)}`)
+  if (rep) fetch(`/api/jobs/${job.id}/report`).then((r) => (r.ok ? r : asWritten())).then((r) => r.text()).then((md) => detail?.job?.id === job.id && ($('#d-report').innerHTML = mdToHtml(md)))
   syncTabs()
   // All that takes room from the 3D view is there now: fitted before it is first drawn, not a frame after.
   fitViewer()

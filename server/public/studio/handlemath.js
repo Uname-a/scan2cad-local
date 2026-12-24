@@ -283,7 +283,19 @@ export function edgeOfRound(places, radius) {
   return null
 }
 
-const KINDS = { extrude: extrudeHandle, revolve: revolveHandle, fillet: roundHandle }
+/**
+ * The plane the scan is cut at (sketch-cut.js), dragged along its normal, or turned about the axis it goes through. cut:
+ * { at: a place on the plane where its number is 0, dir, most } or { turn, most }.
+ */
+function cutHandle({ value, cut }) {
+  if (!cut) return null
+  const shown = { rim: [], moves: [], whole: false }
+  if (cut.turn) return { shape: 'turn', what: 'angle', path: 'angleDeg', value: value.angleDeg, deg: value.angleDeg, turn: cut.turn, most: 360, ...shown }
+  // Its head alone: from nought to where it stands is no length of anything.
+  return { shape: 'arrow', what: 'distance', path: 'at', value: value.at, at: cut.at, dir: cut.dir, along: value.at, base: value.at, scale: 1, most: cut.most, ...shown }
+}
+
+const KINDS = { extrude: extrudeHandle, revolve: revolveHandle, fillet: roundHandle, cut: cutHandle }
 /** Whether a kind has a handle at all, and whether it stands on its sketch. */
 export const hasHandle = (kind) => Object.hasOwn(KINDS, kind)
 /**

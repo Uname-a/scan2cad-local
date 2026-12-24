@@ -43,7 +43,8 @@ export function partsIn(history) {
     if (parts.has(key)) again++
     else parts.set(key, l)
   }
-  const list = [...parts.values()].sort((a, b) => a.at.localeCompare(b.at)).map((line, i) => ({ no: i + 1, number: line.serial ?? null, line }))
+  // The oldest first before they are sorted: two measured in the same millisecond stay in the order they came.
+  const list = [...parts.values()].reverse().sort((a, b) => a.at.localeCompare(b.at)).map((line, i) => ({ no: i + 1, number: line.serial ?? null, line }))
   return { parts: list, again }
 }
 

@@ -318,6 +318,11 @@ Every claim in section 10, with where it comes from. **Bold** marks the ones tha
 
 ### What contradicts the note today, in short
 
+Looked at again on 24 December: 1 is mended (Help › Save diagnostics, and on
+each part), and of 4 the built-in model is named now, the description and
+hints not. The rest stands. These do not wait for licensing: they are in
+`FEATURES.md`, batch 5.
+
 1. The diagnostics bundle has no button in the app.
 2. There is no way to delete a job for good at once.
 3. Banana Scan's recovery checkpoints probably keep copies of scans for up to 14 days after a job is deleted.

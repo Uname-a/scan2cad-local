@@ -97,7 +97,7 @@ the work is in Banana Scan (its own repository), "app" means it is here.
     answered there or it is gone on with as it is (K80, K81).
   - Selecting on a mesh of millions of triangles off the page's thread: a
     worker finds the triangles, the brush's ray goes through a tree
-    (`server/public/clean/meshselect.js` and its worker; STUDIO.md W42).
+    (`server/public/mesh/meshselect.js` and its worker; STUDIO.md W42).
   - Hand tools as in Revo Scan (STUDIO.md, phase 1; `server/public/clean/`):
     - One strip at the view's foot; the view turns and moves under every
       tool. A shape adds, Ctrl + Shift or Alt takes away, only what is shown
@@ -481,55 +481,98 @@ the work is in Banana Scan (its own repository), "app" means it is here.
 
 The owner's order of 24 December, across every plan: what can be built with
 no input comes first. It goes before the order inside each plan; what an item
-is, and when it is done, stays in the plan that owns it. Set against the
-plans the same day; what that changed is said at the end.
+is, and when it is done, stays in the plan that owns it.
 
-**1. Finish first.** The cleanup faults C1, C2, F5 and F6
-(`AUDIT-2026-11-30.md`, I); K81; B8; Y48, Y49 and Y94; Y45 and Y47 (the
-engine). In sessions of their own: Studio's second build into `dev`, K80,
-and the floor for parts a built-in model does not fit.
+**Gone through a second time the same day,** every plan against the code and
+git at `d33cc97`, since most of the morning's list was built by then. The
+rule for the rows: what is built is landed first; then P1 before P2 before
+P3, but for an item another one needs. The batches keep the numbers of the
+morning; the rows stand in the order to take them.
+
+**Built since the morning, in `dev`:** the cleanup faults C1, C2, F5 and F6;
+K81; B8; Y48, Y49, Y94 (the app's half); Studio's second build with W73, W74,
+W77 to W79, W87 to W89; the floor for parts a built-in model does not fit;
+batch 2 (B7, Y50 but its slots, Y51, Y52, Y92); batch 3 (A9, D8); batch 4's
+named items (X2 to X7, X10, X12, X16). K80 is in, switched off: its "Done
+when" is not met. In Banana Scan's `dev` (`01878ee`), not in the app yet: Y45,
+Y47, and batch 7 but for the slots and the virtual caliper.
+
+**1. Land what is built.**
+
+| What | Where it stands | Left |
+|---|---|---|
+| Batch 1, the cleanup: K82 to K89, then K90 with SR14 and SR9 | K82 to K89 on `claude/batch1-cleanup`; K90 being written there | K90; checked and merged |
+| The engine's pin to `01878ee` (Banana Scan's pull requests 91 to 95) | under way on `claude/engine-pin` | the new tools reviewed in the guard; Y45's tolerances and Y47's alignments used in the app; the ribbon's seventy tools run again (`docs/studio-tools.md`) |
+| GitHub's tests, red on every push to `dev` | nine of them, one a language: they ask for every text, and the translations are on hold (W38) | a language on hold lacks texts without failing, so that a real fault is seen again. Nothing is translated |
+| The numbers to change on a part drawn as half and mirrored | under way in a session of its own | checked and merged. Found by K80's runs: the plate came without its sizes |
+| W90 and W91: gears named by the wrong angle, splines, short flats (P2) | `claude/w90-gears`, nothing in it yet | all of it |
+| Y46's slots, the virtual caliper | on `feature/slots` and `feature/virtual-caliper`, on this computer only | brought up to Banana Scan's `dev`, pushed on the owner's yes, merged; the pin moved again; then Y50's slots |
 
 **2. Next, no input needed.** One batch at a time to one worker, each in the
 order given, two or three workers at once.
 
-| Batch | Starts after | Items, in order |
-|---|---|---|
-| 1 The cleanup | the cleanup faults, K80, K81 | K82, K88, K83, K84, K85, K87, K86, K89, K90 with SR14 (without its smart scale, which is SR9) |
-| 2 Measuring | Y48, Y49, Y94 | B7, Y50 (its slots after Y46), Y51, Y52, Y92 |
-| 3 Parts | B8 | A9, D8 |
-| 4 In place of QuickSurface Pro and Design X | Studio's second build in `dev` | X2; X12 and X7, but for a region as the plane; X3 to X6 and X10; then X16. The rest of X1 to X45 as X44 orders them |
-| 5 Small mends | 1 | C8, F7 to F10; W75, W76, W80, W86; the end date in the signed update list (S14's half in the code); K91 to K94; the 3MF's colours (K48, K53, K63) |
-| 6 What is left | batches 1 to 4 | the gaps in A2 to A7 and D7, D9, Y53, SR7, SR12 |
-| 7 Banana Scan | Y45, Y47 | Y46; T18, T24, T44, T45 and T46's chapter; faces edited by hand and threads in STL to CAD; the virtual caliper; one search tree for thickness and deviation (GP12's half on the processor) |
+| | Batch | Starts after | Items, in order |
+|---|---|---|---|
+| P1 | 8 One press, made good | batch 1 merged | K80's rest: `f3759c9c` measured again now that a built-in part is saved once built, then `3aed2317` and `e529f51d` no worse than by hand; `34cf221e` and `44a8ac6f` read as raw captures; a place that only a tool settles sends the part on; then the setting on. A9's 0.001 mm skins over the flange's six holes. K81's places answered by an agent (`scan2cad_clean`). K48's marks carried into the modelling. K67 on the makers' open samples until real files come |
+| P1 | 4 In place of QuickSurface Pro and Design X, by hand | now | X1's measuring; X40, X29, X11; X13; X37; X23, X26, X24 (after batch 9's Extend); X1's mending. Then what the built ones left: X16 (a box; rounds and chamfers in *Every region*), X7 (By symmetry's time, an edge as a line), X4 (the slider's 5.6 s), X5 (split by a line drawn) |
+| P1 | 9 Banana Scan, for batch 4 | the pin moved | X21's Extend (a P2, but X24 needs it); X25, with what is left of row 5 of the engine's table below; X10's half in the engine; Y94's half in the engine; W92's "There is no feature 0"; a time limit that holds for a patch network over a whole part (W43) |
+| P1 | 10 Scan again where the model asks | now | B8's rest (points picked on the page, a flat part turned over), then Y91 |
+| P1 to P3 | 5 Small mends | now; C8, W75, W76, W80, W86 and K91 to K94 after batch 1 | "Trial" said on a route's scans until it is proven (REQ-42), and the scan's temperature in the record (Y107). What the privacy note could not say truthfully (`docs/licensing-plan.md`, section 11): a part deleted for good, the engine's recovery copies, the consent text, Ollama's cloud models, the spellchecker. The end date in the signed update list (S14); a build attestation (REL-3). C8, F7 to F10 (`AUDIT-2026-11-30.md`). W75, W76, W80, W86 but its P3 file. K91 to K94. The 3MF's colours (K48, K53, K63) |
+| P1, P2 | 11 Captures, without driving the scanner | 8 | A plan chosen as a scan comes through the bridge (Y49, Y16); the fusion helper in the installers, with its choice in Settings (Y55); Y71 on full-field frames, Y19's half-size depth. Then Y93's sums, Y15, Y17's test, Y21's rest, the bridge's half of Y42 and Y78, Y95, Y88's part temperature, Y97, Y80, Y83, Y98 on a recorded scan, Y43's list |
+| P2 | 12 Batch 4's second round | 4, 9 | X14, X32, X31, X41, X9, X38, X8, X39, X30, X15, X20, X17, the rest of X21, X35, X28, X18, X42's own keys, X45. X44 puts them in another order once it was run |
+| P2, P3 | 6 What is left | 8, 4 | the gaps in A2 to A7 and D7; SR12, SR7, SR5's part in the engine; GP7's two rows for this computer (Edge, a virtual machine with no card); GP19's look at the kernel's time; D9; Y53's feet |
+| P3 | 13 Last | 12 | X19, X22, X33, X43; GP27; K52's hole and K58's two trials; LAZ in; what Banana Scan's Texture and STL to CAD name as not built |
 
-**3. Waits for the owner.**
+**3. Waits for the owner,** the first ones first.
 
-- *To decide:* W77, W88, SEC-5, SR8, SR9, SR11, T47 (Texture out of beta),
-  `PARITY.md`'s decisions but its fourth (X4: yes, 24 December), and merging
-  Banana Scan's pull requests.
-- *A release:* REL-1, K56, S14's setting on GitHub, W71, W82.
-- *Files and scans:* K67, K61, Y115 to Y118, K47, Y93, and the seven parts of
-  X44.
-- *Keys, or paid:* W81, SR6, SR13, A12, L7 (`AUDIT-2026-11-30.md`), R2.
-- *Hardware, or by hand:* GP6, GP7, GP21 to GP23, GP26, GP27, W64, W66, W83,
-  W84, W85, UX-10, SR5, the SOLIDWORKS macro and the Fusion script in their
-  programs.
+- *Before anything is released:* **Y2, the lawyer's read (P1).** Your decision
+  1 in `CAPTURE.md` holds back from clients whatever rests on Revo Scan's
+  frames file or on the scanner's traffic, and the code tagged `v0.12.0` has
+  the frames reader in it. The last installer published, 0.11.7, is older; the
+  source with it is on GitHub, public since 23 December.
+- *Settings on GitHub:* private vulnerability reporting (SEC-5, P1); an
+  environment limited to `main` and tags for the update key (S14).
+- *A release:* 0.12.0 is tagged and has none, so that one or the next
+  version: REL-1, K56, W82 (P1); W71.
+- *To decide:* pushing `feature/slots` and `feature/virtual-caliper`. In
+  `PARITY.md`: 6, the seven parts of X44 (P1); 1, SOLIDWORKS for X36 (P1); 3,
+  the mesh tools in Studio (X34; proposed: yes); 7, the two programs' mouse
+  (X42); 2, the free-form cage (X27; proposed: after X44). In `CAPTURE.md`: 9,
+  10 and 14; 5 only if a phone is wanted. In `PLAN.md`: 3, the inbox on or off
+  at first (it is on). In `STUDIO.md`: a part number given to a finished part
+  (W53).
+- *Files and scans:* Creality's and Shining's projects and exports (Y115 and
+  Y116, then Y117; K61, K67; P1); a part of known size, scanned (K47, P1);
+  X44's seven parts (P1); a `.revo` project (Y118); other Revopoint models
+  (Y96); several people scanning one part (Y93); a real scan for B7, B8, A9
+  and batch 2, all tried on made-up scans only.
+- *To make or measure:* the calibration bars (Y90, P1), then the accuracy
+  check and the trim (Y86, Y87, P1), whose code could be made before them but
+  not proven; Y5, Y8, Y84 and Y9 at the scanner; B2's printed part.
+- *Keys, or paid:* W81 (P1), with O2's check beside it; SR6 with SR13; A12
+  (`AUDIT.md`; BUG-6 in `PLAN.md`); L7 and R2 (`AUDIT-2026-11-30.md`).
+- *Hardware, or by hand:* GP6, GP7's other rows, GP21 and GP22 (P1), GP23,
+  GP26 (only if a slower card needs it); W83 (with W64 and W66), W84, W85;
+  UX-10; the SOLIDWORKS macro (X36), and the Fusion script with SR5's part;
+  C7's folder dialog and D6's install dialog in the installed app, with W82.
 
-**On hold:** driving the scanner, licensing, code signing, IGES, macOS, the
-translations.
+**Not now, by the owner's word of 24 December:** SR8, SR11, T47 (Texture stays
+in beta until it was tried on real scans).
 
-**What the plans changed in it.** Y46 is the engine's, so it is in batch 7,
-and a pull request there and a moved pin come before the app can use it. X44
-is worked by the owner's hand and clock on parts of their choosing: it waits,
-and only the app's own run of such parts could be made without them. X16
-picks regions and a direction, which are X3 to X6 and X10, so those come
-first. Y118 has no sample: no `.revo` project is among the test scans. K90's
-smart scale is SR9, still to decide. T47 is the step out of beta, not work.
-GP12 and GP13 are not held by hardware: no run of the app calls the first and
-the clock has not named the second; only GP12's shared tree is worth making.
-The 3D view's tools are in modules of their own already (`server/public/tools`).
-W75, W76, W80 and W86 were in no list; W73, W74, W78, W79, W87 and W89 are
-with Studio's own session. GP25 is done, W65 taken out.
+**On hold:** driving the scanner (`CAPTURE.md` phase 3, what phase 0 has left
+for it (Y7, Y10, Y54, Y113), the turntable Y100 to Y103, our own points Y106,
+the recordings Y112, AMD's cards Y58, the live halves of phase 4); licensing
+(L2 to L7, L9 to L11), which wants a fresh look since the AGPL; code signing
+(L1); IGES (D3); macOS (F10 in `AUDIT.md`); the translations (W38).
+
+**Why some stand where they do.** X44 is worked by the owner's hand and clock,
+so it cannot order the rest of `PARITY.md`: its P1s go in that plan's own
+order, and only the P2s wait to be sorted by it. X24 needs X21's Extend, and
+X27's proof uses X30's zebra. Of `PARITY.md`'s decisions only X27, X34, X36,
+X44 and half of X42 wait; everything else there can be built. GP12's shared
+tree is made (Banana Scan's pull request 95) and its half on the card is not
+worth making; GP13 has nothing to do until the clock names it. GP26's reason
+is gone: W42 selects on 4.36 million triangles at 144 pictures a second.
 
 ### Fix and maintain first
 
@@ -537,7 +580,7 @@ Found in a review of the project on 16 November 2026, after the features above w
 
 **The audit of 17 November 2026 is in [AUDIT.md](AUDIT.md):** bugs to fix first, security, licensing for clients, reliability, the UI, and features to add, each with its file and line.
 
-Nothing from the review or the bench is open here; the audit's open items are in AUDIT.md.
+Nothing from the review or the bench is open here, and no bug of the audit but A12's check, which needs an OpenAI key; the rest open in AUDIT.md is licensing, code signing and macOS, all on hold.
 
 Done since the review:
 - **The built-in route's time on parts it cannot model** (the audit's O1). Each profile and combination is ranked on the comparison with the scan alone, under a second where the full review took a minute or two on a large scan; the finished part keeps its full review. A part whose best profile fits under 20 % of the scan stops there, with a warning that it needs an AI model. The gear: modelled in 35 s, not 334 s; the compressor in 4 s, not 374 s; the bench's four parts in about a minute each (they took 1:18 to 6:23), every size still found.
@@ -585,41 +628,41 @@ Done since the review:
 
 ### Next
 
-| # | Feature | Where | From | Notes |
-|---|---|---|---|---|
-| 1 | **Code-signed installers** | app | Here | No SmartScreen warning. |
+"The order now" above is the list. Code-signed installers, which stood here,
+are on hold (L1 in `AUDIT.md`).
 
 **Added by a review of every open plan (23 December).** Each is an item in
 the plan that owns it:
 
 - The window: `STUDIO.md` phase 5 (W41 to W72): built the same day, but the
-  translations (W38, on hold) and the
-  built app's own check (W71, needs an installer). Its table "Where it
-  stands" says for each what was seen and what was not tried, and phase 6 (W73 on) holds what is left.
+  translations (W38, on hold) and the built app's own check (W71, needs an
+  installer). Its table "Where it stands" says for each what was seen and
+  what was not tried. Of phase 6 (W73 on), open are W75, W76, W80 to W86, W90,
+  W91 and the engine's half of W92.
 - The cleanup: `CLEANUP.md` phase 8 (K80 to K94): K81 built, K80 built and
-  measured, off by default as it is not yet as good as by hand on every scan,
-  the rest not built.
-- New functions: `ROADMAP.md` A9, B7, D8 and D9, not built; B8 is built.
-- The page's own views on the graphics card: `GPU.md` GP26 and GP27, not
+  measured, off by default as it is not yet as good as by hand on every scan;
+  K82 to K89 built and not merged yet, K90 being written, K91 to K94 not
   built.
-- The engine's mesh tools on the cleanup page: `SCANRULER-0.15.md` SR14, not
-  built.
+- New functions: `ROADMAP.md` A9, B7, B8 and D8, built; D9, not built.
+- The page's own views on the graphics card: `GPU.md` GP26, not needed so
+  far, and GP27, not built.
+- The engine's mesh tools on the cleanup page: `SCANRULER-0.15.md` SR14, with
+  K90.
 
-**In place of QuickSurface Pro and Geomagic Design X (23 December, none
-built):** `PARITY.md`, X1 to X45: the three programs' ways of turning a scan
+**In place of QuickSurface Pro and Geomagic Design X (23 December):**
+`PARITY.md`, X1 to X45: the three programs' ways of turning a scan
 into a part set side by side, and what this app needs to be worked by hand
 as they are: selecting and regions on the scan, alignment in a box, wizards
 from regions, surfaces trimmed and drawn by hand, an automatic surface that
-always closes, the accuracy dock, SOLIDWORKS proven.
-
-First among those left: one press from a capture to the STEP (K80), the
-unsure places one click each (K81), a drawing with dimensions (D8).
+always closes, the accuracy dock, SOLIDWORKS proven. Built on 24 December: X2
+to X7, X10 (the app's half), X12 and X16; what each left is in that plan's
+"Where it stands".
 
 ### Engine (Banana Scan)
 
 | # | Feature | From | Notes |
 |---|---|---|---|
-| 2 | **IGES export** | Revo, PartWeaver | Needs kernel work: the CAD kernel library writes STEP and STL only. |
+| 2 | **IGES export** | Revo, PartWeaver | On hold. Needs kernel work: the CAD kernel library writes STEP and STL only. |
 | 4 | Roll sketches onto surfaces; planes along a path | Revo | Done: onto measured cylinders, cones and planes (Banana Scan pull request 28), and onto a free-form scanned region, its stretch read and warned of (pull request 30, pinned at 0dc13e0). |
 | 5 | Class A and feature-aligned automatic surfaces | Revo | Done: curvature shading (pull request 24), an automatic patch layout sewn into a body (27), the crease graph closed and G2 ties on request (32), crease curves that close nothing let go (33), a part laid out from its faces down the middles of its rounds where its creases leave it one region (34), and cells cut across bends (35), pinned at afbe23a. The sample bracket: 72 % built as a patch network, 20 cells, median patch 0.031 mm rms. Left: the rest of the bracket (two regions no cut stays inside, a tangle, two cells whose maps fold), its worst patch (0.92 mm rms, at the flange's rounded top, which reads as flat); G2 held by weight, not exactly, and not where three or more patches meet. |
 

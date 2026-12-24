@@ -9,7 +9,7 @@ import { inches, len, lenAsIs, saySizes, tu, unitWord } from '../lengths.js'
 import { liveChanged, liveEnded, liveShown } from '../live.js'
 import { openSketch } from '../sketcher.js'
 import { dimensionStep } from '../sketchmath.js'
-import { ask } from '../ui.js'
+import { ask, notify } from '../ui.js'
 import { showFaceEdits } from '../tools/faces.js'
 import { isDeleted, setAsked, showFeatureStates, stateEdits } from './featureacts.js'
 import { forgetFeature, syncFeature } from './featurelink.js'
@@ -92,9 +92,17 @@ export const newSketches = []
 /** Faces deleted or combined on the part and not yet made (tools/faces.js), in the order they were: each on the part the ones before it left. */
 export const faceEdits = []
 const newSketchEdit = ({ plane, ops, extrude }) => ({ type: 'newsketch', plane, ops, extrude })
+/** Studio has the engine, so no sketch can be opened here: said, and true. Without it the editor came up empty, the reason a line at its foot. */
+export function heldByStudio() {
+  if (!state.studio) return false
+  const name = state.jobs.find((j) => j.id === state.studio.job)?.name ?? '?'
+  notify(state.studio.job === tree?.jobId ? t('This part is open in Studio: update it or discard its changes there first.') : t('“{name}” is open in Studio: update it or discard its changes there first.', { name }), { bad: true })
+  return true
+}
+
 /** A new sketch opened in the editor: one drawn already, or on a plane. had: its steps under Features, where it opens with others (keptedits.js). */
 export function drawNew(of, { had } = {}) {
-  if (!tree?.data || tree.busy) return
+  if (!tree?.data || tree.busy || heldByStudio()) return
   const n = of.id ? of : { id: Math.max(0, ...newSketches.map((x) => x.id)) + 1, ops: [], extrude: { op: 'join', depth: 5 }, ...of }
   openSketch({ job: tree.jobId, sketch: { new: n.plane, id: n.id }, name: n.words, T: detail?.result?.tolerance?.T ?? 0.1, ops: n.ops, had, about: n })
 }
@@ -379,7 +387,7 @@ $('#t-features').addEventListener('click', (e) => {
     trackChanges()
     liveChanged()
   }
-  if (!open || !tree?.data) return
+  if (!open || !tree?.data || heldByStudio()) return
   const id = Number(open.dataset.skOpen)
   const f = tree.data.tree.features.find((x) => x.id === id)
   const ops = sketchEdits.get(id) ?? []

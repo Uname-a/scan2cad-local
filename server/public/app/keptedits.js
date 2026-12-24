@@ -18,7 +18,7 @@ import { ask } from '../ui.js'
 import { changesIn, fieldKey, holdsSketch, takenUp, toKeep } from '../unsent.js'
 import { $, api, detail, level } from './core.js'
 import { noteEdits, now, put } from './featureundo.js'
-import { drawNew, newSketches, sketchEdits, tree } from './tree.js'
+import { drawNew, heldByStudio, newSketches, sketchEdits, tree } from './tree.js'
 
 /** How long after a change it is written, ms. */
 const SETTLE_MS = 400
@@ -141,6 +141,8 @@ function showKept() {
 
 $('#t-kept-take').onclick = () => {
   if (!part?.kept.length || !tree?.data || tree.busy) return
+  // With a sketch under work, they wait for the editor to open.
+  if (part.kept[0].state.editor && heldByStudio()) return
   // Offered in the editor: opened again with the steps.
   if (sketchNow()) dropSketch()
   const { slot, state } = part.kept.shift()

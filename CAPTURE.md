@@ -1289,9 +1289,18 @@ core.
     known, or filled with fibres, is not guessed at: "24 ppm" behind its name
     sets it. What a part is only plated with does not count.
   - Tried on the charger, checked in the app at 20 °C and again as PLA at
-    40 °C: 121.747 mm across became 121.577, as reckoned. The ± is said but
-    does not yet turn a verdict into "cannot be told" as the scanner's error
-    does.
+    40 °C: 121.747 mm across became 121.577, as reckoned.
+  - **The ± counts, 24 December.** What bringing a part back leaves open (the
+    material's spread and a degree of the typed temperature) is a share of a
+    length, as the scale of a calibration is. It joins the scanner's error the
+    same way (`errorWith` in `server/src/inspect.js`): by its own length in
+    the ± of each point, face, size and feature, by half the part in the whole
+    part's verdict, and by the lever from the datums where a plan sets the
+    scan by them. A verdict it could turn either way is "cannot be told", with
+    the temperature named as the reason. With no scanner check on record it
+    counts alone. Tested with made-up readings, not on a part measured warm.
+    A part typed as 20 °C, or with no temperature, has no such ±, though its
+    thermometer may be a degree out too; checks made before this keep theirs.
   - **The ball plate check's temperatures** are read from the project file
     (`measurement.scan_temp` and `cal_temp`) and kept with the scan where the
     cable gave none. All 106 projects here hold 0 for both, no check having

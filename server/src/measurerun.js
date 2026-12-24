@@ -33,14 +33,14 @@ export async function measureCheck({ dir, outDir, base, result, measure, plan = 
     let read
     try {
       if (!(await partFaces(dir, result, { read: stepFacesApart }))) throw new Error('its STEP is not there')
-      read = await measureItemsApart({ dir, items, T, calibration: result.calibration ?? null })
+      read = await measureItemsApart({ dir, items, T, calibration: result.calibration ?? null, twenty: result.twenty ?? null })
     } catch (err) {
       log(`The CAD part's faces could not be measured on: ${err.message}`)
       if (!call) throw err
       // The engine reads points where the best fit has them: with datums, nothing is read rather than from there.
       read = notSet(items, T)
       if (!items.datums && items.points.length) {
-        const { points, ...n } = await measurePoints(items.points, { call, T, e: result.inspect.check?.errorMm ?? 0 })
+        const { points, ...n } = await measurePoints(items.points, { call, T, e: result.inspect.verdict?.errorMm ?? 0 })
         read.points = { list: points.map((p, i) => ({ id: items.points[i].id, from: items.points[i].from, ...p })), ...n }
       }
     }
@@ -106,7 +106,7 @@ export class Measuring {
   async features(id) {
     const { dir, job, result } = await this.#faces(id)
     const datums = (job.measure ?? result.measure)?.datums
-    const read = await measureItemsApart({ dir, items: { ...noItems(), ...(datums ? { datums } : {}) }, T: result.tolerance?.T, calibration: result.calibration ?? null, features: true })
+    const read = await measureItemsApart({ dir, items: { ...noItems(), ...(datums ? { datums } : {}) }, T: result.tolerance?.T, calibration: result.calibration ?? null, twenty: result.twenty ?? null, features: true })
     if (!read.features) throw refuse('The scan could not be set by its datums, so nothing is read from them.', 422)
     return { features: read.features.list, left: read.features.left, datums: Boolean(datums), name: result.name ?? null }
   }

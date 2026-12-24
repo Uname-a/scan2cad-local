@@ -69,7 +69,7 @@ export function expansionOf(material) {
 /**
  * The part's own temperature and material ({ temperature, material }: partfields.js) over a part sizeMm across:
  * { c, material, ppm, factor (the scan times this is the part at 20 °C), mm (how much smaller or larger that is over the
- * part), uMm (its ±) }; { c, material, unknown: true } where the material is not known; null where no temperature is
+ * part), uMm (its ±), uPct (the same ± as a share of any length, %) }; { c, material, unknown: true } where the material is not known; null where no temperature is
  * typed, or it is 20 °C.
  */
 export function toTwenty({ temperature, material } = {}, sizeMm) {
@@ -82,7 +82,8 @@ export function toTwenty({ temperature, material } = {}, sizeMm) {
   const factor = 1 / (1 + grows.ppm * 1e-6 * by)
   const size = Number(sizeMm) > 0 ? Number(sizeMm) : 0
   const round = (v) => Number(v.toFixed(4))
-  return { c, material, ppm: grows.ppm, factor, mm: round(size * (factor - 1)), uMm: round(size * grows.ppm * 1e-6 * Math.hypot(grows.spread * by, TYPED_C)) }
+  const u = grows.ppm * 1e-6 * Math.hypot(grows.spread * by, TYPED_C)
+  return { c, material, ppm: grows.ppm, factor, mm: round(size * (factor - 1)), uMm: round(size * u), uPct: Number((100 * u).toFixed(6)) }
 }
 
 /** The preparation step, in the log's English. */

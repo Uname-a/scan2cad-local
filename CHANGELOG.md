@@ -29,7 +29,9 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   to work from.
 - **A part measured warm is checked at 20 °C.** Type its temperature and its
   material: the check against its CAD part brings the scan back to 20 °C, where
-  a drawing has its sizes, and the report says by how much (Engineer).
+  a drawing has its sizes, and the report says by how much. What that leaves
+  open counts in each size's ±: a size it could turn either way "cannot be
+  told", not pass or fail (Engineer).
 - **A mat's or a fixture's markers kept by name.** *Keep its markers…* under a
   scan, take away a marker that came off and set the origin on the others.
   Scans made on it later are placed on it by themselves (Engineer).

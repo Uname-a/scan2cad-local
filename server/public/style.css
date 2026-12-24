@@ -622,6 +622,12 @@ body.live-on:not(.faces-on) .vtools [data-tool]:not([data-tool="faces"], [data-t
 .n-table { width: 100%; border-collapse: collapse; font-size: var(--fs-s); }
 .n-table td, .n-table th { padding: 2px 6px 2px 0; text-align: left; vertical-align: baseline; overflow-wrap: anywhere; }
 .n-table td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* In a narrow panel the limits go on two lines before a name or a verdict is broken inside a word. */
+.n-table td.num.dim { white-space: normal; overflow-wrap: normal; }
+.n-table td.n-ok, .n-table td.n-bad, .n-table td.n-warn { overflow-wrap: break-word; }
+#n-list td:first-child { min-width: 4.5em; }
+#v-named > .seg { flex-wrap: wrap; }
+#v-named > .seg button { white-space: nowrap; }
 .n-table .n-h th { padding-top: 6px; font-weight: 600; }
 .n-ok { color: var(--ok); } .n-bad { color: var(--bad); font-weight: 600; } .n-warn { color: var(--warn); }
 /* Measuring plans (app/plans.js). */

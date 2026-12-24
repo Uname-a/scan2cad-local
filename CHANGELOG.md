@@ -13,7 +13,9 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   Points, faces, sizes and the verdict are then read from there, and each
   value's ± has the datums' own in it. The report gets a numbered first-article
   table, also as a CSV, and a measuring plan keeps its datums. A datum the scan
-  does not show leaves the check "cannot be told", never passed.
+  does not show leaves the check "cannot be told", never passed. The parts
+  list says the share read from the datums; figures from the best fit are named as
+  such.
 - **Every feature of the CAD part, measured at once.** *All features*, under
   Points and faces (Engineer), lists each flat and round face, cone, ball and
   circle with its size on the scan and its ±, and how far off its place is; +

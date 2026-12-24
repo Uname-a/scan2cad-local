@@ -8,6 +8,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { datumRules, moved, setBy, turned } from '../src/datums.js'
 import { fitElement, moveRow, readSize, scatterOf, sizeOf, spread } from '../src/featurefit.js'
+import { inspectBrief } from '../src/jobs.js'
 import { measureItems, pickedFaces, readFaces } from '../src/measured.js'
 import { characteristicsOf, firstArticleCsv, itemsOf, measuredTables, notSetWords, takeMeasured, withDatums, withoutItem } from '../src/measureset.js'
 import { writeStepFaces } from '../src/stepfaces.js'
@@ -265,6 +266,7 @@ test('the verdict, the first-article table and its CSV with the scan set by datu
   assert.equal(i.verdict.pass, true)
   assert.match(i.verdict.words, /^Pass: [\d.]+ % of the scan within ±0\.15 mm of the CAD part, set by the datums A, B and C/)
   assert.equal(i.whole.withinT, 99.6, 'the best fit’s is kept')
+  assert.deepEqual(inspectBrief(i), { reference: i.reference, pass: true, rms: i.fit?.rms ?? null, withinT: i.datums.withinT }, 'the parts list says the share the verdict goes by')
   takeMeasured(result, measureItems({ dir, items: asked(), T: 0.15 }))
   assert.match(i.verdict.words, /^Fail: 1 of the 3 sizes outside their limits \(Bore\)\./)
   const all = characteristicsOf(i)
@@ -280,6 +282,7 @@ test('the verdict, the first-article table and its CSV with the scan set by datu
   assert.equal(best.datums, undefined)
   takeMeasured(result, measureItems({ dir, items: best, T: 0.15 }))
   assert.deepEqual([i.datums, i.verdict.withinT], [undefined, 99.6])
+  assert.equal('withinT' in inspectBrief(i), false)
   assert.throws(() => withDatums(m, m.datums.slice(1)), /all three datums/)
   assert.equal(itemsOf({ datums: [{ letter: 'A' }] }).datums, undefined, 'what is not three datums is none')
 })

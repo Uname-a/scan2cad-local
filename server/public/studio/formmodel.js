@@ -80,8 +80,10 @@ export function labelOf(key) {
 
 /** What a dimension measures, by the engine's name for it: "dist-point-plane", "form-flatness"; null for another word. */
 function measureLabel(v) {
-  const [, what, of] = /^(dist|angle|size|form|orient|loc)-([a-z-]+)$/.exec(String(v)) ?? []
+  const [, what, of] = /^(dist|angle|size|form|orient|loc|runout)-([a-z-]+)$/.exec(String(v)) ?? []
   if (!what) return null
+  if (what === 'runout') return `${labelOf(of)} run-out`
+  if (of === 'straightness-axis') return 'Straightness of an axis'
   return what === 'dist' || what === 'angle' ? `${what === 'dist' ? 'Distance' : 'Angle'}, ${of.replaceAll('-', ' to ')}` : labelOf(of)
 }
 

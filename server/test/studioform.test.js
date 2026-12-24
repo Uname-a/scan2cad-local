@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { EXTRA, Kept, changesOf, fieldRaw, fieldsOf, labelOf, missingRefs, numberOf, pickResolver, pickedValue, problemsOf, rawOf, sharedDefs, shortPick, startOf, unitOf, valueOf, wholeSchema } from '../public/studio/formmodel.js'
 import { setSizes } from '../public/lengths.js'
 import { refitSaid } from '../public/studio/refitsaid.js'
-import { dimensionSaid, roundsSaid } from '../public/studio/answersaid.js'
+import { dimensionSaid, referencesSaid, roundsSaid } from '../public/studio/answersaid.js'
 import { folded, forPerson, shortHelp } from '../public/studio/plaintext.js'
 import { ASK, MOST, putRight, slipsOf } from '../public/studio/slips.js'
 import { argsFor, fieldSpokenOf, nothingRead, plainly, refusalOf } from '../public/studio/tool-run.js'
@@ -423,7 +423,28 @@ test('a dimension measured: what it is and between what; its limit kept or not; 
   const [angle] = dimensionSaid({ dimension: { label: 'Plane angle', unit: '°', value: 89.987, title: 'Plane 1 → Plane 3', verdict: { pass: false, over: 0.003, allowance: 'limit 0.01°', alarm: '0.003° over the limit' } } })
   assert.deepEqual(angle, { head: 'Plane angle: 89.99°', rest: 'Plane 1 → Plane 3. Outside its limit: 0.01°. 0.003° over the limit.' })
   assert.deepEqual(dimensionSaid(null), [])
-  assert.deepEqual(['dist-point-plane', 'angle-axis-axis', 'size-diameter', 'form-flatness', 'loc-coaxiality'].map((x) => fieldsOf({ type: 'object', properties: { type: { type: 'string', enum: [x, 'b'] } } })[0].choices[0].label), ['Distance, point to plane', 'Angle, axis to axis', 'Diameter', 'Flatness', 'Coaxiality'])
+  // A run-out the scan did not show whole (b1780c5): the least it can be, and within its limit neither kept nor broken.
+  const seen = { label: 'Total run-out', unit: 'mm', value: 0.0412, title: 'Seat ⌰ Journal', atLeast: '9 of 24 sections were not seen all the way round: the run-out is at least this.' }
+  const [open] = dimensionSaid({ dimension: { ...seen, verdict: { pass: null, over: 0, allowance: 'limit 0.05 mm', untold: 'cannot be told: too little was seen to say it passes' } } })
+  assert.deepEqual(open, { head: 'Total run-out: ≥ 0.041 mm', rest: 'Seat ⌰ Journal. Whether it is within its limit cannot be told: 0.05 mm. Too little was seen to say it passes. 9 of 24 sections were not seen all the way round: the run-out is at least this.' })
+  assert.match(dimensionSaid({ dimension: { ...seen, verdict: { pass: false, over: 0.001, allowance: 'limit 0.04 mm' } } })[0].rest, /Outside its limit: 0\.04 mm\./)
+  assert.match(dimensionSaid({ dimension: { ...seen, atLeast: undefined, verdict: { pass: true, over: 0, allowance: 'limit 0.05 mm' } } })[0].rest, /Within its limit: 0\.05 mm\./)
+  // The noise is in it, and said: outside its limit need not be the part's own.
+  assert.match(dimensionSaid({ dimension: { ...seen, type: 'runout-total', verdict: { pass: false, over: 0.001, allowance: 'limit 0.04 mm' } } })[0].rest, /Outside its limit: 0\.04 mm\..* with the scan’s own noise in it: the part itself can be better\.$/)
+  assert.doesNotMatch(dimensionSaid({ dimension: { ...seen, type: 'loc-position' } })[0].rest, /noise/)
+  // An answer with neither is no pass and no failure either.
+  assert.doesNotMatch(dimensionSaid({ dimension: { ...seen, verdict: { allowance: 'limit 0.05 mm' } } })[0].rest, /Within|Outside/)
+  assert.deepEqual(['dist-point-plane', 'angle-axis-axis', 'size-diameter', 'form-flatness', 'loc-coaxiality', 'loc-position', 'form-straightness', 'form-straightness-axis', 'runout-total'].map((x) => fieldsOf({ type: 'object', properties: { type: { type: 'string', enum: [x, 'b'] } } })[0].choices[0].label), ['Distance, point to plane', 'Angle, axis to axis', 'Diameter', 'Flatness', 'Coaxiality', 'Position', 'Straightness', 'Straightness of an axis', 'Total run-out'])
+})
+
+test('a scan laid on reference points: how well as a whole, each by itself, one only read said to be', () => {
+  // As align_references (b1780c5) answers.
+  const references = [
+    { name: 'Sphere 1', nominal: [0, 0, 10], hold: 'xyz', weight: 1, held: 0.0312, off: [0.03, -0.0086, 0] },
+    { name: 'Point 2', nominal: [120, 0, 10], hold: 'z', weight: 0, held: 0, off: [0.2, 0, -0.05] },
+  ]
+  assert.deepEqual(referencesSaid({ rms: 0.0213, references }), [{ head: 'The scan lies on its reference points to 0.021 mm (RMS).', rest: 'Sphere 1: 0.031 mm off where it is held (X 0.030 mm, Y -0.009 mm, Z 0.000 mm). Point 2, read only: off by X 0.200 mm, Y 0.000 mm, Z -0.050 mm.' }])
+  assert.deepEqual(referencesSaid(null), [])
 })
 
 test('a round tried: the sizes that build, those that do not, and that nothing was kept; the kernel’s own words left out', () => {

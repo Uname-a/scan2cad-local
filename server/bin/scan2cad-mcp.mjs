@@ -27,7 +27,7 @@ import { fileURLToPath } from 'node:url'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
-import { DONE, connect, expandInputs, freeFolder, pause } from './scan2cad.mjs'
+import { DONE, checkWord, connect, expandInputs, freeFolder, pause } from './scan2cad.mjs'
 import { filesOf } from '../src/openfiles.js'
 import { addedLines } from '../src/addedwords.js'
 import { agentTools } from '../src/agent.js'
@@ -259,13 +259,15 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
   function summary(s, copied = null) {
     const r = s.result ?? {}
     const st = s.job?.status
-    const lines = [`Job ${s.job?.id} (${s.job?.name}): ${WORDS[st] ?? st}${st === 'failed' && s.job?.error ? ` — ${s.job.error}` : ''}.`]
+    const lines = [`Job ${s.job?.id} (${s.job?.name}): ${checkWord(s) || (WORDS[st] ?? st)}${st === 'failed' && s.job?.error ? ` — ${s.job.error}` : ''}.`]
     // A raw capture cleaned before it was modelled (CLEANUP.md K80), and what stopped the part where that is unsure.
     if (r.whole) lines.push(`Cleaned first: ${r.whole.points - r.whole.kept} of ${r.whole.points} points taken away.`)
     if (st === 'waiting' && s.job.waitFor === 'cleaned') lines.push(`It waits because its cleanup is unsure of: ${r.whole?.unsure?.map((u) => u.words).join('; ')}. The person looks at it in the app; scan2cad_axes with up "+z" and x "+x" goes on as it is.`)
     // A change that could not be made leaves the part as it stood, and says why.
     if (st !== 'failed' && s.job?.error) lines.push(s.job.error)
     if (r.review?.withinT != null) lines.push(`The part: ${r.review.withinT} % of the scan within ±${r.tolerance?.T} mm.`)
+    // A check against a CAD part: its verdict in its own words, "cannot be told" with why.
+    if (checkWord(s) && r.inspect.verdict.words) lines.push(r.inspect.verdict.words)
     if (!s.job?.error || r.addedScans?.at(-1)?.places?.length) lines.push(...addedLines(r))
     if (r.bands) lines.push(`Bands: ${JSON.stringify(r.bands)}`)
     for (const w of (r.warnings ?? []).slice(0, 8)) lines.push(`Warning: ${w}`)

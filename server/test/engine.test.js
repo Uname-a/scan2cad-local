@@ -174,3 +174,16 @@ test('a round stopped at its time limit is taken off the tree, and builds when g
   assert.equal(built.answer?.json?.status, 'ok', said.join('\n'))
   assert.ok((await names()).includes('Round R1'))
 })
+
+// Last, for the page is loaded anew. A person can switch them on in the engine's own window, and the model then has them.
+test('the workspaces in beta, once switched on in the engine page, are as reviewed too', { skip: skipPage, timeout: 180000 }, async () => {
+  const beta = () => [...engine.tools.keys()].filter((n) => /^(texture|stl2cad)_/.test(n))
+  assert.deepEqual(beta(), [], 'not there unless switched on')
+  await browser.evaluate("localStorage.setItem('bananascan.beta', 'all'); location.reload()")
+  for (let i = 0; i < 90 && !beta().length; i++) {
+    await new Promise((r) => setTimeout(r, 1000))
+    await engine.status().catch(() => {})
+  }
+  assert.ok(beta().length > 20, 'their tools are listed')
+  assert.deepEqual(reviewTools(engine.tools.values()), [])
+})

@@ -380,7 +380,9 @@ Files, copied to D:\scans\bracket CAD:
 The status words are `met` (`done`), `target reached`, `not done`, `changed`,
 `failed` (with the error), `cancelled`, `waiting for its axes to be checked
 in the app`, `cut short when the app stopped`, `paused in the app`. Up to
-eight warnings are given.
+eight warnings are given. A scan checked against its CAD part has `pass`,
+`fail` or `cannot be told` in place of `met` and `not done`, with the
+verdict's own words: the last is neither a pass nor a failure.
 
 ### `scan2cad_build`
 

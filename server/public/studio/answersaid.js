@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// What two tools' answers come to, in a sentence or two (STUDIO.md W41): a
-// dimension measured, and a round tried at several sizes. The engine's own
+// What some tools' answers come to, in a sentence or two (STUDIO.md W41): a
+// dimension measured, a scan laid on reference points (CAPTURE.md Y47), and a
+// round tried at several sizes. The engine's own
 // names, numbers and marks for its parts are in the copy alone.
 
 import { t } from '../i18n.js'
@@ -11,7 +12,11 @@ import { plainly } from './plaintext.js'
 const ended = (s) => (!s || /[.!?]$/.test(s) ? s : `${s}.`)
 const said = (...parts) => parts.map((s) => ended(saySizes(plainly(s ?? '')))).filter(Boolean).join(' ')
 
-/** dimension_add's answer: "Plane distance: 10.4 mm", and between what, how it was read, and whether it keeps its limit. */
+/**
+ * dimension_add's answer: "Plane distance: 10.4 mm", and between what, how it was read, and whether it keeps its limit.
+ * A straightness or a run-out the scan did not show all of is the least it can be (atLeast), "≥"; within its limit it
+ * has pass null and why (untold): neither kept nor broken.
+ */
 export function dimensionSaid(json) {
   const d = json?.dimension
   if (!d?.label) return []
@@ -19,8 +24,23 @@ export function dimensionSaid(json) {
   const v = d.verdict
   // "limit 0.05 mm", "nominal 10.400 mm +0.1 mm / −0.1 mm"
   const limit = saySizes(String(v?.allowance ?? '').replace(/^limit /, ''))
-  const kept = !v ? '' : v.pass ? t('Within its limit: {limit}.', { limit }) : t('Outside its limit: {limit}.', { limit })
-  return [{ head: typeof d.value === 'number' ? `${d.label}: ${show(d.value)}` : `${d.label}: ${said(d.invalid) || '–'}`, rest: [ended(d.title), said(d.detail?.replaceAll(' · ', ', ')), kept, said(v?.alarm), said(d.warning)].filter(Boolean).join(' ') }]
+  const kept = !v ? '' : v.pass === true ? t('Within its limit: {limit}.', { limit }) : v.pass === false ? t('Outside its limit: {limit}.', { limit }) : t('Whether it is within its limit cannot be told: {limit}.', { limit })
+  // The engine's own opening words, said already.
+  const why = v && v.pass !== true && v.pass !== false ? said(String(v.untold ?? '').replace(/^cannot be told: (.)/, (_, c) => c.toUpperCase())) : ''
+  // Its furthest points apart: 0.015 mm of scatter reads a run-out of 0.10 as 0.18 (server/bench/tolerances.mjs).
+  const noisy = typeof d.value === 'number' && /^(form-straightness|runout-)/.test(d.type ?? '') ? t('Read point by point, with the scan’s own noise in it: the part itself can be better.') : ''
+  return [{ head: typeof d.value === 'number' ? `${d.label}: ${d.atLeast ? '≥ ' : ''}${show(d.value)}` : `${d.label}: ${said(d.invalid) || '–'}`, rest: [ended(d.title), said(d.detail?.replaceAll(' · ', ', ')), kept, why, said(v?.alarm), said(d.atLeast), said(d.warning), noisy].filter(Boolean).join(' ') }]
+}
+
+/** align_references' answer: how well the scan lies on its references as a whole, then how far each is off, one held no way at all as only read. */
+export function referencesSaid(json) {
+  if (!json?.references?.length) return []
+  const mm = (v) => lenText(v, 3)
+  const each = json.references.map((r) => {
+    const at = r.off.map((v, i) => `${'XYZ'[i]} ${mm(v)}`).join(', ')
+    return r.weight === 0 ? t('{name}, read only: off by {at}.', { name: r.name, at }) : t('{name}: {held} off where it is held ({at}).', { name: r.name, held: mm(r.held), at })
+  })
+  return [{ head: t('The scan lies on its reference points to {rms} (RMS).', { rms: mm(json.rms) }), rest: each.join(' ') }]
 }
 
 /** What the engine's sentence says beyond the sizes, which are said here with their unit: earlier rounds in the way, a crash. */

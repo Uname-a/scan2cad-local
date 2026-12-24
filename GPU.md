@@ -20,10 +20,12 @@ Placing scans on one another stays on the processor (GP16), its search
 mended. The repair of a large mesh, which never ended, takes a minute and a
 half (GP25), by asking the engine once instead of once a hole.
 
-`engine.json` pins Banana Scan `e9fc3e7` (23 December, its 0.15.11), which
-holds that mend (`5ab8a13`) and the facing search (`564e431`; its pull
-requests 88 and 89). Benched first, on `ff3cf8c` and
-again on this one, which adds a version number, against the engine before
+`engine.json` pinned Banana Scan `e9fc3e7` (23 December, its 0.15.11), and
+`01878ee` since 24 December (tolerances and alignment, `CAPTURE.md` Y45 and
+Y47, and one search tree for thickness and deviation; nothing of the card in
+it). Both hold that mend (`5ab8a13`) and the
+facing search (`564e431`; its pull requests 88 and 89). Benched first, on
+`ff3cf8c` and again on `e9fc3e7`, which adds a version number, against the engine before
 (`f0d6735` with the mend and the facing search) and against software: the
 three parts' results, STEP data and STL files are the same, every reading
 within 1.3e-6 mm of software's, and the Revo cleanup job's mesh has the same

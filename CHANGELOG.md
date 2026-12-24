@@ -7,6 +7,13 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A check that "cannot be told" is said so everywhere.** The command line and
+  an AI agent's tools called a scan checked against its CAD part "not done"
+  when the scanner's own error leaves its verdict open. They now say *pass*,
+  *fail* or *cannot be told*, the last with its reason, and `--json` has the
+  word as `check`.
+- **The engine is Banana Scan `01878ee`.** Its wall thickness and deviation
+  share one search tree, with the same readings.
 - **A run outlives more than one freeze of the engine.** It goes on from its
   last save up to three times, where the second freeze used to end it. After
   the first, the engine runs without the part of the browser that freezes it,

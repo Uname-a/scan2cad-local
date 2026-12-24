@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MESH_OPS, checkMeshStep } from '../src/cloud/meshops.js'
 import { withinSpheres } from '../src/cloud/smoothplaces.js'
+import { selectionMask } from '../src/cloud/select.js'
 import { MOST_PLACES, addPlace, smoothKeys } from '../public/mesh/stroke.js'
 import { rng } from '../bench/shapes.js'
 
@@ -42,6 +43,31 @@ test('the vertices within a stroke are those within any of its places', () => {
     for (let v = 0; v < 3000; v++) if (spheres.some((s) => Math.hypot(...s.centre.map((c, a) => P[3 * v + a] - c)) <= s.radius)) want.push(v)
     assert.deepEqual([...withinSpheres(P, 3000, spheres)], want)
   }
+})
+
+test('a stroke on the points is one pass over them, and takes what its dabs one by one take (C8)', () => {
+  const r = rng(7)
+  const n = 200_000
+  const P = Float32Array.from({ length: 3 * n }, () => r() * 100 - 50)
+  let reads = 0
+  const cloud = { count: n, positions: new Proxy(P, { get: (t, k) => (typeof k === 'string' && k.length < 8 && !Number.isNaN(Number(k)) ? (reads++, t[k]) : Reflect.get(t, k)) }) }
+  const dabs = Array.from({ length: 600 }, (_, i) => ({ kind: 'sphere', centre: [40 * Math.cos(i / 40), 40 * Math.sin(i / 40), i / 30 - 10], radius: 1.5 }))
+  const groups = []
+  for (let i = 0; i < dabs.length; i += 60) groups.push({ kind: 'many', op: 'or', parts: dabs.slice(i, i + 60) })
+  const stroke = { kind: 'many', op: 'or', parts: groups }
+  const got = selectionMask(stroke, cloud)
+  assert.ok(reads <= 4 * n, `${reads / (3 * n)} passes`)
+  const want = new Uint8Array(n)
+  for (const d of dabs) for (let i = 0; i < n; i++) if ((P[3 * i] - d.centre[0]) ** 2 + (P[3 * i + 1] - d.centre[1]) ** 2 + (P[3 * i + 2] - d.centre[2]) ** 2 <= d.radius ** 2) want[i] = 1
+  assert.ok(want.some(Boolean))
+  assert.ok(Buffer.from(got).equals(Buffer.from(want)))
+  // Inverted as a whole, and joined with what is not a dab.
+  const plain = { count: n, positions: P }
+  assert.ok(selectionMask({ ...stroke, invert: true }, plain).every((v, i) => v === 1 - want[i]))
+  const box = { kind: 'box', min: [-50, -50, -50], max: [0, 0, 0] }
+  const both = selectionMask({ kind: 'many', op: 'or', parts: [box, stroke] }, plain)
+  assert.ok(both.every((v, i) => v === (want[i] || (P[3 * i] <= 0 && P[3 * i + 1] <= 0 && P[3 * i + 2] <= 0) ? 1 : 0)))
+  assert.equal(selectionMask({ kind: 'many', op: 'or', parts: [dabs[0], { ...dabs[0], invert: true }] }, plain).every(Boolean), true, 'an inverted one is no dab')
 })
 
 test('a stroke is one pass of the engine, by the vertices it covers; a place at a time where they cannot be told', async () => {

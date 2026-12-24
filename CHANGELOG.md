@@ -26,7 +26,7 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 - **A slot fitted, and a caliper, in Studio.** Two more tools on the Reference
   tab. *Fit a slot*: click the wall of a slot with round ends, or of a key that
   shape, and its length, width and middle are read; *Dimension* can hold each
-  to a limit, and *Extract* takes it. *Caliper* reads a width at one spot of
+  to a limit. *Caliper* reads a width at one spot of
   the scan, over a wall or across a gap, with nothing fitted first; with too
   few points under a jaw it says the width is only a bound. A part with one of
   these in it does not open in an earlier version of the app.

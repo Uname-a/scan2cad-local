@@ -2566,6 +2566,24 @@ second half of Y78 and for Y83.
   enough (Y73), what to do when tracking is lost. It can be practised with no
   scanner, on a recorded scan played back, which also shows the app to a
   client who has no scanner on the desk. In the app's nine languages.
+  - **Built 24 December** (`public/firstscan.js`, `public/app/firstscan.js`):
+    "Your first scan, step by step", under the scanner's scans. Eight steps:
+    warming up, markers (with Y95's window), distance, speed, a place lost and
+    found again, when it is enough, turning the part over, and taking it into
+    the app. The scan grows as the scanner's cone passes over it, grey, orange
+    and green for unseen, thin and enough, with the distance, how much of the
+    view was scanned before, and "too near", "too far", "too quick" or "lost".
+  - **The recording is made up in code**: a plate with two bosses, scanned
+    with each of the usual mistakes once. No real scan is in the repository.
+    A scan of the person's own can be played in its place, where Revo Scan
+    kept its frames: its points and the path Y71's check gives, only read.
+  - The figures are guidance, not measured here: 200 to 400 mm is Revopoint's
+    for the MetroY; ten minutes' warm-up, a point seen in 5 frames as enough
+    and a view under half known as too quick are this app's own. A real scanner loses
+    its place by its markers and the part's shape, which the made-up scan does not model.
+  - Tried in the app on the made-up recording and on three real scans of 93 to
+    123 frames, read in 4 to 17 seconds. Not tried by someone new to scanning,
+    which is REQ-91's test. English only for now, as all new texts are.
 
 ### Phase 5 · Measuring, against Revo Measure
 

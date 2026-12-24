@@ -1290,6 +1290,8 @@ table.cmp td { word-break: break-word; }
 .fp-range label { display: flex; flex-direction: column; gap: 2px; }
 .fp-range input { width: 8em; }
 .fp-acts { gap: var(--s2); }
+.fs-says { display: grid; grid-template-columns: 1fr auto; gap: 2px var(--s3); margin: 0 0 var(--s3); }
+.fs-says dd { margin: 0; font-variant-numeric: tabular-nums; }
 .guide-dlg { width: min(640px, 94vw); }
 .guide-dlg form { padding: var(--s3) var(--s4) var(--s4); display: grid; gap: var(--s3); max-height: 82vh; overflow: auto; }
 .guide-dlg form { padding-top: 0; }

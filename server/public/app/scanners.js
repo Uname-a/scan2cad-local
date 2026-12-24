@@ -606,6 +606,9 @@ $('#scanners-list').onclick = async (e) => {
   }
 }
 
+// The first scan, led (Y98): drawn in 3D, so read only when it is asked for.
+$('#fs-open').onclick = () => import('./firstscan.js').then((m) => m.openFirstScan(scans)).catch(fail)
+
 $('#scanners-more').onclick = () => {
   all = !all
   renderScans()

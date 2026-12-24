@@ -60,7 +60,7 @@
       <h2 class="list-h" id="scanners-h"></h2>
       <div class="scan-go" id="scanners-go"></div>
       <p id="mf-kept" class="small mk-ask eng" hidden></p>
-      <p class="small mk-ask"><button type="button" class="link small" id="mk-open" title="Before scanning: how many marker dots the part needs, on what, and where each goes">Where do the markers go?</button> <button type="button" class="link small" id="fr-open" title="One text file with what this app knows of the scanner, for you to send">A fault report…</button></p>
+      <p class="small mk-ask"><button type="button" class="link small" id="mk-open" title="Before scanning: how many marker dots the part needs, on what, and where each goes">Where do the markers go?</button> <button type="button" class="link small" id="fs-open" title="How a scan is made, a step at a time, on a recorded one: no scanner needed">Your first scan, step by step</button> <button type="button" class="link small" id="fr-open" title="One text file with what this app knows of the scanner, for you to send">A fault report…</button></p>
       <!-- The scanner's camera read live (CAPTURE.md Y108, app/scannerlive.js): nothing sent to the scanner; the laser on only while shown. -->
       <div class="scan-live" id="scanners-live" hidden></div>
       <p class="dim small" id="scanners-paid" hidden></p>
@@ -1879,6 +1879,32 @@
     <div id="mk-pic" class="mk-pic"></div>
     <div class="row"><span id="mk-key" class="ml-key small"></span><button type="button" id="mk-save" class="small ghost" style="margin-left: auto">Save the picture</button></div>
   </div>
+</dialog>
+
+<!-- The first scan, led, on a recorded one played back (CAPTURE.md Y98; app/firstscan.js). -->
+<dialog id="fs-dlg" class="ml-dlg" aria-labelledby="fs-title">
+  <header class="row"><h2 id="fs-title">Your first scan</h2><span id="fs-busy" class="dim small" role="status"></span><form method="dialog" style="margin-left: auto"><button value="close" class="ghost icon" aria-label="Close">✕</button></form></header>
+  <div class="ml-body">
+    <div id="fs-view" class="ml-view"></div>
+    <div class="fp-side">
+      <p id="fs-step" class="dim small"></p>
+      <div aria-live="polite">
+        <h3 id="fs-what"></h3>
+        <div id="fs-text"></div>
+      </div>
+      <p><button type="button" id="fs-go" class="small ghost" hidden></button></p>
+      <p class="row"><button type="button" id="fs-play" class="small">Play</button><span id="fs-now"></span></p>
+      <input type="range" id="fs-slide" class="fp-slide" min="0" max="0" step="1" value="0" aria-label="Through the scan in time">
+      <dl class="fs-says small">
+        <dt>Distance</dt><dd id="fs-mm"></dd>
+        <dt>Of its view, scanned already</dt><dd id="fs-known"></dd>
+        <dt>Of the part, scanned</dt><dd id="fs-seen"></dd>
+      </dl>
+      <p id="fs-which-row" class="small" hidden><label>Played back: <select id="fs-which"></select></label></p>
+      <p class="row fp-acts"><button type="button" id="fs-prev" class="small ghost">Back</button><button type="button" id="fs-next" class="small primary">Next</button></p>
+    </div>
+  </div>
+  <footer id="fs-key" class="ml-key small"></footer>
 </dialog>
 
 <!-- A fault report to send (CAPTURE.md Y97; app/faultreport.js). -->

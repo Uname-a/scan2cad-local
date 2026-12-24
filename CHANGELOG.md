@@ -7,6 +7,9 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Your first scan, step by step.** Eight steps from warming up to taking the
+  scan into the app, each shown on a recorded scan played back, so it can be
+  practised with no scanner. A scan of your own can be played back too.
 - **Your AI agent sees your scanner's scans.** Over MCP it can list what Revo
   Scan has made (`scan2cad_scans`) and model, build or clean one of them,
   nothing looked for on disk. It cannot start the scanner.

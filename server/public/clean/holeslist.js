@@ -39,9 +39,10 @@ export function showHoles() {
   if (index() < 0) at = null
   const open = holes.filter((h) => h.state === 'open')
   const count = mesh?.current?.holes?.count ?? 0
+  const listed = mesh?.current?.holes?.list?.length ?? 0
   $('#cl-mesh-holes-box').hidden = !holes.length
   $('#cl-mesh-holes-note').textContent = open.length ? tn(open.length, '{n} opening left open: fill it only where the part has no opening there.', '{n} openings left open: fill each only where the part has no opening there.', { n: fmt(open.length) }) : t('Every hole is filled, or left open as you said.')
-  if (count > (mesh.current.holes.list?.length ?? 0)) $('#cl-mesh-holes-note').textContent += ` ${t('The {n} widest of {all} are listed.', { n: fmt(mesh.current.holes.list.length), all: fmt(count) })}`
+  if (count > listed) $('#cl-mesh-holes-note').textContent += ` ${t('The {n} widest of {all} are listed.', { n: fmt(listed), all: fmt(count) })}`
   const kinds = [...new Set(open.map((h) => h.kind).filter(Boolean))]
   $('#cl-mesh-kinds').innerHTML = kinds.map((k) => `<button type="button" class="small" data-kind="${k}"><span class="hole-dot" style="background:${COLOURS[k]}"></span>${esc(t('Fill the {kind}', { kind: KINDS[k]() }))}</button>`).join('')
   $('#cl-mesh-holes').innerHTML = holes.map((h, i) => `<li data-hole="${i}" class="${h.state}"></li>`).join('')

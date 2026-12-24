@@ -32,12 +32,15 @@
 //   times over: a row of Grows is one selection, not each round the one before (public/clean/resized.js)
 // - { kind: 'all' }
 // and may carry invert: true. { kind: 'many', parts: [selection …], op: 'or' | 'and' } joins several.
+// - { kind: 'row', of: selection, then: [step …] } — very many made one on another: each step a grow, a shrink or a many
+//   without the selection it is made on, which is all before it (public/clean/selectrow.js, STUDIO.md W80)
 //
 // Any of them may also carry shown: { scans?: [k …], plane?: { point, normal } } (STUDIO.md W10): what the view showed
 // as it was made. Only points of those scans, on the side of the plane its normal points to, can be in it, inverted or
 // not; and in a shape on screen that takes only what is seen, what was not shown hides nothing behind it. Kept with
 // the selection, so a step replays the same; without it every point counts, as before.
 
+import crypto from 'node:crypto'
 import { spacingOf } from './grid.js'
 import { baseMask, components, pieceAt, scorePieces } from './clusters.js'
 import { itemMask } from './item.js'
@@ -46,6 +49,7 @@ import { Reach } from './growmask.js'
 import { eachWithin } from './smoothplaces.js'
 import { planeThrough, planeWhy } from '../../public/mesh/plane3.js'
 import { MOST_TIMES } from '../../public/clean/resized.js'
+import { FOLD_AT, MOST_ROW, folded, stepOn } from '../../public/clean/selectrow.js'
 import { polygonTest, project, shapeTest } from '../../public/mesh/shapes.js'
 
 export { polygonTest }
@@ -54,7 +58,7 @@ const finite = (v, n) => Array.isArray(v) && v.length === n && v.every((x) => Nu
 const MAX_POLYGON = 4096
 /** A corner drawn on screen, to a thousandth of a pixel: the digits past that were half of a cleanup's file (AUDIT-2026-11-30 C2). */
 const onScreen = (v) => Math.round(Number(v) * 1e6) / 1e6
-/** So many selections one inside another, at most: a row of Grows alike is one of them. */
+/** So many selections one inside another, at most, those made one on another in a row (selectrow.js) counted as one. */
 const MAX_DEPTH = 200
 const tooDeep = () => new Error('This selection is made of too many steps, one on top of another. Delete what is selected so far, or clear it, and go on from there.')
 
@@ -84,6 +88,7 @@ function checkShown(shown) {
  */
 export function checkSelection(sel, depth = 0, of = 'points') {
   if (!sel || typeof sel !== 'object') throw new Error('A selection is needed.')
+  if (depth === 0) sel = folded(sel)
   if (of === 'triangles' && ['scan', 'item', 'connected', 'alike'].includes(sel.kind)) throw new Error(`Not a selection of a mesh’s triangles: ${sel.kind}`)
   const out = checkKind(sel, depth, of)
   const shown = checkShown(of === 'triangles' && sel.shown ? { plane: sel.shown.plane } : sel.shown)
@@ -139,6 +144,10 @@ function checkKind(sel, depth, what) {
       if (!finite(sel.point, 3)) throw new Error('A piece is chosen by a point on it.')
       if (sel.gap !== undefined && sel.gap !== null && !(Number(sel.gap) > 0 && Number(sel.gap) <= 50)) throw new Error('A piece’s gap: over 0, at most 50 mm.')
       return { kind: 'connected', point: sel.point.map(Number), gap: sel.gap ? Number(sel.gap) : null, invert }
+    case 'row':
+      if (depth > MAX_DEPTH) throw tooDeep()
+      if (!Array.isArray(sel.then) || !sel.then.length || sel.then.length > MOST_ROW) throw new Error(`A row of selections has 1 to ${MOST_ROW} steps.`)
+      return { kind: 'row', of: checkSelection(sel.of, depth + 1, what), then: sel.then.map((s) => checkStep(s, depth + 1, what)), invert }
     case 'grow':
     case 'shrink': {
       if (depth > MAX_DEPTH) throw tooDeep()
@@ -161,6 +170,13 @@ function checkKind(sel, depth, what) {
     default:
       throw new Error(`Not a kind of selection: ${sel.kind}`)
   }
+}
+
+/** A row's step, checked as the selection it is on something: what it is on left out again. */
+function checkStep(step, depth, what) {
+  if (!['grow', 'shrink', 'many'].includes(step?.kind) || (step.kind === 'many' && !Array.isArray(step.parts))) throw new Error('A row’s steps are each a grow, a shrink or a joined selection.')
+  const { of: _on, ...s } = checkSelection(stepOn({ kind: 'all' }, step), depth, what)
+  return s.kind === 'many' ? { ...s, parts: s.parts.slice(1) } : s
 }
 
 /**
@@ -254,16 +270,93 @@ function take(sel, cloud, mask, last, kept) {
   const slow = kept && SLOW.has(sel.kind)
   const had = slow && kept.mask(sel)
   if (had) return mask.set(had)
-  let allow = null
-  if (sel.shown) {
-    const key = JSON.stringify(sel.shown)
-    if (last.key !== key) Object.assign(last, { key, mask: shownMask(sel.shown, cloud) })
-    allow = last.mask
-  }
+  const allow = allowed(sel, cloud, last)
   fill(sel, cloud, mask, allow, last, kept)
-  if (sel.invert) for (let i = 0; i < cloud.count; i++) mask[i] ^= 1
-  if (allow) for (let i = 0; i < cloud.count; i++) mask[i] &= allow[i]
+  turned(sel, mask, allow)
   if (slow) kept.keepMask(sel, mask)
+}
+
+/** What was shown as a selection was made, a byte a point; null for all of it. */
+function allowed(sel, cloud, last) {
+  if (!sel.shown) return null
+  const key = JSON.stringify(sel.shown)
+  if (last.key !== key) Object.assign(last, { key, mask: shownMask(sel.shown, cloud) })
+  return last.mask
+}
+
+/** A mask turned round where the selection is, then less what was not shown. */
+function turned(sel, mask, allow) {
+  const n = mask.length
+  if (sel.invert) for (let i = 0; i < n; i++) mask[i] ^= 1
+  if (allow) for (let i = 0; i < n; i++) mask[i] &= allow[i]
+}
+
+const idOf = (x) => crypto.createHash('sha1').update(JSON.stringify(x)).digest('base64')
+
+/**
+ * A row's points into an empty mask, step after step in the one mask. With kept, on from the last of its steps whose
+ * points are there: each is known by itself and by all before it, so a step added to a row a thousand long is the one
+ * worked out.
+ */
+function fillRow({ of, then }, cloud, mask, last, kept) {
+  let from = 0
+  let times = 0
+  const steps = []
+  if (kept) {
+    let id = idOf(of)
+    for (const s of then) {
+      steps.push({ ...s, of: id })
+      id = idOf(steps.at(-1))
+    }
+    for (from = then.length; from > 0; from--) {
+      const had = kept.mask(steps[from - 1])
+      if (had) {
+        mask.set(had)
+        break
+      }
+      const some = steps[from - 1].by ? kept.grown(steps[from - 1]) : null
+      if (some?.mask) {
+        mask.set(some.mask)
+        times = some.from
+        from--
+        break
+      }
+    }
+  }
+  if (!from && !times) {
+    // Made a row just now: what it was before the last step was kept as one inside another.
+    const before = kept && then.length > 1 && then.length <= FOLD_AT + 1 ? then.slice(0, -1).reduce(stepOn, of) : null
+    const had = before && (SLOW.has(before.kind) ? kept.mask(before) : before.invert || before.shown ? null : kept.mask({ op: before.op, parts: before.parts }))
+    if (had) {
+      mask.set(had)
+      from = then.length - 1
+    } else take(of, cloud, mask, last, kept)
+  }
+  let part = null
+  for (let k = from; k < then.length; k++, times = 0) {
+    const s = then[k]
+    if (s.kind === 'many') {
+      for (const p of s.parts) {
+        if (part) part.fill(0)
+        else part = new Uint8Array(cloud.count)
+        take(p, cloud, part, last, kept)
+        if (s.op === 'and') for (let i = 0; i < part.length; i++) mask[i] &= part[i]
+        else for (let i = 0; i < part.length; i++) mask[i] |= part[i]
+      }
+    } else spread(s, cloud, mask, last, kept, times)
+    turned(s, mask, allowed(s, cloud, last))
+  }
+  if (kept && then.length) kept.keepMask(steps.at(-1), mask)
+}
+
+/**
+ * A mask grown or shrunk as sel says, from: so many times of it done already. Grow: a point is in where any selected
+ * lies within by. Shrink: a selected point stays where none left out does. Over once nothing is left to change.
+ */
+function spread(sel, cloud, mask, last, kept, from) {
+  if (!kept && last.reach?.r !== sel.by) last.reach = new Reach(cloud.positions, cloud.count, sel.by)
+  const reach = kept ? kept.reach(sel.by) : last.reach
+  for (let k = from; k < (sel.times ?? 1) && reach.spread(mask, sel.kind === 'grow' ? 1 : 0, mask); k++);
 }
 
 /** A brush stroke's dabs: the spheres of a joined selection that is of nothing else, whole and as they are; else null. */
@@ -349,13 +442,12 @@ function fill(sel, cloud, mask, allow, last, kept) {
       const had = kept?.grown(sel)
       if (had?.mask) mask.set(had.mask)
       else take(sel.of, cloud, mask, last, kept)
-      // Grow: a point is in where any selected lies within by. Shrink: a selected point stays where none left out does.
-      // Over once nothing is left to change.
-      if (!kept && last.reach?.r !== sel.by) last.reach = new Reach(P, n, sel.by)
-      const reach = kept ? kept.reach(sel.by) : last.reach
-      for (let k = had?.from ?? 0; k < (sel.times ?? 1) && reach.spread(mask, sel.kind === 'grow' ? 1 : 0, mask); k++);
+      spread(sel, cloud, mask, last, kept, had?.from ?? 0)
       break
     }
+    case 'row':
+      fillRow(sel, cloud, mask, last, kept)
+      break
     case 'many': {
       // A stroke is looked through once, not once a dab (AUDIT-2026-11-30 C8).
       const dabs = sel.op === 'or' ? dabsOf(sel) : null
@@ -405,6 +497,7 @@ function* allOf(sel) {
     yield s
     if (s.of) left.push(s.of)
     if (Array.isArray(s.parts)) left.push(...s.parts)
+    if (Array.isArray(s.then)) left.push(...s.then)
   }
 }
 

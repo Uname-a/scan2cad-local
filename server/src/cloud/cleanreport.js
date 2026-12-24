@@ -91,7 +91,7 @@ export function reportOf(state, { name = 'scan', capture = null } = {}) {
     inferred: { dotPoints: steps.filter((s) => s.enabled && s.dots).reduce((n, s) => n + s.dots.filled, 0), holesFilled: filledHoles, drawnAcross: drawn },
     pastSpec,
     mesh: c
-      ? { triangles: c.triangles, edge: c.edge ?? null, closed: Boolean(c.closed), area: c.area ?? null, volume: c.closed ? (c.volume ?? null) : null, box: c.box ?? null, how: c.how ?? null, shaped: c.shaped ?? null, spikes: c.spikes ?? null, even: c.even ?? null, half: c.half ?? null, faults: c.doctor?.faults ?? null, holesLeft: kinds, leftOnPurpose: onPurpose, steps: meshSteps, files: c.files ?? [], stale: Boolean(state.mesh.stale), madeUp: c.madeUp ?? null }
+      ? { triangles: c.triangles, edge: c.edge ?? null, closed: Boolean(c.closed), area: c.area ?? null, volume: c.closed ? (c.volume ?? null) : null, box: c.box ?? null, how: c.how ?? null, shaped: c.shaped ?? null, spikes: c.spikes ?? null, even: c.even ?? null, half: c.half ?? null, faults: c.doctor?.faults ?? null, holesLeft: kinds, leftOnPurpose: onPurpose, steps: meshSteps, files: c.files ?? [], stale: Boolean(state.mesh.stale), madeUp: c.madeUp ?? null, otherSide: c.otherSide ?? null }
       : null,
   }
 }
@@ -151,6 +151,8 @@ export function reportHtml(r, { lang = 'en', sizes = 'mm' } = {}) {
   // A mesh step's row: a reduction says how far it strays, and past ±0.1 mm where it does.
   const meshDid = (s) => {
     if (s.op === 'smooth' && s.enabled && s.limit) return ` — ${t(mark('moved at most {mm} mm'), { mm: L(s.limit) })}`
+    // CLEANUP.md K92: a face laid on the shape that fits it, how far that moved it.
+    if (s.op === 'onto' && s.enabled && s.did) return ` — ${s.did.radius ? `${t(mark('onto a cylinder of Ø{mm} mm'), { mm: L(+(2 * s.did.radius).toFixed(3)) })} · ` : ''}${t(mark('moved at most {mm} mm'), { mm: L(s.did.max) })}${s.did.past ? ` · ${t(mark('past half of ±0.1 mm, as asked'))}` : ''}`
     // CLEANUP.md K90: faces moved on purpose, and a copy at another scale beside the mesh.
     if (s.enabled && s.did?.moved) return ` — ${t(mark('every face moved {mm} mm'), { mm: L(s.did.moved) })}`
     if (s.enabled && s.did?.wall) return ` — ${t(mark('a wall of {mm} mm'), { mm: L(s.did.wall) })}`
@@ -184,7 +186,8 @@ ${shapedWords ? `<p>${H(shapedWords)}</p>` : ''}
 ${k71Words ? `<p>${H(k71Words)}</p>` : ''}
 ${Object.keys(m.holesLeft).length ? `<p>${H(t(mark('Left open:')))} ${Object.entries(m.holesLeft).map(([k, n]) => H((KIND[k] ?? KIND.unknown)(n))).join(', ')}${m.leftOnPurpose?.length ? `. ${H(tn(m.leftOnPurpose.length, '{n} of them on purpose.', '{n} of them on purpose.', { n: fmt(m.leftOnPurpose.length) }))}` : ''}</p>` : ''}
 ${m.steps.length ? `<table><tr><th>${H(t(mark('Mesh step')))}</th><th>${H(t(mark('Made')))}</th></tr>${m.steps.map((s) => `<tr><td>${H(t(s.words))}${s.enabled ? '' : ` (${H(t(mark('off')))})`}${s.error ? ` — ${H(sz.say(s.error))}` : H(meshDid(s))}</td><td>${H(by[s.by] ?? s.by)}</td></tr>`).join('')}</table>` : ''}
-${m.madeUp ? `<p>${H(t(mark('{pct} % of its surface made up rather than scanned: amber in the PLY, OBJ and GLB; the STL and 3MF carry no colour.'), { pct: (100 * m.madeUp.share).toFixed(1) }))}</p>` : ''}
+${m.madeUp ? `<p>${H(t(mark('{pct} % of its surface made up rather than scanned: amber in the PLY, OBJ, GLB and 3MF; the STL carries no colour.'), { pct: (100 * m.madeUp.share).toFixed(1) }))}</p>` : ''}
+${m.otherSide?.points ? `<p>${H(t(mark('{n} points brought from the part’s other side, across its mirror plane, where there was no scan.'), { n: fmt(m.otherSide.points) }))}${m.otherSide.rms !== undefined ? ` ${H(t(mark('Where both sides were scanned they lie {mm} mm off each other.'), { mm: L(m.otherSide.rms) }))}` : ''}${m.otherSide.ends ? ` ${H(t(mark('Where the middle lies was told only by where its faces end: to a few tenths of a millimetre.')))}` : ''}</p>` : ''}
 <p class="dim">${H(m.files.join(', '))}</p>` : ''}
 </body></html>`
 }

@@ -63,6 +63,33 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 - **The note before the engine starts names all that an AI model reads:** the
   part's name, your description and your hints too. And the app no longer has
   spelling dictionaries fetched from Google (Windows and Linux).
+- **Cleaning: with the tools on the mesh, the line under the view counts its
+  triangles,** with the mesh's size, not the points.
+- **Cleaning: a change to the mesh no longer makes every step again.** The mesh
+  is kept as each of its last few states: a new step is made on the one before
+  it, and Undo and Redo bring one back without the engine. On a mesh of 2.4
+  million triangles a stroke of Smooth took 49 seconds in place
+  of 99, and Undo 10 in place of 104.
+- **Cleaning: a face of the mesh made flat or round** (Engineer). For putty, a
+  label or a dent: select the face, press **Flat or round**, and it is laid on
+  the plane or the cylinder that fits it. The step says how far that moved it,
+  and says so where it is more than half of ±0.1 mm.
+- **Cleaning: a side not scanned, from the part's other side** (Engineer). For a
+  part that is its own mirror image, "Sides not scanned" under Mesh brings the
+  other side across the middle, found by the app or laid by hand with the
+  cutting plane, only where there is no scan. What it brings is marked as made
+  up and counted in the report. A hole of one side alone stays open. Tried on
+  made-up parts; on a scan with thin walls it may bring nothing.
+- **Cleaning: the 3MF has its colours:** the points' own, amber where the mesh is
+  made up, or the scan's picture.
+- **Cleaning: kept lists put right.** A kept list of steps can be deleted; in
+  Simple, **Go back to…** brings one back; and in Engineer Compare sets one
+  beside the steps as they are, with the line to drag.
+- **Cleaning: many cleanups in one table.** Select them in the list and press
+  **Results as CSV**: points in and out, what each step took, the holes, what was
+  made up, the mesh and what the one press was unsure of, a line each.
+- **Cleaning: a selection can be made in as many steps as you like.** Past 200
+  grown, shrunk, added or taken away one on another it was refused.
 - **Cleaning: a long brush stroke is quick on a large scan.** It is looked
   through once, however many places it was painted at; before, once for each.
   Damaged or made-up LAS, OBJ, text and cleanup files are refused sooner, and

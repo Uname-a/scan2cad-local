@@ -12,7 +12,7 @@ import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 
 /** CRC-32 as zip takes it: zlib's own where Node has it, else a table. */
-const crc32 =
+export const crc32 =
   typeof zlib.crc32 === 'function'
     ? (buf, value = 0) => zlib.crc32(buf, value) >>> 0
     : (() => {
@@ -29,7 +29,7 @@ const crc32 =
       })()
 
 /** A date as zip's DOS time and date (two seconds apart, from 1980). */
-function dosTime(d) {
+export function dosTime(d) {
   const y = Math.max(1980, d.getFullYear())
   return { time: (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), date: ((y - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate() }
 }

@@ -1362,7 +1362,7 @@ body:not(.bench) .vpanel { padding-right: 44px; }
 .clean-wipe:focus-visible { outline: none; }
 .clean-wipe:focus-visible::after { outline: 2px solid var(--text); outline-offset: 2px; }
 .clean-wipe span { position: absolute; top: 50%; margin-top: -11px; padding: 2px 8px; font-size: var(--fs-xs); line-height: 18px; border-radius: var(--radius-s); background: var(--panel); border: 1px solid var(--line); white-space: nowrap; pointer-events: none; }
-.clean-wipe .before { right: 22px; }
+.clean-wipe .before { right: 22px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 .clean-wipe .after { left: 22px; }
 .clean-view.drawing { cursor: crosshair; }
 .clean-view.picking { cursor: pointer; }

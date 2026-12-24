@@ -2956,12 +2956,28 @@ and the reference bolt, 37 to 45 %. The reference shaft and the fridge bracket,
 point clouds, were not asked. Of 44 Revo clouds cleaned as the one press does,
 only 3aed2317's own newly crosses it (59 to 65 %).
 
-**An estimate, not a run.** The route was not run with it yet. Worked out
-without the engine: each mesh cut by the half plane the route would take first,
-that outline turned about the axis found, and the mesh's points measured
-against it. Within 0.1 mm: 46 % of the raw mesh's, 46 % of the hand's (its
-other two angles 43 to 46 % and 42 to 48 %). The route's own fit of the outline
-is not in it.
+**The route run, before and after.** 3aed2317's raw cloud, the same code but
+for that change; cover is the share of the hand's mesh within 0.1 and 0.25 mm
+of the part, fit the share of the part within them of that mesh:
+
+| | within T | cover | fit |
+|---|---|---|---|
+| raw, before | 2.1 | 2.3 / 5.3 | 3.0 / 7.2 |
+| raw, after | 48.2 | 50.0 / 62.8 | 35.2 / 45.3 |
+| hand, after (as before) | 51.1 | 50.0 / 70.7 | 27.4 / 39.6 |
+
+The sides' normals averaged over 0.79 mm, 67 % ran through one axis, and half
+the profile revolved was kept. It is level with the hand's within 0.1 mm of
+cover, ahead of it in fit, and behind it within T and at 0.25 mm of cover.
+
+**In the running app** (the bracket on a turntable, its clamp the one place in
+doubt; the page worked by hand). The part waited; "Open the cleanup" asked the
+one place; "Put it back" sent the part on by itself, its mesh made again by the
+part's run, and it was built with the block (96.5 %). Opened again from the
+part, the block left out after all, nothing was sent by itself; "Make the mesh
+again", then "Build the part again" built the same part without it (98.4 %),
+the one before kept as version 1. The cleanup's own page goes on showing its
+old mesh after the last answer, and says it is out of date.
 
 **Which scans read as a raw capture.** 28 ordinary scans of the test data asked
 again, clouds and meshes: none does (before, four meshes did, by marker

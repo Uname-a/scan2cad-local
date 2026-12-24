@@ -1540,12 +1540,13 @@ on the strip or in the stage it belongs to.
   1.0°. Where they do not meet as read they are now averaged over a small
   patch (`profile.js` turnedAxis): 53 % become 68 %, over the 60 % asked. Of
   49 other meshes and 43 other clouds none is newly taken for turned.
-  **Left.** The route itself was not run since that change, so its gain on
-  3aed2317 is an estimate only: a revolve could bring some 46 % within
-  0.1 mm, as from the hand's. Not measured either: the hand arms of 72f3b78a,
+  The route run
+  with it brings 3aed2317's raw capture from 2.1 to 48.2 % within 0.1 mm
+  (51.1 % by hand). "Build the part again" and the last answer building the
+  part were tried in the running app and work.
+  **Left.** Not measured yet: the hand arms of 72f3b78a,
   f3759c9c and 44a8ac6f; the raw arm of e529f51d, and again of f3759c9c and
-  fc8168ec since the foot's mend; "Build the part again" and the answers in
-  the running app (tests with a stand-in engine pass). 34cf221e and 44a8ac6f
+  fc8168ec since the foot's mend. 34cf221e and 44a8ac6f
   do not read as raw captures and get the light cleaning. The setting stays
   off until "Done when" is met. Figures: `docs/cleanup-measurements.md`
   ("K80").

@@ -85,6 +85,51 @@ test('filling: every hole at once when none is known to be a bore end, nothing w
   assert.equal(await fillScanHoles({ dir: '.', size: 8, tryCall }), null)
 })
 
+test('an engine that lists every hole by its number: all but the bores\' ends in one call', async () => {
+  const def = {
+    part: diff(box([-20, -12, 0], [20, 12, 5]), cyl('z', [-12, 0, 0], 3.3, -1, 6)),
+    bounds: [[-20, -12, 0], [20, 12, 5]],
+    cell: 0.4,
+    hidden: [{ normal: [0, 0, -1], minDot: 0.9 }],
+    markers: [],
+    pose: { rotate: [0, 0, 0], move: [0, 0, 0] },
+    seed: 5,
+  }
+  const scan = makeScan(def)
+  const n = scan.positions.length / 3
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-holes-'))
+  const rims = Array.from({ length: 270 }, (_, i) => ({ number: i + 1, centre: [-18 + (i % 30) * 1.2, 4 + Math.floor(i / 30), 5], fill: true }))
+  rims.push({ number: 271, centre: [-12, 0, 0], fill: true }, { number: 272, centre: [0, 0, 0], fill: false })
+  const calls = []
+  const said = []
+  let whole = true
+  const tryCall = async (name, args) => {
+    calls.push([name, args])
+    if (name === 'mesh_fill_holes_preview') return { json: { list: rims } }
+    if (name === 'mesh_inspect') return { json: { holes: { holes: 0, centres: [] } } }
+    if (name === 'mesh_fill_holes') return whole ? { json: {} } : null
+    if (name === 'export_cloud') {
+      const rows = Array.from({ length: n }, (_, i) => [...scan.positions.slice(3 * i, 3 * i + 3), ...scan.normals.slice(3 * i, 3 * i + 3)].join(' '))
+      fs.writeFileSync(args.path, `ply\nformat ascii 1.0\nelement vertex ${n}\n${['x', 'y', 'z', 'nx', 'ny', 'nz'].map((k) => `property float ${k}`).join('\n')}\nend_header\n${rows.join('\n')}\n`)
+    }
+    return { json: {} }
+  }
+  try {
+    const r = await fillScanHoles({ dir, size: 8, tryCall, log: (x) => said.push(x) })
+    const fills = calls.filter((c) => c[0] === 'mesh_fill_holes')
+    assert.equal(fills.length, 1)
+    assert.deepEqual(fills[0][1].holes, Array.from({ length: 270 }, (_, i) => i + 1), 'neither the bore nor the wide opening')
+    assert.deepEqual([r.holes, r.filled, r.bores.length], [271, 270, 1])
+    assert.match(said[0], /271 under 8 mm in the scan, filling 270 of them in one go/)
+    // Refused as a whole, the way of an engine without the list.
+    whole = false
+    assert.equal(await fillScanHoles({ dir, size: 8, tryCall, log: (x) => said.push(x) }), null)
+    assert.ok(calls.some((c) => c[0] === 'mesh_inspect'))
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('filling beside bores: the holes narrower than any bore in one call, the bores left open, the rest one by one (D22)', async () => {
   // A plate with two Ø6.6 bores whose ends were not scanned, and a scan with many holes about.
   const def = {

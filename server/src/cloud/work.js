@@ -25,6 +25,7 @@ import { verticesWithin } from './smoothplaces.js'
 import { textureOfJob } from './texture.js'
 import { framesTextureOfJob } from '../capture/frametexture.js'
 import { selfCheck } from './selfcheck.js'
+import { meshMoved, pointsMoved } from './moved.js'
 import { writeSelected, writeSplit } from './splitoff.js'
 import { placeAndRead } from './addedread.js'
 import { cardWords, openCard } from './card.js'
@@ -105,6 +106,11 @@ const TASKS = {
   aiRender: ({ jobDir, focus }) => ({ result: renderForAi(jobDir, focus) }),
   listPicture: ({ jobDir }) => ({ result: makePicture(jobDir) }),
   aiLook: ({ jobDir, state }) => ({ result: lookItems(jobDir, state) }),
+  // How far the points, or the mesh's triangles, moved (moved.js, K84).
+  moved: ({ jobDir, state, stl, first, box }) => {
+    const r = stl ? meshMoved(jobDir, state, stl) : pointsMoved(jobDir, state, { first, box })
+    return { result: r, transfer: [r.values.buffer] }
+  },
   gaps: ({ jobDir, state, first, box }) => {
     const r = scanGaps(jobDir, state, { first, box })
     return { result: r, transfer: [r.values.buffer] }

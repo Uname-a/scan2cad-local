@@ -334,10 +334,12 @@
                       <option value="piece">piece</option>
                       <option value="gap">gap between scans</option>
                       <option value="sure">how sure</option>
+                      <option value="moved">how far it moved</option>
                     </select></label>
-                    <label title="The scans as read beside what the steps left: before, after, or both with what was taken away in grey">Compare <select id="cl-compare">
+                    <label title="The scans as read beside what the steps left: before, after, a line across the view with before on its left and after on its right, or both with what was taken away in grey">Compare <select id="cl-compare">
                       <option value="after">after</option>
                       <option value="before">before</option>
+                      <option value="line">by a line to drag</option>
                       <option value="both">before and after</option>
                     </select></label>
                     <details class="clean-shows" id="cl-shows">
@@ -356,6 +358,7 @@
                       <option value="textured">its texture</option>
                       <option value="madeUp">grey, made up in amber</option>
                       <option value="plain">plain grey</option>
+                      <option value="moved">how far off the points</option>
                     </select></label>
                     <button type="button" id="cl-split" data-icon="sideBySide" data-icon-size="18" class="eng" aria-pressed="false" title="Two scans side by side, to pick matching points in each"><span>Side by side</span></button>
                     <button type="button" id="cl-whole" data-icon="fit" data-icon-size="18" title="The whole scan in view (Ctrl + D)"><span>Whole scan</span></button>

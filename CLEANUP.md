@@ -1652,6 +1652,15 @@ on the strip or in the stage it belongs to.
   far it moved", for what smoothing, simplifying and meshing did (K48's
   open "colour by distance"). In Simple the one click's result opens with
   the line in the middle.
+  **Built (24 December).** Compare, "by a line to drag" (`clean/wipe.js`): the
+  line is dragged, or moved with the arrow keys; taking up a tool puts it
+  away, so nothing is selected on the half that is not there any more. The
+  mesh is on its right, the points as read on its left. The distances
+  (`cloud/moved.js`, `GET clean/moved`): each point to the nearest as read, a
+  step that puts the scan in its axes or scales it not counted; each triangle
+  to the points' own planes near it, grey where there are none. Measured on a
+  Revo fusion of 2.5 M points, smoothed: 2.1 s for the 500,000 the view
+  shows, 3.0 s for 2,000,000, the service's thread held 64 ms at most.
 - **K85 · Measure on the cleanup page · Both · S · P2.** The parity table
   counts distance, angle and circle as had. They are in the part's view;
   the cleanup page has the box, the area and the volume alone. The same

@@ -33,6 +33,8 @@ import { LastOnly, bytesOf } from './lastonly.js'
 import { resized } from './resized.js'
 import { initStop } from './stopwork.js'
 import { addPlace } from './stroke.js'
+import { meshColours, movedWords, pointColours, readMoved } from './movedlook.js'
+import { wipeOver } from './wipe.js'
 import { goToHole, holeRingsShown, initHoles, showHoles, showRings } from './holeslist.js'
 import { initScansList, scanFiles, scanRows } from './scanslist.js'
 import { initFold, unfold } from './planebox.js'
@@ -164,11 +166,25 @@ function frame() {
   for (const p of split ? [main, other] : [main]) {
     if (!p.renderer) continue
     p.controls.update()
-    p.renderer.render(p.scene, p.camera)
+    if (p === main && wipe?.on && beforeLayer && !split) drawWiped()
+    else p.renderer.render(p.scene, p.camera)
     p.bar.sync(p.camera, p.controls.target, Boolean(sample))
   }
   cube?.sync()
   requestAnimationFrame(frame)
+}
+
+/** The line across the view (wipe.js), with the scan as read left of it and what the steps left right of it. */
+let wipe = null
+function drawWiped() {
+  const { renderer, scene, camera, axes } = main
+  const after = scene.children.filter((o) => o.visible && !o.isLight && o !== beforeLayer && o !== axes)
+  const draw = (before) => {
+    for (const o of after) o.visible = !before
+    beforeLayer.visible = before
+    renderer.render(scene, camera)
+  }
+  wipe.draw(renderer, () => draw(true), () => draw(false))
 }
 
 /** The camera turned to see the box whole, from the front and above. */
@@ -332,6 +348,15 @@ function baseColours() {
       .join(', ')
     $('#cl-legend').textContent = `${t('The gap to the nearest point of another scan: blue on it, red {mm} or more apart; grey where no other scan is near.', { mm: figuresText(2 * gaps.gate, 2) })} ${on ? t('On the others: {list}.', { list: on }) : ''}`
     return out
+  }
+  if (colourBy === 'moved') {
+    if (moved?.sample !== sample) {
+      findMoved()
+      for (let i = 0; i < n * 3; i++) out[i] = GREY[i % 3]
+      return out
+    }
+    $('#cl-legend').textContent = movedWords(moved, (v) => figuresText(v, 2))
+    return pointColours(moved, ramp, GREY)
   }
   if (colourBy === 'sure') {
     // How sure each point is (CAPTURE.md Y20): how far the frames that saw it disagreed, blue none, red the sample's
@@ -1062,6 +1087,11 @@ function setTool(name) {
   // A tool of the mesh turns the strip to the mesh, one for points alone back to them; the others select either.
   if (ON_MESH.includes(name)) setTarget('mesh')
   else if (ON_POINTS.includes(name)) setTarget('points')
+  // Left of the line across the view (K84) is the scan as read, which no tool works on.
+  if (name !== 'orbit' && wipe?.on) {
+    compareAfter()
+    compare()
+  }
   tool = name
   for (const b of document.querySelectorAll('[data-cl-tool]')) b.setAttribute('aria-pressed', String(b.dataset.clTool === name))
   main.el.classList.toggle('drawing', name !== 'orbit' && !split && !CLICKS.has(name))
@@ -1455,6 +1485,10 @@ function clip() {
 
 function toggleSplit() {
   split = !split
+  if (split && wipe?.on) {
+    compareAfter()
+    compare()
+  }
   $('#cl-split').setAttribute('aria-pressed', String(split))
   $('#cl-view-b').hidden = !split
   $('#cl-pairs').hidden = !split
@@ -1883,6 +1917,55 @@ async function findGaps() {
     if (!gone()) fail(err)
   } finally {
     if (findGaps.busy === mine) findGaps.busy = null
+  }
+}
+
+/** How far each point shown moved (CLEANUP.md K84), from the service: { sample, values, most, p95 }; painted when it comes. */
+let moved = null
+async function findMoved() {
+  if (findMoved.busy === sample) return
+  const mine = sample
+  findMoved.busy = mine
+  const gone = leaving()
+  $('#cl-legend').textContent = t('Working out how far it moved…')
+  try {
+    const q = new URLSearchParams({ max_points: String(SAMPLE) })
+    if (sampleBox) {
+      q.set('min', sampleBox.min.join(','))
+      q.set('max', sampleBox.max.join(','))
+    }
+    const r = readMoved(await api(`/api/jobs/${job.id}/clean/moved?${q}`))
+    if (mine !== sample || gone()) return
+    moved = { sample: mine, ...r }
+    paint()
+  } catch (err) {
+    if (!gone()) fail(err)
+  } finally {
+    if (findMoved.busy === mine) findMoved.busy = null
+  }
+}
+
+/** The same of the mesh, a colour a triangle off the points, worked out once a mesh: { of (its key), colours, words }. */
+let meshMoved = null
+async function findMeshMoved() {
+  const of = meshShown
+  if (findMeshMoved.busy === of) return
+  findMeshMoved.busy = of
+  const gone = leaving()
+  $('#cl-legend').textContent = t('Working out how far it moved…')
+  try {
+    const r = readMoved(await api(`/api/jobs/${job.id}/clean/moved/mesh`))
+    if (gone() || of !== meshShown || r.values.length !== triangles?.count) return
+    meshMoved = { of, colours: new THREE.BufferAttribute(meshColours(r, ramp), 3, true), words: movedWords(r, (v) => figuresText(v, 2), true) }
+    lookMesh()
+  } catch (err) {
+    if (!gone()) {
+      $('#cl-mesh-look').value = 'plain'
+      lookMesh()
+      fail(err)
+    }
+  } finally {
+    if (findMeshMoved.busy === of) findMeshMoved.busy = null
   }
 }
 
@@ -2573,6 +2656,11 @@ async function tidy() {
       { told: true },
     )
     // Another count is said by the sentence over the view; the same one here.
+    // In Simple what the one press did opens as before and after, the line in the middle (K84).
+    if (!gone() && document.body.dataset.level !== 'engineer' && view.current?.count !== before) {
+      $('#cl-compare').value = 'line'
+      compare()
+    }
     if (!gone()) $('#cl-tidy-note').textContent = check ? [checkWords(check), ...(view.current?.count === before ? [t('no points taken away')] : [])].join(' · ') : ''
   } finally {
     if (!gone()) $('#cl-tidy').disabled = false
@@ -2794,7 +2882,18 @@ function toneView(brightness, contrast) {
 /** The mesh coloured as chosen: its texture, made up in amber, or one grey. */
 function lookMesh() {
   if (!meshObj || !meshLooks) return
-  meshObj.material = meshLooks[$('#cl-mesh-look').value] ?? meshLooks.textured ?? meshLooks.madeUp ?? meshLooks.plain
+  // How far off the points (K84): a colour a triangle in the place of what is made up; plain until it is worked out.
+  const how = $('#cl-mesh-look').value
+  const [was, wanted] = [meshObj.userData.moved === true, how === 'moved']
+  const known = wanted && meshMoved?.of === meshShown
+  const colours = known ? meshMoved.colours : meshObj.geometry.userData.flags
+  if (colours) meshObj.geometry.setAttribute('color', colours)
+  else meshObj.geometry.deleteAttribute('color')
+  meshObj.material = wanted && !known ? meshLooks.plain : (meshLooks[how] ?? meshLooks.textured ?? meshLooks.madeUp ?? meshLooks.plain)
+  meshObj.userData.moved = wanted
+  if (known) $('#cl-legend').textContent = meshMoved.words
+  else if (wanted && meshShown) findMeshMoved()
+  else if (was) paint()
 }
 
 /** The mesh's materials let go, its texture's picture with them: the most memory the view holds after the mesh. */
@@ -2880,6 +2979,8 @@ async function loadMesh() {
   // Each triangle flat, by the card: normals would be as much again to hold as the mesh.
   const look = { roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide, flatShading: true }
   meshLooks = { plain: new THREE.MeshStandardMaterial({ color: 0xb8c4d0, ...look }) }
+  if (flags) geometry.userData.flags = geometry.getAttribute('color')
+  meshLooks.moved = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, ...look })
   if (flags) meshLooks.madeUp = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, ...look })
   if (tex) meshLooks.textured = texturedMaterial(tex.map)
   for (const m of Object.values(meshLooks)) next.shows(m)
@@ -2887,17 +2988,17 @@ async function loadMesh() {
   // what is made up. The choice is offered only where there is one.
   const choose = $('#cl-mesh-look')
   for (const o of choose.options) o.hidden = !meshLooks[o.value]
-  if (!meshLooks[choose.value] || !meshShown || (tex && !hadTexture)) choose.value = tex ? 'textured' : flags ? 'madeUp' : 'plain'
-  $('#cl-look-row').hidden = Object.keys(meshLooks).length < 2
+  if (!meshLooks[choose.value] || !meshShown || choose.value === 'moved' || (tex && !hadTexture)) choose.value = tex ? 'textured' : flags ? 'madeUp' : 'plain'
+  $('#cl-look-row').hidden = false
   toneView(view.mesh.brightness, view.mesh.contrast)
   meshObj = new THREE.Mesh(geometry, meshLooks.plain)
   // What was selected was on the mesh before it.
   triangles?.drop()
   triangles = next
   if (target === 'mesh') clearSelection()
+  meshShown = key
   lookMesh()
   main.scene.add(meshObj)
-  meshShown = key
   showRings()
   clip()
   $('#cl-show').value = view.mesh.stale ? 'points' : 'mesh'
@@ -2918,6 +3019,10 @@ function targetShown() {
 let beforeLayer = null
 async function compare() {
   const how = $('#cl-compare').value
+  // The side by side view has no line; what is selected is selected on the result, all of it seen.
+  wipe ??= wipeOver(main.el)
+  wipe.shown(how === 'line', { middle: !wipe.on })
+  if (how === 'line' && tool !== 'orbit') setTool('orbit')
   if (how !== 'after' && !beforeLayer) {
     const gone = leaving()
     try {
@@ -2927,19 +3032,25 @@ async function compare() {
       if (gone()) return
       const g = new THREE.BufferGeometry()
       g.setAttribute('position', new THREE.BufferAttribute(got.positions.slice(0, got.count * 3), 3))
+      if (got.colors) g.setAttribute('color', new THREE.BufferAttribute(got.colors.slice(0, got.count * 3), 3, true))
       beforeLayer = new THREE.Points(g, new THREE.PointsMaterial({ size: 2, sizeAttenuation: false, color: 0x9aa3ad, transparent: true, opacity: 0.35, depthWrite: false }))
       main.scene.add(beforeLayer)
       clip()
     } catch (err) {
       if (gone()) return
-      $('#cl-compare').value = 'after'
+      compareAfter()
       return fail(err)
     }
   }
   if (beforeLayer) {
     beforeLayer.visible = how !== 'after'
-    beforeLayer.material.opacity = how === 'before' ? 1 : 0.35
-    beforeLayer.material.depthWrite = how === 'before'
+    const alone = how === 'before' || how === 'line'
+    // By itself in the scan's own colours, where it has some.
+    const own = alone && beforeLayer.geometry.hasAttribute('color')
+    beforeLayer.material.vertexColors = own
+    beforeLayer.material.color.set(own ? 0xffffff : 0x9aa3ad)
+    beforeLayer.material.opacity = alone ? 1 : 0.35
+    beforeLayer.material.depthWrite = alone
     beforeLayer.material.needsUpdate = true
   }
   showWhat()
@@ -2951,7 +3062,13 @@ function dropBefore() {
   main.scene.remove(beforeLayer)
   beforeLayer.geometry.dispose()
   beforeLayer = null
+  compareAfter()
+}
+
+/** The result alone again. */
+function compareAfter() {
   $('#cl-compare').value = 'after'
+  wipe?.shown(false)
 }
 
 /** Points, the mesh, or both. */
@@ -3562,7 +3679,7 @@ function letGo() {
   $('#cl-found-note').hidden = true
   $('#cl-dot-acts').hidden = true
   $('#cl-align-note').hidden = true
-  $('#cl-compare').value = 'after'
+  compareAfter()
 }
 /** The workspace shown for a cleanup job (and the part's own view hidden), or put away for any other. */
 export async function showClean(j) {

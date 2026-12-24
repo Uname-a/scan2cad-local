@@ -926,6 +926,17 @@ the first that many inside that box. Bytes: the count, the total and flags
 (1 colour, 2 scan) as three uint32, then x y z as float32, the colours as
 bytes, each point's scan as a byte, each part padded to 4 bytes.
 
+### `GET /api/jobs/{id}/clean/moved`
+
+How far each point the view shows lies from where it was read, in mm, less
+the steps that put the scan in its axes or scale it. The points are those of
+`…/clean/points` with the same `max_points` and box. Answer:
+`{ values, reach, most, p95 }`: `values` float32 in base64, NaN where nothing was read
+within `reach` mm, `p95` what 95 % of them are within.
+`GET /api/jobs/{id}/clean/moved/mesh` gives the same for each triangle of the
+mesh, in its STL's order: how far its middle lies off the points' surface.
+`409` while there is no mesh.
+
 ### `POST /api/jobs/{id}/clean/select`
 
 How much a selection takes of every point: `{ selection, first, box? }`.

@@ -849,6 +849,17 @@ export class CleanJobs {
     return this.#work(id, 'gaps', { jobDir, state: readState(jobDir), first: Math.max(1000, Math.min(5_000_000, Math.floor(Number(first) || 600000))), box: b })
   }
 
+  /** How far the points the view shows lie from where they were read, or with mesh, its triangles from the points: moved.js, K84. */
+  async moved(id, { first = 600000, box = null, mesh = false } = {}) {
+    this.#job(id, { idle: false })
+    const jobDir = this.#dir(id)
+    const state = readState(jobDir)
+    const stl = mesh ? state.mesh.current?.files?.find((f) => /\.stl$/i.test(f)) : null
+    if (mesh && !stl) throw Object.assign(new Error('There is no mesh yet.'), { status: 409 })
+    const b = box && Array.isArray(box.min) && Array.isArray(box.max) ? { min: box.min.map(Number), max: box.max.map(Number) } : null
+    return this.#work(id, 'moved', { jobDir, state, stl, first: Math.max(1000, Math.min(5_000_000, Math.floor(Number(first) || 600000))), box: b })
+  }
+
   /**
    * What the cloud holds, read without changing it (analyse.js): 'pieces' (and the view's points' piece), 'dots',
    * 'planes' (the marker files' cutting planes, K66) or 'check'. listed: the marker files' markers alone, even where a markers step took them out, the search only where

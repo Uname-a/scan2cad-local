@@ -21,6 +21,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   hole. Each is filled with its own patch or left open on purpose, which the
   report says and no later filling undoes; one that was filled can be opened
   again.
+- **Before and after, by a line to drag:** Compare, "by a line to drag", shows
+  the scan as read on its left and as it is now on its right, the mesh
+  included. In Simple, "Tidy it up" opens with the line in the middle. "Colour
+  by: how far it moved" shows what smoothing did to the points, and "Mesh in:
+  how far off the points" what meshing did.
 - **After the points change, the cleanup page shows the points,** not the mesh
   made before the change.
 - **One press from a raw capture to its STEP.** With "Clean the scan before

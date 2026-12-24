@@ -1490,7 +1490,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       }
     }
     // A cleanup (cloud/cleanjobs.js, CLEANUP.md K1, K3; docs/api/http.md): its list of steps and what they leave.
-    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model|align|poses|gaps|ai|pictures|preset|report|snap|madeup|texture|findings|split|stop)(?:\/([^/]+))?)?$/)
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model|align|poses|gaps|ai|pictures|preset|report|snap|madeup|texture|findings|split|moved|stop)(?:\/([^/]+))?)?$/)
     if (mm) {
       const [, id, part, sub] = mm
       try {
@@ -1583,10 +1583,11 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
           return res.end(body)
         }
         if (part === 'findings' && sub && m === 'POST') return send(res, 200, await cleaning.answer(id, decodePart(sub), (await readJson(req)).answer ?? null))
-        if (part === 'gaps' && m === 'GET') {
+        // And how far the cleanup moved them, or with sub 'mesh', the mesh off them (K84).
+        if ((part === 'gaps' || part === 'moved') && m === 'GET') {
           const q = url.searchParams
           const box = q.has('min') && q.has('max') ? { min: q.get('min').split(',').map(Number), max: q.get('max').split(',').map(Number) } : null
-          const r = await cleaning.gaps(id, { first: q.get('max_points') ?? undefined, box })
+          const r = await cleaning[part](id, { first: q.get('max_points') ?? undefined, box, mesh: sub === 'mesh' })
           return send(res, 200, { ...r, values: Buffer.from(r.values.buffer, r.values.byteOffset, r.values.byteLength).toString('base64') })
         }
         // The AI model's help (CLEANUP.md phase 4): what it can do, its proposals, the assistant, pictures for an agent.

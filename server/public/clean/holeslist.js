@@ -131,7 +131,7 @@ export function showRings() {
   const h = holes[index()]
   if (h) {
     const r = Math.max(0.3, h.across / 2)
-    const ring = new THREE.Mesh(new THREE.RingGeometry(r, r + Math.max(0.12, r * 0.12), 48), new THREE.MeshBasicMaterial({ color: PICKED, side: THREE.DoubleSide, depthTest: false }))
+    const ring = new THREE.Mesh(new THREE.RingGeometry(r, r * 1.06, 64), new THREE.MeshBasicMaterial({ color: PICKED, side: THREE.DoubleSide, depthTest: false }))
     ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...(h.normal ?? [0, 0, 1])).normalize())
     ring.position.set(...h.centre)
     ring.renderOrder = 11

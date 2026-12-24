@@ -26,7 +26,7 @@ import { longText } from './longtext.js'
 import { noteUsed } from './keys.js'
 import { call, emit, featureFull, featureSchema, lists, on, session, stop, toolDef } from './session.js'
 import { holdFor, sameNow } from './keyplace.js'
-import { anotherOf } from './another.js'
+import { afterTool } from './another.js'
 import { drawPlaces, leavePlaces } from './places.js'
 import { $, make, picture } from './shell-ui.js'
 import { crossOn, cutForm } from './sketch-cut.js'
@@ -624,16 +624,15 @@ async function runTool(now) {
   const before = new Set(session.state?.features.map((f) => f.id))
   await setMark(now)
   const r = await call(now.def.name, args)
-  now.another = r.ok ? anotherOf(r.json, before, now.def.name) : null
-  const why = r.ok ? (now.another?.failed ?? failureOf(r.json)) : r.error
+  const { another, back, held } = afterTool(r, { tool: now.def.name, before, count: session.state?.features.length ?? 0, mark: now.mark, failure: r.ok ? failureOf(r.json) : null })
+  now.another = another
   // What it made and could not build is not left on the part: the box stays, to try it otherwise.
-  if (why && !r.stopped && now.mark && now.def.name.startsWith('reverse_') && (session.state?.features.length ?? 0) > before.size) {
+  if (back) {
     await call('history_restore', { checkpoint: now.mark })
-    now.another = null
-    return { ...r, ok: false, error: why }
+    return { ...r, ok: false, error: back }
   }
   // Where it cannot be taken back so, it is this box’s to try again or take back, as one of its own kind is.
-  if (now.another?.failed) now.made = { ...now.another, sent: null, seq: session.state.seq, added: true }
+  if (held) now.made = { ...now.another, sent: null, seq: session.state.seq, added: true }
   return r
 }
 

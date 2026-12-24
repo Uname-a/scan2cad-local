@@ -223,6 +223,14 @@ test('answered through the cleanup jobs: the view, the log, the list played', as
   assert.equal(u.findings.find((x) => x.id === f.id).answered, null)
   assert.equal(u.current.count, state.current.count)
   await assert.rejects(cleaning.answer('j', 'nothing', 'take'), { status: 404 })
+  // Taken away by a selection of one's own, no answer given: settled all the same, open again with the undo.
+  const by = await cleaning.addStep('j', { op: 'delete', params: { selection: { kind: 'box', min: [61, 0, -5], max: [80, 40, 15] } } })
+  assert.equal(by.findings.find((x) => x.id === f.id).answered, 'take')
+  assert.equal(by.standing, undefined, 'the state’s own, not the page’s')
+  assert.equal((await cleaning.undo('j')).findings.find((x) => x.id === f.id).answered, null)
+  // Half of it is not settled.
+  const half = await cleaning.addStep('j', { op: 'delete', params: { selection: { kind: 'box', min: [61, 0, -5], max: [80, 20, 15] } } })
+  assert.equal(half.findings.find((x) => x.id === f.id).answered, null)
 })
 
 test('each finding in words: asked, answered, settled', () => {

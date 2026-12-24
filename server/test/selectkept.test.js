@@ -166,14 +166,16 @@ test('a row of Grows and Shrinks is one selection, however long, and takes what 
   assert.throws(() => checkSelection({ ...row, times: 1.5 }), /1 to 1000 times/)
 })
 
-test('made of very many kinds of step it is still taken; the words where it is not say what to do', () => {
+test('made of very many kinds of step it is taken, however many (W80); the words where it is not say what to do', () => {
   const cloud = cloudOf(1)
   let s = { kind: 'box', min: [0, 0, 0], max: [9, 9, 9] }
   const more = () => (s = { kind: 'many', op: 'and', parts: [{ kind: 'many', op: 'or', parts: [s, rect] }, others(lasso)] })
   for (let k = 0; k < 99; k++) more()
   assert.ok(countSet(selectionMask(s, cloud)) > 0)
-  more()
-  more()
+  for (let k = 0; k < 200; k++) more()
+  assert.ok(countSet(selectionMask(s, cloud)) > 0)
+  // Not one on another, but each inside the shape joined to the next: nothing the page makes.
+  for (let k = 0; k < 210; k++) s = { kind: 'many', op: 'or', parts: [rect, s] }
   assert.throws(() => checkSelection(s), /too many steps.*clear it, and go on from there/)
 })
 

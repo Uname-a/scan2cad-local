@@ -65,6 +65,7 @@ import { describePieces, mergePieces, piecesOf } from './pieces.js'
 import { apart } from './cloud/work.js'
 import { describeCleaned } from './cloud/beforerun.js'
 import { changedByHand, cleanWhole, describeWhole } from './cloud/wholeclean.js'
+import { leftOutOf, leftOutWords } from './cloud/onlyscanned.js'
 import { densifySparse } from './densify.js'
 import { standardSizes } from './standards.js'
 import { datumArgs, describe as describeAxes, isIdentity, isOblique, valid as validAxes } from './axes.js'
@@ -540,6 +541,8 @@ async function runJob(job, ctx, run = {}) {
   const cleanedAs = new Map()
   const pieceName = (file) => cleanedAs.get(path.basename(file))?.name ?? path.basename(file)
   const cleanFirst = s.cleaning?.beforeRuns === true || job.cleanFirst === true
+  // What a cleanup's mesh had made up, left out of the scan modelled (cloud/onlyscanned.js, CLEANUP.md K48).
+  let madeUp = leftOutOf(job.dir, scanFile)
   let toClean = cleanFirst && job.purpose !== 'clean' ? (pieces.length > 1 ? pieces : [scanFile ?? picked.cloud]).filter((f) => f && !/\.(step|stp)$/i.test(f)) : []
   // A raw capture takes the whole one click instead (CLEANUP.md K80, cloud/wholeclean.js), and is modelled from the
   // mesh it ends in; so does a cleanup of this part changed by hand, whatever Settings say now. Not a check against a
@@ -563,6 +566,7 @@ async function runJob(job, ctx, run = {}) {
         result.whole = { ...w.summary, by: w.by, at: w.at }
         result.cleaned = [{ file: files.map((f) => path.basename(f)).join(', '), points: w.summary.points, kept: w.summary.kept, steps: w.summary.steps, found: w.summary.found }]
         result.prep.push(describeWhole(w.summary, w.by))
+        madeUp = w.left
         log(`Cleaned whole before modelling: ${(w.summary.points - w.summary.kept).toLocaleString('en')} of ${w.summary.points.toLocaleString('en')} points taken away`)
       } else log(`Not cleaned whole before modelling: ${w.why}`)
     } catch (err) {
@@ -616,6 +620,11 @@ async function runJob(job, ctx, run = {}) {
         log(said)
       }
     }
+  }
+  if (madeUp) {
+    result.madeUp = madeUp
+    result.prep.push(leftOutWords(madeUp))
+    log(`${leftOutWords(madeUp).step[0].toUpperCase()}${leftOutWords(madeUp).step.slice(1)}`)
   }
   if (!scanFile && cloudFile) {
     // Points only: each becomes a small triangle in its tangent plane, wrapped into one skin after opening.

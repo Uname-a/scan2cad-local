@@ -295,11 +295,14 @@ since: `{ record, file, changed: [{ kind, words }] }`. `changed` lists the
 scan files, calibrations and app version that are no longer the ones the
 record names. `{ record: null, changed: [] }` for a part with no record.
 
-### `POST /api/parts/csv` and `POST /api/parts/steps`
+### `POST /api/parts/csv`, `POST /api/parts/cleanups` and `POST /api/parts/steps`
 
 Several parts at once: `{ ids: [...] }`. `csv` answers a CSV of their results
 and their own fields (`Scan2CAD-parts.csv`); its two lengths are in mm, or in
-inches where Settings show sizes in them, and its head says which. `steps` answers their STEPs in one zip
+inches where Settings show sizes in them, and its head says which. `cleanups` answers a
+CSV of those of them that are cleanups (`Scan2CAD-cleanups.csv`), a line each:
+points in and out, what each step took, holes filled and left, the area made
+up, the mesh, what the one click was unsure of. `steps` answers their STEPs in one zip
 (`Scan2CAD-steps.zip`), with the header `X-Parts-Without` saying how many had
 no STEP; `404` when none had one.
 
@@ -650,7 +653,8 @@ wanted, defaults, preset }`, each left out kept as it is.
 | `method` | `closed` \| `open` | `closed`: the surface the points' normals close, drawn across what was not scanned and mended by Mesh Doctor; the engine's wrap where that cannot be mended to a closed skin with no faults. `open`: that surface, left open where nothing was scanned. |
 | `quality` | `quick` \| `fine` | Made from at most 600,000 or 3,000,000 of the cloud's points, on a closing grid of at most 15 or 30 million cells. |
 | `even` | boolean | The mesh as made made again of even triangles (CLEANUP.md K72): about the triangle size given, else its own average edge, smaller where it turns; the size is then not reduced to again. |
-| `texture` | boolean | Where a scan came textured (OBJ with its MTL, PLY naming a picture, glTF, GLB, FBX): its picture on the OBJ, PLY, glTF, GLB and FBX written (CLEANUP.md K63), on unless false. A triangle that is one of the scan's own keeps its UVs; any other is laid on again from the scan's surface nearest it. One picture, `<name>_clean_mesh_texture.png`, beside them; the 3MF has none. Where no scan came textured but one was taken from a Revo Scan project scanned in colour, still as it was, the texture is made from that project's colour pictures instead. |
+| `otherSide` | `null` \| `{ find: true }` \| `{ point, normal }` | For a part that is its own mirror image (CLEANUP.md K91): where there is no scan, the other side's points are brought across the mirror plane, found by the engine, or the one given (where it does not lead the search to a better). Not where the scan shows there is nothing, nor over a hole's mouth. Not for `method` `scan`. |
+| `texture` | boolean | Where a scan came textured (OBJ with its MTL, PLY naming a picture, glTF, GLB, FBX): its picture on the OBJ, PLY, 3MF, glTF, GLB and FBX written (CLEANUP.md K63), on unless false. A triangle that is one of the scan's own keeps its UVs; any other is laid on again from the scan's surface nearest it. One picture, `<name>_clean_mesh_texture.png`, beside them; the 3MF holds it in itself. Where no scan came textured but one was taken from a Revo Scan project scanned in colour, still as it was, the texture is made from that project's colour pictures instead. |
 | `brightness`, `contrast` | −100 to 100 | Set on the texture's picture; 0 leaves it. The points' colours are not changed. |
 | `formats` | of `stl`, `3mf`, `obj`, `ply`, `glb`, `gltf`, `fbx` | The mesh's files; STL always. |
 | `cloudFormats` | of `ply`, `xyz`, `asc`, `pts`, `pcd`, `e57`, `obj` | The cloud's files; PLY always. |
@@ -669,11 +673,16 @@ kinds }, steps: [{ id, did, error? }], files, how, drawnAcross, area, volume,
 box }`; `area` in mm², `volume` in mm³ (null where the mesh is open), `box`
 `{ min, max, size }` in mm, all of the STL written;
 `drawnAcross`: the mm² drawn across where nothing was scanned, null where it
-is not measured (the wrap's bridges). `even`, where asked: `{ from, to, size,
+is not measured (the wrap's bridges). `otherSide`, where asked: `{ point, normal,
+rms, matched, from: 'found' | 'refined' | 'picked', points, patches, left: { nothing,
+mouths } }`, the points brought across and to how many places, and the places left
+out; `ends: true` where only the ends of its faces say where the middle lies, to a few tenths of a
+millimetre, and `slid`, how far from where the search left it; or `{ error, points: 0 }` where no
+mirror plane was found, or nothing says where it lies. `even`, where asked: `{ from, to, size,
 adaptive, deviation: { max, p999, rms }, ms }`, the triangles before and after,
 the size in mm and how far the mesh as made lies from the new, mm. `madeUp: { area, share, reach }`: what
 of the mesh is made up rather than scanned, each triangle whose middle lies
-further than `reach` mm from every cleaned point; the PLY, OBJ and GLB are
+further than `reach` mm from every cleaned point; the PLY, OBJ, GLB and 3MF are
 coloured by it, amber made up and grey scanned; where the points have colours,
 each scanned vertex takes its nearest point's. `texture`, where one was laid
 on: `{ kept, baked, width, height, picture }`, the triangles that kept the
@@ -819,6 +828,11 @@ Answer one: `{ answer: "keep" | "take" }`, or `{ answer: null }` to ask it
 again. An answer is a change of the list, one undo: a step added, or the step
 it doubts taken back; the one that leaves things as they are changes no step.
 `404` for a finding there is not, `409` for an answer it does not have.
+A finding is `answered` too once nearly all the points it is about (90 %) are
+gone from the cleaned scan, or back in it, by any other step. In the cleanup of
+a part that waits for these answers (its `waitFor` is `cleaned`), the change
+that settles the last one sends the part on: the cleanup then has `sentTo`, the
+part's id.
 Answer: the cleanup.
 
 ### `GET /api/jobs/{id}/clean/ai`
@@ -1007,7 +1021,9 @@ file put it.
 
 The result's points for the 3D view: `?max_points=` (1,000 to 5,000,000;
 600,000 by default) of them, an even sample of the whole; with `?min=x,y,z&max=x,y,z`,
-the first that many inside that box. Bytes: the count, the total and flags
+the first that many inside that box; with `?before`, the scans as read, before
+any step; with `?list=name`, what the list kept by that name leaves of the scans,
+played for this and not used. Bytes: the count, the total and flags
 (1 colour, 2 scan) as three uint32, then x y z as float32, the colours as
 bytes, each point's scan as a byte, each part padded to 4 bytes.
 

@@ -32,6 +32,22 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 - **Fuse a place of a scan finer than the rest.** Under a Revo Scan scan,
   *Finer in a place*: click it on the scan, and *Fuse again* makes the points
   dense there and leaves the rest as light as asked (Engineer).
+- **A Revo Scan point cloud is known by its file as a raw capture.** With "Clean
+  the scan before modelling" on, it takes the whole cleaning, also where only
+  a few specks stand apart from the part. The setting stays off by default.
+- **No more skins over a hole pattern's holes.** The tool that cuts them could
+  stop a fraction of a thousandth of a millimetre short of the part's face,
+  and each hole was closed by a skin with no thickness. It now runs 0.001 mm
+  past both faces, from its plane's exact place.
+- **A part made from a cleanup is not fitted to what the cleanup made up.** The
+  sides and wide holes its mesh drew across, amber in the view, are left open
+  in the copy the part is modelled from, and the report says how much. The
+  mesh you save stays closed.
+- **Your own AI agent answers what a cleanup is unsure of.** `scan2cad_clean`
+  lists the places, settles each with *keep* or *take*, and opens the cleanup of
+  a part that waits for them; with the last one the part is built. A place the
+  cleanup has no button for is settled by your own selection too: once it is
+  gone, or back, the waiting part goes on by itself.
 - **A Revo Scan scan is fused again on the graphics card in an installed app
   too.** The program that does it on an NVIDIA card (GTX 16, RTX 20 and newer)
   comes with the installers now, 0.2 MB of it and nothing of NVIDIA's. Settings
@@ -72,6 +88,33 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 - **The note before the engine starts names all that an AI model reads:** the
   part's name, your description and your hints too. And the app no longer has
   spelling dictionaries fetched from Google (Windows and Linux).
+- **Cleaning: with the tools on the mesh, the line under the view counts its
+  triangles,** with the mesh's size, not the points.
+- **Cleaning: a change to the mesh no longer makes every step again.** The mesh
+  is kept as each of its last few states: a new step is made on the one before
+  it, and Undo and Redo bring one back without the engine. On a mesh of 2.4
+  million triangles a stroke of Smooth took 49 seconds in place
+  of 99, and Undo 10 in place of 104.
+- **Cleaning: a face of the mesh made flat or round** (Engineer). For putty, a
+  label or a dent: select the face, press **Flat or round**, and it is laid on
+  the plane or the cylinder that fits it. The step says how far that moved it,
+  and says so where it is more than half of ±0.1 mm.
+- **Cleaning: a side not scanned, from the part's other side** (Engineer). For a
+  part that is its own mirror image, "Sides not scanned" under Mesh brings the
+  other side across the middle, found by the app or laid by hand with the
+  cutting plane, only where there is no scan. What it brings is marked as made
+  up and counted in the report. A hole of one side alone stays open. Tried on
+  made-up parts; on a scan with thin walls it may bring nothing.
+- **Cleaning: the 3MF has its colours:** the points' own, amber where the mesh is
+  made up, or the scan's picture.
+- **Cleaning: kept lists put right.** A kept list of steps can be deleted; in
+  Simple, **Go back to…** brings one back; and in Engineer Compare sets one
+  beside the steps as they are, with the line to drag.
+- **Cleaning: many cleanups in one table.** Select them in the list and press
+  **Results as CSV**: points in and out, what each step took, the holes, what was
+  made up, the mesh and what the one press was unsure of, a line each.
+- **Cleaning: a selection can be made in as many steps as you like.** Past 200
+  grown, shrunk, added or taken away one on another it was refused.
 - **Cleaning: a long brush stroke is quick on a large scan.** It is looked
   through once, however many places it was painted at; before, once for each.
   Damaged or made-up LAS, OBJ, text and cleanup files are refused sooner, and
@@ -102,6 +145,26 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   clearance". Each has how far off it is in the scan's own scatter; what the scan
   cannot tell from exact is ticked. The fits are drawn over the scan first, with
   how far each face then lies off, and OK makes them all in one step.
+- **The sketch editor draws more, and changes what is drawn.** Slot, polygon,
+  ellipse and text; mirror, offset, a row, copies round a point, extend, split
+  and chamfer of the pieces picked, in a window too. *Trace* takes a stroke along
+  the scan's cut and puts a line, an arc or a curve on just that stretch, or a
+  circle, a rectangle, a slot or a hexagon where it goes all the way round. In
+  Studio *Part's edges* takes in edges of the part. And Done in Studio no longer
+  moves a sketch by joining ends that only lay near each other.
+- **Sketches go to CAD with their relations and sizes.** The FreeCAD macro, the
+  Fusion script and add-in and the SOLIDWORKS macro now hold a sketch's pieces as
+  the part does, with sizes tied to the parameters; what a program refuses is named
+  and its pieces are held where they lie. Run in FreeCAD; not yet in the other two.
+- **A smooth surface through a region, seen as you set it.** Studio's *Fit a
+  surface* draws the net on the scan with how far it lies off as you move two
+  sliders or drag how far it reaches.
+- **Patch networks drawn on the scan.** With *Draw a patch network* you click curves
+  along the scan in Studio: each region they close is filled at once, and points,
+  curves, creases and spans are changed in the view.
+- **Studio at 1000 px wide:** a tool's box now opens over the lists where the accuracy
+  panel is open, so that the part stays in view. A box that makes several things
+  leaves none of them where one fails.
 - **How far the scan is off, while you drag.** *Accuracy* at the foot of Studio
   opens a panel that stays open: the share within the tolerance, a histogram,
   the worst places, and the scan in its colours over the part. As you drag an

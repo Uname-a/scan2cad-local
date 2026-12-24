@@ -49,7 +49,7 @@ const KINDS = [
   ['polypropylene|pp', 120, 0.35],
 ].map(([words, ppm, spread]) => ({ re: new RegExp(`(?:^|[^a-z0-9.])(?:${words})(?=$|[^a-z0-9])`), ppm, spread }))
 /** What a part is only covered with: "zinc plated steel", "steel, zinc-plated", "nickel coated brass". */
-const COVER = /(?:plated|coated|clad) (?:with|in) [a-z]+|[a-z]+[\s-]*(?:plated|coated|clad)\b/g
+const COVER = /(?:plated|coated|clad) (?:with|in) [a-z]+|[a-z]+[\s-]*(?:plated|coated|clad)\b(?! (?:with|in) )/g
 const FILLED = /\b(?:gf|cf)\s?\d*\b|glass|carbon.?(?:fib|fill)|fib(?:re|er)|filled|composite/
 
 /** What a material grows: { ppm (a degree), spread (its share) } by the words typed, or null where it is not known. */

@@ -164,3 +164,22 @@ export const titleOf = (def, name) => def?.title ?? labelOf(name)
 
 /** The tools that change the scan, which the part is measured against. */
 export const changesScan = (def) => Boolean(def?.changes) && /^(mesh_|align_|scan_)/.test(def.name)
+
+/** Why what was made does not build, by the engine's answer, or null. */
+export const failureOf = (json) => (json?.result?.status === 'failed' || json?.feature?.status === 'failed' ? (json.result?.message ?? json.feature?.message ?? t('The engine could not build it.')) : null)
+
+/**
+ * What makes several things, made whole or not at all: where it answers an error, leaves something that does not build or
+ * throws part way (a session that ended apart), what it had made by then is taken back. seq(): the part's count of changes;
+ * back(): the part as it was before. Answers what it answered, with why.
+ */
+export async function allOrNone(make, { seq, back }) {
+  const was = seq()
+  const got = await make().catch((err) => {
+    if (err.code === 'ended') throw err
+    return { ok: false, error: err.message }
+  })
+  const why = got.ok ? failureOf(got.json) : got.error
+  if (why && seq() !== was) await back()
+  return { ...got, why }
+}

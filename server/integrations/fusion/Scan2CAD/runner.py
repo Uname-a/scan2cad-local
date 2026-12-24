@@ -52,6 +52,45 @@ def length_input(mm, expr=None, known=()):
         return adsk.core.ValueInput.createByString(e)
     return adsk.core.ValueInput.createByReal(mm * CM)
 
+def plane_off(root, base, offset, there, expr=None):
+    # A plane so far off a plane or a flat face (mm, a parameter's where expr says so), at the point it is to go through:
+    # whichever way the base's own normal runs, it ends up there. None where it does not.
+    for way in (1, -1):
+        inp = root.constructionPlanes.createInput()
+        inp.setByOffset(base, adsk.core.ValueInput.createByString(expr if way > 0 else '-(' + expr + ')') if expr else adsk.core.ValueInput.createByReal(way * offset * CM))
+        made = root.constructionPlanes.add(inp)
+        at, n = made.geometry.origin, made.geometry.normal
+        if abs((there[0] * CM - at.x) * n.x + (there[1] * CM - at.y) * n.y + (there[2] * CM - at.z) * n.z) < 1e-6:
+            return made
+        made.deleteMe()
+        if abs(offset) < 1e-9:
+            break
+    return None
+
+def stood_on(root, stand, origin, normal, near, bodies, known, measure, occ):
+    # The plane a sketch stands on where that can move: the flat face of the part it was made on, found by its place, or
+    # a coordinate plane so far off as a parameter says. None: neither found, the sketch goes where it was.
+    expr = with_units(stand['expr'], known) if stand.get('expr') else None
+    if not stand.get('face'):
+        k = [i for i in range(3) if abs(abs(normal[i]) - 1) < 1e-6]
+        base = {0: root.yZConstructionPlane, 1: root.xZConstructionPlane, 2: root.xYConstructionPlane}[k[0]] if k else None
+        return plane_off(root, base, stand['offset'], origin, expr) if base and expr else None
+    best = None
+    for b in live(bodies, stand['face']):
+        for i in range(b.faces.count):
+            f = b.faces.item(i)
+            if f.geometry.surfaceType != adsk.core.SurfaceTypes.PlaneSurfaceType:
+                continue
+            n, o, at = f.geometry.normal, f.geometry.origin, P(stand['at'])
+            if abs(abs(n.x * stand['normal'][0] + n.y * stand['normal'][1] + n.z * stand['normal'][2]) - 1) > 1e-6:
+                continue
+            if abs((at.x - o.x) * n.x + (at.y - o.y) * n.y + (at.z - o.z) * n.z) > 1e-4:
+                continue
+            d = distance(f, near, measure, occ)
+            if best is None or d < best[0]:
+                best = (d, f)
+    return plane_off(root, best[1], stand['offset'], origin, expr) if best else None
+
 def plane_for(root, origin, normal):
     # A sketch plane square to an axis, offset from the origin plane: Fusion's parametric designs take no other.
     axes = [(root.yZConstructionPlane, 0), (root.xZConstructionPlane, 1), (root.xYConstructionPlane, 2)]
@@ -70,6 +109,139 @@ def plane_for(root, origin, normal):
                 made.deleteMe()
             return None
     return None
+
+# A relation or a size of a sketch in words, for the list of what Fusion refused.
+TIES = {'coincident': 'two ends that meet', 'middle': 'a point at the middle of a line', 'horizontal': 'a horizontal line', 'vertical': 'a vertical line', 'parallel': 'two parallel lines', 'perpendicular': 'two lines at a right angle', 'tangent': 'a tangent', 'concentric': 'one centre for two pieces', 'equal': 'an equal size', 'on': 'a point on a piece', 'collinear': 'two lines in one', 'symmetric': 'a symmetry', 'angle': 'an angle', 'length': 'a length', 'radius': 'a radius', 'diameter': 'a diameter'}
+
+def sheet_axes(sk, u):
+    # Whether the part's sketch and Fusion's have the same level (True), have it turned by a quarter (False), or neither (None).
+    along = abs(sk.xDirection.x * u[0] + sk.xDirection.y * u[1] + sk.xDirection.z * u[2])
+    return True if along > 1 - 1e-9 else False if along < 1e-9 else None
+
+def near_point(c, p):
+    # Of a curve's ends, the one at a place of the sketch.
+    return min((c.startSketchPoint, c.endSketchPoint), key=lambda x: x.geometry.distanceTo(p))
+
+def tie_sketch(sk, s, made, helpers, to, known):
+    # The part's relations and sizes put on the sketch, one after another; then what is still free by its distances from
+    # the sketch's zero. What Fusion refuses is named: its pieces are held where they lie.
+    missed = [s['name'] + ': ' + x + ', left out: its pieces are held where they lie' for x in s.get('loose') or []]
+    level = sheet_axes(sk, s['u'])
+    rules, sizes = sk.geometricConstraints, sk.sketchDimensions
+    ways = adsk.fusion.DimensionOrientations
+    all_made = lambda i: made[i] if i >= 0 else helpers[-2 - i]
+    drawn = lambda i: s['pieces'][i] if i >= 0 else s['helpers'][-2 - i]
+    def axis(k):
+        line = sk.sketchCurves.sketchLines.addByTwoPoints(sk.originPoint, to([s['origin'][j] + 10 * s[k][j] for j in range(3)]))
+        line.isConstruction = True
+        (rules.addHorizontal if (k == 'u') == bool(level) else rules.addVertical)(line)
+        return line
+    axes = {}
+    def whole(ref):
+        if ref[0] != -1:
+            return all_made(ref[0])
+        if level is None:
+            raise RuntimeError('the sketch is turned')
+        if ref[1] not in axes:
+            axes[ref[1]] = axis(ref[1])
+        return axes[ref[1]]
+    def point(ref):
+        if ref[0] == -1:
+            return sk.originPoint
+        c, q = all_made(ref[0]), drawn(ref[0])
+        if q['kind'] == 'point':
+            return c
+        return c.centerSketchPoint if ref[1] == 'c' else near_point(c, to(q[ref[1]]))
+    def beside(*points):
+        # Where a dimension's text goes: a little off the middle of what it measures.
+        n = float(len(points))
+        return adsk.core.Point3D.create(sum(p.x for p in points) / n + 0.3, sum(p.y for p in points) / n + 0.3, 0)
+    def middle(c):
+        return c.startSketchPoint.geometry, c.endSketchPoint.geometry
+    def sized(dim, t, unit=' mm'):
+        said = with_units(t['expr'], known) if t.get('expr') and unit == ' mm' else None
+        dim.parameter.expression = said or plain(abs(t['value'])) + unit
+    def across(p, q, horizontal):
+        way = ways.HorizontalDimensionOrientation if horizontal else ways.VerticalDimensionOrientation
+        return sizes.addDistanceDimension(p, q, way, beside(p.geometry, q.geometry))
+    def put(t):
+        k, on = t['kind'], t['on']
+        if k == 'coincident':
+            p, q = point(on[0]), point(on[1])
+            if p != q:
+                rules.addCoincident(p, q)
+        elif k == 'middle':
+            rules.addMidPoint(point(on[0]), whole(on[1]))
+        elif k in ('horizontal', 'vertical'):
+            if level is None:
+                raise RuntimeError('the sketch is turned')
+            (rules.addHorizontal if (k == 'horizontal') == level else rules.addVertical)(whole(on[0]))
+        elif k in ('parallel', 'perpendicular', 'tangent', 'concentric', 'equal', 'collinear'):
+            getattr(rules, 'add' + k[0].upper() + k[1:])(whole(on[0]), whole(on[1]))
+        elif k == 'on':
+            rules.addCoincident(point(on[0]), whole(on[1]))
+        elif k == 'symmetric':
+            rules.addSymmetry(point(on[0]), point(on[1]), whole(on[2]))
+        elif k == 'length':
+            c = whole(on[0])
+            sized(sizes.addDistanceDimension(c.startSketchPoint, c.endSketchPoint, ways.AlignedDimensionOrientation, beside(*middle(c))), t)
+        elif k in ('radius', 'diameter'):
+            c = whole(on[0])
+            sized((sizes.addRadialDimension if k == 'radius' else sizes.addDiameterDimension)(c, beside(c.centerSketchPoint.geometry)), t)
+        elif k == 'distance':
+            p, q = point(on[0]), point(on[1])
+            sized(sizes.addDistanceDimension(p, q, ways.AlignedDimensionOrientation, beside(p.geometry, q.geometry)), t)
+        elif k in ('distanceU', 'distanceV'):
+            if level is None:
+                raise RuntimeError('the sketch is turned')
+            sized(across(point(on[0]), point(on[1]), (k == 'distanceU') == level), t)
+        elif k == 'apart':
+            p = point(on[0])
+            sized(sizes.addOffsetDimension(whole(on[1]), p, beside(p.geometry)), t)
+        elif k == 'angle':
+            # Read between the two lines on the side its text is put: inside the corner that measures what it says.
+            a, b = whole(on[0]), whole(on[1])
+            corner, legs = t['corner'], t['legs']
+            put_at = to([corner[i] + legs[0][i] + legs[1][i] for i in range(3)])
+            sized(sizes.addAngularDimension(a, b, put_at), t, ' deg')
+            if t.get('expr'):
+                missed.append(s['name'] + ': an angle of ' + plain(abs(t['value'])) + ' deg follows no parameter here')
+        else:
+            raise RuntimeError('not known here')
+    for t in s['ties']:
+        # Said already by the others: its pieces cannot move.
+        if t.get('expr') is None and sk.isFullyConstrained:
+            break
+        try:
+            put(t)
+        except Exception:
+            on = [r[0] for r in t['on'] if r[0] != -1]
+            if not all(all_made(i).isFullyConstrained for i in on):
+                missed.append(s['name'] + ': ' + TIES.get(t['kind'], 'a distance') + ' refused in its sketch, its pieces held where they lie')
+    # What is left free.
+    zero = sk.originPoint
+    def quietly(f):
+        try:
+            f()
+        except Exception:
+            pass
+    for c in made + helpers:
+        if sk.isFullyConstrained:
+            break
+        if getattr(c, 'radius', None) and not c.isFullyConstrained:
+            quietly(lambda: sizes.addRadialDimension(c, beside(c.centerSketchPoint.geometry)))
+    for c, q in zip(made + helpers, s['pieces'] + s['helpers']):
+        for p in ([c] if q['kind'] == 'point' else [c.centerSketchPoint] if q['kind'] == 'circle' else [c.centerSketchPoint, c.startSketchPoint, c.endSketchPoint] if q['kind'] == 'arc' else [c.startSketchPoint, c.endSketchPoint]):
+            for horizontal in (True, False):
+                if sk.isFullyConstrained:
+                    return missed
+                if p.isFullyConstrained:
+                    continue
+                if abs(p.geometry.x if horizontal else p.geometry.y) > 1e-7:
+                    quietly(lambda: across(zero, p, horizontal))
+                else:
+                    quietly(lambda: (rules.addVerticalPoints if horizontal else rules.addHorizontalPoints)(zero, p))
+    return missed
 
 def span(boxes):
     return (min(b.minPoint.x for b in boxes), min(b.minPoint.y for b in boxes), max(b.maxPoint.x for b in boxes), max(b.maxPoint.y for b in boxes))
@@ -248,21 +420,38 @@ def build_steps(app, root, steps, known, occ=None):
         try:
             k = s['kind']
             if k == 'sketch':
-                plane = plane_for(root, s['origin'], s['normal'])
+                plane = None
+                if s.get('stand'):
+                    q = s['pieces'][0] if s['pieces'] else {'c': s['origin']}
+                    try:
+                        plane = stood_on(root, s['stand'], s['origin'], s['normal'], q.get('m') or q.get('a') or q['c'], bodies, known, measure, occ)
+                    except Exception:
+                        plane = None
+                    if plane is None:
+                        missed.append(s['name'] + ': what it stands on was not found, so it stays where it was')
+                plane = plane or plane_for(root, s['origin'], s['normal'])
                 if plane is None:
                     raise RuntimeError('its plane is not square to an axis')
                 sk = root.sketches.add(plane)
                 sk.name = s['name']
                 sk.isComputeDeferred = True
                 to = lambda p: sk.modelToSketchSpace(P(p))
-                for q in s['pieces']:
+                def draw(q):
                     if q['kind'] == 'line':
-                        sk.sketchCurves.sketchLines.addByTwoPoints(to(q['a']), to(q['b']))
-                    elif q['kind'] == 'circle':
-                        sk.sketchCurves.sketchCircles.addByCenterRadius(to(q['c']), q['r'] * CM)
-                    else:
-                        sk.sketchCurves.sketchArcs.addByThreePoints(to(q['a']), to(q['m']), to(q['b']))
+                        return sk.sketchCurves.sketchLines.addByTwoPoints(to(q['a']), to(q['b']))
+                    if q['kind'] == 'point':
+                        return sk.sketchPoints.add(to(q['c']))
+                    if q['kind'] == 'circle':
+                        return sk.sketchCurves.sketchCircles.addByCenterRadius(to(q['c']), q['r'] * CM)
+                    return sk.sketchCurves.sketchArcs.addByThreePoints(to(q['a']), to(q['m']), to(q['b']))
+                made = [draw(q) for q in s['pieces']]
+                helpers = [draw(q) for q in s.get('helpers') or []]
+                for c, q in zip(helpers, s.get('helpers') or []):
+                    if q['kind'] != 'point':
+                        c.isConstruction = True
                 sk.isComputeDeferred = False
+                if s.get('ties') is not None:
+                    missed += tie_sketch(sk, s, made, helpers, to, known)
                 sketches[s['name']] = (sk, s['normal'])
             elif k in ('extrude', 'revolve'):
                 sk, n = sketches[s['sketch']]

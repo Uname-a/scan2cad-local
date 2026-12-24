@@ -8,10 +8,12 @@
 // - { kind: 'piece', point } — every triangle joined to the one nearest the point, corner to corner
 // - { kind: 'grow' | 'shrink', of, rings, times? } — a selection with so many rings of neighbours added, or taken off its
 //   edge; and that so many times over (once by default)
+// - { kind: 'row', of, then } — very many steps, one on another (clean/selectrow.js)
 //
 // A triangle is in a shape when its middle is: each is then on one side of any line drawn, whichever way it lies, and
 // two shapes that meet leave none out between them, as they would were all three corners asked for.
 
+import { alike, stepsOf } from '../clean/selectrow.js'
 import { eachNear } from './meshtree.js'
 import { planeThrough } from './plane3.js'
 import { project, shapeTest } from './shapes.js'
@@ -404,6 +406,10 @@ function fill(mesh, sel, mask, allow) {
       mask.set(pickTriangles(mesh, sel.of))
       rings(mesh, mask, sel.kind === 'grow', ringsOf(sel))
       return
+    case 'row':
+      mask.set(pickTriangles(mesh, sel.of))
+      for (const s of sel.then) stepOnto(mesh, mask, s)
+      return
     case 'many':
       sel.parts.forEach((p, k) => {
         // A brush's dabs, one over another in the same mask: a stroke has hundreds.
@@ -419,17 +425,41 @@ function fill(mesh, sel, mask, allow) {
   }
 }
 
+/** One step of a row (clean/selectrow.js) onto the triangles all before it took. */
+function stepOnto(mesh, mask, step) {
+  if (step.kind !== 'many') rings(mesh, mask, step.kind === 'grow', ringsOf(step))
+  else for (const p of step.parts) {
+    if (step.op !== 'and' && p.kind === 'sphere' && !p.invert && !p.shown) {
+      fill(mesh, p, mask, null)
+      continue
+    }
+    const part = pickTriangles(mesh, p)
+    if (step.op === 'and') for (let t = 0; t < mask.length; t++) mask[t] &= part[t]
+    else for (let t = 0; t < mask.length; t++) mask[t] |= part[t]
+  }
+  turned(mesh, mask, step, allowed(mesh, step))
+}
+
+/** The triangles not hidden as a selection was made, a byte a triangle; null for all of them. */
+function allowed(mesh, sel) {
+  if (!sel.shown?.plane) return null
+  const allow = new Uint8Array(mesh.count)
+  beyond(mesh, sel.shown.plane.point, sel.shown.plane.normal, allow, true)
+  return allow
+}
+
+/** A mask turned round where the selection is, then less what was hidden. */
+function turned(mesh, mask, sel, allow) {
+  if (sel.invert) for (let t = 0; t < mesh.count; t++) mask[t] ^= 1
+  if (allow) for (let t = 0; t < mesh.count; t++) mask[t] &= allow[t]
+}
+
 /** The triangles a selection takes: a byte a triangle, 1 where it is in. */
 export function pickTriangles(mesh, sel) {
   const mask = new Uint8Array(mesh.count)
-  let allow = null
-  if (sel.shown?.plane) {
-    allow = new Uint8Array(mesh.count)
-    beyond(mesh, sel.shown.plane.point, sel.shown.plane.normal, allow, true)
-  }
+  const allow = allowed(mesh, sel)
   fill(mesh, sel, mask, allow)
-  if (sel.invert) for (let t = 0; t < mesh.count; t++) mask[t] ^= 1
-  if (allow) for (let t = 0; t < mesh.count; t++) mask[t] &= allow[t]
+  turned(mesh, mask, sel, allow)
   return mask
 }
 
@@ -440,6 +470,21 @@ export function pickTriangles(mesh, sel) {
 export function pickAgain(mesh, sel, last) {
   if (last?.sel === sel) return last.mask
   const was = last?.sel
+  // A row (clean/selectrow.js) that goes on from it: only the steps added since.
+  if (was && sel.kind === 'row' && !sel.invert && !sel.shown) {
+    const [a, b] = [stepsOf(was), stepsOf(sel)]
+    const same = (x, y) => x === y || JSON.stringify(x) === JSON.stringify(y)
+    let from = same(a.of, b.of) && a.then.length <= b.then.length ? a.then.findIndex((s, k) => !same(s, b.then[k])) : 0
+    if (from < 0) from = a.then.length
+    // Its last Grow or Shrink pressed again is counted into it: only the rings it did not have.
+    const more = from === a.then.length - 1 && alike(a.then[from], b.then[from]) ? ringsOf(b.then[from]) - ringsOf(a.then[from]) : 0
+    if (from && (from === a.then.length || more > 0)) {
+      const mask = last.mask.slice()
+      if (more > 0) rings(mesh, mask, b.then[from++].kind === 'grow', more)
+      for (const s of b.then.slice(from)) stepOnto(mesh, mask, s)
+      return mask
+    }
+  }
   // Grown, shrunk or turned round: from what it was, not looked for again.
   if (was && !sel.shown && (sel.kind === 'grow' || sel.kind === 'shrink') && !sel.invert) {
     // Or once more of the same: only the rings it did not have.

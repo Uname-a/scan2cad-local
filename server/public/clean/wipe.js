@@ -64,11 +64,12 @@ export function wipeOver(el) {
     put(at + by)
   })
   return {
-    /** The line there or not; put back in the middle where asked. */
-    shown(want, { middle = false } = {}) {
+    /** The line there or not; put back in the middle where asked; before: what stands on its left, where that is not the scan as read. */
+    shown(want, { middle = false, before = null } = {}) {
       on = want
       line.hidden = !want
       if (middle) put(0.5)
+      line.querySelector('.before').textContent = before ?? t('Before')
     },
     get on() {
       return on

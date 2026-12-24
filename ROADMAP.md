@@ -256,8 +256,14 @@ agent tools and the command line. Nothing is taken out of Engineer.
   within ±0.1 mm, and one STEP of the two solids where they lay. The
   flange's six bolt holes each have a skin 0.001 mm thick left over them,
   which the fin check says; the flange scanned by itself has them too, so
-  they are the built-in route's (its hole pattern stops short of the face)
-  and still to be mended there.
+  they are the built-in route's (its hole pattern stops short of the face).
+  Mended the same day: the plane a pattern's tool stands on was put down to
+  0.1 µm, which could take its end 0.02 µm short of the face, and the tool
+  runs 0.001 mm past both faces now from its plane's exact place. The flange
+  no longer had them, its holes following its thickness since that morning;
+  the bench's plate, built from its points closed all round, had one over
+  each of its four holes, and has none since. The two parts on one table
+  were not run again.
   *Done when:* two bench parts
   scanned on one table give two parts, each with its own sizes in
   tolerance, and one STEP of both in place.
@@ -824,8 +830,7 @@ against the program itself before relying on it.
    a drawing of the part and A9 several parts from one scan are built. Left:
    A10's proof with a paid model, its photos built; D10 your own agent or
    ChatGPT plan in place of an API key; D9 a copy
-   anyone can open; the 0.001 mm skins A9 found over the flange's
-   holes; and what A2 to A7 and D7 say they do not do. Their places are in `FEATURES.md`. The window's own items are `STUDIO.md`
+   anyone can open; and what A2 to A7 and D7 say they do not do. Their places are in `FEATURES.md`. The window's own items are `STUDIO.md`
    phase 5 (W41 to W72), the cleanup's `CLEANUP.md` phase 8 (K80 to K94).
 
 ## Decisions (22 November 2026)

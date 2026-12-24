@@ -1531,6 +1531,7 @@ export class JobStore {
       const cancelled = err?.code === 'cancelled' || abort.signal.aborted
       // Stopped by the app quitting (shutDown), not by the person: cut short, as the next start would find it.
       const stopped = cancelled && this.closing
+      const resuming = job.resume === true
       job.pending = undefined
       job.resume = false
       outcome = stopped ? 'stopped' : cancelled ? 'cancelled' : 'failed'
@@ -1572,6 +1573,13 @@ export class JobStore {
       // A finished part queued to build again, likewise: as it was, files and all (AUDIT-2026-11-30 J10).
       const pickUp = job.offered?.interrupted?.kind === 'run'
       if (!begun && job.offered && (!pickUp || readCheckpointInfo(path.join(this.dir, id)))) {
+        // The app quitting: it waits in the queue at the next start as the others do, still to go on from its checkpoint.
+        if (stopped) {
+          Object.assign(job, { status: 'queued', error: null, resume: resuming })
+          untouched = true
+          this.#tryLog(id, 'Not started: the app is quitting', { kind: 'error' })
+          return
+        }
         Object.assign(job, job.offered, { offered: undefined, error: cancelled ? null : err?.message || String(err) })
         untouched = true
         const kept = pickUp ? 'Its checkpoint is still kept.' : 'The part is as it was.'

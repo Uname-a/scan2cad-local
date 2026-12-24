@@ -664,6 +664,9 @@ test('Studio with no part to open, and with the engine not started: said, with w
     assert.equal(off.name, 'part 4.stl')
     assert.match(off.text, /runs on this computer/)
     assert.deepEqual([off.main, off.acts.length, off.held], ['I understand — start the engine', 2, true])
+    // A long reason in the line at the bottom ends in dots; it does not push the view and Update the part out of the window.
+    const wide = await js("(() => { const el = document.querySelector('#st-picked'); el.textContent = 'The chain of 3 tangent edges does not round at 1.5 mm. '.repeat(20); const w = document.querySelector('.st-foot').getBoundingClientRect().width; el.textContent = ''; return w - innerWidth })()")
+    assert.ok(wide <= 0, 'the foot is as wide as the window')
     assert.deepEqual(problems, [])
   }
   svc.settings.update({ engine: { consent: true } })

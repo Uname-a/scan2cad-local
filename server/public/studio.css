@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* Studio's window (studio.html), on style.css's tokens: the head, the ribbon, the lists beside the view, the line at
    the foot. The window itself never scrolls; the lists do. */
-body.studio { height: 100vh; overflow: hidden; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; background: var(--bg); }
+body.studio { height: 100vh; overflow: hidden; display: grid; grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr); background: var(--bg); }
 
 /* ---- The head ---- */
 .st-head { display: flex; align-items: center; gap: var(--s2); min-height: 48px; padding: 0 var(--s3); background: var(--panel); border-bottom: 1px solid var(--line); }

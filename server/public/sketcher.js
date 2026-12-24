@@ -19,7 +19,7 @@ import { MM_PER_INCH, inches, len, lenAsIs, saySizes, tu, unitWord } from './len
 import { liveFit, liveLost, liveOpen } from './live.js'
 import { initSketchScan } from './sketchscan.js'
 import { onSheet, panned, sheetMatrix, turned, zoomed } from './sketchview.js'
-import { anchorAt, anchorsOf, arcThrough, boundsOf, carried, constructionStep, cutRuns, cutShare, densified, FIT_MM, dimensionStep, dist, drawnOn, fitToCut, joined, labelAt, lastAnswer, measured, movedPiece, nearestAnchor, nearestPiece, pathOf, pieceReadings, readCut, relationPieces, relationsFor, roundStep, setOf } from './sketchmath.js'
+import { anchorAt, anchorsOf, arcThrough, boundsOf, carried, constructionStep, cutRuns, cutShare, densified, FIT_MM, dimensionStep, dist, drawnOn, fitToCut, joined, labelAt, lastAnswer, measured, movedPiece, nearestAnchor, nearestPiece, pathOf, pieceReadings, readCut, relationPieces, rectangleOn, relationsFor, roundStep, setOf } from './sketchmath.js'
 
 const $ = (s) => document.querySelector(s)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -547,7 +547,7 @@ function place(p, e) {
     // The next one goes on from here, until Esc.
     s.drawing = [{ p: d[1] }]
   } else if (s.tool === 'rectangle' && d.length === 2) {
-    if (Math.abs(d[0][0] - d[1][0]) > 1e-6 && Math.abs(d[0][1] - d[1][1]) > 1e-6) add({ shapes: [{ kind: 'rectangle', from: d[0], to: d[1] }] })
+    if (Math.abs(d[0][0] - d[1][0]) > 1e-6 && Math.abs(d[0][1] - d[1][1]) > 1e-6) add(rectangleOn(s.drawing, s.sheet, s.ops, s.busy))
     s.drawing = []
   } else if (s.tool === 'circle' && d.length === 2) {
     if (dist(d[0], d[1]) > 1e-6) draw1({ kind: 'circle', c: d[0], r: dist(d[0], d[1]) })

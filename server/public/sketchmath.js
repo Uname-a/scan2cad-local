@@ -353,6 +353,32 @@ export function nearestAnchor(pieces, p, reach, skip = () => false) {
 
 /** How far past the ids seen a new piece's is, where steps under way may be given ids not seen yet. */
 const ID_ROOM = 1000
+const isEnd = (kind, at) => kind !== 'point' && (at === 'a' || at === 'b')
+/** An id for a piece drawn, past every one the sheet and the steps have; a shape's pieces take it and those after it. */
+function nextId(pieces, relations, ops, waiting) {
+  const given = ops.flatMap((op) => [...(op.add?.entities ?? []).map((x) => x.id ?? 0), ...(op.add?.shapes ?? []).map((x) => (x.id ?? 0) + SIDES - 1)])
+  return Math.max(0, ...pieces.map((x) => x.id), ...relations.map((x) => x.id), ...given) + (waiting ? ID_ROOM : 1)
+}
+const SIDES = 4
+
+/**
+ * A rectangle drawn from corner to corner, as a step adds it: { shapes, constraints? }, its corners joined as drawnOn joins
+ * an end. The engine draws it round from its lowest corner, bottom, right, top and left, each side from the corner before it.
+ */
+export function rectangleOn(clicked, { pieces, relations = [] }, ops = [], waiting = false) {
+  const [from, to] = clicked.map((x) => x.p)
+  const id = nextId(pieces, relations, ops, waiting)
+  const constraints = []
+  clicked.forEach(({ p, on }, i) => {
+    const kind = on && pieces.find((x) => x.id === on.entity)?.kind
+    if (!kind || isEnd(kind, on.at)) return
+    const [right, top] = [0, 1].map((k) => p[k] > (i ? from : to)[k])
+    constraints.push({ kind: 'coincident', p: { entity: id + (top ? (right ? 2 : 3) : right ? 1 : 0), at: 'a' }, q: on })
+  })
+  const shape = { kind: 'rectangle', from, to }
+  return constraints.length ? { shapes: [{ ...shape, id }], constraints } : { shapes: [shape] }
+}
+
 /**
  * A piece drawn, as a step adds it: { entities, constraints? }. The engine joins ends to ends by where they lie, and
  * nothing else; an end put on a point or on a centre, and a centre put on anything, are joined here by name.
@@ -360,9 +386,7 @@ const ID_ROOM = 1000
  * the steps so far; waiting: the sheet does not show them all yet.
  */
 export function drawnOn(e, clicked, { pieces, relations = [] }, ops = [], waiting = false) {
-  const isEnd = (kind, at) => kind !== 'point' && (at === 'a' || at === 'b')
-  const given = ops.flatMap((op) => (op.add?.entities ?? []).map((x) => x.id ?? 0))
-  const id = Math.max(0, ...pieces.map((x) => x.id), ...relations.map((x) => x.id), ...given) + (waiting ? ID_ROOM : 1)
+  const id = nextId(pieces, relations, ops, waiting)
   const constraints = []
   for (const { p, on } of clicked) {
     const kind = on && pieces.find((x) => x.id === on.entity)?.kind

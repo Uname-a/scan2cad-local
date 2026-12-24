@@ -30,7 +30,7 @@ export function refitSaid(json) {
           : say(was) === say(now)
             ? t('{name}: {now} fitted, the same as before', { name, now: say(now) })
             : t('{name}: {was} before, {now} fitted', { name, was: say(was), now: say(now) })
-      const off = field !== 'angleDeg' && Number.isFinite(x.rms) ? tu('They stray {n} mm from it.', { n: len(x.rms, 3) }) : ''
+      const off = field !== 'angleDeg' && x.rms >= 0.0005 ? tu('They stray {n} mm from it.', { n: len(x.rms, 3) }) : ''
       return { head, rest: [WHAT[field]?.(), x.points ? tn(x.points, 'Read off {n} point of the scan.', 'Read off {n} points of the scan.', { n: num(x.points) }) : '', x.points ? off : ''].filter(Boolean).join(' ') }
     })
 }

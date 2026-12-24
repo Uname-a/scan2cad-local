@@ -26,7 +26,7 @@ export function unitOfKey(key) {
   if (/Deg$|angle$/i.test(key)) return '°'
   if (/(^| )volume$/.test(words)) return 'mm³'
   if (/(^| )area$/.test(words)) return 'mm²'
-  if (/Mm$/.test(key) || /(^| )(radius|diameter|length|width|height|depth|thickness|distance|gap|offset|spacing|pitch|wall|rms|sigma|deviation|tolerance|extent|reach|size|centroid|mid|center|centre|origin|min|max|mean)$/.test(words)) return 'mm'
+  if (/Mm$|^rms$/i.test(key) || /(^| )(radius|diameter|length|width|height|depth|thickness|distance|gap|offset|spacing|pitch|wall|rms|sigma|deviation|tolerance|extent|reach|size|centroid|mid|center|centre|origin|min|max|mean)$/.test(words)) return 'mm'
   return ''
 }
 
@@ -55,6 +55,8 @@ function short(v) {
   if (numbers(v)) return v.map(numberText).join(', ')
   if (Array.isArray(v)) return v.every(plain) && v.length <= 8 ? v.map(short).join(', ') : tn(v.length, '{n} item', '{n} items')
   if (v.name !== undefined) return String(v.name)
+  // A face or an edge by its number: "plane 4".
+  if (Number.isInteger(v.index) && typeof v.kind === 'string') return `${labelOf(v.kind).toLowerCase()} ${v.index}`
   if (isBox(v)) return `${shortAs('min', v.min)} – ${shortAs('max', v.max)}`
   const pairs = Object.entries(v).filter(([, x]) => plain(x) || numbers(x))
   return pairs.slice(0, 4).map(([k, x]) => `${labelOf(k).toLowerCase()} ${shortAs(k, x)}`).join(', ') + (pairs.length > 4 ? ' …' : '')

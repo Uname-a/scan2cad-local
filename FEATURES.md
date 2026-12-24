@@ -545,6 +545,13 @@ the plan that owns it:
 - The engine's mesh tools on the cleanup page: `SCANRULER-0.15.md` SR14, not
   built.
 
+**In place of QuickSurface Pro and Geomagic Design X (23 December, none
+built):** `PARITY.md`, X1 to X45: the three programs' ways of turning a scan
+into a part set side by side, and what this app needs to be worked by hand
+as they are: selecting and regions on the scan, alignment in a box, wizards
+from regions, surfaces trimmed and drawn by hand, an automatic surface that
+always closes, the accuracy dock, SOLIDWORKS proven.
+
 First among those left: a scan added to a part already built (B8), one
 press from a capture to the STEP (K80), the unsure places one click each
 (K81), a drawing with dimensions (D8).

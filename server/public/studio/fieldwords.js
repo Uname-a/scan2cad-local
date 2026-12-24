@@ -90,6 +90,23 @@ const HELPS = {
   mirror: { name: NAME, body: mark('The body to mirror.'), plane: mark('The plane to mirror it across.'), join: mark('Makes one body of the two. Off, the mirrored one is a body of its own.') },
   'move-face': { name: NAME, body: BODY, faces: FACES, offset: mark('How far the faces move out; a minus moves them in. On a round face it changes the radius.') },
   'delete-face': { name: NAME, body: BODY, faces: mark('The faces to take away: all of the round, the hole or the boss. Press Pick and click them in the view.'), whole: mark('Takes the rest of the round, hole or boss a picked face belongs to as well.') },
+  dimension: {
+    refs: mark('What is measured, in the order the kind asks: the feature first, then its datums, up to three for a position.'),
+    position: mark('Where the drawing has the feature, from its datums, or in the part’s own axes with none.'),
+    limit: mark('What the value is held to: the most it may be, or a size with what it may be over and under.'),
+    basic: mark('The angle the drawing gives, for an angularity.'),
+  },
+  'align-references': {
+    references: mark('Three or more, not on one line. Each is a fitted ball, circle or point, or a point picked on the scan.'),
+    'references.*.nominal': mark('Where the drawing has it. All three numbers, also where fewer are held.'),
+    'references.*.hold': mark('The ways it is held. The rest is left to the other references.'),
+    'references.*.weight': mark('How much it counts beside the others. 0 only reads how far off it is.'),
+  },
+  'align-frame': {
+    origin: mark('The point that is to be 0, 0, 0. Left empty, it stays where it is.'),
+    z: mark('What is to run along Z: a flat face’s own direction, an axis, or a direction typed.'),
+    x: mark('What is to run along X. It is turned square to Z where it is not.'),
+  },
   'fit-plane': { name: NAME, at: AT, within: WITHIN, sigma: SIGMA, orient: ORIENT, extend: EXTEND },
   'fit-cylinder': {
     name: NAME,

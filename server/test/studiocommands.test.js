@@ -108,6 +108,9 @@ test('one of several fields asked for: the first marked, and only while the tool
   assert.deepEqual([hole({ kind: 'point', face: 3 }), hole({ kind: 'element', id: 2 })], [['radius'], ['radius']])
   assert.deepEqual([hole({ kind: 'point', face: 3 }, { insert: 'M3' }), hole({ kind: 'face', face: 3 }), hole({ kind: 'element', id: 1 })], [[], [], []])
   session.state = was
+  // A position tolerance is of a place the drawing gives; no other kind has one.
+  assert.deepEqual(['loc-position', 'loc-coaxiality', undefined].map((type) => wrong('dimension', { refs: { type: 'array', items: num }, type: { type: 'string' }, position: { type: 'object', properties: { x: num } } }, { refs: [1], ...(type ? { type } : {}) })), [['position'], [], []])
+  assert.deepEqual([wrong('align-frame', { origin: num, z: num, x: num }, {}), wrong('align-frame', { origin: num, z: num, x: num }, { z: 3 })], [['origin'], []])
   assert.deepEqual(['line-two-points', 'line-coords', 'plane-symmetry'].map((method) => wrong('construct', { refs: { type: 'array', items: num }, method: { type: 'string' } }, { method })), [['refs'], [], []])
 })
 

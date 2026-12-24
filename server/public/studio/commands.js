@@ -25,7 +25,7 @@
 //   draws      the sketch it makes begins empty and is opened in the editor
 
 import { mark } from '../i18n.js'
-import { dimensionSaid, roundsSaid } from './answersaid.js'
+import { dimensionSaid, referencesSaid, roundsSaid } from './answersaid.js'
 import { NETWORK_LISTS, networkOffers } from './networkparts.js'
 import { refitSaid } from './refitsaid.js'
 import { session } from './session.js'
@@ -73,7 +73,7 @@ const METHODS = {
   plane: ['plane-offset', 'plane-three-points', 'plane-offset-point', 'plane-midplane', 'plane-line-point', 'plane-angle', 'plane-line-plane', 'plane-two-lines', 'plane-tangent-sphere', 'plane-tangent-cylinder', 'plane-coords', 'plane-symmetry'],
   circle: ['circle-plane-cylinder', 'circle-plane-sphere', 'circle-coords'],
 }
-const MEASURES = ['dist-point-point', 'dist-point-axis', 'dist-point-plane', 'dist-axis-axis', 'dist-axis-plane', 'dist-plane-plane', 'angle-axis-axis', 'angle-axis-plane', 'angle-plane-plane', 'size-diameter', 'form-flatness', 'form-cylindricity', 'form-circularity', 'form-sphericity', 'orient-parallelism', 'orient-perpendicularity', 'orient-angularity', 'loc-coaxiality']
+const MEASURES = ['dist-point-point', 'dist-point-axis', 'dist-point-plane', 'dist-axis-axis', 'dist-axis-plane', 'dist-plane-plane', 'angle-axis-axis', 'angle-axis-plane', 'angle-plane-plane', 'size-diameter', 'form-flatness', 'form-cylindricity', 'form-circularity', 'form-sphericity', 'orient-parallelism', 'orient-perpendicularity', 'orient-angularity', 'loc-coaxiality', 'loc-position', 'form-straightness', 'form-straightness-axis', 'runout-circular', 'runout-total']
 
 /** The numbers of a construction as a plain list: they also go by name, which no box needs. */
 const numbersInOrder = (schema) => ({ ...schema, properties: { ...schema.properties, params: { type: 'array', items: { type: 'number' }, description: schema.properties.params?.description } } })
@@ -108,6 +108,8 @@ const filledAt = (schema) => ({ ...schema, properties: { ...schema.properties, f
 export const COMMANDS = [
   // ---- Scan
   { id: 'align', tab: 'scan', group: ALIGN, also: ['main'], mainGroup: ALIGN, label: mark('Align the scan'), icon: 'axes', action: 'align', tip: mark('Turns the scan by a flat face, a line and a zero point, and shows it as you pick.') },
+  { id: 'align-references', tab: 'scan', group: ALIGN, label: mark('On reference points'), icon: 'refPoint', tool: 'align_references', hide: ['detail'], first: ['references'], answer: true, lead: referencesSaid, alone: true, tip: mark('Lays the scan on balls, circles or points whose places the drawing gives, each held the ways you name. What is modelled stays where it is.') },
+  { id: 'align-frame', tab: 'scan', group: ALIGN, label: mark('Zero, Z and X by hand'), icon: 'axes', tool: 'align_frame', hide: ['detail'], first: ['origin', 'z', 'x'], oneOf: ['origin', 'z', 'x'], labels: { origin: mark('Zero point'), z: mark('Z direction'), x: mark('X direction') }, tip: mark('Turns the scan onto a coordinate system of your own, from fitted elements or typed numbers. What is modelled stays where it is.') },
   { id: 'scan-check', tab: 'scan', group: READ, label: mark('Check the scan'), icon: 'check', tool: 'scan_qa', tip: mark('What the scan will and will not give: its holes, its noise, how thick the part is.') },
   { id: 'mesh-inspect', tab: 'scan', group: READ, label: mark('Inspect the mesh'), icon: 'inspect', tool: 'mesh_inspect', tip: mark('Counts the scan’s triangles, loose pieces and holes.') },
   { id: 'mesh-faults', tab: 'scan', group: READ, label: mark('Find faults'), icon: 'faults', tool: 'mesh_doctor', tip: mark('Lists what is wrong with the scan as a surface, and where.') },
@@ -156,7 +158,7 @@ export const COMMANDS = [
   { id: 'refer-line', tab: 'reference', group: MAKE, label: mark('Line by…'), icon: 'refLine', action: 'refer', do: 'line', tip: mark('The ways to make a line: the axis a region is turned about, the way one is pulled, where planes meet.') },
   { id: 'refer-point', tab: 'reference', group: MAKE, label: mark('Point by…'), icon: 'refPoint', action: 'refer', do: 'point', tip: mark('The ways to make a point: a middle, where things meet, the scan’s furthest.') },
   { id: 'construct', tab: 'reference', group: MAKE, label: mark('Construct'), icon: 'construct', tool: 'element_construct', hide: ['kind', 'vertices'], enums: { method: Object.values(METHODS).flat() }, preset: { method: 'plane-offset' }, reshape: (s) => numbersInOrder({ ...s, required: ['method'] }), args: (a) => ({ ...a, kind: String(a.method ?? '').split('-')[0] }), oneOf: ['refs'], oneOfWhen: madeOfOthers, labels: { refs: mark('Made from'), params: mark('Numbers') }, first: ['method', 'refs', 'params', 'name'], again: true, needs: 'element', tip: mark('Makes a plane, a line, a point or a circle from others and from numbers.') },
-  { id: 'dimension', tab: 'reference', group: MAKE, label: mark('Dimension'), icon: 'dimension', tool: 'dimension_add', enums: { type: MEASURES }, labels: { refs: mark('Between') }, first: ['refs', 'type'], again: true, answer: true, lead: dimensionSaid, alone: true, needs: 'element', tip: mark('Measures between fitted elements, or the size of one.') },
+  { id: 'dimension', tab: 'reference', group: MAKE, label: mark('Dimension'), icon: 'dimension', tool: 'dimension_add', enums: { type: MEASURES }, labels: { refs: mark('Between'), position: mark('True position') }, first: ['refs', 'type'], oneOf: ['position'], oneOfWhen: ({ type } = {}) => type === 'loc-position', again: true, answer: true, lead: dimensionSaid, alone: true, needs: 'element', tip: mark('Measures between fitted elements, the size of one, or a tolerance: its form, its position or its run-out.') },
 
   // ---- Sketch
   { id: 'sketch-from-cut', tab: 'sketch', group: NEW, also: ['main'], mainGroup: mark('Sketch'), label: mark('Sketch from the scan’s cut'), icon: 'sketchFromCut', action: 'cut', tip: mark('Cuts the scan at a plane and makes a sketch of the outline.') },

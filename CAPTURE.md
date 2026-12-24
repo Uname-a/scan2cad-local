@@ -2300,6 +2300,39 @@ requests, made under its own rules.
 - **Y45 · The four missing tolerances · Engineer · Engine · P1.**
   Straightness, true position, circular run-out and total run-out, beside
   the eight the engine has.
+  - **Built 24 December, in the engine** (Banana Scan's pull request 92,
+    pinned at `01878ee`) **and offered in Studio** (Engineer: *Dimension* on
+    the Reference tab, the engine's own tool). A true position is from up to
+    three datums in their order and the place the drawing gives. A run-out or
+    a straightness the scan did not show whole is "≥" its value, and inside
+    its limit "cannot be told"; every reader of a verdict in the app says so,
+    the command line and the agent's tools too.
+  - **Held to the truth on a made-up part** (`server/bench/tolerances.mjs`, by
+    itself, with the engine built): a hole 0.13 mm out of its place, a seat
+    0.05 mm out of true with its journal, a pin bowed 0.08 mm. With no noise:
+    position 0.260 (true 0.260), both run-outs 0.100 (0.100), the pin's axis
+    0.070 and its lines 0.072 (0.080), a flat face's lines 0.000 (0). With
+    0.015 mm of noise: position 0.262, circular run-out 0.173, total 0.181,
+    the pin's axis 0.070, its lines 0.120, the flat face's lines 0.086. With
+    no noise and the seat seen from one side: "≥ 0.100", not told at a limit
+    of 0.15 and a failure at 0.05.
+  - **Position and the app's own measuring agree.** *Points and faces* of a
+    check reads how far a hole is off its place from the same datums; twice
+    that is the position's diameter: 0.262 ± 0.003 beside the engine's 0.262,
+    and the hole 16.000 both ways. The app's own stays: it has a ±, which the
+    engine's has not. It reads no straightness and no run-out, so nothing
+    there is to compare.
+  - **The noise is in straightness and run-out:** they are the furthest points
+    apart, so a run-out of 0.10 reads 0.18 on that scan and fails a limit of
+    0.15 it keeps. Studio says it under the figure. Taking the noise out, or
+    giving a ±, is the engine's to do.
+  - **Left:** these as items of a check's *Points and faces*, its measuring
+    plans, its report and its CSV. A check is measured again in the app, with
+    no engine: the engine reads them from fitted elements in an open session,
+    so a finished check would have to be opened again at each change, and a
+    batch at each part. A position held to a limit needs no engine, for what
+    is read is there already; it needs its own item, limit and column. Not
+    tried: a real scan.
 - **Y46 · Slots · Engineer · Engine · P2.** A slot fitted as one feature,
   with its length, width and centre.
 - **Y47 · RPS and local alignment · Engineer · Engine · P1.** Alignment on
@@ -2307,6 +2340,18 @@ requests, made under its own rules.
   each, and a best fit on chosen features only; alignment onto a
   coordinate system made by hand. The engine has best fit, picked pairs and
   3-2-1.
+  - **Built 24 December, in the engine** (pull request 92) **and two of the
+    three offered in Studio** (Engineer, the Scan tab): *On reference points*,
+    each a fitted ball, circle or point or a place on the scan, with the ways
+    it is held and its weight, and how far each is off said after; *Zero, Z
+    and X by hand*. On the made-up part of Y45, laid 39 mm askew, three balls
+    brought it back to 0.001 mm with 0.015 mm of noise; three balls held along
+    Z alone are refused, with what is left free.
+  - **Left:** a check's scan laid on reference points or fitted on chosen
+    faces alone (`deviation.align`, `placed` and `local`). The app lays a
+    check by the best fit and by its three datums (B7), and works out what is
+    measured from the first; another way to lie would go through its report,
+    its plans and the ± its datums pass on. Not tried: a real scan.
 - **Y48 · Deviation at named points · Both · M · P1.** A label by a click,
   by typed coordinates, or from a CSV list of points, each with nominal,
   actual and deviation; and the deviation of chosen CAD faces alone with
@@ -2652,7 +2697,8 @@ with a measuring plan (Y49); the table turned to where the scan is thin
 | Units mm, cm, m, in, ft | Have mm, cm, m, in; Y53 |
 | Alignment: automatic best fit, picked pairs, by hand | Have |
 | Alignment: 3-2-1, datums | Have |
-| Alignment: RPS, local, onto a made coordinate system | Y47 |
+| Alignment: RPS, onto a made coordinate system | Have, in Studio (Y47); in a check: Y47, left |
+| Alignment: local, on chosen features | The engine has it; in the app: Y47, left |
 | Features: point, line, plane, circle, cylinder, sphere, cone | Have, and torus |
 | Feature: slot | Y46 |
 | Fit from a brushed, boxed or lassoed selection; by picked points; typed | Have |
@@ -2661,7 +2707,7 @@ with a measuring plan (Y49); the table turned to where the scan is thin
 | Distances and angles between features, with nominal and tolerance | Have |
 | Volume | Have |
 | Flatness, circularity, cylindricity, parallelism, perpendicularity, angularity, coaxiality | Have, and sphericity |
-| Straightness, true position, circular and total run-out | Y45 |
+| Straightness, true position, circular and total run-out | Have, in Studio (Y45); in a check: Y45, left |
 | Datums A to Z | Checked in Y9 |
 | Deviation colour map, scale and tolerance bands | Have |
 | Deviation of chosen faces; labels at points, from a CSV | Y48 |

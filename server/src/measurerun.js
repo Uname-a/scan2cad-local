@@ -152,7 +152,15 @@ export class Measuring {
     const now = before.catch(() => {}).then(async () => {
       const { job } = this.#of(id)
       const measure = await fn({ ...noItems(), ...job.measure })
-      await this.#measure(id, measure)
+      // Its list is no longer the measuring plan's (plans.js): said in the record, and offered to the plan.
+      const { plan } = job
+      if (plan) job.plan = { ...plan, own: true }
+      try {
+        await this.#measure(id, measure)
+      } catch (err) {
+        if (plan) job.plan = plan
+        throw err
+      }
       return this.read(id)
     })
     const kept = now.catch(() => {}).finally(() => this.#busy.get(id) === kept && this.#busy.delete(id))

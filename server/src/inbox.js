@@ -13,6 +13,8 @@
 // (cleaning.preset, else Standard), and a folder inside it named after a
 // cleanup preset (Clean/Fine detail) with that one. A details file can say
 // { "clean": "Draft" } for one scan too.
+// Scans to measure by a plan (plans.js, CAPTURE.md Y49): a folder in Plans
+// named after it, or { "plan": "<its name>" } in a details file.
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -34,6 +36,9 @@ export function freeName(dir, name) {
 
 /** The folder for scans to clean, not model (CLEANUP.md K39): Clean, whatever its case. */
 const CLEAN_FOLDER = 'clean'
+/** The folder whose folders are named after measuring plans (plans.js, CAPTURE.md Y49): Plans, whatever its case. */
+const PLANS_FOLDER = 'plans'
+const isStep = (f) => ext(f) === 'step' || ext(f) === 'stp'
 
 /** The cleanup preset a scan in the Clean folder (or the watched folder, watched.js) gets: Settings' (cleaning.preset), else Standard. */
 export function cleanDefault(cleaning) {
@@ -42,9 +47,10 @@ export function cleanDefault(cleaning) {
 
 /**
  * The folders an inbox watches: [{ dir, preset, clean }] — the folder; each subfolder named after a preset (preset its
- * name); Clean, and each folder in it named after a cleanup preset (clean: the cleanup preset, CLEANUP.md K39).
+ * name); Clean, and each folder in it named after a cleanup preset (clean: the cleanup preset, CLEANUP.md K39); each
+ * folder in Plans named after a measuring plan (plan: that plan). planNamed(name): the plan, or null.
  */
-export function placesIn(folder, presets = [], cleaning = null) {
+export function placesIn(folder, presets = [], cleaning = null, planNamed = null) {
   const out = [{ dir: folder, preset: null, clean: null }]
   let subs
   try {
@@ -68,6 +74,19 @@ export function placesIn(folder, presets = [], cleaning = null) {
       }
       continue
     }
+    if (planNamed && d.name.toLowerCase() === PLANS_FOLDER) {
+      let inner = []
+      try {
+        inner = fs.readdirSync(dir, { withFileTypes: true }).filter((x) => x.isDirectory() && x.name.toLowerCase() !== 'processed')
+      } catch {
+        /* gone */
+      }
+      for (const x of inner) {
+        const plan = planNamed(x.name)
+        if (plan) out.push({ dir: path.join(dir, x.name), preset: null, clean: null, plan })
+      }
+      continue
+    }
     const p = presets?.length ? presetNamed(presets, d.name) : null
     if (p) out.push({ dir, preset: p.name, clean: null })
   }
@@ -75,9 +94,9 @@ export function placesIn(folder, presets = [], cleaning = null) {
 }
 
 /** The scan files in an inbox folder and its preset subfolders now: each would become a job (a .txt only when it holds points). */
-export function scanFilesIn(folder, presets = [], cleaning = null) {
+export function scanFilesIn(folder, presets = [], cleaning = null, planNamed = null) {
   const out = []
-  for (const { dir } of placesIn(folder, presets, cleaning)) {
+  for (const { dir, plan } of placesIn(folder, presets, cleaning, planNamed)) {
     let listed
     try {
       listed = fs.readdirSync(dir, { withFileTypes: true })
@@ -87,6 +106,7 @@ export function scanFilesIn(folder, presets = [], cleaning = null) {
     for (const d of listed) {
       const f = path.join(dir, d.name)
       if (!d.isFile() || d.name.startsWith('.') || !(MESH_EXT.has(ext(d.name)) || CLOUD_EXT.has(ext(d.name)))) continue
+      if (plan && isStep(f)) continue
       if ((ext(d.name) === 'txt' || ext(d.name) === 'csv') && (isMarkerText(f) || !isPointText(f))) continue
       out.push(f)
     }
@@ -113,16 +133,18 @@ export function texturesOf(dir, files) {
 }
 
 /** How many scans an inbox folder holds now (PLAN COST-3): asked about before it is watched, as each would be a run. */
-export const scansWaiting = (folder, presets = [], cleaning = null) => scanFilesIn(folder, presets, cleaning).length
+export const scansWaiting = (folder, presets = [], cleaning = null, planNamed = null) => scanFilesIn(folder, presets, cleaning, planNamed).length
 
 export class Inbox {
   /**
    * presets(): the presets as set now (settings.presets). stateFile: where the scans made into a job but not moved
    * away (held open elsewhere, the share read-only for them) are written down, so a restart does not build them again
-   * (AUDIT-2026-11-30 J5); none: kept for this run alone.
+   * (AUDIT-2026-11-30 J5); none: kept for this run alone. plans: the measuring plans, { named(name), ready(plan),
+   * job(plan, { name, files, steps, details }) } (service.js), or null.
    */
-  constructor({ jobs, folder, log = () => {}, intervalMs = 2000, presets = () => [], cleaning = () => null, stateFile = null }) {
+  constructor({ jobs, folder, log = () => {}, intervalMs = 2000, presets = () => [], cleaning = () => null, stateFile = null, plans = null }) {
     this.jobs = jobs
+    this.plans = plans
     this.presets = presets
     this.cleaning = cleaning
     this.folder = folder
@@ -145,7 +167,7 @@ export class Inbox {
    */
   skipExisting() {
     let n = 0
-    for (const { dir } of placesIn(this.folder, this.presets() ?? [], this.cleaning())) {
+    for (const { dir } of this.#places()) {
       let listed
       try {
         listed = fs.readdirSync(dir, { withFileTypes: true })
@@ -193,10 +215,10 @@ export class Inbox {
 
   /** The folders watched (placesIn): the inbox, each subfolder named after a preset, and Clean with its presets' folders. */
   #places() {
-    return placesIn(this.folder, this.presets() ?? [], this.cleaning())
+    return placesIn(this.folder, this.presets() ?? [], this.cleaning(), this.plans?.named)
   }
 
-  #scanFolder({ dir, preset, clean }, now) {
+  #scanFolder({ dir, preset, clean, plan = null }, now) {
     let listed
     try {
       listed = fs.readdirSync(dir, { withFileTypes: true })
@@ -232,6 +254,9 @@ export class Inbox {
       }
       ready.push(f)
     }
+    // A plan's folder: a CAD part in it is held against the plan's, with each scan, and is never one itself. One still being written: waited for.
+    const steps = plan ? entries.filter((d) => isStep(d.name)).map((d) => path.join(dir, d.name)) : []
+    if (steps.some((f) => !ready.includes(f))) return []
     // Group by base name; a group needs a scan (mesh or cloud), sidecars alone wait.
     const groups = new Map()
     for (const f of ready) {
@@ -241,10 +266,17 @@ export class Inbox {
     }
     const made = []
     for (const [key, files] of groups) {
-      const scan = files.find((f) => MESH_EXT.has(ext(f)) || CLOUD_EXT.has(ext(f)))
+      const scan = files.find((f) => (MESH_EXT.has(ext(f)) || CLOUD_EXT.has(ext(f))) && !(plan && isStep(f)))
       if (!scan) continue
       const detailsFile = detailFiles.get(key) ?? null
       const details = this.#details(scan, detailsFile, preset)
+      if (details.plan === false) {
+        this.#setAside(files)
+        continue
+      }
+      const measuredBy = details.plan ?? plan
+      // Held at a part that did not pass, or the last one not done yet where it would be: the scan waits here.
+      if (measuredBy && !this.plans.ready(measuredBy)) continue
       // To clean, not model: its folder's cleanup preset, or the one its details file names (CLEANUP.md K39).
       const cleanWith = details.clean ?? clean
       const all = [...files, ...texturesOf(dir, files)]
@@ -258,7 +290,16 @@ export class Inbox {
         this.#setAside(all)
         continue
       }
-      const job = this.jobs.create({ name: path.basename(scan), source: 'inbox', description: details.description, tolerance: details.tolerance, fields: details.fields, ...(cleanWith ? { purpose: 'clean', cleanPreset: cleanWith } : {}) })
+      const given = { name: path.basename(scan), source: 'inbox', description: details.description, tolerance: details.tolerance, fields: details.fields }
+      let job
+      try {
+        job = measuredBy ? this.plans.job(measuredBy, { ...given, steps: steps.filter((f) => !all.includes(f)) }) : this.jobs.create({ ...given, ...(cleanWith ? { purpose: 'clean', cleanPreset: cleanWith } : {}) })
+      } catch (err) {
+        if (!measuredBy) throw err
+        this.log(`Inbox: ${path.basename(scan)} could not be measured by the plan “${measuredBy.name}” (${err.message}): left in the inbox until it changes.`)
+        this.#setAside(all)
+        continue
+      }
       if (details.preset) this.jobs.markPreset?.(job, details.preset)
       try {
         for (const f of all) fs.copyFileSync(f, this.jobs.inputPath(job.id, path.basename(f)))
@@ -286,7 +327,7 @@ export class Inbox {
       }
       // Remembered past a restart too (AUDIT-2026-11-30 J5): it was built, and paid for, again at every start.
       if (stuck.length) this.#remember(stuck)
-      this.log(`Inbox: ${path.basename(scan)} → job ${job.id}${cleanWith ? ` (cleaned with ${cleanWith.name})` : ''}${details.preset ? ` (preset ${details.preset})` : ''}${detailsFile ? `, details from ${path.basename(detailsFile)}` : ''}`)
+      this.log(`Inbox: ${path.basename(scan)} → job ${job.id}${measuredBy ? ` (measured by the plan “${measuredBy.name}”)` : cleanWith ? ` (cleaned with ${cleanWith.name})` : ''}${details.preset ? ` (preset ${details.preset})` : ''}${detailsFile ? `, details from ${path.basename(detailsFile)}` : ''}`)
       this.jobs.start(job.id)
       made.push(job.id)
     }
@@ -356,6 +397,11 @@ export class Inbox {
     const d = jobDetails(this.presets() ?? [], { preset: preset ?? undefined, ...given })
     d.fields = fieldsOf({ ...given, material: d.material, process: d.process })
     if (d.unknown) this.log(`Inbox: ${path.basename(scan)} names the preset "${d.unknown}", which is not in Settings: its other details are used.`)
+    // { "plan": "<measuring plan>" }: measured by it. One that is not there: the scan is not modelled in its place (false).
+    if (given.plan && this.plans) {
+      d.plan = this.plans.named(given.plan) ?? false
+      if (!d.plan) this.log(`Inbox: ${path.basename(scan)} names the measuring plan “${String(given.plan).slice(0, 60)}”, which is not there: left in the inbox until it changes.`)
+    }
     // { "clean": "<cleanup preset>" } (or true, for Settings' own): the scan cleaned, not modelled.
     if (given.clean) {
       const c = given.clean === true ? cleanDefault(this.cleaning()) : cleanPresetNamed(this.cleaning()?.presets, given.clean)

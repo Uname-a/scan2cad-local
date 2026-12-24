@@ -10,6 +10,7 @@ import { $, api, detail, esc, viewer } from '../app/core.js'
 import { select } from '../app/detail.js'
 import { addMarks, showMarks } from '../app/marks.js'
 import { KINDS, itemValue, itemVerdict, readOf } from '../app/measuredwords.js'
+import { showPlanOf } from '../app/plans.js'
 import { showLook } from '../app/view.js'
 import { mark, t, tn } from '../i18n.js'
 import { len, tu } from '../lengths.js'
@@ -220,6 +221,8 @@ function draw() {
         ? t('Each ± is at 95 in 100: the scatter of its points, how much was seen, and the scanner’s error by its last check.')
         : t('Each ± is at 95 in 100, from the scatter of its points and how much was seen. No check of the scanner is on record, so its own error is not in it.')
   for (const b of document.querySelectorAll('#n-list [data-n-off]')) b.onclick = () => send(b.dataset.nOff, { method: 'DELETE' })
+  showPlanOf(detail?.job)
+  $('#n-plan-save').disabled = busy || !has
   if (!$('#n-tol').placeholder && has?.T) $('#n-tol').placeholder = len(has.T)
   showMarks('named')
   showPicked()

@@ -83,6 +83,15 @@ export const GUIDE = [
     ],
   },
   {
+    id: 'plans',
+    title: mark('Measuring plans: the same measured on every next part'),
+    text: [
+      mark('Save as a measuring plan, under Points and faces (Engineer), keeps what is measured on a part with its CAD part and tolerances. Choose the plan in New scan, and the scan alone is needed. A scan saved in the inbox under Plans and the plan’s name is measured by it too. Measuring plans can also run one on every scan of a folder, one after another, until as many parts or hours as you say; the files there are only read.'),
+      mark('A part that does not pass (it fails, or it cannot be told) can be left at that, stop the plan until you say to go on, or be copied to a folder with its report. The results so far are listed, and saved as a CSV with every value.'),
+      mark('A plan is of one CAD part, to the byte. When the drawing changes, nothing is measured until you give the plan the new one with Change the CAD part: what it cannot find there is named, and left out only if you say so.'),
+    ],
+  },
+  {
     id: 'faces',
     title: mark('Editing faces'),
     text: [

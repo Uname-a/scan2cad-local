@@ -2353,6 +2353,36 @@ requests, made under its own rules.
   Inbox, or as each scan lands from the scanner (Y11), with a stop after a
   count or a time, a history, and what to do with a part that fails. With
   the bridge this is scanner to report with nothing clicked.
+  - **Built 24 December** (`server/src/plans.js`, `planruns.js`,
+    `planroutes.js`; in the window *Measuring plans*, Engineer only). A plan
+    is made of a finished check: its points, faces and sizes with their
+    tolerances, the part's own tolerance, the scan's units and spray, the
+    alignment (best fit) and a copy of the CAD part, in
+    `plans/<id>/plan.json`, with a version that goes up with each change of
+    what is measured. The file has places for B7's datums and for commands of
+    the engine in order (`calls`); a plan that asks for one this version does
+    not know is refused whole, and unknown fields are kept.
+  - Run from New scan (the plan chosen, only the scan dropped), from the
+    inbox (`Plans/<its name>`, or `{ "plan": "…" }` in a details file), and on
+    every scan of a folder, one after another, files only read, until a count,
+    a time or Stop. A part that fails, cannot be told or could not be measured:
+    go on, stop until a person says so, or copy the scan and its report to a
+    folder.
+  - A STEP that is not the plan's to the byte stops the run before anything is
+    measured, and says so. *Change the CAD part* looks for each face and point
+    on the new one, names what is not there and leaves it out only when told
+    to. The match is strict (place 0.05 mm, area 1 %, radius 0.005 mm): a face
+    the change touched has to be picked again.
+  - A line a run in the plan's history: pass, fail or cannot be told, every
+    value with its ±, as a list and a CSV. The run's record (Y107) names the plan
+    and its version and says when it was changed since.
+  - **Run** through the engine on the M12 charger case: by the inbox (stopped
+    at a point it could not read), on a folder of two (the same scan passed;
+    stretched 1 % in x it failed on three points and was set aside), a changed
+    STEP refused, then taken by the plan and run again. **Not tried:** a scan
+    landing from the scanner's program through the bridge (Y11), which does
+    not choose a plan yet; a folder run left for hours; a network share; real
+    scans of several parts.
 - **Y94 · Each dimension with its own ± · Both · L · P1 · part of it Engine.**
   A hole seen over a quarter of its circle is known worse than one seen all
   round, and Y89 knows only the scanner's error as a whole. Each fitted

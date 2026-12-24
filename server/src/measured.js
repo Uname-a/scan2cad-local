@@ -545,11 +545,14 @@ export function pickedFaces({ dir, which, as }) {
 export const pointUnder = ({ dir, at }) => nominalAt(readFaces(path.join(dir, 'faces.bin')), at)
 
 /**
- * A plan's items on another STEP of the part (plans.js): each face found again by what it is, its number there. { items,
- * lost: [names of those whose faces are not there] }, those lost left out.
+ * A plan's items on another STEP of the part (plans.js): each face found again by what it is, its number there; a point
+ * whose surface has moved from under it (was: the old STEP's faces) is not on it any more. { items, lost: [names of
+ * what is not there] }, those lost left out.
  */
-export function itemsOn({ file, items }) {
+export function itemsOn({ file, was = null, items }) {
   const part = readFaces(file)
+  const old = was ? readFaces(was) : null
+  const off = (on, p) => Math.abs(nominalAt(on, p)?.off ?? 5)
   const lost = []
   const again = (list) => {
     const f = facesOf(part, list)
@@ -567,7 +570,8 @@ export function itemsOn({ file, items }) {
     const b = s.b ? again(s.b) : null
     return a && (!s.b || b) ? [{ ...s, a, b }] : (lost.push(s.name), [])
   })
-  return { items: { points: items.points ?? [], faces, sizes }, lost }
+  const points = (items.points ?? []).filter((p) => !old || off(part, p.at) <= off(old, p.at) + 0.05 || (lost.push(p.name), false))
+  return { items: { points, faces, sizes }, lost }
 }
 
 export { angleBetween }

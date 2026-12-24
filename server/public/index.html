@@ -766,6 +766,8 @@
             <button type="button" id="n-marks" class="link" hidden></button>
           </div>
           <span class="dim small note" id="n-note" role="status"></span>
+          <span class="small note" id="n-plan-by" hidden></span>
+          <span class="row note"><button type="button" id="n-plan-take" class="small" title="The next scans the plan measures are measured as this one is now" hidden>Put this list in the plan</button><button type="button" id="n-plan-save" class="small">Save as a measuring plan…</button><button type="button" class="link" data-plans>Measuring plans…</button></span>
         </div>
         <!-- Faces of the finished part deleted or combined (tools/faces.js): Engineer only. -->
         <div class="vpanel" data-tool-panel="faces" id="v-faces" hidden>
@@ -1076,6 +1078,9 @@
       <option value="sheet">Cutting from sheet</option>
     </select></label>
     <p class="dim small purpose-note" id="purpose-note"></p>
+    <!-- Measured by a plan (app/plans.js, CAPTURE.md Y49): shown once there is one. -->
+    <label class="row purpose eng" id="next-plan-row" hidden>Measuring plan <select id="next-plan"></select></label>
+    <p class="dim small purpose-note eng" id="next-plan-note" hidden></p>
     <!-- Cleaned unattended with a preset (CLEANUP.md K38, K39): each scan dropped, the inbox's Clean folder, the command line. -->
     <label class="row clean-with" id="next-clean-row" hidden>Clean it with <select id="next-clean">
       <option value="">Myself, step by step</option>
@@ -1523,6 +1528,38 @@
     </header>
     <div id="guide-body" class="guide-body"></div>
     <p id="guide-about" class="dim small"></p>
+  </form>
+</dialog>
+
+<!-- Measuring plans (app/plans.js, CAPTURE.md Y49): Engineer only. -->
+<dialog id="mp-dlg" class="cmp-dlg mp-dlg" aria-labelledby="mp-title">
+  <form method="dialog">
+    <header class="row"><h2 id="mp-title">Measuring plans</h2><button type="button" id="mp-x" class="ghost icon" aria-label="Close" style="margin-left: auto">✕</button></header>
+    <p id="mp-none" class="dim" hidden>No plan yet. Check a scan against its CAD part, choose what to measure with Points and faces, and save it as a plan there.</p>
+    <label class="row" id="mp-which-row">Plan <select id="mp-which"></select></label>
+    <div id="mp-body" class="mp-body" hidden>
+      <p id="mp-about" class="dim small"></p>
+      <p id="mp-held" class="row error" hidden><span id="mp-held-text"></span> <button type="button" id="mp-go-on" class="small">Go on</button></p>
+      <p class="row"><button type="button" id="mp-part" class="small ghost" title="After a change of the drawing: what the plan measures is looked for on the new one">Change the CAD part…</button><input type="file" id="mp-part-file" accept=".step,.stp" hidden><button type="button" id="mp-rename" class="small ghost">Rename…</button><button type="button" id="mp-delete" class="small ghost danger">Delete…</button></p>
+      <label class="row">A part that does not pass <select id="mp-fail">
+        <option value="go-on">Go on with the next</option>
+        <option value="stop">Stop until I say to go on</option>
+        <option value="aside">Copy it to a folder, and go on</option>
+      </select></label>
+      <label class="row" id="mp-aside-row" hidden>Copy to <input id="mp-aside" class="grow"><button type="button" id="mp-aside-browse" class="ghost nowrap" hidden>Browse…</button></label>
+      <h3>Run on a folder</h3>
+      <div id="mp-run-set">
+        <label class="row">Folder <input id="mp-folder" class="grow" placeholder="Where the scanner’s program saves its scans"><button type="button" id="mp-folder-browse" class="ghost nowrap" hidden>Browse…</button></label>
+        <p class="row"><label class="row">Stop after <input type="number" id="mp-count" class="num" min="1" step="1"> parts</label> <label class="row">or <input type="number" id="mp-hours" class="num" min="0.1" step="any"> hours</label></p>
+        <label class="row check"><input type="checkbox" id="mp-now" checked> <span>Only scans saved from now on</span></label>
+        <p class="row"><button type="button" id="mp-run" class="primary small">Run on this folder</button><span id="mp-ended" class="dim small" hidden></span></p>
+      </div>
+      <p id="mp-run-on" class="row" hidden><span id="mp-run-text"></span> <button type="button" id="mp-stop" class="small">Stop</button></p>
+      <p id="mp-inbox" class="dim small"></p>
+      <h3>Results</h3>
+      <p class="row"><span id="mp-tally"></span><a id="mp-csv" class="link" download hidden>All values as CSV</a></p>
+      <table class="cmp" id="mp-table" hidden><thead><tr><th>When</th><th>Scan</th><th>Result</th><th class="num">Within ±T</th><th>What did not pass</th></tr></thead><tbody id="mp-list"></tbody></table>
+    </div>
   </form>
 </dialog>
 

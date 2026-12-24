@@ -85,6 +85,7 @@ import { describeReduction, largeScanNote, reduceTolerance } from './reduction.j
 import { fingerprint, filesOf, recordName, recordOf, writeRecord } from './record.js'
 import { reportBrand } from './settings.js'
 import { isPointsList, readPointsList } from './points.js'
+import { planPartWrong } from './plans.js'
 import { measureCheck } from './measurerun.js'
 import { withList } from './measureset.js'
 import { runClock, stoppedWords } from './runclock.js'
@@ -481,6 +482,9 @@ async function runJob(job, ctx, run = {}) {
   removeCloudMade(inputDir)
   removeCalibrated(job.dir)
   const dropped = fs.readdirSync(inputDir).filter((f) => fs.statSync(path.join(inputDir, f)).isFile()).map((f) => path.join(inputDir, f))
+  // Measured by a plan (plans.js, CAPTURE.md Y49): only against the CAD part it was made on.
+  const wrong = job.plan && job.inspect !== false ? await planPartWrong(job.plan, dropped.filter((f) => /\.(step|stp)$/i.test(f))) : null
+  if (wrong) throw new Error(wrong)
   // A list of named points (points.js, CAPTURE.md Y48) is not a scan: kept apart, read once the scan lies on the CAD part.
   const lists = dropped.filter(isPointsList)
   // A glTF, GLB or FBX (CLEANUP.md K61): written as a PLY in its own units for the engine, which does not open them.
@@ -492,6 +496,7 @@ async function runJob(job, ctx, run = {}) {
   })
   // A STEP beside the scan is the part as drawn: the scan is checked against it, not modelled (inspect.js).
   const ref = job.inspect === false ? null : referenceOf(files, (f) => fs.statSync(f).size)
+  if (job.plan && job.inspect !== false && !ref) throw new Error(`There is no scan in this job for the plan “${job.plan.name}” to measure.`)
   const picked = classifyInputs(ref ? ref.rest : files)
   let namedPoints = null
   if (ref) {

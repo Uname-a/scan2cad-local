@@ -14,6 +14,7 @@ import path from 'node:path'
 import { ENGINE_DIR, ENGINE_OUT_DIR, ENGINE_PORT, HOST, MCP_CONFIG_DIR, engineDist, mcpBin } from './config.js'
 import { BrowserHost, GRAPHICS_PROBE, GRAPHICS_WATCH, graphicsRefusal, graphicsWords } from './browser.js'
 import { detectHardware } from './hardware.js'
+import { inTime } from './steplimit.js'
 
 export class EngineError extends Error {
   constructor(code, message, detail) {
@@ -574,7 +575,8 @@ export class Engine {
 
   async #raw(name, args, timeoutMs, signal) {
     // A cancelled job's build is still being stopped: the next job's calls wait for it rather than find the engine busy.
-    if (this.settling) await this.settling
+    // One given up meanwhile goes no further: it would start again an engine that was stopped (STUDIO.md W68).
+    if (this.settling) await inTime(this.settling, { signal })
     if (!this.client) await this.start()
     const opts = { timeout: timeoutMs, resetTimeoutOnProgress: true, ...(signal ? { signal } : {}) }
     return parseResult(await this.client.callTool({ name, arguments: args ?? {} }, undefined, opts))

@@ -129,6 +129,14 @@ export async function liveOpen() {
   if (!ready) throw new Error(why ?? t('The live view has ended.'))
 }
 
+/** The session given up by the service, a step of the sketch editor's never answered: liveOpen opens the part again. */
+export function liveLost() {
+  clearTimeout(timer)
+  jobId = null
+  ready = false
+  seq++
+}
+
 /** Whether a part is open live, or being opened. */
 export const liveOn = () => Boolean(jobId)
 

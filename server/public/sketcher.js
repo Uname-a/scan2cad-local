@@ -14,7 +14,7 @@
 // how the steps are solved, what Done and Cancel do, how the sheet is shown.
 
 import { mark, t, tn } from './i18n.js'
-import { liveFit, liveOpen } from './live.js'
+import { liveFit, liveLost, liveOpen } from './live.js'
 import { initSketchScan } from './sketchscan.js'
 import { onSheet, panned, sheetMatrix, turned, zoomed } from './sketchview.js'
 import { anchorAt, anchorsOf, arcThrough, boundsOf, carried, constructionStep, cutRuns, cutShare, densified, FIT_MM, dimensionStep, dist, fitToCut, joined, labelAt, measured, movedPiece, nearestAnchor, nearestPiece, pathOf, pieceReadings, readCut, relationPieces, relationsFor, roundStep, setOf } from './sketchmath.js'
@@ -68,7 +68,10 @@ let seq = 0
 /** The main window's way, where the host says no other: the steps solved in the live session, the editor a dialog. */
 const MAIN = {
   open: () => liveOpen(),
-  solve: ({ job, sketch, about, ops, seq: n, cut }) => app.api(`/api/jobs/${job}/live`, { method: 'POST', body: JSON.stringify({ action: 'sketch', sketch: about ? { new: sketch.new } : sketch, ops, seq: n, ...(cut ? { cut } : {}) }) }),
+  solve: ({ job, sketch, about, ops, seq: n, cut }) => app.api(`/api/jobs/${job}/live`, { method: 'POST', body: JSON.stringify({ action: 'sketch', sketch: about ? { new: sketch.new } : sketch, ops, seq: n, ...(cut ? { cut } : {}) }) }).catch((err) => {
+    if (err.code === 'stuck') liveLost()
+    throw err
+  }),
   show: () => $('#sk-dlg').showModal(),
   hide: () => $('#sk-dlg').close(),
   closed: () => {},
@@ -76,7 +79,7 @@ const MAIN = {
 
 /**
  * given, the host: { ask(text, { ok, cancel }), closed() }, and past MAIN's:
- *   open()              ready to solve; throws with why not
+ *   open()              ready to solve; throws with why not. Again after a solve that threw with code 'stuck'
  *   solve({ job, sketch, about, ops, seq, cut })   { sheet, refused?: { at, why }, cut?, superseded? } (live.js sketch)
  *   show(), hide()      the editor put up and away
  *   scan                what is shown under the sketch, kept (sketchscan.js)
@@ -177,13 +180,27 @@ async function solve(cut) {
   const n = ++seq
   s.busy = true
   if (cut) s.wantCut = cut
-  say(s.sheet ? null : t('Opening the part…'), true)
+  const again = s.stuck
+  s.stuck = false
+  say(s.sheet && !again && !s.reopening ? null : t('Opening the part…'), true)
   buttons()
   let r
   try {
+    // After a step that was given up, the part is opened again first; steps made meanwhile wait for the same opening.
+    if (again) s.reopening = app.open()
+    if (s.reopening) {
+      await s.reopening.catch((err) => {
+        throw Object.assign(new Error(err.message), { code: 'stuck', why: err.message })
+      })
+      if (s !== mine) return
+      s.reopening = null
+      if (n !== seq) return
+    }
     r = await app.solve({ job: s.job, sketch: s.sketch, about: s.about, ops: [...s.ops], seq: n, cut: s.wantCut ?? null })
   } catch (err) {
-    if (s === mine && n === seq) fail(err.message)
+    if (s !== mine) return
+    if (err.code === 'stuck') stuck(err.why)
+    else if (n === seq) fail(err.message)
     return
   }
   if (s !== mine || n !== seq || r.superseded) return
@@ -610,7 +627,7 @@ function buttons() {
   const over = s.ended || s.ending
   $('#sk-undo').disabled = !s.ops.length || over
   $('#sk-redo').disabled = !s.redo.length || over
-  if ($('#sk-check')) $('#sk-check').disabled = s.busy || over
+  if ($('#sk-check')) $('#sk-check').disabled = s.busy || over || Boolean(s.stuck)
   // Where Done is made of steps in the engine, there have to be some answers first.
   $('#sk-done').disabled = s.ending || Boolean(app.done && (!s.sheet || s.ended))
   $('#sk-cancel').disabled = s.ending
@@ -725,6 +742,30 @@ function sideChange(e) {
 function say(text, busy = false) {
   $('#sk-say').textContent = text ?? ''
   $('#sk-busy').hidden = !busy
+  if ($('#sk-again')) $('#sk-again').hidden = !s?.stuck
+}
+
+/** A step the engine never answered (server steplimit.js), or an engine that did not come back after one: the steps stay, to be tried again. */
+function stuck(why = null) {
+  s.stuck = true
+  s.reopening = null
+  s.busy = false
+  let again = $('#sk-again')
+  if (!again) {
+    again = document.createElement('button')
+    again.type = 'button'
+    again.id = 'sk-again'
+    again.className = 'link'
+    again.style.whiteSpace = 'nowrap'
+    again.onclick = async () => {
+      await askFor()
+      if (s?.sheet && !s.view) (fitView(), show())
+    }
+    $('#sk-say').after(' ', again)
+  }
+  again.textContent = t('Try again')
+  say(why ?? t('The engine stopped answering, so this step was given up. Your steps are kept: try again, and the engine starts afresh.'))
+  buttons()
 }
 
 /** The live view gone (another part took the engine): the steps stay, to be kept or left. */
@@ -768,8 +809,10 @@ async function done() {
   // The last step may be refused yet: said, and the editor stays.
   const mine = s
   const n = s.ops.length
+  // Given up, they are made first.
+  if (s.stuck) askFor()
   await s.asked
-  if (s === mine && !s.ended && s.ops.length === n) await end(app.done, t('Rebuilding…'))
+  if (s === mine && !s.ended && !s.stuck && s.ops.length === n) await end(app.done, t('Rebuilding…'))
 }
 
 async function leave() {

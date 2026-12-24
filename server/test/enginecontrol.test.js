@@ -175,6 +175,21 @@ test('cancel before a call does not touch the engine; a build stop is not tried 
   )
 })
 
+test('a call given up while the engine settles ends at once, and starts no engine stopped meanwhile', async () => {
+  const { engine } = engineWith(fakeClient())
+  let started = 0
+  engine.start = async () => void started++
+  let settled
+  engine.settling = new Promise((r) => (settled = r))
+  const abort = new AbortController()
+  setTimeout(() => abort.abort(), 20)
+  await assert.rejects(engine.call('scan_query', {}, { signal: abort.signal }), (e) => e.code === 'cancelled')
+  engine.client = null
+  settled()
+  await new Promise((r) => setTimeout(r, 20))
+  assert.equal(started, 0)
+})
+
 test('a failing call without a cancel still throws its own error', async () => {
   const { engine } = engineWith({
     async callTool() {

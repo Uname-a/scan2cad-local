@@ -1079,6 +1079,8 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
     if (p === '/api/engine/stop' && m === 'POST') {
       // Not under a job: stopping the engine mid-call failed it and dropped its checkpoint (AUDIT-2026-11-30 J4).
       if (jobs.running) return send(res, 409, { ok: false, error: 'A part is being built: wait for it to finish, or cancel it, then stop the engine.' })
+      // A part open live: its session over, whatever it waits for (STUDIO.md W68).
+      await live.stop()
       // A part open in Studio: its session saved, to be picked up.
       await studio.leave()
       await engine.stop()
@@ -1985,14 +1987,14 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         if (m === 'GET') return send(res, 404, { error: 'Unknown API' })
         // A sketch's pieces make a long call: as much room as an agent's has.
         const b = await readJson(req, part === 'call' ? 8e6 : 1e6)
-        if (part === 'call') return send(res, 200, await studio.call(id, b.tool, b.args ?? {}))
+        if (part === 'call') return send(res, 200, await studio.call(id, b.tool, b.args ?? {}, { step: b.step === true }))
         if (part === 'shape') return send(res, 200, await studio.shape(id))
         if (part) return send(res, 404, { error: 'Unknown API' })
         if (b.action === 'open') return send(res, 200, await studio.open(id, { from: b.from ?? null }))
         if (b.action === 'keep') return send(res, 200, jobs.summary(await studio.keep(id)))
         if (b.action === 'sketch') return send(res, 200, studio.sketch(id, b.sketch ?? null))
-        if (['beat', 'undo', 'redo', 'reset', 'stop', 'discard'].includes(b.action)) return send(res, 200, await studio[b.action](id))
-        throw new Error('Say open, beat, undo, redo, reset, stop, sketch, keep or discard.')
+        if (['beat', 'undo', 'redo', 'reset', 'stop', 'save', 'discard'].includes(b.action)) return send(res, 200, await studio[b.action](id))
+        throw new Error('Say open, beat, undo, redo, reset, stop, save, sketch, keep or discard.')
       } catch (err) {
         return send(res, err.status ?? (STUDIO_CONFLICTS.has(err.code) ? 409 : 400), { error: err.message, code: err.code ?? null })
       }

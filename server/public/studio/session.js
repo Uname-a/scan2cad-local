@@ -206,6 +206,13 @@ export async function stop() {
   })
 }
 
+/** The session as it stands saved beside the part, where it is not already: what the engine started afresh opens. */
+export async function save() {
+  await api('studio', { body: { action: 'save' } }).catch((err) => {
+    throw noteEnd(err)
+  })
+}
+
 /** The window is still there. Resolves to false where the session is over. */
 export async function beat() {
   if (!session.state || session.ended) return false
@@ -224,15 +231,18 @@ export async function beat() {
 /**
  * One engine tool run: the route's answer { ok, json, text, images, error, state }. The State is taken in, and unless
  * quiet the shape is asked for again when the part changed: it is shown by the time this resolves. Never throws for an
- * engine refusal (ok false); throws when the session has ended, or nothing answers.
+ * engine refusal (ok false); throws when the session has ended, or nothing answers. step: one of the sketch editor's,
+ * given up where the engine does not answer it in a time of its own (lost: true, the part as last saved).
  */
-export async function call(tool, args = {}, { quiet = false } = {}) {
-  const run = () => api('studio/call', { body: { tool, args } })
+export async function call(tool, args = {}, { quiet = false, step = false } = {}) {
+  const run = () => api('studio/call', { body: { tool, args, ...(step ? { step } : {}) } })
   if (toolDef(tool)?.changes === false) {
     session.reading++
     emit('busy')
     try {
-      return await run()
+      const r = await run()
+      if (r.lost) take(r.state)
+      return r
     } catch (err) {
       throw noteEnd(err)
     } finally {

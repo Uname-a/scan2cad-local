@@ -15,7 +15,7 @@ import { dropSketch, initSketcher, openSketch, sketchKey } from '../sketcher.js'
 import { followed, playOp, scanCut, sheetOf, vanished } from '../sketchmath.js'
 import { ask, fail, notify } from '../ui.js'
 import { api } from './api.js'
-import { call, emit, featureFull, on, refreshShape, session } from './session.js'
+import { call, emit, featureFull, on, refreshShape, save, session } from './session.js'
 import { $, popMenu } from './shell-ui.js'
 import { plainly } from './tool-run.js'
 import { picked, seeThrough, setPicked, viewer } from './view.js'
@@ -28,6 +28,10 @@ const UNDER = 0.4
 const FOLD = 40
 /** And after so many marks: the engine keeps the last 100. */
 const MARKS = 80
+/** The engine calls a step is made of: quick ones, given up where they never come back. */
+const STEP = /^(reverse_sketch_edit|reverse_section_(stack|outline))$/
+/** In place of the mark before a sketch made just now, once the engine it was taken in is gone: no such mark, so Cancel takes the sketch out by hand. */
+const GONE = 'gone'
 
 /**
  * The edit open, or null: { id, name, fresh (made just now), start (the mark before all of it), bar (what puts the
@@ -44,7 +48,12 @@ export const sketching = () => Boolean(e)
 
 /** An engine tool, nothing built after it; a refusal thrown in the engine's words, less the field it names ("add.rounds[0]: …"). */
 async function tool(name, args = {}) {
-  const r = await call(name, args, { quiet: true })
+  const r = await call(name, args, { quiet: true, step: STEP.test(name) })
+  if (r.lost) {
+    // The engine is a fresh one, with the part as it was before the edit: start() begins again, and the steps are played again.
+    if (e) Object.assign(e, { start: e.fresh ? GONE : null, mark: null, done: [], unfolded: 0, marks: 0, opened: false })
+    throw Object.assign(new Error(r.error), { code: 'stuck' })
+  }
   if (!r.ok) throw Object.assign(new Error(plainly(r.error).replace(/^(?=\S*[.[])[\w.[\]]+: /, '')), { code: r.stopped ? 'stopped' : 'refused' })
   return r
 }
@@ -85,6 +94,10 @@ export function editSketch(id = null, { before = null } = {}) {
 /** The bar put just under the sketch, and what is needed to come back. */
 async function start() {
   const now = e
+  // One that cannot be written costs what a step given up goes back to, not the edit.
+  await save().catch((err) => {
+    if (err.code === 'ended') throw err
+  })
   now.start ??= await markNow()
   now.whole = await featureFull(now.id)
   if (!now.whole?.sketch) throw new Error(t('The engine does not know this feature any more.'))

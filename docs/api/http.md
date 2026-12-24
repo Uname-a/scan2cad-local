@@ -799,6 +799,10 @@ Try a finished part's numbers live, without queueing a change (`live.js`):
 | `sketch` | `sketch`, `ops`, `seq`, `cut: { offset }` | Change a sketch over the scan's cut. |
 | `stop` | | Let the engine go. |
 
+A step of a sketch the engine does not answer in 20 s is given up: `400` with
+`code` `stuck`. The session is over and the engine closed; `start` opens the
+part again in a fresh one, and the same `ops` can be sent.
+
 A try ended or the engine busy answers `409` with `code` `ended` or `busy`. A
 job that starts takes the engine back from a live try.
 
@@ -861,6 +865,7 @@ nothing: `state` is the state last read.
 | `reset` | Back to the part as opened. Answer: `{ state }`. |
 | `stop` | Stop the step under way, and those waiting behind it. Answer at once: `{ ok: true, stopped }`, how many. A feature whose build is stopped may be left suppressed: the state says. |
 | `sketch` | The window's sketch editor opened on a sketch, said before it moves the rollback bar: `sketch: { id, bar: { to } }`, `to` where the bar stood, null for the end; `sketch: null`: away again. Answer: `{ ok: true }`. A session left, or opened again, with the editor open has the bar put back and the sketch kept as it had got. |
+| `save` | The session as it stands saved beside the part, unless it already is: what a step that is given up goes back to (`call`, `step`). Answer: `{ ok: true }`. |
 | `keep` | "Update the part": the engine's project saved and the part queued to be measured and exported as a change, noted "Edited in Studio: …" with what was done. Answer: the job's summary. The session is over. |
 | `discard` | End it and keep nothing, any saved session included. Answer: `{ ok: true }`. |
 
@@ -894,13 +899,15 @@ Needs no session, but the engine running.
 
 #### `POST /api/jobs/{id}/studio/call`
 
-`{ tool, args }` (up to 8 MB): one tool run on the part, after the steps before
+`{ tool, args, step? }` (up to 8 MB): one tool run on the part, after the steps before
 it. A file it reads or writes must lie in the job's `input/` folder. Answer:
 `{ ok, json, text, images: [{ mime, data }], error, state? }`. `json` is the
 engine's answer, `text` its words where it is no JSON. A refusal is an answer
 too (status 200): `ok: false`, `error` in the engine's words. `state` comes
 with every tool that may change the part, and with a refusal that changed it.
-`stopped: true`: stopped by `stop`.
+`stopped: true`: stopped by `stop`. With `step: true` (the sketch editor's
+steps) a call the engine does not answer in 20 s is given up: `lost: true`, the
+engine started afresh with the part as it was last saved, `state` that part's.
 
 #### `PUT /api/jobs/{id}/studio/files/{name}`
 

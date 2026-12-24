@@ -30,7 +30,7 @@ const TOOLS = new Map([
 ])
 
 /** A part "Part" (j1) and another (j2), an engine holding a list of features with a history, and Studio on them. */
-function rig({ status = 'done', busy = () => null, steps = {}, result = { tolerance: { T: 0.1 } }, answer = null, edit = null } = {}) {
+function rig({ status = 'done', busy = () => null, steps = {}, result = { tolerance: { T: 0.1 } }, answer = null, edit = null, limits = {} } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-studio-'))
   const list = {}
   for (const id of ['j1', 'j2']) {
@@ -46,6 +46,7 @@ function rig({ status = 'done', busy = () => null, steps = {}, result = { tolera
   const engine = {
     tools: TOOLS,
     ensurePage: async () => calls.push(['ensurePage']),
+    stop: async () => calls.push(['engine.stop']),
     call: async (name, args, { signal } = {}) => {
       if (signal?.aborted) throw refusal('cancelled', 'Cancelled')
       calls.push([name, args])
@@ -103,6 +104,7 @@ function rig({ status = 'done', busy = () => null, steps = {}, result = { tolera
     busy,
     stopLive: async () => calls.push(['live.stop']),
     tell: (m) => told.push(m),
+    ...limits,
     now: () => clock.t,
     steps: {
       waitForBodies: async () => SOLID,
@@ -411,6 +413,50 @@ test('a long call is no quiet window; stopped, it says so and the session goes o
   assert.deepEqual([r.ok, r.stopped, r.state.job], [false, true, 'j1'])
   assert.equal((await studio.call('j1', 'reverse_feature_add', add('B'))).ok, true)
   await studio.close()
+})
+
+test('a sketch step that never comes back is given up, and the part stands in a fresh engine as it was last saved', async () => {
+  const { studio, calls, names, saves } = rig({ limits: { stepMs: 40 }, answer: (n, a) => (a?.feature?.name === 'Frozen' ? new Promise(() => {}) : undefined) })
+  await studio.open('j1')
+  await studio.call('j1', 'reverse_feature_add', add('A'))
+  assert.deepEqual(await studio.save('j1'), { ok: true })
+  await studio.save('j1')
+  assert.equal(saves.length, 1, 'saved once as it stands')
+  calls.length = 0
+  const frozen = studio.call('j1', 'reverse_feature_add', add('Frozen'), { step: true })
+  const behind = studio.call('j1', 'reverse_feature_add', add('B'))
+  const r = await frozen
+  assert.deepEqual([r.ok, r.lost, r.state.job, r.state.changed, r.state.did], [false, true, 'j1', true, ['Add a feature: A']])
+  assert.match(r.error, /given up/)
+  assert.deepEqual(names().slice(0, 5), ['reverse_feature_add', 'engine.stop', 'ensurePage', 'session_reset', 'project_load'])
+  assert.equal(path.basename(calls[4][1].path), AUTOSAVE_FILE)
+  assert.equal((await behind).ok, true, 'the next step runs')
+  await studio.close()
+})
+
+test('the engine that cannot be started afresh ends the session, which can be picked up', async () => {
+  const { studio, freed } = rig({ limits: { stepMs: 20 }, answer: (n, a) => (a?.feature?.name === 'Frozen' ? new Promise(() => {}) : undefined) })
+  await studio.open('j1')
+  await studio.call('j1', 'reverse_feature_add', add('A'))
+  await studio.save('j1')
+  studio.engine.ensurePage = async () => { throw new Error('no page') }
+  await assert.rejects(studio.call('j1', 'reverse_feature_add', add('Frozen'), { step: true }), (e) => e.code === 'ended' && /picked up/.test(e.message))
+  assert.deepEqual([studio.state(), freed(), studio.view('j1').autosave], [null, 1, true])
+})
+
+test('the engine stopped while nothing is answered: the session ends all the same', async () => {
+  let dead = false
+  const { studio, freed } = rig({ limits: { leaveMs: 40 }, answer: () => (dead ? new Promise(() => {}) : undefined) })
+  await studio.open('j1')
+  await studio.call('j1', 'reverse_feature_add', add('A'))
+  dead = true
+  studio.call('j1', 'reverse_feature_add', add('B')).catch(() => {})
+  await tick()
+  await studio.leave()
+  assert.deepEqual([studio.state(), freed()], [null, 1])
+  dead = false
+  assert.equal((await studio.open('j1')).state.job, 'j1')
+  await studio.discard('j1')
 })
 
 test('discarded while a call runs: it ends, and the engine is let go only then', async () => {

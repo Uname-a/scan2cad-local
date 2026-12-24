@@ -14,11 +14,12 @@
 //          undo | redo | reset              { state }
 //          stop                             { ok: true, stopped: how many calls }
 //          sketch { sketch: { id, bar } | null }  { ok: true }; the sketch editor opened on a sketch, or away
+//          save                             { ok: true }; the session as it stands saved beside the part
 //          keep                             the job's summary; the session is over
 //          discard                          { ok: true }; the session is over
 //   GET  /api/jobs/:id/studio/tools         { tools: [{ name, group, title, description, inputSchema, changes }], kinds }
 //   POST /api/jobs/:id/studio/call { tool, args }
-//                                           { ok, json, text, images, error, stopped?, state? }
+//                                           { ok, json, text, images, error, stopped?, lost?, state? }
 //   POST /api/jobs/:id/studio/shape         { seq, solid, faces, colours, fit, before, failed }
 //   GET  /api/jobs/:id/studio/shape/:seq/(stl|faces|scan|reference)
 //
@@ -48,6 +49,7 @@ import { dropEmptyWork } from './provenance.js'
 import { sessionScanMesh } from './scanmesh.js'
 import { measureLiveApart, scanMeshApart, stepFacesApart } from './scanwork.js'
 import { whole } from './spilled.js'
+import { inTime, settledIn, STEP_LIMIT_MS } from './steplimit.js'
 
 /** A finished part's statuses a session may be opened on. */
 const FINISHED = new Set(['done', 'target_reached', 'not_done', 'changed'])
@@ -61,6 +63,8 @@ const AUTOSAVE_NEW = 'studio-autosave.new.bananascan'
 /** Without a word from the window for this long, and nothing running, the session is saved and the engine let go. */
 export const QUIET_MS = 3 * 60 * 1000
 const LOOK_EVERY_MS = 10 * 1000
+/** How long the engine's stop waits for the session to be saved: a page that answers nothing would hold it for good. */
+const LEAVE_MS = 30 * 1000
 /** How long a change is given to build a solid before it is said to leave none. */
 const SOLID_MS = 2000
 /** The engine's undo history holds this many steps; past it the oldest fall off. */
@@ -145,7 +149,7 @@ export class Studio {
    * busy(id): why the engine cannot be had now for that part, or null. stopLive(): the live view let go of the engine.
    * tell({ job, open }): a part opened, or its session over. now: the clock. steps: the pipeline's, for a test's own.
    */
-  constructor({ engine, jobs, log = () => {}, busy = () => null, stopLive = async () => {}, tell = () => {}, now = Date.now, steps = {} }) {
+  constructor({ engine, jobs, log = () => {}, busy = () => null, stopLive = async () => {}, tell = () => {}, now = Date.now, steps = {}, stepMs = STEP_LIMIT_MS, leaveMs = LEAVE_MS }) {
     this.engine = engine
     this.jobs = jobs
     this.log = log
@@ -153,6 +157,8 @@ export class Studio {
     this.stopLive = stopLive
     this.tell = tell
     this.now = now
+    this.stepMs = stepMs
+    this.leaveMs = leaveMs
     this.steps = { waitForBodies, measure: measureLiveApart, readFaces: stepFacesApart, scanMesh: scanMeshApart, ...steps }
     /** The part open: see open(). Set as long as the engine is held. */
     this.session = null
@@ -425,7 +431,10 @@ export class Studio {
     const s = this.session
     if (!s || s.over) return this.closing
     for (const ac of s.calls) ac.abort()
-    await this.#leave(s)
+    if (await settledIn(this.#leave(s), this.leaveMs)) return
+    this.log(`Studio: the engine does not answer: the session of ${s.name} is closed as it was last saved`)
+    this.#finish(s)
+    this.work = Promise.resolve()
   }
 
   /** The job is gone: its session with it. */
@@ -453,6 +462,43 @@ export class Studio {
     this.log(`Studio: nothing heard from the window of ${s.name}: its session is ${this.#changed(s) ? 'saved and ' : ''}closed`)
     await this.#leave(s)
     return true
+  }
+
+  /** The session saved beside the part as it stands, unless it is already: what a step that never comes back goes back to. */
+  async save(id) {
+    const s = this.#of(id)
+    if (s.kept !== s.seq) {
+      const seq = s.seq
+      await this.#then(s, 'autosave', async ({ call }) => this.#autosave(s, call), { quiet: true })
+      s.kept = seq
+    }
+    return { ok: true }
+  }
+
+  /**
+   * A step that never came back (steplimit.js): the engine's page is taken for dead and closed, and the part opened in a
+   * fresh one as it was last saved, the session going on from there. Where that cannot be, the session is over.
+   */
+  async #afresh(s, calls) {
+    this.log(`Studio: the engine did not answer a sketch step in ${this.stepMs / 1000} s: the step is given up and the engine started afresh`)
+    try {
+      await this.engine.stop?.()
+      await this.engine.ensurePage()
+      const saved = this.#autosaved(s.id)
+      s.saved = Boolean(saved)
+      s.earlier = saved?.did ?? []
+      s.project = saved ? path.join(s.dir, AUTOSAVE_FILE) : projectFiles(s.dir, s.name).project
+      s.shape = null
+      await this.#load(s, calls)
+      s.seq++
+      await this.#refresh(s, { must: true })
+      s.kept = s.seq
+      return s.state
+    } catch (err) {
+      this.log(`Studio: the engine could not be started afresh: ${plain(err)}`)
+      // The session ends as with any page lost, and says whether it can be picked up (#then).
+      throw Object.assign(new Error('The page was lost.'), { code: 'page_lost' })
+    }
   }
 
   /** The engine's project saved beside the part, with what was done. Nothing changed: nothing to pick up. left: the sketch that was open in the editor. */
@@ -655,8 +701,11 @@ export class Studio {
     })
   }
 
-  /** One tool run on the part: its answer, or the engine's refusal in its own words (ok: false). */
-  async call(id, tool, args = {}) {
+  /**
+   * One tool run on the part: its answer, or the engine's refusal in its own words (ok: false). step: one of the sketch
+   * editor's, given up after a time of its own (lost: true, the part as last saved, in a fresh engine page).
+   */
+  async call(id, tool, args = {}, { step = false } = {}) {
     const s = this.#of(id)
     const def = this.engine.tools?.get(tool)
     const no = (error) => ({ ok: false, json: null, text: '', images: [], error })
@@ -670,13 +719,15 @@ export class Studio {
     const changes = toolChanges(def)
     const how = { history_undo: 'undo', history_redo: 'redo', history_restore: 'restore' }[tool] ?? null
     try {
-      return await this.#then(s, tool, async ({ call }) => {
+      return await this.#then(s, tool, async (calls) => {
+        const call = step ? (name, given) => inTime(calls.call(name, given), { ms: this.stepMs, signal: calls.signal }) : calls.call
         let r = null
         let refused = null
         try {
           r = await call(tool, checked.args)
         } catch (err) {
           if (err.code === 'cancelled' || err.code === 'page_lost') throw err
+          if (err.code === 'stuck') return { ...no(`The engine did not answer in ${this.stepMs / 1000} s: this step was given up, and the engine started afresh.`), lost: true, state: await this.#afresh(s, calls) }
           refused = plain(err)
         } finally {
           if (READS_INTO_PART.has(tool)) this.#dropRead(s, checked.args)

@@ -1423,6 +1423,7 @@ body:not(.bench) .vpanel { padding-right: 44px; }
 .clean-measure .row { margin: 0; align-items: center; flex-wrap: nowrap; }
 .clean-measure select { flex: none; width: auto; padding-block: 4px; }
 .clean-measure .link { flex: none; }
+.clean-fields label:has([data-f="bore"], [data-f="file"], [data-f="mode"], [data-f="how"]) { grid-template-columns: 1fr; }
 .clean-mend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .clean-mend > span { flex: 1 1 11em; }
 .clean-mend > button { margin-left: auto; }

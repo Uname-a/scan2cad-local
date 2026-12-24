@@ -8,6 +8,7 @@
 
 import { isGone } from '../afresh.js'
 import { HOLE_KINDS, holesToFill } from './holeclass.js'
+import { fitOps } from './meshfit.js'
 import { checkSelection } from './select.js'
 import { holeOf, matchHoles } from '../../public/clean/holes.js'
 import { MOST_PLACES } from '../../public/clean/stroke.js'
@@ -341,6 +342,8 @@ export const MESH_OPS = {
       return {}
     },
   },
+  // K90: the mesh made to fit, for a copy that is printed.
+  ...fitOps({ num, point, noteOf }),
 }
 
 export const REPAIR = REPAIR_KINDS

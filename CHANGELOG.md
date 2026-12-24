@@ -37,6 +37,13 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   it or wherever they are, with a slider for how alike. And "Select within … mm
   of it" in the cutting plane's box, for what is left of a table or for one
   face.
+- **The mesh made to fit, to print (Engineer):** new mesh steps give it a
+  clearance, hollow it to a wall, stretch it at a cut, lengthen a part that
+  repeats, resize a round hole or boss the engine finds, and cut away or join
+  another body (a STEP file, or a light STL). Each is undone like the others.
+- **A copy at another scale (Engineer):** a file of its own beside the mesh,
+  its walls kept thick enough to print, its scale in its name. Taken in as a
+  scan, even renamed, the part says it is a copy and at what scale.
 - **Each finding of "Check the scan" has its step (Engineer):** the base, the
   loose pieces, the doubled layers, the dots, the stray points and the noise
   each stand on a line with the step that mends it as a button, its numbers

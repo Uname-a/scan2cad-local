@@ -37,6 +37,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { cleanDir, writePly } from './clean.js'
 import { readCloud, readHeader } from './store.js'
+import { bodiesDir, boresOf, scaledCopies } from './meshfit.js'
 import { MESH_OPS, checkMeshStep } from './meshops.js'
 import { TEXTURED_FORMATS, stlArea, stlMeasures, writeMeshAs } from './files.js'
 import { madeUpOf } from './madeup.js'
@@ -406,6 +407,17 @@ async function meshOnce({ dir, name, mesh, engine, settings, signal, log, stage 
     await call('scan_open', { path: stepOut, discard: true, units: 'mm' })
     made = stepOut
   }
+  // CLEANUP.md K90: a hollow without the pairs of triangles that lie on each other, opened as the mesh. Opened again even
+  // where there are none: the engine counts edges as open along a wall it has just drawn that its own file has closed.
+  const unfold = async () => {
+    if (!(await writeEdited(stepIn))) return 0
+    const { changed } = await apart('dropFolds', { from: stepIn, to: stepOut }, { signal })
+    if (!changed) fs.copyFileSync(stepIn, stepOut)
+    await call('scan_open', { path: stepOut, discard: true, units: 'mm' })
+    made = stepOut
+    edited = false
+    return changed
+  }
   // CLEANUP.md K18: the vertices a brush's stroke covers, numbered as the engine has them: the mesh so far opened as the
   // scan, and written out as its points.
   const within = async (spheres) => {
@@ -422,8 +434,22 @@ async function meshOnce({ dir, name, mesh, engine, settings, signal, log, stage 
       fs.rmSync(file, { force: true })
     }
   }
+  // CLEANUP.md K90: a body's file as a STEP in its place, for the engine to cut away or join.
+  const bodyAt = path.join(cleanDir(dir), 'mesh-body.step')
+  const body = async ({ file, shift }) => {
+    const from = path.join(bodiesDir(dir), file)
+    if (!fs.existsSync(from)) throw new Error(`${file} is not with this cleanup: choose it again.`)
+    await apart('bodyStep', { from, to: bodyAt, shift }, { signal })
+    return bodyAt
+  }
+  const copies = []
   for (const step of mesh.steps ?? []) {
     if (!step.enabled) continue
+    // A copy at another scale is made of the mesh as it ends, wherever the step stands.
+    if (step.op === 'scaled') {
+      copies.push(step)
+      continue
+    }
     if (step.op === 'leave') {
       steps.push({ id: step.id, did: leave.find((h) => h.id === step.id), ms: 0 })
       continue
@@ -431,7 +457,7 @@ async function meshOnce({ dir, name, mesh, engine, settings, signal, log, stage 
     const t = Date.now()
     try {
       const taken = ['delete', 'keep'].includes(step.op)
-      const did = await MESH_OPS[step.op].apply({ call, take, flatten, within, holes: classed, leave, mesh: { spacing, triangles: now.triangles ?? 0 } }, step.params)
+      const did = await MESH_OPS[step.op].apply({ call, take, flatten, unfold, within, body, holes: classed, leave, mesh: { spacing, triangles: now.triangles ?? 0 } }, step.params)
       // Triangles taken off leave a file of their own, no edited copy, unless their holes were filled after.
       if (!taken || did.filled) edited = true
       now = await inspect(settings?.holeSize ?? 8)
@@ -442,6 +468,7 @@ async function meshOnce({ dir, name, mesh, engine, settings, signal, log, stage 
       log(`Mesh step ${step.op} not applied: ${err.message}`)
     }
   }
+  fs.rmSync(bodyAt, { force: true })
   // What each opening left open did: whether a fill would have taken it (cleanjobs.js stepsAsAsked).
   for (const s of steps) if (s.did && leave.includes(s.did)) s.did = s.did.held ? { held: true } : {}
   // Read back: the holes (each to fill at the size given, or to skip), Mesh Doctor's faults.
@@ -462,6 +489,8 @@ async function meshOnce({ dir, name, mesh, engine, settings, signal, log, stage 
     }
   }
   const doctor = (await tryCall('mesh_doctor', { holePerimeter: 10, pieceSize: 3, limit: 20 }))?.json ?? null
+  // Its round holes and bosses, to choose one to resize (SCANRULER-0.15.md SR14): only where the engine finds them.
+  const bores = engine.hasTool?.('mesh_find_bores') ? boresOf(await tryCall('mesh_find_bores', {})) : null
   const kinds = {}
   for (const k of ['nonManifoldEdges', 'nonManifoldVertices', 'duplicateTriangles', 'degenerateTriangles', 'flippedTriangles', 'smallHoles', 'smallPieces']) if (doctor?.[k]) kinds[k] = doctor[k].count ?? 0
   // Written: the engine's STL (and 3MF), then the others from it.
@@ -519,6 +548,10 @@ async function meshOnce({ dir, name, mesh, engine, settings, signal, log, stage 
     }
     if (fs.existsSync(f)) files.push(path.basename(f))
   }
+  // Last, as each is made of the mesh as written and opened in its place: the mesh itself stays the part's true size.
+  const scaled = await scaledCopies({ steps: copies, stl, out, base: `${base}_clean_mesh`, formats: mesh.formats ?? [], call, log, fatal: (err) => isGone(err) || err.code === 'cancelled' || signal?.aborted })
+  steps.push(...scaled.made)
+  files.push(...scaled.files)
   return {
     raw,
     current: {
@@ -544,6 +577,7 @@ async function meshOnce({ dir, name, mesh, engine, settings, signal, log, stage 
       },
       doctor: doctor ? { faults: doctor.faults ?? Object.values(kinds).reduce((a, b) => a + b, 0), kinds } : null,
       steps,
+      bores,
       files,
       how: raw.how,
       drawnAcross: raw.drawnAcross ?? null,

@@ -176,6 +176,7 @@
         <div class="d-title">
           <div class="d-line"><h2 id="d-name"></h2><span id="d-size" class="dim small" title="Its size across X, Y and Z" hidden></span></div>
           <p id="d-verdict" class="verdict" aria-live="polite"></p>
+          <p id="d-copyscale" class="verdict turn" hidden></p>
           <!-- What has changed behind the reports since they were made (CAPTURE.md Y107). -->
           <p id="d-behind" class="behind small" hidden></p>
           <!-- Why the last change was not made, where it cannot be said beside what it was asked with (app/refusals.js). -->
@@ -662,8 +663,18 @@
                     <option value="cut">Cut the mesh</option>
                     <option value="mirror">Mirror the mesh</option>
                     <option value="flip">Flip the normals</option>
+                    <optgroup label="Made to fit, to print">
+                      <option value="clearance">Give it clearance</option>
+                      <option value="hollow">Hollow it to a wall</option>
+                      <option value="stretch">Stretch it at a cut</option>
+                      <option value="repeat">Lengthen a repeating part</option>
+                      <option value="bore">Resize a hole or boss</option>
+                      <option value="body">Cut away or join a body</option>
+                      <option value="scaled">A copy at another scale</option>
+                    </optgroup>
                   </select></label>
                   <div id="cl-mop-fields" class="clean-fields"></div>
+                  <p id="cl-mop-beside" class="dim small" hidden></p>
                   <div class="row"><button type="button" id="cl-mop-add" class="primary">Add the step</button> <button type="button" id="cl-mop-cancel" hidden>Cancel</button></div>
                   <div class="row"><button type="button" data-cl-tool="bridge" aria-pressed="false" title="Click two places on a hole’s rim: a strip across it, to fill each half after">Bridge a hole</button> <button type="button" data-cl-tool="msmooth" aria-pressed="false" title="Paint where to smooth the mesh">Smooth here</button></div>
                 </div>
@@ -676,6 +687,7 @@
               </div>
               <div id="cl-stage-files" class="clean-stage" role="tabpanel" aria-labelledby="cl-tab-files" hidden>
                 <p class="clean-lead" id="cl-files-lead">Save the mesh, or send it to Scan to CAD to have its STEP made.</p>
+                <p class="small" id="cl-files-fit" hidden></p>
                 <p id="cl-files-none" class="dim small">There is no mesh yet: make it in the Mesh stage.</p>
                 <!-- The cleanup ends in a mesh (CLEANUP.md K79): to download, to change with the mesh steps, or to send
                      to Scan to CAD for its STEP. -->

@@ -151,6 +151,10 @@ export function reportHtml(r, { lang = 'en', sizes = 'mm' } = {}) {
   // A mesh step's row: a reduction says how far it strays, and past ±0.1 mm where it does.
   const meshDid = (s) => {
     if (s.op === 'smooth' && s.enabled && s.limit) return ` — ${t(mark('moved at most {mm} mm'), { mm: L(s.limit) })}`
+    // CLEANUP.md K90: faces moved on purpose, and a copy at another scale beside the mesh.
+    if (s.enabled && s.did?.moved) return ` — ${t(mark('every face moved {mm} mm'), { mm: L(s.did.moved) })}`
+    if (s.enabled && s.did?.wall) return ` — ${t(mark('a wall of {mm} mm'), { mm: L(s.did.wall) })}`
+    if (s.enabled && s.did?.factor) return ` — ${t(mark('{pct} % of the part’s size: {file}'), { pct: +(100 * s.did.factor).toFixed(2), file: s.did.files[0] })}`
     const dv = s.op === 'simplify' && s.enabled ? s.did?.deviation : null
     return dv?.max == null ? '' : ` — ${t(mark('at most {mm} mm off'), { mm: L(dv.max) })}${dv.max > 0.1 ? ` · ${t(mark('reduced past ±0.1 mm, as asked'))}` : ''}`
   }

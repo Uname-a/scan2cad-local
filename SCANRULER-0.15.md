@@ -173,14 +173,27 @@ Cleared, with no change needed:
   print comes out as drawn. It needs a scan of the printed part beside the
   CAD: a second kind of job ("compare a print with its model"), not a step of
   scan-to-CAD. Worth building only if clients print the parts.
-- [ ] **SR9 · P3 · A printable copy at another scale with walls that print.**
+- [x] **SR9 · P3 · A printable copy at another scale with walls that print.**
   `mesh_smart_scale` scales a part and thickens the walls the scale took
-  under a limit. It would sit beside the printable files (`printable.js`).
+  under a limit. **Built (24 December)** as a mesh step of the cleanup page
+  (`CLEANUP.md` K90), not beside `printable.js`: it makes a file of its own
+  (`…_scaled_50pct.stl`, a 3MF too where one is asked for), last, from the
+  finished mesh, which stays the part's size and is what goes on to CAD. The
+  scale is in the name and in the STL's header, so a copy taken in as a scan is
+  told for one even renamed, on the page and in the run's warnings; a 3MF
+  renamed is not. Over 5,000 triangles the mesh is first made lighter, to
+  0.01 mm on the copy (99.9 % of the tray's came within 0.012 mm): the engine
+  measures each wall against all others. *Measured on the pinned engine:* a tray 60 × 40 × 20 mm with walls of
+  1.2 mm, at 50 %: 30 × 20 × 10 mm, closed, its walls 0.80 mm on average (0.60
+  without thickening), 0.14 % of the readings under 0.78 mm; its faces moved by
+  up to 0.2 mm; 13 to 20 s, on a mesh of 18,176 triangles that had no answer in
+  over 6 minutes before it was made lighter. The copy has 657,000 triangles. Not tried: a
+  real scan with thin walls, a print of one.
 - [ ] **SR11 · P3 · A known diameter held in a fit.** A cylinder can be fitted
   with a diameter held (a dowel, a reamed bore). A hint that gives one
   (`hints.js`) could hold it. With SR13, part of "a part of known size" (K47).
 
-- [ ] **SR14 · P3 · read · The mesh tools reach no person.** Added 23
+- [x] **SR14 · P3 · read · The mesh tools reach no person.** Added 23
   December by a review of every open plan. Stretch, Magic extend, Smart
   scale, the mesh's offset, shell and boolean are in the model's guard
   (`enginetools.js` `REVIEWED`, SR2) and under Studio's All tools, where
@@ -192,7 +205,12 @@ Cleared, with no change needed:
   neither name is in the app or in the engine checked out here. Whether
   the pinned engine has them is read off its own tool list, and the guard's
   test fails for a tool not reviewed, so they are reviewed before K90 uses
-  them.
+  them. **Built (24 December)** with K90. The pinned engine (e9fc3e7) lists
+  both, and both are reviewed. They are used only where the engine has them:
+  the form lists the round holes and bosses found on the finished mesh. On a
+  made-up block meshed at 0.6 mm: a hole of 8 mm found at 8.000 mm, made 9,
+  found again at 9.000 mm, the mesh closed. A CAD mesh cut into finer triangles
+  (three times over) had none found.
 
 ## To check on the new engine
 

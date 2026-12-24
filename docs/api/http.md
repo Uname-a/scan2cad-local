@@ -667,6 +667,13 @@ in the queue.
 | `keep` | `selection` | All but the triangles selected taken away. |
 | `mirror` | `plane`, `offset?`, `mode` (`whole` \| `symmetric`), `keep` | |
 | `flip` | | Every triangle turned over. |
+| `clearance` | `distance` (mm, 0.2), `direction` (`shrink` \| `expand`) | Every face moved in, or out (K90, as the seven below). |
+| `hollow` | `thickness` (mm, 1.2), `mode` (`hollow` \| `thicken`), `side` (`in` \| `out` \| `both`) | A closed part hollowed to a wall; an open surface made a wall. |
+| `stretch` | `along` (`X` \| `Y` \| `Z`), `amount` (mm, below 0 takes out), `at?` (mm; the middle) | Cut, and what is past the cut moved out by it. |
+| `repeat` | `count` (units put in, below 0 taken out), `along?` | A part that repeats made longer, its ends kept. |
+| `bore` | `at`, `diameter` (mm), `current?` (mm), `mode` (`move` \| `boolean`) | A round hole or boss made another diameter; those found on the mesh are in `current.bores` (`[{ kind, at, axis, diameter, length, sweep }]`, null where the engine finds none). |
+| `body` | `file`, `how` (`subtract` \| `add` \| `intersect`), `shift?` (mm) | A body sent before (below) cut away or joined. |
+| `scaled` | `factor` (0.5), `minWall` (mm, 0.8), `minTopBottom` (mm, 0.6), `grow` (`hidden` \| `both`) | A copy at another scale, walls the scale took under the limits thickened: `<name>_clean_mesh_scaled_50pct.stl` (and `.3mf` where asked for) beside the mesh, which keeps its size, made of it last. `did`: `{ files, factor, size, closed, thickened, thinnestScaled, maxMove, short, thinnest, keptThin, lighter }` (`lighter`: `{ from, to, strays }`, a mesh over 5,000 triangles made lighter first, or null). A part whose scan is such a copy has its `copyScale`. |
 
 A `selection` of a mesh's triangles is written as [a cloud's](#a-cleanup) and
 kept as its shape, so the step finds its triangles again on a mesh made
@@ -678,6 +685,12 @@ at `point`, corner to corner, none where the mesh is over 5 mm away; `grow` and
 `by`, and `times` as a cloud's do; of `shown` only its `plane` counts. What `did` says: `{ removed }`, and
 of a delete with `fill` `filled` and `leftOpen`, rims counted. A step that would
 leave nothing of the mesh is not played and has an `error`.
+
+### `PUT /api/jobs/{id}/clean/bodies/{name}`
+
+A body for a `body` step, kept with the cleanup under its file's name: a STEP
+file, or a closed STL of at most 4,000 triangles; 64 MB at most. Answer:
+`{ name }`.
 
 ### `POST /api/jobs/{id}/clean/remesh`
 

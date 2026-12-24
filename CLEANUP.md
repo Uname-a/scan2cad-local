@@ -16,8 +16,9 @@ scanning program. What that adds is [phase 7](#phase-7--any-scanners-captures-6-
 (K61 to K79); the order is in `CAPTURE.md` under "The order now".
 
 **Added 23 December:** [phase 8](#phase-8--after-the-hand-tools-a-review-of-every-open-plan-23-december)
-(K80 to K94), from a review of every open plan against the code. K81 is
-built; K80 is built, measured and off, its "Done when" not met.
+(K80 to K94), from a review of every open plan against the code. K81 to K90
+are built; K80 is built, measured and off, its "Done when" not met. K91 to
+K94 are to do.
 
 ## The short version
 
@@ -134,7 +135,7 @@ what the review of 2 December found.
 | K77 A watched folder | built 7 December: a folder of its own beside the inbox, set in Settings › Inbox; each scan that lands cleaned and meshed with the preset chosen, its files only read; each once, remembered past a restart; a file still written waited for; asked about the scans already there | made-up files in temp folders: one file once, a half-written file waited for, the files there at start-up, switched off; with the engine 9 December: a made-up box and Revo's Merge_03 cleaned with Standard and meshed, closed, their files copied to the results folder; a file written in pieces waited for; a restart took only the scan added while stopped; a line of points and the engine's page lost now reported, not left running ([measured](docs/cleanup-measurements.md#k77)) |
 | K79 The cleanup ends in a mesh, sent to Scan to CAD for its STEP | built 9 December: the mesh to download as a button, its steps shown in Simple too, and "Send to Scan to CAD" (was "Model this part") turning the app to Scan to CAD with a new part made from the mesh, for what Scan to CAD has chosen; refused with no mesh or one the points changed since | made-up block: tidied, meshed, sent from Clean a scan; the app turned to Scan to CAD and the new part, for printing as chosen there, made its STEP, 3MF and STL |
 | K78 From the frames, in the one click | built 6 December: a one-click take from a project that kept its frames is checked (every step taken), its marker layout checked, fused again at the preset's distance, kept near the program's own scan, then cleaned | on a real project 42 s before the cleanup; the preset's distance kept from a cleanup fused so, or set in "Keep as a preset" |
-| K80 to K94 What a review of every open plan added | phase 8, 23 December: K81 built (24 December); K80 built (24 December) and off, its "Done when" not met; the rest to do | P1: K80 one press from a capture to the STEP, K81 unsure places one click each. Each was checked against the code as not there; none was tried in the running app |
+| K80 to K94 What a review of every open plan added | phase 8, 23 December: K81 built (24 December); K80 built (24 December) and off, its "Done when" not met; K82 to K90 built (24 December); K91 to K94 to do | P1: K80 one press from a capture to the STEP, K81 unsure places one click each. Each was checked against the code as not there; none was tried in the running app then; each item says what was measured since |
 
 **Open problems,** in one place:
 
@@ -1730,6 +1731,25 @@ on the strip or in the stage it belongs to.
   resized) wait for the pin to carry them (SR14). *Done when:* the cap,
   hollowed to 1.2 mm and given 0.2 mm of clearance, is closed, with no wall
   under the limit.
+  **Built (24 December),** with SR9 and SR14: the pinned engine (e9fc3e7) has
+  the bore tools. Seven mesh steps (`meshfit.js`, `fitform.js`): clearance,
+  hollow, stretch, a repeating part lengthened, a hole or boss resized, a body
+  cut away or joined, and a copy at another scale. The engine's boolean takes
+  solids, never a mesh, so a body is a STEP, or an STL of at most 4,000
+  triangles sewn into one (`bodystep.js`); a heavier mesh cannot be joined.
+  Where a cavity is thinner than the engine's grid its two walls lay on each
+  other: those pairs of triangles are taken out (`folds.js`).
+  *Measured on the engine:* the cap with 0.2 mm of clearance, then hollowed to
+  1.2 mm, is closed, in 37 s. Its inner wall is 1.13 mm from the outside at the
+  nearest, 22 of its 67,953 corners under 1.15 mm. **The limit is not met
+  everywhere:** 2.0 % of the cap reads under 1.15 mm, the part's own thin
+  places (1.1 % as scanned, 2.2 % after the clearance). The engine still counts
+  147 edges where the inner wall touches itself, and Mesh Doctor's repair after
+  a hollow leaves the mesh open by the engine's count: the form says to repair
+  first. On a made-up block: a hole of 8 mm found and made 9, a peg joined
+  (312 mm³ for 314), stretched by 10 mm, each closed. *Not tried on the engine:*
+  a repeating part lengthened, an open surface thickened, a bore resized by
+  cutting.
 - **K91 · The unscanned side filled from the other · Engineer · M · P3.**
   The mirror step lays one whole half over the other, on XY, YZ or XZ. For
   a part that is its own mirror: the plane found (the engine's
@@ -1784,7 +1804,7 @@ Post-processing only. "Have" means in the app before this plan.
 | Transform Model | K28 |
 | Feature alignment, up to 9, with preview | K25, K29 |
 | Manual alignment, three or more pairs | K26 |
-| Two-point measure | Have: distance, angle, circle, in the part's view; on the cleanup page K85 |
+| Two-point measure | Have: distance, angle, circle, in the part's view and, since K85, on the cleanup page |
 | Texture, texture capture, 3DGS | Out. Point colour is kept (K2) |
 | Import STL, OBJ, PLY | Have. `.revox` out: undocumented |
 | Export cloud PLY, OBJ, ASC; mesh PLY, OBJ, STL, GLTF, 3MF, FBX | K22 (GLB for GLTF), the cloud as OBJ (K55). FBX out |
@@ -1841,7 +1861,7 @@ projects (`CAPTURE.md` Y115 to Y118) and FBX (K61, K62).
 8. **Phase 8** (23 December, from a review of every open plan): K80 and
    K81 first, which finish the strong one press; then K82 and K88 (more
    scans, more parts), K83 to K85 and K87 (seeing what was done), K86 and
-   K89, K90; K91 to K94 as they are wanted.
+   K89, K90: built 24 December. K91 to K94 as they are wanted.
 
 Engine pull requests wanted along the way: tangent fill and bridges (K16), a
 list of mesh defects by kind (K20). K18's brush and K31 use what the engine

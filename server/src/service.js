@@ -1362,6 +1362,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       const tmp = path.join(jobs.dirOf(j.id), `.upload-${crypto.randomBytes(6).toString('hex')}.part`)
       const size = await receiveUpload(req, res, target, tmp, maxUpload)
       if (size === null) return
+      jobs.noteCopy(j.id)
       return send(res, 200, { ok: true, name: path.basename(target), size })
     }
     // A part's own cleanup, made of its raw capture before it was modelled (CLEANUP.md K80), opened as a cleanup.
@@ -1490,7 +1491,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       }
     }
     // A cleanup (cloud/cleanjobs.js, CLEANUP.md K1, K3; docs/api/http.md): its list of steps and what they leave.
-    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model|align|poses|gaps|ai|pictures|preset|report|snap|madeup|texture|findings|split|moved|slice|stop)(?:\/([^/]+))?)?$/)
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model|align|poses|gaps|ai|pictures|preset|report|snap|madeup|texture|findings|split|moved|slice|bodies|stop)(?:\/([^/]+))?)?$/)
     if (mm) {
       const [, id, part, sub] = mm
       try {
@@ -1628,6 +1629,12 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
           return send(res, 200, await cleaning.changeStep(id, sub, { enabled: b.enabled, params: b.params }, 'mesh'))
         }
         if (part === 'meshsteps' && sub && m === 'DELETE') return send(res, 200, await cleaning.removeStep(id, sub, 'mesh'))
+        // A body to cut away or join (CLEANUP.md K90), kept with the cleanup under its file's name.
+        if (part === 'bodies' && sub && m === 'PUT') {
+          const target = cleaning.bodyPath(id, decodePart(sub))
+          if ((await receiveUpload(req, res, target, `${target}.part`, Math.min(maxUpload, 64 * 1024 * 1024))) === null) return
+          return send(res, 200, { name: path.basename(target) })
+        }
         if (part === 'undo' && m === 'POST') return send(res, 200, await cleaning.undo(id))
         if (part === 'redo' && m === 'POST') return send(res, 200, await cleaning.redo(id))
         if (part === 'lists' && !sub && m === 'POST') return send(res, 200, await cleaning.saveList(id, (await readJson(req)).name))

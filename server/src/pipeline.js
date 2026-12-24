@@ -672,6 +672,12 @@ async function runJob(job, ctx, run = {}) {
   const opened = await call('scan_open', { path: scanFile, discard: true, units: units.units })
   result.scan = opened.json?.scan ?? null
   log(`Opened: ${result.scan?.triangles ?? '?'} triangles, size ${result.scan?.size?.toFixed?.(1) ?? '?'} mm`)
+  // A copy at another scale made to print (scaledcopy.js): said in the log and the report, as nothing else tells it from the part.
+  if (job.copyScale) {
+    const said = `This scan is a copy at ${+(100 * job.copyScale).toFixed(2)} % of the part's size, made to print: every size here is the copy's.`
+    result.warnings.push(said)
+    log(said)
+  }
   const large = largeScanNote(result.scan?.triangles)
   if (large) {
     result.warnings.push(large)

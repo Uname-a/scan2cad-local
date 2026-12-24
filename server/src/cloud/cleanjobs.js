@@ -26,6 +26,7 @@ import { withoutStep, withSplit } from './splitoff.js'
 import { keepChanged, openWhole, readWhole } from './wholeclean.js'
 import { alignUnattended, placeAdded } from './placescans.js'
 import { allScans, nextK, putBack, renameScan, takeOut } from './scanlist.js'
+import { bodiesDir, bodyFile } from './meshfit.js'
 import { ListPictures } from '../listpicture.js'
 import { MAX_OWN_PRESETS, keptPresets, meshFor, presetFromState, presetNamed, rememberFor, stepsFor } from './cleanpresets.js'
 
@@ -477,6 +478,14 @@ export class CleanJobs {
       this.jobs.log(id, settled ? `Every place is settled: ${part.name} is built from this cleanup` : `Sent back to ${part.name}: the part is built again from this mesh`)
       return this.jobs.summary(this.jobs.start(part.id))
     })
+  }
+
+  /** Where a body to cut away or join is kept (CLEANUP.md K90), its folder made. */
+  bodyPath(id, name) {
+    this.#job(id, { idle: false })
+    const file = path.join(bodiesDir(this.#dir(id)), bodyFile(name))
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    return file
   }
 
   /** The mesh made again as it is asked, the cloud's steps changed since (stale), or its run failed. */

@@ -35,6 +35,7 @@ import { initStop } from './stopwork.js'
 import { addPlace } from './stroke.js'
 import { meshColours, movedWords, pointColours, readMoved } from './movedlook.js'
 import { wipeOver } from './wipe.js'
+import { FIT_WORDS, copyNote, fitBeside, fitChanged, fitDid, fitFields, fitForget, fitFrom, fitRead, fitShown } from './fitform.js'
 import { initMends, mendPressed, mendsFit, restOf, showMends } from './mendlist.js'
 import { dropMeasures, initMeasure, measureAt, measured, measuresFit, measuring, unpickMeasure } from './measuretool.js'
 import { initSlice, redrawSlice, sliceChanged } from './slicebox.js'
@@ -2724,6 +2725,21 @@ const MFIELDS = {
   ],
   flip: [],
 }
+// The mesh made to fit (K90): what a bore and a body are chosen from is asked each time.
+Object.defineProperties(MFIELDS, Object.getOwnPropertyDescriptors(fitFields))
+/** The mesh step form for an operation, with a step's numbers or its first ones. */
+function showMeshFields(op, params = null) {
+  fitFrom(view?.mesh, params)
+  showFields(op, fitShown(op, params), MFIELDS, '#cl-mop-fields')
+  fitBeside(op, { send: sendBody, again: () => showMeshFields(op, params), fail })
+}
+/** A body's file sent to be kept with the cleanup: its name there. */
+async function sendBody(file) {
+  const res = await fetch(`/api/jobs/${job.id}/clean/bodies/${encodeURIComponent(file.name)}`, { method: 'PUT', body: file })
+  const r = await res.json().catch(() => null)
+  if (!res.ok) throw new Error(r?.error ?? res.statusText)
+  return r.name
+}
 /** The form's numbers for a mesh step (ratio as a share, as the service takes it). */
 function readMeshFields(op) {
   const p = readFields(op, MFIELDS, '#cl-mop-fields')
@@ -2731,7 +2747,7 @@ function readMeshFields(op) {
     if (p.tolerance || p.triangles) delete p.ratio
     else if (p.ratio !== undefined) p.ratio = p.ratio / 100
   }
-  return p
+  return fitRead(op, p)
 }
 const MOP_WORDS = {
   delete: () => t('Delete the selection'),
@@ -2746,6 +2762,7 @@ const MOP_WORDS = {
   cut: () => t('Cut the mesh'),
   mirror: () => t('Mirror the mesh'),
   flip: () => t('Flip the normals'),
+  ...FIT_WORDS,
 }
 let meditTarget = null
 let meshObj = null
@@ -2771,6 +2788,7 @@ function meshDidWords(s, d) {
     return dv.max > 0.1 ? `${w} · ${tu('past ±0.1 mm')}` : w
   }
   if (s.op === 'leave') return ''
+  if (fitDid(s, d) !== null) return fitDid(s, d)
   if (d.did?.missing) return tn(d.did.missing, '{n} hole not found any more', '{n} holes not found any more')
   if (s.op === 'fillHoles' && d.did?.keptOpen?.length) return `${tn(d.did.filled ?? 0, '{n} filled', '{n} filled', { n: fmt(d.did.filled ?? 0) })} · ${tn(d.did.keptOpen.length, '{n} bore end left open', '{n} bore ends left open')}`
   return d.triangles ? tn(d.triangles, '{n} triangle after', '{n} triangles after', { n: fmt(d.triangles) }) : ''
@@ -2788,6 +2806,9 @@ function showMeshSteps() {
     : `<li class="dim small">${esc(t('No mesh steps: the mesh as made.'))}</li>`
   back()
 }
+
+/** The mesh's own STL: the first written, before any copy at another scale. */
+const stlOf = (c) => c?.files?.find((f) => /\.stl$/i.test(f))
 
 /** The mesh's part of the panel: how it is made, what came of it, its holes and faults, its files. */
 function showMeshPanel() {
@@ -2817,10 +2838,12 @@ function showMeshPanel() {
     ? ''
     : `${tn(c.triangles ?? 0, '{n} triangle', '{n} triangles', { n: fmt(c.triangles ?? 0) })}${c.edge ? ` ${tu('about {mm} mm', { mm: lenAsIs(Number(c.edge).toPrecision(2)) })}` : ''} · ${c.closed ? t('closed') : tn(c.holes.count, 'open: {n} rim', 'open: {n} rims')}${c.area ? ` · ${tu('area {mm2} mm²', { mm2: areaNum(c.area, 0) })}` : ''}${c.closed && c.volume ? ` · ${tu('volume {mm3} mm³', { mm3: volumeNum(c.volume, 0) })}` : ''}${c.box ? ` · ${sizeText(c.box.size)}` : ''}${c.half ? ` · ${tnu(c.half.filled ?? 0, 'half-closed: {n} hole round under {mm} mm shut', 'half-closed: {n} holes round under {mm} mm shut', { n: fmt(c.half.filled ?? 0), mm: lenAsIs(c.half.perimeter) })}` : ''}${c.spikes?.moved ? ` · ${tn(c.spikes.moved, '{n} spike taken off', '{n} spikes taken off', { n: fmt(c.spikes.moved) })}` : ''}${c.even ? ` · ${tu('even triangles about {mm} mm, at most {max} mm off', { mm: lenAsIs(c.even.size), max: lenAsIs(c.even.deviation?.max ?? '?') })}` : ''}${c.shaped?.said === 'coarser already' ? ` · ${t('coarser than the size asked already: Fine quality makes it finer')}` : ''}${c.shaped?.deviation?.max > 0.1 ? ` · ${tu('reduced past ±0.1 mm, as asked')}` : ''}${c.madeUp?.share >= 0.001 ? ` · ${t('{pct} % made up rather than scanned, in amber', { pct: (100 * c.madeUp.share).toFixed(1) })}` : ''}${c.texture ? ` · ${c.texture.from === 'frames' ? t('textured from {n} colour pictures: {seen} triangles coloured, {unseen} seen in none', { n: fmt(c.texture.frames), seen: fmt(c.texture.seen), unseen: fmt(c.texture.unseen) }) : t('textured: {kept} triangles as scanned, {baked} laid on again', { kept: fmt(c.texture.kept), baked: fmt(c.texture.baked) })}` : ''}${m.stale ? ` · ${t('the points changed since: make it again to follow them')}` : ''}`
   write($('#cl-mesh-note'), about)
-  $('#cl-mesh-files').innerHTML = (c?.files ?? []).map((f) => `<li><a href="/api/jobs/${job.id}/out/${encodeURIComponent(f)}?download" download>${esc(f)}</a></li>`).join('')
+  $('#cl-mesh-files').innerHTML = (c?.files ?? []).map((f) => `<li><a href="/api/jobs/${job.id}/out/${encodeURIComponent(f)}?download" download>${esc(f)}</a>${copyNote(m, f) ? ` <span class="dim small">${esc(copyNote(m, f))}</span>` : ''}</li>`).join('')
+  write($('#cl-files-fit'), fitChanged(m))
+  $('#cl-files-fit').hidden = !stlOf(c) || !fitChanged(m)
   // The cleanup's end (CLEANUP.md K79): the mesh to download, or sent to Scan to CAD for its STEP; neither while the
   // points have changed since it was made.
-  const stl = c?.files?.find((f) => /\.stl$/i.test(f))
+  const stl = stlOf(c)
   $('#cl-mesh-done').hidden = !stl
   $('#cl-files-lead').hidden = !stl
   $('#cl-files-none').hidden = Boolean(stl)
@@ -3152,16 +3175,21 @@ function stopMeshEditing() {
   meditTarget = null
   $('#cl-mop-add').textContent = t('Add the step')
   $('#cl-mop-cancel').hidden = true
-  showFields($('#cl-mop').value, null, MFIELDS, '#cl-mop-fields')
+  showMeshFields($('#cl-mop').value)
 }
 
 function initMesh() {
-  showFields($('#cl-mop').value, null, MFIELDS, '#cl-mop-fields')
+  showMeshFields($('#cl-mop').value)
   $('#cl-mop').onchange = stopMeshEditing
   $('#cl-mop-cancel').onclick = stopMeshEditing
   $('#cl-mop-add').onclick = () => {
     const op = $('#cl-mop').value
-    const params = readMeshFields(op)
+    let params
+    try {
+      params = readMeshFields(op)
+    } catch (err) {
+      return fail(err)
+    }
     const id = meditTarget
     stopMeshEditing()
     if (id) changed(api(`/api/jobs/${job.id}/clean/meshsteps/${id}`, { method: 'PATCH', body: JSON.stringify({ params }) }))
@@ -3279,7 +3307,7 @@ function initMesh() {
       if (!MFIELDS[st.op]) return
       meditTarget = id
       $('#cl-mop').value = st.op
-      showFields(st.op, st.op === 'simplify' && st.params.ratio ? { ...st.params, ratio: st.params.ratio } : st.params, MFIELDS, '#cl-mop-fields')
+      showMeshFields(st.op, st.params)
       $('#cl-mop-add').textContent = t('Change the step')
       $('#cl-mop-cancel').hidden = false
     } else if (e.target.matches('[data-remove]')) changed(api(url, { method: 'DELETE' }))
@@ -3752,6 +3780,7 @@ function letGo() {
   $('#cl-align-note').hidden = true
   compareAfter()
   dropMeasures()
+  fitForget()
 }
 /** The workspace shown for a cleanup job (and the part's own view hidden), or put away for any other. */
 export async function showClean(j) {

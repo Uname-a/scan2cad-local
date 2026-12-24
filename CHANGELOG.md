@@ -294,6 +294,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   card tells inside from outside, 31 s; the job's log says so. The meshes are
   otherwise the same to the last bit, with a card or without.
 
+- **The AI's close-ups of a loose piece show it whole.** While cleaning a scan
+  with the AI's help, a wall of the part in front of the piece, outside the
+  picture, cut a gap in it: of a bit beside the cap, the lower half was gone.
+  What is outside the close-up now hides nothing.
+
 - **Aligning scans by their shape takes some 40 % less time.** The search for
   the nearest point stops at the first that can be it, and passes over empty
   space. Five sets of Revo scans land in the same places as before, to the

@@ -70,6 +70,17 @@ test('pictures: six views on a sheet, pieces lettered, a scale bar; a close-up a
   assert.equal(letterOf(27), 'AB')
 })
 
+test('a close-up shows what is in its box whole, whatever stands in front of it', () => {
+  // A plate seen from above, and a second one over half of it, outside the box: it used to leave that half blank.
+  const plate = []
+  for (let x = 0; x <= 10; x += 0.25) for (let y = 0; y <= 10; y += 0.25) plate.push(x, y, 0)
+  const over = []
+  for (let x = 0; x <= 5; x += 0.25) for (let y = 0; y <= 10; y += 0.25) over.push(x, y, 8)
+  const cloudOf = (pts) => ({ positions: Float32Array.from(pts), count: pts.length / 3 })
+  const close = (pts) => picturesOf(cloudOf(pts), { views: [], spacing: 0.25, focus: { min: [0, 0, -1], max: [10, 10, 1] } })[0].png
+  assert.deepEqual(close([...plate, ...over]), close(plate))
+})
+
 test('which is the part: agreed and sure applied as one step; a difference asked, with a picture', async () => {
   const { prep } = await plateJob()
   const p = prep.facts.pieces

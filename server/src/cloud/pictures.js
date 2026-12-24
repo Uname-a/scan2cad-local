@@ -92,11 +92,11 @@ export const letterOf = (k) => (k < 26 ? String.fromCharCode(65 + k) : letterOf(
 
 /**
  * One view of points as an RGBA image: { width, height, data }. cloud: { positions, count, colors? }; colourOf(i) →
- * [r, g, b] or null (not drawn) for each point, its own colour or grey by default; box: the region to fit ({ min, max
- * }, all the points by default); labels: [{ text, at: [x, y, z] }] written where they fall; title written top left; bar:
+ * [r, g, b] for each point, its own colour or grey by default; only: the points to draw, by number (all by default):
+ * the others are not there, and hide nothing; box: the region to fit ({ min, max }, all the points by default); labels: [{ text, at: [x, y, z] }] written where they fall; title written top left; bar:
  * a scale bar at the foot.
  */
-export function drawView(cloud, { view = 'iso', width = 480, height = 360, colourOf = null, box = null, labels = [], title = null, spacing = null, bar: withBar = true } = {}) {
+export function drawView(cloud, { view = 'iso', width = 480, height = 360, colourOf = null, only = null, box = null, labels = [], title = null, spacing = null, bar: withBar = true } = {}) {
   const { r, u, f } = axesOf(view)
   const n = cloud.count
   const P = cloud.positions
@@ -134,7 +134,9 @@ export function drawView(cloud, { view = 'iso', width = 480, height = 360, colou
   const rad = Math.max(0, Math.min(3, Math.round(sp * scale * 0.6)))
   const depth = new Float32Array(width * height).fill(Infinity)
   const owner = new Int32Array(width * height).fill(-1)
-  for (let i = 0; i < n; i++) {
+  const drawn = only ? only.length : n
+  for (let k = 0; k < drawn; k++) {
+    const i = only ? only[k] : k
     const x = P[3 * i]
     const y = P[3 * i + 1]
     const z = P[3 * i + 2]
@@ -166,20 +168,17 @@ export function drawView(cloud, { view = 'iso', width = 480, height = 360, colou
     let shade = 1
     if (i >= 0) {
       c = colourOf ? colourOf(i) : cloud.colors ? [cloud.colors[3 * i], cloud.colors[3 * i + 1], cloud.colors[3 * i + 2]] : GREY
-      if (!c) c = BACK
-      else {
-        shade = 0.62 + 0.38 * (1 - (depth[o] - near) / (far - near))
-        const x = o % width
-        const yy = (o / width) | 0
-        for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
-          const xx = x + dx
-          const y2 = yy + dy
-          if (xx < 0 || y2 < 0 || xx >= width || y2 >= height) continue
-          const d2 = depth[y2 * width + xx]
-          if (d2 === Infinity || d2 - depth[o] > jump) {
-            shade *= 0.55
-            break
-          }
+      shade = 0.62 + 0.38 * (1 - (depth[o] - near) / (far - near))
+      const x = o % width
+      const yy = (o / width) | 0
+      for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+        const xx = x + dx
+        const y2 = yy + dy
+        if (xx < 0 || y2 < 0 || xx >= width || y2 >= height) continue
+        const d2 = depth[y2 * width + xx]
+        if (d2 === Infinity || d2 - depth[o] > jump) {
+          shade *= 0.55
+          break
         }
       }
     }
@@ -251,9 +250,13 @@ export function picturesOf(cloud, { pieces = null, focus = null, spacing = null,
   if (focus) {
     const pad = focus.pad ?? 0
     const box = { min: focus.min.map((v) => v - pad), max: focus.max.map((v) => v + pad) }
-    const inBox = (i) => [0, 1, 2].every((a) => cloud.positions[3 * i + a] >= box.min[a] && cloud.positions[3 * i + a] <= box.max[a])
-    const only = (i) => (inBox(i) ? (colourOf ? colourOf(i) : cloud.colors ? [cloud.colors[3 * i], cloud.colors[3 * i + 1], cloud.colors[3 * i + 2]] : GREY) : null)
-    out.push({ name: 'close', png: png(sheetOf(['iso', 'top', 'front'].map((v) => drawView(cloud, { view: v, width: w, height: h, colourOf: only, box, labels: focus.labels ?? [], title: `${v} close`, spacing })), 3)) })
+    // What is in the box alone: a wall of the part in front of it would hide it, and a gap stand where it is.
+    const only = []
+    const P = cloud.positions
+    for (let i = 0; i < cloud.count; i++) {
+      if (P[3 * i] >= box.min[0] && P[3 * i] <= box.max[0] && P[3 * i + 1] >= box.min[1] && P[3 * i + 1] <= box.max[1] && P[3 * i + 2] >= box.min[2] && P[3 * i + 2] <= box.max[2]) only.push(i)
+    }
+    out.push({ name: 'close', png: png(sheetOf(['iso', 'top', 'front'].map((v) => drawView(cloud, { view: v, width: w, height: h, colourOf, only, box, labels: focus.labels ?? [], title: `${v} close`, spacing })), 3)) })
   }
   return out
 }

@@ -265,8 +265,9 @@ function toolKey(e, free) {
   const again = e.key === 'Enter' && !e.shiftKey && !openNow() && !enterTaken(e.target)
   if (!id && !again) return false
   if (!free) return Boolean(id)
-  // The tool open already keeps what was typed in it.
-  if (id) openNow()?.id === id || openFor(id)
+  // The tool open already keeps what was typed in it; one whose box is only a remark by now opens afresh.
+  const now = openNow()
+  if (id) (now?.id === id && !now.bare) || openFor(id)
   else lastTool()?.run()
   return true
 }

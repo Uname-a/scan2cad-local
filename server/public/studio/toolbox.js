@@ -56,8 +56,8 @@ const planes = () => (planeDefs ??= sharedDefs(schemaPart, ['plane']).catch(() =
 
 // ---- open and close
 
-/** The tool open now: { id | name, title, done: it ran and only shows what came of it } or null. */
-export const openNow = () => (box ? { ...(box.id ? { id: box.id } : { name: box.name }), title: box.title, done: Boolean(box.done) } : null)
+/** The tool open now: { id | name, title, done: it ran and only shows what came of it, bare: with nothing left in it to fill in } or null. */
+export const openNow = () => (box ? { ...(box.id ? { id: box.id } : { name: box.name }), title: box.title, done: Boolean(box.done), bare: Boolean(box.done) && !box.form } : null)
 
 /** Open a ribbon tool's box by its id in COMMANDS; preset: fields from what is picked; from: that itself, as the view has it. */
 export async function openCommand(id, preset = {}, from = null) {

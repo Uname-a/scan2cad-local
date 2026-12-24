@@ -125,6 +125,7 @@ export const GUIDE = [
       mark('In a row of tools, the left and right arrow keys go from one to the next, Home and End to the first and last.'),
       mark('When you sketch from the scan’s cut on a plane fitted to the scan, the scan is cut 0.25 mm to the side the arrow points to. Press Other side if that is the wrong one.'),
       mark('“Ask for a change” at the top of Studio takes a change in your own words, once an AI model is set up: each thing the model does shows as a step with the fit after it, Stop keeps what is done so far, and nothing is kept until you press “Update the part”.'),
+      mark('A sketch that is shown can be picked by clicking one of its lines.'),
     ],
   },
   {

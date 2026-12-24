@@ -130,6 +130,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   is a step with the fit after it, yours to edit, suppress or undo, with
   Stop and the spend limit of a change. Nothing is kept until "Update the
   part". Tried with a made-up model only so far.
+- **Studio, more mended.** A sketch shown in the view is picked by a click
+  on its lines. A round being edited has its handle in the view, and Esc in
+  a drag takes back all the drag did. A tool's box marks the field it still
+  needs and names it ("Needed: Radius"). Sketches on a face of the part now
+  open in both windows, and a cut seen edge-on is one clean line.
 - **Quitting the desktop app** no longer waits up to 4 seconds for its own
   page, and asking to quit twice no longer cuts the first quit short. Run
   from the sources, the desktop app keeps `SCANLOCAL_ENGINE_DIR`,

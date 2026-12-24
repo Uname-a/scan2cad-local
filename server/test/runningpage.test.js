@@ -11,6 +11,7 @@ import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
 const { taskbarProgress, sameProgress } = require('../../desktop/runstate.cjs')
+const { queueSummary } = require('../../desktop/tray.cjs')
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scanlocal-running-'))
 process.env.SCANLOCAL_DATA_DIR = tmp
@@ -30,6 +31,13 @@ test('U2: the taskbar button shows the running scan, a scan waiting for the pers
   // Waiting for the person (its axes to check): yellow where it stopped; a running scan comes first.
   assert.deepEqual(taskbarProgress([{ status: 'waiting', progress: 25 }]), { value: 0.25, mode: 'paused' })
   assert.deepEqual(taskbarProgress([{ status: 'waiting', progress: 25 }, { status: 'running', progress: 70 }]), { value: 0.7, mode: 'normal' })
+  // To be modelled by hand: waiting for the person as well.
+  assert.deepEqual(taskbarProgress([{ status: 'byhand', progress: 40 }]), { value: 0.4, mode: 'paused' })
+  // Yellow for exactly what the tray counts as waiting, whatever a part's status.
+  const source = fs.readFileSync(new URL('../src/jobs.js', import.meta.url), 'utf8')
+  const ended = [.../const TERMINAL = new Set\(\[([^\]]+)\]\)/.exec(source)[1].matchAll(/'(\w+)'/g)].map((m) => m[1])
+  assert.ok(ended.includes('byhand') && ended.includes('waiting'))
+  for (const status of [...ended, 'draft', 'queued']) assert.equal(taskbarProgress([{ status, progress: 40 }]).mode === 'paused', queueSummary([{ status }]).waiting === 1, status)
   // Set again only for a percent's change or a new mode.
   assert.ok(sameProgress({ value: 0.451, mode: 'normal' }, { value: 0.449, mode: 'normal' }))
   assert.ok(!sameProgress({ value: 0.45, mode: 'normal' }, { value: 0.47, mode: 'normal' }))

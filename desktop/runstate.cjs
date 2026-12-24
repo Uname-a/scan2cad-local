@@ -4,6 +4,8 @@
 // (AUDIT A15), holding the computer awake (R1), reloading a crashed window (R9),
 // and whether the developer tools are offered (S13).
 
+const { waitsForPerson } = require('./tray.cjs')
+
 /** The jobs that are working or will: running, or queued behind one. A job waiting for the person is not. */
 const ACTIVE = new Set(['queued', 'running'])
 const activeJobs = (list) => (list ?? []).filter((j) => ACTIVE.has(j?.status))
@@ -82,8 +84,8 @@ const crashed = (details) => details?.reason !== 'clean-exit'
 /**
  * The progress on the window's taskbar button (Electron's win.setProgressBar,
  * AUDIT U2), from the job list: the running scan's progress, yellow ('paused')
- * while it pauses; else a scan waiting for the person, yellow at where it
- * stopped; else none (value -1). Queued scans alone show nothing: they may be
+ * while it pauses; else a scan waiting for the person (the ones the tray counts: tray.cjs waitsForPerson), yellow at where
+ * it stopped; else none (value -1). Queued scans alone show nothing: they may be
  * held, or set to run later.
  */
 function taskbarProgress(list) {
@@ -91,7 +93,7 @@ function taskbarProgress(list) {
   const frac = (j, floor) => Math.min(1, Math.max(floor, (Number(j.progress) || 0) / 100))
   const running = jobs.find((j) => j.status === 'running')
   if (running) return { value: frac(running, 0.02), mode: running.pausing ? 'paused' : 'normal' }
-  const waiting = jobs.find((j) => j.status === 'waiting')
+  const waiting = jobs.find(waitsForPerson)
   if (waiting) return { value: frac(waiting, 0.25), mode: 'paused' }
   return { value: -1, mode: 'none' }
 }

@@ -183,6 +183,13 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   part waiting to be modelled by hand too; a part with no activity yet no
   longer shows the line count of the part before it; the log names the step a
   slow quit waited for.
+- **Studio, found by trying every tool once more:** a long reason why a
+  feature does not build no longer pushes the 3D view and Update the part out
+  of the window; pressing OK on the answer of Freeform body or Patch network
+  no longer makes a second one, and one that does not build can be corrected
+  in its box; the cutaway fills the cut where bodies overlap; in the sketch
+  editor a finger held still ends a line; a part modelled by hand that the
+  engine stopped under says so in plain words.
 - **Quitting the desktop app** no longer waits up to 4 seconds for its own
   page, and asking to quit twice no longer cuts the first quit short. Run
   from the sources, the desktop app keeps `SCANLOCAL_ENGINE_DIR`,

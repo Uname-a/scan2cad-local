@@ -110,6 +110,41 @@ test('a scan dropped in the app for an agent, still queued or being prepared, li
   assert.match((await makeServer({ getApp: async () => none, log: () => {} }).call('scan2cad_jobs')).content[0].text, /No job is waiting/)
 })
 
+test('a change asked for in Studio: listed as one, joined with its brief, finished without waiting for an export; over, said how', async () => {
+  const words = 'The person pressed Stop in Studio: this change is over.'
+  let open = true
+  const posts = []
+  const api = {
+    get: async (p) => {
+      if (p === '/api/agent') return { sessions: open ? [{ job: 'S1', name: 'bracket', since: 'then', calls: 0, studio: true, change: 'Round the edge' }] : [], coming: [{ job: 'J2', name: 'lid.stl', status: 'queued' }], held: 'a part is open in Studio' }
+      if (p === '/api/jobs/S1/agent') return open ? { open: true, studio: true, brief: 'THE CHANGE' } : { open: false, status: 'done', external: false, over: words }
+      if (p === '/api/jobs/J2/agent') return { open: false, status: 'queued', external: true, held: 'a part is open in Studio' }
+      if (p === '/api/state') return { settings: { engine: { consent: true } } }
+      return { job: { id: p.split('/').pop(), name: 'bracket', status: 'done' }, files: [{ name: 'bracket.step' }] }
+    },
+    post: async (p, b) => {
+      posts.push([p, b])
+      if (!open) throw Object.assign(new Error(words), { status: 409 })
+      return b.name === 'finish' ? { content: 'Recorded: the change is over.', finished: true, studio: true } : { content: 'ok' }
+    },
+  }
+  const { call } = makeServer({ getApp: async () => api, log: () => {}, answerMs: 2000 })
+  const said = async (...a) => (await call(...a)).content[0].text
+  const list = await said('scan2cad_jobs')
+  assert.match(list, /S1 — bracket: a change asked for in Studio.*not a part to model from nothing.*"Round the edge"/)
+  assert.match(list, /J2 — lid\.stl: queued in the app \(a part is open in Studio: it starts once that is closed\)/)
+  // A job that cannot start while Studio is open is said so, not waited for.
+  assert.match(await said('scan2cad_join', { job: 'J2' }), /cannot start while a part is open in Studio/)
+  assert.match(await said('scan2cad_join', { job: 'S1' }), /a change asked for in Studio[^]*THE CHANGE/)
+  assert.match(await said('scan2cad_start', { files: ['x.stl'] }), /finish first/)
+  await call('banana', { tool: 'reverse_feature_list' })
+  // Its answer is the end of it: no export waited for, no files copied.
+  assert.equal(await said('finish', { status: 'met', summary: 's' }), 'Recorded: the change is over.')
+  assert.deepEqual(posts.map(([p, b]) => [p, b.name]), [['/api/jobs/S1/agent', 'banana'], ['/api/jobs/S1/agent', 'finish']])
+  open = false
+  assert.equal(await said('scan2cad_join', { job: 'S1' }), words)
+})
+
 test('no consent yet, no scan in the files: said, and nothing sent', async () => {
   const api = fakeApp()
   const noConsent = { ...api, get: async (p) => (p === '/api/state' ? { settings: { engine: { consent: false } } } : api.get(p)) }

@@ -97,7 +97,7 @@ function row(f, i) {
     make('span', { class: 'st-no', text: String(i + 1) }),
     picture(kindIcon(f.kind)),
     make('span', { class: 'st-name', text: f.name }),
-    session.byAi.has(f.id) ? make('span', { class: 'st-ai', title: t('Made or changed by the AI model since the part was opened'), text: t('AI') }) : null,
+    session.byAi.has(f.id) ? make('span', { class: 'st-ai', title: session.byAi.get(f.id) === 'agent' ? t('Made or changed by your own AI agent since the part was opened') : t('Made or changed by the AI model since the part was opened'), text: t('AI') }) : null,
     make('span', { class: 'st-state', text: state || kindWord(f.kind) }),
   )
   b.onclick = () => {

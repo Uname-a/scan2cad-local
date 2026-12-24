@@ -48,6 +48,8 @@ A call still running after ${Math.round(ANSWER_MS / 1000)} s answers "still work
 
 A scan can also be dropped in the app with "Model it with your own AI agent" ticked: when the person asks you to take up the job waiting in Scan2CAD Local, call scan2cad_jobs, then scan2cad_join with its id, and go on from step 2.
 
+The job waiting may be a change asked for in Studio, the app's window for editing a finished part: scan2cad_jobs says so, and gives the person's words. scan2cad_join answers with the part as it stands there. Make that one change with banana and banana_batch, no more, and call finish: nothing is modelled from nothing, checked or exported then. The person watches each step, and keeps the change or not in Studio. A call answered with "this change is over" means they stopped it.
+
 Or use the app as it is, without modelling yourself:
 - scan2cad_build { files } builds the part the app's own way (its AI model as set up in the app, or its built-in route) and answers with the result, the files copied beside the scan.
 - scan2cad_change { instruction } has the app's AI model change a finished part in words ("make the two holes Ø8").
@@ -192,7 +194,11 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
   async function briefOf(api, id) {
     for (;;) {
       const a = await api.get(`/api/jobs/${id}/agent`)
+      if (current?.id === id) current.studio = a.open && a.studio === true
+      if (a.open && a.studio) return text(`Job ${id}: a change asked for in Studio, on a finished part as it is open there: not a part to model from nothing. The brief follows; read it whole and follow it.\n\n${a.brief}`)
       if (a.open) return text(`Job ${id}: the scan is prepared. The brief follows; read it whole and follow it.\n\n${a.brief}`)
+      if (DONE.has(a.status) && a.over) return text(a.over, true)
+      if (a.held) return text(`Job ${id} is queued, and cannot start while ${a.held}. Call scan2cad_join with it once the person has closed that.`, true)
       if (DONE.has(a.status)) return text(`Job ${id} did not reach modelling: ${WORDS[a.status] ?? a.status}. scan2cad_result says why.`, true)
       if (a.external === false) return text(`Job ${id} is not one started for an AI agent.`, true)
       await pause(1500)
@@ -240,7 +246,7 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
   /** One of the agent's calls, run on the job's engine by the app. */
   async function agentCall(api, name, args) {
     const r = await api.post(`/api/jobs/${current.id}/agent`, { name, args })
-    if (r.finished) return { finish: true, result: text(r.content) }
+    if (r.finished) return { finish: !r.studio, result: text(r.content) }
     const content = [{ type: 'text', text: String(r.content ?? '') }]
     for (const im of r.images ?? []) content.push({ type: 'image', data: im.data, mimeType: im.mime || 'image/png' })
     return { result: { content, ...(r.isError ? { isError: true } : {}) } }
@@ -259,10 +265,10 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
     // (AUDIT-2026-11-30 S3).
     if (args.job !== undefined && !(typeof args.job === 'string' && /^[\w-]{1,64}$/.test(args.job))) return text('job must be a job id, as scan2cad_jobs lists them.', true)
     if (name === 'scan2cad_jobs') {
-      const { sessions, coming = [] } = await api.get('/api/agent')
-      const lines = sessions.map((x) => `${x.job} — ${x.name}: waiting since ${x.since}, ${x.calls} calls`)
+      const { sessions, coming = [], held = null } = await api.get('/api/agent')
+      const lines = sessions.map((x) => x.studio ? `${x.job} — ${x.name}: a change asked for in Studio, on the finished part as it is open there (not a part to model from nothing): "${x.change}"; waiting since ${x.since}, ${x.calls} calls` : `${x.job} — ${x.name}: waiting since ${x.since}, ${x.calls} calls`)
       // Started in the app for an agent, the scan still queued or being prepared: scan2cad_join waits for its brief.
-      for (const x of coming) lines.push(`${x.job} — ${x.name}: ${x.status === 'queued' ? 'queued in the app' : x.status === 'waiting' ? 'waiting for its axes to be checked in the app' : `its scan being prepared (${x.stage ?? 'starting'})`}; scan2cad_join waits for it`)
+      for (const x of coming) lines.push(`${x.job} — ${x.name}: ${x.status === 'queued' ? `queued in the app${held ? ` (${held}: it starts once that is closed)` : ''}` : x.status === 'waiting' ? 'waiting for its axes to be checked in the app' : `its scan being prepared (${x.stage ?? 'starting'})`}; scan2cad_join waits for it`)
       if (!lines.length) lines.push('No job is waiting for an AI agent.')
       if (current) lines.push(`You are on job ${current.id} (${current.name}).`)
       return text(lines.join('\n'))
@@ -274,10 +280,12 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
     }
     if (name === 'scan2cad_join') {
       const s = await api.get(`/api/jobs/${args.job}`)
-      current = { id: args.job, name: s.job?.name, out: args.out ? path.resolve(args.out) : null }
+      current = { id: args.job, name: s.job?.name, out: args.out ? path.resolve(args.out) : current?.id === args.job ? current.out : null }
       return settle('waiting for the scan to be prepared', briefOf(api, args.job))
     }
     if (name === 'scan2cad_start' || name === 'scan2cad_build') {
+      // The part open in Studio has the engine: a scan sent now would wait for the very change you are on.
+      if (current?.studio && (await api.get(`/api/jobs/${current.id}/agent`)).studio) return text(`You are on a change in Studio (${current.name}): make it and call finish first. A scan cannot be prepared while that part is open there.`, true)
       const state = await api.get('/api/state')
       if (!state.settings?.engine?.consent) return text('Open Scan2CAD Local once and accept the engine\'s note, then try again.', true)
       let scans
@@ -345,7 +353,7 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
         // finish recorded: the app checks, reviews and exports; the files copied beside the scan.
         return finished(api, job)
       })
-      return settle(name === 'finish' ? 'checking, reviewing and exporting the part' : `working on ${name === 'banana' ? args.tool || 'that call' : name}`, run)
+      return settle(name === 'finish' && job.studio ? 'ending the change' : name === 'finish' ? 'checking, reviewing and exporting the part' : `working on ${name === 'banana' ? args.tool || 'that call' : name}`, run)
     }
     return text(`Unknown tool ${name}.`, true)
   }

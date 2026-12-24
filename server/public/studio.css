@@ -218,15 +218,19 @@ body.sketching :is(#st-tabs, #st-tools, #st-side, .st-undo, #st-search, #st-rese
 .st-ask textarea { width: 100%; margin: var(--s1) 0; }
 .st-ask-row > span { min-width: 0; overflow-wrap: anywhere; }
 .st-ask-row > button { flex: none; }
+.st-ask-own { justify-content: flex-end; margin-top: var(--s1); }
 .st-ask-run { margin-top: var(--s2); padding-top: var(--s2); border-top: 1px solid var(--line); }
 .st-ask-said { font-weight: 600; font-size: var(--fs-s); }
 .st-ask-run ul { margin: var(--s1) 0; padding-left: 18px; }
 .st-ask-run .st-name { white-space: normal; }
 .st-ask-doing { display: flex; align-items: center; gap: var(--s2); }
+.st-ask-doing .st-spin { flex: none; }
 .st-ask-short { padding: 6px var(--s2); border-radius: 6px; background: var(--warn-soft); }
 .st-ai { flex: none; padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; font-size: 10px; line-height: 14px; color: var(--dim); }
 /* No room for its words beside the part's name: the picture and the title say it. */
 @media (max-width: 1180px) { #st-ask span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .st-head:has(#st-running:not([hidden])) #st-size { display: none; } }
+/* Nor for a button that cannot be pressed meanwhile, beside what is at work and its Stop: the head ran out of the window. */
+@media (max-width: 1180px) { .st-head:has(#st-running:not([hidden])) #st-reset { display: none; } }
 
 /* ---- Windows' contrast themes (STUDIO.md W66) ---- What style.css's own block, at its end, does not reach. */
 @media (forced-colors: active) {
@@ -239,5 +243,8 @@ body.sketching :is(#st-tabs, #st-tools, #st-side, .st-undo, #st-search, #st-rese
   .st-wait { border: 1px solid CanvasText; height: 6px; }
   .st-wait::before { forced-color-adjust: none; background: Highlight; }
   .st-grip:is(:hover, .dragging), .st-split:is(:hover, .dragging) { background: Highlight; }
+  /* Ask for a change: its box open, and a request that ended short, are told by a colour alone. */
+  #st-ask[aria-expanded="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
+  .st-ask-short { border: 2px solid CanvasText; }
   body.sketching :is(#st-tabs, #st-tools, #st-side, .st-undo, #st-search, #st-reset, #st-keep) { opacity: .6; }
 }

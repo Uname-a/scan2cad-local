@@ -109,3 +109,27 @@ test('a change is asked for in Studio while the part is open there: refused in t
   state.mock.restore()
   assert.notEqual((await post(`/api/jobs/${id}/model`, { instruction: 'Round it' })).body.code, 'busy')
 })
+
+test('a change in Studio lent to the person’s own agent, over the routes its MCP server calls: listed, taken up by its brief, finished; then stopped, said in words', async () => {
+  const { runExternalAgent } = await import('../src/external.js')
+  const id = (await post('/api/jobs', { name: 'h.stl' })).body.id
+  const get = async (p) => (await fetch(base + p)).json()
+  let taken = 0
+  const stop = new AbortController()
+  const lend = () => runExternalAgent({ engine: { tools: new Map(), hasTool: () => false }, job: { id, name: 'h.stl', dir: svc.jobs.dirOf(id) }, brief: 'THE CHANGE', signal: stop.signal, studio: { change: 'Round it', done: 'Over.', farewell: (how) => `Ended: ${how}.`, onTaken: () => taken++ } }).catch((err) => err.code)
+  const first = lend()
+  const { sessions, held } = await get('/api/agent')
+  assert.deepEqual([sessions[0].job, sessions[0].studio, sessions[0].change, held, taken], [id, true, 'Round it', null, 0])
+  const joined = await get(`/api/jobs/${id}/agent`)
+  assert.deepEqual([joined.open, joined.studio, joined.brief, taken], [true, true, 'THE CHANGE', 1])
+  const call = (name, args = {}) => post(`/api/jobs/${id}/agent`, { name, args })
+  assert.deepEqual((await call('finish', { status: 'met', summary: 's' })).body, { content: 'Over.', finished: true, studio: true })
+  assert.equal((await first).finish.status, 'met')
+  assert.deepEqual(await call('banana', { tool: 'x' }), { status: 409, body: { error: 'Ended: finished.' } })
+  const second = lend()
+  assert.equal((await get(`/api/jobs/${id}/agent`)).over, undefined)
+  stop.abort('stopped')
+  assert.equal(await second, 'cancelled')
+  assert.equal((await get(`/api/jobs/${id}/agent`)).over, 'Ended: stopped.')
+  assert.deepEqual(await call('banana', { tool: 'x' }), { status: 409, body: { error: 'Ended: stopped.' } })
+})

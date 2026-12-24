@@ -876,7 +876,7 @@ An error is `{ error, code }`, `error` a sentence for the person:
 | `gone` | 400 | The part cannot be opened: not finished, no project, no tolerance, no saved session to pick up. |
 | `unchanged` | 400 | `keep` with nothing changed, or on a `byhand` job with nothing modelled yet. The session goes on. |
 | `no_solid` | 400 | `keep` while the part has no closed solid. The session goes on. |
-| `asking` | 409 | The AI model is [at work on the part](#post-apijobsidstudioask): a tool that changes it, `undo`, `redo`, `reset`, `sketch` and `keep` wait until it is done or stopped. Reading goes on, and so do `stop` and `discard`. |
+| `asking` | 409 | The AI model, or the person's own agent, is [at work on the part](#post-apijobsidstudioask): a tool that changes it, `undo`, `redo`, `reset`, `sketch` and `keep` wait until it is done or stopped. Reading goes on, and so do `stop` and `discard`. |
 | `refused` | 400 | `undo` or `redo` with nothing to undo or redo, in the engine's words. |
 | `bad`, null, any other | 400 | What was asked makes no sense, or the engine failed. |
 
@@ -967,8 +967,12 @@ part as it stands in the session (`studioask.js`). Each change it makes is a
 step of the session, as one of `…/studio/call` is, to be undone or edited;
 nothing is kept until `keep`. This may pay a model.
 
-`{ text, about?, agreed? }`: `text` the change, at most 2000 characters;
+With `by: "agent"` the person's own AI agent makes it instead, over the app's
+MCP server ([below](#a-change-in-studio-made-by-your-own-agent)).
+
+`{ text, about?, by?, agreed? }`: `text` the change, at most 2000 characters;
 `about` what the person has picked in the view, in words (400 characters);
+`by` `model` (the default) or `agent`;
 `agreed: true` that they said yes to this model being used. It is needed once
 a session, and again where another model is set up since; without it nothing
 is sent to the model. Answered at once, the request begun, as `GET` below.
@@ -979,9 +983,36 @@ fallback model is not used here. What it spends is added to the part's and
 the month's spend, kept or not.
 
 Refused with 409 and `code` `agree` (not agreed to yet), `asking` (a request is
-under way), `model` (none is set up that the app can call), `limit` (the
+under way), `agent` (the person's agent has another job waiting), `model` (none is set up that the app can call), `limit` (the
 month's limit is reached), `sketch` (the sketch editor is open) or `ended`;
-with 400 and `bad` for no text, or too much.
+with 400 and `bad` for no text, or too much, or another `by`.
+
+##### A change in Studio made by your own agent
+
+`{ text, about?, by: "agent", agreed: true }` lends the session to the person's
+own agent for this one change. `agreed` is needed every time. No model of the
+app's is called, none need be set up, and nothing is spent.
+
+The part is then listed by [`GET /api/agent`](#get-apiagent) with
+`studio: true`, and taken up by reading its brief
+([`GET /api/jobs/{id}/agent`](#get-apijobsidagent)). The agent's calls go
+through the session as the app's model's do: one at a time, each change a step
+seen in Studio, none of the person's own steps undone. `finish` ends the
+change; nothing is checked, exported or kept by it. The person's own changes
+wait from the moment it is lent (`asking`).
+
+It is over, what was done left as it is, when:
+
+| Ends | `status` |
+|---|---|
+| The agent calls `finish` | `done` or `not_done` |
+| The person presses Stop (`action: "stop"`) | `stopped` |
+| The agent does not take it up in 10 minutes | `never` |
+| The agent makes no call for 10 minutes | `away` |
+| Studio's window has not been heard from for 3 minutes | `unwatched` |
+| The session ends (`discard`, the engine stopped) | |
+
+A call of the agent's after that is answered 409, with how it ended.
 
 #### `GET /api/jobs/{id}/studio/ask`
 
@@ -995,13 +1026,19 @@ of the state the caller has: `state` is left out while it is the same.
 | `limit`, `tokens`, `refused` | What a change may spend in US dollars and in tokens, 0 for no limit; why none may be asked for now (the month's limit), or null. |
 | `agreed` | Whether the person has said yes to this model in this session. |
 | `running` | Whether a request is under way. |
+| `agent` | While the person's own agent has the part: `{ taken, calls, lastCall, until }`: whether it has taken the change up, its calls so far, the last one's time, and when it is given up if nothing comes (null while a call runs). Null otherwise. |
+| `agentWaits` | `{ come, away }`: the minutes an agent has to take a change up, and may then go without a call. |
 | `runs` | The session's requests, oldest first (20 at most), below. |
 | `seq`, `state`, `shape` | The [state](#the-state-of-a-studio-session) and its `seq`; the `seq` of the last shape, or null. |
 
-Each of `runs`: `{ id, text, model, at, status, doing, said, assumptions, error,
+Each of `runs`: `{ id, text, by, model, at, status, doing, said, assumptions, error,
 before, fit, turns, cost, costKnown, limit, steps }`. `status`: `running`,
 `done`, `not_done` (the model says why in `said`), `stopped`, `spend`, `tokens`
-or `turns` (a limit ended it), or `error`; whatever it is, the steps made stay.
+or `turns` (a limit ended it), `never`, `away` or `unwatched` (the person's own
+agent, [above](#a-change-in-studio-made-by-your-own-agent)), or `error`;
+whatever it is, the steps made stay. `by`: `model` or `agent`; for `agent`,
+`model` is null, `taken` says whether it took the change up, and there are no
+turns and no cost.
 `doing`: the tool it is at. `before` and `fit`: `{ withinT, rms }` before it
 and now, or null. `steps`: `{ tool, line, features, fit, solid, undone }[]`, those it
 did not take back itself: `line` what was done, `features` the ids of those
@@ -1048,16 +1085,22 @@ the modelling step with an *agent session*: the brief, and the four tools
 
 ### `GET /api/agent`
 
-`{ sessions, coming }`. `sessions`: the jobs holding for an agent now,
-`{ job, name, since, calls, lastCall }[]`. `coming`: jobs started for an agent
+`{ sessions, coming, held }`. `sessions`: the jobs holding for an agent now,
+`{ job, name, since, calls, lastCall }[]`; with `studio: true` and `change`, the
+person's words, for a [change in Studio](#a-change-in-studio-made-by-your-own-agent),
+on a finished part and not one to model. `held`: why no queued job can start
+now (`a part is open in Studio`), or null. `coming`: jobs started for an agent
 whose scan is still queued, being prepared or waiting for its axes,
 `{ job, name, status, stage, created }[]`.
 
 ### `GET /api/jobs/{id}/agent`
 
-With a session open: `{ open: true, brief, calls, since }`. Otherwise
-`{ open: false, status, stage, external }`, where `external` says whether the
-job was started for an agent at all.
+With a session open: `{ open: true, brief, calls, since }`, and for a change in
+Studio `studio: true` and `change`; reading it takes that change up. Otherwise
+`{ open: false, status, stage, external, over, held }`, where `external` says
+whether the job was started for an agent at all, `over` how a change in Studio
+ended (in words for the agent), or null, and `held` why a queued job cannot
+start now, or null.
 
 ### `POST /api/jobs/{id}/agent`
 
@@ -1067,13 +1110,15 @@ One of the agent's calls: `{ name, args }`, where `name` is `banana`,
 
 Answer: `{ content, isError?, images? }`, with `images` as
 `{ data (base64), mime }[]`. `finish` answers `{ content, finished: true }`
-and the app goes on to review, export and report. Each call is checked by the
+and the app goes on to review, export and report; for a change in Studio it
+answers `studio: true` too, and that is all. Each call is checked by the
 guard first ([mcp.md](mcp.md#limits-and-the-guard)); an answer over 40,000
 characters is cut, and the cut answer says where the rest is.
 
 `409` when the job holds no session (not started for an agent, still being
 prepared, or finished), or when the run was cancelled or paused in the app
-mid-call. With no call for 30 minutes the run goes on without the agent.
+mid-call; for a change in Studio that is over, the `error` says how it ended.
+With no call for 30 minutes the run goes on without the agent.
 
 ## The queue and storage
 

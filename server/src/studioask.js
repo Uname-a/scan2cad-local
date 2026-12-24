@@ -11,15 +11,22 @@
 // until they have said yes to the model as it is set up. Stopped, failed or at
 // its limit, what was done up to then stays.
 //
+// Or the person's own AI agent does it, over the app's MCP server (external.js):
+// the same words, the same guarded way into the session, each step seen as it
+// comes. The person says yes to it each time. Not taken up in COME_MS, gone
+// quiet for AWAY_MS, or with nobody at Studio's window for UNWATCHED_MS, it is
+// over, and the part the person's again; Stop does that at any moment.
+//
 //   GET  /api/jobs/:id/studio/ask?seq=&shape=      view()
-//   POST /api/jobs/:id/studio/ask { text, about?, agreed? }   start(), answered at once
+//   POST /api/jobs/:id/studio/ask { text, about?, by?, agreed? }   start(), answered at once
 //
 // docs/api/http.md says each field.
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { runAgent } from './agent.js'
+import { instructionPrompt, languageNote, runAgent } from './agent.js'
 import { costSource, modelLabel } from './cost.js'
+import { agentSession, agentSessions, runExternalAgent } from './external.js'
 import { runsHere } from './llm.js'
 import { languageName, languageOf } from './locale.js'
 import { configureLlm, INSTRUCTION_STEPS, instructionMessage, keyProblem, tokenLimit } from './pipeline.js'
@@ -30,8 +37,23 @@ import { StudioError } from './studio.js'
 export const ASK_CHARS = 2000
 /** Requests of a session kept to be shown. */
 const RUNS = 20
-/** What stands before a step's line where the model made it. */
-const BY = 'AI model'
+/** What stands before a step's line, by who made it: the app's model, or the person's own agent. */
+const BY = { model: 'AI model', agent: 'Your AI agent' }
+/** How long the person's own agent has to take a change up, and may then go without a call; and may work with nobody watching. */
+export const COME_MS = 10 * 60 * 1000
+export const AWAY_MS = 10 * 60 * 1000
+export const UNWATCHED_MS = 3 * 60 * 1000
+const minutes = (ms) => Math.max(1, Math.round(ms / 60000))
+
+/** What the agent is told when its change is over: by finish, and by any call after it. */
+const DONE = 'Recorded: the change is over. What you did stands in the part as it is open in Studio; the app does not check, export or keep it now. The person looks at it there, and keeps it with "Update the part" or undoes it. There is nothing to wait for and no more to call: tell them what you changed.'
+const OVER = {
+  finished: 'This change in Studio is over: you finished it. The person decides in Studio what becomes of it. Make no more calls for it.',
+  stopped: 'The person pressed Stop in Studio: this change is over, and the part is theirs again. What you had done stays there for them to keep or undo. Make no more calls for it; ask them what they want next.',
+  away: 'This change in Studio was given up: no call came from you for too long. What you had done stays there for the person to keep or undo. Make no more calls for it; if they still want it, they ask for it again in Studio.',
+  unwatched: 'Studio\'s window was closed, so this change is over: you work there only while the person can watch. Make no more calls for it; if they still want it, they open the part in Studio and ask again.',
+  closed: 'The part is not open in Studio any more: it was closed there, or its changes discarded, and this change ended with it. Make no more calls for it; ask the person what they want next.',
+}
 
 /** A refusal answered with 409. */
 const conflict = (code, message) => Object.assign(new StudioError(code, message), { status: 409 })
@@ -50,13 +72,14 @@ export function touched(was, now, named = []) {
  * The session as an engine for the model's tools (agent.js engineTool): each call one of the session's own, a batch run
  * call by call, since the session takes one at a time. onCall({ tool }) before one (tool null: over), onDone({ tool, steps, was, state, json })
  * after one that changed the part: steps, how many the session then has. The steps there were before are the person's:
- * the model cannot undo past them.
+ * the model cannot undo past them. by: what stands before each step's line. Calls made at once are taken in turn.
  */
-export function sessionEngine(studio, id, { onCall = () => {}, onDone = async () => {} } = {}) {
+export function sessionEngine(studio, id, { onCall = () => {}, onDone = async () => {}, by = BY.model } = {}) {
   const tools = studio.engine.tools
   const floor = studio.depth(id)
   const marks = new Set()
   let undone = 0
+  let before = Promise.resolve()
   const refused = (message) => Object.assign(new Error(message), { code: 'refused' })
   const cancelled = () => Object.assign(new Error('Cancelled'), { code: 'cancelled' })
   const changes = (tool) => studio.changes(tool)
@@ -78,7 +101,7 @@ export function sessionEngine(studio, id, { onCall = () => {}, onDone = async ()
     const at = studio.depth(id)
     let r
     try {
-      r = await studio.call(id, tool, args, { by: BY })
+      r = await studio.call(id, tool, args, { by })
     } catch (err) {
       // The session is over, or its page lost: nothing more can be done on the part.
       throw Object.assign(err, { code: signal?.aborted ? 'cancelled' : 'page_lost' })
@@ -127,15 +150,19 @@ export function sessionEngine(studio, id, { onCall = () => {}, onDone = async ()
   return {
     tools,
     hasTool: (name) => tools.has(name),
-    call: (tool, args = {}, { signal } = {}) => (tool === 'bananascan_batch' ? batch(args, signal) : one(tool, args, signal)),
+    call: (tool, args = {}, { signal } = {}) => {
+      const run = before.then(() => (tool === 'bananascan_batch' ? batch(args, signal) : one(tool, args, signal)))
+      before = run.catch(() => {})
+      return run
+    },
   }
 }
 
 export class StudioAsk {
   /** configure: the model made ready to be called (pipeline.js configureLlm); a test's own. */
-  constructor({ studio, jobs, settings, log = () => {}, configure = configureLlm }) {
-    Object.assign(this, { studio, jobs, settings, log, configure })
-    /** What each session was asked, gone with it: { agreed, runs, now }. */
+  constructor({ studio, jobs, settings, log = () => {}, configure = configureLlm, comeMs = COME_MS, awayMs = AWAY_MS, unwatchedMs = UNWATCHED_MS }) {
+    Object.assign(this, { studio, jobs, settings, log, configure, comeMs, awayMs, unwatchedMs })
+    /** What each session was asked, gone with it: { agreed, runs, now, seen: when its window last asked }. */
     this.sessions = new WeakMap()
   }
 
@@ -163,13 +190,29 @@ export class StudioAsk {
   #session(id) {
     const s = this.studio.session
     if (!s || s.id !== id || s.over || !s.state) throw conflict('ended', 'This part is not open in Studio any more.')
-    if (!this.sessions.has(s)) this.sessions.set(s, { agreed: null, runs: [], now: null })
+    if (!this.sessions.has(s)) this.sessions.set(s, { agreed: null, runs: [], now: null, seen: Date.now() })
     return { s, asked: this.sessions.get(s) }
+  }
+
+  /** The window is still there: the person can see what their agent does. */
+  seen(id) {
+    const s = this.studio.session
+    const asked = s?.id === id ? this.sessions.get(s) : null
+    if (asked) asked.seen = Date.now()
+  }
+
+  /** How far the person's own agent is with the change it was given: { taken, calls, lastCall, until: when it is given up }, until null while a call runs. */
+  #agentAt(id) {
+    const x = agentSession(id)
+    if (!x?.studio) return null
+    const at = (ms) => (ms ? new Date(ms).toISOString() : null)
+    return { taken: Boolean(x.taken), calls: x.calls, lastCall: x.calls ? at(x.last) : null, until: x.busy ? null : at(x.until) }
   }
 
   /** What the window shows; seq: the State's it has already, which is not sent again. */
   view(id, { seq = null } = {}) {
     const { s, asked } = this.#session(id)
+    asked.seen = Date.now()
     const m = this.model()
     const room = m.on ? this.jobs.spendRoom() : { refused: null, limit: 0 }
     return {
@@ -179,15 +222,18 @@ export class StudioAsk {
       tokens: tokenLimit(this.settings.get()),
       agreed: m.on && asked.agreed === this.#key(),
       running: Boolean(asked.now),
+      // Your own agent: how it is getting on, and the minutes it has to take a change up and between its calls.
+      agent: asked.now?.run.by === 'agent' ? this.#agentAt(id) : null,
+      agentWaits: { come: minutes(this.comeMs), away: minutes(this.awayMs) },
       // undone: since, by the person: the session's step at its place is another, or none.
-      runs: asked.runs.map(({ steps, ...r }) => ({ ...r, steps: steps.map(({ at, ...x }) => ({ ...x, undone: s.steps[at - 1] !== `${BY}: ${x.line}` })) })),
+      runs: asked.runs.map(({ steps, ...r }) => ({ ...r, steps: steps.map(({ at, ...x }) => ({ ...x, undone: s.steps[at - 1] !== `${BY[r.by]}: ${x.line}` })) })),
       seq: s.state.seq,
       shape: s.shape?.answer.seq ?? null,
       ...(seq === s.state.seq ? {} : { state: s.state }),
     }
   }
 
-  /** Whether the model is at work on the part, and the person's own changes wait for it. */
+  /** Whether the model, or the person's agent, is at work on the part, and the person's own changes wait for it. */
   working(id) {
     const s = this.studio.session
     return Boolean(s && s.id === id && this.sessions.get(s)?.now)
@@ -195,36 +241,59 @@ export class StudioAsk {
 
   /** Refuse a change of the person's, or the end of the session, while the model works. */
   hold(id) {
-    if (this.working(id)) throw conflict('asking', 'The AI model is working on the part: wait for it, or press Stop.')
+    if (!this.working(id)) return
+    const { run } = this.sessions.get(this.studio.session).now
+    throw conflict('asking', run.by !== 'agent' ? 'The AI model is working on the part: wait for it, or press Stop.' : run.taken ? 'Your AI agent is working on the part: wait for it, or press Stop.' : 'The part is waiting for your AI agent: wait for it, or press Stop to take it back.')
   }
 
-  /** Ask for a change: text, the person's words; about: what they have picked, in words; agreed: they said yes to the model being used. The view, its run begun. */
-  start(id, { text, about = '', agreed = false } = {}) {
+  /**
+   * Ask for a change: text, the person's words; about: what they have picked, in words; by: 'model', the app's, or
+   * 'agent', their own; agreed: they said yes to it. The view, its run begun.
+   */
+  start(id, { text, about = '', by = 'model', agreed = false } = {}) {
     const { s, asked } = this.#session(id)
     const words = clean(text, Infinity)
     if (!words) throw new StudioError('bad', 'Say what to change.')
     if (words.length > ASK_CHARS) throw new StudioError('bad', `Keep the instruction under ${ASK_CHARS} characters.`)
     this.hold(id)
     if (s.sketch) throw conflict('sketch', 'A sketch is open: press Done or Cancel there first.')
+    if (!Object.hasOwn(BY, by)) throw new StudioError('bad', 'Say who is to do it: model or agent.')
+    if (by === 'agent') return this.#lend(s, asked, words, clean(about, 400), agreed)
     const m = this.model()
     if (!m.on) throw conflict('model', m.why === 'external' ? 'The AI model is set to your own agent: choose one the app can call in Settings → AI model.' : (m.problem ?? 'No AI model is set up: choose one in Settings → AI model.'))
     const room = this.jobs.spendRoom()
     if (room.refused) throw conflict('limit', room.refused)
     if (agreed === true) asked.agreed = this.#key()
     if (asked.agreed !== this.#key()) throw conflict('agree', `Say yes first to ${m.model} being used.`)
-    const run = { id: (asked.runs.at(-1)?.id ?? 0) + 1, text: words, model: m.model, at: new Date().toISOString(), status: 'running', doing: null, said: '', error: null, assumptions: [], before: s.fit, fit: s.fit, turns: 0, cost: 0, costKnown: true, limit: room.limit, steps: [] }
-    asked.runs = [...asked.runs, run].slice(-RUNS)
-    const ac = new AbortController()
-    asked.now = { run, ac }
-    asked.now.done = this.#work(s, run, AbortSignal.any([ac.signal, s.abort.signal]), clean(about, 400)).finally(() => (asked.now = null))
+    this.#begin(s, asked, { text: words, by, model: m.model, limit: room.limit }, (run, signal) => this.#work(s, run, signal, clean(about, 400)))
     return this.view(id)
   }
 
-  /** The model stopped, whatever it was at; the engine's own step is Studio's to stop. */
+  /** A request begun: work(run, signal) is all of it. */
+  #begin(s, asked, more, work) {
+    const run = { id: (asked.runs.at(-1)?.id ?? 0) + 1, at: new Date().toISOString(), status: 'running', doing: null, said: '', error: null, assumptions: [], before: s.fit, fit: s.fit, turns: 0, cost: 0, costKnown: true, limit: 0, steps: [], ...more }
+    asked.runs = [...asked.runs, run].slice(-RUNS)
+    const ac = new AbortController()
+    asked.now = { run, ac }
+    asked.now.done = work(run, AbortSignal.any([ac.signal, s.abort.signal])).finally(() => (asked.now = null))
+  }
+
+  /** The part lent to the person's own agent for one change. Their yes is asked for each time: agreed counts for this one. */
+  #lend(s, asked, text, about, agreed) {
+    const other = agentSessions()[0]
+    if (other) throw conflict('agent', `Your AI agent has a job already (${other.name}): one at a time.`)
+    if (agreed !== true) throw conflict('agree', 'Say yes first to your own AI agent working on the part.')
+    this.#begin(s, asked, { text, by: 'agent', model: null }, (run, signal) => this.#lent(s, asked, run, signal, about))
+    return this.view(s.id)
+  }
+
+  /** The model or the agent stopped, whatever it was at; the engine's own step is Studio's to stop. */
   stop(id) {
     const s = this.studio.session
     const now = s?.id === id ? this.sessions.get(s)?.now : null
-    now?.ac.abort()
+    // The reason is the agent's to be told (external.js).
+    if (now?.run.by === 'agent') now.ac.abort('stopped')
+    else now?.ac.abort()
     return Boolean(now)
   }
 
@@ -251,11 +320,10 @@ export class StudioAsk {
       .join('\n')
   }
 
-  async #work(s, run, signal, about) {
+  /** The session made ready for who does it: { engine, look, looked }, each step written into the run with the fit after it. */
+  #bench(s, run) {
     const { id } = s
-    const job = this.jobs.get(id)
-    const log = (text, extra) => this.jobs.log(id, text, extra)
-    let usage = null
+    const by = BY[run.by]
     // The part shown and measured after a step: beside the model's thinking, its next call waiting behind it.
     let looking = Promise.resolve()
     const look = (step = null) => {
@@ -267,18 +335,90 @@ export class StudioAsk {
         () => {},
       )
     }
+    // Taken back by who made them, to be there again where they are made again.
+    let back = []
     const engine = sessionEngine(this.studio, id, {
+      by,
       onCall: ({ tool }) => (run.doing = tool?.startsWith('history_') ? null : tool),
       onDone: async ({ tool, steps, was, state, json }) => {
         // Taken back by the model itself: not among what it did.
+        back = [...run.steps.filter((x) => x.at > steps), ...back]
         run.steps = run.steps.filter((x) => x.at <= steps)
+        if (tool === 'history_redo') {
+          run.steps.push(...back.filter((x) => x.at <= steps))
+          back = back.filter((x) => x.at > steps)
+        }
         if (!/^history_/.test(tool)) {
-          const step = { at: steps, tool, line: state.did.at(-1)?.replace(`${BY}: `, '') ?? tool, features: touched(was, state, Array.isArray(json?.changed) ? json.changed : []), fit: null, solid: null }
+          back = []
+          const step = { at: steps, tool, line: state.did.at(-1)?.replace(`${by}: `, '') ?? tool, features: touched(was, state, Array.isArray(json?.changed) ? json.changed : []), fit: null, solid: null }
           run.steps.push(step)
           look(step)
         } else look(run.steps.at(-1))
       },
     })
+    return { engine, look: () => look(run.steps.at(-1)), looked: () => looking }
+  }
+
+  async #lent(s, asked, run, signal, about) {
+    const { id } = s
+    const job = this.jobs.get(id)
+    const log = (text, extra) => this.jobs.log(id, text, extra)
+    const { engine, look, looked } = this.#bench(s, run)
+    const st = this.settings.get()
+    const maxSteps = Math.max(5, Math.min(INSTRUCTION_STEPS, st.llm.maxSteps || INSTRUCTION_STEPS))
+    const mine = asked.now
+    // Watched, or not at all: the window gone, the agent's own calls would keep the session open for ever.
+    const eye = setInterval(() => {
+      if (Date.now() - asked.seen > this.unwatchedMs) (mine ?? asked.now)?.ac.abort('unwatched')
+    }, Math.min(5000, Math.ceil(this.unwatchedMs / 4)))
+    eye.unref?.()
+    const end = (status, more = {}) => Object.assign(run, { status, doing: null, ...more })
+    let calls = 0
+    try {
+      log(`Your AI agent asked in Studio: "${run.text}"`)
+      const out = await runExternalAgent({
+        engine,
+        job: { id, dir: s.dir, name: job.name },
+        hideNames: job.hideNames ?? st.privacy?.hideNames === true,
+        signal,
+        log,
+        idleMs: this.awayMs,
+        comeMs: this.comeMs,
+        onEvent: (e) => {
+          if (e.type !== 'tool') return
+          calls++
+          log(`→ ${e.name}`, { kind: 'tool' })
+        },
+        studio: { change: run.text, done: DONE, farewell: (how) => OVER[how] ?? OVER.closed, onTaken: () => (run.taken = true) },
+        brief: [
+          `${instructionPrompt({ maxSteps })}${languageNote(languageName(languageOf(st)))}`,
+          '---',
+          'You are the person’s own AI agent, lent the part for this one change through Scan2CAD Local’s MCP tools: banana, banana_batch, banana_tools and finish, as above. The app’s other tools (scan2cad_start, scan2cad_build, scan2cad_change, scan2cad_set) are not for this change. The person sees each step as you make it and can stop you at any moment: a call answered with "this change is over" means that, so stop there. finish ends the change; nothing is checked or exported after it.',
+          this.#context(s, run, about, maxSteps),
+        ].join('\n\n'),
+      })
+      await looked()
+      const fin = out.finish
+      if (!fin) return end(run.taken ? 'away' : 'never')
+      return end(fin.status === 'met' ? 'done' : 'not_done', { said: String(fin.summary ?? '').slice(0, 1500), assumptions: (Array.isArray(fin.assumptions) ? fin.assumptions : []).map(String).slice(0, 12) })
+    } catch (err) {
+      if (err.code !== 'cancelled' && !signal.aborted) return end('error', { error: err.message || String(err) })
+      // As with the model: the part as it was left is shown and measured, a step cut short in it or not.
+      if (!s.over) look()
+      await looked()
+      return end(signal.reason === 'unwatched' ? 'unwatched' : 'stopped')
+    } finally {
+      clearInterval(eye)
+      log(`Your AI agent in Studio: ${run.status}, ${run.steps.length} step${run.steps.length === 1 ? '' : 's'}, ${calls} call${calls === 1 ? '' : 's'}${run.error ? ` (${run.error})` : ''}`)
+    }
+  }
+
+  async #work(s, run, signal, about) {
+    const { id } = s
+    const job = this.jobs.get(id)
+    const log = (text, extra) => this.jobs.log(id, text, extra)
+    let usage = null
+    const { engine, look, looked } = this.#bench(s, run)
     const end = (status, more = {}) => Object.assign(run, { status, doing: null, ...more })
     try {
       const st = this.settings.get()
@@ -311,7 +451,7 @@ export class StudioAsk {
         },
         context: this.#context(s, run, about, maxSteps),
       })
-      await looking
+      await looked()
       const fin = out.finish
       if (signal.aborted) return end('stopped')
       if (out.keyRefused) return end('error', { error: `The AI provider refused the key for ${run.model}: set a new one in Settings → AI model.` })
@@ -322,8 +462,8 @@ export class StudioAsk {
     } catch (err) {
       if (err.code === 'cancelled' || signal.aborted) {
         // The part as it was left is shown and measured too: a build cut short may have changed it.
-        if (!s.over) look(run.steps.at(-1))
-        await looking
+        if (!s.over) look()
+        await looked()
         return end('stopped')
       }
       return end('error', { error: err.message || String(err) })

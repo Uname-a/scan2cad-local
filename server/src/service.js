@@ -79,7 +79,7 @@ import { scanIsMesh } from './scanmesh.js'
 import { partFaces } from './stepfaces.js'
 import { MM_PER, UNITS, chooseUnits } from './units.js'
 import { SAMPLE, writeSample } from './sample.js'
-import { agentSession, agentSessions, mcpSetup } from './external.js'
+import { agentFarewell, agentSession, agentSessions, mcpSetup } from './external.js'
 import { makeBundle } from './mcpb.js'
 import { addinZip, fusionPart, fusionParts } from './fusionaddin.js'
 import { whatsNew } from './whatsnew.js'
@@ -1697,22 +1697,27 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         .list()
         .filter((j) => j.llm?.provider === 'external' && ['queued', 'running', 'waiting'].includes(j.status) && !held.has(j.id) && !past.has(j.stage))
         .map((j) => ({ job: j.id, name: j.name, status: j.status, stage: j.stage ?? null, created: j.created }))
-      return send(res, 200, { sessions: open, coming })
+      return send(res, 200, { sessions: open, coming, held: jobs.engineHeld?.() ?? null })
     }
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/agent$/)
     if (mm && m === 'GET') {
       const j = jobs.get(mm[1])
       if (!j) return send(res, 404, { error: 'No such job' })
       const ses = agentSession(j.id)
-      return send(res, 200, ses ? { open: true, brief: ses.brief, calls: ses.calls, since: new Date(ses.since).toISOString() } : { open: false, status: j.status, stage: j.stage ?? null, external: j.llm?.provider === 'external' })
+      // A change in Studio is taken up with its brief; one that is over says how it ended.
+      ses?.take()
+      return send(res, 200, ses ? { open: true, brief: ses.brief, calls: ses.calls, since: new Date(ses.since).toISOString(), ...(ses.studio ? { studio: true, change: ses.change } : {}) } : { open: false, status: j.status, stage: j.stage ?? null, external: j.llm?.provider === 'external', over: agentFarewell(j.id), held: j.status === 'queued' ? (jobs.engineHeld?.() ?? null) : null })
     }
     if (mm && m === 'POST') {
       const ses = agentSession(mm[1])
-      if (!ses) return send(res, 409, { error: jobs.get(mm[1]) ? 'This job is not waiting for an AI agent: it was not started for one, its scan is still being prepared, or it has finished.' : 'No such job' })
+      if (!ses) return send(res, 409, { error: jobs.get(mm[1]) ? agentFarewell(mm[1]) ?? 'This job is not waiting for an AI agent: it was not started for one, its scan is still being prepared, or it has finished.' : 'No such job' })
       const b = await readJson(req, 8e6)
       try {
         return send(res, 200, await ses.call(String(b.name ?? ''), b.args && typeof b.args === 'object' ? b.args : {}))
       } catch (err) {
+        // A change in Studio that ended under the call: how, in words the agent can act on.
+        const over = agentFarewell(mm[1])
+        if (over) return send(res, 409, { error: over })
         return send(res, err.code === 'cancelled' ? 409 : 500, { error: err.code === 'cancelled' ? 'The run was cancelled or paused in the app.' : err.message })
       }
     }
@@ -2053,6 +2058,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         const b = await readJson(req, part === 'call' ? 8e6 : 1e6)
         // While the AI model works there, the person's own changes wait; Stop stops it as well.
         if (b.action === 'stop') studioAsk.stop(id)
+        else if (b.action === 'beat') studioAsk.seen(id)
         else if (['undo', 'redo', 'reset', 'sketch', 'keep'].includes(b.action) || (part === 'call' && studio.changes(b.tool))) studioAsk.hold(id)
         if (part === 'call') return send(res, 200, await studio.call(id, b.tool, b.args ?? {}, { step: b.step === true }))
         if (part === 'shape') return send(res, 200, await studio.shape(id))

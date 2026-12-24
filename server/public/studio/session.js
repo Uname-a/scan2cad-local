@@ -17,9 +17,10 @@ import { wholeSchema } from './formmodel.js'
  * state: the server's State; shape: the last /shape answer or null; busy: a change runs, or the part is being built;
  * doing: which ('open', 'undo', 'redo', 'reset', 'keep', 'shape', or a tool's name) or null; reading: calls under way
  * that only read; fitWas: the fit before the last change; shapeError: why the view could not be brought up to date, or
- * null; ended: { why, code } or null; byAi: the ids of the features the AI model made or changed here (ask.js).
+ * null; ended: { why, code } or null; byAi: the features the AI model or the person's agent made or changed here, by id,
+ * 'model' or 'agent' (ask.js); asker: who is at it now: 'model', 'agent', 'waiting' (for the agent) or null.
  */
-export const session = { job: null, name: '', T: null, state: null, tools: [], kinds: [], shape: null, busy: false, doing: null, reading: 0, fitWas: null, shapeError: null, ended: null, byAi: new Set() }
+export const session = { job: null, name: '', T: null, state: null, tools: [], kinds: [], shape: null, busy: false, doing: null, reading: 0, fitWas: null, shapeError: null, ended: null, byAi: new Map(), asker: null }
 
 const listeners = new Map()
 /**

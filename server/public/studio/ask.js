@@ -5,9 +5,14 @@
 // History and in the view with the fit after it, to edit or undo like any
 // other; "Update the part" keeps it, as it keeps the rest. Before the first
 // call of a session the person says yes to the model and what it costs.
+//
+// Or their own AI agent does it, over the app's MCP server: they say yes each
+// time, ask the agent in its own client to take the job up, and see its steps
+// here as they see the model's. Stop takes the part back at any moment.
 
-import { num, usd } from '../format.js'
+import { num, timeText, usd } from '../format.js'
 import { t, tn } from '../i18n.js'
+import { inches, len, saySizes, tu } from '../lengths.js'
 import { ask, fail, notify } from '../ui.js'
 import { api } from './api.js'
 import { asked, emit, on, session, toolDef } from './session.js'
@@ -18,6 +23,8 @@ import { picked, setPicked } from './view.js'
 
 /** How often what the model does is asked for while it works, ms. */
 const LOOK_MS = 700
+/** The person's own agent without a call for this long: said, with the time it is left at. */
+const QUIET_MS = 60 * 1000
 
 /** The service's last word (GET studio/ask), or null: not asked yet. */
 let now = null
@@ -35,18 +42,34 @@ export function question(v) {
   return [t('Let {model} work on the part here?', { model: v.model }), cost, t('Each thing it does is a step you can edit or undo, and nothing is kept until you press Update the part. You are asked once each time a part is opened.')].join('\n\n')
 }
 
-/** How a request ended, in a sentence; '' while it runs. */
-export function ending(run) {
+/** What the person agrees to each time their own agent is lent the part: whose account it is on, what to ask it, how long it is waited for. */
+export function agentQuestion(v) {
+  return [
+    t('Let your own AI agent make this change?'),
+    t('It works in its own app, on your account there: this app counts no cost for it. It reads what it asks for of the part: sizes, reports, pictures of it and file names.'),
+    `${t('Then ask it, in Claude Code, Claude Desktop or another MCP client connected to Scan2CAD Local: “Take up the job waiting in Scan2CAD Local.” Settings › AI model in the main window says how to connect it.')} ${tn(v.agentWaits.come, 'It has {n} minute to take it up.', 'It has {n} minutes to take it up.')}`,
+    t('Each thing it does is a step you can edit or undo, your own changes wait while it works, and Stop takes the part back at any moment. Nothing is kept until you press Update the part.'),
+  ].join('\n\n')
+}
+
+/** How a request ended, in a sentence; '' while it runs. waits: the minutes the person's own agent is waited for (the view's agentWaits). */
+export function ending(run, waits = now?.agentWaits) {
   const kept = run.steps.length ? t('What it did up to then stays: undo it, or go on from it.') : t('It had changed nothing.')
   switch (run.status) {
     case 'running':
       return ''
     case 'done':
-      return run.said || t('Done.')
+      return saySizes(run.said) || t('Done.')
     case 'not_done':
-      return `${t('It could not make the change as asked.')} ${run.said}`.trim()
+      return `${t('It could not make the change as asked.')} ${saySizes(run.said)}`.trim()
     case 'stopped':
       return `${t('Stopped.')} ${kept}`
+    case 'never':
+      return tn(waits?.come ?? 0, 'Your agent did not take it up in {n} minute: the part is yours again, and nothing was changed.', 'Your agent did not take it up in {n} minutes: the part is yours again, and nothing was changed.')
+    case 'away':
+      return `${tn(waits?.away ?? 0, 'Your agent did nothing for {n} minute: it was left, and the part is yours again.', 'Your agent did nothing for {n} minutes: it was left, and the part is yours again.')} ${kept}`
+    case 'unwatched':
+      return `${t('Stopped: Studio’s window was away, and your agent works here only while you can watch.')} ${kept}`
     case 'spend':
       return `${t('Stopped at the spend limit of {limit} a change, set in Settings.', { limit: usd(run.limit) })} ${kept}`
     case 'tokens':
@@ -54,7 +77,7 @@ export function ending(run) {
     case 'turns':
       return `${t('It used the turns a change may take without finishing.')} ${kept}`
     default:
-      return `${t('It ended with an error: {why}', { why: run.error ?? '?' })} ${kept}`
+      return `${t('It ended with an error: {why}', { why: saySizes(run.error ?? '?') })} ${kept}`
   }
 }
 
@@ -72,12 +95,12 @@ export function about(p, features) {
   return named ?? ''
 }
 
-/** Why nothing can be asked, or null. */
+/** Why the app's model cannot be asked, or null; '' where Settings name the person's own agent, which can. */
 function whyNot(v) {
   if (!v) return t('Asking…')
   if (v.on) return v.refused
-  if (v.why === 'external') return t('The AI model is set to your own agent. To ask here, choose a model the app can call, in the main window under Settings › AI model.')
-  return v.problem ?? t('Asking for a change needs an AI model. Set one up in the main window, under Settings › AI model.')
+  if (v.why === 'external') return ''
+  return v.problem ?? t('For the app to ask an AI model, set one up in the main window, under Settings › AI model.')
 }
 
 // ---- the box
@@ -85,24 +108,35 @@ function whyNot(v) {
 const box = () => $('#st-ask-box')
 
 function stepRow(x) {
-  const fit = x.undone ? t('undone') : x.solid === false ? t('no solid body') : x.fit ? t('{n} % within ±{T} mm', { n: num(x.fit.withinT, 1), T: num(session.T) }) : ''
+  const fit = x.undone ? t('undone') : x.solid === false ? t('no solid body') : x.fit ? tu('{n} % within ±{T} mm', { n: num(x.fit.withinT, 1), T: len(session.T) }) : ''
   const there = x.features.find((id) => session.state?.features.some((f) => f.id === id))
-  const words = [make('span', { class: 'st-name', text: x.line }), make('span', { class: 'st-state', text: fit })]
+  const words = [make('span', { class: 'st-name', text: saySizes(x.line) }), make('span', { class: 'st-state', text: fit })]
   return make('li', {}, there === undefined ? make('span', { class: 'st-row' }, ...words) : make('button', { class: 'st-row', title: t('Show it in History and in the view'), click: () => setPicked({ type: session.state.features.find((f) => f.id === there).kind === 'sketch' ? 'sketch' : 'feature', id: there }) }, ...words))
 }
 
+const clock = (iso) => timeText(iso, { hour: '2-digit', minute: '2-digit' })
+/** What the person's own agent is at, or waited for; until when, once it has been quiet for a while. */
+function agentAt(run, a) {
+  if (!run.taken) return [t('Waiting for your agent. Ask it in its own app: “Take up the job waiting in Scan2CAD Local.”'), a?.until ? t('Not taken up by {time}, the part is yours again. Stop takes it back now.', { time: clock(a.until) }) : ''].filter(Boolean).join(' ')
+  if (run.doing) return toolDef(run.doing)?.title ?? run.doing
+  if (a?.lastCall && a.until && Date.now() - Date.parse(a.lastCall) > QUIET_MS) return t('Nothing from your agent since {time}. With nothing by {until} it is left, and the part is yours again. Stop takes it back now.', { time: clock(a.lastCall), until: clock(a.until) })
+  return t('Your agent is thinking…')
+}
+
 function runCard(run) {
-  const fits = run.status !== 'running' && run.steps.length && run.before && run.fit ? t('{before} % → {after} % within ±{T} mm', { before: num(run.before.withinT, 1), after: num(run.fit.withinT, 1), T: num(session.T) }) : ''
+  const fits = run.status !== 'running' && run.steps.length && run.before && run.fit ? tu('{before} % → {after} % within ±{T} mm', { before: num(run.before.withinT, 1), after: num(run.fit.withinT, 1), T: len(session.T) }) : ''
   const spent = [run.cost > 0 ? (run.costKnown ? usd(run.cost) : t('at least ${cost}', { cost: num(run.cost, 2) })) : '', run.turns ? tn(run.turns, '{n} model turn', '{n} model turns') : ''].filter(Boolean).join(' · ')
-  const doing = run.status !== 'running' ? null : make('p', { class: 'st-ask-doing small', role: 'status' }, make('span', { class: 'st-spin', 'aria-hidden': 'true' }), make('span', { text: run.doing ? (toolDef(run.doing)?.title ?? run.doing) : t('Thinking…') }))
+  const agents = run.by === 'agent'
+  const doing = run.status !== 'running' ? null : make('p', { class: 'st-ask-doing small', role: 'status' }, make('span', { class: 'st-spin', 'aria-hidden': 'true' }), make('span', { text: agents ? agentAt(run, now?.agent) : run.doing ? (toolDef(run.doing)?.title ?? run.doing) : t('Thinking…') }))
   return make(
     'article',
     { class: `st-ask-run ${run.status}` },
     make('p', { class: 'st-ask-said', text: `“${run.text}”` }),
+    agents ? make('p', { class: 'dim small', text: t('By your own AI agent') }) : null,
     run.steps.length ? make('ol', { class: 'st-list' }, ...run.steps.map(stepRow)) : null,
     doing,
     run.status === 'running' ? null : make('p', { class: ['done', 'stopped'].includes(run.status) ? 'small' : 'small st-ask-short', text: ending(run) }),
-    run.assumptions.length ? make('ul', { class: 'small' }, ...run.assumptions.map((x) => make('li', { text: t('Assumed: {what}', { what: x }) }))) : null,
+    run.assumptions.length ? make('ul', { class: 'small' }, ...run.assumptions.map((x) => make('li', { text: t('Assumed: {what}', { what: saySizes(x) }) }))) : null,
     fits || spent ? make('p', { class: 'dim small', text: [fits, spent].filter(Boolean).join(' · ') }) : null,
   )
 }
@@ -113,20 +147,32 @@ function draw() {
   $('#st-ask').disabled = !session.state || Boolean(session.ended)
   $('#st-ask').setAttribute('aria-expanded', String(!box().hidden))
   if (box().hidden) return
-  $('#st-ask-form').hidden = Boolean(why)
+  $('#st-ask-form').hidden = !now
   $('#st-ask-why').hidden = !why
   $('#st-ask-why').textContent = why ?? ''
   $('#st-ask-text').disabled = Boolean(now?.running)
   $('#st-ask-go').disabled = held || !$('#st-ask-text').value.trim()
+  // No model of the app's to ask: the person's own agent is the one there is.
+  $('#st-ask-go').hidden = why !== null
+  $('#st-ask-agent').disabled = $('#st-ask-go').disabled
+  $('#st-ask-agent').classList.toggle('primary', why !== null)
   $('#st-ask-model').textContent = !now?.on ? '' : [now.model, now.local ? t('on this computer') : now.cost !== 'none' && now.limit > 0 ? t('at most {limit} a change', { limit: usd(now.limit) }) : ''].filter(Boolean).join(' · ')
-  $('#st-ask-runs').replaceChildren(...[...(now?.runs ?? [])].reverse().map(runCard))
+  // Drawn again only where it says something else: the words to give the agent can be selected meanwhile.
+  const runs = make('div', {}, ...[...(now?.runs ?? [])].reverse().map(runCard))
+  if (runs.innerHTML !== $('#st-ask-runs').innerHTML) $('#st-ask-runs').replaceChildren(...runs.childNodes)
 }
 
 function take(v) {
   now = v
   const was = [...session.byAi].join()
-  session.byAi = new Set(v.runs.flatMap((r) => r.steps.flatMap((x) => (x.undone ? [] : x.features))))
+  session.byAi = new Map(v.runs.flatMap((r) => r.steps.flatMap((x) => (x.undone ? [] : x.features.map((id) => [id, r.by])))))
   if ([...session.byAi].join() !== was) emit('ai')
+  const last = v.runs.at(-1)
+  const asker = !v.running ? null : last.by !== 'agent' ? 'model' : last.taken ? 'agent' : 'waiting'
+  if (asker !== session.asker) {
+    session.asker = asker
+    emit('busy')
+  }
   draw()
 }
 
@@ -178,21 +224,21 @@ async function followed(begin) {
   }
 }
 
-async function go() {
+async function go(by = 'model') {
   const text = $('#st-ask-text').value.trim()
   if (!text || session.busy || session.ended) return
   if (sketching()) return notify(t('A sketch is open: press Done or Cancel there first.'))
   // Settings may have changed in the main window since.
-  if (!(await look().catch((err) => (err.code === 'ended' ? null : fail(err)))) || whyNot(now)) return
+  if (!(await look().catch((err) => (err.code === 'ended' ? null : fail(err)))) || (by === 'model' && whyNot(now) !== null)) return
   const tool = openNow()
   if (tool && !tool.done && !(await ask(t('“{name}” is still open. Ask without it?', { name: tool.title }), { ok: t('Ask without it') }))) return
-  const first = !now.agreed
-  if (first && !(await ask(question(now), { ok: t('Ask the model'), safe: true }))) return
+  const first = by === 'agent' || !now.agreed
+  if (first && !(await ask(by === 'agent' ? agentQuestion(now) : question(now), { ok: by === 'agent' ? t('Let it') : t('Ask the model'), safe: true }))) return
   const what = about(picked(), session.state?.features ?? [])
   await closeTool()
   if (session.busy || session.ended) return
   await followed(async () => {
-    const v = await api('studio/ask', { body: { text, about: what, ...(first ? { agreed: true } : {}) } })
+    const v = await api('studio/ask', { body: { text, about: what, by, ...(first ? { agreed: true } : {}) } })
     $('#st-ask-text').value = ''
     return v
   })
@@ -201,7 +247,7 @@ async function go() {
 /** The session open: what was asked in it before, and a request still under way followed again (the window was loaded anew). */
 export async function askOpened() {
   now = null
-  session.byAi = new Set()
+  session.byAi = new Map()
   const v = await look().catch(() => null)
   if (v?.running && !session.busy) await followed(async () => v)
 }
@@ -210,10 +256,12 @@ export function initAsk() {
   $('#st-ask').onclick = () => show(box().hidden)
   $('#st-ask-close').onclick = () => show(false)
   $('#st-ask-text').addEventListener('input', draw)
-  $('#st-ask-go').onclick = go
+  $('#st-ask-go').onclick = () => go()
+  $('#st-ask-agent').onclick = () => go('agent')
+  if (inches()) $('#st-ask-text').placeholder = t('Make the two mounting holes Ø1/4 in, through. Add a 1/16 in fillet on the top edges.')
   box().addEventListener('keydown', (e) => {
     if (e.key === 'Escape') show(false)
-    else if (e.key === 'Enter' && e.target === $('#st-ask-text') && (e.ctrlKey || e.metaKey)) go()
+    else if (e.key === 'Enter' && e.target === $('#st-ask-text') && (e.ctrlKey || e.metaKey)) go($('#st-ask-go').hidden ? 'agent' : 'model')
     else return
     e.preventDefault()
   })

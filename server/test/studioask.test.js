@@ -4,13 +4,15 @@
 // engine. Each change it makes is a step of the session's history with the
 // fit after it; the question comes before the first call of a session; the
 // spend limit and Stop end it with what was done kept; nothing reaches the
-// part before "Update the part"; and no model set up, none asked.
+// part before "Update the part"; and no model set up, none asked. And the same
+// session lent to the person's own AI agent (external.js) for one change.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { AUTOSAVE_FILE, Studio } from '../src/studio.js'
+import { agentFarewell, agentSession, agentSessions, runExternalAgent } from '../src/external.js'
 import { StudioAsk, sessionEngine, touched } from '../src/studioask.js'
 import { banana, call, madeUpModel } from './madeupmodel.js'
 
@@ -33,7 +35,7 @@ const round = (name) => banana('reverse_feature_add', { feature: { kind: 'fillet
 const done = (more = {}) => ({ calls: [call('finish', { status: 'met', summary: 'The round is on.', ...more })] })
 
 /** A finished part open in Studio, its engine a stand-in whose fit goes up a point a step, and the model the script of turns. */
-async function rig(t, turns, { llm = {}, price = { input: 100, output: 0 }, room = null, useLlm = true } = {}) {
+async function rig(t, turns, { llm = {}, price = { input: 100, output: 0 }, room = null, useLlm = true, times = {}, hold = null } = {}) {
   const model = await madeUpModel(turns)
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-ask-'))
   fs.mkdirSync(path.join(dir, 'out'), { recursive: true })
@@ -46,6 +48,7 @@ async function rig(t, turns, { llm = {}, price = { input: 100, output: 0 }, room
     ensurePage: async () => {},
     call: async (name, args, { signal } = {}) => {
       if (signal?.aborted) throw refusal('cancelled', 'Cancelled')
+      if (hold?.tool === name) await Promise.race([hold.until, new Promise((_, no) => signal?.addEventListener('abort', () => no(refusal('cancelled', 'Cancelled'))))])
       const step = (what) => Object.assign(e, { past: [...e.past, what], future: [] })
       if (name === 'project_load') Object.assign(e, { past: [], future: [] })
       if (name === 'history_checkpoint') return { json: { checkpoint: `cp${e.past.length}`, steps: e.past.length } }
@@ -84,7 +87,7 @@ async function rig(t, turns, { llm = {}, price = { input: 100, output: 0 }, room
   const data = { llm: { provider: 'custom', model: 'made-up', vision: true, maxSteps: 70, ...llm }, pipeline: { useLlm }, ui: { language: 'en' } }
   const settings = { get: () => data, keyFor: () => '', baseUrlFor: () => model.url, priceFor: () => price }
   const studio = new Studio({ engine, jobs, steps: { waitForBodies: async () => ({ bodies: [{ closed: true, solids: 1 }] }), measure: async () => ({ measured: 1 }), readFaces: async () => ({ faces: 1 }) } })
-  const ask = new StudioAsk({ studio, jobs, settings })
+  const ask = new StudioAsk({ studio, jobs, settings, ...times })
   t.after(async () => {
     await studio.close()
     await model.close()
@@ -246,4 +249,157 @@ test('the features a step made, or changed', () => {
   assert.deepEqual(touched({ features: [f(1), f(2)] }, { features: [f(1)] }), [])
   // A parameter's: the list says nothing of it, the engine names them.
   assert.deepEqual(touched({ features: [f(1), f(2)] }, { features: [f(1), f(2)] }, ['F2']), [2])
+})
+
+// ---- lent to the person's own agent
+
+const mine = { feature: { kind: 'fillet', name: 'Mine' } }
+const add = (name) => ({ tool: 'reverse_feature_add', arguments: { feature: { kind: 'fillet', name } } })
+const lend = (r, more = {}) => r.ask.start('j1', { text: 'Round the edge', by: 'agent', agreed: true, ...more })
+/** The agent's side: its session as the service finds it, the brief taken. */
+const join = () => {
+  const s = agentSession('j1')
+  s.take()
+  return s
+}
+
+test('lent to the person’s own agent: listed as a change in Studio, each step seen with its fit, finish keeping nothing; no model called or paid', async (t) => {
+  const r = await rig(t, [done()], { useLlm: false })
+  const { ask, studio, model, over, did, spent, edits, part, logged } = r
+  await studio.call('j1', 'reverse_feature_add', mine)
+  const begun = lend(r, { about: 'feature 1 "Plate"' })
+  assert.deepEqual([begun.on, begun.running, begun.runs[0].by, begun.runs[0].model, begun.agent.taken, begun.agentWaits], [false, true, 'agent', null, false, { come: 10, away: 10 }])
+  assert.ok(Date.parse(begun.agent.until) > Date.now() + 9 * 60000)
+  const listed = agentSessions().find((x) => x.job === 'j1')
+  assert.deepEqual([listed.studio, listed.change, listed.name, listed.calls], [true, 'Round the edge', 'Part', 0])
+  // The person's own changes wait from the first, and are told for what.
+  assert.throws(() => ask.hold('j1'), (e) => code('asking')(e) && /waiting for your AI agent/.test(e.message))
+  const s = join()
+  assert.equal(ask.view('j1').agent.taken, true)
+  assert.throws(() => ask.hold('j1'), (e) => code('asking')(e) && /Your AI agent is working/.test(e.message))
+  // Told what the app's model is told: the words, the unsaved step, what is picked.
+  for (const words of [/The person asks: "Round the edge"/, /Add a feature: Mine/, /feature 1 "Plate"/, /lent the part for this one change/]) assert.match(s.brief, words)
+  // Not past the person's own step.
+  const no = await s.call('banana', { tool: 'history_undo', arguments: {} })
+  assert.deepEqual([no.isError, /person’s own/.test(no.content), did().length], [true, true, 1])
+  assert.equal((await s.call('banana', add('Round 1'))).isError, undefined)
+  // Two calls at once are taken in turn, each its own step.
+  await Promise.all([s.call('banana', add('Round 2')), s.call('banana', { tool: 'reverse_parameter_set', arguments: { parameter: 'width', expression: '12' } })])
+  await s.call('banana_batch', { calls: [add('Round 3'), add('Bad')] })
+  // A step it took back and made again is there again; one it took back is not.
+  await s.call('banana', { tool: 'history_undo', arguments: {} })
+  assert.equal(ask.view('j1').runs[0].steps.length, 2)
+  await s.call('banana', { tool: 'history_redo', arguments: {} })
+  assert.equal(ask.view('j1').runs[0].steps.length, 3)
+  assert.equal(ask.view('j1').agent.calls, 7)
+  assert.equal((await s.call('finish', { status: 'met' })).isError, true, 'finish wants its summary')
+  const fin = await s.call('finish', { status: 'met', summary: 'The edge is round.', assumptions: ['The top one.'] })
+  assert.deepEqual([fin.finished, fin.studio], [true, true])
+  assert.match(fin.content, /does not check, export or keep/)
+  const run = await over()
+  assert.deepEqual([run.status, run.said, run.assumptions, run.turns, run.cost], ['done', 'The edge is round.', ['The top one.'], 0, 0])
+  assert.deepEqual(run.steps.map((x) => x.line), ['Add a feature: Round 1', 'Add a feature: Round 2', 'Set a parameter: width = 12'])
+  assert.deepEqual(run.steps.map((x) => x.undone), [false, false, false])
+  assert.deepEqual([run.steps[0].fit.withinT, run.fit.withinT], [92, 94])
+  assert.equal(did()[1], 'Your AI agent: Add a feature: Round 1')
+  assert.ok(logged.includes('→ reverse_feature_add'))
+  // Nothing asked of a model, paid or kept; a call after it is told so.
+  assert.deepEqual([model.seen.length, spent.length, edits.length, part()], [0, 0, 0, 'as made'])
+  assert.equal(agentSession('j1'), null)
+  assert.match(agentFarewell('j1'), /over: you finished it/)
+  assert.match((await s.call('banana', add('Late'))).content, /over: you finished it/)
+  ask.hold('j1')
+  await studio.keep('j1')
+  assert.deepEqual(edits[0].studio.length, 4)
+})
+
+test('the person’s yes is asked for each time; what was agreed for the model does not stand for the agent', async (t) => {
+  const r = await rig(t, [done()])
+  r.ask.start('j1', { text: 'Round it', agreed: true })
+  await r.over()
+  assert.throws(() => lend(r, { agreed: false }), code('agree'))
+  assert.throws(() => lend(r, { agreed: 'yes' }), code('agree'))
+  assert.throws(() => lend(r, { by: 'toString' }), (e) => e.code === 'bad')
+  assert.equal(agentSession('j1'), null)
+  lend(r)
+  await join().call('finish', { status: 'not_done', summary: 'No such edge.' })
+  assert.equal((await r.over()).status, 'not_done')
+  assert.throws(() => lend(r, { agreed: undefined }), code('agree'))
+})
+
+test('Stop while the agent is at a step, and before it came: what was done stays, and its next call is refused in words', async (t) => {
+  const hold = { tool: 'reverse_parameter_set', until: new Promise(() => {}) }
+  const r = await rig(t, [done()], { hold })
+  lend(r)
+  const s = join()
+  await s.call('banana', add('Round 1'))
+  const cut = s.call('banana', { tool: 'reverse_parameter_set', arguments: { parameter: 'width', expression: '12' } })
+  const ended = assert.rejects(cut, (e) => e.code === 'cancelled')
+  while (r.ask.view('j1').runs[0].doing !== 'reverse_parameter_set') await new Promise((go) => setTimeout(go, 5))
+  // finish beside a call still running would leave a step behind it.
+  assert.match((await s.call('finish', { status: 'met', summary: 'x' })).content, /still running/)
+  // As the service does it: the agent told first, then the engine's step stopped.
+  assert.equal(r.ask.stop('j1'), true)
+  r.studio.stop('j1')
+  await ended
+  assert.match(agentFarewell('j1'), /pressed Stop/)
+  assert.match((await s.call('banana', add('Round 2'))).content, /pressed Stop.*Make no more calls/)
+  const run = await r.over()
+  assert.deepEqual([run.status, run.steps.length, r.did()[0]], ['stopped', 1, 'Your AI agent: Add a feature: Round 1'])
+  r.ask.hold('j1')
+  // Taken back before the agent came.
+  lend(r)
+  assert.equal(agentFarewell('j1'), null)
+  r.ask.stop('j1')
+  assert.deepEqual([(await r.over()).status, agentSession('j1')], ['stopped', null])
+})
+
+test('an agent that never comes, goes away, or works with nobody watching does not hold the part; Discard ends it', async (t) => {
+  const never = await rig(t, [done()], { times: { comeMs: 30 } })
+  lend(never)
+  assert.deepEqual([(await never.over()).status, /given up/.test(agentFarewell('j1'))], ['never', true])
+  never.ask.hold('j1')
+  const away = await rig(t, [done()], { times: { comeMs: 5000, awayMs: 40 } })
+  lend(away)
+  await join().call('banana', add('Round 1'))
+  const left = await away.over()
+  assert.deepEqual([left.status, left.steps.length, away.did().length], ['away', 1, 1])
+  // The window asks no more, though the agent goes on calling.
+  const gone = await rig(t, [done()], { times: { unwatchedMs: 60 } })
+  lend(gone)
+  const { now } = gone.ask.sessions.get(gone.studio.session)
+  const s = join()
+  while (!agentFarewell('j1')) {
+    await s.call('banana', { tool: 'reverse_feature_list', arguments: {} }).catch(() => {})
+    await new Promise((go) => setTimeout(go, 5))
+  }
+  await now.done
+  assert.equal(now.run.status, 'unwatched')
+  assert.match(agentFarewell('j1'), /window was closed/)
+  const shut = await rig(t, [done()])
+  lend(shut)
+  const at = shut.ask.sessions.get(shut.studio.session).now
+  const open = join()
+  await open.call('banana', add('Round 1'))
+  await shut.studio.discard('j1')
+  await at.done
+  assert.match((await open.call('banana', add('Round 2'))).content, /not open in Studio any more/)
+  assert.deepEqual([shut.part(), shut.edits.length, agentSession('j1')], ['as made', 0, null])
+})
+
+test('one agent job at a time: refused while another waits for the agent; names hidden from it where Settings say so', async (t) => {
+  const r = await rig(t, [done()])
+  const stop = new AbortController()
+  const other = runExternalAgent({ engine: { tools: new Map() }, job: { id: 'j2', name: 'Other', dir: r.dir }, brief: 'b', signal: stop.signal }).catch(() => {})
+  assert.throws(() => lend(r), (e) => code('agent')(e) && /Other/.test(e.message))
+  stop.abort()
+  await other
+  assert.equal(agentFarewell('j2'), null, 'only a change in Studio leaves words behind')
+  r.data.privacy = { hideNames: true }
+  r.studio.jobs.get('j1').name = 'Secret bracket'
+  lend(r, { text: 'Round the Secret bracket' })
+  assert.doesNotMatch(agentSession('j1').brief, /Secret bracket/)
+  assert.doesNotMatch(agentSessions()[0].change, /Secret bracket/)
+  r.ask.stop('j1')
+  await r.over()
 })

@@ -32,6 +32,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   points there, each scan in its colour and the mesh as a line, in a small box
   beside the view. Doubled layers, the gap between two scans and a wall's
   thickness are seen at once, and measured with a click.
+- **Select what is alike (Engineer):** click a place, and the points of like
+  colour or intensity, as rough, or facing the same way are selected, joined to
+  it or wherever they are, with a slider for how alike. And "Select within … mm
+  of it" in the cutting plane's box, for what is left of a table or for one
+  face.
 - **After the points change, the cleanup page shows the points,** not the mesh
   made before the change.
 - **One press from a raw capture to its STEP.** With "Clean the scan before

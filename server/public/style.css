@@ -1423,6 +1423,11 @@ body:not(.bench) .vpanel { padding-right: 44px; }
 .clean-measure .row { margin: 0; align-items: center; flex-wrap: nowrap; }
 .clean-measure select { flex: none; width: auto; padding-block: 4px; }
 .clean-measure .link { flex: none; }
+.clean-measure input[type="range"] { flex: 1 1 90px; min-width: 60px; }
+.clean-measure output { flex: 0 0 9.5em; }
+.clean-measure label.check { display: flex; gap: 6px; margin: 0; }
+.clean-measure input[type="checkbox"], .clean-plane-set input[type="number"] { width: auto; }
+.clean-plane-set input[type="number"] { width: 4.6em; padding: 2px 4px; }
 .clean-measure ul { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; max-height: 60px; overflow-y: auto; }
 .clean-measure ul[hidden] { display: none; }
 .clean-measure li { display: flex; align-items: center; gap: 2px; padding-left: 8px; border: 1px solid var(--line); border-radius: var(--radius); }

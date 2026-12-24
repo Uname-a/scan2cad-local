@@ -25,6 +25,8 @@
 //   left out (item.js, CLEANUP.md K64)
 // - { kind: 'connected', point: [x, y, z], gap? } — the piece the point nearest it is in (its points within gap of
 //   each other, mm; four times the spacing by default)
+// - { kind: 'alike', point: [x, y, z], by: 'colour' | 'intensity' | 'rough' | 'facing', within?, joined? } — what is
+//   like the point by that, within so much of it (alike.js, CLEANUP.md K86); joined: false, wherever it is
 // - { kind: 'grow', of: selection, by } and { kind: 'shrink', of: selection, by } — a selection with every point
 //   within by (mm) of it added, or with every point within by of what it leaves out taken off; with times, that many
 //   times over: a row of Grows is one selection, not each round the one before (public/clean/resized.js)
@@ -39,6 +41,7 @@
 import { spacingOf } from './grid.js'
 import { baseMask, components, pieceAt, scorePieces } from './clusters.js'
 import { itemMask } from './item.js'
+import { ALIKE, alikeMask, checkAlike } from './alike.js'
 import { Reach } from './growmask.js'
 import { planeThrough, planeWhy } from '../../public/clean/plane3.js'
 import { MOST_TIMES } from '../../public/clean/resized.js'
@@ -80,7 +83,7 @@ function checkShown(shown) {
  */
 export function checkSelection(sel, depth = 0, of = 'points') {
   if (!sel || typeof sel !== 'object') throw new Error('A selection is needed.')
-  if (of === 'triangles' && ['scan', 'item', 'connected'].includes(sel.kind)) throw new Error(`Not a selection of a mesh’s triangles: ${sel.kind}`)
+  if (of === 'triangles' && ['scan', 'item', 'connected', 'alike'].includes(sel.kind)) throw new Error(`Not a selection of a mesh’s triangles: ${sel.kind}`)
   const out = checkKind(sel, depth, of)
   const shown = checkShown(of === 'triangles' && sel.shown ? { plane: sel.shown.plane } : sel.shown)
   return shown ? { ...out, shown } : out
@@ -129,6 +132,8 @@ function checkKind(sel, depth, what) {
     case 'item':
       if (!finite(sel.point, 3)) throw new Error('An item is chosen by a point on it.')
       return { kind: 'item', point: sel.point.map(Number), invert }
+    case 'alike':
+      return { kind: 'alike', ...checkAlike(sel), invert }
     case 'connected':
       if (!finite(sel.point, 3)) throw new Error('A piece is chosen by a point on it.')
       if (sel.gap !== undefined && sel.gap !== null && !(Number(sel.gap) > 0 && Number(sel.gap) <= 50)) throw new Error('A piece’s gap: over 0, at most 50 mm.')
@@ -261,7 +266,7 @@ function take(sel, cloud, mask, last, kept) {
 }
 
 /** The kinds worth keeping: the shapes are worked out again in a moment. */
-const SLOW = new Set(['piece', 'item', 'connected', 'grow', 'shrink'])
+const SLOW = new Set(['piece', 'item', 'connected', 'alike', 'grow', 'shrink'])
 
 function fill(sel, cloud, mask, allow, last, kept) {
   const P = cloud.positions
@@ -323,6 +328,9 @@ function fill(sel, cloud, mask, allow, last, kept) {
     case 'item':
       mask.set(itemMask(cloud, sel.point, kept ? { pieces: kept.pieces(), usual: (r) => kept.usual(r), cellsAs: (k, make) => kept.cells(k, make) } : {}).mask)
       break
+    case 'alike':
+      mask.set(alikeMask(cloud, sel, kept ? { cellsAs: (by, make) => kept.made(`alike ${by}`, make) } : {}))
+      break
     case 'grow':
     case 'shrink': {
       // In the one mask all the way down: many made one on another take no more memory than one. What it was made from,
@@ -369,17 +377,36 @@ export function selectionMask(selection, cloud, kept = null) {
   return mask
 }
 
-/** Whether a selection, or one it is made from, is of one of these kinds. */
-export function madeOf(sel, kinds) {
+/** A selection and those it is made from, each once. */
+function* allOf(sel) {
   const left = [sel]
   while (left.length) {
     const s = left.pop()
     if (!s || typeof s !== 'object') continue
-    if (kinds.includes(s.kind)) return true
+    yield s
     if (s.of) left.push(s.of)
     if (Array.isArray(s.parts)) left.push(...s.parts)
   }
+}
+
+/** Whether a selection, or one it is made from, is of one of these kinds. */
+export function madeOf(sel, kinds) {
+  for (const s of allOf(sel)) if (kinds.includes(s.kind)) return true
   return false
+}
+
+/**
+ * What a selection goes by beside the points' places and scans: the cloud's arrays by name. An item is cut where its
+ * surface folds, by the points' normals (item.js); read without them it takes other points than the step, which has
+ * the whole cloud, takes.
+ */
+export function goesBy(sel) {
+  const names = new Set()
+  for (const s of allOf(sel)) {
+    if (s.kind === 'item') names.add('normals')
+    if (s.kind === 'alike' && ALIKE[s.by]?.reads) names.add(ALIKE[s.by].reads)
+  }
+  return [...names]
 }
 
 /** How many bytes of a mask are set. */

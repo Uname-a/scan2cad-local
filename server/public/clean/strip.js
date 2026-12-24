@@ -8,13 +8,13 @@ import { smoothKeys } from './stroke.js'
 import { howOf } from './viewmouse.js'
 
 /** The tools that select: points, or with the strip turned to the mesh its triangles (STUDIO.md W11). */
-export const SELECTS = ['rect', 'polygon', 'lasso', 'piece', 'line', 'brush', 'item']
+export const SELECTS = ['rect', 'polygon', 'lasso', 'piece', 'line', 'brush', 'item', 'alike']
 /** Of those, the ones for points alone. */
-export const ON_POINTS = ['item']
+export const ON_POINTS = ['item', 'alike']
 /** The tools that act on the mesh. */
 export const ON_MESH = ['msmooth', 'bridge']
 /** Those that take a click, not a drag: the left button held and moved turns the view under them. */
-export const CLICKS = new Set(['piece', 'item', 'dot', 'base3', 'bridge', 'axes', 'mark3', 'plane3', 'measure'])
+export const CLICKS = new Set(['piece', 'item', 'alike', 'dot', 'base3', 'bridge', 'axes', 'mark3', 'plane3', 'measure'])
 /** Those painted with, with a size. */
 export const BRUSHES = new Set(['brush', 'msmooth'])
 
@@ -31,7 +31,7 @@ export function keysOf(tool, split = false, took = 0) {
   if (tool === 'line') return t('Drag a line: the side its arrow points to is selected · Ctrl + drag turns · Shift + drag moves · Del deletes · Esc lets go')
   if (tool === 'brush') return t('Drag paints · [ and ] change the size · Ctrl + drag turns · Shift + drag moves · Ctrl + Shift takes away · Del deletes · Esc lets go')
   if (tool === 'msmooth') return smoothKeys(took)
-  if (tool === 'piece' || tool === 'item') return t('Click selects · Drag turns · Shift + drag moves · Ctrl + Shift takes away · Del deletes · Esc lets go')
+  if (tool === 'piece' || tool === 'item' || tool === 'alike') return t('Click selects · Drag turns · Shift + drag moves · Ctrl + Shift takes away · Del deletes · Esc lets go')
   if (tool === 'measure') return t('Click to measure · Drag turns · Shift + drag moves · Esc takes back the last place')
   if (CLICKS.has(tool)) return t('Click to pick · Drag turns · Shift + drag moves · Esc starts again')
   return t('Drag selects · Ctrl + drag turns · Shift + drag moves · Ctrl + Shift takes away · Del deletes · Esc lets go')

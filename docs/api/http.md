@@ -950,7 +950,11 @@ in base64. Past 150,000 points they are an even sample of the `count`.
 How much a selection takes of every point: `{ selection, first, box? }`.
 Answer: `{ count, total, size, first }`, `first` a byte for each of the first
 `first` points (those inside `box`, with one), 1 where selected, in base64:
-the points `…/clean/points` gave, marked. `size`: the box of every point
+the points `…/clean/points` gave, marked. A selection is a shape or what a
+place is on, listed at the top of `server/src/cloud/select.js`; one of them is
+`{ kind: "alike", point, by, within, joined }`, what is like the point by its
+`colour` (within ΔE), `intensity` (% of the scan's range), `rough` (% more or
+less scatter) or `facing` (degrees). `size`: the box of every point
 selected, `{ min, max, size }` in mm, `null` when none is. The points of the
 cleanup last asked about, and what its last selections came to, are kept in
 memory for three minutes, so a selection that holds the one before (grown,

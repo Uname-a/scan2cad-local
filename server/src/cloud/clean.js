@@ -22,7 +22,7 @@ import { MM_PER, chooseUnits } from '../units.js'
 import { ARRAYS, concat, interleaved, readCloud, readHeader, shuffled, pick, writeCloud, boundsOf } from './store.js'
 import { OPS, checkStep } from './ops.js'
 import { MESH_OPS, checkMeshStep } from './meshops.js'
-import { checkSelection, selectionMask, countSet, madeOf } from './select.js'
+import { checkSelection, selectionMask, countSet, goesBy } from './select.js'
 import { tooLarge } from './selectkept.js'
 import { packState, unpackState } from './cleanfile.js'
 import { CLOUD_FORMATS, MARKER_FORMATS, MESH_FORMATS } from './files.js'
@@ -512,14 +512,8 @@ export function pointsInBox(jobDir, box, max) {
  * `first` runs over the points inside it, as pointsInBox gave them to the view.
  */
 export function previewSelection(jobDir, selection, first, box = null) {
-  return previewOn(readCloud(resultFile(jobDir), { only: ['positions', 'scan', ...(needsNormals(selection) ? ['normals'] : [])] }), selection, first, box)
+  return previewOn(readCloud(resultFile(jobDir), { only: ['positions', 'scan', ...goesBy(selection)] }), selection, first, box)
 }
-
-/**
- * Whether a selection is found by the points' normals too, where they have them: an item is cut where its surface folds
- * (item.js). Read without them it takes other points than the step, which has the whole cloud, takes.
- */
-export const needsNormals = (selection) => madeOf(selection, ['item'])
 
 /** previewSelection on a cloud read already; kept: what the selections before it on this cloud left (selectkept.js). */
 export function previewOn(c, selection, first, box = null, kept = null) {

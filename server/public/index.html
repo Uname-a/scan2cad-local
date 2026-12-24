@@ -395,6 +395,10 @@
                         <button type="button" id="cl-plane-select" title="Select everything behind the plane, to look at before you delete it">Select what it hides</button>
                         <button type="button" id="cl-plane-del">Delete what it hides</button>
                       </div>
+                      <div class="clean-plane-set eng">
+                        <button type="button" id="cl-plane-near" title="Select what lies this near the plane, on both its sides: what is left of a table, or one face">Select within</button>
+                        <label><input type="number" id="cl-plane-near-mm" data-mm min="0.01" max="100" step="0.1" value="0.5" aria-label="How near the plane, mm"> mm of it</label>
+                      </div>
                       <div id="cl-plane-mesh" class="clean-plane-set" hidden>
                         <button type="button" id="cl-plane-cut" title="Cut the mesh along the plane: the side its arrow points to stays">Cut the mesh here</button>
                         <label class="check" title="Close the cut with a flat face, where the plane goes all the way round the mesh"><input type="checkbox" id="cl-plane-cap" checked> <span>Close the cut</span></label>
@@ -418,6 +422,10 @@
                 <!-- At its foot (W7, W8): how much is selected, then the tools, in Revo Scan's order. -->
                 <div class="clean-foot">
                   <p id="cl-picked" class="clean-picked" hidden><span id="cl-picked-n" role="status"></span> <span id="cl-picked-w" class="dim" role="status"></span> <button type="button" id="cl-clear" class="link" title="Let the selection go (Esc)">Clear</button> <label id="cl-fill-row" class="check" hidden title="After Delete, the hole it leaves is closed. An opening the mesh had already, made larger by it, stays open."><input type="checkbox" id="cl-fill"> <span>Fill the hole it leaves</span></label></p>
+                  <div id="cl-alike" class="clean-measure" role="group" aria-label="Select what is alike" hidden>
+                    <div class="row"><select id="cl-alike-by" aria-label="Alike by"></select> <input type="range" id="cl-alike-within" step="1" aria-label="How alike"> <output id="cl-alike-says" class="dim small"></output></div>
+                    <label class="check small" title="Only what hangs together with the place clicked, not the like of it elsewhere"><input type="checkbox" id="cl-alike-joined" checked> <span>Joined to the place clicked</span></label>
+                  </div>
                   <div id="cl-measure" class="clean-measure" role="group" aria-label="Measure" hidden>
                     <ul id="cl-m-list" aria-label="Measurements" hidden></ul>
                     <div class="row"><select id="cl-m-kind" aria-label="What to measure"><option value="distance">a distance</option><option value="angle">an angle</option><option value="circle">a circle</option></select> <span id="cl-m-note" class="dim small" role="status"></span> <button type="button" id="cl-m-clear" class="link" hidden>Clear</button></div>
@@ -439,6 +447,7 @@
                       <button type="button" id="cl-plane" data-icon="plane" aria-pressed="false" title="A cutting plane that stands on the scan, to see inside and to cut along (K)"><span>Plane</span></button>
                       <button type="button" data-cl-tool="brush" data-icon="brush" aria-pressed="false" class="eng" title="Paint a selection on the surface (N); [ and ] change its size. Ctrl + Shift or Alt takes away."><span>Brush</span></button>
                       <button type="button" data-cl-tool="item" data-icon="item" aria-pressed="false" class="eng" title="Click an item to select all of it, without the table or noise joined to it (I)"><span>Item</span></button>
+                      <button type="button" data-cl-tool="alike" data-icon="alike" aria-pressed="false" class="eng" title="Click a place to select what is like it: its colour, its intensity, how rough it is, or the way it faces (A)"><span>Alike</span></button>
                     </div>
                     <div class="clean-group" role="group" aria-label="The selection">
                       <button type="button" id="cl-away" data-icon="minus" aria-pressed="false" title="What you select next is taken away from the selection, as with Ctrl + Shift or Alt held"><span>Take away</span></button>

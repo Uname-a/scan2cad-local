@@ -39,6 +39,7 @@ import { dropMeasures, initMeasure, measureAt, measured, measuresFit, measuring,
 import { initSlice, redrawSlice, sliceChanged } from './slicebox.js'
 import { goToHole, holeRingsShown, initHoles, showHoles, showRings } from './holeslist.js'
 import { initScansList, scanFiles, scanRows } from './scanslist.js'
+import { alikeAt, alikeHeld, initAlike } from './alikebox.js'
 import { initFold, makeRoom, unfold } from './planebox.js'
 import { BRUSHES, CLICKS, SELECTS, ON_MESH, ON_POINTS, brushSize, initTakeAway, offered, setBrushSize, showStrip, stepBrush, takesAway, toolButton } from './strip.js'
 import { followWork, initStages, newWork, showStage, stageNow } from './stages.js'
@@ -902,6 +903,7 @@ function placeClick(e) {
   if (tool === 'measure') return measureAt(at)
   if (tool === 'piece') return choose({ kind: 'piece', point: at }, howOf(e, takesAway()))
   if (tool === 'item') return choose({ kind: 'item', point: at }, howOf(e, takesAway()))
+  if (tool === 'alike') return alikeAt(at, howOf(e, takesAway()))
   if (tool === 'bridge') {
     bridgePicks.push(at)
     marker(at, spacingNow() * 4, 0x2f81f7, 'bridge')
@@ -1104,6 +1106,7 @@ function setTool(name) {
   drawing.start = null
   drawing.corners = []
   measuring(name === 'measure')
+  alikeHeld(name === 'alike', view?.current)
   if (name !== 'plane3') {
     planePicks = []
     clearMarkers('planepick')
@@ -3185,6 +3188,14 @@ function initMesh() {
   }
   $('#cl-mesh-look').onchange = lookMesh
   $('#cl-compare').onchange = compare
+  initAlike({
+    selected: () => sel,
+    choose: (next, how) => {
+      choose(next, how).catch(fail)
+      return sel
+    },
+    back: (was) => (sel = was),
+  })
   initMeasure({ scene: () => main.scene, drawn: redrawSlice })
   initSlice({
     plane: () => plane && planeNow(),
@@ -3380,6 +3391,17 @@ function init() {
   $('#cl-plane-select').onclick = () => {
     if (!plane) return
     const next = behindPlane()
+    $('#cl-cut').checked = false
+    clip()
+    choose(next, 'add', next.shown ?? null)
+  }
+  $('#cl-plane-near').onclick = () => {
+    const w = Number($('#cl-plane-near-mm').value)
+    if (!plane || !(w > 0)) return
+    // Between two planes, one on each side of it: a selection of the points and of the mesh alike.
+    const { point, normal } = planeNow()
+    const side = (s) => ({ kind: 'plane', point: point.map((v, a) => v - s * w * normal[a]), normal: normal.map((v) => s * v) })
+    const next = within({ kind: 'many', op: 'and', parts: [side(1), side(-1)] }, shownNow({ behindPlane: true }))
     $('#cl-cut').checked = false
     clip()
     choose(next, 'add', next.shown ?? null)
@@ -3662,8 +3684,8 @@ function init() {
   })
 }
 
-/** Revo Scan's keys for its tools, and this app's own N, I and D. */
-const TOOL_KEYS = { v: 'orbit', m: 'rect', l: 'polygon', u: 'lasso', b: 'piece', c: 'line', s: 'msmooth', n: 'brush', i: 'item', d: 'measure' }
+/** Revo Scan's keys for its tools, and this app's own N, I, D and A. */
+const TOOL_KEYS = { v: 'orbit', m: 'rect', l: 'polygon', u: 'lasso', b: 'piece', c: 'line', s: 'msmooth', n: 'brush', i: 'item', d: 'measure', a: 'alike' }
 
 /** A tool taken up by its button: pressed again, one that picks places starts again; a plane is there to set by three clicks. */
 function takeUp(name) {

@@ -110,6 +110,14 @@ export class Kept {
     return this.#get(`usual ${r}`) ?? this.#put(`usual ${r}`, usualCount(this.#cloud, r), 0)
   }
 
+  /** What make() makes ({ bytes }), kept by a name of its own (alike.js). */
+  made(name, make) {
+    const had = this.#get(name)
+    if (had) return had
+    const value = make()
+    return this.#put(name, value, value.bytes)
+  }
+
   /** The cells of piece k (item.js), as make() makes them: of the piece clicked last. */
   cells(k, make) {
     const had = this.#get('cells')

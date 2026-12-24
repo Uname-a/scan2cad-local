@@ -1693,6 +1693,17 @@ on the strip or in the stage it belongs to.
   Beside the plane's "Select what it hides": "Select what lies within … mm
   of it", for what is left of a table or for one face. K75 already tells a
   clamp apart by colour, scatter and spacing: the same measures, by hand.
+  **Built (24 December).** Alike on the strip, A (`cloud/alike.js`,
+  `clean/alikebox.js`): told on cells a few points wide, each against the
+  place clicked and not its neighbour, the border point by point. The slider
+  works on the last click. "Joined to the place clicked" off takes the like of
+  it everywhere. A scan with no colour or no intensity is not offered it; one
+  with no normals is told by the points' own planes, and an edge may then be
+  met a few points late. On the points alone; "Select within … mm of it", in
+  the plane's box, is on the mesh too. Measured on a Revo fusion of 2.5 M
+  points: the first click 2.1 s (roughness 3.6 s), the slider 15 ms, the
+  service's thread held 14 ms at most. Tried on a made-up painted part; not
+  on a real clamp or a hand.
 - **K89 · Each finding with its step · Engineer · S · P2.** "Check the
   scan" prints what it found as words ("12 % of it seen twice, a little
   apart"). Each finding gets the step that mends it as a button, its

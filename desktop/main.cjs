@@ -63,7 +63,7 @@ process.env.SCANLOCAL_JOBS_DIR = process.env.SCANLOCAL_JOBS_DIR || path.join(doc
 process.env.SCANLOCAL_INBOX_DIR = process.env.SCANLOCAL_INBOX_DIR || path.join(docs, 'Inbox')
 process.env.SCANLOCAL_CONFIG_DIR = process.env.SCANLOCAL_CONFIG_DIR || path.join(app.getPath('userData'), 'config')
 // The bundled model runner (llama.cpp's llama-server) ships in resources/llama.
-if (packaged) process.env.SCANLOCAL_LLAMA_DIR = process.env.SCANLOCAL_LLAMA_DIR || path.join(resources, 'llama')
+if (folders.llama) process.env.SCANLOCAL_LLAMA_DIR = folders.llama
 // Models are gigabytes: on this machine, never in a roaming or synced profile.
 process.env.SCANLOCAL_MODELS_DIR =
   process.env.SCANLOCAL_MODELS_DIR ||

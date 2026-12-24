@@ -15,6 +15,8 @@ import { ENGINE_DIR, ENGINE_OUT_DIR, ENGINE_PORT, HOST, MCP_CONFIG_DIR, engineDi
 import { BrowserHost, GRAPHICS_PROBE, GRAPHICS_WATCH, graphicsRefusal, graphicsWords } from './browser.js'
 import { detectHardware } from './hardware.js'
 import { inTime } from './steplimit.js'
+import { PageWatch, SILENT_MS, SILENT_STOPPED_MS, toolLimit } from './pagewatch.js'
+import { firstThreadSeconds } from './threadtime.js'
 
 export class EngineError extends Error {
   constructor(code, message, detail) {
@@ -75,6 +77,19 @@ const NEEDS_NO_SESSION = new Set(['bananascan_status', 'bananascan_wait'])
 export class PageLostError extends EngineError {
   constructor(tool) {
     super('page_lost', `The Banana Scan page was lost during ${tool} and a new one holds nothing of the part: the run stops here. Its last checkpoint is kept, to pick up from.`)
+  }
+}
+
+/**
+ * The page answered nothing any more in the middle of a call and was closed (pagewatch.js). A lost page to all who know
+ * of one: nothing goes to the next page until a session is opened there. The run goes on from its checkpoint once
+ * (pipeline.js), Studio from its last save.
+ */
+export class FrozenPageError extends EngineError {
+  constructor(tool) {
+    super('page_lost', `The engine stopped answering during ${tool} and was closed.`)
+    this.frozen = true
+    this.tool = tool
   }
 }
 
@@ -254,6 +269,40 @@ export class Engine {
     this.pageLosses = 0
     this.graphicsAt = 0
     this.graphicsAdvised = false
+    /** The page asked whether it still answers while a call is out (pagewatch.js); not where its host cannot ask. */
+    this.silentMs = SILENT_MS
+    this.silentStoppedMs = SILENT_STOPPED_MS
+    this.watch = new PageWatch({
+      ask: typeof this.browser.pulse === 'function' ? () => this.browser.pulse() : null,
+      work: async () => firstThreadSeconds(await this.browser.pagePid?.()),
+      onFrozen: (how) => this.#closeFrozen(how),
+    })
+    /** A frozen page being closed, and the server with it; the next call and the next page wait for it. */
+    this.closing = null
+  }
+
+  /** The page found frozen: closed with the engine's server, nothing sent to the next one until a session is opened there. */
+  async #closeFrozen({ idle, ms, what: tool }) {
+    this.log(`The engine page has said nothing for ${Math.round(ms / 1000)} s during ${tool}, ${idle ? 'and does no work: it is frozen, and' : 'though it may be at work: it'} is closed, to start afresh`)
+    // Refused from here on, whoever asks while it closes; stop() lets go of a lost session, so it is said again after.
+    const lost = { tool, at: new Date().toISOString(), frozen: true }
+    this.closing = this.stop()
+      .catch((err) => this.log(`The frozen engine could not be closed: ${err.message}`))
+      .finally(() => {
+        this.lost = lost
+        this.closing = null
+      })
+    await this.closing
+    return new FrozenPageError(tool)
+  }
+
+  /** Whether the page answers within ms: false only where one is there and says nothing. */
+  async answers(ms = this.silentStoppedMs.idle) {
+    if (typeof this.browser.pulse !== 'function') return true
+    return inTime(Promise.resolve(this.browser.pulse()), { ms }).then(
+      () => true,
+      (err) => err?.code !== 'stuck',
+    )
   }
 
   get token() {
@@ -420,6 +469,7 @@ export class Engine {
   }
 
   async #ensurePage({ timeoutMs = 90000 } = {}) {
+    await this.closing
     await this.start()
     // A page that lost its graphics too often is started again drawing in software before the next run (GPU.md GP4).
     const losses = await this.#checkGraphics()
@@ -589,7 +639,8 @@ export class Engine {
    * seconds, so the next job does not find it busy. Cancel does not wait for it.
    */
   settle({ idleS = 60 } = {}) {
-    this.settling ??= (async () => {
+    // A page that does not hear the stop is closed after seconds, not minutes (pagewatch.js).
+    this.settling ??= this.watch.over('a stop', async () => {
       const client = this.client
       if (!client) return
       const t0 = Date.now()
@@ -605,7 +656,7 @@ export class Engine {
         if (w.isError || w.json?.state !== 'running') break
       }
       this.log(`Cancel: the engine settled in ${((Date.now() - t0) / 1000).toFixed(1)} s`)
-    })()
+    }, this.silentStoppedMs)
       .catch((e) => this.log(`Cancel: stopping the engine's work: ${e?.message || e}`))
       .finally(() => {
         this.settling = null
@@ -616,14 +667,23 @@ export class Engine {
   /**
    * Call a tool and return { json, text, images }. A queued answer is waited
    * for (never sent again); a lost page is paired again and the call retried
-   * once. Refusals throw EngineError with the tab's code.
+   * once. Refusals throw EngineError with the tab's code. The page is watched
+   * meanwhile: one that freezes is closed, and the call throws FrozenPageError.
    */
-  async call(name, args = {}, { timeoutMs = 30 * 60 * 1000, signal } = {}) {
-    let retried = false
+  async call(name, args = {}, { timeoutMs = toolLimit(name), signal } = {}) {
+    if (this.closing) await inTime(this.closing, { signal })
     // A session lost with its page: nothing is sent to the new one but what opens a session again (J11).
-    if (this.lost && !LOADS_SESSION.has(name) && !NEEDS_NO_SESSION.has(name)) throw new PageLostError(this.lost.tool)
+    if (this.lost && !LOADS_SESSION.has(name) && !NEEDS_NO_SESSION.has(name)) throw this.lost.frozen ? new FrozenPageError(this.lost.tool) : new PageLostError(this.lost.tool)
+    return this.watch.over(name, (cut) => this.#ask(name, args, { timeoutMs, signal, cut }), this.silentMs)
+  }
+
+  /** The call itself. signal: the caller's; cut: the page found frozen, nothing more to be asked of it. */
+  async #ask(name, args, { timeoutMs, signal: asked, cut }) {
+    const signal = cut && asked ? AbortSignal.any([asked, cut]) : (asked ?? cut ?? undefined)
+    let retried = false
     for (;;) {
-      if (signal?.aborted) throw new EngineError('cancelled', 'Cancelled')
+      if (asked?.aborted) throw new EngineError('cancelled', 'Cancelled')
+      if (cut?.aborted) throw new EngineError('page_lost', 'The page is being closed')
       try {
         let r = await this.#raw(name, args, (ANSWER_S + 60) * 1000, signal)
         if (r.isError) {
@@ -652,7 +712,7 @@ export class Engine {
         return r
       } catch (err) {
         // Cancelled mid-call (AUDIT R8): answer at once, and stop what the engine is building.
-        if (signal?.aborted) {
+        if (asked?.aborted) {
           this.log(`Cancelled during ${name}`)
           this.settle()
           throw new EngineError('cancelled', 'Cancelled')
@@ -686,7 +746,7 @@ export class Engine {
   async #waitJob(job, timeoutMs, signal) {
     const until = Date.now() + timeoutMs
     while (Date.now() < until) {
-      if (signal?.aborted) throw new EngineError('cancelled', 'Cancelled')
+      if (signal?.aborted) throw new EngineError('cut', 'Cut short')
       const r = await this.#raw('bananascan_wait', { for: 'job', job, timeoutSeconds: 40 }, 90000, signal)
       if (r.isError) throw errorOf(r)
       const j = r.json ?? {}

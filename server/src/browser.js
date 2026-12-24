@@ -519,6 +519,28 @@ export class BrowserHost {
     return r?.result?.value ?? null
   }
 
+  /** Resolves once the page's own thread answers (pagewatch.js), however long that takes; rejects where there is none to ask. */
+  async pulse() {
+    if (!this.proc || !this.cdp || this.cdp.closed) throw new Error('the browser is not running')
+    const { cdp } = this
+    const page = await this.#page()
+    if (!page) throw new Error('there is no page')
+    const { sessionId } = await cdp.send('Target.attachToTarget', { targetId: page.targetId, flatten: true })
+    try {
+      // Longer than any silence allowed: how long is too long is the asker's to say.
+      await cdp.send('Runtime.evaluate', { expression: '1' }, sessionId, 3600 * 1000)
+    } finally {
+      cdp.send('Target.detachFromTarget', { sessionId }).catch(() => {})
+    }
+  }
+
+  /** The process the page runs in: of the browser's few, the one that has worked most. Null where it does not say. */
+  async pagePid() {
+    const { processInfo = [] } = (await this.cdp?.send('SystemInfo.getProcessInfo').catch(() => null)) ?? {}
+    const pages = processInfo.filter((p) => p.type === 'renderer').sort((a, b) => b.cpuTime - a.cpuTime)
+    return pages[0]?.id ?? null
+  }
+
   /** Press "Connect the agent" when the page asks and the person consented. */
   async acceptAgentWarning() {
     if (!this.settings.get().engine.consent) return 'no-consent'

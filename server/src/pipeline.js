@@ -63,6 +63,7 @@ import { datumArgs, describe as describeAxes, isIdentity, isOblique, valid as va
 import { askewOf } from './askew.js'
 import { pastBreak } from './pastbreak.js'
 import { languageNote, runAgent, systemPrompt } from './agent.js'
+import { throughFreeze } from './afresh.js'
 import { runExternalAgent } from './external.js'
 import { createLlm, fallbackFor } from './llm.js'
 import { writeReport } from './report.js'
@@ -338,7 +339,9 @@ export async function runPipeline(job, ctx) {
   // The run's result and its clock, as runJob makes them: for a run that ends with no result (below).
   const run = {}
   try {
-    return await runJob(job, ctx, run)
+    // Once more, from its checkpoint, where the engine's page froze under it (afresh.js).
+    const checkpoint = { read: readCheckpoint, write: writeCheckpoint, added: addedUsage }
+    return await throughFreeze(job, ctx, (c) => (run.clock?.stop(), runJob(job, c, run)), checkpoint)
   } catch (err) {
     // Failed or cancelled, the run writes no result: the log says where its seconds went (runclock.js, GPU.md GP2 —
     // a scan of 4.4 million triangles stopped after 45 minutes left nothing to read its time from).
@@ -385,7 +388,9 @@ function removeCalibrated(dir) {
 async function runJob(job, ctx, run = {}) {
   const { engine, settings, log, signal } = ctx
   const event = ctx.event ?? (() => {})
-  const s = settings.get()
+  let s = settings.get()
+  // Spent before the engine was started afresh (afresh.js): off what the month's limit had left as the run began.
+  if (ctx.spent > 0 && s.llm?.monthLeftUsd > 0) s = { ...s, llm: { ...s.llm, monthLeftUsd: Math.max(0.01, s.llm.monthLeftUsd - ctx.spent) } }
   // A cloud model chosen with no key to call it (AUDIT Q4): stopped before anything is done or cleared. Not a check
   // against a CAD part: it models nothing, so it needs no model.
   if (job.purpose !== 'inspect') requireModel(settings, log)
@@ -418,7 +423,7 @@ async function runJob(job, ctx, run = {}) {
     try {
       return await call(tool, args, { timeoutMs })
     } catch (err) {
-      if (err.code === 'cancelled') throw err
+      if (err.code === 'cancelled' || err.code === 'page_lost') throw err
       refused?.(err)
       if (!quiet || err.code === 'timeout') result.warnings.push(`${tool}: ${err.message}`)
       log(`${tool} refused: ${err.message}`)
@@ -1090,7 +1095,9 @@ async function modelAndFinish({ engine, settings, s, job, result, call, tryCall,
   }
   // The person's own AI agent (external.js), through the app's MCP server: no model of the app's own is called.
   const external = s.llm?.provider === 'external' && s.pipeline?.useLlm !== false
-  const chosen = external ? null : await configureLlm(settings, { log, warn: (w) => (result.warnings.push(w), log(w)) })
+  // Its model had finished when the run was cut short: asked nothing again (saved so, below).
+  const modelled = resume?.modelled === true
+  const chosen = external || modelled ? null : await configureLlm(settings, { log, warn: (w) => (result.warnings.push(w), log(w)) })
   const llm = chosen?.llm ?? null
   let route = 'profile'
   // The built-in route's part as the model's start (settings pipeline.seedFromRoute): not for a run picked up, nor a broken part.
@@ -1108,6 +1115,10 @@ async function modelAndFinish({ engine, settings, s, job, result, call, tryCall,
     route = 'hand'
     result.hand = { did: handSteps(job.handed.did) }
     await waitForBodies(call, { log, signal, solidMs: 10000 }).catch((err) => (err.code === 'no_solid' ? null : Promise.reject(err)))
+  } else if (modelled) {
+    route = 'agent'
+    log('The model had finished the part: it is checked, measured and exported from there')
+    await waitForBodies(call, { log, signal, solidMs: 10000, busyMs: REOPEN_LIMIT_MS }).catch((err) => (err.code === 'no_solid' ? null : Promise.reject(err)))
   } else if (external) {
     route = 'agent'
     const opening = openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps: s.llm.maxSteps, seedNote, factsNote })
@@ -1135,10 +1146,13 @@ ${resumeNote(resume)}` : opening}`
         if (e.type === 'tool') stage('model', Math.min(85, 25 + Math.round((60 * ++agentCalls) / (2 * s.llm.maxSteps))))
       },
       // Asked to pause (jobs.js pause): the checkpoint saved before the agent's next call, then the run stopped.
+      // And every few calls, as the app's own model's turns are (about two calls a turn).
       onCall: async (n) => {
-        if (job.pause?.requested() !== true) return
+        const pausing = job.pause?.requested() === true
+        if (!pausing && n % (2 * CHECKPOINT_EVERY)) return
         const saved = await tryCall('project_save', { path: path.join(job.dir, 'checkpoint.bananascan') }, { quiet: true })
         if (saved) writeCheckpoint(job.dir, { result, qa, inspect, align, bounds, tol, turns: (before?.turns ?? 0) + n, usage: before })
+        if (!pausing) return
         if (saved) job.pause.now()
         throw Object.assign(new Error('Paused'), { code: 'cancelled' })
       },
@@ -1223,6 +1237,11 @@ ${resumeNote(resume)}` : opening}`
     if (agent.best) await keepBestOfRun({ tryCall, call, best: agent.best, result, log, signal })
   } else {
     log('No LLM set up: using the deterministic profile route')
+  }
+  // What the model made is paid for: saved, so that a run cut short from here on does not ask it again.
+  if (route === 'agent' && !modelled && !result.agent?.error) {
+    const saved = await tryCall('project_save', { path: path.join(job.dir, 'checkpoint.bananascan') }, { quiet: true })
+    if (saved) writeCheckpoint(job.dir, { result, qa, inspect, align, bounds, tol, turns: result.agent?.usage?.turns ?? 0, usage: result.agent?.usage ?? null, modelled: true })
   }
 
   if (route === 'agent' && !(await keepBetterOfSeed({ tryCall, call, signal, T: tol.T, result, log }))) {
@@ -1403,7 +1422,7 @@ export function changedWords(kinds = []) {
 export function resumeNote(resume) {
   const turns = resume.turns ?? 0
   return [
-    `RESUMED: this run was cut short when the app stopped${turns ? `, after ${turns} turns of modelling` : ', before modelling began'}.`,
+    `RESUMED: this run was cut short${turns ? `, after ${turns} turns of modelling` : ', before modelling began'}.`,
     turns
       ? 'The session you are in is the project saved then: the scan prepared and aligned as above, and the features, bodies and plan you had built (reverse_feature_list, reverse_plan, session_state). Read them first, review the part against the scan, and carry on from where it stood — do not start over unless what is there is wrong.'
       : 'The session you are in is the prepared scan, as above: model it from the start.',
@@ -1505,7 +1524,7 @@ export async function waitForBodies(call, { log = () => {}, signal, busyMs = SET
         check = (await call('reverse_body_check', {}))?.json
         refused = null
       } catch (err) {
-        if (err.code === 'cancelled') throw err
+        if (err.code === 'cancelled' || err.code === 'page_lost') throw err
         check = null
         refused = err.message
       }
@@ -1608,7 +1627,7 @@ export async function runEdit(job, request, ctx) {
     try {
       return await call(tool, args, { timeoutMs })
     } catch (err) {
-      if (err.code === 'cancelled') throw err
+      if (err.code === 'cancelled' || err.code === 'page_lost') throw err
       refused?.(err)
       if (!quiet || err.code === 'timeout') result.warnings.push(`${tool}: ${err.message}`)
       log(`${tool} refused: ${err.message}`)

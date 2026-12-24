@@ -169,6 +169,14 @@ export function runExternalAgent({ engine, job, brief, signal, hideNames = job?.
         // The names the agent was given put back in the files it names; its answer hidden again, as the app's model's.
         const r = await engineTool({ engine, job, signal, name, args: hider ? hider.reveal(plainArgs(name, args)) : args })
         return { ...r, content: clip(hide(r.content), r.clipAs ?? name) }
+      } catch (err) {
+        // The engine's page is gone, and the part with it: the run takes it from here, not an agent calling an empty page.
+        if (err.code !== 'page_lost') throw err
+        if (!over) {
+          close()
+          reject(err)
+        }
+        return { content: `${err.message} The app goes on from the part as it last saved it, on a fresh engine: call scan2cad_join with job "${job.id}" for the brief again, then read what stands (reverse_feature_list) before you go on. If the job is no longer waiting for you, the run has ended: tell the person.`, isError: true }
       } finally {
         s.busy--
         s.last = Date.now()

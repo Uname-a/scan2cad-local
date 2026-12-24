@@ -63,6 +63,20 @@ const { EngineWindow } = createRequire(import.meta.url)('../../desktop/engine-wi
 const { CardWindow } = createRequire(import.meta.url)('../../desktop/card-window.cjs')
 Module._load = load
 
+test('the window says whether its page answers, and which process it runs in, for the watch over a frozen page', async () => {
+  const w = new EngineWindow({ settings: { get: () => ({ engine: { showWindow: false, consent: true } }) } })
+  await assert.rejects(w.pulse(), /no page/)
+  assert.equal(await w.pagePid(), null)
+  await w.open('http://127.0.0.1:7417/#agent=7417:token')
+  await w.pulse()
+  w.win.webContents.getOSProcessId = () => 4242
+  assert.equal(await w.pagePid(), 4242)
+  w.win.webContents.executeJavaScript = () => new Promise(() => {})
+  assert.equal(await Promise.race([w.pulse().then(() => 'answered'), new Promise((r) => setTimeout(r, 30, 'silent'))]), 'silent')
+  await w.stop()
+  windows.length = 0
+})
+
 test("the engine's page has a session of its own, kept on disk, with the app's permissions; its cache cleared there", async () => {
   const w = new EngineWindow({ settings: { get: () => ({ engine: { showWindow: false, consent: true } }) } })
   await w.open('http://127.0.0.1:7417/#agent=7417:token')

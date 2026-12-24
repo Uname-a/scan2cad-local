@@ -283,9 +283,11 @@ export function measuredTables(inspect, { t, sz }) {
   const onCut = (x) => (x.cut ? `, ${cutName(x.cut, mm)}` : '')
   const word = (x) => (x.gone ? t(mark('not on this CAD part')) : t(VERDICT[x.verdict]))
   // Where no check of the scanner is on record, each ± is the scan's own scatter alone.
-  const own = inspect.check
+  const scanners = inspect.check
     ? t(mark('Each value has its own ±, at 95 in 100: from the scatter of its points, how much of it was seen, and the scanner’s error by its last check.'))
     : t(mark('Each value has its own ±, at 95 in 100, from the scatter of its points and how much of it was seen. No check of the scanner is on record, so its own error is not in it.'))
+  // Brought back to 20 °C (parttemp.js): what that leaves open, by each value's own length.
+  const own = (inspect.whole ?? inspect.verdict)?.tempMm ? `${scanners} ${t(mark('What bringing the part back to 20 °C leaves open is in it too, by the length it is of.'))}` : scanners
   const add = (title, note, heads, all, cells) =>
     out.push({ title: t(title), note: `${note} ${own}`, heads: heads.map(([text, num]) => ({ text: sz.words(t(text)), num: Boolean(num) })), rows: all.slice(0, SHOWN).map((x) => ({ cells: cells(x), out: x.verdict === 'out' })), more: Math.max(0, all.length - SHOWN) })
   const d = inspect.datums

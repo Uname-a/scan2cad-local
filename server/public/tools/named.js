@@ -391,6 +391,7 @@ function draw() {
       : has.inspect.check
         ? t('Each ± is at 95 in 100: the scatter of its points, how much was seen, and the scanner’s error by its last check.')
         : t('Each ± is at 95 in 100, from the scatter of its points and how much was seen. No check of the scanner is on record, so its own error is not in it.')
+  if (!busy && (has?.inspect.whole ?? has?.inspect.verdict)?.tempMm) $('#n-note').textContent += ` ${t('What bringing the part back to 20 °C leaves open is in it too, by the length it is of.')}`
   if (d?.set && !busy) $('#n-note').textContent += ` ${t('All of it is read from the datums, their own ± in each; the colours in the view are the best fit’s.')}`
   for (const b of document.querySelectorAll('#n-list [data-n-off]')) b.onclick = () => send(b.dataset.nOff, { method: 'DELETE' })
   showPlanOf(detail?.job)

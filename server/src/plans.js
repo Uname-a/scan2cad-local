@@ -71,6 +71,15 @@ export const measureOf = (p) => withDatums(p.measure, p.alignment?.how === 'datu
 const HEAD = ['project', 'partNumber', 'revision', 'customer', 'inspector']
 const headOf = (fields) => Object.fromEntries(Object.entries(fieldsOf(fields)).filter(([k]) => HEAD.includes(k)))
 
+/**
+ * Whether a scan of this name is one of the name kept with a plan (CAPTURE.md Y16): the name itself, or it with a number of
+ * its own behind it, set off: "Bracket", "Bracket 2", "bracket_03", "Bracket (2)", never "Bracket2" (another part's name).
+ */
+export function isOfName(scan, kept) {
+  const [s, k] = [scan, kept].map((x) => String(x ?? '').trim().toLowerCase())
+  return Boolean(k) && s.startsWith(k) && /^(?:[\s_.#(-]+\d[\d\s_.:)-]*)?$/.test(s.slice(k.length))
+}
+
 /** What a job keeps of the plan it is run with. */
 export const planRef = (p) => ({ id: p.id, name: p.name, rev: p.rev, sha256: p.part.sha256, file: p.part.file, alignment: p.alignment, calls: p.calls ?? [], ...(p.study?.unfit?.length ? { unfit: p.study.unfit } : {}) })
 
@@ -152,6 +161,8 @@ export class Plans {
   get = (id) => this.plans.get(id) ?? null
   byName = (name) => [...this.plans.values()].find((p) => same(p.name, nameOf(name))) ?? null
   list = () => [...this.plans.values()].sort((a, b) => a.name.localeCompare(b.name))
+  /** The plan a scan of this name from a scanner's program is measured by unasked (Y16), the longest name kept first, or null. */
+  forScan = (name) => [...this.plans.values()].filter((p) => isOfName(name, p.scanName)).sort((a, b) => b.scanName.length - a.scanName.length)[0] ?? null
 
   /** Heard after each change: the window's lists. */
   onChange(fn) {
@@ -194,7 +205,7 @@ export class Plans {
     }
   }
 
-  /** Only what is named in patch: name, onFail, asideTo, fields, tolerance, measure. The last two make it another rev. */
+  /** Only what is named in patch: name, onFail, asideTo, scanName, fields, tolerance, measure. The last two make it another rev. */
   change(id, patch) {
     const p = { ...this.#must(id) }
     if (patch.name !== undefined) p.name = this.#name(patch.name, id)
@@ -206,6 +217,12 @@ export class Plans {
       const to = String(patch.asideTo ?? '').trim()
       if (to && !path.isAbsolute(to)) throw refuse('Give the whole path of the folder.')
       p.asideTo = to
+    }
+    if (patch.scanName !== undefined) {
+      const scanName = nameOf(patch.scanName)
+      const other = scanName && this.list().find((x) => x.id !== id && x.scanName && same(x.scanName, scanName))
+      if (other) throw refuse(`Scans named “${other.scanName}” are measured by the plan “${other.name}” already.`, 409)
+      p.scanName = scanName
     }
     if (patch.fields !== undefined) p.fields = headOf({ ...p.fields, ...patch.fields })
     const before = JSON.stringify([p.tolerance, p.measure, p.alignment])

@@ -7,13 +7,14 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { tempDir, removeMade } from './revoproject.js'
 import { seeded } from './madeupcheck.js'
-import { START_POSES, markerFrames, withOrigin } from '../src/capture/markerframes.js'
+import { START_POSES, markerFrames, movePly, withOrigin } from '../src/capture/markerframes.js'
 import { makeScannerBridge } from '../src/capture/bridge.js'
 import { importScans } from '../src/cloud/clean.js'
 import { markerFilesIn } from '../src/cloud/markerfile.js'
 import { captureWords } from '../src/capture/words.js'
 import { keptCapture } from '../src/capture/capture.js'
 import { translatorFor } from '../src/locale.js'
+import { readPointCloud } from '../src/pointcloud.js'
 after(removeMade)
 
 const near = (a, b, by = 2e-3) => assert.ok(a.every((v, i) => Math.abs(v - b[i]) <= by), `${a} is not ${b}`)
@@ -59,6 +60,35 @@ test('kept in a file, changed, found again by a scan’s markers, forgotten', ()
   b.remove(f.id)
   assert.deepEqual(markerFrames(file).list(), [])
   assert.throws(() => b.get(f.id), /no longer kept/)
+})
+
+/** Points as Revo Scan writes a cloud: binary, each with a normal, up. */
+const plyOf = (points) => {
+  const b = Buffer.alloc(24 * points.length)
+  points.forEach((p, i) => [...p, 0, 0, 1].forEach((v, k) => b.writeFloatLE(v, 24 * i + 4 * k)))
+  return Buffer.concat([Buffer.from(`ply\nformat binary_little_endian 1.0\ncomment made up\nelement vertex ${points.length}\n${['x', 'y', 'z', 'nx', 'ny', 'nz'].map((n) => `property float ${n}\n`).join('')}end_header\n`), b])
+}
+
+test('a PLY’s points and normals moved where they stand, its colours and triangles as they were; any other left alone', async () => {
+  const file = path.join(tempDir('s2c-move-'), 'm.ply')
+  const n = 250000
+  const head = Buffer.from(`ply\nformat binary_little_endian 1.0\nelement vertex ${n}\n${['x', 'y', 'z'].map((a) => `property float ${a}\n`).join('')}property uchar red\n${['nx', 'ny', 'nz'].map((a) => `property float ${a}\n`).join('')}element face 1\nproperty list uchar int vertex_indices\nend_header\n`)
+  const body = Buffer.alloc(25 * n + 13, 7)
+  for (let i = 0; i < n; i++) [i / 100, 2, 3].forEach((v, k) => (body.writeFloatLE(v, 25 * i + 4 * k), body.writeFloatLE(k === 0 ? 1 : 0, 25 * i + 13 + 4 * k)))
+  fs.writeFileSync(file, Buffer.concat([head, body]))
+  // A quarter turn about z, then a move.
+  const T = [0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 10, 20, 30, 1]
+  assert.equal(await movePly(file, T), true)
+  const got = fs.readFileSync(file)
+  assert.ok(got.subarray(0, head.length).equals(head) && got.length === head.length + body.length)
+  const row = (i) => Array.from({ length: 6 }, (_, k) => got.readFloatLE(head.length + 25 * i + 4 * k + (k > 2 ? 1 : 0)))
+  for (const i of [0, 1, 167772, 167773, n - 1]) near(row(i), [8, i / 100 + 20, 33, 0, 1, 0])
+  assert.deepEqual([got[head.length + 12], ...got.subarray(-13)], Array(14).fill(7))
+  for (const text of ['ply\nformat ascii 1.0\nelement vertex 1\nproperty float x\nproperty float y\nproperty float z\nend_header\n1 2 3\n', 'solid x', got.subarray(0, 5000).toString('latin1')]) {
+    fs.writeFileSync(file, text, 'latin1')
+    assert.equal(await movePly(file, T), false)
+    assert.equal(fs.readFileSync(file, 'latin1'), text)
+  }
 })
 
 test('a scan made on it, taken to clean, begins in the frame’s own coordinates, and says so', async () => {
@@ -108,6 +138,23 @@ test('a scan made on it, taken to clean, begins in the frame’s own coordinates
   // Without the file, as ever.
   fs.rmSync(path.join(jobsDir, START_POSES))
   assert.equal(importScans(jobsDir, [path.join(jobsDir, 'input', 'cloud.ply')])[0].pose[12], 0)
+  // Taken to model: the copy in its job is moved, the project's own file as it was; one that is no binary PLY is left.
+  const before = fs.readFileSync(file)
+  Object.assign(job, { purpose: 'cad', capture: null })
+  await b.take('made', { project: 'p1', rel: 'cloud.ply', start: false })
+  assert.equal(job.capture.onFrame, undefined)
+  assert.match(said.at(-2), /no binary PLY/)
+  fs.writeFileSync(file, plyOf(cloud))
+  const given = fs.readFileSync(file)
+  await b.take('made', { project: 'p1', rel: 'cloud.ply', start: false })
+  assert.deepEqual([job.capture.onFrame, fs.readFileSync(file).equals(given)], [{ name: 'Mat 1', markers: 14 }, true])
+  const placed = readPointCloud(path.join(jobsDir, 'input', 'cloud.ply'))
+  scan.forEach((_, i) => near([...placed.positions.slice(3 * i, 3 * i + 3)], f.markers[i].p, 0.01))
+  fs.writeFileSync(file, before)
+  // To check against a CAD part: laid on that, not moved.
+  Object.assign(job, { purpose: 'inspect', capture: null })
+  await b.take('made', { project: 'p1', rel: 'cloud.ply', start: false })
+  assert.equal(job.capture.onFrame, undefined)
   assert.equal((await ask('DELETE', `/api/scanners/markerframes/${kept.id}`)).ok, true)
   assert.equal((await ask('GET', `/api/scanners/markerframes/${kept.id}`)).status, 404)
   b.stop()

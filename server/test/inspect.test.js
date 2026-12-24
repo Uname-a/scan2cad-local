@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { checkedWords, referenceOf, datumsFor, offIdentity, inspectVerdict, boundsOf, bandsFor, scannerCheck, PASS_PCT } from '../src/inspect.js'
+import { checkedWords, referenceOf, datumsFor, offIdentity, inspectVerdict, boundsOf, bandsFor, errorWith, scannerCheck, PASS_PCT } from '../src/inspect.js'
+import { toTwenty } from '../src/parttemp.js'
 import { renderReport } from '../src/report.js'
 
 test('a STEP beside a scan is the CAD part to check against; a STEP alone is the scan', () => {
@@ -83,6 +84,24 @@ test("the scanner's error by its last check: a verdict it could turn either way 
   // No check on record, or the shares not read: judged at T as before, and said.
   assert.equal(inspectVerdict({ review: { withinT: 99.4 }, T: 0.1 }).untold, false)
   assert.match(inspectVerdict({ review: { withinT: 99.4 }, T: 0.1, check }).words, /could not be read/)
+})
+
+test("the ± of a part brought back to 20 °C: in the error a verdict is judged with, by length, with the scanner's or alone", () => {
+  const twenty = toTwenty({ temperature: '40', material: 'PLA' }, 200)
+  // PLA, 70 ppm give or take 15 %, 20 °C warm, its thermometer a degree: 0.0221 % of a length.
+  assert.ok(Math.abs(twenty.uPct - 100 * 70e-6 * Math.hypot(3, 1)) < 1e-6)
+  const check = scannerCheck({ name: 'MetroY', uPct: 0.05, rmsMm: 0.02 }, 200)
+  assert.equal(errorWith(check, null, 200), check)
+  assert.equal(errorWith(check, { c: 40, unknown: true }, 200), check, 'not brought back: nothing of it is known')
+  assert.equal(errorWith(null, null, 200), null)
+  const both = errorWith(check, twenty, 200)
+  assert.deepEqual([both.errorMm, both.tempMm, both.scanner], [Math.ceil(1000 * Math.hypot(0.02, 0.05, 0.02214)) / 1000, 0.023, true])
+  const alone = errorWith(null, twenty, 200)
+  assert.deepEqual([alone.errorMm, alone.tempMm, alone.scanner], [0.023, 0.023, false])
+  const v = (error) => inspectVerdict({ review: { withinT: 99.2, places: [] }, T: 0.1, check: error, shares: { low: 97, high: 99.8 } })
+  assert.match(v(alone).words, /^Cannot be told: .* but the ± of the part's temperature, ±0\.023 mm, could take it either way/)
+  assert.match(v(both).words, /but the scanner's error by its last check and the part's temperature together, ±/)
+  assert.deepEqual([v(alone).untold, v(alone).tempMm, v(alone).scannerIn], [true, 0.023, false])
 })
 
 test('the report of a check says pass or fail, the CAD part, and how the scan sat on it', () => {

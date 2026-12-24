@@ -615,7 +615,10 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
   jobs.on(broadcast)
   // The scanner add-ons switched on (capture/addons.js, CAPTURE.md Y11): their programs' projects watched, read-only,
   // new scans offered in the window.
-  const bridge = makeScannerBridge({ settings, jobs, makeJob: jobFromDetails, broadcast, log: syslog, recordingsDir: path.join(DATA_DIR, 'recordings'), handFile: path.join(DATA_DIR, 'frames-by-hand.json'), framesFile: path.join(DATA_DIR, 'marker-frames.json'), about: () => aboutThis({ settings, secrets: [apiToken] }) })
+  const bridge = makeScannerBridge({ settings, jobs, makeJob: jobFromDetails, broadcast, log: syslog, plans: { get: (x) => plans.get(String(x)) ?? plans.byName(x), forScan: plans.forScan, ready: (plan) => plans.ready(plan, jobs) }, recordingsDir: path.join(DATA_DIR, 'recordings'), handFile: path.join(DATA_DIR, 'frames-by-hand.json'), framesFile: path.join(DATA_DIR, 'marker-frames.json'), about: () => aboutThis({ settings, secrets: [apiToken] }) })
+  // A scan put off till its measuring plan takes the next: a plan let go on, changed or gone, or a part of one ended.
+  plans.onChange(() => bridge.retryHeld())
+  jobs.on((msg) => ['finished', 'removed'].includes(msg.type) && bridge.retryHeld())
   if (openInbox) bridge.apply()
   // A part the inbox made, copied to the results folder as it finishes (settings inbox.results): <results>/<scan name>/,
   // made again after a change. A copy that fails is logged, never the part. Only on the queue's one "finished" event

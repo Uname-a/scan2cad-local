@@ -549,6 +549,12 @@ export class BrowserHost {
     return pages[0]?.id ?? null
   }
 
+  /** The process that draws for the page, which it may wait for (threadtime.js). Null where the browser does not say. */
+  async drawingPid() {
+    const { processInfo = [] } = (await this.cdp?.send('SystemInfo.getProcessInfo').catch(() => null)) ?? {}
+    return processInfo.find((p) => p.type === 'GPU')?.id ?? null
+  }
+
   /** Press "Connect the agent" when the page asks and the person consented. */
   async acceptAgentWarning() {
     if (!this.settings.get().engine.consent) return 'no-consent'

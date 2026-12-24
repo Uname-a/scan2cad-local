@@ -2,8 +2,8 @@
 // The Banana Scan page in a window of the app itself — hidden unless the
 // person wants to watch — instead of a separate Chrome. It offers what the
 // service's Engine expects of a page host: open(url), acceptAgentWarning(),
-// evaluate(), alive(), stop(), and pulse() and pagePid() for its watch over a
-// page that freezes.
+// evaluate(), alive(), stop(), and pulse(), pagePid() and drawingPid() for its
+// watch over a page that freezes.
 
 const { app, BrowserWindow, session, shell } = require('electron')
 const { sameOrigin } = require('./origin.cjs')
@@ -136,6 +136,11 @@ class EngineWindow {
   /** The process the page runs in, null where there is none. */
   async pagePid() {
     return (await this.alive()) ? this.win.webContents.getOSProcessId() || null : null
+  }
+
+  /** The process that draws for the app's pages, this one's too, null where it is not told. */
+  async drawingPid() {
+    return app.getAppMetrics?.().find((p) => p.type === 'GPU')?.pid ?? null
   }
 
   /** An HTML file printed to PDF in a hidden window of its own: its bytes. */

@@ -16,7 +16,7 @@ import { BrowserHost, GRAPHICS_PROBE, GRAPHICS_WATCH, graphicsRefusal, graphicsW
 import { detectHardware } from './hardware.js'
 import { inTime } from './steplimit.js'
 import { PageWatch, SILENT_MS, SILENT_STOPPED_MS, toolLimit } from './pagewatch.js'
-import { firstThreadSeconds } from './threadtime.js'
+import { threadLook } from './threadtime.js'
 
 export class EngineError extends Error {
   constructor(code, message, detail) {
@@ -274,7 +274,7 @@ export class Engine {
     this.silentStoppedMs = SILENT_STOPPED_MS
     this.watch = new PageWatch({
       ask: typeof this.browser.pulse === 'function' ? () => this.browser.pulse() : null,
-      work: async () => firstThreadSeconds(await this.browser.pagePid?.()),
+      look: async () => threadLook(await this.browser.pagePid?.(), { beside: await this.browser.drawingPid?.() }),
       onFrozen: (how) => this.#closeFrozen(how),
     })
     /** A frozen page being closed, and the server with it; the next call and the next page wait for it. */
@@ -683,6 +683,12 @@ export class Engine {
    * meanwhile: one that freezes is closed, and the call throws FrozenPageError.
    */
   async call(name, args = {}, { timeoutMs = toolLimit(name), signal } = {}) {
+    // What opens a session has no need of the page a cancelled call before it is being stopped on: should that prove frozen,
+    // the fresh one is waited for here, and the next part does not spend on it the one freeze a run is gone on after.
+    if (this.settling && LOADS_SESSION.has(name)) {
+      await inTime(this.settling, { signal })
+      if (this.lost?.frozen) await this.ensurePage()
+    }
     if (this.closing) await inTime(this.closing, { signal })
     // A session lost with its page: nothing is sent to the new one but what opens a session again (J11).
     if (this.lost && !LOADS_SESSION.has(name) && !NEEDS_NO_SESSION.has(name)) throw this.lost.frozen ? new FrozenPageError(this.lost.tool) : new PageLostError(this.lost.tool)

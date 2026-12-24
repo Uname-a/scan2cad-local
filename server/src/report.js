@@ -10,6 +10,7 @@ import { snapSummary } from './profile.js'
 import { patternWords } from './details.js'
 import { elementWords, otherWords, pairWords } from './angles.js'
 import { flatWords } from './flatpattern.js'
+import { teethWords } from './gears.js'
 import { roundWords } from './rounds.js'
 import { translatorFor } from './locale.js'
 import { LOOSER_FACTOR } from './looser.js'
@@ -222,6 +223,7 @@ export function renderReport(r, { brand = null, lang = 'en', sizes = 'mm' } = {}
     // Each built as one hole and a pattern feature (details.js holePatternFeatures).
     if (r.profile.patternFeatures?.length) L.push(`Built as one hole and a pattern feature: ${r.profile.patternFeatures.map((p) => `${p.name}, ${p.words}`).join('; ')}. Change the count or the spacing in the tree${r.profile.patternParameters?.length ? ` or as the parameters ${r.profile.patternParameters.join(', ')}` : ''}, not each hole. The CAD scripts draw the copies as circles in the hole's sketch.`)
     // Gears read off the scan and built as gears (gears.js).
+    for (const s of r.profile.splines ?? []) L.push(`${s.name}: ${s.words}, round ${s.axis.toUpperCase()}; one tooth drawn and patterned, ${n(s.withinT, 1)} % of the scan within ±${n(r.tolerance?.T)} mm with it.`, '')
     for (const g of r.profile.gears ?? []) {
       const broken = g.broken?.length ? ` The scan's ${g.broken.length === 1 ? 'tooth' : 'teeth'} ${g.broken.map((b) => `${b.index + 1} (at ${n(b.angleDeg, 1)}°)`).join(', ')} ${g.broken.length === 1 ? 'is' : 'are'} broken or worn off the others: whole on the gear, as the rest show ${g.broken.length === 1 ? 'it' : 'them'}.` : ''
       L.push(`${g.name}: an involute gear read off the scan round ${g.axis.toUpperCase()} — ${g.words}; tip Ø${n(g.tipDiameter, 3)}, root Ø${n(g.rootDiameter, 3)}${g.rootFillet ? `, its root rounded R${sz.num(g.rootFillet, 3)}` : ''}, ${n(g.width, 2)} mm wide. ${g.standard ? `The module and pressure angle are the standard ${g.standard}` : 'No standard module at a standard pressure angle fits its flanks as well as the scan does: the module is as measured, at 20°'}; its flanks lie ${n(g.flankRms, 3)} mm from the scan's (rms). Its band of teeth is cleared off the part outside the root circle and the gear joined there (${n(g.withinT, 1)} % within ±${n(r.tolerance?.T)} mm after).${broken}${g.openings ? ` Cut through it, as the scan shows: ${g.openings}.` : ''}${g.parameters?.length ? ` Its numbers are the parameters ${g.parameters.join(', ')}.` : ''}`)
@@ -317,6 +319,14 @@ export function renderReport(r, { brand = null, lang = 'en', sizes = 'mm' } = {}
     const word = { ok: t('ok'), off: `**${t('off')}**`, unread: t('not read'), 'as-scanned': t('as the scan has it'), look: t('check it') }
     L.push(`## ${t('Angles')}`, '', lang !== 'en' ? cad(mark('Each flat face and each round face’s axis against the scan under it; then the pairs within {window}° of parallel, square, 45° or coaxial, with each other and with the part’s axes, against the exact angle.'), mark('Each flat face and each round face’s axis of the CAD part against the scan under it; then the pairs within {window}° of parallel, square, 45° or coaxial, with each other and with the CAD part’s axes, against the exact angle.'), { window: a.windowDeg }) : `Each flat face and round face's axis against the scan under it, read from the deviation readings on it; then every pair within ${a.windowDeg}° of parallel, square, 45° or coaxial — with each other and with the ${r.inspect ? 'CAD ' : ''}part's X, Y and Z — against the exact angle. Limit ±${a.limitDeg}°. ${a.off ? `**${a.off} off**${r.inspect ? '.' : ': the part is not met until they are within it.'}` : 'All within it.'}`, '')
     L.push(`Planes and axes: ${a.faces.checked}, ${a.faces.read} read against the scan (${a.faces.ok} within ±${a.limitDeg}°, ${a.faces.off} off), ${a.faces.unread} with too little scan to read. Pairs: ${a.pairs.checked}, ${a.pairs.exact} exact, ${a.pairs.ok - a.pairs.exact} within ±${a.limitDeg}°, ${a.pairs.off} off${a.pairs.asScanned ? `, ${a.pairs.asScanned} off as the scan has them` : ''}${a.pairs.look ? `, ${a.pairs.look} off with no scan to say` : ''}.`, '')
+    // A gear's own faces, left out of the check (gears.js teethApart).
+    if (a.teeth?.length) {
+      const [feet, whole] = ['feet', 'whole'].map((k) => a.teeth.reduce((s, g) => s + g[k], 0))
+      L.push(
+        `Not judged, and not counted above: ${teethWords(a.teeth)}.${feet ? ` Inside its base circle a tooth has no involute: the part closes it down to the root with a flat, where a cut gear has the curve its cutter left, and the flat's angle is none of the gear's sizes.` : ''}${whole ? ` A tooth made whole is built as the others are, where the scan has nothing to hold it against.` : ''} Every other face of the gear is judged as any other face.`,
+        '',
+      )
+    }
     // Round walls left unread for the scan's own facets under them (angles.js facetsUnder): said for what they are, not as too little scan.
     if (a.coarse?.length) {
       L.push(

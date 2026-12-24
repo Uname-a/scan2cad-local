@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cutOpenings, gearFaces, gearFields, gearOnto, gearParameterPlan, gearRmsLimit, gearsOnBest, gearsOnto, gearTurn, gearWords, holesOffTeeth, onTeeth, openingsOf, readGears, roundRoots, sameOpening, snappedTeeth } from '../src/gears.js'
+import { baseRadius, cutOpenings, gearFaces, gearFields, gearOnto, gearParameterPlan, gearRmsLimit, gearsOnBest, gearsOnto, gearTurn, gearWords, holesOffTeeth, onTeeth, openingsOf, readGears, roundRoots, sameOpening, snappedTeeth, teethApart, teethWords } from '../src/gears.js'
+import { angleCheck, elementsOf } from '../src/angles.js'
 import { gearLine, scriptPlan } from '../src/cadscript.js'
 
 /** A gear as scan.gear answers it. */
@@ -16,6 +17,7 @@ const GEAR = {
   shift: 1.3637,
   tipDiameter: 97.4266,
   rootDiameter: 84.4083,
+  baseDiameter: 83.33,
   phaseDeg: 4.6,
   standard: { module: 2.25, pressureDeg: 14.5, name: 'm 2.25, 14.5°' },
   flankRms: 0.0654,
@@ -349,4 +351,143 @@ test('a gear’s root rounded where the part fits the scan better: each size tri
   assert.equal(old, null)
   assert.equal(lines.length, 2)
   assert.deepEqual(gearFields({ ...gear, helixDeg: 0, pressureDeg: 20, shift: 0, from: 0, to: 10, rootFillet: 0.6 }).rootFillet, 0.6)
+})
+
+/** An 18-tooth gear of module 2.5, 20°, as the tree has it, 12 mm wide about [1, 2]. */
+const SMALL = { kind: 'gear', name: 'Gear', origin: [1, 2, 0], dir: [0, 0, 1], zeroDir: [1, 0, 0], from: 0, to: 12, teeth: 18, module: 2.5, pressureDeg: 20, helixDeg: 0, shift: 0, tipDiameter: 50, rootDiameter: 38.75 }
+/** That gear's teeth as reverse.body.describe lists them: a tooth's two feet, its tip and the root beside it, each with its four edges, and a flat for the end. */
+function toothedBody(g = SMALL) {
+  const faceList = []
+  const edgeList = []
+  const base = baseRadius(g)
+  const at = (r, a, z) => [g.origin[0] + r * Math.cos(a), g.origin[1] + r * Math.sin(a), z]
+  // The rectangle or the arc between two places, up the gear's width.
+  const face = (kind, [r0, a0], [r1, a1], more) => {
+    const index = faceList.length
+    const [rm, am] = [(r0 + r1) / 2, (a0 + a1) / 2]
+    for (const z of [0, 12]) edgeList.push({ kind: kind === 'plane' ? 'line' : 'circle', faces: [index], ends: [at(r0, a0, z), at(r1, a1, z)], mid: at(rm, am, z), axis: [0, 0, 1] })
+    for (const [r, a] of [[r0, a0], [r1, a1]]) edgeList.push({ kind: 'line', faces: [index], ends: [at(r, a, 0), at(r, a, 12)], mid: at(r, a, 6) })
+    const wide = kind === 'plane' ? Math.abs(r1 - r0) : r0 * Math.abs(a1 - a0)
+    faceList.push({ index, kind, area: 12 * wide, centroid: at(rm, am, 6), madeBy: { name: 'Gear' }, ...more })
+  }
+  for (let k = 0; k < g.teeth; k++) {
+    const a = (2 * Math.PI * k) / g.teeth
+    const half = 0.1
+    for (const s of [-1, 1]) face('plane', [g.rootDiameter / 2, a + s * half], [base, a + s * half], { normal: [-s * Math.sin(a + s * half), s * Math.cos(a + s * half), 0] })
+    face('cylinder', [g.tipDiameter / 2, a - 0.03], [g.tipDiameter / 2, a + 0.03], { axis: [0, 0, 1], center: at(0, 0, 6), radius: g.tipDiameter / 2, side: 'boss' })
+    face('cylinder', [g.rootDiameter / 2, a + half], [g.rootDiameter / 2, a + (2 * Math.PI) / g.teeth - half], { axis: [0, 0, 1], center: at(0, 0, 6), radius: g.rootDiameter / 2, side: 'boss' })
+  }
+  return { name: 'Body turned', faceList, edgeList }
+}
+
+test('a gear’s flat feet under its base circle, and a tooth made whole, are left out of the angle check; the same flat made by anything else is not', () => {
+  assert.ok(Math.abs(baseRadius(SMALL) - 22.5 * Math.cos(Math.PI / 9)) < 1e-9)
+  // Tooth 4 had snapped off, all but 0.25 mm of it; tooth 9 is worn.
+  const read = [{ ...gearFields({ ...GEAR, ...SMALL, axis: SMALL, broken: [{ index: 4, angleDeg: 80, tipShort: 5.37 }, { index: 9, angleDeg: 180, tipShort: 0.6 }] }), name: 'Gear' }]
+  const body = toothedBody()
+  // A foot's own shape, cut by another feature: a keyway's side, say.
+  const foot = body.faceList[0]
+  const other = { ...foot, index: 500, madeBy: { name: 'Extrude 2' } }
+  // And flats the gear made that are no feet: its end, one standing past the base circle, one not through the axis.
+  const past = body.edgeList.filter((x) => x.faces[0] === 0).map((x) => ({ ...x, faces: [501], ends: x.ends.map((p) => [p[0] + 1.5, p[1], p[2]]), mid: [x.mid[0] + 1.5, x.mid[1], x.mid[2]] }))
+  const skew = { ...foot, index: 502, normal: [Math.sin(0.4), Math.cos(0.4), 0] }
+  const given = {
+    ...body,
+    faceList: [...body.faceList, other, { ...foot, index: 501 }, skew, { ...foot, index: 503, normal: [0, 0, 1] }],
+    edgeList: [...body.edgeList, ...past, ...[500, 502, 503].flatMap((i) => body.edgeList.filter((x) => x.faces[0] === 0).map((x) => ({ ...x, faces: [i] })))],
+  }
+  const { bodies, teeth } = teethApart([given], [SMALL], read)
+  assert.deepEqual(teeth, [{ gear: 'Gear', feet: 36, whole: 1, rootDiameter: 38.75, baseDiameter: 42.2862 }])
+  assert.deepEqual(bodies[0].faceList.filter((f) => f.kind === 'plane').map((f) => f.index), [500, 501, 502, 503])
+  // The other teeth's tips and every root stay.
+  assert.equal(bodies[0].faceList.filter((f) => f.kind === 'cylinder').length, 35)
+  assert.equal(teethWords(teeth), '36 flat feet of the teeth of Gear, between its root circle Ø38.75 and its base circle Ø42.29, and 1 face of its teeth made whole')
+  assert.equal(teethWords([{ ...teeth[0], feet: 0, whole: 2 }]), '2 faces of the teeth of Gear made whole')
+  // By the gear as it stands in the tree: one of module 3 has its circles elsewhere, and these flats are none of its feet.
+  assert.equal(teethApart([given], [{ ...SMALL, module: 3, rootDiameter: 46.5 }]).teeth, null)
+  // No gear, or none read off the scan: nothing taken out but the feet.
+  assert.deepEqual(teethApart([given], []), { bodies: [given], teeth: null })
+  assert.equal(teethApart([given], [SMALL]).teeth[0].whole, 0)
+  assert.equal(teethWords(null), '')
+})
+
+test('the angle check stays as strict beside a gear: a flat 6° off the scan is off, a foot 6° off is not judged', () => {
+  const body = toothedBody()
+  const foot = body.faceList[0]
+  const wall = { ...foot, index: 500, madeBy: { name: 'Extrude 2' }, centroid: foot.centroid.map((v, k) => v + (k === 2 ? 20 : 0)) }
+  const up = body.edgeList.filter((x) => x.faces[0] === 0).map((x) => ({ ...x, faces: [500], ends: x.ends.map((p) => [p[0], p[1], p[2] + 20]), mid: [x.mid[0], x.mid[1], x.mid[2] + 20] }))
+  const given = { ...body, faceList: [...body.faceList, wall], edgeList: [...body.edgeList, ...up] }
+  // Readings on both, the scan leaning 6° across each.
+  const [positions, values] = [[], []]
+  const [root, base] = [SMALL.rootDiameter / 2, baseRadius(SMALL)]
+  for (const z0 of [0, 20]) for (let i = 0; i < 10; i++) for (let j = 0; j < 30; j++) {
+    const r = root + ((i + 0.5) / 10) * (base - root)
+    positions.push(1 + r * Math.cos(-0.1), 2 + r * Math.sin(-0.1), z0 + ((j + 0.5) / 30) * 12)
+    values.push((r - (root + base) / 2) * Math.tan((6 * Math.PI) / 180))
+  }
+  const readings = { positions, values, count: values.length }
+  const off = (bodies) => angleCheck(elementsOf(bodies), readings, { T: 0.1 }).elements.filter((e) => e.verdict === 'off').map((e) => e.features)
+  // The two lie in one plane, and are read as one.
+  assert.deepEqual(off([given]), [['Gear', 'Extrude 2']])
+  assert.deepEqual(off(teethApart([given], [SMALL]).bodies), [['Extrude 2']])
+})
+
+/** An engine whose cuts across Z repeat as often as the gear's teeth: whole as scan.gear first reads it, and above(radius) as it reads it from that radius out. */
+const wholeGear = (whole, above = () => null) =>
+  fake({
+    scan_pattern: (a) => ({ heights: a.axis === 'Z' ? [{ count: whole.teeth, score: 0.95 }] : [] }),
+    scan_gear: (a) => ({ gears: [typeof a.axis === 'string' ? whole : above(a.radius.min)].filter(Boolean) }),
+  })
+/** The bench's whole 18-tooth gear of module 2.5, 20°, as the engine first reads it: its flanks from under the base circle, 42.29, too. */
+const FEET = { ...GEAR, from: 0, to: 12, teeth: 18, module: 2.5, pressureDeg: 25, helixDeg: 0, shift: -0.01, tipDiameter: 50.03, rootDiameter: 38.62, baseDiameter: 40.78, flankRms: 0.109, broken: [] }
+
+test('a whole gear is read again above its base circle, and taken from there where its flanks lie closer', async () => {
+  const upper = { ...FEET, pressureDeg: 20, rootDiameter: 40.9, baseDiameter: 42.29, flankRms: 0.011 }
+  const a = wholeGear(FEET, () => upper)
+  const [g] = (await readGears({ tryCall: a.tryCall, T: 0.1 })).gears
+  assert.deepEqual([g.pressureDeg, g.flankRms, g.rootDiameter], [20, 0.011, 38.62])
+  // The same band, about the teeth's own axis, from a fifth of their height up: once, for its base circle lies under what was read.
+  const again = a.calls.filter((c) => c.tool === 'scan_gear').slice(1).map((c) => c.args)
+  assert.deepEqual(again, [{ axis: { origin: GEAR.axis.origin, dir: GEAR.axis.dir }, from: 0, to: 12, teeth: 18, radius: { min: 20.451 } }])
+  // A 12-tooth one, whose whole flanks lie so far off that it was no gear.
+  assert.equal((await readGears({ tryCall: wholeGear({ ...FEET, flankRms: 0.41 }, () => upper).tryCall, T: 0.1 })).gears.length, 1)
+  // The base circle higher still: from two fifths up.
+  const high = wholeGear(FEET, (min) => (min < 21 ? { ...upper, baseDiameter: 43, flankRms: 0.05 } : upper))
+  assert.equal((await readGears({ tryCall: high.tryCall, T: 0.1 })).gears[0].flankRms, 0.011)
+  assert.equal(high.calls.filter((c) => c.tool === 'scan_gear').length, 3)
+  // No closer, or not read: as it was.
+  for (const above of [() => ({ ...upper, flankRms: 0.09 }), () => null]) assert.deepEqual((await readGears({ tryCall: wholeGear(FEET, above).tryCall, T: 0.1 })).gears, [FEET])
+  // An involute down to its roots (the Artec gear): not read again at all.
+  const down = wholeGear(GEAR, () => assert.fail('read again'))
+  assert.deepEqual((await readGears({ tryCall: down.tryCall, T: 0.1 })).gears, [GEAR])
+})
+
+test('a spline whose flanks lie near an involute is no gear; a stub gear, and one whose gaps were not seen to the bottom, are', async () => {
+  const read = async (more) => {
+    const said = []
+    const got = await readGears({ tryCall: wholeGear({ ...FEET, baseDiameter: 30, flankRms: 0.012, ...more }).tryCall, T: 0.1, log: (m) => said.push(m) })
+    return [got?.gears.length ?? 0, said.join('\n')]
+  }
+  // As the engine reads them: ten straight sides, 32 × 38; DIN 5480, 20 teeth of module 2 at 30°; six straight sides, 26 × 32,
+  // and sixteen of SAE's deep ones, their sizes as read from two fifths of their height up; those sixteen read whole.
+  for (const spline of [
+    { teeth: 10, module: 3.5, pressureDeg: 20, shift: -0.188, tipDiameter: 38.29, rootDiameter: 31.35, flankRms: 0.119 },
+    { teeth: 20, module: 1.8439, pressureDeg: 20, shift: 1.058, tipDiameter: 41.83, rootDiameter: 37.53 },
+    { teeth: 6, module: 5.08, pressureDeg: 14.5, shift: -0.73, tipDiameter: 32.46, rootDiameter: 25.05, flankRms: 0.126 },
+    { teeth: 16, module: 2.5, pressureDeg: 25, shift: -0.26, tipDiameter: 40.15, rootDiameter: 31.87, flankRms: 0.073 },
+    { teeth: 16, module: 2.25, pressureDeg: 20, shift: 0.256, tipDiameter: 40.16, rootDiameter: 31.88, flankRms: 0.169 },
+  ]) {
+    const [n, said] = await read(spline)
+    assert.equal(n, 0)
+    assert.match(said, /repeats (6|10|16|20) times round Z.* is no gear \(its teeth stand (0\.73|0\.99|1\.17|1\.66|1\.84) modules high and reach 0\.\d\d past their middle line, as a spline's do\)$/)
+  }
+  // Eight straight sides, 32 × 38, read three times over: how far off the whole reading lay is not lost on the way.
+  const first = { ...FEET, teeth: 8, module: 4.233, pressureDeg: 14.5, shift: -0.21, tipDiameter: 38.44, rootDiameter: 31.25, baseDiameter: 32.79, flankRms: 0.111 }
+  const closer = (min) => (min < 17 ? { ...first, module: 4.5, pressureDeg: 17.5, shift: -0.37, baseDiameter: 34.33, flankRms: 0.054 } : { ...first, module: 4.705, pressureDeg: 20, shift: -0.44, baseDiameter: 35.37, flankRms: 0.035 })
+  const got = await readGears({ tryCall: wholeGear(first, closer).tryCall, T: 0.1 })
+  assert.deepEqual([got.gears.length, got.axis, got.splines.map((s) => s.teeth)], [0, 'z', [8]])
+  // A stub gear, 0.8 and 1 module; a cam belt's wheel as it was scanned, its low teeth on involutes from root to tip; a gear whose gaps are filled 1.2 modules under the tips.
+  assert.equal((await read({ pressureDeg: 20, shift: 0, tipDiameter: 49, rootDiameter: 40 }))[0], 1)
+  assert.equal((await read({ teeth: 44, module: 3, pressureDeg: 22.5, shift: -0.659, tipDiameter: 131.99, rootDiameter: 126.69, flankRms: 0.024 }))[0], 1)
+  assert.equal((await read({ pressureDeg: 20, shift: 0, tipDiameter: 50, rootDiameter: 44 }))[0], 1)
 })

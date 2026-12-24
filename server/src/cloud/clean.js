@@ -24,6 +24,7 @@ import { OPS, checkStep } from './ops.js'
 import { MESH_OPS, checkMeshStep } from './meshops.js'
 import { checkSelection, selectionMask, countSet, madeOf } from './select.js'
 import { tooLarge } from './selectkept.js'
+import { packState, unpackState } from './cleanfile.js'
 import { CLOUD_FORMATS, MARKER_FORMATS, MESH_FORMATS } from './files.js'
 import { isRigid } from './register.js'
 import { markersPlaced } from './markerfile.js'
@@ -56,7 +57,7 @@ export const MESH_DEFAULTS = { method: 'closed', quality: 'quick', detail: 'high
 export function readState(jobDir) {
   let s = {}
   try {
-    s = JSON.parse(fs.readFileSync(path.join(cleanDir(jobDir), STATE), 'utf8'))
+    s = unpackState(JSON.parse(fs.readFileSync(path.join(cleanDir(jobDir), STATE), 'utf8')))
   } catch {
     /* none yet */
   }
@@ -65,7 +66,7 @@ export function readState(jobDir) {
 
 export function writeState(jobDir, state) {
   fs.mkdirSync(cleanDir(jobDir), { recursive: true })
-  writeFileAtomic(path.join(cleanDir(jobDir), STATE), JSON.stringify(state, null, 1))
+  writeFileAtomic(path.join(cleanDir(jobDir), STATE), JSON.stringify(packState(state)))
 }
 
 /** The state as the page and the agent see it: no undo stacks, how far each goes instead. */

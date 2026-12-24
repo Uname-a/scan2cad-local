@@ -12,7 +12,9 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   sooner, the same places), and is bounded: hundreds of markers in even rows
   held it for a minute and more. A marker file of over 2,000 markers is
   refused and said by name. An E57 file whose pages or packets are not the
-  standard's sizes is refused at once, not read a byte at a time.
+  standard's sizes is refused at once, not read a byte at a time. A long
+  cleanup stays quick to change: its list of steps is kept a hundredth of
+  the size it grew to (60 lassos: 2.5 MB, not 210), undo and all.
 - **A part that is no good match says what to do next, and shows where.**
   Under its sentence stands one line with one button: read it as inches,
   check the axes and build again, an AI model where one is set up, or

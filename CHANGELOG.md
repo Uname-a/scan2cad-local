@@ -98,6 +98,23 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   Quitting with a job that would not stop could leave the engine or the
   model runner running. An installed app no longer takes the model runner's
   folder from the environment.
+- **Inches.** Settings › Sizes in: millimetres or inches, one choice for the
+  whole app. In inches every length shown and typed is in inches, in the
+  main window, Studio and the cleanup page, on the report, the inspection
+  PDF and the parts' CSV; a box also takes `1/4`, `1 1/4"` or `6.35 mm`.
+  The part and its files (STEP, STL, 3MF, DXF) stay in millimetres.
+- **Build again follows Settings, and says what costs money.** A part once
+  built with a paid AI model is no longer built with it again after the AI
+  model is switched off in Settings; a model that costs money is named
+  before Build again, Try again or Resume is pressed; "Build again with
+  another model" opens on the built-in route while the AI model is off.
+- **Smaller things.** Ctrl + K finds a part by its number, revision,
+  customer, note or group, and the list's search finds groups too. The
+  inspection PDF of a scan held against your own CAD part says that nothing
+  was modelled and names the file. The report says whether material is
+  missing or extra at a place, in place of "off". The cleanup says when a
+  marker file was read but none of its markers lies on the scan. Leaving a
+  cleanup while its points load no longer shows an error.
 - **Quitting the desktop app** no longer waits up to 4 seconds for its own
   page, and asking to quit twice no longer cuts the first quit short. Run
   from the sources, the desktop app keeps `SCANLOCAL_ENGINE_DIR`,

@@ -18,14 +18,14 @@ $('#next-broken').onchange = () => ($('#next-clearance-wrap').hidden = $('#next-
 // Uploads: each scan's progress in its line and over its detail; one
 // that breaks off leaves nothing behind (its draft deleted for good).
 export const uploads = new Map() // job id → { name, loaded, total }
-function upload(jobId, file, onProgress) {
+function upload(jobId, file, onProgress, to = 'files') {
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest()
-    x.open('PUT', `/api/jobs/${jobId}/files/${encodeURIComponent(file.name)}`)
+    x.open('PUT', `/api/jobs/${jobId}/${to}/${encodeURIComponent(file.name)}`)
     x.setRequestHeader('Content-Type', 'application/octet-stream')
     x.upload.onprogress = (e) => onProgress(e.loaded)
     x.onload = () => {
-      if (x.status < 300) return resolve()
+      if (x.status < 300) return resolve(JSON.parse(x.responseText || '{}'))
       let msg = x.statusText
       let body = null
       try {
@@ -39,6 +39,20 @@ function upload(jobId, file, onProgress) {
     x.onerror = () => reject(new Error(t('The upload broke off.')))
     x.send(file)
   })
+}
+/** A scan sent to be added to a part (addscan.js), its progress over the part: { id, file } as the service keeps it. */
+export async function sendScan(jobId, file) {
+  uploads.set(jobId, { name: file.name, loaded: 0, total: file.size })
+  try {
+    showUpload()
+    return await upload(jobId, file, (loaded) => {
+      uploads.set(jobId, { name: file.name, loaded, total: file.size })
+      showUpload()
+    }, 'scans')
+  } finally {
+    uploads.delete(jobId)
+    showUpload()
+  }
 }
 let uploadDrawn = 0
 export function showUpload() {

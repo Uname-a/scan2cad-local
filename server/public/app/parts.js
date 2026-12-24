@@ -35,7 +35,7 @@ function madeWith(j) {
   return label.split('·').pop().trim().split('/').pop()
 }
 /** Stages past the modelling step's start: a part for the person's own agent no longer waits for it there. */
-export const AGENT_PAST = new Set(['edit', 'instruction', 'revert', 'review', 'export', 'verify', 'report'])
+export const AGENT_PAST = new Set(['edit', 'instruction', 'revert', 'add', 'place', 'review', 'export', 'verify', 'report'])
 /** Pictures asked for and not there (a part whose view showed nothing): not asked for again. */
 const noPicture = new Set()
 /** A job's part as a picture, the part alone (server listpicture.js): a CAD part's by its sheet of views, a cleanup's by its points. */

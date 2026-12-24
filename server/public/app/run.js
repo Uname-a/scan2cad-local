@@ -14,7 +14,7 @@ const HAND_FIRST = ['ingest', 'cleanfirst', 'merge', 'open', 'wrap', 'inspect', 
 const HAND_THEN = ['engine', 'review', 'export', 'verify', 'report']
 /** A cleanup's run (cloud/cleanjobs.js, meshing.js): its stages, those it reaches shown. */
 const CLEAN_ORDER = ['clean', 'scans', 'steps', 'mesh', 'mend', 'meshread']
-export const EDIT_STAGES = ['edit', 'instruction', 'revert']
+export const EDIT_STAGES = ['edit', 'instruction', 'revert', 'add']
 export const stageOf = (l) => (l.kind === 'stage' ? (l.msg.match(/^▸\s*(\w+)/)?.[1] ?? null) : null)
 /** The stage lines of the current run: from the last start of a run on. */
 function currentRun(log) {
@@ -51,7 +51,7 @@ export function renderSteps() {
     job.purpose === 'clean'
       ? CLEAN_ORDER.filter((s) => seen.includes(s) || s === now0)
       : edit
-        ? [seen[0], 'export', 'verify', 'report']
+        ? [seen[0], ...(seen[0] === 'add' ? ['place', 'merge'] : []), 'export', 'verify', 'report']
         : hand && job.handed
           ? HAND_THEN
           : (hand ? HAND_FIRST : RUN_ORDER).filter((s) => !['cleanfirst', 'merge', 'wrap', 'review'].includes(s) || seen.includes(s) || (s === 'cleanfirst' && (job.cleanFirst || state?.settings?.cleaning?.beforeRuns)) || (s === 'merge' && job.pieces))

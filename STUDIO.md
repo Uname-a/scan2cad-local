@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Scan2CAD Local: the window's layout, hand tools for cleanup, and Studio — the plan
 
+**What comes next, across every plan,** is in `FEATURES.md` under "The order now (24 December 2026)"; it goes before the order in this file.
+
 Written 23 December 2026, on `dev` at `15155ae` (0.12.0). Ids `W1` to `W40`;
 `W41` to `W67` were added the same day by a review of every open plan,
 `W68` to `W72` after it from what the first build left open or untried

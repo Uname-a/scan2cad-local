@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Scan2CAD Local: review of 18 November 2026, and the plan
 
+**What comes next, across every plan,** is in `FEATURES.md` under "The order now (24 December 2026)"; it goes before the order in this file.
+
 Review of the whole project at `7197abc` on `dev` (version 0.8.0), with the uncommitted work of another session in the tree (`pockets.js` and its changes to `bars.js`, `pipeline.js`, `profile.js`, `report.js`, `scanwork.js`): that work was not reviewed and is not touched by this plan.
 
 `AUDIT.md` (17 Nov, bugs, security, licensing) and `DESIGN_AUDIT.md` (17 Nov, the redesign) are nearly all ticked off. This file is what is new since, what those two left open, and the order to do it in. Nothing was changed in the code: this is the list and the plan.

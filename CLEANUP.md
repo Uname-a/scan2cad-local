@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Scan2CAD Local: scan cleanup, the plan
 
+**What comes next, across every plan,** is in `FEATURES.md` under "The order now (24 December 2026)"; it goes before the order in this file.
+
 Written 1 December 2026. A plan for one new feature: take a point cloud, raw or
 already processed in a scanner's own program, fix it, turn it into a mesh and
 fix that, with no CAD modelling unless you ask for it. It began as the list

@@ -54,6 +54,8 @@ const tap = (x, y) => (finger('down', x, y), finger('up', x, y))
 async function hold(x, y) {
   finger('down', x, y)
   await wait(620)
+  // The hold opens a frame after its half second (fingers.js); on a busy machine both waits may end at once.
+  await wait(20)
   finger('up', x, y)
 }
 const tool = (key) => sketchKey({ key, target: { tagName: 'BODY' }, preventDefault() {}, stopPropagation() {} })

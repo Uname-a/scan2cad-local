@@ -408,6 +408,10 @@
                 <!-- At its foot (W7, W8): how much is selected, then the tools, in Revo Scan's order. -->
                 <div class="clean-foot">
                   <p id="cl-picked" class="clean-picked" hidden><span id="cl-picked-n" role="status"></span> <span id="cl-picked-w" class="dim" role="status"></span> <button type="button" id="cl-clear" class="link" title="Let the selection go (Esc)">Clear</button> <label id="cl-fill-row" class="check" hidden title="After Delete, the hole it leaves is closed. An opening the mesh had already, made larger by it, stays open."><input type="checkbox" id="cl-fill"> <span>Fill the hole it leaves</span></label></p>
+                  <div id="cl-measure" class="clean-measure" role="group" aria-label="Measure" hidden>
+                    <ul id="cl-m-list" aria-label="Measurements" hidden></ul>
+                    <div class="row"><select id="cl-m-kind" aria-label="What to measure"><option value="distance">a distance</option><option value="angle">an angle</option><option value="circle">a circle</option></select> <span id="cl-m-note" class="dim small" role="status"></span> <button type="button" id="cl-m-clear" class="link" hidden>Clear</button></div>
+                  </div>
                   <label id="cl-size-row" class="clean-size" hidden title="The brush’s size ([ and ])">Brush size <input type="range" id="cl-brush-size" min="4" max="80" step="1" value="14"></label>
                   <div id="cl-strip" class="clean-strip" role="toolbar" aria-label="Cleanup tools">
                     <div id="cl-target" class="clean-group" role="group" aria-label="What the tools act on" hidden>
@@ -421,6 +425,7 @@
                       <button type="button" data-cl-tool="lasso" data-icon="lasso" aria-pressed="false" title="Select with a lasso (U). Each one adds; Ctrl + Shift or Alt takes away."><span>Lasso</span></button>
                       <button type="button" data-cl-tool="piece" data-icon="piece" aria-pressed="false" title="Click a piece to select all of it (B). Ctrl + Shift or Alt takes it away."><span>Piece</span></button>
                       <button type="button" data-cl-tool="line" data-icon="clip" aria-pressed="false" title="Drag a line across the view (C): everything on the side its arrow points to is selected, front and back. Drag the other way for the other side."><span>Clip</span></button>
+                      <button type="button" data-cl-tool="measure" data-icon="measure" aria-pressed="false" title="Measure a distance, an angle or a circle on the points or on the mesh (D)"><span>Measure</span></button>
                       <button type="button" id="cl-plane" data-icon="plane" aria-pressed="false" title="A cutting plane that stands on the scan, to see inside and to cut along (K)"><span>Plane</span></button>
                       <button type="button" data-cl-tool="brush" data-icon="brush" aria-pressed="false" class="eng" title="Paint a selection on the surface (N); [ and ] change its size. Ctrl + Shift or Alt takes away."><span>Brush</span></button>
                       <button type="button" data-cl-tool="item" data-icon="item" aria-pressed="false" class="eng" title="Click an item to select all of it, without the table or noise joined to it (I)"><span>Item</span></button>

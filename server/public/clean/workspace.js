@@ -35,6 +35,7 @@ import { initStop } from './stopwork.js'
 import { addPlace } from './stroke.js'
 import { meshColours, movedWords, pointColours, readMoved } from './movedlook.js'
 import { wipeOver } from './wipe.js'
+import { dropMeasures, initMeasure, measureAt, measuresFit, measuring, unpickMeasure } from './measuretool.js'
 import { goToHole, holeRingsShown, initHoles, showHoles, showRings } from './holeslist.js'
 import { initScansList, scanFiles, scanRows } from './scanslist.js'
 import { initFold, unfold } from './planebox.js'
@@ -896,6 +897,7 @@ function placeClick(e) {
   if (tool === 'mark3') return pickMarkNear(e, at)
   if (!at) return
   if (tool === 'plane3') return planeClick(at)
+  if (tool === 'measure') return measureAt(at)
   if (tool === 'piece') return choose({ kind: 'piece', point: at }, howOf(e, takesAway()))
   if (tool === 'item') return choose({ kind: 'item', point: at }, howOf(e, takesAway()))
   if (tool === 'bridge') {
@@ -1099,6 +1101,7 @@ function setTool(name) {
   drawing.pts = []
   drawing.start = null
   drawing.corners = []
+  measuring(name === 'measure')
   if (name !== 'plane3') {
     planePicks = []
     clearMarkers('planepick')
@@ -2145,6 +2148,7 @@ const byWords = { app: () => t('by the app'), person: () => t('by you'), ai: () 
 const onScans = (s) => (s.scans && view.scans.some((x) => !s.scans.includes(x.k)) ? ` · ${t('on {scans} alone', { scans: view.scans.filter((x) => s.scans.includes(x.k)).map((x) => x.name).join(', ') || t('scans taken out') })}` : '')
 
 function showSteps() {
+  measuresFit(view)
   const did = new Map((view.current?.steps ?? []).map((s) => [s.id, s]))
   const back = holdPlace($('#cl-steps'), 'data-step')
   $('#cl-steps').innerHTML = view.steps.length
@@ -3178,6 +3182,7 @@ function initMesh() {
   }
   $('#cl-mesh-look').onchange = lookMesh
   $('#cl-compare').onchange = compare
+  initMeasure({ scene: () => main.scene })
   initHoles({
     view: () => view,
     scene: () => main.scene,
@@ -3628,6 +3633,7 @@ function init() {
       if ($('#cl-shows').open) $('#cl-shows').open = false
       else if (split) toggleSplit()
       else if (halfDrawn()) dropDrawing()
+      else if (tool === 'measure' && unpickMeasure()) done = true
       else if (planePicks.length || basePicks.length || bridgePicks.length || axesPicks.flat) dropPicks()
       else clearSelection()
     } else if ((k === 'delete' || k === 'backspace') && sel) press($('#cl-delete'))
@@ -3636,8 +3642,8 @@ function init() {
   })
 }
 
-/** Revo Scan's keys for its tools, and this app's own N and I. */
-const TOOL_KEYS = { v: 'orbit', m: 'rect', l: 'polygon', u: 'lasso', b: 'piece', c: 'line', s: 'msmooth', n: 'brush', i: 'item' }
+/** Revo Scan's keys for its tools, and this app's own N, I and D. */
+const TOOL_KEYS = { v: 'orbit', m: 'rect', l: 'polygon', u: 'lasso', b: 'piece', c: 'line', s: 'msmooth', n: 'brush', i: 'item', d: 'measure' }
 
 /** A tool taken up by its button: pressed again, one that picks places starts again; a plane is there to set by three clicks. */
 function takeUp(name) {
@@ -3680,6 +3686,7 @@ function letGo() {
   $('#cl-dot-acts').hidden = true
   $('#cl-align-note').hidden = true
   compareAfter()
+  dropMeasures()
 }
 /** The workspace shown for a cleanup job (and the part's own view hidden), or put away for any other. */
 export async function showClean(j) {

@@ -14,7 +14,7 @@ export const ON_POINTS = ['item']
 /** The tools that act on the mesh. */
 export const ON_MESH = ['msmooth', 'bridge']
 /** Those that take a click, not a drag: the left button held and moved turns the view under them. */
-export const CLICKS = new Set(['piece', 'item', 'dot', 'base3', 'bridge', 'axes', 'mark3', 'plane3'])
+export const CLICKS = new Set(['piece', 'item', 'dot', 'base3', 'bridge', 'axes', 'mark3', 'plane3', 'measure'])
 /** Those painted with, with a size. */
 export const BRUSHES = new Set(['brush', 'msmooth'])
 
@@ -32,6 +32,7 @@ export function keysOf(tool, split = false, took = 0) {
   if (tool === 'brush') return t('Drag paints · [ and ] change the size · Ctrl + drag turns · Shift + drag moves · Ctrl + Shift takes away · Del deletes · Esc lets go')
   if (tool === 'msmooth') return smoothKeys(took)
   if (tool === 'piece' || tool === 'item') return t('Click selects · Drag turns · Shift + drag moves · Ctrl + Shift takes away · Del deletes · Esc lets go')
+  if (tool === 'measure') return t('Click to measure · Drag turns · Shift + drag moves · Esc takes back the last place')
   if (CLICKS.has(tool)) return t('Click to pick · Drag turns · Shift + drag moves · Esc starts again')
   return t('Drag selects · Ctrl + drag turns · Shift + drag moves · Ctrl + Shift takes away · Del deletes · Esc lets go')
 }

@@ -26,6 +26,8 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   included. In Simple, "Tidy it up" opens with the line in the middle. "Colour
   by: how far it moved" shows what smoothing did to the points, and "Mesh in:
   how far off the points" what meshing did.
+- **Measure while you clean:** a distance, an angle or a circle, clicked on the
+  points or on the mesh of a cleanup, with Measure on the strip (its key is D).
 - **After the points change, the cleanup page shows the points,** not the mesh
   made before the change.
 - **One press from a raw capture to its STEP.** With "Clean the scan before

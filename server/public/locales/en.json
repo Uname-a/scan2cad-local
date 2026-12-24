@@ -620,11 +620,16 @@
   "Click three places on the scan: the plane goes through them": "Click three places on the scan: the plane goes through them",
   "Click three places or more round an edge of the scan: a circle goes through them.": "Click three places or more round an edge of the scan: a circle goes through them.",
   "Click three points on the table or turntable the part stood on": "Click three points on the table or turntable the part stood on",
+  "Click to measure · Drag turns · Shift + drag moves · Esc takes back the last place": "Click to measure · Drag turns · Shift + drag moves · Esc takes back the last place",
   "Click to pick · Drag turns · Shift + drag moves · Esc starts again": "Click to pick · Drag turns · Shift + drag moves · Esc starts again",
   "Click two opposite corners.": "Click two opposite corners.",
   "Click two places on a hole’s rim: a strip across it, to fill each half after": "Click two places on a hole’s rim: a strip across it, to fill each half after",
   "Click where it begins and where it ends. An end on another is joined to it.": "Click where it begins and where it ends. An end on another is joined to it.",
   "Click where it begins, where it ends, and a point on it.": "Click where it begins, where it ends, and a point on it.",
+  "Click {n} more place on the scan.": {
+    "one": "Click {n} more place on the scan.",
+    "other": "Click {n} more places on the scan."
+  },
   "Click {n} more point on the part or the scan (Esc starts again).": {
     "one": "Click {n} more point on the part or the scan (Esc starts again).",
     "other": "Click {n} more points on the part or the scan (Esc starts again)."
@@ -1539,6 +1544,7 @@
   "Material missing / extra": "Material missing / extra",
   "Material, process, tolerance and description, saved under a name for the next parts like this one": "Material, process, tolerance and description, saved under a name for the next parts like this one",
   "Measure": "Measure",
+  "Measure a distance, an angle or a circle on the points or on the mesh (D)": "Measure a distance, an angle or a circle on the points or on the mesh (D)",
   "Measure a length on the scan, then type what calipers read on the real part: the scan is scaled to it.": "Measure a length on the scan, then type what calipers read on the real part: the scan is scaled to it.",
   "Measure and export the part as it stands, and keep it as a new version": "Measure and export the part as it stands, and keep it as a new version",
   "Measure from here": "Measure from here",
@@ -1546,11 +1552,13 @@
     "one": "Measure it by the plan",
     "other": "Measure {n} scans by the plan"
   },
+  "Measure takes a distance, an angle or a circle: choose which in the box over the strip, then click two or three places on the points or on the mesh. Each stays drawn on the scan until you take it away, and changes nothing. Its key is D; Esc takes back the last place.": "Measure takes a distance, an angle or a circle: choose which in the box over the strip, then click two or three places on the points or on the mesh. Each stays drawn on the scan until you take it away, and changes nothing. Its key is D; Esc takes back the last place.",
   "Measure what the change does to the fit first: nothing is kept or exported": "Measure what the change does to the fit first: nothing is kept or exported",
   "Measured": "Measured",
   "Measured by the plan “{name}”, version {n}, then changed here.": "Measured by the plan “{name}”, version {n}, then changed here.",
   "Measured by the plan “{name}”, version {n}.": "Measured by the plan “{name}”, version {n}.",
   "Measured, mm": "Measured, mm",
+  "Measurements": "Measurements",
   "Measures a sloped or curved part of the scan as a surface, inside a box.": "Measures a sloped or curved part of the scan as a surface, inside a box.",
   "Measures between fitted elements, or the size of one.": "Measures between fitted elements, or the size of one.",
   "Measures how thick the scanned walls are.": "Measures how thick the scanned walls are.",
@@ -3401,8 +3409,10 @@
   "a block against the part, {pct} % of its size, taken as a clamp": "a block against the part, {pct} % of its size, taken as a clamp",
   "a bore’s end": "a bore’s end",
   "a bridge first": "a bridge first",
+  "a circle": "a circle",
   "a clamp": "a clamp",
   "a clamp against the part": "a clamp against the part",
+  "a distance": "a distance",
   "a feature of the part": "a feature of the part",
   "a file of the part has changed": "a file of the part has changed",
   "a fixture": "a fixture",
@@ -3457,6 +3467,7 @@
   "all": "all",
   "all within ±{deg}°": "all within ±{deg}°",
   "already processed": "already processed",
+  "an angle": "an angle",
   "and {n} more": "and {n} more",
   "and {n} more, red in History": {
     "one": "and {n} more, red in History",

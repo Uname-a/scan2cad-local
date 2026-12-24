@@ -1402,6 +1402,14 @@ body:not(.bench) .vpanel { padding-right: 44px; }
   .sk-head button, .sk-side button:not(.link) { min-height: 40px; min-width: 40px; }
 }
 .clean-picked, .clean-size { margin: 0; display: flex; align-items: center; gap: var(--s2); padding: 3px var(--s3); border: 1px solid var(--line); border-radius: 999px; background: var(--panel); font-size: var(--fs-s); }
+.clean-measure { box-sizing: border-box; max-width: min(560px, 100%); display: grid; gap: 4px; padding: var(--s1) var(--s3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: var(--fs-s); }
+.clean-measure[hidden] { display: none; }
+.clean-measure .row { margin: 0; align-items: center; flex-wrap: nowrap; }
+.clean-measure select { flex: none; width: auto; padding-block: 4px; }
+.clean-measure .link { flex: none; }
+.clean-measure ul { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; max-height: 60px; overflow-y: auto; }
+.clean-measure ul[hidden] { display: none; }
+.clean-measure li { display: flex; align-items: center; gap: 2px; padding-left: 8px; border: 1px solid var(--line); border-radius: var(--radius); }
 .clean-picked { border-color: var(--accent); font-variant-numeric: tabular-nums; }
 .clean-size input { width: 130px; padding: 0; }
 .clean-picked #cl-picked-w:empty { display: none; }

@@ -1666,6 +1666,11 @@ on the strip or in the stage it belongs to.
   the cleanup page has the box, the area and the volume alone. The same
   Measure tool (`tools/measure.js`) on the strip, on the points and on the
   mesh.
+  **Built (24 December).** Measure on the strip, D (`clean/measuretool.js`):
+  the part's maths (`measure.js`), its box over the strip. Esc takes back the
+  last place. What is measured stays drawn until taken away, or until a step
+  puts the scan in other axes or scales it. Not kept with the cleanup, and
+  not in its report.
 - **K87 · A slice, seen flat · Engineer · S · P2.** The cutting plane hides
   what is behind it. A thin slab at the plane, drawn flat in a small box
   beside the view, each scan in its colour: doubled layers, the gap between

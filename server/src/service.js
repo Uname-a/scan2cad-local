@@ -40,6 +40,7 @@ import { EngineUpdates } from './engineupdate.js'
 import { JobStore } from './jobs.js'
 import { LiveTry } from './live.js'
 import { Studio, STUDIO_CONFLICTS, STUDIO_INPUT } from './studio.js'
+import { settledIn } from './steplimit.js'
 import { Inbox, scansWaiting } from './inbox.js'
 import { WatchedFolder, overlaps as watchedOverlaps } from './watched.js'
 import { makeScannerBridge } from './capture/bridge.js'
@@ -360,6 +361,16 @@ export async function closeServer(server, { graceMs = 500 } = {}) {
   clearTimeout(cut)
   clearInterval(idle)
 }
+
+/**
+ * How long the service's close waits, ms, for what is under way to be kept, and then for the engine, the model runner
+ * and the pages to go: together well inside the 4 s the desktop app waits before it exits (desktop/main.cjs before-quit).
+ */
+const CLOSE_KEEP_MS = 2600
+const CLOSE_STOP_MS = 700
+
+/** Every step begun at once and waited for up to ms: one that fails, or never ends, holds up none of the others. */
+const allWithin = (ms, steps) => settledIn(Promise.allSettled(steps.map(async (step) => step())), ms)
 
 function cookie(req, name) {
   for (const part of (req.headers.cookie || '').split(';')) {
@@ -2180,24 +2191,30 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
     engineUpdates,
     jobs,
     inbox,
-    async close() {
+    /** stopMs: how long the engine, the runner and the pages are waited for, once told to stop (main.js: longer, for its browser). */
+    async close({ stopMs = CLOSE_STOP_MS } = {}) {
       clearInterval(engineSwitchTimer)
       // The queue first: nothing new starts, and a job under way is cut short as the app's stopping cuts it, kept to
-      // pick up, before the engine goes (AUDIT-2026-11-30 J4). Held to 3 s: the desktop app waits 4 s in all.
-      await Promise.race([jobs.shutDown(), new Promise((r) => setTimeout(r, 3000).unref?.())])
-      // Held to 2 s as well: what is not saved by then is there as it stood at the last shape.
-      await Promise.race([studio.close().catch(() => {}), new Promise((r) => setTimeout(r, 2000).unref?.())])
-      await live.stop().catch(() => {})
-      inbox.stop()
-      watched.stop()
-      bridge.stop()
-      await card.stop().catch(() => {})
-      for (const c of clients) c.end()
-      for (const d of Object.values(local.downloads)) d.abort?.abort()
-      RUNTIMES.builtin.stopWatching()
-      // The engine and the model runner do not wait for the pages: held up there, the desktop app's 4 s were over
-      // before either was stopped.
-      await Promise.all([closeServer(server), engine.stop(), RUNTIMES.builtin.stop()])
+      // pick up, before the engine goes (AUDIT-2026-11-30 J4). Beside it what is open in Studio is saved (what is not
+      // by then is there as it stood at the last shape), and the live view let go: one after another, a slow one used
+      // up the time the others and the engine's own stop need.
+      await allWithin(CLOSE_KEEP_MS, [() => jobs.shutDown(), () => studio.close(), () => live.stop()])
+      // The engine and the model runner are told first, and wait for none of the rest: held up there, the desktop
+      // app's 4 s were over before either was stopped.
+      await allWithin(stopMs, [
+        () => engine.stop(),
+        () => RUNTIMES.builtin.stop(),
+        () => RUNTIMES.builtin.stopWatching(),
+        () => card.stop(),
+        () => inbox.stop(),
+        () => watched.stop(),
+        () => bridge.stop(),
+        () => Object.values(local.downloads).forEach((d) => d.abort?.abort()),
+        () => {
+          for (const c of clients) c.end()
+          return closeServer(server)
+        },
+      ])
     },
   }
 }

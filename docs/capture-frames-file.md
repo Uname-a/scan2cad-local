@@ -26,8 +26,9 @@ from this page, is `server/src/capture/frames.js` (3 December).
   × 600; line type 64 in the project file) do not agree with each other on
   their stored poses: 0.18 to 0.47 mm between neighbouring frames, against
   0.05 mm in the full-size mode. Revo Scan must improve those poses while
-  fusing and not save the result. Route 2 for that mode needs its own placing
-  of frames (Y63, Y64) before it can be compared.
+  fusing and not save the result. Fusion places those frames on each other
+  first since 24 December (CAPTURE.md, Y19); each frame's own depth is also
+  wavy by 0.1 to 0.2 mm, which placing cannot mend.
 - **Some frames are kept that Revo Scan's cloud does not use.** In a laser
   scan of 714 frames, 79 landed wholly away from the fused part: 58 on the
   surroundings that Revo Scan's cleanup cut away, and 21 on nothing Revo Scan

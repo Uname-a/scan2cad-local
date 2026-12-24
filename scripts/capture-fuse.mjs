@@ -4,7 +4,10 @@
 // saved frames fused by the service (server/src/capture/fuse.js) and laid over
 // Revo Scan's own fused cloud. Not shipped; nothing in the app uses it.
 //
-//   node scripts/capture-fuse.mjs <project folder> [--spacing mm] [--every N] [--compute auto|gpu|cpu] [--out file.ply]
+//   node scripts/capture-fuse.mjs <project folder> [--spacing mm] [--every N] [--compute auto|gpu|cpu] [--stored] [--out file.ply]
+//
+// --stored fuses half-size depth frames at their stored places, not placed on
+// each other first (Y19).
 //
 // The spacing defaults to the project's own point distance. Give it a copy of a
 // project, as the plan asks: the frames file is copied again into a temporary
@@ -17,6 +20,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fuseFrames, fusedPly } from '../server/src/capture/fuse.js'
 import { openFrames } from '../server/src/capture/brands/revopoint/frames.js'
+import { placeAgain, reading, sampleOf } from '../server/src/capture/mend.js'
 import { chooseCells } from '../server/src/capture/compute.js'
 import { Grid } from '../server/src/cloud/grid.js'
 
@@ -27,7 +31,7 @@ const opt = (name, d) => {
   return i >= 0 ? args[i + 1] : d
 }
 if (!dir) {
-  console.error('usage: node scripts/capture-fuse.mjs <project folder> [--spacing mm] [--every N] [--compute auto|gpu|cpu] [--out file.ply]')
+  console.error('usage: node scripts/capture-fuse.mjs <project folder> [--spacing mm] [--every N] [--compute auto|gpu|cpu] [--stored] [--out file.ply]')
   process.exit(2)
 }
 
@@ -80,6 +84,7 @@ try {
     makeCells: use.makeCells,
     every: Number(opt('--every', 1)),
     workDir,
+    settle: !args.includes('--stored'),
     onProgress: ({ done, total }) => {
       if (Date.now() - last > 5000) {
         last = Date.now()
@@ -130,6 +135,20 @@ try {
     const tried = d.length + away
     console.log(`our points with one of theirs within 1 mm: ${((100 * d.length) / tried).toFixed(1)}% (the rest: what Revo Scan's cleanup cut, or frames it did not keep)`)
     if (d.length) console.log(`  distance to their surface: median ${pct(d, 0.5).toFixed(4)} mm, 90th percentile ${pct(d, 0.9).toFixed(4)} mm`)
+    // The same with ours brought onto theirs by one rigid move: what is left is shape, not where the whole lies.
+    const seen = []
+    for (let i = 0; i < cloud.count; i++) if (cloud.frames[i] >= 4) seen.push(cloud.positions[3 * i], cloud.positions[3 * i + 1], cloud.positions[3 * i + 2])
+    const some = sampleOf(Float32Array.from(seen), 20000)
+    const surface = {
+      near: (x, y, z) => {
+        const m = nearest(gT, x, y, z, 1)
+        return m && { q: theirs.P.subarray(3 * m.j, 3 * m.j + 3), n: theirs.N.subarray(3 * m.j, 3 * m.j + 3) }
+      },
+    }
+    const as = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+    const onto = placeAgain(some, as, surface, { rounds: 30, reach: 1 })
+    const [a, b] = [as, onto?.pose ?? as].map((m) => reading(some, m, surface))
+    if (a.off !== null) console.log(`  points four frames or more saw: median ${a.off.toFixed(4)} mm (${(100 * a.lands).toFixed(0)}% near), brought onto theirs by one rigid move ${b.off.toFixed(4)} mm (${(100 * b.lands).toFixed(0)}%)`)
     // Theirs covered by ours: each of a sample of their points with one of ours within twice the spacing.
     const gO = new Grid(cloud.positions, cloud.count, Math.max(1, 2 * spacing))
     let covered = 0

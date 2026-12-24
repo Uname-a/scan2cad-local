@@ -1416,8 +1416,8 @@ What is in it, and how it is laid out, is in `docs/capture-frames-file.md`.
   - **Against Revo Scan's own cloud**, at its own distance: every one of
     its points has one of ours near. Ours seen by four frames or more lie
     0.012 to 0.013 mm from its surface (laser) and 0.032 mm (full-field);
-    seen by one frame, 0.06 and 0.13 mm. The half-size depth mode is
-    0.26 mm off and says why, until Y63 and Y64.
+    seen by one frame, 0.06 and 0.13 mm. The half-size depth mode was
+    0.26 mm off, and is placed first since 24 December (below).
   - **What 0.05 mm gives:** only what the frames hold. The laser copy's
     points are sparser than 0.05 mm, so there each cell holds one point
     and nothing is averaged.
@@ -1436,6 +1436,29 @@ What is in it, and how it is laid out, is in `docs/capture-frames-file.md`.
   - **Tried** in the window on the cap's project: 2,722 laser frames,
     21.4 million points, fused at 0.2 mm into 5.5 million on the card in
     27 s and opened in a cleanup; Revo Scan's projects unchanged.
+  - **Half-size depth, 24 December**: `server/src/capture/settle.js`. Before
+    such frames are fused, every frame is placed on the surface all of them
+    make, three rounds, from 3 mm cells to 2 mm; the whole is then brought
+    back to the scan's own place, and the new places are taken only if the
+    frames lie nearer each other. Nothing is asked; the log says it.
+    - On five real scans (224 to 939 frames), 1 mm cells seen by four
+      frames or more: the frames' scatter 0.253 to 0.140 mm, 0.246 to
+      0.151, 0.211 to 0.174, 0.202 to 0.188 and 0.170 to 0.163.
+    - Against Revo Scan's cloud of the same frames, at its own distance,
+      on the four of them that have one, points seen by four frames or more
+      (the whole brought onto theirs by one rigid move): 0.169 to 0.139 mm,
+      0.377 to 0.306, 0.247 to 0.227 and 0.228 to 0.222. The first scan's
+      cloud lies 0.3 mm beside theirs as a whole.
+    - **Not as good as the other modes, and it cannot be by placing
+      alone.** Even with each frame placed on Revo Scan's own cloud (a
+      trial, two scans) the fused points lie 0.10 and 0.18 mm from it: the
+      depth in one frame is wavy by that much. Revo Scan must smooth it.
+      More rounds bring the frames nearer each other but bend the whole, so
+      there are three. It adds about 10 s to 900 frames.
+    - **Not yet:** a sixth scan (812 frames, 101 million points), too big for
+      the card at its own distance, was tried only at 1 mm (0.192 to
+      0.179); the wave in one frame's depth taken out; frames that
+      kept their markers placed by those as well (Y64).
 - **Y20 · Sureness shown and used · Both · M · P1.** The cloud coloured by
   that disagreement; the scan check and the inspection report say where the
   scan itself is unsure, in mm, instead of treating every point alike. The

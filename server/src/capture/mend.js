@@ -104,7 +104,7 @@ function pointsOf(sample) {
 }
 
 /** An even sample of a frame's points, at most `most`, in its camera: Float32Array. */
-function sampleOf(points, most) {
+export function sampleOf(points, most) {
   const n = points.length / 3
   if (n <= most) return Float32Array.from(points)
   const out = new Float32Array(3 * most)
@@ -122,7 +122,7 @@ function sampleOf(points, most) {
  * gives the nearest cell's point within the 27 round (x, y, z) that two other frames or more saw, as
  * { q: [x, y, z], n: [nx, ny, nz], d } or null.
  */
-function surfaceOf(cells) {
+export function surfaceOf(cells) {
   const sums = cells.sums()
   const cloud = cellsToCloud(sums)
   const s = cells.s
@@ -206,9 +206,10 @@ function nudge(m, x) {
 /**
  * A frame placed again on the surface the others make, from its pose: point to plane, a few rounds, damped so that a
  * shape that does not hold a direction (a flat face) leaves it as it was. { pose, rounds } or null where too few of its
- * points have the surface near.
+ * points have the surface near. soft (mm): a point this far off counts half, one further off less still; by default all
+ * within reach count alike.
  */
-export function placeAgain(sample, pose, surface, { rounds = 20, reach = 3 * CHECK_SPACING } = {}) {
+export function placeAgain(sample, pose, surface, { rounds = 20, reach = 3 * CHECK_SPACING, soft = Infinity } = {}) {
   let m = Array.from(pose)
   const w = new Float64Array(3)
   const n = sample.length / 3
@@ -227,9 +228,10 @@ export function placeAgain(sample, pose, surface, { rounds = 20, reach = 3 * CHE
       if (Math.abs(e) > reach) continue
       // d e / d (turn, shift): (w × n, n).
       const J = [w[1] * nz - w[2] * ny, w[2] * nx - w[0] * nz, w[0] * ny - w[1] * nx, nx, ny, nz]
+      const h = 1 / (1 + (e / soft) ** 2)
       for (let a = 0; a < 6; a++) {
-        b[a] -= J[a] * e
-        for (let c = 0; c < 6; c++) A[a][c] += J[a] * J[c]
+        b[a] -= h * J[a] * e
+        for (let c = 0; c < 6; c++) A[a][c] += h * J[a] * J[c]
       }
       used++
       lever += w[0] * w[0] + w[1] * w[1] + w[2] * w[2]

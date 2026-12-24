@@ -13,6 +13,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   → Add-ons → *Fuse scans again on* chooses Auto, the graphics card or the
   processor, and says which card was found, or why none. On Auto, a computer
   without one, or a card that fails, uses the processor: slower, the same scan.
+- **Half-size full-field scans are fused better.** Their frames are stored
+  tenths of a millimetre apart. *Fuse again* now places them on each other
+  first: on five real scans they lie 4 to 45 % nearer each other, and the
+  scan nearer Revo Scan's own. It stays coarser than the other modes.
 - **Check its frames finds a full-field frame that slid along a flat face.**
   Most of what such a frame sees is flat, so it still lay on the others'
   surface and was passed. The check now looks at its edges and its markers

@@ -120,7 +120,7 @@ test('an engine that lists every hole by its number: all but the bores\' ends in
     assert.equal(fills.length, 1)
     assert.deepEqual(fills[0][1].holes, Array.from({ length: 270 }, (_, i) => i + 1), 'neither the bore nor the wide opening')
     assert.deepEqual([r.holes, r.filled, r.bores.length], [271, 270, 1])
-    assert.match(said[0], /271 under 8 mm in the scan, filling 270 of them in one go/)
+    assert.match(said[1], /271 under 8 mm in the scan, filling 270 of them in one go/)
     // Refused as a whole, the way of an engine without the list.
     whole = false
     assert.equal(await fillScanHoles({ dir, size: 8, tryCall, log: (x) => said.push(x) }), null)

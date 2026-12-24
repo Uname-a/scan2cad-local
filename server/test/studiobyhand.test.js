@@ -124,6 +124,8 @@ test('the app stopped: a second half that ran goes back to waiting, one in the q
   // Found queued at the next start: still held over from Studio.
   const again = make()
   assert.deepEqual([again.get(job.id).status, again.get(job.id).handed.project], ['queued', WORK.project])
+  // The page's list of steps goes by it.
+  assert.equal(again.summary(again.get(job.id)).handed, true)
   again.setQueue({ paused: false })
   await settle(again)
   assert.equal(specs.at(-1).handed.project, WORK.project)

@@ -96,6 +96,7 @@ const CLEAR_OF_BORES = 0.85
  * [{ centre, radius }] } or null when nothing was filled.
  */
 export async function fillScanHoles({ dir, size, tryCall, log = () => {}, now = Date.now }) {
+  log(`Holes: finding those under ${size} mm`)
   const listed = (await tryCall('mesh_fill_holes_preview', { size }, { quiet: true }))?.json?.list
   if (Array.isArray(listed)) {
     const t0 = now()

@@ -54,7 +54,7 @@ export function renderSteps() {
         ? [seen[0], 'export', 'verify', 'report']
         : hand && job.handed
           ? HAND_THEN
-          : (hand ? HAND_FIRST : RUN_ORDER).filter((s) => !['merge', 'wrap', 'review'].includes(s) || seen.includes(s) || (s === 'merge' && job.pieces))
+          : (hand ? HAND_FIRST : RUN_ORDER).filter((s) => !['cleanfirst', 'merge', 'wrap', 'review'].includes(s) || seen.includes(s) || (s === 'cleanfirst' && (job.cleanFirst || state?.settings?.cleaning?.beforeRuns)) || (s === 'merge' && job.pieces))
   for (const s of seen) if (!order.includes(s)) order = [...order, s]
   const now = job.status !== 'running' ? null : hand && job.handed ? (job.stage === 'model' ? 'engine' : job.stage) : job.stage === 'engine' ? 'ingest' : job.stage
   const at = Object.fromEntries(run.map((x) => [x.stage, x.at]))

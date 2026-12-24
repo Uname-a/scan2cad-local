@@ -469,7 +469,7 @@ function renderDetail() {
       : cut.paused
       ? `<span>${t('This run is <b>paused</b>. Its checkpoint is kept: resume it to carry on from there.')}</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Resume'))}</button> <button type="button" id="d-resume-again">${esc(t('Start again'))}</button>`
       : cut.cancelled
-      ? `<span>${t('This run was <b>cancelled</b>. Its last checkpoint is kept, so the turns paid for are not lost.')}</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Pick up where it stopped'))}</button> <button type="button" id="d-resume-again">${esc(t('Start again'))}</button>`
+      ? `<span>${cut.turns ? t('This run was <b>cancelled</b>. Its last checkpoint is kept, so the turns paid for are not lost.') : t('This run was <b>cancelled</b>. Its last checkpoint is kept.')}</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Pick up where it stopped'))}</button> <button type="button" id="d-resume-again">${esc(t('Start again'))}</button>`
       : cut.kind === 'edit'
         ? `<span>${
             cut.request?.instruction

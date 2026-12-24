@@ -42,7 +42,7 @@ const FEATURES = {
   cutPlane: [mark('cut'), 'cutPlane'],
   mirror: [mark('mirror'), 'mirror'],
   boolean: [mark('combine'), 'boolean'],
-  sheet: [mark('sheet metal'), 'sheet'],
+  sheet: [mark('sheet'), 'sheet'],
   split: [mark('split'), 'split'],
   loft: [mark('loft'), 'loft'],
   sweep: [mark('sweep'), 'sweep'],

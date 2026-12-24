@@ -46,7 +46,8 @@ const KIND_WORDS = {
   cutPlane: mark('cut'),
   mirror: mark('mirror'),
   boolean: mark('combine'),
-  sheet: mark('sheet metal'),
+  // A sketch's lines pulled into a surface, not sheet metal.
+  sheet: mark('sheet'),
   split: mark('split'),
   loft: mark('loft'),
   sweep: mark('sweep'),

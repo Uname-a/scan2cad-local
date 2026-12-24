@@ -89,15 +89,18 @@ test('a scan held against the person’s own CAD part: nothing here builds that 
 })
 
 test('every help has its button', () => {
-  const all = nextSteps({ grade: 'look', ai: true, takes: true, result: builtIn({ review: { withinT: 5 }, align: { largestTiltDeg: 3 }, unitsHint: { sizeMm: [1, 1, 1] }, scanAdvice: [{ kind: 'noisy' }, { kind: 'missing', pct: 30 }] }) })
+  const all = nextSteps({ grade: 'look', ai: true, takes: true, photo: true, result: builtIn({ review: { withinT: 5 }, align: { largestTiltDeg: 3 }, unitsHint: { sizeMm: [1, 1, 1] }, scanAdvice: [{ kind: 'noisy' }, { kind: 'missing', pct: 30 }] }) })
   assert.deepEqual(all.map((s) => s.id).sort(), Object.keys(BUTTONS).sort())
 })
 
 test('a side never scanned: a scan of it added, where the part takes one, after looking where it is off', () => {
+  assert.deepEqual(nextSteps({ grade: 'look', ai: true, takes: true, result: result({ scanAgain: { places: [{ why: 'thin' }] } }) }).map((s) => s.id), ['where', 'scan'], 'some places alone (Y91)')
   const missing = (unseen) => ({ scanAdvice: [{ kind: 'missing', pct: 31, unseen }] })
   assert.deepEqual(ids(result(missing(['-z']))), ['where'], 'not where the part takes no scan')
   assert.deepEqual(ids(builtIn(missing(['-z'])), { takes: true }), ['improve', 'where', 'scan'])
   const steps = nextSteps({ grade: 'close', takes: true, result: result(missing([])) })
   assert.equal(steps.at(-1).vars.pct, 31)
   assert.ok(BUTTONS.scan)
+  // A photo of it, where an AI model that sees can be asked for changes (ROADMAP.md A10).
+  assert.deepEqual(ids(builtIn(missing(['-z'])), { takes: true, photo: true }), ['improve', 'where', 'scan', 'photo'])
 })

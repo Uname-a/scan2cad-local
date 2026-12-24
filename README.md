@@ -100,8 +100,8 @@ run: choose **More info → Run anyway**. On Linux, the AppImage may need
    `r_round`…), so the part can be changed under **Features** without a
    model.
 2. **Start the engine.** It asks once: what the model reads (measurements,
-   pictures of the part, file names) goes to that model's provider, unless
-   the model runs on this computer.
+   pictures of the part, file names, and the description, hints and photos you
+   give) goes to that model's provider, unless the model runs on this computer.
 
 **Look first:** a scan dropped on the window is shown before anything runs:
 the 3D view has it as its file does, with its size and the units it is read
@@ -127,6 +127,17 @@ whichever is installed) opens the 3MF in it. **More files → Slice and
 print…** slices it here with OrcaSlicer, Bambu Studio or PrusaSlicer and your
 own settings there, and sends the job to a printer on your network (Settings →
 Printers: OctoPrint, Klipper, PrusaLink, Bambu Lab in LAN mode) or saves it.
+
+**Photos of the part:** a scan does not show everything. Add photos under the
+description (drop, paste or pick them; JPEG, PNG or WebP, eight at most) and
+say what each shows: the part as it was scanned, before it broke or another like
+it, or a side the scan missed. The AI model builds what they show there, its
+sizes from the scan, from symmetry or from standard sizes: what it made so is
+listed as inferred, with its photo. Place, time and camera are taken out of the
+file first. Photos can also go with a change asked for, on the command line
+(`--photo`) and in the inbox, where a picture named after the scan
+(`bracket.jpg`, `bracket before.jpg`) goes with it. With no AI model, or one
+without vision, nobody looks at them, and the app says so.
 
 **Broken parts:** under "Is it broken?" in the details, choose **rebuild it
 whole** or **make only the missing piece**. The AI model finds the break and
@@ -505,6 +516,7 @@ scripts/setup.ps1          # or scripts/setup.sh — clones and builds the engin
 node scripts/fetch-llama.mjs  # the pinned llama.cpp runner into vendor/llama (the build scripts do this too)
 node scripts/build-revopoint-hid.mjs  # the Revopoint add-on's helper (MSVC or cc; the build scripts do this too, and an installer is refused without it)
 node scripts/build-camera-reader.mjs  # the scanner add-ons' camera reader (MSVC or c++; the same)
+node scripts/build-capture-helper.mjs  # the scanner add-ons' graphics card helper (MSVC or c++; the same; --kernels after a change to its .cu, which needs the CUDA toolkit)
 npm --prefix desktop start # the desktop app from source
 node server/src/main.js --open   # the service alone; the engine page then runs in your Chrome/Edge
 npm --prefix server test   # unit tests

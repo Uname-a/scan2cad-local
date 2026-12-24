@@ -33,6 +33,9 @@ import { openSettings } from './settings.js'
 import { syncStudio } from './studio.js'
 import { offers, rebuildPaid, renderNext } from './nextstep.js'
 import { addedHtml, pickScan, takesScan } from './addscan.js'
+import { showRefused } from './addbyhand.js'
+import { againHtml } from './scanagain.js'
+import { photoOfMissing, takesPhoto } from './photos.js'
 import { syncPlaces } from './places.js'
 import { pickTab, syncTabs, tabAvail } from './tabs.js'
 import { showTree, showTried, tree, treeEdits } from './tree.js'
@@ -274,6 +277,7 @@ function drawHead() {
   $('#d-trial').hidden = !job.trial
   write($('#d-trial'), job.trial ? t('Trial: this scan was put together here from the scanner’s saved frames. How accurate that is has not been shown on an object of known size yet, so take its sizes as a trial.') : '')
   renderNext(v.cls)
+  showRefused(job)
   syncPlaces()
   // A scan checked against a CAD part: its line above opens with Pass or Fail, which the run's own "not done" would speak over.
   const judged = FINISHED.includes(job.status) && result?.inspect?.verdict
@@ -386,7 +390,7 @@ function adviceHtml(a) {
     const what = t('{pct} % of the part has no scan near it: the model filled it in.', { pct: num(a.pct) })
     const sides = a.unseen?.length ? t('Not scanned: {sides}. The side a part stands on is never seen: scan it again standing on another, and add that scan to this part. Leave marker dots on the part in both scans, or see some of the same faces in both.', { sides: a.unseen.map(sideName).join(', ') }) : ''
     const more = t('Deep holes and pockets need the scanner tilted into them; thin edges and inside corners, scanning closer.')
-    const add = takesScan(detail) ? ` ${esc(rebuildPaid(detail.job))} <button type="button" class="link" id="d-advice-scan">${esc(t('Add a scan of it…'))}</button>` : ''
+    const add = takesScan(detail) ? ` ${esc(rebuildPaid(detail.job))} <button type="button" class="link" id="d-advice-scan">${esc(t('Add a scan of it…'))}</button>${takesPhoto() ? ` <button type="button" class="link" id="d-advice-photo">${esc(t('Add a photo of it…'))}</button>` : ''}` : ''
     return `<li>${esc(what)}${sides ? ` ${esc(sides)}` : ''} ${esc(more)}${add}</li>`
   }
   return ''
@@ -449,10 +453,12 @@ export function renderChecks() {
   // Scanning advice (scanadvice.js): faces that read noisy and the part's share with no scan near, with their likely causes.
   const advice = result?.scanAdvice ?? []
   const added = addedHtml(result)
-  $('#d-checks').hidden = (!checks.length && !advice.length && !added) || job.status === 'running' || job.status === 'queued'
-  $('#d-checks').innerHTML = [added ? `<b>${esc(t('Added scan'))}</b><ul>${added}</ul>` : '', checks.length ? `<b>${esc(t('Scan check'))}</b><ul>${checks.map((c) => `<li>${esc(checkText(c))}</li>`).join('')}</ul>` : '', advice.length ? `<b>${esc(t('Scanning advice'))}</b><ul>${advice.map(adviceHtml).join('')}</ul>` : ''].join('')
+  const again = againHtml()
+  $('#d-checks').hidden = (!checks.length && !advice.length && !added && !again) || job.status === 'running' || job.status === 'queued'
+  $('#d-checks').innerHTML = [added ? `<b>${esc(t('Added scan'))}</b><ul>${added}</ul>` : '', checks.length ? `<b>${esc(t('Scan check'))}</b><ul>${checks.map((c) => `<li>${esc(checkText(c))}</li>`).join('')}</ul>` : '', advice.length ? `<b>${esc(t('Scanning advice'))}</b><ul>${advice.map(adviceHtml).join('')}</ul>` : '', again].join('')
   if ($('#d-advice-spray')) $('#d-advice-spray').onclick = openSpray
   if ($('#d-advice-scan')) $('#d-advice-scan').onclick = pickScan
+  if ($('#d-advice-photo')) $('#d-advice-photo').onclick = photoOfMissing
 }
 
 function renderDetail() {

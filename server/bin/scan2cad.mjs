@@ -7,9 +7,10 @@
 //
 //   scan2cad <scan | folder | pattern> ... [--out <folder>] [--tolerance <mm>]
 //            [--units mm|cm|in] [--broken whole|piece] [--description <text>]
+//            [--photo <file>] [--photo-before <file>] [--photo-side <file>]
 //            [--scanner-coordinates | --squared] [--no-wait] [--quiet]
 //   scan2cad --clean [--clean-with <preset>] <scan | folder | pattern> ... [--out <folder>]
-//   scan2cad add <job id> <scan> [--units mm|cm|m|in] [--shows any] [--no-rebuild] [--no-wait]
+//   scan2cad add <job id> <scan> [--units mm|cm|m|in] [--across <mm>] [--shows any] [--no-rebuild] [--no-wait]
 //   scan2cad diagnostics [<job id>] [--out <file>] [--no-pictures]
 //   scan2cad queue [pause | resume | at <HH:MM> | move <job id> up|down|top|bottom|<n>]
 //   scan2cad pause <job id> | resume <job id>
@@ -28,6 +29,7 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { isScan, filesOf } from '../src/openfiles.js'
 import { addedLines } from '../src/addedwords.js'
+import { MAX_PHOTOS, SHOWS } from '../src/photos.js'
 
 /** A job's statuses that end the wait: jobs.js TERMINAL (a test keeps the two the same). */
 export const DONE = new Set(['done', 'target_reached', 'not_done', 'changed', 'failed', 'cancelled', 'waiting', 'byhand', 'interrupted', 'paused'])
@@ -61,6 +63,14 @@ const HELP = `scan2cad — scans to CAD through Scan2CAD Local
   --units mm|cm|in      the scan's units, when its file does not say
   --broken whole|piece  a broken part: rebuilt whole, or the missing piece alone
   --description <text>  what the part is: material, process, known sizes
+  --photo <file>        a photo of the part, for the AI model: it says what is
+                        there where the scan did not see, never how big it is.
+                        With a cloud model it goes to that model's provider,
+                        without the place, time and camera in its file. JPEG,
+                        PNG or WebP; each option as often as wanted, 8 in all,
+                        with one scan (or the pieces of one part)
+  --photo-before <file> one of the part before it broke, or of another like it
+  --photo-side <file>   one of a side the scan missed
   --scanner-coordinates the files where the part sat in the scan, so parts of
                         an assembly line up (--squared: on the axes instead;
                         neither: as the app's settings say)
@@ -85,13 +95,16 @@ const HELP = `scan2cad — scans to CAD through Scan2CAD Local
   --quiet               only each scan's outcome
   -h, --help            this
 
-  scan2cad add <job id> <scan> [--units mm|cm|m|in] [--shows any] [--no-rebuild] [--no-wait]
+  scan2cad add <job id> <scan> [--units mm|cm|m|in] [--across <mm>] [--shows any] [--no-rebuild] [--no-wait]
 
   Another scan of a finished part, of what the first did not see: placed on
   the first by marker dots or shape, and the part measured against it. Where
   it shows otherwise the part is built again there, by the app's AI model
   where one is set up (which may cost money), else by the built-in route.
   Not placed surely, it is refused and the part stays as it was (exit code 1).
+  --across <mm>         what calipers read across a flat part turned over, of
+                        which both scans saw the rim alone: it lies that far
+                        from the first scan's side
   --shows any           the scan may show nothing new: a part that looks the
                         same turned over is then refused, not taken as the
                         side the first scan did not see
@@ -136,7 +149,7 @@ note first. When it is not running it is started without a window, and closed
 again when the scans are done.`
 
 export function parseArgs(argv) {
-  const o = { inputs: [], out: null, tolerance: null, units: null, broken: null, description: '', scanFrame: null, pieces: false, preset: null, clean: false, cleanWith: null, route: 'app', json: false, wait: true, quiet: false, help: false }
+  const o = { inputs: [], out: null, tolerance: null, units: null, broken: null, description: '', photos: [], scanFrame: null, pieces: false, preset: null, clean: false, cleanWith: null, route: 'app', json: false, wait: true, quiet: false, help: false }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     const val = () => {
@@ -157,6 +170,9 @@ export function parseArgs(argv) {
       if (!['whole', 'piece'].includes(b)) throw new Error('--broken takes whole or piece')
       o.broken = { mode: b }
     } else if (a === '--description') o.description = val()
+    else if (a === '--photo') o.photos.push({ file: val(), shows: 'now' })
+    else if (a === '--photo-before') o.photos.push({ file: val(), shows: 'before' })
+    else if (a === '--photo-side') o.photos.push({ file: val(), shows: 'side' })
     else if (a === '--scanner-coordinates') o.scanFrame = true
     else if (a === '--squared') o.scanFrame = false
     else if (a === '--pieces') o.pieces = true
@@ -175,7 +191,29 @@ export function parseArgs(argv) {
     else if (a.startsWith('-')) throw new Error(`Unknown option ${a}`)
     else o.inputs.push(a)
   }
+  if (o.photos.length > MAX_PHOTOS) throw new Error(`${MAX_PHOTOS} photos at most`)
+  if (o.photos.length && (o.clean || o.route === 'builtin')) throw new Error('photos are for an AI model: neither a cleanup nor the built-in route looks at them')
   return o
+}
+
+/**
+ * Photos of the part (server photos.js) sent to a job: [{ file, shows, note }], one of them that cannot be taken said by
+ * its name. change: given with a change. Their ids.
+ */
+export async function sendPhotos(api, job, photos = [], { change = false } = {}) {
+  const ids = []
+  if ((photos ?? []).length > MAX_PHOTOS) throw new Error(`${MAX_PHOTOS} photos at most.`)
+  for (const p of photos ?? []) {
+    const file = path.resolve(String(p?.file ?? ''))
+    if (!p?.file || !fs.existsSync(file) || !fs.statSync(file).isFile()) throw new Error(`No such photo: ${p?.file ?? '(none given)'}`)
+    const q = new URLSearchParams({ shows: Object.hasOwn(SHOWS, p.shows) ? p.shows : 'now', note: String(p.note ?? ''), ...(change ? { change: '1' } : {}) })
+    try {
+      ids.push((await api.putFile(`/api/jobs/${job}/photos?${q}`, file)).photo.id)
+    } catch (err) {
+      throw new Error(`${path.basename(file)}: ${err.message}`, { cause: err })
+    }
+  }
+  return ids
 }
 
 /** The scans named: files, every scan in a folder, a * or ? pattern in the last part of a path. */
@@ -576,15 +614,18 @@ export async function control(cmd, argv, { signal, say = (m) => console.log(m) }
   }
 }
 
-/** scan2cad add's arguments: { job, file, units, shows, rebuild, wait }. */
+/** scan2cad add's arguments: { job, file, units, across, shows, rebuild, wait }. */
 export function parseAddArgs(argv) {
-  const o = { job: null, file: null, units: null, shows: 'unseen', rebuild: true, wait: true }
+  const o = { job: null, file: null, units: null, across: null, shows: 'unseen', rebuild: true, wait: true }
   const rest = []
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--no-rebuild') o.rebuild = false
     else if (a === '--no-wait') o.wait = false
-    else if (a === '--units' || a === '--shows') {
+    else if (a === '--across') {
+      o.across = Number(argv[++i])
+      if (!(o.across > 0)) throw new Error('--across takes what calipers read, mm')
+    } else if (a === '--units' || a === '--shows') {
       const v = argv[++i]
       const may = a === '--units' ? ['mm', 'cm', 'm', 'in'] : ['unseen', 'any']
       if (!may.includes(v)) throw new Error(`${a} takes ${may.join(', ')}`)
@@ -611,7 +652,7 @@ export async function addScan(argv, { signal, say = (m) => console.log(m), pause
     if (!found) return fail('Scan2CAD Local is not running. Start it, then run this again.')
     const { api } = found
     const sent = await api.putFile(`/api/jobs/${o.job}/scans/${encodeURIComponent(path.basename(o.file))}`, o.file)
-    const j = await api.post(`/api/jobs/${o.job}/scans`, { id: sent.id, file: sent.file, units: o.units, shows: o.shows, rebuild: o.rebuild })
+    const j = await api.post(`/api/jobs/${o.job}/scans`, { id: sent.id, file: sent.file, units: o.units, ...(o.across ? { across: o.across } : {}), shows: o.shows, rebuild: o.rebuild })
     say(`${j.name}: ${sent.file} is being added.${paysWords(j) ? ` Built again where it shows otherwise, it ${paysWords(j)}.` : ''}`)
     if (!o.wait) return 0
     let s
@@ -660,6 +701,8 @@ export async function main(argv = process.argv.slice(2), { stop = new AbortContr
   try {
     scans = expandInputs(o.inputs)
     if (!scans.length) throw new Error('No scans found in what was named.')
+    if (o.photos.length && scans.length > 1 && !o.pieces) throw new Error('photos go with one part: name one scan, or the pieces of one with --pieces.')
+    for (const p of o.photos) if (!fs.existsSync(p.file)) throw new Error(`No such photo: ${p.file}`)
   } catch (err) {
     console.error(`scan2cad: ${err.message}`)
     return 2
@@ -710,6 +753,7 @@ export async function main(argv = process.argv.slice(2), { stop = new AbortContr
       const job = await api.post('/api/jobs', { name, description: o.description, tolerance: o.tolerance, units: o.units, broken: o.broken, scanFrame: o.scanFrame, pieces, ...(o.preset ? { preset: o.preset } : {}), ...(o.route === 'builtin' ? { route: 'builtin' } : {}), ...(o.clean ? { purpose: 'clean', cleanPreset } : {}) })
       queued.push(job.id)
       for (const f of (pieces ? scans : [scan]).flatMap((one) => filesOf(one))) await api.putFile(`/api/jobs/${job.id}/files/${encodeURIComponent(path.basename(f))}`, f)
+      await sendPhotos(api, job.id, o.photos)
       const started = await api.post(`/api/jobs/${job.id}/start`)
       jobs.push({ scan, id: job.id, last: '', t0: Date.now(), pays: started?.pays ?? null })
       say(`Queued ${path.basename(scan)}${o.clean ? ` to clean (${cleanPreset})` : ''}${paysWords(started) ? `: it ${paysWords(started)}` : ''}`)

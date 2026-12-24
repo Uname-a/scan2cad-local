@@ -22,6 +22,16 @@
 //     the surface cannot take, or one whose points lie clearly closer to the
 //     others' surface by its markers' place than by the program's, is placed
 //     again there: a step of its own kind of words.
+//  5. A depth frame (full field) sees a whole patch, much of it flat, and
+//     flat faces hide a frame moved along them: the median says nothing. So a
+//     depth frame is also read by the root mean square of its distances, in
+//     which the edges count. Apart from its markers' place by more than the
+//     scan's frames are (DEPTH_APART), it is placed by them where that brings
+//     its points nearer; with no marker place, it is placed on the surface
+//     again to see, and is wrong where that moves it (DEPTH_MOVED) and takes
+//     a clear part of the distance away (DEPTH_BETTER). Its markers' place is
+//     taken before the surface's: they hold it every way, a flat patch does
+//     not.
 //
 // Nothing is changed by the check: it proposes steps, each of which can be
 // switched off, and fusion (fuse.js) takes the ones switched on (skip, poses).
@@ -47,6 +57,13 @@ export const MARKER_FRAMES = 10
 export const MARKER_APART = 0.5
 /** Placed by its markers, a frame's points must lie this many times nearer the surface than by the program's place. */
 export const MARKER_NEARER = 1.5
+
+/** A depth frame this far from its markers' place (mm, over its markers), and six times the scan's median, is looked at. */
+export const DEPTH_APART = 0.12
+/** Without a marker place: a depth frame the surface moves this far (mm, over its points), leaving no more than DEPTH_BETTER of its distances' root mean square and taking DEPTH_TAKEN mm out of it (the difference of the squares), is placed wrongly. */
+export const DEPTH_MOVED = 0.2
+export const DEPTH_BETTER = 0.85
+export const DEPTH_TAKEN = 0.015
 
 const fail = (message, code = 'mend-refused') => Object.assign(new Error(message), { code })
 const median = (a) => {
@@ -77,8 +94,17 @@ function lookedAt(sample, pose) {
   return n ? sum.map((v) => v / n) : [pose[3], pose[7], pose[11]]
 }
 
+/** A hundred of a sample's points as [x, y, z], to say how far apart two places of a frame are. */
+function pointsOf(sample) {
+  const n = sample.length / 3
+  const step = Math.max(1, Math.floor(n / 100))
+  const out = []
+  for (let i = 0; i < n; i += step) out.push([sample[3 * i], sample[3 * i + 1], sample[3 * i + 2]])
+  return out
+}
+
 /** An even sample of a frame's points, at most `most`, in its camera: Float32Array. */
-function sampleOf(points, most) {
+export function sampleOf(points, most) {
   const n = points.length / 3
   if (n <= most) return Float32Array.from(points)
   const out = new Float32Array(3 * most)
@@ -96,7 +122,7 @@ function sampleOf(points, most) {
  * gives the nearest cell's point within the 27 round (x, y, z) that two other frames or more saw, as
  * { q: [x, y, z], n: [nx, ny, nz], d } or null.
  */
-function surfaceOf(cells) {
+export function surfaceOf(cells) {
   const sums = cells.sums()
   const cloud = cellsToCloud(sums)
   const s = cells.s
@@ -128,7 +154,7 @@ function surfaceOf(cells) {
   return { near, cells: sums.count }
 }
 
-/** How a frame's sample sits on the surface, placed by pose: { lands (share on it), off (median |distance| along the normal, mm) }. */
+/** How a frame's sample sits on the surface, placed by pose: { lands (share on it), off and rms (the median |distance| along the normal and their root mean square, mm; null for none) }. */
 export function reading(sample, pose, surface) {
   const w = new Float64Array(3)
   const d = []
@@ -139,7 +165,7 @@ export function reading(sample, pose, surface) {
     if (!hit) continue
     d.push(Math.abs((w[0] - hit.q[0]) * hit.n[0] + (w[1] - hit.q[1]) * hit.n[1] + (w[2] - hit.q[2]) * hit.n[2]))
   }
-  return { lands: n ? d.length / n : 0, off: median(d) }
+  return { lands: n ? d.length / n : 0, off: median(d), rms: d.length ? Math.sqrt(d.reduce((s, v) => s + v * v, 0) / d.length) : null }
 }
 
 /** The solution of the 6 × 6 system A x = b (A symmetric, damped), by elimination; null where it is singular. */
@@ -180,9 +206,10 @@ function nudge(m, x) {
 /**
  * A frame placed again on the surface the others make, from its pose: point to plane, a few rounds, damped so that a
  * shape that does not hold a direction (a flat face) leaves it as it was. { pose, rounds } or null where too few of its
- * points have the surface near.
+ * points have the surface near. soft (mm): a point this far off counts half, one further off less still; by default all
+ * within reach count alike.
  */
-export function placeAgain(sample, pose, surface, { rounds = 20, reach = 3 * CHECK_SPACING } = {}) {
+export function placeAgain(sample, pose, surface, { rounds = 20, reach = 3 * CHECK_SPACING, soft = Infinity } = {}) {
   let m = Array.from(pose)
   const w = new Float64Array(3)
   const n = sample.length / 3
@@ -201,9 +228,10 @@ export function placeAgain(sample, pose, surface, { rounds = 20, reach = 3 * CHE
       if (Math.abs(e) > reach) continue
       // d e / d (turn, shift): (w × n, n).
       const J = [w[1] * nz - w[2] * ny, w[2] * nx - w[0] * nz, w[0] * ny - w[1] * nx, nx, ny, nz]
+      const h = 1 / (1 + (e / soft) ** 2)
       for (let a = 0; a < 6; a++) {
-        b[a] -= J[a] * e
-        for (let c = 0; c < 6; c++) A[a][c] += J[a] * J[c]
+        b[a] -= h * J[a] * e
+        for (let c = 0; c < 6; c++) A[a][c] += h * J[a] * J[c]
       }
       used++
       lever += w[0] * w[0] + w[1] * w[1] + w[2] * w[2]
@@ -225,7 +253,7 @@ const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
 /**
  * Every frame placed by its markers alone (CAPTURE.md Y59 to Y64): tracked in order, the map solved at the end with each
  * frame's dots paired again, and the places brought into the program's world by one rigid move (fitted to the frames'
- * markers as both place them, frames over 1 mm apart left out of the fit after the first round). frames: [{ pose (the
+ * markers as both place them, frames over 1 mm apart, or three times the median, left out of the fit after the first round). frames: [{ pose (the
  * program's), markers: [{ position, normal?, quality? }] }] in the scan's order; globalMarkers: the scan's global
  * markers, [[x, y, z]], when it was scanned on them (the frames are then placed on those from the first). Returns
  * { poses: Map index → pose, placed, of (frames with markers), apartMm (median of every placed frame's distance
@@ -248,9 +276,11 @@ export function markerPlaces(frames, globalMarkers = []) {
   for (let round = 0; round < 3; round++) {
     const a = []
     const b = []
+    const gaps = round ? new Map([...ours].map(([k, pose]) => [k, placeGap(compose(world, pose), frames[k].pose, frames[k].markers.map((m) => m.position))])) : null
+    const most = round ? Math.min(1, Math.max(0.05, 3 * median([...gaps.values()]))) : Infinity
     for (const [k, pose] of ours) {
       const ms = frames[k].markers.map((m) => m.position)
-      if (round && placeGap(compose(world, pose), frames[k].pose, ms) > 1) continue
+      if (round && gaps.get(k) > most) continue
       for (const m of ms) {
         a.push(apply(pose, m))
         b.push(apply(frames[k].pose, m))
@@ -312,8 +342,20 @@ export async function checkFrames(projectDir, { open, workDir, spacing = CHECK_S
     onProgress?.({ done: 0, total: kept.length, stage: 'markers' })
     await breathe()
     const byMarkers = markerPlaces(kept, typeof r.globalMarkers === 'function' ? r.globalMarkers() : [])
-    // A place a frame may be put in: most of its points on the others' surface, as near as the scan's own spread.
-    const takes = (after, x) => after && after.lands >= Math.max(0.5, x.lands) && after.off !== null && after.off <= Math.max(2 * spread, 0.05)
+    const depth = kind === 'depth'
+    // A place a frame may be put in: most of its points on the others' surface, as near as the scan's own spread. A
+    // depth frame moved along a face can land a few more points than in its right place: a tenth fewer will do there.
+    const takes = (after, x) => after && after.lands >= Math.max(0.5, (depth ? 0.9 : 1) * x.lands) && after.off !== null && after.off <= Math.max(2 * spread, 0.05)
+    // 5. A depth frame's own test, where the median finds it well: the place it should have, or null.
+    const gapOf = (i) => placeGap(byMarkers.poses.get(i), kept[i].pose, kept[i].markers.map((m) => m.position))
+    const apartLimit = byMarkers ? Math.max(DEPTH_APART, 6 * byMarkers.apartMm) : 0
+    const depthPlace = (i, x, ours, mine) => {
+      if (ours) return takes(mine, x) && gapOf(i) > apartLimit && mine.rms < x.rms ? { by: 'markers', after: mine, pose: ours } : null
+      const again = placeAgain(kept[i].sample, kept[i].pose, surface)
+      const after = again && reading(kept[i].sample, again.pose, surface)
+      if (!takes(after, x) || after.rms > DEPTH_BETTER * x.rms || x.rms ** 2 - after.rms ** 2 < DEPTH_TAKEN ** 2) return null
+      return placeGap(again.pose, kept[i].pose, pointsOf(kept[i].sample)) > DEPTH_MOVED ? { after, pose: again.pose } : null
+    }
     // 3. What does not belong: left out, or placed again where it can be (on the surface, or by its markers).
     const verdicts = []
     for (const [i, x] of readings.entries()) {
@@ -327,13 +369,18 @@ export async function checkFrames(projectDir, { open, workDir, spacing = CHECK_S
       }
       if (!(x.off > offLimit)) {
         // Lying on the others well enough, but by its markers clearly nearer them, from a place apart.
-        if (takes(mine, x) && x.off > 0.06 && x.off >= MARKER_NEARER * mine.off && placeGap(ours, kept[i].pose, kept[i].markers.map((m) => m.position)) > MARKER_APART) verdicts.push({ i, kind: 'place-again', by: 'markers', why: 'off', off: x.off, after: mine.off, pose: ours })
+        if (takes(mine, x) && x.off > 0.06 && x.off >= MARKER_NEARER * mine.off && gapOf(i) > MARKER_APART) verdicts.push({ i, kind: 'place-again', by: 'markers', why: 'off', off: x.off, after: mine.off, pose: ours })
+        else if (depth) {
+          await breathe()
+          const p = depthPlace(i, x, ours, mine)
+          if (p) verdicts.push({ i, kind: 'place-again', by: p.by, why: 'off', off: x.rms, after: p.after.rms, pose: p.pose })
+        }
         continue
       }
       await breathe()
       const again = placeAgain(kept[i].sample, kept[i].pose, surface)
       const after = again && reading(kept[i].sample, again.pose, surface)
-      if (takes(after, x) && !(takes(mine, x) && mine.off < after.off)) verdicts.push({ i, kind: 'place-again', why: 'off', off: x.off, after: after.off, pose: again.pose })
+      if (takes(after, x) && !(takes(mine, x) && (depth ? mine.rms < x.rms : mine.off < after.off))) verdicts.push({ i, kind: 'place-again', why: 'off', off: x.off, after: after.off, pose: again.pose })
       else if (takes(mine, x)) verdicts.push({ i, kind: 'place-again', by: 'markers', why: 'off', off: x.off, after: mine.off, pose: ours })
       else verdicts.push({ i, kind: 'leave-out', why: 'off', off: x.off })
     }

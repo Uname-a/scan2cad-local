@@ -13,6 +13,7 @@ import { connect } from './app/events.js'
 import { offerWhatsNew } from './app/guide.js'
 import { refresh, renderHeader, renderSetup } from './app/header.js'
 import { firstShown, lastPart } from './app/lastpart.js'
+import { nextPhotos } from './app/photos.js'
 import { setLevel } from './app/level.js'
 import { openSettings } from './app/settings.js'
 import { noteEdits } from './app/featureundo.js'
@@ -79,7 +80,7 @@ initSettingsFile({
 })
 // The part on screen for the head's ⋯ actions, none while the next part picked loads (core.js shownJob, AUDIT-2026-11-30 U3).
 const shownDetail = () => (shownJob() ? detail : null)
-initChoices({ api, state: () => state, detail: shownDetail, select: (id) => select(id), refresh: () => refresh() })
+initChoices({ api, state: () => state, photos: () => nextPhotos.count, detail: shownDetail, select: (id) => select(id), refresh: () => refresh() })
 initPrinters({ api, state: () => state, refresh: () => refresh(), detail: () => detail, openSettings: (tab) => openSettings(tab) })
 initVersions({ forward: () => forwardAgain(), api, state: () => state, detail: shownDetail, select: (id) => select(id), refresh: () => refresh() })
 initLive({ api, edits: treeEdits, viewer: () => viewer, show: showDeviation, changed: trackChanges })

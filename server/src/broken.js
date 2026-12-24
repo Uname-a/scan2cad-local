@@ -6,6 +6,8 @@
 // below: the whole part is reviewed against the scan, and the piece is
 // exported as the part with the whole beside it (pipeline.js finishPart).
 
+import { brokenPhotoWords } from './photos.js'
+
 export const WHOLE_BODY = 'Whole part'
 export const PIECE_BODY = 'Replacement piece'
 
@@ -16,13 +18,14 @@ export function brokenOf(b) {
   return { mode: b.mode, clearanceMm: b.mode === 'piece' ? (Number.isFinite(c) && c >= 0 && c <= 1 ? c : 0.2) : null }
 }
 
-/** What the model is told of a broken part; empty when it is not broken. */
-export function brokenBrief(broken) {
+/** What the model is told of a broken part; empty when it is not broken. photos: those given with it that the model sees (photos.js). */
+export function brokenBrief(broken, photos = []) {
   if (!broken) return ''
   const whole = [
     'The person says this part is BROKEN: a piece of it is missing, cracked or snapped off. Model it whole, as it was before it broke:',
     '- find the break: a fracture surface (rough, unlike any designed face, often with ragged or open rims) or a part that stops where its form says it carries on. Alignment may have turned the part so the break lies on any side, the bottom included: read the part, not the axes;',
     '- test symmetry FIRST, before extending anything: most parts are mirror-symmetric, and the missing piece is then the mirror of a surviving side, detail and all. Look for the plane on what survives — align_symmetry, element_construct plane-symmetry, or a centred bore, slot or rib (the plane through its axis); check that the surviving features on both sides of it match. Where one does, rebuild the missing side as a mirror of the surviving one (a mirror feature, joined), so its grooves, rounds and ribs come back — never a plain block or a straight extension in place of a mirrored side;',
+    ...[brokenPhotoWords(photos)].filter(Boolean),
     '- only where there is no symmetry: carry walls, rounds and profiles on across the gap, complete repeats (holes, ribs, teeth) from scan_pattern, and use standard sizes for what the rest shows;',
     '- never model the fracture surface itself; mark the missing region in the plan with inferred: true and list it in finish.inferred with its evidence and at.',
   ]

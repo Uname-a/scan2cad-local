@@ -103,11 +103,41 @@ test('laser frames fuse too, and two frames that disagree show it as scatter', a
   }
 })
 
-test('half-size depth is fused with a warning that its poses disagree', async () => {
+test('half-size depth: frames stored tenths of a millimetre off are placed on each other first, and the cloud lies nearer the part', async () => {
+  // A dome, so that the shape holds a frame every way; ten frames, each stored off by up to 0.4 mm.
+  const dome = (x, y) => 300 + 0.05 * x - 8 * Math.cos(x / 16) * Math.cos(y / 14)
+  let s = 5
+  const r = () => (s = (s * 16807) % 2147483647) / 2147483647 - 0.5
+  const frames = Array.from({ length: 10 }, (_, i) => {
+    const pose = poseOf(-20 + 4 * i, [5 * Math.sin(i), 5 * Math.cos(i), 0.4 * i])
+    return { pose: pose.map((v, k) => ([3, 7, 11].includes(k) ? v + 0.8 * r() : v)), blob: depthBlob(pose, 800, 600, 17, dome) }
+  })
+  const project = makeProject({ frames, lineType: 64 })
+  const workDir = tempDir('s2c-fuse-work-')
+  const before = snapshot(project)
+  // How far the points the frames share lie from the dome's shape: off by one move of the whole, which is taken out.
+  const off = ({ cloud }) => {
+    const e = []
+    for (let i = 0; i < cloud.count; i++) if (cloud.frames[i] >= 4) e.push(cloud.positions[3 * i + 2] - dome(cloud.positions[3 * i], cloud.positions[3 * i + 1]))
+    const mean = e.reduce((a, b) => a + b, 0) / e.length
+    return Math.sqrt(e.reduce((a, b) => a + (b - mean) ** 2, 0) / e.length)
+  }
+  const stored = await fuseFrames(project, { open: openFrames, spacing: 1, workDir, settle: false })
+  const settled = await fuseFrames(project, { open: openFrames, spacing: 1, workDir })
+  assert.match(settled.info.warnings[0], /placed on each other first, 0\.\d\d mm at the median, and now lie 0\.0\d+ mm apart instead of 0\.\d+/)
+  assert.ok(off(settled) < 0.5 * off(stored), `${off(settled)} mm, stored ${off(stored)}`)
+  // A frame left out by the mending stays out, and one placed again starts from there.
+  const mended = await fuseFrames(project, { open: openFrames, spacing: 1, workDir, skip: new Set([5]) })
+  assert.equal(mended.info.frames, 9)
+  assert.deepEqual(snapshot(project), before)
+  assert.deepEqual(fs.readdirSync(workDir), [])
+})
+
+test('half-size depth that cannot be placed nearer is fused with a warning that its places disagree', async () => {
   const project = makeProject({ frames: POSES.map((pose) => ({ pose, blob: depthBlob(pose, 800, 600, 11) })), lineType: 64 })
   const { info } = await fuseFrames(project, { open: openFrames, spacing: 1, workDir: tempDir('s2c-fuse-work-') })
   assert.equal(info.warnings.length, 1)
-  assert.match(info.warnings[0], /800 × 600.*Y63, Y64/)
+  assert.match(info.warnings[0], /800 × 600.*could not be placed nearer/)
 })
 
 test('a distance out of range, one too fine for the memory, and a cancel are refused, leaving nothing behind', async () => {

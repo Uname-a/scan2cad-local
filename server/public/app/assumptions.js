@@ -37,6 +37,12 @@ function choiceStates(result) {
   return states
 }
 
+/** The run's photo of that number (server photos.js photosFor): those not given with a change, in their order. */
+const photoOf = (job, n) => {
+  const p = (job.photos ?? []).filter((x) => !x.change)[n - 1]
+  return p ? `/api/jobs/${job.id}/photos/${p.id}` : '#'
+}
+
 export function showAssumptions(job, result) {
   const f = result?.agent?.finish
   const inferred = f?.inferred ?? []
@@ -52,7 +58,7 @@ export function showAssumptions(job, result) {
   if (box.hidden) return
   $('#a-error').hidden = true
   $('#a-inferred').innerHTML = inferred
-    .map((r) => `<li><b>${esc(saySizes(r.region))}</b> — ${esc(saySizes(r.evidence))}${pointOk(r.at) ? '' : ` <span class="dim">${esc(t('(no place given)'))}</span>`}</li>`)
+    .map((r) => `<li><b>${esc(saySizes(r.region))}</b> — ${esc(saySizes(r.evidence))}${r.photo ? ` <a class="link small" href="${esc(photoOf(job, r.photo))}" target="_blank" rel="noopener">${esc(t('From photo {n}: what is there, not a measured size.', { n: r.photo }))}</a>` : ''}${pointOk(r.at) ? '' : ` <span class="dim">${esc(t('(no place given)'))}</span>`}</li>`)
     .join('')
   const states = choiceStates(result)
   const idle = FINISHED.includes(job.status)

@@ -220,9 +220,10 @@ export function versions({ root = null, engine = null } = {}) {
  *   secrets: keys and tokens known by value (the service token; Settings' own are added)
  *   engineLog: [{ t, msg }], the engine's lines kept in memory by the service
  *   engine: the engine's status, hardware: detectHardware()'s answer
- *   pictures: false leaves the agent's pictures out
+ *   pictures: false leaves the agent's pictures out; photos: true puts the person's reference photos (photos.js) in, with
+ *   pictures
  */
-export async function buildDiagnostics({ job = null, settings = null, rawSettings = null, configDir = null, root = ROOT, secrets = [], engineLog = null, engine = null, hardware = null, pictures = true, env = process.env, home = os.homedir(), now = new Date() } = {}) {
+export async function buildDiagnostics({ job = null, settings = null, rawSettings = null, configDir = null, root = ROOT, secrets = [], engineLog = null, engine = null, hardware = null, pictures = true, photos = false, env = process.env, home = os.homedir(), now = new Date() } = {}) {
   const scrubber = makeScrubber({ secrets: knownSecrets({ settings, rawSettings, extra: secrets, env }), home })
   const entries = []
   const files = []
@@ -249,8 +250,9 @@ export async function buildDiagnostics({ job = null, settings = null, rawSetting
     for (const f of listFiles(agentDir)) {
       const ext = path.extname(f.name).toLowerCase()
       if (PICTURE_EXT.has(ext)) {
-        if (!pictures) {
-          omitted.push({ name: `job/agent/${f.name}`, bytes: f.bytes, why: 'pictures left out' })
+        const photo = f.name.startsWith('photo-')
+        if (!pictures || (photo && !photos)) {
+          omitted.push({ name: `job/agent/${f.name}`, bytes: f.bytes, why: photo ? 'one of the person’s own photos: put in only when asked for' : 'pictures left out' })
           continue
         }
         entries.push({ name: `job/agent/${f.name}`, data: fs.readFileSync(path.join(agentDir, f.name)) })
@@ -258,7 +260,7 @@ export async function buildDiagnostics({ job = null, settings = null, rawSetting
       } else if (['.jsonl', '.json', '.txt', '.log', '.md'].includes(ext)) addFile(`job/agent/${f.name}`, path.join(agentDir, f.name))
     }
     // The part's own files and the scans: named, not sent.
-    const listing = { input: listFiles(path.join(dir, 'input')), out: listFiles(path.join(dir, 'out')) }
+    const listing = { input: listFiles(path.join(dir, 'input')), out: listFiles(path.join(dir, 'out')), photos: listFiles(path.join(dir, 'photos')) }
     addText('job/files.json', JSON.stringify(listing, null, 2))
   }
 

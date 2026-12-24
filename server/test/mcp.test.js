@@ -47,7 +47,7 @@ function fakeApp() {
 
 test('the tools: the app model\'s four, and those that start, follow and collect a job', () => {
   const names = toolList().map((t) => t.name)
-  assert.deepEqual(names, ['scan2cad_start', 'banana', 'banana_batch', 'banana_tools', 'finish', 'scan2cad_wait', 'scan2cad_jobs', 'scan2cad_join', 'scan2cad_result', 'scan2cad_build', 'scan2cad_change', 'scan2cad_add_scan', 'scan2cad_tree', 'scan2cad_set', 'scan2cad_hint', 'scan2cad_axes', 'scan2cad_report', 'scan2cad_clean'])
+  assert.deepEqual(names, ['scan2cad_start', 'banana', 'banana_batch', 'banana_tools', 'photo', 'finish', 'scan2cad_wait', 'scan2cad_jobs', 'scan2cad_join', 'scan2cad_result', 'scan2cad_build', 'scan2cad_change', 'scan2cad_add_scan', 'scan2cad_tree', 'scan2cad_set', 'scan2cad_hint', 'scan2cad_axes', 'scan2cad_report', 'scan2cad_clean'])
   for (const t of toolList()) assert.equal(t.inputSchema.type, 'object', t.name)
   assert.deepEqual(toolList().find((t) => t.name === 'finish').inputSchema.required, ['status', 'summary'])
 })
@@ -306,4 +306,51 @@ test('hints placed, listed and taken off, and the axes set: the part run again, 
   // A part an agent models: its brief.
   external = true
   assert.match(txt(await call('scan2cad_axes', { job: 'J3', up: '+z', x: '+x' })), /Read the guides\./)
+})
+
+test('what a cleanup is unsure of, answered by the agent: a waiting part’s own cleanup opened, and with the last place settled the part built', async () => {
+  const sent = []
+  const places = [
+    { id: 'against-1', why: 'against', words: 'a piece against the part kept, 9.5 % of its size: a clamp or a stand?', at: [1, 2, 3], answers: ['keep', 'take'], answered: null, tool: null },
+    { id: 'taken-2', why: 'taken', words: 'a piece apart from the part, 34.6 % of its size, taken', at: [9, 0, 0], answers: ['take'], answered: null, tool: { name: 'step', step: 'aa' } },
+  ]
+  const view = () => ({ scans: [{ k: 0, name: 'cup.ply', count: 1000 }], steps: [], current: { count: 900 }, mesh: {}, findings: places })
+  const part = { id: 'P1', name: 'cup.ply', status: 'waiting', waitFor: 'cleaned' }
+  const settledNow = () => {
+    if (places.some((f) => !f.answered)) return {}
+    part.status = 'not_done'
+    return { sentTo: 'P1' }
+  }
+  const api = {
+    get: async (p) => {
+      if (p === '/api/jobs/P1') return { job: part, result: { whole: { points: 1000, kept: 900, unsure: places }, ...(part.status === 'waiting' ? {} : { review: { withinT: 88 }, tolerance: { T: 0.1 } }) }, files: [] }
+      if (p === '/api/jobs/C1') return { job: { id: 'C1', name: 'cup.ply', status: 'done' }, files: [] }
+      if (p === '/api/jobs/C1/clean') return view()
+      throw Object.assign(new Error(`No route ${p}`), { status: 404 })
+    },
+    post: async (p, b) => {
+      sent.push([p, b])
+      if (p === '/api/jobs/P1/cleanup') return { id: 'C1', name: 'cup.ply' }
+      if (p.startsWith('/api/jobs/C1/clean/findings/')) {
+        places.find((f) => f.id === p.split('/').pop()).answered = b.answer
+        return { ...view(), ...settledNow() }
+      }
+      if (p === '/api/jobs/C1/clean/steps') {
+        places[1].answered = 'keep'
+        return { ...view(), added: 's1', current: { count: 950, steps: [{ id: 's1', before: 900, after: 900 }] }, ...settledNow() }
+      }
+      throw Object.assign(new Error(`No route ${p}`), { status: 404 })
+    },
+  }
+  const { call } = makeServer({ getApp: async () => api, log: () => {}, answerMs: 5000 })
+  const txt = (r) => r.content.map((c) => c.text).join('\n')
+  assert.match(txt(await call('scan2cad_result', { job: 'P1' })), /unsure of: a piece against.*scan2cad_clean with action open/s)
+  const opened = txt(await call('scan2cad_clean', { action: 'open', job: 'P1' }))
+  assert.match(opened, /Cleanup C1 of the part P1/)
+  assert.match(opened, /Unsure of, 2 of 2 still open:\n- against-1: a piece against .*, at \(1, 2, 3\): answers: keep, take\n- taken-2: .*answers: take \(or by steps of your own\)/)
+  assert.equal((await call('scan2cad_clean', { action: 'answer', finding: 'against-1', answer: 'yes' })).isError, true)
+  assert.match(txt(await call('scan2cad_clean', { action: 'answer', finding: 'against-1', answer: 'take' })), /: taken away; 900 points now, 1 still open: taken-2/)
+  assert.deepEqual(sent.at(-1), ['/api/jobs/C1/clean/findings/against-1', { answer: 'take' }])
+  // The other by a step of the agent's own: the last place settled, the part is built and answered with.
+  assert.match(txt(await call('scan2cad_clean', { action: 'apply', step: { op: 'isolate', params: {} } })), /Job P1 \(cup\.ply\): not done\.[\s\S]*88 % of the scan/)
 })

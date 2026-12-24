@@ -15,6 +15,7 @@ import { isDeleted, setAsked, showFeatureStates, stateEdits } from './featureact
 import { forgetFeature, syncFeature } from './featurelink.js'
 import { forgetEdits, noteEdits } from './featureundo.js'
 import { keepEdits, mayLetGo, offerKept } from './keptedits.js'
+import { askPhotos } from './photos.js'
 import { showAddFeature } from './pointing.js'
 import { headGone, sayRefusal } from './refusals.js'
 import { openSettings } from './settings.js'
@@ -273,6 +274,7 @@ function showAskWith(busy) {
   $('#t-ask-go').hidden = !hasModel || there
   $('#t-ask-go').disabled = busy || !$('#t-ask').value.trim()
   $('#t-ask-setup').hidden = hasModel || there
+  $('#t-photos').hidden = !hasModel || there
   $('#t-ask-model').textContent = !hasModel || there
     ? ''
     : detail?.job?.asks
@@ -482,9 +484,24 @@ $('#t-ask-go').onclick = async () => {
   const instruction = $('#t-ask').value.trim()
   if (!instruction) return
   tree.asking = true
-  await sendTree({ instruction }, '#t-ask-error')
-  if (tree?.busy) $('#t-ask').value = ''
-  else tree.asking = false
+  const jobId = tree.jobId
+  // Its photos first (photos.js): the change names them; one refused is taken away again with them.
+  let photos
+  try {
+    photos = await askPhotos.send(jobId, undefined, { change: true })
+  } catch (err) {
+    if (tree) tree.asking = false
+    $('#t-ask-error').hidden = false
+    return ($('#t-ask-error').textContent = err.message)
+  }
+  await sendTree({ instruction, ...(photos.length ? { photos } : {}) }, '#t-ask-error')
+  if (tree?.busy) {
+    $('#t-ask').value = ''
+    askPhotos.clear()
+  } else {
+    if (tree) tree.asking = false
+    askPhotos.unsend(jobId, photos)
+  }
 }
 $('#t-ask-choose').onclick = () => openSettings('model')
 $('#t-revert').onclick = async () => {

@@ -131,7 +131,7 @@
       <span class="sel-acts">
         <button type="button" id="j-sel-steps" class="small" disabled>Save STEPs</button>
         <button type="button" id="j-sel-again" class="small" disabled>Build again</button>
-        <button type="button" id="j-sel-csv" class="small" disabled title="The results as a table (CSV): name, share within tolerance, rms, cost, time and model">Results as CSV</button>
+        <button type="button" id="j-sel-csv" class="small" disabled title="The results as a table (CSV): name, share within tolerance, rms, cost, time and model. Cleanups in one of their own: points, steps, holes, what was made up, the mesh">Results as CSV</button>
         <button type="button" id="j-sel-group" class="small" disabled>Group…</button>
         <button type="button" id="j-sel-delete" class="small danger" disabled>Delete</button>
       </span>
@@ -159,7 +159,7 @@
         </li>
         <li id="setup-consent">
           <h3>2 · Start the engine</h3>
-          <p data-i18n-html>Banana Scan runs on this computer. <b>When an AI model is set up, what it reads goes to that model’s provider</b>: measurements, reports, pictures of the part, file and part names, and the description and hints you give. That’s unless the model runs on this computer (built in, Ollama, LM Studio). Ollama’s cloud models run on Ollama’s servers. Don’t process parts you may not share with your provider.</p>
+          <p data-i18n-html>Banana Scan runs on this computer. <b>When an AI model is set up, what it reads goes to that model’s provider</b>: measurements, reports, pictures of the part, file and part names, and what you give with a scan: its description, your hints and your photos of the part. That’s unless the model runs on this computer (built in, Ollama, LM Studio). Ollama’s cloud models run on Ollama’s servers. Don’t process parts you may not share with your provider.</p>
           <p class="dim small">The same goes for an AI app of yours (Claude Code, Claude Desktop, Codex): what it reads goes to its maker, on your account there.</p>
           <button type="button" id="setup-consent-btn" class="primary">I understand — start the engine</button>
           <span id="setup-consent-msg" class="dim" role="status"></span>
@@ -222,14 +222,17 @@
               <button type="button" id="d-sent" hidden>What was sent to the AI model…</button>
               <button type="button" id="d-delete" class="danger">Delete</button>
               <hr>
-              <a id="d-diag" href="#" title="A zip for support: this part’s log, the AI model’s record of the run and the pictures it saw, the app’s versions and settings, keys and tokens taken out. Nothing is sent.">Save diagnostics</a>
+              <a id="d-diag" href="#" title="A zip for support: this part’s log, the AI model’s record of the run and the pictures it saw, the app’s versions and settings, keys and tokens taken out. Your own photos of the part are not in it. Nothing is sent.">Save diagnostics</a>
               <a id="d-diag-nopics" href="#" title="The same zip without the pictures the AI model looked at: smaller, and none of the part’s shape in pictures">Save diagnostics without pictures</a>
+              <a id="d-diag-photos" href="#" hidden title="The same zip with your own photos of the part too, as the AI model saw them">Save diagnostics with your photos</a>
             </div>
           </div>
         </div>
       </div>
       <!-- What to do next with a part that is no good match, under its sentence (app/nextstep.js). -->
       <div id="d-next" class="d-next" hidden></div>
+      <!-- A scan that could not be placed on this part by itself, to place by hand (app/addbyhand.js, ROADMAP.md B8). -->
+      <div id="d-unplaced" class="banner turn" hidden></div>
       <!-- The part's results on one line; every figure stands under Checks (detail.js renderFigures). -->
       <div class="statline eng"><span id="d-sub"></span><span id="d-stats" class="stat-items"></span></div>
       <div class="progress" id="d-progress"><div id="d-bar"></div></div>
@@ -288,6 +291,7 @@
           <label id="lk-units-wrap">Units of the file <select id="lk-units"><option value="">Auto: what the file says, else mm</option><option value="mm">Millimetres</option><option value="cm">Centimetres</option><option value="in">Inches</option></select></label>
           <label id="lk-tol-wrap">Tolerance ± mm <input id="lk-tol" data-mm type="number" step="0.01" min="0" placeholder="auto"></label>
           <label id="lk-desc-wrap" class="look-wide">What is it? <textarea id="lk-desc" rows="1" maxlength="4000" placeholder="e.g. Aluminium mounting bracket, machined; M5 clearance holes; the underside wasn’t scanned"></textarea></label>
+          <div id="lk-photos" class="look-wide"></div>
           <label class="lk-own eng">Project <input id="lk-project" maxlength="120"></label>
           <label class="lk-own eng">Part number <input id="lk-number" maxlength="80"></label>
           <label class="lk-own eng">Revision <input id="lk-revision" maxlength="40"></label>
@@ -363,6 +367,7 @@
                       <option value="line">by a line to drag</option>
                       <option value="both">before and after</option>
                     </select></label>
+                    <label id="cl-compare-with-row" class="eng" title="What stands as before: the scan as read, or what a kept list leaves of it" hidden>Before is <select id="cl-compare-with"></select></label>
                     <details class="clean-shows" id="cl-shows">
                       <summary title="Which scans are shown, the points or the mesh, the marks">Show</summary>
                       <div class="clean-shows-body">
@@ -476,6 +481,7 @@
                       <button type="button" id="cl-delete" data-icon="delete" disabled title="Delete what is selected (Delete)"><span>Delete</span></button>
                       <button type="button" id="cl-keep" data-icon="keep" class="eng" disabled><span>Keep only</span></button>
                       <button type="button" id="cl-split-off" data-icon="split" aria-haspopup="menu" disabled title="Keep what is selected by itself, where it lies: as a scan of this cleanup, or as a cleanup of its own"><span>Split off</span></button>
+                      <button type="button" id="cl-onto" data-icon="fitScan" class="eng" aria-haspopup="menu" disabled title="Lay what is selected on the flat or the round face that fits it: for putty, a label or a dent on a face"><span>Flat or round</span></button>
                       <button type="button" id="cl-through" data-icon="through" class="eng" aria-pressed="false" title="Select what lies behind too, not only what is seen (Ctrl + Shift + T)"><span>Through</span></button>
                       <button type="button" id="cl-grow" data-icon="grow" class="eng" disabled title="Grow the selection by a few points’ width"><span>Grow</span></button>
                       <button type="button" id="cl-shrink" data-icon="shrink" class="eng" disabled title="Shrink the selection by a few points’ width"><span>Shrink</span></button>
@@ -531,6 +537,7 @@
                 <button type="button" id="cl-to-mesh" class="clean-lead" data-cl-goto="mesh" hidden>Go on to the mesh</button>
               </div>
               <p id="cl-tidy-note" class="dim small" role="status" hidden></p>
+              <button type="button" id="cl-goback" class="small clean-lead" title="The steps as they were kept by a name; Undo has these back" hidden>Go back to…</button>
               <details class="clean-more"><summary>More</summary><div class="clean-more-body">
               <label class="small clean-preset-pick">Preset <select id="cl-preset" title="How it is tidied and meshed: Draft thins the points for a quick look, Fine detail keeps the most"></select></label>
               <div id="cl-ai" class="clean-ai" hidden>
@@ -583,7 +590,7 @@
               </div>
               <div class="eng clean-lists clean-kept">
                 <h3>Kept for other scans</h3>
-                <label>Kept lists <select id="cl-lists"></select></label> <button type="button" id="cl-use-list">Use</button>
+                <label>Kept lists <select id="cl-lists"></select></label> <div class="row"><button type="button" id="cl-use-list">Use</button> <button type="button" id="cl-forget-list" class="danger" title="This kept list deleted; the steps as they stand are not touched">Delete</button></div>
                 <div class="row"><input id="cl-list-name" aria-label="A name for this list" maxlength="60" placeholder="A name for this list"> <button type="button" id="cl-keep-list">Keep this list</button></div>
                 <div class="row clean-preset-keep"><input id="cl-preset-name" aria-label="A name for a preset" maxlength="60" placeholder="A name for a preset"> <input id="cl-preset-scanner" aria-label="Its scanner (optional)" maxlength="60" placeholder="Its scanner (optional)"> <input id="cl-preset-fuse" data-mm type="number" min="0" max="10" step="0.01" placeholder="Fused from its frames at, mm" title="Where a scanner’s project kept its frames, the one click fuses the scan again from them at this distance. Blank: the scan’s own distance, or the one this scan was fused again at; 0: the scan as its program fused it." hidden> <button type="button" id="cl-preset-keep" title="The kinds of step in this list and their numbers, and the mesh’s, kept as a preset for any scan">Keep as a preset</button></div>
                 <button type="button" class="link danger" id="cl-preset-del" hidden>Delete this preset</button>
@@ -659,6 +666,11 @@
                   </select></label>
                   <label title="The mesh reduced to triangles about this size; empty, as made">Triangles, mm <input id="cl-mesh-size" data-mm type="number" min="0.05" max="100" step="0.05" placeholder="as made"></label>
                   <label class="check" title="The mesh made again of triangles of one size (the size given, else its own average), smaller where the surface turns; each new corner on the mesh as made"><input type="checkbox" id="cl-mesh-even"> Even triangles</label>
+                  <label title="For a part that is its own mirror image: where a side was not scanned, the surface of the other is brought across the middle, and marked as made up. A hole of one side alone keeps open.">Sides not scanned <select id="cl-mesh-other">
+                    <option value="">as the scan has them</option>
+                    <option value="find">from the part’s other side</option>
+                    <option value="plane">from across the cutting plane</option>
+                  </select></label>
                   <label title="The mesh reduced to at most this many triangles; empty, as made">Most triangles <input id="cl-mesh-most" type="number" min="1000" max="50000000" step="1000" placeholder="as made"></label>
                 </div>
                 <div id="cl-mesh-holes-box" hidden>
@@ -1068,6 +1080,7 @@
         <div class="ask">
           <label for="t-ask"><span class="simple-only">Ask for a change, in your own words</span><span class="eng">Say what to change, in your own words</span></label>
           <textarea id="t-ask" rows="3" maxlength="2000" placeholder="Make the two mounting holes Ø8 mm, through. Add a 1 mm fillet on the top edges."></textarea>
+          <div id="t-photos" class="ask-photos"></div>
           <div class="ask-row"><span id="t-ask-model" class="dim small"></span><button type="button" id="t-ask-point" class="ghost" title="Click the part in the 3D view: where you clicked is written into the request">Point at the part</button><button type="button" id="t-ask-go" class="primary">Update the part</button></div>
           <div id="t-ask-studio" class="ask-row" hidden><span class="small">This part is open in Studio: ask for the change there, under “Ask for a change”.</span><button type="button" id="t-ask-studio-go">Go to Studio</button></div>
           <div id="t-ask-setup" class="ask-row" hidden><span class="small">Asking for a change needs an AI model.</span><button type="button" id="t-ask-choose">Choose a model</button></div>
@@ -1203,6 +1216,9 @@
     </select></label>
     <p class="dim small purpose-note" id="next-clean-note" hidden></p>
     <label>What is it? <textarea id="next-desc" rows="2" placeholder="e.g. Aluminium mounting bracket, machined; M5 clearance holes; the underside wasn’t scanned"></textarea></label>
+    <!-- Photos for the AI model (ROADMAP.md A10, photos.js). -->
+    <div id="next-photos"></div>
+    <p id="next-photos-alone" class="small dim" role="status" hidden>With several scans, a photo goes with the scan its file is named after: bracket.jpg with bracket.stl. Those named after none go with no scan; they can be added in the look at each.</p>
     <div class="two">
       <label>Material <input id="next-material" maxlength="80" placeholder="e.g. Aluminium 6061"></label>
       <label>Process <input id="next-process" maxlength="80" placeholder="e.g. machined, cast, printed"></label>
@@ -1369,7 +1385,7 @@
       <p class="dim small" data-i18n-html>Keys are stored only on this computer, in <code id="s-datadir"></code>. A frontier cloud model does this best; a local model keeps everything on this computer and does well on simpler parts.</p>
       <div id="s-agent" class="agent-setup">
         <h3>An AI app you already have</h3>
-        <p class="small">It models a part in place of the model above, on your own plan and with no API key. Its thinking runs in its own app: Scan2CAD Local calls no AI provider for it and never sees your login. What it reads of a scan (measurements, reports, pictures of the part, file and part names, your description and hints) goes to its maker, and it uses up your plan’s own limits.</p>
+        <p class="small">It models a part in place of the model above, on your own plan and with no API key. Its thinking runs in its own app: Scan2CAD Local calls no AI provider for it and never sees your login. What it reads of a scan (measurements, reports, pictures of the part, file and part names, your description, hints and photos) goes to its maker, and it uses up your plan’s own limits.</p>
         <ul id="s-agents" class="own-agents"></ul>
         <details id="s-agent-hand">
           <summary>By hand, or another MCP client</summary>
@@ -1583,6 +1599,15 @@
     <section data-pane="addons" role="tabpanel" hidden>
       <p class="dim">Add-ons are off until you switch them on. Until then nothing of them shows in the window or runs.</p>
       <div id="a-list" class="addon-list"></div>
+      <!-- What fusion runs on (settings capture.compute, CAPTURE.md Y55): shown while an add-on that fuses scans is on. -->
+      <div id="a-compute-wrap" class="eng" hidden>
+        <label>Fuse scans again on <select id="a-compute">
+          <option value="auto">Auto: the graphics card, the processor where it cannot</option>
+          <option value="gpu">Graphics card (NVIDIA)</option>
+          <option value="cpu">Processor (slower, the same scan)</option>
+        </select></label>
+        <p class="small dim" id="a-compute-now" role="status"></p>
+      </div>
     </section>
 
     <section data-pane="updates" role="tabpanel" hidden>
@@ -1726,6 +1751,22 @@
     <p id="tv-say" class="tv-say" role="status"></p></div>
   <footer class="tv-foot small"><p id="tv-note" class="warn-line" hidden></p>
     <div id="tv-scale" class="legend" hidden><div class="legend-scale"><div id="tv-bar" class="legend-bar"></div><div id="tv-ticks" class="legend-ticks"></div><div class="legend-ends small dim"><span>scan inside the part: part too big</span><span>scan outside the part: part too small</span></div></div></div></footer>
+</dialog>
+
+<!-- A scan placed on a part by the same places clicked on both (app/addbyhand.js, ROADMAP.md B8). -->
+<dialog id="ab-dlg" class="ml-dlg ab-dlg" aria-labelledby="ab-title">
+  <header class="row"><h2 id="ab-title">Place the new scan on the part</h2><form method="dialog" style="margin-left: auto"><button value="close" class="ghost icon" aria-label="Close">✕</button></form></header>
+  <p class="small">Click a place on the new scan, then the same place on the part: a corner, a hole’s rim, a mark. Three at least, far apart and not in one line, and only what both show: of a flat part turned over its edges half way up, not the corners of its two faces. A click again on the same side moves the last one.</p>
+  <div class="ab-views">
+    <figure><figcaption class="small">New scan: <b id="ab-scan-name" data-i18n-skip></b></figcaption><div id="ab-scan" class="ab-view"></div></figure>
+    <figure><figcaption class="small">The part, and its first scan</figcaption><div id="ab-part" class="ab-view"></div></figure>
+  </div>
+  <footer>
+    <ol id="ab-list" class="ab-list small" aria-label="Places picked"></ol>
+    <p id="ab-say" class="small" role="status"></p>
+    <label id="ab-across-wrap" class="small" hidden><span id="ab-across-axis"></span> <input type="number" id="ab-across" data-mm min="0" step="0.01"></label>
+    <button type="button" id="ab-go" class="primary" disabled>Add it by these places</button>
+  </footer>
 </dialog>
 
 <!-- A finished part sliced and sent to a printer (ROADMAP D7; printers.js). -->

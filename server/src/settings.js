@@ -20,6 +20,7 @@ import { keptCalibrations } from './calibration.js'
 import { keptLastFor, keptPresets } from './cloud/cleanpresets.js'
 import { KINDS as PRINTER_KINDS, MAX_PRINTERS, cleanAddress, keptPrinters, newPrinterId } from './printers.js'
 import { addonDefaults, scannerChoices, scannerDefaults } from './capture/addons.js'
+import { COMPUTE } from './capture/compute.js'
 
 /** A job's model turns: at most 70, which bounds what one part can cost. */
 export const MAX_STEPS = 70
@@ -107,6 +108,9 @@ export const DEFAULTS = {
    *  switched off; folder, '' for where its program keeps them (Revo Scan: %APPDATA%/Revopoint/RevoScan6/Projects).
    *  Only ever read. go: a scan waited for with "Scan with …" (Y12) shown to take ('offer') or taken straight in. */
   scanners: scannerDefaults(),
+  /** What the scanner add-ons' fusion runs on (capture/compute.js, CAPTURE.md Y55): auto, the graphics card where an
+   *  NVIDIA one can be used and the processor where not; gpu, the card or nothing; cpu, never the card. */
+  capture: { compute: 'auto' },
   /** Details saved under a name (AUDIT F4), picked for the next scan, or by the inbox (a subfolder of the preset's
    *  name, or a details file naming it): [{ name, material, process, tolerance, description }] (presets.js). */
   presets: [],
@@ -208,6 +212,7 @@ const CHOICES = {
   'updates.channel': ['stable', 'beta'],
   // A scan waited for with "Scan with …" (capture/bridge.js, CAPTURE.md Y12): shown, or taken straight in.
   ...scannerChoices(),
+  'capture.compute': COMPUTE,
 }
 /** The settings that are text of a set form, or a set length at most. */
 const PATTERNS = {

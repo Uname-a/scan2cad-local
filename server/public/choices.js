@@ -51,7 +51,7 @@ export function refreshCost(force = false) {
   if (!app?.state() || (!force && Date.now() - costAt < 5000)) return costBusy
   costAt = Date.now()
   costBusy = app
-    .api('/api/cost')
+    .api(`/api/cost${app.photos?.() ? `?photos=${app.photos()}` : ''}`)
     .then(showCost)
     .catch(() => ($('#cost-line').hidden = true))
     .finally(() => (costBusy = null))
@@ -86,7 +86,9 @@ function showCost(c) {
     return
   }
   const month = m.spent > 0 || m.limit ? (m.limit ? t('This month: {spent} of {limit}', { spent: `${m.known ? '' : '≥'}${usd(m.spent)}`, limit: usd(m.limit) }) : t('This month: {spent}', { spent: `${m.known ? '' : '≥'}${usd(m.spent)}` })) : ''
-  const text = [free ? '' : costWords(c), month].filter(Boolean).join(' · ')
+  // Photos stay with the conversation, so every turn pays for them again (server cost.js photosCost).
+  const photos = !free && c.part.photosUsd > 0 && app.photos?.() ? tn(app.photos(), 'about {cost} more for the photo', 'about {cost} more for the {n} photos', { cost: usd(c.part.photosUsd) }) : ''
+  const text = [free ? '' : costWords(c), photos, month].filter(Boolean).join(' · ')
   const unlimited = c.part.basis === 'unknown' && !c.tokenLimit
   line.className = `cost-line small${unlimited || (m.limit && m.left !== null && m.left < (c.part.usd ?? 0)) ? ' warn' : ''}`
   line.textContent = text

@@ -50,6 +50,18 @@ LGPL-2.1 with the Open CASCADE exception. It is in
 there says where its source is. It is a separate file, loaded as it is, and can
 be replaced by another build of the same version.
 
+## NVIDIA graphics cards
+
+Nothing of NVIDIA's is in this app. The scanner add-ons' graphics card helper
+(`resources/capture-helper`) is this app's own program. It uses the driver
+library that is installed with an NVIDIA card, where there is one, and its own
+kernels, compiled with NVIDIA's compiler and turned into the card's code by
+that driver. NVIDIA's CUDA run-time is not linked in or sent along: its licence
+does not let it be put under an open-source licence, which the helper is under.
+Without an NVIDIA card or its driver, the app does the same work on the
+processor. NVIDIA and CUDA are trademarks of NVIDIA Corporation, which has no
+part in this app.
+
 ## Electron and Chromium
 
 The app is built on Electron (MIT), which includes Chromium and its

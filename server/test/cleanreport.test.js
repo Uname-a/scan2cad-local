@@ -9,7 +9,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { reportFiles, reportHtml, reportOf, writeReport } from '../src/cloud/cleanreport.js'
 import { CleanJobs, runClean } from '../src/cloud/cleanjobs.js'
-import { readState } from '../src/cloud/clean.js'
+import { readState, writeState } from '../src/cloud/clean.js'
+import { cleanupsCsv } from '../src/cloud/cleancsv.js'
 import { rawCloud, writeCloudPly } from '../bench/rawclouds.js'
 import { box, cyl, diff } from '../bench/shapes.js'
 
@@ -45,6 +46,34 @@ test('a cleanup’s report: its steps and what each did, the points moved, what 
   const f = reportFiles('plate')
   assert.ok(run.clean.files.includes(f.json) && run.clean.files.includes(f.html), run.clean.files.join())
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'out', f.json), 'utf8')).steps.length, 3)
+})
+
+test('many cleanups in one table: a line each, their figures the report’s, in mm or inches (CLEANUP.md K93)', () => {
+  const dirs = { a: path.join(tmp, 'job'), b: path.join(tmp, 'other'), c: path.join(tmp, 'none') }
+  fs.mkdirSync(path.join(dirs.b, 'clean'), { recursive: true })
+  const step = (id, op, params = {}) => ({ id, op, params, enabled: true, by: 'app' })
+  writeState(dirs.b, {
+    ...readState(dirs.b),
+    scans: [{ k: 0, name: 'cap.ply', count: 1000 }, { k: 1, name: 'cap2.ply', count: 500 }],
+    steps: [step('s1', 'strays'), step('s2', 'delete', { note: 'the clamp, by hand' }), { ...step('s3', 'overlap'), enabled: false }],
+    current: { count: 1200, steps: [{ id: 's1', before: 1500, after: 1300, did: { removed: 200 } }, { id: 's2', before: 1300, after: 1200, error: 'no such place' }] },
+    mesh: { stale: true, steps: [step('m1', 'fillHoles')], current: { triangles: 2400, closed: false, area: 6789.4, holes: { count: 3, list: ['gap', 'gap', 'bore'].map((kind, i) => ({ kind, number: i + 1, centre: [10 * i, 0, 0], across: 9, perimeter: 30 })) }, doctor: { faults: 2 }, madeUp: { area: 101.6, share: 0.0149 }, steps: [{ id: 'm1', did: { filled: 4 } }], files: [] } },
+  })
+  const jobs = { dirOf: (id) => dirs[id] }
+  const cleanups = [['a', 'plate'], ['b', '=cap'], ['c', 'not read']].map(([id, name]) => ({ id, name, status: 'done', purpose: 'clean' }))
+  const rows = cleanupsCsv(jobs, cleanups).split('\r\n')
+  assert.equal(rows.length, 5)
+  assert.match(rows[0], /^\ufeffName,Status,Scans,Points in,Points out,/)
+  assert.match(rows[1], /^plate,done,1,\d+,\d+,"?Remove the base: −[\d,]+; Remove marker dots: 2 dots; Smooth the points: moved at most 0\.0\d+ mm/)
+  assert.match(rows[2], /cap"?,done,2,1500,1200,/)
+  assert.match(rows[2], /Remove stray points: −200; the clamp, by hand: not applied; Remove overlapping layers: off/)
+  assert.match(rows[2], /,0,0,4,3,0,2400,open,2,6789,102,1\.5,[^,]*4 filled,yes,,b$/)
+  assert.ok(!rows[2].startsWith('='), 'no formula')
+  assert.match(rows[3], /^not read,done,,/)
+  const inches = cleanupsCsv(jobs, cleanups, { sizes: 'in' })
+  assert.match(inches, /Area \(in²\),Made up \(in²\)/)
+  assert.match(inches, /,10\.524,0\.157,1\.5,/)
+  assert.doesNotMatch(inches.split('\r\n')[0], /mm/)
 })
 
 test('the sizes: the box of the points kept, the mesh’s area, its volume only where closed (CLEANUP.md K73)', () => {
@@ -115,5 +144,5 @@ test('the share made up rather than scanned, and which files carry it (CLEANUP.m
   const r = reportOf(state({ how: 'closed by its normals', drawnAcross: 100, madeUp: { area: 120, share: 0.214, reach: 0.6 } }))
   assert.equal(r.mesh.madeUp.share, 0.214)
   assert.equal(reportOf(state({ how: 'closed by its normals' })).mesh.madeUp, null)
-  assert.match(reportHtml(r), /21\.4 % of its surface made up rather than scanned: amber in the PLY, OBJ and GLB/)
+  assert.match(reportHtml(r), /21\.4 % of its surface made up rather than scanned: amber in the PLY, OBJ, GLB and 3MF/)
 })

@@ -10,8 +10,9 @@ import path from 'node:path'
 import { JobStore } from '../src/jobs.js'
 import { howMade } from '../src/versions.js'
 import { ADDED, addRequest, addable, fitsWorse, mendedAt, mergeAt, poseInFile, rebuildInstruction, rebuildPlan, refusalWords } from '../src/addscan.js'
-import { addedLines, placeWords } from '../src/addedwords.js'
+import { addedLines, heldWords, placeWords } from '../src/addedwords.js'
 import { applyTo } from '../src/cloud/register.js'
+import { apartness } from '../public/samepoints.js'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-addscan-'))
 after(() => fs.rmSync(tmp, { recursive: true, force: true }))
@@ -19,7 +20,9 @@ const GB = 1024 ** 3
 
 test('a request: its file sent first, three pairs or more, known units', () => {
   const ok = { id: '0123abcd', file: 'under.stl' }
-  assert.deepEqual(addRequest(ok), { id: '0123abcd', file: 'under.stl', units: null, pairs: null, shows: 'unseen', rebuild: true })
+  assert.deepEqual(addRequest(ok), { id: '0123abcd', file: 'under.stl', units: null, pairs: null, across: null, shows: 'unseen', rebuild: true })
+  assert.equal(addRequest({ ...ok, across: 6.02 }).across, 6.02)
+  for (const across of [0, -1, '6', NaN, 1e6]) assert.throws(() => addRequest({ ...ok, across }), /calipers/)
   assert.equal(addRequest({ ...ok, file: '../../x/under.stl' }).file, 'under.stl')
   assert.throws(() => addRequest({ file: 'under.stl' }), /send it first/)
   assert.throws(() => addRequest({ ...ok, id: '../up' }), /send it first/)
@@ -35,6 +38,9 @@ test('a refusal says why and what to do', () => {
   assert.match(say({ why: 'little' }), /only 4 % of it lies on surface the first one has.*marker dots/)
   assert.match(say({ why: 'loose', loose: [{ how: 'along', axis: 'Z' }] }), /slide along Z.*made up/)
   assert.match(say({ why: 'loose', loose: [{ how: 'round', axis: 'X' }] }), /turn about X/)
+  assert.match(say({ why: 'loose', loose: [{ how: 'round', axis: 'X' }, { how: 'along', axis: 'Z' }] }), /what calipers read across the part along Z/)
+  assert.ok(!say({ why: 'loose', loose: [{ how: 'along', axis: 'X' }, { how: 'along', axis: 'Z' }] }).includes('calipers'))
+  assert.match(say({ why: 'across', least: 6.04 }), /one of the scans alone is 6 mm from its face/)
   assert.match(say({ why: 'ambiguous', ways: 2 }), /2 different ways/)
   assert.match(say({ why: 'conflict', inside: 0.2 }), /20 % of the one passes through/)
   assert.match(say({ why: 'points', rms: 3.14 }), /3\.1 mm/)
@@ -121,6 +127,9 @@ test('how it is built again: by the model, by the built-in route, or not', () =>
   assert.equal(rebuildPlan({ result: result(), llm: false }).how, 'builtin')
   assert.equal(rebuildPlan({ result: result({ edits: [{}] }), llm: false }).why, 'hand', 'a run from the start would lose what was changed by hand')
   assert.equal(rebuildPlan({ result: result({ route: 'agent' }), llm: false }).why, 'nomodel')
+  const picked = result()
+  picked.addedScans.at(-1).byHand = [{ how: 'along', axis: 'Z' }]
+  assert.deepEqual(rebuildPlan({ result: picked, llm: true }), { how: null, why: 'picked' }, 'no model paid for what the picking made of it')
   const said = rebuildInstruction(result().addedScans[0])
   assert.match(said, /one place/)
   assert.match(said, /0\.5 mm outside the part/)
@@ -137,6 +146,12 @@ test('what an added scan told, for the command line and MCP', () => {
   const a = { file: 'u.stl', source: 'markers', dots: 5, overlap: 0.42, rms: 0.02, freshArea: 3900, taken: null, before: { inferredPct: 38 }, places: [] }
   assert.deepEqual(addedLines({ addedScans: [a], provenance: { inferredPct: 2 } }), ['Added u.stl, placed by 5 marker dots both scans have: 42 % of it on the first scan, 0.02 mm RMS; 3900 mm² the first did not see.', 'Of the part 2 % is without a scan now, 38 % before.', 'The part fits it.'])
   assert.match(addedLines({ addedScans: [{ ...a, places: [place], rebuilt: true }] }).join('\n'), /at 1 place, and the part was built again:\n {2}round/)
+})
+
+test('what no scan holds of an added scan’s place is said: a size typed, points picked', () => {
+  assert.deepEqual(heldWords({}), [])
+  assert.match(heldWords({ across: { mm: 6.02, axis: 'Z' } })[0], /along Z is the 6\.02 mm read with calipers, not one the scans measured/)
+  assert.match(heldWords({ byHand: [{ how: 'round', axis: 'X' }, { how: 'along', axis: 'Z' }] })[0], /from turning about X and along Z/)
 })
 
 test('a version says that a scan was added since the last change', () => {
@@ -223,6 +238,43 @@ test('refused, the part is as it was, files and all; the file of the scan goes',
   assert.match(p.at().error, /^The scan was not added: it could not be placed/)
   assert.equal(p.kept(), false)
   assert.equal(p.at().added, undefined)
+})
+
+test('one that could not be placed is kept, to be placed by hand; left out, or another refused, its file goes', async () => {
+  const p = part({
+    add: async (spec, request, ctx, write) => {
+      if (request.addScan.across) return write(spec, { addedScans: [{ id: request.addScan.id, file: request.addScan.file, at: 'now', places: [], across: { mm: request.addScan.across, axis: 'Z' } }] })
+      throw Object.assign(new Error('it could not be placed surely'), { code: 'not-placed', place: { placed: false, why: 'loose', loose: [{ how: 'round', axis: 'X' }, { how: 'along', axis: 'Z' }] } })
+    },
+  })
+  p.store.start(p.id)
+  await p.idle()
+  p.store.addScan(p.id, p.send())
+  await p.idle()
+  assert.deepEqual(p.store.summary(p.at()).refusedScan, { id: 'aaaa0001', file: 'under.stl', units: null, shows: 'unseen', rebuild: true, why: 'loose', words: 'it could not be placed surely', along: 'Z' })
+  assert.equal(p.kept(), true)
+  // Another one refused takes its place.
+  p.store.addScan(p.id, p.send('other.stl', 'aaaa0002'))
+  await p.idle()
+  assert.deepEqual([p.kept(), p.kept('aaaa0002')], [false, true])
+  assert.throws(() => p.store.leaveScan(p.id, 'aaaa0001'), /not waiting/)
+  // Sent again with the calipers' figure, it is added, and nothing waits any more.
+  p.store.addScan(p.id, { id: 'aaaa0002', file: 'other.stl', across: 6 })
+  await p.idle()
+  assert.equal(p.at().refusedScan, undefined)
+  assert.equal(p.at().added.length, 1)
+  assert.equal(p.kept('aaaa0002'), true)
+  p.store.addScan(p.id, p.send('third.stl', 'aaaa0003'))
+  await p.idle()
+  p.store.leaveScan(p.id, 'aaaa0003')
+  assert.deepEqual([p.kept('aaaa0003'), p.at().refusedScan, p.kept('aaaa0002')], [false, undefined, true])
+})
+
+test('the same distances on both scans: how far they differ', () => {
+  const a = [[0, 0, 0], [10, 0, 0], [0, 20, 0]]
+  assert.equal(apartness(a, a.map(([x, y, z]) => [z + 5, x, y])), 0)
+  assert.ok(Math.abs(apartness(a, [[0, 0, 0], [10.5, 0, 0], [0, 20, 0]]) - 0.5) < 1e-9)
+  assert.equal(apartness([[1, 2, 3]], [[0, 0, 0]]), 0)
 })
 
 test('cancelled part way, and a full disk: the part is as it was', async () => {

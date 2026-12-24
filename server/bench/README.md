@@ -23,6 +23,8 @@ scanner's coordinates.
 | `bolt` | Harder: an M10 × 1.5 hex bolt, the thread 20 mm long with a chamfered end; stood on its head. Its crest and root diameters are the largest and smallest it comes round its axis. |
 | `block` | Harder: chamfered top edges, two M6 counterbores, a pocket; one side scanned twice, the passes 0.35 mm apart (a doubled skin). |
 | `wedge` | A block whose top slopes 1 in 3.3, with a smooth lump standing on the slope that no profile makes: the base cut off at the slope, the lump a freeform surface on it. |
+| `linklug` | The link again, whose broken eye had a lug the other eye has not: only its photo, from before the break, shows it. |
+| `hexplate` | A plate with a pocket for a nut in the underside no scan saw: the scan shows a plain hole, its photo the hexagon. |
 | `corner` | Sheet metal bent two ways: a 2 mm sheet with flanges up two edges at right angles to each other, R2 inside, the corner open. Its flat pattern has bend lines square to each other (A4). |
 
 Real parts: a folder with a scan and a `reference.json` whose sizes were
@@ -50,6 +52,12 @@ are made on first use into `testdata/reference/` (`node bench/make.mjs`
 remakes them); results, with each model's STL, go to
 `testdata/bench-results/`. A run with a cloud model costs what its jobs
 cost; the table lists it.
+
+`linklug` and `hexplate` have photos, drawn of the true part (`photo.js`), and
+are run with them. `--photos no` runs them without, to see what the photo gave;
+`--photos hexplate` (a part with photos) gives every part that part's, which are of
+another: nothing the scan saw may change. The built-in route does not look at
+photos.
 
 Each result keeps the run's clock (`clock`, `src/runclock.js`): the
 seconds of each stage, of the app's own calls to the engine, and with an AI

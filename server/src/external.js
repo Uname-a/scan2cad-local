@@ -20,8 +20,9 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { callLabel, engineTool, nameHider, plainArgs } from './agent.js'
+import { callLabel, engineTool, nameHider, photoAnswer, plainArgs } from './agent.js'
 import { pathKeys } from './enginetools.js'
+import { finishWithPhotos } from './photos.js'
 
 /** Sessions open, by job id: a job waiting for, or worked on by, an outside agent. */
 const sessions = new Map()
@@ -83,18 +84,20 @@ export const IDLE_MS = 30 * 60 * 1000
  * folder "<job>", the home folder "~", and the files the agent names put back
  * as they are. The job's own choice when the caller gives none.
  *
+ * photos: the person's reference photos (photopage.js photosToSend), given with the brief and by the photo tool.
+ *
  * studio: a change asked for in Studio instead of a part to model (studioask.js): { change: its words, done: what finish
  * is answered with, farewell(how): what a call after its end is told, onTaken() }. how: 'finished', 'away' (no call for
  * idleMs, or not taken up for comeMs), 'frozen' (the engine; in Studio, a second time), or the reason the signal was aborted with, 'closed' where it says none.
  */
-export function runExternalAgent({ engine, job, brief, signal, hideNames = job?.hideNames === true, log = () => {}, onEvent = () => {}, onCall = async () => {}, idleMs = IDLE_MS, comeMs = idleMs, studio = null }) {
+export function runExternalAgent({ engine, job, brief, signal, hideNames = job?.hideNames === true, log = () => {}, onEvent = () => {}, onCall = async () => {}, idleMs = IDLE_MS, comeMs = idleMs, studio = null, photos = null }) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(Object.assign(new Error('Cancelled'), { code: 'cancelled' }))
     const overflowDir = path.join(job.dir, 'input', 'banana-scan-work', 'answers')
     const hider = hideNames ? nameHider(job, os.homedir(), pathKeys(engine.tools)) : null
     const hide = hider?.hide ?? ((text) => text)
     // The session's name is the person's, for the page's list; the brief is the agent's, so hidden.
-    const s = { jobId: job.id, name: job.name, brief: hide(brief), since: Date.now(), last: Date.now(), calls: 0, busy: 0, cut: 0, by: null, doing: null, until: null, ...(studio ? { studio: true, change: hide(studio.change), taken: null } : {}) }
+    const s = { jobId: job.id, name: job.name, brief: hide(brief), pictures: (photos?.pictures ?? []).flatMap((p, k) => (p ? [{ photo: k + 1, mime: p.mime, data: p.data }] : [])), since: Date.now(), last: Date.now(), calls: 0, busy: 0, cut: 0, by: null, doing: null, until: null, ...(studio ? { studio: true, change: hide(studio.change), taken: null } : {}) }
     let timer = null
     let over = false
     const close = (how) => {
@@ -167,9 +170,14 @@ export function runExternalAgent({ engine, job, brief, signal, hideNames = job?.
           if (studio && s.busy > 1) return { content: 'Another call of yours is still running on the part: wait for its answer, then call finish.', isError: true }
           log(`Your AI agent finished: ${args.status}`)
           onEvent({ type: 'finish', status: args.status })
-          end({ finish: args, calls: s.calls })
+          end({ finish: finishWithPhotos(args, photos?.list), calls: s.calls })
           if (studio) return { content: studio.done, finished: true, studio: true }
           return { content: 'Recorded. The app now checks the part, reviews it against the scan and exports it.', finished: true }
+        }
+        if (name === 'photo') {
+          if (!photos?.list?.length) return { content: 'The person gave no photos with this part.', isError: true }
+          onEvent({ type: 'tool', name })
+          return await photoAnswer(photos, args)
         }
         if (!['banana', 'banana_batch', 'banana_tools'].includes(name)) return { content: `Unknown tool ${name}: banana, banana_batch, banana_tools or finish.`, isError: true }
         await onCall(s.calls)

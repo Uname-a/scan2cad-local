@@ -41,7 +41,8 @@ $('#d-tabs').addEventListener('click', () => {
 export function sayRefusal(job, box = null) {
   headGone()
   const refusal = refusalOf(job, FINISHED)
-  if (!refusal) return
+  // A scan not placed says so itself, with the ways on (addbyhand.js).
+  if (!refusal || (job.refusedScan && refusal.text.includes(job.refusedScan.words))) return
   const text = saySizes(refusal.text)
   const beside = box && $(box)
   if (beside) {

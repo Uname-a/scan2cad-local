@@ -324,9 +324,10 @@ for the card from the start.
   route: next to the cameras for route 3, and asked by the service over
   the local pipe for saved frames and clouds. One program, one set of
   kernels, Windows and Linux.
-- **Our own kernels, so little to ship.** The installer carries NVIDIA's
-  small CUDA runtime, which its licence lets programs pass on, and nothing
-  else of NVIDIA's unless a step proves to need one of its libraries. Revo
+- **Our own kernels, so little to ship.** The installer carries nothing of
+  NVIDIA's: its small CUDA runtime may be passed on, but not under the app's
+  open-source licence (found 24 December, Y55), so the helper asks the
+  card's driver directly. Revo
   Scan's 2 GB is mostly neural-network libraries this plan does not use.
   The card's driver must be recent enough; the app says so in plain words
   when it is not.
@@ -1142,6 +1143,13 @@ core.
 - **Y15 · The raw scan, not only the fused one · Engineer · S · P2.**
   `raw_preview.ply` taken as the cloud to clean, for those who want this
   app's own overlap and marker handling in place of Revo's.
+  - **Built 24 December.** "Clean the points as scanned" on a scan's row
+    (Engineer), where the project keeps them; its marker list goes along, and
+    the job says the points are those before fusion. They are never listed as
+    a scan of their own. Tried in the window on a copy of one real project.
+  - **What they are:** a preview, coarser than the fused cloud in 56 of 61
+    projects here (42 % of its points at the median). For full detail with
+    this app's own handling, "Fuse again" from the frames is the better way.
 - **Y16 · Straight to inspection · Both · S · P2.** A STEP kept with a part
   name: each new scan of that name is inspected against it and the PDF
   written, with nothing clicked (the measuring plans of Y49 build on this).
@@ -1150,6 +1158,15 @@ core.
   "this Revo Scan version writes a project this app does not know yet"
   rather than guessing. A test holds one saved project of each version
   seen.
+  - **Built 24 December.** A new version that still has what the reader needs
+    (its version, its clouds and meshes with their files, its scan) is read
+    and marked "?" as before. One that has not, or that cannot be read at
+    all, is counted and said in the window, "This version of Revo Scan (7.0)
+    writes a project this app does not know yet". The test
+    (`test/revoversions.test.js`) holds a project of 6.0 and one of 6.1, with
+    their texts emptied, and fails when a version is called known without
+    one. Files Revo Scan writes beside them (frames, markers, `Pl.bin`)
+    refuse another layout by themselves (Y18).
 - **Y96 · Other Revopoint scanners, by the bridge · Both · M · P2 · needs
   projects from other models.** The bridge reads what Revo Scan 6 writes, so
   it should take a scan from any scanner Revo Scan 6 drives, not only this
@@ -1374,9 +1391,39 @@ What is in it, and how it is laid out, is in `docs/capture-frames-file.md`.
     CPU or Auto (the card asked of the helper itself, not `hardware.js`).
     `test/compute.test.js` holds it to the processor: the same cells and
     frame counts, sums to 1e-9, clouds to 0.001 mm.
-  - **Not yet:** the setting in the window, the helper in the installer
-    and pinned by its hash, the Linux build (written, untried), and what
-    a live scan may take of the card (Y56).
+  - **In the installers, 24 December.** What NVIDIA lets one pass on did
+    not fit: its licence for the CUDA toolkit (13.4, section 1.2, point 5)
+    forbids using it so that it comes under an open-source licence, and the
+    helper is AGPL-3.0-only with that run-time linked in. So the run-time is
+    left out, not argued over. The helper is now an ordinary C++ program
+    (`s2c-capture.cpp`) that calls the card's own driver library, found when
+    it runs, and carries its kernels as PTX (`s2c-capture.ptx`, kept beside
+    `s2c-capture.cu` and held to it by a hash). Nothing of NVIDIA's is
+    shipped (`NOTICE.md`). That compiled kernels of our own may be shipped is
+    my reading, as other open programs do it; it goes on the lawyer's list
+    with the rest (Y2).
+    - **What it adds:** 210 KB on Windows, 72 KB on Linux (it was 1.2 MB).
+      It builds with MSVC or c++, no CUDA toolkit, so GitHub's installers
+      can build it; nvcc is needed only after a change to the kernels.
+    - The build scripts and the workflow build it, `electron-builder.yml`
+      takes the one file, and `after-pack.cjs` refuses a build without it,
+      with one older than its source, or with the CUDA run-time in it.
+    - Not pinned by a hash, as was planned: it is built here from source
+      with each installer, not fetched as llama-server is.
+    - **The choice:** Settings › Add-ons › "Fuse scans again on": Auto, the
+      graphics card, or the processor (`capture.compute`), shown in Engineer
+      while the add-on is on, with the card's name or why there is none. On
+      Auto a computer with no card, or a card that fails or runs out of
+      memory on the way, uses the processor.
+    - **Tried:** `test/compute.test.js` on the RTX 5070 Ti, on Windows and on
+      Linux (Ubuntu in WSL): the same cells, sums to 1e-9, clouds to
+      0.001 mm, the lines' centres to the last bit. A real laser scan (2,066
+      frames, 9 million points) at 0.1 mm gave the same 4,261,784 points and
+      figures by the new helper and the old. NVIDIA's assembler takes the
+      kernels for every card from Turing to Blackwell.
+  - **Not yet:** an installer built with it (its parts are tested, no
+    installer was made), an older card or driver, the .deb and AppImage, and
+    what a live scan may take of the card (Y56).
 - **Y19 · Fusion at any point distance · Both · L · P1.** The frames placed by
   their poses and fused on the card at the distance asked, 0.05 mm upward,
   into the cleanup's cloud. Each point keeps how many frames saw it, from what
@@ -1395,8 +1442,8 @@ What is in it, and how it is laid out, is in `docs/capture-frames-file.md`.
   - **Against Revo Scan's own cloud**, at its own distance: every one of
     its points has one of ours near. Ours seen by four frames or more lie
     0.012 to 0.013 mm from its surface (laser) and 0.032 mm (full-field);
-    seen by one frame, 0.06 and 0.13 mm. The half-size depth mode is
-    0.26 mm off and says why, until Y63 and Y64.
+    seen by one frame, 0.06 and 0.13 mm. The half-size depth mode was
+    0.26 mm off, and is placed first since 24 December (below).
   - **What 0.05 mm gives:** only what the frames hold. The laser copy's
     points are sparser than 0.05 mm, so there each cell holds one point
     and nothing is averaged.
@@ -1415,6 +1462,29 @@ What is in it, and how it is laid out, is in `docs/capture-frames-file.md`.
   - **Tried** in the window on the cap's project: 2,722 laser frames,
     21.4 million points, fused at 0.2 mm into 5.5 million on the card in
     27 s and opened in a cleanup; Revo Scan's projects unchanged.
+  - **Half-size depth, 24 December**: `server/src/capture/settle.js`. Before
+    such frames are fused, every frame is placed on the surface all of them
+    make, three rounds, from 3 mm cells to 2 mm; the whole is then brought
+    back to the scan's own place, and the new places are taken only if the
+    frames lie nearer each other. Nothing is asked; the log says it.
+    - On five real scans (224 to 939 frames), 1 mm cells seen by four
+      frames or more: the frames' scatter 0.253 to 0.140 mm, 0.246 to
+      0.151, 0.211 to 0.174, 0.202 to 0.188 and 0.170 to 0.163.
+    - Against Revo Scan's cloud of the same frames, at its own distance,
+      on the four of them that have one, points seen by four frames or more
+      (the whole brought onto theirs by one rigid move): 0.169 to 0.139 mm,
+      0.377 to 0.306, 0.247 to 0.227 and 0.228 to 0.222. The first scan's
+      cloud lies 0.3 mm beside theirs as a whole.
+    - **Not as good as the other modes, and it cannot be by placing
+      alone.** Even with each frame placed on Revo Scan's own cloud (a
+      trial, two scans) the fused points lie 0.10 and 0.18 mm from it: the
+      depth in one frame is wavy by that much. Revo Scan must smooth it.
+      More rounds bring the frames nearer each other but bend the whole, so
+      there are three. It adds about 10 s to 900 frames.
+    - **Not yet:** a sixth scan (812 frames, 101 million points), too big for
+      the card at its own distance, was tried only at 1 mm (0.192 to
+      0.179); the wave in one frame's depth taken out; frames that
+      kept their markers placed by those as well (Y64).
 - **Y20 · Sureness shown and used · Both · M · P1.** The cloud coloured by
   that disagreement; the scan check and the inspection report say where the
   scan itself is unsure, in mm, instead of treating every point alike. The
@@ -1471,8 +1541,7 @@ What is in it, and how it is laid out, is in `docs/capture-frames-file.md`.
     0.15 mm off to 0.025 mm); the others 5,383 and 5,619 frames in 13 and
     20 s. The cap fused mended at 0.5 mm in 7 s on the graphics card. Still
     to do: the bench scans Revo Scan gets wrong on purpose (phase 2's list),
-    to see the check finds what is known to be wrong. Depth frames (full
-    field) are checked the same way but not yet tried on a real scan.
+    to see the check finds what is known to be wrong.
   - **Placed by their markers too, 6 December** (8fa0c45). Where the frames
     kept their markers, the check also tracks every frame by them (Y59 to
     Y64: the map solved at the end, each frame's dots paired again) and
@@ -1508,6 +1577,28 @@ What is in it, and how it is laid out, is in `docs/capture-frames-file.md`.
       at most), as a few dozen frames among thousands would. Most of the
       mending's gain is still the surface's frames left out. Revo Scan's
       fused cloud is its own cleaned fusion, a reference, not the truth.
+  - **Full-field frames, 24 December.** Tried on 13 real full-field scans
+    (1,400 frames, all with markers): 0.4 to 10 s a scan, nothing proposed;
+    the frames' markers lie a median of 0.002 to 0.036 mm from Revo Scan's
+    places. So these scans had no bad frame to find, and four frames of
+    each were moved on purpose, in memory.
+    - The laser's test missed nearly all of them: a full-field frame is
+      mostly flat, and a frame moved along a flat face still lies on it. A
+      depth frame is now also read by the root mean square of its
+      distances, where the edges count, and by how far it lies from its
+      markers' place: 0.12 mm, or six times the scan's median.
+    - With markers, every frame moved 0.5 or 2 mm on five scans is found
+      and placed within 0.07 mm (most within 0.03). At 0.2 mm, 23 of 28 on
+      seven scans.
+    - With the markers hidden, 27 of 28 moved by 0.5 mm and 16 of 20 moved
+      by 2 mm are found, and placed about 0.15 mm from their place (0.07 to
+      0.68): a flat part holds a frame loosely. Two good frames of the
+      1,400 were proposed as well, each a step that can be switched off.
+    - The rigid move between the markers' world and Revo Scan's now leaves
+      out frames three times the median apart, not only those over 1 mm.
+      The laser scans' steps are the same as before.
+    - **Not yet:** a full-field scan known to have gone wrong in the
+      scanning, as phase 2's list asks.
 
 ### Phase 3 · Driving the scanner
 
@@ -2261,6 +2352,35 @@ second half of Y78 and for Y83.
   those places are taken from it. Driving the scanner, the scanner finds its
   place on the old scan (Y60) and adds to it. The model is then rebuilt there,
   not from the start. Tried first on scans with a patch cut out on purpose.
+  - **Built (24 December)** in `server/src/scanagain.js`, for every scan, from
+    a scanner's program or a file. Once a part is measured against its scan, the part's surface with no scan
+    near it, or a fifth of the usual points, is gathered into places by the way it
+    faces; the walls of a bore are one place. Where the scan shows a surface near it,
+    off the part, the model is wrong, not the scan, and nothing is asked. Faces that read
+    noisy (B5) are asked for too. The review's places over
+    tolerance say which of them are the scan's. "Scan this again", under the scan's checks, lists
+    them with the size, the side to scan from and what helps (a single laser line for a
+    hole, a light coat of spray for a noisy face); a click turns the part to one.
+  - **The next scan** is added as any is (`ROADMAP.md` B8): only what the first
+    lacks is taken, and the part is built again only where it shows otherwise.
+    Of a part whose sides are alike the scan is laid the way that shows what
+    was asked for; before that, a second scan of a plate's patch was laid on the
+    other face and refused as showing nothing new. How many of the places it filled is
+    said. With an add-on on, "Scan again with …" starts the program and adds its next
+    scan to the part by itself (`POST /api/scanners/<brand>/scan` with
+    `addTo`).
+  - **Measured** with the real engine on a made scan of the bench's plate, a
+    16 × 14 mm patch of its top cut out (224 mm²): one place asked for, 216 mm², at its middle,
+    from above; after one further made scan none, 2.2 % of the part without a scan
+    down to 0.6 %, all of the scan within ±0.1 mm before and after. On made surfaces
+    (`test/scanagain.test.js`): a whole scan asks for nothing, nor does a pocket
+    the model lacks; the underside, a deep pocket and a thin patch are told as
+    they are.
+  - **Left:** a noisy face's own points stay in the scan, as the further scan
+    only fills what is not there: scan the part anew for those. On a mesh made
+    lighter, thin places cannot be told, nor patches under about 5 mm across. The bridge
+    half is tested with a made-up brand, not tried with a scanner; no real scan
+    and no AI model were tried. The scanner driven (Y60) is set aside.
 - **Y103 · The table turned to where the scan is thin · Both · L · P2 · after
   Y102.** After a first round the app works out which tilt and angle would
   show the places still thin or unseen: from the coverage (Y73), from the CAD

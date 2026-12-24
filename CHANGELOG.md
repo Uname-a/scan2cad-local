@@ -7,6 +7,42 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A Revo Scan point cloud is known by its file as a raw capture.** With "Clean
+  the scan before modelling" on, it takes the whole cleaning, also where only
+  a few specks stand apart from the part. The setting stays off by default.
+- **No more skins over a hole pattern's holes.** The tool that cuts them could
+  stop a fraction of a thousandth of a millimetre short of the part's face,
+  and each hole was closed by a skin with no thickness. It now runs 0.001 mm
+  past both faces, from its plane's exact place.
+- **A part made from a cleanup is not fitted to what the cleanup made up.** The
+  sides and wide holes its mesh drew across, amber in the view, are left open
+  in the copy the part is modelled from, and the report says how much. The
+  mesh you save stays closed.
+- **Your own AI agent answers what a cleanup is unsure of.** `scan2cad_clean`
+  lists the places, settles each with *keep* or *take*, and opens the cleanup of
+  a part that waits for them; with the last one the part is built. A place the
+  cleanup has no button for is settled by your own selection too: once it is
+  gone, or back, the waiting part goes on by itself.
+- **A Revo Scan scan is fused again on the graphics card in an installed app
+  too.** The program that does it on an NVIDIA card (GTX 16, RTX 20 and newer)
+  comes with the installers now, 0.2 MB of it and nothing of NVIDIA's. Settings
+  → Add-ons → *Fuse scans again on* chooses Auto, the graphics card or the
+  processor, and says which card was found, or why none. On Auto, a computer
+  without one, or a card that fails, uses the processor: slower, the same scan.
+- **Clean the points as scanned.** Where a Revo Scan project keeps its points
+  from before fusion, a scan's row can take those to the cleanup, for this
+  app's own handling of doubled layers and markers (Engineer). They are mostly
+  fewer than the fused scan has.
+- **A new Revo Scan whose projects this app does not know is said to be one,**
+  in place of its scans quietly missing.
+- **Half-size full-field scans are fused better.** Their frames are stored
+  tenths of a millimetre apart. *Fuse again* now places them on each other
+  first: on five real scans they lie 4 to 45 % nearer each other, and the
+  scan nearer Revo Scan's own. It stays coarser than the other modes.
+- **Check its frames finds a full-field frame that slid along a flat face.**
+  Most of what such a frame sees is flat, so it still lay on the others'
+  surface and was passed. The check now looks at its edges and its markers
+  too, and proposes to place it again.
 - **An AI app you already have, in place of an API key.** The first-run window
   and Settings → AI model find Claude Code, Claude Desktop and Codex on this
   computer, each with a **Connect** button that uses the agent's own command,
@@ -27,6 +63,33 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 - **The note before the engine starts names all that an AI model reads:** the
   part's name, your description and your hints too. And the app no longer has
   spelling dictionaries fetched from Google (Windows and Linux).
+- **Cleaning: with the tools on the mesh, the line under the view counts its
+  triangles,** with the mesh's size, not the points.
+- **Cleaning: a change to the mesh no longer makes every step again.** The mesh
+  is kept as each of its last few states: a new step is made on the one before
+  it, and Undo and Redo bring one back without the engine. On a mesh of 2.4
+  million triangles a stroke of Smooth took 49 seconds in place
+  of 99, and Undo 10 in place of 104.
+- **Cleaning: a face of the mesh made flat or round** (Engineer). For putty, a
+  label or a dent: select the face, press **Flat or round**, and it is laid on
+  the plane or the cylinder that fits it. The step says how far that moved it,
+  and says so where it is more than half of ±0.1 mm.
+- **Cleaning: a side not scanned, from the part's other side** (Engineer). For a
+  part that is its own mirror image, "Sides not scanned" under Mesh brings the
+  other side across the middle, found by the app or laid by hand with the
+  cutting plane, only where there is no scan. What it brings is marked as made
+  up and counted in the report. A hole of one side alone stays open. Tried on
+  made-up parts; on a scan with thin walls it may bring nothing.
+- **Cleaning: the 3MF has its colours:** the points' own, amber where the mesh is
+  made up, or the scan's picture.
+- **Cleaning: kept lists put right.** A kept list of steps can be deleted; in
+  Simple, **Go back to…** brings one back; and in Engineer Compare sets one
+  beside the steps as they are, with the line to drag.
+- **Cleaning: many cleanups in one table.** Select them in the list and press
+  **Results as CSV**: points in and out, what each step took, the holes, what was
+  made up, the mesh and what the one press was unsure of, a line each.
+- **Cleaning: a selection can be made in as many steps as you like.** Past 200
+  grown, shrunk, added or taken away one on another it was refused.
 - **Cleaning: a long brush stroke is quick on a large scan.** It is looked
   through once, however many places it was painted at; before, once for each.
   Damaged or made-up LAS, OBJ, text and cleanup files are refused sooner, and
@@ -93,6 +156,31 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   the part is picked without hiding the part. An edge widens to its tangent
   chain or its loop, a face to every face of its feature. What is picked goes to
   one Round, one Chamfer, one Move or one Delete.
+- **Photos of the part, for the AI model.** Give up to eight with a scan, in
+  *New scan*, in the look at it before it runs, or with a change asked for, in
+  Studio too: by drop, paste or picking a file. Each says what it shows: the
+  part as it was scanned, before it broke or one like it, or a side the scan
+  missed. A photo tells the model what is there where the scan saw nothing, a
+  lug that broke off or a pocket underneath, never how big it is, and what
+  was made from one is listed as inferred, with the photo. The page says
+  before a run where the photos go: with a model in the cloud, to its
+  provider. Place, time and camera are taken out of the file before it is
+  kept. JPEG, PNG and WebP; an iPhone's HEIC is refused, with the way round.
+  Neither the built-in route nor a model without vision looks at them, and
+  the page says so. Also on the command line (`--photo`), over HTTP and MCP,
+  and from the inbox.
+- **A flat part turned over can be added to.** A scan of a plate's other side
+  shares only its rim with the first, which does not hold its thickness: it
+  was refused and gone. Now it waits under the part: type what your calipers
+  read across it, or click the same places on the new scan and on the part,
+  side by side. The size is told as the calipers' or the picking's, never as
+  one the scans measured. `scan2cad add --across` and MCP too.
+- **Scan this again.** Where a part and its scan part company because the scan
+  is missing, thin or noisy there, and not because the model is wrong, the place is listed,
+  shown on the part, with the side to scan it from and what helps. A scan of
+  those places is added as any is, or comes from your scanner's program by
+  one press, and only what was lacking is taken from it. A place over
+  tolerance that is the scan's fault says so, in place of asking for a change.
 - **Small gears come out right.** A whole gear with few teeth was read partly
   below its base circle, where there is no involute, and got the wrong
   pressure angle: one of 18 teeth at 20° was built at 25°. It now gets its

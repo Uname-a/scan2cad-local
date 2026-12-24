@@ -244,7 +244,9 @@ test('--clean: each scan cleaned with the cleanup preset Settings choose, its fi
 })
 
 test('add: another scan sent to a finished part and waited out; refused, exit 1 with the reason', async () => {
-  assert.deepEqual(parseAddArgs(['j9', 'u.stl', '--units', 'in', '--no-rebuild']), { job: 'j9', file: 'u.stl', units: 'in', shows: 'unseen', rebuild: false, wait: true })
+  assert.deepEqual(parseAddArgs(['j9', 'u.stl', '--units', 'in', '--no-rebuild']), { job: 'j9', file: 'u.stl', units: 'in', across: null, shows: 'unseen', rebuild: false, wait: true })
+  assert.equal(parseAddArgs(['j9', 'u.stl', '--across', '6.02']).across, 6.02)
+  assert.throws(() => parseAddArgs(['j9', 'u.stl', '--across', 'x']), /calipers/)
   assert.throws(() => parseAddArgs(['j9']), /a job id and one scan/)
   assert.throws(() => parseAddArgs(['j9', 'u.stl', '--shows', 'all']), /unseen, any/)
   const dir = scratch()

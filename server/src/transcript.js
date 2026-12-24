@@ -86,7 +86,7 @@ export function readTranscript(jobDir, { maxBytes = TRANSCRIPT_MAX_BYTES } = {})
       // chars: the answer's whole size as sent; an older line has only its first 4000 kept (atLeast).
       items.push({ kind: 'result', t, tool: callLabel(o.tool, o.args), text: o.result ?? '', chars: o.chars ?? len(o.result), atLeast: o.chars === undefined && len(o.result) >= 4000, isError: Boolean(o.isError), ms: o.ms ?? null, images: o.images ?? 0 })
     } else if (o.pictures) {
-      items.push({ kind: 'pictures', t, pictures: o.pictures.map((p) => ({ file: /^view-[\w-]+\.\w+$/.test(p.file ?? '') ? p.file : null, mime: p.mime ?? null, bytes: p.bytes ?? null, sent: p.sent === true })) })
+      items.push({ kind: 'pictures', t, pictures: o.pictures.map((p) => ({ file: /^(?:view|photo)-[\w-]+\.\w+$/.test(p.file ?? '') ? p.file : null, mime: p.mime ?? null, bytes: p.bytes ?? null, sent: p.sent === true })) })
     } else if (o.user !== undefined) {
       items.push({ kind: 'note', t, text: o.user, chars: len(o.user), handoverAsk: o.handoverAsk === true })
     } else if (o.handover !== undefined) {

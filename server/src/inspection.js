@@ -22,6 +22,7 @@ import { reportBrand } from './settings.js'
 import { LOOSER_FACTOR } from './looser.js'
 import { fieldLines } from './partfields.js'
 import { writeInspectionData } from './inspectiondata.js'
+import { photoSource } from './photos.js'
 
 const VERSION = (() => {
   try {
@@ -279,7 +280,7 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
   const fin = r.agent?.finish
   if (fin?.inferred?.length || fin?.choices?.length) {
     H.push(`<h2>${esc(t('Inferred, and choices made'))}</h2><ul>`)
-    for (const i of fin.inferred ?? []) H.push(`<li><b>${esc(t('Inferred: {region}', { region: i.region }))}</b> — ${esc(i.evidence)}${i.at ? ` <span class="note">(${at(i.at)})</span>` : ''}</li>`)
+    for (const i of fin.inferred ?? []) H.push(`<li><b>${esc(t('Inferred: {region}', { region: i.region }))}</b> — ${esc([i.evidence, photoSource(i, t)].filter(Boolean).join(' '))}${i.at ? ` <span class="note">(${at(i.at)})</span>` : ''}</li>`)
     for (const c of fin.choices ?? []) H.push(`<li><b>${esc(t('Choice:'))}</b> ${esc(c.built)}${c.other ? ` <span class="note">${esc(t('Otherwise: {other}', { other: c.other }))}</span>` : ''}</li>`)
     H.push('</ul>')
   }

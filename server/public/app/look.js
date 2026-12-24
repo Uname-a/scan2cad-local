@@ -13,6 +13,7 @@ import { paidWords } from '../whichmodel.js'
 import { select } from './detail.js'
 import { refresh } from './header.js'
 import { howLongFor, takesWords } from './howlong.js'
+import { lookPhotos } from './photos.js'
 import { forgetParts, modelParts, showParts } from './severalparts.js'
 import { answeredFor, uploads } from './upload.js'
 
@@ -158,6 +159,7 @@ export function showLookPanel(job) {
   $('#lk-units-wrap').hidden = Boolean(f?.unitsFixed)
   $('#lk-tol-wrap').hidden = clean
   $('#lk-desc-wrap').hidden = clean || inspect
+  $('#lk-photos').hidden = clean || inspect
   for (const el of document.querySelectorAll('.lk-own')) el.hidden = clean
   $('#lk-axes-wrap').hidden = clean || inspect
   $('#lk-frame-wrap').hidden = clean
@@ -178,6 +180,7 @@ export function showLookPanel(job) {
   $('#lk-units').value = job.units ?? ''
   $('#lk-tol').value = job.tolerance ?? ''
   $('#lk-desc').value = job.description ?? ''
+  lookPhotos.show(job.id, job.photos)
   for (const [id, key] of OWN) $(`#${id}`).value = job.fields?.[key] ?? ''
   $('#lk-axes').checked = job.checkAxes === true
   $('#lk-frame').checked = job.scanFrame ?? state?.settings?.pipeline?.keepScanFrame === true

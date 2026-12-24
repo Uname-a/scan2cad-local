@@ -186,7 +186,7 @@ test('a mesh built on the engine: made open by the normals, its steps played in 
   assert.match(r.raw.how, /open where it was not scanned/)
   const tools = engine.calls.map((c) => c[0])
   // The fill by size looks at the holes first (CLEANUP.md K16): the only one, 22 mm across, is past 8 mm, so none is filled.
-  assert.deepEqual(tools.filter((t) => t.startsWith('mesh_') && !['mesh_inspect'].includes(t)), ['mesh_fill_holes_preview', 'mesh_repair', 'mesh_fill_holes_preview', 'mesh_fill_holes_preview', 'mesh_doctor', 'mesh_export', 'mesh_export'])
+  assert.deepEqual(tools.filter((t) => t.startsWith('mesh_') && !['mesh_inspect'].includes(t)), ['mesh_fill_holes_preview', 'mesh_repair', 'mesh_fill_holes_preview', 'mesh_fill_holes_preview', 'mesh_doctor', 'mesh_export'])
   assert.equal(r.current.holes.count, 1)
   assert.equal(r.current.holes.list[0].fill, false, 'a large opening listed, not filled')
   assert.deepEqual(r.current.doctor, { faults: 3, kinds: { nonManifoldEdges: 3 } })
@@ -251,11 +251,13 @@ test('the engine frozen under a mesh: made again on a fresh one up to three time
   writeState(dir, s)
   // In a call whose refusal costs nothing, in a step of the list, and in the last call of all.
   for (const [tool, times, formats] of [['mesh_doctor', 1, []], ['mesh_repair', 1, []], ['mesh_export', 1, ['3mf']], ['mesh_repair', 3, []], ['mesh_repair', 4, []]]) {
+    // Nothing kept of the time before (meshplayed.js): every step is played.
+    fs.rmSync(path.join(dir, 'clean', 'mesh-played.json'), { force: true })
     const engine = fakeEngine()
     const { call } = engine
     let left = times
     engine.call = async (name, args) => {
-      if (name === tool && (!formats.length || args.format === '3mf') && left-- > 0) throw Object.assign(new Error('gone'), { code: 'page_lost', frozen: true, tool })
+      if (name === tool && (!formats.length || args.format === 'stl') && left-- > 0) throw Object.assign(new Error('gone'), { code: 'page_lost', frozen: true, tool })
       return call(name, args)
     }
     const lines = []

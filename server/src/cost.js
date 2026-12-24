@@ -62,6 +62,24 @@ export function estimatePart({ provider, model, local = false, jobs = [], price 
   return cap(Number(usd.toFixed(4)), { basis: 'price', runs: used.length, tokens })
 }
 
+/** What a photo of 1280 pixels is read as, tokens: about its pixels over 750 (Anthropic's own rule; the others count less). */
+export const PHOTO_TOKENS = 1700
+/** A run's turns when none has run here yet. */
+const TYPICAL_TURNS = 40
+
+/**
+ * About what reference photos add to a part's cost, US dollars: they stay with the conversation, so every turn reads
+ * them again. null where the model's price is not known.
+ */
+export function photosCost(n, { jobs = [], price = null } = {}) {
+  if (!n) return 0
+  if (!price || !(Number(price.input) >= 0)) return null
+  const turns = median(jobs.map((j) => j?.usage?.turns ?? 0).filter((t) => t >= MIN_TURNS)) ?? TYPICAL_TURNS
+  const once = n * PHOTO_TOKENS
+  const reads = price.readShare != null ? 1.25 + (turns - 1) * price.readShare : turns
+  return Number(((once * reads * price.input) / 1e6).toFixed(4))
+}
+
 const listed = new Map() // provider|baseUrl → { at, models }
 const LISTED_MS = 6 * 3600e3
 

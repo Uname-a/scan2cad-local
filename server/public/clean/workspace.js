@@ -1123,6 +1123,9 @@ function planeRefused(r) {
   return tu('The three markers lie nearly in a line (the third {off} mm off it, {need} mm needed): pick markers spread as a triangle.', { off: len(r.off, 1), need: len(r.need, 1) })
 }
 
+/** Said where a marker file was read, but none of its markers lies on the scan: '' where that is not so. */
+const offScanWords = (n) => (n ? tn(n, 'The marker file lists {n} marker, but it does not lie on this scan: what it was on, such as the mat, was cut away before the scan was saved.', 'The marker file lists {n} markers, but none lies on this scan: what they were on, such as the mat, was cut away before the scan was saved.') : '')
+
 /** Picking on: the markers read (once), ringed in the view and listed; a click near one picks it. */
 async function startPlaneMarks() {
   if (!plane) togglePlane()
@@ -1134,6 +1137,7 @@ async function startPlaneMarks() {
     try {
       const r = await api(`/api/jobs/${job.id}/clean/analyse/dots`, { method: 'POST', body: JSON.stringify({ listed: true }) })
       marks3.list = r.dots
+      marks3.offScan = r.offScan ?? 0
     } catch (err) {
       $('#cl-plane-pick').hidden = true
       if (tool === 'mark3') setTool('orbit')
@@ -1151,7 +1155,9 @@ function showPlaneMarks(said = null) {
   $('#cl-plane-pick-note').textContent =
     said ??
     (marks3.list && !list.length
-      ? t('No markers found on this scan. Set the plane by hand, or add the dots the search missed with Marker dots.')
+      ? marks3.offScan
+        ? `${offScanWords(marks3.offScan)} ${t('Set the plane by hand.')}`
+        : t('No markers found on this scan. Set the plane by hand, or add the dots the search missed with Marker dots.')
       : n === 3 && plane?.through
         ? t('The plane goes through the three markers. Flip turns which side is kept; Delete what it hides cuts the other side away.')
         : t('Click near three markers, or tick three in the list: {n} of 3 picked.', { n }))
@@ -2159,6 +2165,7 @@ async function findDots() {
     const r = await api(`/api/jobs/${job.id}/clean/analyse/dots`, { method: 'POST', body: '{}' })
     dots = r.dots.map((d) => ({ ...d, keep: !d.doubtful }))
     showDots()
+    if (!dots.length && !addedDots.length && r.offScan) $('#cl-found-note').textContent = offScanWords(r.offScan)
   } catch (err) {
     fail(err)
   }

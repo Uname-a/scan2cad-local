@@ -500,7 +500,8 @@ view's first points' piece (uint16, 65535 for none or the base) in base64.
 `dots`: `{ dots: [{ centre, normal, d, how, doubtful }], spacing }`, looked
 for off the base. With `{ listed: true }` (the cutting plane, K66): the
 marker files' markers alone, even where a markers step took them out, and
-the search only where the files give none. `planes`: `{ planes: [{ k,
+the search only where the files give none. `offScan`: how many markers the
+files list, where none of them lies on the scan's points. `planes`: `{ planes: [{ k,
 name, point, normal }] }`, the cutting planes the scans' own marker files
 hold (a P3's), placed with each scan's pose; the files only, never the
 cloud (K66). `check`: `{ points, spacing, noise, doubled, base, pieces,

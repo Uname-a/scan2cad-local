@@ -7,6 +7,28 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Delete for good.** Settings → Storage lists what is in the trash: bring a
+  part back, or delete one or all of them at once instead of after a week. The
+  copies the engine kept of its last scans, for up to two weeks, go with it;
+  until now a deleted part's scan could outlive it there.
+- **Ollama's cloud models are no longer called local.** One whose name ends in
+  "cloud" runs on Ollama's servers: it is marked in Settings, asked about
+  before a run as other models that may cost money are, and never stands in for
+  a model on this computer unasked.
+- **The note before the engine starts names all that an AI model reads:** the
+  part's name, your description and your hints too. And the app no longer has
+  spelling dictionaries fetched from Google (Windows and Linux).
+- **Cleaning: a long brush stroke is quick on a large scan.** It is looked
+  through once, however many places it was painted at; before, once for each.
+  Damaged or made-up LAS, OBJ, text and cleanup files are refused sooner, and
+  no more memory is asked for than their size can need (AUDIT C8, F7 to F10).
+- **An old update list no longer passes for the latest.** The signed list the
+  app checks for updates says until when it holds. When nothing newer is in one
+  past that day, the app says that a newer version may be out, instead of "Up
+  to date". Installed older versions read the new lists as before.
+- **Installers with proof of where they were built.** GitHub signs that each
+  installer came from this repository's own build, at its commit; anyone can
+  check it with `gh attestation verify`.
 - **A splined shaft whose body ends at the teeth's root is built as one.** With
   nothing outside the root to clear away, its teeth were left to the profiles,
   and came out with their sides off.

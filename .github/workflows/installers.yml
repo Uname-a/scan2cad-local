@@ -184,13 +184,36 @@ jobs:
           path: installers/latest*.json
           if-no-files-found: error
           retention-days: 3
+  # A build attestation (PLAN REL-3): GitHub's signed statement that these very files came from this workflow, at this
+  # commit. Anyone checks one with: gh attestation verify <installer> --repo Uname-a/scan2cad-local
+  # A job of its own, with nothing but the files as built: the right to sign is not there while packages install.
+  attest:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: installers-*
+          path: installers
+          merge-multiple: true
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            installers/*.exe
+            installers/*.AppImage
+            installers/*.deb
   # A draft release of this version, for you to read and publish: the installers, SHA256SUMS.txt, the SBOMs and the
   # manifest, the CHANGELOG section as its notes. A draft of this version already there gets the new files; a
   # release already published is left alone (said in the run). The app looks for latest.json on the latest release, so
   # a release is published only once its signed latest.json is on it (docs/updates.md), and a beta is a pre-release,
   # which never becomes the latest.
   release:
-    needs: [ref, build, manifest]
+    needs: [ref, build, manifest, attest]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

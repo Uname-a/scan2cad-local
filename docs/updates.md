@@ -55,6 +55,14 @@ also in the app's log):**
 - **An older version offered again (a rollback).** It is not refused, but
   nothing is offered: only a newer version is.
 
+**An old list served again** holds copies off a fix by saying nothing is new.
+So a list says when it was signed and until when it holds, 90 days unless the
+signing says otherwise. Past that day a copy that finds nothing newer in it no
+longer says "Up to date", but that a newer version may be out which the
+address does not show. A newer version in it is still taken: it is signed. A
+list without the date reads as before, and copies from 0.6.0 to 0.12.0, which
+do not know the date, read a list that has one.
+
 A stranger who controls the server, the network or the address can stop
 updates from arriving. They cannot make the app install anything you did not
 sign.
@@ -149,12 +157,30 @@ passphrase, in `~/Scan2CAD-update-keys/`, never in the repository.
    Running the workflow again for a draft replaces its installers and takes
    off a `latest.json` signed for the ones before: sign again.
 
-4. **Check** a published feed at any time:
+4. **Renew** the list when no release comes out within its 90 days, or every
+   copy starts saying that its list is out of date. The same key, nothing
+   built (`--days 180` for longer):
+
+   ```bash
+   gh release download v0.13.0 --pattern latest.json --dir dist-desktop --clobber
+   node scripts/update-manifest.mjs renew --in dist-desktop/latest.json --key ~/Scan2CAD-update-keys/scan2cad-update-current.pem --out dist-desktop/latest.json
+   gh release upload v0.13.0 dist-desktop/latest.json --clobber
+   ```
+
+5. **Check** a published feed at any time (it says until when the list holds):
 
    ```bash
    curl -L -o latest.json https://github.com/Uname-a/scan2cad-local/releases/latest/download/latest.json
    node scripts/update-manifest.mjs verify --in latest.json
    ```
+
+**Where an installer came from** can be checked by anyone, apart from the
+update key: the workflow has GitHub sign a statement that the files were built
+by it, at that commit (a build attestation).
+
+```bash
+gh attestation verify Scan2CAD-Local-Setup-0.13.0.exe --repo Uname-a/scan2cad-local
+```
 
 ## Betas
 

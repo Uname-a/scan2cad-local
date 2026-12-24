@@ -11,6 +11,10 @@
 // A manifest no built-in key signed is refused before anything is downloaded; a file whose size or SHA-512 differs
 // from the signed one is deleted, never run. Code signing of the installer (L1) would be a second check on top:
 // verifyInstaller below is where it goes.
+// The payload says when it was signed and until when it holds ("signed", "expires"; AUDIT-2026-11-30 S14): past that
+// day a list that offers nothing newer is not taken for "you have the latest", as an old one served again would have
+// it. A newer version it does offer is taken all the same: signed is signed. Lists without the two read as before, and
+// copies made before them do not read them.
 
 const crypto = require('node:crypto')
 const fs = require('node:fs')
@@ -22,6 +26,8 @@ const APP_ID = 'scan2cad-local'
 const SIGN_CONTEXT = 'scan2cad-local update manifest v1\n'
 /** At start (after a short wait, so the window comes first) and once a day after. */
 const CHECK_EVERY_MS = 24 * 60 * 60 * 1000
+/** How long a signed list holds, unless the signing says otherwise: longer than from one release to the next. */
+const LIST_HOLDS_DAYS = 90
 const MANIFEST_MAX_BYTES = 256 * 1024
 const FILE_MAX_BYTES = 4 * 1024 ** 3
 /** The kinds of installer a manifest may list, the file's ending each must have, and what the app does with it. */
@@ -73,6 +79,19 @@ function pickRelease(payload, channel = 'stable') {
   const mine = all.filter((r) => channel === 'beta' || r.channel === 'stable')
   return mine.sort((a, b) => compareVersions(b.version, a.version))[0] ?? null
 }
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+/** A day as the list writes it (UTC): "2027-03-24"; nothing else, nor one the calendar does not have. */
+const isDay = (s) => typeof s === 'string' && DAY.test(s) && !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().slice(0, 10) === s
+
+/** A payload with the day it is signed and the day until which it holds, in place of any it had. */
+function dated(payload, { now = Date.now(), days = LIST_HOLDS_DAYS } = {}) {
+  const day = (ms) => new Date(ms).toISOString().slice(0, 10)
+  return { ...payload, signed: day(now), expires: day(now + days * 864e5) }
+}
+
+/** Whether a checked list is past the day until which it holds (that day still counts); never for one without it. */
+const listExpired = (payload, now = Date.now()) => isDay(payload?.expires) && now >= Date.parse(payload.expires) + 864e5
 
 /** A public key's short name: the first 16 hex digits of the SHA-256 of its DER. */
 const keyId = (key) => crypto.createHash('sha256').update(key.export({ format: 'der', type: 'spki' })).digest('hex').slice(0, 16)
@@ -153,6 +172,7 @@ function payloadProblems(p) {
     else bad.push(...payloadProblems(p.beta).map((x) => `beta.${x}`))
   }
   if (!parseVersion(p.version)) bad.push('version')
+  for (const k of ['signed', 'expires']) if (p[k] !== undefined && !isDay(p[k])) bad.push(k)
   if (p.notes !== undefined && typeof p.notes !== 'string') bad.push('notes')
   if (p.link !== undefined && !(typeof p.link === 'string' && /^https:\/\//.test(p.link))) bad.push('link')
   if (!p.files || typeof p.files !== 'object' || Array.isArray(p.files)) bad.push('files')
@@ -295,7 +315,8 @@ async function verifyInstaller() {
  * The update's state and its work: check the feed, download in the background, keep it until it can be installed.
  * Everything outside it is handed in (fetch, the folder for downloads, the clock), so a test runs it against a feed of
  * its own. Its state, for the page:
- *   status  'not-set-up' | 'off' | 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'ready' | 'refused' | 'error'
+ *   status  'not-set-up' | 'off' | 'idle' | 'checking' | 'current' | 'stale' | 'available' | 'downloading' | 'ready' | 'refused' | 'error'
+ *   signed, until              stale: nothing newer in a list past its end date, when it was signed and until when it held
  *   version, notes, link       the newer version, when there is one; channel, 'stable' or 'beta', the one it came from
  *   reason                     'signature' | 'hash' | 'size' | 'format' | 'app' | 'damaged' (refused); error: the network's words
  */
@@ -388,6 +409,10 @@ class Updater {
     }
     const p = pickRelease(v.payload, channel)
     if (!p || compareVersions(p.version, this.current) <= 0) {
+      if (listExpired(v.payload, this.now())) {
+        this.log(`Update check: the list at ${feed}, signed ${v.payload.signed ?? 'on a day it does not say'}, held until ${v.payload.expires}: it cannot say whether ${this.current} is still the latest`)
+        return this.set({ status: 'stale', signed: v.payload.signed ?? null, until: v.payload.expires, latest: p?.version ?? null })
+      }
       this.log(`Update check: ${p?.version ?? `no ${channel} version`} at ${feed}, signed by the ${v.slot} key; this is ${this.current}: up to date`)
       return this.set({ status: 'current', latest: p?.version ?? null })
     }
@@ -510,6 +535,8 @@ function notesBrief(notes, { chars = 1200, lines = 20 } = {}) {
 }
 
 const refusedFile = (s, t) => t('Version {version} refused: the downloaded file is not the one the signed list names (its size or SHA-512 differs). It was deleted, not installed.', { version: s.version ?? '?' })
+/** What a list past its end date means, in words (the page's updateText says the same). */
+const staleText = (s, t) => t('The update list has no newer version, but it was only good until {until}: a newer one may be out that the update address does not show. Look at the app’s releases page, or ask whoever gave you the app. If this computer’s date is wrong, set it right and check again.', { until: s.until })
 /** Why an update was refused, in words (the page's updateRefused says the same). */
 function refusedText(s, t) {
   // A version named: its list was good and its file was not.
@@ -558,6 +585,8 @@ function manualMessage(s, t, { active = 0 } = {}) {
       return { type: 'info', message: t('Version {version} is out', v), detail: t('It is being downloaded. You will be told when it is ready; you can go on working.'), action: null }
     case 'current':
       return { type: 'info', message: t('You have the latest version ({version}).', { version: s.current }), detail: '', action: null }
+    case 'stale':
+      return { type: 'warning', message: t('It is not certain that this is the latest version ({version}).', { version: s.current }), detail: staleText(s, t), action: null }
     case 'not-set-up':
       return {
         type: 'info',
@@ -608,6 +637,9 @@ module.exports = {
   APP_ID,
   SIGN_CONTEXT,
   CHECK_EVERY_MS,
+  LIST_HOLDS_DAYS,
+  dated,
+  listExpired,
   KINDS,
   parseVersion,
   compareVersions,

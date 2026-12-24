@@ -25,7 +25,8 @@ import { openNew } from './newscan.js'
 import { forgetPointing } from './pointing.js'
 import { openSettings } from './settings.js'
 import { syncStudio } from './studio.js'
-import { showWhere, stops, syncPlaces } from './places.js'
+import { offers, renderNext } from './nextstep.js'
+import { syncPlaces } from './places.js'
 import { pickTab, syncTabs, tabAvail } from './tabs.js'
 import { showTree, showTried, tree, treeEdits } from './tree.js'
 import { showUpload, uploads } from './upload.js'
@@ -227,7 +228,6 @@ export function verdictOf(job, result) {
   if (s === 'interrupted') return { cls: 'turn', text: t('Stopped when the app closed.') }
   return { cls: '', text: t('Not started.') }
 }
-$('#d-where').onclick = () => showWhere()
 menu($('#v-more'))
 menu($('#d-dots'))
 /** A job whose files are still on their way in: nothing of it to build yet. */
@@ -244,7 +244,7 @@ export function renderDetailHead() {
   const v = verdictOf(job, result)
   $('#d-verdict').className = `verdict ${v.cls}`
   $('#d-verdict').textContent = v.text
-  $('#d-next').hidden = !['close', 'look'].includes(v.cls) || !stops().length
+  renderNext(v.cls)
   syncPlaces()
   $('#d-sub').textContent = `${job.result?.clean ? badgeOf(job).text : statusLine(job.status)}${job.stage && job.status === 'running' ? ` · ${stageWord(job.stage)}` : ''}${job.usage ? ` · ${tn(job.usage.turns, '{n} turn', '{n} turns')}` : ''}`
   const busy = ['running', 'queued'].includes(job.status)
@@ -260,6 +260,7 @@ export function renderDetailHead() {
   // A job that starts under an open detail: no Build again, and no Delete while it runs; waiting, the banner builds.
   $('#d-retry').hidden = busy || job.status === 'waiting' || looking(job) || uploading(job)
   renderRunChoices(job, detail?.result)
+  if (offers('improve')) $('#d-route').hidden = true
   $('#d-delete').hidden = job.status === 'running'
   renderVersions(job)
   // What was sent to the AI model (F9): for a part an AI model has worked on.
@@ -355,7 +356,7 @@ function adviceHtml(a) {
 }
 
 /** The spray's thickness for the next scan, one click from the advice: its field shown (Simple too) and focused. */
-function openSpray() {
+export function openSpray() {
   openNew({ details: true })
   $('#next-spray-wrap').classList.remove('eng')
   $('#next-spray').focus()
@@ -475,7 +476,7 @@ function renderDetail() {
   }
   // A part so small it may be in inches, read as mm because the file did not say: offered, never done by itself.
   const hint = result?.unitsHint
-  $('#d-units').hidden = !hint || job.status === 'running' || job.status === 'queued'
+  $('#d-units').hidden = !hint || offers('units') || job.status === 'running' || job.status === 'queued'
   if (hint) {
     $('#d-units').innerHTML = `<span>${t('This part is <b>{size} mm</b>, read as millimetres because the file does not say. If the file is in inches it is {inches} mm.', { size: hint.sizeMm.join(' × '), inches: hint.ifInches.join(' × ') })}</span> <button type="button" id="d-units-in">${esc(t('Build again in inches'))}</button>`
     $('#d-units-in').onclick = () => api(`/api/jobs/${job.id}/units`, { method: 'POST', body: JSON.stringify({ units: 'in' }) }).then(() => select(job.id)).catch(fail)

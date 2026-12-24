@@ -9,6 +9,8 @@ import { foundBy } from '../partsearch.js'
 import { ask, fail, notify } from '../ui.js'
 import { select } from './detail.js'
 import { refresh } from './header.js'
+import { rowsOf } from './listrows.js'
+import { askGroup, folded, headRow, pinButton } from './partgroups.js'
 import { renderQueue } from './queue.js'
 import { uploads } from './upload.js'
 import { badgeOf, failureOf, stageWord } from './words.js'
@@ -47,6 +49,11 @@ export function listed() {
   return list
 }
 
+/** The list in rows: pinned parts, groups and the others; while it is searched or filtered no group is folded. */
+export const rowsNow = () => rowsOf(listed(), { folded, open: Boolean(listView.q.trim() || listView.filter) })
+/** The parts to be seen in the list, down it: those the keys go through. */
+export const walked = () => rowsNow().flatMap((r) => (r.kind === 'part' ? [r.job.id] : []))
+
 /** Parts drawn at once: the list is made anew on every event, and 2,000 of them take half a second (PLAN BUG-7). */
 export const LIST_PAGE = 200
 export let listShown = LIST_PAGE
@@ -55,7 +62,7 @@ export function renderJobs() {
   const ul = $('#jobs')
   // The list is made anew: the part the keyboard was on keeps it.
   const at = ul.contains(document.activeElement) ? document.activeElement : null
-  const held = at && { id: at.closest('li')?.dataset.id, pick: at.classList.contains('pick') }
+  const held = at && { id: at.closest('li')?.dataset.id, group: at.closest('li')?.dataset.group, was: ['pick', 'pin', 'gpick', 'gfold', 'gact'].find((c) => at.classList.contains(c)) ?? 'job' }
   ul.innerHTML = ''
   // The tools once the list is long enough to need them, or while they are in use.
   $('#jobs-tools').hidden = state.jobs.length < 5 && !listView.q && !listView.filter && !searchAsked
@@ -66,12 +73,27 @@ export function renderJobs() {
   $('#j-pictures').hidden = !state.jobs.length
   $('#j-pictures').setAttribute('aria-pressed', String(asPictures()))
   const list = listed()
+  const rows = rowsNow()
   // The part shown is always among those drawn, however far down the keys took it.
-  const down = list.findIndex((j) => j.id === selected)
+  const down = rows.findIndex((r) => r.job?.id === selected)
   while (down >= listShown) listShown += LIST_PAGE
-  for (const j of list.slice(0, listShown)) {
+  let after = false
+  for (const row of rows.slice(0, listShown)) {
+    if (row.kind !== 'part') {
+      ul.append(headRow(row, { chosen, selected, still: Boolean(listView.q.trim() || listView.filter), redraw: renderJobs }))
+      after = true
+      continue
+    }
+    const j = row.job
     const li = document.createElement('li')
     li.dataset.id = j.id
+    if (row.group) li.classList.add('grouped')
+    // The first under no head, after those that are: on a line of its own among pictures.
+    else if (after && !j.pinned) {
+      li.classList.add('after')
+      after = false
+    }
+    if (j.pinned) li.classList.add('pinned')
     const b = badgeOf(j)
     const up = uploads.get(j.id)
     const sub = up
@@ -92,7 +114,7 @@ export function renderJobs() {
                 : failureOf(j).title
               : ''
     // When, and with what: three runs of one scan told apart (PLAN UX-4).
-    const meta = [sub, dateText(j.finished ?? j.created, { day: 'numeric', month: 'short' }), madeWith(j)].filter(Boolean).join(' · ')
+    const meta = [j.pinned ? j.group : '', sub, dateText(j.finished ?? j.created, { day: 'numeric', month: 'short' }), madeWith(j)].filter(Boolean).join(' · ')
     const thumb = thumbOf(j)
     const picked = chosen?.has(j.id)
     li.innerHTML = `${chosen ? `<input type="checkbox" class="pick" ${picked ? 'checked' : ''} aria-label="${esc(j.name)}">` : ''}<button type="button" data-cls="${b.cls}" class="job${j.id === selected && !chosen ? ' sel' : ''}${picked ? ' picked' : ''}${thumb ? ' thumbed' : ''}" title="${esc(j.name)}" ${j.id === selected ? 'aria-current="true"' : ''}>${thumb ? `<img class="thumb" src="${esc(thumb)}" alt="" loading="lazy" draggable="false">` : `<span class="ini" aria-hidden="true">${esc(j.name.slice(0, 2))}</span>`}<span class="jn">${esc(j.name)}</span>
@@ -109,14 +131,15 @@ export function renderJobs() {
     })
     li.querySelector('.job').onclick = () => (chosen ? toggle() : select(j.id))
     if (chosen) li.querySelector('.pick').onchange = toggle
+    if (!chosen) li.append(pinButton(j))
     ul.appendChild(li)
   }
-  if (list.length > listShown) {
+  if (rows.length > listShown) {
     const li = document.createElement('li')
     const more = document.createElement('button')
     more.type = 'button'
     more.className = 'link'
-    more.textContent = t('Show more ({n})', { n: (list.length - listShown).toLocaleString(language()) })
+    more.textContent = t('Show more ({n})', { n: rows.slice(listShown).filter((r) => r.kind === 'part').length.toLocaleString(language()) })
     more.onclick = () => {
       listShown += LIST_PAGE
       renderJobs()
@@ -126,14 +149,14 @@ export function renderJobs() {
     ul.appendChild(li)
   }
   if (held) {
-    const li = [...ul.children].find((x) => x.dataset.id === held.id)
-    ;(li?.querySelector(held.pick ? '.pick' : '.job') ?? ul.querySelector('.job.sel'))?.focus({ preventScroll: true })
+    const li = [...ul.children].find((x) => (held.group ? x.dataset.group === held.group : x.dataset.id === held.id))
+    ;(li?.querySelector(`.${held.was}`) ?? ul.querySelector('.job.sel'))?.focus({ preventScroll: true })
   }
   $('#jobs-none').hidden = list.length > 0 || !state.jobs.length
   $('#side-count').textContent = state.jobs.length ? String(state.jobs.length) : ''
   if (chosen) {
     $('#j-sel-n').textContent = tn(chosen.size, '{n} picked', '{n} picked')
-    for (const id of ['steps', 'again', 'csv', 'delete']) $(`#j-sel-${id}`).disabled = !chosen.size
+    for (const id of ['steps', 'again', 'csv', 'group', 'delete']) $(`#j-sel-${id}`).disabled = !chosen.size
   }
   $('#jobs-sel').hidden = !chosen
 }
@@ -167,6 +190,12 @@ $('#j-sel-all').onclick = () => {
   chosen = new Set(listed().map((j) => j.id))
   renderJobs()
 }
+$('#j-sel-group').onclick = async () => {
+  if (!(await askGroup([...(chosen ?? [])]))) return
+  chosen = null
+  renderJobs()
+}
+document.addEventListener('parts-placed', renderJobs)
 $('#j-sel-delete').onclick = async () => {
   const ids = [...(chosen ?? [])]
   if (!ids.length) return

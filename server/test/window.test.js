@@ -229,6 +229,34 @@ test('the list: a long name whole (up to three lines, as wide fonts need), its p
   assert.match(name.title, /milwaukee-m12-charger-pegboard-adapter-left/)
 })
 
+test('the list as pictures and back; two parts in a group, which folds, one kept at the top (STUDIO.md W56, W58)', { skip }, async () => {
+  const names = () => js("[...document.querySelectorAll('#jobs > li')].map((l) => (l.dataset.group ? `[${l.dataset.group}]` : (l.querySelector('.jn')?.textContent ?? '*')))")
+  const before = await names()
+  await js("document.querySelector('#j-pictures').click()")
+  await until("document.querySelector('#jobs').classList.contains('grid')", 'the grid')
+  // The made-up parts' sheet shows no part: their first letters in its place, two tiles across.
+  await until("document.querySelectorAll('#jobs .ini').length > 2", 'the letters')
+  const [one, two] = [await where('#jobs li:nth-child(1) .job'), await where('#jobs li:nth-child(2) .job')]
+  assert.ok(one.shown && two.left > one.right && Math.abs(one.top - two.top) < 1, 'two side by side')
+  await js("document.querySelector('#j-pictures').click()")
+  await js("document.querySelector('#j-select').click()")
+  for (const n of [2, 3]) await js(`document.querySelector('#jobs li:nth-child(${n}) .pick').click()`)
+  await js("document.querySelector('#j-sel-group').click()")
+  await until("document.querySelector('#ask-dlg').open", 'the group’s name asked')
+  await js("document.querySelector('#ask-input').value = 'Miller'; document.querySelector('#ask-yes').click()")
+  await until("!!document.querySelector('#jobs [data-group=miller]') && document.querySelector('#jobs-sel').hidden", 'the group')
+  assert.deepEqual((await names()).slice(0, 5), [before[0], '[miller]', before[1], before[2], before[3]])
+  await js("document.querySelector('#jobs .gfold').click()")
+  assert.deepEqual((await names()).slice(0, 3), [before[0], '[miller]', before[3]], 'folded')
+  await js("document.querySelector('#jobs .gfold').click()")
+  await js("document.querySelector('#jobs li:nth-child(3) .pin').click()")
+  await until("!!document.querySelector('#jobs li.pinned .job')", 'the pin')
+  assert.deepEqual((await names()).slice(0, 3), ['*', before[1], before[0]], 'at the top')
+  await js("fetch('/api/parts/place', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: [...document.querySelectorAll('#jobs li[data-id]')].map((l) => l.dataset.id), group: '', pinned: false }) }).then((r) => r.status)")
+  await until("!document.querySelector('#jobs .ghead')", 'the list as it was')
+  assert.deepEqual(await names(), before)
+})
+
 test('Simple: the inferred regions and the choices first, the working notes folded', { skip }, async () => {
   const line = await js("({ said: document.querySelector('#d-assumed-go').textContent, marks: document.querySelector('#d-assumed-show').hidden })")
   assert.deepEqual(line, { said: '2 things the model assumed', marks: false })

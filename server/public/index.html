@@ -121,6 +121,7 @@
         <button type="button" id="j-sel-steps" class="small" disabled>Save STEPs</button>
         <button type="button" id="j-sel-again" class="small" disabled>Build again</button>
         <button type="button" id="j-sel-csv" class="small" disabled title="The results as a table (CSV): name, share within tolerance, rms, cost, time and model">Results as CSV</button>
+        <button type="button" id="j-sel-group" class="small" disabled>Group…</button>
         <button type="button" id="j-sel-delete" class="small danger" disabled>Delete</button>
       </span>
     </div>
@@ -1598,6 +1599,7 @@
   <form method="dialog">
     <p id="ask-text"></p>
     <input id="ask-input" maxlength="120" spellcheck="false" aria-labelledby="ask-text" hidden>
+    <datalist id="group-names"></datalist>
     <div class="acts">
       <button value="no" id="ask-no" class="ghost">Cancel</button>
       <button value="yes" id="ask-yes" class="primary">OK</button>

@@ -68,6 +68,7 @@ A stream of [server-sent events](https://html.spec.whatwg.org/multipage/server-s
 | `event` | `id`, `event` | Something the run did that the window shows as it happens: the AI model's tool calls (`type: "agent"`), turns and spend. |
 | `queue` | `queue` | The queue changed: held, released, moved, a job paused. |
 | `removed` | `id` | A job was deleted. |
+| `placed` | `ids` | Parts were put in a group, taken out of one, or pinned or not (`POST /api/parts/place`). |
 | `studio` | `job`, `open` | A part was opened in Studio, or its session there is over. |
 | `engine-log` | `line` | A line of the engine's log. |
 | `local-progress` | `key`, `runtime`, `id`, `percent`, `status`, `done`, `error` | A model download moving (`POST /api/local/download`). |
@@ -211,6 +212,15 @@ Several parts at once: `{ ids: [...] }`. `csv` answers a CSV of their results
 and their own fields (`Scan2CAD-parts.csv`). `steps` answers their STEPs in one zip
 (`Scan2CAD-steps.zip`), with the header `X-Parts-Without` saying how many had
 no STEP; `404` when none had one.
+
+### `POST /api/parts/place`
+
+Where parts stand in the list: `{ ids: [...], group, pinned }`. `group` puts
+them in the group of that name (60 characters at most; one of that name there
+is, its spelling kept), `""` or `null` takes them out of theirs; `pinned`
+(`true` or `false`) keeps them at the top. Only what is named changes, and no
+folder moves. Answer: `{ jobs }`, their summaries, which carry `group` and
+`pinned`. `/api/events` says `{ type: "placed", ids }`.
 
 ### `GET /api/jobs/{id}/transcript`
 

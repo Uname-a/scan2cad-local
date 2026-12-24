@@ -9,6 +9,7 @@ import { fail, notify } from '../ui.js'
 import { select } from './detail.js'
 import { refresh } from './header.js'
 import { takeFiles } from './newscan.js'
+import { offerGroup } from './partgroups.js'
 import { clearDetail, renderJobs } from './parts.js'
 
 $('#next-broken').onchange = () => ($('#next-clearance-wrap').hidden = $('#next-broken').value !== 'piece')
@@ -129,6 +130,8 @@ export async function submitFiles(fileList, { answered = false } = {}) {
   // One scan that fails does not stop the others: each is tried, and those that failed are said together at the end
   // (AUDIT-2026-11-30 U6).
   const failed = []
+  // Those in, offered as one group (STUDIO.md W58).
+  const came = []
   // Those left to be looked at before they run.
   const waiting = []
   for (const scan of pieces ? scans.slice(0, 1) : scans) {
@@ -166,6 +169,7 @@ export async function submitFiles(fileList, { answered = false } = {}) {
         before += f.size
       }
       uploads.delete(job.id)
+      came.push(job)
       if (looksFirst(job.purpose, job.cleanPreset)) {
         if (answered) answeredFor.add(job.id)
         waiting.push(job)
@@ -199,7 +203,8 @@ export async function submitFiles(fileList, { answered = false } = {}) {
   // Several dropped together: the first is the one to look at first, the others waiting under it in the list.
   if (waiting.length > 1) select(waiting[0].id)
   else if (selected) select(selected)
-  if (waiting.length > 1) notify(t('{n} scans are in: look each over and start it, or start them all from the first.', { n: waiting.length }))
+  const said = waiting.length > 1 ? t('{n} scans are in: look each over and start it, or start them all from the first.', { n: waiting.length }) : t('{n} scans are in.', { n: came.length })
+  if (came.length > 1) offerGroup(came, said)
   if (failed.length) throw new Error(failed.join(' · '))
 }
 

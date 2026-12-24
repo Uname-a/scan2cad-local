@@ -1203,6 +1203,15 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         return send(res, 400, { error: err.message })
       }
     }
+    // Where several parts stand in the list (jobs.place): { ids, group, pinned }, only what is named changed.
+    if (p === '/api/parts/place' && m === 'POST') {
+      try {
+        const b = await readJson(req)
+        return send(res, 200, { jobs: jobs.place(partsOf(jobs, b.ids).map((j) => j.id), { group: b.group, pinned: b.pinned }) })
+      } catch (err) {
+        return send(res, 400, { error: err.message })
+      }
+    }
     // The record behind the part's reports (record.js, CAPTURE.md Y107), and what has changed behind them since:
     // { record, changed: [{ kind, words }] }; { record: null } for a part with none.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/record$/)

@@ -7,7 +7,7 @@ import { shortcutOf, stepTo } from '../keys.js'
 import { ask } from '../ui.js'
 import { select } from './detail.js'
 import { openGuide, openKeys } from './guide.js'
-import { LIST_PAGE, chosen, listShown, listed, renderJobs, setListShown, setSearchAsked, setSideOpen, sideOpen } from './parts.js'
+import { LIST_PAGE, chosen, listShown, renderJobs, rowsNow, setListShown, setSearchAsked, setSideOpen, sideOpen, walked } from './parts.js'
 import { openPalette } from './palette.js'
 import { openSettings } from './settings.js'
 import { undoLast } from './undo.js'
@@ -30,11 +30,11 @@ const DO = {
     $('#j-search').select()
   },
   step: (way) => {
-    const to = stepTo(listed().map((j) => j.id), $('#jobs').contains(document.activeElement) ? document.activeElement.closest('li')?.dataset.id : selected, way)
+    const to = stepTo(walked(), $('#jobs').contains(document.activeElement) ? document.activeElement.closest('li')?.dataset.id : selected, way)
     if (!to) return
     const row = () => [...$('#jobs').children].find((x) => x.dataset.id === to)
     // Past the parts drawn: the next ones are.
-    while (!row() && listShown < listed().length) {
+    while (!row() && listShown < rowsNow().length) {
       setListShown(listShown + LIST_PAGE)
       renderJobs()
     }

@@ -294,6 +294,35 @@ body[data-level="simple"] .jobs-tools input { flex: 1.3 1 0; min-width: 0; }
 .jobs .job.thumbed .js, .jobs .job.thumbed .jbar, .jobs .job.thumbed .jmeta { grid-column: 2; }
 /* The part's picture, cut to the part: on the same pale ground by day and by night, for a dark part to show on. */
 .jobs .thumb { grid-row: 1 / span 3; align-self: start; width: 44px; height: 44px; padding: 2px; border-radius: 6px; background: #dddcd6; border: 1px solid var(--line); object-fit: contain; }
+/* Its pin, there when the part is pointed at or pinned; the heads over the pinned parts and over a group's. */
+.jobs .pin { position: absolute; top: 5px; right: 5px; padding: 3px; border-color: transparent; background: var(--panel); color: var(--dim); line-height: 0; opacity: 0; }
+.jobs li:is(:hover, .pinned) .pin, .jobs .pin:focus-visible { opacity: 1; }
+@media (hover: none) { .jobs .pin { opacity: 1; } }
+.jobs .pin:hover { border-color: var(--accent); }
+.jobs .pin[aria-pressed="true"] { color: var(--link); }
+.jobs :is(.pin, .ghead) svg { width: 14px; height: 14px; flex: none; }
+.jobs .pin[aria-pressed="true"] svg { fill: currentColor; }
+.jobs .pinned .jn { padding-right: 18px; }
+.jobs .ghead { grid-column: 1 / -1; display: flex; align-items: center; gap: 2px; min-width: 0; }
+.ghead.pinned { color: var(--dim); font-size: var(--fs-s); }
+.ghead.pinned .gname { display: flex; align-items: center; gap: 6px; }
+.ghead .gfold { flex: 1; min-width: 0; border-color: transparent; background: none; padding: 5px 4px; gap: 6px; text-align: left; font-weight: 600; opacity: 1; }
+.ghead .gfold:hover:not(:disabled) { border-color: var(--line); }
+.ghead .gfold.holds { box-shadow: inset 3px 0 0 var(--accent); }
+.ghead .gfold[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.ghead .gfold .gname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ghead .gn { font-weight: 400; font-size: var(--fs-xs); color: var(--dim); }
+.ghead .gini { display: none; }
+.ghead .gact { padding: 4px; border-color: transparent; background: none; color: var(--dim); line-height: 0; opacity: 0; }
+.ghead:is(:hover, :focus-within) .gact { opacity: 1; }
+@media (hover: none) { .ghead .gact { opacity: 1; } }
+.ghead .gact:hover { border-color: var(--accent); color: var(--ink); }
+.ghead .gpick { width: 18px; height: 18px; margin: 0 4px 0 6px; flex: none; }
+.jobs .grouped { padding-left: 8px; border-left: 2px solid var(--line); }
+.jobs .grouped .pick { left: 14px; }
+.jobs.grid .grouped { padding-left: 0; border-left: 0; border-radius: var(--radius-s); box-shadow: 0 0 0 3px var(--soft); }
+.jobs.grid .after { grid-column-start: 1; }
+.jobs.grid .pinned .jn { padding-right: 0; }
 /* The list as a grid of pictures (Settings ui.list): the picture, the name and how it went; the rest by its row. */
 .list-head { gap: var(--s2); }
 .list-head .list-h { margin-right: auto; }
@@ -676,6 +705,12 @@ body.bench .log { max-height: none; }
   body[data-level="engineer"].side-folded .jobs.grid { grid-template-columns: 1fr; }
   body[data-level="engineer"].side-folded .jobs.grid :is(.thumb, .ini) { width: 44px; height: 44px; font-size: inherit; }
   body[data-level="engineer"].side-folded .jobs .ini { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 6px; background: var(--bg); font-weight: 600; color: var(--dim); }
+  /* A group in the strip: its first letters, folding it as its name does. */
+  body[data-level="engineer"].side-folded .jobs :is(.pin, .gact, .ghead.pinned, .gfold .gname, .gn, .gfold svg) { display: none; }
+  body[data-level="engineer"].side-folded .ghead .gfold { justify-content: center; padding: 3px 0; border-color: var(--line); font-size: var(--fs-xs); }
+  body[data-level="engineer"].side-folded .ghead .gfold[aria-expanded="false"] { background: var(--soft); }
+  body[data-level="engineer"].side-folded .ghead .gini { display: inline; }
+  body[data-level="engineer"].side-folded .jobs .grouped { padding-left: 0; border-left: 0; }
   /* How it went, by the edge's colour: the word is in the list unfolded, and at the part's head. */
   body[data-level="engineer"].side-folded .jobs .job { border-bottom-width: 3px; }
   body[data-level="engineer"].side-folded .jobs .job[data-cls="good"] { border-bottom-color: var(--ok); }

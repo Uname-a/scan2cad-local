@@ -527,7 +527,7 @@ export class JobStore {
     // at (look.js); none where neither shows the scan.
     const frame = this.frameFor(job)
     const hints = frame ? hintsInRun(job.hints, frame) : []
-    return { id, name, status, stage, progress, created, finished, error, description, fields: fields ?? {}, tolerance, sprayMm, units, checkAxes, orientation, broken: broken ?? null, scanFrame: scanFrame ?? null, pieces: pieces === true, piecePairs: job.piecePairs ?? null, piecesClean: job.piecesClean ?? null, piecesFor: job.piecesFor ?? null, interrupted: interrupted ?? null, pausing: job.pausing === true, canPause: this.running?.id === id && !this.running.request, outputs, usage, spent: spent ?? null, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(frame), prepare: frame ? prepareInRun(job.prepare, frame) : null, prepareChanged: Boolean(prepareChanged), calipers: frame ? calipersInRun(job.calipers, frame) : [], calipersChanged: Boolean(calipersChanged), purpose: purpose ?? null, cleanPreset: job.cleanPreset?.name ?? null, preview: job.preview ?? null, preset: preset ?? null, llm: llm ?? null, againOf: againOf ?? null, versions: versions ?? 0, look: this.canLook(job), pictured: job.pictured ?? null }
+    return { id, name, status, stage, progress, created, finished, error, description, fields: fields ?? {}, tolerance, sprayMm, units, checkAxes, orientation, broken: broken ?? null, scanFrame: scanFrame ?? null, pieces: pieces === true, piecePairs: job.piecePairs ?? null, piecesClean: job.piecesClean ?? null, piecesFor: job.piecesFor ?? null, interrupted: interrupted ?? null, pausing: job.pausing === true, canPause: this.running?.id === id && !this.running.request, outputs, usage, spent: spent ?? null, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(frame), prepare: frame ? prepareInRun(job.prepare, frame) : null, prepareChanged: Boolean(prepareChanged), calipers: frame ? calipersInRun(job.calipers, frame) : [], calipersChanged: Boolean(calipersChanged), purpose: purpose ?? null, cleanPreset: job.cleanPreset?.name ?? null, preview: job.preview ?? null, preset: preset ?? null, llm: llm ?? null, againOf: againOf ?? null, versions: versions ?? 0, look: this.canLook(job), pictured: job.pictured ?? null, group: job.group ?? null, pinned: job.pinned === true }
   }
 
   /**
@@ -607,7 +607,7 @@ export class JobStore {
     return path.join(this.dir, id)
   }
 
-  create({ name, description = '', tolerance = null, sprayMm = null, units = null, checkAxes = false, broken = null, scanFrame = null, hideNames = null, pieces = false, agent = null, route = null, purpose = null, calibration = null, cleanPreset = null, cleanFirst = false, source = 'upload', capture = null, fields = null }) {
+  create({ name, description = '', tolerance = null, sprayMm = null, units = null, checkAxes = false, broken = null, scanFrame = null, hideNames = null, pieces = false, agent = null, route = null, purpose = null, calibration = null, cleanPreset = null, cleanFirst = false, source = 'upload', capture = null, fields = null, group = null }) {
     const id = `${jobStamp()}-${crypto.randomBytes(3).toString('hex')}`
     fs.mkdirSync(path.join(this.dir, id, 'input'), { recursive: true })
     fs.mkdirSync(path.join(this.dir, id, 'out'), { recursive: true })
@@ -658,6 +658,8 @@ export class JobStore {
       progress: 0,
       created: new Date().toISOString(),
       source,
+      // Where it stands in the parts' list (place, STUDIO.md W58): a part made from another is in that one's group.
+      ...(group ? { group } : {}),
       // What a scan taken through a scanner add-on was made with (capture/capture.js keptCapture, CAPTURE.md Y13), for the
       // cleanup and the report.
       ...(keptCapture(capture) ? { capture: keptCapture(capture) } : {}),
@@ -1026,7 +1028,7 @@ export class JobStore {
     const pieces = partPieces(from)
     if (pieces.length < 2) throw Object.assign(new Error('Its scans are no longer kept, or there is only one piece.'), { status: 400 })
     checkRoom(this.dir, 3 * pieces.reduce((n, f) => n + fs.statSync(f).size, 0), { what: 'a copy of its pieces', free: this.free })
-    const c = this.create({ name: `${job.name} · pieces`, units: job.units, purpose: 'clean', calibration: 'none', source: job.source })
+    const c = this.create({ name: `${job.name} · pieces`, units: job.units, purpose: 'clean', calibration: 'none', source: job.source, group: job.group })
     c.piecesFor = { job: id, name: job.name, first: path.basename(pieces[0]) }
     try {
       for (const f of pieces) fs.copyFileSync(f, path.join(this.dir, c.id, 'input', path.basename(f)))
@@ -1084,7 +1086,7 @@ export class JobStore {
     const files = fs.existsSync(from) ? fs.readdirSync(from).filter((f) => !madeByRun(f) && fs.statSync(path.join(from, f)).isFile()) : []
     if (!files.length) throw new Error('Its scans are no longer kept (cleaned up): drop the scan again to build it with another model.')
     checkRoom(this.dir, 2 * folderBytes(from), { what: 'a copy of its scans', free: this.free })
-    const again = this.create({ name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, broken: job.broken, scanFrame: job.scanFrame, pieces: job.pieces, purpose: job.purpose, calibration: job.calibration ?? 'none', source: job.source, capture: job.capture ?? null, fields: job.fields ?? null })
+    const again = this.create({ name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, broken: job.broken, scanFrame: job.scanFrame, pieces: job.pieces, purpose: job.purpose, calibration: job.calibration ?? 'none', source: job.source, capture: job.capture ?? null, fields: job.fields ?? null, group: job.group })
     Object.assign(again, { preset: job.preset ?? null, hideNames: job.hideNames ?? null, orientation: job.orientation, hints: structuredClone(job.hints ?? []), calipers: structuredClone(job.calipers ?? []), prepare: job.prepare?.marks ? { box: null, smooth: 'none', fillHolesMm: null, marks: structuredClone(job.prepare.marks) } : null, llm: provider === 'none' ? { provider: 'none' } : { provider, model: String(model ?? '').trim().slice(0, 200) }, againOf: id })
     try {
       for (const f of files) fs.copyFileSync(path.join(from, f), path.join(this.dir, again.id, 'input', f))
@@ -1185,6 +1187,32 @@ export class JobStore {
     job.outputs = fs.existsSync(path.join(this.dir, id, 'out')) ? fs.readdirSync(path.join(this.dir, id, 'out')) : []
     this.#save(job)
     return job
+  }
+
+  /**
+   * Where parts stand in the list (STUDIO.md W58), kept with each one's record; their folders stay where they are.
+   * group: a name of 60 characters at most, '' or null for out of any, written as the group of that name already is;
+   * pinned: at the list's top. Only what is given changes. Returns the parts' summaries.
+   */
+  place(ids, { group, pinned } = {}) {
+    if (group === undefined && pinned === undefined) throw new Error('Say a group, or pinned.')
+    if (group !== undefined && group !== null && typeof group !== 'string') throw new Error('A group is a name.')
+    if (pinned !== undefined && typeof pinned !== 'boolean') throw new Error('pinned: true or false.')
+    let name = String(group ?? '').replace(/[\x00-\x1f\s]+/g, ' ').trim().slice(0, 60).trim()
+    if (name) name = [...this.jobs.values()].find((j) => j.group?.toLowerCase() === name.toLowerCase() && !ids.includes(j.id))?.group ?? name
+    const jobs = ids.map((id) => this.jobs.get(id)).filter(Boolean)
+    for (const job of jobs) {
+      if (group !== undefined) {
+        if (name) job.group = name
+        else delete job.group
+      }
+      if (pinned === true) job.pinned = true
+      else if (pinned === false) delete job.pinned
+      // Told once for them all: a message a part would have the page draw its list anew for each.
+      writeFileAtomic(path.join(this.dir, job.id, 'job.json'), JSON.stringify(job, null, 2))
+    }
+    if (jobs.length) this.#emit({ type: 'placed', ids: jobs.map((j) => j.id) })
+    return jobs.map((j) => this.summary(j))
   }
 
   /** A cleanup's picture for the list was made again after a change (listpicture.js): the page is told, to load the new one. */

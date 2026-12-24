@@ -53,6 +53,8 @@ A scan can also be dropped in the app with "Model it with your own AI agent" tic
 
 The job waiting may be a change asked for in Studio, the app's window for editing a finished part: scan2cad_jobs says so, and gives the person's words. scan2cad_join answers with the part as it stands there. Make that one change with banana and banana_batch, no more, and call finish: nothing is modelled from nothing, checked or exported then. The person watches each step, and keeps the change or not in Studio. A call answered with "this change is over" means they stopped it.
 
+A scan the person made with their scanner need not be looked for on disk: scan2cad_scans lists what their scanner's program has made, and scan2cad_start, scan2cad_build and scan2cad_clean take one by its id (scan) in place of files.
+
 Or use the app as it is, without modelling yourself:
 - scan2cad_build { files } builds the part the app's own way (its AI model as set up in the app, or its built-in route) and answers with the result, the files copied beside the scan.
 - scan2cad_change { instruction } has the app's AI model change a finished part in words ("make the two holes Ø8").
@@ -81,12 +83,13 @@ const PHOTOS = {
 /** A scan sent to the app: scan2cad_start (for you to model) and scan2cad_build (the app's own way). */
 const BUILD_FIELDS = {
   files: { type: 'array', items: { type: 'string' }, minItems: 1, description: 'The scan: a file path (STL, PLY, OBJ, 3MF, STEP, or a point cloud: ASC, XYZ, PTS, PCD, PTX, LAS, E57), or a folder holding it.' },
+  scan: { type: 'string', description: 'In place of files: a scan the person\'s scanner made, its id as scan2cad_scans lists it. It is copied, with what it was made with.' },
   name: { type: 'string', description: 'The part\'s name; the file\'s by default.' },
   description: { type: 'string', description: 'What the part is, in the person\'s words: material, process, what it fits.' },
   tolerance: { type: 'number', description: 'Hold the part to ± this many mm, instead of what the app decides.' },
   units: { type: 'string', enum: ['mm', 'cm', 'in'], description: 'The file\'s units, where its header does not say.' },
   pieces: { type: 'boolean', description: 'The files are pieces of one part, merged before modelling.' },
-  out: { type: 'string', description: 'Where the part\'s files go; a folder beside the scan, "<scan name> CAD", by default.' },
+  out: { type: 'string', description: 'Where the part\'s files go; a folder beside the scan, "<scan name> CAD", by default. With scan, only where it is given: they stay in the app otherwise.' },
   photos: PHOTOS,
 }
 
@@ -104,7 +107,6 @@ export function toolList() {
       inputSchema: {
         type: 'object',
         properties: { ...BUILD_FIELDS },
-        required: ['files'],
       },
     },
     as(own.banana),
@@ -115,12 +117,13 @@ export function toolList() {
     { name: 'scan2cad_wait', description: 'Go on waiting for a call that answered "still working": the scan being prepared, a long Banana Scan call, or the part being exported.', inputSchema: { type: 'object', properties: {} } },
     { name: 'scan2cad_jobs', description: 'The jobs waiting for an AI agent in Scan2CAD Local — a scan dropped in the app for your agent, or one whose agent went — and the one you are on.', inputSchema: { type: 'object', properties: {} } },
     { name: 'scan2cad_join', description: 'Take up a job waiting for an AI agent (scan2cad_jobs lists them): answers with its brief once its scan is prepared.', inputSchema: { type: 'object', properties: { job: { type: 'string' }, out: { type: 'string', description: 'Where its files go when it is finished.' } }, required: ['job'] } },
+    { name: 'scan2cad_scans', description: 'The scans the person\'s scanner has made, newest first, as its own program (Revo Scan) keeps them on this computer: each with an id for scan2cad_start, scan2cad_build or scan2cad_clean. Only read: this tool cannot start a scan, nor can any other here; the person makes it with the scanner.', inputSchema: { type: 'object', properties: { name: { type: 'string', description: 'Only those whose name holds this.' }, limit: { type: 'integer', minimum: 1, maximum: 30, description: 'The most listed; 12 by default.' } } } },
     { name: 'scan2cad_result', description: 'A job\'s state and result: status, score, warnings and its files. The current job by default.', inputSchema: { type: 'object', properties: { job: { type: 'string' } } } },
     // Using the app as it is, without modelling: its own route, a change in words, numbers changed, the report.
     {
       name: 'scan2cad_build',
       description: 'Build a part from a scan the app\'s own way — its AI model as set up in the app, or its built-in route when none is — and answer with the result once it is finished; the files are copied beside the scan. For when you are not to model it yourself.',
-      inputSchema: { type: 'object', properties: { ...BUILD_FIELDS }, required: ['files'] },
+      inputSchema: { type: 'object', properties: { ...BUILD_FIELDS } },
     },
     { name: 'scan2cad_change', description: 'Have the app\'s AI model change a finished part, in words ("make the two mounting holes Ø8, through"); a place on the part as "at (x, y, z)" in mm. Answers when it is rebuilt, measured and exported.', inputSchema: { type: 'object', properties: { job: { type: 'string' }, instruction: { type: 'string' }, photos: PHOTOS }, required: ['instruction'] } },
     {
@@ -187,6 +190,7 @@ export function toolList() {
           action: { type: 'string', enum: ['start', 'open', 'state', 'pictures', 'apply', 'answer', 'undo', 'finish'] },
           job: { type: 'string', description: 'The cleanup; the last one you worked on by default. open: the part.' },
           files: BUILD_FIELDS.files,
+          scan: BUILD_FIELDS.scan,
           name: BUILD_FIELDS.name,
           description: BUILD_FIELDS.description,
           step: { type: 'object', properties: { list: { type: 'string', enum: ['cloud', 'mesh'] }, op: { type: 'string' }, params: { type: 'object' }, note: { type: 'string' } }, required: ['op'] },
@@ -218,6 +222,23 @@ export function treeWords({ tree, edits = [] } = {}) {
   return lines.join('\n')
 }
 
+/** The scans of the person's scanner (GET /api/scanners) as scan2cad_scans lists them. */
+export function scansWords({ addons = [], scans = [] }, { name = '', limit = 12 } = {}) {
+  const on = addons.filter((a) => a.enabled)
+  if (!on.length) return 'The scanner add-on is off in the app, so it knows of no scans: the person switches it on in Settings → Add-ons.'
+  const off = on.filter((a) => !a.watching)
+  const want = String(name).trim().toLowerCase()
+  const some = scans.filter((s) => !want || `${s.project.name} ${s.name}`.toLowerCase().includes(want))
+  const lines = some.slice(0, limit).map((s) => {
+    const size = s.kind === 'mesh' ? s.faces && `${s.faces} triangles` : s.count && `${s.count} points`
+    return `${s.addon}/${s.project.id}/${s.rel} — ${s.project.name}: ${s.kind === 'mesh' ? 'mesh' : 'point cloud'} "${s.name}"${[size, s.spacing && `${s.spacing} mm ${s.kind === 'mesh' ? 'edges' : 'apart'}`, `made ${new Date(s.mtime).toISOString().slice(0, 16).replace('T', ' ')} UTC`].filter(Boolean).map((x) => `, ${x}`).join('')}`
+  })
+  if (!lines.length) lines.push(want ? `No scan of that name among the newest ${scans.length}.` : `No scan yet in ${on.map((a) => a.software).join(' or ')}'s projects.`)
+  if (some.length > limit) lines.push(`and ${some.length - limit} older.`)
+  for (const a of off) lines.push(`${a.software}'s scans are not watched (Settings → Add-ons), so none of its are here.`)
+  return lines.join('\n')
+}
+
 /** A hint as scan2cad_hint lists it. */
 const hintLine = (h) => `${h.id}: ${h.kind}${h.text ? ` "${h.text}"` : ''} at (${(h.point ?? []).map((v) => Math.round(v * 100) / 100).join(', ')})${h.kind === 'ignore' ? `, ${h.radius} mm round it` : ''}${h.kind === 'symmetric' ? `, square to ${h.axis}` : ''}`
 
@@ -239,9 +260,19 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
     clearTimeout(timer)
     if (r === LATE) {
       pending = { what, promise }
+      // Failed before it is collected: said then, not here.
+      promise.catch(() => {})
       return text(`Still ${what} after ${Math.round(answerMs / 1000)} s. Call scan2cad_wait to go on waiting.`)
     }
     return r
+  }
+
+  /** A scan of the person's scanner (scan2cad_scans) copied into a job, not started yet, with what it was made with. */
+  async function takeScan(api, args, details) {
+    const m = String(args.scan).match(/^([a-z0-9-]+)\/([^/]+)\/(.+)$/)
+    if (!m) throw new Error('scan is an id as scan2cad_scans lists them.')
+    if (args.files?.length) throw new Error('Give files or scan, not both.')
+    return api.post(`/api/scanners/${m[1]}/take`, { description: args.description, ...details, project: m[2], rel: m[3], start: false })
   }
 
   /** The job's brief once its scan is prepared, or what became of it. */
@@ -338,6 +369,7 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
       if (current) lines.push(`You are on job ${current.id} (${current.name}).`)
       return text(lines.join('\n'))
     }
+    if (name === 'scan2cad_scans') return text(scansWords(await api.get('/api/scanners'), { name: args.name, limit: Number(args.limit) >= 1 ? Math.floor(Number(args.limit)) : undefined }))
     if (name === 'scan2cad_result') {
       const id = args.job || current?.id
       if (!id) return text('No job: give job, or start one with scan2cad_start.', true)
@@ -353,6 +385,34 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
       if (current?.studio && (await api.get(`/api/jobs/${current.id}/agent`)).studio) return text(`You are on a change in Studio (${current.name}): make it and call finish first. A scan cannot be prepared while that part is open there.`, true)
       const state = await api.get('/api/state')
       if (!state.settings?.engine?.consent) return text('Open Scan2CAD Local once and accept the engine\'s note, then try again.', true)
+      // For you to model (scan2cad_start), or built the app's own way (scan2cad_build).
+      const agent = name === 'scan2cad_start' ? 'external' : null
+      const go = async (job, out) => {
+        try {
+          await sendPhotos(api, job.id, args.photos)
+        } catch (err) {
+          await api.delete(`/api/jobs/${job.id}`).catch(() => {})
+          return text(err.message, true)
+        }
+        const pays = paysWords(await api.post(`/api/jobs/${job.id}/start`))
+        const mine = (current = { id: job.id, name: job.name, pays, out })
+        log(`Job ${job.id} started for ${job.name}${agent ? '' : ', built the app\'s own way'}`)
+        return { mine, pays }
+      }
+      // A scan of the person's scanner: copying it, or fusing it again, can take longer than an answer may.
+      if (args.scan) {
+        const all = async () => {
+          let job
+          try {
+            job = await takeScan(api, args, { tolerance: args.tolerance, units: args.units, ...(agent ? { agent } : {}) })
+          } catch (err) {
+            return text(err.message, true)
+          }
+          const r = await go(job, args.out ? path.resolve(args.out) : null)
+          return r.mine ? (agent ? briefOf(api, job.id) : finished(api, r.mine)) : r
+        }
+        return settle(agent ? 'waiting for the scan to be taken in and prepared (it may be queued behind other parts)' : 'taking the scan in and building the part (it may be queued behind other parts)', all())
+      }
       let scans
       try {
         scans = expandInputs((args.files ?? []).map(String))
@@ -363,20 +423,11 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
       const pieces = args.pieces === true && scans.length > 1
       const scan = scans[0]
       const base = path.basename(scan, path.extname(scan))
-      // For you to model (scan2cad_start), or built the app's own way (scan2cad_build).
-      const agent = name === 'scan2cad_start' ? 'external' : null
       const job = await api.post('/api/jobs', { name: args.name || path.basename(scan), description: args.description, tolerance: args.tolerance, units: args.units, pieces, ...(agent ? { agent } : {}) })
       for (const f of (pieces ? scans : [scan]).flatMap((one) => filesOf(one))) await api.putFile(`/api/jobs/${job.id}/files/${encodeURIComponent(path.basename(f))}`, f)
-      try {
-        await sendPhotos(api, job.id, args.photos)
-      } catch (err) {
-        await api.delete(`/api/jobs/${job.id}`).catch(() => {})
-        return text(err.message, true)
-      }
-      const started = await api.post(`/api/jobs/${job.id}/start`)
-      const pays = paysWords(started)
-      current = { id: job.id, name: job.name, pays, out: path.resolve(args.out || path.join(path.dirname(scan), `${base} CAD`)) }
-      log(`Job ${job.id} started for ${scan}${agent ? '' : ', built the app\'s own way'}`)
+      const r = await go(job, path.resolve(args.out || path.join(path.dirname(scan), `${base} CAD`)))
+      if (!r.mine) return r
+      const { pays } = r
       if (!agent) return settle(`building the part${pays ? `, which ${pays}` : ''} (it may be queued behind other parts)`, finished(api, current))
       return settle('waiting for the scan to be prepared (it may be queued behind other parts)', briefOf(api, job.id))
     }
@@ -463,19 +514,30 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
   async function clean(api, args) {
     const action = String(args.action ?? '')
     if (action === 'start') {
-      let scans
+      const details = { purpose: 'clean', ...(args.preset ? { cleanPreset: String(args.preset) } : {}) }
+      let scans = []
       try {
-        scans = expandInputs((args.files ?? []).map(String))
+        if (!args.scan) scans = expandInputs((args.files ?? []).map(String))
       } catch (err) {
         return text(err.message, true)
       }
-      if (!scans.length) return text('No scan found in the files given.', true)
-      const scan = scans[0]
-      const job = await api.post('/api/jobs', { name: args.name || path.basename(scan), description: args.description, purpose: 'clean', ...(args.preset ? { cleanPreset: String(args.preset) } : {}) })
-      for (const f of scans.flatMap((one) => filesOf(one))) await api.putFile(`/api/jobs/${job.id}/files/${encodeURIComponent(path.basename(f))}`, f)
-      await api.post(`/api/jobs/${job.id}/start`)
-      current = { id: job.id, name: job.name, out: path.join(path.dirname(scan), `${path.basename(scan, path.extname(scan))} clean`) }
+      if (!args.scan && !scans.length) return text('No scan found in the files given.', true)
       const read = (async () => {
+        let job
+        if (args.scan) {
+          try {
+            job = await takeScan(api, args, details)
+          } catch (err) {
+            return text(err.message, true)
+          }
+          current = { id: job.id, name: job.name, out: args.out ? path.resolve(String(args.out)) : null }
+        } else {
+          const scan = scans[0]
+          job = await api.post('/api/jobs', { name: args.name || path.basename(scan), description: args.description, ...details })
+          for (const f of scans.flatMap((one) => filesOf(one))) await api.putFile(`/api/jobs/${job.id}/files/${encodeURIComponent(path.basename(f))}`, f)
+          current = { id: job.id, name: job.name, out: path.join(path.dirname(scan), `${path.basename(scan, path.extname(scan))} clean`) }
+        }
+        await api.post(`/api/jobs/${job.id}/start`)
         let s
         for (;;) {
           s = await api.get(`/api/jobs/${job.id}`)

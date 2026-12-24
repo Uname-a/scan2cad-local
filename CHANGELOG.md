@@ -7,6 +7,9 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Your AI agent sees your scanner's scans.** Over MCP it can list what Revo
+  Scan has made (`scan2cad_scans`) and model, build or clean one of them,
+  nothing looked for on disk. It cannot start the scanner.
 - **Scan one part after another.** After *Scan with Revo Scan*, press *Keep
   taking scans*: every scan made there is taken in by itself and waits its
   turn, while you scan the next. Scans made before can be ticked and taken the

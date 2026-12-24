@@ -47,7 +47,7 @@ function fakeApp() {
 
 test('the tools: the app model\'s four, and those that start, follow and collect a job', () => {
   const names = toolList().map((t) => t.name)
-  assert.deepEqual(names, ['scan2cad_start', 'banana', 'banana_batch', 'banana_tools', 'photo', 'finish', 'scan2cad_wait', 'scan2cad_jobs', 'scan2cad_join', 'scan2cad_result', 'scan2cad_build', 'scan2cad_change', 'scan2cad_add_scan', 'scan2cad_tree', 'scan2cad_set', 'scan2cad_hint', 'scan2cad_axes', 'scan2cad_report', 'scan2cad_clean'])
+  assert.deepEqual(names, ['scan2cad_start', 'banana', 'banana_batch', 'banana_tools', 'photo', 'finish', 'scan2cad_wait', 'scan2cad_jobs', 'scan2cad_join', 'scan2cad_scans', 'scan2cad_result', 'scan2cad_build', 'scan2cad_change', 'scan2cad_add_scan', 'scan2cad_tree', 'scan2cad_set', 'scan2cad_hint', 'scan2cad_axes', 'scan2cad_report', 'scan2cad_clean'])
   for (const t of toolList()) assert.equal(t.inputSchema.type, 'object', t.name)
   assert.deepEqual(toolList().find((t) => t.name === 'finish').inputSchema.required, ['status', 'summary'])
 })
@@ -97,6 +97,37 @@ test('a scan started for an agent: its brief, the calls passed through, a long o
   assert.equal(fs.readFileSync(path.join(out, 'bracket.step'), 'utf8'), 'contents of bracket.step')
   assert.ok(said.includes(path.join(out, 'bracket_REPORT.md')))
   assert.match(txt(await call('scan2cad_result')), /met/)
+})
+
+test('the scans of the person\'s scanner listed, and one taken by its id with what it was made with; none can be started', async () => {
+  const api = fakeApp()
+  const list = {
+    addons: [{ enabled: true, watching: true, software: 'Made Scan' }],
+    scans: [
+      { addon: 'made', software: 'Made Scan', project: { id: 'p-1', name: 'Bracket' }, kind: 'cloud', name: 'Bracket (0.2mm)', rel: 'data/a b.ply', count: 1200, spacing: 0.2, mtime: Date.UTC(2026, 11, 24, 10, 5) },
+      { addon: 'made', software: 'Made Scan', project: { id: 'p-2', name: 'Clip' }, kind: 'mesh', name: 'Mesh', rel: 'm.ply', faces: 90, spacing: null, mtime: 0 },
+    ],
+  }
+  let on = list
+  const get = api.get
+  api.get = async (p) => (p === '/api/scanners' ? on : get(p))
+  const post = api.post
+  api.post = async (p, b) => (p === '/api/scanners/made/take' ? (api.seen.posts.push([p, b]), { id: 'J1', name: 'Bracket · Bracket (0.2mm)' }) : post(p, b))
+  const { call } = makeServer({ getApp: async () => api, log: () => {}, answerMs: 4000 })
+  const said = async (name, args) => (await call(name, args)).content[0].text
+  assert.equal(await said('scan2cad_scans'), 'made/p-1/data/a b.ply — Bracket: point cloud "Bracket (0.2mm)", 1200 points, 0.2 mm apart, made 2026-12-24 10:05 UTC\nmade/p-2/m.ply — Clip: mesh "Mesh", 90 triangles, made 1970-01-01 00:00 UTC')
+  assert.match(await said('scan2cad_scans', { name: 'clip' }), /^made\/p-2\/m\.ply — Clip: [^\n]*$/)
+  assert.match(await said('scan2cad_scans', { limit: 1 }), /\nand 1 older\.$/)
+  assert.match(await said('scan2cad_scans', { name: 'x' }), /No scan of that name/)
+  on = { addons: [{ enabled: false }], scans: [] }
+  assert.match(await said('scan2cad_scans'), /add-on is off/)
+
+  assert.match(await said('scan2cad_start', { scan: 'made/p-1/data/a b.ply', description: 'A bracket' }), /THE BRIEF/)
+  assert.deepEqual(api.seen.posts.slice(-2), [['/api/scanners/made/take', { description: 'A bracket', tolerance: undefined, units: undefined, agent: 'external', project: 'p-1', rel: 'data/a b.ply', start: false }], ['/api/jobs/J1/start', undefined]])
+  assert.deepEqual(api.seen.files, [], 'copied by the app, nothing sent')
+  assert.match(await said('scan2cad_start', { scan: '../jobs/x' }), /an id as scan2cad_scans lists them/)
+  assert.match(await said('scan2cad_build', { scan: 'made/p-1/m.ply', files: ['a.stl'] }), /not both/)
+  assert.ok(!toolList().some((t) => /scan2cad_scan$/.test(t.name)), 'no tool starts the scanner')
 })
 
 test('a scan dropped in the app for an agent, still queued or being prepared, listed by scan2cad_jobs', async () => {

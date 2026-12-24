@@ -2522,6 +2522,13 @@ second half of Y78 and for Y83.
   `scan2cad_scan` beside the other MCP tools: list what the scanner has made,
   start a turntable scan and wait for it. Forum users ask for this for robot
   arms. The laser comes on only by Y105's rule.
+  - **The list, built 24 December** (`scan2cad_scans`, `docs/api/mcp.md`):
+    the scans of each scanner add-on that is on, newest first, each with an id.
+    `scan2cad_start`, `scan2cad_build` and `scan2cad_clean` take one by that
+    id (`scan`), so it comes in with its scanner's settings and calibration as
+    from the window, and nothing is written into the scanner's project.
+  - **Left:** `scan2cad_scan`, which starts a scan. It needs the scanner
+    driven (route 3) and Y105's rule for the laser.
 - **Y44 · A phone as a second screen · Simple · M · P3 · needs decision 5.**
   What Revo Mirror does. The service listens on this computer only, on
   purpose; opening it to the network is a security decision first.

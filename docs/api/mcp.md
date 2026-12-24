@@ -219,7 +219,7 @@ model (`enginetools.js` `confineCall`):
 
 ## Tools
 
-Sixteen tools: the four the app's own model works with, and twelve that
+Twenty tools: the five the app's own model works with, and fifteen that
 start, follow and collect a job or use the app as it is. Tools that take
 `job` default to the current job: the last one started, joined or worked on
 through this server.
@@ -235,6 +235,7 @@ through this server.
 | [`scan2cad_wait`](#scan2cad_wait) | Go on waiting for a call that answered "still working". | — |
 | [`scan2cad_jobs`](#scan2cad_jobs) | The jobs waiting for an agent. | `GET /api/agent` |
 | [`scan2cad_join`](#scan2cad_join) | Take up a waiting job; answers with its brief. | `GET /api/jobs/{id}`, `GET …/agent` |
+| [`scan2cad_scans`](#scan2cad_scans) | The scans the person's scanner has made, each with an id to take it by. | `GET /api/scanners` |
 | [`scan2cad_result`](#scan2cad_result) | A job's state and result. | `GET /api/jobs/{id}` |
 | [`scan2cad_build`](#scan2cad_build) | Build a part the app's own way; answers with the result. | `POST /api/jobs`, `PUT …/files/{name}`, `POST …/start`, `GET /api/jobs/{id}` |
 | [`scan2cad_change`](#scan2cad_change) | Have the app's AI model change a finished part in words. | `POST …/model { instruction }` |
@@ -261,7 +262,8 @@ whole before modelling. Give several files only for the pieces of one part
 
 | Input | Type | |
 |---|---|---|
-| `files` | string[], at least one | **Required.** The scan: a file path (STL, PLY, OBJ, 3MF, STEP, or a point cloud: ASC, XYZ, PTS, PCD, PTX, LAS, E57), or a folder holding it. A folder takes every scan in it; a `*` or `?` pattern in the last part of a path is expanded. |
+| `files` | string[], at least one | **Required,** or `scan`. The scan: a file path (STL, PLY, OBJ, 3MF, STEP, or a point cloud: ASC, XYZ, PTS, PCD, PTX, LAS, E57), or a folder holding it. A folder takes every scan in it; a `*` or `?` pattern in the last part of a path is expanded. |
+| `scan` | string | In place of `files`: a scan of the person's scanner, its id as [`scan2cad_scans`](#scan2cad_scans) lists it. The app copies it (`POST /api/scanners/{brand}/take`) with what it was made with and its scanner's own calibration. Its files are copied out only where `out` is given, never into the scanner's project; it is named after that project. |
 | `name` | string | The part's name; the file's by default. |
 | `description` | string | What the part is, in the person's words: material, process, what it fits. |
 | `tolerance` | number | Hold the part to ± this many mm, instead of what the app decides. |
@@ -395,6 +397,23 @@ being waited for.
 |---|---|---|
 | `job` | string | **Required.** The job's id. |
 | `out` | string | Where its files go when it is finished. Without it they stay in the app. |
+
+### `scan2cad_scans`
+
+The scans the person's scanner has made, newest first, as its own program
+(Revo Scan) keeps them on this computer. Only read. No tool here starts a
+scan: the person makes it with the scanner.
+
+| Input | Type | |
+|---|---|---|
+| `name` | string | Only those whose name holds this. |
+| `limit` | integer, 1 to 30 | The most listed; 12 by default. |
+
+A line a scan: its id (`revopoint/<project>/<file>`), the project's name, a
+point cloud or a mesh, its points or triangles, the point distance and when it
+was made. The id goes into `scan` of `scan2cad_start`, `scan2cad_build` or
+`scan2cad_clean` (`start`). With the scanner add-on off in the app
+(Settings → Add-ons) it lists none and says so.
 
 ### `scan2cad_result`
 
@@ -573,6 +592,7 @@ as made by an AI, and can be undone in the app.
 | Input | Type | |
 |---|---|---|
 | `action` | `start` \| `open` \| `state` \| `pictures` \| `apply` \| `answer` \| `undo` \| `finish` | **Required.** |
+| `scan` | string | `start`, in place of `files`: a scan of the person's scanner, by its id in `scan2cad_scans`. |
 | `files`, `name`, `description` | | `start`: the scans, as for `scan2cad_start`; several are several scans of one part. |
 | `preset` | string | `start`: clean at once with this preset, as the app's one click does (`Standard`, or one of the person's own). Without it no step is made. |
 | `job` | string | The cleanup; the last one by default. `open`: the part. |

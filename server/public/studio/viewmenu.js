@@ -7,14 +7,17 @@ import { t } from '../i18n.js'
 import { popMenu } from '../popmenu.js'
 import { fail, notify } from '../ui.js'
 import { copyItem, itemsOf, menuOn, sideItem, viewEntries } from '../viewmenu.js'
-import { offered } from './context.js'
+import { lastTool, offered } from './context.js'
 import { session } from './session.js'
 import { $ } from './shell-ui.js'
 import { openNow } from './toolbox.js'
 import { pickAt, viewer } from './view.js'
 
-/** "The last tool again" (W63): { label, run }, or null while no tool has been used. */
-const again = () => null
+/** "The last tool again" (W63): { label, icon, title, run }, or null while no tool has been used. */
+const again = () => {
+  const last = lastTool()
+  return last ? { label: t('The last tool again'), icon: last.icon, title: last.label, run: last.run } : null
+}
 
 function open(e) {
   const point = viewer().partAt(e)?.at ?? viewer().scanAt(e)?.point ?? null

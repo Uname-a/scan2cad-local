@@ -18,6 +18,7 @@ import { diagLinks, renderFiles } from './files.js'
 import { refresh } from './header.js'
 import { keepLastPart } from './lastpart.js'
 import { addLogLine, mdToHtml } from './log.js'
+import { forgetSize } from './headsize.js'
 import { looking, showLookPanel } from './look.js'
 import { addMarks, showMarks, syncMarks } from './marks.js'
 import { AGENT_PAST, renderJobs, setSideOpen, sideOpen } from './parts.js'
@@ -31,7 +32,7 @@ import { syncPlaces } from './places.js'
 import { pickTab, syncTabs, tabAvail } from './tabs.js'
 import { showTree, showTried, tree, treeEdits } from './tree.js'
 import { showUpload, uploads } from './upload.js'
-import { showSections, showViewer } from './view.js'
+import { showSections, showViewer, syncSize } from './view.js'
 import { editsKept } from './keptedits.js'
 import { showClean } from '../clean/workspace.js'
 import { modelNext, paidWords } from '../whichmodel.js'
@@ -55,7 +56,7 @@ export async function select(id, { keepSide = false } = {}) {
     $('#detail').hidden = false
     $('#detail').classList.add('loading')
     $('#d-name').textContent = j?.name ?? ''
-    $('#d-size').hidden = true
+    forgetSize()
     $('#d-verdict').className = 'verdict busy'
     $('#d-verdict').textContent = t('Loading…')
     $('#pane').scrollTop = 0
@@ -244,6 +245,7 @@ export function renderDetailHead() {
   const job = detail.job
   const result = detail.result
   $('#d-name').textContent = job.name
+  syncSize(job, result, detail.files)
   showUpload()
   showLookPanel(job)
   const v = verdictOf(job, result)

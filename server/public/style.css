@@ -381,6 +381,8 @@ body[data-level="simple"] .jobs-tools input { flex: 1.3 1 0; min-width: 0; }
 /* The name, and the part's box beside it (scalebar.js). */
 .d-line { display: flex; align-items: baseline; gap: var(--s2); min-width: 0; max-width: 100%; }
 #d-size, #st-size { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* A long name gives way to its size and the buttons, rather than widening the page. */
+.d-head { min-width: 0; }
 .d-title h2 { margin: 0; font-size: var(--fs-xl); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .verdict { margin: 2px 0 0; font-size: var(--fs-m); display: flex; align-items: baseline; gap: 6px; }
 .verdict::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--dim); flex: none; align-self: center; }

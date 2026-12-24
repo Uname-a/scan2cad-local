@@ -34,7 +34,8 @@ import { followWork, initStages, newWork, showStage, stageNow } from './stages.j
 import { decorate } from '../icons.js'
 import { styleName } from '../navstyles.js'
 import { cubeFor } from '../viewcube.js'
-import { scaleBar, showBox } from '../scalebar.js'
+import { readSize } from '../app/headsize.js'
+import { scaleBar } from '../scalebar.js'
 
 /** How many points the view holds: an even sample of a larger cloud. */
 const SAMPLE = 600_000
@@ -397,7 +398,7 @@ function status() {
   if (sample && !sampleBox && !sel && view?.current?.bounds?.size && sample.total) s.push(sizeText(view.current.bounds.size))
   if (split) s.push(t('Pairs picked: {a} and {b}', { a: pairs.a.length, b: pairs.b.length }))
   $('#cl-status').textContent = s.join(' · ')
-  if (job) showBox($('#d-size'), sample?.total ? view?.current?.bounds?.size : null)
+  if (job && sample) readSize(sample.total ? view?.current?.bounds?.size : null)
   // How much is selected, over the strip (W8).
   $('#cl-picked').hidden = !sel || split
   const onMesh = target === 'mesh'

@@ -25,7 +25,7 @@ const TASKS = {
     writeMeshStl(file, { positions: closed.positions, triangles: all ? closed.triangles : closed.scanned })
     return { result: { triangles: closed.scanned.length / 3, cell: closed.cell, spacing: closed.spacing, inferredArea: closed.inferredArea, openArea: closed.openArea } }
   },
-  check: ({ file }) => ({ result: checkStl(file) }),
+  check: ({ file, toRun }) => ({ result: checkStl(file, toRun) }),
   stretch: ({ src, dst, factors }) => {
     stretchScan(src, dst, factors)
     return { result: true }
@@ -71,7 +71,7 @@ export const cloudToSplatsApart = (input, outFile, { log, signal, maxPoints } = 
 export const closeCloudApart = (data, file, { signal, all = false, cells } = {}) => apart('close', { data, file, all, cells }, { signal })
 
 /** checkStl (verify.js), off the service's thread. */
-export const checkStlApart = (file, { signal } = {}) => apart('check', { file }, { signal })
+export const checkStlApart = (file, { signal, toRun } = {}) => apart('check', { file, toRun }, { signal })
 
 /** stretchScan (scanfile.js), off the service's thread. */
 export const stretchScanApart = (src, dst, factors, { signal } = {}) => apart('stretch', { src, dst, factors }, { signal })

@@ -6,7 +6,6 @@ import { $, api, detail, esc, level, mmText, selected, setViewer, state, viewer 
 import { mark, t } from '../i18n.js'
 import { inches } from '../lengths.js'
 import { MOUSE_STYLES, keyAction, styleName } from '../navstyles.js'
-import { showBox } from '../scalebar.js'
 import { showAxes } from '../tools/axes.js'
 import { cutChanged } from '../tools/cutaway.js'
 import { closeTool, measuring, openTool, setAvail, showDeviation } from '../tools/bar.js'
@@ -18,6 +17,7 @@ import { fail, menu } from '../ui.js'
 import { liveChanged } from '../live.js'
 import { syncInferred } from './assumptions.js'
 import { pickFace, syncFeature } from './featurelink.js'
+import { headSize, readSize, recordSize } from './headsize.js'
 import { lookOf, looking, showLookPanel } from './look.js'
 import { thumbOf } from './parts.js'
 import { askPointing, pointing, setAddAt, setAskPointing, showAddFeature, writePoint } from './pointing.js'
@@ -185,8 +185,13 @@ $('#v-restart').onclick = () => {
   if (detail) showViewer(detail.job, detail.files, detail.result)
 }
 
-/** The box beside the part's name (scalebar.js): the part's in the view, or the scan's while there is no part yet. */
-const showSize = (size = viewer?.size()) => showBox($('#d-size'), size)
+/** The box beside the part's name (headsize.js), as the view has it: the part's, or the scan's while there is no part yet. */
+const showSize = (size = viewer?.size()) => size && readSize(size)
+/** That box as the head is drawn, before the view has its model: the record's, or its room where the view is to bring one. */
+export function syncSize(job, result, files = []) {
+  const scan = job.purpose === 'clean' || Boolean(job.result?.clean) || looking(job) || ['waiting', 'byhand'].includes(job.status) || (job.status === 'running' && AFTER_ALIGN.includes(job.stage))
+  headSize(job, recordSize(job, result, files), scan || (!['queued', 'running'].includes(job.status) && files.some((f) => /\.stl$/i.test(f.name))))
+}
 
 /** A part's name as a file name: its extension off, anything but letters, digits, dots and dashes one underscore. */
 const fileBase = (name) => name.replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '') || 'part'

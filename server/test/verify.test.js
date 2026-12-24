@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { toRunMatrix } from '../src/scanframe.js'
 import { checkStl, readStl } from '../src/verify.js'
 
 /** A binary STL of the triangles (nine numbers each). */
@@ -67,4 +68,19 @@ test('readStl: an ASCII file as written, and a binary one', () => {
   fs.writeFileSync(f, 'solid a\nfacet normal 0 0 1\nouter loop\nvertex 0.1 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid a\n')
   assert.deepEqual(readStl(fs.readFileSync(f)), [[0.1, 0, 0, 1, 0, 0, 0, 1, 0]])
   assert.equal(readStl(fs.readFileSync(stl(box()))).length, 12)
+})
+
+test('a file in the scanner’s axes: its sides in the run’s too, for the page', () => {
+  const file = stl(box())
+  assert.equal('runSize' in checkStl(file), false)
+  const { min, max } = checkStl(file).bounds
+  // A quarter turn about Z and a shift: X and Y change places.
+  const turned = checkStl(file, toRunMatrix({ rotation: [0, -1, 0, 1, 0, 0, 0, 0, 1], translation: [5, -3, 8] }))
+  const sides = max.map((v, i) => v - min[i])
+  assert.deepEqual(turned.runSize.map((v) => +v.toFixed(6)), [sides[1], sides[0], sides[2]])
+  assert.deepEqual(turned.bounds, { min, max })
+  // An eighth of a turn: the box round the turned part, not the box turned.
+  const c = Math.SQRT1_2
+  const across = checkStl(file, toRunMatrix({ rotation: [c, -c, 0, c, c, 0, 0, 0, 1], translation: [0, 0, 0] })).runSize
+  assert.ok(Math.abs(across[0] - c * (sides[0] + sides[1])) < 1e-6)
 })

@@ -66,7 +66,7 @@ import { createLlm, fallbackFor } from './llm.js'
 import { writeReport } from './report.js'
 import { writeInspection } from './inspection.js'
 import { printedFields } from './partfields.js'
-import { withScanFrame } from './scanframe.js'
+import { toRunMatrix, withScanFrame } from './scanframe.js'
 import { cutSections, cutterSection, cutterDxf } from './sections.js'
 import { flatPattern, flatWords } from './flatpattern.js'
 import { PROVIDERS } from './providers.js'
@@ -1867,7 +1867,7 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
     if (exportStl) {
       // ---- verify, independently of the engine
       stage('verify', 95)
-      const v = await checkStlApart(stlFile)
+      const v = await checkStlApart(stlFile, { toRun: result.exportFrame === 'scan' && result.frame ? toRunMatrix(result.frame) : null })
       // The bodies' volume to hold the STL against: all of them — not the piece's
       // alone, nor with threads loosened to print, which the bodies are not.
       const bodyVolume = pc || result.printable?.threads ? 0 : (result.bodyCheck ?? []).filter((b) => b.closed).reduce((n, b) => n + (b.volume || 0), 0)

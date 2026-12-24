@@ -696,7 +696,8 @@ repair and hole size. A preset of that name is replaced; a built-in preset's
 name is refused. Kept in Settings `cleaning.presets` (30 at most), and
 remembered as the scanner's in `cleaning.lastFor`. Answer: `{ preset, left,
 presets }`, `left` the steps a preset cannot hold (a selection, thinning by
-a share, a mesh step other than repair and fill).
+a share, `plane` for points deleted beyond a plane, a mesh step other than
+repair and fill: `mesh cut`).
 
 ### `PATCH /api/jobs/{id}/clean/scans/{k}`
 

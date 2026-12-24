@@ -57,7 +57,8 @@ export function rimNumbers(rims, list) {
 /**
  * name → { words, check(params) → params, apply(ctx, params) → did }. ctx: { call, mesh, take } — call(tool, args) on the
  * engine; mesh: { spacing, triangles, size } of the mesh as the steps before left it; take(selection, { keep, rims }):
- * triangles taken off the mesh's file and the rest opened in the engine (triangles.js takeTriangles).
+ * triangles taken off the mesh's file and the rest opened in the engine (triangles.js takeTriangles); flatten({ point,
+ * normal }): the flat face a cut was closed with there, without triangles of no area (capflat.js, W69).
  */
 export const MESH_OPS = {
   // STUDIO.md W11: the triangles selected on the mesh go; with fill, the holes that leaves are closed.
@@ -238,7 +239,7 @@ export const MESH_OPS = {
       if (!PLANES.includes(plane)) throw new Error(`Plane: ${PLANES.join(', ')}.`)
       return { plane, offset: num(p?.offset, -1e6, 1e6, 0, 'Where'), keep: p?.keep === 'minus' ? 'minus' : 'plus', cap: p?.cap !== false, note: noteOf(p) }
     },
-    async apply({ call }, p) {
+    async apply({ call, flatten }, p) {
       if (p.normal) {
         const axis = p.normal.findIndex((v) => Math.abs(v) > 1 - 1e-9)
         if (axis >= 0) await call('mesh_cut', { plane: ACROSS[axis], offset: p.point[axis], keep: p.normal[axis] > 0 ? 'plus' : 'minus', cap: p.cap })
@@ -249,9 +250,12 @@ export const MESH_OPS = {
           if (e?.id === undefined) throw new Error('The engine made no plane to cut at.')
           await call('mesh_cut', { plane: e.id, offset: 0, keep: 'plus', cap: p.cap })
         }
+        if (p.cap) await flatten?.(p)
         return {}
       }
       await call('mesh_cut', { plane: p.plane, offset: p.offset, keep: p.keep, cap: p.cap })
+      const normal = ACROSS.map((x) => (x === p.plane ? 1 : 0))
+      if (p.cap) await flatten?.({ point: normal.map((v) => v * p.offset), normal })
       return {}
     },
   },

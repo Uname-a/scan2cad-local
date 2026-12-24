@@ -2269,10 +2269,12 @@ async function keepPreset() {
     document.dispatchEvent(new Event('clean-presets'))
     $('#cl-preset-name').value = ''
     $('#cl-preset-fuse').value = ''
-    const LEFT = { delete: () => t('selections'), keep: () => t('selections'), simplify: () => t('thinning by a share'), merge: () => t('merging scans') }
-    const left = [...new Set(r.left.map((op) => (op.startsWith('mesh ') ? (MOP_WORDS[op.slice(5)]?.() ?? op) : (LEFT[op]?.() ?? op))))]
+    const LEFT = { delete: () => t('selections'), keep: () => t('selections'), 'mesh delete': () => t('selections on the mesh'), 'mesh keep': () => t('selections on the mesh'), plane: () => t('what was deleted beyond a plane'), 'mesh cut': () => t('the mesh’s cut along a plane'), simplify: () => t('thinning by a share'), merge: () => t('merging scans') }
+    const left = [...new Set(r.left.map((op) => LEFT[op]?.() ?? (op.startsWith('mesh ') ? (MOP_WORDS[op.slice(5)]?.() ?? op) : op)))]
+    // A plane stands where this scan lies: on the next it would cut somewhere else (STUDIO.md W69).
+    const planes = r.left.includes('plane') || r.left.includes('mesh cut') ? ` ${t('A plane is set where it stands on one scan: set it again on the next.')}` : ''
     $('#cl-preset-note').hidden = false
-    $('#cl-preset-note').textContent = left.length ? t('Kept as {name}, but for what a preset cannot hold: {left}.', { name: r.preset.name, left: left.join(', ') }) : t('Kept as {name}.', { name: r.preset.name })
+    $('#cl-preset-note').textContent = left.length ? t('Kept as {name}, but for what a preset cannot hold: {left}.', { name: r.preset.name, left: left.join(', ') }) + planes : t('Kept as {name}.', { name: r.preset.name })
   } catch (err) {
     fail(err)
   }

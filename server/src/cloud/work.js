@@ -20,6 +20,7 @@ import { cleanForRun } from './beforerun.js'
 import { keptTriangles } from './kept.js'
 import { despikeStl } from './spikes.js'
 import { remeshStl } from './remesh.js'
+import { evenFlatStl } from './capflat.js'
 import { textureOfJob } from './texture.js'
 import { framesTextureOfJob } from '../capture/frametexture.js'
 import { selfCheck } from './selfcheck.js'
@@ -37,6 +38,8 @@ const TASKS = {
   snap: ({ jobDir, point }) => ({ result: snapAt(readCloud(resultFile(jobDir)), point, { listed: markersPlaced(jobDir, readState(jobDir).scans).map((m) => m.centre) }) }),
   kept: ({ jobDir }) => ({ result: keptTriangles(jobDir) }),
   despike: ({ from, to }) => ({ result: despikeStl(from, to) }),
+  // The flat face a cut is closed with, without triangles of no area (STUDIO.md W69).
+  evenFlat: ({ from, to, plane }) => ({ result: evenFlatStl(from, to, plane) }),
   remesh: ({ from, to, size }) => ({ result: remeshStl(from, to, { size }) }),
   // The scans' texture onto the mesh written (CLEANUP.md K63): its UVs and its picture, or null where none has one;
   // else one made from the colour pictures of the project the scan was taken from.

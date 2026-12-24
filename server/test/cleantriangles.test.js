@@ -9,6 +9,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { MESH_OPS, checkMeshStep, rimNumbers } from '../src/cloud/meshops.js'
 import { checkSelection } from '../src/cloud/select.js'
+import { evenFlat, evenFlatStl } from '../src/cloud/capflat.js'
 import { newRims, stlPositions, takeTriangles, takeTrianglesApart } from '../src/cloud/triangles.js'
 import { boxOf } from '../public/clean/meshfind.js'
 import { distance2, nearestTriangle, pickAgain, pickMesh, pickTriangles } from '../public/clean/meshpick.js'
@@ -175,9 +176,62 @@ test('what the steps ask of the engine: the new holes filled alone, any plane cu
     ['element_construct', { kind: 'plane', method: 'plane-coords', params: { nx: 0.6, ny: 0, nz: 0.8, px: 1, py: 2, pz: 3 }, name: 'Cut' }],
     ['mesh_cut', { plane: 7, offset: 0, keep: 'plus', cap: true }],
   ])
+  // W69: a cut that is closed has its flat face drawn over, where the cut is; one left open has none.
+  const flat = []
+  const ctx = { call, flatten: async (plane) => flat.push([plane.point, plane.normal]) }
+  await MESH_OPS.cut.apply(ctx, checkMeshStep('cut', { point: [1, 2, 3], normal: [0, 0, 1] }))
+  await MESH_OPS.cut.apply(ctx, checkMeshStep('cut', { plane: 'XZ', offset: 2 }))
+  await MESH_OPS.cut.apply(ctx, checkMeshStep('cut', { plane: 'XZ', offset: 2, cap: false }))
+  assert.deepEqual(flat, [[[1, 2, 3], [0, 0, 1]], [[0, 2, 0], [0, 1, 0]]])
   assert.throws(() => checkMeshStep('cut', { point: [0, 0], normal: [0, 0, 1] }), /Point/)
   assert.throws(() => checkMeshStep('delete', {}), /selection is needed/)
   for (const kind of ['scan', 'item', 'connected']) assert.throws(() => checkSelection({ kind, scan: 0, point: [0, 0, 0] }, 0, 'triangles'), /triangles/)
   assert.deepEqual(checkSelection({ kind: 'grow', of: sel, rings: 2 }, 0, 'triangles'), { kind: 'grow', of: { kind: 'all', invert: false }, rings: 2, invert: false })
   assert.throws(() => checkSelection({ kind: 'grow', of: sel, rings: 2 }), /Grow or shrink by over 0/)
+})
+
+test('the flat face a cut is closed with: no triangle without area left, its rim, area and facing kept (W69)', () => {
+  // A square of 10 mm, four corners in a line along each side, closed as a fan from one corner: the triangles along the
+  // two sides that meet there have no area. Beside it a wall down from one side, and a flat sheet off the plane.
+  const ring = []
+  for (const [x, y, dx, dy] of [[0, 0, 1, 0], [10, 0, 0, 1], [10, 10, -1, 0], [0, 10, 0, -1]]) for (let k = 0; k < 4; k++) ring.push([x + 2.5 * k * dx, y + 2.5 * k * dy, 5])
+  const fan = []
+  for (let k = 1; k + 1 < ring.length; k++) fan.push(...ring[0], ...ring[k], ...ring[k + 1])
+  const wall = []
+  for (let k = 0; k < 4; k++) wall.push(...ring[k + 1], ...ring[k], ...[ring[k][0], 0, 0])
+  const P = Float32Array.from([...fan, ...wall, ...sheet(2, -3)])
+  const before = P.slice()
+  const area = (Q, t) => {
+    const [ax, ay, , bx, by, , cx, cy] = Q.subarray(9 * t, 9 * t + 9)
+    return ((bx - ax) * (cy - ay) - (by - ay) * (cx - ax)) / 2
+  }
+  const n = fan.length / 9
+  const all = (Q) => Array.from({ length: n }, (_, t) => area(Q, t))
+  assert.equal(all(P).filter((a) => a === 0).length, 6)
+  const file = path.join(tmp, 'cap.stl')
+  writeStl(file, P)
+  const changed = evenFlat(P, { point: [3, 3, 5], normal: [0, 0, -2] })
+  assert.ok(changed.length && changed.every((t) => t < n), 'only the face')
+  assert.ok(all(P).every((a) => a > 0.1), 'none without area, none turned over: ' + all(P))
+  assert.ok(Math.abs(all(P).reduce((a, v) => a + v, 0) - 100) < 1e-4)
+  assert.deepEqual(P.slice(9 * n), before.slice(9 * n))
+  // The same open edges as before: closed to the same rim.
+  const rim = (Q) => {
+    const edges = new Map()
+    for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) {
+      const [a, b] = [k, (k + 1) % 3].map((i) => Q.slice(9 * t + 3 * i, 9 * t + 3 * i + 3).join())
+      const e = [a, b].sort().join('|')
+      edges.set(e, (edges.get(e) ?? 0) + 1)
+    }
+    return [...edges].filter(([, c]) => c === 1).map(([e]) => e).sort()
+  }
+  assert.equal(rim(before).length, 16)
+  assert.deepEqual(rim(P), rim(before))
+  // On a file: written where some changed, and nothing on a plane where the mesh has none.
+  const to = path.join(tmp, 'cap-even.stl')
+  assert.equal(evenFlatStl(file, to, { point: [0, 0, 5], normal: [0, 0, 1] }).changed, changed.length)
+  assert.deepEqual(stlPositions(fs.readFileSync(to)), P)
+  fs.rmSync(to)
+  assert.equal(evenFlatStl(file, to, { point: [0, 0, 2], normal: [0, 0, 1] }).changed, 0)
+  assert.equal(fs.existsSync(to), false)
 })

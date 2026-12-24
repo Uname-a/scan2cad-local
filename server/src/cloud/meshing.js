@@ -381,12 +381,20 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
     edited = false
     return did
   }
+  // STUDIO.md W69: the flat face a cut was closed with, drawn over without triangles of no area, and opened as the mesh.
+  const flatten = async (plane) => {
+    if (!(await writeEdited(stepIn))) return
+    const { changed } = await apart('evenFlat', { from: stepIn, to: stepOut, plane }, { signal })
+    if (!changed) return
+    await call('scan_open', { path: stepOut, discard: true, units: 'mm' })
+    made = stepOut
+  }
   for (const step of mesh.steps ?? []) {
     if (!step.enabled) continue
     const t = Date.now()
     try {
       const taken = ['delete', 'keep'].includes(step.op)
-      const did = await MESH_OPS[step.op].apply({ call, take, holes: classed, mesh: { spacing, triangles: now.triangles ?? 0 } }, step.params)
+      const did = await MESH_OPS[step.op].apply({ call, take, flatten, holes: classed, mesh: { spacing, triangles: now.triangles ?? 0 } }, step.params)
       // Triangles taken off leave a file of their own, no edited copy, unless their holes were filled after.
       if (!taken || did.filled) edited = true
       now = await inspect(settings?.holeSize ?? 8)

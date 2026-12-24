@@ -202,13 +202,14 @@ export function meshFor(preset, holeMm = 8) {
 /**
  * A preset read off a cleanup's list as it stands (state: clean.js), for "Keep as a preset": each kind of step the
  * list has, with its numbers. What a preset cannot hold (a selection, a step switched off, a share thinned rather
- * than a distance) is left out and said in `left`. fused: the distance the scan was fused again at from its frames, kept
+ * than a distance; a plane, which stands where this one scan lies) is left out and said in `left`, points deleted beyond
+ * a plane as 'plane', the mesh cut along one as 'mesh cut' (STUDIO.md W69). fused: the distance the scan was fused again at from its frames, kept
  * as the preset's (K78). Returns { preset, left: [op] }.
  */
 export function presetFromState(state, { name, scanner = '', fused = null } = {}) {
   const on = (state?.steps ?? []).filter((s) => s.enabled !== false)
   const of = (op) => on.find((s) => s.op === op)
-  const left = [...new Set(on.filter((s) => !['base', 'isolate', 'overlap', 'markers', 'strays', 'smooth', 'simplify'].includes(s.op)).map((s) => s.op))]
+  const left = [...new Set(on.filter((s) => !['base', 'isolate', 'overlap', 'markers', 'strays', 'smooth', 'simplify'].includes(s.op)).map((s) => (s.op === 'delete' && s.params?.selection?.kind === 'plane' ? 'plane' : s.op)))]
   const strays = of('strays')
   const simplify = of('simplify')
   if (simplify && !(simplify.params?.spacing > 0)) left.push('simplify')

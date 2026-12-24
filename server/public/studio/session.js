@@ -74,8 +74,14 @@ function over(why, code, how = null) {
   session.ended = { why, code, how }
   emit('ended', session.ended)
 }
-/** An error that says the session is over is taken as that; it is given back to be thrown on. */
+/** Discard under way: { heard: the end a call still running answered meanwhile, or null }; null otherwise. */
+let leaving = null
+/** An error that says the session is over is taken as that; it is given back to be thrown on. During Discard it is the discard's own doing, and no loss. */
 function noteEnd(err) {
+  if (err.code === 'ended' && leaving) {
+    leaving.heard = err
+    return err
+  }
   if (err.code === 'ended' && session.state) over(err.message, 'ended')
   return err
 }
@@ -177,10 +183,20 @@ export async function keep() {
 
 /** Nothing kept, the session over. Goes before a change under way, which it ends. */
 export async function discard() {
-  await api('studio', { body: { action: 'discard' } }).catch((err) => {
-    if (err.code !== 'ended') throw err
-  })
-  over(null, null, 'discarded')
+  const mine = (leaving = { heard: null })
+  try {
+    await api('studio', { body: { action: 'discard' } }).catch((err) => {
+      if (err.code !== 'ended') throw err
+    })
+    over(null, null, 'discarded')
+  } catch (err) {
+    leaving = null
+    // Over all the same, though nothing said that the discard was done.
+    if (mine.heard) noteEnd(mine.heard)
+    throw err
+  } finally {
+    leaving = null
+  }
 }
 
 const historyStep = (action) =>

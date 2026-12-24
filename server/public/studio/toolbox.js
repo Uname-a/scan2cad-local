@@ -401,7 +401,8 @@ async function running(now, words, fn) {
   try {
     return await fn()
   } catch (err) {
-    if (box === now) complain([{ text: err.message }])
+    // The end of the session has a page of its own.
+    if (box === now && err.code !== 'ended') complain([{ text: err.message }])
     return false
   } finally {
     now.running = false

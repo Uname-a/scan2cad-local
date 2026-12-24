@@ -13,6 +13,7 @@ import { forgetMarks } from '../tools/brush.js'
 import { placeHint, placing, setPlacing, showHintFields, showHints } from '../tools/hints.js'
 import { addMeasurePoint, setMeasures, setPendingPts, showCalipers, showMeasures } from '../tools/measure.js'
 import { boxDragged, showPrepare } from '../tools/prepare.js'
+import { showRegions } from '../tools/regions.js'
 import { fail, menu } from '../ui.js'
 import { liveChanged } from '../live.js'
 import { syncInferred } from './assumptions.js'
@@ -543,6 +544,8 @@ export async function showViewer(job, files, result) {
     if (pieceFile) notes.deviation = notes.faces = t('In orange, the replacement piece ({piece}), on the whole part rebuilt ({whole}), which is coloured by its distance from the scan.', { piece: pieceFile.name, whole: wholeName })
     writeNote()
     syncInferred(result)
+    // The part made anew with Scan faces open: the scan's faces painted again, their buttons for the part as it is now.
+    if (openTool === 'regions') showRegions().catch(() => {})
   } catch (err) {
     if (passedOver(job)) return
     showDeviation(null)

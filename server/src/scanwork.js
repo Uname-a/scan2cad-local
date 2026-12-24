@@ -234,6 +234,13 @@ export const lookMarkViewApart = (dir, file, frame, { signal } = {}) => once('lo
  */
 export const bandSharesApart = (file, bands, { signal } = {}) => once('bandShares', { file, bands }, { signal })
 
+/** What was asked to be measured on a finished check, read off its scan (measured.js measureItems): { points, faces, sizes }. */
+export const measureItemsApart = (args, { signal } = {}) => once('measureItems', args, { signal })
+/** What faces picked are, for an item made of them (measured.js pickedFaces); the CAD part under a click (pointUnder); a list on another STEP of the part (itemsOn). */
+export const pickedFacesApart = (args, { signal } = {}) => once('pickedFaces', args, { signal })
+export const pointUnderApart = (args, { signal } = {}) => once('pointUnder', args, { signal })
+export const itemsOnApart = (args, { signal } = {}) => once('itemsOn', args, { signal })
+
 /** The share within ±T of the scan outside the boxes given (pastbreak.js shareOutside), from the same file. */
 export const shareOutsideApart = (file, boxes, T, { signal } = {}) => once('shareOutside', { file, boxes, T }, { signal })
 
@@ -395,6 +402,18 @@ const WORK = {
       writeMarkPoints(kept, { positions: P, normals: null, count }, { scan, mmPer: 1 })
     }
     return markView(dir, frame)
+  },
+  async measureItems(st, args) {
+    return (await import('./measured.js')).measureItems(args)
+  },
+  async pickedFaces(st, args) {
+    return (await import('./measured.js')).pickedFaces(args)
+  },
+  async pointUnder(st, args) {
+    return (await import('./measured.js')).pointUnder(args)
+  },
+  async itemsOn(st, args) {
+    return (await import('./measured.js')).itemsOn(args)
   },
   async measureLive(st, args) {
     return (await import('./livemeasure.js')).measureLive(args)

@@ -132,19 +132,6 @@ export function inspectVerdict({ review, T, passPct = PASS_PCT, check = null, sh
 export const checkedWords = (v) => (!v ? 'not judged' : v.untold ? 'cannot be told' : v.pass ? 'pass' : 'fail')
 
 /**
- * The part's verdict with its named points (points.js measurePoints, CAPTURE.md Y48): a point outside its tolerance
- * fails the part; one the scanner's error could take either way leaves a pass "cannot be told". Points with no scan
- * under them change nothing (the report lists them).
- */
-export function withPoints(verdict, pts) {
-  if (!verdict || !pts?.points?.length) return verdict
-  const names = (v) => pts.points.filter((x) => x.verdict === v).slice(0, 6).map((x) => x.name).join(', ')
-  if (pts.out) return { ...verdict, pass: false, untold: false, words: `Fail: ${pts.out} of the ${pts.points.length} named points outside their tolerance (${names('out')}). ${verdict.words.replace(/^(Pass|Fail|Cannot be told): /, '')}` }
-  if (pts.untold && verdict.pass === true) return { ...verdict, pass: null, untold: true, words: `Cannot be told: ${pts.untold} of the named points (${names('untold')}) lie where the scanner's error could take them either way. ${verdict.words.replace(/^Pass: /, '')}` }
-  return verdict
-}
-
-/**
  * The scan moved onto the CAD part and the part brought in beside it. Returns
  * { reference, fit: { rms, matched, ambiguous, moved }, bodies } — or throws,
  * said plainly, when the STEP cannot be read or the scan does not fit it.

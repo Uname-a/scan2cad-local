@@ -20,7 +20,7 @@ import { placesOf, wrongAt } from '../public/places.js'
 import { fieldLines } from './partfields.js'
 import { captureWords } from './capture/words.js'
 import { surenessWords } from './sureness.js'
-import { pointsWords } from './points.js'
+import { measuredMarkdown, measuredNames } from './measureset.js'
 import { clock as minutes } from './compare.js'
 import { longest } from './runclock.js'
 
@@ -69,15 +69,8 @@ export function renderReport(r, { brand = null, lang = 'en', sizes = 'mm' } = {}
   // Checked against a CAD part (inspect.js): the verdict in words, the STEP, and how the scan sat on it.
   if (r.inspect) {
     if (iv) L.push(iv.words, '')
-    // Named points (Y48), each with its deviation and verdict; every one in the points CSV.
-    const pts = r.inspect.points
-    if (pts?.points?.length) {
-      const word = { in: t('within'), out: t('outside'), untold: t('cannot be told'), none: t('no scan there') }
-      L.push(`${pointsWords(pts, t)}.`, '', `| ${t('Point')} | ${sz.words(t('Nominal (x, y, z mm)'))} | ${sz.words(t('Deviation, mm'))} | ± | ${t('Verdict')} |`, '| --- | --- | ---: | ---: | --- |')
-      for (const p of pts.points.slice(0, 60)) L.push(`| ${p.name.replace(/\|/g, '/')} | ${p.nominal.map((v) => sz.num(v, 3)).join(', ')} | ${p.deviationMm == null ? '—' : sz.num(p.deviationMm, 3)} | ${sz.num(p.tolMm, 3)} | ${word[p.verdict]} |`)
-      if (pts.points.length > 60) L.push('', t('And {n} more, in the points CSV beside this report.', { n: pts.points.length - 60 }))
-      L.push('')
-    }
+    // Named points, chosen faces and sizes, each with its own ± and verdict (measureset.js, Y48, Y94).
+    L.push(...measuredMarkdown(r.inspect, { t, sz }))
     // The scanner's last check and its error (CAPTURE.md Y89).
     const ck = r.inspect.check
     L.push(ck ? t('The scanner’s last check: its calibration “{name}” of {date}, ±{u} % of a length and {rms} mm off its balls, an error of about ±{e} mm over this part. A verdict that error could turn either way is “cannot be told”.', { name: ck.name, date: ck.date ?? '—', u: n(ck.uPct, 3), rms: n(ck.rmsMm, 3), e: n(ck.errorMm, 3) }) : t('No check of the scanner is on record: the verdict takes it to read true.'), '')
@@ -468,7 +461,7 @@ export function renderReport(r, { brand = null, lang = 'en', sizes = 'mm' } = {}
   L.push(`- *_deviation.png, *_views.png — ${cad(mark('the model against the scan'), mark('the scan against the CAD part'))}`)
   if (sz.inches) {
     // The sentences, whoever wrote them: names, what the person asked for and the logo are left as they are.
-    const names = [r.name, r.scanFile, r.inspect?.reference, r.inspect?.points?.file, brand?.company, ...Object.values(r.fields ?? {}), ...(r.edits ?? []).map((e) => e.instruction), ...(r.hints ?? []).map((h) => h.text), ...(r.standards ?? []).map((s) => (s.standard ? nameOf(s.standard) : null))].filter((x) => typeof x === 'string')
+    const names = [r.name, r.scanFile, r.inspect?.reference, ...measuredNames(r.inspect), brand?.company, ...Object.values(r.fields ?? {}), ...(r.edits ?? []).map((e) => e.instruction), ...(r.hints ?? []).map((h) => h.text), ...(r.standards ?? []).map((s) => (s.standard ? nameOf(s.standard) : null))].filter((x) => typeof x === 'string')
     return `${L.map((l) => (l.startsWith('![') ? l : sz.say(l, { keep: names, bare: true }))).join('\n')}\n`
   }
   return `${L.join('\n')}\n`

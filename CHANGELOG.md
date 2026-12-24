@@ -16,6 +16,8 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   step like any other, so Undo takes it back, and it stands when the cleanup
   is run again. The AI model's second look shows each place before its "Do
   it".
+- **Words can be typed to the AI model in a cleanup again.** The box took no
+  letters, only pasted text; so it was in 0.12.0.
 - **A cleanup is not held up by an odd file.** Placing scans by their marker
   files takes a fraction of the time it took (Revo's own lists some 12 times
   sooner, the same places), and is bounded: hundreds of markers in even rows
@@ -28,6 +30,22 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   by 50 mm) no longer runs for hours. What takes long has Stop under the
   view, and is stopped by itself where it gets no further; the cleanup is
   then as it was, and says so.
+- **Points, faces and sizes measured on a scan checked against its CAD
+  part.** *Points and faces*, under Inspect (Engineer), takes a point by a
+  click or by its coordinates, faces of the CAD part with a tolerance of
+  their own, and a diameter, distance or angle with its limits. Each is read
+  at once with its own ±, numbered on the part, and printed in the report,
+  the PDF and a CSV; one outside fails the part, one within its own ± of a
+  limit cannot be told. The ± comes from the points' scatter, how much of the
+  feature was seen and the scanner's last check; on made-up scans it covered
+  the true size at least 95 times in 100.
+- **Measuring plans.** What is measured on a part is saved as a plan with its
+  CAD part (Engineer, *Save as a measuring plan…*) and run on every next scan
+  of it: chosen in New scan, from the inbox folder `Plans/<its name>`, or on
+  every scan of a folder until a count or a time. Each run is a line of pass,
+  fail or cannot be told with every value, also as a CSV; a part that does not
+  pass is left at that, stops the plan, or is copied to a folder. When the CAD
+  part has changed the plan says so and measures nothing.
 - **A part that is no good match says what to do next, and shows where.**
   Under its sentence stands one line with one button: read it as inches,
   check the axes and build again, an AI model where one is set up, or

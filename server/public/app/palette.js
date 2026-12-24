@@ -4,14 +4,16 @@
 // over the view, Settings' panes, the menus, the tabs — so whatever is added to
 // one of those is found here with nothing written down twice.
 
-import { $, esc, selected, shownJob, state } from './core.js'
+import { $, esc, level, selected, shownJob, state } from './core.js'
 import { t } from '../i18n.js'
+import { fail } from '../ui.js'
 import { otherLevel, wordsOf } from '../viewmenu.js'
 import { select } from './detail.js'
 import { openGuide } from './guide.js'
 import { foundBy, foundWords } from '../partsearch.js'
 import { matching } from './match.js'
 import { openNew } from './newscan.js'
+import { openPlans } from './plans.js'
 import { openSettings } from './settings.js'
 import { undoLast } from './undo.js'
 import { badgeOf } from './words.js'
@@ -42,6 +44,7 @@ function gather() {
   const list = [
     { name: t('New scan'), where: app, run: () => openNew() },
     { name: t('Open a scan file…'), where: app, run: () => $('#file').click() },
+    ...(level() === 'engineer' ? [{ name: t('Measuring plans'), where: app, run: () => openPlans().catch(fail) }] : []),
     ...(job && !$('#d-save').hidden ? fromPage('#d-save', part) : [{ name: t('Save the part'), where: part, off: t('No finished part is shown.') }]),
   ]
   if (job) {

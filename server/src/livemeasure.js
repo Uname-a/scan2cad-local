@@ -86,9 +86,16 @@ export function signedDistance(tree, px, py, pz, reach = SEARCH_MM, fx = 0, fy =
   return facing && !Number.isNaN(d) && !looked ? nearest(tree, px, py, pz, reach, fx, fy, fz, true) : d
 }
 
-/** Whether the surface nearest() last found faces the point's way (at an edge, either side of it), and where on it. */
+/** Whether the surface nearest() last found faces the point's way (at an edge, either side of it), where on it, and which triangle. */
 let looked = false
 const foot = [0, 0, 0]
+let hit = -1
+
+/** signedDistance with where on the surface it was read: { d, foot: [x, y, z], triangle (its number in the soup) }, or null past `reach`. */
+export function nearestOn(tree, p, normal = null, reach = SEARCH_MM) {
+  const d = signedDistance(tree, p[0], p[1], p[2], reach, ...(normal ?? [0, 0, 0]))
+  return Number.isNaN(d) ? null : { d, foot: [...foot], triangle: hit }
+}
 
 /** signedDistance's search; only: triangles facing against the normal passed over. */
 function nearest(tree, px, py, pz, reach, fx, fy, fz, only) {
@@ -98,6 +105,7 @@ function nearest(tree, px, py, pz, reach, fx, fy, fz, only) {
   let best = reach * reach
   let over = 0
   let found = false
+  hit = -1
   const stack = [0]
   while (stack.length) {
     const node = stack.pop()
@@ -177,6 +185,7 @@ function nearest(tree, px, py, pz, reach, fx, fy, fz, only) {
       if (nearer || Math.abs(h) > Math.abs(over)) over = h
       looked = nearer ? agrees : looked || agrees
       if (nearer) {
+        hit = order[i]
         foot[0] = px - qx
         foot[1] = py - qy
         foot[2] = pz - qz

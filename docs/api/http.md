@@ -24,6 +24,7 @@ In the paths below, `{id}` is a job's id. A job that does not exist answers
 - [AI models](#ai-models)
 - [The engine and the app](#the-engine-and-the-app)
 - [Scanner calibration](#scanner-calibration)
+- [Measuring plans](#measuring-plans)
 - [Slicing and printing](#slicing-and-printing)
 - [Fusion add-in and Claude Desktop extension](#fusion-add-in-and-claude-desktop-extension)
 - [Diagnostics](#diagnostics)
@@ -208,6 +209,25 @@ sandboxed, pictures and PDFs as they are. `?download` adds
 
 Every file in `out/`, as one zip named after the part, streamed as it is made.
 `404` when it has none yet.
+
+### `GET /api/jobs/{id}/measure`
+
+What is measured on a finished check of a scan against its CAD part
+(`measureroutes.js`): `measure`, the list — `points`, `faces`, `sizes`, each
+item with its `id` and `name`, its tolerance (`tolMm`) or its `lower` and
+`upper` limit; `inspect`, what was read — each value with `u`, its own ± at
+95 in 100, and `verdict`: `in`, `out`, `untold` (within its own ± of a limit)
+or `none` (no scan there); `T`, the part's tolerance. Any other job answers
+`409`.
+
+- `POST /api/jobs/{id}/measure/points`: `{ name, at: [x, y, z], normal, tolMm }`, on the CAD part in mm; without a normal the surface's own there is taken.
+- `POST /api/jobs/{id}/measure/faces`: `{ name, which, tolMm }`, `which` the faces' numbers as `faces/current.bin` has them.
+- `POST /api/jobs/{id}/measure/sizes`: `{ name, which, under, over }`: one round face's diameter, or two faces' distance or angle; how far below and above the CAD part's own it may be.
+- `DELETE /api/jobs/{id}/measure/{item}` takes one off.
+- `POST /api/jobs/{id}/measure/under`, `{ at }`: the CAD part's surface nearest a place. `POST /api/jobs/{id}/measure/picked`, `{ which, as }`: what size the faces make (`as: "size"`), or that they can be measured.
+
+A change measures the list again without the engine and answers as `GET` does;
+the reports, the CSVs and the record are written anew, the PDF a moment later.
 
 ### `GET /api/jobs/{id}/record`
 
@@ -1359,6 +1379,24 @@ calipers, and the app works out the scanner's error (`calibration.js`).
 | `POST /api/calibration` | `{ id, name, apply }`: save a reading under a name; `apply` is `uniform` or `axes`. |
 | `POST /api/calibration/{cal}` | `{ apply }`: change how a saved calibration applies. |
 | `DELETE /api/calibration/{cal}` | Remove it. |
+
+## Measuring plans
+
+What is measured on a part checked against its CAD part, kept under a name and
+run on every next scan of it (`plans.js`, `planruns.js`, `planroutes.js`). A
+plan is of one CAD part, to the byte: a job whose STEP is another one fails and
+says so. A job is measured by one with `plan`, its id or its name, in
+`POST /api/jobs`; the CAD part goes in with it, so only the scan is uploaded.
+In the inbox: the folder `Plans/<the plan's name>`, or `{ "plan": "<name>" }`
+in the scan's details file.
+
+- `GET /api/plans`: each plan with its `part`, `tolerance`, `items` (how many points, faces and sizes), `onFail`, `held` (the part it stopped at, or `null`), `run` (its folder run) and `tally`.
+- `POST /api/plans`, `{ job, name, onFail, asideTo }`: made of what is measured on a finished check. `onFail`: `go-on`, `stop` (the inbox and the folder run wait for `release`) or `aside` (copied to `asideTo`); it holds for a part that fails, cannot be told or could not be measured.
+- `GET /api/plans/{plan}`: the same with `measure`, the list, and `history`: a line a run, newest first, `pass` being `true`, `false` or `null` (cannot be told, or not measured: `error`), with each item's value, its ± (`u`) and `verdict`. `GET /api/plans/{plan}/history.csv`: the same as a CSV.
+- `POST /api/plans/{plan}`: `{ name, onFail, asideTo, tolerance }`, or `{ fromJob }`, a part measured by it whose list was changed since. What is measured changed makes a new version (`rev`). `DELETE` takes the plan and its history away, not the parts.
+- `PUT /api/plans/{plan}/part?name=<file>.step`: another drawing of the part. Where something measured is not on it, `asked` is `true`, `lost` names it and nothing is changed; sent again with `&leave`, those are left out.
+- `POST /api/plans/{plan}/run`: `{ folder, count, hours, fromNow }`, every scan in a folder one after another, until so many or so long; `{ stop: true }` ends it. The files are only read.
+- `POST /api/plans/{plan}/release`: go on after `stop`.
 
 ## Slicing and printing
 

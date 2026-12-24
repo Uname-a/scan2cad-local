@@ -75,6 +75,23 @@ export const GUIDE = [
     ],
   },
   {
+    id: 'named',
+    title: mark('Points, faces and sizes on a checked scan'),
+    text: [
+      mark('Points and faces (Engineer) measures single things on a scan checked against its CAD part. Point: click the part, or type where the point is on the CAD part, and give it a tolerance if it has one of its own. Faces: click one or more faces to hold to their own tolerance; at least 99 % of the scan on them must lie within it. Size: click one round face for its diameter, or two faces for their distance or angle, and give how much smaller and larger it may be.'),
+      mark('Each value is read at once and shown with its own ±: how far the scan can be trusted there, 95 times in 100. A value whose ± reaches over a limit says “cannot be told”. Without a check of your scanner on record the ± leaves the scanner’s own error out. One thing outside its limits fails the part; all of them are in the report, the inspection PDF and the CSV files. The same list is used again when you run the part again.'),
+    ],
+  },
+  {
+    id: 'plans',
+    title: mark('Measuring plans: the same measured on every next part'),
+    text: [
+      mark('Save as a measuring plan, under Points and faces (Engineer), keeps what is measured on a part with its CAD part and tolerances. Choose the plan in New scan, and the scan alone is needed. A scan saved in the inbox under Plans and the plan’s name is measured by it too. Measuring plans can also run one on every scan of a folder, one after another, until as many parts or hours as you say; the files there are only read.'),
+      mark('A part that does not pass (it fails, or it cannot be told) can be left at that, stop the plan until you say to go on, or be copied to a folder with its report. The results so far are listed, and saved as a CSV with every value.'),
+      mark('A plan is of one CAD part, to the byte. When the drawing changes, nothing is measured until you give the plan the new one with Change the CAD part: what it cannot find there is named, and left out only if you say so.'),
+    ],
+  },
+  {
     id: 'faces',
     title: mark('Editing faces'),
     text: [
@@ -209,6 +226,7 @@ export const TOOL_HELP = {
   // The main window's tools, by their data-tool.
   measure: ['units', 'With Measure open'],
   deviation: ['match', 'The deviation colours'],
+  named: ['named', 'Points and faces (Engineer) measures'],
   section: ['match', 'Section (Engineer) draws'],
   cutaway: ['match', 'To look inside'],
   faces: ['faces'],

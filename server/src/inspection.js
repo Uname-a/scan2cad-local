@@ -15,7 +15,7 @@ import { sizesIn } from '../public/lengths.js'
 import { placesOf, wrongAt } from '../public/places.js'
 import { checkWords } from './scancheck.js'
 import { surenessWords } from './sureness.js'
-import { pointsWords } from './points.js'
+import { measuredHtml, measuredNames } from './measureset.js'
 import { translatorFor } from './locale.js'
 import { reportBrand } from './settings.js'
 import { LOOSER_FACTOR } from './looser.js'
@@ -116,7 +116,7 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
   // Checked against the person's CAD part (inspect.js), it is that part the paper speaks of: nothing was modelled.
   const cad = (part, theirs, vars) => t(r.inspect ? theirs : part, vars)
   // Every sentence and head goes through here on its way into the page: names are left as they are.
-  const names = [r.name, r.scanFile, r.inspect?.reference, r.inspect?.points?.file, brand?.company, ...Object.values(r.fields ?? {}), ...(r.standards ?? []).map((s) => s.standard?.label)].filter((x) => typeof x === 'string')
+  const names = [r.name, r.scanFile, r.inspect?.reference, ...measuredNames(r.inspect), brand?.company, ...Object.values(r.fields ?? {}), ...(r.standards ?? []).map((s) => s.standard?.label)].filter((x) => typeof x === 'string')
   const esc = sz.inches ? (s) => html(sz.words(s, { keep: names, bare: true })) : html
   const at = (p) => (Array.isArray(p) ? p.map((c) => sz.num(c, 1)).join(', ') : '—')
   const T = r.tolerance?.T
@@ -251,17 +251,8 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
     }
   }
 
-  // Named points (points.js, CAPTURE.md Y48): each read off the scan along its normal, against its own tolerance.
-  const pts = r.inspect?.points
-  if (pts?.points?.length) {
-    const word = { in: t('within'), out: t('outside'), untold: t('cannot be told'), none: t('no scan there') }
-    const SHOWN = 60
-    H.push(`<h2>${esc(t('Named points'))}</h2><p class="note">${esc(pointsWords(pts, t))}. ${esc(t('From {file}: each point read where the scan meets the line through it along its normal; deviation outward +.', { file: pts.file }))}</p>`)
-    H.push(`<table><thead><tr><th>${esc(t('Point'))}</th><th>${esc(t('Nominal (x, y, z mm)'))}</th><th class="n">${esc(t('Deviation, mm'))}</th><th class="n">±</th><th>${esc(t('Verdict'))}</th></tr></thead><tbody>`)
-    for (const p of pts.points.slice(0, SHOWN)) H.push(`<tr><td>${esc(p.name)}</td><td>${at(p.nominal)}</td><td class="n">${p.deviationMm == null ? '—' : sz.num(p.deviationMm, 3)}</td><td class="n">${sz.num(p.tolMm, 3)}</td><td class="${p.verdict === 'out' ? 'warning' : ''}">${esc(word[p.verdict])}</td></tr>`)
-    H.push('</tbody></table>')
-    if (pts.points.length > SHOWN) H.push(`<p class="note">${esc(t('And {n} more, in the points CSV beside this report.', { n: pts.points.length - SHOWN }))}</p>`)
-  }
+  // Named points, chosen faces and sizes, each with its own ± and verdict (measureset.js, CAPTURE.md Y48, Y94).
+  H.push(measuredHtml(r.inspect, { t, sz, esc }))
 
   // Sizes against standards.
   if (r.standards?.length) {

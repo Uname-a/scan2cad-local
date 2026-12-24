@@ -1910,6 +1910,8 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
   // plain whether the whole part was modelled, not one side of it; then the
   // model on the scan. A replacement piece is pictured alone, then on the scan where it goes.
   await show(pc?.whole, false)
+  // Where the bodies are drawn: a model that compared its part in the Deviation workspace last left that one on screen, and these pictures empty.
+  await tryCall('workspace_set', { workspace: 'reverse' }, { quiet: true })
   const model = await tryCall('view_render', { views: ['iso', 'iso-rear-left', 'front', 'rear', 'top', 'bottom'], width: 1800, height: 1200, show: { scan: false, elements: false, sections: false, planes: false } })
   model?.images?.forEach((img) => fs.writeFileSync(path.join(outDir, `${base}_model.png`), Buffer.from(img.data, 'base64')))
   // The scan's points in the pose the model was built in, for the results page's 3D view.

@@ -20,7 +20,7 @@ import { areaNum, inches, len, lenAsIs, lenText, tnu, tu, volumeNum } from '../l
 import { fail, notify } from '../ui.js'
 import { holdPlace, tell, write } from '../say.js'
 import { spanOf } from './attrs.js'
-import { unsureText } from './unsure.js'
+import { initFindings, letFindingsGo, showFindings, showSecondLook } from './findings.js'
 import { boxWanted } from './detail.js'
 import { greyNow, onGrey } from './grey.js'
 import { planeThrough } from './plane3.js'
@@ -1948,6 +1948,15 @@ function keepAiSteps(steps) {
   return changed(post('ai/apply', { steps }))
 }
 
+/** The same, true where they are in the lists after it. */
+async function keptAll(steps) {
+  const count = () => view.steps.length + (view.mesh.steps?.length ?? 0)
+  const before = count()
+  const gone = leaving()
+  await keepAiSteps(steps)
+  return !gone() && count() >= before + steps.length
+}
+
 /** A proposed step in a few words. */
 const aiStepWords = (s) => `${s.list === 'mesh' ? `${t('Mesh')}: ${MOP_WORDS[s.op]?.() ?? s.op}` : (OP_WORDS[s.op]?.() ?? s.op)}${s.params?.note ? ` — ${s.params.note}` : ''}`
 
@@ -1979,16 +1988,17 @@ async function aiWords() {
   out._steps = r.steps
 }
 
-/** A second look (K36): each place's answer a suggestion, with its step. */
+/** A second look (K36): each place's answer a suggestion, its place shown before its step can be done (K81). */
 async function aiLook() {
   const r = await asking(t('Asking the AI model for a second look…'), () => post('ai/look'))
   if (!r) return
   const out = $('#cl-ai-out')
-  const IS = { marker: () => t('a marker dot'), feature: () => t('a feature of the part'), fill: () => t('a gap to fill'), open: () => t('a real opening') }
+  const IS = { marker: () => t('a marker dot'), feature: () => t('a feature of the part'), fill: () => t('a gap to fill'), open: () => t('a real opening'), texture: () => t('a texture of the part'), noise: () => t('noise of the scanner') }
+  const WHAT = { dot: () => t('A doubtful dot'), rough: () => t('A rough patch') }
   out.innerHTML = r.items.length
-    ? `<ol class="clean-list">${r.items.map((it, i) => `<li>${esc(it.what === 'dot' ? t('A doubtful dot') : t('Hole {n}', { n: it.number }))}: <b>${esc(IS[it.is]?.() ?? it.is)}</b> <span class="dim small">${esc(it.why)}</span>${it.step ? ` <button type="button" data-ai-one="${i}">${esc(t('Do it'))}</button>` : ''}</li>`).join('')}</ol>`
+    ? '<div></div>'
     : `<p class="small dim">${esc(t('Nothing doubtful to look at: no doubtful dots, no open holes.'))}</p>`
-  out._items = r.items
+  if (r.items.length) showSecondLook(out.firstElementChild, r.items, { words: (it) => `${esc(WHAT[it.what]?.() ?? t('Hole {n}', { n: it.number }))}: <b>${esc(IS[it.is]?.() ?? it.is)}</b> <span class="dim small">${esc(it.why)}</span>`, does: keptAll })
 }
 
 /** The assistant (K35): it cleans step by step; its steps are in the list, each undoable. */
@@ -2057,6 +2067,7 @@ function showSteps() {
   back()
   for (const id of ['#cl-undo', '#cl-strip-undo']) $(id).disabled = !view.canUndo
   for (const id of ['#cl-redo', '#cl-strip-redo']) $(id).disabled = !view.canRedo
+  showFindings()
   // Simple's one button (W13): Tidy it up until something is tidied, then on to the mesh.
   const tidied = view.steps.some((s) => s.enabled)
   $('#cl-to-mesh').hidden = !tidied
@@ -2415,24 +2426,51 @@ function showPresets(pick = null) {
 /** The preset a cleanup opens with: the one it came in with, else the one scans dropped for cleaning take, else Standard. */
 const presetOfJob = () => job?.cleanPreset || state?.settings?.cleaning?.preset || 'standard'
 
-/** What the run did with the job's preset, said above the steps; what it was unsure of (K75) marked on the scan. */
+/** What the run did with the job's preset, said above the steps; what it was unsure of is asked on its own (findings.js). */
 function showPlayed() {
   const p = view.preset
   if (!p) return
   $('#cl-tidy-note').hidden = false
-  const unsure = p.played ? (p.unsure ?? []) : []
   $('#cl-tidy-note').textContent = p.played
-    ? [t('Cleaned with {name} as it came in', { name: presetWords(p.name) }), ...(p.found ?? []).map((w) => checkWord(w))].join(' · ') +
-      (unsure.length ? ` — ${t('Unsure, marked amber on the scan: {list}', { list: unsure.map((u) => unsureText(u, t)).join('; ') })}` : '')
+    ? [t('Cleaned with {name} as it came in', { name: presetWords(p.name) }), ...(p.found ?? []).map((w) => checkWord(w))].join(' · ')
     : t('Several scans: align them, then Tidy it up with {name}.', { name: presetWords(p.name) })
 }
 
-/** Each place the run was unsure of, an amber ball on the scan: after the view is loaded, which clears the marks. */
-function markUnsure() {
-  clearMarkers('unsure')
-  const p = view.preset
-  if (!p?.played) return
-  for (const u of p.unsure ?? []) if (Array.isArray(u.at)) marker(u.at, spacingNow() * 8, 0xf0a020, 'unsure')
+/** What it was unsure of (CLEANUP.md K81): what findings.js needs of the view and the list. */
+function initUnsure() {
+  initFindings({
+    job: () => job,
+    view: () => view,
+    points: () => sample?.positions ?? new Float32Array(0),
+    marks: () => main.marks,
+    clear: clearMarkers,
+    ball: (at, colour, group) => {
+      marker(at, spacingNow() * 8, colour, group)
+      showMarks()
+    },
+    turnTo: ({ at, dir, reach }) => cube.toPoint(at, dir, reach / Math.sin((main.camera.fov * Math.PI) / 360)),
+    load: async (part) => {
+      const res = await fetch(`/api/jobs/${job.id}/clean/${part}`)
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? res.statusText)
+      return unpack(await res.arrayBuffer())
+    },
+    answer: (id, is) => changed(post(`findings/${id}`, { answer: is }), { told: true }),
+    leaving,
+    align: async ({ step }) => {
+      const gone = leaving()
+      if (view.steps.some((s) => s.id === step && s.enabled)) await changed(api(`/api/jobs/${job.id}/clean/steps/${step}`, { method: 'PATCH', body: JSON.stringify({ enabled: false }) }))
+      if (!gone()) showStage('align', { byPerson: true })
+    },
+    select: (selection) => {
+      setTarget('points')
+      choose(selection, 'new')
+    },
+    step: (id) => {
+      const row = document.querySelector(`#cl-steps [data-step="${CSS.escape(id ?? '')}"]`)
+      row?.scrollIntoView({ block: 'nearest' })
+      row?.querySelector('input')?.focus()
+    },
+  })
 }
 const presetWords = (name) => {
   const b = PRESETS_BUILT_IN.find(([, , n]) => n === name)
@@ -3083,6 +3121,7 @@ function init() {
   initDrawing()
   // The view's cube (W12), standing in for the standard views the page had none of.
   cube = cubeFor($('#cl-cube'), { camera: main.camera, controls: main.controls, fit: () => fit(main, view.current.bounds) })
+  initUnsure()
   main.renderer.domElement.addEventListener('pointerdown', (e) => pickStart(main, e))
   main.renderer.domElement.addEventListener('pointerup', (e) => pickEnd(main, e))
   main.renderer.domElement.addEventListener('pointermove', (e) => pickMove(main, e))
@@ -3338,12 +3377,6 @@ function init() {
     if (b.matches('[data-ai-keep]') && out._steps?.length) {
       b.disabled = true
       keepAiSteps(out._steps)
-    } else if (b.dataset.aiOne !== undefined) {
-      const it = out._items?.[Number(b.dataset.aiOne)]
-      if (it?.step) {
-        b.disabled = true
-        keepAiSteps([it.step])
-      }
     } else if (b.matches('[data-ask-yes], [data-ask-no]')) {
       const box = b.closest('[data-ask]')
       const q = out._ask?.get(box.dataset.ask)
@@ -3474,6 +3507,7 @@ function letGo() {
     proposal = null
     showProposal()
   }
+  letFindingsGo()
   previews++
   askPoints.drop()
   sel = null
@@ -3562,7 +3596,7 @@ export async function showClean(j) {
     await loadMesh()
     if (gone()) return
     if (ON_MESH.includes(tool) && !meshObj) setTool('orbit')
-    markUnsure()
+    showFindings()
   } catch (err) {
     if (!gone()) fail(err)
   }

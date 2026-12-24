@@ -253,8 +253,8 @@ export function stepContext(jobDir, state, steps = state.steps) {
 
 const newId = () => crypto.randomBytes(4).toString('hex')
 
-/** Both lists, and where each scan stands, as they are: what undo keeps. */
-export const snapshot = (state) => ({ steps: state.steps, meshSteps: state.mesh?.steps ?? [], poses: state.scans.map((s) => ({ k: s.k, pose: s.pose })) })
+/** Both lists, where each scan stands and what was answered (findings.js, K81), as they are: what undo keeps. */
+export const snapshot = (state) => ({ steps: state.steps, meshSteps: state.mesh?.steps ?? [], answers: state.answers ?? {}, poses: state.scans.map((s) => ({ k: s.k, pose: s.pose })) })
 
 /** The scans with the poses a snapshot or a kept list had (by k, or by name with names), the others as they are. */
 function withPoses(scans, poses, by = 'k') {
@@ -266,7 +266,7 @@ function withPoses(scans, poses, by = 'k') {
 /** The state with its lists (and poses) as a snapshot had them (one undo kept before phase 2 held the cloud's list alone). */
 function restored(state, entry) {
   if (Array.isArray(entry)) return { ...state, steps: entry }
-  return { ...state, steps: entry.steps, mesh: { ...state.mesh, steps: entry.meshSteps ?? state.mesh.steps }, scans: withPoses(state.scans, entry.poses) }
+  return { ...state, steps: entry.steps, mesh: { ...state.mesh, steps: entry.meshSteps ?? state.mesh.steps }, answers: entry.answers ?? state.answers ?? {}, scans: withPoses(state.scans, entry.poses) }
 }
 
 /** A list's steps: the cloud's (state.steps) or the mesh's (state.mesh.steps). */

@@ -10,7 +10,7 @@ import { plateStep } from './madeupcheck.js'
 
 const tmp = tempDir('s2c-plans-')
 process.env.SCANLOCAL_DATA_DIR = tmp
-const { Plans, historyCsv, historyLine, planPartWrong, planRef, planUnknown } = await import('../src/plans.js')
+const { Plans, historyCsv, isOfName, historyLine, planPartWrong, planRef, planUnknown } = await import('../src/plans.js')
 const { PlanRuns, planJob } = await import('../src/planruns.js')
 const { planRoutes } = await import('../src/planroutes.js')
 const { Inbox, placesIn, scansWaiting } = await import('../src/inbox.js')
@@ -90,6 +90,25 @@ test('a plan: made of a part’s list with a copy of its CAD part, read back, ch
   assert.deepEqual(later.change(p.id, { tolerance: 0.3 }).measure.later, [{ letter: 'A' }])
   plans.remove(p.id)
   assert.deepEqual([plans.list().length, fs.existsSync(plans.dirOf(p.id))], [0, false])
+})
+
+test('kept with a name: the scans of that name, by themselves or numbered, are its; one name is one plan’s', async () => {
+  const of = (list) => list.map((s) => isOfName(s, 'Bracket'))
+  assert.deepEqual(of(['Bracket', ' bracket ', 'Bracket 2', 'Bracket_03', 'BRACKET (2)', 'Bracket-20261224 1030', 'Bracket #7']), Array(7).fill(true))
+  assert.deepEqual(of(['Bracket2', 'Brackets', 'Bracket left', 'My Bracket', 'Bracket 2 left', '']), Array(6).fill(false))
+  assert.equal(isOfName('M125', 'M12'), false)
+  assert.equal(isOfName('anything', ''), false)
+  const plans = plansIn()
+  const a = await plans.create({ name: 'A', step, measure, tolerance: 0.1 })
+  const b = await plans.create({ name: 'B', step, measure, tolerance: 0.1 })
+  assert.equal(plans.forScan('Bracket'), null, 'none is kept with a name unasked')
+  assert.equal(plans.change(a.id, { scanName: ' Bracket ' }).rev, 1)
+  assert.throws(() => plans.change(b.id, { scanName: 'bracket' }), (e) => e.status === 409)
+  plans.change(b.id, { scanName: 'Bracket 2' })
+  assert.deepEqual(['Bracket', 'Bracket 2', 'Bracket 2 (1)', 'Bracket 3', 'Clip'].map((s) => plans.forScan(s)?.name), ['A', 'B', 'B', 'A', undefined])
+  assert.equal(new Plans({ dir: plans.dir }).forScan('Bracket 4').name, 'A', 'read back')
+  plans.change(a.id, { scanName: '' })
+  assert.equal(plans.forScan('Bracket 3'), null)
 })
 
 test('the datums a part was set by are the plan’s alignment: run with, taken from a part, and not left out of a new CAD part', async () => {

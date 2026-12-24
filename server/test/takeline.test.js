@@ -2,7 +2,8 @@
 // Several scans of a scanner's program taken one after another (CAPTURE.md
 // Y83, capture/takeline.js): the wait kept for every next scan, scans ticked
 // taken each as a part of its own, one behind the other; the mesh of a cloud
-// taken already passed over. On a made-up brand; nothing of a scanner is used.
+// taken already passed over; by a measuring plan (Y49, Y16), chosen or known by
+// the scan's name, and put off while the plan takes none. On a made-up brand; nothing of a scanner is used.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -48,7 +49,7 @@ test('a line: one at a time, in order, a failure not in the way of the next; tho
 })
 
 /** A bridge over a made-up brand: { bridge, brand, made, said, add(id, scans), land(id, rel), asked: bodies and hows }. */
-function madeBridge({ go = 'offer', model = 'the model' } = {}) {
+function madeBridge({ go = 'offer', model = 'the model', plans = null } = {}) {
   const folder = tempDir('s2c-line-')
   const jobsDir = tempDir('s2c-line-jobs-')
   const read = (dir) => {
@@ -74,7 +75,7 @@ function madeBridge({ go = 'offer', model = 'the model' } = {}) {
     return made.at(-1)
   }
   const settings = { get: () => ({ addons: { made: true }, scanners: { made: { watch: true, go } } }), update: () => {} }
-  const bridge = makeScannerBridge({ settings, jobs, makeJob, broadcast: (m) => said.push(m), brands: [brand], folders: { made: folder }, intervalMs: 60_000, devices: false, program: { find: async () => ({ exe: 'made.exe' }), running: async () => true, open: () => {} } })
+  const bridge = makeScannerBridge({ settings, jobs, makeJob, broadcast: (m) => said.push(m), brands: [brand], folders: { made: folder }, intervalMs: 60_000, devices: false, plans, program: { find: async () => ({ exe: 'made.exe' }), running: async () => true, open: () => {} } })
   bridge.apply()
   after(() => bridge.stop())
   const watch = bridge.watches.get('made')
@@ -149,4 +150,58 @@ test('scans made before, each taken as a part of its own, one behind the other',
   assert.deepEqual(made.map((j) => [j.name, j.purpose, j.status]), [['p1 · cloud1.ply', 'cad', 'queued'], ['p3 · cloud3.ply', 'cad', 'queued']])
   const landed = said.filter((m) => m.type === 'scan-landed')
   assert.deepEqual(landed.map((m) => [m.quiet, Boolean(m.job), Boolean(m.error)]), [[true, true, false], [true, false, true], [true, true, false]])
+})
+
+/** Two plans, one kept with a name; open: whether it takes a part now. */
+const madePlans = (open = { p: true }) => {
+  const all = [{ id: 'p', name: 'Bracket check', scanName: 'Bracket' }, { id: 'q', name: 'Clip check' }]
+  return { open, get: (x) => all.find((p) => p.id === x || p.name === x) ?? null, forScan: (name) => (/^Bracket/.test(name) ? all[0] : null), ready: (p) => open[p.id] !== false }
+}
+
+test('by the measuring plan chosen: taken straight in, whatever kind lands first, one scan or every next', async () => {
+  const { bridge, made, add, land, waiting } = madeBridge({ plans: madePlans() })
+  add('p1', ['cloud1.ply', 'mesh1.ply'], 'One')
+  add('p2', ['cloud2.ply', 'mesh2.ply'], 'Two')
+  await assert.rejects(bridge.scan('made', { details: { purpose: 'inspect', plan: 'gone' } }), (e) => e.status === 404)
+  assert.equal(waiting(), null)
+  await bridge.scan('made', { details: { purpose: 'inspect', plan: 'q' } })
+  assert.deepEqual([waiting().plan, waiting().go, waiting().keep], ['Clip check', true, false])
+  const m = await land('p1', 'cloud1.ply')
+  assert.deepEqual([m.wanted, Boolean(m.job), m.quiet, waiting()], [true, true, undefined, null])
+  await bridge.scan('made', { details: { purpose: 'inspect', plan: 'q' }, keep: true })
+  await land('p2', 'cloud2.ply')
+  assert.equal((await land('p2', 'mesh2.ply')).job, undefined, 'the same scan')
+  assert.deepEqual(made.map((j) => [j.name, j.purpose, j.plan]), [['One · cloud1.ply', 'inspect', 'q'], ['Two · cloud2.ply', 'inspect', 'q']])
+  assert.deepEqual(bridge.takeEach('made', { each: [{ project: 'p1', rel: 'mesh1.ply' }, { project: 'p2', rel: 'mesh2.ply' }], purpose: 'inspect', plan: 'q' }), { inLine: 2 })
+  while (bridge.status()[0].line) await tick()
+  assert.equal(made.length, 4)
+})
+
+test('by its name: measured with nothing clicked, its mesh passed over; put off while the plan has stopped, then taken in order', async () => {
+  const plans = madePlans()
+  const { bridge, made, said, add, land } = madeBridge({ plans })
+  add('p1', ['cloud1.ply', 'mesh1.ply'], 'Bracket')
+  for (const n of [2, 3, 4]) add(`p${n}`, [`mesh${n}.ply`], `Bracket ${n}`)
+  add('p5', ['cloud5.ply'], 'Clip')
+  assert.equal((await land('p5', 'cloud5.ply')).job, undefined, 'another name: only told of')
+  const m = await land('p1', 'cloud1.ply')
+  assert.deepEqual([Boolean(m.job), m.quiet], [true, true])
+  assert.equal((await land('p1', 'mesh1.ply')).job, undefined)
+  await land('p2', 'mesh2.ply')
+  assert.deepEqual(made.map((j) => [j.name, j.purpose, j.plan, j.how]), [['Bracket · cloud1.ply', 'inspect', 'p', { agreed: [] }], ['Bracket 2 · mesh2.ply', 'inspect', 'p', { agreed: [] }]])
+  plans.open.p = false
+  assert.equal((await land('p3', 'mesh3.ply')).putOff, 'Bracket check')
+  await land('p4', 'mesh4.ply')
+  const told = said.length
+  bridge.retryHeld()
+  await tick()
+  assert.deepEqual([made.length, bridge.status()[0].held, said.slice(told).some((x) => x.putOff)], [2, ['Bracket 3', 'Bracket 4'], false], 'said once')
+  plans.open.p = true
+  bridge.retryHeld()
+  while (bridge.status()[0].line) await tick()
+  assert.deepEqual([made.slice(2).map((j) => j.name), bridge.status()[0].held], [['Bracket 3 · mesh3.ply', 'Bracket 4 · mesh4.ply'], []])
+  // A scan waited for is for what was asked, whatever its name.
+  await bridge.scan('made', { details: { purpose: 'clean' } })
+  assert.equal((await land('p1', 'cloud1.ply')).wanted, true)
+  assert.equal(made.length, 4)
 })

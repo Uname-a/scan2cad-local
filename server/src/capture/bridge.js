@@ -114,8 +114,9 @@
 //   POST /api/scanners/<brand>/live/record        { seconds } → a few seconds recorded whole: { file, frames, skipped, bytes }
 //   POST /api/scanners/<brand>/live/stop          the stream stopped, and the laser with it
 //
-// A scan that lands is told to the window as { type: 'scan-landed', scan, wanted?, job?, error?, quiet? }, quiet for one
-// of several taken one after another, which the window does not come forward for; the waiting started
+// A scan that lands is told to the window as { type: 'scan-landed', scan, wanted?, job?, error?, quiet?, putOff? }, quiet for one
+// of several taken one after another, which the window does not come forward for; putOff: the measuring plan it waits for,
+// which takes none now (Y16); the waiting started
 // or stopped as { type: 'scanner-waiting', addon }; what a scan that landed still lacks as { type: 'scan-seen', scan,
 // seen }, as the route seen answers it; a fusion's progress as { type: 'scan-fusing', addon, project,
 // done, total }, ended by one with end: true; a check's the same, with checking: true. A live stream's start and end
@@ -168,7 +169,7 @@ const offWords = (brand) => `The ${brand.name} add-on is off: switch it on in Se
  * are kept (Y119); null, in memory only. framesFile: the marker frames kept by name (Y80), the same. look, readStep: what reads a scan and a STEP, each in a worker of its own. about: the
  * versions, the computer and the app's log, for a fault report (Y97): async () → { versions, computer, log (its text), scrub }.
  */
-export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {}, log: say = () => {}, brands = BRANDS, folders = {}, intervalMs, program = { find: findProgram, running: isRunning, open: openProgram }, cells = (compute) => chooseCells(compute), card = () => cardState(), devices = true, recordingsDir = path.join(os.tmpdir(), 'scan2cad-recordings'), live: liveOpen = openLive, handFile = null, framesFile = null, look = apart, readStep = stepFacesApart, about = async () => ({}) } = {}) {
+export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {}, log: say = () => {}, brands = BRANDS, folders = {}, intervalMs, program = { find: findProgram, running: isRunning, open: openProgram }, cells = (compute) => chooseCells(compute), card = () => cardState(), devices = true, recordingsDir = path.join(os.tmpdir(), 'scan2cad-recordings'), live: liveOpen = openLive, handFile = null, framesFile = null, look = apart, readStep = stepFacesApart, plans = null, about = async () => ({}) } = {}) {
   /** What was noted of the scanners since the start, for a fault report. */
   const noted = lastLines()
   /** Every project and CAD part known since the start: what a fault report leaves out unless asked for. */
@@ -211,6 +212,10 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
    * keep: every next scan until stopped (Y83), taken: how many so far, clouds: the projects one was a cloud of.
    */
   const waits = new Map()
+  /** The projects a cloud of which was measured unasked, by the name kept with a plan (Y16): `${brand}/${project}`. */
+  const measured = new Set()
+  /** Scans put off while their measuring plan takes none: [{ brand, said, details, how }], in the order they came. */
+  let held = []
   /** Scans taken one after another (Y83), each brand's in a line of its own. */
   const line = new TakeLine({ onChange: (id) => broadcast({ type: 'scanner-waiting', addon: id }) })
   /** Each brand's program found or not, looked for when its add-on is on and again on each press: id → { exe, dir } | null. */
@@ -241,11 +246,11 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
    * The kind of scan a wait is for: any, to clean (or when nothing was said), or pressed whole (the app meshes it); a mesh
    * to model, the next step after fusing.
    */
-  const wants = (w, scan) => w.whole || Boolean(w.addTo) || !w.details?.purpose || w.details.purpose === 'clean' || scan.kind === 'mesh'
-  /** Whether a wait's scan is taken straight in: set so, pressed whole, or one of several; to check against a part, never (its STEP is the window's). */
-  const goes = (brand, w) => Boolean(w?.details) && w.details.purpose !== 'inspect' && (w.whole || w.keep || own(brand.id).go === 'always')
+  const wants = (w, scan) => w.whole || Boolean(w.details?.plan) || Boolean(w.addTo) || !w.details?.purpose || w.details.purpose === 'clean' || scan.kind === 'mesh'
+  /** Whether a wait's scan is taken straight in: set so, pressed whole, or one of several, or by a measuring plan, which has the CAD part (Y49); else to check against a part, never (its STEP is the window's). */
+  const goes = (brand, w) => Boolean(w?.details?.plan) || Boolean(w?.details) && w.details.purpose !== 'inspect' && (w.whole || w.keep || own(brand.id).go === 'always')
   /** Whether a wait can be one for every next scan (Y83): where each is taken in, here or by the window with the STEP it holds. */
-  const mayKeep = (w) => Boolean(w?.details) && !w.addTo && (w.whole || w.details.purpose !== 'inspect')
+  const mayKeep = (w) => Boolean(w?.details) && !w.addTo && (w.whole || Boolean(w.details.plan) || w.details.purpose !== 'inspect')
   /** The mesh made of a cloud this wait took already: the same scan. */
   const again = (w, project, scan) => scan.kind === 'mesh' && w.clouds.has(project.id)
 
@@ -255,7 +260,8 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     // The mesh made of a cloud adds nothing to what the cloud showed.
     if (enabled(brand.id) && scan.kind === 'cloud') tellSeen(brand, project, scan, said)
     const w = waits.get(brand.id)
-    if (!w || !enabled(brand.id) || !wants(w, scan) || again(w, project, scan)) return broadcast({ type: 'scan-landed', scan: said })
+    if (w && enabled(brand.id) && again(w, project, scan)) return broadcast({ type: 'scan-landed', scan: said })
+    if (!w || !enabled(brand.id) || !wants(w, scan)) return byName(brand, project, scan, said)
     if (w.keep) {
       w.taken++
       if (scan.kind === 'cloud') w.clouds.add(project.id)
@@ -267,11 +273,41 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
   }
 
   /**
-   * A scan taken in behind those in line (Y83), and the window told. details: as a take has them; agreed: the paid
-   * models its press named; quiet: one of several. A serial number is one part's, not several scans'.
+   * A scan nothing waits for: measured by the plan its name is kept with (Y16), nothing clicked, or only told of. One
+   * scan of a project: the mesh made of a cloud measured is the same scan.
    */
-  const takeInLine = (brand, said, details, { cleanFirst = false, agreed, quiet = false }) =>
+  function byName(brand, project, scan, said) {
+    const plan = enabled(brand.id) ? plans?.forScan(project.name) : null
+    const key = `${brand.id}/${project.id}`
+    if (!plan || (scan.kind === 'mesh' && measured.has(key))) return broadcast({ type: 'scan-landed', scan: said })
+    if (scan.kind === 'cloud') measured.add(key)
+    log(`${brand.software}: ${project.name} is measured by the plan "${plan.name}", by its name`)
+    return takeInLine(brand, said, { purpose: 'inspect', plan: plan.id }, { agreed: [], quiet: true })
+  }
+
+  /** The scans put off, each tried again in its turn: a plan was let go on, or its last part has ended. */
+  function retryHeld() {
+    const them = held
+    held = []
+    for (const x of them) if (enabled(x.brand.id)) takeInLine(x.brand, x.said, x.details, { ...x.how, told: true })
+  }
+
+  /**
+   * A scan taken in behind those in line (Y83), and the window told. details: as a take has them; agreed: the paid
+   * models its press named; quiet: one of several. A serial number is one part's, not several scans'. One of several for
+   * a measuring plan that takes none now (stopped, or its last part not ended) is put off till it does; told: said so.
+   */
+  const takeInLine = (brand, said, details, { cleanFirst = false, agreed, quiet = false, told = false }) =>
     line.add(brand.id, said.project.name, async () => {
+      const plan = quiet && details.plan ? plans?.get(details.plan) : null
+      if (plan && !plans.ready(plan)) {
+        held.push({ brand, said, details, how: { cleanFirst, agreed, quiet } })
+        if (!told) {
+          log(`${brand.software}: ${said.project.name} waits for the measuring plan "${plan.name}", ${plan.held ? 'which stopped at a part that did not pass' : 'till the part it measures now has ended'}`)
+          broadcast({ type: 'scan-landed', scan: said, putOff: plan.name })
+        }
+        return
+      }
       const msg = { type: 'scan-landed', scan: said, wanted: true, ...(quiet ? { quiet: true } : {}) }
       try {
         // Another scan of the brand's being fused or checked from the window: behind that too.
@@ -290,11 +326,18 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     if (!Array.isArray(each) || !each.length || each.length > MANY) throw Object.assign(new Error(`One to ${MANY} scans to take one after another.`), { status: 400 })
     const got = each.map((x) => watches.get(brand.id).find(x?.project, x?.rel))
     if (got.some((g) => !g)) throw Object.assign(new Error(`One of those scans is no longer in ${brand.software}'s projects.`), { status: 404 })
-    if (details.purpose === 'inspect') throw Object.assign(new Error('To check several scans against a CAD part, a measuring plan has it.'), { status: 400 })
+    if (details.purpose === 'inspect' && !planOf(details)) throw Object.assign(new Error('To check several scans against a CAD part, choose a measuring plan, which has it.'), { status: 400 })
     const agreed = jobs.wouldPay?.(null) ?? []
     for (const { project, scan } of got) takeInLine(brand, saidOf(brand, project, scan), details, { agreed, quiet: true })
     log(`${brand.software}: ${got.length} scans to be taken one after another`)
     return { inLine: got.length }
+  }
+  /** The measuring plan a take or a wait is for (Y49), or null for none; one that is not there is refused. */
+  const planOf = (details) => {
+    if (!details?.plan) return null
+    const plan = plans?.get(details.plan)
+    if (!plan) throw Object.assign(new Error('No such measuring plan.'), { status: 404 })
+    return plan
   }
   /** A scan as the window is told of it. */
   const saidOf = (brand, project, scan) => ({ addon: brand.id, software: brand.software, project: { id: project.id, name: project.name }, kind: scan.kind, name: scan.name, rel: scan.rel })
@@ -414,6 +457,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       if (!enabled(brand.id)) {
         stopLive(brand)
         line.drop(brand.id)
+        held = held.filter((x) => x.brand !== brand)
       }
       if (enabled(brand.id) && brand.program && !found.has(brand.id)) lookFor(brand)
     }
@@ -442,9 +486,11 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
         program: brand.program ? { name: brand.program.name, found: found.has(brand.id) ? Boolean(found.get(brand.id)) : null } : null,
         // The CAD part its scans are laid on as they land (Y78).
         cad: seen.cadOf(brand.id),
-        waiting: w ? { since: w.since, purpose: w.details?.purpose ?? null, go: goes(brand, w), whole: w.whole, keep: w.keep ? { taken: w.taken } : mayKeep(w) ? false : null, ...(w.addTo ? { addTo: w.addTo, part: w.part } : {}) } : null,
+        waiting: w ? { since: w.since, purpose: w.details?.purpose ?? null, go: goes(brand, w), whole: w.whole, keep: w.keep ? { taken: w.taken } : mayKeep(w) ? false : null, ...(w.details?.plan ? { plan: plans?.get(w.details.plan)?.name ?? null } : {}), ...(w.addTo ? { addTo: w.addTo, part: w.part } : {}) } : null,
         // Its scans being taken one after another (Y83): { now, next }, or null.
         line: line.of(brand.id),
+        // Its scans put off till their measuring plan takes the next, their names (Y16).
+        held: held.filter((x) => x.brand === brand).map((x) => x.said.project.name),
         // The scanner itself, where the brand reads it (Y88): null while off or where it does not.
         device: deviceOf(brand),
         // Its camera, where the brand reads it live (Y108): its modes, and the stream while one runs or the last one.
@@ -506,6 +552,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     if (!brand.program) throw Object.assign(new Error(`${brand.software} cannot be started from this app.`), { status: 404 })
     if (!watches.get(brand.id).running) throw Object.assign(new Error(`Switch on "Show ${brand.software}'s new scans" in Settings → Add-ons first: the app learns of a scan there.`), { status: 409 })
     const part = body?.addTo ? jobs.takesScan(String(body.addTo)) : null
+    planOf(body?.details)
     const p = await lookFor(brand)
     if (!p) throw Object.assign(new Error(`${brand.program.name} is not installed on this computer, or not where its installer put it.`), { status: 404 })
     const running = await program.running(brand.program.file).catch(() => false)
@@ -1318,7 +1365,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     return true
   }
 
-  return { watches, apply, status, view, take: (id, body) => take(byId.get(id), body), takeEach: (id, body) => takeEach(byId.get(id), body), keep: (id) => keepWaiting(byId.get(id)), check: (id, body) => checkProject(byId.get(id), body), hand: (id, body) => changeHandOf(byId.get(id), body), handOf: (id, project) => handView(byId.get(id), framedProject(byId.get(id), { project })), layout: (id, body) => checkLayoutOf(byId.get(id), body), points: (id, project, rel) => pointsOf(byId.get(id), project, rel), scan: (id, body) => startScan(byId.get(id), body), landed, route, seen: (id, body) => seenOf(byId.get(id), body), stop: () => {
+  return { watches, apply, status, view, take: (id, body) => take(byId.get(id), body), takeEach: (id, body) => takeEach(byId.get(id), body), keep: (id) => keepWaiting(byId.get(id)), retryHeld, check: (id, body) => checkProject(byId.get(id), body), hand: (id, body) => changeHandOf(byId.get(id), body), handOf: (id, project) => handView(byId.get(id), framedProject(byId.get(id), { project })), layout: (id, body) => checkLayoutOf(byId.get(id), body), points: (id, project, rel) => pointsOf(byId.get(id), project, rel), scan: (id, body) => startScan(byId.get(id), body), landed, route, seen: (id, body) => seenOf(byId.get(id), body), stop: () => {
     seen.stop()
     watches.forEach((w) => w.stop())
     links.forEach((l) => l.stop())

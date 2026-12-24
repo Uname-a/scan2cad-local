@@ -7,6 +7,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **From scanner to inspection report, nothing clicked.** Choose a measuring
+  plan before *Scan with Revo Scan* and the scan is measured by it as it lands.
+  Or give the plan a name in *Measuring plans*: every new scan Revo Scan has
+  under that name is measured by itself, one after another. A plan that stops
+  at a part that does not pass keeps the next ones waiting (Engineer).
 - **Your first scan, step by step.** Eight steps from warming up to taking the
   scan into the app, each shown on a recorded scan played back, so it can be
   practised with no scanner. A scan of your own can be played back too.

@@ -1153,6 +1153,14 @@ core.
 - **Y16 · Straight to inspection · Both · S · P2.** A STEP kept with a part
   name: each new scan of that name is inspected against it and the PDF
   written, with nothing clicked (the measuring plans of Y49 build on this).
+  - **Built 24 December**, the other way round: the STEP is a measuring
+    plan's, and the plan is kept with a name (*Measuring plans*, "Measure each
+    new scan the scanner's program names …", Engineer). A scan that lands with
+    no wait for it is measured by the plan when its project has that name, or
+    that name and a number set off from it: "Bracket", "Bracket 2",
+    "Bracket_03", not "Bracket2" or "Bracket left". One plan a name, the
+    longest that fits first. The mesh made of a cloud measured already is the
+    same scan. See Y49 for the rest and what was run.
 - **Y17 · When Revo Scan changes · Engineer · S · P2.** The reader checks
   the project's version field and the fields it needs, and says plainly
   "this Revo Scan version writes a project this app does not know yet"
@@ -2723,10 +2731,26 @@ requests, made under its own rules.
   - **Run** through the engine on the M12 charger case: by the inbox (stopped
     at a point it could not read), on a folder of two (the same scan passed;
     stretched 1 % in x it failed on three points and was set aside), a changed
-    STEP refused, then taken by the plan and run again. **Not tried:** a scan
-    landing from the scanner's program through the bridge (Y11), which does
-    not choose a plan yet; a folder run left for hours; a network share; real
-    scans of several parts.
+    STEP refused, then taken by the plan and run again. **Not tried:** a
+    folder run left for hours; a network share; real scans of several parts.
+  - **As each scan lands from the scanner, 24 December**
+    (`server/src/capture/bridge.js`). With a plan chosen in New scan, "Scan
+    with Revo Scan" waits for a scan to be measured by it and takes it
+    straight in, *Keep taking scans* does so with every next one, and *Inspect
+    it* and *Each a part of its own* on the scans listed ask for no STEP. A
+    plan kept with a name takes the scans of that name with no press at all
+    (Y16). A plan that stops at a part that does not pass is asked before each
+    unasked scan: those behind it are put off, said once, counted under "Scan
+    with", and taken in their order once the plan goes on. They are kept only
+    while the app runs; after that they stand in Revo Scan's projects as ever.
+    Run in the app through the engine on a made-up Revo Scan project of the
+    M12 charger case, the plan kept with the name Charger and set to stop: the
+    first scan landed and was measured, with its PDF, in 72 seconds with
+    nothing clicked (99.6 % within ±0.25 mm, a pass); a second, landed 9
+    seconds after, waited for it and then ran by itself (the CAD tessellation
+    of 2,592 triangles as a mesh, a fail); a third was taken with *Inspect it*
+    and no STEP asked. **Not tried** with the scanner: "Scan with Revo Scan"
+    was not pressed, only tested on a made-up brand.
 - **Y94 · Each dimension with its own ± · Both · L · P1 · part of it Engine.**
   A hole seen over a quarter of its circle is known worse than one seen all
   round, and Y89 knows only the scanner's error as a whole. Each fitted
@@ -3045,7 +3069,7 @@ with a measuring plan (Y49); the table turned to where the scan is thin
 | Wall thickness | Have (Revo Measure has none) |
 | Report as PDF | Have |
 | Report as CSV, JSON; header fields | Have (Y52) |
-| Templates run on a folder, with live watching | Have (Y49); a scan through the bridge does not choose one yet |
+| Templates run on a folder, with live watching | Have (Y49), and as each scan lands from the scanner |
 | 12 languages | Have 9 |
 | Evaluated by PTB | Not here; see below |
 

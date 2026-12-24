@@ -345,6 +345,7 @@
   "As few as follow the scan about as closely as more would": "As few as follow the scan about as closely as more would",
   "As it lies, at 100 %, without supports. It is 126 × 106 × 78 mm.": "As it lies, at 100 %, without supports. It is 126 × 106 × 78 mm.",
   "As it looks": "As it looks",
+  "As its project is named in the scanner’s program: “Bracket”, “Bracket 2” and “Bracket_03” are all of the name Bracket. Empty: none is measured unasked": "As its project is named in the scanner’s program: “Bracket”, “Bracket 2” and “Bracket_03” are all of the name Bracket. Empty: none is measured unasked",
   "As large as it was scanned.": "As large as it was scanned.",
   "As meant": "As meant",
   "As the faces lie": "As the faces lie",
@@ -464,6 +465,7 @@
   "Both coloured by their distance from the scan, on one scale": "Both coloured by their distance from the scan, on one scale",
   "Both together, and the range it lies in, 95 in 100": "Both together, and the range it lies in, 95 in 100",
   "Bottom": "Bottom",
+  "Bracket": "Bracket",
   "Bridge": "Bridge",
   "Bridge (Engineer) divides a large hole in the mesh: with the strip on Mesh, click two places on the hole’s rim, across from each other, and a strip is laid between them; then fill each half under Mesh with “Fill it”.": "Bridge (Engineer) divides a large hole in the mesh: with the strip on Mesh, click two places on the hole’s rim, across from each other, and a strip is laid between them; then fill each half under Mesh with “Fill it”.",
   "Bridge a hole": "Bridge a hole",
@@ -1964,6 +1966,7 @@
   "Measure a distance, an angle or a circle on the points or on the mesh (D)": "Measure a distance, an angle or a circle on the points or on the mesh (D)",
   "Measure a length on the scan, then type what calipers read on the real part: the scan is scaled to it.": "Measure a length on the scan, then type what calipers read on the real part: the scan is scaled to it.",
   "Measure and export the part as it stands, and keep it as a new version": "Measure and export the part as it stands, and keep it as a new version",
+  "Measure each new scan the scanner’s program names": "Measure each new scan the scanner’s program names",
   "Measure from here": "Measure from here",
   "Measure it by the plan": {
     "one": "Measure it by the plan",
@@ -4100,6 +4103,7 @@
   "Waiting for {software}: each mesh made there is taken in to model, one after another.": "Waiting for {software}: each mesh made there is taken in to model, one after another.",
   "Waiting for {software}: each scan fused there is checked against {file}, one after another.": "Waiting for {software}: each scan fused there is checked against {file}, one after another.",
   "Waiting for {software}: each scan fused there is cleaned and modelled here, one after another.": "Waiting for {software}: each scan fused there is cleaned and modelled here, one after another.",
+  "Waiting for {software}: each scan fused there is measured by the plan “{plan}”, one after another.": "Waiting for {software}: each scan fused there is measured by the plan “{plan}”, one after another.",
   "Waiting for {software}: each scan fused there is taken in to clean, one after another.": "Waiting for {software}: each scan fused there is taken in to clean, one after another.",
   "Waiting for {software}: the next mesh made there comes up here.": "Waiting for {software}: the next mesh made there comes up here.",
   "Waiting for {software}: the next mesh made there is taken straight in to model.": "Waiting for {software}: the next mesh made there is taken straight in to model.",
@@ -4107,6 +4111,7 @@
   "Waiting for {software}: the next scan fused there is added to {part}.": "Waiting for {software}: the next scan fused there is added to {part}.",
   "Waiting for {software}: the next scan fused there is checked against {file}.": "Waiting for {software}: the next scan fused there is checked against {file}.",
   "Waiting for {software}: the next scan fused there is cleaned and modelled here.": "Waiting for {software}: the next scan fused there is cleaned and modelled here.",
+  "Waiting for {software}: the next scan fused there is measured by the plan “{plan}”.": "Waiting for {software}: the next scan fused there is measured by the plan “{plan}”.",
   "Waiting for {software}: the next scan fused there is taken straight in to clean.": "Waiting for {software}: the next scan fused there is taken straight in to clean.",
   "Waiting for {software}: the scans fused there come up here.": "Waiting for {software}: the scans fused there come up here.",
   "Waiting: the scan as aligned, X red · Y green · Z blue. Turn it with Up and Long side if they are wrong, then model.": "Waiting: the scan as aligned, X red · Y green · Z blue. Turn it with Up and Long side if they are wrong, then model.",
@@ -5236,6 +5241,7 @@
   "{name} failed: {error}": "{name} failed: {error}",
   "{name} finishes first": "{name} finishes first",
   "{name} finishes first; nothing new starts until you resume.": "{name} finishes first; nothing new starts until you resume.",
+  "{name} from {software} waits for the measuring plan “{plan}” to take the next part.": "{name} from {software} waits for the measuring plan “{plan}” to take the next part.",
   "{name} has no closed outline. Its lines must meet end to end, all the way round: open it with “Edit the sketch” and close the gaps.": "{name} has no closed outline. Its lines must meet end to end, all the way round: open it with “Edit the sketch” and close the gaps.",
   "{name} has {file} and is starting it.": "{name} has {file} and is starting it.",
   "{name} has {file}, but did not start it: start it there.": "{name} has {file}, but did not start it: start it there.",
@@ -5740,6 +5746,10 @@
   "{n} scan taken in.": {
     "one": "{n} scan taken in.",
     "other": "{n} scans taken in one after another."
+  },
+  "{n} scan waits for its measuring plan to take the next part.": {
+    "one": "{n} scan waits for its measuring plan to take the next part.",
+    "other": "{n} scans wait for their measuring plan to take the next part."
   },
   "{n} scans are in.": "{n} scans are in.",
   "{n} scans are in: look each over and start it, or start them all from the first.": "{n} scans are in: look each over and start it, or start them all from the first.",

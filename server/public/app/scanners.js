@@ -40,6 +40,7 @@ import { fail, notify } from '../ui.js'
 import { paidModels } from '../whichmodel.js'
 import { select } from './detail.js'
 import { fineFor, fineWrong, placeWords, placesOf } from './finer.js'
+import { planNow } from './plans.js'
 import { refresh } from './header.js'
 import { renderLive } from './scannerlive.js'
 import { keepFrame, renderFrames } from './markerframes.js'
@@ -97,6 +98,7 @@ function sayPaid() {
 function waitWords(a) {
   const software = a.software
   const any = !a.waiting.purpose || a.waiting.purpose === 'clean'
+  if (a.waiting.plan && !a.waiting.keep) return t('Waiting for {software}: the next scan fused there is measured by the plan “{plan}”.', { software, plan: a.waiting.plan })
   if (a.waiting.keep) return [keepWords(a, any), a.waiting.keep.taken ? t('{n} taken so far.', { n: number(a.waiting.keep.taken) }) : ''].filter(Boolean).join(' ')
   if (a.waiting.addTo) return t('Waiting for {software}: the next scan fused there is added to {part}.', { software, part: a.waiting.part })
   if (a.waiting.whole && a.waiting.purpose === 'inspect') {
@@ -111,6 +113,7 @@ function waitWords(a) {
 /** What becomes of every next scan (Y83). */
 function keepWords(a, any) {
   const software = a.software
+  if (a.waiting.plan) return t('Waiting for {software}: each scan fused there is measured by the plan “{plan}”, one after another.', { software, plan: a.waiting.plan })
   if (a.waiting.purpose === 'inspect') {
     const step = heldStep?.addon === a.id ? heldStep.file.name : null
     return step ? t('Waiting for {software}: each scan fused there is checked against {file}, one after another.', { software, file: step }) : t('Waiting for {software}: the scans fused there come up here.', { software })
@@ -122,9 +125,10 @@ function keepWords(a, any) {
 const keepButton = (a) => (a.waiting.keep === false ? ` <button type="button" class="link small" data-keep-taking="${esc(a.id)}" title="${esc(t('Every scan made there from now on is taken in until you stop, each waiting its turn in the queue: scan one part after another'))}">${esc(t('Keep taking scans'))}</button>` : '')
 /** The scans being taken in one after another, those not in the queue yet (Y83). */
 function lineOf(a) {
-  if (!a.line) return ''
-  const n = a.line.next.length
-  const words = [a.line.now ? t('Taking in {name}.', { name: a.line.now }) : '', n ? tn(n, '{n} scan behind it.', '{n} scans behind it.', { n: number(n) }) : ''].filter(Boolean).join(' ')
+  const waits = a.held?.length ?? 0
+  if (!a.line && !waits) return ''
+  const n = a.line?.next.length ?? 0
+  const words = [a.line?.now ? t('Taking in {name}.', { name: a.line.now }) : '', n ? tn(n, '{n} scan behind it.', '{n} scans behind it.', { n: number(n) }) : '', waits ? tn(waits, '{n} scan waits for its measuring plan to take the next part.', '{n} scans wait for their measuring plan to take the next part.', { n: number(waits) }) : ''].filter(Boolean).join(' ')
   return `<p class="dim small" role="status">${esc(words)}</p>`
 }
 
@@ -309,6 +313,8 @@ function details(purpose) {
     agent: $('#next-agent').checked ? 'external' : null,
     route: handNow() ? 'hand' : null,
     ...(purpose === 'clean' && $('#next-clean').value ? { cleanPreset: $('#next-clean').value } : {}),
+    // By the measuring plan chosen in New scan (Y49), which has the CAD part and says what is asked.
+    ...(purpose === 'inspect' && planNow() ? { plan: planNow() } : {}),
   }
 }
 
@@ -543,7 +549,7 @@ $('#scanners-pieces').onclick = async (e) => {
   if (!each && list.length > 8) return notify(t('Eight pieces at most.'), { bad: true })
   if (!state.settings?.engine?.consent) return notify(t('Start the engine first, then take the scan from {software}.', { software: list[0].software }), { bad: true })
   const cad = purposeNow() === 'clean' ? $('#next-purpose').value : purposeNow()
-  const purpose = b.dataset.pieces === 'clean' || (each && purposeNow() === 'clean') ? 'clean' : cad === 'inspect' ? 'cad' : cad
+  const purpose = each && planNow() ? 'inspect' : b.dataset.pieces === 'clean' || (each && purposeNow() === 'clean') ? 'clean' : cad === 'inspect' ? 'cad' : cad
   b.disabled = true
   try {
     if (each) {
@@ -589,7 +595,8 @@ $('#scanners-list').onclick = async (e) => {
   if (fuse && !(fuse.spacing >= 0.05 && fuse.spacing <= 10)) return notify(tu('A point distance from 0.05 to 10 mm, to fuse the scan again.'), { bad: true })
   const wrong = fuse && fineWrong(fuse.fine, fuse.spacing)
   if (wrong) return notify(wrong, { bad: true })
-  if (b.dataset.scan === 'inspect') {
+  // By a measuring plan its CAD part is there already.
+  if (b.dataset.scan === 'inspect' && !planNow()) {
     inspecting = { ...s, fuse }
     stepFor = cadFor = null
     return $('#scanners-step').click()
@@ -598,7 +605,7 @@ $('#scanners-list').onclick = async (e) => {
   const cad = purposeNow() === 'clean' ? $('#next-purpose').value : purposeNow()
   b.disabled = true
   try {
-    await take({ ...s, fuse, ...(raw ? { rel: s.raw } : {}) }, raw || b.dataset.scan === 'clean' ? 'clean' : cad === 'inspect' ? 'cad' : cad)
+    await take({ ...s, fuse, ...(raw ? { rel: s.raw } : {}) }, raw || b.dataset.scan === 'clean' ? 'clean' : b.dataset.scan === 'inspect' ? 'inspect' : cad === 'inspect' ? 'cad' : cad)
   } catch (err) {
     fail(err)
   } finally {
@@ -614,8 +621,8 @@ $('#scanners-more').onclick = () => {
   renderScans()
 }
 
-/** What the scan waited for is for: to clean, or the CAD purpose chosen under "What is it for?". */
-const purposeForScan = () => (purposeNow() === 'clean' ? 'clean' : $('#next-purpose').value)
+/** What the scan waited for is for: to clean, or the CAD purpose chosen under "What is it for?"; by a measuring plan, to check. */
+const purposeForScan = () => (planNow() ? 'inspect' : purposeNow() === 'clean' ? 'clean' : $('#next-purpose').value)
 
 $('#scanners-go').onclick = async (e) => {
   const go = e.target.closest('button[data-go]')
@@ -682,8 +689,12 @@ async function goScan(go, purpose, whole) {
  * The one waited for after "Scan with …": the window brought forward, and the job it was taken into opened. One of
  * several taken one after another (quiet, Y83): only said, as the person is at the next one.
  */
-export async function onScanLanded({ scan, wanted, whole, job, error, quiet }) {
+export async function onScanLanded({ scan, wanted, whole, job, error, quiet, putOff }) {
   const name = `${scan.project.name} · ${scan.name}`
+  if (putOff) {
+    notify(t('{name} from {software} waits for the measuring plan “{plan}” to take the next part.', { name, software: scan.software, plan: putOff }))
+    return loadScans()
+  }
   if (wanted && !quiet) window.scan2cad?.comeForward?.()
   // Taken whole to check against a part: with the STEP picked at the press (Y41).
   const step = wanted && whole && !job && heldStep?.addon === scan.addon ? heldStep.file : null

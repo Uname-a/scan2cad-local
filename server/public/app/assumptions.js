@@ -8,6 +8,7 @@ import { $, FINISHED, api, detail, esc, level, state, viewer } from './core.js'
 import { t, tn } from '../i18n.js'
 import { saySizes } from '../lengths.js'
 import { ask } from '../ui.js'
+import { paidWords } from '../whichmodel.js'
 import { select } from './detail.js'
 import { addMarks, showMarks } from './marks.js'
 import { setNote, showLook, writeNote } from './view.js'
@@ -87,7 +88,8 @@ $('#a-choices').onclick = async (e) => {
   }
   // The model's words end with their own full stop: taken off before the question's mark ("…run through.?").
   const other = String(b.dataset.other ?? '').replace(/[\s.。!！]+$/u, '')
-  if (!(await ask(back ? t('Ask the AI model to change it back to how it was built first?') : t('Ask the AI model to rebuild the part with this: {other}?', { other })))) return
+  const asked = back ? t('Ask the AI model to change it back to how it was built first?') : t('Ask the AI model to rebuild the part with this: {other}?', { other })
+  if (!(await ask([asked, paidWords(detail.job, state, { change: true })].filter(Boolean).join(' ')))) return
   try {
     await api(`/api/jobs/${detail.job.id}/model`, { method: 'POST', body: JSON.stringify({ choice: Number(b.dataset.choice), back }) })
     select(detail.job.id)

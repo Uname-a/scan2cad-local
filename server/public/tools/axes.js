@@ -3,10 +3,11 @@
 // previewed by turning the view; applied by building the job with them. A job
 // waiting at its axes check opens this tool, at either level.
 
-import { $, FINISHED, api, shownJob, viewer } from '../app/core.js'
+import { $, FINISHED, api, shownJob, state, viewer } from '../app/core.js'
 import { select } from '../app/detail.js'
 import { t } from '../i18n.js'
 import { fail } from '../ui.js'
+import { paidWords } from '../whichmodel.js'
 import { openToolNamed, setAvail } from './bar.js'
 
 let axesKey = null
@@ -40,9 +41,10 @@ export async function showAxes(job) {
     // Waiting: the banner over the view holds the one button that builds.
     $('#v-axes-go').hidden = waiting
     $('#v-axes-go').disabled = isIdentity(c)
-    $('#v-axes-note').textContent = waiting
+    const note = waiting
       ? t('Waiting: the scan as aligned, X red · Y green · Z blue. Turn it with Up and Long side if they are wrong, then model.')
       : t('X red · Y green · Z blue. A choice turns the view to show it; running again rebuilds the part with those axes.')
+    $('#v-axes-note').textContent = [note, paidWords(job, state)].filter(Boolean).join(' ')
   }
   $('#v-up').onchange = () => {
     fillSides()

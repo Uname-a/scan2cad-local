@@ -12,7 +12,7 @@ import { t, tn } from './i18n.js'
 import { len, tu, unitWord, volumeNum } from './lengths.js'
 import { ask, notify, fail } from './ui.js'
 import { nextCalibration, resetCalibration } from './calibration.js'
-import { againFirst } from './whichmodel.js'
+import { againFirst, paidWords } from './whichmodel.js'
 
 const $ = (s) => document.querySelector(s)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -185,10 +185,12 @@ export function renderJob(job, result) {
   if (!builtIn) return
   // A part the built-in route made: the AI model can start from it (server pipeline.js improveInstruction), or from the scan again.
   const improve = `<button type="button" id="d-route-improve">${esc(t('Improve with an AI model'))}</button>`
+  const paid = paidWords(job, app.state(), { change: true })
+  const cost = paid ? ` ${esc(paid)}` : ''
   box.classList.toggle('quiet', !beyond)
   box.innerHTML = beyond
-    ? `<span>${esc(tu('Made by the built-in route, which suits extruded and turned parts: profiles, their rounds and holes. This part fits {pct} % of the scan within ±{T} mm: teeth, ribs and cast or moulded shapes need an AI model.', { pct: num(within), T: len(T) }))}</span> ${improve} <button type="button" id="d-route-ai">${esc(t('Build again with an AI model…'))}</button>`
-    : `<span>${esc(tu('Made by the built-in route, with no AI model: {pct} % of the scan within ±{T} mm. An AI model can start from this part and add what it lacks.', { pct: num(within), T: len(T) }))}</span> ${improve}`
+    ? `<span>${esc(tu('Made by the built-in route, which suits extruded and turned parts: profiles, their rounds and holes. This part fits {pct} % of the scan within ±{T} mm: teeth, ribs and cast or moulded shapes need an AI model.', { pct: num(within), T: len(T) }))}${cost}</span> ${improve} <button type="button" id="d-route-ai">${esc(t('Build again with an AI model…'))}</button>`
+    : `<span>${esc(tu('Made by the built-in route, with no AI model: {pct} % of the scan within ±{T} mm. An AI model can start from this part and add what it lacks.', { pct: num(within), T: len(T) }))}${cost}</span> ${improve}`
   $('#d-route-ai')?.addEventListener('click', () => openAgain({ ai: true }).catch(fail))
   $('#d-route-improve').onclick = async () => {
     try {

@@ -9,6 +9,7 @@ import { len, lenAsIs, tu, unitWord } from '../lengths.js'
 import { lendTools, openToolNamed } from '../tools/bar.js'
 import { keepPrepare } from '../tools/prepare.js'
 import { fail, notify } from '../ui.js'
+import { paidWords } from '../whichmodel.js'
 import { select } from './detail.js'
 import { refresh } from './header.js'
 import { howLongFor, takesWords } from './howlong.js'
@@ -136,7 +137,7 @@ export function showLookPanel(job) {
   $('#lk-start').textContent = startWords(job)
   const f = factsOf(job)
   $('#lk-facts').textContent = f ? factsLine(f) : t('Reading the scan…')
-  $('#lk-note').textContent = f ? noteLine(f) : ''
+  $('#lk-note').textContent = [f ? noteLine(f) : '', paidWords(job, state)].filter(Boolean).join(' ')
   $('#lk-tools').hidden = !f
   if (f) $('#lk-tools').textContent = f.tools.mark ? (f.tools.brush ? t('Over the view: Measure it, Prepare it (a box to keep, a brush for what is not the part, smoothing), and Hints for what the scan cannot say. All of it goes with the run.') : t('Over the view: Measure it, Prepare it (a box to keep, smoothing), and Hints for what the scan cannot say. All of it goes with the run.')) : WHY_NO_TOOLS[f.tools.why] ? t(WHY_NO_TOOLS[f.tools.why]) : ''
   // So small it may be in inches, its units only assumed: offered, never done by itself.

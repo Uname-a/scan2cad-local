@@ -34,6 +34,7 @@ import { showUpload, uploads } from './upload.js'
 import { showSections, showViewer } from './view.js'
 import { editsKept } from './keptedits.js'
 import { showClean } from '../clean/workspace.js'
+import { modelNext, paidWords } from '../whichmodel.js'
 import { badgeOf, failureOf, grade, notCleaned, opensCount, routeWord, stageWord, statusLine } from './words.js'
 
 // A job picked: its name at once, the rest when its detail arrives; a later pick wins over an earlier answer.
@@ -263,6 +264,10 @@ export function renderDetailHead() {
   $('#d-down').hidden = at < 0 || at >= state.queue.order.length - 1
   // A job that starts under an open detail: no Build again, and no Delete while it runs; waiting, the banner builds.
   $('#d-retry').hidden = busy || job.status === 'waiting' || job.status === 'byhand' || looking(job) || uploading(job)
+  // A model that costs money is named before the press, here and beside every other button that starts a run.
+  const next = modelNext(job, state)
+  $('#d-retry').textContent = next?.paid ? t('Build again with {model}', { model: next.label }) : t('Build again')
+  $('#d-wait-model').textContent = paidWords(job, state)
   renderRunChoices(job, detail?.result)
   if (offers('improve')) $('#d-route').hidden = true
   $('#d-delete').hidden = job.status === 'running'
@@ -304,7 +309,7 @@ function renderFailure(job) {
   box.hidden = job.status !== 'failed'
   if (box.hidden) return
   const f = failureOf(job)
-  box.innerHTML = `<b>${esc(f.title)}</b><span>${esc(f.next)}</span>
+  box.innerHTML = `<b>${esc(f.title)}</b><span>${esc([f.next, paidWords(job, state)].filter(Boolean).join(' '))}</span>
     <span class="fail-acts"><button type="button" class="${f.file ? '' : 'primary'}" data-fail="again">${esc(t('Try again'))}</button>${f.engine ? `<button type="button" data-fail="engine">${esc(t('Restart engine'))}</button>` : ''}${f.settings ? `<button type="button" data-fail="settings">${esc(t('Settings'))}</button>` : ''}</span>
     <details><summary>${esc(t('Details'))}</summary><pre>${esc(job.error ?? '')}</pre></details>`
 }
@@ -474,6 +479,8 @@ function renderDetail() {
                 ? tn(cut.turns, 'This run was <b>cut short</b> when the app stopped after {n} turn of modelling, ${cost} spent. Its last checkpoint is kept.', 'This run was <b>cut short</b> when the app stopped after {n} turns of modelling, ${cost} spent. Its last checkpoint is kept.', { cost: num(cut.cost, 2) })
                 : tn(cut.turns, 'This run was <b>cut short</b> when the app stopped after {n} turn of modelling. Its last checkpoint is kept.', 'This run was <b>cut short</b> when the app stopped after {n} turns of modelling. Its last checkpoint is kept.')
           }</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Pick up where it stopped'))}</button> <button type="button" id="d-resume-again">${esc(t('Start again'))}</button>`
+    const paid = cut.kind !== 'edit' ? paidWords(job, state) : cut.request?.instruction ? paidWords(job, state, { change: true }) : ''
+    if (paid) $('#d-resume > span').append(` ${paid}`)
     const go = (p) => api(p, { method: 'POST' }).then(() => select(job.id)).catch(fail)
     $('#d-resume-go').onclick = () => go(`/api/jobs/${job.id}/resume`)
     if ($('#d-resume-again')) $('#d-resume-again').onclick = () => go(`/api/jobs/${job.id}/start`)
@@ -482,7 +489,7 @@ function renderDetail() {
   const hint = result?.unitsHint
   $('#d-units').hidden = !hint || offers('units') || job.status === 'running' || job.status === 'queued'
   if (hint) {
-    $('#d-units').innerHTML = `<span>${tu('This part is <b>{size} mm</b>, read as millimetres because the file does not say. If the file is in inches it is {inches} mm.', { size: hint.sizeMm.map((v) => lenAsIs(v)).join(' × '), inches: hint.ifInches.map((v) => lenAsIs(v)).join(' × ') })}</span> <button type="button" id="d-units-in">${esc(t('Build again in inches'))}</button>`
+    $('#d-units').innerHTML = `<span>${tu('This part is <b>{size} mm</b>, read as millimetres because the file does not say. If the file is in inches it is {inches} mm.', { size: hint.sizeMm.map((v) => lenAsIs(v)).join(' × '), inches: hint.ifInches.map((v) => lenAsIs(v)).join(' × ') })} ${esc(paidWords(job, state))}</span> <button type="button" id="d-units-in">${esc(t('Build again in inches'))}</button>`
     $('#d-units-in').onclick = () => api(`/api/jobs/${job.id}/units`, { method: 'POST', body: JSON.stringify({ units: 'in' }) }).then(() => select(job.id)).catch(fail)
   }
 

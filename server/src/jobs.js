@@ -756,6 +756,13 @@ export class JobStore {
         throw new Error(`The part as it stands could not be kept as a version, so it is not built again: ${err.message}`, { cause: err })
       }
     }
+    // The model a part was built with (runAgain) was chosen for that run alone: once made, building it again follows
+    // Settings as they are now, so an AI model switched off there is never paid for (public/whichmodel.js says which
+    // before the press). A run not finished yet keeps its own; so do the built-in route, the person's agent and their hand.
+    if (!resume && FINISHED.has(job.status) && PROVIDERS[job.llm?.provider]) {
+      was = { ...was, llm: job.llm }
+      job.llm = null
+    }
     // A run's pick-up on offer (paused, cut short, cancelled), kept until the run begins: cancelled while it waits, or
     // refused before it starts, the checkpoint is still there and so is the offer (AUDIT-2026-11-30 J7). So is a
     // finished part queued to build again: cancelled or refused before the run begins, it is as it was, never
@@ -1145,10 +1152,9 @@ export class JobStore {
    * held to what the month has left (cost.js). Everything else, keys too, as set. request: the change it makes, if one.
    */
   #runSettings(job, monthLeft, request = null) {
-    // A change in words is the app's AI model's to make: a part built on the built-in route, or by the person's own
-    // agent, is changed by the model in Settings, never refused for the "no model" it was built with
-    // (AUDIT-2026-11-30 J8). A part built again with a model of its own (runAgain) is changed by that model.
-    const own = request?.instruction && ['none', 'external', 'hand'].includes(job.llm?.provider) ? null : (job.llm ?? null)
+    // A change in words is made by the model in Settings, whatever the part was built with: never refused for the "no
+    // model" it was built with (AUDIT-2026-11-30 J8), and never by a model other than the one named beside the button.
+    const own = request?.instruction ? null : (job.llm ?? null)
     if (!own && monthLeft == null) return this.settings
     const base = this.settings
     const get = () => {

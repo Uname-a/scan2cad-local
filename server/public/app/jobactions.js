@@ -6,6 +6,7 @@
 import { $, api, detail, shownJob, state } from './core.js'
 import { t, tn } from '../i18n.js'
 import { ask, fail, notify } from '../ui.js'
+import { modelNext } from '../whichmodel.js'
 import { renderDetailHead, select } from './detail.js'
 import { refresh } from './header.js'
 import { clearDetail, restoreJobs } from './parts.js'
@@ -32,8 +33,8 @@ for (const [btn, to] of [['#d-up', 'up'], ['#d-down', 'down']]) {
 $('#d-retry').onclick = async () => {
   const job = shownJob()
   if (!job) return
-  const ai = state.settings?.pipeline?.useLlm && job.llm?.provider !== 'hand'
-  if ((job.outputs ?? []).length && !(await ask(ai ? t('Build this part again? Its STEP, STL and report are replaced, and the AI model is paid for again.') : t('Build this part again? Its STEP, STL and report are replaced.'), { ok: t('Build again') }))) return
+  const m = modelNext(job, state)
+  if ((job.outputs ?? []).length && !(await ask(m?.paid ? t('Build this part again with {model}? Its STEP, STL and report are replaced, and the AI model is paid for again.', { model: m.label }) : t('Build this part again? Its STEP, STL and report are replaced.'), { ok: t('Build again') }))) return
   api(`/api/jobs/${job.id}/start`, { method: 'POST' }).then(() => select(job.id)).catch(fail)
 }
 // Delete at once, with Undo: the job waits in the trash for a week (server jobs.js).

@@ -11,6 +11,7 @@ import { BUTTONS, nextSteps } from '../nextstep.js'
 import { openToolNamed } from '../tools/bar.js'
 import { openSpray } from './detail.js'
 import { showWhere } from './places.js'
+import { paidWords } from '../whichmodel.js'
 
 // The banners of the units and of the built-in route do two of them; while the line offers those, the banners are away.
 const DO = {
@@ -37,7 +38,9 @@ export function renderNext(grade) {
   steps = nextSteps({ grade, result: detail?.result, ai })
   const el = $('#d-next')
   el.hidden = !steps.length
-  const row = (s) => `<div class="next-row"><span>${esc(saySizes(t(s.why, Object.fromEntries(Object.entries(s.vars).map(([k, v]) => [k, typeof v === 'number' ? num(v, 1) : v])))))}</span> <button type="button" data-next="${s.id}">${esc(t(BUTTONS[s.id]))}</button></div>`
+  // The two that start a run at one press say what it costs money with; the others open something first.
+  const paid = (id) => (id === 'units' ? paidWords(detail.job, state) : id === 'improve' ? paidWords(detail.job, state, { change: true }) : '')
+  const row = (s) => `<div class="next-row"><span>${esc(saySizes([t(s.why, Object.fromEntries(Object.entries(s.vars).map(([k, v]) => [k, typeof v === 'number' ? num(v, 1) : v]))), paid(s.id)].filter(Boolean).join(' ')))}</span> <button type="button" data-next="${s.id}">${esc(t(BUTTONS[s.id]))}</button></div>`
   const [first, ...rest] = steps.map(row)
   const html = !first ? '' : level() === 'engineer' ? first + rest.join('') : `${first}${rest.length ? `<details><summary>${esc(t('Other things to try'))}</summary>${rest.join('')}</details>` : ''}`
   // Drawn again on every live update: left as it is where nothing changed, so what is unfolded stays so.

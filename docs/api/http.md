@@ -136,7 +136,11 @@ Answer: `{ ok: true, name, size }`.
 
 ### `POST /api/jobs/{id}/start`
 
-Queue the job. Answer: its summary.
+Queue the job. Answer: its summary. A finished part is built again by Settings
+as they are now, with their AI model or, with it off, the built-in route: a
+model chosen for it with `/again` counted for that run only. One made on the
+built-in route by choice stays on it. A run not finished yet keeps its own
+model. The same holds for `/axes` and `/units`.
 
 A part open in [Studio](#studio-a-part-worked-on-by-hand-studio) is not run
 from outside it: `start`, `resume`, `axes`, `units`, `prepare` with
@@ -774,7 +778,7 @@ Queue a change to the finished part. One of:
 | `{ edits: [{ type: "faces", op, faces, whole }] }` | Faces of the part deleted (`op: "delete"`), the faces round them closing the gap, or combined into one (`op: "combine"`), a line, arc or curve drawn in their place where they are pieces of one extruded sketch, else the largest running on over the others. `faces`: each `{ kind, at, way, area }` as `GET …/faces` gives it. `whole: true` (delete) takes the rest of the hole, boss or round each is part of. |
 | `{ edits: [{ type: "suppress", id, on }, { type: "remove", id }, { type: "rollback", after }] }` | A feature left out of the part (`on: true`) or brought back (`on: false`), taken out of the list, or the part rolled back to stand as it did after a feature (`after: null`: every feature again). With numbers changed too, those are made first; what is added comes after. Refused where another feature cannot be built without it. |
 | `{ edits: [...], preview: true }` | Tried first, measured against the scan, nothing kept. |
-| `{ instruction: "…" }` | A change in words, made by the app's AI model (under 2000 characters). Needs a model and its key set up. |
+| `{ instruction: "…" }` | A change in words, made by the AI model in Settings, whatever the part was built with (under 2000 characters). Needs a model and its key set up. |
 | `{ choice: n }` | One of the model's offered choices (`result.agent.finish.choices[n]`) built; with `back: true`, built back as it was first. |
 | `{ improve: true }` | A part the built-in route made, improved by the AI model from where it stands. |
 | `{ revert: true }` | Back to the part as first built (`<name>_as-built.bananascan`). |

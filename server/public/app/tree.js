@@ -19,6 +19,7 @@ import { showAddFeature } from './pointing.js'
 import { openSettings } from './settings.js'
 import { setAvail } from '../tools/bar.js'
 import { syncTabs, tabAvail } from './tabs.js'
+import { modelNext } from '../whichmodel.js'
 
 /** The part's features are there to change, or not: their tab, and the tools that add to them. */
 function offerFeatures(on) {
@@ -242,7 +243,7 @@ export function trackChanges() {
     ? ''
     : busy && tree?.asking
       ? t('The AI model is making your change…')
-      : t('The AI model ({model}) makes it, checks it against the scan and exports the part again. Back to the part as built undoes it.', { model: llm.model })
+      : t('The AI model ({model}) makes it, checks it against the scan and exports the part again. Back to the part as built undoes it.', { model: modelNext(null, state, { change: true })?.label ?? llm.model })
   keepEdits()
   $('#t-note').textContent = busy
     ? tree?.asking

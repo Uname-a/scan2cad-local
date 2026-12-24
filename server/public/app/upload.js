@@ -12,20 +12,21 @@ import { refresh } from './header.js'
 import { takeFiles } from './newscan.js'
 import { offerGroup } from './partgroups.js'
 import { clearDetail, renderJobs } from './parts.js'
+import { clearPlan, planNow } from './plans.js'
 
 $('#next-broken').onchange = () => ($('#next-clearance-wrap').hidden = $('#next-broken').value !== 'piece')
 
 // Uploads: each scan's progress in its line and over its detail; one
 // that breaks off leaves nothing behind (its draft deleted for good).
 export const uploads = new Map() // job id → { name, loaded, total }
-function upload(jobId, file, onProgress) {
+function upload(jobId, file, onProgress, to = 'files') {
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest()
-    x.open('PUT', `/api/jobs/${jobId}/files/${encodeURIComponent(file.name)}`)
+    x.open('PUT', `/api/jobs/${jobId}/${to}/${encodeURIComponent(file.name)}`)
     x.setRequestHeader('Content-Type', 'application/octet-stream')
     x.upload.onprogress = (e) => onProgress(e.loaded)
     x.onload = () => {
-      if (x.status < 300) return resolve()
+      if (x.status < 300) return resolve(JSON.parse(x.responseText || '{}'))
       let msg = x.statusText
       let body = null
       try {
@@ -39,6 +40,20 @@ function upload(jobId, file, onProgress) {
     x.onerror = () => reject(new Error(t('The upload broke off.')))
     x.send(file)
   })
+}
+/** A scan sent to be added to a part (addscan.js), its progress over the part: { id, file } as the service keeps it. */
+export async function sendScan(jobId, file) {
+  uploads.set(jobId, { name: file.name, loaded: 0, total: file.size })
+  try {
+    showUpload()
+    return await upload(jobId, file, (loaded) => {
+      uploads.set(jobId, { name: file.name, loaded, total: file.size })
+      showUpload()
+    }, 'scans')
+  } finally {
+    uploads.delete(jobId)
+    showUpload()
+  }
 }
 let uploadDrawn = 0
 export function showUpload() {
@@ -84,9 +99,13 @@ export async function sortFiles(files) {
   const sidecars = files.filter((f) => !scans.includes(f) && (/\.(mtl|png|jpe?g|bmp|webp|bin)$/i.test(f.name) || (purpose === 'clean' && (/\.(mkf|p3)$/i.test(f.name) || markerList(f)))))
   const wrong = !scans.length
     ? t('No scan among these files. Drop an STL, PLY, OBJ or 3MF.')
-    : purpose === 'inspect' && !scans.some(cadFor)
-      ? t('To check a scan against its CAD part, drop the STEP of the part with the scan.')
-      : ''
+    : planNow()
+      ? scans.every(isCad)
+        ? t('A plan measures a scan: drop one, an STL, PLY, OBJ or 3MF.')
+        : ''
+      : purpose === 'inspect' && !scans.some(cadFor)
+        ? t('To check a scan against its CAD part, drop the STEP of the part with the scan.')
+        : ''
   return { scans, cads, lists, sidecars, cadFor, wrong, unused: files.filter((f) => ![...scans, ...cads, ...lists, ...sidecars].includes(f)) }
 }
 
@@ -125,7 +144,9 @@ export async function submitFiles(fileList, { answered = false } = {}) {
   const mode = $('#next-broken').value
   const broken = mode ? { mode, clearanceMm: Number($('#next-clearance').value) } : null
   // Pieces of one part (its top and its underside, say): one job with every file, merged before modelling (server pieces.js).
-  const pieces = $('#next-pieces').checked && scans.length > 1
+  const pieces = $('#next-pieces').checked && scans.length > 1 && !planNow()
+  // Measured by a plan (app/plans.js), which has the CAD part and says what is asked; one dropped too is held against it.
+  const plan = planNow() || null
   // Modelled by the person's own AI agent over the app's MCP server (external.js), in place of Settings' model.
   const agent = $('#next-agent').checked ? 'external' : null
   // Modelled by the person in Studio, once prepared (server byhand.js).
@@ -146,7 +167,8 @@ export async function submitFiles(fileList, { answered = false } = {}) {
     const name = pieces ? tn(scans.length - 1, '{name} and {n} more piece', '{name} and {n} more pieces', { name: scan.name }) : scan.name
     let job
     try {
-      job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ ...nextDetails(), name, description: desc, tolerance: tol || null, sprayMm: spray || null, units, checkAxes, broken, scanFrame, hideNames, pieces, agent, route, purpose: cad ? 'inspect' : purpose === 'inspect' ? null : purpose, ...(purpose === 'clean' && !cad && $('#next-clean').value ? { cleanPreset: $('#next-clean').value } : {}) }) })
+      // A serial number is one part's, not several scans'.
+      job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ ...nextDetails(), ...(scans.length > 1 && !pieces ? { serial: '' } : {}), name, description: desc, tolerance: tol || null, sprayMm: spray || null, units, checkAxes, broken, scanFrame, hideNames, pieces, agent, route, ...(plan ? { plan } : {}), purpose: cad || plan ? 'inspect' : purpose === 'inspect' ? null : purpose, ...(purpose === 'clean' && !cad && $('#next-clean').value ? { cleanPreset: $('#next-clean').value } : {}) }) })
     } catch (err) {
       // The app restarted (a stale token): every other scan would be refused the same way, and the page says so once.
       if (err?.quiet) throw err
@@ -173,7 +195,7 @@ export async function submitFiles(fileList, { answered = false } = {}) {
       }
       uploads.delete(job.id)
       came.push(job)
-      if (looksFirst(job.purpose, job.cleanPreset)) {
+      if (!plan && looksFirst(job.purpose, job.cleanPreset)) {
         if (answered) answeredFor.add(job.id)
         waiting.push(job)
       }
@@ -191,6 +213,7 @@ export async function submitFiles(fileList, { answered = false } = {}) {
   if (failed.length && failed.length === (pieces ? 1 : scans.length)) throw Object.assign(new Error(failed.join(' · ')), { noneIn: true })
   $('#next-desc').value = ''
   $('#next-tol').value = ''
+  clearPlan()
   resetDetails()
   $('#next-spray').value = ''
   $('#next-units').value = ''

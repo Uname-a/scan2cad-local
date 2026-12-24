@@ -30,6 +30,59 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   "Clean the scan before modelling" took 41 % of the triangles of a clean CAD
   export, and some of two other finished meshes. What is joined to the part by
   the mesh's own triangles is now left.
+- **Several parts in one scan are modelled each by itself.** Two halves laid
+  on one table were modelled as one part, or the smaller was dropped. A scan
+  that holds more than one part now says so before it starts, with each part
+  in a colour and its size: "Model each part" makes a job of every one that
+  is ticked, and without an answer the scan is modelled as before. The parts
+  stay where they lay in the scan, and once two are done one STEP holds them
+  all in place.
+- **A drawing of the part, with its sizes.** Beside the STEP there is now a
+  drawing on one sheet, as PDF (and as DXF in Engineer): front, top, side
+  and a view at an angle, the overall sizes, every hole with how many there
+  are, how they lie and the standard size it matches, and the rounds, with
+  the part's name, number and tolerance in the title block. The sizes are
+  the model's own, in the unit chosen; one the scan did not see is marked.
+- **A scan checked from datums, not by best fit alone.** *Datums*, under
+  Points and faces (Engineer), sets the scan by three faces of the CAD part, as
+  a drawing does: a flat face, a side or a hole, and an end or another hole.
+  Points, faces, sizes and the verdict are then read from there, and each
+  value's ± has the datums' own in it. The report gets a numbered first-article
+  table, also as a CSV, and a measuring plan keeps its datums. A datum the scan
+  does not show leaves the check "cannot be told", never passed. The parts
+  list says the share read from the datums; figures from the best fit are named as
+  such.
+- **Every feature of the CAD part, measured at once.** *All features*, under
+  Points and faces (Engineer), lists each flat and round face, cone, ball and
+  circle with its size on the scan and its ±, and how far off its place is; +
+  puts one on the list with limits, and all of them can be saved as a CSV.
+  Cones and balls can be picked as sizes too.
+- **Sizes on a cut through the part.** *On a cut*, under Points and faces
+  (Engineer), cuts the CAD part where you say, lays the scan over its outline,
+  and gives the radius of a corner, a diameter, a thickness, a distance or an
+  angle from a click or two, with limits and its own ± as any other size, in the
+  reports and in measuring plans.
+- **The inspection report as data.** Beside its PDF, every inspection report is
+  written as a JSON file for a program and a CSV for a spreadsheet: the verdict,
+  each size with its limits, its ± and its result, and the places over
+  tolerance. *Project*, *Serial number* and *Inspector* can be typed with a
+  scan, on a finished check or in a measuring plan (Engineer), and are at the
+  head of all of them. Text a spreadsheet would run as a formula stays text in
+  every CSV the app writes.
+- **Parts of one kind, charted.** A measuring plan shows each dimension across
+  the parts it has measured, with its limits and each value's own ±, warns when
+  one drifts towards a limit before a part fails, and gives Cp, Cpk and Ppk
+  from thirty parts on, each with its own ±: capable, not capable or "cannot be
+  told". The lot can be saved as a CSV. A part is known by its serial number,
+  or counted.
+- **Add a scan to a finished part.** A side that was not scanned no longer
+  means starting again: "Add a scan…" takes another scan of the part, lays it
+  on the first by marker dots or shape, and the faces the app had to guess
+  become measured ones. Where the new scan shows otherwise, the places are
+  listed and the part is built again there, the part before kept as a
+  version. Where it cannot be placed surely it is refused, with what to do,
+  and the part stays as it was. Also `scan2cad add` and
+  `scan2cad_add_scan`.
 - **What the cleanup is not sure of is settled in one click each.** The one
   click said it all in one line, with amber balls on the scan and nothing to
   click. Each is now a question of its own: a click turns the view to the
@@ -39,6 +92,8 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   step like any other, so Undo takes it back, and it stands when the cleanup
   is run again. The AI model's second look shows each place before its "Do
   it".
+- **Words can be typed to the AI model in a cleanup again.** The box took no
+  letters, only pasted text; so it was in 0.12.0.
 - **A cleanup is not held up by an odd file.** Placing scans by their marker
   files takes a fraction of the time it took (Revo's own lists some 12 times
   sooner, the same places), and is bounded: hundreds of markers in even rows
@@ -51,6 +106,22 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   by 50 mm) no longer runs for hours. What takes long has Stop under the
   view, and is stopped by itself where it gets no further; the cleanup is
   then as it was, and says so.
+- **Points, faces and sizes measured on a scan checked against its CAD
+  part.** *Points and faces*, under Inspect (Engineer), takes a point by a
+  click or by its coordinates, faces of the CAD part with a tolerance of
+  their own, and a diameter, distance or angle with its limits. Each is read
+  at once with its own ±, numbered on the part, and printed in the report,
+  the PDF and a CSV; one outside fails the part, one within its own ± of a
+  limit cannot be told. The ± comes from the points' scatter, how much of the
+  feature was seen and the scanner's last check; on made-up scans it covered
+  the true size at least 95 times in 100.
+- **Measuring plans.** What is measured on a part is saved as a plan with its
+  CAD part (Engineer, *Save as a measuring plan…*) and run on every next scan
+  of it: chosen in New scan, from the inbox folder `Plans/<its name>`, or on
+  every scan of a folder until a count or a time. Each run is a line of pass,
+  fail or cannot be told with every value, also as a CSV; a part that does not
+  pass is left at that, stops the plan, or is copied to a folder. When the CAD
+  part has changed the plan says so and measures nothing.
 - **A part that is no good match says what to do next, and shows where.**
   Under its sentence stands one line with one button: read it as inches,
   check the axes and build again, an AI model where one is set up, or

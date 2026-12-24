@@ -14,6 +14,7 @@ import { decorate } from '../icons.js'
 import { setAxesPicking } from './axes.js'
 import { putMarksAway } from './brush.js'
 import { startFaces, stopFaces } from './faces.js'
+import { startNamed, stopNamed } from './named.js'
 import { setPlacing } from './hints.js'
 import { setCaliperOf, setPendingPts, showCalipers, showMeasures } from './measure.js'
 import { hideRegions, showRegions } from './regions.js'
@@ -27,7 +28,7 @@ for (const b of document.querySelectorAll('.vtools [data-tool]')) b.title = `${b
 // A tool is offered when it applies to the job shown (setAvail); the
 // engineer's are .eng, hidden in Simple.
 
-const toolAvail = { measure: true, deviation: false, section: false, faces: false, feature: false, sketch: false, axes: false, hints: false, prepare: false, regions: false }
+const toolAvail = { measure: true, deviation: false, named: false, section: false, faces: false, feature: false, sketch: false, axes: false, hints: false, prepare: false, regions: false }
 export let openTool = ''
 export const measuring = () => openTool === 'measure'
 /** How the part was shown before the Deviation tool coloured it. */
@@ -89,6 +90,7 @@ export function openToolNamed(tool) {
     showLook('deviation')
   }
   if (tool === 'faces') startFaces()
+  if (tool === 'named') startNamed()
   // What these two make is kept with the numbers changed under Features, and made by its button there.
   if (tool === 'feature' || tool === 'sketch') pickTab('features')
   if (tool === 'feature') setAskPointing(true, 'add')
@@ -114,6 +116,7 @@ export function closeTool() {
   if (was === 'deviation' && lookBefore === 'faces' && !$('#v-inferred').checked) showLook('faces')
   if (was === 'deviation') leavePlaces()
   if (was === 'faces') stopFaces()
+  if (was === 'named') stopNamed()
   if (was === 'prepare') {
     putMarksAway()
     viewer?.setClipHandles(false)

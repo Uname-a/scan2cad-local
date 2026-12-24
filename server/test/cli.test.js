@@ -9,7 +9,7 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { DONE, main, putFile } from '../bin/scan2cad.mjs'
+import { DONE, main, parseAddArgs, putFile } from '../bin/scan2cad.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const scratch = () => fs.mkdtempSync(path.join(os.tmpdir(), 's2c-cli-'))
@@ -197,6 +197,52 @@ test('--clean: each scan cleaned with the cleanup preset Settings choose, its fi
     assert.equal(none.result, 2)
     assert.ok(none.out.some((l) => /no cleanup preset named "Shiny": draft, standard, fine, or Mine/.test(l)), none.out.join('\n'))
     assert.equal(asked.length, 2, 'nothing sent for an unknown preset')
+  } finally {
+    server.close()
+  }
+})
+
+test('add: another scan sent to a finished part and waited out; refused, exit 1 with the reason', async () => {
+  assert.deepEqual(parseAddArgs(['j9', 'u.stl', '--units', 'in', '--no-rebuild']), { job: 'j9', file: 'u.stl', units: 'in', shows: 'unseen', rebuild: false, wait: true })
+  assert.throws(() => parseAddArgs(['j9']), /a job id and one scan/)
+  assert.throws(() => parseAddArgs(['j9', 'u.stl', '--shows', 'all']), /unseen, any/)
+  const dir = scratch()
+  const scan = path.join(dir, 'under.stl')
+  fs.writeFileSync(scan, 'solid x\nendsolid x\n')
+  let refuse = false
+  let sent = null
+  const added = { id: '0123abcd', file: 'under.stl', source: 'shape', overlap: 0.6, rms: 0.02, freshArea: 3900, before: { inferredPct: 38 }, places: [] }
+  const server = http.createServer((req, res) => {
+    const p = new URL(req.url, 'http://x').pathname
+    const send = (b) => {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify(b))
+    }
+    if (p === '/api/state') return send({ settings: { engine: { consent: true } } })
+    if (p === '/api/jobs/j9/scans/under.stl') return req.resume().on('end', () => send({ ok: true, id: '0123abcd', file: 'under.stl' }))
+    if (p === '/api/jobs/j9/scans') {
+      let b = ''
+      return req.on('data', (d) => (b += d)).on('end', () => {
+        sent = JSON.parse(b)
+        send({ id: 'j9', name: 'plate' })
+      })
+    }
+    if (p === '/api/jobs/j9') return send({ job: { id: 'j9', status: 'done', error: refuse ? 'The scan was not added: it could slide along Z.' : null }, result: { review: { withinT: 99 }, tolerance: { T: 0.1 }, provenance: { inferredPct: 2 }, ...(refuse ? {} : { addedScans: [added] }) } })
+    res.writeHead(404)
+    res.end()
+  })
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  fs.writeFileSync(path.join(dir, 'control.json'), JSON.stringify({ url: `http://127.0.0.1:${server.address().port}/`, token: 't' }))
+  try {
+    const run = () => withEnv({ SCANLOCAL_USER_DATA: dir }, () => quietly(() => main(['add', 'j9', scan])))
+    const ok = await run()
+    assert.equal(ok.result, 0, ok.out.join('\n'))
+    assert.deepEqual(sent, { id: '0123abcd', file: 'under.stl', units: null, shows: 'unseen', rebuild: true })
+    assert.ok(ok.out.some((l) => /2 % is without a scan now, 38 % before/.test(l)), ok.out.join('\n'))
+    refuse = true
+    const no = await run()
+    assert.equal(no.result, 1)
+    assert.ok(no.out.some((l) => /slide along Z/.test(l)))
   } finally {
     server.close()
   }

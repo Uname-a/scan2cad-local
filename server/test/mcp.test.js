@@ -47,7 +47,7 @@ function fakeApp() {
 
 test('the tools: the app model\'s four, and those that start, follow and collect a job', () => {
   const names = toolList().map((t) => t.name)
-  assert.deepEqual(names, ['scan2cad_start', 'banana', 'banana_batch', 'banana_tools', 'finish', 'scan2cad_wait', 'scan2cad_jobs', 'scan2cad_join', 'scan2cad_result', 'scan2cad_build', 'scan2cad_change', 'scan2cad_tree', 'scan2cad_set', 'scan2cad_hint', 'scan2cad_axes', 'scan2cad_report', 'scan2cad_clean'])
+  assert.deepEqual(names, ['scan2cad_start', 'banana', 'banana_batch', 'banana_tools', 'finish', 'scan2cad_wait', 'scan2cad_jobs', 'scan2cad_join', 'scan2cad_result', 'scan2cad_build', 'scan2cad_change', 'scan2cad_add_scan', 'scan2cad_tree', 'scan2cad_set', 'scan2cad_hint', 'scan2cad_axes', 'scan2cad_report', 'scan2cad_clean'])
   for (const t of toolList()) assert.equal(t.inputSchema.type, 'object', t.name)
   assert.deepEqual(toolList().find((t) => t.name === 'finish').inputSchema.required, ['status', 'summary'])
 })
@@ -173,14 +173,14 @@ test('the app used as it is: built its own way, changed in words and numbers, it
     post: async (p, b) => {
       posts.push([p, b])
       if (p === '/api/jobs') return { ...job, name: b.name }
-      if (p === '/api/jobs/J2/start' || p === '/api/jobs/J2/model') {
+      if (p === '/api/jobs/J2/start' || p === '/api/jobs/J2/model' || p === '/api/jobs/J2/scans') {
         job.status = 'queued'
         setTimeout(() => (job.status = 'done'), 30)
         return job
       }
       throw new Error(`No route ${p}`)
     },
-    putFile: async () => {},
+    putFile: async (p, f) => (p.includes('/scans/') ? { id: '0123abcd', file: path.basename(f) } : {}),
   }
   const { call } = makeServer({ getApp: async () => api, log: () => {}, answerMs: 20000 })
   const txt = (r) => r.content.map((c) => c.text).join('\n')
@@ -195,6 +195,9 @@ test('the app used as it is: built its own way, changed in words and numbers, it
   assert.deepEqual(posts.at(-1), ['/api/jobs/J2/model', { edits: [{ type: 'parameter', id: 1, expression: '42' }] }])
   await call('scan2cad_change', { instruction: 'make the holes Ø8' })
   assert.deepEqual(posts.at(-1), ['/api/jobs/J2/model', { instruction: 'make the holes Ø8' }])
+  await call('scan2cad_add_scan', { file: scan, rebuild: false })
+  assert.deepEqual(posts.at(-1), ['/api/jobs/J2/scans', { id: '0123abcd', file: 'plate.stl', units: null, pairs: null, rebuild: false }])
+  assert.match(txt(await call('scan2cad_add_scan', { file: path.join(dir, 'none.stl') })), /No such file/)
   assert.match(txt(await call('scan2cad_report')), /Verdict: met/)
 })
 

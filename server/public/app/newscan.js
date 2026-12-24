@@ -8,6 +8,7 @@ import { refreshCost } from '../choices.js'
 import { t, tn } from '../i18n.js'
 import { howLong, takesWords } from './howlong.js'
 import { fail } from '../ui.js'
+import { planNow, readPlans } from './plans.js'
 import { handNow, looksFirst, purposeNow, showPurpose, sortFiles, submitFiles } from './upload.js'
 import { fmtSize } from './words.js'
 
@@ -37,6 +38,7 @@ export function openNew({ details = false } = {}) {
     $(files.length ? '#next-desc' : '#drop').focus()
   }
   refreshCost(true)
+  if (level() === 'engineer') readPlans().catch(fail)
   showFiles().catch(fail)
 }
 
@@ -59,10 +61,10 @@ async function showFiles() {
 }
 function goWords() {
   const n = $('#next-pieces').checked ? Math.min(1, sorted?.scans.length ?? 0) : (sorted?.scans.length ?? 0)
-  const p = sorted?.cads.length ? 'inspect' : purposeNow()
+  const p = sorted?.cads.length || planNow() ? 'inspect' : purposeNow()
   const many = Math.max(1, n)
   // Shown before it runs (look.js), the button there is the one that starts it.
-  $('#new-go').textContent = looksFirst(p, $('#next-clean').value) ? tn(many, 'Next: look at the scan', 'Next: look at {n} scans') : p === 'clean' ? tn(many, 'Clean the scan', 'Clean {n} scans') : p === 'inspect' ? tn(many, 'Check against the CAD part', 'Check {n} scans') : handNow() ? tn(many, 'Prepare the scan', 'Prepare {n} scans') : tn(many, 'Build the part', 'Build {n} parts')
+  $('#new-go').textContent = planNow() ? tn(many, 'Measure it by the plan', 'Measure {n} scans by the plan') : looksFirst(p, $('#next-clean').value) ? tn(many, 'Next: look at the scan', 'Next: look at {n} scans') : p === 'clean' ? tn(many, 'Clean the scan', 'Clean {n} scans') : p === 'inspect' ? tn(many, 'Check against the CAD part', 'Check {n} scans') : handNow() ? tn(many, 'Prepare the scan', 'Prepare {n} scans') : tn(many, 'Build the part', 'Build {n} parts')
   $('#new-go').disabled = !n || Boolean(sorted?.wrong)
   showTime(p).catch(() => {})
 }

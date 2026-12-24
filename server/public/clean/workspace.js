@@ -3398,7 +3398,10 @@ function init() {
   }
   $('#cl-ai-pieces').onclick = aiPieces
   $('#cl-ai-ask').onclick = aiWords
-  $('#cl-ai-text').onkeydown = (e) => e.key === 'Enter' && aiWords()
+  // In braces: an answer of false would take the key away.
+  $('#cl-ai-text').onkeydown = (e) => {
+    if (e.key === 'Enter') aiWords()
+  }
   $('#cl-ai-look').onclick = aiLook
   $('#cl-ai-assist').onclick = aiAssist
   $('#cl-ai-out').onclick = (e) => {

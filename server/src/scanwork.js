@@ -216,11 +216,18 @@ export const scanMeshApart = (args, { signal } = {}) => once('scanMesh', args, {
 /** A STEP file's faces read into a file (stepfaces.js writeStepFaces), off the service's thread. */
 export const stepFacesApart = (args, { signal } = {}) => once('stepFaces', args, { signal })
 
+/** A part's STEP read for its drawing (drawread.js readDrawing), off the service's thread. */
+export const drawReadApart = (args, { signal } = {}) => once('drawRead', args, { signal })
+
 /** What the page is given to mark (marks.js markView), off the service's thread: bytes, or null. */
 export const markViewApart = (dir, frame, { signal } = {}) => once('markView', { dir, frame }, { signal })
 
 /** A scan not yet run read for a look (look.js readLook), off the service's thread: its facts, its shape kept beside them. */
 export const lookApart = (args, { signal } = {}) => once('look', args, { signal })
+
+/** The parts a scan holds (partsplit.js readParts), and those wanted written out each by itself (splitScan), off the service's thread. */
+export const partsApart = (args, { signal } = {}) => once('parts', args, { signal })
+export const splitApart = (args, { signal } = {}) => once('split', args, { signal })
 
 /**
  * What the page is given to mark on a scan not yet run (look.js): the points of the file itself, kept as a run keeps
@@ -233,6 +240,16 @@ export const lookMarkViewApart = (dir, file, frame, { signal } = {}) => once('lo
  * readings (deviation-scan.ply): { measured, within: { [band]: percent } }.
  */
 export const bandSharesApart = (file, bands, { signal } = {}) => once('bandShares', { file, bands }, { signal })
+
+/** What was asked to be measured on a finished check, read off its scan (measured.js measureItems): { points, faces, sizes }. */
+export const measureItemsApart = (args, { signal } = {}) => once('measureItems', args, { signal })
+/** What faces picked are, for an item made of them (measured.js pickedFaces); the CAD part under a click (pointUnder); a list on another STEP of the part (itemsOn). */
+export const pickedFacesApart = (args, { signal } = {}) => once('pickedFaces', args, { signal })
+export const pointUnderApart = (args, { signal } = {}) => once('pointUnder', args, { signal })
+export const itemsOnApart = (args, { signal } = {}) => once('itemsOn', args, { signal })
+
+/** A cut through the part with the scan beside it, to pick a size on (measured.js cutSheet). */
+export const cutSheetApart = (args, { signal } = {}) => once('cutSheet', args, { signal })
 
 /** The share within ±T of the scan outside the boxes given (pastbreak.js shareOutside), from the same file. */
 export const shareOutsideApart = (file, boxes, T, { signal } = {}) => once('shareOutside', { file, boxes, T }, { signal })
@@ -311,6 +328,9 @@ const WORK = {
   async stepFaces(st, args) {
     return (await import('./stepfaces.js')).writeStepFaces(args)
   },
+  async drawRead(st, args) {
+    return (await import('./drawread.js')).readDrawing(args)
+  },
   async thread() {
     return (await import('node:worker_threads')).threadId
   },
@@ -383,6 +403,12 @@ const WORK = {
   async look(st, args) {
     return (await import('./look.js')).readLook(args)
   },
+  async parts(st, args) {
+    return (await import('./partsplit.js')).readParts(args)
+  },
+  async split(st, args) {
+    return (await import('./partsplit.js')).splitScan(args)
+  },
   async lookMarkView(st, { dir, file, frame }) {
     const [{ MARK_POINTS, markView, scanPrint, writeMarkPoints }, { scanPoints }, { MAX_MARK_POINTS }, fs, path] = await Promise.all([import('./marks.js'), import('./scanfile.js'), import('../public/marks.js'), import('node:fs'), import('node:path')])
     const scan = scanPrint([file])
@@ -395,6 +421,21 @@ const WORK = {
       writeMarkPoints(kept, { positions: P, normals: null, count }, { scan, mmPer: 1 })
     }
     return markView(dir, frame)
+  },
+  async measureItems(st, args) {
+    return (await import('./measured.js')).measureItems(args)
+  },
+  async cutSheet(st, args) {
+    return (await import('./measured.js')).cutSheet(args)
+  },
+  async pickedFaces(st, args) {
+    return (await import('./measured.js')).pickedFaces(args)
+  },
+  async pointUnder(st, args) {
+    return (await import('./measured.js')).pointUnder(args)
+  },
+  async itemsOn(st, args) {
+    return (await import('./measured.js')).itemsOn(args)
   },
   async measureLive(st, args) {
     return (await import('./livemeasure.js')).measureLive(args)

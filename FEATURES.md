@@ -599,7 +599,7 @@ the plan that owns it:
 - The cleanup: `CLEANUP.md` phase 8 (K80 to K94): K81 built, K80 built and
   measured, off by default as it is not yet as good as by hand on every scan,
   the rest not built.
-- New functions: `ROADMAP.md` A9, B7, B8, D8 and D9, not built.
+- New functions: `ROADMAP.md` A9, B7, D8 and D9, not built; B8 is built.
 - The page's own views on the graphics card: `GPU.md` GP26 and GP27, not
   built.
 - The engine's mesh tools on the cleanup page: `SCANRULER-0.15.md` SR14, not
@@ -612,9 +612,8 @@ as they are: selecting and regions on the scan, alignment in a box, wizards
 from regions, surfaces trimmed and drawn by hand, an automatic surface that
 always closes, the accuracy dock, SOLIDWORKS proven.
 
-First among those left: a scan added to a part already built (B8), one
-press from a capture to the STEP (K80), the unsure places one click each
-(K81), a drawing with dimensions (D8).
+First among those left: one press from a capture to the STEP (K80), the
+unsure places one click each (K81), a drawing with dimensions (D8).
 
 ### Engine (Banana Scan)
 

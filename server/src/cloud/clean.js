@@ -588,9 +588,9 @@ export function writeResultPly(jobDir, file) {
 /**
  * A cloud as a binary PLY — x y z, then normals, colour and intensity where it has them — written a million points
  * at a time to a name beside the file, then renamed over it: whole or not at all, and never all in memory twice.
- * Returns the points written.
+ * Returns the points written. comment: what the file says of itself, a unit in it read as its own (units.js).
  */
-export function writePly(file, c) {
+export function writePly(file, c, { comment = 'Scan2CAD Local: cleaned scan, mm' } = {}) {
   const props = ['property float x', 'property float y', 'property float z']
   if (c.normals) props.push('property float nx', 'property float ny', 'property float nz')
   if (c.colors) props.push('property uchar red', 'property uchar green', 'property uchar blue')
@@ -598,7 +598,7 @@ export function writePly(file, c) {
   // A fused cloud's sureness (CAPTURE.md Y19, Y20), named as capture/fuse.js fusedPly names it, so the run reads it.
   const sure = c.frames && c.angle && c.scatter
   if (sure) props.push('property ushort frames', 'property float angle', 'property float scatter')
-  const head = Buffer.from(`ply\nformat binary_little_endian 1.0\ncomment Scan2CAD Local: cleaned scan, mm\nelement vertex ${c.count}\n${props.join('\n')}\nend_header\n`, 'latin1')
+  const head = Buffer.from(`ply\nformat binary_little_endian 1.0\ncomment ${comment}\nelement vertex ${c.count}\n${props.join('\n')}\nend_header\n`, 'latin1')
   const stride = 12 + (c.normals ? 12 : 0) + (c.colors ? 3 : 0) + (c.intensity ? 4 : 0) + (sure ? 10 : 0)
   const per = 1_000_000
   const body = Buffer.alloc(Math.min(per, Math.max(1, c.count)) * stride)

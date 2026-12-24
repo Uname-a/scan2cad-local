@@ -15,11 +15,12 @@ import { sizesIn } from '../public/lengths.js'
 import { placesOf, wrongAt } from '../public/places.js'
 import { checkWords } from './scancheck.js'
 import { surenessWords } from './sureness.js'
-import { pointsWords } from './points.js'
+import { measuredHtml, measuredNames } from './measureset.js'
 import { translatorFor } from './locale.js'
 import { reportBrand } from './settings.js'
 import { LOOSER_FACTOR } from './looser.js'
 import { fieldLines } from './partfields.js'
+import { writeInspectionData } from './inspectiondata.js'
 
 const VERSION = (() => {
   try {
@@ -116,7 +117,7 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
   // Checked against the person's CAD part (inspect.js), it is that part the paper speaks of: nothing was modelled.
   const cad = (part, theirs, vars) => t(r.inspect ? theirs : part, vars)
   // Every sentence and head goes through here on its way into the page: names are left as they are.
-  const names = [r.name, r.scanFile, r.inspect?.reference, r.inspect?.points?.file, brand?.company, ...Object.values(r.fields ?? {}), ...(r.standards ?? []).map((s) => s.standard?.label)].filter((x) => typeof x === 'string')
+  const names = [r.name, r.scanFile, r.inspect?.reference, ...measuredNames(r.inspect), brand?.company, ...Object.values(r.fields ?? {}), ...(r.standards ?? []).map((s) => s.standard?.label)].filter((x) => typeof x === 'string')
   const esc = sz.inches ? (s) => html(sz.words(s, { keep: names, bare: true })) : html
   const at = (p) => (Array.isArray(p) ? p.map((c) => sz.num(c, 1)).join(', ') : '—')
   const T = r.tolerance?.T
@@ -168,6 +169,8 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
     { k: t('Within ±{T} mm', { T: num(T) }), v: `${num(rv.withinT, 1)} %`, s: `${t('of the scan')} · ${r.tolerance?.why ?? ''}` },
     // The share at the T the verdict was given at, beside the run's (V6).
     judged ? { k: t('Judged at ±{T} mm', { T: num(judged.T) }), v: `${num(judged.withinT, 1)} %`, s: `${t('the model’s own tolerance, counted up to {factor}× T with the STL watertight', { factor: LOOSER_FACTOR })}${judged.cut ? ` · ${t('it chose ±{T} mm', { T: num(judged.modelT) })}` : ''}` } : null,
+    // Set by its datums (ROADMAP B7): the share the verdict goes by, beside the best fit's.
+    r.inspect?.datums?.set ? { k: t('Set by the datums A, B and C'), v: `${num(r.inspect.datums.withinT, 1)} %`, s: t('of the scan within ±{T} mm, which the verdict goes by; beside it, by best fit', { T: num(T) }) } : null,
     { k: t('RMS / 95th percentile'), v: `${num(rv.rms)} / ${num(rv.p95)} mm`, s: cad(mark('distance from the scan to the part'), mark('distance from the scan to the CAD part')) },
     // A broken part carried on past its scan (pastbreak.js): the share without the scan at the break, beside the whole one.
     rv.thisSide ? { k: t('This side of the break'), v: `${num(rv.thisSide.withinT, 1)} %`, s: t('within ±{T} mm, the {pct} % of the scan at the break left out', { T: num(T), pct: num(rv.thisSide.leftOutPct, 1) }) } : null,
@@ -251,17 +254,8 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
     }
   }
 
-  // Named points (points.js, CAPTURE.md Y48): each read off the scan along its normal, against its own tolerance.
-  const pts = r.inspect?.points
-  if (pts?.points?.length) {
-    const word = { in: t('within'), out: t('outside'), untold: t('cannot be told'), none: t('no scan there') }
-    const SHOWN = 60
-    H.push(`<h2>${esc(t('Named points'))}</h2><p class="note">${esc(pointsWords(pts, t))}. ${esc(t('From {file}: each point read where the scan meets the line through it along its normal; deviation outward +.', { file: pts.file }))}</p>`)
-    H.push(`<table><thead><tr><th>${esc(t('Point'))}</th><th>${esc(t('Nominal (x, y, z mm)'))}</th><th class="n">${esc(t('Deviation, mm'))}</th><th class="n">±</th><th>${esc(t('Verdict'))}</th></tr></thead><tbody>`)
-    for (const p of pts.points.slice(0, SHOWN)) H.push(`<tr><td>${esc(p.name)}</td><td>${at(p.nominal)}</td><td class="n">${p.deviationMm == null ? '—' : sz.num(p.deviationMm, 3)}</td><td class="n">${sz.num(p.tolMm, 3)}</td><td class="${p.verdict === 'out' ? 'warning' : ''}">${esc(word[p.verdict])}</td></tr>`)
-    H.push('</tbody></table>')
-    if (pts.points.length > SHOWN) H.push(`<p class="note">${esc(t('And {n} more, in the points CSV beside this report.', { n: pts.points.length - SHOWN }))}</p>`)
-  }
+  // Named points, chosen faces and sizes, each with its own ± and verdict (measureset.js, CAPTURE.md Y48, Y94).
+  H.push(measuredHtml(r.inspect, { t, sz, esc }))
 
   // Sizes against standards.
   if (r.standards?.length) {
@@ -327,6 +321,8 @@ export async function writeInspection({ result, outDir, base, printPdf, log = ()
   const htmlFile = path.join(outDir, `${base}_inspection.html`)
   const pdfFile = path.join(outDir, `${base}_inspection.pdf`)
   fs.writeFileSync(htmlFile, html)
+  // The same as data beside it (CAPTURE.md Y52), for a program and for a spreadsheet.
+  writeInspectionData(outDir, base, result, { company: brand?.company ?? null, app: VERSION })
   if (printPdf) {
     try {
       const pdf = await printPdf(htmlFile)

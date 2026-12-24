@@ -210,7 +210,8 @@ agent tools and the command line. Nothing is taken out of Engineer.
   longer, the large ones (block, flange, plate) included. The setting stays,
   off, for an engineer who wants a model to improve on the built-in part.
 - **A9 · Several parts from one scan · Both · L · P2.** Added 23 December by
-  a review of every open plan (the audit of 30 November, G5); not built. A
+  a review of every open plan (the audit of 30 November, G5); built 24
+  December, its run on the engine still to do (below). A
   scan that holds more than one part (two halves laid on one table, a small
   assembly scanned whole) is modelled as one part today, or the smaller is
   taken for a loose piece and dropped. The cleanup already finds and lists
@@ -219,7 +220,44 @@ agent tools and the command line. Nothing is taken out of Engineer.
   "This scan holds 3 parts: model each?" Yes makes a part of each in the
   scanner's coordinates, so their STEPs line up again as one assembly.
   Engineer splits by hand too (`CLEANUP.md` K88). A finished part of
-  several bodies is kept as it is already. *Done when:* two bench parts
+  several bodies is kept as it is already.
+  Built: the look at a scan (before its first run) tells its parts
+  (`severalparts.js`) and shows them in colours in the view, each with its
+  size and a tick: "Model each part", or go on as before. Without an answer
+  nothing changes. Each ticked part becomes a job of its own
+  (`partsplit.js`: its own triangles or points, untouched, in the scan
+  file's units and place), all in one group, exported where it lay
+  (`scanFrame`); the scan's job stays, marked "In parts". Two or more of
+  them finished, their files have one STEP of them all in place,
+  each a product with its name (`stepassembly.js`). A piece is a part only
+  where it is large beside the largest, is a body of its own, stands on the
+  table with the table seen round it (or, the table gone, is closed or open
+  underneath as the others are), a plane goes between it and the others,
+  and it has a side toward them. Held against the 196 scan files in
+  testdata, every one of one part, 48 of them in two large pieces or more:
+  none is asked about. Asked about, with the right sizes: six scenes made
+  of the bench's parts and two CAD boxes (two and three parts on a table,
+  as mesh and as points; the table taken off; closed bodies). Not asked:
+  one part on a table, one beside a speck and a block, one with a strip
+  not scanned. An assembly of a box and a cylinder, read back by the CAD
+  kernel, has both where they lay. Limits: a clamp that stands beside the
+  part and touches nothing looks like a part, and is left out by its tick;
+  parts that touch are one piece; no scan of two real parts was at hand.
+  It is asked in the look only: a scan started without it (the inbox, the
+  command line, an agent, the look turned off) is modelled as one, as
+  before, and so is one with a box or marks set, a cleanup, a check or
+  pieces. The scan's colours are not carried to a part's mesh. Left for
+  K88: `jobs.splitInto` takes any files already written, however they were
+  picked. Run on the engine 24 December, by the built-in route: the bench's
+  plate and flange scanned on one table, asked about, made two parts, each
+  with 8 of its 8 sizes in tolerance (worst +0.041 and +0.050 mm, both the
+  thickness, whose underside no scan saw), 99.4 % and 99.6 % of the scan
+  within ±0.1 mm, and one STEP of the two solids where they lay. The
+  flange's six bolt holes each have a skin 0.001 mm thick left over them,
+  which the fin check says; the flange scanned by itself has them too, so
+  they are the built-in route's (its hole pattern stops short of the face)
+  and still to be mended there.
+  *Done when:* two bench parts
   scanned on one table give two parts, each with its own sizes in
   tolerance, and one STEP of both in place.
 
@@ -300,8 +338,32 @@ agent tools and the command line. Nothing is taken out of Engineer.
   *Done when:* on the M12 against its STEP, with datums and five sizes given
   limits, each reading is within the scan's noise of the calipers', and a
   size out of its limits fails alone.
+  **Built (24 December), not yet done:** *Datums*, beside Point, Faces and Size
+  (Engineer), takes three faces of the CAD part: A flat; B a side or a round
+  hole or pin square to A; C an end across both, or another round one
+  (`server/src/datums.js`). The scan is set by them from where the best fit
+  has it, and the points, faces, sizes and the share of the whole scan are read
+  from there; the colour map, its places, the sections and the angles stay the
+  best fit's, and the report says so. Worked out in the app, no engine: its
+  `align_datum` makes the move but does not say how well it is known. Here
+  each value stays one weighted sum of points' errors, the datums' points
+  among them, so its ± has the datums' in it. A datum with no scan on it leaves
+  everything "cannot be told". The report gets the datums, a numbered
+  first-article table and `<part>_first_article.csv`; a measuring plan keeps
+  the datums as its alignment, and refuses a new CAD part one of them is not on.
+  *Measured on made-up scans* (`test/datums.test.js`, `TRIALS=300`): the
+  stated ± covers the truth 98.0 % of the time, 91.0 % with the datums taken as
+  exact; through a check's files, the scan first laid up to 0.08 mm and 0.1°
+  off, 533 of 540. On the M12's STEP (66,000 made-up points, 12 scans by scanners
+  of 0 to 0.034 mm, the scan up to 0.28 mm off its datums), five sizes: all 60
+  readings within their own ± of the CAD part's true sizes; one side made
+  0.18 mm short was out in the 6 scans good enough to tell and "cannot be told"
+  in the other 6, and no other size failed. *Left:* there are no caliper
+  readings of the M12, so the bar above is not met; a real scan of a part whose
+  sizes are known another way. Drafts over 45°, a round A and datum
+  targets (single points) are not offered.
 - **B8 · A scan added to a part already built · Both · M · P1.** Added 23
-  December by the same review; not built. Where a side was not scanned, the
+  December by the same review; built 24 December (below). Where a side was not scanned, the
   page says to scan it again turned over "and drop both scans together as
   one part": start again. A finished part gets "Add a scan". The new scan
   is placed on the first as pieces are (by shape or by markers, refused
@@ -314,6 +376,31 @@ agent tools and the command line. Nothing is taken out of Engineer.
   bench flange (its bore too deep to scan) and the plate (its underside
   open), each given a second scan, go from inferred to measured with no
   size lost.
+  **Built** (`server/src/addscan.js`, `cloud/placeadded.js`,
+  `cloud/addedread.js`): "Add a scan…" in the part's menu, in the scanning
+  advice and in what to do next (`STUDIO.md` W44); `POST
+  /api/jobs/{id}/scans`, `scan2cad add` and `scan2cad_add_scan`. The new
+  scan is placed on the first alone, by marker dots, by its file's own frame,
+  by points given or by shape, and only where the surface both have holds it
+  every way. The first scan stays as it was: only what it did not see is
+  merged. Built again, by the AI model where one is set up or by the built-in
+  route, the built-in route's part is kept only where at least half of what
+  was off at the listed places lies on it since and the whole fits no worse;
+  a model's change stays, being paid for, and the page says where it did not
+  mend the part.
+  **Measured** on the bench, made scans both, the built-in route: the plate
+  stood on its edge, 13 faces measured and 1 inferred to 14 and 0 (36.2 % of
+  it without a scan to 2.4 %); the flange on its rim, 10 measured and 9
+  inferred to 13 and 7 (31.6 % to 6.4 %): both keep 8 of 8 sizes, the plate
+  with all of the scan within ±0.1 mm, the flange with 96 %. A plate whose
+  far side has a foot the first scan never saw was built again with it (86.6
+  to 96.6 % within ±0.1 mm); one with a counterbore there was not mended by
+  the built-in route, and was left as it was with the place told.
+  **Left:** a flat part simply turned over is refused without marker dots or
+  points given, as its rim alone does not hold its thickness (the plate, the
+  flange and the bracket so; the block is placed). The points can be given to
+  the API and MCP only, not yet picked on the page. Not tried on a real scan,
+  nor with an AI model.
 
 ## C. The page, from simple to deep
 
@@ -445,7 +532,8 @@ agent tools and the command line. Nothing is taken out of Engineer.
   (its screen does), Cura and QIDI Studio (OrcaSlicer has QIDI's printers),
   several parts on one plate, the job's picture before it is sent.
 - **D8 · A drawing of the part · Both · M · P2.** Added 23 December by a
-  review of every open plan (`STUDIO.md`'s "other things" 7); not built.
+  review of every open plan (`STUDIO.md`'s "other things" 7); built 24
+  December.
   Front, top, side and one view at an angle. The sizes the report already
   reads, each once: the box, every hole with the standard size it matches,
   a pattern as "6 × Ø6.6 on Ø80", the rounds. A title block with the name,
@@ -453,7 +541,34 @@ agent tools and the command line. Nothing is taken out of Engineer.
   date; a size that was inferred, not measured, is marked so. A PDF and a
   DXF, in the units shown (W52). Simple: one line under More files. The
   outlines are what the sections already cut (`sections.js`), the page is
-  printed as the inspection PDF is. *Done when:* the bench plate's drawing
+  printed as the inspection PDF is.
+  Built (`drawread.js`, `drawing.js`): `<part>_drawing.pdf` after every run
+  and every change, one line under More files, and `<part>_drawing.dxf`
+  beside it in Engineer; A4, or Letter in inches. The CAD kernel reads the
+  part's STEP, so every size is the model's; not off the sections, which
+  have only cuts through the part and no view of it. The views (third
+  angle) show the edges seen, solid; where two faces run smoothly into
+  each other, thin; hidden edges dashed, but not in the view at an angle,
+  nor in a view of over 1500 edges. Each size once: the box; holes and
+  pegs with their count, how they lie ("6 × Ø6.6 on Ø80", "4 × Ø6.6, 64 ×
+  34 apart"), through or how deep, and the standard size the report names;
+  the rounds. Up to eight stand beside a view, the rest among the notes; a
+  round part has its diameter once. A size whose surfaces the scan hardly
+  saw (under 20 %, as the report's) has a *, explained on the sheet. The
+  DXF is the sheet at true size. A test holds every text apart from every
+  other, from the lines and in the frame, on eight parts made for it (1 mm
+  to 1.5 m, fourteen sizes of hole, a slanted one). Left out:
+  where the holes lie in the part (measure in the DXF), wall thicknesses
+  inside the box, cones and countersinks, angles, threads, tolerances per
+  size, a section view, a second sheet. A check of a CAD part has no
+  drawing; of a broken part the whole one is drawn. A STEP that takes over
+  90 seconds to read has none, said in the log. Tried on ten STEPs of
+  earlier runs, and on the engine 24 December on the bench's plate from its
+  scan (the one on a table with the flange, A9): its eight sizes, 80 × 50 ×
+  6.04 *, Ø20 and 4 × Ø6.6, 64 × 34 apart, each the model's to 0.01 mm, on
+  one A4 sheet. A part of 1830 faces takes 17 seconds, most of it in the
+  CAD kernel.
+  *Done when:* the bench plate's drawing
   gives every one of its eight sizes, each equal to the model's, on one A4
   or Letter sheet.
 - **D9 · A copy anyone can open · Both · M · P3.** Added 23 December by the
@@ -525,7 +640,7 @@ against the program itself before relying on it.
 4. Throughout: PLAN.md's open items (SEC-3 to SEC-6, BUG-4 to BUG-7, UX-10,
    PRO-3, PRO-4, QA-3) and REL-1, which waits on the first signed release
    (updates come from the GitHub releases since 23 December).
-5. **Phase 4 (added 23 December, from a review of every open plan; none
+5. **Phase 4 (added 23 December, from a review of every open plan; B8
    built):** B8 a scan added to a part already built, then B7 inspection by
    datums and limits, D8 a drawing of the part, A9 several parts from one
    scan, D9 a copy anyone can open. The window's own items are `STUDIO.md`

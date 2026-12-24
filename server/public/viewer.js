@@ -937,6 +937,24 @@ export function createViewer(el, { cubeHost = null } = {}) {
       cutAgain(`look/${jobId}`)
       return { scan: true }
     },
+    /**
+     * The scan not yet run (showLook) in its parts' colours (app/severalparts.js): labels, a byte for each triangle or
+     * point drawn; colours, by it. Returns whether it was.
+     */
+    paintParts(labels, colours) {
+      const mesh = unrun ?? points
+      if (!mesh || !shown?.startsWith('look/')) return false
+      const each = unrun ? 3 : 1
+      if (labels.length * each * 3 !== mesh.geometry.getAttribute('position').array.length) return false
+      const rgb = colours.map((c) => new THREE.Color(c))
+      const out = new Float32Array(9 * labels.length * (each / 3))
+      for (let i = 0; i < labels.length; i++) for (let c = 0; c < each; c++) (rgb[labels[i]] ?? rgb[0]).toArray(out, 3 * (each * i + c))
+      mesh.geometry.setAttribute('color', new THREE.BufferAttribute(out, 3))
+      mesh.material.color.set('#ffffff')
+      mesh.material.vertexColors = true
+      mesh.material.needsUpdate = true
+      return true
+    },
     /** Whether what the view holds, or is loading, is this job's: not the part shown before it. */
     showsJob(jobId) {
       return shown !== null && (shown.startsWith(`${jobId}/`) || shown.startsWith(`look/${jobId}/`))

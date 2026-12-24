@@ -14,7 +14,7 @@ export const statusWord = (s) => (STATUS[s] ? t(STATUS[s]) : s)
 const STATUS_LONG = { target_reached: mark('target reached, verdict open') }
 export const statusLine = (s) => (STATUS_LONG[s] ? t(STATUS_LONG[s]) : statusWord(s))
 // The steps of a run (pipeline.js stage()), as the job's line says them.
-const STAGES = { engine: mark('starting the engine'), ingest: mark('reading the files'), cleanfirst: mark('cleaning the scan'), merge: mark('merging the scans'), open: mark('opening the scan'), wrap: mark('closing the point cloud'), inspect: mark('checking the scan'), repair: mark('repairing the scan'), align: mark('aligning'), model: mark('modelling'), review: mark('second opinion'), export: mark('exporting'), verify: mark('measuring against the scan'), report: mark('writing the report'), edit: mark('making the change'), try: mark('trying the change'), revert: mark('going back'), instruction: mark('making the change'), clean: mark('starting'), scans: mark('reading the scans'), steps: mark('playing the steps'), mesh: mark('making the mesh'), mend: mark('mending the mesh'), meshread: mark('reading the mesh') }
+const STAGES = { engine: mark('starting the engine'), ingest: mark('reading the files'), cleanfirst: mark('cleaning the scan'), merge: mark('merging the scans'), open: mark('opening the scan'), wrap: mark('closing the point cloud'), inspect: mark('checking the scan'), repair: mark('repairing the scan'), align: mark('aligning'), model: mark('modelling'), review: mark('second opinion'), export: mark('exporting'), verify: mark('measuring against the scan'), report: mark('writing the report'), edit: mark('making the change'), try: mark('trying the change'), revert: mark('going back'), add: mark('adding the scan'), place: mark('placing it on the first scan'), instruction: mark('making the change'), clean: mark('starting'), scans: mark('reading the scans'), steps: mark('playing the steps'), mesh: mark('making the mesh'), mend: mark('mending the mesh'), meshread: mark('reading the mesh') }
 export const stageWord = (s) => (STAGES[s] ? t(STAGES[s]) : (s ?? ''))
 // The way a part was made (pipeline.js result.route), in the page's language rather than its code (AUDIT-2026-11-30 U13).
 const ROUTES = { agent: mark('AI model'), profile: mark('built-in route'), 'agent+profile': mark('AI model, then the built-in route'), inspect: mark('checked against a CAD part'), hand: mark('by hand, in Studio') }
@@ -39,12 +39,14 @@ export const openIn = (r) => Boolean(r && (r.manifold === false || r.anglesOff >
 export const opensCount = (status) => status !== 'changed' && status !== 'done'
 /** A cleanup nothing was done in yet: its scans read, no step made. clean: the job's result.clean. */
 export const notCleaned = (c) => c.steps === 0 && c.kept === c.points && !c.mesh
-const PLAIN = { good: mark('Good match'), close: mark('Close match'), look: mark('Needs a look'), busy: mark('Building'), queued: mark('In line'), turn: mark('Your turn'), failed: mark('Failed'), cancelled: mark('Cancelled'), stopped: mark('Stopped'), paused: mark('Paused'), draft: mark('Not started') }
+const PLAIN = { good: mark('Good match'), close: mark('Close match'), look: mark('Needs a look'), busy: mark('Building'), queued: mark('In line'), turn: mark('Your turn'), failed: mark('Failed'), cancelled: mark('Cancelled'), stopped: mark('Stopped'), paused: mark('Paused'), draft: mark('Not started'), apart: mark('In parts') }
 /** A job's badge: the plain grade or state (its colour in both levels), the exact status word in Engineer. */
 export function badgeOf(j) {
   const s = j.status
   const cls = FINISHED.includes(s) ? grade(s, j.result?.withinT, opensCount(s) && openIn(j.result)) : s === 'running' ? 'busy' : s === 'queued' ? 'queued' : s === 'waiting' || s === 'byhand' ? 'turn' : s === 'failed' ? 'failed' : s === 'cancelled' ? 'cancelled' : s === 'interrupted' ? 'stopped' : s === 'paused' ? 'paused' : s === 'draft' && j.look && !uploads.has(j.id) ? 'turn' : 'draft'
   const css = { queued: 'busy', stopped: 'turn', paused: 'turn', cancelled: '', draft: '' }[cls] ?? cls
+  // A scan whose parts are modelled each by itself (severalparts.js): nothing waits for the person here.
+  if (s === 'draft' && j.splitInto) return { cls: '', text: t(PLAIN.apart) }
   // A part waiting: its place in line, "Next" for the first.
   if (cls === 'queued') {
     const at = state?.queue?.order?.indexOf(j.id) ?? -1

@@ -2325,15 +2325,64 @@ requests, made under its own rules.
     the counts, and `<part>_points.csv` beside the report every point with
     its actual place. A CSV with no name column is still a point cloud.
   - **Tested** on made-up vertices (`test/points.test.js`) and the engine's
-    answer read in its source; not yet run through the engine (this
-    worktree has none, and the main checkout's would share the app's port).
-    Still to do: a label by a click on the scan and typed coordinates in the
-    window, and the deviation of chosen CAD faces alone.
+    answer read in its source.
+  - **Built 23 December, the rest** (`server/src/measured.js`,
+    `measureset.js`, `measurerun.js`; in the window *Points and faces*, under
+    Inspect, Engineer only): a point by a click or by typed coordinates,
+    chosen CAD faces with a tolerance of their own, and a size (a round
+    face's diameter, two faces' distance or angle) with its limits. One kind
+    of record for a clicked, a typed and a listed point, `from` saying which;
+    all in the same table of the report and the PDF, in `<part>_points.csv`
+    and `<part>_measured.csv`. Everything is read from the files the check
+    leaves in the job's folder, without the engine, so the list is changed on
+    a finished check and the papers follow. A face is within its tolerance
+    where 99 % of the scan on it is. What cannot be read does not fail a
+    part checked by hand; in a measuring plan (Y49) it leaves "cannot be
+    told". Where the faces of the CAD part cannot be read, the points of a
+    list are asked of the engine as before.
+  - **Run** once through the engine on the M12 charger case (its CAD mesh as
+    the scan, 20 points on it and one in the air): 20 read, all within
+    0.005 mm, the one in the air "no scan there"; then in the window a
+    clicked and a typed point, a face and a diameter added, one taken off,
+    and the PDF's text read. That scan is a CAD mesh: its Ø4 pin reads
+    3.972 mm, as its flat facets lie inside the circle, and its ± does not
+    say so. **Not tried:** a real scan, a scanner with a check on record, the
+    engine's own reading of the points after this change.
 - **Y49 · Measuring plans · Both · L · P1.** What was measured on one part
   saved as a plan and run on every next scan of it: from a folder, from the
   Inbox, or as each scan lands from the scanner (Y11), with a stop after a
   count or a time, a history, and what to do with a part that fails. With
   the bridge this is scanner to report with nothing clicked.
+  - **Built 24 December** (`server/src/plans.js`, `planruns.js`,
+    `planroutes.js`; in the window *Measuring plans*, Engineer only). A plan
+    is made of a finished check: its points, faces and sizes with their
+    tolerances, the part's own tolerance, the scan's units and spray, the
+    alignment (best fit) and a copy of the CAD part, in
+    `plans/<id>/plan.json`, with a version that goes up with each change of
+    what is measured. The file has places for B7's datums and for commands of
+    the engine in order (`calls`); a plan that asks for one this version does
+    not know is refused whole, and unknown fields are kept.
+  - Run from New scan (the plan chosen, only the scan dropped), from the
+    inbox (`Plans/<its name>`, or `{ "plan": "…" }` in a details file), and on
+    every scan of a folder, one after another, files only read, until a count,
+    a time or Stop. A part that fails, cannot be told or could not be measured:
+    go on, stop until a person says so, or copy the scan and its report to a
+    folder.
+  - A STEP that is not the plan's to the byte stops the run before anything is
+    measured, and says so. *Change the CAD part* looks for each face and point
+    on the new one, names what is not there and leaves it out only when told
+    to. The match is strict (place 0.05 mm, area 1 %, radius 0.005 mm): a face
+    the change touched has to be picked again.
+  - A line a run in the plan's history: pass, fail or cannot be told, every
+    value with its ±, as a list and a CSV. The run's record (Y107) names the plan
+    and its version and says when it was changed since.
+  - **Run** through the engine on the M12 charger case: by the inbox (stopped
+    at a point it could not read), on a folder of two (the same scan passed;
+    stretched 1 % in x it failed on three points and was set aside), a changed
+    STEP refused, then taken by the plan and run again. **Not tried:** a scan
+    landing from the scanner's program through the bridge (Y11), which does
+    not choose a plan yet; a folder run left for hours; a network share; real
+    scans of several parts.
 - **Y94 · Each dimension with its own ± · Both · L · P1 · part of it Engine.**
   A hole seen over a quarter of its circle is known worse than one seen all
   round, and Y89 knows only the scanner's error as a whole. Each fitted
@@ -2343,12 +2392,78 @@ requests, made under its own rules.
   on the report, and it is this ± that decides "cannot be told". The fits'
   share is a Banana Scan pull request. Held to the truth on made-up scans: the
   stated ± must cover the true value 95 times in 100.
+  - **The app's side built 24 December** (`server/src/featurefit.js`,
+    `measured.js`), without the engine: flat and round faces are fitted again
+    from the scan's points, and each figure is a weighted sum of those points'
+    errors. Its ± puts together the scatter, counted by how far neighbours err
+    together; the scanner's error by its last check, tried as a smooth bend at
+    five wave lengths and never divided by the number of points; and its scale
+    over the length. How much was seen comes out of the weights, with no rule
+    for it. Beside every value in the window, the report, the PDF and the CSVs;
+    a value within its ± of a limit "cannot be told". With no check of the
+    scanner on record its error is not in the ±, and the window says so.
+  - **Measured on made-up scans** (`test/coverage.test.js`, seeded, 60 of each
+    in the suite, `TRIALS=300` for these): a diameter seen all round 97.7 %,
+    over half 96.0, a quarter 98.3, a tenth 95.7; a thickness 98.7, a step 97.7,
+    hole to hole 98.7, an angle 98.7; together 97.7 %. The scanner's error left
+    out, where there was one, 55.8 %. Points, 360 at each of three seeds: 95.8,
+    94.4 and 96.1 %, 95.5 % together, so just at the bar and at one seed under it.
+    The first way of reading them, by the patch of 1 mm alone, covered 91.9 %:
+    a patch cannot show an error it shares, so the surface 6 mm round it is
+    read too.
+  - The made-up scanner errs in the way the ± supposes (smooth, as large as its
+    check says). **Not shown:** that a real scanner does; that takes a
+    reference part measured another way (Y90's bars). Not in the ±: the best
+    fit's own error, which moves points and faces but not sizes; the
+    facets of a coarse mesh (the Ø4 pin of the M12 charger, a CAD mesh, reads
+    3.972 ± 0.002); and tori, which are not offered as sizes.
+  - **What an engine change would give.** A fit answers `usedPoints`,
+    `regionSize`, `sigma`, `formError`, `residualMin` and `residualMax`, and
+    how much was seen only for cylinders, cones (`tubeCoverage`) and tori
+    (`spineCoverage`). Not enough: the ± needs, for each fit, the covariance of
+    its parameters for a unit error of a point, the points used (or their
+    numbers on the scan) with their normals and leftovers, and the coverage for
+    planes and balls as well. With those the engine's own dimensions, on
+    every kind of feature, take their ± from `spread()` as it is.
 - **Y92 · Parts of one kind, charted · Both · M · P2 · after Y49.** Y49 runs
   one plan on every next part and keeps a history. Added to it: each dimension
   charted across the parts with its limits, a warning when values drift
   towards a limit before any part fails, the usual capability figures (Cp,
   Cpk) once there are thirty parts, and the lot as CSV. A part is told from
   the next by a typed or scanned number, or counted.
+  - **Built (24 December), Engineer only as the plans are:** under *Results*
+    in the plan's window, a chart for each named point and size across the
+    parts (`server/src/plancharts.js`, `public/app/plancharts.js`), its
+    limits across, each value with its own ±, and a mark's shape saying within,
+    outside or cannot be told. A face's share within its tolerance is no
+    dimension: it is in the CSV only.
+  - **Which part:** by its serial number, typed or scanned into the field in
+    New scan, given in the scan's details file (the folder run reads one too
+    now), or typed on the part after its check; else counted. A part measured
+    again under its number counts as it came out last. Only what was measured
+    to the same limits, by the same datums and on the same CAD part is one row
+    of values; the others are counted and left out.
+  - **The drift:** a straight line through the last 8, 12, 18 or 27 parts,
+    told where its slope stands clear of the scatter (one side in 10,000) and
+    a part would reach its limit, less its own ±, within as many parts more.
+    Said once, by the part that brought it: in the window, the activity log
+    and the CSV. Made up: of parts drifting 0.001 to 0.004 mm each with a
+    scatter of 0.005 to 0.01 mm, 98 to 100 in 100 lots were warned of before
+    one was outside ±0.1 mm (86 in 100 with a scatter of 0.02 mm); of steady
+    lots of a hundred parts, 1 to 4 in 100 were warned of wrongly, for each
+    dimension.
+  - **Cp and Cpk from thirty parts on**, from the scatter between neighbouring
+    parts, and Ppk from all of it, each with its own ±: what so many parts can
+    say of a scatter, and the values' own ± as if it were the same way on every
+    part. Made up, 93 to 95 in 100 hold the true figure. Capable is said only
+    where both ranges are over 1.33 (the usual figure, a default), not capable
+    where one is under it; else it cannot be told, which thirty parts mostly
+    leave it at. They take the values to scatter evenly about their mean (a
+    normal distribution); whether they do is not checked.
+  - **The lot as CSV:** a line a dimension with its figures, then a line a part
+    with its values. *Every run as CSV* is as before, with the numbers.
+  - **Not tried:** real parts, a run of thirty in the app, a barcode scanner.
+    The charts were looked at in a browser with made-up parts, light and dark.
 - **Y93 · A repeatability study · Engineer · M · P2 · after Y49.** How far the
   whole chain, scanner, person and app, can be trusted on your own part, not
   on a reference object: the same parts scanned several times by several
@@ -2359,12 +2474,78 @@ requests, made under its own rules.
 - **Y50 · Features read off the CAD part · Both · M · P2.** Every plane,
   cylinder, cone, sphere, circle and slot of the STEP offered as a nominal
   feature at once, each measured on the scan.
+  - **Built (24 December), all but slots:** *All features*, beside Point, Faces
+    and Size (Engineer), from `featuresOf` in `server/src/measured.js`: a hole
+    a kernel wrote in halves is one; a circle is where a cylinder or a cone
+    meets a flat face square to it. Each is read by the same fits as the sizes,
+    with cones and balls added to them (`featurefit.js`): its diameter (a
+    cone: its angle; a flat face: how far it stands off) and how far its place
+    is off, each with its own ±, and how it leans. One with too little
+    scan says so and gives no figure. + puts one on the list with limits, which
+    is what a report and a plan then hold it to; the features themselves pass or
+    fail nothing. As a CSV too. At most 300, the largest first.
+  - **Slots** wait for Y46; a kind more in `featuresOf`. Simple does not get
+    it: what it would ask (limits) is a question. Tori are not read. A fillet
+    is offered as the cylinder it is, and its short arc has a wide ±.
+  - **Measured on made-up scans** (`test/features.test.js`, `TRIALS=300`): the
+    ± covers the truth for a cone's angle 97.3 % of the time, its rim 98.0 %, a
+    ball 98.7 %. On a made-up scan of the M12's STEP laid on it by the engine,
+    109 features in half a second, 8 of them not seen enough to read. **Not
+    tried:** a real scan.
 - **Y51 · Sections measured in 2D · Engineer · M · P2.** On a cut: the
   distances, angle, arc and corner radius, diameter and thickness Revo
   Measure lists, and the scan's outline laid over the CAD part's. Checked
   first against what the engine's 2D sheet already does.
+  - **What the engine's sheet does** (read in its manual, 24
+    December): a cut of the scan lands on its 2D Measure sheet, where points,
+    lines, circles, arcs and splines are fitted to it by a click on the edge,
+    and the distance between points and lines, the width between near-parallel
+    lines and the angle of two lines are read; a circle or arc gives its
+    diameter or radius; report, CSV, SVG and DXF of it. So every kind on Revo
+    Measure's list can be read there. What it does not do: lay the CAD part's
+    outline under the scan's, know a size's nominal or its limits, give a ±, or
+    be driven by this app's plans and reports.
+  - **Built (24 December): those.** *On a cut*, beside Point, Faces and Size
+    (Engineer), cuts the CAD part across X, Y or Z at any place and lays the
+    scan beside the cut over it, coloured by how far off it is. An arc clicked
+    gives its radius, or its diameter where it goes two thirds round; two lines
+    or arcs their distance (a thickness is that) or their angle. No engine is
+    asked (`server/src/cuts.js`). Each is an item in the list of sizes, with
+    limits, so the verdict, the reports, the CSVs, datums and plans take it as
+    any other; the cut stays at its place on the CAD part, and a new CAD part it
+    does not go through there loses the size, named. The scan is read within
+    0.25 mm of the cut, up to 2 mm where there are few points. Refused, with
+    the reason: walls more than 10° from square to the cut, round ones whose
+    axis leans, balls and tori.
+  - **Measured on made-up scans** (`test/cuts.test.js`, `TRIALS=120`): a 5 mm
+    corner, a hole, a cone, a 2 mm wall and three distances, each part made
+    otherwise than drawn: the ± covers the truth 97.7 % of the time. Quarter
+    rounds of 0.5 to 8 mm alone: 96 %; but 90 % where the scatter hangs
+    together over a length like the arc's own and no check of the scanner is on
+    record, for the arc alone cannot show it. **Not tried:** a real scan.
 - **Y52 · Reports as CSV and JSON · Both · S · P2.** Beside the PDF, with
   the project, part and inspector in the header.
+  - **Built (24 December):** every inspection report writes
+    `<part>_inspection.json` and `<part>_inspection.csv` beside its PDF
+    (`server/src/inspectiondata.js`), and writes them again with it at every
+    change of what is measured. At their head: project, part (name, number,
+    revision, serial number, customer), inspector, company, scan and CAD part;
+    then the verdict with its shares, how the scan was set, every
+    characteristic with its limits, its value, its own ± and its result, and
+    the places over tolerance. "Cannot be told" is written as that. Always in
+    English, in mm and degrees.
+  - **The header.** Project, serial number and inspector join the part's own
+    fields (`partfields.js`): typed in New scan or when a scan is first looked
+    at (Engineer), in a details file, or, on a finished check, under *At the
+    head of the report* in Points and faces, which prints the papers anew. A
+    measuring plan keeps its project and inspector for every part it measures,
+    never a serial number.
+  - **What is typed is only ever text.** Escaped in the PDF and its HTML; in
+    every CSV the app writes (now one `csv.js` for all; the named points'
+    did not guard their names) a cell starting with = + - @, a tab or their
+    full-width kin is kept as text; no tag in the Markdown report.
+  - **Not tried:** the CSV opened in Excel itself, and the PDF printed with
+    the new fields (its HTML is tested).
 - **Y53 · Units · Both · S · P3.** cm, m and feet beside mm and inches.
 
 ## Parity with Revo Scan 6.4.5: scanning

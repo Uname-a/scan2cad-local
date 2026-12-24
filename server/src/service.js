@@ -38,12 +38,17 @@ import { readTranscript } from './transcript.js'
 import { Engine } from './engine.js'
 import { EngineUpdates } from './engineupdate.js'
 import { JobStore } from './jobs.js'
+import { ADDED, addable } from './addscan.js'
+import { checkRoom } from './disk.js'
 import { LiveTry } from './live.js'
 import { Studio, STUDIO_CONFLICTS, STUDIO_INPUT } from './studio.js'
 import { settledIn } from './steplimit.js'
 import { StudioAsk } from './studioask.js'
 import { Inbox, scansWaiting } from './inbox.js'
 import { WatchedFolder, overlaps as watchedOverlaps } from './watched.js'
+import { PlanRuns, planJob } from './planruns.js'
+import { Plans } from './plans.js'
+import { planRoutes } from './planroutes.js'
 import { makeScannerBridge } from './capture/bridge.js'
 import { changedSince, fingerprint, readRecord } from './record.js'
 import { PROVIDERS, isLocalUrl } from './providers.js'
@@ -63,6 +68,8 @@ import { checkZipSize, streamZip, zipFiles } from './zip.js'
 import { exportSettings, importSettings, MAX_BYTES as SETTINGS_FILE_MAX } from './settingsio.js'
 import { OWN_FIELDS } from './partfields.js'
 import { partsCsv, partsOf, stepsOf } from './partsout.js'
+import { PARTS_LABELS, askable, keptParts } from './partsplit.js'
+import { assemblyOf } from './stepassembly.js'
 import { versionFacts, versionFile, versionSide } from './versions.js'
 import { costSource, estimatePart, monthSpend, priceOf } from './cost.js'
 import { aboutHowLong, routeFor, runsOf, scanSize, sizeIn } from './howlong.js'
@@ -72,11 +79,13 @@ import { storageReport } from './storage.js'
 import { part3mfEntries, partStl } from './calpart.js'
 import { checkReadings, newCalibrationId } from './calibration.js'
 import { calibrateApart } from './cloudwork.js'
-import { lookApart, lookMarkViewApart, markViewApart, stepFacesApart } from './scanwork.js'
+import { itemsOnApart, lookApart, lookMarkViewApart, markViewApart, partsApart, splitApart, stepFacesApart } from './scanwork.js'
 import { LOOK_SHAPE, keptLook, lookScans, lookTools, lookUnits, lookView } from './look.js'
 import { toRunMatrix } from './scanframe.js'
 import { scanIsMesh } from './scanmesh.js'
 import { partFaces } from './stepfaces.js'
+import { Measuring } from './measurerun.js'
+import { measureRoutes } from './measureroutes.js'
 import { MM_PER, UNITS, chooseUnits } from './units.js'
 import { SAMPLE, writeSample } from './sample.js'
 import { agentFarewell, agentSession, agentSessions, mcpSetup } from './external.js'
@@ -432,12 +441,16 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
   const syslog = (m) => log(`[${new Date().toLocaleTimeString()}] ${m}`)
   const engine = new Engine({ settings, log: syslog, pageHost })
   const jobs = new JobStore({ dir: JOBS_DIR, engine, settings, log: syslog })
+  // Points, faces and sizes measured on a scan checked against its CAD part (CAPTURE.md Y48).
+  const measuring = new Measuring({ jobs, settings: () => settings.get(), printPdf: (file) => engine.printPdf(file), log: syslog, headed: (job) => plans.numbered(job) })
+  // Measuring plans (plans.js, CAPTURE.md Y49): what was measured on one part, run on every next scan of it.
+  const plans = new Plans({ dir: path.join(DATA_DIR, 'plans'), log: syslog, itemsOn: itemsOnApart, readFaces: stepFacesApart })
   // "Clean the scan" jobs' lists of steps (cloud/cleanjobs.js, CLEANUP.md K1).
   const cleaning = new CleanJobs(jobs)
   // The graphics card for their neighbour searches (GPU.md GP15), unless Settings › Engine › Engine graphics is on Software.
   const card = new CardHost({ ...(cardPage ? { open: (url) => cardPage.open(url), close: () => cardPage.close() } : cardBrowser(settings)), wanted: () => graphicsChoice(settings.get()) !== 'software', log: syslog })
   useCardHost(card)
-  const inbox = new Inbox({ jobs, folder: settings.get().inbox.folder || defaultInbox(), log: syslog, presets: () => settings.get().presets, cleaning: () => settings.get().cleaning, stateFile: path.join(CONFIG_DIR, 'inbox-taken.json') })
+  const inbox = new Inbox({ jobs, folder: settings.get().inbox.folder || defaultInbox(), log: syslog, presets: () => settings.get().presets, cleaning: () => settings.get().cleaning, stateFile: path.join(CONFIG_DIR, 'inbox-taken.json'), plans: { named: plans.byName, ready: (plan) => plans.ready(plan, jobs), job: (plan, { name, source, steps, ...details }) => planJob({ jobs, plans, plan, name, source, steps, details }) } })
   // An inbox folder that cannot be made (a drive gone, no rights) is said, and the app starts without it (AUDIT A18).
   const startInbox = () => {
     try {
@@ -456,6 +469,28 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
     const s = settings.get()
     return s.watched.enabled && s.inbox.enabled && watchedOverlaps(s.watched.folder, s.inbox.folder || defaultInbox()) ? `The watched folder ${s.watched.folder} is the inbox folder, or inside it, or holds it: the inbox moves its scans away. Choose another folder.` : null
   }
+  // The plans run on every scan of a folder (planruns.js); each run's line in its plan's history.
+  const planRuns = new PlanRuns({ plans, jobs, log: syslog, taken: () => [settings.get().inbox.enabled && { folder: settings.get().inbox.folder || defaultInbox(), what: 'the inbox takes scans from' }, settings.get().watched.enabled && { folder: settings.get().watched.folder, what: 'the watched folder is' }].filter(Boolean) })
+  jobs.on((msg) => {
+    const job = msg.type === 'finished' && ['made', 'failed'].includes(msg.outcome) ? jobs.get(msg.id) : null
+    if (!job?.plan) return
+    let result = null
+    try {
+      if (msg.outcome === 'made') result = JSON.parse(fs.readFileSync(path.join(jobs.dirOf(job.id), 'result.json'), 'utf8'))
+    } catch {
+      /* said as not measured */
+    }
+    try {
+      const { drifts = [] } = plans.finished(job, { dir: jobs.dirOf(job.id), result }) ?? {}
+      const p = plans.get(job.plan.id)
+      if (drifts.length) broadcast({ type: 'plans', id: p.id, name: p.name, drifts: drifts.map((d) => d.name) })
+      if (p?.held?.job === job.id) broadcast({ type: 'plans', id: p.id, name: p.name, held: job.name })
+    } catch (err) {
+      syslog(`${job.name}: its line could not be written in its plan's history: ${err.message}`)
+    }
+  })
+  plans.onChange((p) => broadcast({ type: 'plans', id: p?.id ?? null }))
+  if (openInbox) planRuns.open()
   const applyWatched = () => {
     if (!openInbox) return null
     const clash = watchedClash()
@@ -484,7 +519,11 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       cleanPreset = cleanPresetNamed(settings.get().cleaning?.presets, b.cleanPreset)
       if (!cleanPreset) throw Object.assign(new Error(`No cleanup preset named "${b.cleanPreset.slice(0, 60)}".`), { status: 400 })
     }
-    return jobs.markPreset(jobs.create({ cleanPreset, name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units, checkAxes: b.checkAxes === true, broken: b.broken, scanFrame: typeof b.scanFrame === 'boolean' ? b.scanFrame : null, hideNames: typeof b.hideNames === 'boolean' ? b.hideNames : null, pieces: b.pieces === true, agent: b.agent === 'external' ? 'external' : null, route: ['builtin', 'hand'].includes(b.route) ? b.route : null, calibration: typeof b.calibration === 'string' ? b.calibration : null, purpose: typeof b.purpose === 'string' ? b.purpose : null, fields: { ...b, material: d?.material, process: d?.process }, ...(extra.source === 'scanner' ? { source: 'scanner', capture: extra.capture ?? null, cleanFirst: extra.cleanFirst === true } : {}) }), d?.preset)
+    // By a measuring plan (plans.js): its CAD part goes in with it, and what it says is asked of the scan.
+    const plan = b.plan ? (plans.get(String(b.plan)) ?? plans.byName(b.plan)) : null
+    if (b.plan && !plan) throw Object.assign(new Error('No such measuring plan.'), { status: 400 })
+    const make = (x) => (plan ? planJob({ jobs, plans, plan, details: x }) : jobs.create(x))
+    return jobs.markPreset(make({ cleanPreset, name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units, checkAxes: b.checkAxes === true, broken: b.broken, scanFrame: typeof b.scanFrame === 'boolean' ? b.scanFrame : null, hideNames: typeof b.hideNames === 'boolean' ? b.hideNames : null, pieces: b.pieces === true, agent: b.agent === 'external' ? 'external' : null, route: ['builtin', 'hand'].includes(b.route) ? b.route : null, calibration: typeof b.calibration === 'string' ? b.calibration : null, purpose: typeof b.purpose === 'string' ? b.purpose : null, fields: { ...b, material: d?.material, process: d?.process }, ...(extra.source === 'scanner' ? { source: 'scanner', capture: extra.capture ?? null, cleanFirst: extra.cleanFirst === true } : {}) }), d?.preset)
   }
 
   /** The past runs an estimate of a run's time goes by (howlong.js). */
@@ -503,6 +542,21 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
     }
     jobs.setLook(j.id, facts)
     return facts
+  }
+
+  // The parts a scan holds (partsplit.js, ROADMAP A9), told in a worker after its look, once however many ask.
+  const telling = new Map()
+  const splitting = new Set()
+  const partsIn = async (j) => {
+    if (!askable(j)) return null
+    await lookOf(j)
+    const dir = jobs.dirOf(j.id)
+    const args = { dir, inputDir: path.join(dir, 'input'), job: { units: j.units ?? null, inspect: j.inspect ?? null } }
+    const kept = keptParts(dir, args.inputDir, args.job)
+    if (kept) return kept
+    const key = `${j.id}/${j.units}`
+    if (!telling.has(key)) telling.set(key, partsApart(args).finally(() => telling.delete(key)))
+    return await telling.get(key)
   }
 
   // The slicers on this computer (slicing.js): the desktop app's own list, else the same search where it is at hand. slicing: for tests.
@@ -867,7 +921,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
     if (p === '/api/inbox/waiting' && m === 'GET') {
       // ?folder=: that one; ?default: the default inbox (the folder box left empty); neither: the one set.
       const folder = url.searchParams.get('folder') || (url.searchParams.has('default') ? defaultInbox() : settings.get().inbox.folder || defaultInbox())
-      return send(res, 200, { folder, scans: scansWaiting(folder, settings.get().presets, settings.get().cleaning) })
+      return send(res, 200, { folder, scans: scansWaiting(folder, settings.get().presets, settings.get().cleaning, plans.byName) })
     }
     // The scans in a folder not yet taken (watched.js, CLEANUP.md K77): asked before the watched folder is switched on or
     // moved, as each would be cleaned at once. ?folder=: that one; none: the one set.
@@ -1284,7 +1338,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         const file = path.join(input, path.basename(String(f.name)))
         files.set(f.name, fs.existsSync(file) ? await fingerprintKept(file) : null)
       }
-      return send(res, 200, { record, file: name, changed: changedSince(record, { calibrations: settings.get().calibration?.list ?? [], files, app: APP_VERSION }) })
+      return send(res, 200, { record, file: name, changed: changedSince(record, { calibrations: settings.get().calibration?.list ?? [], files, app: APP_VERSION, plans: plans.get }) })
     }
     // Every file the part has, in one zip (zip.js), named after the part.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/zip$/)
@@ -1362,6 +1416,59 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       }
       const now = jobs.get(j.id) ?? j
       return send(res, 200, { ...lookView(facts, now, { cleanedFirst: jobs.cleanedFirst(now) }), job: jobs.summary(now) })
+    }
+    // Several parts in one scan (partsplit.js, ROADMAP A9): GET what it holds — { ask: whether to, parts, left } —;
+    // /parts/shape, of which part each thing the look draws is (a byte each, 0 none); POST { parts: [numbers] }, each
+    // named made a part of its own, where it lay, and started.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/parts(?:\/(shape))?$/)
+    if (mm && (m === 'GET' || (m === 'POST' && !mm[2]))) {
+      const j = jobs.get(mm[1])
+      if (!j) return send(res, 404, { error: 'No such job' })
+      if (!jobs.canLook(j)) return send(res, 409, { error: 'A scan is taken apart before its first run: this one has run.' })
+      try {
+        const facts = await partsIn(j)
+        const file = path.join(jobs.dirOf(j.id), PARTS_LABELS)
+        if (m === 'GET' && mm[2]) {
+          if (!facts?.parts.length || !fs.existsSync(file)) return send(res, 404, { error: 'This scan holds no several parts.' })
+          res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': fs.statSync(file).size, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
+          return fs.createReadStream(file).pipe(res)
+        }
+        if (m === 'GET') return send(res, 200, { ask: Boolean(facts?.parts.length) && !jobs.partsMade(j).length, parts: (facts?.parts ?? []).map(({ k, size, share }) => ({ k, size, share })), left: facts?.left ?? null })
+        if (!facts) return send(res, 409, { error: 'What is set on this scan (a box to keep, what is marked) holds for it as one: take it off to model each part.' })
+        const b = await readJson(req)
+        const wanted = [...new Set(Array.isArray(b.parts) ? b.parts : [])].filter((k) => facts.parts.some((x) => x.k === k)).sort((x, y) => x - y)
+        if (!wanted.length) return send(res, 400, { error: 'Name the parts to model, by their numbers.' })
+        if (jobs.partsMade(j).length) return send(res, 409, { error: 'The parts of this scan are modelled already.' })
+        if (splitting.has(j.id)) return send(res, 409, { error: 'The parts are being written out already.' })
+        splitting.add(j.id)
+        try {
+          const dir = jobs.dirOf(j.id)
+          const inputDir = path.join(dir, 'input')
+          checkRoom(jobs.dir, 3 * fs.readdirSync(inputDir).reduce((n, f) => n + fs.statSync(path.join(inputDir, f)).size, 0), { what: 'a scan for each part' })
+          const pieces = await splitApart({ dir, inputDir, job: { units: j.units ?? null, inspect: j.inspect ?? null }, wanted })
+          const units = lookUnits(await lookOf(j), j.units).units
+          return send(res, 200, { jobs: jobs.splitInto(j.id, pieces, { units }).map((c) => jobs.summary(c)) })
+        } finally {
+          splitting.delete(j.id)
+        }
+      } catch (err) {
+        if (!err.status) syslog(`The parts of ${j.name}: ${err.message}`)
+        return send(res, err.status ?? 500, { error: err.status || err.code === 'disk-full' ? err.message : 'The parts of this scan could not be told apart. It can still be built as one.' })
+      }
+    }
+    // One STEP of the parts a scan was taken apart into, each where it lay (stepassembly.js): from the scan's own job or any part's.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/assembly$/)
+    if (mm && m === 'GET') {
+      const j = jobs.get(mm[1])
+      if (!j) return send(res, 404, { error: 'No such job' })
+      try {
+        const a = assemblyOf(jobs, j)
+        if (!a) return send(res, 404, { error: 'One STEP holds a scan’s parts once two of them are finished.' })
+        res.writeHead(200, { 'Content-Type': 'application/step', 'Content-Disposition': attachment(`${safeName(a.name)}_assembly.step`), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
+        return res.end(a.text, 'latin1')
+      } catch (err) {
+        return send(res, 500, { error: `One STEP of the parts could not be made: ${err.message}` })
+      }
     }
     // What a part is to be, changed before its first run (jobs.setDetails): { description, tolerance, sprayMm, units,
     // checkAxes, scanFrame, purpose (cad, print or sheet), cleanPreset (a cleanup: a preset's name, '' for by hand) },
@@ -1572,6 +1679,8 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         return send(res, 400, { error: err.message })
       }
     }
+    if (await planRoutes({ req, res, p, m, url, send, readJson, receiveUpload, plans, runs: planRuns, jobs, maxUpload })) return
+    if (await measureRoutes({ req, res, p, m, send, readJson, measuring })) return
     // The part built again with another model, as a new job beside it (jobs.runAgain): { provider, model }, provider 'none' for the built-in route.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/again$/)
     if (mm && m === 'POST') {
@@ -1758,6 +1867,34 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         const over = agentFarewell(mm[1])
         if (over) return send(res, 409, { error: over })
         return send(res, err.code === 'cancelled' ? 409 : 500, { error: err.code === 'cancelled' ? 'The run was cancelled or paused in the app.' : err.message })
+      }
+    }
+    // A scan added to a part already built (addscan.js, ROADMAP.md B8): its file sent, then added.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/scans\/([^/]+)$/)
+    if (mm && m === 'PUT') {
+      const j = jobs.get(mm[1])
+      if (!j) return send(res, 404, { error: 'No such job' })
+      const name = path.basename(jobs.inputPath(j.id, decodePart(mm[2])))
+      const can = addable(name)
+      if (!can.ok) return send(res, 415, { error: can.why })
+      if (!j.result) return send(res, 409, { error: 'Only a finished part takes another scan.' })
+      const size = Number(req.headers['content-length'] || 0)
+      if (size > maxUpload) return send(res, 413, { error: 'File too large' })
+      checkRoom(jobs.dirOf(j.id), 3 * size, { what: 'another scan of this part' })
+      const added = crypto.randomBytes(4).toString('hex')
+      const dir = path.join(jobs.dirOf(j.id), ADDED, added)
+      fs.mkdirSync(dir, { recursive: true })
+      const got = await receiveUpload(req, res, path.join(dir, name), path.join(dir, '.upload.part'), maxUpload)
+      if (got === null) return fs.rmSync(dir, { recursive: true, force: true })
+      return send(res, 200, { ok: true, id: added, file: name, size: got })
+    }
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/scans$/)
+    if (mm && m === 'POST') {
+      if (studio.state()?.job === mm[1]) return send(res, 409, { error: 'This part is open in Studio: update it or discard its changes there first.', code: 'busy' })
+      try {
+        return send(res, 200, jobs.summary(jobs.addScan(mm[1], await readJson(req))))
+      } catch (err) {
+        return send(res, err.status ?? 409, { error: err.message, code: err.code })
       }
     }
     // A part scanned in pieces: pairs of points that place each piece on the first (CLEANUP.md K31), for its next run.
@@ -2277,6 +2414,8 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         'the graphics card page': () => card.stop(),
         'the inbox': () => inbox.stop(),
         'the watched folder': () => watched.stop(),
+        'the measuring': () => measuring.stop(),
+        'the measuring plans': () => planRuns.close(),
         'the scanner add-on': () => bridge.stop(),
         'the model downloads': () => Object.values(local.downloads).forEach((d) => d.abort?.abort()),
         'the web server': () => {

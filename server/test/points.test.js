@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { isPointsList, measurePoints, pointVerdict, pointsCsv, pointsWords, readPoint, readPointsList } from '../src/points.js'
-import { withPoints } from '../src/inspect.js'
+import { withMeasured } from '../src/measureset.js'
 import { renderReport } from '../src/report.js'
 import { tempDir, removeMade } from './revoproject.js'
 
@@ -125,25 +125,26 @@ test("each point judged at its tolerance with the scanner's error; the ball wide
     strict.points.map((p) => p.verdict),
     ['untold', 'out', 'in', 'none'],
   )
-  assert.equal(pointsWords(strict, en), '4 named points: 1 within their tolerance; 1 outside it (B); 1 the scanner’s error could take either way; 1 with no scan there to read')
+  assert.equal(pointsWords(strict, en), '4 named points: 1 within their tolerance; 1 outside it (B); 1 that cannot be told; 1 with no scan there to read')
 })
 
 test("the part's verdict with its points; the CSV beside the report; the report's table", () => {
   const pass = { pass: true, untold: false, words: 'Pass: 99.5 % of the scan within ±0.1 mm of the CAD part (the mark is 99 %).' }
   const pts = (verdicts) => ({ points: verdicts.map((v, i) => ({ name: `P${i + 1}`, nominal: [i, 0, 0], normal: [0, 0, 1], deviationMm: v === 'none' ? undefined : 0.01, tolMm: 0.1, verdict: v })), in: verdicts.filter((v) => v === 'in').length, out: verdicts.filter((v) => v === 'out').length, untold: verdicts.filter((v) => v === 'untold').length, none: verdicts.filter((v) => v === 'none').length })
+  const withPoints = (verdict, points) => withMeasured(verdict, { points })
   const failed = withPoints(pass, pts(['in', 'out']))
   assert.deepEqual([failed.pass, failed.untold], [false, false])
   assert.equal(failed.words, 'Fail: 1 of the 2 named points outside their tolerance (P2). 99.5 % of the scan within ±0.1 mm of the CAD part (the mark is 99 %).')
   const untold = withPoints(pass, pts(['in', 'untold']))
   assert.deepEqual([untold.pass, untold.untold], [null, true])
-  assert.match(untold.words, /^Cannot be told: 1 of the named points \(P2\)/)
+  assert.match(untold.words, /^Cannot be told: 1 of the 2 named points within their own ± of a limit \(P2\)/)
   assert.equal(withPoints(pass, pts(['in', 'none'])), pass, 'a point with no scan under it changes nothing')
   assert.equal(withPoints(null, pts(['out'])), null)
 
-  const csv = pointsCsv([{ name: 'hole, top', nominal: [1, 2, 3], normal: [0, 0, 1], actual: [1, 2, 3.05], deviationMm: 0.05, tolMm: 0.1, verdict: 'in', n: 40, scatterMm: 0.01 }, { name: 'D', nominal: [0, 0, 0], normal: null, tolMm: 0.1, verdict: 'none' }])
-  assert.equal(csv, 'name,x,y,z,nx,ny,nz,actual_x,actual_y,actual_z,deviation_mm,tolerance_mm,verdict,points_read,scatter_mm\r\n"hole, top",1,2,3,0,0,1,1,2,3.05,0.05,0.1,in,40,0.01\r\nD,0,0,0,,,,,,,,0.1,none,,\r\n')
+  const csv = pointsCsv([{ name: 'hole, top', nominal: [1, 2, 3], normal: [0, 0, 1], actual: [1, 2, 3.05], deviationMm: 0.05, u: 0.02, tolMm: 0.1, verdict: 'in', n: 40, scatterMm: 0.01, from: 'csv' }, { name: 'D', nominal: [0, 0, 0], normal: null, tolMm: 0.1, verdict: 'none', from: 'typed' }])
+  assert.equal(csv, 'name,x,y,z,nx,ny,nz,actual_x,actual_y,actual_z,deviation_mm,plus_minus_mm,tolerance_mm,verdict,points_read,scatter_mm,from\r\n"hole, top",1,2,3,0,0,1,1,2,3.05,0.05,0.02,0.1,in,40,0.01,csv\r\nD,0,0,0,,,,,,,,,0.1,none,,,typed\r\n')
 
   const md = renderReport({ name: 'plate', status: 'not_done', route: 'inspect', scanFile: 'plate.ply', tolerance: { T: 0.1 }, review: { withinT: 99.5 }, inspect: { reference: 'plate.step', verdict: failed, points: { file: 'plan.csv', ...pts(['in', 'out']) } }, warnings: [] })
   assert.match(md, /2 named points: 1 within their tolerance; 1 outside it \(P2\)\./)
-  assert.match(md, /\| P2 \| 1, 0, 0 \| 0\.01 \| 0\.1 \| outside \|/)
+  assert.match(md, /\| P2 \| 1, 0, 0 \| 0\.01 \| — \| 0\.1 \| outside \|/)
 })

@@ -22,6 +22,7 @@ import { mdToHtml, showLog } from './log.js'
 import { forgetSize } from './headsize.js'
 import { keepingRoom } from './holdhead.js'
 import { looking, showLookPanel } from './look.js'
+import { measuredVerdict } from './measuredwords.js'
 import { addMarks, showMarks, syncMarks } from './marks.js'
 import { AGENT_PAST, renderJobs, setSideOpen, sideOpen } from './parts.js'
 import { renderSteps } from './run.js'
@@ -29,7 +30,8 @@ import { openNew } from './newscan.js'
 import { forgetPointing } from './pointing.js'
 import { openSettings } from './settings.js'
 import { syncStudio } from './studio.js'
-import { offers, renderNext } from './nextstep.js'
+import { offers, rebuildPaid, renderNext } from './nextstep.js'
+import { addedHtml, pickScan, takesScan } from './addscan.js'
 import { syncPlaces } from './places.js'
 import { pickTab, syncTabs, tabAvail } from './tabs.js'
 import { showTree, showTried, tree, treeEdits } from './tree.js'
@@ -206,6 +208,9 @@ export function verdictOf(job, result) {
     const vars = { pct: num(w), T: len(T) }
     const iv = result?.inspect?.verdict
     if (iv) {
+      // Named points, chosen faces or sizes that decide it (Y48): said, not the whole part's share.
+      const own = measuredVerdict(result)
+      if (own) return own
       const ref = { ...vars, file: result.inspect.reference, mark: num(iv.passPct) }
       if (iv.untold) return { cls: 'close', text: tu('Cannot be told: {pct} % of the scan within ±{T} mm of {file}, against the {mark} % it takes to pass, and the scanner’s own error (±{e} mm by its last check) could take it either way.', { ...ref, e: len(iv.errorMm) }) }
       return iv.pass ? { cls: 'good', text: tu('Pass: {pct} % of the scan within ±{T} mm of {file}.', ref) } : { cls: 'look', text: tu('Fail: {pct} % of the scan within ±{T} mm of {file}, under the {mark} % it takes to pass. The red and blue areas show where the part differs from it.', ref) }
@@ -235,6 +240,7 @@ export function verdictOf(job, result) {
   if (s === 'byhand') return { cls: 'turn', text: t('Your turn: the scan is ready to be modelled in Studio.') }
   if (s === 'failed') return { cls: 'failed', text: failureOf(job).title }
   // Shown before it runs (look.js): the scan in the view, what it is to be, and one button to start it.
+  if (s === 'draft' && job.splitInto) return { cls: '', text: t('This scan’s parts are modelled each by itself.') }
   if (s === 'draft' && looking(job)) return { cls: 'turn', text: t('Your turn: look the scan over, then start.') }
   if (s === 'cancelled') return { cls: '', text: t('Cancelled.') }
   if (s === 'interrupted') return { cls: 'turn', text: t('Stopped when the app closed.') }
@@ -282,6 +288,8 @@ function drawHead() {
   renderRunChoices(job, detail?.result)
   if (offers('improve')) $('#d-route').hidden = true
   $('#d-delete').hidden = job.status === 'running'
+  $('#d-add-scan').hidden = !takesScan(detail)
+  $('#d-add-scan').title = [t('Another scan of this part, of what the first did not see: placed on the first, and the part measured against it'), rebuildPaid(job)].filter(Boolean).join('. ')
   renderVersions(job)
   // What was sent to the AI model (F9): for a part an AI model has worked on.
   $('#d-sent').hidden = !(job.usage || job.spent || /agent/.test(job.result?.route ?? ''))
@@ -369,9 +377,10 @@ function adviceHtml(a) {
   }
   if (a.kind === 'missing') {
     const what = t('{pct} % of the part has no scan near it: the model filled it in.', { pct: num(a.pct) })
-    const sides = a.unseen?.length ? t('Not scanned: {sides}. The side a part stands on is never seen: scan it again turned over, and drop both scans together as one part, scanned in pieces.', { sides: a.unseen.map(sideName).join(', ') }) : ''
+    const sides = a.unseen?.length ? t('Not scanned: {sides}. The side a part stands on is never seen: scan it again standing on another, and add that scan to this part. Leave marker dots on the part in both scans, or see some of the same faces in both.', { sides: a.unseen.map(sideName).join(', ') }) : ''
     const more = t('Deep holes and pockets need the scanner tilted into them; thin edges and inside corners, scanning closer.')
-    return `<li>${esc(what)}${sides ? ` ${esc(sides)}` : ''} ${esc(more)}</li>`
+    const add = takesScan(detail) ? ` ${esc(rebuildPaid(detail.job))} <button type="button" class="link" id="d-advice-scan">${esc(t('Add a scan of it…'))}</button>` : ''
+    return `<li>${esc(what)}${sides ? ` ${esc(sides)}` : ''} ${esc(more)}${add}</li>`
   }
   return ''
 }
@@ -432,9 +441,11 @@ export function renderChecks() {
   const checks = result?.scanChecks ?? []
   // Scanning advice (scanadvice.js): faces that read noisy and the part's share with no scan near, with their likely causes.
   const advice = result?.scanAdvice ?? []
-  $('#d-checks').hidden = (!checks.length && !advice.length) || job.status === 'running' || job.status === 'queued'
-  $('#d-checks').innerHTML = [checks.length ? `<b>${esc(t('Scan check'))}</b><ul>${checks.map((c) => `<li>${esc(checkText(c))}</li>`).join('')}</ul>` : '', advice.length ? `<b>${esc(t('Scanning advice'))}</b><ul>${advice.map(adviceHtml).join('')}</ul>` : ''].join('')
+  const added = addedHtml(result)
+  $('#d-checks').hidden = (!checks.length && !advice.length && !added) || job.status === 'running' || job.status === 'queued'
+  $('#d-checks').innerHTML = [added ? `<b>${esc(t('Added scan'))}</b><ul>${added}</ul>` : '', checks.length ? `<b>${esc(t('Scan check'))}</b><ul>${checks.map((c) => `<li>${esc(checkText(c))}</li>`).join('')}</ul>` : '', advice.length ? `<b>${esc(t('Scanning advice'))}</b><ul>${advice.map(adviceHtml).join('')}</ul>` : ''].join('')
   if ($('#d-advice-spray')) $('#d-advice-spray').onclick = openSpray
+  if ($('#d-advice-scan')) $('#d-advice-scan').onclick = pickScan
 }
 
 function renderDetail() {
@@ -447,14 +458,17 @@ function renderDetail() {
   const figures = []
   const figure = (label, value, more = {}) => figures.push({ label, value, ...more })
   // Numbers as the page's language writes them, "37,5 %" in German (AUDIT-2026-11-30 U13).
-  if (result?.review) figure(tu('within ±{T} mm', { T: len(result.tolerance?.T) }), `${num(result.review.withinT ?? '?')} %`)
+  // Set by its datums, the verdict's share goes first, and the rest are said to be the best fit's.
+  const set = result?.inspect?.datums?.set ? result.inspect.datums : null
+  if (set) figure(tu('within ±{T} mm, by the datums', { T: len(result.tolerance?.T) }), `${num(set.withinT ?? '?')} %`)
+  if (result?.review) figure(set ? tu('within ±{T} mm, by best fit', { T: len(result.tolerance?.T) }) : tu('within ±{T} mm', { T: len(result.tolerance?.T) }), `${num(result.review.withinT ?? '?')} %`)
   // The tolerable band beside T (AUDIT Q3), and the ideal band where T was widened past it.
   const bands = result?.bands
-  if (bands?.ideal && Number(result.tolerance?.T) !== bands.ideal.mm) figure(tu('within ±{T} mm, the ideal', { T: len(bands.ideal.mm) }), `${num(bands.ideal.pct ?? '?')} %`, { line: true })
-  if (bands?.tolerable) figure(tu('within ±{T} mm, tolerable', { T: len(bands.tolerable.mm) }), `${num(bands.tolerable.pct ?? '?')} %`, { line: true })
+  if (bands?.ideal && Number(result.tolerance?.T) !== bands.ideal.mm) figure(set ? tu('within ±{T} mm, the ideal, by best fit', { T: len(bands.ideal.mm) }) : tu('within ±{T} mm, the ideal', { T: len(bands.ideal.mm) }), `${num(bands.ideal.pct ?? '?')} %`, { line: true })
+  if (bands?.tolerable) figure(set ? tu('within ±{T} mm, tolerable, by best fit', { T: len(bands.tolerable.mm) }) : tu('within ±{T} mm, tolerable', { T: len(bands.tolerable.mm) }), `${num(bands.tolerable.pct ?? '?')} %`, { line: true })
   const ang = result?.angles
   if (ang) figure(t('angles within ±{deg}°', { deg: num(ang.limitDeg) }), ang.off ? tn(ang.off, '{n} off', '{n} off') : t('all'), { line: true, go: ang.off ? 'off' : '' })
-  if (result?.review?.rms !== undefined) figure(t('rms deviation'), `${len(result.review.rms)} ${unitWord()}`, { line: true })
+  if (result?.review?.rms !== undefined) figure(set ? t('rms deviation, by best fit') : t('rms deviation'), `${len(result.review.rms)} ${unitWord()}`, { line: true })
   if (result?.route) figure(t('route'), routeWord(result.route))
   if (result?.stl) figure('STL', result.stl.manifold ? t('watertight') : t('open edges'), { line: true })
   if (result?.agent?.finish?.inferred?.length) figure(t('inferred regions'), String(result.agent.finish.inferred.length), { line: true, go: 'assumed' })
@@ -482,10 +496,12 @@ function renderDetail() {
         ? `<span>${
             cut.request?.instruction
               ? t('The app stopped before this change was made: <b>{instruction}</b>. The part is as it stood.', { instruction: esc(cut.request.instruction) })
-              : t('The app stopped before this change was made. The part is as it stood.')
-          }</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Make the change again'))}</button>`
+              : cut.request?.addScan
+                ? t('The app stopped before the scan <b>{file}</b> was added. The part is as it stood.', { file: esc(cut.request.addScan.file) })
+                : t('The app stopped before this change was made. The part is as it stood.')
+          }</span> <button type="button" id="d-resume-go" class="primary">${esc(cut.request?.addScan ? t('Add the scan again') : t('Make the change again'))}</button>`
         : `<span>${cutWords(cut, job.stage)}</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Pick up where it stopped'))}</button> <button type="button" id="d-resume-again">${esc(t('Start again'))}</button>`
-    const paid = cut.kind !== 'edit' ? paidWords(job, state) : cut.request?.instruction ? paidWords(job, state, { change: true }) : ''
+    const paid = cut.kind !== 'edit' ? paidWords(job, state) : cut.request?.instruction ? paidWords(job, state, { change: true }) : cut.request?.addScan ? rebuildPaid(job) : ''
     if (paid) $('#d-resume > span').append(` ${paid}`)
     const go = (p) => api(p, { method: 'POST' }).then(() => select(job.id)).catch(fail)
     $('#d-resume-go').onclick = () => go(`/api/jobs/${job.id}/resume`)

@@ -47,9 +47,12 @@ export function listVersions(dir) {
     .sort((a, b) => a.n - b.n)
 }
 
-/** How a state of the part came to be: { kind: 'built' | 'changed' | 'asked', changes, instruction }. */
+/** How a state of the part came to be: { kind: 'built' | 'changed' | 'asked' | 'scan', changes, instruction, file }. */
 export function howMade(result) {
   const last = result?.edits?.at(-1)
+  // A scan added since (addscan.js): the part's shape is the one before, measured against more.
+  const scan = result?.addedScans?.at(-1)
+  if (scan && !scan.rebuilt && !(last?.at > scan.at)) return { kind: 'scan', changes: [], file: String(scan.file) }
   if (!last) return { kind: 'built', changes: [] }
   const changes = (last.changes ?? []).map(String).slice(0, 20)
   return last.instruction ? { kind: 'asked', changes, instruction: String(last.instruction).slice(0, 500) } : { kind: 'changed', changes }

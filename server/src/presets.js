@@ -5,12 +5,14 @@
 // scan saved unattended — in a subfolder named after the preset, or with a
 // details file beside it: part.stl and part.json, the JSON holding any of
 // { preset, material, process, tolerance, description } and the part's own
-// { partNumber, revision, customer, note } (partfields.js).
+// { project, partNumber, revision, serial, customer, inspector, note }
+// (partfields.js).
 //
 // A job keeps the details as its description and tolerance, as when they
 // are typed: "Material: … Process: …" opens the description the model reads.
 
 import fs from 'node:fs'
+import { OWN_FIELDS } from './partfields.js'
 
 /** The details file beside a scan: the scan's name with .json. Larger than this, it is not read. */
 const DETAILS_MAX_BYTES = 64 * 1024
@@ -67,7 +69,13 @@ export function readDetailsFile(file) {
   }
   if (d === null || typeof d !== 'object' || Array.isArray(d)) return { error: 'not an object of details' }
   const out = {}
-  for (const k of ['preset', 'material', 'process', 'description', 'partNumber', 'revision', 'customer', 'note']) if (typeof d[k] === 'string') out[k] = d[k]
+  for (const k of ['preset', 'material', 'process', 'description', ...OWN_FIELDS]) {
+    if (typeof d[k] === 'string') out[k] = d[k]
+    // A serial number written as a number.
+    else if (typeof d[k] === 'number' && OWN_FIELDS.includes(k)) out[k] = String(d[k])
+  }
+  // Measured by a measuring plan (plans.js), by its name.
+  if (typeof d.plan === 'string' && d.plan.trim()) out.plan = d.plan
   // To clean, not model (CLEANUP.md K39): a cleanup preset's name, or true for Settings' own.
   if ((typeof d.clean === 'string' && d.clean.trim()) || d.clean === true) out.clean = d.clean
   if (typeof d.tolerance === 'number' || (typeof d.tolerance === 'string' && d.tolerance.trim())) out.tolerance = Number(d.tolerance)

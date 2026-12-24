@@ -689,6 +689,8 @@ test('the cleanup page: under the Rectangle tool a drag selects, Ctrl + drag tur
   assert.equal(await picked(), count, 'the selection stays as the view turns')
   await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
   await until("document.querySelector('#cl-picked').hidden", 'the selection let go')
+  // A key handler that answers false takes the letter away: nothing could be typed to the AI model.
+  assert.equal(await js("document.querySelector('#cl-ai-text').dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true }))"), true, 'a letter typed to the AI model stays')
   svc.jobs.remove(job.id)
 })
 

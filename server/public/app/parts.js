@@ -3,7 +3,7 @@
 // window's side.
 
 import { $, api, desktop, detail, esc, level, selected, setDetail, setSelected, state } from './core.js'
-import { dateText } from '../format.js'
+import { dateText, num } from '../format.js'
 import { language, t, tn } from '../i18n.js'
 import { lenAsIs, tu } from '../lengths.js'
 import { foundBy, foundIn, foundWords } from '../partsearch.js'
@@ -35,7 +35,7 @@ function madeWith(j) {
   return label.split('·').pop().trim().split('/').pop()
 }
 /** Stages past the modelling step's start: a part for the person's own agent no longer waits for it there. */
-export const AGENT_PAST = new Set(['edit', 'instruction', 'revert', 'review', 'export', 'verify', 'report'])
+export const AGENT_PAST = new Set(['edit', 'instruction', 'revert', 'add', 'place', 'review', 'export', 'verify', 'report'])
 /** Pictures asked for and not there (a part whose view showed nothing): not asked for again. */
 const noPicture = new Set()
 /** A job's part as a picture, the part alone (server listpicture.js): a CAD part's by its sheet of views, a cleanup's by its points. */
@@ -110,12 +110,14 @@ export function renderJobs() {
             : t('Check the axes, then build')
           : j.status === 'byhand'
           ? t('Ready to model in Studio')
+          : j.status === 'draft' && j.splitInto
+          ? tn(j.splitInto.length, '{n} part of it modelled by itself', '{n} parts of it, each modelled by itself')
           : j.status === 'draft' && j.look
           ? t('Look it over, then start')
           : j.result?.clean
             ? tn(j.result.clean.kept, '{n} point now', '{n} points now', { n: j.result.clean.kept.toLocaleString() })
             : j.result
-            ? tu('{pct} % within ±{T} mm', { pct: j.result.withinT ?? '?', T: lenAsIs(j.result.T) })
+            ? tu('{pct} % within ±{T} mm', { pct: num(j.result.inspect?.withinT ?? j.result.withinT ?? '?'), T: lenAsIs(j.result.T) })
             : j.error
               ? level() === 'engineer'
                 ? j.error

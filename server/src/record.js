@@ -6,8 +6,8 @@
 // by, with its program's version; the calibration in force and its date; the
 // scanner's last check and its error (Y89), and any trim (Y87, not built:
 // null); the cleanup before modelling as it ran; the preparation; how the
-// scan was fitted onto the CAD part; the tolerance; the measuring plan (Y49,
-// not built: null); the figures the report prints; the app's and the
+// scan was fitted onto the CAD part; the tolerance; the measuring plan (Y49)
+// at its rev, or null; the figures the report prints; the app's and the
 // engine's versions; who and when; and a fingerprint of the report itself.
 //
 // Opened later, the record says what has changed behind the report
@@ -80,9 +80,10 @@ export function recordOf({ job = {}, result = {}, files = [], report = null, ver
     trim: null,
     cleanup: { before: result.cleaned ?? null, preset: job.cleanPreset?.name ?? null },
     preparation: (result.prep ?? []).map((p) => (typeof p === 'string' ? p : p?.step ?? null)).filter(Boolean),
-    alignment: result.inspect ? { reference: result.inspect.reference ?? null, fit: result.inspect.fit ?? null } : result.orientation ? { orientation: result.orientation } : null,
+    alignment: result.inspect ? { reference: result.inspect.reference ?? null, fit: result.inspect.fit ?? null, ...(result.inspect.datums ? { datums: pick(result.inspect.datums, ['set', 'list', 'movedMm', 'turnedDeg', 'u', 'gone', 'missing']) } : {}) } : result.orientation ? { orientation: result.orientation } : null,
     tolerance: result.tolerance ?? null,
-    plan: null,
+    // own: what is measured was changed by hand since, on this part alone.
+    plan: job.plan ? pick(job.plan, ['id', 'name', 'rev', 'sha256', 'own']) : null,
     figures: {
       status: result.status ?? null,
       withinT: result.review?.withinT ?? null,
@@ -115,9 +116,10 @@ export function readRecord(file) {
 
 /**
  * What has changed behind a report since its record was made: [{ kind, words }]. now: { calibrations (Settings'
- * list), files: Map name → sha256 now (null: gone), app (this app's version) }. Empty when nothing has.
+ * list), files: Map name → sha256 now (null: gone), app (this app's version), plans: id → the measuring plan now, or
+ * null }. Empty when nothing has.
  */
-export function changedSince(record, { calibrations = [], files = new Map(), app = null } = {}) {
+export function changedSince(record, { calibrations = [], files = new Map(), app = null, plans = null } = {}) {
   const out = []
   for (const f of record?.files ?? []) {
     if (!files.has(f.name)) continue
@@ -134,6 +136,11 @@ export function changedSince(record, { calibrations = [], files = new Map(), app
     const same = (c) => c.id !== used.id && (kept?.scanner ? c.scanner === kept.scanner : c.name.toLowerCase() === used.name.toLowerCase())
     const newer = calibrations.filter((c) => same(c) && date(c) > String(used.date ?? '')).sort((a, b) => date(b).localeCompare(date(a)))[0]
     if (newer) out.push({ kind: 'calibration', words: `A newer calibration of the scanner, "${newer.name}" of ${date(newer)}, has been made since (this report used "${used.name}" of ${used.date}).` })
+  }
+  if (record?.plan?.id && plans) {
+    const now = plans(record.plan.id)
+    if (!now) out.push({ kind: 'plan', words: `The measuring plan “${record.plan.name}” is no longer there.` })
+    else if (now.rev !== record.plan.rev) out.push({ kind: 'plan', words: `The measuring plan “${now.name}” has been changed since (this report used its version ${record.plan.rev}; it is now ${now.rev}).` })
   }
   if (app && record?.versions?.app && app !== record.versions.app) out.push({ kind: 'app', words: `Made with Scan2CAD Local ${record.versions.app}; this is ${app}.` })
   return out

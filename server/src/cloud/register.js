@@ -69,7 +69,7 @@ export function turnOf(m) {
 }
 
 /** A turn by the vector w (axis × angle, radians), as a row-major 3 × 3. */
-function rodrigues(w) {
+export function rodrigues(w) {
   const th = Math.hypot(w[0], w[1], w[2])
   if (th < 1e-12) return [1, -w[2], w[1], w[2], 1, -w[0], -w[1], w[0], 1]
   const [x, y, z] = w.map((v) => v / th)

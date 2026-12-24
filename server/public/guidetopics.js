@@ -22,7 +22,7 @@ export const GUIDE = [
     title: mark('Drop a scan, say what it is for'),
     text: [
       mark('Drop an STL, PLY, OBJ, 3MF or a point cloud. "What is it for?" sets the file each part leads with: a STEP to edit in CAD, a 3MF to print, a check against its CAD part, or the outline to cut from sheet. Drop a STEP of the part with the scan, and the scan is checked against it instead of modelled. Ctrl + K finds any command, setting or part by its name; Settings has a field of its own to find a setting.'),
-      mark('In Engineer, New scan also takes a part number, a revision, a customer and a note: they are printed on the report and the inspection PDF, and the search over the parts finds them. To keep a customer’s parts together, press Select above the list, pick them and press Group…; the pin on a part keeps it at the top. Show me round, under Help, plays the first notes again.'),
+      mark('In Engineer, New scan also takes a project, a part number, a revision, a serial number, a customer, an inspector and a note: they are printed on the report and the inspection PDF, and the search over the parts finds them. To keep a customer’s parts together, press Select above the list, pick them and press Group…; the pin on a part keeps it at the top. Show me round, under Help, plays the first notes again.'),
     ],
   },
   {
@@ -73,6 +73,28 @@ export const GUIDE = [
       mark('The share of the scan within ±T of the part: T is the tolerance, from the process or as you set it. The deviation colours show where they differ: red where the scan stands outside the part (the part is too small there), blue where it lies inside. Amber is surface the scanner never saw, inferred. The cube in the view’s corner turns with the part: click a side to look from there, drag it to turn the part, or press the house for the whole part. To look inside, cut the part open: Cutaway under Show (Engineer), “Cut the part open” under More tools (Simple). Only the view is cut, not the part.'),
       mark('Show me where turns the part to the worst place and says what is wrong there; Next goes on to the next one. In the cutaway, drag the blue arrows to move the cut, or press Face and click a face to cut from there (Engineer, Studio); the brown line on the cut is the scan, and Measure works across the cut, to read a wall’s thickness. Right-click the part, without dragging, to measure from that point, ask about it or fit the view; in Engineer also to place a hint, copy the point or turn to a side.'),
       mark('Section (Engineer) draws the part’s outline over the scan, both cut at one plane: choose the axis to cut across and how far along it, click the picture to see it alone, or take the cut to a CAD program with Download DXF.'),
+    ],
+  },
+  {
+    id: 'named',
+    title: mark('Points, faces and sizes on a checked scan'),
+    text: [
+      mark('Points and faces (Engineer) measures single things on a scan checked against its CAD part. Point: click the part, or type where the point is on the CAD part, and give it a tolerance if it has one of its own. Faces: click one or more faces to hold to their own tolerance; at least 99 % of the scan on them must lie within it. Size: click one round face for its diameter, or two faces for their distance or angle, and give how much smaller and larger it may be.'),
+      mark('Each value is read at once and shown with its own ±: how far the scan can be trusted there, 95 times in 100. A value whose ± reaches over a limit says “cannot be told”. Without a check of your scanner on record the ± leaves the scanner’s own error out. One thing outside its limits fails the part; all of them are in the report, the inspection PDF and the CSV files. The same list is used again when you run the part again.'),
+      mark('On a cut, beside them, cuts the part across X, Y or Z where you say and shows its outline with the scan laid over it, coloured by how far off it is. Click one arc for its radius or diameter, or two lines or arcs for their distance, thickness or angle, and give its limits as for a size. The cut stays at that place on the CAD part, in a measuring plan too.'),
+      mark('Beside the inspection PDF are the same figures as a JSON file for a program and a CSV for a spreadsheet, under Files. At the head of the report, under Points and faces, takes the project, part number, serial number and inspector after the check and prints them on all of it.'),
+      mark('All features, beside them, lists every flat and round face, cone, ball and circle of the CAD part at once, each measured on the scan with its ±, and, when pointed at, how far off its place is and how it leans. + puts one on the list with the limits typed; all of them can be saved as a CSV.'),
+      mark('Datums, beside them, sets the scan as a drawing does, by three faces of the CAD part, instead of the best fit: A, the flat face the part is set on; B, a side of it, or a hole or pin square to A; C, an end across both, or another hole. Every value and the verdict are then read from there, with the datums’ own ± in each, and the report gets a numbered first-article table, also as a CSV. The colours in the view stay the best fit’s.'),
+    ],
+  },
+  {
+    id: 'plans',
+    title: mark('Measuring plans: the same measured on every next part'),
+    text: [
+      mark('Save as a measuring plan, under Points and faces (Engineer), keeps what is measured on a part with its CAD part and tolerances. Choose the plan in New scan, and the scan alone is needed. A scan saved in the inbox under Plans and the plan’s name is measured by it too. Measuring plans can also run one on every scan of a folder, one after another, until as many parts or hours as you say; the files there are only read.'),
+      mark('Under Results each dimension is drawn across the parts, with its limits. A dimension that drifts towards a limit is said before a part fails, and Cp and Cpk are given from thirty parts on, each with its own ±. Type or scan each part’s serial number in New scan to tell the parts apart; without one they are counted.'),
+      mark('A part that does not pass (it fails, or it cannot be told) can be left at that, stop the plan until you say to go on, or be copied to a folder with its report. The results so far are listed, and saved as a CSV with every value.'),
+      mark('A plan is of one CAD part, to the byte. When the drawing changes, nothing is measured until you give the plan the new one with Change the CAD part: what it cannot find there is named, and left out only if you say so.'),
     ],
   },
   {
@@ -210,6 +232,7 @@ export const TOOL_HELP = {
   // The main window's tools, by their data-tool.
   measure: ['units', 'With Measure open'],
   deviation: ['match', 'The deviation colours'],
+  named: ['named', 'Points and faces (Engineer) measures'],
   section: ['match', 'Section (Engineer) draws'],
   cutaway: ['match', 'To look inside'],
   faces: ['faces'],

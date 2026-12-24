@@ -8,6 +8,8 @@ import * as THREE from '../public/vendor/three/three.module.min.js'
 import { boxOf, sameParts, selectOn, someOf } from '../public/clean/meshfind.js'
 import { nearestTriangle, pickMesh, pickTriangles, stlTriangles } from '../public/clean/meshpick.js'
 import { buildTree, firstMet, meets } from '../public/clean/meshtree.js'
+import { resized } from '../public/clean/resized.js'
+import { checkSelection } from '../src/cloud/select.js'
 
 /** Numbers that look random and are the same each time. */
 function numbers(seed) {
@@ -136,6 +138,24 @@ test('the search goes on from the selection before it, sent as a copy, and answe
   }
   const again = sameParts(structuredClone(steps[4]), steps[3])
   assert.equal(again.of, steps[3], 'the part counted already is known again')
+})
+
+test('a row of Grows on the mesh is one selection, gone on from ring by ring', () => {
+  let row = screen(0.1)
+  let nested = row
+  let was = selectOn(treed, structuredClone(row), null, null)
+  for (const kind of [...Array(50).fill('grow'), ...Array(20).fill('shrink'), ...Array(3).fill('grow')]) {
+    row = resized(row, kind, { rings: 1 })
+    nested = { kind, of: nested, rings: 1 }
+    const old = was
+    was = selectOn(treed, structuredClone(row), null, was)
+    if (row.times > 1) assert.equal(was.sel.of, old.sel.of, 'gone on from')
+  }
+  assert.equal(row.times, 3)
+  assert.deepEqual(was.mask, pickTriangles(plain, nested))
+  assert.deepEqual(pickTriangles(plain, row), was.mask)
+  assert.ok(count(was.mask) > 0 && count(was.mask) < plain.count, String(count(was.mask)))
+  assert.equal(checkSelection(row, 0, 'triangles').times, 3)
 })
 
 test('a selection’s box, and the share of a large one a plane is fitted to', () => {

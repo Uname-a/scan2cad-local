@@ -63,7 +63,7 @@ export class Reach {
 
   /**
    * The mask `of` with every point within r of one that is `want` made `want` too, into `out`: want 1 grows what is
-   * selected, 0 grows what is not, so the selection shrinks.
+   * selected, 0 grows what is not, so the selection shrinks. out may be `of` itself. Whether any point changed.
    */
   spread(of, want, out) {
     const { cells, start, beside, besideAt, order, sorted } = this
@@ -80,6 +80,7 @@ export class Reach {
       }
       has[c] = k
     }
+    let changed = false
     const search = new Uint32Array(27)
     for (let c = 0; c < cells; c++) {
       const s = start[c]
@@ -105,7 +106,9 @@ export class Reach {
           }
         }
         out[order[t]] = hit ? want : other
+        if (hit && !is[t]) changed = true
       }
     }
+    return changed
   }
 }

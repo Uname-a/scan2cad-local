@@ -15,6 +15,8 @@ export const KEEP_BYTES = 768 * 1024 * 1024
 const KEEP_MASKS = 12
 
 const keyOf = (text) => crypto.createHash('sha1').update(text).digest('base64')
+/** What a row of Grows alike, or of Shrinks, has in common. */
+const rowOf = ({ kind, by, of }) => keyOf(JSON.stringify([kind, by, of]))
 
 export class Kept {
   #cloud
@@ -42,9 +44,9 @@ export class Kept {
     this.#held.delete(key)
   }
 
-  #put(key, value, bytes, mask = false) {
+  #put(key, value, bytes, mask = false, row = null) {
     if (this.#held.has(key)) this.#drop(key)
-    this.#held.set(key, { value, bytes, mask })
+    this.#held.set(key, { value, bytes, mask, row })
     this.bytes += bytes
     if (mask) {
       const masks = [...this.#held].filter(([, h]) => h.mask)
@@ -63,7 +65,16 @@ export class Kept {
   }
 
   keepMask(sel, mask) {
-    this.#put(keyOf(JSON.stringify(sel)), mask.slice(), mask.length, true)
+    const row = ['grow', 'shrink'].includes(sel.kind) && !sel.invert && !sel.shown ? { of: rowOf(sel), times: sel.times ?? 1 } : null
+    this.#put(keyOf(JSON.stringify(sel)), mask.slice(), mask.length, true, row)
+  }
+
+  /** Of a selection grown or shrunk several times, the most of them kept already, and their points: { from, mask }. */
+  grown(sel) {
+    const of = rowOf(sel)
+    let best = null
+    for (const [key, { row }] of this.#held) if (row?.of === of && row.times <= (sel.times ?? 1) && !(row.times <= best?.from)) best = { key, from: row.times }
+    return best ? { from: best.from, mask: this.#get(best.key) } : { from: 0, mask: null }
   }
 
   /** Of selections joined, how many from the first on are kept joined already, and their points: { from, mask }. */

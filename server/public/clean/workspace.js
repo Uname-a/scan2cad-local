@@ -28,6 +28,7 @@ import { isEraser } from '../fingers.js'
 import { howOf, leftDoes, moveView } from './viewmouse.js'
 import { MeshTriangles } from './meshselect.js'
 import { LastOnly, bytesOf } from './lastonly.js'
+import { resized } from './resized.js'
 import { initFold, unfold } from './planebox.js'
 import { BRUSHES, CLICKS, SELECTS, ON_MESH, ON_POINTS, brushSize, initTakeAway, offered, setBrushSize, showStrip, stepBrush, takesAway, toolButton } from './strip.js'
 import { followWork, initStages, newWork, showStage, stageNow } from './stages.js'
@@ -3179,7 +3180,7 @@ function init() {
     choose({ kind: 'piece', point: at }, howOf(e))
   }
   // By two spacings of the points, or by a ring of triangles.
-  const resize = (kind) => sel && ((sel = { kind, of: sel, ...(target === 'mesh' ? { rings: 1 } : { by: growBy() }) }), preview())
+  const resize = (kind) => sel && ((sel = resized(sel, kind, target === 'mesh' ? { rings: 1 } : { by: growBy() })), preview())
   $('#cl-grow').onclick = () => resize('grow')
   $('#cl-shrink').onclick = () => resize('shrink')
   $('#cl-pane-a').onchange = () => {

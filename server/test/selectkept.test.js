@@ -15,6 +15,7 @@ import { Kept } from '../src/cloud/selectkept.js'
 import { SelectSession } from '../src/cloud/selectsession.js'
 import { readCloud, writeCloud } from '../src/cloud/store.js'
 import { LastOnly, bytesOf } from '../public/clean/lastonly.js'
+import { MOST_TIMES, resized } from '../public/clean/resized.js'
 import { rng } from '../bench/shapes.js'
 
 /** Two boxes' skins and a ball, scattered a little, in two scans, with specks about them; or, even, on a whole grid. */
@@ -128,6 +129,52 @@ test('gone on from the one before, a selection takes the very points it takes wo
     }
   }
   assert.ok(some > 100, `${some} selections neither nothing nor all`)
+})
+
+test('a row of Grows and Shrinks is one selection, however long, and takes what each made round the one before takes', () => {
+  const cloud = cloudOf(1)
+  const kept = new Kept(cloud)
+  let row = { kind: 'sphere', centre: [0, 0, 14], radius: 5 }
+  let nested = checkSelection(row)
+  let want = selectionMask(row, cloud)
+  // As pressed: many of one, some of the other, back and forth, and by another distance.
+  const presses = [...Array(9).fill(['grow', 1.8]), ...Array(3).fill(['shrink', 1.8]), ['grow', 1.8], ['shrink', 1.8], ...Array(60).fill(['grow', 1.8]), ['grow', 0.7]]
+  let changed = 0
+  presses.forEach(([kind, by], k) => {
+    const before = countSet(want)
+    row = resized(row, kind, { by })
+    nested = { kind, of: nested, by }
+    want = byEveryPoint(cloud, want, by, kind === 'grow' ? 1 : 0)
+    changed += countSet(want) !== before ? 1 : 0
+    assert.deepEqual(selectionMask(row, cloud, kept), want, `press ${k}`)
+    if (k % 20 === 0) assert.deepEqual(selectionMask(nested, cloud), want)
+  })
+  assert.deepEqual(selectionMask(row, cloud), want, 'and worked out whole')
+  assert.ok(changed > 14 && countSet(want) > 100 && countSet(want) < cloud.count, `${changed} of the presses changed it, to ${countSet(want)} of ${cloud.count}`)
+  let deep = 0
+  for (let s = row; s.of; s = s.of) deep++
+  assert.equal(deep, 6)
+  // Turned round, or only what is shown of it, is not grown on in place.
+  for (const s of [{ ...row, invert: true }, { ...row, shown: { scans: [0] } }]) assert.equal(resized(s, 'grow', { by: 0.7 }).of, s)
+  for (const s of [{ ...row, times: 9, invert: true }, { ...row, times: 9, shown: { scans: [0] } }]) assert.deepEqual(selectionMask(s, cloud, kept), selectionMask(s, cloud))
+  // Pressed on and on: over once all of it is taken, past what one says as well.
+  for (let k = 0; k < MOST_TIMES + 5; k++) row = resized(row, 'grow', { by: 3 })
+  assert.equal(row.of.times, MOST_TIMES)
+  assert.equal(row.times, 5)
+  const all = selectionMask(row, cloud, kept)
+  assert.ok(countSet(all) > countSet(want), 'and more is reached by more')
+  assert.throws(() => checkSelection({ ...row, times: 1.5 }), /1 to 1000 times/)
+})
+
+test('made of very many kinds of step it is still taken; the words where it is not say what to do', () => {
+  const cloud = cloudOf(1)
+  let s = { kind: 'box', min: [0, 0, 0], max: [9, 9, 9] }
+  const more = () => (s = { kind: 'many', op: 'and', parts: [{ kind: 'many', op: 'or', parts: [s, rect] }, others(lasso)] })
+  for (let k = 0; k < 99; k++) more()
+  assert.ok(countSet(selectionMask(s, cloud)) > 0)
+  more()
+  more()
+  assert.throws(() => checkSelection(s), /too many steps.*clear it, and go on from there/)
 })
 
 test('points exactly the distance apart are reached, by any width of cell', () => {

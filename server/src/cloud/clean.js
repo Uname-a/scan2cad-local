@@ -22,7 +22,7 @@ import { MM_PER, chooseUnits } from '../units.js'
 import { ARRAYS, concat, readCloud, readHeader, shuffled, pick, writeCloud, boundsOf } from './store.js'
 import { OPS, checkStep } from './ops.js'
 import { MESH_OPS, checkMeshStep } from './meshops.js'
-import { selectionMask, countSet, madeOf } from './select.js'
+import { checkSelection, selectionMask, countSet, madeOf } from './select.js'
 import { CLOUD_FORMATS, MARKER_FORMATS, MESH_FORMATS } from './files.js'
 import { isRigid } from './register.js'
 import { markersPlaced } from './markerfile.js'
@@ -532,6 +532,8 @@ export const needsNormals = (selection) => madeOf(selection, ['item'])
 
 /** previewSelection on a cloud read already; kept: what the selections before it on this cloud left (selectkept.js). */
 export function previewOn(c, selection, first, box = null, kept = null) {
+  // Two short of as deep as one may be: a step (Keep only the selection) puts it inside others, and is not refused.
+  checkSelection(selection, 2)
   const mask = selectionMask(selection, c, kept)
   // The box of all it selects, mm (CLEANUP.md K73): said beside the count.
   const size = selectedBox(c.positions, mask)

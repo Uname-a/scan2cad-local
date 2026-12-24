@@ -2803,6 +2803,14 @@ view otherwise. No difference on the 185,964. An Item takes as long as it did
 (9.3, 6.0 and 7.7 s before, 8.4, 6.2 and 5.8 s after, one run each); the
 normals are read in about 10 ms and hold 35 MB.
 
+**A long row of Grows (23 December, after).** Each Grow was written round the
+one before, and past 40 the service refused the next. A row alike is now one
+with its `times` (`public/clean/resized.js`), and 200 different ones may lie
+one in another. The step sorts the cloud once for a row, not once for each:
+40 Grows of a ball on the 2,880,632 points, as the step takes them, 121 s
+before and 7.0 s after; Grow and Shrink in turn, 40 of them, 111 s and 5.9 s;
+on the 185,964, 1.4 s and 0.2 s. The same points each time.
+
 **Tests:** `server/test/selectkept.test.js` (sixteen steps in a row on three
 made-up clouds, with scans and a plane hiding and without, against every
 part worked out afresh; the cloud held, read again and let go; clicks made

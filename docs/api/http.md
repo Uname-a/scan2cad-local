@@ -436,7 +436,7 @@ one before it changes:
 | `scan` | `scan` | Every point of one of the job's scans, by its number. |
 | `piece` | `point` | The piece the point is on, the base taken out first (as `…/clean/analyse/pieces` tells them apart); the base where the point is on it. |
 | `connected` | `point`, `gap?` | Every point joined to it within the gap (mm; four times the spacing by default). |
-| `grow`, `shrink` | `of` (a selection), `by` (mm) | The selection with every point within `by` of it added, or with every point within `by` of what it leaves out taken off. |
+| `grow`, `shrink` | `of` (a selection), `by` (mm), `times?` (1 to 1,000; 1) | The selection with every point within `by` of it added, or with every point within `by` of what it leaves out taken off; and that `times` over. At most 200 selections one inside another are read, so a row of the same is one with its `times`. |
 | `all` | | |
 | `many` | `parts` (selections), `op` (`or` \| `and`) | |
 
@@ -596,7 +596,7 @@ also where it passes within a quarter of the radius of the centre. The kinds `sc
 `connected` are the points' alone and refused; `piece` is the piece of the mesh
 at `point`, corner to corner, none where the mesh is over 5 mm away; `grow` and
 `shrink` take `rings` (1 to 50, rings of neighbouring triangles) in place of
-`by`; of `shown` only its `plane` counts. What `did` says: `{ removed }`, and
+`by`, and `times` as a cloud's do; of `shown` only its `plane` counts. What `did` says: `{ removed }`, and
 of a delete with `fill` `filled` and `leftOpen`, rims counted. A step that would
 leave nothing of the mesh is not played and has an `error`.
 

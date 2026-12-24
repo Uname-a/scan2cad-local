@@ -6,7 +6,8 @@
 // A selection is a shape as the points have it (cloud/select.js): screen, sphere (a brush's dab), box, plane, all, many,
 // invert, shown (only its plane counts: a mesh is of no scan in particular), and
 // - { kind: 'piece', point } — every triangle joined to the one nearest the point, corner to corner
-// - { kind: 'grow' | 'shrink', of, rings } — a selection with so many rings of neighbours added, or taken off its edge
+// - { kind: 'grow' | 'shrink', of, rings, times? } — a selection with so many rings of neighbours added, or taken off its
+//   edge; and that so many times over (once by default)
 //
 // A triangle is in a shape when its middle is: each is then on one side of any line drawn, whichever way it lies, and
 // two shapes that meet leave none out between them, as they would were all three corners asked for.
@@ -330,13 +331,26 @@ function beyond(mesh, point, normal, mask, on) {
   }
 }
 
-/** One ring of neighbours (corner to corner) added to a mask, or taken off its edge. */
+/** How many rings a grown or shrunk selection is of, in all. */
+const ringsOf = (sel) => (sel.rings ?? 1) * (sel.times ?? 1)
+
+/** Rings of neighbours (corner to corner) added to a mask, or taken off its edge, until none is left to change. */
+function rings(mesh, mask, add, many) {
+  for (let k = 0; k < many && ring(mesh, mask, add); k++);
+}
+
+/** One of them; whether it changed any. */
 function ring(mesh, mask, add) {
   const { of, count } = mesh.corners
   const touched = new Uint8Array(count)
   const want = add ? 1 : 0
   for (let t = 0; t < mesh.count; t++) if (mask[t] === want) for (let k = 0; k < 3; k++) touched[of[3 * t + k]] = 1
-  for (let t = 0; t < mesh.count; t++) if (touched[of[3 * t]] || touched[of[3 * t + 1]] || touched[of[3 * t + 2]]) mask[t] = want
+  let changed = false
+  for (let t = 0; t < mesh.count; t++) if (mask[t] !== want && (touched[of[3 * t]] || touched[of[3 * t + 1]] || touched[of[3 * t + 2]])) {
+    mask[t] = want
+    changed = true
+  }
+  return changed
 }
 
 function fill(mesh, sel, mask, allow) {
@@ -388,7 +402,7 @@ function fill(mesh, sel, mask, allow) {
     case 'grow':
     case 'shrink':
       mask.set(pickTriangles(mesh, sel.of))
-      for (let k = 0; k < (sel.rings ?? 1); k++) ring(mesh, mask, sel.kind === 'grow')
+      rings(mesh, mask, sel.kind === 'grow', ringsOf(sel))
       return
     case 'many':
       sel.parts.forEach((p, k) => {
@@ -427,10 +441,14 @@ export function pickAgain(mesh, sel, last) {
   if (last?.sel === sel) return last.mask
   const was = last?.sel
   // Grown, shrunk or turned round: from what it was, not looked for again.
-  if (was && !sel.shown && (sel.kind === 'grow' || sel.kind === 'shrink') && !sel.invert && sel.of === was) {
-    const mask = last.mask.slice()
-    for (let k = 0; k < (sel.rings ?? 1); k++) ring(mesh, mask, sel.kind === 'grow')
-    return mask
+  if (was && !sel.shown && (sel.kind === 'grow' || sel.kind === 'shrink') && !sel.invert) {
+    // Or once more of the same: only the rings it did not have.
+    const had = sel.of === was ? 0 : was.kind === sel.kind && was.of === sel.of && !was.invert && !was.shown ? ringsOf(was) : Infinity
+    if (had <= ringsOf(sel)) {
+      const mask = last.mask.slice()
+      rings(mesh, mask, sel.kind === 'grow', ringsOf(sel) - had)
+      return mask
+    }
   }
   if (was && !sel.shown && sel.kind === 'many' && sel.invert && sel.parts.length === 1 && sel.parts[0] === was) return last.mask.map((v) => v ^ 1)
   if (was && sel.kind === 'many' && !sel.invert && !sel.shown && sel.parts.length > 1) {

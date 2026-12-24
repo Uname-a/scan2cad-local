@@ -26,7 +26,8 @@
 // - { kind: 'connected', point: [x, y, z], gap? } — the piece the point nearest it is in (its points within gap of
 //   each other, mm; four times the spacing by default)
 // - { kind: 'grow', of: selection, by } and { kind: 'shrink', of: selection, by } — a selection with every point
-//   within by (mm) of it added, or with every point within by of what it leaves out taken off
+//   within by (mm) of it added, or with every point within by of what it leaves out taken off; with times, that many
+//   times over: a row of Grows is one selection, not each round the one before (public/clean/resized.js)
 // - { kind: 'all' }
 // and may carry invert: true. { kind: 'many', parts: [selection …], op: 'or' | 'and' } joins several.
 //
@@ -40,12 +41,16 @@ import { baseMask, components, pieceAt, scorePieces } from './clusters.js'
 import { itemMask } from './item.js'
 import { Reach } from './growmask.js'
 import { planeThrough, planeWhy } from '../../public/clean/plane3.js'
+import { MOST_TIMES } from '../../public/clean/resized.js'
 import { polygonTest, project, shapeTest } from '../../public/clean/shapes.js'
 
 export { polygonTest }
 
 const finite = (v, n) => Array.isArray(v) && v.length === n && v.every((x) => Number.isFinite(Number(x)))
 const MAX_POLYGON = 4096
+/** So many selections one inside another, at most: a row of Grows alike is one of them. */
+const MAX_DEPTH = 200
+const tooDeep = () => new Error('This selection is made of too many steps, one on top of another. Delete what is selected so far, or clear it, and go on from there.')
 
 /** What was shown as a selection was made, checked: { scans?, plane? }, or null where nothing was hidden. */
 function checkShown(shown) {
@@ -127,17 +132,21 @@ function checkKind(sel, depth, what) {
       if (sel.gap !== undefined && sel.gap !== null && !(Number(sel.gap) > 0 && Number(sel.gap) <= 50)) throw new Error('A piece’s gap: over 0, at most 50 mm.')
       return { kind: 'connected', point: sel.point.map(Number), gap: sel.gap ? Number(sel.gap) : null, invert }
     case 'grow':
-    case 'shrink':
-      if (depth > 40) throw new Error('Selections nested too deep.')
+    case 'shrink': {
+      if (depth > MAX_DEPTH) throw tooDeep()
+      const times = sel.times ?? 1
+      if (!(Number.isInteger(times) && times >= 1 && times <= MOST_TIMES)) throw new Error(`Grown or shrunk 1 to ${MOST_TIMES} times.`)
+      const more = times > 1 ? { times } : {}
       if (what === 'triangles') {
         const rings = sel.rings ?? 1
         if (!(Number.isInteger(rings) && rings >= 1 && rings <= 50)) throw new Error('Grow or shrink by 1 to 50 rings of triangles.')
-        return { kind: sel.kind, of: checkSelection(sel.of, depth + 1, what), rings, invert }
+        return { kind: sel.kind, of: checkSelection(sel.of, depth + 1, what), rings, ...more, invert }
       }
       if (!(Number(sel.by) > 0 && Number(sel.by) <= 50)) throw new Error('Grow or shrink by over 0, at most 50 mm.')
-      return { kind: sel.kind, of: checkSelection(sel.of, depth + 1), by: Number(sel.by), invert }
+      return { kind: sel.kind, of: checkSelection(sel.of, depth + 1), by: Number(sel.by), ...more, invert }
+    }
     case 'many': {
-      if (depth > 40) throw new Error('Selections nested too deep.')
+      if (depth > MAX_DEPTH) throw tooDeep()
       if (!Array.isArray(sel.parts) || !sel.parts.length || sel.parts.length > 64) throw new Error('A joined selection has 1 to 64 parts.')
       return { kind: 'many', op: sel.op === 'and' ? 'and' : 'or', parts: sel.parts.map((p) => checkSelection(p, depth + 1, what)), invert }
     }
@@ -229,7 +238,8 @@ function shownMask(shown, cloud) {
 
 /**
  * A selection's whole meaning into an empty mask: its kind, then inverted, then less what was not shown. last: the
- * mask of what was shown made last, for a selection of many shapes drawn on the same view. kept: what was worked out
+ * mask of what was shown made last, for a selection of many shapes drawn on the same view, and the cloud sorted to grow
+ * by the distance grown by last. kept: what was worked out
  * for the selections before it (selectkept.js), or null; what took long is kept there again.
  */
 function take(sel, cloud, mask, last, kept) {
@@ -313,24 +323,31 @@ function fill(sel, cloud, mask, allow, last, kept) {
       break
     case 'grow':
     case 'shrink': {
-      const of = new Uint8Array(n)
-      take(sel.of, cloud, of, last, kept)
+      // In the one mask all the way down: many made one on another take no more memory than one. What it was made from,
+      // or the most times over that is kept.
+      const had = kept?.grown(sel)
+      if (had?.mask) mask.set(had.mask)
+      else take(sel.of, cloud, mask, last, kept)
       // Grow: a point is in where any selected lies within by. Shrink: a selected point stays where none left out does.
-      const reach = kept?.reach(sel.by) ?? new Reach(P, n, sel.by)
-      reach.spread(of, sel.kind === 'grow' ? 1 : 0, mask)
+      // Over once nothing is left to change.
+      if (!kept && last.reach?.r !== sel.by) last.reach = new Reach(P, n, sel.by)
+      const reach = kept ? kept.reach(sel.by) : last.reach
+      for (let k = had?.from ?? 0; k < (sel.times ?? 1) && reach.spread(mask, sel.kind === 'grow' ? 1 : 0, mask); k++);
       break
     }
     case 'many': {
-      const part = new Uint8Array(n)
+      let part = null
       // What the ones before the last came to, where it was kept: only the shapes added since are joined to it.
       const had = kept?.joined(sel)
       if (had?.mask) mask.set(had.mask)
       sel.parts.forEach((p, k) => {
         if (k < (had?.from ?? 0)) return
-        part.fill(0)
+        // The first, which may hold all that was made before it, in the mask itself.
+        if (k === 0) return take(p, cloud, mask, last, kept)
+        if (part) part.fill(0)
+        else part = new Uint8Array(n)
         take(p, cloud, part, last, kept)
-        if (k === 0) mask.set(part)
-        else if (sel.op === 'and') for (let i = 0; i < n; i++) mask[i] &= part[i]
+        if (sel.op === 'and') for (let i = 0; i < n; i++) mask[i] &= part[i]
         else for (let i = 0; i < n; i++) mask[i] |= part[i]
       })
       kept?.keepJoined(sel, mask)

@@ -13,7 +13,7 @@ export function sameParts(sel, was) {
   const had = new Map()
   const learn = (s) => {
     had.set(JSON.stringify(s), s)
-    for (const p of s.parts ?? []) had.set(JSON.stringify(p), p)
+    for (const p of s.of ? [s.of] : (s.parts ?? [])) had.set(JSON.stringify(p), p)
   }
   if (was) learn(was)
   const put = (s) => {

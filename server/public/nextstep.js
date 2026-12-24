@@ -9,6 +9,9 @@ import { mark } from './i18n.js'
 /** Under this share within ±T the built-in route says a part is beyond it (server profile.js ROUTE_REACH, choices.js). */
 const ROUTE_REACH = 20
 
+/** A good match, as the app grades one (app/words.js grade). */
+const GOOD = 99
+
 /** Each help's button. */
 export const BUTTONS = {
   units: mark('Read it as inches'),
@@ -38,26 +41,39 @@ export function nextSteps({ grade, result, ai = false }) {
   const hint = result.unitsHint
   if (hint?.sizeMm) steps.push({ id: 'units', why: mark('It is only {size} mm, and the file does not say in what unit. It may be in inches.'), vars: { size: hint.sizeMm.join(' × ') } })
 
-  // Not by the angles off: the part's own faces lean for many reasons, a scan that lies askew shows in its largest one.
-  const tilt = result.align?.largestTiltDeg
-  if (!own && tilt > (result.angles?.limitDeg ?? 0.5)) steps.push({ id: 'axes', why: mark('The largest flat face of the scan leans by {deg}°: the axes may be wrong.'), vars: { deg: tilt } })
+  // Not by the angles off: the part's own faces lean for many reasons. A scan that lies askew leans whole, walls with a
+  // draft each their own way (server askew.js). A part built before that was read has its largest face alone to go by.
+  // Laid anew while it was modelled, what was read before says nothing of the axes it has.
+  const askew = result.align?.askew
+  const tilt = askew ? askew.deg : result.align?.largestTiltDeg
+  if (askew && !own && !result.realigned && tilt > (result.angles?.limitDeg ?? 0.5)) steps.push({ id: 'axes', why: mark('The scan as a whole leans by {deg}°: the axes may be wrong.'), vars: { deg: tilt } })
+  else if (!askew && !own && !result.realigned && tilt > (result.angles?.limitDeg ?? 0.5)) steps.push({ id: 'axes', why: mark('The largest flat face of the scan leans by {deg}°: the axes may be wrong.'), vars: { deg: tilt } })
 
-  if (!own && ai && result.route === 'profile') {
+  // A broken part carried on past its scan (server pastbreak.js): where that is all that is off, there is nothing to improve.
+  const list = result.review.places ?? []
+  const past = list.filter((p) => p.pastBreak).length
+  const angles = Number(result.angles?.off) || 0
+  const rest = result.review.thisSide?.withinT
+  const whole = past > 0 && past === list.length && !angles && !(rest < GOOD)
+
+  if (!own && ai && !whole && result.route === 'profile') {
     const improve = { id: 'improve', why: mark('It was built with no AI model. One can go on from this part and add what it lacks.') }
     // So little of it fits that there is nothing much to go on from.
     if (within < ROUTE_REACH) steps.push({ id: 'again', why: mark('Its shape is more than the app can build with no AI model.') }, improve)
     else steps.push(improve)
   }
 
-  const places = result.review.places?.length ?? 0
-  const angles = Number(result.angles?.off) || 0
   steps.push({
     id: 'where',
-    ...(places
-      ? { why: mark('The places that are off are marked, the worst first.') }
-      : angles
-        ? { why: mark('The faces that lean are marked on the part.') }
-        : { why: mark('No one place stands out. The colours show how far off each face is.') }),
+    ...(whole
+      ? Number.isFinite(rest)
+        ? { why: mark('The scan ends at the break, and the part was carried on past it: that is no fault. Of the rest of the scan {pct} % is within tolerance.'), vars: { pct: rest } }
+        : { why: mark('The scan ends at the break, and the part was carried on past it: that is no fault.') }
+      : list.length
+        ? { why: mark('The places that are off are marked, the worst first.') }
+        : angles
+          ? { why: mark('The faces that lean are marked on the part.') }
+          : { why: mark('No one place stands out. The colours show how far off each face is.') }),
   })
 
   if ((result.scanAdvice ?? []).some((a) => a.kind === 'noisy' && !a.sprayed)) steps.push({ id: 'spray', why: mark('Some faces scanned rougher than the rest: they may be shiny or dark, which a scanning spray helps.') })

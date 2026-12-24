@@ -8,6 +8,7 @@ import { num } from '../format.js'
 import { t } from '../i18n.js'
 import { saySizes } from '../lengths.js'
 import { BUTTONS, nextSteps } from '../nextstep.js'
+import { standSquare } from '../tools/axes.js'
 import { openToolNamed } from '../tools/bar.js'
 import { openSpray } from './detail.js'
 import { showWhere } from './places.js'
@@ -20,6 +21,8 @@ const DO = {
     const lent = document.querySelector('[data-borrow="axes"]')
     if (level() === 'simple' && !lent.hidden) lent.click()
     else openToolNamed('axes')
+    // Shown stood square at once: the person looks, and builds.
+    standSquare(detail?.result?.align?.askew)
     $('#d-viewer-wrap').scrollIntoView({ block: 'nearest' })
   },
   again: () => $('#d-route-ai').click(),

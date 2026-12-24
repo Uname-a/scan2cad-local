@@ -6,7 +6,7 @@ import { $, api, detail, esc, level, mmText, selected, setViewer, state, viewer 
 import { mark, t } from '../i18n.js'
 import { inches } from '../lengths.js'
 import { MOUSE_STYLES, keyAction, styleName } from '../navstyles.js'
-import { showAxes } from '../tools/axes.js'
+import { axesPicking, pickAxesFace, showAxes } from '../tools/axes.js'
 import { cutChanged } from '../tools/cutaway.js'
 import { closeTool, measuring, openTool, setAvail, showDeviation } from '../tools/bar.js'
 import { forgetMarks } from '../tools/brush.js'
@@ -134,7 +134,7 @@ async function makeViewer() {
   viewer.onPick(({ point, d, face, on }) => {
     if (on === 'cut') {
       // The cutaway's cut face is what is seen there, but lies inside the part: measured across, and no place for a hint or a feature.
-      const wanted = askPointing || placing
+      const wanted = askPointing || placing || axesPicking
       if (!wanted && measuring()) return addMeasurePoint(point)
       $('#v-pick').textContent = wanted ? t('That is the cut, inside the part. Click a face of the part, or move the cut.') : ''
       return
@@ -142,7 +142,7 @@ async function makeViewer() {
     // A place on the part after all: the word about the cut goes.
     if (askPointing || placing) $('#v-pick').textContent = ''
     // Beside the part: nothing there for a tool; a feature picked is let go.
-    if (!point) return askPointing || placing || measuring() ? undefined : pickFace()
+    if (!point) return askPointing || placing || axesPicking || measuring() ? undefined : pickFace()
     if (askPointing) {
       const was = pointing
       setAskPointing(false)
@@ -152,6 +152,7 @@ async function makeViewer() {
       }
       return writePoint(point)
     }
+    if (axesPicking) return pickAxesFace(point)
     if (!placing && measuring()) return addMeasurePoint(point)
     if (placing && detail) {
       setPlacing(false)

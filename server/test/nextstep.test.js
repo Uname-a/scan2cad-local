@@ -51,6 +51,32 @@ test('the axes only where the scan itself lies askew, not by the angles off', ()
   assert.deepEqual(ids(result({ align: {} })), ['where'])
 })
 
+test('walls that lean by a draft say nothing of the axes; a scan that leans whole does (askew.js)', () => {
+  // The bench's moulded cover: its largest flat face leans 1.489°, the scan as a whole not at all.
+  assert.deepEqual(ids(builtIn({ align: { largestTiltDeg: 1.489, askew: { deg: 0, up: [0, 0, 1], x: [1, 0, 0] } } })), ['improve', 'where'])
+  // Laid askew, though its largest face happens to be straight.
+  const [first] = nextSteps({ grade: 'close', result: result({ align: { largestTiltDeg: 0.1, askew: { deg: 2.5, up: [0, 0.04, 1], x: [1, 0, 0] } } }) })
+  assert.equal(first.id, 'axes')
+  assert.equal(first.vars.deg, 2.5)
+  assert.match(first.why, /as a whole leans/)
+  // Laid anew by the model since: what was read before is not of the axes it has.
+  assert.deepEqual(ids(result({ realigned: true, align: { largestTiltDeg: 3, askew: { deg: 3 } } })), ['where'])
+})
+
+test('a broken part carried on past its scan: nothing to improve there, and said so', () => {
+  const end = { n: 1, kind: 'excess', pastBreak: true }
+  const link = (review, more) => builtIn({ ...more, review: { withinT: 92.1, places: [end], thisSide: { withinT: 99.8, leftOutPct: 12 }, ...review } })
+  assert.deepEqual(ids(link()), ['where'])
+  const [where] = nextSteps({ grade: 'close', result: link(), ai: true })
+  assert.match(where.why, /that is no fault\. Of the rest of the scan \{pct\} %/)
+  assert.equal(where.vars.pct, 99.8)
+  assert.match(nextSteps({ grade: 'close', result: link({ thisSide: null }), ai: true })[0].why, /no fault\.$/)
+  // Something else is off too: a model can still help.
+  assert.deepEqual(ids(link({ places: [end, { n: 2, kind: 'missing' }] })), ['improve', 'where'])
+  assert.deepEqual(ids(link({ thisSide: { withinT: 93, leftOutPct: 12 } })), ['improve', 'where'])
+  assert.deepEqual(ids(link({}, { angles: { limitDeg: 0.5, off: 2 } })), ['improve', 'where'])
+})
+
 test('a rough scan helps the next one: last, and not where a spray was already used', () => {
   const noisy = { kind: 'noisy', faces: 3 }
   assert.deepEqual(ids(result({ scanAdvice: [noisy] })), ['where', 'spray'])

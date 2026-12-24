@@ -657,7 +657,7 @@ body.bench .viewer .scalebar { bottom: max(var(--s3), var(--under, 0px)); }
 .places .place[aria-pressed="true"] { border-color: var(--accent); background: var(--soft); }
 .places .place-acts { display: flex; flex-wrap: wrap; gap: 6px; padding: 5px 0 6px 32px; }
 .pin { flex: none; min-width: 18px; line-height: 18px; border-radius: 9px; text-align: center; color: #fff; font-size: var(--fs-xs); font-weight: 700; }
-.pin.missing { background: #c62828; } .pin.excess { background: #1e4fd8; }
+.pin.missing { background: #c62828; } .pin.excess { background: #1e4fd8; } .pin.carried { background: #8a5a00; }
 /* What to do next, under the part's sentence (app/nextstep.js): a sentence and its button a line. */
 .d-next { display: grid; gap: 6px; font-size: var(--fs-m); }
 .next-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--s3); }

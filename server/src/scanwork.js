@@ -234,6 +234,9 @@ export const lookMarkViewApart = (dir, file, frame, { signal } = {}) => once('lo
  */
 export const bandSharesApart = (file, bands, { signal } = {}) => once('bandShares', { file, bands }, { signal })
 
+/** The share within ±T of the scan outside the boxes given (pastbreak.js shareOutside), from the same file. */
+export const shareOutsideApart = (file, boxes, T, { signal } = {}) => once('shareOutside', { file, boxes, T }, { signal })
+
 /** bandShares on readings already read: values NaN where a reading does not count. */
 export function bandShares(values, bands) {
   const hits = bands.map(() => 0)
@@ -399,6 +402,10 @@ const WORK = {
   async bandShares(st, { file, bands }) {
     const { readDeviationPly } = await import('./deviation.js')
     return bandShares(readDeviationPly(file).values, bands)
+  },
+  async shareOutside(st, { file, boxes, T }) {
+    const { readDeviationPly } = await import('./deviation.js')
+    return (await import('./pastbreak.js')).shareOutside(readDeviationPly(file), boxes, T)
   },
   async deviationSample(st, { file, max }) {
     const { readDeviationPly } = await import('./deviation.js')

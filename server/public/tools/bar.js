@@ -11,6 +11,7 @@ import { showLook, syncLook } from '../app/view.js'
 import { num } from '../format.js'
 import { len, tu } from '../lengths.js'
 import { decorate } from '../icons.js'
+import { setAxesPicking } from './axes.js'
 import { putMarksAway } from './brush.js'
 import { startFaces, stopFaces } from './faces.js'
 import { setPlacing } from './hints.js'
@@ -106,6 +107,7 @@ export function closeTool() {
     showMeasures()
   }
   if (was === 'hints') setPlacing(false)
+  if (was === 'axes') setAxesPicking('')
   if (was === 'feature' && pointing === 'add') setAskPointing(false)
   if (was === 'regions') hideRegions()
   // The colours were this tool's: the part's faces again, unless its colours were what was looked at before, or are still asked for (Inferred).

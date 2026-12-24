@@ -766,6 +766,13 @@
         <div class="vpanel" data-tool-panel="axes" id="v-axes" hidden>
           <label class="row">Up <select id="v-up"></select></label>
           <label class="row">Long side along <select id="v-x"></select></label>
+          <!-- The axes laid by faces of the scan, for one that lies a few degrees askew (STUDIO.md W44). -->
+          <span class="row eng" id="v-axes-pick">
+            <button type="button" id="v-axes-flat" class="small" aria-pressed="false" title="Click a flat face of the scan: the part is turned until it lies flat">Pick the face that lies flat</button>
+            <button type="button" id="v-axes-front" class="small" aria-pressed="false" title="Click a second flat face, one that stands up: the part is turned until it looks to the front">Pick the front face</button>
+          </span>
+          <span class="small note" id="v-axes-laid" role="status" hidden></span>
+          <button type="button" id="v-axes-none" class="small ghost" hidden>Turn it back</button>
           <button type="button" id="v-axes-go">Build again with these axes</button>
           <span class="dim small note" id="v-axes-note">X red · Y green · Z blue. A choice turns the view to show it.</span>
         </div>

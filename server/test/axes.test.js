@@ -27,6 +27,22 @@ test('a choice on an already-turned view composes with the turn before it', () =
   assert.throws(() => compose(null, { up: '+z', x: '+z' }), /right angles/)
 })
 
+test('up and the long side as directions of their own: an odd turn, composed with a quarter turn before and undone after', () => {
+  const a = (3 * Math.PI) / 180
+  const askew = { up: [0, -Math.sin(a), Math.cos(a)], x: [1, 0, 0] }
+  assert.equal(valid(askew), true)
+  assert.equal(valid({ up: [0, 0, 2], x: [1, 0, 0] }), false, 'length 1')
+  assert.equal(valid({ up: [0, 0, 1], x: [0.6, 0, 0.8] }), false, 'at right angles')
+  assert.equal(valid({ up: [0, 0], x: '+x' }), false)
+  const first = { up: '+y', x: '-x' }
+  const total = compose(first, askew)
+  for (const p of [[1, 0, 0], [0, 1, 0], [1, 2, 3]]) apply(total, p).forEach((v, i) => assert.ok(Math.abs(v - apply(askew, apply(first, p))[i]) < 1e-6))
+  // Turned back by as much, it is the quarter turn again, by its names.
+  assert.deepEqual(compose(total, { up: [0, Math.sin(a), Math.cos(a)], x: [1, 0, 0] }), first)
+  assert.equal(describe(askew), 'turned by 3° to lie square')
+  assert.match(describe(total), /^turned: what was \+Y is now up .*, and by 3° more to lie square$/)
+})
+
 test('align_datum levels on the bottom face in the new up direction and lays the long side on +X', () => {
   const bounds = { min: [-10, -5, 0], max: [10, 5, 4] }
   const a = datumArgs({ up: '+y', x: '+x' }, bounds)

@@ -356,7 +356,9 @@ job's summary.
 
 The part's axes as seen on screen, and the job run with them:
 `{ up, x }`, each one of `+x -x +y -y +z -z`. `up` is the direction on the
-part as it lies now that is to be +Z, `x` the one to be +X. A job waiting for
+part as it lies now that is to be +Z, `x` the one to be +X. Either may instead
+be a direction of its own, `[x, y, z]` of length 1, at right angles to the
+other: for a scan that lies a few degrees askew. A job waiting for
 its axes goes on to modelling; a finished one is built again. Answer: its
 summary.
 

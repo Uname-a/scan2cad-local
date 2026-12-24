@@ -18,7 +18,7 @@ import { pickTab, tabAvail } from './tabs.js'
 import { showLook } from './view.js'
 
 /** The report's own colours of its pins (server inspection.js). */
-const COLOURS = { missing: '#c62828', excess: '#1e4fd8', angle: '#cf222e' }
+const COLOURS = { missing: '#c62828', excess: '#1e4fd8', carried: '#8a5a00', angle: '#cf222e' }
 /** The place looked at: which part's, its number in the walk (−1: none), what the view showed before, and the level it was opened at. */
 const NONE = { key: '', i: -1, look: '', level: '' }
 let now = NONE
@@ -28,7 +28,8 @@ const keyOf = (job) => `${job?.id}/${job?.finished}`
 const listed = () => (FINISHED.includes(detail?.job?.status) && !detail.result?.clean ? placesOf(detail.result?.review) : [])
 /** What "Show me where" walks through: [{ at, text (its number), colour, place | angle }]: the places, else the angles off. */
 export function stops() {
-  const places = listed().filter((p) => p.at)
+  // The part carried on past a break is no fault: looked at after those that are, its number kept.
+  const places = listed().filter((p) => p.at).sort((a, b) => (a.kind === 'carried') - (b.kind === 'carried'))
   if (places.length) return places.map((p) => ({ at: p.at, text: String(p.n), colour: COLOURS[p.kind], place: p }))
   if (!FINISHED.includes(detail?.job?.status)) return []
   return anglesOff(detail.result).flatMap((a, i) => (a.at.length ? [{ at: a.at[0], text: String(i + 1), colour: COLOURS.angle, angle: a }] : []))

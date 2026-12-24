@@ -1289,12 +1289,12 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       if (size === null) return
       return send(res, 200, { ok: true, name: path.basename(target), size })
     }
-    // The part's axes as seen on screen: { up, x } (axes.js); runs the job with them.
+    // The part's axes as seen on screen: { up, x } (axes.js), each an axis's name or a direction [x, y, z]; runs the job with them.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/axes$/)
     if (mm && m === 'POST') {
       try {
         const b = await readJson(req)
-        return send(res, 200, jobs.summary(jobs.setAxes(mm[1], { up: String(b.up), x: String(b.x) })))
+        return send(res, 200, jobs.summary(jobs.setAxes(mm[1], { up: Array.isArray(b.up) ? b.up.map(Number) : String(b.up), x: Array.isArray(b.x) ? b.x.map(Number) : String(b.x) })))
       } catch (err) {
         return send(res, err.status ?? 400, { error: err.message, code: err.code })
       }

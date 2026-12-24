@@ -88,7 +88,7 @@ th { background: var(--soft); font-weight: 600; }
 tr { break-inside: avoid; }
 td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
 .pin { display: inline-block; min-width: 16px; height: 16px; line-height: 16px; border-radius: 8px; text-align: center; color: #fff; font-weight: 700; font-size: 7.5pt; }
-.pin.missing { background: #c62828; } .pin.excess { background: #1e4fd8; }
+.pin.missing { background: #c62828; } .pin.excess { background: #1e4fd8; } .pin.carried { background: #8a5a00; }
 ul { margin: 4px 0 0; padding-left: 16px; } li { margin: 2px 0; }
 .warning { color: var(--bad); }
 .built { color: var(--dim); font-size: 8.5pt; margin: 6px 0 0; }
@@ -162,6 +162,8 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
     // The share at the T the verdict was given at, beside the run's (V6).
     judged ? { k: t('Judged at ±{T} mm', { T: num(judged.T) }), v: `${num(judged.withinT, 1)} %`, s: `${t('the model’s own tolerance, counted up to {factor}× T with the STL watertight', { factor: LOOSER_FACTOR })}${judged.cut ? ` · ${t('it chose ±{T} mm', { T: num(judged.modelT) })}` : ''}` } : null,
     { k: t('RMS / 95th percentile'), v: `${num(rv.rms)} / ${num(rv.p95)} mm`, s: cad(mark('distance from the scan to the part'), mark('distance from the scan to the CAD part')) },
+    // A broken part carried on past its scan (pastbreak.js): the share without the scan at the break, beside the whole one.
+    rv.thisSide ? { k: t('This side of the break'), v: `${num(rv.thisSide.withinT, 1)} %`, s: t('within ±{T} mm, the {pct} % of the scan at the break left out', { T: num(T), pct: num(rv.thisSide.leftOutPct, 1) }) } : null,
     r.inspect?.fit ? { k: t('Fit to the CAD part'), v: `RMS ${num(r.inspect.fit.rms)} mm`, s: t('{n} points matched; the scan moved into its coordinates, so places here are where the drawing has them', { n: r.inspect.fit.matched ?? '—' }) } : null,
     { k: r.inspect ? t('Material beyond / short of the CAD part') : t('Material missing / extra'), v: `${num(rv.missing?.volume, 1)} / ${num(rv.excess?.volume, 1)} mm³`, s: t('{missing} % / {extra} % of the volume', { missing: num(rv.missing?.share, 2), extra: num(rv.excess?.share, 2) }) },
     // The tolerable band beside T (AUDIT Q3), and the angle check (Q2).

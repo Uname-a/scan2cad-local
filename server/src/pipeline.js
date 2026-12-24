@@ -32,7 +32,7 @@ import { noisySummary, scanAdvice, unseenSides } from './scanadvice.js'
 import { chamferEdges, closedCuts, cutThreads, cutsNote, drilledPatternItems, exactPatterns, holePatternFeatures, holePatterns, patternWords, readBevels, roundsOrBevels, sketchPatternItems, surfaceBody } from './details.js'
 import { cadScripts, readTree } from './cadscript.js'
 import { LATE_MOST, fitLimitOf, fitOutline, isLate, limited } from './outlinefit.js'
-import { angleCheckApart, bandSharesApart, finsApart, localScatterApart, markPointsApart, openScanApart, openSurenessApart, strayPiecesApart } from './scanwork.js'
+import { angleCheckApart, bandSharesApart, shareOutsideApart, finsApart, localScatterApart, markPointsApart, openScanApart, openSurenessApart, strayPiecesApart } from './scanwork.js'
 import { FIN_MM, finCause, finCauseWords, finProbed, finSame, finWords } from './fins.js'
 import { surenessWarnings, unsureLimit } from './sureness.js'
 import { removeStrays } from './strays.js'
@@ -59,7 +59,9 @@ import { apart } from './cloud/work.js'
 import { describeCleaned } from './cloud/beforerun.js'
 import { densifySparse } from './densify.js'
 import { standardSizes } from './standards.js'
-import { datumArgs, describe as describeAxes, isIdentity, valid as validAxes } from './axes.js'
+import { datumArgs, describe as describeAxes, isIdentity, isOblique, valid as validAxes } from './axes.js'
+import { askewOf } from './askew.js'
+import { pastBreak } from './pastbreak.js'
 import { languageNote, runAgent, systemPrompt } from './agent.js'
 import { runExternalAgent } from './external.js'
 import { createLlm, fallbackFor } from './llm.js'
@@ -892,6 +894,9 @@ async function runJob(job, ctx, run = {}) {
     if (turned) {
       result.axes = { ...job.orientation, words: describeAxes(job.orientation) }
       pose = turned.json
+      // Turned by less or more than a quarter, the box it was levelled under is not the part's own: set down on its lowest point.
+      const low = isOblique(job.orientation) ? (await call('session_state', {})).json?.scan?.bounds?.min?.[2] : 0
+      if (Math.abs(low) > 1e-3) pose = (await tryCall('align_datum', { origin: { point: [0, 0, low] } }))?.json ?? pose
       log(`Axes ${result.axes.words}`)
     }
   }
@@ -949,6 +954,8 @@ async function runJob(job, ctx, run = {}) {
   if (regions) {
     writeJson(job.dir, 'regions.json', regions)
     result.regions = { faces: regions.faces.length, rounds: regions.rounds.length, freeform: regions.freeform.length }
+    // Whether the scan lies askew as a whole, told from walls that lean by a draft (askew.js; STUDIO.md W44).
+    result.align.askew = askewOf(regions)
   }
   // Faces that read noisy, said with their likely cause on the results page (scanadvice.js): each candidate's
   // scatter read on the scan's points, where a shallow curve does not count, against the largest other faces' read so.
@@ -1787,7 +1794,8 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
       missing: review.json?.volume?.missing ?? null,
       excess: review.json?.volume?.excess ?? null,
       target: review.json?.target ?? null,
-      places: (review.json?.places ?? []).slice(0, 8),
+      // Where a broken part was carried on past its scan (pastbreak.js): no fault, and said so wherever places are.
+      places: (review.json?.places ?? []).slice(0, 8).map((p) => (pastBreak(p, result) ? { ...p, pastBreak: true } : p)),
       // The plan's regions at their own T, each against its share there (SR6): the report says which fell short.
       ...(ownRegions(review.json).length ? { regions: ownRegions(review.json) } : {}),
     }
@@ -1912,6 +1920,17 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
   for (const a of missing) log(`Scan advice: ${a.pct} % of the part has no scan near it${a.unseen.length ? ` (not scanned: ${a.unseen.join(', ')})` : ''}`)
   // The engineer's two bands (AUDIT Q3) on the same readings: ±0.1 mm ideal, ±0.25 mm tolerable.
   result.bands = await toleranceBands({ dir, T, log })
+  // A broken part carried on past its scan: the share again, without the scan at the break, beside the review's own.
+  const carried = (result.review?.places ?? []).filter((p) => p.pastBreak).map((p) => p.box)
+  const readings = path.join(dir, 'deviation-scan.ply')
+  if (carried.length && fs.existsSync(readings)) {
+    result.review.thisSide = await shareOutsideApart(readings, carried, T).catch((err) => {
+      log(`The share without the break could not be read: ${err.message}`)
+      return null
+    })
+    const own = result.review.thisSide
+    if (own) log(`The part was carried on past the break, where the scan ends: without the scan there (${own.leftOutPct} % of it) ${own.withinT} % is within ±${T} mm`)
+  }
   // Each flat face and axis against the scan, and the pairs meant parallel, square or coaxial (angles.js, AUDIT Q2).
   result.angles = await checkAngles({ dir, T, result, tryCall, log })
   // Walls of the part a hair thick that the scan does not have (fins.js): a cut that stops just short of an edge.

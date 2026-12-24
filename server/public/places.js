@@ -12,13 +12,13 @@ const finite = (at) => Array.isArray(at) && at.length === 3 && at.every(Number.i
 
 /**
  * The places of a review (result.json's review, or the engine's own answer), in its order and by its numbers:
- * [{ n, kind, mm, mm3, area, at, region, madeBy }]. kind: 'missing' (the part has too little there) or 'excess' (too
- * much). A face that only stands off the scan (the engine's 'off') is the one or the other by the side the scan lies on.
+ * [{ n, kind, mm, mm3, area, at, region, madeBy }]. kind: 'missing' (the part has too little there), 'excess' (too
+ * much) or 'carried' (a broken part carried on past the break, where the scan ends: no fault; server pastbreak.js). A face that only stands off the scan (the engine's 'off') is the one or the other by the side the scan lies on.
  */
 export function placesOf(review) {
   return (review?.places ?? []).map((p, i) => ({
     n: p.n ?? i + 1,
-    kind: p.kind === 'excess' || (p.kind === 'off' && p.mean < 0) ? 'excess' : 'missing',
+    kind: p.pastBreak ? 'carried' : p.kind === 'excess' || (p.kind === 'off' && p.mean < 0) ? 'excess' : 'missing',
     mm: Number.isFinite(p.maxDepth) ? p.maxDepth : null,
     mm3: Number.isFinite(p.mm3) ? p.mm3 : null,
     area: Number.isFinite(p.area) ? p.area : null,
@@ -30,6 +30,7 @@ export function placesOf(review) {
 
 /** What is wrong at a place. inspect: the part is the person's own CAD part, which the scan is held against. */
 export function wrongAt(place, t, { inspect = false } = {}) {
+  if (place.kind === 'carried') return t(mark('The scan ends here; the part was carried on'))
   if (inspect) return place.kind === 'excess' ? t(mark('Short of the CAD part')) : t(mark('Beyond the CAD part'))
   return place.kind === 'excess' ? t(mark('Material extra')) : t(mark('Material missing'))
 }
@@ -61,6 +62,8 @@ export function whereWords(sight, t) {
 /** A place in one plain sentence: "Material missing, 0.4 mm deep, on the top face." num writes a number the page's way. */
 export function placeSentence(place, sight, { t, num, inspect = false }) {
   const what = wrongAt(place, t, { inspect })
+  // How deep and on which face says nothing of an end the scan does not have.
+  if (place.kind === 'carried') return `${what}.`
   const where = whereWords(sight, t)
   if (place.mm === null) return where ? t(mark('{what}, {where}.'), { what, where }) : `${what}.`
   const mm = num(place.mm, 2)

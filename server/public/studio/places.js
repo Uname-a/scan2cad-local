@@ -11,7 +11,7 @@ import { make } from './shell-ui.js'
 import { setLook, viewer } from './view.js'
 
 /** The inspection report's own colours of its pins (server inspection.js). */
-const COLOURS = { missing: '#c62828', excess: '#1e4fd8' }
+const COLOURS = { missing: '#c62828', excess: '#1e4fd8', carried: '#8a5a00' }
 
 /** The numbers off the part again: the answer they are of is gone, or the part is another. */
 export const leavePlaces = () => viewer()?.setMarks([])

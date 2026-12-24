@@ -8,12 +8,17 @@
 // An orientation is always held relative to align_auto's pose. A choice
 // made on screen is relative to what the screen shows, which may already be
 // turned: compose() turns it into the one to apply.
+//
+// Up and the long side may each also be a direction of its own ([x, y, z]):
+// the axes laid by a face picked on the scan, or a scan lying askew stood
+// square (askew.js), which no quarter turn does (STUDIO.md W44).
 
 export const DIRS = ['+x', '-x', '+y', '-y', '+z', '-z']
 export const IDENTITY = { up: '+z', x: '+x' }
 
 /** A signed axis as a vector. */
 export function vec(dir) {
+  if (Array.isArray(dir)) return [...dir]
   const i = 'xyz'.indexOf(dir[1])
   const v = [0, 0, 0]
   v[i] = dir[0] === '-' ? -1 : 1
@@ -26,12 +31,21 @@ export function dirOf(v) {
   return `${v[i] < 0 ? '-' : '+'}${'xyz'[i]}`
 }
 
+/** A direction along one of the axes by the axis's name, any other as it is. */
+const named = (v) => (v.filter((c) => Math.abs(c) < 1e-5).length === 2 ? dirOf(v) : v.map((c) => Number(c.toFixed(7)) + 0))
+
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 
-/** Whether up and x are two of the six axes, at right angles. */
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+/** One of the six axes, or a direction of length 1. */
+const isDir = (d) => DIRS.includes(d) || (Array.isArray(d) && d.length === 3 && d.every(Number.isFinite) && Math.abs(Math.hypot(...d) - 1) < 1e-3)
+
+/** Whether up and x are two directions, each one of the six axes or its own, at right angles. */
 export function valid(o) {
-  return Boolean(o && DIRS.includes(o.up) && DIRS.includes(o.x) && o.up[1] !== o.x[1])
+  return Boolean(o && isDir(o.up) && isDir(o.x) && Math.abs(dot(vec(o.up), vec(o.x))) < 1e-3)
 }
+/** Whether an orientation is no mere quarter turn: up or the long side a direction of its own. */
+export const isOblique = (o) => Array.isArray(o?.up) || Array.isArray(o?.x)
 
 export const isIdentity = (o) => !o || (o.up === '+z' && o.x === '+x')
 
@@ -50,12 +64,17 @@ export function rows(o) {
  * from align_auto's) as an orientation relative to align_auto's pose.
  */
 export function compose(prev, choice) {
-  if (!valid(choice)) throw new Error('Up and the long side are two of +x, −x, +y, −y, +z, −z, at right angles.')
-  if (isIdentity(prev)) return { up: choice.up, x: choice.x }
-  const R = rows(prev)
+  if (!valid(choice)) throw new Error('Up and the long side are two of +x, −x, +y, −y, +z, −z, or directions [x, y, z] of length 1, at right angles.')
+  if (isIdentity(prev) && !isOblique(choice)) return { up: choice.up, x: choice.x }
+  const R = rows(prev ?? IDENTITY)
   // A direction d on screen is R^T d in align_auto's frame.
   const back = (d) => [0, 1, 2].map((k) => R[0][k] * d[0] + R[1][k] * d[1] + R[2][k] * d[2])
-  return { up: dirOf(back(vec(choice.up))), x: dirOf(back(vec(choice.x))) }
+  // Exactly at right angles and of length 1, however it was rounded on its way here.
+  const unit = (v) => v.map((c) => c / Math.hypot(...v))
+  const z = unit(back(vec(choice.up)))
+  const x0 = back(vec(choice.x))
+  const x = unit(x0.map((c, i) => c - dot(x0, z) * z[i]))
+  return { up: named(z), x: named(x) }
 }
 
 /**
@@ -80,6 +99,16 @@ export function datumArgs(o, bounds) {
 
 /** Words for an orientation, for the log and the report. */
 export function describe(o) {
+  if (isOblique(o)) {
+    // As the quarter turn it is nearest, and how far it is from that.
+    const nearest = (v, not = '') => DIRS.filter((d) => d[1] !== not).reduce((b, d) => (dot(vec(d), v) > dot(vec(b), v) + 1e-9 ? d : b))
+    const up = nearest(vec(o.up))
+    const quarter = { up, x: nearest(vec(o.x), up[1]) }
+    const [A, B] = [rows(o), rows(quarter)]
+    const trace = A.reduce((s, r, i) => s + dot(r, B[i]), 0)
+    const deg = Number(((Math.acos(Math.min(1, Math.max(-1, (trace - 1) / 2))) * 180) / Math.PI).toFixed(2))
+    return isIdentity(quarter) ? `turned by ${deg}° to lie square` : `${describe(quarter)}, and by ${deg}° more to lie square`
+  }
   const w = (d) => `${d[0] === '-' ? '−' : '+'}${d[1].toUpperCase()}`
   return isIdentity(o) ? 'as auto-aligned' : `turned: what was ${w(o.up)} is now up (+Z), and what was ${w(o.x)} is the long side (+X)`
 }

@@ -7,6 +7,12 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **No paid AI model runs without your word.** Where nobody pressed a button (a
+  scan from the inbox or the file manager, a part still waiting when the app
+  was closed, a model changed since), the part waits in the list with the
+  model's name, to be built with it or by the built-in route, one at a time or
+  all at once, while the other parts go on. Where you start a part yourself,
+  the model is named beside the button, a second opinion and a fallback too.
 - **The report follows the unit you set.** After switching between millimetres
   and inches, the report shown with a part is in the new unit. The files made
   with the part stay as they were.

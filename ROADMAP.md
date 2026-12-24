@@ -573,7 +573,8 @@ agent tools and the command line. Nothing is taken out of Engineer.
   install (mcpb.js) and opens it, so Claude Desktop shows its install
   dialog; the bundle starts this install's own MCP server. The hint
   and axes tools since 24 November. Still open: the install dialog itself has
-  not been checked here. Claude Code, Codex and the first-run window: D10.
+  not been checked here. Claude Code, Codex and the first-run window: D10, whose
+  Connect button this one now is.
 - **D7 · Printers and the shop · Simple · S · P3.** Send the 3MF to a printer
   on the network (OctoPrint, Bambu LAN), beside Open in slicer. **Done 24
   November,** with the slicing step a printer needs: slicing.js runs the
@@ -633,14 +634,15 @@ agent tools and the command line. Nothing is taken out of Engineer.
   copy to send". *Done when:* the bracket's file opens offline in Chrome,
   Edge, Firefox and Safari, and is under 10 MB.
 - **D10 · Your own agent or ChatGPT plan in place of an API key · Simple · L ·
-  P1.** Asked for by the user, 24 December; not built. The connection itself
-  is: Claude Code, Claude Desktop, Codex or any MCP client can model a part
+  P1.** Asked for by the user, 24 December. **Built (24 December), tried with
+  stand-ins only: see "What there is" below.** The connection itself was
+  there before: Claude Code, Claude Desktop, Codex or any MCP client can model a part
   on the person's own account, with no key (`docs/api/mcp.md`, D6). Making it
-  is not easy yet. Only Claude Desktop has a button; Claude Code's command is
-  pasted into a terminal; Codex has no command shown at all; the first-run
+  was not easy. Only Claude Desktop had a button; Claude Code's command was
+  pasted into a terminal; Codex had no command shown at all; the first-run
   window, where one chooses between a local model, an API key and "Not now",
-  does not name it; nothing says whether it works; and for each part the
-  person must go to the agent and type the sentence.
+  did not name it; nothing said whether it works; and for each part the
+  person had to go to the agent and type the sentence.
   - **1. Chosen like any other model (S).** The first-run window gets a fourth
     choice, "An AI app you already have": Claude Code, Claude Desktop, Codex,
     on your plan, no API key. Picked there or in Settings, it is the default
@@ -686,6 +688,29 @@ agent tools and the command line. Nothing is taken out of Engineer.
     on another way. What it costs is not shown as $0 but as "on your plan".
     The scan's measurements and pictures go to that agent's maker, as with a
     key: the consent text says so.
+  - **What there is (24 December).** *1:* the first-run window's fourth choice,
+    the same in Settings, and the button on a part that failed for want of a
+    key. Scans nobody is there for (the inbox, the command line) keep the
+    app's own model. *2:* the rows, Connect, Disconnect and the mending
+    (`ownagents.js`); the command is shown before the press, the agent's
+    settings file copied first, a server of the same name that is not this
+    app's never touched. Claude Desktop is by its extension, and taken out in
+    Claude Desktop itself. The Windows uninstaller says what is left; the
+    Linux packages have no such message, the README does. *3:* "Ready",
+    and what to do where it is not. *4:* Open in Codex on the part and in
+    Studio, who is at it, each step, the 30 minutes and "Go on without it".
+    macOS has no Open button yet. **Open in Claude Code is built and switched
+    off** (`MAY_OPEN`) until Anthropic answers; "Copy the request" stands in
+    its place. *5:* the sign-in, the tokens' keeping and renewal, Sign out and
+    a turn on the plan (`chatgptplan.js`), as OpenAI's pages have them, but
+    **switched off**: no button, no route, in no list of models. It waits for
+    OpenAI's answer and a first real sign-in, and those pages do not say
+    whether tools and pictures may be sent, which a part needs.
+  - **Not tried.** No real Claude Code, Claude Desktop or Codex was connected,
+    opened or signed in to, and no part was modelled through one: the tests
+    use stand-ins that answer as the makers' pages say. Left for the owner:
+    the "Done when" below, on Windows and Linux, and the extension's install
+    dialog (D6).
   *Done when:* on a clean Windows and a clean Linux, with Claude Code or Codex
   installed and signed in, a person who has never opened a terminal goes from
   the first-run window to a finished part with no key, nothing pasted and

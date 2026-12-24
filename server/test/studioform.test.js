@@ -435,6 +435,8 @@ test('a dimension measured: what it is and between what; its limit kept or not; 
   // An answer with neither is no pass and no failure either.
   assert.doesNotMatch(dimensionSaid({ dimension: { ...seen, verdict: { allowance: 'limit 0.05 mm' } } })[0].rest, /Within|Outside/)
   assert.deepEqual(['dist-point-plane', 'angle-axis-axis', 'size-diameter', 'form-flatness', 'loc-coaxiality', 'loc-position', 'form-straightness', 'form-straightness-axis', 'runout-total'].map((x) => fieldsOf({ type: 'object', properties: { type: { type: 'string', enum: [x, 'b'] } } })[0].choices[0].label), ['Distance, point to plane', 'Angle, axis to axis', 'Diameter', 'Flatness', 'Coaxiality', 'Position', 'Straightness', 'Straightness of an axis', 'Total run-out'])
+  // The ways a reference point is held.
+  assert.deepEqual(fieldsOf({ type: 'object', properties: { hold: { type: 'string', enum: ['xyz', 'xz', 'y'] } } })[0].choices.map((c) => c.label), ['X, Y and Z', 'X and Z', 'Y'])
 })
 
 test('a scan laid on reference points: how well as a whole, each by itself, one only read said to be', () => {

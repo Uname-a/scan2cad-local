@@ -103,7 +103,7 @@ const HELPS = {
     'references.*.weight': mark('How much it counts beside the others. 0 only reads how far off it is.'),
   },
   'align-frame': {
-    origin: mark('The point that is to be 0, 0, 0. Left empty, it stays where it is.'),
+    origin: mark('The point that is to be 0, 0, 0. With Z or X given it may stay empty: it then stays where it is.'),
     z: mark('What is to run along Z: a flat face’s own direction, an axis, or a direction typed.'),
     x: mark('What is to run along X. It is turned square to Z where it is not.'),
   },

@@ -3068,7 +3068,7 @@
   "The plane to mirror it across.": "The plane to mirror it across.",
   "The plan’s name:": "The plan’s name:",
   "The point that is to be 0, 0, 0": "The point that is to be 0, 0, 0",
-  "The point that is to be 0, 0, 0. Left empty, it stays where it is.": "The point that is to be 0, 0, 0. Left empty, it stays where it is.",
+  "The point that is to be 0, 0, 0. With Z or X given it may stay empty: it then stays where it is.": "The point that is to be 0, 0, 0. With Z or X given it may stay empty: it then stays where it is.",
   "The points changed since the mesh was made: make it again first.": "The points changed since the mesh was made: make it again first.",
   "The printers’ keys are kept on this computer as plain text: it has no secure store the app can use.": "The printers’ keys are kept on this computer as plain text: it has no secure store the app can use.",
   "The queue has started": "The queue has started",

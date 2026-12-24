@@ -502,7 +502,7 @@ Y47, and batch 7 but for the slots and the virtual caliper.
 | What | Where it stands | Left |
 |---|---|---|
 | Batch 1, the cleanup: K82 to K89, then K90 with SR14 and SR9 | K82 to K89 on `claude/batch1-cleanup`; K90 being written there | K90; checked and merged |
-| The engine's pin to `01878ee` (Banana Scan's pull requests 91 to 95) | under way on `claude/engine-pin` | the new tools reviewed in the guard; Y45's tolerances and Y47's alignments used in the app; the ribbon's seventy tools run again (`docs/studio-tools.md`) |
+| The engine's pin to `01878ee` (Banana Scan's pull requests 91 to 95) | built on `claude/engine-pin`: the guard's review, Y45 and Y47 in Studio, the ribbon run again (72 of 72), plate and flange the same as before | merged; each `engine/` folder built again (`scripts/setup.ps1`). Y45 and Y47 in a check are left (`CAPTURE.md`) |
 | GitHub's tests, red on every push to `dev` | nine of them, one a language: they ask for every text, and the translations are on hold (W38) | a language on hold lacks texts without failing, so that a real fault is seen again. Nothing is translated |
 | The numbers to change on a part drawn as half and mirrored | under way in a session of its own | checked and merged. Found by K80's runs: the plate came without its sizes |
 | W90 and W91: gears named by the wrong angle, splines, short flats (P2) | `claude/w90-gears`, nothing in it yet | all of it |

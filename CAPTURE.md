@@ -212,7 +212,7 @@ last row holds for it, is the first thing phase 0 finds out (Y3, Y4).
 ## What is missing
 
 As of 2 December, before the work. Since then 1, 2 and 6 are built, 7 but for
-slots (Y46) and what waits for the engine's pin (Y45, Y47), and 3 to 5 in part,
+slots (Y46) and what a check does not have of Y45 and Y47, and 3 to 5 in part,
 set aside on 6 December.
 
 1. Any knowledge of a scan before it is exported: the app waits for a file.
@@ -2341,7 +2341,8 @@ requests, made under its own rules.
     so a finished check would have to be opened again at each change, and a
     batch at each part. A position held to a limit needs no engine, for what
     is read is there already; it needs its own item, limit and column. Not
-    tried: a real scan.
+    tried: a real scan. In the page itself only the position was run to its
+    answer, by a script pressing the box's buttons.
 - **Y46 · Slots · Engineer · Engine · P2.** A slot fitted as one feature,
   with its length, width and centre. **Built 24 December on
   `feature/slots`,** not pushed: that waits for your word. Y50's slots wait
@@ -2980,7 +2981,8 @@ frames), our own calibration and the accuracy check on the board (Y38,
 Y113, Y114), the rest of Revo Scan's scanning, the turntable, Wi-Fi, Linux
 on the Steam Deck (Y58), and the recordings (Y112). Phase 5, measuring
 against Revo Measure, shares nothing with this and is mostly built: left are
-Y46, Y53, Y93, the engine's share of Y94, and Y45 and Y47 used in the app.
+Y46, Y53, Y93, the engine's share of Y94, and Y45 and Y47 in a check (in
+Studio they are).
 
 **The new items for the makers' programs.**
 

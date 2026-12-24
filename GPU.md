@@ -617,7 +617,7 @@ Only where GP1 shows the time.
   second tree of the same scan beside the one the deviation searches
   (`scanSurfaceOf`); one tree for both would save the 7.5 s wherever a
   deviation came first. *That one tree is built* (Banana Scan's pull request
-  95, 24 December; in the app once its pin moves). The card's half is not
+  95, 24 December; in the app since its pin moved, the same day). The card's half is not
   planned.
 - [ ] **GP13 · P3 · What else the clock names.** Segmentation, curvature,
   the mesh wrap and Mesh Doctor are per-vertex work that may suit; none is

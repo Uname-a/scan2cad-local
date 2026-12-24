@@ -7,6 +7,24 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **One press from a raw capture to its STEP.** With "Clean the scan before
+  modelling" on (Settings › Pipeline, still off unless chosen), a scan for CAD
+  that has its table, marker blocks or a clamp in it, comes in several scans,
+  or was fused from its scanner's frames now gets the whole of Clean a scan
+  first, then is modelled, in one job: from New scan, the inbox and the
+  command line alike. The part says what was taken ("Cleaned first: 81 % of
+  the points taken away"). "Open the cleanup" shows it; change it there, press
+  "Build the part again", and the part before is kept as a version. Where the
+  cleanup is unsure of something it took, the part waits for you.
+- **A part cleaned off its table is no longer too tall.** The last ring of
+  table points round its foot stayed with it, and the mesh flared out there: a
+  plate 8 mm thick came out 9.6 mm. The ring now goes, told by which way its
+  points face. A scan without normals keeps it.
+- **A finished mesh is no longer cut as if marker blocks stood round it.**
+  "Clean the scan before modelling" took 41 % of the triangles of a clean CAD
+  export, and some of two other finished meshes. What is joined to the part by
+  the mesh's own triangles is now left.
+
 - **The cleanup page selects and deletes as a scanner program does.** The
   tools were a row of words over the view, and the view stood still while one
   was held. They are now one strip at the view's foot, with pictures, in Revo

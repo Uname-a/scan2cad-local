@@ -467,8 +467,8 @@ order given, two or three workers at once.
 **3. Waits for the owner.**
 
 - *To decide:* W77, W88, SEC-5, SR8, SR9, SR11, T47 (Texture out of beta),
-  `PARITY.md`'s seven decisions (its fourth holds X4), and merging Banana
-  Scan's pull requests.
+  `PARITY.md`'s decisions but its fourth (X4: yes, 24 December), and merging
+  Banana Scan's pull requests.
 - *A release:* REL-1, K56, S14's setting on GitHub, W71, W82.
 - *Files and scans:* K67, K61, Y115 to Y118, K47, Y93, and the seven parts of
   X44.

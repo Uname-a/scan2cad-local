@@ -1210,7 +1210,8 @@ much of the P2 list you need at all.
 3. **Mesh tools on Studio's ribbon** (X34) changes `STUDIO.md`'s decision
    5. Proposed: yes, with the scan as opened always kept and named.
 4. **Regions kept with the part and read by the automatic routes** (X4): a
-   region you correct changes what the next run builds. Proposed: yes.
+   region you correct changes what the next run builds. **Decided 24 December:
+   yes**, and X4 is built with batch 4 (`FEATURES.md`, "The order now").
 5. **IGES stays on hold**, Parasolid files are not written, the
    history is not rebuilt inside NX, Creo or Inventor. Say if a customer needs
    one.

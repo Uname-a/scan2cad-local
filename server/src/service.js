@@ -38,6 +38,8 @@ import { readTranscript } from './transcript.js'
 import { Engine } from './engine.js'
 import { EngineUpdates } from './engineupdate.js'
 import { JobStore } from './jobs.js'
+import { ADDED, addable } from './addscan.js'
+import { checkRoom } from './disk.js'
 import { LiveTry } from './live.js'
 import { Studio, STUDIO_CONFLICTS, STUDIO_INPUT } from './studio.js'
 import { settledIn } from './steplimit.js'
@@ -1786,6 +1788,34 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         const over = agentFarewell(mm[1])
         if (over) return send(res, 409, { error: over })
         return send(res, err.code === 'cancelled' ? 409 : 500, { error: err.code === 'cancelled' ? 'The run was cancelled or paused in the app.' : err.message })
+      }
+    }
+    // A scan added to a part already built (addscan.js, ROADMAP.md B8): its file sent, then added.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/scans\/([^/]+)$/)
+    if (mm && m === 'PUT') {
+      const j = jobs.get(mm[1])
+      if (!j) return send(res, 404, { error: 'No such job' })
+      const name = path.basename(jobs.inputPath(j.id, decodePart(mm[2])))
+      const can = addable(name)
+      if (!can.ok) return send(res, 415, { error: can.why })
+      if (!j.result) return send(res, 409, { error: 'Only a finished part takes another scan.' })
+      const size = Number(req.headers['content-length'] || 0)
+      if (size > maxUpload) return send(res, 413, { error: 'File too large' })
+      checkRoom(jobs.dirOf(j.id), 3 * size, { what: 'another scan of this part' })
+      const added = crypto.randomBytes(4).toString('hex')
+      const dir = path.join(jobs.dirOf(j.id), ADDED, added)
+      fs.mkdirSync(dir, { recursive: true })
+      const got = await receiveUpload(req, res, path.join(dir, name), path.join(dir, '.upload.part'), maxUpload)
+      if (got === null) return fs.rmSync(dir, { recursive: true, force: true })
+      return send(res, 200, { ok: true, id: added, file: name, size: got })
+    }
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/scans$/)
+    if (mm && m === 'POST') {
+      if (studio.state()?.job === mm[1]) return send(res, 409, { error: 'This part is open in Studio: update it or discard its changes there first.', code: 'busy' })
+      try {
+        return send(res, 200, jobs.summary(jobs.addScan(mm[1], await readJson(req))))
+      } catch (err) {
+        return send(res, err.status ?? 409, { error: err.message, code: err.code })
       }
     }
     // A part scanned in pieces: pairs of points that place each piece on the first (CLEANUP.md K31), for its next run.

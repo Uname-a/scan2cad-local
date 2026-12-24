@@ -100,6 +100,28 @@ One line per scan, as it finishes:
 | 2 | Nothing could run: a bad option, no scans found, the app not reachable or the engine's note not accepted, an unknown preset or cleanup preset. |
 | 130 | Stopped with Ctrl+C (or Ctrl+Break, or the console closing). An app `scan2cad` started is closed, its scans kept to pick up in the app; in an app already running they run on. |
 
+## Adding a scan to a part
+
+```
+scan2cad add <job id> <scan> [--units mm|cm|m|in] [--shows any] [--no-rebuild] [--no-wait]
+```
+
+Another scan of a finished part of the running app, of what the first scan did
+not see. It is placed on the first by marker dots both have, or by shape, and
+the part measured against it; where it shows otherwise, the part is built again
+there, by the app's AI model where one is set up (which may cost money), else by
+the built-in route ([`POST /api/jobs/{id}/scans`](http.md)).
+
+| Option | |
+|---|---|
+| `--units mm\|cm\|m\|in` | The new scan's units, when its file does not say. |
+| `--shows any` | The scan may show nothing new: a part that looks the same turned over is then refused, not taken as the side the first scan did not see (`unseen`, the default). |
+| `--no-rebuild` | Only measure, and list where the part is otherwise. |
+| `--no-wait` | Return once it is queued. |
+
+Exit 0 when it was added, 1 when it was refused (the part is as it was, and the
+reason is printed), 2 when nothing could run.
+
 ## The queue
 
 ```

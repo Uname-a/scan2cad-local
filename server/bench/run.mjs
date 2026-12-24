@@ -4,7 +4,7 @@
 //
 //   node bench/run.mjs [--port 8470] [--token <api token>] [--label <name>]
 //                      [--settings '<json>'] [--out <folder>] [--timeout <min>]
-//                      [part ...]
+//                      [--second yes] [part ...]
 //   node bench/run.mjs --job <job id> <part>        (score a job already run)
 //   node bench/run.mjs --compare <results.json> <results.json> ...
 //
@@ -13,7 +13,8 @@
 // reference.json (a real scan with sizes measured by calipers). With none
 // named, every synthetic part runs. --settings is applied for the run and
 // put back after: '{"pipeline":{"useLlm":false}}' for the built-in route, or
-// another model. Results are written to testdata/bench-results.
+// another model. --second yes adds the part's second scan (what the first did
+// not see) to the finished part and scores it again, sizes and faces. Results are written to testdata/bench-results.
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -29,7 +30,7 @@ const RESULTS = path.resolve(HERE, '../../testdata/bench-results')
 const DONE = new Set(['done', 'target_reached', 'not_done', 'changed', 'failed', 'cancelled', 'waiting'])
 
 function args(argv) {
-  const o = { port: 8470, token: process.env.SCANLOCAL_API_TOKEN ?? null, label: null, settings: null, out: RESULTS, timeout: 60, parts: [], compare: null, job: null }
+  const o = { port: 8470, token: process.env.SCANLOCAL_API_TOKEN ?? null, label: null, settings: null, out: RESULTS, timeout: 60, parts: [], compare: null, job: null, second: null }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--compare') o.compare = argv.slice(i + 1)
@@ -38,7 +39,7 @@ function args(argv) {
       if (v === undefined) throw new Error(`${a} needs a value`)
       if (a === '--settings') o.settings = JSON.parse(v)
       else if (a === '--port' || a === '--timeout') o[a.slice(2)] = Number(v)
-      else if (['--token', '--label', '--out', '--job'].includes(a)) o[a.slice(2)] = v
+      else if (['--token', '--label', '--out', '--job', '--second'].includes(a)) o[a.slice(2)] = v
       else throw new Error(`Unknown option ${a}`)
     } else o.parts.push(a)
     if (o.compare) break
@@ -96,7 +97,7 @@ function before(current, patch) {
   return out
 }
 
-async function runPart(api, refFile, { timeout, keepDir, log, jobId = null }) {
+async function runPart(api, refFile, { timeout, keepDir, log, jobId = null, second = false }) {
   const ref = JSON.parse(fs.readFileSync(refFile, 'utf8'))
   const dir = path.dirname(refFile)
   const name = ref.synthetic ?? path.basename(dir)
@@ -123,6 +124,37 @@ async function runPart(api, refFile, { timeout, keepDir, log, jobId = null }) {
     }
     await new Promise((r) => setTimeout(r, 3000))
   }
+  const rec = await scoredPart(api, { s, ref, dir, name, job, jobId, t0, keepDir })
+  if (second && rec.stl) rec.second = await addSecond(api, { ref, dir, name, job, keepDir, timeout, log, before: s.result })
+  return rec
+}
+
+/** The part's faces, as its result has them measured, in part or only inferred. */
+const faces = (r) => (r?.provenance ? { ...r.provenance.faces, inferredPct: r.provenance.inferredPct } : null)
+
+/** The part's second scan added to it (POST /api/jobs/:id/scans), and the part scored again. */
+async function addSecond(api, { ref, dir, name, job, keepDir, timeout, log, before: was }) {
+  if (!ref.second) throw new Error(`${name} has no second scan: make it again (bench/make.mjs).`)
+  const t0 = Date.now()
+  const sent = await api.put(`/api/jobs/${job.id}/scans/${encodeURIComponent(ref.second)}`, fs.readFileSync(path.join(dir, ref.second)))
+  await api.post(`/api/jobs/${job.id}/scans`, { id: sent.id, file: sent.file, units: ref.units ?? null })
+  let s
+  // Built again where the scan shows otherwise, it is queued anew at once: at rest twice, it is done.
+  for (let rest = 0; rest < 2 && Date.now() - t0 < timeout * 60000; ) {
+    await new Promise((r) => setTimeout(r, 2000))
+    s = await api.get(`/api/jobs/${job.id}`)
+    rest = DONE.has(s.job?.status) ? rest + 1 : 0
+  }
+  const rec = await scoredPart(api, { s, ref, dir, name: `${name}-second`, job, jobId: null, t0, keepDir })
+  const a = s.result?.addedScans?.at(-1) ?? null
+  rec.added = a && { source: a.source, overlap: a.overlap, rms: a.rms, moved: a.moved, freshArea: a.freshArea, within: a.within, places: a.places, rebuilt: a.rebuilt === true }
+  rec.faces = { before: faces(was), after: faces(s.result) }
+  log(`  ${name}, its second scan added: ${rec.error ?? JSON.stringify(rec.faces)}`)
+  return rec
+}
+
+/** A finished part scored against the sizes it truly has. */
+async function scoredPart(api, { s, ref, dir, name, job, jobId, t0, keepDir }) {
   const r = s.result ?? {}
   const T = r.tolerance?.T ?? 0.1
   const usage = r.agent?.usage ?? null
@@ -194,7 +226,7 @@ async function main() {
     const eng = await api.post('/api/engine/start').catch((e) => ({ ok: false, error: e.message }))
     if (eng.ok === false) throw new Error(`The engine did not start: ${eng.error}`)
     for (const ref of refs) {
-      run.parts.push(await runPart(api, ref, { timeout: o.timeout, keepDir: file.replace(/\.json$/, ''), log: console.log, jobId: o.job }))
+      run.parts.push(await runPart(api, ref, { timeout: o.timeout, keepDir: file.replace(/\.json$/, ''), log: console.log, jobId: o.job, second: o.second === 'yes' }))
       fs.writeFileSync(file, JSON.stringify(run, null, 2) + '\n')
     }
   } finally {

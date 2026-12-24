@@ -37,6 +37,14 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   from thirty parts on, each with its own ±: capable, not capable or "cannot be
   told". The lot can be saved as a CSV. A part is known by its serial number,
   or counted.
+- **Add a scan to a finished part.** A side that was not scanned no longer
+  means starting again: "Add a scan…" takes another scan of the part, lays it
+  on the first by marker dots or shape, and the faces the app had to guess
+  become measured ones. Where the new scan shows otherwise, the places are
+  listed and the part is built again there, the part before kept as a
+  version. Where it cannot be placed surely it is refused, with what to do,
+  and the part stays as it was. Also `scan2cad add` and
+  `scan2cad_add_scan`.
 - **What the cleanup is not sure of is settled in one click each.** The one
   click said it all in one line, with amber balls on the scan and nothing to
   click. Each is now a question of its own: a click turns the view to the

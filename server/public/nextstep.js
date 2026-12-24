@@ -18,6 +18,7 @@ export const BUTTONS = {
   axes: mark('Check the axes and build again'),
   again: mark('Build again with an AI model…'),
   improve: mark('Improve with an AI model'),
+  scan: mark('Add a scan of it…'),
   where: mark('Show me where'),
   spray: mark('Set the spray for the next scan'),
 }
@@ -27,10 +28,10 @@ export const BUTTONS = {
  * grade: 'close' or 'look' (words.js grade); anything else has none. ai: an AI model is set up. result: result.json.
  *
  * The order: what would make every number wrong (the units, a scan lying askew), then what can add shape the part
- * lacks (an AI model, where none has worked on it), then looking at where it is off, which always can be done; last
- * what helps the next scan and not this part.
+ * lacks (an AI model, where none has worked on it), then looking at where it is off, which always can be done, and a
+ * scan of what none saw, where the part takes one (takes: app/addscan.js); last what helps the next scan and not this part.
  */
-export function nextSteps({ grade, result, ai = false }) {
+export function nextSteps({ grade, result, ai = false, takes = false }) {
   if (!['close', 'look'].includes(grade) || !result || result.clean) return []
   const within = result.review?.withinT
   // Not judged: the sentence itself says to build it again, and there is nothing to point at.
@@ -75,6 +76,10 @@ export function nextSteps({ grade, result, ai = false }) {
           ? { why: mark('The faces that lean are marked on the part.') }
           : { why: mark('No one place stands out. The colours show how far off each face is.') }),
   })
+
+  // A side no scan has seen is the model's guess: another scan of it is added to this part (server addscan.js).
+  const missing = (result.scanAdvice ?? []).find((a) => a.kind === 'missing')
+  if (takes && missing) steps.push({ id: 'scan', why: missing.unseen?.length ? mark('One side of the part was never scanned, and was filled in. A scan of it can be added to this part.') : mark('{pct} % of the part was never scanned, and was filled in. A scan of it can be added to this part.'), vars: missing.unseen?.length ? {} : { pct: missing.pct } })
 
   if ((result.scanAdvice ?? []).some((a) => a.kind === 'noisy' && !a.sprayed)) steps.push({ id: 'spray', why: mark('Some faces scanned rougher than the rest: they may be shiny or dark, which a scanning spray helps.') })
   return steps.map((s) => ({ vars: {}, ...s }))

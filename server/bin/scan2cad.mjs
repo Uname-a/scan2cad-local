@@ -9,6 +9,7 @@
 //            [--units mm|cm|in] [--broken whole|piece] [--description <text>]
 //            [--scanner-coordinates | --squared] [--no-wait] [--quiet]
 //   scan2cad --clean [--clean-with <preset>] <scan | folder | pattern> ... [--out <folder>]
+//   scan2cad add <job id> <scan> [--units mm|cm|m|in] [--shows any] [--no-rebuild] [--no-wait]
 //   scan2cad diagnostics [<job id>] [--out <file>] [--no-pictures]
 //   scan2cad queue [pause | resume | at <HH:MM> | move <job id> up|down|top|bottom|<n>]
 //   scan2cad pause <job id> | resume <job id>
@@ -25,6 +26,7 @@ import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { isScan, filesOf } from '../src/openfiles.js'
+import { addedLines } from '../src/addedwords.js'
 
 /** A job's statuses that end the wait: jobs.js TERMINAL (a test keeps the two the same). */
 export const DONE = new Set(['done', 'target_reached', 'not_done', 'changed', 'failed', 'cancelled', 'waiting', 'byhand', 'interrupted', 'paused'])
@@ -66,6 +68,18 @@ const HELP = `scan2cad — scans to CAD through Scan2CAD Local
   --no-wait             queue the scans in the app and return at once
   --quiet               only each scan's outcome
   -h, --help            this
+
+  scan2cad add <job id> <scan> [--units mm|cm|m|in] [--shows any] [--no-rebuild] [--no-wait]
+
+  Another scan of a finished part, of what the first did not see: placed on
+  the first by marker dots or shape, and the part measured against it. Where
+  it shows otherwise the part is built again there, by the app's AI model
+  where one is set up (which may cost money), else by the built-in route.
+  Not placed surely, it is refused and the part stays as it was (exit code 1).
+  --shows any           the scan may show nothing new: a part that looks the
+                        same turned over is then refused, not taken as the
+                        side the first scan did not see
+  --no-rebuild          only measure, and list where the part is otherwise
 
   scan2cad diagnostics [<job id>] [--out <file>] [--no-pictures]
 
@@ -521,6 +535,61 @@ export async function control(cmd, argv, { signal, say = (m) => console.log(m) }
   }
 }
 
+/** scan2cad add's arguments: { job, file, units, shows, rebuild, wait }. */
+export function parseAddArgs(argv) {
+  const o = { job: null, file: null, units: null, shows: 'unseen', rebuild: true, wait: true }
+  const rest = []
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]
+    if (a === '--no-rebuild') o.rebuild = false
+    else if (a === '--no-wait') o.wait = false
+    else if (a === '--units' || a === '--shows') {
+      const v = argv[++i]
+      const may = a === '--units' ? ['mm', 'cm', 'm', 'in'] : ['unseen', 'any']
+      if (!may.includes(v)) throw new Error(`${a} takes ${may.join(', ')}`)
+      o[a.slice(2)] = v
+    } else if (a.startsWith('-')) throw new Error(`Unknown option ${a}`)
+    else rest.push(a)
+  }
+  if (rest.length !== 2 || !/^[\w-]+$/.test(rest[0])) throw new Error('give a job id and one scan: scan2cad add <job id> <scan>')
+  ;[o.job, o.file] = rest
+  return o
+}
+
+/** scan2cad add: another scan added to a finished part of the running app (POST /api/jobs/{id}/scans); the exit code. */
+export async function addScan(argv, { signal, say = (m) => console.log(m), pause = 2000 } = {}) {
+  if (argv.includes('-h') || argv.includes('--help')) {
+    console.log(HELP)
+    return 0
+  }
+  const fail = (m, code = 2) => (console.error(`scan2cad add: ${m}`), code)
+  try {
+    const o = parseAddArgs(argv)
+    if (!fs.existsSync(o.file) || !fs.statSync(o.file).isFile()) return fail(`no such file: ${o.file}`)
+    const found = await reach(controlFile(), signal)
+    if (!found) return fail('Scan2CAD Local is not running. Start it, then run this again.')
+    const { api } = found
+    const sent = await api.putFile(`/api/jobs/${o.job}/scans/${encodeURIComponent(path.basename(o.file))}`, o.file)
+    const j = await api.post(`/api/jobs/${o.job}/scans`, { id: sent.id, file: sent.file, units: o.units, shows: o.shows, rebuild: o.rebuild })
+    say(`${j.name}: ${sent.file} is being added.`)
+    if (!o.wait) return 0
+    let s
+    for (;;) {
+      s = await api.get(`/api/jobs/${o.job}`)
+      if (DONE.has(s.job?.status)) break
+      await new Promise((r) => setTimeout(r, pause))
+      if (signal?.aborted) return fail('stopped.', 130)
+    }
+    const a = s.result?.addedScans?.at(-1)
+    if (a?.id === sent.id) for (const l of addedLines(s.result)) say(l)
+    if (s.job.error) console.error(s.job.error)
+    if (s.result?.review?.withinT != null) say(`The part: ${s.result.review.withinT} % of the scan within ±${s.result.tolerance?.T} mm.`)
+    return a?.id === sent.id ? 0 : 1
+  } catch (err) {
+    return fail(signal?.aborted ? 'stopped.' : err.message, signal?.aborted ? 130 : 2)
+  }
+}
+
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
 
 /**
@@ -530,6 +599,7 @@ const clock = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStar
 export async function main(argv = process.argv.slice(2), { stop = new AbortController() } = {}) {
   const signal = stop.signal
   if (argv[0] === 'diagnostics') return diagnostics(argv.slice(1), { signal })
+  if (argv[0] === 'add') return addScan(argv.slice(1), { signal })
   if (['queue', 'pause', 'resume', 'cleanup'].includes(argv[0])) return control(argv[0], argv.slice(1), { signal })
   let o
   try {

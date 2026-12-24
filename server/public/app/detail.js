@@ -30,7 +30,8 @@ import { openNew } from './newscan.js'
 import { forgetPointing } from './pointing.js'
 import { openSettings } from './settings.js'
 import { syncStudio } from './studio.js'
-import { offers, renderNext } from './nextstep.js'
+import { offers, rebuildPaid, renderNext } from './nextstep.js'
+import { addedHtml, pickScan, takesScan } from './addscan.js'
 import { syncPlaces } from './places.js'
 import { pickTab, syncTabs, tabAvail } from './tabs.js'
 import { showTree, showTried, tree, treeEdits } from './tree.js'
@@ -285,6 +286,8 @@ function drawHead() {
   renderRunChoices(job, detail?.result)
   if (offers('improve')) $('#d-route').hidden = true
   $('#d-delete').hidden = job.status === 'running'
+  $('#d-add-scan').hidden = !takesScan(detail)
+  $('#d-add-scan').title = [t('Another scan of this part, of what the first did not see: placed on the first, and the part measured against it'), rebuildPaid(job)].filter(Boolean).join('. ')
   renderVersions(job)
   // What was sent to the AI model (F9): for a part an AI model has worked on.
   $('#d-sent').hidden = !(job.usage || job.spent || /agent/.test(job.result?.route ?? ''))
@@ -371,9 +374,10 @@ function adviceHtml(a) {
   }
   if (a.kind === 'missing') {
     const what = t('{pct} % of the part has no scan near it: the model filled it in.', { pct: num(a.pct) })
-    const sides = a.unseen?.length ? t('Not scanned: {sides}. The side a part stands on is never seen: scan it again turned over, and drop both scans together as one part, scanned in pieces.', { sides: a.unseen.map(sideName).join(', ') }) : ''
+    const sides = a.unseen?.length ? t('Not scanned: {sides}. The side a part stands on is never seen: scan it again standing on another, and add that scan to this part. Leave marker dots on the part in both scans, or see some of the same faces in both.', { sides: a.unseen.map(sideName).join(', ') }) : ''
     const more = t('Deep holes and pockets need the scanner tilted into them; thin edges and inside corners, scanning closer.')
-    return `<li>${esc(what)}${sides ? ` ${esc(sides)}` : ''} ${esc(more)}</li>`
+    const add = takesScan(detail) ? ` ${esc(rebuildPaid(detail.job))} <button type="button" class="link" id="d-advice-scan">${esc(t('Add a scan of it…'))}</button>` : ''
+    return `<li>${esc(what)}${sides ? ` ${esc(sides)}` : ''} ${esc(more)}${add}</li>`
   }
   return ''
 }
@@ -434,9 +438,11 @@ export function renderChecks() {
   const checks = result?.scanChecks ?? []
   // Scanning advice (scanadvice.js): faces that read noisy and the part's share with no scan near, with their likely causes.
   const advice = result?.scanAdvice ?? []
-  $('#d-checks').hidden = (!checks.length && !advice.length) || job.status === 'running' || job.status === 'queued'
-  $('#d-checks').innerHTML = [checks.length ? `<b>${esc(t('Scan check'))}</b><ul>${checks.map((c) => `<li>${esc(checkText(c))}</li>`).join('')}</ul>` : '', advice.length ? `<b>${esc(t('Scanning advice'))}</b><ul>${advice.map(adviceHtml).join('')}</ul>` : ''].join('')
+  const added = addedHtml(result)
+  $('#d-checks').hidden = (!checks.length && !advice.length && !added) || job.status === 'running' || job.status === 'queued'
+  $('#d-checks').innerHTML = [added ? `<b>${esc(t('Added scan'))}</b><ul>${added}</ul>` : '', checks.length ? `<b>${esc(t('Scan check'))}</b><ul>${checks.map((c) => `<li>${esc(checkText(c))}</li>`).join('')}</ul>` : '', advice.length ? `<b>${esc(t('Scanning advice'))}</b><ul>${advice.map(adviceHtml).join('')}</ul>` : ''].join('')
   if ($('#d-advice-spray')) $('#d-advice-spray').onclick = openSpray
+  if ($('#d-advice-scan')) $('#d-advice-scan').onclick = pickScan
 }
 
 function renderDetail() {
@@ -484,10 +490,12 @@ function renderDetail() {
         ? `<span>${
             cut.request?.instruction
               ? t('The app stopped before this change was made: <b>{instruction}</b>. The part is as it stood.', { instruction: esc(cut.request.instruction) })
-              : t('The app stopped before this change was made. The part is as it stood.')
-          }</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Make the change again'))}</button>`
+              : cut.request?.addScan
+                ? t('The app stopped before the scan <b>{file}</b> was added. The part is as it stood.', { file: esc(cut.request.addScan.file) })
+                : t('The app stopped before this change was made. The part is as it stood.')
+          }</span> <button type="button" id="d-resume-go" class="primary">${esc(cut.request?.addScan ? t('Add the scan again') : t('Make the change again'))}</button>`
         : `<span>${cutWords(cut, job.stage)}</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Pick up where it stopped'))}</button> <button type="button" id="d-resume-again">${esc(t('Start again'))}</button>`
-    const paid = cut.kind !== 'edit' ? paidWords(job, state) : cut.request?.instruction ? paidWords(job, state, { change: true }) : ''
+    const paid = cut.kind !== 'edit' ? paidWords(job, state) : cut.request?.instruction ? paidWords(job, state, { change: true }) : cut.request?.addScan ? rebuildPaid(job) : ''
     if (paid) $('#d-resume > span').append(` ${paid}`)
     const go = (p) => api(p, { method: 'POST' }).then(() => select(job.id)).catch(fail)
     $('#d-resume-go').onclick = () => go(`/api/jobs/${job.id}/resume`)

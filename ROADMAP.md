@@ -325,7 +325,7 @@ agent tools and the command line. Nothing is taken out of Engineer.
   sizes are known another way. Drafts over 45°, a round A and datum
   targets (single points) are not offered.
 - **B8 · A scan added to a part already built · Both · M · P1.** Added 23
-  December by the same review; not built. Where a side was not scanned, the
+  December by the same review; built 24 December (below). Where a side was not scanned, the
   page says to scan it again turned over "and drop both scans together as
   one part": start again. A finished part gets "Add a scan". The new scan
   is placed on the first as pieces are (by shape or by markers, refused
@@ -338,6 +338,31 @@ agent tools and the command line. Nothing is taken out of Engineer.
   bench flange (its bore too deep to scan) and the plate (its underside
   open), each given a second scan, go from inferred to measured with no
   size lost.
+  **Built** (`server/src/addscan.js`, `cloud/placeadded.js`,
+  `cloud/addedread.js`): "Add a scan…" in the part's menu, in the scanning
+  advice and in what to do next (`STUDIO.md` W44); `POST
+  /api/jobs/{id}/scans`, `scan2cad add` and `scan2cad_add_scan`. The new
+  scan is placed on the first alone, by marker dots, by its file's own frame,
+  by points given or by shape, and only where the surface both have holds it
+  every way. The first scan stays as it was: only what it did not see is
+  merged. Built again, by the AI model where one is set up or by the built-in
+  route, the built-in route's part is kept only where at least half of what
+  was off at the listed places lies on it since and the whole fits no worse;
+  a model's change stays, being paid for, and the page says where it did not
+  mend the part.
+  **Measured** on the bench, made scans both, the built-in route: the plate
+  stood on its edge, 13 faces measured and 1 inferred to 14 and 0 (36.2 % of
+  it without a scan to 2.4 %); the flange on its rim, 10 measured and 9
+  inferred to 13 and 7 (31.6 % to 6.4 %): both keep 8 of 8 sizes, the plate
+  with all of the scan within ±0.1 mm, the flange with 96 %. A plate whose
+  far side has a foot the first scan never saw was built again with it (86.6
+  to 96.6 % within ±0.1 mm); one with a counterbore there was not mended by
+  the built-in route, and was left as it was with the place told.
+  **Left:** a flat part simply turned over is refused without marker dots or
+  points given, as its rim alone does not hold its thickness (the plate, the
+  flange and the bracket so; the block is placed). The points can be given to
+  the API and MCP only, not yet picked on the page. Not tried on a real scan,
+  nor with an AI model.
 
 ## C. The page, from simple to deep
 
@@ -549,7 +574,7 @@ against the program itself before relying on it.
 4. Throughout: PLAN.md's open items (SEC-3 to SEC-6, BUG-4 to BUG-7, UX-10,
    PRO-3, PRO-4, QA-3) and REL-1, which waits on the first signed release
    (updates come from the GitHub releases since 23 December).
-5. **Phase 4 (added 23 December, from a review of every open plan; none
+5. **Phase 4 (added 23 December, from a review of every open plan; B8
    built):** B8 a scan added to a part already built, then B7 inspection by
    datums and limits, D8 a drawing of the part, A9 several parts from one
    scan, D9 a copy anyone can open. The window's own items are `STUDIO.md`

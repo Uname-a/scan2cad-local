@@ -26,6 +26,7 @@ import { longText } from './longtext.js'
 import { noteUsed } from './keys.js'
 import { call, emit, featureFull, featureSchema, lists, on, session, stop, toolDef } from './session.js'
 import { holdFor, sameNow } from './keyplace.js'
+import { anotherOf } from './another.js'
 import { drawPlaces, leavePlaces } from './places.js'
 import { $, make, picture } from './shell-ui.js'
 import { crossOn, cutForm } from './sketch-cut.js'
@@ -492,20 +493,32 @@ async function run(how) {
   if (how === 'again') return next(now, r, warnings)
   if (now.entry?.answer || (!now.entry && !now.kind && hasMore(r))) {
     drawResult(now, r)
+    // Something more stands on the part: the box shows what, and an OK pressed to put it away does not make another.
+    if (now.another) {
+      now.made = null
+      noForm(now)
+      buttons()
+      now.el.foot.querySelector('button')?.focus()
+    }
     return say([t('Done.'), ...warnings].join(' '), { warn: warnings.length > 0 })
   }
   now.made = null
   if (warnings.length) {
     // Worth reading before the box goes: it stays with that alone, and nothing left to take back.
-    now.form.dispose()
-    now.form = null
-    now.el.form.replaceChildren()
+    noForm(now)
     say([t('Done.'), ...warnings].join(' '), { warn: true })
     buttons()
     now.el.foot.querySelector('button')?.focus()
     return
   }
   shut()
+}
+
+/** The form gone from the box, which stays with what it says. */
+function noForm(now) {
+  now.form.dispose()
+  now.form = null
+  now.el.form.replaceChildren()
 }
 
 /** An answer that holds more than what was made: worth showing under a tool opened by its engine name. */
@@ -515,12 +528,21 @@ const hasMore = (r) => Boolean(r.images?.length || r.text || (r.json && typeof r
 const othersFailed = (now, json) => (json?.failed ?? []).filter((f) => f.id !== now.made?.id).map((f) => t('“{name}” no longer builds: {why}', { name: f.name, why: plainly(f.message) }))
 
 async function runTool(now) {
+  // One that did not build stands on the part yet: gone before the next try.
+  if (now.made && !(await takeBack(now, { quiet: true }))) return null
   const args = argsFor(now.entry, now.form.value())
   if (now.entry?.file) {
     args[now.entry.file.field] = await sendFile(now.file)
     args.name ??= now.file.name.replace(/\.[^.]+$/, '')
   }
-  return call(now.def.name, args)
+  if (!now.def.changes) return call(now.def.name, args)
+  const before = new Set(session.state?.features.map((f) => f.id))
+  await setMark(now)
+  const r = await call(now.def.name, args)
+  // A feature it made that does not build is this box's to try again or take back, as one of its own kind is.
+  now.another = r.ok ? anotherOf(r.json, before, now.def.name) : null
+  if (now.another?.failed) now.made = { ...now.another, sent: null, seq: session.state.seq, added: true }
+  return r
 }
 
 /** A file for the tool to read, put where only Studio's tools look: never among the part's scans. Its name there. */

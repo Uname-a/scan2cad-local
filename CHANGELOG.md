@@ -230,6 +230,17 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 - **"Loading the part…" no longer stays over a part that is there,** which
   could happen when parts were changed quickly or a part was updated as it
   loaded.
+- **Studio answers in plain words,** without what the engine says to an AI
+  model, and a feature fitted again gives its number first. Edit a patch
+  network lists only the networks, with their points and where they lie. Stop
+  says at once that it was heard.
+- **The sketch editor shows the sketch before the scan is cut,** and says what
+  it is working on. A curve that starts on a point is joined to it.
+- **Many small holes in a large scan are filled in one go:** about a thousand
+  in under a minute, where each group took 16 seconds before.
+- **A part modelled by hand shows its own steps** while it runs. Version
+  pictures are no longer empty, and a cutaway seen edge-on no longer shows
+  specks.
 - **Quitting the desktop app** no longer waits up to 4 seconds for its own
   page, and asking to quit twice no longer cuts the first quit short. Run
   from the sources, the desktop app keeps `SCANLOCAL_ENGINE_DIR`,

@@ -134,6 +134,7 @@ export const GUIDE = [
       mark('In Studio, F1 opens this guide, and the window’s own menu (Alt) has Search tools, Keys and Update the part.'),
       mark('If a size or a number of copies looks like a slip, Studio says so at the field; press “Use it anyway” if you mean it.'),
       mark('In Studio, a brown pin in Review marks where the scan ends and the part was carried on: it is not a fault.'),
+      mark('Covering a large scan with a patch network takes minutes, and most of it is laying the patches out, which the time limit does not count. Stop then takes up to about half a minute, and the part stays as it was.'),
     ],
   },
   {

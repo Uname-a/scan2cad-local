@@ -91,7 +91,7 @@ export function reportOf(state, { name = 'scan', capture = null } = {}) {
     inferred: { dotPoints: steps.filter((s) => s.enabled && s.dots).reduce((n, s) => n + s.dots.filled, 0), holesFilled: filledHoles, drawnAcross: drawn },
     pastSpec,
     mesh: c
-      ? { triangles: c.triangles, edge: c.edge ?? null, closed: Boolean(c.closed), area: c.area ?? null, volume: c.closed ? (c.volume ?? null) : null, box: c.box ?? null, how: c.how ?? null, shaped: c.shaped ?? null, spikes: c.spikes ?? null, even: c.even ?? null, half: c.half ?? null, faults: c.doctor?.faults ?? null, holesLeft: kinds, leftOnPurpose: onPurpose, steps: meshSteps, files: c.files ?? [], stale: Boolean(state.mesh.stale), madeUp: c.madeUp ?? null }
+      ? { triangles: c.triangles, edge: c.edge ?? null, closed: Boolean(c.closed), area: c.area ?? null, volume: c.closed ? (c.volume ?? null) : null, box: c.box ?? null, how: c.how ?? null, shaped: c.shaped ?? null, spikes: c.spikes ?? null, even: c.even ?? null, half: c.half ?? null, faults: c.doctor?.faults ?? null, holesLeft: kinds, leftOnPurpose: onPurpose, steps: meshSteps, files: c.files ?? [], stale: Boolean(state.mesh.stale), madeUp: c.madeUp ?? null, otherSide: c.otherSide ?? null }
       : null,
   }
 }

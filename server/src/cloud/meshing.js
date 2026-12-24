@@ -50,7 +50,11 @@ import { whole } from '../spilled.js'
 import { leftOpen } from '../../public/clean/holes.js'
 import { apart } from './work.js'
 import { takeTrianglesApart } from './triangles.js'
+import { mirrorPlanes } from './otherside.js'
 import { keepPlayed, playedKeys, playedMesh } from './meshplayed.js'
+
+/** The points a mirror plane is looked for on, at most (CLEANUP.md K91). */
+const LOOKED_FOR_ON = 30_000
 
 /**
  * Meshing's quality: how many of the cloud's points it is made from at most, and the closing grid's cells kept near the
@@ -96,7 +100,7 @@ export function keepViewTexture(dir, got) {
 function rawKey(dir, mesh) {
   const h = readHeader(path.join(cleanDir(dir), 'result.s2cc'))
   // Half-closed is made as open: its holes are shut after.
-  return crypto.createHash('sha1').update(JSON.stringify([h.count, h.steps, h.bounds, mesh.method === 'half' ? 'open' : mesh.method, mesh.quality])).digest('hex').slice(0, 16)
+  return crypto.createHash('sha1').update(JSON.stringify([h.count, h.steps, h.bounds, mesh.method === 'half' ? 'open' : mesh.method, mesh.quality, ...(mesh.otherSide ? [mesh.otherSide] : [])])).digest('hex').slice(0, 16)
 }
 
 /** Raised when what a step does to the mesh changes: a mesh kept from before is then played again (meshplayed.js). */
@@ -143,10 +147,25 @@ async function rawMesh({ dir, mesh, raw, call, tryCall, log, signal }) {
   const ply = path.join(cleanDir(dir), 'mesh-in.ply')
   const splats = path.join(cleanDir(dir), 'mesh-splats.stl')
   try {
-    writePly(ply, readCloud(path.join(cleanDir(dir), 'result.s2cc')))
-    const cloud = await cloudToSplatsApart(ply, splats, { log, signal, maxPoints: q.points })
+    const read = readCloud(path.join(cleanDir(dir), 'result.s2cc'))
+    writePly(ply, read)
+    let cloud = await cloudToSplatsApart(ply, splats, { log, signal, maxPoints: q.points })
     const flat = notASurface(cloud)
     if (flat) throw new Error(`No mesh made: ${flat}`)
+    // CLEANUP.md K91: where there is no scan, the part's other side, brought across its mirror plane. The plane is looked
+    // for on the surface as scanned, open where it was not: what is drawn across would lean it. Of few
+    // points: the engine's search takes the longer the more triangles there are, and looks from 4,000 corners however many.
+    let otherSide = null
+    if (mesh.otherSide) {
+      const few = await cloudToSplatsApart(ply, file, { signal, maxPoints: LOOKED_FOR_ON })
+      await closeCloudApart(few.data, file, { log, signal, cells: QUALITY.quick.cells })
+      await call('scan_open', { path: file, discard: true, units: 'mm' })
+      const planes = await mirrorPlanes(call, mesh.otherSide, read, { log, fatal: (err) => signal?.aborted || isGone(err) })
+      otherSide = planes[0].error ? { ...planes[0], points: 0 } : await apart('otherSide', { jobDir: dir, planes, file: ply }, { signal })
+      if (otherSide.points) cloud = await cloudToSplatsApart(ply, splats, { log, signal, maxPoints: q.points })
+      const { points, patches, left, error, rms, from, ends } = otherSide
+      log(error ?? `The other side: ${points.toLocaleString('en')} points brought across the mirror plane (${from}${rms === undefined ? '' : `, the two sides ${rms} mm off each other`}${ends ? ', its place told by where the faces end' : ''}) to ${patches} place(s) not scanned; left out: ${left.nothing} where the scan shows there is nothing, ${left.mouths} at a hole's mouth`)
+    }
     let how
     let drawnAcross = null
     // The closing grid, where the cloud was closed by its normals: what a large part loses is said from it (K51).
@@ -179,7 +198,7 @@ async function rawMesh({ dir, mesh, raw, call, tryCall, log, signal }) {
     }
     how += lostWords(cloud, grid)
     log(`The mesh made from the cloud: ${how}`)
-    return { key, file: RAW, how, drawnAcross: drawnAcross === null ? null : Math.round(drawnAcross), made: true }
+    return { key, file: RAW, how, drawnAcross: drawnAcross === null ? null : Math.round(drawnAcross), ...(otherSide ? { otherSide } : {}), made: true }
   } finally {
     for (const f of [ply, splats]) fs.rmSync(f, { force: true })
   }
@@ -651,6 +670,7 @@ async function meshOnce({ dir, name, mesh, engine, settings, signal, log, stage 
       files,
       how: raw.how,
       drawnAcross: raw.drawnAcross ?? null,
+      otherSide: raw.otherSide ?? null,
       madeUp: { area: Math.round(madeUp.area), share: +madeUp.share.toFixed(4), reach: +madeUp.reach.toFixed(3) },
       texture: texture ? { kept: texture.kept, baked: texture.baked, width: texture.width, height: texture.height, picture: texture.picture, ...(texture.from ? { from: texture.from, frames: texture.frames, seen: texture.seen, unseen: texture.unseen } : {}) } : null,
       ms: Date.now() - began,

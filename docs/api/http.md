@@ -621,7 +621,8 @@ wanted, defaults, preset }`, each left out kept as it is.
 | `method` | `closed` \| `open` | `closed`: the surface the points' normals close, drawn across what was not scanned and mended by Mesh Doctor; the engine's wrap where that cannot be mended to a closed skin with no faults. `open`: that surface, left open where nothing was scanned. |
 | `quality` | `quick` \| `fine` | Made from at most 600,000 or 3,000,000 of the cloud's points, on a closing grid of at most 15 or 30 million cells. |
 | `even` | boolean | The mesh as made made again of even triangles (CLEANUP.md K72): about the triangle size given, else its own average edge, smaller where it turns; the size is then not reduced to again. |
-| `texture` | boolean | Where a scan came textured (OBJ with its MTL, PLY naming a picture, glTF, GLB, FBX): its picture on the OBJ, PLY, glTF, GLB and FBX written (CLEANUP.md K63), on unless false. A triangle that is one of the scan's own keeps its UVs; any other is laid on again from the scan's surface nearest it. One picture, `<name>_clean_mesh_texture.png`, beside them; the 3MF has none. Where no scan came textured but one was taken from a Revo Scan project scanned in colour, still as it was, the texture is made from that project's colour pictures instead. |
+| `otherSide` | `null` \| `{ find: true }` \| `{ point, normal }` | For a part that is its own mirror image (CLEANUP.md K91): where there is no scan, the other side's points are brought across the mirror plane, found by the engine, or the one given (where it does not lead the search to a better). Not where the scan shows there is nothing, nor over a hole's mouth. Not for `method` `scan`. |
+| `texture` | boolean | Where a scan came textured (OBJ with its MTL, PLY naming a picture, glTF, GLB, FBX): its picture on the OBJ, PLY, 3MF, glTF, GLB and FBX written (CLEANUP.md K63), on unless false. A triangle that is one of the scan's own keeps its UVs; any other is laid on again from the scan's surface nearest it. One picture, `<name>_clean_mesh_texture.png`, beside them; the 3MF holds it in itself. Where no scan came textured but one was taken from a Revo Scan project scanned in colour, still as it was, the texture is made from that project's colour pictures instead. |
 | `brightness`, `contrast` | −100 to 100 | Set on the texture's picture; 0 leaves it. The points' colours are not changed. |
 | `formats` | of `stl`, `3mf`, `obj`, `ply`, `glb`, `gltf`, `fbx` | The mesh's files; STL always. |
 | `cloudFormats` | of `ply`, `xyz`, `asc`, `pts`, `pcd`, `e57`, `obj` | The cloud's files; PLY always. |
@@ -640,7 +641,12 @@ kinds }, steps: [{ id, did, error? }], files, how, drawnAcross, area, volume,
 box }`; `area` in mm², `volume` in mm³ (null where the mesh is open), `box`
 `{ min, max, size }` in mm, all of the STL written;
 `drawnAcross`: the mm² drawn across where nothing was scanned, null where it
-is not measured (the wrap's bridges). `even`, where asked: `{ from, to, size,
+is not measured (the wrap's bridges). `otherSide`, where asked: `{ point, normal,
+rms, matched, from: 'found' | 'refined' | 'picked', points, patches, left: { nothing,
+mouths } }`, the points brought across and to how many places, and the places left
+out; `ends: true` where only the ends of its faces say where the middle lies, to a few tenths of a
+millimetre, and `slid`, how far from where the search left it; or `{ error, points: 0 }` where no
+mirror plane was found, or nothing says where it lies. `even`, where asked: `{ from, to, size,
 adaptive, deviation: { max, p999, rms }, ms }`, the triangles before and after,
 the size in mm and how far the mesh as made lies from the new, mm. `madeUp: { area, share, reach }`: what
 of the mesh is made up rather than scanned, each triangle whose middle lies

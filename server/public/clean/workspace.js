@@ -2835,6 +2835,9 @@ function showMeshPanel() {
   $('#cl-mesh-most').value = m.triangles ?? ''
   $('#cl-mesh-spikes').checked = m.spikes === true
   $('#cl-mesh-even').checked = m.even === true
+  // The mesh as scanned keeps its own triangles: nothing is brought to it.
+  $('#cl-mesh-other').disabled = m.method === 'scan'
+  $('#cl-mesh-other').value = m.otherSide ? (m.otherSide.find ? 'find' : 'plane') : ''
   $('#cl-mesh-holes-at').hidden = m.method !== 'half'
   for (const b of document.querySelectorAll('[data-mformat]')) b.checked = m.formats.includes(b.dataset.mformat)
   for (const b of document.querySelectorAll('[data-cformat]')) b.checked = m.cloudFormats.includes(b.dataset.cformat)
@@ -2849,7 +2852,7 @@ function showMeshPanel() {
   $('#cl-mesh-note').hidden = !c && !m.stale
   const about = !c
     ? ''
-    : `${tn(c.triangles ?? 0, '{n} triangle', '{n} triangles', { n: fmt(c.triangles ?? 0) })}${c.edge ? ` ${tu('about {mm} mm', { mm: lenAsIs(Number(c.edge).toPrecision(2)) })}` : ''} · ${c.closed ? t('closed') : tn(c.holes.count, 'open: {n} rim', 'open: {n} rims')}${c.area ? ` · ${tu('area {mm2} mm²', { mm2: areaNum(c.area, 0) })}` : ''}${c.closed && c.volume ? ` · ${tu('volume {mm3} mm³', { mm3: volumeNum(c.volume, 0) })}` : ''}${c.box ? ` · ${sizeText(c.box.size)}` : ''}${c.half ? ` · ${tnu(c.half.filled ?? 0, 'half-closed: {n} hole round under {mm} mm shut', 'half-closed: {n} holes round under {mm} mm shut', { n: fmt(c.half.filled ?? 0), mm: lenAsIs(c.half.perimeter) })}` : ''}${c.spikes?.moved ? ` · ${tn(c.spikes.moved, '{n} spike taken off', '{n} spikes taken off', { n: fmt(c.spikes.moved) })}` : ''}${c.even ? ` · ${tu('even triangles about {mm} mm, at most {max} mm off', { mm: lenAsIs(c.even.size), max: lenAsIs(c.even.deviation?.max ?? '?') })}` : ''}${c.shaped?.said === 'coarser already' ? ` · ${t('coarser than the size asked already: Fine quality makes it finer')}` : ''}${c.shaped?.deviation?.max > 0.1 ? ` · ${tu('reduced past ±0.1 mm, as asked')}` : ''}${c.madeUp?.share >= 0.001 ? ` · ${t('{pct} % made up rather than scanned, in amber', { pct: (100 * c.madeUp.share).toFixed(1) })}` : ''}${c.texture ? ` · ${c.texture.from === 'frames' ? t('textured from {n} colour pictures: {seen} triangles coloured, {unseen} seen in none', { n: fmt(c.texture.frames), seen: fmt(c.texture.seen), unseen: fmt(c.texture.unseen) }) : t('textured: {kept} triangles as scanned, {baked} laid on again', { kept: fmt(c.texture.kept), baked: fmt(c.texture.baked) })}` : ''}${m.stale ? ` · ${t('the points changed since: make it again to follow them')}` : ''}`
+    : `${tn(c.triangles ?? 0, '{n} triangle', '{n} triangles', { n: fmt(c.triangles ?? 0) })}${c.edge ? ` ${tu('about {mm} mm', { mm: lenAsIs(Number(c.edge).toPrecision(2)) })}` : ''} · ${c.closed ? t('closed') : tn(c.holes.count, 'open: {n} rim', 'open: {n} rims')}${c.area ? ` · ${tu('area {mm2} mm²', { mm2: areaNum(c.area, 0) })}` : ''}${c.closed && c.volume ? ` · ${tu('volume {mm3} mm³', { mm3: volumeNum(c.volume, 0) })}` : ''}${c.box ? ` · ${sizeText(c.box.size)}` : ''}${c.half ? ` · ${tnu(c.half.filled ?? 0, 'half-closed: {n} hole round under {mm} mm shut', 'half-closed: {n} holes round under {mm} mm shut', { n: fmt(c.half.filled ?? 0), mm: lenAsIs(c.half.perimeter) })}` : ''}${c.spikes?.moved ? ` · ${tn(c.spikes.moved, '{n} spike taken off', '{n} spikes taken off', { n: fmt(c.spikes.moved) })}` : ''}${c.even ? ` · ${tu('even triangles about {mm} mm, at most {max} mm off', { mm: lenAsIs(c.even.size), max: lenAsIs(c.even.deviation?.max ?? '?') })}` : ''}${c.shaped?.said === 'coarser already' ? ` · ${t('coarser than the size asked already: Fine quality makes it finer')}` : ''}${c.shaped?.deviation?.max > 0.1 ? ` · ${tu('reduced past ±0.1 mm, as asked')}` : ''}${c.madeUp?.share >= 0.001 ? ` · ${t('{pct} % made up rather than scanned, in amber', { pct: (100 * c.madeUp.share).toFixed(1) })}` : ''}${c.otherSide ? ` · ${c.otherSide.points ? `${tu('the sides not scanned from the other side, {n} points', { n: fmt(c.otherSide.points) })}${c.otherSide.ends ? `, ${t('its middle told only by where the faces end, to a few tenths of a millimetre')}` : ''}` : c.otherSide.error ? t('no mirror plane found: the sides as the scan has them') : t('nothing to bring from the other side')}` : ''}${c.texture ? ` · ${c.texture.from === 'frames' ? t('textured from {n} colour pictures: {seen} triangles coloured, {unseen} seen in none', { n: fmt(c.texture.frames), seen: fmt(c.texture.seen), unseen: fmt(c.texture.unseen) }) : t('textured: {kept} triangles as scanned, {baked} laid on again', { kept: fmt(c.texture.kept), baked: fmt(c.texture.baked) })}` : ''}${m.stale ? ` · ${t('the points changed since: make it again to follow them')}` : ''}`
   write($('#cl-mesh-note'), about)
   $('#cl-mesh-files').innerHTML = (c?.files ?? []).map((f) => `<li><a href="/api/jobs/${job.id}/out/${encodeURIComponent(f)}?download" download>${esc(f)}</a>${copyNote(m, f) ? ` <span class="dim small">${esc(copyNote(m, f))}</span>` : ''}</li>`).join('')
   write($('#cl-files-fit'), fitChanged(m))
@@ -3188,9 +3191,13 @@ function makeMesh() {
   const triangles = num('#cl-mesh-most')
   const spikes = $('#cl-mesh-spikes').checked
   const even = $('#cl-mesh-even').checked
+  // CLEANUP.md K91: across the cutting plane as it stands, or the one picked before where it is put away.
+  const other = $('#cl-mesh-other').value
+  const otherSide = other === 'find' ? { find: true } : other !== 'plane' ? null : plane ? planeNow() : v.otherSide?.normal ? v.otherSide : undefined
+  if (otherSide === undefined) return fail(new Error(t('Put the cutting plane across the part’s middle first.')))
   // As it is asked for already: made again, of the points as they are now where they changed since.
-  if (v.current && v.method === method && v.quality === $('#cl-mesh-quality').value && (v.detail ?? 'high') === detail && (v.size ?? null) === size && (v.holes ?? null) === holes && (v.triangles ?? null) === triangles && (v.spikes === true) === spikes && (v.even === true) === even) return changed(post('remesh'))
-  return meshPost({ wanted: true, method, quality: $('#cl-mesh-quality').value, detail, size, holes, triangles, spikes, even, defaults: true, preset: $('#cl-preset').value })
+  if (v.current && v.method === method && v.quality === $('#cl-mesh-quality').value && (v.detail ?? 'high') === detail && (v.size ?? null) === size && (v.holes ?? null) === holes && (v.triangles ?? null) === triangles && (v.spikes === true) === spikes && (v.even === true) === even && JSON.stringify(v.otherSide ?? null) === JSON.stringify(otherSide)) return changed(post('remesh'))
+  return meshPost({ wanted: true, method, quality: $('#cl-mesh-quality').value, detail, size, holes, triangles, spikes, even, otherSide, defaults: true, preset: $('#cl-preset').value })
 }
 
 function stopMeshEditing() {
@@ -3221,6 +3228,7 @@ function initMesh() {
   $('#cl-mesh-method').onchange = (e) => {
     e.target.dataset.chosen = '1'
     $('#cl-mesh-holes-at').hidden = e.target.value !== 'half'
+    $('#cl-mesh-other').disabled = e.target.value === 'scan'
   }
   // Send to Scan to CAD (CLEANUP.md K79): a new part made from the mesh, for what Scan to CAD last had chosen
   // (checking against a CAD part needs that part, so editing in CAD then), its STEP made there; the app turned to

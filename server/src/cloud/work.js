@@ -26,6 +26,7 @@ import { remeshStl } from './remesh.js'
 import { evenFlatStl } from './capflat.js'
 import { dropFoldsStl } from './folds.js'
 import { ontoShapeStl } from './ontoshape.js'
+import { withOtherSide } from './otherside.js'
 import { bodyStep } from './bodystep.js'
 import { verticesWithin } from './smoothplaces.js'
 import { textureOfJob } from './texture.js'
@@ -59,6 +60,8 @@ const TASKS = {
   evenFlat: ({ from, to, plane }) => ({ result: evenFlatStl(from, to, plane) }),
   // A hollow without the pairs of triangles that lie on each other (CLEANUP.md K90).
   dropFolds: ({ from, to }) => ({ result: dropFoldsStl(from, to) }),
+  // The cleaned scan with its other side brought across a mirror plane where it has none (CLEANUP.md K91).
+  otherSide: ({ jobDir, planes, file }) => ({ result: withOtherSide(readCloud(resultFile(jobDir)), planes, file, writePly) }),
   // Triangles laid onto the plane or the cylinder that fits them (CLEANUP.md K92).
   onto: ({ from, to, selection, shape }) => ({ result: ontoShapeStl(from, to, selection, shape) }),
   // A body to cut away or join, as the engine takes one (CLEANUP.md K90).

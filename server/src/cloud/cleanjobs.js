@@ -33,7 +33,7 @@ import { MAX_OWN_PRESETS, keptPresets, meshFor, presetFromState, presetNamed, re
 /** The mesh's settings and steps, as a run makes the mesh from them: a change to these makes it again. */
 /** What a part sent to Scan to CAD may be for (modelIt): checking needs its CAD part, so it is not offered. */
 const MODEL_PURPOSES = ['cad', 'print', 'sheet']
-const meshAsAsked = (m) => JSON.stringify([m.method, m.quality, m.detail, m.size, m.holes, m.triangles, m.spikes, m.even === true, m.formats, m.cloudFormats, m.wanted, stepsAsAsked(m)])
+const meshAsAsked = (m) => JSON.stringify([m.method, m.quality, m.detail, m.size, m.holes, m.triangles, m.spikes, m.even === true, m.otherSide ?? null, m.formats, m.cloudFormats, m.wanted, stepsAsAsked(m)])
 
 /**
  * The mesh's steps that make it what it is: an opening left open on purpose (CLEANUP.md K83) is one of them where the

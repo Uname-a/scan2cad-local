@@ -162,3 +162,17 @@ test('a check against a CAD part leaves out which feature made a face, where the
   assert.match(html({ route: 'inspect', inspect }, 'Lid', 'Base'), /Face made by[\s\S]*Lid[\s\S]*Base/)
   assert.match(html({}, 'Hole', 'Hole'), /Face made by[\s\S]*Hole/)
 })
+
+test('on paper: no target is no verdict of "Not met", nothing is shown that was not measured, and a long name does not push the page wide (STUDIO.md W87)', () => {
+  const html = (r) => renderInspection(r, { outDir: os.tmpdir(), base: 'none-such' })
+  const built = { ...result, status: 'not_done', agent: null, route: 'profile', review: { ...result.review, target: null } }
+  assert.match(html(built), />No target set</)
+  assert.doesNotMatch(html(built), /Not met/)
+  // An AI model that did not meet its target, or set none, is still said to have not.
+  assert.match(html({ ...built, agent: { model: 'm' } }), />Not met</)
+  // A check that did not come to the volumes has no tile of dashes.
+  assert.doesNotMatch(html({ ...built, review: { ...built.review, missing: null, excess: null } }), /Material missing \/ extra/)
+  const css = html(built).match(/<style>([\s\S]*?)<\/style>/)[1]
+  assert.doesNotMatch(css.match(/\.head \.meta \{[^}]*\}/)[0], /nowrap/)
+  assert.match(css, /h1, [^{]*\{ overflow-wrap: anywhere; \}/)
+})

@@ -20,7 +20,7 @@ import { placesOf, wrongAt } from '../public/places.js'
 import { fieldLines } from './partfields.js'
 import { captureWords } from './capture/words.js'
 import { surenessWords } from './sureness.js'
-import { pointsWords } from './points.js'
+import { measuredMarkdown, measuredNames } from './measureset.js'
 import { clock as minutes } from './compare.js'
 import { longest } from './runclock.js'
 
@@ -62,21 +62,15 @@ export function renderReport(r, { brand = null, lang = 'en', sizes = 'mm' } = {}
   if (brand?.company) L.push(`**${brand.company.replace(/\*/g, '')}**`, '')
   const iv = r.inspect?.verdict ?? null
   L.push(`# ${r.inspect ? t('{name} — scan checked against its CAD part', { name: r.name }) : t('{name} — scan to CAD report', { name: r.name })}`, '')
-  const words = (s) => (s === 'done' ? t('met') : s === 'target_reached' ? t('target reached, verdict open') : t('not done'))
+  // Built with no AI model there is no target to meet (STUDIO.md W87; the inspection PDF says the same).
+  const words = (s) => (r.status === 'not_done' && !r.agent && (r.judgedAt?.target ?? r.review?.target)?.target == null ? t('no target set') : s === 'done' ? t('met') : s === 'target_reached' ? t('target reached, verdict open') : t('not done'))
   const verdict = iv ? (iv.untold ? t('cannot be told') : iv.pass ? t('pass') : t('fail')) : r.status === 'changed' ? t('changed after the build') : words(r.status)
   L.push(`**${t('Verdict: {verdict}', { verdict })}** · ${r.inspect ? t('checked against a CAD part') : t('route: {route}', { route: r.route === 'hand' ? t('by hand, in Studio') : r.route })}${r.agent ? ` (${r.agent.model})` : ''} · ${r.finished ?? ''}`, '')
   // Checked against a CAD part (inspect.js): the verdict in words, the STEP, and how the scan sat on it.
   if (r.inspect) {
     if (iv) L.push(iv.words, '')
-    // Named points (Y48), each with its deviation and verdict; every one in the points CSV.
-    const pts = r.inspect.points
-    if (pts?.points?.length) {
-      const word = { in: t('within'), out: t('outside'), untold: t('cannot be told'), none: t('no scan there') }
-      L.push(`${pointsWords(pts, t)}.`, '', `| ${t('Point')} | ${sz.words(t('Nominal (x, y, z mm)'))} | ${sz.words(t('Deviation, mm'))} | ± | ${t('Verdict')} |`, '| --- | --- | ---: | ---: | --- |')
-      for (const p of pts.points.slice(0, 60)) L.push(`| ${p.name.replace(/\|/g, '/')} | ${p.nominal.map((v) => sz.num(v, 3)).join(', ')} | ${p.deviationMm == null ? '—' : sz.num(p.deviationMm, 3)} | ${sz.num(p.tolMm, 3)} | ${word[p.verdict]} |`)
-      if (pts.points.length > 60) L.push('', t('And {n} more, in the points CSV beside this report.', { n: pts.points.length - 60 }))
-      L.push('')
-    }
+    // Named points, chosen faces and sizes, each with its own ± and verdict (measureset.js, Y48, Y94).
+    L.push(...measuredMarkdown(r.inspect, { t, sz }))
     // The scanner's last check and its error (CAPTURE.md Y89).
     const ck = r.inspect.check
     L.push(ck ? t('The scanner’s last check: its calibration “{name}” of {date}, ±{u} % of a length and {rms} mm off its balls, an error of about ±{e} mm over this part. A verdict that error could turn either way is “cannot be told”.', { name: ck.name, date: ck.date ?? '—', u: n(ck.uPct, 3), rms: n(ck.rmsMm, 3), e: n(ck.errorMm, 3) }) : t('No check of the scanner is on record: the verdict takes it to read true.'), '')
@@ -134,7 +128,7 @@ export function renderReport(r, { brand = null, lang = 'en', sizes = 'mm' } = {}
   if (r.angles) L.push(`| ${t('Angles')} | ${r.angles.off ? `**${t('{n} off by more than ±{deg}°', { n: r.angles.off, deg: r.angles.limitDeg })}**` : t('all within ±{deg}°', { deg: r.angles.limitDeg })} — ${t('{read} of {checked} planes and axes read against the scan; {pairs} pairs parallel, square, 45° or coaxial (see "Angles")', { read: r.angles.faces.read, checked: r.angles.faces.checked, pairs: r.angles.pairs.checked })} |`)
   L.push(`| RMS / p95 | ${n(r.review?.rms)} / ${n(r.review?.p95)} mm |`)
   if (r.review?.thisSide) L.push(`| ${t('This side of the break')} | ${t('{pct} % of the scan within ±{T} mm, the {left} % of it at the break left out: the part was carried on there, past where the scan ends', { pct: n(r.review.thisSide.withinT, 1), T: n(r.tolerance?.T), left: n(r.review.thisSide.leftOutPct, 1) })} |`)
-  L.push(`| ${t('Missing / excess volume')} | ${n(r.review?.missing?.volume, 1)} / ${n(r.review?.excess?.volume, 1)} mm³ |`)
+  if (r.review?.missing || r.review?.excess) L.push(`| ${t('Missing / excess volume')} | ${n(r.review?.missing?.volume, 1)} / ${n(r.review?.excess?.volume, 1)} mm³ |`)
   if (r.stl) L.push(`| ${t('STL check')} | ${r.stl.manifold ? t('watertight') : t('NOT watertight')}, ${t('{n} triangles', { n: r.stl.triangles })}, ${n(r.stl.volume, 2)} mm³${r.stl.bodyVolume ? ` (${t('solid {mm3} mm³', { mm3: n(r.stl.bodyVolume, 2) })})` : ''} |`)
   // The files to print: the STL and the 3MF, threads loosened to print where the part has them.
   if (r.stl || r.threeMf) {
@@ -467,7 +461,7 @@ export function renderReport(r, { brand = null, lang = 'en', sizes = 'mm' } = {}
   L.push(`- *_deviation.png, *_views.png — ${cad(mark('the model against the scan'), mark('the scan against the CAD part'))}`)
   if (sz.inches) {
     // The sentences, whoever wrote them: names, what the person asked for and the logo are left as they are.
-    const names = [r.name, r.scanFile, r.inspect?.reference, r.inspect?.points?.file, brand?.company, ...Object.values(r.fields ?? {}), ...(r.edits ?? []).map((e) => e.instruction), ...(r.hints ?? []).map((h) => h.text), ...(r.standards ?? []).map((s) => (s.standard ? nameOf(s.standard) : null))].filter((x) => typeof x === 'string')
+    const names = [r.name, r.scanFile, r.inspect?.reference, ...measuredNames(r.inspect), brand?.company, ...Object.values(r.fields ?? {}), ...(r.edits ?? []).map((e) => e.instruction), ...(r.hints ?? []).map((h) => h.text), ...(r.standards ?? []).map((s) => (s.standard ? nameOf(s.standard) : null))].filter((x) => typeof x === 'string')
     return `${L.map((l) => (l.startsWith('![') ? l : sz.say(l, { keep: names, bare: true }))).join('\n')}\n`
   }
   return `${L.join('\n')}\n`

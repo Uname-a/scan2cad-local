@@ -48,6 +48,8 @@ export { polygonTest }
 
 const finite = (v, n) => Array.isArray(v) && v.length === n && v.every((x) => Number.isFinite(Number(x)))
 const MAX_POLYGON = 4096
+/** A corner drawn on screen, to a thousandth of a pixel: the digits past that were half of a cleanup's file (AUDIT-2026-11-30 C2). */
+const onScreen = (v) => Math.round(Number(v) * 1e6) / 1e6
 /** So many selections one inside another, at most: a row of Grows alike is one of them. */
 const MAX_DEPTH = 200
 const tooDeep = () => new Error('This selection is made of too many steps, one on top of another. Delete what is selected so far, or clear it, and go on from there.')
@@ -119,7 +121,7 @@ function checkKind(sel, depth, what) {
       if (sel.shape === 'rect' ? pts.length !== 2 : pts.length < 3) throw new Error(sel.shape === 'rect' ? 'A rect is two corners.' : 'A polygon has three corners at least.')
       const through = sel.through !== false
       if (!through && !finite(sel.viewport, 2)) throw new Error('Only what is seen needs the view’s size.')
-      return { kind: 'screen', shape: sel.shape, points: pts.map((p) => p.map(Number)), matrix: sel.matrix.map(Number), through, viewport: through ? null : sel.viewport.map((v) => Math.max(16, Math.min(8192, Math.round(Number(v))))), invert }
+      return { kind: 'screen', shape: sel.shape, points: pts.map((p) => p.map(onScreen)), matrix: sel.matrix.map(Number), through, viewport: through ? null : sel.viewport.map((v) => Math.max(16, Math.min(8192, Math.round(Number(v))))), invert }
     }
     case 'piece':
       if (!finite(sel.point, 3)) throw new Error('A piece is chosen by a point on it.')

@@ -15,6 +15,45 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   version. Where it cannot be placed surely it is refused, with what to do,
   and the part stays as it was. Also `scan2cad add` and
   `scan2cad_add_scan`.
+- **What the cleanup is not sure of is settled in one click each.** The one
+  click said it all in one line, with amber balls on the scan and nothing to
+  click. Each is now a question of its own: a click turns the view to the
+  place and lights the piece it is about, also one already taken away, and
+  "Keep it" or "Take it away" ("Put it back" or "Leave it out") settles it.
+  Simple asks them one at a time, Engineer lists them all. An answer is a
+  step like any other, so Undo takes it back, and it stands when the cleanup
+  is run again. The AI model's second look shows each place before its "Do
+  it".
+- **Words can be typed to the AI model in a cleanup again.** The box took no
+  letters, only pasted text; so it was in 0.12.0.
+- **A cleanup is not held up by an odd file.** Placing scans by their marker
+  files takes a fraction of the time it took (Revo's own lists some 12 times
+  sooner, the same places), and is bounded: hundreds of markers in even rows
+  held it for a minute and more. A marker file of over 2,000 markers is
+  refused and said by name. An E57 file whose pages or packets are not the
+  standard's sizes is refused at once, not read a byte at a time. A long
+  cleanup stays quick to change: its list of steps is kept a hundredth of
+  the size it grew to (60 lassos: 2.5 MB, not 210), undo and all. And a
+  step with a large distance (stray points within 50 mm, a selection shrunk
+  by 50 mm) no longer runs for hours. What takes long has Stop under the
+  view, and is stopped by itself where it gets no further; the cleanup is
+  then as it was, and says so.
+- **Points, faces and sizes measured on a scan checked against its CAD
+  part.** *Points and faces*, under Inspect (Engineer), takes a point by a
+  click or by its coordinates, faces of the CAD part with a tolerance of
+  their own, and a diameter, distance or angle with its limits. Each is read
+  at once with its own ±, numbered on the part, and printed in the report,
+  the PDF and a CSV; one outside fails the part, one within its own ± of a
+  limit cannot be told. The ± comes from the points' scatter, how much of the
+  feature was seen and the scanner's last check; on made-up scans it covered
+  the true size at least 95 times in 100.
+- **Measuring plans.** What is measured on a part is saved as a plan with its
+  CAD part (Engineer, *Save as a measuring plan…*) and run on every next scan
+  of it: chosen in New scan, from the inbox folder `Plans/<its name>`, or on
+  every scan of a folder until a count or a time. Each run is a line of pass,
+  fail or cannot be told with every value, also as a CSV; a part that does not
+  pass is left at that, stops the plan, or is copied to a folder. When the CAD
+  part has changed the plan says so and measures nothing.
 - **A part that is no good match says what to do next, and shows where.**
   Under its sentence stands one line with one button: read it as inches,
   check the axes and build again, an AI model where one is set up, or
@@ -29,7 +68,7 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   size beside its name, so a scan read in the wrong units is seen at once.
   Show › Flat view (Engineer) and Flat in Studio draw without perspective,
   so that parallel edges look parallel. The cutaway fills and hatches the
-  cut face, draws the scan's own cut on it as a line, is dragged by a handle
+  cut face, draws the scan's own cut on it as a whole line with no specks, is dragged by a handle
   in the view, can be set on any face clicked (Engineer and Studio), and is
   kept with each part while the app runs. A right click that does not drag
   opens what can be done at that place: measure from it, a hint, a question,
@@ -45,9 +84,26 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   hand": the scan is prepared and opens in Studio with no part yet, for a
   person to model; "Update the part" checks, measures and exports it as any
   run, and no AI model is asked.
+- **The 3D view stays still while a part is changed or built again.** It
+  keeps its place and its height, and the run's steps stand in its corner.
+- **Reports on paper.** Long names break, headings stay with their tables, a
+  table that goes on has its head again, and no scroll bar is printed. A part
+  built with no AI model says "No target set" there, not "Not met". A
+  warning about thin walls is no longer repeated for each change made.
+- **A gear with whole teeth broken off is read as a gear** without an AI
+  model, its missing teeth made whole and marked as carried on past the scan.
+  Where the app is not sure, it builds the part as before and the log says
+  why. A scan checked against its CAD part ends its log with pass or fail.
+- **A drafted part that lies a few degrees askew** is found by its bosses,
+  its holes or its ribs, and a sloping lid is less often taken for one.
 - **Studio: a handle in the view, keys, the scan under the sketch.** An
   extrude's distance, a revolve's angle and a round's radius are dragged in
-  the view (a light ghost follows, the part is built when the drag rests).
+  the view (a light ghost follows, the part is built when the drag rests), and
+  so are an extrude pulled from a face or up to a plane, and a spring's length
+  (built on Preview: a spring takes the engine a minute). Changing an extrude
+  pulled from a face no longer ends in "There is no feature 0". A rectangle
+  started or ended on a point or a centre is joined to it. A dimension, and a
+  round tried at several sizes, are answered in plain words.
   E, H, I, M and Shift + F open Extrude, Hole, Measure, Move a face and
   Round, and Enter the last tool again. The sketch editor, here and in the
   main window, can show the scan itself under the sketch, not only its cut:

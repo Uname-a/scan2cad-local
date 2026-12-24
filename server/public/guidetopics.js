@@ -75,6 +75,23 @@ export const GUIDE = [
     ],
   },
   {
+    id: 'named',
+    title: mark('Points, faces and sizes on a checked scan'),
+    text: [
+      mark('Points and faces (Engineer) measures single things on a scan checked against its CAD part. Point: click the part, or type where the point is on the CAD part, and give it a tolerance if it has one of its own. Faces: click one or more faces to hold to their own tolerance; at least 99 % of the scan on them must lie within it. Size: click one round face for its diameter, or two faces for their distance or angle, and give how much smaller and larger it may be.'),
+      mark('Each value is read at once and shown with its own ±: how far the scan can be trusted there, 95 times in 100. A value whose ± reaches over a limit says “cannot be told”. Without a check of your scanner on record the ± leaves the scanner’s own error out. One thing outside its limits fails the part; all of them are in the report, the inspection PDF and the CSV files. The same list is used again when you run the part again.'),
+    ],
+  },
+  {
+    id: 'plans',
+    title: mark('Measuring plans: the same measured on every next part'),
+    text: [
+      mark('Save as a measuring plan, under Points and faces (Engineer), keeps what is measured on a part with its CAD part and tolerances. Choose the plan in New scan, and the scan alone is needed. A scan saved in the inbox under Plans and the plan’s name is measured by it too. Measuring plans can also run one on every scan of a folder, one after another, until as many parts or hours as you say; the files there are only read.'),
+      mark('A part that does not pass (it fails, or it cannot be told) can be left at that, stop the plan until you say to go on, or be copied to a folder with its report. The results so far are listed, and saved as a CSV with every value.'),
+      mark('A plan is of one CAD part, to the byte. When the drawing changes, nothing is measured until you give the plan the new one with Change the CAD part: what it cannot find there is named, and left out only if you say so.'),
+    ],
+  },
+  {
     id: 'faces',
     title: mark('Editing faces'),
     text: [
@@ -124,7 +141,7 @@ export const GUIDE = [
     title: mark('Studio: every tool by hand'),
     text: [
       mark('Studio opens a finished part in a window of its own, with the engine’s tools in a ribbon along the top: press Studio under Edit (Engineer), or “Edit in Studio…” under ⋯. Ctrl + K finds a tool by its name. A tool opens as a box over the view: fill it in, with Pick for a face, an edge or a place in the view, look at it with Preview where there is one, then OK or Cancel. On the left, Objects are shown or hidden by their ticks; History lists the features in order: double-click one to change it, or roll back to it from its menu. Under Sketch, a sketch is drawn and changed in the same editor as the main window’s: “Edit the sketch”, “New sketch” on a plane or a flat face, or “Sketch from the scan’s cut”, which cuts the scan at a plane and fits lines and arcs to the cut. The foot says the fit against the scan after each change. “Update the part” keeps the result as a new version, “Back to as opened” undoes it all, “Discard” closes and keeps nothing. While a part is open there the engine is held for it, and nothing else is built. Changes left unkept in a window that was closed are offered the next time.'),
-      mark('With Extrude, Revolve or Round open, drag the blue handle in the view to set its size, holding Alt for fine steps; the part is built when you let go. Press Enter with no tool open to use the last tool again, and OK while still picking: what you have picked is used. If Studio is closed while you edit a sketch, what you drew is kept: open the part in Studio again and choose “Pick up where it stopped”. To model a scan yourself, tick “Model it by hand” under More details in New scan; when the scan is ready, press Open in Studio, draw the part, then press Update the part.'),
+      mark('With Extrude, Revolve or Round open, drag the blue handle in the view to set its size, holding Alt for fine steps; the part is built when you let go. A spring’s length is dragged too, but press Preview to see it built: that can take a minute or more. Press Enter with no tool open to use the last tool again, and OK while still picking: what you have picked is used. If Studio is closed while you edit a sketch, what you drew is kept: open the part in Studio again and choose “Pick up where it stopped”. To model a scan yourself, tick “Model it by hand” under More details in New scan; when the scan is ready, press Open in Studio, draw the part, then press Update the part.'),
       mark('While a part is open in Studio, update it or discard its changes there before you build it again.'),
       mark('In a row of tools, the left and right arrow keys go from one to the next, Home and End to the first and last.'),
       mark('When you sketch from the scan’s cut on a plane fitted to the scan, the scan is cut 0.25 mm to the side the arrow points to. Press Other side if that is the wrong one.'),
@@ -209,6 +226,7 @@ export const TOOL_HELP = {
   // The main window's tools, by their data-tool.
   measure: ['units', 'With Measure open'],
   deviation: ['match', 'The deviation colours'],
+  named: ['named', 'Points and faces (Engineer) measures'],
   section: ['match', 'Section (Engineer) draws'],
   cutaway: ['match', 'To look inside'],
   faces: ['faces'],

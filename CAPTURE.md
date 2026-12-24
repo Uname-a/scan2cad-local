@@ -2325,15 +2325,64 @@ requests, made under its own rules.
     the counts, and `<part>_points.csv` beside the report every point with
     its actual place. A CSV with no name column is still a point cloud.
   - **Tested** on made-up vertices (`test/points.test.js`) and the engine's
-    answer read in its source; not yet run through the engine (this
-    worktree has none, and the main checkout's would share the app's port).
-    Still to do: a label by a click on the scan and typed coordinates in the
-    window, and the deviation of chosen CAD faces alone.
+    answer read in its source.
+  - **Built 23 December, the rest** (`server/src/measured.js`,
+    `measureset.js`, `measurerun.js`; in the window *Points and faces*, under
+    Inspect, Engineer only): a point by a click or by typed coordinates,
+    chosen CAD faces with a tolerance of their own, and a size (a round
+    face's diameter, two faces' distance or angle) with its limits. One kind
+    of record for a clicked, a typed and a listed point, `from` saying which;
+    all in the same table of the report and the PDF, in `<part>_points.csv`
+    and `<part>_measured.csv`. Everything is read from the files the check
+    leaves in the job's folder, without the engine, so the list is changed on
+    a finished check and the papers follow. A face is within its tolerance
+    where 99 % of the scan on it is. What cannot be read does not fail a
+    part checked by hand; in a measuring plan (Y49) it leaves "cannot be
+    told". Where the faces of the CAD part cannot be read, the points of a
+    list are asked of the engine as before.
+  - **Run** once through the engine on the M12 charger case (its CAD mesh as
+    the scan, 20 points on it and one in the air): 20 read, all within
+    0.005 mm, the one in the air "no scan there"; then in the window a
+    clicked and a typed point, a face and a diameter added, one taken off,
+    and the PDF's text read. That scan is a CAD mesh: its Ø4 pin reads
+    3.972 mm, as its flat facets lie inside the circle, and its ± does not
+    say so. **Not tried:** a real scan, a scanner with a check on record, the
+    engine's own reading of the points after this change.
 - **Y49 · Measuring plans · Both · L · P1.** What was measured on one part
   saved as a plan and run on every next scan of it: from a folder, from the
   Inbox, or as each scan lands from the scanner (Y11), with a stop after a
   count or a time, a history, and what to do with a part that fails. With
   the bridge this is scanner to report with nothing clicked.
+  - **Built 24 December** (`server/src/plans.js`, `planruns.js`,
+    `planroutes.js`; in the window *Measuring plans*, Engineer only). A plan
+    is made of a finished check: its points, faces and sizes with their
+    tolerances, the part's own tolerance, the scan's units and spray, the
+    alignment (best fit) and a copy of the CAD part, in
+    `plans/<id>/plan.json`, with a version that goes up with each change of
+    what is measured. The file has places for B7's datums and for commands of
+    the engine in order (`calls`); a plan that asks for one this version does
+    not know is refused whole, and unknown fields are kept.
+  - Run from New scan (the plan chosen, only the scan dropped), from the
+    inbox (`Plans/<its name>`, or `{ "plan": "…" }` in a details file), and on
+    every scan of a folder, one after another, files only read, until a count,
+    a time or Stop. A part that fails, cannot be told or could not be measured:
+    go on, stop until a person says so, or copy the scan and its report to a
+    folder.
+  - A STEP that is not the plan's to the byte stops the run before anything is
+    measured, and says so. *Change the CAD part* looks for each face and point
+    on the new one, names what is not there and leaves it out only when told
+    to. The match is strict (place 0.05 mm, area 1 %, radius 0.005 mm): a face
+    the change touched has to be picked again.
+  - A line a run in the plan's history: pass, fail or cannot be told, every
+    value with its ±, as a list and a CSV. The run's record (Y107) names the plan
+    and its version and says when it was changed since.
+  - **Run** through the engine on the M12 charger case: by the inbox (stopped
+    at a point it could not read), on a folder of two (the same scan passed;
+    stretched 1 % in x it failed on three points and was set aside), a changed
+    STEP refused, then taken by the plan and run again. **Not tried:** a scan
+    landing from the scanner's program through the bridge (Y11), which does
+    not choose a plan yet; a folder run left for hours; a network share; real
+    scans of several parts.
 - **Y94 · Each dimension with its own ± · Both · L · P1 · part of it Engine.**
   A hole seen over a quarter of its circle is known worse than one seen all
   round, and Y89 knows only the scanner's error as a whole. Each fitted
@@ -2343,6 +2392,39 @@ requests, made under its own rules.
   on the report, and it is this ± that decides "cannot be told". The fits'
   share is a Banana Scan pull request. Held to the truth on made-up scans: the
   stated ± must cover the true value 95 times in 100.
+  - **The app's side built 24 December** (`server/src/featurefit.js`,
+    `measured.js`), without the engine: flat and round faces are fitted again
+    from the scan's points, and each figure is a weighted sum of those points'
+    errors. Its ± puts together the scatter, counted by how far neighbours err
+    together; the scanner's error by its last check, tried as a smooth bend at
+    five wave lengths and never divided by the number of points; and its scale
+    over the length. How much was seen comes out of the weights, with no rule
+    for it. Beside every value in the window, the report, the PDF and the CSVs;
+    a value within its ± of a limit "cannot be told". With no check of the
+    scanner on record its error is not in the ±, and the window says so.
+  - **Measured on made-up scans** (`test/coverage.test.js`, seeded, 60 of each
+    in the suite, `TRIALS=300` for these): a diameter seen all round 97.7 %,
+    over half 96.0, a quarter 98.3, a tenth 95.7; a thickness 98.7, a step 97.7,
+    hole to hole 98.7, an angle 98.7; together 97.7 %. The scanner's error left
+    out, where there was one, 55.8 %. Points, 360 at each of three seeds: 95.8,
+    94.4 and 96.1 %, 95.5 % together, so just at the bar and at one seed under it.
+    The first way of reading them, by the patch of 1 mm alone, covered 91.9 %:
+    a patch cannot show an error it shares, so the surface 6 mm round it is
+    read too.
+  - The made-up scanner errs in the way the ± supposes (smooth, as large as its
+    check says). **Not shown:** that a real scanner does; that takes a
+    reference part measured another way (Y90's bars). Not in the ±: the best
+    fit's own error, which moves points and faces but not sizes; the
+    facets of a coarse mesh (the Ø4 pin of the M12 charger, a CAD mesh, reads
+    3.972 ± 0.002); and cones, balls and tori, which are not offered as sizes.
+  - **What an engine change would give.** A fit answers `usedPoints`,
+    `regionSize`, `sigma`, `formError`, `residualMin` and `residualMax`, and
+    how much was seen only for cylinders, cones (`tubeCoverage`) and tori
+    (`spineCoverage`). Not enough: the ± needs, for each fit, the covariance of
+    its parameters for a unit error of a point, the points used (or their
+    numbers on the scan) with their normals and leftovers, and the coverage for
+    planes and balls as well. With those the engine's own dimensions, on
+    every kind of feature, take their ± from `spread()` as it is.
 - **Y92 · Parts of one kind, charted · Both · M · P2 · after Y49.** Y49 runs
   one plan on every next part and keeps a history. Added to it: each dimension
   charted across the parts with its limits, a warning when values drift

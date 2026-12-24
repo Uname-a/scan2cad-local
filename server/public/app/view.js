@@ -2,7 +2,7 @@
 // The 3D view of the part shown (viewer.js): made on first use, filled, fitted to
 // the window; its mouse, background and pictures; and the cuts through the part.
 
-import { $, api, detail, esc, level, mmText, selected, setViewer, state, viewer } from './core.js'
+import { $, FINISHED, api, detail, esc, level, mmText, selected, setViewer, state, viewer } from './core.js'
 import { mark, t } from '../i18n.js'
 import { inches } from '../lengths.js'
 import { MOUSE_STYLES, keyAction, styleName } from '../navstyles.js'
@@ -13,6 +13,7 @@ import { forgetMarks } from '../tools/brush.js'
 import { placeHint, placing, setPlacing, showHintFields, showHints } from '../tools/hints.js'
 import { addMeasurePoint, setMeasures, setPendingPts, showCalipers, showMeasures } from '../tools/measure.js'
 import { boxDragged, showPrepare } from '../tools/prepare.js'
+import { namePointAt, namingPoint } from '../tools/named.js'
 import { showRegions } from '../tools/regions.js'
 import { fail, menu } from '../ui.js'
 import { liveChanged } from '../live.js'
@@ -25,6 +26,7 @@ import { thumbOf } from './parts.js'
 import { askPointing, pointing, setAddAt, setAskPointing, showAddFeature, writePoint } from './pointing.js'
 import { openSettings } from './settings.js'
 import { bench, syncBench } from './bench.js'
+import { heldHeight, settleHead } from './holdhead.js'
 import { showTried } from './tree.js'
 
 let scanTouched = false
@@ -143,6 +145,7 @@ async function makeViewer() {
     }
     // A place on the part after all: the word about the cut goes.
     if (askPointing || placing) $('#v-pick').textContent = ''
+    if (point && !askPointing && namingPoint()) return void namePointAt(point)
     // Beside the part: nothing there for a tool; a feature picked is let go.
     if (!point) return askPointing || placing || axesPicking || measuring() ? undefined : pickFace()
     if (askPointing) {
@@ -261,6 +264,7 @@ const AFTER_ALIGN = ['model', 'review', 'export', 'verify', 'report']
  */
 export function fitViewer() {
   syncBench()
+  settleHead()
   if (bench()) return
   const wrap = $('#d-viewer-wrap')
   const box = $('#d-viewer')
@@ -271,10 +275,17 @@ export function fitViewer() {
   const top = viewBox.top - paneBox.top + pane.scrollTop
   const under = wrap.getBoundingClientRect().bottom - viewBox.bottom
   const gap = parseFloat(getComputedStyle($('#detail')).rowGap) || 0
-  const kept = [$('#d-tabs'), ...(level() === 'simple' ? [$('#d-dock .ask'), $('#d-assumed')] : [])]
+  // While a part is built, Simple has its log there, and the request in its place at the end: the view is that tall from the start.
+  const ask = $('[data-dpane="ask"]')
+  const toCome = level() === 'simple' && ask.hidden && ['running', 'queued'].includes(detail?.job?.status) && !['clean', 'inspect'].includes(detail.job.purpose)
+  if (toCome) ask.hidden = false
+  const kept = [...(toCome ? [] : [$('#d-tabs')]), ...(level() === 'simple' ? [$('#d-dock .ask'), $('#d-assumed')] : [])]
   const keptH = kept.reduce((h, el) => h + (el.offsetHeight ? el.offsetHeight + gap + (parseFloat(getComputedStyle(el).marginTop) || 0) : 0), 0)
-  const h = Math.max(280, Math.floor(pane.clientHeight - top - under - keptH - (parseFloat(getComputedStyle(pane).paddingBottom) || 0)))
+  if (toCome) ask.hidden = true
+  const h = heldHeight() ?? Math.max(280, Math.floor(pane.clientHeight - top - under - keptH - (parseFloat(getComputedStyle(pane).paddingBottom) || 0)))
   if (Math.abs(box.offsetHeight - h) > 2) box.style.height = `${h}px`
+  // The run's steps in the view's corner are as tall as the view leaves them (style.css).
+  wrap.style.setProperty('--view-h', `${h}px`)
 }
 let fitQueued = false
 const fitSoon = () => {
@@ -444,6 +455,8 @@ export async function showViewer(job, files, result) {
     offTools()
     showDeviation(null)
     if (job.status !== 'running' || !AFTER_ALIGN.includes(job.stage)) {
+      // Built again or changed: the part as it was stays in the view until there is something newer to show.
+      if (!wrap.hidden && lastShown === job.id && job.result && viewer?.has().model) return
       wrap.hidden = true
       return
     }
@@ -505,6 +518,7 @@ export async function showViewer(job, files, result) {
     showTried(job)
     // Its faces deleted or combined: of a part of its own, not a replacement piece, nor the person's own CAD part.
     setAvail('faces', !waiting && viewer.hasFaces() && Boolean(viewer.deviation()) && !result?.broken?.files && !result?.inspect)
+    setAvail('named', !waiting && FINISHED.includes(job.status) && viewer.hasFaces() && Boolean(viewer.deviation()) && Boolean(result?.inspect?.verdict))
     if (!got) return // already shown
     if (lastShown !== job.id) {
       lastShown = job.id

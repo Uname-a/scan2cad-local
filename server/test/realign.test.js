@@ -23,6 +23,12 @@ test('a part re-aligned while modelled: the frame follows and the scan points ar
   // What was read of the axes before is not said of these.
   assert.deepEqual(Object.keys(result.align), ['note'])
   assert.match(result.align.note, /Laid anew/)
+  // Checked against a CAD part, the app moved it, and nobody modelled: its own note stays, and the log says what moved.
+  const said = []
+  const checked = { frame, inspect: { reference: 'bracket.step' }, align: { note: 'Fitted onto the CAD part, bracket.step, and in its coordinates.' } }
+  assert.equal(await followRealignment({ dir, result: checked, tryCall, log: (m) => said.push(m) }), true)
+  assert.equal(checked.align.note, 'Fitted onto the CAD part, bracket.step, and in its coordinates.')
+  assert.deepEqual(said, ['The scan moved onto the CAD part: its axes, and the scan shown, follow'])
   assert.ok(!fs.existsSync(path.join(dir, 'scan-points.ply')))
   fs.rmSync(dir, { recursive: true, force: true })
 })

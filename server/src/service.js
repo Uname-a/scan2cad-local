@@ -46,6 +46,9 @@ import { settledIn } from './steplimit.js'
 import { StudioAsk } from './studioask.js'
 import { Inbox, scansWaiting } from './inbox.js'
 import { WatchedFolder, overlaps as watchedOverlaps } from './watched.js'
+import { PlanRuns, planJob } from './planruns.js'
+import { Plans } from './plans.js'
+import { planRoutes } from './planroutes.js'
 import { makeScannerBridge } from './capture/bridge.js'
 import { changedSince, fingerprint, readRecord } from './record.js'
 import { PROVIDERS, isLocalUrl } from './providers.js'
@@ -74,11 +77,13 @@ import { storageReport } from './storage.js'
 import { part3mfEntries, partStl } from './calpart.js'
 import { checkReadings, newCalibrationId } from './calibration.js'
 import { calibrateApart } from './cloudwork.js'
-import { lookApart, lookMarkViewApart, markViewApart, stepFacesApart } from './scanwork.js'
+import { itemsOnApart, lookApart, lookMarkViewApart, markViewApart, stepFacesApart } from './scanwork.js'
 import { LOOK_SHAPE, keptLook, lookScans, lookTools, lookUnits, lookView } from './look.js'
 import { toRunMatrix } from './scanframe.js'
 import { scanIsMesh } from './scanmesh.js'
 import { partFaces } from './stepfaces.js'
+import { Measuring } from './measurerun.js'
+import { measureRoutes } from './measureroutes.js'
 import { MM_PER, UNITS, chooseUnits } from './units.js'
 import { SAMPLE, writeSample } from './sample.js'
 import { agentFarewell, agentSession, agentSessions, mcpSetup } from './external.js'
@@ -434,12 +439,16 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
   const syslog = (m) => log(`[${new Date().toLocaleTimeString()}] ${m}`)
   const engine = new Engine({ settings, log: syslog, pageHost })
   const jobs = new JobStore({ dir: JOBS_DIR, engine, settings, log: syslog })
+  // Points, faces and sizes measured on a scan checked against its CAD part (CAPTURE.md Y48).
+  const measuring = new Measuring({ jobs, settings: () => settings.get(), printPdf: (file) => engine.printPdf(file), log: syslog })
+  // Measuring plans (plans.js, CAPTURE.md Y49): what was measured on one part, run on every next scan of it.
+  const plans = new Plans({ dir: path.join(DATA_DIR, 'plans'), log: syslog, itemsOn: itemsOnApart, readFaces: stepFacesApart })
   // "Clean the scan" jobs' lists of steps (cloud/cleanjobs.js, CLEANUP.md K1).
   const cleaning = new CleanJobs(jobs)
   // The graphics card for their neighbour searches (GPU.md GP15), unless Settings › Engine › Engine graphics is on Software.
   const card = new CardHost({ ...(cardPage ? { open: (url) => cardPage.open(url), close: () => cardPage.close() } : cardBrowser(settings)), wanted: () => graphicsChoice(settings.get()) !== 'software', log: syslog })
   useCardHost(card)
-  const inbox = new Inbox({ jobs, folder: settings.get().inbox.folder || defaultInbox(), log: syslog, presets: () => settings.get().presets, cleaning: () => settings.get().cleaning, stateFile: path.join(CONFIG_DIR, 'inbox-taken.json') })
+  const inbox = new Inbox({ jobs, folder: settings.get().inbox.folder || defaultInbox(), log: syslog, presets: () => settings.get().presets, cleaning: () => settings.get().cleaning, stateFile: path.join(CONFIG_DIR, 'inbox-taken.json'), plans: { named: plans.byName, ready: (plan) => plans.ready(plan, jobs), job: (plan, { name, source, steps, ...details }) => planJob({ jobs, plans, plan, name, source, steps, details }) } })
   // An inbox folder that cannot be made (a drive gone, no rights) is said, and the app starts without it (AUDIT A18).
   const startInbox = () => {
     try {
@@ -458,6 +467,27 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
     const s = settings.get()
     return s.watched.enabled && s.inbox.enabled && watchedOverlaps(s.watched.folder, s.inbox.folder || defaultInbox()) ? `The watched folder ${s.watched.folder} is the inbox folder, or inside it, or holds it: the inbox moves its scans away. Choose another folder.` : null
   }
+  // The plans run on every scan of a folder (planruns.js); each run's line in its plan's history.
+  const planRuns = new PlanRuns({ plans, jobs, log: syslog, taken: () => [settings.get().inbox.enabled && { folder: settings.get().inbox.folder || defaultInbox(), what: 'the inbox takes scans from' }, settings.get().watched.enabled && { folder: settings.get().watched.folder, what: 'the watched folder is' }].filter(Boolean) })
+  jobs.on((msg) => {
+    const job = msg.type === 'finished' && ['made', 'failed'].includes(msg.outcome) ? jobs.get(msg.id) : null
+    if (!job?.plan) return
+    let result = null
+    try {
+      if (msg.outcome === 'made') result = JSON.parse(fs.readFileSync(path.join(jobs.dirOf(job.id), 'result.json'), 'utf8'))
+    } catch {
+      /* said as not measured */
+    }
+    try {
+      plans.finished(job, { dir: jobs.dirOf(job.id), result })
+      const p = plans.get(job.plan.id)
+      if (p?.held?.job === job.id) broadcast({ type: 'plans', id: p.id, name: p.name, held: job.name })
+    } catch (err) {
+      syslog(`${job.name}: its line could not be written in its plan's history: ${err.message}`)
+    }
+  })
+  plans.onChange((p) => broadcast({ type: 'plans', id: p?.id ?? null }))
+  if (openInbox) planRuns.open()
   const applyWatched = () => {
     if (!openInbox) return null
     const clash = watchedClash()
@@ -486,7 +516,11 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       cleanPreset = cleanPresetNamed(settings.get().cleaning?.presets, b.cleanPreset)
       if (!cleanPreset) throw Object.assign(new Error(`No cleanup preset named "${b.cleanPreset.slice(0, 60)}".`), { status: 400 })
     }
-    return jobs.markPreset(jobs.create({ cleanPreset, name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units, checkAxes: b.checkAxes === true, broken: b.broken, scanFrame: typeof b.scanFrame === 'boolean' ? b.scanFrame : null, hideNames: typeof b.hideNames === 'boolean' ? b.hideNames : null, pieces: b.pieces === true, agent: b.agent === 'external' ? 'external' : null, route: ['builtin', 'hand'].includes(b.route) ? b.route : null, calibration: typeof b.calibration === 'string' ? b.calibration : null, purpose: typeof b.purpose === 'string' ? b.purpose : null, fields: { ...b, material: d?.material, process: d?.process }, ...(extra.source === 'scanner' ? { source: 'scanner', capture: extra.capture ?? null, cleanFirst: extra.cleanFirst === true } : {}) }), d?.preset)
+    // By a measuring plan (plans.js): its CAD part goes in with it, and what it says is asked of the scan.
+    const plan = b.plan ? (plans.get(String(b.plan)) ?? plans.byName(b.plan)) : null
+    if (b.plan && !plan) throw Object.assign(new Error('No such measuring plan.'), { status: 400 })
+    const make = (x) => (plan ? planJob({ jobs, plans, plan, details: x }) : jobs.create(x))
+    return jobs.markPreset(make({ cleanPreset, name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units, checkAxes: b.checkAxes === true, broken: b.broken, scanFrame: typeof b.scanFrame === 'boolean' ? b.scanFrame : null, hideNames: typeof b.hideNames === 'boolean' ? b.hideNames : null, pieces: b.pieces === true, agent: b.agent === 'external' ? 'external' : null, route: ['builtin', 'hand'].includes(b.route) ? b.route : null, calibration: typeof b.calibration === 'string' ? b.calibration : null, purpose: typeof b.purpose === 'string' ? b.purpose : null, fields: { ...b, material: d?.material, process: d?.process }, ...(extra.source === 'scanner' ? { source: 'scanner', capture: extra.capture ?? null, cleanFirst: extra.cleanFirst === true } : {}) }), d?.preset)
   }
 
   /** The past runs an estimate of a run's time goes by (howlong.js). */
@@ -869,7 +903,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
     if (p === '/api/inbox/waiting' && m === 'GET') {
       // ?folder=: that one; ?default: the default inbox (the folder box left empty); neither: the one set.
       const folder = url.searchParams.get('folder') || (url.searchParams.has('default') ? defaultInbox() : settings.get().inbox.folder || defaultInbox())
-      return send(res, 200, { folder, scans: scansWaiting(folder, settings.get().presets, settings.get().cleaning) })
+      return send(res, 200, { folder, scans: scansWaiting(folder, settings.get().presets, settings.get().cleaning, plans.byName) })
     }
     // The scans in a folder not yet taken (watched.js, CLEANUP.md K77): asked before the watched folder is switched on or
     // moved, as each would be cleaned at once. ?folder=: that one; none: the one set.
@@ -1286,7 +1320,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         const file = path.join(input, path.basename(String(f.name)))
         files.set(f.name, fs.existsSync(file) ? await fingerprintKept(file) : null)
       }
-      return send(res, 200, { record, file: name, changed: changedSince(record, { calibrations: settings.get().calibration?.list ?? [], files, app: APP_VERSION }) })
+      return send(res, 200, { record, file: name, changed: changedSince(record, { calibrations: settings.get().calibration?.list ?? [], files, app: APP_VERSION, plans: plans.get }) })
     }
     // Every file the part has, in one zip (zip.js), named after the part.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/zip$/)
@@ -1376,24 +1410,26 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       }
     }
     // A cleanup (cloud/cleanjobs.js, CLEANUP.md K1, K3; docs/api/http.md): its list of steps and what they leave.
-    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model|align|poses|gaps|ai|pictures|preset|report|snap|madeup|texture)(?:\/([^/]+))?)?$/)
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model|align|poses|gaps|ai|pictures|preset|report|snap|madeup|texture|findings|stop)(?:\/([^/]+))?)?$/)
     if (mm) {
       const [, id, part, sub] = mm
       try {
         if (!part && m === 'GET') return send(res, 200, cleaning.view(id))
+        // What the page no longer waits for is not worked out further.
+        const gone = new AbortController()
+        res.once('close', () => gone.abort())
+        // What was asked of it and is not done yet, stopped (AUDIT-2026-11-30 C1).
+        if (part === 'stop' && !sub && m === 'POST') return send(res, 200, cleaning.stop(id))
         if (part === 'points' && m === 'GET') {
           const q = url.searchParams
           const box = q.has('min') && q.has('max') ? { min: q.get('min').split(',').map(Number), max: q.get('max').split(',').map(Number) } : null
-          const body = packPoints(await cleaning.points(id, { max: q.get('max_points') ?? undefined, box, before: q.has('before') }))
+          const body = packPoints(await cleaning.points(id, { max: q.get('max_points') ?? undefined, box, before: q.has('before'), signal: gone.signal }))
           res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'Cache-Control': 'no-store' })
           return res.end(body)
         }
         if (part === 'select' && m === 'POST') {
           const b = await readJson(req)
           if (b.prepare === true) return send(res, 200, { prepared: await cleaning.prepareSelect(id, b.by) })
-          // Given up by the page (its answer no longer wanted) before its turn: not worked out.
-          const gone = new AbortController()
-          res.once('close', () => gone.abort())
           const r = await cleaning.select(id, b.selection, b.first, b.box ?? null, { signal: gone.signal })
           return send(res, 200, { count: r.count, total: r.total, size: r.size ?? null, first: Buffer.from(r.first.buffer, r.first.byteOffset, r.first.length).toString('base64') })
         }
@@ -1409,7 +1445,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         if (part === 'steps' && sub && m === 'DELETE') return send(res, 200, await cleaning.removeStep(id, sub))
         if (part === 'analyse' && sub && m === 'POST') {
           const b = await readJson(req)
-          const r = await cleaning.analyse(id, sub, { first: b.first, box: b.box ?? null, sizes: b.sizes, find: b.find, listed: b.listed === true })
+          const r = await cleaning.analyse(id, sub, { first: b.first, box: b.box ?? null, sizes: b.sizes, find: b.find, listed: b.listed === true, signal: gone.signal })
           if (r.first instanceof Uint16Array) return send(res, 200, { ...r, first: Buffer.from(r.first.buffer, r.first.byteOffset, r.first.byteLength).toString('base64') })
           return send(res, 200, r)
         }
@@ -1459,6 +1495,14 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
           const b = await readJson(req)
           return send(res, 200, await cleaning.setPoses(id, b.poses))
         }
+        // What the one click was unsure of (cloud/findings.js, CLEANUP.md K81): the list, the points it is about, an answer.
+        if (part === 'findings' && !sub && m === 'GET') return send(res, 200, { findings: cleaning.findings(id) })
+        if (part === 'findings' && sub === 'points' && m === 'GET') {
+          const body = packPoints(cleaning.findings(id, { points: true }))
+          res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'Cache-Control': 'no-store' })
+          return res.end(body)
+        }
+        if (part === 'findings' && sub && m === 'POST') return send(res, 200, await cleaning.answer(id, decodePart(sub), (await readJson(req)).answer ?? null))
         if (part === 'gaps' && m === 'GET') {
           const q = url.searchParams
           const box = q.has('min') && q.has('max') ? { min: q.get('min').split(',').map(Number), max: q.get('max').split(',').map(Number) } : null
@@ -1555,6 +1599,8 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         return send(res, 400, { error: err.message })
       }
     }
+    if (await planRoutes({ req, res, p, m, url, send, readJson, receiveUpload, plans, runs: planRuns, jobs, maxUpload })) return
+    if (await measureRoutes({ req, res, p, m, send, readJson, measuring })) return
     // The part built again with another model, as a new job beside it (jobs.runAgain): { provider, model }, provider 'none' for the built-in route.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/again$/)
     if (mm && m === 'POST') {
@@ -2288,6 +2334,8 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         'the graphics card page': () => card.stop(),
         'the inbox': () => inbox.stop(),
         'the watched folder': () => watched.stop(),
+        'the measuring': () => measuring.stop(),
+        'the measuring plans': () => planRuns.close(),
         'the scanner add-on': () => bridge.stop(),
         'the model downloads': () => Object.values(local.downloads).forEach((d) => d.abort?.abort()),
         'the web server': () => {

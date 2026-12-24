@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Where the handle of a tool's main number stands in the part, and what
 // dragging it makes of the number (STUDIO.md W62), without the page: an arrow
-// along an extrude's direction, a dot on the circle a revolve turns, a dot
+// along an extrude's direction or a coil's axis, a dot on the circle a revolve turns, a dot
 // where a round begins beside its edge. handle.js draws them and hears the
 // mouse; places are in the part's axes, millimetres.
 
@@ -113,28 +113,79 @@ function numberAt(value, path, given) {
   return v === undefined || v === '' ? undefined : typeof v === 'number' && Number.isFinite(v) ? v : null
 }
 
-function extrudeHandle({ value, given, sketch }) {
-  const { extent } = value
-  const sides = extent?.kind === 'symmetric'
-  if (!sketch?.frame || !(sides || extent?.kind === 'distance')) return null
-  const dir = unit(isPlace(value.direction) ? value.direction : sketch.frame.normal)
-  const from = sides ? 0 : numberAt(value, 'extent.from', given)
-  const path = sides ? 'extent.total' : 'extent.to'
-  const now = numberAt(value, path, given)
-  if (!dir || from === null || now === null) return null
+/**
+ * A face pulled or gone up to, by its field's path in the form: { at, normal, rim } as the view had it where it was picked (shell-stage.js
+ * faceFrame), else as the feature says it, by its middle and the way it looks; or null.
+ */
+function faceAt(face, frame) {
+  if (frame) return { rim: [], ...frame, normal: unit(frame.normal) }
+  return isPlace(face?.centroid) && isPlace(face.dir) ? { at: face.centroid, normal: unit(face.dir), rim: [] } : null
+}
+
+/** What an extrude is made of: { at (a place in it), normal, rim }, from its sketch's regions or a body's face; or null. */
+function profileOf({ value, sketch, faces }) {
+  if (value.face) return faceAt(value.face.face, faces?.face)
+  if (!sketch?.frame) return null
   const regions = regionsOf(sketch, value.regions)
   const rim = rimOf(sketch, regions)
   if (!rim.length) return null
   const main = regions.reduce((a, b) => (a && a.area >= b.area ? a : b), null)
-  const at = main?.inside ? inPlane(sketch.frame, main.inside) : middleOf(rim)
+  return { at: main?.inside ? inPlane(sketch.frame, main.inside) : middleOf(rim), normal: sketch.frame.normal, rim }
+}
+
+/** Where a plane an extrude goes up to lies with no offset, { at, normal }; null for one that takes none, or that is not known here. */
+function planeOf(plane, { elements, faces }) {
+  if (plane?.kind === 'world') return { at: [0, 0, 0], normal: ALONG[plane.axis] }
+  if (plane?.kind === 'bodyFace') return faceAt(plane.face, faces?.['extent.plane'])
+  const fit = plane?.kind === 'plane' ? elements?.find((x) => x.id === plane.id || (plane.name && x.name === plane.name))?.fit : null
+  return isPlace(fit?.normal) && isPlace(fit.center) ? { at: fit.center, normal: unit(fit.normal) } : null
+}
+
+/** Up to a plane: its offset is what is dragged, along the way the extrude goes. */
+function upToPlane(given, { at, dir, rim }) {
+  const { value } = given
+  const plane = planeOf(value.extent.plane, given)
+  const from = numberAt(value, 'extent.from', given.given)
+  const now = numberAt(value, 'extent.plane.offset', given.given)
+  const steep = plane?.normal ? dot(dir, plane.normal) : 0
+  // Along the plane it is never reached.
+  if (Math.abs(steep) < 0.02 || from === null || now === null) return null
+  const start = from ?? 0
+  const offset = now ?? 0
+  /** How far a place has to go to lie in the plane with that offset. */
+  const till = (p, off) => (off - dot(sub(p, plane.at), plane.normal)) / steep
+  // Counted from where the plane itself is met, so that a mm along is so much of the offset.
+  const foot = add(at, dir, till(at, 0))
+  const base = start - till(at, 0)
+  return { shape: 'arrow', what: 'offset', path: 'extent.plane.offset', value: now, at: foot, dir, along: offset / steep, base, scale: steep, whole: Math.abs(till(at, offset) - start) > 1e-9, rim, moves: [(p) => add(p, dir, start), (p) => add(p, dir, till(p, offset))] }
+}
+
+function extrudeHandle(given) {
+  const { value } = given
+  const { extent } = value
+  if (!['distance', 'symmetric', 'toPlane', 'fromBody'].includes(extent?.kind)) return null
+  const profile = profileOf(given)
+  const dir = profile && unit(isPlace(value.direction) ? value.direction : profile.normal)
+  if (!dir) return null
+  const { at, rim } = profile
+  if (extent.kind === 'toPlane') return upToPlane(given, { at, dir, rim })
+  const sides = extent.kind === 'symmetric'
+  const typed = extent.kind === 'distance'
+  const from = typed ? numberAt(value, 'extent.from', given.given) : 0
+  const path = sides ? 'extent.total' : 'extent.to'
+  const now = numberAt(value, path, given.given)
+  if (from === null || now === null) return null
   const start = from ?? 0
   const to = now ?? start
   const half = sides ? 0.5 : 1
-  return { shape: 'arrow', what: 'distance', path, value: now, at, dir, along: to * half, base: sides ? 0 : start, scale: 1 / half, ...(sides ? { over: 0 } : {}), whole: to !== start, rim, moves: (sides ? [-to / 2, to / 2] : [start, to]).map((k) => (p) => add(p, dir, k)) }
+  // From a body's skin, where it starts is the engine's to find: its end alone is shown.
+  const places = sides ? [-to / 2, to / 2] : typed ? [start, to] : [to]
+  return { shape: 'arrow', what: 'distance', path, value: now, at, dir, along: to * half, base: sides ? 0 : start, scale: 1 / half, ...(sides ? { over: 0 } : {}), whole: typed || sides ? to !== start : now !== undefined, rim, moves: places.map((k) => (p) => add(p, dir, k)) }
 }
 
+const ALONG = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }
 function axisOf(axis, sketch, elements) {
-  if (axis?.kind === 'world') return { at: [0, 0, 0], dir: { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }[axis.axis] }
+  if (axis?.kind === 'world') return { at: [0, 0, 0], dir: ALONG[axis.axis] }
   if (axis?.kind === 'sketchLine') {
     const l = sketch.sketch?.entities?.find((e) => e.id === axis.entity && e.kind === 'line')
     if (!l) return null
@@ -146,18 +197,40 @@ function axisOf(axis, sketch, elements) {
   return isPlace(dir) && isPlace(e.fit.center) ? { at: e.fit.center, dir: unit(dir) } : null
 }
 
+/** Turns of a coil the ghost shows at most, and its steps in all: past them it is drawn coarser, and its end no more. */
+const GHOST_TURNS = 100
+const GHOST_STEPS = 480
+
+/** A coil's length, how far it climbs along the axis: dragged, its turns follow, the pitch as it is. */
+function coilHandle({ value, line, start, foot, pitch, now, rim }) {
+  // Held by a formula for its turns or its height, the angle is not what counts.
+  if (value.exprs?.turns !== undefined || value.exprs?.height !== undefined) return null
+  // The engine's own start, where no angle is typed: three turns.
+  const deg = now ?? 1080
+  const climb = Math.abs(pitch)
+  const dir = pitch > 0 ? line.dir : line.dir.map((x) => -x)
+  const turn = { centre: foot, axis: dir, start }
+  const hand = value.leftHanded ? -1 : 1
+  const shown = Math.min(deg, 360 * GHOST_TURNS)
+  const n = Math.max(1, Math.ceil(Math.min((shown / 360) * 24, Math.max(GHOST_STEPS, (shown / 360) * 8))))
+  const at = (k) => (p) => add(turned(p, turn, (hand * shown * k) / n), dir, (climb * shown * k) / n / 360)
+  const long = (deg / 360) * climb
+  return { shape: 'arrow', what: 'length', path: 'angleDeg', value: now, shown: long, turns: deg / 360, at: start, dir, along: long, base: 0, scale: 1, over: 0, most: 360000, slow: true, asks: (mm) => +((mm * 360) / climb).toFixed(2), whole: deg > 0, rim, moves: Array.from({ length: n + 1 }, (_, i) => at(i)) }
+}
+
 function revolveHandle({ value, given, sketch, elements }) {
-  // A coil's angle is any number of turns, and climbs: typed.
-  if (!sketch?.frame || value.pitch || value.exprs?.pitch !== undefined) return null
+  if (!sketch?.frame) return null
   const line = axisOf(value.axis, sketch, elements ?? [])
+  const pitch = numberAt(value, 'pitch', given)
   const now = numberAt(value, 'angleDeg', given)
-  if (!line?.dir || now === null || now > 360) return null
+  if (!line?.dir || pitch === null || now === null || (!pitch && now > 360)) return null
   const rim = rimOf(sketch, regionsOf(sketch, value.regions))
   // On the outermost place of the outline, so that the circle lies outside the part.
   const foot = (p) => add(line.at, line.dir, dot(sub(p, line.at), line.dir))
   const far = (p) => Math.hypot(...sub(p, foot(p)))
   const start = rim.flat().reduce((a, b) => (a && far(a) >= far(b) ? a : b), null)
   if (!start || far(start) < 1e-6) return null
+  if (pitch) return coilHandle({ value, line, start, foot: foot(start), pitch, now, rim })
   const deg = now ?? 360
   const turn = { centre: foot(start), axis: line.dir, start }
   const n = Math.max(1, Math.ceil(deg / 10))
@@ -217,14 +290,19 @@ export const hasHandle = (kind) => Object.hasOwn(KINDS, kind)
  * The handle of a feature as its form holds it, or null where it has none now: { shape: 'arrow' | 'turn' | 'dot', what, path (the
  * field's), value (undefined: none typed), over (more than this) and most, whole (there is something to build), rim and moves (the
  * ghost) } and for an arrow or a dot { at, dir, along (where it stands on that line), base, scale (the number for a mm along) },
- * for a turn { deg, turn }.
+ * for a turn { deg, turn }. Where what is dragged is not the field's own number (a coil's length, of its angle): shown, that
+ * number, and asks, the field's for one of it. slow: too long in the building to be
+ * asked for as it is dragged.
+ * given: { value (what the form holds), given (the feature as it was opened), sketch, elements, edge, faces } — faces, by the
+ * field's path ('face', 'extent.plane'), a face as the view had it where it was picked.
  */
 export const handleOf = (kind, given) => KINDS[kind]?.(given) ?? null
 
 /** The number for a place along the handle's line, or for an angle: on its step and within what the field takes. */
 export function numberFor(h, reach, step) {
   const v = onStep(h.shape === 'turn' ? reach : reach * h.scale, step)
-  return Math.min(h.most ?? Infinity, h.over !== undefined ? Math.max(step, v) : v)
+  const held = h.over !== undefined ? Math.max(step, v) : v
+  return Math.min(h.most ?? Infinity, h.asks ? h.asks(held) : held)
 }
 
 /** The ghost: the outline carried through its moves, { triangles, lines } as flat lists of places. */

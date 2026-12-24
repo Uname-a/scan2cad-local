@@ -43,7 +43,7 @@ import { MM_PER, chooseUnits, unitsHint } from './units.js'
 import { caliperReferences, describeScale } from './caliper.js'
 import { appliedCalibration, calibrationStep } from './calibration.js'
 import { stretchCloud } from './scanfile.js'
-import { bandsFor, referenceOf, placeOnReference, inspectVerdict, scannerCheck, withPoints } from './inspect.js'
+import { bandsFor, referenceOf, placeOnReference, inspectVerdict, scannerCheck } from './inspect.js'
 import { mostlyFreeform, readRegions, regionsNote } from './regions.js'
 import { frameOf, hintFacts, hintsInRun, ignoreRegions, toRun } from './hints.js'
 import { fillScanHoles } from './holes.js'
@@ -85,7 +85,10 @@ import { describeReduction, largeScanNote, reduceTolerance } from './reduction.j
 import { addScanTo, addedStep, mergeAdded } from './addscan.js'
 import { fingerprint, filesOf, recordName, recordOf, writeRecord } from './record.js'
 import { reportBrand } from './settings.js'
-import { isPointsList, measurePoints, pointsCsv, readPointsList } from './points.js'
+import { isPointsList, readPointsList } from './points.js'
+import { planPartWrong } from './plans.js'
+import { measureCheck } from './measurerun.js'
+import { withList } from './measureset.js'
 import { runClock, stoppedWords } from './runclock.js'
 
 const AXES = [
@@ -480,6 +483,9 @@ async function runJob(job, ctx, run = {}) {
   removeCloudMade(inputDir)
   removeCalibrated(job.dir)
   const dropped = fs.readdirSync(inputDir).filter((f) => fs.statSync(path.join(inputDir, f)).isFile()).map((f) => path.join(inputDir, f))
+  // Measured by a plan (plans.js, CAPTURE.md Y49): only against the CAD part it was made on.
+  const wrong = job.plan && job.inspect !== false ? await planPartWrong(job.plan, dropped.filter((f) => /\.(step|stp)$/i.test(f))) : null
+  if (wrong) throw new Error(wrong)
   // A list of named points (points.js, CAPTURE.md Y48) is not a scan: kept apart, read once the scan lies on the CAD part.
   const lists = dropped.filter(isPointsList)
   // A glTF, GLB or FBX (CLEANUP.md K61): written as a PLY in its own units for the engine, which does not open them.
@@ -491,6 +497,7 @@ async function runJob(job, ctx, run = {}) {
   })
   // A STEP beside the scan is the part as drawn: the scan is checked against it, not modelled (inspect.js).
   const ref = job.inspect === false ? null : referenceOf(files, (f) => fs.statSync(f).size)
+  if (job.plan && job.inspect !== false && !ref) throw new Error(`There is no scan in this job for the plan “${job.plan.name}” to measure.`)
   const picked = classifyInputs(ref ? ref.rest : files)
   let namedPoints = null
   if (ref) {
@@ -499,7 +506,7 @@ async function runJob(job, ctx, run = {}) {
     if (ref.others.length) result.warnings.push(`More than one STEP came with the scan: checked against ${result.inspect.reference}, the largest; ${ref.others.join(', ')} left out.`)
     if (lists.length) {
       const list = readPointsList(fs.readFileSync(lists[0], 'utf8'))
-      namedPoints = { file: path.basename(lists[0]), points: list.points }
+      namedPoints = { file: path.basename(lists[0]), sha256: await fingerprint(lists[0]), points: list.points }
       log(`${list.points.length} named points to read, from ${namedPoints.file}${list.skipped.length ? `; ${list.skipped.length} lines left out (line ${list.skipped[0].line}: ${list.skipped[0].why})` : ''}`)
       if (list.skipped.length) result.warnings.push(`${list.skipped.length} lines of ${namedPoints.file} were left out: line ${list.skipped[0].line}, ${list.skipped[0].why}${list.skipped.length > 1 ? ', and others' : ''}.`)
       if (lists.length > 1) result.warnings.push(`More than one list of points came with the scan: ${namedPoints.file} read, ${lists.slice(1).map((f) => path.basename(f)).join(', ')} left out.`)
@@ -1038,6 +1045,8 @@ async function inspectAndFinish({ engine, s, job, result, call, tryCall, log, st
   const placed = await placeOnReference({ refFile, T: tol.T, call, tryCall, log })
   result.inspect = { ...result.inspect, fit: placed.fit, bounds: placed.bounds }
   result.route = 'inspect'
+  // What the engine said of the scan squared to its own axes is not of it as it lies now (askew.js).
+  result.align = { note: ontoCadPart(result.inspect.reference) }
   const check = (await tryCall('reverse_body_check', {}, { quiet: true }))?.json
   result.bodyCheck = (check?.bodies ?? []).map((b) => ({ name: b.name, valid: b.valid, closed: b.closed, solids: b.solids, voids: b.voids, volume: b.volume, faces: b.faces }))
   if (!result.bodyCheck.length) throw new Error(`${result.inspect.reference} holds no solid to check the scan against.`)
@@ -1062,6 +1071,9 @@ async function inspectAndFinish({ engine, s, job, result, call, tryCall, log, st
     isMet: () => false,
   })
 }
+
+/** How a scan checked against a CAD part lies, for the report's Alignment. */
+const ontoCadPart = (reference) => `Fitted onto the CAD part, ${reference}, and in its coordinates.`
 
 /** A run stopped by a refused key (AUDIT Q4) keeps its checkpoint: Run again picks up once a new key is set. */
 export const keepsCheckpoint = (err) => err?.code === 'key-refused' || err?.code === 'page_lost'
@@ -1670,8 +1682,7 @@ async function editOnce(job, request, ctx, kept) {
   // Edited by hand in Banana Scan's own window (service.js /banana) or in Studio (studio.js, request.studio: what was done there): the project as the person left it.
   const from = request.revert ? asBuilt : request.fromEngine ? path.join(job.dir, ENGINE_EDIT_FILE) : project
   if (!fs.existsSync(from)) throw new Error(request.revert ? 'This part has not been changed: there is no earlier version to go back to.' : request.fromEngine ? `The part as edited in ${request.studio ? 'Studio' : 'Banana Scan'} was not saved: open it there again.` : 'This job has no Banana Scan project to change.')
-  // Warnings of the export are made again; the run's own stay.
-  result.warnings = (result.warnings ?? []).filter((w) => !/^The STL/.test(w) && !/off by more than ±[\d.]+°: the part is not met/.test(w))
+  result.warnings = runWarnings(result.warnings)
   const call = async (tool, args, { timeoutMs } = {}) => whole(await engine.call(tool, args, { signal, ...(timeoutMs ? { timeoutMs } : {}) }))
   const tryCall = async (tool, args, { quiet = false, refused = null, timeoutMs } = {}) => {
     try {
@@ -1865,9 +1876,10 @@ export async function followRealignment({ dir, result, tryCall, log = () => {} }
   result.frame = f
   result.realigned = true
   // What was read of it before says nothing of the axes it has now (askew.js, the engine's note).
-  result.align = { note: 'Laid anew in axes of its own while it was modelled, after the app had aligned it.' }
+  // A scan checked against a CAD part was moved onto it by the app: its note says so already.
+  if (!result.inspect) result.align = { note: 'Laid anew in axes of its own while it was modelled, after the app had aligned it.' }
   forgetScanPoints(dir, { marked: Boolean(result.marked) })
-  log('The part was re-aligned while it was modelled: its axes, and the scan shown with it, follow')
+  log(result.inspect ? 'The scan moved onto the CAD part: its axes, and the scan shown, follow' : 'The part was re-aligned while it was modelled: its axes, and the scan shown with it, follow')
   return true
 }
 
@@ -2116,15 +2128,9 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
       if (got?.measured) shares = { low: T - check.errorMm > 0 ? got.within[at[0]] : 0, high: got.within[at.at(-1)] }
     }
     result.inspect = { ...result.inspect, check, verdict: inspectVerdict({ review: result.review, T, check, shares }) }
-    // Named points (Y48): each read off the scan, judged at its own tolerance with the scanner's error; a point outside
-    // it fails the part, one the error could take either way leaves a pass untold. Kept beside the report as a CSV too.
-    if (namedPoints?.points.length) {
-      const pts = await measurePoints(namedPoints.points, { call, T, e: check?.errorMm ?? 0 })
-      result.inspect.points = { file: namedPoints.file, ...pts }
-      result.inspect.verdict = withPoints(result.inspect.verdict, pts)
-      fs.writeFileSync(path.join(outDir, `${base}_points.csv`), pointsCsv(pts.points))
-      log(`Named points: ${pts.in} of ${pts.points.length} within their tolerance${pts.out ? `, ${pts.out} outside` : ''}${pts.untold ? `, ${pts.untold} cannot be told` : ''}${pts.none ? `, ${pts.none} with no scan there` : ''}`)
-    }
+    // Named points, chosen faces and sizes (measurerun.js, Y48): each read off the scan and judged by its own tolerance
+    // and its own ±; one outside fails the part, one that cannot be told leaves a pass untold. CSVs beside the report.
+    await measureCheck({ dir, outDir, base, result, measure: withList(job?.measure, namedPoints), plan: job?.plan ?? null, T, call, log })
     result.status = result.inspect.verdict?.pass ? 'done' : 'not_done'
     log(check ? `The scanner's last check: its calibration "${check.name}" of ${check.date}, an error of about ±${check.errorMm} mm over this part` : 'No check of the scanner on record: the verdict takes it to read true')
     if (result.inspect.verdict?.untold) log(result.inspect.verdict.words)
@@ -2360,6 +2366,12 @@ export function finsWords(fins) {
   if (!n) return 'none'
   return `${n} fin${n === 1 ? '' : 's'} (${fins.list.slice(0, 3).map((f) => finWords(f, { T: fins.T })).join('; ')}${n > 3 ? `; and ${n - 3} more` : ''})`
 }
+
+/** What the check and the export of a finished part warn of, by how each begins; the angles by how it ends. */
+const OF_THE_EXPORT = [/^The STL/, /^The part has (a fin|\d+ fins): /, /^The bend lines are not parallel/, /^\d+ bends? (is|are) not on the skin laid out/, /^The part's outline changes through its /, /^No outline to cut could be read/, /^Judged at the run's ±/, /off by more than ±[\d.]+°: the part is not met/]
+
+/** A finished part's warnings as a change to it begins: the run's own stay; those of the check and the export go, for they are made again. */
+export const runWarnings = (list) => (list ?? []).filter((w) => !OF_THE_EXPORT.some((is) => is.test(w)))
 
 /** The warning a finished part's fins leave in its result, and so in its report: each, with the cut that left it. */
 export function finsWarning(fins) {

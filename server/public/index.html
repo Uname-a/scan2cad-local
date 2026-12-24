@@ -440,11 +440,16 @@
                   </div>
                 </div>
               </div>
-              <p class="clean-under dim small"><span id="cl-keys"></span> <span id="cl-status"></span></p>
+              <p class="clean-under dim small"><span id="cl-keys"></span> <span><span id="cl-status"></span> <button type="button" id="cl-stop" class="small" title="Give up what is being worked out: the cleanup stays as it was" hidden>Stop</button></span></p>
               <p id="cl-legend" class="clean-legend dim small"></p>
             </div>
             <div id="cl-grip" class="clean-grip" role="separator" aria-orientation="vertical" aria-label="Panel width" tabindex="0" title="Drag for the panel’s width; double-click for the usual one"></div>
             <aside class="clean-side" aria-label="Cleanup">
+              <!-- What the one click was not sure of, settled one click each (CLEANUP.md K81; clean/findings.js). -->
+              <section id="cl-findings" class="clean-findings" aria-labelledby="cl-findings-h" hidden>
+                <h3 id="cl-findings-h"></h3>
+                <ol id="cl-findings-list" class="clean-list clean-findings-list"></ol>
+              </section>
               <!-- One stage at a time (STUDIO.md W13; clean/stages.js), the steps always under it. In Simple a stage is a
                    sentence and its button, the rest under More. -->
               <div class="clean-tabs" role="tablist" aria-label="Stages of the cleanup">
@@ -661,6 +666,7 @@
               <span class="vg-h eng" aria-hidden="true">Inspect</span>
               <button type="button" data-tool="measure" data-icon="measure" data-icon-size="18" aria-pressed="false" title="Distances, angles and round sizes, on the part or the scan"><span>Measure</span></button>
               <button type="button" data-tool="deviation" data-icon="deviation" data-icon-size="18" class="eng" aria-pressed="false" title="How far the part is from the scan: the colours’ tolerance and range" hidden><span>Deviation</span></button>
+              <button type="button" data-tool="named" data-icon="refPoint" data-icon-size="18" class="eng" aria-pressed="false" title="Named points, chosen faces and sizes, each with its own tolerance, on a scan checked against a CAD part" hidden><span>Points and faces</span></button>
               <button type="button" data-tool="section" data-icon="section" data-icon-size="18" class="eng" aria-pressed="false" title="The part’s outline over the scan, cut at a plane; its DXF" hidden><span>Section</span></button>
             </div>
             <div class="vgroup" role="group" aria-label="Edit">
@@ -739,6 +745,36 @@
         <!-- The open tool's controls and its lists: over the view, or at the top of the panel beside it (app/bench.js). -->
         <div id="v-panels" class="vpanels" role="group" aria-labelledby="v-panel-h">
           <div class="vpanel-head"><h3 id="v-panel-h"></h3><button type="button" class="ghost small help-q" id="v-panel-help" data-help="" aria-label="Help with this tool" title="Help with this tool, in the guide">?</button><button type="button" id="v-panel-x" class="ghost small" aria-label="Close the tool" title="Close the tool">✕</button></div>
+        <!-- What is measured on a scan checked against its CAD part (tools/named.js, CAPTURE.md Y48): Engineer only. -->
+        <div class="vpanel" data-tool-panel="named" id="v-named" hidden>
+          <div class="seg" role="group" aria-label="What to add">
+            <button type="button" data-n-kind="points" aria-pressed="true">Point</button>
+            <button type="button" data-n-kind="faces" aria-pressed="false">Faces</button>
+            <button type="button" data-n-kind="sizes" aria-pressed="false">Size</button>
+          </div>
+          <span id="n-picked" class="note" role="status"></span>
+          <span class="row" data-n-for="points">
+            <label class="row">x <input type="number" id="n-x" data-mm class="num" step="any"></label>
+            <label class="row">y <input type="number" id="n-y" data-mm class="num" step="any"></label>
+            <label class="row">z <input type="number" id="n-z" data-mm class="num" step="any"></label>
+          </span>
+          <label class="row">Name <input type="text" id="n-name" maxlength="40" size="10" autocomplete="off"></label>
+          <label class="row" data-n-for="points faces" title="Left empty: the part’s own tolerance">Tolerance ± <input type="number" id="n-tol" data-mm class="num" min="0.001" step="0.01"> mm</label>
+          <span class="row" data-n-for="sizes" title="How far it may be from the size on the CAD part. One left empty is no limit.">
+            <label class="row">− <input type="number" id="n-under" data-mm class="num" min="0" step="0.01" aria-label="How much smaller it may be"></label>
+            <label class="row">+ <input type="number" id="n-over" data-mm class="num" min="0" step="0.01" aria-label="How much larger it may be"></label>
+            <span id="n-unit">mm</span><span id="n-deg" hidden>°</span>
+          </span>
+          <button type="button" id="n-add" class="primary" disabled>Add</button>
+          <p id="n-error" class="error small note" role="alert" hidden></p>
+          <div id="n-list-wrap" class="note" hidden>
+            <table id="n-table"><tbody id="n-list"></tbody></table>
+            <button type="button" id="n-marks" class="link" hidden></button>
+          </div>
+          <span class="dim small note" id="n-note" role="status"></span>
+          <span class="small note" id="n-plan-by" hidden></span>
+          <span class="row note"><button type="button" id="n-plan-take" class="small" title="The next scans the plan measures are measured as this one is now" hidden>Put this list in the plan</button><button type="button" id="n-plan-save" class="small">Save as a measuring plan…</button><button type="button" class="link" data-plans>Measuring plans…</button></span>
+        </div>
         <!-- Faces of the finished part deleted or combined (tools/faces.js): Engineer only. -->
         <div class="vpanel" data-tool-panel="faces" id="v-faces" hidden>
           <span id="f-picked" role="status"></span>
@@ -1048,6 +1084,9 @@
       <option value="sheet">Cutting from sheet</option>
     </select></label>
     <p class="dim small purpose-note" id="purpose-note"></p>
+    <!-- Measured by a plan (app/plans.js, CAPTURE.md Y49): shown once there is one. -->
+    <label class="row purpose eng" id="next-plan-row" hidden>Measuring plan <select id="next-plan"></select></label>
+    <p class="dim small purpose-note eng" id="next-plan-note" hidden></p>
     <!-- Cleaned unattended with a preset (CLEANUP.md K38, K39): each scan dropped, the inbox's Clean folder, the command line. -->
     <label class="row clean-with" id="next-clean-row" hidden>Clean it with <select id="next-clean">
       <option value="">Myself, step by step</option>
@@ -1495,6 +1534,38 @@
     </header>
     <div id="guide-body" class="guide-body"></div>
     <p id="guide-about" class="dim small"></p>
+  </form>
+</dialog>
+
+<!-- Measuring plans (app/plans.js, CAPTURE.md Y49): Engineer only. -->
+<dialog id="mp-dlg" class="cmp-dlg mp-dlg" aria-labelledby="mp-title">
+  <form method="dialog">
+    <header class="row"><h2 id="mp-title">Measuring plans</h2><button type="button" id="mp-x" class="ghost icon" aria-label="Close" style="margin-left: auto">✕</button></header>
+    <p id="mp-none" class="dim" hidden>No plan yet. Check a scan against its CAD part, choose what to measure with Points and faces, and save it as a plan there.</p>
+    <label class="row" id="mp-which-row">Plan <select id="mp-which"></select></label>
+    <div id="mp-body" class="mp-body" hidden>
+      <p id="mp-about" class="dim small"></p>
+      <p id="mp-held" class="row error" hidden><span id="mp-held-text"></span> <button type="button" id="mp-go-on" class="small">Go on</button></p>
+      <p class="row"><button type="button" id="mp-part" class="small ghost" title="After a change of the drawing: what the plan measures is looked for on the new one">Change the CAD part…</button><input type="file" id="mp-part-file" accept=".step,.stp" hidden><button type="button" id="mp-rename" class="small ghost">Rename…</button><button type="button" id="mp-delete" class="small ghost danger">Delete…</button></p>
+      <label class="row">A part that does not pass <select id="mp-fail">
+        <option value="go-on">Go on with the next</option>
+        <option value="stop">Stop until I say to go on</option>
+        <option value="aside">Copy it to a folder, and go on</option>
+      </select></label>
+      <label class="row" id="mp-aside-row" hidden>Copy to <input id="mp-aside" class="grow"><button type="button" id="mp-aside-browse" class="ghost nowrap" hidden>Browse…</button></label>
+      <h3>Run on a folder</h3>
+      <div id="mp-run-set">
+        <label class="row">Folder <input id="mp-folder" class="grow" placeholder="Where the scanner’s program saves its scans"><button type="button" id="mp-folder-browse" class="ghost nowrap" hidden>Browse…</button></label>
+        <p class="row"><label class="row">Stop after <input type="number" id="mp-count" class="num" min="1" step="1"> parts</label> <label class="row">or <input type="number" id="mp-hours" class="num" min="0.1" step="any"> hours</label></p>
+        <label class="row check"><input type="checkbox" id="mp-now" checked> <span>Only scans saved from now on</span></label>
+        <p class="row"><button type="button" id="mp-run" class="primary small">Run on this folder</button><span id="mp-ended" class="dim small" hidden></span></p>
+      </div>
+      <p id="mp-run-on" class="row" hidden><span id="mp-run-text"></span> <button type="button" id="mp-stop" class="small">Stop</button></p>
+      <p id="mp-inbox" class="dim small"></p>
+      <h3>Results</h3>
+      <p class="row"><span id="mp-tally"></span><a id="mp-csv" class="link" download hidden>All values as CSV</a></p>
+      <table class="cmp" id="mp-table" hidden><thead><tr><th>When</th><th>Scan</th><th>Result</th><th class="num">Within ±T</th><th>What did not pass</th></tr></thead><tbody id="mp-list"></tbody></table>
+    </div>
   </form>
 </dialog>
 

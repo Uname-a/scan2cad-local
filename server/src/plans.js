@@ -1,0 +1,308 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Measuring plans (CAPTURE.md Y49): what was measured on one part checked
+// against its CAD part — how the scan is laid on it, its tolerance, the named
+// points, chosen faces and sizes with their limits (measureset.js) — kept
+// under a name with a copy of that CAD part, and run on every next scan of
+// it: from New scan, from the inbox (Plans/<its name>), from a folder
+// (planruns.js).
+//
+// A plan is of one CAD part, known by its fingerprint. A run's CAD part is
+// held against it before anything is measured (planPartWrong, from the
+// pipeline): another drawing of the part, whoever put it there, stops the run
+// and says so. The plan is given the new one by a person (retie), and what of
+// it is not on that part any more is named.
+//
+// plans/<id>/plan.json:
+//   { plan: 1, id, name, rev, created, changed,
+//     part: { file, sha256, bytes },
+//     alignment: { how: 'best-fit', datums: null },    ROADMAP B7 fills datums
+//     calls: [{ tool, args }],                          the engine's commands asked for, in order (none yet)
+//     scan: { units, sprayMm }, tolerance, onFail, asideTo,
+//     measure: { points, faces, sizes },                 B7 adds its own beside these
+//     held: { at, job, name, why } | null }
+// plans/<id>/part.step      the CAD part itself
+// plans/<id>/history.jsonl  one line a run
+// rev goes up with each change to what is measured, so a report names the plan as it was.
+//
+// A plan that asks for what this version cannot do (another alignment, a command it does not know: written by a newer
+// one) is refused whole, not run without it. Only a verdict of true is a pass: null cannot be told.
+
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+import { writeFileAtomic } from './atomic.js'
+import { freeName } from './inbox.js'
+import { KINDS, countOf, itemsOf, readOf } from './measureset.js'
+import { fingerprint } from './record.js'
+
+/** plan.json's own layout: a newer one is left alone, not guessed at. */
+export const PLAN_LAYOUT = 1
+/** What is done after a part that does not pass (it fails, or cannot be told): go on; stop until a person says to go on; copy it to a folder and go on. */
+export const ON_FAIL = ['go-on', 'stop', 'aside']
+const MAX_PLANS = 200
+/** Lines of a plan's history shown, the newest. */
+const HISTORY = 500
+
+const refuse = (why, status = 400) => Object.assign(new Error(why), { status })
+const nameOf = (v) => String(v ?? '').replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').replace(/[. ]+$/, '').trim().slice(0, 60)
+const same = (a, b) => a.toLowerCase() === b.toLowerCase()
+
+/** The engine's commands a plan may hold that a run here plays: none yet, everything measured is in measure. */
+const KNOWN_CALLS = new Set()
+
+/** What a job keeps of the plan it is run with. */
+export const planRef = (p) => ({ id: p.id, name: p.name, rev: p.rev, sha256: p.part.sha256, file: p.part.file, alignment: p.alignment, calls: p.calls ?? [] })
+
+/** What a plan asks for that this version cannot do, in words, or null. */
+export function planUnknown(ref) {
+  const how = ref.alignment?.how ?? 'best-fit'
+  const asked = [...new Set([...(how === 'best-fit' ? [] : [`the alignment “${how}”`]), ...(ref.calls ?? []).map((c) => String(c?.tool ?? 'a command with no name')).filter((c) => !KNOWN_CALLS.has(c))])]
+  return asked.length ? `The plan “${ref.name}” asks for ${asked.slice(0, 4).join(', ')}, which this version of the app cannot do. Nothing was measured.` : null
+}
+
+/**
+ * Why a run with a plan is not made, or null: every STEP in the job (steps, their paths) must be the plan's CAD part to
+ * the byte. ref: as planRef gives it.
+ */
+export async function planPartWrong(ref, steps) {
+  const unknown = planUnknown(ref)
+  if (unknown) return unknown
+  if (!steps.length) return `The CAD part of the plan “${ref.name}” is not in this job, so nothing was measured.`
+  for (const f of steps)
+    if ((await fingerprint(f)) !== ref.sha256)
+      return `${path.basename(f)} is not the CAD part the plan “${ref.name}” was made on: it has changed since, or is of another part. Nothing was measured. Give the plan the new CAD part (Measuring plans → Change the CAD part), or check this scan without the plan.`
+  return null
+}
+
+/** A run's line in its plan's history: the scan, the verdict, and every item with its value, its own ± and pass or fail. */
+export function historyLine(job, result, { at = new Date().toISOString() } = {}) {
+  const i = result?.inspect
+  const base = { at, job: job.id, scan: job.name, source: job.source ?? null, rev: job.plan?.rev ?? null, ...(job.plan?.own ? { own: true } : {}) }
+  if (!i?.verdict) return { ...base, pass: null, error: String(job.error ?? 'It could not be measured.').slice(0, 400) }
+  const value = { points: (x) => x.deviationMm, faces: (x) => x.withinPct, sizes: (x) => x.value }
+  const items = KINDS.flatMap((kind) => readOf(i, kind).map((x) => ({ kind, id: x.id, name: x.name, value: value[kind](x) ?? null, u: x.u ?? null, ...(kind === 'sizes' ? { of: x.kind, lower: x.lower ?? null, upper: x.upper ?? null } : { tolMm: x.tolMm }), verdict: x.verdict })))
+  return { ...base, pass: i.verdict.pass, untold: i.verdict.untold === true, withinT: i.whole?.withinT ?? i.verdict.withinT ?? null, T: i.verdict.T ?? null, wholePass: (i.whole ?? i.verdict).pass, items }
+}
+
+const cell = (v) => (v === null || v === undefined ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v))
+/** A plan's history as a CSV: a line a run, the oldest first, a column for each item's value and its verdict. */
+export function historyCsv(lines) {
+  const order = [...lines].sort((a, b) => a.at.localeCompare(b.at))
+  const cols = new Map()
+  for (const l of order) for (const x of l.items ?? []) cols.set(`${x.kind} ${x.id}`, x.name)
+  const word = (l) => (l.error ? 'not measured' : l.pass === true ? 'pass' : l.pass === false ? 'fail' : 'cannot be told')
+  const rows = [['when', 'scan', 'plan_rev', 'result', 'within_pct', ...[...cols.values()].flatMap((n) => [n, `${n} ±`, `${n} verdict`])]]
+  for (const l of order) {
+    const by = new Map((l.items ?? []).map((x) => [`${x.kind} ${x.id}`, x]))
+    rows.push([l.at, l.scan, l.rev, word(l), l.withinT, ...[...cols.keys()].flatMap((k) => [by.get(k)?.value, by.get(k)?.u, by.get(k)?.verdict])])
+  }
+  return `${rows.map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`
+}
+
+export class Plans {
+  /** dir: the plans' folder. itemsOn({ file, items }), readFaces({ step, file }): another CAD part's faces (scanwork.js), for retie. */
+  constructor({ dir, log = () => {}, itemsOn = null, readFaces = null }) {
+    Object.assign(this, { dir, log, itemsOn, readFaces })
+    this.plans = new Map()
+    this.listeners = new Set()
+    let dirs = []
+    try {
+      dirs = fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory())
+    } catch {
+      /* none yet */
+    }
+    for (const d of dirs) {
+      try {
+        const p = JSON.parse(fs.readFileSync(path.join(dir, d.name, 'plan.json'), 'utf8'))
+        if (p.id !== d.name || !(p.plan >= 1 && p.plan <= PLAN_LAYOUT) || !p.part?.sha256) continue
+        this.plans.set(p.id, { ...p, measure: itemsOf(p.measure) })
+      } catch (err) {
+        log(`Measuring plan ${d.name} could not be read: ${err.message}`)
+      }
+    }
+  }
+
+  dirOf = (id) => path.join(this.dir, id)
+  /** The plan's CAD part. */
+  stepOf = (id) => path.join(this.dir, id, 'part.step')
+  get = (id) => this.plans.get(id) ?? null
+  byName = (name) => [...this.plans.values()].find((p) => same(p.name, nameOf(name))) ?? null
+  list = () => [...this.plans.values()].sort((a, b) => a.name.localeCompare(b.name))
+
+  /** Heard after each change: the window's lists. */
+  onChange(fn) {
+    this.listeners.add(fn)
+  }
+  #save(p) {
+    writeFileAtomic(path.join(this.dirOf(p.id), 'plan.json'), JSON.stringify(p, null, 2))
+    this.plans.set(p.id, p)
+    for (const fn of this.listeners) fn(p)
+    return p
+  }
+  #must(id) {
+    const p = this.get(id)
+    if (!p) throw refuse('No such measuring plan.', 404)
+    return p
+  }
+  #name(name, id = null) {
+    const n = nameOf(name)
+    if (!n) throw refuse('Give the plan a name.')
+    const other = this.byName(n)
+    if (other && other.id !== id) throw refuse(`There is a plan named “${other.name}” already.`, 409)
+    return n
+  }
+
+  /** A plan made of what was measured on a part: step, its CAD part's file; measure (measureset.js); tolerance, mm. */
+  async create({ name, step, file, measure, tolerance, scan = {}, onFail = 'go-on', asideTo = '' }) {
+    if (this.plans.size >= MAX_PLANS) throw refuse(`There are ${MAX_PLANS} plans already.`)
+    const n = this.#name(name)
+    const items = itemsOf(measure)
+    if (!countOf(items) && !(tolerance > 0)) throw refuse('Nothing is measured on this part yet.')
+    const id = crypto.randomBytes(5).toString('hex')
+    fs.mkdirSync(this.dirOf(id), { recursive: true })
+    try {
+      fs.copyFileSync(step, this.stepOf(id))
+      const now = new Date().toISOString()
+      // A CSV's points are the plan's own from here on: read from it, not from a list dropped with each scan.
+      delete items.list
+      return this.#save({ plan: PLAN_LAYOUT, id, name: n, rev: 1, created: now, changed: now, part: { file: path.basename(file ?? step), sha256: await fingerprint(this.stepOf(id)), bytes: fs.statSync(this.stepOf(id)).size }, alignment: { how: 'best-fit', datums: null }, calls: [], scan: { units: scan.units ?? null, sprayMm: scan.sprayMm ?? null }, tolerance: tolerance > 0 ? Number(tolerance) : null, onFail: ON_FAIL.includes(onFail) ? onFail : 'go-on', asideTo: String(asideTo ?? ''), measure: items, held: null })
+    } catch (err) {
+      fs.rmSync(this.dirOf(id), { recursive: true, force: true })
+      throw err
+    }
+  }
+
+  /** Only what is named in patch: name, onFail, asideTo, tolerance, measure. The last two make it another rev. */
+  change(id, patch) {
+    const p = { ...this.#must(id) }
+    if (patch.name !== undefined) p.name = this.#name(patch.name, id)
+    if (patch.onFail !== undefined) {
+      if (!ON_FAIL.includes(patch.onFail)) throw refuse('No such choice for a part that does not pass.')
+      p.onFail = patch.onFail
+    }
+    if (patch.asideTo !== undefined) {
+      const to = String(patch.asideTo ?? '').trim()
+      if (to && !path.isAbsolute(to)) throw refuse('Give the whole path of the folder.')
+      p.asideTo = to
+    }
+    const before = JSON.stringify([p.tolerance, p.measure])
+    if (patch.tolerance !== undefined) {
+      if (!(Number(patch.tolerance) > 0 && Number(patch.tolerance) < 100)) throw refuse('The tolerance is a number of millimetres.')
+      p.tolerance = Number(patch.tolerance)
+    }
+    if (patch.measure !== undefined) {
+      p.measure = itemsOf(patch.measure)
+      delete p.measure.list
+    }
+    if (JSON.stringify([p.tolerance, p.measure]) !== before) Object.assign(p, { rev: p.rev + 1, changed: new Date().toISOString() })
+    return this.#save(p)
+  }
+
+  /**
+   * The plan given another drawing of its part: each face it measures looked for there by what it is. { plan, lost: the
+   * names of what is not on the new part }: with any lost, only done when a person says to leave them out (leave).
+   */
+  async retie(id, { step, file, leave = false }) {
+    const p = this.#must(id)
+    if (p.calls?.length) throw refuse('This plan has commands of the engine in it, which say where things are on the old CAD part: make it anew on the new one.', 409)
+    const sha256 = await fingerprint(step)
+    if (!sha256) throw refuse('The CAD part could not be read.')
+    if (sha256 === p.part.sha256) return { plan: p, lost: [], same: true }
+    const scratch = path.join(this.dirOf(id), `faces-${crypto.randomBytes(3).toString('hex')}.bin`)
+    const old = `${scratch}.old`
+    let got
+    try {
+      await this.readFaces({ step, file: scratch })
+      await this.readFaces({ step: this.stepOf(id), file: old })
+      got = await this.itemsOn({ file: scratch, was: old, items: p.measure })
+    } catch (err) {
+      throw refuse(`${path.basename(file ?? step)} could not be read as a CAD part: ${err.message}`, 422)
+    } finally {
+      for (const f of [scratch, old]) fs.rmSync(f, { force: true })
+    }
+    if (got.lost.length && !leave) return { plan: p, lost: got.lost, asked: true }
+    // Changed meanwhile: that change is not written over.
+    if (this.get(id) !== p) throw refuse('The plan was changed meanwhile: try again.', 409)
+    fs.copyFileSync(step, `${this.stepOf(id)}.new`)
+    fs.renameSync(`${this.stepOf(id)}.new`, this.stepOf(id))
+    return { plan: this.#save({ ...p, rev: p.rev + 1, changed: new Date().toISOString(), part: { file: path.basename(file ?? step), sha256, bytes: fs.statSync(step).size }, measure: { ...p.measure, ...got.items } }), lost: got.lost }
+  }
+
+  remove(id) {
+    this.#must(id)
+    fs.rmSync(this.dirOf(id), { recursive: true, force: true })
+    this.plans.delete(id)
+    for (const fn of this.listeners) fn(null)
+  }
+
+  /** Stopped after a part that did not pass, and let go on again by a person. */
+  hold(id, held) {
+    return this.#save({ ...this.#must(id), held })
+  }
+  release(id) {
+    return this.#save({ ...this.#must(id), held: null })
+  }
+  /** Whether a next scan may be taken unasked (the inbox, a folder): not held, and where it stops at a part that does not pass, only once the last has ended. */
+  ready(p, jobs) {
+    return !p.held && (p.onFail !== 'stop' || !jobs.list().some((j) => j.plan?.id === p.id && ['queued', 'running'].includes(j.status)))
+  }
+
+  /** The runs made with it, newest first. */
+  history(id, limit = HISTORY) {
+    let text
+    try {
+      text = fs.readFileSync(path.join(this.dirOf(id), 'history.jsonl'), 'utf8')
+    } catch {
+      return []
+    }
+    const out = []
+    for (const line of text.split('\n').reverse()) {
+      if (!line.trim()) continue
+      try {
+        out.push(JSON.parse(line))
+      } catch {
+        /* cut short */
+      }
+      if (out.length >= limit) break
+    }
+    return out
+  }
+
+  /**
+   * A job with a plan has ended (jobs.js 'finished'): its line in the history, and what the plan says of a part that
+   * does not pass. dir: the job's folder; result: its result.json, or null. Returns the line.
+   */
+  finished(job, { dir, result }) {
+    const p = this.get(job.plan?.id)
+    if (!p) return null
+    const line = historyLine(job, result)
+    if (line.pass !== true && p.onFail === 'aside') {
+      try {
+        line.aside = this.#setAside(p, job, dir)
+      } catch (err) {
+        this.log(`${job.name}: it could not be set aside: ${err.message}`)
+      }
+    }
+    fs.appendFileSync(path.join(this.dirOf(p.id), 'history.jsonl'), `${JSON.stringify(line)}\n`)
+    if (line.pass !== true && p.onFail === 'stop') this.hold(p.id, { at: line.at, job: job.id, name: job.name, why: line.error ? 'error' : line.pass === false ? 'fail' : 'untold' })
+    else for (const fn of this.listeners) fn(p)
+    return line
+  }
+
+  /** Where a plan's parts that do not pass are copied. */
+  asideFolder = (p) => p.asideTo || path.join(this.dirOf(p.id), 'set-aside')
+
+  #setAside(p, job, dir) {
+    const to = freeName(this.asideFolder(p), job.name.replace(/\.[^.]+$/, '').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_') || job.id)
+    fs.mkdirSync(to, { recursive: true })
+    const input = path.join(dir, 'input')
+    const out = path.join(dir, 'out')
+    for (const from of [input, out])
+      for (const f of fs.existsSync(from) ? fs.readdirSync(from) : []) {
+        // The scan and the papers: not the CAD part, which the plan has, nor the engine's project.
+        if (/\.(step|stp|bananascan)$/i.test(f) || !fs.statSync(path.join(from, f)).isFile()) continue
+        fs.copyFileSync(path.join(from, f), path.join(to, f))
+      }
+    return to
+  }
+}

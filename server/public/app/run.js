@@ -35,6 +35,7 @@ function secondRun(log) {
   return stages.filter((x, i) => stages.findIndex((y) => y.stage === x.stage) === i)
 }
 const wordFor = (s) => (s === 'byhand' ? statusWord(s) : stageWord(s))
+let stageSeen = ''
 export function renderSteps() {
   const box = $('#d-steps')
   const job = detail?.job
@@ -69,6 +70,12 @@ export function renderSteps() {
         return `<li class="${cls}"><span>${esc(wordFor(s))}</span>${took ? `<span class="took">${esc(took)}</span>` : ''}</li>`
       })
       .join('') + (run.length ? `<li class="run-time">${esc(runSoFar(job, run[0].at, usual(job, edit)))}</li>` : `<li class="run-time">${esc([verdictOf(job, detail.result).text, usual(job, edit)].filter(Boolean).join(' · '))}</li>`)
+  // Where the list is shorter than its steps (the view's corner), the one under way is brought into sight as it begins.
+  const at0 = `${job.id} ${now}`
+  if (at0 === stageSeen) return
+  stageSeen = at0
+  const one = box.querySelector('.now')
+  if (one) box.scrollTop = one.offsetTop - box.clientHeight / 2
 }
 /** What a run like this one usually takes (howlong.js), asked once as it is shown; '' for a change to a part, and until it is known. */
 function usual(job, edit = false) {

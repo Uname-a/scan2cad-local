@@ -79,6 +79,9 @@ export function edgeOn(plane, sight, size, px, most = Infinity) {
   return flat > 0 && n * Math.min(most, (u * size[0] + v * size[1]) / flat / px) < 5
 }
 
+/** Whether what is left after the cut stands between the eye and it: the cut face is seen from behind, so not at all. sight, the way it is looked along to a place on the plane. */
+export const fromBehind = (plane, sight) => plane.keep * (plane.dir[0] * sight[0] + plane.dir[1] * sight[1] + plane.dir[2] * sight[2]) <= 0
+
 /** Open ends past this many are no part's mesh with a gap in it: no cap is made. */
 const MOST_ENDS = 600
 

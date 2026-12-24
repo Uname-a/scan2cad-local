@@ -24,6 +24,7 @@ In the paths below, `{id}` is a job's id. A job that does not exist answers
 - [AI models](#ai-models)
 - [The engine and the app](#the-engine-and-the-app)
 - [Scanner calibration](#scanner-calibration)
+- [Measuring plans](#measuring-plans)
 - [Slicing and printing](#slicing-and-printing)
 - [Fusion add-in and Claude Desktop extension](#fusion-add-in-and-claude-desktop-extension)
 - [Diagnostics](#diagnostics)
@@ -208,6 +209,25 @@ sandboxed, pictures and PDFs as they are. `?download` adds
 
 Every file in `out/`, as one zip named after the part, streamed as it is made.
 `404` when it has none yet.
+
+### `GET /api/jobs/{id}/measure`
+
+What is measured on a finished check of a scan against its CAD part
+(`measureroutes.js`): `measure`, the list — `points`, `faces`, `sizes`, each
+item with its `id` and `name`, its tolerance (`tolMm`) or its `lower` and
+`upper` limit; `inspect`, what was read — each value with `u`, its own ± at
+95 in 100, and `verdict`: `in`, `out`, `untold` (within its own ± of a limit)
+or `none` (no scan there); `T`, the part's tolerance. Any other job answers
+`409`.
+
+- `POST /api/jobs/{id}/measure/points`: `{ name, at: [x, y, z], normal, tolMm }`, on the CAD part in mm; without a normal the surface's own there is taken.
+- `POST /api/jobs/{id}/measure/faces`: `{ name, which, tolMm }`, `which` the faces' numbers as `faces/current.bin` has them.
+- `POST /api/jobs/{id}/measure/sizes`: `{ name, which, under, over }`: one round face's diameter, or two faces' distance or angle; how far below and above the CAD part's own it may be.
+- `DELETE /api/jobs/{id}/measure/{item}` takes one off.
+- `POST /api/jobs/{id}/measure/under`, `{ at }`: the CAD part's surface nearest a place. `POST /api/jobs/{id}/measure/picked`, `{ which, as }`: what size the faces make (`as: "size"`), or that they can be measured.
+
+A change measures the list again without the engine and answers as `GET` does;
+the reports, the CSVs and the record are written anew, the PDF a moment later.
 
 ### `GET /api/jobs/{id}/record`
 
@@ -454,12 +474,13 @@ same when it is played again.
 
 ### `GET /api/jobs/{id}/clean`
 
-The cleanup as it stands: `{ scans, steps, current, saved, canUndo, canRedo, ops, ready }`.
+The cleanup as it stands: `{ scans, steps, current, saved, canUndo, canRedo, ops, findings, ready }`.
 `scans`: each `{ k, name, count, format, units, bounds, spacing, colors,
 intensity, normals, pose, visible, locked }`. `steps`: each `{ id, op, params,
 enabled, by, at }`. `current`: what playing them left, `{ count, bounds,
-steps: [{ id, before, after, did, error? }] }`. `ready`: false until the run
-has read the scans.
+steps: [{ id, before, after, did, error? }] }`. `findings`: what its one click
+was unsure of ([below](#get-apijobsidcleanfindings)). `ready`: false until the
+run has read the scans.
 
 ### `POST /api/jobs/{id}/clean/steps`
 
@@ -488,6 +509,19 @@ place: before that step, or last for `null`). `DELETE` takes it out. Answer: the
 ### `POST /api/jobs/{id}/clean/undo` and `POST /api/jobs/{id}/clean/redo`
 
 The list as it was before its last change (50 kept), and back. Answer: the cleanup.
+
+### `POST /api/jobs/{id}/clean/stop`
+
+Gives up what is being worked out for the cleanup and what waits its turn: a
+step played, a look at the cloud, an alignment, a selection. The cleanup stays
+as it was, and what was asked answers 409 with `code` `stopped`. A result
+already being written is finished. Answer: `{ stopped }`, false where there
+was nothing to stop.
+
+One such request a cleanup is worked out at a time, the others in turn (a
+selection beside them). One that has run ten minutes, and three more for each
+million points the scans have, without getting further is stopped by itself:
+409 with `code` `slow`.
 
 ### `POST /api/jobs/{id}/clean/lists`, `POST /api/jobs/{id}/clean/lists/{name}`, `DELETE /api/jobs/{id}/clean/lists/{name}`
 
@@ -648,6 +682,35 @@ move (column-major, as three.js keeps a matrix), refused for a locked scan.
 One change, one undo; the cloud is played again from the scans so placed, and
 kept lists keep the poses by the scans' file names. Answer: the cleanup.
 
+### `GET /api/jobs/{id}/clean/findings`
+
+What an unattended cleanup was unsure of when it checked itself (CLEANUP.md
+K75, K81): `{ findings: [{ id, why, share?, name?, at, lit, words, answers,
+answered, tool }] }`, empty where nothing was. `why`: `against` (a piece
+against the part, kept), `apart` (one apart from it, kept), `taken` (one apart
+from it, taken), `clamp` (a block against it, taken), `lost` (part of the part
+gone with the steps), `which` (the part told from a piece nearly its size) or
+`unplaced` (a scan left out). `words` says it in English; `at` is a place on it
+(null for a scan left out, or once the points were moved by `place` or
+`scale`). `answers`: those it has, `keep` (it is in the cleaned scan) and
+`take` (it is not); one is left out where no step does it cleanly, and `tool`
+then names what the page has for it. `answered`: `keep`, `take`, or null while
+it is open. The answers are for a finding's own scans, so its `id` is the same
+when the same scans are cleaned again.
+
+### `GET /api/jobs/{id}/clean/findings/points`
+
+The points the findings are about, up to 3,000 of each, as `…/clean/points`
+packs them: each point's scan is its finding's `lit`.
+
+### `POST /api/jobs/{id}/clean/findings/{finding}`
+
+Answer one: `{ answer: "keep" | "take" }`, or `{ answer: null }` to ask it
+again. An answer is a change of the list, one undo: a step added, or the step
+it doubts taken back; the one that leaves things as they are changes no step.
+`404` for a finding there is not, `409` for an answer it does not have.
+Answer: the cleanup.
+
 ### `GET /api/jobs/{id}/clean/ai`
 
 What the AI model's help can do in a cleanup: `{ on: true, model, local,
@@ -668,7 +731,7 @@ reached for a paid model.
 |---|---|---|
 | `pieces` | | Which is the part (K33): `{ pieces: [{ letter, at, count, size, rules, rulesSure, model, sure, why, agree }], base: { rules, model, agree }, steps, ask: [{ letter, …, picture }], pictures, model }`. `steps` holds what the rules and the model agree is not the part and are both sure of (Simple keeps these at once); `ask` the pieces they differ on, each with a close-up (PNG, base64). |
 | `words` | `{ text }` | Ask in words (K34): `{ steps: [{ list, op, params }], refused: [{ op, why }], answer }`, the steps checked as the list checks them. |
-| `look` | | A second look (K36) at doubtful marker dots and open mesh holes: `{ items: [{ n, what, at, number, is, sure, why, step }] }`, `step` what to add for it, or null. |
+| `look` | | A second look (K36) at doubtful marker dots and open mesh holes: `{ items: [{ n, what, at, reach, number, is, sure, why, step }] }`, `reach` how far round `at` it goes (mm), `step` what to add for it, or null. |
 | `assist` | `{ ask? }` | The assistant (K35): the model works the list with the cleanup's tools until it finishes, the turn limit (Settings' steps, 40 at most) or the spend limit. `{ summary, turns, changes, stoppedBy, spent, view }`. Its steps are in the list, by `ai`, each undoable. |
 | `apply` | `{ steps: [{ list?, op, params }] }` | The steps kept, added by `ai`, together, one undo. Answer: the cleanup, with `refused`. |
 
@@ -1350,6 +1413,24 @@ calipers, and the app works out the scanner's error (`calibration.js`).
 | `POST /api/calibration` | `{ id, name, apply }`: save a reading under a name; `apply` is `uniform` or `axes`. |
 | `POST /api/calibration/{cal}` | `{ apply }`: change how a saved calibration applies. |
 | `DELETE /api/calibration/{cal}` | Remove it. |
+
+## Measuring plans
+
+What is measured on a part checked against its CAD part, kept under a name and
+run on every next scan of it (`plans.js`, `planruns.js`, `planroutes.js`). A
+plan is of one CAD part, to the byte: a job whose STEP is another one fails and
+says so. A job is measured by one with `plan`, its id or its name, in
+`POST /api/jobs`; the CAD part goes in with it, so only the scan is uploaded.
+In the inbox: the folder `Plans/<the plan's name>`, or `{ "plan": "<name>" }`
+in the scan's details file.
+
+- `GET /api/plans`: each plan with its `part`, `tolerance`, `items` (how many points, faces and sizes), `onFail`, `held` (the part it stopped at, or `null`), `run` (its folder run) and `tally`.
+- `POST /api/plans`, `{ job, name, onFail, asideTo }`: made of what is measured on a finished check. `onFail`: `go-on`, `stop` (the inbox and the folder run wait for `release`) or `aside` (copied to `asideTo`); it holds for a part that fails, cannot be told or could not be measured.
+- `GET /api/plans/{plan}`: the same with `measure`, the list, and `history`: a line a run, newest first, `pass` being `true`, `false` or `null` (cannot be told, or not measured: `error`), with each item's value, its ± (`u`) and `verdict`. `GET /api/plans/{plan}/history.csv`: the same as a CSV.
+- `POST /api/plans/{plan}`: `{ name, onFail, asideTo, tolerance }`, or `{ fromJob }`, a part measured by it whose list was changed since. What is measured changed makes a new version (`rev`). `DELETE` takes the plan and its history away, not the parts.
+- `PUT /api/plans/{plan}/part?name=<file>.step`: another drawing of the part. Where something measured is not on it, `asked` is `true`, `lost` names it and nothing is changed; sent again with `&leave`, those are left out.
+- `POST /api/plans/{plan}/run`: `{ folder, count, hours, fromNow }`, every scan in a folder one after another, until so many or so long; `{ stop: true }` ends it. The files are only read.
+- `POST /api/plans/{plan}/release`: go on after `stop`.
 
 ## Slicing and printing
 

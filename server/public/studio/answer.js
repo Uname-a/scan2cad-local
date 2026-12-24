@@ -144,9 +144,9 @@ async function copy(text, button) {
  * An engine answer ({ ok, json, text, images, error }) drawn into el: a table where the JSON is rows, key and value pairs
  * where it is an object, its pictures, the engine's words for a refusal, else the text as it came. What only sends a
  * program on is in the copy alone (plaintext.js forPerson). leave: names drawn elsewhere, which only the copy has here.
- * lead: what the answer comes to, [{ head, rest }], said first with the rest folded under it.
+ * lead: what the answer comes to, [{ head, rest }], said first with the rest folded under it; alone: with the rest in the copy only.
  */
-export function drawAnswer(el, answer, { title = '', leave = [], lead = [] } = {}) {
+export function drawAnswer(el, answer, { title = '', leave = [], lead = [], alone = false } = {}) {
   el.replaceChildren()
   const box = make('div', { class: 'answer' })
   el.append(box)
@@ -172,6 +172,7 @@ export function drawAnswer(el, answer, { title = '', leave = [], lead = [] } = {
     const large = make('button', { class: 'an-picture', 'aria-expanded': 'false', title: t('Larger or smaller'), click: () => large.setAttribute('aria-expanded', String(box.classList.toggle('large'))) }, shown)
     box.append(large)
   }
+  if (lead.length && alone) return
   if (lead.length && isObject(json)) box.append(make('details', { class: 'an-part' }, make('summary', { text: t('Everything the engine answered') }), pairs(json, 1)))
   else if (alike(json) && json.length > 1) box.append(table(json, title))
   else if (Array.isArray(json) && json.length && !alike(json)) box.append(list(json))

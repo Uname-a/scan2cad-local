@@ -176,18 +176,18 @@ export function pointsWords(r, t) {
   if (!r?.points?.length) return null
   const parts = [t(mark('{n} named points: {in} within their tolerance'), { n: r.points.length, in: r.in })]
   if (r.out) parts.push(t(mark('{n} outside it ({names})'), { n: r.out, names: r.points.filter((x) => x.verdict === 'out').slice(0, 6).map((x) => x.name).join(', ') }))
-  if (r.untold) parts.push(t(mark('{n} the scanner’s error could take either way'), { n: r.untold }))
+  if (r.untold) parts.push(t(mark('{n} that cannot be told'), { n: r.untold }))
   if (r.none) parts.push(t(mark('{n} with no scan there to read'), { n: r.none }))
   return parts.join('; ')
 }
 
-/** The points read, as a CSV beside the report: name, nominal, normal, actual, deviation, tolerance, verdict. */
+/** The points read, as a CSV beside the report: name, nominal, normal, actual, deviation and its ±, tolerance, verdict, how it was named. */
 export function pointsCsv(points) {
   const f = (v) => (typeof v === 'number' && Number.isFinite(v) ? String(v) : '')
-  const rows = ['name,x,y,z,nx,ny,nz,actual_x,actual_y,actual_z,deviation_mm,tolerance_mm,verdict,points_read,scatter_mm']
+  const rows = ['name,x,y,z,nx,ny,nz,actual_x,actual_y,actual_z,deviation_mm,plus_minus_mm,tolerance_mm,verdict,points_read,scatter_mm,from']
   for (const p of points) {
     const name = /[",\n]/.test(p.name) ? `"${p.name.replace(/"/g, '""')}"` : p.name
-    rows.push([name, ...p.nominal.map(f), ...(p.normal ?? [null, null, null]).map(f), ...(p.actual ?? [null, null, null]).map(f), f(p.deviationMm), f(p.tolMm), p.verdict, f(p.n), f(p.scatterMm)].join(','))
+    rows.push([name, ...p.nominal.map(f), ...(p.normal ?? [null, null, null]).map(f), ...(p.actual ?? [null, null, null]).map(f), f(p.deviationMm), f(p.u), f(p.tolMm), p.verdict, f(p.n), f(p.scatterMm), p.from ?? ''].join(','))
   }
   return `${rows.join('\r\n')}\r\n`
 }

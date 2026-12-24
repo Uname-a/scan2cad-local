@@ -12,6 +12,7 @@ import { refresh } from './header.js'
 import { takeFiles } from './newscan.js'
 import { offerGroup } from './partgroups.js'
 import { clearDetail, renderJobs } from './parts.js'
+import { clearPlan, planNow } from './plans.js'
 
 $('#next-broken').onchange = () => ($('#next-clearance-wrap').hidden = $('#next-broken').value !== 'piece')
 
@@ -98,9 +99,13 @@ export async function sortFiles(files) {
   const sidecars = files.filter((f) => !scans.includes(f) && (/\.(mtl|png|jpe?g|bmp|webp|bin)$/i.test(f.name) || (purpose === 'clean' && (/\.(mkf|p3)$/i.test(f.name) || markerList(f)))))
   const wrong = !scans.length
     ? t('No scan among these files. Drop an STL, PLY, OBJ or 3MF.')
-    : purpose === 'inspect' && !scans.some(cadFor)
-      ? t('To check a scan against its CAD part, drop the STEP of the part with the scan.')
-      : ''
+    : planNow()
+      ? scans.every(isCad)
+        ? t('A plan measures a scan: drop one, an STL, PLY, OBJ or 3MF.')
+        : ''
+      : purpose === 'inspect' && !scans.some(cadFor)
+        ? t('To check a scan against its CAD part, drop the STEP of the part with the scan.')
+        : ''
   return { scans, cads, lists, sidecars, cadFor, wrong, unused: files.filter((f) => ![...scans, ...cads, ...lists, ...sidecars].includes(f)) }
 }
 
@@ -139,7 +144,9 @@ export async function submitFiles(fileList, { answered = false } = {}) {
   const mode = $('#next-broken').value
   const broken = mode ? { mode, clearanceMm: Number($('#next-clearance').value) } : null
   // Pieces of one part (its top and its underside, say): one job with every file, merged before modelling (server pieces.js).
-  const pieces = $('#next-pieces').checked && scans.length > 1
+  const pieces = $('#next-pieces').checked && scans.length > 1 && !planNow()
+  // Measured by a plan (app/plans.js), which has the CAD part and says what is asked; one dropped too is held against it.
+  const plan = planNow() || null
   // Modelled by the person's own AI agent over the app's MCP server (external.js), in place of Settings' model.
   const agent = $('#next-agent').checked ? 'external' : null
   // Modelled by the person in Studio, once prepared (server byhand.js).
@@ -160,7 +167,7 @@ export async function submitFiles(fileList, { answered = false } = {}) {
     const name = pieces ? tn(scans.length - 1, '{name} and {n} more piece', '{name} and {n} more pieces', { name: scan.name }) : scan.name
     let job
     try {
-      job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ ...nextDetails(), name, description: desc, tolerance: tol || null, sprayMm: spray || null, units, checkAxes, broken, scanFrame, hideNames, pieces, agent, route, purpose: cad ? 'inspect' : purpose === 'inspect' ? null : purpose, ...(purpose === 'clean' && !cad && $('#next-clean').value ? { cleanPreset: $('#next-clean').value } : {}) }) })
+      job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ ...nextDetails(), name, description: desc, tolerance: tol || null, sprayMm: spray || null, units, checkAxes, broken, scanFrame, hideNames, pieces, agent, route, ...(plan ? { plan } : {}), purpose: cad || plan ? 'inspect' : purpose === 'inspect' ? null : purpose, ...(purpose === 'clean' && !cad && $('#next-clean').value ? { cleanPreset: $('#next-clean').value } : {}) }) })
     } catch (err) {
       // The app restarted (a stale token): every other scan would be refused the same way, and the page says so once.
       if (err?.quiet) throw err
@@ -187,7 +194,7 @@ export async function submitFiles(fileList, { answered = false } = {}) {
       }
       uploads.delete(job.id)
       came.push(job)
-      if (looksFirst(job.purpose, job.cleanPreset)) {
+      if (!plan && looksFirst(job.purpose, job.cleanPreset)) {
         if (answered) answeredFor.add(job.id)
         waiting.push(job)
       }
@@ -205,6 +212,7 @@ export async function submitFiles(fileList, { answered = false } = {}) {
   if (failed.length && failed.length === (pieces ? 1 : scans.length)) throw Object.assign(new Error(failed.join(' · ')), { noneIn: true })
   $('#next-desc').value = ''
   $('#next-tol').value = ''
+  clearPlan()
   resetDetails()
   $('#next-spray').value = ''
   $('#next-units').value = ''

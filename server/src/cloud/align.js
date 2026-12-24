@@ -11,7 +11,7 @@ import { readCloud } from './store.js'
 import { OPS } from './ops.js'
 import { applyPose, loadScans, pointsInBox, resultFile, scanFile, stepContext } from './clean.js'
 import { Grid, spacingOf } from './grid.js'
-import { IDENTITY, compose, fitAll, fitDots, fitOnto, fitSteady, intrusion, invert, measure, pairsPose, prepareScan, voxelFor } from './register.js'
+import { IDENTITY, compose, fitAll, fitDots, fitOnto, fitsBudget, fitSteady, intrusion, invert, measure, pairsPose, prepareScan, voxelFor } from './register.js'
 import { DOT_SIZES, findDotsOffBase } from './dots.js'
 import { markerFilesIn } from './markerfile.js'
 
@@ -445,6 +445,8 @@ export function alignMarkers(jobDir, state, { sizes = DOT_SIZES, which = null, l
   })
   const out = chosen.map((s, i) => ({ k: s.k, name: s.name, dots: dots[i].length, listed: files.byScan.has(s.k), placed: false, fixed: false, matched: 0, rms: null, ambiguous: false, why: null, T: [...IDENTITY] }))
   let start = chosen.map((s, i) => (s.locked ? i : -1)).filter((i) => i >= 0)
+  // The work of all these fits together is bounded (AUDIT-2026-11-30 F5).
+  const budget = fitsBudget()
   // The frame placed first, where the scans held still stand, or on the scan that fits it best, which is then held.
   let frameDots = []
   const frame = files.frame ? { name: files.frame.name, markers: files.frame.markers.length, used: false, on: null } : null
@@ -453,12 +455,12 @@ export function alignMarkers(jobDir, state, { sizes = DOT_SIZES, which = null, l
     const good = (f) => f && !f.ambiguous && f.matched >= FRAME_MIN
     let T = null
     if (start.length) {
-      const f = fitDots(F, start.flatMap((i) => dots[i]))
+      const f = fitDots(F, start.flatMap((i) => dots[i]), { budget })
       if (good(f)) T = f.T
     } else {
       let best = null
       for (let i = 0; i < dots.length; i++) {
-        const f = fitDots(dots[i], F)
+        const f = fitDots(dots[i], F, { budget })
         if (good(f) && (!best || f.matched > best.f.matched)) best = { i, f }
       }
       if (best) {
@@ -479,7 +481,7 @@ export function alignMarkers(jobDir, state, { sizes = DOT_SIZES, which = null, l
     let best = null
     for (let i = 0; i < out.length; i++) {
       if (out[i].placed) continue
-      let f = fitDots(dots[i], placedDots)
+      let f = fitDots(dots[i], placedDots, { budget })
       // Among a frame's many markers a few match by chance: more are asked.
       const few = Boolean(f && frameDots.length && f.matched < FRAME_MIN)
       if (few) f = null

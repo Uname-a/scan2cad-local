@@ -87,7 +87,7 @@ test('the extraction reads the page as the browser translates it', () => {
 })
 
 test('the inspection report in the app\'s language', () => {
-  const r = { name: 'bracket', status: 'not_done', scanFile: 'bracket.ply', tolerance: { T: 0.1 }, review: { withinT: 92.5 }, finished: '2026-11-17T10:00:00Z' }
+  const r = { name: 'bracket', status: 'not_done', agent: { usage: {} }, scanFile: 'bracket.ply', tolerance: { T: 0.1 }, review: { withinT: 92.5 }, finished: '2026-11-17T10:00:00Z' }
   const de = renderInspection(r, { outDir: 'nowhere', base: 'bracket', lang: 'de' })
   assert.match(de, /<html lang="de">/)
   assert.match(de, /Prüfbericht/)
@@ -95,6 +95,10 @@ test('the inspection report in the app\'s language', () => {
   const en = renderInspection(r, { outDir: 'nowhere', base: 'bracket' })
   assert.match(en, /Inspection report/)
   assert.match(en, /Not met/)
+  // Built with no AI model there is no target to meet (STUDIO.md W87).
+  const alone = renderInspection({ ...r, agent: undefined }, { outDir: 'nowhere', base: 'bracket' })
+  assert.match(alone, /No target set/)
+  assert.doesNotMatch(alone, /Not met/)
 })
 
 test('the AI model writes its notes in the app\'s language', () => {

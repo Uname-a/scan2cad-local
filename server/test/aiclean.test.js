@@ -161,6 +161,8 @@ test('a second look: an open hole and its close-up; the answer a suggestion with
   const h = r.items.find((i) => i.what === 'hole')
   assert.equal(h.is, 'open')
   assert.equal(h.step, null)
+  // How far round it goes, for the page to show the place before its step can be done (K81).
+  assert.deepEqual([h.at, h.reach], [[15, 15, 6], 4])
   const fill = await secondLook({ llm: scripted([call('judge', { items: [{ n, is: 'fill', sure: 0.8 }] })]), look })
   assert.deepEqual(fill.items.find((i) => i.what === 'hole').step, { list: 'mesh', op: 'fillHoles', params: { holes: [1], patch: 'tangent' } })
 })

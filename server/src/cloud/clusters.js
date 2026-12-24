@@ -6,6 +6,7 @@
 // AI labels build on this table.
 
 import { Grid, eigen3, spacingOf } from './grid.js'
+import { Nearby } from './nearby.js'
 
 /**
  * The points a byte a point takes (all without one), sorted by their cell — by z, then y, then x, then number — four
@@ -102,8 +103,27 @@ export function components(cloud, gap, only = null) {
     return c
   }
   const gap2 = gap * gap
+  // Cells of thousands (a gap many times the spacing): the larger's points in a tree, kept for the cells after it, not
+  // each tested against each (AUDIT-2026-11-30 C1).
+  let treeOf = -1
+  let tree = null
+  const nearCrowded = (c, o) => {
+    if (treeOf !== c && (treeOf === o || cellAt[c + 1] - cellAt[c] < cellAt[o + 1] - cellAt[o])) [c, o] = [o, c]
+    if (treeOf !== c) {
+      const points = new Float32Array(3 * (cellAt[c + 1] - cellAt[c]))
+      for (let t = cellAt[c], k = 0; t < cellAt[c + 1]; t++) for (let a = 0; a < 3; a++) points[k++] = P[3 * pts[4 * t + 3] + a]
+      tree = new Nearby(points)
+      treeOf = c
+    }
+    for (let u = cellAt[o]; u < cellAt[o + 1]; u++) {
+      const j = 3 * pts[4 * u + 3]
+      if (tree.any(P[j], P[j + 1], P[j + 2], gap)) return true
+    }
+    return false
+  }
   /** Whether any point of cell c is within gap of any of cell o. */
   const near = (c, o) => {
+    if ((cellAt[c + 1] - cellAt[c]) * (cellAt[o + 1] - cellAt[o]) > 2e5) return nearCrowded(c, o)
     for (let t = cellAt[c]; t < cellAt[c + 1]; t++) {
       const i = 3 * pts[4 * t + 3]
       for (let u = cellAt[o]; u < cellAt[o + 1]; u++) {
@@ -263,7 +283,8 @@ export function farMask(cloud, { distance = 10, gap = null, keep = [] } = {}) {
     const z = P[3 * i + 2]
     let near = false
     grid.near(x, y, z, distance, (j) => {
-      if (!near && (thin[3 * j] - x) ** 2 + (thin[3 * j + 1] - y) ** 2 + (thin[3 * j + 2] - z) ** 2 <= r2) near = true
+      near = (thin[3 * j] - x) ** 2 + (thin[3 * j + 1] - y) ** 2 + (thin[3 * j + 2] - z) ** 2 <= r2
+      return !near
     })
     if (!near) mask[i] = 1
   }

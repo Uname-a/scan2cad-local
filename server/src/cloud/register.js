@@ -1571,82 +1571,197 @@ export function fitOnto(scan, T0, others, { start = null } = {}) {
 // ---------------------------------------------------------------- marker dots
 
 /**
+ * The work one marker fit does trying every pair of dots in turn, and then trying pairs taken at random (fitDots), in
+ * lookups of a dot; and what the fits of one alignment do together. 2,172
+ * pairs of Revo's own lists (30 to 167 markers) took 2.3 million at the most, 0.4 s. Lists crafted, or on an even grid,
+ * would take hours: so much, some 10 s, and what was found by then is judged (AUDIT-2026-11-30 F5).
+ */
+const FIT_WORK = 40e6
+const FIT_SAMPLED = 5e6
+const FITS_WORK = 1000e6
+/** What working out one pose and laying the dots by it costs, in lookups; and each dot laid. */
+const POSE_WORK = 60
+/** And three dots in a line, which hold no pose: found out by an error, which costs more. */
+const LINE_WORK = 300
+const DOT_WORK = 2
+/** Dots matched on at most: more are the same markers seen by many scans, taken once each, then an even sample. */
+const MOST_DOTS = 2000
+
+/** The work a whole alignment's fits may do, for each of them (fitDots budget). */
+export const fitsBudget = () => ({ left: FITS_WORK })
+
+/** The dots, one of each place (within apart mm), then at most the count asked, evenly. */
+function fewerDots(P, most, apart) {
+  if (P.length <= most) return P
+  const cells = new Map()
+  const kept = []
+  for (const p of P) {
+    const c = p.map((x) => Math.floor(x / apart))
+    let near = false
+    for (let x = -1; x <= 1 && !near; x++)
+      for (let y = -1; y <= 1 && !near; y++)
+        for (let z = -1; z <= 1 && !near; z++) near = (cells.get(`${c[0] + x},${c[1] + y},${c[2] + z}`) ?? []).some((q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < apart)
+    if (near) continue
+    const key = c.join(',')
+    if (cells.has(key)) cells.get(key).push(p)
+    else cells.set(key, [p])
+    kept.push(p)
+  }
+  return kept.length <= most ? kept : Array.from({ length: most }, (_, i) => kept[Math.floor((i * kept.length) / most)])
+}
+
+/**
  * Marker alignment (K27): dots' centres on one scan (A) matched to dots on another (B) by the distances among them, as
  * a scanner's tracking does. Returns { T (A into B's frame), matched (dots on both), rms, ambiguous } or null where
- * fewer than three match.
+ * fewer than three match. The pairs of A's dots are tried in turn until a few hundred placings are found or the work
+ * is up; then pairs taken at random are, so that dots only late in the list still count. budget: { left }, the work the
+ * fits of one alignment share.
  */
-export function fitDots(A, B, { tol = 0.4 } = {}) {
+export function fitDots(A, B, { tol = 0.4, budget = fitsBudget() } = {}) {
+  A = fewerDots(A, MOST_DOTS, tol)
+  B = fewerDots(B, MOST_DOTS, tol)
   const na = A.length
   const nb = B.length
   if (na < 3 || nb < 3) return null
   const d = (P, i, j) => Math.hypot(P[i][0] - P[j][0], P[i][1] - P[j][1], P[i][2] - P[j][2])
   const tolOf = (x) => Math.max(tol, 0.003 * x)
-  const bp = []
-  for (let i = 0; i < nb; i++) for (let j = 0; j < nb; j++) if (i !== j) bp.push([d(B, i, j), i, j])
-  bp.sort((x, y) => x[0] - y[0])
-  const lower = (x) => {
-    let lo = 0
-    let hi = bp.length
+  // B's distances: a table, each dot's others by their distance, and all pairs by theirs.
+  const db = new Float64Array(nb * nb)
+  for (let i = 0; i < nb; i++) for (let j = i + 1; j < nb; j++) db[i * nb + j] = db[j * nb + i] = d(B, i, j)
+  const near = new Uint16Array(nb * nb)
+  const nearAt = new Float64Array(nb * nb)
+  for (let i = 0; i < nb; i++) {
+    const row = near.subarray(i * nb, (i + 1) * nb)
+    for (let j = 0; j < nb; j++) row[j] = j
+    row.sort((x, y) => db[i * nb + x] - db[i * nb + y] || x - y)
+    for (let j = 0; j < nb; j++) nearAt[i * nb + j] = db[i * nb + row[j]]
+  }
+  const bp = new Uint32Array(nb * (nb - 1))
+  for (let i = 0, o = 0; i < nb; i++) for (let j = 0; j < nb; j++) if (i !== j) bp[o++] = i * nb + j
+  bp.sort((x, y) => db[x] - db[y] || x - y)
+  const bpAt = Float64Array.from(bp, (x) => db[x])
+  /** The first place in list[lo…hi) not under x. */
+  const lower = (list, x, lo, hi) => {
     while (lo < hi) {
       const mid = (lo + hi) >> 1
-      if (bp[mid][0] < x) lo = mid + 1
+      if (list[mid] < x) lo = mid + 1
       else hi = mid
     }
     return lo
   }
-  const score = (T) => {
+  // B's dots along x: a dot's nearest within reach is looked for among those beside it only.
+  const alongX = Array.from(B.keys()).sort((i, j) => B[i][0] - B[j][0] || i - j)
+  const xs = Float64Array.from(alongX, (i) => B[i][0])
+  let work = 0
+  const score = (T, pairs = false) => {
     const pa = []
     const pb = []
+    let n = 0
     let s = 0
     for (let i = 0; i < na; i++) {
       const p = applyTo(T, ...A[i])
       let best = -1
       let bd = Infinity
-      for (let j = 0; j < nb; j++) {
+      let at = lower(xs, p[0] - 2.001 * tol, 0, nb)
+      for (; at < nb && xs[at] <= p[0] + 2.001 * tol; at++) {
+        const j = alongX[at]
         const e = Math.hypot(p[0] - B[j][0], p[1] - B[j][1], p[2] - B[j][2])
-        if (e < bd) {
+        work++
+        if (e < bd || (e === bd && j < best)) {
           bd = e
           best = j
         }
       }
       if (bd < 2 * tol) {
-        pa.push(A[i])
-        pb.push(B[best])
+        n++
         s += bd * bd
+        if (pairs) {
+          pa.push(A[i])
+          pb.push(B[best])
+        }
       }
     }
-    return { matched: pa.length, pa, pb, rms: pa.length ? Math.sqrt(s / pa.length) : Infinity }
+    work += POSE_WORK + DOT_WORK * na
+    return { matched: n, rms: n ? Math.sqrt(s / n) : Infinity, pa, pb }
   }
   const hits = []
-  for (let i = 0; i < na; i++) {
+  const found = []
+  /** A's dots i and j laid on B's bi and bj: each of B's dots where A's k then lies, tried. */
+  const third = (i, j, bi, bj, k) => {
+    const dik = d(A, i, k)
+    const djk = d(A, j, k)
+    const row = bi * nb
+    found.length = 0
+    work++
+    for (let at = lower(nearAt, dik - 1.001 * tolOf(dik), row, row + nb); at < row + nb && nearAt[at] <= dik + 1.001 * tolOf(dik); at++) {
+      const bk = near[at]
+      work++
+      if (bk === bi || bk === bj) continue
+      if (Math.abs(nearAt[at] - dik) > tolOf(dik) || Math.abs(db[bj * nb + bk] - djk) > tolOf(djk)) continue
+      found.push(bk)
+    }
+    if (found.length > 1) found.sort((x, y) => x - y)
+    for (const bk of found) {
+      const tri = pairsPoseQuiet([A[i], A[j], A[k]], [B[bi], B[bj], B[bk]])
+      work += POSE_WORK
+      if (!tri) {
+        work += LINE_WORK
+        continue
+      }
+      const s = score(tri)
+      if (s.matched >= 3) hits.push({ T: tri, matched: s.matched, rms: s.rms })
+    }
+  }
+  /** B's pairs as far apart as A's i and j, from … to of bp. */
+  const like = (dij) => [lower(bpAt, dij - tolOf(dij), 0, bp.length), lower(bpAt, dij + tolOf(dij) + 1e-9, 0, bp.length)]
+  const enough = Math.min(FIT_WORK, budget.left)
+  let cut = false
+  every: for (let i = 0; i < na; i++) {
     for (let j = i + 1; j < na; j++) {
       const dij = d(A, i, j)
       if (dij < 8) continue
-      for (let at = lower(dij - tolOf(dij)); at < bp.length && bp[at][0] <= dij + tolOf(dij); at++) {
-        const [, bi, bj] = bp[at]
+      const [from, to] = like(dij)
+      for (let at = from; at < to && bpAt[at] <= dij + tolOf(dij); at++) {
+        const bi = Math.floor(bp[at] / nb)
+        const bj = bp[at] % nb
         for (let k = 0; k < na; k++) {
           if (k === i || k === j) continue
-          const dik = d(A, i, k)
-          const djk = d(A, j, k)
-          for (let bk = 0; bk < nb; bk++) {
-            if (bk === bi || bk === bj) continue
-            if (Math.abs(d(B, bi, bk) - dik) > tolOf(dik) || Math.abs(d(B, bj, bk) - djk) > tolOf(djk)) continue
-            const tri = pairsPoseQuiet([A[i], A[j], A[k]], [B[bi], B[bj], B[bk]])
-            if (!tri) continue
-            const s = score(tri)
-            if (s.matched >= 3) hits.push({ T: tri, ...s })
+          if (work >= enough) {
+            cut = true
+            break every
           }
+          third(i, j, bi, bj, k)
         }
       }
-      if (hits.length > 400) break
+      if (hits.length > 400) break every
     }
-    if (hits.length > 400) break
+  }
+  budget.left -= work
+  if (cut) {
+    // Pairs taken at random, three dots tried with each: the same ones every time.
+    const rnd = rng(1)
+    const upTo = work + FIT_SAMPLED
+    while (work < upTo) {
+      const i = Math.floor(rnd() * na)
+      const j = Math.floor(rnd() * na)
+      work++
+      const dij = d(A, i, j)
+      if (i === j || dij < 8) continue
+      const [from, to] = like(dij)
+      for (let at = from; at < to && bpAt[at] <= dij + tolOf(dij) && work < upTo; at++) {
+        for (let n = 0; n < 3; n++) {
+          const k = Math.floor(rnd() * na)
+          if (k !== i && k !== j) third(i, j, Math.floor(bp[at] / nb), bp[at] % nb, k)
+        }
+      }
+    }
   }
   if (!hits.length) return null
   hits.sort((x, y) => y.matched - x.matched || x.rms - y.rms)
   const best = hits[0]
   // Fitted again on every dot that matched.
-  const T = fitPairs(Float64Array.from(best.pa.flat()), Float64Array.from(best.pb.flat()), best.pa.length)
+  const { pa, pb } = score(best.T, true)
+  const T = fitPairs(Float64Array.from(pa.flat()), Float64Array.from(pb.flat()), pa.length)
   const s = score(T)
   const other = hits.find((h) => h.matched >= best.matched && apartDots(h.T, best.T, A) > 2)
   return { T, matched: s.matched, rms: s.rms, ambiguous: Boolean(other) }

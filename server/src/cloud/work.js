@@ -57,7 +57,7 @@ const TASKS = {
   },
   holeClasses: ({ jobDir, holes, fillUnder }) => ({ result: classifyHoles(readCloud(resultFile(jobDir)), holes, { fillUnder }) }),
   import: ({ jobDir, files, units }, log) => ({ result: importScans(jobDir, files, { units, log }) }),
-  replay: ({ jobDir, state, from, ply }, log) => ({ result: replay(jobDir, state, { log, from, ply }) }),
+  replay: ({ jobDir, state, from, ply }, log, tell) => ({ result: replay(jobDir, state, { log, from, ply, ...tell }) }),
   sample: ({ jobDir, max }) => {
     const r = samplePoints(jobDir, max)
     delete r.header
@@ -107,27 +107,69 @@ const TASKS = {
   },
 }
 
-/** One task in a worker of its own; its log lines passed on as they come. Cancelling stops the worker. */
-export function apart(task, args, { log = () => {}, signal } = {}) {
+const MINUTE = 60_000
+
+/**
+ * How long one step, or one look at the cloud, may take without a word of having got further, ms: ten minutes, and three
+ * more for each million points. On a Revo scan of 2.2 million, the computer busy with other work, the longest steps took
+ * about three minutes (marker dots 189 s, smoothing 166 s): this gives them sixteen, and 20 million points seventy.
+ */
+export const limitFor = (points) => Math.round((10 + (3 * Math.max(0, Number(points) || 0)) / 1e6) * MINUTE)
+
+/** Why something was given up: 'stopped' (the person stopped it), 'slow' (past its time) or 'cancelled' (no longer wanted). */
+export function givenUp(why, limit = 0) {
+  const m = Math.max(1, Math.round(limit / MINUTE))
+  const words = {
+    stopped: 'Stopped. The cleanup is as it was before.',
+    slow: `Stopped: it had run ${m === 1 ? 'a minute' : `${m} minutes`} without getting further. The cleanup is as it was before. Thin the points first (Simplify), or ask for a smaller distance.`,
+  }
+  return Object.assign(new Error(words[why] ?? 'Cancelled'), { code: words[why] ? why : 'cancelled', ...(words[why] ? { status: 409 } : {}) })
+}
+
+/** What a worker and its asker agree on where its files are written whole or not at all (apart's whole). */
+const [OPEN, WRITING, GIVEN_UP] = [0, 1, 2]
+
+/**
+ * One task in a worker of its own; its log lines passed on as they come. Cancelling stops the worker: the error is the
+ * signal's reason where that is one of the app's (it has a code). limit: ms without a word from it (a log line, a step
+ * played) past which it is stopped too, code 'slow'. whole: once it writes its result it is no longer stopped, for the
+ * files to be all of one playing (a cleanup's points and its list of steps).
+ */
+export function apart(task, args, { log = () => {}, signal, limit = 0, whole = false } = {}) {
   return new Promise((resolve, reject) => {
-    if (signal?.aborted) return reject(Object.assign(new Error('Cancelled'), { code: 'cancelled' }))
+    const why = () => (signal.reason?.code && typeof signal.reason.code === 'string' ? signal.reason : givenUp())
+    if (signal?.aborted) return reject(why())
+    const gate = whole ? new Int32Array(new SharedArrayBuffer(4)) : null
     // The graphics card's page, where the service has one: the task's worker asks it for its searches.
     const host = cardHostNow()
-    const w = new Worker(new URL(import.meta.url), { workerData: { cleanTask: task, args, card: Boolean(host) } })
+    const w = new Worker(new URL(import.meta.url), { workerData: { cleanTask: task, args, card: Boolean(host), gate } })
     let settled = false
+    let timer = null
     const settle = (fn, v) => {
       if (settled) return
       settled = true
+      clearTimeout(timer)
       signal?.removeEventListener('abort', onAbort)
       host?.drop(w)
       fn(v)
     }
-    const onAbort = () => {
+    const giveUp = (err) => {
+      // Its result being written: a moment more, and it is done.
+      if (gate && Atomics.compareExchange(gate, 0, OPEN, GIVEN_UP) === WRITING) return
       w.terminate()
-      settle(reject, Object.assign(new Error('Cancelled'), { code: 'cancelled' }))
+      settle(reject, err)
     }
+    const onAbort = () => giveUp(why())
     signal?.addEventListener('abort', onAbort, { once: true })
+    const further = () => {
+      if (!limit || settled) return
+      clearTimeout(timer)
+      timer = setTimeout(() => giveUp(givenUp('slow', limit)), limit)
+    }
+    further()
     w.on('message', (m) => {
+      further()
+      if (m.further) return
       if (m.card) host?.handle(w, m.card)
       else if (m.log !== undefined) log(m.log)
       else if (m.error !== undefined) settle(reject, Object.assign(new Error(m.error), m.code ? { code: m.code } : {}))
@@ -141,9 +183,18 @@ export function apart(task, args, { log = () => {}, signal } = {}) {
 if (!isMainThread && workerData?.cleanTask) {
   if (workerData.card) openCard((card) => parentPort.postMessage({ card }))
   const log = (line) => parentPort.postMessage({ log: line })
+  const { gate } = workerData
+  const tell = {
+    // A step played: the time it may take begins again.
+    further: () => parentPort.postMessage({ further: true }),
+    // Its files are written from here on: given up already, it writes none.
+    writing: () => {
+      if (gate && Atomics.compareExchange(gate, 0, OPEN, WRITING) === GIVEN_UP) throw givenUp()
+    },
+  }
   // A task answers at once, or (reading a project's frames, K63) when its promise settles.
   Promise.resolve()
-    .then(() => TASKS[workerData.cleanTask](workerData.args, log))
+    .then(() => TASKS[workerData.cleanTask](workerData.args, log, tell))
     .then(({ result, transfer }) => {
       const words = cardWords()
       if (words) log(words)

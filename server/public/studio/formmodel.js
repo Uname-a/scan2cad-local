@@ -78,8 +78,15 @@ export function labelOf(key) {
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
+/** What a dimension measures, by the engine's name for it: "dist-point-plane", "form-flatness"; null for another word. */
+function measureLabel(v) {
+  const [, what, of] = /^(dist|angle|size|form|orient|loc)-([a-z-]+)$/.exec(String(v)) ?? []
+  if (!what) return null
+  return what === 'dist' || what === 'angle' ? `${what === 'dist' ? 'Distance' : 'Angle'}, ${of.replaceAll('-', ' to ')}` : labelOf(of)
+}
+
 /** A value of an enum as a label: a word of code made plain, a size ("M3", "1/4") or a plane ("XY") as it is. */
-const choiceLabel = (v) => (typeof v === 'string' && /^[a-z][\w-]*$/.test(v) ? labelOf(v) : String(v))
+const choiceLabel = (v) => measureLabel(v) ?? (typeof v === 'string' && /^[a-z][\w-]*$/.test(v) ? labelOf(v) : String(v))
 
 /** The unit of a number, where its key or the first words of its description say one; else undefined. */
 export function unitOf(key, description = '') {

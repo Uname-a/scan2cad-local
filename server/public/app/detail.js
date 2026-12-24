@@ -22,6 +22,7 @@ import { mdToHtml, showLog } from './log.js'
 import { forgetSize } from './headsize.js'
 import { keepingRoom } from './holdhead.js'
 import { looking, showLookPanel } from './look.js'
+import { measuredVerdict } from './measuredwords.js'
 import { addMarks, showMarks, syncMarks } from './marks.js'
 import { AGENT_PAST, renderJobs, setSideOpen, sideOpen } from './parts.js'
 import { renderSteps } from './run.js'
@@ -206,6 +207,9 @@ export function verdictOf(job, result) {
     const vars = { pct: num(w), T: len(T) }
     const iv = result?.inspect?.verdict
     if (iv) {
+      // Named points, chosen faces or sizes that decide it (Y48): said, not the whole part's share.
+      const own = measuredVerdict(result)
+      if (own) return own
       const ref = { ...vars, file: result.inspect.reference, mark: num(iv.passPct) }
       if (iv.untold) return { cls: 'close', text: tu('Cannot be told: {pct} % of the scan within ±{T} mm of {file}, against the {mark} % it takes to pass, and the scanner’s own error (±{e} mm by its last check) could take it either way.', { ...ref, e: len(iv.errorMm) }) }
       return iv.pass ? { cls: 'good', text: tu('Pass: {pct} % of the scan within ±{T} mm of {file}.', ref) } : { cls: 'look', text: tu('Fail: {pct} % of the scan within ±{T} mm of {file}, under the {mark} % it takes to pass. The red and blue areas show where the part differs from it.', ref) }

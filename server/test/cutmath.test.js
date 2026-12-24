@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { alongLine } from '../public/boxdrag.js'
-import { cutOnFace, cutsKept, draggedTo, edgeOn, insideOf, movedTo, planeOf, reachOf, scanLine, sectionOf, spacingOf, tidyCut } from '../public/cutmath.js'
+import { cutOnFace, cutsKept, draggedTo, edgeOn, fromBehind, insideOf, movedTo, planeOf, reachOf, scanLine, sectionOf, spacingOf, tidyCut } from '../public/cutmath.js'
 
 const near = (a, b, by = 1e-9) => a.forEach((x, i) => assert.ok(Math.abs(x - b[i]) < by, `${a} for ${b}`))
 const dot = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0)
@@ -201,6 +201,13 @@ test('a cut seen edge-on is told from one seen aslant, by how thin it is on the 
   assert.equal(seen([1, 0.005, 0], 0.001), false, 'and near by it opens')
   assert.equal(seen([1, 0.005, 0], 0.001, 900), true, 'but for what is in view')
   assert.equal(seen([0, 3, 0]), false)
+})
+
+test('a cut is seen from behind where what is left stands before it, on either side of the plane it leaves', () => {
+  const [below, above] = [planeOf({ axis: 'y', at: 2 }), planeOf({ axis: 'y', at: 2, flip: true })]
+  assert.deepEqual([fromBehind(below, [0.3, -1, 0]), fromBehind(above, [0.3, 1, 0])], [false, false], 'looked at from where the part was taken away')
+  assert.deepEqual([fromBehind(below, [0.3, 1, 0]), fromBehind(above, [0.3, -1, 0])], [true, true])
+  assert.equal(fromBehind(below, [1, 0, 0]), true, 'and edge-on')
 })
 
 test('three.js still names what a cut is read by as the cutaway expects, in what sends it and in what reads it', () => {

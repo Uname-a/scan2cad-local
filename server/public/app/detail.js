@@ -239,6 +239,7 @@ export function verdictOf(job, result) {
   if (s === 'byhand') return { cls: 'turn', text: t('Your turn: the scan is ready to be modelled in Studio.') }
   if (s === 'failed') return { cls: 'failed', text: failureOf(job).title }
   // Shown before it runs (look.js): the scan in the view, what it is to be, and one button to start it.
+  if (s === 'draft' && job.splitInto) return { cls: '', text: t('This scan’s parts are modelled each by itself.') }
   if (s === 'draft' && looking(job)) return { cls: 'turn', text: t('Your turn: look the scan over, then start.') }
   if (s === 'cancelled') return { cls: '', text: t('Cancelled.') }
   if (s === 'interrupted') return { cls: 'turn', text: t('Stopped when the app closed.') }

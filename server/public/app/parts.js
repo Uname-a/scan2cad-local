@@ -108,6 +108,8 @@ export function renderJobs() {
           ? t('Check the axes, then build')
           : j.status === 'byhand'
           ? t('Ready to model in Studio')
+          : j.status === 'draft' && j.splitInto
+          ? tn(j.splitInto.length, '{n} part of it modelled by itself', '{n} parts of it, each modelled by itself')
           : j.status === 'draft' && j.look
           ? t('Look it over, then start')
           : j.result?.clean

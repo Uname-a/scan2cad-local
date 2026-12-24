@@ -39,12 +39,14 @@ export const openIn = (r) => Boolean(r && (r.manifold === false || r.anglesOff >
 export const opensCount = (status) => status !== 'changed' && status !== 'done'
 /** A cleanup nothing was done in yet: its scans read, no step made. clean: the job's result.clean. */
 export const notCleaned = (c) => c.steps === 0 && c.kept === c.points && !c.mesh
-const PLAIN = { good: mark('Good match'), close: mark('Close match'), look: mark('Needs a look'), busy: mark('Building'), queued: mark('In line'), turn: mark('Your turn'), failed: mark('Failed'), cancelled: mark('Cancelled'), stopped: mark('Stopped'), paused: mark('Paused'), draft: mark('Not started') }
+const PLAIN = { good: mark('Good match'), close: mark('Close match'), look: mark('Needs a look'), busy: mark('Building'), queued: mark('In line'), turn: mark('Your turn'), failed: mark('Failed'), cancelled: mark('Cancelled'), stopped: mark('Stopped'), paused: mark('Paused'), draft: mark('Not started'), apart: mark('In parts') }
 /** A job's badge: the plain grade or state (its colour in both levels), the exact status word in Engineer. */
 export function badgeOf(j) {
   const s = j.status
   const cls = FINISHED.includes(s) ? grade(s, j.result?.withinT, opensCount(s) && openIn(j.result)) : s === 'running' ? 'busy' : s === 'queued' ? 'queued' : s === 'waiting' || s === 'byhand' ? 'turn' : s === 'failed' ? 'failed' : s === 'cancelled' ? 'cancelled' : s === 'interrupted' ? 'stopped' : s === 'paused' ? 'paused' : s === 'draft' && j.look && !uploads.has(j.id) ? 'turn' : 'draft'
   const css = { queued: 'busy', stopped: 'turn', paused: 'turn', cancelled: '', draft: '' }[cls] ?? cls
+  // A scan whose parts are modelled each by itself (severalparts.js): nothing waits for the person here.
+  if (s === 'draft' && j.splitInto) return { cls: '', text: t(PLAIN.apart) }
   // A part waiting: its place in line, "Next" for the first.
   if (cls === 'queued') {
     const at = state?.queue?.order?.indexOf(j.id) ?? -1

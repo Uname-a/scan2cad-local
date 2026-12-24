@@ -372,6 +372,36 @@ run. The summary's `look` flag says whether a job can be looked at.
 clustering its vertices, a larger cloud taken evenly. `404` when nothing is
 drawn.
 
+### `GET /api/jobs/{id}/parts`, `GET /api/jobs/{id}/parts/shape` and `POST /api/jobs/{id}/parts`
+
+Several parts in one scan, before it has run (`partsplit.js`): two laid on
+one table, say. `GET` tells them, without the engine or an AI model, some
+seconds after the look on a large scan:
+
+| Field | |
+|---|---|
+| `ask` | Whether the scan holds several parts, and they are not modelled yet. |
+| `parts` | `[{ k, size, share }]`: each one's number from 1, its size in mm (the longest side first) and its share of the largest one's surface. Empty for a scan of one part, and where it is not asked: a cleanup, a check, a part in pieces, a broken part, a scan with a box or marks on it. |
+| `left` | `{ table, markers, loose }`: what goes into no part. |
+
+`/parts/shape` says of which part each thing `/look/shape` draws is: a byte a
+triangle or point, `0` for none. `404` for a scan of one part.
+
+`POST { "parts": [1, 2] }` makes a job of each part named and starts them:
+its own triangles or points alone, in the file's units and coordinates, with
+the scan's details and the hints that lie on it, exported in the scanner's
+coordinates, all in one group. Returns `{ jobs }`, their summaries; each has
+`splitFrom: { id, name, k, of }`. The scan's own job stays, not run, with
+`splitInto`, their ids. `409` once they are made, or where a box or marks
+are set on the scan.
+
+### `GET /api/jobs/{id}/assembly`
+
+One STEP of the parts a scan was taken apart into (`POST …/parts`), each a
+component by its own name, where it lay in the scan (`stepassembly.js`): of
+the scan's own job or of any of the parts. It holds the parts finished so
+far; `404` with fewer than two.
+
 ### `POST /api/jobs/{id}/details`
 
 What a job is to be, changed before its first run: any of `description`,

@@ -7,6 +7,19 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Several parts in one scan are modelled each by itself.** Two halves laid
+  on one table were modelled as one part, or the smaller was dropped. A scan
+  that holds more than one part now says so before it starts, with each part
+  in a colour and its size: "Model each part" makes a job of every one that
+  is ticked, and without an answer the scan is modelled as before. The parts
+  stay where they lay in the scan, and once two are done one STEP holds them
+  all in place.
+- **A drawing of the part, with its sizes.** Beside the STEP there is now a
+  drawing on one sheet, as PDF (and as DXF in Engineer): front, top, side
+  and a view at an angle, the overall sizes, every hole with how many there
+  are, how they lie and the standard size it matches, and the rounds, with
+  the part's name, number and tolerance in the title block. The sizes are
+  the model's own, in the unit chosen; one the scan did not see is marked.
 - **A scan checked from datums, not by best fit alone.** *Datums*, under
   Points and faces (Engineer), sets the scan by three faces of the CAD part, as
   a drawing does: a flat face, a side or a hole, and an end or another hole.

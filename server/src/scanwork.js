@@ -216,11 +216,18 @@ export const scanMeshApart = (args, { signal } = {}) => once('scanMesh', args, {
 /** A STEP file's faces read into a file (stepfaces.js writeStepFaces), off the service's thread. */
 export const stepFacesApart = (args, { signal } = {}) => once('stepFaces', args, { signal })
 
+/** A part's STEP read for its drawing (drawread.js readDrawing), off the service's thread. */
+export const drawReadApart = (args, { signal } = {}) => once('drawRead', args, { signal })
+
 /** What the page is given to mark (marks.js markView), off the service's thread: bytes, or null. */
 export const markViewApart = (dir, frame, { signal } = {}) => once('markView', { dir, frame }, { signal })
 
 /** A scan not yet run read for a look (look.js readLook), off the service's thread: its facts, its shape kept beside them. */
 export const lookApart = (args, { signal } = {}) => once('look', args, { signal })
+
+/** The parts a scan holds (partsplit.js readParts), and those wanted written out each by itself (splitScan), off the service's thread. */
+export const partsApart = (args, { signal } = {}) => once('parts', args, { signal })
+export const splitApart = (args, { signal } = {}) => once('split', args, { signal })
 
 /**
  * What the page is given to mark on a scan not yet run (look.js): the points of the file itself, kept as a run keeps
@@ -321,6 +328,9 @@ const WORK = {
   async stepFaces(st, args) {
     return (await import('./stepfaces.js')).writeStepFaces(args)
   },
+  async drawRead(st, args) {
+    return (await import('./drawread.js')).readDrawing(args)
+  },
   async thread() {
     return (await import('node:worker_threads')).threadId
   },
@@ -392,6 +402,12 @@ const WORK = {
   },
   async look(st, args) {
     return (await import('./look.js')).readLook(args)
+  },
+  async parts(st, args) {
+    return (await import('./partsplit.js')).readParts(args)
+  },
+  async split(st, args) {
+    return (await import('./partsplit.js')).splitScan(args)
   },
   async lookMarkView(st, { dir, file, frame }) {
     const [{ MARK_POINTS, markView, scanPrint, writeMarkPoints }, { scanPoints }, { MAX_MARK_POINTS }, fs, path] = await Promise.all([import('./marks.js'), import('./scanfile.js'), import('../public/marks.js'), import('node:fs'), import('node:path')])

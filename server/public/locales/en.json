@@ -2287,6 +2287,7 @@
   "Region": "Region",
   "Region {n}": "Region {n}",
   "Regions": "Regions",
+  "Regions cuts the scan into its faces, each in a colour of its own: the slider goes from coarse to fine, and a click on a region picks it. Where a region is wrong, select on the scan with Flood, Brush or another tool of the tab, and make a region of the selection, or add it to the one picked or take it from it; Split, Merge and “Set its kind” put the rest right.": "Regions cuts the scan into its faces, each in a colour of its own: the slider goes from coarse to fine, and a click on a region picks it. Where a region is wrong, select on the scan with Flood, Brush or another tool of the tab, and make a region of the selection, or add it to the one picked or take it from it; Split, Merge and “Set its kind” put the rest right.",
   "Relations and dimensions": "Relations and dimensions",
   "Released {date}. The changes are listed as written, in English.": "Released {date}. The changes are listed as written, in English.",
   "Reload": "Reload",

@@ -219,7 +219,10 @@ test('after the run: measured again at each change, the result and the papers wr
   assert.equal(two.code, 200)
   assert.deepEqual([two.measure.points.length, two.measure.sizes[0].lower, two.measure.sizes[0].upper], [1, 9.98, 10.02])
   assert.deepEqual([job.status, two.inspect.verdict.pass, two.inspect.sizes.list[0].verdict], ['not_done', false, 'out'])
+  // The papers' timer holds no process open: with nothing else going on, the test would end before it.
+  const open = setInterval(() => {}, 1000)
   await done
+  clearInterval(open)
   await new Promise((r) => setTimeout(r, 30))
   assert.equal(printed.length, 1, 'printed once for both')
   const result = JSON.parse(fs.readFileSync(path.join(j, 'result.json'), 'utf8'))

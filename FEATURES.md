@@ -494,7 +494,8 @@ K81; B8; Y48, Y49, Y94 (the app's half); Studio's second build with W73, W74,
 W77 to W79, W87 to W89; the floor for parts a built-in model does not fit;
 batch 2 (B7, Y50 but its slots, Y51, Y52, Y92); batch 3 (A9, D8); batch 4's
 named items (X2 to X7, X10, X12, X16); the nine language tests that turned
-every push red on GitHub, which let a language on hold lack texts now (W38).
+every push red on GitHub, which let a language on hold lack texts now (W38); the sizes and numbers to
+change kept on a part drawn as half and mirrored (d86a6db).
 K80 is in, switched off: its "Done
 when" is not met. In Banana Scan's `dev` (`01878ee`), not in the app yet: Y45,
 Y47, and batch 7 but for the slots and the virtual caliper.
@@ -505,7 +506,6 @@ Y47, and batch 7 but for the slots and the virtual caliper.
 |---|---|---|
 | Batch 1, the cleanup: K82 to K89, then K90 with SR14 and SR9 | K82 to K89 on `claude/batch1-cleanup`; K90 being written there | K90; checked and merged |
 | The engine's pin to `01878ee` (Banana Scan's pull requests 91 to 95) | under way on `claude/engine-pin` | the new tools reviewed in the guard; Y45's tolerances and Y47's alignments used in the app; the ribbon's seventy tools run again (`docs/studio-tools.md`) |
-| The numbers to change on a part drawn as half and mirrored | under way in a session of its own | checked and merged. Found by K80's runs: the plate came without its sizes |
 | W90 and W91: gears named by the wrong angle, splines, short flats (P2) | `claude/w90-gears`, nothing in it yet | all of it |
 | Y46's slots, the virtual caliper | on `feature/slots` and `feature/virtual-caliper`, on this computer only | brought up to Banana Scan's `dev`, pushed on the owner's yes, merged; the pin moved again; then Y50's slots |
 
@@ -514,7 +514,7 @@ order given, two or three workers at once.
 
 | | Batch | Starts after | Items, in order |
 |---|---|---|---|
-| P1 | 8 One press, made good | batch 1 merged | K80's rest: `f3759c9c` measured again now that a built-in part is saved once built, then `3aed2317` and `e529f51d` no worse than by hand; `34cf221e` and `44a8ac6f` read as raw captures; a place that only a tool settles sends the part on; then the setting on. A9's 0.001 mm skins over the flange's six holes. K81's places answered by an agent (`scan2cad_clean`). K48's marks carried into the modelling. K67 on the makers' open samples until real files come |
+| P1 | 8 One press, made good | batch 1 merged | K80's rest: `f3759c9c` measured again now that a built-in part is saved once built, then `3aed2317` and `e529f51d` no worse than by hand; `34cf221e` and `44a8ac6f` read as raw captures; a place that only a tool settles sends the part on; then the setting on. A9's 0.001 mm skins over the flange's six holes: first whether `a32733b`, which takes a pattern's holes a hair past both faces, has ended them. K81's places answered by an agent (`scan2cad_clean`). K48's marks carried into the modelling. K67 on the makers' open samples until real files come |
 | P1 | 4 In place of QuickSurface Pro and Design X, by hand | now | X1's measuring; X40, X29, X11; X13; X37; X23, X26, X24 (after batch 9's Extend); X1's mending. Then what the built ones left: X16 (a box; rounds and chamfers in *Every region*), X7 (By symmetry's time, an edge as a line), X4 (the slider's 5.6 s), X5 (split by a line drawn) |
 | P1 | 9 Banana Scan, for batch 4 | the pin moved | X21's Extend (a P2, but X24 needs it); X25, with what is left of row 5 of the engine's table below; X10's half in the engine; Y94's half in the engine; W92's "There is no feature 0"; a time limit that holds for a patch network over a whole part (W43) |
 | P1 | 10 Scan again where the model asks | now | B8's rest (points picked on the page, a flat part turned over), then Y91 |

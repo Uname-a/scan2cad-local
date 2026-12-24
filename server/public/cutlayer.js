@@ -18,6 +18,10 @@ import { alongLine, nearestOnScreen } from './boxdrag.js'
 import { dragStep } from './lengthfield.js'
 import { draggedTo, edgeOn, insideOf, planeOf, reachOf, scanLine, sectionOf, slackFor, spacingOf } from './cutmath.js'
 
+// Which side of the cut a pixel lies on is read where the face covers it, not at the pixel's middle: at the outline of a
+// face seen edge-on the middle is off it, and lands far along it, which left specks of what is cut away.
+for (const name of ['clipping_planes_pars_vertex', 'clipping_planes_pars_fragment']) THREE.ShaderChunk[name] = THREE.ShaderChunk[name].replace(/(?<!centroid )varying vec3 vClipPosition/, 'centroid varying vec3 vClipPosition')
+
 // Quiet, and darker than the faces' colours (facemesh.js PALETTE), so the cut is told from a face on a light view and a dark one.
 const FILL = '#b9c3cf'
 const HATCH = '#66758a'

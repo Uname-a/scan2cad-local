@@ -15,7 +15,13 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   command line alike. The part says what was taken ("Cleaned first: 81 % of
   the points taken away"). "Open the cleanup" shows it; change it there, press
   "Build the part again", and the part before is kept as a version. Where the
-  cleanup is unsure of something it took, the part waits for you.
+  cleanup is unsure of something it took, the part waits for you: "Open the
+  cleanup" asks one place at a time, and the last answer builds the part.
+- **A turned part on a rough scan is found as one** without an AI model. It is
+  told by its sides all facing one axis, and a rough mesh's normals miss it by
+  a few degrees each: they are now averaged over a small patch where they do
+  not meet as read. A part that was found before, or is not turned, is built
+  as it was.
 - **A part cleaned off its table is no longer too tall.** The last ring of
   table points round its foot stayed with it, and the mesh flared out there: a
   plate 8 mm thick came out 9.6 mm. The ring now goes, told by which way its

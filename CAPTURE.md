@@ -2722,7 +2722,7 @@ K60) and Revo Scan 6's projects come in by themselves (routes 1 and 2).
 7. **Before it goes to anyone** (K47, K49's rest, K56): a part of known
    size scanned, what the audit left open, the release.
 8. **What a review of every open plan added** (23 December; `CLEANUP.md`
-   phase 8, K80 to K94; none built). First the two that finish "a very
+   phase 8, K80 to K94; K81 built, K80 built and off by default). First the two that finish "a very
    strong auto conversion": one press from a raw capture through the
    cleanup to its STEP as one job (K80), and each place the one press is
    unsure of shown by a click, with its two answers (K81). Then a scan

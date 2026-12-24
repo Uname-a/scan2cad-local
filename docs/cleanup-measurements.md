@@ -2898,3 +2898,71 @@ again, some 10 s on e529f51d; "Select it yourself" took 19 s on adf9b15e
 looked at on 87d7cd26, e529f51d and adf9b15e, light and dark, Simple and
 Engineer; on 87d7cd26 the answer stood after a reload and after the whole run
 again, its mesh made from it.
+
+<a id="k80"></a>
+
+## K80 · One press from a capture to the STEP (24 December)
+
+`server/bench/onepress.mjs`: each scan built by the built-in route from its raw
+cloud (raw) and from the copy cleaned by hand (hand). Shares in %, T 0.1 mm,
+one run each, the machine in use. **Not finished:** a dash is not measured, and
+every figure is from before the turned part's change below.
+
+Within T, as the app's own review has it, of the scan it modelled:
+
+| Revo project | raw | hand | |
+|---|---|---|---|
+| 3aed2317 | 2.1 | 51.1 | fails; see below |
+| fc8168ec | 70.4 | 69.9 | raw before the foot's mend |
+| 34cf221e | 58.5 | 4.6 | not read as raw: the light cleaning only |
+| 72f3b78a | 50.0 | – | |
+| f3759c9c | 83.4 | – | raw before the foot's mend |
+| 44a8ac6f | 49.2 | – | not read as raw: the light cleaning only |
+| e529f51d | – | 76.7 | |
+
+Made-up scenes, the share of the part within 0.25 mm of the true shape. The
+foot is the table's last ring round it, left on the part before. The hand
+arms are from the run before the foot's mend, and were not run again:
+
+| Scene | raw, before the foot | raw, after | hand |
+|---|---|---|---|
+| plate on a table | 62.0 | 100 | 100 |
+| bracket on a turntable | 74.6 | 99.9 | 45.0 |
+| boss on a table | 69.5 | 100 | 100 |
+| plate among marker blocks | 100 | 100 | 100 |
+
+**Why 3aed2317 failed.** Not the cleaning: its mesh covers 97.7 % of the hand's
+within 0.1 mm and 98.1 % of it lies on the hand's. Nor the alignment: each mesh
+asked at its own best axis, 64.9 % of the hand's side normals pass through it
+and 52.5 % of the raw's, and 2° of tilt costs either 1.5 points. It is how
+rough the normals are. On the wall 16 to 18 mm from the axis they stand 1.0°
+off (median) by hand and 1.9° raw, and the test allows some 3° there: 83 % and
+61 % of them pass. Averaged with their like within 2 % of the part's width:
+
+| Averaged within | hand | raw |
+|---|---|---|
+| as read | 64.9 | 52.5 |
+| 0.4 mm | 68.4 | 61.5 |
+| 0.8 mm (what the app takes here) | 71.2 | 67.9 |
+| 1.2 mm | 71.9 | 69.2 |
+| 2.4 mm | 71.3 | 69.0 |
+
+The 60 % asked is as it was, and the normals are averaged only where no axis
+was found by them as read, so a part found before is built as before. Asked at
+each scan's own best direction, more than the route does: of 49 other meshes
+(13 reference and own scans, 36 Revo projects) none newly crosses the 60 %.
+The nearest is adf9b15e, 52 to 56 %, then d1b247ea and 80832d13, 45 to 48 %,
+and the reference bolt, 37 to 45 %. The reference shaft and the fridge bracket,
+point clouds, were not asked. Of 44 Revo clouds cleaned as the one press does,
+only 3aed2317's own newly crosses it (59 to 65 %).
+
+**An estimate, not a run.** The route was not run with it yet. Worked out
+without the engine: each mesh cut by the half plane the route would take first,
+that outline turned about the axis found, and the mesh's points measured
+against it. Within 0.1 mm: 46 % of the raw mesh's, 46 % of the hand's (its
+other two angles 43 to 46 % and 42 to 48 %). The route's own fit of the outline
+is not in it.
+
+**Which scans read as a raw capture.** 28 ordinary scans of the test data asked
+again, clouds and meshes: none does (before, four meshes did, by marker
+blocks).

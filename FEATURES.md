@@ -93,7 +93,8 @@ the work is in Banana Scan (its own repository), "app" means it is here.
     it. A raw capture (a table, marker blocks or a clamp in it, several
     scans, or fused from its scanner's frames) takes the whole one click
     first, in the same job; the part says what was taken, opens that cleanup
-    to change it, and waits where the cleanup is unsure (K80).
+    to change it, and waits where the cleanup is unsure, until each place is
+    answered there or it is gone on with as it is (K80, K81).
   - Selecting on a mesh of millions of triangles off the page's thread: a
     worker finds the triangles, the brush's ray goes through a tree
     (`server/public/clean/meshselect.js` and its worker; STUDIO.md W42).
@@ -595,7 +596,8 @@ the plan that owns it:
   translations (W38, on hold) and the
   built app's own check (W71, needs an installer). Its table "Where it
   stands" says for each what was seen and what was not tried, and phase 6 (W73 on) holds what is left.
-- The cleanup: `CLEANUP.md` phase 8 (K80 to K94), not built.
+- The cleanup: `CLEANUP.md` phase 8 (K80 to K94): K81 built, K80 built and
+  off by default until it is measured whole, the rest not built.
 - New functions: `ROADMAP.md` A9, B7, B8, D8 and D9, not built.
 - The page's own views on the graphics card: `GPU.md` GP26 and GP27, not
   built.

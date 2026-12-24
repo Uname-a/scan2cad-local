@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Scan2CAD Local: scanning in the app, the plan
 
+**What comes next, across every plan,** is in `FEATURES.md` under "The order now (24 December 2026)"; it goes before the order in this file.
+
 Written 2 December 2026, on the branch `revopoint-capture`. A plan for one
 goal: the Revopoint MetroY Ultra connected to this app, by cable or by Wi-Fi,
 and the whole way from scanner to CAD part and inspection report in one
@@ -2776,7 +2778,8 @@ against Revo Measure, keeps its place: it shares nothing with this.
 - **Y118 · Revo Scan 5's and Revo Metro's projects · Both · S · P2.** For
   other Revopoint scanners: a `.revo` project, its frames as a depth
   picture, a place and a colour picture each (as its users describe them;
-  nothing is published).
+  nothing is published). **Waits for a file** (24 December): no `.revo`
+  project is among the test scans.
 - **Y119 · Frames left out by hand · Engineer · M · P2.** Revo Scan's "Key
   Frames Edit": the frames along the scanner's path, picked in the 3D view
   or by a stretch of numbers, left out or put back, on top of what the

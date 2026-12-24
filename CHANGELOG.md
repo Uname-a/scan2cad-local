@@ -243,8 +243,6 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   says at once that it was heard.
 - **The sketch editor shows the sketch before the scan is cut,** and says what
   it is working on. A curve that starts on a point is joined to it.
-- **Many small holes in a large scan are filled in one go:** about a thousand
-  in under a minute, where each group took 16 seconds before.
 - **A part modelled by hand shows its own steps** while it runs. Version
   pictures are no longer empty, and a cutaway seen edge-on no longer shows
   specks.
@@ -382,6 +380,16 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   million points at Fine, 28 became 6 on a small one at Quick. On the largest clouds the graphics
   card tells inside from outside, 31 s; the job's log says so. The meshes are
   otherwise the same to the last bit, with a card or without.
+
+- **The small holes of a large scan are filled in seconds.** While repairing
+  a scan the app closed its holes one at a time wherever some had to stay
+  open (the open end of a bore), and each took the engine another pass over
+  the whole mesh. A Revopoint mesh of 4.4 million triangles with 270 small
+  holes once spent 44 minutes there and never finished. The app now
+  asks for the list of holes, picks out the bores' ends, and closes the rest
+  in one go: 13 s on that mesh. The same for the holes left by marker dots
+  taken off a scan that has holes of its own. The log now says how many
+  holes could not be closed.
 
 - **Finding a scan's loose pieces is some ten times faster on a large cloud.** On
   2.9 million points 0.7 s of processor time for 7.9, the same pieces. It is

@@ -724,11 +724,43 @@ export function followed(pieces, chains) {
   return places.filter(near).length / places.length
 }
 
+/** Where the scan's cut on a sketch's plane does not follow it — it lies on a face of the part — the cut is taken this far off it, mm: where it follows it most. */
+const CUT_AT = [0.3, -0.3, 1, -1]
+/** With nothing drawn yet for a cut to follow, a face of the part is cut this far under it, mm. */
+const UNDER_FACE = 0.4
+
+/**
+ * The scan's cut a sketch opens over, { offset, chains }: on its plane, or a little off it where it follows the sketch
+ * better by a fifth. cut(offset): the cut there; elements(): the reference elements, asked for a sketch on one of them.
+ */
+export async function openingCut(cut, plane, pieces, elements) {
+  const onFace = plane.kind === 'bodyFace'
+  if (pieces.every((e) => e.construction)) {
+    const under = onFace ? await cut(-UNDER_FACE) : null
+    return under?.chains.length ? under : cut(0)
+  }
+  // On a plane that lies in the scan's own surface the cut is its roughness too, which follows any sketch: a little off it, where that does as well.
+  const inSurface = !plane.offset && (onFace || (plane.kind === 'plane' && (await elements()).some((x) => (x.id === plane.id || (plane.name && x.name === plane.name)) && x.source?.type === 'fitted')))
+  for (const at of inSurface ? CUT_AT.slice(0, 2) : []) {
+    const c = await cut(at)
+    if (followed(pieces, c.chains) > 0.8) return c
+  }
+  const first = await cut(0)
+  let best = { ...first, follows: followed(pieces, first.chains) }
+  for (const at of best.follows > 0.8 ? [] : CUT_AT) {
+    const c = await cut(at)
+    const follows = followed(pieces, c.chains)
+    if (follows > best.follows + (best.offset === 0 ? 0.2 : 0)) best = { ...c, follows }
+  }
+  return { offset: best.offset, chains: best.chains }
+}
+
 /**
  * A plane moved along its normal by so much, and where that is as the engine's slicing counts it: from the plane without
- * its own offset — on a coordinate plane the coordinate itself.
+ * its own offset — on a coordinate plane the coordinate itself. A plane on a face of the part is read with the frame it
+ * came to, which the engine does not take back.
  */
-function movedPlane(plane, by) {
+function movedPlane({ frame: _, ...plane }, by) {
   if (plane.kind === 'oriented') {
     const l = Math.hypot(...plane.normal)
     return { at: by ? { ...plane, point: plane.point.map((x, i) => x + (by * plane.normal[i]) / l) } : plane, offset: by }
@@ -740,7 +772,7 @@ function movedPlane(plane, by) {
 /** The scan cut on a sketch's plane (offset: mm along its normal from it), on its sheet: [{ closed, points }], the longest first. */
 export async function scanCut(call, plane, offset = 0) {
   const { at, offset: height } = movedPlane(plane, offset)
-  const level = (await call('reverse_section_stack', { plane, offsets: [height] })).json?.levels?.[0]
+  const level = (await call('reverse_section_stack', { plane: movedPlane(plane, 0).at, offsets: [height] })).json?.levels?.[0]
   const chains = (level?.chains ?? [])
     .map((c) => ({ index: c.index, closed: c.closed, points: c.points ?? 0 }))
     .sort((a, b) => b.points - a.points)

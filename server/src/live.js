@@ -27,7 +27,7 @@ import { compareScore } from './profile.js'
 import { measureLiveApart, scanMeshApart, stepFacesApart } from './scanwork.js'
 import { needsWords } from './treestate.js'
 import { checkPlane, enginePlane, freeName, makeNewSketch, UNDER } from './newsketch.js'
-import { checkOps, followed, playOp, scanCut, sheetOf, vanished } from './sketchedit.js'
+import { checkOps, openingCut, playOp, scanCut, sheetOf, vanished } from './sketchedit.js'
 import { sessionScanMesh } from './scanmesh.js'
 import { wholeAnswer } from './spilled.js'
 import { inTime, settledIn, STEP_LIMIT_MS, STOP_WAIT_MS } from './steplimit.js'
@@ -37,8 +37,6 @@ const FINISHED = new Set(['done', 'target_reached', 'not_done', 'changed'])
 /** How long a change is given to build a solid before it is said to leave none. */
 const SOLID_MS = 2000
 const LIVE_DIR = 'live'
-/** Where the scan's cut on a sketch's plane does not follow it — it lies on a face of the part — the cut is taken this far off it, mm: where it follows it most. */
-const CUT_AT = [0.3, -0.3, 1, -1]
 
 /** A refusal with a code the page reads: 'ended' (no session, or another part's), 'busy' (the engine is wanted elsewhere), 'stuck' (a sketch's step was given up, and the session with it). */
 export class LiveError extends Error {
@@ -275,7 +273,7 @@ export class LiveTry {
     for (const { op } of kept) await this.#step(s, op)
   }
 
-  /** The scan cut on the sketch's plane, or that far along its normal; null: on it, or a little off it where it follows the sketch better by a fifth. */
+  /** The scan cut on the sketch's plane, or that far along its normal; null: where the sketch opens (sketchmath.js openingCut). */
   async #cut(s, offset) {
     const { call } = this.#calls(s, this.stepMs)
     if (offset !== null && !Number.isFinite(offset)) throw new LiveError('bad', 'The cut needs its height.')
@@ -285,15 +283,8 @@ export class LiveTry {
       const under = await cut(-enginePlane(s.sheet.ref.fresh).way * UNDER)
       return under.chains.length ? under : await cut(0)
     }
-    const on = await cut(offset ?? 0)
-    if (offset !== null) return on
-    let best = { ...on, follows: followed(s.sheet.pieces, on.chains) }
-    for (const at of best.follows > 0.8 ? [] : CUT_AT) {
-      const c = await cut(at)
-      const follows = followed(s.sheet.pieces, c.chains)
-      if (follows > best.follows + (best.offset === 0 ? 0.2 : 0)) best = { ...c, follows }
-    }
-    return { offset: best.offset, chains: best.chains }
+    if (offset !== null) return cut(offset)
+    return openingCut(cut, s.sheet.plane, s.sheet.pieces, async () => (await call('session_state', {})).json?.elements ?? [])
   }
 
   /**

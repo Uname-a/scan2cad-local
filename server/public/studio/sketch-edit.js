@@ -12,7 +12,7 @@
 
 import { t } from '../i18n.js'
 import { dropSketch, initSketcher, openSketch, sketchKey } from '../sketcher.js'
-import { followed, playOp, scanCut, sheetOf, vanished } from '../sketchmath.js'
+import { openingCut, playOp, scanCut, sheetOf, vanished } from '../sketchmath.js'
 import { ask, fail, notify } from '../ui.js'
 import { api } from './api.js'
 import { call, emit, featureFull, on, refreshShape, save, session } from './session.js'
@@ -20,10 +20,6 @@ import { $, popMenu } from './shell-ui.js'
 import { plainly } from './tool-run.js'
 import { picked, seeThrough, setPicked, viewer } from './view.js'
 
-/** Where the scan's cut on the sketch's plane does not follow it — it lies on a face of the part — the cut is taken this far off, mm (src/live.js CUT_AT). */
-const CUT_AT = [0.3, -0.3, 1, -1]
-/** An empty sketch on a face: the scan is cut this far into the part, mm (src/newsketch.js UNDER). */
-const UNDER = 0.4
 /** So many steps are made one of: the engine's history holds 64, and the mark before the edit is to stay in it. */
 const FOLD = 40
 /** And after so many marks: the engine keeps the last 100. */
@@ -205,25 +201,7 @@ async function backTo(now, n) {
 async function cutAt(now, offset) {
   const cut = async (at) => ({ offset: at, chains: await scanCut(tool, now.plane, at) })
   if (offset !== null) return cut(offset)
-  if (now.pieces.every((x) => x.construction)) {
-    // Nothing to follow: a face is cut just under it.
-    const under = now.plane.kind === 'bodyFace' ? await cut(-UNDER) : null
-    return under?.chains.length ? under : cut(0)
-  }
-  // On a plane that lies in the scan's own surface the cut is its roughness too, which follows any sketch: a little off it, where that does as well.
-  const fitted = now.plane.kind === 'plane' && session.state.elements.some((x) => x.id === now.plane.id && x.source?.type === 'fitted')
-  for (const at of (fitted || now.plane.kind === 'bodyFace') && !now.plane.offset ? CUT_AT.slice(0, 2) : []) {
-    const c = await cut(at)
-    if (followed(now.pieces, c.chains) > 0.8) return c
-  }
-  const first = await cut(0)
-  let best = { ...first, follows: followed(now.pieces, first.chains) }
-  for (const at of best.follows > 0.8 ? [] : CUT_AT) {
-    const c = await cut(at)
-    const follows = followed(now.pieces, c.chains)
-    if (follows > best.follows + (best.offset === 0 ? 0.2 : 0)) best = { ...c, follows }
-  }
-  return { offset: best.offset, chains: best.chains }
+  return openingCut(cut, now.plane, now.pieces, () => session.state.elements)
 }
 
 // ---- the end

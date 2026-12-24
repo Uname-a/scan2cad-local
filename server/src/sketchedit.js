@@ -13,7 +13,7 @@
 import { playOp } from '../public/sketchmath.js'
 
 // Shared with the page: Studio's window plays the steps itself, in its own session (public/studio/sketch-edit.js).
-export { followed, playOp, scanCut, sheetOf, vanished } from '../public/sketchmath.js'
+export { followed, openingCut, playOp, scanCut, sheetOf, vanished } from '../public/sketchmath.js'
 
 /** A step's parts, and what each may hold. */
 const OP_KEYS = new Set(['set', 'add', 'remove', 'trim'])

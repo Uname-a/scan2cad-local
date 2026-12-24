@@ -10,7 +10,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { LiveTry } from '../src/live.js'
 import { applyEdits, planEdits } from '../src/model.js'
-import { checkOps, opsWords, playOps, followed, scanCut, sheetOf, vanished } from '../src/sketchedit.js'
+import { checkOps, opsWords, openingCut, playOps, followed, scanCut, sheetOf, vanished } from '../src/sketchedit.js'
 import { inTime, settledIn } from '../src/steplimit.js'
 
 const TREE = {
@@ -123,6 +123,35 @@ test('the scan cut on the plane: the longest chains first, one without an outlin
   }
   assert.deepEqual(await scanCut(call, { kind: 'section', id: 1 }, 0.5), [{ closed: true, points: [[0, 0], [1, 1]] }, { closed: false, points: [[0, 0], [1, 0]] }])
   assert.deepEqual(asked, [[1, 0.5], [2, 0.5], [0, 0.5]])
+})
+
+test('a plane on a face of the part is asked for without the frame it came to, which the engine refuses', async () => {
+  const planes = []
+  const call = async (tool, args) => (planes.push(args.plane), tool === 'reverse_section_stack' ? { json: { levels: [{ chains: [{ index: 0, points: 4 }] }] } } : { json: { shape: { points: [[0, 0], [1, 0]] } } })
+  const plane = { kind: 'bodyFace', body: 64, face: 3, frame: { origin: [0, 0, 0] } }
+  assert.equal((await scanCut(call, plane, -0.3)).length, 1)
+  assert.equal((await scanCut(call, plane)).length, 1)
+  assert.deepEqual(planes, [{ kind: 'bodyFace', body: 64, face: 3 }, { kind: 'bodyFace', body: 64, face: 3, offset: -0.3 }, { kind: 'bodyFace', body: 64, face: 3 }, { kind: 'bodyFace', body: 64, face: 3 }])
+})
+
+test('a sketch in the surface of the scan opens over the cut a little off it, where that follows it too', async () => {
+  const line = [{ id: 1, kind: 'line', a: [0, 0], b: [10, 0] }]
+  const on = [{ closed: false, points: [[0, 0], [10, 0]] }]
+  const opens = async (plane, { pieces = line, there = () => true, elements = [{ id: 26, source: { type: 'fitted' } }, { id: 27, source: { type: 'constructed' } }] } = {}) => {
+    const asked = []
+    const r = await openingCut(async (offset) => (asked.push(offset), { offset, chains: there(offset) ? on : [] }), plane, pieces, async () => elements)
+    return [r.offset, asked]
+  }
+  assert.deepEqual(await opens({ kind: 'plane', id: 26 }), [0.3, [0.3]])
+  // The material on the other side of it.
+  assert.deepEqual(await opens({ kind: 'plane', id: 26 }, { there: (at) => at <= 0 }), [-0.3, [0.3, -0.3]])
+  assert.deepEqual(await opens({ kind: 'bodyFace', body: 1, face: 2 }, { there: (at) => at <= 0 }), [-0.3, [0.3, -0.3]])
+  // Off the surface, or on a plane that is none, the plane itself does.
+  assert.deepEqual(await opens({ kind: 'plane', id: 26, offset: 2 }), [0, [0]])
+  assert.deepEqual(await opens({ kind: 'plane', id: 27 }), [0, [0]])
+  assert.deepEqual(await opens({ kind: 'world', axis: 'y' }), [0, [0]])
+  // Nothing drawn yet: just under a face.
+  assert.deepEqual(await opens({ kind: 'bodyFace', body: 1, face: 2 }, { pieces: [{ ...line[0], construction: true }] }), [-0.4, [-0.4]])
 })
 
 /** A session with a sketch, the engine standing in: its sketch is the list of steps played since the checkpoint. */

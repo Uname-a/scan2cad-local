@@ -7,6 +7,19 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Photos of the part, for the AI model.** Give up to eight with a scan, in
+  *New scan*, in the look at it before it runs, or with a change asked for, in
+  Studio too: by drop, paste or picking a file. Each says what it shows: the
+  part as it was scanned, before it broke or one like it, or a side the scan
+  missed. A photo tells the model what is there where the scan saw nothing, a
+  lug that broke off or a pocket underneath, never how big it is, and what
+  was made from one is listed as inferred, with the photo. The page says
+  before a run where the photos go: with a model in the cloud, to its
+  provider. Place, time and camera are taken out of the file before it is
+  kept. JPEG, PNG and WebP; an iPhone's HEIC is refused, with the way round.
+  Neither the built-in route nor a model without vision looks at them, and
+  the page says so. Also on the command line (`--photo`), over HTTP and MCP,
+  and from the inbox.
 - **Small gears come out right.** A whole gear with few teeth was read partly
   below its base circle, where there is no involute, and got the wrong
   pressure angle: one of 18 teeth at 20° was built at 25°. It now gets its

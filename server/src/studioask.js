@@ -32,6 +32,8 @@ import { costSource, modelLabel } from './cost.js'
 import { agentSession, agentSessions, runExternalAgent } from './external.js'
 import { runsHere } from './llm.js'
 import { languageName, languageOf } from './locale.js'
+import { photosBrief, photosFor } from './photos.js'
+import { photosToSend } from './photopage.js'
 import { configureLlm, INSTRUCTION_STEPS, instructionMessage, keyProblem, tokenLimit } from './pipeline.js'
 import { inTime } from './steplimit.js'
 import { BY_MODEL, StudioError } from './studio.js'
@@ -237,6 +239,8 @@ export class StudioAsk {
     const room = m.on ? this.jobs.spendRoom() : { refused: null, limit: 0 }
     return {
       ...m,
+      // Whether it is set up to look at pictures: the photos given with a change (photos.js).
+      sees: this.settings.get().llm?.vision !== false,
       refused: room.refused,
       limit: room.limit,
       tokens: tokenLimit(this.settings.get()),
@@ -268,9 +272,9 @@ export class StudioAsk {
 
   /**
    * Ask for a change: text, the person's words; about: what they have picked, in words; by: 'model', the app's, or
-   * 'agent', their own; agreed: they said yes to it. The view, its run begun.
+   * 'agent', their own; agreed: they said yes to it; photos: those given with it, by their ids (photos.js). The view, its run begun.
    */
-  start(id, { text, about = '', by = 'model', agreed = false } = {}) {
+  start(id, { text, about = '', by = 'model', agreed = false, photos = [] } = {}) {
     const { s, asked } = this.#session(id)
     const words = clean(text, Infinity)
     if (!words) throw new StudioError('bad', 'Say what to change.')
@@ -278,14 +282,15 @@ export class StudioAsk {
     this.hold(id)
     if (s.sketch) throw conflict('sketch', 'A sketch is open: press Done or Cancel there first.')
     if (!Object.hasOwn(BY, by)) throw new StudioError('bad', 'Say who is to do it: model or agent.')
-    if (by === 'agent') return this.#lend(s, asked, words, clean(about, 400), agreed)
+    const given = photosFor(this.jobs.get(id)?.photos, Array.isArray(photos) ? photos.map(String) : [])
+    if (by === 'agent') return this.#lend(s, asked, words, clean(about, 400), agreed, given)
     const m = this.model()
     if (!m.on) throw conflict('model', m.why === 'external' ? 'The AI model is set to your own agent: choose one the app can call in Settings → AI model.' : (m.problem ?? 'No AI model is set up: choose one in Settings → AI model.'))
     const room = this.jobs.spendRoom()
     if (room.refused) throw conflict('limit', room.refused)
     if (agreed === true) asked.agreed = this.#key()
     if (asked.agreed !== this.#key()) throw conflict('agree', `Say yes first to ${m.model} being used.`)
-    this.#begin(s, asked, { text: words, by, model: m.model, limit: room.limit }, (run, signal) => this.#work(s, run, signal, clean(about, 400)))
+    this.#begin(s, asked, { text: words, by, model: m.model, limit: room.limit, ...(given.length ? { photos: given.map((p) => p.id) } : {}) }, (run, signal) => this.#work(s, run, signal, clean(about, 400)))
     return this.view(id)
   }
 
@@ -302,11 +307,11 @@ export class StudioAsk {
   }
 
   /** The part lent to the person's own agent for one change. Their yes is asked for each time: agreed counts for this one. */
-  #lend(s, asked, text, about, agreed) {
+  #lend(s, asked, text, about, agreed, given = []) {
     const other = agentSessions()[0]
     if (other) throw conflict('agent', `Your AI agent has a job already (${other.name}): one at a time.`)
     if (agreed !== true) throw conflict('agree', 'Say yes first to your own AI agent working on the part.')
-    this.#begin(s, asked, { text, by: 'agent', model: null }, (run, signal) => this.#lent(s, asked, run, signal, about))
+    this.#begin(s, asked, { text, by: 'agent', model: null, ...(given.length ? { photos: given.map((p) => p.id) } : {}) }, (run, signal) => this.#lent(s, asked, run, signal, about))
     return this.view(s.id)
   }
 
@@ -318,6 +323,11 @@ export class StudioAsk {
     if (now?.run.by === 'agent') now.ac.abort('stopped')
     else now?.ac.abort()
     return Boolean(now)
+  }
+
+  /** The photos given with a change, as who makes it is shown them (photopage.js photosToSend); null without any. */
+  #photos(s, run, log, { small = false, sees = true } = {}) {
+    return photosToSend({ jobDir: s.dir, photos: photosFor(this.jobs.get(s.id)?.photos, run.photos ?? []), small, sees, log })
   }
 
   /** What the model is told: the change as asked of any finished part, on the part as it stands in Studio. */
@@ -417,8 +427,10 @@ export class StudioAsk {
     let begun = null
     try {
       log(`Your AI agent asked in Studio: "${run.text}"`)
+      const photos = run.photos ? await this.#photos(s, run, log) : null
       const out = await runExternalAgent({
         engine,
+        photos,
         job: { id, dir: s.dir, name: job.name },
         hideNames: job.hideNames ?? st.privacy?.hideNames === true,
         signal,
@@ -445,7 +457,8 @@ export class StudioAsk {
           '---',
           'You are the person’s own AI agent, lent the part for this one change through Scan2CAD Local’s MCP tools: banana, banana_batch, banana_tools and finish, as above. The app’s other tools (scan2cad_start, scan2cad_build, scan2cad_change, scan2cad_set) are not for this change. The person sees each step as you make it and can stop you at any moment: a call answered with "this change is over" means that, so stop there. finish ends the change; nothing is checked or exported after it.',
           this.#context(s, run, about, maxSteps),
-        ].join('\n\n'),
+          photosBrief(photos?.list, { seen: photos?.pictures.filter(Boolean).length ?? 0, change: true }),
+        ].filter(Boolean).join('\n\n'),
       })
       await looked()
       const fin = out.finish
@@ -479,9 +492,12 @@ export class StudioAsk {
       log(`Asking ${run.model} in Studio: "${run.text}"`)
       const chosen = await inTime(this.configure(this.settings, { log, warn: log }), { signal })
       if (!chosen) return end('error', { error: 'The AI model could not be started: see Settings → AI model.' })
+      const photos = run.photos && await this.#photos(s, run, log, { small: Boolean(chosen.contextTokens && chosen.contextTokens < 128000), sees: chosen.llm.vision })
+      if (photos && !photos.pictures.some(Boolean)) log('The photos given with the change are not shown to the model: it is set up without vision, or they could not be read')
       const out = await runAgent({
         engine,
         llm: chosen.llm,
+        photos,
         job: { id, dir: s.dir, name: job.name },
         hideNames: job.hideNames ?? st.privacy?.hideNames === true,
         maxSteps,

@@ -13,6 +13,9 @@
 // (cleaning.preset, else Standard), and a folder inside it named after a
 // cleanup preset (Clean/Fine detail) with that one. A details file can say
 // { "clean": "Draft" } for one scan too.
+// Photos of the part for the AI model (photos.js, ROADMAP.md A10): pictures beside a scan named after it (part.jpg,
+// part 2.jpg, part before.jpg) go with it, and so do those in a folder of its name; "before" in a name says it shows
+// the part before it broke. Not beside a scan that may have pictures of its own as its textures (an OBJ, a PLY).
 // Scans to measure by a plan (plans.js, CAPTURE.md Y49): a folder in Plans
 // named after it, or { "plan": "<its name>" } in a details file.
 
@@ -22,6 +25,8 @@ import { ACCEPTED_EXT, MESH_EXT, CLOUD_EXT, ext, isMarkerText, isPointText } fro
 import { jobDetails, presetNamed, readDetailsFile } from './presets.js'
 import { fieldsOf } from './partfields.js'
 import { presetNamed as cleanPresetNamed } from './cloud/cleanpresets.js'
+import { MAX_PHOTOS, isPhotoName, mayBeTextured } from './photos.js'
+import { photosFromFiles } from './photoroutes.js'
 
 const STABLE_MS = 4000
 
@@ -131,6 +136,28 @@ export function texturesOf(dir, files) {
   }
   return extra
 }
+
+/**
+ * The photos of a scan in the folder it lies in: pictures named after it ("part.jpg", "part 2.jpg", "part_before.png"),
+ * and those in a folder of its name. others: the other scans' stems there, a longer one of which has its own first.
+ */
+export function photosBeside(dir, scan, others = []) {
+  if (mayBeTextured([path.basename(scan)])) return []
+  const stem = path.basename(scan, path.extname(scan)).toLowerCase()
+  const of = (name, s) => name.startsWith(s) && !/^[\p{L}\p{N}]/u.test(name.slice(s.length))
+  const own = (name) => of(name, stem) && !others.some((o) => o.length > stem.length && of(name, o))
+  const list = (d, keep) => {
+    try {
+      return fs.readdirSync(d, { withFileTypes: true }).filter((f) => f.isFile() && !f.name.startsWith('.') && isPhotoName(f.name) && keep(path.basename(f.name, path.extname(f.name)).toLowerCase())).map((f) => path.join(d, f.name)).sort()
+    } catch {
+      return []
+    }
+  }
+  return [...list(dir, own), ...list(path.join(dir, path.basename(scan, path.extname(scan))), () => true)].slice(0, MAX_PHOTOS)
+}
+
+/** What a photo shows by a word in its name, as a person names one: before it broke, a side the scan missed, else as it is. */
+export const showsByName = (name) => (/before|whole|original/i.test(name) ? 'before' : /side|under|back|missing/i.test(name) ? 'side' : 'now')
 
 /** How many scans an inbox folder holds now (PLAN COST-3): asked about before it is watched, as each would be a run. */
 export const scansWaiting = (folder, presets = [], cleaning = null, planNamed = null) => scanFilesIn(folder, presets, cleaning, planNamed).length
@@ -279,7 +306,11 @@ export class Inbox {
       if (measuredBy && !this.plans.ready(measuredBy)) continue
       // To clean, not model: its folder's cleanup preset, or the one its details file names (CLEANUP.md K39).
       const cleanWith = details.clean ?? clean
-      const all = [...files, ...texturesOf(dir, files)]
+      // Its photos for the AI model, no files of the scan: nor of one that is cleaned or measured, which no model makes.
+      const photos = cleanWith || measuredBy ? [] : photosBeside(dir, scan, [...groups.keys()].filter((k) => groups.get(k).some((f) => MESH_EXT.has(ext(f)) || CLOUD_EXT.has(ext(f)))))
+      // One still being written: waited for, as its scan would be.
+      if (photos.some((f) => path.dirname(f) === dir && !ready.includes(f) && ACCEPTED_EXT.has(ext(f)))) continue
+      const all = [...files.filter((f) => !photos.includes(f)), ...texturesOf(dir, files)]
       // processed/ made before the job (AUDIT-2026-11-30 J5): on a share that cannot have it, a draft job was left at
       // every look, every two seconds. The scan is set aside instead until it changes, as one that cannot be copied.
       const processed = path.join(dir, 'processed')
@@ -314,8 +345,14 @@ export class Inbox {
         this.#setAside(all)
         continue
       }
+      let photosSaid = ''
+      for (const f of photos) {
+        const { kept, refused } = photosFromFiles(this.jobs, job.id, [f], { shows: showsByName(path.basename(f, path.extname(f))) })
+        if (kept) photosSaid = `, ${this.jobs.get(job.id).photos.length} photo${this.jobs.get(job.id).photos.length === 1 ? '' : 's'} for the AI model`
+        for (const r of refused) this.log(`Inbox: ${r.name} does not go with ${path.basename(scan)}: ${r.why}`)
+      }
       const stuck = []
-      for (const f of detailsFile ? [...all, detailsFile] : all) {
+      for (const f of [...all, ...photos.filter((x) => path.dirname(x) === dir), ...(detailsFile ? [detailsFile] : [])]) {
         try {
           // A name already in processed/ is kept: this one is numbered beside it.
           fs.renameSync(f, freeName(processed, path.basename(f)))
@@ -327,7 +364,7 @@ export class Inbox {
       }
       // Remembered past a restart too (AUDIT-2026-11-30 J5): it was built, and paid for, again at every start.
       if (stuck.length) this.#remember(stuck)
-      this.log(`Inbox: ${path.basename(scan)} → job ${job.id}${measuredBy ? ` (measured by the plan “${measuredBy.name}”)` : cleanWith ? ` (cleaned with ${cleanWith.name})` : ''}${details.preset ? ` (preset ${details.preset})` : ''}${detailsFile ? `, details from ${path.basename(detailsFile)}` : ''}`)
+      this.log(`Inbox: ${path.basename(scan)} → job ${job.id}${measuredBy ? ` (measured by the plan “${measuredBy.name}”)` : cleanWith ? ` (cleaned with ${cleanWith.name})` : ''}${details.preset ? ` (preset ${details.preset})` : ''}${detailsFile ? `, details from ${path.basename(detailsFile)}` : ''}${photosSaid}`)
       // Nobody pressed a button: a paid AI model is asked about first (jobs.js start, STUDIO.md W77).
       this.jobs.start(job.id)
       made.push(job.id)

@@ -12,6 +12,7 @@ import { elementWords, otherWords, pairWords } from './angles.js'
 import { flatWords } from './flatpattern.js'
 import { teethWords } from './gears.js'
 import { roundWords } from './rounds.js'
+import { SHOWS_SHORT, photoSource } from './photos.js'
 import { translatorFor } from './locale.js'
 import { LOOSER_FACTOR } from './looser.js'
 import { checkWords } from './scancheck.js'
@@ -292,7 +293,7 @@ export function renderReport(r, { brand = null, lang = 'en', sizes = 'mm' } = {}
     L.push(`## ${t('Changed by hand')}`, '', t('The score and files are for the part as changed. The project as first built is kept beside it ({file}).', { file: '`_as-built.bananascan`' }), '')
     for (const e of r.edits) {
       const when = e.at.replace('T', ' ').slice(0, 16)
-      if (e.instruction) L.push(`- ${when}: asked "${e.instruction}" — ${e.changes.join('; ')} (by ${e.model}${e.status !== 'met' ? ', not fully made' : ''})`)
+      if (e.instruction) L.push(`- ${when}: asked "${e.instruction}"${e.photos?.length ? `, with ${e.photos.length === 1 ? 'a photo' : `${e.photos.length} photos`}` : ''} — ${e.changes.join('; ')} (by ${e.model}${e.status !== 'met' ? ', not fully made' : ''})`)
       else L.push(`- ${when}: ${e.changes.join('; ')}`)
     }
     L.push('')
@@ -409,7 +410,13 @@ export function renderReport(r, { brand = null, lang = 'en', sizes = 'mm' } = {}
   }
   if (f?.inferred?.length) {
     L.push(`## ${t('Inferred (not seen by the scanner)')}`, '', ...head(mark('Region'), mark('Evidence')))
-    for (const i of f.inferred) L.push(`| ${i.region} | ${i.evidence} |`)
+    for (const i of f.inferred) L.push(`| ${i.region} | ${[i.evidence, photoSource(i, t)].filter(Boolean).join(' ')} |`)
+    L.push('')
+  }
+  // The person's photos (photos.js): what the model was given, and that none of it was measured.
+  if (r.photos?.given?.length) {
+    L.push(`## ${t('Photos given')}`, '', t(r.photos.seen.length ? mark('Given with the scan for the AI model, to say what is there where the scan did not see. No size was measured on them, and the score is against the scan alone.') : mark('Given with the scan, and not looked at: see the warnings.')), '')
+    r.photos.given.forEach((p, k) => L.push(`- ${t('Photo {n}', { n: k + 1 })}: ${t(SHOWS_SHORT[p.shows] ?? SHOWS_SHORT.now)}${p.note ? ` ("${p.note}")` : ''}`))
     L.push('')
   }
   if (f?.skipped?.length) {
@@ -472,7 +479,7 @@ export function renderReport(r, { brand = null, lang = 'en', sizes = 'mm' } = {}
   L.push(`- *_deviation.png, *_views.png — ${cad(mark('the model against the scan'), mark('the scan against the CAD part'))}`)
   if (sz.inches) {
     // The sentences, whoever wrote them: names, what the person asked for and the logo are left as they are.
-    const names = [r.name, r.scanFile, r.inspect?.reference, ...measuredNames(r.inspect), brand?.company, ...Object.values(r.fields ?? {}), ...(r.edits ?? []).map((e) => e.instruction), ...(r.hints ?? []).map((h) => h.text), ...(r.standards ?? []).map((s) => (s.standard ? nameOf(s.standard) : null))].filter((x) => typeof x === 'string')
+    const names = [r.name, r.scanFile, r.inspect?.reference, ...measuredNames(r.inspect), brand?.company, ...Object.values(r.fields ?? {}), ...(r.edits ?? []).map((e) => e.instruction), ...(r.photos?.given ?? []).map((p) => p.note), ...(r.hints ?? []).map((h) => h.text), ...(r.standards ?? []).map((s) => (s.standard ? nameOf(s.standard) : null))].filter((x) => typeof x === 'string')
     return `${L.map((l) => (l.startsWith('![') ? l : sz.say(l, { keep: names, bare: true }))).join('\n')}\n`
   }
   return `${L.join('\n')}\n`

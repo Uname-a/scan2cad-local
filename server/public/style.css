@@ -846,6 +846,7 @@ body.bench .log { max-height: none; }
 .assume { display: grid; gap: 6px; }
 .assume h3 { margin: 0; }
 .assume-list { margin: 0; padding-left: 22px; display: grid; gap: 3px; }
+.assume-list a { color: var(--accent); }
 .a-more summary { cursor: pointer; font-size: var(--fs-s); color: var(--dim); }
 .a-more[open] summary { margin-bottom: var(--s1); }
 #a-inferred li::marker { color: var(--inferred-ink); font-weight: 700; }
@@ -1638,6 +1639,20 @@ button.big:disabled { box-shadow: none; }
 /* A scan looked at before it runs: no model beside it to switch on and off. */
 .viewer-wrap.looking label:has(#v-model),
 .viewer-wrap.looking label:has(#v-scan) { display: none; }
+
+/* Photos of the part for the AI model (photos.js, ROADMAP.md A10). */
+.photo-field { margin: var(--s1) 0 var(--s2); border-radius: var(--radius-s); min-width: 0; }
+.photo-field[hidden] { display: none; }
+.photo-field.over { outline: 2px dashed var(--accent); outline-offset: 2px; }
+.photo-list { list-style: none; margin: 0 0 var(--s1); padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: var(--s2); }
+.photo-list[hidden] { display: none; }
+.photo-list li { display: flex; align-items: center; gap: var(--s2); border: 1px solid var(--line); border-radius: var(--radius-s); padding: var(--s1); min-width: 0; }
+.photo-list img { width: 64px; height: 64px; flex: none; object-fit: cover; border-radius: 6px; background: var(--soft); }
+.photo-says { flex: 1; min-width: 0; display: grid; gap: var(--s1); }
+.photo-says select, .photo-says input { width: 100%; min-width: 0; margin: 0; font-weight: 400; }
+.photo-note { margin: var(--s1) 0 0; }
+body[data-level="simple"] .ask > .ask-photos { grid-area: 3 / 1 / auto / -1; margin: 0; }
+body[data-level="simple"] .ask > .ask-row > #t-ask-model { grid-row: 4; }
 
 /* ---- Windows' contrast themes (STUDIO.md W66) ----
    With one on, the browser puts the person's few colours in place of the app's, and drops shadows: what was said by a

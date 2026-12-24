@@ -51,6 +51,8 @@ import { WatchedFolder, overlaps as watchedOverlaps } from './watched.js'
 import { PlanRuns, planJob } from './planruns.js'
 import { Plans } from './plans.js'
 import { planRoutes } from './planroutes.js'
+import { photoRoutes } from './photoroutes.js'
+import { PhotoPage, usePhotoPage } from './photopage.js'
 import { makeScannerBridge } from './capture/bridge.js'
 import { changedSince, fingerprint, readRecord } from './record.js'
 import { PROVIDERS, isLocalUrl } from './providers.js'
@@ -74,7 +76,8 @@ import { partsCsv, partsOf, stepsOf } from './partsout.js'
 import { PARTS_LABELS, askable, keptParts } from './partsplit.js'
 import { assemblyOf } from './stepassembly.js'
 import { versionFacts, versionFile, versionSide } from './versions.js'
-import { costSource, estimatePart, monthSpend, priceOf } from './cost.js'
+import { costSource, estimatePart, monthSpend, photosCost, priceOf } from './cost.js'
+import { MAX_PHOTOS, photosFor } from './photos.js'
 import { aboutHowLong, routeFor, runsOf, scanSize, sizeIn } from './howlong.js'
 import { jobDetails } from './presets.js'
 import { compareRuns, runFacts } from './compare.js'
@@ -420,12 +423,12 @@ function cookie(req, name) {
   return null
 }
 
-/** The graphics card's page (cloud/cardhost.js) for the service run alone: a headless browser of its own, never shown, in a profile of its own beside the engine's. */
-function cardBrowser(settings) {
+/** The graphics card's page (cloud/cardhost.js), or the one that reads photos (photopage.js), for the service run alone: a headless browser of its own, never shown, in a profile of its own beside the engine's. */
+function cardBrowser(settings, profile = 'card-profile') {
   const hidden = { get: () => ({ engine: { ...settings.get().engine, showWindow: false } }) }
   let host = null
   return {
-    open: (url) => (host ??= new BrowserHost({ settings: hidden, profile: path.join(CONFIG_DIR, 'card-profile') })).open(url),
+    open: (url) => (host ??= new BrowserHost({ settings: hidden, profile: path.join(CONFIG_DIR, profile) })).open(url),
     close: () => host?.stop(),
   }
 }
@@ -436,9 +439,10 @@ function cardBrowser(settings) {
  * onQuit, given by the desktop app, lets the command line close an app it
  * started hidden (POST /api/app/quit). pageName: a host name of this launch's own under .localhost the page is
  * opened on, the service run alone (main.js); its address is pageUrl. cardPage: { open(url), close() }, the desktop
- * app's window for the graphics card's page (card-window.cjs); without one, a browser of the service's own.
+ * app's window for the graphics card's page (card-window.cjs); without one, a browser of the service's own. photoPage: as
+ * cardPage, for the page that makes reference photos smaller (photopage.js).
  */
-export async function startService({ pageHost = null, pageName = null, cardPage = null, port = PORT, log = (m) => console.log(m), openInbox = true, apiToken = null, vault = null, onQuit = null, maxUpload = MAX_UPLOAD, slicers = null, slicing: givenSlicing = null, engineKeys = null, enginesDir = ENGINES_DIR } = {}) {
+export async function startService({ pageHost = null, pageName = null, cardPage = null, photoPage = null, port = PORT, log = (m) => console.log(m), openInbox = true, apiToken = null, vault = null, onQuit = null, maxUpload = MAX_UPLOAD, slicers = null, slicing: givenSlicing = null, engineKeys = null, enginesDir = ENGINES_DIR } = {}) {
   if (pageName && !/^[a-z0-9-]+\.localhost$/i.test(pageName)) throw new Error(`Not a name under .localhost: ${pageName}`)
   const settings = new Settings(undefined, { vault })
   const syslog = (m) => log(`[${new Date().toLocaleTimeString()}] ${m}`)
@@ -455,6 +459,8 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
   // The graphics card for their neighbour searches (GPU.md GP15), unless Settings › Engine › Engine graphics is on Software.
   const card = new CardHost({ ...(cardPage ? { open: (url) => cardPage.open(url), close: () => cardPage.close() } : cardBrowser(settings)), wanted: () => graphicsChoice(settings.get()) !== 'software', log: syslog })
   useCardHost(card)
+  const photoReader = new PhotoPage(photoPage ? { open: (url) => photoPage.open(url), close: () => photoPage.close() } : cardBrowser(settings, 'photo-profile'))
+  usePhotoPage(photoReader)
   const inbox = new Inbox({ jobs, folder: settings.get().inbox.folder || defaultInbox(), log: syslog, presets: () => settings.get().presets, cleaning: () => settings.get().cleaning, stateFile: path.join(CONFIG_DIR, 'inbox-taken.json'), plans: { named: plans.byName, ready: (plan) => plans.ready(plan, jobs), job: (plan, { name, source, steps, ...details }) => planJob({ jobs, plans, plan, name, source, steps, details }) } })
   // An inbox folder that cannot be made (a drive gone, no rights) is said, and the app starts without it (AUDIT A18).
   const startInbox = () => {
@@ -1056,7 +1062,8 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       return send(res, 200, settings.get().calibration)
     }
     // What a part costs with a model, about, and this month's spend against its limit (cost.js, AUDIT F3).
-    // ?provider=&model= for another model than Settings' (Run again with…); provider none: the built-in route.
+    // ?provider=&model= for another model than Settings' (Run again with…); provider none: the built-in route. photos=: how
+    // many reference photos go with it, and what they add (part.photosUsd).
     if (p === '/api/cost' && m === 'GET') {
       const s = settings.get()
       const provider = url.searchParams.get('provider') || s.llm.provider
@@ -1066,6 +1073,8 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       const part = none
         ? { usd: 0, basis: 'none', runs: 0, tokens: null, capped: false, limit: 0 }
         : estimatePart({ provider, model, local: runsHere(settings, provider), jobs: list, price: runsHere(settings, provider) ? null : await priceOf(settings, provider, model), maxCostUsd: s.llm.maxCostUsd })
+      const photos = Math.min(MAX_PHOTOS, Math.max(0, Math.round(Number(url.searchParams.get('photos'))) || 0))
+      if (photos && !none) part.photosUsd = runsHere(settings, provider) ? 0 : photosCost(photos, { jobs: list, price: await priceOf(settings, provider, model) })
       return send(res, 200, { provider: none ? 'none' : provider, model: none ? '' : model || PROVIDERS[provider]?.defaultModel || '', part, month: monthSpend(jobs.dir, { limit: s.llm.maxMonthUsd, jobs: list }), cost: none ? { source: 'local' } : costSource(settings, provider, model), tokenLimit: Number(s.llm.maxRunMTokens) || 0 })
     }
     // About how long a run takes, from past runs like it (howlong.js, STUDIO.md W46): ?job= for a job, or ?scan=<format>:<bytes>
@@ -1732,6 +1741,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         return send(res, 400, { error: err.message })
       }
     }
+    if (await photoRoutes({ req, res, p, m, url, send, readJson, jobs, headers: outFileHeaders })) return
     if (await planRoutes({ req, res, p, m, url, send, readJson, receiveUpload, plans, runs: planRuns, jobs, maxUpload })) return
     if (await measureRoutes({ req, res, p, m, send, readJson, measuring })) return
     // The part built again with another model, as a new job beside it (jobs.runAgain): { provider, model }, provider 'none' for the built-in route.
@@ -1929,7 +1939,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       const ses = agentSession(j.id)
       // A change in Studio is taken up with its brief; one that is over says how it ended.
       ses?.take()
-      return send(res, 200, ses ? { open: true, brief: ses.brief, calls: ses.calls, since: new Date(ses.since).toISOString(), ...(ses.studio ? { studio: true, change: ses.change } : {}) } : { open: false, status: j.status, stage: j.stage ?? null, external: j.llm?.provider === 'external', over: agentFarewell(j.id), held: j.status === 'queued' ? (jobs.engineHeld?.() ?? null) : null })
+      return send(res, 200, ses ? { open: true, brief: ses.brief, pictures: ses.pictures ?? [], calls: ses.calls, since: new Date(ses.since).toISOString(), ...(ses.studio ? { studio: true, change: ses.change } : {}) } : { open: false, status: j.status, stage: j.stage ?? null, external: j.llm?.provider === 'external', over: agentFarewell(j.id), held: j.status === 'queued' ? (jobs.engineHeld?.() ?? null) : null })
     }
     if (mm && m === 'POST') {
       const ses = agentSession(mm[1])
@@ -2047,8 +2057,8 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': png.length, 'Cache-Control': url.searchParams.has('t') ? 'private, max-age=86400' : 'no-store', ...outFileHeaders(f) })
       return res.end(png)
     }
-    // A picture the model saw during its run (agent.js view-<time>-<n>.<ext>), shown in its line of the activity log (AUDIT U13).
-    mm = p.match(/^\/api\/jobs\/([\w-]+)\/seen\/(view-[\w-]+\.(png|jpe?g|webp|gif))$/)
+    // A picture the model saw during its run (agent.js view-<time>-<n>.<ext>, photo-<n>.<ext>), shown in its line of the activity log (AUDIT U13).
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/seen\/((?:view|photo)-[\w-]+\.(png|jpe?g|webp|gif))$/)
     if (mm && m === 'GET') {
       const f = path.join(jobs.dirOf(mm[1]), 'agent', mm[2])
       if (!jobs.get(mm[1]) || !fs.existsSync(f)) return send(res, 404, 'Not found')
@@ -2103,17 +2113,21 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
             }
             if (r?.route !== 'profile') throw new Error('Only a part the built-in route made is improved this way: ask for a change instead.')
             b.instruction = improveInstruction(r)
+            b.photos = (j.photos ?? []).filter((x) => !x.change).map((x) => x.id)
           }
           if (typeof b.instruction === 'string') {
             // A change in words, made by the AI model (pipeline.js runEdit).
             const instruction = b.instruction.replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim()
             if (!instruction) throw new Error('Say what to change.')
             if (instruction.length > 2000) throw new Error('Keep the instruction under 2000 characters.')
+            // The photos given with it, by their ids (photoroutes.js).
+            const photos = photosFor(j.photos, Array.isArray(b.photos) ? b.photos.map(String) : []).map((x) => x.id)
+            if (Array.isArray(b.photos) && b.photos.length > photos.length) throw new Error(b.photos.length > MAX_PHOTOS ? `Give ${MAX_PHOTOS} photos at most with a change.` : 'One of these photos is not kept with the part.')
             const cfg = settings.get()
             const local = Boolean(PROVIDERS[cfg.llm.provider]?.local)
             if (!cfg.pipeline.useLlm || !cfg.llm.model) throw new Error('No AI model is set up: choose one in Settings → AI model.')
             if (!local && PROVIDERS[cfg.llm.provider]?.needsKey !== false && !settings.keyFor(cfg.llm.provider)) throw new Error(`No API key for ${PROVIDERS[cfg.llm.provider]?.label ?? cfg.llm.provider}: add it in Settings → AI model.`)
-            return send(res, 200, jobs.summary(jobs.edit(j.id, choice ? { instruction, choice } : { instruction }, { asked: true })))
+            return send(res, 200, jobs.summary(jobs.edit(j.id, { instruction, ...(choice ? { choice } : {}), ...(photos.length ? { photos } : {}) }, { asked: true })))
           }
           if (!fs.existsSync(treeFile)) throw new Error('This part has no feature tree saved: run it again to get one.')
           planEdits(JSON.parse(fs.readFileSync(treeFile, 'utf8')), b.edits)
@@ -2409,7 +2423,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'Cache-Control': 'no-store' })
       return res.end(body)
     }
-    // A diagnostics bundle for support (diagnostics.js, AUDIT F8): a job's, or the app's alone. ?pictures=0 leaves the agent's pictures out.
+    // A diagnostics bundle for support (diagnostics.js, AUDIT F8): a job's, or the app's alone. ?pictures=0 leaves the agent's pictures out; ?photos=1 puts the person's own photos in.
     mm = p.match(/^\/api(?:\/jobs\/([\w-]+))?\/diagnostics$/)
     if (mm && m === 'GET') {
       const j = mm[1] ? jobs.get(mm[1]) : null
@@ -2418,7 +2432,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       const hardware = await detectHardware().catch((err) => ({ error: err.message }))
       const pictures = !['0', 'false', 'no'].includes(url.searchParams.get('pictures') ?? '')
       const engineNow = await engineState().catch(() => null)
-      const b = await buildDiagnostics({ job: j && { id: j.id, dir: jobs.dirOf(j.id) }, settings, configDir: CONFIG_DIR, secrets: [apiToken], engineLog, engine: engineNow && { ...engineNow, inUse: engineUpdates.view().running }, hardware, pictures })
+      const b = await buildDiagnostics({ job: j && { id: j.id, dir: jobs.dirOf(j.id) }, settings, configDir: CONFIG_DIR, secrets: [apiToken], engineLog, engine: engineNow && { ...engineNow, inUse: engineUpdates.view().running }, hardware, pictures, photos: url.searchParams.get('photos') === '1' })
       res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': b.zip.length, 'Content-Disposition': attachment(b.name), 'Cache-Control': 'no-store' })
       return res.end(b.zip)
     }
@@ -2504,6 +2518,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         'the model runner': () => RUNTIMES.builtin.stop(),
         "the model runner's watch": () => RUNTIMES.builtin.stopWatching(),
         'the graphics card page': () => card.stop(),
+        'the page that reads photos': () => photoReader.stop(),
         'the inbox': () => inbox.stop(),
         'the watched folder': () => watched.stop(),
         'the measuring': () => measuring.stop(),

@@ -3,9 +3,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { box, cyl, diff, compile, meshOf, volumeOf, sampleSurface, inRegion, rotationOf, applyRot } from '../bench/shapes.js'
 import { meshFromIndexed, thickness, gap, extent, diameter, spacing, distanceTo, fitCircle, meshVolume } from '../bench/measure.js'
-import { makeScan, posedDim, truthOf } from '../bench/parts.js'
-import { scoreDims } from '../bench/score.js'
+import { PARTS, makeScan, posedDim, truthOf } from '../bench/parts.js'
+import { drawPart, pngOf } from '../bench/photo.js'
+import { measureDim, scoreDims } from '../bench/score.js'
 import { table } from '../bench/table.js'
+import { cleanPhoto } from '../src/photos.js'
 
 const z = [0, 0, 1]
 const plate = (r = 3) => diff(box([-20, -10, 0], [20, 10, 5]), cyl('z', [-12, 0, 0], r, -1, 6), cyl('z', [12, 0, 0], r, -1, 6))
@@ -174,4 +176,20 @@ test('a scan with a side scanned twice: the faces there doubled, the passes apar
   let out = 0
   for (let i = 0; i < P.length; i += 3) if (P[i + 1] > 5.25) out++
   assert.ok(out > 50, `${out} points out on the second pass`)
+})
+
+test('the parts with a photo: it shows what the scan does not, and the size that tells is missing without it (ROADMAP A10)', () => {
+  for (const [id, size] of [['linklug', 'Lug there, its width'], ['hexplate', 'Pocket, across flats']]) {
+    const def = PARTS[id]
+    const dim = def.dims.find((d) => d.name === size)
+    const whole = meshFromIndexed(meshOf(compile(def.part), ...def.bounds, 0.5))
+    assert.ok(Math.abs(measureDim(whole, dim) - dim.value) <= dim.tol, `${id}: ${measureDim(whole, dim)}`)
+    // Where the size is, the scan has nothing: broken off, or the face stood on.
+    const said = measureDim(meshFromIndexed(id === 'linklug' ? meshOf(compile(PARTS.link.part), ...def.bounds, 0.5) : meshOf(compile(diff(box(...def.bounds), cyl('z', [0, 0, 0], 4.2, -1, 9))), ...def.bounds, 0.5)), dim)
+    assert.ok(said === null || Math.abs(said - dim.value) > dim.tol, `${id} without it: ${said}`)
+    const [{ from, up }] = def.photos
+    const png = pngOf(drawPart(def, { from, up, width: 80, height: 60 }))
+    const kept = cleanPhoto(png)
+    assert.deepEqual([kept.mime, kept.width, kept.height], ['image/png', 80, 60])
+  }
 })

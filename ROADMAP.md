@@ -7,7 +7,7 @@ Written 22 November 2026, after 0.10.0. What to build next so the app makes
 more of the part by itself, stays easy for someone who only wants a STEP, and
 goes as deep as an engineer wants: against the scan-to-CAD programs people buy,
 against your own scan2stl, and against what users of these programs keep asking
-for. Phases 1 to 3 are built, and of phase 4 all but A10, D9 and D10
+for. Phases 1 to 3 are built, and of phase 4 all but D9 and D10
 (24 December); each item says what it left.
 
 **What it rests on.** The app as of 0.10.0 (`FEATURES.md`), `PLAN.md`'s open
@@ -262,7 +262,7 @@ agent tools and the command line. Nothing is taken out of Engineer.
   scanned on one table give two parts, each with its own sizes in
   tolerance, and one STEP of both in place.
 - **A10 · Reference photos for the AI model · Both · M · P1.** Asked for by
-  the user, 24 December; not built. A scan does not show everything: the
+  the user, 24 December; built the same day (below). A scan does not show everything: the
   piece that broke off, a side the scanner missed, a hole filled with glare, a
   face too dark to read. Today the model has the scan, the person's words and
   the pictures the app draws of the scan, and guesses the rest from symmetry,
@@ -315,6 +315,32 @@ agent tools and the command line. Nothing is taken out of Engineer.
   clicked on both, so that the outline of what is missing can be read off it
   with a ± of its own. A part from photos alone, with no scan, stays out, as
   decided on 22 November.
+  **Built (24 December)** (`server/src/photos.js`, `photopage.js`,
+  `photoroutes.js`, `public/photos.js`): in New scan, the look at a scan
+  before it runs, "Ask for a change" and Studio's; `--photo`,
+  `--photo-before` and `--photo-side`; `PUT /api/jobs/{id}/photos`;
+  `photos` on MCP's start, build and change, your own agent getting the
+  pictures and the tool; pictures in the inbox named after a scan or in a
+  folder of its name. Read by their bytes, never by their names; 25 MB and 64
+  million pixels each, eight a run and 24 a part. Of the file's own notes only
+  which way up it is is kept (a wide-gamut photo's colours shift a little).
+  The model is sent a JPEG drawn anew by a hidden page, 1280 pixels at most
+  (768 for a small context), and the tool cuts a close-up from the photo kept.
+  "Add a photo of it…" stands beside "Add a scan of it…" where an AI model
+  that sees is set up. The second AI model that reviews a part is told of the
+  photos and not sent them. HEIC is refused with the way round: neither the
+  app nor its browser reads it on every computer.
+  **Tried** with a scripted model server, never a paid one: what is sent (the
+  photos smaller, a 4000 × 3000 one lying on its side sent upright at 1280 ×
+  960, none of its camera or place; there again after a hand-over; none to a
+  model without vision), and the page in the real app at 1200 and 1000 pixels,
+  with the real engine. The bench has the two parts (`linklug`, `hexplate`),
+  their photos drawn from the true shape, and `--photos no` or another
+  part's.
+  **Left:** the proof itself, which needs a model that sees and is paid for:
+  both details made with the photos and missed without, no size lost by them,
+  another part's photo changing nothing; then the real broken part. No
+  telephone's own photo was tried, only one made like it.
 
 ## B. Getting a good scan in
 
@@ -757,8 +783,8 @@ against the program itself before relying on it.
 5. **Phase 4 (added 23 December, from a review of every open plan):** B8 a
    scan added to a part already built, B7 inspection by datums and limits, D8
    a drawing of the part and A9 several parts from one scan are built. Left:
-   A10 reference photos for the AI model and D10 your own agent or ChatGPT
-   plan in place of an API key (both asked for 24 December); D9 a copy
+   A10's proof with a paid model, its photos built; D10 your own agent or
+   ChatGPT plan in place of an API key; D9 a copy
    anyone can open; the 0.001 mm skins A9 found over the flange's
    holes; B8's points picked on the page and a flat part turned over; and what
    A2 to A7 and D7 say they do not do. Their places are in `FEATURES.md`. The window's own items are `STUDIO.md`

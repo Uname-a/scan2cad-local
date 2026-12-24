@@ -5,12 +5,14 @@ import { $, api, detail, esc, isStale, level, selected, staleError, state } from
 import { nextDetails, resetDetails } from '../choices.js'
 import { cameBack, dragOutEnded } from '../dragout.js'
 import { mark, t, tn } from '../i18n.js'
+import { isPhotoName, mayBeTextured, withScan } from '../photos.js'
 import { tu } from '../lengths.js'
 import { fail, notify } from '../ui.js'
 import { select } from './detail.js'
 import { refresh } from './header.js'
 import { takeFiles } from './newscan.js'
 import { offerGroup } from './partgroups.js'
+import { nextPhotos } from './photos.js'
 import { clearDetail, renderJobs } from './parts.js'
 import { clearPlan, planNow } from './plans.js'
 
@@ -76,6 +78,7 @@ export const isMarkerList = (f) => /\.(txt|asc|csv)$/i.test(f.name) && /marker/i
 /**
  * What each file is taken for, as the next scans' purpose has it: scans; cads, the STEP a scan is checked against;
  * lists of named points for that check; sidecars (MTL, textures, a glTF's .bin, marker lists when cleaning); and unused.
+ * photos: pictures beside scans that carry no textures, for the AI model (photos.js); none where no model makes the part.
  * wrong: why nothing can start with them, in words, or ''.
  */
 export async function sortFiles(files) {
@@ -93,10 +96,11 @@ export async function sortFiles(files) {
   // A list of named points (CAPTURE.md Y48): a CSV or TXT whose header names a point and x, y, z, read off each scan
   // checked against a STEP; of the scan's name, or the only one.
   const lists = cads.length ? named : []
+  const photos = scans.length && !cads.length && !planNow() && !['clean', 'inspect'].includes(purpose) && !mayBeTextured(files.map((f) => f.name)) ? files.filter((f) => isPhotoName(f.name)) : []
   // Sidecars only: a folder dropped whole may hold notes or other files the service would refuse.
   // A glTF's .bin goes with it. Cleaning, the marker lists (Revo Scan's .mkf, Shining's .p3, a text list) go too, for
   // marker alignment (server cloud/markerfile.js).
-  const sidecars = files.filter((f) => !scans.includes(f) && (/\.(mtl|png|jpe?g|bmp|webp|bin)$/i.test(f.name) || (purpose === 'clean' && (/\.(mkf|p3)$/i.test(f.name) || isMarkerList(f)))))
+  const sidecars = files.filter((f) => !scans.includes(f) && !photos.includes(f) && (/\.(mtl|png|jpe?g|bmp|webp|bin)$/i.test(f.name) || (purpose === 'clean' && (/\.(mkf|p3)$/i.test(f.name) || isMarkerList(f)))))
   const wrong = !scans.length
     ? t('No scan among these files. Drop an STL, PLY, OBJ or 3MF.')
     : planNow()
@@ -106,7 +110,7 @@ export async function sortFiles(files) {
       : purpose === 'inspect' && !scans.some(cadFor)
         ? t('To check a scan against its CAD part, drop the STEP of the part with the scan.')
         : ''
-  return { scans, cads, lists, sidecars, cadFor, wrong, unused: files.filter((f) => ![...scans, ...cads, ...lists, ...sidecars].includes(f)) }
+  return { scans, cads, lists, sidecars, photos, cadFor, wrong, unused: files.filter((f) => ![...scans, ...cads, ...lists, ...sidecars, ...photos].includes(f)) }
 }
 
 /**
@@ -129,8 +133,10 @@ export async function submitFiles(fileList, { answered = false } = {}) {
     notify(t('Start the engine first: your scan is kept, and goes in as soon as the engine starts.'))
     return
   }
-  const { scans, lists, sidecars, cadFor, wrong } = await sortFiles(files)
+  const { scans, lists, sidecars, photos, cadFor, wrong } = await sortFiles(files)
   if (wrong) return notify(wrong, { bad: true })
+  // Dropped past the window with its scan: held as the window would have (one that is no photo is said there).
+  if (photos.length) await nextPhotos.add(photos)
   // One job per scan; sidecars go with the scan that shares their base name, or with the only one.
   const listFor = (scan) => lists.find((l) => nameBase(l.name) === nameBase(scan.name)) ?? (lists.length === 1 ? lists[0] : null)
   const purpose = purposeNow()
@@ -193,6 +199,8 @@ export async function submitFiles(fileList, { answered = false } = {}) {
         })
         before += f.size
       }
+      // Each scan's photos: all of them with the only one, else those its name begins.
+      if (!cad && !plan && !['clean', 'inspect'].includes(purpose)) await nextPhotos.send(job.id, nextPhotos.list().filter((p) => withScan(p.file.name, scan.name, pieces ? [scan.name] : scans.map((s) => s.name))))
       uploads.delete(job.id)
       came.push(job)
       if (!plan && looksFirst(job.purpose, job.cleanPreset)) {
@@ -212,6 +220,7 @@ export async function submitFiles(fileList, { answered = false } = {}) {
   // Every scan failed: the details stay as they were, for the scans to be dropped again.
   if (failed.length && failed.length === (pieces ? 1 : scans.length)) throw Object.assign(new Error(failed.join(' · ')), { noneIn: true })
   $('#next-desc').value = ''
+  nextPhotos.clear()
   $('#next-tol').value = ''
   clearPlan()
   resetDetails()

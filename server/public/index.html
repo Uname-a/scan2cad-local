@@ -158,7 +158,7 @@
         </li>
         <li id="setup-consent">
           <h3>2 · Start the engine</h3>
-          <p data-i18n-html>Banana Scan runs on this computer. <b>When an AI model is set up, what it reads goes to that model’s provider</b>: measurements, reports, pictures of the part and file names. That’s unless the model runs on this computer (built in, Ollama, LM Studio). Don’t process parts you may not share with your provider.</p>
+          <p data-i18n-html>Banana Scan runs on this computer. <b>When an AI model is set up, what it reads goes to that model’s provider</b>: measurements, reports, pictures of the part, file names, and what you give with a scan — its description, your hints and your photos of the part. That’s unless the model runs on this computer (built in, Ollama, LM Studio). Don’t process parts you may not share with your provider.</p>
           <button type="button" id="setup-consent-btn" class="primary">I understand — start the engine</button>
           <span id="setup-consent-msg" class="dim" role="status"></span>
         </li>
@@ -218,8 +218,9 @@
               <button type="button" id="d-sent" hidden>What was sent to the AI model…</button>
               <button type="button" id="d-delete" class="danger">Delete</button>
               <hr>
-              <a id="d-diag" href="#" title="A zip for support: this part’s log, the AI model’s record of the run and the pictures it saw, the app’s versions and settings, keys and tokens taken out. Nothing is sent.">Save diagnostics</a>
+              <a id="d-diag" href="#" title="A zip for support: this part’s log, the AI model’s record of the run and the pictures it saw, the app’s versions and settings, keys and tokens taken out. Your own photos of the part are not in it. Nothing is sent.">Save diagnostics</a>
               <a id="d-diag-nopics" href="#" title="The same zip without the pictures the AI model looked at: smaller, and none of the part’s shape in pictures">Save diagnostics without pictures</a>
+              <a id="d-diag-photos" href="#" hidden title="The same zip with your own photos of the part too, as the AI model saw them">Save diagnostics with your photos</a>
             </div>
           </div>
         </div>
@@ -284,6 +285,7 @@
           <label id="lk-units-wrap">Units of the file <select id="lk-units"><option value="">Auto: what the file says, else mm</option><option value="mm">Millimetres</option><option value="cm">Centimetres</option><option value="in">Inches</option></select></label>
           <label id="lk-tol-wrap">Tolerance ± mm <input id="lk-tol" data-mm type="number" step="0.01" min="0" placeholder="auto"></label>
           <label id="lk-desc-wrap" class="look-wide">What is it? <textarea id="lk-desc" rows="1" maxlength="4000" placeholder="e.g. Aluminium mounting bracket, machined; M5 clearance holes; the underside wasn’t scanned"></textarea></label>
+          <div id="lk-photos" class="look-wide"></div>
           <label class="lk-own eng">Project <input id="lk-project" maxlength="120"></label>
           <label class="lk-own eng">Part number <input id="lk-number" maxlength="80"></label>
           <label class="lk-own eng">Revision <input id="lk-revision" maxlength="40"></label>
@@ -1063,6 +1065,7 @@
         <div class="ask">
           <label for="t-ask"><span class="simple-only">Ask for a change, in your own words</span><span class="eng">Say what to change, in your own words</span></label>
           <textarea id="t-ask" rows="3" maxlength="2000" placeholder="Make the two mounting holes Ø8 mm, through. Add a 1 mm fillet on the top edges."></textarea>
+          <div id="t-photos" class="ask-photos"></div>
           <div class="ask-row"><span id="t-ask-model" class="dim small"></span><button type="button" id="t-ask-point" class="ghost" title="Click the part in the 3D view: where you clicked is written into the request">Point at the part</button><button type="button" id="t-ask-go" class="primary">Update the part</button></div>
           <div id="t-ask-studio" class="ask-row" hidden><span class="small">This part is open in Studio: ask for the change there, under “Ask for a change”.</span><button type="button" id="t-ask-studio-go">Go to Studio</button></div>
           <div id="t-ask-setup" class="ask-row" hidden><span class="small">Asking for a change needs an AI model.</span><button type="button" id="t-ask-choose">Choose a model</button></div>
@@ -1198,6 +1201,9 @@
     </select></label>
     <p class="dim small purpose-note" id="next-clean-note" hidden></p>
     <label>What is it? <textarea id="next-desc" rows="2" placeholder="e.g. Aluminium mounting bracket, machined; M5 clearance holes; the underside wasn’t scanned"></textarea></label>
+    <!-- Photos for the AI model (ROADMAP.md A10, photos.js). -->
+    <div id="next-photos"></div>
+    <p id="next-photos-alone" class="small dim" role="status" hidden>With several scans, a photo goes with the scan its file is named after: bracket.jpg with bracket.stl. Those named after none go with no scan; they can be added in the look at each.</p>
     <div class="two">
       <label>Material <input id="next-material" maxlength="80" placeholder="e.g. Aluminium 6061"></label>
       <label>Process <input id="next-process" maxlength="80" placeholder="e.g. machined, cast, printed"></label>

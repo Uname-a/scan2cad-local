@@ -35,6 +35,9 @@ it.
 | `--units mm\|cm\|m\|in` | The scan's units, when its file does not say. |
 | `--broken whole\|piece` | A broken part: rebuilt whole, or the missing piece alone. |
 | `--description <text>` | What the part is: material, process, known sizes. |
+| `--photo <file>` | A photo of the part, for the AI model: what is there where the scan did not see. JPEG, PNG or WebP. It goes to the model's provider, unless the model runs on this computer, without the place, time and camera in its file. Each of the three as often as wanted, 8 photos in all, with one scan or the pieces of one part; not with `--clean` or `--route builtin`. |
+| `--photo-before <file>` | One of the part before it broke, or of another like it. |
+| `--photo-side <file>` | One of a side the scan missed. |
 | `--scanner-coordinates` | Export where the part sat in the scan, so the parts of an assembly line up. |
 | `--squared` | Export on the part's axes instead. With neither, as the app's settings say. |
 | `--pieces` | The scans are pieces of one part (its top and its underside, say): one job, each placed on the largest where they share surface and merged before modelling. |

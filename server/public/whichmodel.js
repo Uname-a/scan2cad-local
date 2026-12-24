@@ -68,6 +68,20 @@ export function paidModels(job, state, opts) {
   return [...(m?.paid ? [m.label] : []), ...besides(job, state, opts)]
 }
 
+/**
+ * Who looks at a part's photos in such a run (photos.js photoWords): { by: 'none' | 'external' | 'local' | 'cloud', model,
+ * sees, also: the paid fallback a model on this computer may hand them on to }. The second opinion is not sent them.
+ */
+export function photosGoTo(job, state, { change = false } = {}) {
+  const s = state?.settings
+  if (!change && job?.llm?.provider === 'external') return { by: 'external', sees: true }
+  const m = modelNext(job, state, { change })
+  if (!m) return { by: 'none', sees: false }
+  const f = s.fallback
+  const also = !m.paid && f?.enabled && f.cloudOk === true && f.vision !== false && state.providers[f.provider] && !here(state, f.provider) ? [state.providers[f.provider].label, f.model || state.providers[f.provider].defaultModel || ''].filter(Boolean).join(' · ') : ''
+  return { by: m.paid ? 'cloud' : 'local', model: m.label, sees: s.llm?.vision !== false, also }
+}
+
 /** The line beside a button that starts such a run: '' where nothing is paid. */
 export function paidWords(job, state, opts) {
   const m = modelNext(job, state, opts)

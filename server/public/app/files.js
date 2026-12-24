@@ -138,6 +138,8 @@ function offerCad(job, main) {
 export function diagLinks(job) {
   $('#d-diag').href = `/api/jobs/${job.id}/diagnostics`
   $('#d-diag-nopics').href = `/api/jobs/${job.id}/diagnostics?pictures=0`
+  $('#d-diag-photos').href = `/api/jobs/${job.id}/diagnostics?photos=1`
+  $('#d-diag-photos').hidden = !job.photos?.length
 }
 $('#d-folder').hidden = !desktop
 menu($('#d-more'))

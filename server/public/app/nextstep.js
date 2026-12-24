@@ -12,6 +12,7 @@ import { standSquare } from '../tools/axes.js'
 import { openToolNamed } from '../tools/bar.js'
 import { openSpray } from './detail.js'
 import { pickScan, takesScan } from './addscan.js'
+import { photoOfMissing, takesPhoto } from './photos.js'
 import { showWhere } from './places.js'
 import { paidWords } from '../whichmodel.js'
 
@@ -29,6 +30,7 @@ const DO = {
   again: () => $('#d-route-ai').click(),
   improve: () => $('#d-route-improve').click(),
   scan: () => pickScan(),
+  photo: () => photoOfMissing(),
   where: () => showWhere(),
   spray: () => openSpray(),
 }
@@ -42,11 +44,11 @@ export const offers = (id) => steps.some((s) => s.id === id)
 /** The line drawn for the part on screen, of this grade ('close', 'look'; none for any other). */
 export function renderNext(grade) {
   const ai = Boolean(state?.settings?.pipeline?.useLlm && state.settings.llm?.model)
-  steps = nextSteps({ grade, result: detail?.result, ai, takes: takesScan(detail) })
+  steps = nextSteps({ grade, result: detail?.result, ai, takes: takesScan(detail), photo: takesPhoto() })
   const el = $('#d-next')
   el.hidden = !steps.length
   // The two that start a run at one press say what it costs money with; the others open something first.
-  const paid = (id) => (id === 'units' ? paidWords(detail.job, state) : id === 'improve' ? paidWords(detail.job, state, { change: true }) : id === 'scan' ? rebuildPaid(detail.job) : '')
+  const paid = (id) => (id === 'units' ? paidWords(detail.job, state) : id === 'improve' || id === 'photo' ? paidWords(detail.job, state, { change: true }) : id === 'scan' ? rebuildPaid(detail.job) : '')
   const row = (s) => `<div class="next-row"><span>${esc(saySizes([t(s.why, Object.fromEntries(Object.entries(s.vars).map(([k, v]) => [k, typeof v === 'number' ? num(v, 1) : v]))), paid(s.id)].filter(Boolean).join(' ')))}</span> <button type="button" data-next="${s.id}">${esc(t(BUTTONS[s.id]))}</button></div>`
   const [first, ...rest] = steps.map(row)
   const html = !first ? '' : level() === 'engineer' ? first + rest.join('') : `${first}${rest.length ? `<details><summary>${esc(t('Other things to try'))}</summary>${rest.join('')}</details>` : ''}`

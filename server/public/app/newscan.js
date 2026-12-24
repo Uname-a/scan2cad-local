@@ -9,6 +9,8 @@ import { t, tn } from '../i18n.js'
 import { howLong, takesWords } from './howlong.js'
 import { fail } from '../ui.js'
 import { paidWords } from '../whichmodel.js'
+import { withScan } from '../photos.js'
+import { nextPhotos } from './photos.js'
 import { planNow, readPlans } from './plans.js'
 import { handNow, looksFirst, purposeNow, showPurpose, sortFiles, submitFiles } from './upload.js'
 import { fmtSize } from './words.js'
@@ -48,6 +50,12 @@ async function showFiles() {
   const now = files
   const s = await sortFiles(files)
   if (now !== files) return
+  // Pictures dropped with a scan are photos for the AI model: into their own field, where each is said what it shows.
+  if (s.photos.length) {
+    files = files.filter((f) => !s.photos.includes(f))
+    await nextPhotos.add(s.photos)
+    return showFiles()
+  }
   sorted = s
   const role = (f) => (s.scans.includes(f) ? t('Scan') : s.cads.includes(f) ? t('CAD part to check against') : s.lists.includes(f) ? t('Named points') : s.sidecars.includes(f) ? t('Goes with the scan') : t('Not used'))
   $('#new-files').hidden = !files.length
@@ -76,8 +84,18 @@ export function sayPaid() {
   put('#drop-paid', $('#new-straight').checked && !looksFirst(purposeNow(), $('#next-clean').value), purposeNow())
   $('#sample-paid').textContent = paidWords({}, state)
 }
+/** The photos' field: where an AI model may make the part; with several scans, which photo goes with which is said. */
+function showPhotos() {
+  const p = sorted?.cads.length || planNow() ? 'inspect' : purposeNow()
+  $('#next-photos').hidden = p === 'clean' || p === 'inspect'
+  nextPhotos.draw()
+  const names = (sorted?.scans ?? []).map((f) => f.name)
+  const alone = names.length > 1 && !$('#next-pieces').checked ? nextPhotos.list().filter((x) => !names.some((n) => withScan(x.file.name, n, names))) : []
+  $('#next-photos-alone').hidden = $('#next-photos').hidden || !alone.length
+}
 function goWords() {
   sayPaid()
+  showPhotos()
   const n = $('#next-pieces').checked ? Math.min(1, sorted?.scans.length ?? 0) : (sorted?.scans.length ?? 0)
   const p = sorted?.cads.length || planNow() ? 'inspect' : purposeNow()
   const many = Math.max(1, n)
@@ -137,12 +155,18 @@ $('#new-go').onclick = async () => {
 }
 const closeNew = () => {
   files = []
+  nextPhotos.clear()
   dlg.close()
 }
 $('#new-x').onclick = closeNew
 $('#new-close').onclick = closeNew
 // Esc; not the file picker's own cancel, which comes up from its input.
-dlg.addEventListener('cancel', (e) => e.target === dlg && (files = []))
+dlg.addEventListener('cancel', (e) => {
+  if (e.target !== dlg) return
+  files = []
+  nextPhotos.clear()
+})
+document.addEventListener('next-photos', () => dlg.open && goWords())
 document.addEventListener('click', (e) => {
   if (!e.target.closest('[data-new-scan]')) return
   showPurpose()

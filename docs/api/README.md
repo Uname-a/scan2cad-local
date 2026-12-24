@@ -233,6 +233,7 @@ part. A run moves through these **stages** (`job.stage`): `ingest`, `engine`,
 | `result.json` | The run's result (below). |
 | `model.json` | The feature tree, for `GET …/model`. |
 | `agent/transcript.jsonl` | What was sent to the AI model, and the pictures it saw. |
+| `photos/` | The person's photos of the part, with nothing in them but the picture. |
 | `checkpoint.json`, `checkpoint.bananascan` | Where a paused or interrupted run picks up. |
 | `review.json`, `qa.json`, `inspect.json`, `align.json`, `sections.json`, `regions.json`, `provenance.json`, `angles.json`, `*.ply` | Readings behind the report and the 3D view. |
 

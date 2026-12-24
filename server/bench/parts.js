@@ -83,6 +83,8 @@ export const PARTS = {
     ],
     pose: { rotate: [18, -27, 41], move: [35, -62, 214] },
     seed: 11,
+    // A second scan (ROADMAP.md B8), the plate stood on its long edge: both faces seen, and the dots, but that edge.
+    second: { hidden: [{ normal: [0, -1, 0], minDot: 0.9 }], pose: { rotate: [-150, 20, 10], move: [10, 20, 300] }, seed: 12 },
     dims: [
       { name: 'Thickness', kind: 'thickness', at: [0, -20, 3], dir: z, value: 6 },
       { name: 'Length', kind: 'extent', at: [0, -21, 3], dir: [1, 0, 0], value: 80 },
@@ -164,6 +166,9 @@ export const PARTS = {
     ],
     pose: { rotate: [-12, 50, 95], move: [-48, -15, 230] },
     seed: 41,
+    // A second scan (ROADMAP.md B8), the flange on its rim: the scanner tilted into the bore from both ends, its middle
+    // and the underside seen; the side it stood on is not.
+    second: { hidden: [{ normal: [0, -1, 0], minDot: 0.9 }], pose: { rotate: [80, -15, 60], move: [5, -25, 250] }, seed: 42 },
     dims: [
       { name: 'Flange Ø', kind: 'diameter', side: 'outer', at: [0, 0, 4], axis: z, value: 60 },
       { name: 'Boss Ø', kind: 'diameter', side: 'outer', at: [0, 0, 14], axis: z, value: 30 },
@@ -421,6 +426,16 @@ export function makeScan(def, { noise = NOISE_MM } = {}) {
     }
   }
   return { positions: Float64Array.from(pos), triangles: Uint32Array.from(tris), normals: Float64Array.from(nrm) }
+}
+
+/**
+ * A part's second scan (its `second`: what that one did not see, and where the part sat then), made as the first is:
+ * its own noise, and the surface taken at other places (another cell, the grid begun elsewhere), as no two scans fall
+ * on the same points.
+ */
+export function makeSecond(def, second = def.second) {
+  const by = [0.11, 0.07, 0.13]
+  return makeScan({ ...def, cell: 0.9 * def.cell, bounds: [def.bounds[0].map((x, a) => x - by[a]), def.bounds[1]], ...second })
 }
 
 /**

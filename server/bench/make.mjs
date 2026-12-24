@@ -8,7 +8,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { PARTS, NOISE_MM, makeScan, posedDim, truthVolume } from './parts.js'
+import { PARTS, NOISE_MM, makeScan, makeSecond, posedDim, truthVolume } from './parts.js'
 
 export const DEFAULT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../testdata/reference')
 
@@ -52,11 +52,15 @@ export function makePart(id, dir = DEFAULT_DIR) {
   const file = `${id}.${def.format ?? 'stl'}`
   if ((def.format ?? 'stl') === 'ply') writePly(path.join(folder, file), scan)
   else writeStl(path.join(folder, file), scan)
+  // A second scan of it, of what the first did not see (run.mjs --second, ROADMAP.md B8).
+  const second = def.second ? `${id}-second.stl` : null
+  if (second) writeStl(path.join(folder, second), makeSecond(def))
   const ref = {
     title: def.title,
     why: def.why,
     synthetic: id,
     scan: file,
+    ...(second ? { second } : {}),
     units: 'mm',
     noiseMm: NOISE_MM,
     job: def.job ?? {},

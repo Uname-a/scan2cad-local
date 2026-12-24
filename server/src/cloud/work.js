@@ -25,6 +25,7 @@ import { verticesWithin } from './smoothplaces.js'
 import { textureOfJob } from './texture.js'
 import { framesTextureOfJob } from '../capture/frametexture.js'
 import { selfCheck } from './selfcheck.js'
+import { placeAndRead } from './addedread.js'
 import { cardWords, openCard } from './card.js'
 import { cardHostNow } from './cardhost.js'
 import { makePicture } from '../listpicture.js'
@@ -93,6 +94,8 @@ const TASKS = {
   alignPicked: ({ jobDir, state, move, onto, from, to, fine }) => ({ result: alignPicked(jobDir, state, { move, onto, from, to, fine }) }),
   alignMarkers: ({ jobDir, state, sizes, which }, log) => ({ result: alignMarkers(jobDir, state, { sizes, which, log }) }),
   alignFine: ({ jobDir, state, move, onto }) => ({ result: alignFine(jobDir, state, { move, onto }) }),
+  // A scan added to a part already built (ROADMAP.md B8).
+  addScan: (args, log) => ({ result: placeAndRead(args, log) }),
   alignShape: ({ jobDir, state, move, onto }) => ({ result: alignShape(jobDir, state, { move, onto }) }),
   aiPrepare: ({ jobDir, closeups }) => ({ result: prepareForAi(jobDir, { closeups }) }),
   aiRender: ({ jobDir, focus }) => ({ result: renderForAi(jobDir, focus) }),

@@ -1,13 +1,11 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Studio's tools, each seen to work
 
-Engine: Banana Scan 7300ac9 (ScanRuler 0.15.11). Run of 2026-12-24.
+Engine: Banana Scan 365280f (ScanRuler 0.15.11). Run of 2026-12-24.
 
-Seventy-four of the ribbon's tools were each run once to an OK on a made-up part,
+Seventy-five of the ribbon's tools were each run once to an OK on a made-up part,
 and the part was then put back as it was. A tool that cannot do its work would
-stand here with the reason; in this run there is none. *Edit the sketch* was
-run a second time: at the first the engine's page froze, a fault of the
-browser's (`STUDIO.md` W88), and the app started it afresh by itself. The other 29 are not
+stand here with the reason; in this run there is none. The other 29 are not
 tried here: aligning in one box, selecting, the regions, and what is made from
 them. They work in the page, or put several of the engine's tools together.
 
@@ -96,6 +94,7 @@ Both are made in `server/bench/toolpart.js`.
 | Surface | Patch network by numbers | `reverse_network_create` | four curves on the plate’s top | 1 patch |
 | Surface | Edit a patch network | `reverse_network_edit` | the network of four curves | a corner moved |
 | Surface | Surface in a box | kind `surface` | the lump | rms in mm 0.017 |
+| Surface | Extend | kind `extend` | an upright surface pulled from a line, its top edge | top in mm 25 |
 | Surface | Extract | kind `extract` | the ball’s fitted sphere | volume in mm³ 3053.666 |
 | Surface | Wrap | kind `wrap` | a rectangle on the bent bar’s cylinder | a raised patch |
 | Inspect | Fit against the scan | `reverse_body_compare` | the plate | the fit read |
@@ -110,7 +109,7 @@ Both are made in `server/bench/toolpart.js`.
 | Inspect | Clearance | `reverse_body_clearance` | the plate and a block 4 mm over it | a gap of 4 mm |
 | Inspect | Cutaway | the page’s own | the view | the view’s own, no tool of the engine’s: seen in the page |
 
-74 of 74 answered, on Banana Scan 0.15.11.
+75 of 75 answered, on Banana Scan 0.15.11.
 
 "Tried on" says what the tool was given; what it needed first (a sketch, a
 second body, a surface) was made for it.
@@ -134,6 +133,12 @@ places, a face picked with "Only what I am working on".
 "Fit as meant" (X11) was tried on the bench flange: its twelve faces taken at
 once, a wrong diameter typed, a relation left out, and what came of OK.
 
+Extend (X21) was tried on the bench bracket in the window itself: a rim's edges
+clicked in the view, its Loop, and an edge picked first and then the tool. The
+engine's four new ways to construct (X10: a mean plane, the scan's furthest
+point, a plane there, a line parallel through a point) were each asked of it on
+the same part, not through the box.
+
 "Fit a surface" (X23) and "Draw a patch network" (X26) were tried on the bench
 housing: a surface through its roof's region, the net and the reach dragged; six
 patches clicked, changed and undone.
@@ -148,7 +153,9 @@ patches clicked, changed and undone.
 - **Patch network by numbers**: on a scan with no open edge the engine's "all
   regions" can leave out the only one, so the box asks for a point in each.
 - **Patch network**: quick on the pebble. On the whole scan of the plate it ran
-  for more than five minutes and did not stop at its own limit. Give it a small
-  scan, or use Freeform body on a part of a large one.
+  for more than five minutes. Its limit counts laying out the scan too since
+  `365280f` (tried: 5 s on the bracket's 122,593 triangles, refused after 5.0 s
+  with nothing changed). Give it a small scan, or use Freeform body on a part of
+  a large one.
 - **Fit a cylinder** on a threaded post needs a least and a greatest radius
   (under More).

@@ -2721,6 +2721,15 @@ requests, made under its own rules.
     numbers on the scan) with their normals and leftovers, and the coverage for
     planes and balls as well. With those the engine's own dimensions, on
     every kind of feature, take their ± from `spread()` as it is.
+  - **The engine's half built 24 December** (pinned at `365280f`):
+    `element_evidence` reads all of that for a fitted plane, sphere, cylinder,
+    cone, torus or slot: the covariance of its numbers for an error of one of
+    each point, the coverage, and, asked for, up to 6000 of its points with
+    their numbers on the scan, normals, leftovers and rows. It changes nothing.
+    **The app's half is left:** feed those points and rows to `spread()`.
+    Sigma times the root of the covariance is not the ±, only the least it can
+    be: neighbouring points err together, and that formula takes each point's
+    error as its own.
 - **Y92 · Parts of one kind, charted · Both · M · P2 · after Y49.** Y49 runs
   one plan on every next part and keeps a history. Added to it: each dimension
   charted across the parts with its limits, a warning when values drift
@@ -3249,7 +3258,7 @@ frames), our own calibration and the accuracy check on the board (Y38,
 Y113, Y114), the rest of Revo Scan's scanning, the turntable, Wi-Fi, Linux
 on the Steam Deck (Y58), and the recordings (Y112). Phase 5, measuring
 against Revo Measure, shares nothing with this and is mostly built: left are
-Y46, Y53, Y93, the engine's share of Y94, and Y45 and Y47 in a check (in
+Y46, Y53, Y93, the app's use of the engine's share of Y94, and Y45 and Y47 in a check (in
 Studio they are).
 
 **The new items for the makers' programs.**

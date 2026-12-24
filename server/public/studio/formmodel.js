@@ -961,6 +961,15 @@ export function pickResolver(call, { fingerprint = false } = {}) {
   return async (kind, picked) => {
     const at = picked?.near ?? picked?.at
     if (!at || (kind !== 'face' && kind !== 'edge')) return picked
+    const number = (e) => (fingerprint ? e.fingerprint : e.index)
+    // The open edge of a surface, whose body the view knows: the probe would name the solid nearest to it.
+    if (kind === 'edge' && picked.open !== undefined) {
+      for (const within of [0.02, 0.1, 0.5]) {
+        const bodies = (await ask('reverse_body_describe', { body: picked.open, fingerprints: fingerprint, where: { through: { at, within } } }))?.bodies ?? []
+        for (const b of bodies) for (const e of b.edgeList ?? []) if (e.faces?.length === 1 && number(e) !== undefined) return { ...picked, body: b.id, value: number(e) }
+      }
+      return null
+    }
     const hit = (await ask('reverse_body_probe', { points: [at] }))?.points?.[0]
     const body = hit?.body?.id
     if (body === undefined) return null

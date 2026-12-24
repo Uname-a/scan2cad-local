@@ -104,7 +104,7 @@ export async function priceOf(settings, provider, model, { list = listModels } =
 export function costSource(settings, provider, model) {
   const info = PROVIDERS[provider]
   if (!info) return { source: 'none' }
-  if (runsHere(settings, provider)) return { source: 'local' }
+  if (runsHere(settings, provider, model)) return { source: 'local' }
   const id = model || info.defaultModel || ''
   if (settings.priceFor?.(provider, id)) return { source: 'yours' }
   if (info.kind === 'anthropic') return anthropicPrice(id) ? { source: 'table', asOf: ANTHROPIC_PRICES_AS_OF } : { source: 'none', unlisted: true }
@@ -118,7 +118,7 @@ export function paidModel(settings) {
   if (!s?.pipeline?.useLlm || !s.llm?.provider) return false
   // The person's own AI agent over the app's MCP server (external.js): on their account, not the app's.
   if (s.llm.provider === 'external') return false
-  return !runsHere(settings, s.llm.provider)
+  return !runsHere(settings, s.llm.provider, s.llm.model)
 }
 
 /**
@@ -132,10 +132,10 @@ export function paidModels(settings, { change = false } = {}) {
   const main = paidModel(settings) ? modelLabel(s.llm.provider, s.llm.model) : null
   const others = []
   const r = s.reviewer
-  if (!change && r?.enabled && PROVIDERS[r.provider] && !runsHere(settings, r.provider)) others.push(modelLabel(r.provider, r.model))
+  if (!change && r?.enabled && PROVIDERS[r.provider] && !runsHere(settings, r.provider, r.model)) others.push(modelLabel(r.provider, r.model))
   const f = s.fallback
   // As llm.js fallbackFor has it: after a model on this computer, one in the cloud is called only where that was allowed.
-  if (f?.enabled && PROVIDERS[f.provider] && !runsHere(settings, f.provider) && (main || f.cloudOk === true)) others.push(modelLabel(f.provider, f.model))
+  if (f?.enabled && PROVIDERS[f.provider] && !runsHere(settings, f.provider, f.model) && (main || f.cloudOk === true)) others.push(modelLabel(f.provider, f.model))
   return { main, others: [...new Set(others)].filter((x) => x !== main) }
 }
 

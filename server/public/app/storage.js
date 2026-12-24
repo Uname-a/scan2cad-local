@@ -11,14 +11,18 @@ import { loadLocal, localData, localLoading } from './localmodels.js'
 import { closeSettings, dlg, openSettings } from './settings.js'
 import { fmtSize } from './words.js'
 
+/** How many of the trash's entries a question names; the rest are counted. */
+const NAMED = 6
 const CLEAN_KINDS = ['transcripts', 'pictures', 'checkpoints', 'readings', 'versions', 'inputs']
 let storage = null
+let trash = []
 export function fillCleanup() {
   const c = state.settings.cleanup ?? {}
   $('#c-enabled').checked = c.enabled === true
   $('#c-days').value = c.days ?? 30
   for (const k of CLEAN_KINDS) $(`#c-${k}`).checked = c[k] === true
   $('#c-msg').textContent = ''
+  $('#st-trash-msg').textContent = ''
 }
 export function cleanupRules() {
   const days = Math.round(Number($('#c-days').value))
@@ -29,6 +33,7 @@ export async function loadStorage() {
   $('#st-sum').textContent = t('Adding up…')
   try {
     storage = await api('/api/storage')
+    trash = (await api('/api/trash')).entries
   } catch (err) {
     $('#st-sum').textContent = err.message
     return
@@ -62,7 +67,40 @@ function renderStorage() {
         )
         .join('')
     : `<tr><td class="dim">${esc(t('No parts yet.'))}</td></tr>`
+  renderTrash()
 }
+function renderTrash() {
+  $('#st-trash-wrap').hidden = !trash.length
+  $('#st-trash').innerHTML = trash
+    .map(
+      (e) =>
+        `<tr><td class="nm" title="${esc(e.name)}">${esc(e.kind === 'files' ? t('{name}: working files', { name: e.name }) : e.name)}</td><td class="nowrap">${esc(dateText(e.deleted))}</td><td class="num">${bytesText(e.bytes)}</td><td class="num">${e.kind === 'part' ? `<button type="button" class="ghost small" data-st-back="${esc(e.id)}">${esc(t('Bring back'))}</button> ` : ''}<button type="button" class="ghost small danger" data-st-gone="${esc(e.id)}">${esc(t('Delete for good…'))}</button></td></tr>`,
+    )
+    .join('')
+}
+/** The entries named, deleted at once after saying what goes and what stays. Only what was named: anything put in the trash since stays there. */
+async function deleteForGood(list) {
+  if (!list.length) return
+  const said = (e) => (e.kind === 'files' ? t('{name}: working files', { name: e.name }) : e.name)
+  const names = list.slice(0, NAMED).map((e) => `“${said(e)}”`).join(', ')
+  const what = list.length > NAMED ? tn(list.length - NAMED, '{names} and {n} more', '{names} and {n} more', { names }) : names
+  const words = [
+    t('Delete {what} for good? It goes from this computer at once ({size}) and cannot be brought back: the scans in it, the model, the files made, the record and the log.', { what, size: bytesText(list.reduce((n, e) => n + e.bytes, 0)) }),
+    t('The engine’s recovery copies of its last scans go with it.'),
+    t('What is outside the app stays: the scan files you dropped in, files saved or copied elsewhere, and what a cloud AI model’s provider received.'),
+  ]
+  if (!(await ask(words.join(' '), { ok: t('Delete for good'), danger: true, safe: true }))) return
+  const msg = $('#st-trash-msg')
+  msg.textContent = t('Deleting…')
+  try {
+    const r = await api('/api/trash/delete', { method: 'POST', body: JSON.stringify({ ids: list.map((e) => e.id) }) })
+    msg.textContent = r.copies === 'now' ? t('Deleted for good.') : t('Deleted for good. The engine’s recovery copies go when it next starts.')
+  } catch (err) {
+    msg.textContent = err.message
+  }
+  loadStorage()
+}
+$('#st-trash-empty').onclick = () => deleteForGood(trash)
 function renderStorageModels() {
   if ($('[data-pane="storage"]').hidden) return
   // A model the built-in runner found in another app's folder (LM Studio's) is that app's too: listed, and counted, once.
@@ -85,7 +123,18 @@ $('[data-pane="storage"]').addEventListener('change', (e) => {
 $('[data-pane="storage"]').addEventListener('click', async (e) => {
   const job = e.target.closest('[data-st-job]')?.dataset.stJob
   const model = e.target.closest('[data-st-remove]')?.dataset.stRemove
-  if (job) {
+  const back = e.target.closest('[data-st-back]')?.dataset.stBack
+  const gone = e.target.closest('[data-st-gone]')?.dataset.stGone
+  if (gone) await deleteForGood(trash.filter((x) => x.id === gone))
+  else if (back) {
+    try {
+      await api(`/api/jobs/${back}/restore`, { method: 'POST' })
+      $('#st-trash-msg').textContent = t('Brought back: it is in the list of parts again.')
+    } catch (err) {
+      fail(err)
+    }
+    loadStorage()
+  } else if (job) {
     await closeSettings()
     if (!dlg.open) select(job)
   } else if (model && (await ask(t('Remove this model from this computer?'), { danger: true }))) {

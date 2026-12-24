@@ -158,7 +158,7 @@
         </li>
         <li id="setup-consent">
           <h3>2 · Start the engine</h3>
-          <p data-i18n-html>Banana Scan runs on this computer. <b>When an AI model is set up, what it reads goes to that model’s provider</b>: measurements, reports, pictures of the part and file names. That’s unless the model runs on this computer (built in, Ollama, LM Studio). Don’t process parts you may not share with your provider.</p>
+          <p data-i18n-html>Banana Scan runs on this computer. <b>When an AI model is set up, what it reads goes to that model’s provider</b>: measurements, reports, pictures of the part, file and part names, and the description and hints you give. That’s unless the model runs on this computer (built in, Ollama, LM Studio). Ollama’s cloud models run on Ollama’s servers. Don’t process parts you may not share with your provider.</p>
           <button type="button" id="setup-consent-btn" class="primary">I understand — start the engine</button>
           <span id="setup-consent-msg" class="dim" role="status"></span>
         </li>
@@ -1559,6 +1559,12 @@
       <div class="row"><button type="button" id="c-now" class="ghost">Clean up now…</button> <span id="c-msg" class="dim small" role="status"></span></div>
       <h3 class="st-h">Parts</h3>
       <table class="st-table small" id="st-jobs"></table>
+      <div id="st-trash-wrap" hidden>
+        <h3 class="st-h">Trash</h3>
+        <table class="st-table small" id="st-trash"></table>
+        <button type="button" id="st-trash-empty" class="ghost danger">Empty the trash…</button>
+      </div>
+      <p id="st-trash-msg" class="dim small" role="status"></p>
       <h3 class="st-h">Local AI models</h3>
       <table class="st-table small" id="st-models"></table>
       <p class="dim small">Models that came from Ollama or LM Studio are removed there.</p>

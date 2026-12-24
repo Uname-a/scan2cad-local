@@ -110,7 +110,7 @@ async function engineOn(from) {
     await startEngine()
     return true
   }
-  cover(t('The engine is not started yet'), [t('Banana Scan runs on this computer and does the modelling.'), t('When an AI model is set up, what it reads goes to that model’s provider: measurements, reports, pictures of the part and file names. That’s unless the model runs on this computer.')], [
+  cover(t('The engine is not started yet'), [t('Banana Scan runs on this computer and does the modelling.'), t('When an AI model is set up, what it reads goes to that model’s provider: measurements, reports, pictures of the part, file and part names, and the description and hints you give. That’s unless the model runs on this computer.')], [
     {
       label: t('I understand — start the engine'),
       primary: true,

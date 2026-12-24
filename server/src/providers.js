@@ -27,6 +27,15 @@ export function providerInfo(id) {
   return p
 }
 
+/**
+ * Whether a model answers from its maker's servers though it is asked for on this computer: Ollama's cloud models,
+ * which its own program here passes on (gpt-oss:120b-cloud, glm-4.6:cloud). Told by the name, as Ollama names them;
+ * the built-in runner and LM Studio have none.
+ */
+export function isCloudModel(provider, model) {
+  return provider !== 'local' && provider !== 'lmstudio' && /[:-]cloud$/i.test(String(model ?? '').trim())
+}
+
 /** Whether a base URL stays on this computer — then the scan data never
  *  leaves it, which the UI says. */
 export function isLocalUrl(url) {

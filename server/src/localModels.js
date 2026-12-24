@@ -28,6 +28,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { execFile, spawn } from 'node:child_process'
 import { LLAMA_DIR, MODELS_DIR, CONFIG_DIR } from './config.js'
+import { isCloudModel } from './providers.js'
 import { readGgufMeta, modelFacts } from './gguf.js'
 import { bandwidths } from './hardware.js'
 import { checkRoom } from './disk.js'
@@ -947,6 +948,8 @@ export class Ollama {
         runtime: 'ollama', id: m.name, name: m.name, sizeBytes: m.size, params: m.details?.parameter_size ?? null, quant: m.details?.quantization_level ?? null,
         tools: caps.length ? caps.includes('tools') : null, vision: caps.includes('vision'), maxContext: ctxKey ? Number(info[ctxKey]) : null,
         kvKB: known?.kvKB ?? guessKvKB(m.details?.parameter_size), swaBytes: 0, catalogue: known?.id ?? null,
+        // Run on Ollama's servers, only asked for here: by its name, or as Ollama says itself.
+        ...(isCloudModel(this.id, m.name) || m.remote_host ? { cloud: true } : {}),
       })
     }
     return out
@@ -996,6 +999,8 @@ export class Ollama {
    */
   async ensureLoaded(model, contextTokens, { device = 'gpu' } = {}) {
     await this.start()
+    // One on Ollama's servers is not loaded here, and has its context set there.
+    if (isCloudModel(this.id, model)) return { baseUrl: this.baseUrl(), model }
     const cpu = device === 'cpu'
     const alias = ollamaAlias(model, contextTokens, cpu)
     const have = await getJson(`${this.base}/api/tags`)

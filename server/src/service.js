@@ -53,7 +53,7 @@ import { Plans } from './plans.js'
 import { planRoutes } from './planroutes.js'
 import { makeScannerBridge } from './capture/bridge.js'
 import { changedSince, fingerprint, readRecord } from './record.js'
-import { PROVIDERS, isLocalUrl } from './providers.js'
+import { PROVIDERS } from './providers.js'
 import { listModels, runsHere, testLlm } from './llm.js'
 import { sectionSvg, sectionDxf } from './sections.js'
 import { languageOf, sizesOf } from './locale.js'
@@ -79,6 +79,8 @@ import { aboutHowLong, routeFor, runsOf, scanSize, sizeIn } from './howlong.js'
 import { jobDetails } from './presets.js'
 import { compareRuns, runFacts } from './compare.js'
 import { storageReport } from './storage.js'
+import { deleteForGood, trashEntries } from './forgood.js'
+import { EngineCopies } from './enginecopies.js'
 import { part3mfEntries, partStl } from './calpart.js'
 import { checkReadings, newCalibrationId } from './calibration.js'
 import { calibrateApart } from './cloudwork.js'
@@ -668,6 +670,15 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
     tell: ({ job, open }) => broadcast({ type: 'studio', job, open }),
   })
   jobs.inStudio = (id) => studio.state()?.job === id
+  // The engine's own recovery copies of a part gone for good, and of one the trash's week took (enginecopies.js).
+  const engineCopies = new EngineCopies({
+    engine,
+    file: path.join(CONFIG_DIR, 'engine-copies-to-delete.json'),
+    idle: () => !jobs.running && !engineEdit && !studio.state() && !live.state() && !engineUpdates.switching,
+    log: syslog,
+  })
+  engine.onPage = () => engineCopies.opened()
+  jobs.onPurged = () => void engineCopies.forgetNow()
   /** Changes asked for in words there (STUDIO.md W61). */
   const studioAsk = new StudioAsk({ studio, jobs, settings, log: syslog })
   jobs.on((msg) => {
@@ -749,12 +760,11 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
   const state = async () => {
     const s = settings.publicView()
     const llm = s.llm
-    const base = settings.baseUrlFor(llm.provider)
     return {
       version: APP_VERSION,
       settings: s,
       providers: PROVIDERS,
-      llmLocal: Boolean(PROVIDERS[llm.provider]?.local) || isLocalUrl(base),
+      llmLocal: runsHere(settings, llm.provider, llm.model),
       engine: await engineState(),
       inbox: { folder: inbox.folder, running: Boolean(inbox.timer) },
       watched: { folder: watched.folder, running: watched.running },
@@ -1065,7 +1075,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       const none = provider === 'none' || (!url.searchParams.has('provider') && !s.pipeline.useLlm)
       const part = none
         ? { usd: 0, basis: 'none', runs: 0, tokens: null, capped: false, limit: 0 }
-        : estimatePart({ provider, model, local: runsHere(settings, provider), jobs: list, price: runsHere(settings, provider) ? null : await priceOf(settings, provider, model), maxCostUsd: s.llm.maxCostUsd })
+        : estimatePart({ provider, model, local: runsHere(settings, provider, model), jobs: list, price: runsHere(settings, provider, model) ? null : await priceOf(settings, provider, model), maxCostUsd: s.llm.maxCostUsd })
       return send(res, 200, { provider: none ? 'none' : provider, model: none ? '' : model || PROVIDERS[provider]?.defaultModel || '', part, month: monthSpend(jobs.dir, { limit: s.llm.maxMonthUsd, jobs: list }), cost: none ? { source: 'local' } : costSource(settings, provider, model), tokenLimit: Number(s.llm.maxRunMTokens) || 0 })
     }
     // About how long a run takes, from past runs like it (howlong.js, STUDIO.md W46): ?job= for a job, or ?scan=<format>:<bytes>
@@ -1887,6 +1897,17 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       const body = Buffer.from(`\ufeff${refusalsCsv(parts)}`)
       res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Length': body.length, 'Content-Disposition': attachment('refusals.csv'), 'Cache-Control': 'no-store' })
       return res.end(body)
+    }
+    // The trash (forgood.js): what it holds, and the entries named deleted for good, with the engine's recovery copies.
+    if (p === '/api/trash' && m === 'GET') return send(res, 200, { entries: trashEntries(jobs.dir, { nameOf: (id) => jobs.get(id)?.name ?? null }) })
+    if (p === '/api/trash/delete' && m === 'POST') {
+      try {
+        const gone = deleteForGood(jobs.dir, (await readJson(req)).ids)
+        syslog(`Deleted for good: ${gone.length} ${gone.length === 1 ? 'entry' : 'entries'} of the trash`)
+        return send(res, 200, { gone, copies: await engineCopies.forgetNow() })
+      } catch (err) {
+        return send(res, err.status ?? 500, { error: err.message })
+      }
     }
     if (p === '/api/storage' && m === 'GET') return send(res, 200, storageReport(jobs.dir, { jobs: [...jobs.jobs.values()] }))
     // Pause the run under way at its next safe point, its checkpoint kept (jobs.pause); /resume picks it up.

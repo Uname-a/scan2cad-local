@@ -703,7 +703,7 @@ export class CleanJobs {
     const problem = keyProblem(settings, { provider, model: s.llm.model, vision: s.llm.vision })
     if (problem) return { on: false, why: 'key', problem }
     const info = PROVIDERS[provider]
-    return { on: true, model: `${info?.label ?? provider}${s.llm.model ? ` · ${s.llm.model}` : ''}`, local: runsHere(settings, provider), vision: s.llm.vision !== false }
+    return { on: true, model: `${info?.label ?? provider}${s.llm.model ? ` · ${s.llm.model}` : ''}`, local: runsHere(settings, provider, s.llm.model), vision: s.llm.vision !== false }
   }
 
   /** The model ready for a cleanup's action, within the month's limit, and what the action may spend. */

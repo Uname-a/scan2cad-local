@@ -198,7 +198,7 @@ export class StudioAsk {
     if (provider === 'external') return no('external')
     const problem = keyProblem(this.settings, { provider, model, vision: s.llm.vision })
     if (problem) return no('key', problem)
-    return { on: true, why: null, problem: null, model: modelLabel(provider, model), local: runsHere(this.settings, provider), cost: costSource(this.settings, provider, model).source }
+    return { on: true, why: null, problem: null, model: modelLabel(provider, model), local: runsHere(this.settings, provider, model), cost: costSource(this.settings, provider, model).source }
   }
 
   /** What is agreed to: this model at this address, no other put in its place in Settings since. */

@@ -69,7 +69,7 @@ import { markCarried } from './pastbreak.js'
 import { languageNote, runAgent, systemPrompt } from './agent.js'
 import { isGone, orElse, throughFreeze, stallsIn } from './afresh.js'
 import { runExternalAgent } from './external.js'
-import { createLlm, fallbackFor } from './llm.js'
+import { createLlm, fallbackFor, runsHere } from './llm.js'
 import { writeReport } from './report.js'
 import { writeInspection } from './inspection.js'
 import { writeDrawing } from './drawing.js'
@@ -269,7 +269,7 @@ export async function configureLlm(settings, { log = () => {}, warn = () => {} }
     const hw = await detectHardware()
     const local = await prepareLocalModel(settings, hw, log)
     const llm = createLlm(localLlmConfig(s, local))
-    llm.label = `${local.name} on this computer`
+    llm.label = runsHere(settings, s.llm.provider, s.llm.model) ? `${local.name} on this computer` : `${local.name} in Ollama's cloud`
     return { llm, contextTokens: local.contextTokens }
   } catch (err) {
     warn(`The local model could not start: ${err.message}`)

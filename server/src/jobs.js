@@ -223,7 +223,7 @@ export function addUsage(total, u) {
 /** Deleted jobs wait here (inside the jobs folder) for TRASH_DAYS days, to be brought back. */
 export const TRASH = '.trash'
 export const TRASH_DAYS = 7
-const DELETED_AT = 'deleted-at.txt'
+export const DELETED_AT = 'deleted-at.txt'
 
 /** Bytes of the files in a folder, all levels down (a file: its own); 0 when it is missing. */
 function folderBytes(dir) {
@@ -1506,7 +1506,7 @@ export class JobStore {
     const own = request?.instruction ? null : (job.llm ?? null)
     if (!own && monthLeft == null && !agreed) return this.settings
     const base = this.settings ?? {}
-    const away = (provider) => PROVIDERS[provider] && !runsHere(base, provider)
+    const away = ({ provider, model }) => PROVIDERS[provider] && !runsHere(base, provider, model)
     let began = null
     const get = () => {
       const d = base.get?.() ?? {}
@@ -1524,14 +1524,14 @@ export class JobStore {
           Object.assign(llm, began.llm)
           pipeline.useLlm = began.useLlm
         }
-        for (const k of ['reviewer', 'fallback']) if (d[k]?.enabled && away(d[k].provider) && !agreed.includes(modelLabel(d[k].provider, d[k].model))) out[k] = { ...d[k], enabled: false }
+        for (const k of ['reviewer', 'fallback']) if (d[k]?.enabled && away(d[k]) && !agreed.includes(modelLabel(d[k].provider, d[k].model))) out[k] = { ...d[k], enabled: false }
       }
       // Nothing left of the month (a run let through because its first model runs here): no paid second opinion or
       // fallback is asked, and the limit is never 0, which the agent reads as no limit (AUDIT-2026-11-30 M2).
       if (monthLeft != null && monthLeft <= 0) {
         llm.maxCostUsd = 0.000001
-        if (d.reviewer?.enabled && !runsHere(base, d.reviewer.provider)) out.reviewer = { ...d.reviewer, enabled: false }
-        if (d.fallback?.enabled && !runsHere(base, d.fallback.provider)) out.fallback = { ...d.fallback, enabled: false }
+        if (d.reviewer?.enabled && !runsHere(base, d.reviewer.provider, d.reviewer.model)) out.reviewer = { ...d.reviewer, enabled: false }
+        if (d.fallback?.enabled && !runsHere(base, d.fallback.provider, d.fallback.model)) out.fallback = { ...d.fallback, enabled: false }
       } else if (monthLeft != null) {
         // Both kept beside the limit they make: a run picked up from its checkpoint takes the cut-short run's spend off
         // its own limit, not off the month's, which counted it already (pipeline.js resumedCostLimit, AUDIT-2026-11-30 M5).
@@ -1696,6 +1696,7 @@ export class JobStore {
       return
     }
     const before = Date.now() - TRASH_DAYS * 864e5
+    let gone = 0
     for (const id of ids) {
       if (id === spare) continue
       const folder = path.join(bin, id)
@@ -1706,11 +1707,16 @@ export class JobStore {
         } catch {
           at = fs.statSync(folder).mtimeMs
         }
-        if (!(at > before)) fs.rmSync(folder, { recursive: true, force: true })
+        // One a delete for good did not get to the end of (forgood.js) goes on going.
+        if (!(at > before) || id.endsWith('~going')) {
+          fs.rmSync(folder, { recursive: true, force: true })
+          gone++
+        }
       } catch (err) {
         this.syslog(`The trash: ${id} could not be emptied yet: ${err.message}`)
       }
     }
+    if (gone) this.onPurged?.()
   }
 
   /**

@@ -7,6 +7,7 @@ import { renderCalibrations } from '../calibration.js'
 import { refreshCost, renderPresets } from '../choices.js'
 import { t } from '../i18n.js'
 import { liveState } from '../live.js'
+import { isCloudModel } from '../whichmodel.js'
 import { fail, notify } from '../ui.js'
 import { localData } from './localmodels.js'
 import { renderJobs } from './parts.js'
@@ -38,6 +39,7 @@ function modelLabel(s) {
   const k = s.keys[s.llm.provider]
   if (p?.needsKey && !k?.hasKey) return { text: t('{provider}: no key', { provider: p.label }), cls: 'warn' }
   if (!s.llm.model && !p?.defaultModel) return { text: t('{provider}: no model', { provider: p?.label }), cls: 'warn' }
+  if (p?.local && isCloudModel(s.llm.provider, s.llm.model)) return { text: t('{model} on Ollama’s servers', { model: s.llm.model }), cls: 'ok' }
   if (p?.local) {
     const ctx = s.llm.contextTokens ? ` · ${Math.round(s.llm.contextTokens / 1024)}k` : ''
     return { text: t('{model} on this computer', { model: localName(s.llm.model) }) + ctx, cls: 'ok' }

@@ -533,6 +533,7 @@ export class Engine {
         this.log(`Page connected (Banana Scan ${st.page?.version ?? ''}, ${this.tools.size} tools)`)
         await this.#readGraphics()
         await this.#watchGraphics()
+        await this.onPage?.()
         return st
       }
       await sleep(1000)

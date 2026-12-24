@@ -110,8 +110,8 @@ export function renderLocal() {
           .map(
             (m) => `<li class="model ${m.id === current ? 'sel' : ''}">
         <span class="mn">${esc(m.name)}</span>
-        <span class="acts">${m.id === current ? pill('ok', t('in use')) : `<button type="button" data-use="${esc(m.id)}" ${m.plan.fit === 'no' ? 'disabled' : ''}>${esc(t('Use'))}</button>`}${runtime === 'builtin' && rt?.loaded?.id === m.id ? `<button type="button" class="ghost" data-unload="${esc(m.id)}" title="${esc(t('Loaded in memory. Unload it to give its memory back now; it unloads by itself after {min} minutes unused.', { min: localData.unloadAfterMin ?? 10 }))}">${esc(t('Unload'))}</button>` : ''}${m.source === 'downloaded' ? `<button type="button" class="ghost danger" data-remove="${esc(m.id)}">${esc(t('Remove'))}</button>` : ''}</span>
-        <span class="tags">${fitTag(m.plan)}${m.vision ? pill('', t('reads pictures')) : ''}${m.tools === false ? pill('warn', t('not trained for tools')) : ''}</span>
+        <span class="acts">${m.id === current ? pill('ok', t('in use')) : `<button type="button" data-use="${esc(m.id)}" ${m.plan.fit === 'no' && !m.cloud ? 'disabled' : ''}>${esc(t('Use'))}</button>`}${runtime === 'builtin' && rt?.loaded?.id === m.id ? `<button type="button" class="ghost" data-unload="${esc(m.id)}" title="${esc(t('Loaded in memory. Unload it to give its memory back now; it unloads by itself after {min} minutes unused.', { min: localData.unloadAfterMin ?? 10 }))}">${esc(t('Unload'))}</button>` : ''}${m.source === 'downloaded' ? `<button type="button" class="ghost danger" data-remove="${esc(m.id)}">${esc(t('Remove'))}</button>` : ''}</span>
+        <span class="tags">${m.cloud ? pill('warn', t('runs on Ollama’s servers: the part is sent there')) : fitTag(m.plan)}${m.vision ? pill('', t('reads pictures')) : ''}${m.tools === false ? pill('warn', t('not trained for tools')) : ''}</span>
         <span class="meta">${m.sizeBytes ? gb(m.sizeBytes) : ''}${m.params ? ` · ${esc(m.params)}` : ''}${m.source && m.source !== 'downloaded' ? ` · ${esc(t('from {source}', { source: m.source }))}` : ''}</span>
       </li>`,
           )

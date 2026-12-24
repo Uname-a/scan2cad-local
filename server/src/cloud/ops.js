@@ -27,6 +27,9 @@ function num(v, lo, hi, dflt, what) {
   return x
 }
 
+/** How far across a scan may be made (mm): under a hundredth its points fall together, past 10 km they stand millimetres apart in a 32-bit number. */
+const ACROSS = [0.01, 1e7]
+
 const isPoint = (p) => Array.isArray(p) && p.length === 3 && p.every((x) => Number.isFinite(Number(x)))
 
 /** Points in space ([[x, y, z] …], at most max). */
@@ -180,17 +183,21 @@ export const OPS = {
       const n = cloud.count
       // About the middle of its box, or the origin.
       const c = [0, 0, 0]
-      if (p.about === 'centre' && n) {
-        for (let a = 0; a < 3; a++) {
-          let lo = Infinity
-          let hi = -Infinity
-          for (let i = 0; i < n; i++) {
-            lo = Math.min(lo, P[3 * i + a])
-            hi = Math.max(hi, P[3 * i + a])
-          }
-          c[a] = (lo + hi) / 2
+      let across = 0
+      let furthest = 0
+      for (let a = 0; a < 3 && n; a++) {
+        let lo = Infinity
+        let hi = -Infinity
+        for (let i = 0; i < n; i++) {
+          lo = Math.min(lo, P[3 * i + a])
+          hi = Math.max(hi, P[3 * i + a])
         }
+        if (p.about === 'centre') c[a] = (lo + hi) / 2
+        across = Math.max(across, (hi - lo) * f[a])
+        furthest = Math.max(furthest, Math.abs(c[a] + (lo - c[a]) * f[a]), Math.abs(c[a] + (hi - c[a]) * f[a]))
       }
+      // Two scales of 0.001 on one another laid every point in one place, and the steps after took hours (AUDIT-2026-11-30 C1).
+      if (n > 1 && across > 0 && (across < ACROSS[0] || Math.max(across, furthest) > ACROSS[1])) throw new Error(`Scaled so, the scan would be ${Number(across.toPrecision(3))} mm across: a cleanup works on scans from ${ACROSS[0]} mm to 10 km.`)
       const out = new Float32Array(P.length)
       // How far the furthest point went (CAPTURE.md Y89: every step that moves points says by how much).
       let shifted = 0

@@ -9,6 +9,7 @@
 import { Grid, eigen3, gridFor, localFits, spacingOf } from './grid.js'
 import { components } from './clusters.js'
 import { eachKnn } from './card.js'
+import { Nearby } from './nearby.js'
 
 const median = (a) => {
   const v = Array.from(a).filter(Number.isFinite).sort((x, y) => x - y)
@@ -124,10 +125,14 @@ export function strayPoints(cloud, { k = 8, sigma = 2.2, radius = null, minNeigh
   }
   if (radius > 0 && minNeighbours > 0) {
     const P = cloud.positions
-    for (let i = 0; i < n; i++) {
+    // Many spacings wide, it is asked of a tree: cell by cell, 50 mm took 24 ms a point (AUDIT-2026-11-30 C1).
+    const wide = radius > 4 * grid.cell ? new Nearby(P.slice(0, 3 * n)) : null
+    for (let t = 0; t < n; t++) {
+      const i = grid.order[t]
       if (mask[i]) continue
       let c = -1
-      grid.near(P[3 * i], P[3 * i + 1], P[3 * i + 2], radius, () => ++c < minNeighbours)
+      if (wide) c += wide.count(P[3 * i], P[3 * i + 1], P[3 * i + 2], radius, minNeighbours + 1)
+      else grid.near(P[3 * i], P[3 * i + 1], P[3 * i + 2], radius, () => ++c < minNeighbours)
       if (c < minNeighbours) mask[i] = 1
     }
   }

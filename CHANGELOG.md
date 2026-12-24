@@ -14,7 +14,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   refused and said by name. An E57 file whose pages or packets are not the
   standard's sizes is refused at once, not read a byte at a time. A long
   cleanup stays quick to change: its list of steps is kept a hundredth of
-  the size it grew to (60 lassos: 2.5 MB, not 210), undo and all.
+  the size it grew to (60 lassos: 2.5 MB, not 210), undo and all. And a
+  step with a large distance (stray points within 50 mm, a selection shrunk
+  by 50 mm) no longer runs for hours. What takes long has Stop under the
+  view, and is stopped by itself where it gets no further; the cleanup is
+  then as it was, and says so.
 - **A part that is no good match says what to do next, and shows where.**
   Under its sentence stands one line with one button: read it as inches,
   check the axes and build again, an AI model where one is set up, or

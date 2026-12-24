@@ -7,12 +7,11 @@
 
 import { Worker } from 'node:worker_threads'
 import { madeOf } from './select.js'
-import { apart } from './work.js'
+import { apart, givenUp } from './work.js'
 
 /** Kept this long after the last selection. */
 const REST_MS = 3 * 60_000
 
-const cancelled = () => Object.assign(new Error('Cancelled'), { code: 'cancelled' })
 /** Whether a selection needs the cloud's pieces, which take a while the first time: such a one waits for them. */
 const needsPieces = (sel) => madeOf(sel, ['piece', 'item', 'connected'])
 
@@ -24,6 +23,7 @@ class One {
   #running = null
   #timer = null
   #leaving = false
+  #late = null
 
   constructor(jobDir, rest) {
     this.jobDir = jobDir
@@ -38,19 +38,37 @@ class One {
     return this.#running !== null
   }
 
-  ask(args, signal) {
+  ask(args, signal, limit = 0) {
     return new Promise((resolve, reject) => {
-      if (signal?.aborted) return reject(cancelled())
-      const a = { args, resolve, reject }
+      if (signal?.aborted) return reject(givenUp())
+      const a = { args, resolve, reject, limit }
       const giveUp = () => {
         const at = this.#queue.indexOf(a)
         if (at >= 0) this.#queue.splice(at, 1)
-        reject(cancelled())
+        reject(givenUp())
       }
       signal?.addEventListener('abort', giveUp, { once: true })
       this.#queue.push(a)
       this.#next()
     })
+  }
+
+  /** What is worked out and what waits, given up, the worker with it: whether there was anything. */
+  stop(err = givenUp('stopped')) {
+    const all = [this.#running, ...this.#queue].filter(Boolean)
+    if (!all.length) return false
+    this.#queue = []
+    this.#drop()
+    for (const a of all) a.reject(err)
+    this.#next()
+    return true
+  }
+
+  /** The worker ended in the midst of what it does. */
+  #drop() {
+    clearTimeout(this.#late)
+    this.#running = null
+    this.#end()
   }
 
   /** Let go once what was asked is answered. */
@@ -71,6 +89,7 @@ class One {
     const gone = (err) => {
       if (this.#worker !== w) return
       const a = this.#running
+      clearTimeout(this.#late)
       this.#worker = this.#running = null
       a?.reject(err)
       this.#next()
@@ -78,6 +97,7 @@ class One {
     w.on('message', ({ result, error, code, over }) => {
       if (this.#worker !== w) return
       const a = this.#running
+      clearTimeout(this.#late)
       this.#running = null
       if (error === undefined) a.resolve(result)
       else a.reject(Object.assign(new Error(error), code ? { code } : {}))
@@ -105,15 +125,23 @@ class One {
     this.#worker ??= this.#start()
     this.#worker.ref()
     this.#worker.postMessage(a.args)
+    if (a.limit) this.#late = setTimeout(() => {
+      this.#drop()
+      a.reject(givenUp('slow', a.limit))
+      this.#next()
+    }, a.limit)
   }
 }
 
 export class SelectSession {
   #rest
+  #aside
   #one = null
 
-  constructor({ restMs = REST_MS } = {}) {
+  /** aside(jobDir, task, args, opts): a task in a worker of its own (cleanwork.js, in turn with the cleanup's others). */
+  constructor({ restMs = REST_MS, aside = (jobDir, task, args, opts) => apart(task, args, opts) } = {}) {
     this.#rest = restMs
+    this.#aside = aside
   }
 
   /** Whether a cloud is held. */
@@ -133,15 +161,20 @@ export class SelectSession {
    * What previewSelection (clean.js) answers. One given up (signal) before its turn is never worked out. A plain shape
    * asked for while something long is worked out does not wait for it: a worker of its own finds it.
    */
-  select(jobDir, { selection, first, box }, { signal } = {}) {
+  select(jobDir, { selection, first, box }, { signal, limit } = {}) {
     const one = this.#of(jobDir)
-    if (one.busy && !needsPieces(selection)) return apart('select', { jobDir, selection, first, box }, { signal })
-    return one.ask({ selection, first, box }, signal)
+    if (one.busy && !needsPieces(selection)) return this.#aside(jobDir, 'select', { jobDir, selection, first, box }, { signal, limit })
+    return one.ask({ selection, first, box }, signal, limit)
   }
 
   /** The cloud read, its pieces told apart and, with by (mm), sorted to grow by it, before the first Item or Piece asks for them. */
-  prepare(jobDir, by = null) {
-    return this.#of(jobDir).ask({ prepare: true, by })
+  prepare(jobDir, by = null, { limit } = {}) {
+    return this.#of(jobDir).ask({ prepare: true, by }, undefined, limit)
+  }
+
+  /** What is worked out on a cleanup's points, or waits to be, given up: whether there was anything. */
+  stop(jobDir) {
+    return this.#one?.jobDir === jobDir ? this.#one.stop() : false
   }
 
   /** The cloud let go, once what was asked is answered. */

@@ -222,7 +222,7 @@ export function interleaved(sizes) {
  * ({ current, step }: the result as it stands and one step more), only that step is played, on the result: what a step
  * added last needs, without reading the scans again.
  */
-export function replay(jobDir, state, { log = () => {}, from = null, ply = null } = {}) {
+export function replay(jobDir, state, { log = () => {}, from = null, ply = null, further = () => {}, writing = () => {} } = {}) {
   let cloud = from ? readCloud(resultFile(jobDir)) : loadScans(jobDir, state.scans)
   const steps = from ? [...from.current.steps] : []
   const ctx = stepContext(jobDir, state, from ? [from.step] : state.steps)
@@ -238,7 +238,9 @@ export function replay(jobDir, state, { log = () => {}, from = null, ply = null 
       steps.push({ id: step.id, before, after: cloud.count, error: err.message, ms: Date.now() - t })
       log(`Step ${step.id} (${step.op}) not applied: ${err.message}`)
     }
+    further()
   }
+  writing()
   const header = writeCloud(resultFile(jobDir), cloud, { steps: state.steps.filter((s) => s.enabled).map((s) => s.id) })
   // The cleaned scan written out from the points in hand, where asked: not read back from the result.
   if (ply) writePly(ply, cloud)

@@ -2068,7 +2068,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         if (['beat', 'undo', 'redo', 'reset', 'stop', 'save', 'discard'].includes(b.action)) return send(res, 200, await studio[b.action](id))
         throw new Error('Say open, beat, undo, redo, reset, stop, save, sketch, keep or discard.')
       } catch (err) {
-        return send(res, err.status ?? (STUDIO_CONFLICTS.has(err.code) ? 409 : 400), { error: err.message, code: err.code ?? null })
+        return send(res, err.status ?? (STUDIO_CONFLICTS.has(err.code) ? 409 : 400), { error: err.message, code: err.code ?? null, ...(err.state ? { state: err.state } : {}) })
       }
     }
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio\/shape\/(\d{1,9})\/(stl|scan|reference|faces)$/)

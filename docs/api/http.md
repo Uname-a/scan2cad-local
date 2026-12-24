@@ -951,6 +951,9 @@ with every tool that may change the part, and with a refusal that changed it.
 `stopped: true`: stopped by `stop`. With `step: true` (the sketch editor's
 steps) a call the engine does not answer in 20 s is given up: `lost: true`, the
 engine started afresh with the part as it was last saved, `state` that part's.
+So is any call whose engine page freezes, or does not hear `stop`; `error` says
+what is lost. `undo`, `redo`, `reset`, `keep` and `shape` answer 409 then, with
+code `lost` and `state`.
 
 #### `PUT /api/jobs/{id}/studio/files/{name}`
 

@@ -77,12 +77,13 @@ function over(why, code, how = null) {
 }
 /** Discard under way: { heard: the end a call still running answered meanwhile, or null }; null otherwise. */
 let leaving = null
-/** An error that says the session is over is taken as that; it is given back to be thrown on. During Discard it is the discard's own doing, and no loss. */
+/** An error that says the session is over is taken as that, and so is the state of one that says the part was opened afresh ('lost'); it is given back to be thrown on. During Discard an end is the discard's own doing, and no loss. */
 function noteEnd(err) {
   if (err.code === 'ended' && leaving) {
     leaving.heard = err
     return err
   }
+  if (err.code === 'lost') take(err.state)
   if (err.code === 'ended' && session.state) over(err.message, 'ended')
   return err
 }
@@ -203,7 +204,15 @@ export async function discard() {
 const historyStep = (action) =>
   changing(action, async () => {
     const was = session.state
-    take((await api('studio', { body: { action } })).state)
+    try {
+      take((await api('studio', { body: { action } })).state)
+    } catch (err) {
+      if (err.code === 'lost') {
+        take(err.state)
+        await follow(was)
+      }
+      throw err
+    }
     await follow(was)
   })
 export async function undo() {
@@ -271,7 +280,11 @@ export async function call(tool, args = {}, { quiet = false, step = false } = {}
     emit('busy')
     try {
       const r = await run()
-      if (r.lost) take(r.state)
+      if (r.lost) {
+        take(r.state)
+        // Started afresh, the engine holds the part as it was last saved: the view follows, unless a change does that.
+        if (!quiet && !session.busy) refreshShape()
+      }
       return r
     } catch (err) {
       throw noteEnd(err)

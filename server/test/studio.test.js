@@ -479,6 +479,64 @@ test('the engine stopped: a page that answers is given its time to save, a froze
   assert.deepEqual([freed(), studio.state(), studio.view('j1').autosave], [2, null, true])
 })
 
+const frozen = () => Object.assign(refusal('page_lost', 'The engine stopped answering.'), { frozen: true })
+
+test('the engine’s page frozen under a step: the part as last saved in a fresh engine, and what is lost said', async () => {
+  let ice = false
+  const { studio, names, calls, freed } = rig({ answer: (n, a) => { if (ice && (a?.feature?.name === 'Ice' || n === 'history_undo')) { ice = false; throw frozen() } } })
+  await studio.open('j1')
+  await studio.call('j1', 'reverse_feature_add', add('A'))
+  await studio.save('j1')
+  ice = true
+  let r = await studio.call('j1', 'reverse_feature_add', add('Ice'))
+  assert.deepEqual([r.ok, r.lost, r.state.did], [false, true, ['Add a feature: A']])
+  assert.equal(r.error, 'The engine stopped answering during “Add a feature” and was started afresh. The part is as it was before this step.')
+  await studio.call('j1', 'reverse_feature_add', add('B'))
+  await studio.call('j1', 'reverse_feature_add', add('C'))
+  ice = true
+  r = await studio.call('j1', 'reverse_feature_add', add('Ice'))
+  assert.match(r.error, /The part is as it was last saved: the 2 steps before this one are lost too\.$/)
+  assert.deepEqual(r.state.did, ['Add a feature: A'])
+  // Undo and the others: a refusal with the state.
+  ice = true
+  calls.length = 0
+  await assert.rejects(studio.undo('j1'), (e) => e.code === 'lost' && e.state.job === 'j1' && /^The engine stopped answering and was started afresh\./.test(e.message))
+  assert.deepEqual(names().slice(0, 5), ['history_undo', 'engine.stop', 'ensurePage', 'session_reset', 'project_load'])
+  assert.equal(freed(), 0)
+  await studio.close()
+})
+
+test('a Stop the page does not hear: the engine is started afresh, and it is said', async () => {
+  let ice = false
+  const { studio } = rig({ answer: (n, a, { signal }) => {
+    if (a?.feature?.name === 'Long') return new Promise((_, no) => signal.addEventListener('abort', () => ((ice = true), no(refusal('cancelled', 'Cancelled')))))
+    if (ice && n === 'history_checkpoint') { ice = false; throw frozen() }
+  } })
+  await studio.open('j1')
+  const long = studio.call('j1', 'reverse_feature_add', add('Long'))
+  await tick()
+  studio.stop('j1')
+  const r = await long
+  assert.deepEqual([r.ok, r.lost, r.stopped, r.state.did], [false, true, undefined, []])
+  assert.match(r.error, /did not answer Stop, and was started afresh\. The part is as it was before this step\./)
+  assert.equal((await studio.call('j1', 'reverse_feature_add', add('B'))).ok, true)
+  await studio.close()
+})
+
+test('the engine stopped with its page frozen: the session ends as it was last saved, without the wait', async () => {
+  let ice = false
+  const { studio, freed, saves } = rig({ answer: () => (ice ? new Promise(() => {}) : undefined) })
+  studio.engine.frozen = async () => ice
+  await studio.open('j1')
+  await studio.call('j1', 'reverse_feature_add', add('A'))
+  await studio.save('j1')
+  ice = true
+  const t = Date.now()
+  await studio.leave()
+  assert.ok(Date.now() - t < 1000)
+  assert.deepEqual([studio.state(), freed(), saves.length, studio.view('j1').autosave], [null, 1, 1, true])
+})
+
 test('discarded while a call runs: it ends, and the engine is let go only then', async () => {
   let settle
   const { studio, freed } = rig({ answer: (n, a) => (a?.feature?.name === 'Long' ? new Promise((_, no) => (settle = () => no(refusal('cancelled', 'Cancelled')))) : undefined) })

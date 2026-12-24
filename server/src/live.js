@@ -96,7 +96,7 @@ export class LiveTry {
       try {
         return await fn()
       } catch (err) {
-        if (err.code === 'stuck' && this.session === s) throw this.#giveUp(s)
+        if ((err.code === 'stuck' || err.frozen) && this.session === s) throw this.#giveUp(s, err)
         if (s.abort.signal.aborted || err.code === 'cancelled') throw new LiveError('ended', 'The live view of this part has ended.')
         throw err
       }
@@ -107,8 +107,10 @@ export class LiveTry {
   }
 
   /** A step that never came back: the engine's page is taken for dead and closed, the session over. The next one opens the part in a fresh page. */
-  #giveUp(s) {
-    this.log(`Live: the engine did not answer a sketch step in ${this.stepMs / 1000} s: the step is given up and the engine closed, to start afresh`)
+  #giveUp(s, err) {
+    // Found frozen before its time was over, or in a call with none of its own (pagewatch.js).
+    const how = err.frozen ? 'stopped answering' : `did not answer in ${this.stepMs / 1000} s`
+    this.log(`Live: the engine ${how}: the step is given up and the engine closed, to start afresh`)
     this.session = null
     s.abort.abort()
     this.#clean(s.dir)
@@ -118,7 +120,7 @@ export class LiveTry {
         if (this.closing === closing) this.closing = null
       })
     this.closing = closing
-    s.stuck = new LiveError('stuck', `The engine did not answer in ${this.stepMs / 1000} s: this step was given up. Try it again: the engine starts afresh.`)
+    s.stuck = new LiveError('stuck', `The engine ${how}: this step was given up. Try it again: the engine starts afresh.`)
     return s.stuck
   }
 
@@ -226,7 +228,7 @@ export class LiveTry {
         try {
           await this.#step(s, ops[i])
         } catch (err) {
-          if (['cancelled', 'stuck'].includes(err.code) || s.abort.signal.aborted) throw err
+          if (['cancelled', 'stuck', 'page_lost'].includes(err.code) || s.abort.signal.aborted) throw err
           refused = { at: i, why: err.message.replace(/^[a-z_]+: /, '') }
           break
         }

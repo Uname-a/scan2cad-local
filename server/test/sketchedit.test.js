@@ -278,6 +278,17 @@ test('a step the engine never answers is given up in its time, the engine closed
   assert.equal(calls.filter((c) => c === 'project_load').length, 1, 'opened afresh')
 })
 
+test('a page found frozen under a step ends the session as one given up does', async () => {
+  let frozen = false
+  const { live } = rig({ hang: (tool) => { if (frozen && tool === 'reverse_sketch_edit') throw Object.assign(new Error('page_lost: gone'), { code: 'page_lost', frozen: true }) } })
+  await live.start('j1')
+  frozen = true
+  await assert.rejects(live.sketch('j1', { sketch: 3, ops: [MOVE], seq: 1 }), (e) => e.code === 'stuck' && /^The engine stopped answering: this step was given up/.test(e.message))
+  frozen = false
+  await live.start('j1')
+  assert.equal((await live.sketch('j1', { sketch: 3, ops: [MOVE], seq: 1 })).applied, 1)
+})
+
 test('a session ends whatever it waits for, and the next one does not wait behind it', async () => {
   let frozen = true
   const { live } = rig({ hang: (tool) => frozen && tool === 'reverse_sketch_edit' })

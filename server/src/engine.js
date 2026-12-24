@@ -296,12 +296,13 @@ export class Engine {
     return new FrozenPageError(tool)
   }
 
-  /** Whether the page answers within ms: false only where one is there and says nothing. */
-  async answers(ms = this.silentStoppedMs.idle) {
-    if (typeof this.browser.pulse !== 'function') return true
-    return inTime(Promise.resolve(this.browser.pulse()), { ms }).then(
-      () => true,
-      (err) => err?.code !== 'stuck',
+  /** Whether the page is frozen, asked now, with no call of its own: closed then. At once where it answers, or there is none; some ten seconds where it says nothing. */
+  async frozen() {
+    if (!this.watch.ask) return false
+    const answered = async () => void (await this.watch.ask().catch(() => {}))
+    return this.watch.over('a look at it', answered, this.silentStoppedMs).then(
+      () => false,
+      (err) => err?.frozen === true,
     )
   }
 
@@ -717,6 +718,8 @@ export class Engine {
           this.settle()
           throw new EngineError('cancelled', 'Cancelled')
         }
+        // Cut short by the watch, waiting for a stop among others: the page is gone, nobody cancelled.
+        if (cut?.aborted) throw new EngineError('page_lost', 'The page is being closed')
         throw err
       }
     }

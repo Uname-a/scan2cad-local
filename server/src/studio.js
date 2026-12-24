@@ -80,7 +80,7 @@ export class StudioError extends Error {
 }
 
 /** Codes the service answers with 409; any other is 400. */
-export const STUDIO_CONFLICTS = new Set(['busy', 'ended', 'stopped', 'engine'])
+export const STUDIO_CONFLICTS = new Set(['busy', 'ended', 'stopped', 'lost', 'engine'])
 
 const OVER = 'This part is not open in Studio any more.'
 /** The engine's words without its code in front ("invalid_state: There is nothing to undo."). */
@@ -249,7 +249,8 @@ export class Studio {
   /**
    * A step done after the ones before it. fn is given the calls: call (an engine tool, its answer whole), tryCall (null
    * where refused) and signal. quiet: the app's own step, no sign of the window. Stopped by stop() ('stopped'), or cut
-   * short by the session's end or the engine's page lost ('ended').
+   * short by the session's end or the engine's page lost ('ended'). A page that froze under it (pagewatch.js) is started
+   * afresh with the part as it was last saved, and the session goes on from there ('lost', with the state).
    */
   #then(s, what, fn, { quiet = false } = {}) {
     const ac = new AbortController()
@@ -267,15 +268,22 @@ export class Studio {
       } catch (err) {
         if (err instanceof StudioError && err.code !== 'ended') throw err
         if (this.session !== s || s.over) throw new StudioError('ended', OVER)
-        if (err.code === 'page_lost') {
+        let gone = err.code === 'page_lost' ? err : null
+        if (!gone && ac.signal.aborted) {
+          // The engine was made to stop what it was building: the part may stand differently now.
+          const failed = s.state ? await this.#refresh(s, { line: 'Stopped a step' }).then(() => null, (e) => e) : null
+          if (failed?.code !== 'page_lost') throw new StudioError('stopped', 'Stopped.')
+          if (this.session !== s || s.over) throw new StudioError('ended', OVER)
+          gone = failed
+        }
+        if (gone) {
+          // Not for the app's own steps, which the window does not hear the end of, nor as the session opens or is left.
+          const goesOn = gone.frozen && !quiet && s.state && what !== 'open' && !s.leaving
+          const lost = goesOn ? await this.#thawed(s, what, ac.signal.aborted).catch(() => null) : null
+          if (lost) throw lost
           const saved = Boolean(this.#autosaved(s.id))
           this.#finish(s)
           throw new StudioError('ended', `The engine’s page was lost, and this session with it. ${saved ? 'It can be picked up as it stood at the last look: open the part in Studio again.' : 'Open the part in Studio again.'}`)
-        }
-        if (ac.signal.aborted) {
-          // The engine was made to stop what it was building: the part may stand differently now.
-          if (s.state) await this.#refresh(s, { line: 'Stopped a step' }).catch(() => {})
-          throw new StudioError('stopped', 'Stopped.')
         }
         throw err
       } finally {
@@ -442,12 +450,16 @@ export class Studio {
   async leave() {
     const s = this.session
     if (!s || s.over) return this.closing
+    s.leaving = true
     for (const ac of s.calls) ac.abort()
-    // A small question first: a frozen page would take the whole of the save's time, and save nothing.
-    let hear
-    const heard = new Promise((r) => (hear = r))
-    const left = this.#leave(s, hear)
-    if ((await settledIn(Promise.race([heard, left]), this.heardMs)) && (await settledIn(left, this.leaveMs))) return
+    // A frozen page saves nothing: the session stays as it was last saved, and nobody waits for it.
+    if (!(await this.engine.frozen?.())) {
+      // A small question first: a frozen page would take the whole of the save's time, and save nothing.
+      let hear
+      const heard = new Promise((r) => (hear = r))
+      const left = this.#leave(s, hear)
+      if ((await settledIn(Promise.race([heard, left]), this.heardMs)) && (await settledIn(left, this.leaveMs))) return
+    }
     this.log(`Studio: the engine does not answer: the session of ${s.name} is closed as it was last saved`)
     this.#finish(s)
     this.work = Promise.resolve()
@@ -460,6 +472,7 @@ export class Studio {
 
   /** heard(): the engine's page answers. */
   async #leave(s, heard = null) {
+    s.leaving = true
     await this.#then(s, 'autosave', async ({ call, tryCall }) => {
       try {
         if (heard) heard(await tryCall('session_state'))
@@ -497,15 +510,17 @@ export class Studio {
    * A step that never came back (steplimit.js): the engine's page is taken for dead and closed, and the part opened in a
    * fresh one as it was last saved, the session going on from there. Where that cannot be, the session is over.
    */
-  async #afresh(s, calls) {
-    this.log(`Studio: the engine did not answer a sketch step in ${this.stepMs / 1000} s: the step is given up and the engine started afresh`)
+  async #afresh(s, why = `did not answer a sketch step in ${this.stepMs / 1000} s`) {
+    this.log(`Studio: the engine ${why}: the step is given up and the engine started afresh`)
+    // Its own calls: the step's may have been stopped.
+    const calls = this.#calls(s.abort.signal)
     try {
       await this.engine.stop?.()
       await this.engine.ensurePage()
       const saved = this.#autosaved(s.id)
       s.saved = Boolean(saved)
       s.earlier = saved?.did ?? []
-      s.project = saved ? path.join(s.dir, AUTOSAVE_FILE) : projectFiles(s.dir, s.name).project
+      s.project = saved ? path.join(s.dir, AUTOSAVE_FILE) : this.#project(this.jobs.get(s.id))
       s.shape = null
       await this.#load(s, calls)
       s.seq++
@@ -517,6 +532,21 @@ export class Studio {
       // The session ends as with any page lost, and says whether it can be picked up (#then).
       throw Object.assign(new Error('The page was lost.'), { code: 'page_lost' })
     }
+  }
+
+  /**
+   * The engine's page frozen under a step, or not hearing its Stop, and closed (engine.js): the part as it was last saved
+   * on a fresh one. The refusal that says so, and what is lost, with the state.
+   */
+  async #thawed(s, what, stopped) {
+    const was = this.#did(s).length
+    const kept = s.kept === s.seq
+    const state = await this.#afresh(s, `stopped answering during ${what}`)
+    const n = kept ? 0 : Math.max(was - this.#did(s).length, 0)
+    const title = this.engine.tools?.get(what)?.title
+    const how = stopped ? 'The engine did not answer Stop, and was started afresh.' : `The engine stopped answering${title ? ` during “${title}”` : ''} and was started afresh.`
+    const part = !n ? 'The part is as it was before this step.' : `The part is as it was last saved: the ${n === 1 ? 'step before this one is' : `${n} steps before this one are`} lost too.`
+    return Object.assign(new StudioError('lost', `${how} ${part}`), { state })
   }
 
   /** The engine's project saved beside the part, with what was done. Nothing changed: nothing to pick up. left: the sketch that was open in the editor. */
@@ -742,8 +772,8 @@ export class Studio {
 
   /**
    * One tool run on the part: its answer, or the engine's refusal in its own words (ok: false). step: one of the sketch
-   * editor's, given up after a time of its own (lost: true, the part as last saved, in a fresh engine page). by: who made
-   * it where that is not the person (studioask.js), said in its line.
+   * editor's, given up after a time of its own. lost: true, given up, or the engine's page frozen: the part as last saved,
+   * in a fresh page. by: who made it where that is not the person (studioask.js), said in its line.
    */
   async call(id, tool, args = {}, { step = false, by = null } = {}) {
     const s = this.#of(id)
@@ -767,7 +797,7 @@ export class Studio {
           r = await call(tool, checked.args)
         } catch (err) {
           if (err.code === 'cancelled' || err.code === 'page_lost') throw err
-          if (err.code === 'stuck') return { ...no(`The engine did not answer in ${this.stepMs / 1000} s: this step was given up, and the engine started afresh.`), lost: true, state: await this.#afresh(s, calls) }
+          if (err.code === 'stuck') return { ...no(`The engine did not answer in ${this.stepMs / 1000} s: this step was given up, and the engine started afresh.`), lost: true, state: await this.#afresh(s) }
           refused = plain(err)
         } finally {
           if (READS_INTO_PART.has(tool)) this.#dropRead(s, checked.args)
@@ -780,6 +810,7 @@ export class Studio {
         return { ok: true, json: r.json ?? null, text: r.json == null ? (r.text ?? '') : '', images: r.images ?? [], error: null, ...(state ? { state } : {}) }
       })
     } catch (err) {
+      if (err.code === 'lost') return { ...no(err.message), lost: true, state: err.state }
       if (err.code === 'stopped') return { ...no(err.message), stopped: true, ...(s.state ? { state: s.state } : {}) }
       throw err
     }

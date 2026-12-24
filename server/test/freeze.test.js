@@ -104,7 +104,7 @@ test('a page that is gone, or a host that cannot ask, is not taken for frozen; a
   assert.equal(host.asks, 0)
   host.pulse = () => Promise.reject(new Error('the browser is not running'))
   assert.equal((await engine.call('scan_qa', {})).json.ok, true)
-  assert.equal(await engine.answers(20), true)
+  assert.equal(await engine.frozen(), false)
   const plain = new PageWatch({ ask: null })
   assert.equal(await plain.over('x', async (cut) => cut), null)
 })
@@ -125,14 +125,27 @@ test('a stop that a frozen page does not hear: the call ends at once, the page i
   const abort = new AbortController()
   const call = engine.call('reverse_network_auto', {}, { signal: abort.signal })
   await wait(20)
-  assert.equal(await engine.answers(20), false)
   abort.abort()
   await assert.rejects(call, { code: 'cancelled' })
   assert.equal(host.stops, 0)
+  // What is asked next waits for the stop, and is told of the page, not that it was cancelled.
+  await assert.rejects(engine.call('history_checkpoint', {}, { signal: new AbortController().signal }), pageLost)
   await engine.settling
   assert.equal(host.stops, 1)
   assert.equal(engine.lost.frozen, true)
   assert.ok(lines.some((l) => /during a stop, and does no work: it is frozen/.test(l)), lines.join('\n'))
+})
+
+test('asked whether it is frozen, a page that answers says no at once, one at work once it is done, a frozen one is closed', async () => {
+  const { engine, host, page } = engineWith(() => reply({}))
+  assert.equal(await engine.frozen(), false)
+  Object.assign(page, { awake: false, works: true })
+  setTimeout(() => (page.awake = true), 100)
+  assert.equal(await engine.frozen(), false)
+  assert.equal(host.stops, 0)
+  Object.assign(page, { awake: false, works: false })
+  assert.equal(await engine.frozen(), true)
+  assert.equal(host.stops, 1)
 })
 
 test('the limits: a stop is waited for less, and every tool longer than the engine itself gives it', () => {

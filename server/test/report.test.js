@@ -83,3 +83,12 @@ test('a part built with no AI model had no target set: the report does not call 
   assert.doesNotMatch(renderReport(built), /Missing \/ excess volume/)
   assert.match(renderReport({ ...built, review: { ...base.review, missing: { volume: 2 }, excess: { volume: 0 } } }), /Missing \/ excess volume \| 2 \/ 0 mm³/)
 })
+
+test('what the angle check left out as a gear’s own is said under Angles, with the count (STUDIO.md W91)', () => {
+  const angles = { off: 0, limitDeg: 0.5, windowDeg: 2, faces: { checked: 9, read: 9, ok: 9, off: 0, unread: 0 }, pairs: { checked: 2, exact: 2, ok: 2, off: 0, asScanned: 0, look: 0 }, elements: [], pairList: [] }
+  const gear = { gear: 'Gear', feet: 36, whole: 1, rootDiameter: 38.62, baseDiameter: 42.29 }
+  const both = renderReport({ ...base, angles: { ...angles, teeth: [gear] } })
+  assert.match(both, /Not judged, and not counted above: 36 flat feet of the teeth of Gear, between its root circle Ø38\.62 and its base circle Ø42\.29, and 1 face of its teeth made whole\. Inside its base circle .* A tooth made whole is built as the others are/)
+  assert.doesNotMatch(renderReport({ ...base, angles: { ...angles, teeth: [{ ...gear, whole: 0 }] } }), /A tooth made whole/)
+  assert.doesNotMatch(renderReport({ ...base, angles }), /Not judged/)
+})

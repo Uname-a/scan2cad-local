@@ -105,10 +105,9 @@ async function gearsByRepeat({ tryCall, T, spans = {}, log = () => {} }) {
     }
     if (!all.length) continue
     const limit = gearRmsLimit(T)
-    const gears = all.filter((x) => x.flankRms <= limit && Math.abs(x.shift) <= SHIFT_MOST)
-    // A thread's crests and a hex head can be fitted by flanks of some involute; no gear is cut with such a shift.
-    const none = all.filter((x) => x.flankRms <= limit && !(Math.abs(x.shift) <= SHIFT_MOST))
-    for (const x of none) log(`What repeats ${x.teeth} times round ${axis}, from ${r4(x.from)} to ${r4(x.to)} mm, is no gear (its profile shift would be ${r4(x.shift)}): left to the profiles`)
+    const near = all.filter((x) => x.flankRms <= limit)
+    const gears = near.filter((x) => !whyNoGear(x, T))
+    for (const x of near.filter((y) => !gears.includes(y))) log(`What repeats ${x.teeth} times round ${axis}, from ${r4(x.from)} to ${r4(x.to)} mm, is no gear (${whyNoGear(x, T)}): left to the profiles`)
     const notInvolute = all.filter((x) => !(x.flankRms <= limit))
     for (const x of notInvolute) log(`Teeth round ${axis}, ${x.teeth} of them from ${r4(x.from)} to ${r4(x.to)} mm: their flanks lie ${x.flankRms} mm from true involutes (over ${limit} mm), left to the profiles`)
     if (gears.length || notInvolute.length) return { axis: axis.toLowerCase(), gears, notInvolute, ...(radius ? { rim: true } : {}) }
@@ -120,9 +119,19 @@ async function gearsByRepeat({ tryCall, T, spans = {}, log = () => {} }) {
 const ROUND_SHARE = 0.75
 /** Halvings of the step between two cuts at each end of a band of teeth. */
 const END_HALVINGS = 4
-/** Counted by its gaps, a gear has to be a clearer one: its flanks within this share of its teeth's height (a knurl's low teeth lie near any flank), its teeth this many modules high (a spline's are lower). */
+/** A gear's teeth stand this many modules high at least, a stub gear's too (1.8); a spline's 1 to 1.5. */
+const HEIGHT_LEAST = 1.6
+/** And they reach this many modules past the line where a tooth is as wide as the gap beside it: a gear's 1, a stub gear's 0.8; a spline's mostly under 0.7. */
+const REACH_LEAST = 0.75
+/** Teeth that reach less than this are no gear's however high they stand: a spline's with deep straight sides (SAE's 16, read high up: 1.65 modules, 0.29). */
+const REACH_NONE = 0.5
+/** Straight sides lie this far off involutes at least, read whole, as a share of the teeth's height: made splines 0.023 to 0.045, a cam belt's wheel scanned 0.009. */
+const STRAIGHT_RMS_SHARE = 0.015
+/** Straight sides read as involutes come out with a profile shift under this; a gear with one is as high as any. */
+const SHIFT_LOW = -0.4
+/** Counted by its gaps, a gear has to be a clearer one: its flanks within this share of its teeth's height (a knurl's low teeth lie near any flank), its teeth no lower and no higher than this, in modules. */
 const GAPPED_RMS_SHARE = 0.04
-const GAPPED_HEIGHT = [1.6, 3]
+const GAPPED_HEIGHT = [HEIGHT_LEAST, 3]
 
 /**
  * The gears that have lost whole teeth: along each axis the scan is about as wide as deep across, cuts at PATTERN_HEIGHTS
@@ -199,7 +208,7 @@ function flanksAlone(whole, upper) {
   const apart = (a, b) => Math.abs(((((a - b) % 360) + 540) % 360) - 180)
   const height = (whole.tipDiameter - whole.rootDiameter) / 2
   const broken = (upper.broken ?? []).map((b) => ({ ...b, tipShort: (whole.broken ?? []).find((w) => apart(w.angleDeg, b.angleDeg) < pitch / 2)?.tipShort ?? Math.min(b.tipShort, height) }))
-  return { ...upper, rootDiameter: whole.rootDiameter, broken }
+  return { ...upper, rootDiameter: whole.rootDiameter, broken, wholeRms: whole.flankRms }
 }
 
 /** Why teeth counted by their spacing (gearteeth.js) are no gear by the engine's reading of them; null where they are one. */
@@ -210,6 +219,8 @@ function whyNotGear(g, { teeth, gone }, T) {
   if (!(g.flankRms <= limit)) return `their flanks lie ${g.flankRms} mm from true involutes (over ${r4(limit)} mm)`
   if (!(Math.abs(g.shift) <= SHIFT_MOST)) return `the profile shift would be ${r4(g.shift)}`
   if (!(height >= GAPPED_HEIGHT[0] * g.module && height <= GAPPED_HEIGHT[1] * g.module)) return `they stand ${r4(height / g.module)} modules high`
+  const spline = whyNoGear(g, T)
+  if (spline) return spline
   const snapped = (g.broken ?? []).filter((b) => b.tipShort >= SNAPPED_SHARE * height).length
   if (snapped < gone || (g.broken ?? []).length > teeth / 3) return `${gone} places have no tooth, and ${snapped} are read as snapped`
   return null
@@ -286,6 +297,26 @@ async function rimOf({ tryCall, axis, at, spans, toothed }) {
 
 /** A profile shift past this is no gear's: cut ones lie within about ±1, read at another pressure angle within 2. */
 const SHIFT_MOST = 2
+
+/**
+ * Why teeth whose flanks lie on involutes are no gear's all the same; null where nothing says so. A thread's crests and a
+ * hex head can be fitted by flanks of some involute, with a shift no gear is cut with. A spline's flanks lie close to one
+ * too: its teeth end near the middle of a gear's, or, where its sides are straight and lie off the involutes when read whole,
+ * they are low, reach less than a gear's or read as a gear's cut far in. Low alone says nothing: a gear whose gaps the
+ * scanner did not see to the bottom of is low too, and its tips stand as far out as any gear's. Nor does low with a short
+ * reach where the flanks lie on involutes from root to tip: a cam belt's wheel is built as it was scanned, 0.02 mm off.
+ * T: the part's tolerance.
+ */
+function whyNoGear(g, T) {
+  if (!(Math.abs(g.shift) <= SHIFT_MOST)) return `its profile shift would be ${r4(g.shift)}`
+  const high = (g.tipDiameter - g.rootDiameter) / 2 / g.module
+  const middle = (g.teeth * g.module) / (2 * Math.cos((g.helixDeg * Math.PI) / 180)) + g.shift * g.module
+  const reach = (g.tipDiameter / 2 - middle) / g.module
+  const straight = (g.wholeRms ?? g.flankRms) > STRAIGHT_RMS_SHARE * high * g.module
+  const low = high < HEIGHT_LEAST
+  const spline = reach < REACH_NONE || (straight && ((reach < REACH_LEAST && (low || g.flankRms > T)) || (low && g.shift < SHIFT_LOW)))
+  return spline ? `its teeth stand ${high.toFixed(2)} modules high and reach ${reach.toFixed(2)} past their middle line, as a spline's do` : null
+}
 
 /**
  * A gear's axis as the route's turned axis (profile.js turnedAxis: { axis,
@@ -506,6 +537,100 @@ export function snappedTeeth(g) {
     }
     return { min, max }
   })
+}
+
+/**
+ * The radius of a gear's base circle, mm, from its numbers: out from it a flank is an involute; inside it there is none, and
+ * the engine carries the flank down to the root as a flat foot along a line through the axis.
+ */
+export function baseRadius({ teeth, module, pressureDeg, helixDeg = 0 }) {
+  const beta = (helixDeg * Math.PI) / 180
+  return ((teeth * module) / (2 * Math.cos(beta))) * Math.cos(Math.atan(Math.tan((pressureDeg * Math.PI) / 180) / Math.cos(beta)))
+}
+
+/** How far a point of a gear's foot may lie off the root and base circles, and the foot's plane off the axis, mm: the numbers' own rounding. */
+const FOOT_OFF = 0.02
+
+/**
+ * The faces of the bodies (as reverse.body.describe lists them, with their edges) that are a gear's own and no face the scan
+ * can be asked the angle of, taken out before the angle check: { bodies, teeth: [{ gear, feet, whole, rootDiameter,
+ * baseDiameter }] }, teeth null where there are none. gears: the gear features in the part's tree, their numbers as they
+ * stand; read: the gears read off the scan (gearFields), for the teeth that had snapped off.
+ *
+ * feet — the flats between the root circle and the base circle. No involute goes there: the engine closes the gap with a flat
+ * along a line through the axis, where a cut gear has the curve its hob left. On an 18-tooth gear of module 2.5 they are
+ * 1.8 mm high and read up to 6° off, at 98.9 % of the scan within ±0.1 mm.
+ * whole — the faces of a tooth that had snapped off, past where it broke: made of the others, there is no scan under them.
+ *
+ * Known by what they are — made by a gear feature, on that gear's own circles — not by their size: any other face of
+ * the gear, and every face beside it, is judged as ever.
+ */
+export function teethApart(bodies, gears, read = []) {
+  const found = new Map()
+  const out = (bodies ?? []).map((b) => {
+    const border = new Map()
+    for (const x of b.edgeList ?? []) for (const i of x.faces ?? []) (border.get(i) ?? border.set(i, []).get(i)).push(x)
+    const kept = (b.faceList ?? []).filter((f) => {
+      const g = gears.find((x) => x.name === f.madeBy?.name)
+      const points = (border.get(f.index) ?? []).flatMap((x) => [...(x.ends ?? []), x.mid]).filter(Array.isArray)
+      if (!g || !points.length || !(f.kind === 'plane' || f.kind === 'cylinder')) return true
+      const what = isFoot(g, f, points) ? 'feet' : onMadeTooth(read.find((x) => x.name === g.name), points) ? 'whole' : null
+      if (!what) return true
+      const t = found.get(g.name) ?? { gear: g.name, feet: 0, whole: 0, rootDiameter: r4(g.rootDiameter), baseDiameter: r4(2 * baseRadius(g)) }
+      t[what]++
+      found.set(g.name, t)
+      return false
+    })
+    return { ...b, faceList: kept }
+  })
+  return { bodies: out, teeth: found.size ? [...found.values()] : null }
+}
+
+/** Whether a face is a foot of a gear's tooth: flat, along the gear's axis and through it, all of it between the root circle and the base circle. */
+function isFoot(g, f, points) {
+  if (f.kind !== 'plane' || !Array.isArray(f.normal) || !Array.isArray(f.centroid)) return false
+  if (Math.abs(dot(f.normal, g.dir)) > 1e-3 || Math.abs(dot(sub(f.centroid, g.origin), f.normal)) > FOOT_OFF) return false
+  const [root, base] = [g.rootDiameter / 2, baseRadius(g)]
+  return points.every((p) => {
+    const rel = sub(p, g.origin)
+    const h = dot(rel, g.dir)
+    const r = Math.sqrt(Math.max(0, dot(rel, rel) - h * h))
+    return r >= root - FOOT_OFF && r <= base + FOOT_OFF
+  })
+}
+
+/** Whether a face lies on a tooth of a gear read off the scan that had snapped off, and reaches past where it broke. */
+function onMadeTooth(g, points) {
+  if (!g?.at) return false
+  const [root, tip] = [g.rootDiameter / 2, g.tipDiameter / 2]
+  const { origin, dir, zeroDir } = g.at
+  const side = [dir[1] * zeroDir[2] - dir[2] * zeroDir[1], dir[2] * zeroDir[0] - dir[0] * zeroDir[2], dir[0] * zeroDir[1] - dir[1] * zeroDir[0]]
+  const beta = (g.helixDeg * Math.PI) / 180
+  const twist = Math.tan(beta) / ((g.teeth * g.module) / (2 * Math.cos(beta)))
+  const half = Math.PI / g.teeth
+  const at = points.map((p) => {
+    const rel = sub(p, origin)
+    const h = dot(rel, dir)
+    const [x, y] = [dot(rel, zeroDir), dot(rel, side)]
+    return { r: Math.hypot(x, y), a: Math.atan2(y, x) - twist * h }
+  })
+  return (g.broken ?? []).some((b) => {
+    if (!(b.tipShort >= SNAPPED_SHARE * (tip - root))) return false
+    const mid = (b.angleDeg * Math.PI) / 180
+    return at.every(({ a }) => Math.abs(Math.atan2(Math.sin(a - mid), Math.cos(a - mid))) <= half + 1e-3) && at.some(({ r }) => r > tip - b.tipShort + FOOT_OFF)
+  })
+}
+
+/** What teethApart left out, in words for the log and the report: "34 flat feet of the teeth of Gear, between its root circle Ø38.62 and its base circle Ø42.29, and 1 face of its teeth made whole". */
+export function teethWords(teeth) {
+  const mm = (x) => +Number(x).toFixed(2)
+  return (teeth ?? [])
+    .map((t) => {
+      const feet = t.feet ? `${t.feet} flat ${t.feet === 1 ? 'foot' : 'feet'} of the teeth of ${t.gear}, between its root circle Ø${mm(t.rootDiameter)} and its base circle Ø${mm(t.baseDiameter)}` : ''
+      const whole = t.whole ? `${t.whole} face${t.whole === 1 ? '' : 's'} of ${t.feet ? 'its teeth' : `the teeth of ${t.gear}`} made whole` : ''
+      return [feet, whole].filter(Boolean).join(', and ')
+    })
+    .join('; ')
 }
 
 /**

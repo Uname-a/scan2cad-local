@@ -24,7 +24,7 @@ import { halveSketches, mirrorPart, wholeByMirror } from './mirror.js'
 import { BAR_GAIN, FREEFORM_BELOW, FREEFORM_GAIN, freeformOnto, inPiece, pastFace, pieceWords } from './freeform.js'
 import { buildRounds, cornerArcs, readRounds, roundWords, sharpen } from './rounds.js'
 import { whole, wholeAnswer } from './spilled.js'
-import { cutOpenings, gearFaces, gearFields, gearsOnBest, gearTurn, holesOffTeeth, onTeeth, readGears, snappedTeeth } from './gears.js'
+import { cutOpenings, gearFaces, gearFields, gearsOnBest, gearTurn, holesOffTeeth, onTeeth, readGears, snappedTeeth, teethApart, teethWords } from './gears.js'
 import { draftWalls, pickDrafted } from './walldraft.js'
 import { boxesWords, buildBoxes, readBoxes } from './mouldedboxes.js'
 import { buildShell, MOULDED_FITS, MOULDED_GAIN, readOtherwise, readShell, settleRibs, shellParameters, shellWords } from './moulded.js'
@@ -2338,7 +2338,7 @@ export async function checkAngles({ dir, T, result, tryCall, log = () => {} }) {
   const t0 = Date.now()
   // The bodies held against the scan: a replacement piece's whole part, else every closed solid.
   const wanted = new Set(result.broken?.whole ? [result.broken.whole] : (result.bodyCheck ?? []).filter((b) => b.closed && b.solids >= 1).map((b) => b.name))
-  const elements = await partElements({ dir, wanted, tryCall })
+  const { elements, teeth } = await partElements({ dir, wanted, tryCall, gears: result.profile?.gears })
   if (!elements.length) {
     log('Angle check: no flat face or axis to read')
     return null
@@ -2356,6 +2356,7 @@ export async function checkAngles({ dir, T, result, tryCall, log = () => {} }) {
   } finally {
     fs.rmSync(scanFile, { force: true })
   }
+  if (teeth) a.teeth = teeth
   // The faces off that are flats of a curve the sketch draws as lines, marked for the report; the others' lines in their sketches.
   if (a.off) {
     const get = treeOnce(async (tool, args) => (await tryCall(tool, args, { quiet: true }))?.json ?? null)
@@ -2364,7 +2365,7 @@ export async function checkAngles({ dir, T, result, tryCall, log = () => {} }) {
   }
   fs.writeFileSync(path.join(dir, 'angles.json'), JSON.stringify(a, null, 1))
   const said = a.off ? anglesWords(a) : `all within ±${a.limitDeg}°`
-  log(`Angle check: ${a.faces.read} of ${a.faces.checked} planes and axes read against the scan, ${a.pairs.checked - a.pairs.exact} pairs not exactly parallel, square or coaxial; ${said}${coarseWords(a)} (${((Date.now() - t0) / 1000).toFixed(1)} s)`)
+  log(`Angle check: ${a.faces.read} of ${a.faces.checked} planes and axes read against the scan, ${a.pairs.checked - a.pairs.exact} pairs not exactly parallel, square or coaxial; ${said}${coarseWords(a)}${teethLeft(a)} (${((Date.now() - t0) / 1000).toFixed(1)} s)`)
   return { ...a, elements: a.elements.slice(0, 40), pairList: a.pairList.slice(0, 40) }
 }
 
@@ -2471,6 +2472,9 @@ export function coarseWords(a) {
   return `${n ? `; ${n} round wall${n === 1 ? '' : 's'} left unread, the scan's facets under ${n === 1 ? 'it' : 'them'} too coarse to show ${n === 1 ? 'its angle' : 'their angles'}` : ''}${c ? `; ${c} flat face${c === 1 ? '' : 's'} read by the corners of the scan's facets` : ''}${w ? `; ${w} round wall${w === 1 ? '' : 's'} read by the corners of the scan's facets` : ''}${o.length ? `; ${o.length} of the faces off stand${o.length === 1 ? 's' : ''} where the scan has another surface (${o.slice(0, 4).map((e) => `${e.id} ${e.tiltDeg}°`).join(', ')}${o.length > 4 ? ', …' : ''})` : ''}`
 }
 
+/** What an angle check left out as a gear's own (gears.js teethApart), for the log: "; not judged, …", or nothing. */
+const teethLeft = (a) => (a?.teeth ? `; not judged, no face of the scan's: ${teethWords(a.teeth)}` : '')
+
 /** The sketches read for rows of short lines, the latest of the tree. */
 const SKETCHES_READ = 16
 
@@ -2569,9 +2573,11 @@ export async function linesUnder(a, get) {
 /**
  * The planes and axes (angles.js elementsOf) of the bodies named, read from
  * reverse.body.describe — with the edges, which give each face its outline:
- * a face is read by the readings within it.
+ * a face is read by the readings within it. A gear's flat feet and the faces
+ * of its teeth made whole are left out, and said (teeth, gears.js
+ * teethApart). gears: those read off the scan (result.profile.gears).
  */
-async function partElements({ dir, wanted, tryCall }) {
+async function partElements({ dir, wanted, tryCall, gears = [] }) {
   const r = await tryCall('reverse_body_describe', { edges: true }, { quiet: true })
   let json = r?.json
   // A long answer is saved whole beside the part, and the answer says where: read there, then taken away.
@@ -2584,7 +2590,26 @@ async function partElements({ dir, wanted, tryCall }) {
     // Its folder too, once empty (AUDIT-2026-11-30 R5).
     dropWorkFile(r.json.file, dir)
   }
-  return elementsOf((json?.bodies ?? []).filter((b) => wanted.has(b.name)))
+  const bodies = (json?.bodies ?? []).filter((b) => wanted.has(b.name))
+  const apart = teethApart(bodies, await treeGears({ bodies, tryCall }), gears)
+  return { elements: elementsOf(apart.bodies), teeth: apart.teeth }
+}
+
+/** The faces of the smallest gear, six teeth: two flanks, a tip and a root each. */
+const GEAR_FACES = 24
+
+/** The gear features in the part's tree, their numbers as they stand: a change may have moved them since they were read off the scan. The tree is asked only where some feature made a gear's many faces. */
+async function treeGears({ bodies, tryCall }) {
+  const made = new Map()
+  for (const f of bodies.flatMap((b) => b.faceList ?? [])) made.set(f.madeBy?.name, (made.get(f.madeBy?.name) ?? 0) + 1)
+  if (![...made].some(([name, n]) => name && n >= GEAR_FACES)) return []
+  const list = (await tryCall('reverse_feature_list', {}, { quiet: true }))?.json?.features ?? []
+  const out = []
+  for (const f of list.filter((x) => x.kind === 'gear')) {
+    const g = (await tryCall('reverse_feature_list', { feature: f.name, detail: 'full' }, { quiet: true }))?.json
+    if (g?.kind === 'gear' && Array.isArray(g.origin) && Array.isArray(g.dir)) out.push({ ...g, name: f.name })
+  }
+  return out
 }
 
 /**
@@ -2642,9 +2667,10 @@ export async function anglesMidRun({ dir, T, call, log = () => {} }) {
   fs.mkdirSync(path.dirname(file), { recursive: true })
   try {
     if (!(await quiet('deviation_export', { side: 'reference', format: 'ply', path: file })) || !fs.existsSync(file)) return null
-    const elements = await partElements({ dir, wanted, tryCall: quiet })
+    const { elements, teeth } = await partElements({ dir, wanted, tryCall: quiet })
     if (!elements.length) return null
     const a = await angleCheckApart(file, elements, { T, limit: ANGLE_LIMIT_DEG, scanStl: await scanFacets({ file: scanFile, elements, call }) })
+    if (teeth) a.teeth = teeth
     // The walls off that are flats of a curve drawn as lines, and the edit that redraws it (sketchCurves).
     if (a.off) {
       const get = treeOnce(async (tool, args) => (await quiet(tool, args))?.json ?? null)
@@ -2654,7 +2680,7 @@ export async function anglesMidRun({ dir, T, call, log = () => {} }) {
       await linesUnder(a, get)
     }
     const onRows = a.elements.filter((e) => e.verdict === 'off' && e.row).length
-    log(`Angle check for the model: ${a.faces.read} of ${a.faces.checked} planes and axes read, ${a.off ? anglesWords(a) : `all within ±${a.limitDeg}°`}${onRows ? `, ${onRows} of the faces on a curve drawn as lines` : ''}${coarseWords(a)} (${((Date.now() - t0) / 1000).toFixed(1)} s)`)
+    log(`Angle check for the model: ${a.faces.read} of ${a.faces.checked} planes and axes read, ${a.off ? anglesWords(a) : `all within ±${a.limitDeg}°`}${onRows ? `, ${onRows} of the faces on a curve drawn as lines` : ''}${coarseWords(a)}${teethLeft(a)} (${((Date.now() - t0) / 1000).toFixed(1)} s)`)
     // The part's fins with it (fins.js), on the same readings: a wall a hair thick that the scan does not have.
     const t1 = Date.now()
     // Where the engine cannot mesh or probe the part, nothing is said of it.

@@ -4,7 +4,7 @@
 // what is picked, and a corner's round that leaves the outline its size.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { constructionStep, anchorsOf, arcThrough, boundsOf, curvePoints, cutRuns, cutShare, densified, dimensionStep, dist, distanceTo, fitCircle, fitLine, fitToCut, joined, labelAt, measured, movedPiece, nearestAnchor, nearestPiece, pathOf, pieceReadings, readCut, relationPieces, relationsFor, roundStep } from '../public/sketchmath.js'
+import { constructionStep, anchorsOf, arcThrough, boundsOf, curvePoints, cutRuns, cutShare, densified, dimensionStep, dist, distanceTo, drawnOn, fitCircle, fitLine, fitToCut, joined, labelAt, measured, movedPiece, nearestAnchor, nearestPiece, pathOf, pieceReadings, readCut, relationPieces, relationsFor, roundStep } from '../public/sketchmath.js'
 
 const near = (a, b, tol = 1e-6) => assert.ok(Math.abs(a - b) <= tol, `${a} is not ${b} within ${tol}`)
 const LINE = { id: 1, kind: 'line', a: [0, 0], b: [10, 0] }
@@ -140,6 +140,25 @@ test('an end dragged takes the ends joined to it', () => {
   const m = movedPiece(ARC, 'a', [6, 0])
   near(m.sweep, ARC.sweep)
   near(dist([m.c[0] + m.r * Math.cos(m.start + m.sweep), m.c[1] + m.r * Math.sin(m.start + m.sweep)], [0, 5]), 0, 1e-9)
+})
+
+test('a piece drawn on a point, or on a centre, is joined to it by name; ends on ends are left to the engine', () => {
+  const POINT = { id: 9, kind: 'point', p: [3, 3] }
+  const sheet = { pieces: [...ALL, POINT], relations: [{ id: 12, kind: 'horizontal', entity: 1 }] }
+  const line = { kind: 'line', a: [3, 3], b: [10, 6] }
+  const from = [{ p: [3, 3], on: { entity: 9, at: 'center' } }, { p: [10, 6], on: { entity: 2, at: 'b' } }]
+  // Its id is past the pieces' and the relations', for the relation to name it.
+  assert.deepEqual(drawnOn(line, from, sheet), { entities: [{ ...line, id: 13 }], constraints: [{ kind: 'coincident', p: { entity: 13, at: 'a' }, q: { entity: 9, at: 'center' } }] })
+  assert.deepEqual(drawnOn(line, [from[0], { p: [10, 6] }].reverse(), sheet).constraints[0].p, { entity: 13, at: 'a' })
+  // Nothing under it, or an end on an end: as before.
+  assert.deepEqual(drawnOn(line, [{ p: [3, 3] }, from[1]], sheet), { entities: [line] })
+  // A circle about a line's end, and one whose rim only was clicked there.
+  const round = { kind: 'circle', c: [10, 6], r: 2 }
+  assert.deepEqual(drawnOn(round, [from[1], { p: [12, 6] }], sheet).constraints, [{ kind: 'coincident', p: { entity: 13, at: 'center' }, q: { entity: 2, at: 'b' } }])
+  assert.deepEqual(drawnOn({ ...round, c: [8, 6] }, [{ p: [8, 6] }, from[1]], sheet), { entities: [{ ...round, c: [8, 6] }] })
+  // Steps given ids already, and steps whose ids are not known yet.
+  assert.equal(drawnOn(line, from, sheet, [{ add: { entities: [{ id: 20 }] } }]).entities[0].id, 21)
+  assert.ok(drawnOn(line, from, sheet, [], true).entities[0].id > 1000)
 })
 
 test("a corner's round leaves the outline its size: a side's length is held to the other side instead", () => {

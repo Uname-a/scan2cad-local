@@ -351,6 +351,27 @@ export function nearestAnchor(pieces, p, reach, skip = () => false) {
   return best
 }
 
+/** How far past the ids seen a new piece's is, where steps under way may be given ids not seen yet. */
+const ID_ROOM = 1000
+/**
+ * A piece drawn, as a step adds it: { entities, constraints? }. The engine joins ends to ends by where they lie, and
+ * nothing else; an end put on a point or on a centre, and a centre put on anything, are joined here by name.
+ * clicked: its places, { p, on? } (on: the anchor each was put on, { entity, at }). sheet: { pieces, relations }; ops:
+ * the steps so far; waiting: the sheet does not show them all yet.
+ */
+export function drawnOn(e, clicked, { pieces, relations = [] }, ops = [], waiting = false) {
+  const isEnd = (kind, at) => kind !== 'point' && (at === 'a' || at === 'b')
+  const given = ops.flatMap((op) => (op.add?.entities ?? []).map((x) => x.id ?? 0))
+  const id = Math.max(0, ...pieces.map((x) => x.id), ...relations.map((x) => x.id), ...given) + (waiting ? ID_ROOM : 1)
+  const constraints = []
+  for (const { p, on } of clicked) {
+    const kind = on && pieces.find((x) => x.id === on.entity)?.kind
+    const own = kind && anchorsOf(e).find((a) => dist(a.p, p) < 1e-6)?.at
+    if (own && !(isEnd(e.kind, own) && isEnd(kind, on.at))) constraints.push({ kind: 'coincident', p: { entity: id, at: own }, q: on })
+  }
+  return constraints.length ? { entities: [{ ...e, id }], constraints } : { entities: [e] }
+}
+
 /** The nearest piece within `reach` mm: its id, or null. */
 export function nearestPiece(pieces, p, reach) {
   let best = null

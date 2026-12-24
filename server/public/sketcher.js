@@ -17,7 +17,7 @@ import { mark, t, tn } from './i18n.js'
 import { liveFit, liveLost, liveOpen } from './live.js'
 import { initSketchScan } from './sketchscan.js'
 import { onSheet, panned, sheetMatrix, turned, zoomed } from './sketchview.js'
-import { anchorAt, anchorsOf, arcThrough, boundsOf, carried, constructionStep, cutRuns, cutShare, densified, FIT_MM, dimensionStep, dist, fitToCut, joined, labelAt, measured, movedPiece, nearestAnchor, nearestPiece, pathOf, pieceReadings, readCut, relationPieces, relationsFor, roundStep, setOf } from './sketchmath.js'
+import { anchorAt, anchorsOf, arcThrough, boundsOf, carried, constructionStep, cutRuns, cutShare, densified, FIT_MM, dimensionStep, dist, drawnOn, fitToCut, joined, labelAt, measured, movedPiece, nearestAnchor, nearestPiece, pathOf, pieceReadings, readCut, relationPieces, relationsFor, roundStep, setOf } from './sketchmath.js'
 
 const $ = (s) => document.querySelector(s)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -454,7 +454,7 @@ function hint() {
 /** What is drawn, as construction where that is ticked: part of no outline, an axis or a line to mirror about. */
 function asDrawn(a) {
   if (!$('#sk-con').checked) return a
-  return Object.fromEntries(Object.entries(a).map(([k, list]) => [k, list.map((x) => ({ ...x, construction: true }))]))
+  return Object.fromEntries(Object.entries(a).map(([k, list]) => [k, k === 'constraints' ? list : list.map((x) => ({ ...x, construction: true }))]))
 }
 
 /** A click with a drawing tool. */
@@ -476,19 +476,20 @@ function place(p, e) {
   const d = s.drawing.map((x) => x.p)
   const add = (a) => step({ add: asDrawn(a) })
   // What an end was put on: joined to it, by name, whatever else the engine infers.
+  const draw1 = (e1) => add(drawnOn(e1, s.drawing, s.sheet, s.ops, s.busy))
   if (s.tool === 'line' && d.length === 2) {
-    if (dist(d[0], d[1]) > 1e-6) add({ entities: [{ kind: 'line', a: d[0], b: d[1] }] })
+    if (dist(d[0], d[1]) > 1e-6) draw1({ kind: 'line', a: d[0], b: d[1] })
     // The next one goes on from here, until Esc.
     s.drawing = [{ p: d[1] }]
   } else if (s.tool === 'rectangle' && d.length === 2) {
     if (Math.abs(d[0][0] - d[1][0]) > 1e-6 && Math.abs(d[0][1] - d[1][1]) > 1e-6) add({ shapes: [{ kind: 'rectangle', from: d[0], to: d[1] }] })
     s.drawing = []
   } else if (s.tool === 'circle' && d.length === 2) {
-    if (dist(d[0], d[1]) > 1e-6) add({ entities: [{ kind: 'circle', c: d[0], r: dist(d[0], d[1]) }] })
+    if (dist(d[0], d[1]) > 1e-6) draw1({ kind: 'circle', c: d[0], r: dist(d[0], d[1]) })
     s.drawing = []
   } else if (s.tool === 'arc' && d.length === 3) {
     const a = arcThrough(d[0], d[1], d[2])
-    if (a) add({ entities: [{ kind: 'arc', ...a }] })
+    if (a) draw1({ kind: 'arc', ...a })
     else say(t('Those three points lie along a line.'))
     s.drawing = []
   } else if (s.tool === 'spline' && d.length > 3 && dist(d[0], d.at(-1)) < GRAB / s.view.k) return endCurve(true)

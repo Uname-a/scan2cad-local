@@ -17,6 +17,7 @@ import { pointsWords } from './points.js'
 import { translatorFor } from './locale.js'
 import { reportBrand } from './settings.js'
 import { LOOSER_FACTOR } from './looser.js'
+import { fieldLines } from './partfields.js'
 
 const VERSION = (() => {
   try {
@@ -54,6 +55,9 @@ h2 { font-size: 11.5pt; margin: 16px 0 6px; padding-bottom: 3px; border-bottom: 
 .head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; padding-bottom: 8px; border-bottom: 3px solid var(--accent); }
 .head .kind { font-size: 8.5pt; text-transform: uppercase; letter-spacing: 0.12em; color: var(--accent); font-weight: 600; }
 .head .meta { text-align: right; color: var(--dim); font-size: 8.5pt; white-space: nowrap; }
+.fields { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 14px; margin: 8px 0 0; }
+.fields div { break-inside: avoid; overflow-wrap: anywhere; } .fields .wide { grid-column: 1 / -1; white-space: pre-line; }
+.fields dt { color: var(--dim); font-size: 8pt; } .fields dd { margin: 0; font-weight: 600; } .fields .wide dd { font-weight: 400; }
 .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
 .tile { border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; background: var(--soft); break-inside: avoid; }
 .tile .k { color: var(--dim); font-size: 8pt; }
@@ -120,6 +124,9 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
     H.push(`<div class="brand">${logo}${brand.company ? `<span class="co">${esc(brand.company)}</span>` : ''}</div>`)
   }
   H.push(`<div class="head"><div><div class="kind">${esc(r.inspect ? t('Inspection against the CAD part') : t('Inspection report'))}</div><h1>${esc(r.name)}</h1></div><div class="meta">${esc(when)}<br>${esc(t('Scan: {file}', { file: r.scanFile }))}<br>${r.inspect ? `${esc(t('CAD part: {file}', { file: r.inspect.reference }))}<br>` : ''}Scan2CAD Local ${esc(VERSION)}</div></div>`)
+  // The part's own fields (partfields.js): its number, revision and customer, what it is made of and how, and in what words.
+  const own = fieldLines(r.fields, t)
+  if (own.length) H.push(`<dl class="fields">${own.map((x) => `<div${x.key === 'description' || x.key === 'note' ? ' class="wide"' : ''}><dt>${esc(x.label)}</dt><dd>${esc(x.value)}</dd></div>`).join('')}</dl>`)
 
   // The numbers that say whether the part holds to the scan.
   const verdictNote = [

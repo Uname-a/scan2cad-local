@@ -4,7 +4,8 @@
 // settings.js) and picked for the next scan, or found by the inbox for a
 // scan saved unattended — in a subfolder named after the preset, or with a
 // details file beside it: part.stl and part.json, the JSON holding any of
-// { preset, material, process, tolerance, description }.
+// { preset, material, process, tolerance, description } and the part's own
+// { partNumber, revision, customer, note } (partfields.js).
 //
 // A job keeps the details as its description and tolerance, as when they
 // are typed: "Material: … Process: …" opens the description the model reads.
@@ -32,8 +33,8 @@ export function describe({ material = '', process = '', description = '' } = {})
 
 /**
  * The details a job is made with, from a preset and what is given over it (a field given wins over the preset's):
- * { description, tolerance, preset } — preset the name used, or null. given: { preset, material, process,
- * tolerance, description }. An unknown preset name is said in unknown, and nothing taken from it.
+ * { description, tolerance, preset, material, process } — preset the name used, or null. given: { preset, material,
+ * process, tolerance, description }. An unknown preset name is said in unknown, and nothing taken from it.
  */
 export function jobDetails(presets, given = {}) {
   const p = presetNamed(presets, given.preset)
@@ -44,6 +45,8 @@ export function jobDetails(presets, given = {}) {
     tolerance: tol > 0 && tol <= 100 ? tol : null,
     preset: p?.name ?? null,
     unknown: given.preset && !p ? String(given.preset).slice(0, 60) : null,
+    material: pick('material'),
+    process: pick('process'),
   }
 }
 
@@ -64,7 +67,7 @@ export function readDetailsFile(file) {
   }
   if (d === null || typeof d !== 'object' || Array.isArray(d)) return { error: 'not an object of details' }
   const out = {}
-  for (const k of ['preset', 'material', 'process', 'description']) if (typeof d[k] === 'string') out[k] = d[k]
+  for (const k of ['preset', 'material', 'process', 'description', 'partNumber', 'revision', 'customer', 'note']) if (typeof d[k] === 'string') out[k] = d[k]
   // To clean, not model (CLEANUP.md K39): a cleanup preset's name, or true for Settings' own.
   if ((typeof d.clean === 'string' && d.clean.trim()) || d.clean === true) out.clean = d.clean
   if (typeof d.tolerance === 'number' || (typeof d.tolerance === 'string' && d.tolerance.trim())) out.tolerance = Number(d.tolerance)

@@ -461,7 +461,7 @@ export class CleanJobs {
       if (state.mesh.stale) throw Object.assign(new Error('The points changed since the mesh was made: make it again first.'), { status: 409 })
       const from = path.join(dir, 'out', meshFile)
       if (!fs.existsSync(from)) throw Object.assign(new Error('Make the mesh first: the CAD part is made from it.'), { status: 409 })
-      const made = this.jobs.create({ name: job.name, description: job.description, tolerance: job.tolerance, units: 'mm', purpose: MODEL_PURPOSES.includes(purpose) ? purpose : 'cad', source: 'cleanup' })
+      const made = this.jobs.create({ name: job.name, description: job.description, fields: job.fields ?? null, tolerance: job.tolerance, units: 'mm', purpose: MODEL_PURPOSES.includes(purpose) ? purpose : 'cad', source: 'cleanup' })
       fs.copyFileSync(from, this.jobs.inputPath(made.id, path.basename(from)))
       return this.jobs.summary(this.jobs.start(made.id))
     })

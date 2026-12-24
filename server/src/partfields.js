@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// A part's own fields (STUDIO.md W53): its number, revision, customer and a
+// note, beside the material, process and description it is made with. They
+// are the shop's, for its papers: in the report's head, the inspection PDF
+// and the CSV of several parts, and found by the list's search. The AI model
+// is not told the four; material and process it reads in the description
+// (presets.js describe), as before.
+//
+// job.fields holds those filled in: { partNumber, revision, customer, note,
+// material, process }.
+
+import { mark } from '../public/i18n.js'
+import { describe } from './presets.js'
+
+/** The four that are the shop's own, as a request or a details file names them, with their longest. */
+const OWN = { partNumber: 80, revision: 40, customer: 120, note: 1000 }
+export const OWN_FIELDS = Object.keys(OWN)
+const LENGTHS = { ...OWN, material: 80, process: 80 }
+
+/** As they are printed, in this order. */
+const LABELS = { partNumber: mark('Part number'), revision: mark('Revision'), customer: mark('Customer'), material: mark('Material'), process: mark('Process'), description: mark('Description'), note: mark('Note') }
+export const PRINTED = Object.keys(LABELS)
+
+/** The fields given, made safe to keep: only those filled in, on one line but for the note. */
+export function fieldsOf(given) {
+  const out = {}
+  for (const [k, max] of Object.entries(LENGTHS)) {
+    if (typeof given?.[k] !== 'string' && typeof given?.[k] !== 'number') continue
+    const s = String(given[k]).replace(k === 'note' ? /[\u0000-\u0009\u000b-\u001f\u007f]+/g : /[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max)
+    if (s) out[k] = s
+  }
+  return out
+}
+
+/**
+ * The fields after a change: patch's own ones over them ('' takes one out). description: the part's new one, where it
+ * changed. Material and process open it; written over there, what the person wrote is all that is kept of them.
+ */
+export function changedFields(fields, patch, description) {
+  const next = { ...fields }
+  for (const k of OWN_FIELDS) if (Object.hasOwn(patch, k)) next[k] = patch[k] ?? ''
+  const head = describe(next)
+  if (description !== undefined && head && !description.startsWith(head)) delete next.material, delete next.process
+  return fieldsOf(next)
+}
+
+/** All that is printed of a part, by key, only what is filled in: the material and process apart from the description's other words. */
+export function printedFields(job) {
+  const f = fieldsOf(job?.fields)
+  const head = describe({ material: f.material, process: f.process })
+  const words = String(job?.description ?? '').trim()
+  const all = { ...f, description: head && words.startsWith(head) ? words.slice(head.length).trim() : words }
+  return Object.fromEntries(PRINTED.filter((k) => all[k]).map((k) => [k, all[k]]))
+}
+
+/** The same as lines to print: [{ key, label, value }], the labels in the language of t. */
+export const fieldLines = (printed, t) => PRINTED.filter((k) => printed?.[k]).map((key) => ({ key, label: t(LABELS[key]), value: String(printed[key]) }))

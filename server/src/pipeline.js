@@ -65,6 +65,7 @@ import { runExternalAgent } from './external.js'
 import { createLlm, fallbackFor } from './llm.js'
 import { writeReport } from './report.js'
 import { writeInspection } from './inspection.js'
+import { printedFields } from './partfields.js'
 import { withScanFrame } from './scanframe.js'
 import { cutSections, cutterSection, cutterDxf } from './sections.js'
 import { flatPattern, flatWords } from './flatpattern.js'
@@ -1970,6 +1971,8 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
     result.status = 'changed'
   } else delete result.scanVerdict
   result.finished = new Date().toISOString()
+  // The part's own fields and what it was described as, for the head of its papers (partfields.js).
+  if (job) result.fields = printedFields(job)
   stage('report', 98)
   // The inspection report on paper (inspection.js): the colour map and its callouts, the verdict, the sizes.
   result.inspection = await writeInspection({ result, outDir, base, printPdf, log, sections, lang })

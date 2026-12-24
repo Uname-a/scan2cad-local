@@ -27,6 +27,7 @@ import { readState } from './cloud/clean.js'
 import { pairsFromPlaces, partPieces } from './cloud/piecepairs.js'
 import { boxInRun, makePrepare, prepareInRun } from './prepare.js'
 import { dropLook, lookFrame, lookTools, lookUnits } from './look.js'
+import { changedFields, fieldsOf } from './partfields.js'
 import { MARKS, MARK_POINTS, SCAN_POINTS_NOTE, keepMarks } from './marks.js'
 import { writeFileAtomic } from './atomic.js'
 import { MAX_VERSIONS, VERSIONS, keepVersion, listVersions, restoreVersion, stateOf } from './versions.js'
@@ -521,12 +522,12 @@ export class JobStore {
   }
 
   summary(job) {
-    const { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken, scanFrame, pieces, interrupted, outputs, usage, spent, result, source, hintsChanged, prepareChanged, calipersChanged, preset, llm, againOf, purpose, versions } = job
+    const { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken, scanFrame, pieces, interrupted, outputs, usage, spent, result, source, hintsChanged, prepareChanged, calipersChanged, preset, llm, againOf, purpose, versions, fields } = job
     // The hints in the axes the last run left the part in (hints.js); before any run, in the scan's own as it is looked
     // at (look.js); none where neither shows the scan.
     const frame = this.frameFor(job)
     const hints = frame ? hintsInRun(job.hints, frame) : []
-    return { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken: broken ?? null, scanFrame: scanFrame ?? null, pieces: pieces === true, piecePairs: job.piecePairs ?? null, piecesClean: job.piecesClean ?? null, piecesFor: job.piecesFor ?? null, interrupted: interrupted ?? null, pausing: job.pausing === true, canPause: this.running?.id === id && !this.running.request, outputs, usage, spent: spent ?? null, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(frame), prepare: frame ? prepareInRun(job.prepare, frame) : null, prepareChanged: Boolean(prepareChanged), calipers: frame ? calipersInRun(job.calipers, frame) : [], calipersChanged: Boolean(calipersChanged), purpose: purpose ?? null, cleanPreset: job.cleanPreset?.name ?? null, preview: job.preview ?? null, preset: preset ?? null, llm: llm ?? null, againOf: againOf ?? null, versions: versions ?? 0, look: this.canLook(job) }
+    return { id, name, status, stage, progress, created, finished, error, description, fields: fields ?? {}, tolerance, sprayMm, units, checkAxes, orientation, broken: broken ?? null, scanFrame: scanFrame ?? null, pieces: pieces === true, piecePairs: job.piecePairs ?? null, piecesClean: job.piecesClean ?? null, piecesFor: job.piecesFor ?? null, interrupted: interrupted ?? null, pausing: job.pausing === true, canPause: this.running?.id === id && !this.running.request, outputs, usage, spent: spent ?? null, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(frame), prepare: frame ? prepareInRun(job.prepare, frame) : null, prepareChanged: Boolean(prepareChanged), calipers: frame ? calipersInRun(job.calipers, frame) : [], calipersChanged: Boolean(calipersChanged), purpose: purpose ?? null, cleanPreset: job.cleanPreset?.name ?? null, preview: job.preview ?? null, preset: preset ?? null, llm: llm ?? null, againOf: againOf ?? null, versions: versions ?? 0, look: this.canLook(job) }
   }
 
   /**
@@ -578,6 +579,7 @@ export class JobStore {
     if (!this.canLook(job)) throw Object.assign(new Error('What a part is to be is set before its first run: this one has run. Build it again, or use its tools.'), { status: 409 })
     const has = (k) => Object.hasOwn(patch, k)
     if (has('description')) job.description = String(patch.description ?? '').slice(0, 4000)
+    job.fields = changedFields(job.fields, patch, has('description') ? job.description : undefined)
     if (has('tolerance')) job.tolerance = Number(patch.tolerance) > 0 ? Number(patch.tolerance) : null
     if (has('sprayMm')) job.sprayMm = Number(patch.sprayMm) > 0 ? Math.min(0.2, Number(patch.sprayMm)) : null
     if (has('units')) job.units = UNITS.includes(patch.units) ? patch.units : null
@@ -605,7 +607,7 @@ export class JobStore {
     return path.join(this.dir, id)
   }
 
-  create({ name, description = '', tolerance = null, sprayMm = null, units = null, checkAxes = false, broken = null, scanFrame = null, hideNames = null, pieces = false, agent = null, route = null, purpose = null, calibration = null, cleanPreset = null, cleanFirst = false, source = 'upload', capture = null }) {
+  create({ name, description = '', tolerance = null, sprayMm = null, units = null, checkAxes = false, broken = null, scanFrame = null, hideNames = null, pieces = false, agent = null, route = null, purpose = null, calibration = null, cleanPreset = null, cleanFirst = false, source = 'upload', capture = null, fields = null }) {
     const id = `${jobStamp()}-${crypto.randomBytes(3).toString('hex')}`
     fs.mkdirSync(path.join(this.dir, id, 'input'), { recursive: true })
     fs.mkdirSync(path.join(this.dir, id, 'out'), { recursive: true })
@@ -613,6 +615,8 @@ export class JobStore {
       id,
       name: String(name || 'part').slice(0, 120),
       description: String(description || '').slice(0, 4000),
+      // The part's own fields, for its papers and the search (partfields.js): only those filled in.
+      fields: fieldsOf(fields),
       tolerance: Number(tolerance) > 0 ? Number(tolerance) : null,
       // The scanning spray's thickness, taken off the scan before measuring (0.2 mm at most).
       sprayMm: Number(sprayMm) > 0 ? Math.min(0.2, Number(sprayMm)) : null,
@@ -1080,7 +1084,7 @@ export class JobStore {
     const files = fs.existsSync(from) ? fs.readdirSync(from).filter((f) => !madeByRun(f) && fs.statSync(path.join(from, f)).isFile()) : []
     if (!files.length) throw new Error('Its scans are no longer kept (cleaned up): drop the scan again to build it with another model.')
     checkRoom(this.dir, 2 * folderBytes(from), { what: 'a copy of its scans', free: this.free })
-    const again = this.create({ name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, broken: job.broken, scanFrame: job.scanFrame, pieces: job.pieces, purpose: job.purpose, calibration: job.calibration ?? 'none', source: job.source, capture: job.capture ?? null })
+    const again = this.create({ name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, broken: job.broken, scanFrame: job.scanFrame, pieces: job.pieces, purpose: job.purpose, calibration: job.calibration ?? 'none', source: job.source, capture: job.capture ?? null, fields: job.fields ?? null })
     Object.assign(again, { preset: job.preset ?? null, hideNames: job.hideNames ?? null, orientation: job.orientation, hints: structuredClone(job.hints ?? []), calipers: structuredClone(job.calipers ?? []), prepare: job.prepare?.marks ? { box: null, smooth: 'none', fillHolesMm: null, marks: structuredClone(job.prepare.marks) } : null, llm: provider === 'none' ? { provider: 'none' } : { provider, model: String(model ?? '').trim().slice(0, 200) }, againOf: id })
     try {
       for (const f of files) fs.copyFileSync(path.join(from, f), path.join(this.dir, again.id, 'input', f))
@@ -1380,7 +1384,7 @@ export class JobStore {
       // refused plainly now rather than failing part way with a full disk.
       checkRoom(this.dir, 2 * folderBytes(path.join(this.dir, id, 'input')), { what: 'this run', free: this.free })
       const calibration = this.settings?.get?.()?.calibration?.list?.find((c) => c.id === job.calibration) ?? null
-      const spec = { id, dir: path.join(this.dir, id), name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, orientation: job.orientation, checkAxes: job.checkAxes, axesConfirmed: job.axesConfirmed, hints: job.hints ?? [], calipers: job.calipers ?? [], frame: job.frame, broken: job.broken ?? null, prepare: job.prepare ?? null, scanFrame: job.scanFrame ?? null, hideNames: job.hideNames ?? null, pieces: job.pieces === true, piecePairs: job.piecePairs ?? null, purpose: job.purpose ?? null, cleanPreset: job.cleanPreset ?? null, cleanFirst: job.cleanFirst === true, capture: job.capture ?? null, source: job.source ?? null, calibration, calibrationMissing: Boolean(job.calibration) && !calibration, resume: job.resume === true }
+      const spec = { id, dir: path.join(this.dir, id), name: job.name, description: job.description, fields: job.fields ?? {}, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, orientation: job.orientation, checkAxes: job.checkAxes, axesConfirmed: job.axesConfirmed, hints: job.hints ?? [], calipers: job.calipers ?? [], frame: job.frame, broken: job.broken ?? null, prepare: job.prepare ?? null, scanFrame: job.scanFrame ?? null, hideNames: job.hideNames ?? null, pieces: job.pieces === true, piecePairs: job.piecePairs ?? null, purpose: job.purpose ?? null, cleanPreset: job.cleanPreset ?? null, cleanFirst: job.cleanFirst === true, capture: job.capture ?? null, source: job.source ?? null, calibration, calibrationMissing: Boolean(job.calibration) && !calibration, resume: job.resume === true }
       // The pause handle (pipeline.js modelAndFinish) rides on the spec unlisted, so the spec stays plain data to copy or save.
       Object.defineProperty(spec, 'pause', { value: ctx.pause, enumerable: false })
       // A run picked up from its checkpoint goes on with the hints, caliper readings and preparation it began with:

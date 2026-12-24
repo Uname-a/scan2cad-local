@@ -240,6 +240,10 @@
           <label id="lk-units-wrap">Units of the file <select id="lk-units"><option value="">Auto: what the file says, else mm</option><option value="mm">Millimetres</option><option value="cm">Centimetres</option><option value="in">Inches</option></select></label>
           <label id="lk-tol-wrap">Tolerance ± mm <input id="lk-tol" type="number" step="0.01" min="0" placeholder="auto"></label>
           <label id="lk-desc-wrap" class="look-wide">What is it? <textarea id="lk-desc" rows="1" maxlength="4000" placeholder="e.g. Aluminium mounting bracket, machined; M5 clearance holes; the underside wasn’t scanned"></textarea></label>
+          <label class="lk-own eng">Part number <input id="lk-number" maxlength="80"></label>
+          <label class="lk-own eng">Revision <input id="lk-revision" maxlength="40"></label>
+          <label class="lk-own eng">Customer <input id="lk-customer" maxlength="120"></label>
+          <label class="lk-own eng">Note <input id="lk-pnote" maxlength="1000"></label>
           <div class="look-checks look-wide">
             <label class="row check" id="lk-axes-wrap"><input type="checkbox" id="lk-axes"> <span>Stop after aligning, so I can check the axes before anything is modelled</span></label>
             <label class="row check eng" id="lk-frame-wrap"><input type="checkbox" id="lk-frame"> <span>Keep the scanner’s coordinates</span></label>
@@ -1012,6 +1016,14 @@
     <div class="two">
       <label>Material <input id="next-material" maxlength="80" placeholder="e.g. Aluminium 6061"></label>
       <label>Process <input id="next-process" maxlength="80" placeholder="e.g. machined, cast, printed"></label>
+    </div>
+    <!-- The part's own fields (STUDIO.md W53, server partfields.js): for the report, the inspection PDF, the CSV and the list's search. -->
+    <div class="two eng">
+      <label>Part number <input id="next-number" maxlength="80"></label>
+      <label>Revision <input id="next-revision" maxlength="40"></label>
+      <label>Customer <input id="next-customer" maxlength="120"></label>
+      <label>Note <input id="next-note" maxlength="1000"></label>
+      <p class="dim small wide">Printed on the report and found by the list’s search. The AI model is not told these four.</p>
     </div>
     <details class="next" id="next-details">
       <summary>More details <span class="dim">(optional, helps the model)</span></summary>

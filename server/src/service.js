@@ -57,6 +57,7 @@ import { detectHardware } from './hardware.js'
 import { RUNTIMES, PROVIDER_RUNTIME, IDLE_UNLOAD_MIN, localOverview, prepareLocalModel, runnerCheck } from './localModels.js'
 import { checkZipSize, streamZip, zipFiles } from './zip.js'
 import { exportSettings, importSettings, MAX_BYTES as SETTINGS_FILE_MAX } from './settingsio.js'
+import { OWN_FIELDS } from './partfields.js'
 import { partsCsv, partsOf, stepsOf } from './partsout.js'
 import { versionFacts, versionFile, versionSide } from './versions.js'
 import { costSource, estimatePart, monthSpend, priceOf } from './cost.js'
@@ -435,7 +436,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       cleanPreset = cleanPresetNamed(settings.get().cleaning?.presets, b.cleanPreset)
       if (!cleanPreset) throw Object.assign(new Error(`No cleanup preset named "${b.cleanPreset.slice(0, 60)}".`), { status: 400 })
     }
-    return jobs.markPreset(jobs.create({ cleanPreset, name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units, checkAxes: b.checkAxes === true, broken: b.broken, scanFrame: typeof b.scanFrame === 'boolean' ? b.scanFrame : null, hideNames: typeof b.hideNames === 'boolean' ? b.hideNames : null, pieces: b.pieces === true, agent: b.agent === 'external' ? 'external' : null, route: b.route === 'builtin' ? 'builtin' : null, calibration: typeof b.calibration === 'string' ? b.calibration : null, purpose: typeof b.purpose === 'string' ? b.purpose : null, ...(extra.source === 'scanner' ? { source: 'scanner', capture: extra.capture ?? null, cleanFirst: extra.cleanFirst === true } : {}) }), d?.preset)
+    return jobs.markPreset(jobs.create({ cleanPreset, name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units, checkAxes: b.checkAxes === true, broken: b.broken, scanFrame: typeof b.scanFrame === 'boolean' ? b.scanFrame : null, hideNames: typeof b.hideNames === 'boolean' ? b.hideNames : null, pieces: b.pieces === true, agent: b.agent === 'external' ? 'external' : null, route: b.route === 'builtin' ? 'builtin' : null, calibration: typeof b.calibration === 'string' ? b.calibration : null, purpose: typeof b.purpose === 'string' ? b.purpose : null, fields: { ...b, material: d?.material, process: d?.process }, ...(extra.source === 'scanner' ? { source: 'scanner', capture: extra.capture ?? null, cleanFirst: extra.cleanFirst === true } : {}) }), d?.preset)
   }
 
   /** The past runs an estimate of a run's time goes by (howlong.js). */
@@ -1289,13 +1290,13 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
     }
     // What a part is to be, changed before its first run (jobs.setDetails): { description, tolerance, sprayMm, units,
     // checkAxes, scanFrame, purpose (cad, print or sheet), cleanPreset (a cleanup: a preset's name, '' for by hand) },
-    // only those named.
+    // and the part's own fields (partfields.js: partNumber, revision, customer, note); only those named.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/details$/)
     if (mm && m === 'POST') {
       try {
         const b = await readJson(req)
         const patch = {}
-        for (const k of ['description', 'tolerance', 'sprayMm', 'units', 'checkAxes', 'scanFrame', 'purpose']) if (Object.hasOwn(b ?? {}, k)) patch[k] = b[k]
+        for (const k of ['description', 'tolerance', 'sprayMm', 'units', 'checkAxes', 'scanFrame', 'purpose', ...OWN_FIELDS]) if (Object.hasOwn(b ?? {}, k)) patch[k] = b[k]
         if (Object.hasOwn(b ?? {}, 'cleanPreset')) {
           const name = typeof b.cleanPreset === 'string' ? b.cleanPreset.trim() : ''
           patch.cleanPreset = name ? cleanPresetNamed(settings.get().cleaning?.presets, name) : null

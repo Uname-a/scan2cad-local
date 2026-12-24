@@ -72,13 +72,20 @@ test('the results as a CSV: figures, cost and time, the model; text a spreadshee
   const text = partsCsv(jobs, partsOf(jobs, ['a', 'b', 'c', 'd']))
   assert.ok(text.startsWith('\ufeffName,Status,'))
   const lines = text.slice(1).split('\r\n')
-  assert.equal(lines[1], '"Bracket, left",done,98.4,0.1,0.0346,0,6.5,built-in route,2026-11-23T10:06:30Z,a')
-  assert.equal(lines[2], '"\'=HYPERLINK(""http://x"")",done,98.4,0.1,0.0346,1.2346,6.5,openai/gpt-6.1-sol,2026-11-23T10:06:30Z,b')
+  assert.equal(lines[1], '"Bracket, left",done,98.4,0.1,0.0346,0,6.5,built-in route,2026-11-23T10:06:30Z,a,,,,,,,')
+  assert.equal(lines[2], '"\'=HYPERLINK(""http://x"")",done,98.4,0.1,0.0346,1.2346,6.5,openai/gpt-6.1-sol,2026-11-23T10:06:30Z,b,,,,,,,')
   assert.equal(lines[3].split(',')[5], '', 'a cost that was not told is not zero')
-  assert.equal(lines[4], '部品,draft,,,,,,,,d')
+  assert.equal(lines[4], '部品,draft,,,,,,,,d,,,,,,,')
   assert.equal(lines[5], '')
   assert.match(partsCsv(jobs, partsOf(jobs, ['e'])).split('\r\n')[1], /^changed,done,98.4,0.1,0.0346,0,,built-in route,/, 'a change made later is not the run’s time')
   for (const [v, want] of [['-1', "'-1"], [-1, '-1'], ['+x', "'+x"], ['@x', "'@x"], ['\tx', "'\tx"], ['a\nb', '"a\nb"'], [NaN, ''], [null, '']]) assert.equal(cell(v), want)
+})
+
+test('a part’s own fields in the CSV, after the figures (STUDIO.md W53)', () => {
+  const jobs = store({ a: { name: 'hub', description: 'Material: Steel. Process: cast. A pump hub', fields: { partNumber: '-12', revision: 'B', customer: 'Smith, Jones', note: 'two\nlines', material: 'Steel', process: 'cast' } } })
+  const [head, line] = [partsCsv(jobs, partsOf(jobs, ['a'])).split('\r\n')].flatMap(([h, l]) => [h, l])
+  assert.ok(head.endsWith(',Id,Part number,Revision,Customer,Material,Process,Description,Note'))
+  assert.ok(line.endsWith(`,a,'-12,B,"Smith, Jones",Steel,cast,A pump hub,"two\nlines"`), line)
 })
 
 test('the service: the CSV and the STEPs as a zip, and what it refuses', async () => {

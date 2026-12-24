@@ -18,6 +18,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { ACCEPTED_EXT, MESH_EXT, CLOUD_EXT, ext, isMarkerText, isPointText } from './meshprep.js'
 import { jobDetails, presetNamed, readDetailsFile } from './presets.js'
+import { fieldsOf } from './partfields.js'
 import { presetNamed as cleanPresetNamed } from './cloud/cleanpresets.js'
 
 const STABLE_MS = 4000
@@ -257,7 +258,7 @@ export class Inbox {
         this.#setAside(all)
         continue
       }
-      const job = this.jobs.create({ name: path.basename(scan), source: 'inbox', description: details.description, tolerance: details.tolerance, ...(cleanWith ? { purpose: 'clean', cleanPreset: cleanWith } : {}) })
+      const job = this.jobs.create({ name: path.basename(scan), source: 'inbox', description: details.description, tolerance: details.tolerance, fields: details.fields, ...(cleanWith ? { purpose: 'clean', cleanPreset: cleanWith } : {}) })
       if (details.preset) this.jobs.markPreset?.(job, details.preset)
       try {
         for (const f of all) fs.copyFileSync(f, this.jobs.inputPath(job.id, path.basename(f)))
@@ -353,6 +354,7 @@ export class Inbox {
       else given = read
     }
     const d = jobDetails(this.presets() ?? [], { preset: preset ?? undefined, ...given })
+    d.fields = fieldsOf({ ...given, material: d.material, process: d.process })
     if (d.unknown) this.log(`Inbox: ${path.basename(scan)} names the preset "${d.unknown}", which is not in Settings: its other details are used.`)
     // { "clean": "<cleanup preset>" } (or true, for Settings' own): the scan cleaned, not modelled.
     if (given.clean) {

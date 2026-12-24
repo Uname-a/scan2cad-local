@@ -107,6 +107,7 @@ is the job's summary.
 | `agent` | `"external"` | Modelled by your own AI agent over `scan2cad-mcp` (or [over HTTP](#your-own-ai-agent)), not the app's model. |
 | `route` | `"builtin"` | The built-in route alone: no AI model, nothing spent, whatever Settings say. |
 | `purpose` | `cad` \| `print` \| `inspect` \| `sheet` \| `clean` | What the part is for: the files it leads with, and a cut outline for sheet. `clean`: the scan cleaned, nothing modelled ([a cleanup](#a-cleanup)). |
+| `partNumber`, `revision`, `customer`, `note` | string | The part's own fields (`partfields.js`; 80, 40, 120 and 1000 characters at most): on the report, the inspection PDF and the CSV of several parts, and found by the list's search. The AI model is not told them. |
 | `calibration` | string | A scanner calibration's id, or `"none"`. Left out: the one Settings use for new scans. |
 | `cleanPreset` | string | With `purpose: "clean"`: a cleanup preset (`draft`, `standard`, `fine`, or one of yours by its name, Settings `cleaning.presets`). Its first run checks the scan and plays the preset's steps, then makes its mesh: the scan cleaned unattended. One with several scans waits until they are aligned. An unknown name is refused (400). |
 | `preset`, `material`, `process` | string | A preset's details, with a material and process over it (`presets.js`): they give the description and, unless `tolerance` is given, the tolerance. |
@@ -180,7 +181,7 @@ the job's summary.
 
 | Field | What |
 |---|---|
-| `job` | The job's summary: `id`, `name`, `status`, `stage`, `progress` (0–100), `created`, `finished`, `error`, `description`, `tolerance`, `units`, `checkAxes`, `orientation`, `broken`, `scanFrame`, `pieces`, `purpose`, `preset`, `llm` (`{ provider: "external" }` for your agent, `"none"` for the built-in route), `hints`, `calipers`, `prepare`, `interrupted`, `pausing`, `canPause`, `canHint`, `look` (not yet run: its scan can be looked at first), `usage`, `spent`, `outputs`, `source`, `againOf`, `versions`, and flags for hints, prepare or calipers changed since the last run. |
+| `job` | The job's summary: `id`, `name`, `status`, `stage`, `progress` (0–100), `created`, `finished`, `error`, `description`, `fields` (the part's own, those filled in: `partNumber`, `revision`, `customer`, `note`, `material`, `process`), `tolerance`, `units`, `checkAxes`, `orientation`, `broken`, `scanFrame`, `pieces`, `purpose`, `preset`, `llm` (`{ provider: "external" }` for your agent, `"none"` for the built-in route), `hints`, `calipers`, `prepare`, `interrupted`, `pausing`, `canPause`, `canHint`, `look` (not yet run: its scan can be looked at first), `usage`, `spent`, `outputs`, `source`, `againOf`, `versions`, and flags for hints, prepare or calipers changed since the last run. |
 | `log` | The job's log, the last 400 lines: `{ t, msg, … }[]`. |
 | `result` | `result.json` once the run has written it, else null (see [the result](README.md#the-result)). |
 | `files` | What `out/` holds: `{ name, size }[]`. |
@@ -207,7 +208,7 @@ record names. `{ record: null, changed: [] }` for a part with no record.
 ### `POST /api/parts/csv` and `POST /api/parts/steps`
 
 Several parts at once: `{ ids: [...] }`. `csv` answers a CSV of their results
-(`Scan2CAD-parts.csv`). `steps` answers their STEPs in one zip
+and their own fields (`Scan2CAD-parts.csv`). `steps` answers their STEPs in one zip
 (`Scan2CAD-steps.zip`), with the header `X-Parts-Without` saying how many had
 no STEP; `404` when none had one.
 
@@ -309,8 +310,8 @@ drawn.
 What a job is to be, changed before its first run: any of `description`,
 `tolerance`, `sprayMm`, `units` (`mm`, `cm`, `m`, `in`, or `null` for what the
 file says), `checkAxes`, `scanFrame`, `purpose` (`cad`, `print` or `sheet`,
-for a job that is one of them) and, for a cleanup, `cleanPreset` (a preset's
-name). Only what is named changes. `409` once the job has run. Answer: the
+for a job that is one of them), the part's own `partNumber`, `revision`,
+`customer` and `note`, and, for a cleanup, `cleanPreset` (a preset's name). Only what is named changes. `409` once the job has run. Answer: the
 job's summary.
 
 ### `POST /api/jobs/{id}/axes`

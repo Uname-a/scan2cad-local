@@ -139,15 +139,19 @@ async function deletePreset() {
   renderPresets()
 }
 
-/** What the next scan's job is made with, beside the fields app.js sends: the preset, material and process. */
+const OWN = [['#next-number', 'partNumber'], ['#next-revision', 'revision'], ['#next-customer', 'customer'], ['#next-note', 'note']]
+/** What the next scan's job is made with, beside the fields app.js sends: the preset, material, process and the part's own fields. */
 export function nextDetails() {
   const out = { material: $('#next-material').value.trim(), process: $('#next-process').value.trim() }
+  // The part's own fields, for its papers and the search (server partfields.js).
+  for (const [id, key] of OWN) if ($(id).value.trim()) out[key] = $(id).value.trim()
   if ($('#next-preset').value) out.preset = $('#next-preset').value
   if (nextCalibration()) out.calibration = nextCalibration()
   return out
 }
 
 export function resetDetails() {
+  for (const [id] of OWN) $(id).value = ''
   $('#next-material').value = ''
   $('#next-process').value = ''
   $('#next-preset').value = ''

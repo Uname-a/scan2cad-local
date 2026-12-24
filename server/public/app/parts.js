@@ -5,6 +5,7 @@
 import { $, api, desktop, detail, esc, level, selected, setDetail, setSelected, state } from './core.js'
 import { dateText } from '../format.js'
 import { language, t, tn } from '../i18n.js'
+import { foundBy } from '../partsearch.js'
 import { ask, fail, notify } from '../ui.js'
 import { select } from './detail.js'
 import { refresh } from './header.js'
@@ -35,8 +36,7 @@ export const thumbOf = (j) => {
   return png ? `/api/jobs/${j.id}/out/${encodeURIComponent(png)}?t=${encodeURIComponent(j.finished ?? '')}` : null
 }
 export function listed() {
-  const q = listView.q.trim().toLowerCase()
-  const list = state.jobs.filter((j) => (!q || j.name.toLowerCase().includes(q)) && (!listView.filter || badgeOf(j).cls === listView.filter))
+  const list = state.jobs.filter((j) => foundBy(j, listView.q) && (!listView.filter || badgeOf(j).cls === listView.filter))
   if (listView.sort === 'name') list.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }))
   else if (listView.sort === 'best') list.sort((a, b) => (b.result?.withinT ?? -1) - (a.result?.withinT ?? -1))
   return list

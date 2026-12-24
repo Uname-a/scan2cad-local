@@ -176,6 +176,7 @@ body.dragging .pane { outline: 2px dashed var(--accent); outline-offset: -8px; }
 .new-body > label, .new-body > p { margin: 0; }
 .new-body .two { margin: 0; }
 .new-body .two label { margin: 0; }
+.new-body .two .wide { grid-column: 1 / -1; margin: 0; }
 .new-body .next { max-height: none; overflow: visible; }
 .new-body .purpose, .new-body .clean-with { padding: 0; font-size: inherit; }
 .new-body .purpose-note { margin: calc(-1 * var(--s2)) 0 0; }

@@ -6,6 +6,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { runFacts } from './compare.js'
+import { PRINTED, printedFields } from './partfields.js'
 
 /** The most parts one request may name. */
 export const MAX_PARTS = 2000
@@ -65,12 +66,12 @@ export function cell(v) {
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
-const COLUMNS = ['Name', 'Status', 'Within tolerance (%)', 'Tolerance (mm)', 'rms (mm)', 'Cost (USD)', 'Time (min)', 'Model', 'Finished', 'Id']
+const COLUMNS = ['Name', 'Status', 'Within tolerance (%)', 'Tolerance (mm)', 'rms (mm)', 'Cost (USD)', 'Time (min)', 'Model', 'Finished', 'Id', 'Part number', 'Revision', 'Customer', 'Material', 'Process', 'Description', 'Note']
 
 /**
  * The parts' results as a CSV, a line a part: its figures as its last run left
  * them, the model by its name ("built-in route" for none), the cost blank
- * where a call's was not told. With a byte order mark, so Excel reads it as UTF-8.
+ * where a call's was not told; last, the part's own fields as they are now (partfields.js). With a byte order mark, so Excel reads it as UTF-8.
  */
 export function partsCsv(jobs, parts) {
   const lines = parts.map((j) => {
@@ -81,6 +82,7 @@ export function partsCsv(jobs, parts) {
       /* not built yet, or cleaned up */
     }
     const f = runFacts(j, j.result ? result : null)
+    const own = printedFields(j)
     const round = (x, d) => (Number.isFinite(x) ? Number(x.toFixed(d)) : null)
     return [
       j.name,
@@ -93,6 +95,7 @@ export function partsCsv(jobs, parts) {
       f.builtIn ? 'built-in route' : f.model,
       f.finished ?? j.finished,
       j.id,
+      ...PRINTED.map((k) => own[k]),
     ]
   })
   return `\ufeff${[COLUMNS, ...lines].map((l) => l.map(cell).join(',')).join('\r\n')}\r\n`

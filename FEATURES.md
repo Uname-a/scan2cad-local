@@ -439,6 +439,60 @@ the work is in Banana Scan (its own repository), "app" means it is here.
 
 "Where": **app** is this repository; **engine** is Banana Scan, in its own repository.
 
+### The order now (24 December 2026)
+
+The owner's order of 24 December, across every plan: what can be built with
+no input comes first. It goes before the order inside each plan; what an item
+is, and when it is done, stays in the plan that owns it. Set against the
+plans the same day; what that changed is said at the end.
+
+**1. Finish first.** The cleanup faults C1, C2, F5 and F6
+(`AUDIT-2026-11-30.md`, I); K81; B8; Y48, Y49 and Y94; Y45 and Y47 (the
+engine). In sessions of their own: Studio's second build into `dev`, K80,
+and the floor for parts a built-in model does not fit.
+
+**2. Next, no input needed.** One batch at a time to one worker, each in the
+order given, two or three workers at once.
+
+| Batch | Starts after | Items, in order |
+|---|---|---|
+| 1 The cleanup | the cleanup faults, K80, K81 | K82, K88, K83, K84, K85, K87, K86, K89, K90 with SR14 (without its smart scale, which is SR9) |
+| 2 Measuring | Y48, Y49, Y94 | B7, Y50 (its slots after Y46), Y51, Y52, Y92 |
+| 3 Parts | B8 | A9, D8 |
+| 4 In place of QuickSurface Pro and Design X | Studio's second build in `dev` | X2; X12 and X7, but for a region as the plane; X3 to X6 and X10; then X16. The rest of X1 to X45 as X44 orders them |
+| 5 Small mends | 1 | C8, F7 to F10; W75, W76, W80, W86; the end date in the signed update list (S14's half in the code); K91 to K94; the 3MF's colours (K48, K53, K63) |
+| 6 What is left | batches 1 to 4 | the gaps in A2 to A7 and D7, D9, Y53, SR7, SR12 |
+| 7 Banana Scan | Y45, Y47 | Y46; T18, T24, T44, T45 and T46's chapter; faces edited by hand and threads in STL to CAD; the virtual caliper; one search tree for thickness and deviation (GP12's half on the processor) |
+
+**3. Waits for the owner.**
+
+- *To decide:* W77, W88, SEC-5, SR8, SR9, SR11, T47 (Texture out of beta),
+  `PARITY.md`'s seven decisions (its fourth holds X4), and merging Banana
+  Scan's pull requests.
+- *A release:* REL-1, K56, S14's setting on GitHub, W71, W82.
+- *Files and scans:* K67, K61, Y115 to Y118, K47, Y93, and the seven parts of
+  X44.
+- *Keys, or paid:* W81, SR6, SR13, A12, L7 (`AUDIT-2026-11-30.md`), R2.
+- *Hardware, or by hand:* GP6, GP7, GP21 to GP23, GP26, GP27, W64, W66, W83,
+  W84, W85, UX-10, SR5, the SOLIDWORKS macro and the Fusion script in their
+  programs.
+
+**On hold:** driving the scanner, licensing, code signing, IGES, macOS, the
+translations.
+
+**What the plans changed in it.** Y46 is the engine's, so it is in batch 7,
+and a pull request there and a moved pin come before the app can use it. X44
+is worked by the owner's hand and clock on parts of their choosing: it waits,
+and only the app's own run of such parts could be made without them. X16
+picks regions and a direction, which are X3 to X6 and X10, so those come
+first. Y118 has no sample: no `.revo` project is among the test scans. K90's
+smart scale is SR9, still to decide. T47 is the step out of beta, not work.
+GP12 and GP13 are not held by hardware: no run of the app calls the first and
+the clock has not named the second; only GP12's shared tree is worth making.
+The 3D view's tools are in modules of their own already (`server/public/tools`).
+W75, W76, W80 and W86 were in no list; W73, W74, W78, W79, W87 and W89 are
+with Studio's own session. GP25 is done, W65 taken out.
+
 ### Fix and maintain first
 
 Found in a review of the project on 16 November 2026, after the features above were built, and by the reference bench.

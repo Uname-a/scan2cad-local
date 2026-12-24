@@ -149,6 +149,16 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   short, at the field it is about; the engine's long reason is behind "Read
   more". A sketch with several closed outlines offers each to choose with a
   click, and each field has a short description.
+- **Cleanup: what an Item shows is what Delete takes**, to the point; Grow and
+  Shrink can be pressed as often as you like, and deleting afterwards is much
+  faster. Opening another part while something is still being worked out no
+  longer brings the first one's results onto it.
+- **The 3D view no longer changes height** just after a part or a cleanup
+  opens.
+- **The report and PDF of a scan checked against a CAD part** say "the CAD
+  part" where they mean it.
+- **A job about to start when the app is closed** is first in the queue again
+  at the next start.
 - **Quitting the desktop app** no longer waits up to 4 seconds for its own
   page, and asking to quit twice no longer cuts the first quit short. Run
   from the sources, the desktop app keeps `SCANLOCAL_ENGINE_DIR`,

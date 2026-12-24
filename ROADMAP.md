@@ -7,8 +7,8 @@ Written 22 November 2026, after 0.10.0. What to build next so the app makes
 more of the part by itself, stays easy for someone who only wants a STEP, and
 goes as deep as an engineer wants: against the scan-to-CAD programs people buy,
 against your own scan2stl, and against what users of these programs keep asking
-for. Phases 1 to 3 are built, and of phase 4 all but A10 and D9 (24
-December); each item says what it left.
+for. Phases 1 to 3 are built, and of phase 4 all but A10, D9 and D10
+(24 December); each item says what it left.
 
 **What it rests on.** The app as of 0.10.0 (`FEATURES.md`), `PLAN.md`'s open
 items, Banana Scan's tools as pinned (`engine.json`), scan2stl's README and TODO
@@ -573,7 +573,7 @@ agent tools and the command line. Nothing is taken out of Engineer.
   install (mcpb.js) and opens it, so Claude Desktop shows its install
   dialog; the bundle starts this install's own MCP server. The hint
   and axes tools since 24 November. Still open: the install dialog itself has
-  not been checked here.
+  not been checked here. Claude Code, Codex and the first-run window: D10.
 - **D7 · Printers and the shop · Simple · S · P3.** Send the 3MF to a printer
   on the network (OctoPrint, Bambu LAN), beside Open in slicer. **Done 24
   November,** with the slicing step a printer needs: slicing.js runs the
@@ -632,6 +632,66 @@ agent tools and the command line. Nothing is taken out of Engineer.
   with nothing fetched from the net and no app needed. Under More files, "A
   copy to send". *Done when:* the bracket's file opens offline in Chrome,
   Edge, Firefox and Safari, and is under 10 MB.
+- **D10 · Your own agent or ChatGPT plan in place of an API key · Simple · L ·
+  P1.** Asked for by the user, 24 December; not built. The connection itself
+  is: Claude Code, Claude Desktop, Codex or any MCP client can model a part
+  on the person's own account, with no key (`docs/api/mcp.md`, D6). Making it
+  is not easy yet. Only Claude Desktop has a button; Claude Code's command is
+  pasted into a terminal; Codex has no command shown at all; the first-run
+  window, where one chooses between a local model, an API key and "Not now",
+  does not name it; nothing says whether it works; and for each part the
+  person must go to the agent and type the sentence.
+  - **1. Chosen like any other model (S).** The first-run window gets a fourth
+    choice, "An AI app you already have": Claude Code, Claude Desktop, Codex,
+    on your plan, no API key. Picked there or in Settings, it is the default
+    for every new scan. Where a run stops for want of a key, it is offered.
+  - **2. One Connect button for each (M).** The app looks for the agents on
+    this computer and shows a row for each: found or not, connected or not,
+    and **Connect**, which does it by the agent's own command:
+    `claude mcp add --scope user`, `codex mcp add` (one entry serves Codex's
+    app, command line and editor extension), and the extension for Claude
+    Desktop. Never by writing in their files. An entry that points to an old
+    install is mended, **Disconnect** takes it out, and the app's removal says
+    what is left. An agent not found has its download page. Anything else has
+    the command to copy, as now. Cursor, VS Code and Gemini after these.
+  - **3. Said to work (S).** After Connect the app starts its own MCP server
+    as the agent would and asks for its tools, then shows "Ready". When the
+    agent first calls, "Connected: Claude Code". A failure says what to do in
+    one line: not signed in there, the app moved, the engine's note not yet
+    agreed to.
+  - **4. No sentence to type (M).** A prepared scan shows **Open in Claude
+    Code** or **Open in Codex**: the person's own agent opens in a terminal
+    window with the request in it, for this job, and they watch it there. The
+    app's four tools and the scan's are all it is started with, where the
+    agent has a way to say so. The part shows who is modelling it and each
+    step, and Studio's "Ask for a change" has the same button. The 30 minutes
+    a job waits are counted down on the page, with "go on without it".
+  - **5. Continue with ChatGPT (M; after 1 to 3).** OpenAI lets an open-source
+    app that runs on the person's computer sign them in and use their ChatGPT
+    plan (its "token sharing" pages, read 24 December). Then the app's own
+    model route runs on the plan: no key, no agent to install, nothing to
+    open. The tokens are kept as the API keys are, and "Sign out" deletes
+    them.
+  - **What the makers allow** (read 24 December; read again before building).
+    *Anthropic:* a product may not offer Claude's sign-in, nor hold or pass on
+    its tokens, so there is no "Continue with Claude"; the person signs in to
+    their own Claude Code. Its pages do not say whether an app may start that
+    Claude Code itself. So 4 opens it in the open at the person's click, the
+    app never runs it unseen (`claude -p`), and the question goes to Anthropic
+    before 4 is released. *OpenAI:* paid or hosted apps are sent to a form, so
+    the app's commercial licences need an answer before 5 is released to
+    their holders.
+  - **Said plainly.** It uses up the plan's own limits, and stops when they
+    are reached: the part is kept as far as it got, and the app offers to go
+    on another way. What it costs is not shown as $0 but as "on your plan".
+    The scan's measurements and pictures go to that agent's maker, as with a
+    key: the consent text says so.
+  *Done when:* on a clean Windows and a clean Linux, with Claude Code or Codex
+  installed and signed in, a person who has never opened a terminal goes from
+  the first-run window to a finished part with no key, nothing pasted and
+  nothing typed; connecting takes one click and under a minute; Disconnect
+  leaves the agent's settings as they were; and the same bench part comes out
+  within its tolerances through Claude Code, Codex and the ChatGPT plan.
 
 ## E. What users of these programs ask for
 
@@ -697,7 +757,8 @@ against the program itself before relying on it.
 5. **Phase 4 (added 23 December, from a review of every open plan):** B8 a
    scan added to a part already built, B7 inspection by datums and limits, D8
    a drawing of the part and A9 several parts from one scan are built. Left:
-   A10 reference photos for the AI model (asked for 24 December); D9 a copy
+   A10 reference photos for the AI model and D10 your own agent or ChatGPT
+   plan in place of an API key (both asked for 24 December); D9 a copy
    anyone can open; the 0.001 mm skins A9 found over the flange's
    holes; B8's points picked on the page and a flat part turned over; and what
    A2 to A7 and D7 say they do not do. Their places are in `FEATURES.md`. The window's own items are `STUDIO.md`

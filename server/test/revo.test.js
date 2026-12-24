@@ -651,6 +651,30 @@ test('"Scan with …": the program started once, its next scan of the kind wante
   assert.deepEqual([m.wanted, m.whole, m.job], [true, true, undefined])
   assert.equal(made.length, 2)
 
+  // Asked for by a part, of the places its scan is thin at (Y91): the next scan of any kind goes to that part, no job made.
+  fs.mkdirSync(path.join(jobsDir, 'part-9'), { recursive: true })
+  let ready = true
+  jobs.takesScan = (id) => {
+    if (id !== 'part-9' || !ready) throw Object.assign(new Error('Only a finished part takes another scan.'), { status: 409 })
+    return { id, name: 'Clip' }
+  }
+  jobs.wouldPay = (job) => [job ? 'the model for changes' : 'the model']
+  const added = []
+  jobs.addScan = (id, b, how) => (added.push([id, b.file, how.agreed, fs.existsSync(path.join(jobsDir, id, 'added', b.id, b.file))]), { id, name: 'Clip', status: 'queued' })
+  await assert.rejects(bridge.scan('acme', { addTo: 'gone' }), (e) => e.status === 409)
+  r = await bridge.scan('acme', { addTo: 'part-9' })
+  assert.deepEqual([r.waiting.addTo, r.waiting.part], ['part-9', 'Clip'])
+  m = await landed('cloud.ply')
+  assert.deepEqual([m.wanted, m.job.id, m.error], [true, 'part-9', undefined])
+  assert.deepEqual(added, [['part-9', 'cloud.ply', ['the model for changes'], true]])
+  // The part being built again meanwhile: said, and nothing of the scan left beside it.
+  await bridge.scan('acme', { addTo: 'part-9' })
+  ready = false
+  m = await landed('mesh.ply')
+  assert.match(m.error, /finished part/)
+  assert.equal(fs.readdirSync(path.join(jobsDir, 'part-9', 'added')).length, 1)
+  assert.equal(made.length, 2)
+
   // Stopped by hand; refused while the projects are not watched, or the add-on is off.
   const send = (res, status, body) => Object.assign(res, { status, body })
   await bridge.scan('acme', {})

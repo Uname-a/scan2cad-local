@@ -1193,6 +1193,19 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .ver-pics { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
 .ver-pics figure { margin: 0; min-width: 0; }
 .ver-pics img { width: 100%; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--bg); }
+/* A scan placed by the same places on both (app/addbyhand.js). */
+.ab-views { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
+.ab-views figure { margin: 0; min-width: 0; display: grid; grid-template-rows: auto 1fr; }
+.ab-view { position: relative; min-height: 0; overflow: hidden; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-s); cursor: crosshair; }
+.ab-view canvas { display: block; position: absolute; inset: 0; }
+.ab-dlg > p, .ab-dlg > .ab-views, .ab-dlg > footer { margin: 0; padding: var(--s2) var(--s3); }
+.ab-dlg > footer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
+.ab-dlg > footer > p { margin: 0; flex: 1 1 260px; }
+.ab-dlg > footer input, #d-unplaced-across { width: 90px; }
+#d-unplaced .ask-acts { align-items: center; }
+#d-unplaced .ask-acts > .row { margin: 0; }
+.ab-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
+.ab-list li { display: flex; align-items: center; border: 1px solid var(--line); border-radius: var(--radius-s); padding-left: 8px; }
 /* Two parts in two live views (app/twoviews.js): one canvas, a tag on each side, the line between them. */
 .tv-dlg .legend { margin: 0; }
 .tv-view { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; background: var(--bg); border-block: 1px solid var(--line); }

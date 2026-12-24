@@ -25,6 +25,8 @@ export function placesOf(review) {
     at: finite(p.at) ? p.at : null,
     region: p.region ?? '',
     madeBy: p.face?.madeBy ?? '',
+    // The scan wants there, not the model (server scanagain.js): 'missing', 'thin' or 'noisy'; not there where it shows the place.
+    ...(p.scan ? { scan: p.scan } : {}),
   }))
 }
 
@@ -57,6 +59,13 @@ export function whereWords(sight, t) {
   if (sight.inside) return t(mark('in a hole or a pocket'))
   if (!sight.side) return t(mark('on a slanted or round face'))
   return t((sight.outer ? ON : TOWARD)[sight.side])
+}
+
+/** What the scan has at a place where it is the scan that wants, not the model (CAPTURE.md Y91); '' else. */
+export function scanAt(place, t) {
+  if (place.scan === 'noisy') return t(mark('The scan reads noisy here: scan it again before the part is changed.'))
+  if (place.scan) return t(mark('The scan has too little here to tell: scan it again before the part is changed.'))
+  return ''
 }
 
 /** A place in one plain sentence: "Material missing, 0.4 mm deep, on the top face." num writes a number the page's way. */

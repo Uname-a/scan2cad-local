@@ -89,6 +89,7 @@ function sayPaid() {
 function waitWords(a) {
   const software = a.software
   const any = !a.waiting.purpose || a.waiting.purpose === 'clean'
+  if (a.waiting.addTo) return t('Waiting for {software}: the next scan fused there is added to {part}.', { software, part: a.waiting.part })
   if (a.waiting.whole && a.waiting.purpose === 'inspect') {
     const step = heldStep?.addon === a.id ? heldStep.file.name : null
     return step ? t('Waiting for {software}: the next scan fused there is checked against {file}.', { software, file: step }) : t('Waiting for {software}: the next scan fused there comes up here.', { software })
@@ -516,6 +517,15 @@ $('#scanners-go').onclick = async (e) => {
     return $('#scanners-step').click()
   }
   await goScan(go, purpose, whole)
+}
+
+/** The add-on whose program can scan the part on screen again now (Y91), or null: on, watched and its program here. */
+export const scansAgain = () => addons.find((a) => a.enabled && a.watching && a.program?.found && !a.waiting) ?? null
+/** Its next scan waited for, to be added to a part. */
+export async function scanAgainWith(addon, job) {
+  const r = await api(`/api/scanners/${encodeURIComponent(addon.id)}/scan`, { method: 'POST', body: JSON.stringify({ addTo: job }) })
+  notify(r.opened ? t('Scan the places in {software}, with some of the part round them: the next scan fused there is added to this part.', { software: addon.software }) : t('{software} is already open: scan the places there, with some of the part round them. The next scan fused there is added to this part.', { software: addon.software }))
+  await loadScans()
 }
 
 /** The press itself: the program started and its scan waited for. */

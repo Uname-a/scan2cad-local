@@ -30,6 +30,7 @@ import { draftWalls, pickDrafted } from './walldraft.js'
 import { boxesWords, buildBoxes, readBoxes } from './mouldedboxes.js'
 import { buildShell, MOULDED_FITS, MOULDED_GAIN, readOtherwise, readShell, settleRibs, shellParameters, shellWords } from './moulded.js'
 import { noisySummary, scanAdvice, unseenSides } from './scanadvice.js'
+import { askAgain } from './scanagain.js'
 import { chamferEdges, closedCuts, cutThreads, cutsNote, drilledPatternItems, exactPatterns, FINISH_FROM, holePatternFeatures, holePatterns, patternWords, readBevels, roundsOrBevels, sketchPatternItems, surfaceBody, worthFinishing } from './details.js'
 import { cadScripts, readTree } from './cadscript.js'
 import { LATE_MOST, fitLimitOf, fitOutline, isLate, limited } from './outlinefit.js'
@@ -2113,6 +2114,8 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
   const missing = scanAdvice({ inferredPct: result.provenance?.inferredPct, unseen: result.unseen })
   result.scanAdvice = [...(result.scanAdvice ?? []).filter((a) => a.kind !== 'missing'), ...missing]
   for (const a of missing) log(`Scan advice: ${a.pct} % of the part has no scan near it${a.unseen.length ? ` (not scanned: ${a.unseen.join(', ')})` : ''}`)
+  // Where the part and the scan part company for want of scan, to be scanned again (scanagain.js, CAPTURE.md Y91).
+  await askAgain({ dir, T, result, whole: pc?.whole ?? null, tryCall, log })
   // The engineer's two bands (AUDIT Q3) on the same readings: ±0.1 mm ideal, ±0.25 mm tolerable.
   result.bands = await toleranceBands({ dir, T, log })
   // A broken part carried on past its scan: the share again, without the scan at the break, beside the review's own.

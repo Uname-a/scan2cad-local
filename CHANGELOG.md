@@ -20,6 +20,18 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   Neither the built-in route nor a model without vision looks at them, and
   the page says so. Also on the command line (`--photo`), over HTTP and MCP,
   and from the inbox.
+- **A flat part turned over can be added to.** A scan of a plate's other side
+  shares only its rim with the first, which does not hold its thickness: it
+  was refused and gone. Now it waits under the part: type what your calipers
+  read across it, or click the same places on the new scan and on the part,
+  side by side. The size is told as the calipers' or the picking's, never as
+  one the scans measured. `scan2cad add --across` and MCP too.
+- **Scan this again.** Where a part and its scan part company because the scan
+  is missing, thin or noisy there, and not because the model is wrong, the place is listed,
+  shown on the part, with the side to scan it from and what helps. A scan of
+  those places is added as any is, or comes from your scanner's program by
+  one press, and only what was lacking is taken from it. A place over
+  tolerance that is the scan's fault says so, in place of asking for a change.
 - **Small gears come out right.** A whole gear with few teeth was read partly
   below its base circle, where there is no involute, and got the wrong
   pressure angle: one of 18 teeth at 20° was built at 25°. It now gets its

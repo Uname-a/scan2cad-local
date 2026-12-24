@@ -8,7 +8,7 @@
 import { $, FINISHED, detail, esc, level, shownJob, viewer } from './core.js'
 import { t, tn } from '../i18n.js'
 import { areaNum, len, tu, volumeNum } from '../lengths.js'
-import { placeSentence, placesOf, sightOf, wrongAt } from '../places.js'
+import { placeSentence, placesOf, scanAt, sightOf, wrongAt } from '../places.js'
 import { openTool, openToolNamed } from '../tools/bar.js'
 import { hintAt } from '../tools/hints.js'
 import { anglesOff } from './detail.js'
@@ -47,7 +47,7 @@ addMarks('places', {
   },
 })
 
-const sentenceOf = (stop, sight) => (stop.angle ? stop.angle.plain : placeSentence(stop.place, sight, { t: tu, num: len, inspect: Boolean(detail.result?.inspect) }))
+const sentenceOf = (stop, sight) => (stop.angle ? stop.angle.plain : [placeSentence(stop.place, sight, { t: tu, num: len, inspect: Boolean(detail.result?.inspect) }), scanAt(stop.place, t)].filter(Boolean).join(' '))
 
 /** Turn the view to a stop of the walk, mark it and say it. */
 function show(i) {
@@ -103,6 +103,7 @@ const figures = (p) =>
     p.at ? tu('at ({at}) mm', { at: p.at.map((v) => len(v, 1)).join('; ') }) : '',
     // The person's own CAD part has no features here.
     p.madeBy && !detail.result?.inspect ? t('made by {feature}', { feature: p.madeBy }) : '',
+    scanAt(p, t),
   ]
     .filter(Boolean)
     .join(' · ')

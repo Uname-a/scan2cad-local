@@ -94,6 +94,7 @@ test('every help has its button', () => {
 })
 
 test('a side never scanned: a scan of it added, where the part takes one, after looking where it is off', () => {
+  assert.deepEqual(nextSteps({ grade: 'look', ai: true, takes: true, result: result({ scanAgain: { places: [{ why: 'thin' }] } }) }).map((s) => s.id), ['where', 'scan'], 'some places alone (Y91)')
   const missing = (unseen) => ({ scanAdvice: [{ kind: 'missing', pct: 31, unseen }] })
   assert.deepEqual(ids(result(missing(['-z']))), ['where'], 'not where the part takes no scan')
   assert.deepEqual(ids(builtIn(missing(['-z'])), { takes: true }), ['improve', 'where', 'scan'])

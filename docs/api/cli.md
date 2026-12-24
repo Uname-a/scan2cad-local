@@ -121,7 +121,7 @@ One line per scan, as it finishes:
 ## Adding a scan to a part
 
 ```
-scan2cad add <job id> <scan> [--units mm|cm|m|in] [--shows any] [--no-rebuild] [--no-wait]
+scan2cad add <job id> <scan> [--units mm|cm|m|in] [--across <mm>] [--shows any] [--no-rebuild] [--no-wait]
 ```
 
 Another scan of a finished part of the running app, of what the first scan did
@@ -133,6 +133,7 @@ the built-in route ([`POST /api/jobs/{id}/scans`](http.md)).
 | Option | |
 |---|---|
 | `--units mm\|cm\|m\|in` | The new scan's units, when its file does not say. |
+| `--across <mm>` | What calipers read across a flat part turned over, of which both scans saw the rim alone: the new scan lies that far from the first one's side, parallel to it. |
 | `--shows any` | The scan may show nothing new: a part that looks the same turned over is then refused, not taken as the side the first scan did not see (`unseen`, the default). |
 | `--no-rebuild` | Only measure, and list where the part is otherwise. |
 | `--no-wait` | Return once it is queued. |

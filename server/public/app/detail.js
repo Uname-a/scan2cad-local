@@ -32,6 +32,8 @@ import { openSettings } from './settings.js'
 import { syncStudio } from './studio.js'
 import { offers, rebuildPaid, renderNext } from './nextstep.js'
 import { addedHtml, pickScan, takesScan } from './addscan.js'
+import { showRefused } from './addbyhand.js'
+import { againHtml } from './scanagain.js'
 import { photoOfMissing, takesPhoto } from './photos.js'
 import { syncPlaces } from './places.js'
 import { pickTab, syncTabs, tabAvail } from './tabs.js'
@@ -271,6 +273,7 @@ function drawHead() {
   $('#d-copyscale').hidden = !job.copyScale
   write($('#d-copyscale'), job.copyScale ? t('This scan is a copy at {pct} % of the part’s size, made to print: what is built or measured from it is at that scale.', { pct: num(+(100 * job.copyScale).toFixed(2)) }) : '')
   renderNext(v.cls)
+  showRefused(job)
   syncPlaces()
   // A scan checked against a CAD part: its line above opens with Pass or Fail, which the run's own "not done" would speak over.
   const judged = FINISHED.includes(job.status) && result?.inspect?.verdict
@@ -450,8 +453,9 @@ export function renderChecks() {
   // Scanning advice (scanadvice.js): faces that read noisy and the part's share with no scan near, with their likely causes.
   const advice = result?.scanAdvice ?? []
   const added = addedHtml(result)
-  $('#d-checks').hidden = (!checks.length && !advice.length && !added) || job.status === 'running' || job.status === 'queued'
-  $('#d-checks').innerHTML = [added ? `<b>${esc(t('Added scan'))}</b><ul>${added}</ul>` : '', checks.length ? `<b>${esc(t('Scan check'))}</b><ul>${checks.map((c) => `<li>${esc(checkText(c))}</li>`).join('')}</ul>` : '', advice.length ? `<b>${esc(t('Scanning advice'))}</b><ul>${advice.map(adviceHtml).join('')}</ul>` : ''].join('')
+  const again = againHtml()
+  $('#d-checks').hidden = (!checks.length && !advice.length && !added && !again) || job.status === 'running' || job.status === 'queued'
+  $('#d-checks').innerHTML = [added ? `<b>${esc(t('Added scan'))}</b><ul>${added}</ul>` : '', checks.length ? `<b>${esc(t('Scan check'))}</b><ul>${checks.map((c) => `<li>${esc(checkText(c))}</li>`).join('')}</ul>` : '', advice.length ? `<b>${esc(t('Scanning advice'))}</b><ul>${advice.map(adviceHtml).join('')}</ul>` : '', again].join('')
   if ($('#d-advice-spray')) $('#d-advice-spray').onclick = openSpray
   if ($('#d-advice-scan')) $('#d-advice-scan').onclick = pickScan
   if ($('#d-advice-photo')) $('#d-advice-photo').onclick = photoOfMissing

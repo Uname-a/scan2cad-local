@@ -477,11 +477,25 @@ agent tools and the command line. Nothing is taken out of Engineer.
   far side has a foot the first scan never saw was built again with it (86.6
   to 96.6 % within ±0.1 mm); one with a counterbore there was not mended by
   the built-in route, and was left as it was with the place told.
-  **Left:** a flat part simply turned over is refused without marker dots or
-  points given, as its rim alone does not hold its thickness (the plate, the
-  flange and the bracket so; the block is placed). The points can be given to
-  the API and MCP only, not yet picked on the page. Not tried on a real scan,
-  nor with an AI model.
+  **A flat part simply turned over (24 December)**, whose rim alone does not
+  hold its thickness (the plate, the flange and the bracket; the block is
+  placed), is still refused at first, never guessed; but its scan is kept, and
+  the page gives two ways on, no question asked. *What calipers read* across it:
+  the new scan's side is set parallel to the first one's and that far from it,
+  and the rest is held by the rim. *The same places clicked on both*, the new scan and the
+  part side by side (`app/addbyhand.js`): how far the same distances differ is
+  said as they are picked. The size is then recorded as the calipers' or the
+  picking's, never as one the scans measured, and for places that show by the
+  picking alone no part is built again and no model paid. `--across` and
+  `across` on the command line and in MCP.
+  **Measured** on the bench's plate and a made scan of its underside: within
+  0.05 mm of its true place with 6 mm typed; 0.3 mm thicker with 6.3 typed; 4 mm
+  refused, as either scan alone shows more; four points half a millimetre off
+  each, within 0.6 mm; corners picked on its two opposite faces, refused. In the
+  app with the real engine: refused, then with 6 mm typed 35.4 % of the plate
+  without a scan down to 2.6 %, 99.4 % within ±0.1 mm before and 99.7 % after;
+  by the four points alone 88.6 %, so the calipers' figure is the better way.
+  **Left:** not tried on a real scan, nor with an AI model.
 
 ## C. The page, from simple to deep
 
@@ -786,8 +800,7 @@ against the program itself before relying on it.
    A10's proof with a paid model, its photos built; D10 your own agent or
    ChatGPT plan in place of an API key; D9 a copy
    anyone can open; the 0.001 mm skins A9 found over the flange's
-   holes; B8's points picked on the page and a flat part turned over; and what
-   A2 to A7 and D7 say they do not do. Their places are in `FEATURES.md`. The window's own items are `STUDIO.md`
+   holes; and what A2 to A7 and D7 say they do not do. Their places are in `FEATURES.md`. The window's own items are `STUDIO.md`
    phase 5 (W41 to W72), the cleanup's `CLEANUP.md` phase 8 (K80 to K94).
 
 ## Decisions (22 November 2026)

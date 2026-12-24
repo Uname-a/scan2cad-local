@@ -227,6 +227,8 @@
       </div>
       <!-- What to do next with a part that is no good match, under its sentence (app/nextstep.js). -->
       <div id="d-next" class="d-next" hidden></div>
+      <!-- A scan that could not be placed on this part by itself, to place by hand (app/addbyhand.js, ROADMAP.md B8). -->
+      <div id="d-unplaced" class="banner turn" hidden></div>
       <!-- The part's results on one line; every figure stands under Checks (detail.js renderFigures). -->
       <div class="statline eng"><span id="d-sub"></span><span id="d-stats" class="stat-items"></span></div>
       <div class="progress" id="d-progress"><div id="d-bar"></div></div>
@@ -1716,6 +1718,22 @@
     <p id="tv-say" class="tv-say" role="status"></p></div>
   <footer class="tv-foot small"><p id="tv-note" class="warn-line" hidden></p>
     <div id="tv-scale" class="legend" hidden><div class="legend-scale"><div id="tv-bar" class="legend-bar"></div><div id="tv-ticks" class="legend-ticks"></div><div class="legend-ends small dim"><span>scan inside the part: part too big</span><span>scan outside the part: part too small</span></div></div></div></footer>
+</dialog>
+
+<!-- A scan placed on a part by the same places clicked on both (app/addbyhand.js, ROADMAP.md B8). -->
+<dialog id="ab-dlg" class="ml-dlg ab-dlg" aria-labelledby="ab-title">
+  <header class="row"><h2 id="ab-title">Place the new scan on the part</h2><form method="dialog" style="margin-left: auto"><button value="close" class="ghost icon" aria-label="Close">✕</button></form></header>
+  <p class="small">Click a place on the new scan, then the same place on the part: a corner, a hole’s rim, a mark. Three at least, far apart and not in one line, and only what both show: of a flat part turned over its edges half way up, not the corners of its two faces. A click again on the same side moves the last one.</p>
+  <div class="ab-views">
+    <figure><figcaption class="small">New scan: <b id="ab-scan-name" data-i18n-skip></b></figcaption><div id="ab-scan" class="ab-view"></div></figure>
+    <figure><figcaption class="small">The part, and its first scan</figcaption><div id="ab-part" class="ab-view"></div></figure>
+  </div>
+  <footer>
+    <ol id="ab-list" class="ab-list small" aria-label="Places picked"></ol>
+    <p id="ab-say" class="small" role="status"></p>
+    <label id="ab-across-wrap" class="small" hidden><span id="ab-across-axis"></span> <input type="number" id="ab-across" data-mm min="0" step="0.01"></label>
+    <button type="button" id="ab-go" class="primary" disabled>Add it by these places</button>
+  </footer>
 </dialog>
 
 <!-- A finished part sliced and sent to a printer (ROADMAP D7; printers.js). -->

@@ -1973,6 +1973,40 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       if (got === null) return fs.rmSync(dir, { recursive: true, force: true })
       return send(res, 200, { ok: true, id: added, file: name, size: got })
     }
+    // One that could not be placed (jobs.js refusedScan), to place it by hand: GET what it is (as /look does); /shape,
+    // what the page draws of it; DELETE: it is left out, its file gone.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/scans\/([a-f0-9]{8})(?:\/(look|shape))?$/)
+    if (mm && ((m === 'GET' && mm[3]) || (m === 'DELETE' && !mm[3]))) {
+      const j = jobs.get(mm[1])
+      if (!j) return send(res, 404, { error: 'No such job' })
+      const r = j.refusedScan
+      if (r?.id !== mm[2]) return send(res, 404, { error: 'That scan is not waiting to be placed.' })
+      if (m === 'DELETE') {
+        try {
+          return send(res, 200, jobs.summary(jobs.leaveScan(j.id, r.id)))
+        } catch (err) {
+          return send(res, err.status ?? 409, { error: err.message })
+        }
+      }
+      const inputDir = path.join(jobs.dirOf(j.id), ADDED, r.id)
+      const dir = path.join(inputDir, 'look')
+      let facts = keptLook(dir, inputDir, { inspect: false })
+      if (!facts) {
+        fs.mkdirSync(dir, { recursive: true })
+        if (!looking.has(r.id)) looking.set(r.id, lookApart({ dir, inputDir, job: { inspect: false } }).finally(() => looking.delete(r.id)))
+        try {
+          facts = await looking.get(r.id)
+        } catch (err) {
+          syslog(`The scan to place on ${j.name}: ${err.message}`)
+          return send(res, 500, { error: 'The scan could not be read to show it.' })
+        }
+      }
+      if (mm[3] === 'look') return send(res, 200, { id: r.id, file: r.file, kind: facts.kind, shown: facts.shown, origin: facts.origin, mmPer: MM_PER[lookUnits(facts, r.units).units] ?? 1 })
+      const f = path.join(dir, LOOK_SHAPE)
+      if (!facts.shown || !fs.existsSync(f)) return send(res, 404, { error: 'Nothing of this scan can be drawn.' })
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': fs.statSync(f).size, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
+      return fs.createReadStream(f).pipe(res)
+    }
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/scans$/)
     if (mm && m === 'POST') {
       if (studio.state()?.job === mm[1]) return send(res, 409, { error: 'This part is open in Studio: update it or discard its changes there first.', code: 'busy' })

@@ -176,14 +176,14 @@ export function unseenSides(ends) {
 
 /**
  * The advice, as numbers for the page to word: [{ kind: 'noisy', faces,
- * area, sigma, rest, sprayed } | { kind: 'missing', pct, unseen }]. noisy:
+ * area, sigma, rest, sprayed, boxes } | { kind: 'missing', pct, unseen }]. noisy:
  * noisySummary's; inferredPct: the part's surface with no scan near it
  * (provenance.js); unseen: unseenSides's; sprayMm: the spray the job was
  * given.
  */
 export function scanAdvice({ noisy = null, inferredPct = null, unseen = [], sprayMm = null } = {}) {
   const out = []
-  if (noisy) out.push({ kind: 'noisy', faces: noisy.faces, area: noisy.area, sigma: noisy.sigma, rest: noisy.rest, sprayed: Number(sprayMm) > 0 })
+  if (noisy) out.push({ kind: 'noisy', faces: noisy.faces, area: noisy.area, sigma: noisy.sigma, rest: noisy.rest, sprayed: Number(sprayMm) > 0, ...(noisy.boxes?.length ? { boxes: noisy.boxes } : {}) })
   if (Number(inferredPct) >= MISSING_PCT) out.push({ kind: 'missing', pct: Math.round(inferredPct), unseen: (unseen ?? []).filter((s) => SIDES.includes(s)) })
   return out
 }

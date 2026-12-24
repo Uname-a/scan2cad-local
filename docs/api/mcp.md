@@ -444,6 +444,7 @@ and what to do. Answers when that is done, with the places found.
 | `file` | string | **Required.** The new scan: the path of a mesh or a point cloud of the same part. |
 | `units` | string | `mm`, `cm` or `in`, where its file does not say. |
 | `pairs` | array | Three or more `{ scan: [x, y, z], part: [x, y, z] }`, the same places on both, where it is not placed by itself. |
+| `across` | number | What the person's calipers read across a flat part turned over, mm, where it is refused as sliding along one axis. |
 | `shows` | string | `unseen` (the default): it shows a side the first scan did not see. `any`: it may not. |
 | `rebuild` | boolean | `false`: only measure, and list the places where the part is otherwise. |
 

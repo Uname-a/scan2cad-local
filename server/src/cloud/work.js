@@ -31,6 +31,7 @@ import { meshMoved, pointsMoved } from './moved.js'
 import { sliceOf } from './slice.js'
 import { writeSelected, writeSplit } from './splitoff.js'
 import { placeAndRead } from './addedread.js'
+import { scanAgainFrom } from '../scanagain.js'
 import { cardWords, openCard } from './card.js'
 import { cardHostNow } from './cardhost.js'
 import { makePicture } from '../listpicture.js'
@@ -108,6 +109,8 @@ const TASKS = {
   alignFine: ({ jobDir, state, move, onto }) => ({ result: alignFine(jobDir, state, { move, onto }) }),
   // A scan added to a part already built (ROADMAP.md B8).
   addScan: (args, log) => ({ result: placeAndRead(args, log) }),
+  // Where a part and its scan part company for want of scan (CAPTURE.md Y91).
+  scanAgain: (args) => ({ result: scanAgainFrom(args) }),
   alignShape: ({ jobDir, state, move, onto }) => ({ result: alignShape(jobDir, state, { move, onto }) }),
   aiPrepare: ({ jobDir, closeups }) => ({ result: prepareForAi(jobDir, { closeups }) }),
   aiRender: ({ jobDir, focus }) => ({ result: renderForAi(jobDir, focus) }),

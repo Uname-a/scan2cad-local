@@ -133,6 +133,7 @@ export function toolList() {
           file: { type: 'string', description: 'The new scan: the path of a mesh or a point cloud of the same part.' },
           units: BUILD_FIELDS.units,
           pairs: { type: 'array', minItems: 3, items: { type: 'object', properties: { scan: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 }, part: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 } }, required: ['scan', 'part'] }, description: 'Three or more places that are the same on both, where it is not placed by itself: scan, on the new scan as its file has it; part, on the part, mm in its axes.' },
+          across: { type: 'number', description: 'What the person\'s calipers read across a flat part turned over, mm, where it is refused as sliding along one axis: the size across the part along that axis. Theirs, measured; never a guess.' },
           shows: { type: 'string', enum: ['unseen', 'any'], description: 'unseen (the default): it shows a side the first scan did not see, which tells a part\'s like sides apart; any: it may not, and a part that looks the same turned is refused.' },
           rebuild: { type: 'boolean', description: 'false: only measure, and list the places where the part is otherwise.' },
         },
@@ -417,7 +418,7 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
         const file = path.resolve(String(args.file ?? ''))
         if (!args.file || !fs.existsSync(file) || !fs.statSync(file).isFile()) return text(`No such file: ${args.file ?? '(none given)'}`, true)
         const sent = await api.putFile(`/api/jobs/${id}/scans/${encodeURIComponent(path.basename(file))}`, file)
-        job.pays = paysWords(await api.post(`/api/jobs/${id}/scans`, { id: sent.id, file: sent.file, units: args.units ?? null, pairs: args.pairs ?? null, ...(args.shows ? { shows: args.shows } : {}), rebuild: args.rebuild !== false }))
+        job.pays = paysWords(await api.post(`/api/jobs/${id}/scans`, { id: sent.id, file: sent.file, units: args.units ?? null, pairs: args.pairs ?? null, ...(args.across ? { across: args.across } : {}), ...(args.shows ? { shows: args.shows } : {}), rebuild: args.rebuild !== false }))
         current = job
         return settle(`adding the scan${job.pays ? `; built again where it shows otherwise, the part ${job.pays}` : ''}`, finished(api, job))
       }

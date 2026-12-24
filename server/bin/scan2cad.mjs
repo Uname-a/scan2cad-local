@@ -10,7 +10,7 @@
 //            [--photo <file>] [--photo-before <file>] [--photo-side <file>]
 //            [--scanner-coordinates | --squared] [--no-wait] [--quiet]
 //   scan2cad --clean [--clean-with <preset>] <scan | folder | pattern> ... [--out <folder>]
-//   scan2cad add <job id> <scan> [--units mm|cm|m|in] [--shows any] [--no-rebuild] [--no-wait]
+//   scan2cad add <job id> <scan> [--units mm|cm|m|in] [--across <mm>] [--shows any] [--no-rebuild] [--no-wait]
 //   scan2cad diagnostics [<job id>] [--out <file>] [--no-pictures]
 //   scan2cad queue [pause | resume | at <HH:MM> | move <job id> up|down|top|bottom|<n>]
 //   scan2cad pause <job id> | resume <job id>
@@ -95,13 +95,16 @@ const HELP = `scan2cad — scans to CAD through Scan2CAD Local
   --quiet               only each scan's outcome
   -h, --help            this
 
-  scan2cad add <job id> <scan> [--units mm|cm|m|in] [--shows any] [--no-rebuild] [--no-wait]
+  scan2cad add <job id> <scan> [--units mm|cm|m|in] [--across <mm>] [--shows any] [--no-rebuild] [--no-wait]
 
   Another scan of a finished part, of what the first did not see: placed on
   the first by marker dots or shape, and the part measured against it. Where
   it shows otherwise the part is built again there, by the app's AI model
   where one is set up (which may cost money), else by the built-in route.
   Not placed surely, it is refused and the part stays as it was (exit code 1).
+  --across <mm>         what calipers read across a flat part turned over, of
+                        which both scans saw the rim alone: it lies that far
+                        from the first scan's side
   --shows any           the scan may show nothing new: a part that looks the
                         same turned over is then refused, not taken as the
                         side the first scan did not see
@@ -611,15 +614,18 @@ export async function control(cmd, argv, { signal, say = (m) => console.log(m) }
   }
 }
 
-/** scan2cad add's arguments: { job, file, units, shows, rebuild, wait }. */
+/** scan2cad add's arguments: { job, file, units, across, shows, rebuild, wait }. */
 export function parseAddArgs(argv) {
-  const o = { job: null, file: null, units: null, shows: 'unseen', rebuild: true, wait: true }
+  const o = { job: null, file: null, units: null, across: null, shows: 'unseen', rebuild: true, wait: true }
   const rest = []
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--no-rebuild') o.rebuild = false
     else if (a === '--no-wait') o.wait = false
-    else if (a === '--units' || a === '--shows') {
+    else if (a === '--across') {
+      o.across = Number(argv[++i])
+      if (!(o.across > 0)) throw new Error('--across takes what calipers read, mm')
+    } else if (a === '--units' || a === '--shows') {
       const v = argv[++i]
       const may = a === '--units' ? ['mm', 'cm', 'm', 'in'] : ['unseen', 'any']
       if (!may.includes(v)) throw new Error(`${a} takes ${may.join(', ')}`)
@@ -646,7 +652,7 @@ export async function addScan(argv, { signal, say = (m) => console.log(m), pause
     if (!found) return fail('Scan2CAD Local is not running. Start it, then run this again.')
     const { api } = found
     const sent = await api.putFile(`/api/jobs/${o.job}/scans/${encodeURIComponent(path.basename(o.file))}`, o.file)
-    const j = await api.post(`/api/jobs/${o.job}/scans`, { id: sent.id, file: sent.file, units: o.units, shows: o.shows, rebuild: o.rebuild })
+    const j = await api.post(`/api/jobs/${o.job}/scans`, { id: sent.id, file: sent.file, units: o.units, ...(o.across ? { across: o.across } : {}), shows: o.shows, rebuild: o.rebuild })
     say(`${j.name}: ${sent.file} is being added.${paysWords(j) ? ` Built again where it shows otherwise, it ${paysWords(j)}.` : ''}`)
     if (!o.wait) return 0
     let s

@@ -82,6 +82,9 @@ export function nextSteps({ grade, result, ai = false, takes = false, photo = fa
   const missing = (result.scanAdvice ?? []).find((a) => a.kind === 'missing')
   if (takes && missing) steps.push({ id: 'scan', why: missing.unseen?.length ? mark('One side of the part was never scanned, and was filled in. A scan of it can be added to this part.') : mark('{pct} % of the part was never scanned, and was filled in. A scan of it can be added to this part.'), vars: missing.unseen?.length ? {} : { pct: missing.pct } })
 
+  // Only some places want scan (server scanagain.js): a scan of those is added.
+  else if (takes && result.scanAgain?.places?.length) steps.push({ id: 'scan', why: mark('At some places the scan has too little to tell what the part is there. They are listed under “Scan this again”; a scan of them can be added to this part.') })
+
   if (photo && takes && missing) steps.push({ id: 'photo', why: mark('A photo of what was not scanned shows the AI model what is there. It builds that, its sizes from the scan and from standard sizes.') })
 
   if ((result.scanAdvice ?? []).some((a) => a.kind === 'noisy' && !a.sprayed)) steps.push({ id: 'spray', why: mark('Some faces scanned rougher than the rest: they may be shiny or dark, which a scanning spray helps.') })

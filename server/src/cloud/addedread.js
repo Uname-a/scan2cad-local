@@ -280,7 +280,7 @@ function farApart({ P, n }) {
  * pose, its place found before); read against the part (partStl) where there is one; its new surface written to out.
  * Returns { place, read, wrote, points }.
  */
-export function placeAndRead({ firstPly, partStl = null, file, factor, stretch, sprayMm, tolerance = 0.1, frame = null, dots = null, pairs = null, shows, at = null, seed, out = null }, log = () => {}) {
+export function placeAndRead({ firstPly, partStl = null, file, factor, stretch, sprayMm, tolerance = 0.1, frame = null, dots = null, pairs = null, shows, across = null, asked = [], at = null, seed, out = null }, log = () => {}) {
   const c = readCloudPly(firstPly)
   if (!c.normals) throw new Error("The first scan's points have no normals.")
   const first = evenly({ P: c.positions, N: c.normals, n: c.count }, 400_000)
@@ -289,7 +289,7 @@ export function placeAndRead({ firstPly, partStl = null, file, factor, stretch, 
   const found = searchMarkerDots(second.P, second.N, second.n).dots
   const place = at
     ? { placed: true, why: null, T: at, source: 'kept' }
-    : placeAdded({ first, second: evenly({ P: second.P, N: second.N, n: second.n }), soup, T: tolerance, frame, dots: { first: dots ?? [], second: found.map((d) => d.center) }, pairs, shows, seed, log })
+    : placeAdded({ first, second: evenly({ P: second.P, N: second.N, n: second.n }), soup, T: tolerance, frame, dots: { first: dots ?? [], second: found.map((d) => d.center) }, pairs, shows, across, asked, seed, log })
   if (!place.placed) return { place, read: null, wrote: null, points: second.n }
   const T = place.T
   const P = new Float32Array(second.P.length)

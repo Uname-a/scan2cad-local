@@ -257,6 +257,7 @@ a script most often wants:
 | `edits` | Changes made to the finished part. |
 | `step`, `stl`, `threeMf` | The files exported and their checks. |
 | `scanChecks`, `scanAdvice`, `qa` | What the scan check found. |
+| `scanAgain` | The places where the scan, not the model, is what wants: `{ places: [{ why: "missing", "thin" or "noisy", at, box, area (mm², null for a noisy face), side ("top", … or ""), inside (a hole or a pocket), dir (from the place to an eye that sees it) }], more }`, in the run's axes. A place of `review.places` that is one of them has `scan` with the same word. |
 | `units`, `calibration`, `axes`, `frame`, `hints` | How the scan was read and placed. |
 
 ## Environment

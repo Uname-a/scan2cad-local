@@ -941,19 +941,25 @@ never in place of one. `POST` then adds it:
 | `id`, `file` | string | **Required.** As `PUT` answered. |
 | `units` | string | `mm`, `cm`, `m` or `in`, where the file does not say. |
 | `pairs` | array | Three to 20 `{ scan: [x, y, z], part: [x, y, z] }`: the same places on the new scan, as its file has them, and on the part, mm in its axes. Left out, it places itself. |
+| `across` | number | What calipers read across the part, mm, for a flat part turned over: where the surface both scans have lets the new one slide along one axis, its side is set that far from the first one's, and parallel to it. |
 | `shows` | string | `unseen` (the default): the scan shows a side the first did not see, which tells a part's like sides apart. `any`: it may not, and a part that looks the same turned is refused as ambiguous. |
 | `rebuild` | boolean | `false`: only measure, and list the places where the part is otherwise. |
 
 Answer: the job, queued as a change to a part is. The scan is placed on the
 first: by the pairs, by marker dots both have, where its file put it, or by
 shape. Where that is not sure the job's `error` says why and what to do and the
-part is as it was; so it is when the change is cancelled, the disk is full or
-the app stops. Placed, its new surface is merged into the part's scan, the
+part is as it was, and the job's `refusedScan` keeps the scan (`{ id, file,
+units, why, words, along }`; `along`: the one axis it slides along, for
+`across`), to be sent again to this route with `pairs` or `across`, until
+another is added or it is left out. The part is as it was, too, when the change
+is cancelled, the disk is full or the app stops. Placed, its new surface is merged into the part's scan, the
 part measured against it with no feature changed, and the part before kept as
 a version. `GET /api/jobs/{id}` then has `result.addedScans`, the last one
 last: `{ id, file, at, source ("markers", "points", "frame" or "shape"),
-overlap, rms, freshArea, within, places: [{ at, box, area, mean, worst, beyond
-}], before (the faces measured, partial and inferred), rebuilt }`; `mean` and
+across, byHand (what only the points given hold: [{ how, axis }]), overlap,
+rms, freshArea, within, places: [{ at, box, area, mean, worst, beyond }],
+before (the faces measured, partial and inferred), filled: { of, seen } (of the
+places `result.scanAgain` asked for, how many it filled), rebuilt }`; `mean` and
 `worst` are mm, above 0 where the scan lies outside the part.
 
 Where there are places, the part is built again there: by the AI model in
@@ -962,6 +968,14 @@ words; else by the built-in route, where that built the part and nothing was
 changed by hand since. One not mended at
 those places, or that fits worse, fails or is cancelled is not kept, and the
 job's `error` says so. A later run from the start merges the added scans where they were placed.
+
+### `GET /api/jobs/{id}/scans/{scan}/look`, `GET …/shape`, `DELETE /api/jobs/{id}/scans/{scan}`
+
+The scan a part's `refusedScan` keeps, to place it by hand. `look`: `{ id,
+file, kind ("mesh" or "cloud"), shown: { kind, count, thinned } or null,
+origin, mmPer }`. `shape`: what the page draws of it, float32 x y z, three
+corners a triangle or a point each, in the file's units less `origin`.
+`DELETE` leaves it out: its file goes. Answer: the job.
 
 ### `POST /api/jobs/{id}/pieces`
 

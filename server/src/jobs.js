@@ -1588,7 +1588,8 @@ export class JobStore {
       if (job.handed && handReady(path.join(this.dir, id))) {
         // A part modelled by hand that did not come to its end: back to Studio's, what was drawn there kept. Not begun
         // as the app quits, it waits in the queue at the next start.
-        const why = err?.message || String(err)
+        // The engine's page lost under it: said without the tool it was at, or a run's checkpoint, which this has not.
+        const why = err?.code === 'page_lost' ? 'The engine stopped while it was being finished. Update the part again.' : err?.message || String(err)
         untouched = true
         if (stopped && !begun) Object.assign(job, { status: 'queued', error: null, resume: true })
         else {

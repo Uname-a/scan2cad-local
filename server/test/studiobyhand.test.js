@@ -9,6 +9,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { clearHalf, dropHandWork, handReady, handSteps, waitByHand } from '../src/byhand.js'
+import { PageLostError } from '../src/engine.js'
 import { JobStore } from '../src/jobs.js'
 import { AUTOSAVE_FILE, Studio } from '../src/studio.js'
 
@@ -94,6 +95,12 @@ test('a second half that fails, or is cancelled as it runs or waits, leaves the 
   go(new Error('There is no closed solid.'))
   await settle(s)
   as('The part was not made: There is no closed solid.')
+  go = null
+  s.finishByHand(job.id, WORK)
+  while (!go) await new Promise((r) => setTimeout(r, 5))
+  go(new PageLostError('reverse_export_step'))
+  await settle(s)
+  as('The part was not made: The engine stopped while it was being finished. Update the part again.')
   s.finishByHand(job.id, WORK)
   await new Promise((r) => setTimeout(r, 30))
   s.cancel(job.id)
@@ -105,7 +112,7 @@ test('a second half that fails, or is cancelled as it runs or waits, leaves the 
   s.cancel(job.id)
   as(null)
   assert.equal(job.resume, false)
-  assert.deepEqual(told, ['byhand', 'failed', 'cancelled'])
+  assert.deepEqual(told, ['byhand', 'failed', 'failed', 'cancelled'])
 })
 
 test('the app stopped: a second half that ran goes back to waiting, one in the queue is run', async () => {

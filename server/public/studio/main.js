@@ -175,7 +175,7 @@ async function follow(did) {
   }
   const again = { label: t('Go on editing'), run: () => start() }
   if (!FINISHED.includes(job.status) || job.error || job.finished === was) {
-    return cover(first ? t('The part was not made') : t('The part was not updated'), [first ? t('What you modelled is kept: go on from it.') : '', saySizes(job.error ?? ''), t('The main window’s Activity says what happened.')], [again, wayOut({ primary: true })])
+    return cover(first ? t('The part was not made') : t('The part was not updated'), [first ? t('What you modelled is kept: go on from it.') : '', saySizes((job.error ?? '').replace(/^The (part|change) was not made: /, '')), t('The main window’s Activity says what happened.')], [again, wayOut({ primary: true })])
   }
   const list = did.length ? [make('ul', {}, ...did.slice(0, 8).map((x) => make('li', { text: saySizes(x) }))), did.length > 8 ? t('and {n} more', { n: did.length - 8 }) : ''] : []
   const fit = job.result?.withinT

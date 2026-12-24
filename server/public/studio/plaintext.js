@@ -68,6 +68,9 @@ const REWORDED = [
   [/^(.+) has no closed region — its pieces have to close a loop, their ends coincident\.$/, (m) => t('{name} has no closed outline. Its lines must meet end to end, all the way round: open it with “Edit the sketch” and close the gaps.', { name: m[1] })],
   [/^Nothing of this feature was fitted this session — name the fields to fit/, () => t('There is nothing here to fit again: it can be done to a round, a chamfer, a draft and an extrusion.')],
   [/^The move moves nothing — /, () => t('Nothing would move: give how far to move or to turn, or tick Copy.')],
+  [/^Reading STEP: .*no shapes found/, () => t('There is no shape in this file to bring in.')],
+  [/^no place over T to point at$/, () => t('No place lies outside the tolerance.')],
+  [/^weakDeg \(([\d.]+)\) is over strongDeg \(([\d.]+)\)/, (m) => t('“Weak” ({a}°) must be smaller than “Strong” ({b}°).', { a: m[1], b: m[2] })],
   [/^(.+) make no dimension on their own — name a type\.$/, (m) => t('{name} cannot be measured like this: choose a type, or add what to measure to.', { name: m[1] })],
 ]
 
@@ -85,7 +88,7 @@ export function plainly(said) {
   text = text.replace(/(?: —|,) (?:drawn|marked|outlined) red on the part\b/g, '')
   // Rows or an object as JSON after a colon: what they hold is for a program to choose from.
   text = without(text, (g) => /^\[?\{\s*"/.test(g), '[{', ']}').replace(/:$/, '.')
-  text = without(text, (g) => PROGRAM.test(g) || KERNEL.test(g) || /^\((?:feature|body) \d+\)$/.test(g))
+  text = without(text, (g) => PROGRAM.test(g) || KERNEL.test(g) || /^\((?:(?:feature|body) \d+|step \d+(?:, [^()]*)?|limit)\)$/.test(g))
   // The same inside a bracket that stays: "(plane, made by Pocket (feature 66))".
   text = text.replace(/ \(feature \d+\)/g, '')
   text = withoutPrograms(text)
@@ -150,7 +153,7 @@ export function shortHelp(help = '') {
     s = parts.slice(0, till).map((c, i) => c.text + (i < till - 1 ? c.sep : '')).join('')
   }
   s = s.replace(/^(?:mm²?|in|°|degrees)(?: — | (?=[a-z]))(.)/, (_, c) => c.toUpperCase()).replace(/\b[a-z]+[A-Z]\w*/g, (x) => labelOf(x).toLowerCase())
-  if (/^(?:mm²?|in|°|degrees|± ?mm)?\W*$/i.test(s)) return ''
+  if (/^(?:mm²?|in|°|degrees|(?:T, )?± ?mm)?\W*$/i.test(s)) return ''
   if (s.length > 160 && !choices) s = mostOf(s, / — |; |: /g, 30, 160) ?? mostOf(s, /, /g, 30, 160) ?? `${s.slice(0, 159).trimEnd()}…`
   return ended(s)
 }

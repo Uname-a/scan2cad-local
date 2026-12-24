@@ -41,6 +41,7 @@
 .sf-offers { display: grid; gap: 4px; margin-top: 4px; justify-items: start; }
 .sf-offers button { text-align: left; }
 .sf-offers button[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); }
+.sf-anyway { display: block; margin-top: 4px; }
 .sf-about { margin: 4px 0 2px; font-size: var(--fs-xs); overflow-wrap: anywhere; }
 .sf-about dd { margin: 0 0 6px; color: var(--dim); }
 .sform [aria-invalid="true"] { border-color: var(--bad); }

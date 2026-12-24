@@ -4,8 +4,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { EXTRA, Kept, changesOf, fieldRaw, fieldsOf, labelOf, missingRefs, numberOf, pickResolver, pickedValue, problemsOf, rawOf, sharedDefs, shortPick, startOf, unitOf, valueOf, wholeSchema } from '../public/studio/formmodel.js'
+import { setSizes } from '../public/lengths.js'
 import { folded, shortHelp } from '../public/studio/plaintext.js'
-import { argsFor, fieldSpokenOf, plainly, refusalOf } from '../public/studio/tool-run.js'
+import { ASK, MOST, putRight, slipsOf } from '../public/studio/slips.js'
+import { argsFor, fieldSpokenOf, nothingRead, plainly, refusalOf } from '../public/studio/tool-run.js'
 
 const obj = (properties, required = [], more = {}) => ({ type: 'object', properties, required, additionalProperties: false, ...more })
 const num = (description, more = {}) => ({ type: 'number', description, ...more })
@@ -377,6 +379,23 @@ test('an engine’s message loses its tools, its JSON and its kernel’s errors,
   for (const own of ['The file scan.stl is empty.', 'There is no parameter “angleDeg”.', 'iPhone holder does not build.']) assert.equal(plainly(own), own)
 })
 
+test('what the scan’s, the review’s and the import’s tools say, put plainly', () => {
+  assert.equal(plainly('Patch network 1 (step 18) did not build within the 1 s it was given (limit).'), 'Patch network 1 did not build within the 1 s it was given.')
+  assert.equal(plainly('Pattern 1 (step 20, Checking the body) did not finish in 300 s: the kernel was started again. Change it before you build it again (reverse.feature.update { feature: "Pattern 1" }).'), 'Pattern 1 did not finish in 300 s: the kernel was started again. Change it before you build it again.')
+  assert.equal(plainly('weakDeg (100) is over strongDeg (5) — a crease is followed on at a fold no larger than the one it starts on.'), '“Weak” (100°) must be smaller than “Strong” (5°).')
+  assert.equal(plainly('Reading STEP: importStep: no shapes found in STEP data'), 'There is no shape in this file to bring in.')
+  assert.equal(plainly('not compared yet — reverse.body.volume_compare: how much material is wrong'), 'not compared yet.')
+  assert.equal(shortHelp('T, ± mm; the plan’s T by default.'), '')
+  assert.equal(labelOf('withinT'), 'Within tolerance')
+})
+
+test('a comparison whose box holds none of the scan says so', () => {
+  const box = { within: { min: [500, 500, 500], max: [600, 600, 600] } }
+  assert.match(nothingRead({ score: { read: 0 } }, box), /^None of the scan/)
+  assert.match(nothingRead({ read: 0 }, box), /^None of the scan/)
+  assert.deepEqual([nothingRead({ read: 9 }, box), nothingRead({ read: 0 }, {}), nothingRead(null, box)], ['', '', ''])
+})
+
 test('a long text: its first sentence and how far it would go first, the whole of it behind', () => {
   assert.deepEqual(folded('Too small.'), { head: 'Too small.', rest: '' })
   const why = `A wall of 0.6 mm does not fit the body even with no face opened: the body is thinner than two walls at (2.07, 1.25, 6.62)${', and there'.repeat(12)}. It hollows at a wall of up to 0.3 mm. Shell before the cut instead.`
@@ -397,4 +416,95 @@ test('the number a failed build speaks of is found in the form', () => {
   assert.equal(fieldSpokenOf('The edge does not round at 500 mm — it is the edge.', { radius: 500, chain: true }), 'radius')
   assert.equal(fieldSpokenOf('It does not round at 1500 mm.', { radius: 500 }), null)
   assert.equal(fieldSpokenOf('No room for 2.5 mm.', { extent: { to: 2.5 } }), 'extent.to')
+})
+
+// ---- Slips of the hand (slips.js)
+
+const pattern = obj(
+  {
+    body: ref('body'),
+    mode: { type: 'string', enum: ['circular', 'linear'] },
+    axis: { type: 'string' },
+    count: { type: 'integer', minimum: 2, description: 'Copies in all.' },
+    step: num('Circular: the whole angle the copies span, degrees. Linear: the spacing, mm.', { exclusiveMinimum: 0 }),
+    axis2: { type: 'string' },
+    count2: { type: 'integer', minimum: 1, description: 'Rows along axis2.' },
+    exprs: { type: 'object', additionalProperties: { type: 'string' } },
+  },
+  ['body', 'count'],
+  { names: { field: 'exprs', slots: ['count', 'step', 'count2'] } },
+)
+const slipping = (schema, value, about = {}) => {
+  const fields = fieldsOf(schema)
+  return slipsOf(fields, rawOf(fields, value), { size: 35.7, bodies: [{ id: 64, name: 'Plate', faces: 43 }], ...about })
+}
+
+test('more copies than the engine holds are refused, many are asked about, few are let through', () => {
+  const [few, many, mad] = [Math.floor(ASK / 43), Math.floor(ASK / 43) + 1, Math.ceil(MOST / 43) + 1]
+  assert.deepEqual(slipping(pattern, { body: 64, count: few }), [])
+  const asked = slipping(pattern, { body: 64, count: many })
+  assert.deepEqual(asked.map((x) => [x.path, x.stop]), [['count', undefined]])
+  assert.match(asked[0].text, new RegExp(`^That makes ${many} copies\\. `))
+  assert.deepEqual(slipping(pattern, { body: 'Plate', count: mad }).map((x) => [x.path, x.stop]), [['count', true]])
+  assert.match(slipping(pattern, { body: 64, count: 100000 })[0].text, /^That makes 100,000 copies\. .* 230 copies of this body at most\.$/)
+  // A plainer body may have more of them.
+  assert.deepEqual(slipping(pattern, { body: 64, count: many }, { bodies: [{ id: 64, faces: 6 }] }), [])
+})
+
+test('rows multiply the copies, but only where the second direction is given; a parameter counts by its value', () => {
+  assert.deepEqual(slipping(pattern, { body: 64, count: 30, count2: 30 }), [])
+  assert.deepEqual(slipping(pattern, { body: 64, count: 30, axis2: 'y', count2: 31 }).map((x) => [x.path, x.stop, /930/.test(x.text)]), [['count2', true, true]])
+  const fields = fieldsOf(pattern)
+  const raw = rawOf(fields, { body: 64, count: 2, exprs: { count: 'holes' } })
+  assert.deepEqual(slipsOf(fields, raw, { bodies: [{ id: 64, faces: 43 }], parameters: [{ name: 'holes', value: 90000 }] }).map((x) => x.stop), [true])
+})
+
+test('the turns of a coil and of a thread are asked about where they are many', () => {
+  const coil = obj({ angleDeg: num('Degrees turned.'), pitch: num('mm the profile climbs every turn.') })
+  const thread = obj({ pitch: num('The pitch, mm.'), length: num('mm along the face.') })
+  assert.deepEqual([slipping(coil, { angleDeg: 3600, pitch: 2 }), slipping(coil, { angleDeg: 36000 }), slipping(thread, { pitch: 1.75 }), slipping(thread, { pitch: 0.5, length: 40 })], [[], [], [], []])
+  assert.deepEqual(slipping(coil, { angleDeg: 36000, pitch: -2 }).map((x) => [x.path, x.text]), [['angleDeg', 'That makes about 100 turns. Building them can take minutes.']])
+  assert.deepEqual(slipping(thread, { pitch: 0.0175 }).map((x) => [x.path, x.text.slice(0, 33), x.stop]), [['pitch', 'That makes about 2040 turns. Buil', undefined]])
+})
+
+test('a pattern opened again: where they touch its body has their faces already, and what stood is not asked about', () => {
+  const was = { body: 64, count: 60 }
+  const about = { was, fused: true, bodies: [{ id: 64, faces: 60 * 43 }] }
+  assert.deepEqual(slipping(pattern, was, about), [])
+  assert.deepEqual(slipping(pattern, { body: 64, count: 30 }, about), [])
+  assert.deepEqual(slipping(pattern, { body: 64, count: 61 }, about).map((x) => x.stop), [undefined])
+  // Apart, each copy is a body of its own.
+  assert.deepEqual(slipping(pattern, { body: 64, count: 400 }, { was, fused: false }).map((x) => x.stop), [true])
+})
+
+test('a size a hundred times the part, or under a micrometre, is asked about with the part’s own; angles and places next to nothing are not', () => {
+  const s = obj({ depth: num('How deep, mm.'), angleDeg: num('Degrees turned.'), at: vec(3, 'A point, mm.'), extent: { oneOf: [obj({ kind: one('distance'), from: num(''), to: num('') }, ['kind', 'from', 'to']), obj({ kind: one('all') }, ['kind'])] } })
+  const said = (value, about) => slipping(s, value, about).map((x) => [x.path, x.text])
+  assert.deepEqual(said({ depth: 3500, angleDeg: 1e7, at: [0, 1e-9, 5], extent: { kind: 'distance', from: 0, to: -20 } }), [])
+  assert.deepEqual(said({ extent: { kind: 'distance', from: 0, to: 1e10 } }), [['extent.to', '10,000,000,000 mm is 280,112,045 times the part’s largest side, 35.7 mm. Check the unit and the decimal point.']])
+  assert.deepEqual(said({ depth: 0.0000004 }), [['depth', '0.0000004 mm is less than this app shows, 0.001 mm. The part’s largest side is 35.7 mm. Check the unit and the decimal point.']])
+  assert.deepEqual(said({ at: [0, 0, 5000] }).map((x) => x[0]), ['at.2'])
+  assert.deepEqual(said({ depth: 5000 }, { was: { depth: 5000 } }), [], 'what stood is not asked about')
+  assert.deepEqual(said({ depth: 5000 }, { size: 0 }), [], 'nothing to compare it with')
+  // An angle or a spacing, by the choice beside it.
+  assert.deepEqual([slipping(pattern, { body: 64, count: 3, mode: 'circular', step: 360 }, { size: 1 }).length, slipping(pattern, { body: 64, count: 3, mode: 'linear', step: 360 }, { size: 1 }).length], [0, 1])
+})
+
+test('a slip is said in the unit sizes are shown in', () => {
+  setSizes('in')
+  try {
+    assert.equal(slipping(obj({ depth: num('How deep, mm.') }), { depth: 25400 }, { size: 25.4 })[0].text, '1000 in is 1000 times the part’s largest side, 1 in. Check the unit and the decimal point.')
+  } finally {
+    setSizes('mm')
+  }
+})
+
+test('a least above its greatest is put right, a box number by number, and a tool’s own from and to; an extrusion’s are left', () => {
+  const s = obj({ within: obj({ min: vec(3, 'mm'), max: vec(3, 'mm') }), radius: obj({ min: num('mm'), max: num('mm') }), extent: obj({ from: num('mm'), to: num('mm') }), from: num('mm'), to: num('mm') })
+  const fields = fieldsOf(s)
+  const raw = rawOf(fields, { within: { min: [5, 0, 9], max: [1, 4, -2] }, radius: { min: 6, max: 2 }, extent: { from: 5, to: 0 }, from: 9, to: 1 })
+  assert.deepEqual(putRight(fields, raw).map((x) => [x.path, ...x.keys]), [['', 'from', 'to'], ['within', 'min', 'max'], ['radius', 'min', 'max']])
+  assert.deepEqual(valueOf(fields, raw), { within: { min: [1, 0, -2], max: [5, 4, 9] }, radius: { min: 2, max: 6 }, extent: { from: 5, to: 0 }, from: 1, to: 9 })
+  assert.deepEqual(putRight(fields, raw), [])
+  assert.deepEqual(putRight(fields, rawOf(fields, { radius: { min: 6 } })), [], 'one of them alone')
 })

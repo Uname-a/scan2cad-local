@@ -60,7 +60,7 @@ const put = (o, k, v) => Object.defineProperty(o, k, { value: v, enumerable: tru
 // ---- Words
 
 /** Short names the engine uses that say nothing by themselves. */
-const WORDS = { dir: 'direction', op: 'operation', exprs: 'formulas', pts: 'points', expr: 'formula', refs: 'references', params: 'parameters' }
+const WORDS = { dir: 'direction', op: 'operation', exprs: 'formulas', pts: 'points', expr: 'formula', refs: 'references', params: 'parameters', t: 'tolerance' }
 
 /** A label from a key: 'sketchId' → 'Sketch', 'radiusMm' → 'Radius', 'throughAll' → 'Through all'. */
 export function labelOf(key) {
@@ -111,6 +111,11 @@ function saidDefault(type, d = '', values) {
   const m = /(?<![\d.]|[+×*/]\s?)(-?\d+(?:\.\d+)?)(?:\s*(?:mm²?|°|%|degrees?|per cent|\([^)]*\)))?\s+(?:by default|\(the default\))/.exec(d)
   return m ? Number(m[1]) : undefined
 }
+
+/** Lengths the engine's schema gives no unit: where a sweep starts and ends, a cut's overlap, radii to try, a plane's reach. */
+const LENGTHS = new Set(['from', 'to', 'overlap', 'radii', 'uMax', 'vMin', 'vMax', 'diameter'])
+/** A box a length is typed in (lengthfield.js): its unit says so, or the name the app gives it; a point's three too. */
+export const isLength = (f, name) => f.unit === 'mm' || (!f.unit && (f.tuple ? f.pick === 'point' || (f.tuple.length === 3 && ['min', 'max'].includes(f.key)) : ['number', 'expression'].includes(f.kind) && (LENGTHS.has(f.key) || /\bmm\b/.test(name ?? ''))))
 
 // ---- What a field names
 

@@ -156,6 +156,9 @@ export function warningsOf(json) {
   return all.map((w) => (typeof w === 'string' ? w : (w.message ?? w.text ?? ''))).filter((w) => w && !/guide_read/.test(w)).map(plainly)
 }
 
+/** What is wrong with a comparison that read none of the scan, its box being off the part; '' where it read some. */
+export const nothingRead = (json, held) => (held?.within && (json?.score?.read ?? json?.read) === 0 ? t('None of the scan lies inside this box, so nothing was compared.') : '')
+
 /** A tool's own title for a box, or its name made words. */
 export const titleOf = (def, name) => def?.title ?? labelOf(name)
 

@@ -10,9 +10,10 @@ import { icon } from '../icons.js'
 import { t, tn } from '../i18n.js'
 import { lengthHelp } from '../lengthfield.js'
 import { inches, lenAsIs, saySizes, sizes, unitWord } from '../lengths.js'
-import { EXTRA, GIVEN, Kept, changesOf, fieldRaw, fieldsOf, labelOf, pickedValue, problemsOf, rawOf, same, shortPick, startField, startOf, startVariant, valueOf } from './formmodel.js'
+import { EXTRA, GIVEN, Kept, changesOf, fieldRaw, fieldsOf, isLength, labelOf, pickedValue, problemsOf, rawOf, same, shortPick, startField, startOf, startVariant, valueOf } from './formmodel.js'
 import { longText } from './longtext.js'
 import { shortHelp } from './plaintext.js'
+import { putRight, slipsOf } from './slips.js'
 
 let forms = 0
 
@@ -76,12 +77,8 @@ function pickText(kind, value) {
   return kind === 'edge' ? t('Edges by a query') : t('Faces by a query')
 }
 
-/** Lengths the engine's schema gives no unit: where a sweep starts and ends, a cut's overlap, radii to try, a plane's reach. */
-const LENGTHS = new Set(['from', 'to', 'overlap', 'radii', 'uMax', 'vMin', 'vMax', 'diameter'])
 /** mm or degrees, by what the rest of the box says: taken as the engine has it, in mm, whatever unit is shown. */
 const EITHER = new Set(['step', 'nominal', 'min', 'max', 'plus', 'minus'])
-/** A box a length is typed in (lengthfield.js): its unit says so, or the name the app gives it; a point's three too. */
-const isLength = (f, name) => f.unit === 'mm' || (!f.unit && (f.tuple ? f.pick === 'point' || (f.tuple.length === 3 && ['min', 'max'].includes(f.key)) : ['number', 'expression'].includes(f.kind) && (LENGTHS.has(f.key) || /\bmm\b/.test(name ?? ''))))
 const inUnit = (f, text) => (text && (isLength(f, f.label) || ['group', 'list', 'either', 'pick'].includes(f.kind)) ? lengthHelp(text) : text || undefined)
 /** What is said of a field, in a tooltip and to a screen reader: the app's own words, else the engine's first sentence; a length's in the unit it is typed in. */
 const helpOf = (f) => inUnit(f, f.said ?? shortHelp(f.help))
@@ -127,6 +124,7 @@ export function schemaForm(el, schema, opts = {}) {
 
   function changed(path) {
     if (!alive) return
+    for (const x of root.querySelectorAll('.sf-righted')) x.remove()
     for (const m of root.querySelectorAll('.sf-asked')) m.hidden = !oneOf()?.length
     // What was said of a field, or of what it is part of, no longer stands.
     for (const at of [...spots.keys()]) if (path !== undefined && (at === path || path.startsWith(`${at}.`) || at.startsWith(`${path}.`))) say(at, null)
@@ -568,7 +566,8 @@ export function schemaForm(el, schema, opts = {}) {
     }))
   }
 
-  function say(path, words, help, offers) {
+  /** go: what a press on "Use it anyway" does, where the person may mean it all the same. */
+  function say(path, words, help, offers, go) {
     const spot = spots.get(path)
     if (!spot) return
     const host = spot.box.classList.contains('sf-axis') ? spot.box.closest('.sf-field') : spot.box
@@ -583,7 +582,7 @@ export function schemaForm(el, schema, opts = {}) {
     }
     const el = mine ?? h('div', { class: 'sf-wrong', id: newId() })
     el.dataset.at = path
-    el.replaceChildren(h('strong', {}, ...longText(spot.box.classList.contains('sf-axis') ? `${spot.name.split(' ').at(-1)}: ${words}` : words)), ...(help ? [h('span', {}, `${/[.!?:]$/.test(words) ? '' : ':'} ${help}`)] : []), ...(offers ? [offered(path, words, offers)] : []))
+    el.replaceChildren(h('strong', {}, ...longText(spot.box.classList.contains('sf-axis') ? `${spot.name.split(' ').at(-1)}: ${words}` : words)), ...(help ? [h('span', {}, `${/[.!?:]$/.test(words) ? '' : ':'} ${help}`)] : []), ...(offers ? [offered(path, words, offers)] : []), ...(go ? [h('button', { type: 'button', class: 'small sf-anyway', onclick: go }, t('Use it anyway'))] : []))
     // Chosen from what was offered: nothing is wrong any more, the buttons stay for another choice.
     const settled = Boolean(offers) && getIn(valueOf(fields, raw), path) !== undefined
     el.className = `sf-wrong${settled ? ' settled' : ''}`
@@ -609,7 +608,7 @@ export function schemaForm(el, schema, opts = {}) {
       const missing = at && p.why === 'needed' && !p.text && !spots.get(at).box.classList.contains('sf-axis')
       const words = missing ? t('Needed: {field}', { field: unitWord(spots.get(at).name) }) : problemText(p, at ? unitAt(at) : undefined)
       if (at) {
-        say(at, words, missing || p.bare ? '' : helpAt(at), p.offers)
+        say(at, words, missing || p.bare ? '' : helpAt(at), p.offers, p.go)
         told.push(words)
       } else loose.push(p.path && !p.bare ? `${labelOf(p.path.split('.').at(-1))}: ${words}` : words)
     }
@@ -685,6 +684,17 @@ export function schemaForm(el, schema, opts = {}) {
     /** Resolves once a pick that has ended is in its field (the engine is asked for its face or edge first): false where that failed. */
     picked: () => taken,
     problems: () => problemsOf(fields, raw, oneOf()),
+    /** What is hardly meant (slips.js slipsOf). */
+    slips: (about) => slipsOf(fields, raw, about),
+    /** A pair the wrong way round (a least above its greatest) exchanged, and said there. */
+    putRight() {
+      for (const { path, keys } of putRight(fields, raw)) {
+        const two = keys.map((k) => spots.get(path ? `${path}.${k}` : k))
+        if (two.includes(undefined)) continue
+        for (const s of two) s.redraw()
+        two[1].box.append(h('div', { class: 'sf-note sf-righted', role: 'status' }, t('“{first}” was larger than “{last}”: the two are exchanged.', { first: two[0].name, last: two[1].name })))
+      }
+    },
     show,
     /** Set the field at a path ('radius', 'extent.to', 'edges.0') to a value; undefined empties it. */
     set(path, v) {

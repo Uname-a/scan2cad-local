@@ -31,7 +31,7 @@ import { drawPlaces, leavePlaces } from './places.js'
 import { $, make, picture } from './shell-ui.js'
 import { crossOn, cutForm } from './sketch-cut.js'
 import { editSketch, initSketchEdit } from './sketch-edit.js'
-import { argsFor, changesScan, fieldSpokenOf, hintsFor, keepFor, plainly, refusalOf, schemaFor, startFor, titleOf, warningsOf } from './tool-run.js'
+import { argsFor, changesScan, fieldSpokenOf, hintsFor, keepFor, nothingRead, plainly, refusalOf, schemaFor, startFor, titleOf, warningsOf } from './tool-run.js'
 import { endPick, facesOf, pick, picking, viewer } from './view.js'
 
 /**
@@ -314,6 +314,8 @@ function drawForm(from) {
     onChange: () => changed(now),
   })
   now.at = now.form.value()
+  // As they are before this box's own step: a pattern's copies are counted on the body it copies.
+  now.bodies = session.state?.bodies ?? []
 }
 
 /** A hole is drilled where its face was clicked, not in the face's middle: the place goes with the face. */
@@ -447,6 +449,28 @@ async function running(now, words, fn) {
   }
 }
 
+/** What is hardly meant and was not said to be, each with what goes on with it all the same. */
+function slips(now, how) {
+  const about = { size: partSize(), bodies: now.bodies, parameters: session.state?.parameters, was: now.editing ? (now.made?.first ?? now.made?.sent) : null, fused: !now.bodies.some((b) => Math.floor(b.id) === now.editing) }
+  now.meant ??= new Set()
+  return now.form.slips(about).filter((x) => x.stop || !now.meant.has(x.key)).map(({ path, text, key, stop: no }) => ({
+    path,
+    text,
+    bare: true,
+    go: no ? null : () => {
+      now.meant.add(key)
+      now.el.foot.querySelector(`[data-do="${how}"]`)?.focus()
+      run(how)
+    },
+  }))
+}
+/** The part's largest side, mm: the scan's, which no slip made; without one the bodies'. */
+function partSize() {
+  const { scan, bodies } = session.state ?? {}
+  const sides = scan?.bounds ? [scan.bounds] : (bodies ?? []).map((b) => b.bounds).filter(Boolean)
+  return Math.max(0, ...sides.flatMap((b) => b.max.map((v, i) => v - b.min[i])))
+}
+
 async function run(how) {
   const now = box
   if (!(now?.form || now?.own) || now.running) return
@@ -459,7 +483,9 @@ async function run(how) {
   if (!(await pickTaken(now.form, { picking, endPick }))) return
   if (box !== now || now.running || !now.form || session.busy) return
   if (now.entry?.file && !now.file) return complain([{ text: t('Choose the file first.') }])
-  const wrong = now.form.problems()
+  now.form.putRight()
+  const problems = now.form.problems()
+  const wrong = problems.length ? problems : slips(now, how)
   complain(wrong, { onIt: true })
   if (wrong.length) {
     now.el.form.querySelector('[aria-invalid="true"]')?.focus()
@@ -489,7 +515,10 @@ async function run(how) {
   if (how === 'preview') return say([t('A preview: OK keeps it, Cancel takes it back.'), ...warnings].join(' '), { warn: warnings.length > 0 })
   const changes = now.kind || now.def?.changes
   if (how !== 'again' || !changes) now.done = true
-  if (!changes) return drawResult(now, r)
+  if (!changes) {
+    drawResult(now, r)
+    return say(nothingRead(r.json, now.form.value()), { warn: true })
+  }
   if (how === 'again') return next(now, r, warnings)
   if (now.entry?.answer || (!now.entry && !now.kind && hasMore(r))) {
     drawResult(now, r)
@@ -539,8 +568,15 @@ async function runTool(now) {
   const before = new Set(session.state?.features.map((f) => f.id))
   await setMark(now)
   const r = await call(now.def.name, args)
-  // A feature it made that does not build is this box's to try again or take back, as one of its own kind is.
   now.another = r.ok ? anotherOf(r.json, before, now.def.name) : null
+  const why = r.ok ? (now.another?.failed ?? failureOf(r.json)) : r.error
+  // What it made and could not build is not left on the part: the box stays, to try it otherwise.
+  if (why && !r.stopped && now.mark && now.def.name.startsWith('reverse_') && (session.state?.features.length ?? 0) > before.size) {
+    await call('history_restore', { checkpoint: now.mark })
+    now.another = null
+    return { ...r, ok: false, error: why }
+  }
+  // Where it cannot be taken back so, it is this box’s to try again or take back, as one of its own kind is.
   if (now.another?.failed) now.made = { ...now.another, sent: null, seq: session.state.seq, added: true }
   return r
 }
@@ -625,6 +661,9 @@ function next(now, r, warnings) {
   else focusForm()
 }
 
+/** What a review says to a program that works towards a target: only the copy has it. */
+const FOR_PROGRAMS = ['next', 'trend', 'target']
+
 function drawResult(now, r) {
   const { answer, root } = now.el
   answer.hidden = !r
@@ -632,9 +671,10 @@ function drawResult(now, r) {
   answer.replaceChildren()
   leavePlaces()
   if (!r) return
-  const places = now.entry?.id === 'review' && r.ok !== false && drawPlaces(answer, r.json)
+  const review = now.entry?.id === 'review' && r.ok !== false
+  const places = review && drawPlaces(answer, r.json)
   const rest = places ? answer.appendChild(make('div')) : answer
-  drawAnswer(rest, r, { title: now.title, leave: places ? ['places'] : [] })
+  drawAnswer(rest, r, { title: now.title, leave: review ? [...(places ? ['places'] : []), ...FOR_PROGRAMS] : [] })
   answer.scrollIntoView({ block: 'nearest' })
 }
 

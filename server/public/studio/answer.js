@@ -8,6 +8,7 @@ import { num } from '../format.js'
 import { t, tn } from '../i18n.js'
 import { areaNum, inches, len, saySizes, unitWord, volumeNum } from '../lengths.js'
 import { labelOf } from './formmodel.js'
+import { plainly } from './plaintext.js'
 import { make, picture } from './shell-ui.js'
 
 /** Rows drawn at most: the rest is said, and copied whole. */
@@ -50,7 +51,7 @@ function short(v) {
   if (v === true) return t('Yes')
   if (v === false) return t('No')
   if (typeof v === 'number') return numberText(v)
-  if (typeof v === 'string') return saySizes(v)
+  if (typeof v === 'string') return saySizes(plainly(v))
   if (numbers(v)) return v.map(numberText).join(', ')
   if (Array.isArray(v)) return v.every(plain) && v.length <= 8 ? v.map(short).join(', ') : tn(v.length, '{n} item', '{n} items')
   if (v.name !== undefined) return String(v.name)

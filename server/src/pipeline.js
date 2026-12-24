@@ -68,6 +68,7 @@ import { runExternalAgent } from './external.js'
 import { createLlm, fallbackFor } from './llm.js'
 import { writeReport } from './report.js'
 import { writeInspection } from './inspection.js'
+import { writeDrawing } from './drawing.js'
 import { printedFields } from './partfields.js'
 import { toRunMatrix, withScanFrame } from './scanframe.js'
 import { cutSections, cutterSection, cutterDxf } from './sections.js'
@@ -2149,6 +2150,8 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
   stage('report', 98)
   // The inspection report on paper (inspection.js): the colour map and its callouts, the verdict, the sizes.
   result.inspection = await writeInspection({ result, outDir, base, printPdf, log, sections, lang, sizes })
+  // A drawing of the part with its sizes, on one sheet (drawing.js, ROADMAP.md D8): of its STEP, not of the scan.
+  result.drawing = await writeDrawing({ result, dir, outDir, base, printPdf, log, lang, sizes })
   // The engine's work folder, made in out/ while a change has the project open there, gone when empty: not one of
   // the part's files (AUDIT-2026-11-30 R5).
   dropEmptyWork(outDir)

@@ -500,7 +500,8 @@ agent tools and the command line. Nothing is taken out of Engineer.
   (its screen does), Cura and QIDI Studio (OrcaSlicer has QIDI's printers),
   several parts on one plate, the job's picture before it is sent.
 - **D8 · A drawing of the part · Both · M · P2.** Added 23 December by a
-  review of every open plan (`STUDIO.md`'s "other things" 7); not built.
+  review of every open plan (`STUDIO.md`'s "other things" 7); built 24
+  December.
   Front, top, side and one view at an angle. The sizes the report already
   reads, each once: the box, every hole with the standard size it matches,
   a pattern as "6 × Ø6.6 on Ø80", the rounds. A title block with the name,
@@ -508,7 +509,31 @@ agent tools and the command line. Nothing is taken out of Engineer.
   date; a size that was inferred, not measured, is marked so. A PDF and a
   DXF, in the units shown (W52). Simple: one line under More files. The
   outlines are what the sections already cut (`sections.js`), the page is
-  printed as the inspection PDF is. *Done when:* the bench plate's drawing
+  printed as the inspection PDF is.
+  Built (`drawread.js`, `drawing.js`): `<part>_drawing.pdf` after every run
+  and every change, one line under More files, and `<part>_drawing.dxf`
+  beside it in Engineer; A4, or Letter in inches. The CAD kernel reads the
+  part's STEP, so every size is the model's; not off the sections, which
+  have only cuts through the part and no view of it. The views (third
+  angle) show the edges seen, solid; where two faces run smoothly into
+  each other, thin; hidden edges dashed, but not in the view at an angle,
+  nor in a view of over 1500 edges. Each size once: the box; holes and
+  pegs with their count, how they lie ("6 × Ø6.6 on Ø80", "4 × Ø6.6, 64 ×
+  34 apart"), through or how deep, and the standard size the report names;
+  the rounds. Up to eight stand beside a view, the rest among the notes; a
+  round part has its diameter once. A size whose surfaces the scan hardly
+  saw (under 20 %, as the report's) has a *, explained on the sheet. The
+  DXF is the sheet at true size. A test holds every text apart from every
+  other, from the lines and in the frame, on eight parts made for it (1 mm
+  to 1.5 m, fourteen sizes of hole, a slanted one). Left out:
+  where the holes lie in the part (measure in the DXF), wall thicknesses
+  inside the box, cones and countersinks, angles, threads, tolerances per
+  size, a section view, a second sheet. A check of a CAD part has no
+  drawing; of a broken part the whole one is drawn. A STEP that takes over
+  90 seconds to read has none, said in the log. Tried on ten STEPs of
+  earlier runs and on the plate drawn as CAD, whose eight sizes it gives.
+  Not run yet: the plate from its scan, on the engine.
+  *Done when:* the bench plate's drawing
   gives every one of its eight sizes, each equal to the model's, on one A4
   or Letter sheet.
 - **D9 · A copy anyone can open · Both · M · P3.** Added 23 December by the

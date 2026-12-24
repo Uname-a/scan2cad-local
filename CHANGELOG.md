@@ -14,6 +14,12 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   is ticked, and without an answer the scan is modelled as before. The parts
   stay where they lay in the scan, and once two are done one STEP holds them
   all in place.
+- **A drawing of the part, with its sizes.** Beside the STEP there is now a
+  drawing on one sheet, as PDF (and as DXF in Engineer): front, top, side
+  and a view at an angle, the overall sizes, every hole with how many there
+  are, how they lie and the standard size it matches, and the rounds, with
+  the part's name, number and tolerance in the title block. The sizes are
+  the model's own, in the unit chosen; one the scan did not see is marked.
 - **Add a scan to a finished part.** A side that was not scanned no longer
   means starting again: "Add a scan…" takes another scan of the part, lays it
   on the first by marker dots or shape, and the faces the app had to guess

@@ -216,6 +216,9 @@ export const scanMeshApart = (args, { signal } = {}) => once('scanMesh', args, {
 /** A STEP file's faces read into a file (stepfaces.js writeStepFaces), off the service's thread. */
 export const stepFacesApart = (args, { signal } = {}) => once('stepFaces', args, { signal })
 
+/** A part's STEP read for its drawing (drawread.js readDrawing), off the service's thread. */
+export const drawReadApart = (args, { signal } = {}) => once('drawRead', args, { signal })
+
 /** What the page is given to mark (marks.js markView), off the service's thread: bytes, or null. */
 export const markViewApart = (dir, frame, { signal } = {}) => once('markView', { dir, frame }, { signal })
 
@@ -321,6 +324,9 @@ const WORK = {
   },
   async stepFaces(st, args) {
     return (await import('./stepfaces.js')).writeStepFaces(args)
+  },
+  async drawRead(st, args) {
+    return (await import('./drawread.js')).readDrawing(args)
   },
   async thread() {
     return (await import('node:worker_threads')).threadId

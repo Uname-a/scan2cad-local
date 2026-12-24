@@ -21,6 +21,7 @@ import { fail, notify } from '../ui.js'
 import { holdPlace, tell } from '../say.js'
 import { spanOf } from './attrs.js'
 import { unsureText } from './unsure.js'
+import { boxWanted } from './detail.js'
 import { planeThrough } from './plane3.js'
 import { fitPlane, planeOfThree } from './planefit.js'
 import { paneMenu } from './menu.js'
@@ -195,9 +196,12 @@ function unpack(buf) {
   return { count, total, positions, colors, scan, scatter, frames }
 }
 
+/** The box of the points last asked for: of what the view holds, or will once they come. */
+let askedBox = null
 async function loadPoints(box = null) {
   if (!job) return false
   const ticket = ++loading
+  askedBox = box
   const q = new URLSearchParams({ max_points: String(SAMPLE) })
   if (box) {
     q.set('min', box.min.join(','))
@@ -1441,6 +1445,8 @@ function toggleSplit() {
   }
   setTool(split ? 'orbit' : tool)
   paint()
+  // Side by side, both scans whole; one view again, the place it looks at.
+  maybeDetail()
 }
 
 /**
@@ -3010,18 +3016,10 @@ let detailTimer = null
 function maybeDetail() {
   clearTimeout(detailTimer)
   detailTimer = setTimeout(() => {
-    if (!sample || split) return
-    const b = view.current.bounds
-    const whole = Math.max(...b.size)
-    const d = main.camera.position.distanceTo(main.controls.target)
-    const half = d * Math.tan((main.camera.fov * Math.PI) / 360) * Math.max(1, main.camera.aspect) * 1.15
-    const small = 2 * half < whole * 0.4 && sample.total > SAMPLE
-    if (small) {
-      const t0 = main.controls.target
-      const box = { min: [t0.x - half, t0.y - half, t0.z - half].map((v, a) => Math.max(v, b.min[a])), max: [t0.x + half, t0.y + half, t0.z + half].map((v, a) => Math.min(v, b.max[a])) }
-      const same = sampleBox && box.min.every((v, a) => Math.abs(v - sampleBox.min[a]) < half * 0.25) && box.max.every((v, a) => Math.abs(v - sampleBox.max[a]) < half * 0.25)
-      if (!same) loadPoints(box).catch(fail)
-    } else if (sampleBox) loadPoints(null).catch(fail)
+    if (!sample) return
+    const half = main.camera.position.distanceTo(main.controls.target) * Math.tan((main.camera.fov * Math.PI) / 360) * Math.max(1, main.camera.aspect) * 1.15
+    const box = boxWanted({ at: main.controls.target.toArray(), half, bounds: view.current.bounds, had: askedBox, sampled: view.current.count > SAMPLE, split })
+    if (box !== undefined) loadPoints(box).catch(fail)
   }, 600)
 }
 

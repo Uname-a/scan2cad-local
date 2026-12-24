@@ -288,12 +288,16 @@ test('the first look round: three notes once, beside what they name, and again f
 test('a part drawn again while it loads: "Loading the part…" goes once it is there', { skip }, async () => {
   svc.settings.update({ engine: { consent: true }, setup: { done: true, choice: 'skip' }, pipeline: { useLlm: false }, ui: { tour: { cad: true, clean: true } } })
   await size(1280, 800)
+  // The page anew: the test before left the second part on it, which a slow machine would take for the first one there.
+  await send('Page.navigate', { url: 'about:blank' })
   await open(`#job=${ids[4]}`)
   await settle()
   // Its files slow to come, and its record read again meanwhile, as a change to it does.
   await js(`(() => { const f = window.fetch; window.fetch = (u, o) => (String(u).includes('/out/') ? new Promise((r) => setTimeout(r, 700)).then(() => f(u, o)) : f(u, o)) })()`)
+  // The cover is up for half a second: noted in the page, which a busy machine cannot make it miss.
+  await js("(() => { const c = document.querySelector('#v-loading'); new MutationObserver(() => c.hidden || (window.coverSeen = true)).observe(c, { attributes: true }) })()")
   await js(`(async () => { location.hash = 'job=${ids[5]}'; await new Promise((r) => setTimeout(r, 60)); window.dispatchEvent(new HashChangeEvent('hashchange')) })()`)
-  await until("!document.querySelector('#v-loading').hidden", 'the cover')
+  await until('window.coverSeen === true', 'the cover')
   await settle()
   await new Promise((r) => setTimeout(r, 300))
   assert.equal(await js("document.querySelector('#v-loading').hidden"), true, 'and it stays away')

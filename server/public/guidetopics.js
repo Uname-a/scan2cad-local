@@ -100,6 +100,7 @@ export const GUIDE = [
     title: mark('Trying numbers live'),
     text: [
       mark('Under Features, switch on Live (Engineer): the part stays open, and each number you change shows in the 3D view in its colours against the scan, with the fit before and after. Nothing is kept or exported until “Update the part”. A change that would leave out a feature is refused, and says why.'),
+      mark('If the engine stops answering, the app starts it afresh and goes on from the last save. The activity log says when.'),
     ],
   },
   {
@@ -127,6 +128,7 @@ export const GUIDE = [
       mark('“Ask for a change” at the top of Studio takes a change in your own words, for the AI model set up in Settings or for your own AI agent: each thing it does shows as a step with the fit after it, Stop keeps what is done so far, and nothing is kept until you press “Update the part”.'),
       mark('A sketch that is shown can be picked by clicking one of its lines.'),
       mark('If a sketch has several closed outlines, Extrude and Revolve list them when you press OK: click the ones to use, then OK again.'),
+      mark('In Studio, F1 opens this guide, and the window’s own menu (Alt) has Search tools, Keys and Update the part.'),
     ],
   },
   {

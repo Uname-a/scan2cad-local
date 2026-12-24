@@ -171,6 +171,18 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 - **On a light contrast theme of Windows** a scan without colour is drawn dark
   enough to be seen on the cleanup page, and a screen reader hears each change
   of a cleanup and of the queue once, without the queue strip's buttons.
+- **When the engine freezes, the app notices within half a minute,** starts it
+  afresh and goes on from the last save: a build once, Studio each time,
+  saying what is lost. Before, a build could wait half an hour a step.
+  Stopping the engine no longer waits half a minute for a frozen page.
+- **A run cut short says how far it had got:** before modelling, while the
+  part was being modelled, or after it.
+- **In Studio's window the desktop app's menu is Studio's own** (Windows and
+  Linux): its tool search, the guide by F1, the keys and Update the part.
+- **Smaller things in the desktop app:** the taskbar button turns yellow for a
+  part waiting to be modelled by hand too; a part with no activity yet no
+  longer shows the line count of the part before it; the log names the step a
+  slow quit waited for.
 - **Quitting the desktop app** no longer waits up to 4 seconds for its own
   page, and asking to quit twice no longer cuts the first quit short. Run
   from the sources, the desktop app keeps `SCANLOCAL_ENGINE_DIR`,

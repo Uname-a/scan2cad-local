@@ -81,7 +81,7 @@ test('Studio is a page of its own: every part of it is loaded by studio/main.js,
   const own = files.filter((f) => inside(f, 'studio'))
   assert.ok(own.length > 15, 'its files were read')
   for (const f of own) if (!f.endsWith('.worker.js')) assert.ok(loaded.has(f), `${name(f)} is loaded by nothing`)
-  // By any way round: what it shares with the main window stands in public/ itself, and takes nothing of either's.
+  // By any way round: what it shares with the main window stands in public/ itself or in public/mesh/, and takes nothing of either's.
   for (const f of loaded) assert.ok(!inside(f, 'app', 'tools', 'clean') && f !== path.join(PUBLIC, 'app.js'), `Studio loads ${name(f)}, a part of the main window`)
   for (const f of loadedFrom(path.join(PUBLIC, 'app.js'))) assert.ok(!inside(f, 'studio'), `the main window loads ${name(f)}, a part of Studio`)
 })

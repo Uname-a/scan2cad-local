@@ -8,7 +8,7 @@
 // rim and the face's area stay as they are, and nothing off the face is touched.
 
 import fs from 'node:fs'
-import { pickMesh } from '../../public/clean/meshpick.js'
+import { pickMesh } from '../../public/mesh/meshpick.js'
 import { stlPositions } from './triangles.js'
 
 /**

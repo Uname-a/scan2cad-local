@@ -243,8 +243,8 @@ and how well you can see what you are doing.
 
 | | Design X | QuickSurface Pro | Now | Missing |
 |---|---|---|---|---|
-| Where the cut is | Mesh Sketch: a base plane and an offset set by an arrow or a number; a rotational method that turns the plane about an axis; several cuts in one sketch | Mesh section: a plane square to the world, on a primitive, a CAD face or a curve, dragged; stacked sections | In Studio a plane (X, Y, Z, a face of the part, a fitted plane) and a slider for the distance along it, the cut drawn in the view as it moves and its fitted pieces shown before the sketch is made; through an axis at an angle and several levels in one sketch by the engine's own forms | An arrow in the view; through an axis, a band's outline and several levels in that same box (X12) |
-| A silhouette | Silhouette Range: a slab of the mesh either side of the plane, its outline projected; a draft angle taken out of the section | Mesh Outline | In the engine (`through`, a shadow section); not in a box of Studio's | X12 |
+| Where the cut is | Mesh Sketch: a base plane and an offset set by an arrow or a number; a rotational method that turns the plane about an axis; several cuts in one sketch | Mesh section: a plane square to the world, on a primitive, a CAD face or a curve, dragged; stacked sections | In Studio a plane (X, Y, Z, a face of the part, a fitted plane, a region) or through an axis, moved by an arrow or an arc in the view, the cut drawn as it moves and its fitted pieces shown before the sketch is made; a band's outline and several levels in the same box (X12) | — |
+| A silhouette | Silhouette Range: a slab of the mesh either side of the plane, its outline projected; a draft angle taken out of the section | Mesh Outline | *The outline of a band* in the box of *Sketch from the scan's cut* | Drawn while its depth is dragged |
 | Auto-fit | The cut comes already cut into lines and arcs (a resolution slider); Auto Sketch (Pro) makes them a sketch with relations | Fit a line, an arc or a curve to picked points; Auto Sketcher; a Sketch Assistant; one stroke recognised as a rectangle, a slot or a hexagon | Yes: Fit all chains, a Detail slider, a tolerance, lines laid along the axes, corners joined, a spline through n points | A stroke recognised as a shape (X13) |
 | What you draw with | A full CAD sketcher: line, rectangle, polygon, circle and arc several ways, ellipse, slot, spline, text (Pro); fillet, chamfer, offset, trim, extend, split, convert entities, mirror, patterns, entities moved, turned and scaled | Corner Trim, Auto Fillet, trim, offset, mirror, patterns, other sketches projected | Line, rectangle, polygon, circle, arc, curve, slot and ellipse in the engine; trim, a corner round, patterns, an inset, edges projected | Mirror, extend, split, a corner chamfer, an offset of chosen pieces, text (X13) |
 | Relations and sizes | A solver; Smart Dimension; coincident, perpendicular, concentric, tangent, mid point, equal, collinear and more | Constraints and dimensions (their names are not published) | A solver: coincident, level, upright, parallel, square, tangent, concentric, equal, on, in line, symmetric; length, radius, diameter, distance, angle, each a number or a parameter; relations the pieces *nearly* have offered with their evidence in sigmas | Its state seen (what is still free, in colour), sizes put on in one go, a round value taken by a key (X14) |
@@ -501,7 +501,7 @@ New:
   fitted plane takes under 2 s, and a mesh of 10 million either works or is
   refused in words before anything is lost; the figures in
   `docs/cleanup-measurements.md`.
-- **X2 · app · S · P1 · The kernel's refusals, counted.** Both programs
+- **X2 · app · S · P1 · The kernel's refusals, counted: built 24 December.** Both programs
   stand on Parasolid; this app on Open CASCADE, which refuses or fails more
   often on rounds, shells, offsets and booleans of touching faces. Which of
   those matter is not known. Since 23 December Studio says a refusal
@@ -511,14 +511,18 @@ New:
   kept in a file beside the part (the tool, its fields, the engine's words,
   the time taken), nothing sent anywhere, and Help has "Refusals" to read
   and export them. The engine's work in X17, X18, X21 and X24 is then aimed
-  at what fails most on your parts. *Done when:* after X44's seven parts the
+  at what fails most on your parts. Built as said (`server/src/studiorefusals.js`,
+  `studio-refusals.jsonl` beside the part, Help › Refusals in Engineer, a CSV);
+  a feature a later step broke and an engine that stopped answering are kept
+  too, and a step the AI model or an agent made says so. *Done when:* after X44's seven parts the
   list says which five operations failed most, with a part for each.
 
 ### Phase 1 · Reading the scan: select, regions, align, datums
 
-- **X3 · app · M · P1 · Selecting on the scan, in Studio.** The cleanup
+- **X3 · app · M · P1 · Selecting on the scan, in Studio: built 24
+  December.** The cleanup
   page's selecting tools (`server/public/clean/`, `src/cloud/select.js`,
-  `triangles.js`, and `clean/meshselect.js` with its worker, which answer
+  `triangles.js`, and `mesh/meshselect.js` with its worker, which answer
   on 4.36 million triangles since W42) on Studio's scan: rectangle, lasso,
   polygon, a brush with
   a size, piece, grow and shrink, seen only or through, a shape adds and
@@ -533,7 +537,8 @@ New:
   on the bracket, a flood click on each of its faces selects that face and
   no other at the default angle, and plane, cylinder and cone are each two
   clicks: flood, fit.
-- **X4 · both · L · P1 · Regions as objects.** A **Regions** tab and a
+- **X4 · both · L · P1 · Regions as objects: built 24 December, but
+  for its speed on the largest scans.** A **Regions** tab and a
   Regions folder under Objects. **Segment** cuts the whole scan into regions
   with one slider (coarse to fine, the engine's `maxDeg` and `maxRms` behind
   it), drawn live on the scan in a colour each, named by kind: flat, round
@@ -550,7 +555,8 @@ New:
   setting, the moulded cover's drafted walls are "pulled" with their pull
   direction, the shaft's steps "turned" about one axis, and a change of the
   slider redraws in under 2 s on a scan of a million triangles.
-- **X5 · app · M · P1 · Regions edited by hand.** On a region picked, or a
+- **X5 · app · M · P1 · Regions edited by hand: built 24 December.**
+  On a region picked, or a
   selection: **Merge** (two regions one), **Split** (by a line drawn across
   it, or by the selection), **New from the selection**, **Add to** and
   **Take from** with the brush, **Grow** and **Shrink** by a ring of
@@ -559,7 +565,8 @@ New:
   a blend the segmenting gave to the face beside it is split off and made a
   region of its own in three clicks, and the two faces' fits improve by the
   numbers the Regions list shows.
-- **X6 · app · M · P1 · A region is a pick, everywhere.** Every Pick button
+- **X6 · app · M · P1 · A region is a pick, everywhere: built 24
+  December.** Every Pick button
   that takes a place on the scan takes a region (or several): the fits of
   the Reference tab (the region's points fitted, not grown from a seed), a
   sketch's plane (a flat region: the plane through it), a fitted surface's
@@ -574,7 +581,8 @@ New:
   a fitted element; a region is the kind they lack. *Done when:* the bench
   plate is modelled from an empty tree with no number typed for any plane,
   axis or box.
-- **X7 · app · M · P1 · Alignment, in a box with the result live.** An
+- **X7 · app · M · P1 · Alignment, in a box with the result live:
+  built 24 December.** An
   **Align** group on the Main tab, first in the order of the work. One box,
   three rows, as both programs have it: a plane (or flat region, or three
   points) and the axis it faces; a line (an axis, an edge, two points, a
@@ -615,7 +623,7 @@ New:
   *Done when:* the M12's scan, turned and moved, is laid on its STEP by
   three pairs within 0.05 mm of the best fit.
 - **X10 · both · M · P1 · Reference geometry: the finders, and the last
-  few methods.** The engine constructs planes twelve ways, lines six and
+  few methods: the app's half built 24 December.** The engine constructs planes twelve ways, lines six and
   points eight (`element_construct`; Studio's Construct lists them). What
   it lacks against Design X:
   - **The axis a region is turned about** and **the direction a region is
@@ -665,7 +673,8 @@ Listed in `STUDIO.md` and built on 23 December: **W67** (the scan shown
 under the sketch in both windows, a point taken from it) and **W70** (a
 sketch on a fitted plane or on a face of the part opens over its cut).
 
-- **X12 · app · M · P1 · A sketch from the scan, one box, dragged.**
+- **X12 · app · M · P1 · A sketch from the scan, one box, dragged:
+  built 24 December.**
   "Sketch from the scan's cut" in Studio has a plane, a slider and a number
   for the distance along it, the cut drawn in the view as it moves, a
   tolerance, the fitted pieces shown, and "Other side" on a face or a
@@ -732,7 +741,8 @@ sketch on a fitted plane or on a face of the part opens over its cut).
 
 ### Phase 3 · Solids
 
-- **X16 · app · L · P1 · Wizards: from regions to a sketch and a feature.**
+- **X16 · app · L · P1 · Wizards: from regions to a sketch and a feature:
+  the five boxes built 24 December, the built-in route on them not begun.**
   Five boxes on the Solid tab, each a chain of engine tools the app already
   calls one by one, previewed against the scan before anything is kept, and
   leaving ordinary features (a plane, a sketch, a feature) in the history to
@@ -1225,7 +1235,17 @@ much of the P2 list you need at all.
 
 | Item | State |
 |---|---|
-| X1 to X45 | to do: written 23 December, none begun. Checked against `FEATURES.md`, `STUDIO.md`, `ROADMAP.md`, the ribbon's list and the engine's reference at `e53f0a7` as not there; nothing was run in the app for this plan. The two programs' side was set against their makers' pages the same day (see Sources for what could and could not be read). |
+| X2 | built 24 December: tests on the file, the counts and the CSV. The list by X44's seven parts waits for X44, which is the user's. |
+| X12 | built 24 December (`studio/sketch-cut.js`, `cutmaths.js`, `meshcut.js`; the scan's triangles in a worker, `scan.js`, `src/studioscan.js`). An arrow in the view drags the cut, or an arc its angle about an axis; the cut, a band's outline, or several levels on one sheet; a detail slider and a tolerance; relations taken if ticked (off by default); a flat region as the plane. The bench bracket (122,593 triangles): 0.9 to 1.2 ms a cut; the fridge bracket (288,582): 2.2 ms. A scan of 1.5 million triangles, which Studio holds as 400,000: 2.7 ms a cut, but 4.7 pictures a second where the test page drew without a graphics card, so the 15 a second is not shown. The band's outline is drawn on its button, not while it is dragged. |
+| X7 | built 24 December (`studio/align.js`, `alignmaths.js`). The three rows, Quick, By symmetry, Undo the alignment, the triad, the engine's own words on what a zero point leaves open; one step of undo. A line row takes an element, two points or a region's axis, not an edge of the part. On the bench bracket Quick took 0.7 s and a row 0.6 to 1.4 s. By symmetry took 6 s there; on the fridge bracket it was still looking after two and a half minutes, and Stop gave the box back only once the engine had come to an end of it, a minute or two on. The mirror plane is taken at once, with its noise in words, not drawn first. One press of Undo gave the pose before the box, and the same picks sent to `align_datum` gave the same pose to the last digit. On the fridge bracket Quick and Undo the alignment were run; its hole at zero in under a minute is by hand, and not timed. Features already made stay where they are (X8), which the box says. |
+| X3 | built 24 December (`studio/regiontools.js`, `regionwork.js`, the cleanup page's own tools shared). Flood, brush, rectangle, lasso, polygon, piece, grow, shrink, invert; the count and area in the foot line; plane, cylinder, cone, sphere and circle fitted to what is selected. On the bracket a flood took 1431 of a face's 1451 mm² and 142 of 148. On the fridge bracket, a moulded part with every edge round, 5° a triangle floods the whole part: there a click on a region is the way, or a smaller angle. |
+| X4 | built 24 December, in the app (`studio/segment.js`, `surfit.js`, `meshgraph.js`), with no change to the engine: `scan_segment` answers no such kinds, and a worker in the window keeps the slider live. Area in a region of the right kind at the default setting: plate 99.6 %, bracket 99.8, flange 98.9, shaft 99.4, block 99.5, housing 99.7, link 92.8 (its broken end), bolt 54.6 by the test's own measure, which counts its thread's flanks as wrong though each is found (some 99 % with them): so not the 95 % on all eight. The cover's outer walls are one pull at 1.50°, within 0.01° of the truth, the shaft's steps one axis. A scan of 1.5 million triangles straight from its file is cut in 3 s and again in 2.8; as Studio holds it, 400,000 triangles and some 900 regions, in 6 to 7 s at first and at each move of the slider, off the page's thread: over the 2 s asked. That scan stood in the window 4 s after the page was opened. The bracket takes 0.4 s, the fridge bracket 2. Kept with the part (a draft until "Update the part"; undoing region steps does not survive a reload, the regions do). |
+| X4, the routes | built 24 December (`src/handfaces.js`): a run puts the corrected regions in place of those it reads there itself, in `regions.json`, which the moulded and freeform routes, the flat pattern and the AI model's brief read. On the bracket a second run with none corrected gave the same file to the byte, and with one bore said to be free that region was in it. The built-in route's profiles and holes are read off sections and never from regions, so a correction does not change those. No part was built through to its end on a corrected region. |
+| X5 | built 24 December. New from the selection, add to, take from, split by the selection, merge, larger, smaller, set its kind, rename, delete, each a step of undo and redo with the engine's. Splitting is by a selection (a rectangle or a lasso drawn across), not by a line drawn. On the bracket: a region made from a rectangle and a brush stroke, undone and redone, kept over a reload. The three clicks for a blend were not tried. |
+| X6 | built 24 December (`studio/regionpick.js`, `overregions.js`). A region is taken where a plane, an axis, an element or a direction is asked for, by *Curved patch*, *Fit a surface* and *Wrap* in place of a box, and offers what its kind suggests. The plate was modelled from an empty tree by one region and one button, no number typed: 99.5 % within ±0.1 mm. |
+| X10 | built 24 December in the app (`studio/refer.js`). The two finders, a mean plane, the scan's furthest plane and point, a plane from a line drawn across the view, a parallel line; each way a row in *Plane by…*, *Line by…*, *Point by…* that says what it takes (words, not a picture); two or more elements picked with Shift offer what is made of them. The finder read the shaft's axis within 0.005 mm of the part's own from one step's region; the cover's pull direction is told from its walls together or from one wall with those beside it that lean alike, within 0.01° on the bench scan. One flat wall alone is refused, for it can be pulled many ways. What the app works out itself is an element of numbers and does not follow what it was made from: that, and the tests in the engine, wait for the engine. |
+| X16 | built 24 December (`studio/wizards.js`, `wizardmaths.js`): extrude, revolve, pipe, loft and simple solid (cylinder, cone, ball, ring; no box). Each builds at once in the engine, a number changed builds again, and one Undo takes the lot (until the window is reloaded, then step by step). On bench scans, no number typed: plate in one box 99.5 % within ±0.1 mm; bracket in five (its profile, four holes) 99.5 %; shaft in two 99.7 %; flange in two 98.8 %; a made-up tube Ø 8 / 5 with a bend, found as 8.01 / 5.00 and radius 12.0, 97.9 %; the housing's outer and inner walls with their draft, 54.7 % without its dome and ribs, which no wizard makes. What was not scanned is closed straight or square across, and said. A made-up handle lofted through five cuts holds 98.3 %. The built-in route does not run the wizards over every region: that is the other half of this item, not begun. On a real scan, the fridge bracket, two boxes made an ordinary sketch and extrude each, but the part is moulded, its walls leaning and its edges round, and 53.6 % is all they hold: its faces want many boxes, and rounds after them. |
+| the rest of X1 to X45 | to do: written 23 December, not begun. Checked against `FEATURES.md`, `STUDIO.md`, `ROADMAP.md`, the ribbon's list and the engine's reference at `e53f0a7` as not there; nothing was run in the app for this plan. The two programs' side was set against their makers' pages the same day (see Sources for what could and could not be read). |
 | The check of 23 December | X1 to X45 set against `studio/merge` at `ca1fb3c`, by its `STUDIO.md`, `FEATURES.md`, `docs/studio-tools.md` and code: none is built there. Put right by it: X12 (the cut already follows a slider), X1's figures, Phase 0, the order, and the "Now" columns of sections 2 to 5, 7, 9 and 11. Nothing was run. |
 | W41, W42, W60, W67, W68 | built 23 December (`STUDIO.md`'s own table says what was seen), as are W43, W47 to W51, W54, W62 and W63, which this plan counts on. Open there and in this plan's way: W78, W82, W88. |
 

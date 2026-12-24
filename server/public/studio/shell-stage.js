@@ -50,6 +50,8 @@ export function createStage(el, { cubeHost = null } = {}) {
   const litGroup = new THREE.Group()
   const drawnGroup = new THREE.Group()
   scene.add(group, elementGroup, sketchGroup, litGroup, drawnGroup)
+  /** The scan's triangles, where the window shows them (regions.js). */
+  let surface = null
   const axes = new THREE.AxesHelper(1)
   axes.material.depthTest = false
   axes.renderOrder = 2
@@ -302,6 +304,24 @@ export function createStage(el, { cubeHost = null } = {}) {
     if (d && dev && !had) dev.R = defaultRange(d, dev.T)
     began()
   }
+  /** The scan's points turned and moved: sixteen numbers, a column after a column. */
+  function moveScan(columns) {
+    const g = scan?.points.geometry
+    if (!g) return
+    g.applyMatrix4(new THREE.Matrix4().fromArray(columns))
+    g.computeBoundingSphere()
+    scan.box = new THREE.Box3().setFromArray(g.getAttribute('position').array)
+    // Gone from where the view looks (the scanner's own axes may lie far off): looked at again.
+    if (scan.box.distanceToPoint(controls.target) > scan.box.getSize(new THREE.Vector3()).length() / 2) return fit()
+    draw()
+  }
+  /** The scan's triangles put in the view, or taken out: a mesh whose maker shows and disposes of it. */
+  function setSurface(o) {
+    surface?.removeFromParent()
+    surface = o
+    if (o) scene.add(o)
+    draw()
+  }
   /** The part's first shape, or the scan where there is no part yet, is looked at whole; after that the camera is the person's. */
   function began() {
     dress()
@@ -442,11 +462,12 @@ export function createStage(el, { cubeHost = null } = {}) {
     draw()
   }
 
-  /** What a tool draws in the view meanwhile, seen through the part: [{ points: [[x, y, z], …], colour: a variable's name }]; none takes it away. */
+  /** What a tool draws in the view meanwhile, seen through the part: [{ points: [[x, y, z], …], or ends: six numbers a piece; colour: a variable's name }]; none takes it away. */
   function setDrawn(list = []) {
     empty(drawnGroup)
-    list.forEach(({ points, colour }, i) => {
-      const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points.map(V)), new THREE.LineBasicMaterial({ color: css(colour), depthTest: false, transparent: true }))
+    list.forEach(({ points, ends, colour }, i) => {
+      const g = ends ? new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(ends, 3)) : new THREE.BufferGeometry().setFromPoints(points.map(V))
+      const l = new (ends ? THREE.LineSegments : THREE.Line)(g, new THREE.LineBasicMaterial({ color: css(colour), depthTest: false, transparent: true }))
       // The later over the earlier, where they lie on each other.
       l.renderOrder = 3 + i / 1000
       drawnGroup.add(l)
@@ -510,7 +531,7 @@ export function createStage(el, { cubeHost = null } = {}) {
   })
   function clip() {
     const want = cutLayer?.lay() ?? null
-    for (const o of [part?.mesh, part?.lines, part?.coloured, scan?.points, ...litGroup.children.filter((o) => !o.userData.whole)]) {
+    for (const o of [part?.mesh, part?.lines, part?.coloured, scan?.points, surface, ...litGroup.children.filter((o) => !o.userData.whole)]) {
       if (!o || o.material.clippingPlanes === want) continue
       o.material.clippingPlanes = want
       o.material.needsUpdate = true
@@ -781,6 +802,10 @@ export function createStage(el, { cubeHost = null } = {}) {
     },
     setPart,
     setScan,
+    moveScan,
+    setSurface,
+    /** Whether the cutaway leaves a place [x, y, z] in the view. */
+    cutSees: (p) => cutLayer.seen(V(p)),
     /** 'faces' | 'deviation' | 'scan' */
     setLook(next) {
       look = next

@@ -5,7 +5,7 @@
 // call. A face or an edge is asked of the engine first, for the view numbers
 // its faces its own way.
 
-import { t } from '../i18n.js'
+import { t, tn } from '../i18n.js'
 import { ask, fail } from '../ui.js'
 import { COMMANDS, available, commandOf } from './commands.js'
 import { labelOf, pickResolver } from './formmodel.js'
@@ -15,6 +15,9 @@ import { removeElement } from './objects.js'
 import { call, on, session, toolDef } from './session.js'
 import { run } from './shell-act.js'
 import { $, make, picture } from './shell-ui.js'
+import { madeOfThese } from './refer.js'
+import { regionOffers } from './regionpick.js'
+import { nameOf as regionName, pickedRegions } from './regions.js'
 import { editFeature, openCommand, openNow, openTool } from './toolbox.js'
 import { picked, setPicked } from './view.js'
 
@@ -137,6 +140,7 @@ function own(p) {
 }
 
 const nameOf = (p) => {
+  if (p.type === 'region') return p.ids.length > 1 ? tn(p.ids.length, '{n} region', '{n} regions') : regionName(pickedRegions()[0] ?? p)
   if (p.type === 'face') return t('Face')
   if (p.type === 'edge') return t('Edge')
   if (p.type === 'point') return p.on === 'scan' ? t('Point on the scan') : t('Point on the part')
@@ -149,6 +153,14 @@ export function offered() {
   const p = pickedNow()
   // While a tool is open its own Pick buttons do the picking.
   if (!p || openNow() || session.ended || !session.state) return null
+  if (p.type === 'element' && p.ids?.length > 1) {
+    const buttons = madeOfThese(p.ids)
+    return buttons.length ? { name: tn(p.ids.length, '{n} element', '{n} elements'), buttons } : null
+  }
+  if (p.type === 'region') {
+    const buttons = regionOffers(openCommand, (id) => Boolean(commandOf(id)))
+    return buttons.length ? { name: nameOf(p), buttons } : null
+  }
   const more = COMMANDS.filter((c) => c.needs === p.type).map((c) => c.id)
   const ids = [...new Set([...(OFFER[p.type] ?? []), ...(OFFER[p.type] ? [] : more)])]
   const buttons = [...ids.map(commandOf).filter((c) => fits(c, p)).map((c) => ({ label: t(c.label), icon: c.icon, title: withKey(t(c.tip), c.id), run: () => openWith(c.id) })), ...own(p)]
@@ -169,6 +181,6 @@ function draw() {
 
 /** Listens to what is picked and draws its buttons into #st-context. */
 export function initContext() {
-  for (const what of ['picked', 'state', 'busy', 'tool', 'ended']) on(what, draw)
+  for (const what of ['picked', 'state', 'busy', 'tool', 'ended', 'regions']) on(what, draw)
   draw()
 }

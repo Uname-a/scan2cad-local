@@ -1270,6 +1270,8 @@ body:not(.bench) .vpanel { padding-right: 44px; }
 .clean-plane h3 { display: flex; align-items: center; gap: 4px; }
 .guide-body h3 { margin: var(--s3) 0 var(--s1); font-size: var(--fs-m, 1rem); }
 .guide-body p, .guide-body li { margin: 0 0 var(--s1); line-height: 1.45; }
+.refusal { margin: 0 0 var(--s2); }
+.refusal pre { margin: var(--s1) 0 0; white-space: pre-wrap; word-break: break-word; max-height: 16em; overflow: auto; }
 .guide-body ul { padding-left: 1.2em; margin: 0; }
 
 /* ---- A short window (AUDIT-2026-11-30 U15) ----

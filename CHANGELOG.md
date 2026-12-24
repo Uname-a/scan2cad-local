@@ -7,6 +7,44 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Regions: the scan cut into its faces, in Studio.** A *Regions* tab cuts the
+  whole scan into regions with one slider, each in a colour and named by what
+  it is: flat, round, cone, ball, ring, pulled, turned or free, with its size,
+  its noise and the regions beside it. Merge them, split them, make one from a
+  selection, add to one or take from it, grow, shrink, rename them or say
+  their kind. They are kept with the part, and a later run of the app reads
+  the ones you corrected in place of its own; with none corrected it builds
+  what it did before.
+- **Selecting on the scan in Studio.** Flood (a click takes the face up to its
+  edges, the wheel sets the angle), brush, rectangle, lasso, polygon and
+  piece, as on the cleanup page. *Fit a plane* and the other fits take what is
+  selected.
+- **A region can be picked everywhere.** A click on one offers what its kind
+  suggests (a plane, a sketch on it, a cylinder, an axis, a hole, a surface),
+  and the tools that ask for a plane, an axis or a part of the scan take one.
+- **From regions to a feature in one box.** *Extrude*, *Revolve*, *Pipe*,
+  *Loft* and *Simple solid* on the Solid tab: pick the faces on the scan, and
+  the direction, the sketch, both ends and add or cut are found and built at
+  once, to be held against the scan before OK. What is left are ordinary
+  sketches and features; one Undo takes the lot back.
+- **Aligning the scan in one box.** *Align* on Studio's Main tab: a flat face, a
+  line and a zero point, and the scan turns as each is picked. Also at once,
+  by symmetry, or back to how it was scanned.
+- **A sketch from the scan, dragged.** *Sketch from the scan's cut* has an arrow
+  in the view that drags the cut through the part, a cut through an axis with
+  its angle dragged, a band's outline or several levels on one sheet, a
+  detail slider, and takes a flat region as its plane.
+- **More ways to a plane, a line and a point.** The Reference tab lists each way
+  with what it takes. New: the axis a region is turned about, the direction
+  walls are pulled along, the mean of several planes, the scan's furthest
+  point along a direction, a plane from a line drawn across the view, a line
+  parallel to another. Two planes picked with Shift offer their mid-plane and
+  the line where they meet.
+- **What the engine would not do, counted.** Help, *Refusals* (Engineer) lists
+  every step in Studio the engine refused or could not build, over all your
+  parts: which operation, on which part, with its fields, the engine's words
+  and how long it took, the ones that fail most first, and all of them as a
+  CSV. It is kept beside your parts and sent nowhere.
 - **A part built without an AI model is no longer lost to a frozen engine.**
   It is saved as soon as it is built, as an AI model's part already was, so
   an engine that stops answering in the last checks costs those checks, not

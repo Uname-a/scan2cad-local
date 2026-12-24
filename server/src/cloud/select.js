@@ -40,9 +40,9 @@ import { spacingOf } from './grid.js'
 import { baseMask, components, pieceAt, scorePieces } from './clusters.js'
 import { itemMask } from './item.js'
 import { Reach } from './growmask.js'
-import { planeThrough, planeWhy } from '../../public/clean/plane3.js'
+import { planeThrough, planeWhy } from '../../public/mesh/plane3.js'
 import { MOST_TIMES } from '../../public/clean/resized.js'
-import { polygonTest, project, shapeTest } from '../../public/clean/shapes.js'
+import { polygonTest, project, shapeTest } from '../../public/mesh/shapes.js'
 
 export { polygonTest }
 
@@ -75,7 +75,7 @@ function checkShown(shown) {
 
 /**
  * The selection checked and made plain numbers; throws on anything it cannot be. of: what it selects, 'points' (the
- * cloud's) or 'triangles' (the mesh's, public/clean/meshpick.js: grown by rings of neighbours, not by mm, and nothing
+ * cloud's) or 'triangles' (the mesh's, public/mesh/meshpick.js: grown by rings of neighbours, not by mm, and nothing
  * of the scans' own).
  */
 export function checkSelection(sel, depth = 0, of = 'points') {

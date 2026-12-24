@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// A brush's stroke on a cleanup: its places kept as many as it needs and no more (public/clean/stroke.js), and on the
+// A brush's stroke on a cleanup: its places kept as many as it needs and no more (public/mesh/stroke.js), and on the
 // mesh smoothed as one region, all of it (cloud/smoothplaces.js, meshops.js 'smooth', CLEANUP.md K18).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MESH_OPS, checkMeshStep } from '../src/cloud/meshops.js'
 import { withinSpheres } from '../src/cloud/smoothplaces.js'
-import { MOST_PLACES, addPlace, smoothKeys } from '../public/clean/stroke.js'
+import { MOST_PLACES, addPlace, smoothKeys } from '../public/mesh/stroke.js'
 import { rng } from '../bench/shapes.js'
 
 test('a stroke takes a place only where it adds something, and says when it is full', () => {

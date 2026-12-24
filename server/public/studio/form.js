@@ -478,17 +478,17 @@ export function schemaForm(el, schema, opts = {}) {
     let got = null
     let lost = false
     try {
-      got = await opts.pick(kind, { multiple, hint: f.label })
+      got = await opts.pick(kind, { multiple, hint: f.label, wants: f.pick })
       if (got && opts.resolve && (f.pick === 'face' || f.pick === 'edge' || f.pick === 'plane')) {
-        const found = await Promise.all((Array.isArray(got) ? got : [got]).map((p) => opts.resolve(kind, p)))
+        const found = await Promise.all((Array.isArray(got) ? got : [got]).map((p) => (p.element === undefined ? opts.resolve(kind, p) : p)))
         // A plane needs no face of the engine's: its point and its direction do.
         const usable = f.pick === 'plane' ? found.map((x, i) => x ?? (Array.isArray(got) ? got[i] : got)) : found.filter(Boolean)
         lost = usable.length < found.length
         got = usable
       }
-    } catch {
+    } catch (err) {
       got = null
-      lost = true
+      lost = err?.message || true
     }
     if (picking === turn) picking = null
     if (!alive) return
@@ -510,7 +510,7 @@ export function schemaForm(el, schema, opts = {}) {
       fillBody(path, picks.find((p) => p.body !== undefined)?.body)
       changed(path)
     } else drawAgain(path)
-    if (lost || good.length < values.length) say(path, f.pick === 'normal' || f.pick === 'plane' ? t('No flat face there: pick a flat one') : t('That place could not be read: pick again, or give its number'))
+    if (lost || good.length < values.length) say(path, typeof lost === 'string' ? lost : f.pick === 'normal' || f.pick === 'plane' ? t('No flat face there: pick a flat one') : t('That place could not be read: pick again, or give its number'))
     spots.get(path)?.box.querySelector('.sf-pick')?.focus()
     return !lost && good.length === values.length
   }

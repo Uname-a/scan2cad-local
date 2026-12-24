@@ -10,11 +10,14 @@ import { len, unitWord, volumeNum } from '../lengths.js'
 import { ask } from '../ui.js'
 import { deleteFeature, featureOf, renameFeature } from './history.js'
 import { initParams } from './params.js'
+import { REGION_HINT, regionRows } from './regionbar.js'
+import { now as regions, setTicked } from './regions.js'
+import { colourOf } from './labels.js'
 import { on, session } from './session.js'
 import { run } from './shell-act.js'
 import { $, keepFor, kept, make, picture, popMenu, shapeIcon, shapeWord } from './shell-ui.js'
 import { editFeature, openTool } from './toolbox.js'
-import { isShown, picked, setPicked, setShown } from './view.js'
+import { elementToo, isShown, picked, setPicked, setShown } from './view.js'
 
 const busyWhy = () => (session.busy ? t('The part is still being rebuilt: wait for it, or press Stop.') : null)
 let box = null
@@ -59,10 +62,13 @@ export async function removeElement(e) {
 // ---- the tree
 
 /** A row: its tick, its picture and name, a number, its menu. */
-function row({ key, name, icon, shown, tick, pick, on: isOn = false, note = '', menu, title }) {
-  const box = make('input', { type: 'checkbox', 'aria-label': t('Show {name}', { name }), 'data-key': `${key}-tick` })
-  box.checked = shown
-  box.onchange = () => tick(box.checked)
+function row({ key, name, icon, colour, shown, tick, pick, on: isOn = false, note = '', menu, title }) {
+  // A region has a colour in place of a tick: they are shown all together.
+  const box = tick ? make('input', { type: 'checkbox', 'aria-label': t('Show {name}', { name }), 'data-key': `${key}-tick` }) : make('i', { class: 'st-colour', 'aria-hidden': 'true', style: `background: rgb(${colourOf(colour).join()})` })
+  if (tick) {
+    box.checked = shown
+    box.onchange = () => tick(box.checked)
+  }
   const inside = [picture(icon), make('span', { class: 'st-name', text: name }), note ? make('span', { class: 'st-state', text: note }) : null]
   const label = pick ? make('button', { class: 'st-row', title: title ?? name, 'aria-pressed': String(isOn), 'data-key': key }, ...inside) : make('span', { class: 'st-row', title }, ...inside)
   if (pick) label.onclick = pick
@@ -80,13 +86,13 @@ function row({ key, name, icon, shown, tick, pick, on: isOn = false, note = '', 
 }
 
 /** A group: folded by its name, its tick for all of it. */
-function group({ key, name, shown, some = false, tick, rows, none }) {
+function group({ key, name, shown, some = false, tick, rows, none, count = rows.length }) {
   const box = make('input', { type: 'checkbox', 'aria-label': t('Show {name}', { name }), disabled: !rows.length, 'data-key': `${key}-tick` })
   box.checked = shown && rows.length > 0
   box.indeterminate = some
   box.onchange = () => tick(box.checked)
   const open = !folded.has(key)
-  const head = make('button', { class: 'st-group', 'aria-expanded': String(open), 'data-key': key }, picture(open ? 'down' : 'right', 14), make('span', { class: 'st-name', text: name }), make('span', { class: 'st-state', text: num(rows.length) }))
+  const head = make('button', { class: 'st-group', 'aria-expanded': String(open), 'data-key': key }, picture(open ? 'down' : 'right', 14), make('span', { class: 'st-name', text: name }), make('span', { class: 'st-state', text: num(count) }))
   head.onclick = () => {
     if (!folded.delete(key)) folded.add(key)
     keepFor('folded', [...folded].join())
@@ -111,7 +117,7 @@ function draw() {
   const elements = s.elements.map((e) => {
     const shown = see.elements && !see.hiddenElements.has(e.id)
     return row({
-      key: `e${e.id}`, name: e.name, icon: shapeIcon(e.kind), note: sizeOf(e) || shapeWord(e.kind), shown, on: is('element', e.id), pick: pickOr('element', e), menu: (at) => elementMenu(e, at),
+      key: `e${e.id}`, name: e.name, icon: shapeIcon(e.kind), note: sizeOf(e) || shapeWord(e.kind), shown, on: is('element', e.id), pick: (at) => (at?.shiftKey || at?.ctrlKey ? elementToo({ id: e.id, name: e.name, kind: e.kind }) : pickOr('element', e)()), menu: (at) => elementMenu(e, at),
       tick: (yes) => setShown(yes && !see.elements ? { elements: true, element: { ...all(s.elements, false), [e.id]: true } } : { element: { [e.id]: yes } }),
     })
   })
@@ -125,8 +131,11 @@ function draw() {
   const seen = s.elements.filter((e) => !see.hiddenElements.has(e.id)).length
   const lit = drawn.filter((f) => see.sketches.has(f.id)).length
   const there = s.bodies.filter((b) => !see.hiddenBodies.has(b.id)).length
+  const own = regionRows(row, (id) => p?.type === 'region' && p.ids.includes(id))
+  if (own.more) own.rows.push(make('li', { class: 'st-none dim small', text: t('and {n} smaller', { n: num(own.more) }) }))
   box.replaceChildren(
     row({ key: 'scan', name: t('Scan'), icon: 'scan', shown: see.scan, tick: (yes) => setShown({ scan: yes }), note: s.scan?.triangles ? t('{n} triangles', { n: num(s.scan.triangles) }) : '', title: s.scan?.fileName ?? '' }),
+    ...(s.scan?.triangles ? group({ key: 'regions', name: t('Regions'), rows: own.rows, count: own.count, shown: regions.tab || regions.ticked, tick: (yes) => setTicked(yes), none: t(REGION_HINT) }) : []),
     ...group({ key: 'reference', name: t('Reference'), rows: elements, shown: see.elements && seen > 0, some: see.elements && seen > 0 && seen < s.elements.length, tick: (yes) => setShown({ elements: yes, element: all(s.elements, yes) }), none: t('Fit a plane or a cylinder to the scan and it stands here.') }),
     ...group({ key: 'sketches', name: t('Sketches'), rows: sketches, shown: lit > 0, some: lit > 0 && lit < drawn.length, tick: (yes) => setShown({ sketch: all(drawn, yes) }), none: t('No sketch yet.') }),
     ...group({ key: 'bodies', name: t('Bodies'), rows: bodies, shown: see.part && there > 0, some: see.part && there > 0 && there < s.bodies.length, tick: (yes) => setShown({ part: yes, body: all(s.bodies, yes) }), none: t('No body yet.') }),
@@ -151,5 +160,5 @@ export function initObjects(el) {
     foldParams()
   }
   foldParams()
-  for (const what of ['state', 'picked', 'shown']) on(what, draw)
+  for (const what of ['state', 'picked', 'shown', 'regions']) on(what, draw)
 }

@@ -1058,13 +1058,14 @@ nothing: `state` is the state last read.
 | `byHand` | Whether this is a prepared scan modelled by hand, with no part made of it yet. `before` is then null, and `fit` too until there is a body. |
 | `building` | Whether the engine was still building when this was read. |
 | `canUndo`, `canRedo`, `undo`, `redo` | Whether there is a step to undo or redo, and the engine's name for it, or null. The history holds 64 steps. |
+| `steps` | How many steps can be undone. |
 | `features` | The features in order, each the engine's own row (`id`, `name`, `kind`, `status`, `visible`, and by kind `message`, `value`, `unit`, `exprs`, `uses`, `bodies`, `plane`, `pieces`, `constraints`), with `suppressed` and `rolledBack`. `status`: `ok`, `failed`, `suppressed`, `rolled back` or `not built`. |
 | `rollback` | Where the rollback bar stands: `{ at, of }`, `at` features above it. |
 | `parameters` | `{ id, name, kind, expression, value, unit, comment?, pinned?, usedBy: [{ feature, fields }] }[]`. |
 | `elements`, `dimensions`, `sections` | Fitted and constructed elements, dimensions and section cuts, as `session_state` gives them. |
 | `bodies` | `{ id, name, visible, volume, faces, closed, bounds, solid }[]`. |
 | `tree` | The feature tree as [`GET …/model`](#get-apijobsidmodel) gives it, read now. |
-| `scan` | `{ fileName, triangles, bounds: { min, max } }`, or null. |
+| `scan` | `{ fileName, triangles, bounds: { min, max }, pose, points }`, or null. `pose`: where the scan lies now, `{ r, t }` (nine numbers row by row and three: `p' = r·p + t`, mm) from its file's axes, or null as in the file; `points`: the same for the job's [`scan-points`](#get-apijobsidscan-points). |
 | `fit`, `before` | `{ withinT, rms }` or null: the last shape's fit against the scan, and the part's as it was opened. `withinT` is % of the scan within ±T. |
 | `did` | What was done, a short line each, undone steps left out. What the AI model did begins with `AI model: `. |
 
@@ -1202,6 +1203,36 @@ the last is answered again. `solid: false`: no closed solid, so no files and no
 `{ id, name, message }[]`, the features that did not build. The session is saved
 beside the part after each new shape, so an engine page lost costs little.
 
+#### `POST /api/jobs/{id}/studio/scan`
+
+The scan whole, written out by the engine for a window that cuts and selects
+its triangles itself (`studioscan.js`); the last is answered again while the
+scan is the same. Answer: `{ scan: { n, triangles, pose } }`, or `{ scan: null }`
+where the scan came as points. `pose` is as in the state: how the scan lay when
+the file was written.
+
+#### `GET /api/jobs/{id}/studio/scan/{n}`, `…/points`
+
+Its triangles as a binary STL; and its vertices as the engine numbers them
+(`{ vertex }` in its tools), float32 x, y, z. Only the last `n`, while the part
+is open; else `404`.
+
+#### `GET /api/jobs/{id}/studio/regions`
+
+The regions the scan was cut into (`studioregions.js`), as last changed:
+`{ regions }`, null where there are none, else what the `POST` below took.
+
+#### `POST /api/jobs/{id}/studio/regions`
+
+`{ regions: { key, how, next, regions, labels, corrected } }` keeps them, up to
+40 MB; `{ regions: null }` goes back to what the part has. `key` names the mesh
+they are of; `labels` is the region of each triangle (0 none), an Int32 each,
+gzip, base64; `regions` is `{ id, own, kind, was, name }[]`, `own` where a
+person corrected it; `corrected` says what those are in the axes of the scan's
+file, mm. They are a draft until `keep` makes them the part's; `close` drops
+them. A later run of the part puts the corrected ones in place of what it reads
+there itself (`handfaces.js`). Answer: `{ state }`.
+
 #### `GET /api/jobs/{id}/studio/shape/{seq}/stl`, `…/scan`, `…/reference`, `…/faces`
 
 The shape's files, as [a live try's](#get-apijobsidliveseqstl-scan-reference-faces)
@@ -1300,6 +1331,18 @@ Each one left out is taken from Settings' clean-up rules (by default
 transcripts, pictures and checkpoints of parts that ended more than 30 days
 ago). Running and queued jobs are not touched. The part's files, record and
 log stay. Answer: `{ days, kinds, jobs: [{ id, name, files, bytes }], files, bytes, dryRun }`.
+
+### `GET /api/refusals`
+
+What the engine refused in Studio, or took and could not build, over all the
+parts. Each is kept beside its part (`studio-refusals.jsonl`) as it happens and
+sent nowhere. Answers `{ total, operations: [{ operation, count, parts, last }],
+refusals: [{ job, part, at, outcome, tool, kind, feature, words, ms, by?,
+fields }] }`: the operations by how often they failed, the latest 500 refusals
+first to last back in time. `outcome` is `refused`, `failed` (the feature stands
+and does not build), `broke` (a later feature no longer builds) or `lost` (the
+engine stopped answering); `words` are the engine's own. `?format=csv` gives all
+of them as a file.
 
 ### `GET /api/storage`
 

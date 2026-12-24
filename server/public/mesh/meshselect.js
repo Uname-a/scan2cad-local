@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The mesh on the cleanup's view, its triangles selected (STUDIO.md W11, W42): the page's side of meshpick.worker.js,
+// The mesh on the cleanup's view, its triangles selected (STUDIO.md W11, W42): the page's side of meshwork.js,
 // which reads the mesh and finds the triangles; the ray through the tree of them; and the selection as a colour on each
 // triangle of the one mesh, a byte a triangle in a picture the mesh's own material looks its triangle up in.
 
@@ -13,7 +13,7 @@ const ORANGE = new THREE.Color(0xff6a00)
 
 /** A mesh in a worker of its own. load() first; drop() when another takes its place. */
 export class MeshTriangles {
-  #worker = new Worker(new URL('./meshpick.worker.js', import.meta.url), { type: 'module' })
+  #worker
   #waiting = new Map()
   #id = 0
   #tree = null
@@ -24,7 +24,9 @@ export class MeshTriangles {
   count = 0
   positions = null
 
-  constructor() {
+  /** worker: its address, where its steps are more than meshpick.worker.js has. */
+  constructor(worker = new URL('./meshpick.worker.js', import.meta.url)) {
+    this.#worker = new Worker(worker, { type: 'module' })
     this.#worker.onmessage = ({ data }) => {
       const w = this.#waiting.get(data.id)
       this.#waiting.delete(data.id)
@@ -42,6 +44,11 @@ export class MeshTriangles {
       this.#waiting.set(++this.#id, { resolve, reject })
       this.#worker.postMessage({ id: this.#id, what, ...args })
     })
+  }
+
+  /** One of the worker's other steps, by its name. */
+  ask(what, args) {
+    return this.#ask(what, args)
   }
 
   /** The mesh read, as a geometry with its corners and (with madeUp) its colours; null where its file is not there. */
@@ -104,6 +111,11 @@ export class MeshTriangles {
   /** The plane nearest the triangles last selected, or null (planefit.js). */
   async plane() {
     return (await this.#ask('plane'))?.plane ?? null
+  }
+
+  /** The first triangle a ray { from, dir } meets, both in the mesh's own axes: { triangle, distance, point }, or null; undefined while the tree is not made yet. */
+  hit({ from, dir }, ok) {
+    return this.#tree ? firstMet(this.#tree, this.positions, from, dir, ok) : undefined
   }
 
   /** The first place a ray meets the mesh where ok(point) says it counts, [x, y, z], or null. mesh: as it is in the scene. */

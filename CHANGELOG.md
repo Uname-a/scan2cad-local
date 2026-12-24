@@ -7,6 +7,14 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Add a scan to a finished part.** A side that was not scanned no longer
+  means starting again: "Add a scan…" takes another scan of the part, lays it
+  on the first by marker dots or shape, and the faces the app had to guess
+  become measured ones. Where the new scan shows otherwise, the places are
+  listed and the part is built again there, the part before kept as a
+  version. Where it cannot be placed surely it is refused, with what to do,
+  and the part stays as it was. Also `scan2cad add` and
+  `scan2cad_add_scan`.
 - **A part that is no good match says what to do next, and shows where.**
   Under its sentence stands one line with one button: read it as inches,
   check the axes and build again, an AI model where one is set up, or

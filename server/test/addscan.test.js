@@ -164,7 +164,7 @@ function part(hooks = {}, { settings = {}, free = () => 100 * GB } = {}) {
     run: async (spec, ctx) => (asked.push('run'), hooks.run ? hooks.run(spec, ctx, write, asked) : write(spec, { addedScans: spec.added.length ? spec.added.map((a) => ({ ...a, rebuilt: true })) : undefined })),
     edit: async (spec, request, ctx) => {
       asked.push(request.addScan ? 'add' : request.instruction ? 'words' : 'edit')
-      if (request.instruction) return write(spec, { edits: [{ instruction: request.instruction, changes: ['x'] }], addedScans: spec.added, status: 'changed' })
+      if (request.instruction) return write(spec, { edits: [{ instruction: request.instruction, changes: ['x'] }], addedScans: spec.added?.map((a) => ({ ...a, rebuilt: true })), status: 'changed' })
       return hooks.add ? hooks.add(spec, request, ctx, write) : write(spec, { addedScans: [{ id: request.addScan.id, file: request.addScan.file, at: 'now', places: hooks.places ?? [] }] })
     },
   }
@@ -188,9 +188,11 @@ test('added: the part before is a version, the first scan untouched, and a run f
   const p = part()
   p.store.start(p.id)
   await p.idle()
+  p.send('sent.stl', 'bbbb0002')
   p.store.addScan(p.id, p.send())
   await p.idle()
   assert.equal(p.at().status, 'done')
+  assert.deepEqual([p.kept(), p.kept('bbbb0002')], [true, false], 'a file sent and never added goes')
   assert.deepEqual(p.store.versions(p.id).versions.map((v) => [v.n, v.how.kind]), [[1, 'built']])
   assert.equal(p.store.versions(p.id).now.how.kind, 'scan')
   assert.deepEqual(fs.readdirSync(path.join(p.store.dirOf(p.id), 'input')), ['p.stl'])
@@ -338,7 +340,17 @@ test('with an AI model set up the model is asked, in the places’ words; never 
   p.store.addScan(p.id, p.send())
   await p.idle()
   assert.deepEqual(p.asked, ['run', 'add', 'words'])
-  assert.match(JSON.parse(fs.readFileSync(path.join(p.store.dirOf(p.id), 'result.json'), 'utf8')).edits[0].instruction, /outside the part/)
+  const kept = () => JSON.parse(fs.readFileSync(path.join(p.store.dirOf(p.id), 'result.json'), 'utf8'))
+  assert.match(kept().edits[0].instruction, /outside the part/)
+  // The model's change stands, but the place it left as it was is not said to be built again.
+  assert.deepEqual([p.at().status, p.at().result.added.rebuilt, kept().addedScans[0].rebuilt], ['changed', false, false])
+
+  const well = part({ places: [place], mends: 20 }, { settings })
+  well.store.start(well.id)
+  await well.idle()
+  well.store.addScan(well.id, well.send())
+  await well.idle()
+  assert.equal(well.at().result.added.rebuilt, true)
 
   const free = part({ places: [place] }, { settings })
   free.at().llm = { provider: 'none' }

@@ -37,7 +37,7 @@ import { PROVIDERS } from './providers.js'
 import { runsHere } from './llm.js'
 import { keptCapture } from './capture/capture.js'
 import { BY_HAND, byHand, handReady } from './byhand.js'
-import { ADDED, addRequest, addedOf, dropUnused, fitsWorse, mendedAt, pct, rebuildPlan } from './addscan.js'
+import { ADDED, addRequest, addedOf, dropUnused, fitsWorse, mendedAt, notMended, pct, rebuildPlan } from './addscan.js'
 
 // waiting: stopped before modelling for the person to check the axes.
 // changed: a finished part changed after the build, by hand or in words.
@@ -1663,10 +1663,19 @@ export class JobStore {
       job.progress = 100
       if (request) {
         job.added = result.addedScans?.length ? result.addedScans : undefined
-        if (request.addScan) again = this.#afterAdding(job, result, request)
+        if (request.addScan) {
+          again = this.#afterAdding(job, result, request)
+          // Files sent before it and never added.
+          this.#dropAdded(job)
+        }
         if (request.forScan && stood?.version != null) {
           const m = mendedAt(path.join(this.dir, id), path.join(this.dir, id, VERSIONS, String(stood.version)))
-          if (!m.mended) this.log(id, `Where the added scan shows otherwise the part is not mended: ${pct(m.now)} of it within tolerance there, ${pct(m.was)} before`, { kind: 'error' })
+          if (!m.mended) {
+            notMended(path.join(this.dir, id), result)
+            job.added = result.addedScans
+            job.result.added.rebuilt = false
+            this.log(id, `Where the added scan shows otherwise the part is not mended: ${pct(m.now)} of it within tolerance there, ${pct(m.was)} before`, { kind: 'error' })
+          }
         }
       } else if (job.rebuild) {
         // Built again for an added scan by the built-in route: kept only where it was mended there, and fits no worse.

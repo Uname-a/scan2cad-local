@@ -283,6 +283,7 @@ function drawHead() {
   if (offers('improve')) $('#d-route').hidden = true
   $('#d-delete').hidden = job.status === 'running'
   $('#d-add-scan').hidden = !takesScan(detail)
+  $('#d-add-scan').title = [t('Another scan of this part, of what the first did not see: placed on the first, and the part measured against it'), rebuildPaid(job)].filter(Boolean).join('. ')
   renderVersions(job)
   // What was sent to the AI model (F9): for a part an AI model has worked on.
   $('#d-sent').hidden = !(job.usage || job.spent || /agent/.test(job.result?.route ?? ''))

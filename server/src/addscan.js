@@ -20,6 +20,7 @@ import { closeCloudApart, cloudToSplatsApart } from './cloudwork.js'
 import { CLOUD_EXT, MESH_EXT, ext, isMarkerText, isPointText } from './meshprep.js'
 import { MM_PER, chooseUnits } from './units.js'
 import { forgetScanPoints } from './marks.js'
+import { writeFileAtomic } from './atomic.js'
 import { readDeviationPly } from './deviation.js'
 import { placeWords } from './addedwords.js'
 
@@ -125,6 +126,17 @@ export function refusalWords(place) {
 
 const refused = (why, place = null) => Object.assign(new Error(why), { code: 'not-placed', place })
 
+/** A file's first 4 KB, as text. */
+function headOf(file) {
+  const fd = fs.openSync(file, 'r')
+  try {
+    const b = Buffer.alloc(4096)
+    return b.toString('latin1', 0, fs.readSync(fd, b, 0, b.length, 0))
+  } finally {
+    fs.closeSync(fd)
+  }
+}
+
 /** The file as a mesh the engine and the arithmetic read, in the job's scratch folder: { file, units, from }. */
 async function asMesh({ file, units: chosen, work, clean, log, signal }) {
   let units = chooseUnits(file, chosen)
@@ -146,7 +158,7 @@ async function asMesh({ file, units: chosen, work, clean, log, signal }) {
     }
   }
   // A PLY of points alone is a cloud whatever its name says.
-  if (!cloud && ext(at) === 'ply') cloud = !/element face [1-9]/.test(fs.readFileSync(at).subarray(0, 4096).toString('latin1'))
+  if (!cloud && ext(at) === 'ply') cloud = !/element face [1-9]/.test(headOf(at))
   if (cloud) {
     const c = await cloudToSplatsApart(at, path.join(work, 'points.stl'), { log, signal })
     at = path.join(work, 'closed.stl')
@@ -331,6 +343,17 @@ export function rebuildPlan({ result, request, llm }) {
 
 /** Whether a part built again (its record's result) fits worse than it did (a version, versions.js): by half a percent, or at a looser tolerance. */
 export const fitsWorse = (now, was) => !(now?.withinT >= (was.withinT ?? 0) - 0.5) || now.T > 1.05 * was.T
+
+/** The last added scan's places stand as they were, whatever was changed: told so on the part's result, written too. */
+export function notMended(dir, result) {
+  const a = result.addedScans?.at(-1)
+  if (!a) return
+  a.rebuilt = false
+  const file = path.join(dir, 'result.json')
+  const kept = JSON.parse(fs.readFileSync(file, 'utf8'))
+  if (kept.addedScans?.length) kept.addedScans.at(-1).rebuilt = false
+  writeFileAtomic(file, JSON.stringify(kept, null, 2))
+}
 
 /** Built again, a place counts as mended where this share of the scan off the part there lies on it since. */
 const MENDED = 0.5

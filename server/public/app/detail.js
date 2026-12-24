@@ -20,6 +20,7 @@ import { refresh } from './header.js'
 import { keepLastPart } from './lastpart.js'
 import { mdToHtml, showLog } from './log.js'
 import { forgetSize } from './headsize.js'
+import { keepingRoom } from './holdhead.js'
 import { looking, showLookPanel } from './look.js'
 import { addMarks, showMarks, syncMarks } from './marks.js'
 import { AGENT_PAST, renderJobs, setSideOpen, sideOpen } from './parts.js'
@@ -243,7 +244,8 @@ const uploading = (job) => uploads.has(job.id)
 $('#d-folder').onclick = () => shownJob() && window.scan2cad?.openJobFolder(shownJob().id)
 
 /** The head of a job: name, sentence, buttons, bar, banners and steps; drawn again on every live update. */
-export function renderDetailHead() {
+export const renderDetailHead = () => keepingRoom(detail.job, drawHead)
+function drawHead() {
   const job = detail.job
   const result = detail.result
   $('#d-name').textContent = job.name

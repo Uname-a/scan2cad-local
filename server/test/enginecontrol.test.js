@@ -190,6 +190,39 @@ test('a call given up while the engine settles ends at once, and starts no engin
   assert.equal(started, 0)
 })
 
+test('calls answered leave nothing on the signal they were given: its end tells the engine of the one still out alone', async () => {
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
+  const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js')
+  const [here, there] = InMemoryTransport.createLinkedPair()
+  const cancelled = []
+  there.onmessage = (m) => {
+    if (m.method === 'notifications/cancelled') cancelled.push(m.params.requestId)
+    if (m.method === 'initialize') there.send({ jsonrpc: '2.0', id: m.id, result: { protocolVersion: m.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'x', version: '1' } } })
+    // reverse_build is never answered.
+    if (m.method === 'tools/call' && m.params.name !== 'reverse_build') there.send({ jsonrpc: '2.0', id: m.id, result: { content: [{ type: 'text', text: '{"ok":true}' }] } })
+  }
+  await there.start()
+  const client = new Client({ name: 't', version: '1' })
+  await client.connect(here)
+  const { engine } = engineWith(client)
+  engine.tools.delete('reverse_build_stop')
+  // One signal for a whole session, as Studio's.
+  const session = new AbortController()
+  let listening = 0
+  const { addEventListener: add, removeEventListener: remove } = session.signal
+  session.signal.addEventListener = (...a) => (listening++, add.apply(session.signal, a))
+  session.signal.removeEventListener = (...a) => (listening--, remove.apply(session.signal, a))
+  for (let i = 0; i < 40; i++) await engine.call('scan_query', {}, { signal: session.signal })
+  assert.equal(listening, 0, 'listeners left by answered calls')
+  const out = engine.call('reverse_build', {}, { signal: session.signal })
+  await new Promise((r) => setTimeout(r, 20))
+  session.abort()
+  await assert.rejects(out, (e) => e.code === 'cancelled')
+  await new Promise((r) => setTimeout(r, 20))
+  assert.equal(cancelled.length, 1, `${cancelled.length} cancellations sent`)
+  await client.close()
+})
+
 test('a failing call without a cancel still throws its own error', async () => {
   const { engine } = engineWith({
     async callTool() {

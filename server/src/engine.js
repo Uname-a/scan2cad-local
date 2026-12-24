@@ -629,8 +629,19 @@ export class Engine {
     // One given up meanwhile goes no further: it would start again an engine that was stopped (STUDIO.md W68).
     if (this.settling) await inTime(this.settling, { signal })
     if (!this.client) await this.start()
-    const opts = { timeout: timeoutMs, resetTimeoutOnProgress: true, ...(signal ? { signal } : {}) }
-    return parseResult(await this.client.callTool({ name, arguments: args ?? {} }, undefined, opts))
+    // A signal of the call's own, let go of when it is answered. The MCP client never takes its listener off the one it
+    // is given: a Studio session's, or a run's, would keep one for every call ever made, and send the engine a
+    // cancellation for each of them, hundreds at once, as it ends.
+    const own = signal ? new AbortController() : null
+    const pass = () => own.abort(signal.reason)
+    if (signal?.aborted) pass()
+    signal?.addEventListener('abort', pass, { once: true })
+    const opts = { timeout: timeoutMs, resetTimeoutOnProgress: true, ...(own ? { signal: own.signal } : {}) }
+    try {
+      return parseResult(await this.client.callTool({ name, arguments: args ?? {} }, undefined, opts))
+    } finally {
+      signal?.removeEventListener('abort', pass)
+    }
   }
 
   /**

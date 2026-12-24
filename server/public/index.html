@@ -363,6 +363,7 @@
                       <option value="line">by a line to drag</option>
                       <option value="both">before and after</option>
                     </select></label>
+                    <label id="cl-compare-with-row" class="eng" title="What stands as before: the scan as read, or what a kept list leaves of it" hidden>Before is <select id="cl-compare-with"></select></label>
                     <details class="clean-shows" id="cl-shows">
                       <summary title="Which scans are shown, the points or the mesh, the marks">Show</summary>
                       <div class="clean-shows-body">
@@ -531,6 +532,7 @@
                 <button type="button" id="cl-to-mesh" class="clean-lead" data-cl-goto="mesh" hidden>Go on to the mesh</button>
               </div>
               <p id="cl-tidy-note" class="dim small" role="status" hidden></p>
+              <button type="button" id="cl-goback" class="small clean-lead" title="The steps as they were kept by a name; Undo has these back" hidden>Go back to…</button>
               <details class="clean-more"><summary>More</summary><div class="clean-more-body">
               <label class="small clean-preset-pick">Preset <select id="cl-preset" title="How it is tidied and meshed: Draft thins the points for a quick look, Fine detail keeps the most"></select></label>
               <div id="cl-ai" class="clean-ai" hidden>
@@ -583,7 +585,7 @@
               </div>
               <div class="eng clean-lists clean-kept">
                 <h3>Kept for other scans</h3>
-                <label>Kept lists <select id="cl-lists"></select></label> <button type="button" id="cl-use-list">Use</button>
+                <label>Kept lists <select id="cl-lists"></select></label> <div class="row"><button type="button" id="cl-use-list">Use</button> <button type="button" id="cl-forget-list" class="danger" title="This kept list deleted; the steps as they stand are not touched">Delete</button></div>
                 <div class="row"><input id="cl-list-name" aria-label="A name for this list" maxlength="60" placeholder="A name for this list"> <button type="button" id="cl-keep-list">Keep this list</button></div>
                 <div class="row clean-preset-keep"><input id="cl-preset-name" aria-label="A name for a preset" maxlength="60" placeholder="A name for a preset"> <input id="cl-preset-scanner" aria-label="Its scanner (optional)" maxlength="60" placeholder="Its scanner (optional)"> <input id="cl-preset-fuse" data-mm type="number" min="0" max="10" step="0.01" placeholder="Fused from its frames at, mm" title="Where a scanner’s project kept its frames, the one click fuses the scan again from them at this distance. Blank: the scan’s own distance, or the one this scan was fused again at; 0: the scan as its program fused it." hidden> <button type="button" id="cl-preset-keep" title="The kinds of step in this list and their numbers, and the mesh’s, kept as a preset for any scan">Keep as a preset</button></div>
                 <button type="button" class="link danger" id="cl-preset-del" hidden>Delete this preset</button>

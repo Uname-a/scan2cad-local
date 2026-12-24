@@ -916,9 +916,11 @@ export class CleanJobs {
   }
 
   /** The first max points of the result (an even sample), or, with box, the first max inside it. */
-  points(id, { max = 500000, box = null, before = false, signal } = {}) {
+  points(id, { max = 500000, box = null, before = false, list = null, signal } = {}) {
     this.#job(id, { idle: false })
     const m = Math.max(1000, Math.min(5_000_000, Math.floor(Number(max) || 500000)))
+    // What a kept list leaves of the scans, beside what the steps do now (CLEANUP.md K94).
+    if (list) return this.#work(id, 'keptList', { jobDir: this.#dir(id), state: useList(readState(this.#dir(id)), list), max: m }, { signal })
     // The scans as read, before the steps (CLEANUP.md K23).
     if (before) return this.#work(id, 'before', { jobDir: this.#dir(id), scans: readState(this.#dir(id)).scans.filter((s) => !s.made), max: m }, { signal })
     return box ? this.#work(id, 'box', { jobDir: this.#dir(id), box, max: m }, { signal }) : this.#work(id, 'sample', { jobDir: this.#dir(id), max: m }, { signal })

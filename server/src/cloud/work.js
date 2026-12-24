@@ -6,7 +6,9 @@
 // handed over, not copied.
 
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
-import { beforePoints, importScans, readState, replay, resultFile, samplePoints, pointsInBox, previewSelection, writeResultPly } from './clean.js'
+import { pickMesh } from '../../public/mesh/meshpick.js'
+import { stlPositions } from './triangles.js'
+import { beforePoints, importScans, playedPoints, readState, replay, resultFile, samplePoints, pointsInBox, previewSelection, writePly, writeResultPly } from './clean.js'
 import { markersPlaced } from './markerfile.js'
 import { readCloud } from './store.js'
 import { MARKER_FORMATS, writeCloudAs, writeMarkersAs } from './files.js'
@@ -41,6 +43,11 @@ const TASKS = {
   forRun: (args, log) => ({ result: cleanForRun(args, log) }),
   before: ({ jobDir, scans, max }) => {
     const r = beforePoints(jobDir, scans, max)
+    return { result: r, transfer: buffersOf(r) }
+  },
+  // What a kept list of steps leaves of the scans (CLEANUP.md K94).
+  keptList: ({ jobDir, state, max }) => {
+    const r = playedPoints(jobDir, state, max)
     return { result: r, transfer: buffersOf(r) }
   },
   snap: ({ jobDir, point }) => ({ result: snapAt(readCloud(resultFile(jobDir)), point, { listed: markersPlaced(jobDir, readState(jobDir).scans).map((m) => m.centre) }) }),

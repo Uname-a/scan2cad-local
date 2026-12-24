@@ -1547,7 +1547,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         if (part === 'points' && m === 'GET') {
           const q = url.searchParams
           const box = q.has('min') && q.has('max') ? { min: q.get('min').split(',').map(Number), max: q.get('max').split(',').map(Number) } : null
-          const body = packPoints(await cleaning.points(id, { max: q.get('max_points') ?? undefined, box, before: q.has('before'), signal: gone.signal }))
+          const body = packPoints(await cleaning.points(id, { max: q.get('max_points') ?? undefined, box, before: q.has('before'), list: q.get('list'), signal: gone.signal }))
           res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'Cache-Control': 'no-store' })
           return res.end(body)
         }

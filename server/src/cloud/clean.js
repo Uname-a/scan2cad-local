@@ -494,6 +494,23 @@ export function beforePoints(jobDir, scans, max) {
   return { count, total, positions, colors, scan }
 }
 
+/** As beforePoints, of what another list of steps leaves of the scans (state, K94): played here, and nothing written. */
+export function playedPoints(jobDir, state, max) {
+  let cloud = loadScans(jobDir, playedScans(state))
+  const ctx = stepContext(jobDir, state)
+  for (const step of state.steps) {
+    if (!step.enabled) continue
+    try {
+      cloud = playStep(cloud, step, ctx).cloud
+    } catch {
+      // Left out of what it does, as when the list is played (replay).
+    }
+  }
+  const count = Math.min(max, cloud.count)
+  // Copies of their own: handed to the page's request, the whole cloud's memory is not.
+  return { count, total: cloud.count, positions: cloud.positions.slice(0, 3 * count), colors: cloud.colors?.slice(0, 3 * count) ?? null, scan: cloud.scan?.slice(0, count) ?? null }
+}
+
 /** Of the result's points, the first max within a box (min, max), in the result's order: for the view zoomed in. */
 export function pointsInBox(jobDir, box, max) {
   const c = readCloud(resultFile(jobDir))

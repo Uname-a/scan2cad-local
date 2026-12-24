@@ -2180,8 +2180,7 @@ function showSteps() {
   const tidied = view.steps.some((s) => s.enabled)
   $('#cl-to-mesh').hidden = !tidied
   leads()
-  $('#cl-lists').innerHTML = view.saved.map((s) => `<option>${esc(s.name)}</option>`).join('')
-  $('#cl-use-list').disabled = !view.saved.length
+  showKept(view.saved)
   const out = job.outputs?.find?.((f) => /_clean\.ply$/i.test(f))
   $('#cl-save').hidden = !out
   if (out) $('#cl-save').href = `/api/jobs/${job.id}/out/${encodeURIComponent(out)}`
@@ -3067,14 +3066,19 @@ function targetShown() {
 let beforeLayer = null
 async function compare() {
   let how = $('#cl-compare').value
+  // Another than the view has: in Simple it is always the scan as read.
+  if (beforeLayer && comparedOther()) {
+    dropBefore()
+    $('#cl-compare').value = how
+  }
   // The side by side view has no line; what is selected is selected on the result, all of it seen.
   wipe ??= wipeOver(main.el)
-  wipe.shown(how === 'line', { middle: !wipe.on })
+  wipe.shown(how === 'line', { middle: !wipe.on, before: comparedWith() })
   if (how === 'line' && tool !== 'orbit') setTool('orbit')
   if (how !== 'after' && !beforeLayer) {
     const gone = leaving()
     try {
-      const res = await fetch(`/api/jobs/${job.id}/clean/points?before&max_points=${SAMPLE}`)
+      const res = await fetch(`/api/jobs/${job.id}/clean/points?before${comparing()}&max_points=${SAMPLE}`)
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? res.statusText)
       const got = unpack(await res.arrayBuffer())
       if (gone()) return
@@ -3576,7 +3580,17 @@ function init() {
   $('#cl-strip-undo').onclick = () => $('#cl-undo').click()
   $('#cl-strip-redo').onclick = () => $('#cl-redo').click()
   $('#cl-keep-list').onclick = () => changed(post('lists', { name: $('#cl-list-name').value }))
-  $('#cl-use-list').onclick = () => $('#cl-lists').value && changed(post(`lists/${encodeURIComponent($('#cl-lists').value)}`))
+  initKept({
+    post,
+    remove: (part) => api(`/api/jobs/${job.id}/clean/${part}`, { method: 'DELETE' }),
+    changed,
+    compared: () => {
+      const how = $('#cl-compare').value
+      dropBefore()
+      $('#cl-compare').value = how
+      compare()
+    },
+  })
   $('#cl-whole').onclick = () => {
     fit(main, view.current.bounds)
     if (sampleBox) loadPoints(null).catch(fail)

@@ -961,7 +961,9 @@ file put it.
 
 The result's points for the 3D view: `?max_points=` (1,000 to 5,000,000;
 600,000 by default) of them, an even sample of the whole; with `?min=x,y,z&max=x,y,z`,
-the first that many inside that box. Bytes: the count, the total and flags
+the first that many inside that box; with `?before`, the scans as read, before
+any step; with `?list=name`, what the list kept by that name leaves of the scans,
+played for this and not used. Bytes: the count, the total and flags
 (1 colour, 2 scan) as three uint32, then x y z as float32, the colours as
 bytes, each point's scan as a byte, each part padded to 4 bytes.
 

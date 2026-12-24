@@ -159,7 +159,7 @@
         </li>
         <li id="setup-consent">
           <h3>2 · Start the engine</h3>
-          <p data-i18n-html>Banana Scan runs on this computer. <b>When an AI model is set up, what it reads goes to that model’s provider</b>: measurements, reports, pictures of the part, file and part names, and the description and hints you give. That’s unless the model runs on this computer (built in, Ollama, LM Studio). Ollama’s cloud models run on Ollama’s servers. Don’t process parts you may not share with your provider.</p>
+          <p data-i18n-html>Banana Scan runs on this computer. <b>When an AI model is set up, what it reads goes to that model’s provider</b>: measurements, reports, pictures of the part, file and part names, and what you give with a scan: its description, your hints and your photos of the part. That’s unless the model runs on this computer (built in, Ollama, LM Studio). Ollama’s cloud models run on Ollama’s servers. Don’t process parts you may not share with your provider.</p>
           <p class="dim small">The same goes for an AI app of yours (Claude Code, Claude Desktop, Codex): what it reads goes to its maker, on your account there.</p>
           <button type="button" id="setup-consent-btn" class="primary">I understand — start the engine</button>
           <span id="setup-consent-msg" class="dim" role="status"></span>
@@ -222,14 +222,17 @@
               <button type="button" id="d-sent" hidden>What was sent to the AI model…</button>
               <button type="button" id="d-delete" class="danger">Delete</button>
               <hr>
-              <a id="d-diag" href="#" title="A zip for support: this part’s log, the AI model’s record of the run and the pictures it saw, the app’s versions and settings, keys and tokens taken out. Nothing is sent.">Save diagnostics</a>
+              <a id="d-diag" href="#" title="A zip for support: this part’s log, the AI model’s record of the run and the pictures it saw, the app’s versions and settings, keys and tokens taken out. Your own photos of the part are not in it. Nothing is sent.">Save diagnostics</a>
               <a id="d-diag-nopics" href="#" title="The same zip without the pictures the AI model looked at: smaller, and none of the part’s shape in pictures">Save diagnostics without pictures</a>
+              <a id="d-diag-photos" href="#" hidden title="The same zip with your own photos of the part too, as the AI model saw them">Save diagnostics with your photos</a>
             </div>
           </div>
         </div>
       </div>
       <!-- What to do next with a part that is no good match, under its sentence (app/nextstep.js). -->
       <div id="d-next" class="d-next" hidden></div>
+      <!-- A scan that could not be placed on this part by itself, to place by hand (app/addbyhand.js, ROADMAP.md B8). -->
+      <div id="d-unplaced" class="banner turn" hidden></div>
       <!-- The part's results on one line; every figure stands under Checks (detail.js renderFigures). -->
       <div class="statline eng"><span id="d-sub"></span><span id="d-stats" class="stat-items"></span></div>
       <div class="progress" id="d-progress"><div id="d-bar"></div></div>
@@ -288,6 +291,7 @@
           <label id="lk-units-wrap">Units of the file <select id="lk-units"><option value="">Auto: what the file says, else mm</option><option value="mm">Millimetres</option><option value="cm">Centimetres</option><option value="in">Inches</option></select></label>
           <label id="lk-tol-wrap">Tolerance ± mm <input id="lk-tol" data-mm type="number" step="0.01" min="0" placeholder="auto"></label>
           <label id="lk-desc-wrap" class="look-wide">What is it? <textarea id="lk-desc" rows="1" maxlength="4000" placeholder="e.g. Aluminium mounting bracket, machined; M5 clearance holes; the underside wasn’t scanned"></textarea></label>
+          <div id="lk-photos" class="look-wide"></div>
           <label class="lk-own eng">Project <input id="lk-project" maxlength="120"></label>
           <label class="lk-own eng">Part number <input id="lk-number" maxlength="80"></label>
           <label class="lk-own eng">Revision <input id="lk-revision" maxlength="40"></label>
@@ -1068,6 +1072,7 @@
         <div class="ask">
           <label for="t-ask"><span class="simple-only">Ask for a change, in your own words</span><span class="eng">Say what to change, in your own words</span></label>
           <textarea id="t-ask" rows="3" maxlength="2000" placeholder="Make the two mounting holes Ø8 mm, through. Add a 1 mm fillet on the top edges."></textarea>
+          <div id="t-photos" class="ask-photos"></div>
           <div class="ask-row"><span id="t-ask-model" class="dim small"></span><button type="button" id="t-ask-point" class="ghost" title="Click the part in the 3D view: where you clicked is written into the request">Point at the part</button><button type="button" id="t-ask-go" class="primary">Update the part</button></div>
           <div id="t-ask-studio" class="ask-row" hidden><span class="small">This part is open in Studio: ask for the change there, under “Ask for a change”.</span><button type="button" id="t-ask-studio-go">Go to Studio</button></div>
           <div id="t-ask-setup" class="ask-row" hidden><span class="small">Asking for a change needs an AI model.</span><button type="button" id="t-ask-choose">Choose a model</button></div>
@@ -1203,6 +1208,9 @@
     </select></label>
     <p class="dim small purpose-note" id="next-clean-note" hidden></p>
     <label>What is it? <textarea id="next-desc" rows="2" placeholder="e.g. Aluminium mounting bracket, machined; M5 clearance holes; the underside wasn’t scanned"></textarea></label>
+    <!-- Photos for the AI model (ROADMAP.md A10, photos.js). -->
+    <div id="next-photos"></div>
+    <p id="next-photos-alone" class="small dim" role="status" hidden>With several scans, a photo goes with the scan its file is named after: bracket.jpg with bracket.stl. Those named after none go with no scan; they can be added in the look at each.</p>
     <div class="two">
       <label>Material <input id="next-material" maxlength="80" placeholder="e.g. Aluminium 6061"></label>
       <label>Process <input id="next-process" maxlength="80" placeholder="e.g. machined, cast, printed"></label>
@@ -1369,7 +1377,7 @@
       <p class="dim small" data-i18n-html>Keys are stored only on this computer, in <code id="s-datadir"></code>. A frontier cloud model does this best; a local model keeps everything on this computer and does well on simpler parts.</p>
       <div id="s-agent" class="agent-setup">
         <h3>An AI app you already have</h3>
-        <p class="small">It models a part in place of the model above, on your own plan and with no API key. Its thinking runs in its own app: Scan2CAD Local calls no AI provider for it and never sees your login. What it reads of a scan (measurements, reports, pictures of the part, file and part names, your description and hints) goes to its maker, and it uses up your plan’s own limits.</p>
+        <p class="small">It models a part in place of the model above, on your own plan and with no API key. Its thinking runs in its own app: Scan2CAD Local calls no AI provider for it and never sees your login. What it reads of a scan (measurements, reports, pictures of the part, file and part names, your description, hints and photos) goes to its maker, and it uses up your plan’s own limits.</p>
         <ul id="s-agents" class="own-agents"></ul>
         <details id="s-agent-hand">
           <summary>By hand, or another MCP client</summary>
@@ -1726,6 +1734,22 @@
     <p id="tv-say" class="tv-say" role="status"></p></div>
   <footer class="tv-foot small"><p id="tv-note" class="warn-line" hidden></p>
     <div id="tv-scale" class="legend" hidden><div class="legend-scale"><div id="tv-bar" class="legend-bar"></div><div id="tv-ticks" class="legend-ticks"></div><div class="legend-ends small dim"><span>scan inside the part: part too big</span><span>scan outside the part: part too small</span></div></div></div></footer>
+</dialog>
+
+<!-- A scan placed on a part by the same places clicked on both (app/addbyhand.js, ROADMAP.md B8). -->
+<dialog id="ab-dlg" class="ml-dlg ab-dlg" aria-labelledby="ab-title">
+  <header class="row"><h2 id="ab-title">Place the new scan on the part</h2><form method="dialog" style="margin-left: auto"><button value="close" class="ghost icon" aria-label="Close">✕</button></form></header>
+  <p class="small">Click a place on the new scan, then the same place on the part: a corner, a hole’s rim, a mark. Three at least, far apart and not in one line, and only what both show: of a flat part turned over its edges half way up, not the corners of its two faces. A click again on the same side moves the last one.</p>
+  <div class="ab-views">
+    <figure><figcaption class="small">New scan: <b id="ab-scan-name" data-i18n-skip></b></figcaption><div id="ab-scan" class="ab-view"></div></figure>
+    <figure><figcaption class="small">The part, and its first scan</figcaption><div id="ab-part" class="ab-view"></div></figure>
+  </div>
+  <footer>
+    <ol id="ab-list" class="ab-list small" aria-label="Places picked"></ol>
+    <p id="ab-say" class="small" role="status"></p>
+    <label id="ab-across-wrap" class="small" hidden><span id="ab-across-axis"></span> <input type="number" id="ab-across" data-mm min="0" step="0.01"></label>
+    <button type="button" id="ab-go" class="primary" disabled>Add it by these places</button>
+  </footer>
 </dialog>
 
 <!-- A finished part sliced and sent to a printer (ROADMAP D7; printers.js). -->

@@ -136,6 +136,37 @@ textures) the same way.
 
 Answer: `{ ok: true, name, size }`.
 
+### `GET /api/jobs/{id}/photos` and `PUT /api/jobs/{id}/photos`
+
+Photos of the part for the AI model (`photos.js`): what is there where the scan
+did not see. They are not measured, and the part is still scored against the
+scan alone. A cloud model's provider is sent them, made smaller; the built-in
+route and a model set up without vision do not look at them, which the result's
+warnings say.
+
+`PUT` sends one: the request body is the file's bytes, a JPEG, PNG or WebP of 25
+MB and 64 million pixels at most. What it is, is read from its bytes. A HEIC is
+refused (`415`) with how to save it as JPEG. Everything but its picture (the
+place, time and camera, words, a small or second picture) is taken out before it
+is kept in the job's folder, and its file's name is not kept.
+
+| Query | |
+|---|---|
+| `shows` | `now` (the default): the part as it was scanned; `before`: before it broke, or another like it; `side`: a side the scan missed. |
+| `note` | What to look at in it, 300 characters at most. |
+| `change=1` | Given with a change to the finished part, not with its runs: name its `id` in `photos` of [`POST …/model`](#post-apijobsidmodel) or [`POST …/studio/ask`](#post-apijobsidstudioask). |
+
+Answer: `{ photo, photos }`, each `{ id, file, mime, width, height, bytes, shows,
+note, change? }`. `GET` answers `{ photos, most }`. A run is given 8 at most, a
+part keeps 24 (`409` past that). They cannot be changed while the job waits or
+runs (`409`). A run made again, and each part of a scan of several, has its own
+copy.
+
+### `GET /api/jobs/{id}/photos/{photo}`, `POST` and `DELETE`
+
+One photo's picture, as it is kept. `POST { shows, note }` changes what is said
+of it; `DELETE` takes it away. Both answer `{ photos, most }`.
+
 ### `POST /api/jobs/{id}/start`
 
 Queue the job. Answer: its summary. A finished part is built again by Settings
@@ -298,7 +329,8 @@ says when a cleanup's was last made again; with `?t=` the answer may be cached.
 ### `GET /api/jobs/{id}/seen/{picture}`
 
 A picture the model saw during its run, named as the transcript names it
-(`view-<time>-<n>.png`; also `jpg`, `jpeg`, `webp`, `gif`).
+(`view-<time>-<n>.png`; also `jpg`, `jpeg`, `webp`, `gif`). A photo the person
+gave is named `photo-…`.
 
 ### `GET /api/jobs/{id}/sections/{plane}/{level}.svg` and `….dxf`
 
@@ -909,19 +941,25 @@ never in place of one. `POST` then adds it:
 | `id`, `file` | string | **Required.** As `PUT` answered. |
 | `units` | string | `mm`, `cm`, `m` or `in`, where the file does not say. |
 | `pairs` | array | Three to 20 `{ scan: [x, y, z], part: [x, y, z] }`: the same places on the new scan, as its file has them, and on the part, mm in its axes. Left out, it places itself. |
+| `across` | number | What calipers read across the part, mm, for a flat part turned over: where the surface both scans have lets the new one slide along one axis, its side is set that far from the first one's, and parallel to it. |
 | `shows` | string | `unseen` (the default): the scan shows a side the first did not see, which tells a part's like sides apart. `any`: it may not, and a part that looks the same turned is refused as ambiguous. |
 | `rebuild` | boolean | `false`: only measure, and list the places where the part is otherwise. |
 
 Answer: the job, queued as a change to a part is. The scan is placed on the
 first: by the pairs, by marker dots both have, where its file put it, or by
 shape. Where that is not sure the job's `error` says why and what to do and the
-part is as it was; so it is when the change is cancelled, the disk is full or
-the app stops. Placed, its new surface is merged into the part's scan, the
+part is as it was, and the job's `refusedScan` keeps the scan (`{ id, file,
+units, why, words, along }`; `along`: the one axis it slides along, for
+`across`), to be sent again to this route with `pairs` or `across`, until
+another is added or it is left out. The part is as it was, too, when the change
+is cancelled, the disk is full or the app stops. Placed, its new surface is merged into the part's scan, the
 part measured against it with no feature changed, and the part before kept as
 a version. `GET /api/jobs/{id}` then has `result.addedScans`, the last one
 last: `{ id, file, at, source ("markers", "points", "frame" or "shape"),
-overlap, rms, freshArea, within, places: [{ at, box, area, mean, worst, beyond
-}], before (the faces measured, partial and inferred), rebuilt }`; `mean` and
+across, byHand (what only the points given hold: [{ how, axis }]), overlap,
+rms, freshArea, within, places: [{ at, box, area, mean, worst, beyond }],
+before (the faces measured, partial and inferred), filled: { of, seen } (of the
+places `result.scanAgain` asked for, how many it filled), rebuilt }`; `mean` and
 `worst` are mm, above 0 where the scan lies outside the part.
 
 Where there are places, the part is built again there: by the AI model in
@@ -930,6 +968,14 @@ words; else by the built-in route, where that built the part and nothing was
 changed by hand since. One not mended at
 those places, or that fits worse, fails or is cancelled is not kept, and the
 job's `error` says so. A later run from the start merges the added scans where they were placed.
+
+### `GET /api/jobs/{id}/scans/{scan}/look`, `GET …/shape`, `DELETE /api/jobs/{id}/scans/{scan}`
+
+The scan a part's `refusedScan` keeps, to place it by hand. `look`: `{ id,
+file, kind ("mesh" or "cloud"), shown: { kind, count, thinned } or null,
+origin, mmPer }`. `shape`: what the page draws of it, float32 x y z, three
+corners a triangle or a point each, in the file's units less `origin`.
+`DELETE` leaves it out: its file goes. Answer: the job.
 
 ### `POST /api/jobs/{id}/pieces`
 
@@ -1020,7 +1066,7 @@ Queue a change to the finished part. One of:
 | `{ edits: [{ type: "faces", op, faces, whole }] }` | Faces of the part deleted (`op: "delete"`), the faces round them closing the gap, or combined into one (`op: "combine"`), a line, arc or curve drawn in their place where they are pieces of one extruded sketch, else the largest running on over the others. `faces`: each `{ kind, at, way, area }` as `GET …/faces` gives it. `whole: true` (delete) takes the rest of the hole, boss or round each is part of. |
 | `{ edits: [{ type: "suppress", id, on }, { type: "remove", id }, { type: "rollback", after }] }` | A feature left out of the part (`on: true`) or brought back (`on: false`), taken out of the list, or the part rolled back to stand as it did after a feature (`after: null`: every feature again). With numbers changed too, those are made first; what is added comes after. Refused where another feature cannot be built without it. |
 | `{ edits: [...], preview: true }` | Tried first, measured against the scan, nothing kept. |
-| `{ instruction: "…" }` | A change in words, made by the AI model in Settings, whatever the part was built with (under 2000 characters). Needs a model and its key set up. |
+| `{ instruction: "…" }` | A change in words, made by the AI model in Settings, whatever the part was built with (under 2000 characters). Needs a model and its key set up. `photos`: the ids of [photos](#get-apijobsidphotos-and-put-apijobsidphotos) given with it. |
 | `{ choice: n }` | One of the model's offered choices (`result.agent.finish.choices[n]`) built; with `back: true`, built back as it was first. |
 | `{ improve: true }` | A part the built-in route made, improved by the AI model from where it stands. |
 | `{ revert: true }` | Back to the part as first built (`<name>_as-built.bananascan`). |
@@ -1231,6 +1277,9 @@ month's limit is reached), `sketch` (the sketch editor is open) or `ended`;
 with 400 and `bad` for no text, or too much, or another `by`.
 
 ##### A change in Studio made by your own agent
+
+Either takes `photos`, the ids of
+[photos](#get-apijobsidphotos-and-put-apijobsidphotos) given with the change.
 
 `{ text, about?, by: "agent", agreed: true }` lends the session to the person's
 own agent for this one change. `agreed` is needed every time. No model of the
@@ -1593,7 +1642,8 @@ would. Answer: what the model said, or `{ ok: false, error }`.
 What a part costs, about, and this month's spend against its limit
 (`cost.js`): `{ provider, model, part, month, cost, tokenLimit }`.
 `?provider=&model=` for another model than Settings' (`provider=none`: the
-built-in route).
+built-in route). `?photos=<n>`: with so many reference photos, what they add is
+`part.photosUsd` (`null` where the model's price is not known).
 
 ### `GET /api/howlong`
 
@@ -1717,7 +1767,8 @@ same control file and sends the token header.
 
 A zip for support: the job's record, log and transcript (or the app's alone),
 the app's and engine's logs, versions, hardware and settings, with no API key
-or token in it. `?pictures=0` leaves the AI model's pictures out.
+or token in it. `?pictures=0` leaves the AI model's pictures out. The person's own
+photos of the part are left out unless `?photos=1` asks for them.
 
 ## The window's files
 

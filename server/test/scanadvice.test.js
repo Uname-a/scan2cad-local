@@ -60,6 +60,7 @@ test('the advice as numbers for the page: noisy faces, sprayed or not; a missing
   const noisy = { faces: 2, area: 1500, sigma: 0.06, rest: 0.012, boxes: [] }
   assert.deepEqual(scanAdvice({ noisy, sprayMm: null }), [{ kind: 'noisy', faces: 2, area: 1500, sigma: 0.06, rest: 0.012, sprayed: false }])
   assert.equal(scanAdvice({ noisy, sprayMm: 0.02 })[0].sprayed, true)
+  assert.deepEqual(scanAdvice({ noisy: { ...noisy, boxes: [{ min: [0, 0, 0], max: [1, 1, 1] }] } })[0].boxes.length, 1, 'where, for the places to scan again (Y91)')
   assert.deepEqual(scanAdvice({ inferredPct: 17.1, unseen: ['-z', 'down'] }), [{ kind: 'missing', pct: 17, unseen: ['-z'] }])
   assert.deepEqual(scanAdvice({ inferredPct: 3.2 }), [])
   assert.deepEqual(scanAdvice(), [])

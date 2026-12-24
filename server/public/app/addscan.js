@@ -6,7 +6,7 @@
 import { $, FINISHED, api, detail, esc } from './core.js'
 import { num } from '../format.js'
 import { t, tn } from '../i18n.js'
-import { len, tu } from '../lengths.js'
+import { len, lenAsIs, tu } from '../lengths.js'
 import { fail } from '../ui.js'
 import { select } from './detail.js'
 import { sendScan } from './upload.js'
@@ -54,6 +54,9 @@ export function addedHtml(result) {
   const now = inferred(result.provenance)
   const said = [t('{file} was added.', { file: a.file })]
   if (was !== null && now !== null) said.push(t('Of the part {now} % is now without a scan, {was} % before.', { now: num(now), was: num(was) }))
+  if (a.across) said.push(tu('Its size along {axis} is the {mm} mm you read with calipers, not one the scans measured.', { axis: a.across.axis, mm: lenAsIs(a.across.mm) }))
+  if (a.byHand?.length) said.push(t('Only the places you picked hold it one way or more ({ways}): sizes across there are no better than the picking, and the part is not built again for them.', { ways: a.byHand.map((l) => l.axis).filter((x, i, l) => l.indexOf(x) === i).join(', ') }))
+  if (a.filled) said.push(tn(a.filled.of, 'Of the {n} place to scan again {seen} is scanned now.', 'Of the {n} places to scan again {seen} are scanned now.', { seen: num(a.filled.seen) }))
   if (a.taken === 'unseen') said.push(t('The part looks the same turned over: it was taken as the side not scanned before.'))
   const places = a.places ?? []
   if (!places.length) said.push(t('The part fits it.'))

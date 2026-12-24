@@ -516,7 +516,7 @@ order given, two or three workers at once.
 | P1 | 14 No API key needed | built, not proven | `ROADMAP.md` D10, asked for by the owner on 24 December. Built and tried with stand-ins: your own agent (Claude Code, Claude Desktop, Codex) as a choice in the first-run window; a Connect button for each; "Ready" shown once it works; the job opened in Codex by a button. Switched off until their makers answer: Open in Claude Code, and Continue with ChatGPT. Left: the proof with real agents on your own plans |
 | P1 | 4 In place of QuickSurface Pro and Design X, by hand | now | Built 24 December: X1's measuring, X40, X29, X11 (the app's half; a cylinder from numbers is the engine's). Left: X13; X37; X23, X26, X24 (after batch 9's Extend); X1's mending. Then what the built ones left: X16 (a box; rounds and chamfers in *Every region*), X7 (By symmetry's time, an edge as a line), X4 (the slider's 5.6 s), X5 (split by a line drawn) |
 | P1 | 9 Banana Scan, for batch 4 | now | X21's Extend (a P2, but X24 needs it); X25, with what is left of row 5 of the engine's table below; X10's half in the engine; Y94's half in the engine; W92's "There is no feature 0"; a time limit that holds for a patch network over a whole part (W43) |
-| P1 | 10 What the scan does not show | now | A10, reference photos for the AI model (asked for by the owner, 24 December); B8's rest (points picked on the page, a flat part turned over); then Y91, scan again where the model asks |
+| P1 | 10 What the scan does not show | built 24 December | A10, reference photos for the AI model, but its proof with a paid model on a real broken part; B8's rest (points picked on the page, a flat part turned over) and Y91, scan again where the model asks, both on made scans only: Y91 leaves a noisy face's own points in the scan, and its bridge half is not tried with a scanner |
 | P1 to P3 | 5 Small mends | now | *Done 24 December:* a spline's tooth on a body turned at its root (W91); Y50's slots, in a check; "trial" on a route's scans and the scan's temperature in the record (REQ-42, Y107); what the privacy note could not say truthfully (`docs/licensing-plan.md`, section 11); the end date in the signed update list (S14) and a build attestation (REL-3), both first used by the next release; C8, F7 to F10 (`AUDIT-2026-11-30.md`). *Left:* W75, W76, W80, W86 but its P3 file. K91 to K94. The 3MF's colours (K48, K53, K63) |
 | P1, P2 | 11 Captures, without driving the scanner | 8 | A plan chosen as a scan comes through the bridge (Y49, Y16); the fusion helper in the installers, with its choice in Settings (Y55); Y71 on full-field frames, Y19's half-size depth. Then Y93's sums, Y15, Y17's test, Y21's rest, the bridge's half of Y42 and Y78, Y95, Y88's part temperature, Y97, Y80, Y83, Y98 on a recorded scan, Y43's list |
 | P2 | 12 Batch 4's second round | 4, 9 | X14, X32, X31, X41, X9, X38, X8, X39, X30, X15, X20, X17, the rest of X21, X35, X28, X18, X42's own keys, X45. X44 puts them in another order once it was run |
@@ -647,9 +647,9 @@ the plan that owns it:
 - The cleanup: `CLEANUP.md` phase 8 (K80 to K94): K81 built, K80 built and
   measured, off by default as it is not yet as good as by hand on every scan;
   K82 to K90 built, K91 to K94 not built.
-- New functions: `ROADMAP.md` A9, B7, B8 and D8, built; D9, not built, nor
-  A10 (reference photos) and D10 (your own agent or ChatGPT plan in place of a
-  key), both added on 24 December.
+- New functions: `ROADMAP.md` A9, B7, B8, D8, A10 (reference photos) and D10
+  (your own agent in place of a key), built, the last two not yet proven with
+  a paid model or a real agent; D9, not built.
 - The page's own views on the graphics card: `GPU.md` GP26, not needed so
   far, and GP27, not built.
 - The engine's mesh tools on the cleanup page: `SCANRULER-0.15.md` SR14, built

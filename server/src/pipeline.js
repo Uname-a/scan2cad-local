@@ -30,6 +30,7 @@ import { draftWalls, pickDrafted } from './walldraft.js'
 import { boxesWords, buildBoxes, readBoxes } from './mouldedboxes.js'
 import { buildShell, MOULDED_FITS, MOULDED_GAIN, readOtherwise, readShell, settleRibs, shellParameters, shellWords } from './moulded.js'
 import { noisySummary, scanAdvice, unseenSides } from './scanadvice.js'
+import { askAgain } from './scanagain.js'
 import { chamferEdges, closedCuts, cutThreads, cutsNote, drilledPatternItems, exactPatterns, FINISH_FROM, holePatternFeatures, holePatterns, patternWords, readBevels, roundsOrBevels, sketchPatternItems, surfaceBody, worthFinishing } from './details.js'
 import { cadScripts, readTree } from './cadscript.js'
 import { LATE_MOST, fitLimitOf, fitOutline, isLate, limited } from './outlinefit.js'
@@ -53,6 +54,8 @@ import { fillScanHoles } from './holes.js'
 import { dimensionGuarded } from './dimensions.js'
 import { dropEmptyWork, dropWorkFile, partProvenance } from './provenance.js'
 import { PIECE_BODY, WHOLE_BODY, brokenBrief } from './broken.js'
+import { photosBrief, photosFor } from './photos.js'
+import { photosToSend } from './photopage.js'
 import { withPrintClearance } from './printable.js'
 import { SMOOTH, boxCuts, boxInRun, describeBox, smoothWords } from './prepare.js'
 import { describeMarked, forgetScanPoints, leaveOutMarked, noteScanPoints, scanPrint } from './marks.js'
@@ -1187,6 +1190,12 @@ async function modelAndFinish({ engine, settings, s, job, result, call, tryCall,
   const regionsText = [regionsRead ? regionsNote(regionsRead) : '', cutsText].filter(Boolean).join('\n')
   const facts = (external || llm) && !resume ? await scanFacts({ dir: job.dir, bounds, signal, tol: qa?.tessellation?.cad ? tol.T : null }).catch((err) => (err.code === 'cancelled' ? Promise.reject(err) : (log(`The scan's readings for the model failed: ${err.message}`), null))) : null
   const factsNote = [scanFactsNote(facts), regionsText].filter(Boolean).join('\n\n')
+  // The person's photos (photos.js, ROADMAP.md A10): for whoever models the part and can look at them, and said where nobody can.
+  const given = photosFor(job.photos)
+  const photos = (external || llm) && given.length ? await photosToSend({ jobDir: job.dir, photos: given, small: Boolean(chosen?.contextTokens && chosen.contextTokens < 128000), sees: external || llm.vision, log }) : null
+  if (!modelled) result.photos = given.length && !job.handed ? { given: given.map(({ shows, note }) => ({ shows, note })), seen: (photos?.pictures ?? []).flatMap((p, k) => (p ? [k + 1] : [])) } : undefined
+  if (given.length && !job.handed && !modelled && !result.photos.seen.length)
+    result.warnings.push(`${given.length === 1 ? 'The photo was' : `The ${given.length} photos were`} not looked at: ${!external && !llm ? 'the built-in route models from the scan alone' : photos?.pictures.length ? 'they could not be read' : 'the AI model is set up without vision'}.`)
   const seedNote = (external || llm) && !resume && !job.broken && s.pipeline?.seedFromRoute === true ? await seedFromRoute({ engine, bounds, T: tol.T, call, tryCall, log, result, signal, dir: job.dir, cadExport: Boolean(qa?.tessellation?.cad) }) : ''
   if (job.handed) {
     // The person modelled it, in Studio: taken as it stands, nothing of it snapped, mended or tried against the
@@ -1200,7 +1209,7 @@ async function modelAndFinish({ engine, settings, s, job, result, call, tryCall,
     await waitForBodies(call, { log, signal, solidMs: 10000, busyMs: REOPEN_LIMIT_MS }).catch((err) => (err.code === 'no_solid' ? null : Promise.reject(err)))
   } else if (external) {
     route = 'agent'
-    const opening = openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps: s.llm.maxSteps, seedNote, factsNote })
+    const opening = [openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps: s.llm.maxSteps, seedNote, factsNote, photos: given }), photosBrief(photos?.list, { seen: result.photos?.seen.length ?? 0 })].filter(Boolean).join('\n\n')
     // The brief the app's own model gets, its system prompt then the opening message: one text for the agent to read first.
     const brief = `${systemPrompt({ maxSteps: s.llm.maxSteps })}${languageNote(languageName(languageOf(s)))}
 
@@ -1215,6 +1224,7 @@ ${resumeNote(resume)}` : opening}`
       engine,
       job,
       brief,
+      photos,
       // Names kept out of what the person's own agent reads too, as from the app's model (AUDIT-2026-11-30 S13).
       hideNames: job.hideNames ?? s.privacy?.hideNames === true,
       signal,
@@ -1251,10 +1261,11 @@ ${resumeNote(resume)}` : opening}`
     const before = resume?.usage ?? null
     const maxSteps = Math.max(15, s.llm.maxSteps - (before?.turns ?? 0))
     const maxCost = resumedCostLimit(s.llm, before)
-    const opening = openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps: s.llm.maxSteps, seedNote, factsNote })
+    const opening = openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps: s.llm.maxSteps, seedNote, factsNote, photos: llm.vision ? given : [] })
     const agent = await runAgent({
       engine,
       llm,
+      photos,
       reviewer,
       fallback: fb?.llm ?? null,
       fallbackRefused: fb?.refused ?? null,
@@ -1295,7 +1306,7 @@ ${resumeNote(resume)}` : opening}`
     // The engine's page gone under it: the run's to deal with (afresh.js), not a model that failed.
     if (agent.lost) throw agent.lost
     result.agent = { model: llm.label, usage: addedUsage(before, agent.usage), finish: agent.finish, error: agent.error ?? null, stoppedBy: agent.stoppedBy ?? null, fallback: agent.fallback ?? null }
-    if (agent.fallback) result.warnings.push(`${agent.fallback.from} failed at turn ${agent.fallback.turn} (${agent.fallback.reason}: ${agent.fallback.error}): the fallback model, ${agent.fallback.to}, carried on from there.`)
+    if (agent.fallback) result.warnings.push(`${agent.fallback.from} failed at turn ${agent.fallback.turn} (${agent.fallback.reason}: ${agent.fallback.error}): the fallback model, ${agent.fallback.to}, carried on from there${photos && llm.vision && fb?.llm?.vision === false ? ', without the photos, as it is set up without vision' : ''}.`)
     spendWarnings(result, agent, s.llm.maxCostUsd)
     // The second opinion's key refused: the part finished without it, and the report says so (AUDIT Q4).
     if (agent.reviewer?.error) result.warnings.push(agent.reviewer.error)
@@ -1411,6 +1422,7 @@ ${resumeNote(resume)}` : opening}`
     }
   }
   result.route = route
+  if (route.includes('profile') && result.photos?.seen.length) result.warnings.push("The part is the built-in route's, which does not look at photos: what only they show is not in it.")
   result.bodyCheck = partBodies(check, result.leftovers, hidden)
   if (!hasBody()) throw new Error('No closed solid could be built from this scan.')
   // The built-in route makes one part: more solids than one, or a hollow inside, is a piece cut off or sealed in — said, never passed quietly.
@@ -1795,9 +1807,12 @@ async function editOnce(job, request, ctx, kept) {
     if (!fs.existsSync(asBuilt)) fs.copyFileSync(project, asBuilt)
     log(`Asking ${chosen.llm.label}: "${request.instruction}"`)
     const fb = fallbackFor(settings)
+    const photos = await photosToSend({ jobDir: job.dir, photos: photosFor(job.photos, request.photos ?? []), small: Boolean(chosen.contextTokens && chosen.contextTokens < 128000), sees: chosen.llm.vision, log })
+    if (photos && !photos.pictures.some(Boolean)) result.warnings.push(`The photo${photos.list.length === 1 ? '' : 's'} given with the change ${photos.list.length === 1 ? 'was' : 'were'} not looked at: ${chosen.llm.vision ? 'they could not be read' : 'the AI model is set up without vision'}.`)
     const agent = await runAgent({
       engine,
       llm: chosen.llm,
+      photos,
       fallback: fb?.llm ?? null,
       fallbackRefused: fb?.refused ?? null,
       job: { id: job.id, dir: job.dir, name: job.name },
@@ -1832,7 +1847,7 @@ async function editOnce(job, request, ctx, kept) {
     // Nothing made: the part stays as it was, files and all.
     if (fin.status !== 'met' && !fin.changes?.length) throw new Error(`the model found no way to make it — ${String(fin.summary ?? 'it gave no reason').slice(0, 400)}`)
     changes = fin.changes?.length ? fin.changes.map(String) : [String(fin.summary ?? 'no change described').slice(0, 300)]
-    instructionRecord = { instruction: request.instruction, status: fin.status, summary: String(fin.summary ?? '').slice(0, 1500), model: chosen.llm.label, ...(agent.fallback ? { fallback: agent.fallback } : {}), usage, assumptions: fin.assumptions ?? [], ...(request.choice ? { choice: request.choice } : {}) }
+    instructionRecord = { instruction: request.instruction, ...(photos ? { photos: photos.list.map(({ shows, note }) => ({ shows, note })) } : {}), ...(fin.inferred?.length ? { inferred: fin.inferred } : {}), status: fin.status, summary: String(fin.summary ?? '').slice(0, 1500), model: chosen.llm.label, ...(agent.fallback ? { fallback: agent.fallback } : {}), usage, assumptions: fin.assumptions ?? [], ...(request.choice ? { choice: request.choice } : {}) }
     for (const c of changes) log(`Changed: ${c}`)
     if (fin.status !== 'met') log(`The model could not fully make the change: ${String(fin.summary ?? '').slice(0, 400)}`)
     // Paid for: saved, so that a freeze from here on does not ask the model again.
@@ -2101,6 +2116,8 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
   const missing = scanAdvice({ inferredPct: result.provenance?.inferredPct, unseen: result.unseen })
   result.scanAdvice = [...(result.scanAdvice ?? []).filter((a) => a.kind !== 'missing'), ...missing]
   for (const a of missing) log(`Scan advice: ${a.pct} % of the part has no scan near it${a.unseen.length ? ` (not scanned: ${a.unseen.join(', ')})` : ''}`)
+  // Where the part and the scan part company for want of scan, to be scanned again (scanagain.js, CAPTURE.md Y91).
+  await askAgain({ dir, T, result, whole: pc?.whole ?? null, tryCall, log })
   // The engineer's two bands (AUDIT Q3) on the same readings: ±0.1 mm ideal, ±0.25 mm tolerable.
   result.bands = await toleranceBands({ dir, T, log })
   // A broken part carried on past its scan: the share again, without the scan at the break, beside the review's own.
@@ -3365,7 +3382,7 @@ export function overhangsNote(list) {
 /** Under this share within ±T the built-in route's part is no start for the model: it would mislead more than help. */
 export const SEED_MIN = 50
 
-function openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps, seedNote = '', factsNote = '' }) {
+function openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps, seedNote = '', factsNote = '', photos = [] }) {
   const lines = [
     `Part: ${job.name}`,
     `Scan file: ${result.scanFile} (opened; ${result.scan?.triangles ?? '?'} triangles, size ${result.scan?.size ?? '?'} mm)`,
@@ -3380,7 +3397,7 @@ function openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps
     '',
     `Scan bounds after align_auto: ${JSON.stringify(bounds)}`,
     hintFacts(result.hints),
-    brokenBrief(job.broken),
+    brokenBrief(job.broken, photos),
     `align_auto note: ${result.align?.note ?? align?.note ?? ''}`,
     '',
     `scan_qa: ${JSON.stringify(qa).slice(0, 5000)}`,

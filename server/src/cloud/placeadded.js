@@ -14,7 +14,10 @@
 // - nothing the two share holds it one way: a plate's two sides share its
 //   walls alone, along which either slides, and the thickness it would then
 //   measure is made up. The scanner's marker dots, seen by both, hold it; so
-//   do files in one frame, and pairs of points given.
+//   do files in one frame, and pairs of points given. A plate simply turned
+//   over is placed too where the person says what calipers read across it
+//   (across): that way it lies as far from the first as they say, every
+//   other way as the walls hold it.
 
 import { Grid } from './grid.js'
 import { IDENTITY, MAX_INSIDE, MIN_OVERLAP, applyTo, compose, fitDots, fitTwo, icp, intrusion, invert, measure, pairsPose, poseFrom, prepareScan, rodrigues, voxelFor } from './register.js'
@@ -47,6 +50,8 @@ const SHOWS_MORE = 0.1
 /** Markers a place rests on, at least, and within this of one another (mm). */
 const DOTS = 3
 const DOT_WITHIN = 0.6
+/** This many of its thinned points in the places asked for, at least, tell which way a scan of a like-sided part lies. */
+const ASKED_POINTS = 5
 /** Files in one frame lie on one another as they are, to this (mm). */
 const ONE_FRAME = 0.3
 
@@ -106,7 +111,7 @@ export function overSurface(soup, count = 60_000) {
       out.N[3 * k + a] = nrm[3 * i + a]
     }
   }
-  return evenly(out, count)
+  return { ...evenly(out, count), area: total }
 }
 
 /** A symmetric matrix's own axes (Jacobi): { values, vectors (rows) }, the least first. */
@@ -375,20 +380,115 @@ function turnsOf(part) {
 
 const LITTLE = 'little'
 
+/** A face taken as one within this of its plane (mm). */
+const WINDOW = 0.3
+/** The two faces calipers go over are parallel: the walls between them already have them so to this (sine), or that is not so. */
+const SQUARE = { shape: Math.sin((1.5 * Math.PI) / 180), points: Math.sin((4 * Math.PI) / 180) }
+
+/** The face of a cloud, posed by T, that lies out furthest along u (a unit direction): { n (its outward normal), d (how far out along it), points }, or null where nothing flat faces so. */
+function faceOut({ P, N, n: count }, T, u) {
+  const at = []
+  const nrm = []
+  for (let i = 0; i < count; i++) {
+    const [a, b, e] = [N[3 * i], N[3 * i + 1], N[3 * i + 2]]
+    const m = [T[0] * a + T[4] * b + T[8] * e, T[1] * a + T[5] * b + T[9] * e, T[2] * a + T[6] * b + T[10] * e]
+    if (m[0] * u[0] + m[1] * u[1] + m[2] * u[2] < 0.97) continue
+    at.push(applyTo(T, P[3 * i], P[3 * i + 1], P[3 * i + 2]))
+    nrm.push(m)
+  }
+  const need = Math.max(HELD_POINTS, HELD_SHARE * count)
+  if (at.length < need) return null
+  const dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2]
+  const unit = (v) => v.map((x) => x / (Math.hypot(...v) || 1))
+  let n = unit(nrm.reduce((t, m) => [t[0] + m[0], t[1] + m[1], t[2] + m[2]], [0, 0, 0]))
+  let on = null
+  // The furthest layer with its share of the points, squared to its own normals, then to its own plane.
+  for (let k = 0; k < 3; k++) {
+    const d = at.map((p) => dot(p, n))
+    const order = [...d.keys()].sort((i, j) => d[j] - d[i])
+    on = null
+    for (let i = 0, j = 0; i < order.length && !on; i++) {
+      while (j < order.length && d[order[i]] - d[order[j]] <= WINDOW) j++
+      if (j - i >= need) on = order.slice(i, j)
+    }
+    if (!on) return null
+    const mid = [0, 1, 2].map((a) => on.reduce((t, i) => t + at[i][a], 0) / on.length)
+    if (k < 1) {
+      n = unit(on.reduce((t, i) => [t[0] + nrm[i][0], t[1] + nrm[i][1], t[2] + nrm[i][2]], [0, 0, 0]))
+      continue
+    }
+    const H = [0, 1, 2].map((a) => [0, 1, 2].map((b) => on.reduce((t, i) => t + (at[i][a] - mid[a]) * (at[i][b] - mid[b]), 0) / on.length))
+    const v = axes6(H).vectors[0]
+    if (Math.abs(dot(v, n)) < 0.97) return null
+    n = dot(v, n) < 0 ? v.map((x) => -x) : v
+  }
+  const d = on.map((i) => dot(at[i], n)).sort((x, y) => x - y)
+  return { n, d: d[d.length >> 1], points: on.length }
+}
+/** How far a cloud, posed by T, reaches along u, a few stray points past it left out. */
+function reachOut({ P, n }, T, u) {
+  const d = new Float32Array(n)
+  for (let i = 0; i < n; i++) {
+    const p = applyTo(T, P[3 * i], P[3 * i + 1], P[3 * i + 2])
+    d[i] = p[0] * u[0] + p[1] * u[1] + p[2] * u[2]
+  }
+  d.sort()
+  return d[Math.floor(0.998 * (n - 1))]
+}
+
+/**
+ * The new scan B, at T, turned and moved so that its face out one way along u and the first scan A's out the other are
+ * parallel and `across` apart: { T, now (how far apart they were), turned (sine) }, or { T: null, least }: no two such
+ * faces, or not nearly parallel already (least null), or either scan alone reaches further than that (least, mm).
+ */
+export function setAcross(A, B, T, u, across, square = SQUARE.shape) {
+  const still = [...IDENTITY]
+  let best = null
+  for (const s of [1, -1]) {
+    const a = faceOut(A, still, u.map((x) => s * x))
+    const b = a && faceOut(B, T, u.map((x) => -s * x))
+    if (b && (!best || Math.min(a.points, b.points) > Math.min(best.a.points, best.b.points))) best = { a, b }
+  }
+  if (!best) return { T: null, least: null }
+  const { a, b } = best
+  const out = a.n
+  // The least turn that sets the one face square to the other, about the middle of the new scan.
+  const to = out.map((x) => -x)
+  const x = [b.n[1] * to[2] - b.n[2] * to[1], b.n[2] * to[0] - b.n[0] * to[2], b.n[0] * to[1] - b.n[1] * to[0]]
+  const turned = Math.hypot(...x)
+  if (turned > square) return { T: null, least: null }
+  const M = rodrigues(x.map((v) => (turned > 1e-12 ? (v * Math.asin(turned)) / turned : 0)))
+  const c = [0, 0, 0]
+  for (let i = 0; i < B.n; i++) applyTo(T, B.P[3 * i], B.P[3 * i + 1], B.P[3 * i + 2]).forEach((v, k) => (c[k] += v / B.n))
+  const at = compose(poseFrom(M, [0, 1, 2].map((k) => c[k] - (M[3 * k] * c[0] + M[3 * k + 1] * c[1] + M[3 * k + 2] * c[2]))), T)
+  const under = faceOut(B, at, to)
+  if (!under) return { T: null, least: null }
+  // What each reaches on its own, from its face to where its walls stop.
+  const least = Math.max(a.d + reachOut(A, still, to), under.d + reachOut(B, at, out))
+  if (least > across + 0.5) return { T: null, least }
+  const now = a.d + under.d
+  for (let k = 0; k < 3; k++) at[12 + k] -= (across - now) * out[k]
+  return { T: at, now, turned }
+}
+
 /**
  * The new scan placed. first, second: { P, N, n } (evenly: a sample of each in no order), the first in the run's axes,
  * the second in its own, mm; soup: the part's triangles in the run's axes; T: the tolerance; frame: the pose that puts
  * the new file where the first file's own coordinates have it, or null; dots: { first, second }, each scan's marker
  * dots ([[x, y, z]]) in its frame; pairs: [{ other, mesh }] given by hand (on the new scan; the same place in the run's
  * axes); shows: 'unseen' where the person added the scan for a side the first did not see (it settles which of a
- * part's like sides it shows), 'any' where not.
+ * part's like sides it shows), 'any' where not; across: what calipers read across the part (mm), which places it the one
+ * way the shared surface does not hold it, or null; asked: boxes the first scan was found wanting at (scanagain.js):
+ * of places that fit as well, the one that shows them.
  *
  * Returns { placed, why (null; 'little', 'conflict', 'ambiguous', 'loose', 'nothing'), T (into the run's axes), source
  * ('shape', 'markers', 'frame', 'points'), overlap (its share on the first scan), rms (there, mm), inside, onPart (its
  * share on the part as built), shows (its share where the first scan saw nothing), dots (matched), taken ('unseen'
- * where the person's word settled the side), loose ([{ how, axis }]) }.
+ * where the person's word settled the side), loose ([{ how, axis }]: the ways nothing holds it, refused; where it is placed by points, held
+ * by them alone), across ({ mm, axis } where the calipers' figure placed it), least (mm: what the scans reach across
+ * without it, where that is more than the figure) }.
  */
-export function placeAdded({ first, second, soup, T: tolerance = 0.1, frame = null, dots = {}, pairs = null, shows = 'unseen', seed = 1, log = () => {} }) {
+export function placeAdded({ first, second, soup, T: tolerance = 0.1, frame = null, dots = {}, pairs = null, shows = 'unseen', across = null, asked = [], seed = 1, log = () => {} }) {
   const v = voxelFor(first.P, first.n, 8000)
   const A = prepareScan(first.P, first.n, v, { N: first.N, dense: 80_000 })
   const B = prepareScan(second.P, second.n, v, { N: second.N, dense: 80_000 })
@@ -484,6 +584,22 @@ export function placeAdded({ first, second, soup, T: tolerance = 0.1, frame = nu
   }
   log(`${good.length} place${good.length === 1 ? '' : 's'} fit${good.length === 1 ? 's' : ''}: ${good.slice(0, 6).map((g) => `${Math.round(100 * g.onPart)} % on the part, ${Math.round(100 * g.overlap)} % on the first scan${g.dots ? `, ${g.dots} markers` : ''}`).join('; ')}`)
 
+  /** Of places that fit as well, the one that shows most of what was asked for (CAPTURE.md Y91), where another shows little of it; null else. */
+  const showsAsked = (list) => {
+    if (!asked?.length || shows !== 'unseen' || list.length < 2) return null
+    const seen = list.map((g) => {
+      let n = 0
+      for (let i = 0; i < S.n; i++) {
+        const p = applyTo(g.T, S.P[3 * i], S.P[3 * i + 1], S.P[3 * i + 2])
+        if (asked.some((b) => p.every((x, k) => x >= b.min[k] - v / 2 && x <= b.max[k] + v / 2))) n++
+      }
+      return n
+    })
+    const top = Math.max(...seen)
+    if (top < ASKED_POINTS || Math.min(...seen) > top / 2) return null
+    return list.filter((_, i) => seen[i] > 0.8 * top)[0]
+  }
+
   // ---- which of them
   const same = good.filter((g) => g.score >= AS_GOOD * good[0].score)
   let pick = null
@@ -497,6 +613,9 @@ export function placeAdded({ first, second, soup, T: tolerance = 0.1, frame = nu
   } else if (most >= DOTS && same.filter((g) => g.dots === most).every((g, _, l) => apart(S, g.T, l[0].T) < 1)) {
     pick = same.filter((g) => g.dots === most).sort((x, y) => (y.given ? 1 : 0) - (x.given ? 1 : 0))[0]
     source = 'markers'
+  } else if ((pick = showsAsked(same))) {
+    // Asked for places the first scan lacks: a part whose sides are alike lies the way that shows them.
+    if (same.length > 1) taken = 'unseen'
   } else {
     // The two scans together, one way and another: the same part, or not.
     const gate = Math.max(1.5 * v, 2 * tolerance)
@@ -525,18 +644,43 @@ export function placeAdded({ first, second, soup, T: tolerance = 0.1, frame = nu
 
   // ---- on all its points
   // From where the markers, the points or the file put it: what the fit on fewer of them moved it by is not kept.
-  const close = heldFit(B, pick.given ? pick.start : pick.T, A)
+  let close = heldFit(B, pick.given ? pick.start : pick.T, A)
   if (close.loose) pick = { ...pick, ...judge(close.T), loose: close.loose, middle: close.middle, dots: matched(close.T) }
   if (!ok(pick)) return none(LITTLE, { ...told(pick), T: null })
 
   // ---- held every way, or by something else, or the same part whichever way it slides (a round one, turned)
-  const loose = pick.loose.filter((w) => {
-    if (source !== 'shape') return false
+  const open = pick.loose.filter((w) => {
+    if (source !== 'shape' && source !== 'points') return false
     const gate = Math.max(v / 2, 2 * tolerance)
     const grid = new Grid(part.dense.P, part.dense.n, gate)
     const P = { P: part.dense.P, N: part.dense.N, n: part.dense.n, grid }
     return ![2, 9, 31].every((mm) => onIt(P, along(w, pick.middle, mm), P, gate, 7) >= SAME)
   })
-  if (loose.length) return none('loose', { ...told(pick), T: null, loose: loose.map(looseWords) })
-  return { placed: true, why: null, source, taken, loose: [], ...told(pick) }
+  const ways = open.map((w) => ({ ...looseWords(w), w }))
+  // One way it slides, and what calipers read across it there: that far from the first and parallel to it, as calipers
+  // find a flat part, and held every other way as before.
+  const slides = ways.filter((w) => w.how === 'along')
+  const list = ways.map(({ how, axis }) => ({ how, axis }))
+  let said = null
+  let rest = ways
+  if (across > 0 && slides.length === 1) {
+    const [{ w, axis }] = slides
+    const u = w.move.map((q) => q / Math.hypot(...w.move))
+    for (let k = 0; k < 2; k++) {
+      const set = setAcross(A.dense, B.dense, pick.T, u, across, SQUARE[source])
+      if (!set.T) return none(set.least === null ? 'loose' : 'across', { ...told(pick), T: null, least: set.least, loose: list })
+      if (!k) {
+        log(`Set ${across} mm across it along ${axis}, as given: ${Math.abs(across - set.now).toFixed(3)} mm from where it lay, turned ${(Math.asin(set.turned) / DEG).toFixed(2)}°`)
+        close = heldFit(B, set.T, A)
+      }
+      pick = { ...pick, ...judge(k || !close.loose ? set.T : close.T) }
+    }
+    if (!ok(pick)) return none('across', { ...told(pick), T: null, least: null, loose: list })
+    said = { mm: across, axis }
+    // The two faces hold it from tipping too: about any way but the one they are apart.
+    rest = ways.filter(({ how, w: q }) => how === 'round' && Math.abs(q.turn.reduce((t, v, a) => t + v * u[a], 0)) > 0.5 * Math.hypot(...q.turn))
+  }
+  const loose = rest.map(({ how, axis }) => ({ how, axis }))
+  if (loose.length && source === 'shape') return none('loose', { ...told(pick), T: null, loose })
+  return { placed: true, why: null, source, taken, across: said, ...told(pick), loose }
 }

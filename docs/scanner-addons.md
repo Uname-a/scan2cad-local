@@ -36,6 +36,7 @@ GET  /api/scanners/<id>/preview/<project>   the project's picture (only one the 
 POST /api/scanners/<id>/take                { project, rel, start, ...a dropped scan's details } → the job
 POST /api/scanners/<id>/take                { pieces: [{ project, rel }], ... } → one job of two to eight scans, the pieces of one part
 POST /api/scanners/<id>/scan                { details, whole } → its program started (unless open) and its next scan waited for
+POST /api/scanners/<id>/scan                { addTo: <a finished part's job> } → its next scan added to that part
 POST /api/scanners/<id>/scan/stop           the waiting stopped
 ```
 

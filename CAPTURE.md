@@ -2261,6 +2261,35 @@ second half of Y78 and for Y83.
   those places are taken from it. Driving the scanner, the scanner finds its
   place on the old scan (Y60) and adds to it. The model is then rebuilt there,
   not from the start. Tried first on scans with a patch cut out on purpose.
+  - **Built (24 December)** in `server/src/scanagain.js`, for every scan, from
+    a scanner's program or a file. Once a part is measured against its scan, the part's surface with no scan
+    near it, or a fifth of the usual points, is gathered into places by the way it
+    faces; the walls of a bore are one place. Where the scan shows a surface near it,
+    off the part, the model is wrong, not the scan, and nothing is asked. Faces that read
+    noisy (B5) are asked for too. The review's places over
+    tolerance say which of them are the scan's. "Scan this again", under the scan's checks, lists
+    them with the size, the side to scan from and what helps (a single laser line for a
+    hole, a light coat of spray for a noisy face); a click turns the part to one.
+  - **The next scan** is added as any is (`ROADMAP.md` B8): only what the first
+    lacks is taken, and the part is built again only where it shows otherwise.
+    Of a part whose sides are alike the scan is laid the way that shows what
+    was asked for; before that, a second scan of a plate's patch was laid on the
+    other face and refused as showing nothing new. How many of the places it filled is
+    said. With an add-on on, "Scan again with …" starts the program and adds its next
+    scan to the part by itself (`POST /api/scanners/<brand>/scan` with
+    `addTo`).
+  - **Measured** with the real engine on a made scan of the bench's plate, a
+    16 × 14 mm patch of its top cut out (224 mm²): one place asked for, 216 mm², at its middle,
+    from above; after one further made scan none, 2.2 % of the part without a scan
+    down to 0.6 %, all of the scan within ±0.1 mm before and after. On made surfaces
+    (`test/scanagain.test.js`): a whole scan asks for nothing, nor does a pocket
+    the model lacks; the underside, a deep pocket and a thin patch are told as
+    they are.
+  - **Left:** a noisy face's own points stay in the scan, as the further scan
+    only fills what is not there: scan the part anew for those. On a mesh made
+    lighter, thin places cannot be told, nor patches under about 5 mm across. The bridge
+    half is tested with a made-up brand, not tried with a scanner; no real scan
+    and no AI model were tried. The scanner driven (Y60) is set aside.
 - **Y103 · The table turned to where the scan is thin · Both · L · P2 · after
   Y102.** After a first round the app works out which tilt and angle would
   show the places still thin or unseen: from the coverage (Y73), from the CAD

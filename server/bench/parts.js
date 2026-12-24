@@ -41,9 +41,9 @@ const topWall = (x, y) => {
 }
 
 // The bolt: an M10 × 1.5 hex bolt, 16 across flats, its thread 20 mm long with a 1 mm chamfer at the end.
-const hexSlab = (deg) => {
+const hexSlab = (deg, a = 8) => {
   const n = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180), 0]
-  return [plane([8 * n[0], 8 * n[1], 0], n), plane([-8 * n[0], -8 * n[1], 0], n.map((c) => -c))]
+  return [plane([a * n[0], a * n[1], 0], n), plane([-a * n[0], -a * n[1], 0], n.map((c) => -c))]
 }
 
 const down = { normal: [0, 0, -1], minDot: 0.9 }
@@ -205,6 +205,66 @@ export const PARTS = {
       { name: 'Centre bore Ø', kind: 'diameter', side: 'inner', at: [0, 0, 2.5], axis: z, value: 12 },
       { name: 'Eye spacing', kind: 'spacing', a: { at: [-22, 0, 2.5], axis: z }, b: { at: [22, 0, 2.5], axis: z }, value: 44 },
       { name: 'Overall length', kind: 'extent', at: [0, 0, 2.5], dir: [1, 0, 0], value: 68 },
+    ],
+  },
+
+  // Two whose photo shows what the scan does not (ROADMAP.md A10): photos drawn of the true part by photo.js.
+  linklug: {
+    title: 'Link whose broken eye had a lug',
+    why: 'The link again, but the eye broken off had a lug with a hole the other eye has not: its mirror does not give it, only a photo from before the break.',
+    part: diff(
+      union(box([-22, -12, 0], [22, 12, 5]), cyl('z', [-22, 0, 0], 12, 0, 5), cyl('z', [22, 0, 0], 12, 0, 5), box([17, 6, 0], [27, 21, 5])),
+      cyl('z', [-22, 0, 0], 2.75, -1, 6),
+      cyl('z', [22, 0, 0], 2.75, -1, 6),
+      cyl('z', [0, 0, 0], 6, -1, 6),
+      cyl('z', [22, 16.5, 0], 2.25, -1, 6),
+    ),
+    broken: rough([11, 0, 0], [1, 0.15, 0], 0.6, 5),
+    job: { broken: { mode: 'whole' } },
+    bounds: [[-34, -12, 0], [34, 21, 5]],
+    cell: 0.25,
+    hidden: [down],
+    markers: [{ at: [-11, 6, 5], normal: z, d: 3 }],
+    pose: { rotate: [8, -40, 160], move: [55, 10, 205] },
+    seed: 57,
+    photos: [{ shows: 'before', from: [0.25, -0.5, 1], note: 'The eye that broke off, before' }],
+    dims: [
+      { name: 'Thickness', kind: 'thickness', at: [-8, 8, 2.5], dir: z, value: 5 },
+      { name: 'Eye hole Ø, kept', kind: 'diameter', side: 'inner', at: [-22, 0, 2.5], axis: z, value: 5.5 },
+      { name: 'Eye hole Ø, broken off', kind: 'diameter', side: 'inner', at: [22, 0, 2.5], axis: z, value: 5.5 },
+      { name: 'Centre bore Ø', kind: 'diameter', side: 'inner', at: [0, 0, 2.5], axis: z, value: 12 },
+      { name: 'Eye spacing', kind: 'spacing', a: { at: [-22, 0, 2.5], axis: z }, b: { at: [22, 0, 2.5], axis: z }, value: 44 },
+      { name: 'Overall length', kind: 'extent', at: [0, 0, 2.5], dir: [1, 0, 0], value: 68 },
+      // Whether the lug is there at all: only the photo shows it, so its sizes are held loosely.
+      { name: 'Lug there, its width', kind: 'extent', at: [22, 13.2, 2.5], dir: [1, 0, 0], value: 10, tol: 2.5 },
+    ],
+  },
+  hexplate: {
+    title: 'Plate with a hexagonal pocket underneath',
+    why: 'A plate whose Ø8.4 hole is let into a pocket for an M8 nut on the underside, which stood on the table: the scan shows a plain hole, the photo the hexagon.',
+    part: diff(
+      box([-30, -20, 0], [30, 20, 8]),
+      cyl('z', [0, 0, 0], 4.2, -1, 9),
+      inter(...[0, 60, 120].flatMap((deg) => hexSlab(deg, 6.6)), plane([0, 0, 4], [0, 0, 1]), plane([0, 0, -1], [0, 0, -1])),
+      ...[[22, 12], [-22, 12], [22, -12], [-22, -12]].map(([x, y]) => cyl('z', [x, y, 0], 2.75, -1, 9)),
+    ),
+    bounds: [[-30, -20, 0], [30, 20, 8]],
+    cell: 0.3,
+    hidden: [down],
+    markers: [{ at: [-10, 8, 8], normal: z, d: 6 }, { at: [12, -8, 8], normal: z, d: 6 }],
+    pose: { rotate: [-14, 22, 60], move: [20, 35, 230] },
+    seed: 59,
+    photos: [{ shows: 'side', from: [0.3, 0.45, -1], up: [0, 1, 0], note: 'The underside: an M8 nut sits in it' }],
+    dims: [
+      { name: 'Thickness', kind: 'thickness', at: [15, 12, 4], dir: z, value: 8 },
+      { name: 'Length', kind: 'extent', at: [0, 17, 6], dir: [1, 0, 0], value: 60 },
+      { name: 'Width', kind: 'extent', at: [12, 0, 6], dir: [0, 1, 0], value: 40 },
+      { name: 'Hole Ø', kind: 'diameter', side: 'inner', at: [0, 0, 6], axis: z, value: 8.4 },
+      { name: 'Corner hole Ø', kind: 'diameter', side: 'inner', at: [22, 12, 4], axis: z, value: 5.5 },
+      // Only the photo shows the pocket: an M8 nut is 13 across its flats and 6.5 high, let in 4 here.
+      { name: 'Pocket, across flats', kind: 'gap', at: [0, 0, 2], dir: [1, 0, 0], value: 13.2, tol: 0.5 },
+      { name: 'Pocket, across corners', kind: 'gap', at: [0, 0, 2], dir: [0, 1, 0], value: 13.2 / Math.cos(Math.PI / 6), tol: 0.6 },
+      { name: 'Left over the pocket', kind: 'thickness', at: [5.2, 0, 6], dir: z, value: 4, tol: 1.5 },
     ],
   },
 

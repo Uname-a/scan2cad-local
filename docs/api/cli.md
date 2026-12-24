@@ -35,6 +35,9 @@ it.
 | `--units mm\|cm\|m\|in` | The scan's units, when its file does not say. |
 | `--broken whole\|piece` | A broken part: rebuilt whole, or the missing piece alone. |
 | `--description <text>` | What the part is: material, process, known sizes. |
+| `--photo <file>` | A photo of the part, for the AI model: what is there where the scan did not see. JPEG, PNG or WebP. It goes to the model's provider, unless the model runs on this computer, without the place, time and camera in its file. Each of the three as often as wanted, 8 photos in all, with one scan or the pieces of one part; not with `--clean` or `--route builtin`. |
+| `--photo-before <file>` | One of the part before it broke, or of another like it. |
+| `--photo-side <file>` | One of a side the scan missed. |
 | `--scanner-coordinates` | Export where the part sat in the scan, so the parts of an assembly line up. |
 | `--squared` | Export on the part's axes instead. With neither, as the app's settings say. |
 | `--pieces` | The scans are pieces of one part (its top and its underside, say): one job, each placed on the largest where they share surface and merged before modelling. |
@@ -118,7 +121,7 @@ One line per scan, as it finishes:
 ## Adding a scan to a part
 
 ```
-scan2cad add <job id> <scan> [--units mm|cm|m|in] [--shows any] [--no-rebuild] [--no-wait]
+scan2cad add <job id> <scan> [--units mm|cm|m|in] [--across <mm>] [--shows any] [--no-rebuild] [--no-wait]
 ```
 
 Another scan of a finished part of the running app, of what the first scan did
@@ -130,6 +133,7 @@ the built-in route ([`POST /api/jobs/{id}/scans`](http.md)).
 | Option | |
 |---|---|
 | `--units mm\|cm\|m\|in` | The new scan's units, when its file does not say. |
+| `--across <mm>` | What calipers read across a flat part turned over, of which both scans saw the rim alone: the new scan lies that far from the first one's side, parallel to it. |
 | `--shows any` | The scan may show nothing new: a part that looks the same turned over is then refused, not taken as the side the first scan did not see (`unseen`, the default). |
 | `--no-rebuild` | Only measure, and list where the part is otherwise. |
 | `--no-wait` | Return once it is queued. |

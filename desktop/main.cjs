@@ -1307,6 +1307,8 @@ app.whenReady().then(async () => {
       pageHost: engineWin,
       // The cleanups' searches on the graphics card (GPU.md GP15), in a window never shown.
       cardPage: new CardWindow(),
+      // Reference photos made smaller for the AI model (ROADMAP.md A10, server photopage.js), in another.
+      photoPage: new CardWindow({ title: 'Scan2CAD Local — photos', partition: 'scan2cad-photos' }),
       log,
       openInbox: !setupMode,
       apiToken,

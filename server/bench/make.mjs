@@ -8,6 +8,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { drawPart, pngOf } from './photo.js'
 import { PARTS, NOISE_MM, makeScan, makeSecond, posedDim, truthVolume } from './parts.js'
 
 export const DEFAULT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../testdata/reference')
@@ -55,12 +56,19 @@ export function makePart(id, dir = DEFAULT_DIR) {
   // A second scan of it, of what the first did not see (run.mjs --second, ROADMAP.md B8).
   const second = def.second ? `${id}-second.stl` : null
   if (second) writeStl(path.join(folder, second), makeSecond(def))
+  // Photos of the true part, for what its scan does not show (ROADMAP.md A10).
+  const photos = (def.photos ?? []).map(({ shows, note, ...view }, k) => {
+    const name = `${id}-photo${k + 1}.png`
+    fs.writeFileSync(path.join(folder, name), pngOf(drawPart(def, view)))
+    return { file: name, shows, note }
+  })
   const ref = {
     title: def.title,
     why: def.why,
     synthetic: id,
     scan: file,
     ...(second ? { second } : {}),
+    ...(photos.length ? { photos } : {}),
     units: 'mm',
     noiseMm: NOISE_MM,
     job: def.job ?? {},

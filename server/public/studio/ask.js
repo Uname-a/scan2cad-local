@@ -11,6 +11,7 @@
 // here as they see the model's. Stop takes the part back at any moment.
 
 import { num, timeText, usd } from '../format.js'
+import { pastePhotos, photoField, photoWords } from '../photos.js'
 import { t, tn } from '../i18n.js'
 import { inches, len, saySizes, tu } from '../lengths.js'
 import { ask, fail, notify } from '../ui.js'
@@ -41,6 +42,8 @@ async function openAgent(a) {
 
 /** The service's last word (GET studio/ask), or null: not asked yet. */
 let now = null
+/** The photos of the change being asked for (../photos.js, ROADMAP.md A10). */
+let photos = null
 
 // ---- what is said
 
@@ -49,7 +52,7 @@ export function question(v) {
   const cost = v.local
     ? t('It runs on this computer: nothing leaves it, and there is nothing to pay.')
     : [
-        t('What it reads of the part goes to its provider: sizes, reports, pictures of it and file names. Each change costs money, on your account there.'),
+        t('What it reads of the part goes to its provider: sizes, reports, pictures of it, file names and the photos you add. Each change costs money, on your account there.'),
         v.cost === 'none' ? t('What a call of this model costs is not known here, so no spend limit can stop it.') : v.limit > 0 ? t('It stops at {limit} a change, the limit in Settings.', { limit: usd(v.limit) }) : t('No spend limit is set in Settings.'),
       ].join(' ')
   return [t('Let {model} work on the part here?', { model: v.model }), cost, t('Each thing it does is a step you can edit or undo, and nothing is kept until you press Update the part. You are asked once each time a part is opened.')].join('\n\n')
@@ -59,7 +62,7 @@ export function question(v) {
 export function agentQuestion(v) {
   return [
     t('Let your own AI agent make this change?'),
-    t('It works in its own app, on your account there: this app counts no cost for it. It reads what it asks for of the part: sizes, reports, pictures of it and file names.'),
+    t('It works in its own app, on your account there: this app counts no cost for it. It reads what it asks for of the part: sizes, reports, pictures of it, file names and the photos you add.'),
     `${t('Then ask it, in Claude Code, Claude Desktop or another MCP client connected to Scan2CAD Local: “Take up the job waiting in Scan2CAD Local.” Settings › AI model in the main window says how to connect it.')} ${tn(v.agentWaits.come, 'It has {n} minute to take it up.', 'It has {n} minutes to take it up.')}`,
     t('Each thing it does is a step you can edit or undo, your own changes wait while it works, and Stop takes the part back at any moment. Nothing is kept until you press Update the part.'),
   ].join('\n\n')
@@ -145,6 +148,7 @@ function runCard(run) {
     'article',
     { class: `st-ask-run ${run.status}` },
     make('p', { class: 'st-ask-said', text: `“${run.text}”` }),
+    run.photos?.length ? make('p', { class: 'dim small', text: tn(run.photos.length, 'With one photo', 'With {n} photos') }) : null,
     agents ? make('p', { class: 'dim small', text: t('By your own AI agent') }) : null,
     run.steps.length ? make('ol', { class: 'st-list' }, ...run.steps.map(stepRow)) : null,
     doing,
@@ -165,6 +169,8 @@ function draw() {
   $('#st-ask-why').hidden = !why
   $('#st-ask-why').textContent = why ?? ''
   $('#st-ask-text').disabled = Boolean(now?.running)
+  $('#st-ask-photos').hidden = Boolean(now?.running)
+  photos?.draw()
   $('#st-ask-go').disabled = held || !$('#st-ask-text').value.trim()
   // No model of the app's to ask: the person's own agent is the one there is.
   $('#st-ask-go').hidden = why !== null
@@ -252,8 +258,13 @@ async function go(by = 'model') {
   await closeTool()
   if (session.busy || session.ended) return
   await followed(async () => {
-    const v = await api('studio/ask', { body: { text, about: what, by, ...(first ? { agreed: true } : {}) } })
+    const ids = await photos.send(jobId, undefined, { change: true })
+    const v = await api('studio/ask', { body: { text, about: what, by, photos: ids, ...(first ? { agreed: true } : {}) } }).catch(async (err) => {
+      await photos.unsend(jobId, ids)
+      throw err
+    })
     $('#st-ask-text').value = ''
+    photos.clear()
     if (by === 'agent') readOpeners()
     return v
   })
@@ -269,6 +280,8 @@ export async function askOpened() {
 }
 
 export function initAsk() {
+  photos = photoField($('#st-ask-photos'), { fail, words: () => (now?.on ? photoWords({ by: now.local ? 'local' : 'cloud', model: now.model, sees: now.sees !== false, change: true }) : photoWords({ by: 'external' })) })
+  pastePhotos([{ over: box(), field: photos, on: () => false }])
   $('#st-ask').onclick = () => show(box().hidden)
   $('#st-ask-close').onclick = () => show(false)
   $('#st-ask-text').addEventListener('input', draw)

@@ -93,6 +93,61 @@ test('a plate turned over shares only its walls: refused, for it could slide thr
   assert.ok(r.loose.some((l) => l.how === 'along' && l.axis === 'Z'), JSON.stringify(r.loose))
 })
 
+test('the same, with what calipers read across it: placed as far from the first as they say', () => {
+  const second = evenly(cloud(makeSecond(plate, UNDER)))
+  const r = placeAdded({ first, second, soup, across: 6 })
+  assert.equal(r.why, null)
+  assert.equal(r.source, 'shape')
+  assert.deepEqual(r.across, { mm: 6, axis: 'Z' })
+  assert.deepEqual(r.loose, [])
+  assert.ok(boxOff(r.T, UNDER) < 0.05, `${boxOff(r.T, UNDER)} mm`)
+  // The thickness is the figure given, whatever the scan's walls would let it be.
+  const thick = placeAdded({ first, second, soup, across: 6.3 })
+  assert.ok(Math.abs(boxOff(thick.T, UNDER) - 0.3) < 0.05, `${boxOff(thick.T, UNDER)} mm`)
+  // Thinner than either scan's walls are high: another part's figure, or a slip of the pen.
+  const wrong = placeAdded({ first, second, soup, across: 4 })
+  assert.deepEqual([wrong.placed, wrong.why], [false, 'across'])
+  assert.ok(wrong.least > 5.5 && wrong.least < 6.3, `${wrong.least}`)
+})
+
+test('the same, with four points picked half a millimetre off: placed, and said to lie by them alone through its thickness', () => {
+  const second = evenly(cloud(makeSecond(plate, UNDER)))
+  const there = pose(UNDER.pose)
+  const off = [[0.3, -0.2, 0.3], [-0.3, 0.2, 0.2], [0.2, 0.3, -0.4], [-0.2, -0.3, 0.3]]
+  const pairs = [[-40, 25, 3], [40, 25, 3], [40, -25, 3], [-40, -25, 3]].map((p, i) => ({ other: applyTo(there, ...p), mesh: p.map((v, a) => v + off[i][a]) }))
+  const r = placeAdded({ first, second, soup, pairs })
+  assert.equal(r.source, 'points')
+  assert.ok(r.loose.some((l) => l.how === 'along' && l.axis === 'Z'), JSON.stringify(r.loose))
+  assert.ok(offBy(r.T, UNDER).move < 0.6, JSON.stringify(offBy(r.T, UNDER)))
+  // With the calipers' figure too, that way is held by it.
+  const both = placeAdded({ first, second, soup, pairs, across: 6 })
+  assert.deepEqual(both.loose, [])
+  assert.ok(offBy(both.T, UNDER).move < 0.05 && offBy(both.T, UNDER).turn < 0.1, JSON.stringify(offBy(both.T, UNDER)))
+})
+
+test('the same, with corners picked on its two faces, each seen on one scan alone: never laid face on face', () => {
+  const second = evenly(cloud(makeSecond(plate, UNDER)))
+  const there = pose(UNDER.pose)
+  // The under face's corners on the new scan, the top face's above them on the part: a whole thickness off.
+  const pairs = [[-40, 25], [40, 25], [40, -25], [-40, -25]].map(([x, y]) => ({ other: applyTo(there, x, y, 0), mesh: [x, y, 6] }))
+  const r = placeAdded({ first, second, soup, pairs })
+  assert.deepEqual([r.placed, r.why], [false, 'conflict'])
+})
+
+test('a patch asked for again on a plate whose two faces are alike: laid the way that shows the patch', () => {
+  const patch = { min: [14, -7, 5.9], max: [30, 7, 6.1] }
+  const holed = { ...plate, hidden: [{ box: { min: [14, -7, 5], max: [30, 7, 7] } }], markers: [] }
+  const has = evenly(moved(cloud(makeScan(holed)), invert(pose(plate.pose))))
+  const again = { hidden: [{ normal: [0, 0, -1], minDot: 0.9 }], markers: [], pose: { rotate: [15, 25, 70], move: [5, 9, 200] }, seed: 6 }
+  const second = evenly(cloud(makeSecond({ ...plate, markers: [] }, again)))
+  const r = placeAdded({ first: has, second, soup, asked: [patch] })
+  assert.equal(r.why, null)
+  assert.ok(boxOff(r.T, again) < 0.05, `${boxOff(r.T, again)} mm`)
+  let shown = 0
+  for (let i = 0; i < second.n; i++) if (applyTo(r.T, second.P[3 * i], second.P[3 * i + 1], second.P[3 * i + 2]).every((x, k) => x >= patch.min[k] && x <= patch.max[k])) shown++
+  assert.ok(shown > 100, `${shown} points on the patch`)
+})
+
 test('the same, with marker dots both scans have: placed by them', () => {
   const spots = [[-40, 5, 3], [40, -5, 2.5], [5, 25, 3.5], [-10, -25, 2]]
   const there = pose(UNDER.pose)

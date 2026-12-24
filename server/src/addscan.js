@@ -22,7 +22,7 @@ import { MM_PER, chooseUnits } from './units.js'
 import { forgetScanPoints } from './marks.js'
 import { writeFileAtomic } from './atomic.js'
 import { readDeviationPly } from './deviation.js'
-import { placeWords } from './addedwords.js'
+import { heldWords, placeWords } from './addedwords.js'
 
 export const ADDED = 'added'
 /** The scans one part takes this way. */
@@ -43,7 +43,7 @@ export function addable(name) {
   return { ok: false, why: `Not a scan file: ${name}` }
 }
 
-/** What a request to add a scan may hold, checked: { id, file, units, pairs, shows, rebuild }. */
+/** What a request to add a scan may hold, checked: { id, file, units, pairs, across, shows, rebuild }. */
 export function addRequest(b) {
   const bad = (m) => Object.assign(new Error(m), { status: 400 })
   if (!/^[a-f0-9]{8}$/.test(String(b?.id ?? ''))) throw bad('The scan to add is not here: send it first.')
@@ -58,8 +58,13 @@ export function addRequest(b) {
     if (!Array.isArray(b.pairs) || b.pairs.length < 3 || b.pairs.length > 20 || !b.pairs.every((p) => point(p?.scan) && point(p?.part))) throw bad('pairs: three or more { scan: [x, y, z], part: [x, y, z] }, the same places on the new scan (as its file has them) and on the part.')
     pairs = b.pairs.map((p) => ({ scan: p.scan.map(Number), part: p.part.map(Number) }))
   }
+  let across = null
+  if (b.across !== undefined && b.across !== null && b.across !== '') {
+    if (typeof b.across !== 'number' || !(b.across > 0 && b.across <= 10_000)) throw bad('across: what calipers read across the part, mm.')
+    across = b.across
+  }
   if (b.shows !== undefined && !['unseen', 'any'].includes(b.shows)) throw bad('shows: unseen or any.')
-  return { id: b.id, file, units, pairs, shows: b.shows ?? 'unseen', rebuild: b.rebuild !== false }
+  return { id: b.id, file, units, pairs, across, shows: b.shows ?? 'unseen', rebuild: b.rebuild !== false }
 }
 
 /** Where an added scan's file lies. */
@@ -115,13 +120,26 @@ export function refusalWords(place) {
       return `it fits the part in ${place.ways ?? 'more than one'} different ways, and nothing tells which is right. ${again} ${points}`
     case 'loose': {
       const how = place.loose.map((l) => (l.how === 'round' ? `turn about ${l.axis}` : `slide along ${l.axis}`)).join(' and ')
-      return `it could not be placed surely: the surface the two scans share would let it ${how}, and what it measured there would be made up. ${again} ${points}`
+      // A flat part turned over: its rim is all both scans saw. One size settles it.
+      const flat = place.loose.filter((l) => l.how !== 'round')
+      const across = flat.length === 1 ? ` Say what calipers read across the part along ${flat[0].axis}, and it is placed by that.` : ''
+      return `it could not be placed surely: the surface the two scans share would let it ${how}, and what it measured there would be made up.${across} ${again} ${points}`
     }
+    case 'across':
+      return place.least ? `the calipers' figure cannot be the size across it there: one of the scans alone is ${mm(place.least)} from its face to where its walls end.` : "with the calipers' figure it does not lie on the first scan. Is it the size across the part from the side of the one scan to the side of the other?"
     case 'points':
       return `the points given do not agree with one another: the same distances differ by ${mm(place.rms)} between the two scans. Pick them again.`
     default:
       return 'it could not be placed on the first scan.'
   }
+}
+
+/** Why a scan was not placed, as the part keeps it so that it can be placed by hand (jobs.js refusedScan): { id, file, units, shows, rebuild, why, words, along }; along: the one way it slides, which calipers settle, or null. */
+export function refusedScan(request, err) {
+  const place = err?.code === 'not-placed' ? err.place : null
+  if (!place || place.placed || !request) return null
+  const slides = (place.loose ?? []).filter((l) => l.how !== 'round')
+  return { id: request.id, file: request.file, units: request.units, shows: request.shows, rebuild: request.rebuild, why: place.why, words: err.message, along: slides.length === 1 ? slides[0].axis : null }
 }
 
 const refused = (why, place = null) => Object.assign(new Error(why), { code: 'not-placed', place })
@@ -251,6 +269,8 @@ export async function addScanTo({ job, request, result, changed = false, setting
         // The first scan's marker dots, taken off it before it was aligned.
         dots: (result.markers ?? []).map((d) => inFrame(d.center, result.frame)),
         pairs: a.pairs?.map((p) => ({ other: p.scan.map((v, i) => v * k[i]), mesh: p.part })) ?? null,
+        across: a.across ?? null,
+        asked: (result.scanAgain?.places ?? []).filter((p) => p.why !== 'noisy').map((p) => p.box),
         shows: a.shows,
         out: path.join(work, 'new.stl'),
       },
@@ -263,6 +283,9 @@ export async function addScanTo({ job, request, result, changed = false, setting
     }
     const by = { markers: `by ${place.dots} marker dots both scans have`, points: 'from the points given', frame: 'where its file put it', shape: 'by the shape the two share' }[place.source]
     log(`Placed ${by}: ${pct(place.overlap)} of it on the first scan, ${place.rms?.toFixed(3) ?? '?'} mm RMS; ${pct(read.fresh)} where the first saw nothing (${read.freshArea} mm²), ${read.within === null ? '' : `${pct(read.within)} of that on the part to ±${T} mm`}`)
+    if (place.across) log(`Its size across along ${place.across.axis} is the ${place.across.mm} mm the calipers read`)
+    const byHand = place.source === 'points' && place.loose?.length ? place.loose : null
+    if (byHand) log(`Held by the points given alone: ${byHand.map((l) => (l.how === 'round' ? `turned about ${l.axis}` : `along ${l.axis}`)).join(', ')}`)
     if (place.taken === 'unseen') log('The part looks the same turned over: taken as the side the first scan did not see')
     if (!(read.fresh >= SHOWS) || !wrote.added) throw refused('it shows nothing the first scan did not see: the part is as well measured as before.', place)
     stage('merge', 40)
@@ -282,6 +305,8 @@ export async function addScanTo({ job, request, result, changed = false, setting
         source: place.source,
         taken: place.taken ?? null,
         dots: place.dots,
+        ...(place.across ? { across: place.across } : {}),
+        ...(byHand ? { byHand } : {}),
         overlap: n3(place.overlap),
         rms: n3(place.rms),
         moved: n3(merged.off),
@@ -294,6 +319,8 @@ export async function addScanTo({ job, request, result, changed = false, setting
         places: read.places,
         more: read.more,
         before: sureness(result.provenance),
+        // What was asked for, held against what is still wanting once the part is measured anew (scanagain.js).
+        ...(result.scanAgain?.places?.length ? { asked: result.scanAgain.places } : {}),
         ...(changed ? { afterChange: true } : {}),
         pose: poseInFile(place.T, result.frame, scale),
       },
@@ -312,7 +339,7 @@ export function addedStep(a) {
   const by = { markers: `by ${a.dots} marker dots`, points: 'from points given', frame: 'in its file’s own frame', shape: 'by shape' }[a.source] ?? 'where it was placed before'
   return {
     step: `added a scan, ${a.file}, placed ${by} (${pct(a.overlap)} of it on the first, ${a.rms} mm RMS)`,
-    note: `${a.freshArea} mm² the first scan did not see; what both saw is the first one's.${a.taken === 'unseen' ? ' The part looks the same turned over: it was taken as the side not seen before.' : ''}`,
+    note: [`${a.freshArea} mm² the first scan did not see; what both saw is the first one's.`, a.taken === 'unseen' ? 'The part looks the same turned over: it was taken as the side not seen before.' : '', ...heldWords(a)].filter(Boolean).join(' '),
   }
 }
 
@@ -328,13 +355,15 @@ export function rebuildInstruction(a) {
 
 /**
  * How a part is built again after a scan was added: { how: 'model', instruction }, { how: 'builtin' }, or null with
- * why ('fits': nothing to change, 'off': not asked for, 'hand': changed or made by hand, 'outside': the person's own
+ * why ('fits': nothing to change, 'off': not asked for, 'picked': points picked alone hold the scan there, 'hand': changed or made by hand, 'outside': the person's own
  * agent made it, 'nomodel'). llm: the settings' model for changes, as set up, or null.
  */
 export function rebuildPlan({ result, request, llm }) {
   const a = result.addedScans?.at(-1)
   if (!a?.places?.length) return { how: null, why: 'fits' }
   if (request?.rebuild === false) return { how: null, why: 'off' }
+  // Half a millimetre of picking shows as places too: no part is built, and no model paid, for that.
+  if (a.byHand?.length) return { how: null, why: 'picked' }
   if (llm) return { how: 'model', instruction: rebuildInstruction(a) }
   if (result.route !== 'profile') return { how: null, why: 'nomodel' }
   if (result.edits?.length) return { how: null, why: 'hand' }

@@ -37,6 +37,14 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   hand": the scan is prepared and opens in Studio with no part yet, for a
   person to model; "Update the part" checks, measures and exports it as any
   run, and no AI model is asked.
+- **The 3D view stays still while a part is changed or built again.** It
+  keeps its place and its height, and the run's steps stand in its corner.
+- **Reports on paper.** Long names break, headings stay with their tables, a
+  table that goes on has its head again, and no scroll bar is printed. A part
+  built with no AI model says "No target set" there, not "Not met". A
+  warning about thin walls is no longer repeated for each change made.
+- **A drafted part that lies a few degrees askew** is found by its bosses,
+  its holes or its ribs, and a sloping lid is less often taken for one.
 - **Studio: a handle in the view, keys, the scan under the sketch.** An
   extrude's distance, a revolve's angle and a round's radius are dragged in
   the view (a light ghost follows, the part is built when the drag rests), and

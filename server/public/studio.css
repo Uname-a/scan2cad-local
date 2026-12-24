@@ -51,6 +51,29 @@ button.st-tool:hover:not(:disabled), .st-tool[aria-pressed="true"] { background:
 
 /* ---- The lists and the view ---- */
 .st-work { display: grid; grid-template-columns: var(--st-side, 290px) 7px minmax(0, 1fr); min-height: 0; }
+body.st-docked .st-work { grid-template-columns: var(--st-side, 290px) 7px minmax(0, 1fr) 268px; }
+.st-dock { overflow: auto; padding: var(--s2) var(--s3) var(--s3); background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--s2); font-size: var(--fs-s); }
+.st-dock[hidden] { display: none; }
+.st-dock > * { flex: none; }
+.st-dock > header { display: flex; align-items: center; justify-content: space-between; }
+.st-dock h2 { margin: 0; font-size: var(--fs-s); }
+.st-dock p { margin: 0; }
+.dock-figure { display: flex; align-items: baseline; gap: var(--s2); }
+.dock-share { font-size: 26px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.dock-bars { width: 100%; height: 64px; display: block; border-bottom: 1px solid var(--line); }
+.dock-bar { position: relative; height: 34px; margin-top: calc(-1 * var(--s2)); }
+.dock-scale { height: 12px; border-radius: 0 0 3px 3px; }
+.dock-grip { position: absolute; top: -2px; width: 11px; height: 17px; margin-left: -5.5px; border: 2px solid var(--ink); border-radius: 4px; background: var(--panel); cursor: ew-resize; touch-action: none; }
+.dock-ticks span { position: absolute; top: 18px; transform: translateX(-50%); font-size: var(--fs-xs); color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dock-ticks span:first-child { transform: none; }
+.dock-ticks span:last-child { transform: translateX(-100%); }
+.st-dock label { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); margin: 0; }
+.st-dock .dock-only { justify-content: flex-start; }
+.dock-only input { width: auto; margin: 0; }
+.dock-num { display: flex; align-items: center; gap: 4px; }
+.dock-num input { width: 78px; padding: 2px 6px; }
+.st-foot #st-dock-open { padding: 0 6px; font-size: var(--fs-xs); display: inline-flex; align-items: center; gap: 4px; }
+#st-dock-open[aria-pressed="true"] { background: var(--soft); }
 .st-side { display: grid; grid-template-rows: var(--st-top, 50%) 7px minmax(0, 1fr); min-height: 0; background: var(--panel); }
 .st-pane { min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 .st-pane h2 { font-size: var(--fs-s); margin: 0; padding: 6px var(--s3) 4px; }
@@ -107,7 +130,7 @@ li:hover > .st-more, li.on > .st-more, .st-more:focus-visible, .st-more:hover { 
 .st-view.picking canvas { cursor: crosshair; }
 #st-toolbox { position: absolute; top: var(--s2); left: var(--s2); z-index: 6; width: 320px; max-width: calc(100% - 2 * var(--s2)); max-height: calc(100% - 2 * var(--s2)); overflow: auto; }
 #st-toolbox:empty, #st-context:empty { display: none; }
-#st-context { position: absolute; z-index: 4; bottom: 52px; left: var(--s2); right: var(--s2); width: fit-content; margin-inline: auto; }
+#st-context { position: absolute; z-index: 4; bottom: calc(var(--st-low, 32px) + 2 * var(--s2)); left: var(--s2); right: var(--s2); width: fit-content; margin-inline: auto; }
 .st-top { position: absolute; z-index: 5; top: var(--s2); left: 336px; right: 130px; display: grid; justify-items: center; gap: var(--s2); pointer-events: none; }
 .st-view:has(#st-toolbox:empty) .st-top { left: 130px; }
 .st-top > * { pointer-events: auto; }
@@ -134,6 +157,13 @@ li:hover > .st-more, li.on > .st-more, .st-more:focus-visible, .st-more:hover { 
 .st-low .seg, .st-low > button, .st-cut { background: var(--panel); }
 .st-low .seg button[aria-pressed="true"] { background: var(--soft); }
 .st-low button[aria-pressed="true"]:not(.seg button) { border-color: var(--accent); background: var(--soft); }
+/* What a click takes, and a window drawn over the view: whole to the right, dashed to the left (pickbar.js). */
+.st-takes button { padding: 4px 5px; }
+.st-takes button .ico { display: block; }
+.st-takes button[aria-pressed="false"]:not([data-take="usual"]) { color: var(--dim); opacity: .55; }
+.st-takes button:disabled { opacity: .25; }
+.st-window { position: absolute; z-index: 4; pointer-events: none; border: 1.5px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.st-window.touch { border-style: dashed; background: color-mix(in srgb, var(--ok) 12%, transparent); border-color: var(--ok); }
 .st-cut { display: flex; align-items: center; gap: var(--s2); padding: 2px var(--s2); border: 1px solid var(--line); border-radius: var(--radius-s); }
 .st-cut input { width: 160px; padding: 0; }
 #st-cut-say { min-width: 62px; font-variant-numeric: tabular-nums; }
@@ -184,6 +214,23 @@ body.sketching :is(#st-tabs, #st-tools, #st-side, .st-undo, #st-search, #st-rese
 .wz-left { display: grid; gap: var(--s2); }
 .wz-left p { margin: 0; }
 .wz-left .cut-line { flex-wrap: wrap; }
+/* "Fit as meant" (asmeant.js). */
+.am-parts, .am-rules, .am-numbers { display: grid; gap: var(--s2); }
+.am-parts[hidden] { display: none; }
+.am-parts p { margin: 0; }
+.am-rule { align-items: flex-start; }
+.am-rule > input { margin-top: 3px; }
+.am-rule > span > span { display: block; }
+.am-rule:has(input:disabled) { opacity: .5; }
+.am-number { display: grid; gap: var(--s1); }
+.am-number .am-of { flex: 1; min-width: 0; }
+.am-number .cut-line input { flex: 0 0 84px; }
+.am-number .cut-chips button { font-size: var(--fs-xs); padding: 2px 8px; }
+.am-number .cut-chips button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft, var(--soft)); }
+.am-far { color: var(--bad); }
+.am-each { width: 100%; border-collapse: collapse; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.am-each :is(th, td) { padding: 2px 4px; text-align: right; font-weight: 400; }
+.am-each tr > :first-child { text-align: left; }
 
 /* ---- The foot ---- */
 .st-foot { display: flex; align-items: center; gap: var(--s4); min-height: 26px; padding: 2px var(--s3); background: var(--panel); border-top: 1px solid var(--line); font-size: var(--fs-xs); white-space: nowrap; }

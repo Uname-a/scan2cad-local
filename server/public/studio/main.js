@@ -20,6 +20,8 @@ import { initKeyPlace } from './keyplace.js'
 import { commandOfKey, toolKeysFree } from './keys.js'
 import { initObjects, removeElement } from './objects.js'
 import { initPalette, openPalette } from './palette.js'
+import { initPickBar, takeKey } from './pickbar.js'
+import { initDock } from './dock.js'
 import { initRibbon } from './ribbon.js'
 import { beat, canStep, discard, keep, on, open, redo, reset, session, stepWord, undo } from './session.js'
 import { step } from './shell-act.js'
@@ -316,6 +318,7 @@ function key(e) {
     if (!session.busy && canStep(back ? 'undo' : 'redo')) step(back ? undo : redo)
     return
   }
+  if (takeKey(e)) return e.preventDefault()
   if (ctrl || e.altKey || e.repeat) return
   if (e.key === 'Enter' && picking() && !at.closest?.('button, a, summary')) endPick('done')
   else if (e.key === 'Delete') removePicked()
@@ -355,6 +358,8 @@ async function main() {
   initObjects($('#st-objects'))
   initHistory($('#st-history'))
   initRegions($('#st-view'))
+  initPickBar()
+  initDock()
   initRibbon()
   initEdges()
   on('ended', over)

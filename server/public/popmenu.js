@@ -9,12 +9,12 @@ let closeMenu = () => {}
 
 /**
  * A menu by an element or at a place on the page ({ x, y }): items [{ label, icon?, title?, run, danger?, off? (why it cannot
- * be used now) } | { line: true } | { say: text }]. Esc, a click elsewhere, a turn of the wheel, a scroll of what it
+ * be used now), upon? (called as the pointer or the keyboard comes to it) } | { line: true } | { say: text }]. Esc, a click elsewhere, a turn of the wheel, a scroll of what it
  * stands on or a pick closes it; the keyboard goes back where it was. While it is open the keys are its own.
  * over: what it stands on, whose scrolling closes it (without it, any). back(): the element the keyboard goes back to,
- * where the one it was on may be made anew meanwhile.
+ * where the one it was on may be made anew meanwhile. closed(): called once it is away, before what was chosen runs.
  */
-export function popMenu(at, items, { label = '', over = null, back: backTo = null } = {}) {
+export function popMenu(at, items, { label = '', over = null, back: backTo = null, closed = null } = {}) {
   closeMenu()
   const back = document.activeElement
   const box = document.createElement('div')
@@ -47,6 +47,7 @@ export function popMenu(at, items, { label = '', over = null, back: backTo = nul
         close()
         x.run()
       }
+      if (x.upon) for (const what of ['pointerenter', 'focus']) b.addEventListener(what, () => x.upon())
     }
   }
   function close() {
@@ -60,6 +61,7 @@ export function popMenu(at, items, { label = '', over = null, back: backTo = nul
     removeEventListener('resize', close)
     const to = backTo?.() ?? back
     if (held && to?.isConnected) to.focus({ preventScroll: true })
+    closed?.()
   }
   const away = (e) => box.contains(e.target) || close()
   const scrolled = (e) => box.contains(e.target) || (over && !e.target.contains(over)) || close()

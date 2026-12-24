@@ -159,6 +159,20 @@ export class RegionWork {
     return t < 0 ? 0 : this.label[t]
   }
 
+  /** The regions in a shape on the screen (sel, as pickTriangles takes one, what lies behind left out): those that have a triangle seen in it; whole: and lie in it with all of theirs. */
+  within(sel, whole) {
+    const { label, mesh } = this
+    const count = (mask) => {
+      const by = new Map()
+      for (let t = 0; t < label.length; t++) if (label[t] && (!mask || mask[t])) by.set(label[t], (by.get(label[t]) ?? 0) + 1)
+      return by
+    }
+    const seen = [...count(pickTriangles(mesh, { ...sel, through: false })).keys()]
+    if (!whole || !seen.length) return seen
+    const [all, inside] = [count(null), count(pickTriangles(mesh, { ...sel, through: true }))]
+    return seen.filter((id) => inside.get(id) === all.get(id))
+  }
+
   // ---- corrected by hand, each one step to undo
 
   /**

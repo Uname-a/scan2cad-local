@@ -77,7 +77,7 @@ function solve(A, b) {
 }
 
 /** The numbers x that make the places' misses least, from a first guess: off(x) gives them all, and with J, a list a number, fills in how each miss goes with it. */
-function least(x, off) {
+export function least(x, off) {
   const by = (a, b) => {
     let s = 0
     for (let j = 0; j < a.length; j++) s += a[j] * b[j]

@@ -49,12 +49,9 @@ const at = (e) => {
 }
 /** The shape drawn, as the worker finds triangles by it: through the view and to where the scan lies. */
 function onScreen(shape, points) {
-  const { camera, canvas } = viewer()
-  camera.updateMatrixWorld()
-  const m = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+  const { canvas, onScreen: matrixOf } = viewer()
   const lies = moved()
-  if (lies) m.multiply(new THREE.Matrix4().fromArray(columns(lies)))
-  return { kind: 'screen', shape, points, matrix: [...m.elements], through: held.through, viewport: [canvas.clientWidth, canvas.clientHeight] }
+  return { kind: 'screen', shape, points, matrix: matrixOf(lies ? columns(lies) : null), through: held.through, viewport: [canvas.clientWidth, canvas.clientHeight] }
 }
 
 /** Painted as the brush goes: one asked for at a time, what was painted meanwhile with the next. */

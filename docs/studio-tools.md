@@ -123,6 +123,17 @@ Delete a face, Split, Trim, Thicken, Freeform body, Patch network by curves,
 Edit a patch network, Surface, Wrap, Try a round's sizes, Fit a feature again.
 Cutaway is the view's own and was switched on there.
 
+What a click takes (`PARITY.md` X40) was tried on the bench bracket: the bar of
+kinds, an edge's loop, windows both ways, the list of what lies under the
+pointer, and seventeen edges given to one Round.
+
+The accuracy panel (X29) was tried on the same part: a round and an extrude
+dragged with it open, the tolerance and the range dragged on its bar, the worst
+places, a face picked with "Only what I am working on".
+
+"Fit as meant" (X11) was tried on the bench flange: its twelve faces taken at
+once, a wrong diameter typed, a relation left out, and what came of OK.
+
 ## Worth knowing
 
 - **Shell, Delete a face**: OK pressed while faces were still being picked used

@@ -23,7 +23,9 @@ import { tidyCut } from '../cutmath.js'
 import { canBeFlat, movedBy, sizeLabels } from '../flatview.js'
 import { scaleBar, sidesOf } from '../scalebar.js'
 import { label } from '../viewlabel.js'
+import { chainOf, cornersOf, edgeNet, loopOf, middleOf } from './edgewalk.js'
 import { edgeOfRound, piecePoints } from './handlemath.js'
+import { createWindowPick } from './windowpick.js'
 
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 const FOV = 35
@@ -237,6 +239,15 @@ export function createStage(el, { cubeHost = null } = {}) {
     col.needsUpdate = true
   }
 
+  /** The accuracy dock is open (dock.js): the scan in its colours over the part, whatever the look; those it was given last (scan.own). */
+  let accuracy = false
+  /** So that a point on a face of the part is not half in it: a hair nearer the eye. */
+  const nearer = (m) => {
+    m.onBeforeCompile = (sh) => (sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  if ( ! isOrthographic ) gl_Position.z -= 0.0006 * gl_Position.w;\n  else gl_Position.z -= 0.0006;'))
+    m.customProgramCacheKey = () => 'nearer'
+    return m
+  }
+
   /** What stands in the scene as the look and the ticks have it. */
   function dress() {
     if (part) {
@@ -247,8 +258,9 @@ export function createStage(el, { cubeHost = null } = {}) {
       if (part.coloured) part.coloured.visible = on && !byFaces
     }
     if (scan) {
-      scan.points.visible = shows.scan || look === 'scan'
-      const coloured = look === 'deviation' && Boolean(scan.d)
+      const docked = accuracy && shows.part && look !== 'scan' && Boolean(scan.d || scan.own)
+      scan.points.visible = shows.scan || look === 'scan' || docked
+      const coloured = docked || (look === 'deviation' && Boolean(scan.d))
       const whole = coloured || look === 'scan'
       const m = scan.points.material
       m.vertexColors = coloured
@@ -259,7 +271,11 @@ export function createStage(el, { cubeHost = null } = {}) {
       m.transparent = !whole
       m.depthWrite = whole
       m.needsUpdate = true
-      if (coloured) paint(scan.points, scan.d)
+      if (docked && scan.own) {
+        const col = scan.points.geometry.getAttribute('color')
+        col.array.set(scan.own)
+        col.needsUpdate = true
+      } else if (coloured) paint(scan.points, scan.d)
     }
     elementGroup.visible = shows.elements
     draw()
@@ -291,6 +307,8 @@ export function createStage(el, { cubeHost = null } = {}) {
     if (T > 0) dev = { T, R: dev?.T === T ? dev.R : 5 * T }
     began()
   }
+  /** Which points and readings the scan has: another number, others. */
+  let readingsNo = 0
   /** The scan's points: x, y, z and their deviation (withD), or x, y, z alone. */
   function setScan(buffer, withD) {
     const had = Boolean(scan?.d)
@@ -309,7 +327,7 @@ export function createStage(el, { cubeHost = null } = {}) {
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(xyz, 3))
     g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(3 * n), 3))
-    scan = { points: new THREE.Points(g, new THREE.PointsMaterial({ size: 1.5, sizeAttenuation: false })), d, box: new THREE.Box3().setFromArray(xyz) }
+    scan = { points: new THREE.Points(g, nearer(new THREE.PointsMaterial({ size: 1.5, sizeAttenuation: false }))), d, no: ++readingsNo, box: new THREE.Box3().setFromArray(xyz) }
     group.add(scan.points)
     // The first readings say the range; after that it is the person's.
     if (d && dev && !had) dev.R = defaultRange(d, dev.T)
@@ -321,6 +339,7 @@ export function createStage(el, { cubeHost = null } = {}) {
     if (!g) return
     g.applyMatrix4(new THREE.Matrix4().fromArray(columns))
     g.computeBoundingSphere()
+    scan.no = ++readingsNo
     scan.box = new THREE.Box3().setFromArray(g.getAttribute('position').array)
     // Gone from where the view looks (the scanner's own axes may lie far off): looked at again.
     if (scan.box.distanceToPoint(controls.target) > scan.box.getSize(new THREE.Vector3()).length() / 2) return fit()
@@ -499,6 +518,19 @@ export function createStage(el, { cubeHost = null } = {}) {
     draw()
   }
 
+  /** Places of the scan in colours of their own, over all but what hides them: three numbers each; null takes them away. */
+  let missPoints = null
+  function setMisses(P, colours) {
+    drop(missPoints)
+    missPoints = null
+    if (P) {
+      const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(P, 3)).setAttribute('color', new THREE.BufferAttribute(colours, 3))
+      missPoints = new THREE.Points(g, nearer(new THREE.PointsMaterial({ size: 4, sizeAttenuation: false, vertexColors: true })))
+      scene.add(missPoints)
+    }
+    draw()
+  }
+
   /** What a tool is about to make, light and seen through the part: { triangles, lines }, flat lists of places (handlemath.js ghostOf); null takes it away. */
   const ghostGroup = new THREE.Group()
   scene.add(ghostGroup)
@@ -664,6 +696,20 @@ export function createStage(el, { cubeHost = null } = {}) {
     const rim = Array.from({ length: ends.length / 6 }, (_, i) => [0, 3].map((k) => new THREE.Vector3().fromArray(ends, 6 * i + k).add(move).toArray()))
     return { at: pulled?.at ?? at ?? read.faces[face].at, normal: pulled?.dir ?? normal ?? read.faces[face].way, rim }
   }
+  /** The part's faces under the pointer one behind the other, each as partAt gives it, the first of each. */
+  function partThrough(e) {
+    if (!part?.mesh?.visible && !part?.coloured?.visible) return []
+    aim(e)
+    const seen = new Set()
+    const got = []
+    for (const h of part.mesh ? ray.intersectObject(part.mesh, false) : []) {
+      const face = part.of[h.faceIndex]
+      if (seen.has(face) || isCut(h.point)) continue
+      seen.add(face)
+      got.push({ face, at: h.point.toArray(), normal: h.face.normal.toArray(), far: h.distance })
+    }
+    return got
+  }
   /** The scan's point under the pointer: { point, far }, or null. */
   function scanAt(e) {
     if (!scan?.points.visible) return null
@@ -678,23 +724,28 @@ export function createStage(el, { cubeHost = null } = {}) {
     const hit = hits.filter((h) => h.distance - hits[0].distance < 4 * reach).reduce((a, b) => (b.distanceToRay < a.distanceToRay ? b : a))
     return { point: new THREE.Vector3().fromBufferAttribute(scan.points.geometry.getAttribute('position'), hit.index).toArray(), far: hit.distance }
   }
-  /** The reference element under the pointer: { id, far }, or null. */
-  function elementAt(e) {
-    if (!elementGroup.visible) return null
+  /** The reference elements under the pointer, the nearest first: [{ id, far }]. */
+  function elementsThrough(e) {
+    if (!elementGroup.visible) return []
     aim(e)
     ray.params.Line.threshold = across() / 200
-    const hit = ray.intersectObjects(elementGroup.children, true)[0]
-    if (!hit) return null
-    let o = hit.object
-    while (o.userData.element === undefined) o = o.parent
-    return { id: o.userData.element, far: hit.distance }
+    const far = new Map()
+    for (const hit of ray.intersectObjects(elementGroup.children, true)) {
+      let o = hit.object
+      while (o.userData.element === undefined) o = o.parent
+      if (!far.has(o.userData.element)) far.set(o.userData.element, hit.distance)
+    }
+    return [...far].map(([id, d]) => ({ id, far: d }))
   }
+  /** The nearest of them, or null. */
+  const elementAt = (e) => elementsThrough(e)[0] ?? null
 
   /**
    * The sketch drawn with a line within px of the pointer and no face of the part before it: { id, off (px), ends (its
-   * lines, six numbers a segment) }, or null. A sketch is drawn whole beside a cutaway, and is met there so too.
+   * lines, six numbers a segment) }, or null. A sketch is drawn whole beside a cutaway, and is met there so too. behind:
+   * all of them there, whatever lies before them.
    */
-  function sketchAt(e, px) {
+  function sketchAt(e, px, behind = false) {
     const at = aim(e)
     const [w, h] = [el.clientWidth, el.clientHeight]
     const [a, b, onRay, onLine, q] = Array.from({ length: 5 }, () => new THREE.Vector3())
@@ -709,6 +760,7 @@ export function createStage(el, { cubeHost = null } = {}) {
       }
       if (best.at) near.push(best)
     }
+    if (behind) return near.sort((x, y) => x.off - y.off).map(({ id, off, ends }) => ({ id, off, ends }))
     const r = canvas.getBoundingClientRect()
     for (const s of near.sort((x, y) => x.off - y.off)) {
       // Looked at where the line itself is: beside it a sloping face may lie much nearer.
@@ -805,6 +857,50 @@ export function createStage(el, { cubeHost = null } = {}) {
     return best
   }
 
+  /** The edges walked (edgewalk.js), made once a shape. */
+  const net = () => (part.net ??= edgeNet(borders().list))
+  /** An edge as edgeAt gives it, named by its middle. */
+  const edgeNo = (i) => {
+    const b = borders().list[i]
+    return { near: [...middleOf(net().runs[i])], faces: b.faces, ends: b.ends }
+  }
+  /** The edges an edge (its lines, as edgeAt gives them) goes on into: 'chain', smoothly; 'loop', round a face it lies on. Itself first. */
+  function edgesOn(ends, how, face) {
+    const i = part?.read ? borders().list.findIndex((b) => b.ends === ends) : -1
+    if (i < 0) return []
+    return (how === 'chain' ? chainOf(net(), i) : loopOf(net(), i, face)).map(edgeNo)
+  }
+  /** The part's corner within px of the pointer, of the face there (hit, partAt's answer) or of any: { point }, or null. */
+  function cornerAt(e, px, hit) {
+    if (!part?.read || look === 'scan' || !shows.part || hit?.cap) return null
+    const at = aim(e)
+    const list = borders().list
+    const of = hit?.face === undefined ? undefined : list.flatMap((b, i) => (b.faces.includes(hit.face) ? [i] : []))
+    const [q, v] = [new THREE.Vector3(), new THREE.Vector3()]
+    let best = null
+    for (const p of cornersOf(net(), of)) {
+      if (isCut(v.set(...p))) continue
+      q.copy(v).project(camera)
+      const off = Math.hypot(((q.x + 1) / 2) * el.clientWidth - at[0], ((1 - q.y) / 2) * el.clientHeight - at[1])
+      if (off <= px && (!best || off < best.off)) best = { point: [...p], off }
+    }
+    return best && { point: best.point }
+  }
+  /** What of a kind lies in a window drawn over the view (windowmaths.js windowOf): faces by their numbers, edges as edgeAt gives them, elements by their ids. */
+  let windows = null
+  function inWindow(w, kind) {
+    camera.updateMatrixWorld()
+    const now = { camera, width: el.clientWidth, height: el.clientHeight }
+    windows ??= createWindowPick(renderer)
+    if (kind === 'element') return elementGroup.visible ? windows.things(w, now, elementGroup.children).map((o) => o.userData.element) : []
+    if (!part?.mesh || look === 'scan' || !shows.part) return []
+    Object.assign(now, { mesh: part.mesh, of: part.of, read: part.read, clip: cutLayer.lay() })
+    if (kind === 'face') return windows.faces(w, now)
+    const list = borders().list.filter((b) => !b.faces.some((f) => hiddenFaces.has(f)))
+    const got = new Set(windows.edges(w, now, list))
+    return borders().list.flatMap((b, i) => (got.has(b) ? [edgeNo(i)] : []))
+  }
+
   return {
     camera,
     controls,
@@ -853,6 +949,7 @@ export function createStage(el, { cubeHost = null } = {}) {
     },
     setLit,
     setMarks,
+    setMisses,
     /** As viewer.js: the part's surface { positions, index }, or null; and a turn to a place of it (places.js sightOf), which then stands so many px right of the view's middle. */
     surface: () => (part?.read ? { positions: part.read.positions, index: part.read.indices } : part?.soup ? { positions: part.soup.positions, index: null } : null),
     lookAt({ at, dir }, reach, right = 0) {
@@ -868,6 +965,13 @@ export function createStage(el, { cubeHost = null } = {}) {
     /** fn after every drawing of the view. */
     whenDrawn: (fn) => drawnToo.add(fn),
     rayAt,
+    /** From a place in the scan's axes to the screen, sixteen numbers a column after a column; lies: where the scan lies in the part's, the same way, or null. */
+    onScreen(lies) {
+      camera.updateMatrixWorld()
+      const m = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+      if (lies) m.multiply(new THREE.Matrix4().fromArray(lies))
+      return [...m.elements]
+    },
     edgeFrame,
     roundFrame,
     faceFrame,
@@ -878,12 +982,33 @@ export function createStage(el, { cubeHost = null } = {}) {
       onCutaway = fn
     },
     partAt,
+    partThrough,
     scanAt,
     elementAt,
+    elementsThrough,
     sketchAt,
     edgeAt,
+    edgesOn,
+    cornerAt,
+    inWindow,
     /** The part's faces as its STEP has them: [{ kind, at, way, area, meets, by }]; none where they could not be read. */
     faces: () => part?.read?.faces ?? [],
+    /** A place on a face, clear of its edges, and the way it looks there: { at, normal }; off its largest triangle. */
+    placeOn(face) {
+      const { faces, indices, positions } = part.read
+      const [from, n] = faces[face].tris
+      const tri = new THREE.Triangle()
+      const best = { area: -1, at: new THREE.Vector3(), normal: new THREE.Vector3() }
+      for (let k = from; k < from + n; k++) {
+        tri.set(...[0, 1, 2].map((j) => new THREE.Vector3().fromArray(positions, 3 * indices[3 * k + j])))
+        const area = tri.getArea()
+        if (area <= best.area) continue
+        best.area = area
+        tri.getMidpoint(best.at)
+        tri.getNormal(best.normal)
+      }
+      return { at: best.at.toArray(), normal: best.normal.toArray() }
+    },
     /** The box round some of the faces: { min, max }. */
     boxOf(which) {
       const { faces, indices, positions } = part.read
@@ -908,12 +1033,93 @@ export function createStage(el, { cubeHost = null } = {}) {
     },
     /** The colours' settings { T, R }, scan (its shares within the tolerance) and measured (the part has readings), or null before there is a part. */
     deviation: () => (dev ? { ...dev, scan: scan?.d ? shares(scan.d, dev.T) : null, measured: Boolean(part?.readings) } : null),
-    /** The colours' range, ± mm. */
-    setDeviation({ R }) {
-      if (!dev || !(R > dev.T)) return
-      dev.R = R
+    /** The colours' range, ± mm; and the tolerance they go by, where it is given. */
+    setDeviation({ R, T = dev?.T }) {
+      if (!dev || !(R > T) || (R === dev.R && T === dev.T)) return
+      Object.assign(dev, { T, R })
       paint(part?.coloured, part?.d)
       dress()
+    },
+    setAccuracy(yes) {
+      accuracy = yes
+      if (scan) scan.own = null
+      dress()
+    },
+    /** The scan's points and how far each lies from the part, mm (d null: not measured): { no: another where they are others, P, d }, or null. */
+    readings: () => (scan ? { no: scan.no, P: scan.points.geometry.getAttribute('position').array, d: scan.d } : null),
+    /** Colours for them, three numbers a point, while the dock is open. */
+    setReadingColours(own) {
+      if (!scan || own.length !== scan.points.geometry.getAttribute('color').array.length) return
+      scan.own = own
+      dress()
+    },
+    /** The part's triangles, { soup: nine numbers each, of: each one's face }, or null without a part. */
+    soup() {
+      if (!part) return null
+      if (!part.read) return { soup: part.soup.positions, of: new Int32Array(part.soup.positions.length / 9).fill(-1) }
+      const { positions: at, indices, faces } = part.read
+      const soup = new Float32Array(3 * indices.length)
+      for (let i = 0; i < indices.length; i++) for (let k = 0; k < 3; k++) soup[3 * i + k] = at[3 * indices[i] + k]
+      const of = new Int32Array(indices.length / 3)
+      faces.forEach((f, n) => of.fill(n, f.tris[0], f.tris[0] + f.tris[1]))
+      return { soup, of }
+    },
+    /** Edges by a place on each, as a round takes them (chain: with those they run on into): [{ a, b, sides, normals }] a straight piece (livefield.js rounds); null where one is not there. */
+    edgeStrips(places, chain) {
+      if (!part?.read) return null
+      const list = borders().list
+      const want = new Set()
+      for (const p of places) {
+        const at = V(p)
+        let best = null
+        const side = new THREE.Line3()
+        const q = new THREE.Vector3()
+        list.forEach((b, i) => {
+          for (let k = 0; k < b.ends.length; k += 6) {
+            const off = side.set(new THREE.Vector3().fromArray(b.ends, k), new THREE.Vector3().fromArray(b.ends, k + 3)).closestPointToPoint(at, true, q).distanceTo(at)
+            if (!best || off < best.off) best = { off, i }
+          }
+        })
+        if (!best || best.off > 0.1) return null
+        for (const i of chain ? chainOf(net(), best.i) : [best.i]) want.add(i)
+      }
+      const { positions, indices, faces } = part.read
+      const name = (P, i) => [0, 1, 2].map((k) => Math.round(P[i + k] * 1e3)).join()
+      /** For a face, each of its triangles' sides by its ends: the corner across from it. */
+      const sidesOf = new Map()
+      const across = (f) => {
+        if (sidesOf.has(f)) return sidesOf.get(f)
+        const by = new Map()
+        for (let t = faces[f].tris[0]; t < faces[f].tris[0] + faces[f].tris[1]; t++)
+          for (let k = 0; k < 3; k++) {
+            const [a, b, c] = [0, 1, 2].map((j) => 3 * indices[3 * t + ((k + j) % 3)])
+            const at = { a, b, c }
+            by.set(`${name(positions, a)} ${name(positions, b)}`, at).set(`${name(positions, b)} ${name(positions, a)}`, at)
+          }
+        sidesOf.set(f, by)
+        return by
+      }
+      const strips = []
+      for (const i of want) {
+        const { faces: pair, ends } = list[i]
+        for (let k = 0; k < ends.length; k += 6) {
+          const [a, b] = [[...ends.slice(k, k + 3)], [...ends.slice(k + 3, k + 6)]]
+          const along = V(b).sub(V(a)).normalize()
+          const on = pair.map((f) => {
+            const s = across(f).get(`${name(ends, k)} ${name(ends, k + 3)}`)
+            if (!s) return null
+            const [p, q, r] = [s.a, s.b, s.c].map((o) => new THREE.Vector3().fromArray(positions, o))
+            const into = r.clone().sub(p)
+            into.addScaledVector(along, -into.dot(along)).normalize()
+            // Its corners go round as the face looks out of the part.
+            const normal = q.sub(p).cross(r.sub(p)).normalize()
+            return { into: into.toArray(), normal: normal.toArray() }
+          })
+          if (!on.every(Boolean) || !(along.lengthSq() > 0)) continue
+          strips.push({ a, b, sides: on.map((x) => x.into), normals: on.map((x) => x.normal) })
+        }
+      }
+      return strips
     },
     dispose() {
       cancelAnimationFrame(frame)
@@ -923,6 +1129,7 @@ export function createStage(el, { cubeHost = null } = {}) {
       views.dispose()
       controls.dispose()
       for (const m of kept.values()) m.dispose()
+      windows?.dispose()
       renderer.dispose()
       canvas.remove()
     },

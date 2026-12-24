@@ -3043,3 +3043,36 @@ old mesh after the last answer, and says it is out of date.
 **Which scans read as a raw capture.** 28 ordinary scans of the test data asked
 again, clouds and meshes: none does (before, four meshes did, by marker
 blocks).
+
+## 14. A scan of millions of triangles in Studio (PARITY.md X1, 24 December 2026)
+
+The Revo mesh of 4.36 million triangles (`b33f7c38`), and a made-up block of
+10.04 million (a rounded box of 120 × 80 × 50 mm with a little noise), each a
+scan to be modelled by hand with `pipeline.maxTriangles` raised to 20 million,
+so that nothing was thinned. Studio in headless Chrome at 1200 × 850, drawn by
+an RTX 5070 Ti; the app and the engine (pin `01878ee`) on the same computer.
+
+| | 4.36 million | 10.04 million | asked |
+|---|---|---|---|
+| Preparing the scan, once | 106 s | 183 s | |
+| Studio opens | 11.1 and 11.9 s | 19.6 s | under 20 s |
+| The triangles read and drawn (first look at Regions) | 2.7 s | 2.3 s | |
+| Turning, the points; the triangles | 144; 144 frames a second | 144; 144 | 30 |
+| Which triangle the pointer is on | 0.2 ms | 0.6 ms | |
+| Flood at 5°, first; again | 0.11; 0.06 s (0.9 million taken) | 6.3; 0.6 s (9.5 million taken) | |
+| A plane fitted at a click | 0.35 to 0.79 s | 2.5 and 2.8 s | under 2 s |
+| A plane fitted to that selection | 4.2 and 5.2 s | 10.9 s | |
+| A fitted surface in a box of 20 mm | 0.04 s | 0.03 s | |
+| A cut of the triangles | 0.04 to 0.05 s | 0.10 to 0.11 s | |
+| Cut into regions | 2.2 and 2.4 s (183) | 5.1 s (60) | |
+| An extrude, built and measured | 15.1 s | 34.8 s | |
+| Memory: the engine's browser, most | 2.9 GB | 4.5 GB | |
+| Memory: Studio's page, most | 2.7 GB | 3.8 GB | |
+
+So the 4.36 million meet what X1 asks for, and the 10 million work whole
+rather than being refused. What is slow: a change is measured against every
+point (15 and 35 s after each), a fit to a selection of about a million
+triangles sends them all to the engine, and a click's plane takes over 2 s on
+10 million. The cylinder asked for at a flat place was refused in 0.4 s and in
+11.8 s. Not measured: a mesh over 10 million, a card other than this one, the
+processor drawing, and a computer with less memory.

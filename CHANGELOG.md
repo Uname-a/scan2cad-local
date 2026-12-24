@@ -50,6 +50,29 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   shape, is found on the CAD part and read off the scan as one thing: its width,
   its length over the round ends and how far its middle is off, each with its own
   ±. + puts the width and the length on the list with the limits typed.
+- **Fits held to what was meant.** *Fit as meant* on Studio's Reference tab
+  takes faces of the scan and says what they nearly keep: one direction, one
+  size, one axis, a bolt circle evenly spaced, one plane, the zero point. Beside
+  each size stand the round and the standard numbers near it, "6.6 · M6
+  clearance". Each has how far off it is in the scan's own scatter; what the scan
+  cannot tell from exact is ticked. The fits are drawn over the scan first, with
+  how far each face then lies off, and OK makes them all in one step.
+- **How far the scan is off, while you drag.** *Accuracy* at the foot of Studio
+  opens a panel that stays open: the share within the tolerance, a histogram,
+  the worst places, and the scan in its colours over the part. As you drag an
+  extrude, a revolve or a round, the colours and the figure follow at once; when
+  you let go, the engine's own figure takes their place. The tolerance and the
+  range are typed or dragged on the colour bar, and "Only what I am working on"
+  leaves out the rest.
+- **Several things picked at once in Studio, and only the kind you mean.** A
+  row of small pictures at the foot of the view says what a click takes: scan
+  points, regions, elements, sketches, faces, edges, corners or bodies. Shift
+  and a drag draw a window, to the right for what lies in it, to the left for
+  what it touches too; Ctrl adds one more. A second click in the same place, or
+  the button held, lists all that lies under the pointer, so that a region under
+  the part is picked without hiding the part. An edge widens to its tangent
+  chain or its loop, a face to every face of its feature. What is picked goes to
+  one Round, one Chamfer, one Move or one Delete.
 - **Small gears come out right.** A whole gear with few teeth was read partly
   below its base circle, where there is no involute, and got the wrong
   pressure angle: one of 18 teeth at 20° was built at 25°. It now gets its

@@ -176,3 +176,32 @@ test('a cylinder, a cone and a ring are found from a patch of them with noise on
   near(ring.r, 3, 0.05, 'its tube')
   near(angle(ring.axis, axis), 0, 0.15, 'its axis')
 })
+
+test('the regions in a window drawn over the view: seen in it, or all of them in it', () => {
+  const w = fresh('plate')
+  const { regions } = w.segment({ fine: 0.5 })
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+  const unit = (a) => a.map((v) => v / Math.hypot(...a))
+  const { positions: P } = w.mesh
+  const mid = [0, 1, 2].map((k) => {
+    let [lo, hi] = [Infinity, -Infinity]
+    for (let i = k; i < P.length; i += 3) (lo = Math.min(lo, P[i])), (hi = Math.max(hi, P[i]))
+    return (lo + hi) / 2
+  })
+  // Looked at square to the largest face, from outside, without perspective: 100 mm to the half view.
+  const top = regions.filter((r) => r.kind === 'flat').reduce((a, b) => (a.area > b.area ? a : b))
+  const z = top.normal
+  const x = unit(cross(Math.abs(z[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0], z))
+  const y = cross(z, x)
+  const rows = [x, y, z.map((v) => -v)].map((d) => [...d.map((v) => v / 100), -d.reduce((s, v, i) => s + v * mid[i], 0) / 100])
+  const sel = (points) => ({ kind: 'screen', shape: 'rect', points, matrix: Array.from({ length: 16 }, (_, i) => (rows[i % 4] ?? [0, 0, 0, 1])[Math.floor(i / 4)]), viewport: [800, 800] })
+  const all = w.within(sel([[-1, -1], [1, 1]]), true)
+  assert.ok(all.includes(top.id), 'the face looked at')
+  // Its underside is not seen, however far the window goes.
+  const under = regions.find((r) => r.kind === 'flat' && r.normal.reduce((s, v, i) => s + v * z[i], 0) < -0.99)
+  assert.ok(!under || !all.includes(under.id), 'nothing from behind')
+  const [u, v] = [x, y].map((d) => d.reduce((s, c, i) => s + c * (top.seed[i] - mid[i]), 0) / 100)
+  const small = sel([[u - 0.02, v - 0.02], [u + 0.02, v + 0.02]])
+  assert.deepEqual(w.within(small, true), [], 'a corner of a face is not the face')
+  assert.ok(w.within(small, false).includes(top.id), 'but it is touched')
+})

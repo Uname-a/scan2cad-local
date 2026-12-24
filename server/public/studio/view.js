@@ -18,6 +18,7 @@ import { between, columns } from './rigid.js'
 import { emit, featureFull, on, session, showWith } from './session.js'
 import { createStage } from './shell-stage.js'
 import { $ } from './shell-ui.js'
+import { takesOf } from './takes.js'
 
 let stage = null
 /** The scene (shell-stage.js), for what the rest here does not reach: fit, view, bounds, setCutaway, cutaway, faces, setMouseStyle, canvas, camera, scene, draw, onPage. null where the page has no graphics. */
@@ -28,11 +29,19 @@ const EDGE_ASKED = 14
 const EDGE_BY = 4
 /** And a sketch's line, px. */
 const SKETCH_BY = 6
+/** And a corner, px. */
+const CORNER_BY = 9
+
+/** What a click takes (takes.js): 'takes' is told when that changes. */
+export const takes = takesOf(() => emit('takes'))
 
 // ---- the scan's triangles in it (regions.js)
 
-/** { shown(): whether they stand in the view, alone(): and nothing else, at(e): what is under the pointer, { at, far, region: { id, ids, name, kind } | null } or null, light(ids): regions to show as picked }. */
-let surface = { shown: () => false, alone: () => false, at: () => null, light: () => {}, want: () => {} }
+/**
+ * { shown(): whether they stand in the view, alone(): and nothing else, at(e): what is under the pointer, { at, far, region: { id, ids, name, kind } | null } or null, light(ids): regions to show as picked,
+ * through(e): every region under the pointer, within(rect, whole): those in a window, see(): show them }.
+ */
+let surface = { shown: () => false, alone: () => false, at: () => null, light: () => {}, want: () => {}, through: () => [], within: async () => [], see: () => {} }
 export const scanSurface = (own) => (surface = own)
 /** They are shown, or no more. */
 export function redress() {
@@ -71,8 +80,20 @@ export function setShown({ scan, part, elements, element, sketch, body } = {}) {
   emit('shown')
 }
 
-/** The faces of each body, by its id: the faces that hang together, matched with the body whose box is theirs. */
+/** The faces of each body, by its id: the faces that hang together, matched with the body whose box is theirs. Worked out once a shape. */
+let bodiesOf = { faces: null, bodies: null, of: null }
 function bodyFaces() {
+  const faces = stage?.faces() ?? []
+  const { bodies } = session.state ?? {}
+  if (bodiesOf.faces !== faces || bodiesOf.bodies !== bodies) bodiesOf = { faces, bodies, of: facesByBody() }
+  return bodiesOf.of
+}
+const bodyOf = (face) => {
+  const id = [...bodyFaces()].find(([, faces]) => faces.includes(face))?.[0]
+  const b = session.state?.bodies.find((x) => x.id === id)
+  return b ? { id: b.id, name: b.name } : null
+}
+function facesByBody() {
   const faces = stage?.faces() ?? []
   const bodies = session.state?.bodies ?? []
   const of = new Map(bodies.map((b) => [b.id, []]))
@@ -154,11 +175,19 @@ export function setLook(next) {
   syncBar()
 }
 
+/** The accuracy dock (dock.js) is open: it has the colours' bar, and the scan shows its colours over the part whatever the look. */
+let dockOn = false
+export function setAccuracy(yes) {
+  dockOn = yes
+  stage?.setAccuracy(yes)
+  syncBar()
+}
+
 /** The colour bar down the right edge: its colours, and its limits. */
 function syncBar() {
   const bar = $('#st-bar')
   const d = stage?.deviation()
-  bar.hidden = look !== 'deviation' || !d
+  bar.hidden = look !== 'deviation' || !d || dockOn
   if (bar.hidden) return
   $('#st-bar-none').hidden = d.measured
   $('#st-bar-scale').style.background = legendGradient(d.T, d.R).replace('to right', 'to top')
@@ -184,7 +213,10 @@ let pointsIn = null
 function laidScan() {
   const pose = session.state?.scan?.pose ?? null
   const move = between(pointsIn, pose)
-  if (move && stage?.has().scan) stage.moveScan(columns(move))
+  if (move && stage?.has().scan) {
+    stage.moveScan(columns(move))
+    emit('laid')
+  }
   pointsIn = pose
 }
 
@@ -223,6 +255,7 @@ async function showShape(shape) {
   relight()
   syncBar()
   cutAgain()
+  emit('laid')
 }
 
 /** Faces and edges picked are of the shape before: let go. */
@@ -235,8 +268,10 @@ function forget() {
 // ---- what is picked
 
 let now = null
-/** What is picked while no tool asks: { type: 'face' | 'edge' | 'point' | 'element' | 'feature' | 'sketch' | 'body', … } or null. */
+/** What is picked while no tool asks: { type: 'face' | 'edge' | 'point' | 'element' | 'feature' | 'sketch' | 'body', … } or null. Several faces, edges or bodies: the first, with items, all of them; several elements or regions: with ids. */
 export const picked = () => now
+/** All that is picked, one by one. */
+export const pickedAll = () => (now ? (now.items ?? [now]) : [])
 export function setPicked(p) {
   if (!p && !now) return
   now = p ?? null
@@ -270,10 +305,11 @@ function relight() {
   }
   if (asked) for (const p of asked.got) p.region === undefined && add(asked.kind, p)
   else if (now?.type === 'feature') lit.faces = facesOf(now.id)
-  else if (now?.type === 'body') lit.faces = bodyFaces().get(now.id) ?? []
-  else if (now) add(now.type, now)
+  else if (now?.type === 'body') lit.faces = pickedAll().flatMap((b) => bodyFaces().get(b.id) ?? [])
+  else for (const p of pickedAll()) add(now.type, p)
   stage.setLit(lit)
-  surface.light(asked ? asked.got.map((r) => (asked.kind === 'region' ? r.id : r.region)).filter((id) => id !== undefined) : now?.type === 'region' ? now.ids : [])
+  const over = hot?.region === undefined ? [] : [hot.region]
+  surface.light([...over, ...(asked ? asked.got.map((r) => (asked.kind === 'region' ? r.id : r.region)).filter((id) => id !== undefined) : now?.type === 'region' ? now.ids : [])])
 }
 
 // ---- a pick asked for
@@ -308,6 +344,7 @@ export function pick(kind, { multiple = false, hint = '', regions = false } = {}
   return new Promise((resolve) => {
     asked = { kind, multiple, regions, hint: hint || HINTS[kind](), got: [], resolve }
     hot = null
+    takes.begin(kind, regions)
     surface.want(regions)
     layBodies()
     drawElements()
@@ -322,6 +359,7 @@ export function endPick(how) {
   const { got, multiple, resolve } = asked
   asked = null
   hot = null
+  takes.end()
   surface.want(false)
   layBodies()
   drawElements()
@@ -338,7 +376,11 @@ function syncHint() {
   $('#st-hint-text').textContent = asked.multiple && n ? `${asked.hint} · ${tn(n, '{n} picked', '{n} picked')}` : asked.hint
   $('#st-hint-done').hidden = !asked.multiple
   $('#st-hint-done').disabled = !n
+  const wide = asked.multiple && n && ['edge', 'face'].includes(asked.kind) ? asked.kind : null
+  for (const [id, kind] of [['#st-hint-chain', 'edge'], ['#st-hint-loop', 'edge'], ['#st-hint-feature', 'face']]) $(id).hidden = wide !== kind
 }
+/** Whether several things are being asked for. */
+export const pickingSeveral = () => Boolean(asked?.multiple)
 
 const faceOf = (hit) => {
   const f = stage.faces()[hit.face]
@@ -356,46 +398,116 @@ const besideOf = () => {
 /** What a click there would take: { type, value, hot (what to light) }, or null. */
 function under(e) {
   const kind = asked?.kind
+  if (!kind) return nearest(e)
   const own = surface.shown() && (kind !== 'element' || asked.regions) ? surface.at(e) : null
-  const region = asked?.regions && own?.region ? { type: 'region', value: { region: own.region.id, name: own.region.name, kind: own.region.kind, at: own.at }, hot: {} } : null
+  const region = asked.regions && own?.region && takes.may('region') ? { type: 'region', value: { region: own.region.id, name: own.region.name, kind: own.region.kind, at: own.at }, hot: {} } : null
   if (kind === 'element') {
-    const el = elementOf(stage.elementAt(e))
+    const el = takes.may('element') && elementOf(stage.elementAt(e))
     return el ? { type: 'element', value: el, hot: {} } : region
   }
   if (kind === 'region') return own?.region && { type: 'region', value: own.region, hot: {} }
-  const hit = surface.alone() ? null : stage.partAt(e)
+  const hit = surface.alone() || (kind === 'point' && !takes.may('face') && !takes.may('corner')) ? null : stage.partAt(e)
   if (kind === 'point') {
-    const s = own ? { point: own.at, far: own.far } : stage.scanAt(e)
+    const corner = takes.may('corner') && cornerThere(e, hit)
+    if (corner) return corner
+    const s = !takes.may('scan') ? null : own ? { point: own.at, far: own.far } : stage.scanAt(e)
     // The scan's points lie about the part's surface: one there before it, or on it, is meant.
     const reach = besideOf()
     const scan = s && (!hit || s.far < hit.far + reach) ? s : null
-    if (!scan && !hit) return null
+    if (!scan && !(hit && takes.may('face'))) return null
     const point = scan ? scan.point : hit.at
     return { type: 'point', value: { point, on: scan ? 'scan' : 'part', normal: hit?.normal ?? null }, hot: { points: [point] } }
   }
   // The part's own face where there is one: the scan lies about its surface.
   if (region && (!hit || hit.cap || own.far < hit.far - besideOf())) return region
-  if (!kind && own && (!hit || own.far < hit.far)) return own.region && { type: 'region', value: own.region, hot: {} }
-  if (kind !== 'face') {
-    const edge = stage.edgeAt(e, kind === 'edge' ? EDGE_ASKED : EDGE_BY, hit)
-    // A sketch lies on the edges made from it, and is drawn over them.
-    const sketch = kind ? null : stage.sketchAt(e, SKETCH_BY)
-    const f = sketch && (!edge || sketch.off <= Math.max(3, edge.off + 1)) && session.state?.features.find((x) => x.id === sketch.id)
-    if (f) return { type: 'sketch', value: { id: f.id, name: f.name }, hot: { sketch: sketch.ends } }
-    if (edge) return { type: 'edge', value: { near: edge.near, faces: edge.faces }, ends: edge.ends, hot: { edges: [edge.ends] } }
-    if (kind === 'edge') return hit && !hit.cap && { type: 'edge', value: { near: hit.at, faces: null }, hot: { points: [hit.at] } }
+  if (kind === 'edge') {
+    const edge = edgeThere(stage.edgeAt(e, EDGE_ASKED, hit), hit)
+    return edge ?? (hit && !hit.cap && { type: 'edge', value: { near: hit.at, faces: null }, hot: { points: [hit.at] } })
   }
-  if (!kind) {
-    // An element lying on the face it was fitted to is not in front of it.
-    const el = stage.elementAt(e)
-    const b = stage.bounds()
-    if (el && (!hit || el.far < hit.far - Math.hypot(...b.max.map((v, i) => v - b.min[i])) / 200)) {
-      const value = elementOf(el)
-      if (value) return { type: 'element', value, hot: {} }
+  return takes.may('face') ? faceThere(hit) : null
+}
+const cornerThere = (e, hit) => {
+  const c = stage.cornerAt(e, CORNER_BY, hit)
+  return c && { type: 'point', value: { point: c.point, on: 'part', normal: null }, hot: { points: [c.point] } }
+}
+/** on: the face the edge was picked over, whose loop is then meant. */
+const edgeThere = (edge, hit) => edge && { type: 'edge', value: { near: edge.near, faces: edge.faces, on: hit?.face ?? edge.faces?.[0] }, ends: edge.ends, hot: { edges: [edge.ends] } }
+// The cutaway's cut face is no face of the part: a point is taken on it, nothing else.
+const faceThere = (hit) => hit && !hit.cap && { type: 'face', value: faceOf(hit), hot: { faces: hit.face === undefined ? [] : [hit.face] } }
+const bodyThere = (hit) => {
+  const b = hit && !hit.cap && hit.face !== undefined && bodyOf(hit.face)
+  return b ? { type: 'body', value: b, hot: { faces: bodyFaces().get(b.id) } } : null
+}
+const sketchThere = (sketch) => {
+  const f = sketch && session.state?.features.find((x) => x.id === sketch.id)
+  return f ? { type: 'sketch', value: { id: f.id, name: f.name }, hot: { sketch: sketch.ends } } : null
+}
+const elementThere = (el) => {
+  const value = elementOf(el)
+  return value && { type: 'element', value, hot: {} }
+}
+
+/** With nothing asked for: the nearest thing of the kinds a click takes. */
+function nearest(e) {
+  const { may } = takes
+  const own = surface.shown() ? surface.at(e) : null
+  const hit = surface.alone() ? null : stage.partAt(e)
+  const region = own?.region && may('region') ? { type: 'region', value: own.region, hot: {} } : null
+  const point = () => {
+    const s = own ? { point: own.at, far: own.far } : stage.scanAt(e)
+    return s && { far: s.far, type: 'point', value: { point: s.point, on: 'scan', normal: null }, hot: { points: [s.point] } }
+  }
+  const scan = may('scan') && !region ? point() : null
+  if (region && (!hit || own.far < hit.far)) return region
+  if (scan && (!hit || scan.far < hit.far + besideOf())) return scan
+  const corner = may('corner') && cornerThere(e, hit)
+  if (corner) return corner
+  const edge = may('edge') ? stage.edgeAt(e, EDGE_BY, hit) : null
+  // A sketch lies on the edges made from it, and is drawn over them.
+  const sketch = may('sketch') ? stage.sketchAt(e, SKETCH_BY) : null
+  const drawn = sketch && (!edge || sketch.off <= Math.max(3, edge.off + 1)) ? sketchThere(sketch) : null
+  if (drawn) return drawn
+  if (edge) return edgeThere(edge, hit)
+  const face = may('face') ? faceThere(hit) : may('body') ? bodyThere(hit) : null
+  // An element lying on the face it was fitted to is not in front of it.
+  const el = may('element') ? stage.elementAt(e) : null
+  if (el && (!face || el.far < hit.far - 2 * besideOf())) return elementThere(el) ?? face
+  // Nothing of the part may be taken there: what lies behind it is.
+  return face || region || scan || null
+}
+
+/** All that lies under the pointer, one behind the other, as under() gives each: what a click there could take, whatever the bar lets through, or only what the pick asked for does. */
+export function lying(e) {
+  if (!stage) return []
+  const want = asked ? { face: ['face'], edge: ['edge'], element: ['element'], region: ['region'], point: [] }[asked.kind].concat(asked.regions ? ['region'] : []) : ['region', 'element', 'sketch', 'edge', 'face', 'body']
+  const faces = stage.partThrough(e)
+  const got = []
+  if (want.includes('edge')) {
+    const seen = new Set()
+    for (const hit of faces) {
+      const edge = stage.edgeAt(e, asked ? EDGE_ASKED : EDGE_BY, hit)
+      if (edge && !seen.has(edge.ends)) (seen.add(edge.ends), got.push({ far: hit.far - 0.02, ...edgeThere(edge, hit) }))
     }
   }
-  // The cutaway's cut face is no face of the part: a point is taken on it, nothing else.
-  return hit && !hit.cap && { type: 'face', value: faceOf(hit), hot: { faces: hit.face === undefined ? [] : [hit.face] } }
+  if (want.includes('face')) for (const hit of faces) got.push({ far: hit.far, ...faceThere(hit) })
+  if (want.includes('element')) for (const el of stage.elementsThrough(e)) if (elementOf(el)) got.push({ far: el.far, ...elementThere(el) })
+  if (want.includes('region')) for (const { region, far } of surface.through(e)) got.push({ far, type: 'region', value: asked && asked.kind !== 'region' ? { region: region.id, name: region.name, kind: region.kind, at: null } : region, hot: { region: region.id } })
+  if (want.includes('body')) {
+    const seen = new Set()
+    for (const hit of faces) {
+      const b = bodyThere(hit)
+      if (b && !seen.has(b.value.id)) (seen.add(b.value.id), got.push({ far: hit.far + 0.02, ...b }))
+    }
+  }
+  got.sort((a, b) => a.far - b.far)
+  // Drawn over everything: first.
+  if (want.includes('sketch')) got.unshift(...stage.sketchAt(e, SKETCH_BY, true)?.map(sketchThere).filter(Boolean) ?? [])
+  return got
+}
+/** One of them lit meanwhile, as if the pointer were on it; null: none. */
+export function lightUp(got) {
+  hot = got?.hot ?? null
+  relight()
 }
 
 /** One more element picked, or one of them let go: { …the first, ids: all }. */
@@ -407,28 +519,125 @@ export function elementToo(x) {
   setPicked(first ? { type: 'element', id: first.id, name: first.name, kind: first.kind, ...(ids.length > 1 ? { ids } : {}) } : null)
 }
 
-function click(e) {
-  const got = under(e) || null
+/** Whether two picks of a kind are of one thing. */
+const SAME = {
+  face: (a, b) => a.face !== null && a.face === b.face,
+  element: (a, b) => a.id === b.id,
+  body: (a, b) => a.id === b.id,
+  region: (a, b) => (a.region ?? a.id) === (b.region ?? b.id),
+  edge: (a, b) => edges.has(edgeKey(a)) && edges.get(edgeKey(a)) === edges.get(edgeKey(b)),
+}
+/** A list with one more, or, where it has it and only is not said, without it. */
+function withIt(type, list, value, only = false) {
+  const i = SAME[type] ? list.findIndex((p) => SAME[type](p, value)) : -1
+  if (i < 0) return [...list, value]
+  return only ? list : list.filter((_, k) => k !== i)
+}
+/** Several of a kind picked, no tool asking. */
+function pickThese(type, list) {
+  if (!list.length) return setPicked(null)
+  const first = { type, ...list[0] }
+  if (type === 'element' || type === 'region') return setPicked({ ...first, ids: list.map((x) => x.id) })
+  setPicked(list.length > 1 ? { ...first, items: list } : first)
+}
+/** What is picked as pickThese takes it: elements and regions by what they are now. */
+function pickedList() {
+  if (now?.type === 'element') return (now.ids ?? [now.id]).map((id) => elementOf({ id })).filter(Boolean)
+  if (now?.type === 'region') return now.ids.map((id) => ({ ...now, id }))
+  return pickedAll()
+}
+
+/** One thing taken as a click takes it (got: as under() gives it); add: beside what is picked, or from it. */
+export function take(got, add = false) {
   if (got?.ends) edges.set(edgeKey(got.value), got.ends)
-  // With Shift a region goes to those picked, or from them.
-  if (!asked && got?.type === 'region' && now?.type === 'region' && (e.shiftKey || e.ctrlKey)) {
-    const ids = now.ids.includes(got.value.id) ? now.ids.filter((id) => id !== got.value.id) : [...now.ids, got.value.id]
-    return setPicked(ids.length ? { ...now, id: ids[0], ids } : null)
+  if (!asked) {
+    if (got?.type === 'region') surface.see()
+    if (!got || !add || now?.type !== got.type || !SAME[got.type]) return setPicked(got && { type: got.type, ...got.value })
+    if (got.type === 'element') return elementToo(got.value)
+    return pickThese(got.type, withIt(got.type, pickedList(), got.value))
   }
-  if (!asked && got?.type === 'element' && (e.shiftKey || e.ctrlKey)) return elementToo(got.value)
-  if (!asked) return setPicked(got && { type: got.type, ...got.value })
   if (!got) return
   if (!asked.multiple) {
     asked.got = [got.value]
     return endPick('done')
   }
   // The same one again lets it go.
-  const same = { face: (p) => p.face !== null && p.face === got.value.face, element: (p) => p.id === got.value.id, region: (p) => (p.region ?? p.id) === (got.value.region ?? got.value.id), edge: (p) => edges.has(edgeKey(p)) && edges.get(edgeKey(p)) === got.ends }[got.type]
-  const i = same ? asked.got.findIndex(same) : -1
-  if (i >= 0) asked.got.splice(i, 1)
-  else asked.got.push(got.value)
+  asked.got = withIt(got.type, asked.got, got.value)
   relight()
   syncHint()
+}
+export const click = (e) => take(under(e) || null, e.shiftKey || e.ctrlKey || e.metaKey)
+
+/** Several of a kind taken at once, none of them let go: { value, ends? } each. add: beside what is picked. */
+function takeAll(type, list, add) {
+  for (const x of list) if (x.ends) edges.set(edgeKey(x.value), x.ends)
+  if (asked) {
+    for (const { value } of list) asked.got = withIt(type, asked.got, value, true)
+    relight()
+    return syncHint()
+  }
+  let all = add && now?.type === type ? pickedList() : []
+  for (const { value } of list) all = withIt(type, all, value, true)
+  pickThese(type, all)
+}
+
+/** The kinds a window may take, the first of them there is any of; one at a time, so that what is picked is all of a kind. */
+const IN_WINDOW = ['region', 'face', 'edge', 'element', 'body']
+/** What a window drawn over the view takes (windowmaths.js windowOf); add: beside what is picked. Resolves with how many. */
+export async function takeWindow(w, add = false) {
+  if (!stage || (asked && !asked.multiple)) return 0
+  const mine = asked
+  const { may } = takes
+  const kinds = IN_WINDOW.filter((k) => may(k) && (!asked || k === asked.kind || k === 'region'))
+  // More of what is picked already, before another kind.
+  if (add && !asked && kinds.includes(now?.type)) kinds.sort((a, b) => (b === now.type) - (a === now.type))
+  const [W, H] = [stage.canvas.clientWidth, stage.canvas.clientHeight]
+  for (const kind of kinds) {
+    let list
+    if (kind === 'region') {
+      if (!surface.shown()) continue
+      const rect = [[w.x0, w.y1], [w.x1, w.y0]].map(([x, y]) => [(x / W) * 2 - 1, 1 - (y / H) * 2])
+      const got = await surface.within(rect, !w.touch)
+      if (asked !== mine) return 0
+      list = got.map((r) => ({ value: asked && asked.kind !== 'region' ? { region: r.id, name: r.name, kind: r.kind, at: null } : r }))
+    } else if (surface.alone() && kind !== 'element') continue
+    else if (kind === 'edge') list = stage.inWindow(w, 'edge').map((x) => ({ value: { near: x.near, faces: x.faces, on: x.faces[0] }, ends: x.ends }))
+    else if (kind === 'element') list = stage.inWindow(w, 'element').map((id) => ({ value: elementOf({ id }) })).filter((x) => x.value)
+    else {
+      const faces = stage.inWindow(w, 'face')
+      if (kind === 'face') list = faces.map((i) => ({ value: wholeFace(i) }))
+      else list = (session.state?.bodies ?? []).filter((b) => (bodyFaces().get(b.id) ?? [])[w.touch ? 'some' : 'every']((i) => faces.includes(i))).map((b) => ({ value: { id: b.id, name: b.name } }))
+    }
+    if (!list.length) continue
+    takeAll(kind, list, add)
+    return list.length
+  }
+  if (!asked && !add) setPicked(null)
+  return 0
+}
+/** A face as a click on it would give it, at a place of its own. */
+const wholeFace = (i) => {
+  const f = stage.faces()[i]
+  return { face: i, ...stage.placeOn(i), kind: f.kind, by: f.by || null }
+}
+
+/** What is picked widened: 'chain', the edges each goes on into smoothly; 'loop', those round the face it was picked on, or, had already, round its other; 'feature', every face of the features that made them. */
+export function widen(how) {
+  const type = asked ? asked.kind : now?.type
+  const had = asked ? asked.got : pickedAll()
+  let list = []
+  if (how === 'feature' && type === 'face') list = [...new Set(had.filter((p) => p.by).map((p) => p.by))].flatMap((by) => stage.faces().flatMap((f, i) => (f.by === by ? [{ value: wholeFace(i) }] : [])))
+  if (how !== 'feature' && type === 'edge') {
+    const are = new Set(had.map((p) => edges.get(edgeKey(p))))
+    for (const p of had) {
+      const round = (face) => stage.edgesOn(edges.get(edgeKey(p)), how, face)
+      let got = round(p.on)
+      if (how === 'loop' && p.faces && got.every((x) => are.has(x.ends))) got = round(p.faces.find((f) => f !== p.on))
+      list.push(...got.map((x) => ({ value: { near: x.near, faces: x.faces, on: p.on }, ends: x.ends })))
+    }
+  }
+  if (list.length) takeAll(type, list, true)
+  return list.length
 }
 
 /** A right click there (viewmenu.js): the thing under it picked, as by a click. What is picked stays where it was that, or nothing is there, or a pick is asked for. */
@@ -437,23 +646,19 @@ export function pickAt(e) {
   if (!got) return
   const { value } = got
   const same = {
-    face: () => (now.type === 'feature' ? facesOf(now.id) : now.type === 'body' ? (bodyFaces().get(now.id) ?? []) : now.type === 'face' ? [now.face] : []).includes(value.face),
-    edge: () => now.type === 'edge' && edges.get(edgeKey(now)) === got.ends,
+    face: () => (now.type === 'feature' ? facesOf(now.id) : now.type === 'body' ? (bodyFaces().get(now.id) ?? []) : now.type === 'face' ? pickedAll().map((p) => p.face) : []).includes(value.face),
+    edge: () => now.type === 'edge' && pickedAll().some((p) => edges.get(edgeKey(p)) === got.ends),
     element: () => now.type === 'element' && (now.ids ?? [now.id]).includes(value.id),
     sketch: () => now.type === 'sketch' && now.id === value.id,
     region: () => now.type === 'region' && now.ids.includes(value.id),
+    body: () => now.type === 'body' && pickedAll().some((b) => b.id === value.id),
+    point: () => false,
   }[got.type]
-  if (!now || !same()) click(e)
+  if (!now || !same()) take(got)
 }
 
+/** What the pointer passes over lit; its presses are pickbar.js's. */
 function listen(canvas) {
-  let down = null
-  canvas.addEventListener('pointerdown', (e) => (down = e.button === 0 ? [e.clientX, e.clientY] : null))
-  canvas.addEventListener('pointerup', (e) => {
-    if (e.button !== 0 || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) return
-    down = null
-    click(e)
-  })
   // Lit under the pointer, once a frame, while no button is held.
   let moved = null
   const over = (next) => {

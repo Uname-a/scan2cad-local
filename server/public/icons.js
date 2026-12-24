@@ -116,8 +116,15 @@ export const ICONS = {
   regionSplit: p('M3 6l7-2.5L8 20l-5-5zM14 3.5l7 3-1 9-8 5z'),
   regionMerge: p('M3 6l9-3 9 3.5-1 9-8 5-9-5.5z') + dash('M12 3l-1.5 17', '2 2'),
 
+  // ---- Studio: what a click takes
+  edge: p(`${BOX}M11 12.4v8.2M12 12v9M13 12.4v8.2`),
+  corner: p(BOX) + dot(12, 12, 2.8),
+  chain: p('M3 18h6c5 0 4-10 9-10h3') + dot(9, 18, 1.6) + dot(18, 8, 1.6),
+  loop: p('M7 5h10a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3z') + dot(7, 5, 1.6) + dot(17, 5, 1.6) + dot(17, 19, 1.6) + dot(7, 19, 1.6),
+
   // ---- Studio: reference
   refPlane: p('M3 17l4.5-10H21l-4.5 10z') + dot(12, 12, 1.2),
+  asMeant: '<circle cx="12" cy="12" r="2.5"/><circle cx="12" cy="12" r="8" stroke-dasharray="2.6 2.4"/><circle cx="12" cy="4" r="1.6"/><circle cx="18.9" cy="16" r="1.6"/><circle cx="5.1" cy="16" r="1.6"/>',
   refCylinder: '<ellipse cx="12" cy="6" rx="6" ry="2.5"/>' + p('M6 6v12c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5V6'),
   refCone: p('M12 3L5 18c0 1.5 3 2.7 7 2.7s7-1.2 7-2.7z') + dash('M5 18c0-1.5 3-2.5 7-2.5s7 1 7 2.5', '2 2'),
   refSphere: ring(12, 12, 8.5) + '<ellipse cx="12" cy="12" rx="8.5" ry="3"/>',

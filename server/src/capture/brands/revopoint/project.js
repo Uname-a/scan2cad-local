@@ -241,6 +241,16 @@ export function markerList(file) {
   }
 }
 
+/** The scanner's serial number as a project has it, or null: for a fault report the person ticked it for, never kept. */
+export function serialIn(dir) {
+  try {
+    const sn = JSON.parse(fs.readFileSync(path.join(dir, revoxIn(dir)), 'utf8')).scan?.scanner_sn
+    return typeof sn === 'string' && sn.trim() ? sn.trim().slice(0, 60) : null
+  } catch {
+    return null
+  }
+}
+
 /** Every project in folder: { projects (newest edit first), unreadable (folders with a .revox that could not be read) }. */
 export function listProjects(folder) {
   let dirs

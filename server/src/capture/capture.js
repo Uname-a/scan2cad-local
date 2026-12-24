@@ -106,6 +106,8 @@ export function keptCapture(c) {
     ...(c.raw === true && c.fused !== true ? { raw: true } : {}),
     fused: c.fused === true,
     mended: c.fused === true && c.mended && typeof c.mended === 'object' ? { left: count(c.mended.left), placed: count(c.mended.placed) } : null,
+    // Placed on a marker frame kept by name (Y80).
+    ...(c.onFrame && typeof c.onFrame === 'object' && typeof c.onFrame.name === 'string' ? { onFrame: { name: c.onFrame.name.slice(0, 60), markers: count(c.onFrame.markers) } } : {}),
     // Fused finer in places marked by hand (Y21).
     ...(c.fused === true && c.fine && typeof c.fine === 'object' && mm(c.fine.spacing, 0.005, 20) ? { fine: { spacing: mm(c.fine.spacing, 0.005, 20), places: count(c.fine.places) } } : {}),
     layout: c.fused === true && c.layout && typeof c.layout === 'object' ? { markers: count(c.layout.markers), poor: count(c.layout.poor), findings: count(c.layout.findings) } : null,

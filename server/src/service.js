@@ -72,6 +72,7 @@ import { RUNTIMES, PROVIDER_RUNTIME, IDLE_UNLOAD_MIN, localOverview, prepareLoca
 import { checkZipSize, streamZip, zipFiles } from './zip.js'
 import { exportSettings, importSettings, MAX_BYTES as SETTINGS_FILE_MAX } from './settingsio.js'
 import { OWN_FIELDS } from './partfields.js'
+import { aboutThis } from './aboutthis.js'
 import { partsCsv, partsOf, stepsOf } from './partsout.js'
 import { PARTS_LABELS, askable, keptParts } from './partsplit.js'
 import { assemblyOf } from './stepassembly.js'
@@ -610,7 +611,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
   jobs.on(broadcast)
   // The scanner add-ons switched on (capture/addons.js, CAPTURE.md Y11): their programs' projects watched, read-only,
   // new scans offered in the window.
-  const bridge = makeScannerBridge({ settings, jobs, makeJob: jobFromDetails, broadcast, log: syslog, recordingsDir: path.join(DATA_DIR, 'recordings'), handFile: path.join(DATA_DIR, 'frames-by-hand.json') })
+  const bridge = makeScannerBridge({ settings, jobs, makeJob: jobFromDetails, broadcast, log: syslog, recordingsDir: path.join(DATA_DIR, 'recordings'), handFile: path.join(DATA_DIR, 'frames-by-hand.json'), framesFile: path.join(DATA_DIR, 'marker-frames.json'), about: () => aboutThis({ settings, secrets: [apiToken] }) })
   if (openInbox) bridge.apply()
   // A part the inbox made, copied to the results folder as it finishes (settings inbox.results): <results>/<scan name>/,
   // made again after a change. A copy that fails is logged, never the part. Only on the queue's one "finished" event

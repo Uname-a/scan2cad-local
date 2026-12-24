@@ -59,7 +59,8 @@
     <section class="scanners" id="scanners" hidden>
       <h2 class="list-h" id="scanners-h"></h2>
       <div class="scan-go" id="scanners-go"></div>
-      <p class="small mk-ask"><button type="button" class="link small" id="mk-open" title="Before scanning: how many marker dots the part needs, on what, and where each goes">Where do the markers go?</button></p>
+      <p id="mf-kept" class="small mk-ask eng" hidden></p>
+      <p class="small mk-ask"><button type="button" class="link small" id="mk-open" title="Before scanning: how many marker dots the part needs, on what, and where each goes">Where do the markers go?</button> <button type="button" class="link small" id="fr-open" title="One text file with what this app knows of the scanner, for you to send">A fault report…</button></p>
       <!-- The scanner's camera read live (CAPTURE.md Y108, app/scannerlive.js): nothing sent to the scanner; the laser on only while shown. -->
       <div class="scan-live" id="scanners-live" hidden></div>
       <p class="dim small" id="scanners-paid" hidden></p>
@@ -300,9 +301,9 @@
           <label class="lk-own eng">Customer <input id="lk-customer" maxlength="120"></label>
           <label class="lk-own eng">Inspector <input id="lk-inspector" maxlength="80"></label>
           <label class="lk-own eng">Note <input id="lk-pnote" maxlength="1000"></label>
-          <div class="look-checks look-wide">
           <label class="lk-warm eng" title="Such as aluminium 6061. One this app does not know: its growth behind its name, “24 ppm” a degree">Material <input id="lk-material" maxlength="80"></label>
           <label class="lk-warm eng" title="The part’s own, as it is scanned. A check against a CAD part brings its sizes back to 20 °C, where a drawing has them, by what its material grows">Part temperature (°C) <input type="number" id="lk-temp" min="-60" max="250" step="0.5"></label>
+          <div class="look-checks look-wide">
             <label class="row check" id="lk-axes-wrap"><input type="checkbox" id="lk-axes"> <span>Stop after aligning, so I can check the axes before anything is modelled</span></label>
             <label class="row check eng" id="lk-frame-wrap"><input type="checkbox" id="lk-frame"> <span>Keep the scanner’s coordinates</span></label>
           </div>
@@ -1227,8 +1228,8 @@
       <label>Customer <input id="next-customer" maxlength="120"></label>
       <label>Inspector <input id="next-inspector" maxlength="80"></label>
       <label>Note <input id="next-note" maxlength="1000"></label>
-      <p class="dim small wide">Printed on the report and found by the list’s search. The AI model is not told these.</p>
       <label title="The part’s own, as it is scanned. A check against a CAD part brings its sizes back to 20 °C, where a drawing has them, by what its material grows">Part temperature (°C) <input type="number" id="next-temp" min="-60" max="250" step="0.5"></label>
+      <p class="dim small wide">Printed on the report and found by the list’s search. The AI model is not told these.</p>
     </div>
     <details class="next" id="next-details">
       <summary>More details <span class="dim">(optional, helps the model)</span></summary>
@@ -1846,7 +1847,7 @@
   <header class="row"><h2 id="ml-title"></h2><span id="ml-say" class="dim small"></span><button type="button" id="ml-fit" class="small ghost" style="margin-left: auto">Fit</button><form method="dialog"><button value="close" class="ghost icon" aria-label="Close">✕</button></form></header>
   <div class="ml-body">
     <div id="ml-view" class="ml-view"><div id="ml-labels" class="ml-labels"></div></div>
-    <ol id="ml-list" class="ml-list"></ol>
+    <div class="ml-side"><div id="ml-tools" class="ml-tools small" hidden></div><ol id="ml-list" class="ml-list"></ol></div>
   </div>
   <footer id="ml-key" class="ml-key small"></footer>
 </dialog>
@@ -1869,6 +1870,19 @@
     <div id="mk-pic" class="mk-pic"></div>
     <div class="row"><span id="mk-key" class="ml-key small"></span><button type="button" id="mk-save" class="small ghost" style="margin-left: auto">Save the picture</button></div>
   </div>
+</dialog>
+
+<!-- A fault report to send (CAPTURE.md Y97; app/faultreport.js). -->
+<dialog id="fr-dlg" class="mk-dlg fr-dlg" aria-labelledby="fr-title">
+  <header class="row"><h2 id="fr-title">A fault report</h2><form method="dialog" style="margin-left: auto"><button value="close" class="ghost icon" aria-label="Close">✕</button></form></header>
+  <form id="fr-form" class="small">
+    <p class="dim">One text file: the versions, the scanner and its connection, frame rates and losses, the graphics card, and the last errors. No scan is in it, and nothing is sent: you read it and send it as you choose.</p>
+    <label>What went wrong <textarea id="fr-what" rows="3" maxlength="2000"></textarea></label>
+    <label>Scanner model and firmware <input id="fr-scanner" maxlength="120" placeholder="As the scanner’s own program shows them"></label>
+    <label class="row check"><input type="checkbox" id="fr-names"> <span>With the names of my scans, and this app’s log from before it was last started</span></label>
+    <label class="row check"><input type="checkbox" id="fr-serial"> <span>With the scanner’s serial number</span></label>
+    <p class="row"><button type="submit" id="fr-go">Make the file</button></p>
+  </form>
 </dialog>
 
 <!-- A scanner project's frames along the scanner's path, left out or put back by hand (CAPTURE.md Y119; app/frameview.js). -->

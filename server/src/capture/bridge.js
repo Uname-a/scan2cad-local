@@ -62,6 +62,10 @@
 //   POST /api/scanners/markers                    { size: [length, width, height], markerMm } → where the markers go (Y95,
 //                                                  planmarkers.js planMarkers), with say: [{ key, vars }]
 //   PUT  /api/scanners/markers?name=<x.step>      the same from the part's STEP, the body
+//   POST /api/scanners/fault                      { what, scanner, serial, names } → a fault report, one text file (Y97)
+//   GET  /api/scanners/markerframes               the marker frames kept by name (Y80): { frames: [{ id, name, made, from, count }] }
+//   POST /api/scanners/markerframes               { addon, project, name } → a project's markers kept: the frame, with markers: [{ p, n }]
+//   GET  /api/scanners/markerframes/<id>          a frame; POST { name, drop, origin } → it changed; DELETE → it forgotten
 //   GET  /api/scanners/<brand>/preview/<project>  the project's picture
 //   POST /api/scanners/<brand>/take               { project, rel, start, ...the details a dropped scan has } → the job;
 //                                                  { pieces: [{ project, rel }], ... }: several scans of one part (Y14);
@@ -130,6 +134,8 @@ import { apart } from '../cloud/work.js'
 import { stepFacesApart } from '../scanwork.js'
 import { makeSeen, takeStep } from './seenkept.js'
 import { planSay } from './planmarkers.js'
+import { frameFile, markerFrames, writeStartPoses } from './markerframes.js'
+import { KEEP_LINES, faultText, lastLines } from './faultreport.js'
 
 /** A marker's grade in a layout view's dots (Y66): its place in this list; 3 for one too seldom in view to say. */
 const GRADES = ['good', 'fair', 'poor', null]
@@ -144,9 +150,20 @@ const offWords = (brand) => `The ${brand.name} add-on is off: switch it on in Se
  * as they are (throws { status, message } when refused); broadcast(msg); log(line). brands, folders, program and
  * cells, card: for tests (other add-ons; { id: folder } in place of each program's own; { find, running, open } in place
  * of program.js; the binning fusion uses, compute.js chooseCells by default; the graphics card, its cardState). handFile: where the frames left out by hand
- * are kept (Y119); null, in memory only. look, readStep: what reads a scan and a STEP, each in a worker of its own.
+ * are kept (Y119); null, in memory only. framesFile: the marker frames kept by name (Y80), the same. look, readStep: what reads a scan and a STEP, each in a worker of its own. about: the
+ * versions, the computer and the app's log, for a fault report (Y97): async () → { versions, computer, log (its text), scrub }.
  */
-export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {}, log = () => {}, brands = BRANDS, folders = {}, intervalMs, program = { find: findProgram, running: isRunning, open: openProgram }, cells = (compute) => chooseCells(compute), card = () => cardState(), devices = true, recordingsDir = path.join(os.tmpdir(), 'scan2cad-recordings'), live: liveOpen = openLive, handFile = null, look = apart, readStep = stepFacesApart } = {}) {
+export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {}, log: say = () => {}, brands = BRANDS, folders = {}, intervalMs, program = { find: findProgram, running: isRunning, open: openProgram }, cells = (compute) => chooseCells(compute), card = () => cardState(), devices = true, recordingsDir = path.join(os.tmpdir(), 'scan2cad-recordings'), live: liveOpen = openLive, handFile = null, framesFile = null, look = apart, readStep = stepFacesApart, about = async () => ({}) } = {}) {
+  /** What was noted of the scanners since the start, for a fault report. */
+  const noted = lastLines()
+  /** Every project and CAD part known since the start: what a fault report leaves out unless asked for. */
+  const named = { scans: new Set(), parts: new Set() }
+  let watching = false
+  const log = (line) => {
+    noted.add(line)
+    rememberNames()
+    say(line)
+  }
   const byId = new Map(brands.map((brand) => [brand.id, brand]))
   const enabled = (id) => settings.get().addons?.[id] === true
   const own = (id) => settings.get().scanners?.[id] ?? {}
@@ -164,8 +181,15 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       }),
     ]),
   )
+  watching = true
+  function rememberNames() {
+    if (!watching) return
+    for (const w of watches.values()) for (const { project } of w.projects.values()) named.scans.add(project.name).add(project.id)
+  }
   /** Each project's frames left out and put back by hand (Y119): `${brand}/${project}` → { out, kept, at }. */
   const hand = handStore(handFile, { log })
+  /** Marker frames kept by name, for the scans made on them (Y80). */
+  const kept = markerFrames(framesFile, { log })
   /**
    * Brands waited for after "Scan with …": id → { since, details, whole, agreed }. One scan each; pressed again to wait
    * again. agreed: the paid models named at the press (jobs.js wouldPay), all its scan may be modelled with unasked.
@@ -307,6 +331,24 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
   }
   const stopLive = (brand) => streams.get(brand.id)?.live?.stop()
 
+  /** A fault report's text (Y97; faultreport.js), of the add-ons that are on. */
+  async function faultOf({ what, scanner, serial, names }) {
+    const on = brands.filter((b) => enabled(b.id))
+    if (!on.length) throw Object.assign(new Error('No scanner add-on is on: switch one on in Settings → Add-ons.'), { status: 403 })
+    const line = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, ' ').trim().slice(0, max)
+    const { versions = [], computer = [], log: past = null, scrub } = await about()
+    const own = on.map((brand) => {
+      const projects = [...watches.get(brand.id).projects.values()].map((x) => x.project)
+      const newest = projects.sort((a, b) => (b.edited ?? 0) - (a.edited ?? 0))[0] ?? null
+      return { name: brand.name, software: brand.software, version: newest?.version || null, serial: serial === true && newest ? (brand.serialOf?.(newest) ?? null) : null, device: deviceOf(brand), live: liveOf(brand), scans: projects.length }
+    })
+    rememberNames()
+    const ofScanners = new RegExp(`scanner|${on.map((b) => b.software.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')}`, 'i')
+    const lines = names === true && past ? past.split(/\r?\n/).filter((l) => ofScanners.test(l)).slice(-KEEP_LINES) : noted.lines()
+    const compute = on.some((b) => b.openFrames) ? await card().then((c) => ({ compute: settings.get().capture?.compute ?? 'auto', card: c.card?.name ?? null, why: c.why }), (err) => ({ compute: 'auto', card: null, why: err.message })) : null
+    return faultText({ said: { what: line(what, 2000), scanner: line(scanner, 120) }, versions, computer, brands: own, compute, lines, names: names === true ? null : { scans: [...named.scans], parts: [...named.parts] }, scrub })
+  }
+
   /** Settings as they are now: each brand's folder followed, its watching started or stopped. */
   const apply = () => {
     for (const brand of brands) {
@@ -423,6 +465,35 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     broadcast({ type: 'scanner-waiting', addon: brand.id })
   }
 
+  /** A project's markers or its own marker frame, or null where they cannot be read. */
+  const readMarkers = (fn, project) => {
+    try {
+      return fn?.(project) ?? null
+    } catch {
+      return null
+    }
+  }
+  /** The kept marker frame these scans of brand's lie on (Y80), or null; one its program measured for a project goes before it. scans: [{ as, project }]. */
+  function keptFrameOf(brand, list) {
+    if (!kept.list().length || list.some((g) => readMarkers(brand.frameOf, g.project)?.length >= 3)) return null
+    return kept.matching(list.map((g) => ({ as: g.as, markers: readMarkers(brand.markersOf, g.project) })))
+  }
+  /** Scans taken to clean placed on the kept frame they were made on: the frame's file beside them, and where each begins. */
+  function placeOnFrame(brand, job, list) {
+    if (job.purpose !== 'clean') return
+    try {
+      const on = keptFrameOf(brand, list)
+      if (!on) return
+      const [name, bytes] = frameFile(on.frame)
+      fs.writeFileSync(jobs.inputPath(job.id, name), bytes)
+      writeStartPoses(jobs.dirOf(job.id), on.placed)
+      if (job.capture) job.capture = { ...job.capture, onFrame: { name: on.frame.name, markers: Math.min(...on.placed.map((x) => x.matched)) } }
+      for (const x of on.placed) log(`${brand.software}: ${x.as} placed on the marker frame "${on.frame.name}" by ${x.matched} markers, ${x.rms} mm RMS`)
+    } catch (err) {
+      log(`${brand.software}: not placed on a kept marker frame (${err.message})`)
+    }
+  }
+
   /**
    * A brand's scan made into a job: its file and the brand's companions copied in; started unless start is false.
    * cleanFirst: cleaned before it is modelled whatever Settings say (a scan taken whole, Y41).
@@ -445,6 +516,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     const job = makeJob({ ...body, name, calibration: cal.calibration, cleanPreset: cal.cleanPreset }, { source: 'scanner', capture: captureOf(brand, project, scan, cal), cleanFirst: cleanFirst === true })
     await copyIn(brand, job, [[scan.file, path.basename(scan.file)], ...brand.companions(project, scan, job.purpose)], 'the scan')
     recordSource(brand, project, job, path.basename(scan.file))
+    placeOnFrame(brand, job, [{ as: path.basename(scan.file), project }])
     log(`${brand.software}: ${name} taken into job ${job.id}${job.purpose ? ` (${job.purpose})` : ''}`)
     return body.start === false ? job : jobs.start(job.id, go)
   }
@@ -780,6 +852,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       // The marker list goes with it under the fused file's name, as with the scan's own (companions).
       const companions = brand.companions(project, { ...scan, file: path.join(project.dir, `${stem}.ply`) }, job.purpose)
       if (companions.length) await copyIn(brand, job, companions, 'the scan')
+      placeOnFrame(brand, job, [{ as: `${stem}.ply`, project }])
     } catch (err) {
       if (job) {
         try {
@@ -904,16 +977,10 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       }
     }
     await copyIn(brand, job, files, 'the scans')
+    placeOnFrame(brand, job, named)
     if (!clean) {
-      const read = (fn, project) => {
-        try {
-          return fn?.(project) ?? null
-        } catch {
-          return null
-        }
-      }
-      const frame = named.map((g) => read(brand.frameOf, g.project)).find((f) => f?.length >= 3) ?? null
-      const { pairs, placed } = piecePairsByMarkers(named.map((g) => ({ name: g.as, project: g.project.id, markers: read(brand.markersOf, g.project) })), frame)
+      const frame = named.map((g) => readMarkers(brand.frameOf, g.project)).find((f) => f?.length >= 3) ?? keptFrameOf(brand, named)?.frame.markers.map((m) => m.p) ?? null
+      const { pairs, placed } = piecePairsByMarkers(named.map((g) => ({ name: g.as, project: g.project.id, markers: readMarkers(brand.markersOf, g.project) })), frame)
       if (pairs) jobs.setPiecePairs(job.id, pairs)
       const how = { first: 'the one the others are placed on', project: 'in the same project, placed as its file stands', markers: 'placed by its markers', frame: 'placed by the marker frame', shape: 'to be placed by shape' }
       for (const p of placed) log(`${brand.software}: ${p.name}: ${how[p.by]}${p.matched ? ` (${p.matched} markers, ${p.rms} mm RMS)` : ''}`)
@@ -939,6 +1006,40 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       }
       const { card: found, why } = await card()
       send(res, 200, { compute: settings.get().capture?.compute ?? 'auto', card: found?.name ?? null, why })
+      return true
+    }
+    if (p === '/api/scanners/fault' && req.method === 'POST') {
+      try {
+        const body = await readJson(req)
+        const text = Buffer.from(await faultOf(body ?? {}), 'utf8')
+        res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': text.length, 'Cache-Control': 'no-store' })
+        res.end(text)
+      } catch (err) {
+        send(res, err.status ?? 400, { error: err.message })
+      }
+      return true
+    }
+    if (p === '/api/scanners/markerframes' || p.startsWith('/api/scanners/markerframes/')) {
+      try {
+        const id = p.split('/')[4]
+        if (req.method === 'GET') send(res, 200, id ? kept.get(id) : { frames: kept.list() })
+        else if (req.method === 'DELETE' && id) send(res, 200, (kept.remove(id), { ok: true }))
+        else if (req.method === 'POST' && id) send(res, 200, kept.change(id, (await readJson(req)) ?? {}))
+        else if (req.method === 'POST') {
+          const body = (await readJson(req)) ?? {}
+          const brand = byId.get(body.addon)
+          if (!brand || !enabled(brand.id)) throw Object.assign(new Error(brand ? offWords(brand) : 'No such scanner add-on.'), { status: brand ? 403 : 404 })
+          const project = projectOf(brand, body.project)
+          if (!project) throw Object.assign(new Error(`That project is no longer in ${brand.software}'s projects.`), { status: 404 })
+          // The program's own frame where it measured one, which holds every marker; else those this scan saw.
+          const own = readMarkers(brand.frameOf, project)
+          const markers = own?.length >= 3 ? own.map((q) => ({ p: q, n: null })) : (readMarkers(brand.markerDotsOf, project) ?? readMarkers(brand.markersOf, project)?.map((q) => ({ p: q, n: null })))
+          if (!markers?.length) throw Object.assign(new Error(`${project.name} has no list of markers: it was not scanned on markers.`), { status: 400 })
+          send(res, 200, kept.keep({ name: body.name, markers, from: project.name }))
+        } else return false
+      } catch (err) {
+        send(res, err.status ?? 400, { error: err.message })
+      }
       return true
     }
     if (p === '/api/scanners/markers' && (req.method === 'POST' || req.method === 'PUT')) {
@@ -1054,7 +1155,9 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     }
     if (m[2] === 'cad' && req.method === 'PUT') {
       try {
-        send(res, 200, await seen.setCad(brand, new URL(req.url, 'http://x').searchParams.get('name'), req))
+        const cadName = new URL(req.url, 'http://x').searchParams.get('name')
+        if (cadName) named.parts.add(cadName)
+        send(res, 200, await seen.setCad(brand, cadName, req))
       } catch (err) {
         send(res, err.status ?? 400, { error: err.message })
       }

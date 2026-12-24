@@ -261,9 +261,10 @@ function fit(v, box) {
 /**
  * The layout check `r` (the bridge's view) of scan `s` shown on the part: the dialog opened at once, the scan's
  * points read from the bridge and drawn under the markers when they come. Another reading drawn the same way (scanseen.js)
- * gives its own title, key ([{ grade, say }]) and the words for nothing found (none).
+ * gives its own title, key ([{ grade, say }]) and the words for nothing found (none). s null: markers alone, no scan under
+ * them; tools: what can be done with the one picked (markerframes.js): { html, ready(el), click(data-mf, picked, el) }.
  */
-export async function showLayout(s, r, { title = null, key = null, none = null } = {}) {
+export async function showLayout(s, r, { title = null, key = null, none = null, tools = null } = {}) {
   const dlg = $('#ml-dlg')
   $('#ml-title').textContent = title ?? t('The markers on {name}', { name: s.project.name })
   $('#ml-key').innerHTML = key
@@ -273,7 +274,15 @@ export async function showLayout(s, r, { title = null, key = null, none = null }
   $('#ml-list').innerHTML = r.findings.length
     ? r.findings.map((f, k) => `<li data-k="${k}" tabindex="0"><b>${k + 1}</b> ${esc(saySizes(t(f.say.key, f.say.vars)))}</li>`).join('')
     : `<li class="dim">${esc(none ?? t('Nothing in the layout to change.'))}</li>`
-  dlg.showModal()
+  const box = $('#ml-tools')
+  box.hidden = !tools
+  box.innerHTML = tools?.html ?? ''
+  box.onclick = tools && ((e) => {
+    const b = e.target.closest('[data-mf]')
+    if (b?.tagName === 'BUTTON') tools.click(b.dataset.mf, view.picked, box)
+  })
+  tools?.ready(box)
+  if (!dlg.open) dlg.showModal()
   view ??= makeView()
   const v = view
   v.mouse.setStyle(mouseStyle())
@@ -298,6 +307,11 @@ export async function showLayout(s, r, { title = null, key = null, none = null }
   v.box = markersBox
   if (!markersBox.isEmpty()) fit(v, markersBox)
   v.start()
+  if (!s) {
+    v.want = null
+    $('#ml-say').textContent = ''
+    return
+  }
   const want = `${s.addon}/${s.project.id}/${s.rel}`
   v.want = want
   $('#ml-say').textContent = t("Reading the scan’s points…")

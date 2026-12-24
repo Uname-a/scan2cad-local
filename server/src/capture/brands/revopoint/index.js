@@ -9,7 +9,7 @@ import { mark } from '../../../../public/i18n.js'
 import { openFrames } from './frames.js'
 import { openLink } from './device.js'
 import * as camera from './camera.js'
-import { defaultProjectsFolder, globalFrameIn, ID, KNOWN_VERSIONS, markerDots, markerList, markerSizeIn, readProject, revoxIn } from './project.js'
+import { defaultProjectsFolder, globalFrameIn, ID, KNOWN_VERSIONS, markerDots, markerList, markerSizeIn, readProject, revoxIn, serialIn } from './project.js'
 
 /** @type {import('../../addons.js').Brand} */
 export default {
@@ -37,6 +37,7 @@ export default {
   markerDotsOf: (project) => markerDots(project.markers),
   modeWords: (c, t) => (Number.isInteger(c.modeCode) ? t(mark('line type {n}'), { n: c.modeCode }) : null),
   ownWords: (c, t) => [c.own?.accuracy != null ? t(mark('accuracy {n}'), { n: c.own.accuracy }) : null, c.own?.surface != null ? t(mark('surface {n}'), { n: c.own.surface }) : null].filter(Boolean),
+  serialOf: (project) => serialIn(project.dir),
   openFrames,
   // "Scan with Revo Scan" (CAPTURE.md Y12): where its installer registered it, else its default folder.
   program: {

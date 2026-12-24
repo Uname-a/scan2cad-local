@@ -37,6 +37,7 @@ import { select } from './detail.js'
 import { fineFor, fineWrong, placeWords, placesOf } from './finer.js'
 import { refresh } from './header.js'
 import { renderLive } from './scannerlive.js'
+import { keepFrame, renderFrames } from './markerframes.js'
 import { askSeen, cadLine, keepSeen, seenBox, seenLine, setCad, showSeen } from './scanseen.js'
 import { handNow, purposeNow } from './upload.js'
 
@@ -164,6 +165,7 @@ setInterval(async () => {
   if (!$('#scanners').hidden) renderGo(on)
 }, 60000)
 
+let framesDrawn = false
 export function renderScans() {
   const box = $('#scanners')
   const on = addons.filter((a) => a.enabled && a.watching)
@@ -203,6 +205,7 @@ export function renderScans() {
           ${s.fusable && s.kind === 'cloud' ? `<button type="button" class="link small" data-hand="${i}" title="${esc(t('The frames along the scanner’s path, picked in 3D or by their numbers, left out of the next fusion or put back, on top of what the check proposes'))}">${esc(t('Leave out frames by hand'))}</button>` : ''}
           ${s.fusable && s.kind === 'cloud' ? `<button type="button" class="link small eng" data-hand="${i}" data-finer="1" title="${esc(t('A place clicked on the scan, fused again finer than the rest: small features there keep their shape, and the scan stays light'))}">${esc(t('Finer in a place'))}</button>` : ''}
           ${s.fusable && s.kind === 'cloud' ? `<button type="button" class="link small" data-layout="${i}" title="${esc(t('The markers {software} saw checked with what its frames saw of them: groups laid out alike, dots in a row, dots too close, stretches with too few, and each marker by how well it was read', { software: s.software }))}">${esc(t('Check its markers'))}</button>` : ''}
+          ${s.project.markers ? `<button type="button" class="link small eng" data-keep="${i}" title="${esc(t('A mat’s or a fixture’s markers kept by name: scans made on it later are placed on it by themselves'))}">${esc(t('Keep its markers…'))}</button>` : ''}
           <button type="button" class="link small" data-seen="${i}" title="${esc(t('The scan read for what it still lacks: a side not seen, a face that reads noisy, holes not seen to their ends'))}">${esc(t('What is still missing?'))}</button>
           <label class="scan-pick" title="${esc(t('Tick two or more scans of one part, scanned in pieces, to clean or model them as one'))}"><input type="checkbox" data-pick="${i}"${picked.has(keyOf(s)) ? ' checked' : ''}> ${esc(t('A piece'))}</label>
         </span>
@@ -213,6 +216,10 @@ export function renderScans() {
     })
     .join('')
   renderPieces()
+  if (!framesDrawn) {
+    framesDrawn = true
+    renderFrames()
+  }
   const more = $('#scanners-more')
   more.hidden = scans.length <= FEW
   more.textContent = all ? t('Show fewer') : t('Show all ({n})', { n: Math.min(scans.length, MANY) })
@@ -534,6 +541,8 @@ $('#scanners-list').onclick = async (e) => {
   if (byHand) return pickByHand(byHand)
   const lacks = e.target.closest('button[data-seen]')
   if (lacks) return readSeen(lacks)
+  const keep = e.target.closest('button[data-keep]')
+  if (keep) return keepFrame(scans.slice(0, all ? MANY : FEW)[Number(keep.dataset.keep)]).catch(fail)
   const drawn = e.target.closest('button[data-seen-show]')
   if (drawn) return showSeen(scans.slice(0, all ? MANY : FEW)[Number(drawn.dataset.seenShow)]).catch(fail)
   const shown = e.target.closest('button[data-layout-show]')

@@ -2352,6 +2352,16 @@ second half of Y78 and for Y83.
 - **Y80 · Global markers looked after · Engineer · S · P2.** A marker
   deleted, the origin set on the marker frame, a mat or a fixture's
   markers kept by name and reused in later scans.
+  - **Built 24 December** (`server/src/capture/markerframes.js`,
+    `public/app/markerframes.js`). *Keep its markers…* under a scan keeps the
+    markers it was made on, or its project's own global-marker frame, under a
+    name. In 3D a marker is picked and taken away, or made the origin, the one
+    along X, or a third in the flat. A scan taken to clean whose markers lie
+    on a kept frame, six at least, begins in that frame's coordinates, and
+    several scans of one part are placed through it. The report names the
+    frame. A frame the program measured for the project goes first.
+  - Tested on made markers; no two of the real scans here were tried on one
+    kept frame, and a scan modelled without a cleanup is not moved onto it.
 - **Y81 · Large parts · Engineer · XL · P3.** Coded targets and a scale bar
   photographed with the scanner's own cameras, for a frame that holds over
   metres. The calibration bars of Y90 serve as the scale bars, each as good as
@@ -2504,6 +2514,19 @@ second half of Y78 and for Y83.
   errors. No scan data and no serial number unless ticked, never a password,
   and nothing is sent by the app itself: the client sends the file as they
   choose.
+  - **Built 24 December** (`server/src/capture/faultreport.js`, *A fault
+    report…* under the scanner's heading, at both levels). One plain text
+    file: what went wrong in the person's words, the versions (Revo Scan's by
+    its newest project), the computer, the card and its driver, whether the
+    scanner answers on a cable and how warm it is, the last live view's rate
+    and losses, the last errors, and what was noted of the scanner since the
+    app was started, the frame checks with it. Scans and CAD parts stand as
+    "scan 1" and "part 1"; keys are taken out as in the diagnostics bundle.
+    Two ticks, both off: the names with the app's older log, and the serial
+    number.
+  - The model and the firmware are typed in: this app reads neither. Wi-Fi is
+    not told from no scanner at all. The live tracking log waits for the
+    tracking of the direct route (Y22). Not tried with a scanner connected.
 - **Y98 · The first scan, led · Simple · M · P2.** A walk through a first scan
   in the window: warming up, the markers (Y95), distance and speed, when it is
   enough (Y73), what to do when tracking is lost. It can be practised with no

@@ -11,7 +11,10 @@ change to use, and what is still to check. Ids `SR1` to `SR13`; `SR14` was
 added on 23 December.
 
 **Where it stands.** The pin is moved and benched (SR1, SR2), and SR3 and
-SR4 are done and SR10 is checked: nothing to fix. Next: SR6, then as wanted.
+SR4 are done and SR10 is checked: nothing to fix. SR5, SR6 and SR7 are built.
+Left: SR9 and SR14 with `CLEANUP.md` K90; SR12, SR7's and SR5's runs in the
+engine; a paid run for SR6, and SR13 with it. SR8 and SR11: not now (24
+December).
 
 How sure each item is: **run** (seen on the new engine), **read** (followed in
 the engine's and the app's code, not run), **to check**.
@@ -126,9 +129,9 @@ Cleared, with no change needed:
   none (a curved or slanted skin, or not read), the step is named in its
   macro alone. `cadscript.test.js` (one of each in all three scripts, a
   distance not known, a curved skin); `fusion_addin_test.py` (the runner's
-  calls). Not run: Fusion and SOLIDWORKS are not on this machine, so neither
-  script was built in them, nor was the engine, whose edges `foundEnd`
-  reads. Left: the part with one of each, built in Fusion.
+  calls). Not run: neither script was built in its program (Fusion is on this
+  machine, `ROADMAP.md` D2; SOLIDWORKS is not), nor was the engine, whose
+  edges `foundEnd` reads. Left: the part with one of each, built in Fusion.
 - [ ] **SR6 · P2 · read · A region's own tolerance is not seen by the app.**
   A region of the plan can carry a `tolerance` and a share `withinT` of its
   own (0.12.1; a nut at ±0.3 mm on a form held to ±1), and
@@ -190,12 +193,10 @@ now, as nothing waits on them.
   they act on the scan a part is measured against. Nobody cleaning a scan
   for a printed copy can use one: the cleanup page's mesh steps are eleven
   of its own. `CLEANUP.md` K90 makes each a mesh step there, and takes SR9
-  with it. **To check first:** ScanRuler's later versions also find a
-  mesh's bores and resize one (`mesh_find_bores`, `mesh_resize_bore`);
-  neither name is in the app or in the engine checked out here. Whether
-  the pinned engine has them is read off its own tool list, and the guard's
-  test fails for a tool not reviewed, so they are reviewed before K90 uses
-  them.
+  with it. ScanRuler's later versions also find a mesh's
+  bores and resize one (`mesh_find_bores`, `mesh_resize_bore`): both are in
+  the pinned engine (0.15.11) and reviewed in the guard (`enginetools.js`),
+  so K90 can use them.
 
 ## To check on the new engine
 

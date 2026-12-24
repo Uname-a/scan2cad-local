@@ -4,15 +4,20 @@
 **What comes next, across every plan,** is in `FEATURES.md` under "The order now (24 December 2026)"; it goes before the order in this file.
 
 Written 23 December 2026, on `dev` at `e53f0a7` (0.12.0, the engine pinned at
-`e9fc3e7`). Ids `X1` to `X45`. Nothing here is built; it is the list, the
-contrast it comes from, and the order.
+`e9fc3e7`). Ids `X1` to `X45`: the list, the contrast it comes from, and the
+order.
+
+**Built on 24 December:** X2 to X7, X10 (the app's half), X12 and X16; what
+each is and what it left is in [Where it stands](#where-it-stands). The "Now"
+and "Missing" columns and the short version below are as of 23 December,
+before these; "Parity at a glance" is brought up to date.
 
 **Checked again the same day** against Studio's second build (the branch
 `studio/merge` at `ca1fb3c`, which holds this plan and goes into `dev`; the
 engine's pin is the same). `STUDIO.md` W41 to W72 are built there, among
 them the five this plan put first: W60, W41, W42, W67 and W68. The "Now"
 columns and the items below say so where it touches them, and X12 is put
-right. None of X1 to X45 is built there. Read in that branch's `STUDIO.md`,
+right. None of X1 to X45 was built there then. Read in that branch's `STUDIO.md`,
 `FEATURES.md`, `docs/studio-tools.md` and code; nothing was run for the
 check.
 
@@ -417,16 +422,16 @@ app once the P1 and P2 items here are built.
 | A part made with nobody modelling | — | part (QUICKSURFACE AI, 2027: prismatic, aligned first, an outside assistant) | yes | yes |
 | Model by hand from an empty tree | yes | yes | yes (W60, 23 December) | yes |
 | Mesh repair and editing | yes | yes | yes, on another page | yes |
-| Selecting on the mesh while modelling | yes | yes | — | yes |
-| Regions: automatic, edited, picked from | yes | part (automatic, not kept) | part | yes |
-| Alignment by datums, live | yes | yes | part | yes |
-| Reference geometry, the full set | yes | part | yes, but two finders | yes |
+| Selecting on the mesh while modelling | yes | yes | yes (X3) | yes |
+| Regions: automatic, edited, picked from | yes | part (automatic, not kept) | yes (X4 to X6) | yes |
+| Alignment by datums, live | yes | yes | yes, before modelling (X7) | yes |
+| Reference geometry, the full set | yes | part | yes; some do not follow what they were made from (X10) | yes |
 | Fits held to relations and round values | yes | part | part | yes |
 | Section sketch, auto-fitted | yes | yes | yes | yes |
 | A sketcher's full tool set | yes | part | part | yes |
 | The scan under the sketch | yes | yes | yes (W67, 23 December) | yes |
 | Curves in 3D on the mesh | yes | yes | part | yes |
-| Wizards from regions | yes | — | part (whole part only) | yes |
+| Wizards from regions | yes | — | yes, but rounds, chamfers and a box (X16) | yes |
 | Extrude, revolve, pattern, mirror, draft, shell | yes | yes | yes | yes |
 | Sweep and loft with guides | yes | part | part | yes |
 | Rounds read off the scan | yes | yes | yes | yes |
@@ -477,10 +482,9 @@ seen and what was not tried.
   freezes, which is now noticed in under half a minute, and the work goes
   on once from its last save) and **W42** (selecting on 4.36 million
   triangles, on the cleanup page; X3 brings it to Studio): **built.**
-- Left open there, and in this plan's way: a second freeze in one run still
-  ends it (W88, yours to decide); the built desktop app is not tried (W82);
-  no handle yet for an extrude of a face, one up to something, or a coil
-  (W78).
+- Left open there, and in this plan's way: the built desktop app is not tried
+  (W82). W88 (a run goes on after up to three freezes) and W78 (the last
+  handles) were built on 24 December.
 
 New:
 
@@ -1180,6 +1184,12 @@ Kept, and not traded for parity; some are the reason to move.
 
 ## The order
 
+What is left of it, as `FEATURES.md` has it (its batches 4, 9, 12 and 13):
+step 1 waits for you but for X2, which is built; of steps 2 and 3 there are
+left X40, X11, X13 and X29; then 4 to 8. Two changes: X21's Extend comes
+before X24, which needs it, and X30 before X27, whose proof uses its zebra.
+X44 orders the P2s alone, so the P1s do not wait for it.
+
 1. **First:** X44 run once as the baseline (yours: your parts, your hand,
    your clock), and X2 switched on. The
    by-hand route they need (W60 Studio on a scan, W41 every tool works,
@@ -1249,7 +1259,7 @@ much of the P2 list you need at all.
 | X16, every region | built 24 December (`studio/everyregion.js`, `everymaths.js`; *Solid › From regions › Every region*): the wizards' own builds, tried over the regions the part does not go over yet, the largest first. The first shape is the best of up to a dozen or so tries; after it a feature stays only where the scan within the tolerance grows by a third of what its regions are of it. It ends when nothing helps, at 60 tries or 48 steps of the history (the engine keeps 64), or by *Stop*, which keeps what holds; *Cancel* takes all back, one *Undo* after *Keep* too. It lists the regions the part does not go over, each a button that shows it: rounds for Fillet, chamfers for Chamfer, free surfaces, those nothing fitted better on, those a feature was made of and does not reach; and every try with what came of it. Share of the scan within ±0.1 mm, no number typed, beside a whole run of the built-in route on the same machine: plate 99.5 % (built-in 99.4), bracket 99.5 (99.7), flange 98.8 (99.6), shaft 99.7 (99.9), link 95.8 (95.7; its broken end), block 79.6 (92.7: its step and chamfers left), housing 54.7 (99.4 by the moulded route: its dome and ribs left), bolt 36.4 (99.8: its thread left), the fridge bracket 74.1 at the 60 tries (84.7). In 4 to 34 s, the fridge bracket 202, with the machine quiet; three times that beside other work. So it does what the built-in route does on plain turned and pulled parts and less on the rest, and does not take its place: the route goes on as it is. No fillet, chamfer, rib, thread or free surface is made by it. |
 | the rest of X1 to X45 | to do: written 23 December, not begun. Checked against `FEATURES.md`, `STUDIO.md`, `ROADMAP.md`, the ribbon's list and the engine's reference at `e53f0a7` as not there; nothing was run in the app for this plan. The two programs' side was set against their makers' pages the same day (see Sources for what could and could not be read). |
 | The check of 23 December | X1 to X45 set against `studio/merge` at `ca1fb3c`, by its `STUDIO.md`, `FEATURES.md`, `docs/studio-tools.md` and code: none is built there. Put right by it: X12 (the cut already follows a slider), X1's figures, Phase 0, the order, and the "Now" columns of sections 2 to 5, 7, 9 and 11. Nothing was run. |
-| W41, W42, W60, W67, W68 | built 23 December (`STUDIO.md`'s own table says what was seen), as are W43, W47 to W51, W54, W62 and W63, which this plan counts on. Open there and in this plan's way: W78, W82, W88. |
+| W41, W42, W60, W67, W68 | built 23 December (`STUDIO.md`'s own table says what was seen), as are W43, W47 to W51, W54, W62 and W63, which this plan counts on. Open there and in this plan's way: W82 (W78 and W88 built 24 December). |
 
 ## Sources
 

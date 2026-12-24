@@ -7,7 +7,8 @@ Written 22 November 2026, after 0.10.0. What to build next so the app makes
 more of the part by itself, stays easy for someone who only wants a STEP, and
 goes as deep as an engineer wants: against the scan-to-CAD programs people buy,
 against your own scan2stl, and against what users of these programs keep asking
-for. Nothing here is built yet; it is the list and the order.
+for. Phases 1 to 3 are built, and of phase 4 all but D9 (24 December); each
+item says what it left.
 
 **What it rests on.** The app as of 0.10.0 (`FEATURES.md`), `PLAN.md`'s open
 items, Banana Scan's tools as pinned (`engine.json`), scan2stl's README and TODO
@@ -211,7 +212,7 @@ agent tools and the command line. Nothing is taken out of Engineer.
   off, for an engineer who wants a model to improve on the built-in part.
 - **A9 · Several parts from one scan · Both · L · P2.** Added 23 December by
   a review of every open plan (the audit of 30 November, G5); built 24
-  December, its run on the engine still to do (below). A
+  December and run on the engine (below). A
   scan that holds more than one part (two halves laid on one table, a small
   assembly scanned whole) is modelled as one part today, or the smaller is
   taken for a loose piece and dropped. The cleanup already finds and lists
@@ -326,7 +327,7 @@ agent tools and the command line. Nothing is taken out of Engineer.
   LAZ still refused.
 - **B7 · Inspection by datums and limits · Engineer · L · P2.** Added 23
   December by a review of every open plan (the audit of 30 November, G4);
-  not built. B3 lays the scan on the CAD part by best fit and gives one pass
+  built 24 December but for its proof on a real part (below). B3 lays the scan on the CAD part by best fit and gives one pass
   or fail, which is what Revopoint's own users say is all they get. A shop
   checks from datums: a plane, a line and a point picked on the CAD part's
   faces (3-2-1, which the cleanup has as K68), and the scan set by them.
@@ -462,9 +463,8 @@ agent tools and the command line. Nothing is taken out of Engineer.
   once (not yet done) before adding more. **SolidWorks done (22 November):**
   `<part>_solidworks.bas`, a VBA macro from the same plan as the FreeCAD and
   Fusion scripts (cadscript.js), each step a Sub with its error caught and
-  what SOLIDWORKS refuses listed at the end. Still open: none of the macro,
-  the Fusion script or an Onshape import has been run in its program here;
-  Onshape waits (decision 2). The Fusion script as shipped could not run at
+  what SOLIDWORKS refuses listed at the end. Still open: the macro has not
+  been run in SOLIDWORKS (`PARITY.md` X36); Onshape waits (decision 2). The Fusion script as shipped could not run at
   all (its steps were JSON, not Python); fixed with D2 (23 November), and its
   steps run in Fusion 2706.1.17 (the bracket, as its STEP).
 - **D2 · A Fusion add-in · Engineer · M · P3.** In place of running a script:
@@ -587,10 +587,10 @@ already answers, and what it does not is in the list above.
 | Asked for | Where it stands |
 |---|---|
 | Lower price, no subscription | Local, your own model or the built-in route at no cost. Keep it so. |
-| Less to learn than Design X | Simple, the built-in route, Ask for a change; C1 and C6 next. |
+| Less to learn than Design X | Simple, the built-in route, Ask for a change, what the part is for (C1), the guide (C6). |
 | Editable CAD with history, not dead solids | Feature tree, parameters, FreeCAD and Fusion scripts; D1, D2. |
 | Proof the model matches the scan | Deviation map, bands, inspection PDF; live while numbers change. |
-| Check a part against its CAD | Not yet: B3. |
+| Check a part against its CAD | Yes, by best fit (B3) or by datums and limits (B7). |
 | Scans that are hard (shiny, dark, partial) | Scan check, inferred regions, hints; B4, B5. |
 | Organic and cast shapes | Freeform pieces on a base of profiles (A6); AI model for the rest. |
 | Sheet metal and flat patterns | The blank as a DXF with its bend lines (A4). |
@@ -599,18 +599,18 @@ already answers, and what it does not is in the list above.
 
 ## Parity at a glance
 
-| | Design X | QuickSurface | Revo Design | scan2stl | Scan2CAD Local 0.10.0 |
+| | Design X | QuickSurface | Revo Design | scan2stl | Scan2CAD Local, 24 December |
 |---|---|---|---|---|---|
-| Regions / primitives from the scan | yes | yes | yes | — | engine, not shown (A1) |
+| Regions / primitives from the scan | yes | yes | yes | — | yes (A1), edited by hand in Studio (`PARITY.md` X4 to X6) |
 | Sketch from a section, auto-fitted | yes | yes | Pro | flat parts | yes, automatic; its pieces edited over the cut |
 | Mesh sketch in 3D | higher tiers | yes | Pro | — | no |
 | Auto surfacing of organic shapes | yes | yes | yes | — | pieces on a base; whole parts where they close (A6) |
-| Patterns, mirror | yes | yes | Pro | repeats for repair | named, not built (A2) |
+| Patterns, mirror | yes | yes | Pro | repeats for repair | yes (A2) |
 | Variable round, chamfer | yes | yes | Pro | rounds, chamfers | rounds read along the edge; chamfers even |
 | Flatten, sheet metal | yes | — | Pro | — | blank DXF with bend lines (A4) |
 | Live deviation while modelling | yes | yes | yes | against the photo | yes |
-| History into another CAD | LiveTransfer | native files | Parasolid | — | FreeCAD, Fusion scripts (D1) |
-| Check against a CAD part | yes | yes | Revo Measure | — | no (B3) |
+| History into another CAD | LiveTransfer | native files | Parasolid | — | FreeCAD and Fusion scripts; a SOLIDWORKS macro, not run yet (D1) |
+| Check against a CAD part | yes | yes | Revo Measure | — | yes (B3, B7) |
 | Scale from calipers, calibration | — | — | — | yes | yes |
 | AI modelling, your own agent | — | AI surfacing | announced | assistant | yes |
 | Local, no subscription | perpetual, costly | licence | licence | self-hosted | yes |
@@ -637,13 +637,15 @@ against the program itself before relying on it.
 3. **Phase 3 (P3):** A6 mixed surfaces, A7 variable rounds, B6 E57 and LAS,
    D2 Fusion add-in, D5 scan2stl, D7 printers. Done: B6, D2, A7 (rounds), A6
    (pieces on a base) and D7; D5 is dropped: phase 3 is done.
-4. Throughout: PLAN.md's open items (SEC-3 to SEC-6, BUG-4 to BUG-7, UX-10,
-   PRO-3, PRO-4, QA-3) and REL-1, which waits on the first signed release
-   (updates come from the GitHub releases since 23 December).
-5. **Phase 4 (added 23 December, from a review of every open plan; B8
-   built):** B8 a scan added to a part already built, then B7 inspection by
-   datums and limits, D8 a drawing of the part, A9 several parts from one
-   scan, D9 a copy anyone can open. The window's own items are `STUDIO.md`
+4. Throughout: PLAN.md's open items: SEC-5 (a setting on GitHub), BUG-6 (a
+   run with an OpenAI key), UX-10, and REL-1, which waits on the first signed
+   release (updates come from the GitHub releases since 23 December).
+5. **Phase 4 (added 23 December, from a review of every open plan):** B8 a
+   scan added to a part already built, B7 inspection by datums and limits, D8
+   a drawing of the part and A9 several parts from one scan are built. Left:
+   D9 a copy anyone can open; the 0.001 mm skins A9 found over the flange's
+   holes; B8's points picked on the page and a flat part turned over; and what
+   A2 to A7 and D7 say they do not do. Their places are in `FEATURES.md`. The window's own items are `STUDIO.md`
    phase 5 (W41 to W72), the cleanup's `CLEANUP.md` phase 8 (K80 to K94).
 
 ## Decisions (22 November 2026)

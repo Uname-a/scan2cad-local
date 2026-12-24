@@ -127,3 +127,13 @@ test('against the CAD part kept, what any of its scans saw counts, until it is t
   project.scans.length = 0
   b.stop()
 })
+
+test('where the markers go, asked of the service: by size, by STEP, and only with an add-on on', async () => {
+  const { b, asked } = bridgeWith(async () => ({ on: 'part', dots: [{ p: [0, 0, 0], n: [0, 0, 1], up: false }], apart: 30, short: 0, findings: 0 }))
+  const r = await call(b, 'POST', '/api/scanners/markers', '{"size":[200,100,50]}')
+  assert.deepEqual([r.status, r.say.length, asked[0][0], asked[0][1]], [200, 2, 'planMarkers', { size: [200, 100, 50], faces: null, markerSize: 6 }])
+  assert.equal((await call(b, 'PUT', '/api/scanners/markers?name=plate.step&markerMm=3', 'ISO-10303-21;')).status, 200)
+  assert.equal(asked[1][1].markerSize, 3)
+  assert.ok(!fs.existsSync(path.dirname(asked[1][1].faces)), 'its copy deleted')
+  b.stop()
+})

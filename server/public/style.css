@@ -1246,6 +1246,15 @@ table.cmp td { word-break: break-word; }
 .regions-list li { display: inline-flex; align-items: center; gap: 6px; }
 .regions-list .sw { width: 10px; height: 10px; border-radius: 2px; flex: none; }
 /* A marker layout check on the part (app/markerview.js). */
+.mk-dlg { width: min(94vw, 900px); max-height: 92vh; }
+.mk-dlg[open] { padding: var(--s3); }
+.mk-dlg h2 { margin: 0; }
+.mk-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin: var(--s2) 0; }
+.mk-form input[type="number"] { width: 5.5em; }
+.mk-pic { max-height: 56vh; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+.mk-pic:empty { display: none; }
+.mk-pic svg { display: block; width: 100%; height: auto; }
+.mk-ask { margin: 0; }
 .ml-dlg { width: 94vw; max-width: none; height: 90vh; max-height: none; padding: 0; }
 .ml-dlg[open] { display: flex; flex-direction: column; }
 .ml-dlg > header { padding: var(--s2) var(--s3); gap: var(--s3); align-items: center; }

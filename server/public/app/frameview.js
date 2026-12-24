@@ -137,6 +137,7 @@ function setMarking(v, on) {
   $('#fp-fine').setAttribute('aria-pressed', String(on))
   v.renderer.domElement.style.cursor = on ? 'crosshair' : ''
   $('#fp-say').textContent = on ? t('Click the scan where it is to be finer.') : ''
+  if (on) fit(v)
 }
 
 /** The scan's point under a click made the middle of a place fused finer. */
@@ -197,9 +198,9 @@ function pointsOf(buf, count) {
 /** How far the camera stands for a span to fill the view across its narrower side. */
 const away = (v, span) => span / 2 / (Math.tan((v.camera.fov * Math.PI) / 360) * Math.min(1, v.camera.aspect))
 
-/** Everything in view: the scan and the scanner's path, from the front and above. */
+/** Everything in view: the scan and the scanner's path, or while a place is marked the scan alone; from the front and above. */
 function fit(v) {
-  const box = v.box
+  const box = (v.marking && v.points?.geometry.boundingBox) || v.box
   if (!box || box.isEmpty()) return
   const c = box.getCenter(new THREE.Vector3())
   const span = box.getSize(new THREE.Vector3()).length() || 100

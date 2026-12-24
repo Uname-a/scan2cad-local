@@ -59,6 +59,9 @@
 //   GET  /api/scanners                            { addons: [each brand's status], scans: [the enabled brands' scans] }
 //   GET  /api/scanners/compute                    what fusion runs on (Y55): { compute: 'auto', 'gpu' or 'cpu' (settings
 //                                                  capture.compute), card: its name or null, why: no card, in words }
+//   POST /api/scanners/markers                    { size: [length, width, height], markerMm } → where the markers go (Y95,
+//                                                  planmarkers.js planMarkers), with say: [{ key, vars }]
+//   PUT  /api/scanners/markers?name=<x.step>      the same from the part's STEP, the body
 //   GET  /api/scanners/<brand>/preview/<project>  the project's picture
 //   POST /api/scanners/<brand>/take               { project, rel, start, ...the details a dropped scan has } → the job;
 //                                                  { pieces: [{ project, rel }], ... }: several scans of one part (Y14);
@@ -125,7 +128,8 @@ import { framesStamp, writeCaptureSource } from './frametexture.js'
 import { ADDED } from '../addscan.js'
 import { apart } from '../cloud/work.js'
 import { stepFacesApart } from '../scanwork.js'
-import { makeSeen } from './seenkept.js'
+import { makeSeen, takeStep } from './seenkept.js'
+import { planSay } from './planmarkers.js'
 
 /** A marker's grade in a layout view's dots (Y66): its place in this list; 3 for one too seldom in view to say. */
 const GRADES = ['good', 'fair', 'poor', null]
@@ -932,6 +936,26 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       }
       const { card: found, why } = await card()
       send(res, 200, { compute: settings.get().capture?.compute ?? 'auto', card: found?.name ?? null, why })
+      return true
+    }
+    if (p === '/api/scanners/markers' && (req.method === 'POST' || req.method === 'PUT')) {
+      if (!brands.some((b) => enabled(b.id))) {
+        send(res, 403, { error: 'No scanner add-on is on: switch one on in Settings → Add-ons.' })
+        return true
+      }
+      let cad = null
+      try {
+        const q = new URL(req.url, 'http://x').searchParams
+        const body = req.method === 'POST' ? await readJson(req) : { markerMm: q.get('markerMm') }
+        if (req.method === 'PUT') cad = await takeStep(q.get('name'), req, readStep)
+        const markerSize = Number(body.markerMm) >= 1 && Number(body.markerMm) <= 25 ? Number(body.markerMm) : 6
+        const r = await look('planMarkers', { size: body.size ?? null, faces: cad?.faces ?? null, markerSize }, { log })
+        send(res, 200, { ...r, say: planSay(r) })
+      } catch (err) {
+        send(res, err.status ?? 400, { error: err.message })
+      } finally {
+        if (cad) fs.rmSync(cad.dir, { recursive: true, force: true })
+      }
       return true
     }
     const m = p.match(/^\/api\/scanners\/([^/]+)\/(.+)$/)

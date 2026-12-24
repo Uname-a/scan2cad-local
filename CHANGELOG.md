@@ -16,6 +16,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   Revo Scan makes is read as it lands: a side not seen, a surface that reads
   noisy, holes not seen to their ends. Give the CAD part's STEP and the faces
   no scan has seen yet are named and shown.
+- **Where the marker dots go, before you scan.** *Where do the markers go?*
+  takes the part's sizes or its STEP and says how many dots, how far apart, and
+  whether they go on the part, on a mat or on a frame round it, with a picture
+  to work from.
 - **Fuse a place of a scan finer than the rest.** Under a Revo Scan scan,
   *Finer in a place*: click it on the scan, and *Fuse again* makes the points
   dense there and leaves the rest as light as asked (Engineer).

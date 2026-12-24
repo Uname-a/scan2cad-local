@@ -24,6 +24,40 @@ const KEEP = 40
 const refuse = (message, status = 400) => Object.assign(new Error(message), { status })
 
 /**
+ * A STEP sent (body, a stream) read into its faces in a temporary folder of its own: { name, dir, faces (the file) };
+ * the folder is the caller's to delete, and gone where the STEP is refused.
+ */
+export async function takeStep(name, body, readStep) {
+  const base = path.basename(String(name ?? ''))
+  if (!/\.(step|stp)$/i.test(base)) throw refuse('That is not a STEP file.')
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-cad-'))
+  try {
+    const step = path.join(dir, 'part.step')
+    let size = 0
+    const out = fs.createWriteStream(step)
+    try {
+      for await (const chunk of body) {
+        size += chunk.length
+        if (size > MAX_STEP) throw refuse('File too large', 413)
+        if (!out.write(chunk)) await new Promise((ok, no) => out.once('drain', ok).once('error', no))
+      }
+    } finally {
+      await new Promise((ok) => out.end(ok))
+    }
+    const faces = path.join(dir, 'faces.bin')
+    try {
+      await readStep({ step, file: faces })
+    } catch (err) {
+      throw refuse(`${base} could not be read as a STEP: ${err.message}`)
+    }
+    return { name: base, dir, faces }
+  } catch (err) {
+    fs.rmSync(dir, { recursive: true, force: true })
+    throw err
+  }
+}
+
+/**
  * look(task, args, opts): work.js apart; readStep({ step, file }): scanwork.js stepFacesApart. Returns { of, setCad,
  * clearCad, cadOf, stop }.
  */
@@ -42,37 +76,12 @@ export function makeSeen({ look, readStep, log = () => {} }) {
 
   /** The CAD part of a brand's scans set: name, its STEP as a stream. { name, faces }. */
   async function setCad(brand, name, body) {
-    const base = path.basename(String(name ?? ''))
-    if (!/\.(step|stp)$/i.test(base)) throw refuse('That is not a STEP file.')
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-cad-'))
-    try {
-      const step = path.join(dir, 'part.step')
-      let size = 0
-      const out = fs.createWriteStream(step)
-      try {
-        for await (const chunk of body) {
-          size += chunk.length
-          if (size > MAX_STEP) throw refuse('File too large', 413)
-          if (!out.write(chunk)) await new Promise((ok, no) => out.once('drain', ok).once('error', no))
-        }
-      } finally {
-        await new Promise((ok) => out.end(ok))
-      }
-      const faces = path.join(dir, 'faces.bin')
-      try {
-        await readStep({ step, file: faces })
-      } catch (err) {
-        throw refuse(`${base} could not be read as a STEP: ${err.message}`)
-      }
-      const on = partPoints(readFaces(faces))
-      clearCad(brand.id)
-      cads.set(brand.id, { name: base, dir, faces, on, scans: new Map() })
-      log(`${brand.software}: each scan is laid on ${base} (${on.faces} faces) as it lands`)
-      return { name: base, faces: on.faces }
-    } catch (err) {
-      fs.rmSync(dir, { recursive: true, force: true })
-      throw err
-    }
+    const got = await takeStep(name, body, readStep)
+    const on = partPoints(readFaces(got.faces))
+    clearCad(brand.id)
+    cads.set(brand.id, { ...got, on, scans: new Map() })
+    log(`${brand.software}: each scan is laid on ${got.name} (${on.faces} faces) as it lands`)
+    return { name: got.name, faces: on.faces }
   }
 
   /** What the scans laid on a brand's CAD part saw of it together, as the window is given it; key: the scan asked about. */

@@ -59,6 +59,7 @@
     <section class="scanners" id="scanners" hidden>
       <h2 class="list-h" id="scanners-h"></h2>
       <div class="scan-go" id="scanners-go"></div>
+      <p class="small mk-ask"><button type="button" class="link small" id="mk-open" title="Before scanning: how many marker dots the part needs, on what, and where each goes">Where do the markers go?</button></p>
       <!-- The scanner's camera read live (CAPTURE.md Y108, app/scannerlive.js): nothing sent to the scanner; the laser on only while shown. -->
       <div class="scan-live" id="scanners-live" hidden></div>
       <p class="dim small" id="scanners-paid" hidden></p>
@@ -1845,6 +1846,26 @@
     <ol id="ml-list" class="ml-list"></ol>
   </div>
   <footer id="ml-key" class="ml-key small"></footer>
+</dialog>
+
+<!-- Where the markers go, before scanning (CAPTURE.md Y95; app/markerplan.js). -->
+<dialog id="mk-dlg" class="mk-dlg" aria-labelledby="mk-title">
+  <header class="row"><h2 id="mk-title">Where do the markers go?</h2><form method="dialog" style="margin-left: auto"><button value="close" class="ghost icon" aria-label="Close">✕</button></form></header>
+  <form id="mk-form" class="mk-form small">
+    <label>Length <input type="number" id="mk-l" data-mm min="3" max="5000" step="1"> mm</label>
+    <label>Width <input type="number" id="mk-w" data-mm min="3" max="5000" step="1"> mm</label>
+    <label>Height <input type="number" id="mk-h" data-mm min="3" max="5000" step="1"> mm</label>
+    <label class="eng">Dots of <input type="number" id="mk-dot" data-mm min="1" max="25" step="0.5" value="6"> mm</label>
+    <button type="submit" id="mk-go" class="small">Lay them out</button>
+    <button type="button" id="mk-step" class="small ghost" title="Its STEP: the dots are put where the part is flat">From its CAD part…</button>
+    <input type="file" id="mk-file" accept=".step,.stp" hidden>
+    <span id="mk-busy" class="dim" role="status"></span>
+  </form>
+  <div id="mk-out" hidden>
+    <ul id="mk-say" class="small"></ul>
+    <div id="mk-pic" class="mk-pic"></div>
+    <div class="row"><span id="mk-key" class="ml-key small"></span><button type="button" id="mk-save" class="small ghost" style="margin-left: auto">Save the picture</button></div>
+  </div>
 </dialog>
 
 <!-- A scanner project's frames along the scanner's path, left out or put back by hand (CAPTURE.md Y119; app/frameview.js). -->

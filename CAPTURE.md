@@ -2441,6 +2441,23 @@ second half of Y78 and for Y83.
   needed, and whether the marker mat or a frame round the part serves better
   than dots on it, shown as a picture to work from. By Y66's rules, so a
   layout made this way passes Y66's check. It serves the bridge too.
+  - **Built 24 December** (`server/src/capture/planmarkers.js`,
+    `public/app/markerplan.js`, `markerpicture.js`; *Where do the markers go?*
+    under the scanner's heading, at both levels, open while a scanner add-on
+    is on). The part's three sizes typed in, or its STEP, give the carrier:
+    dots on the part itself; a mat round a small one, some dots on blocks
+    where the part stands tall; a frame with standing sides round a thin one,
+    so that both faces are scanned against the same dots. The dots go where
+    the surface is flat and off the edges, uneven, five in every view, and
+    the layout is run through Y66's own check until it finds nothing. The
+    picture has a drawing a side, at one scale, each dot numbered, and is
+    saved as an SVG.
+  - Tried on seven sizes from 40 to 500 mm: 10 to 106 dots, nothing found by
+    the check, 0.2 to 2.2 s each. A part of 700 × 500 × 400 mm takes 293 dots
+    and 11 s, and the check still finds 17 places after two tries. One wanting
+    more than about 400 is told how many and how far apart, with no picture.
+  - No layout made this way was put on a part and scanned. The sizes that part
+    a mat from a frame are this app's own choice, not Revopoint's.
 - **Y57 · The cleanup on the card · Engineer · L · P2.** *(Overtaken: `GPU.md`
   phase 3, GP15 to GP18, settled 23 December.)* The cleanup's
   slowest steps moved onto Y55's layer where measuring shows a gain:

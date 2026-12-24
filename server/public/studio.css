@@ -93,7 +93,8 @@ li:hover > .st-more, li.on > .st-more, .st-more:focus-visible, .st-more:hover { 
 .st-padd button { padding: 2px 5px; height: 24px; }
 
 /* ---- Over the view ---- */
-.st-view { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--bg); }
+/* clip: a field shown or given the keyboard in a box dragged partly off the view scrolls the box alone; what is only hidden would scroll too. */
+.st-view { position: relative; min-width: 0; min-height: 0; overflow: clip; background: var(--bg); }
 .st-canvas { position: absolute; inset: 0; }
 .st-canvas canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .st-canvas.none { display: grid; place-items: center; padding: var(--s5); color: var(--dim); text-align: center; }

@@ -21,10 +21,13 @@ import { commandOfKey, toolKeysFree } from './keys.js'
 import { initObjects, removeElement } from './objects.js'
 import { initPalette, openPalette } from './palette.js'
 import { initRibbon } from './ribbon.js'
-import { beat, discard, keep, on, open, redo, reset, session, undo } from './session.js'
+import { beat, canStep, discard, keep, on, open, redo, reset, session, stepWord, undo } from './session.js'
 import { step } from './shell-act.js'
 import { $, dragEdge, make, popMenu } from './shell-ui.js'
 import { sketching } from './sketch-edit.js'
+import { initRegions } from './regionbar.js'
+import { keepNow } from './regions.js'
+import { letGo } from './regiontools.js'
 import { initStatus } from './status.js'
 import { closeTool, initToolbox, openNow, putBack } from './toolbox.js'
 import { initViewMenu } from './viewmenu.js'
@@ -148,6 +151,7 @@ async function update() {
   if (tool && !tool.done && !(await ask(t('“{name}” is still open. Update the part without it?', { name: tool.title }), { ok: t('Update the part') }))) return
   await closeTool()
   endPick(null)
+  await keepNow()
   // What the open tool only showed is gone with it: there may be nothing left to keep.
   if (session.state?.changed) await step(keep)
 }
@@ -207,10 +211,10 @@ function over({ why, how }) {
 function syncHead() {
   const s = session.state
   const held = session.busy || !s || Boolean(session.ended)
-  $('#st-undo').disabled = held || !s.canUndo
-  $('#st-redo').disabled = held || !s.canRedo
-  $('#st-undo').title = `${t('Undo')}${s?.undo ? `: ${s.undo}` : ''} (Ctrl+Z)`
-  $('#st-redo').title = `${t('Redo')}${s?.redo ? `: ${s.redo}` : ''} (Ctrl+Y)`
+  $('#st-undo').disabled = held || !canStep('undo')
+  $('#st-redo').disabled = held || !canStep('redo')
+  $('#st-undo').title = `${t('Undo')}${stepWord('undo') ? `: ${stepWord('undo')}` : ''} (Ctrl+Z)`
+  $('#st-redo').title = `${t('Redo')}${stepWord('redo') ? `: ${stepWord('redo')}` : ''} (Ctrl+Y)`
   $('#st-keep').disabled = held || !s.changed
   // Opened from the changes saved last time, the part is "changed" with nothing to go back on.
   $('#st-reset').disabled = held || !s.changed || !s.canUndo
@@ -296,6 +300,7 @@ function key(e) {
   if (e.key === 'Tab') clicked = null
   if (e.key === 'Escape') {
     if (picking()) endPick(null)
+    else if (letGo()) void 0
     else if (openNow()) closeTool()
     else if (picked()) setPicked(null)
     else return
@@ -308,7 +313,7 @@ function key(e) {
   if (ctrl && !e.altKey && (letter === 'z' || letter === 'y')) {
     e.preventDefault()
     const back = letter === 'z' && !e.shiftKey
-    if (!session.busy && session.state[back ? 'canUndo' : 'canRedo']) step(back ? undo : redo)
+    if (!session.busy && canStep(back ? 'undo' : 'redo')) step(back ? undo : redo)
     return
   }
   if (ctrl || e.altKey || e.repeat) return
@@ -349,6 +354,7 @@ async function main() {
   initView($('#st-canvas'), { mouseStyle: ui.mouseStyle, flatView: ui.flatView })
   initObjects($('#st-objects'))
   initHistory($('#st-history'))
+  initRegions($('#st-view'))
   initRibbon()
   initEdges()
   on('ended', over)

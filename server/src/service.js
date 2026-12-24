@@ -44,6 +44,7 @@ import { LiveTry } from './live.js'
 import { Studio, STUDIO_CONFLICTS, STUDIO_INPUT } from './studio.js'
 import { settledIn } from './steplimit.js'
 import { refusalsCsv, refusalsReport } from './studiorefusals.js'
+import { MOST_BYTES as MOST_REGION_BYTES } from './studioregions.js'
 import { StudioAsk } from './studioask.js'
 import { Inbox, scansWaiting } from './inbox.js'
 import { WatchedFolder, overlaps as watchedOverlaps } from './watched.js'
@@ -2222,22 +2223,25 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         return send(res, err.status ?? 400, { error: err.message, code: err.code ?? null })
       }
     }
-    mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio(?:\/(tools|call|shape))?$/)
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio(?:\/(tools|call|shape|scan|regions))?$/)
     if (mm && (m === 'GET' || m === 'POST')) {
       const [, id, part] = mm
       if (!jobs.get(id)) return send(res, 404, { error: 'No such job' })
       try {
         if (m === 'GET' && !part) return send(res, 200, studio.view(id))
         if (m === 'GET' && part === 'tools') return send(res, 200, studio.tools())
+        if (m === 'GET' && part === 'regions') return send(res, 200, { regions: studio.regions(id) })
         if (m === 'GET') return send(res, 404, { error: 'Unknown API' })
         // A sketch's pieces make a long call: as much room as an agent's has.
-        const b = await readJson(req, part === 'call' ? 8e6 : 1e6)
+        const b = await readJson(req, part === 'call' ? 8e6 : part === 'regions' ? MOST_REGION_BYTES : 1e6)
         // While the AI model works there, the person's own changes wait; Stop stops it as well.
         if (b.action === 'stop') studioAsk.stop(id)
         else if (b.action === 'beat') studioAsk.seen(id)
         else if (['undo', 'redo', 'reset', 'sketch', 'keep'].includes(b.action) || (part === 'call' && studio.changes(b.tool))) studioAsk.hold(id)
         if (part === 'call') return send(res, 200, await studio.call(id, b.tool, b.args ?? {}, { step: b.step === true }))
         if (part === 'shape') return send(res, 200, await studio.shape(id))
+        if (part === 'scan') return send(res, 200, { scan: await studio.scanWhole(id) })
+        if (part === 'regions') return send(res, 200, studio.keepRegions(id, b.regions ?? null))
         if (part) return send(res, 404, { error: 'Unknown API' })
         if (b.action === 'open') return send(res, 200, await studio.open(id, { from: b.from ?? null }))
         if (b.action === 'keep') return send(res, 200, jobs.summary(await studio.keep(id)))
@@ -2255,6 +2259,20 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       const body = fs.readFileSync(f)
       res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'Cache-Control': 'no-store' })
       return res.end(body)
+    }
+    // The scan whole (studioscan.js): a long file, given piece by piece.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio\/scan\/(\d{1,9})(\/points)?$/)
+    if (mm && m === 'GET') {
+      const f = jobs.get(mm[1]) ? studio.scanFile(mm[1], Number(mm[2]), Boolean(mm[3])) : null
+      if (!f) return send(res, 404, 'Not found')
+      // Its vertices as the engine numbers them: float32 x, y, z.
+      if (mm[3]) {
+        const body = ((v) => Buffer.from(v.buffer, v.byteOffset, v.byteLength))(readPointCloud(f).positions)
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'Cache-Control': 'no-store' })
+        return res.end(body)
+      }
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': fs.statSync(f).size, 'Cache-Control': 'no-store' })
+      return void fs.createReadStream(f).on('error', () => res.destroy()).pipe(res)
     }
     // The scan's points as the model was built on them, thinned for the 3D view: float32 x, y, z.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/scan-points$/)

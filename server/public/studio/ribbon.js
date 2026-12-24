@@ -7,7 +7,8 @@ import { mark, t } from '../i18n.js'
 import { COMMANDS, TABS, available, commandOf } from './commands.js'
 import { keyOfCommand, withKey } from './keys.js'
 import { wantsBody } from './needsbody.js'
-import { on, session } from './session.js'
+import { held } from './regiontools.js'
+import { emit, on, session } from './session.js'
 import { $, keepFor, kept, make, picture, popMenu } from './shell-ui.js'
 import { openCommand, openNow, openTool } from './toolbox.js'
 
@@ -62,6 +63,7 @@ function pickTab(id, focus = false) {
   tab = id
   keepFor('tab', id)
   draw()
+  emit('tab', id)
   if (focus) $(`#st-tab-${id}`)?.focus()
 }
 
@@ -144,10 +146,10 @@ function drawAll(el) {
 function sync() {
   const now = openNow()
   for (const b of document.querySelectorAll('#st-tools [data-command]')) {
-    b.setAttribute('aria-pressed', String(now?.id === b.dataset.command))
+    const c = commandOf(b.dataset.command)
+    b.setAttribute('aria-pressed', String(now?.id === b.dataset.command || (c?.action === 'select' && !now && held.tool === c.do)))
     b.disabled = session.busy || !session.state || Boolean(session.ended)
     // One that works on a body, while there is none: it opens and says so, and says so here before it is pressed.
-    const c = commandOf(b.dataset.command)
     const wants = c && wantsBody(c)
     b.classList.toggle('st-nobody', Boolean(wants))
     if (c) b.title = [t(c.tip ?? c.label), wants].filter(Boolean).join(' ')
@@ -172,6 +174,9 @@ export function initRibbon() {
     pickTab(ids[(to + ids.length) % ids.length], true)
   })
   draw()
+  emit('tab', tab)
+  on('opened', () => emit('tab', tab))
+  on('regions', sync)
   on('tool', sync)
   for (const what of ['busy', 'ended', 'state']) {
     on(what, () => {

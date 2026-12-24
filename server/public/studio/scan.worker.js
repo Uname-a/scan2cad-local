@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Studio's scan read, cut and selected off the page's thread: the steps of the
+// cleanup's worker (../clean/meshwork.js) and those of Studio's own: a plane's
+// cut, and what is selected and the regions (regionwork.js). scan.js and
+// regions.js are its page's side.
+
+import { meshWork, serve } from '../clean/meshwork.js'
+import { packed, unpacked } from './labels.js'
+import { cutOf } from './meshcut.js'
+import { RegionWork } from './regionwork.js'
+
+const { steps, mesh } = meshWork()
+let work = null
+const region = () => (work ??= new RegionWork(mesh()))
+/** What is shown of it: whether the regions have their colours, and those picked. */
+let look = { regions: true, hot: [] }
+/** The engine's vertices, by the address they were read from. */
+let cloud = { at: null, points: null }
+
+/** An answer with the colours as they now are, and with labels the region of each triangle. */
+function seen(answer, labels = false) {
+  const picture = region().picture(look)
+  const own = labels ? region().label.slice() : null
+  return [{ ...answer, picture, ...(own ? { labels: own } : {}) }, [picture.buffer, ...(own ? [own.buffer] : [])]]
+}
+
+serve({
+  ...steps,
+  /** Where a plane cuts it (meshcut.js). */
+  cut({ plane }) {
+    const ends = cutOf(mesh().positions, plane)
+    return [{ ends }, [ends.buffer]]
+  },
+  /** Its furthest place along a direction. */
+  furthest({ dir }) {
+    const P = mesh().positions
+    let most = -Infinity
+    let at = 0
+    for (let i = 0; i < P.length; i += 3) {
+      const h = P[i] * dir[0] + P[i + 1] * dir[1] + P[i + 2] * dir[2]
+      if (h > most) (most = h), (at = i)
+    }
+    return [{ point: [P[at], P[at + 1], P[at + 2]] }]
+  },
+  /** What the first cut into regions needs, made while nobody waits for it. */
+  ready() {
+    region().warm()
+    return [{}]
+  },
+  pick: (args) => seen(region().select(args)),
+  show(next) {
+    look = { ...look, ...next }
+    return seen({})
+  },
+  segment: ({ how }) => seen(region().segment(how), true),
+  edit({ edit }) {
+    const got = region().edit(edit)
+    return got.why ? [got] : seen({ ...got, chosen: region().chosen() }, true)
+  },
+  back() {
+    const got = region().undo()
+    return got ? seen(got, true) : [null]
+  },
+  forth() {
+    const got = region().redo()
+    return got ? seen(got, true) : [null]
+  },
+  /** The regions kept with the part (studioregions.js) taken up; fits: false where they are of another mesh. */
+  async take({ doc }) {
+    if (!region().take(doc, await unpacked(doc.labels))) return [{ fits: false }]
+    return seen({ fits: true, ...region().list() }, true)
+  },
+  /** The regions as they are kept, their labels packed. pose: from the scan's file to these triangles. */
+  async kept({ pose }) {
+    return [{ ...region().kept(), corrected: region().corrected(pose), labels: await packed(region().label) }]
+  },
+  places({ ids, most }) {
+    return [region().places(ids, most)]
+  },
+  /** The engine's numbers of the scan's vertices there, points: where its vertices are read. */
+  async vertices({ ids, points, most }) {
+    if (cloud.at !== points) {
+      const r = await fetch(points)
+      if (!r.ok) throw new Error('The scan’s points are not there.')
+      cloud = { at: points, points: new Float32Array(await r.arrayBuffer()) }
+    }
+    return [{ vertices: region().vertices(ids, cloud.points, most) }]
+  },
+})

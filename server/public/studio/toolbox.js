@@ -13,7 +13,8 @@ import { studioHelp } from '../guidetopics.js'
 import { mark, t } from '../i18n.js'
 import { saySizes } from '../lengths.js'
 import { tell } from '../say.js'
-import { ask } from '../ui.js'
+import { ask, fail } from '../ui.js'
+import { alignForm } from './align.js'
 import { drawAnswer } from './answer.js'
 import { jobId } from './api.js'
 import { COMMANDS, commandOf } from './commands.js'
@@ -24,15 +25,22 @@ import { changesOf, pickResolver, sharedDefs } from './formmodel.js'
 import { showHandle } from './handle.js'
 import { longText } from './longtext.js'
 import { noteUsed } from './keys.js'
-import { call, emit, featureFull, featureSchema, lists, on, session, stop, toolDef } from './session.js'
+import { call, emit, featureFull, featureSchema, joinSteps, lists, on, refreshShape, session, stop, toolDef } from './session.js'
 import { holdFor, sameNow } from './keyplace.js'
 import { afterTool } from './another.js'
 import { drawPlaces, leavePlaces } from './places.js'
 import { $, make, picture } from './shell-ui.js'
+import { kindMenu } from './regionbar.js'
+import { regionLine, withRegions } from './overregions.js'
+import { TAKEN, takeRegions } from './regionpick.js'
+import { fitChosen, regionCommand } from './regions.js'
+import { referMenu } from './refer.js'
+import { hold } from './regiontools.js'
 import { crossOn, cutForm } from './sketch-cut.js'
 import { editSketch, initSketchEdit } from './sketch-edit.js'
 import { argsFor, changesScan, fieldSpokenOf, hintsFor, keepFor, nothingRead, plainly, refusalOf, schemaFor, startFor, titleOf, warningsOf } from './tool-run.js'
 import { endPick, facesOf, pick, picking, viewer } from './view.js'
+import { WIZARDS, wizardForm } from './wizards.js'
 
 /**
  * The box open now, or null: { id?, name?, title, tip, entry, kind?, def?, editing (a feature's id) or null, schema, form,
@@ -54,6 +62,17 @@ const host = () => $('#st-toolbox')
 const quietly = (tool, args) => call(tool, args, { quiet: true })
 const schemaPart = async (args) => (await quietly('reverse_feature_schema', args)).json
 
+/**
+ * The boxes that draw a form of their own, by their entry's action: form (el, { say, sync, picked }) → { ready(): whether OK
+ * can be pressed, enter(): Enter with it not, make(): the engine's answer, focus(), handle?(): its handle in the view,
+ * undo?(): true once what it tried on the part is taken back, for Cancel, dispose() }; ok and wait: the button's words, and why it waits; then(answer, { before }): what comes after.
+ */
+const OWN = {
+  cut: { form: cutForm, ok: mark('Make the sketch'), wait: mark('There is no cut of the scan there yet'), then: (r, { before }) => editSketch(r.json.feature?.id ?? r.json.id, { before }) },
+  ...Object.fromEntries(Object.keys(WIZARDS).map((k) => [`wizard-${k}`, { form: wizardForm(k), ok: mark('OK'), wait: mark('Nothing is built yet: pick on the scan first'), then: (r) => joinSteps(r.from, session.state.steps) }])),
+  align: { form: alignForm, ok: mark('OK'), wait: mark('Nothing turns the scan yet'), then: () => refreshShape() },
+}
+
 let planeDefs = null
 /** A plane's shapes, which the engine leaves out of the tools that take one "as a sketch does". */
 const planes = () => (planeDefs ??= sharedDefs(schemaPart, ['plane']).catch(() => ((planeDefs = null), {})))
@@ -70,13 +89,24 @@ export function saysFailed(id) {
   return (box.made?.id === id && Boolean(box.made.failed)) || Boolean(box.others?.includes(id))
 }
 
+/** What the Reference tab's buttons fit, which regions and a selection on the scan can be given to whole. */
+const SHAPES = { 'fit-plane': 'plane', 'fit-cylinder': 'cylinder', 'fit-cone': 'cone', 'fit-sphere': 'sphere' }
+const regionButton = async (what) => (what === 'kind' ? kindMenu(document.querySelector('#st-tools [data-command="region-kind"]')) : regionCommand(what))
+
 /** Open a ribbon tool's box by its id in COMMANDS; preset: fields from what is picked; from: that itself, as the view has it. */
 export async function openCommand(id, preset = {}, from = null) {
-  const entry = commandOf(id)
+  let entry = commandOf(id)
   if (!entry) return
+  const { over = null, ...given } = preset
+  if (over && entry.over) entry = withRegions(entry, over)
+  if (entry.action === 'select') return hold(entry.do)
+  if (entry.action === 'refer') return (noteUsed(`c:${id}`), referMenu(entry.do, (method) => openCommand('construct', { method })))
+  if (entry.action === 'region') return regionButton(entry.do).catch(fail)
+  // A shape to be fitted, with triangles selected or a region picked: to those, at once.
+  if (SHAPES[id] && !Object.keys(preset).length && (await fitChosen(SHAPES[id]))) return noteUsed(`c:${id}`)
   if (entry.action === 'cutaway') return (noteUsed(`c:${id}`), openCutaway())
   if (entry.action === 'sketch') return (await settle()) ? (noteUsed(`c:${id}`), editSketch(preset.id)) : undefined
-  await openBox({ id, entry, given: preset, edge: from?.type === 'edge' ? edgeOf(from) : null, title: t(entry.label), tip: t(entry.tip), icon: entry.icon, kind: entry.kind, def: entry.tool ? toolDef(entry.tool) : null, wants: wantsBody(entry) }, preset)
+  await openBox({ id, entry, over, given, edge: from?.type === 'edge' ? edgeOf(from) : null, title: t(entry.label), tip: t(entry.tip), icon: entry.icon, kind: entry.kind, def: entry.tool ? toolDef(entry.tool) : null, wants: wantsBody(entry) }, given)
 }
 
 /** The face an extrude opened again was pulled from, off the end of what it made; null where that is not there to see. */
@@ -143,7 +173,7 @@ async function openBox(spec, preset = {}) {
   if (!now.editing) noteUsed(now.id ? `c:${now.id}` : `t:${now.name}`)
   drawBox()
   emit('tool')
-  if (spec.entry?.action === 'cut') return drawOwn()
+  if (OWN[spec.entry?.action]) return drawOwn(preset)
   if (spec.wants) {
     say(spec.wants)
     return now.el.foot.querySelector('button')?.focus()
@@ -209,6 +239,7 @@ async function cancel() {
   if (now.made && !now.made.untouched && !session.ended) {
     if (!(await running(now, t('Taking the preview back…'), () => takeBack(now)))) return false
   }
+  if (now.own?.undo && !session.ended && !(await running(now, t('Taking the preview back…'), () => now.own.undo()))) return false
   if (box === now) shut()
   return true
 }
@@ -268,12 +299,15 @@ function drawTip(p, tip = '') {
   p.append(...longText(tip))
 }
 
-/** A form of the entry's own in the box: what is made of it is a sketch, opened in the editor. */
-function drawOwn() {
+/** A form of the entry's own in the box (OWN). */
+function drawOwn(preset = {}) {
   const now = box
-  now.own = cutForm(now.el.form, {
+  now.own = OWN[now.entry.action].form(now.el.form, {
+    preset,
+    ok: () => box === now && run('ok'),
     say: (text, how) => box === now && say(text, how),
     sync: () => box === now && buttons(),
+    shape: () => box === now && refreshShape(),
     picked: () => (pickEnded = performance.now()),
   })
   buttons()
@@ -295,7 +329,7 @@ async function makeOwn(now) {
   if (r.why) return say(plainly(r.why), { bad: true })
   const { mark: before } = now
   shut()
-  editSketch(r.json.feature?.id ?? r.json.id, { before })
+  OWN[now.entry.action].then?.(r, { before })
 }
 
 function drawForm(from) {
@@ -304,6 +338,11 @@ function drawForm(from) {
   now.el.form.replaceChildren()
   now.lists = lists()
   if (now.entry?.file) now.el.form.append(fileField(now))
+  if (now.entry?.over && !now.editing && !now.made) {
+    const held = () => Object.fromEntries(Object.entries(now.form?.value() ?? {}).filter(([k]) => k !== now.entry.over.field))
+    const line = regionLine(now.over, (over) => box === now && openCommand(now.id, { ...held(), ...(over ? { over } : {}) }))
+    if (line) now.el.form.append(line)
+  }
   now.form = schemaForm(now.el.form, now.schema, {
     ...from,
     ...(now.defs ? { defs: now.defs } : {}),
@@ -311,7 +350,8 @@ function drawForm(from) {
     lists: now.lists,
     pick: async (kind, opts) => {
       try {
-        const got = await pick(kind, opts)
+        const regions = TAKEN.has(opts.wants)
+        const got = await takeRegions(await pick(kind, { ...opts, regions }), opts.wants)
         now.picked = got
         if (kind === 'edge' && got) now.edge = edgeOf([got].flat().at(-1))
         return got
@@ -383,6 +423,7 @@ function facesKept(now, held, p) {
 /** The handle in the view for the number of the box open now (handle.js), brought up to what the form holds. */
 function handle() {
   const now = box
+  if (now?.own) return now.own.handle?.()
   if (!now?.form || !now.kind) return showHandle(null)
   showHandle({
     kind: now.kind,
@@ -455,8 +496,10 @@ function buttons() {
     foot.append(make('span', { class: 'tb-busy dim' }, make('i', { class: 'tb-spin', 'aria-hidden': 'true' }), make('span', { text: now.running })))
     if (now.running !== t('Stopping…')) add('stop', t('Stop'), () => stopIt(now))
   } else if (now.own) {
+    foot.append(make('span', { class: 'tb-gap' }))
     add('cancel', t('Cancel'), () => closeTool())
-    add('ok', t('Make the sketch'), () => run('ok'), { off: session.busy || Boolean(session.ended) || !now.own.ready(), primary: true, title: now.own.ready() ? undefined : t('Fit lines and arcs first') })
+    const { ok, wait } = OWN[now.entry.action]
+    add('ok', t(ok), () => run('ok'), { off: session.busy || Boolean(session.ended) || !now.own.ready(), primary: true, title: now.own.ready() ? undefined : t(wait) })
   } else if (now.entry?.action || !now.form) add('cancel', t('Close'), () => closeTool())
   else {
     // Something else is being built (an undo, a feature suppressed in the History): the box waits for it.

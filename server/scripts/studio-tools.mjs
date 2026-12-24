@@ -341,7 +341,7 @@ const TRIED = {
     },
     said: (j) => isTrue(j.patches?.length > 0, 'a corner moved'),
   },
-  surface: { on: 'the lump', box: () => ({ region: { box: LUMP } }), said: (j) => near(j.result.surface.rms, 0, 0.1, 'rms in mm') },
+  'surface-box': { on: 'the lump', box: () => ({ region: { box: LUMP } }), said: (j) => near(j.result.surface.rms, 0, 0.1, 'rms in mm') },
   extend: {
     on: 'an upright surface pulled from a line, its top edge',
     box: async () => {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { rng } from '../bench/shapes.js'
 import { ROUTE_REACH, closeOpenChains, compareScore, faceExtents, profileAngle, profileCombos, sketchSamples, solidRegions, turnedAxis } from '../src/profile.js'
 
 test("a body's share of the scan within ±T from the comparison alone: the points too far to read count against it", () => {
@@ -69,6 +70,38 @@ test('a turned part: the axis its sides turn round found, off the origin; a bloc
   for (let x = -20; x <= 20; x += 1) for (let y = -10; y <= 10; y += 1) pts.push([x, y, 10, 0, 0, 1])
   assert.equal(turnedAxis(cloudOf(pts)), null)
   assert.equal(turnedAxis(null), null)
+})
+
+test('a turned part on a rough scan: its normals off by some degrees each are averaged before they are asked; a rough block is none still', () => {
+  // The normals turned about the axis by a few degrees, up and down at random, as the vertices of a mesh of a noisy cloud.
+  const rough = (c, deg) => {
+    const r = rng(7)
+    const N = Float32Array.from(c.normals)
+    for (let k = 0; k < c.count; k++) {
+      const a = (r.gauss() * deg * Math.PI) / 180
+      const [x, y] = [N[3 * k], N[3 * k + 1]]
+      N[3 * k] = x * Math.cos(a) - y * Math.sin(a)
+      N[3 * k + 1] = x * Math.sin(a) + y * Math.cos(a)
+    }
+    return { ...c, normals: N }
+  }
+  // Ø24 to z 6, Ø16 to 12, seen every 0.25 mm.
+  const wall = []
+  for (const [z0, z1, r] of [[0, 6, 12], [6, 12, 8]]) for (let z = z0; z < z1; z += 0.25) for (let a = 0; a < 2 * Math.PI; a += 0.25 / r) wall.push([3 + r * Math.cos(a), r * Math.sin(a) - 2, z, Math.cos(a), Math.sin(a), 0])
+  const shaft = cloudOf(wall)
+  assert.equal(turnedAxis(shaft).over, null, 'read as they are where that is enough')
+  const t = turnedAxis(rough(shaft, 6))
+  assert.ok(t, 'found')
+  assert.ok(t.over > 0 && t.axis === 2 && t.share > 0.6 && t.cover === 1, JSON.stringify(t))
+  assert.ok(Math.abs(t.center[0] - 3) < 0.1 && Math.abs(t.center[1] + 2) < 0.1, `${t.center}`)
+  // A hexagon's sides, rough or not, meet at its middle only along their own middles.
+  const pts = []
+  for (let s = 0; s < 6; s++) {
+    const [nx, ny] = [Math.cos((s * Math.PI) / 3), Math.sin((s * Math.PI) / 3)]
+    for (let u = -5.7; u <= 5.7; u += 0.3) for (let z = 0; z <= 10; z += 0.3) pts.push([10 * nx - u * ny, 10 * ny + u * nx, z, nx, ny, 0])
+  }
+  assert.equal(turnedAxis(cloudOf(pts)), null)
+  assert.equal(turnedAxis(rough(cloudOf(pts), 6)), null)
 })
 
 test('the half section to revolve is taken where the profile shows whole: not through the cross hole', () => {

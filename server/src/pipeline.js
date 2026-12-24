@@ -3246,7 +3246,7 @@ export function scanFactsNote(f) {
   lines.push(`- Extent between the end faces the scanner saw: ${f.ends.map((e, i) => `${names[i]} ${r(e.lo)} to ${r(e.hi)}`).join(', ')} mm.`)
   if (f.turn) {
     const others = [(f.turn.axis + 1) % 3, (f.turn.axis + 2) % 3]
-    lines.push(`- Turned: its sides' normals run ${Math.round(100 * f.turn.share)} % through one axis along ${names[f.turn.axis]}, at ${names[others[0]]} ${r(f.turn.center[0])}, ${names[others[1]]} ${r(f.turn.center[1])} — a revolve may model it.`)
+    lines.push(`- Turned: its sides' normals${f.turn.over ? `, averaged over ${r(f.turn.over)} mm,` : ''} run ${Math.round(100 * f.turn.share)} % through one axis along ${names[f.turn.axis]}, at ${names[others[0]]} ${r(f.turn.center[0])}, ${names[others[1]]} ${r(f.turn.center[1])} — a revolve may model it.`)
   }
   for (const l of f.levels) lines.push(`- Stacked across ${l.axis.toUpperCase()}: flat faces at ${l.at.map(r).join(', ')} mm, each slab between two of them an outline of its own.`)
   if (f.holes.length) {
@@ -3523,7 +3523,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
           snapsBy.set(sketch, snapsWere)
         }
       }
-      log(`Turned about ${AXES[turn.axis].axis.toUpperCase()} (${turn.share === null ? "its gear's axis" : `its sides' normals ${Math.round(100 * turn.share)} % through one axis`}), half its profile revolved: ${score}% of the scan within ±${T} mm`)
+      log(`Turned about ${AXES[turn.axis].axis.toUpperCase()} (${turn.share === null ? "its gear's axis" : `its sides' normals${turn.over ? `, averaged over ${Number(turn.over.toFixed(2))} mm,` : ''} ${Math.round(100 * turn.share)} % through one axis`}), half its profile revolved: ${score}% of the scan within ±${T} mm`)
       tried.push({ axis: 'turned', withinT: score, span: hi - lo, revolve: true, rms })
       for (const element of [p0, p1, axisId]) await tryCall('element_set_visible', { element, visible: false }, { quiet: true })
     } else {

@@ -25,6 +25,7 @@ import { BAR_GAIN, FREEFORM_BELOW, FREEFORM_GAIN, freeformOnto, inPiece, pastFac
 import { buildRounds, cornerArcs, readRounds, roundWords, sharpen } from './rounds.js'
 import { whole, wholeAnswer } from './spilled.js'
 import { cutOpenings, gearFaces, gearFields, gearsOnBest, gearTurn, holesOffTeeth, onTeeth, readGears, snappedTeeth, teethApart, teethWords } from './gears.js'
+import { SPLINE_FITS, splinesOnto } from './splines.js'
 import { draftWalls, pickDrafted } from './walldraft.js'
 import { boxesWords, buildBoxes, readBoxes } from './mouldedboxes.js'
 import { buildShell, MOULDED_FITS, MOULDED_GAIN, readOtherwise, readShell, settleRibs, shellParameters, shellWords } from './moulded.js'
@@ -3523,12 +3524,15 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   const sectionOf = new Map()
   // A gear is turned about its own axis: its hub and web, its teeth put on after (gears.js).
   let gearsRead = signal?.aborted ? null : await readGears({ tryCall, T, spans: Object.fromEntries(AXES.map((a) => [a.axis, [ends[a.i].lo, ends[a.i].hi]])), log })
+  // A spline likewise (splines.js), where there is no gear.
+  const splineRead = gearsRead?.splines?.length ? gearsRead : null
   if (gearsRead?.notInvolute?.length) result.gearsLeft = gearsRead.notInvolute.map((g) => ({ teeth: g.teeth, from: g.from, to: g.to, flankRms: g.flankRms }))
   // A turned part — its sides' normals all running through one axis — is a
   // revolve: half its profile, on the side of the axis that shows it best
   // (a cross hole or a flat on the other), closed along the axis, turned.
   const buildTurned = async () => {
-    const turn = signal?.aborted ? null : gearsRead?.gears.length ? gearTurn(gearsRead) : await scan.turnedAxis()
+    const toothed = gearsRead?.gears.length ? gearsRead : splineRead
+    const turn = signal?.aborted ? null : toothed ? gearTurn({ axis: toothed.axis, gears: toothed.splines ?? toothed.gears }) : await scan.turnedAxis()
     if (!turn) return
     const { lo, hi } = ends[turn.axis]
     const at = (h) => {
@@ -3595,7 +3599,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
           snapsBy.set(sketch, snapsWere)
         }
       }
-      log(`Turned about ${AXES[turn.axis].axis.toUpperCase()} (${turn.share === null ? "its gear's axis" : `its sides' normals${turn.over ? `, averaged over ${Number(turn.over.toFixed(2))} mm,` : ''} ${Math.round(100 * turn.share)} % through one axis`}), half its profile revolved: ${score}% of the scan within ±${T} mm`)
+      log(`Turned about ${AXES[turn.axis].axis.toUpperCase()} (${turn.share === null ? `its ${splineRead ? 'splines' : "gear's"} axis` : `its sides' normals${turn.over ? `, averaged over ${Number(turn.over.toFixed(2))} mm,` : ''} ${Math.round(100 * turn.share)} % through one axis`}), half its profile revolved: ${score}% of the scan within ±${T} mm`)
       tried.push({ axis: 'turned', withinT: score, span: hi - lo, revolve: true, rms })
       for (const element of [p0, p1, axisId]) await tryCall('element_set_visible', { element, visible: false }, { quiet: true })
     } else {
@@ -3615,6 +3619,27 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     await buildTurned()
   }
   const gearTurned = () => Boolean(gearsRead?.gears.length) && tried.some((t) => t.axis === 'turned')
+  // Its teeth put on at once: where the part then fits, no profile is tried, for each would be minutes of outline through
+  // the teeth; where it does not, it is one candidate beside them.
+  let gearsMade = null
+  if (splineRead && !signal?.aborted) {
+    turnedBuilt = true
+    await buildTurned()
+    const host = tried.find((t) => t.axis === 'turned')
+    if (host) {
+      const i = 'xyz'.indexOf(splineRead.axis)
+      const levels = scan.read ? (await scan.axisLevels(i, ends[i].lo, ends[i].hi)).levels : []
+      const splines = []
+      for (const gear of splineRead.splines) splines.push(await gearFaces({ tryCall, gear, levels }))
+      const put = await splinesOnto({ tryCall, body: 'Body turned', read: { axis: splineRead.axis, splines }, T, withinT: host.withinT, score: async () => (await scoreOf('Body turned')).withinT, log })
+      if (put.made.length) {
+        host.withinT = put.withinT
+        madeOf.set('turned', [...(madeOf.get('turned') ?? ['Sketch turned', 'Body turned']), ...put.made.flatMap((m) => m.features)])
+        gearsMade = { axis: splineRead.axis, host: 'turned', made: put.made, splines: true }
+      }
+    }
+  }
+  const splineFits = () => Boolean(gearsMade) && tried.some((t) => t.axis === 'turned' && t.withinT >= SPLINE_FITS)
   // One profile: the part's section halfway from lo to hi across an axis, extruded between them, under a key of its own.
   const buildSingle = async (a, lo, hi, key = a.axis) => {
     const mid = (lo + hi) / 2
@@ -3650,7 +3675,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   // A moulded cover: its outside as a solid, hollowed to its wall, its ribs put in (moulded.js); one more candidate, and
   // the only one where it fits this well: no profile makes an inside.
   let moulded = null
-  if (scan.read && dir && !gearsRead?.gears.length && !signal?.aborted) {
+  if (scan.read && dir && !gearsRead?.gears.length && !splineFits() && !signal?.aborted) {
     let faces = null
     let roundFaces = []
     let own = null
@@ -3693,7 +3718,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   }
   const shellFits = () => tried.some((t) => t.axis === 'shell' && t.withinT >= MOULDED_FITS)
   for (const a of AXES) {
-    if (shellFits()) break
+    if (shellFits() || splineFits()) break
     if (gearTurned() && a.axis === gearsRead.axis) continue
     if (signal?.aborted) throw Object.assign(new Error('Cancelled'), { code: 'cancelled' })
     await buildSingle(a, ends[a.i].lo, ends[a.i].hi)
@@ -3798,7 +3823,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     log(`Levels across ${a.axis.toUpperCase()}${pre === a.axis ? '' : ' of the base'} at ${levels.slice(1, -1).map((h) => Math.round(h * 100) / 100).join(', ')} mm: ${built.length} slabs, each its own outline: ${score}% of the scan within ±${T} mm`)
     tried.push({ axis: key, withinT: score, span: hi - lo, rms, slabs: built, levels })
   }
-  for (const a of scan.read && !gearTurned() && !shellFits() ? AXES : []) {
+  for (const a of scan.read && !gearTurned() && !shellFits() && !splineFits() ? AXES : []) {
     if (signal?.aborted) throw Object.assign(new Error('Cancelled'), { code: 'cancelled' })
     await buildLevels(a, ends[a.i].lo, ends[a.i].hi)
   }
@@ -3850,7 +3875,6 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   // profiles are weighed, so that teeth no profile draws do not make the part
   // look beyond the route: on the turned body or the best of the profiles,
   // whichever the part comes out better on.
-  let gearsMade = null
   if (gearsRead?.gears.length && !signal?.aborted) {
     const hosts = [...new Set([tried.find((t) => t.axis === 'turned'), tried[0]])].filter(Boolean)
     const across = AXES.find((a) => a.axis === gearsRead.axis)
@@ -4092,7 +4116,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   // Gears put on a body not kept went with it; their parameters go too.
   if (gearsMade && !pick.axes.includes(gearsMade.host)) {
     for (const m of gearsMade.made) for (const parameter of m.parameters) await tryCall('reverse_parameter_remove', { parameter }, { quiet: true })
-    log(`The gears went with ${labelOf(gearsMade.host)}, not kept`)
+    log(`The ${gearsMade.splines ? 'splines' : 'gears'} went with ${labelOf(gearsMade.host)}, not kept`)
     gearsMade = null
   }
   // The sketches the part is built on: what was snapped on them, and what was left as fitted, said (AUDIT Q1).
@@ -4123,7 +4147,8 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     ...(freeform ? { freeform: { axis: 'xyz'[freeform.stand.axis], at: Math.round(freeform.stand.at * 100) / 100, ...(freeform.stand.slanted ? { slanted: { point: freeform.stand.point.map((v) => Math.round(v * 100) / 100), normal: freeform.stand.normal } } : {}), pieces: freeform.made.filter((m) => !m.bar).map(({ name, faces, withinT, turned }) => ({ name, ...(turned ? { turned } : { faces, withinT }) })) } } : {}),
     ...(freeform?.made.some((m) => m.bar) ? { bars: freeform.made.filter((m) => m.bar).map(({ bar }) => ({ diameter: bar.diameter, bends: bar.turns, bendRadius: bar.bendRadius, points: bar.points })) } : {}),
   }
-  if (gearsMade) result.profile.gears = gearsMade.made.map(({ name, words, gear, withinT, parameters }) => ({ name, words, withinT, parameters, axis: gearsMade.axis, ...(gearsMade.openings ? { openings: gearsMade.openings.words } : {}), ...gearFields(gear) }))
+  if (gearsMade?.splines) result.profile.splines = gearsMade.made.map(({ name, words, withinT }) => ({ name, words, withinT, axis: gearsMade.axis }))
+  else if (gearsMade) result.profile.gears = gearsMade.made.map(({ name, words, gear, withinT, parameters }) => ({ name, words, withinT, parameters, axis: gearsMade.axis, ...(gearsMade.openings ? { openings: gearsMade.openings.words } : {}), ...gearFields(gear) }))
   const untried = keptSketches.reduce((n, s) => n + (snapsBy.get(s)?.untried ?? 0), 0)
   result.snapped = { snaps: snapped, refused: unsnapped, ...(untried ? { untried } : {}) }
   if (snapped.length) log(`Snapped on the part as kept: ${snapSummary(snapped)}`)

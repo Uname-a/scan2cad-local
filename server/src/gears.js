@@ -80,9 +80,11 @@ const inPieces = ({ gears, notInvolute }) => gears.length + notInvolute.length >
  * times or more, read by scan.gear. Returns { axis: 'z' | 'x' | 'y', gears,
  * notInvolute } — gears the ones whose flanks lie within gearRmsLimit(T) of
  * the scan's, notInvolute the bands of teeth that do not; rim: true where
- * the teeth repeat at its rim alone — or null.
+ * the teeth repeat at its rim alone — or null. With no gear on any axis,
+ * splines: the teeth that lie near involutes and are a spline's.
  */
 async function gearsByRepeat({ tryCall, T, spans = {}, log = () => {} }) {
+  let splined = null
   for (const axis of GEAR_AXES) {
     // Cut at PATTERN_HEIGHTS heights over the part's run along the axis
     // (spans.z = [lo, hi]) where it is known; else scan.pattern's own six.
@@ -107,12 +109,16 @@ async function gearsByRepeat({ tryCall, T, spans = {}, log = () => {} }) {
     const limit = gearRmsLimit(T)
     const near = all.filter((x) => x.flankRms <= limit)
     const gears = near.filter((x) => !whyNoGear(x, T))
-    for (const x of near.filter((y) => !gears.includes(y))) log(`What repeats ${x.teeth} times round ${axis}, from ${r4(x.from)} to ${r4(x.to)} mm, is no gear (${whyNoGear(x, T)}): left to the profiles`)
+    const none = near.filter((x) => !gears.includes(x))
+    for (const x of none) log(`What repeats ${x.teeth} times round ${axis}, from ${r4(x.from)} to ${r4(x.to)} mm, is no gear (${whyNoGear(x, T)}): left to the profiles`)
     const notInvolute = all.filter((x) => !(x.flankRms <= limit))
     for (const x of notInvolute) log(`Teeth round ${axis}, ${x.teeth} of them from ${r4(x.from)} to ${r4(x.to)} mm: their flanks lie ${x.flankRms} mm from true involutes (over ${limit} mm), left to the profiles`)
     if (gears.length || notInvolute.length) return { axis: axis.toLowerCase(), gears, notInvolute, ...(radius ? { rim: true } : {}) }
+    // No gear on any axis: these are built as splines (splines.js). Six with a shift no gear has are a hex head.
+    const splines = none.filter((x) => Math.abs(x.shift) <= SHIFT_MOST || x.teeth > TEETH_MIN)
+    if (splines.length) splined ??= { axis: axis.toLowerCase(), gears: [], notInvolute: [], splines }
   }
-  return null
+  return splined
 }
 
 /** Across a gear the scan is about as wide as it is deep, teeth gone or not: the lesser at least this share of the other. */
@@ -208,7 +214,7 @@ function flanksAlone(whole, upper) {
   const apart = (a, b) => Math.abs(((((a - b) % 360) + 540) % 360) - 180)
   const height = (whole.tipDiameter - whole.rootDiameter) / 2
   const broken = (upper.broken ?? []).map((b) => ({ ...b, tipShort: (whole.broken ?? []).find((w) => apart(w.angleDeg, b.angleDeg) < pitch / 2)?.tipShort ?? Math.min(b.tipShort, height) }))
-  return { ...upper, rootDiameter: whole.rootDiameter, broken, wholeRms: whole.flankRms }
+  return { ...upper, rootDiameter: whole.rootDiameter, broken, wholeRms: whole.wholeRms ?? whole.flankRms }
 }
 
 /** Why teeth counted by their spacing (gearteeth.js) are no gear by the engine's reading of them; null where they are one. */

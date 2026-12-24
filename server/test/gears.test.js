@@ -481,6 +481,11 @@ test('a spline whose flanks lie near an involute is no gear; a stub gear, and on
     assert.equal(n, 0)
     assert.match(said, /repeats (6|10|16|20) times round Z.* is no gear \(its teeth stand (0\.73|0\.99|1\.17|1\.66|1\.84) modules high and reach 0\.\d\d past their middle line, as a spline's do\): left to the profiles/)
   }
+  // Eight straight sides, 32 × 38, read three times over: how far off the whole reading lay is not lost on the way.
+  const first = { ...FEET, teeth: 8, module: 4.233, pressureDeg: 14.5, shift: -0.21, tipDiameter: 38.44, rootDiameter: 31.25, baseDiameter: 32.79, flankRms: 0.111 }
+  const closer = (min) => (min < 17 ? { ...first, module: 4.5, pressureDeg: 17.5, shift: -0.37, baseDiameter: 34.33, flankRms: 0.054 } : { ...first, module: 4.705, pressureDeg: 20, shift: -0.44, baseDiameter: 35.37, flankRms: 0.035 })
+  const got = await readGears({ tryCall: wholeGear(first, closer).tryCall, T: 0.1 })
+  assert.deepEqual([got.gears.length, got.axis, got.splines.map((s) => s.teeth)], [0, 'z', [8]])
   // A stub gear, 0.8 and 1 module; a cam belt's wheel as it was scanned, its low teeth on involutes from root to tip; a gear whose gaps are filled 1.2 modules under the tips.
   assert.equal((await read({ pressureDeg: 20, shift: 0, tipDiameter: 49, rootDiameter: 40 }))[0], 1)
   assert.equal((await read({ teeth: 44, module: 3, pressureDeg: 22.5, shift: -0.659, tipDiameter: 131.99, rootDiameter: 126.69, flankRms: 0.024 }))[0], 1)

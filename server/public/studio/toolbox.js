@@ -325,7 +325,11 @@ async function makeOwn(now) {
   const r = await running(now, t('Working…'), async () => {
     await setMark(now)
     const seq = session.state.seq
-    const got = await now.own.make()
+    // One that throws part way has made something too.
+    const got = await now.own.make().catch((err) => {
+      if (err.code === 'ended') throw err
+      return { ok: false, error: err.message }
+    })
     const why = got.ok ? failureOf(got.json) : got.error
     // What failed is not left on the part.
     if (why && session.state.seq !== seq && now.mark) await call('history_restore', { checkpoint: now.mark })

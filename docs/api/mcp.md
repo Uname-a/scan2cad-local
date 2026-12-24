@@ -467,17 +467,23 @@ axes or units. The built-in route uses only the areas to ignore.
 
 ### `scan2cad_axes`
 
-Set which way a part sits and run it again with its hints. `up` is the
-direction on the part as it lies now that is to be +Z, and `x` the one that
-is to be +X. Both as they are (`"+z"`, `"+x"`) runs it again as it lies, or
-confirms the axes of a part waiting for them. For a job started for an agent
-the answer is its brief again; otherwise the result once it is built.
+Set which way a part sits and run it again with its hints. Give `up` and one
+of `x` and `front`, or `square` alone. `up` `"+z"` with `x` `"+x"` runs it
+again as it lies, or confirms the axes of a part waiting for them. For a job
+started for an agent the answer is its brief again; otherwise the result once
+it is built.
+
+A direction is one of `+x -x +y -y +z -z`, or `[x, y, z]` of any length, in the
+axes the last run left the part in: the normal of a flat face, say, for a scan
+that lies a few degrees askew.
 
 | Input | Type | |
 |---|---|---|
 | `job` | string | A job's id. |
-| `up` | `+x` `-x` `+y` `-y` `+z` `-z` | **Required.** |
-| `x` | `+x` `-x` `+y` `-y` `+z` `-z` | **Required.** |
+| `up` | direction | The one that is to be +Z. |
+| `x` | direction | The one that is to be +X. Laid square to `up` where it is not; refused within 30° of it. |
+| `front` | direction | In place of `x`: the one that is to look to the front, −Y. |
+| `square` | boolean | `true`: the scan is stood square by the lean the last run read of all its flat and round faces (`result.align.askew`). Where it stands square already nothing is run, and the answer says so; a part with no such reading is refused. |
 
 ### `scan2cad_report`
 

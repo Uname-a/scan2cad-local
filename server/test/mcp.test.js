@@ -202,9 +202,10 @@ test('hints placed, listed and taken off, and the axes set: the part run again, 
   const job = { id: 'J3', name: 'hook.stl', status: 'done', hints: [] }
   const sent = []
   let external = false
+  let align
   const api = {
     get: async (p) => {
-      if (p === '/api/jobs/J3') return { job, result: { review: { withinT: 98 }, tolerance: { T: 0.1 } }, files: [] }
+      if (p === '/api/jobs/J3') return { job, result: { align, review: { withinT: 98 }, tolerance: { T: 0.1 } }, files: [] }
       if (p === '/api/jobs/J3/agent') return { open: external && job.status === 'running', external, status: job.status, brief: 'Read the guides.' }
       throw new Error(`No route ${p}`)
     },
@@ -243,6 +244,24 @@ test('hints placed, listed and taken off, and the axes set: the part run again, 
   // Run again in axes of its own: the app's own way, answered when it is done.
   assert.match(txt(await call('scan2cad_axes', { job: 'J3', up: '+y', x: '+x' })), /Job J3 \(hook\.stl\): met\./)
   assert.deepEqual(sent.at(-1), ['/api/jobs/J3/axes', { up: '+y', x: '+x' }])
+  // A direction of its own for up, the front instead of the long side: laid square, of length 1 (STUDIO.md W44).
+  await call('scan2cad_axes', { job: 'J3', up: [0, 0, 2], front: [0.1, -1, 0.3] })
+  const [, laid] = sent.at(-1)
+  assert.equal(laid.up, '+z')
+  assert.ok(Math.abs(Math.hypot(...laid.x) - 1) < 1e-6 && laid.x[2] === 0 && Math.abs(laid.x[0] * 0.1 - laid.x[1]) < 1e-6 && laid.x[0] > 0, String(laid.x))
+  // Refused before anything is sent: no second direction, both, one along up, none at all.
+  const asked = sent.length
+  for (const bad of [{ up: '+z' }, { up: '+z', x: '+x', front: '-y' }, { up: '+z', x: [0.1, 0, 1] }, { up: [0, 0, 0], x: '+x' }, { up: 'top', x: '+x' }, {}, { square: true, up: '+z' }]) {
+    assert.equal((await call('scan2cad_axes', { job: 'J3', ...bad })).isError, true, JSON.stringify(bad))
+  }
+  // Stood square by what the run read: not known, square already, and leaning.
+  assert.match(txt(await call('scan2cad_axes', { job: 'J3', square: true })), /not known for this part/)
+  align = { askew: { deg: 0, up: [0, 0, 1], x: [1, 0, 0] } }
+  assert.match(txt(await call('scan2cad_axes', { job: 'J3', square: true })), /stands square already: nothing was run/)
+  assert.equal(sent.length, asked, 'nothing sent')
+  align = { askew: { deg: 3, up: [0, -0.052336, 0.99863], x: [1, 0, 0] } }
+  assert.match(txt(await call('scan2cad_axes', { job: 'J3', square: true })), /met\./)
+  assert.deepEqual(sent.at(-1), ['/api/jobs/J3/axes', { up: [0, -0.052336, 0.99863], x: [1, 0, 0] }])
   // A part an agent models: its brief.
   external = true
   assert.match(txt(await call('scan2cad_axes', { job: 'J3', up: '+z', x: '+x' })), /Read the guides\./)

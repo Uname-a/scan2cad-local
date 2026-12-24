@@ -30,6 +30,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprot
 import { DONE, connect, expandInputs, freeFolder, pause } from './scan2cad.mjs'
 import { filesOf } from '../src/openfiles.js'
 import { agentTools } from '../src/agent.js'
+import { DIRS, axesAsked } from '../src/axes.js'
 import { stateLines } from '../src/cloud/aiclean.js'
 
 /** How long a call is waited for before it answers "still working", ms. */
@@ -68,6 +69,9 @@ const BUILD_FIELDS = {
   pieces: { type: 'boolean', description: 'The files are pieces of one part, merged before modelling.' },
   out: { type: 'string', description: 'Where the part\'s files go; a folder beside the scan, "<scan name> CAD", by default.' },
 }
+
+/** A direction on the part (axes.js): an axis's name, or its x, y and z. */
+const WAY = { anyOf: [{ type: 'string', enum: DIRS }, { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 }] }
 
 /** The tools: the app's own model's four, and the ones that start, follow and collect a job. */
 export function toolList() {
@@ -122,11 +126,16 @@ export function toolList() {
     },
     {
       name: 'scan2cad_axes',
-      description: 'Set which way a part sits and run it again with its hints: up, the direction on the part as it lies now that is to be +Z, and x, the one that is to be +X. Both as they are ("+z", "+x") runs it again as it lies, or confirms the axes of a part waiting for them.',
+      description: 'Set which way a part sits and run it again with its hints. Give up, the direction on the part as it lies now that is to be +Z, and one of x, the direction that is to be +X, or front, the direction that is to look to the front (-Y). Each is an axis ("+z") for a quarter turn, or a direction [x, y, z] of any length for any other turn: the normal of a flat face, say, for a scan that lies a few degrees askew. Or give square: true alone, and the scan is stood square by the lean the last run read of it as a whole. up "+z" with x "+x" runs it again as it lies, or confirms the axes of a part waiting for them.',
       inputSchema: {
         type: 'object',
-        properties: { job: { type: 'string' }, up: { type: 'string', enum: ['+x', '-x', '+y', '-y', '+z', '-z'] }, x: { type: 'string', enum: ['+x', '-x', '+y', '-y', '+z', '-z'] } },
-        required: ['up', 'x'],
+        properties: {
+          job: { type: 'string' },
+          up: { ...WAY, description: 'The direction that is to be +Z, in the axes the last run left the part in.' },
+          x: { ...WAY, description: 'The direction that is to be +X. One not at right angles to up is laid square to it.' },
+          front: { ...WAY, description: 'In place of x: the direction that is to look to the front (-Y), such as the normal of the front face.' },
+          square: { type: 'boolean', description: 'true, with none of the others: stand the scan square by the lean the last run read of all its flat and round faces. Nothing is run where it stands square already.' },
+        },
       },
     },
     { name: 'scan2cad_report', description: 'A finished part\'s report, as Markdown: the verdict and its numbers, how it was built, what was inferred, the warnings.', inputSchema: { type: 'object', properties: { job: { type: 'string' } } } },
@@ -320,8 +329,22 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
         const hints = job?.hints ?? []
         return text(hints.length ? `Hints on ${job.name}, used by its next run:\n${hints.map(hintLine).join('\n')}` : `No hints on ${job?.name ?? id}.`)
       }
+      let axes
+      if (args.square === true) {
+        if ([args.up, args.x, args.front].some((v) => v !== undefined)) return text('square stands the scan by itself: give it alone, or up with x or front.', true)
+        const askew = (await api.get(`/api/jobs/${id}`)).result?.align?.askew
+        if (!askew?.up || !askew.x) return text('How the scan leans as a whole is not known for this part: give up, and x or front.', true)
+        if (!(askew.deg > 0)) return text('The scan as a whole stands square already: nothing was run. To run it as it lies, or confirm its axes, give up "+z" and x "+x".')
+        axes = { up: askew.up, x: askew.x }
+      } else {
+        try {
+          axes = axesAsked(args)
+        } catch (err) {
+          return text(err.message, true)
+        }
+      }
       const was = current?.id === id ? current : { id, name: (await api.get(`/api/jobs/${id}`)).job?.name, out: null }
-      await api.post(`/api/jobs/${id}/axes`, { up: args.up, x: args.x })
+      await api.post(`/api/jobs/${id}/axes`, axes)
       current = was
       const external = (await api.get(`/api/jobs/${id}/agent`)).external === true
       return external ? settle('waiting for the scan to be prepared', briefOf(api, id)) : settle('building the part', finished(api, was))

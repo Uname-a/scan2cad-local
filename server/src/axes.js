@@ -49,6 +49,29 @@ export const isOblique = (o) => Array.isArray(o?.up) || Array.isArray(o?.x)
 
 export const isIdentity = (o) => !o || (o.up === '+z' && o.x === '+x')
 
+/** A second direction this near the way up, or the way down, says no way of its own: cos 30°. */
+const TOO_NEAR = 0.866
+/**
+ * Axes as an agent asks for them (scan2cad_axes): up, and x (to be +X) or front (to look to the front, −Y), each an axis's
+ * name or a direction [x, y, z] of any length; the second is laid square to up. Returns { up, x } as valid() has them.
+ */
+export function axesAsked({ up, x, front }) {
+  const way = (d, name) => {
+    if (DIRS.includes(d)) return vec(d)
+    const v = Array.isArray(d) && d.length === 3 ? d.map(Number) : null
+    if (!v?.every(Number.isFinite) || !(Math.hypot(...v) > 1e-9)) throw new Error(`${name} is one of +x, -x, +y, -y, +z, -z, or a direction [x, y, z].`)
+    return v.map((c) => c / Math.hypot(...v))
+  }
+  if ((x === undefined) === (front === undefined)) throw new Error('Give up, and one of x (to be +X) and front (to look to the front, -Y).')
+  const z = way(up, 'up')
+  const second = x === undefined ? way(front, 'front') : way(x, 'x')
+  if (Math.abs(dot(second, z)) > TOO_NEAR) throw new Error(`${x === undefined ? 'front' : 'x'} lies within 30° of up or down: give a direction across it.`)
+  const flat = second.map((c, i) => c - dot(second, z) * z[i])
+  const s = flat.map((c) => c / Math.hypot(...flat))
+  // The front faces −Y: X is Y × Z.
+  return { up: named(z), x: named(x === undefined ? cross(s.map((c) => -c), z) : s) }
+}
+
 /**
  * The rotation an orientation applies, as rows: new X, new Y, new Z in the
  * old frame — the new coordinates of a point p are [X·p, Y·p, Z·p].
@@ -107,7 +130,7 @@ export function describe(o) {
     const [A, B] = [rows(o), rows(quarter)]
     const trace = A.reduce((s, r, i) => s + dot(r, B[i]), 0)
     const deg = Number(((Math.acos(Math.min(1, Math.max(-1, (trace - 1) / 2))) * 180) / Math.PI).toFixed(2))
-    return isIdentity(quarter) ? `turned by ${deg}° to lie square` : `${describe(quarter)}, and by ${deg}° more to lie square`
+    return isIdentity(quarter) ? `turned by ${deg}°` : `${describe(quarter)}, and by ${deg}° more`
   }
   const w = (d) => `${d[0] === '-' ? '−' : '+'}${d[1].toUpperCase()}`
   return isIdentity(o) ? 'as auto-aligned' : `turned: what was ${w(o.up)} is now up (+Z), and what was ${w(o.x)} is the long side (+X)`

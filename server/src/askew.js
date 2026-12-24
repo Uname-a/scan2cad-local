@@ -15,6 +15,34 @@ const AGREE = [0.4, 0.6]
 
 const r6 = (v) => v.map((x) => Number(x.toFixed(6)) + 0)
 
+const deg = (v) => `${Number(v.toFixed(v < 0.01 ? 3 : 2))}°`
+
+/**
+ * What the engine said of its own alignment, said again of the part as the run turned it after (axes.js): { note,
+ * largestTiltDeg }, read from its flat faces in the axes it was built in (regions.js). words: the turn (axes.js describe).
+ * Without faces only the turn is said, and no tilt.
+ */
+export function turnedAlign(regions, words) {
+  const said = `Aligned by the app, then laid by the person's choice of axes: ${words}.`
+  const flat = (regions?.faces ?? []).flatMap(({ normal: n, area }) => {
+    if (!Array.isArray(n) || n.length !== 3 || !(area > 0) || !(Math.hypot(...n) > 0)) return []
+    const i = [0, 1, 2].reduce((b, k) => (Math.abs(n[k]) > Math.abs(n[b]) ? k : b), 0)
+    return [{ i, area, tilt: (Math.acos(Math.min(1, Math.abs(n[i]) / Math.hypot(...n))) * 180) / Math.PI }]
+  })
+  if (!flat.length) return { note: said }
+  const largest = flat.reduce((b, f) => (f.area > b.area ? f : b))
+  const each = [0, 1, 2].flatMap((i) => {
+    // Those meant along the axis: a chamfer or a sloping face leans off none.
+    const own = flat.filter((f) => f.i === i && f.tilt <= MEANT_DEG)
+    const area = own.reduce((s, f) => s + f.area, 0)
+    return area ? [`${'XYZ'[i]} ${deg(own.reduce((s, f) => s + f.area * f.tilt, 0) / area)}`] : []
+  })
+  return {
+    note: `${said} So laid, its largest flat face (nearest square to ${'XYZ'[largest.i]}, ${Math.round(largest.area)} mm²) stands ${deg(largest.tilt)} off square${each.length ? `; the faces square to each axis lean off it by ${each.join(', ')}, by area` : ''}.`,
+    largestTiltDeg: Number(largest.tilt.toFixed(3)),
+  }
+}
+
 /** What half the area reads, of readings [value, area], of a scan with this much area in all; 0 where that is too little, or the area between the two shares does not agree on it: one of them the other way, or not half as much. */
 function agreed(readings, whole) {
   const all = readings.reduce((s, r) => s + r[1], 0)

@@ -3,7 +3,7 @@
 // faces picked on it (public/axes.js).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { askewOf } from '../src/askew.js'
+import { askewOf, turnedAlign } from '../src/askew.js'
 import { flatFaceAt, isIdentity, layAxes, onLaid, rows, turnDeg } from '../public/axes.js'
 
 const rad = (deg) => (deg * Math.PI) / 180
@@ -32,6 +32,16 @@ test('walls that lean by a draft are no scan lying askew, though the largest fac
   assert.equal(askewOf(regions(walls)).deg, 0)
   // One sloping top on a square block.
   assert.equal(askewOf(regions([...box.filter(([n]) => n[2] !== 1), [apply(tilt(0, 4), [0, 0, 1]), 900]])).deg, 0)
+})
+
+test('what the engine said of its alignment is said again of the part as the person turned it', () => {
+  // The engine laid it 3° askew, the largest face square to Z; turned on its side and square, that face looks along Y.
+  const side = regions([[[0, 1, 0], 800], [[0, -1, 0], 790], [[0, 0, 1], 300], [[1, 0, 0], 200], [[0.7, 0.7, 0], 90]], tilt(0.02, 0))
+  const now = turnedAlign(side, 'turned by 3°')
+  assert.equal(now.largestTiltDeg, 0.02)
+  assert.match(now.note, /laid by the person's choice of axes: turned by 3°\. So laid, its largest flat face \(nearest square to Y, 800 mm²\) stands 0\.02° off square; the faces square to each axis lean off it by X 0°, Y 0\.02°, Z 0\.02°, by area\./)
+  // No faces read: the turn alone, and no tilt from before it.
+  assert.deepEqual(Object.keys(turnedAlign(null, 'turned by 3°')), ['note'])
 })
 
 test('a scan that lies askew leans whole, and is stood square by the axes said', () => {

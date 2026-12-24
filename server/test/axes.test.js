@@ -39,8 +39,8 @@ test('up and the long side as directions of their own: an odd turn, composed wit
   for (const p of [[1, 0, 0], [0, 1, 0], [1, 2, 3]]) apply(total, p).forEach((v, i) => assert.ok(Math.abs(v - apply(askew, apply(first, p))[i]) < 1e-6))
   // Turned back by as much, it is the quarter turn again, by its names.
   assert.deepEqual(compose(total, { up: [0, Math.sin(a), Math.cos(a)], x: [1, 0, 0] }), first)
-  assert.equal(describe(askew), 'turned by 3° to lie square')
-  assert.match(describe(total), /^turned: what was \+Y is now up .*, and by 3° more to lie square$/)
+  assert.equal(describe(askew), 'turned by 3°')
+  assert.match(describe(total), /^turned: what was \+Y is now up .*, and by 3° more$/)
 })
 
 test('align_datum levels on the bottom face in the new up direction and lays the long side on +X', () => {

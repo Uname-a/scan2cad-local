@@ -8,6 +8,7 @@ import { refreshCost } from '../choices.js'
 import { t, tn } from '../i18n.js'
 import { howLong, takesWords } from './howlong.js'
 import { fail } from '../ui.js'
+import { paidWords } from '../whichmodel.js'
 import { planNow, readPlans } from './plans.js'
 import { handNow, looksFirst, purposeNow, showPurpose, sortFiles, submitFiles } from './upload.js'
 import { fmtSize } from './words.js'
@@ -59,7 +60,24 @@ async function showFiles() {
   $('#new-note').hidden = !$('#new-note').textContent
   goWords()
 }
+/**
+ * The paid AI model named where a press or a drop starts a run at once: in this window while its button builds (else the
+ * look at the scan names it), under New scan while a drop skips the window too, and beside the sample part.
+ */
+export function sayPaid() {
+  const p = sorted?.cads.length || planNow() ? 'inspect' : purposeNow()
+  const llm = handNow() ? { provider: 'hand' } : $('#next-agent').checked ? { provider: 'external' } : null
+  const put = (at, on, purpose) => {
+    const words = on ? paidWords({ purpose, llm }, state) : ''
+    $(at).hidden = !words
+    $(at).textContent = words
+  }
+  put('#new-paid', !looksFirst(p, $('#next-clean').value), p)
+  put('#drop-paid', $('#new-straight').checked && !looksFirst(purposeNow(), $('#next-clean').value), purposeNow())
+  $('#sample-paid').textContent = paidWords({}, state)
+}
 function goWords() {
+  sayPaid()
   const n = $('#next-pieces').checked ? Math.min(1, sorted?.scans.length ?? 0) : (sorted?.scans.length ?? 0)
   const p = sorted?.cads.length || planNow() ? 'inspect' : purposeNow()
   const many = Math.max(1, n)
@@ -138,6 +156,7 @@ try {
   /* asked each time */
 }
 $('#new-straight').onchange = (e) => {
+  sayPaid()
   try {
     localStorage.setItem('newStraight', e.target.checked ? '1' : '0')
   } catch {

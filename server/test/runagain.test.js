@@ -9,9 +9,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { JobStore } from '../src/jobs.js'
 import { clock, compareRuns, money, runFacts } from '../src/compare.js'
-import { recordSpend } from '../src/cost.js'
+import { paidModels as paidHere, recordSpend } from '../src/cost.js'
 import { PROVIDERS } from '../src/providers.js'
-import { modelNext, paidWords } from '../public/whichmodel.js'
+import { modelNext, paidModels, paidWords } from '../public/whichmodel.js'
 
 const finished = (over = {}) => ({ status: 'done', review: { withinT: 80, rms: 0.05 }, tolerance: { T: 0.1 }, route: 'agent', warnings: [], ...over })
 
@@ -49,7 +49,7 @@ async function settle(s) {
 async function builtJob(s, opts = {}) {
   const job = s.create({ name: 'gear.stl', description: 'Material: Steel.', tolerance: 0.1, ...opts })
   fs.writeFileSync(s.inputPath(job.id, 'gear.stl'), 'solid g')
-  s.start(job.id)
+  s.start(job.id, { asked: true })
   await settle(s)
   return s.get(job.id)
 }
@@ -95,7 +95,7 @@ test('a part built with a model of its own, built again: by Settings as they are
   assert.equal(used(seen.at(-1)), 'Anthropic (Claude) · claude-opus-5-5')
   // Switched off in Settings: every way a run starts on it, the page saying the same before.
   data.pipeline.useLlm = false
-  for (const go of [() => s.start(own.id), () => s.setAxes(own.id, { up: '+x', x: '+y' }), () => s.rerunInUnits(own.id, 'in')]) {
+  for (const go of [() => s.start(own.id, { asked: true }), () => s.setAxes(own.id, { up: '+x', x: '+y' }), () => s.rerunInUnits(own.id, 'in')]) {
     // As an older version of the app left the record: its model still on it.
     s.get(own.id).llm = { provider: 'anthropic', model: 'claude-opus-5-5' }
     assert.equal(said(s, data, own.id), null)
@@ -108,14 +108,14 @@ test('a part built with a model of its own, built again: by Settings as they are
   // On, with another model: that one.
   data.pipeline.useLlm = true
   assert.equal(said(s, data, own.id), 'OpenRouter · openai/gpt-6.1-sol')
-  s.start(own.id)
+  s.start(own.id, { asked: true })
   await settle(s)
   assert.equal(used(seen.at(-1)), 'OpenRouter · openai/gpt-6.1-sol')
   // Built on the built-in route by choice: it stays so, whatever is switched on since.
   const free = s.runAgain(first.id, { provider: 'none' })
   await settle(s)
   assert.equal(said(s, data, free.id), null)
-  s.start(free.id)
+  s.start(free.id, { asked: true })
   await settle(s)
   assert.equal(used(seen.at(-1)), null)
 })
@@ -135,11 +135,11 @@ test('a run not finished yet keeps the model chosen for it, and it is named; tak
   assert.equal(s.get(own.id).status, 'failed')
   assert.equal(said(s, data, own.id), 'Anthropic (Claude) · claude-opus-5-5')
   fail = false
-  s.start(own.id)
+  s.start(own.id, { asked: true })
   await settle(s)
   assert.equal(used(seen.at(-1)), 'Anthropic (Claude) · claude-opus-5-5')
   s.hold.paused = true
-  s.start(own.id)
+  s.start(own.id, { asked: true })
   assert.equal(s.get(own.id).llm, null)
   s.cancel(own.id)
   assert.equal(s.get(own.id).status, 'done')
@@ -152,13 +152,13 @@ test('a change in words is made by the model in Settings, the one named beside t
   const own = s.runAgain(first.id, { provider: 'anthropic', model: 'claude-opus-5-5' })
   await settle(s)
   assert.equal(said(s, data, own.id, { change: true }), 'OpenRouter · openai/gpt-6.1-sol')
-  s.edit(own.id, { instruction: 'make the holes Ø8' })
+  s.edit(own.id, { instruction: 'make the holes Ø8' }, { asked: true })
   await settle(s)
   assert.equal(used(seen.at(-1)), 'OpenRouter · openai/gpt-6.1-sol')
   // Switched off before it is made (cut short, then made again): no model, so the change is refused (pipeline.js runEdit).
   data.pipeline.useLlm = false
   assert.equal(said(s, data, own.id, { change: true }), null)
-  s.edit(own.id, { instruction: 'make the holes Ø9' })
+  s.edit(own.id, { instruction: 'make the holes Ø9' }, { asked: true })
   await settle(s)
   assert.equal(seen.at(-1).useLlm, false)
 })
@@ -175,6 +175,24 @@ test('named before the press: a model that costs money, and nothing where none i
   for (const provider of ['none', 'hand', 'external']) assert.equal(paidWords({ status: 'done', llm: { provider } }, paid), '')
   // Settings with no model named: the provider's own.
   assert.match(paidWords({ status: 'draft' }, state({ provider: 'anthropic', model: '' })), /claude-opus-5-5/)
+})
+
+test('the page names every model that costs money a run may ask, as the service has them: the second opinion and the fallback too', () => {
+  const extra = { reviewer: { enabled: true, provider: 'anthropic', model: '' }, fallback: { enabled: true, provider: 'openrouter', model: 'f' } }
+  const mains = [{ provider: 'openrouter', model: 'm' }, { provider: 'openrouter', model: 'f' }, { provider: 'local', model: 'q' }, { provider: 'custom', model: 'x' }]
+  for (const llm of mains) {
+    for (const cloudOk of [false, true]) {
+      for (const useLlm of [true, false]) {
+        for (const change of [false, true]) {
+          const s = { ...extra, fallback: { ...extra.fallback, cloudOk }, llm, pipeline: { useLlm }, keys: { custom: { baseUrl: 'http://127.0.0.1:9/v1' } } }
+          const { main, others } = paidHere({ get: () => s, baseUrlFor: (p) => s.keys[p]?.baseUrl ?? 'https://models.example' }, { change })
+          assert.deepEqual(paidModels({ status: 'draft' }, { settings: s, providers: PROVIDERS }, { change }), [main, ...others].filter(Boolean), JSON.stringify({ llm, cloudOk, useLlm, change }))
+        }
+      }
+    }
+  }
+  const s = { ...extra, llm: { provider: 'openrouter', model: 'm' }, pipeline: { useLlm: true }, keys: {} }
+  assert.match(paidWords({}, { settings: s, providers: PROVIDERS }), /OpenRouter · m, and Anthropic \(Claude\) · \S+, OpenRouter · f for a second opinion/)
 })
 
 test('the monthly limit: a run with a paid model is refused once the month reaches it; its own limit held to what is left', async () => {

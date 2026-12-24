@@ -15,6 +15,7 @@ import * as THREE from 'three'
 import { OrbitControls } from '../vendor/three/OrbitControls.js'
 import { TransformControls } from '../vendor/three/TransformControls.js'
 import { $, api as ask, esc, state } from '../app/core.js'
+import { paidWords } from '../whichmodel.js'
 import { mark, t, tn } from '../i18n.js'
 import { areaNum, inches, len, lenAsIs, lenText, tnu, tu, volumeNum } from '../lengths.js'
 import { fail, notify } from '../ui.js'
@@ -2713,6 +2714,10 @@ function showMeshPanel() {
   $('#cl-mesh-get').classList.toggle('primary', !m.stale && !forPart)
   $('#cl-model').classList.toggle('primary', !m.stale && Boolean(forPart))
   $('#cl-files-lead').textContent = forPart ? t('Build the part again from this mesh, or save the mesh.') : t('Save the mesh, or send it to Scan to CAD to have its STEP made.')
+  // The press starts a run: a model that costs money is named beside it.
+  const paid = stl && !m.stale ? paidWords(forPart ? state.jobs.find((j) => j.id === job.cleanOf) : { purpose: 'cad' }, state) : ''
+  $('#cl-model-paid').hidden = !paid
+  $('#cl-model-paid').textContent = paid
   $('#cl-model').textContent = forPart ? t('Build the part again') : t('Send to Scan to CAD')
   $('#cl-model').title = m.stale ? t('The points changed since the mesh was made: make it again first.') : forPart ? t('Builds the part this cleanup was opened from again, from this mesh. The part as it was is kept as a version.') : t('Opens Scan to CAD with a new part made from this mesh, its STEP made there')
   // The openings left open, each with its kind (CLEANUP.md K16) and its colour in the view: each to fill on asking,

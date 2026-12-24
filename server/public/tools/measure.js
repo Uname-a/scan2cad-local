@@ -3,7 +3,7 @@
 // clicked on the part or the scan while the Measure tool is open; kept while
 // the job is shown.
 
-import { $, api, detail, esc, viewer } from '../app/core.js'
+import { $, api, detail, esc, state, viewer } from '../app/core.js'
 import { select } from '../app/detail.js'
 import { undoFor } from '../app/undotools.js'
 import { num } from '../format.js'
@@ -12,6 +12,7 @@ import { inches, len, sizes, tu } from '../lengths.js'
 import { POINTS, measure } from '../measure.js'
 import { fail } from '../ui.js'
 import { matchKept } from '../undostack.js'
+import { paidWords } from '../whichmodel.js'
 import { measuring } from './bar.js'
 import { placing, setPlacing } from './hints.js'
 
@@ -127,6 +128,8 @@ export function showCalipers(job) {
     .join('')
   // A scan looked at before it runs (app/look.js): its own button starts it, the readings with it.
   $('#m-cal-run').hidden = !can || !job.calipersChanged || Boolean(job.look)
+  // Beside the button at all times it shows: the note above is another's while points are picked.
+  $('#m-cal-paid').textContent = $('#m-cal-run').hidden ? '' : paidWords(job, state)
   const s = job?.result?.scaled
   if (can && measuring() && !pendingPts.length && $('#m-cal').hidden) {
     $('#m-note').textContent = job.calipersChanged && !job.look

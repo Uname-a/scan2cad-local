@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Scans opened from outside the app — double-clicked, "Open with", dropped on
 // its icon, or named on its command line: each one a job, started at once,
-// with the files beside it that belong to it (an OBJ's MTL and textures).
+// with the files beside it that belong to it (an OBJ's MTL and textures). No
+// AI model was in sight as it was opened: a paid one is asked about first
+// (jobs.js start, STUDIO.md W77).
 
 import fs from 'node:fs'
 import path from 'node:path'

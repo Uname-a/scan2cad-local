@@ -22,8 +22,8 @@ function windowCloseAction({ hasTray, active = 0, inboxOn = false, confirmed = f
   return 'close'
 }
 
-/** Whether a part waits for the person: for its axes to be checked, or to be modelled by hand. The tray's count and the taskbar button's yellow (runstate.cjs). */
-const waitsForPerson = (j) => j?.status === 'waiting' || j?.status === 'byhand'
+/** Whether a part waits for the person: for its axes to be checked, to be modelled by hand, or for an OK to a paid AI model (server/src/jobs.js asks). The tray's count and the taskbar button's yellow (runstate.cjs). */
+const waitsForPerson = (j) => j?.status === 'waiting' || j?.status === 'byhand' || Boolean(j?.asks)
 
 /**
  * The queue as the tray says it: the scan building now (its name and stage),
@@ -35,7 +35,7 @@ function queueSummary(list, hold = null) {
   const running = jobs.find((j) => j.status === 'running') ?? null
   return {
     running: running ? { id: running.id, name: running.name ?? running.id, stage: running.stage ?? null } : null,
-    queued: jobs.filter((j) => j.status === 'queued').length,
+    queued: jobs.filter((j) => j.status === 'queued' && !j.asks).length,
     waiting: jobs.filter(waitsForPerson).length,
     paused: Boolean(hold?.paused),
     runAt: hold?.runAt ?? null,
@@ -51,11 +51,14 @@ function trayQueueAction(q) {
   return q.running || q.queued ? 'pause' : null
 }
 
+/** How many parts in the queue will be built by themselves: not those that wait for the person's OK. */
+const queueReady = (q) => (q?.order?.length ?? 0) - (q?.asks?.length ?? 0)
+
 /**
  * Whether the queue just started by itself at its set time (before held until a time, now running with parts in
  * it): worth a notification, as the person set it and went away.
  */
-const queueStartedAtTime = (before, now) => Boolean(before?.runAt && !now?.runAt && !now?.paused && (now?.running || now?.order?.length))
+const queueStartedAtTime = (before, now) => Boolean(before?.runAt && !now?.runAt && !now?.paused && (now?.running || queueReady(now) > 0))
 
 /** Two summaries the same, so the menu is not built again for every bit of progress. */
 const sameSummary = (a, b) => JSON.stringify(a) === JSON.stringify(b)
@@ -119,4 +122,4 @@ function loginItemOn(settings, item) {
  */
 const shouldTellTray = (prefs) => !prefs?.trayNoticeShown
 
-module.exports = { waitsForPerson, trayQueueAction, queueStartedAtTime, windowCloseAction, queueSummary, sameSummary, trayWanted, loginItemSupported, loginItem, loginItemOn, TRAY_START_ARG, shouldTellTray, LINUX_TRAY_DESKTOPS }
+module.exports = { waitsForPerson, trayQueueAction, queueReady, queueStartedAtTime, windowCloseAction, queueSummary, sameSummary, trayWanted, loginItemSupported, loginItem, loginItemOn, TRAY_START_ARG, shouldTellTray, LINUX_TRAY_DESKTOPS }

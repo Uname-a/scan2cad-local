@@ -187,8 +187,13 @@ const where = (sel) =>
 const inView = (r) => r && r.shown && r.top >= 0 && r.bottom <= r.vh + 0.5 && r.left >= 0 && r.right <= r.vw + 0.5
 // The model itself in the view: its size stands beside the name once it is there (detail.js select puts it away, view.js
 // showSize brings it back). The note under the view may still be the part's before.
+/** What of the part's page is there and what is not: said when a wait for it runs out. */
+const partState = () =>
+  js(`JSON.stringify({ loading: !!document.querySelector('#detail.loading'), size: document.querySelector('#d-size').hidden ? null : document.querySelector('#d-size').textContent, cover: !document.querySelector('#v-loading').hidden, note: document.querySelector('#v-note').textContent.slice(0, 60), hash: location.hash, notes: !!document.querySelector('#tour') })`)
 const settle = async () => {
-  await until("!document.querySelector('#detail.loading') && !document.querySelector('#d-size').hidden && document.querySelector('#v-loading').hidden && document.querySelector('#v-note').textContent.length > 0", 'the part in the 3D view')
+  await until("!document.querySelector('#detail.loading') && !document.querySelector('#d-size').hidden && document.querySelector('#v-loading').hidden && document.querySelector('#v-note').textContent.length > 0", 'the part in the 3D view').catch(async (err) => {
+    throw new Error(`${err.message}: ${await partState().catch(() => 'the page does not answer')}`)
+  })
   await drawn()
 }
 const level = async (l) => {

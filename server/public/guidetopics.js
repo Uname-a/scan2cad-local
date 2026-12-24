@@ -129,6 +129,7 @@ export const GUIDE = [
       mark('A sketch that is shown can be picked by clicking one of its lines.'),
       mark('If a sketch has several closed outlines, Extrude and Revolve list them when you press OK: click the ones to use, then OK again.'),
       mark('In Studio, F1 opens this guide, and the window’s own menu (Alt) has Search tools, Keys and Update the part.'),
+      mark('If a size or a number of copies looks like a slip, Studio says so at the field; press “Use it anyway” if you mean it.'),
     ],
   },
   {

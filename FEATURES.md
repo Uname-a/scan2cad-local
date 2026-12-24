@@ -500,13 +500,12 @@ Batch 1, the cleanup: K82 to K90, with SR14 and SR9 (24 December).
 K80 is in, switched off: its "Done
 when" is not met. K90's is met but for the thinnest places: 2.0 % of the moulded
 cap's hollow reads under its wall, where the part itself is thin. The engine's pin is `7300ac9`: Y45, Y46, Y47 and the virtual caliper in
-Studio; in a check they are left (`CAPTURE.md`).
+Studio; in a check they are left (`CAPTURE.md`). W90 and W91, the gears and
+splines (`ec7bc08`).
 
-**1. Land what is built.**
-
-| What | Where it stands | Left |
-|---|---|---|
-| Y46's slots | in the engine and in Studio, the pin moved (24 December) | Y50's slots, in a check |
+**1. Land what is built.** Nothing waits (24 December, afternoon): every
+branch is in `dev`, in both repositories, and the finished ones are deleted.
+The row it had left, Y50's slots in a check, stands in batch 5.
 
 **2. Next, no input needed.** One batch at a time to one worker, each in the
 order given, two or three workers at once.
@@ -518,7 +517,7 @@ order given, two or three workers at once.
 | P1 | 4 In place of QuickSurface Pro and Design X, by hand | now | X1's measuring; X40, X29, X11; X13; X37; X23, X26, X24 (after batch 9's Extend); X1's mending. Then what the built ones left: X16 (a box; rounds and chamfers in *Every region*), X7 (By symmetry's time, an edge as a line), X4 (the slider's 5.6 s), X5 (split by a line drawn) |
 | P1 | 9 Banana Scan, for batch 4 | now | X21's Extend (a P2, but X24 needs it); X25, with what is left of row 5 of the engine's table below; X10's half in the engine; Y94's half in the engine; W92's "There is no feature 0"; a time limit that holds for a patch network over a whole part (W43) |
 | P1 | 10 What the scan does not show | now | A10, reference photos for the AI model (asked for by the owner, 24 December); B8's rest (points picked on the page, a flat part turned over); then Y91, scan again where the model asks |
-| P1 to P3 | 5 Small mends | now | "Trial" said on a route's scans until it is proven (REQ-42), and the scan's temperature in the record (Y107). What the privacy note could not say truthfully (`docs/licensing-plan.md`, section 11): a part deleted for good, the engine's recovery copies, the consent text, Ollama's cloud models, the spellchecker. The end date in the signed update list (S14); a build attestation (REL-3). C8, F7 to F10 (`AUDIT-2026-11-30.md`). W75, W76, W80, W86 but its P3 file. K91 to K94. The 3MF's colours (K48, K53, K63) |
+| P1 to P3 | 5 Small mends | now | A spline's tooth put on a body already turned at its root (W91: "the cut took nothing out", so left to the profiles). Y50's slots, in a check. "Trial" said on a route's scans until it is proven (REQ-42), and the scan's temperature in the record (Y107). What the privacy note could not say truthfully (`docs/licensing-plan.md`, section 11): a part deleted for good, the engine's recovery copies, the consent text, Ollama's cloud models, the spellchecker. The end date in the signed update list (S14); a build attestation (REL-3). C8, F7 to F10 (`AUDIT-2026-11-30.md`). W75, W76, W80, W86 but its P3 file. K91 to K94. The 3MF's colours (K48, K53, K63) |
 | P1, P2 | 11 Captures, without driving the scanner | 8 | A plan chosen as a scan comes through the bridge (Y49, Y16); the fusion helper in the installers, with its choice in Settings (Y55); Y71 on full-field frames, Y19's half-size depth. Then Y93's sums, Y15, Y17's test, Y21's rest, the bridge's half of Y42 and Y78, Y95, Y88's part temperature, Y97, Y80, Y83, Y98 on a recorded scan, Y43's list |
 | P2 | 12 Batch 4's second round | 4, 9 | X14, X32, X31, X41, X9, X38, X8, X39, X30, X15, X20, X17, the rest of X21, X35, X28, X18, X42's own keys, X45. X44 puts them in another order once it was run |
 | P2, P3 | 6 What is left | 8, 4 | the gaps in A2 to A7 and D7; SR12, SR7, SR5's part in the engine; GP7's two rows for this computer (Edge, a virtual machine with no card); GP19's look at the kernel's time; D9; Y53's feet |
@@ -535,7 +534,7 @@ order given, two or three workers at once.
   environment limited to `main` and tags for the update key (S14).
 - *A release:* 0.12.0 is tagged and has none, so that one or the next
   version: REL-1, K56, W82 (P1); W71.
-- *To decide:* pushing `feature/slots` and `feature/virtual-caliper`. In
+- *To decide:* in
   `PARITY.md`: 6, the seven parts of X44 (P1); 1, SOLIDWORKS for X36 (P1); 3,
   the mesh tools in Studio (X34; proposed: yes); 7, the two programs' mouse
   (X42); 2, the free-form cage (X27; proposed: after X44). In `CAPTURE.md`: 9,

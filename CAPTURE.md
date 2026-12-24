@@ -3,7 +3,7 @@
 
 **What comes next, across every plan,** is in `FEATURES.md` under "The order now (24 December 2026)"; it goes before the order in this file.
 
-Written 2 December 2026, on the branch `revopoint-capture`. A plan for one
+Written 2 December 2026, on the branch `revopoint-capture`, in `dev` since. A plan for one
 goal: the Revopoint MetroY Ultra connected to this app, by cable or by Wi-Fi,
 and the whole way from scanner to CAD part and inspection report in one
 window, with what Revo Scan 6 and Revo Measure do matched along the way.

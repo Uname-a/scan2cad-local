@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Scanning in the app: the requirements
 
-Written 2 December 2026, on the branch `revopoint-capture`. What the work
+Written 2 December 2026, on the branch `revopoint-capture`, in `dev` since. What the work
 planned in `CAPTURE.md` must do, as numbered requirements, each with how
 it is shown to be met and the plan items that answer it. The plan says how
 and in what order; this page says what, and when it counts as done.

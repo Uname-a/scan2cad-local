@@ -271,7 +271,7 @@ now, as nothing waits on them.
   `limit` as `reverse.feature.add` does (the feature suppressed when stopped),
   and the review's sampling heeding the command's stop signal.
   **Made in Banana Scan, 13 Dec:** branch `feature/surface-limits`
-  (d200446), not pushed. `reverse.freeform.body` and `reverse.network.auto`
+  (d200446), merged since (pull request 71). `reverse.freeform.body` and `reverse.network.auto`
   take `limit`, which holds the build outside its steps too (the body
   suppressed when stopped); `reverse.body.volume_compare` takes `limit` and
   gives up inside the mesh worker; the review holds its volume compare to

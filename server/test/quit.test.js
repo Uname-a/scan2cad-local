@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The service closed as the app quits: a page that keeps asking, or a request that never ends, does not hold it up,
+// and an answer under way is still given. The desktop app's side (main.cjs before-quit) is read from its source.
+import { test, after } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import http from 'node:http'
+import net from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scanlocal-quit-'))
+after(() => fs.rmSync(tmp, { recursive: true, force: true }))
+Object.assign(process.env, {
+  SCANLOCAL_DATA_DIR: tmp,
+  SCANLOCAL_JOBS_DIR: path.join(tmp, 'jobs'),
+  SCANLOCAL_CONFIG_DIR: path.join(tmp, 'config'),
+  SCANLOCAL_INBOX_DIR: path.join(tmp, 'inbox'),
+  SCANLOCAL_ENGINES_DIR: path.join(tmp, 'engines'),
+})
+const { startService, closeServer } = await import('../src/service.js')
+
+/** A server on a free port, and its port. */
+async function serve(handler) {
+  const server = http.createServer(handler)
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  return { server, port: server.address().port }
+}
+const took = async (doing) => {
+  const t = Date.now()
+  await doing
+  return Date.now() - t
+}
+/** A raw connection that sent `text`, once something came back, or, with wait false, once it was sent. */
+async function dial(port, text, { wait = true } = {}) {
+  const c = net.connect(port, '127.0.0.1')
+  c.on('error', () => {})
+  await new Promise((r) => c.once('connect', r))
+  const sent = new Promise((r) => c.write(text, r))
+  await (wait ? new Promise((r) => c.once('data', r)) : sent)
+  return c
+}
+
+test('a news stream asked for again on an open connection does not hold the close', async () => {
+  const { server, port } = await serve((_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+    res.write(': hello\n\n')
+  })
+  const c = await dial(port, 'GET /api/events HTTP/1.1\r\nHost: x\r\n\r\n')
+  const ms = await took(closeServer(server, { graceMs: 100 }))
+  assert.ok(ms >= 80 && ms < 1500, `${ms} ms`)
+  c.destroy()
+})
+
+test('an answer under way is given whole, and the close does not wait longer than it', async () => {
+  const { server, port } = await serve((_req, res) => setTimeout(() => res.end('whole'), 100))
+  const answer = fetch(`http://127.0.0.1:${port}/`).then((r) => r.text())
+  await new Promise((r) => server.once('request', r))
+  const ms = await took(closeServer(server, { graceMs: 5000 }))
+  assert.equal(await answer, 'whole')
+  assert.ok(ms < 2500, `${ms} ms`)
+})
+
+test('the whole service closes within its 4 s with a request that never ends and a page listening', async () => {
+  const svc = await startService({ port: 0, log: () => {}, openInbox: false })
+  let stopped = 0
+  const stop = svc.engine.stop.bind(svc.engine)
+  svc.engine.stop = (...a) => (stopped++, stop(...a))
+  const port = Number(new URL(svc.url).port)
+  const news = await dial(port, `GET /api/events HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\n\r\n`)
+  const stuck = await dial(port, `POST /api/engine/start HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nContent-Type: application/json\r\nContent-Length: 50\r\n\r\n{`, { wait: false })
+  await new Promise((r) => setTimeout(r, 100))
+  const ms = await took(svc.close())
+  assert.ok(ms < 2000, `${ms} ms`)
+  assert.equal(stopped, 1)
+  news.destroy()
+  stuck.destroy()
+})
+
+test('the desktop app holds back every quit until the first is done', () => {
+  const main = fs.readFileSync(new URL('../../desktop/main.cjs', import.meta.url), 'utf8').replaceAll('\r\n', '\n')
+  const quit = main.slice(main.indexOf("app.on('before-quit'"), main.indexOf("app.on('window-all-closed'"))
+  assert.match(quit, /if \(!svc\) return\n {2}e\.preventDefault\(\)\n.*\n {2}if \(closing\) return\n {2}closing = true/)
+})

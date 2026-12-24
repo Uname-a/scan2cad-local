@@ -347,6 +347,19 @@ function sameToken(given, token) {
   return a.length === b.length && crypto.timingSafeEqual(a, b)
 }
 
+/**
+ * The server closed: answers under way have graceMs to finish, then what is left is cut. close() alone waits for every
+ * connection, and may wait for ever: a page whose news stream was ended asks for it again on a connection still open.
+ */
+export async function closeServer(server, { graceMs = 500 } = {}) {
+  const cut = setTimeout(() => server.closeAllConnections(), graceMs)
+  // A connection whose answer ends after close() is kept open for a next request: let go as it falls idle.
+  const idle = setInterval(() => server.closeIdleConnections(), 25)
+  await new Promise((r) => server.close(r))
+  clearTimeout(cut)
+  clearInterval(idle)
+}
+
 function cookie(req, name) {
   for (const part of (req.headers.cookie || '').split(';')) {
     const i = part.indexOf('=')
@@ -2162,11 +2175,11 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       bridge.stop()
       await card.stop().catch(() => {})
       for (const c of clients) c.end()
-      await new Promise((r) => server.close(r))
-      await engine.stop()
       for (const d of Object.values(local.downloads)) d.abort?.abort()
       RUNTIMES.builtin.stopWatching()
-      await RUNTIMES.builtin.stop()
+      // The engine and the model runner do not wait for the pages: held up there, the desktop app's 4 s were over
+      // before either was stopped.
+      await Promise.all([closeServer(server), engine.stop(), RUNTIMES.builtin.stop()])
     },
   }
 }

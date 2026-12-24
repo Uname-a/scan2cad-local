@@ -1340,8 +1340,10 @@ app.on('before-quit', (e) => {
   } catch {
     /* none written */
   }
-  if (closing || !svc) return
+  if (!svc) return
   e.preventDefault()
+  // Asked again while the first quit is under way (its windows closing ask too): that one goes on, not cut short.
+  if (closing) return
   closing = true
   // Read before the service closes: an update installs only if nothing ran or waited (AUDIT F1).
   const idle = activeCount() === 0

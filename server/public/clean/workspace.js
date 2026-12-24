@@ -3308,6 +3308,8 @@ function takeUp(name) {
   setTool(name)
 }
 
+/** Each showing begun, counted: what comes for one before it is dropped (its points or mesh on their way when another part was picked). */
+let showing = 0
 /** The workspace shown for a cleanup job (and the part's own view hidden), or put away for any other. */
 export async function showClean(j) {
   const box = $('#d-clean')
@@ -3317,6 +3319,9 @@ export async function showClean(j) {
   document.body.classList.toggle('cleaning', isClean && !['queued', 'running'].includes(j.status))
   if (!isClean) {
     job = null
+    showing++
+    // Points still on their way are not drawn.
+    loading++
     return
   }
   const another = job?.id !== j.id
@@ -3327,13 +3332,17 @@ export async function showClean(j) {
   $('#cl-busy').hidden = true
   $('#cl-main').hidden = busy
   if (busy || !fresh) return
+  const mine = ++showing
+  const gone = () => mine !== showing || job?.id !== j.id
+  loading++
   init()
   // Another cleanup starts with Turn; a tool taken up while its points are on their way stays in hand (below).
   if (another && tool !== 'orbit') setTool('orbit')
   try {
     const hadMesh = !another && Boolean(view?.mesh?.current)
-    view = await api(`/api/jobs/${j.id}/clean`)
-    if (job?.id !== j.id) return
+    const got = await api(`/api/jobs/${j.id}/clean`)
+    if (gone()) return
+    view = got
     if (!view.ready) {
       $('#cl-busy').hidden = false
       $('#cl-main').hidden = true
@@ -3366,12 +3375,14 @@ export async function showClean(j) {
     showSteps()
     showMeshPanel()
     await loadPoints(null)
+    if (gone()) return
     if (fitted !== j.id) fit(main, view.current.bounds)
     fitted = j.id
     await loadMesh()
+    if (gone()) return
     if (ON_MESH.includes(tool) && !meshObj) setTool('orbit')
     markUnsure()
   } catch (err) {
-    fail(err)
+    if (!gone()) fail(err)
   }
 }

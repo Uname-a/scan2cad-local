@@ -139,9 +139,10 @@ export async function readRounds({ tryCall, body, exclude = null, where = null, 
 
 /**
  * Those rounds built: [{ radius, edges, feature }] for those of one radius and [{ variable: [first end, other], edges: 1,
- * feature }] for those that run, first. taken: names the tree has already (added to).
+ * feature }] for those that run, first. taken: names the tree has already (added to). built: filled with the features
+ * that built, as they were asked for (putBack).
  */
-export async function buildRounds({ tryCall, body, running, one, taken = new Set(), log = () => {} }) {
+export async function buildRounds({ tryCall, body, running, one, taken = new Set(), built = [], log = () => {} }) {
   const free = (name) => {
     for (let k = 1; ; k++) {
       const n = k > 1 ? `${name} (${k})` : name
@@ -152,9 +153,12 @@ export async function buildRounds({ tryCall, body, running, one, taken = new Set
   const fallen = []
   for (const e of running) {
     const feature = free(`Round R${e.radius[0]}–R${e.radius[1]}`)
-    const ok = await add(tryCall, { kind: 'fillet', name: feature, body, edges: [{ edge: { through: { at: e.mid } }, radius: e.radius }] })
-    if (ok) made.push({ variable: e.radius, edges: 1, feature })
-    else {
+    const f = { kind: 'fillet', name: feature, body, edges: [{ edge: { through: { at: e.mid } }, radius: e.radius }] }
+    const ok = await add(tryCall, f)
+    if (ok) {
+      built.push(f)
+      made.push({ variable: e.radius, edges: 1, feature })
+    } else {
       log(`${feature} would not build on the part: ${e.plain > 0 ? 'one radius along that edge instead' : 'left off'}`)
       if (e.plain > 0) fallen.push({ mid: e.mid, radius: e.plain })
     }
@@ -169,8 +173,12 @@ export async function buildRounds({ tryCall, body, running, one, taken = new Set
   for (const [r, edges] of groups) {
     const feature = free(`Round R${r}`)
     // A round the kernel will not build (faces beside it too narrow, a corner it cannot close) is taken off, not left failed in the tree.
-    const ok = await add(tryCall, { kind: 'fillet', name: feature, body, edges, radius: Number(r) })
-    if (ok) made.push({ radius: Number(r), edges: edges.length, feature })
+    const f = { kind: 'fillet', name: feature, body, edges, radius: Number(r) }
+    const ok = await add(tryCall, f)
+    if (ok) {
+      built.push(f)
+      made.push({ radius: Number(r), edges: edges.length, feature })
+    }
     // Not tried on fewer of its edges: where the kernel refuses one, the reading is as often a bevel taken for a round, and
     // the rounds that do build keep the chamfer from its edges (the bench's block: 92.5 % with its chamfers, 88.1 % so).
     else if (ok === false) log(`Round R${r} would not build on the part: left off`)
@@ -266,6 +274,18 @@ async function add(tryCall, feature) {
   if ((f.json?.status ?? 'ok') === 'ok') return true
   await tryCall('reverse_feature_remove', { feature: feature.name, detail: 'none' }, { quiet: true })
   return false
+}
+
+/**
+ * Features that built once (buildRounds, chamferEdges: built), put again in their order on the body as it was before
+ * them, their edges not read again and what would not build not tried again: the same part. Whether all of them built.
+ */
+export async function putBack(tryCall, built) {
+  for (const feature of built) {
+    const { answer } = await addEdgeFeature(tryCall, feature, { quiet: true })
+    if (!answer || (answer.json?.status ?? 'ok') !== 'ok') return false
+  }
+  return true
 }
 
 const key = (p) => p.map((v) => Number(v).toFixed(3)).join()

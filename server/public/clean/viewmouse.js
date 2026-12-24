@@ -3,6 +3,7 @@
 // under a selection tool, where it draws, Ctrl + drag still turns and Shift + drag still moves. The wheel and the
 // other buttons are the CAD program's chosen in Settings (navmouse.js), under every tool.
 
+import { isEraser } from '../fingers.js'
 import { driveByMouse } from '../navmouse.js'
 
 /** OrbitControls' own states, as navmouse.js sets them. */
@@ -16,8 +17,8 @@ export function leftDoes(e, draws) {
   return e.shiftKey && !ctrl ? 'pan' : 'turn'
 }
 
-/** How a shape or a click counts, by the keys held: it adds; with Ctrl + Shift, or Alt, it takes away. */
-export const howOf = (e) => (e.altKey || ((e.ctrlKey || e.metaKey) && e.shiftKey) ? 'remove' : 'add')
+/** How a shape or a click counts, by the keys held: it adds; with Ctrl + Shift, or Alt, it takes away, as it does with the strip's Take away on and with a pen's eraser end (W64). */
+export const howOf = (e, away = false) => (away || isEraser(e) || e.altKey || ((e.ctrlKey || e.metaKey) && e.shiftKey) ? 'remove' : 'add')
 
 /**
  * A pane's view moved by the mouse. left(e): what a left press on the view does there, 'turn', 'pan' or null (a handle or

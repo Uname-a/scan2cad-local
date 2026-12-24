@@ -42,6 +42,12 @@ button.st-tool:hover:not(:disabled), .st-tool[aria-pressed="true"] { background:
 .st-tool.st-nobody:not(:disabled) { opacity: .55; }
 .st-tools.all { flex-wrap: wrap; align-content: flex-start; align-items: flex-start; gap: 4px; padding: 5px var(--s2); overflow: hidden auto; }
 .st-tools.all > button { display: inline-flex; align-items: center; gap: 5px; padding: 1px 7px; height: 22px; }
+/* Under a finger (W64). */
+@media (pointer: coarse) {
+  .st-tabs button { min-height: 40px; }
+  .st-tools.all > button { height: 40px; min-width: 40px; }
+  .st-undo button, #st-more { min-width: 40px; min-height: 40px; }
+}
 
 /* ---- The lists and the view ---- */
 .st-work { display: grid; grid-template-columns: var(--st-side, 290px) 7px minmax(0, 1fr); min-height: 0; }

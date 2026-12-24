@@ -4,6 +4,7 @@
 
 import { $ } from '../app/core.js'
 import { t } from '../i18n.js'
+import { howOf } from './viewmouse.js'
 
 /** The tools that select: points, or with the strip turned to the mesh its triangles (STUDIO.md W11). */
 export const SELECTS = ['rect', 'polygon', 'lasso', 'piece', 'line', 'brush', 'item']
@@ -63,6 +64,30 @@ function say(b, other) {
   b.title = other || b._title
 }
 
+// ---- Take away (W64)
+
+let away = false
+/** Its keys held down, Ctrl + Shift or Alt. */
+let keys = false
+const sayAway = () => $('#cl-away').setAttribute('aria-pressed', String(away || keys))
+/** Whether the switch is on: a shape or a click takes away from the selection, as with its keys held. */
+export const takesAway = () => away
+function setTakeAway(on) {
+  away = on
+  sayAway()
+}
+/** The switch, shown pressed while its keys are held too. */
+export function initTakeAway() {
+  $('#cl-away').onclick = () => setTakeAway(!away)
+  const held = (on) => {
+    if (on === keys) return
+    keys = on
+    sayAway()
+  }
+  for (const what of ['keydown', 'keyup']) window.addEventListener(what, (e) => held(howOf(e) === 'remove'), true)
+  window.addEventListener('blur', () => held(false))
+}
+
 /** The strip as it stands: { tool, target ('points' | 'mesh'), hasMesh, selected (whether anything is), split }. */
 export function showStrip({ tool, target, hasMesh, selected, split }) {
   const mesh = target === 'mesh'
@@ -74,7 +99,9 @@ export function showStrip({ tool, target, hasMesh, selected, split }) {
     b.setAttribute('aria-pressed', String(b.dataset.clTool === tool))
     if (ON_POINTS.includes(b.dataset.clTool)) b.hidden = mesh
   }
-  for (const id of ['#cl-delete', '#cl-invert', '#cl-keep', '#cl-grow', '#cl-shrink']) $(id).disabled = !selected
+  for (const id of ['#cl-delete', '#cl-invert', '#cl-keep', '#cl-grow', '#cl-shrink', '#cl-away']) $(id).disabled = !selected
+  // With nothing left to take from, the next shape selects again.
+  if (!selected && away) setTakeAway(false)
   say($('#cl-grow'), mesh ? t('Grow the selection by one ring of triangles') : '')
   say($('#cl-shrink'), mesh ? t('Shrink the selection by one ring of triangles') : '')
   say($('#cl-plane-fit'), mesh ? t('Lay the plane on the triangles selected: select a flat piece of the mesh') : '')

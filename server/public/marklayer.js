@@ -236,7 +236,14 @@ export function createMarkLayer({ el, camera, renderer, group, draw, scanColour 
   const up = (e) => {
     if (!stroke || e.pointerId !== pointer) return
     e.stopPropagation()
-    end(e.type === 'pointerup')
+    if (e.type === 'pointerup') return end()
+    // Called off (a second finger, or the pointer taken by the system): no mark of it stays.
+    moves = []
+    stroke = aim = null
+    showLasso([])
+    if (marks.drop()) paintAll()
+    onChange()
+    soon()
   }
   const leave = () => {
     if (stroke) return

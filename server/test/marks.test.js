@@ -442,3 +442,17 @@ test('the marks given a worker’s copy of the points label the same as here', a
   const places = Float64Array.from(c.positions, (v, i) => v + 0.05 * ((i % 5) - 2))
   assert.deepEqual(labelsOf(kept, places, { step: 1, total: c.count }), Uint8Array.from(c.lump, Number))
 })
+
+test('a stroke called off leaves the marks as they were, and nothing to undo (W64)', () => {
+  const m = new Marks(5)
+  m.begin()
+  m.set(1, 1)
+  m.commit()
+  m.begin()
+  m.set(1, 0)
+  m.set(3, 1)
+  assert.equal(m.drop(), true)
+  assert.deepEqual([...m.flags], [0, 1, 0, 0, 0])
+  assert.deepEqual([m.count, m.strokes.length, m.undone.length], [1, 1, 0])
+  assert.equal(m.drop(), false)
+})

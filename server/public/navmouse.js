@@ -3,8 +3,10 @@
 // every 3D view the app has (viewer.js, app/markerview.js): OrbitControls does
 // the moving, but which drag turns, pans or zooms is decided here, from the
 // buttons and keys held, and asked again as they change mid-drag (so FreeCAD's
-// middle + left chord turns).
+// middle + left chord turns). Two fingers move it whatever tool is in hand
+// (fingers.js).
 
+import { takeFingers } from './fingers.js'
 import { DEFAULT_STYLE, dragAction, styleName, styleOf } from './navstyles.js'
 
 /**
@@ -43,6 +45,39 @@ export function driveByMouse(controls, canvas, el, { onPress = () => {}, fit = (
     }
     pressed = true
     startDrag(dragAction(style, e), e)
+  })
+  // Fingers: two pan it together, zoom it apart about the place between them, turn it round as they turn; three turn it
+  // any way. By OrbitControls' own ways in, as its one finger is.
+  takeFingers(el, {
+    counts: (e) => e.target === canvas,
+    begin() {
+      onPress()
+      controls.dispatchEvent({ type: 'start' })
+    },
+    move({ by, zoom, twist, at, count }) {
+      if (!controls.enabled) return
+      if (count > 2) {
+        const angle = (2 * Math.PI * controls.rotateSpeed) / canvas.clientHeight
+        controls._rotateLeft(by[0] * angle)
+        controls._rotateUp(by[1] * angle)
+        controls.update()
+        return
+      }
+      controls._pan(by[0], by[1])
+      // The part turns with the fingers: seen from below, the other way round.
+      const { position, up } = controls.object
+      if (twist) controls._rotateLeft(position.clone().sub(controls.target).dot(up) < 0 ? twist : -twist)
+      // About the place between them in every mouse style.
+      const atPointer = controls.zoomToCursor
+      controls.zoomToCursor = true
+      if (zoom !== 1) {
+        controls._dollyOut(zoom)
+        controls._updateZoomParameters(at[0], at[1])
+      }
+      controls.update()
+      controls.zoomToCursor = atPointer
+    },
+    end: () => controls.dispatchEvent({ type: 'end' }),
   })
   // The middle button over the view moves it: not the browser's autoscroll,
   // which also swallows the next press (so a double-click never came).

@@ -23,10 +23,11 @@ import { unsureText } from './unsure.js'
 import { planeThrough } from './plane3.js'
 import { fitPlane, planeOfThree } from './planefit.js'
 import { paneMenu } from './menu.js'
+import { isEraser } from '../fingers.js'
 import { howOf, leftDoes, moveView } from './viewmouse.js'
 import { MeshTriangles } from './meshselect.js'
 import { initFold, unfold } from './planebox.js'
-import { BRUSHES, CLICKS, SELECTS, ON_MESH, ON_POINTS, brushSize, offered, setBrushSize, showStrip, stepBrush, toolButton } from './strip.js'
+import { BRUSHES, CLICKS, SELECTS, ON_MESH, ON_POINTS, brushSize, initTakeAway, offered, setBrushSize, showStrip, stepBrush, takesAway, toolButton } from './strip.js'
 import { followWork, initStages, newWork, showStage, stageNow } from './stages.js'
 import { decorate } from '../icons.js'
 import { styleName } from '../navstyles.js'
@@ -755,8 +756,8 @@ function placeClick(e) {
   if (tool === 'mark3') return pickMarkNear(e, at)
   if (!at) return
   if (tool === 'plane3') return planeClick(at)
-  if (tool === 'piece') return choose({ kind: 'piece', point: at }, howOf(e))
-  if (tool === 'item') return choose({ kind: 'item', point: at }, howOf(e))
+  if (tool === 'piece') return choose({ kind: 'piece', point: at }, howOf(e, takesAway()))
+  if (tool === 'item') return choose({ kind: 'item', point: at }, howOf(e, takesAway()))
   if (tool === 'bridge') {
     bridgePicks.push(at)
     marker(at, spacingNow() * 4, 0x2f81f7, 'bridge')
@@ -836,9 +837,13 @@ function initDrawing() {
   const drawn = () => tool !== 'orbit' && !split
   const clicks = CLICKS
   const on = (what, fn) => el.addEventListener(what, fn, true)
+  // The left button, a finger, a pen's tip, or its eraser end, which takes away (W64).
+  const draws = (e) => e.button === 0 || isEraser(e)
   let downAt = null
+  /** The press that set the polygon's last corner. */
+  let corner = null
   on('pointerdown', (e) => {
-    if (!drawn() || e.button !== 0 || !e.isPrimary || handleUnder(e)) return
+    if (!drawn() || !draws(e) || !e.isPrimary || handleUnder(e)) return
     const p = ndc(e)
     if (clicks.has(tool)) {
       // A click is the tool's; moved with the button down, it turns the view as Turn does.
@@ -848,7 +853,7 @@ function initDrawing() {
     if (leftDoes(e, true) !== 'draw') return
     e.stopPropagation()
     if (tool !== 'polygon') el.setPointerCapture(e.pointerId)
-    if (!drawing.corners.length) drawing.how = howOf(e)
+    if (!drawing.corners.length) drawing.how = howOf(e, takesAway())
     if (BRUSHES.has(tool)) {
       stroke.centres = []
       stroke.radius = 0
@@ -857,6 +862,7 @@ function initDrawing() {
     }
     if (tool === 'polygon') {
       addCorner(e)
+      corner = e.pointerId
       return drawShape(p)
     }
     drawing.start = p
@@ -876,15 +882,24 @@ function initDrawing() {
     }
     drawShape(p)
   })
-  on('pointercancel', () => {
+  // Called off, by a second finger (fingers.js) or the system: nothing of it stays, nor of a handle moved.
+  on('pointercancel', (e) => {
     downAt = null
     if (drawing.start) dropDrawing()
+    if (corner === e.pointerId && drawing.corners.pop()) drawShape()
+    corner = null
+    for (const g of [plane?.gizmo, moving?.gizmo]) {
+      if (!g?.dragging) continue
+      g.reset()
+      g.pointerUp(null)
+    }
   })
   el.addEventListener('pointerleave', () => BRUSHES.has(tool) && !drawing.start && drawShape())
   // The view moved between two corners of a polygon: they go with the scan.
   main.controls.addEventListener('change', () => drawing.corners.length && drawShape(drawing.cursor))
   on('pointerup', (e) => {
-    if (!drawn() || e.button !== 0) return
+    corner = null
+    if (!drawn() || !draws(e)) return
     if (clicks.has(tool)) {
       if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 5) placeClick(e)
       downAt = null
@@ -1322,6 +1337,7 @@ function toggleSplit() {
     other.renderer.domElement.addEventListener('pointerdown', (e) => pickStart(other, e))
     other.renderer.domElement.addEventListener('pointerup', (e) => pickEnd(other, e))
     other.renderer.domElement.addEventListener('pointermove', (e) => pickMove(other, e))
+    other.renderer.domElement.addEventListener('pointercancel', () => pickOff(other))
     build()
   }
   const opts = view.scans.map((s) => `<option value="${s.k}">${esc(s.name)}</option>`).join('')
@@ -1387,7 +1403,8 @@ function pickStart(p, e) {
   const i = pickUnder(p, e)
   if (i < 0) return
   // A picked point pressed: dragged along the scan, the view held still meanwhile.
-  dragging = { p, i, list: p === main ? pairs.a : pairs.b }
+  const list = p === main ? pairs.a : pairs.b
+  dragging = { p, i, list, was: list[i] }
   p.controls.enabled = false
   p.renderer.domElement.setPointerCapture(e.pointerId)
 }
@@ -1397,6 +1414,16 @@ function pickMove(p, e) {
   if (!at) return
   dragging.list[dragging.i] = at.toArray()
   p.marks.children[dragging.i]?.position.copy(at)
+}
+/** A press in a pane called off (W64): no point is picked, and one being dragged is back where it was. */
+function pickOff(p) {
+  downAt.delete(p)
+  if (dragging?.p !== p) return
+  const { list, i, was } = dragging
+  dragging = null
+  p.controls.enabled = true
+  list[i] = was
+  p.marks.children[i]?.position.set(...was)
 }
 function pickEnd(p, e) {
   const d = downAt.get(p)
@@ -2896,6 +2923,7 @@ function init() {
   main.renderer.domElement.addEventListener('pointerdown', (e) => pickStart(main, e))
   main.renderer.domElement.addEventListener('pointerup', (e) => pickEnd(main, e))
   main.renderer.domElement.addEventListener('pointermove', (e) => pickMove(main, e))
+  main.renderer.domElement.addEventListener('pointercancel', () => pickOff(main))
   main.controls.addEventListener('end', maybeDetail)
   requestAnimationFrame(frame)
   for (const b of document.querySelectorAll('[data-cl-tool]')) b.onclick = () => takeUp(b.dataset.clTool)
@@ -2910,6 +2938,7 @@ function init() {
     leads()
   }).observe(document.body, { attributes: true, attributeFilter: ['data-level'] })
   $('#cl-through').onclick = () => $('#cl-through').setAttribute('aria-pressed', String(!through()))
+  initTakeAway()
   setBrushSize(brushSize())
   $('#cl-brush-size').oninput = (e) => {
     setBrushSize(Number(e.target.value))

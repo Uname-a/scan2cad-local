@@ -75,10 +75,11 @@ async function openOnRow(id, at) {
 }
 const idAt = (e) => e.target.closest('li')?.dataset.id
 $('#jobs').addEventListener('contextmenu', (e) => {
-  if (!idAt(e) || e.pointerType === 'touch') return
+  if (!idAt(e)) return
   e.preventDefault()
   // The one the menu key asks for when it is let go comes with no right button: the key has opened the menu.
-  if (e.button === 2 || e.ctrlKey) openOnRow(idAt(e), { x: e.clientX, y: e.clientY })
+  // A finger held there asks for it too, with no button.
+  if (e.button === 2 || e.ctrlKey || e.pointerType === 'touch') openOnRow(idAt(e), { x: e.clientX, y: e.clientY })
 })
 $('#jobs').addEventListener('keydown', (e) => {
   if (!isMenuKey(e) || !idAt(e)) return

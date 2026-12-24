@@ -132,6 +132,18 @@ export class Marks {
     return true
   }
 
+  /** The stroke under way called off: its points as they were, nothing to undo. Whether it had changed any. */
+  drop() {
+    const s = this.open
+    this.open = null
+    if (!s?.length) return false
+    for (const i of s) {
+      this.flags[i] ^= 1
+      this.count += this.flags[i] ? 1 : -1
+    }
+    return true
+  }
+
   get canUndo() {
     return this.strokes.length > 0
   }

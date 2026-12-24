@@ -14,6 +14,7 @@
 // how the steps are solved, what Done and Cancel do, how the sheet is shown.
 
 import { mark, t, tn } from './i18n.js'
+import { isEraser, takeFingers } from './fingers.js'
 import { liveFit, liveLost, liveOpen } from './live.js'
 import { initSketchScan } from './sketchscan.js'
 import { onSheet, panned, sheetMatrix, turned, zoomed } from './sketchview.js'
@@ -23,6 +24,8 @@ const $ = (s) => document.querySelector(s)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 /** How near the pointer takes hold of something, px. */
 const GRAB = 9
+/** And a finger, which is wider. */
+const GRAB_FINGER = 20
 const DRAG_FROM = 4
 const CUT_SETTLE_MS = 350
 
@@ -92,12 +95,14 @@ export function initSketcher(given) {
   app = { ...MAIN, ...given }
   const svg = $('#sk-sheet')
   scan = initSketchScan({ svg, host: () => app, redraw: () => draw(), say, switched: scanSwitched })
+  // Before the sheet's own: two fingers pan and zoom it, whatever is in hand (W64).
+  takeFingers(svg, { move: byFingers })
   svg.addEventListener('pointerdown', down)
   svg.addEventListener('pointermove', move)
   svg.addEventListener('pointerup', up)
-  svg.addEventListener('pointercancel', () => s && ((s.drag = null), draw()))
+  svg.addEventListener('pointercancel', () => s && ((s.drag = null), (s.touch = false), draw()))
   svg.addEventListener('wheel', wheel, { passive: false })
-  svg.addEventListener('contextmenu', (e) => (e.preventDefault(), s?.tool === 'spline' ? endCurve() : stopDrawing()))
+  svg.addEventListener('contextmenu', (e) => (e.preventDefault(), noPlace(e), s?.tool === 'spline' ? endCurve() : stopDrawing()))
   for (const b of document.querySelectorAll('[data-sk-tool]')) b.onclick = () => pickTool(b.dataset.skTool)
   $('#sk-undo').onclick = undo
   $('#sk-redo').onclick = redo
@@ -305,11 +310,32 @@ function wheel(e) {
   draw()
 }
 
+/** Two fingers: the sheet panned with them, and zoomed about the place between; over the scan three turn it, as the view's (navmouse.js). */
+function byFingers({ by, zoom, at, count }) {
+  if (!s?.view) return
+  if (count > 2) {
+    if (scan.on()) s.view = turned(s.view, ...by)
+  } else {
+    s.view = panned(s.view, ...by)
+    if (zoom !== 1) s.view = zoomed(s.view, Math.min(2000, Math.max(0.05, s.view.k * zoom)), ...fromMiddle({ clientX: at[0], clientY: at[1] }))
+  }
+  draw()
+}
+
+/** A finger held still is the right click: its release sets no place. */
+function noPlace(e) {
+  // Asked for as the finger is up already, there is nothing to keep from it.
+  if (s?.touch) s.drag = { pan: true, x: e.clientX, y: e.clientY, last: [e.clientX, e.clientY] }
+}
+
 // ---- The pointer --------------------------------------------------------------
 
+/** How near counts as on it, mm on the sheet. */
+const reachOf = (e) => (e.pointerType === 'touch' ? GRAB_FINGER : GRAB) / s.view.k
+
 /** What lies under a place: an anchor first, then a piece; only what can be held. */
-function under(p) {
-  const reach = GRAB / s.view.k
+function under(p, e) {
+  const reach = reachOf(e)
   const a = nearestAnchor(s.sheet.pieces, p, reach)
   if (a) return { piece: a.piece, at: piece(a.piece).kind === 'point' ? undefined : a.at }
   const id = nearestPiece(s.sheet.pieces, p, reach)
@@ -326,13 +352,16 @@ function snapped(p, e, skip) {
 function down(e) {
   if (!s?.sheet || !s.view) return
   $('#sk-sheet').setPointerCapture(e.pointerId)
+  s.touch = e.pointerType === 'touch'
   const p = toSheet(e)
   if (e.button === 1 || e.button === 2 || s.ended || !p) {
     s.drag = { pan: true, look: scan.on(), x: e.clientX, y: e.clientY, last: [e.clientX, e.clientY] }
     return
   }
+  // A pen's eraser end: Trim, whatever is in hand.
+  if (isEraser(e)) return void (s.drag = { erase: true })
   if (s.tool !== 'select') return
-  const hit = under(p)
+  const hit = under(p, e)
   s.drag = { hit, from: p, x: e.clientX, y: e.clientY, last: [e.clientX, e.clientY], pan: !hit, moved: false, shift: e.shiftKey }
 }
 
@@ -345,6 +374,7 @@ function move(e) {
     return
   }
   const d = s.drag
+  if (d.erase) return
   if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < DRAG_FROM) return
   d.moved = true
   if (d.pan) moveView(d, e)
@@ -399,7 +429,9 @@ function up(e) {
   if (!s?.view) return
   const d = s.drag
   s.drag = null
+  s.touch = false
   const p = toSheet(e)
+  if (d?.erase) return p && trimAt(p, e)
   if (s.tool !== 'select' && !d?.pan) return p && place(p, e)
   if (!d) return
   if (!d.moved) {
@@ -459,14 +491,16 @@ function asDrawn(a) {
   return Object.fromEntries(Object.entries(a).map(([k, list]) => [k, k === 'constraints' ? list : list.map((x) => ({ ...x, construction: true }))]))
 }
 
+/** The stretch of a piece there taken away, up to where others cross it. */
+function trimAt(p, e) {
+  const id = s.sheet ? nearestPiece(s.sheet.pieces, p, reachOf(e)) : null
+  if (id !== null) step({ trim: [{ piece: id, at: p }] })
+}
+
 /** A click with a drawing tool. */
 function place(p, e) {
   if (!s.sheet) return
-  if (s.tool === 'trim') {
-    const id = nearestPiece(s.sheet.pieces, p, GRAB / s.view.k)
-    if (id !== null) step({ trim: [{ piece: id, at: p }] })
-    return
-  }
+  if (s.tool === 'trim') return trimAt(p, e)
   if (s.tool === 'take') {
     const on = scan.under(s.view, fromMiddle(e))
     if (on) step({ add: { entities: [{ kind: 'point', p: on, construction: true }], infer: false } })

@@ -5,6 +5,7 @@
 // Each view says what its entries do: app/viewmenus.js (the part, and the list
 // of parts), clean/menu.js, studio/viewmenu.js.
 
+import { onLongPress } from './fingers.js'
 import { t } from './i18n.js'
 import { FACES } from './viewcube.js'
 
@@ -105,7 +106,7 @@ export const isMenuKey = (e) => e.key === 'ContextMenu' || (e.key === 'F10' && e
 const TEXT = 'textarea, select, [contenteditable], input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"])'
 
 /**
- * open({ clientX, clientY }) at a right click on the view el that did not move it, and at the menu key, in the middle of
+ * open({ clientX, clientY }) at a right click on the view el that did not move it, at a finger held still on it (W64), and at the menu key, in the middle of
  * the view, while the keyboard is in area (what stands round the view) or nowhere. when(): whether there is a view to
  * open it on. The browser's own menu is not shown over el; over a text field it stays.
  */
@@ -114,6 +115,7 @@ export function menuOn(el, open, { area = el, when = () => true } = {}) {
   for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) {
     el.addEventListener(type, (e) => tell(e) && when() && open({ clientX: e.clientX, clientY: e.clientY }), true)
   }
+  onLongPress(el, open, when)
   el.addEventListener('contextmenu', (e) => e.preventDefault())
   document.addEventListener('keydown', (e) => {
     if (!isMenuKey(e) || e.defaultPrevented || document.querySelector('dialog[open]') || !el.getClientRects().length || !when()) return

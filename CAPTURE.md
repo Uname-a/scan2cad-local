@@ -324,9 +324,10 @@ for the card from the start.
   route: next to the cameras for route 3, and asked by the service over
   the local pipe for saved frames and clouds. One program, one set of
   kernels, Windows and Linux.
-- **Our own kernels, so little to ship.** The installer carries NVIDIA's
-  small CUDA runtime, which its licence lets programs pass on, and nothing
-  else of NVIDIA's unless a step proves to need one of its libraries. Revo
+- **Our own kernels, so little to ship.** The installer carries nothing of
+  NVIDIA's: its small CUDA runtime may be passed on, but not under the app's
+  open-source licence (found 24 December, Y55), so the helper asks the
+  card's driver directly. Revo
   Scan's 2 GB is mostly neural-network libraries this plan does not use.
   The card's driver must be recent enough; the app says so in plain words
   when it is not.
@@ -1364,9 +1365,39 @@ What is in it, and how it is laid out, is in `docs/capture-frames-file.md`.
     CPU or Auto (the card asked of the helper itself, not `hardware.js`).
     `test/compute.test.js` holds it to the processor: the same cells and
     frame counts, sums to 1e-9, clouds to 0.001 mm.
-  - **Not yet:** the setting in the window, the helper in the installer
-    and pinned by its hash, the Linux build (written, untried), and what
-    a live scan may take of the card (Y56).
+  - **In the installers, 24 December.** What NVIDIA lets one pass on did
+    not fit: its licence for the CUDA toolkit (13.4, section 1.2, point 5)
+    forbids using it so that it comes under an open-source licence, and the
+    helper is AGPL-3.0-only with that run-time linked in. So the run-time is
+    left out, not argued over. The helper is now an ordinary C++ program
+    (`s2c-capture.cpp`) that calls the card's own driver library, found when
+    it runs, and carries its kernels as PTX (`s2c-capture.ptx`, kept beside
+    `s2c-capture.cu` and held to it by a hash). Nothing of NVIDIA's is
+    shipped (`NOTICE.md`). That compiled kernels of our own may be shipped is
+    my reading, as other open programs do it; it goes on the lawyer's list
+    with the rest (Y2).
+    - **What it adds:** 210 KB on Windows, 72 KB on Linux (it was 1.2 MB).
+      It builds with MSVC or c++, no CUDA toolkit, so GitHub's installers
+      can build it; nvcc is needed only after a change to the kernels.
+    - The build scripts and the workflow build it, `electron-builder.yml`
+      takes the one file, and `after-pack.cjs` refuses a build without it,
+      with one older than its source, or with the CUDA run-time in it.
+    - Not pinned by a hash, as was planned: it is built here from source
+      with each installer, not fetched as llama-server is.
+    - **The choice:** Settings › Add-ons › "Fuse scans again on": Auto, the
+      graphics card, or the processor (`capture.compute`), shown in Engineer
+      while the add-on is on, with the card's name or why there is none. On
+      Auto a computer with no card, or a card that fails or runs out of
+      memory on the way, uses the processor.
+    - **Tried:** `test/compute.test.js` on the RTX 5070 Ti, on Windows and on
+      Linux (Ubuntu in WSL): the same cells, sums to 1e-9, clouds to
+      0.001 mm, the lines' centres to the last bit. A real laser scan (2,066
+      frames, 9 million points) at 0.1 mm gave the same 4,261,784 points and
+      figures by the new helper and the old. NVIDIA's assembler takes the
+      kernels for every card from Turing to Blackwell.
+  - **Not yet:** an installer built with it (its parts are tested, no
+    installer was made), an older card or driver, the .deb and AppImage, and
+    what a live scan may take of the card (Y56).
 - **Y19 · Fusion at any point distance · Both · L · P1.** The frames placed by
   their poses and fused on the card at the distance asked, 0.05 mm upward,
   into the cleanup's cloud. Each point keeps how many frames saw it, from what

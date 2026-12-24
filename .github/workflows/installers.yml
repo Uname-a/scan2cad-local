@@ -83,6 +83,10 @@ jobs:
       - name: Camera reader
         shell: bash
         run: node scripts/build-camera-reader.mjs
+      # The graphics card helper (CAPTURE.md Y55): the same compilers, no CUDA toolkit. after-pack.cjs refuses a build without it.
+      - name: Graphics card helper
+        shell: bash
+        run: node scripts/build-capture-helper.mjs
       - name: Installer (Windows)
         if: runner.os == 'Windows'
         run: node scripts/fetch-llama.mjs win-x64 && cd desktop && npx electron-builder --win --publish never

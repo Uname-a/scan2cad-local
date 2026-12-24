@@ -505,6 +505,7 @@ scripts/setup.ps1          # or scripts/setup.sh — clones and builds the engin
 node scripts/fetch-llama.mjs  # the pinned llama.cpp runner into vendor/llama (the build scripts do this too)
 node scripts/build-revopoint-hid.mjs  # the Revopoint add-on's helper (MSVC or cc; the build scripts do this too, and an installer is refused without it)
 node scripts/build-camera-reader.mjs  # the scanner add-ons' camera reader (MSVC or c++; the same)
+node scripts/build-capture-helper.mjs  # the scanner add-ons' graphics card helper (MSVC or c++; the same; --kernels after a change to its .cu, which needs the CUDA toolkit)
 npm --prefix desktop start # the desktop app from source
 node server/src/main.js --open   # the service alone; the engine page then runs in your Chrome/Edge
 npm --prefix server test   # unit tests

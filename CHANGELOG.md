@@ -7,6 +7,12 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A Revo Scan scan is fused again on the graphics card in an installed app
+  too.** The program that does it on an NVIDIA card (GTX 16, RTX 20 and newer)
+  comes with the installers now, 0.2 MB of it and nothing of NVIDIA's. Settings
+  → Add-ons → *Fuse scans again on* chooses Auto, the graphics card or the
+  processor, and says which card was found, or why none. On Auto, a computer
+  without one, or a card that fails, uses the processor: slower, the same scan.
 - **An AI app you already have, in place of an API key.** The first-run window
   and Settings → AI model find Claude Code, Claude Desktop and Codex on this
   computer, each with a **Connect** button that uses the agent's own command,

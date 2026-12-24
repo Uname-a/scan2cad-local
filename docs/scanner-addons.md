@@ -32,6 +32,7 @@ Routes (`bridge.js`):
 
 ```
 GET  /api/scanners                          { addons: [each brand's status], scans: [the scans of the brands switched on] }
+GET  /api/scanners/compute                  what fusion runs on: { compute, card, why }
 GET  /api/scanners/<id>/preview/<project>   the project's picture (only one the watcher has read)
 POST /api/scanners/<id>/take                { project, rel, start, ...a dropped scan's details } → the job
 POST /api/scanners/<id>/take                { pieces: [{ project, rel }], ... } → one job of two to eight scans, the pieces of one part
@@ -92,6 +93,25 @@ second, and recordings it writes straight to disk. A stream not looked at
 for 10 s is stopped, so the laser is not left on for nobody, and it is
 refused while the maker's program is open, since that program holds the
 camera.
+
+Fusion's binning runs on an NVIDIA card through the graphics card helper,
+`s2c-capture`, the third program of the add-ons (`compute.js`). It is an
+ordinary C++ program (`native/capture-helper/s2c-capture.cpp`) that carries
+its kernels compiled to PTX (`s2c-capture.ptx`, kept in the repository beside
+its source `s2c-capture.cu`). The card's own driver turns the PTX into the
+card's code. `node scripts/build-capture-helper.mjs` builds it with MSVC or
+c++ and no CUDA toolkit. After a change to `s2c-capture.cu` or
+`s2c-capture.h`, add `--kernels`, which needs the toolkit's `nvcc`; the
+build and `server/test/capturehelper.test.js` refuse a PTX older than its
+source. The installers carry it in `resources/capture-helper/` (about 0.2 MB),
+and `after-pack.cjs` refuses a build without it, or with one that has NVIDIA's
+CUDA run-time linked in, whose licence does not fit the AGPL (`NOTICE.md`).
+The server looks for it in `S2C_CAPTURE_HELPER`, then in the app's resources,
+then in `native/capture-helper/build/`. Settings › Add-ons › "Fuse scans again
+on" (`capture.compute`) chooses Auto, the graphics card or the processor. On
+Auto a computer with no NVIDIA card, a driver or card too old, or a card that
+fails on the way uses the processor, which gives the same scan. It takes the
+GTX 16 and RTX 20 series and newer.
 
 On Linux, `/dev/hidraw*` is open to root only unless a udev rule gives the
 scanner to the person at the computer. The rule is

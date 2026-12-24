@@ -235,11 +235,31 @@ function fillAddons(s) {
       </div>`
     })
     .join('')
+  $('#a-compute').value = s.capture?.compute ?? 'auto'
+  showCompute()
+}
+/** What fusion runs on (settings capture.compute): offered while an add-on whose scans are fused here is on. */
+function showCompute() {
+  const on = addonBlocks().some((b) => b.querySelector('[data-a="on"]').checked && state.scanners?.find((a) => a.id === b.dataset.addon)?.fuses)
+  $('#a-compute-wrap').hidden = !on
+}
+/** The graphics card found, or why there is none, under the choice: asked when Add-ons is opened, of the service, once the add-on is on there. */
+async function loadCompute() {
+  const now = $('#a-compute-now')
+  now.textContent = ''
+  if (!(state.scanners ?? []).some((a) => a.enabled && a.fuses)) return
+  try {
+    const r = await api('/api/scanners/compute')
+    now.textContent = r.card ? t('The graphics card here: {card}.', { card: r.card }) : `${t(r.why)} ${t('Scans are fused on the processor.')}`
+  } catch {
+    /* the add-on switched off meanwhile: nothing to say */
+  }
 }
 const addonBlocks = () => [...document.querySelectorAll('#a-list [data-addon]')]
 $('#a-list').addEventListener('change', (e) => {
   if (e.target.dataset.a !== 'on') return
   e.target.closest('[data-addon]').querySelector('.addon-more').hidden = !e.target.checked
+  showCompute()
 })
 $('#a-list').addEventListener('click', async (e) => {
   const b = e.target.closest('button[data-a="browse"]')
@@ -289,6 +309,7 @@ export function setTab(tab) {
   if (tab === 'model') ownAgents.load()
   if (tab === 'storage') loadStorage()
   if (tab === 'printers') loadPrinters()
+  if (tab === 'addons') loadCompute()
   if (tab === 'updates') loadUpdates()
 }
 document.querySelectorAll('.tabs button').forEach((b) => {
@@ -482,6 +503,7 @@ export function collectSettings() {
     watched: { enabled: $('#w-enabled').checked, folder: $('#w-folder').value.trim(), preset: $('#w-preset').value, results: $('#w-results').value.trim() },
     addons: Object.fromEntries(addonBlocks().map((b) => [b.dataset.addon, b.querySelector('[data-a="on"]').checked])),
     scanners: Object.fromEntries(addonBlocks().map((b) => [b.dataset.addon, { watch: b.querySelector('[data-a="watch"]').checked, folder: b.querySelector('[data-a="folder"]').value.trim(), ...(b.querySelector('[data-a="go"]') ? { go: b.querySelector('[data-a="go"]').value } : {}) }])),
+    capture: { compute: $('#a-compute').value || 'auto' },
     ui: { mouseStyle: styleName($('#s-mouse').value), language: $('#s-lang').value, sizes: $('#s-sizes').value, onClose: $('#i-close').value || 'ask' },
     privacy: { hideNames: $('#s-hide-names').checked },
     report: { company: $('#b-company').value.trim() },

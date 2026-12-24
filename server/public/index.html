@@ -1575,6 +1575,15 @@
     <section data-pane="addons" role="tabpanel" hidden>
       <p class="dim">Add-ons are off until you switch them on. Until then nothing of them shows in the window or runs.</p>
       <div id="a-list" class="addon-list"></div>
+      <!-- What fusion runs on (settings capture.compute, CAPTURE.md Y55): shown while an add-on that fuses scans is on. -->
+      <div id="a-compute-wrap" class="eng" hidden>
+        <label>Fuse scans again on <select id="a-compute">
+          <option value="auto">Auto: the graphics card, the processor where it cannot</option>
+          <option value="gpu">Graphics card (NVIDIA)</option>
+          <option value="cpu">Processor (slower, the same scan)</option>
+        </select></label>
+        <p class="small dim" id="a-compute-now" role="status"></p>
+      </div>
     </section>
 
     <section data-pane="updates" role="tabpanel" hidden>

@@ -1862,6 +1862,10 @@
       <p id="fp-hand"></p>
       <p><button type="button" id="fp-clear" class="link small">Put every frame back as the check has it</button></p>
       <p class="dim">The choice is kept for this project. The next fusion takes it with the check’s steps ticked.</p>
+      <h3>Finer in places</h3>
+      <p class="fp-range"><label><span>Round the point</span> <span><input type="number" data-mm id="fp-fine-r" min="0.5" max="200" step="0.5" value="5"> mm</span></label><label><span>Points apart</span> <span><input type="number" data-mm id="fp-fine-mm" min="0.05" max="10" step="0.01"> mm</span></label></p>
+      <p><button type="button" id="fp-fine" class="small" aria-pressed="false" title="Then click the scan: round that point it is fused finer than the rest">Mark a place</button></p>
+      <ul id="fp-fine-list" class="scan-steps"></ul>
     </div>
   </div>
   <footer id="fp-key" class="ml-key small"></footer>

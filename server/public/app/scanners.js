@@ -34,6 +34,7 @@ import { inches, len, saySizes, tu, unitWord } from '../lengths.js'
 import { fail, notify } from '../ui.js'
 import { paidModels } from '../whichmodel.js'
 import { select } from './detail.js'
+import { fineFor, fineWrong, placeWords, placesOf } from './finer.js'
 import { refresh } from './header.js'
 import { renderLive } from './scannerlive.js'
 import { handNow, purposeNow } from './upload.js'
@@ -200,6 +201,7 @@ export function renderScans() {
           ${s.fusable && s.kind === 'cloud' ? `<label class="scan-fuse" title="${esc(t("Made again here from the frames {software} saved, at the point distance given: each point keeps how many frames saw it and how far they disagreed", { software: s.software }))}"><input type="checkbox" data-fuse="${i}"${fusing.get(keyOf(s))?.on ? ' checked' : ''}> ${esc(t('Fuse again at'))} <input type="number" data-mm data-fuse-mm="${i}" min="0.05" max="10" step="0.01" value="${esc(String(fusing.get(keyOf(s))?.mm || (s.spacing ?? 0.1)))}" aria-label="${esc(t('Point distance, mm'))}"> ${unitWord()}</label>` : ''}
           ${s.fusable && s.kind === 'cloud' ? `<button type="button" class="link small" data-check="${i}" title="${esc(t('Each frame {software} saved checked against what the others saw, before the scan is fused again: frames placed wrongly or of nothing are proposed to be placed again or left out', { software: s.software }))}">${esc(t('Check its frames'))}</button>` : ''}
           ${s.fusable && s.kind === 'cloud' ? `<button type="button" class="link small" data-hand="${i}" title="${esc(t('The frames along the scanner’s path, picked in 3D or by their numbers, left out of the next fusion or put back, on top of what the check proposes'))}">${esc(t('Leave out frames by hand'))}</button>` : ''}
+          ${s.fusable && s.kind === 'cloud' ? `<button type="button" class="link small eng" data-hand="${i}" data-finer="1" title="${esc(t('A place clicked on the scan, fused again finer than the rest: small features there keep their shape, and the scan stays light'))}">${esc(t('Finer in a place'))}</button>` : ''}
           ${s.fusable && s.kind === 'cloud' ? `<button type="button" class="link small" data-layout="${i}" title="${esc(t('The markers {software} saw checked with what its frames saw of them: groups laid out alike, dots in a row, dots too close, stretches with too few, and each marker by how well it was read', { software: s.software }))}">${esc(t('Check its markers'))}</button>` : ''}
           <label class="scan-pick" title="${esc(t('Tick two or more scans of one part, scanned in pieces, to clean or model them as one'))}"><input type="checkbox" data-pick="${i}"${picked.has(keyOf(s)) ? ' checked' : ''}> ${esc(t('A piece'))}</label>
         </span>
@@ -227,7 +229,9 @@ function handLine(s) {
 /** A project's check under its row (Y71): what it found, and each step proposed, ticked unless unticked; the frames picked by hand (Y119). */
 function mendBox(s, i) {
   const c = checked.get(projectKey(s))
-  if (!c) return s.byHand ? `<div class="scan-mend">${handLine(s)}</div>` : ''
+  const fine = placesOf(projectKey(s), s.spacing)
+  const finer = fine.places.length ? `<ul class="scan-steps">${fine.places.map((p, k) => `<li><label><input type="checkbox" data-place="${k}" data-i="${i}"${p.off ? '' : ' checked'}> ${esc(placeWords(fine, p))}</label></li>`).join('')}</ul>` : ''
+  if (!c) return s.byHand || finer ? `<div class="scan-mend">${handLine(s)}${finer}</div>` : ''
   const r = c.result
   const head = r.steps.length
     ? tu('{n} frames checked; the good ones agree to {mm} mm. Fused again, the steps ticked mend the scan:', { n: number(r.frames), mm: inches() ? len(r.spreadMm) : number(r.spreadMm) })
@@ -237,7 +241,7 @@ function mendBox(s, i) {
   const steps = r.steps
     .map((x) => `<li><label><input type="checkbox" data-step="${esc(x.id)}" data-i="${i}"${c.off.has(x.id) ? '' : ' checked'}> ${esc(saySizes(x.say ? t(x.say.key, x.say.vars) : x.why))}</label></li>`)
     .join('')
-  return `<div class="scan-mend"><p class="small">${esc(head)}</p>${byMarkers}${steps ? `<ul class="scan-steps">${steps}</ul>` : ''}${handLine(s)}</div>`
+  return `<div class="scan-mend"><p class="small">${esc(head)}</p>${byMarkers}${steps ? `<ul class="scan-steps">${steps}</ul>` : ''}${handLine(s)}${finer}</div>`
 }
 
 /** A project's marker layout check under its row (Y66): how its markers were read, and what to change, each where it is. */
@@ -280,7 +284,8 @@ function fuseOf(i) {
   const s = scans.slice(0, all ? MANY : FEW)[Number(i)]
   const c = s && checked.get(projectKey(s))
   const mend = c ? c.result.steps.filter((x) => !c.off.has(x.id)).map((x) => x.id) : null
-  return { spacing: Number($('#scanners-list').querySelector(`input[data-fuse-mm="${i}"]`)?.value), ...(mend?.length ? { mend } : {}) }
+  const fine = s && fineFor(projectKey(s))
+  return { spacing: Number($('#scanners-list').querySelector(`input[data-fuse-mm="${i}"]`)?.value), ...(mend?.length ? { mend } : {}), ...(fine ? { fine } : {}) }
 }
 
 /** The project's frames checked at the service and kept here: { result, off }. Asked again of a project unchanged, the same. */
@@ -336,6 +341,11 @@ async function pickByHand(b) {
         if (hand.left) fuseOn(i)
         renderScans()
       },
+      onFine: () => {
+        if (fineFor(projectKey(s))) fuseOn(i)
+        renderScans()
+      },
+      marking: b.dataset.finer === '1',
     })
   } catch (err) {
     fail(err)
@@ -418,6 +428,13 @@ async function inspectWith(s, file) {
 }
 
 $('#scanners-list').onchange = (e) => {
+  const place = e.target.closest('input[data-place]')
+  if (place) {
+    const s = scans.slice(0, all ? MANY : FEW)[Number(place.dataset.i)]
+    const p = s && placesOf(projectKey(s), s.spacing).places[Number(place.dataset.place)]
+    if (p) p.off = !place.checked
+    return
+  }
   const step = e.target.closest('input[data-step]')
   if (step) {
     const s = scans.slice(0, all ? MANY : FEW)[Number(step.dataset.i)]
@@ -486,6 +503,8 @@ $('#scanners-list').onclick = async (e) => {
   const raw = b.dataset.scan === 'raw'
   const fuse = raw ? null : fuseOf(b.dataset.i)
   if (fuse && !(fuse.spacing >= 0.05 && fuse.spacing <= 10)) return notify(tu('A point distance from 0.05 to 10 mm, to fuse the scan again.'), { bad: true })
+  const wrong = fuse && fineWrong(fuse.fine, fuse.spacing)
+  if (wrong) return notify(wrong, { bad: true })
   if (b.dataset.scan === 'inspect') {
     inspecting = { ...s, fuse }
     return $('#scanners-step').click()

@@ -7,7 +7,8 @@
 // frame between), with the slider through the scan in time, or by typing a
 // stretch of numbers, then left out or put back. The choice is the service's,
 // kept for the project (bridge.js, POST /api/scanners/<brand>/hand); the next
-// fusion takes it with the check's steps ticked. three.js as the marker view
+// fusion takes it with the check's steps ticked. A place marked on the scan's points is fused finer than the
+// rest (Y21, finer.js). three.js as the marker view
 // has it (markerview.js), turned with the mouse as the CAD program chosen.
 
 import * as THREE from 'three'
@@ -17,6 +18,8 @@ import { $, api, esc } from './core.js'
 import { t, tn } from '../i18n.js'
 import { fail } from '../ui.js'
 import { mouseStyle } from './view.js'
+import { MAX_PLACES, placeWords, placesOf, pointAt } from './finer.js'
+import { tu } from '../lengths.js'
 
 /** What fusion does with a frame, its colour and its words; in the order the key lists them. */
 const KINDS = {
@@ -79,11 +82,12 @@ function makeView() {
   })
   renderer.domElement.addEventListener('pointerup', (e) => {
     if (!down || e.button !== 0 || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4 || performance.now() - down.at > 600) return
+    if (v.marking) return markAt(v, e)
     const k = nearest(v, e)
     if (k >= 0) pickAt(v, k, { extend: e.shiftKey })
   })
   renderer.domElement.addEventListener('pointermove', (e) => {
-    if (e.buttons) return
+    if (e.buttons || v.marking) return
     const k = nearest(v, e)
     renderer.domElement.style.cursor = k >= 0 ? 'pointer' : ''
     $('#fp-say').textContent = k >= 0 ? t('Frame {n}', { n: v.path[k][0] }) : ''
@@ -123,6 +127,52 @@ function clear(v) {
   }
   v.dots = null
   v.picks = null
+  v.points = null
+  v.balls = null
+}
+
+/** Marking a place on or off: while on, a click is on the scan, not on a frame. */
+function setMarking(v, on) {
+  v.marking = on
+  $('#fp-fine').setAttribute('aria-pressed', String(on))
+  v.renderer.domElement.style.cursor = on ? 'crosshair' : ''
+  $('#fp-say').textContent = on ? t('Click the scan where it is to be finer.') : ''
+}
+
+/** The scan's point under a click made the middle of a place fused finer. */
+function markAt(v, e) {
+  const pos = v.points?.geometry.getAttribute('position')
+  if (!pos) return
+  const r = v.renderer.domElement.getBoundingClientRect()
+  const p = new THREE.Vector3()
+  const k = pointAt(pos.count, (i) => (p.fromBufferAttribute(pos, i).project(v.camera), p.z > 1 ? null : { x: ((p.x + 1) / 2) * r.width, y: ((1 - p.y) / 2) * r.height, depth: p.z }), e.clientX - r.left, e.clientY - r.top)
+  if (k < 0) return
+  if (v.fine.places.length >= MAX_PLACES) return fail(new Error(t('{n} places at most.', { n: MAX_PLACES })))
+  const reach = Number($('#fp-fine-r').value)
+  if (!(reach > 0 && reach <= 200)) return fail(new Error(tu('How far round the point: up to 200 mm.')))
+  v.fine.places.push({ at: [0, 1, 2].map((a) => Number(pos.array[3 * k + a].toFixed(3))), r: reach })
+  setMarking(v, false)
+  drawFine(v)
+  v.onFine()
+}
+
+/** The places marked finer: a clear ball round each, and the list with a way to take each off. */
+function drawFine(v) {
+  if (v.balls) {
+    v.balls.traverse((x) => {
+      x.geometry?.dispose()
+      x.material?.dispose()
+    })
+    v.group.remove(v.balls)
+  }
+  v.balls = new THREE.Group()
+  for (const { at, r } of v.fine.places) {
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(r, 32, 20), new THREE.MeshBasicMaterial({ color: KINDS.placed.colour, transparent: true, opacity: 0.25, depthWrite: false }))
+    ball.position.set(...at)
+    v.balls.add(ball)
+  }
+  v.group.add(v.balls)
+  $('#fp-fine-list').innerHTML = v.fine.places.map((p, i) => `<li>${esc(placeWords(v.fine, p))} <button type="button" class="link small" data-fine="${i}">${esc(t('Take off'))}</button></li>`).join('')
 }
 
 /** The scan's points (x, y, z then normals, float32, as the bridge sends them) in grey, shaded by a light from above. */
@@ -271,9 +321,10 @@ function pathOf(path) {
 /**
  * The frames of scan s's project shown along the scanner's path to be left out or put back by hand. check: the
  * bridge's check view (its path, steps and hand); off: the step ids unticked; onChange(hand): told each time the
- * choice changes, with the bridge's hand view.
+ * choice changes, with the bridge's hand view. onFine(): told each time the places to
+ * fuse finer (finer.js) change; marking: opened to mark one.
  */
-export async function showFrames(s, check, { off = new Set(), onChange = () => {} } = {}) {
+export async function showFrames(s, check, { off = new Set(), onChange = () => {}, onFine = () => {}, marking = false } = {}) {
   const dlg = $('#fp-dlg')
   $('#fp-title').textContent = t('The frames of {name}', { name: s.project.name })
   $('#fp-say').textContent = ''
@@ -288,6 +339,11 @@ export async function showFrames(s, check, { off = new Set(), onChange = () => {
   v.off = off
   v.hand = check.hand ?? { out: [], kept: [], left: 0, back: 0 }
   v.onChange = onChange
+  v.onFine = onFine
+  v.fine = placesOf(`${s.addon}/${s.project.id}`, s.spacing)
+  $('#fp-fine-mm').value = String(v.fine.spacing)
+  setMarking(v, false)
+  drawFine(v)
   const { line, dots } = pathOf(v.path)
   v.dots = dots
   v.group.add(line, dots)
@@ -316,9 +372,11 @@ export async function showFrames(s, check, { off = new Set(), onChange = () => {
     if (v.want !== want) return
     const pts = pointsOf(buf, count)
     v.group.add(pts)
+    v.points = pts
     v.box = v.box.clone().union(pts.geometry.boundingBox)
     fit(v)
     $('#fp-say').textContent = ''
+    if (marking) setMarking(v, true)
   } catch (err) {
     if (v.want !== want) return
     $('#fp-say').textContent = ''
@@ -360,4 +418,20 @@ $('#fp-slide').oninput = (e) => view?.path.length && pickAt(view, Number($('#fp-
 // Shift held while the slider moves stretches the pick (an input event carries no keys).
 $('#fp-slide').onpointerdown = (e) => ($('#fp-slide').dataset.shift = e.shiftKey ? '1' : '')
 $('#fp-slide').onkeydown = (e) => ($('#fp-slide').dataset.shift = e.shiftKey ? '1' : '')
+$('#fp-fine').onclick = () => view && setMarking(view, !view.marking)
+$('#fp-fine-mm').onchange = () => {
+  const mm = Number($('#fp-fine-mm').value)
+  if (!view?.fine) return
+  if (mm >= 0.05 && mm <= 10) view.fine.spacing = mm
+  else $('#fp-fine-mm').value = String(view.fine.spacing)
+  drawFine(view)
+  view.onFine()
+}
+$('#fp-fine-list').onclick = (e) => {
+  const b = e.target.closest('[data-fine]')
+  if (!b) return
+  view.fine.places.splice(Number(b.dataset.fine), 1)
+  drawFine(view)
+  view.onFine()
+}
 $('#fp-fit').onclick = () => view && fit(view)

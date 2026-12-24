@@ -1510,6 +1510,21 @@ What is in it, and how it is laid out, is in `docs/capture-frames-file.md`.
   time; a stretch of frames dropped (the moment the part was knocked); a
   region fused again finer. Revo Scan's Key Frames Edit, with the result
   still a list of steps.
+  - The slider and a stretch dropped are Y119, built 7 December.
+  - **A region fused again finer, built 24 December** (`finerOf` and
+    `partFrame` in `fuse.js`, `public/app/finer.js`). *Finer in a place*
+    under a scan opens its frames' view; a click on the scan marks a place,
+    with how far round it and how far apart its points are to be, up to
+    twelve. Each is a step under the scan's row that can be unticked, and
+    *Fuse again* takes the ones ticked. What falls in a place goes into finer
+    cells, the rest into those asked: no point is in both. The job and its
+    report say it. The places are kept while the window is open, not after.
+  - **Tried** on a real laser scan (3,179 frames), read only: at 0.4 mm
+    494,892 points in 5.8 s; with one place of 6 mm at 0.1 mm 3,892 points
+    there in place of 680, 498,128 in all, in 5.9 s; the whole scan at 0.1 mm
+    is 2,865,159 points in 40.5 s and has 3,880 there. **Not tried:** the
+    way from there to a mesh, whose edge length goes by the cloud's usual
+    point distance, so a mesh of the whole may not keep the finer place.
 - **Y22 · The poses checked · Engineer · L · P3.** The marker positions
   solved again over all frames and compared with Revo Scan's own: how far
   the two differ is a reading of the scan's trustworthiness.

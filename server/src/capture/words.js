@@ -34,6 +34,7 @@ export function captureWords(c, t) {
   if (c.spacing && c.fused) parts.push(t(mark('fused again here from {software}’s saved frames at {mm} mm'), { software, mm: n(c.spacing) }))
   else if (c.spacing) parts.push(t(mark('fused at {mm} mm'), { mm: n(c.spacing) }))
   if (c.fused && c.mended && (c.mended.left || c.mended.placed)) parts.push(t(mark('its frames mended first: {left} left out, {placed} placed again'), { left: c.mended.left, placed: c.mended.placed }))
+  if (c.fused && c.fine) parts.push(t(mark('finer in {n} marked places, at {mm} mm'), { n: c.fine.places, mm: n(c.fine.spacing) }))
   if (c.fused && c.layout?.markers) parts.push(t(mark('its marker layout checked: {markers} markers, {poor} read poorly, {findings} places it could be better'), { markers: c.layout.markers, poor: c.layout.poor, findings: c.layout.findings }))
   if (c.edge) parts.push(t(mark('meshed at {mm} mm'), { mm: n(c.edge) }))
   const own = brand?.ownWords(c, t) ?? []

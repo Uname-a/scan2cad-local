@@ -73,7 +73,7 @@ export function trialOf(capture) {
  * markers, globalMarkers, markerMm (the stickers' inner diameter), calibration (how the scanner's calibration was
  * chosen: 'kept' for the scanner, 'learnt', 'another' scanner's, or none), fused (made again here from the program's
  * saved frames, CAPTURE.md Y19), mended (its frames mended first, Y71: { left, placed }, how many frames left out and
- * placed again), layout (its marker layout checked first, K78: { markers, poor, findings }: how many markers, read
+ * placed again), fine ({ spacing, places }: fused finer in places marked by hand, Y21), layout (its marker layout checked first, K78: { markers, poor, findings }: how many markers, read
  * poorly, and places the layout could be better), temperature (the scanner's at the scan and at its calibration, °C, Y88: { scanner, calibrated }) }.
  * Never a serial. null for anything else.
  */
@@ -106,6 +106,8 @@ export function keptCapture(c) {
     ...(c.raw === true && c.fused !== true ? { raw: true } : {}),
     fused: c.fused === true,
     mended: c.fused === true && c.mended && typeof c.mended === 'object' ? { left: count(c.mended.left), placed: count(c.mended.placed) } : null,
+    // Fused finer in places marked by hand (Y21).
+    ...(c.fused === true && c.fine && typeof c.fine === 'object' && mm(c.fine.spacing, 0.005, 20) ? { fine: { spacing: mm(c.fine.spacing, 0.005, 20), places: count(c.fine.places) } } : {}),
     layout: c.fused === true && c.layout && typeof c.layout === 'object' ? { markers: count(c.layout.markers), poor: count(c.layout.poor), findings: count(c.layout.findings) } : null,
     temperature: temperatureOf(c.temperature),
   }

@@ -63,7 +63,8 @@
 //   POST /api/scanners/<brand>/take               { project, rel, start, ...the details a dropped scan has } → the job;
 //                                                  { pieces: [{ project, rel }], ... }: several scans of one part (Y14);
 //                                                  { fuse: { spacing }, ... }: fused again from its frames (Y19);
-//                                                  fuse.mend: [step ids], by the project's last check (Y71)
+//                                                  fuse.mend: [step ids], by the project's last check (Y71);
+//                                                  fuse.fine: { spacing, places: [{ at: [x, y, z], r }] }, finer there (Y21)
 //   POST /api/scanners/<brand>/check              { project } → its frames checked: { project, frames, spreadMm, offLimitMm,
 //                                                  markers: { placed, of, apartMm } | null (placed by their markers too),
 //                                                  steps: [{ id, kind, by?, count, first, last, frames, why, say }],
@@ -104,7 +105,7 @@ import { checkRoom } from '../disk.js'
 import { BRANDS } from './addons.js'
 import { DRIFT_C } from './capture.js'
 import { cardState, chooseCells, withFallback } from './compute.js'
-import { MAX_SPACING, MIN_SPACING, fuseFrames, fusedPly, keptNear } from './fuse.js'
+import { MAX_SPACING, MIN_SPACING, finerOf, fuseFrames, fusedPly, keptNear } from './fuse.js'
 import { openLive } from './live.js'
 import { checkFrames, mendingOf } from './mend.js'
 import { changeHand, checkStretches, countOf, handMending, handStore } from './byhand.js'
@@ -681,16 +682,23 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     if (fusing.has(brand.id)) throw Object.assign(new Error(`A scan of ${brand.software}'s is being fused or checked already: wait for it to finish.`), { status: 409 })
     fusing.add(brand.id)
     const mm = Number(spacing.toPrecision(3))
+    let fine
+    try {
+      fine = finerOf(body.fuse?.fine, mm)
+    } catch (err) {
+      fusing.delete(brand.id)
+      throw err
+    }
     // Named with its own point distance, as Revo Scan names a cloud, "(0.2mm)": the scan's, which a name is read for, left out.
     const own = path.basename(scan.file, path.extname(scan.file)).replace(/\s*\(\s*\d+(?:\.\d+)?\s*mm\s*\)/gi, '').trim()
     const stem = `${own || project.name} again (${mm}mm)`.replace(/[^\w .()-]/g, '_')
-    const name = `${project.name} · fused at ${mm} mm${mending ? ', mended' : ''}`
+    const name = `${project.name} · fused at ${mm} mm${fine ? `, ${fine.spacing} mm in places` : ''}${mending ? ', mended' : ''}`
     let job = null
     try {
       const cal = forScanner(brand, project.scanner, body)
       const { fuse: _fuse, frames: _frames, ...rest } = body
       const fused = { ...scan, kind: 'cloud', file: `${stem}.ply`, spacing: mm }
-      job = makeJob({ ...rest, name, calibration: cal.calibration, cleanPreset: cal.cleanPreset }, { source: 'scanner', capture: { ...captureOf(brand, project, fused, cal), fused: true, ...(mending ? { mended: { left: mending.left, placed: mending.placed } } : {}), ...(layout ? { layout } : {}) }, cleanFirst: cleanFirst === true })
+      job = makeJob({ ...rest, name, calibration: cal.calibration, cleanPreset: cal.cleanPreset }, { source: 'scanner', capture: { ...captureOf(brand, project, fused, cal), fused: true, ...(mending ? { mended: { left: mending.left, placed: mending.placed } } : {}), ...(fine ? { fine: { spacing: fine.spacing, places: fine.places.length } } : {}), ...(layout ? { layout } : {}) }, cleanFirst: cleanFirst === true })
       checkRoom(jobs.dirOf(job.id), project.framesBytes, { what: "a copy of the scan's frames" })
       const compute = settings.get().capture?.compute ?? 'auto'
       const use = await cells(compute)
@@ -707,6 +715,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
             spacing: mm,
             workDir,
             makeCells,
+            fine,
             ...(mending ? { skip: mending.skip, poses: mending.poses } : {}),
             onProgress: ({ done, total }) => {
               if (Date.now() - told < 1000) return
@@ -734,7 +743,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       fs.writeFileSync(jobs.inputPath(job.id, `${stem}.ply`), fusedPly(cloud))
       recordSource(brand, project, job, `${stem}.ply`, mending)
       for (const w of info.warnings) log(`${brand.software}: ${w}`)
-      log(`${brand.software}: ${info.frames} frames, ${info.points.toLocaleString('en')} points, fused into ${cloud.count.toLocaleString('en')} at ${mm} mm in ${(info.ms / 1000).toFixed(1)} s`)
+      log(`${brand.software}: ${info.frames} frames, ${info.points.toLocaleString('en')} points, fused into ${cloud.count.toLocaleString('en')} at ${mm} mm${fine ? `, ${info.fine.toLocaleString('en')} of them at ${fine.spacing} mm in ${fine.places.length} marked place${fine.places.length > 1 ? 's' : ''},` : ''} in ${(info.ms / 1000).toFixed(1)} s`)
       // The marker list goes with it under the fused file's name, as with the scan's own (companions).
       const companions = brand.companions(project, { ...scan, file: path.join(project.dir, `${stem}.ply`) }, job.purpose)
       if (companions.length) await copyIn(brand, job, companions, 'the scan')

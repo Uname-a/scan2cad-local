@@ -225,6 +225,40 @@ test('F2: a run paused at a safe point keeps its checkpoint, the queue goes on, 
   assert.deepEqual(began, ['a.stl', 'b.stl', 'a.stl'])
 })
 
+test('F2: a paused run resumed, still behind another when the app quits or is killed, goes on from its checkpoint at the next start', async () => {
+  const seen = []
+  const run = async (spec, ctx) => {
+    seen.push([spec.name, spec.resume, fs.existsSync(path.join(spec.dir, 'checkpoint.bananascan'))])
+    return spec.resume ? finished() : turns()(spec, ctx)
+  }
+  for (const quit of [true, false]) {
+    seen.length = 0
+    const { s, dir } = store({ run })
+    const [a, b] = ['a.stl', 'b.stl'].map((n) => job(s, n))
+    s.start(a.id)
+    await until(() => s.get(a.id).usage?.turns >= 2, 'a few turns')
+    s.pause(a.id)
+    await until(() => s.get(a.id).status === 'paused', 'the pause')
+    s.start(b.id)
+    await until(() => s.get(b.id).usage?.turns >= 1, 'the other run')
+    s.resume(a.id)
+    assert.equal(s.get(a.id).status, 'queued')
+    // Killed: the folder as it is, the store that wrote it never told.
+    let there = dir
+    if (quit) await s.shutDown()
+    else {
+      there = scratch()
+      fs.cpSync(dir, there, { recursive: true })
+    }
+    const { s: again } = store({ dir: there, run })
+    await until(() => again.get(a.id).status === 'not_done', 'the resumed run')
+    assert.deepEqual(seen.at(-1), ['a.stl', true, true], quit ? 'quit' : 'killed')
+    if (quit) continue
+    s.cancel(b.id)
+    await settle(s)
+  }
+})
+
 test('F2: a pause asked for and called off; a run that finishes first; a change cannot be paused', async () => {
   let release
   const gate = new Promise((r) => (release = r))

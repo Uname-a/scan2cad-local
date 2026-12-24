@@ -26,6 +26,9 @@ const EXTEND = mark('Draws it longer than what was measured.')
 
 /** By the ribbon's id (commands.js), the field's path. */
 const HELPS = {
+  'network-auto': {
+    limit: mark('Seconds its patches may take to build. Laying out the scan first, minutes on a large one, is not counted: Stop ends that.'),
+  },
   extrude: {
     name: NAME,
     sketchId: SKETCH,

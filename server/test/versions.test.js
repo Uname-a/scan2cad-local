@@ -8,6 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { JobStore, cleanJobs } from '../src/jobs.js'
 import { RUN_FILES } from '../src/pipeline.js'
+import { writePng } from '../src/thumbnail.js'
 import { MAX_VERSIONS, howMade, keepVersion, listVersions, restoreVersion, stateOf, versionFacts, versionFile, versionSide } from '../src/versions.js'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-versions-'))
@@ -121,6 +122,20 @@ test('how each came to be, its picture and STEP, and its figures for comparing',
   assert.equal(fs.readFileSync(versionFile(dir, 1, 'step'), 'utf8'), 'p.step of state 1')
   assert.equal(fs.readFileSync(versionFile(dir, 'now', 'picture'), 'utf8'), 'p_model.png of state 2')
   assert.equal(versionFile(dir, 9, 'step'), null)
+  // A sheet with no part on it: the part over its scan in its place, where that was pictured.
+  const sheet = (filled) => {
+    const data = Buffer.alloc(300 * 200 * 4, 220)
+    if (filled) for (let y = 10; y < 90; y++) data.fill(40, (y * 300 + 10) * 4, (y * 300 + 90) * 4)
+    for (let i = 3; i < data.length; i += 4) data[i] = 255
+    return writePng({ width: 300, height: 200, data })
+  }
+  const pic = path.join(dir, 'out', 'p_model.png')
+  fs.writeFileSync(pic, sheet(false))
+  assert.equal(path.basename(versionFile(dir, 'now', 'picture')), 'p_model.png')
+  fs.writeFileSync(path.join(dir, 'out', 'p_views.png'), 'over')
+  assert.equal(path.basename(versionFile(dir, 'now', 'picture')), 'p_views.png')
+  fs.writeFileSync(pic, sheet(true))
+  assert.equal(path.basename(versionFile(dir, 'now', 'picture')), 'p_model.png')
   assert.deepEqual([versionFacts(dir, job, 1).withinT, versionFacts(dir, job, 'now').withinT, versionFacts(dir, job, 9)], [90.1, 90.2, null])
 })
 

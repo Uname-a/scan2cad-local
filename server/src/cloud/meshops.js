@@ -9,6 +9,7 @@
 import { isGone } from '../afresh.js'
 import { HOLE_KINDS, holesToFill } from './holeclass.js'
 import { checkSelection } from './select.js'
+import { MOST_PLACES } from '../../public/clean/stroke.js'
 
 const NO = Symbol('none')
 
@@ -59,7 +60,8 @@ export function rimNumbers(rims, list) {
  * name → { words, check(params) → params, apply(ctx, params) → did }. ctx: { call, mesh, take } — call(tool, args) on the
  * engine; mesh: { spacing, triangles, size } of the mesh as the steps before left it; take(selection, { keep, rims }):
  * triangles taken off the mesh's file and the rest opened in the engine (triangles.js takeTriangles); flatten({ point,
- * normal }): the flat face a cut was closed with there, without triangles of no area (capflat.js, W69).
+ * normal }): the flat face a cut was closed with there, without triangles of no area (capflat.js, W69);
+ * within(spheres): the numbers of the mesh's vertices in any of them, null where they cannot be told (smoothplaces.js).
  */
 export const MESH_OPS = {
   // STUDIO.md W11: the triangles selected on the mesh go; with fill, the holes that leaves are closed.
@@ -151,7 +153,7 @@ export const MESH_OPS = {
     words: 'Smooth the mesh',
     check(p) {
       const spheres = Array.isArray(p?.spheres) ? p.spheres : null
-      if (spheres && (spheres.length > 200 || !spheres.every((s) => isPoint(s?.centre) && Number(s?.radius) > 0))) throw new Error('Smooth here: at most 200 places, each a centre and a radius.')
+      if (spheres && (!spheres.length || spheres.length > MOST_PLACES || !spheres.every((s) => isPoint(s?.centre) && Number(s?.radius) > 0))) throw new Error(`Smooth here: 1 to ${MOST_PLACES} places, each a centre and a radius.`)
       return {
         size: num(p?.size, 0.05, 100, null, 'Bumps up to, mm'),
         limit: num(p?.limit, 0.001, 5, 0.05, 'Move at most, mm'),
@@ -160,14 +162,18 @@ export const MESH_OPS = {
         note: noteOf(p),
       }
     },
-    async apply({ call, mesh }, p) {
+    async apply({ call, mesh, within }, p) {
       const size = p.size ?? Number(Math.max(0.5, 6 * (mesh.spacing || 0.2)).toFixed(3))
       const base = { size, limit: p.limit, keepEdges: p.keepEdges }
       if (!p.spheres) {
         await call('mesh_smooth', base)
         return { size }
       }
-      for (const s of p.spheres) await call('mesh_smooth', { ...base, region: { sphere: { center: s.centre, radius: s.radius } } })
+      // The stroke as one region (smoothplaces.js); a place at a time where the mesh's vertices cannot be numbered.
+      const vertices = p.spheres.length > 1 ? await within?.(p.spheres) : null
+      if (vertices && !vertices.length) throw new Error('Nothing of the mesh is where this stroke was painted.')
+      if (vertices) await call('mesh_smooth', { ...base, region: { vertices: Array.from(vertices) } })
+      else for (const s of p.spheres) await call('mesh_smooth', { ...base, region: { sphere: { center: s.centre, radius: s.radius } } })
       return { size, places: p.spheres.length }
     },
   },

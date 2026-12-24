@@ -47,6 +47,8 @@
 .answer { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); font-size: var(--fs-xs); min-width: 0; }
 .an-head { display: flex; align-items: center; justify-content: space-between; }
 .an-bad { margin: 0; color: var(--bad); overflow-wrap: anywhere; }
+/* What the answer comes to, over the rest of it. */
+.an-lead { margin: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
 .an-none { margin: 0; color: var(--dim); display: flex; gap: 6px; align-items: center; }
 .an-pairs, .an-table { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; }
 .an-pairs dl { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 2px var(--s2); margin: 0; }

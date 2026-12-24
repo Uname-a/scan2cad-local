@@ -7,11 +7,11 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { addStep, cleanDir, previewSelection, readState, replay, resultFile } from '../src/cloud/clean.js'
+import { addStep, cleanDir, previewSelection, readState, replay, resultFile, viewOf } from '../src/cloud/clean.js'
 import { Grid } from '../src/cloud/grid.js'
 import { itemMask } from '../src/cloud/item.js'
 import { checkSelection, countSet, selectionMask } from '../src/cloud/select.js'
-import { Kept } from '../src/cloud/selectkept.js'
+import { Kept, tooLarge } from '../src/cloud/selectkept.js'
 import { SelectSession } from '../src/cloud/selectsession.js'
 import { readCloud, writeCloud } from '../src/cloud/store.js'
 import { LastOnly, bytesOf } from '../public/clean/lastonly.js'
@@ -309,4 +309,15 @@ test('pressed while one is worked out: one question more, for the last of them, 
   runs.at(-1).resolve('ten')
   assert.equal(await e, 'ten')
   assert.deepEqual(bytesOf(Buffer.from([0, 1, 255]).toString('base64')), Uint8Array.of(0, 1, 255))
+})
+
+test('a scan too large for all a selection goes on from is known by its points, and the page is told', () => {
+  assert.equal(tooLarge(2_880_632, true), false)
+  assert.equal(tooLarge(11_400_000, true), false)
+  assert.equal(tooLarge(11_600_000, true), true)
+  assert.equal(tooLarge(11_600_000, false), false)
+  assert.equal(tooLarge(14_000_000, false), true)
+  const state = { steps: [], undo: [], redo: [], scans: [{ normals: true }], current: { count: 12_000_000 } }
+  assert.equal(viewOf(state).large, true)
+  assert.equal(viewOf({ ...state, current: null }).large, false)
 })

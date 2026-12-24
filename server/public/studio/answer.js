@@ -8,7 +8,7 @@ import { num } from '../format.js'
 import { t, tn } from '../i18n.js'
 import { areaNum, inches, len, saySizes, unitWord, volumeNum } from '../lengths.js'
 import { labelOf } from './formmodel.js'
-import { plainly } from './plaintext.js'
+import { forPerson, plainly } from './plaintext.js'
 import { make, picture } from './shell-ui.js'
 
 /** Rows drawn at most: the rest is said, and copied whole. */
@@ -26,7 +26,7 @@ export function unitOfKey(key) {
   if (/Deg$|angle$/i.test(key)) return '°'
   if (/(^| )volume$/.test(words)) return 'mm³'
   if (/(^| )area$/.test(words)) return 'mm²'
-  if (/Mm$/.test(key) || /(^| )(radius|diameter|length|width|height|depth|thickness|distance|gap|offset|spacing|pitch|wall|rms|sigma|deviation|tolerance|extent|reach|size|centroid|mid|center|centre|origin|min|max|mean)$/.test(words)) return 'mm'
+  if (/Mm$|^rms$/i.test(key) || /(^| )(radius|diameter|length|width|height|depth|thickness|distance|gap|offset|spacing|pitch|wall|rms|sigma|deviation|tolerance|extent|reach|size|centroid|mid|center|centre|origin|min|max|mean)$/.test(words)) return 'mm'
   return ''
 }
 
@@ -51,10 +51,12 @@ function short(v) {
   if (v === true) return t('Yes')
   if (v === false) return t('No')
   if (typeof v === 'number') return numberText(v)
-  if (typeof v === 'string') return saySizes(plainly(v))
+  if (typeof v === 'string') return saySizes(v)
   if (numbers(v)) return v.map(numberText).join(', ')
   if (Array.isArray(v)) return v.every(plain) && v.length <= 8 ? v.map(short).join(', ') : tn(v.length, '{n} item', '{n} items')
   if (v.name !== undefined) return String(v.name)
+  // A face or an edge by its number: "plane 4".
+  if (Number.isInteger(v.index) && typeof v.kind === 'string') return `${labelOf(v.kind).toLowerCase()} ${v.index}`
   if (isBox(v)) return `${shortAs('min', v.min)} – ${shortAs('max', v.max)}`
   const pairs = Object.entries(v).filter(([, x]) => plain(x) || numbers(x))
   return pairs.slice(0, 4).map(([k, x]) => `${labelOf(k).toLowerCase()} ${shortAs(k, x)}`).join(', ') + (pairs.length > 4 ? ' …' : '')
@@ -140,26 +142,28 @@ async function copy(text, button) {
 
 /**
  * An engine answer ({ ok, json, text, images, error }) drawn into el: a table where the JSON is rows, key and value pairs
- * where it is an object, its pictures, the engine's words for a refusal, else the text as it came. leave: names drawn
- * elsewhere, which only the copy has here.
+ * where it is an object, its pictures, the engine's words for a refusal, else the text as it came. What only sends a
+ * program on is in the copy alone (plaintext.js forPerson). leave: names drawn elsewhere, which only the copy has here.
+ * lead: what the answer comes to, [{ head, rest }], said first with the rest folded under it.
  */
-export function drawAnswer(el, answer, { title = '', leave = [] } = {}) {
+export function drawAnswer(el, answer, { title = '', leave = [], lead = [] } = {}) {
   el.replaceChildren()
   const box = make('div', { class: 'answer' })
   el.append(box)
   if (!answer) return
   if (answer.ok === false) {
-    box.append(make('p', { class: 'an-bad', role: 'alert', text: saySizes(answer.error) || t('The engine refused.') }))
+    box.append(make('p', { class: 'an-bad', role: 'alert', text: saySizes(plainly(answer.error)) || t('The engine refused.') }))
     return
   }
   const { json: all, text, images = [] } = answer
   const whole = all !== null && all !== undefined ? JSON.stringify(all, null, 2) : (text ?? '')
-  const json = leave.length && isObject(all) ? Object.fromEntries(Object.entries(all).filter(([k]) => !leave.includes(k))) : all
+  const json = forPerson(leave.length && isObject(all) ? Object.fromEntries(Object.entries(all).filter(([k]) => !leave.includes(k))) : all)
   if (whole) {
     const b = make('button', { class: 'small ghost an-copy', title: t('Copy the whole answer') }, make('span', { text: t('Copy') }))
     b.onclick = () => copy(whole, b)
     box.append(make('div', { class: 'an-head' }, make('strong', { text: t('Answer') }), b))
   }
+  for (const x of lead) box.append(make('p', { class: 'an-lead' }, make('strong', { text: x.head }), x.rest ? make('span', { class: 'dim small', text: x.rest }) : null))
   for (const i of images) {
     // Only pictures: the kind goes into an address.
     if (!/^image\/(png|jpeg|webp|gif)$/.test(i.mime ?? '')) continue
@@ -168,7 +172,8 @@ export function drawAnswer(el, answer, { title = '', leave = [] } = {}) {
     const large = make('button', { class: 'an-picture', 'aria-expanded': 'false', title: t('Larger or smaller'), click: () => large.setAttribute('aria-expanded', String(box.classList.toggle('large'))) }, shown)
     box.append(large)
   }
-  if (alike(json) && json.length > 1) box.append(table(json, title))
+  if (lead.length && isObject(json)) box.append(make('details', { class: 'an-part' }, make('summary', { text: t('Everything the engine answered') }), pairs(json, 1)))
+  else if (alike(json) && json.length > 1) box.append(table(json, title))
   else if (Array.isArray(json) && json.length && !alike(json)) box.append(list(json))
   else if (Array.isArray(json) && json.length) box.append(pairs(json[0]))
   else if (isObject(json) && Object.keys(json).length) {
@@ -178,6 +183,6 @@ export function drawAnswer(el, answer, { title = '', leave = [] } = {}) {
     if (alike(only)) box.append(only.length > 1 ? table(only, labelOf(entries[0][0])) : pairs(only[0]))
     else if (isObject(only)) box.append(pairs(only))
     else box.append(pairs(json))
-  } else if (text) box.append(make('pre', { class: 'an-text', tabindex: '0', text: saySizes(text) }))
+  } else if (text && !isObject(all)) box.append(make('pre', { class: 'an-text', tabindex: '0', text: saySizes(text) }))
   else if (!images.length) box.append(make('p', { class: 'an-none' }, picture('info', 14), make('span', { text: t('Nothing was found.') })))
 }

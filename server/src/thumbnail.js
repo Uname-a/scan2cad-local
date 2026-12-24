@@ -232,6 +232,15 @@ export function sheetOf(outDir) {
   }
 }
 
+/** Fewer pixels than this in a sheet's first view, the pale planes and the thin lines aside, are its numbers and axes: no part. */
+const NO_PART = 1500
+
+/** Whether a sheet's file is one that shows no part: a run kept before its workspace was put on screen first (pipeline.js). One not to be read is taken as it is. */
+export function emptySheet(file) {
+  const sheet = readPng(fs.readFileSync(file))
+  return Boolean(sheet) && !firstView(sheet, { differs: 45, lines: false, least: NO_PART })
+}
+
 /** Put a part's picture into its G-code: after the slicer's own head, unless it has one. Returns the sizes put in. */
 export async function putPicture(gcode, sheetFile, sizes) {
   if (!sheetFile || !sizes.length) return []

@@ -4,6 +4,7 @@
 // its holes and its gaps, the scan's own line, and the cuts kept part by part.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { alongLine } from '../public/boxdrag.js'
 import { cutOnFace, cutsKept, draggedTo, edgeOn, insideOf, movedTo, planeOf, reachOf, scanLine, sectionOf, spacingOf, tidyCut } from '../public/cutmath.js'
 
@@ -200,4 +201,10 @@ test('a cut seen edge-on is told from one seen aslant, by how thin it is on the 
   assert.equal(seen([1, 0.005, 0], 0.001), false, 'and near by it opens')
   assert.equal(seen([1, 0.005, 0], 0.001, 900), true, 'but for what is in view')
   assert.equal(seen([0, 3, 0]), false)
+})
+
+test('three.js still names what a cut is read by as the cutaway expects, in what sends it and in what reads it', () => {
+  // cutlayer.js has it read where a face covers the pixel; under another name the specks beside a cut seen edge-on are back.
+  const three = fs.readFileSync(new URL('../public/vendor/three/three.module.min.js', import.meta.url), 'utf8')
+  assert.equal(three.split('varying vec3 vClipPosition;').length - 1, 2)
 })

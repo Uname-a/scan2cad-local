@@ -40,7 +40,7 @@ import { readCloud, readHeader } from './store.js'
 import { bodiesDir, boresOf, scaledCopies } from './meshfit.js'
 import { MESH_OPS, checkMeshStep } from './meshops.js'
 import { TEXTURED_FORMATS, stlArea, stlMeasures, writeMeshAs } from './files.js'
-import { madeUpOf } from './madeup.js'
+import { madeUpFile, madeUpOf } from './madeup.js'
 import { closeCloudApart, cloudToSplatsApart } from '../cloudwork.js'
 import { isGone, throughFreeze } from '../afresh.js'
 import { wrapCloud } from '../pipeline.js'
@@ -69,8 +69,7 @@ const MOST_LISTED = 2000
 
 const RAW = 'mesh-raw.stl'
 const rawFile = (dir) => path.join(cleanDir(dir), RAW)
-/** Each triangle of the mesh written, 1 where made up rather than scanned (madeup.js, CLEANUP.md K48). */
-export const madeUpFile = (dir) => path.join(cleanDir(dir), 'mesh-madeup.bin')
+export { madeUpFile }
 /**
  * The mesh's texture as the page's view takes it (CLEANUP.md K63): the u v of each corner of each triangle of the STL
  * written, in its order (Float32, little-endian, v up from the bottom), and the picture (PNG, at most VIEW_SIDE a

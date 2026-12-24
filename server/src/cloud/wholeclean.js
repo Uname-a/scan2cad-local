@@ -149,6 +149,17 @@ const cloudOf = (dir, name) => {
   return fs.existsSync(file) ? file : null
 }
 
+/**
+ * The mesh as the part is modelled from it: without the wide sides and holes it made up (onlyscanned.js, K48), where a
+ * cleanup changed by hand was meshed closed, say. { file, left }: left what was left out, or null.
+ */
+async function forPart(dir, file, { settings, log, signal }) {
+  const out = path.join(cleanDir(dir), 'for-part.stl')
+  const across = Number(settings?.get?.()?.pipeline?.fillHolesUnderMm) || 8
+  const left = await apart('onlyScanned', { jobDir: dir, stl: file, out, across }, { log, signal })
+  return { file: left ? out : file, left }
+}
+
 /** Why the base the one click took is not to be trusted (beforerun.js BASE_REACH), or null. */
 function baseDoubt(dir, check) {
   const state = readState(dir)
@@ -161,7 +172,7 @@ function baseDoubt(dir, check) {
 
 /**
  * The scans of a CAD run cleaned whole where they are a raw capture. job: the run's spec (dir, name, units, capture);
- * files: its scan, or a part in pieces' scans. Returns { whole: true, file (an STL, mm), cloud, summary, by, at } or { whole:
+ * files: its scan, or a part in pieces' scans. Returns { whole: true, file (an STL, mm), left (forPart), cloud, summary, by, at } or { whole:
  * false, why }: then the light cleaning is the run's. What was found is kept, so that a run again does not ask again.
  */
 export async function cleanWhole({ job, files }, { engine, settings, log = () => {}, signal } = {}) {
@@ -180,7 +191,7 @@ export async function cleanWhole({ job, files }, { engine, settings, log = () =>
     const file = meshOf(dir)
     if (file) {
       log(had.by === 'person' ? 'Cleaned as you changed it: the cleanup taken as it stands' : 'Cleaned whole before: the cleanup taken as it stands')
-      return { whole: true, file, cloud: cloudOf(dir, job.name), summary: had.summary, by: had.by, at: had.at }
+      return { whole: true, ...(await forPart(dir, file, { settings, log, signal })), cloud: cloudOf(dir, job.name), summary: had.summary, by: had.by, at: had.at }
     }
   }
   const mesh = files.every((f) => MESH_EXT.has(ext(f)) && !(ext(f) === 'ply' && plyHeader(f)?.faces === 0))
@@ -226,7 +237,7 @@ export async function cleanWhole({ job, files }, { engine, settings, log = () =>
   const summary = summaryOf(dir, { why })
   const at = new Date().toISOString()
   writeWhole(job.dir, { key, whole: true, by: 'app', at, summary })
-  return { whole: true, file, cloud: cloudOf(dir, job.name), summary, by: 'app', at }
+  return { whole: true, ...(await forPart(dir, file, { settings, log, signal })), cloud: cloudOf(dir, job.name), summary, by: 'app', at }
 }
 
 /** What a cleanup took, in one line of English: the report's preparation line and the log. */

@@ -7,6 +7,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A part made from a cleanup is not fitted to what the cleanup made up.** The
+  sides and wide holes its mesh drew across, amber in the view, are left open
+  in the copy the part is modelled from, and the report says how much. The
+  mesh you save stays closed.
 - **Your own AI agent answers what a cleanup is unsure of.** `scan2cad_clean`
   lists the places, settles each with *keep* or *take*, and opens the cleanup of
   a part that waits for them; with the last one the part is built. A place the

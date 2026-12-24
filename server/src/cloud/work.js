@@ -28,6 +28,7 @@ import { textureOfJob } from './texture.js'
 import { framesTextureOfJob } from '../capture/frametexture.js'
 import { selfCheck } from './selfcheck.js'
 import { standing } from './findings.js'
+import { onlyScanned } from './onlyscanned.js'
 import { meshMoved, pointsMoved } from './moved.js'
 import { sliceOf } from './slice.js'
 import { writeSelected, writeSplit } from './splitoff.js'
@@ -68,6 +69,8 @@ const TASKS = {
   holeClasses: ({ jobDir, holes, fillUnder }) => ({ result: classifyHoles(readCloud(resultFile(jobDir)), holes, { fillUnder }) }),
   import: ({ jobDir, files, ks, units }, log) => ({ result: importScans(jobDir, files, { units, ks, log }) }),
   replay: ({ jobDir, state, from, ply }, log, tell) => ({ result: replay(jobDir, state, { log, from, ply, ...tell }) }),
+  // The mesh without what was made up, for the part modelled from it (CLEANUP.md K48).
+  onlyScanned: (args) => ({ result: onlyScanned(args) }),
   // What the cleaned scan says of the places the one click was unsure of (CLEANUP.md K81).
   standing: ({ jobDir, state }) => ({ result: standing(jobDir, state) }),
   sample: ({ jobDir, max }) => {

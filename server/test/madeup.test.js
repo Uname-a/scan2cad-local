@@ -5,7 +5,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { madeUpOf, MADE_UP_RGB, SCANNED_RGB } from '../src/cloud/madeup.js'
+import { madeUpFile, madeUpOf, MADE_UP_RGB, SCANNED_RGB } from '../src/cloud/madeup.js'
+import { readState, writeState } from '../src/cloud/clean.js'
+import { leaveOut, leftOutOf, leftOutWords, noteLeftOut, onlyScanned } from '../src/cloud/onlyscanned.js'
 import { writeMeshAs } from '../src/cloud/files.js'
 
 // A 10 mm box, each side a grid of 1 mm squares (1200 triangles), as a binary STL.
@@ -161,3 +163,63 @@ test('a coloured scan: each vertex takes its nearest point’s colour, made up s
   writeMeshAs(stl, file, 'ply', { madeUp: marks.flags, colours: { cloud: cloudWithoutTop(), reach: marks.reach } })
   assert.deepEqual(at(readPly(file).vertices, 5, 5, 0).c, SCANNED_RGB)
 }))
+
+test('the part is modelled from the mesh without its made-up side: the wide patch left open, a narrow one kept', () => withBox(({ dir, stl, tris, marks }) => {
+  const out = path.join(dir, 'part.stl')
+  const count = () => fs.readFileSync(out).readUInt32LE(80)
+  const left = leaveOut({ from: stl, out, flags: marks.flags, across: 8 })
+  const made = marks.flags.reduce((n, f) => n + f, 0)
+  assert.equal(left.patches, 1)
+  assert.equal(left.triangles, made)
+  assert.equal(count(), tris.length - made)
+  // Half a square millimetre a triangle, of the box's 600.
+  assert.equal(left.area, Math.round(made / 2))
+  assert.ok(Math.abs(left.share - made / 1200) < 1e-4)
+  // Every triangle left is one of the scanned ones, in its order.
+  const b = fs.readFileSync(out)
+  const kept = tris.filter((_, k) => !marks.flags[k])
+  kept.forEach((t, k) => assert.equal(b.readFloatLE(84 + 50 * k + 12), t[0][0]))
+  fs.rmSync(out)
+  // No wider than the holes the run fills by itself: it stays, and nothing is written.
+  assert.equal(leaveOut({ from: stl, out, flags: marks.flags, across: 20 }), null)
+  // Marks of another mesh, or most of it made up: as it is.
+  assert.equal(leaveOut({ from: stl, out, flags: marks.flags.slice(1), across: 8 }), null)
+  assert.equal(leaveOut({ from: stl, out, flags: new Uint8Array(tris.length).fill(1), across: 8 }), null)
+  assert.ok(!fs.existsSync(out))
+}))
+
+test('a cleanup: what the person made on purpose is no guess, nor is a scan’s own triangles', () => withBox(({ dir, stl, marks }) => {
+  const out = path.join(dir, 'part.stl')
+  const ask = () => onlyScanned({ jobDir: dir, stl, out, across: 8 })
+  const mesh = (m) => {
+    const s = readState(dir)
+    writeState(dir, { ...s, mesh: { ...s.mesh, ...m } })
+  }
+  fs.mkdirSync(path.dirname(madeUpFile(dir)), { recursive: true })
+  mesh({ method: 'closed', steps: [] })
+  // No marks kept: a mesh made before they were.
+  assert.equal(ask(), null)
+  fs.writeFileSync(madeUpFile(dir), marks.flags)
+  assert.equal(ask().patches, 1)
+  mesh({ steps: [{ id: 'a', op: 'smooth', params: {}, enabled: true }] })
+  assert.equal(ask().patches, 1)
+  mesh({ steps: [{ id: 'b', op: 'mirror', params: {}, enabled: true }] })
+  assert.equal(ask(), null)
+  mesh({ steps: [{ id: 'b', op: 'mirror', params: {}, enabled: false }] })
+  assert.equal(ask().patches, 1)
+  mesh({ method: 'scan', steps: [] })
+  assert.equal(ask(), null)
+}))
+
+test('what was left out is said in the part’s report, for the scan it was left out of alone', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'madeup-'))
+  try {
+    assert.equal(leftOutOf(dir, 'x.stl'), null)
+    noteLeftOut(dir, 'x.stl', { triangles: 10, area: 1200, share: 0.123, patches: 2 })
+    assert.equal(leftOutOf(dir, path.join('input', 'y.stl')), null)
+    const n = leftOutOf(dir, path.join('input', 'x.stl'))
+    assert.match(leftOutWords(n).step, /1,200 mm² in 2 places, 12\.3 % of its mesh/)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})

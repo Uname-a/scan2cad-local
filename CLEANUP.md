@@ -104,7 +104,7 @@ what the review of 2 December found.
 | K45 Quick is quick again | built | the closing's own time varies with the machine's load |
 | K46 A bench on the Revo scans | built |  |
 | K47 A part of known size, scanned | to do |  |
-| K48 The guessed surface marked on the mesh | built | 3MF's colour; "Model this part" carrying it; colour by distance |
+| K48 The guessed surface marked on the mesh | built | 3MF's colour; colour by distance |
 | K49 An audit of the cleanup's code | done; P1s and P2s fixed | C8, F7–F10 |
 | K50 Clouds without normals, measured | built | the same within 0.2 points |
 | K51 Large clouds and large parts, measured | built | 20 million points in 3.5 GB, the view at 144 frames a second |
@@ -713,8 +713,19 @@ In three groups: what is wrong now, what is missing, what could be better.
   amber" on 63920be9, Quick, closed: 5,283 mm², of which 3,814 drawn
   across). The PLY, OBJ and GLB carry the colour, amber and grey; the
   report gives the share and says the STL and 3MF carry none.
-  Open: the 3MF's colour (the engine writes it), "Model this part" carrying
-  the marks, and the mesh coloured by its distance from the cloud.
+  Open: the 3MF's colour (the engine writes it) and the mesh coloured by its
+  distance from the cloud.
+  **Carried into the modelling (24 December).** The part made from a cleanup
+  ("Model this part", or a scan cleaned whole before its run) is modelled
+  from the mesh without its made-up patches wider than the holes the run
+  fills by itself (`cloud/onlyscanned.js`): left open, as a point cloud's
+  unscanned side is, and the report says how much. The cleanup's own mesh and
+  files stay whole. A mesh cut, mirrored, joined or thickened by hand, or kept
+  as scanned, goes as it is: what lies off its points is meant. The bench's
+  plate and bracket, their undersides not scanned, built by the built-in
+  route from their points closed all round and from the same mesh so left
+  open: 75.6 and 96.4 % of the mesh within ±0.1 mm for the plate, 83.1 and
+  96.6 % for the bracket. Not tried on a real cleanup, nor with an AI model.
 - **K49 · An audit of the cleanup's code · M · P1.** The audit of
   30 November was written before any of this, and does not name it: 27
   files and about 8,500 lines in `server/src/cloud`, `public/clean`, the

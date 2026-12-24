@@ -16,6 +16,7 @@ import { apart, limitFor } from './work.js'
 import { CleanWork } from './cleanwork.js'
 import { OPS } from './ops.js'
 import { SelectSession } from './selectsession.js'
+import { noteLeftOut } from './onlyscanned.js'
 import { buildMesh, madeUpFile, textureUvFile, textureViewFile } from './meshing.js'
 import { classifyInputs } from '../meshprep.js'
 import { languageOf, sizesOf } from '../locale.js'
@@ -454,7 +455,15 @@ export class CleanJobs {
       const job = this.#job(id)
       const from = this.#meshReady(this.#dir(id))
       const made = this.jobs.create({ name: job.name, description: job.description, fields: job.fields ?? null, tolerance: job.tolerance, units: 'mm', purpose: MODEL_PURPOSES.includes(purpose) ? purpose : 'cad', source: 'cleanup', group: job.group })
-      fs.copyFileSync(from, this.jobs.inputPath(made.id, path.basename(from)))
+      const to = this.jobs.inputPath(made.id, path.basename(from))
+      // What the mesh made up is left open in the part's copy (onlyscanned.js, K48): no face is fitted to a guess.
+      const across = Number(settingsOf(this.jobs).pipeline?.fillHolesUnderMm) || 8
+      const left = await this.#work(id, 'onlyScanned', { jobDir: this.#dir(id), stl: from, out: to, across }).catch((err) => {
+        this.jobs.log(made.id, `What the cleanup made up could not be told in its mesh: ${err.message}`)
+        return null
+      })
+      if (left) noteLeftOut(this.#dir(made.id), path.basename(from), left)
+      else fs.copyFileSync(from, to)
       return this.jobs.summary(this.jobs.start(made.id, { asked: true }))
     })
   }

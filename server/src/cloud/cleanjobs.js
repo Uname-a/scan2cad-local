@@ -552,14 +552,17 @@ export class CleanJobs {
     return this.jobs.summary(this.jobs.start(made.id))
   }
 
-  /** A part's cleanup sent back to it: the part built again from its mesh, the part before kept as a version. */
-  #backTo(id, part) {
+  /**
+   * A part's cleanup sent back to it: the part built again from its mesh, the part before kept as a version. settled: by
+   * the last answer, whose points the mesh may not follow yet: the part's run makes it again first (wholeclean.js).
+   */
+  #backTo(id, part, { settled = false } = {}) {
     return this.#one(id, async () => {
       const job = this.#job(id)
-      this.#meshReady(this.#dir(id))
+      if (!settled) this.#meshReady(this.#dir(id))
       if (part.status === 'queued' || part.status === 'running') throw Object.assign(new Error('The part is being built: wait for it to finish first.'), { status: 409 })
       job.cleanOf = { id: part.id, at: keepChanged(this.#dir(part.id), this.#dir(id)) }
-      this.jobs.log(id, `Sent back to ${part.name}: the part is built again from this mesh`)
+      this.jobs.log(id, settled ? `Every place is settled: ${part.name} is built from this cleanup` : `Sent back to ${part.name}: the part is built again from this mesh`)
       return this.jobs.summary(this.jobs.start(part.id))
     })
   }
@@ -602,11 +605,24 @@ export class CleanJobs {
     return this.change(id, (s) => changeScan(s, k, body))
   }
 
-  /** What the one click was unsure of answered (findings.js, CLEANUP.md K81): is 'keep', 'take', or null to ask again. */
+  /**
+   * What the one click was unsure of answered (findings.js, CLEANUP.md K81): is 'keep', 'take', or null to ask again. In
+   * the cleanup of a part that waits for these answers (K80), the last one sends it back: the part goes on, and the view
+   * names it (sentTo).
+   */
   answer(id, finding, is) {
     return this.change(id, (s) => answer(s, finding, is)).then((v) => {
       this.jobs.log(id, answerWords(v.findings.find((f) => f.id === finding), is))
-      return v
+      const part = this.jobs.get(this.jobs.get(id)?.cleanOf?.id)
+      if (is === null || part?.status !== 'waiting' || part.waitFor !== 'cleaned' || v.findings.some((f) => !f.answered)) return v
+      return this.#backTo(id, part, { settled: true }).then(
+        () => ({ ...v, sentTo: part.id }),
+        // The answer is kept all the same: the part is sent for by hand.
+        (err) => {
+          this.jobs.log(id, `Every place is settled, but ${part.name} could not be built from it: ${err.message}`)
+          return v
+        },
+      )
     })
   }
 

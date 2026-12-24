@@ -107,11 +107,10 @@ test('a cloud on its table is cleaned whole, once; a clean one is left to the li
   assert.equal((await cleanWhole({ job: { id: 'a', dir, name: 'plate' }, files: [file] }, ctx)).why, 'not a raw capture')
 })
 
-test('a part whose cleanup is unsure waits, goes on as it is, and is built again from the cleanup changed by hand', async () => {
-  const engine = fakeEngine()
-  const used = []
+/** A queue whose runs clean as pipeline.js runJob does, with a part in it whose cleanup is unsure of a block; used: what each run was handed. */
+function waiting(folderName, engine, used) {
   const s = new JobStore({
-    dir: path.join(tmp, 'jobs'),
+    dir: path.join(tmp, folderName),
     engine,
     settings,
     runners: {
@@ -129,10 +128,16 @@ test('a part whose cleanup is unsure waits, goes on as it is, and is built again
       edit: async () => ({}),
     },
   })
-  const cleaning = new CleanJobs(s)
   const part = s.create({ name: 'plate.ply' })
   writeCloudPly(s.inputPath(part.id, 'plate.ply'), unsureScene(), { withNormals: true })
   s.start(part.id)
+  return { s, part, cleaning: new CleanJobs(s) }
+}
+
+test('a part whose cleanup is unsure waits, goes on as it is, and is built again from the cleanup changed by hand', async () => {
+  const engine = fakeEngine()
+  const used = []
+  const { s, part, cleaning } = waiting('jobs', engine, used)
   await settle(s)
   assert.equal(s.get(part.id).status, 'waiting', s.get(part.id).error ?? '')
   assert.equal(s.summary(s.get(part.id)).waitFor, 'cleaned')
@@ -188,4 +193,45 @@ test('a part whose cleanup is unsure waits, goes on as it is, and is built again
   assert.throws(() => cleaning.openFor(plain.id), (e) => e.status === 409 && /no cleanup to open/.test(e.message))
   assert.equal(s.list().length, n)
   assert.equal(readWhole(s.dirOf(plain.id)), null)
+})
+
+test('what a waiting part is unsure of is answered in its cleanup, and with the last answer the part goes on: its mesh made again only where the answer changed it', async () => {
+  for (const [is, folderName] of [['take', 'answered'], ['keep', 'kept']]) {
+    const engine = fakeEngine()
+    const used = []
+    const { s, part, cleaning } = waiting(folderName, engine, used)
+    await settle(s)
+    assert.equal(s.get(part.id).status, 'waiting', s.get(part.id).error ?? '')
+    const open = cleaning.openFor(part.id)
+    await settle(s)
+    const asked = cleaning.findings(open.id).filter((f) => !f.answered)
+    assert.deepEqual(asked.map((f) => f.why), used[0].summary.unsure.map((u) => u.why), 'the same places, as questions')
+    const opens = engine.opens
+    let v
+    for (const f of asked) {
+      assert.equal(s.get(part.id).status, 'waiting', 'until every one is answered')
+      v = await cleaning.answer(open.id, f.id, is)
+    }
+    assert.equal(v.sentTo, part.id)
+    await settle(s)
+    assert.equal(s.get(part.id).status, 'not_done', s.get(part.id).error ?? '')
+    const last = used.at(-1)
+    assert.equal(last.by, 'person')
+    assert.deepEqual(last.summary.unsure, [])
+    assert.deepEqual(last.summary.settled.map((u) => u.answered), asked.map(() => is))
+    assert.equal(readState(wholeDir(s.dirOf(part.id))).mesh.stale, false)
+    if (is === 'take') {
+      assert.ok(last.summary.kept < used[0].summary.kept, 'the block is gone')
+      assert.ok(engine.opens > opens, 'the mesh made again')
+      assert.match(describeWhole(last.summary, last.by).note, /answered: .*: taken away/)
+    } else {
+      assert.equal(last.summary.kept, used[0].summary.kept)
+      assert.equal(engine.opens, opens, 'the mesh as it was')
+    }
+    // The cleanup is the part's own still. Another answer now is a change like any other: the part, built, waits for nothing.
+    assert.equal(cleaning.openFor(part.id).id, open.id)
+    const again = await cleaning.answer(open.id, asked[0].id, is === 'take' ? 'keep' : 'take')
+    assert.equal(again.sentTo, undefined)
+    assert.equal(s.get(part.id).status, 'not_done')
+  }
 })

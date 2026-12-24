@@ -13,6 +13,9 @@
 // job is), with what it was made of (whole.json): a run again takes it as it
 // is. "Open the cleanup" makes a cleanup of its own from it (openWhole); its
 // mesh sent back takes its place (keepChanged), and the part is built again.
+// What the one click was unsure of is asked there, one question at a time
+// (findings.js, K81); a part that waits for them goes on by itself once the
+// last is answered, its mesh made again first where the answers changed it.
 //
 // The mesh is left open where nothing was scanned (method open), or keeps a
 // scan's own triangles where it came as a mesh: drawn closed, a side never
@@ -26,9 +29,9 @@ import { BASE_REACH, LEAST_KEPT, describeCleaned, nearestTo } from './beforerun.
 import { cleanDir, readState, resultFile, writeState } from './clean.js'
 import { cleanedName, runClean, sameStamp, stampOf } from './cleanjobs.js'
 import { BUILT_IN } from './cleanpresets.js'
+import { findingsOf } from './findings.js'
 import { OPS } from './ops.js'
 import { readCloud } from './store.js'
-import { unsureWords } from './selfcheck.js'
 import { apart } from './work.js'
 
 /** The part's own cleanup, in its job's folder: input, clean and out, as a cleanup job has them. */
@@ -92,7 +95,10 @@ function put(from, to) {
   }
 }
 
-/** A cleanup's state in the words the part keeps of it: what was read and kept, what each step took, what is unsure. */
+/**
+ * A cleanup's state in the words the part keeps of it: what was read and kept, what each step took, what is unsure and
+ * not answered, and what was answered (K81).
+ */
 export function summaryOf(dir, extra = {}) {
   const state = readState(dir)
   const points = state.scans.reduce((n, s) => n + s.count, 0)
@@ -101,6 +107,7 @@ export function summaryOf(dir, extra = {}) {
     return { op, words: OPS[op]?.words ?? op, removed: st.before - st.after, ...(st.error ? { error: st.error } : {}) }
   })
   const p = state.preset ?? {}
+  const found = findingsOf(state)
   return {
     scans: state.scans.length,
     points,
@@ -108,7 +115,8 @@ export function summaryOf(dir, extra = {}) {
     steps,
     found: p.found ?? [],
     partKept: p.partKept ?? null,
-    unsure: (p.unsure ?? []).map((u) => ({ ...u, words: unsureWords(u) })),
+    unsure: found.filter((f) => !f.answered).map(({ why, share, name, at, words }) => ({ why, share, name, at, words })),
+    settled: found.filter((f) => f.answered).map(({ why, words, answered }) => ({ why, words, answered })),
     ...(p.aligned ? { placed: p.aligned.placed } : {}),
     mesh: { triangles: state.mesh.current?.triangles ?? null, closed: state.mesh.current?.closed ?? null },
     ...extra,
@@ -149,6 +157,13 @@ export async function cleanWhole({ job, files }, { engine, settings, log = () =>
   const had = readWhole(job.dir)
   if (had && sameKey(had.key, key)) {
     if (!had.whole) return { whole: false, why: had.why }
+    if (readState(dir).mesh.stale) {
+      // Its answers changed the points (K81): the mesh made of them again, nothing else played again.
+      log('What the cleanup was unsure of was answered: its mesh made again')
+      await runClean({ id: job.id, dir, name: job.name, units: job.units ?? null, capture: job.capture ?? null }, { engine, settings, log, signal })
+      had.summary = summaryOf(dir, { why: had.summary?.why })
+      writeWhole(job.dir, had)
+    }
     const file = meshOf(dir)
     if (file) {
       log(had.by === 'person' ? 'Cleaned as you changed it: the cleanup taken as it stands' : 'Cleaned whole before: the cleanup taken as it stands')
@@ -204,9 +219,11 @@ export async function cleanWhole({ job, files }, { engine, settings, log = () =>
 /** What a cleanup took, in one line of English: the report's preparation line and the log. */
 export function describeWhole(s, by = 'app') {
   const d = describeCleaned({ points: s.points, kept: s.kept, steps: s.steps })
+  const settled = (s.settled ?? []).map((u) => `${u.words}: ${u.answered === 'keep' ? 'kept' : 'taken away'}`)
+  const notes = [...(settled.length ? [`answered: ${settled.join('; ')}`] : []), ...(s.unsure?.length && by !== 'person' ? [`unsure of: ${s.unsure.map((u) => u.words).join('; ')}`] : [])]
   return {
     step: d.step.replace(/^cleaned the scan first \([^)]*\)/, `cleaned the scan whole first (${by === 'person' ? 'as changed by hand' : s.why ?? 'a raw capture'})${s.scans > 1 ? `, ${s.placed ?? s.scans} of ${s.scans} scans placed on one another and merged` : ''}`),
-    note: s.unsure?.length && by !== 'person' ? `unsure of: ${s.unsure.map((u) => u.words).join('; ')}` : undefined,
+    note: notes.length ? notes.join('. ') : undefined,
   }
 }
 
@@ -230,6 +247,7 @@ export function keepChanged(jobDir, from) {
   fs.rmSync(next, { recursive: true, force: true })
   try {
     for (const d of ['input', 'clean', 'out']) fs.cpSync(path.join(from, d), path.join(next, d), { recursive: true, preserveTimestamps: true })
+    // Sent as it stands: what is not answered in it is taken as settled.
     const summary = summaryOf(next, { why: had.summary?.why, unsure: [] })
     const at = new Date().toISOString()
     fs.writeFileSync(path.join(next, KEPT), JSON.stringify({ key: had.key, whole: true, by: 'person', at, summary }, null, 1))

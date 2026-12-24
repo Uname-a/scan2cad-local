@@ -549,7 +549,8 @@ async function runJob(job, ctx, run = {}) {
         log(`Cleaned whole before modelling: ${(w.summary.points - w.summary.kept).toLocaleString('en')} of ${w.summary.points.toLocaleString('en')} points taken away`)
       } else log(`Not cleaned whole before modelling: ${w.why}`)
     } catch (err) {
-      if (err.code === 'cancelled' || signal?.aborted) throw err
+      // A cleanup the person changed or answered is what the part is to be made of: not modelled without it.
+      if (err.code === 'cancelled' || signal?.aborted || changedByHand(job.dir)) throw err
       const said = `The scan could not be cleaned whole before modelling (${err.message}): only what is surely not the part is taken away.`
       result.warnings.push(said)
       log(said)

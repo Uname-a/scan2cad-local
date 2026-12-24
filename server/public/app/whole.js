@@ -29,7 +29,7 @@ export function showWhole(job, result) {
   $('#d-unsure').hidden = !waits
   if (waits) {
     const list = (w?.unsure ?? []).map((u) => `<li>${esc(unsureText(u, t))}</li>`).join('')
-    $('#d-unsure-say').innerHTML = `<b>${esc(t('Your turn.'))}</b> ${esc(t('The scan was cleaned first, and the app is not sure it took the right things. Look at it in the 3D view, then go on or change the cleanup.'))}${list ? `<ul>${list}</ul>` : ''}`
+    $('#d-unsure-say').innerHTML = `<b>${esc(t('Your turn.'))}</b> ${esc(t('The scan was cleaned first, and the app is not sure of what is listed here. Open the cleanup to settle each with a click, and the part is then built. Or go on as it is.'))}${list ? `<ul>${list}</ul>` : ''}`
   }
   $('#d-whole').hidden = !w || !(FINISHED.includes(job.status) || waits)
   if (!$('#d-whole').hidden) $('#d-whole-say').textContent = lineOf(w)

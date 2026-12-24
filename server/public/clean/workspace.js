@@ -2447,6 +2447,15 @@ function showPlayed() {
     : t('Several scans: align them, then Tidy it up with {name}.', { name: presetWords(p.name) })
 }
 
+/** The app turned to Scan to CAD and a part shown there, unless another was opened meanwhile. */
+async function toPart(id) {
+  const gone = leaving()
+  const [{ setMode }, { select }] = await Promise.all([import('../app/upload.js'), import('../app/detail.js')])
+  if (gone()) return
+  setMode('cad')
+  select(id)
+}
+
 /** What it was unsure of (CLEANUP.md K81): what findings.js needs of the view and the list. */
 function initUnsure() {
   initFindings({
@@ -2465,7 +2474,16 @@ function initUnsure() {
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? res.statusText)
       return unpack(await res.arrayBuffer())
     },
-    answer: (id, is) => changed(post(`findings/${id}`, { answer: is }), { told: true }),
+    answer: async (id, is) => {
+      const gone = leaving()
+      await changed(post(`findings/${id}`, { answer: is }), { told: true })
+      // The last place a waiting part asked about (CLEANUP.md K80): it goes on, and is shown.
+      if (gone() || !view?.sentTo) return
+      const part = view.sentTo
+      delete view.sentTo
+      notify(t('Every place is settled: the part is now built from this cleanup.'))
+      await toPart(part)
+    },
     leaving,
     align: async ({ step }) => {
       const gone = leaving()
@@ -3046,11 +3064,8 @@ function initMesh() {
     try {
       const purpose = $('#next-purpose')?.value
       const made = await post('model', { purpose: ['cad', 'print', 'sheet'].includes(purpose) ? purpose : 'cad' })
-      const [{ setMode }, { select }] = await Promise.all([import('../app/upload.js'), import('../app/detail.js')])
       // Another part opened meanwhile stays: the new one is in the list.
-      if (gone()) return
-      setMode('cad')
-      select(made.id)
+      if (!gone()) await toPart(made.id)
     } catch (err) {
       fail(err)
     } finally {

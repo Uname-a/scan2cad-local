@@ -12,6 +12,7 @@ import { applyRot, rotationOf } from '../bench/shapes.js'
 import { pickMesh } from '../public/mesh/meshpick.js'
 import { packed, unpacked } from '../public/studio/labels.js'
 import { RegionWork } from '../public/studio/regionwork.js'
+import { ringOf, roundOf } from '../public/studio/surfit.js'
 import { dropDraft, hasDraft, keepDraft, readStudioRegions, writeDraft } from '../src/studioregions.js'
 
 const DEG = Math.PI / 180
@@ -140,4 +141,38 @@ test('regions kept beside the part: a draft until it is updated, and taken up on
   assert.equal(other.list().regions.find((r) => r.id === big.id).name, 'Base')
   assert.ok(!fresh('plate').take(had, await unpacked(had.labels)))
   fs.rmSync(dir, { recursive: true })
+})
+
+test('a cylinder, a cone and a ring are found from a patch of them with noise on it', () => {
+  const axis = [0.36, 0.48, 0.8]
+  const u = [0.8, -0.6, 0]
+  const v = [axis[1] * u[2] - axis[2] * u[1], axis[2] * u[0] - axis[0] * u[2], axis[0] * u[1] - axis[1] * u[0]]
+  let seed = 7
+  const noise = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 0.02
+  /** Places on a third of the turn: (a, h) gives how far out, how far along, and the normal's shares out and along. */
+  const patch = (at) => {
+    const [P, N] = [[], []]
+    for (let i = 0; i < 20; i++)
+      for (let j = 0; j < 20; j++) {
+        const a = (i / 19) * (2 * Math.PI) / 3
+        const { rho, h, out, up } = at(j / 19)
+        const n = [0, 1, 2].map((k) => out * (Math.cos(a) * u[k] + Math.sin(a) * v[k]) + up * axis[k])
+        const e = noise()
+        for (let k = 0; k < 3; k++) P.push(5 + rho * (Math.cos(a) * u[k] + Math.sin(a) * v[k]) + h * axis[k] + e * n[k])
+        N.push(...n)
+      }
+    return [Float64Array.from(P), Float64Array.from(N)]
+  }
+  const near = (x, y, by, what) => assert.ok(Math.abs(x - y) < by, `${what}: ${x} for ${y}`)
+  const round = roundOf(...patch((t) => ({ rho: 12, h: 10 * t, out: 1, up: 0 })))
+  near(round.r, 12, 0.02, 'cylinder')
+  near(angle(round.axis, axis), 0, 0.1, 'its axis')
+  const k = 15 * DEG
+  const cone = roundOf(...patch((t) => ({ rho: 8 + 10 * t * Math.tan(k), h: 10 * t, out: Math.cos(k), up: -Math.sin(k) })), { cone: true })
+  near(cone.halfAngle, 15, 0.15, 'cone')
+  near(angle(cone.axis, axis), 0, 0.15, 'its axis')
+  const ring = ringOf(...patch((t) => ({ rho: 20 + 3 * Math.cos(1.5 * t), h: 3 * Math.sin(1.5 * t), out: Math.cos(1.5 * t), up: Math.sin(1.5 * t) })))
+  near(ring.R, 20, 0.05, 'ring')
+  near(ring.r, 3, 0.05, 'its tube')
+  near(angle(ring.axis, axis), 0, 0.15, 'its axis')
 })

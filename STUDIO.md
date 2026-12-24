@@ -768,9 +768,9 @@ and W59, which it leans on.
 
 ### Phase 6 · What the second build left open or untried (23 December)
 
-**Open (24 December):** W75, W76, W80 to W86 and W92's half in the engine.
-**Done:** W73, W74, W77 to W79, W87 to W91, each with its row in the
-table.
+**Open (24 December):** W81 to W85, W86's P3 file and W92's half in the
+engine. **Done:** W73 to W80, W86 but that file, W87 to W91, each with its
+row in the table.
 
 Asked for by the user: every open or unproven point as a task. The table
 "Where it stands" has each in its own row's words. **(Owner)** marks one that
@@ -788,7 +788,7 @@ waits for a decision or for something only the owner has.
 - **W75 · clean · S · P3 · The count under the view while the tools act on
   the mesh** *(Done.)* still gives the points. It gives the triangles.
 - **W76 · clean · M · P3 · A change to the mesh without making every step
-  again.** One stroke of Smooth takes a second in the engine, and the whole
+  again.** *(Done.)* One stroke of Smooth takes a second in the engine, and the whole
   wait is 1 to 3.4 minutes, because each step on the mesh is made anew.
 - **W78 · Studio · M · P3 · A handle for the rest of the extrudes:** *(Done.)* one of a
   body's face, one up to something, and a coil's length (W62 has the others).
@@ -796,7 +796,7 @@ waits for a decision or for something only the owner has.
   it, as a line, an arc, a circle and a curve are (W59).
 - **W79 · E · S · P3 · A heavily drafted part about 2° askew** *(Done.)* can be taken
   for one that stands square (W44).
-- **W80 · both · S · P3 · More than 200 selections inside one another** are
+- **W80 · both · S · P3 · More than 200 selections inside one another** *(Done.)* are
   refused, in plain words (W42).
 - **W90 · both · A small whole gear named by the wrong pressure angle.** Built
   24 December (the table below).
@@ -837,7 +837,8 @@ waits for a decision or for something only the owner has.
 - **W85 · both · M · P3 · On Linux and macOS (Owner: a Mac).** The freeze
   guard's reading on a live Chrome on Linux; on macOS it reads nothing yet
   (`ps -M` or `proc_pidinfo`), and the one menu bar that both windows share.
-- **W86 · clean · S · P3 · A cloud past the worker's memory** (over 11.5
+- **W86 · clean · S · P3 · A cloud past the worker's memory** *(Done but the P3
+  file.)* (over 11.5
   million points with normals), its words seen; marker dots timed on a quiet
   machine (51 s by the clock on a busy one, 17 s of them work); a scanner's
   own P3 file (W69).
@@ -975,6 +976,9 @@ at in the running app before the next, and committed.
 | W73 | done 24 December (669b36b): while a part is changed or built again, the view keeps its place and its height, in both levels. The run’s steps stand in the view’s lower right corner, and the lines over the view stay, greyed. Read frame by frame: in Simple at 1280 px the view went from 248 to 522 px and back before, and stands at 248 now. A first build by the built-in route has a line where the finished part’s comes. **For the owner to see:** at its least height, 280 px, the steps cover a corner of the part. Still moves: by 21 px in Engineer at 760 px wide, by a line where the result brings or takes “what to do next”, and at the start of a first build as the axes card goes. Not tried: a first build by an AI model. |
 | W74 | done 24 December (33f9f9d): when a tool’s step is taken back is decided in one place, `studio/another.js`, with a test for each way it can end. |
 | W75 | done 24 December: with the tools turned to the mesh the line under the view counts its triangles and gives the mesh’s own size, and the points again with the tools back on them (`clean/countline.js`). |
+| W76 | done 24 December (`cloud/meshplayed.js`): each mesh made is kept under a name worked out from all that made it (up to four, 500 MB beside the latest), so a new step is made on the one before it and Undo and Redo bring one back with no step played. A cloud mesh of 2,425,535 triangles, on the engine, each made as before and as now on a busy machine: a stroke of Smooth 98.7 and 115.0 s before, 49.4 and 47.3 s now; Undo 103.8 s before, 9.7 s now; Redo 10.2 s. Of 253,836 triangles: a stroke 6.2 to 7.2 s before, 5.6 s now; Undo and Redo 1.5 s. Every STL was the same byte for byte both ways. A stroke still takes most of a minute on the large one: the engine opens the mesh, checks it and writes it for each. |
+| W80 | done 24 December: past 60 on one another a selection is written as a row, the first and then each step on it (`clean/selectrow.js`), so a selection of hundreds of steps is sent, kept, played and undone as any other, and takes the same points and triangles as before. Only the last step is worked out anew, as before. Selections nested another way (inside a second part, which the page never makes) are still refused past 200. A selection's request may hold 16 MB. The step list and the tests; in the page, 80 presses of Grow on 47,670 points were answered in half a second. The page's own reading of a mesh selection takes the rows too (`mesh/meshpick.js`). |
+| W86 | done 24 December but a scanner's own P3 file, which waits for one: nothing had to change. A real scan five times over, 14,403,160 points with normals, opened in the page: the first rectangle says “working… This is a large scan, so selecting takes longer here.” and is there in 1.2 s, the next says “working…” and takes 1.9 s, Grow 17.8 s. Reading the file took 11.2 s. Its marker dots were looked for in 38.6 s by the clock, 37.8 s of them work, so on a machine with little else to do (it had other work, but not enough to hold it up). The scan has none, and no colour: a cloud that large with dots or colour was not tried. |
 | W77 | done 24 December (89f9352), as the owner decided: asked first where nobody pressed a button, else the model named. One gate, in the queue: a press names the paid model and agrees to it for that run; the inbox, a file opened from the file manager, a queue kept across a restart, or a model changed since the press wait for an OK (in the list, the part’s pane, `scan2cad allow` or `POST /api/queue/allow`), keeping their place while the others go on. A paid second opinion or fallback nobody was told of is left out of the run. Left: the desktop notice seen in the running app; “Scan with …” and a cleanup’s last answer with a paid model set up. |
 | W78 | done 24 December (ad01b9f, 8da91da): an extrude of a body’s face, the offset of “To plane”, both sides at once and a coil’s length are dragged in the view; from a body’s skin, the end alone. Each seen on the fulcrum, in inches too. **For the owner to see:** a coil is built on Preview only, not as it is dragged: one turn took the engine 14 s, 3.5 turns 95 s, and one of 3 turns gave up at 300 s on a busy machine. Up to a face, a body or the scan there is nothing to drag. The engine (0.15.11) changes an extrude pulled from a face and then refuses with “There is no feature 0.”; `studio.js` reads that as done, the engine’s own fault is still there. |
 | W79 | done 24 December (7f3704b): walls that lean evenly about upright say that the part stands square; evenly about another way, that it lies askew, where a boss, a bore or square ribs say so too. Of 48 ways of lying 1.5 to 3° askew, a 5° dome with a boss is found in 35 (none before), a ribbed one in 46 (28), the cover of the test bench in 44 (29); no alarm on any of those parts laid square, and none new in 320,000 made-up ones. One tried to its end: a 5° cover the engine had laid 6.9° askew came out at 56.2 % and 22 angles off as laid, and at 99.3 % with none off after the axes the app proposed. Not to be told: a cover whose drafts are uneven, with nothing on it undrafted (28 of 48, as before). A little worse: uneven drafts with a flat top are missed in 3 to 6 % of made-up parts, 1 % before. |

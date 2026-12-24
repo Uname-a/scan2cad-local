@@ -497,6 +497,13 @@ named items (X2 to X7, X10, X12, X16); the nine language tests that turned
 every push red on GitHub, which let a language on hold lack texts now (W38); the sizes and numbers to
 change kept on a part drawn as half and mirrored (d86a6db).
 Batch 1, the cleanup: K82 to K90, with SR14 and SR9 (24 December).
+Batch 5, the small mends: a spline's tooth on a body turned at its root (W91);
+Y50's slots, in a check; "trial" on a route's scans and the scan's temperature
+in the record (REQ-42, Y107); what the privacy note could not say truthfully
+(`docs/licensing-plan.md`, section 11); the end date in the signed update list
+(S14) and a build attestation (REL-3), both first used by the next release; C8,
+F7 to F10 (`AUDIT-2026-11-30.md`); W75, W76, W80, and W86 but a scanner's own P3
+file, which waits for one; K91 to K94; the 3MF's colours (K48, K53, K63).
 K80 is in, switched off: its "Done
 when" is not met. K90's is met but for the thinnest places: 2.0 % of the moulded
 cap's hollow reads under its wall, where the part itself is thin. The engine's pin is `7300ac9`: Y45, Y46, Y47 and the virtual caliper in
@@ -505,7 +512,7 @@ splines (`ec7bc08`).
 
 **1. Land what is built.** Nothing waits (24 December, afternoon): every
 branch is in `dev`, in both repositories, and the finished ones are deleted.
-The row it had left, Y50's slots in a check, stands in batch 5.
+The row it had left, Y50's slots in a check, is built too.
 
 **2. Next, no input needed.** One batch at a time to one worker, each in the
 order given, two or three workers at once.
@@ -517,7 +524,6 @@ order given, two or three workers at once.
 | P1 | 4 In place of QuickSurface Pro and Design X, by hand | now | X1's measuring; X40, X29, X11; X13; X37; X23, X26, X24 (after batch 9's Extend); X1's mending. Then what the built ones left: X16 (a box; rounds and chamfers in *Every region*), X7 (By symmetry's time, an edge as a line), X4 (the slider's 5.6 s), X5 (split by a line drawn) |
 | P1 | 9 Banana Scan, for batch 4 | now | X21's Extend (a P2, but X24 needs it); X25, with what is left of row 5 of the engine's table below; X10's half in the engine; Y94's half in the engine; W92's "There is no feature 0"; a time limit that holds for a patch network over a whole part (W43) |
 | P1 | 10 What the scan does not show | now | A10, reference photos for the AI model (asked for by the owner, 24 December); B8's rest (points picked on the page, a flat part turned over); then Y91, scan again where the model asks |
-| P1 to P3 | 5 Small mends | now | *Done 24 December:* a spline's tooth on a body turned at its root (W91); Y50's slots, in a check; "trial" on a route's scans and the scan's temperature in the record (REQ-42, Y107); what the privacy note could not say truthfully (`docs/licensing-plan.md`, section 11); the end date in the signed update list (S14) and a build attestation (REL-3), both first used by the next release; C8, F7 to F10 (`AUDIT-2026-11-30.md`). *Left:* W75, W76, W80, W86 but its P3 file. K91 to K94. The 3MF's colours (K48, K53, K63) |
 | P1, P2 | 11 Captures, without driving the scanner | 8 | A plan chosen as a scan comes through the bridge (Y49, Y16); the fusion helper in the installers, with its choice in Settings (Y55); Y71 on full-field frames, Y19's half-size depth. Then Y93's sums, Y15, Y17's test, Y21's rest, the bridge's half of Y42 and Y78, Y95, Y88's part temperature, Y97, Y80, Y83, Y98 on a recorded scan, Y43's list |
 | P2 | 12 Batch 4's second round | 4, 9 | X14, X32, X31, X41, X9, X38, X8, X39, X30, X15, X20, X17, the rest of X21, X35, X28, X18, X42's own keys, X45. X44 puts them in another order once it was run |
 | P2, P3 | 6 What is left | 8, 4 | the gaps in A2 to A7 and D7; SR12, SR7, SR5's part in the engine; GP7's two rows for this computer (Edge, a virtual machine with no card); GP19's look at the kernel's time; D9; Y53's feet |
@@ -642,11 +648,11 @@ the plan that owns it:
 - The window: `STUDIO.md` phase 5 (W41 to W72): built the same day, but the
   translations (W38, on hold) and the built app's own check (W71, needs an
   installer). Its table "Where it stands" says for each what was seen and
-  what was not tried. Of phase 6 (W73 on), open are W75, W76, W80 to W86
-  and the engine's half of W92.
+  what was not tried. Of phase 6 (W73 on), open are W81 to W85, W86's P3
+  file and the engine's half of W92.
 - The cleanup: `CLEANUP.md` phase 8 (K80 to K94): K81 built, K80 built and
   measured, off by default as it is not yet as good as by hand on every scan;
-  K82 to K90 built, K91 to K94 not built.
+  K82 to K94 built.
 - New functions: `ROADMAP.md` A9, B7, B8 and D8, built; D9, not built, nor
   A10 (reference photos) and D10 (your own agent or ChatGPT plan in place of a
   key), both added on 24 December.

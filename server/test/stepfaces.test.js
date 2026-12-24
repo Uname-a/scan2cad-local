@@ -96,3 +96,14 @@ test('a part’s faces are read once, and again when its STEP is another; a part
   assert.equal(shownStep(dir, { step: { file: '../Part.step' } }), null)
   assert.equal(facesHeader(file), null)
 })
+
+test('a scan checked against the person’s own CAD part: the faces are of the STEP that came with it', async () => {
+  const dir = tmp()
+  fs.mkdirSync(path.join(dir, 'input'))
+  fs.writeFileSync(path.join(dir, 'input', 'Drawn.step'), STEP)
+  const result = { inspect: { reference: 'Drawn.step' }, step: null }
+  assert.equal(shownStep(dir, result), path.join(dir, 'input', 'Drawn.step'))
+  assert.equal(facesHeader(await partFaces(dir, result, { read: writeStepFaces })).faces.length, 6)
+  assert.equal(shownStep(dir, { inspect: { reference: '../Drawn.step' } }), null)
+  assert.equal(shownStep(dir, { inspect: { reference: 'Gone.step' } }), null)
+})

@@ -514,6 +514,19 @@ export function createViewer(el, { cubeHost = null } = {}) {
     for (const i of was) paintFace(solid, i)
   }
 
+  /** A STEP's faces as one skin of triangles, as an STL has them; null where they cannot be read. */
+  function soupOf(buffer) {
+    try {
+      const { positions, normals, indices } = parseFaces(buffer)
+      const g = new THREE.BufferGeometry()
+      g.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+      g.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
+      g.setIndex(new THREE.BufferAttribute(indices, 1))
+      return g.toNonIndexed()
+    } catch {
+      return null
+    }
+  }
   /**
    * The part's surface split fine enough to carry its readings' colours, each
    * corner coloured by the readings round it: { geometry, partD, grid, radius,
@@ -814,7 +827,8 @@ export function createViewer(el, { cubeHost = null } = {}) {
      * Show a job's model and scan; does nothing when that job's files are
      * already shown. deviation: the job's result.deviationMap, or null —
      * with it, the part and the points carry the deviation's colours.
-     * faces: the job has a STEP, its faces asked for too.
+     * faces: the job has a STEP, its faces asked for too;
+     * without an STL (the person's own CAD part, a scan checked against it) they are the part.
      */
     async show(jobId, stlName, stamp, deviation = null, pieceName = null, toRun = null, faces = false) {
       const key = `${jobId}/${stlName}/${pieceName}/${stamp}/${toRun ? toRun.join(',') : ''}`
@@ -830,7 +844,7 @@ export function createViewer(el, { cubeHost = null } = {}) {
         deviation?.reference ? get(`/api/jobs/${jobId}/deviation/reference`) : null,
         deviation?.scan ? get(`/api/jobs/${jobId}/deviation/scan`) : null,
         pieceName ? get(`/api/jobs/${jobId}/out/${encodeURIComponent(pieceName)}`) : null,
-        faces && stlName ? get(`/api/jobs/${jobId}/faces`) : null,
+        faces ? get(`/api/jobs/${jobId}/faces`) : null,
       ])
       // Without readings on the scan, its plain points.
       const pts = scanD ? null : await get(`/api/jobs/${jobId}/scan-points`)
@@ -844,8 +858,9 @@ export function createViewer(el, { cubeHost = null } = {}) {
       if (partD || scanD) dev = { on: true, T: deviation.tolerance, R: 5 * deviation.tolerance, modelD: null, partD: null, scanD: null, grid: null, radius: 0 }
       // Files written in the scanner's coordinates come back to the run's axes, where the scan and readings are.
       const placed = (g) => (toRun ? g.applyMatrix4(new THREE.Matrix4().set(...toRun)) : g)
-      if (stl) {
-        let geometry = placed(new STLLoader().parse(stl))
+      const soup = stl ? placed(new STLLoader().parse(stl)) : stepFaces && soupOf(stepFaces)
+      if (soup) {
+        let geometry = soup
         if (partD) {
           const read = readPart(geometry, new Float32Array(partD))
           geometry = read.geometry

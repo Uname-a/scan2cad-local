@@ -472,7 +472,9 @@ export async function showViewer(job, files, result) {
     }
     return
   }
-  if (!stl && !waiting) {
+  // A scan checked against the person's own CAD part exports nothing of it: the view shows their STEP.
+  const theirs = Boolean(result?.inspect?.reference && result.deviationMap)
+  if (!stl && !waiting && !theirs) {
     wrap.hidden = true
     offTools()
     showDeviation(null)
@@ -485,7 +487,7 @@ export async function showViewer(job, files, result) {
     if (passedOver(job)) return uncover()
     // Files in the scanner's coordinates: turned back into the run's axes to sit on the scan here.
     const toRun = result?.exportFrame === 'scan' && result?.frame ? toRunMatrix(result.frame) : null
-    const got = await viewer.show(job.id, waiting ? null : stl.name, `${stl?.size ?? 'scan'}-${job.finished ?? ''}`, waiting ? null : (result?.deviationMap ?? null), waiting ? null : (pieceFile?.name ?? null), toRun, !waiting && Boolean(result?.step?.file)).finally(uncover)
+    const got = await viewer.show(job.id, waiting || !stl ? null : stl.name, `${stl?.size ?? 'scan'}-${job.finished ?? ''}`, waiting ? null : (result?.deviationMap ?? null), waiting ? null : (pieceFile?.name ?? null), toRun, !waiting && (theirs || Boolean(result?.step?.file))).finally(uncover)
     // Another part picked while this one's model loaded: its tools (the axes' Build, the hints) stay the other's, or
     // "Build with these axes" on the part on screen would build this one (AUDIT-2026-11-30 U2).
     if (passedOver(job)) return
@@ -503,7 +505,8 @@ export async function showViewer(job, files, result) {
     if (!got) return // already shown
     if (lastShown !== job.id) {
       lastShown = job.id
-      viewer.setLook('faces')
+      // Checked against the person's own part: where the scan differs from it is what was asked, and it is the scan that is off.
+      viewer.setLook(theirs ? 'deviation' : 'faces')
       $('#v-inferred').checked = false
       if (scanAlone() && got.model) {
         $('#v-model').checked = true
@@ -527,6 +530,8 @@ export async function showViewer(job, files, result) {
       viewer.setVisible({ model: $('#v-model').checked, scan: true })
     }
     showDeviation(got.deviation)
+    const ends = theirs ? [t('short of the CAD part'), t('beyond the CAD part')] : [t('scan inside the part: part too big'), t('scan outside the part: part too small')]
+    $('#v-legend-ends').querySelectorAll('span').forEach((el, i) => (el.textContent = ends[i]))
     const plain = waiting
       ? t('The scan as aligned, before modelling.')
       : got.deviation

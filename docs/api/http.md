@@ -287,7 +287,8 @@ part, NaN where nothing counts.
 ### `GET /api/jobs/{id}/faces`
 
 The faces of the part's STEP file, for the 3D view (`stepfaces.js`), in the
-axes the part is measured in. Binary, little-endian: `S2F1`, the header's
+axes the part is measured in; of a scan checked against a CAD part, that
+part's. Binary, little-endian: `S2F1`, the header's
 length (uint32), the header (JSON), then positions (float32 `x, y, z` per
 corner), normals (the same), triangles (uint32, three corners each) and edges
 (float32 `x, y, z` of a segment's two ends). The header has `corners`,

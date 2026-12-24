@@ -101,7 +101,8 @@ const figures = (p) =>
     p.mm3 === null ? '' : tu('{n} mm³', { n: volumeNum(p.mm3, 1) }),
     p.area === null ? '' : tu('{n} mm²', { n: areaNum(p.area, 1) }),
     p.at ? tu('at ({at}) mm', { at: p.at.map((v) => len(v, 1)).join('; ') }) : '',
-    p.madeBy ? t('made by {feature}', { feature: p.madeBy }) : '',
+    // The person's own CAD part has no features here.
+    p.madeBy && !detail.result?.inspect ? t('made by {feature}', { feature: p.madeBy }) : '',
   ]
     .filter(Boolean)
     .join(' · ')

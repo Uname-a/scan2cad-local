@@ -51,7 +51,8 @@ export async function showAxes(job) {
   const { DIRS, LABEL, sides } = await import('../axes.js')
   const waiting = job.status === 'waiting'
   document.querySelector('[data-tool="axes"]').classList.toggle('eng', !waiting)
-  setAvail('axes', waiting || FINISHED.includes(job.status))
+  // A scan checked against the person's CAD part lies in that part's axes.
+  setAvail('axes', waiting || (FINISHED.includes(job.status) && !job.result?.inspect))
   const key = `${job.id}/${job.finished}`
   if (axesKey !== key) {
     axesKey = key

@@ -100,10 +100,12 @@ export async function showRegions() {
   const grey = hex(NONE)
   labels.forEach((l, i) => rgb.set(l < 0 ? grey : colours[l], 3 * i))
   viewer.setRegionColours(rgb)
+  // A scan checked against the person's own CAD part: nothing of it is made here.
+  const makes = !job.result?.inspect
   const { counts, sharePct } = labelCounts(labels, list.length)
   note.textContent = t('{pct} % of the scan’s points lie on one of these faces; grey on none (rounds, edges and scatter).', { pct: sharePct })
   $('#r-list').innerHTML = list
-    .map((f, i) => (counts[i] ? `<li><span class="sw" style="background:${f.colour}"></span>${esc(faceWords(f))}${makeWords(f) ? ` <button type="button" class="link" data-make="${i}">${esc(makeWords(f))}</button>` : ''}${f.kind === 'plane' ? ` <button type="button" class="link" data-sketch="${i}">${esc(t('Sketch here'))}</button>` : ''}</li>` : ''))
+    .map((f, i) => (counts[i] ? `<li><span class="sw" style="background:${f.colour}"></span>${esc(faceWords(f))}${makes ? ` <button type="button" class="link" data-make="${i}">${esc(makeWords(f))}</button>` : ''}${makes && f.kind === 'plane' ? ` <button type="button" class="link" data-sketch="${i}">${esc(t('Sketch here'))}</button>` : ''}</li>` : ''))
     .join('')
   made = { job: job.id, at: job.finished, list }
 }

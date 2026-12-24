@@ -69,6 +69,8 @@ button.link:hover { text-decoration: underline; }
 /* An icon (icons.js): in the colour and on the line of the text beside it. */
 .ico { display: inline-block; flex: none; vertical-align: -0.28em; }
 .nowrap { white-space: nowrap; }
+/* For a screen reader alone (say.js). */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 input, select, textarea { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--field-line); border-radius: var(--radius-s); padding: 6px var(--s2); width: 100%; }
@@ -171,10 +173,12 @@ body.dragging .pane { outline: 2px dashed var(--accent); outline-offset: -8px; }
 .new-dlg > footer { flex-wrap: wrap; border: 0; border-top: 1px solid var(--line); }
 .new-dlg > footer .check { margin: 0 auto 0 0; flex: 1 1 220px; }
 .new-dlg > footer .cost-line { flex: 1 1 100%; }
+.new-dlg > footer .time-line { flex: 1 1 100%; margin: 0; }
 .new-body { flex: 0 1 auto; min-height: 0; overflow: auto; display: grid; gap: var(--s3); padding: var(--s3) var(--s4); }
 .new-body > label, .new-body > p { margin: 0; }
 .new-body .two { margin: 0; }
 .new-body .two label { margin: 0; }
+.new-body .two .wide { grid-column: 1 / -1; margin: 0; }
 .new-body .next { max-height: none; overflow: visible; }
 .new-body .purpose, .new-body .clean-with { padding: 0; font-size: inherit; }
 .new-body .purpose-note { margin: calc(-1 * var(--s2)) 0 0; }
@@ -235,6 +239,8 @@ body[data-mode="clean"] .empty-cad, body:not([data-mode="clean"]) .empty-clean {
 .scan-steps input { margin-top: 2px; }
 /* What has changed behind a part's reports since they were made (CAPTURE.md Y107). */
 .behind { margin: 2px 0 0; color: var(--warn); }
+/* Why a change was not made, said once (app/refusals.js). */
+.refused { margin: 2px 0 0; color: var(--bad); }
 /* "Scan with …" and the waiting for its scan (CAPTURE.md Y12). */
 .scan-go { display: flex; flex-direction: column; gap: var(--s1); margin: 0 var(--s1); }
 .scan-go:empty { display: none; }
@@ -289,9 +295,53 @@ body[data-level="simple"] .jobs-tools input { flex: 1.3 1 0; min-width: 0; }
 .jobs .job { width: 100%; text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-s); padding: var(--s2) 10px; display: grid; grid-template-columns: 1fr; gap: 2px var(--s2); align-items: center; }
 .jobs .job.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .jobs .job.thumbed { grid-template-columns: 44px 1fr; }
-.jobs .job.thumbed .js, .jobs .job.thumbed .jbar, .jobs .job.thumbed .jmeta { grid-column: 2; }
-/* The part's picture: its sheet of six views is three across and two down, the iso view first — that one alone. */
-.jobs .thumb { grid-row: 1 / span 3; align-self: start; width: 44px; height: 44px; border-radius: 6px; background: var(--bg) 0 0 / 300% 200% no-repeat; border: 1px solid var(--line); }
+.jobs .job.thumbed .js, .jobs .job.thumbed .jbar, .jobs .job.thumbed .jmeta, .jobs .job.thumbed .jfound { grid-column: 2; }
+/* The part's picture, cut to the part: on the same pale ground by day and by night, for a dark part to show on. */
+.jobs .thumb { grid-row: 1 / span 3; align-self: start; width: 44px; height: 44px; padding: 2px; border-radius: 6px; background: #dddcd6; border: 1px solid var(--line); object-fit: contain; }
+/* Its pin, there when the part is pointed at or pinned; the heads over the pinned parts and over a group's. */
+.jobs .pin { position: absolute; top: 5px; right: 5px; padding: 3px; border-color: transparent; background: var(--panel); color: var(--dim); line-height: 0; opacity: 0; }
+.jobs li:is(:hover, .pinned) .pin, .jobs .pin:focus-visible { opacity: 1; }
+@media (hover: none) { .jobs .pin { opacity: 1; } }
+.jobs .pin:hover { border-color: var(--accent); }
+.jobs .pin[aria-pressed="true"] { color: var(--link); }
+.jobs :is(.pin, .ghead) svg { width: 14px; height: 14px; flex: none; }
+.jobs .pin[aria-pressed="true"] svg { fill: currentColor; }
+.jobs .pinned .jn { padding-right: 18px; }
+.jobs .ghead { grid-column: 1 / -1; display: flex; align-items: center; gap: 2px; min-width: 0; }
+.ghead.pinned { color: var(--dim); font-size: var(--fs-s); }
+.ghead.pinned .gname { display: flex; align-items: center; gap: 6px; }
+.ghead .gfold { flex: 1; min-width: 0; border-color: transparent; background: none; padding: 5px 4px; gap: 6px; text-align: left; font-weight: 600; opacity: 1; }
+.ghead .gfold:hover:not(:disabled) { border-color: var(--line); }
+.ghead .gfold.holds { box-shadow: inset 3px 0 0 var(--accent); }
+.ghead .gfold[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.ghead .gfold .gname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ghead .gn { font-weight: 400; font-size: var(--fs-xs); color: var(--dim); }
+.ghead .gini { display: none; }
+.ghead .gact { padding: 4px; border-color: transparent; background: none; color: var(--dim); line-height: 0; opacity: 0; }
+.ghead:is(:hover, :focus-within) .gact { opacity: 1; }
+@media (hover: none) { .ghead .gact { opacity: 1; } }
+.ghead .gact:hover { border-color: var(--accent); color: var(--ink); }
+.ghead .gpick { width: 18px; height: 18px; margin: 0 4px 0 6px; flex: none; }
+.jobs .grouped { padding-left: 8px; border-left: 2px solid var(--line); }
+.jobs .grouped .pick { left: 14px; }
+.jobs.grid .grouped { padding-left: 0; border-left: 0; border-radius: var(--radius-s); box-shadow: 0 0 0 3px var(--soft); }
+.jobs.grid .after { grid-column-start: 1; }
+.jobs.grid .pinned .jn { padding-right: 0; }
+/* The list as a grid of pictures (Settings ui.list): the picture, the name and how it went; the rest by its row. */
+.list-head { gap: var(--s2); }
+.list-head .list-h { margin-right: auto; }
+#j-pictures { padding: 5px 6px; align-self: center; line-height: 0; }
+#j-pictures svg { width: 14px; height: 14px; }
+#j-pictures[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); color: var(--link); }
+.jobs.grid { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
+.jobs.grid .job, .jobs.grid .job.thumbed { height: 100%; grid-template-columns: 1fr; align-content: start; padding: 6px; gap: 4px; }
+.jobs.grid .job > *, .jobs.grid .job.thumbed > * { grid-column: 1; }
+.jobs.grid .thumb, .jobs.grid .ini { grid-row: auto; display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; border-radius: 6px; }
+.jobs.grid .ini { display: grid; place-items: center; background: var(--bg); font-size: var(--fs-l); font-weight: 600; color: var(--dim); }
+.jobs.grid .jn { font-size: var(--fs-s); -webkit-line-clamp: 2; }
+.jobs.grid .js { display: none; }
+.jobs.grid .pick { top: 10px; left: 10px; transform: none; }
+.jobs.grid.picking .job { padding-left: 6px; }
 .jobs li { position: relative; }
 .jobs .pick { position: absolute; left: 6px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; margin: 0; z-index: 1; }
 .jobs.picking .job { padding-left: 32px; }
@@ -299,6 +349,8 @@ body[data-level="simple"] .jobs-tools input { flex: 1.3 1 0; min-width: 0; }
 .jobs .jn { font-weight: 600; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; line-height: 1.3; }
 .jobs .jmeta { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .jobs .js { font-size: var(--fs-xs); color: var(--dim); min-width: 0; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+/* Where the search found it, its name not having the words. */
+.jobs .jfound { font-size: var(--fs-xs); color: var(--dim); min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .jobs .jbar { grid-column: 1 / -1; height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; }
 .jobs .jbar i { display: block; height: 100%; background: var(--accent); }
 .badge { font-size: 11px; padding: 1px var(--s2); border-radius: 999px; border: 1px solid var(--line); white-space: nowrap; }
@@ -330,6 +382,11 @@ body[data-level="simple"] .jobs-tools input { flex: 1.3 1 0; min-width: 0; }
 .detail.loading .d-actions { opacity: .45; pointer-events: none; }
 .d-head { display: flex; justify-content: space-between; gap: var(--s3); align-items: flex-start; position: sticky; top: calc(-1 * var(--s4)); background: var(--bg); padding: var(--s3) 0 var(--s2); margin-top: calc(-1 * var(--s3)); z-index: 2; border-bottom: 1px solid var(--line); }
 .d-title { min-width: 0; }
+/* The name, and the part's box beside it (scalebar.js). */
+.d-line { display: flex; align-items: baseline; gap: var(--s2); min-width: 0; max-width: 100%; }
+#d-size, #st-size { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* A long name gives way to its size and the buttons, rather than widening the page. */
+.d-head { min-width: 0; }
 .d-title h2 { margin: 0; font-size: var(--fs-xl); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .verdict { margin: 2px 0 0; font-size: var(--fs-m); display: flex; align-items: baseline; gap: 6px; }
 .verdict::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--dim); flex: none; align-self: center; }
@@ -350,8 +407,23 @@ body[data-level="simple"] .jobs-tools input { flex: 1.3 1 0; min-width: 0; }
 #d-files { min-width: 300px; }
 .menu-list .size { margin-left: auto; padding-left: var(--s3); color: var(--dim); font-size: var(--fs-xs); white-space: nowrap; }
 .menu-list hr { margin: var(--s1) 0; }
+/* A menu at a place on the page (popmenu.js), in both windows. */
+.menu-list.st-pop { position: fixed; right: auto; top: 0; left: 0; z-index: 30; min-width: 190px; max-width: 380px; max-height: min(70vh, 560px); overflow-y: auto; }
+.st-pop > button { align-items: center; }
+.st-pop > button > span:not(.size) { min-width: 0; overflow-wrap: anywhere; }
+.st-pop > button:disabled { opacity: .5; }
+.st-pop > p { margin: var(--s1) 10px; }
+.pop-gap { flex: none; width: 16px; }
 
 .progress { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+/* A change to a finished part: in the gap over the 3D view, which stays where it is (app/holdhead.js). */
+#d-progress.over { height: 3px; transform: translateY(-4.5px); }
+body:not(.bench) #d-progress.over { transform: translateY(-7.5px); }
+/* What stood over the view before the run, left there greyed; and, on a first build, the line that comes there at its end. */
+.d-held { opacity: .45; }
+.d-making button { visibility: hidden; }
+/* A little lower than they are when they can be pressed: the room goes to the gap under them, which the bar has narrowed. */
+.banner:is(.d-held, .d-making) { padding-block: 4px; margin-bottom: 8px; }
 .progress div { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
 /* Engineer: the part's results on one line under its name (app/detail.js renderFigures); all of them under Checks. */
 .statline { display: flex; flex-wrap: wrap; gap: 2px var(--s4); font-size: var(--fs-s); color: var(--dim); }
@@ -404,6 +476,13 @@ body.live-on:not(.faces-on) .vtools [data-tool]:not([data-tool="faces"], [data-t
 .sk-body { flex: 1; min-height: 0; display: flex; }
 .sk-sheet { flex: 1; min-width: 0; min-height: 0; background: var(--bg); touch-action: none; cursor: default; }
 .sk-sheet.sk-drawing { cursor: crosshair; }
+/* The scan under the sheet (sketchscan.js): a canvas behind it, the sheet clear over it. */
+.sk-body { position: relative; }
+.sk-scan { position: absolute; background: var(--bg); pointer-events: none; }
+.sk-sheet.sk-over { position: relative; background: transparent; }
+.sk-leaf { fill: var(--panel); fill-opacity: .25; stroke: var(--dim); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.sk-scan-how { display: inline-flex; flex-wrap: wrap; gap: 4px var(--s2); align-items: center; }
+.sk-scan-how input[type="range"] { width: 90px; padding: 0; }
 .sk-sheet path { fill: none; vector-effect: non-scaling-stroke; }
 .sk-grid { stroke: var(--line); stroke-width: 1; opacity: .6; } .sk-axis { stroke: var(--dim); stroke-width: 1; }
 .sk-far { stroke: var(--dim); stroke-width: 1; opacity: .55; } .sk-within { stroke: var(--ok); stroke-width: 5; opacity: .4; } .sk-off { stroke: var(--bad); stroke-width: 5; opacity: .6; }
@@ -449,6 +528,10 @@ body.live-on:not(.faces-on) .vtools [data-tool]:not([data-tool="faces"], [data-t
 .run-steps .run-time::before { display: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .run-steps li.now::before { animation: none; } }
+/* Stacked, with the 3D view on screen: in the view's corner under its cube, so the view is not pushed down (app/bench.js seatSteps). */
+.viewer-wrap > .run-steps { grid-area: view; z-index: 2; align-self: end; justify-self: end; box-sizing: border-box; width: 250px; max-width: calc(100% - 2 * var(--s3)); max-height: calc(var(--view-h, 280px) - 150px); overflow: auto; margin: var(--s3); padding: var(--s2) var(--s3) 0; gap: 3px; font-size: var(--fs-s); border-radius: var(--radius-s); box-shadow: 0 4px 16px rgb(0 0 0 / .14); }
+.viewer-wrap > .run-steps li::before { width: 13px; height: 13px; }
+.viewer-wrap > .run-steps .run-time { position: sticky; bottom: 0; padding-bottom: 6px; background: var(--panel); }
 
 /* ---- The 3D view and its tools ---- */
 /* The tools over the view, the open one's controls, the view with how it is shown laid over its top edge, and what is
@@ -471,10 +554,12 @@ body.live-on:not(.faces-on) .vtools [data-tool]:not([data-tool="faces"], [data-t
 /* Under the bar: the cutaway's controls at the left while they are open, the cube at the right. The room between is the view's. */
 .vlow { flex: 1 0 100%; min-width: 0; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s2); }
 .vlow > .vcut { pointer-events: auto; }
-.vcut { flex: 0 1 460px; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--s2); padding: 5px var(--s2); border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--panel); font-size: var(--fs-s); }
+.vcut { flex: 0 1 520px; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--s2); padding: 5px var(--s2); border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--panel); font-size: var(--fs-s); }
 .vcut input[type="range"] { flex: 1 1 110px; width: 110px; min-width: 0; padding: 0; }
 .vcut label.row { margin: 0; }
 .vcut input.num { padding: 3px 6px; }
+.vcut p { flex-basis: 100%; margin: 0; }
+.viewer.cut-face { cursor: crosshair; }
 .vcube-host { position: relative; flex: none; margin-left: auto; }
 
 /* The view cube (viewcube.js): six buttons turned in space. The host is the view's; in one that is not laid out for it, the cube keeps to its top right corner. */
@@ -499,9 +584,15 @@ body.live-on:not(.faces-on) .vtools [data-tool]:not([data-tool="faces"], [data-t
 .vcube:not(:has(.vcube-face:focus-visible)) .vcube-said { display: none; }
 .menu-list > label.row { margin: 0; padding: 4px 10px; font-size: var(--fs-s); }
 .viewer-box { grid-area: view; min-width: 0; }
-.vunder { grid-area: under; display: grid; gap: 4px; }
+.vunder { container: vunder / inline-size; grid-area: under; display: grid; gap: 4px; }
 .vunder > :first-child { margin-top: var(--s2); }
 .vunder p { margin: 0; }
+/* Its line is kept from the start: the words come with the model, and the view over it would shrink then. */
+#v-note { min-height: 1lh; }
+/* In a narrow view most of its sentences take two lines. */
+@container vunder (max-width: 940px) {
+  body:not(.bench) #v-note { min-height: 2lh; }
+}
 .vpanels { grid-area: panels; display: grid; gap: var(--s2); padding-bottom: var(--s2); }
 .vpanels:not(.open):not(:has(> ol:not([hidden]))) { display: none; }
 .vpanel-head { display: none; }
@@ -515,7 +606,7 @@ body.live-on:not(.faces-on) .vtools [data-tool]:not([data-tool="faces"], [data-t
 .v-lost p { margin: 0; }
 .v-lost button { justify-self: center; }
 .v-loading { position: absolute; inset: 1px; display: grid; place-content: center; justify-items: center; gap: var(--s2); border-radius: var(--radius-s); background: var(--panel); color: var(--dim); font-size: var(--fs-s); pointer-events: none; }
-.v-loading .v-load-shot { width: min(240px, 40vw); aspect-ratio: 1; background: transparent 0 0 / 300% 200% no-repeat; border-radius: var(--radius-s); opacity: .85; }
+.v-loading .v-load-shot { width: min(240px, 40vw); aspect-ratio: 1; background: transparent center / contain no-repeat; border-radius: var(--radius-s); opacity: .85; }
 .v-loading .v-load-shot:not([style]) { display: none; }
 .v-loading p { margin: 0; }
 /* The click marker's colour (viewer.js), the view's own ink: against a background set apart from the app's theme the
@@ -536,6 +627,13 @@ body.live-on:not(.faces-on) .vtools [data-tool]:not([data-tool="faces"], [data-t
 .viewer.placing { cursor: crosshair; outline: 2px solid var(--accent); outline-offset: -2px; }
 .viewer.picking { cursor: pointer; outline: 2px solid var(--accent); outline-offset: -2px; }
 .viewer { position: relative; }
+/* The scale bar in a 3D view's corner (scalebar.js); in the cleanup's and Studio's, over what stands at their foot. */
+.scalebar { position: absolute; z-index: 1; left: var(--s3); bottom: var(--s3); display: grid; gap: 1px; justify-items: start; pointer-events: none; color: var(--view-ink, var(--ink)); font-size: var(--fs-xs); line-height: 1.2; font-variant-numeric: tabular-nums; }
+.scalebar[hidden] { display: none; }
+.scalebar i { box-sizing: border-box; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px; }
+.clean-view .scalebar { bottom: calc(var(--clean-foot, 78px) + var(--s1)); }
+.st-canvas .scalebar { bottom: 52px; }
+body.bench .viewer .scalebar { bottom: max(var(--s3), var(--under, 0px)); }
 .viewer.marking { cursor: crosshair; outline: 2px solid var(--hint-ignore); outline-offset: -2px; }
 .viewer.marking:focus-visible { outline: 3px solid var(--accent); }
 .viewer .lasso { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -549,7 +647,7 @@ body.live-on:not(.faces-on) .vtools [data-tool]:not([data-tool="faces"], [data-t
 #mk-count { flex-basis: 100%; min-height: 1.4em; }
 #mk-count:empty { display: none; }
 #mk-count.bad-text { font-weight: 600; }
-#v-dev-stats:empty, #v-pick:empty, #v-note:empty { display: none; }
+#v-dev-stats:empty, #v-pick:empty { display: none; }
 .legend { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px var(--s4); }
 .legend-scale { flex: 1 1 320px; max-width: 560px; min-width: 0; }
 .legend-bar { height: 10px; border-radius: 3px; border: 1px solid var(--line); }
@@ -568,6 +666,26 @@ body.live-on:not(.faces-on) .vtools [data-tool]:not([data-tool="faces"], [data-t
 .hints-list .k-symmetric::marker { color: var(--hint-sym); }
 .measure-list li::marker { color: var(--measure); font-weight: 700; }
 
+/* The places over tolerance (app/places.js): the one looked at, over the view's foot; the list under Deviation. */
+.v-place { grid-area: view; z-index: 3; align-self: end; justify-self: center; display: flex; align-items: center; gap: var(--s2) var(--s3); box-sizing: border-box; max-width: calc(100% - 2 * var(--s3)); margin: var(--s3); padding: 6px 8px 6px 14px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--panel); box-shadow: 0 4px 16px rgb(0 0 0 / .14); font-size: var(--fs-m); }
+.v-place > * { flex: none; }
+.v-place > #v-place-say { flex: 0 1 auto; }
+.places h4 { margin: 0 0 var(--s1); font-size: var(--fs-s); }
+.places ol { list-style: none; margin: 0 0 var(--s2); padding: 0; display: grid; gap: 2px; }
+.places .place { display: flex; align-items: flex-start; gap: var(--s2); width: 100%; text-align: left; border: 1px solid transparent; background: none; padding: 5px 6px; border-radius: 6px; font-weight: 400; }
+.places .place:hover { background: var(--soft); }
+.places .place[aria-pressed="true"] { border-color: var(--accent); background: var(--soft); }
+.places .place-acts { display: flex; flex-wrap: wrap; gap: 6px; padding: 5px 0 6px 32px; }
+.pin { flex: none; min-width: 18px; line-height: 18px; border-radius: 9px; text-align: center; color: #fff; font-size: var(--fs-xs); font-weight: 700; }
+.pin.missing { background: #c62828; } .pin.excess { background: #1e4fd8; } .pin.carried { background: #8a5a00; }
+/* What to do next, under the part's sentence (app/nextstep.js): a sentence and its button a line. */
+.d-next { display: grid; gap: 6px; font-size: var(--fs-m); }
+.next-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--s3); }
+.d-next summary { width: fit-content; color: var(--accent); font-size: var(--fs-s); cursor: pointer; }
+.d-next details .next-row { margin-top: 6px; }
+[data-level="engineer"] .d-next { display: flex; flex-wrap: wrap; gap: 4px var(--s4, 20px); font-size: var(--fs-s); }
+[data-level="engineer"] .d-next button { padding: 2px 8px; font-size: var(--fs-s); }
+
 /* ---- Engineer's workbench (app/bench.js) ----
    The view and, beside it, one panel: the open tool's options over the part's tabs. The page does not scroll: the view
    takes the height there is and the panel scrolls on its own. A window too small for both has them one over the other,
@@ -581,7 +699,7 @@ body.bench .d-head { position: static; margin: 0; padding: 0; border: 0; align-i
 body.bench .d-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s3); flex: 1; }
 body.bench .d-title h2 { font-size: var(--fs-l); max-width: 100%; }
 body.bench .verdict { margin: 0; font-size: var(--fs-s); }
-body.bench .behind { flex-basis: 100%; }
+body.bench :is(.behind, .refused) { flex-basis: 100%; }
 body.bench .d-actions button, body.bench .d-actions a.btn { padding-block: 5px; }
 body.bench .detail > .work { flex: 1 1 0; min-height: 340px; display: grid; grid-template-columns: minmax(0, 1fr) 13px var(--dock-w, 372px); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "tools tools tools" "view grip dock"; }
 body.bench .viewer-wrap { display: contents; }
@@ -630,7 +748,15 @@ body.bench .log { max-height: none; }
   body[data-level="engineer"].side-folded .jobs .job { grid-template-columns: 1fr; justify-items: center; padding: 4px; }
   body[data-level="engineer"].side-folded .jobs .job > :not(.thumb, .ini, .jbar) { display: none; }
   body[data-level="engineer"].side-folded .jobs .thumb { grid-row: auto; }
+  body[data-level="engineer"].side-folded .jobs.grid { grid-template-columns: 1fr; }
+  body[data-level="engineer"].side-folded .jobs.grid :is(.thumb, .ini) { width: 44px; height: 44px; font-size: inherit; }
   body[data-level="engineer"].side-folded .jobs .ini { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 6px; background: var(--bg); font-weight: 600; color: var(--dim); }
+  /* A group in the strip: its first letters, folding it as its name does. */
+  body[data-level="engineer"].side-folded .jobs :is(.pin, .gact, .ghead.pinned, .gfold .gname, .gn, .gfold svg) { display: none; }
+  body[data-level="engineer"].side-folded .ghead .gfold { justify-content: center; padding: 3px 0; border-color: var(--line); font-size: var(--fs-xs); }
+  body[data-level="engineer"].side-folded .ghead .gfold[aria-expanded="false"] { background: var(--soft); }
+  body[data-level="engineer"].side-folded .ghead .gini { display: inline; }
+  body[data-level="engineer"].side-folded .jobs .grouped { padding-left: 0; border-left: 0; }
   /* How it went, by the edge's colour: the word is in the list unfolded, and at the part's head. */
   body[data-level="engineer"].side-folded .jobs .job { border-bottom-width: 3px; }
   body[data-level="engineer"].side-folded .jobs .job[data-cls="good"] { border-bottom-color: var(--ok); }
@@ -694,13 +820,13 @@ body.bench .log { max-height: none; }
 /* Simple: the request is a bar under the view, always there; in a small window it stays at the pane's foot. */
 body[data-level="simple"] .dpane[data-dpane="ask"]:not([hidden]) { display: contents; }
 body[data-level="simple"] .ask { grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; gap: 6px var(--s2); position: sticky; bottom: calc(-1 * var(--s5)); z-index: 3; }
-body[data-level="simple"] .ask > .ask-row:not(#t-ask-setup) { display: contents; }
+body[data-level="simple"] .ask > .ask-row:not(#t-ask-setup, #t-ask-studio) { display: contents; }
 body[data-level="simple"] .ask > label { grid-area: 1 / 1; }
 body[data-level="simple"] #t-ask-model { grid-area: 3 / 1 / auto / -1; }
 body[data-level="simple"] #t-ask-model:empty { display: none; }
 body[data-level="simple"] .ask > textarea { grid-area: 2 / 1; min-height: 2.6em; max-height: 9em; field-sizing: content; margin: 0; }
 body[data-level="simple"] :is(#t-ask-point, #t-ask-go) { grid-row: 2; }
-body[data-level="simple"] #t-ask-setup { grid-column: 1 / -1; }
+body[data-level="simple"] :is(#t-ask-setup, #t-ask-studio) { grid-column: 1 / -1; }
 @media (max-width: 860px) { body[data-level="simple"] .ask { bottom: calc(-1 * var(--s3)); } }
 .assumed-line { margin: 0; display: flex; flex-wrap: wrap; gap: 2px var(--s4); }
 .assumed-line .link { font-size: inherit; }
@@ -714,6 +840,7 @@ body[data-level="simple"] #t-ask-setup { grid-column: 1 / -1; }
 .tree { display: grid; gap: var(--s2); }
 .tree-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
 .tree-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.tree-head > .tried, .tree-head > #t-error { flex: 1 0 100%; margin: 0; }
 .bad-text { color: var(--bad); margin: 0; }
 .features { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .features > li, .params { border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--panel); padding: 6px 10px; display: grid; gap: var(--s1); }
@@ -728,6 +855,12 @@ body[data-level="simple"] #t-ask-setup { grid-column: 1 / -1; }
 .v-feature button { pointer-events: auto; }
 .v-feature.listed #v-feature-list { display: none; }
 .v-feature button.ghost { padding: 0 6px; }
+/* Suppress, delete, roll back (app/featureacts.js): a feature to be left out paler, one to be deleted struck out. */
+.features > li.out .fname, .features > li.out .fkind { opacity: .6; }
+.features > li.gone .fname { text-decoration: line-through; }
+.features > li.roll-line { border: 0; border-top: 2px solid var(--warn); border-radius: 0; background: none; padding: 4px 2px 0; display: flex; gap: var(--s3); align-items: baseline; }
+.feat .f-more { padding: 0 8px; }
+.feat > .f-more { margin-left: auto; }
 .feat .fkind { color: var(--dim); font-size: var(--fs-xs); }
 .feat .fval { margin-left: auto; display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
 .tree input.num { width: 7em; }
@@ -759,10 +892,13 @@ body[data-level="simple"] #t-ask-setup { grid-column: 1 / -1; }
   body[data-level="engineer"] .vtools button[data-icon] { padding: 5px 8px; }
   body[data-level="engineer"] .vtools button[data-icon] > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
+/* Engineer at 900 px: without the groups' names all of them stay on one row, so the view keeps its place as the part's tools come. */
+@container vtools (max-width: 620px) { .vg-h { display: none; } }
 body.live-on #v-studio { display: none; }
 .menu-list > button[data-icon] { align-items: center; }
 .menu-list > button > .ico { color: var(--dim); }
 #d-studio-note { margin: 0; }
+#d-hand-error { flex-basis: 100%; margin: 0; color: var(--bad); }
 .pal-dlg { width: min(620px, 92vw); margin-top: 12vh; overflow: hidden; }
 #pal-q { border: 0; border-radius: 0; border-bottom: 1px solid var(--line); padding: var(--s3) var(--s4); font-size: var(--fs-l); background: transparent; }
 #pal-q:focus-visible { outline: 0; border-bottom-color: var(--accent); }
@@ -773,8 +909,9 @@ body.live-on #v-studio { display: none; }
 .pal-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .pal-off { font-size: var(--fs-xs); }
 .pal-off::before { content: "· "; }
+.pal-found { display: block; font-size: var(--fs-xs); color: var(--dim); }
 .pal-where { flex: none; max-width: 45%; font-size: var(--fs-xs); color: var(--dim); }
-#pal-list li[aria-selected="true"] :is(.pal-where, .pal-off), #pal-list li[aria-selected="true"][aria-disabled="true"] { color: var(--ink); }
+#pal-list li[aria-selected="true"] :is(.pal-where, .pal-off, .pal-found), #pal-list li[aria-selected="true"][aria-disabled="true"] { color: var(--ink); }
 #pal-none { margin: 0; padding: var(--s3) var(--s4); }
 #pal-none:empty { display: none; }
 
@@ -790,6 +927,7 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .settings footer .grow { flex: 1; }
 .settings section { padding: var(--s2) var(--s4) var(--s3); }
 .settings header .lang { display: flex; align-items: center; gap: 6px; margin: 0 0 0 auto; font-size: var(--fs-s); }
+.settings header .lang + .lang { margin-left: 14px; }
 .settings header .lang select { width: auto; }
 /* The panes listed down the left in groups, the one open at the right (STUDIO.md W33). One height for every pane, so the
    window does not jump from one to the next; the list and the pane scroll each on their own. */
@@ -987,6 +1125,24 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .ver-pics { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
 .ver-pics figure { margin: 0; min-width: 0; }
 .ver-pics img { width: 100%; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--bg); }
+/* Two parts in two live views (app/twoviews.js): one canvas, a tag on each side, the line between them. */
+.tv-dlg .legend { margin: 0; }
+.tv-view { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; background: var(--bg); border-block: 1px solid var(--line); }
+.tv-view canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+.tv-tag { position: absolute; bottom: var(--s2); max-width: calc(50% - var(--s5)); padding: 4px 10px; border: 1px solid var(--line); border-left: 4px solid var(--tv, var(--line)); border-radius: var(--radius-s); background: var(--panel); font-size: var(--fs-s); pointer-events: none; overflow-wrap: anywhere; }
+.tv-tag.a { left: var(--s2); } .tv-tag.b { left: calc(50% + var(--s2)); }
+.tv-view.over .tv-tag.b { left: auto; right: var(--s2); }
+.tv-line { position: absolute; top: 0; bottom: 0; left: 50%; width: 1px; background: var(--field-line); pointer-events: none; }
+.tv-view.over .tv-line { width: 25px; margin-left: -12px; background: linear-gradient(var(--accent), var(--accent)) center / 2px 100% no-repeat; pointer-events: auto; cursor: ew-resize; touch-action: none; }
+.tv-view.over .tv-line::after { content: "⇔"; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); display: grid; place-items: center; width: 28px; height: 28px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); }
+.tv-line:focus-visible { outline: none; }
+.tv-line:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tv-say { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; text-align: center; padding: var(--s4); pointer-events: none; }
+.tv-say:empty { display: none; }
+.tv-foot { padding: var(--s2) var(--s3); display: grid; gap: var(--s2); }
+.tv-foot p { margin: 0; }
+.tv-foot:not(:has(> :not([hidden]))) { display: none; }
+.tv-foot .warn-line { color: var(--warn); }
 table.cmp { width: 100%; border-collapse: collapse; font-size: var(--fs-s); font-variant-numeric: tabular-nums; }
 table.cmp th, table.cmp td { text-align: left; padding: 6px var(--s2); border-bottom: 1px solid var(--line); vertical-align: top; }
 table.cmp tr:first-child th { color: var(--dim); font-weight: 600; font-size: var(--fs-xs); }
@@ -1028,7 +1184,29 @@ table.cmp td { word-break: break-word; }
 .fp-acts { gap: var(--s2); }
 .guide-dlg { width: min(640px, 94vw); }
 .guide-dlg form { padding: var(--s3) var(--s4) var(--s4); display: grid; gap: var(--s3); max-height: 82vh; overflow: auto; }
+.guide-dlg form { padding-top: 0; }
+.guide-dlg header { position: sticky; top: 0; z-index: 1; flex-wrap: wrap; margin: 0 calc(-1 * var(--s4)); padding: var(--s3) var(--s4) var(--s2); background: var(--panel); }
 .guide-dlg header h2 { margin: 0; }
+.guide-find { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
+.guide-find input { flex: 1 1 220px; width: auto; }
+.guide-topic h3:focus { outline: none; }
+.guide-topic.here { border-left: 3px solid var(--accent); padding-left: var(--s3); }
+.guide-here { background: var(--soft); box-shadow: 0 0 0 2px var(--soft); }
+.guide-body mark { background: var(--warn-soft); color: inherit; border-radius: 2px; }
+/* The first look round (app/tour.js): the note, and a ring round each thing it names. Over the page, under a message. */
+.tour-note { position: fixed; z-index: 9; box-sizing: border-box; width: min(340px, calc(100vw - 16px)); padding: var(--s3) var(--s4); border: 1px solid var(--accent); border-radius: var(--radius); background: var(--panel); box-shadow: 0 8px 28px rgb(0 0 0 / .22); }
+.tour-note p { margin: 0 0 var(--s2); }
+.tour-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.tour-acts > .tour-n { margin-right: auto; }
+.tour-ring { position: fixed; z-index: 8; box-sizing: border-box; border: 2px solid var(--accent); border-radius: var(--radius-s); pointer-events: none; }
+/* A tool's "?" (guidebox.js). Where the open tool's strip has no head of its own, it stands at the strip's end. */
+.help-q { min-width: 28px; justify-content: center; font-weight: 600; }
+.vpanel-head h3 { flex: 1; }
+body:not(.bench) .vpanels.open { position: relative; }
+body:not(.bench) .vpanels.open > .vpanel-head { display: block; position: absolute; top: var(--s2); right: var(--s2); }
+body:not(.bench) .vpanel-head > :not(.help-q) { display: none; }
+body:not(.bench) .vpanel { padding-right: 44px; }
+.clean-plane h3 { display: flex; align-items: center; gap: 4px; }
 .guide-body h3 { margin: var(--s3) 0 var(--s1); font-size: var(--fs-m, 1rem); }
 .guide-body p, .guide-body li { margin: 0 0 var(--s1); line-height: 1.45; }
 .guide-body ul { padding-left: 1.2em; margin: 0; }
@@ -1051,7 +1229,7 @@ table.cmp td { word-break: break-word; }
   :root { --bg: #fff; --panel: #fff; --ink: #000; --dim: #444; --line: #bbb; --soft: #fff; color-scheme: light; }
   html, body { height: auto; background: #fff; color: #000; }
   .top, .side, .side-shade, #stale-token, #setup, #empty, dialog, .toast, .d-actions, #d-progress, #d-steps, #d-viewer-wrap, .dtabs,
-  #detail .banner.turn, #d-resume, #d-units, #d-route, [data-dpane="ask"], [data-dpane="features"], [data-dpane="activity"], .grip,
+  #detail .banner.turn, .d-held, .d-making, #d-resume, #d-units, #d-route, [data-dpane="ask"], [data-dpane="features"], [data-dpane="activity"], .grip,
   button, a.btn, #a-note, #a-show, #d-summary-empty { display: none !important; }
   .app { display: block; height: auto; }
   .pane { overflow: visible; padding: 0; }
@@ -1063,6 +1241,13 @@ table.cmp td { word-break: break-word; }
   .statline, #d-off button { display: none !important; }
   #detail [data-dpane="report"]:not(:has(#d-report:empty)) { break-before: page; }
   .stat, .banner, .card, .images a { break-inside: avoid; }
+  /* The report on paper (W87): no pane's scroll bar beside it, a heading with what it heads, no table left with one row over a page's end. */
+  #detail .dpane, .report { overflow: visible !important; scrollbar-gutter: auto; }
+  .report :is(h2, h3, h4) { break-after: avoid; }
+  .report :is(tr, li) { break-inside: avoid; }
+  .report tbody tr:nth-child(-n + 2):not(:last-child), .report tr:nth-last-child(2) { break-after: avoid; }
+  #d-name { white-space: normal; overflow: visible; }
+  #d-name, .report code { overflow-wrap: anywhere; } .report { overflow-wrap: break-word; }
   .stats.even { grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); }
   a { color: inherit; text-decoration: none; }
 }
@@ -1072,7 +1257,7 @@ table.cmp td { word-break: break-word; }
 .clean-main { display: grid; gap: var(--s2); }
 .clean-work { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); }
 /* The view: its choices over its top edge, the strip of tools at its foot, what the keys do under it (STUDIO.md W5 to W12). */
-.clean-stand { display: flex; flex-direction: column; gap: 4px; min-width: 0; min-height: 0; }
+.clean-stand { container: clean-stand / inline-size; display: flex; flex-direction: column; gap: 4px; min-width: 0; min-height: 0; }
 .clean-views { position: relative; container: clean-views / inline-size; flex: 1 1 0; min-height: max(380px, 62vh); display: flex; gap: var(--s2); min-width: 0; }
 .clean-view { position: relative; flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--panel); overflow: hidden; touch-action: none; }
 .clean-view > canvas:not(.clean-draw) { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -1137,9 +1322,20 @@ table.cmp td { word-break: break-word; }
   .clean-top > button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .clean-top > label select { max-width: 7em; }
 }
+/* Under a finger (W64): the tools, the menus' rows and the sketch's buttons are large enough to hit. */
+@media (pointer: coarse) {
+  .clean-strip .clean-group button { min-width: 44px; min-height: 44px; }
+  .clean-top > button, .clean-shows > summary, .clean-plane-set > button, #cl-plane-fold, .clean-pairs button { min-height: 40px; }
+  .clean-picked > button { min-height: 40px; padding-inline: var(--s2); }
+  .clean-size input { height: 40px; }
+  .menu-list > a, .menu-list > button { min-height: 40px; align-items: center; }
+  .sk-head button, .sk-side button:not(.link) { min-height: 40px; min-width: 40px; }
+}
 .clean-picked, .clean-size { margin: 0; display: flex; align-items: center; gap: var(--s2); padding: 3px var(--s3); border: 1px solid var(--line); border-radius: 999px; background: var(--panel); font-size: var(--fs-s); }
 .clean-picked { border-color: var(--accent); font-variant-numeric: tabular-nums; }
 .clean-size input { width: 130px; padding: 0; }
+.clean-picked #cl-picked-w:empty { display: none; }
+.clean-strip button[aria-busy="true"] { cursor: progress; opacity: 0.8; }
 .clean-picked label { margin: 0; display: inline-flex; align-items: center; gap: 6px; }
 .clean-picked label[hidden] { display: none; }
 .clean-picked input[type="checkbox"] { width: auto; flex: none; }
@@ -1150,8 +1346,16 @@ table.cmp td { word-break: break-word; }
 /* Two lines' room whatever tool is held: the view keeps its height, so a shape half drawn stays under the pointer. */
 .clean-under { display: flex; justify-content: space-between; gap: 2px var(--s4); margin: 0; min-height: 2.8em; line-height: 1.4; }
 .clean-under > :last-child { white-space: nowrap; }
-.clean-legend { margin: 0; }
-.clean-legend:empty { display: none; }
+/* A narrow view: the count under the keys, and room for the longest of both. */
+@container clean-stand (max-width: 800px) {
+  .clean-under { flex-direction: column; justify-content: flex-start; gap: 0; min-height: 4.2em; }
+  .clean-under > :last-child { white-space: normal; }
+}
+@container clean-stand (max-width: 420px) {
+  .clean-under { min-height: 8.4em; }
+}
+/* Its line is kept while it says nothing: what the colours mean comes with the points, and the view over it would shrink then. */
+.clean-legend { margin: 0; min-height: 1lh; }
 /* The panel (W13): the stage's tabs, the stage, the steps always under it. */
 .clean-side { display: flex; flex-direction: column; gap: var(--s2); font-size: var(--fs-s); min-height: 0; }
 .clean-side h3 { margin: var(--s2) 0 0; font-size: var(--fs-m); }
@@ -1245,6 +1449,20 @@ body[data-level="engineer"] .clean-step-words { cursor: pointer; }
 /* The AI model's help (CLEANUP.md phase 4): its actions, what it proposes, a picture to answer by. */
 .clean-ai, .clean-ai-acts, .clean-ai-out { display: grid; gap: 6px; }
 .clean-ai .row { flex-wrap: wrap; }
+/* What the one click was not sure of (CLEANUP.md K81): a question in Simple, each on its line in Engineer. */
+.clean-findings { flex: none; display: grid; gap: 6px; border: 1px solid var(--warn); border-radius: var(--radius-s); background: var(--warn-soft); padding: var(--s2); }
+.clean-findings h3 { margin: 0; }
+.clean-findings-list:empty { display: none; }
+.clean-findings-list li { flex-wrap: nowrap; align-items: flex-start; }
+.clean-findings-list li > div { flex: 1; min-width: 0; display: grid; gap: 6px; }
+.clean-findings-list li.settled .find-say { color: var(--dim); }
+.find-n { flex: none; min-width: 1.4em; text-align: center; font-variant-numeric: tabular-nums; }
+.find-say { font-size: inherit; overflow-wrap: anywhere; }
+button.find-say { display: block; width: 100%; padding: 0; border: 0; background: none; text-align: left; font-weight: 400; white-space: normal; color: var(--link); }
+.find-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+@media screen and (min-width: 861px) and (min-height: 520px) {
+  body.cleaning .clean-findings { max-height: 38%; overflow: auto; }
+}
 /* Tidy it up and its preset (CLEANUP.md K38): one line, the button kept whole; the preset's name and choice side by side. */
 .clean-preset { flex-wrap: wrap; align-items: center; gap: 6px; }
 .clean-preset > button { white-space: nowrap; }
@@ -1298,3 +1516,55 @@ button.big:disabled { box-shadow: none; }
 /* A scan looked at before it runs: no model beside it to switch on and off. */
 .viewer-wrap.looking label:has(#v-model),
 .viewer-wrap.looking label:has(#v-scan) { display: none; }
+
+/* ---- Windows' contrast themes (STUDIO.md W66) ----
+   With one on, the browser puts the person's few colours in place of the app's, and drops shadows: what was said by a
+   tint or a shadow alone is said again here, in those colours. Both windows' common pieces; Studio's own at the end of
+   its sheets. !important, for a state must win over whatever of the rules above dressed it. */
+@media (forced-colors: active) {
+  :focus-visible { outline: 3px solid CanvasText !important; }
+  /* Pressed, chosen, open: the person's own colour for what is selected. */
+  :is(button, [role="option"], [role="radio"]):is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]), .jobs .job.sel, .tabs button.on { forced-color-adjust: none; background: Highlight !important; color: HighlightText !important; border-color: Highlight !important; }
+  :is(button, [role="option"], [role="radio"]):is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]) *, .jobs .job.sel * { color: inherit !important; border-color: currentColor !important; }
+  .jobs .job.sel .jbar { background: HighlightText; }
+  :is(button, [role="option"]):is([aria-pressed="true"], [aria-selected="true"]):focus-visible, .jobs .job.sel:focus-visible { outline: 3px double HighlightText !important; outline-offset: -4px !important; }
+  /* A border kept clear for its room is drawn by the browser: under a tab it would say "open". */
+  :is(.dtabs, .clean-tabs, .st-tabs) button:not([aria-selected="true"]) { border-bottom-color: Canvas; }
+  .tabs button:not(.on) { border-left-color: Canvas; }
+  .places .place:not([aria-pressed="true"]), .mode-opt:not([aria-checked="true"]) { border-color: Canvas; }
+  /* What cannot be used now: its own colour, whole. */
+  button:disabled { opacity: 1; color: GrayText !important; border-color: GrayText !important; }
+  :is(button, a.btn).primary:not(:disabled) { border: 2px solid Highlight; }
+  :is(button, a.btn):not(:disabled):hover { border-color: Highlight; }
+  :is(.menu-list > a, .menu-list > button:not(:disabled)):is(:hover, :focus-visible) { forced-color-adjust: none; background: Highlight; color: HighlightText !important; outline-offset: -4px; outline-color: HighlightText !important; }
+  :is(.menu-list > a, .menu-list > button:not(:disabled)):is(:hover, :focus-visible) * { color: inherit !important; }
+  button.link { text-decoration: underline; }
+  /* Rows that are lit, and a field changed or wrong. */
+  :is(.features > li.on, .choice-list li.switched, .clean-list li.picked, .model.sel, .ml-list li.on, .scan-item.fresh) { outline: 3px solid Highlight; outline-offset: -3px; }
+  .jobs .job.picked { border: 2px solid Highlight; }
+  .ghead .gfold.holds { border-left: 4px solid Highlight; }
+  .tree input.changed { border: 2px solid Highlight; }
+  [aria-invalid="true"] { border: 2px dashed CanvasText !important; }
+  .guide-here { outline: 2px solid Highlight; }
+  .tour-ring { border: 3px solid Highlight; }
+  /* How far something has got, and that it goes on. */
+  .progress, .jobs .jbar { border: 1px solid CanvasText; }
+  .progress { height: 8px; }
+  .jobs .jbar { height: 5px; }
+  .progress div, .jobs .jbar i { forced-color-adjust: none; background: Highlight; }
+  .live .spin, .run-steps li.now::before { border-color: CanvasText; border-top-color: Canvas; }
+  .run-steps li.done::before { forced-color-adjust: none; }
+  /* The edges to drag. */
+  :is(body.bench .grip, .clean-grip)::before { background: CanvasText; }
+  :is(body.bench .grip, .clean-grip)::after { background: CanvasText; opacity: 1; }
+  :is(body.bench .grip, .clean-grip):is(:hover, .dragging)::before, :is(body.bench .grip, .clean-grip):is(:hover, .dragging)::after { background: Highlight; }
+  .tv-line { background: CanvasText; }
+  /* The colour is what is meant: kept as it is, with an edge to be seen by. */
+  .verdict::before, .swatch, .regions-list .sw, .legend-bar, .hole-dot, .clean-list .swatch, .ml-key i, .sk-key i, .places .pin, .v-place .pin, .ml-num, .live-pic { forced-color-adjust: none; border: 1px solid CanvasText; }
+  .verdict::before { width: 11px; height: 11px; }
+  .sk-key i { height: 5px; }
+  .jobs .thumb, .brand-box, .brand-preview, .viewer:is(.bg-light, .bg-dark) { forced-color-adjust: none; }
+  .tv-tag { forced-color-adjust: none; background: Canvas; color: CanvasText; border-color: CanvasText; border-left-color: var(--tv, CanvasText); }
+  body[data-level="engineer"].side-folded .jobs .job[data-cls]:not(.sel) { forced-color-adjust: none; background: Canvas; border-color: CanvasText; }
+  body[data-level="engineer"].side-folded .jobs .job[data-cls] { border-bottom-width: 5px; }
+}

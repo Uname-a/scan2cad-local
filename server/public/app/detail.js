@@ -4,8 +4,10 @@
 
 import { $, FINISHED, api, detail, esc, level, selected, setDetail, setSelected, shownJob, state } from './core.js'
 import { renderJob as renderRunChoices } from '../choices.js'
+import { cancelledWords, cutWords } from '../cutshort.js'
 import { num, plainDirections, timeText, usd } from '../format.js'
 import { language, mark, t, tn } from '../i18n.js'
+import { len, lenAsIs, saySizes, tnu, tu, unitWord } from '../lengths.js'
 import { closeTool } from '../tools/bar.js'
 import { showHints } from '../tools/hints.js'
 import { showCalipers } from '../tools/measure.js'
@@ -15,7 +17,10 @@ import { renderVersions } from '../versions.js'
 import { showAssumptions } from './assumptions.js'
 import { diagLinks, renderFiles } from './files.js'
 import { refresh } from './header.js'
-import { addLogLine, mdToHtml } from './log.js'
+import { keepLastPart } from './lastpart.js'
+import { mdToHtml, showLog } from './log.js'
+import { forgetSize } from './headsize.js'
+import { keepingRoom } from './holdhead.js'
 import { looking, showLookPanel } from './look.js'
 import { addMarks, showMarks, syncMarks } from './marks.js'
 import { AGENT_PAST, renderJobs, setSideOpen, sideOpen } from './parts.js'
@@ -24,20 +29,26 @@ import { openNew } from './newscan.js'
 import { forgetPointing } from './pointing.js'
 import { openSettings } from './settings.js'
 import { syncStudio } from './studio.js'
+import { offers, renderNext } from './nextstep.js'
+import { syncPlaces } from './places.js'
 import { pickTab, syncTabs, tabAvail } from './tabs.js'
 import { showTree, showTried, tree, treeEdits } from './tree.js'
 import { showUpload, uploads } from './upload.js'
-import { showSections, showViewer } from './view.js'
+import { fitViewer, showSections, showViewer, syncSize } from './view.js'
 import { showWhole } from './whole.js'
+import { editsKept } from './keptedits.js'
 import { showClean } from '../clean/workspace.js'
+import { write } from '../say.js'
+import { modelNext, paidWords } from '../whichmodel.js'
 import { badgeOf, failureOf, grade, notCleaned, opensCount, routeWord, stageWord, statusLine } from './words.js'
 
 // A job picked: its name at once, the rest when its detail arrives; a later pick wins over an earlier answer.
 let picking = 0
 export async function select(id, { keepSide = false } = {}) {
   // Changes under Features not yet made are let go with the part: asked first, as Settings and the sketch editor ask
-  // (AUDIT-2026-11-30 U5). Not once they are sent, while the part is rebuilt with them.
-  if (selected !== id && unmadeEdits() && !(await ask(t('Open another part? Your changes under Features are not made yet, and are let go.'), { ok: t('Discard changes'), safe: true }))) return
+  // (AUDIT-2026-11-30 U5). Not once they are sent, while the part is rebuilt with them, nor where they are kept beside
+  // the part, to be offered when it is shown again (keptedits.js).
+  if (selected !== id && unmadeEdits() && !editsKept() && !(await ask(t('Open another part? Your changes under Features are not made yet, and are let go.'), { ok: t('Discard changes'), safe: true }))) return
   const ticket = ++picking
   const changed = selected !== id
   setSelected(id)
@@ -49,6 +60,7 @@ export async function select(id, { keepSide = false } = {}) {
     $('#detail').hidden = false
     $('#detail').classList.add('loading')
     $('#d-name').textContent = j?.name ?? ''
+    forgetSize()
     $('#d-verdict').className = 'verdict busy'
     $('#d-verdict').textContent = t('Loading…')
     $('#pane').scrollTop = 0
@@ -67,6 +79,7 @@ export async function select(id, { keepSide = false } = {}) {
   }
   if (ticket !== picking) return
   setDetail(d)
+  keepLastPart(id)
   $('#detail').classList.remove('loading')
   renderDetail()
   showBehind(id)
@@ -134,17 +147,17 @@ function renderFigures(figures) {
 
 // ---- The angles off (server angles.js), numbered in a list and at the same numbers on the part.
 const RELATIONS = { parallel: mark('parallel'), square: mark('square'), coaxial: mark('coaxial') }
-/** Each angle off: what it is of, how far off, and where: [{ text, at: [points] }]. */
-function anglesOff(result) {
+/** Each angle off: what it is of, how far off, and where: [{ text, plain (in words anyone can read), at: [points] }]. */
+export function anglesOff(result) {
   const a = result?.angles
   if (!a) return []
   const of = (e) => (e.features?.length ? e.features.join(', ') : (e.id ?? ''))
   const place = (e) => (Array.isArray(e?.at) && e.at.every(Number.isFinite) ? [e.at] : [])
   return [
-    ...(a.elements ?? []).filter((e) => e.verdict === 'off').map((e) => ({ text: t('{what}: {deg}° off the scan under it', { what: `${of(e)} (${e.id})`, deg: num(e.tiltDeg, 2) }), at: place(e) })),
+    ...(a.elements ?? []).filter((e) => e.verdict === 'off').map((e) => ({ text: t('{what}: {deg}° off the scan under it', { what: `${of(e)} (${e.id})`, deg: num(e.tiltDeg, 2) }), plain: t('This face leans {deg}° from the scan under it.', { deg: num(e.tiltDeg, 2) }), at: place(e) })),
     ...(a.pairList ?? [])
       .filter((p) => p.verdict === 'off')
-      .map((p) => ({ text: t('{a} to {b}: {deg}° off {relation}', { a: p.a.id, b: p.b.id, deg: num(p.offDeg, 2), relation: RELATIONS[p.relation] ? t(RELATIONS[p.relation]) : p.relation }), at: [...place(p.a), ...place(p.b)] })),
+      .map((p) => ({ text: t('{a} to {b}: {deg}° off {relation}', { a: p.a.id, b: p.b.id, deg: num(p.offDeg, 2), relation: RELATIONS[p.relation] ? t(RELATIONS[p.relation]) : p.relation }), plain: t('This face is {deg}° off {relation} with another.', { deg: num(p.offDeg, 2), relation: RELATIONS[p.relation] ? t(RELATIONS[p.relation]) : p.relation }), at: [...place(p.a), ...place(p.b)] })),
   ]
 }
 addMarks('off', { button: '#d-off-show', colour: '#cf222e', places: () => (FINISHED.includes(detail?.job?.status) ? anglesOff(detail.result) : []).flatMap((o, i) => o.at.map((at) => ({ at, text: String(i + 1) }))) })
@@ -190,33 +203,36 @@ export function verdictOf(job, result) {
     const open = opensCount(s) ? openOf(result) : []
     const g = grade(s, w, open.length > 0)
     if (s === 'target_reached' && !open.length) open.push(t('the plan’s verdict (see the report)'))
-    const vars = { pct: num(w), T: num(T) }
+    const vars = { pct: num(w), T: len(T) }
     const iv = result?.inspect?.verdict
     if (iv) {
       const ref = { ...vars, file: result.inspect.reference, mark: num(iv.passPct) }
-      if (iv.untold) return { cls: 'close', text: t('Cannot be told: {pct} % of the scan within ±{T} mm of {file}, against the {mark} % it takes to pass, and the scanner’s own error (±{e} mm by its last check) could take it either way.', { ...ref, e: num(iv.errorMm) }) }
-      return iv.pass ? { cls: 'good', text: t('Pass: {pct} % of the scan within ±{T} mm of {file}.', ref) } : { cls: 'look', text: t('Fail: {pct} % of the scan within ±{T} mm of {file}, under the {mark} % it takes to pass. The red and blue areas show where the part differs from it.', ref) }
+      if (iv.untold) return { cls: 'close', text: tu('Cannot be told: {pct} % of the scan within ±{T} mm of {file}, against the {mark} % it takes to pass, and the scanner’s own error (±{e} mm by its last check) could take it either way.', { ...ref, e: len(iv.errorMm) }) }
+      return iv.pass ? { cls: 'good', text: tu('Pass: {pct} % of the scan within ±{T} mm of {file}.', ref) } : { cls: 'look', text: tu('Fail: {pct} % of the scan within ±{T} mm of {file}, under the {mark} % it takes to pass. The red and blue areas show where the part differs from it.', ref) }
     }
     if (g !== 'good' && open.length) {
       const and = { ...vars, open: open.join('; ') }
       // Simple opens with the word its list has on the part; Engineer's list has the exact status.
-      if (level() === 'engineer') return { cls: g, text: t('Not met yet: {pct} % of the scan within ±{T} mm. Still open: {open}.', and) }
-      return { cls: g, text: g === 'close' ? t('Close match: {pct} % of the scan within ±{T} mm. Still open: {open}.', and) : t('Needs a look: {pct} % of the scan within ±{T} mm. Still open: {open}.', and) }
+      if (level() === 'engineer') return { cls: g, text: tu('Not met yet: {pct} % of the scan within ±{T} mm. Still open: {open}.', and) }
+      return { cls: g, text: g === 'close' ? tu('Close match: {pct} % of the scan within ±{T} mm. Still open: {open}.', and) : tu('Needs a look: {pct} % of the scan within ±{T} mm. Still open: {open}.', and) }
     }
     return {
       cls: g,
-      text: g === 'good' ? t('Good match: {pct} % of the scan within ±{T} mm.', vars) : g === 'close' ? t('Close match: {pct} % of the scan within ±{T} mm. The coloured areas show where it differs.', vars) : t('Needs a look: {pct} % of the scan within ±{T} mm. The red and blue areas show where it differs.', vars),
+      text: g === 'good' ? tu('Good match: {pct} % of the scan within ±{T} mm.', vars) : g === 'close' ? tu('Close match: {pct} % of the scan within ±{T} mm. The coloured areas show where it differs.', vars) : tu('Needs a look: {pct} % of the scan within ±{T} mm. The red and blue areas show where it differs.', vars),
     }
   }
-  if (s === 'running') return { cls: 'busy', text: t('Building: {stage}…', { stage: stageWord(job.stage) }) }
+  if (s === 'running') return { cls: 'busy', text: t('Building: {stage}…', { stage: stageWord(job.stage ?? 'clean') }) }
   if (s === 'queued') {
     const q = state.queue
     if (q?.runAt) return { cls: 'busy', text: t('In line: the queue starts at {time}.', { time: timeText(q.runAt, { hour: '2-digit', minute: '2-digit' }) }) }
     if (q?.paused) return { cls: 'busy', text: t('In line: the queue is paused.') }
+    // None before it: it starts at once, and is said to be starting, as it will be.
+    if (!(q?.order?.indexOf(job.id) > 0) && (!q?.running || q.running === job.id) && !state.jobs.some((j) => j.id !== job.id && j.status === 'running')) return { cls: 'busy', text: t('Building: {stage}…', { stage: stageWord('clean') }) }
     return { cls: 'busy', text: t('In line: it starts when the job before it finishes.') }
   }
   if (s === 'paused') return { cls: 'turn', text: t('Paused: its checkpoint is kept. Resume it when you are ready.') }
   if (s === 'waiting') return { cls: 'turn', text: job.waitFor === 'cleaned' ? t('Your turn: look at what the cleanup took.') : t('Your turn: check the axes, then build.') }
+  if (s === 'byhand') return { cls: 'turn', text: t('Your turn: the scan is ready to be modelled in Studio.') }
   if (s === 'failed') return { cls: 'failed', text: failureOf(job).title }
   // Shown before it runs (look.js): the scan in the view, what it is to be, and one button to start it.
   if (s === 'draft' && looking(job)) return { cls: 'turn', text: t('Your turn: look the scan over, then start.') }
@@ -231,16 +247,22 @@ const uploading = (job) => uploads.has(job.id)
 $('#d-folder').onclick = () => shownJob() && window.scan2cad?.openJobFolder(shownJob().id)
 
 /** The head of a job: name, sentence, buttons, bar, banners and steps; drawn again on every live update. */
-export function renderDetailHead() {
+export const renderDetailHead = () => keepingRoom(detail.job, drawHead)
+function drawHead() {
   const job = detail.job
   const result = detail.result
   $('#d-name').textContent = job.name
+  syncSize(job, result, detail.files)
   showUpload()
   showLookPanel(job)
   const v = verdictOf(job, result)
   $('#d-verdict').className = `verdict ${v.cls}`
-  $('#d-verdict').textContent = v.text
-  $('#d-sub').textContent = `${job.result?.clean ? badgeOf(job).text : job.waitFor === 'cleaned' ? t('check the cleanup') : statusLine(job.status)}${job.stage && job.status === 'running' ? ` · ${stageWord(job.stage)}` : ''}${job.usage ? ` · ${tn(job.usage.turns, '{n} turn', '{n} turns')}` : ''}`
+  write($('#d-verdict'), v.text)
+  renderNext(v.cls)
+  syncPlaces()
+  // A scan checked against a CAD part: its line above opens with Pass or Fail, which the run's own "not done" would speak over.
+  const judged = FINISHED.includes(job.status) && result?.inspect?.verdict
+  $('#d-sub').textContent = `${judged ? '' : job.result?.clean ? badgeOf(job).text : job.waitFor === 'cleaned' ? t('check the cleanup') : statusLine(job.status)}${job.stage && job.status === 'running' ? ` · ${stageWord(job.stage)}` : ''}${job.usage ? ` · ${tn(job.usage.turns, '{n} turn', '{n} turns')}` : ''}`
   const busy = ['running', 'queued'].includes(job.status)
   $('#d-progress').hidden = !busy
   $('#d-bar').style.width = `${job.progress || 2}%`
@@ -252,8 +274,13 @@ export function renderDetailHead() {
   $('#d-up').hidden = at < 1
   $('#d-down').hidden = at < 0 || at >= state.queue.order.length - 1
   // A job that starts under an open detail: no Build again, and no Delete while it runs; waiting, the banner builds.
-  $('#d-retry').hidden = busy || job.status === 'waiting' || looking(job) || uploading(job)
+  $('#d-retry').hidden = busy || job.status === 'waiting' || job.status === 'byhand' || looking(job) || uploading(job)
+  // A model that costs money is named before the press, here and beside every other button that starts a run.
+  const next = modelNext(job, state)
+  $('#d-retry').textContent = next?.paid ? t('Build again with {model}', { model: next.label }) : t('Build again')
+  $('#d-wait-model').textContent = paidWords(job, state)
   renderRunChoices(job, detail?.result)
+  if (offers('improve')) $('#d-route').hidden = true
   $('#d-delete').hidden = job.status === 'running'
   renderVersions(job)
   // What was sent to the AI model (F9): for a part an AI model has worked on.
@@ -294,7 +321,7 @@ function renderFailure(job) {
   box.hidden = job.status !== 'failed'
   if (box.hidden) return
   const f = failureOf(job)
-  box.innerHTML = `<b>${esc(f.title)}</b><span>${esc(f.next)}</span>
+  box.innerHTML = `<b>${esc(f.title)}</b><span>${esc([f.next, paidWords(job, state)].filter(Boolean).join(' '))}</span>
     <span class="fail-acts"><button type="button" class="${f.file ? '' : 'primary'}" data-fail="again">${esc(t('Try again'))}</button>${f.engine ? `<button type="button" data-fail="engine">${esc(t('Restart engine'))}</button>` : ''}${f.settings ? `<button type="button" data-fail="settings">${esc(t('Settings'))}</button>` : ''}</span>
     <details><summary>${esc(t('Details'))}</summary><pre>${esc(job.error ?? '')}</pre></details>`
 }
@@ -336,7 +363,7 @@ function sideName(side) {
 /** One piece of scanning advice (scanadvice.js) in words: what the scan shows, its likely cause, what helps. */
 function adviceHtml(a) {
   if (a.kind === 'noisy') {
-    const what = tn(a.faces, '{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.', '{n} faces read noisy: their points scatter {sigma} mm, against {rest} mm on the rest of the scan.', { sigma: num(a.sigma), rest: num(a.rest) })
+    const what = tnu(a.faces, '{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.', '{n} faces read noisy: their points scatter {sigma} mm, against {rest} mm on the rest of the scan.', { sigma: len(a.sigma), rest: len(a.rest) })
     const help = a.sprayed ? t('The part was sprayed: a second light coat, or scanning closer and slower, may help.') : t('Shiny, dark or clear surfaces scatter the scanner’s light. A light coat of scanning spray helps; give its thickness for the next scan and it is taken off.')
     return `<li>${esc(what)} ${esc(help)}${a.sprayed ? '' : ` <button type="button" class="link" id="d-advice-spray">${esc(t('Set the spray for the next scan'))}</button>`}</li>`
   }
@@ -350,7 +377,7 @@ function adviceHtml(a) {
 }
 
 /** The spray's thickness for the next scan, one click from the advice: its field shown (Simple too) and focused. */
-function openSpray() {
+export function openSpray() {
   openNew({ details: true })
   $('#next-spray-wrap').classList.remove('eng')
   $('#next-spray').focus()
@@ -363,7 +390,7 @@ function openSpray() {
  */
 function checkText(c) {
   const vars = c.say?.vars && Object.fromEntries(Object.entries(c.say.vars).map(([k, v]) => [k, num(v)]))
-  const text = language() !== 'en' && c.say?.key ? t(c.say.key, vars) : c.text
+  const text = saySizes(language() !== 'en' && c.say?.key ? t(c.say.key, vars) : c.text)
   return level() === 'simple' ? plainDirections(text) : text
 }
 
@@ -420,14 +447,14 @@ function renderDetail() {
   const figures = []
   const figure = (label, value, more = {}) => figures.push({ label, value, ...more })
   // Numbers as the page's language writes them, "37,5 %" in German (AUDIT-2026-11-30 U13).
-  if (result?.review) figure(t('within ±{T} mm', { T: num(result.tolerance?.T) }), `${num(result.review.withinT ?? '?')} %`)
+  if (result?.review) figure(tu('within ±{T} mm', { T: len(result.tolerance?.T) }), `${num(result.review.withinT ?? '?')} %`)
   // The tolerable band beside T (AUDIT Q3), and the ideal band where T was widened past it.
   const bands = result?.bands
-  if (bands?.ideal && Number(result.tolerance?.T) !== bands.ideal.mm) figure(t('within ±{T} mm, the ideal', { T: num(bands.ideal.mm) }), `${num(bands.ideal.pct ?? '?')} %`, { line: true })
-  if (bands?.tolerable) figure(t('within ±{T} mm, tolerable', { T: num(bands.tolerable.mm) }), `${num(bands.tolerable.pct ?? '?')} %`, { line: true })
+  if (bands?.ideal && Number(result.tolerance?.T) !== bands.ideal.mm) figure(tu('within ±{T} mm, the ideal', { T: len(bands.ideal.mm) }), `${num(bands.ideal.pct ?? '?')} %`, { line: true })
+  if (bands?.tolerable) figure(tu('within ±{T} mm, tolerable', { T: len(bands.tolerable.mm) }), `${num(bands.tolerable.pct ?? '?')} %`, { line: true })
   const ang = result?.angles
   if (ang) figure(t('angles within ±{deg}°', { deg: num(ang.limitDeg) }), ang.off ? tn(ang.off, '{n} off', '{n} off') : t('all'), { line: true, go: ang.off ? 'off' : '' })
-  if (result?.review?.rms !== undefined) figure(t('rms deviation'), `${num(result.review.rms)} mm`, { line: true })
+  if (result?.review?.rms !== undefined) figure(t('rms deviation'), `${len(result.review.rms)} ${unitWord()}`, { line: true })
   if (result?.route) figure(t('route'), routeWord(result.route))
   if (result?.stl) figure('STL', result.stl.manifold ? t('watertight') : t('open edges'), { line: true })
   if (result?.agent?.finish?.inferred?.length) figure(t('inferred regions'), String(result.agent.finish.inferred.length), { line: true, go: 'assumed' })
@@ -450,29 +477,25 @@ function renderDetail() {
       : cut.paused
       ? `<span>${t('This run is <b>paused</b>. Its checkpoint is kept: resume it to carry on from there.')}</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Resume'))}</button> <button type="button" id="d-resume-again">${esc(t('Start again'))}</button>`
       : cut.cancelled
-      ? `<span>${t('This run was <b>cancelled</b>. Its last checkpoint is kept, so the turns paid for are not lost.')}</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Pick up where it stopped'))}</button> <button type="button" id="d-resume-again">${esc(t('Start again'))}</button>`
+      ? `<span>${cancelledWords(cut)}</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Pick up where it stopped'))}</button> <button type="button" id="d-resume-again">${esc(t('Start again'))}</button>`
       : cut.kind === 'edit'
         ? `<span>${
             cut.request?.instruction
               ? t('The app stopped before this change was made: <b>{instruction}</b>. The part is as it stood.', { instruction: esc(cut.request.instruction) })
               : t('The app stopped before this change was made. The part is as it stood.')
           }</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Make the change again'))}</button>`
-        : `<span>${
-            !cut.turns
-              ? t('This run was <b>cut short</b> when the app stopped, before modelling began. Its last checkpoint is kept.')
-              : cut.cost
-                ? tn(cut.turns, 'This run was <b>cut short</b> when the app stopped after {n} turn of modelling, ${cost} spent. Its last checkpoint is kept.', 'This run was <b>cut short</b> when the app stopped after {n} turns of modelling, ${cost} spent. Its last checkpoint is kept.', { cost: num(cut.cost, 2) })
-                : tn(cut.turns, 'This run was <b>cut short</b> when the app stopped after {n} turn of modelling. Its last checkpoint is kept.', 'This run was <b>cut short</b> when the app stopped after {n} turns of modelling. Its last checkpoint is kept.')
-          }</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Pick up where it stopped'))}</button> <button type="button" id="d-resume-again">${esc(t('Start again'))}</button>`
+        : `<span>${cutWords(cut, job.stage)}</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Pick up where it stopped'))}</button> <button type="button" id="d-resume-again">${esc(t('Start again'))}</button>`
+    const paid = cut.kind !== 'edit' ? paidWords(job, state) : cut.request?.instruction ? paidWords(job, state, { change: true }) : ''
+    if (paid) $('#d-resume > span').append(` ${paid}`)
     const go = (p) => api(p, { method: 'POST' }).then(() => select(job.id)).catch(fail)
     $('#d-resume-go').onclick = () => go(`/api/jobs/${job.id}/resume`)
     if ($('#d-resume-again')) $('#d-resume-again').onclick = () => go(`/api/jobs/${job.id}/start`)
   }
   // A part so small it may be in inches, read as mm because the file did not say: offered, never done by itself.
   const hint = result?.unitsHint
-  $('#d-units').hidden = !hint || job.status === 'running' || job.status === 'queued'
+  $('#d-units').hidden = !hint || offers('units') || job.status === 'running' || job.status === 'queued'
   if (hint) {
-    $('#d-units').innerHTML = `<span>${t('This part is <b>{size} mm</b>, read as millimetres because the file does not say. If the file is in inches it is {inches} mm.', { size: hint.sizeMm.join(' × '), inches: hint.ifInches.join(' × ') })}</span> <button type="button" id="d-units-in">${esc(t('Build again in inches'))}</button>`
+    $('#d-units').innerHTML = `<span>${tu('This part is <b>{size} mm</b>, read as millimetres because the file does not say. If the file is in inches it is {inches} mm.', { size: hint.sizeMm.map((v) => lenAsIs(v)).join(' × '), inches: hint.ifInches.map((v) => lenAsIs(v)).join(' × ') })} ${esc(paidWords(job, state))}</span> <button type="button" id="d-units-in">${esc(t('Build again in inches'))}</button>`
     $('#d-units-in').onclick = () => api(`/api/jobs/${job.id}/units`, { method: 'POST', body: JSON.stringify({ units: 'in' }) }).then(() => select(job.id)).catch(fail)
   }
 
@@ -511,9 +534,8 @@ function renderDetail() {
   $('#d-report').innerHTML = ''
   if (rep) fetch(`/api/jobs/${job.id}/out/${encodeURIComponent(rep.name)}`).then((r) => r.text()).then((md) => detail?.job?.id === job.id && ($('#d-report').innerHTML = mdToHtml(md)))
   syncTabs()
+  // All that takes room from the 3D view is there now: fitted before it is first drawn, not a frame after.
+  fitViewer()
 
-  const ol = $('#d-log')
-  ol.innerHTML = ''
-  log.forEach((l, i) => addLogLine(l, false, i))
-  ol.scrollTop = ol.scrollHeight
+  showLog(log)
 }

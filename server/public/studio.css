@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* Studio's window (studio.html), on style.css's tokens: the head, the ribbon, the lists beside the view, the line at
    the foot. The window itself never scrolls; the lists do. */
-body.studio { height: 100vh; overflow: hidden; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; background: var(--bg); }
+body.studio { height: 100vh; overflow: hidden; display: grid; grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr); background: var(--bg); }
 
 /* ---- The head ---- */
 .st-head { display: flex; align-items: center; gap: var(--s2); min-height: 48px; padding: 0 var(--s3); background: var(--panel); border-bottom: 1px solid var(--line); }
@@ -39,15 +39,15 @@ body.studio { height: 100vh; overflow: hidden; display: grid; grid-template-rows
 button.st-tool { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px; min-width: 50px; max-width: 82px; padding: 4px 5px 0; border-color: transparent; background: none; font-size: var(--fs-xs); line-height: 1.15; }
 button.st-tool span { text-align: center; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 button.st-tool:hover:not(:disabled), .st-tool[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); }
+.st-tool.st-nobody:not(:disabled) { opacity: .55; }
 .st-tools.all { flex-wrap: wrap; align-content: flex-start; align-items: flex-start; gap: 4px; padding: 5px var(--s2); overflow: hidden auto; }
 .st-tools.all > button { display: inline-flex; align-items: center; gap: 5px; padding: 1px 7px; height: 22px; }
-
-/* A menu at a place (shell-ui.js popMenu): style.css's list, laid on the page. */
-.menu-list.st-pop { position: fixed; right: auto; top: 0; left: 0; z-index: 30; min-width: 190px; max-width: 380px; max-height: min(70vh, 560px); overflow-y: auto; }
-.st-pop > button { align-items: center; }
-.st-pop > button > span:not(.size) { min-width: 0; overflow-wrap: anywhere; }
-.st-pop > button:disabled { opacity: .5; }
-.st-pop > p { margin: var(--s1) 10px; }
+/* Under a finger (W64). */
+@media (pointer: coarse) {
+  .st-tabs button { min-height: 40px; }
+  .st-tools.all > button { height: 40px; min-width: 40px; }
+  .st-undo button, #st-more { min-width: 40px; min-height: 40px; }
+}
 
 /* ---- The lists and the view ---- */
 .st-work { display: grid; grid-template-columns: var(--st-side, 290px) 7px minmax(0, 1fr); min-height: 0; }
@@ -99,7 +99,8 @@ li:hover > .st-more, li.on > .st-more, .st-more:focus-visible, .st-more:hover { 
 .st-padd button { padding: 2px 5px; height: 24px; }
 
 /* ---- Over the view ---- */
-.st-view { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--bg); }
+/* clip: a field shown or given the keyboard in a box dragged partly off the view scrolls the box alone; what is only hidden would scroll too. */
+.st-view { position: relative; min-width: 0; min-height: 0; overflow: clip; background: var(--bg); }
 .st-canvas { position: absolute; inset: 0; }
 .st-canvas canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .st-canvas.none { display: grid; place-items: center; padding: var(--s5); color: var(--dim); text-align: center; }
@@ -140,12 +141,19 @@ li:hover > .st-more, li.on > .st-more, .st-more:focus-visible, .st-more:hover { 
 /* ---- The sketch editor over the view, the rest held ---- */
 #sk-dlg.sk-in { position: absolute; inset: 0; z-index: 8; display: flex; flex-direction: column; background: var(--panel); }
 #sk-dlg.sk-in[hidden] { display: none; }
+/* The sheet turned over the scan (sketchscan.js): the editor clear over Studio's own view, what floats on that view put away. */
+body.sk-through #sk-dlg { background: transparent; }
+body.sk-through :is(.sk-head, .sk-foot, .sk-side) { background: var(--panel); }
+body.sk-through :is(#st-cube, #st-bar, #st-context, #st-toolbox, .st-low, .st-top) { visibility: hidden; }
 .sk-in :is(.sk-head, .sk-foot) { gap: 4px var(--s2); padding: 6px var(--s3); }
 .sk-in .sk-head h2 { font-size: var(--fs-m); max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sk-in .sk-head button { padding: 3px 7px; }
 .sk-in .sk-head label.row { margin: 0; gap: 4px; white-space: nowrap; }
-.sk-in .sk-head .num { width: 4.4em; padding: 2px 5px; }
+.sk-in .sk-head .num { width: 5.6em; padding: 2px 5px; }
+.sk-in .sk-head select { padding: 2px 5px; }
 .sk-in .sk-foot .live { flex: 1 1 40%; height: auto; min-height: 1.5em; max-height: 3em; }
+/* The hint whole, its two lines kept free so that the sheet does not move from tool to tool. */
+.sk-in .sk-foot #sk-hint { min-height: 3em; align-content: center; white-space: normal; overflow: visible; }
 body.sketching :is(#st-tabs, #st-tools, #st-side, .st-undo, #st-search, #st-reset, #st-keep) { opacity: .4; }
 
 /* The form of "Sketch from the scan's cut" in the tool's box (sketch-cut.js). */
@@ -161,6 +169,7 @@ body.sketching :is(#st-tabs, #st-tools, #st-side, .st-undo, #st-search, #st-rese
 
 /* ---- The foot ---- */
 .st-foot { display: flex; align-items: center; gap: var(--s4); min-height: 26px; padding: 2px var(--s3); background: var(--panel); border-top: 1px solid var(--line); font-size: var(--fs-xs); white-space: nowrap; }
+#st-fit button.st-fit { border: 0; background: none; padding: 0; color: inherit; font-size: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
 #st-fit { font-variant-numeric: tabular-nums; }
 #st-picked { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #st-picked.bad { color: var(--bad); }
@@ -196,4 +205,46 @@ body.sketching :is(#st-tabs, #st-tools, #st-side, .st-undo, #st-search, #st-rese
 }
 @media (prefers-reduced-motion: reduce) {
   .st-spin, .st-wait::before { animation-duration: 4s; }
+}
+
+/* ---- Ask for a change (studio/ask.js) ---- */
+#st-ask { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-s); padding: 4px var(--s2); }
+#st-ask[aria-expanded="true"] { background: var(--soft); border-color: var(--accent); }
+.st-ask { position: absolute; z-index: 7; top: var(--s2); right: 130px; width: 360px; max-width: calc(100% - 2 * var(--s2)); max-height: calc(100% - 64px); overflow: auto; overscroll-behavior: contain; padding: 6px var(--s3) var(--s3); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 24px rgb(0 0 0 / .18); }
+.st-ask-head, .st-ask-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
+.st-ask-head h2 { margin: 0; font-size: var(--fs-m); }
+.st-ask-head button { padding: 5px; border-color: transparent; }
+.st-ask p { margin: var(--s1) 0; overflow-wrap: anywhere; }
+.st-ask textarea { width: 100%; margin: var(--s1) 0; }
+.st-ask-row > span { min-width: 0; overflow-wrap: anywhere; }
+.st-ask-row > button { flex: none; }
+.st-ask-own { justify-content: flex-end; margin-top: var(--s1); }
+.st-ask-run { margin-top: var(--s2); padding-top: var(--s2); border-top: 1px solid var(--line); }
+.st-ask-said { font-weight: 600; font-size: var(--fs-s); }
+.st-ask-run ul { margin: var(--s1) 0; padding-left: 18px; }
+.st-ask-run .st-name { white-space: normal; }
+.st-ask-doing { display: flex; align-items: center; gap: var(--s2); }
+.st-ask-doing .st-spin { flex: none; }
+.st-ask-short { padding: 6px var(--s2); border-radius: 6px; background: var(--warn-soft); }
+.st-ai { flex: none; padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; font-size: 10px; line-height: 14px; color: var(--dim); }
+/* No room for its words beside the part's name: the picture and the title say it. */
+@media (max-width: 1180px) { #st-ask span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .st-head:has(#st-running:not([hidden])) #st-size { display: none; } }
+/* Nor for a button that cannot be pressed meanwhile, beside what is at work and its Stop: the head ran out of the window. */
+@media (max-width: 1180px) { .st-head:has(#st-running:not([hidden])) #st-reset { display: none; } }
+
+/* ---- Windows' contrast themes (STUDIO.md W66) ---- What style.css's own block, at its end, does not reach. */
+@media (forced-colors: active) {
+  .st-list > li.on { outline: 2px solid Highlight; outline-offset: -2px; }
+  /* A tool that wants a body first: a paler one is no difference here, a broken edge is. */
+  .st-tool.st-nobody:not(:disabled) { opacity: 1; border-style: dashed; }
+  .st-more, li > .st-more { opacity: 1; }
+  .st-bar-scale { forced-color-adjust: none; border-color: CanvasText; }
+  .st-spin { border-color: CanvasText; border-top-color: Canvas; }
+  .st-wait { border: 1px solid CanvasText; height: 6px; }
+  .st-wait::before { forced-color-adjust: none; background: Highlight; }
+  .st-grip:is(:hover, .dragging), .st-split:is(:hover, .dragging) { background: Highlight; }
+  /* Ask for a change: its box open, and a request that ended short, are told by a colour alone. */
+  #st-ask[aria-expanded="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
+  .st-ask-short { border: 2px solid CanvasText; }
+  body.sketching :is(#st-tabs, #st-tools, #st-side, .st-undo, #st-search, #st-reset, #st-keep) { opacity: .6; }
 }

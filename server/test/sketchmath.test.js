@@ -4,7 +4,7 @@
 // what is picked, and a corner's round that leaves the outline its size.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { constructionStep, anchorsOf, arcThrough, boundsOf, curvePoints, cutRuns, cutShare, densified, dimensionStep, dist, distanceTo, fitCircle, fitLine, fitToCut, joined, labelAt, measured, movedPiece, nearestAnchor, nearestPiece, pathOf, pieceReadings, readCut, relationPieces, relationsFor, roundStep } from '../public/sketchmath.js'
+import { constructionStep, anchorsOf, arcThrough, boundsOf, curvePoints, cutRuns, cutShare, densified, dimensionStep, dist, distanceTo, drawnOn, fitCircle, fitLine, fitToCut, joined, labelAt, lastAnswer, materialSide, measured, movedPiece, nearestAnchor, nearestPiece, pathOf, pieceReadings, readCut, rectangleOn, relationPieces, relationsFor, roundStep } from '../public/sketchmath.js'
 
 const near = (a, b, tol = 1e-6) => assert.ok(Math.abs(a - b) <= tol, `${a} is not ${b} within ${tol}`)
 const LINE = { id: 1, kind: 'line', a: [0, 0], b: [10, 0] }
@@ -140,6 +140,76 @@ test('an end dragged takes the ends joined to it', () => {
   const m = movedPiece(ARC, 'a', [6, 0])
   near(m.sweep, ARC.sweep)
   near(dist([m.c[0] + m.r * Math.cos(m.start + m.sweep), m.c[1] + m.r * Math.sin(m.start + m.sweep)], [0, 5]), 0, 1e-9)
+})
+
+test('a piece drawn on a point, or on a centre, is joined to it by name; ends on ends are left to the engine', () => {
+  const POINT = { id: 9, kind: 'point', p: [3, 3] }
+  const sheet = { pieces: [...ALL, POINT], relations: [{ id: 12, kind: 'horizontal', entity: 1 }] }
+  const line = { kind: 'line', a: [3, 3], b: [10, 6] }
+  const from = [{ p: [3, 3], on: { entity: 9, at: 'center' } }, { p: [10, 6], on: { entity: 2, at: 'b' } }]
+  // Its id is past the pieces' and the relations', for the relation to name it.
+  assert.deepEqual(drawnOn(line, from, sheet), { entities: [{ ...line, id: 13 }], constraints: [{ kind: 'coincident', p: { entity: 13, at: 'a' }, q: { entity: 9, at: 'center' } }] })
+  assert.deepEqual(drawnOn(line, [from[0], { p: [10, 6] }].reverse(), sheet).constraints[0].p, { entity: 13, at: 'a' })
+  // Nothing under it, or an end on an end: as before.
+  assert.deepEqual(drawnOn(line, [{ p: [3, 3] }, from[1]], sheet), { entities: [line] })
+  // A circle about a line's end, and one whose rim only was clicked there.
+  const round = { kind: 'circle', c: [10, 6], r: 2 }
+  assert.deepEqual(drawnOn(round, [from[1], { p: [12, 6] }], sheet).constraints, [{ kind: 'coincident', p: { entity: 13, at: 'center' }, q: { entity: 2, at: 'b' } }])
+  assert.deepEqual(drawnOn({ ...round, c: [8, 6] }, [{ p: [8, 6] }, from[1]], sheet), { entities: [{ ...round, c: [8, 6] }] })
+  // A curve that starts on it and one of whose places is a line's end; its last place on another line's end is the engine's.
+  const curve = { kind: 'spline', pts: [[3, 3], [5, 9], [10, 6]] }
+  assert.deepEqual(drawnOn(curve, [from[0], { p: [5, 9] }, from[1]], sheet).constraints, [{ kind: 'coincident', p: { entity: 13, at: 'a' }, q: { entity: 9, at: 'center' } }])
+  // Steps given ids already, and steps whose ids are not known yet.
+  assert.equal(drawnOn(line, from, sheet, [{ add: { entities: [{ id: 20 }] } }]).entities[0].id, 21)
+  assert.ok(drawnOn(line, from, sheet, [], true).entities[0].id > 1000)
+})
+
+test('a rectangle’s corners put on a point or a centre are joined to it, whichever way it is drawn; nothing where nothing was', () => {
+  const POINT = { id: 9, kind: 'point', p: [3, 3] }
+  const sheet = { pieces: [...ALL, POINT], relations: [{ id: 12, kind: 'horizontal', entity: 1 }] }
+  const on = { p: [3, 3], on: { entity: 9, at: 'center' } }
+  // The engine's sides, bottom, right, top and left, each start at a corner: which one the point is at.
+  for (const [to, side] of [[[8, 9], 0], [[1, 9], 1], [[1, 1], 2], [[8, 1], 3]]) {
+    const r = rectangleOn([on, { p: to }], sheet)
+    assert.deepEqual(r, { shapes: [{ kind: 'rectangle', from: [3, 3], to, id: 13 }], constraints: [{ kind: 'coincident', p: { entity: 13 + side, at: 'a' }, q: on.on }] })
+    assert.deepEqual(rectangleOn([{ p: to }, on], sheet).constraints, r.constraints, 'the opposite corner')
+  }
+  const both = rectangleOn([on, { p: [20, 0], on: { entity: 4, at: 'center' } }], sheet)
+  assert.deepEqual(both.constraints.map((c) => [c.p.entity, c.q.entity]), [[16, 9], [14, 4]])
+  // On a line's end, the engine's own; on nothing, as before.
+  const plain = { shapes: [{ kind: 'rectangle', from: [10, 6], to: [12, 9] }] }
+  assert.deepEqual(rectangleOn([{ p: [10, 6], on: { entity: 2, at: 'b' } }, { p: [12, 9] }], sheet), plain)
+  assert.deepEqual(rectangleOn([{ p: [10, 6] }, { p: [12, 9] }], sheet), plain)
+  // The next piece is numbered past its four sides.
+  assert.equal(drawnOn({ kind: 'line', a: [3, 3], b: [5, 5] }, [on, { p: [5, 5] }], sheet, [{ add: both }]).entities[0].id, 17)
+})
+
+test('the side of a fitted plane the material is on: what the scan says there, else where more of it lies', () => {
+  const up = [0, 0, 1]
+  assert.equal(materialSide(up, [0.1, 0, 0.99], -1, 9), -1)
+  // The floor of a deep pocket, its plane looking into the material: the scan's own normal decides, not the bulk.
+  assert.equal(materialSide(up, [0, 0, -1], -9, 1), 1)
+  assert.equal(materialSide(up, null, -1, 9), 1)
+  assert.equal(materialSide(up, [1, 0, 0.1], -9, 1), -1)
+})
+
+test('the last step passed over by an older one is asked for again; one no longer wanted is let go', async () => {
+  let asked = 0
+  const says = (...list) => {
+    asked = 0
+    return async () => list[Math.min(++asked, list.length) - 1]
+  }
+  const over = { superseded: true }
+  assert.deepEqual(await lastAnswer(says({ sheet: 1 }), () => true, [0]), { sheet: 1 })
+  assert.equal(asked, 1)
+  assert.deepEqual(await lastAnswer(says(over, over, { sheet: 2 }), () => true, [0, 0]), { sheet: 2 })
+  assert.equal(asked, 3)
+  // Passed over each time: said, not waited for without end.
+  assert.equal(await lastAnswer(says(over), () => true, [0, 0]), null)
+  assert.equal(asked, 3)
+  // A later step of this window's own has taken its place.
+  assert.equal(await lastAnswer(says(over), () => false, [0]), over)
+  assert.equal(asked, 1)
 })
 
 test("a corner's round leaves the outline its size: a side's length is held to the other side instead", () => {

@@ -84,7 +84,7 @@ One line per scan, as it finishes:
 | `status` | The job's status ([statuses](README.md#jobs-statuses-and-stages)). |
 | `withinT` | The share of the scan within ±T of the part, %, or null. |
 | `tolerance` | T, ± mm, or null. |
-| `route` | `agent`, `profile`, `agent+profile` or `inspect`, or null. |
+| `route` | `agent`, `profile`, `agent+profile`, `hand` or `inspect`, or null. |
 | `seconds` | How long the run took. |
 | `error` | Why it failed, or null. |
 | `folder` | Where its files were copied, or null when it has none. |

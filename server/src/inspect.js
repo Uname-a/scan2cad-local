@@ -11,6 +11,7 @@
 // scanner's own error could take it either way (CAPTURE.md Y89).
 
 import path from 'node:path'
+import { orElse } from './afresh.js'
 import { ext } from './meshprep.js'
 
 const CAD_EXT = new Set(['step', 'stp'])
@@ -127,6 +128,9 @@ export function inspectVerdict({ review, T, passPct = PASS_PCT, check = null, sh
   }
 }
 
+/** A check's verdict as the page has it, in the run's log. */
+export const checkedWords = (v) => (!v ? 'not judged' : v.untold ? 'cannot be told' : v.pass ? 'pass' : 'fail')
+
 /**
  * The part's verdict with its named points (points.js measurePoints, CAPTURE.md Y48): a point outside its tolerance
  * fails the part; one the scanner's error could take either way leaves a pass "cannot be told". Points with no scan
@@ -168,7 +172,7 @@ export async function placeOnReference({ refFile, T, call, tryCall, log = () => 
   log(`Fitted onto ${name}: RMS ${Number(a.rms).toFixed(3)} mm over ${a.matched} points${a.ambiguous ? ' (more than one pose fits nearly as well)' : ''}`)
   const moved = await call('align_datum', datumsFor(a.transform))
   // Fitted again in the new pose: what is left of the move is how well the scan sits in the CAD part's coordinates.
-  const again = await fit().catch(() => null)
+  const again = await fit().catch(orElse(null))
   const left = offIdentity(again?.transform)
   if (left && (left.deg > 0.05 || left.mm > Math.max(0.02, T / 4))) throw new Error(`The scan did not settle in ${name}'s coordinates (${left.deg}° and ${left.mm} mm off after the move).`)
   return {
@@ -176,5 +180,6 @@ export async function placeOnReference({ refFile, T, call, tryCall, log = () => 
     fit: { rms: Number(Number(a.rms).toFixed(4)), matched: a.matched, ambiguous: a.ambiguous === true, rotationDeg: a.transform.rotationDeg ?? null, distanceMm: a.transform.distanceMm ?? null, settled: left },
     pose: moved.json,
     bodies,
+    bounds: box,
   }
 }

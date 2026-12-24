@@ -8,7 +8,12 @@
 
 import { icon } from '../icons.js'
 import { t, tn } from '../i18n.js'
-import { EXTRA, GIVEN, Kept, changesOf, fieldRaw, fieldsOf, pickedValue, problemsOf, rawOf, same, shortPick, startField, startOf, startVariant, valueOf } from './formmodel.js'
+import { lengthHelp } from '../lengthfield.js'
+import { inches, lenAsIs, saySizes, sizes, unitWord } from '../lengths.js'
+import { EXTRA, GIVEN, Kept, changesOf, fieldRaw, fieldsOf, isLength, labelOf, pickedValue, problemsOf, rawOf, same, shortPick, startField, startOf, startVariant, valueOf } from './formmodel.js'
+import { longText } from './longtext.js'
+import { shortHelp } from './plaintext.js'
+import { putRight, slipsOf } from './slips.js'
 
 let forms = 0
 
@@ -29,8 +34,9 @@ const wordOf = (word) =>
   ({ number: t('A number'), text: t('Text'), list: t('A list'), json: t('Written out (JSON)'), fields: t('Fields'), planes: t('XY, YZ or XZ'), on: t('On'), off: t('Off') })[word] ?? ''
 
 /** A problem as a sentence. One that came with its own words (the engine's) keeps them. */
-export function problemText(p) {
-  if (p.text) return p.text
+export function problemText(p, unit) {
+  if (p.text) return saySizes(p.text)
+  const limit = (v) => (unit === 'mm' ? lenAsIs(v) : v)
   switch (p.why) {
     case 'needed':
       return t('Needed')
@@ -39,13 +45,13 @@ export function problemText(p) {
     case 'whole':
       return t('A whole number is needed')
     case 'min':
-      return t('At least {min}', { min: p.min })
+      return t('At least {min}', { min: limit(p.min) })
     case 'max':
-      return t('At most {max}', { max: p.max })
+      return t('At most {max}', { max: limit(p.max) })
     case 'over':
-      return t('More than {min}', { min: p.min })
+      return t('More than {min}', { min: limit(p.min) })
     case 'under':
-      return t('Less than {max}', { max: p.max })
+      return t('Less than {max}', { max: limit(p.max) })
     case 'json':
       return t('Not valid JSON')
     case 'object':
@@ -63,6 +69,7 @@ export function problemText(p) {
 
 function pickText(kind, value) {
   const s = shortPick(kind, value)
+  if (s.at && inches()) s.at = s.at.split(', ').map((v) => sizes().field(v)).join(', ')
   if (s.what === 'face') return t('Face {n}', { n: s.n })
   if (s.what === 'edge') return t('Edge {n}', { n: s.n })
   if (s.what === 'edgeNear') return t('Edge near {at}', { at: s.at })
@@ -70,10 +77,18 @@ function pickText(kind, value) {
   return kind === 'edge' ? t('Edges by a query') : t('Faces by a query')
 }
 
+/** mm or degrees, by what the rest of the box says: taken as the engine has it, in mm, whatever unit is shown. */
+const EITHER = new Set(['step', 'nominal', 'min', 'max', 'plus', 'minus'])
+const inUnit = (f, text) => (text && (isLength(f, f.label) || ['group', 'list', 'either', 'pick'].includes(f.kind)) ? lengthHelp(text) : text || undefined)
+/** What is said of a field, in a tooltip and to a screen reader: the app's own words, else the engine's first sentence; a length's in the unit it is typed in. */
+const helpOf = (f) => inUnit(f, f.said ?? shortHelp(f.help))
+/** Its tooltip is in its unit already: lengthfield.js leaves it. */
+const said = (f) => (inches() && (f.said ?? f.help) ? { 'data-said': '' } : {})
+
 /**
  * The form of a schema drawn into el.
  * opts: { value: the fields of a feature being edited, start: fields given beforehand to something new, hints (formmodel's, and
- *   first: [keys] shown first in that order, the others under "More"), defs,
+ *   first: [keys] shown first in that order, the others under "More"; oneOfWhen(value): whether one of oneOf is wanted now), defs,
  *   lists: { sketches, bodies, features, elements, parameters, sections, dimensions } of [{ id, name, kind? }],
  *   pick(kind, { multiple, hint }) → Promise (studio/view.js pick; null when given up),
  *   resolve(kind, picked) → Promise: a picked face or edge found on the engine's body (formmodel's pickResolver); null when it is not there,
@@ -90,6 +105,8 @@ export function schemaForm(el, schema, opts = {}) {
   /** The fields on the page now: path → { box, put(v), redraw() }. */
   let spots = new Map()
   let picking = null
+  /** The last pick, over once what was picked is in its field; false where some of it could not be taken. */
+  let taken = Promise.resolve()
   let alive = true
   let count = 0
   const newId = () => `${id}-${++count}`
@@ -102,8 +119,13 @@ export function schemaForm(el, schema, opts = {}) {
   const lines = h('datalist', { id: `${id}-params` })
   for (const p of lists.parameters ?? []) lines.append(h('option', { value: p.name ?? String(p.id) }))
 
+  /** The fields of which one is wanted, as the form stands. */
+  const oneOf = () => (!opts.hints?.oneOfWhen || opts.hints.oneOfWhen(valueOf(fields, raw)) ? opts.hints?.oneOf : [])
+
   function changed(path) {
     if (!alive) return
+    for (const x of root.querySelectorAll('.sf-righted')) x.remove()
+    for (const m of root.querySelectorAll('.sf-asked')) m.hidden = !oneOf()?.length
     // What was said of a field, or of what it is part of, no longer stands.
     for (const at of [...spots.keys()]) if (path !== undefined && (at === path || path.startsWith(`${at}.`) || at.startsWith(`${path}.`))) say(at, null)
     onChange()
@@ -117,6 +139,7 @@ export function schemaForm(el, schema, opts = {}) {
     const spot = {
       box,
       name,
+      f,
       put(v) {
         at.set(fieldRaw(f, v))
         spot.redraw()
@@ -138,9 +161,10 @@ export function schemaForm(el, schema, opts = {}) {
     return box
   }
 
-  const labelled = (f, name, forId) => h('label', { for: forId, title: f.help || undefined, class: 'sf-label' }, name, f.required ? h('span', { class: 'sf-need', 'aria-hidden': 'true' }, ' *') : null)
-  const common = (f, bare, name) => ({ title: f.help || undefined, ...(bare ? { 'aria-label': name } : {}), ...(f.required ? { 'aria-required': 'true' } : {}) })
-  const unit = (f) => (f.unit ? h('span', { class: 'sf-unit' }, f.unit) : null)
+  const star = (f) => (f.required || f.asked ? h('span', { class: f.required ? 'sf-need' : 'sf-need sf-asked', 'aria-hidden': 'true', hidden: !f.required && !oneOf()?.length }, ' *') : null)
+  const labelled = (f, name, forId) => h('label', { for: forId, title: helpOf(f), class: 'sf-label' }, unitWord(name), star(f))
+  const common = (f, bare, name) => ({ title: helpOf(f), ...said(f), ...(bare ? { 'aria-label': name } : {}), ...(f.required ? { 'aria-required': 'true' } : {}) })
+  const unit = (f) => (f.unit ? h('span', { class: 'sf-unit' }, f.unit === 'mm' ? unitWord() : f.unit) : !inches() ? null : isLength(f) ? h('span', { class: 'sf-unit' }, unitWord()) : ['number', 'expression'].includes(f.kind) && EITHER.has(f.key) ? h('span', { class: 'sf-unit' }, t('mm or °')) : null)
   const line = (box, label, ...kids) => box.append(h('div', { class: label ? 'sf-line' : 'sf-line bare' }, label, h('div', { class: 'sf-cell' }, ...kids)))
   const small = (name, words, onclick) => {
     const b = h('button', { type: 'button', class: 'ghost sf-icon', 'aria-label': words, title: words, onclick })
@@ -157,6 +181,7 @@ export function schemaForm(el, schema, opts = {}) {
       id: nid,
       autocomplete: 'off',
       spellcheck: 'false',
+      ...(isLength(f, name) ? { 'data-mm': '' } : {}),
       ...(isNumber && f.kind !== 'expression' ? { inputmode: 'decimal' } : {}),
       ...(f.kind === 'expression' && lists.parameters?.length ? { list: lines.id } : {}),
       ...common(f, bare, name),
@@ -208,7 +233,7 @@ export function schemaForm(el, schema, opts = {}) {
       },
     })
     input.checked = at.get() ?? f.default ?? false
-    box.append(h('label', { class: 'check row sf-check', title: f.help || undefined }, input, bare ? t('Yes') : name))
+    box.append(h('label', { class: 'check row sf-check', title: helpOf(f) }, input, bare ? t('Yes') : name))
   }
 
   function choiceBox(f, box, at, path, { bare, name }) {
@@ -262,7 +287,7 @@ export function schemaForm(el, schema, opts = {}) {
       })
       const chip = h('span', { class: 'sf-chip', id: nid, title: typeof v === 'object' ? JSON.stringify(v) : undefined }, pickText(f.pick, v))
       // A row has its own button to take it away.
-      line(box, bare ? null : h('span', { class: 'sf-label', title: f.help || undefined }, name), chip, bare ? null : clear, bare ? null : pickButton(f, at, path, false))
+      line(box, bare ? null : h('span', { class: 'sf-label', title: helpOf(f) }, name), chip, bare ? null : clear, bare ? null : pickButton(f, at, path, false))
       return
     }
     const input = h('input', { type: 'text', id: nid, autocomplete: 'off', ...common(f, bare, name), placeholder: t('Number'), oninput: () => (at.set(input.value), changed(path)) })
@@ -302,17 +327,17 @@ export function schemaForm(el, schema, opts = {}) {
     }
     if (f.required) {
       const nid = newId()
-      box.append(h('div', { class: 'sf-head' }, h('span', { class: 'sf-label', id: nid, title: f.help || undefined }, name)), h('div', { class: 'sf-in', role: 'group', 'aria-labelledby': nid }, ...kids))
+      box.append(h('div', { class: 'sf-head' }, h('span', { class: 'sf-label', id: nid, title: helpOf(f) }, name)), h('div', { class: 'sf-in', role: 'group', 'aria-labelledby': nid }, ...kids))
       return
     }
     const v = at.get()
     const open = v !== undefined && v !== null && (v[GIVEN] || Object.keys(v).length > 0 || v[EXTRA] !== undefined)
-    box.append(h('details', { class: 'sf-more', open }, h('summary', { title: f.help || undefined }, name), h('div', { class: 'sf-in' }, ...kids)))
+    box.append(h('details', { class: 'sf-more', open }, h('summary', { title: helpOf(f) }, name), h('div', { class: 'sf-in' }, ...kids)))
   }
 
   function listBox(f, box, at, path, { bare, name }) {
     const nid = newId()
-    const label = bare ? null : h('span', { class: 'sf-label', id: nid, title: f.help || undefined }, name, f.required ? h('span', { class: 'sf-need', 'aria-hidden': 'true' }, ' *') : null)
+    const label = bare ? null : h('span', { class: 'sf-label', id: nid, title: helpOf(f) }, unitWord(name), star(f))
     const row = (i) => ({
       get: () => at.get()?.[i],
       set: (v) => {
@@ -325,10 +350,12 @@ export function schemaForm(el, schema, opts = {}) {
       const cells = f.tuple.map((axis, i) => {
         const input = h('input', {
           type: 'text',
+          'data-mm': isLength(f) ? '' : undefined,
           inputmode: f.item.kind === 'expression' ? undefined : 'decimal',
           autocomplete: 'off',
           'aria-label': `${name} ${axis}`,
-          title: f.help || undefined,
+          title: helpOf(f),
+          ...said(f),
           placeholder: axis,
           ...(f.item.kind === 'expression' && lists.parameters?.length ? { list: lines.id } : {}),
           oninput: () => {
@@ -373,7 +400,7 @@ export function schemaForm(el, schema, opts = {}) {
         : h('button', {
             type: 'button',
             class: 'small ghost sf-add',
-            'aria-label': t('Add to {name}', { name }),
+            'aria-label': t('Add to {name}', { name: unitWord(name) }),
             onclick: () => {
               const a = at.get() ?? []
               a.push(startField(f.item))
@@ -431,8 +458,12 @@ export function schemaForm(el, schema, opts = {}) {
     if (!opts.pick) return null
     const mine = picking?.path === path
     const b = h('button', { type: 'button', class: `small sf-pick${mine ? ' on' : ''}`, 'aria-pressed': String(mine), title: mine ? t('Picking… click in the view, Esc to stop') : t('Pick in the view') }, mine ? t('Picking…') : t('Pick'))
+    // Several stand in one box: each says what for.
+    b.setAttribute('aria-label', `${b.textContent}: ${f.label}`)
     b.dataset.pick = f.pick
-    b.addEventListener('click', () => pickFor(f, at, path, multiple))
+    b.addEventListener('click', () => {
+      if (!picking) taken = pickFor(f, at, path, multiple)
+    })
     return b
   }
 
@@ -481,6 +512,7 @@ export function schemaForm(el, schema, opts = {}) {
     } else drawAgain(path)
     if (lost || good.length < values.length) say(path, f.pick === 'normal' || f.pick === 'plane' ? t('No flat face there: pick a flat one') : t('That place could not be read: pick again, or give its number'))
     spots.get(path)?.box.querySelector('.sf-pick')?.focus()
+    return !lost && good.length === values.length
   }
 
   /** A face or an edge says which body it is on: the field for it beside the pick is filled when it is empty. */
@@ -507,7 +539,35 @@ export function schemaForm(el, schema, opts = {}) {
     if (words) spot.box.append(h('div', { class: 'sf-note', role: 'status' }, words))
   }
 
-  function say(path, words, help) {
+  /**
+   * What the field could be given (a refusal's offers), as buttons: several may be chosen, one pressed again is let go.
+   * They stay while the field has nothing else in it.
+   */
+  function offered(path, words, offers) {
+    const chosen = () => (getIn(valueOf(fields, raw), path) ?? [])
+    const has = (list, o) => Array.isArray(list) && list.some((x) => same(x, o.value))
+    return h('div', { class: 'sf-offers', role: 'group', 'aria-label': words }, ...offers.map((o, i) => {
+      const read = (v) => lenAsIs(Math.round(v * 100) / 100, 2)
+      const size = `${o.size.map(read).join(' × ')} ${unitWord()}`
+      const where = t('its middle at {at}', { at: o.at.map(read).join(', ') })
+      const label = [size, where, o.holes ? tn(o.holes, 'with {n} hole in it', 'with {n} holes in it') : ''].filter(Boolean).join(', ')
+      return h('button', {
+        type: 'button',
+        class: 'small',
+        'aria-pressed': String(has(chosen(), o)),
+        onclick: () => {
+          const list = offers.filter((x) => (x === o ? !has(chosen(), o) : has(chosen(), x))).map((x) => x.value)
+          spots.get(path).put(list.length ? list : undefined)
+          changed(path)
+          say(path, words, '', offers)
+          spots.get(path).box.querySelectorAll('.sf-offers button')[i]?.focus()
+        },
+      }, label)
+    }))
+  }
+
+  /** go: what a press on "Use it anyway" does, where the person may mean it all the same. */
+  function say(path, words, help, offers, go) {
     const spot = spots.get(path)
     if (!spot) return
     const host = spot.box.classList.contains('sf-axis') ? spot.box.closest('.sf-field') : spot.box
@@ -522,8 +582,12 @@ export function schemaForm(el, schema, opts = {}) {
     }
     const el = mine ?? h('div', { class: 'sf-wrong', id: newId() })
     el.dataset.at = path
-    el.replaceChildren(h('strong', {}, spot.box.classList.contains('sf-axis') ? `${spot.name.split(' ').at(-1)}: ${words}` : words), ...(help ? [h('span', {}, `${/[.!?:]$/.test(words) ? '' : ':'} ${help}`)] : []))
+    el.replaceChildren(h('strong', {}, ...longText(spot.box.classList.contains('sf-axis') ? `${spot.name.split(' ').at(-1)}: ${words}` : words)), ...(help ? [h('span', {}, `${/[.!?:]$/.test(words) ? '' : ':'} ${help}`)] : []), ...(offers ? [offered(path, words, offers)] : []), ...(go ? [h('button', { type: 'button', class: 'small sf-anyway', onclick: go }, t('Use it anyway'))] : []))
+    // Chosen from what was offered: nothing is wrong any more, the buttons stay for another choice.
+    const settled = Boolean(offers) && getIn(valueOf(fields, raw), path) !== undefined
+    el.className = `sf-wrong${settled ? ' settled' : ''}`
     if (!mine) host.append(el)
+    if (settled) return
     input?.setAttribute('aria-invalid', 'true')
     input?.setAttribute('aria-describedby', el.id)
     for (let d = spot.box.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true
@@ -531,31 +595,65 @@ export function schemaForm(el, schema, opts = {}) {
 
   const general = h('div', { class: 'sf-wrong sf-all', role: 'alert', hidden: true })
 
+  /** What is wrong shown at its fields, the rest under the form. Answers what was said at the fields. */
   function show(problems = []) {
+    const told = []
     for (const path of [...spots.keys()]) say(path, null)
     const loose = []
     for (const p of problems) {
       // A part no field shows (the engine names a list's inside, a shape's word): said of the nearest field it is in.
       let at = p.path
       while (at && !spots.has(at)) at = at.includes('.') ? at.slice(0, at.lastIndexOf('.')) : ''
-      if (at) say(at, problemText(p), shortHelp(helpAt(at)))
-      else loose.push(p.path ? `${p.path}: ${problemText(p)}` : problemText(p))
+      // What is missing by its name in the box: what the engine says of it tells how it is given, not what to give.
+      const missing = at && p.why === 'needed' && !p.text && !spots.get(at).box.classList.contains('sf-axis')
+      const words = missing ? t('Needed: {field}', { field: unitWord(spots.get(at).name) }) : problemText(p, at ? unitAt(at) : undefined)
+      if (at) {
+        say(at, words, missing || p.bare ? '' : helpAt(at), p.offers, p.go)
+        told.push(words)
+      } else loose.push(p.path && !p.bare ? `${labelOf(p.path.split('.').at(-1))}: ${words}` : words)
     }
-    general.replaceChildren(...loose.map((x) => h('div', {}, x)))
+    general.replaceChildren(...loose.map((x) => h('div', {}, ...longText(x))))
     general.hidden = !loose.length
+    // What there is to choose from is where the keyboard goes on.
+    root.querySelector('.sf-offers button')?.focus()
+    return told
   }
 
   /** What the schema says of the field at a path. */
   function helpAt(path) {
+    const f = fieldAt(path)
+    const s = f ? (helpOf(f) ?? '') : ''
+    return s.length > 160 ? '' : s
+  }
+  /** The unit of the number at a path: mm for a length the engine gives none. */
+  function unitAt(path) {
+    const f = fieldAt(path)
+    return f && isLength(f, spots.get(path)?.name) ? 'mm' : f?.unit
+  }
+  function fieldAt(path) {
     let list = fields
     let f = null
     for (const step of path.split('.')) {
       if (/^\d+$/.test(step) && f?.item) f = f.item
       else f = list.find((x) => x.key === step) ?? null
-      if (!f) return ''
+      if (!f) return null
       list = f.fields ?? f.variants?.flatMap((v) => v.field.fields ?? []) ?? []
     }
-    return f.help
+    return f
+  }
+
+  /** The engine's whole text on the fields shown, for those the tooltip says less of: written when it is opened. */
+  function aboutFields() {
+    const list = h('dl', { class: 'sf-about' })
+    const more = () => [...spots.values()].filter((s) => s.f?.help && !s.box.classList.contains('sf-axis') && inUnit(s.f, s.f.help).replace(/\.$/, '') !== String(helpOf(s.f) ?? '').replace(/\.$/, ''))
+    if (!more().length) return null
+    const el = h('details', { class: 'sf-more sf-rest' }, h('summary', {}, t('More about these fields')), list)
+    el.addEventListener('toggle', () => {
+      const seen = new Set()
+      list.replaceChildren()
+      if (el.open) for (const s of more()) if (!seen.has(s.name + s.f.help) && seen.add(s.name + s.f.help)) list.append(h('dt', {}, unitWord(s.name)), h('dd', {}, inUnit(s.f, s.f.help)))
+    })
+    return el
   }
 
   // ---- The whole
@@ -565,13 +663,13 @@ export function schemaForm(el, schema, opts = {}) {
     const at = { get: () => raw, set: (v) => (raw = v) }
     const order = opts.hints?.first
     if (!order) {
-      root.replaceChildren(lines, ...groupBody({ fields }, at, ''), general)
+      root.replaceChildren(...[lines, ...groupBody({ fields }, at, ''), aboutFields(), general].filter(Boolean))
       return
     }
     // What a person needs most first; a field that must be filled is never put away.
     const front = [...order.map((k) => fields.find((f) => f.key === k)).filter(Boolean), ...fields.filter((f) => f.required && !order.includes(f.key))]
     const rest = groupBody({ fields: fields.filter((f) => !front.includes(f)) }, at, '')
-    root.replaceChildren(lines, ...groupBody({ fields: front }, at, ''), ...(rest.length ? [h('details', { class: 'sf-more sf-rest' }, h('summary', {}, t('More')), h('div', { class: 'sf-in' }, ...rest))] : []), general)
+    root.replaceChildren(...[lines, ...groupBody({ fields: front }, at, ''), ...(rest.length ? [h('details', { class: 'sf-more sf-rest' }, h('summary', {}, t('More')), h('div', { class: 'sf-in' }, ...rest))] : []), aboutFields(), general].filter(Boolean))
   }
 
   // One body, one sketch: no question which.
@@ -583,7 +681,20 @@ export function schemaForm(el, schema, opts = {}) {
   const value = () => valueOf(fields, raw)
   return {
     value,
-    problems: () => problemsOf(fields, raw),
+    /** Resolves once a pick that has ended is in its field (the engine is asked for its face or edge first): false where that failed. */
+    picked: () => taken,
+    problems: () => problemsOf(fields, raw, oneOf()),
+    /** What is hardly meant (slips.js slipsOf). */
+    slips: (about) => slipsOf(fields, raw, about),
+    /** A pair the wrong way round (a least above its greatest) exchanged, and said there. */
+    putRight() {
+      for (const { path, keys } of putRight(fields, raw)) {
+        const two = keys.map((k) => spots.get(path ? `${path}.${k}` : k))
+        if (two.includes(undefined)) continue
+        for (const s of two) s.redraw()
+        two[1].box.append(h('div', { class: 'sf-note sf-righted', role: 'status' }, t('“{first}” was larger than “{last}”: the two are exchanged.', { first: two[0].name, last: two[1].name })))
+      }
+    },
     show,
     /** Set the field at a path ('radius', 'extent.to', 'edges.0') to a value; undefined empties it. */
     set(path, v) {
@@ -595,6 +706,8 @@ export function schemaForm(el, schema, opts = {}) {
       }
       changed(path)
     },
+    /** Drawn again, what it holds kept: its lists have changed. */
+    redraw: () => drawAll(),
     focus() {
       ;[...root.querySelectorAll('input, select, textarea, button')].find((x) => !x.disabled && x.getClientRects().length)?.focus()
     },
@@ -610,12 +723,11 @@ export function schemaForm(el, schema, opts = {}) {
 
 const own = (o, k) => o !== undefined && Object.hasOwn(o, k)
 
-/** The first sentence of a help, for beside a problem: the whole is in the field's tooltip. */
-function shortHelp(help = '') {
-  const s = help.split(/(?<=[.;])\s/)[0].replace(/^(mm|°|degrees) — (.)/, (m, unit, c) => c.toUpperCase()).replace(/;$/, '')
-  // Said for a program that calls the engine: of no use to a person.
-  if (/\breverse\./.test(s) || s === 'mm') return ''
-  return s.length > 140 ? `${s.slice(0, 139).trimEnd()}…` : s
+/** A pick still under way ended with what it has, and in its field: true once the form can be sent, false where a part of the pick was not taken. */
+export async function pickTaken(form, { picking, endPick }) {
+  const ending = picking()
+  if (ending) endPick('done')
+  return (await form.picked()) !== false || !ending
 }
 
 /** Fields of the same name and kind take over what was typed in the shape left. */

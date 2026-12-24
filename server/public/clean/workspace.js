@@ -13,31 +13,48 @@
 
 import * as THREE from 'three'
 import { OrbitControls } from '../vendor/three/OrbitControls.js'
-import { STLLoader } from '../vendor/three/STLLoader.js'
 import { TransformControls } from '../vendor/three/TransformControls.js'
-import { $, api, esc, state } from '../app/core.js'
+import { $, api as ask, esc, state } from '../app/core.js'
 import { mark, t, tn } from '../i18n.js'
-import { num } from '../format.js'
+import { areaNum, inches, len, lenAsIs, lenText, tnu, tu, volumeNum } from '../lengths.js'
 import { fail, notify } from '../ui.js'
+import { holdPlace, tell, write } from '../say.js'
 import { spanOf } from './attrs.js'
-import { unsureText } from './unsure.js'
+import { initFindings, letFindingsGo, showFindings, showSecondLook } from './findings.js'
+import { boxWanted } from './detail.js'
+import { greyNow, onGrey } from './grey.js'
 import { planeThrough } from './plane3.js'
 import { fitPlane, planeOfThree } from './planefit.js'
+import { paneMenu } from './menu.js'
+import { isEraser } from '../fingers.js'
 import { howOf, leftDoes, moveView } from './viewmouse.js'
-import { pickAgain, pickMesh, pickTriangles, takenOf } from './meshpick.js'
+import { MeshTriangles } from './meshselect.js'
+import { LastOnly, bytesOf } from './lastonly.js'
+import { resized } from './resized.js'
+import { initStop } from './stopwork.js'
+import { addPlace } from './stroke.js'
 import { initFold, unfold } from './planebox.js'
-import { BRUSHES, CLICKS, SELECTS, ON_MESH, ON_POINTS, brushSize, offered, setBrushSize, showStrip, stepBrush, toolButton } from './strip.js'
+import { BRUSHES, CLICKS, SELECTS, ON_MESH, ON_POINTS, brushSize, initTakeAway, offered, setBrushSize, showStrip, stepBrush, takesAway, toolButton } from './strip.js'
 import { followWork, initStages, newWork, showStage, stageNow } from './stages.js'
 import { decorate } from '../icons.js'
 import { styleName } from '../navstyles.js'
 import { cubeFor } from '../viewcube.js'
+import { readSize } from '../app/headsize.js'
+import { boxText, scaleBar } from '../scalebar.js'
+
+/** A request to the service, Stop shown while a cleanup's takes long (stopwork.js). */
+const api = initStop($('#cl-stop'), { shown: () => job?.id, ask })
 
 /** How many points the view holds: an even sample of a larger cloud. */
 const SAMPLE = 600_000
 /** Each scan's colour when coloured by scan. */
 const PALETTE = [[0.95, 0.6, 0.2], [0.3, 0.6, 0.95], [0.45, 0.8, 0.4], [0.85, 0.4, 0.75], [0.95, 0.85, 0.3], [0.4, 0.85, 0.85], [0.9, 0.35, 0.35], [0.65, 0.65, 0.65]]
 const PICKED = [1, 0.42, 0]
-const GREY = [0.72, 0.72, 0.74]
+let GREY = greyNow()
+onGrey(() => {
+  GREY = greyNow()
+  paint()
+})
 
 let job = null
 let view = null
@@ -48,10 +65,8 @@ let sel = null
 let selMask = null
 let selCount = 0
 let selSize = null // the box of all that is selected, mm (CLEANUP.md K73)
-/** The mesh shown, to select triangles of (meshpick.js), and those selected: { sel, mask }, lit by a mesh of their own (W11). */
+/** The mesh shown, to select triangles of (W11), in a worker of its own (meshselect.js, W42). */
 let triangles = null
-let picked = null
-let lit = null
 let tool = 'orbit'
 /** What the tools act on, 'points' or 'mesh' (STUDIO.md W7): the strip's switch, shown while there is a mesh. */
 let target = 'points'
@@ -82,8 +97,10 @@ const noAxes = () => ({ flat: null, line: undefined, from: null })
 let editing = null
 
 const fmt = (n) => Number(n).toLocaleString()
-/** A box's size across X, Y and Z, to a tenth of a mm (CLEANUP.md K73). */
-const sizeText = (size) => t('{x} × {y} × {z} mm', { x: num(size[0], 1), y: num(size[1], 1), z: num(size[2], 1) })
+/** A box's size across X, Y and Z (CLEANUP.md K73), as beside the part's name. */
+const sizeText = boxText
+/** A length to so many figures, with its unit. */
+const figuresText = (v, n) => (inches() ? lenText(v) : `${Number(v.toPrecision(n))} mm`)
 
 // ---------------------------------------------------------------- panes
 
@@ -110,6 +127,8 @@ function makePane(p, el) {
     fit: () => fit(p, view.current.bounds),
     left: (e) => (dragging || handleUnder(e) ? null : leftDoes(e, false)),
   })
+  const whole = () => fit(p, view.current.bounds)
+  paneMenu(el, { camera: p.camera, controls: p.controls, fit: whole, whole: p === main ? () => $('#cl-whole').click() : whole })
   p.layers = []
   p.marks = new THREE.Group()
   p.scene.add(p.marks)
@@ -119,6 +138,7 @@ function makePane(p, el) {
   p.scene.add(sun)
   const axes = new THREE.AxesHelper(10)
   p.axes = axes
+  p.bar = scaleBar(el)
   p.scene.add(axes)
   new ResizeObserver(() => size(p)).observe(el)
   size(p)
@@ -143,6 +163,7 @@ function frame() {
     if (!p.renderer) continue
     p.controls.update()
     p.renderer.render(p.scene, p.camera)
+    p.bar.sync(p.camera, p.controls.target, Boolean(sample))
   }
   cube?.sync()
   requestAnimationFrame(frame)
@@ -185,23 +206,34 @@ function unpack(buf) {
   return { count, total, positions, colors, scan, scatter, frames }
 }
 
+/** The box of the points last asked for: of what the view holds, or will once they come. */
+let askedBox = null
 async function loadPoints(box = null) {
+  if (!job) return false
   const ticket = ++loading
+  askedBox = box
   const q = new URLSearchParams({ max_points: String(SAMPLE) })
   if (box) {
     q.set('min', box.min.join(','))
     q.set('max', box.max.join(','))
   }
-  const res = await fetch(`/api/jobs/${job.id}/clean/points?${q}`)
-  if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? res.statusText)
-  const got = unpack(await res.arrayBuffer())
+  let got
+  try {
+    const res = await fetch(`/api/jobs/${job.id}/clean/points?${q}`)
+    if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? res.statusText)
+    got = unpack(await res.arrayBuffer())
+  } catch (err) {
+    if (ticket === loading) throw err
+  }
   if (ticket !== loading) return false
   sample = got
   sampleBox = box
   attrs = null
   selMask = null
   if (sel) await preview()
+  if (ticket !== loading) return false
   build()
+  readyPieces()
   return true
 }
 
@@ -296,7 +328,7 @@ function baseColours() {
       .filter((g) => view.scans.find((x) => x.k === g.k)?.visible !== false)
       .map((g) => `${view.scans.find((x) => x.k === g.k)?.name ?? g.k} ${Math.round(g.overlap * 100)} %`)
       .join(', ')
-    $('#cl-legend').textContent = `${t('The gap to the nearest point of another scan: blue on it, red {mm} or more apart; grey where no other scan is near.', { mm: `${Number((2 * gaps.gate).toPrecision(2))} mm` })} ${on ? t('On the others: {list}.', { list: on }) : ''}`
+    $('#cl-legend').textContent = `${t('The gap to the nearest point of another scan: blue on it, red {mm} or more apart; grey where no other scan is near.', { mm: figuresText(2 * gaps.gate, 2) })} ${on ? t('On the others: {list}.', { list: on }) : ''}`
     return out
   }
   if (colourBy === 'sure') {
@@ -316,7 +348,7 @@ function baseColours() {
       else out.set(GREY, 3 * i)
     }
     const median = seen.length ? seen[Math.floor(0.5 * (seen.length - 1))] : null
-    $('#cl-legend').textContent = t('How far the frames that saw each point disagreed: blue not at all, red {hi} or more (the median {median}); grey where one frame alone saw it.', { hi: `${Number(hi.toPrecision(2))} mm`, median: median === null ? '—' : `${Number(median.toPrecision(2))} mm` })
+    $('#cl-legend').textContent = t('How far the frames that saw each point disagreed: blue not at all, red {hi} or more (the median {median}); grey where one frame alone saw it.', { hi: figuresText(hi, 2), median: median === null ? '—' : figuresText(median, 2) })
     return out
   }
   if (colourBy === 'piece') {
@@ -349,7 +381,7 @@ function baseColours() {
 
 function legend(lo, hi) {
   const el = $('#cl-legend')
-  const mm = (v) => `${Number(v.toPrecision(3))} mm`
+  const mm = (v) => figuresText(v, 3)
   el.textContent =
     colourBy === 'height'
       ? t('Blue low, red high: {lo} to {hi}.', { lo: mm(lo), hi: mm(hi) })
@@ -388,18 +420,24 @@ function status() {
   if (sample && !sampleBox && !sel && view?.current?.bounds?.size && sample.total) s.push(sizeText(view.current.bounds.size))
   if (split) s.push(t('Pairs picked: {a} and {b}', { a: pairs.a.length, b: pairs.b.length }))
   $('#cl-status').textContent = s.join(' · ')
+  if (job && sample) readSize(sample.total ? view?.current?.bounds?.size : null)
   // How much is selected, over the strip (W8).
   $('#cl-picked').hidden = !sel || split
   const onMesh = target === 'mesh'
-  $('#cl-picked-n').textContent = sel ? [onMesh ? tn(selCount, '{n} triangle selected', '{n} triangles selected', { n: fmt(selCount) }) : tn(selCount, '{n} point selected', '{n} points selected', { n: fmt(selCount) }), ...(selSize && selCount ? [sizeText(selSize.size)] : [])].join(' · ') : ''
+  write($('#cl-picked-n'), sel ? [onMesh ? tn(selCount, '{n} triangle selected', '{n} triangles selected', { n: fmt(selCount) }) : tn(selCount, '{n} point selected', '{n} points selected', { n: fmt(selCount) }), ...(selSize && selCount ? [sizeText(selSize.size)] : [])].join(' · ') : '')
   strip()
-  $('#cl-plane-fit').disabled = !sel || !selCount
+  // The selection still being worked out: said beside the count that is on the screen, which is the one before it (none yet: alone).
+  const busy = Boolean(sel) && pending.said
+  if (busy && !selCount) $('#cl-picked-n').textContent = ''
+  write($('#cl-picked-w'), busy ? (pending.large ? t('working… This is a large scan, so selecting takes longer here.') : t('working…')) : '')
+  for (const id of ['#cl-grow', '#cl-shrink']) $(id).setAttribute('aria-busy', String(busy))
+  $('#cl-plane-fit').disabled = !sel || (!selCount && !busy)
   // What "Keep only" keeps and what goes, counted over every point.
   $('#cl-keep').title = !sel || !sample ? t('Keep what is selected and delete the rest') : shownNow() ? t('Keep the {n} selected and delete the rest of what is shown', { n: fmt(selCount) }) : t('Keep the {n} selected and delete the other {m}', { n: fmt(selCount), m: fmt(Math.max(0, (onMesh ? (triangles?.count ?? 0) : sampleBox ? view.current.count : sample.total) - selCount)) })
 }
 
 /** The strip as things stand (strip.js). */
-const strip = () => showStrip({ tool, target, hasMesh: Boolean(meshObj), selected: Boolean(sel), split })
+const strip = () => showStrip({ tool, target, hasMesh: Boolean(meshObj), selected: Boolean(sel), split, took: view?.mesh?.current?.ms })
 
 // ---------------------------------------------------------------- selecting
 
@@ -464,12 +502,62 @@ async function choose(next, how, shown = shownNow()) {
 /** The shown scans or the plane changed: what is selected counted again on what is shown. */
 const shownChanged = () => (sel ? preview() : status())
 
-/** The selection measured over every point by the service; the sample's points it takes marked. */
+/** A selection asked for and not answered yet: said beside the count after a moment, so a quick one does not flicker. */
+const pending = { timer: null, slow: null, said: false, large: false }
+/**
+ * The cleanup said to be large: once, the first time a selection is waited for where the scan is too large for the
+ * service to keep all the next one goes on from (view.large), or waited for this long (ms) where it has a million points.
+ */
+let largeSaid = null
+const SLOW = 5000
+function sayLarge() {
+  pending.large = target !== 'mesh' && largeSaid !== job?.id
+  if (pending.large) largeSaid = job.id
+}
+function waitOver() {
+  clearTimeout(pending.timer)
+  clearTimeout(pending.slow)
+  pending.timer = pending.slow = null
+  if (!pending.said) return
+  pending.said = false
+  status()
+}
+
+/** The selection worked out, on the points or the mesh, and shown. False where it was refused. */
 let previews = 0
 async function preview() {
   // Shapes drawn one after another: only the last one's answer is shown.
   const ticket = ++previews
-  if (target === 'mesh') return previewMesh()
+  pending.timer ??= setTimeout(() => {
+    pending.said = true
+    pending.large = false
+    if (view?.large) sayLarge()
+    status()
+  }, 150)
+  pending.slow ??= setTimeout(() => {
+    if (pending.large || !((view?.current?.count ?? 0) >= 1e6)) return
+    sayLarge()
+    if (pending.large) status()
+  }, SLOW)
+  finding = target === 'mesh' ? previewMesh(ticket) : previewPoints(ticket)
+  const ok = await finding
+  if (ticket === previews) waitOver()
+  return ok
+}
+
+/** The points of a selection, asked of the service one at a time (lastonly.js). */
+const askPoints = new LastOnly(({ url, body }, signal) => api(url, { method: 'POST', body: JSON.stringify(body), signal }))
+const selectUrl = () => `/api/jobs/${job.id}/clean/select`
+/** The selection the marks and the count on the screen are of. */
+let shownSel = null
+
+/** With Item or Piece in hand, the scan's pieces told apart, and it sorted for Grow, before the first click asks for them. */
+function readyPieces() {
+  if (job && sample && target === 'points' && (tool === 'item' || tool === 'piece')) api(selectUrl(), { method: 'POST', body: JSON.stringify({ prepare: true, by: growBy() }) }).catch(() => {})
+}
+
+/** The selection measured over every point by the service; the sample's points it takes marked. */
+async function previewPoints(ticket) {
   if (!sel) {
     selMask = null
     selCount = 0
@@ -478,83 +566,78 @@ async function preview() {
   }
   let ok = true
   try {
-    const r = await api(`/api/jobs/${job.id}/clean/select`, { method: 'POST', body: JSON.stringify({ selection: selNow(), first: sample.count, box: sampleBox }) })
-    if (ticket !== previews) return true
-    selMask = Uint8Array.from(atob(r.first), (c) => c.charCodeAt(0))
+    const r = await askPoints.ask({ url: selectUrl(), body: { selection: selNow(), first: sample.count, box: sampleBox } }, job.id)
+    if (!r || ticket !== previews) return true
+    selMask = bytesOf(r.first)
     selCount = r.count
     selSize = r.size ?? null
+    shownSel = sel
+    pending.said = false
   } catch (err) {
     if (ticket !== previews) return true
     ok = false
-    sel = null
-    selMask = null
-    selCount = 0
+    // Refused: what is on the screen stays selected.
+    sel = selMask ? shownSel : null
+    if (!sel) {
+      selMask = null
+      selCount = 0
+    }
     fail(err)
   }
   paint()
   return ok
 }
 
-/** The triangles selected found on the mesh the page holds, at once, and lit (W11). False where it could not be. */
-function previewMesh() {
-  let ok = true
+/** The selection as it is being found: a button that acts on it waits for this. */
+let finding = null
+let acting = false
+/** What acts on the selection waits until it is worked out, and pressed again meanwhile is done once: whether to go on. */
+async function selected() {
+  if (acting || !sel) return false
+  acting = true
   try {
-    if (sel && triangles) {
-      picked = { sel, mask: pickAgain(triangles, sel, picked) }
-      // Less what the plane hides now, as selNow has it for the step.
-      const shown = shownNow()
-      const mask = picked.mask.slice()
-      if (shown) {
-        const seen = pickTriangles(triangles, { kind: 'all', shown })
-        for (let i = 0; i < mask.length; i++) mask[i] &= seen[i]
-      }
-      const taken = takenOf(triangles, mask)
-      selCount = taken.count
-      selSize = taken.size
-      light(taken.positions)
-    } else {
-      picked = null
-      selCount = 0
-      light(null)
-    }
+    let f
+    do {
+      f = finding
+      await f
+    } while (f !== finding)
+  } finally {
+    acting = false
+  }
+  return Boolean(sel)
+}
+/** The triangles selected found by the mesh's worker, less what the plane hides now, and lit (W11, W42). False where they could not be. */
+async function previewMesh(ticket) {
+  let ok = true
+  let got = null
+  try {
+    if (sel && triangles) got = await triangles.select(sel, shownNow())
   } catch (err) {
     ok = false
-    sel = null
-    picked = null
-    selCount = 0
-    light(null)
-    fail(err)
+    if (ticket === previews) {
+      sel = null
+      fail(err)
+    }
   }
+  if (ticket !== previews) return true
+  pending.said = false
+  selCount = got?.count ?? 0
+  selSize = got?.size ?? null
+  light(got?.mask ?? null)
   status()
   return ok
 }
 
-/** The triangles selected shown over the mesh in the selection's colour: their corners, or none. */
-function light(positions) {
-  if (lit) {
-    main.scene.remove(lit)
-    lit.geometry.dispose()
-    lit.material.dispose()
-    lit = null
-  }
-  if (!positions?.length) return
-  const g = new THREE.BufferGeometry()
-  g.setAttribute('position', new THREE.BufferAttribute(positions, 3))
-  // On the very faces of the mesh: drawn a little nearer, or the two would flicker through each other. Lit from
-  // itself in part, or a face turned from the light would show it dark brown.
-  // The orange of the shapes drawn, away from the amber of what is made up.
-  const orange = new THREE.Color(0xff6a00)
-  lit = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: orange, emissive: orange, emissiveIntensity: 0.45, roughness: 0.6, metalness: 0, flatShading: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }))
-  main.scene.add(lit)
-  clip()
-}
+/** The triangles selected lit on the mesh in the selection's colour (meshselect.js), or none. */
+const light = (mask) => triangles?.light(mask)
 
 function clearSelection() {
   previews++
+  askPoints.drop()
   sel = null
   selMask = null
   selCount = 0
-  picked = null
+  waitOver()
   light(null)
   paint()
 }
@@ -720,8 +803,8 @@ function pickAt(e, reach = 2) {
   ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), main.camera)
   // The mesh where it is shown: the first face the ray meets.
   if (meshObj?.visible) {
-    const onMesh = ray.intersectObject(meshObj).find((h) => onShownSide(h.point))
-    if (onMesh) return onMesh.point.toArray()
+    const onMesh = triangles.met(ray, meshObj, onShownSide)
+    if (onMesh) return onMesh
   }
   const hits = ray.intersectObjects(main.layers.filter((l) => l.points.visible).map((l) => l.points)).filter((h) => onShownSide(h.point)).sort((a, b) => a.distanceToRay - b.distanceToRay || a.distance - b.distance)
   // Of those the ray passes near, the nearest the camera among the closest few: the surface seen, not one behind it.
@@ -731,9 +814,11 @@ function pickAt(e, reach = 2) {
 
 /** The cloud's spacing, as its scans were read: what a brush, a grow and a pick are sized by. */
 const spacingNow = () => Math.max(0.05, Math.min(...view.scans.map((s) => s.spacing || 0.5)))
+/** What Grow and Shrink go by on the points, mm. */
+const growBy = () => spacingNow() * 2
 
 /** A brush stroke: spheres along the surface under the pointer, a brush's width at that depth. */
-const stroke = { centres: [], radius: 0 }
+const stroke = { centres: [], radius: 0, full: false }
 
 function brushRadius(at) {
   // The brush's size in pixels, at the point's distance from the camera.
@@ -745,9 +830,13 @@ function brushAt(e) {
   const at = pickAt(e)
   if (!at) return
   if (!stroke.radius) stroke.radius = brushRadius(at)
-  const last = stroke.centres.at(-1)
-  if (last && Math.hypot(at[0] - last[0], at[1] - last[1], at[2] - last[2]) < stroke.radius * 0.7) return
-  stroke.centres.push(at)
+  const did = addPlace(stroke.centres, at, stroke.radius)
+  // No more of it taken: said once, as it happens.
+  if (did === 'full' && !stroke.full) {
+    stroke.full = true
+    notify(t('This stroke is as long as one can be: from here on nothing more is painted. Let go, and paint the rest as a second stroke.'))
+  }
+  if (did !== 'added') return
   marker(at, stroke.radius * 0.5, 0xff7a00, 'brush')
 }
 
@@ -780,8 +869,8 @@ function placeClick(e) {
   if (tool === 'mark3') return pickMarkNear(e, at)
   if (!at) return
   if (tool === 'plane3') return planeClick(at)
-  if (tool === 'piece') return choose({ kind: 'piece', point: at }, howOf(e))
-  if (tool === 'item') return choose({ kind: 'item', point: at }, howOf(e))
+  if (tool === 'piece') return choose({ kind: 'piece', point: at }, howOf(e, takesAway()))
+  if (tool === 'item') return choose({ kind: 'item', point: at }, howOf(e, takesAway()))
   if (tool === 'bridge') {
     bridgePicks.push(at)
     marker(at, spacingNow() * 4, 0x2f81f7, 'bridge')
@@ -861,9 +950,13 @@ function initDrawing() {
   const drawn = () => tool !== 'orbit' && !split
   const clicks = CLICKS
   const on = (what, fn) => el.addEventListener(what, fn, true)
+  // The left button, a finger, a pen's tip, or its eraser end, which takes away (W64).
+  const draws = (e) => e.button === 0 || isEraser(e)
   let downAt = null
+  /** The press that set the polygon's last corner. */
+  let corner = null
   on('pointerdown', (e) => {
-    if (!drawn() || e.button !== 0 || !e.isPrimary || handleUnder(e)) return
+    if (!drawn() || !draws(e) || !e.isPrimary || handleUnder(e)) return
     const p = ndc(e)
     if (clicks.has(tool)) {
       // A click is the tool's; moved with the button down, it turns the view as Turn does.
@@ -873,15 +966,17 @@ function initDrawing() {
     if (leftDoes(e, true) !== 'draw') return
     e.stopPropagation()
     if (tool !== 'polygon') el.setPointerCapture(e.pointerId)
-    if (!drawing.corners.length) drawing.how = howOf(e)
+    if (!drawing.corners.length) drawing.how = howOf(e, takesAway())
     if (BRUSHES.has(tool)) {
       stroke.centres = []
       stroke.radius = 0
+      stroke.full = false
       drawing.start = p
       return brushAt(e)
     }
     if (tool === 'polygon') {
       addCorner(e)
+      corner = e.pointerId
       return drawShape(p)
     }
     drawing.start = p
@@ -901,15 +996,24 @@ function initDrawing() {
     }
     drawShape(p)
   })
-  on('pointercancel', () => {
+  // Called off, by a second finger (fingers.js) or the system: nothing of it stays, nor of a handle moved.
+  on('pointercancel', (e) => {
     downAt = null
     if (drawing.start) dropDrawing()
+    if (corner === e.pointerId && drawing.corners.pop()) drawShape()
+    corner = null
+    for (const g of [plane?.gizmo, moving?.gizmo]) {
+      if (!g?.dragging) continue
+      g.reset()
+      g.pointerUp(null)
+    }
   })
   el.addEventListener('pointerleave', () => BRUSHES.has(tool) && !drawing.start && drawShape())
   // The view moved between two corners of a polygon: they go with the scan.
   main.controls.addEventListener('change', () => drawing.corners.length && drawShape(drawing.cursor))
   on('pointerup', (e) => {
-    if (!drawn() || e.button !== 0) return
+    corner = null
+    if (!drawn() || !draws(e)) return
     if (clicks.has(tool)) {
       if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 5) placeClick(e)
       downAt = null
@@ -926,8 +1030,8 @@ function initDrawing() {
     if (tool === 'msmooth') {
       drawing.start = null
       clearMarkers('brush')
-      // The mesh smoothed where painted: one step, its places at most 200.
-      if (stroke.centres.length) addMeshStep('smooth', { spheres: stroke.centres.slice(0, 200).map((c) => ({ centre: c, radius: stroke.radius })) })
+      // The mesh smoothed where painted: the whole stroke, one step.
+      if (stroke.centres.length) addMeshStep('smooth', { spheres: stroke.centres.map((c) => ({ centre: c, radius: stroke.radius })) })
       return
     }
     const p = ndc(e)
@@ -984,6 +1088,7 @@ function setTool(name) {
   if (plane) plane.gizmo.enabled = plane.gizmo.getHelper().visible = name !== 'plane3' && name !== 'mark3'
   strip()
   drawShape()
+  readyPieces()
 }
 
 /**
@@ -1091,11 +1196,12 @@ function planeClick(at) {
 }
 
 /** The plane laid on the points selected (W9): those of them the view holds. */
-function planeToSelection() {
-  if (!sel) return
-  const P = target === 'mesh' ? (lit?.geometry.getAttribute('position').array ?? []) : []
+async function planeToSelection() {
+  if (!(await selected())) return
+  const P = []
   if (target !== 'mesh') for (let i = 0; i < (selMask?.length ?? 0); i++) if (selMask[i]) P.push(sample.positions[3 * i], sample.positions[3 * i + 1], sample.positions[3 * i + 2])
-  const p = fitPlane(P)
+  const p = target === 'mesh' ? await triangles?.plane().catch(() => null) : fitPlane(P)
+  if (!plane) return
   if (!p) return notify(t('The selection sets no plane: select a flat piece of the scan.'), { bad: true })
   dropPlaneMarks()
   setPlane(p.point, towardsMore(p))
@@ -1124,9 +1230,12 @@ const sameAt = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 0.0
 
 /** The words for a plane the three markers cannot set (plane3.js planeThrough). */
 function planeRefused(r) {
-  if (r.error === 'close') return t('Two of the three markers are {mm} mm apart: pick three different markers, at least {min} mm apart.', { mm: num(r.apart, 1), min: 2 })
-  return t('The three markers lie nearly in a line (the third {off} mm off it, {need} mm needed): pick markers spread as a triangle.', { off: num(r.off, 1), need: num(r.need, 1) })
+  if (r.error === 'close') return tu('Two of the three markers are {mm} mm apart: pick three different markers, at least {min} mm apart.', { mm: len(r.apart, 1), min: lenAsIs(2) })
+  return tu('The three markers lie nearly in a line (the third {off} mm off it, {need} mm needed): pick markers spread as a triangle.', { off: len(r.off, 1), need: len(r.need, 1) })
 }
+
+/** Said where a marker file was read, but none of its markers lies on the scan: '' where that is not so. */
+const offScanWords = (n) => (n ? tn(n, 'The marker file lists {n} marker, but it does not lie on this scan: what it was on, such as the mat, was cut away before the scan was saved.', 'The marker file lists {n} markers, but none lies on this scan: what they were on, such as the mat, was cut away before the scan was saved.') : '')
 
 /** Picking on: the markers read (once), ringed in the view and listed; a click near one picks it. */
 async function startPlaneMarks() {
@@ -1136,10 +1245,14 @@ async function startPlaneMarks() {
   $('#cl-plane-pick').hidden = false
   if (!marks3.list) {
     showPlaneMarks(t('Looking for the markers…'))
+    const gone = leaving()
     try {
       const r = await api(`/api/jobs/${job.id}/clean/analyse/dots`, { method: 'POST', body: JSON.stringify({ listed: true }) })
+      if (gone()) return
       marks3.list = r.dots
+      marks3.offScan = r.offScan ?? 0
     } catch (err) {
+      if (gone()) return
       $('#cl-plane-pick').hidden = true
       if (tool === 'mark3') setTool('orbit')
       return fail(err)
@@ -1156,7 +1269,9 @@ function showPlaneMarks(said = null) {
   $('#cl-plane-pick-note').textContent =
     said ??
     (marks3.list && !list.length
-      ? t('No markers found on this scan. Set the plane by hand, or add the dots the search missed with Marker dots.')
+      ? marks3.offScan
+        ? `${offScanWords(marks3.offScan)} ${t('Set the plane by hand.')}`
+        : t('No markers found on this scan. Set the plane by hand, or add the dots the search missed with Marker dots.')
       : n === 3 && plane?.through
         ? t('The plane goes through the three markers. Flip turns which side is kept; Delete what it hides cuts the other side away.')
         : t('Click near three markers, or tick three in the list: {n} of 3 picked.', { n }))
@@ -1228,11 +1343,15 @@ const filePlanes = { list: [], next: 0 }
 /** The files' planes read each time the plane is shown (an alignment may have moved the scans); the button shown where there is one. */
 async function loadFilePlanes() {
   $('#cl-plane-file').hidden = true
+  const gone = leaving()
+  let list = []
   try {
-    filePlanes.list = (await api(`/api/jobs/${job.id}/clean/analyse/planes`, { method: 'POST', body: '{}' })).planes ?? []
+    list = (await api(`/api/jobs/${job.id}/clean/analyse/planes`, { method: 'POST', body: '{}' })).planes ?? []
   } catch {
-    filePlanes.list = []
+    /* none */
   }
+  if (gone()) return
+  filePlanes.list = list
   filePlanes.next = 0
   $('#cl-plane-file').hidden = !plane || !filePlanes.list.length
 }
@@ -1321,7 +1440,7 @@ function clip() {
     const { point, normal } = planeNow()
     plane.cut.setFromNormalAndCoplanarPoint(new THREE.Vector3(...normal), new THREE.Vector3(...point))
   }
-  for (const m of [main.material, lit?.material, beforeLayer?.material, ...Object.values(meshLooks ?? {})]) {
+  for (const m of [main.material, beforeLayer?.material, ...Object.values(meshLooks ?? {})]) {
     if (!m) continue
     // The plane itself is moved in place; a material is made again only as the cut comes or goes.
     if (Boolean(m.clippingPlanes?.length) === cuts && (!cuts || m.clippingPlanes[0] === plane.cut)) continue
@@ -1345,6 +1464,7 @@ function toggleSplit() {
     other.renderer.domElement.addEventListener('pointerdown', (e) => pickStart(other, e))
     other.renderer.domElement.addEventListener('pointerup', (e) => pickEnd(other, e))
     other.renderer.domElement.addEventListener('pointermove', (e) => pickMove(other, e))
+    other.renderer.domElement.addEventListener('pointercancel', () => pickOff(other))
     build()
   }
   const opts = view.scans.map((s) => `<option value="${s.k}">${esc(s.name)}</option>`).join('')
@@ -1358,6 +1478,8 @@ function toggleSplit() {
   }
   setTool(split ? 'orbit' : tool)
   paint()
+  // Side by side, both scans whole; one view again, the place it looks at.
+  maybeDetail()
 }
 
 /**
@@ -1396,10 +1518,11 @@ function snapPick(p, list, i) {
   const at = list[i]
   post('snap', { point: at })
     .then((r) => {
-      if (!r.snap || list[i] !== at) return
+      // Moved or let go meanwhile, with the pairs or with the part they were picked on.
+      if (!r.snap || list[i] !== at || (list !== pairs.a && list !== pairs.b)) return
       list[i] = r.snap.at
       p.marks.children[i]?.position.set(...r.snap.at)
-      $('#cl-pairs-errors').textContent = r.snap.kind === 'dot' ? t('Snapped to a marker dot’s centre') : t('Snapped to a hole’s centre, {mm} mm across', { mm: r.snap.d })
+      $('#cl-pairs-errors').textContent = r.snap.kind === 'dot' ? t('Snapped to a marker dot’s centre') : tu('Snapped to a hole’s centre, {mm} mm across', { mm: lenAsIs(r.snap.d) })
       pairsChanged()
     })
     .catch(() => {})
@@ -1410,7 +1533,8 @@ function pickStart(p, e) {
   const i = pickUnder(p, e)
   if (i < 0) return
   // A picked point pressed: dragged along the scan, the view held still meanwhile.
-  dragging = { p, i, list: p === main ? pairs.a : pairs.b }
+  const list = p === main ? pairs.a : pairs.b
+  dragging = { p, i, list, was: list[i] }
   p.controls.enabled = false
   p.renderer.domElement.setPointerCapture(e.pointerId)
 }
@@ -1420,6 +1544,16 @@ function pickMove(p, e) {
   if (!at) return
   dragging.list[dragging.i] = at.toArray()
   p.marks.children[dragging.i]?.position.copy(at)
+}
+/** A press in a pane called off (W64): no point is picked, and one being dragged is back where it was. */
+function pickOff(p) {
+  downAt.delete(p)
+  if (dragging?.p !== p) return
+  const { list, i, was } = dragging
+  dragging = null
+  p.controls.enabled = true
+  list[i] = was
+  p.marks.children[i]?.position.set(...was)
 }
 function pickEnd(p, e) {
   const d = downAt.get(p)
@@ -1496,24 +1630,24 @@ function previewMoves(deltas = null) {
 }
 
 /** A distance in mm as the proposal says it: to a thousandth. */
-const mm3 = (v) => (v === null || v === undefined ? '–' : Number(v).toFixed(3))
+const mm3 = (v) => (v === null || v === undefined ? '–' : lenAsIs(Number(v).toFixed(3)))
 
 /** A placed scan's result, in a few words. */
 function placedWords(s) {
   if (s.fixed) return t('held still')
-  if (!s.placed && s.doubt && DOUBT[s.why]) return `${DOUBT[s.why](s.doubt)} ${t('{pct} % on the others, {mm} mm apart', { pct: Math.round((s.doubt.overlap ?? 0) * 100), mm: mm3(s.doubt.rms) })}`
+  if (!s.placed && s.doubt && DOUBT[s.why]) return `${DOUBT[s.why](s.doubt)} ${tu('{pct} % on the others, {mm} mm apart', { pct: Math.round((s.doubt.overlap ?? 0) * 100), mm: mm3(s.doubt.rms) })}`
   if (!s.placed) return WHY[s.why]?.() ?? t('not placed')
   if (s.errors) {
     const worst = Math.max(...s.errors)
-    const pairsSay = t('the pairs {mm} mm apart at most', { mm: worst.toFixed(2) })
-    return s.fine?.used ? `${pairsSay}; ${t('fitted closely: {pct} % on the others, {mm} mm apart', { pct: Math.round(s.fine.overlap * 100), mm: mm3(s.fine.rms) })}` : pairsSay
+    const pairsSay = tu('the pairs {mm} mm apart at most', { mm: lenAsIs(worst.toFixed(2)) })
+    return s.fine?.used ? `${pairsSay}; ${tu('fitted closely: {pct} % on the others, {mm} mm apart', { pct: Math.round(s.fine.overlap * 100), mm: mm3(s.fine.rms) })}` : pairsSay
   }
   if (s.matched) {
-    const said = `${t('{n} marker dots matched, {mm} mm apart', { n: s.matched, mm: mm3(s.rms) })}${s.listed ? ` ${t('(from its marker file)')}` : ''}`
+    const said = `${tu('{n} marker dots matched, {mm} mm apart', { n: s.matched, mm: mm3(s.rms) })}${s.listed ? ` ${t('(from its marker file)')}` : ''}`
     // K59: markers place the mat, not the part; a part turned over on it fits its markers and lies off the others.
     return s.moved ? `${said}; ${t('its markers fit, but only {pct} % of it lies on the others: the part may have been moved on its mat between scans. Try aligning it by its shape:', { pct: Math.round((s.onOthers ?? 0) * 100) })}` : said
   }
-  return t('{pct} % on the others, {mm} mm apart', { pct: Math.round((s.overlap ?? 0) * 100), mm: mm3(s.rms) })
+  return tu('{pct} % on the others, {mm} mm apart', { pct: Math.round((s.overlap ?? 0) * 100), mm: mm3(s.rms) })
 }
 
 function showProposal() {
@@ -1550,8 +1684,10 @@ async function align(how, body = {}) {
   note.textContent = how === 'markers' ? t('Finding the marker dots on each scan, then matching them…') : how === 'pairs' ? t('Placing it by the pairs…') : how === 'picked' ? t('Matching the markers picked…') : t('Aligning the scans: a few seconds for each pair of them…')
   const buttons = ['#cl-align-auto', '#cl-align-pairs', '#cl-align-dots', '#cl-pairs-align', '#cl-pairs-markers']
   for (const b of buttons) $(b).disabled = true
+  const gone = leaving()
   try {
     const r = await post('align', { how, ...body })
+    if (gone()) return
     proposal = how === 'pairs' || how === 'picked' ? { how, scans: [{ ...r, name: scanOf(r.k)?.name, placed: true, fixed: false }] } : { how, scans: r.scans, kept: new Set() }
     if (split) toggleSplit()
     if (colourBy !== 'scan') {
@@ -1563,16 +1699,19 @@ async function align(how, body = {}) {
     if (r.frame) said.push(r.frame.used ? t('Fitted on the marker frame {name} ({n} markers) as well as on each other. Markers place the mat: a part moved on it between scans is placed wrong.', { name: r.frame.name, n: r.frame.markers }) : t('The marker frame {name} was left out: no scan held still fits it.', { name: r.frame.name }))
     if (r.bad?.length) said.push(t('Not read as Revo Scan marker files: {names}.', { names: r.bad.join(', ') }))
     // The markers picked (K69): how many landed on a marker, and how many the pose rests on.
-    if (how === 'picked') said.push(t('{n} markers picked matched, {mm} mm apart at worst; placed on {m} markers in all.', { n: r.picked, mm: Math.max(...r.errors).toFixed(2), m: r.matched || r.picked }))
+    if (how === 'picked') said.push(tu('{n} markers picked matched, {mm} mm apart at worst; placed on {m} markers in all.', { n: r.picked, mm: lenAsIs(Math.max(...r.errors).toFixed(2)), m: r.matched || r.picked }))
     note.textContent = said.join(' ')
     showProposal()
     paint()
   } catch (err) {
+    if (gone()) return
     note.hidden = true
     fail(err)
   } finally {
-    for (const b of buttons) $(b).disabled = false
-    pairsChanged()
+    if (!gone()) {
+      for (const b of buttons) $(b).disabled = false
+      pairsChanged()
+    }
   }
 }
 
@@ -1598,13 +1737,14 @@ function pairsChanged() {
   // The markers picked (K69): three or more on each, in any order, not as many on each.
   $('#cl-pairs-markers').disabled = !(split && pairs.a.length >= 3 && pairs.b.length >= 3 && $('#cl-pane-a').value !== $('#cl-pane-b').value)
   $('#cl-pairs-errors').textContent = ''
+  pairsAsking = null
   if (!ready) return
   const mine = JSON.stringify([pairs.a, pairs.b])
   pairsAsking = mine
   post('align', { how: 'pairs', move: Number($('#cl-pane-a').value), pairs: pairsNow(), fine: false })
     .then((r) => {
       if (pairsAsking !== mine) return
-      $('#cl-pairs-errors').textContent = t('Each pair apart, mm: {list}', { list: r.errors.map((e) => e.toFixed(2)).join(', ') })
+      $('#cl-pairs-errors').textContent = tu('Each pair apart, mm: {list}', { list: r.errors.map((e) => lenAsIs(e.toFixed(2))).join(', ') })
     })
     .catch((err) => pairsAsking === mine && ($('#cl-pairs-errors').textContent = err.message))
 }
@@ -1700,12 +1840,14 @@ async function copyPose(k) {
   }
 }
 async function pastePose(k) {
+  const gone = leaving()
   let text = ''
   try {
     text = await navigator.clipboard.readText()
   } catch {
     /* asked for below */
   }
+  if (gone()) return
   if (!/^\s*\[/.test(text)) text = window.prompt(t('Paste where it should stand (16 numbers):'), '') ?? ''
   if (!text.trim()) return
   let pose
@@ -1722,6 +1864,7 @@ async function findGaps() {
   if (findGaps.busy === sample) return
   const mine = sample
   findGaps.busy = mine
+  const gone = leaving()
   $('#cl-legend').textContent = t('Measuring the gaps between the scans…')
   try {
     const q = new URLSearchParams({ max_points: String(SAMPLE) })
@@ -1730,12 +1873,12 @@ async function findGaps() {
       q.set('max', sampleBox.max.join(','))
     }
     const r = await api(`/api/jobs/${job.id}/clean/gaps?${q}`)
-    if (mine !== sample) return
+    if (mine !== sample || gone()) return
     const bytes = Uint8Array.from(atob(r.values), (c) => c.charCodeAt(0))
     gaps = { sample: mine, values: new Float32Array(bytes.buffer), gate: r.gate, scans: r.scans }
     paint()
   } catch (err) {
-    fail(err)
+    if (!gone()) fail(err)
   } finally {
     if (findGaps.busy === mine) findGaps.busy = null
   }
@@ -1763,11 +1906,10 @@ const kindWords = (k) => KIND_WORDS[k]?.() ?? k
 
 /** The AI help's panel as it can be: hidden with the AI model off; where the pictures go said. */
 async function showAi() {
-  try {
-    ai = await api(`/api/jobs/${job.id}/clean/ai`)
-  } catch {
-    ai = { on: false, why: 'off' }
-  }
+  const gone = leaving()
+  const got = job && (await api(`/api/jobs/${job.id}/clean/ai`).catch(() => null))
+  if (gone()) return
+  ai = got ?? { on: false, why: 'off' }
   $('#cl-ai').hidden = ai.why === 'off'
   $('#cl-ai-on').checked = ai.why !== 'switch'
   $('#cl-ai-acts').hidden = !ai.on
@@ -1783,27 +1925,40 @@ async function showAi() {
   $('#cl-ai-where').textContent = where
 }
 
-/** One of the AI help's actions, its buttons held while it runs; null where it failed (said). */
+/** One of the AI help's actions, its buttons held while it runs; null where it failed (said), or another part is shown by then. */
 async function asking(what, fn) {
   const note = $('#cl-ai-note')
   const buttons = ['#cl-ai-pieces', '#cl-ai-look', '#cl-ai-ask', '#cl-ai-assist']
   for (const b of buttons) $(b).disabled = true
   note.hidden = false
   note.textContent = what
+  const gone = leaving()
   try {
-    return await fn()
+    const r = await fn()
+    return gone() ? null : r
   } catch (err) {
-    fail(err)
+    if (!gone()) fail(err)
     return null
   } finally {
-    note.hidden = true
-    for (const b of buttons) $(b).disabled = false
+    if (!gone()) {
+      note.hidden = true
+      for (const b of buttons) $(b).disabled = false
+    }
   }
 }
 
 /** Steps the AI model proposed, kept: added by it, together, one undo. */
 function keepAiSteps(steps) {
   return changed(post('ai/apply', { steps }))
+}
+
+/** The same, true where they are in the lists after it. */
+async function keptAll(steps) {
+  const count = () => view.steps.length + (view.mesh.steps?.length ?? 0)
+  const before = count()
+  const gone = leaving()
+  await keepAiSteps(steps)
+  return !gone() && count() >= before + steps.length
 }
 
 /** A proposed step in a few words. */
@@ -1837,16 +1992,17 @@ async function aiWords() {
   out._steps = r.steps
 }
 
-/** A second look (K36): each place's answer a suggestion, with its step. */
+/** A second look (K36): each place's answer a suggestion, its place shown before its step can be done (K81). */
 async function aiLook() {
   const r = await asking(t('Asking the AI model for a second look…'), () => post('ai/look'))
   if (!r) return
   const out = $('#cl-ai-out')
-  const IS = { marker: () => t('a marker dot'), feature: () => t('a feature of the part'), fill: () => t('a gap to fill'), open: () => t('a real opening') }
+  const IS = { marker: () => t('a marker dot'), feature: () => t('a feature of the part'), fill: () => t('a gap to fill'), open: () => t('a real opening'), texture: () => t('a texture of the part'), noise: () => t('noise of the scanner') }
+  const WHAT = { dot: () => t('A doubtful dot'), rough: () => t('A rough patch') }
   out.innerHTML = r.items.length
-    ? `<ol class="clean-list">${r.items.map((it, i) => `<li>${esc(it.what === 'dot' ? t('A doubtful dot') : t('Hole {n}', { n: it.number }))}: <b>${esc(IS[it.is]?.() ?? it.is)}</b> <span class="dim small">${esc(it.why)}</span>${it.step ? ` <button type="button" data-ai-one="${i}">${esc(t('Do it'))}</button>` : ''}</li>`).join('')}</ol>`
+    ? '<div></div>'
     : `<p class="small dim">${esc(t('Nothing doubtful to look at: no doubtful dots, no open holes.'))}</p>`
-  out._items = r.items
+  if (r.items.length) showSecondLook(out.firstElementChild, r.items, { words: (it) => `${esc(WHAT[it.what]?.() ?? t('Hole {n}', { n: it.number }))}: <b>${esc(IS[it.is]?.() ?? it.is)}</b> <span class="dim small">${esc(it.why)}</span>`, does: keptAll })
 }
 
 /** The assistant (K35): it cleans step by step; its steps are in the list, each undoable. */
@@ -1892,7 +2048,7 @@ function didWords(s, d) {
   if (!d) return ''
   if (d.error) return t('not applied: {why}', { why: d.error })
   if (s.op === 'base' && d.did?.found === false) return t('no base found')
-  if (s.op === 'smooth') return t('moved at most {mm} mm', { mm: d.did?.moved?.max ?? 0 })
+  if (s.op === 'smooth') return tu('moved at most {mm} mm', { mm: lenAsIs(d.did?.moved?.max ?? 0) })
   if (s.op === 'scale') return `× ${(d.did?.scaled ?? []).join(' × ')}`
   if (s.op === 'place') return d.did?.between != null ? t('turned {deg}°, moved to its origin; the faces meet at {angle}°', { deg: d.did.turned ?? 0, angle: d.did.between }) : t('turned {deg}°, moved to its origin', { deg: d.did?.turned ?? 0 })
   if (s.op === 'markers') return t('{dots} dots, {filled} points laid where they were', { dots: d.did?.taken ?? 0, filled: fmt(d.did?.filled ?? 0) })
@@ -1902,17 +2058,20 @@ const byWords = { app: () => t('by the app'), person: () => t('by you'), ai: () 
 
 function showSteps() {
   const did = new Map((view.current?.steps ?? []).map((s) => [s.id, s]))
+  const back = holdPlace($('#cl-steps'), 'data-step')
   $('#cl-steps').innerHTML = view.steps.length
     ? view.steps
         .map((s, i) => {
           const d = did.get(s.id)
           const what = didWords(s, d)
-          return `<li data-step="${esc(s.id)}" class="${s.enabled ? '' : 'off'}"><label><input type="checkbox" data-on ${s.enabled ? 'checked' : ''} aria-label="${esc(t('On'))}"></label> <span class="clean-step-words" data-edit title="${esc(t('Change its numbers'))}">${esc(opWords(s))}</span> <span class="dim small">${esc(what)}<span class="eng"> · ${esc(byWords[s.by]?.() ?? '')}</span></span> <span class="clean-step-acts eng"><button type="button" class="icon" data-up ${i ? '' : 'disabled'} title="${esc(t('Earlier'))}">↑</button><button type="button" class="icon" data-down ${i < view.steps.length - 1 ? '' : 'disabled'} title="${esc(t('Later'))}">↓</button></span><button type="button" class="icon" data-remove title="${esc(t('Take this step out'))}">×</button></li>`
+          return `<li data-step="${esc(s.id)}" class="${s.enabled ? '' : 'off'}"><label><input type="checkbox" data-on ${s.enabled ? 'checked' : ''} aria-label="${esc(`${t('On')}: ${opWords(s)}`)}"></label> <span class="clean-step-words" data-edit ${document.body.dataset.level === 'engineer' ? 'role="button" tabindex="0"' : ''} title="${esc(t('Change its numbers'))}">${esc(opWords(s))}</span> <span class="dim small">${esc(what)}<span class="eng"> · ${esc(byWords[s.by]?.() ?? '')}</span></span> <span class="clean-step-acts eng"><button type="button" class="icon" data-up ${i ? '' : 'disabled'} title="${esc(t('Earlier'))}" aria-label="${esc(`${t('Earlier')}: ${opWords(s)}`)}">↑</button><button type="button" class="icon" data-down ${i < view.steps.length - 1 ? '' : 'disabled'} title="${esc(t('Later'))}" aria-label="${esc(`${t('Later')}: ${opWords(s)}`)}">↓</button></span><button type="button" class="icon" data-remove title="${esc(t('Take this step out'))}" aria-label="${esc(`${t('Take this step out')}: ${opWords(s)}`)}">×</button></li>`
         })
         .join('')
     : `<li class="dim small">${esc(t('No steps yet: select what is not the part, then Delete.'))}</li>`
+  back()
   for (const id of ['#cl-undo', '#cl-strip-undo']) $(id).disabled = !view.canUndo
   for (const id of ['#cl-redo', '#cl-strip-redo']) $(id).disabled = !view.canRedo
+  showFindings()
   // Simple's one button (W13): Tidy it up until something is tidied, then on to the mesh.
   const tidied = view.steps.some((s) => s.enabled)
   $('#cl-to-mesh').hidden = !tidied
@@ -1963,11 +2122,14 @@ function showScans() {
   $('#cl-align').hidden = view.scans.length < 2
 }
 
-/** The list changed on the service: shown, and the points loaded again where they changed. */
-async function changed(promise) {
+/** The list changed on the service: shown, and the points loaded again where they changed; let be where another part is shown by then. told: who asked says what came of it. */
+async function changed(promise, { told = false } = {}) {
+  const gone = leaving()
   try {
     const before = JSON.stringify([view.steps, view.current?.count, view.scans.map((x) => x.pose)])
-    view = await promise
+    const got = await promise
+    if (gone()) return
+    view = got
     if (proposal) {
       proposal = null
       showProposal()
@@ -1976,10 +2138,18 @@ async function changed(promise) {
     showMeshPanel()
     clearSelection()
     if (!view.mesh.current && meshObj) await loadMesh()
+    if (gone()) return
     // The scans placed otherwise: their before-and-after layer is of where they stood.
     if (JSON.stringify(view.scans.map((x) => x.pose)) !== JSON.stringify(JSON.parse(before)[2])) dropBefore()
-    if (JSON.stringify([view.steps, view.current?.count, view.scans.map((x) => x.pose)]) !== before) await loadPoints(sampleBox)
+    if (JSON.stringify([view.steps, view.current?.count, view.scans.map((x) => x.pose)]) !== before) {
+      await loadPoints(sampleBox)
+      // Another count of points is said by the sentence over the view.
+      if (!told && !gone() && view.current?.count === JSON.parse(before)[1]) tell($('#cl-status').textContent)
+    }
   } catch (err) {
+    if (gone()) return
+    // A tick put on or off, and not kept: as it was.
+    if (view) showSteps()
     fail(err)
   }
 }
@@ -2051,7 +2221,8 @@ function showFields(op, params = null, defs = FIELDS, box = '#cl-op-fields') {
       if (kind === 'select') return `<label>${esc(label())} <select data-f="${k}">${o.map(([v, w]) => `<option value="${v}" ${(params?.[k] ?? o[0][0]) === v ? 'selected' : ''}>${esc(w())}</option>`).join('')}</select></label>`
       if (kind === 'check') return `<label class="check"><input type="checkbox" data-f="${k}" ${(params?.[k] ?? o.value) ? 'checked' : ''}> ${esc(label())}</label>`
       const v = shown(k, o)
-      return `<label>${esc(label())} <input type="${kind}" data-f="${k}" ${kind === 'number' ? `min="${o.min}" max="${o.max}" step="${o.step}"` : ''} value="${esc(v)}" ${o.auto ? `placeholder="${esc(t('auto'))}"` : ''}></label>`
+      // A length is typed in the unit chosen; the dots' sizes stay in mm, as they are sold (lengths.js).
+      return `<label>${esc(label())} <input type="${kind}" ${k !== 'sizes' && /\bmm\b/.test(label()) ? 'data-mm ' : ''}data-f="${k}" ${kind === 'number' ? `min="${o.min}" max="${o.max}" step="${o.step}"` : ''} value="${esc(v)}" ${o.auto ? `placeholder="${esc(t('auto'))}"` : ''}></label>`
     })
     .join('')
 }
@@ -2103,15 +2274,16 @@ async function findPieces() {
   if (findPieces.busy === sample) return
   const mine = sample
   findPieces.busy = mine
+  const gone = leaving()
   try {
     const r = await api(`/api/jobs/${job.id}/clean/analyse/pieces`, { method: 'POST', body: JSON.stringify({ first: mine.count, box: sampleBox }) })
-    if (mine !== sample) return
+    if (mine !== sample || gone()) return
     const bytes = Uint8Array.from(atob(r.first), (c) => c.charCodeAt(0))
     pieces = { sample: mine, first: new Uint16Array(bytes.buffer, 0, bytes.length / 2), list: r.pieces, total: r.total, base: r.base }
     showPieces()
     paint()
   } catch (err) {
-    fail(err)
+    if (!gone()) fail(err)
   } finally {
     findPieces.busy = null
   }
@@ -2128,7 +2300,7 @@ function showPieces() {
   $('#cl-found').innerHTML = shown
     .map((p) => {
       const c = PALETTE[p.k % PALETTE.length].map((v) => Math.round(v * 255)).join(',')
-      return `<li data-piece="${p.k}"><i class="swatch" style="background:rgb(${c})"></i> <span class="clean-kind ${p.kind}">${esc(p.mat ? t('the marker mat') : KIND[p.kind]?.() ?? p.kind)}</span> <span class="dim small">${esc(tn(p.count, '{n} point', '{n} points', { n: fmt(p.count) }))}</span></li>`
+      return `<li data-piece="${p.k}"><i class="swatch" style="background:rgb(${c})"></i> <span class="clean-kind ${p.kind}" role="button" tabindex="0">${esc(p.mat ? t('the marker mat') : KIND[p.kind]?.() ?? p.kind)}</span> <span class="dim small">${esc(tn(p.count, '{n} point', '{n} points', { n: fmt(p.count) }))}</span></li>`
     })
     .join('')
 }
@@ -2142,11 +2314,16 @@ function pointOfPiece(k) {
 async function findDots() {
   $('#cl-found-note').hidden = false
   $('#cl-found-note').textContent = t('Looking for marker dots…')
+  const gone = leaving()
   try {
     const r = await api(`/api/jobs/${job.id}/clean/analyse/dots`, { method: 'POST', body: '{}' })
+    if (gone()) return
     dots = r.dots.map((d) => ({ ...d, keep: !d.doubtful }))
     showDots()
+    if (!dots.length && !addedDots.length && r.offScan) $('#cl-found-note').textContent = offScanWords(r.offScan)
   } catch (err) {
+    if (gone()) return
+    $('#cl-found-note').hidden = true
     fail(err)
   }
 }
@@ -2192,7 +2369,7 @@ function takeTheDots() {
 /** What the scan check says, in words: a line for the note. */
 function checkWords(c) {
   const parts = [
-    t('{n} points, about {s} mm apart, {noise} mm of noise', { n: fmt(c.points), s: Number(c.spacing.toPrecision(2)), noise: Number(c.noise.toPrecision(2)) }),
+    tu('{n} points, about {s} mm apart, {noise} mm of noise', { n: fmt(c.points), s: lenAsIs(Number(c.spacing.toPrecision(2))), noise: lenAsIs(Number(c.noise.toPrecision(2))) }),
     c.raw ? t('a raw scan (passes not merged into one)') : t('already processed'),
     ...c.words.map((w) => checkWord(w)),
   ]
@@ -2212,8 +2389,8 @@ function checkWord(w) {
   if ((m = w.match(/^(\d+) pieces? apart from the part$/))) return tn(Number(m[1]), '{n} piece apart from the part', '{n} pieces apart from the part')
   if ((m = w.match(/^([\d.]+) % of it seen twice, a little apart$/))) return t('{pct} % of it seen twice, a little apart', { pct: m[1] })
   if ((m = w.match(/^(\d+) marker dots?$/))) return tn(Number(m[1]), '{n} marker dot', '{n} marker dots')
-  if ((m = w.match(/^fused by (.+) at ([\d.]+) mm, its points now about ([\d.]+) mm apart$/))) return t('fused by {software} at {mm} mm, its points now about {s} mm apart', { software: m[1], mm: m[2], s: m[3] })
-  if ((m = w.match(/^too noisy to fix: ([\d.]+) mm of scatter/))) return t('too noisy to fix: {mm} mm of scatter, more than the ±0.1 mm a part is held to. Scan it again closer, slower, or with scanning spray.', { mm: m[1] })
+  if ((m = w.match(/^fused by (.+) at ([\d.]+) mm, its points now about ([\d.]+) mm apart$/))) return tu('fused by {software} at {mm} mm, its points now about {s} mm apart', { software: m[1], mm: lenAsIs(m[2]), s: lenAsIs(m[3]) })
+  if ((m = w.match(/^too noisy to fix: ([\d.]+) mm of scatter/))) return tu('too noisy to fix: {mm} mm of scatter, more than the ±0.1 mm a part is held to. Scan it again closer, slower, or with scanning spray.', { mm: lenAsIs(m[1]) })
   return w
 }
 
@@ -2222,9 +2399,13 @@ async function checkScan() {
   $('#cl-found-note').textContent = t('Checking the scan…')
   $('#cl-found').innerHTML = ''
   $('#cl-dot-acts').hidden = true
+  const gone = leaving()
   try {
-    $('#cl-found-note').textContent = checkWords(await api(`/api/jobs/${job.id}/clean/analyse/check`, { method: 'POST', body: '{}' }))
+    const c = await api(`/api/jobs/${job.id}/clean/analyse/check`, { method: 'POST', body: '{}' })
+    if (!gone()) $('#cl-found-note').textContent = checkWords(c)
   } catch (err) {
+    if (gone()) return
+    $('#cl-found-note').hidden = true
     fail(err)
   }
 }
@@ -2256,24 +2437,51 @@ function showPresets(pick = null) {
 /** The preset a cleanup opens with: the one it came in with, else the one scans dropped for cleaning take, else Standard. */
 const presetOfJob = () => job?.cleanPreset || state?.settings?.cleaning?.preset || 'standard'
 
-/** What the run did with the job's preset, said above the steps; what it was unsure of (K75) marked on the scan. */
+/** What the run did with the job's preset, said above the steps; what it was unsure of is asked on its own (findings.js). */
 function showPlayed() {
   const p = view.preset
   if (!p) return
   $('#cl-tidy-note').hidden = false
-  const unsure = p.played ? (p.unsure ?? []) : []
   $('#cl-tidy-note').textContent = p.played
-    ? [t('Cleaned with {name} as it came in', { name: presetWords(p.name) }), ...(p.found ?? []).map((w) => checkWord(w))].join(' · ') +
-      (unsure.length ? ` — ${t('Unsure, marked amber on the scan: {list}', { list: unsure.map((u) => unsureText(u, t)).join('; ') })}` : '')
+    ? [t('Cleaned with {name} as it came in', { name: presetWords(p.name) }), ...(p.found ?? []).map((w) => checkWord(w))].join(' · ')
     : t('Several scans: align them, then Tidy it up with {name}.', { name: presetWords(p.name) })
 }
 
-/** Each place the run was unsure of, an amber ball on the scan: after the view is loaded, which clears the marks. */
-function markUnsure() {
-  clearMarkers('unsure')
-  const p = view.preset
-  if (!p?.played) return
-  for (const u of p.unsure ?? []) if (Array.isArray(u.at)) marker(u.at, spacingNow() * 8, 0xf0a020, 'unsure')
+/** What it was unsure of (CLEANUP.md K81): what findings.js needs of the view and the list. */
+function initUnsure() {
+  initFindings({
+    job: () => job,
+    view: () => view,
+    points: () => sample?.positions ?? new Float32Array(0),
+    marks: () => main.marks,
+    clear: clearMarkers,
+    ball: (at, colour, group) => {
+      marker(at, spacingNow() * 8, colour, group)
+      showMarks()
+    },
+    turnTo: ({ at, dir, reach }) => cube.toPoint(at, dir, reach / Math.sin((main.camera.fov * Math.PI) / 360)),
+    load: async (part) => {
+      const res = await fetch(`/api/jobs/${job.id}/clean/${part}`)
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? res.statusText)
+      return unpack(await res.arrayBuffer())
+    },
+    answer: (id, is) => changed(post(`findings/${id}`, { answer: is }), { told: true }),
+    leaving,
+    align: async ({ step }) => {
+      const gone = leaving()
+      if (view.steps.some((s) => s.id === step && s.enabled)) await changed(api(`/api/jobs/${job.id}/clean/steps/${step}`, { method: 'PATCH', body: JSON.stringify({ enabled: false }) }))
+      if (!gone()) showStage('align', { byPerson: true })
+    },
+    select: (selection) => {
+      setTarget('points')
+      choose(selection, 'new')
+    },
+    step: (id) => {
+      const row = document.querySelector(`#cl-steps [data-step="${CSS.escape(id ?? '')}"]`)
+      row?.scrollIntoView({ block: 'nearest' })
+      row?.querySelector('input')?.focus()
+    },
+  })
 }
 const presetWords = (name) => {
   const b = PRESETS_BUILT_IN.find(([, , n]) => n === name)
@@ -2283,19 +2491,24 @@ const presetWords = (name) => {
 async function keepPreset() {
   const name = $('#cl-preset-name').value.trim()
   if (!name) return notify(t('Give the preset a name.'), { bad: true })
+  const gone = leaving()
   try {
     const fuse = $('#cl-preset-fuse').value.trim()
-    if (fuse && !(Number(fuse) >= 0 && Number(fuse) <= 10)) return notify(t('A distance to fuse at from 0 to 10 mm, or blank.'), { bad: true })
+    if (fuse && !(Number(fuse) >= 0 && Number(fuse) <= 10)) return notify(tu('A distance to fuse at from 0 to 10 mm, or blank.'), { bad: true })
     const r = await post('preset', { name, scanner: $('#cl-preset-scanner').value.trim(), fuseMm: fuse ? Number(fuse) : null })
     if (state?.settings) state.settings.cleaning = { ...state.settings.cleaning, presets: r.presets }
-    showPresets(r.preset.name)
+    // Another part shown by then: in its list too, the one chosen there left as it is.
+    showPresets(gone() ? null : r.preset.name)
     document.dispatchEvent(new Event('clean-presets'))
+    if (gone()) return
     $('#cl-preset-name').value = ''
     $('#cl-preset-fuse').value = ''
-    const LEFT = { delete: () => t('selections'), keep: () => t('selections'), simplify: () => t('thinning by a share'), merge: () => t('merging scans') }
-    const left = [...new Set(r.left.map((op) => (op.startsWith('mesh ') ? (MOP_WORDS[op.slice(5)]?.() ?? op) : (LEFT[op]?.() ?? op))))]
+    const LEFT = { delete: () => t('selections'), keep: () => t('selections'), 'mesh delete': () => t('selections on the mesh'), 'mesh keep': () => t('selections on the mesh'), plane: () => t('what was deleted beyond a plane'), 'mesh cut': () => t('the mesh’s cut along a plane'), simplify: () => t('thinning by a share'), merge: () => t('merging scans') }
+    const left = [...new Set(r.left.map((op) => LEFT[op]?.() ?? (op.startsWith('mesh ') ? (MOP_WORDS[op.slice(5)]?.() ?? op) : op)))]
+    // A plane stands where this scan lies: on the next it would cut somewhere else (STUDIO.md W69).
+    const planes = r.left.includes('plane') || r.left.includes('mesh cut') ? ` ${t('A plane is set where it stands on one scan: set it again on the next.')}` : ''
     $('#cl-preset-note').hidden = false
-    $('#cl-preset-note').textContent = left.length ? t('Kept as {name}, but for what a preset cannot hold: {left}.', { name: r.preset.name, left: left.join(', ') }) : t('Kept as {name}.', { name: r.preset.name })
+    $('#cl-preset-note').textContent = left.length ? t('Kept as {name}, but for what a preset cannot hold: {left}.', { name: r.preset.name, left: left.join(', ') }) + planes : t('Kept as {name}.', { name: r.preset.name })
   } catch (err) {
     fail(err)
   }
@@ -2319,6 +2532,8 @@ async function tidy() {
   $('#cl-tidy').disabled = true
   $('#cl-tidy-note').hidden = false
   $('#cl-tidy-note').textContent = t('Checking the scan and cleaning it…')
+  const gone = leaving()
+  const before = view.current?.count
   try {
     let check = null
     await changed(
@@ -2326,10 +2541,12 @@ async function tidy() {
         check = v.check
         return v
       }),
+      { told: true },
     )
-    $('#cl-tidy-note').textContent = check ? checkWords(check) : ''
+    // Another count is said by the sentence over the view; the same one here.
+    if (!gone()) $('#cl-tidy-note').textContent = check ? [checkWords(check), ...(view.current?.count === before ? [t('no points taken away')] : [])].join(' · ') : ''
   } finally {
-    $('#cl-tidy').disabled = false
+    if (!gone()) $('#cl-tidy').disabled = false
   }
 }
 
@@ -2416,8 +2633,8 @@ function meshDidWords(s, d) {
   // What simplifying cost (CLEANUP.md K19): how far it strays from the mesh it was made of; past ±0.1 mm, said so.
   if (s.op === 'simplify' && d.did?.deviation) {
     const dv = d.did.deviation
-    const w = t('{from} → {to} triangles, strays at most {max} mm (99.9 % within {p999} mm)', { from: fmt(d.did.from ?? 0), to: fmt(d.did.to ?? 0), max: dv.max, p999: dv.p999 })
-    return dv.max > 0.1 ? `${w} · ${t('past ±0.1 mm')}` : w
+    const w = tu('{from} → {to} triangles, strays at most {max} mm (99.9 % within {p999} mm)', { from: fmt(d.did.from ?? 0), to: fmt(d.did.to ?? 0), max: lenAsIs(dv.max), p999: lenAsIs(dv.p999) })
+    return dv.max > 0.1 ? `${w} · ${tu('past ±0.1 mm')}` : w
   }
   if (s.op === 'fillHoles' && d.did?.keptOpen?.length) return `${tn(d.did.filled ?? 0, '{n} filled', '{n} filled', { n: fmt(d.did.filled ?? 0) })} · ${tn(d.did.keptOpen.length, '{n} bore end left open', '{n} bore ends left open')}`
   return d.triangles ? tn(d.triangles, '{n} triangle after', '{n} triangles after', { n: fmt(d.triangles) }) : ''
@@ -2427,11 +2644,13 @@ function showMeshSteps() {
   const m = view.mesh
   const did = new Map((m.current?.steps ?? []).map((x) => [x.id, x]))
   $('#cl-msteps-box').hidden = !m.wanted
+  const back = holdPlace($('#cl-msteps'), 'data-mstep')
   $('#cl-msteps').innerHTML = m.steps.length
     ? m.steps
-        .map((s, i) => `<li data-mstep="${esc(s.id)}" class="${s.enabled ? '' : 'off'}"><label><input type="checkbox" data-on ${s.enabled ? 'checked' : ''} aria-label="${esc(t('On'))}"></label> <span class="clean-step-words" data-edit title="${esc(t('Change its numbers'))}">${esc(s.params?.note || (MOP_WORDS[s.op]?.() ?? s.op))}</span> <span class="dim small">${esc(meshDidWords(s, did.get(s.id)))}<span class="eng"> · ${esc(byWords[s.by]?.() ?? '')}</span></span> <span class="clean-step-acts eng"><button type="button" class="icon" data-up ${i ? '' : 'disabled'} title="${esc(t('Earlier'))}">↑</button><button type="button" class="icon" data-down ${i < m.steps.length - 1 ? '' : 'disabled'} title="${esc(t('Later'))}">↓</button></span><button type="button" class="icon" data-remove title="${esc(t('Take this step out'))}">×</button></li>`)
+        .map((s, i) => `<li data-mstep="${esc(s.id)}" class="${s.enabled ? '' : 'off'}"><label><input type="checkbox" data-on ${s.enabled ? 'checked' : ''} aria-label="${esc(`${t('On')}: ${s.params?.note || (MOP_WORDS[s.op]?.() ?? s.op)}`)}"></label> <span class="clean-step-words" data-edit ${document.body.dataset.level === 'engineer' ? 'role="button" tabindex="0"' : ''} title="${esc(t('Change its numbers'))}">${esc(s.params?.note || (MOP_WORDS[s.op]?.() ?? s.op))}</span> <span class="dim small">${esc(meshDidWords(s, did.get(s.id)))}<span class="eng"> · ${esc(byWords[s.by]?.() ?? '')}</span></span> <span class="clean-step-acts eng"><button type="button" class="icon" data-up ${i ? '' : 'disabled'} title="${esc(t('Earlier'))}" aria-label="${esc(`${t('Earlier')}: ${s.params?.note || (MOP_WORDS[s.op]?.() ?? s.op)}`)}">↑</button><button type="button" class="icon" data-down ${i < m.steps.length - 1 ? '' : 'disabled'} title="${esc(t('Later'))}" aria-label="${esc(`${t('Later')}: ${s.params?.note || (MOP_WORDS[s.op]?.() ?? s.op)}`)}">↓</button></span><button type="button" class="icon" data-remove title="${esc(t('Take this step out'))}" aria-label="${esc(`${t('Take this step out')}: ${s.params?.note || (MOP_WORDS[s.op]?.() ?? s.op)}`)}">×</button></li>`)
         .join('')
     : `<li class="dim small">${esc(t('No mesh steps: the mesh as made.'))}</li>`
+  back()
 }
 
 /** The mesh's part of the panel: how it is made, what came of it, its holes and faults, its files. */
@@ -2458,9 +2677,10 @@ function showMeshPanel() {
   $('#cl-mesh-make').classList.toggle('primary', !c || m.stale)
   $('#cl-to-files').hidden = !c || m.stale
   $('#cl-mesh-note').hidden = !c && !m.stale
-  $('#cl-mesh-note').textContent = !c
+  const about = !c
     ? ''
-    : `${tn(c.triangles ?? 0, '{n} triangle', '{n} triangles', { n: fmt(c.triangles ?? 0) })}${c.edge ? ` ${t('about {mm} mm', { mm: Number(c.edge).toPrecision(2) })}` : ''} · ${c.closed ? t('closed') : tn(c.holes.count, 'open: {n} rim', 'open: {n} rims')}${c.area ? ` · ${t('area {mm2} mm²', { mm2: num(c.area, 0) })}` : ''}${c.closed && c.volume ? ` · ${t('volume {mm3} mm³', { mm3: num(c.volume, 0) })}` : ''}${c.box ? ` · ${sizeText(c.box.size)}` : ''}${c.half ? ` · ${tn(c.half.filled ?? 0, 'half-closed: {n} hole round under {mm} mm shut', 'half-closed: {n} holes round under {mm} mm shut', { n: fmt(c.half.filled ?? 0), mm: c.half.perimeter })}` : ''}${c.spikes?.moved ? ` · ${tn(c.spikes.moved, '{n} spike taken off', '{n} spikes taken off', { n: fmt(c.spikes.moved) })}` : ''}${c.even ? ` · ${t('even triangles about {mm} mm, at most {max} mm off', { mm: c.even.size, max: c.even.deviation?.max ?? '?' })}` : ''}${c.shaped?.said === 'coarser already' ? ` · ${t('coarser than the size asked already: Fine quality makes it finer')}` : ''}${c.shaped?.deviation?.max > 0.1 ? ` · ${t('reduced past ±0.1 mm, as asked')}` : ''}${c.madeUp?.share >= 0.001 ? ` · ${t('{pct} % made up rather than scanned, in amber', { pct: (100 * c.madeUp.share).toFixed(1) })}` : ''}${c.texture ? ` · ${c.texture.from === 'frames' ? t('textured from {n} colour pictures: {seen} triangles coloured, {unseen} seen in none', { n: fmt(c.texture.frames), seen: fmt(c.texture.seen), unseen: fmt(c.texture.unseen) }) : t('textured: {kept} triangles as scanned, {baked} laid on again', { kept: fmt(c.texture.kept), baked: fmt(c.texture.baked) })}` : ''}${m.stale ? ` · ${t('the points changed since: make it again to follow them')}` : ''}`
+    : `${tn(c.triangles ?? 0, '{n} triangle', '{n} triangles', { n: fmt(c.triangles ?? 0) })}${c.edge ? ` ${tu('about {mm} mm', { mm: lenAsIs(Number(c.edge).toPrecision(2)) })}` : ''} · ${c.closed ? t('closed') : tn(c.holes.count, 'open: {n} rim', 'open: {n} rims')}${c.area ? ` · ${tu('area {mm2} mm²', { mm2: areaNum(c.area, 0) })}` : ''}${c.closed && c.volume ? ` · ${tu('volume {mm3} mm³', { mm3: volumeNum(c.volume, 0) })}` : ''}${c.box ? ` · ${sizeText(c.box.size)}` : ''}${c.half ? ` · ${tnu(c.half.filled ?? 0, 'half-closed: {n} hole round under {mm} mm shut', 'half-closed: {n} holes round under {mm} mm shut', { n: fmt(c.half.filled ?? 0), mm: lenAsIs(c.half.perimeter) })}` : ''}${c.spikes?.moved ? ` · ${tn(c.spikes.moved, '{n} spike taken off', '{n} spikes taken off', { n: fmt(c.spikes.moved) })}` : ''}${c.even ? ` · ${tu('even triangles about {mm} mm, at most {max} mm off', { mm: lenAsIs(c.even.size), max: lenAsIs(c.even.deviation?.max ?? '?') })}` : ''}${c.shaped?.said === 'coarser already' ? ` · ${t('coarser than the size asked already: Fine quality makes it finer')}` : ''}${c.shaped?.deviation?.max > 0.1 ? ` · ${tu('reduced past ±0.1 mm, as asked')}` : ''}${c.madeUp?.share >= 0.001 ? ` · ${t('{pct} % made up rather than scanned, in amber', { pct: (100 * c.madeUp.share).toFixed(1) })}` : ''}${c.texture ? ` · ${c.texture.from === 'frames' ? t('textured from {n} colour pictures: {seen} triangles coloured, {unseen} seen in none', { n: fmt(c.texture.frames), seen: fmt(c.texture.seen), unseen: fmt(c.texture.unseen) }) : t('textured: {kept} triangles as scanned, {baked} laid on again', { kept: fmt(c.texture.kept), baked: fmt(c.texture.baked) })}` : ''}${m.stale ? ` · ${t('the points changed since: make it again to follow them')}` : ''}`
+  write($('#cl-mesh-note'), about)
   $('#cl-mesh-files').innerHTML = (c?.files ?? []).map((f) => `<li><a href="/api/jobs/${job.id}/out/${encodeURIComponent(f)}?download" download>${esc(f)}</a></li>`).join('')
   // The cleanup's end (CLEANUP.md K79): the mesh to download, or sent to Scan to CAD for its STEP; neither while the
   // points have changed since it was made.
@@ -2486,7 +2706,7 @@ function showMeshPanel() {
   $('#cl-mesh-kinds').innerHTML = kinds.map((k) => `<button type="button" class="small" data-kind="${k}"><span class="hole-dot" style="background:${HOLE_COLOURS[k]}"></span>${esc(t('Fill the {kind}', { kind: HOLE_WORDS[k]?.() ?? k }))}</button>`).join('')
   $('#cl-mesh-holes').innerHTML = left
     .slice(0, 30)
-    .map((h) => `<li data-hole="${h.number}"><span class="hole-dot" style="background:${HOLE_COLOURS[h.kind] ?? HOLE_COLOURS.unscanned}"></span><span>${esc(t('{mm} mm across', { mm: Number(h.across).toPrecision(3) }))}${h.kind ? ` · ${esc(HOLE_ONE[h.kind]?.() ?? h.kind)}` : ''}</span> <button type="button" data-fill>${esc(t('Fill it'))}</button></li>`)
+    .map((h) => `<li data-hole="${h.number}"><span class="hole-dot" style="background:${HOLE_COLOURS[h.kind] ?? HOLE_COLOURS.unscanned}"></span><span>${esc(tu('{mm} mm across', { mm: lenAsIs(Number(h.across).toPrecision(3)) }))}${h.kind ? ` · ${esc(HOLE_ONE[h.kind]?.() ?? h.kind)}` : ''}</span> <button type="button" data-fill>${esc(t('Fill it'))}</button></li>`)
     .join('')
   showHoleRings()
   const faults = c?.doctor?.faults ?? 0
@@ -2522,7 +2742,7 @@ const toneUniform = { value: new THREE.Vector2(0, 1) }
  * the picture's sRGB values, before the light, so a change shows at once, before the mesh is made again.
  */
 function texturedMaterial(map) {
-  const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.8, metalness: 0, side: THREE.DoubleSide })
+  const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.8, metalness: 0, side: THREE.DoubleSide, flatShading: true })
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uTone = toneUniform
     sh.fragmentShader = sh.fragmentShader
@@ -2600,6 +2820,7 @@ async function loadMesh() {
     dropMeshLooks()
     meshObj = null
     meshShown = null
+    triangles?.drop()
     triangles = null
     $('#cl-look-row').hidden = true
     setTarget('points')
@@ -2609,27 +2830,25 @@ async function loadMesh() {
     return
   }
   if (meshShown === key) return showWhat()
-  const res = await fetch(`/api/jobs/${job.id}/out/${encodeURIComponent(file)}`)
-  if (!res.ok) return
-  const geometry = new STLLoader().parse(await res.arrayBuffer())
-  geometry.computeVertexNormals()
-  // What is made up rather than scanned, in amber (CLEANUP.md K48): a byte a triangle, in the STL's order.
-  const marks = await fetch(`/api/jobs/${job.id}/clean/madeup`)
-    .then((r) => (r.ok ? r.arrayBuffer() : null))
-    .catch(() => null)
-  const tris = geometry.getAttribute('position').count / 3
-  const flags = marks && marks.byteLength === tris ? new Uint8Array(marks) : null
-  if (flags) {
-    // A byte a channel: a quarter of the memory floats take, on a mesh of millions of triangles.
-    const col = new Uint8Array(9 * tris)
-    for (let t = 0; t < tris; t++) {
-      const rgb = flags[t] ? [0xf2, 0x9e, 0x21] : [0xb8, 0xc4, 0xd0]
-      for (let k = 0; k < 3; k++) col.set(rgb, 9 * t + 3 * k)
-    }
-    geometry.setAttribute('color', new THREE.BufferAttribute(col, 3, true))
+  // Read off the page's thread (W42), with what is made up rather than scanned, in amber (CLEANUP.md K48): a byte a
+  // triangle, in the STL's order.
+  const next = new MeshTriangles()
+  let geometry
+  let tex = null
+  try {
+    geometry = await next.load({ stl: `/api/jobs/${job.id}/out/${encodeURIComponent(file)}`, madeUp: `/api/jobs/${job.id}/clean/madeup` })
+    // Its texture (CLEANUP.md K63), where one was laid on.
+    if (geometry && c.texture) tex = await meshTexture(next.count, c.at)
+  } catch (err) {
+    next.drop()
+    throw err
   }
-  // Its texture (CLEANUP.md K63), where one was laid on.
-  const tex = c.texture ? await meshTexture(tris, c.at) : null
+  // Not there, or another shown meanwhile.
+  if (!geometry || view?.mesh?.current !== c) {
+    tex?.map.dispose()
+    return next.drop()
+  }
+  const flags = geometry.hasAttribute('color')
   if (tex) geometry.setAttribute('uv', new THREE.BufferAttribute(tex.uv, 2))
   if (meshObj) {
     main.scene.remove(meshObj)
@@ -2637,10 +2856,12 @@ async function loadMesh() {
   }
   const hadTexture = Boolean(meshLooks?.textured)
   dropMeshLooks()
-  const look = { roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide }
+  // Each triangle flat, by the card: normals would be as much again to hold as the mesh.
+  const look = { roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide, flatShading: true }
   meshLooks = { plain: new THREE.MeshStandardMaterial({ color: 0xb8c4d0, ...look }) }
   if (flags) meshLooks.madeUp = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, ...look })
   if (tex) meshLooks.textured = texturedMaterial(tex.map)
+  for (const m of Object.values(meshLooks)) next.shows(m)
   // The colouring chosen, kept while it can be: else (and when a texture comes) the texture where there is one, else
   // what is made up. The choice is offered only where there is one.
   const choose = $('#cl-mesh-look')
@@ -2650,7 +2871,8 @@ async function loadMesh() {
   toneView(view.mesh.brightness, view.mesh.contrast)
   meshObj = new THREE.Mesh(geometry, meshLooks.plain)
   // What was selected was on the mesh before it.
-  triangles = pickMesh(geometry.getAttribute('position').array)
+  triangles?.drop()
+  triangles = next
   if (target === 'mesh') clearSelection()
   lookMesh()
   main.scene.add(meshObj)
@@ -2676,16 +2898,19 @@ let beforeLayer = null
 async function compare() {
   const how = $('#cl-compare').value
   if (how !== 'after' && !beforeLayer) {
+    const gone = leaving()
     try {
       const res = await fetch(`/api/jobs/${job.id}/clean/points?before&max_points=${SAMPLE}`)
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? res.statusText)
       const got = unpack(await res.arrayBuffer())
+      if (gone()) return
       const g = new THREE.BufferGeometry()
       g.setAttribute('position', new THREE.BufferAttribute(got.positions.slice(0, got.count * 3), 3))
       beforeLayer = new THREE.Points(g, new THREE.PointsMaterial({ size: 2, sizeAttenuation: false, color: 0x9aa3ad, transparent: true, opacity: 0.35, depthWrite: false }))
       main.scene.add(beforeLayer)
       clip()
     } catch (err) {
+      if (gone()) return
       $('#cl-compare').value = 'after'
       return fail(err)
     }
@@ -2714,7 +2939,6 @@ function showWhat() {
   // Before alone: the scans as read, nothing of what the steps left.
   const onlyBefore = $('#cl-compare').value === 'before' && beforeLayer
   if (meshObj) meshObj.visible = what !== 'points' && !onlyBefore
-  if (lit) lit.visible = Boolean(meshObj?.visible)
   showMarks()
   for (const l of main.layers) l.points.visible = !onlyBefore && what !== 'mesh' && view.scans.find((s) => s.k === l.k)?.visible !== false
 }
@@ -2818,16 +3042,19 @@ function initMesh() {
   $('#cl-model').onclick = async () => {
     const b = $('#cl-model')
     b.disabled = true
+    const gone = leaving()
     try {
       const purpose = $('#next-purpose')?.value
       const made = await post('model', { purpose: ['cad', 'print', 'sheet'].includes(purpose) ? purpose : 'cad' })
       const [{ setMode }, { select }] = await Promise.all([import('../app/upload.js'), import('../app/detail.js')])
+      // Another part opened meanwhile stays: the new one is in the list.
+      if (gone()) return
       setMode('cad')
       select(made.id)
     } catch (err) {
       fail(err)
     } finally {
-      b.disabled = Boolean(view?.mesh?.stale)
+      if (!gone()) b.disabled = Boolean(view?.mesh?.stale)
     }
   }
   $('#cl-mesh-repair').onclick = () => addMeshStep('repair', { patch: 'tangent' })
@@ -2889,18 +3116,10 @@ let detailTimer = null
 function maybeDetail() {
   clearTimeout(detailTimer)
   detailTimer = setTimeout(() => {
-    if (!sample || split) return
-    const b = view.current.bounds
-    const whole = Math.max(...b.size)
-    const d = main.camera.position.distanceTo(main.controls.target)
-    const half = d * Math.tan((main.camera.fov * Math.PI) / 360) * Math.max(1, main.camera.aspect) * 1.15
-    const small = 2 * half < whole * 0.4 && sample.total > SAMPLE
-    if (small) {
-      const t0 = main.controls.target
-      const box = { min: [t0.x - half, t0.y - half, t0.z - half].map((v, a) => Math.max(v, b.min[a])), max: [t0.x + half, t0.y + half, t0.z + half].map((v, a) => Math.min(v, b.max[a])) }
-      const same = sampleBox && box.min.every((v, a) => Math.abs(v - sampleBox.min[a]) < half * 0.25) && box.max.every((v, a) => Math.abs(v - sampleBox.max[a]) < half * 0.25)
-      if (!same) loadPoints(box).catch(fail)
-    } else if (sampleBox) loadPoints(null).catch(fail)
+    if (!sample) return
+    const half = main.camera.position.distanceTo(main.controls.target) * Math.tan((main.camera.fov * Math.PI) / 360) * Math.max(1, main.camera.aspect) * 1.15
+    const box = boxWanted({ at: main.controls.target.toArray(), half, bounds: view.current.bounds, had: askedBox, sampled: view.current.count > SAMPLE, split })
+    if (box !== undefined) loadPoints(box).catch(fail)
   }, 600)
 }
 
@@ -2918,9 +3137,11 @@ function init() {
   initDrawing()
   // The view's cube (W12), standing in for the standard views the page had none of.
   cube = cubeFor($('#cl-cube'), { camera: main.camera, controls: main.controls, fit: () => fit(main, view.current.bounds) })
+  initUnsure()
   main.renderer.domElement.addEventListener('pointerdown', (e) => pickStart(main, e))
   main.renderer.domElement.addEventListener('pointerup', (e) => pickEnd(main, e))
   main.renderer.domElement.addEventListener('pointermove', (e) => pickMove(main, e))
+  main.renderer.domElement.addEventListener('pointercancel', () => pickOff(main))
   main.controls.addEventListener('end', maybeDetail)
   requestAnimationFrame(frame)
   for (const b of document.querySelectorAll('[data-cl-tool]')) b.onclick = () => takeUp(b.dataset.clTool)
@@ -2935,6 +3156,7 @@ function init() {
     leads()
   }).observe(document.body, { attributes: true, attributeFilter: ['data-level'] })
   $('#cl-through').onclick = () => $('#cl-through').setAttribute('aria-pressed', String(!through()))
+  initTakeAway()
   setBrushSize(brushSize())
   $('#cl-brush-size').oninput = (e) => {
     setBrushSize(Number(e.target.value))
@@ -2954,14 +3176,14 @@ function init() {
     colourBy = $('#cl-colour').value
     paint()
   }
-  $('#cl-delete').onclick = () => {
-    if (!sel) return
-    if (target !== 'mesh') return addStep('delete', { selection: selNow() })
-    if (selCount) addMeshStep('delete', { selection: selNow(), fill: $('#cl-fill').checked })
+  $('#cl-delete').onclick = async () => {
+    if (!(await selected())) return
+    if (target !== 'mesh') addStep('delete', { selection: selNow() })
+    else if (selCount) addMeshStep('delete', { selection: selNow(), fill: $('#cl-fill').checked })
   }
   // What is not shown is neither selected nor let go: kept with the selection.
-  $('#cl-keep').onclick = () => {
-    if (!sel) return
+  $('#cl-keep').onclick = async () => {
+    if (!(await selected())) return
     const shown = shownNow()
     const selection = shown ? { kind: 'many', op: 'or', parts: [selNow(), others({ kind: 'all', shown })] } : sel
     if (target !== 'mesh') addStep('keep', { selection })
@@ -3091,7 +3313,7 @@ function init() {
     choose({ kind: 'piece', point: at }, howOf(e))
   }
   // By two spacings of the points, or by a ring of triangles.
-  const resize = (kind) => sel && ((sel = { kind, of: sel, ...(target === 'mesh' ? { rings: 1 } : { by: spacingNow() * 2 }) }), preview())
+  const resize = (kind) => sel && ((sel = resized(sel, kind, target === 'mesh' ? { rings: 1 } : { by: growBy() })), preview())
   $('#cl-grow').onclick = () => resize('grow')
   $('#cl-shrink').onclick = () => resize('shrink')
   $('#cl-pane-a').onchange = () => {
@@ -3171,12 +3393,6 @@ function init() {
     if (b.matches('[data-ai-keep]') && out._steps?.length) {
       b.disabled = true
       keepAiSteps(out._steps)
-    } else if (b.dataset.aiOne !== undefined) {
-      const it = out._items?.[Number(b.dataset.aiOne)]
-      if (it?.step) {
-        b.disabled = true
-        keepAiSteps([it.step])
-      }
     } else if (b.matches('[data-ask-yes], [data-ask-no]')) {
       const box = b.closest('[data-ask]')
       const q = out._ask?.get(box.dataset.ask)
@@ -3290,6 +3506,39 @@ function takeUp(name) {
   setTool(name)
 }
 
+/** Each showing begun, counted: what comes for one before it is dropped (its points or mesh on their way when another part was picked). */
+let showing = 0
+/** Asked before a wait: a question for after it, whether the cleanup shown is no longer the one it was for. */
+function leaving() {
+  const id = job?.id
+  return () => !job || job.id !== id
+}
+/** The buttons held while what they asked for is worked out: for the part it was asked of alone. */
+const HELD = ['#cl-align-auto', '#cl-align-pairs', '#cl-align-dots', '#cl-tidy', '#cl-ai-pieces', '#cl-ai-look', '#cl-ai-ask', '#cl-ai-assist']
+/** Another part picked: nothing of the one before is taken for it, neither its selection, worked out or not, nor what was found on it or offered for it. */
+function letGo() {
+  for (const b of HELD) $(b).disabled = false
+  $('#cl-ai-note').hidden = true
+  if (proposal) {
+    proposal = null
+    showProposal()
+  }
+  letFindingsGo()
+  previews++
+  askPoints.drop()
+  sel = null
+  sampleBox = null
+  waitOver()
+  pieces = null
+  dots = null
+  addedDots = []
+  clearMarkers('dots')
+  $('#cl-found').innerHTML = ''
+  $('#cl-found-note').hidden = true
+  $('#cl-dot-acts').hidden = true
+  $('#cl-align-note').hidden = true
+  $('#cl-compare').value = 'after'
+}
 /** The workspace shown for a cleanup job (and the part's own view hidden), or put away for any other. */
 export async function showClean(j) {
   const box = $('#d-clean')
@@ -3298,24 +3547,33 @@ export async function showClean(j) {
   // The page laid out for it (style.css): the view the window's height.
   document.body.classList.toggle('cleaning', isClean && !['queued', 'running'].includes(j.status))
   if (!isClean) {
+    if (job && ready) letGo()
     job = null
+    showing++
+    // Points still on their way are not drawn.
+    loading++
     return
   }
   const another = job?.id !== j.id
   const fresh = another || job?.finished !== j.finished
+  if (another && ready) letGo()
   job = j
   const busy = ['queued', 'running'].includes(j.status)
   // While its run is under way, the run's own list of stages (above) says how far it is.
   $('#cl-busy').hidden = true
   $('#cl-main').hidden = busy
   if (busy || !fresh) return
+  const mine = ++showing
+  const gone = () => mine !== showing || job?.id !== j.id
+  loading++
   init()
   // Another cleanup starts with Turn; a tool taken up while its points are on their way stays in hand (below).
   if (another && tool !== 'orbit') setTool('orbit')
   try {
     const hadMesh = !another && Boolean(view?.mesh?.current)
-    view = await api(`/api/jobs/${j.id}/clean`)
-    if (job?.id !== j.id) return
+    const got = await api(`/api/jobs/${j.id}/clean`)
+    if (gone()) return
+    view = got
     if (!view.ready) {
       $('#cl-busy').hidden = false
       $('#cl-main').hidden = true
@@ -3323,7 +3581,7 @@ export async function showClean(j) {
       return
     }
     sel = null
-    picked = null
+    previews++
     light(null)
     proposal = null
     gaps = null
@@ -3348,12 +3606,14 @@ export async function showClean(j) {
     showSteps()
     showMeshPanel()
     await loadPoints(null)
+    if (gone()) return
     if (fitted !== j.id) fit(main, view.current.bounds)
     fitted = j.id
     await loadMesh()
+    if (gone()) return
     if (ON_MESH.includes(tool) && !meshObj) setTool('orbit')
-    markUnsure()
+    showFindings()
   } catch (err) {
-    fail(err)
+    if (!gone()) fail(err)
   }
 }

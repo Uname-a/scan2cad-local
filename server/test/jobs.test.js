@@ -193,7 +193,7 @@ test('a run the app\'s stopping cut short: offered again from its checkpoint, or
   const reopened = new JobStore({ dir, engine: null, settings, runners: { run: async (spec) => (calls.push(spec), fs.writeFileSync(path.join(spec.dir, 'result.json'), '{}'), finished()), edit: async () => finished() } })
   const ja = reopened.get(a.id)
   assert.equal(ja.status, 'interrupted')
-  assert.deepEqual(ja.interrupted, { kind: 'run', turns: 12, savedAt: '2026-11-17T06:00:00Z', cost: 0.31 })
+  assert.deepEqual(ja.interrupted, { kind: 'run', turns: 12, savedAt: '2026-11-17T06:00:00Z', cost: 0.31, stage: 'model' })
   assert.equal(reopened.summary(ja).interrupted.turns, 12)
   const jb = reopened.get(b.id)
   assert.equal(jb.status, 'failed')
@@ -462,6 +462,7 @@ test('the app quitting cuts a run short as a stop of the app does: offered from 
   const { s, dir } = store({
     run: (spec, ctx) =>
       new Promise((_, reject) => {
+        ctx.stage('export', 92)
         keepCheckpoint(dir, spec.id, 4)
         ctx.signal.addEventListener('abort', () => reject(Object.assign(new Error('Cancelled'), { code: 'cancelled' })))
       }),
@@ -477,12 +478,96 @@ test('the app quitting cuts a run short as a stop of the app does: offered from 
   const cut = s.get(a.id)
   assert.equal(cut.status, 'interrupted')
   assert.equal(cut.interrupted.turns, 4)
+  assert.equal(cut.interrupted.stage, 'export', 'the step it was at')
   assert.equal(cut.error, null)
   assert.equal(s.get(b.id).status, 'queued', 'the next did not start')
   // At the next start the one waiting is in the queue again, and the cut-short run on offer.
   const reopened = new JobStore({ dir, engine: null, settings, runners: { run: () => new Promise(() => {}), edit: async () => finished() } })
   assert.equal(reopened.get(a.id).status, 'interrupted')
   assert.ok(reopened.running?.id === b.id || reopened.queue.some((q) => q.id === b.id))
+})
+
+/** Every job of a folder a new service finds waiting, run: what each run was told. */
+async function runAfterRestart(dir) {
+  const specs = []
+  const s = new JobStore({ dir, engine: null, settings, runners: { run: async (spec) => (specs.push(spec), fs.writeFileSync(path.join(spec.dir, 'result.json'), '{}'), finished()), edit: async () => finished() } })
+  s.setQueue({ paused: false })
+  await settle(s)
+  return { s, specs }
+}
+
+test('the app quits while a resumed run still waits in the queue: at the next start it goes on from its checkpoint', async () => {
+  // Behind a held queue, closed properly or not at all (a crash).
+  for (const quit of [true, false]) {
+    const { s, dir, calls } = store()
+    const job = drafted(s)
+    keepCheckpoint(dir, job.id)
+    Object.assign(s.get(job.id), { status: 'paused', interrupted: { kind: 'run', turns: 9, savedAt: '2026-11-30T08:00:00Z', cost: 0.2, paused: true } })
+    s.setQueue({ paused: true })
+    s.resume(job.id)
+    if (quit) await s.shutDown()
+    const { s: next, specs } = await runAfterRestart(dir)
+    assert.equal(calls.length, 0)
+    assert.deepEqual(specs.map((x) => [x.id, x.resume]), [[job.id, true]])
+    assert.equal(next.get(job.id).status, 'not_done')
+  }
+})
+
+test('the app quits as a resumed run, or a part built again, is taken from the queue and waits for the engine: it waits in the queue at the next start', async () => {
+  const { s, dir, calls } = store()
+  const job = drafted(s)
+  keepCheckpoint(dir, job.id)
+  Object.assign(s.get(job.id), { status: 'paused', interrupted: { kind: 'run', turns: 9, savedAt: '2026-11-30T08:00:00Z', cost: 0.2, paused: true } })
+  let free = null
+  s.yieldEngine = () => new Promise((r) => (free = r))
+  s.resume(job.id)
+  assert.equal(s.get(job.id).status, 'queued')
+  const closed = s.shutDown()
+  free()
+  await closed
+  assert.equal(calls.length, 0, 'never started')
+  const { s: next, specs } = await runAfterRestart(dir)
+  assert.deepEqual(specs.map((x) => [x.id, x.resume]), [[job.id, true]])
+  // A finished part queued to be built again, likewise; cancelled at the next start, it is as it was.
+  next.yieldEngine = () => new Promise((r) => (free = r))
+  next.start(job.id)
+  next.setQueue({ paused: true })
+  const again = next.shutDown()
+  free()
+  await again
+  const last = new JobStore({ dir, engine: null, settings, runners: {} })
+  assert.deepEqual([last.get(job.id).status, last.get(job.id).resume, last.queueState().order], ['queued', false, [job.id]])
+  last.cancel(job.id)
+  assert.deepEqual([last.get(job.id).status, last.get(job.id).offered], ['not_done', undefined])
+})
+
+test('the app stops as a job is taken from the queue: at the next start it is still the first of those waiting', async () => {
+  // Closed properly, or not at all (a crash) while the job waits for the engine.
+  for (const quit of [true, false]) {
+    const { s, dir, calls } = store()
+    s.setQueue({ paused: true })
+    const [a, b, c] = ['a.stl', 'b.stl', 'c.stl'].map((name) => {
+      const j = s.create({ name })
+      fs.writeFileSync(s.inputPath(j.id, name), 'solid x')
+      s.start(j.id)
+      return j
+    })
+    // The last made goes first, so that its age does not put it back there.
+    s.move(c.id, 'top')
+    let free = null
+    s.yieldEngine = () => new Promise((r) => (free = r))
+    s.setQueue({ paused: false })
+    assert.equal(s.queueState().running, c.id)
+    assert.deepEqual(s.queueState().order, [a.id, b.id], 'the one taken is not shown as waiting')
+    if (quit) {
+      const closed = s.shutDown()
+      free()
+      await closed
+    }
+    assert.equal(calls.length, 0, 'never started')
+    const { specs } = await runAfterRestart(dir)
+    assert.deepEqual(specs.map((x) => x.id), [c.id, a.id, b.id], quit ? 'quit' : 'crash')
+  }
 })
 
 test('a part open in Banana Scan holds the engine whatever the queue says; let go, the queue goes on (AUDIT-2026-11-30 J9)', async () => {

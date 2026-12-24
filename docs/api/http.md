@@ -68,6 +68,7 @@ A stream of [server-sent events](https://html.spec.whatwg.org/multipage/server-s
 | `event` | `id`, `event` | Something the run did that the window shows as it happens: the AI model's tool calls (`type: "agent"`), turns and spend. |
 | `queue` | `queue` | The queue changed: held, released, moved, a job paused. |
 | `removed` | `id` | A job was deleted. |
+| `placed` | `ids` | Parts were put in a group, taken out of one, or pinned or not (`POST /api/parts/place`). |
 | `studio` | `job`, `open` | A part was opened in Studio, or its session there is over. |
 | `engine-log` | `line` | A line of the engine's log. |
 | `local-progress` | `key`, `runtime`, `id`, `percent`, `status`, `done`, `error` | A model download moving (`POST /api/local/download`). |
@@ -106,7 +107,9 @@ is the job's summary.
 | `pieces` | boolean | Its files are pieces of one part, merged before modelling. |
 | `agent` | `"external"` | Modelled by your own AI agent over `scan2cad-mcp` (or [over HTTP](#your-own-ai-agent)), not the app's model. |
 | `route` | `"builtin"` | The built-in route alone: no AI model, nothing spent, whatever Settings say. |
+| | `"hand"` | A person models it in Studio: the scan is prepared, then the job waits (status `byhand`) until Studio's [`keep`](#post-apijobsidstudio) ends the run. No AI model. Left out for a cleanup and a check against a CAD part. |
 | `purpose` | `cad` \| `print` \| `inspect` \| `sheet` \| `clean` | What the part is for: the files it leads with, and a cut outline for sheet. `clean`: the scan cleaned, nothing modelled ([a cleanup](#a-cleanup)). |
+| `partNumber`, `revision`, `customer`, `note` | string | The part's own fields (`partfields.js`; 80, 40, 120 and 1000 characters at most): on the report, the inspection PDF and the CSV of several parts, and found by the list's search. The AI model is not told them. |
 | `calibration` | string | A scanner calibration's id, or `"none"`. Left out: the one Settings use for new scans. |
 | `cleanPreset` | string | With `purpose: "clean"`: a cleanup preset (`draft`, `standard`, `fine`, or one of yours by its name, Settings `cleaning.presets`). Its first run checks the scan and plays the preset's steps, then makes its mesh: the scan cleaned unattended. One with several scans waits until they are aligned. An unknown name is refused (400). |
 | `preset`, `material`, `process` | string | A preset's details, with a material and process over it (`presets.js`): they give the description and, unless `tolerance` is given, the tolerance. |
@@ -133,7 +136,16 @@ Answer: `{ ok: true, name, size }`.
 
 ### `POST /api/jobs/{id}/start`
 
-Queue the job. Answer: its summary.
+Queue the job. Answer: its summary. A finished part is built again by Settings
+as they are now, with their AI model or, with it off, the built-in route: a
+model chosen for it with `/again` counted for that run only. One made on the
+built-in route by choice stays on it. A run not finished yet keeps its own
+model. The same holds for `/axes` and `/units`.
+
+A part open in [Studio](#studio-a-part-worked-on-by-hand-studio) is not run
+from outside it: `start`, `resume`, `axes`, `units`, `prepare` with
+`preview`, and a change (`POST …/model`) are refused with 409 and code
+`busy` until the part is updated there or its changes discarded.
 
 ### `POST /api/jobs/{id}/cancel`
 
@@ -180,7 +192,7 @@ the job's summary.
 
 | Field | What |
 |---|---|
-| `job` | The job's summary: `id`, `name`, `status`, `stage`, `progress` (0–100), `created`, `finished`, `error`, `description`, `tolerance`, `units`, `checkAxes`, `orientation`, `broken`, `scanFrame`, `pieces`, `purpose`, `preset`, `llm` (`{ provider: "external" }` for your agent, `"none"` for the built-in route), `hints`, `calipers`, `prepare`, `interrupted`, `pausing`, `canPause`, `canHint`, `look` (not yet run: its scan can be looked at first), `usage`, `spent`, `outputs`, `source`, `againOf`, `versions`, and flags for hints, prepare or calipers changed since the last run. |
+| `job` | The job's summary: `id`, `name`, `status`, `stage`, `progress` (0–100), `created`, `finished`, `error`, `description`, `fields` (the part's own, those filled in: `partNumber`, `revision`, `customer`, `note`, `material`, `process`), `tolerance`, `units`, `checkAxes`, `orientation`, `broken`, `scanFrame`, `pieces`, `purpose`, `preset`, `llm` (`{ provider: "external" }` for your agent, `"none"` for the built-in route), `hints`, `calipers`, `prepare`, `interrupted`, `pausing`, `canPause`, `handed` (a part modelled by hand, on its way from Studio to its report), `canHint`, `look` (not yet run: its scan can be looked at first), `usage`, `spent`, `outputs`, `source`, `againOf`, `versions`, and flags for hints, prepare or calipers changed since the last run. |
 | `log` | The job's log, the last 400 lines: `{ t, msg, … }[]`. |
 | `result` | `result.json` once the run has written it, else null (see [the result](README.md#the-result)). |
 | `files` | What `out/` holds: `{ name, size }[]`. |
@@ -207,14 +219,33 @@ record names. `{ record: null, changed: [] }` for a part with no record.
 ### `POST /api/parts/csv` and `POST /api/parts/steps`
 
 Several parts at once: `{ ids: [...] }`. `csv` answers a CSV of their results
-(`Scan2CAD-parts.csv`). `steps` answers their STEPs in one zip
+and their own fields (`Scan2CAD-parts.csv`); its two lengths are in mm, or in
+inches where Settings show sizes in them, and its head says which. `steps` answers their STEPs in one zip
 (`Scan2CAD-steps.zip`), with the header `X-Parts-Without` saying how many had
 no STEP; `404` when none had one.
+
+### `POST /api/parts/place`
+
+Where parts stand in the list: `{ ids: [...], group, pinned }`. `group` puts
+them in the group of that name (60 characters at most; one of that name there
+is, its spelling kept), `""` or `null` takes them out of theirs; `pinned`
+(`true` or `false`) keeps them at the top. Only what is named changes, and no
+folder moves. Answer: `{ jobs }`, their summaries, which carry `group` and
+`pinned`. `/api/events` says `{ type: "placed", ids }`.
 
 ### `GET /api/jobs/{id}/transcript`
 
 What was sent to the AI model, in order and with sizes (`transcript.js`).
 `?download` answers the record itself, `agent/transcript.jsonl`, as NDJSON.
+
+### `GET /api/jobs/{id}/picture`
+
+The part's picture for the parts' list: a PNG of the part alone, seen from an
+angle, cut to its edges, its background clear, 400 pixels a side at most. A
+finished part's is cut from the sheet of views its run saved, a cleanup's drawn
+from its points. Made when first asked for and after each change to a cleanup,
+then kept. `404` for a part with nothing to show yet. The summary's `pictured`
+says when a cleanup's was last made again; with `?t=` the answer may be cached.
 
 ### `GET /api/jobs/{id}/seen/{picture}`
 
@@ -238,6 +269,14 @@ them.
 The scan's points as the part was built on them, thinned to about 250,000:
 raw little-endian float32, `x, y, z` per point.
 
+### `GET /api/jobs/{id}/scan-mesh`
+
+The prepared scan's triangles in the part's axes, thinned to about 400,000, for
+the sketch editor (`scanmesh.js`): raw little-endian float32, `x, y, z`, three
+corners a triangle. The engine writes them, so the part must be open in it, live
+or in Studio: else `409` with `code` `ended`. `204` where the scan came as
+points: `scan-points` has them.
+
 ### `GET /api/jobs/{id}/deviation/scan` and `…/deviation/reference`
 
 The finished part against the scan, for the 3D view's colours: float32
@@ -248,7 +287,8 @@ part, NaN where nothing counts.
 ### `GET /api/jobs/{id}/faces`
 
 The faces of the part's STEP file, for the 3D view (`stepfaces.js`), in the
-axes the part is measured in. Binary, little-endian: `S2F1`, the header's
+axes the part is measured in; of a scan checked against a CAD part, that
+part's. Binary, little-endian: `S2F1`, the header's
 length (uint32), the header (JSON), then positions (float32 `x, y, z` per
 corner), normals (the same), triangles (uint32, three corners each) and edges
 (float32 `x, y, z` of a segment's two ends). The header has `corners`,
@@ -309,15 +349,17 @@ drawn.
 What a job is to be, changed before its first run: any of `description`,
 `tolerance`, `sprayMm`, `units` (`mm`, `cm`, `m`, `in`, or `null` for what the
 file says), `checkAxes`, `scanFrame`, `purpose` (`cad`, `print` or `sheet`,
-for a job that is one of them) and, for a cleanup, `cleanPreset` (a preset's
-name). Only what is named changes. `409` once the job has run. Answer: the
+for a job that is one of them), the part's own `partNumber`, `revision`,
+`customer` and `note`, and, for a cleanup, `cleanPreset` (a preset's name). Only what is named changes. `409` once the job has run. Answer: the
 job's summary.
 
 ### `POST /api/jobs/{id}/axes`
 
 The part's axes as seen on screen, and the job run with them:
 `{ up, x }`, each one of `+x -x +y -y +z -z`. `up` is the direction on the
-part as it lies now that is to be +Z, `x` the one to be +X. A job waiting for
+part as it lies now that is to be +Z, `x` the one to be +X. Either may instead
+be a direction of its own, `[x, y, z]` of length 1, at right angles to the
+other: for a scan that lies a few degrees askew. A job waiting for
 its axes goes on to modelling; a finished one is built again. Answer: its
 summary.
 
@@ -397,7 +439,7 @@ one before it changes:
 | `scan` | `scan` | Every point of one of the job's scans, by its number. |
 | `piece` | `point` | The piece the point is on, the base taken out first (as `…/clean/analyse/pieces` tells them apart); the base where the point is on it. |
 | `connected` | `point`, `gap?` | Every point joined to it within the gap (mm; four times the spacing by default). |
-| `grow`, `shrink` | `of` (a selection), `by` (mm) | The selection with every point within `by` of it added, or with every point within `by` of what it leaves out taken off. |
+| `grow`, `shrink` | `of` (a selection), `by` (mm), `times?` (1 to 1,000; 1) | The selection with every point within `by` of it added, or with every point within `by` of what it leaves out taken off; and that `times` over. At most 200 selections one inside another are read, so a row of the same is one with its `times`. |
 | `all` | | |
 | `many` | `parts` (selections), `op` (`or` \| `and`) | |
 
@@ -412,12 +454,13 @@ same when it is played again.
 
 ### `GET /api/jobs/{id}/clean`
 
-The cleanup as it stands: `{ scans, steps, current, saved, canUndo, canRedo, ops, ready }`.
+The cleanup as it stands: `{ scans, steps, current, saved, canUndo, canRedo, ops, findings, ready }`.
 `scans`: each `{ k, name, count, format, units, bounds, spacing, colors,
 intensity, normals, pose, visible, locked }`. `steps`: each `{ id, op, params,
 enabled, by, at }`. `current`: what playing them left, `{ count, bounds,
-steps: [{ id, before, after, did, error? }] }`. `ready`: false until the run
-has read the scans.
+steps: [{ id, before, after, did, error? }] }`. `findings`: what its one click
+was unsure of ([below](#get-apijobsidcleanfindings)). `ready`: false until the
+run has read the scans.
 
 ### `POST /api/jobs/{id}/clean/steps`
 
@@ -447,6 +490,19 @@ place: before that step, or last for `null`). `DELETE` takes it out. Answer: the
 
 The list as it was before its last change (50 kept), and back. Answer: the cleanup.
 
+### `POST /api/jobs/{id}/clean/stop`
+
+Gives up what is being worked out for the cleanup and what waits its turn: a
+step played, a look at the cloud, an alignment, a selection. The cleanup stays
+as it was, and what was asked answers 409 with `code` `stopped`. A result
+already being written is finished. Answer: `{ stopped }`, false where there
+was nothing to stop.
+
+One such request a cleanup is worked out at a time, the others in turn (a
+selection beside them). One that has run ten minutes, and three more for each
+million points the scans have, without getting further is stopped by itself:
+409 with `code` `slow`.
+
 ### `POST /api/jobs/{id}/clean/lists`, `POST /api/jobs/{id}/clean/lists/{name}`, `DELETE /api/jobs/{id}/clean/lists/{name}`
 
 Keep the list as it stands by name, `{ name }` (five kept, the oldest let
@@ -461,7 +517,8 @@ view's first points' piece (uint16, 65535 for none or the base) in base64.
 `dots`: `{ dots: [{ centre, normal, d, how, doubtful }], spacing }`, looked
 for off the base. With `{ listed: true }` (the cutting plane, K66): the
 marker files' markers alone, even where a markers step took them out, and
-the search only where the files give none. `planes`: `{ planes: [{ k,
+the search only where the files give none. `offScan`: how many markers the
+files list, where none of them lies on the scan's points. `planes`: `{ planes: [{ k,
 name, point, normal }] }`, the cutting planes the scans' own marker files
 hold (a P3's), placed with each scan's pose; the files only, never the
 cloud (K66). `check`: `{ points, spacing, noise, doubled, base, pieces,
@@ -556,7 +613,7 @@ also where it passes within a quarter of the radius of the centre. The kinds `sc
 `connected` are the points' alone and refused; `piece` is the piece of the mesh
 at `point`, corner to corner, none where the mesh is over 5 mm away; `grow` and
 `shrink` take `rings` (1 to 50, rings of neighbouring triangles) in place of
-`by`; of `shown` only its `plane` counts. What `did` says: `{ removed }`, and
+`by`, and `times` as a cloud's do; of `shown` only its `plane` counts. What `did` says: `{ removed }`, and
 of a delete with `fill` `filled` and `leftOpen`, rims counted. A step that would
 leave nothing of the mesh is not played and has an `error`.
 
@@ -605,6 +662,35 @@ move (column-major, as three.js keeps a matrix), refused for a locked scan.
 One change, one undo; the cloud is played again from the scans so placed, and
 kept lists keep the poses by the scans' file names. Answer: the cleanup.
 
+### `GET /api/jobs/{id}/clean/findings`
+
+What an unattended cleanup was unsure of when it checked itself (CLEANUP.md
+K75, K81): `{ findings: [{ id, why, share?, name?, at, lit, words, answers,
+answered, tool }] }`, empty where nothing was. `why`: `against` (a piece
+against the part, kept), `apart` (one apart from it, kept), `taken` (one apart
+from it, taken), `clamp` (a block against it, taken), `lost` (part of the part
+gone with the steps), `which` (the part told from a piece nearly its size) or
+`unplaced` (a scan left out). `words` says it in English; `at` is a place on it
+(null for a scan left out, or once the points were moved by `place` or
+`scale`). `answers`: those it has, `keep` (it is in the cleaned scan) and
+`take` (it is not); one is left out where no step does it cleanly, and `tool`
+then names what the page has for it. `answered`: `keep`, `take`, or null while
+it is open. The answers are for a finding's own scans, so its `id` is the same
+when the same scans are cleaned again.
+
+### `GET /api/jobs/{id}/clean/findings/points`
+
+The points the findings are about, up to 3,000 of each, as `…/clean/points`
+packs them: each point's scan is its finding's `lit`.
+
+### `POST /api/jobs/{id}/clean/findings/{finding}`
+
+Answer one: `{ answer: "keep" | "take" }`, or `{ answer: null }` to ask it
+again. An answer is a change of the list, one undo: a step added, or the step
+it doubts taken back; the one that leaves things as they are changes no step.
+`404` for a finding there is not, `409` for an answer it does not have.
+Answer: the cleanup.
+
 ### `GET /api/jobs/{id}/clean/ai`
 
 What the AI model's help can do in a cleanup: `{ on: true, model, local,
@@ -625,7 +711,7 @@ reached for a paid model.
 |---|---|---|
 | `pieces` | | Which is the part (K33): `{ pieces: [{ letter, at, count, size, rules, rulesSure, model, sure, why, agree }], base: { rules, model, agree }, steps, ask: [{ letter, …, picture }], pictures, model }`. `steps` holds what the rules and the model agree is not the part and are both sure of (Simple keeps these at once); `ask` the pieces they differ on, each with a close-up (PNG, base64). |
 | `words` | `{ text }` | Ask in words (K34): `{ steps: [{ list, op, params }], refused: [{ op, why }], answer }`, the steps checked as the list checks them. |
-| `look` | | A second look (K36) at doubtful marker dots and open mesh holes: `{ items: [{ n, what, at, number, is, sure, why, step }] }`, `step` what to add for it, or null. |
+| `look` | | A second look (K36) at doubtful marker dots and open mesh holes: `{ items: [{ n, what, at, reach, number, is, sure, why, step }] }`, `reach` how far round `at` it goes (mm), `step` what to add for it, or null. |
 | `assist` | `{ ask? }` | The assistant (K35): the model works the list with the cleanup's tools until it finishes, the turn limit (Settings' steps, 40 at most) or the spend limit. `{ summary, turns, changes, stoppedBy, spent, view }`. Its steps are in the list, by `ai`, each undoable. |
 | `apply` | `{ steps: [{ list?, op, params }] }` | The steps kept, added by `ai`, together, one undo. Answer: the cleanup, with `refused`. |
 
@@ -668,7 +754,8 @@ repair and hole size. A preset of that name is replaced; a built-in preset's
 name is refused. Kept in Settings `cleaning.presets` (30 at most), and
 remembered as the scanner's in `cleaning.lastFor`. Answer: `{ preset, left,
 presets }`, `left` the steps a preset cannot hold (a selection, thinning by
-a share, a mesh step other than repair and fill).
+a share, `plane` for points deleted beyond a plane, a mesh step other than
+repair and fill: `mesh cut`).
 
 ### `PATCH /api/jobs/{id}/clean/scans/{k}`
 
@@ -715,7 +802,13 @@ How much a selection takes of every point: `{ selection, first, box? }`.
 Answer: `{ count, total, size, first }`, `first` a byte for each of the first
 `first` points (those inside `box`, with one), 1 where selected, in base64:
 the points `…/clean/points` gave, marked. `size`: the box of every point
-selected, `{ min, max, size }` in mm, `null` when none is.
+selected, `{ min, max, size }` in mm, `null` when none is. The points of the
+cleanup last asked about, and what its last selections came to, are kept in
+memory for three minutes, so a selection that holds the one before (grown,
+shrunk, inverted, one more shape joined to it) goes on from there. With
+`{ prepare: true, by? }` nothing is selected: the points are read and their
+pieces told apart ahead of the first `item` or `piece` and, with `by` (mm),
+sorted ahead of the first `grow` by that much; answer `{ prepared: true }`.
 
 ## Changing a finished part
 
@@ -724,7 +817,8 @@ selected, `{ min, max, size }` in mm, `null` when none is.
 The part's feature tree (`model.json`): `{ tree, edits, canRevert }`. `tree`
 has `parameters` (`id`, `name`, `expression`, `value`, `unit`) and `features`
 (`id`, `name`, `kind`, `status`, `label`, `value`, `unit`, `editable`, and a
-sketch's `dimensions`). `edits` are the changes made so far. `canRevert` says
+sketch's `dimensions`, a pattern's `pattern`: its counts and what drives them).
+A part with a pattern has `bodies` too (`id`, `name`, `faces`). `edits` are the changes made so far. `canRevert` says
 whether the part as first built can be returned to. `404` when the part has
 no tree.
 
@@ -734,10 +828,11 @@ Queue a change to the finished part. One of:
 
 | Body | What |
 |---|---|
-| `{ edits: [...] }` | Numbers changed, or a fillet, chamfer or hole added, as in [`scan2cad_set`](mcp.md#scan2cad_set). Checked against the tree before the job is queued. |
+| `{ edits: [...] }` | Numbers changed, or a fillet, chamfer or hole added, as in [`scan2cad_set`](mcp.md#scan2cad_set). Checked against the tree before the job is queued; a number that makes more copies in a pattern than the engine can hold is refused, with how many it can. |
 | `{ edits: [{ type: "faces", op, faces, whole }] }` | Faces of the part deleted (`op: "delete"`), the faces round them closing the gap, or combined into one (`op: "combine"`), a line, arc or curve drawn in their place where they are pieces of one extruded sketch, else the largest running on over the others. `faces`: each `{ kind, at, way, area }` as `GET …/faces` gives it. `whole: true` (delete) takes the rest of the hole, boss or round each is part of. |
+| `{ edits: [{ type: "suppress", id, on }, { type: "remove", id }, { type: "rollback", after }] }` | A feature left out of the part (`on: true`) or brought back (`on: false`), taken out of the list, or the part rolled back to stand as it did after a feature (`after: null`: every feature again). With numbers changed too, those are made first; what is added comes after. Refused where another feature cannot be built without it. |
 | `{ edits: [...], preview: true }` | Tried first, measured against the scan, nothing kept. |
-| `{ instruction: "…" }` | A change in words, made by the app's AI model (under 2000 characters). Needs a model and its key set up. |
+| `{ instruction: "…" }` | A change in words, made by the AI model in Settings, whatever the part was built with (under 2000 characters). Needs a model and its key set up. |
 | `{ choice: n }` | One of the model's offered choices (`result.agent.finish.choices[n]`) built; with `back: true`, built back as it was first. |
 | `{ improve: true }` | A part the built-in route made, improved by the AI model from where it stands. |
 | `{ revert: true }` | Back to the part as first built (`<name>_as-built.bananascan`). |
@@ -745,7 +840,24 @@ Queue a change to the finished part. One of:
 The part is rebuilt from its Banana Scan project, measured against the scan
 again, and its files made again; its status becomes `changed`. A change that
 cannot be made leaves the part as it was, with `job.error` saying why. Answer:
-the job's summary.
+the job's summary. Refused with 409 and code `busy` while the part is open in
+[Studio](#studio-a-part-worked-on-by-hand-studio): a change in words is asked
+for [there](#post-apijobsidstudioask) then.
+
+### `GET /api/jobs/{id}/unsent`, `PUT …/unsent`
+
+The edits made under Features and in the sketch editor and not sent yet, kept
+beside the part (`unsent.js`), so a reload or a crash does not lose them.
+
+`GET` answers `{ finished, kept: [{ slot, at, state }] }`, the newest first:
+only those made on the part as it stands, told by `finished`, when its run
+finished (`null` where there is no finished part).
+
+`PUT { slot, finished, state, instead }` writes one: `slot` a name the page
+chooses, `finished` as `GET` gave it, `state` what is unsent (`null` takes the
+slot away), `instead` another slot to take away in the same writing. Answer:
+`{ ok, at }`. `409` with `code` `changed` where the part has changed since.
+All of them go once the part is changed or built again.
 
 ### `POST /api/jobs/{id}/banana`
 
@@ -770,6 +882,10 @@ Try a finished part's numbers live, without queueing a change (`live.js`):
 | `sketch` | `sketch`, `ops`, `seq`, `cut: { offset }` | Change a sketch over the scan's cut. |
 | `stop` | | Let the engine go. |
 
+A step of a sketch the engine does not answer in 20 s is given up: `400` with
+`code` `stuck`. The session is over and the engine closed; `start` opens the
+part again in a fresh one, and the same `ops` can be sent.
+
 A try ended or the engine busy answers `409` with `code` `ended` or `busy`. A
 job that starts takes the engine back from a live try.
 
@@ -783,14 +899,17 @@ part, float32 `x, y, z, d` as the deviation routes give them; its faces as
 
 A finished part opened in a window of its own, where any of the engine's tools
 is run on it by hand (`studio.js`). The engine keeps the part open between
-calls; nothing reaches the part's files until `keep`. The window is
+calls; nothing reaches the part's files until `keep`. A job waiting to be
+modelled by hand (status `byhand`, from `route: "hand"`) opens here too: its
+prepared scan, with no body yet. The window is
 `/studio.html#job={id}`: the desktop app opens it with
 `window.scan2cad.openStudio(id)`, one window a part, and in a browser it is
 opened with `window.open('/studio.html#job=' + id)`.
 
 One part can be open at a time. While it is, no job starts (the queue waits,
-unpaused), no part is opened live or in Banana Scan, and the engine is not
-updated. `/api/state` `studio` says which part, and a `studio` event is sent as
+unpaused), the part itself is not built again or changed from outside
+([`start`](#post-apijobsidstart)), no part is opened live or in Banana Scan,
+and the engine is not updated. `/api/state` `studio` says which part, and a `studio` event is sent as
 it opens and as its session ends, whatever ended it.
 
 An error is `{ error, code }`, `error` a sentence for the person:
@@ -802,8 +921,9 @@ An error is `{ error, code }`, `error` a sentence for the person:
 | `stopped` | 409 | The step was stopped by `stop`. (A `call` stopped answers 200 with `stopped: true`.) |
 | `engine` | 409 | `GET …/tools` while the engine is not running. |
 | `gone` | 400 | The part cannot be opened: not finished, no project, no tolerance, no saved session to pick up. |
-| `unchanged` | 400 | `keep` with nothing changed. The session goes on. |
+| `unchanged` | 400 | `keep` with nothing changed, or on a `byhand` job with nothing modelled yet. The session goes on. |
 | `no_solid` | 400 | `keep` while the part has no closed solid. The session goes on. |
+| `asking` | 409 | The AI model, or the person's own agent, is [at work on the part](#post-apijobsidstudioask): a tool that changes it, `undo`, `redo`, `reset`, `sketch` and `keep` wait until it is done or stopped. Reading goes on, and so do `stop` and `discard`. |
 | `refused` | 400 | `undo` or `redo` with nothing to undo or redo, in the engine's words. |
 | `bad`, null, any other | 400 | What was asked makes no sense, or the engine failed. |
 
@@ -826,13 +946,15 @@ nothing: `state` is the state last read.
 
 | `action` | What |
 |---|---|
-| `open` | Open the part, `from: "autosave"` the saved session. Answer once it stands in the engine (seconds; a minute on a cold engine): `{ state, T, tools }`, `T` the part's tolerance in mm, `tools` how many the engine has. A part already open answers its state. |
+| `open` | Open the part, `from: "autosave"` the saved session. Answer once it stands in the engine (seconds; a minute on a cold engine): `{ state, T, tools }`, `T` the part's tolerance in mm, `tools` how many the engine has. A part already open answers its state. `left`: the name of the sketch the editor was open on, and had changed, when the window went away; else null. |
 | `beat` | The window is still there: send it every 30 s or so. Answer: `{ ok: true }`. Without a beat or a call for three minutes, and with nothing running, the session is saved beside the part and ended. |
 | `undo`, `redo` | A step of the engine's own history. Answer: `{ state }`. |
 | `reset` | Back to the part as opened. Answer: `{ state }`. |
-| `stop` | Stop the step under way, and those waiting behind it. Answer at once: `{ ok: true, stopped }`, how many. A feature whose build is stopped may be left suppressed: the state says. |
-| `keep` | "Update the part": the engine's project saved and the part queued to be measured and exported as a change, noted "Edited in Studio: …" with what was done. Answer: the job's summary. The session is over. |
-| `discard` | End it and keep nothing, any saved session included. Answer: `{ ok: true }`. |
+| `stop` | Stop the step under way, those waiting behind it, and the AI model where it is at work. Answer at once: `{ ok: true, stopped }`, how many. A feature whose build is stopped may be left suppressed: the state says. |
+| `sketch` | The window's sketch editor opened on a sketch, said before it moves the rollback bar: `sketch: { id, bar: { to } }`, `to` where the bar stood, null for the end; `sketch: null`: away again. Answer: `{ ok: true }`. A session left, or opened again, with the editor open has the bar put back and the sketch kept as it had got. |
+| `save` | The session as it stands saved beside the part, unless it already is: what a step that is given up goes back to (`call`, `step`). Answer: `{ ok: true }`. |
+| `keep` | "Update the part": the engine's project saved and the part queued to be measured and exported as a change, noted "Edited in Studio: …" with what was done. On a `byhand` job the run is queued to end instead: checked, reviewed, exported and reported as any run; if that fails or is cancelled the job is `byhand` again, `job.error` says why, and the session is there to pick up. Answer: the job's summary. The session is over. |
+| `discard` | End it and keep nothing, any saved session included. A `byhand` job goes on waiting. Answer: `{ ok: true }`. |
 
 #### The state of a Studio session
 
@@ -841,6 +963,7 @@ nothing: `state` is the state last read.
 | `job`, `since`, `T` | The part, when it was opened (ISO), its tolerance in mm. |
 | `seq` | Goes up with every step made, undone or redone; the same `seq`, the same part. |
 | `changed` | Whether the part stands otherwise than as kept. |
+| `byHand` | Whether this is a prepared scan modelled by hand, with no part made of it yet. `before` is then null, and `fit` too until there is a body. |
 | `building` | Whether the engine was still building when this was read. |
 | `canUndo`, `canRedo`, `undo`, `redo` | Whether there is a step to undo or redo, and the engine's name for it, or null. The history holds 64 steps. |
 | `features` | The features in order, each the engine's own row (`id`, `name`, `kind`, `status`, `visible`, and by kind `message`, `value`, `unit`, `exprs`, `uses`, `bodies`, `plane`, `pieces`, `constraints`), with `suppressed` and `rolledBack`. `status`: `ok`, `failed`, `suppressed`, `rolled back` or `not built`. |
@@ -851,7 +974,7 @@ nothing: `state` is the state last read.
 | `tree` | The feature tree as [`GET …/model`](#get-apijobsidmodel) gives it, read now. |
 | `scan` | `{ fileName, triangles, bounds: { min, max } }`, or null. |
 | `fit`, `before` | `{ withinT, rms }` or null: the last shape's fit against the scan, and the part's as it was opened. `withinT` is % of the scan within ±T. |
-| `did` | What was done, a short line each, undone steps left out. |
+| `did` | What was done, a short line each, undone steps left out. What the AI model did begins with `AI model: `. |
 
 #### `GET /api/jobs/{id}/studio/tools`
 
@@ -864,13 +987,22 @@ Needs no session, but the engine running.
 
 #### `POST /api/jobs/{id}/studio/call`
 
-`{ tool, args }` (up to 8 MB): one tool run on the part, after the steps before
+`{ tool, args, step? }` (up to 8 MB): one tool run on the part, after the steps before
 it. A file it reads or writes must lie in the job's `input/` folder. Answer:
 `{ ok, json, text, images: [{ mime, data }], error, state? }`. `json` is the
-engine's answer, `text` its words where it is no JSON. A refusal is an answer
+engine's answer, `text` its words where it is no JSON. In that of
+`reverse_body_review` the places where a broken part was carried on past its
+scan have `pastBreak: true`, as in the job's own review, and `thisSide`
+(`{ withinT, leftOutPct }`) is the share within tolerance without the scan
+there. A refusal is an answer
 too (status 200): `ok: false`, `error` in the engine's words. `state` comes
 with every tool that may change the part, and with a refusal that changed it.
-`stopped: true`: stopped by `stop`.
+`stopped: true`: stopped by `stop`. With `step: true` (the sketch editor's
+steps) a call the engine does not answer in 20 s is given up: `lost: true`, the
+engine started afresh with the part as it was last saved, `state` that part's.
+So is any call whose engine page freezes, or does not hear `stop`; `error` says
+what is lost. `undo`, `redo`, `reset`, `keep` and `shape` answer 409 then, with
+code `lost` and `state`.
 
 #### `PUT /api/jobs/{id}/studio/files/{name}`
 
@@ -881,6 +1013,92 @@ instead of modelling), and is gone once the tool has read it or the session is
 over. Answer: `{ ok, name, size }`, `name` (`studio/{name}`) being what to
 give the tool as its `path`. 415 for a file that is no STEP; 409 with code
 `ended` when this part is not open in Studio.
+
+#### `POST /api/jobs/{id}/studio/ask`
+
+A change asked for in words, made by the AI model named in Settings on the
+part as it stands in the session (`studioask.js`). Each change it makes is a
+step of the session, as one of `…/studio/call` is, to be undone or edited;
+nothing is kept until `keep`. This may pay a model.
+
+With `by: "agent"` the person's own AI agent makes it instead, over the app's
+MCP server ([below](#a-change-in-studio-made-by-your-own-agent)).
+
+`{ text, about?, by?, agreed? }`: `text` the change, at most 2000 characters;
+`about` what the person has picked in the view, in words (400 characters);
+`by` `model` (the default) or `agent`;
+`agreed: true` that they said yes to this model being used. It is needed once
+a session, and again where another model is set up since; without it nothing
+is sent to the model. Answered at once, the request begun, as `GET` below.
+
+It is held to the spend limit of one run in Settings, or to what the month's
+limit leaves where that is less, to the token limit, and to 25 turns. The
+fallback model is not used here. What it spends is added to the part's and
+the month's spend, kept or not.
+
+Refused with 409 and `code` `agree` (not agreed to yet), `asking` (a request is
+under way), `agent` (the person's agent has another job waiting), `model` (none is set up that the app can call), `limit` (the
+month's limit is reached), `sketch` (the sketch editor is open) or `ended`;
+with 400 and `bad` for no text, or too much, or another `by`.
+
+##### A change in Studio made by your own agent
+
+`{ text, about?, by: "agent", agreed: true }` lends the session to the person's
+own agent for this one change. `agreed` is needed every time. No model of the
+app's is called, none need be set up, and nothing is spent.
+
+The part is then listed by [`GET /api/agent`](#get-apiagent) with
+`studio: true`, and taken up by reading its brief
+([`GET /api/jobs/{id}/agent`](#get-apijobsidagent)). The agent's calls go
+through the session as the app's model's do: one at a time, each change a step
+seen in Studio, none of the person's own steps undone. `finish` ends the
+change; nothing is checked, exported or kept by it. The person's own changes
+wait from the moment it is lent (`asking`).
+
+It is over, what was done left as it is, when:
+
+| Ends | `status` |
+|---|---|
+| The agent calls `finish` | `done` or `not_done` |
+| The person presses Stop (`action: "stop"`) | `stopped` |
+| The agent does not take it up in 10 minutes | `never` |
+| The agent makes no call for 10 minutes | `away` |
+| Studio's window has not been heard from for 3 minutes | `unwatched` |
+| The session ends (`discard`, the engine stopped) | |
+
+A call of the agent's after that is answered 409, with how it ended.
+
+#### `GET /api/jobs/{id}/studio/ask`
+
+How it goes, asked for again and again while `running`. With `?seq=`, the `seq`
+of the state the caller has: `state` is left out while it is the same.
+
+| Field | What |
+|---|---|
+| `on`, `why`, `problem` | Whether a model is set up that can be asked; if not, `why`: `off` (none), `external` (the person's own agent) or `key`, `problem` then saying what is wrong with it. |
+| `model`, `local`, `cost` | Its name, whether it runs on this computer, and where the price of a call comes from: `local`, `yours`, `table`, `provider` or `none` (not known: no spend limit can stop it). |
+| `limit`, `tokens`, `refused` | What a change may spend in US dollars and in tokens, 0 for no limit; why none may be asked for now (the month's limit), or null. |
+| `agreed` | Whether the person has said yes to this model in this session. |
+| `running` | Whether a request is under way. |
+| `agent` | While the person's own agent has the part: `{ taken, calls, lastCall, until }`: whether it has taken the change up, its calls so far, the last one's time, and when it is given up if nothing comes (null while a call runs). Null otherwise. |
+| `agentWaits` | `{ come, away }`: the minutes an agent has to take a change up, and may then go without a call. |
+| `runs` | The session's requests, oldest first (20 at most), below. |
+| `seq`, `state`, `shape` | The [state](#the-state-of-a-studio-session) and its `seq`; the `seq` of the last shape, or null. |
+
+Each of `runs`: `{ id, text, by, model, at, status, doing, said, assumptions, error,
+before, fit, turns, cost, costKnown, limit, steps }`. `status`: `running`,
+`done`, `not_done` (the model says why in `said`), `stopped`, `spend`, `tokens`
+or `turns` (a limit ended it), `never`, `away` or `unwatched` (the person's own
+agent, [above](#a-change-in-studio-made-by-your-own-agent)), or `error`;
+whatever it is, the steps made stay. `by`: `model` or `agent`; for `agent`,
+`model` is null, `taken` says whether it took the change up, and there are no
+turns and no cost.
+`doing`: the tool it is at. `before` and `fit`: `{ withinT, rms }` before it
+and now, or null. `steps`: `{ tool, line, features, fit, solid, undone }[]`, those it
+did not take back itself: `line` what was done, `features` the ids of those
+made, or else changed, `fit` the fit after it (null until measured, and where
+the next came first), `solid` whether the part was then a closed solid,
+`undone` whether it has been undone since.
 
 #### `POST /api/jobs/{id}/studio/shape`
 
@@ -908,6 +1126,9 @@ A part keeps its earlier versions as it is changed (`versions.js`).
 | `POST /api/jobs/{id}/versions/{n}/back` | Back to version `{n}`. Answer: the job's summary. Refused with 409 and code `busy` while the part is open in [Studio](#studio-a-part-worked-on-by-hand-studio). |
 | `GET /api/jobs/{id}/versions/{n}/picture` | Its picture (PNG). `{n}` may be `now`. |
 | `GET /api/jobs/{id}/versions/{n}/step` | Its STEP, as `<name>_v<n>.step`. |
+| `GET /api/jobs/{id}/versions/{n}/side` | What the two live views need to know of it: `job`, `n`, `name`, `finished`, `withinT`, `T`, `scan` (which scan it was built on, or `null`), `frame` (where that scan lies in its axes), `toRun` (the 4×4, by rows, that brings its STL to its axes, or `null`) and `readings` (whether the readings on the part are kept). `{n}` may be `now`. |
+| `GET /api/jobs/{id}/versions/{n}/stl` | Its STL as exported. |
+| `GET /api/jobs/{id}/versions/{n}/reference` | The readings on it: float32 `x, y, z, d` each, as `…/deviation/reference` gives them. |
 
 ## Your own AI agent
 
@@ -918,16 +1139,22 @@ the modelling step with an *agent session*: the brief, and the four tools
 
 ### `GET /api/agent`
 
-`{ sessions, coming }`. `sessions`: the jobs holding for an agent now,
-`{ job, name, since, calls, lastCall }[]`. `coming`: jobs started for an agent
+`{ sessions, coming, held }`. `sessions`: the jobs holding for an agent now,
+`{ job, name, since, calls, lastCall }[]`; with `studio: true` and `change`, the
+person's words, for a [change in Studio](#a-change-in-studio-made-by-your-own-agent),
+on a finished part and not one to model. `held`: why no queued job can start
+now (`a part is open in Studio`), or null. `coming`: jobs started for an agent
 whose scan is still queued, being prepared or waiting for its axes,
 `{ job, name, status, stage, created }[]`.
 
 ### `GET /api/jobs/{id}/agent`
 
-With a session open: `{ open: true, brief, calls, since }`. Otherwise
-`{ open: false, status, stage, external }`, where `external` says whether the
-job was started for an agent at all.
+With a session open: `{ open: true, brief, calls, since }`, and for a change in
+Studio `studio: true` and `change`; reading it takes that change up. Otherwise
+`{ open: false, status, stage, external, over, held }`, where `external` says
+whether the job was started for an agent at all, `over` how a change in Studio
+ended (in words for the agent), or null, and `held` why a queued job cannot
+start now, or null.
 
 ### `POST /api/jobs/{id}/agent`
 
@@ -937,13 +1164,15 @@ One of the agent's calls: `{ name, args }`, where `name` is `banana`,
 
 Answer: `{ content, isError?, images? }`, with `images` as
 `{ data (base64), mime }[]`. `finish` answers `{ content, finished: true }`
-and the app goes on to review, export and report. Each call is checked by the
+and the app goes on to review, export and report; for a change in Studio it
+answers `studio: true` too, and that is all. Each call is checked by the
 guard first ([mcp.md](mcp.md#limits-and-the-guard)); an answer over 40,000
 characters is cut, and the cut answer says where the rest is.
 
 `409` when the job holds no session (not started for an agent, still being
 prepared, or finished), or when the run was cancelled or paused in the app
-mid-call. With no call for 30 minutes the run goes on without the agent.
+mid-call; for a change in Studio that is over, the `error` says how it ended.
+With no call for 30 minutes the run goes on without the agent.
 
 ## The queue and storage
 
@@ -1057,6 +1286,16 @@ What a part costs, about, and this month's spend against its limit
 (`cost.js`): `{ provider, model, part, month, cost, tokenLimit }`.
 `?provider=&model=` for another model than Settings' (`provider=none`: the
 built-in route).
+
+### `GET /api/howlong`
+
+About how long a run takes, from the clocks of past runs by the same route
+and the same AI model (`howlong.js`): `{ seconds, runs, scans }`. `?job=<id>`
+for a job, or `?scan=<format>:<bytes>` (`scan=stl:1234567`) for each scan not
+sent yet, with `purpose` and `agent=external` as `POST /api/jobs` takes them;
+several scans are added up. `seconds` is `null` until three such runs are
+known, for a cleanup, for your own AI agent and for a run picked up from its
+checkpoint.
 
 ### Models on this computer
 

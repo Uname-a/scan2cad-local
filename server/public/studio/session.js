@@ -17,14 +17,15 @@ import { wholeSchema } from './formmodel.js'
  * state: the server's State; shape: the last /shape answer or null; busy: a change runs, or the part is being built;
  * doing: which ('open', 'undo', 'redo', 'reset', 'keep', 'shape', or a tool's name) or null; reading: calls under way
  * that only read; fitWas: the fit before the last change; shapeError: why the view could not be brought up to date, or
- * null; ended: { why, code } or null.
+ * null; ended: { why, code } or null; byAi: the features the AI model or the person's agent made or changed here, by id,
+ * 'model' or 'agent' (ask.js); asker: who is at it now: 'model', 'agent', 'waiting' (for the agent) or null.
  */
-export const session = { job: null, name: '', T: null, state: null, tools: [], kinds: [], shape: null, busy: false, doing: null, reading: 0, fitWas: null, shapeError: null, ended: null }
+export const session = { job: null, name: '', T: null, state: null, tools: [], kinds: [], shape: null, busy: false, doing: null, reading: 0, fitWas: null, shapeError: null, ended: null, byAi: new Map(), asker: null }
 
 const listeners = new Map()
 /**
  * Listen: 'state' (the State changed), 'shape' (a new shape is in the view), 'busy' (a call began or ended), 'ended' (the
- * session is over: { why, code }), 'picked' (what is picked changed), 'tool' (a tool's box opened or closed). Returns a
+ * session is over: { why, code }), 'picked' (what is picked changed), 'tool' (a tool's box opened or closed), 'said' (the box says that something does not build, or no longer). Returns a
  * function that stops listening.
  */
 export function on(event, fn) {
@@ -74,8 +75,15 @@ function over(why, code, how = null) {
   session.ended = { why, code, how }
   emit('ended', session.ended)
 }
-/** An error that says the session is over is taken as that; it is given back to be thrown on. */
+/** Discard under way: { heard: the end a call still running answered meanwhile, or null }; null otherwise. */
+let leaving = null
+/** An error that says the session is over is taken as that, and so is the state of one that says the part was opened afresh ('lost'); it is given back to be thrown on. During Discard an end is the discard's own doing, and no loss. */
 function noteEnd(err) {
+  if (err.code === 'ended' && leaving) {
+    leaving.heard = err
+    return err
+  }
+  if (err.code === 'lost') take(err.state)
   if (err.code === 'ended' && session.state) over(err.message, 'ended')
   return err
 }
@@ -149,10 +157,10 @@ async function shapeNow() {
 
 // ---- open and close
 
-/** Open the part (from: 'autosave' for the session left earlier), or take up the session open already; then the tools, then its shape. */
+/** Open the part (from: 'autosave' for the session left earlier), or take up the session open already; then the tools, then its shape. Resolves to the name of the sketch that was being edited when its window went away, or null. */
 export async function open({ from } = {}) {
   Object.assign(session, { job: jobId, ended: null, state: null, shape: null, fitWas: null, shapeError: null })
-  await changing('open', async () => {
+  return changing('open', async () => {
     const r = await api('studio', { body: { action: 'open', ...(from ? { from } : {}) } })
     const list = await api('studio/tools')
     Object.assign(session, { tools: list.tools, kinds: list.kinds, T: r.T })
@@ -162,6 +170,7 @@ export async function open({ from } = {}) {
     emit('opened')
     take(r.state)
     await shapeNow()
+    return r.left ?? null
   })
 }
 
@@ -176,16 +185,34 @@ export async function keep() {
 
 /** Nothing kept, the session over. Goes before a change under way, which it ends. */
 export async function discard() {
-  await api('studio', { body: { action: 'discard' } }).catch((err) => {
-    if (err.code !== 'ended') throw err
-  })
-  over(null, null, 'discarded')
+  const mine = (leaving = { heard: null })
+  try {
+    await api('studio', { body: { action: 'discard' } }).catch((err) => {
+      if (err.code !== 'ended') throw err
+    })
+    over(null, null, 'discarded')
+  } catch (err) {
+    leaving = null
+    // Over all the same, though nothing said that the discard was done.
+    if (mine.heard) noteEnd(mine.heard)
+    throw err
+  } finally {
+    leaving = null
+  }
 }
 
 const historyStep = (action) =>
   changing(action, async () => {
     const was = session.state
-    take((await api('studio', { body: { action } })).state)
+    try {
+      take((await api('studio', { body: { action } })).state)
+    } catch (err) {
+      if (err.code === 'lost') {
+        take(err.state)
+        await follow(was)
+      }
+      throw err
+    }
     await follow(was)
   })
 export async function undo() {
@@ -205,6 +232,13 @@ export async function stop() {
   })
 }
 
+/** The session as it stands saved beside the part, where it is not already: what the engine started afresh opens. */
+export async function save() {
+  await api('studio', { body: { action: 'save' } }).catch((err) => {
+    throw noteEnd(err)
+  })
+}
+
 /** The window is still there. Resolves to false where the session is over. */
 export async function beat() {
   if (!session.state || session.ended) return false
@@ -218,20 +252,40 @@ export async function beat() {
   }
 }
 
+/** What the AI model does here (ask.js), one change for all of it: fn is given what takes a State in, and what shows the part as it then stands. */
+export const asked = (fn) =>
+  changing('ask', () =>
+    fn({
+      taken: take,
+      shown: async () => {
+        await shapeNow()
+        session.doing = 'ask'
+        emit('busy')
+      },
+    }),
+  )
+
 // ---- the engine's tools
 
 /**
  * One engine tool run: the route's answer { ok, json, text, images, error, state }. The State is taken in, and unless
  * quiet the shape is asked for again when the part changed: it is shown by the time this resolves. Never throws for an
- * engine refusal (ok false); throws when the session has ended, or nothing answers.
+ * engine refusal (ok false); throws when the session has ended, or nothing answers. step: one of the sketch editor's,
+ * given up where the engine does not answer it in a time of its own (lost: true, the part as last saved).
  */
-export async function call(tool, args = {}, { quiet = false } = {}) {
-  const run = () => api('studio/call', { body: { tool, args } })
+export async function call(tool, args = {}, { quiet = false, step = false } = {}) {
+  const run = () => api('studio/call', { body: { tool, args, ...(step ? { step } : {}) } })
   if (toolDef(tool)?.changes === false) {
     session.reading++
     emit('busy')
     try {
-      return await run()
+      const r = await run()
+      if (r.lost) {
+        take(r.state)
+        // Started afresh, the engine holds the part as it was last saved: the view follows, unless a change does that.
+        if (!quiet && !session.busy) refreshShape()
+      }
+      return r
     } catch (err) {
       throw noteEnd(err)
     } finally {
@@ -273,7 +327,7 @@ export async function featureSchema(kind) {
   return schemas.get(kind)
 }
 
-/** The part's things by name, for a form's choices: { sketches, bodies, features, elements, parameters, sections, dimensions }, each [{ id, name, kind? }]. */
+/** The part's things by name, for a form's choices: { sketches, bodies, features, rounds, networks, elements, parameters, sections, dimensions }, each [{ id, name, kind? }]. */
 export function lists() {
   const s = session.state
   const rows = (list) => (list ?? []).map(({ id, name, kind }) => ({ id, name, ...(kind ? { kind } : {}) }))
@@ -281,6 +335,8 @@ export function lists() {
     sketches: rows(s?.features.filter((f) => f.kind === 'sketch')),
     bodies: rows(s?.bodies),
     features: rows(s?.features),
+    rounds: rows(s?.features.filter((f) => ['fillet', 'chamfer'].includes(f.kind))),
+    networks: rows(s?.features.filter((f) => f.kind === 'network')),
     elements: rows(s?.elements),
     parameters: rows(s?.parameters),
     sections: rows(s?.sections),

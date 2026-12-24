@@ -19,6 +19,7 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { isGone } from './afresh.js'
 import { writeFileAtomic } from './atomic.js'
 import { toRun } from './hints.js'
 import { MAX_MARKED_SHARE, MAX_MARK_POINTS, countOf, packBits, packPoints, unpackBits, unpackPoints } from '../public/marks.js'
@@ -387,7 +388,7 @@ export async function leaveOutMarked({ dir, files, prepare, mmPer, stretch, tria
   try {
     found = await look()
   } catch (err) {
-    if (err.code === 'cancelled' || signal?.aborted) throw err
+    if (isGone(err) || signal?.aborted) throw err
     throw new Error(`What was marked as not the part could not be found on the scan (${err.message}). Clear the marks in Prepare, or mark them again.`, { cause: err })
   }
   if (!found?.vertices) throw new Error('What was marked as not the part could not be found on the scan. Clear the marks in Prepare, or mark them again.')

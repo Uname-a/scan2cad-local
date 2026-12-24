@@ -48,6 +48,12 @@ const isJobId = (id) => typeof id === 'string' && /^[\w-]+$/.test(id)
 /** The page of a part's Studio window: the service's own, the job named after the #. */
 const studioUrl = (serviceUrl, id) => new URL(`/studio.html#job=${encodeURIComponent(id)}`, serviceUrl).href
 
+/**
+ * Run in the main window's page: the part of this address (#job=<id>) shown. The address stays as it was while other
+ * parts are picked, so the same one again changes nothing by itself: the page is told as if it had.
+ */
+const showScript = (hash) => `location.hash === ${JSON.stringify(hash)} ? dispatchEvent(new Event('hashchange')) : (location.hash = ${JSON.stringify(hash)})`
+
 /** A part's printable file, by its bare name in the job's out folder: a .3mf or .stl, no folder, no drive. */
 const isPrintFile = (name) => typeof name === 'string' && /^[^\\/:*?"<>|]+\.(3mf|stl)$/i.test(name)
 
@@ -57,4 +63,4 @@ const isStepFile = (name) => typeof name === 'string' && /^[^\\/:*?"<>|]+\.(step
 /** Any of a part's files, by its bare name in the job's out folder (dragged out of the window): no folder, no drive, no dot file. */
 const isOutFile = (name) => typeof name === 'string' && name.length <= 255 && /^[^\\/:*?"<>|.][^\\/:*?"<>|]*$/.test(name) && !/[. ]$/.test(name)
 
-module.exports = { sameOrigin, linkAction, fromService, isJobId, studioUrl, isPrintFile, isStepFile, isOutFile }
+module.exports = { sameOrigin, linkAction, fromService, isJobId, studioUrl, showScript, isPrintFile, isStepFile, isOutFile }

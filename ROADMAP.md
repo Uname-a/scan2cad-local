@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Scan2CAD Local: the road after 0.10.0
 
+**What comes next, across every plan,** is in `FEATURES.md` under "The order now (24 December 2026)"; it goes before the order in this file.
+
 Written 22 November 2026, after 0.10.0. What to build next so the app makes
 more of the part by itself, stays easy for someone who only wants a STEP, and
 goes as deep as an engineer wants: against the scan-to-CAD programs people buy,

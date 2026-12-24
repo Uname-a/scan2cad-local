@@ -84,10 +84,25 @@ function weld(corners) {
   return { ids, vertices }
 }
 
+/** The sides, along the axes, of the box round the corners put through a row-major 4×4. */
+function sidesUnder(corners, m) {
+  return [0, 4, 8].map((r) => {
+    let lo = Infinity
+    let hi = -Infinity
+    for (let i = 0; i < corners.length; i += 3) {
+      const v = m[r] * corners[i] + m[r + 1] * corners[i + 1] + m[r + 2] * corners[i + 2]
+      if (v < lo) lo = v
+      if (v > hi) hi = v
+    }
+    return hi - lo
+  })
+}
+
 /** Below 2²⁶ vertices an edge is one exact double: its lower end × 2²⁶ plus its higher. */
 const EDGE = 2 ** 26
 
-export function checkStl(file) {
+/** toRun: the 4×4 (row-major) back to the run's axes of a file in the scanner's: its sides there too, as runSize, for the page. */
+export function checkStl(file, toRun = null) {
   const corners = stlCorners(fs.readFileSync(file))
   const triangles = corners.length / 9
   const { ids, vertices } = weld(corners)
@@ -145,5 +160,6 @@ export function checkStl(file) {
     manifold: triangles > 0 && boundary === 0 && nonManifold === 0,
     volume: Math.abs(volume),
     bounds: triangles ? { min, max } : null,
+    ...(toRun && triangles ? { runSize: sidesUnder(corners, toRun) } : {}),
   }
 }

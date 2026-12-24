@@ -27,8 +27,8 @@ import { fileURLToPath } from 'node:url'
 import { isScan, filesOf } from '../src/openfiles.js'
 
 /** A job's statuses that end the wait: jobs.js TERMINAL (a test keeps the two the same). */
-export const DONE = new Set(['done', 'target_reached', 'not_done', 'changed', 'failed', 'cancelled', 'waiting', 'interrupted', 'paused'])
-const WORDS = { done: 'met', target_reached: 'target reached', not_done: 'not done', changed: 'changed', failed: 'failed', cancelled: 'cancelled', waiting: 'waiting for its axes', interrupted: 'cut short when the app stopped (pick it up in the app)', paused: 'paused (scan2cad resume <job id>, or in the app)' }
+export const DONE = new Set(['done', 'target_reached', 'not_done', 'changed', 'failed', 'cancelled', 'waiting', 'byhand', 'interrupted', 'paused'])
+const WORDS = { done: 'met', target_reached: 'target reached', not_done: 'not done', changed: 'changed', failed: 'failed', cancelled: 'cancelled', waiting: 'waiting for its axes', byhand: 'waiting to be modelled in Studio', interrupted: 'cut short when the app stopped (pick it up in the app)', paused: 'paused (scan2cad resume <job id>, or in the app)' }
 
 const HELP = `scan2cad — scans to CAD through Scan2CAD Local
 

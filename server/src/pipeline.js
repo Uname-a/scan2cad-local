@@ -24,7 +24,7 @@ import { halveSketches, mirrorPart, wholeByMirror } from './mirror.js'
 import { BAR_GAIN, FREEFORM_BELOW, FREEFORM_GAIN, freeformOnto, inPiece, pastFace, pieceWords } from './freeform.js'
 import { buildRounds, cornerArcs, readRounds, roundWords, sharpen } from './rounds.js'
 import { whole, wholeAnswer } from './spilled.js'
-import { cutOpenings, gearFaces, gearFields, gearsOnBest, gearTurn, holesOffTeeth, onTeeth, readGears } from './gears.js'
+import { cutOpenings, gearFaces, gearFields, gearsOnBest, gearTurn, holesOffTeeth, onTeeth, readGears, snappedTeeth } from './gears.js'
 import { draftWalls, pickDrafted } from './walldraft.js'
 import { boxesWords, buildBoxes, readBoxes } from './mouldedboxes.js'
 import { buildShell, MOULDED_FITS, MOULDED_GAIN, readShell, settleRibs, shellParameters, shellWords } from './moulded.js'
@@ -32,7 +32,7 @@ import { noisySummary, scanAdvice, unseenSides } from './scanadvice.js'
 import { chamferEdges, closedCuts, cutThreads, cutsNote, drilledPatternItems, exactPatterns, holePatternFeatures, holePatterns, patternWords, readBevels, roundsOrBevels, sketchPatternItems, surfaceBody } from './details.js'
 import { cadScripts, readTree } from './cadscript.js'
 import { LATE_MOST, fitLimitOf, fitOutline, isLate, limited } from './outlinefit.js'
-import { angleCheckApart, bandSharesApart, finsApart, localScatterApart, markPointsApart, openScanApart, openSurenessApart, strayPiecesApart } from './scanwork.js'
+import { angleCheckApart, bandSharesApart, shareOutsideApart, finsApart, localScatterApart, markPointsApart, openScanApart, openSurenessApart, strayPiecesApart } from './scanwork.js'
 import { FIN_MM, finCause, finCauseWords, finProbed, finSame, finWords } from './fins.js'
 import { surenessWarnings, unsureLimit } from './sureness.js'
 import { removeStrays } from './strays.js'
@@ -60,13 +60,17 @@ import { describeCleaned } from './cloud/beforerun.js'
 import { changedByHand, cleanWhole, describeWhole } from './cloud/wholeclean.js'
 import { densifySparse } from './densify.js'
 import { standardSizes } from './standards.js'
-import { datumArgs, describe as describeAxes, isIdentity, valid as validAxes } from './axes.js'
+import { datumArgs, describe as describeAxes, isIdentity, isOblique, valid as validAxes } from './axes.js'
+import { askewOf, turnedAlign } from './askew.js'
+import { markCarried } from './pastbreak.js'
 import { languageNote, runAgent, systemPrompt } from './agent.js'
+import { isGone, orElse, throughFreeze } from './afresh.js'
 import { runExternalAgent } from './external.js'
 import { createLlm, fallbackFor } from './llm.js'
 import { writeReport } from './report.js'
 import { writeInspection } from './inspection.js'
-import { withScanFrame } from './scanframe.js'
+import { printedFields } from './partfields.js'
+import { toRunMatrix, withScanFrame } from './scanframe.js'
 import { cutSections, cutterSection, cutterDxf } from './sections.js'
 import { flatPattern, flatWords } from './flatpattern.js'
 import { PROVIDERS } from './providers.js'
@@ -74,7 +78,9 @@ import { detectHardware } from './hardware.js'
 import { prepareLocalModel } from './localModels.js'
 import { MADE_FILE, keepMakers } from './makers.js'
 import { applyEdits, planEdits, readModel, brokenBy, brokenWords } from './model.js'
-import { languageOf, languageName } from './locale.js'
+import { needsWords } from './treestate.js'
+import { languageOf, languageName, sizesOf } from './locale.js'
+import { clearHalf, dropHandWork, handSteps, waitByHand } from './byhand.js'
 import { dropRenamed, outputBase, stlInches, stepSchema } from './exportnames.js'
 import { describeReduction, largeScanNote, reduceTolerance } from './reduction.js'
 import { fingerprint, filesOf, recordName, recordOf, writeRecord } from './record.js'
@@ -334,7 +340,9 @@ export async function runPipeline(job, ctx) {
   // The run's result and its clock, as runJob makes them: for a run that ends with no result (below).
   const run = {}
   try {
-    return await runJob(job, ctx, run)
+    // Once more, from its checkpoint, where the engine's page froze under it (afresh.js).
+    const checkpoint = { read: readCheckpoint, write: writeCheckpoint, added: addedUsage }
+    return await throughFreeze(job, ctx, (c) => (run.clock?.stop(), runJob(job, c, run)), checkpoint)
   } catch (err) {
     // Failed or cancelled, the run writes no result: the log says where its seconds went (runclock.js, GPU.md GP2 —
     // a scan of 4.4 million triangles stopped after 45 minutes left nothing to read its time from).
@@ -381,7 +389,9 @@ function removeCalibrated(dir) {
 async function runJob(job, ctx, run = {}) {
   const { engine, settings, log, signal } = ctx
   const event = ctx.event ?? (() => {})
-  const s = settings.get()
+  let s = settings.get()
+  // Spent before the engine was started afresh (afresh.js): off what the month's limit had left as the run began.
+  if (ctx.spent > 0 && s.llm?.monthLeftUsd > 0) s = { ...s, llm: { ...s.llm, monthLeftUsd: Math.max(0.01, s.llm.monthLeftUsd - ctx.spent) } }
   // A cloud model chosen with no key to call it (AUDIT Q4): stopped before anything is done or cleared. Not a check
   // against a CAD part: it models nothing, so it needs no model.
   if (job.purpose !== 'inspect') requireModel(settings, log)
@@ -390,6 +400,8 @@ async function runJob(job, ctx, run = {}) {
   fs.mkdirSync(outDir, { recursive: true })
   // Picked up where the app's stopping cut it short: from the checkpoint that run left (checkpoint.json).
   const resume = job.resume ? readCheckpoint(job.dir) : null
+  // The second half of a part modelled by hand (byhand.js): never begun afresh, which would clear what the person drew on.
+  if (job.handed && !resume) throw new Error('The prepared scan is gone: prepare it again.')
   // A run starts clean: nothing the last run made may pass for this one's.
   if (!resume) {
     clearRun(job.dir)
@@ -412,7 +424,7 @@ async function runJob(job, ctx, run = {}) {
     try {
       return await call(tool, args, { timeoutMs })
     } catch (err) {
-      if (err.code === 'cancelled') throw err
+      if (err.code === 'cancelled' || err.code === 'page_lost') throw err
       refused?.(err)
       if (!quiet || err.code === 'timeout') result.warnings.push(`${tool}: ${err.message}`)
       log(`${tool} refused: ${err.message}`)
@@ -427,8 +439,11 @@ async function runJob(job, ctx, run = {}) {
     stage('engine', 5)
     await engine.ensurePage()
     await call('session_reset', { discard: true })
-    await call('project_load', { path: resume.project, discard: true })
-    log(`Picked up where the last run stopped: the checkpoint saved ${resume.turns ? `after ${resume.turns} turns of modelling` : 'before modelling'}`)
+    await call('project_load', { path: job.handed ? path.join(job.dir, job.handed.project) : resume.project, discard: true })
+    if (job.handed) {
+      delete result.resumed
+      log('The part modelled by hand in Studio: to be checked, measured and exported')
+    } else log(`Picked up where the last run stopped: the checkpoint saved ${resume.turns ? `after ${resume.turns} turns of modelling` : 'before modelling'}`)
     // Hints, caliper readings or the scan's preparation changed while it was paused: the run goes on with those it began
     // with, and says so rather than dropping them without a word (jobs.js, AUDIT-2026-11-30 J10).
     const unused = changedWords(job.changedSince)
@@ -439,11 +454,20 @@ async function runJob(job, ctx, run = {}) {
     }
     let kept = false
     try {
-      return await modelAndFinish({ engine, settings, s, job, result, call, tryCall, log, stage, clock, event, signal, qa: resume.qa, inspect: resume.inspect, align: resume.align, bounds: resume.bounds, tol: resume.tol, base, outDir, resume })
+      const done = await modelAndFinish({ engine, settings, s, job, result, call, tryCall, log, stage, clock, event, signal, qa: resume.qa, inspect: resume.inspect, align: resume.align, bounds: resume.bounds, tol: resume.tol, base, outDir, resume })
+      if (job.handed) dropHandWork(job.dir, [job.handed.project, job.handed.note])
+      return done
     } catch (err) {
-      kept = keepsCheckpoint(err)
+      kept = Boolean(job.handed) || keepsCheckpoint(err)
+      if (job.handed) {
+        // Back to the scan waiting to be modelled, what the person drew untouched (jobs.js).
+        clearHalf(job.dir)
+        writeJson(job.dir, 'result.json', { ...resume.result, status: 'byhand', bounds: resume.bounds })
+      }
       throw err
     } finally {
+      // The engine's own folder, made beside the project it was given.
+      if (job.handed) dropEmptyWork(job.dir)
       // Cancelled, or stopped by a refused key: the checkpoint stays, so the turns paid for can be picked up (jobs.js offers it).
       if (!signal?.aborted && !kept) dropCheckpoint(job.dir)
     }
@@ -664,7 +688,7 @@ async function runJob(job, ctx, run = {}) {
       // A side never scanned (the end it stood on) lets the wrap's ball inside. With the
       // file's normals the cloud is closed here instead (closecloud.js), across that side.
       // By the file's normals, or the estimated ones turned to face out (pointcloud.js orientNormals).
-      if (!['file', 'estimated'].includes(cloud.normals) || signal?.aborted) throw err
+      if (!['file', 'estimated'].includes(cloud.normals) || isGone(err) || signal?.aborted) throw err
       log(`${err.message.split(':')[0]}. Closing it by its normals instead`)
       const closed = await closeCloudApart(cloud.data, closedFile, { log, signal })
       const reopened = await call('scan_open', { path: closedFile, discard: true, units: units.units })
@@ -824,7 +848,7 @@ async function runJob(job, ctx, run = {}) {
   // piece of the part the scan left apart kept.
   if (s.pipeline.removeIslands && (inspect?.islands?.pieces ?? 2) > 1) {
     const strays = await removeStrays({ dir: job.dir, edited, tryCall, read: (file) => strayPiecesApart(file, { signal }), log }).catch((err) => {
-      if (signal?.aborted) throw err
+      if (isGone(err) || signal?.aborted) throw err
       log(`Strays: not read (${err.message})`)
       return null
     })
@@ -908,6 +932,9 @@ async function runJob(job, ctx, run = {}) {
     if (turned) {
       result.axes = { ...job.orientation, words: describeAxes(job.orientation) }
       pose = turned.json
+      // Turned by less or more than a quarter, the box it was levelled under is not the part's own: set down on its lowest point.
+      const low = isOblique(job.orientation) ? (await call('session_state', {})).json?.scan?.bounds?.min?.[2] : 0
+      if (Math.abs(low) > 1e-3) pose = (await tryCall('align_datum', { origin: { point: [0, 0, low] } }))?.json ?? pose
       log(`Axes ${result.axes.words}`)
     }
   }
@@ -965,6 +992,13 @@ async function runJob(job, ctx, run = {}) {
   if (regions) {
     writeJson(job.dir, 'regions.json', regions)
     result.regions = { faces: regions.faces.length, rounds: regions.rounds.length, freeform: regions.freeform.length }
+    // Whether the scan lies askew as a whole, told from walls that lean by a draft (askew.js; STUDIO.md W44).
+    result.align.askew = askewOf(regions)
+  }
+  // The engine's own words and tilt are of its alignment, before the turn: said of the part as laid, and so to the model.
+  if (result.axes.words !== describeAxes(null)) {
+    const { askew } = result.align
+    result.align = { ...turnedAlign(regions, result.axes.words), ...(askew !== undefined ? { askew } : {}) }
   }
   // Faces that read noisy, said with their likely cause on the results page (scanadvice.js): each candidate's
   // scatter read on the scan's points, where a shallow curve does not count, against the largest other faces' read so.
@@ -998,6 +1032,14 @@ async function runJob(job, ctx, run = {}) {
   if (ref) return inspectAndFinish({ engine, s, job, result, call, tryCall, log, stage, clock, tol, base, outDir, refFile: ref.reference, namedPoints })
   // The checkpoint: what the run knows so far and the prepared scan's project, to pick up from if the app stops.
   writeCheckpoint(job.dir, { result, qa, inspect, align, bounds, tol, turns: 0, usage: null }, path.join(outDir, `${base}_prep.bananascan`))
+  // Modelled by the person in Studio (byhand.js): the run ends here, its checkpoint kept for them to go on from.
+  if (job.byHand) {
+    await waitByHand({ dir: job.dir, result, bounds, tryCall })
+    clock.stop()
+    writeJson(job.dir, 'result.json', result)
+    log('The scan is ready: model it in Studio')
+    return result
+  }
   let kept = false
   try {
     return await modelAndFinish({ engine, settings, s, job, result, call, tryCall, log, stage, clock, event, signal, qa, inspect, align, bounds, tol, base, outDir, resume: null })
@@ -1018,8 +1060,10 @@ async function runJob(job, ctx, run = {}) {
 async function inspectAndFinish({ engine, s, job, result, call, tryCall, log, stage, clock = null, tol, base, outDir, refFile, namedPoints = null }) {
   stage('model', 40)
   const placed = await placeOnReference({ refFile, T: tol.T, call, tryCall, log })
-  result.inspect = { ...result.inspect, fit: placed.fit }
+  result.inspect = { ...result.inspect, fit: placed.fit, bounds: placed.bounds }
   result.route = 'inspect'
+  // What the engine said of the scan squared to its own axes is not of it as it lies now (askew.js).
+  result.align = { note: ontoCadPart(result.inspect.reference) }
   const check = (await tryCall('reverse_body_check', {}, { quiet: true }))?.json
   result.bodyCheck = (check?.bodies ?? []).map((b) => ({ name: b.name, valid: b.valid, closed: b.closed, solids: b.solids, voids: b.voids, volume: b.volume, faces: b.faces }))
   if (!result.bodyCheck.length) throw new Error(`${result.inspect.reference} holds no solid to check the scan against.`)
@@ -1038,11 +1082,15 @@ async function inspectAndFinish({ engine, s, job, result, call, tryCall, log, st
     stage,
     clock,
     lang: languageOf(s),
+    sizes: sizesOf(s),
     inspectOnly: true,
     namedPoints,
     isMet: () => false,
   })
 }
+
+/** How a scan checked against a CAD part lies, for the report's Alignment. */
+const ontoCadPart = (reference) => `Fitted onto the CAD part, ${reference}, and in its coordinates.`
 
 /** A run stopped by a refused key (AUDIT Q4) keeps its checkpoint: Run again picks up once a new key is set. */
 export const keepsCheckpoint = (err) => err?.code === 'key-refused' || err?.code === 'page_lost'
@@ -1093,7 +1141,9 @@ async function modelAndFinish({ engine, settings, s, job, result, call, tryCall,
   }
   // The person's own AI agent (external.js), through the app's MCP server: no model of the app's own is called.
   const external = s.llm?.provider === 'external' && s.pipeline?.useLlm !== false
-  const chosen = external ? null : await configureLlm(settings, { log, warn: (w) => (result.warnings.push(w), log(w)) })
+  // Its model had finished when the run was cut short: asked nothing again (saved so, below).
+  const modelled = resume?.modelled === true
+  const chosen = external || modelled ? null : await configureLlm(settings, { log, warn: (w) => (result.warnings.push(w), log(w)) })
   const llm = chosen?.llm ?? null
   let route = 'profile'
   // The built-in route's part as the model's start (settings pipeline.seedFromRoute): not for a run picked up, nor a broken part.
@@ -1105,7 +1155,17 @@ async function modelAndFinish({ engine, settings, s, job, result, call, tryCall,
   const facts = (external || llm) && !resume ? await scanFacts({ dir: job.dir, bounds, signal, tol: qa?.tessellation?.cad ? tol.T : null }).catch((err) => (err.code === 'cancelled' ? Promise.reject(err) : (log(`The scan's readings for the model failed: ${err.message}`), null))) : null
   const factsNote = [scanFactsNote(facts), regionsText].filter(Boolean).join('\n\n')
   const seedNote = (external || llm) && !resume && !job.broken && s.pipeline?.seedFromRoute === true ? await seedFromRoute({ engine, bounds, T: tol.T, call, tryCall, log, result, signal, dir: job.dir, cadExport: Boolean(qa?.tessellation?.cad) }) : ''
-  if (external) {
+  if (job.handed) {
+    // The person modelled it, in Studio: taken as it stands, nothing of it snapped, mended or tried against the
+    // built-in route's part.
+    route = 'hand'
+    result.hand = { did: handSteps(job.handed.did) }
+    await waitForBodies(call, { log, signal, solidMs: 10000 }).catch((err) => (err.code === 'no_solid' ? null : Promise.reject(err)))
+  } else if (modelled) {
+    route = 'agent'
+    log('The model had finished the part: it is checked, measured and exported from there')
+    await waitForBodies(call, { log, signal, solidMs: 10000, busyMs: REOPEN_LIMIT_MS }).catch((err) => (err.code === 'no_solid' ? null : Promise.reject(err)))
+  } else if (external) {
     route = 'agent'
     const opening = openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps: s.llm.maxSteps, seedNote, factsNote })
     // The brief the app's own model gets, its system prompt then the opening message: one text for the agent to read first.
@@ -1132,10 +1192,13 @@ ${resumeNote(resume)}` : opening}`
         if (e.type === 'tool') stage('model', Math.min(85, 25 + Math.round((60 * ++agentCalls) / (2 * s.llm.maxSteps))))
       },
       // Asked to pause (jobs.js pause): the checkpoint saved before the agent's next call, then the run stopped.
+      // And every few calls, as the app's own model's turns are (about two calls a turn).
       onCall: async (n) => {
-        if (job.pause?.requested() !== true) return
+        const pausing = job.pause?.requested() === true
+        if (!pausing && n % (2 * CHECKPOINT_EVERY)) return
         const saved = await tryCall('project_save', { path: path.join(job.dir, 'checkpoint.bananascan') }, { quiet: true })
         if (saved) writeCheckpoint(job.dir, { result, qa, inspect, align, bounds, tol, turns: (before?.turns ?? 0) + n, usage: before })
+        if (!pausing) return
         if (saved) job.pause.now()
         throw Object.assign(new Error('Paused'), { code: 'cancelled' })
       },
@@ -1196,6 +1259,8 @@ ${resumeNote(resume)}` : opening}`
       },
       context: resume ? `${opening}\n\n${resumeNote(resume)}` : opening,
     })
+    // The engine's page gone under it: the run's to deal with (afresh.js), not a model that failed.
+    if (agent.lost) throw agent.lost
     result.agent = { model: llm.label, usage: addedUsage(before, agent.usage), finish: agent.finish, error: agent.error ?? null, stoppedBy: agent.stoppedBy ?? null, fallback: agent.fallback ?? null }
     if (agent.fallback) result.warnings.push(`${agent.fallback.from} failed at turn ${agent.fallback.turn} (${agent.fallback.reason}: ${agent.fallback.error}): the fallback model, ${agent.fallback.to}, carried on from there.`)
     spendWarnings(result, agent, s.llm.maxCostUsd)
@@ -1221,6 +1286,11 @@ ${resumeNote(resume)}` : opening}`
   } else {
     log('No LLM set up: using the deterministic profile route')
   }
+  // What the model made is paid for: saved, so that a run cut short from here on does not ask it again.
+  if (route === 'agent' && !modelled && !result.agent?.error) {
+    const saved = await tryCall('project_save', { path: path.join(job.dir, 'checkpoint.bananascan') }, { quiet: true })
+    if (saved) writeCheckpoint(job.dir, { result, qa, inspect, align, bounds, tol, turns: result.agent?.usage?.turns ?? 0, usage: result.agent?.usage ?? null, modelled: true })
+  }
 
   if (route === 'agent' && !(await keepBetterOfSeed({ tryCall, call, signal, T: tol.T, result, log }))) {
     const routeArgs = { engine, bounds, call, signal, dir: job.dir, broken: job.broken, cadExport: Boolean(qa?.tessellation?.cad) }
@@ -1228,6 +1298,7 @@ ${resumeNote(resume)}` : opening}`
   }
   let check = (await tryCall('reverse_body_check', {}, { quiet: true }))?.json
   const hasBody = () => (check?.bodies ?? []).some((b) => b.closed && b.solids >= 1)
+  if (route === 'hand' && !hasBody()) throw new Error('There is no closed solid to make the part of: open it in Studio again and close it.')
   if (!hasBody()) {
     if (route === 'agent') result.warnings.push(await clearUnfinished({ tryCall, outDir, base, log }))
     route = route === 'agent' ? 'agent+profile' : 'profile'
@@ -1235,7 +1306,8 @@ ${resumeNote(resume)}` : opening}`
     if (told) result.warnings.push(`${told} hint${told === 1 ? '' : 's'} on the scan ${told === 1 ? 'is' : 'are'} read by an AI model only: the built-in route used the areas to ignore alone. Set up a model, then run again.`)
     await profileRoute({ engine, bounds, T: tol.T, call, tryCall, log, result, signal, dir: job.dir, broken: job.broken, cadExport: Boolean(qa?.tessellation?.cad) })
     // A broken part the built-in route made whole by its mirror (mirror.js); else it is as scanned, break and all.
-    if (job.broken && !result.profile?.whole)
+    // A gear's snapped teeth are whole on the gear too (gears.js).
+    if (job.broken && !result.profile?.whole && (job.broken.mode === 'piece' || !(result.profile?.gears ?? []).some((g) => snappedTeeth(g).length)))
       result.warnings.push(
         job.broken.mode === 'piece'
           ? 'A replacement piece is made by an AI model only: the built-in route modelled the part as scanned. Set up a model, then run again.'
@@ -1263,6 +1335,11 @@ ${resumeNote(resume)}` : opening}`
       result.warnings.push(`The model left ${lo.kept.length === 1 ? 'a second closed body' : `${lo.kept.length} more closed bodies`} beside the part: ${names}. ${lo.kept.length === 1 ? 'It is' : 'They are'} exported with it, each a solid of its own: check the STEP before using it.`)
       log(`The part came out as ${lo.kept.length + 1} closed bodies: ${names} beside ${lo.part ?? 'the part'}; all exported`)
     }
+  }
+  if (route === 'hand') {
+    // What the person hid is in no file, as after a change made in Studio.
+    const shown = await shownBodies({ check, tryCall })
+    if (closedSolid(shown.check)) hidden = shown.hidden
   }
   // What the model built, its faces snapped to the part's axes and to each
   // other within ±0.5° as the built-in route's are, kept only where the part
@@ -1307,7 +1384,7 @@ ${resumeNote(resume)}` : opening}`
   }
 
   // A broken part made as a replacement piece: both bodies there, named as the model was told (broken.js).
-  result.broken = job.broken ? { ...job.broken } : null
+  result.broken = job.broken && route !== 'hand' ? { ...job.broken } : null
   if (job.broken?.mode === 'piece' && route === 'agent') {
     const named = result.agent?.finish?.bodies ?? {}
     const whole = named.whole || WHOLE_BODY
@@ -1338,6 +1415,7 @@ ${resumeNote(resume)}` : opening}`
     purpose: job.purpose,
     inScanFrame: job.scanFrame ?? s.pipeline.keepScanFrame === true,
     lang: languageOf(s),
+    sizes: sizesOf(s),
     // Met only where the review said so: with no review there is no verdict to claim (AUDIT-2026-11-30 V3).
     isMet: (target) => builtMet(result, target),
   })
@@ -1393,7 +1471,7 @@ export function changedWords(kinds = []) {
 export function resumeNote(resume) {
   const turns = resume.turns ?? 0
   return [
-    `RESUMED: this run was cut short when the app stopped${turns ? `, after ${turns} turns of modelling` : ', before modelling began'}.`,
+    `RESUMED: this run was cut short${turns ? `, after ${turns} turns of modelling` : ', before any modelling was kept'}.`,
     turns
       ? 'The session you are in is the project saved then: the scan prepared and aligned as above, and the features, bodies and plan you had built (reverse_feature_list, reverse_plan, session_state). Read them first, review the part against the scan, and carry on from where it stood — do not start over unless what is there is wrong.'
       : 'The session you are in is the prepared scan, as above: model it from the start.',
@@ -1495,7 +1573,7 @@ export async function waitForBodies(call, { log = () => {}, signal, busyMs = SET
         check = (await call('reverse_body_check', {}))?.json
         refused = null
       } catch (err) {
-        if (err.code === 'cancelled') throw err
+        if (err.code === 'cancelled' || err.code === 'page_lost') throw err
         check = null
         refused = err.message
       }
@@ -1582,8 +1660,38 @@ export function studioNote(did) {
 /** A change tried first (runEdit with request.preview): only numbers and features added by hand, which cost nothing. */
 export const previewable = (request) => Boolean(request?.edits?.length) && !request.instruction && !request.revert && !request.fromEngine
 
+/** What the model has made of a change so far, in the job's folder while it is at it: gone with the change. */
+export const EDIT_SAVE = 'edit-save.bananascan'
+
+/** What a model is told whose change was cut short, on the part as it had it then. */
+export const editResumeNote = (turns) => `RESUMED: this change was cut short after ${turns} turns. The part you are in is the one saved then, with what you had changed in it, and the feature tree above is as it stands now. See first what of the change is made (reverse_feature_list), do what is still missing and nothing twice, check it, and finish with all you changed, before and after. The undo history does not reach back past this point.`
+
+/** The change made (editOnce). The engine's page frozen under it (afresh.js): once more on a fresh one, from the part as it stood, or as its model had it when last saved. */
 export async function runEdit(job, request, ctx) {
+  const file = path.join(job.dir, EDIT_SAVE)
+  // { turns, usage, project (the file, once there is one), made (the model's work done: its lines and its record) }.
+  // There from the first where a model is asked: it is asked again only for what it had not come to save.
+  let saved = request.instruction ? { turns: 0, usage: null } : null
+  const kept = { file, at: () => saved, keep: (at) => (saved = { ...at, project: file }), finishing: false }
+  const steps = { read: () => saved && { ...saved, modelled: Boolean(saved.made) }, write: (_dir, at) => (saved = { ...saved, usage: at.usage }), added: addedUsage }
+  let again = false
+  try {
+    // Not the job itself: whether that is picked up from a checkpoint is its run's.
+    return await throughFreeze({ dir: job.dir }, ctx, async (c) => {
+      // Its files may be half replaced by the change's: put back first.
+      if (again && kept.finishing && !ctx.asItStood) throw new Error('The engine stopped answering while the part was exported, and the part as it stood was not kept as a version: the change is not made again.')
+      if (again) ctx.asItStood?.()
+      again = true
+      return editOnce(job, request, c, kept)
+    }, steps, 'change')
+  } finally {
+    fs.rmSync(file, { force: true })
+  }
+}
+
+async function editOnce(job, request, ctx, kept) {
   const { engine, settings, log, stage, signal } = ctx
+  const resume = kept.at()?.project ? kept.at() : null
   const event = ctx.event ?? (() => {})
   const outDir = path.join(job.dir, 'out')
   const { base, project, asBuilt } = projectFiles(job.dir, job.name)
@@ -1591,14 +1699,13 @@ export async function runEdit(job, request, ctx) {
   // Edited by hand in Banana Scan's own window (service.js /banana) or in Studio (studio.js, request.studio: what was done there): the project as the person left it.
   const from = request.revert ? asBuilt : request.fromEngine ? path.join(job.dir, ENGINE_EDIT_FILE) : project
   if (!fs.existsSync(from)) throw new Error(request.revert ? 'This part has not been changed: there is no earlier version to go back to.' : request.fromEngine ? `The part as edited in ${request.studio ? 'Studio' : 'Banana Scan'} was not saved: open it there again.` : 'This job has no Banana Scan project to change.')
-  // Warnings of the export are made again; the run's own stay.
-  result.warnings = (result.warnings ?? []).filter((w) => !/^The STL/.test(w) && !/off by more than ±[\d.]+°: the part is not met/.test(w))
+  result.warnings = runWarnings(result.warnings)
   const call = async (tool, args, { timeoutMs } = {}) => whole(await engine.call(tool, args, { signal, ...(timeoutMs ? { timeoutMs } : {}) }))
   const tryCall = async (tool, args, { quiet = false, refused = null, timeoutMs } = {}) => {
     try {
       return await call(tool, args, { timeoutMs })
     } catch (err) {
-      if (err.code === 'cancelled') throw err
+      if (err.code === 'cancelled' || err.code === 'page_lost') throw err
       refused?.(err)
       if (!quiet || err.code === 'timeout') result.warnings.push(`${tool}: ${err.message}`)
       log(`${tool} refused: ${err.message}`)
@@ -1609,30 +1716,43 @@ export async function runEdit(job, request, ctx) {
   await engine.ensurePage()
   stage('open', 10)
   await call('session_reset', { discard: true })
-  await call('project_load', { path: from, discard: true })
+  await call('project_load', { path: resume?.project ?? from, discard: true })
   // The edit, review and export need the bodies the project builds.
   try {
-    await waitForBodies(call, { log, signal })
+    await waitForBodies(call, { log, signal, ...(resume ? { solidMs: 10000 } : {}) })
   } catch (err) {
-    if (err.code === 'no_solid') throw new Error(`The saved project opened but built no closed solid (${err.found}): nothing was changed.`, { cause: err })
-    throw err
+    // Saved half way through a change, it may have none yet.
+    if (err.code === 'no_solid' && resume) log('The part as the model had it has no closed solid yet')
+    else if (err.code === 'no_solid') throw new Error(`The saved project opened but built no closed solid (${err.found}): nothing was changed.`, { cause: err })
+    else throw err
   }
   let changes
   // The tree before a change of numbers: what it must not break.
   let edited = null
+  let planned = null
   let instructionRecord = null
   if (request.revert) {
     changes = ['back to the part as first built']
     log('Opened the part as first built')
+  } else if (resume?.made) {
+    if (!fs.existsSync(asBuilt)) fs.copyFileSync(project, asBuilt)
+    changes = resume.made.changes
+    instructionRecord = resume.made.record
+    log('The model had made the change: it is checked, measured and exported from there')
   } else if (request.instruction) {
     // The person's words, made by the model: the same agent, told to change only what was asked.
     stage('model', 20)
     requireModel(settings, log)
     const chosen = await configureLlm(settings, { log, warn: (w) => log(w) })
     if (!chosen) throw new Error('No AI model is set up: choose one in Settings → AI model.')
-    const s = settings.get()
-    const maxSteps = Math.max(5, Math.min(INSTRUCTION_STEPS, s.llm.maxSteps || INSTRUCTION_STEPS))
-    const tree = await readModel(call).catch(() => null)
+    let s = settings.get()
+    // Spent before the engine was started afresh: off what the month's limit had left as the change began (runJob).
+    if (ctx.spent > 0 && s.llm?.monthLeftUsd > 0) s = { ...s, llm: { ...s.llm, monthLeftUsd: Math.max(0.01, s.llm.monthLeftUsd - ctx.spent) } }
+    // What it was paid before a freeze counts against this change's limits: turns, tokens and dollars.
+    const before = kept.at().usage
+    const allSteps = Math.max(5, Math.min(INSTRUCTION_STEPS, s.llm.maxSteps || INSTRUCTION_STEPS))
+    const maxSteps = Math.max(5, allSteps - (before?.turns ?? 0))
+    const tree = await readModel(call).catch(orElse(null))
     if (!fs.existsSync(asBuilt)) fs.copyFileSync(project, asBuilt)
     log(`Asking ${chosen.llm.label}: "${request.instruction}"`)
     const fb = fallbackFor(settings)
@@ -1644,8 +1764,8 @@ export async function runEdit(job, request, ctx) {
       job: { id: job.id, dir: job.dir, name: job.name },
       hideNames: job.hideNames ?? s.privacy?.hideNames === true,
       maxSteps,
-      maxCost: s.llm.maxCostUsd,
-      maxTokens: tokenLimit(s),
+      maxCost: resumedCostLimit(s.llm, before),
+      maxTokens: tokenLimit(s, before),
       language: languageName(languageOf(s)),
       contextTokens: chosen.contextTokens,
       signal,
@@ -1653,22 +1773,31 @@ export async function runEdit(job, request, ctx) {
       instruction: true,
       onEvent: (e) => {
         event({ ...e, type: 'agent', subtype: e.type })
-        if (e.type === 'usage') stage('model', Math.min(80, 20 + Math.round((60 * e.usage.turns) / maxSteps)))
+        if (e.type === 'usage') stage('model', Math.min(80, 20 + Math.round((60 * e.usage.turns) / allSteps)))
       },
-      context: instructionMessage({ job, result, tree, instruction: request.instruction, maxSteps }),
+      // Every few turns, as a run's checkpoint: what a freeze costs of the model's work.
+      onTurnEnd: async (u) => {
+        if (u.turns % CHECKPOINT_EVERY) return
+        if (await tryCall('project_save', { path: kept.file }, { quiet: true })) kept.keep({ turns: (resume?.turns ?? 0) + u.turns, usage: addedUsage(before, u) })
+      },
+      context: [instructionMessage({ job, result, tree, instruction: request.instruction, maxSteps }), resume ? editResumeNote(resume.turns) : ''].filter(Boolean).join('\n\n'),
     })
+    if (agent.lost) throw agent.lost
+    const usage = addedUsage(before, agent.usage)
     if (agent.keyRefused) throw Object.assign(new Error(keyRefusedMessage(agent.model ?? chosen.llm.label, agent.error).replace(/then run it again: it picks up where it stopped.$/, 'then ask again.')), { code: 'key-refused' })
     if (agent.error) throw new Error(`The model stopped: ${agent.error}`)
     const fin = agent.finish
     if (!fin && agent.stoppedBy === 'tokens') throw new Error(`The token limit (${Number(s.llm.maxRunMTokens)} million a run) stopped the model before it finished: nothing was changed. Raise it in Settings → AI model to go further.`)
-    if (!fin && agent.stoppedBy === 'spend') throw new Error(`The spend limit ($${Number(s.llm.maxCostUsd).toFixed(2)} a run) stopped the model at $${agent.usage.cost.toFixed(2)} before it finished: nothing was changed. Raise it in Settings → AI model to go further.`)
-    if (!fin) throw new Error(`The model used its ${maxSteps} turns without finishing: nothing was changed.`)
+    if (!fin && agent.stoppedBy === 'spend') throw new Error(`The spend limit ($${Number(s.llm.maxCostUsd).toFixed(2)} a run) stopped the model at $${usage.cost.toFixed(2)} before it finished: nothing was changed. Raise it in Settings → AI model to go further.`)
+    if (!fin) throw new Error(`The model used its ${allSteps} turns without finishing: nothing was changed.`)
     // Nothing made: the part stays as it was, files and all.
     if (fin.status !== 'met' && !fin.changes?.length) throw new Error(`the model found no way to make it — ${String(fin.summary ?? 'it gave no reason').slice(0, 400)}`)
     changes = fin.changes?.length ? fin.changes.map(String) : [String(fin.summary ?? 'no change described').slice(0, 300)]
-    instructionRecord = { instruction: request.instruction, status: fin.status, summary: String(fin.summary ?? '').slice(0, 1500), model: chosen.llm.label, ...(agent.fallback ? { fallback: agent.fallback } : {}), usage: agent.usage, assumptions: fin.assumptions ?? [], ...(request.choice ? { choice: request.choice } : {}) }
+    instructionRecord = { instruction: request.instruction, status: fin.status, summary: String(fin.summary ?? '').slice(0, 1500), model: chosen.llm.label, ...(agent.fallback ? { fallback: agent.fallback } : {}), usage, assumptions: fin.assumptions ?? [], ...(request.choice ? { choice: request.choice } : {}) }
     for (const c of changes) log(`Changed: ${c}`)
     if (fin.status !== 'met') log(`The model could not fully make the change: ${String(fin.summary ?? '').slice(0, 400)}`)
+    // Paid for: saved, so that a freeze from here on does not ask the model again.
+    if (await tryCall('project_save', { path: kept.file }, { quiet: true })) kept.keep({ turns: usage.turns, usage, made: { changes, record: instructionRecord } })
   } else if (request.fromEngine) {
     if (!fs.existsSync(asBuilt)) fs.copyFileSync(project, asBuilt)
     changes = [request.studio ? studioNote(request.studio) : 'edited by hand in Banana Scan']
@@ -1692,12 +1821,13 @@ export async function runEdit(job, request, ctx) {
       } catch (err) {
         if (err.code !== 'no_solid') throw err
       }
-      const broken = built && closedSolid(built) ? await brokenBy(call, tree) : []
+      const broken = built && closedSolid(built) ? await brokenBy(call, tree, plan) : []
       const now = built && closedSolid(built) && !broken.length ? await score() : null
       log(broken.length ? `Tried: ${brokenWords(broken)} cannot be built after the change; nothing kept` : now ? `Tried: ${was?.withinT ?? '?'} % → ${now.withinT} % of the scan within ±${T} mm; nothing kept` : 'Tried: no closed solid after the change; nothing kept')
       return { status: 'preview', preview: { edits: request.edits, changes, T, before: was ? { withinT: was.withinT, rms: was.rms } : null, after: now ? { withinT: now.withinT, rms: now.rms } : null, solid: Boolean(now), ...(broken.length ? { broken } : {}), at: new Date().toISOString() } }
     }
     edited = tree
+    planned = plan
   }
   // The change rebuilds the part, and may still be at it.
   let check
@@ -1716,14 +1846,17 @@ export async function runEdit(job, request, ctx) {
   result.bodyCheck = partBodies(check, lo, shown && closedSolid(shown.check) ? shown.hidden : [])
   if (!closedSolid(check)) throw new Error('After the change there is no closed solid: nothing was exported. Try another value.')
   // Nor a solid without a feature it had: the change is refused, the reason said.
-  const broken = edited ? await brokenBy(call, edited) : []
+  const broken = edited ? await brokenBy(call, edited, planned) : []
+  const needs = broken.length ? needsWords(broken, planned?.states) : ''
+  if (needs) throw new Error(`Nothing was exported: ${needs}.`)
   if (broken.length) throw new Error(`After the change ${brokenWords(broken)} cannot be built: nothing was exported. Try another value.`)
   result.edits = request.revert ? [] : [...(result.edits ?? []), { at: new Date().toISOString(), changes, ...(instructionRecord ?? {}) }]
   if (request.revert) result.reverted = new Date().toISOString()
   // A change by hand can claim the plan's verdict only where the review says so. Back to the part as built, it is
   // judged as the build judged it (builtMet): the built-in route's part never claims it (AUDIT-2026-11-30 J10).
   const isMet = request.revert ? (target) => builtMet(result, target) : (target) => target?.met === true
-  return finishPart({ dir: job.dir, job, outDir, base, T: result.tolerance?.T, givenT: result.tolerance?.why === 'given', result, call, tryCall, log, stage, printPdf: (file) => engine.printPdf(file), exportStl: settings.get().pipeline.exportStl, printOptions: { export3mf: settings.get().pipeline.export3mf !== false || job.purpose === 'print', clearanceMm: settings.get().pipeline.printClearanceMm ?? 0.15, stlInches: settings.get().pipeline.exportStlInches === true, stepSchema: settings.get().pipeline.stepSchema, kFactor: settings.get().pipeline.kFactor }, purpose: job.purpose, cad: outputBase(settings.get().pipeline.fileNames, job, base), inScanFrame: job.scanFrame ?? settings.get().pipeline.keepScanFrame === true, lang: languageOf(settings.get()), isMet })
+  kept.finishing = true
+  return finishPart({ dir: job.dir, job, outDir, base, T: result.tolerance?.T, givenT: result.tolerance?.why === 'given', result, call, tryCall, log, stage, printPdf: (file) => engine.printPdf(file), exportStl: settings.get().pipeline.exportStl, printOptions: { export3mf: settings.get().pipeline.export3mf !== false || job.purpose === 'print', clearanceMm: settings.get().pipeline.printClearanceMm ?? 0.15, stlInches: settings.get().pipeline.exportStlInches === true, stepSchema: settings.get().pipeline.stepSchema, kFactor: settings.get().pipeline.kFactor }, purpose: job.purpose, cad: outputBase(settings.get().pipeline.fileNames, job, base), inScanFrame: job.scanFrame ?? settings.get().pipeline.keepScanFrame === true, lang: languageOf(settings.get()), sizes: sizesOf(settings.get()), isMet })
 }
 
 /**
@@ -1749,8 +1882,11 @@ export async function followRealignment({ dir, result, tryCall, log = () => {} }
   if (!moved) return false
   result.frame = f
   result.realigned = true
+  // What was read of it before says nothing of the axes it has now (askew.js, the engine's note).
+  // A scan checked against a CAD part was moved onto it by the app: its note says so already.
+  if (!result.inspect) result.align = { note: 'Laid anew in axes of its own while it was modelled, after the app had aligned it.' }
   forgetScanPoints(dir, { marked: Boolean(result.marked) })
-  log('The part was re-aligned while it was modelled: its axes, and the scan shown with it, follow')
+  log(result.inspect ? 'The scan moved onto the CAD part: its axes, and the scan shown, follow' : 'The part was re-aligned while it was modelled: its axes, and the scan shown with it, follow')
   return true
 }
 
@@ -1759,7 +1895,7 @@ const LOOSER_VOLUME_S = 30
 /** The same for the review of the model's last part against its best, at the run's end (keepBestOfRun). */
 const BEST_VOLUME_S = 30
 
-export async function finishPart({ dir, outDir, base, cad = base, T, givenT = false, result, call, tryCall, log, stage, clock = null, exportStl = true, printOptions = {}, isMet, printPdf = null, inScanFrame = false, lang = 'en', inspectOnly = false, purpose = null, job = null, namedPoints = null }) {
+export async function finishPart({ dir, outDir, base, cad = base, T, givenT = false, result, call, tryCall, log, stage, clock = null, exportStl = true, printOptions = {}, isMet, printPdf = null, inScanFrame = false, lang = 'en', sizes = 'mm', inspectOnly = false, purpose = null, job = null, namedPoints = null }) {
   // A replacement piece (broken.js): the whole part is what is held against
   // the scan; the piece is exported as the part, the whole beside it.
   const pc = result.broken?.piece ? result.broken : null
@@ -1780,7 +1916,8 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
       missing: review.json?.volume?.missing ?? null,
       excess: review.json?.volume?.excess ?? null,
       target: review.json?.target ?? null,
-      places: (review.json?.places ?? []).slice(0, 8),
+      // Where a broken part was carried on past its scan (pastbreak.js): no fault, and said so wherever places are.
+      places: markCarried((review.json?.places ?? []).slice(0, 8), result),
       // The plan's regions at their own T, each against its share there (SR6): the report says which fell short.
       ...(ownRegions(review.json).length ? { regions: ownRegions(review.json) } : {}),
     }
@@ -1853,14 +1990,14 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
         log(`Scripts for FreeCAD, Fusion and SOLIDWORKS: ${s.steps} steps of the feature tree${s.missed.length ? `; not in them (the STEP has it): ${s.missed.slice(0, 6).join('; ')}${s.missed.length > 6 ? ' …' : ''}` : ''}`)
       }
     } catch (err) {
-      if (err.code === 'cancelled') throw err
+      if (isGone(err)) throw err
       log(`The feature tree could not be written for FreeCAD and Fusion: ${err.message}`)
     }
     dropRenamed(outDir, madeBefore, [path.basename(stepFile), exportStl && path.basename(stlFile), result.threeMf?.file, result.stlInches?.file, pc?.files?.step, pc?.files?.stl, result.cadScripts?.freecad, result.cadScripts?.fusion, result.cadScripts?.solidworks])
     if (exportStl) {
       // ---- verify, independently of the engine
       stage('verify', 95)
-      const v = await checkStlApart(stlFile)
+      const v = await checkStlApart(stlFile, { toRun: result.exportFrame === 'scan' && result.frame ? toRunMatrix(result.frame) : null })
       // The bodies' volume to hold the STL against: all of them — not the piece's
       // alone, nor with threads loosened to print, which the bodies are not.
       const bodyVolume = pc || result.printable?.threads ? 0 : (result.bodyCheck ?? []).filter((b) => b.closed).reduce((n, b) => n + (b.volume || 0), 0)
@@ -1870,13 +2007,15 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
       result.stl = { file: path.basename(stlFile), ...v }
       if (!v.manifold) result.warnings.push(`The STL is not watertight (${v.boundaryEdges} open, ${v.nonManifoldEdges} non-manifold edges) at any of the resolutions tried: look it over in your slicer before printing it. The STEP is the solid itself.`)
       else if (v.volumeDelta !== null && v.volumeDelta > 0.005) result.warnings.push(`The STL's volume is ${(v.volumeDelta * 100).toFixed(2)} % off the solid's.`)
-    }
+    } else delete result.stl // What an earlier export wrote is gone with it.
   }
   // The model alone from every side — front and back, top and bottom — so it is
   // plain whether the whole part was modelled, not one side of it; then the
   // model on the scan. A replacement piece is pictured alone, then on the scan where it goes.
   await show(pc?.whole, false)
-  const model = await tryCall('view_render', { views: ['iso', 'iso-rear-left', 'front', 'rear', 'top', 'bottom'], width: 1800, height: 1200, show: { scan: false, elements: false, sections: false } })
+  // Where the bodies are drawn: a model that compared its part in the Deviation workspace last left that one on screen, and these pictures empty.
+  await tryCall('workspace_set', { workspace: 'reverse' }, { quiet: true })
+  const model = await tryCall('view_render', { views: ['iso', 'iso-rear-left', 'front', 'rear', 'top', 'bottom'], width: 1800, height: 1200, show: { scan: false, elements: false, sections: false, planes: false } })
   model?.images?.forEach((img) => fs.writeFileSync(path.join(outDir, `${base}_model.png`), Buffer.from(img.data, 'base64')))
   // The scan's points in the pose the model was built in, for the results page's 3D view.
   if (!fs.existsSync(path.join(dir, 'scan-points.ply')) && (await tryCall('export_cloud', { format: 'ply', path: path.join(dir, 'scan-points.ply') }, { quiet: true })) && !result.marked) noteScanPoints(dir, { frame: result.frame, scan: result.scanPrint })
@@ -1886,6 +2025,7 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
   await tryCall('project_save', { path: path.join(outDir, `${base}.bananascan`) })
   // The feature tree as built, for the results page's editor.
   const tree = await readModel(call).catch((err) => {
+    if (isGone(err)) throw err
     log(`The feature tree could not be read: ${err.message}`)
     return null
   })
@@ -1905,13 +2045,24 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
   for (const a of missing) log(`Scan advice: ${a.pct} % of the part has no scan near it${a.unseen.length ? ` (not scanned: ${a.unseen.join(', ')})` : ''}`)
   // The engineer's two bands (AUDIT Q3) on the same readings: ±0.1 mm ideal, ±0.25 mm tolerable.
   result.bands = await toleranceBands({ dir, T, log })
+  // A broken part carried on past its scan: the share again, without the scan at the break, beside the review's own.
+  const carried = (result.review?.places ?? []).filter((p) => p.pastBreak).map((p) => p.box)
+  const readings = path.join(dir, 'deviation-scan.ply')
+  if (carried.length && fs.existsSync(readings)) {
+    result.review.thisSide = await shareOutsideApart(readings, carried, T).catch((err) => {
+      log(`The share without the break could not be read: ${err.message}`)
+      return null
+    })
+    const own = result.review.thisSide
+    if (own) log(`The part was carried on past the break, where the scan ends: without the scan there (${own.leftOutPct} % of it) ${own.withinT} % is within ±${T} mm`)
+  }
   // Each flat face and axis against the scan, and the pairs meant parallel, square or coaxial (angles.js, AUDIT Q2).
   result.angles = await checkAngles({ dir, T, result, tryCall, log })
   // Walls of the part a hair thick that the scan does not have (fins.js): a cut that stops just short of an edge.
   result.fins = await checkFins({ dir, T, result, tryCall, log })
   if (result.fins?.list.length) result.warnings.push(finsWarning(result.fins))
   // Each hole and boss beside the nearest standard size (standards.js); a replacement piece still hidden.
-  result.standards = await standardSizes({ tryCall, T, log })
+  result.standards = await standardSizes({ tryCall, T, inspect: Boolean(result.inspect), log })
   // Sections across X, Y and Z (sections.js): the outline over the scan, for the results page, the report and CAD.
   const scanBounds = (await tryCall('session_state', {}, { quiet: true }))?.json?.scan?.bounds
   const sections = await cutSections({ tryCall, bounds: scanBounds, T, log })
@@ -2006,9 +2157,11 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
     result.status = 'changed'
   } else delete result.scanVerdict
   result.finished = new Date().toISOString()
+  // The part's own fields and what it was described as, for the head of its papers (partfields.js).
+  if (job) result.fields = printedFields(job)
   stage('report', 98)
   // The inspection report on paper (inspection.js): the colour map and its callouts, the verdict, the sizes.
-  result.inspection = await writeInspection({ result, outDir, base, printPdf, log, sections, lang })
+  result.inspection = await writeInspection({ result, outDir, base, printPdf, log, sections, lang, sizes })
   // The engine's work folder, made in out/ while a change has the project open there, gone when empty: not one of
   // the part's files (AUDIT-2026-11-30 R5).
   dropEmptyWork(outDir)
@@ -2016,7 +2169,7 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
   // part has none of its own, and the result keeps the run's.
   clock?.stop()
   writeJson(dir, 'result.json', result)
-  writeReport(path.join(outDir, `${base}_REPORT.md`), result, { lang })
+  writeReport(path.join(outDir, `${base}_REPORT.md`), result, { lang, sizes })
   await writeRunRecord({ job, dir, outDir, base, result, tryCall, log })
   return result
 }
@@ -2156,6 +2309,7 @@ export async function checkAngles({ dir, T, result, tryCall, log = () => {} }) {
     const scanStl = fs.existsSync(file) ? await scanFacets({ file: scanFile, elements, call: tryCall }) : null
     a = await angleCheckApart(fs.existsSync(file) ? file : null, elements, { T, limit: ANGLE_LIMIT_DEG, scanStl })
   } catch (err) {
+    if (isGone(err)) throw err
     log(`Angle check: not read (${err.message})`)
     return null
   } finally {
@@ -2164,8 +2318,8 @@ export async function checkAngles({ dir, T, result, tryCall, log = () => {} }) {
   // The faces off that are flats of a curve the sketch draws as lines, marked for the report; the others' lines in their sketches.
   if (a.off) {
     const get = treeOnce(async (tool, args) => (await tryCall(tool, args, { quiet: true }))?.json ?? null)
-    rowsUnder(a, await sketchCurves({ T, get }).catch(() => []))
-    await linesUnder(a, get).catch(() => {})
+    rowsUnder(a, await sketchCurves({ T, get }).catch(orElse([])))
+    await linesUnder(a, get).catch(orElse(null))
   }
   fs.writeFileSync(path.join(dir, 'angles.json'), JSON.stringify(a, null, 1))
   const said = a.off ? anglesWords(a) : `all within ±${a.limitDeg}°`
@@ -2225,6 +2379,12 @@ export function finsWords(fins) {
   if (!n) return 'none'
   return `${n} fin${n === 1 ? '' : 's'} (${fins.list.slice(0, 3).map((f) => finWords(f, { T: fins.T })).join('; ')}${n > 3 ? `; and ${n - 3} more` : ''})`
 }
+
+/** What the check and the export of a finished part warn of, by how each begins; the angles by how it ends. */
+const OF_THE_EXPORT = [/^The STL/, /^The part has (a fin|\d+ fins): /, /^The bend lines are not parallel/, /^\d+ bends? (is|are) not on the skin laid out/, /^The part's outline changes through its /, /^No outline to cut could be read/, /^Judged at the run's ±/, /off by more than ±[\d.]+°: the part is not met/]
+
+/** A finished part's warnings as a change to it begins: the run's own stay; those of the check and the export go, for they are made again. */
+export const runWarnings = (list) => (list ?? []).filter((w) => !OF_THE_EXPORT.some((is) => is.test(w)))
 
 /** The warning a finished part's fins leave in its result, and so in its report: each, with the cut that left it. */
 export function finsWarning(fins) {
@@ -2912,7 +3072,7 @@ export async function keepBetterOfRoute({ tryCall, T, result, log, routeArgs }) 
     try {
       if (await tryCall('reverse_feature_clear', {}, { quiet: true })) profile = await profileRoute({ ...routeArgs, tryCall, log, T, result: scratch })
     } catch (err) {
-      if (err.code === 'cancelled') throw err
+      if (isGone(err)) throw err
       log(`The built-in route made no part to compare: ${err.message}`)
     }
     const route = profile ? (compareScore((await tryCall('reverse_body_compare', { tolerance: T, detail: 'score' }, { quiet: true }))?.json)?.withinT ?? -1) : -1
@@ -2963,7 +3123,7 @@ export async function backToMark(mark, { tryCall, call, log = () => {}, signal }
     await call('session_reset', { discard: true })
     await call('project_load', { path: mark.file, discard: true })
   } catch (err) {
-    if (err.code === 'cancelled') throw err
+    if (isGone(err)) throw err
     log(`The project saved before could not be opened again: ${err.message}`)
     return false
   }
@@ -2973,7 +3133,7 @@ export async function backToMark(mark, { tryCall, call, log = () => {}, signal }
     await waitForBodies(call, { log, signal, busyMs: REOPEN_LIMIT_MS })
     log('Put back from the project saved before (the undo history no longer reached that far)')
   } catch (err) {
-    if (err.code === 'cancelled') throw err
+    if (isGone(err)) throw err
     log(`Put back from the project saved before, its part still building: ${err.message}`)
   }
   return true
@@ -3001,7 +3161,7 @@ export async function seedFromRoute({ tryCall, log, result, T, signal, ...rest }
   try {
     profile = await profileRoute({ ...rest, tryCall, log, T, signal, result: scratch })
   } catch (err) {
-    if (err.code === 'cancelled') throw err
+    if (isGone(err)) throw err
     log(`The built-in route made no part to start the model from: ${err.message}`)
   }
   const score = profile ? compareScore((await tryCall('reverse_body_compare', { tolerance: T, detail: 'score' }, { quiet: true }))?.json) : null
@@ -3130,7 +3290,7 @@ function openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps
     `Scan bounds after align_auto: ${JSON.stringify(bounds)}`,
     hintFacts(result.hints),
     brokenBrief(job.broken),
-    `align_auto note: ${align?.note ?? ''}`,
+    `align_auto note: ${result.align?.note ?? align?.note ?? ''}`,
     '',
     `scan_qa: ${JSON.stringify(qa).slice(0, 5000)}`,
     '',
@@ -3731,7 +3891,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
         if (!(await tryCall('reverse_export_stl', { path: probe, resolution: 'normal', bodies: [`Body ${tried[0].axis}`] }, { quiet: true }))) return null
         return await scan.standing({ stl: probe, faces, T, bars: bentBars })
       } catch (err) {
-        if (err.code === 'cancelled') throw err
+        if (isGone(err)) throw err
         return null
       } finally {
         fs.rmSync(probe, { force: true })
@@ -3893,7 +4053,8 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       try {
         if (!(await tryCall('reverse_export_stl', { path: probe, resolution: 'normal', bodies: [bodyName] }, { quiet: true }))) return false
         return (await checkStlApart(probe)).manifold === true
-      } catch {
+      } catch (err) {
+        if (isGone(err)) throw err
         return false
       } finally {
         fs.rmSync(probe, { force: true })

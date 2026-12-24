@@ -4,12 +4,14 @@
 // beside the view (app/bench.js), one at a time; and the deviation's legend.
 
 import { $, detail, level, mmText, viewer } from '../app/core.js'
+import { leavePlaces } from '../app/places.js'
 import { pointing, setAskPointing } from '../app/pointing.js'
 import { pickTab } from '../app/tabs.js'
 import { showLook, syncLook } from '../app/view.js'
 import { num } from '../format.js'
-import { t } from '../i18n.js'
+import { len, tu } from '../lengths.js'
 import { decorate } from '../icons.js'
+import { setAxesPicking } from './axes.js'
 import { putMarksAway } from './brush.js'
 import { startFaces, stopFaces } from './faces.js'
 import { setPlacing } from './hints.js'
@@ -47,7 +49,8 @@ export function lendTools(tools) {
   syncTools()
 }
 const shownInSimple = (tool) => borrowed === tool || lent.has(tool)
-function toolShown(tool) {
+/** Whether a tool applies to the part shown, at this level. */
+export function toolShown(tool) {
   const b = document.querySelector(`[data-tool="${tool}"]`)
   return toolAvail[tool] && !(level() === 'simple' && b?.classList.contains('eng') && !shownInSimple(tool))
 }
@@ -62,6 +65,7 @@ export function syncTools() {
   const studio = level() === 'engineer' && !$('#v-studio').hidden ? $('#v-studio') : null
   for (const g of document.querySelectorAll('.vgroup')) g.hidden = !g.contains(studio) && ![...g.querySelectorAll('[data-tool]')].some((b) => toolShown(b.dataset.tool))
   $('#v-panel-h').textContent = document.querySelector(`[data-tool="${openTool}"]`)?.textContent ?? ''
+  $('#v-panel-help').dataset.help = openTool
   $('#v-panels').classList.toggle('open', Boolean(openTool))
   // "More tools" offers the tools that apply to the part shown, and are not over the view already.
   for (const b of document.querySelectorAll('[data-borrow]')) b.hidden = !toolAvail[b.dataset.borrow] || lent.has(b.dataset.borrow)
@@ -103,10 +107,12 @@ export function closeTool() {
     showMeasures()
   }
   if (was === 'hints') setPlacing(false)
+  if (was === 'axes') setAxesPicking('')
   if (was === 'feature' && pointing === 'add') setAskPointing(false)
   if (was === 'regions') hideRegions()
   // The colours were this tool's: the part's faces again, unless its colours were what was looked at before, or are still asked for (Inferred).
   if (was === 'deviation' && lookBefore === 'faces' && !$('#v-inferred').checked) showLook('faces')
+  if (was === 'deviation') leavePlaces()
   if (was === 'faces') stopFaces()
   if (was === 'prepare') {
     putMarksAway()
@@ -121,7 +127,14 @@ $('#v-panel-x').onclick = () => {
   closeTool()
   document.querySelector(`[data-tool="${was}"]`)?.focus()
 }
-for (const b of document.querySelectorAll('[data-tool]')) b.onclick = () => (openTool === b.dataset.tool ? closeTool() : openToolNamed(b.dataset.tool))
+for (const b of document.querySelectorAll('[data-tool]')) {
+  b.onclick = (e) => {
+    if (openTool === b.dataset.tool) return closeTool()
+    openToolNamed(b.dataset.tool)
+    // Opened by the keyboard, it goes on into the tool's box, whose name is said; a mouse leaves it where it is.
+    if (e.detail === 0 && document.activeElement === b) $('#v-panels').querySelector('[data-tool-panel]:not([hidden]) :is(input, select, button, a[href]):not(:disabled, [hidden])')?.focus()
+  }
+}
 /** Simple: an engineer's tool opened on its own from "More tools", its button shown beside Measure until it is closed. */
 function borrowTool(tool) {
   closeTool()
@@ -152,7 +165,7 @@ export function showDeviation(d) {
   const parts = []
   const pct = (v) => `${num(v, 1)} %`
   // Numbers only into the HTML (the deviation's settings come from the page's fields).
-  if (d.part) parts.push(t('Part: <b>{within}</b> of its surface within ±{T} mm of the scan; {unread} has no scan near it (grey; amber with Inferred on) — inferred or not scanned.', { within: pct(Number(d.part.within)), T: num(d.T), unread: pct(Number(d.part.unread)) }))
-  if (d.scan) parts.push(t('Scan: <b>{within}</b> of its points within ±{T} mm of the part.', { within: pct(Number(d.scan.within)), T: num(d.T) }))
+  if (d.part) parts.push(tu('Part: <b>{within}</b> of its surface within ±{T} mm of the scan; {unread} has no scan near it (grey; amber with Inferred on) — inferred or not scanned.', { within: pct(Number(d.part.within)), T: len(d.T), unread: pct(Number(d.part.unread)) }))
+  if (d.scan) parts.push(tu('Scan: <b>{within}</b> of its points within ±{T} mm of the part.', { within: pct(Number(d.scan.within)), T: len(d.T) }))
   $('#v-dev-stats').innerHTML = parts.join(' ')
 }

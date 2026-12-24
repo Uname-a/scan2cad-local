@@ -12,11 +12,15 @@ import { select } from './app/detail.js'
 import { connect } from './app/events.js'
 import { offerWhatsNew } from './app/guide.js'
 import { refresh, renderHeader, renderSetup } from './app/header.js'
+import { firstShown, lastPart } from './app/lastpart.js'
 import { setLevel } from './app/level.js'
 import { openSettings } from './app/settings.js'
+import { noteEdits } from './app/featureundo.js'
 import { editsWithNew, keepNew, sketchEdits, trackChanges, treeEdits } from './app/tree.js'
+import { forwardAgain } from './app/undo.js'
 import { showPurpose } from './app/upload.js'
 import { applyMouseStyle } from './app/view.js'
+import './toolbarkeys.js'
 import { initCalibration } from './calibration.js'
 import { initChoices } from './choices.js'
 import { initLive, liveChanged, liveState } from './live.js'
@@ -39,7 +43,10 @@ import './tools/faces.js'
 import './tools/measure.js'
 import './tools/cutaway.js'
 import './app/assumptions.js'
+import './app/places.js'
+import './app/nextstep.js'
 import './app/bench.js'
+import './app/featureacts.js'
 import './app/newscan.js'
 import './app/tabs.js'
 import './app/localmodels.js'
@@ -55,6 +62,9 @@ import './app/queue.js'
 import './app/storage.js'
 import './app/updates.js'
 import './app/scanners.js'
+import './app/viewmenus.js'
+import './app/tour.js'
+import { keepEdits } from './app/keptedits.js'
 
 // Choices before and around a run (choices.js): the cost, presets, building again with another model, comparing runs.
 initCalibration({ api, state: () => state, refresh: () => refresh() })
@@ -69,7 +79,7 @@ initSettingsFile({
 const shownDetail = () => (shownJob() ? detail : null)
 initChoices({ api, state: () => state, detail: shownDetail, select: (id) => select(id), refresh: () => refresh() })
 initPrinters({ api, state: () => state, refresh: () => refresh(), detail: () => detail, openSettings: (tab) => openSettings(tab) })
-initVersions({ api, state: () => state, detail: shownDetail, select: (id) => select(id), refresh: () => refresh() })
+initVersions({ forward: () => forwardAgain(), api, state: () => state, detail: shownDetail, select: (id) => select(id), refresh: () => refresh() })
 initLive({ api, edits: treeEdits, viewer: () => viewer, show: showDeviation, changed: trackChanges })
 initSketcher({
   api,
@@ -80,9 +90,17 @@ initSketcher({
     else if (ops.length) sketchEdits.set(sketch, ops)
     else sketchEdits.delete(sketch)
   },
+  stepped: keepEdits,
   closed: () => {
+    noteEdits()
     trackChanges()
     liveChanged(0)
+  },
+  scan: {
+    ui: () => state.settings?.ui,
+    keep: async (ui) => {
+      state.settings = await api('/api/settings', { method: 'POST', body: JSON.stringify({ ui }) })
+    },
   },
 })
 
@@ -110,11 +128,14 @@ showPurpose(state.settings?.pipeline?.purpose ?? 'cad')
 offerWhatsNew()
 connect()
 setInterval(() => api('/api/state').then((s) => (setState(s), liveState(s), renderHeader(), renderSetup())).catch(() => {}), 10000)
-// A job named in the address (#job=<id>: a scan opened from the file manager), else the newest.
+// A job named in the address (#job=<id>: a scan opened from the file manager), else as firstShown() has it.
 const jobInHash = () => location.hash.match(/job=([\w-]+)/)?.[1] ?? null
-// Else a job the app's stopping cut short, to pick up.
-const wanted = jobInHash() ?? state.jobs.find((j) => j.interrupted)?.id ?? null
-if (wanted || state.jobs[0]) select(wanted ?? state.jobs[0].id)
+const first = firstShown(state.jobs, jobInHash(), lastPart())
+if (first) {
+  select(first)
+  // Its row in sight, however far down a long list.
+  document.querySelector('#jobs .job.sel')?.scrollIntoView({ block: 'nearest' })
+}
 window.addEventListener('hashchange', async () => {
   const id = jobInHash()
   if (!id) return

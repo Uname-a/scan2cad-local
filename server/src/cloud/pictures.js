@@ -93,9 +93,10 @@ export const letterOf = (k) => (k < 26 ? String.fromCharCode(65 + k) : letterOf(
 /**
  * One view of points as an RGBA image: { width, height, data }. cloud: { positions, count, colors? }; colourOf(i) →
  * [r, g, b] for each point, its own colour or grey by default; only: the points to draw, by number (all by default):
- * the others are not there, and hide nothing; box: the region to fit ({ min, max }, all the points by default); labels: [{ text, at: [x, y, z] }] written where they fall; title written top left.
+ * the others are not there, and hide nothing; box: the region to fit ({ min, max }, all the points by default); labels: [{ text, at: [x, y, z] }] written where they fall; title written top left; bar:
+ * a scale bar at the foot.
  */
-export function drawView(cloud, { view = 'iso', width = 480, height = 360, colourOf = null, only = null, box = null, labels = [], title = null, spacing = null } = {}) {
+export function drawView(cloud, { view = 'iso', width = 480, height = 360, colourOf = null, only = null, box = null, labels = [], title = null, spacing = null, bar: withBar = true } = {}) {
   const { r, u, f } = axesOf(view)
   const n = cloud.count
   const P = cloud.positions
@@ -193,6 +194,14 @@ export function drawView(cloud, { view = 'iso', width = 480, height = 360, colou
     const s = 3
     writeText(img, l.text, px - Math.round((l.text.length * 6 * s) / 2), py - Math.round(3.5 * s), { s, colour: [0, 0, 0] })
   }
+  if (withBar) drawBar(img, scale)
+  if (title) writeText(img, title, 8, 8, { s: 2 })
+  return img
+}
+
+/** A scale bar at a picture's foot, scale pixels a millimetre. */
+function drawBar({ width, height, data }, scale) {
+  const img = { width, height, data }
   // A scale bar: a round length about a fifth of the picture wide.
   const want = (width / 5) / scale
   const pow = 10 ** Math.floor(Math.log10(want))
@@ -200,8 +209,6 @@ export function drawView(cloud, { view = 'iso', width = 480, height = 360, colou
   const bar = Math.round(len * scale)
   for (let y = height - 14; y < height - 10; y++) for (let x = 12; x < 12 + bar && x < width; x++) data.set([30, 30, 34, 255], 4 * (y * width + x))
   writeText(img, `${Number(len.toPrecision(2))} MM`, 12, height - 30, { s: 2 })
-  if (title) writeText(img, title, 8, 8, { s: 2 })
-  return img
 }
 
 /** Images side by side in rows of cols, a thin line between: one image. */

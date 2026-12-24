@@ -4,10 +4,12 @@
 // over the view, Settings' panes, the menus, the tabs — so whatever is added to
 // one of those is found here with nothing written down twice.
 
-import { $, esc, level, selected, shownJob, state } from './core.js'
+import { $, esc, selected, shownJob, state } from './core.js'
 import { t } from '../i18n.js'
+import { otherLevel, wordsOf } from '../viewmenu.js'
 import { select } from './detail.js'
 import { openGuide } from './guide.js'
+import { foundBy, foundWords } from '../partsearch.js'
 import { matching } from './match.js'
 import { openNew } from './newscan.js'
 import { openSettings } from './settings.js'
@@ -24,19 +26,6 @@ const MOST = 80
 let entries = []
 let shown = []
 let at = -1
-
-/** Not this level's: the engineer's in Simple, or the other way round. */
-const otherLevel = (el) => Boolean(el.closest(level() === 'simple' ? '.eng' : '.simple-only'))
-/** What a button says: its words at this level, without its picture, its arrow or a file's size. */
-function wordsOf(el) {
-  const out = []
-  const walk = (n) => {
-    if (n.nodeType === 3) out.push(n.nodeValue)
-    else if (n.nodeType === 1 && !n.matches('svg, .size, [hidden]') && (n === el || !otherLevel(n))) n.childNodes.forEach(walk)
-  }
-  el.childNodes.forEach(walk)
-  return out.join(' ').replace(/▾/g, '').replace(/\s+/g, ' ').trim()
-}
 
 /** The buttons and links of a part of the page as entries: those offered now, each done by a click on it. */
 const fromPage = (selector, where) =>
@@ -61,6 +50,7 @@ function gather() {
       list.push(...fromPage('#v-more .menu-list > button:not([data-show-engineer])', t('Tool')))
       list.push(...fromPage('#v-fit, #v-show .menu-list > button', t('View')))
     }
+    if (!$('#d-next').hidden) list.push(...fromPage('#d-next button', part))
     if (!$('#d-tabs').hidden) list.push(...fromPage('[data-dtab]', part))
     if (!$('#d-versions').hidden) list.push({ name: t('Undo the last change'), where: part, run: () => undoLast() })
     list.push(...fromPage('.d-actions > button', part))
@@ -85,7 +75,7 @@ function gather() {
       $('#guide-about').scrollIntoView({ block: 'nearest' })
     },
   })
-  for (const j of state.jobs) list.push({ name: j.name, where: `${t('Open part')} · ${badgeOf(j).text}`, part: true, off: j.id === selected ? t('Shown now') : '', run: () => select(j.id) })
+  for (const j of state.jobs) list.push({ name: j.name, where: `${t('Open part')} · ${badgeOf(j).text}`, part: true, found: (words) => foundBy(j, words), foundAt: (words) => foundWords(j, words), off: j.id === selected ? t('Shown now') : '', run: () => select(j.id) })
   return list
 }
 
@@ -106,7 +96,7 @@ function render() {
   shown = typed ? matching(typed, entries.map((e) => ({ more: e.where, ...e }))) : entries.filter((e) => !e.off && (!e.part || ++parts <= FEW_PARTS))
   shown = shown.slice(0, MOST)
   box.innerHTML = shown
-    .map((e, i) => `<li role="option" id="pal-o-${i}" aria-selected="false"${e.off ? ' aria-disabled="true"' : ''}><span class="pal-name">${esc(e.name)}${e.off ? ` <span class="pal-off">${esc(e.off)}</span>` : ''}</span><span class="pal-where">${esc(e.where)}</span></li>`)
+    .map((e, i) => `<li role="option" id="pal-o-${i}" aria-selected="false"${e.off ? ' aria-disabled="true"' : ''}><span class="pal-name">${esc(e.name)}${e.off ? ` <span class="pal-off">${esc(e.off)}</span>` : ''}${typed && e.foundAt?.(typed) ? `<span class="pal-found">${esc(e.foundAt(typed))}</span>` : ''}</span><span class="pal-where">${esc(e.where)}</span></li>`)
     .join('')
   box.hidden = !shown.length
   field.setAttribute('aria-expanded', String(shown.length > 0))

@@ -14,6 +14,7 @@ import { SETTINGS_FILE } from './config.js'
 import { PROVIDERS, isLocalUrl } from './providers.js'
 import { writeFileAtomic } from './atomic.js'
 import { LANGUAGES } from '../public/i18n.js'
+import { SIZES } from '../public/lengths.js'
 import { DEFAULT_STYLE, styleName } from '../public/navstyles.js'
 import { keptCalibrations } from './calibration.js'
 import { keptLastFor, keptPresets } from './cloud/cleanpresets.js'
@@ -29,6 +30,8 @@ export function clampSteps(v) {
 
 /** The window's levels of detail (public/app/level.js): simple, or engineer with every tool. */
 export const UI_LEVELS = ['simple', 'engineer']
+/** The parts' list: a row a part, or a grid of their pictures (STUDIO.md W56). */
+export const UI_LISTS = ['rows', 'pictures']
 
 export const DEFAULTS = {
   /** The model that drives the reverse engineering. */
@@ -126,8 +129,13 @@ export const DEFAULTS = {
   setup: { done: false, choice: null, at: null },
   /** The app's language: auto (this computer's, else English) or one of public/i18n.js LANGUAGES.
    *  The 3D view's mouse and keys as a CAD program has them (public/navstyles.js MOUSE_STYLES): Fusion unless chosen.
-   *  The level of detail the window shows: simple (the default: the part, its files, asking for a change) or engineer (every tool). */
-  ui: { language: 'auto', mouseStyle: DEFAULT_STYLE, level: 'simple', onClose: 'ask' },
+   *  sizes: the unit lengths are shown and typed in, mm or in (public/lengths.js); all that is kept is in mm.
+   *  flatView: the 3D views drawn without perspective (public/flatview.js), in Engineer and in Studio.
+   *  The level of detail the window shows: simple (the default: the part, its files, asking for a change) or engineer (every tool).
+   *  tour: the first look round (public/app/tour.js) seen, for each path: Scan to CAD, Clean a scan.
+   *  The sketch editor (public/sketchscan.js): what it shows under the sketch, the scan's cut or the scan itself; of the
+   *  scan, what lies within so many millimetres of the sheet (0: all of it), and how strongly, in percent. */
+  ui: { language: 'auto', sizes: 'mm', mouseStyle: DEFAULT_STYLE, flatView: false, level: 'simple', list: 'rows', onClose: 'ask', sketchShow: 'cut', sketchWithin: 0, sketchStrength: 60, tour: { cad: false, clean: false } },
   /** What the AI model reads (AUDIT F9): hideNames, the part's and its files' names kept out of what is sent — the part
    *  called "part", its scans "part.stl" and the like (agent.js nameHider). A job can say otherwise. */
   privacy: { hideNames: false },
@@ -182,6 +190,8 @@ const RANGES = {
   // Millions of tokens a run may read and write together, whatever they cost; 0 for none (agent.js).
   'llm.maxRunMTokens': [0, 1000],
   'presets[].tolerance': [0.001, 100],
+  'ui.sketchWithin': [0, 10_000],
+  'ui.sketchStrength': [5, 100],
 }
 /** The settings that are one of a few words. */
 const CHOICES = {
@@ -191,6 +201,7 @@ const CHOICES = {
   'fallback.provider': Object.keys(PROVIDERS).filter((p) => p !== 'local'),
   // Closing the desktop app's window while the inbox is on (PLAN UX-8): ask, keep running in the tray, or quit.
   'ui.onClose': ['ask', 'tray', 'quit'],
+  'ui.sketchShow': ['cut', 'scan'],
   'pipeline.purpose': ['cad', 'print', 'inspect', 'sheet', 'clean'],
   'pipeline.stepSchema': ['AP214', 'AP242'],
   'engine.graphics': ['auto', 'card', 'software'],
@@ -555,7 +566,10 @@ export class Settings {
     this.data.pipeline.printClearanceMm = Number.isFinite(pc) && pc >= 0 && pc <= 1 ? pc : 0.15
     if (this.data.ui.language !== 'auto' && !LANGUAGES.some((l) => l.code === this.data.ui.language)) this.data.ui.language = 'auto'
     this.data.ui.mouseStyle = styleName(this.data.ui.mouseStyle)
+    this.data.ui.flatView = this.data.ui.flatView === true
+    if (!SIZES.includes(this.data.ui.sizes)) this.data.ui.sizes = 'mm'
     if (!UI_LEVELS.includes(this.data.ui.level)) this.data.ui.level = 'simple'
+    if (!UI_LISTS.includes(this.data.ui.list)) this.data.ui.list = 'rows'
     this.save()
     // keyDropped: this save changed a keyed provider's address without a key for it, so the key was dropped.
     return { ...this.publicView(), keyDropped: this.keyDropped }
@@ -564,7 +578,7 @@ export class Settings {
   /**
    * Settings back to how the app came (PLAN UX-9), but for what the person set up and would have to do again: the
    * keys and their addresses, the AI model chosen and where it runs, whether one is used, the engine's consent, the
-   * inbox, the watched folder, the add-ons and each scanner program's projects folder, the presets, the scanner calibrations, the report's name and logo, the language and level, and the setup. Returns the public view.
+   * inbox, the watched folder, the add-ons and each scanner program's projects folder, the presets, the scanner calibrations, the report's name and logo, the language, the unit and level, and the setup. Returns the public view.
    */
   reset() {
     const d = this.data
@@ -583,7 +597,7 @@ export class Settings {
       printers: d.printers,
       report: d.report,
       setup: d.setup,
-      ui: { language: d.ui.language, level: d.ui.level },
+      ui: { language: d.ui.language, sizes: d.ui.sizes, level: d.ui.level, list: d.ui.list, tour: d.ui.tour },
     }
     this.data = checkValues(deepMerge(DEFAULTS, structuredClone(kept)))
     this.save()

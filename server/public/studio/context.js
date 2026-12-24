@@ -8,13 +8,14 @@
 import { t } from '../i18n.js'
 import { ask, fail } from '../ui.js'
 import { COMMANDS, available, commandOf } from './commands.js'
-import { pickResolver } from './formmodel.js'
+import { labelOf, pickResolver } from './formmodel.js'
 import { deleteFeature, suppressFeature } from './history.js'
+import { lastUsed, withKey } from './keys.js'
 import { removeElement } from './objects.js'
-import { call, on, session } from './session.js'
+import { call, on, session, toolDef } from './session.js'
 import { run } from './shell-act.js'
 import { $, make, picture } from './shell-ui.js'
-import { editFeature, openCommand, openNow } from './toolbox.js'
+import { editFeature, openCommand, openNow, openTool } from './toolbox.js'
 import { picked, setPicked } from './view.js'
 
 /** What each pick offers of the ribbon, in order; a list by kind goes before the entries' own needs. */
@@ -79,10 +80,35 @@ async function openWith(id) {
     if (!preset) return fail(new Error(t('The engine finds nothing there: pick it again, a little to the side.')))
     // The buttons are for this one pick: the tool has it now.
     setPicked(null)
-    await openCommand(id, preset)
+    await openCommand(id, preset, p)
   } catch (err) {
     fail(err)
   }
+}
+
+// ---- a tool by a key, and the last one again (W63)
+
+/** Open a ribbon tool with what is picked in it, where what is picked is for it; else as the ribbon does. */
+export function openFor(id) {
+  const p = pickedNow()
+  const entry = commandOf(id)
+  if (!entry || !available(entry)) return undefined
+  return p && (OFFER[p.type]?.includes(id) || entry.needs === p.type) && fits(entry, p) ? openWith(id) : openCommand(id)
+}
+
+/** The tool used last that this engine has: { label, icon, run }, or null. For Enter, and for a menu's "The last tool again". */
+export function lastTool() {
+  for (const key of lastUsed()) {
+    const name = key.slice(2)
+    if (key.startsWith('c:')) {
+      const c = commandOf(name)
+      if (c && available(c)) return { label: t(c.label), icon: c.icon, run: () => openFor(c.id) }
+    } else {
+      const def = toolDef(name)
+      if (def) return { label: def.title ?? labelOf(name), icon: 'tool', run: () => openTool(name) }
+    }
+  }
+  return null
 }
 
 async function rename(e) {
@@ -118,19 +144,25 @@ const nameOf = (p) => {
   return list.find((x) => x.id === p.id)?.name ?? ''
 }
 
+/** What is picked and what it offers: { name, buttons: [{ label, icon, title?, run }] }, or null. */
+export function offered() {
+  const p = pickedNow()
+  // While a tool is open its own Pick buttons do the picking.
+  if (!p || openNow() || session.ended || !session.state) return null
+  const more = COMMANDS.filter((c) => c.needs === p.type).map((c) => c.id)
+  const ids = [...new Set([...(OFFER[p.type] ?? []), ...(OFFER[p.type] ? [] : more)])]
+  const buttons = [...ids.map(commandOf).filter((c) => fits(c, p)).map((c) => ({ label: t(c.label), icon: c.icon, title: withKey(t(c.tip), c.id), run: () => openWith(c.id) })), ...own(p)]
+  return buttons.length ? { name: nameOf(p), buttons } : null
+}
+
 function draw() {
   const el = $('#st-context')
   const had = el.contains(document.activeElement) ? document.activeElement.textContent : null
-  const p = pickedNow()
+  const now = offered()
   el.replaceChildren()
-  // While a tool is open its own Pick buttons do the picking.
-  if (!p || openNow() || session.ended || !session.state) return
-  const more = COMMANDS.filter((c) => c.needs === p.type).map((c) => c.id)
-  const ids = [...new Set([...(OFFER[p.type] ?? []), ...(OFFER[p.type] ? [] : more)])]
-  const buttons = [...ids.map(commandOf).filter((c) => fits(c, p)).map((c) => ({ label: t(c.label), icon: c.icon, title: t(c.tip), run: () => openWith(c.id) })), ...own(p)]
-  if (!buttons.length) return
-  const bar = make('div', { class: 'ctx', role: 'toolbar', 'aria-label': t('For what is picked') }, make('span', { class: 'ctx-name dim', text: nameOf(p) }))
-  for (const b of buttons) bar.append(make('button', { class: 'small', title: b.title, disabled: session.busy, click: b.run }, picture(b.icon, 16), make('span', { text: b.label })))
+  if (!now) return
+  const bar = make('div', { class: 'ctx', role: 'toolbar', 'aria-label': t('For what is picked') }, make('span', { class: 'ctx-name dim', text: now.name }))
+  for (const b of now.buttons) bar.append(make('button', { class: 'small', title: b.title, disabled: session.busy, click: b.run }, picture(b.icon, 16), make('span', { text: b.label })))
   el.append(bar)
   if (had) [...bar.querySelectorAll('button')].find((b) => b.textContent === had)?.focus()
 }

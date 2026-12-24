@@ -13,11 +13,13 @@
 //          beat                             { ok: true }
 //          undo | redo | reset              { state }
 //          stop                             { ok: true, stopped: how many calls }
+//          sketch { sketch: { id, bar } | null }  { ok: true }; the sketch editor opened on a sketch, or away
+//          save                             { ok: true }; the session as it stands saved beside the part
 //          keep                             the job's summary; the session is over
 //          discard                          { ok: true }; the session is over
 //   GET  /api/jobs/:id/studio/tools         { tools: [{ name, group, title, description, inputSchema, changes }], kinds }
 //   POST /api/jobs/:id/studio/call { tool, args }
-//                                           { ok, json, text, images, error, stopped?, state? }
+//                                           { ok, json, text, images, error, stopped?, lost?, state? }
 //   POST /api/jobs/:id/studio/shape         { seq, solid, faces, colours, fit, before, failed }
 //   GET  /api/jobs/:id/studio/shape/:seq/(stl|faces|scan|reference)
 //
@@ -37,15 +39,21 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { isGone } from './afresh.js'
 import { writeFileAtomic } from './atomic.js'
 import { confineCall, opensSession, READS_INTO_PART } from './enginetools.js'
 import { readMakers } from './makers.js'
+import { toolRefused } from './manycopies.js'
 import { summarizeModel } from './model.js'
+import { BY_HAND, handProject } from './byhand.js'
 import { closedSolid, ENGINE_EDIT_FILE, projectFiles, waitForBodies } from './pipeline.js'
-import { compareScore } from './profile.js'
+import { markCarried, shareCounted } from './pastbreak.js'
+import { compareCounts, compareScore } from './profile.js'
 import { dropEmptyWork } from './provenance.js'
-import { measureLiveApart, stepFacesApart } from './scanwork.js'
+import { sessionScanMesh } from './scanmesh.js'
+import { measureLiveApart, scanMeshApart, stepFacesApart } from './scanwork.js'
 import { whole } from './spilled.js'
+import { inTime, settledIn, STEP_LIMIT_MS, STOP_WAIT_MS } from './steplimit.js'
 
 /** A finished part's statuses a session may be opened on. */
 const FINISHED = new Set(['done', 'target_reached', 'not_done', 'changed'])
@@ -55,10 +63,14 @@ export const STUDIO_INPUT = 'studio'
 /** The session of a window gone quiet, or as it stood at the last shape: the engine's project, and what was done beside it. */
 export const AUTOSAVE_FILE = 'studio-autosave.bananascan'
 const AUTOSAVE_NOTE = 'studio-autosave.json'
+/** The same as it was when a change asked for in words began (askBegun). */
+export const ASKED_FILE = 'studio-before-asked.bananascan'
 const AUTOSAVE_NEW = 'studio-autosave.new.bananascan'
 /** Without a word from the window for this long, and nothing running, the session is saved and the engine let go. */
 export const QUIET_MS = 3 * 60 * 1000
 const LOOK_EVERY_MS = 10 * 1000
+/** How long the engine's stop waits for the session to be saved, by a page that answers at all (STOP_WAIT_MS); one that does not is not waited for. */
+const LEAVE_MS = 30 * 1000
 /** How long a change is given to build a solid before it is said to leave none. */
 const SOLID_MS = 2000
 /** The engine's undo history holds this many steps; past it the oldest fall off. */
@@ -72,11 +84,18 @@ export class StudioError extends Error {
   }
 }
 
-/** Codes the service answers with 409; any other is 400. */
-export const STUDIO_CONFLICTS = new Set(['busy', 'ended', 'stopped', 'engine'])
+/** What stands before the line of a step the app's own AI model made (studioask.js). */
+export const BY_MODEL = 'AI model'
 
+/** Codes the service answers with 409; any other is 400. */
+export const STUDIO_CONFLICTS = new Set(['busy', 'ended', 'stopped', 'lost', 'engine'])
+
+/** A change asked for in words that the engine froze under twice (askBegun). title: the tool's it was in; back: the part put back as it was before. */
+const twiceWords = (title, back) => `The engine stopped answering a second time in this change${title ? `, during “${title}”` : ''}: the change stops here. The part is as it was ${back ? 'before it' : 'last saved'}.`
 const OVER = 'This part is not open in Studio any more.'
 /** The engine's words without its code in front ("invalid_state: There is nothing to undo."). */
+/** What the engine says of a changed extrude that has no sketch. */
+const NO_SKETCH = 'There is no feature 0.'
 const plain = (err) => String(err?.message ?? err).replace(/^[a-z][a-z0-9_]*: /, '')
 
 /** A tool's group: its name's first word, and of the reverse tools the second too, reverse_body_check → reverse.body. */
@@ -96,6 +115,9 @@ export function toolChanges(tool) {
   const says = tool.annotations?.readOnlyHint
   return typeof says === 'boolean' ? !says : !READS.test(tool.name)
 }
+
+/** Where the scan lies, to tell that it was moved. */
+const boundsOf = (state) => JSON.stringify(state?.scan?.bounds ?? null)
 
 const firstSentence = (text) => String(text ?? '').split(/(?<=[.!?])\s|\n/)[0].trim()
 
@@ -143,7 +165,7 @@ export class Studio {
    * busy(id): why the engine cannot be had now for that part, or null. stopLive(): the live view let go of the engine.
    * tell({ job, open }): a part opened, or its session over. now: the clock. steps: the pipeline's, for a test's own.
    */
-  constructor({ engine, jobs, log = () => {}, busy = () => null, stopLive = async () => {}, tell = () => {}, now = Date.now, steps = {} }) {
+  constructor({ engine, jobs, log = () => {}, busy = () => null, stopLive = async () => {}, tell = () => {}, now = Date.now, steps = {}, stepMs = STEP_LIMIT_MS, leaveMs = LEAVE_MS, heardMs = STOP_WAIT_MS }) {
     this.engine = engine
     this.jobs = jobs
     this.log = log
@@ -151,7 +173,10 @@ export class Studio {
     this.stopLive = stopLive
     this.tell = tell
     this.now = now
-    this.steps = { waitForBodies, measure: measureLiveApart, readFaces: stepFacesApart, ...steps }
+    this.stepMs = stepMs
+    this.leaveMs = leaveMs
+    this.heardMs = heardMs
+    this.steps = { waitForBodies, measure: measureLiveApart, readFaces: stepFacesApart, scanMesh: scanMeshApart, ...steps }
     /** The part open: see open(). Set as long as the engine is held. */
     this.session = null
     /** The engine's work, one step after another. */
@@ -172,12 +197,18 @@ export class Studio {
     const job = this.jobs.get(id)
     if (!job) return { code: 'gone', message: 'No such job' }
     if (['queued', 'running'].includes(job.status)) return { code: 'busy', message: 'This part is being built: open it in Studio when it has finished.' }
-    if (!FINISHED.has(job.status)) return { code: 'gone', message: 'Only a finished part can be opened in Studio.' }
-    if (!fs.existsSync(projectFiles(this.jobs.dirOf(id), job.name).project)) return { code: 'gone', message: 'This part has no Banana Scan project to open.' }
+    if (!FINISHED.has(job.status) && job.status !== BY_HAND) return { code: 'gone', message: 'Only a finished part can be opened in Studio.' }
+    if (!fs.existsSync(this.#project(job))) return { code: 'gone', message: 'This part has no Banana Scan project to open.' }
     if (!(this.#result(id)?.tolerance?.T > 0)) return { code: 'gone', message: 'This part has no tolerance to measure by.' }
     if (this.session && this.session.id !== id) return { code: 'busy', message: `${this.jobs.get(this.session.id)?.name ?? 'Another part'} is open in Studio: update it or discard its changes first.` }
     const why = this.busy(id)
     return why ? { code: 'busy', message: why } : null
+  }
+
+  /** What is opened: a finished part's project, or the prepared scan's of a part modelled by hand (byhand.js). */
+  #project(job) {
+    const dir = this.jobs.dirOf(job.id)
+    return job.status === BY_HAND ? handProject(dir) : projectFiles(dir, job.name).project
   }
 
   #result(id) {
@@ -201,7 +232,7 @@ export class Studio {
   }
 
   #dropAutosave(dir) {
-    for (const f of [AUTOSAVE_FILE, AUTOSAVE_NOTE, AUTOSAVE_NEW]) {
+    for (const f of [AUTOSAVE_FILE, AUTOSAVE_NOTE, AUTOSAVE_NEW, ASKED_FILE]) {
       try {
         fs.rmSync(path.join(dir, f), { force: true })
       } catch {
@@ -233,7 +264,9 @@ export class Studio {
   /**
    * A step done after the ones before it. fn is given the calls: call (an engine tool, its answer whole), tryCall (null
    * where refused) and signal. quiet: the app's own step, no sign of the window. Stopped by stop() ('stopped'), or cut
-   * short by the session's end or the engine's page lost ('ended').
+   * short by the session's end or the engine's page lost ('ended'). A page that froze under it (pagewatch.js) is started
+   * afresh with the part as it was last saved, and the session goes on from there ('lost', with the state).
+   * While a change asked for in words is made (s.asked), the app's own steps are gone on from too: the change is told.
    */
   #then(s, what, fn, { quiet = false } = {}) {
     const ac = new AbortController()
@@ -251,15 +284,22 @@ export class Studio {
       } catch (err) {
         if (err instanceof StudioError && err.code !== 'ended') throw err
         if (this.session !== s || s.over) throw new StudioError('ended', OVER)
-        if (err.code === 'page_lost') {
+        let gone = err.code === 'page_lost' ? err : null
+        if (!gone && ac.signal.aborted) {
+          // The engine was made to stop what it was building: the part may stand differently now.
+          const failed = s.state ? await this.#refresh(s, { line: 'Stopped a step' }).then(() => null, (e) => e) : null
+          if (failed?.code !== 'page_lost') throw new StudioError('stopped', 'Stopped.')
+          if (this.session !== s || s.over) throw new StudioError('ended', OVER)
+          gone = failed
+        }
+        if (gone) {
+          // Not for the app's own steps, which the window does not hear the end of, nor as the session opens or is left.
+          const goesOn = gone.frozen && (!quiet || s.asked) && s.state && what !== 'open' && !s.leaving
+          const lost = goesOn ? await this.#thawed(s, what, ac.signal.aborted).catch(() => null) : null
+          if (lost) throw lost
           const saved = Boolean(this.#autosaved(s.id))
           this.#finish(s)
           throw new StudioError('ended', `The engine’s page was lost, and this session with it. ${saved ? 'It can be picked up as it stood at the last look: open the part in Studio again.' : 'Open the part in Studio again.'}`)
-        }
-        if (ac.signal.aborted) {
-          // The engine was made to stop what it was building: the part may stand differently now.
-          if (s.state) await this.#refresh(s, { line: 'Stopped a step' }).catch(() => {})
-          throw new StudioError('stopped', 'Stopped.')
         }
         throw err
       } finally {
@@ -294,9 +334,11 @@ export class Studio {
   async open(id, { from = null } = {}) {
     // A session just ended lets the engine settle first.
     if (this.session?.over) await this.closing
-    const opened = (s) => ({ state: s.state, T: s.T, tools: toolList(this.engine.tools ?? new Map()).tools.length })
+    const opened = (s, left = null) => ({ state: s.state, T: s.T, tools: toolList(this.engine.tools ?? new Map()).tools.length, left })
     if (this.session?.id === id) {
       const s = this.session
+      // The window went away with its sketch editor open, and is back.
+      if (s.state && s.sketch) return this.#then(s, 'open', async ({ tryCall }) => opened(s, await this.#endSketch(s, tryCall)))
       return s.state ? ((s.last = this.now()), opened(s)) : this.#then(s, 'open', async () => opened(s))
     }
     const no = this.#refusal(id)
@@ -312,9 +354,15 @@ export class Studio {
       name: job.name,
       since: new Date(this.now()).toISOString(),
       T: this.#result(id).tolerance.T,
-      project: saved ? path.join(dir, AUTOSAVE_FILE) : projectFiles(dir, job.name).project,
+      project: saved ? path.join(dir, AUTOSAVE_FILE) : this.#project(job),
+      // A scan with no part yet (byhand.js): "Update the part" ends its run, and there is no part to compare with.
+      byHand: job.status === BY_HAND,
+      // Known to hold no solid yet: none is waited for as it opens.
+      bodiless: job.status === BY_HAND && (!saved || saved.solid === false),
       // What was done before this session, where it picks one up.
       saved: Boolean(saved),
+      // The sketch open in the window's editor, or null: see sketch().
+      sketch: null,
       earlier: saved?.did ?? [],
       // One item a step of the engine's history since the opening: its line, or null where one call made several.
       steps: [],
@@ -334,6 +382,11 @@ export class Studio {
       calls: new Set(),
       abort: new AbortController(),
       over: false,
+      // How often the engine was started afresh under it, and the change asked for in words that is being made: see askBegun().
+      life: 0,
+      asked: null,
+      // What it was doing when it last froze.
+      froze: null,
     }
     this.session = s
     this.#clean(dir)
@@ -344,8 +397,9 @@ export class Studio {
         await this.engine.ensurePage()
         await this.#load(s, { call, signal })
         await this.#refresh(s, { must: true })
+        s.scanAt = boundsOf(s.state)
         s.fit = await this.#score(s, tryCall)
-        s.before ??= s.fit
+        if (!s.byHand) s.before ??= s.fit
         s.state = { ...s.state, fit: s.fit, before: s.before }
       } catch (err) {
         const stopped = signal.aborted
@@ -357,7 +411,7 @@ export class Studio {
         throw new StudioError(err.code ?? null, plain(err))
       }
       this.log(`Studio: ${s.name} is open${saved ? ', picked up where it was left' : ''}`)
-      return opened(s)
+      return opened(s, saved?.left ?? null)
     })
   }
 
@@ -366,10 +420,10 @@ export class Studio {
     await call('session_reset', { discard: true })
     await call('project_load', { path: s.project, discard: true })
     try {
-      await this.steps.waitForBodies(call, { log: () => {}, signal, ...(s.saved ? { solidMs: 10000 } : {}) })
+      await this.steps.waitForBodies(call, { log: () => {}, signal, ...(s.bodiless ? { solidMs: 0 } : s.saved ? { solidMs: 10000 } : {}) })
     } catch (err) {
       // A session may have been left at a point with no solid: the person goes on from there. A finished part has one.
-      if (!s.saved || err.code !== 'no_solid') throw err
+      if (!(s.saved || s.byHand) || err.code !== 'no_solid') throw err
     }
     s.mark = (await call('history_checkpoint'))?.json?.checkpoint
     if (!s.mark) throw new Error('The engine keeps no mark of the part.')
@@ -418,8 +472,19 @@ export class Studio {
   async leave() {
     const s = this.session
     if (!s || s.over) return this.closing
+    s.leaving = true
     for (const ac of s.calls) ac.abort()
-    await this.#leave(s)
+    // A frozen page saves nothing: the session stays as it was last saved, and nobody waits for it.
+    if (!(await this.engine.frozen?.())) {
+      // A small question first: a frozen page would take the whole of the save's time, and save nothing.
+      let hear
+      const heard = new Promise((r) => (hear = r))
+      const left = this.#leave(s, hear)
+      if ((await settledIn(Promise.race([heard, left]), this.heardMs)) && (await settledIn(left, this.leaveMs))) return
+    }
+    this.log(`Studio: the engine does not answer: the session of ${s.name} is closed as it was last saved`)
+    this.#finish(s)
+    this.work = Promise.resolve()
   }
 
   /** The job is gone: its session with it. */
@@ -427,10 +492,14 @@ export class Studio {
     if (this.session?.id === id && !this.session.over) await this.#shut(this.session)
   }
 
-  async #leave(s) {
-    await this.#then(s, 'autosave', async ({ call }) => {
+  /** heard(): the engine's page answers. */
+  async #leave(s, heard = null) {
+    s.leaving = true
+    await this.#then(s, 'autosave', async ({ call, tryCall }) => {
       try {
-        if (s.state) await this.#autosave(s, call)
+        if (heard) heard(await tryCall('session_state'))
+        const left = s.state ? await this.#endSketch(s, tryCall) : null
+        if (s.state) await this.#autosave(s, call, left)
       } finally {
         this.#finish(s)
       }
@@ -448,8 +517,116 @@ export class Studio {
     return true
   }
 
-  /** The engine's project saved beside the part, with what was done. Nothing changed: nothing to pick up. */
-  async #autosave(s, call) {
+  /** The session saved beside the part as it stands, unless it is already: what a step that never comes back goes back to. */
+  async save(id) {
+    const s = this.#of(id)
+    if (s.kept !== s.seq) {
+      const seq = s.seq
+      await this.#then(s, 'autosave', async ({ call }) => this.#autosave(s, call), { quiet: true })
+      s.kept = seq
+    }
+    return { ok: true }
+  }
+
+  /**
+   * A change asked for in words begins (studioask.js): the part saved as it stands, to be put back should the engine
+   * freeze under the change a second time. s.asked: { freezes, begun, before: its saved session's note (null: the part as
+   * made; undefined: it could not be saved) }.
+   */
+  async askBegun(id) {
+    const s = this.#of(id)
+    s.asked = { freezes: 0, begun: false, before: undefined }
+    try {
+      await this.save(id)
+      let note = null
+      if (this.#changed(s)) {
+        note = fs.readFileSync(path.join(s.dir, AUTOSAVE_NOTE), 'utf8')
+        await fs.promises.copyFile(path.join(s.dir, AUTOSAVE_FILE), path.join(s.dir, ASKED_FILE), fs.constants.COPYFILE_FICLONE)
+      }
+      s.asked.before = note
+    } catch (err) {
+      if (err instanceof StudioError || isGone(err)) throw err
+      this.log(`Studio: the part of ${s.name} could not be saved before the change asked for: ${plain(err)}`)
+    }
+    s.asked.begun = true
+  }
+
+  /** That change is over. s: the session it was made in, whatever became of it. */
+  askOver(s) {
+    s.asked = null
+    try {
+      fs.rmSync(path.join(s.dir, ASKED_FILE), { force: true })
+    } catch {
+      /* written over by the next */
+    }
+  }
+
+  /** The saved session as it was when the change asked for in words began, for #afresh to open. */
+  #backBeforeAsked(s) {
+    const { before } = s.asked
+    if (before === null) {
+      this.#dropAutosave(s.dir)
+      s.wrote = s.saved = false
+      return
+    }
+    fs.renameSync(path.join(s.dir, ASKED_FILE), path.join(s.dir, AUTOSAVE_FILE))
+    writeFileAtomic(path.join(s.dir, AUTOSAVE_NOTE), before)
+    s.wrote = true
+  }
+
+  /**
+   * A step that never came back (steplimit.js): the engine's page is taken for dead and closed, and the part opened in a
+   * fresh one as it was last saved, the session going on from there. Where that cannot be, the session is over.
+   */
+  async #afresh(s, why = `did not answer a sketch step in ${this.stepMs / 1000} s`) {
+    this.log(`Studio: the engine ${why}: the step is given up and the engine started afresh`)
+    // Its own calls: the step's may have been stopped.
+    const calls = this.#calls(s.abort.signal)
+    try {
+      await this.engine.stop?.()
+      await this.engine.ensurePage()
+      // Only this session's own: one left by another, not picked up when the part was opened, is not what it stood as.
+      const saved = s.wrote || s.saved ? this.#autosaved(s.id) : null
+      s.saved = Boolean(saved)
+      s.earlier = saved?.did ?? []
+      s.project = saved ? path.join(s.dir, AUTOSAVE_FILE) : this.#project(this.jobs.get(s.id))
+      s.shape = null
+      await this.#load(s, calls)
+      s.life++
+      s.seq++
+      await this.#refresh(s, { must: true })
+      s.kept = s.seq
+      return s.state
+    } catch (err) {
+      this.log(`Studio: the engine could not be started afresh: ${plain(err)}`)
+      // The session ends as with any page lost, and says whether it can be picked up (#then).
+      throw Object.assign(new Error('The page was lost.'), { code: 'page_lost' })
+    }
+  }
+
+  /**
+   * The engine's page frozen under a step, or not hearing its Stop, and closed (engine.js): the part as it was last saved
+   * on a fresh one. The refusal that says so, and what is lost, with the state.
+   */
+  async #thawed(s, what, stopped) {
+    const was = this.#did(s).length
+    const kept = s.kept === s.seq
+    const title = this.engine.tools?.get(what)?.title
+    // A second time under one change asked for in words: that change is over, the part as it stood before it.
+    const twice = !stopped && s.asked?.begun && ++s.asked.freezes > 1
+    const back = twice && s.asked.before !== undefined
+    if (back) this.#backBeforeAsked(s)
+    s.froze = what
+    const state = await this.#afresh(s, `stopped answering during ${what}`)
+    if (twice) return Object.assign(new StudioError('lost', twiceWords(title, back)), { state, over: true })
+    const n = kept ? 0 : Math.max(was - this.#did(s).length, 0)
+    const how = stopped ? 'The engine did not answer Stop, and was started afresh.' : `The engine stopped answering${title ? ` during “${title}”` : ''} and was started afresh.`
+    const part = !n ? 'The part is as it was before this step.' : `The part is as it was last saved: the ${n === 1 ? 'step before this one is' : `${n} steps before this one are`} lost too.`
+    return Object.assign(new StudioError('lost', `${how} ${part}`), { state })
+  }
+
+  /** The engine's project saved beside the part, with what was done. Nothing changed: nothing to pick up. left: the sketch that was open in the editor. */
+  async #autosave(s, call, left = null) {
     if (!this.#changed(s)) {
       if (s.wrote) this.#dropAutosave(s.dir)
       s.wrote = false
@@ -458,7 +635,7 @@ export class Studio {
     // Under another name first: a save cut short leaves the last one whole.
     const fresh = path.join(s.dir, AUTOSAVE_NEW)
     await call('project_save', { path: fresh })
-    writeFileAtomic(path.join(s.dir, AUTOSAVE_NOTE), JSON.stringify({ finished: this.jobs.get(s.id)?.finished ?? null, did: this.#did(s), before: s.before, at: new Date(this.now()).toISOString() }))
+    writeFileAtomic(path.join(s.dir, AUTOSAVE_NOTE), JSON.stringify({ finished: this.jobs.get(s.id)?.finished ?? null, did: this.#did(s), before: s.before, solid: s.shape?.of === s.seq ? s.shape.answer.solid : null, ...(left ? { left } : {}), at: new Date(this.now()).toISOString() }))
     fs.renameSync(fresh, path.join(s.dir, AUTOSAVE_FILE))
     s.wrote = true
   }
@@ -467,13 +644,22 @@ export class Studio {
   async keep(id) {
     const s = this.#of(id)
     return this.#then(s, 'keep', async ({ call, signal }) => {
-      if (!this.#changed(s)) throw new StudioError('unchanged', 'Nothing was changed: there is nothing to update the part with.')
+      if (!this.#changed(s)) throw new StudioError('unchanged', s.byHand ? 'Nothing is modelled yet: there is nothing to make the part of.' : 'Nothing was changed: there is nothing to update the part with.')
       try {
         await this.steps.waitForBodies(call, { log: () => {}, signal, solidMs: SOLID_MS, pauseMs: 250 })
       } catch (err) {
         // Queued, it would be refused, and what was done here lost with the session.
         if (err.code !== 'no_solid') throw err
+        if (s.byHand) throw new StudioError('no_solid', 'There is no closed solid yet: make one first, with a sketch and then Extrude or Revolve.')
         throw new StudioError('no_solid', 'The part has no closed solid as it stands: undo the last step, or mend it, then update the part.')
+      }
+      if (s.byHand) {
+        // The session as saved is what the run ends on, and stays until it has: one that fails is picked up from it.
+        await this.#autosave(s, call)
+        const made = this.jobs.finishByHand(id, { project: AUTOSAVE_FILE, note: AUTOSAVE_NOTE, did: this.#did(s) })
+        this.log(`Studio: ${s.name} is closed, the part to be checked and exported`)
+        this.#finish(s)
+        return made
       }
       await call('project_save', { path: path.join(s.dir, ENGINE_EDIT_FILE) })
       // Queued while the engine is still held: it starts once the session is over. One that is refused leaves the session open.
@@ -536,6 +722,7 @@ export class Studio {
         seq: s.seq,
         since: s.since,
         changed: this.#changed(s),
+        byHand: s.byHand,
         building: ['waiting', 'building'].includes(brief.build),
         canUndo: Boolean(session.history?.undo),
         canRedo: Boolean(session.history?.redo),
@@ -568,6 +755,57 @@ export class Studio {
   beat(id) {
     this.#of(id).last = this.now()
     return { ok: true }
+  }
+
+  /**
+   * The window's sketch editor opened on a sketch, said before it moves the rollback bar: { id, bar }, bar what
+   * reverse_feature_rollback takes to put it back; or null, away again, its end made by itself.
+   */
+  sketch(id, sketch = null) {
+    const s = this.#of(id)
+    s.last = this.now()
+    if (sketch !== null && (!Number.isInteger(sketch?.id) || !(sketch.bar?.to === null || Number.isInteger(sketch.bar?.to)))) throw new StudioError('bad', 'Name the sketch, and where the rollback bar stood.')
+    // was: the steps before the editor's; from: those with the bar moved, its first (call()).
+    s.sketch = sketch && { id: sketch.id, bar: sketch.bar.to, was: s.steps.length, from: null }
+    return { ok: true }
+  }
+
+  /**
+   * The window gone with its sketch editor open: the features the editor held back brought back, the sketch as it had
+   * got; the name of the sketch, or null where nothing was drawn. Its steps are one line of what was done, as Done has it.
+   */
+  async #endSketch(s, tryCall) {
+    const o = s.sketch
+    if (!o) return null
+    s.sketch = null
+    if (s.steps.length <= (o.from ?? o.was)) {
+      // Only the bar was moved: undone, there is nothing to pick up.
+      for (let n = s.steps.length - o.was; n > 0 && (await tryCall('history_undo')); n--) await this.#refresh(s, { how: 'undo' })
+      if (s.steps.length <= o.was) return null
+    }
+    const { name } = s.state.features.find((f) => f.id === o.id) ?? {}
+    await tryCall('reverse_feature_rollback', { to: o.bar, detail: 'none' })
+    await this.#refresh(s, { changes: true })
+    s.steps.fill(null, o.was)
+    s.steps[o.was] = didLine(this.engine.tools?.get('reverse_feature_update'), { feature: o.id }, null, s.state)
+    s.state = { ...s.state, did: this.#did(s) }
+    return name ?? null
+  }
+
+  /** How many steps the session has made and not undone. */
+  depth(id) {
+    return this.#of(id).steps.length
+  }
+
+  /** How often the engine was started afresh under the session: with it, the history and its checkpoints begin again. */
+  life(id) {
+    return this.#of(id).life
+  }
+
+  /** Whether a tool of the engine's may change the part, by its name. */
+  changes(tool) {
+    const def = this.engine.tools?.get(tool)
+    return Boolean(def) && toolChanges(def)
   }
 
   /** The calls under way and waiting are stopped; how many. */
@@ -613,8 +851,14 @@ export class Studio {
     })
   }
 
-  /** One tool run on the part: its answer, or the engine's refusal in its own words (ok: false). */
-  async call(id, tool, args = {}) {
+  /**
+   * One tool run on the part: its answer, or the engine's refusal in its own words (ok: false). step: one of the sketch
+   * editor's, given up after a time of its own. lost: true, given up, or the engine's page frozen: the part as last saved,
+   * in a fresh page. by: who made it where that is not the person (studioask.js), said in its line. life: the session's
+   * (life()) as who calls last knew it: started afresh since, the call is not made, but answered as one lost. over: true,
+   * lost for the second time under one change asked for in words, which ends with it.
+   */
+  async call(id, tool, args = {}, { step = false, by = null, life = null } = {}) {
     const s = this.#of(id)
     const def = this.engine.tools?.get(tool)
     const no = (error) => ({ ok: false, json: null, text: '', images: [], error })
@@ -628,27 +872,73 @@ export class Studio {
     const changes = toolChanges(def)
     const how = { history_undo: 'undo', history_redo: 'redo', history_restore: 'restore' }[tool] ?? null
     try {
-      return await this.#then(s, tool, async ({ call }) => {
+      return await this.#then(s, tool, async (calls) => {
+        if (life !== null && life !== s.life) {
+          const over = s.asked?.freezes > 1
+          throw Object.assign(new StudioError('lost', over ? twiceWords(null, s.asked.before !== undefined) : 'The engine stopped answering after your last call, and was started afresh. This call was not made. The part is as it was last saved.'), { state: s.state, over })
+        }
+        const call = step ? (name, given) => inTime(calls.call(name, given), { ms: this.stepMs, signal: calls.signal }) : calls.call
+        // The app's own AI model decides for itself; anyone else's slip is not sent.
+        const many = by === BY_MODEL ? null : toolRefused(tool, checked.args, s.state)
+        if (many) return no(many)
         let r = null
         let refused = null
         try {
           r = await call(tool, checked.args)
         } catch (err) {
           if (err.code === 'cancelled' || err.code === 'page_lost') throw err
+          if (err.code === 'stuck') return { ...no(`The engine did not answer in ${this.stepMs / 1000} s: this step was given up, and the engine started afresh.`), lost: true, state: await this.#afresh(s) }
           refused = plain(err)
+          if (tool === 'reverse_feature_update' && refused === NO_SKETCH) r = await this.#madeAllTheSame(s, checked.args.feature, calls)
+          if (r) refused = null
         } finally {
           if (READS_INTO_PART.has(tool)) this.#dropRead(s, checked.args)
         }
         const seq = s.seq
         // Refused, some of it may have been done all the same (the first of several features).
-        const state = changes ? await this.#refresh(s, how ? { how: refused ? 'restore' : how, n: refused ? 0 : how === 'restore' ? (r?.json?.undone?.length ?? 0) : 1 } : { line: didLine(def, checked.args, r?.json, s.state), changes: !refused }) : null
+        const state = changes ? await this.#refresh(s, how ? { how: refused ? 'restore' : how, n: refused ? 0 : how === 'restore' ? (r?.json?.undone?.length ?? 0) : 1 } : { line: `${by ? `${by}: ` : ''}${didLine(def, checked.args, r?.json, s.state)}`, changes: !refused }) : null
+        if (s.sketch && tool === 'reverse_feature_rollback') s.sketch.from ??= s.steps.length
         if (refused) return { ...no(refused), ...(state && s.seq !== seq ? { state } : {}) }
+        if (tool === 'reverse_body_review' && r.json?.places?.length) r = { ...r, json: await this.#carriedOn(s, r.json, checked.args, calls.tryCall) }
         return { ok: true, json: r.json ?? null, text: r.json == null ? (r.text ?? '') : '', images: r.images ?? [], error: null, ...(state ? { state } : {}) }
       })
     } catch (err) {
+      if (err.code === 'lost') return { ...no(err.message), lost: true, state: err.state, ...(err.over ? { over: true } : {}) }
       if (err.code === 'stopped') return { ...no(err.message), stopped: true, ...(s.state ? { state: s.state } : {}) }
       throw err
     }
+  }
+
+  /**
+   * An extrude pulled from a face, changed: the engine (0.15.11) makes the change, then looks for the sketch the extrude has
+   * none of and refuses (NO_SKETCH). The answer it owes, once the part is built; null where nothing was changed.
+   */
+  async #madeAllTheSame(s, id, { call }) {
+    const of = async (detail) => {
+      const json = (await call('reverse_feature_list', { feature: id, detail }))?.json
+      return json?.features ? json.features.find((f) => f.id === id || f.name === id) : json
+    }
+    if (!(await of('full'))?.face) return null
+    const { steps = 0 } = (await call('history_checkpoint'))?.json ?? {}
+    if (steps === s.depth && steps < HISTORY_STEPS) return null
+    while ((await call('bananascan_wait', { for: 'idle', timeoutSeconds: 40 }))?.json?.state === 'running');
+    const feature = await of('brief')
+    return feature ? { json: { feature, result: { status: feature.status, message: feature.message } } } : null
+  }
+
+  /**
+   * A review's answer with the places marked where a broken part was carried on past its scan, as the run marks its own
+   * (pastbreak.js), and the share of the scan without them (thisSide), by the engine's own count. args: the review's.
+   * Not once the scan was moved here: the run says where they are in the axes it left the part in.
+   */
+  async #carriedOn(s, review, args, tryCall) {
+    if (boundsOf(s.state) !== s.scanAt) return review
+    const places = markCarried(review.places, this.#result(s.id))
+    const boxes = places.filter((p) => p.pastBreak).map((p) => p.box)
+    if (!boxes.length) return review
+    const count = async (within) => compareCounts((await tryCall('reverse_body_compare', { tolerance: review.tolerance ?? s.T, detail: 'score', ...(args.bodies ? { bodies: args.bodies } : {}), ...(within ? { within } : {}) }))?.json)
+    const thisSide = await shareCounted(count, boxes)
+    return { ...review, places, ...(thisSide ? { thisSide } : {}) }
   }
 
   /** The part as it stands, built and read; its files in studio/<seq>/, of the latest two. */
@@ -689,7 +979,7 @@ export class Studio {
       return answer
     })
     // Kept beside the part after the answer is given: a page lost costs what was done since at most.
-    if (made.solid && !s.over && s.kept !== s.seq) {
+    if ((made.solid || s.byHand) && !s.over && s.kept !== s.seq) {
       const seq = s.seq
       this.#then(s, 'autosave', async ({ call }) => {
         await this.#autosave(s, call)
@@ -697,6 +987,16 @@ export class Studio {
       }, { quiet: true }).catch((err) => err.code !== 'ended' && this.log(`Studio: the session of ${s.name} could not be saved: ${plain(err)}`))
     }
     return made
+  }
+
+  /** The scan's triangles for the sketch editor (scanmesh.js): their file. */
+  async scanMesh(id) {
+    const s = this.#of(id)
+    s.scanMesh ??= sessionScanMesh({ dir: path.join(s.dir, STUDIO_DIR), then: (fn) => this.#then(s, 'export_stl', fn, { quiet: true }), write: (args) => this.steps.scanMesh(args, { signal: s.abort.signal }) }).catch((err) => {
+      s.scanMesh = null
+      throw this.session === s && !s.over ? err : new StudioError('ended', OVER)
+    })
+    return s.scanMesh
   }
 
   /** A file of a shape: 'stl', 'scan', 'reference' or 'faces', or null where it is not there. */

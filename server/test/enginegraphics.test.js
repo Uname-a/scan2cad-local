@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { BrowserHost, GRAPHICS_WATCH, browserArgs, cardName, graphicsChoice, graphicsRefusal, graphicsWords, softwareRenderer, softwareWanted } from '../src/browser.js'
+import { BrowserHost, GRAPHICS_WATCH, browserArgs, cardName, graphicsChoice, graphicsRefusal, graphicsWords, softwareRenderer, softwareWanted, turbofanOff } from '../src/browser.js'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scanlocal-enginegraphics-'))
 process.env.SCANLOCAL_DATA_DIR = tmp
@@ -29,6 +29,10 @@ test("the browser draws on the card unless software is asked for; SwiftShader st
   // Asked for by the environment, in any case; anything else is the card.
   assert.equal(softwareWanted({ SCANLOCAL_ENGINE_GRAPHICS: 'Software' }), true)
   assert.equal(softwareWanted({ SCANLOCAL_ENGINE_GRAPHICS: 'card' }), false)
+  // The compiler's top tier left out only where asked (STUDIO.md W68).
+  assert.deepEqual([turbofanOff({}), turbofanOff({ SCANLOCAL_ENGINE_TURBOFAN: 'Off' }), turbofanOff({ SCANLOCAL_ENGINE_TURBOFAN: 'on' })], [false, true, false])
+  const plain = browserArgs({ profile: 'p', showWindow: false, plain: true })
+  assert.deepEqual(plain.filter((a) => !browserArgs({ profile: 'p', showWindow: false, plain: false }).includes(a)), ['--js-flags=--no-turbofan'])
   assert.equal(softwareWanted({}), false)
 })
 

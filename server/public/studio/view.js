@@ -7,11 +7,13 @@
 // point picked here names the same place to the engine. A face's number is the
 // view's own (the exported STEP's), not the engine's.
 
+import { cutOnFace, cutsKept, movedTo, reachOf } from '../cutmath.js'
 import { legendGradient } from '../deviation.js'
-import { num } from '../format.js'
 import { lights } from '../facemesh.js'
 import { t, tn } from '../i18n.js'
-import { bytes } from './api.js'
+import { inches, len, lenText, tu } from '../lengths.js'
+import { api, bytes, jobId } from './api.js'
+import { showBox } from '../scalebar.js'
 import { emit, featureFull, on, session, showWith } from './session.js'
 import { createStage } from './shell-stage.js'
 import { $ } from './shell-ui.js'
@@ -23,11 +25,15 @@ export const viewer = () => stage
 /** How near an edge a click takes it, px: asked for one, and with nothing asked. */
 const EDGE_ASKED = 14
 const EDGE_BY = 4
+/** And a sketch's line, px. */
+const SKETCH_BY = 6
 
 // ---- what is shown
 
 /** The scan begins hidden: its points over the faces and over the colours hide both. It shows by its tick, in its own look, and while a point is asked for. */
 const shown = { scan: false, part: true, elements: true, hiddenElements: new Set(), sketches: new Set(), hiddenBodies: new Set() }
+/** The scan is shown because there is no part yet, not by its tick: hidden again with the first solid. */
+let scanAlone = false
 /** What is shown: { scan, part, elements } switches, and by id: hiddenElements, sketches (shown), hiddenBodies. */
 export const isShown = () => shown
 
@@ -37,7 +43,10 @@ const settle = (set, by) => Object.entries(by).forEach(([id, yes]) => (yes ? set
  * { [id]: true | false } for one or some.
  */
 export function setShown({ scan, part, elements, element, sketch, body } = {}) {
-  if (scan !== undefined) shown.scan = scan
+  if (scan !== undefined) {
+    shown.scan = scan
+    scanAlone = false
+  }
   if (part !== undefined) shown.part = part
   if (elements !== undefined) shown.elements = elements
   const not = (by) => Object.fromEntries(Object.entries(by).map(([id, yes]) => [id, !yes]))
@@ -81,6 +90,15 @@ function layBodies() {
     stage.setHiddenFaces(gone.flatMap((b) => of.get(b.id)))
   }
   stage.setVisible({ part: shown.part && !none, scan: shown.scan || asked?.kind === 'point', elements: shown.elements || asked?.kind === 'element' })
+}
+
+/** The view seen by the sketch editor's camera, the scan in it (../sketchscan.js); null: as it was. */
+export function seeThrough(cameraFor) {
+  const was = document.body.classList.contains('sk-through')
+  document.body.classList.toggle('sk-through', Boolean(cameraFor))
+  if (cameraFor && !was) stage?.setVisible({ scan: true })
+  else if (!cameraFor && was) layBodies()
+  stage?.setThrough(cameraFor)
 }
 
 function drawElements() {
@@ -136,7 +154,7 @@ function syncBar() {
   $('#st-bar-ticks').replaceChildren(
     ...[d.R, d.T, 0, -d.T, -d.R].map((v) => {
       const s = document.createElement('span')
-      s.textContent = `${v > 0 ? '+' : v < 0 ? '−' : ''}${num(Math.abs(v), v === 0 ? 0 : digits)}`
+      s.textContent = `${v > 0 ? '+' : v < 0 ? '−' : ''}${v === 0 ? 0 : len(Math.abs(v), digits)}`
       s.style.top = at(v)
       return s
     }),
@@ -159,10 +177,18 @@ async function showShape(shape) {
     // Not measured: the scan without its colours, rather than with another shape's.
     stage.setScan(scan ?? (await bytes('scan-points')), Boolean(scan))
   } else if (!stage.has().scan) stage.setScan(await bytes('scan-points'), false)
+  // Opened with no part: the scan is all there is to see, until the first solid.
+  const alone = !stage.has().model
+  if (alone ? shownSeq === null && !shown.scan : scanAlone) {
+    shown.scan = scanAlone = alone
+    emit('shown')
+  }
   shownSeq = shape.seq
+  showBox($('#st-size'), stage.size())
   layBodies()
   relight()
   syncBar()
+  cutAgain()
 }
 
 /** Faces and edges picked are of the shape before: let go. */
@@ -303,8 +329,12 @@ function under(e) {
   }
   if (kind !== 'face') {
     const edge = stage.edgeAt(e, kind === 'edge' ? EDGE_ASKED : EDGE_BY, hit)
+    // A sketch lies on the edges made from it, and is drawn over them.
+    const sketch = kind ? null : stage.sketchAt(e, SKETCH_BY)
+    const f = sketch && (!edge || sketch.off <= Math.max(3, edge.off + 1)) && session.state?.features.find((x) => x.id === sketch.id)
+    if (f) return { type: 'sketch', value: { id: f.id, name: f.name }, hot: { sketch: sketch.ends } }
     if (edge) return { type: 'edge', value: { near: edge.near, faces: edge.faces }, ends: edge.ends, hot: { edges: [edge.ends] } }
-    if (kind === 'edge') return hit && { type: 'edge', value: { near: hit.at, faces: null }, hot: { points: [hit.at] } }
+    if (kind === 'edge') return hit && !hit.cap && { type: 'edge', value: { near: hit.at, faces: null }, hot: { points: [hit.at] } }
   }
   if (!kind) {
     // An element lying on the face it was fitted to is not in front of it.
@@ -315,11 +345,12 @@ function under(e) {
       if (value) return { type: 'element', value, hot: {} }
     }
   }
-  return hit && { type: 'face', value: faceOf(hit), hot: { faces: hit.face === undefined ? [] : [hit.face] } }
+  // The cutaway's cut face is no face of the part: a point is taken on it, nothing else.
+  return hit && !hit.cap && { type: 'face', value: faceOf(hit), hot: { faces: hit.face === undefined ? [] : [hit.face] } }
 }
 
 function click(e) {
-  const got = under(e)
+  const got = under(e) || null
   if (got?.ends) edges.set(edgeKey(got.value), got.ends)
   if (!asked) return setPicked(got && { type: got.type, ...got.value })
   if (!got) return
@@ -336,6 +367,20 @@ function click(e) {
   syncHint()
 }
 
+/** A right click there (viewmenu.js): the thing under it picked, as by a click. What is picked stays where it was that, or nothing is there, or a pick is asked for. */
+export function pickAt(e) {
+  const got = asked ? null : under(e)
+  if (!got) return
+  const { value } = got
+  const same = {
+    face: () => (now.type === 'feature' ? facesOf(now.id) : now.type === 'body' ? (bodyFaces().get(now.id) ?? []) : now.type === 'face' ? [now.face] : []).includes(value.face),
+    edge: () => now.type === 'edge' && edges.get(edgeKey(now)) === got.ends,
+    element: () => now.type === 'element' && now.id === value.id,
+    sketch: () => now.type === 'sketch' && now.id === value.id,
+  }[got.type]
+  if (!now || !same()) click(e)
+}
+
 function listen(canvas) {
   let down = null
   canvas.addEventListener('pointerdown', (e) => (down = e.button === 0 ? [e.clientX, e.clientY] : null))
@@ -347,7 +392,7 @@ function listen(canvas) {
   // Lit under the pointer, once a frame, while no button is held.
   let moved = null
   const over = (next) => {
-    if (JSON.stringify([next?.faces, next?.points]) === JSON.stringify([hot?.faces, hot?.points]) && next?.edges?.[0] === hot?.edges?.[0]) return
+    if (JSON.stringify([next?.faces, next?.points]) === JSON.stringify([hot?.faces, hot?.points]) && next?.edges?.[0] === hot?.edges?.[0] && next?.sketch === hot?.sketch) return
     hot = next
     relight()
   }
@@ -369,46 +414,109 @@ function listen(canvas) {
 
 // ---- the cutaway's controls
 
+/** The cut kept while the app runs, the page loaded again or not. */
+const cuts = cutsKept(globalThis.sessionStorage, 'studio-cuts')
+/** The cut kept laid on the part once it is first there. */
+let cutAgain = () => {}
+
 function initCut() {
   const box = $('#st-cut-box')
   const range = $('#st-cut-at')
+  const onFace = $('#st-cut-face')
   let cut = { axis: 'x', at: null, flip: false }
+  // A face is being asked for, to set the plane on.
+  let asking = false
+  /** The controls as the cut is. */
+  const write = () => {
+    const reach = reachOf(cut, stage.bounds())
+    range.min = String(reach.min)
+    range.max = String(reach.max)
+    range.value = String(cut.at)
+    $('#st-cut-say').textContent = lenText(cut.at, 1)
+    if (inches()) range.setAttribute('aria-valuetext', lenText(cut.at, 1))
+    $('#st-cut-say').title = cut.axis === 'face' ? tu('How deep from the face clicked, mm') : ''
+    for (const a of box.querySelectorAll('[data-axis]')) a.setAttribute('aria-pressed', String(!asking && a.dataset.axis === cut.axis))
+    onFace.setAttribute('aria-pressed', String(asking || cut.axis === 'face'))
+    $('#st-cut-flip').setAttribute('aria-pressed', String(cut.flip))
+    cuts.keep(jobId ?? '', cut)
+  }
   const lay = () => {
     const b = stage?.bounds()
     if (!b) return
     const k = 'xyz'.indexOf(cut.axis)
-    range.min = String(b.min[k])
-    range.max = String(b.max[k])
-    cut.at = Math.max(b.min[k], Math.min(b.max[k], cut.at ?? (b.min[k] + b.max[k]) / 2))
-    range.value = String(cut.at)
-    $('#st-cut-say').textContent = `${num(cut.at, 1)} mm`
-    for (const a of box.querySelectorAll('[data-axis]')) a.setAttribute('aria-pressed', String(a.dataset.axis === cut.axis))
-    $('#st-cut-flip').setAttribute('aria-pressed', String(cut.flip))
+    cut = movedTo(cut, cut.at ?? (b.min[k] + b.max[k]) / 2, reachOf({ ...cut, at: cut.at ?? 0 }, b))
     stage.setCutaway(cut)
+    write()
+  }
+  const open = (on) => {
+    box.hidden = !on
+    $('#st-cut').setAttribute('aria-pressed', String(on))
   }
   $('#st-cut').onclick = () => {
-    box.hidden = !box.hidden
-    $('#st-cut').setAttribute('aria-pressed', String(!box.hidden))
-    if (box.hidden) stage?.setCutaway(null)
-    else lay()
+    open(box.hidden)
+    if (!box.hidden) return lay()
+    if (asking) endPick(null)
+    stage?.setCutaway(null)
+    cuts.keep(jobId ?? '', null)
   }
   for (const a of box.querySelectorAll('[data-axis]'))
     a.onclick = () => {
+      if (asking) endPick(null)
       cut = { ...cut, axis: a.dataset.axis, at: null }
       lay()
     }
+  onFace.onclick = async () => {
+    if (asking) return endPick(null)
+    const asked = pick('face', { hint: t('Click the face to set the cut on') })
+    asking = true
+    lay()
+    const got = await asked
+    asking = false
+    // Put away meanwhile: whole it stays.
+    if (box.hidden) return
+    const eye = stage.camera.position.toArray()
+    cut = (got?.normal && cutOnFace(got.at, got.normal, got.at.map((v, i) => v - eye[i]))) || cut
+    lay()
+  }
   range.oninput = () => {
-    cut.at = Number(range.value)
+    cut = { ...cut, at: Number(range.value) }
     lay()
   }
   $('#st-cut-flip').onclick = () => {
-    cut.flip = !cut.flip
+    cut = { ...cut, flip: !cut.flip }
+    lay()
+  }
+  stage?.onCutaway((next) => {
+    cut = next
+    write()
+  })
+  cutAgain = () => {
+    cutAgain = () => {}
+    const was = cuts.of(jobId ?? '')
+    if (!was || !box.hidden) return
+    cut = was
+    open(true)
     lay()
   }
 }
 
-/** The view made in el; mouseStyle: how the mouse moves it (Settings, 3D view). */
-export function initView(el, { mouseStyle } = {}) {
+/** The flat view (flatview.js), kept in Settings for the main window's too. */
+function initFlat(on) {
+  const lay = () => {
+    $('#st-flat').setAttribute('aria-pressed', String(on))
+    stage?.setFlat(on)
+  }
+  $('#st-flat').onclick = () => {
+    on = !on
+    lay()
+    // Not kept: flat in this window all the same.
+    api('/api/settings', { body: { ui: { flatView: on } } }).catch((err) => console.warn(err))
+  }
+  lay()
+}
+
+/** The view made in el; mouseStyle: how the mouse moves it, flatView: without perspective (Settings, 3D view). */
+export function initView(el, { mouseStyle, flatView = false } = {}) {
   showWith(showShape)
   try {
     stage = createStage(el, { cubeHost: $('#st-cube') })
@@ -422,6 +530,7 @@ export function initView(el, { mouseStyle } = {}) {
     listen(stage.canvas)
   }
   initCut()
+  initFlat(flatView === true)
   for (const b of document.querySelectorAll('#st-looks button')) b.onclick = () => setLook(b.dataset.look)
   $('#st-hint-done').onclick = () => endPick('done')
   $('#st-hint-stop').onclick = () => endPick(null)

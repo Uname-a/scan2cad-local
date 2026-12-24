@@ -13,6 +13,9 @@ or any MCP client. The agent can do two kinds of work with it:
 - **Use the app as it is.** Build a part the app's own way, change a finished
   part in words or numbers, place hints, set the axes, read the report.
 
+It can also make [one change to a part open in Studio](#a-change-in-studio),
+where the person hands it over and watches.
+
 The agent's reasoning runs in its own client, on the person's account. The
 app calls no AI provider for the agent and never holds their login, so
 nothing is spent from the app's own limits.
@@ -115,6 +118,40 @@ agent" under "Details for the next scan" and drops the scan. The scan is
 prepared, then waits at the modelling step. Asked to "take up the job waiting
 in Scan2CAD Local", the agent calls `scan2cad_jobs`, then `scan2cad_join`.
 
+### A change in Studio
+
+A part open in Studio, the app's window for editing a finished part, can be
+lent to your agent for one change. In Studio, open "Ask for a change", write
+what should be different, press "Let your own AI agent do it" and say yes.
+Then ask your agent: "Take up the job waiting in Scan2CAD Local."
+
+1. `scan2cad_jobs` lists it as a change asked for in Studio, with your words:
+   a finished part, not one to model from nothing.
+2. `scan2cad_join` answers with its brief: what you asked, the part as it
+   stands there with your own steps that are not kept yet, and what you had
+   picked in the view.
+3. `banana`, `banana_batch` and `banana_tools` work on that part. Each change is
+   a step in Studio's History, with the fit after it. The agent can undo its
+   own steps, not yours.
+4. `finish` ends the change and is answered at once. The app does not check,
+   review or export anything, and no file is copied. You keep the change with
+   "Update the part", or undo it, or press Discard.
+
+While your agent has the part your own changes in Studio wait. **Stop** takes
+it back at any moment; what was done stays. The agent's next call is then
+refused with `The person pressed Stop in Studio: this change is over …`, and it
+should make no more. The same happens, each with its own words, when it does not
+take the change up within 10 minutes, when it makes no call for 10 minutes,
+when Studio's window has been away for 3 minutes, and when the part is
+discarded or closed there.
+
+Studio holds the engine while it is open, so a scan sent for your agent
+meanwhile stays in the queue: `scan2cad_jobs` and `scan2cad_join` say so. On a
+change in Studio, `scan2cad_start` and `scan2cad_build` are refused until it is
+finished. A part being modelled by your agent, in turn, keeps Studio from
+opening until it is done. The app's own AI model is not called, and nothing
+is spent from its limits.
+
 ### Long calls
 
 Some clients give a tool call about a minute. A call still running after
@@ -129,6 +166,7 @@ The work runs on. `scan2cad_wait` waits again on the same call, for another
 | Limit | Value | Where |
 |---|---|---|
 | A job waits for the agent's next call | 30 minutes, then the run carries on without it and the part is as the agent left it | `external.js` `IDLE_MS` |
+| A change in Studio waits to be taken up, and then for the next call | 10 minutes each, then it is given up and the part is the person's again | `studioask.js` `COME_MS`, `AWAY_MS` |
 | A tool answer longer than | 40,000 characters is cut; the whole answer is saved in the job's folder and the cut answer says how to read on with `bananascan_read` | `external.js` `ANSWER_CHARS` |
 | An agent's call body | 8 MB | `service.js` |
 | Jobs at a time | one per server: the server remembers one *current* job | `scan2cad-mcp.mjs` |
@@ -268,7 +306,8 @@ End the modelling. Call exactly once, after a final `reverse_body_review`,
 with status `met` only when its plan verdict says met. The app then checks,
 reviews and exports the part, and the files are copied beside the scan. The
 answer, once that is done, is the result as `scan2cad_result` gives it, with
-the files copied.
+the files copied. For [a change in Studio](#a-change-in-studio) it is answered at
+once, and nothing is checked, exported or copied.
 
 | Input | Type | |
 |---|---|---|
@@ -300,12 +339,16 @@ The jobs waiting for an AI agent in Scan2CAD Local (a scan dropped in the app
 for your agent, or one whose agent went) and the job you are on. No inputs.
 Each line gives the job's id and name, and either how long it has waited and
 how many calls it has had, or that its scan is still queued or being
-prepared (`scan2cad_join` waits for those).
+prepared (`scan2cad_join` waits for those). A
+[change asked for in Studio](#a-change-in-studio) is named as one, with the
+person's words.
 
 ### `scan2cad_join`
 
 Take up a job waiting for an AI agent (`scan2cad_jobs` lists them). Answers
-with its brief once its scan is prepared. It becomes the current job.
+with its brief once its scan is prepared. It becomes the current job. A job
+that cannot start while a part is open in Studio is said to be so, instead of
+being waited for.
 
 | Input | Type | |
 |---|---|---|
@@ -424,17 +467,23 @@ axes or units. The built-in route uses only the areas to ignore.
 
 ### `scan2cad_axes`
 
-Set which way a part sits and run it again with its hints. `up` is the
-direction on the part as it lies now that is to be +Z, and `x` the one that
-is to be +X. Both as they are (`"+z"`, `"+x"`) runs it again as it lies, or
-confirms the axes of a part waiting for them. For a job started for an agent
-the answer is its brief again; otherwise the result once it is built.
+Set which way a part sits and run it again with its hints. Give `up` and one
+of `x` and `front`, or `square` alone. `up` `"+z"` with `x` `"+x"` runs it
+again as it lies, or confirms the axes of a part waiting for them. For a job
+started for an agent the answer is its brief again; otherwise the result once
+it is built.
+
+A direction is one of `+x -x +y -y +z -z`, or `[x, y, z]` of any length, in the
+axes the last run left the part in: the normal of a flat face, say, for a scan
+that lies a few degrees askew.
 
 | Input | Type | |
 |---|---|---|
 | `job` | string | A job's id. |
-| `up` | `+x` `-x` `+y` `-y` `+z` `-z` | **Required.** |
-| `x` | `+x` `-x` `+y` `-y` `+z` `-z` | **Required.** |
+| `up` | direction | The one that is to be +Z. |
+| `x` | direction | The one that is to be +X. Laid square to `up` where it is not; refused within 30° of it. |
+| `front` | direction | In place of `x`: the one that is to look to the front, −Y. |
+| `square` | boolean | `true`: the scan is stood square by the lean the last run read of all its flat and round faces (`result.align.askew`). Where it stands square already nothing is run, and the answer says so; a part with no such reading is refused. |
 
 ### `scan2cad_report`
 

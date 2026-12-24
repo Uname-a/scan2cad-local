@@ -210,6 +210,9 @@ export const markPointsApart = (args, { signal } = {}) => once('markPoints', arg
 /** A part tried live measured against the scan (livemeasure.js measureLive), off the service's thread. */
 export const measureLiveApart = (args, { signal } = {}) => once('measureLive', args, { signal })
 
+/** The prepared scan's triangles for the sketch editor (scanmesh.js writeScanMesh), off the service's thread. */
+export const scanMeshApart = (args, { signal } = {}) => once('scanMesh', args, { signal })
+
 /** A STEP file's faces read into a file (stepfaces.js writeStepFaces), off the service's thread. */
 export const stepFacesApart = (args, { signal } = {}) => once('stepFaces', args, { signal })
 
@@ -230,6 +233,9 @@ export const lookMarkViewApart = (dir, file, frame, { signal } = {}) => once('lo
  * readings (deviation-scan.ply): { measured, within: { [band]: percent } }.
  */
 export const bandSharesApart = (file, bands, { signal } = {}) => once('bandShares', { file, bands }, { signal })
+
+/** The share within ±T of the scan outside the boxes given (pastbreak.js shareOutside), from the same file. */
+export const shareOutsideApart = (file, boxes, T, { signal } = {}) => once('shareOutside', { file, boxes, T }, { signal })
 
 /** bandShares on readings already read: values NaN where a reading does not count. */
 export function bandShares(values, bands) {
@@ -371,6 +377,9 @@ const WORK = {
     if (!fs.existsSync(path.join(dir, MARK_POINTS))) makeMarkPoints(dir, readCloudPly)
     return markView(dir, frame)
   },
+  async scanMesh(st, args) {
+    return (await import('./scanmesh.js')).writeScanMesh(args)
+  },
   async look(st, args) {
     return (await import('./look.js')).readLook(args)
   },
@@ -393,6 +402,10 @@ const WORK = {
   async bandShares(st, { file, bands }) {
     const { readDeviationPly } = await import('./deviation.js')
     return bandShares(readDeviationPly(file).values, bands)
+  },
+  async shareOutside(st, { file, boxes, T }) {
+    const { readDeviationPly } = await import('./deviation.js')
+    return (await import('./pastbreak.js')).shareOutside(readDeviationPly(file), boxes, T)
   },
   async deviationSample(st, { file, max }) {
     const { readDeviationPly } = await import('./deviation.js')

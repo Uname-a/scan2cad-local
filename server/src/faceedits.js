@@ -11,6 +11,7 @@
 // the STEP's order of faces is not the engine's. One not found, faces that do
 // not touch, or a gap that does not close is refused, and nothing is changed.
 
+import { isGone, orElse } from './afresh.js'
 import { combineByCurve } from './facecurve.js'
 
 const KINDS = ['plane', 'cylinder', 'cone', 'sphere', 'torus', 'other']
@@ -125,13 +126,13 @@ export async function makeFaceEdit(call, a, bodies) {
     kept = indices.map((i) => faceAt.get(i)).sort((x, y) => y.area - x.area)[0]
     gone = indices.filter((i) => i !== kept.index)
   }
-  const back = () => call('reverse_feature_remove', { feature: a.name, detail: 'none' }).catch(() => {})
+  const back = () => call('reverse_feature_remove', { feature: a.name, detail: 'none' }).catch(orElse(null))
   const t0 = Date.now()
   let r
   try {
     r = await call('reverse_feature_add', { feature: { kind: 'deleteFace', name: a.name, body, faces: gone, ...(a.whole ? { whole: true } : {}) }, detail: 'none', limit: LIMIT_S })
   } catch (err) {
-    if (err.code === 'cancelled' || Date.now() - t0 < LIMIT_S * 1000) throw err
+    if (isGone(err) || Date.now() - t0 < LIMIT_S * 1000) throw err
     // Stopped by the engine at the limit: the feature is left there, suppressed.
     await back()
     throw new Error(`${a.name}: closing the gap was given up after ${LIMIT_S} s. Pick fewer faces, or smaller ones.`, { cause: err })

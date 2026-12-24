@@ -99,6 +99,7 @@ export class Marks {
     this.flags = start ? Uint8Array.from(start) : new Uint8Array(n)
     this.count = countOf(this.flags)
     this.strokes = []
+    this.undone = []
     this.open = null
     this.forgotten = false
   }
@@ -123,9 +124,22 @@ export class Marks {
     this.open = null
     if (!s?.length) return false
     this.strokes.push(Uint32Array.from(s))
+    this.undone = []
     if (this.strokes.length > MAX_UNDO) {
       this.strokes.shift()
       this.forgotten = true
+    }
+    return true
+  }
+
+  /** The stroke under way called off: its points as they were, nothing to undo. Whether it had changed any. */
+  drop() {
+    const s = this.open
+    this.open = null
+    if (!s?.length) return false
+    for (const i of s) {
+      this.flags[i] ^= 1
+      this.count += this.flags[i] ? 1 : -1
     }
     return true
   }
@@ -142,12 +156,23 @@ export class Marks {
   /** The last stroke undone; whether there was one. */
   undo() {
     this.commit()
-    const s = this.strokes.pop()
+    return this.#turn(this.strokes, this.undone)
+  }
+
+  /** The last stroke undone made again; whether there was one. */
+  redo() {
+    this.commit()
+    return this.#turn(this.undone, this.strokes)
+  }
+
+  #turn(from, to) {
+    const s = from.pop()
     if (!s) return false
     for (const i of s) {
       this.flags[i] ^= 1
       this.count += this.flags[i] ? 1 : -1
     }
+    to.push(s)
     return true
   }
 
@@ -165,12 +190,17 @@ export class Marks {
 
 // ---- where the points lie on the screen. m: the points' to clip space, column by column (three.js Matrix4.elements).
 
-/** Each point's place on a screen w × h pixels, and how deep it lies: { x, y, depth } (NaN where behind the eye). */
+/**
+ * Each point's place on a screen w × h pixels, and how deep it lies: { x, y, depth } (NaN where behind the eye). In a flat
+ * view (flatview.js) nothing is behind the eye, and the depths are from the middle of what is in view, in mm all the same.
+ */
 export function project(positions, m, w, h) {
   const n = positions.length / 3
   const x = new Float32Array(n)
   const y = new Float32Array(n)
   const depth = new Float32Array(n)
+  // Without perspective the depth is the clip space's own, scaled to mm (what turns the points does not stretch them).
+  const flat = m[3] === 0 && m[7] === 0 && m[11] === 0 ? 1 / Math.hypot(m[2], m[6], m[10]) : 0
   for (let i = 0, o = 0; i < n; i++, o += 3) {
     const px = positions[o]
     const py = positions[o + 1]
@@ -182,7 +212,7 @@ export function project(positions, m, w, h) {
     }
     x[i] = ((m[0] * px + m[4] * py + m[8] * pz + m[12]) / cw + 1) * 0.5 * w
     y[i] = (1 - (m[1] * px + m[5] * py + m[9] * pz + m[13]) / cw) * 0.5 * h
-    depth[i] = cw
+    depth[i] = flat ? (m[2] * px + m[6] * py + m[10] * pz + m[14]) * flat : cw
   }
   return { x, y, depth }
 }

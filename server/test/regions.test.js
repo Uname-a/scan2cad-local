@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MIN_ROUND_AREA, conesAndSpheres, couldBeCone, couldBePrism, couldBeSphere, cylinderAxis, facetedRounds, fittedFace, flatsIn, hexagonFace, mostlyFreeform, roundOnCone, readRegions, regionsNote, regionsOf, roundWords } from '../src/regions.js'
-import { regionList, regionLabels, labelCounts } from '../public/regions.js'
+import { listedOf, regionList, regionLabels, labelCounts } from '../public/regions.js'
 import { applyEdits, planEdits } from '../src/model.js'
 
 // A strip of a round surface: its middle on the cylinder at angle a, its normal out (a boss) or in (a bore).
@@ -386,4 +386,13 @@ test('a refusal that is no hexagon, or that cannot be read, is passed over as be
   const fits = async (tool, args) => (asked.push([tool, args.kind ?? args.element]), tool === 'element_fit' && args.kind === 'cylinder' ? { json: { element: { fit: { kind: 'cylinder' } } } } : null)
   assert.deepEqual(await conesAndSpheres({ tryCall: fits, seg: { ...HEX_SEG, curvedRuns: [HEX_SEG.curvedRuns[0]] } }), [])
   assert.deepEqual(asked.slice(0, 2), [['element_fit', 'cylinder'], ['element_remove', 'Face cylinder 11']])
+})
+
+test('the faces listed are made only of the part as it stands: after a change they are read again, another part’s are let be', () => {
+  const listed = { job: 'a', at: '2026-12-23T10:00:00Z' }
+  assert.equal(listedOf(listed, { id: 'a', finished: '2026-12-23T10:00:00Z' }), 'now')
+  assert.equal(listedOf(listed, { id: 'a', finished: '2026-12-23T11:00:00Z' }), 'old')
+  assert.equal(listedOf(listed, { id: 'b', finished: '2026-12-23T10:00:00Z' }), 'other')
+  assert.equal(listedOf(null, { id: 'a' }), 'other')
+  assert.equal(listedOf(listed, undefined), 'other')
 })

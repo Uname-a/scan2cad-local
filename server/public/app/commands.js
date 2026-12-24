@@ -7,10 +7,10 @@ import { shortcutOf, stepTo } from '../keys.js'
 import { ask } from '../ui.js'
 import { select } from './detail.js'
 import { openGuide, openKeys } from './guide.js'
-import { LIST_PAGE, chosen, listShown, listed, renderJobs, setListShown, setSearchAsked, setSideOpen, sideOpen } from './parts.js'
+import { LIST_PAGE, chosen, listShown, renderJobs, rowsNow, setListShown, setSearchAsked, setSideOpen, sideOpen, walked } from './parts.js'
 import { openPalette } from './palette.js'
 import { openSettings } from './settings.js'
-import { undoLast } from './undo.js'
+import { undoKey } from './undo.js'
 
 const DO = {
   open: () => $('#file').click(),
@@ -19,9 +19,11 @@ const DO = {
   },
   settings: () => openSettings(),
   palette: () => openPalette(),
-  undo: () => undoLast(),
+  undo: () => undoKey('undo'),
+  redo: () => undoKey('redo'),
   guide: () => openGuide(),
   keys: () => openKeys(),
+  tour: () => $('#h-tour').click(),
   search: () => {
     setSearchAsked(true)
     if (matchMedia('(max-width: 859px)').matches && !sideOpen()) setSideOpen(true)
@@ -30,11 +32,11 @@ const DO = {
     $('#j-search').select()
   },
   step: (way) => {
-    const to = stepTo(listed().map((j) => j.id), $('#jobs').contains(document.activeElement) ? document.activeElement.closest('li')?.dataset.id : selected, way)
+    const to = stepTo(walked(), $('#jobs').contains(document.activeElement) ? document.activeElement.closest('li')?.dataset.id : selected, way)
     if (!to) return
     const row = () => [...$('#jobs').children].find((x) => x.dataset.id === to)
     // Past the parts drawn: the next ones are.
-    while (!row() && listShown < listed().length) {
+    while (!row() && listShown < rowsNow().length) {
       setListShown(listShown + LIST_PAGE)
       renderJobs()
     }
@@ -52,10 +54,10 @@ window.scan2cadDo = (what) => (document.querySelector('dialog[open]') ? null : D
 document.addEventListener('keydown', (e) => {
   const el = e.target
   const typing = Boolean(el?.isContentEditable || /^(textarea|select)$/i.test(el?.tagName ?? '') || (el?.tagName === 'INPUT' && !/^(checkbox|radio|range|button)$/.test(el.type)))
-  const act = shortcutOf(e, { typing, list: Boolean(el?.closest?.('.jobs')), dialog: Boolean(document.querySelector('dialog[open]')) })
+  const act = shortcutOf(e, { typing, text: typing && el?.tagName !== 'SELECT', list: Boolean(el?.closest?.('.jobs')), dialog: Boolean(document.querySelector('dialog[open]')) })
   if (!act) return
   // An open tool took its own step back (the faces), or the cleanup did, whose undo is its own.
-  if (act === 'undo' && (e.defaultPrevented || !$('#d-clean').hidden)) return
+  if (['undo', 'redo'].includes(act) && (e.defaultPrevented || !$('#d-clean').hidden)) return
   e.preventDefault()
   if (['up', 'down', 'first', 'last'].includes(act)) DO.step(act)
   else DO[act]()

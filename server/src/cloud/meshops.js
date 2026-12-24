@@ -6,8 +6,10 @@
 // engine explicitly: a size left to its panel would carry over from one scan
 // to the next.
 
+import { isGone } from '../afresh.js'
 import { HOLE_KINDS, holesToFill } from './holeclass.js'
 import { checkSelection } from './select.js'
+import { MOST_PLACES } from '../../public/clean/stroke.js'
 
 const NO = Symbol('none')
 
@@ -57,7 +59,9 @@ export function rimNumbers(rims, list) {
 /**
  * name → { words, check(params) → params, apply(ctx, params) → did }. ctx: { call, mesh, take } — call(tool, args) on the
  * engine; mesh: { spacing, triangles, size } of the mesh as the steps before left it; take(selection, { keep, rims }):
- * triangles taken off the mesh's file and the rest opened in the engine (triangles.js takeTriangles).
+ * triangles taken off the mesh's file and the rest opened in the engine (triangles.js takeTriangles); flatten({ point,
+ * normal }): the flat face a cut was closed with there, without triangles of no area (capflat.js, W69);
+ * within(spheres): the numbers of the mesh's vertices in any of them, null where they cannot be told (smoothplaces.js).
  */
 export const MESH_OPS = {
   // STUDIO.md W11: the triangles selected on the mesh go; with fill, the holes that leaves are closed.
@@ -75,7 +79,7 @@ export const MESH_OPS = {
       // The triangles are gone by now: a hole the engine cannot close is left open and said so, not the step refused.
       if (filled)
         await call('mesh_fill_holes', { patch: p.patch, holes: numbers }).catch((err) => {
-          if (err.code === 'cancelled') throw err
+          if (isGone(err)) throw err
           filled = 0
         })
       return { removed: did.removed, filled, leftOpen: did.rims.length - filled }
@@ -149,7 +153,7 @@ export const MESH_OPS = {
     words: 'Smooth the mesh',
     check(p) {
       const spheres = Array.isArray(p?.spheres) ? p.spheres : null
-      if (spheres && (spheres.length > 200 || !spheres.every((s) => isPoint(s?.centre) && Number(s?.radius) > 0))) throw new Error('Smooth here: at most 200 places, each a centre and a radius.')
+      if (spheres && (!spheres.length || spheres.length > MOST_PLACES || !spheres.every((s) => isPoint(s?.centre) && Number(s?.radius) > 0))) throw new Error(`Smooth here: 1 to ${MOST_PLACES} places, each a centre and a radius.`)
       return {
         size: num(p?.size, 0.05, 100, null, 'Bumps up to, mm'),
         limit: num(p?.limit, 0.001, 5, 0.05, 'Move at most, mm'),
@@ -158,14 +162,18 @@ export const MESH_OPS = {
         note: noteOf(p),
       }
     },
-    async apply({ call, mesh }, p) {
+    async apply({ call, mesh, within }, p) {
       const size = p.size ?? Number(Math.max(0.5, 6 * (mesh.spacing || 0.2)).toFixed(3))
       const base = { size, limit: p.limit, keepEdges: p.keepEdges }
       if (!p.spheres) {
         await call('mesh_smooth', base)
         return { size }
       }
-      for (const s of p.spheres) await call('mesh_smooth', { ...base, region: { sphere: { center: s.centre, radius: s.radius } } })
+      // The stroke as one region (smoothplaces.js); a place at a time where the mesh's vertices cannot be numbered.
+      const vertices = p.spheres.length > 1 ? await within?.(p.spheres) : null
+      if (vertices && !vertices.length) throw new Error('Nothing of the mesh is where this stroke was painted.')
+      if (vertices) await call('mesh_smooth', { ...base, region: { vertices: Array.from(vertices) } })
+      else for (const s of p.spheres) await call('mesh_smooth', { ...base, region: { sphere: { center: s.centre, radius: s.radius } } })
       return { size, places: p.spheres.length }
     },
   },
@@ -238,7 +246,7 @@ export const MESH_OPS = {
       if (!PLANES.includes(plane)) throw new Error(`Plane: ${PLANES.join(', ')}.`)
       return { plane, offset: num(p?.offset, -1e6, 1e6, 0, 'Where'), keep: p?.keep === 'minus' ? 'minus' : 'plus', cap: p?.cap !== false, note: noteOf(p) }
     },
-    async apply({ call }, p) {
+    async apply({ call, flatten }, p) {
       if (p.normal) {
         const axis = p.normal.findIndex((v) => Math.abs(v) > 1 - 1e-9)
         if (axis >= 0) await call('mesh_cut', { plane: ACROSS[axis], offset: p.point[axis], keep: p.normal[axis] > 0 ? 'plus' : 'minus', cap: p.cap })
@@ -249,9 +257,12 @@ export const MESH_OPS = {
           if (e?.id === undefined) throw new Error('The engine made no plane to cut at.')
           await call('mesh_cut', { plane: e.id, offset: 0, keep: 'plus', cap: p.cap })
         }
+        if (p.cap) await flatten?.(p)
         return {}
       }
       await call('mesh_cut', { plane: p.plane, offset: p.offset, keep: p.keep, cap: p.cap })
+      const normal = ACROSS.map((x) => (x === p.plane ? 1 : 0))
+      if (p.cap) await flatten?.({ point: normal.map((v) => v * p.offset), normal })
       return {}
     },
   },

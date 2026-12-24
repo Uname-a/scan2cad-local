@@ -27,7 +27,7 @@ export function sources() {
   )
   // The scanner add-ons (src/capture): the core's words and each brand's own, wherever its files are.
   const capture = fs.readdirSync(path.join(SERVER_DIR, 'src', 'capture'), { recursive: true }).map(String).filter((f) => f.endsWith('.js')).map((f) => path.join(SERVER_DIR, 'src', 'capture', f))
-  const more = [...['inspection.js', 'report.js', 'scancheck.js', 'sureness.js', 'points.js', 'cloud/cleanreport.js'].map((f) => path.join(SERVER_DIR, 'src', f)), ...capture, ...['main.cjs', 'updates.cjs'].map((f) => path.join(SERVER_DIR, '..', 'desktop', f))].filter((f) => fs.existsSync(f))
+  const more = [...['inspection.js', 'report.js', 'scancheck.js', 'sureness.js', 'points.js', 'cloud/cleanreport.js'].map((f) => path.join(SERVER_DIR, 'src', f)), ...capture, ...['main.cjs', 'updates.cjs', 'textmenu.cjs'].map((f) => path.join(SERVER_DIR, '..', 'desktop', f))].filter((f) => fs.existsSync(f))
   return { html: ['index.html', 'setup.html', 'studio.html'].map((f) => path.join(pub, f)).filter((f) => fs.existsSync(f)), js: [...js, ...more] }
 }
 
@@ -97,11 +97,11 @@ export function jsTexts(src) {
     if (c !== undefined && c.includes('${')) bad.push(c)
     return unescapeJs(s)
   }
-  for (const m of src.matchAll(new RegExp(String.raw`(?<![\w.$])(?:t|mark)\(\s*${STR}`, 'g'))) {
+  for (const m of src.matchAll(new RegExp(String.raw`(?<![\w.$])(?:tu?|mark)\(\s*${STR}`, 'g'))) {
     const s = lit(m[1], m[2], m[3])
     if (!out.has(s)) out.set(s, s)
   }
-  for (const m of src.matchAll(new RegExp(String.raw`(?<![\w.$])tn\([^,]+,\s*${STR}\s*,\s*${STR}`, 'g'))) {
+  for (const m of src.matchAll(new RegExp(String.raw`(?<![\w.$])tnu?\([^,]+,\s*${STR}\s*,\s*${STR}`, 'g'))) {
     const one = lit(m[1], m[2], m[3])
     const other = lit(m[4], m[5], m[6])
     out.set(one, { one, other })

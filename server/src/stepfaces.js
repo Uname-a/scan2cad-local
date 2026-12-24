@@ -153,11 +153,15 @@ export async function writeStepFaces({ step, file, matrix = null, stamp = null, 
   return { faces: got.faces.length }
 }
 
-/** The STEP the 3D view shows of a result: the whole part's where a replacement piece was made of it; null where there is none. */
+/**
+ * The STEP the 3D view shows of a result: the whole part's where a replacement piece was made of it; the person's own
+ * CAD part, as it came with the scan, where the scan was checked against it (inspect.js). Null where there is none.
+ */
 export function shownStep(dir, result) {
-  const name = result?.broken?.files ? result.broken.files.step : result?.step?.file
+  const theirs = result?.inspect?.reference
+  const name = theirs ?? (result?.broken?.files ? result.broken.files.step : result?.step?.file)
   if (!name || path.basename(name) !== name) return null
-  const f = path.join(dir, 'out', name)
+  const f = path.join(dir, theirs ? 'input' : 'out', name)
   return fs.existsSync(f) ? f : null
 }
 

@@ -56,6 +56,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 export const softwareWanted = (env = process.env) => String(env.SCANLOCAL_ENGINE_GRAPHICS ?? '').toLowerCase() === 'software'
 
 /**
+ * Whether the browser's script compiler runs without its top tier: SCANLOCAL_ENGINE_TURBOFAN=off asks for it. In Chrome
+ * 159 that tier now and then never finishes the engine's sketch solver, and the page freezes (STUDIO.md W68). Off,
+ * the engine's own calculations are slower (docs/api/README.md).
+ */
+export const turbofanOff = (env = process.env) => String(env.SCANLOCAL_ENGINE_TURBOFAN ?? '').toLowerCase() === 'off'
+
+/**
  * Settings › Engine › Engine graphics (GPU.md GP5): auto, the card where the browser will use one and software after a
  * page that did not come up on it or lost its graphics twice (GP4); card, never moved to software by the app; software,
  * always. SCANLOCAL_ENGINE_GRAPHICS=software outweighs the setting.
@@ -139,7 +146,7 @@ export const GRAPHICS_WATCH = `(() => {
  * Where there is no card the browser will use, Chromium draws in SwiftShader by itself, allowed by
  * --enable-unsafe-swiftshader, and the page has no WebGPU adapter: the engine's searches run on the processor.
  */
-export function browserArgs({ profile, showWindow, software = false }) {
+export function browserArgs({ profile, showWindow, software = false, plain = turbofanOff() }) {
   const args = [
     '--remote-debugging-pipe',
     `--user-data-dir=${profile}`,
@@ -153,6 +160,7 @@ export function browserArgs({ profile, showWindow, software = false }) {
     '--enable-unsafe-swiftshader',
     // Drawn in software only when asked: otherwise on the card.
     ...(software ? ['--use-angle=swiftshader'] : []),
+    ...(plain ? ['--js-flags=--no-turbofan'] : []),
     '--window-size=1400,900',
   ]
   if (showWindow) args.push('--app=about:blank')
@@ -441,7 +449,7 @@ export class BrowserHost {
     fs.mkdirSync(this.profile, { recursive: true })
     const software = this.software
     const args = browserArgs({ profile: this.profile, showWindow, software })
-    this.log(`Starting ${showWindow ? 'visible' : 'headless'} browser${software ? ', drawing in software' : ''}: ${exe}`)
+    this.log(`Starting ${showWindow ? 'visible' : 'headless'} browser${software ? ', drawing in software' : ''}${turbofanOff() ? ', TurboFan off' : ''}: ${exe}`)
     const proc = spawn(exe, args, { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'], detached: false, windowsHide: !showWindow })
     this.proc = proc
     this.cdp = new PipeCdp(proc.stdio[3], proc.stdio[4])
@@ -517,6 +525,34 @@ export class BrowserHost {
     if (!page) return null
     const r = await this.#inPage(page, (send) => send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }))
     return r?.result?.value ?? null
+  }
+
+  /** Resolves once the page's own thread answers (pagewatch.js), however long that takes; rejects where there is none to ask. */
+  async pulse() {
+    if (!this.proc || !this.cdp || this.cdp.closed) throw new Error('the browser is not running')
+    const { cdp } = this
+    const page = await this.#page()
+    if (!page) throw new Error('there is no page')
+    const { sessionId } = await cdp.send('Target.attachToTarget', { targetId: page.targetId, flatten: true })
+    try {
+      // Longer than any silence allowed: how long is too long is the asker's to say.
+      await cdp.send('Runtime.evaluate', { expression: '1' }, sessionId, 3600 * 1000)
+    } finally {
+      cdp.send('Target.detachFromTarget', { sessionId }).catch(() => {})
+    }
+  }
+
+  /** The process the page runs in: of the browser's few, the one that has worked most. Null where it does not say. */
+  async pagePid() {
+    const { processInfo = [] } = (await this.cdp?.send('SystemInfo.getProcessInfo').catch(() => null)) ?? {}
+    const pages = processInfo.filter((p) => p.type === 'renderer').sort((a, b) => b.cpuTime - a.cpuTime)
+    return pages[0]?.id ?? null
+  }
+
+  /** The process that draws for the page, which it may wait for (threadtime.js). Null where the browser does not say. */
+  async drawingPid() {
+    const { processInfo = [] } = (await this.cdp?.send('SystemInfo.getProcessInfo').catch(() => null)) ?? {}
+    return processInfo.find((p) => p.type === 'GPU')?.id ?? null
   }
 
   /** Press "Connect the agent" when the page asks and the person consented. */

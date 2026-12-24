@@ -94,6 +94,9 @@ the work is in Banana Scan (its own repository), "app" means it is here.
     scans, or fused from its scanner's frames) takes the whole one click
     first, in the same job; the part says what was taken, opens that cleanup
     to change it, and waits where the cleanup is unsure (K80).
+  - Selecting on a mesh of millions of triangles off the page's thread: a
+    worker finds the triangles, the brush's ray goes through a tree
+    (`server/public/clean/meshselect.js` and its worker; STUDIO.md W42).
   - Hand tools as in Revo Scan (STUDIO.md, phase 1; `server/public/clean/`):
     - One strip at the view's foot; the view turns and moves under every
       tool. A shape adds, Ctrl + Shift or Alt takes away, only what is shown
@@ -190,8 +193,17 @@ the work is in Banana Scan (its own repository), "app" means it is here.
   surface between them are two faces of the part, not two passes.
 - **3D view:** turn, zoom and fit, with the part and the scan's points.
   - **A view cube** in its corner, at both levels, on the cleanup page and in
-    Studio (`server/public/viewcube.js`), and **a cutaway** across X, Y or Z to
-    look inside; the cut is not capped (`server/public/tools/cutaway.js`).
+    Studio (`server/public/viewcube.js`), and **a cutaway** across X, Y or Z,
+    or on a face clicked, to look inside (`server/public/tools/cutaway.js`):
+    the cut face filled and hatched, the scan's own cut a line on it, a
+    handle in the view to drag it, each part's cut kept while the app runs
+    (`server/public/cutlayer.js`, `cutmath.js`).
+  - **A scale bar** in every main 3D view and **the part's size** beside its
+    name (`server/public/scalebar.js`); **a flat view** without perspective
+    under Show and in Studio, one setting for both (`flatview.js`).
+  - **A right-click menu** in every view and on a part in the list: measure
+    from that place, a hint, a question, copy the point, fit, the six views
+    (`server/public/viewmenu.js`, `popmenu.js`, `app/viewmenus.js`).
   - **Mouse as the CAD program you know,** each with that program's own
     defaults; the choice is remembered, and the left button picks in all:
     - Scan2CAD (the app's own): middle turns, right or Ctrl + middle pans,
@@ -327,6 +339,28 @@ the work is in Banana Scan (its own repository), "app" means it is here.
 - **Faces, under Edit** (Engineer, the 3D view): faces of the finished part's STEP picked by a click, deleted, or combined into one smooth face (`server/src/facecurve.js`), tried live and kept with "Update the part" (`server/src/faceedits.js`, `server/src/stepfaces.js`, `server/public/tools/faces.js`). The view opens on the STEP's faces in both levels.
 - **A feature and its faces, each found from the other** (Engineer): a name picked under Features lights the faces it made on the part, a face clicked finds its feature in the list; live tries too (`server/public/app/featurelink.js`). Which feature made each face is read from the engine at every run and update, kept as `made.json` and put on the STEP's faces by their kind, place and size (`server/src/makers.js`).
 - **Studio** (STUDIO.md): a finished part in a window of its own (`server/public/studio.html`, `server/public/studio/`) with the engine's tools in a ribbon, every other one by search, and forms drawn from the engine's own schemas. Objects, parameters and history beside the view: features changed, suppressed, moved, deleted, rolled back; the fit said after each change; the result kept as a version. The session is the service's (`server/src/studio.js`), the engine held for it. Sketches are drawn in and changed there in the main window's own editor (`server/public/sketcher.js`, hosted by `studio/sketch-edit.js`), its steps made in the open session; "Sketch from the scan's cut" (`studio/sketch-cut.js`) cuts the scan at a plane, fits lines and arcs and opens them as a sketch.
+- **Studio, more of it:** an extrude's distance, a revolve's angle and a round's radius dragged by a handle in the view, a light ghost following until the engine has built (`studio/handle.js`, `handlemath.js`); keys for the commonest tools and Enter for the last one again; all 70 tools of the ribbon run to a right answer by `server/scripts/studio-tools.mjs` (`docs/studio-tools.md`). **Model it by hand:** a scan prepared and opened in Studio with no part yet, finished by "Update the part" in the same checks, files and report as any run, no AI model asked (`server/src/byhand.js`, status `byhand`).
+- **The scan under the sketch:** the sketch editor, in both windows, shows the scan itself under the sketch, its triangles or its points, all of it or what lies near the sheet, turned to look, with points taken from it (`server/public/sketchscan.js`, `sketchview.js`, route `GET /api/jobs/:id/scan-mesh`). A sketch step the engine does not answer in 20 s is given up with its steps kept (`server/src/steplimit.js`), and Studio left with a sketch open puts the later features back.
+- **A part that is no good match says what to do next** in one line with one button (`server/public/nextstep.js`), and **the worst places one click each**: one list for the report, the page and Studio (`server/public/places.js`), the view turned to each and what is wrong there said in a sentence.
+- **Features by hand in the main window:** suppress, delete and roll back from the Features tab, tried live and kept with "Update the part" (`app/featureacts.js`); **undo in every tool** with Ctrl + Z and Ctrl + Y, and "Forward again" after going back a version (`server/public/undostack.js`, `app/undotools.js`); **two versions or two runs in two live 3D views** that turn as one (`server/public/app/twoviews.js`, `twoparts.js`).
+- **The parts' list:** as rows or as pictures, each part cut to fill its picture and a cleanup with a picture of its own; parts in groups, folded or open, and a pin (`app/partgroups.js`, `POST /api/parts/place`); a part's own number, revision, customer and note on the report, the inspection PDF and the CSV, found by the search (`server/src/partfields.js`). **About how long a run takes**, from past runs like it (`server/src/howlong.js`). **The windows open as they were left**, with the part last shown (`desktop/windowplace.cjs`).
+- **Help where the tool is:** a "?" on each open tool opens the guide at a sentence about that tool, in Studio about its tab, and the guide is searched (`server/public/guidetopics.js`, `guidebox.js`); **a first look round**, three notes once for each path, again from Help (`server/public/app/tour.js`).
+- **Sizes in millimetres or inches,** one choice in Settings for the whole app: every length shown and typed in the main window, Studio and the cleanup page, the report, the inspection PDF and the parts' CSV; a box takes `1/4`, `1 1/4"` or `6.35 mm` too (`server/public/lengths.js`, `lengthfield.js`). The model, the engine and the files stay in millimetres.
+- **Changes not sent yet are kept** with the part and offered again when it is opened: "Take them up" or "Let them go" (`server/src/unsent.js`, `server/public/unsent.js`, `app/keptedits.js`).
+- **Build again follows Settings as they are now,** never the paid model a part was once built with, and a model that costs money is named before the press (`server/public/whichmodel.js`).
+- **Touch and pen:** one finger does what the tool in hand does, two move the view, three turn it, a finger held still opens the menu; "Take away" on the cleanup's strip and the pen's eraser end take from a selection without a key (`server/public/fingers.js`). Tried with made-up touch events only.
+- **Contrast and screen readers:** the system's high-contrast colours are followed, every control has a name, what changes is said (`server/public/say.js`), and a row of tools is walked with the arrow keys (`toolbarkeys.js`). Not yet heard with a screen reader.
+- **Ask for a change in Studio:** the part open there is changed in words by the AI model set up in Settings, or by your own AI agent over MCP; what it did stands in the history as steps to undo (`server/src/studioask.js`, `server/public/studio/ask.js`). Tried with a made-up model and a scripted agent only.
+- **Studio says plainly why a tool was refused,** once and at the field it is about, the engine’s long reason behind "Read more"; a sketch with several closed outlines offers each to choose with a click, and every field has a short description (`server/public/studio/plaintext.js`, `longtext.js`, `fieldwords.js`).
+- **Selecting on a large scan stays quick:** a worker finds the points, the count says "working…" meanwhile, and what an Item shows is what Delete takes; Grow and Shrink as often as you like (`server/public/clean/resized.js`).
+- **Cut, copy, paste and Select all on a right-click** in every text box of the desktop app (`desktop/textmenu.cjs`).
+- **An inspection’s papers speak of the CAD part,** and a job caught by a quit keeps its place in the queue.
+- **A scan checked against its CAD part is shown in 3D,** coloured by the difference, and "Show me where" goes through the places.
+- **The engine stopping by itself is noticed and mended:** started afresh, and the build, the change or the cleanup’s mesh goes on once from the last save (`server/src/pagewatch.js`, `afresh.js`). On macOS it is noticed only after 11 minutes.
+- **The axes by picked faces:** a scan that lies a few degrees askew is stood square by the face that lies flat and one for the front; an AI agent gives directions, or asks for square.
+- **A broken part made whole** has its share of the scan this side of the break beside the whole one, and the carried-on places marked, in the review, the reports and Studio.
+- **Slips asked about before they are built:** very many copies, or a size far off the part’s (`server/public/copies.js`, `server/public/studio/slips.js`).
+- **Studio’s own menu in the desktop app,** with Search tools, Keys and Update the part; F1 opens the guide.
 - **A search of commands** (Ctrl+K), Settings in four groups with a field to find one, and Ctrl+Z back to the version before the last change.
 - **Add a feature by hand** (Engineer, Feature under Edit): a round, chamfer or hole picked on the part, built, measured and exported with no AI model. **Edit in Banana Scan…**: the part opened in Banana Scan's own window, the queue held, the changes brought back as a change.
 - **Into your CAD program, editable:** a FreeCAD macro and a Fusion script beside each STEP build the part again from its feature tree (sketches, extrusions, revolves, booleans, rounds, chamfers, holes, drafts, shells, mirrors, a fitted roof, parameters); what they cannot build is named (`server/src/cadscript.js`).
@@ -442,6 +476,60 @@ the work is in Banana Scan (its own repository), "app" means it is here.
 
 "Where": **app** is this repository; **engine** is Banana Scan, in its own repository.
 
+### The order now (24 December 2026)
+
+The owner's order of 24 December, across every plan: what can be built with
+no input comes first. It goes before the order inside each plan; what an item
+is, and when it is done, stays in the plan that owns it. Set against the
+plans the same day; what that changed is said at the end.
+
+**1. Finish first.** The cleanup faults C1, C2, F5 and F6
+(`AUDIT-2026-11-30.md`, I); K81; B8; Y48, Y49 and Y94; Y45 and Y47 (the
+engine). In sessions of their own: Studio's second build into `dev`, K80,
+and the floor for parts a built-in model does not fit.
+
+**2. Next, no input needed.** One batch at a time to one worker, each in the
+order given, two or three workers at once.
+
+| Batch | Starts after | Items, in order |
+|---|---|---|
+| 1 The cleanup | the cleanup faults, K80, K81 | K82, K88, K83, K84, K85, K87, K86, K89, K90 with SR14 (without its smart scale, which is SR9) |
+| 2 Measuring | Y48, Y49, Y94 | B7, Y50 (its slots after Y46), Y51, Y52, Y92 |
+| 3 Parts | B8 | A9, D8 |
+| 4 In place of QuickSurface Pro and Design X | Studio's second build in `dev` | X2; X12 and X7, but for a region as the plane; X3 to X6 and X10; then X16. The rest of X1 to X45 as X44 orders them |
+| 5 Small mends | 1 | C8, F7 to F10; W75, W76, W80, W86; the end date in the signed update list (S14's half in the code); K91 to K94; the 3MF's colours (K48, K53, K63) |
+| 6 What is left | batches 1 to 4 | the gaps in A2 to A7 and D7, D9, Y53, SR7, SR12 |
+| 7 Banana Scan | Y45, Y47 | Y46; T18, T24, T44, T45 and T46's chapter; faces edited by hand and threads in STL to CAD; the virtual caliper; one search tree for thickness and deviation (GP12's half on the processor) |
+
+**3. Waits for the owner.**
+
+- *To decide:* W77, W88, SEC-5, SR8, SR9, SR11, T47 (Texture out of beta),
+  `PARITY.md`'s decisions but its fourth (X4: yes, 24 December), and merging
+  Banana Scan's pull requests.
+- *A release:* REL-1, K56, S14's setting on GitHub, W71, W82.
+- *Files and scans:* K67, K61, Y115 to Y118, K47, Y93, and the seven parts of
+  X44.
+- *Keys, or paid:* W81, SR6, SR13, A12, L7 (`AUDIT-2026-11-30.md`), R2.
+- *Hardware, or by hand:* GP6, GP7, GP21 to GP23, GP26, GP27, W64, W66, W83,
+  W84, W85, UX-10, SR5, the SOLIDWORKS macro and the Fusion script in their
+  programs.
+
+**On hold:** driving the scanner, licensing, code signing, IGES, macOS, the
+translations.
+
+**What the plans changed in it.** Y46 is the engine's, so it is in batch 7,
+and a pull request there and a moved pin come before the app can use it. X44
+is worked by the owner's hand and clock on parts of their choosing: it waits,
+and only the app's own run of such parts could be made without them. X16
+picks regions and a direction, which are X3 to X6 and X10, so those come
+first. Y118 has no sample: no `.revo` project is among the test scans. K90's
+smart scale is SR9, still to decide. T47 is the step out of beta, not work.
+GP12 and GP13 are not held by hardware: no run of the app calls the first and
+the clock has not named the second; only GP12's shared tree is worth making.
+The 3D view's tools are in modules of their own already (`server/public/tools`).
+W75, W76, W80 and W86 were in no list; W73, W74, W78, W79, W87 and W89 are
+with Studio's own session. GP25 is done, W65 taken out.
+
 ### Fix and maintain first
 
 Found in a review of the project on 16 November 2026, after the features above were built, and by the reference bench.
@@ -500,21 +588,30 @@ Done since the review:
 |---|---|---|---|---|
 | 1 | **Code-signed installers** | app | Here | No SmartScreen warning. |
 
-**Added by a review of every open plan (23 December), none built.** Each is
-an item in the plan that owns it, checked against the code as not there:
+**Added by a review of every open plan (23 December).** Each is an item in
+the plan that owns it:
 
-- The window: `STUDIO.md` phase 5 (W41 to W72).
-- The cleanup: `CLEANUP.md` phase 8 (K80 to K94).
-- New functions: `ROADMAP.md` A9, B7, B8, D8 and D9.
-- The page's own views on the graphics card: `GPU.md` GP26 and GP27.
-- The engine's mesh tools on the cleanup page: `SCANRULER-0.15.md` SR14.
+- The window: `STUDIO.md` phase 5 (W41 to W72): built the same day, but the
+  translations (W38, on hold) and the
+  built app's own check (W71, needs an installer). Its table "Where it
+  stands" says for each what was seen and what was not tried, and phase 6 (W73 on) holds what is left.
+- The cleanup: `CLEANUP.md` phase 8 (K80 to K94), not built.
+- New functions: `ROADMAP.md` A9, B7, B8, D8 and D9, not built.
+- The page's own views on the graphics card: `GPU.md` GP26 and GP27, not
+  built.
+- The engine's mesh tools on the cleanup page: `SCANRULER-0.15.md` SR14, not
+  built.
 
-First among them: the scan shown under a sketch while it is edited (W67,
-asked for by name), every tool of Studio's ribbon seen to work (W41),
-selecting on a mesh of millions of triangles (W42), the worst places one
-click each (W45), what to do next in one line (W44), a scan added to a part
-already built (B8), one press from a capture to the STEP (K80), the unsure
-places one click each (K81), Studio on a scan with no part yet (W60).
+**In place of QuickSurface Pro and Geomagic Design X (23 December, none
+built):** `PARITY.md`, X1 to X45: the three programs' ways of turning a scan
+into a part set side by side, and what this app needs to be worked by hand
+as they are: selecting and regions on the scan, alignment in a box, wizards
+from regions, surfaces trimmed and drawn by hand, an automatic surface that
+always closes, the accuracy dock, SOLIDWORKS proven.
+
+First among those left: a scan added to a part already built (B8), one
+press from a capture to the STEP (K80), the unsure places one click each
+(K81), a drawing with dimensions (D8).
 
 ### Engine (Banana Scan)
 

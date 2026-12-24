@@ -30,11 +30,12 @@
 import { $, api, esc, level, state } from './core.js'
 import { nextDetails } from '../choices.js'
 import { t, tn } from '../i18n.js'
+import { inches, len, saySizes, tu, unitWord } from '../lengths.js'
 import { fail, notify } from '../ui.js'
 import { select } from './detail.js'
 import { refresh } from './header.js'
 import { renderLive } from './scannerlive.js'
-import { purposeNow } from './upload.js'
+import { handNow, purposeNow } from './upload.js'
 
 const FEW = 3
 const MANY = 12
@@ -73,7 +74,7 @@ export async function loadScans() {
 function line(s) {
   const count = s.kind === 'mesh' ? (s.faces ? tn(s.faces, '{n} triangle', '{n} triangles', { n: number(s.faces) }) : '') : s.count ? tn(s.count, '{n} point', '{n} points', { n: number(s.count) }) : ''
   const named = /\(\s*\d+(?:\.\d+)?\s*mm\s*\)/i.test(s.name)
-  return [count, s.spacing && !named ? `${number(s.spacing)} mm` : ''].filter(Boolean).join(' · ')
+  return [count, s.spacing && !named ? `${inches() ? len(s.spacing) : number(s.spacing)} ${unitWord()}` : ''].filter(Boolean).join(' · ')
 }
 
 /** What is waited for: to clean, the next scan fused (cloud or mesh); to model, the next mesh, the step after fusing. */
@@ -175,7 +176,7 @@ export function renderScans() {
           <button type="button" class="small" data-scan="clean" data-i="${i}">${esc(t('Clean it'))}</button>
           <button type="button" class="small" data-scan="model" data-i="${i}">${esc(t('Model it'))}</button>
           <button type="button" class="small ghost" data-scan="inspect" data-i="${i}">${esc(t('Inspect it'))}</button>
-          ${s.fusable && s.kind === 'cloud' ? `<label class="scan-fuse" title="${esc(t("Made again here from the frames {software} saved, at the point distance given: each point keeps how many frames saw it and how far they disagreed", { software: s.software }))}"><input type="checkbox" data-fuse="${i}"${fusing.get(keyOf(s))?.on ? ' checked' : ''}> ${esc(t('Fuse again at'))} <input type="number" data-fuse-mm="${i}" min="0.05" max="10" step="0.01" value="${esc(String(fusing.get(keyOf(s))?.mm || (s.spacing ?? 0.1)))}" aria-label="${esc(t('Point distance, mm'))}"> mm</label>` : ''}
+          ${s.fusable && s.kind === 'cloud' ? `<label class="scan-fuse" title="${esc(t("Made again here from the frames {software} saved, at the point distance given: each point keeps how many frames saw it and how far they disagreed", { software: s.software }))}"><input type="checkbox" data-fuse="${i}"${fusing.get(keyOf(s))?.on ? ' checked' : ''}> ${esc(t('Fuse again at'))} <input type="number" data-mm data-fuse-mm="${i}" min="0.05" max="10" step="0.01" value="${esc(String(fusing.get(keyOf(s))?.mm || (s.spacing ?? 0.1)))}" aria-label="${esc(t('Point distance, mm'))}"> ${unitWord()}</label>` : ''}
           ${s.fusable && s.kind === 'cloud' ? `<button type="button" class="link small" data-check="${i}" title="${esc(t('Each frame {software} saved checked against what the others saw, before the scan is fused again: frames placed wrongly or of nothing are proposed to be placed again or left out', { software: s.software }))}">${esc(t('Check its frames'))}</button>` : ''}
           ${s.fusable && s.kind === 'cloud' ? `<button type="button" class="link small" data-hand="${i}" title="${esc(t('The frames along the scanner’s path, picked in 3D or by their numbers, left out of the next fusion or put back, on top of what the check proposes'))}">${esc(t('Leave out frames by hand'))}</button>` : ''}
           ${s.fusable && s.kind === 'cloud' ? `<button type="button" class="link small" data-layout="${i}" title="${esc(t('The markers {software} saw checked with what its frames saw of them: groups laid out alike, dots in a row, dots too close, stretches with too few, and each marker by how well it was read', { software: s.software }))}">${esc(t('Check its markers'))}</button>` : ''}
@@ -208,12 +209,12 @@ function mendBox(s, i) {
   if (!c) return s.byHand ? `<div class="scan-mend">${handLine(s)}</div>` : ''
   const r = c.result
   const head = r.steps.length
-    ? t('{n} frames checked; the good ones agree to {mm} mm. Fused again, the steps ticked mend the scan:', { n: number(r.frames), mm: number(r.spreadMm) })
-    : t('{n} frames checked; they agree to {mm} mm, and every one lies on the others: nothing to mend.', { n: number(r.frames), mm: number(r.spreadMm) })
+    ? tu('{n} frames checked; the good ones agree to {mm} mm. Fused again, the steps ticked mend the scan:', { n: number(r.frames), mm: inches() ? len(r.spreadMm) : number(r.spreadMm) })
+    : tu('{n} frames checked; they agree to {mm} mm, and every one lies on the others: nothing to mend.', { n: number(r.frames), mm: inches() ? len(r.spreadMm) : number(r.spreadMm) })
   // Placed by their markers too (Y22): how far the program's places are from those.
-  const byMarkers = r.markers ? `<p class="small">${esc(t('Placed by their markers too: {n} of {of} frames, a median of {mm} mm from where the scanner’s program put them.', { n: number(r.markers.placed), of: number(r.markers.of), mm: number(r.markers.apartMm) }))}</p>` : ''
+  const byMarkers = r.markers ? `<p class="small">${esc(tu('Placed by their markers too: {n} of {of} frames, a median of {mm} mm from where the scanner’s program put them.', { n: number(r.markers.placed), of: number(r.markers.of), mm: inches() ? len(r.markers.apartMm) : number(r.markers.apartMm) }))}</p>` : ''
   const steps = r.steps
-    .map((x) => `<li><label><input type="checkbox" data-step="${esc(x.id)}" data-i="${i}"${c.off.has(x.id) ? '' : ' checked'}> ${esc(x.say ? t(x.say.key, x.say.vars) : x.why)}</label></li>`)
+    .map((x) => `<li><label><input type="checkbox" data-step="${esc(x.id)}" data-i="${i}"${c.off.has(x.id) ? '' : ' checked'}> ${esc(saySizes(x.say ? t(x.say.key, x.say.vars) : x.why))}</label></li>`)
     .join('')
   return `<div class="scan-mend"><p class="small">${esc(head)}</p>${byMarkers}${steps ? `<ul class="scan-steps">${steps}</ul>` : ''}${handLine(s)}</div>`
 }
@@ -224,7 +225,7 @@ function layoutBox(s, i) {
   if (!r) return ''
   const m = r.markers
   const head = t('{n} markers checked over {frames} frames: {good} read well, {fair} fairly, {poor} poorly, {unseen} too seldom in view to say.', { n: number(m.count), frames: number(r.frames), good: number(m.good), fair: number(m.fair), poor: number(m.poor), unseen: number(m.unseen) })
-  const items = r.findings.map((f) => `<li>${esc(t(f.say.key, f.say.vars))}</li>`).join('')
+  const items = r.findings.map((f) => `<li>${esc(saySizes(t(f.say.key, f.say.vars)))}</li>`).join('')
   const show = r.dots?.length ? ` <button type="button" class="link small" data-layout-show="${i}">${esc(t('Show on the part'))}</button>` : ''
   return `<div class="scan-mend"><p class="small">${esc(head)}${show}</p>${items ? `<ul class="scan-steps">${items}</ul>` : `<p class="small">${esc(t('Nothing in the layout to change.'))}</p>`}</div>`
 }
@@ -246,6 +247,7 @@ function details(purpose) {
     description: $('#next-desc').value.trim(),
     tolerance: $('#next-tol').value || null,
     agent: $('#next-agent').checked ? 'external' : null,
+    route: handNow() ? 'hand' : null,
     ...(purpose === 'clean' && $('#next-clean').value ? { cleanPreset: $('#next-clean').value } : {}),
   }
 }
@@ -461,7 +463,7 @@ $('#scanners-list').onclick = async (e) => {
   if (!s) return
   if (!state.settings?.engine?.consent) return notify(t('Start the engine first, then take the scan from {software}.', { software: s.software }), { bad: true })
   const fuse = fuseOf(b.dataset.i)
-  if (fuse && !(fuse.spacing >= 0.05 && fuse.spacing <= 10)) return notify(t('A point distance from 0.05 to 10 mm, to fuse the scan again.'), { bad: true })
+  if (fuse && !(fuse.spacing >= 0.05 && fuse.spacing <= 10)) return notify(tu('A point distance from 0.05 to 10 mm, to fuse the scan again.'), { bad: true })
   if (b.dataset.scan === 'inspect') {
     inspecting = { ...s, fuse }
     return $('#scanners-step').click()

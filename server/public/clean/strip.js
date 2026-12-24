@@ -4,6 +4,8 @@
 
 import { $ } from '../app/core.js'
 import { t } from '../i18n.js'
+import { smoothKeys } from './stroke.js'
+import { howOf } from './viewmouse.js'
 
 /** The tools that select: points, or with the strip turned to the mesh its triangles (STUDIO.md W11). */
 export const SELECTS = ['rect', 'polygon', 'lasso', 'piece', 'line', 'brush', 'item']
@@ -21,14 +23,14 @@ export const offered = (b) => Boolean(b) && !b.disabled && !b.closest('[hidden]:
 /** The button of a tool that can be pressed now, or null: a key works only where there is one (W14). */
 export const toolButton = (name) => [...document.querySelectorAll(`[data-cl-tool="${name}"]`)].find(offered) ?? null
 
-/** The keys of the tool held, for the line under the view. */
-export function keysOf(tool, split = false) {
+/** The keys of the tool held, for the line under the view. took: how long the last change to the mesh took, ms. */
+export function keysOf(tool, split = false, took = 0) {
   if (split) return t('Click a point in each view · Drag turns · Shift + drag moves · the wheel zooms')
   if (tool === 'orbit') return t('Drag turns · Shift + drag moves · the wheel zooms · Ctrl + D shows the whole scan')
   if (tool === 'polygon') return t('Click the corners, then Enter · Ctrl + drag turns · Shift + drag moves · Ctrl + Shift takes away · Del deletes · Esc lets go')
   if (tool === 'line') return t('Drag a line: the side its arrow points to is selected · Ctrl + drag turns · Shift + drag moves · Del deletes · Esc lets go')
   if (tool === 'brush') return t('Drag paints · [ and ] change the size · Ctrl + drag turns · Shift + drag moves · Ctrl + Shift takes away · Del deletes · Esc lets go')
-  if (tool === 'msmooth') return t('Drag smooths the mesh · [ and ] change the size · Ctrl + drag turns · Shift + drag moves')
+  if (tool === 'msmooth') return smoothKeys(took)
   if (tool === 'piece' || tool === 'item') return t('Click selects · Drag turns · Shift + drag moves · Ctrl + Shift takes away · Del deletes · Esc lets go')
   if (CLICKS.has(tool)) return t('Click to pick · Drag turns · Shift + drag moves · Esc starts again')
   return t('Drag selects · Ctrl + drag turns · Shift + drag moves · Ctrl + Shift takes away · Del deletes · Esc lets go')
@@ -63,8 +65,32 @@ function say(b, other) {
   b.title = other || b._title
 }
 
-/** The strip as it stands: { tool, target ('points' | 'mesh'), hasMesh, selected (whether anything is), split }. */
-export function showStrip({ tool, target, hasMesh, selected, split }) {
+// ---- Take away (W64)
+
+let away = false
+/** Its keys held down, Ctrl + Shift or Alt. */
+let keys = false
+const sayAway = () => $('#cl-away').setAttribute('aria-pressed', String(away || keys))
+/** Whether the switch is on: a shape or a click takes away from the selection, as with its keys held. */
+export const takesAway = () => away
+function setTakeAway(on) {
+  away = on
+  sayAway()
+}
+/** The switch, shown pressed while its keys are held too. */
+export function initTakeAway() {
+  $('#cl-away').onclick = () => setTakeAway(!away)
+  const held = (on) => {
+    if (on === keys) return
+    keys = on
+    sayAway()
+  }
+  for (const what of ['keydown', 'keyup']) window.addEventListener(what, (e) => held(howOf(e) === 'remove'), true)
+  window.addEventListener('blur', () => held(false))
+}
+
+/** The strip as it stands: { tool, target ('points' | 'mesh'), hasMesh, selected (whether anything is), split, took (keysOf) }. */
+export function showStrip({ tool, target, hasMesh, selected, split, took }) {
   const mesh = target === 'mesh'
   $('#cl-strip').hidden = split
   $('#cl-target').hidden = !hasMesh
@@ -74,12 +100,18 @@ export function showStrip({ tool, target, hasMesh, selected, split }) {
     b.setAttribute('aria-pressed', String(b.dataset.clTool === tool))
     if (ON_POINTS.includes(b.dataset.clTool)) b.hidden = mesh
   }
-  for (const id of ['#cl-delete', '#cl-invert', '#cl-keep', '#cl-grow', '#cl-shrink']) $(id).disabled = !selected
+  const at = document.activeElement
+  for (const id of ['#cl-delete', '#cl-invert', '#cl-keep', '#cl-grow', '#cl-shrink', '#cl-away']) $(id).disabled = !selected
+  // With nothing left to take from, the next shape selects again.
+  if (!selected && away) setTakeAway(false)
+  // Its work done, the button waits for the next selection: the keyboard goes on from the tool in hand.
+  if (at?.disabled && $('#cl-strip').contains(at)) toolButton(tool)?.focus({ preventScroll: true })
   say($('#cl-grow'), mesh ? t('Grow the selection by one ring of triangles') : '')
   say($('#cl-shrink'), mesh ? t('Shrink the selection by one ring of triangles') : '')
   say($('#cl-plane-fit'), mesh ? t('Lay the plane on the triangles selected: select a flat piece of the mesh') : '')
   $('#cl-fill-row').hidden = !mesh
   $('#cl-plane-mesh').hidden = !mesh
   $('#cl-size-row').hidden = split || !BRUSHES.has(tool)
-  $('#cl-keys').textContent = keysOf(tool, split)
+  $('#cl-keys').textContent = keysOf(tool, split, took)
+  $('#cl-help').dataset.help = `clean-${tool}`
 }

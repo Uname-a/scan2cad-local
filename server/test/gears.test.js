@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cutOpenings, gearFaces, gearFields, gearOnto, gearParameterPlan, gearRmsLimit, gearsOnBest, gearsOnto, gearTurn, gearWords, holesOffTeeth, onTeeth, openingsOf, readGears, roundRoots, sameOpening } from '../src/gears.js'
+import { cutOpenings, gearFaces, gearFields, gearOnto, gearParameterPlan, gearRmsLimit, gearsOnBest, gearsOnto, gearTurn, gearWords, holesOffTeeth, onTeeth, openingsOf, readGears, roundRoots, sameOpening, snappedTeeth } from '../src/gears.js'
 import { gearLine, scriptPlan } from '../src/cadscript.js'
 
 /** A gear as scan.gear answers it. */
@@ -95,7 +95,27 @@ test('a gear in words, and its numbers as parameters', () => {
   const f = gearFields(GEAR)
   assert.equal(f.width, 13.1)
   assert.equal(f.standard, 'm 2.25, 14.5°')
-  assert.deepEqual(f.broken, [{ index: 6, angleDeg: 68.1 }])
+  assert.deepEqual(f.broken, [{ index: 6, angleDeg: 68.1, tipShort: 1.2 }])
+  assert.deepEqual(f.at, { ...GEAR.axis, from: 9.3, to: 22.4 })
+})
+
+test('where a gear’s snapped teeth stand: one box for those side by side, along the helix; a worn tooth has its scan', () => {
+  const spur = { ...GEAR, helixDeg: 0, axis: { origin: [10, 0, 0], dir: [0, 0, 1], zeroDir: [1, 0, 0] }, teeth: 36, tipDiameter: 100, rootDiameter: 88 }
+  const gone = (index, tipShort = 6) => ({ index, angleDeg: index * 10, rms: -1, tipShort })
+  const [one, ...none] = snappedTeeth(gearFields({ ...spur, broken: [gone(9), gone(20, 0.9)] }))
+  assert.deepEqual(none, [], 'the one 0.9 mm short of 6 is worn')
+  // Tooth 9 points along +Y, half a pitch to each side.
+  assert.ok(Math.abs(one.max[1] - 50) < 1e-9 && Math.abs(one.min[1] - 44 * Math.cos(Math.PI / 36)) < 1e-9)
+  assert.ok(Math.abs(one.max[0] - one.min[0] - 100 * Math.sin(Math.PI / 36)) < 1e-9 && Math.abs(one.max[0] + one.min[0] - 20) < 1e-9)
+  assert.deepEqual([one.min[2], one.max[2]], [9.3, 22.4])
+  // The last tooth and the first stand side by side.
+  assert.equal(snappedTeeth(gearFields({ ...spur, broken: [gone(0), gone(35), gone(12)] })).length, 2)
+  // A right hand turns counter-clockwise going up: tooth 9 leans to −X.
+  const [helical] = snappedTeeth(gearFields({ ...spur, helixDeg: 20, broken: [gone(9)] }))
+  assert.ok(helical.min[0] < one.min[0] - 5 && helical.max[0] < one.max[0])
+  // Kept before a gear's place was: nothing said.
+  const { at: _at, ...old } = gearFields({ ...spur, broken: [gone(9)] })
+  assert.deepEqual(snappedTeeth(old), [])
 })
 
 test('a gear put on the body: its band cleared outside the root circle, the gear joined there as a ring', async () => {

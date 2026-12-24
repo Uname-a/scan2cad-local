@@ -87,9 +87,11 @@ const SPARSE_BLOCK = 0.5
  * The item at a point: { mask (a byte a point, 1 for the item's), piece (the piece it was cut from, or −1), why:
  * { cells, cell (mm), core, median, segments, folds, cut: [{ cells, free, crease }], kept, strands } }. On the base, the
  * base, as the piece tool takes it; nowhere near a point, nothing. hair: false keeps the strands off its edges (step 4);
- * mostCells: the most cells before they are widened (tests make them wide, as on a cloud of millions).
+ * mostCells: the most cells before they are widened (tests make them wide, as on a cloud of millions). pieces, usual
+ * (r → usualCount of the cloud) and cellsAs (a piece's number, how its cells are made → its cells): what was worked out
+ * for another click on the cloud (selectkept.js).
  */
-export function itemMask(cloud, point, { pieces = null, hair = true, mostCells = MOST_CELLS } = {}) {
+export function itemMask(cloud, point, { pieces = null, usual = null, cellsAs = (_, make) => make(), hair = true, mostCells = MOST_CELLS } = {}) {
   const n = cloud.count
   const P = cloud.positions
   const mask = new Uint8Array(n)
@@ -112,7 +114,7 @@ export function itemMask(cloud, point, { pieces = null, hair = true, mostCells =
   const idx = new Uint32Array(m)
   for (let i = 0, j = 0; i < n; i++) if (s.labels[i] === k) idx[j++] = i
   const sp = s.spacing > 0 ? s.spacing : spacingOf(P, n)
-  const cells = cellsOf(cloud, idx, Math.max(CELL_SPACINGS * sp, 0.05), mostCells)
+  const cells = cellsAs(k, () => cellsOf(cloud, idx, Math.max(CELL_SPACINGS * sp, 0.05), mostCells))
   const C = cells.count
   const why = { cells: C, cell: +cells.h.toFixed(3) }
   if (C < 2 * SMALL_CELLS) {
@@ -377,7 +379,7 @@ export function itemMask(cloud, point, { pieces = null, hair = true, mostCells =
   }
   for (let j = 0; j < m; j++) if (item[cells.of[j]]) mask[idx[j]] = 1
   // 4. The strands off its open edges left out (K6's hair rule).
-  if (hair) why.strands = leaveStrands(cloud, idx, cells, item, mask, sp)
+  if (hair) why.strands = leaveStrands(cloud, idx, cells, item, mask, sp, usual)
   return { mask, piece: k, why }
 }
 
@@ -390,7 +392,7 @@ export function itemMask(cloud, point, { pieces = null, hair = true, mostCells =
  * hold under 0.35 of the usual count), and the cloud's points within twice the rule's reach of them (all it counts
  * round them); the usual count the whole cloud's, as the rule takes it. Returns how many points it took out.
  */
-function leaveStrands(cloud, idx, cells, item, mask, s) {
+function leaveStrands(cloud, idx, cells, item, mask, s, usualOf) {
   const P = cloud.positions
   const C = cells.count
   const m = idx.length
@@ -421,7 +423,7 @@ function leaveStrands(cloud, idx, cells, item, mask, s) {
   const reach = STRAND.reach * s
   // The usual count, the whole cloud's as the rule takes it: the piece's alone, 3–7 % higher on the Revo samples, tipped
   // sparsely scanned patches of d7802840 and fac429a2 into strands.
-  const usual = usualCount(cloud, reach)
+  const usual = usualOf ? usualOf(reach) : usualCount(cloud, reach)
   if (!(usual > 0)) return 0
   // The rule read where the sparse cells are, as over the whole cloud: in the boxes of a coarse grid 2 reach wide that
   // hold a point of a sparse cell, every point of the cloud may be a strand, the piece's or not (on ec3c6def a line of

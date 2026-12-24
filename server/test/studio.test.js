@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { AUTOSAVE_FILE, didLine, QUIET_MS, Studio, toolChanges, toolList } from '../src/studio.js'
+import { BY_MODEL, AUTOSAVE_FILE, didLine, QUIET_MS, Studio, toolChanges, toolList } from '../src/studio.js'
 import { ENGINE_EDIT_FILE, studioNote } from '../src/pipeline.js'
 
 const SOLID = { bodies: [{ closed: true, solids: 1 }] }
@@ -30,7 +30,7 @@ const TOOLS = new Map([
 ])
 
 /** A part "Part" (j1) and another (j2), an engine holding a list of features with a history, and Studio on them. */
-function rig({ status = 'done', busy = () => null, steps = {}, result = { tolerance: { T: 0.1 } }, answer = null, edit = null } = {}) {
+function rig({ status = 'done', busy = () => null, steps = {}, result = { tolerance: { T: 0.1 } }, answer = null, edit = null, limits = {} } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-studio-'))
   const list = {}
   for (const id of ['j1', 'j2']) {
@@ -46,6 +46,7 @@ function rig({ status = 'done', busy = () => null, steps = {}, result = { tolera
   const engine = {
     tools: TOOLS,
     ensurePage: async () => calls.push(['ensurePage']),
+    stop: async () => calls.push(['engine.stop']),
     call: async (name, args, { signal } = {}) => {
       if (signal?.aborted) throw refusal('cancelled', 'Cancelled')
       calls.push([name, args])
@@ -103,6 +104,7 @@ function rig({ status = 'done', busy = () => null, steps = {}, result = { tolera
     busy,
     stopLive: async () => calls.push(['live.stop']),
     tell: (m) => told.push(m),
+    ...limits,
     now: () => clock.t,
     steps: {
       waitForBodies: async () => SOLID,
@@ -114,6 +116,47 @@ function rig({ status = 'done', busy = () => null, steps = {}, result = { tolera
   return { studio, calls, saves, dir, list, edits, told, clock, e, freed: () => freed, names: () => calls.map((c) => c[0]) }
 }
 const add = (name) => ({ feature: { kind: 'fillet', name } })
+
+test('a review marks where a broken part was carried on past its scan as the run does, with the share without it (STUDIO.md W44)', async () => {
+  // The bench's link with one end broken off (pastbreak.test.js); the scan read from where the part was laid.
+  const end = { n: 1, kind: 'excess', mm3: 1517, at: [-33.46, -1.25, 2.11], box: { min: [-44.4, -11.9, 0.1], max: [-19.6, 12, 5] } }
+  const fault = { n: 2, kind: 'missing', mm3: 1, at: [10, 0, 2], box: { min: [9, -1, 1], max: [11, 1, 3] } }
+  const link = { tolerance: { T: 0.1 }, broken: { mode: 'whole' }, route: 'profile', profile: { whole: { axis: 'x', keep: 1, at: -10.461, gain: 20.89, matched: 8.7 } } }
+  const TOOL = tool('reverse_body_review', true)
+  TOOLS.set(...TOOL)
+  let at = 0
+  const answer = (name, args, { e }) => {
+    if (name === 'reverse_body_review') return { json: { tolerance: 0.1, score: { withinT: 92.1 }, places: [end, fault], next: '1: excess' } }
+    if (name === 'reverse_body_compare' && args.within) return (asked.push(args), { json: { within: 1222, read: 2244, far: { inside: { count: 1379 }, outside: 0 } } })
+    if (name === 'reverse_body_compare') return { json: { within: 28639, read: 29721, far: { count: 1379 }, rms: 0.112 } }
+    if (name === 'session_state') return { json: { history: { undo: e.past.at(-1) ?? null }, plugins: { reverse: { bodies: [{ id: 64, closed: true }] } }, scan: { fileName: 'link.stl', bounds: { min: [at, 0, 0], max: [40, 12, 5] } } } }
+  }
+  const asked = []
+  const review = async (studio) => (await studio.call('j1', 'reverse_body_review', {})).json
+  try {
+    const { studio } = rig({ result: link, answer })
+    await studio.open('j1')
+    const first = await review(studio)
+    assert.deepEqual(first.places.map((p) => Boolean(p.pastBreak)), [true, false])
+    assert.deepEqual(first.thisSide, { withinT: 99.8, leftOutPct: 11.6 })
+    assert.deepEqual([asked.length, asked[0].tolerance, asked[0].within.max[0]], [1, 0.1, -19.1])
+    // Changed since: marked all the same.
+    await studio.call('j1', 'reverse_feature_add', add('Edge'))
+    assert.equal((await review(studio)).places[0].pastBreak, true)
+    // The scan moved here: the run's places are elsewhere now.
+    at = -5
+    await studio.call('j1', 'reverse_feature_add', add('Edge 2'))
+    const moved = await review(studio)
+    assert.deepEqual([moved.places, moved.thisSide], [[end, fault], undefined])
+    // A part not said to be broken: as the engine has it.
+    at = 0
+    const other = rig({ result: { ...link, broken: null }, answer }).studio
+    await other.open('j1')
+    assert.deepEqual((await review(other)).places, [end, fault])
+  } finally {
+    TOOLS.delete(TOOL[0])
+  }
+})
 
 test('a part is opened in order, held while open, and its state read', async () => {
   const { studio, names, told, freed } = rig()
@@ -181,6 +224,46 @@ test('a call: confined to the job, its answer and the state after it, a refusal 
   assert.deepEqual([no.ok, no.error, no.state], [false, 'There is no such edge.', undefined])
   await studio.call('j1', 'reverse_export_step', { path: 'mine.step' })
   assert.equal(calls.findLast((c) => c[0] === 'reverse_export_step')[1].path, path.join(dir, 'input', 'mine.step'))
+  await studio.close()
+})
+
+test('an extrude pulled from a face, changed: the engine’s refusal after it made the change is no refusal; one of nothing made is', async (t) => {
+  TOOLS.set(...tool('reverse_feature_update', false, { feature: { type: 'integer' }, set: { type: 'object' } }))
+  t.after(() => TOOLS.delete('reverse_feature_update'))
+  let [face, does, waits] = [{ body: 64 }, true, 2]
+  const { studio, calls, e } = rig({
+    answer: (n, a) => {
+      if (n === 'reverse_feature_update') {
+        if (does) e.past.push('Pulled')
+        throw refusal('not_found', 'There is no feature 0.')
+      }
+      if (n === 'bananascan_wait') return { json: { state: waits-- > 0 ? 'running' : 'idle' } }
+      if (n === 'reverse_feature_list' && a.feature) return { json: a.detail === 'full' ? { id: 11, face } : { features: [{ id: 11, name: 'Pulled', kind: 'extrude', status: 'ok' }] } }
+    },
+  })
+  await studio.open('j1')
+  const change = () => studio.call('j1', 'reverse_feature_update', { feature: 11, set: { op: 'cut' } })
+  const r = await change()
+  assert.deepEqual([r.ok, r.error, r.json.result.status, r.state.seq, r.state.canUndo], [true, null, 'ok', 1, true])
+  const names = calls.map((c) => c[0])
+  assert.ok(names.lastIndexOf('bananascan_wait') < names.lastIndexOf('session_state'), 'the state is read once the part is built')
+  does = false
+  const none = await change()
+  assert.deepEqual([none.ok, none.error, none.state], [false, 'There is no feature 0.', undefined], 'nothing made')
+  does = true
+  face = undefined
+  assert.equal((await change()).ok, false, 'one of a sketch')
+  await studio.close()
+})
+
+test('more copies than the engine can hold are not sent, but by the app’s own AI model', async () => {
+  const { studio, calls } = rig()
+  await studio.open('j1')
+  const many = { feature: { kind: 'pattern', name: 'Row', body: 64, mode: 'linear', axis: 'x', step: 9, count: 100000 } }
+  const n = calls.length
+  for (const by of [null, 'Your AI agent']) assert.match((await studio.call('j1', 'reverse_feature_add', many, { by })).error, /^Row: That makes 100,000 copies/)
+  assert.equal(calls.length, n, 'none reached the engine')
+  assert.equal((await studio.call('j1', 'reverse_feature_add', many, { by: BY_MODEL })).ok, true)
   await studio.close()
 })
 
@@ -348,6 +431,52 @@ test('a window gone quiet: its session saved, the engine let go, and picked up a
   assert.deepEqual([idle.saves, idle.studio.state()], [[], null])
 })
 
+test('a window gone with its sketch editor open: the later features are back, the sketch as it had got, and which is said', async () => {
+  const bars = []
+  const start = async () => {
+    const r = rig({ answer: (n, a, { e }) => {
+      if (n === 'reverse_feature_rollback') bars.push(a.to === undefined ? 'down' : a.to)
+      if (n === 'reverse_feature_rollback' || n === 'reverse_feature_update') return void Object.assign(e, { past: [...e.past, n], future: [] })
+    } })
+    r.studio.engine.tools = new Map([...TOOLS, tool('reverse_feature_rollback', false), tool('reverse_feature_update', false, {}, { title: 'Edit a feature' })])
+    await r.studio.open('j1')
+    // As the page's editor opens on a sketch (feature 1).
+    assert.deepEqual(r.studio.sketch('j1', { id: 1, bar: { to: null } }), { ok: true })
+    await r.studio.call('j1', 'reverse_feature_rollback', { after: 1 })
+    return r
+  }
+  const draw = (r) => r.studio.call('j1', 'reverse_feature_update', { feature: 1, set: {} })
+  // Gone quiet.
+  const quiet = await start()
+  await draw(quiet)
+  await draw(quiet)
+  quiet.clock.t += QUIET_MS
+  await quiet.studio.lookQuiet()
+  assert.deepEqual(bars, ['down', null])
+  const again = await quiet.studio.open('j1', { from: 'autosave' })
+  assert.deepEqual([again.left, again.state.did], ['Plate', ['Edit a feature: Plate']])
+  // Opened again before that: the same, once.
+  const back = await start()
+  await draw(back)
+  const taken = await back.studio.open('j1')
+  assert.deepEqual([taken.left, taken.state.did, bars.at(-1)], ['Plate', ['Edit a feature: Plate'], null])
+  assert.equal((await back.studio.open('j1')).left, null)
+  // Nothing drawn: nothing changed, nothing to pick up.
+  const idle = await start()
+  idle.clock.t += QUIET_MS
+  await idle.studio.lookQuiet()
+  assert.deepEqual([idle.saves, idle.studio.view('j1').autosave, idle.e.past], [[], false, []])
+  // Away again by Done or Cancel: a session left later is left as it stands.
+  const done = await start()
+  await draw(done)
+  done.studio.sketch('j1', null)
+  const n = bars.length
+  done.clock.t += QUIET_MS
+  await done.studio.lookQuiet()
+  assert.equal(bars.length, n)
+  assert.throws(() => done.studio.sketch('j1', null), code('ended'))
+})
+
 test('a long call is no quiet window; stopped, it says so and the session goes on', async () => {
   let started
   const begun = new Promise((r) => (started = r))
@@ -365,6 +494,128 @@ test('a long call is no quiet window; stopped, it says so and the session goes o
   assert.deepEqual([r.ok, r.stopped, r.state.job], [false, true, 'j1'])
   assert.equal((await studio.call('j1', 'reverse_feature_add', add('B'))).ok, true)
   await studio.close()
+})
+
+test('a sketch step that never comes back is given up, and the part stands in a fresh engine as it was last saved', async () => {
+  const { studio, calls, names, saves } = rig({ limits: { stepMs: 40 }, answer: (n, a) => (a?.feature?.name === 'Frozen' ? new Promise(() => {}) : undefined) })
+  await studio.open('j1')
+  await studio.call('j1', 'reverse_feature_add', add('A'))
+  assert.deepEqual(await studio.save('j1'), { ok: true })
+  await studio.save('j1')
+  assert.equal(saves.length, 1, 'saved once as it stands')
+  calls.length = 0
+  const frozen = studio.call('j1', 'reverse_feature_add', add('Frozen'), { step: true })
+  const behind = studio.call('j1', 'reverse_feature_add', add('B'))
+  const r = await frozen
+  assert.deepEqual([r.ok, r.lost, r.state.job, r.state.changed, r.state.did], [false, true, 'j1', true, ['Add a feature: A']])
+  assert.match(r.error, /given up/)
+  assert.deepEqual(names().slice(0, 5), ['reverse_feature_add', 'engine.stop', 'ensurePage', 'session_reset', 'project_load'])
+  assert.equal(path.basename(calls[4][1].path), AUTOSAVE_FILE)
+  assert.equal((await behind).ok, true, 'the next step runs')
+  await studio.close()
+})
+
+test('the engine that cannot be started afresh ends the session, which can be picked up', async () => {
+  const { studio, freed } = rig({ limits: { stepMs: 20 }, answer: (n, a) => (a?.feature?.name === 'Frozen' ? new Promise(() => {}) : undefined) })
+  await studio.open('j1')
+  await studio.call('j1', 'reverse_feature_add', add('A'))
+  await studio.save('j1')
+  studio.engine.ensurePage = async () => { throw new Error('no page') }
+  await assert.rejects(studio.call('j1', 'reverse_feature_add', add('Frozen'), { step: true }), (e) => e.code === 'ended' && /picked up/.test(e.message))
+  assert.deepEqual([studio.state(), freed(), studio.view('j1').autosave], [null, 1, true])
+})
+
+test('the engine stopped while nothing is answered: the session ends all the same', async () => {
+  let dead = false
+  const { studio, freed } = rig({ limits: { leaveMs: 40, heardMs: 40 }, answer: () => (dead ? new Promise(() => {}) : undefined) })
+  await studio.open('j1')
+  await studio.call('j1', 'reverse_feature_add', add('A'))
+  dead = true
+  studio.call('j1', 'reverse_feature_add', add('B')).catch(() => {})
+  await tick()
+  await studio.leave()
+  assert.deepEqual([studio.state(), freed()], [null, 1])
+  dead = false
+  assert.equal((await studio.open('j1')).state.job, 'j1')
+  await studio.discard('j1')
+})
+
+test('the engine stopped: a page that answers is given its time to save, a frozen one is not waited for', async () => {
+  let save
+  let answers = true
+  const { studio, saves, freed } = rig({ limits: { leaveMs: 5000, heardMs: 40 }, answer: (n) => (!answers ? new Promise(() => {}) : n === 'project_save' && save === undefined ? new Promise((r) => (save = r)) : undefined) })
+  await studio.open('j1')
+  await studio.call('j1', 'reverse_feature_add', add('A'))
+  const over = studio.leave()
+  await new Promise((r) => setTimeout(r, 120))
+  assert.equal(studio.state()?.job, 'j1', 'the save, slower than an answer, is waited for')
+  save(null)
+  await over
+  assert.deepEqual([saves.length, freed(), studio.view('j1').autosave], [1, 1, true])
+  await studio.open('j1', { from: 'autosave' })
+  answers = false
+  const t = Date.now()
+  await studio.leave()
+  assert.ok(Date.now() - t < 2000)
+  assert.deepEqual([freed(), studio.state(), studio.view('j1').autosave], [2, null, true])
+})
+
+const frozen = () => Object.assign(refusal('page_lost', 'The engine stopped answering.'), { frozen: true })
+
+test('the engine’s page frozen under a step: the part as last saved in a fresh engine, and what is lost said', async () => {
+  let ice = false
+  const { studio, names, calls, freed } = rig({ answer: (n, a) => { if (ice && (a?.feature?.name === 'Ice' || n === 'history_undo')) { ice = false; throw frozen() } } })
+  await studio.open('j1')
+  await studio.call('j1', 'reverse_feature_add', add('A'))
+  await studio.save('j1')
+  ice = true
+  let r = await studio.call('j1', 'reverse_feature_add', add('Ice'))
+  assert.deepEqual([r.ok, r.lost, r.state.did], [false, true, ['Add a feature: A']])
+  assert.equal(r.error, 'The engine stopped answering during “Add a feature” and was started afresh. The part is as it was before this step.')
+  await studio.call('j1', 'reverse_feature_add', add('B'))
+  await studio.call('j1', 'reverse_feature_add', add('C'))
+  ice = true
+  r = await studio.call('j1', 'reverse_feature_add', add('Ice'))
+  assert.match(r.error, /The part is as it was last saved: the 2 steps before this one are lost too\.$/)
+  assert.deepEqual(r.state.did, ['Add a feature: A'])
+  // Undo and the others: a refusal with the state.
+  ice = true
+  calls.length = 0
+  await assert.rejects(studio.undo('j1'), (e) => e.code === 'lost' && e.state.job === 'j1' && /^The engine stopped answering and was started afresh\./.test(e.message))
+  assert.deepEqual(names().slice(0, 5), ['history_undo', 'engine.stop', 'ensurePage', 'session_reset', 'project_load'])
+  assert.equal(freed(), 0)
+  await studio.close()
+})
+
+test('a Stop the page does not hear: the engine is started afresh, and it is said', async () => {
+  let ice = false
+  const { studio } = rig({ answer: (n, a, { signal }) => {
+    if (a?.feature?.name === 'Long') return new Promise((_, no) => signal.addEventListener('abort', () => ((ice = true), no(refusal('cancelled', 'Cancelled')))))
+    if (ice && n === 'history_checkpoint') { ice = false; throw frozen() }
+  } })
+  await studio.open('j1')
+  const long = studio.call('j1', 'reverse_feature_add', add('Long'))
+  await tick()
+  studio.stop('j1')
+  const r = await long
+  assert.deepEqual([r.ok, r.lost, r.stopped, r.state.did], [false, true, undefined, []])
+  assert.match(r.error, /did not answer Stop, and was started afresh\. The part is as it was before this step\./)
+  assert.equal((await studio.call('j1', 'reverse_feature_add', add('B'))).ok, true)
+  await studio.close()
+})
+
+test('the engine stopped with its page frozen: the session ends as it was last saved, without the wait', async () => {
+  let ice = false
+  const { studio, freed, saves } = rig({ answer: () => (ice ? new Promise(() => {}) : undefined) })
+  studio.engine.frozen = async () => ice
+  await studio.open('j1')
+  await studio.call('j1', 'reverse_feature_add', add('A'))
+  await studio.save('j1')
+  ice = true
+  const t = Date.now()
+  await studio.leave()
+  assert.ok(Date.now() - t < 1000)
+  assert.deepEqual([studio.state(), freed(), saves.length, studio.view('j1').autosave], [null, 1, 1, true])
 })
 
 test('discarded while a call runs: it ends, and the engine is let go only then', async () => {

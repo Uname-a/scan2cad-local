@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Scans dropped or picked: what they are for, their details, the uploads.
 
-import { $, api, detail, esc, isStale, selected, staleError, state } from './core.js'
+import { $, api, detail, esc, isStale, level, selected, staleError, state } from './core.js'
 import { nextDetails, resetDetails } from '../choices.js'
 import { cameBack, dragOutEnded } from '../dragout.js'
 import { mark, t, tn } from '../i18n.js'
+import { tu } from '../lengths.js'
 import { fail, notify } from '../ui.js'
 import { select } from './detail.js'
 import { refresh } from './header.js'
 import { takeFiles } from './newscan.js'
+import { offerGroup } from './partgroups.js'
 import { clearDetail, renderJobs } from './parts.js'
 
 $('#next-broken').onchange = () => ($('#next-clearance-wrap').hidden = $('#next-broken').value !== 'piece')
@@ -126,9 +128,13 @@ export async function submitFiles(fileList, { answered = false } = {}) {
   const pieces = $('#next-pieces').checked && scans.length > 1
   // Modelled by the person's own AI agent over the app's MCP server (external.js), in place of Settings' model.
   const agent = $('#next-agent').checked ? 'external' : null
+  // Modelled by the person in Studio, once prepared (server byhand.js).
+  const route = handNow() ? 'hand' : null
   // One scan that fails does not stop the others: each is tried, and those that failed are said together at the end
   // (AUDIT-2026-11-30 U6).
   const failed = []
+  // Those in, offered as one group (STUDIO.md W58).
+  const came = []
   // Those left to be looked at before they run.
   const waiting = []
   for (const scan of pieces ? scans.slice(0, 1) : scans) {
@@ -140,7 +146,7 @@ export async function submitFiles(fileList, { answered = false } = {}) {
     const name = pieces ? tn(scans.length - 1, '{name} and {n} more piece', '{name} and {n} more pieces', { name: scan.name }) : scan.name
     let job
     try {
-      job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ ...nextDetails(), name, description: desc, tolerance: tol || null, sprayMm: spray || null, units, checkAxes, broken, scanFrame, hideNames, pieces, agent, purpose: cad ? 'inspect' : purpose === 'inspect' ? null : purpose, ...(purpose === 'clean' && !cad && $('#next-clean').value ? { cleanPreset: $('#next-clean').value } : {}) }) })
+      job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ ...nextDetails(), name, description: desc, tolerance: tol || null, sprayMm: spray || null, units, checkAxes, broken, scanFrame, hideNames, pieces, agent, route, purpose: cad ? 'inspect' : purpose === 'inspect' ? null : purpose, ...(purpose === 'clean' && !cad && $('#next-clean').value ? { cleanPreset: $('#next-clean').value } : {}) }) })
     } catch (err) {
       // The app restarted (a stale token): every other scan would be refused the same way, and the page says so once.
       if (err?.quiet) throw err
@@ -166,6 +172,7 @@ export async function submitFiles(fileList, { answered = false } = {}) {
         before += f.size
       }
       uploads.delete(job.id)
+      came.push(job)
       if (looksFirst(job.purpose, job.cleanPreset)) {
         if (answered) answeredFor.add(job.id)
         waiting.push(job)
@@ -194,12 +201,14 @@ export async function submitFiles(fileList, { answered = false } = {}) {
   $('#next-frame').checked = state.settings?.pipeline?.keepScanFrame === true
   $('#next-hide').checked = state.settings?.privacy?.hideNames === true
   $('#next-agent').checked = state.settings?.pipeline?.ownAgent === true
+  $('#next-hand').checked = false
   $('#next-details').open = false
   await refresh()
   // Several dropped together: the first is the one to look at first, the others waiting under it in the list.
   if (waiting.length > 1) select(waiting[0].id)
   else if (selected) select(selected)
-  if (waiting.length > 1) notify(t('{n} scans are in: look each over and start it, or start them all from the first.', { n: waiting.length }))
+  const said = waiting.length > 1 ? t('{n} scans are in: look each over and start it, or start them all from the first.', { n: waiting.length }) : t('{n} scans are in.', { n: came.length })
+  if (came.length > 1) offerGroup(came, said)
   if (failed.length) throw new Error(failed.join(' · '))
 }
 
@@ -216,6 +225,8 @@ const POINTS_NOTE = mark('With a CSV of named points beside them (a header of na
 // The app's two modes (the tiles in New scan): Scan to CAD, its purpose chosen under it, or Clean a scan
 // (purpose 'clean'). Switching back to CAD takes up the CAD purpose last chosen.
 let mode = 'cad'
+/** Whether the next scan is to be modelled by hand: asked in Engineer only, so a tick left there does not count in Simple. */
+export const handNow = () => level() === 'engineer' && $('#next-hand').checked
 /** What the next scans are for: 'clean' in the cleaning mode, else the CAD purpose chosen. */
 export const purposeNow = () => (mode === 'clean' ? 'clean' : $('#next-purpose').value)
 const DROP_WORDS = {
@@ -333,7 +344,7 @@ export function showCleanPresets() {
   $('#next-clean').value = cleanValue(last) || cleanValue(c.preset)
   const v = $('#next-clean').value
   $('#next-clean-note').hidden = $('#next-clean-row').hidden
-  $('#next-clean-note').textContent = CLEAN_NOTES[v] ? t(CLEAN_NOTES[v]) : t('Each scan tidied and meshed as it comes in, as your preset says.')
+  $('#next-clean-note').textContent = CLEAN_NOTES[v] ? tu(CLEAN_NOTES[v]) : t('Each scan tidied and meshed as it comes in, as your preset says.')
 }
 $('#next-clean').onchange = () => {
   const preset = $('#next-clean').value

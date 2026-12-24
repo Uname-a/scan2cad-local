@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Scan2CAD Local: work on the graphics card, the plan
 
+**What comes next, across every plan,** is in `FEATURES.md` under "The order now (24 December 2026)"; it goes before the order in this file.
+
 Written 13 December 2026. What in the app can run on the graphics card to
 make a run faster, in the order worth doing. Ids `GP1` to `GP25`; `GP26`
 and `GP27` (phase 4, the window's own views) were added on 23 December.
@@ -15,7 +17,8 @@ reference in 1.2 s for 25.2, its whole run in 34 to 40 s for 62. Closing a
 large cloud asks the card what is inside (GP17); most of what that item
 gained, 222 s to 41, came from work the processor did several times over.
 Placing scans on one another stays on the processor (GP16), its search
-mended.
+mended. The repair of a large mesh, which never ended, takes a minute and a
+half (GP25), by asking the engine once instead of once a hole.
 
 `engine.json` pins Banana Scan `e9fc3e7` (23 December, its 0.15.11), which
 holds that mend (`5ab8a13`) and the facing search (`564e431`; its pull
@@ -189,7 +192,8 @@ Priorities: **P1** first, **P2** soon, **P3** when the clock says it pays.
   - **Revo tx22:** never left the repair. Filling 270 holes under 8 mm took
     one call of 1112 s, then calls of 242, 223 and 698 s, each refused
     ("every rim crosses itself too much"), until the bench stopped it at
-    45 minutes. It is no timing part until the repair ends (GP25).
+    45 minutes. Its repair ends since 23 December (GP25), so the part can be
+    clocked now.
 
   A run stopped this way wrote no result, so no clock: since then a run that
   fails or is cancelled says in its log where its seconds went.
@@ -874,11 +878,28 @@ begun.
   bracket's run (GP2): 615 of its 694 s in the modelling, the kernel adding,
   editing, comparing and undoing features. They want their own look, apart
   from this plan, and it is where the built-in route's minutes are.
-- [ ] **GP25 · P1 · note · The repair of a large mesh.** The largest Revo
+- [x] **GP25 · P1 · run · The repair of a large mesh.** The largest Revo
   mesh (4.4 million triangles) spent over 44 minutes filling 270 small
-  holes and did not finish (GP2). Not work for a card; its own look, in the
-  engine's hole filling or in what the app asks of it on a scan this size
-  (a limit, fewer tries, reducing first).
+  holes and did not finish (GP2). *Done 23 December, in the app alone.* The
+  filling itself was never slow: every hole of that mesh in 1.2 s of
+  processor time, run on its own. The app asked for it one hole at a time,
+  because two of the 270 are the open ends of bores and stay open, and every
+  call is an edit of the whole mesh: 7 s on the card with the computer quiet,
+  spread thinly over counting its open edges, its pieces and the copy drawn,
+  with no single waste to mend in the engine. `fillScanHoles` (`holes.js`)
+  now asks for the list of rims (`mesh_fill_holes_preview`), reads every one
+  wide enough against the scan round it, not only the 40 the engine's
+  inspection lists, and names all but the bores' ends in one fill. The marker
+  dots' cuts likewise (`markers.js`), on a scan with holes of its own. On
+  that mesh, both ways on the same day and engine: 303 calls and 2356 s
+  before (the computer busy; about 26 minutes at a quiet one's 7 s a call),
+  one call and 12.8 s now, the same 239 holes filled, the same two
+  bores left open and the same triangles after (4,359,374). 29 cannot be
+  closed, their rims crossing themselves; each was asked for again and again
+  before. The part now runs to its end, the first time, in 25 minutes: the
+  repair and the reduction 149 s of them, the modelling 18 minutes.
+  The rest of the repair is the marker dots' search (about 40 s) and the
+  engine's own passes.
 - [ ] **GP20 · note · The AI model's turns.** With a cloud model, much of a
   run's clock is the model thinking, which no card here touches; a local
   model is on the card already.

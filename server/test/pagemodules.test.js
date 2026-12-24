@@ -29,6 +29,8 @@ function exportsOf(src) {
 function importsOf(file, src) {
   const out = []
   for (const m of src.matchAll(/^import (?:\{([^}]*)\} from )?'(\.[^']+)'/gm)) out.push({ from: path.resolve(path.dirname(file), m[2]), names: (m[1] ?? '').split(',').map((n) => n.trim().split(/ as /)[0]).filter(Boolean) })
+  // A worker is started by its address, and loads its own.
+  for (const m of src.matchAll(/new URL\('(\.[^']+\.worker\.js)', import\.meta\.url\)/g)) out.push({ from: path.resolve(path.dirname(file), m[1]), names: [] })
   for (const m of src.matchAll(/\bimport\('(\.[^']+)'\)/g)) out.push({ from: path.resolve(path.dirname(file), m[1]), names: [] })
   return out
 }

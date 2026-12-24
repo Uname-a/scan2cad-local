@@ -18,12 +18,14 @@
 <body class="studio">
 <header class="st-head">
   <h1 class="st-title"><img src="icon.svg" alt=""><span id="st-name" data-i18n-skip></span><span class="dim" data-i18n-skip>Studio</span></h1>
+  <span id="st-size" class="dim small" title="Its size across X, Y and Z" hidden></span>
   <div class="st-undo" role="group" aria-label="Steps">
     <button type="button" id="st-undo" class="ghost" data-icon="undo" aria-label="Undo" title="Undo (Ctrl+Z)" disabled></button>
     <button type="button" id="st-redo" class="ghost" data-icon="redo" aria-label="Redo" title="Redo (Ctrl+Y)" disabled></button>
   </div>
   <button type="button" id="st-search" class="st-search" data-icon="search" data-icon-size="16" title="Find a tool by its name (Ctrl+K, or S)"><span>Search tools</span><kbd data-i18n-skip>Ctrl+K</kbd></button>
-  <div class="st-running" id="st-running" role="status" hidden><span class="st-spin" aria-hidden="true"></span><span id="st-running-text">Rebuilding…</span><button type="button" id="st-stop" class="small">Stop</button></div>
+  <button type="button" id="st-ask" data-icon="ask" data-icon-size="16" aria-expanded="false" aria-controls="st-ask-box" title="Say what to change in your own words: the AI model, or your own AI agent, does it here, step by step" disabled><span>Ask for a change</span></button>
+  <div class="st-running" id="st-running" hidden><span class="st-spin" aria-hidden="true"></span><span id="st-running-text" role="status">Rebuilding…</span><button type="button" id="st-stop" class="small">Stop</button></div>
   <div class="st-keep">
     <span id="st-unkept" class="dim small" hidden>Changes not kept yet</span>
     <button type="button" id="st-reset" class="ghost" title="Every change made here undone: the part as it was when opened" disabled>Back to as opened</button>
@@ -41,32 +43,44 @@
     <section class="st-pane" id="st-pane-objects" aria-labelledby="st-h-objects">
       <h2 id="st-h-objects">Objects</h2>
       <div class="st-scroll">
-        <ul id="st-objects" class="st-list"></ul>
+        <ul id="st-objects" class="st-list" aria-labelledby="st-h-objects"></ul>
         <button type="button" id="st-params-head" class="st-group" aria-expanded="true" aria-controls="st-params" data-icon="down" data-icon-size="14"><span class="st-name">Parameters</span></button>
-        <ul id="st-params" class="st-list"></ul>
+        <ul id="st-params" class="st-list" aria-labelledby="st-params-head"></ul>
       </div>
     </section>
     <div class="st-split" id="st-split" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Height of Objects over History" title="Drag to share the height between Objects and History; double-click for the usual"></div>
     <section class="st-pane" id="st-pane-history" aria-labelledby="st-h-history">
       <h2 id="st-h-history">History</h2>
       <div class="st-scroll">
-        <ul id="st-history" class="st-list"></ul>
+        <ul id="st-history" class="st-list" aria-labelledby="st-h-history"></ul>
         <p id="st-history-none" class="dim small" hidden>No feature yet: what is made stands here in order.</p>
       </div>
     </section>
   </div>
   <div class="st-grip" id="st-grip" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Width of Objects and History" title="Drag for the lists’ width; double-click for the usual"></div>
   <section class="st-view" id="st-view" aria-label="The part">
-    <div id="st-canvas" class="st-canvas" role="img" aria-label="The part in 3D"></div>
+    <div id="st-canvas" class="st-canvas" role="img" aria-label="The part in 3D. The tools above, Objects and History do the work; the mouse picks on it."></div>
     <div id="st-toolbox"></div>
     <div class="st-top">
-      <div id="st-hint" class="st-hint" role="status" hidden><span id="st-hint-text"></span><button type="button" id="st-hint-done" class="small primary" title="Done picking (Enter)">Done</button><button type="button" id="st-hint-stop" class="small ghost" title="Pick nothing (Esc)">Cancel</button></div>
+      <div id="st-hint" class="st-hint" hidden><span id="st-hint-text" role="status"></span><button type="button" id="st-hint-done" class="small primary" title="Done picking (Enter)">Done</button><button type="button" id="st-hint-stop" class="small ghost" title="Pick nothing (Esc)">Cancel</button></div>
       <div id="st-banner" class="st-banner" role="alert" hidden></div>
     </div>
+    <!-- A change asked for in words (studio/ask.js), opened from the head. -->
+    <section id="st-ask-box" class="st-ask" aria-labelledby="st-ask-h" hidden>
+      <div class="st-ask-head"><h2 id="st-ask-h">Ask for a change</h2><button type="button" id="st-ask-close" class="ghost" data-icon="close" data-icon-size="16" aria-label="Close" title="Close (Esc)"></button></div>
+      <p id="st-ask-why" class="small" hidden></p>
+      <div id="st-ask-form">
+        <label for="st-ask-text" class="small">Say what to change, in your own words</label>
+        <textarea id="st-ask-text" rows="3" maxlength="2000" placeholder="Make the two mounting holes Ø8 mm, through. Add a 1 mm fillet on the top edges."></textarea>
+        <div class="st-ask-row"><span id="st-ask-model" class="dim small"></span><button type="button" id="st-ask-go" class="primary" title="Ask the AI model (Ctrl+Enter)">Ask the model</button></div>
+        <div class="st-ask-row st-ask-own"><button type="button" id="st-ask-agent" title="Claude Code, Claude Desktop or another MCP client, on your own account, makes the change here while you watch">Let your own AI agent do it</button></div>
+      </div>
+      <div id="st-ask-runs"></div>
+    </section>
     <div id="st-cube" class="vcube-host"></div>
     <span id="st-tag" class="st-tag" hidden></span>
     <div id="st-bar" class="st-bar" hidden>
-      <label class="small"><span>±</span><input id="st-bar-range" type="number" min="0" step="0.05" aria-label="The colours’ limits, ± mm" title="Where the colours end, ± mm"><span class="dim" data-i18n-skip>mm</span></label>
+      <label class="small"><span>±</span><input id="st-bar-range" data-mm type="number" min="0" step="0.05" aria-label="The colours’ limits, ± mm" title="Where the colours end, ± mm"><span class="dim" data-i18n-skip>mm</span></label>
       <div class="st-bar-body" title="Above zero the scan stands outside the part, below zero it lies inside it."><div id="st-bar-scale" class="st-bar-scale"></div><div id="st-bar-ticks" class="st-bar-ticks"></div></div>
       <span id="st-bar-none" class="small" hidden>Not measured</span>
     </div>
@@ -77,11 +91,13 @@
         <button type="button" data-look="scan" aria-pressed="false" title="The scan alone (3)">Scan</button>
       </div>
       <button type="button" id="st-cut" class="small" data-icon="cutaway" data-icon-size="16" aria-pressed="false" title="Cut the view open to look inside; the part stays as it is">Cutaway</button>
+      <button type="button" id="st-flat" class="small" aria-pressed="false" title="Without perspective: parallel edges look parallel, as on a drawing">Flat</button>
       <div id="st-cut-box" class="st-cut" role="group" aria-label="Cutaway" hidden>
-        <div class="seg"><button type="button" data-axis="x" aria-label="Across X" data-i18n-skip>X</button><button type="button" data-axis="y" aria-label="Across Y" data-i18n-skip>Y</button><button type="button" data-axis="z" aria-label="Across Z" data-i18n-skip>Z</button></div>
+        <div class="seg" role="group" aria-label="The axis the cut is square to"><button type="button" data-axis="x" aria-label="Across X" data-i18n-skip>X</button><button type="button" data-axis="y" aria-label="Across Y" data-i18n-skip>Y</button><button type="button" data-axis="z" aria-label="Across Z" data-i18n-skip>Z</button><button type="button" id="st-cut-face" aria-pressed="false" title="Set the cut on a face you click, at any angle">Face</button></div>
         <input type="range" id="st-cut-at" step="any" aria-label="Where the cut stands">
         <span id="st-cut-say" class="small"></span>
         <button type="button" id="st-cut-flip" class="small" aria-pressed="false" title="Keep the other side">Flip</button>
+        <button type="button" class="ghost small help-q" data-help="cutaway" aria-label="Help with this tool" title="Help with this tool, in the guide">?</button>
       </div>
     </div>
     <div id="st-context"></div>
@@ -97,17 +113,24 @@
           <button type="button" class="small" data-sk-tool="arc" aria-pressed="false" title="Arc through three points (A)">Arc</button>
           <button type="button" class="small" data-sk-tool="spline" aria-pressed="false" title="Curve through points (U)">Curve</button>
           <button type="button" class="small" data-sk-tool="trim" aria-pressed="false" title="Trim (T)">Trim</button>
+          <button type="button" class="small" id="sk-take" data-sk-tool="take" aria-pressed="false" title="Take a point from the scan (P)" hidden>Take a point</button>
           <label class="small sk-con-box" title="A construction piece is part of no outline: an axis, a line to mirror about"><input type="checkbox" id="sk-con"> <span>Construction</span></label>
         </span>
         <button type="button" id="sk-undo" class="small ghost" title="Undo (Ctrl + Z)">Undo</button>
         <button type="button" id="sk-redo" class="small ghost" title="Redo (Ctrl + Y)">Redo</button>
         <button type="button" id="sk-fit" class="small ghost" title="The whole sketch in view (F)">Fit</button>
-        <label class="row small" title="How far along the sheet’s normal the scan is cut">Cut at <input type="number" id="sk-offset" class="num" step="0.5" value="0"> mm</label>
-        <label class="row small" title="The radius of a corner rounded; empty: as the scan has it">Round R <input type="number" id="sk-round" class="num" min="0" step="0.5"> mm</label>
+        <label class="row small" title="How far along the sheet’s normal the scan is cut">Cut at <input type="number" id="sk-offset" data-mm class="num" step="0.5" value="0"> mm</label>
+        <label class="row small" title="What lies under the sketch: the scan’s cut alone, or the scan itself">Show <select id="sk-show"><option value="cut">the cut</option><option value="scan">the scan</option></select></label>
+        <span id="sk-scan-how" class="sk-scan-how" hidden>
+          <label class="row small" title="Only what of the scan lies so near the sheet; empty: all of it">Within <input type="number" id="sk-within" data-mm class="num" min="0" step="1" placeholder="all"> mm</label>
+          <label class="row small" title="How strongly the scan shows; what is nearer the sheet shows stronger">Strength <input type="range" id="sk-strength" min="5" max="100" step="5"></label>
+        </span>
+        <label class="row small" title="The radius of a corner rounded; empty: as the scan has it">Round R <input type="number" id="sk-round" data-mm class="num" min="0" step="0.5"> mm</label>
+        <button type="button" class="ghost small help-q" data-help="sketch" aria-label="Help with this tool" title="Help with this tool, in the guide">?</button>
       </header>
       <div class="sk-body">
         <svg id="sk-sheet" class="sk-sheet" role="img" aria-label="The sketch over the scan’s cut" tabindex="0"></svg>
-        <aside id="sk-side" class="sk-side"></aside>
+        <aside id="sk-side" class="sk-side" aria-label="What is picked in the sketch"></aside>
       </div>
       <footer class="sk-foot">
         <span class="sk-key"><i class="sk-k-within"></i> within tolerance <i class="sk-k-off"></i> off <i class="sk-k-far"></i> not of this sketch</span>
@@ -126,7 +149,7 @@
   <span id="st-fit"></span>
   <span id="st-picked" role="status"></span>
   <span id="st-engine" class="dim"></span>
-  <span class="dim" title="Lengths are in millimetres" data-i18n-skip>mm</span>
+  <span class="dim" id="st-unit" title="Lengths are in millimetres" data-i18n-skip>mm</span>
 </footer>
 
 <!-- Over the whole window while there is no session to work in: opening, why it cannot be, kept, closed. -->
@@ -140,13 +163,26 @@
   </div>
 </div>
 
+<!-- The guide, the main window's (guidebox.js): opened over Studio, so the part and an open box stay as they are. -->
+<dialog id="guide-dlg" class="guide-dlg" aria-labelledby="guide-title">
+  <form method="dialog">
+    <header class="row"><h2 id="guide-title">Guide</h2><button value="close" class="ghost icon" aria-label="Close" style="margin-left: auto">✕</button>
+      <div id="guide-find-row" class="guide-find"><input type="search" id="guide-find" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off" spellcheck="false"><span id="guide-found" class="dim small" role="status"></span></div>
+    </header>
+    <div id="guide-body" class="guide-body"></div>
+    <p id="guide-about" class="dim small"></p>
+  </form>
+</dialog>
 <dialog id="st-palette" aria-label="Search tools"></dialog>
 <dialog id="st-keys" class="st-keys" aria-labelledby="st-keys-title">
   <form method="dialog">
     <h2 id="st-keys-title">Keys</h2>
     <dl>
       <dt><kbd>Ctrl+K</kbd> <kbd>S</kbd></dt><dd>Find a tool</dd>
+      <dt><kbd>E</kbd> <kbd>H</kbd> <kbd>I</kbd> <kbd>M</kbd> <kbd>Shift+F</kbd></dt><dd>Extrude, hole, measure, move a face, round</dd>
+      <dt><kbd>Enter</kbd></dt><dd>With no tool open, the last tool again</dd>
       <dt><kbd>Ctrl+Z</kbd> <kbd>Ctrl+Y</kbd></dt><dd>Undo, redo</dd>
+      <dt><kbd>F1</kbd></dt><dd>Guide</dd>
       <dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>Faces, deviation, scan</dd>
       <dt><kbd>F</kbd> <kbd>F6</kbd></dt><dd>The whole part in view</dd>
       <dt><kbd>Enter</kbd></dt><dd>Done picking; in a tool’s box, OK; in History, change the feature</dd>

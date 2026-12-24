@@ -191,6 +191,8 @@ stateDiagram-v2
   interrupted --> queued: POST …/resume
   queued --> cancelled: POST …/cancel
   running --> cancelled: POST …/cancel
+  running --> byhand: route "hand", the scan prepared
+  byhand --> queued: Studio's keep, or POST …/start
   done --> changed: a change made
   not_done --> changed
   target_reached --> changed
@@ -202,6 +204,7 @@ stateDiagram-v2
 | `queued` | Waiting its turn. | |
 | `running` | Being built, or a change being made. | |
 | `waiting` | Stopped after alignment for the person to check the axes (`checkAxes`). | yes |
+| `byhand` | The scan is prepared and waits for a person to model it in Studio (`route: "hand"`). | yes |
 | `done` | Built, and the plan's verdict says met. | yes |
 | `target_reached` | Built, within its tolerance target. | yes |
 | `not_done` | Built, the target not reached: the best solid, with what is open. | yes |
@@ -242,7 +245,7 @@ a script most often wants:
 | Field | What |
 |---|---|
 | `status` | The verdict, as the job's status. |
-| `route` | How it was modelled: `agent` (the app's AI model or your own agent), `profile` (the built-in route), `agent+profile` (the model left no closed solid and the built-in route built one), or `inspect` (a part checked against a reference, not modelled). |
+| `route` | How it was modelled: `agent` (the app's AI model or your own agent), `profile` (the built-in route), `hand` (by a person in Studio, the steps in `hand.did`), `agent+profile` (the model left no closed solid and the built-in route built one), or `inspect` (a part checked against a reference, not modelled). |
 | `tolerance.T` | The tolerance held to, ± mm. |
 | `review.withinT` | The share of the scan within ±T of the part, %. |
 | `bands` | The deviation in bands, for the report. |
@@ -262,9 +265,12 @@ a script most often wants:
 | `SCANLOCAL_PORT` | service | The service's port (8470). A free one is taken if it is held. |
 | `SCANLOCAL_ENGINE_PORT` | service | The engine's agent server (7417). |
 | `SCANLOCAL_ENGINE_GRAPHICS=software` | service, desktop | The engine page draws in software, over Settings › Engine › Engine graphics (`engine.graphics`: `auto`, `card` or `software`). The service's own browser is started so, as it was before 14 December 2026; the desktop app turns off the graphics card as it starts. Otherwise on the graphics card. |
+| `SCANLOCAL_ENGINE_TURBOFAN=off` | service | The browser the service starts for the engine runs its scripts without the compiler's top tier (`--js-flags=--no-turbofan`): for a Chrome in which the engine's page freezes again and again, seen in 159. The engine's calculations take longer. Taken as that browser starts; the desktop app's own engine window does not read it. |
 | `SCANLOCAL_API_TOKEN` | service | This launch's token (installed app: only with `--devtools`). `none`: no token, from source only. |
 | `SCANLOCAL_USER_DATA` | desktop, `scan2cad`, `scan2cad-mcp` | A separate profile: its own control file, settings and single-instance lock. |
 | `SCANLOCAL_JOBS_DIR`, `SCANLOCAL_INBOX_DIR`, `SCANLOCAL_CONFIG_DIR`, `SCANLOCAL_DATA_DIR`, `SCANLOCAL_MODELS_DIR` | service | Where jobs, the inbox, settings and keys, data and downloaded models live. |
+| `SCANLOCAL_ENGINE_DIR`, `SCANLOCAL_ROOT` | service, desktop | Another engine checkout (its `dist/` and `mcp/` built), another folder of the app's own files. The desktop app keeps these, `SCANLOCAL_DATA_DIR` and `SCANLOCAL_LLAMA_DIR` only when run from the sources; installed, it always uses its own. |
+| `SCANLOCAL_LLAMA_DIR` | service, desktop | Another folder of the built-in model runner (`llama-server`); left out, the checkout's `vendor/llama/<platform>`. From the sources only, as above. |
 | `SCANLOCAL_DEVTOOLS=1` | desktop | Reload and developer tools in an installed app (as `--devtools`). |
 | `SCAN2CAD_MCP_ANSWER_MS` | `scan2cad-mcp` | How long a tool call waits before answering "still working" (45000). |
 | `SCAN2CAD_APP`, `SCAN2CAD_APP_DIR` | `scan2cad`, `scan2cad-mcp` | The app to start when none is running, from source (Electron, and the `desktop/` folder). The installed launchers run as the app's own executable and need neither. |

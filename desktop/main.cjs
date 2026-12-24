@@ -14,16 +14,19 @@
 // before (an update). On a normal start the same window opens once while
 // no AI model is set up — the first start on Linux, or after a silent install.
 
-const { app, BrowserWindow, Menu, Notification, Tray, dialog, ipcMain, nativeImage, net, powerSaveBlocker, safeStorage, session, shell } = require('electron')
+const { app, BrowserWindow, Menu, Notification, Tray, dialog, ipcMain, nativeImage, net, powerSaveBlocker, safeStorage, screen, session, shell } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs')
 const { pathToFileURL } = require('node:url')
 const { EngineWindow } = require('./engine-window.cjs')
 const { CardWindow } = require('./card-window.cjs')
 const { commandFor, madePart, readOnFinish, runFor, writeOnFinish } = require('./finishcmd.cjs')
-const { linkAction, fromService, isJobId, studioUrl, isPrintFile, isStepFile, isOutFile } = require('./origin.cjs')
+const { linkAction, fromService, isJobId, studioUrl, showScript, isPrintFile, isStepFile, isOutFile } = require('./origin.cjs')
 const { activeJobs, closeAction, closeChoice, quitWhenIdle, PowerHold, CrashGuard, crashed, devToolsAllowed, launchToken, noticeOf, taskbarProgress, sameProgress } = require('./runstate.cjs')
 const { trayQueueAction, queueStartedAtTime, windowCloseAction, queueSummary, sameSummary, trayWanted, loginItemSupported, loginItem, loginItemOn, TRAY_START_ARG, shouldTellTray } = require('./tray.cjs')
+const { placeWindow, besideOthers, keepPlace } = require('./windowplace.cjs')
+const { appFolders } = require('./folders.cjs')
+const { textMenu } = require('./textmenu.cjs')
 const { RotatingLog, logLimit, LOG_KEEP } = require('./logfile.cjs')
 const updates = require('./updates.cjs')
 
@@ -34,8 +37,9 @@ if (process.env.SCANLOCAL_USER_DATA) app.setPath('userData', process.env.SCANLOC
 const packaged = app.isPackaged
 const resources = packaged ? process.resourcesPath : path.resolve(__dirname, '..')
 const serverDir = path.join(resources, 'server')
-const engineDir = path.join(resources, 'engine')
-const docs = path.join(app.getPath('documents'), 'Scan2CAD')
+// The engine's folder and the like: from the sources, the ones the environment names; installed, always the app's own.
+const folders = appFolders({ packaged, env: process.env, resources, documents: app.getPath('documents') })
+const docs = folders.data
 const icon = path.join(__dirname, 'build', 'icon.png')
 // Windows' own (build/make-app-ico.cjs), for the windows and the tray: the size it needs is in it at each display
 // scale, where it would shrink the PNG's 512 px roughly. Given by its path, so that Windows picks.
@@ -53,14 +57,14 @@ const controlFile = path.join(app.getPath('userData'), 'control.json')
 // Windows shows an app's notifications under its app id, the installer's (electron-builder appId).
 if (process.platform === 'win32') app.setAppUserModelId('local.scan2cad.app')
 
-process.env.SCANLOCAL_ENGINE_DIR = engineDir
-process.env.SCANLOCAL_ROOT = resources
-process.env.SCANLOCAL_DATA_DIR = docs
+process.env.SCANLOCAL_ENGINE_DIR = folders.engine
+process.env.SCANLOCAL_ROOT = folders.root
+process.env.SCANLOCAL_DATA_DIR = folders.data
 process.env.SCANLOCAL_JOBS_DIR = process.env.SCANLOCAL_JOBS_DIR || path.join(docs, 'jobs')
 process.env.SCANLOCAL_INBOX_DIR = process.env.SCANLOCAL_INBOX_DIR || path.join(docs, 'Inbox')
 process.env.SCANLOCAL_CONFIG_DIR = process.env.SCANLOCAL_CONFIG_DIR || path.join(app.getPath('userData'), 'config')
 // The bundled model runner (llama.cpp's llama-server) ships in resources/llama.
-if (packaged) process.env.SCANLOCAL_LLAMA_DIR = process.env.SCANLOCAL_LLAMA_DIR || path.join(resources, 'llama')
+if (folders.llama) process.env.SCANLOCAL_LLAMA_DIR = folders.llama
 // Models are gigabytes: on this machine, never in a roaming or synced profile.
 process.env.SCANLOCAL_MODELS_DIR =
   process.env.SCANLOCAL_MODELS_DIR ||
@@ -123,7 +127,8 @@ function log(m) {
   if (!packaged) process.stdout.write(line)
 }
 
-// The shell's own few settings, in its profile: whether the tray's first notice was shown (AUDIT F11).
+// The shell's own few settings, in its profile: whether the tray's first notice was shown (AUDIT F11), and the windows'
+// places (STUDIO.md W55).
 const prefsFile = path.join(app.getPath('userData'), 'desktop.json')
 function readPrefs() {
   try {
@@ -138,6 +143,38 @@ function writePrefs(change) {
   } catch (err) {
     log(`Could not save ${prefsFile}: ${err.message}`)
   }
+}
+
+/** The screens there are, the main one first, each without its taskbar. */
+const screenAreas = () => {
+  const main = screen.getPrimaryDisplay()
+  return [main, ...screen.getAllDisplays().filter((d) => d.id !== main.id)].map((d) => d.workArea)
+}
+// What still waits to be written of the open windows' places, one a window.
+const placeKeepers = new Set()
+/**
+ * A window opened as one of its name ('main', 'studio') was left: its size, place and screen, and whether it was
+ * maximised (windowplace.cjs); shown once its page is ready, and its place kept from then on.
+ */
+function openAsLeft(name, usual, options, others = []) {
+  const screens = screenAreas()
+  const left = placeWindow(readPrefs().windows?.[name], screens, usual)
+  const { maximized, ...at } = placeWindow(besideOthers(left, others), screens, usual)
+  const win = new BrowserWindow({ ...options, ...at, show: false })
+  // Again, now that it stands on its screen: one scaled otherwise than the main screen gives it another size at first.
+  if ('x' in at) win.setBounds(at)
+  const keeper = keepPlace(win, {
+    screenOf: (r) => screen.getDisplayMatching(r).workArea,
+    save: (state) => writePrefs({ windows: { ...readPrefs().windows, [name]: state } }),
+  })
+  placeKeepers.add(keeper)
+  win.on('closed', () => placeKeepers.delete(keeper))
+  win.once('ready-to-show', () => {
+    if (maximized) win.maximize()
+    win.show()
+    keeper.begin()
+  })
+  return win
 }
 
 /** Links in a window of ours: the service's pages stay in the app, the web opens in the browser. */
@@ -220,19 +257,22 @@ function createStudioWindow(id) {
     open.focus()
     return open
   }
-  const win = new BrowserWindow({
-    width: 1400,
-    height: 900,
-    minWidth: 1000,
-    minHeight: 640,
-    title: 'Scan2CAD Local Studio',
-    icon: winIcon,
-    autoHideMenuBar: true,
-    show: false,
-    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, devTools },
-  })
+  const others = [...studioWins.values()].filter((w) => !w.isDestroyed()).map((w) => w.getBounds())
+  const win = openAsLeft(
+    'studio',
+    { width: 1400, height: 900 },
+    {
+      minWidth: 1000,
+      minHeight: 640,
+      title: 'Scan2CAD Local Studio',
+      icon: winIcon,
+      autoHideMenuBar: true,
+      webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, devTools },
+    },
+    others,
+  )
   studioWins.set(id, win)
-  win.once('ready-to-show', () => win.show())
+  if (process.platform !== 'darwin') win.setMenu(Menu.buildFromTemplate(menuTemplate(true)))
   guardLinks(win, new URL(svc.url).origin)
   win.on('closed', () => {
     if (studioWins.get(id) === win) studioWins.delete(id)
@@ -248,21 +288,19 @@ function setUp(settings) {
 }
 
 function createMainWindow(url) {
-  mainWin = new BrowserWindow({
-    width: 1360,
-    height: 900,
-    minWidth: 760,
-    minHeight: 560,
-    title: 'Scan2CAD Local',
-    icon: winIcon,
-    show: false,
-    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, devTools },
-  })
+  mainWin = openAsLeft(
+    'main',
+    { width: 1360, height: 900 },
+    {
+      minWidth: 760,
+      minHeight: 560,
+      title: 'Scan2CAD Local',
+      icon: winIcon,
+      webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, devTools },
+    },
+  )
   background = false
-  mainWin.once('ready-to-show', () => {
-    mainWin.show()
-    updateTaskbar(true)
-  })
+  mainWin.once('ready-to-show', () => updateTaskbar(true))
   mainWin.on('focus', () => mainWin.flashFrame(false))
   // Pictures and reports from the service open in a window of their own; the web opens outside.
   guardLinks(mainWin, new URL(url).origin)
@@ -323,7 +361,7 @@ const activeCount = () => (svc ? activeJobs(svc.jobs.list()).length : 0)
 // The inbox, or the watched folder (CLEANUP.md K77): either keeps the app watching with the window closed.
 const inboxOn = () => Boolean(svc && !setupMode && (svc.settings.get().inbox?.enabled || svc.settings.get().watched?.enabled))
 
-/** The main window brought up: shown again from the tray, or opened anew (at `hash`, a job's). */
+/** The main window brought up: shown again from the tray, or opened anew; at `hash`, a job's, where one is given. */
 function showMainWindow(hash = '') {
   if (!svc || setupMode) return
   if (!mainWin) {
@@ -334,6 +372,7 @@ function showMainWindow(hash = '') {
   if (mainWin.isMinimized()) mainWin.restore()
   mainWin.show()
   mainWin.focus()
+  if (hash) mainWin.webContents.executeJavaScript(showScript(hash)).catch(() => {})
 }
 
 /**
@@ -659,6 +698,8 @@ function updateTaskbar(force = false) {
 // computer's. A language changed in Settings shows here from the next start.
 let tr = null
 const t = (text, vars) => (tr ? tr.t(text, vars) : text.replace(/\{(\w+)\}/g, (m, k) => (vars?.[k] === undefined ? m : String(vars[k]))))
+/** A notification's text in the unit chosen in Settings, as it stands now (server/public/lengths.js); names left as they are. */
+let inUnit = (text) => text
 /** A text with a count, in the singular or the plural the language has (server/public/i18n.js tn). */
 const tn = (n, one, other, vars = {}) => (tr ? tr.tn(n, one, other, vars) : t(n === 1 ? one : other, { n, ...vars }))
 
@@ -669,6 +710,7 @@ const NOTICE = {
   not_done: (j) => t('{name}: not done — {pct} % within ±{T} mm. The STEP is ready; the report lists what is open.', fig(j)),
   changed: (j) => t('{name}: changed as asked — {pct} % of the scan within ±{T} mm. The STEP is ready.', fig(j)),
   failed: (j) => (j.error ? t('{name} failed: {error}', { name: j.name, error: j.error }) : t('{name} failed: see its log', { name: j.name })),
+  byhand: (j) => t('{name} is ready: model it in Studio.', { name: j.name }),
   waiting: (j) => (j.waitFor === 'cleaned' ? t('{name} is waiting: look at what its cleanup took, then go on.', { name: j.name }) : t('{name} is waiting: check its axes in the 3D view, then model.', { name: j.name })),
 }
 
@@ -689,7 +731,7 @@ function notifyJobs(jobs) {
     if (mainWin ? mainWin.isFocused() : !background) return
     mainWin?.flashFrame(true)
     if (Notification.isSupported()) {
-      const n = new Notification({ title: kind === 'waiting' ? t('A scan is waiting for you') : kind === 'changed' ? t('A change is made') : t('A scan is finished'), body: say(j), icon })
+      const n = new Notification({ title: kind === 'waiting' || kind === 'byhand' ? t('A scan is waiting for you') : kind === 'changed' ? t('A change is made') : t('A scan is finished'), body: inUnit(say(j), [j.name]), icon })
       n.on('click', () => showMainWindow(`#job=${j.id}`))
       n.show()
       log(`Notified: ${say(j)}`)
@@ -700,9 +742,9 @@ function notifyJobs(jobs) {
 /** Where the program run when a part finishes is kept: beside the app's own settings, out of the service's reach. */
 const onFinishFile = () => path.join(app.getPath('userData'), 'on-finish.json')
 
-async function pickOnFinish() {
+async function pickOnFinish(win) {
   const was = readOnFinish(onFinishFile())
-  const r = await dialog.showOpenDialog(mainWin ?? undefined, {
+  const r = await dialog.showOpenDialog(boxOver(win), {
     title: t('Run a program when a part finishes'),
     message: t('It is run with the part’s folder, its job id, how it came out and its name.'),
     defaultPath: was?.program,
@@ -736,36 +778,53 @@ function runOnFinish(jobs) {
   })
 }
 
-/** A menu item the page carries out (app/commands.js scan2cadDo), with the key that does the same there. */
-function pageItem(label, accelerator, what) {
+/** Whether a window is one of Studio's. */
+const isStudio = (win) => Boolean(win) && [...studioWins.values()].includes(win)
+/** What a box asked for from the menu stands over: the window the menu is in, else the main one. */
+const boxOver = (win) => (win && !win.isDestroyed() ? win : (mainWin ?? undefined))
+
+/**
+ * A menu item a page carries out (scan2cadDo: app/commands.js, studio/main.js), with the key that does the same there.
+ * inStudio: done by the Studio window the menu is in; else the main window is brought up and does it.
+ */
+function pageItem(label, accelerator, what, inStudio = false) {
   return {
     label,
     enabled: !setupMode,
     ...(accelerator ? { accelerator, registerAccelerator: false } : {}),
-    click: () => {
-      showMainWindow()
+    click: (_item, win) => {
+      const studio = inStudio && isStudio(win)
+      if (!studio) showMainWindow()
       // As from a click, so a file may be asked for.
-      mainWin?.webContents.executeJavaScript(`window.scan2cadDo?.(${JSON.stringify(what)})`, true).catch(() => {})
+      ;(studio ? win : mainWin)?.webContents.executeJavaScript(`window.scan2cadDo?.(${JSON.stringify(what)})`, true).catch(() => {})
     },
   }
 }
 
+/** The menus: the app's, and Studio's windows' own, where a window has one (macOS has the one at the top of the screen). */
 function buildMenu() {
+  Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate(false)))
+  for (const win of studioWins.values()) if (!win.isDestroyed()) win.setMenu(Menu.buildFromTemplate(menuTemplate(true)))
+}
+
+/** What the menu holds. studio: in a Studio window, whose search, guide, keys and "Update the part" stand in the place of the main window's. */
+function menuTemplate(studio) {
   const jobsDir = process.env.SCANLOCAL_JOBS_DIR
-  const template = [
+  return [
     {
       label: t('File'),
       submenu: [
         // The keys are the page's (public/keys.js): shown here, not taken here, so each is done once.
-        pageItem(t('Add a scan…'), 'CmdOrCtrl+O', 'open'),
-        pageItem(t('Save the part'), 'CmdOrCtrl+S', 'save'),
-        pageItem(t('Settings…'), 'CmdOrCtrl+,', 'settings'),
+        // In Studio, no key is shown for what only the main window does.
+        pageItem(t('Add a scan…'), studio ? null : 'CmdOrCtrl+O', 'open'),
+        studio ? pageItem(t('Update the part'), null, 'keep', true) : pageItem(t('Save the part'), 'CmdOrCtrl+S', 'save'),
+        pageItem(t('Settings…'), studio ? null : 'CmdOrCtrl+,', 'settings'),
         { type: 'separator' },
         { label: t('Open inbox folder'), click: () => shell.openPath(svc?.inbox.folder || process.env.SCANLOCAL_INBOX_DIR) },
         { label: t('Open jobs folder'), click: () => shell.openPath(jobsDir) },
         { type: 'separator' },
         // A program of the person's own run when a part finishes (finishcmd.cjs): picked here only, never from a page.
-        { label: t('Run a program when a part finishes…'), click: () => pickOnFinish() },
+        { label: t('Run a program when a part finishes…'), click: (_item, win) => pickOnFinish(win) },
         { label: t('Stop running that program'), enabled: Boolean(readOnFinish(onFinishFile())), click: () => (writeOnFinish(onFinishFile(), null), log('No program is run when a part finishes'), buildMenu()) },
         { type: 'separator' },
         { role: 'quit' },
@@ -774,7 +833,7 @@ function buildMenu() {
     {
       label: t('View'),
       submenu: [
-        pageItem(t('Search commands…'), 'CmdOrCtrl+K', 'palette'),
+        pageItem(studio ? t('Search tools') : t('Search commands…'), 'CmdOrCtrl+K', 'palette', true),
         { label: t('Show engine window'), click: () => engineWin?.show() },
         { type: 'separator' },
         ...(devTools ? [{ role: 'reload' }, { role: 'toggleDevTools' }, { type: 'separator' }] : []),
@@ -786,19 +845,21 @@ function buildMenu() {
     {
       label: t('Help'),
       submenu: [
-        pageItem(t('Guide'), 'F1', 'guide'),
-        pageItem(t('Keyboard'), null, 'keys'),
+        pageItem(t('Guide'), 'F1', 'guide', true),
+        pageItem(studio ? t('Keys') : t('Keyboard'), null, 'keys', true),
+        // Round the main window: not offered in Studio.
+        ...(studio ? [] : [pageItem(t('Show me round'), null, 'tour')]),
         { type: 'separator' },
         { label: t('Open log file'), click: () => shell.openPath(logFile()) },
         { label: t('Save diagnostics…'), enabled: !setupMode, click: saveDiagnostics },
         { label: t('Open settings folder'), click: () => shell.openPath(process.env.SCANLOCAL_CONFIG_DIR) },
-        { label: t('Check for updates…'), enabled: !setupMode, click: () => checkForUpdates() },
+        { label: t('Check for updates…'), enabled: !setupMode, click: (_item, win) => checkForUpdates(win) },
         { label: t('Third-party notices'), click: () => shell.openPath(path.join(resources, 'NOTICE.md')) },
         { type: 'separator' },
         {
           label: t('About Scan2CAD Local'),
-          click: () =>
-            dialog.showMessageBox(mainWin, {
+          click: (_item, win) =>
+            dialog.showMessageBox(boxOver(win), {
               type: 'info',
               title: 'Scan2CAD Local',
               message: `Scan2CAD Local ${app.getVersion()}`,
@@ -810,7 +871,6 @@ function buildMenu() {
       ],
     },
   ]
-  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
 
 /**
@@ -1096,7 +1156,7 @@ async function installOnQuit(idle) {
  * said in a message box. Chosen again while one is under way, nothing more is done.
  */
 let checkingByHand = false
-async function checkForUpdates() {
+async function checkForUpdates(win) {
   if (!updater || checkingByHand) return
   checkingByHand = true
   try {
@@ -1109,7 +1169,7 @@ async function checkForUpdates() {
       show: async (m, signal) => {
         const act = m.action === 'restart' ? (activeCount() ? t('Restart when the scans are done') : t('Restart now and update')) : m.action === 'link' ? t('Download it') : null
         const opts = { type: m.type, title: 'Scan2CAD Local', message: m.message, detail: m.detail, buttons: act ? [act, t('Not now')] : [t('OK')], defaultId: 0, cancelId: act ? 1 : 0, noLink: true, ...(signal ? { signal } : {}) }
-        const { response } = mainWin && !mainWin.isDestroyed() ? await dialog.showMessageBox(mainWin, opts) : await dialog.showMessageBox(opts)
+        const { response } = boxOver(win) ? await dialog.showMessageBox(boxOver(win), opts) : await dialog.showMessageBox(opts)
         return act && response === 0 ? m.action : null
       },
     })
@@ -1173,6 +1233,12 @@ app.whenReady().then(() => {
 // Nor does any embed another page as a <webview>.
 app.on('web-contents-created', (_event, contents) => {
   contents.on('will-attach-webview', (event) => event.preventDefault())
+  // Cut, copy and paste at a right click on text: Electron brings no menu of its own (STUDIO.md W71).
+  contents.on('context-menu', (_e, params) => {
+    const items = textMenu(params, t)
+    const window = BrowserWindow.fromWebContents(contents)
+    if (items.length && window) Menu.buildFromTemplate(items).popup({ window, x: Math.round(params.x), y: Math.round(params.y) })
+  })
 })
 
 /**
@@ -1192,7 +1258,7 @@ function openScanArgs(argv, cwd) {
 app.on('second-instance', (_event, argv, workingDirectory) => {
   const opened = openScanArgs(argv, workingDirectory)
   // A second start without the command line's or the login item's switch: the person wants the window (hidden in the tray, or none yet).
-  if (!argv.includes('--hidden') && !argv.includes(TRAY_START_ARG)) showMainWindow(opened.length ? `#job=${opened[opened.length - 1]}` : '')
+  if (!argv.includes('--hidden') && !argv.includes(TRAY_START_ARG)) showMainWindow(opened.length && !mainWin ? `#job=${opened[opened.length - 1]}` : '')
   else if (mainWin?.isVisible()) mainWin.focus()
 })
 
@@ -1228,7 +1294,9 @@ app.whenReady().then(async () => {
     })
     engineWin.settings = svc.settings
     // The menu and notifications in the app's language.
-    const { translatorFor, languageOf } = await import(pathToFileURL(path.join(serverDir, 'src', 'locale.js')).href)
+    const { translatorFor, languageOf, sizesOf } = await import(pathToFileURL(path.join(serverDir, 'src', 'locale.js')).href)
+    const { sizesIn } = await import(pathToFileURL(path.join(serverDir, 'public', 'lengths.js')).href)
+    inUnit = (text, keep) => sizesIn(sizesOf(svc.settings.get())).say(text, { keep })
     tr = translatorFor(languageOf(svc.settings.get()))
     buildMenu()
     await session.defaultSession.cookies.set({
@@ -1296,23 +1364,34 @@ app.on('before-quit', (e) => {
     askToQuit()
     return
   }
+  // app.exit below closes the windows without a word.
+  for (const k of placeKeepers) k.flush()
   try {
     if (JSON.parse(fs.readFileSync(controlFile, 'utf8')).pid === process.pid) fs.rmSync(controlFile, { force: true })
   } catch {
     /* none written */
   }
-  if (closing || !svc) return
+  if (!svc) return
   e.preventDefault()
+  // Asked again while the first quit is under way (its windows closing ask too): that one goes on, not cut short.
+  if (closing) return
   closing = true
   // Read before the service closes: an update installs only if nothing ran or waited (AUDIT F1).
   const idle = activeCount() === 0
+  const from = Date.now()
+  let closed = null
   Promise.race([svc.close(), new Promise((r) => setTimeout(r, 4000))])
-    .then(() => installOnQuit(idle))
+    .then(() => {
+      closed = Date.now() - from
+      return installOnQuit(idle)
+    })
     .catch((err) => log(`Quitting: ${err.message}`))
     .finally(() => {
       engineWin?.stop()
       // Gone from the tray at once, not left there until the pointer passes over it.
       tray?.destroy()
+      // Which part a slow quit was slow in: what comes after this line is Electron's own closing.
+      log(`Quitting: the service closed in ${closed ?? '?'} ms, the app's own part over after ${Date.now() - from} ms`)
       app.exit(0)
     })
 })

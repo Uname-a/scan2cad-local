@@ -9,8 +9,10 @@
 
 import { dateText, dateTimeText, num, usd } from './format.js'
 import { t, tn } from './i18n.js'
+import { len, tu, unitWord, volumeNum } from './lengths.js'
 import { ask, notify, fail } from './ui.js'
 import { nextCalibration, resetCalibration } from './calibration.js'
+import { againFirst, paidWords } from './whichmodel.js'
 
 const $ = (s) => document.querySelector(s)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -29,9 +31,10 @@ export function initChoices(shared) {
   $('#next-details').addEventListener('toggle', () => $('#next-details').open && refreshCost(true))
   $('#d-again').onclick = () => openAgain().catch(fail)
   $('#d-compare').onclick = () => openCompare().catch(fail)
-  $('#again-provider').onchange = () => (againModel(), againCost())
+  $('#again-provider').onchange = () => (againModel(), againCost(), againReady())
   $('#again-model').oninput = () => againCost()
   $('#cmp-other').onchange = () => showCompare().catch(fail)
+  $('#cmp-live').onclick = () => compareLive().catch(fail)
   $('#p-names').oninput = namesExample
   // Where the cost of the model in the form comes from, and its price where none says it (PLAN COST-1, COST-4).
   $('#s-provider').addEventListener('change', () => costSource())
@@ -138,15 +141,19 @@ async function deletePreset() {
   renderPresets()
 }
 
-/** What the next scan's job is made with, beside the fields app.js sends: the preset, material and process. */
+const OWN = [['#next-number', 'partNumber'], ['#next-revision', 'revision'], ['#next-customer', 'customer'], ['#next-note', 'note']]
+/** What the next scan's job is made with, beside the fields app.js sends: the preset, material, process and the part's own fields. */
 export function nextDetails() {
   const out = { material: $('#next-material').value.trim(), process: $('#next-process').value.trim() }
+  // The part's own fields, for its papers and the search (server partfields.js).
+  for (const [id, key] of OWN) if ($(id).value.trim()) out[key] = $(id).value.trim()
   if ($('#next-preset').value) out.preset = $('#next-preset').value
   if (nextCalibration()) out.calibration = nextCalibration()
   return out
 }
 
 export function resetDetails() {
+  for (const [id] of OWN) $(id).value = ''
   $('#next-material').value = ''
   $('#next-process').value = ''
   $('#next-preset').value = ''
@@ -166,7 +173,8 @@ function otherRuns(job) {
 export function renderJob(job, result) {
   if (!app) return
   const finished = DONE.includes(job.status) || job.status === 'failed'
-  $('#d-again').hidden = !finished
+  // A scan waiting to be modelled by hand can be given to a model, or to the built-in route, instead.
+  $('#d-again').hidden = !finished && job.status !== 'byhand'
   $('#d-compare').hidden = !DONE.includes(job.status) || !otherRuns(job).length
   const box = $('#d-route')
   const T = result?.tolerance?.T
@@ -177,10 +185,12 @@ export function renderJob(job, result) {
   if (!builtIn) return
   // A part the built-in route made: the AI model can start from it (server pipeline.js improveInstruction), or from the scan again.
   const improve = `<button type="button" id="d-route-improve">${esc(t('Improve with an AI model'))}</button>`
+  const paid = paidWords(job, app.state(), { change: true })
+  const cost = paid ? ` ${esc(paid)}` : ''
   box.classList.toggle('quiet', !beyond)
   box.innerHTML = beyond
-    ? `<span>${esc(t('Made by the built-in route, which suits extruded and turned parts: profiles, their rounds and holes. This part fits {pct} % of the scan within ±{T} mm: teeth, ribs and cast or moulded shapes need an AI model.', { pct: num(within), T: num(T) }))}</span> ${improve} <button type="button" id="d-route-ai">${esc(t('Build again with an AI model…'))}</button>`
-    : `<span>${esc(t('Made by the built-in route, with no AI model: {pct} % of the scan within ±{T} mm. An AI model can start from this part and add what it lacks.', { pct: num(within), T: num(T) }))}</span> ${improve}`
+    ? `<span>${esc(tu('Made by the built-in route, which suits extruded and turned parts: profiles, their rounds and holes. This part fits {pct} % of the scan within ±{T} mm: teeth, ribs and cast or moulded shapes need an AI model.', { pct: num(within), T: len(T) }))}${cost}</span> ${improve} <button type="button" id="d-route-ai">${esc(t('Build again with an AI model…'))}</button>`
+    : `<span>${esc(tu('Made by the built-in route, with no AI model: {pct} % of the scan within ±{T} mm. An AI model can start from this part and add what it lacks.', { pct: num(within), T: len(T) }))}${cost}</span> ${improve}`
   $('#d-route-ai')?.addEventListener('click', () => openAgain({ ai: true }).catch(fail))
   $('#d-route-improve').onclick = async () => {
     try {
@@ -199,15 +209,24 @@ function againModel() {
   const s = app.state().settings
   const prov = $('#again-provider').value
   const p = app.state().providers[prov]
-  $('#again-model-wrap').hidden = prov === 'none' || Boolean(p?.local && prov === 'local')
-  $('#again-model').value = prov === s.llm.provider ? s.llm.model : (p?.defaultModel ?? '')
+  $('#again-model-wrap').hidden = !prov || prov === 'none' || Boolean(p?.local && prov === 'local')
+  // The part's own earlier model where Settings has another provider: theirs to choose here, and only here.
+  const own = app.detail()?.job?.llm
+  $('#again-model').value = prov === s.llm.provider ? s.llm.model : own?.provider === prov && own.model ? own.model : (p?.defaultModel ?? '')
 }
+
+/** Nothing is built before a provider is chosen. */
+const againReady = () => ($('#again-go').disabled = !$('#again-provider').value)
 
 let againTimer = null
 function againCost() {
   clearTimeout(againTimer)
   const prov = $('#again-provider').value
   const out = $('#again-cost')
+  if (!prov) {
+    out.textContent = ''
+    return
+  }
   if (prov === 'none') {
     out.textContent = t('The built-in route costs nothing.')
     return
@@ -216,6 +235,8 @@ function againCost() {
   againTimer = setTimeout(async () => {
     try {
       const c = await app.api(`/api/cost?provider=${encodeURIComponent(prov)}&model=${encodeURIComponent($('#again-model').value.trim())}`)
+      // Another picked while it was asked: that one's cost is on its way.
+      if ($('#again-provider').value !== prov) return
       out.textContent = c.part.basis === 'local' ? t('On this computer: nothing to pay.') : c.month.reached ? t('This month’s AI model spend has reached its monthly limit: it would not start.') : costWords(c)
     } catch {
       out.textContent = ''
@@ -236,9 +257,14 @@ async function openAgain({ ai = false } = {}) {
     if (await ask(t('No AI model is set up yet. Set one up now?'), { ok: t('Set up') })) location.href = '/setup.html?back'
     return
   }
-  sel.value = usable.some(([id]) => id === s.llm.provider) ? s.llm.provider : sel.options[0].value
+  // Settings' own model where one is switched on. With the AI model off, the built-in route; asked for an AI model
+  // all the same, none is chosen for them: a provider that costs money is picked only by the person, here.
+  const first = againFirst({ on: s.pipeline.useLlm, provider: s.llm.provider, usable: usable.map(([id]) => id), ai })
+  if (!first) sel.insertAdjacentHTML('afterbegin', `<option value="">${esc(t('Choose one…'))}</option>`)
+  sel.value = first
   againModel()
   againCost()
+  againReady()
   const dlg = $('#again-dlg')
   dlg.returnValue = ''
   dlg.showModal()
@@ -255,7 +281,7 @@ async function openAgain({ ai = false } = {}) {
 function runLabel(j) {
   const when = dateTimeText(j.created, { dateStyle: 'short', timeStyle: 'short' })
   const p = j.llm ? app.state().providers[j.llm.provider] : null
-  const how = j.llm?.provider === 'none' ? t('built-in route') : p ? `${p.label}${j.llm.model ? ` · ${j.llm.model}` : ''}` : t('the model set up then')
+  const how = j.llm?.provider === 'none' ? t('built-in route') : j.llm?.provider === 'hand' ? t('by hand, in Studio') : p ? `${p.label}${j.llm.model ? ` · ${j.llm.model}` : ''}` : t('the model set up then')
   return `${when} · ${how}`
 }
 
@@ -280,10 +306,22 @@ async function showCompare() {
   $('#cmp-note').textContent = c.sameT ? t('The better of the two is marked at each row.') : t('The two were held to different tolerances: their scores are not compared.')
 }
 
+/** The two runs in two live views (app/twoviews.js), its code fetched when first asked for. */
+async function compareLive() {
+  const job = app.detail()?.job
+  const other = $('#cmp-other').value
+  if (!job || !other) return
+  const { openTwo } = await import('./app/twoviews.js')
+  await openTwo([
+    { job: job.id, n: 'now', title: t('This run') },
+    { job: other, n: 'now', title: t('The other') },
+  ])
+}
+
 /** Two runs' figures side by side (server compare.js), the better marked at each row: the table's inside. heads: what each is called. */
 export function compareTable(c, heads) {
   const [a, b] = c.runs
-  const mm = (x, d = 3) => (x === null || x === undefined ? '—' : `${num(x, d)} mm`)
+  const mm = (x, d = 3) => (x === null || x === undefined ? '—' : `${len(x, d)} ${unitWord()}`)
   const cell = (row, side) => {
     const v = row[side]
     if (v === null || v === undefined) return '—'
@@ -295,7 +333,7 @@ export function compareTable(c, heads) {
         return mm(v)
       case 'missing':
       case 'excess':
-        return `${num(v, 1)} mm³`
+        return `${volumeNum(v, 1)} ${unitWord('mm³')}`
       case 'cost': {
         const f = c.runs[side === 'a' ? 0 : 1].cost
         return f ? `${f.known ? '' : '≥'}${usd(f.usd)}` : usd(0)
@@ -310,7 +348,7 @@ export function compareTable(c, heads) {
   const how = (f) => (f.builtIn ? t('Built-in route (no AI model)') : f.model || '—')
   const head = `<tr><th></th><th>${esc(heads[0])}</th><th>${esc(heads[1])}</th></tr>`
   const model = `<tr><th>${esc(t('Model'))}</th><td>${esc(how(a))}</td><td>${esc(how(b))}</td></tr>`
-  const tol = `<tr><th>${esc(t('Tolerance'))}</th><td>${a.T === null ? '—' : `±${num(a.T)} mm`}</td><td>${b.T === null ? '—' : `±${num(b.T)} mm`}</td></tr>`
+  const tol = `<tr><th>${esc(t('Tolerance'))}</th><td>${a.T === null ? '—' : `±${len(a.T)} ${unitWord()}`}</td><td>${b.T === null ? '—' : `±${len(b.T)} ${unitWord()}`}</td></tr>`
   const rows = c.rows.map((r) => `<tr><th>${esc(NAMES[r.key] ?? r.key)}</th><td${r.better === 'a' ? ' class="win"' : ''}>${esc(cell(r, 'a'))}</td><td${r.better === 'b' ? ' class="win"' : ''}>${esc(cell(r, 'b'))}</td></tr>`).join('')
   return head + model + tol + rows
 }

@@ -5,6 +5,7 @@
 // came to, then sent, or the sliced file saved.
 
 import { t, mark } from './i18n.js'
+import { lenAsIs, tu } from './lengths.js'
 import { ask, notify, fail } from './ui.js'
 
 const $ = (s) => document.querySelector(s)
@@ -305,7 +306,7 @@ async function slice() {
     const r = await app.api(`/api/jobs/${job}/print`, { method: 'POST', body: JSON.stringify(body) })
     if (made?.job !== job) return
     made = { job, ...r }
-    const facts = [r.minutes && duration(r.minutes), r.grams && t('{n} g of filament', { n: r.grams }), r.layers && t('{n} layers', { n: r.layers }), r.height && t('{mm} mm high', { mm: Math.round(r.height * 10) / 10 }), r.bed && t('bed {n} °C', { n: r.bed })].filter(Boolean)
+    const facts = [r.minutes && duration(r.minutes), r.grams && t('{n} g of filament', { n: r.grams }), r.layers && t('{n} layers', { n: r.layers }), r.height && tu('{mm} mm high', { mm: lenAsIs(Math.round(r.height * 10) / 10, 1) }), r.bed && t('bed {n} °C', { n: r.bed })].filter(Boolean)
     $('#pf-facts').textContent = facts.join(' · ') || t('Sliced.')
     $('#pf-warn').innerHTML = r.warnings.map((w) => `<li>${esc(w)}</li>`).join('')
     const p = printer()

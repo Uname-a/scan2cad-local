@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Which of a part's versions stood before its last change (STUDIO.md W36). No
+// Which of a part's versions stood before its last change (STUDIO.md W36), and
+// which one a part taken back goes forward to again (W50). No
 // page is needed here, so the tests read it as it is.
 
 /** An edit as a version says it came to be (server versions.js howMade): its words cut as there, so the two compare. */
@@ -24,4 +25,19 @@ export function versionBefore({ now, versions }, edits = []) {
   if (!edits.length) return earlier[0] ?? null
   const last = edits.at(-2)
   return earlier.find((v) => (last ? v.how.kind !== 'built' && same(last, v.how) : v.how.kind === 'built')) ?? null
+}
+
+/**
+ * What is ahead of a part gone back to an earlier version, for "Forward again": { at, ahead }, each a state told by when
+ * its run finished (an ISO time, so they compare as text). was: the same from before, or null; now: the state left; to:
+ * the one gone to. Null where nothing later is left ahead.
+ */
+export function wentBack(was, now, to) {
+  const ahead = [...(was?.at === now ? was.ahead : []), now].filter((x) => x > to)
+  return ahead.length ? { at: to, ahead: [...new Set(ahead)].sort() } : null
+}
+/** The version to go forward to, the nearest ahead: null where the part was changed since, or it is not kept any more. */
+export function versionAfter({ now, versions }, trail) {
+  if (!now || trail?.at !== now.finished) return null
+  return versions.find((v) => v.finished === trail.ahead[0]) ?? null
 }

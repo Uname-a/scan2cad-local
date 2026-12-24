@@ -54,15 +54,15 @@ export function alongLine(ray, line) {
 }
 
 /**
- * The box with one side moved to a value: to the step (STEP), no nearer its opposite side than MIN_ACROSS, and held
+ * The box with one side moved to a value: to the step (STEP unless given), no nearer its opposite side than MIN_ACROSS, and held
  * within [low, high] where given (a side is not thrown out of sight by a pointer near the horizon). The box itself
  * where nothing moved.
  */
-export function moveSide(box, axis, side, value, { within = null } = {}) {
+export function moveSide(box, axis, side, value, { within = null, step = STEP } = {}) {
   if (!Number.isFinite(value)) return box
   const low = Math.max(within?.[0] ?? -Infinity, side === 'max' ? box.min[axis] + MIN_ACROSS : -Infinity)
   const high = Math.min(within?.[1] ?? Infinity, side === 'min' ? box.max[axis] - MIN_ACROSS : Infinity)
-  const v = Number(Math.min(high, Math.max(low, Math.round(value / STEP) * STEP)).toFixed(4))
+  const v = Number(Math.min(high, Math.max(low, Math.round(value / step) * step)).toFixed(4))
   if (v === box[side][axis]) return box
   return { min: side === 'min' ? box.min.with(axis, v) : [...box.min], max: side === 'max' ? box.max.with(axis, v) : [...box.max] }
 }

@@ -4,13 +4,15 @@
 // of it and starts the run.
 
 import { $, api, detail, esc, selected, state } from './core.js'
-import { num } from '../format.js'
 import { language, mark, t, tn } from '../i18n.js'
+import { len, lenAsIs, tu, unitWord } from '../lengths.js'
 import { lendTools, openToolNamed } from '../tools/bar.js'
 import { keepPrepare } from '../tools/prepare.js'
 import { fail, notify } from '../ui.js'
+import { paidWords } from '../whichmodel.js'
 import { select } from './detail.js'
 import { refresh } from './header.js'
+import { howLongFor, takesWords } from './howlong.js'
 import { answeredFor, uploads } from './upload.js'
 
 /** A job the window shows before it runs: not started (or cancelled before any run), its files all in. */
@@ -62,6 +64,7 @@ const WHY_NO_TOOLS = {
 function startWords(job) {
   if (job.purpose === 'clean') return t('Clean this scan')
   if (job.purpose === 'inspect') return t('Check it against the part')
+  if (job.llm?.provider === 'hand') return job.checkAxes ? t('Start, and stop at the axes check') : t('Prepare the scan')
   return job.checkAxes ? t('Start, and stop at the axes check') : t('Build this part')
 }
 
@@ -73,7 +76,7 @@ function factsLine(f) {
   const n = (v) => Number(v).toLocaleString(language())
   if (f.triangles) out.push(tn(f.triangles, '{n} triangle', '{n} triangles', { n: n(f.triangles) }))
   else if (f.points) out.push(tn(f.points, '{n} point', '{n} points', { n: n(f.points) }))
-  if (f.sizeMm) out.push(`${f.sizeMm.map((v) => num(v, v < 10 ? 2 : 1)).join(' × ')} mm`)
+  if (f.sizeMm) out.push(`${f.sizeMm.map((v) => len(v, v < 10 ? 2 : 1)).join(' × ')} ${unitWord()}`)
   if (f.reference) out.push(t('checked against {file}', { file: f.reference }))
   return out.join(' · ')
 }
@@ -103,6 +106,16 @@ function fillCleanPresets(job) {
   }
 }
 
+/** About how long the run takes, once enough runs like it are known (howlong.js). */
+async function showTime(job) {
+  const about = await howLongFor(job)
+  if (detail?.job?.id !== job.id) return
+  $('#lk-time').hidden = !about
+  $('#lk-time').textContent = about ? takesWords(about) : ''
+}
+
+/** The part's own fields (server partfields.js), by the field that holds each. */
+const OWN = [['lk-number', 'partNumber'], ['lk-revision', 'revision'], ['lk-customer', 'customer'], ['lk-pnote', 'note']]
 let formOf = null
 /** The panel over the view, for the job shown: hidden unless it is looked at; its fields filled when the job changes. */
 export function showLookPanel(job) {
@@ -124,14 +137,14 @@ export function showLookPanel(job) {
   $('#lk-start').textContent = startWords(job)
   const f = factsOf(job)
   $('#lk-facts').textContent = f ? factsLine(f) : t('Reading the scan…')
-  $('#lk-note').textContent = f ? noteLine(f) : ''
+  $('#lk-note').textContent = [f ? noteLine(f) : '', paidWords(job, state)].filter(Boolean).join(' ')
   $('#lk-tools').hidden = !f
   if (f) $('#lk-tools').textContent = f.tools.mark ? (f.tools.brush ? t('Over the view: Measure it, Prepare it (a box to keep, a brush for what is not the part, smoothing), and Hints for what the scan cannot say. All of it goes with the run.') : t('Over the view: Measure it, Prepare it (a box to keep, smoothing), and Hints for what the scan cannot say. All of it goes with the run.')) : WHY_NO_TOOLS[f.tools.why] ? t(WHY_NO_TOOLS[f.tools.why]) : ''
   // So small it may be in inches, its units only assumed: offered, never done by itself.
   const hint = f?.unitsHint
   $('#lk-inches').hidden = !hint
   if (hint) {
-    $('#lk-inches').innerHTML = `<span>${t('This part is <b>{size} mm</b>, read as millimetres because the file does not say. If the file is in inches it is {inches} mm.', { size: hint.sizeMm.join(' × '), inches: hint.ifInches.join(' × ') })}</span> <button type="button" id="lk-inches-go">${esc(t('Read it as inches'))}</button>`
+    $('#lk-inches').innerHTML = `<span>${tu('This part is <b>{size} mm</b>, read as millimetres because the file does not say. If the file is in inches it is {inches} mm.', { size: hint.sizeMm.map((v) => lenAsIs(v)).join(' × '), inches: hint.ifInches.map((v) => lenAsIs(v)).join(' × ') })}</span> <button type="button" id="lk-inches-go">${esc(t('Read it as inches'))}</button>`
     $('#lk-inches-go').onclick = () => setUnits('in')
   }
   $('#lk-purpose-wrap').hidden = clean || inspect
@@ -140,6 +153,7 @@ export function showLookPanel(job) {
   $('#lk-units-wrap').hidden = Boolean(f?.unitsFixed)
   $('#lk-tol-wrap').hidden = clean
   $('#lk-desc-wrap').hidden = clean || inspect
+  for (const el of document.querySelectorAll('.lk-own')) el.hidden = clean
   $('#lk-axes-wrap').hidden = clean || inspect
   $('#lk-frame-wrap').hidden = clean
   // The others waiting to be looked at: started as they are, with this one.
@@ -150,6 +164,8 @@ export function showLookPanel(job) {
   // Filled from the job when another is shown; kept as typed while it is the same one.
   if (formOf === job.id) return
   formOf = job.id
+  $('#lk-time').hidden = true
+  showTime(job).catch(() => {})
   // Asked in New scan just now: folded, there to be changed.
   $('#lk-set').open = !answeredFor.has(job.id)
   if (!clean && !inspect) $('#lk-purpose').value = ['cad', 'print', 'sheet'].includes(job.purpose) ? job.purpose : 'cad'
@@ -157,6 +173,7 @@ export function showLookPanel(job) {
   $('#lk-units').value = job.units ?? ''
   $('#lk-tol').value = job.tolerance ?? ''
   $('#lk-desc').value = job.description ?? ''
+  for (const [id, key] of OWN) $(`#${id}`).value = job.fields?.[key] ?? ''
   $('#lk-axes').checked = job.checkAxes === true
   $('#lk-frame').checked = job.scanFrame ?? state?.settings?.pipeline?.keepScanFrame === true
 }
@@ -173,6 +190,7 @@ function detailsNow(job) {
   }
   out.tolerance = $('#lk-tol').value === '' ? null : Number($('#lk-tol').value)
   out.scanFrame = $('#lk-frame').checked
+  for (const [id, key] of OWN) out[key] = $(`#${id}`).value.trim()
   if (inspect) return out
   out.purpose = $('#lk-purpose').value
   out.description = $('#lk-desc').value.trim()
@@ -205,7 +223,7 @@ async function setUnits(units) {
   }
 }
 
-for (const id of ['lk-purpose', 'lk-clean', 'lk-tol', 'lk-desc', 'lk-axes', 'lk-frame']) $(`#${id}`).onchange = () => keepDetails().catch(fail)
+for (const id of ['lk-purpose', 'lk-clean', 'lk-tol', 'lk-desc', 'lk-axes', 'lk-frame', ...OWN.map(([id]) => id)]) $(`#${id}`).onchange = () => keepDetails().catch(fail)
 $('#lk-units').onchange = () => setUnits($('#lk-units').value)
 
 // A tool open over the view takes the room the fields had: they fold away while one is open, and come back when it is

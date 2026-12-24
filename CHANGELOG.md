@@ -24,7 +24,281 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   "Clean the scan before modelling" took 41 % of the triangles of a clean CAD
   export, and some of two other finished meshes. What is joined to the part by
   the mesh's own triangles is now left.
-
+- **What the cleanup is not sure of is settled in one click each.** The one
+  click said it all in one line, with amber balls on the scan and nothing to
+  click. Each is now a question of its own: a click turns the view to the
+  place and lights the piece it is about, also one already taken away, and
+  "Keep it" or "Take it away" ("Put it back" or "Leave it out") settles it.
+  Simple asks them one at a time, Engineer lists them all. An answer is a
+  step like any other, so Undo takes it back, and it stands when the cleanup
+  is run again. The AI model's second look shows each place before its "Do
+  it".
+- **A cleanup is not held up by an odd file.** Placing scans by their marker
+  files takes a fraction of the time it took (Revo's own lists some 12 times
+  sooner, the same places), and is bounded: hundreds of markers in even rows
+  held it for a minute and more. A marker file of over 2,000 markers is
+  refused and said by name. An E57 file whose pages or packets are not the
+  standard's sizes is refused at once, not read a byte at a time. A long
+  cleanup stays quick to change: its list of steps is kept a hundredth of
+  the size it grew to (60 lassos: 2.5 MB, not 210), undo and all. And a
+  step with a large distance (stray points within 50 mm, a selection shrunk
+  by 50 mm) no longer runs for hours. What takes long has Stop under the
+  view, and is stopped by itself where it gets no further; the cleanup is
+  then as it was, and says so.
+- **A part that is no good match says what to do next, and shows where.**
+  Under its sentence stands one line with one button: read it as inches,
+  check the axes and build again, an AI model where one is set up, or
+  "Show me where". That turns the view to each place over the tolerance,
+  worst first, and says what is wrong there in a sentence, with Next;
+  Engineer starts a change or a hint from a place, and Studio's Review is
+  clicked the same way. The inspection PDF no longer calls a face where the
+  part is too big "Material missing". Before a run and under its steps the
+  app says about how long it takes, once three runs like it are known.
+- **The 3D view: the part's size, a flat view, a cut you can read, a
+  right-click menu.** A scale bar stands in every main 3D view and the part's
+  size beside its name, so a scan read in the wrong units is seen at once.
+  Show › Flat view (Engineer) and Flat in Studio draw without perspective,
+  so that parallel edges look parallel. The cutaway fills and hatches the
+  cut face, draws the scan's own cut on it as a whole line with no specks, is dragged by a handle
+  in the view, can be set on any face clicked (Engineer and Studio), and is
+  kept with each part while the app runs. A right click that does not drag
+  opens what can be done at that place: measure from it, a hint, a question,
+  copy the point, fit, the six views; on a part in the list, its own menu.
+- **Features by hand, and undo.** Each row under Features (Engineer) can
+  leave its feature out, delete it or show the part as it stood after it,
+  tried live with the fit said, and kept with "Update the part". Ctrl + Z
+  takes back the last thing done in the open tool or under Features, Ctrl +
+  Y puts it back, and a part gone back a version offers "Forward again".
+  Two versions of a part, or two runs, open in two live 3D views that turn
+  as one, side by side or one over the other with a line to drag.
+- **Model it by hand.** New scan › More details (Engineer) has "Model it by
+  hand": the scan is prepared and opens in Studio with no part yet, for a
+  person to model; "Update the part" checks, measures and exports it as any
+  run, and no AI model is asked.
+- **The 3D view stays still while a part is changed or built again.** It
+  keeps its place and its height, and the run's steps stand in its corner.
+- **Reports on paper.** Long names break, headings stay with their tables, a
+  table that goes on has its head again, and no scroll bar is printed. A part
+  built with no AI model says "No target set" there, not "Not met". A
+  warning about thin walls is no longer repeated for each change made.
+- **A gear with whole teeth broken off is read as a gear** without an AI
+  model, its missing teeth made whole and marked as carried on past the scan.
+  Where the app is not sure, it builds the part as before and the log says
+  why. A scan checked against its CAD part ends its log with pass or fail.
+- **A drafted part that lies a few degrees askew** is found by its bosses,
+  its holes or its ribs, and a sloping lid is less often taken for one.
+- **Studio: a handle in the view, keys, the scan under the sketch.** An
+  extrude's distance, a revolve's angle and a round's radius are dragged in
+  the view (a light ghost follows, the part is built when the drag rests), and
+  so are an extrude pulled from a face or up to a plane, and a spring's length
+  (built on Preview: a spring takes the engine a minute). Changing an extrude
+  pulled from a face no longer ends in "There is no feature 0". A rectangle
+  started or ended on a point or a centre is joined to it. A dimension, and a
+  round tried at several sizes, are answered in plain words.
+  E, H, I, M and Shift + F open Extrude, Hole, Measure, Move a face and
+  Round, and Enter the last tool again. The sketch editor, here and in the
+  main window, can show the scan itself under the sketch, not only its cut:
+  all of it or what lies near the sheet, turned to look, and with points
+  taken from it. All 70 tools of the ribbon were run to a right answer
+  (`docs/studio-tools.md`); on the way, OK pressed while faces are still
+  being picked now keeps them, Fit a feature again works on a finished part,
+  and Patch network by curves asks which regions to fill.
+- **A sketch step that never came back.** The engine's page can freeze for
+  good in Chrome 159. A sketch step it does not answer in 20 seconds is now
+  given up with your steps kept, and "Try again" makes them on a fresh
+  engine. Studio closed or left with a sketch open brings the later features
+  back when it is opened again, keeps what was drawn, and says so. Not
+  guarded yet: a run or a build that meets the same freeze.
+- **The parts' list: pictures, groups, a pin, a part's own fields.** The list
+  can be shown as pictures, each part cut to fill its picture, and a cleanup
+  has a picture of its own. Parts go in groups, folded or open, and a pin
+  keeps one at the top. In Engineer, New scan takes a part number, a
+  revision, a customer and a note, printed on the report, the inspection PDF
+  and the CSV, and found by the search. The main window and Studio open
+  where and as large as they were left, with the part last looked at.
+- **The cleanup page on big meshes.** Selecting on a mesh stays quick on
+  millions of triangles: on one of 4.4 million a lasso lights in under a
+  second with the view live, and the brush follows the pointer (144 frames a
+  second, from 3.5). A mesh cut closed along a plane no longer leaves dozens
+  of triangles without area, and keeping a preset says plainly that a
+  plane's cut is not part of it.
+- **Help where the tool is, and a first look round.** A "?" on each open
+  tool opens the guide at its place, and the guide can be searched. The
+  first finished part and the first cleanup each show three short notes
+  beside what they name, once; Help › Show me round plays them again.
+- **Changes not sent yet are kept.** What is changed under Features and the
+  sketch open in the editor are kept with the part as they are made, and
+  offered when it is next shown: "Take them up" or "Let them go". A reload,
+  a crash or closing the window no longer loses them.
+- **Touch and pen.** Two fingers move the view under every tool: together
+  they pan, apart they zoom, twisted they turn it, and three turn it any
+  way. A pinch zooms the sketch editor, the cleanup's strip has a Take away
+  switch, a pen's eraser end takes away, and a long press opens the
+  right-click menu. Tried with made-up touch events only so far.
+- **Contrast themes and screen readers.** Windows' contrast themes are
+  followed in every window, and a screen reader is told what each control
+  is, where the keyboard is after a change, and what the change did. The
+  left and right arrow keys go along a row of tools. Not yet heard with
+  Narrator.
+- **Studio and the sketch editor, mended.** A sketch from the scan's cut on
+  a plane fitted to the scan reads the scan just inside it, with the side
+  shown and an "Other side" button; lines, arcs and circles drawn from a
+  point stay joined to it; Sweep marks its path as needed; Discard, "Update
+  the part" and the tool's box no longer say or show the wrong thing;
+  stopping the engine with Studio open no longer waits half a minute for a
+  frozen page.
+- **Runs and quitting, mended.** A part open in Studio could be queued to
+  build again from the main window: it now says to update or discard there
+  first. A run just leaving the queue as the app quit dropped out of it.
+  Quitting with a job that would not stop could leave the engine or the
+  model runner running. An installed app no longer takes the model runner's
+  folder from the environment.
+- **Inches.** Settings › Sizes in: millimetres or inches, one choice for the
+  whole app. In inches every length shown and typed is in inches, in the
+  main window, Studio and the cleanup page, on the report, the inspection
+  PDF and the parts' CSV; a box also takes `1/4`, `1 1/4"` or `6.35 mm`.
+  The part and its files (STEP, STL, 3MF, DXF) stay in millimetres.
+  Studio's tips, the parameters, the guide and the desktop notices say
+  inches too, and handles drag in round inch steps.
+- **Build again follows Settings, and says what costs money.** A part once
+  built with a paid AI model is no longer built with it again after the AI
+  model is switched off in Settings; a model that costs money is named
+  before Build again, Try again or Resume is pressed; "Build again with
+  another model" opens on the built-in route while the AI model is off.
+- **Smaller things.** Ctrl + K finds a part by its number, revision,
+  customer, note or group, and the list's search finds groups too. The
+  inspection PDF of a scan held against your own CAD part says that nothing
+  was modelled and names the file. The report says whether material is
+  missing or extra at a place, in place of "off". The cleanup says when a
+  marker file was read but none of its markers lies on the scan. Leaving a
+  cleanup while its points load no longer shows an error.
+- **Selecting points in a cleanup is many times quicker.** Item, Grow,
+  Shrink and Invert go on from the selection there is: on a scan of 2.9
+  million points Grow takes a third of a second where it took a minute. The
+  count says when a selection is still being worked out, quick clicks no
+  longer queue up, and Delete waits for it.
+- **Help for each tool, and a head that stands still.** The "?" of every
+  tool opens a sentence about that tool, in Studio about its tab. The part's
+  size is there with its name at once, and the 3D view no longer jumps when
+  the model comes in.
+- **Ask for a change, in Studio.** With a part open in Studio and an AI
+  model set up, "Ask for a change" at the top takes a change in your own
+  words: the model works on the part as it stands there, each thing it does
+  is a step with the fit after it, yours to edit, suppress or undo, with
+  Stop and the spend limit of a change. Nothing is kept until "Update the
+  part". Tried with a made-up model only so far.
+- **Studio, more mended.** A sketch shown in the view is picked by a click
+  on its lines. A round being edited has its handle in the view, and Esc in
+  a drag takes back all the drag did. A tool's box marks the field it still
+  needs and names it ("Needed: Radius"). Sketches on a face of the part now
+  open in both windows, and a cut seen edge-on is one clean line.
+- **The desktop app:** a right click in a text field brings undo, cut,
+  copy, paste and select all; a click on a notice shows the part it is
+  about; Help has Show me round.
+- **Your own AI agent, in Studio.** Claude Code, Claude Desktop or another
+  MCP client can make a change asked for in words on the part as it is open
+  in Studio: "Ask for a change", then "Let your own AI agent do it". You
+  watch each step, Stop takes the part back, and nothing is kept until
+  "Update the part". Tried with a script in the agent's place only.
+- **Studio says plainly why a tool was refused** and what to do, once and in
+  short, at the field it is about; the engine's long reason is behind "Read
+  more". A sketch with several closed outlines offers each to choose with a
+  click, and each field has a short description.
+- **Cleanup: what an Item shows is what Delete takes**, to the point; Grow and
+  Shrink can be pressed as often as you like, and deleting afterwards is much
+  faster. Opening another part while something is still being worked out no
+  longer brings the first one's results onto it.
+- **The 3D view no longer changes height** just after a part or a cleanup
+  opens.
+- **The report and PDF of a scan checked against a CAD part** say "the CAD
+  part" where they mean it.
+- **A job about to start when the app is closed** is first in the queue again
+  at the next start.
+- **A broken part made whole:** the end past the break is no longer called
+  extra material, no AI model is offered for it, and the report gives the
+  share of the scan this side of the break beside the whole one.
+- **Axes: a scan that lies a few degrees askew can be stood square.** Pick the
+  face that lies flat, and a second for the front, see it, then build again.
+  Walls that lean by a draft no longer count as a sign of wrong axes; a scan
+  that leans as a whole does.
+- **Two scans side by side in the cleanup** are both shown whole, also when
+  the view was zoomed in on one place before.
+- **On a light contrast theme of Windows** a scan without colour is drawn dark
+  enough to be seen on the cleanup page, and a screen reader hears each change
+  of a cleanup and of the queue once, without the queue strip's buttons.
+- **When the engine freezes, the app notices within half a minute,** starts it
+  afresh and goes on from the last save: a build once, Studio each time,
+  saying what is lost. Before, a build could wait half an hour a step.
+  Stopping the engine no longer waits half a minute for a frozen page.
+  A change to a finished part goes on the same way, from what the AI model
+  had already done, and so do a change asked for in Studio and a cleanup's
+  mesh; if it happens twice, the part is put back as it was. A computer that
+  is very busy, or has just woken up, no longer has a working engine closed.
+- **A run cut short says how far it had got:** before modelling, while the
+  part was being modelled, or after it.
+- **In Studio's window the desktop app's menu is Studio's own** (Windows and
+  Linux): its tool search, the guide by F1, the keys and Update the part.
+- **Smaller things in the desktop app:** the taskbar button turns yellow for a
+  part waiting to be modelled by hand too; a part with no activity yet no
+  longer shows the line count of the part before it; the log names the step a
+  slow quit waited for.
+- **Studio, found by trying every tool once more:** a long reason why a
+  feature does not build no longer pushes the 3D view and Update the part out
+  of the window; pressing OK on the answer of Freeform body or Patch network
+  no longer makes a second one, and one that does not build can be corrected
+  in its box; the cutaway fills the cut where bodies overlap; in the sketch
+  editor a finger held still ends a line; a part modelled by hand that the
+  engine stopped under says so in plain words.
+- **Studio asks before a slip of the hand is built:** a pattern of very many
+  copies, or a size far too large or too small for the part ("Use it anyway"
+  if you mean it); a pattern the engine could not hold is refused, wherever
+  in the app a part is changed, with how many it can have; a swapped
+  smallest and largest value is put right, and a failed import or patch
+  network is no longer left in the history.
+- **A scan checked against its CAD part is shown in 3D,** and "Show me where"
+  goes through the places that differ. It shows that part's size from the
+  start, says Pass or Fail alone, and gives its standard sizes as the CAD
+  part's.
+- **Studio's Review knows a broken part:** it shows where the part was
+  carried on past its scan, lists real faults first, and says how well the
+  rest matches. After you change a part's axes, the report describes how the
+  part stands now. An AI agent can turn a part by directions, or have it
+  stood square.
+- **The Smooth brush smooths everything you painted.** A long stroke stopped
+  at its first 200 places without saying so. It is also much quicker, and the
+  line under the view says about how long a stroke takes on a large mesh.
+  Selecting on a very large scan says that it takes longer there.
+- **A change that could not be made says why where you asked for it,** or at
+  the top of the part when you come back to it, and what you
+  changed stays in its fields, after Cancel too. Cancelling a change no longer
+  speaks of the first build's turns, and a cancelled run that used no AI model
+  no longer speaks of turns paid for. Building a part again says first when
+  changes under Features would be let go.
+- **Smaller things in the main window:** what "Try it first" found stays in
+  sight at the top of Features; Scan faces stays painted after a change, and
+  its buttons work at the first press. With "export STL" switched off, a part
+  has its 3D view and its compare to the scan. Searching says where the words
+  were found when they are not in the part's name. The 3D view stays still
+  while a change is tried or made in Engineer, and as a part opens in a
+  narrow window. Screen readers hear a build start once, with the part's
+  name.
+- **"Loading the part…" no longer stays over a part that is there,** which
+  could happen when parts were changed quickly or a part was updated as it
+  loaded.
+- **Studio answers in plain words,** without what the engine says to an AI
+  model, and a feature fitted again gives its number first. Edit a patch
+  network lists only the networks, with their points and where they lie. Stop
+  says at once that it was heard.
+- **The sketch editor shows the sketch before the scan is cut,** and says what
+  it is working on. A curve that starts on a point is joined to it.
+- **A part modelled by hand shows its own steps** while it runs. Version
+  pictures are no longer empty, and a cutaway seen edge-on no longer shows
+  specks.
+- **Quitting the desktop app** no longer waits up to 4 seconds for its own
+  page, and asking to quit twice no longer cuts the first quit short. Run
+  from the sources, the desktop app keeps `SCANLOCAL_ENGINE_DIR`,
+  `SCANLOCAL_ROOT` and `SCANLOCAL_DATA_DIR` where they are set; an
+  installed app always uses its own.
 - **The cleanup page selects and deletes as a scanner program does.** The
   tools were a row of words over the view, and the view stood still while one
   was held. They are now one strip at the view's foot, with pictures, in Revo
@@ -154,6 +428,16 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   million points at Fine, 28 became 6 on a small one at Quick. On the largest clouds the graphics
   card tells inside from outside, 31 s; the job's log says so. The meshes are
   otherwise the same to the last bit, with a card or without.
+
+- **The small holes of a large scan are filled in seconds.** While repairing
+  a scan the app closed its holes one at a time wherever some had to stay
+  open (the open end of a bore), and each took the engine another pass over
+  the whole mesh. A Revopoint mesh of 4.4 million triangles with 270 small
+  holes once spent 44 minutes there and never finished. The app now
+  asks for the list of holes, picks out the bores' ends, and closes the rest
+  in one go: 13 s on that mesh. The same for the holes left by marker dots
+  taken off a scan that has holes of its own. The log now says how many
+  holes could not be closed.
 
 - **Finding a scan's loose pieces is some ten times faster on a large cloud.** On
   2.9 million points 0.7 s of processor time for 7.9, the same pieces. It is

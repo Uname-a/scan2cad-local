@@ -9,6 +9,7 @@
 // Faces no sketch explains, or a run with a corner in it, are left to the
 // caller; a part that does not build on the new outline is put back.
 
+import { isGone } from './afresh.js'
 import { brokenBy } from './model.js'
 import { playOps } from './sketchedit.js'
 import { whole } from './spilled.js'
@@ -229,7 +230,7 @@ export async function combineByCurve(call, { faces, body, before, describe }) {
       const now = (await describe(body)).faceList ?? []
       if (now.length && now.length < before && !(await brokenBy(call, { features: was })).length) return { word: plan.word }
     } catch (err) {
-      if (err.code === 'cancelled') throw err
+      if (isGone(err)) throw err
     }
     await call('history_restore', { checkpoint: mark })
   }

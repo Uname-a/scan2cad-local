@@ -24,23 +24,33 @@ export function syncBench() {
     // Moved, a field being typed in loses the keyboard: given back.
     const at = document.activeElement
     if (on) {
-      $('#d-dock').prepend($('#d-steps'), $('#d-look'), $('#v-panels'))
+      $('#d-dock').prepend($('#d-look'), $('#v-panels'))
       $('#d-viewer').style.height = ''
       pane.scrollTop = 0
     } else {
-      $('#d-clean').before($('#d-steps'))
       $('#d-upload').before($('#d-look'))
       $('#d-viewer-wrap .viewer-box').before($('#v-panels'))
     }
     if (at && at !== document.activeElement && at.isConnected) at.focus({ preventScroll: true })
   }
+  seatSteps()
   if (on) setDock(dock, { save: false })
+}
+/** A run's steps: in the panel; stacked, in the 3D view's corner (style.css), so they do not push it; and with no view, a list of their own. */
+export function seatSteps() {
+  const steps = $('#d-steps')
+  const wrap = $('#d-viewer-wrap')
+  if (bench()) steps.parentElement !== $('#d-dock') && $('#d-dock').prepend(steps)
+  else if (!wrap.hidden) steps.parentElement !== wrap && wrap.append(steps)
+  else if (steps.parentElement !== $('#detail')) $('#d-clean').before(steps)
 }
 const watch = new MutationObserver(syncBench)
 watch.observe($('#d-viewer-wrap'), { attributes: true, attributeFilter: ['hidden'] })
 watch.observe($('#detail'), { attributes: true, attributeFilter: ['hidden'] })
 watch.observe(document.body, { attributes: true, attributeFilter: ['data-level'] })
 new ResizeObserver(syncBench).observe($('#pane'))
+// The view's scale bar stands on what is said over the view's foot (style.css .scalebar).
+new ResizeObserver(() => $('#d-viewer').style.setProperty('--under', `${$('.vunder').offsetHeight}px`)).observe($('.vunder'))
 
 // ---- What this window keeps: the panel's width, the parts folded.
 const kept = (key) => {

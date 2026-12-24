@@ -6,7 +6,9 @@
 
 import { num } from '../format.js'
 import { t, tn } from '../i18n.js'
+import { areaNum, inches, len, saySizes, unitWord, volumeNum } from '../lengths.js'
 import { labelOf } from './formmodel.js'
+import { forPerson, plainly } from './plaintext.js'
 import { make, picture } from './shell-ui.js'
 
 /** Rows drawn at most: the rest is said, and copied whole. */
@@ -24,7 +26,7 @@ export function unitOfKey(key) {
   if (/Deg$|angle$/i.test(key)) return '°'
   if (/(^| )volume$/.test(words)) return 'mm³'
   if (/(^| )area$/.test(words)) return 'mm²'
-  if (/Mm$/.test(key) || /(^| )(radius|diameter|length|width|height|depth|thickness|distance|gap|offset|spacing|pitch|wall|rms|sigma|deviation|tolerance|extent|reach|size|centroid|mid|center|centre|origin|min|max|mean)$/.test(words)) return 'mm'
+  if (/Mm$|^rms$/i.test(key) || /(^| )(radius|diameter|length|width|height|depth|thickness|distance|gap|offset|spacing|pitch|wall|rms|sigma|deviation|tolerance|extent|reach|size|centroid|mid|center|centre|origin|min|max|mean)$/.test(words)) return 'mm'
   return ''
 }
 
@@ -38,18 +40,26 @@ function numberText(v) {
   return num(+v.toFixed(size >= 100 ? 1 : size >= 10 ? 2 : size >= 0.1 ? 3 : 5))
 }
 
+/** A value under its name as it reads: a length, an area or a volume in the unit chosen (lengths.js). */
+function shortAs(key, v, unit = unitOfKey(key)) {
+  const own = unit === 'mm' ? (x) => len(x, 3) : unit === 'mm²' ? areaNum : unit === 'mm³' ? volumeNum : null
+  if (!inches() || !own || !(typeof v === 'number' || numbers(v))) return short(v)
+  return Array.isArray(v) ? v.map((x) => own(x)).join(', ') : own(v)
+}
 function short(v) {
   if (v === null || v === undefined) return '–'
   if (v === true) return t('Yes')
   if (v === false) return t('No')
   if (typeof v === 'number') return numberText(v)
-  if (typeof v === 'string') return v
+  if (typeof v === 'string') return saySizes(v)
   if (numbers(v)) return v.map(numberText).join(', ')
   if (Array.isArray(v)) return v.every(plain) && v.length <= 8 ? v.map(short).join(', ') : tn(v.length, '{n} item', '{n} items')
   if (v.name !== undefined) return String(v.name)
-  if (isBox(v)) return `${short(v.min)} – ${short(v.max)}`
+  // A face or an edge by its number: "plane 4".
+  if (Number.isInteger(v.index) && typeof v.kind === 'string') return `${labelOf(v.kind).toLowerCase()} ${v.index}`
+  if (isBox(v)) return `${shortAs('min', v.min)} – ${shortAs('max', v.max)}`
   const pairs = Object.entries(v).filter(([, x]) => plain(x) || numbers(x))
-  return pairs.slice(0, 4).map(([k, x]) => `${labelOf(k).toLowerCase()} ${short(x)}`).join(', ') + (pairs.length > 4 ? ' …' : '')
+  return pairs.slice(0, 4).map(([k, x]) => `${labelOf(k).toLowerCase()} ${shortAs(k, x)}`).join(', ') + (pairs.length > 4 ? ' …' : '')
 }
 /** Where the object a number stands in says more than its name: a picture's width and height are pixels, a file's size bytes. */
 const unitIn = (o, key) => {
@@ -59,7 +69,7 @@ const unitIn = (o, key) => {
 }
 const withUnit = (key, v, o) => {
   const unit = typeof v === 'number' || numbers(v) ? unitIn(o, key) : ''
-  return unit ? `${short(v)}${unit === '°' || unit === '%' ? '' : ' '}${unit}` : short(v)
+  return unit ? `${shortAs(key, v, unit)}${unit === '°' || unit === '%' ? '' : ' '}${unitWord(unit)}` : short(v)
 }
 
 /** Whether a list is rows of the same thing. */
@@ -74,9 +84,9 @@ function table(rows, name) {
   const head = make('tr', {}, ...columns.map((k) => {
     const v = rows.find((r) => r[k] !== null && r[k] !== undefined)?.[k]
     const unit = typeof v === 'number' || numbers(v) ? unitOfKey(k) : ''
-    return make('th', { scope: 'col', class: typeof v === 'number' ? 'n' : null, text: unit ? `${labelOf(k)}, ${unit}` : labelOf(k) })
+    return make('th', { scope: 'col', class: typeof v === 'number' ? 'n' : null, text: unit ? `${labelOf(k)}, ${unitWord(unit)}` : labelOf(k) })
   }))
-  const body = rows.slice(0, ROWS).map((r) => make('tr', {}, ...columns.map((k) => make('td', { class: typeof r[k] === 'number' ? 'n' : numbers(r[k]) || isBox(r[k]) ? 'line' : null, text: r[k] === undefined ? '' : short(r[k]), title: isObject(r[k]) || Array.isArray(r[k]) ? JSON.stringify(r[k]).slice(0, 400) : null }))))
+  const body = rows.slice(0, ROWS).map((r) => make('tr', {}, ...columns.map((k) => make('td', { class: typeof r[k] === 'number' ? 'n' : numbers(r[k]) || isBox(r[k]) ? 'line' : null, text: r[k] === undefined ? '' : shortAs(k, r[k]), title: isObject(r[k]) || Array.isArray(r[k]) ? JSON.stringify(r[k]).slice(0, 400) : null }))))
   const said = [rows.length > ROWS ? t('The first {shown} of {n} rows', { shown: ROWS, n: num(rows.length) }) : tn(rows.length, '{n} row', '{n} rows'), ...(columns.length < keys.length ? [t('{n} more columns in the copy', { n: keys.length - columns.length })] : [])].join(' · ')
   return make('div', { class: 'an-table' }, make('div', { class: 'an-scroll', tabindex: '0', role: 'group', 'aria-label': name }, make('table', {}, make('thead', {}, head), make('tbody', {}, ...body))), make('div', { class: 'dim small', text: said }))
 }
@@ -132,24 +142,28 @@ async function copy(text, button) {
 
 /**
  * An engine answer ({ ok, json, text, images, error }) drawn into el: a table where the JSON is rows, key and value pairs
- * where it is an object, its pictures, the engine's words for a refusal, else the text as it came.
+ * where it is an object, its pictures, the engine's words for a refusal, else the text as it came. What only sends a
+ * program on is in the copy alone (plaintext.js forPerson). leave: names drawn elsewhere, which only the copy has here.
+ * lead: what the answer comes to, [{ head, rest }], said first with the rest folded under it; alone: with the rest in the copy only.
  */
-export function drawAnswer(el, answer, { title = '' } = {}) {
+export function drawAnswer(el, answer, { title = '', leave = [], lead = [], alone = false } = {}) {
   el.replaceChildren()
   const box = make('div', { class: 'answer' })
   el.append(box)
   if (!answer) return
   if (answer.ok === false) {
-    box.append(make('p', { class: 'an-bad', role: 'alert', text: answer.error || t('The engine refused.') }))
+    box.append(make('p', { class: 'an-bad', role: 'alert', text: saySizes(plainly(answer.error)) || t('The engine refused.') }))
     return
   }
-  const { json, text, images = [] } = answer
-  const whole = json !== null && json !== undefined ? JSON.stringify(json, null, 2) : (text ?? '')
+  const { json: all, text, images = [] } = answer
+  const whole = all !== null && all !== undefined ? JSON.stringify(all, null, 2) : (text ?? '')
+  const json = forPerson(leave.length && isObject(all) ? Object.fromEntries(Object.entries(all).filter(([k]) => !leave.includes(k))) : all)
   if (whole) {
     const b = make('button', { class: 'small ghost an-copy', title: t('Copy the whole answer') }, make('span', { text: t('Copy') }))
     b.onclick = () => copy(whole, b)
     box.append(make('div', { class: 'an-head' }, make('strong', { text: t('Answer') }), b))
   }
+  for (const x of lead) box.append(make('p', { class: 'an-lead' }, make('strong', { text: x.head }), x.rest ? make('span', { class: 'dim small', text: x.rest }) : null))
   for (const i of images) {
     // Only pictures: the kind goes into an address.
     if (!/^image\/(png|jpeg|webp|gif)$/.test(i.mime ?? '')) continue
@@ -158,7 +172,9 @@ export function drawAnswer(el, answer, { title = '' } = {}) {
     const large = make('button', { class: 'an-picture', 'aria-expanded': 'false', title: t('Larger or smaller'), click: () => large.setAttribute('aria-expanded', String(box.classList.toggle('large'))) }, shown)
     box.append(large)
   }
-  if (alike(json) && json.length > 1) box.append(table(json, title))
+  if (lead.length && alone) return
+  if (lead.length && isObject(json)) box.append(make('details', { class: 'an-part' }, make('summary', { text: t('Everything the engine answered') }), pairs(json, 1)))
+  else if (alike(json) && json.length > 1) box.append(table(json, title))
   else if (Array.isArray(json) && json.length && !alike(json)) box.append(list(json))
   else if (Array.isArray(json) && json.length) box.append(pairs(json[0]))
   else if (isObject(json) && Object.keys(json).length) {
@@ -168,6 +184,6 @@ export function drawAnswer(el, answer, { title = '' } = {}) {
     if (alike(only)) box.append(only.length > 1 ? table(only, labelOf(entries[0][0])) : pairs(only[0]))
     else if (isObject(only)) box.append(pairs(only))
     else box.append(pairs(json))
-  } else if (text) box.append(make('pre', { class: 'an-text', tabindex: '0', text }))
+  } else if (text && !isObject(all)) box.append(make('pre', { class: 'an-text', tabindex: '0', text: saySizes(text) }))
   else if (!images.length) box.append(make('p', { class: 'an-none' }, picture('info', 14), make('span', { text: t('Nothing was found.') })))
 }

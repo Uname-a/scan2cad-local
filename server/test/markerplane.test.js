@@ -103,6 +103,16 @@ test('a cut through three markers is a step: undone, changed afterwards to other
   const m = await clean.analyse('j', 'dots', { listed: true })
   assert.deepEqual(m.dots.map((d) => d.centre), [[0, 4, 4], [0, 16, 4], [0, 4, 16]])
   assert.ok(m.dots.every((d) => d.how === 'file'))
+  assert.equal(m.offScan, undefined)
+  // A file whose markers all lie off the scan (the mat they were on cut away before it was saved): said, with how many.
+  const mkf = path.join(dir, 'input', 'cube.mkf')
+  const near = fs.readFileSync(mkf)
+  fs.writeFileSync(mkf, writeMarkerFile([[-50, 0, 0], [-50, 30, 0], [80, 0, 0]]))
+  for (const listed of [true, false]) {
+    const off = await clean.analyse('j', 'dots', { listed })
+    assert.deepEqual([off.dots, off.offScan], [[], 3])
+  }
+  fs.writeFileSync(mkf, near)
   // Through them, (0, 12, 0) × (0, 0, 12) points along +x: flipped, the side x < 0 goes, which is nothing.
   let v0 = await clean.addStep('j', { op: 'delete', params: { selection: { kind: 'plane', through: m.dots.map((d) => d.centre), flip: true } } })
   assert.equal(v0.current.count, c.count)

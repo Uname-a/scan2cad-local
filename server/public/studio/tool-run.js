@@ -4,7 +4,12 @@
 // made of what the form holds, and an engine refusal read into the fields it
 // names. toolbox.js uses it; nothing here draws.
 
+import { t, tn } from '../i18n.js'
+import { helpsFor } from './fieldwords.js'
 import { fieldsOf, labelOf } from './formmodel.js'
+import { forPerson, plainly } from './plaintext.js'
+
+export { plainly } from './plaintext.js'
 
 /** What no box shows: how the answer is worded or carried, which the box decides. */
 const NEVER = ['inline']
@@ -26,7 +31,7 @@ export function schemaFor(entry, schema) {
 /** The form's hints of an entry. */
 export function hintsFor(entry, t) {
   const labels = Object.fromEntries(Object.entries(entry?.labels ?? {}).map(([k, v]) => [k, t(v)]))
-  return { hide: [...NEVER, ...(entry?.hide ?? [])], labels, picks: entry?.picks ?? {}, lists: entry?.lists ?? {}, need: entry?.need ?? [], show: entry?.show ?? [], ...(entry?.first ? { first: entry.first } : {}) }
+  return { hide: [...NEVER, ...(entry?.hide ?? [])], labels, helps: helpsFor(entry?.id), picks: entry?.picks ?? {}, lists: entry?.lists ?? {}, need: entry?.need ?? [], oneOf: entry?.oneOf ?? [], ...(entry?.oneOfWhen ? { oneOfWhen: entry.oneOfWhen } : {}), show: entry?.show ?? [], ...(entry?.first ? { first: entry.first } : {}) }
 }
 
 /** The fields the form starts from: the entry's own and those given (what is picked) over them, but for the hidden ones. */
@@ -60,31 +65,73 @@ export function keepFor(schema, hints, held) {
 /** The advice for a program the engine ends some refusals with: of no use in a window. */
 const FOR_PROGRAMS = /\s*—\s*reverse\.feature\.schema \{[^}]*\} gives the fields\.?\s*$/
 
-/** An engine's message without what only a program can use: the tools it names in brackets, the kernel's own numbers. */
-export const plainly = (text) => String(text ?? '').replace(/\s*\([^()]*\b(?:reverse|element|scan)[._][a-z][^()]*\)/g, '').replace(/\s*\([A-Z]\w+ing: [^()]*\)\s*$/, '').trim()
+/** A field's value the engine does not take, said by its schema's checker: in the form's own words. */
+function shapeSaid(said, path) {
+  if (/^required\b/.test(said)) return { why: 'needed' }
+  if (/^expected an? (?:number|integer)\b/.test(said)) return { why: 'number' }
+  if (/^expected /.test(said)) return { text: t('What is given here is not of the kind this takes.') }
+  if (/^not a known field\b/.test(said)) return { text: t('It has no “{field}”.', { field: labelOf(path.split('.').at(-1)) }), bare: true }
+  return { text: plainly(said) }
+}
+
+/** Regions offered at most. */
+const OFFERED = 12
+/** "Sketch 1 has 2 closed regions — say which in regions (…): [{ key, area, inside, holes, min, max }, …]": which there are, each to be chosen; null where it is not that. */
+function regionsSaid(text) {
+  const m = /^(.+) has \d+ closed regions — say which in regions [^[]*(\[\{.*\}\])\s*$/s.exec(text)
+  if (!m) return null
+  let regions
+  try {
+    regions = JSON.parse(m[2])
+  } catch {
+    return null
+  }
+  if (!regions.every((r) => r.inside?.length === 2 && r.min?.length === 2 && r.max?.length === 2)) return null
+  const largest = [...regions].sort((a, b) => b.area - a.area).slice(0, OFFERED)
+  const more = regions.length > OFFERED ? ` ${t('The {n} largest are listed.', { n: OFFERED })}` : ''
+  return {
+    path: 'regions',
+    text: tn(regions.length, '{name} has {n} closed region. Choose which to use.', '{name} has {n} closed regions. Choose which to use.', { name: m[1] }) + more,
+    bare: true,
+    // By a point inside it, the form has two numbers to show, and an edit of the sketch finds it again.
+    offers: largest.map((r) => ({ size: [r.max[0] - r.min[0], r.max[1] - r.min[1]], at: r.min.map((v, i) => (v + r.max[i]) / 2), holes: r.holes ?? 0, value: { at: r.inside.map((x) => Math.round(x * 1e4) / 1e4) } })),
+  }
+}
+
+/** The field a sentence speaks of without its path: "sheet: Plate is a solid", or how many elements or numbers it takes. The sentence without the field's name. */
+function fieldNamed(text, keys) {
+  const m = /^([a-z]\w*): (.)/s.exec(text)
+  if (m && keys.includes(m[1])) return { path: m[1], text: m[2].toUpperCase() + text.slice(m[0].length) }
+  const key = / takes \d+ source elements? /.test(text) ? 'refs' : / takes \d+ numbers? /.test(text) ? 'params' : / — name a type\.$/.test(text) ? 'type' : null
+  return key && keys.includes(key) ? { path: key, text } : { text }
+}
 
 /**
- * An engine's refusal as what is wrong and where: [{ path?, text }]. "input.feature.radius: must be more than 0" names
- * a field; one said twice of the same field keeps the last, the most exact. entry: for the fields the box drew otherwise.
+ * An engine's refusal as what is wrong and where: [{ path?, text | why, offers? }]. "input.feature.radius: must be more
+ * than 0" names a field; one said twice of the same field keeps the last, the most exact. entry: for the fields the box
+ * drew otherwise; keys: the fields the tool has. offers: what the field could be given, for the form to show as buttons.
  */
-export function refusalOf(error, entry = null) {
-  const text = plainly(String(error ?? '').replace(FOR_PROGRAMS, ''))
+export function refusalOf(error, entry = null, keys = []) {
+  const text = String(error ?? '').replace(FOR_PROGRAMS, '').trim()
+  const regions = regionsSaid(text)
+  if (regions) return [keys.includes('regions') ? regions : { text: plainly(text) }]
   const parts = text.split(/;\s+(?=(?:input|exprs)\.[\w.[\]]+:)/)
   const out = []
   for (const part of parts) {
     const m = /^(?:invalid_input:\s*)?(input|exprs)\.([\w.[\]]+):\s*([\s\S]+)$/.exec(part)
     if (!m) {
-      out.push({ text: part })
+      const { path, text: said } = fieldNamed(part, keys)
+      out.push({ ...(path ? { path, bare: true } : {}), text: plainly(said) })
       continue
     }
     let path = m[2].replace(/\[(\d+)\]/g, '.$1').replace(/^(feature|set)(\.|$)/, '')
     path = path.replace(/^exprs\./, '')
     for (const key of Object.keys(entry?.places ?? {})) if (path.startsWith(`${key}.`)) path = path.replace(/\.point(?=\.|$)/, '')
     if (entry?.kind === 'sketch') path = path.replace(/^sketch\./, '')
-    const said = m[3].trim()
+    const said = shapeSaid(m[3].trim(), path)
     const before = out.findIndex((x) => x.path === path)
     if (before >= 0) out.splice(before, 1)
-    out.push(path ? { path, text: said } : { text: said })
+    out.push(path ? { path, ...said } : said)
   }
   return out
 }
@@ -103,11 +150,14 @@ export function fieldSpokenOf(message, held) {
   return found
 }
 
-/** The engine's own warnings worth a person's reading: not those that send a program to its guide. */
+/** The engine's own warnings worth a person's reading: not what sends a program to its guide. */
 export function warningsOf(json) {
   const all = [json?.warning, json?.warnings, json?.result?.warning].flat().filter(Boolean)
-  return all.map((w) => (typeof w === 'string' ? w : (w.message ?? w.text ?? ''))).filter((w) => w && !/guide_read/.test(w))
+  return all.map((w) => (typeof w === 'string' ? w : (w.message ?? w.text ?? ''))).map((w) => forPerson(w)).filter(Boolean)
 }
+
+/** What is wrong with a comparison that read none of the scan, its box being off the part; '' where it read some. */
+export const nothingRead = (json, held) => (held?.within && (json?.score?.read ?? json?.read) === 0 ? t('None of the scan lies inside this box, so nothing was compared.') : '')
 
 /** A tool's own title for a box, or its name made words. */
 export const titleOf = (def, name) => def?.title ?? labelOf(name)

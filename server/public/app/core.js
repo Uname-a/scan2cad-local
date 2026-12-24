@@ -5,6 +5,8 @@
 
 import { num } from '../format.js'
 import { loadLanguage, pickLanguage, t, translatePage } from '../i18n.js'
+import { watchLengths } from '../lengthfield.js'
+import { inches, len, saySizes, setSizes, unitWord } from '../lengths.js'
 
 export const $ = (s) => document.querySelector(s)
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -21,6 +23,9 @@ export const desktop = Boolean(window.scan2cad?.desktop)
   }
   await loadLanguage(pickLanguage(ui.language ?? 'auto', navigator.languages))
   translatePage()
+  // Lengths in the unit chosen in Settings (lengths.js): before anything is written, and the boxes they are typed in.
+  setSizes(ui.sizes)
+  watchLengths()
   document.body.dataset.level = ui.level === 'engineer' ? 'engineer' : 'simple'
 }
 
@@ -30,8 +35,9 @@ export const level = () => document.body.dataset.level
 // WebGL still gets the rest of the page.
 export let viewer = null
 export const setViewer = (v) => (viewer = v)
-/** A signed length as shown: "+0.34 mm", "−1.2 mm", "0.00 mm" (the sign of the rounded value); "+0,34 mm" in German. */
+/** A signed length as shown: "+0.34 mm", "−1.2 mm", "0.00 mm" (the sign of the rounded value); "+0,34 mm" in German, "+0.0134 in" in inches. */
 export const mmText = (v) => {
+  if (inches()) return `${/[1-9]/.test(len(Math.abs(v), 2)) ? (v > 0 ? '+' : '−') : ''}${len(Math.abs(v), 2)} ${unitWord()}`
   const d = Math.abs(v) < 1 ? 2 : 1
   const s = Math.abs(v).toFixed(d)
   return `${Number(s) === 0 ? '' : v > 0 ? '+' : '−'}${num(Number(s), d)} mm`
@@ -54,7 +60,7 @@ export async function api(path, opts = {}) {
   const res = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) } })
   const body = res.headers.get('content-type')?.includes('json') ? await res.json() : await res.text()
   if (isStale(res.status, body)) throw staleError()
-  if (!res.ok) throw Object.assign(new Error(body?.error || body || res.statusText), body?.code ? { code: body.code } : {})
+  if (!res.ok) throw Object.assign(new Error(saySizes(body?.error || body || res.statusText)), body?.code ? { code: body.code } : {})
   return body
 }
 

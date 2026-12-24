@@ -351,6 +351,51 @@ export function nearestAnchor(pieces, p, reach, skip = () => false) {
   return best
 }
 
+/** How far past the ids seen a new piece's is, where steps under way may be given ids not seen yet. */
+const ID_ROOM = 1000
+const isEnd = (kind, at) => kind !== 'point' && (at === 'a' || at === 'b')
+/** An id for a piece drawn, past every one the sheet and the steps have; a shape's pieces take it and those after it. */
+function nextId(pieces, relations, ops, waiting) {
+  const given = ops.flatMap((op) => [...(op.add?.entities ?? []).map((x) => x.id ?? 0), ...(op.add?.shapes ?? []).map((x) => (x.id ?? 0) + SIDES - 1)])
+  return Math.max(0, ...pieces.map((x) => x.id), ...relations.map((x) => x.id), ...given) + (waiting ? ID_ROOM : 1)
+}
+const SIDES = 4
+
+/**
+ * A rectangle drawn from corner to corner, as a step adds it: { shapes, constraints? }, its corners joined as drawnOn joins
+ * an end. The engine draws it round from its lowest corner, bottom, right, top and left, each side from the corner before it.
+ */
+export function rectangleOn(clicked, { pieces, relations = [] }, ops = [], waiting = false) {
+  const [from, to] = clicked.map((x) => x.p)
+  const id = nextId(pieces, relations, ops, waiting)
+  const constraints = []
+  clicked.forEach(({ p, on }, i) => {
+    const kind = on && pieces.find((x) => x.id === on.entity)?.kind
+    if (!kind || isEnd(kind, on.at)) return
+    const [right, top] = [0, 1].map((k) => p[k] > (i ? from : to)[k])
+    constraints.push({ kind: 'coincident', p: { entity: id + (top ? (right ? 2 : 3) : right ? 1 : 0), at: 'a' }, q: on })
+  })
+  const shape = { kind: 'rectangle', from, to }
+  return constraints.length ? { shapes: [{ ...shape, id }], constraints } : { shapes: [shape] }
+}
+
+/**
+ * A piece drawn, as a step adds it: { entities, constraints? }. The engine joins ends to ends by where they lie, and
+ * nothing else; an end put on a point or on a centre, and a centre put on anything, are joined here by name.
+ * clicked: its places, { p, on? } (on: the anchor each was put on, { entity, at }). sheet: { pieces, relations }; ops:
+ * the steps so far; waiting: the sheet does not show them all yet.
+ */
+export function drawnOn(e, clicked, { pieces, relations = [] }, ops = [], waiting = false) {
+  const id = nextId(pieces, relations, ops, waiting)
+  const constraints = []
+  for (const { p, on } of clicked) {
+    const kind = on && pieces.find((x) => x.id === on.entity)?.kind
+    const own = kind && anchorsOf(e).find((a) => dist(a.p, p) < 1e-6)?.at
+    if (own && !(isEnd(e.kind, own) && isEnd(kind, on.at))) constraints.push({ kind: 'coincident', p: { entity: id, at: own }, q: on })
+  }
+  return constraints.length ? { entities: [{ ...e, id }], constraints } : { entities: [e] }
+}
+
 /** The nearest piece within `reach` mm: its id, or null. */
 export function nearestPiece(pieces, p, reach) {
   let best = null
@@ -623,6 +668,22 @@ export function vanished(sketch) {
 /** A step on a sketch; call: (tool, args) → { json }. Returns the engine's answer. */
 export const playOp = async (call, sketch, op) => (await call('reverse_sketch_edit', { sketch, ...op, detail: 'brief' })).json ?? {}
 
+/**
+ * The answer to the last thing a window asked of a sketch. One that says a later one was asked for, where this window
+ * asked for none (two requests out of order, another window on the same sketch), is asked for again: null where still
+ * asked for (wanted()) and passed over each time, else the answer as it came. waits: ms before each time again, apart
+ * by chance, so that two windows do not go on passing each other over.
+ */
+export async function lastAnswer(ask, wanted, waits = [0, 200, 600, 1500]) {
+  for (let i = 0; ; i++) {
+    const r = await ask()
+    if (!r.superseded || !wanted()) return r
+    if (i === waits.length) return null
+    await new Promise((done) => setTimeout(done, waits[i] * (0.5 + Math.random())))
+    if (!wanted()) return r
+  }
+}
+
 const r4 = (v) => Math.round(v * 1e4) / 1e4
 /** A point, or a list of them, to a tenth of a micron: the page's, small; the engine keeps its own. */
 const r4all = (v) => (typeof v === 'number' ? r4(v) : Array.isArray(v) ? v.map(r4all) : v)
@@ -635,6 +696,8 @@ export function sheetOf(f, answer = null) {
     name: f.name,
     pieces: (f.sketch?.entities ?? []).map((e) => ({ ...Object.fromEntries(Object.entries(e).filter(([k]) => k !== 'points' && k !== 'scatter' && k !== 'source')), ...Object.fromEntries(['a', 'b', 'c', 'p', 'pts'].filter((k) => e[k]).map((k) => [k, r4all(e[k])])), ...(fitted[e.id] ? { fitted: fitted[e.id] } : {}) })),
     relations: (f.sketch?.constraints ?? []).map((c) => ({ ...c })),
+    // Where the sheet lies in the part: its origin, and the directions of its u and v.
+    ...(f.frame ? { frame: { origin: f.frame.origin, basisU: f.frame.basisU, basisV: f.frame.basisV } } : {}),
     regions: f.regions?.length ?? 0,
     // Where the outline does not meet, from the last step; unknown before one.
     open: Array.isArray(answer?.open) ? answer.open.length : null,
@@ -656,6 +719,17 @@ function along(pieces) {
   })
 }
 
+/**
+ * On which side of a plane fitted to the scan the material lies: 1 along the plane's normal, -1 against it. seen: the
+ * scan's outward normal at the plane's middle, or null; where it says nothing (a hole there, an edge), the side with
+ * more of the scan. least, most: how far the scan reaches against and along the normal, mm.
+ */
+export function materialSide(normal, seen, least, most) {
+  const out = seen ? normal.reduce((s, x, i) => s + x * seen[i], 0) : 0
+  if (Math.abs(out) >= 0.5) return out > 0 ? -1 : 1
+  return most > -least ? 1 : -1
+}
+
 /** How much of a sketch a cut follows, 0 to 1: the places along it with the cut within 0.5 mm. A cut grazing a rough face is long, and follows nothing. */
 export function followed(pieces, chains) {
   const places = along(pieces)
@@ -674,11 +748,43 @@ export function followed(pieces, chains) {
   return places.filter(near).length / places.length
 }
 
+/** Where the scan's cut on a sketch's plane does not follow it — it lies on a face of the part — the cut is taken this far off it, mm: where it follows it most. */
+const CUT_AT = [0.3, -0.3, 1, -1]
+/** With nothing drawn yet for a cut to follow, a face of the part is cut this far under it, mm. */
+const UNDER_FACE = 0.4
+
+/**
+ * The scan's cut a sketch opens over, { offset, chains }: on its plane, or a little off it where it follows the sketch
+ * better by a fifth. cut(offset): the cut there; elements(): the reference elements, asked for a sketch on one of them.
+ */
+export async function openingCut(cut, plane, pieces, elements) {
+  const onFace = plane.kind === 'bodyFace'
+  if (pieces.every((e) => e.construction)) {
+    const under = onFace ? await cut(-UNDER_FACE) : null
+    return under?.chains.length ? under : cut(0)
+  }
+  // On a plane that lies in the scan's own surface the cut is its roughness too, which follows any sketch: a little off it, where that does as well.
+  const inSurface = !plane.offset && (onFace || (plane.kind === 'plane' && (await elements()).some((x) => (x.id === plane.id || (plane.name && x.name === plane.name)) && x.source?.type === 'fitted')))
+  for (const at of inSurface ? CUT_AT.slice(0, 2) : []) {
+    const c = await cut(at)
+    if (followed(pieces, c.chains) > 0.8) return c
+  }
+  const first = await cut(0)
+  let best = { ...first, follows: followed(pieces, first.chains) }
+  for (const at of best.follows > 0.8 ? [] : CUT_AT) {
+    const c = await cut(at)
+    const follows = followed(pieces, c.chains)
+    if (follows > best.follows + (best.offset === 0 ? 0.2 : 0)) best = { ...c, follows }
+  }
+  return { offset: best.offset, chains: best.chains }
+}
+
 /**
  * A plane moved along its normal by so much, and where that is as the engine's slicing counts it: from the plane without
- * its own offset — on a coordinate plane the coordinate itself.
+ * its own offset — on a coordinate plane the coordinate itself. A plane on a face of the part is read with the frame it
+ * came to, which the engine does not take back.
  */
-function movedPlane(plane, by) {
+function movedPlane({ frame: _, ...plane }, by) {
   if (plane.kind === 'oriented') {
     const l = Math.hypot(...plane.normal)
     return { at: by ? { ...plane, point: plane.point.map((x, i) => x + (by * plane.normal[i]) / l) } : plane, offset: by }
@@ -690,7 +796,7 @@ function movedPlane(plane, by) {
 /** The scan cut on a sketch's plane (offset: mm along its normal from it), on its sheet: [{ closed, points }], the longest first. */
 export async function scanCut(call, plane, offset = 0) {
   const { at, offset: height } = movedPlane(plane, offset)
-  const level = (await call('reverse_section_stack', { plane, offsets: [height] })).json?.levels?.[0]
+  const level = (await call('reverse_section_stack', { plane: movedPlane(plane, 0).at, offsets: [height] })).json?.levels?.[0]
   const chains = (level?.chains ?? [])
     .map((c) => ({ index: c.index, closed: c.closed, points: c.points ?? 0 }))
     .sort((a, b) => b.points - a.points)

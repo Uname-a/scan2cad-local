@@ -6,6 +6,8 @@ import { $, api, detail, esc, viewer } from '../app/core.js'
 import { drawNew, sendTree, tree } from '../app/tree.js'
 import { num } from '../format.js'
 import { t } from '../i18n.js'
+import { areaNum, inches, len, tu } from '../lengths.js'
+import { listedOf } from '../regions.js'
 import { openTool } from './bar.js'
 
 const FACING = ['X', 'Y', 'Z']
@@ -14,13 +16,13 @@ function faceWords(f) {
     const i = v.findIndex((x) => Math.abs(Math.abs(x) - 1) < 0.01)
     return i >= 0 ? `${v[i] < 0 ? '−' : '+'}${FACING[i]}` : `[${v.map((x) => x.toFixed(2)).join(', ')}]`
   }
-  if (f.kind === 'freeform') return t('Freeform surface, {area} mm²', { area: num(Math.round(f.area)) })
-  if (f.kind === 'plane') return t('Flat face, {area} mm², facing {dir}', { area: num(Math.round(f.area)), dir: axis(f.normal) })
-  if (f.kind === 'sphere') return f.side === 'bore' ? t('Hollow sphere R{r}', { r: num(f.radius, 2) }) : t('Sphere R{r}', { r: num(f.radius, 2) })
+  if (f.kind === 'freeform') return tu('Freeform surface, {area} mm²', { area: inches() ? areaNum(f.area) : num(Math.round(f.area)) })
+  if (f.kind === 'plane') return tu('Flat face, {area} mm², facing {dir}', { area: inches() ? areaNum(f.area) : num(Math.round(f.area)), dir: axis(f.normal) })
+  if (f.kind === 'sphere') return f.side === 'bore' ? t('Hollow sphere R{r}', { r: len(f.radius, 2) }) : t('Sphere R{r}', { r: len(f.radius, 2) })
   const along = axis(f.axis).replace(/^[+−]/, '')
-  if (f.kind === 'hexagon') return f.side === 'bore' ? t('Hex socket {s} across flats, along {dir}', { s: num(f.across, 2), dir: along }) : t('Hex boss {s} across flats, along {dir}', { s: num(f.across, 2), dir: along })
+  if (f.kind === 'hexagon') return f.side === 'bore' ? t('Hex socket {s} across flats, along {dir}', { s: len(f.across, 2), dir: along }) : t('Hex boss {s} across flats, along {dir}', { s: len(f.across, 2), dir: along })
   if (f.kind === 'cone') return f.side === 'bore' ? t('Conical hole, {deg}° across, along {dir}', { deg: num(2 * f.halfAngle, 1), dir: along }) : t('Cone, {deg}° across, along {dir}', { deg: num(2 * f.halfAngle, 1), dir: along })
-  return f.side === 'bore' ? t('Bore Ø{d} along {dir}', { d: num(2 * f.radius, 2), dir: along }) : t('Boss Ø{d} along {dir}', { d: num(2 * f.radius, 2), dir: along })
+  return f.side === 'bore' ? t('Bore Ø{d} along {dir}', { d: len(2 * f.radius, 2), dir: along }) : t('Boss Ø{d} along {dir}', { d: len(2 * f.radius, 2), dir: along })
 }
 /** The faces listed, and whose: a button on each makes it a feature of the part (ROADMAP A1). */
 let made = null
@@ -28,9 +30,10 @@ const makeWords = (f) => (f.kind === 'freeform' ? t('Cut the part to this surfac
 $('#r-list').addEventListener('click', async (e) => {
   const on = e.target.closest('[data-sketch]')
   const f = made?.list[Number(on?.dataset.sketch ?? e.target.closest('[data-make]')?.dataset.make)]
-  if (!f || made.job !== detail?.job?.id) return
+  const whose = listedOf(made, detail?.job)
+  if (!f || whose === 'other') return
   // The part was built again since the faces were listed: they are read again, not made from the last build's.
-  if (made.at !== detail.job.finished) return showRegions().catch((err) => ($('#r-note').textContent = err.message))
+  if (whose === 'old') return showRegions().catch((err) => ($('#r-note').textContent = err.message))
   // The part's own features are shown, and changed, where its tree is read.
   if (!tree?.data || tree.jobId !== made.job || tree.busy) {
     $('#r-note').textContent = t('Open the part’s features first, and wait for a change being made.')
@@ -40,7 +43,7 @@ $('#r-list').addEventListener('click', async (e) => {
   // A freeform surface faces the way its strips do on the whole, the larger counting more.
   const normal = kind === 'freeform' ? meanNormal(f.strips) : f.normal
   // A sketch on the face, to draw on and add or cut (newsketch.js).
-  if (on) return drawNew({ plane: { normal, point, scan: false }, words: t('New sketch on the face at ({at})', { at: point.map((v) => v.toFixed(1)).join(', ') }) })
+  if (on) return drawNew({ plane: { normal, point, scan: false }, words: t('New sketch on the face at ({at})', { at: point.map((v) => (inches() ? len(v, 1) : v.toFixed(1))).join(', ') }) })
   await sendTree({ edits: [{ type: 'add', kind: 'face', face: { kind, side, axis, centre, radius, halfAngle, across, corner, flatDir, box, normal, point } }] }, '#r-error')
 })
 /** The strips' normals summed, each by its box's span across it: their way on the whole, of length 1. */
@@ -99,10 +102,12 @@ export async function showRegions() {
   const grey = hex(NONE)
   labels.forEach((l, i) => rgb.set(l < 0 ? grey : colours[l], 3 * i))
   viewer.setRegionColours(rgb)
+  // A scan checked against the person's own CAD part: nothing of it is made here.
+  const makes = !job.result?.inspect
   const { counts, sharePct } = labelCounts(labels, list.length)
   note.textContent = t('{pct} % of the scan’s points lie on one of these faces; grey on none (rounds, edges and scatter).', { pct: sharePct })
   $('#r-list').innerHTML = list
-    .map((f, i) => (counts[i] ? `<li><span class="sw" style="background:${f.colour}"></span>${esc(faceWords(f))}${makeWords(f) ? ` <button type="button" class="link" data-make="${i}">${esc(makeWords(f))}</button>` : ''}${f.kind === 'plane' ? ` <button type="button" class="link" data-sketch="${i}">${esc(t('Sketch here'))}</button>` : ''}</li>` : ''))
+    .map((f, i) => (counts[i] ? `<li><span class="sw" style="background:${f.colour}"></span>${esc(faceWords(f))}${makes ? ` <button type="button" class="link" data-make="${i}">${esc(makeWords(f))}</button>` : ''}${makes && f.kind === 'plane' ? ` <button type="button" class="link" data-sketch="${i}">${esc(t('Sketch here'))}</button>` : ''}</li>` : ''))
     .join('')
   made = { job: job.id, at: job.finished, list }
 }

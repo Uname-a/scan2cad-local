@@ -7,12 +7,15 @@
 // A number driven by an expression (a parameter by name) is shown with the
 // expression and edited through the parameter, never overwritten.
 
+import { isGone, orElse } from './afresh.js'
 import { checkFaceEdit, faceEditWord, makeFaceEdit } from './faceedits.js'
 import { checkFace, faceFeatures, faceWord } from './facefeature.js'
 import { madeFrom } from './makers.js'
+import { parametersRefused, patternOf } from './manycopies.js'
 import { addNewSketch, checkNewSketch, freeName, MAX_NEW } from './newsketch.js'
 import { checkOps, opsWords, playOps } from './sketchedit.js'
 import { wholeAnswer } from './spilled.js'
+import { applyStates, brokenHere, isStateEdit, planStates, reason } from './treestate.js'
 
 /** The dimensions a sketch can carry, and their units. */
 const DIMENSION_KINDS = { length: 'mm', distance: 'mm', radius: 'mm', diameter: 'mm', angle: '°' }
@@ -140,8 +143,9 @@ const round = (v) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 : v)
 /**
  * The tree for the page, from reverse.feature.list (brief and full) and
  * reverse.parameter.list: each feature with its status, its key number and
- * whether it can be edited here, each sketch with its dimensions, and what
- * each is made from (from: ids of sketches, of surfaces it cuts with).
+ * whether it can be edited here, each sketch with its dimensions, what
+ * each is made from (from: ids of sketches, of surfaces it cuts with), and
+ * how many copies a pattern makes of what (pattern: manycopies.js).
  */
 export function summarizeModel(brief, full, parameters) {
   const whole = new Map((full?.features ?? []).map((f) => [f.id, f]))
@@ -156,6 +160,7 @@ export function summarizeModel(brief, full, parameters) {
       status: b.status,
       ...(b.message ? { message: b.message } : {}),
       ...(madeFrom(f).length ? { from: madeFrom(f) } : {}),
+      ...(patternOf(f) ? { pattern: patternOf(f) } : {}),
     }
     if (b.value !== undefined && field) {
       Object.assign(row, { value: round(b.value), unit: b.unit, label: keyLabel(f), ...(expr ? { expr } : {}), editable: !expr && b.status !== 'rolled back' })
@@ -191,17 +196,21 @@ export async function readModel(call) {
   const brief = (await call('reverse_feature_list', { detail: 'brief' })).json
   const full = wholeAnswer((await call('reverse_feature_list', { detail: 'full' })).json)
   const parameters = (await call('reverse_parameter_list', {})).json
-  return summarizeModel(brief, full, parameters)
+  const tree = summarizeModel(brief, full, parameters)
+  // How many copies a pattern may make goes by the faces of what it copies.
+  if (tree.features.some((f) => f.pattern)) tree.bodies = ((await call('session_state', {})).json?.plugins?.reverse?.bodies ?? []).map(({ id, name, faces }) => ({ id, name, faces }))
+  return tree
 }
 
 /**
  * The features that built before a change and do not after it, with the engine's reason: [{ name, message }]. The part may
- * be a closed solid all the same — without them. tree: readModel's, from before. call: (tool, args) → { json }.
+ * be a closed solid all the same — without them. tree: readModel's, from before; plan: the change's (planEdits), whose
+ * features left out on purpose are not broken. call: (tool, args) → { json }.
  */
-export async function brokenBy(call, tree) {
+export async function brokenBy(call, tree, plan = null) {
   const was = new Map(tree.features.map((f) => [f.id, f.status]))
   const now = wholeAnswer((await call('reverse_feature_list', { detail: 'brief' })).json)?.features ?? []
-  return now.filter((f) => was.get(f.id) === 'ok' && f.status !== 'ok').map((f) => ({ name: f.name, message: String(f.message ?? f.status).slice(0, 300) }))
+  return now.filter((f) => brokenHere(f, was.get(f.id), plan?.states)).map((f) => ({ name: f.name, message: reason(f.message ?? f.status) }))
 }
 
 /** Those features in words: "Gear (The teeth come to a point…)". */
@@ -252,13 +261,14 @@ export function planEdits(tree, edits) {
   const sketches = new Map()
   const sheets = []
   const adds = []
-  for (const e of edits) {
+  const states = planStates(tree, edits, problems)
+  for (const e of edits.filter((x) => !isStateEdit(x))) {
     if (e?.type === 'parameter') {
       const p = tree.parameters.find((x) => x.id === e.id)
       const expression = String(e.expression ?? '').trim()
       if (!p) problems.push(`No parameter ${e.id}.`)
       else if (!expression || expression.length > 200) problems.push(`${p.name}: give a value or an expression.`)
-      else params.push({ id: p.id, name: p.name, expression })
+      else params.push({ id: p.id, name: p.name, expression, ...(p.unit ? { unit: p.unit } : {}) })
     } else if (e?.type === 'feature') {
       const f = tree.features.find((x) => x.id === e.id)
       const value = Number(e.value)
@@ -327,9 +337,11 @@ export function planEdits(tree, edits) {
       else adds.push({ kind: e.kind, at, size, depth, name: addName(tree, e.kind, size, adds) })
     } else problems.push('An unknown kind of change.')
   }
+  const many = parametersRefused(tree, params)
+  if (many) problems.push(many)
   for (const s of sheets) if (sketches.has(s.id)) problems.push(`${s.name}: change its dimensions in the sketch or in the list, not in both.`)
   if (problems.length) throw new Error(problems.join(' '))
-  return { params, features, sketches: [...sketches.values()], sheets, adds }
+  return { params, features, sketches: [...sketches.values()], sheets, states, adds }
 }
 
 /**
@@ -338,14 +350,16 @@ export function planEdits(tree, edits) {
  */
 export async function applyEdits(call, plan) {
   const done = []
+  /** A number with its unit, where it is a number: an expression is said as it is. */
+  const said = (value, unit) => (unit === 'mm' && String(value).trim() !== '' && Number.isFinite(Number(value)) ? `${value} mm` : unit === '°' ? `${value}°` : String(value))
   for (const p of plan.params) {
     await call('reverse_parameter_set', { parameter: p.id, expression: p.expression })
-    done.push(`parameter ${p.name} = ${p.expression}`)
+    done.push(`parameter ${p.name} = ${p.unit === 'mm' ? said(p.expression, 'mm') : p.expression}`)
   }
   for (const e of plan.features) {
     const f = (await call('reverse_feature_list', { feature: e.id, detail: 'full' })).json
     await call('reverse_feature_update', { feature: e.id, set: keySet(f, e.value) })
-    done.push(`${f.name}: ${keyLabel(f)} ${e.value}`)
+    done.push(`${f.name}: ${keyLabel(f)} ${said(e.value, /angle/.test(keyLabel(f)) ? '°' : 'mm')}`)
   }
   for (const s of plan.sketches) {
     const f = (await call('reverse_feature_list', { feature: s.id, detail: 'full' })).json
@@ -354,7 +368,7 @@ export async function applyEdits(call, plan) {
       const c = sketch.constraints.find((x) => x.id === d.id)
       if (!c) throw new Error(`${f.name}: its dimension ${d.id} is gone.`)
       c.value = d.value
-      done.push(`${f.name}: ${d.label} ${d.value}`)
+      done.push(`${f.name}: ${d.label} ${said(d.value, DIMENSION_KINDS[c.kind])}`)
     }
     await call('reverse_feature_update', { feature: s.id, set: { sketch } })
   }
@@ -362,11 +376,13 @@ export async function applyEdits(call, plan) {
     try {
       await playOps(call, s.id, s.ops)
     } catch (err) {
-      if (err.code === 'cancelled') throw err
+      if (isGone(err)) throw err
       throw new Error(`${s.name}: ${err.message}`, { cause: err })
     }
     done.push(`${s.name}: ${opsWords(s.ops)}`)
   }
+  // Before what is added: that was picked on the part as these leave it.
+  if (plan.states) done.push(...(await applyStates(call, plan.states)))
   // Features added by hand, on the part's one closed body: a round or chamfer on the edge passing within 1 mm of the
   // point, a hole square into the flat face the point is on. One the kernel will not build is taken off and said.
   if (plan.adds?.length) {
@@ -384,17 +400,17 @@ export async function applyEdits(call, plan) {
       }
       if (a.kind === 'face') {
         const bounds = (await call('reverse_body_describe', { body, edges: false })).json?.bodies?.[0]?.bounds
-        const inside = async (points) => (await call('reverse_body_probe', { points, bodies: [body] }).catch(() => null))?.json?.points?.map((p) => p.side === 'inside') ?? null
+        const inside = async (points) => (await call('reverse_body_probe', { points, bodies: [body] }).catch(orElse(null)))?.json?.points?.map((p) => p.side === 'inside') ?? null
         const made = []
         try {
-          for (const feature of await faceFeatures(a.face, { body, bounds, name: a.name, inside, frameOf: async (plane) => (await call('reverse_plane_describe', { plane })).json, bores: async () => (await call('reverse_body_describe', { body, edges: false, where: { kind: 'cylinder' } }).catch(() => null))?.json?.bodies?.flatMap((b) => b.faceList ?? []) ?? [] })) {
+          for (const feature of await faceFeatures(a.face, { body, bounds, name: a.name, inside, frameOf: async (plane) => (await call('reverse_plane_describe', { plane })).json, bores: async () => (await call('reverse_body_describe', { body, edges: false, where: { kind: 'cylinder' } }).catch(orElse(null)))?.json?.bodies?.flatMap((b) => b.faceList ?? []) ?? [] })) {
             const r = await call('reverse_feature_add', { feature, detail: 'none' })
             made.push(feature.name)
             if ((r.json?.status ?? 'ok') !== 'ok') throw new Error(r.json?.error ?? 'the kernel refused it')
           }
         } catch (err) {
-          if (err.code === 'cancelled') throw err
-          for (const feature of made.reverse()) await call('reverse_feature_remove', { feature, detail: 'none' }).catch(() => {})
+          if (isGone(err)) throw err
+          for (const feature of made.reverse()) await call('reverse_feature_remove', { feature, detail: 'none' }).catch(orElse(null))
           throw new Error(`${a.name} could not be built there: ${err.message}`, { cause: err })
         }
         done.push(`added ${a.name}`)
@@ -411,7 +427,7 @@ export async function applyEdits(call, plan) {
       }
       const r = await call('reverse_feature_add', { feature, detail: 'none' })
       if ((r.json?.status ?? 'ok') !== 'ok') {
-        await call('reverse_feature_remove', { feature: a.name, detail: 'none' }).catch(() => {})
+        await call('reverse_feature_remove', { feature: a.name, detail: 'none' }).catch(orElse(null))
         throw new Error(`${a.name} could not be built there${r.json?.error ? `: ${r.json.error}` : ''} — ${a.kind === 'hole' ? 'pick a flat face' : 'pick nearer the edge'}, or a smaller size.`)
       }
       done.push(`added ${a.name}${a.kind === 'hole' ? (a.depth ? `, ${a.depth} mm deep` : ', through') : ''}`)

@@ -30,7 +30,8 @@ if (process.argv.includes('--open')) {
 }
 const stop = async () => {
   page?.remove()
-  await svc.close().catch(() => {})
+  // Its own browser is asked to close, then made to (browser.js stop): given the time for both, or it would be left running.
+  await svc.close({ stopMs: 8000 }).catch(() => {})
   process.exit(0)
 }
 process.on('SIGINT', stop)

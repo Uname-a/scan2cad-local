@@ -10,17 +10,23 @@
 //   mainGroup  its group's name on the Main tab
 //   takes      with needs: only these kinds of face or element
 //   first      the fields shown first, in this order; the others go under "More"
-//   labels, picks, lists, need, show   the form's hints (formmodel.js); need: fields the engine calls optional that this use wants
+//   labels, picks, lists, need, oneOf, show   the form's hints (formmodel.js); need: fields the engine calls optional that this use wants; oneOf: fields of which it wants one, the first marked; oneOfWhen(what the form holds): whether it wants it now, where it does not always
 //   places     a field that takes a place on the scan, drawn as a point to pick (1) or as at least so many (3)
 //   enums      the words a text field takes, where only its description lists them
 //   reshape    the schema as the form is to draw it; args turns what the form holds into what the tool takes
 //   start      the first Pick is begun as the box opens
 //   answer     a tool that changes something and whose answer is worth reading: the box stays, showing it
+//   lead       what its answer comes to, said before the rest: from the engine's JSON, [{ head, rest }]
+//   alone      the lead is all that is shown; what more the engine answered is in the copy
+//   offers     what the feature chosen gives the other fields to choose from, read off the engine: (call, what the form holds) => { lists, marks }
 //   file       a file is chosen in the box and sent beside the scan first: { accept, field }
 //   action     no tool of the engine's alone: 'cutaway' (the view's), 'sketch' (the sketch editor, sketch-edit.js), 'cut' (a form of its own in the box, sketch-cut.js)
 //   draws      the sketch it makes begins empty and is opened in the editor
 
 import { mark } from '../i18n.js'
+import { dimensionSaid, roundsSaid } from './answersaid.js'
+import { NETWORK_LISTS, networkOffers } from './networkparts.js'
+import { refitSaid } from './refitsaid.js'
 import { session } from './session.js'
 
 /** The ribbon's tabs in order; ribbon.js puts "All tools" after them. */
@@ -71,6 +77,23 @@ function planeOnly(schema) {
   return { ...schema, names: undefined, required: ['plane'], properties: { plane, name } }
 }
 
+/** The number of a kind's that is read off the scan: the engine knows by itself only those fitted since the part was opened. */
+const FITTED = { fillet: 'radius', chamfer: 'distance', draft: 'angleDeg', extrude: 'extent.to' }
+/** What is fitted again where the box names no number: the one its feature has. */
+function refitArgs(a) {
+  const field = FITTED[session.state?.features?.find((f) => f.id === a.feature || f.name === a.feature)?.kind]
+  return a.fields?.length || !field ? a : { ...a, fields: [field] }
+}
+
+/** An axis a hole's size can be read off: a round face, or a fitted element but a line. One into a flat face is given its size. */
+const hasSize = ({ axis } = {}) => axis?.kind === 'face' || (axis?.kind === 'element' && session.state?.elements?.find((e) => e.id === axis.id || (axis.name && e.name === axis.name))?.kind !== 'line')
+/** What is made of numbers alone, or of the scan. */
+const FROM_NUMBERS = /-coords$|^(point-centroid|plane-symmetry)$/
+const madeOfOthers = ({ method } = {}) => Boolean(method) && !FROM_NUMBERS.test(method)
+
+/** The regions to fill, each by a point in it: on a scan with no open edge the engine's "all" takes the outside for one and may leave out the only region. */
+const filledAt = (schema) => ({ ...schema, properties: { ...schema.properties, fill: { type: 'array', items: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description: 'A point on the scan, mm.' }, minItems: 1, description: 'A point inside each region the curves close.' } } })
+
 /**
  * The ribbon's tools. Those of Main come in the order of the work, so an entry's place here is its place there: from
  * the reference geometry to the check of the body.
@@ -97,11 +120,11 @@ export const COMMANDS = [
   { id: 'fit-cone', tab: 'reference', group: FIT, label: mark('Fit a cone'), icon: 'refCone', tool: 'element_fit', preset: { kind: 'cone' }, hide: [...ROUND_HIDE, 'knownDiameter', 'assumed'], places: { at: 1 }, need: ['at'], labels: { at: mark('On the scan') }, first: ['at', 'side'], again: true, start: true, tip: mark('Click a tapered round face of the scan: a cone is fitted to it.') },
   { id: 'fit-sphere', tab: 'reference', group: FIT, label: mark('Fit a sphere'), icon: 'refSphere', tool: 'element_fit', preset: { kind: 'sphere' }, hide: [...ROUND_HIDE, 'axis', 'orient'], places: { at: 1 }, need: ['at'], labels: { at: mark('On the scan'), assumed: mark('Design diameter') }, first: ['at', 'side', 'assumed'], again: true, start: true, tip: mark('Click a ball or a round hollow of the scan: a sphere is fitted to it.') },
   { id: 'fit-circle', tab: 'reference', group: FIT, label: mark('Fit a circle'), icon: 'refCircle', tool: 'element_fit', preset: { kind: 'circle' }, hide: [...ROUND_HIDE, 'side', 'radius', 'axis', 'within', 'knownDiameter'], places: { at: 3 }, need: ['at'], labels: { at: mark('Points on the scan'), assumed: mark('Design diameter') }, first: ['at', 'assumed'], again: true, start: true, tip: mark('Click three places or more round an edge of the scan: a circle goes through them.') },
-  { id: 'line', tab: 'reference', group: FIT, label: mark('Line'), icon: 'refLine', tool: 'element_construct', preset: { kind: 'line', method: 'line-two-points' }, hide: ['kind', 'seed', 'vertices', 'assumed'], enums: { method: METHODS.line }, reshape: numbersInOrder, labels: { refs: mark('Made from'), params: mark('Numbers') }, first: ['method', 'refs', 'params'], again: true, tip: mark('Makes a line from what is fitted already: through two points, an axis, where two planes meet.') },
+  { id: 'line', tab: 'reference', group: FIT, label: mark('Line'), icon: 'refLine', tool: 'element_construct', preset: { kind: 'line', method: 'line-two-points' }, hide: ['kind', 'seed', 'vertices', 'assumed'], enums: { method: METHODS.line }, reshape: numbersInOrder, oneOf: ['refs'], oneOfWhen: madeOfOthers, labels: { refs: mark('Made from'), params: mark('Numbers') }, first: ['method', 'refs', 'params'], again: true, tip: mark('Makes a line from what is fitted already: through two points, an axis, where two planes meet.') },
   { id: 'fit-point', tab: 'reference', group: FIT, label: mark('Point'), icon: 'refPoint', tool: 'element_fit', preset: { kind: 'point' }, hide: [...ROUND_HIDE, 'side', 'radius', 'axis', 'within', 'sigma', 'knownDiameter', 'assumed', 'orient'], places: { at: 1 }, need: ['at'], labels: { at: mark('On the scan') }, first: ['at'], again: true, start: true, tip: mark('Click a place on the scan: a point is kept there.') },
   { id: 'fit-patch', tab: 'reference', group: FIT, label: mark('Curved patch'), icon: 'patch', tool: 'scan_fit_surface', hide: ['vertices'], need: ['box'], first: ['box', 'normal', 'model'], tip: mark('Measures a sloped or curved part of the scan as a surface, inside a box.') },
-  { id: 'construct', tab: 'reference', group: MAKE, label: mark('Construct'), icon: 'construct', tool: 'element_construct', hide: ['kind', 'vertices'], enums: { method: Object.values(METHODS).flat() }, preset: { method: 'plane-offset' }, reshape: (s) => numbersInOrder({ ...s, required: ['method'] }), args: (a) => ({ ...a, kind: String(a.method ?? '').split('-')[0] }), labels: { refs: mark('Made from'), params: mark('Numbers') }, first: ['method', 'refs', 'params', 'name'], again: true, needs: 'element', tip: mark('Makes a plane, a line, a point or a circle from others and from numbers.') },
-  { id: 'dimension', tab: 'reference', group: MAKE, label: mark('Dimension'), icon: 'dimension', tool: 'dimension_add', enums: { type: MEASURES }, labels: { refs: mark('Between') }, first: ['refs', 'type'], again: true, answer: true, needs: 'element', tip: mark('Measures between fitted elements, or the size of one.') },
+  { id: 'construct', tab: 'reference', group: MAKE, label: mark('Construct'), icon: 'construct', tool: 'element_construct', hide: ['kind', 'vertices'], enums: { method: Object.values(METHODS).flat() }, preset: { method: 'plane-offset' }, reshape: (s) => numbersInOrder({ ...s, required: ['method'] }), args: (a) => ({ ...a, kind: String(a.method ?? '').split('-')[0] }), oneOf: ['refs'], oneOfWhen: madeOfOthers, labels: { refs: mark('Made from'), params: mark('Numbers') }, first: ['method', 'refs', 'params', 'name'], again: true, needs: 'element', tip: mark('Makes a plane, a line, a point or a circle from others and from numbers.') },
+  { id: 'dimension', tab: 'reference', group: MAKE, label: mark('Dimension'), icon: 'dimension', tool: 'dimension_add', enums: { type: MEASURES }, labels: { refs: mark('Between') }, first: ['refs', 'type'], again: true, answer: true, lead: dimensionSaid, alone: true, needs: 'element', tip: mark('Measures between fitted elements, or the size of one.') },
 
   // ---- Sketch
   { id: 'sketch-from-cut', tab: 'sketch', group: NEW, also: ['main'], mainGroup: mark('Sketch'), label: mark('Sketch from the scan’s cut'), icon: 'sketchFromCut', action: 'cut', tip: mark('Cuts the scan at a plane and makes a sketch of the outline.') },
@@ -111,11 +134,11 @@ export const COMMANDS = [
   { id: 'candidates', tab: 'sketch', group: CHANGE, label: mark('Suggest relations'), icon: 'candidates', tool: 'reverse_sketch_candidates', needs: 'sketch', tip: mark('Reads which lines of a sketch are nearly level, parallel, equal and so on.') },
 
   // ---- Solid
-  { id: 'extrude', tab: 'solid', group: CREATE, also: ['main'], mainGroup: mark('Solid'), label: mark('Extrude'), icon: 'extrude', kind: 'extrude', preset: { extent: { kind: 'distance', from: 0 } }, first: ['sketchId', 'extent', 'op'], needs: 'sketch', tip: mark('Pulls a sketch into a solid, or cuts it out of one.') },
+  { id: 'extrude', tab: 'solid', group: CREATE, also: ['main'], mainGroup: mark('Solid'), label: mark('Extrude'), icon: 'extrude', kind: 'extrude', preset: { extent: { kind: 'distance', from: 0 } }, oneOf: ['sketchId', 'face'], first: ['sketchId', 'extent', 'op'], labels: { face: mark('Or a flat face') }, needs: 'sketch', tip: mark('Pulls a sketch into a solid, or cuts it out of one.') },
   { id: 'revolve', tab: 'solid', group: CREATE, also: ['main'], mainGroup: mark('Solid'), label: mark('Revolve'), icon: 'revolve', kind: 'revolve', first: ['sketchId', 'axis', 'angleDeg', 'op'], needs: 'sketch', tip: mark('Turns a sketch about an axis into a solid, or cuts it out of one.') },
-  { id: 'sweep', tab: 'solid', group: CREATE, label: mark('Sweep'), icon: 'sweep', kind: 'sweep', first: ['profile', 'path', 'op'], labels: { route: mark('Or a path by points') }, tip: mark('Runs a sketch along a path: a bent bar, a handle, a rim.') },
+  { id: 'sweep', tab: 'solid', group: CREATE, label: mark('Sweep'), icon: 'sweep', kind: 'sweep', oneOf: ['path', 'route'], first: ['profile', 'path', 'op'], labels: { route: mark('Or a path by points') }, tip: mark('Runs a sketch along a path: a bent bar, a handle, a rim. The path is a second sketch, from the first one’s middle and square to it.') },
   { id: 'loft', tab: 'solid', group: CREATE, label: mark('Loft'), icon: 'loft', kind: 'loft', hide: ['sections', 'fit', 'inner'], need: ['sketches'], first: ['sketches', 'ruled', 'op'], tip: mark('Joins two sketches or more into one solid.') },
-  { id: 'hole', tab: 'solid', group: CREATE, also: ['main'], mainGroup: mark('Solid'), label: mark('Hole'), icon: 'hole', kind: 'hole', preset: { axis: { kind: 'point' } }, first: ['axis', 'radius', 'depth', 'insert'], labels: { axis: mark('Where') }, again: true, needs: 'face', takes: ['plane', 'cylinder'], tip: mark('Drills a hole into a flat face, down a bore or along an axis.') },
+  { id: 'hole', tab: 'solid', group: CREATE, also: ['main'], mainGroup: mark('Solid'), label: mark('Hole'), icon: 'hole', kind: 'hole', preset: { axis: { kind: 'point' } }, oneOf: ['radius', 'insert'], oneOfWhen: (held) => !hasSize(held), first: ['axis', 'radius', 'depth', 'insert'], labels: { axis: mark('Where') }, again: true, needs: 'face', takes: ['plane', 'cylinder'], tip: mark('Drills a hole into a flat face, down a bore or along an axis.') },
   { id: 'thread', tab: 'solid', group: CREATE, label: mark('Thread'), icon: 'thread', kind: 'thread', first: ['face', 'standard', 'size', 'length'], needs: 'face', takes: ['cylinder'], tip: mark('Cuts a screw thread on a round face: a shaft’s or a bore’s.') },
   { id: 'gear', tab: 'solid', group: CREATE, label: mark('Gear'), icon: 'gear', kind: 'gear', first: ['teeth', 'module', 'tipDiameter', 'rootDiameter', 'from', 'to', 'bore', 'op'], tip: mark('Makes a gear from its teeth, module and diameters.') },
   { id: 'sheet', tab: 'solid', group: CREATE, label: mark('Sheet'), icon: 'sheet', kind: 'sheet', first: ['sketchId', 'from', 'to'], tip: mark('Pulls a sketch’s lines into a surface, to split a body with.') },
@@ -128,32 +151,32 @@ export const COMMANDS = [
   { id: 'chamfer', tab: 'modify', group: EDGES, also: ['main'], mainGroup: mark('Modify'), label: mark('Chamfer'), icon: 'chamfer', kind: 'chamfer', first: ['body', 'edges', 'distance', 'chain'], needs: 'edge', again: true, tip: mark('Bevels edges.') },
   { id: 'shell', tab: 'modify', group: EDGES, label: mark('Shell'), icon: 'shell', kind: 'shell', first: ['body', 'faces', 'thickness'], labels: { faces: mark('Faces left open') }, tip: mark('Hollows a body to a wall, open at the faces you pick.') },
   { id: 'draft', tab: 'modify', group: EDGES, label: mark('Draft angle'), icon: 'draft', kind: 'draft', preset: { neutral: 'XY' }, first: ['body', 'faces', 'neutral', 'angleDeg'], tip: mark('Tilts faces by a draft angle, as a mould needs.') },
-  { id: 'thicken', tab: 'modify', group: EDGES, label: mark('Thicken'), icon: 'thicken', kind: 'thicken', first: ['sheet', 'thickness', 'side', 'op'], tip: mark('Makes a surface into a wall.') },
+  { id: 'thicken', tab: 'modify', group: EDGES, label: mark('Thicken'), icon: 'thicken', kind: 'thicken', first: ['sheet', 'thickness', 'side', 'op'], labels: { sheet: mark('Surface to thicken') }, tip: mark('Makes a surface into a wall. It needs a surface: Surface fits one to the scan, Sheet pulls one from a sketch.') },
   { id: 'offset-body', tab: 'modify', group: EDGES, label: mark('Offset the body'), icon: 'offsetBody', kind: 'offsetBody', first: ['body', 'distance', 'keep'], tip: mark('Grows a body all round, or shrinks it.') },
   { id: 'move-face', tab: 'modify', group: FACES, label: mark('Move a face'), icon: 'moveFace', kind: 'moveFace', first: ['body', 'faces', 'offset'], needs: 'face', tip: mark('Moves faces out or in; a round one gets a larger or smaller radius.') },
   { id: 'delete-face', tab: 'modify', group: FACES, label: mark('Delete a face'), icon: 'deleteFace', kind: 'deleteFace', first: ['body', 'faces', 'whole'], needs: 'face', tip: mark('Takes faces away and closes the gap: a round, a hole, a boss.') },
-  { id: 'move-body', tab: 'modify', group: FACES, label: mark('Move the body'), icon: 'moveBody', kind: 'moveBody', first: ['bodies', 'translate', 'rotate', 'copy'], needs: 'body', tip: mark('Moves and turns bodies, or copies of them.') },
+  { id: 'move-body', tab: 'modify', group: FACES, label: mark('Move the body'), icon: 'moveBody', kind: 'moveBody', oneOf: ['translate', 'rotate', 'copy'], first: ['bodies', 'translate', 'rotate', 'copy'], needs: 'body', tip: mark('Moves and turns bodies, or copies of them.') },
   { id: 'boolean', tab: 'modify', group: FACES, label: mark('Combine bodies'), icon: 'boolean', kind: 'boolean', preset: { op: 'join' }, first: ['op', 'body', 'tool', 'keep'], labels: { tool: mark('With the body') }, tip: mark('Joins bodies, cuts one out of another, or keeps what they share.') },
-  { id: 'split', tab: 'modify', group: FACES, label: mark('Split'), icon: 'split', kind: 'split', first: ['body', 'tools', 'keep'], tip: mark('Splits a body with a surface or another body.') },
+  { id: 'split', tab: 'modify', group: FACES, label: mark('Split'), icon: 'split', kind: 'split', first: ['body', 'tools', 'keep'], tip: mark('Splits a body with a surface (Sheet makes one) or another body. Keep says which pieces stay: usually all that lie on the scan.') },
   { id: 'cut-plane', tab: 'modify', group: FACES, label: mark('Cut by a plane'), icon: 'cutPlane', kind: 'cutPlane', preset: { plane: 'XY' }, first: ['body', 'plane', 'keep'], tip: mark('Cuts a body off at a plane.') },
-  { id: 'trim', tab: 'modify', group: FACES, label: mark('Trim'), icon: 'trim', kind: 'trim', first: ['tools', 'tolerance'], tip: mark('Closes surfaces and fitted elements into one solid.') },
+  { id: 'trim', tab: 'modify', group: FACES, label: mark('Trim'), icon: 'trim', kind: 'trim', first: ['tools', 'tolerance'], tip: mark('Closes surfaces and fitted elements into one solid: enough of them to shut it on every side.') },
 
   // ---- Surface
-  { id: 'freeform', tab: 'surface', group: FREE, label: mark('Freeform body'), icon: 'freeform', tool: 'reverse_freeform_body', hide: ['detail'], first: ['at', 'planes', 'tolerance'], answer: true, tip: mark('Fits a solid to a part of the scan no sketch describes.') },
-  { id: 'network-auto', tab: 'surface', group: FREE, label: mark('Patch network'), icon: 'network', tool: 'reverse_network_auto', hide: ['detail'], first: ['creases', 'fit'], answer: true, tip: mark('Covers the whole scan with smooth patches. This can take minutes.') },
-  { id: 'network-draw', tab: 'surface', group: FREE, label: mark('Patch network by curves'), icon: 'network', tool: 'reverse_network_create', hide: ['detail', 'curves.*.along', 'curves.*.side'], first: ['curves', 'fill'], answer: true, tip: mark('Smooth patches between curves you place on the scan.') },
-  { id: 'network-edit', tab: 'surface', group: FREE, label: mark('Edit a patch network'), icon: 'rename', tool: 'reverse_network_edit', hide: ['detail', 'set.*.along', 'set.*.side', 'add.*.along', 'add.*.side'], first: ['feature', 'move', 'add', 'remove'], answer: true, tip: mark('Moves, adds or removes a patch network’s curves.') },
+  { id: 'freeform', tab: 'surface', group: FREE, label: mark('Freeform body'), icon: 'freeform', tool: 'reverse_freeform_body', hide: ['detail'], first: ['at', 'planes', 'tolerance'], labels: { at: mark('On the scan'), planes: mark('Where it ends') }, answer: true, tip: mark('Fits a solid to a part of the scan no sketch describes. Say where it ends: a plane at its foot, its direction into it.') },
+  { id: 'network-auto', tab: 'surface', group: FREE, label: mark('Patch network'), icon: 'network', tool: 'reverse_network_auto', hide: ['detail'], first: ['creases', 'fit'], answer: true, tip: mark('Covers the whole scan with smooth patches. A large scan takes minutes.') },
+  { id: 'network-draw', tab: 'surface', group: FREE, label: mark('Patch network by curves'), icon: 'network', tool: 'reverse_network_create', hide: ['detail', 'curves.*.along', 'curves.*.side'], reshape: filledAt, need: ['fill'], first: ['curves', 'fill'], labels: { fill: mark('Fill the regions at') }, answer: true, tip: mark('Smooth patches between curves you place on the scan.') },
+  { id: 'network-edit', tab: 'surface', group: FREE, label: mark('Edit a patch network'), icon: 'rename', tool: 'reverse_network_edit', hide: ['detail', 'set.*.along', 'set.*.side', 'add.*.along', 'add.*.side'], first: ['feature', 'move', 'add', 'remove'], lists: NETWORK_LISTS, labels: { feature: mark('Patch network'), 'move.*.node': mark('Point'), 'remove.nodes': mark('Points') }, offers: networkOffers, answer: true, tip: mark('Moves, adds or removes a patch network’s curves and the points they meet at. Choose the network, and its points are numbered in the view.') },
   { id: 'surface', tab: 'surface', group: FREE, label: mark('Surface'), icon: 'surface', kind: 'surface', preset: { region: { box: {} } }, hide: ['constrain'], first: ['region', 'shape', 'fit'], tip: mark('Fits a surface through a part of the scan.') },
-  { id: 'extract', tab: 'surface', group: FREE, label: mark('Extract'), icon: 'extract', kind: 'extract', first: ['element', 'section', 'thickness', 'op'], needs: 'element', takes: ['plane', 'cylinder', 'cone', 'sphere', 'torus'], tip: mark('Makes a fitted element into a body.') },
-  { id: 'wrap', tab: 'surface', group: FREE, label: mark('Wrap'), icon: 'wrap', kind: 'wrap', first: ['sketchId', 'surface', 'depth', 'op'], tip: mark('Lays a sketch round a cylinder or a cone, raised or sunk: letters, a logo.') },
+  { id: 'extract', tab: 'surface', group: FREE, label: mark('Extract'), icon: 'extract', kind: 'extract', oneOf: ['element', 'section'], first: ['element', 'section', 'thickness', 'op'], labels: { section: mark('Or a shadow section') }, needs: 'element', takes: ['plane', 'cylinder', 'cone', 'sphere', 'torus'], tip: mark('Makes a fitted element into a body.') },
+  { id: 'wrap', tab: 'surface', group: FREE, label: mark('Wrap'), icon: 'wrap', kind: 'wrap', oneOf: ['surface', 'region'], first: ['sketchId', 'surface', 'depth', 'op'], labels: { region: mark('Or a region of the scan') }, tip: mark('Lays a sketch round a fitted cylinder or cone, raised or sunk: letters, a logo. The sketch is on a plane that touches it.') },
 
   // ---- Inspect
   { id: 'fit-scan', tab: 'inspect', group: AGAINST, also: ['main'], mainGroup: mark('Check'), label: mark('Fit against the scan'), icon: 'fitScan', tool: 'reverse_body_compare', first: ['tolerance', 'within'], tip: mark('How far the part lies from the scan, and where it is off.') },
   { id: 'volume-error', tab: 'inspect', group: AGAINST, label: mark('Volume error'), icon: 'volume', tool: 'reverse_body_volume_compare', first: ['tolerance', 'regions'], tip: mark('How much material the part has too much or too little, and where.') },
   { id: 'review', tab: 'inspect', group: AGAINST, label: mark('Review'), icon: 'review', tool: 'reverse_body_review', first: ['tolerance', 'places', 'picture'], tip: mark('The fit and the volume read together: the worst places, with a picture.') },
   { id: 'rounds-read', tab: 'inspect', group: AGAINST, label: mark('Read the rounds'), icon: 'readRounds', tool: 'reverse_body_fillet_read', first: ['body', 'edges', 'shape'], needs: 'edge', tip: mark('Reads off the scan how large the round along an edge is.') },
-  { id: 'rounds-try', tab: 'inspect', group: AGAINST, label: mark('Try a round’s sizes'), icon: 'tryRound', tool: 'reverse_body_fillet_try', labels: { radii: mark('Sizes, mm') }, tip: mark('Tries a round or a chamfer at several sizes and keeps none of them.') },
-  { id: 'refit', tab: 'inspect', group: AGAINST, label: mark('Fit a feature again'), icon: 'refit', tool: 'reverse_feature_refit', hide: ['detail'], answer: true, tip: mark('Reads a feature’s numbers off the scan again.') },
+  { id: 'rounds-try', tab: 'inspect', group: AGAINST, label: mark('Try a round’s sizes'), icon: 'tryRound', tool: 'reverse_body_fillet_try', lists: { feature: 'rounds' }, labels: { feature: mark('Round or chamfer'), radii: mark('Sizes, mm') }, lead: roundsSaid, alone: true, tip: mark('Tries a round or a chamfer at several sizes and keeps none of them.') },
+  { id: 'refit', tab: 'inspect', group: AGAINST, label: mark('Fit a feature again'), icon: 'refit', tool: 'reverse_feature_refit', hide: ['detail'], args: refitArgs, labels: { fields: mark('Only these numbers') }, answer: true, lead: refitSaid, tip: mark('Reads a number off the scan again: a round’s radius, a chamfer’s size, a draft’s angle, how far an extrusion goes.') },
   { id: 'body-check', tab: 'inspect', group: BODY, also: ['main'], mainGroup: mark('Check'), label: mark('Check the body'), icon: 'bodyCheck', tool: 'reverse_body_check', first: ['body', 'tolerance'], needs: 'body', tip: mark('Checks the body for faults that would stop the next step or the export.') },
   { id: 'body-section', tab: 'inspect', group: BODY, label: mark('Cut at a plane'), icon: 'bodySection', tool: 'reverse_body_section', preset: { plane: 'XY' }, first: ['plane', 'offsets'], tip: mark('The body’s outline at a plane, with its exact sizes.') },
   { id: 'measure', tab: 'inspect', group: BODY, label: mark('Measure'), icon: 'probe', tool: 'reverse_body_probe', need: ['points'], first: ['points', 'rays'], start: true, tip: mark('Reads the body at points you pick: the nearest face and how far it is.') },

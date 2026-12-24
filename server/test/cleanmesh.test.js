@@ -240,6 +240,37 @@ test('a closed mesh of a part seen all round: the surface its normals close, men
   assert.ok(stuck.calls.some((c) => c[0] === 'mesh_wrap'))
 })
 
+test('the engine frozen under a mesh: made again once on a fresh one, the raw mesh kept; a second time said plainly', async () => {
+  const dir = path.join(tmp, 'frozen')
+  fs.mkdirSync(path.join(dir, 'input'), { recursive: true })
+  fs.mkdirSync(path.join(dir, 'out'), { recursive: true })
+  writeCloudPly(path.join(dir, 'input', 'block.ply'), rawCloud(box([0, 0, 0], [20, 15, 6]), { spacing: 0.6, seed: 7, table: null }))
+  await runClean({ dir, name: 'block' }, { log: () => {}, stage: () => {} })
+  let s = meshSettings(readState(dir), { method: 'open', wanted: true })
+  s = addStep(s, { op: 'repair', params: {}, list: 'mesh' }).state
+  writeState(dir, s)
+  // In a call whose refusal costs nothing, in a step of the list, and in the last call of all.
+  for (const [tool, times, formats] of [['mesh_doctor', 1, []], ['mesh_repair', 1, []], ['mesh_export', 1, ['3mf']], ['mesh_repair', 2, []]]) {
+    const engine = fakeEngine()
+    const { call } = engine
+    let left = times
+    engine.call = async (name, args) => {
+      if (name === tool && (!formats.length || args.format === '3mf') && left-- > 0) throw Object.assign(new Error('gone'), { code: 'page_lost', frozen: true, tool })
+      return call(name, args)
+    }
+    const lines = []
+    const made = await buildMesh({ dir, name: 'block', mesh: { ...s.mesh, formats: ['stl', ...formats] }, engine, settings: { spacing: 0.6 }, log: (l) => lines.push(l) }).catch((e) => e)
+    assert.ok(lines.includes(`The engine stopped answering during ${tool}. It was closed and is started afresh. The mesh is made again.`), lines.join('\n'))
+    if (times > 1) {
+      assert.equal(made.message, 'The engine stopped answering a second time while the mesh was made, during mesh_repair: it is not made. The cleaned points are kept.')
+      continue
+    }
+    assert.equal(made.raw.made, false, 'the points are not meshed twice')
+    assert.ok(made.current.steps.every((x) => !x.error), JSON.stringify(made.current.steps))
+    assert.ok(made.current.doctor)
+  }
+})
+
 test('steps that found nothing to do: the mesh as made is written, there being no edited copy', async () => {
   const dir = path.join(tmp, 'nothing')
   fs.mkdirSync(path.join(dir, 'input'), { recursive: true })

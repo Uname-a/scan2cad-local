@@ -126,6 +126,10 @@ test('a preset read off a list: each kind of step with its numbers; what a prese
   )
   assert.deepEqual(left.sort(), ['delete', 'mesh smooth', 'simplify'])
   assert.equal(presetFromState(state, { name: 'Standard' }).preset, null)
+  // A plane stands where one scan lies: neither what it took of the points nor the mesh's cut is held, and both are said.
+  const plane = { kind: 'plane', point: [0, 0, 1], normal: [0, 0, -1] }
+  const cut = presetFromState({ steps: [{ op: 'delete', params: { selection: plane } }], mesh: { wanted: true, steps: [{ op: 'cut', params: { point: [0, 0, 1], normal: [0, 0, 1], cap: true } }] } }, { name: 'Cut' })
+  assert.deepEqual(cut.left, ['plane', 'mesh cut'])
 })
 
 // ---------------------------------------------------------------- a scan cleaned unattended

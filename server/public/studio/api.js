@@ -3,6 +3,7 @@
 // (/studio.html#job=…), and calls to the API with JSON in and out.
 
 import { t } from '../i18n.js'
+import { saySizes } from '../lengths.js'
 
 /** The part this window is about, or null where its address names none. */
 export const jobId = /(?:^#|&)job=([\w-]+)/.exec(location.hash)?.[1] ?? null
@@ -20,13 +21,14 @@ async function answer(path, opts = {}) {
   const body = res.headers.get('content-type')?.includes('json') ? await res.json().catch(() => null) : null
   const code = body?.code ?? null
   // The service started again has another token, and this window the old one (app/core.js says the same).
-  const text = code === 'token' ? t('The app restarted: open its new address.') : body?.error || res.statusText || String(res.status)
-  throw Object.assign(new Error(text), { status: res.status, code })
+  const text = code === 'token' ? t('The app restarted: open its new address.') : saySizes(body?.error) || res.statusText || String(res.status)
+  throw Object.assign(new Error(text), { status: res.status, code, ...(body?.state ? { state: body.state } : {}) })
 }
 
 /**
  * JSON from the API. path: from the root ('/api/state'), or under this part ('studio', 'studio/call'). opts.body: an
- * object to send, which makes it a POST. Throws an Error with .status (0: no answer at all) and .code on a refusal.
+ * object to send, which makes it a POST. Throws an Error with .status (0: no answer at all) and .code on a refusal,
+ * and .state where the part was opened afresh (code 'lost').
  */
 export async function api(path, { body, method = body === undefined ? 'GET' : 'POST', ...more } = {}) {
   const res = await answer(path, { method, ...more, ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) })

@@ -78,8 +78,8 @@ const SOURCE = [
   'engine.json', 'eslint.config.mjs',
 ]
 const PAPERS = [
-  'AUDIT-2026-11-30.md', 'AUDIT.md', 'CAPTURE.md', 'CLEANUP.md', 'DESIGN_AUDIT.md', 'GPU.md', 'PLAN.md', 'ROADMAP.md', 'SCANRULER-0.15.md', 'STUDIO.md',
-  'docs/capture-frames-file.md', 'docs/capture-requirements.md', 'docs/capture-usb.md', 'docs/cleanup-measurements.md', 'docs/licensing-plan.md',
+  'AUDIT-2026-11-30.md', 'AUDIT.md', 'CAPTURE.md', 'CLEANUP.md', 'DESIGN_AUDIT.md', 'GPU.md', 'PARITY.md', 'PLAN.md', 'ROADMAP.md', 'SCANRULER-0.15.md', 'STUDIO.md',
+  'docs/capture-frames-file.md', 'docs/capture-requirements.md', 'docs/capture-usb.md', 'docs/cleanup-measurements.md', 'docs/licensing-plan.md', 'docs/studio-tools.md',
 ]
 const under = (list, f) => list.some((p) => (p.endsWith('/') ? f.startsWith(p) : f === p))
 

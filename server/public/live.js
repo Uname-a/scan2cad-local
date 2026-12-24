@@ -9,6 +9,7 @@
 // ends the session; made, it comes back with the part as changed.
 
 import { t } from './i18n.js'
+import { lenAsIs, saySizes, tu } from './lengths.js'
 
 const $ = (s) => document.querySelector(s)
 /** How long after the last key a change is tried, ms. */
@@ -59,7 +60,7 @@ function say(text, { busy = false } = {}) {
 }
 
 const pct = (x) => (x?.withinT == null ? '?' : x.withinT)
-const now = () => t('Live: {pct} % of the scan is within ±{T} mm. Change a number and the part follows; nothing is kept until you update it.', { pct: pct(said?.before), T: said?.T })
+const now = () => tu('Live: {pct} % of the scan is within ±{T} mm. Change a number and the part follows; nothing is kept until you update it.', { pct: pct(said?.before), T: lenAsIs(said?.T) })
 
 const start = () => (opening = open())
 
@@ -129,6 +130,14 @@ export async function liveOpen() {
   if (!ready) throw new Error(why ?? t('The live view has ended.'))
 }
 
+/** The session given up by the service, a step of the sketch editor's never answered: liveOpen opens the part again. */
+export function liveLost() {
+  clearTimeout(timer)
+  jobId = null
+  ready = false
+  seq++
+}
+
 /** Whether a part is open live, or being opened. */
 export const liveOn = () => Boolean(jobId)
 
@@ -171,11 +180,11 @@ async function tryNow({ keepShown = false } = {}) {
     if (!mine() || r.superseded) return null
     if (r.error || !r.solid) {
       if (!keepShown && app.viewer()?.showKept()) app.show(app.viewer().deviation())
-      const because = r.error ? t('This change cannot be made: {why}', { why: r.error }) : t('After this change the part is no closed solid.')
+      const because = r.error ? t('This change cannot be made: {why}', { why: saySizes(r.error) }) : t('After this change the part is no closed solid.')
       say(keepShown ? line : because)
       return { error: because }
     }
-    const fit = t('{before} % → {after} % of the scan within ±{T} mm.', { before: pct(r.before), after: pct(r.after), T: said.T })
+    const fit = tu('{before} % → {after} % of the scan within ±{T} mm.', { before: pct(r.before), after: pct(r.after), T: lenAsIs(said.T) })
     const [stl, reference, scan, faces] = await Promise.all([bytes(id, n, 'stl'), r.colours ? bytes(id, n, 'reference') : null, r.colours ? bytes(id, n, 'scan') : null, r.faces ? bytes(id, n, 'faces') : null])
     if (!mine()) return null
     const d = app.viewer()?.showTried(stl, r.colours ? { reference, scan } : null, faces)
@@ -199,6 +208,14 @@ export function liveEnded() {
   if (!jobId) return
   forget()
   say(null)
+}
+
+/** Another version of the part is taken up: the one held open is let go there too, or the next try would be of it. The switch stays as it is. */
+export async function liveLetGo() {
+  const id = jobId
+  if (!id) return
+  liveEnded()
+  await post(id, { action: 'stop' }).catch(() => {})
 }
 
 /** The tree shows a part (or none: another one, or one being built): its session opened where Live is on. */

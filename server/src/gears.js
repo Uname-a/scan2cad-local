@@ -13,7 +13,11 @@
 //
 // Which axis: the coordinate axis the scan repeats round six times or more
 // (scan.pattern, cheap), the part being aligned; scan.gear only then, as it
-// cuts the scan along its whole length.
+// cuts the scan along its whole length. A gear with whole teeth gone may not
+// repeat round that axis at all: where no gear came of it, its teeth are
+// counted from their spacing round an axis of their own (gearteeth.js).
+
+import { countTeeth } from './gearteeth.js'
 
 /** The coordinate axes a gear is looked for round, the usual first: a part
  *  stands on its flattest side, and a gear's face is that. */
@@ -57,13 +61,28 @@ const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 const built = (r) => Boolean(r) && (r.json?.status ?? 'ok') === 'ok'
 
 /**
- * The gears on the scan: the first coordinate axis whose cuts repeat six
+ * The gears on the scan, as gearsByRepeat reads them; where that finds none, one with teeth gone (gearsWithGaps), or what the
+ * first reading said. Snapped teeth can also leave the first reading in pieces, counted at some heights and not at others (a
+ * helical gear with two gone, half its face): the second is taken there where it has more of the face.
+ */
+export async function readGears(args) {
+  const read = await gearsByRepeat(args)
+  if (read?.gears.length && !inPieces(read)) return read
+  const gaps = await gearsWithGaps(args)
+  return gaps && faceOf(gaps) > faceOf(read) ? gaps : read
+}
+const faceOf = (read) => (read?.gears ?? []).reduce((w, g) => w + g.to - g.from, 0)
+/** Whether teeth snapped off, and the band they stood in came out as several. */
+const inPieces = ({ gears, notInvolute }) => gears.length + notInvolute.length > 1 && gears.some((g) => (g.broken ?? []).some((b) => b.tipShort >= (SNAPPED_SHARE * (g.tipDiameter - g.rootDiameter)) / 2))
+
+/**
+ * The gears whose teeth are all there, or near it: the first coordinate axis whose cuts repeat six
  * times or more, read by scan.gear. Returns { axis: 'z' | 'x' | 'y', gears,
  * notInvolute } — gears the ones whose flanks lie within gearRmsLimit(T) of
  * the scan's, notInvolute the bands of teeth that do not; rim: true where
  * the teeth repeat at its rim alone — or null.
  */
-export async function readGears({ tryCall, T, spans = {}, log = () => {} }) {
+async function gearsByRepeat({ tryCall, T, spans = {}, log = () => {} }) {
   for (const axis of GEAR_AXES) {
     // Cut at PATTERN_HEIGHTS heights over the part's run along the axis
     // (spans.z = [lo, hi]) where it is known; else scan.pattern's own six.
@@ -91,6 +110,139 @@ export async function readGears({ tryCall, T, spans = {}, log = () => {} }) {
     if (gears.length || notInvolute.length) return { axis: axis.toLowerCase(), gears, notInvolute, ...(radius ? { rim: true } : {}) }
   }
   return null
+}
+
+/** Across a gear the scan is about as wide as it is deep, teeth gone or not: the lesser at least this share of the other. */
+const ROUND_SHARE = 0.75
+/** Halvings of the step between two cuts at each end of a band of teeth. */
+const END_HALVINGS = 4
+/** Counted by its gaps, a gear has to be a clearer one: its flanks within this share of its teeth's height (a knurl's low teeth lie near any flank), its teeth this many modules high (a spline's are lower). */
+const GAPPED_RMS_SHARE = 0.04
+const GAPPED_HEIGHT = [1.6, 3]
+
+/**
+ * The gears that have lost whole teeth: along each axis the scan is about as wide as deep across, cuts at PATTERN_HEIGHTS
+ * heights have their teeth counted round their own tip circle (gearteeth.js), and a band of cuts with one count is read by
+ * scan.gear, given that axis, that count and the band's ends. Kept only where the engine finds the same teeth gone and the
+ * flanks are a gear's. Returns as readGears does, or null: anything not sure is left as it was.
+ */
+async function gearsWithGaps({ tryCall, T, spans = {}, log = () => {} }) {
+  for (const axis of GEAR_AXES) {
+    const i = GEAR_AXES_XYZ.indexOf(axis)
+    const span = spans[axis.toLowerCase()]
+    const [u, v] = [1, 2].map((k) => spans['xyz'[(i + k) % 3]]).map((s) => (s ? s[1] - s[0] : NaN))
+    if (!span || !(Math.min(u, v) >= ROUND_SHARE * Math.max(u, v))) continue
+    // The cuts are for this reading alone: taken off again after.
+    const mark = (await tryCall('history_checkpoint', {}, { quiet: true }))?.json?.checkpoint
+    const bands = await toothedBands({ tryCall, i, lo: span[0], hi: span[1] })
+    if (mark) await tryCall('history_restore', { checkpoint: mark }, { quiet: true })
+    const gears = []
+    for (const b of bands) {
+      const dir = [0, 0, 0]
+      dir[i] = 1
+      const readFrom = async (share) => {
+        const radius = { min: r4(b.root + share * (b.tip - b.root)) }
+        return (await tryCall('scan_gear', { axis: { origin: b.origin, dir }, from: r4(b.from), to: r4(b.to), teeth: b.teeth, radius }, { quiet: true }))?.json?.gears?.[0]
+      }
+      // Nothing under the root circle: a tooth that broke out some of the rim with it would be read as the teeth's roots.
+      const whole = await readFrom(-0.1)
+      const g = whole ? flanksAlone(whole, await readFrom(FLANK_FLOOR)) : whole
+      const said = `${b.teeth} teeth round ${axis}, from ${r4(b.from)} to ${r4(b.to)} mm, ${b.teeth - b.standing} of them gone or damaged`
+      const no = whyNotGear(g, b, T)
+      if (no) log(`${said}, are not read as a gear: ${no}`)
+      else {
+        log(`${said}: counted from the spacing of the others round their own axis, ${r4(Math.hypot(...b.origin))} mm from the scan's`)
+        gears.push(g)
+      }
+    }
+    if (gears.length) return { axis: axis.toLowerCase(), gears, notInvolute: [] }
+  }
+  return null
+}
+const GEAR_AXES_XYZ = ['X', 'Y', 'Z']
+
+/** The flanks read again from this share of the teeth's height up. */
+const FLANK_FLOOR = 0.2
+/** The second reading is taken where its flanks lie this much closer, as a share of the first's. */
+const FLANK_CLOSER = 0.7
+
+/**
+ * A gear by its flanks above the base circle alone, where they lie closer to involutes than the whole teeth do. With 26
+ * teeth or fewer the base circle of a 20° gear lies above its roots; what is under it is no involute, and the engine,
+ * which takes the flanks from a fifth of their height, then named one of 18 teeth 25°, 0.11 mm off, where it is 20° and
+ * 0.01. whole and upper: the two readings; the roots and how short each broken tooth is stay the whole reading's.
+ */
+function flanksAlone(whole, upper) {
+  if (!upper || !(upper.flankRms < FLANK_CLOSER * whole.flankRms)) return whole
+  const pitch = 360 / whole.teeth
+  const apart = (a, b) => Math.abs(((((a - b) % 360) + 540) % 360) - 180)
+  const height = (whole.tipDiameter - whole.rootDiameter) / 2
+  const broken = (upper.broken ?? []).map((b) => ({ ...b, tipShort: (whole.broken ?? []).find((w) => apart(w.angleDeg, b.angleDeg) < pitch / 2)?.tipShort ?? Math.min(b.tipShort, height) }))
+  return { ...upper, rootDiameter: whole.rootDiameter, broken }
+}
+
+/** Why teeth counted by their spacing (gearteeth.js) are no gear by the engine's reading of them; null where they are one. */
+function whyNotGear(g, { teeth, gone }, T) {
+  if (!g || g.teeth !== teeth) return 'their flanks could not be read'
+  const height = (g.tipDiameter - g.rootDiameter) / 2
+  const limit = Math.min(gearRmsLimit(T), GAPPED_RMS_SHARE * height)
+  if (!(g.flankRms <= limit)) return `their flanks lie ${g.flankRms} mm from true involutes (over ${r4(limit)} mm)`
+  if (!(Math.abs(g.shift) <= SHIFT_MOST)) return `the profile shift would be ${r4(g.shift)}`
+  if (!(height >= GAPPED_HEIGHT[0] * g.module && height <= GAPPED_HEIGHT[1] * g.module)) return `they stand ${r4(height / g.module)} modules high`
+  const snapped = (g.broken ?? []).filter((b) => b.tipShort >= SNAPPED_SHARE * height).length
+  if (snapped < gone || (g.broken ?? []).length > teeth / 3) return `${gone} places have no tooth, and ${snapped} are read as snapped`
+  return null
+}
+
+/** The bands of teeth along axis i from lo to hi: [{ from, to, origin, teeth, standing, gone, tip, root }], the origin on the teeth's own axis. */
+async function toothedBands({ tryCall, i, lo, hi }) {
+  const across = ['YZ', 'XZ', 'XY'][i]
+  const at = async (h) => {
+    const id = (await tryCall('section_cut', { across, offset: r4(h), name: 'Gear teeth' }, { quiet: true }))?.json?.section?.id
+    const got = id ? (await tryCall('section_get', { section: id, limit: 50000 }, { quiet: true }))?.json : null
+    if (!got?.plane || !got.chains) return { h }
+    const n = countTeeth(got.chains.filter((c) => Array.isArray(c.sheet)).map((c) => ({ points: c.sheet, closed: c.closed })))
+    if (!n) return { h }
+    const { origin, basisU, basisV } = got.plane
+    const p = [0, 1, 2].map((k) => origin[k] + n.center[0] * basisU[k] + n.center[1] * basisV[k])
+    p[i] = 0
+    return { h, ...n, origin: p }
+  }
+  const step = (hi - lo) / PATTERN_HEIGHTS
+  const cuts = []
+  for (let k = 0; k < PATTERN_HEIGHTS; k++) cuts.push(await at(lo + (k + 0.5) * step))
+  // The end of the teeth between a cut with them and a place without, or the part's own end.
+  const edge = async (inside, outside, teeth) => {
+    for (let k = 0; k < END_HALVINGS; k++) {
+      const m = (inside + outside) / 2
+      if ((await at(m)).teeth === teeth) inside = m
+      else outside = m
+    }
+    return (inside + outside) / 2
+  }
+  const bands = []
+  for (let a = 0, b; a < cuts.length; a = b + 1) {
+    b = a
+    const { teeth } = cuts[a]
+    if (!teeth) continue
+    // One cut that misses the count between two that agree is a flaw in the scan there, not the end of the teeth.
+    while (cuts[b + 1]?.teeth === teeth || (!cuts[b + 1]?.teeth && cuts[b + 2]?.teeth === teeth)) b++
+    const same = cuts.slice(a, b + 1).filter((c) => c.teeth === teeth)
+    // All of them standing: read by its repeats, or no gear by them.
+    if (same.every((c) => c.standing === teeth)) continue
+    // A band one cut wide: a second within it says the same, or it is chance.
+    for (const by of same.length > 1 ? [] : [-0.25, 0.25]) {
+      const more = await at(cuts[a].h + by * step)
+      if (more.teeth === teeth) same.push(more)
+    }
+    if (same.length < 2) continue
+    const mid = (f) => same.map(f).sort((x, y) => x - y)[same.length >> 1]
+    const from = await edge(cuts[a].h, cuts[a - 1]?.h ?? lo, teeth)
+    const to = await edge(cuts[b].h, cuts[b + 1]?.h ?? hi, teeth)
+    // One gap read as damage in one cut and as nothing in another: the least all of them say.
+    bands.push({ from, to, teeth, origin: [0, 1, 2].map((k) => r4(mid((c) => c.origin[k]))), standing: mid((c) => c.standing), gone: Math.min(...same.map((c) => c.gone)), tip: mid((c) => c.tip), root: mid((c) => c.root) })
+  }
+  return bands
 }
 
 /** The shares of a part's outer radius its rim is looked for outside of. */
@@ -290,8 +442,49 @@ export function gearFields(g) {
     width: r4(g.to - g.from),
     flankRms: g.flankRms,
     standard: g.standard?.name ?? null,
-    broken: (g.broken ?? []).map((b) => ({ index: b.index, angleDeg: b.angleDeg })),
+    broken: (g.broken ?? []).map((b) => ({ index: b.index, angleDeg: b.angleDeg, ...(b.tipShort > 0 ? { tipShort: b.tipShort } : {}) })),
+    // Where it stands, so that a tooth counted can be found on the part again.
+    ...(g.axis ? { at: { origin: g.axis.origin, dir: g.axis.dir, zeroDir: g.axis.zeroDir, from: g.from, to: g.to } } : {}),
   }
+}
+
+/** A broken tooth short of the tip circle by this share of a tooth's height or more has snapped off; any other is worn or chipped, and has its scan. */
+const SNAPPED_SHARE = 0.25
+
+/**
+ * Where a gear's snapped teeth stand (its gearFields): a box { min, max } for each run of them side by side, from the root
+ * circle to the tip, a pitch wide a tooth, along the helix. None for a gear kept before its place was.
+ */
+export function snappedTeeth(g) {
+  if (!g?.at) return []
+  const [root, tip] = [g.rootDiameter / 2, g.tipDiameter / 2]
+  const gone = (g.broken ?? []).filter((b) => b.tipShort >= SNAPPED_SHARE * (tip - root)).sort((a, b) => a.index - b.index)
+  const runs = []
+  for (const b of gone) {
+    const last = runs.at(-1)
+    if (last && b.index === last.at(-1).index + 1) last.push(b)
+    else runs.push([b])
+  }
+  // The last tooth stands beside the first.
+  if (runs.length > 1 && runs[0][0].index === 0 && runs.at(-1).at(-1).index === g.teeth - 1) runs[0].unshift(...runs.pop())
+  const { origin, dir, zeroDir, from, to } = g.at
+  const side = [dir[1] * zeroDir[2] - dir[2] * zeroDir[1], dir[2] * zeroDir[0] - dir[0] * zeroDir[2], dir[0] * zeroDir[1] - dir[1] * zeroDir[0]]
+  const beta = (g.helixDeg * Math.PI) / 180
+  // Radians a millimetre along the axis, plus a right hand: tan β over the pitch radius.
+  const twist = Math.tan(beta) / ((g.teeth * g.module) / (2 * Math.cos(beta)))
+  const half = Math.PI / g.teeth
+  return runs.map((run) => {
+    const [min, max] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]]
+    for (const b of run) for (const h of [from, (from + to) / 2, to]) for (const by of [-half, -half / 2, 0, half / 2, half]) for (const r of [root, tip]) {
+      const a = (b.angleDeg * Math.PI) / 180 + twist * h + by
+      for (let k = 0; k < 3; k++) {
+        const v = origin[k] + h * dir[k] + r * (Math.cos(a) * zeroDir[k] + Math.sin(a) * side[k])
+        min[k] = Math.min(min[k], v)
+        max[k] = Math.max(max[k], v)
+      }
+    }
+    return { min, max }
+  })
 }
 
 /**

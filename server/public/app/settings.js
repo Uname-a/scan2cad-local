@@ -6,6 +6,7 @@ import { fillSettings as fillChoices, settingsPatch } from '../choices.js'
 import { FRONTIER, frontierFirst, frontierOf } from '../frontier.js'
 import { num, usd } from '../format.js'
 import { LANGUAGES, mark, pickLanguage, t, tn } from '../i18n.js'
+import { len } from '../lengths.js'
 import { MOUSE_STYLES, styleName } from '../navstyles.js'
 import { loadPrinters } from '../printers.js'
 import { ask, fail, notify } from '../ui.js'
@@ -456,6 +457,7 @@ function fillLanguages() {
     `<option value="auto">${esc(t('Automatic ({language})', { language: own.name }))}</option>` +
     LANGUAGES.map((l) => `<option value="${l.code}" lang="${l.code}">${esc(l.name)}</option>`).join('')
   $('#s-lang').value = chosen
+  $('#s-sizes').value = state.settings.ui?.sizes ?? 'mm'
 }
 
 export function collectSettings() {
@@ -484,7 +486,7 @@ export function collectSettings() {
     watched: { enabled: $('#w-enabled').checked, folder: $('#w-folder').value.trim(), preset: $('#w-preset').value, results: $('#w-results').value.trim() },
     addons: Object.fromEntries(addonBlocks().map((b) => [b.dataset.addon, b.querySelector('[data-a="on"]').checked])),
     scanners: Object.fromEntries(addonBlocks().map((b) => [b.dataset.addon, { watch: b.querySelector('[data-a="watch"]').checked, folder: b.querySelector('[data-a="folder"]').value.trim(), ...(b.querySelector('[data-a="go"]') ? { go: b.querySelector('[data-a="go"]').value } : {}) }])),
-    ui: { mouseStyle: styleName($('#s-mouse').value), language: $('#s-lang').value, onClose: $('#i-close').value || 'ask' },
+    ui: { mouseStyle: styleName($('#s-mouse').value), language: $('#s-lang').value, sizes: $('#s-sizes').value, onClose: $('#i-close').value || 'ask' },
     privacy: { hideNames: $('#s-hide-names').checked },
     report: { company: $('#b-company').value.trim() },
     cleanup: cleanupRules(),
@@ -607,7 +609,7 @@ function refusedNumber() {
     el.focus()
     const label = el.labels?.[0]
     const field = label ? [...label.childNodes].filter((n) => n.nodeType === 3).map((n) => n.nodeValue).join(' ').trim().replace(/[\s,:]+$/, '') : el.id
-    const vars = { field, min: num(el.min), max: num(el.max) }
+    const vars = { field, min: el.matches('[data-mm]') ? len(el.min) : num(el.min), max: el.matches('[data-mm]') ? len(el.max) : num(el.max) }
     return el.max !== '' ? t('Not saved: {field} takes a number from {min} to {max}.', vars) : t('Not saved: {field} takes a number of {min} or more.', vars)
   }
   return null
@@ -617,7 +619,8 @@ async function saveSettings() {
   const refused = refusedNumber()
   if (refused) throw new Error(refused)
   const patch = collectSettings()
-  const relang = patch.ui.language !== (state.settings.ui?.language ?? 'auto')
+  // Another language or unit is on every line of the page: shown afresh in it.
+  const relang = patch.ui.language !== (state.settings.ui?.language ?? 'auto') || patch.ui.sizes !== (state.settings.ui?.sizes ?? 'mm')
   // The own-agent default changed: the next scan's box follows it now, not on the next start.
   if (patch.pipeline.ownAgent !== (state.settings.pipeline?.ownAgent === true)) $('#next-agent').checked = patch.pipeline.ownAgent
   await confirmKeyAddress(patch)

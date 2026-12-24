@@ -22,6 +22,9 @@ function windowCloseAction({ hasTray, active = 0, inboxOn = false, confirmed = f
   return 'close'
 }
 
+/** Whether a part waits for the person: for its axes to be checked, or to be modelled by hand. The tray's count and the taskbar button's yellow (runstate.cjs). */
+const waitsForPerson = (j) => j?.status === 'waiting' || j?.status === 'byhand'
+
 /**
  * The queue as the tray says it: the scan building now (its name and stage),
  * how many wait behind it, how many wait for the person, and whether the queue
@@ -33,7 +36,7 @@ function queueSummary(list, hold = null) {
   return {
     running: running ? { id: running.id, name: running.name ?? running.id, stage: running.stage ?? null } : null,
     queued: jobs.filter((j) => j.status === 'queued').length,
-    waiting: jobs.filter((j) => j.status === 'waiting').length,
+    waiting: jobs.filter(waitsForPerson).length,
     paused: Boolean(hold?.paused),
     runAt: hold?.runAt ?? null,
   }
@@ -116,4 +119,4 @@ function loginItemOn(settings, item) {
  */
 const shouldTellTray = (prefs) => !prefs?.trayNoticeShown
 
-module.exports = { trayQueueAction, queueStartedAtTime, windowCloseAction, queueSummary, sameSummary, trayWanted, loginItemSupported, loginItem, loginItemOn, TRAY_START_ARG, shouldTellTray, LINUX_TRAY_DESKTOPS }
+module.exports = { waitsForPerson, trayQueueAction, queueStartedAtTime, windowCloseAction, queueSummary, sameSummary, trayWanted, loginItemSupported, loginItem, loginItemOn, TRAY_START_ARG, shouldTellTray, LINUX_TRAY_DESKTOPS }

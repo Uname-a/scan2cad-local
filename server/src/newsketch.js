@@ -7,6 +7,7 @@
 // outline there. Played from the part as saved it comes out the same each time,
 // its pieces' numbers with it, so the steps drawn on it can be played again.
 
+import { isGone, orElse } from './afresh.js'
 import { checkOps, opsWords, playOps } from './sketchedit.js'
 
 const num3 = (v) => Array.isArray(v) && v.length === 3 && v.every((x) => Number.isFinite(x) && Math.abs(x) < 1e5)
@@ -62,11 +63,11 @@ export async function makeNewSketch(call, spec, name) {
   if (spec.scan && axis >= 0) {
     // The scan's outline, read a little way in and drawn on the plane itself.
     const at = r4(spec.point[axis] - way * UNDER)
-    const sec = (await call('section_cut', { across: ACROSS[axis], offset: at, name: `${name} cut` }).catch(() => null))?.json?.section
+    const sec = (await call('section_cut', { across: ACROSS[axis], offset: at, name: `${name} cut` }).catch(orElse(null)))?.json?.section
     const fit = { chains: 'all', closeGaps: 0.5, accept: { sigmas: 2, kinds: ['tangent', 'horizontal', 'vertical'] } }
-    const made = sec?.id ? await call('reverse_feature_add', { feature: { kind: 'sketch', name, plane: { kind: 'section', id: sec.id, offset: r4(spec.point[axis] - at) }, sketch: { fit } }, detail: 'none' }).catch(() => null) : null
+    const made = sec?.id ? await call('reverse_feature_add', { feature: { kind: 'sketch', name, plane: { kind: 'section', id: sec.id, offset: r4(spec.point[axis] - at) }, sketch: { fit } }, detail: 'none' }).catch(orElse(null)) : null
     if (made && !refused(made)) return { id: made.json.id, name }
-    if (Number.isFinite(made?.json?.id)) await call('reverse_feature_remove', { feature: name, detail: 'none' }).catch(() => {})
+    if (Number.isFinite(made?.json?.id)) await call('reverse_feature_remove', { feature: name, detail: 'none' }).catch(orElse(null))
   }
   const frame = (await call('reverse_plane_describe', { plane })).json
   const uv = (b) => b && frame?.origin && b.reduce((s, v, j) => s + v * (spec.point[j] - frame.origin[j]), 0)
@@ -106,8 +107,8 @@ export async function addNewSketch(call, a, body) {
     made.push(a.name)
     if ((r.json?.status ?? 'ok') !== 'ok') throw new Error(r.json?.failed?.[0]?.message ?? r.json?.error ?? 'the kernel refused it')
   } catch (err) {
-    if (err.code === 'cancelled') throw err
-    for (const feature of made.reverse()) await call('reverse_feature_remove', { feature, detail: 'none' }).catch(() => {})
+    if (isGone(err)) throw err
+    for (const feature of made.reverse()) await call('reverse_feature_remove', { feature, detail: 'none' }).catch(orElse(null))
     throw new Error(`${a.name} could not be built: ${err.message.replace(/^[a-z_]+: /, '')}`, { cause: err })
   }
   return `added ${a.name}, ${a.extrude.depth} mm${a.ops.length ? ` (${opsWords(a.ops)})` : ''}`

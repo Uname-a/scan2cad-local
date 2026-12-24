@@ -2682,3 +2682,219 @@ model, so its own verdict "not done"). No errors on the page.
 **Tests** (`server/test/cleanmesh.test.js`): refused while the mesh is
 stale, refused with none, the STL sent when it is current, the purpose
 kept for print and turned to editing for checking.
+
+<a id="w42"></a>
+
+## W42 · Selecting on a mesh of millions of triangles
+
+**Built (23 December).** On the cleanup page a worker reads the mesh and
+finds the triangles of a selection (`clean/meshpick.worker.js`,
+`clean/meshfind.js`); a ray goes through a tree of them
+(`clean/meshtree.js`); the selection is a byte a triangle that the one
+mesh's own material looks up, not a second mesh (`clean/meshselect.js`).
+Of a shape seen only, each vertex is put on the picture once rather than
+once a corner, and a triangle's corners are looked at only where it is
+neither plainly seen nor plainly hidden. Grow, Shrink and Invert go on from
+the selection there is.
+
+**The mesh.** Revo Scan's own "Mesh 1129_2" (tx22-3), 4,355,686 triangles:
+dropped into a cleanup, its mesh made "as scanned", none of its triangles
+changed.
+
+**How the figures were taken.** A headless Chrome of its own (the page
+`visible`, 1600 × 1000, the view 918 × 762), an RTX 5070 Ti and a Ryzen 7
+5700X3D that other work kept 75 to 80 % busy. The old page and the new one
+were run a few minutes apart with the same script: pointer events for the
+tools, `performance.now()` from letting go to the frame after the count
+shows, `requestAnimationFrame` for the frames.
+
+| On 4,355,686 triangles | Before | After |
+|---|---|---|
+| Lasso, seen only (2.2 to 3.3 million taken; five of them) | 1.18 to 1.46 s, the page still for all of it | 0.65 to 0.82 s, 144 frames a second |
+| Lasso, through (4.1 million taken) | 0.55 s, still | 0.13 s |
+| Grow, Shrink, Invert (on 2.2 million) | 1.2, 1.5 and 1.7 s, still | 0.09, 0.09 and 0.06 s |
+| Brush, dragged | 3.5 frames a second, 282 ms a move | 144 frames a second, 0.2 ms a move |
+| Brush let go | 0.22 s (40 places) | 0.06 s (200 places) |
+
+With the processor full of other work (100 %) the seen-only lasso took 0.8
+to 1.3 s after, and up to 5.3 s before; the view kept 140 frames a second
+all the same. Right after the mesh comes the first lasso waits for the tree
+and the welded corners to be made: 1 to 4 s, by how busy the processor is.
+Opened from another cleanup, twice each, the page's longest stop was 0.08
+and 0.98 s before, 0.11 and 0.16 s after.
+
+**Delete and Undo.** 1,202,855 triangles deleted: 51 s until the mesh was
+back (the engine's opening, checking and writing of it), the page at 143
+frames a second meanwhile, its longest stop 125 ms. Undo 46 s, its longest
+stop 176 ms. Not measured before.
+
+**The same triangles.** Twelve shapes from three sides on this mesh, seen
+only and through, gave byte for byte what the code before gave; so did every
+count tried on the 85,732 triangle mesh.
+
+**Tests:** `server/test/meshselect.test.js` (the tree against every triangle
+tried, and against three.js for a ray; the search going on from the one
+before against one afresh), `server/test/cleantriangles.test.js`.
+
+<a id="points-select"></a>
+
+## Selecting points, one selection going on from the one before
+
+**Built (23 December).** Each Item, Grow, Shrink and Invert on the points
+was a worker of its own that read the cloud and worked the whole selection
+out again from its first shape. Now one worker holds the cloud
+(`cloud/selectsession.js`, `cloud/selectwork.js`) with what the last twelve
+selections came to and what every Item needs of the cloud: its pieces, its
+usual density (`cloud/selectkept.js`). Grow and Shrink search only the points
+along the selection's border (`cloud/growmask.js`). Taking up Item or Piece
+has the pieces told apart ahead of the first click. The page asks for one
+selection at a time, of those pressed meanwhile only the last
+(`public/clean/lastonly.js`).
+
+**How the figures were taken.** The cleanup page in a headless Chrome of its
+own (1600 × 1000), from letting go or pressing to the count on the screen;
+the code before and after minutes apart with the same script, on a machine
+other work kept 57 to 100 % busy (read before and after each run). The clouds: Revo
+Scan's 20261118171902, 185,964 points (after: three runs), and tx22-3's "Fused
+1129_1", 2,880,632 points, the largest in `testdata/revo`.
+
+| | 185,964, before | after | 2,880,632, before | after |
+|---|---|---|---|---|
+| Rectangle, the first | 0.37 s | 0.13 to 0.24 s | 1.7 s | 0.37 s |
+| Rectangle, the next | 0.35 s | 0.07 to 0.08 s | 1.2 s | 0.53 s |
+| Lasso | 0.36 s | 0.09 to 0.21 s | 1.1 s | 0.79 s |
+| Grow of a lasso, the first Grow | 0.67 s | 0.19 to 0.52 s | 48 s | 5.2 s |
+| Item, its tool taken up 4 s (45 s) before | 3.2 s | 0.58 to 0.76 s | 35 s | 15 s |
+| Grow after the Item | 4.7 and 7.2 s | 0.02 to 0.03 s | 59 and 57 s | 0.29 to 0.39 s |
+| Shrink | 4.2 s | 0.03 to 0.08 s | 115 s | 0.27 s |
+| Invert | 3.0 s | 0.02 s | 152 and 73 s | 0.07 to 0.08 s |
+| Grow pressed five times, 60 ms apart | 5.4 s | 0.3 s | not measured | 0.8 s, 3 requests |
+
+**Where it went.** On the 185,964 points, one after another in one process
+(97 % busy): reading the cloud 2 ms; its spacing 0.25 s, the search for a
+base 0.57 s and the pieces 0.27 s, 1.0 s together; the item cut out of its
+piece 0.3 s, 0.2 s of it the usual density. A box over every point took 3
+ms, asked of a worker of its own 0.3 s. The answer is 248 kB (800 kB for the
+600,000 points the view holds of the large scan), and the page has it on
+the screen 10 to 20 ms after it comes (40 to 100 ms for the large one).
+
+**Memory.** 13 bytes a point for the cloud, 12 more for its normals from the
+first Item on, about 39 to grow by, 4 for its
+pieces and one for each selection kept (twelve at most): 195 MB for the
+2,880,632 points, and the cells of the piece clicked last. At most 768 MB:
+past that the oldest used is let go, and a cloud larger than that alone is
+not held between selections. Let go three minutes after the last selection,
+or when a selection is made on another cleanup; read again when a step has
+changed the cloud.
+
+**The same points.** At every step above the count was the same before and
+after. Selections of eight and more steps in a row (Item, Grow, Grow, Shrink,
+a box, an Item, Shrink, Invert) on 20261120153942's 119,274 points gave byte
+for byte what the code before gave; on the 185,964 the first five of them.
+
+**The normals (23 December, after).** The view's selection was read without
+the cloud's normals, before this and after it, and the step reads them: an
+Item, cut where the surface folds, could show and count other points than
+Delete took. The Item is right with them (K64 was built and measured with
+the scans' own normals). Three clicks on "Fused 1129_1" (2,880,632 points):
+the view said 1,215,341, 846,099 and 1,215,341, the step took 1,106,607,
+806,447 and 992,232; now both the step's, no point of the 600,000 in the
+view otherwise. No difference on the 185,964. An Item takes as long as it did
+(9.3, 6.0 and 7.7 s before, 8.4, 6.2 and 5.8 s after, one run each); the
+normals are read in about 10 ms and hold 35 MB.
+
+**A long row of Grows (23 December, after).** Each Grow was written round the
+one before, and past 40 the service refused the next. A row alike is now one
+with its `times` (`public/clean/resized.js`), and 200 different ones may lie
+one in another. The step sorts the cloud once for a row, not once for each:
+40 Grows of a ball on the 2,880,632 points, as the step takes them, 121 s
+before and 7.0 s after; Grow and Shrink in turn, 40 of them, 111 s and 5.9 s;
+on the 185,964, 1.4 s and 0.2 s. The same points each time.
+
+**How large a scan may be before it slows (23 December, after).** "Fused
+1129_1" (2,880,632 points with normals) laid side by side, in one process, the
+machine 60 to 100 % busy, growing by 0.6 mm:
+
+| | 5,761,264 | 11,522,528 | 14,403,160 |
+|---|---|---|---|
+| A ball | 0.05 s | 0.09 s | 0.08 s |
+| Its first Grow | 4.1 s | 8.1 s | 10.3 s |
+| The first Item | 92 s | 63 s | 80 s |
+| Grow after the Item, three times | 0.16 to 0.17 s | 0.33 to 0.40 s | 2.4 to 3.2 s |
+| Held at the end | 343 MB | 654 MB | 726 MB, some let go |
+
+So the 768 MB are met between 11.5 and 14.4 million points here, and past them
+every selection takes seconds that took a third of one. What is sorted to grow
+by takes 22 bytes a point here and up to 39 by a distance shorter against the
+points' spacing: the page counts with 39 and calls a scan large from about 11.5
+million points with normals, 13.9 million without. It says so once, beside
+"working…"; and on any scan of a million points or more once a selection has
+taken 5 s, as a first Item does long before the memory is full.
+
+**Tests:** `server/test/selectkept.test.js` (sixteen steps in a row on three
+made-up clouds, with scans and a plane hiding and without, against every
+part worked out afresh; the cloud held, read again and let go; clicks made
+one).
+
+## The Smooth brush: a whole stroke (23 December)
+
+A stroke was cut at its first 200 places without a word, and each place was a
+pass of the engine's smoothing over the whole mesh. A stroke is now one pass,
+over the vertices any of its places covers. The machine was 60 to 100 % busy;
+one run each.
+
+| Mesh | Stroke | Smoothing, before | after |
+|---|---|---|---|
+| 296,716 triangles | 6 places | 10.5 s | 0.98 s |
+| 296,716 | 200 places | not run: about 350 s at 1.75 s a place | 1.0 s |
+| 286,390 | 453 places, painted in the page | cut at 200 | 3.3 s |
+| 4,355,686 | 6 places | 148 s | 34.8 s |
+| 4,355,686 | 200 places | not run | 56.7 s |
+
+The whole wait is longer, since every step on the mesh is made again and a
+texture laid on again: 1 to 2 minutes on the textured mesh, about 3.4 minutes
+on the large one. The line under the view says how long the last one took,
+from 20 s on. A stroke holds 3,600 places, as the selecting Brush does; past
+that the page says that no more is painted.
+
+## Finding marker dots: the load, not a fault (23 December)
+
+Dots took 39 s on the 185,964 points on a busy machine. Again with the profile,
+the machine 99 % busy: 51.2 s by the clock, 17.1 s of processor time, so two
+thirds of it was waiting for a turn. Of the work, 59 % is the search for raised
+discs (a ring fitted at every millimetre of the surface) and 37 % the nearest
+neighbours of every point, for the normals and the holes. No single cause
+stands out, and nothing was changed. Not measured on a quiet machine.
+
+<a id="k81"></a>
+
+## K81 · Unsure places, one click each (24 December)
+
+Standard on the fused clouds of Revo projects, no mesh, each answer then given
+and taken back; the count of points came back to what it was every time.
+
+| Project | Unsure of | Take it away / the other one | Put it back |
+|---|---|---|---|
+| 87d7cd26 | a piece against the part, 9.5 % | −4,129 points | |
+| 63920be9 | a piece apart, kept, 23.8 % | −13,873 | |
+| e529f51d | which piece is the part | −71,404 (the large ring kept instead) | |
+| | a piece apart, taken, 61.1 % | | +111,765 |
+| f3759c9c | a piece apart, taken, 34.6 % | | not offered: "See the step" |
+| adf9b15e | which piece is the part | −55,923 | |
+| | against, 30.4 % | −89,933 | |
+| | against, 83.5 %, 11.1 % and 73.3 % | not offered: "Select it yourself" | |
+| cfd87994 | against, 2.5 % and 81.6 % (the stand) | not offered: "Select it yourself" | |
+
+3aed2317 and 49026064 were unsure of nothing. The first rule let the 11.1 % of
+adf9b15e be taken with the 83.5 % beside it (278,602 points): the trial looked
+only at whether the part was spared. It now looks at all else.
+
+What trying the answers adds to the check of itself, two runs of each, on a
+machine in use: nothing to be told from the noise on 87d7cd26, 49026064 and
+63920be9 (2.7 to 3.4 s, was 1.7 to 4.0); e529f51d 8.8 and 12.0 s, was 2.5 and
+3.0; adf9b15e 11.3 and 12.0 s, was 4.3 and 6.4. An answer plays the steps
+again, some 10 s on e529f51d; "Select it yourself" took 19 s on adf9b15e
+(664,295 points). In the app the question, the view and the lit piece were
+looked at on 87d7cd26, e529f51d and adf9b15e, light and dark, Simple and
+Engineer; on 87d7cd26 the answer stood after a reload and after the whole run
+again, its mesh made from it.

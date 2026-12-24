@@ -60,10 +60,13 @@ const put = (o, k, v) => Object.defineProperty(o, k, { value: v, enumerable: tru
 // ---- Words
 
 /** Short names the engine uses that say nothing by themselves. */
-const WORDS = { dir: 'direction', op: 'operation', exprs: 'formulas', pts: 'points', expr: 'formula', refs: 'references', params: 'parameters' }
+const WORDS = { dir: 'direction', op: 'operation', exprs: 'formulas', pts: 'points', expr: 'formula', refs: 'references', params: 'parameters', t: 'tolerance', node: 'point', nodes: 'points' }
+/** Keys that are a measure's name in statistics: said whole. */
+const MEASURES = { rms: 'RMS', p5: '5 % lie below', p10: '10 % lie below', p50: 'Half lie below', p90: '90 % lie below', p95: '95 % lie below', p99: '99 % lie below' }
 
 /** A label from a key: 'sketchId' → 'Sketch', 'radiusMm' → 'Radius', 'throughAll' → 'Through all'. */
 export function labelOf(key) {
+  if (Object.hasOwn(MEASURES, String(key).toLowerCase())) return MEASURES[String(key).toLowerCase()]
   const words = String(key)
     .replace(/([a-z\d])([A-Z])/g, '$1 $2')
     .replace(/([a-zA-Z])(\d)/g, '$1 $2')
@@ -75,8 +78,15 @@ export function labelOf(key) {
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
+/** What a dimension measures, by the engine's name for it: "dist-point-plane", "form-flatness"; null for another word. */
+function measureLabel(v) {
+  const [, what, of] = /^(dist|angle|size|form|orient|loc)-([a-z-]+)$/.exec(String(v)) ?? []
+  if (!what) return null
+  return what === 'dist' || what === 'angle' ? `${what === 'dist' ? 'Distance' : 'Angle'}, ${of.replaceAll('-', ' to ')}` : labelOf(of)
+}
+
 /** A value of an enum as a label: a word of code made plain, a size ("M3", "1/4") or a plane ("XY") as it is. */
-const choiceLabel = (v) => (typeof v === 'string' && /^[a-z][\w-]*$/.test(v) ? labelOf(v) : String(v))
+const choiceLabel = (v) => measureLabel(v) ?? (typeof v === 'string' && /^[a-z][\w-]*$/.test(v) ? labelOf(v) : String(v))
 
 /** The unit of a number, where its key or the first words of its description say one; else undefined. */
 export function unitOf(key, description = '') {
@@ -111,6 +121,11 @@ function saidDefault(type, d = '', values) {
   const m = /(?<![\d.]|[+×*/]\s?)(-?\d+(?:\.\d+)?)(?:\s*(?:mm²?|°|%|degrees?|per cent|\([^)]*\)))?\s+(?:by default|\(the default\))/.exec(d)
   return m ? Number(m[1]) : undefined
 }
+
+/** Lengths the engine's schema gives no unit: where a sweep starts and ends, a cut's overlap, radii to try, a plane's reach. */
+const LENGTHS = new Set(['from', 'to', 'overlap', 'radii', 'uMax', 'vMin', 'vMax', 'diameter'])
+/** A box a length is typed in (lengthfield.js): its unit says so, or the name the app gives it; a point's three too. */
+export const isLength = (f, name) => f.unit === 'mm' || (!f.unit && (f.tuple ? f.pick === 'point' || (f.tuple.length === 3 && ['min', 'max'].includes(f.key)) : ['number', 'expression'].includes(f.kind) && (LENGTHS.has(f.key) || /\bmm\b/.test(name ?? ''))))
 
 // ---- What a field names
 
@@ -251,11 +266,12 @@ export async function wholeSchema(ask, kind) {
  *   pick      pick: 'face' | 'edge'
  * pick on another kind: 'point', 'normal' (a face's direction), 'plane', 'element': it can be filled by a pick as well.
  * path: dotted keys, '*' for a list's row; a union's shapes share its path. min/max are kept to, over/under are not reached.
- * hints: { hide: [paths], labels: { path }, picks: { path: 'face' }, lists: { path: 'bodies' }, show: [paths],
- * need: [paths the schema calls optional and this use wants filled] }. Left out unless show names them: a tool's own wait and timings switches, and its path, a file's (a path that is no text is the tool's own).
+ * said: the app's own words on the field, in place of help's first sentence.
+ * hints: { hide: [paths], labels: { path }, helps: { path: said }, picks: { path: 'face' }, lists: { path: 'bodies' }, show: [paths],
+ * need: [paths the schema calls optional and this use wants filled], oneOf: [top fields of which one is wanted] }. Left out unless show names them: a tool's own wait and timings switches, and its path, a file's (a path that is no text is the tool's own).
  */
 export function fieldsOf(schema, { defs = schema?.$defs ?? {}, hints = {} } = {}) {
-  const ctx = { defs: { ...schema?.$defs, ...schema?.definitions, ...defs }, hints: { hide: [], labels: {}, picks: {}, lists: {}, show: [], need: [], ...hints }, refs: [], depth: 0, slots: null }
+  const ctx = { defs: { ...schema?.$defs, ...schema?.definitions, ...defs }, hints: { hide: [], labels: {}, helps: {}, picks: {}, lists: {}, show: [], need: [], oneOf: [], ...hints }, refs: [], depth: 0, slots: null }
   const { schema: s, refs } = follow(schema ?? {}, ctx)
   if (!isObject(s?.properties)) {
     const f = fieldOf(s ?? {}, { key: '', path: '', required: true }, { ...ctx, refs })
@@ -306,7 +322,7 @@ function fieldOf(schema, { key, path, required, axes }, ctx) {
   const inner = { ...ctx, refs, depth: ctx.depth + 1 }
   const help = typeof s?.description === 'string' ? s.description : ''
   required ||= ctx.hints.need.includes(path)
-  const base = { key, path, label: ctx.hints.labels[path] ?? labelOf(key), help, required }
+  const base = { key, path, label: ctx.hints.labels[path] ?? labelOf(key), help, ...(ctx.hints.helps[path] ? { said: ctx.hints.helps[path] } : {}), required, ...(path && path === ctx.hints.oneOf[0] ? { asked: true } : {}) }
   const json = (extra) => ({ ...base, kind: 'json', ...extra })
   const pickHint = ctx.hints.picks[path]
   const listHint = ctx.hints.lists[path]
@@ -798,11 +814,13 @@ export function changesOf(was, now, names) {
 /**
  * What is wrong before sending: [{ path, why, … }], the path with a row's number in it ('edges.0.radius').
  * why: 'needed' | 'number' | 'whole' | 'min' { min } | 'max' { max } | 'over' { min } | 'under' { max } | 'json' | 'object' |
- * 'pick' | 'rows' { min } | 'most' { max }
+ * 'pick' | 'rows' { min } | 'most' { max }. oneOf: fields of which one is wanted; with none, the first is said to be needed.
  */
-export function problemsOf(fields, raw) {
+export function problemsOf(fields, raw, oneOf = []) {
   const out = []
   for (const f of fields) problemsAt(f, (raw ?? {})[f.key], f.rest ? f.path : f.key, out)
+  const of = fields.filter((f) => oneOf.includes(f.key))
+  if (of.length && !of.some((f) => holds(f, raw?.[f.key]))) out.push({ path: oneOf[0], why: 'needed' })
   return out
 }
 

@@ -4,18 +4,22 @@
 // name is in the head already, and the part before must not be the one cancelled, deleted or renamed (AUDIT-2026-11-30 U3).
 
 import { $, api, detail, shownJob, state } from './core.js'
-import { t, tn } from '../i18n.js'
+import { againWords, cancelWords } from '../beforeit.js'
+import { t } from '../i18n.js'
 import { ask, fail, notify } from '../ui.js'
+import { modelNext } from '../whichmodel.js'
 import { renderDetailHead, select } from './detail.js'
 import { refresh } from './header.js'
+import { goesWithIt } from './keptedits.js'
 import { clearDetail, restoreJobs } from './parts.js'
+import { tree } from './tree.js'
 
 // Cancel and Build again ask first when they would throw work away: a run's paid turns, a finished part's files.
 $('#d-cancel').onclick = async () => {
   const job = shownJob()
   if (!job) return
-  const turns = job.usage?.turns ?? 0
-  if (job.status === 'running' && turns && !(await ask(tn(turns, 'Cancel this run after {n} turn of modelling? Its last checkpoint is kept: you can pick up from there.', 'Cancel this run after {n} turns of modelling? Its last checkpoint is kept: you can pick up from there.')))) return
+  const first = cancelWords(job, tree?.jobId === job.id && tree.asking)
+  if (first && !(await ask(first.text, first))) return
   api(`/api/jobs/${job.id}/cancel`, { method: 'POST' }).then(refresh).catch(fail)
 }
 $('#d-pause').onclick = () => {
@@ -32,8 +36,8 @@ for (const [btn, to] of [['#d-up', 'up'], ['#d-down', 'down']]) {
 $('#d-retry').onclick = async () => {
   const job = shownJob()
   if (!job) return
-  const ai = state.settings?.pipeline?.useLlm
-  if ((job.outputs ?? []).length && !(await ask(ai ? t('Build this part again? Its STEP, STL and report are replaced, and the AI model is paid for again.') : t('Build this part again? Its STEP, STL and report are replaced.'), { ok: t('Build again') }))) return
+  const first = againWords(job, modelNext(job, state), goesWithIt(job))
+  if (first && !(await ask(first, { ok: t('Build again') }))) return
   api(`/api/jobs/${job.id}/start`, { method: 'POST' }).then(() => select(job.id)).catch(fail)
 }
 // Delete at once, with Undo: the job waits in the trash for a week (server jobs.js).

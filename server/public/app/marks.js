@@ -6,7 +6,7 @@
 import { detail, viewer } from './core.js'
 import { t } from '../i18n.js'
 
-/** Each list's buttons (a selector), its colour, and its places on the part shown: [{ at: [x, y, z], text }]. */
+/** Each list's buttons (a selector), its colour, and its places on the part shown: [{ at: [x, y, z], text, colour (its own) }]. */
 const lists = {}
 /** The list marked, and the part it is marked on ('' for none). */
 let shown = { list: '', job: '' }
@@ -38,7 +38,7 @@ export function syncMarks() {
   const at = new Map()
   for (const p of places) {
     const key = p.at.join()
-    at.set(key, { at: p.at, text: at.has(key) ? `${at.get(key).text}, ${p.text}` : p.text })
+    at.set(key, { ...p, text: at.has(key) ? `${at.get(key).text}, ${p.text}` : p.text })
   }
   viewer?.setFlags([...at.values()], colour)
 }

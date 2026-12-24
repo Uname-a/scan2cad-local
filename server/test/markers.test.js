@@ -183,7 +183,7 @@ test('dotVertices: the points within a dot and a margin, facing its way, each on
 })
 
 /** A scan to hand removeMarkerDots: export_cloud writes it, the rest answers as the engine would. */
-function fakeEngine(scan, { working = 'scan', vertices = scan.count, holes = 0, fail = [] } = {}) {
+function fakeEngine(scan, { working = 'scan', vertices = scan.count, holes = 0, fail = [], rims = null } = {}) {
   const calls = []
   const tryCall = async (tool, args) => {
     calls.push({ tool, args })
@@ -199,6 +199,7 @@ function fakeEngine(scan, { working = 'scan', vertices = scan.count, holes = 0, 
       fs.writeFileSync(args.path, Buffer.concat([Buffer.from(head), body]))
       return { json: {} }
     }
+    if (tool === 'mesh_fill_holes_preview') return { json: { list: rims } }
     if (tool === 'mesh_inspect') return { json: { working, vertices, holes: { size: args.holeSize, holes } } }
     return { json: {} }
   }
@@ -230,6 +231,26 @@ test('removeMarkerDots: every dot in one cut by its vertices and one fill — tw
   }
 })
 
+test('removeMarkerDots: the scan has holes of its own — the cuts\' own rims filled in one call, by number (GP25)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'markers-'))
+  try {
+    const scan = dotted()
+    const cuts = [...SIX.map(([x, y]) => [x, y, 7]), ...THREE.map(([x, y]) => [x, y, 4])].map(([x, y, across]) => ({ across, centre: [x + 0.2, y, 0] }))
+    // Two holes of the scan's own: one far from every dot, one beside a dot; and the last dot's cut left no rim.
+    const all = [{ across: 5, centre: [0, 22, 0] }, ...cuts.slice(0, 6), { across: 2, centre: [-28, 10.5, 0] }]
+    const eng = fakeEngine(scan, { holes: 2, rims: all.map((r, i) => ({ number: i + 1, ...r })) })
+    const out = await removeMarkerDots({ dir, ...eng })
+    const fills = eng.calls.filter((c) => c.tool === 'mesh_fill_holes')
+    assert.equal(fills.length, 1)
+    assert.deepEqual([...fills[0].args.holes].sort((a, b) => a - b), [2, 3, 4, 5, 6, 7])
+    const left = out.removed.filter((r) => !r.filled)
+    assert.equal(left.length, 1)
+    assert.ok(Math.hypot(left[0].center[0] - THREE[2][0], left[0].center[1] - THREE[2][1]) < 0.5)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('removeMarkerDots: a dot at a time where one cut or one fill would not be right', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'markers-'))
   try {
@@ -240,10 +261,10 @@ test('removeMarkerDots: a dot at a time where one cut or one fill would not be r
     await removeMarkerDots({ dir, ...eng })
     assert.deepEqual(tools(eng), [...Array(7).fill('mesh_delete_marked'), 'mesh_fill_holes'])
     assert.ok(eng.calls.find((c) => c.tool === 'mesh_delete_marked').args.region.sphere)
-    // The scan has holes that size of its own: a fill at each dot, to leave them open.
+    // The scan has holes that size of its own, and the engine lists no rims: a fill at each dot, to leave them open.
     eng = fakeEngine(scan, { holes: 2 })
     const out = await removeMarkerDots({ dir, ...eng })
-    assert.deepEqual(tools(eng), ['mesh_delete_marked', ...Array(7).fill('mesh_fill_holes')])
+    assert.deepEqual(tools(eng), ['mesh_delete_marked', 'mesh_fill_holes_preview', ...Array(7).fill('mesh_fill_holes')])
     assert.ok(eng.calls.filter((c) => c.tool === 'mesh_fill_holes').every((c) => c.args.at))
     assert.equal(out.removed.length, 7)
     // No dots: nothing but the export.

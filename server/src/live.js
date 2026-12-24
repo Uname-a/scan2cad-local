@@ -20,24 +20,26 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { isGone } from './afresh.js'
 import { readMakers } from './makers.js'
 import { applyEdits, brokenBy, brokenWords, planEdits, readModel } from './model.js'
 import { closedSolid, projectFiles, waitForBodies } from './pipeline.js'
 import { compareScore } from './profile.js'
-import { measureLiveApart, stepFacesApart } from './scanwork.js'
+import { measureLiveApart, scanMeshApart, stepFacesApart } from './scanwork.js'
+import { needsWords } from './treestate.js'
 import { checkPlane, enginePlane, freeName, makeNewSketch, UNDER } from './newsketch.js'
-import { checkOps, followed, playOp, scanCut, sheetOf, vanished } from './sketchedit.js'
+import { checkOps, openingCut, playOp, scanCut, sheetOf, vanished } from './sketchedit.js'
+import { sessionScanMesh } from './scanmesh.js'
 import { wholeAnswer } from './spilled.js'
+import { inTime, settledIn, STEP_LIMIT_MS, STOP_WAIT_MS } from './steplimit.js'
 
 /** A finished part's statuses a session may be opened on. */
 const FINISHED = new Set(['done', 'target_reached', 'not_done', 'changed'])
 /** How long a change is given to build a solid before it is said to leave none. */
 const SOLID_MS = 2000
 const LIVE_DIR = 'live'
-/** Where the scan's cut on a sketch's plane does not follow it — it lies on a face of the part — the cut is taken this far off it, mm: where it follows it most. */
-const CUT_AT = [0.3, -0.3, 1, -1]
 
-/** A refusal with a code the page reads: 'ended' (no session, or another part's), 'busy' (the engine is wanted elsewhere). */
+/** A refusal with a code the page reads: 'ended' (no session, or another part's), 'busy' (the engine is wanted elsewhere), 'stuck' (a sketch's step was given up, and the session with it). */
 export class LiveError extends Error {
   constructor(code, message) {
     super(message)
@@ -47,18 +49,21 @@ export class LiveError extends Error {
 
 export class LiveTry {
   /**
-   * busy(): why the engine cannot be had now, or null. steps: the pipeline's, for a test's own.
+   * busy(): why the engine cannot be had now, or null. steps: the pipeline's, for a test's own. stepMs: a sketch step's limit.
    */
-  constructor({ engine, jobs, log = () => {}, busy = () => null, steps = {} }) {
+  constructor({ engine, jobs, log = () => {}, busy = () => null, steps = {}, stepMs = STEP_LIMIT_MS }) {
     this.engine = engine
     this.jobs = jobs
     this.log = log
     this.busy = busy
-    this.steps = { waitForBodies, measure: measureLiveApart, readFaces: stepFacesApart, readModel, applyEdits, ...steps }
+    this.stepMs = stepMs
+    this.steps = { waitForBodies, measure: measureLiveApart, readFaces: stepFacesApart, scanMesh: scanMeshApart, readModel, applyEdits, ...steps }
     /** { id, dir, T, project, tree, mark, before, abort, latest, sheet: the sketch being changed or null, sheetLatest } */
     this.session = null
     /** The engine's work, one step after another. */
     this.work = Promise.resolve()
+    /** The engine being closed after a step that never came back, or null. */
+    this.closing = null
   }
 
   /** What the state says: the part open, or null. */
@@ -66,16 +71,17 @@ export class LiveTry {
     return this.session ? { job: this.session.id, ready: Boolean(this.session.mark) } : null
   }
 
-  #calls(s) {
+  /** The engine's calls for a session, over as soon as it is. ms: how long one may take (steplimit.js). */
+  #calls(s, ms = null) {
     const call = async (tool, args) => {
-      const r = await this.engine.call(tool, args, { signal: s.abort.signal })
+      const r = await inTime(this.engine.call(tool, args, { signal: s.abort.signal }), { ms, signal: s.abort.signal })
       return r?.json?.truncated ? { ...r, json: wholeAnswer(r.json) } : r
     }
     const tryCall = async (tool, args) => {
       try {
         return await call(tool, args)
       } catch (err) {
-        if (err.code === 'cancelled') throw err
+        if (isGone(err)) throw err
         return null
       }
     }
@@ -85,16 +91,38 @@ export class LiveTry {
   /** A step done after the ones before it, refused where its session has ended meanwhile. */
   #then(s, fn) {
     const run = this.work.then(async () => {
+      // Behind a step that was given up: the same to say, and to try again.
+      if (s.stuck) throw s.stuck
       if (this.session !== s) throw new LiveError('ended', 'The live view of this part has ended.')
       try {
         return await fn()
       } catch (err) {
+        if ((err.code === 'stuck' || err.frozen) && this.session === s) throw this.#giveUp(s, err)
         if (s.abort.signal.aborted || err.code === 'cancelled') throw new LiveError('ended', 'The live view of this part has ended.')
         throw err
       }
     })
-    this.work = run.catch(() => {})
+    // The next one after the engine is closed, where this one was given up.
+    this.work = run.catch(() => {}).then(() => this.closing)
     return run
+  }
+
+  /** A step that never came back: the engine's page is taken for dead and closed, the session over. The next one opens the part in a fresh page. */
+  #giveUp(s, err) {
+    // Found frozen before its time was over, or in a call with none of its own (pagewatch.js).
+    const how = err.frozen ? 'stopped answering' : `did not answer in ${this.stepMs / 1000} s`
+    this.log(`Live: the engine ${how}: the step is given up and the engine closed, to start afresh`)
+    this.session = null
+    s.abort.abort()
+    this.#clean(s.dir)
+    const closing = Promise.resolve(this.engine.stop?.())
+      .catch((err) => this.log(`Live: the engine could not be closed: ${err.message}`))
+      .finally(() => {
+        if (this.closing === closing) this.closing = null
+      })
+    this.closing = closing
+    s.stuck = new LiveError('stuck', `The engine ${how}: this step was given up. Try it again: the engine starts afresh.`)
+    return s.stuck
   }
 
   #of(id) {
@@ -190,7 +218,7 @@ export class LiveTry {
     s.sheetLatest = seq
     return this.#then(s, async () => {
       if (seq !== s.sheetLatest) return { seq, superseded: true }
-      const { call } = this.#calls(s)
+      const { call } = this.#calls(s, this.stepMs)
       if (s.sheet?.ref.key !== ref.key) await this.#openSheet(s, ref)
       const same = (i) => JSON.stringify(s.sheet.done[i].op) === JSON.stringify(ops[i])
       let keep = 0
@@ -201,7 +229,7 @@ export class LiveTry {
         try {
           await this.#step(s, ops[i])
         } catch (err) {
-          if (err.code === 'cancelled' || s.abort.signal.aborted) throw err
+          if (['cancelled', 'stuck', 'page_lost'].includes(err.code) || s.abort.signal.aborted) throw err
           refused = { at: i, why: err.message.replace(/^[a-z_]+: /, '') }
           break
         }
@@ -213,7 +241,7 @@ export class LiveTry {
 
   /** A step on the sketch open, and a checkpoint after it; one that leaves a piece no size is taken back and refused. */
   async #step(s, op) {
-    const { call } = this.#calls(s)
+    const { call } = this.#calls(s, this.stepMs)
     const sheet = s.sheet
     const answer = await playOp(call, sheet.id, op)
     const gone = vanished((await call('reverse_feature_list', { feature: sheet.id, detail: 'full' })).json?.sketch).filter((id) => !sheet.none.includes(id))
@@ -248,9 +276,9 @@ export class LiveTry {
     for (const { op } of kept) await this.#step(s, op)
   }
 
-  /** The scan cut on the sketch's plane, or that far along its normal; null: on it, or a little off it where it follows the sketch better by a fifth. */
+  /** The scan cut on the sketch's plane, or that far along its normal; null: where the sketch opens (sketchmath.js openingCut). */
   async #cut(s, offset) {
-    const { call } = this.#calls(s)
+    const { call } = this.#calls(s, this.stepMs)
     if (offset !== null && !Number.isFinite(offset)) throw new LiveError('bad', 'The cut needs its height.')
     const cut = async (at) => ({ offset: at, chains: await scanCut(call, s.sheet.plane, at) })
     // A new sketch has nothing for the cut to follow: what lies just under its plane is what there is to draw by.
@@ -258,15 +286,8 @@ export class LiveTry {
       const under = await cut(-enginePlane(s.sheet.ref.fresh).way * UNDER)
       return under.chains.length ? under : await cut(0)
     }
-    const on = await cut(offset ?? 0)
-    if (offset !== null) return on
-    let best = { ...on, follows: followed(s.sheet.pieces, on.chains) }
-    for (const at of best.follows > 0.8 ? [] : CUT_AT) {
-      const c = await cut(at)
-      const follows = followed(s.sheet.pieces, c.chains)
-      if (follows > best.follows + (best.offset === 0 ? 0.2 : 0)) best = { ...c, follows }
-    }
-    return { offset: best.offset, chains: best.chains }
+    if (offset !== null) return cut(offset)
+    return openingCut(cut, s.sheet.plane, s.sheet.pieces, async () => (await call('session_state', {})).json?.elements ?? [])
   }
 
   /**
@@ -293,7 +314,7 @@ export class LiveTry {
       try {
         changes = await this.steps.applyEdits(call, plan)
       } catch (err) {
-        if (err.code === 'cancelled') throw err
+        if (isGone(err)) throw err
         await back()
         return { seq, error: err.message }
       }
@@ -305,8 +326,8 @@ export class LiveTry {
       }
       if (!check || !closedSolid(check)) return { seq, solid: false, changes, before: s.before, after: null }
       // A solid, but without a feature the part had: no such part is shown.
-      const broken = await brokenBy(call, s.tree)
-      if (broken.length) return { seq, error: brokenWords(broken) }
+      const broken = await brokenBy(call, s.tree, plan)
+      if (broken.length) return { seq, error: needsWords(broken, plan.states) || brokenWords(broken) }
       if (seq < s.latest) return { seq, superseded: true }
       const dir = this.#dirFor(s, seq)
       const stl = path.join(dir, 'part.stl')
@@ -321,16 +342,29 @@ export class LiveTry {
     })
   }
 
-  /** End the session (id: only that part's); its steps under way stop, its files go. */
+  /** End the session (id: only that part's); its steps under way stop, its files go. One that does not stop is waited for a few seconds only. */
   async stop(id = null) {
     const s = this.session
-    if (!s || (id && s.id !== id)) return false
+    if (!s || (id && s.id !== id)) {
+      await this.closing
+      return false
+    }
     this.session = null
     s.abort.abort()
-    await this.work.catch(() => {})
+    if (!(await settledIn(this.work, STOP_WAIT_MS))) this.work = Promise.resolve()
     this.#clean(s.dir)
     this.log('Live: the part is closed, nothing kept')
     return true
+  }
+
+  /** The scan's triangles for the sketch editor (scanmesh.js): their file. */
+  async scanMesh(id) {
+    const s = this.#of(id)
+    s.scanMesh ??= sessionScanMesh({ dir: path.join(s.dir, LIVE_DIR), then: (fn) => this.#then(s, () => fn(this.#calls(s))), write: (args) => this.steps.scanMesh(args, { signal: s.abort.signal }) }).catch((err) => {
+      s.scanMesh = null
+      throw this.session === s ? err : new LiveError('ended', 'The live view of this part has ended.')
+    })
+    return s.scanMesh
   }
 
   /** A file of a try: 'stl', 'scan', 'reference' or 'faces', or null where it is not there. */

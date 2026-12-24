@@ -83,3 +83,6 @@ export function labelCounts(labels, size) {
   }
   return { counts, sharePct: labels.length ? Math.round((1000 * on) / labels.length) / 10 : 0 }
 }
+
+/** Whose faces are listed: 'now', the job's as it stands; 'old', from before it was built again or changed, to be read again before one is made; 'other', another job's. listed: { job: its id, at: its finished }. */
+export const listedOf = (listed, job) => (!job || listed?.job !== job.id ? 'other' : listed.at === job.finished ? 'now' : 'old')

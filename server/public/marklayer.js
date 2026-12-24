@@ -53,7 +53,9 @@ export function createMarkLayer({ el, camera, renderer, group, draw, scanColour 
     const { w, h } = size()
     const m = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(group.matrixWorld)
     const eye = group.worldToLocal(camera.position.clone()).toArray()
-    const perPixel = (depth) => (2 * depth * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / h
+    // In the flat view (flatview.js) a pixel covers as much at every depth, and every point is looked at the same way: as from far off.
+    const perPixel = camera.flat ? () => camera.mmPerPixel(null, h) : (depth) => (2 * depth * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / h
+    if (camera.flat) eye.splice(0, 3, ...group.worldToLocal(new THREE.Vector3(0, 0, 1e4 * camera.position.distanceTo(camera.lookAbout)).applyMatrix4(camera.matrixWorld)).toArray())
     return { m: m.elements, eye, perPixel, w, h }
   }
 
@@ -68,15 +70,17 @@ export function createMarkLayer({ el, camera, renderer, group, draw, scanColour 
     return seenNow
   }
 
+  const ray = new THREE.Raycaster()
   /** The point of the scan under a pixel of the canvas, or -1. */
   function pick([px, py], v = look()) {
-    const p = new THREE.Vector3((px / v.w) * 2 - 1, 1 - (py / v.h) * 2, 0.5).unproject(camera)
-    const dir = group.worldToLocal(p).sub(new THREE.Vector3(...v.eye)).normalize().toArray()
+    ray.setFromCamera(new THREE.Vector2((px / v.w) * 2 - 1, 1 - (py / v.h) * 2), camera)
+    const from = group.worldToLocal(ray.ray.origin.clone())
+    const dir = group.worldToLocal(ray.ray.origin.clone().add(ray.ray.direction)).sub(from).normalize().toArray()
     const far = new THREE.Vector3(...data.centre).distanceTo(new THREE.Vector3(...v.eye))
     const reach = Math.max(1.5 * data.spacing, 4 * v.perPixel(far))
     const s = seen(v)
     const r = reach / v.perPixel(s.index.nearest)
-    return pickPoint(data.positions, v.eye, dir, reach, s.mask, pointsIn(s.index, px - r, py - r, px + r, py + r))
+    return pickPoint(data.positions, from.toArray(), dir, reach, s.mask, pointsIn(s.index, px - r, py - r, px + r, py + r))
   }
 
   const place = (i) => [data.positions[3 * i], data.positions[3 * i + 1], data.positions[3 * i + 2]]
@@ -232,7 +236,14 @@ export function createMarkLayer({ el, camera, renderer, group, draw, scanColour 
   const up = (e) => {
     if (!stroke || e.pointerId !== pointer) return
     e.stopPropagation()
-    end(e.type === 'pointerup')
+    if (e.type === 'pointerup') return end()
+    // Called off (a second finger, or the pointer taken by the system): no mark of it stays.
+    moves = []
+    stroke = aim = null
+    showLasso([])
+    if (marks.drop()) paintAll()
+    onChange()
+    soon()
   }
   const leave = () => {
     if (stroke) return
@@ -339,6 +350,12 @@ export function createMarkLayer({ el, camera, renderer, group, draw, scanColour 
       onChange()
       draw()
     },
+    redo() {
+      end(false)
+      if (marks?.redo()) paintAll()
+      onChange()
+      draw()
+    },
     clear() {
       end(false)
       if (marks?.clear()) paintAll()
@@ -352,8 +369,7 @@ export function createMarkLayer({ el, camera, renderer, group, draw, scanColour 
     beforeDraw() {
       if (!points?.visible) return
       const { h } = size()
-      const far = new THREE.Vector3(...data.centre).applyMatrix4(group.matrixWorld).distanceTo(camera.position)
-      const mmPerPx = (2 * far * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / (h || 1)
+      const mmPerPx = camera.mmPerPixel(new THREE.Vector3(...data.centre).applyMatrix4(group.matrixWorld), h)
       points.material.size = Math.min(14, Math.max(2, (1.5 * data.spacing) / mmPerPx))
     },
     onChange(fn) {

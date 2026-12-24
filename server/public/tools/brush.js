@@ -6,6 +6,7 @@
 import { $, detail, viewer } from '../app/core.js'
 import { num } from '../format.js'
 import { language, t } from '../i18n.js'
+import { lenText } from '../lengths.js'
 import { MAX_MARKED_SHARE, packBits, toBase64, unpackPoints } from '../marks.js'
 import { openTool } from './bar.js'
 
@@ -59,7 +60,7 @@ function markRadius() {
 }
 function showMarkSize() {
   const r = markRadius()
-  const text = `${num(2 * r, 2 * r < 10 ? 1 : 0)} mm`
+  const text = lenText(2 * r, 2 * r < 10 ? 1 : 0)
   $('#mk-size-mm').textContent = text
   $('#mk-size').setAttribute('aria-valuetext', text)
   viewer?.marks().setRadius(r)
@@ -121,7 +122,11 @@ export async function setMarkTool(name) {
     view.tabIndex = 0
     view.setAttribute('role', 'application')
     view.setAttribute('aria-label', t('The scan: what is marked is left out'))
-  } else for (const a of ['tabindex', 'role', 'aria-label']) view.removeAttribute(a)
+  } else {
+    view.removeAttribute('tabindex')
+    view.setAttribute('role', 'img')
+    view.setAttribute('aria-label', t('The part in 3D. The tools over it and the panel beside it do the work.'))
+  }
   showMarks()
 }
 
@@ -155,7 +160,7 @@ $('#mk-size').oninput = showMarkSize
 $('#mk-undo').onclick = () => viewer?.marks().undo()
 $('#mk-clear').onclick = () => viewer?.marks().clear()
 const MARK_ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
-// The brush's keys, before the view's own: on the view itself the arrows aim and Space paints; [ ] and Ctrl + Z anywhere but a field.
+// The brush's keys, before the view's own: on the view itself the arrows aim and Space paints; [ ], Ctrl + Z and Ctrl + Y anywhere but a field.
 document.addEventListener(
   'keydown',
   (e) => {
@@ -167,6 +172,7 @@ document.addEventListener(
     const ctrl = e.ctrlKey || e.metaKey
     const step = MARK_ARROWS[e.key]
     if (ctrl && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'z') layer.undo()
+    else if (ctrl && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'y') layer.redo()
     else if (!ctrl && (e.key === '[' || e.key === ']')) {
       $('#mk-size').value = String(Number($('#mk-size').value) + (e.key === ']' ? 4 : -4))
       showMarkSize()

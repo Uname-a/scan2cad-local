@@ -96,16 +96,38 @@ export function writePng({ width, height, data }) {
 const PART_SHARE = 0.06
 
 /** The first of a sheet's views (three across, two down), its background clear, cut to the part: its large shapes; null where it shows nothing. */
-export function firstView(sheet) {
-  const [w, h] = [Math.floor(sheet.width / 3), Math.floor(sheet.height / 2)]
+export const firstView = (sheet, opts) => cutPart(sheet, { ...opts, width: Math.floor(sheet.width / 3), height: Math.floor(sheet.height / 2) })
+
+/** The pixels drawn that are in a block of three by three all drawn, as a mask of w × h: what is thinner is gone. */
+function opened(w, h, drawn) {
+  const is = new Uint8Array(w * h)
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (drawn(x, y)) is[y * w + x] = 1
+  const out = new Uint8Array(w * h)
+  for (let y = 1; y < h - 1; y++)
+    for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x
+      if (!(is[i] && is[i - 1] && is[i + 1] && is[i - w - 1] && is[i - w] && is[i - w + 1] && is[i + w - 1] && is[i + w] && is[i + w + 1])) continue
+      for (const j of [i - w, i, i + w]) out.fill(1, j - 1, j + 2)
+    }
+  return out
+}
+
+/**
+ * The part in the top left width × height of a picture (all of it by default), its background clear, cut to its large
+ * shapes; null where it shows nothing. differs: how far from the background's colour a pixel is the part's; lines: false
+ * leaves lines one or two pixels wide out (a coordinate plane's edge, an axis); least: the pixels a part has at least.
+ */
+export function cutPart(sheet, { width: w = sheet.width, height: h = sheet.height, differs = 10, lines = true, least = 1 } = {}) {
   if (w < 8 || h < 8) return null
   const at = (x, y) => (y * sheet.width + x) * 4
   // Its corner is the background.
   const bg = sheet.data.subarray(at(1, 1), at(1, 1) + 4)
-  const shows = (x, y) => {
+  const drawn = (x, y) => {
     const o = at(x, y)
-    return sheet.data[o + 3] > 8 && (bg[3] <= 8 || Math.max(Math.abs(sheet.data[o] - bg[0]), Math.abs(sheet.data[o + 1] - bg[1]), Math.abs(sheet.data[o + 2] - bg[2])) > 10)
+    return sheet.data[o + 3] > 8 && (bg[3] <= 8 || Math.max(Math.abs(sheet.data[o] - bg[0]), Math.abs(sheet.data[o + 1] - bg[1]), Math.abs(sheet.data[o + 2] - bg[2])) > differs)
   }
+  const thick = lines ? null : opened(w, h, drawn)
+  const shows = lines ? drawn : (x, y) => thick[y * w + x] === 1
   // Each shape its number, and how many pixels it has.
   const of = new Int32Array(w * h)
   const sizes = [0]
@@ -128,6 +150,7 @@ export function firstView(sheet) {
       }
     }
   const most = sizes.reduce((a, b) => Math.max(a, b), 0)
+  if (most < least) return null
   const part = (x, y) => of[y * w + x] > 0 && sizes[of[y * w + x]] >= PART_SHARE * most
   let [x0, y0, x1, y1] = [w, h, -1, -1]
   for (let y = 1; y < h - 1; y++)
@@ -150,9 +173,8 @@ export function firstView(sheet) {
   return { width: W, height: H, data }
 }
 
-/** A picture within width × height, whole, in the middle, the rest clear: each pixel the mean of those it covers. */
-export function fitted(img, width, height) {
-  const room = 0.94
+/** A picture within width × height, whole, in the middle, the rest clear (room: the share of it filled): each pixel the mean of those it covers. */
+export function fitted(img, width, height, room = 0.94) {
   const k = Math.min((width * room) / img.width, (height * room) / img.height)
   const [w, h] = [Math.max(1, Math.round(img.width * k)), Math.max(1, Math.round(img.height * k))]
   const [ox, oy] = [Math.floor((width - w) / 2), Math.floor((height - h) / 2)]
@@ -208,6 +230,15 @@ export function sheetOf(outDir) {
   } catch {
     return null
   }
+}
+
+/** Fewer pixels than this in a sheet's first view, the pale planes and the thin lines aside, are its numbers and axes: no part. */
+const NO_PART = 1500
+
+/** Whether a sheet's file is one that shows no part: a run kept before its workspace was put on screen first (pipeline.js). One not to be read is taken as it is. */
+export function emptySheet(file) {
+  const sheet = readPng(fs.readFileSync(file))
+  return Boolean(sheet) && !firstView(sheet, { differs: 45, lines: false, least: NO_PART })
 }
 
 /** Put a part's picture into its G-code: after the slicer's own head, unless it has one. Returns the sizes put in. */

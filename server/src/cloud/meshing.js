@@ -41,6 +41,7 @@ import { MESH_OPS, checkMeshStep } from './meshops.js'
 import { TEXTURED_FORMATS, stlArea, stlMeasures, writeMeshAs } from './files.js'
 import { madeUpOf } from './madeup.js'
 import { closeCloudApart, cloudToSplatsApart } from '../cloudwork.js'
+import { isGone, throughFreeze } from '../afresh.js'
 import { wrapCloud } from '../pipeline.js'
 import { whole } from '../spilled.js'
 import { apart } from './work.js'
@@ -136,7 +137,7 @@ async function rawMesh({ dir, mesh, raw, call, tryCall, log, signal }) {
           await call('export_stl', { path: file })
           how = `one closed skin, gaps under ${w.gap} mm bridged`
         } catch (err) {
-          if (signal?.aborted || err.code === 'cancelled') throw err
+          if (signal?.aborted || isGone(err)) throw err
           log(`${err.message.split(':')[0]}. Closed by its normals, as it is`)
           how = `closed by its normals, ${byNormals.words}, not mended`
           drawnAcross = byNormals.drawnAcross
@@ -291,15 +292,22 @@ async function shapeMesh({ ctx, mesh, area, log }) {
  * volume, edge (a triangle's average edge, mm), holes: { count, list: [{ number, across, perimeter, centre, fill }] },
  * doctor: { faults, kinds }, shaped, steps: [{ id, did, error, ms }], files, how, drawnAcross (mm², or null), at } —
  * and the raw mesh's record
- * (state.mesh.raw).
+ * (state.mesh.raw). The engine's page frozen under it (pagewatch.js): once more on a fresh one, the raw mesh not made
+ * again where it had come that far; a second freeze ends it.
  */
-export async function buildMesh({ dir, name, mesh, engine, settings, signal, log = () => {}, stage = () => {} }) {
+export async function buildMesh({ mesh, signal, log = () => {}, ...rest }) {
+  let raw = mesh.raw
+  const attempt = () => meshOnce({ ...rest, mesh: { ...mesh, raw }, signal, log, onRaw: (r) => (raw = r) })
+  return throughFreeze({}, { log, signal }, attempt, { read: () => null }, 'mesh')
+}
+
+async function meshOnce({ dir, name, mesh, engine, settings, signal, log, stage = () => {}, onRaw }) {
   const call = async (tool, args) => whole(await engine.call(tool, args, { signal }))
   const tryCall = async (tool, args) => {
     try {
       return await call(tool, args)
     } catch (err) {
-      if (err.code === 'cancelled') throw err
+      if (isGone(err)) throw err
       log(`${tool} refused: ${err.message}`)
       return null
     }
@@ -308,6 +316,9 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
   await call('session_reset', { discard: true })
   stage('mesh', 70)
   const raw = await rawMesh({ dir, mesh, raw: mesh.raw, call, tryCall, log, signal })
+  onRaw(raw)
+  // How long a change to the mesh takes, all of it but the mesh made from the points: said before the next one.
+  const began = Date.now()
   // CLEANUP.md K71: spikes taken off the mesh as made, in a worker, before the engine opens it.
   let made = rawFile(dir)
   let spikes = null
@@ -366,7 +377,7 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
       await call('mesh_export', { part: 'edited', path: to, format: 'stl' })
       return true
     } catch (err) {
-      if (err.code === 'cancelled' || !/no edited copy/i.test(err.message)) throw err
+      if (isGone(err) || !/no edited copy/i.test(err.message)) throw err
       return false
     }
   }
@@ -381,18 +392,42 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
     edited = false
     return did
   }
+  // STUDIO.md W69: the flat face a cut was closed with, drawn over without triangles of no area, and opened as the mesh.
+  const flatten = async (plane) => {
+    if (!(await writeEdited(stepIn))) return
+    const { changed } = await apart('evenFlat', { from: stepIn, to: stepOut, plane }, { signal })
+    if (!changed) return
+    await call('scan_open', { path: stepOut, discard: true, units: 'mm' })
+    made = stepOut
+  }
+  // CLEANUP.md K18: the vertices a brush's stroke covers, numbered as the engine has them: the mesh so far opened as the
+  // scan, and written out as its points.
+  const within = async (spheres) => {
+    if (edited && (await writeEdited(stepOut))) {
+      await call('scan_open', { path: stepOut, discard: true, units: 'mm' })
+      made = stepOut
+    }
+    edited = false
+    const file = path.join(cleanDir(dir), 'mesh-points.ply')
+    try {
+      if (!(await tryCall('export_cloud', { format: 'ply', path: file })) || !fs.existsSync(file)) return null
+      return await apart('within', { file, spheres }, { signal })
+    } finally {
+      fs.rmSync(file, { force: true })
+    }
+  }
   for (const step of mesh.steps ?? []) {
     if (!step.enabled) continue
     const t = Date.now()
     try {
       const taken = ['delete', 'keep'].includes(step.op)
-      const did = await MESH_OPS[step.op].apply({ call, take, holes: classed, mesh: { spacing, triangles: now.triangles ?? 0 } }, step.params)
+      const did = await MESH_OPS[step.op].apply({ call, take, flatten, within, holes: classed, mesh: { spacing, triangles: now.triangles ?? 0 } }, step.params)
       // Triangles taken off leave a file of their own, no edited copy, unless their holes were filled after.
       if (!taken || did.filled) edited = true
       now = await inspect(settings?.holeSize ?? 8)
       steps.push({ id: step.id, did, triangles: now.triangles ?? null, ms: Date.now() - t })
     } catch (err) {
-      if (err.code === 'cancelled') throw err
+      if (isGone(err)) throw err
       steps.push({ id: step.id, error: err.message, ms: Date.now() - t })
       log(`Mesh step ${step.op} not applied: ${err.message}`)
     }
@@ -500,6 +535,7 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
       drawnAcross: raw.drawnAcross ?? null,
       madeUp: { area: Math.round(madeUp.area), share: +madeUp.share.toFixed(4), reach: +madeUp.reach.toFixed(3) },
       texture: texture ? { kept: texture.kept, baked: texture.baked, width: texture.width, height: texture.height, picture: texture.picture, ...(texture.from ? { from: texture.from, frames: texture.frames, seen: texture.seen, unseen: texture.unseen } : {}) } : null,
+      ms: Date.now() - began,
       at: new Date().toISOString(),
     },
   }

@@ -30,12 +30,13 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprot
 import { DONE, connect, expandInputs, freeFolder, pause } from './scan2cad.mjs'
 import { filesOf } from '../src/openfiles.js'
 import { agentTools } from '../src/agent.js'
+import { DIRS, axesAsked } from '../src/axes.js'
 import { stateLines } from '../src/cloud/aiclean.js'
 
 /** How long a call is waited for before it answers "still working", ms. */
 export const ANSWER_MS = Number(process.env.SCAN2CAD_MCP_ANSWER_MS) || 45000
 
-const WORDS = { done: 'met', target_reached: 'target reached', not_done: 'not done', changed: 'changed', failed: 'failed', cancelled: 'cancelled', waiting: 'waiting to be looked at in the app', interrupted: 'cut short when the app stopped', paused: 'paused in the app' }
+const WORDS = { done: 'met', target_reached: 'target reached', not_done: 'not done', changed: 'changed', failed: 'failed', cancelled: 'cancelled', waiting: 'waiting to be looked at in the app', byhand: 'waiting for the person to model it in Studio, in the app', interrupted: 'cut short when the app stopped', paused: 'paused in the app' }
 
 const INSTRUCTIONS = `Scan2CAD Local turns a 3D scan (STL, PLY, OBJ, 3MF or a point cloud) into a parametric CAD part, exported as STEP and STL with a report.
 
@@ -47,6 +48,8 @@ You model the part, in the app's own model's place:
 A call still running after ${Math.round(ANSWER_MS / 1000)} s answers "still working": call scan2cad_wait to collect it. One job at a time; scan2cad_jobs lists the jobs waiting for an agent, scan2cad_join takes one up.
 
 A scan can also be dropped in the app with "Model it with your own AI agent" ticked: when the person asks you to take up the job waiting in Scan2CAD Local, call scan2cad_jobs, then scan2cad_join with its id, and go on from step 2.
+
+The job waiting may be a change asked for in Studio, the app's window for editing a finished part: scan2cad_jobs says so, and gives the person's words. scan2cad_join answers with the part as it stands there. Make that one change with banana and banana_batch, no more, and call finish: nothing is modelled from nothing, checked or exported then. The person watches each step, and keeps the change or not in Studio. A call answered with "this change is over" means they stopped it.
 
 Or use the app as it is, without modelling yourself:
 - scan2cad_build { files } builds the part the app's own way (its AI model as set up in the app, or its built-in route) and answers with the result, the files copied beside the scan.
@@ -66,6 +69,9 @@ const BUILD_FIELDS = {
   pieces: { type: 'boolean', description: 'The files are pieces of one part, merged before modelling.' },
   out: { type: 'string', description: 'Where the part\'s files go; a folder beside the scan, "<scan name> CAD", by default.' },
 }
+
+/** A direction on the part (axes.js): an axis's name, or its x, y and z. */
+const WAY = { anyOf: [{ type: 'string', enum: DIRS }, { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 }] }
 
 /** The tools: the app's own model's four, and the ones that start, follow and collect a job. */
 export function toolList() {
@@ -120,11 +126,16 @@ export function toolList() {
     },
     {
       name: 'scan2cad_axes',
-      description: 'Set which way a part sits and run it again with its hints: up, the direction on the part as it lies now that is to be +Z, and x, the one that is to be +X. Both as they are ("+z", "+x") runs it again as it lies, or confirms the axes of a part waiting for them.',
+      description: 'Set which way a part sits and run it again with its hints. Give up, the direction on the part as it lies now that is to be +Z, and one of x, the direction that is to be +X, or front, the direction that is to look to the front (-Y). Each is an axis ("+z") for a quarter turn, or a direction [x, y, z] of any length for any other turn: the normal of a flat face, say, for a scan that lies a few degrees askew. Or give square: true alone, and the scan is stood square by the lean the last run read of it as a whole. up "+z" with x "+x" runs it again as it lies, or confirms the axes of a part waiting for them.',
       inputSchema: {
         type: 'object',
-        properties: { job: { type: 'string' }, up: { type: 'string', enum: ['+x', '-x', '+y', '-y', '+z', '-z'] }, x: { type: 'string', enum: ['+x', '-x', '+y', '-y', '+z', '-z'] } },
-        required: ['up', 'x'],
+        properties: {
+          job: { type: 'string' },
+          up: { ...WAY, description: 'The direction that is to be +Z, in the axes the last run left the part in.' },
+          x: { ...WAY, description: 'The direction that is to be +X. One not at right angles to up is laid square to it.' },
+          front: { ...WAY, description: 'In place of x: the direction that is to look to the front (-Y), such as the normal of the front face.' },
+          square: { type: 'boolean', description: 'true, with none of the others: stand the scan square by the lean the last run read of all its flat and round faces. Nothing is run where it stands square already.' },
+        },
       },
     },
     { name: 'scan2cad_report', description: 'A finished part\'s report, as Markdown: the verdict and its numbers, how it was built, what was inferred, the warnings.', inputSchema: { type: 'object', properties: { job: { type: 'string' } } } },
@@ -192,7 +203,11 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
   async function briefOf(api, id) {
     for (;;) {
       const a = await api.get(`/api/jobs/${id}/agent`)
+      if (current?.id === id) current.studio = a.open && a.studio === true
+      if (a.open && a.studio) return text(`Job ${id}: a change asked for in Studio, on a finished part as it is open there: not a part to model from nothing. The brief follows; read it whole and follow it.\n\n${a.brief}`)
       if (a.open) return text(`Job ${id}: the scan is prepared. The brief follows; read it whole and follow it.\n\n${a.brief}`)
+      if (DONE.has(a.status) && a.over) return text(a.over, true)
+      if (a.held) return text(`Job ${id} is queued, and cannot start while ${a.held}. Call scan2cad_join with it once the person has closed that.`, true)
       if (DONE.has(a.status)) return text(`Job ${id} did not reach modelling: ${WORDS[a.status] ?? a.status}. scan2cad_result says why.`, true)
       if (a.external === false) return text(`Job ${id} is not one started for an AI agent.`, true)
       await pause(1500)
@@ -243,7 +258,7 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
   /** One of the agent's calls, run on the job's engine by the app. */
   async function agentCall(api, name, args) {
     const r = await api.post(`/api/jobs/${current.id}/agent`, { name, args })
-    if (r.finished) return { finish: true, result: text(r.content) }
+    if (r.finished) return { finish: !r.studio, result: text(r.content) }
     const content = [{ type: 'text', text: String(r.content ?? '') }]
     for (const im of r.images ?? []) content.push({ type: 'image', data: im.data, mimeType: im.mime || 'image/png' })
     return { result: { content, ...(r.isError ? { isError: true } : {}) } }
@@ -262,10 +277,10 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
     // (AUDIT-2026-11-30 S3).
     if (args.job !== undefined && !(typeof args.job === 'string' && /^[\w-]{1,64}$/.test(args.job))) return text('job must be a job id, as scan2cad_jobs lists them.', true)
     if (name === 'scan2cad_jobs') {
-      const { sessions, coming = [] } = await api.get('/api/agent')
-      const lines = sessions.map((x) => `${x.job} — ${x.name}: waiting since ${x.since}, ${x.calls} calls`)
+      const { sessions, coming = [], held = null } = await api.get('/api/agent')
+      const lines = sessions.map((x) => x.studio ? `${x.job} — ${x.name}: a change asked for in Studio, on the finished part as it is open there (not a part to model from nothing): "${x.change}"; waiting since ${x.since}, ${x.calls} calls` : `${x.job} — ${x.name}: waiting since ${x.since}, ${x.calls} calls`)
       // Started in the app for an agent, the scan still queued or being prepared: scan2cad_join waits for its brief.
-      for (const x of coming) lines.push(`${x.job} — ${x.name}: ${x.status === 'queued' ? 'queued in the app' : x.status === 'waiting' ? 'waiting to be looked at in the app' : `its scan being prepared (${x.stage ?? 'starting'})`}; scan2cad_join waits for it`)
+      for (const x of coming) lines.push(`${x.job} — ${x.name}: ${x.status === 'queued' ? `queued in the app${held ? ` (${held}: it starts once that is closed)` : ''}` : x.status === 'waiting' ? 'waiting to be looked at in the app' : `its scan being prepared (${x.stage ?? 'starting'})`}; scan2cad_join waits for it`)
       if (!lines.length) lines.push('No job is waiting for an AI agent.')
       if (current) lines.push(`You are on job ${current.id} (${current.name}).`)
       return text(lines.join('\n'))
@@ -277,10 +292,12 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
     }
     if (name === 'scan2cad_join') {
       const s = await api.get(`/api/jobs/${args.job}`)
-      current = { id: args.job, name: s.job?.name, out: args.out ? path.resolve(args.out) : null }
+      current = { id: args.job, name: s.job?.name, out: args.out ? path.resolve(args.out) : current?.id === args.job ? current.out : null }
       return settle('waiting for the scan to be prepared', briefOf(api, args.job))
     }
     if (name === 'scan2cad_start' || name === 'scan2cad_build') {
+      // The part open in Studio has the engine: a scan sent now would wait for the very change you are on.
+      if (current?.studio && (await api.get(`/api/jobs/${current.id}/agent`)).studio) return text(`You are on a change in Studio (${current.name}): make it and call finish first. A scan cannot be prepared while that part is open there.`, true)
       const state = await api.get('/api/state')
       if (!state.settings?.engine?.consent) return text('Open Scan2CAD Local once and accept the engine\'s note, then try again.', true)
       let scans
@@ -315,8 +332,22 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
         const hints = job?.hints ?? []
         return text(hints.length ? `Hints on ${job.name}, used by its next run:\n${hints.map(hintLine).join('\n')}` : `No hints on ${job?.name ?? id}.`)
       }
+      let axes
+      if (args.square === true) {
+        if ([args.up, args.x, args.front].some((v) => v !== undefined)) return text('square stands the scan by itself: give it alone, or up with x or front.', true)
+        const askew = (await api.get(`/api/jobs/${id}`)).result?.align?.askew
+        if (!askew?.up || !askew.x) return text('How the scan leans as a whole is not known for this part: give up, and x or front.', true)
+        if (!(askew.deg > 0)) return text('The scan as a whole stands square already: nothing was run. To run it as it lies, or confirm its axes, give up "+z" and x "+x".')
+        axes = { up: askew.up, x: askew.x }
+      } else {
+        try {
+          axes = axesAsked(args)
+        } catch (err) {
+          return text(err.message, true)
+        }
+      }
       const was = current?.id === id ? current : { id, name: (await api.get(`/api/jobs/${id}`)).job?.name, out: null }
-      await api.post(`/api/jobs/${id}/axes`, { up: args.up, x: args.x })
+      await api.post(`/api/jobs/${id}/axes`, axes)
       current = was
       const external = (await api.get(`/api/jobs/${id}/agent`)).external === true
       return external ? settle('waiting for the scan to be prepared', briefOf(api, id)) : settle('building the part', finished(api, was))
@@ -348,7 +379,7 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
         // finish recorded: the app checks, reviews and exports; the files copied beside the scan.
         return finished(api, job)
       })
-      return settle(name === 'finish' ? 'checking, reviewing and exporting the part' : `working on ${name === 'banana' ? args.tool || 'that call' : name}`, run)
+      return settle(name === 'finish' && job.studio ? 'ending the change' : name === 'finish' ? 'checking, reviewing and exporting the part' : `working on ${name === 'banana' ? args.tool || 'that call' : name}`, run)
     }
     return text(`Unknown tool ${name}.`, true)
   }

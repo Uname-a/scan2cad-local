@@ -16,6 +16,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
+import { orElse } from './afresh.js'
 import { cutAtLimit, fallbackReason, isKeyRefused } from './llm.js'
 import { PATH_KEYS, confineCall, opensSession, pathKeys } from './enginetools.js'
 import { overhangWords } from './profile.js'
@@ -1026,7 +1027,7 @@ export const MET_END = 5
 export const stayLeft = (maxSteps) => Math.max(10, Math.ceil(maxSteps / 4))
 
 /**
- * Run the agent. Returns { finish, steps, usage, error? }.
+ * Run the agent. Returns { finish, steps, usage, error?, lost? }; lost: the error, where the engine's page was gone.
  * opts: { engine, llm, reviewer?, job: { id, dir, name }, context: string, maxSteps, contextTokens?, signal, log, onEvent,
  *   instruction?, onTurnEnd?(usage), pauseSignal?(), language?, fallback?, fallbackRefused?, overhangs?, angles?(), curves?() } —
  *   curves: the curves the part's sketches draw as rows of short lines (pipeline.js sketchCurves; curvesNote). angles:
@@ -1197,7 +1198,7 @@ export async function runAgent(opts) {
         // checkpoint not saved), the call is tried again at once.
         if (err.code === 'wait-stopped') {
           log('Pausing while the model was waited for: stopped where the last turn left the part')
-          if (opts.onTurnEnd) await opts.onTurnEnd({ ...usage }).catch((e) => log(`Checkpoint not saved: ${e.message}`))
+          if (opts.onTurnEnd) await opts.onTurnEnd({ ...usage }).catch((e) => (e.code === 'page_lost' ? Promise.reject(e) : log(`Checkpoint not saved: ${e.message}`)))
           if (signal?.aborted) throw Object.assign(new Error('Cancelled'), { code: 'cancelled' })
           waitAnyway = true
           continue
@@ -1611,7 +1612,7 @@ export async function runAgent(opts) {
       messages.push({ role: 'tool', results, images })
       chars += results.reduce((n, x) => n + x.content.length, 0) + images.length * IMAGE_CHAR_COST
       // After each turn (opts.onTurnEnd): the pipeline saves its checkpoint every few. Never stops the run.
-      if (opts.onTurnEnd) await opts.onTurnEnd({ ...usage }).catch((err) => log(`Checkpoint not saved: ${err.message}`))
+      if (opts.onTurnEnd) await opts.onTurnEnd({ ...usage }).catch((err) => (err.code === 'page_lost' ? Promise.reject(err) : log(`Checkpoint not saved: ${err.message}`)))
 
       // A finish with no closed solid in the session: sent back once, while there are turns to build one in. A smaller
       // model finished on features that were all refused, its summary saying they were added (Qwen3 30B A3B, 30 Nov);
@@ -1634,7 +1635,7 @@ export async function runAgent(opts) {
       // with the verdict's own list, while there are turns to do it in.
       if (finish && !opts.instruction && !verdictPassed && finish.status !== 'met' && maxSteps - usage.turns >= 3) {
         verdictPassed = true
-        const review = (await engine.call('reverse_body_review', { picture: false, places: 6 }, { signal }).catch(() => null))?.json
+        const review = (await engine.call('reverse_body_review', { picture: false, places: 6 }, { signal }).catch(orElse(null)))?.json
         const target = review?.target
         const onOverhangs = overhangPlacesNote(overhangPlaces(review?.places, opts.overhangs))
         const left = maxSteps - usage.turns
@@ -1672,7 +1673,7 @@ Close it as rule 12 says — honestly; never by skipping or replacing real geome
     await closeTranscript()
     if (err.code === 'cancelled') throw err
     // A refused key (AUDIT Q4) ends the job, not the model alone: pipeline.js stops there, its checkpoint kept.
-    return { finish, usage, stoppedBy, fallback: switched, best, error: err.message || String(err), ...(isKeyRefused(err) ? { keyRefused: true, model: active.label } : {}), ...(reviewerError ? { reviewer: { error: reviewerError } } : {}) }
+    return { finish, usage, stoppedBy, fallback: switched, best, error: err.message || String(err), ...(err.code === 'page_lost' ? { lost: err } : {}), ...(isKeyRefused(err) ? { keyRefused: true, model: active.label } : {}), ...(reviewerError ? { reviewer: { error: reviewerError } } : {}) }
   }
   await closeTranscript()
   return { finish, usage, stoppedBy, fallback: switched, best, ...(reviewerError ? { reviewer: { error: reviewerError } } : {}) }
@@ -1682,7 +1683,7 @@ async function secondOpinion({ engine, reviewer, finish, signal, log, addUsage, 
   try {
     log(`Asking the second-opinion model (${reviewer.label})`)
     const review = await engine.call('reverse_body_review', { picture: true, inline: true }, { signal })
-    const views = await engine.call('view_render', { views: ['iso', 'top', 'front', 'right'], width: 1024, height: 768 }, { signal }).catch(() => null)
+    const views = await engine.call('view_render', { views: ['iso', 'top', 'front', 'right'], width: 1024, height: 768 }, { signal }).catch(orElse(null))
     const images = [...review.images, ...(views?.images ?? [])].slice(0, 4)
     const system = 'You are a senior CAD engineer reviewing a reverse-engineered part against its 3D scan. Be specific and brief: name concrete, checkable corrections (missing features, wrong radii, wrong form, inferred geometry that the evidence contradicts or that should be inferred from symmetry or patterns). Up to 8 numbered points. No pleasantries.'
     const text = `The modeller's own finish:\n${JSON.stringify(finish, null, 1).slice(0, 6000)}\n\nThe latest review (the volume error and deviation places):\n${hide((review.text || '').slice(0, 9000))}`
@@ -1702,6 +1703,7 @@ async function secondOpinion({ engine, reviewer, finish, signal, log, addUsage, 
     addUsage(r.usage, reviewer.label)
     return r.text?.trim() || null
   } catch (err) {
+    if (err.code === 'page_lost') throw err
     // Its key refused (AUDIT Q4): said plainly, in the log and the report; the part finishes without the review.
     if (isKeyRefused(err)) {
       const said = `The second-opinion model (${reviewer.label}) refused its key (${firstLine(err.message).slice(0, 200)}): the part was finished without its review. Set a new key for it in Settings → AI model.`

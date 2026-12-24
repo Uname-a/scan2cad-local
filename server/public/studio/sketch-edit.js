@@ -12,21 +12,22 @@
 
 import { t } from '../i18n.js'
 import { dropSketch, initSketcher, openSketch, sketchKey } from '../sketcher.js'
-import { followed, playOp, scanCut, sheetOf, vanished } from '../sketchmath.js'
+import { openingCut, playOp, scanCut, sheetOf, vanished } from '../sketchmath.js'
 import { ask, fail, notify } from '../ui.js'
-import { call, emit, featureFull, on, refreshShape, session } from './session.js'
+import { api } from './api.js'
+import { call, emit, featureFull, on, refreshShape, save, session } from './session.js'
 import { $, popMenu } from './shell-ui.js'
 import { plainly } from './tool-run.js'
-import { picked, setPicked, viewer } from './view.js'
+import { picked, seeThrough, setPicked, viewer } from './view.js'
 
-/** Where the scan's cut on the sketch's plane does not follow it — it lies on a face of the part — the cut is taken this far off, mm (src/live.js CUT_AT). */
-const CUT_AT = [0.3, -0.3, 1, -1]
-/** An empty sketch on a face: the scan is cut this far into the part, mm (src/newsketch.js UNDER). */
-const UNDER = 0.4
 /** So many steps are made one of: the engine's history holds 64, and the mark before the edit is to stay in it. */
 const FOLD = 40
 /** And after so many marks: the engine keeps the last 100. */
 const MARKS = 80
+/** The engine calls a step is made of: quick ones, given up where they never come back. */
+const STEP = /^(reverse_sketch_edit|reverse_section_(stack|outline))$/
+/** In place of the mark before a sketch made just now, once the engine it was taken in is gone: no such mark, so Cancel takes the sketch out by hand. */
+const GONE = 'gone'
 
 /**
  * The edit open, or null: { id, name, fresh (made just now), start (the mark before all of it), bar (what puts the
@@ -43,7 +44,12 @@ export const sketching = () => Boolean(e)
 
 /** An engine tool, nothing built after it; a refusal thrown in the engine's words, less the field it names ("add.rounds[0]: …"). */
 async function tool(name, args = {}) {
-  const r = await call(name, args, { quiet: true })
+  const r = await call(name, args, { quiet: true, step: STEP.test(name) })
+  if (r.lost) {
+    // The engine is a fresh one, with the part as it was before the edit: start() begins again, and the steps are played again.
+    if (e) Object.assign(e, { start: e.fresh ? GONE : null, mark: null, done: [], unfolded: 0, marks: 0, opened: false })
+    throw Object.assign(new Error(r.error), { code: 'stuck' })
+  }
   if (!r.ok) throw Object.assign(new Error(plainly(r.error).replace(/^(?=\S*[.[])[\w.[\]]+: /, '')), { code: r.stopped ? 'stopped' : 'refused' })
   return r
 }
@@ -81,12 +87,20 @@ export function editSketch(id = null, { before = null } = {}) {
   openSketch({ job: session.job, sketch: f.id, name: f.name, T: session.T, fresh: e.fresh })
 }
 
-/** The bar put just under the sketch, and what is needed to come back. */
-async function start() {
+/** The bar put just under the sketch, and what is needed to come back. saying(text): what is under way, in the editor. */
+async function start(saying = () => {}) {
   const now = e
+  saying(t('Saving the part as it stands, to come back to…'))
+  // One that cannot be written costs what a step given up goes back to, not the edit.
+  await save().catch((err) => {
+    if (err.code === 'ended') throw err
+  })
+  saying(t('Opening the sketch…'))
   now.start ??= await markNow()
   now.whole = await featureFull(now.id)
   if (!now.whole?.sketch) throw new Error(t('The engine does not know this feature any more.'))
+  // The window gone from here on, the service puts the bar back (src/studio.js sketch).
+  await api('studio', { body: { action: 'sketch', sketch: { id: now.id, bar: now.bar } } })
   await tool('reverse_feature_rollback', { after: now.id, detail: 'none' })
   Object.assign(now, { mark: await markNow(), plane: now.whole.plane, pieces: now.whole.sketch.entities ?? [], none: vanished(now.whole.sketch), opened: true })
 }
@@ -189,19 +203,7 @@ async function backTo(now, n) {
 async function cutAt(now, offset) {
   const cut = async (at) => ({ offset: at, chains: await scanCut(tool, now.plane, at) })
   if (offset !== null) return cut(offset)
-  if (now.pieces.every((x) => x.construction)) {
-    // Nothing to follow: a face is cut just under it.
-    const under = now.plane.kind === 'bodyFace' ? await cut(-UNDER) : null
-    return under?.chains.length ? under : cut(0)
-  }
-  const first = await cut(0)
-  let best = { ...first, follows: followed(now.pieces, first.chains) }
-  for (const at of best.follows > 0.8 ? [] : CUT_AT) {
-    const c = await cut(at)
-    const follows = followed(now.pieces, c.chains)
-    if (follows > best.follows + (best.offset === 0 ? 0.2 : 0)) best = { ...c, follows }
-  }
-  return { offset: best.offset, chains: best.chains }
+  return openingCut(cut, now.plane, now.pieces, () => session.state.elements)
 }
 
 // ---- the end
@@ -287,11 +289,17 @@ export function initSketchEdit() {
     hide: () => hold(false),
     closed: () => {
       e = null
+      if (!session.ended) api('studio', { body: { action: 'sketch', sketch: null } }).catch(() => {})
       const then = after
       after = null
       viewer()?.canvas.focus?.()
       emit('tool')
       if (!session.ended) then?.()
+    },
+    scan: {
+      ui: async () => (await api('/api/state')).settings?.ui,
+      keep: (ui) => api('/api/settings', { body: { ui } }),
+      through: seeThrough,
     },
   })
   document.addEventListener('keydown', keys, true)

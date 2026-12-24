@@ -24,6 +24,15 @@ export function addLogLine(l, scroll = true, index = null) {
   countLog()
 }
 
+/** The activity of the part now shown, in place of the one before's: its lines, and how many, none too. */
+export function showLog(lines) {
+  const ol = $('#d-log')
+  ol.innerHTML = ''
+  lines.forEach((l, i) => addLogLine(l, false, i))
+  countLog()
+  ol.scrollTop = ol.scrollHeight
+}
+
 // The activity, filtered by kind (the steps, the model's notes, the tools it used, the errors), and copied as text.
 const LOG_KINDS = { stage: ['stage'], thought: ['thought'], tool: ['tool', 'tool-error'], error: ['error', 'tool-error'], image: ['image'] }
 /** A picture the model saw (saved in the job's agent folder), small in its line; a click opens it full size (AUDIT U13). */
@@ -55,7 +64,7 @@ $('#log-copy').onclick = async () => {
 
 // A small Markdown renderer for the report: headings, tables, lists, bold.
 export function mdToHtml(md) {
-  const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\*(.+?)\*/g, '<i>$1</i>').replace(/`(.+?)`/g, '<code>$1</code>')
+  const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\*(?!\s)(.+?)(?<!\s)\*/g, '<i>$1</i>').replace(/`(.+?)`/g, '<code>$1</code>')
   const out = []
   const lines = md.split('\n')
   for (let i = 0; i < lines.length; i++) {
@@ -74,8 +83,13 @@ export function mdToHtml(md) {
       while (i < lines.length && lines[i].startsWith('|')) rows.push(lines[i++])
       i--
       const cells = (r) => r.split('|').slice(1, -1).map((c) => c.trim())
-      const body = rows.filter((r) => !/^\|[-\s|]+\|$/.test(r))
-      out.push(`<table>${body.map((r, k) => `<tr>${cells(r).map((c) => (k === 0 && rows[1] && /^\|[-\s|]+\|$/.test(rows[1]) ? `<th>${inline(c)}</th>` : `<td>${inline(c)}</td>`)).join('')}</tr>`).join('')}</table>`)
+      // The line of dashes under a head, one that says which side the figures stand on too (---:); a head left blank is none.
+      // The head is one, so that a table that goes on over a printed page has it again there (STUDIO.md W87).
+      const line = (r) => /^\|[-:\s|]+\|$/.test(r)
+      const headed = rows.length > 1 && line(rows[1]) && !line(rows[0])
+      const body = rows.filter((r) => !line(r))
+      const row = (r, tag) => `<tr>${cells(r).map((c) => `<${tag}>${inline(c)}</${tag}>`).join('')}</tr>`
+      out.push(`<table>${headed ? `<thead>${row(body.shift(), 'th')}</thead>` : ''}<tbody>${body.map((r) => row(r, 'td')).join('')}</tbody></table>`)
     } else if (/^- /.test(l)) {
       const items = []
       while (i < lines.length && /^- /.test(lines[i])) items.push(lines[i++].slice(2))

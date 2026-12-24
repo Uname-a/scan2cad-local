@@ -9,6 +9,7 @@
 
 import path from 'node:path'
 import fs from 'node:fs'
+import { isGone } from './afresh.js'
 import { ext } from './meshprep.js'
 
 /**
@@ -69,7 +70,7 @@ export async function mergePieces({ others, unitsOf, call, tryCall, log, pairsOf
       await call('mesh_merge_open', { path: file, units: unitsOf(file).units })
     } catch (err) {
       // An engine without Merge scans (older than the pin that has it), or a file it cannot read.
-      if (err.code === 'cancelled') throw err
+      if (isGone(err)) throw err
       log(`${name} could not be opened to merge: ${err.message}`)
       done.push({ file: name, merged: false, why: err.message })
       continue
@@ -79,7 +80,7 @@ export async function mergePieces({ others, unitsOf, call, tryCall, log, pairsOf
       const pairs = pairsOf(name)
       placement = (await call('mesh_merge_place', pairs ? { pairs } : {})).json?.placement
     } catch (err) {
-      if (err.code === 'cancelled') throw err
+      if (isGone(err)) throw err
       await tryCall('mesh_merge_clear', {}, { quiet: true })
       log(`${name} could not be placed on the scan: ${err.message}`)
       done.push({ file: name, merged: false, why: err.message })

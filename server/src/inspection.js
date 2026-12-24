@@ -11,12 +11,15 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { sectionSvg } from './sections.js'
 import { mark } from '../public/i18n.js'
+import { sizesIn } from '../public/lengths.js'
+import { placesOf, wrongAt } from '../public/places.js'
 import { checkWords } from './scancheck.js'
 import { surenessWords } from './sureness.js'
 import { pointsWords } from './points.js'
 import { translatorFor } from './locale.js'
 import { reportBrand } from './settings.js'
 import { LOOSER_FACTOR } from './looser.js'
+import { fieldLines } from './partfields.js'
 
 const VERSION = (() => {
   try {
@@ -28,7 +31,15 @@ const VERSION = (() => {
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const num = (x, d = 3) => (typeof x === 'number' && Number.isFinite(x) ? Number(x.toFixed(d)).toString() : '—')
-const at = (p) => (Array.isArray(p) ? p.map((c) => num(c, 1)).join(', ') : '—')
+const html = esc
+/** The texts that say the unit in a word, as they read in inches. */
+const IN_INCHES = {
+  'Modelled by {who}. Lengths in millimetres; places in the run’s axes, the files in the scanner’s own coordinates.': mark('Modelled by {who}. Lengths in inches; places in the run’s axes, the files in the scanner’s own coordinates and in millimetres.'),
+  'Modelled by {who}. Lengths in millimetres; places in the run’s axes, as exported.': mark('Modelled by {who}. Lengths in inches; places in the run’s axes, as exported. The files are in millimetres.'),
+  'Lengths in millimetres; places in the CAD part’s own coordinates.': mark('Lengths in inches; places in the CAD part’s own coordinates.'),
+  'Lengths in millimetres.': mark('Lengths in inches.'),
+  '{file}: {triangles} triangles, {size} mm across, in {units} scaled to mm.': mark('{file}: {triangles} triangles, {size} mm across, its file in {units}.'),
+}
 
 const VERDICT = {
   done: [mark('Met'), 'ok'],
@@ -51,9 +62,16 @@ const CSS = `
 body { margin: 0; font: 9.5pt/1.4 "Segoe UI", "Helvetica Neue", Arial, "Yu Gothic UI", "Meiryo", "Microsoft YaHei", "Malgun Gothic", "Noto Sans CJK JP", sans-serif; color: var(--ink); background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 h1 { font-size: 17pt; margin: 0; letter-spacing: -0.01em; }
 h2 { font-size: 11.5pt; margin: 16px 0 6px; padding-bottom: 3px; border-bottom: 1.5px solid var(--ink); break-after: avoid; }
+/* On paper (STUDIO.md W87): a heading keeps the sentence under it and the table's first rows; a long name breaks rather than push the page wide, which the printer answers with smaller print. */
+h2 + .note { break-after: avoid; }
+h1, .meta, .built, .note, li, td, .tile { overflow-wrap: anywhere; } td.n { white-space: nowrap; }
+tbody tr:nth-child(-n + 2):not(:last-child), tbody tr:nth-last-child(2) { break-after: avoid; }
 .head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; padding-bottom: 8px; border-bottom: 3px solid var(--accent); }
 .head .kind { font-size: 8.5pt; text-transform: uppercase; letter-spacing: 0.12em; color: var(--accent); font-weight: 600; }
-.head .meta { text-align: right; color: var(--dim); font-size: 8.5pt; white-space: nowrap; }
+.head > div:first-child { flex: 1 1 58%; min-width: 0; } .head .meta { flex: 0 1 auto; max-width: 42%; text-align: right; color: var(--dim); font-size: 8.5pt; }
+.fields { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 14px; margin: 8px 0 0; }
+.fields div { break-inside: avoid; overflow-wrap: anywhere; } .fields .wide { grid-column: 1 / -1; white-space: pre-line; }
+.fields dt { color: var(--dim); font-size: 8pt; } .fields dd { margin: 0; font-weight: 600; } .fields .wide dd { font-weight: 400; }
 .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
 .tile { border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; background: var(--soft); break-inside: avoid; }
 .tile .k { color: var(--dim); font-size: 8pt; }
@@ -62,7 +80,7 @@ h2 { font-size: 11.5pt; margin: 16px 0 6px; padding-bottom: 3px; border-bottom: 
 .tile.ok .v { color: var(--ok); } .tile.warn .v { color: var(--warn); } .tile.bad .v { color: var(--bad); }
 .note { color: var(--dim); font-size: 8.5pt; margin: 4px 0 0; }
 figure { margin: 6px 0 0; break-inside: avoid; }
-figure img { width: 100%; border: 1px solid var(--line); border-radius: 3px; display: block; }
+figure img { max-width: 100%; max-height: 104mm; border: 1px solid var(--line); border-radius: 3px; display: block; }
 figcaption { color: var(--dim); font-size: 8pt; margin-top: 3px; }
 .legend { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 8pt; color: var(--dim); }
 .legend > span:not(.bar) { white-space: nowrap; }
@@ -74,7 +92,7 @@ th { background: var(--soft); font-weight: 600; }
 tr { break-inside: avoid; }
 td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
 .pin { display: inline-block; min-width: 16px; height: 16px; line-height: 16px; border-radius: 8px; text-align: center; color: #fff; font-weight: 700; font-size: 7.5pt; }
-.pin.missing { background: #c62828; } .pin.excess { background: #1e4fd8; }
+.pin.missing { background: #c62828; } .pin.excess { background: #1e4fd8; } .pin.carried { background: #8a5a00; }
 ul { margin: 4px 0 0; padding-left: 16px; } li { margin: 2px 0; }
 .warning { color: var(--bad); }
 .built { color: var(--dim); font-size: 8.5pt; margin: 6px 0 0; }
@@ -88,18 +106,30 @@ ul { margin: 4px 0 0; padding-left: 16px; } li { margin: 2px 0; }
  * folder (for the pictures), base the files' common name, lang the app's
  * language (src/locale.js). What the AI model wrote stays as it wrote it.
  * brand: the client's company and logo at its head (AUDIT F13; settings.js reportBrand), or null.
+ * sizes: the unit its lengths are in, 'mm' or 'in' (public/lengths.js): every figure of it, the places' too.
  */
-export function renderInspection(r, { outDir, base, sections = [], lang = 'en', brand = null }) {
-  const { t, tn } = translatorFor(lang)
+export function renderInspection(r, { outDir, base, sections = [], lang = 'en', brand = null, sizes = 'mm' }) {
+  const own = translatorFor(lang)
+  const sz = sizesIn(sizes, { num: sizes === 'in' ? (x, d) => (typeof x === 'number' ? x.toFixed(d) : '—') : num })
+  const tn = own.tn
+  const t = sz.inches ? (key, vars) => own.t(IN_INCHES[key] ?? key, vars) : own.t
+  // Checked against the person's CAD part (inspect.js), it is that part the paper speaks of: nothing was modelled.
+  const cad = (part, theirs, vars) => t(r.inspect ? theirs : part, vars)
+  // Every sentence and head goes through here on its way into the page: names are left as they are.
+  const names = [r.name, r.scanFile, r.inspect?.reference, r.inspect?.points?.file, brand?.company, ...Object.values(r.fields ?? {}), ...(r.standards ?? []).map((s) => s.standard?.label)].filter((x) => typeof x === 'string')
+  const esc = sz.inches ? (s) => html(sz.words(s, { keep: names, bare: true })) : html
+  const at = (p) => (Array.isArray(p) ? p.map((c) => sz.num(c, 1)).join(', ') : '—')
   const T = r.tolerance?.T
   const rv = r.review ?? {}
   // Checked against the person's CAD part (inspect.js): pass or fail, and the part's material read the other way round.
   const iv = r.inspect?.verdict ?? null
   const [verdictKey, tone] = iv ? (iv.untold ? [mark('Cannot be told'), 'warn'] : iv.pass ? [mark('Pass'), 'ok'] : [mark('Fail'), 'bad']) : (VERDICT[r.status] ?? [null, 'warn'])
-  const verdict = verdictKey ? t(verdictKey) : (r.status ?? '—')
   // The verdict's own target: at the model's looser T where the part was judged at it (looser.js), as the Markdown report has it (AUDIT-2026-11-30 V6).
   const judged = r.judgedAt ?? null
   const target = judged?.target ?? rv.target
+  // Built with no AI model there is no target to meet: a close part is not "Not met" in red (STUDIO.md W87).
+  const noTarget = !iv && !r.inspect && !r.agent && r.status === 'not_done' && target?.target == null
+  const verdict = noTarget ? t('No target set') : verdictKey ? t(verdictKey) : (r.status ?? '—')
   const prov = r.provenance
   const deviation = picture(outDir, `${base}_deviation.png`)
   const model = picture(outDir, `${base}_model.png`)
@@ -120,6 +150,9 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
     H.push(`<div class="brand">${logo}${brand.company ? `<span class="co">${esc(brand.company)}</span>` : ''}</div>`)
   }
   H.push(`<div class="head"><div><div class="kind">${esc(r.inspect ? t('Inspection against the CAD part') : t('Inspection report'))}</div><h1>${esc(r.name)}</h1></div><div class="meta">${esc(when)}<br>${esc(t('Scan: {file}', { file: r.scanFile }))}<br>${r.inspect ? `${esc(t('CAD part: {file}', { file: r.inspect.reference }))}<br>` : ''}Scan2CAD Local ${esc(VERSION)}</div></div>`)
+  // The part's own fields (partfields.js): its number, revision and customer, what it is made of and how, and in what words.
+  const fields = fieldLines(r.fields, t)
+  if (fields.length) H.push(`<dl class="fields">${fields.map((x) => `<div${x.key === 'description' || x.key === 'note' ? ' class="wide"' : ''}><dt>${esc(x.label)}</dt><dd>${esc(x.value)}</dd></div>`).join('')}</dl>`)
 
   // The numbers that say whether the part holds to the scan.
   const verdictNote = [
@@ -128,19 +161,22 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
     iv ? (r.inspect.check ? t('the scanner ±{e} mm by its last check ({date})', { e: num(r.inspect.check.errorMm, 3), date: r.inspect.check.date ?? '—' }) : t('no check of the scanner on record')) : '',
     iv ? '' : r.status === 'changed' ? t('against the scan: {pct} %', { pct: num(rv.withinT, 1) }) : target?.target != null ? t('target {pct} % within ±{T} mm', { pct: num(target.target, 0), T: num(target.tolerance ?? judged?.T ?? T) }) : '',
     r.status === 'target_reached' ? t('the plan’s verdict still open') : '',
+    noTarget ? t('the figures beside it say how close the part comes to the scan') : '',
   ]
   const tiles = [
-    { k: t('Verdict'), v: verdict, s: verdictNote.filter(Boolean).join(' · '), tone },
+    { k: t('Verdict'), v: verdict, s: verdictNote.filter(Boolean).join(' · '), tone: noTarget ? '' : tone },
     { k: t('Within ±{T} mm', { T: num(T) }), v: `${num(rv.withinT, 1)} %`, s: `${t('of the scan')} · ${r.tolerance?.why ?? ''}` },
     // The share at the T the verdict was given at, beside the run's (V6).
     judged ? { k: t('Judged at ±{T} mm', { T: num(judged.T) }), v: `${num(judged.withinT, 1)} %`, s: `${t('the model’s own tolerance, counted up to {factor}× T with the STL watertight', { factor: LOOSER_FACTOR })}${judged.cut ? ` · ${t('it chose ±{T} mm', { T: num(judged.modelT) })}` : ''}` } : null,
-    { k: t('RMS / 95th percentile'), v: `${num(rv.rms)} / ${num(rv.p95)} mm`, s: t('distance from the scan to the part') },
+    { k: t('RMS / 95th percentile'), v: `${num(rv.rms)} / ${num(rv.p95)} mm`, s: cad(mark('distance from the scan to the part'), mark('distance from the scan to the CAD part')) },
+    // A broken part carried on past its scan (pastbreak.js): the share without the scan at the break, beside the whole one.
+    rv.thisSide ? { k: t('This side of the break'), v: `${num(rv.thisSide.withinT, 1)} %`, s: t('within ±{T} mm, the {pct} % of the scan at the break left out', { T: num(T), pct: num(rv.thisSide.leftOutPct, 1) }) } : null,
     r.inspect?.fit ? { k: t('Fit to the CAD part'), v: `RMS ${num(r.inspect.fit.rms)} mm`, s: t('{n} points matched; the scan moved into its coordinates, so places here are where the drawing has them', { n: r.inspect.fit.matched ?? '—' }) } : null,
-    { k: r.inspect ? t('Material beyond / short of the CAD part') : t('Material missing / extra'), v: `${num(rv.missing?.volume, 1)} / ${num(rv.excess?.volume, 1)} mm³`, s: t('{missing} % / {extra} % of the volume', { missing: num(rv.missing?.share, 2), extra: num(rv.excess?.share, 2) }) },
+    rv.missing || rv.excess ? { k: r.inspect ? t('Material beyond / short of the CAD part') : t('Material missing / extra'), v: `${num(rv.missing?.volume, 1)} / ${num(rv.excess?.volume, 1)} mm³`, s: t('{missing} % / {extra} % of the volume', { missing: num(rv.missing?.share, 2), extra: num(rv.excess?.share, 2) }) } : null,
     // The tolerable band beside T (AUDIT Q3), and the angle check (Q2).
     r.bands?.tolerable ? { k: t('Within ±{T} mm, tolerable', { T: num(r.bands.tolerable.mm) }), v: `${num(r.bands.tolerable.pct, 1)} %`, s: Number(T) !== r.bands.ideal.mm ? t('±{T} mm, the ideal: {pct} %', { T: num(r.bands.ideal.mm), pct: num(r.bands.ideal.pct, 1) }) : t('of the scan') } : null,
     r.angles ? { k: t('Angles, ±{deg}°', { deg: num(r.angles.limitDeg, 1) }), v: r.angles.off ? tn(r.angles.off, '{n} off', '{n} off') : t('All within'), s: t('{read} planes and axes read, {pairs} pairs', { read: r.angles.faces.read, pairs: r.angles.pairs.checked }), tone: r.angles.off ? 'bad' : 'ok' } : null,
-    prov ? { k: t('Surface measured'), v: `${num(prov.backedPct, 1)} %`, s: t('inferred {pct} % — no scan behind it', { pct: num(prov.inferredPct, 1) }) } : null,
+    prov ? { k: t('Surface measured'), v: `${num(prov.backedPct, 1)} %`, s: cad(mark('inferred {pct} % — no scan behind it'), mark('{pct} % of the CAD part has no scan near it'), { pct: num(prov.inferredPct, 1) }) } : null,
     // bodyVolume is 0 where it is not held against the STL (threads loosened, a replacement piece): the STL's own then (V6).
     r.stl ? { k: t('Solid'), v: r.stl.manifold ? t('Watertight') : t('Not watertight'), s: `${num(r.stl.bodyVolume || r.stl.volume, 1)} mm³`, tone: r.stl.manifold ? 'ok' : 'bad' } : null,
   ].filter(Boolean)
@@ -148,10 +184,15 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
   const u = r.agent?.usage
   const built = r.agent
     ? `${r.agent.external ? t('your own AI agent') : r.agent.model}${r.agent.fallback ? ` → ${r.agent.fallback.to}` : ''}, ${u?.turns != null ? tn(u.turns, '{n} turn', '{n} turns') : '—'}${u?.costKnown && u.cost ? `, $${u.cost.toFixed(2)}` : ''}`
-    : t('the built-in route (no AI model)')
+    : r.route === 'hand'
+      ? t('a person, by hand in Studio')
+      : t('the built-in route (no AI model)')
   H.push(
     `<p class="built">${esc(
-      r.exportFrame === 'scan'
+      // Checked against the person's own CAD part (inspect.js): no one modelled anything.
+      r.inspect
+        ? `${t('Nothing was modelled: the scan was held against {file}, the CAD part that came with it.', { file: r.inspect.reference })} ${r.inspect.fit ? t('Lengths in millimetres; places in the CAD part’s own coordinates.') : t('Lengths in millimetres.')}`
+        : r.exportFrame === 'scan'
         ? t('Modelled by {who}. Lengths in millimetres; places in the run’s axes, the files in the scanner’s own coordinates.', { who: built })
         : t('Modelled by {who}. Lengths in millimetres; places in the run’s axes, as exported.', { who: built }),
     )}</p>`,
@@ -159,21 +200,23 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
   if (r.agent && target?.next && r.status !== 'done') H.push(`<p class="note">${esc(t('Still open: {what}.', { what: String(target.next).split(' — ')[0].replace(/^not done: /, '') }))}</p>`)
 
   // The colour map and its callouts.
-  H.push(`<h2>${esc(t('Deviation: the part against the scan'))}</h2>`)
-  const places = rv.places ?? []
+  H.push(`<h2>${esc(cad(mark('Deviation: the part against the scan'), mark('Deviation: the scan against the CAD part')))}</h2>`)
+  const places = placesOf(rv)
   if (deviation) {
-    H.push(`<figure><img src="${deviation}" alt="${esc(t('Deviation map'))}"><figcaption>${esc(t('The scan coloured by its distance from the part, the scale ±{T} mm; each numbered pin a place over tolerance, listed below.', { T: num(T) }))}</figcaption></figure>`)
-    H.push(`<div class="legend"><span>−${num(T)} mm</span><span class="bar"></span><span>+${num(T)} mm</span><span>${esc(t('Red: the scan stands outside the part (material missing on the part). Blue: inside it (material extra).'))}</span></div>`)
+    H.push(`<figure><img src="${deviation}" alt="${esc(t('Deviation map'))}"><figcaption>${esc(!places.length ? t('The scan coloured by how far it lies off, the scale ±{T} mm; each numbered pin a place over tolerance, not measured one by one in this check.', { T: num(T) }) : cad(mark('The scan coloured by its distance from the part, the scale ±{T} mm; each numbered pin a place over tolerance, listed below.'), mark('The scan coloured by its distance from the CAD part, the scale ±{T} mm; each numbered pin a place over tolerance, listed below.'), { T: num(T) }))}</figcaption></figure>`)
+    H.push(`<div class="legend"><span>−${sz.num(T)} ${sz.unit}</span><span class="bar"></span><span>+${sz.num(T)} ${sz.unit}</span><span>${esc(cad(mark('Red: the scan stands outside the part (material missing on the part). Blue: inside it (material extra).'), mark('Red: the scan stands outside the CAD part (material beyond it). Blue: inside it (short of it).')))}</span></div>`)
   } else if (places.length) {
     // No map pictured, but places over T: say so, not that there are none (V6).
     H.push(`<p class="note">${esc(t('The deviation map was not pictured; the places over ±{T} mm are listed below.', { T: num(T) }))}</p>`)
   } else {
-    H.push(`<p class="note">${esc(views ? t('No place over ±{T} mm to point at: the part on the scan is pictured below.', { T: num(T) }) : t('No place over ±{T} mm to point at.', { T: num(T) }))}</p>`)
+    H.push(`<p class="note">${esc(views ? cad(mark('No place over ±{T} mm to point at: the part on the scan is pictured below.'), mark('No place over ±{T} mm to point at: the CAD part on the scan is pictured below.'), { T: num(T) }) : t('No place over ±{T} mm to point at.', { T: num(T) }))}</p>`)
   }
   if (places.length) {
-    H.push(`<table><thead><tr><th>#</th><th>${esc(t('On the part'))}</th><th class="n">${esc(t('Deepest, mm'))}</th><th class="n">${esc(t('Volume, mm³'))}</th><th class="n">${esc(t('Area, mm²'))}</th><th>${esc(t('Where (x, y, z mm)'))}</th><th>${esc(t('Face made by'))}</th></tr></thead><tbody>`)
+    // The person's own CAD part came as one body: which face is whose has nothing to say.
+    const made = !r.inspect || new Set(places.map((p) => p.madeBy).filter(Boolean)).size > 1
+    H.push(`<table><thead><tr><th>#</th><th>${esc(cad(mark('On the part'), mark('Against the CAD part')))}</th><th class="n">${esc(t('Deepest, mm'))}</th><th class="n">${esc(t('Volume, mm³'))}</th><th class="n">${esc(t('Area, mm²'))}</th><th>${esc(t('Where (x, y, z mm)'))}</th>${made ? `<th>${esc(t('Face made by'))}</th>` : ''}</tr></thead><tbody>`)
     for (const p of places) {
-      H.push(`<tr><td><span class="pin ${p.kind === 'excess' ? 'excess' : 'missing'}">${esc(p.n)}</span></td><td>${esc(r.inspect ? (p.kind === 'excess' ? t('Short of the CAD part') : t('Beyond the CAD part')) : p.kind === 'excess' ? t('Material extra') : t('Material missing'))}${p.region ? ` — ${esc(p.region)}` : ''}</td><td class="n">${num(p.maxDepth, 2)}</td><td class="n">${num(p.mm3, 1)}</td><td class="n">${num(p.area, 1)}</td><td>${at(p.at)}</td><td>${esc(p.face?.madeBy ?? '—')}</td></tr>`)
+      H.push(`<tr><td><span class="pin ${p.kind}">${esc(p.n)}</span></td><td>${esc(wrongAt(p, t, { inspect: Boolean(r.inspect) }))}${p.region ? ` — ${esc(p.region)}` : ''}</td><td class="n">${sz.num(p.mm, 2)}</td><td class="n">${sz.volume(p.mm3, 1)}</td><td class="n">${sz.area(p.area, 1)}</td><td>${at(p.at)}</td>${made ? `<td>${esc(p.madeBy || '—')}</td>` : ''}</tr>`)
     }
     H.push('</tbody></table>')
   }
@@ -182,8 +225,8 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
   const mids = sections.filter((x) => x.level === 50)
   if (mids.length) {
     H.push(`<h2>${esc(t('Sections through the middle'))}</h2>`)
-    for (const x of mids) H.push(`<figure>${sectionSvg(x, { width: 680 }).replace('<svg ', '<svg style="width:100%;height:auto" ')}</figure>`)
-    H.push(`<p class="note">${esc(t('The part’s outline over the scan cut at the same plane, each scan point coloured by its distance from it on the ±T scale above. Each is in the results as a DXF.'))}</p>`)
+    for (const x of mids) H.push(`<figure>${sectionSvg(x, { width: 680, maxHeight: 290, sizes }).replace('<svg ', '<svg style="max-width:100%;height:auto" ')}</figure>`)
+    H.push(`<p class="note">${esc(cad(mark('The part’s outline over the scan cut at the same plane, each scan point coloured by its distance from it on the ±T scale above. Each is in the results as a DXF.'), mark('The CAD part’s outline over the scan cut at the same plane, each scan point coloured by its distance from it on the ±T scale above. Each is in the results as a DXF.')))}</p>`)
   }
 
   // The angle check (angles.js): each plane and axis against the scan, then the pairs meant parallel, square, 45° or coaxial.
@@ -193,16 +236,16 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
     const word = { ok: t('within'), off: t('off'), unread: t('not read'), 'as-scanned': t('as the scan has it'), look: t('check it') }
     const what = (e) => (e?.kind === 'datum' || !e ? t('the {axis} axis', { axis: e?.id ?? '?' }) : `${e.kind === 'plane' ? t('plane {id}', { id: e.id }) : t('axis {id}', { id: e.id })}${e.features?.length ? ` (${e.features.slice(0, 2).join(', ')})` : ''}`)
     const REL = { parallel: t('parallel to'), square: t('square to'), '45°': t('at 45° to'), coaxial: t('coaxial with') }
-    H.push(`<h2>${esc(t('Angles: ±{deg}°', { deg: num(ang.limitDeg, 1) }))}</h2><p class="note">${esc(t('Each flat face and each round face’s axis against the scan under it; then the pairs within {window}° of parallel, square, 45° or coaxial, with each other and with the part’s axes, against the exact angle.', { window: num(ang.windowDeg, 0) }))}</p>`)
+    H.push(`<h2>${esc(t('Angles: ±{deg}°', { deg: num(ang.limitDeg, 1) }))}</h2><p class="note">${esc(cad(mark('Each flat face and each round face’s axis against the scan under it; then the pairs within {window}° of parallel, square, 45° or coaxial, with each other and with the part’s axes, against the exact angle.'), mark('Each flat face and each round face’s axis of the CAD part against the scan under it; then the pairs within {window}° of parallel, square, 45° or coaxial, with each other and with the CAD part’s axes, against the exact angle.'), { window: num(ang.windowDeg, 0) }))}</p>`)
     const read = ang.elements.filter((e) => e.verdict !== 'unread').slice(0, 12)
     if (read.length) {
       H.push(`<table><thead><tr><th>${esc(t('Face'))}</th><th>${esc(t('Where (x, y, z mm)'))}</th><th class="n">${esc(t('Against the scan'))}</th><th class="n">±</th><th>${esc(t('Verdict'))}</th></tr></thead><tbody>`)
-      for (const e of read) H.push(`<tr><td>${esc(what(e))}${e.diameter ? ` Ø${num(e.diameter, 2)}` : ''}</td><td>${at(e.at)}</td><td class="n">${deg(e.tiltDeg)}</td><td class="n">${deg(e.seDeg)}</td><td class="${e.verdict === 'off' ? 'warning' : ''}">${esc(word[e.verdict])}</td></tr>`)
+      for (const e of read) H.push(`<tr><td>${esc(what(e))}${e.diameter ? ` Ø${sz.num(e.diameter, 2)}` : ''}</td><td>${at(e.at)}</td><td class="n">${deg(e.tiltDeg)}</td><td class="n">${deg(e.seDeg)}</td><td class="${e.verdict === 'off' ? 'warning' : ''}">${esc(word[e.verdict])}</td></tr>`)
       H.push('</tbody></table>')
     }
     const pairs = ang.pairList.slice(0, 12)
     if (pairs.length) {
-      H.push(`<table><thead><tr><th>${esc(t('Pair'))}</th><th class="n">${esc(t('Off on the part'))}</th><th class="n">${esc(t('Off on the scan'))}</th><th>${esc(t('Verdict'))}</th></tr></thead><tbody>`)
+      H.push(`<table><thead><tr><th>${esc(t('Pair'))}</th><th class="n">${esc(cad(mark('Off on the part'), mark('Off on the CAD part')))}</th><th class="n">${esc(t('Off on the scan'))}</th><th>${esc(t('Verdict'))}</th></tr></thead><tbody>`)
       for (const p of pairs) H.push(`<tr><td>${esc(`${what(p.a)} ${REL[p.relation]} ${what(p.b)}`)}</td><td class="n">${deg(p.offDeg)}</td><td class="n">${deg(p.scanOffDeg)}</td><td class="${p.verdict === 'off' ? 'warning' : ''}">${esc(word[p.verdict])}</td></tr>`)
       H.push('</tbody></table>')
     }
@@ -215,22 +258,22 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
     const SHOWN = 60
     H.push(`<h2>${esc(t('Named points'))}</h2><p class="note">${esc(pointsWords(pts, t))}. ${esc(t('From {file}: each point read where the scan meets the line through it along its normal; deviation outward +.', { file: pts.file }))}</p>`)
     H.push(`<table><thead><tr><th>${esc(t('Point'))}</th><th>${esc(t('Nominal (x, y, z mm)'))}</th><th class="n">${esc(t('Deviation, mm'))}</th><th class="n">±</th><th>${esc(t('Verdict'))}</th></tr></thead><tbody>`)
-    for (const p of pts.points.slice(0, SHOWN)) H.push(`<tr><td>${esc(p.name)}</td><td>${at(p.nominal)}</td><td class="n">${p.deviationMm == null ? '—' : num(p.deviationMm, 3)}</td><td class="n">${num(p.tolMm, 3)}</td><td class="${p.verdict === 'out' ? 'warning' : ''}">${esc(word[p.verdict])}</td></tr>`)
+    for (const p of pts.points.slice(0, SHOWN)) H.push(`<tr><td>${esc(p.name)}</td><td>${at(p.nominal)}</td><td class="n">${p.deviationMm == null ? '—' : sz.num(p.deviationMm, 3)}</td><td class="n">${sz.num(p.tolMm, 3)}</td><td class="${p.verdict === 'out' ? 'warning' : ''}">${esc(word[p.verdict])}</td></tr>`)
     H.push('</tbody></table>')
     if (pts.points.length > SHOWN) H.push(`<p class="note">${esc(t('And {n} more, in the points CSV beside this report.', { n: pts.points.length - SHOWN }))}</p>`)
   }
 
   // Sizes against standards.
   if (r.standards?.length) {
-    H.push(`<h2>${esc(t('Sizes read against standards'))}</h2><table><thead><tr><th>${esc(t('Feature'))}</th><th class="n">${esc(t('Count'))}</th><th class="n">${esc(t('Measured, mm'))}</th><th class="n">${esc(t('Built, mm'))}</th><th>${esc(t('Standard'))}</th><th>${esc(t('Verdict'))}</th></tr></thead><tbody>`)
-    for (const s of r.standards) H.push(`<tr><td>${esc(s.feature)} <span class="note">(${esc(s.side === 'bore' ? t('hole') : t('peg'))})</span></td><td class="n">${esc(s.count)}</td><td class="n">Ø${num(s.measured, 2)}</td><td class="n">Ø${num(s.built, 2)}</td><td>${esc(s.standard?.label ?? '—')}</td><td>${esc(s.verdict ?? '')}</td></tr>`)
+    H.push(`<h2>${esc(t('Sizes read against standards'))}</h2><table><thead><tr><th>${esc(t('Feature'))}</th><th class="n">${esc(t('Count'))}</th><th class="n">${esc(t('Measured, mm'))}</th><th class="n">${esc(cad(mark('Built, mm'), mark('On the CAD part, mm')))}</th><th>${esc(t('Standard'))}</th><th>${esc(t('Verdict'))}</th></tr></thead><tbody>`)
+    for (const s of r.standards) H.push(`<tr><td>${esc(s.feature)} <span class="note">(${esc(s.side === 'bore' ? t('hole') : t('peg'))})</span></td><td class="n">${esc(s.count)}</td><td class="n">Ø${sz.num(s.measured, 2)}</td><td class="n">Ø${sz.num(s.built, 2)}</td><td>${esc(s.standard?.label ?? '—')}</td><td>${esc(s.verdict ?? '')}</td></tr>`)
     H.push('</tbody></table>')
   }
 
   // Where the part comes from.
   if (prov?.byFeature?.length) {
-    H.push(`<h2>${esc(t('Where the part comes from'))}</h2><p class="note">${esc(t('Each face sampled against the scan at ±{T} mm: measured where the scan is behind it, inferred where it is not (unseen, omitted or rebuilt).', { T: num(prov.T) }))}</p>`)
-    H.push(`<table><thead><tr><th>${esc(t('Feature'))}</th><th class="n">${esc(t('Faces'))}</th><th class="n">${esc(t('Measured'))}</th><th class="n">${esc(t('Partly'))}</th><th class="n">${esc(t('Inferred'))}</th><th class="n">${esc(t('Surface measured'))}</th></tr></thead><tbody>`)
+    H.push(`<h2>${esc(cad(mark('Where the part comes from'), mark('Where the scan covers the CAD part')))}</h2><p class="note">${esc(cad(mark('Each face sampled against the scan at ±{T} mm: measured where the scan is behind it, inferred where it is not (unseen, omitted or rebuilt).'), mark('Each face of the CAD part sampled against the scan: within ±{T} mm of it, partly, or with no scan near it.'), { T: num(prov.T) }))}</p>`)
+    H.push(`<table><thead><tr><th>${esc(t('Feature'))}</th><th class="n">${esc(t('Faces'))}</th><th class="n">${esc(cad(mark('Measured'), mark('Within ±T')))}</th><th class="n">${esc(t('Partly'))}</th><th class="n">${esc(cad(mark('Inferred'), mark('No scan')))}</th><th class="n">${esc(t('Surface measured'))}</th></tr></thead><tbody>`)
     for (const f of prov.byFeature) H.push(`<tr><td>${esc(f.feature)}</td><td class="n">${f.faces}</td><td class="n">${f.measured}</td><td class="n">${f.partial}</td><td class="n">${f.inferred}</td><td class="n">${num(f.backedPct, 1)} %</td></tr>`)
     H.push('</tbody></table>')
   }
@@ -264,9 +307,10 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
 
   // The part pictured.
   if (model || views) {
-    H.push(`<h2>${esc(t('The part'))}</h2>`)
-    if (model) H.push(`<figure><img src="${model}" alt="${esc(t('The part'))}"><figcaption>${esc(t('The part from six sides, the scan hidden.'))}</figcaption></figure>`)
-    if (views) H.push(`<figure><img src="${views}" alt="${esc(t('The part on the scan'))}"><figcaption>${esc(t('The part on the scan.'))}</figcaption></figure>`)
+    const name = cad(mark('The part'), mark('The CAD part'))
+    H.push(`<h2>${esc(name)}</h2>`)
+    if (model) H.push(`<figure><img src="${model}" alt="${esc(name)}"><figcaption>${esc(cad(mark('The part from six sides, the scan hidden.'), mark('The CAD part from six sides, the scan hidden.')))}</figcaption></figure>`)
+    if (views) H.push(`<figure><img src="${views}" alt="${esc(cad(mark('The part on the scan'), mark('The CAD part on the scan')))}"><figcaption>${esc(cad(mark('The part on the scan.'), mark('The CAD part on the scan.')))}</figcaption></figure>`)
   }
 
   H.push('</body></html>')
@@ -278,8 +322,8 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
  * the HTML is kept instead when nothing can print it. Returns { file, pdf }.
  * brand: the client's company and logo, as Settings → Report has them unless given.
  */
-export async function writeInspection({ result, outDir, base, printPdf, log = () => {}, sections = [], lang = 'en', brand = reportBrand() }) {
-  const html = renderInspection(result, { outDir, base, sections, lang, brand })
+export async function writeInspection({ result, outDir, base, printPdf, log = () => {}, sections = [], lang = 'en', sizes = 'mm', brand = reportBrand() }) {
+  const html = renderInspection(result, { outDir, base, sections, lang, sizes, brand })
   const htmlFile = path.join(outDir, `${base}_inspection.html`)
   const pdfFile = path.join(outDir, `${base}_inspection.pdf`)
   fs.writeFileSync(htmlFile, html)

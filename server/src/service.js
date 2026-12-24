@@ -40,6 +40,8 @@ import { EngineUpdates } from './engineupdate.js'
 import { JobStore } from './jobs.js'
 import { LiveTry } from './live.js'
 import { Studio, STUDIO_CONFLICTS, STUDIO_INPUT } from './studio.js'
+import { settledIn } from './steplimit.js'
+import { StudioAsk } from './studioask.js'
 import { Inbox, scansWaiting } from './inbox.js'
 import { WatchedFolder, overlaps as watchedOverlaps } from './watched.js'
 import { makeScannerBridge } from './capture/bridge.js'
@@ -47,19 +49,23 @@ import { changedSince, fingerprint, readRecord } from './record.js'
 import { PROVIDERS, isLocalUrl } from './providers.js'
 import { listModels, runsHere, testLlm } from './llm.js'
 import { sectionSvg, sectionDxf } from './sections.js'
+import { sizesOf } from './locale.js'
 import { ACCEPTED_EXT, MARKER_EXT, ext } from './meshprep.js'
 import { readPointCloud } from './pointcloud.js'
 import { packReadings, readDeviationPly } from './deviation.js'
 import { withFrom } from './makers.js'
 import { planEdits } from './model.js'
+import { dropOldUnsent, keepUnsent, unsentOf } from './unsent.js'
 import { ENGINE_EDIT_FILE, improveInstruction, projectFiles, safeName } from './pipeline.js'
 import { detectHardware } from './hardware.js'
 import { RUNTIMES, PROVIDER_RUNTIME, IDLE_UNLOAD_MIN, localOverview, prepareLocalModel, runnerCheck } from './localModels.js'
 import { checkZipSize, streamZip, zipFiles } from './zip.js'
 import { exportSettings, importSettings, MAX_BYTES as SETTINGS_FILE_MAX } from './settingsio.js'
+import { OWN_FIELDS } from './partfields.js'
 import { partsCsv, partsOf, stepsOf } from './partsout.js'
-import { versionFacts, versionFile } from './versions.js'
+import { versionFacts, versionFile, versionSide } from './versions.js'
 import { costSource, estimatePart, monthSpend, priceOf } from './cost.js'
+import { aboutHowLong, routeFor, runsOf, scanSize, sizeIn } from './howlong.js'
 import { jobDetails } from './presets.js'
 import { compareRuns, runFacts } from './compare.js'
 import { storageReport } from './storage.js'
@@ -69,10 +75,11 @@ import { calibrateApart } from './cloudwork.js'
 import { lookApart, lookMarkViewApart, markViewApart, stepFacesApart } from './scanwork.js'
 import { LOOK_SHAPE, keptLook, lookScans, lookTools, lookUnits, lookView } from './look.js'
 import { toRunMatrix } from './scanframe.js'
+import { scanIsMesh } from './scanmesh.js'
 import { partFaces } from './stepfaces.js'
 import { MM_PER, UNITS, chooseUnits } from './units.js'
 import { SAMPLE, writeSample } from './sample.js'
-import { agentSession, agentSessions, mcpSetup } from './external.js'
+import { agentFarewell, agentSession, agentSessions, mcpSetup } from './external.js'
 import { makeBundle } from './mcpb.js'
 import { addinZip, fusionPart, fusionParts } from './fusionaddin.js'
 import { whatsNew } from './whatsnew.js'
@@ -343,6 +350,50 @@ function sameToken(given, token) {
   return a.length === b.length && crypto.timingSafeEqual(a, b)
 }
 
+/**
+ * The server closed: answers under way have graceMs to finish, then what is left is cut. close() alone waits for every
+ * connection, and may wait for ever: a page whose news stream was ended asks for it again on a connection still open.
+ */
+export async function closeServer(server, { graceMs = 500 } = {}) {
+  const cut = setTimeout(() => server.closeAllConnections(), graceMs)
+  // A connection whose answer ends after close() is kept open for a next request: let go as it falls idle.
+  const idle = setInterval(() => server.closeIdleConnections(), 25)
+  await new Promise((r) => server.close(r))
+  clearTimeout(cut)
+  clearInterval(idle)
+}
+
+/**
+ * How long the service's close waits, ms, for what is under way to be kept, and then for the engine, the model runner
+ * and the pages to go: together well inside the 4 s the desktop app waits before it exits (desktop/main.cjs before-quit).
+ */
+const CLOSE_KEEP_MS = 2600
+const CLOSE_STOP_MS = 700
+
+/** A step of the closing this long, ms, is named in the log. */
+const CLOSE_SLOW_MS = 500
+
+/**
+ * Every step ({ name: fn }) begun at once and waited for up to ms: one that fails, or never ends, holds up none of the
+ * others. The slow ones are named in the log, and those not over by then.
+ */
+async function allWithin(ms, steps, log) {
+  const from = Date.now()
+  const left = new Set(Object.keys(steps))
+  const slow = []
+  const run = async ([name, step]) => {
+    try {
+      await step()
+    } finally {
+      left.delete(name)
+      if (Date.now() - from >= CLOSE_SLOW_MS) slow.push(`${name} took ${Date.now() - from} ms`)
+    }
+  }
+  await settledIn(Promise.allSettled(Object.entries(steps).map(run)), ms)
+  const said = [...slow, ...[...left].map((name) => `${name} was not over after ${Date.now() - from} ms`)]
+  if (said.length) log(`Closing: ${said.join(', ')}`)
+}
+
 function cookie(req, name) {
   for (const part of (req.headers.cookie || '').split(';')) {
     const i = part.indexOf('=')
@@ -433,8 +484,11 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       cleanPreset = cleanPresetNamed(settings.get().cleaning?.presets, b.cleanPreset)
       if (!cleanPreset) throw Object.assign(new Error(`No cleanup preset named "${b.cleanPreset.slice(0, 60)}".`), { status: 400 })
     }
-    return jobs.markPreset(jobs.create({ cleanPreset, name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units, checkAxes: b.checkAxes === true, broken: b.broken, scanFrame: typeof b.scanFrame === 'boolean' ? b.scanFrame : null, hideNames: typeof b.hideNames === 'boolean' ? b.hideNames : null, pieces: b.pieces === true, agent: b.agent === 'external' ? 'external' : null, route: b.route === 'builtin' ? 'builtin' : null, calibration: typeof b.calibration === 'string' ? b.calibration : null, purpose: typeof b.purpose === 'string' ? b.purpose : null, ...(extra.source === 'scanner' ? { source: 'scanner', capture: extra.capture ?? null, cleanFirst: extra.cleanFirst === true } : {}) }), d?.preset)
+    return jobs.markPreset(jobs.create({ cleanPreset, name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units, checkAxes: b.checkAxes === true, broken: b.broken, scanFrame: typeof b.scanFrame === 'boolean' ? b.scanFrame : null, hideNames: typeof b.hideNames === 'boolean' ? b.hideNames : null, pieces: b.pieces === true, agent: b.agent === 'external' ? 'external' : null, route: ['builtin', 'hand'].includes(b.route) ? b.route : null, calibration: typeof b.calibration === 'string' ? b.calibration : null, purpose: typeof b.purpose === 'string' ? b.purpose : null, fields: { ...b, material: d?.material, process: d?.process }, ...(extra.source === 'scanner' ? { source: 'scanner', capture: extra.capture ?? null, cleanFirst: extra.cleanFirst === true } : {}) }), d?.preset)
   }
+
+  /** The past runs an estimate of a run's time goes by (howlong.js). */
+  const pastRuns = runsOf(jobs)
 
   // A scan looked at before it runs (look.js): its facts as kept, else read now in a worker — once, however many ask
   // while it is read. Kept with the job for its tools (jobs.setLook).
@@ -505,6 +559,10 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       syslog(`${j.name}: its files could not be copied to the results folder: ${err.message}`)
     }
   })
+  // Edits kept for the part as it was before a change or a new build are of it no more (unsent.js).
+  jobs.on((msg) => {
+    if (msg.type === 'finished' && msg.outcome === 'made') dropOldUnsent(jobs.dirOf(msg.id), { log: syslog })
+  })
   const engineLog = []
   const origLog = engine.log
   engine.log = (m) => {
@@ -550,6 +608,9 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
     stopLive: () => live.stop(),
     tell: ({ job, open }) => broadcast({ type: 'studio', job, open }),
   })
+  jobs.inStudio = (id) => studio.state()?.job === id
+  /** Changes asked for in words there (STUDIO.md W61). */
+  const studioAsk = new StudioAsk({ studio, jobs, settings, log: syslog })
   jobs.on((msg) => {
     if (msg.type === 'removed') studio.forget(msg.id).catch(() => {})
   })
@@ -948,6 +1009,20 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         : estimatePart({ provider, model, local: runsHere(settings, provider), jobs: list, price: runsHere(settings, provider) ? null : await priceOf(settings, provider, model), maxCostUsd: s.llm.maxCostUsd })
       return send(res, 200, { provider: none ? 'none' : provider, model: none ? '' : model || PROVIDERS[provider]?.defaultModel || '', part, month: monthSpend(jobs.dir, { limit: s.llm.maxMonthUsd, jobs: list }), cost: none ? { source: 'local' } : costSource(settings, provider, model), tokenLimit: Number(s.llm.maxRunMTokens) || 0 })
     }
+    // About how long a run takes, from past runs like it (howlong.js, STUDIO.md W46): ?job= for a job, or ?scan=<format>:<bytes>
+    // for each scan not sent yet, with purpose= and agent=external as the job will have them. seconds null: not known.
+    if (p === '/api/howlong' && m === 'GET') {
+      const q = url.searchParams
+      const j = q.has('job') ? jobs.get(q.get('job')) : null
+      if (q.has('job') && !j) return send(res, 404, { error: 'No such job' })
+      const like = routeFor(settings.get(), j ?? { purpose: q.get('purpose'), llm: q.get('agent') === 'external' ? { provider: 'external' } : null })
+      const sizes = j ? [sizeIn(jobs.dirOf(j.id))] : q.getAll('scan').slice(0, 1000).map((s) => scanSize([{ name: `.${s.split(':')[0]}`.replace(/^\./, 'scan.'), bytes: Number(s.split(':')[1]) }]))
+      const runs = like && sizes.length ? pastRuns(like) : []
+      // One after the other, as the queue runs them. A run picked up from its checkpoint is not a whole one: not said.
+      const said = j?.resume ? [null] : sizes.map((size) => aboutHowLong({ like, size, runs }))
+      const known = said.length > 0 && said.every(Boolean)
+      return send(res, 200, { seconds: known ? said.reduce((n, x) => n + x.seconds, 0) : null, runs: known ? said[0].runs : 0, scans: sizes.length })
+    }
     if (p === '/api/models' && m === 'GET') {
       const provider = url.searchParams.get('provider') || settings.get().llm.provider
       try {
@@ -1058,6 +1133,8 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
     if (p === '/api/engine/stop' && m === 'POST') {
       // Not under a job: stopping the engine mid-call failed it and dropped its checkpoint (AUDIT-2026-11-30 J4).
       if (jobs.running) return send(res, 409, { ok: false, error: 'A part is being built: wait for it to finish, or cancel it, then stop the engine.' })
+      // A part open live: its session over, whatever it waits for (STUDIO.md W68).
+      await live.stop()
       // A part open in Studio: its session saved, to be picked up.
       await studio.leave()
       await engine.stop()
@@ -1171,13 +1248,22 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       try {
         const parts = partsOf(jobs, (await readJson(req)).ids)
         if (mm[1] === 'csv') {
-          const body = Buffer.from(partsCsv(jobs, parts), 'utf8')
+          const body = Buffer.from(partsCsv(jobs, parts, { sizes: sizesOf(settings.get()) }), 'utf8')
           res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Length': body.length, 'Content-Disposition': attachment('Scan2CAD-parts.csv'), 'Cache-Control': 'no-store' })
           return res.end(body)
         }
         const { files, without } = stepsOf(jobs, parts)
         if (!files.length) return send(res, 404, { error: 'None of these parts has a STEP.' })
         return await sendZip(res, 'Scan2CAD-steps.zip', files, { 'X-Parts-Without': String(without.length) })
+      } catch (err) {
+        return send(res, 400, { error: err.message })
+      }
+    }
+    // Where several parts stand in the list (jobs.place): { ids, group, pinned }, only what is named changed.
+    if (p === '/api/parts/place' && m === 'POST') {
+      try {
+        const b = await readJson(req)
+        return send(res, 200, { jobs: jobs.place(partsOf(jobs, b.ids).map((j) => j.id), { group: b.group, pinned: b.pinned }) })
       } catch (err) {
         return send(res, 400, { error: err.message })
       }
@@ -1233,14 +1319,14 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         return send(res, err.status ?? 400, { error: err.message })
       }
     }
-    // The part's axes as seen on screen: { up, x } (axes.js); runs the job with them.
+    // The part's axes as seen on screen: { up, x } (axes.js), each an axis's name or a direction [x, y, z]; runs the job with them.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/axes$/)
     if (mm && m === 'POST') {
       try {
         const b = await readJson(req)
-        return send(res, 200, jobs.summary(jobs.setAxes(mm[1], { up: String(b.up), x: String(b.x) })))
+        return send(res, 200, jobs.summary(jobs.setAxes(mm[1], { up: Array.isArray(b.up) ? b.up.map(Number) : String(b.up), x: Array.isArray(b.x) ? b.x.map(Number) : String(b.x) })))
       } catch (err) {
-        return send(res, 400, { error: err.message })
+        return send(res, err.status ?? 400, { error: err.message, code: err.code })
       }
     }
     // Prepare the scan (prepare.js): { box, smooth, fillHolesMm, marks (marks.js; left out: as they are, null: none), preview }.
@@ -1250,7 +1336,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         const b = await readJson(req)
         return send(res, 200, jobs.summary(jobs.setPrepare(mm[1], b, { preview: b.preview === true })))
       } catch (err) {
-        return send(res, err.status ?? 400, { error: err.message })
+        return send(res, err.status ?? 400, { error: err.message, code: err.code })
       }
     }
     // A scan looked at before it runs (look.js): GET what it is — its counts, its size in the units it is read in, what
@@ -1279,13 +1365,13 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
     }
     // What a part is to be, changed before its first run (jobs.setDetails): { description, tolerance, sprayMm, units,
     // checkAxes, scanFrame, purpose (cad, print or sheet), cleanPreset (a cleanup: a preset's name, '' for by hand) },
-    // only those named.
+    // and the part's own fields (partfields.js: partNumber, revision, customer, note); only those named.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/details$/)
     if (mm && m === 'POST') {
       try {
         const b = await readJson(req)
         const patch = {}
-        for (const k of ['description', 'tolerance', 'sprayMm', 'units', 'checkAxes', 'scanFrame', 'purpose']) if (Object.hasOwn(b ?? {}, k)) patch[k] = b[k]
+        for (const k of ['description', 'tolerance', 'sprayMm', 'units', 'checkAxes', 'scanFrame', 'purpose', ...OWN_FIELDS]) if (Object.hasOwn(b ?? {}, k)) patch[k] = b[k]
         if (Object.hasOwn(b ?? {}, 'cleanPreset')) {
           const name = typeof b.cleanPreset === 'string' ? b.cleanPreset.trim() : ''
           patch.cleanPreset = name ? cleanPresetNamed(settings.get().cleaning?.presets, name) : null
@@ -1297,21 +1383,27 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       }
     }
     // A cleanup (cloud/cleanjobs.js, CLEANUP.md K1, K3; docs/api/http.md): its list of steps and what they leave.
-    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model|align|poses|gaps|ai|pictures|preset|report|snap|madeup|texture)(?:\/([^/]+))?)?$/)
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model|align|poses|gaps|ai|pictures|preset|report|snap|madeup|texture|findings|stop)(?:\/([^/]+))?)?$/)
     if (mm) {
       const [, id, part, sub] = mm
       try {
         if (!part && m === 'GET') return send(res, 200, cleaning.view(id))
+        // What the page no longer waits for is not worked out further.
+        const gone = new AbortController()
+        res.once('close', () => gone.abort())
+        // What was asked of it and is not done yet, stopped (AUDIT-2026-11-30 C1).
+        if (part === 'stop' && !sub && m === 'POST') return send(res, 200, cleaning.stop(id))
         if (part === 'points' && m === 'GET') {
           const q = url.searchParams
           const box = q.has('min') && q.has('max') ? { min: q.get('min').split(',').map(Number), max: q.get('max').split(',').map(Number) } : null
-          const body = packPoints(await cleaning.points(id, { max: q.get('max_points') ?? undefined, box, before: q.has('before') }))
+          const body = packPoints(await cleaning.points(id, { max: q.get('max_points') ?? undefined, box, before: q.has('before'), signal: gone.signal }))
           res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'Cache-Control': 'no-store' })
           return res.end(body)
         }
         if (part === 'select' && m === 'POST') {
           const b = await readJson(req)
-          const r = await cleaning.select(id, b.selection, b.first, b.box ?? null)
+          if (b.prepare === true) return send(res, 200, { prepared: await cleaning.prepareSelect(id, b.by) })
+          const r = await cleaning.select(id, b.selection, b.first, b.box ?? null, { signal: gone.signal })
           return send(res, 200, { count: r.count, total: r.total, size: r.size ?? null, first: Buffer.from(r.first.buffer, r.first.byteOffset, r.first.length).toString('base64') })
         }
         if (part === 'steps' && !sub && m === 'POST') {
@@ -1326,7 +1418,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         if (part === 'steps' && sub && m === 'DELETE') return send(res, 200, await cleaning.removeStep(id, sub))
         if (part === 'analyse' && sub && m === 'POST') {
           const b = await readJson(req)
-          const r = await cleaning.analyse(id, sub, { first: b.first, box: b.box ?? null, sizes: b.sizes, find: b.find, listed: b.listed === true })
+          const r = await cleaning.analyse(id, sub, { first: b.first, box: b.box ?? null, sizes: b.sizes, find: b.find, listed: b.listed === true, signal: gone.signal })
           if (r.first instanceof Uint16Array) return send(res, 200, { ...r, first: Buffer.from(r.first.buffer, r.first.byteOffset, r.first.byteLength).toString('base64') })
           return send(res, 200, r)
         }
@@ -1376,6 +1468,14 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
           const b = await readJson(req)
           return send(res, 200, await cleaning.setPoses(id, b.poses))
         }
+        // What the one click was unsure of (cloud/findings.js, CLEANUP.md K81): the list, the points it is about, an answer.
+        if (part === 'findings' && !sub && m === 'GET') return send(res, 200, { findings: cleaning.findings(id) })
+        if (part === 'findings' && sub === 'points' && m === 'GET') {
+          const body = packPoints(cleaning.findings(id, { points: true }))
+          res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'Cache-Control': 'no-store' })
+          return res.end(body)
+        }
+        if (part === 'findings' && sub && m === 'POST') return send(res, 200, await cleaning.answer(id, decodePart(sub), (await readJson(req)).answer ?? null))
         if (part === 'gaps' && m === 'GET') {
           const q = url.searchParams
           const box = q.has('min') && q.has('max') ? { min: q.get('min').split(',').map(Number), max: q.get('max').split(',').map(Number) } : null
@@ -1482,8 +1582,9 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         return send(res, 400, { error: err.message })
       }
     }
-    // A part's versions (versions.js): the list, back to one, two side by side, a version's picture or STEP.
-    mm = p.match(/^\/api\/jobs\/([\w-]+)\/versions(?:\/(now|\d{1,6}|compare)(?:\/(back|picture|step))?)?$/)
+    // A part's versions (versions.js): the list, back to one, two side by side, a version's picture or STEP, and what the
+    // two live views draw of it (its facts, its STL, the readings on it).
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/versions(?:\/(now|\d{1,6}|compare)(?:\/(back|picture|step|side|stl|reference))?)?$/)
     if (mm) {
       const j = jobs.get(mm[1])
       if (!j) return send(res, 404, { error: 'No such job' })
@@ -1504,6 +1605,17 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         } catch (err) {
           return send(res, 400, { error: err.message })
         }
+      }
+      if (n !== null && ['side', 'stl', 'reference'].includes(mm[3]) && m === 'GET') {
+        const side = versionSide(dir, j, n)
+        if (!side) return send(res, 404, { error: 'This version is not kept any more.' })
+        if (mm[3] === 'side') return side.files.stl ? send(res, 200, side.facts) : send(res, 404, { error: 'This version has no STL file to show.' })
+        const file = side.files[mm[3]]
+        if (!file) return send(res, 404, { error: 'Not there.' })
+        const packed = mm[3] === 'reference' ? packReadings(readDeviationPly(file), { max: 600000, flip: true }) : null
+        const body = packed ? Buffer.from(packed.buffer) : fs.readFileSync(file)
+        res.writeHead(200, { 'Content-Type': packed ? 'application/octet-stream' : 'model/stl', 'Content-Length': body.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
+        return res.end(body)
       }
       if (n !== null && (mm[3] === 'picture' || mm[3] === 'step') && m === 'GET') {
         const file = versionFile(dir, n, mm[3])
@@ -1544,7 +1656,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       try {
         return send(res, 200, jobs.summary(jobs.rerunInUnits(mm[1], String((await readJson(req)).units))))
       } catch (err) {
-        return send(res, 400, { error: err.message })
+        return send(res, err.status ?? 400, { error: err.message, code: err.code })
       }
     }
     // A section of the part over the scan (sections.js), as a picture or a DXF for CAD.
@@ -1559,7 +1671,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       const s = list.find((x) => x.plane === mm[2] && x.level === Number(mm[3]))
       if (!s) return send(res, 404, { error: 'No such section.' })
       const job = jobs.get(mm[1])
-      const body = mm[4] === 'svg' ? sectionSvg(s, { width: 900 }) : sectionDxf(s)
+      const body = mm[4] === 'svg' ? sectionSvg(s, { width: 900, sizes: sizesOf(settings.get()) }) : sectionDxf(s)
       const name = `${safeName(job?.name ?? 'part')}_section-${s.plane}-${s.level}.dxf`
       res.writeHead(200, { 'Content-Type': mm[4] === 'svg' ? 'image/svg+xml' : 'application/dxf', ...outFileHeaders(`section.${mm[4]}`), ...(mm[4] === 'dxf' ? { 'Content-Disposition': attachment(name) } : {}) })
       return res.end(body)
@@ -1608,7 +1720,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       try {
         return send(res, 200, jobs.summary(jobs.resume(mm[1])))
       } catch (err) {
-        return send(res, 400, { error: err.message })
+        return send(res, err.status ?? 400, { error: err.message, code: err.code })
       }
     }
     // The person's own AI agent over the app's MCP server (external.js, bin/scan2cad-mcp.mjs): the jobs waiting for
@@ -1624,22 +1736,27 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         .list()
         .filter((j) => j.llm?.provider === 'external' && ['queued', 'running', 'waiting'].includes(j.status) && !held.has(j.id) && !past.has(j.stage))
         .map((j) => ({ job: j.id, name: j.name, status: j.status, stage: j.stage ?? null, created: j.created }))
-      return send(res, 200, { sessions: open, coming })
+      return send(res, 200, { sessions: open, coming, held: jobs.engineHeld?.() ?? null })
     }
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/agent$/)
     if (mm && m === 'GET') {
       const j = jobs.get(mm[1])
       if (!j) return send(res, 404, { error: 'No such job' })
       const ses = agentSession(j.id)
-      return send(res, 200, ses ? { open: true, brief: ses.brief, calls: ses.calls, since: new Date(ses.since).toISOString() } : { open: false, status: j.status, stage: j.stage ?? null, external: j.llm?.provider === 'external' })
+      // A change in Studio is taken up with its brief; one that is over says how it ended.
+      ses?.take()
+      return send(res, 200, ses ? { open: true, brief: ses.brief, calls: ses.calls, since: new Date(ses.since).toISOString(), ...(ses.studio ? { studio: true, change: ses.change } : {}) } : { open: false, status: j.status, stage: j.stage ?? null, external: j.llm?.provider === 'external', over: agentFarewell(j.id), held: j.status === 'queued' ? (jobs.engineHeld?.() ?? null) : null })
     }
     if (mm && m === 'POST') {
       const ses = agentSession(mm[1])
-      if (!ses) return send(res, 409, { error: jobs.get(mm[1]) ? 'This job is not waiting for an AI agent: it was not started for one, its scan is still being prepared, or it has finished.' : 'No such job' })
+      if (!ses) return send(res, 409, { error: jobs.get(mm[1]) ? agentFarewell(mm[1]) ?? 'This job is not waiting for an AI agent: it was not started for one, its scan is still being prepared, or it has finished.' : 'No such job' })
       const b = await readJson(req, 8e6)
       try {
         return send(res, 200, await ses.call(String(b.name ?? ''), b.args && typeof b.args === 'object' ? b.args : {}))
       } catch (err) {
+        // A change in Studio that ended under the call: how, in words the agent can act on.
+        const over = agentFarewell(mm[1])
+        if (over) return send(res, 409, { error: over })
         return send(res, err.code === 'cancelled' ? 409 : 500, { error: err.code === 'cancelled' ? 'The run was cancelled or paused in the app.' : err.message })
       }
     }
@@ -1678,7 +1795,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         jobs.cancel(mm[1])
         return send(res, 200, { ok: true })
       } catch (err) {
-        return send(res, 400, { error: err.message })
+        return send(res, err.status ?? 400, { error: err.message, code: err.code })
       }
     }
     // What was sent to the AI model, in order and with sizes (AUDIT F9, transcript.js); the pictures come from /seen/.
@@ -1707,6 +1824,16 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         ...(download ? { 'Content-Disposition': attachment(path.basename(f)) } : {}),
       })
       return fs.createReadStream(f).pipe(res)
+    }
+    // The part's picture for the list (listpicture.js), made at the first look where there is none; ?t= is the page's, to
+    // ask anew once it changed.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/picture$/)
+    if (mm && m === 'GET') {
+      const f = jobs.get(mm[1]) ? await cleaning.pictures.file(jobs.dirOf(mm[1])).catch(() => null) : null
+      if (!f) return send(res, 404, { error: 'No picture of this part.' })
+      const png = fs.readFileSync(f)
+      res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': png.length, 'Cache-Control': url.searchParams.has('t') ? 'private, max-age=86400' : 'no-store', ...outFileHeaders(f) })
+      return res.end(png)
     }
     // A picture the model saw during its run (agent.js view-<time>-<n>.<ext>), shown in its line of the activity log (AUDIT U13).
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/seen\/(view-[\w-]+\.(png|jpe?g|webp|gif))$/)
@@ -1737,6 +1864,8 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       }
       if (m === 'POST') {
         const b = await readJson(req)
+        // Queued, it would wait for Studio, whose own "Update the part" would then be refused.
+        if (studio.state()?.job === j.id) return send(res, 409, { error: 'This part is open in Studio: update it or discard its changes there first.', code: 'busy' })
         try {
           if (b.revert === true) return send(res, 200, jobs.summary(jobs.edit(j.id, { revert: true })))
           // One of the model's choices switched (finish.choices): its instruction, from the part's own result; back: built as it was first.
@@ -1779,8 +1908,21 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
           // preview: tried first (ROADMAP C2), measured against the scan, nothing kept.
           return send(res, 200, jobs.summary(jobs.edit(j.id, b.preview === true ? { edits: b.edits, preview: true } : { edits: b.edits })))
         } catch (err) {
-          return send(res, 400, { error: err.message })
+          return send(res, err.status ?? 400, { error: err.message, code: err.code })
         }
+      }
+    }
+    // Edits under Features and in the sketch editor not yet sent, kept beside the part (unsent.js, STUDIO.md W54).
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/unsent$/)
+    if (mm && (m === 'GET' || m === 'PUT')) {
+      if (!jobs.get(mm[1])) return send(res, 404, { error: 'No such job' })
+      const dir = jobs.dirOf(mm[1])
+      if (m === 'GET') return send(res, 200, unsentOf(dir, { log: syslog }))
+      const b = await readJson(req, 4e6)
+      try {
+        return send(res, 200, keepUnsent(dir, b, { log: syslog }))
+      } catch (err) {
+        return send(res, err.code === 'changed' ? 409 : 400, { error: err.message, code: err.code ?? null })
       }
     }
     // A finished part edited by hand in Banana Scan's own window: { action: open | take | discard }. Open holds the
@@ -1911,7 +2053,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       return res.end(body)
     }
     // A finished part worked on by hand in Studio's window (studio.js says what each answers, docs/api/http.md in full):
-    // whether it is open, and { action: open | beat | undo | redo | reset | stop | keep | discard }; the engine's tools;
+    // whether it is open, and { action: open | beat | undo | redo | reset | stop | sketch | keep | discard }; the engine's tools;
     // one of them run; the part built and read; and a shape's files, as a live try's are given.
     // A file for one of its tools to read (a STEP to import), put apart from the part's scans: a STEP among those is
     // the CAD part the next run would check the scan against instead of modelling.
@@ -1932,6 +2074,17 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       if (size === null) return
       return send(res, 200, { ok: true, name: `${STUDIO_INPUT}/${path.basename(target)}`, size })
     }
+    // A change asked for in words there, and how it goes (studioask.js).
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio\/ask$/)
+    if (mm && (m === 'GET' || m === 'POST')) {
+      if (!jobs.get(mm[1])) return send(res, 404, { error: 'No such job' })
+      try {
+        if (m === 'POST') return send(res, 200, studioAsk.start(mm[1], await readJson(req)))
+        return send(res, 200, studioAsk.view(mm[1], { seq: url.searchParams.has('seq') ? Number(url.searchParams.get('seq')) : null }))
+      } catch (err) {
+        return send(res, err.status ?? 400, { error: err.message, code: err.code ?? null })
+      }
+    }
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio(?:\/(tools|call|shape))?$/)
     if (mm && (m === 'GET' || m === 'POST')) {
       const [, id, part] = mm
@@ -1942,15 +2095,20 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         if (m === 'GET') return send(res, 404, { error: 'Unknown API' })
         // A sketch's pieces make a long call: as much room as an agent's has.
         const b = await readJson(req, part === 'call' ? 8e6 : 1e6)
-        if (part === 'call') return send(res, 200, await studio.call(id, b.tool, b.args ?? {}))
+        // While the AI model works there, the person's own changes wait; Stop stops it as well.
+        if (b.action === 'stop') studioAsk.stop(id)
+        else if (b.action === 'beat') studioAsk.seen(id)
+        else if (['undo', 'redo', 'reset', 'sketch', 'keep'].includes(b.action) || (part === 'call' && studio.changes(b.tool))) studioAsk.hold(id)
+        if (part === 'call') return send(res, 200, await studio.call(id, b.tool, b.args ?? {}, { step: b.step === true }))
         if (part === 'shape') return send(res, 200, await studio.shape(id))
         if (part) return send(res, 404, { error: 'Unknown API' })
         if (b.action === 'open') return send(res, 200, await studio.open(id, { from: b.from ?? null }))
         if (b.action === 'keep') return send(res, 200, jobs.summary(await studio.keep(id)))
-        if (['beat', 'undo', 'redo', 'reset', 'stop', 'discard'].includes(b.action)) return send(res, 200, await studio[b.action](id))
-        throw new Error('Say open, beat, undo, redo, reset, stop, keep or discard.')
+        if (b.action === 'sketch') return send(res, 200, studio.sketch(id, b.sketch ?? null))
+        if (['beat', 'undo', 'redo', 'reset', 'stop', 'save', 'discard'].includes(b.action)) return send(res, 200, await studio[b.action](id))
+        throw new Error('Say open, beat, undo, redo, reset, stop, save, sketch, keep or discard.')
       } catch (err) {
-        return send(res, err.status ?? (STUDIO_CONFLICTS.has(err.code) ? 409 : 400), { error: err.message, code: err.code ?? null })
+        return send(res, err.status ?? (STUDIO_CONFLICTS.has(err.code) ? 409 : 400), { error: err.message, code: err.code ?? null, ...(err.state ? { state: err.state } : {}) })
       }
     }
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio\/shape\/(\d{1,9})\/(stl|scan|reference|faces)$/)
@@ -1975,6 +2133,21 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       const body = Buffer.from(out.buffer)
       res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'Cache-Control': 'no-store' })
       return res.end(body)
+    }
+    // The prepared scan's triangles, for the sketch editor (scanmesh.js): float32 x, y, z, three corners a triangle, from
+    // the engine the part is open in; 204 where the scan came as points, which the editor shows by scan-points.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/scan-mesh$/)
+    if (mm && m === 'GET') {
+      const j = jobs.get(mm[1])
+      if (!j) return send(res, 404, { error: 'No such job' })
+      if (!scanIsMesh(jobs.dirOf(j.id), j)) return void res.writeHead(204, { 'Cache-Control': 'no-store' }).end()
+      try {
+        const body = fs.readFileSync(await (live.state()?.job === j.id ? live : studio).scanMesh(j.id))
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'Cache-Control': 'no-store' })
+        return res.end(body)
+      } catch (err) {
+        return send(res, err.code === 'ended' ? 409 : 400, { error: err.message, code: err.code ?? null })
+      }
     }
     // The faces of the part's STEP file, for the 3D view (stepfaces.js): in the run's axes, as the scan's points are.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/faces$/)
@@ -2087,24 +2260,30 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
     engineUpdates,
     jobs,
     inbox,
-    async close() {
+    /** stopMs: how long the engine, the runner and the pages are waited for, once told to stop (main.js: longer, for its browser). */
+    async close({ stopMs = CLOSE_STOP_MS } = {}) {
       clearInterval(engineSwitchTimer)
       // The queue first: nothing new starts, and a job under way is cut short as the app's stopping cuts it, kept to
-      // pick up, before the engine goes (AUDIT-2026-11-30 J4). Held to 3 s: the desktop app waits 4 s in all.
-      await Promise.race([jobs.shutDown(), new Promise((r) => setTimeout(r, 3000).unref?.())])
-      // Held to 2 s as well: what is not saved by then is there as it stood at the last shape.
-      await Promise.race([studio.close().catch(() => {}), new Promise((r) => setTimeout(r, 2000).unref?.())])
-      await live.stop().catch(() => {})
-      inbox.stop()
-      watched.stop()
-      bridge.stop()
-      await card.stop().catch(() => {})
-      for (const c of clients) c.end()
-      await new Promise((r) => server.close(r))
-      await engine.stop()
-      for (const d of Object.values(local.downloads)) d.abort?.abort()
-      RUNTIMES.builtin.stopWatching()
-      await RUNTIMES.builtin.stop()
+      // pick up, before the engine goes (AUDIT-2026-11-30 J4). Beside it what is open in Studio is saved (what is not
+      // by then is there as it stood at the last shape), and the live view let go: one after another, a slow one used
+      // up the time the others and the engine's own stop need.
+      await allWithin(CLOSE_KEEP_MS, { 'the scan under way': () => jobs.shutDown(), Studio: () => studio.close(), 'the live view': () => live.stop() }, syslog)
+      // The engine and the model runner are told first, and wait for none of the rest: held up there, the desktop
+      // app's 4 s were over before either was stopped.
+      await allWithin(stopMs, {
+        'the engine': () => engine.stop(),
+        'the model runner': () => RUNTIMES.builtin.stop(),
+        "the model runner's watch": () => RUNTIMES.builtin.stopWatching(),
+        'the graphics card page': () => card.stop(),
+        'the inbox': () => inbox.stop(),
+        'the watched folder': () => watched.stop(),
+        'the scanner add-on': () => bridge.stop(),
+        'the model downloads': () => Object.values(local.downloads).forEach((d) => d.abort?.abort()),
+        'the web server': () => {
+          for (const c of clients) c.end()
+          return closeServer(server)
+        },
+      }, syslog)
     },
   }
 }

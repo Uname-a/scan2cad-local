@@ -7,27 +7,43 @@ import { $, api, detail, esc, viewer } from '../app/core.js'
 import { select } from '../app/detail.js'
 import { forgetFeature } from '../app/featurelink.js'
 import { askPointing, setAskPointing } from '../app/pointing.js'
+import { undoFor } from '../app/undotools.js'
 import { t } from '../i18n.js'
+import { inches, lenAsIs, sizes, tu } from '../lengths.js'
 import { fail } from '../ui.js'
+import { matchKept } from '../undostack.js'
 import { previewing } from './axes.js'
-import { closeTool, measuring, openTool, setAvail } from './bar.js'
+import { closeTool, measuring, openTool, openToolNamed, setAvail } from './bar.js'
 import { markTool, setMarkTool } from './brush.js'
 import { pendingPts, setPendingPts, showMeasures } from './measure.js'
 
 export let placing = false
+/** The place a hint is for, chosen before what it says ("A hint here": the view's menu, app/viewmenus.js; a place over tolerance, app/places.js), or null. */
+let held = null
 
 function hintWords(h) {
-  const at = h.point.map((v) => v.toFixed(1)).join(', ')
+  const at = h.point.map((v) => (inches() ? sizes().field(v) : v.toFixed(1))).join(', ')
   const note = h.text ? `: ${h.text}` : ''
   if (h.kind === 'feature') return t('“{text}” at ({at})', { text: h.text, at })
-  if (h.kind === 'ignore') return t('Ignore within {r} mm of ({at})', { r: h.radius, at }) + note
+  if (h.kind === 'ignore') return tu('Ignore within {r} mm of ({at})', { r: lenAsIs(h.radius), at }) + note
   return (h.axis ? t('Symmetric about the plane through ({at}), square to {axis}', { at, axis: h.axis.toUpperCase() }) : t('Symmetric about the plane through ({at})', { at })) + note
 }
 
 export function setPlacing(on) {
   placing = on
   $('#d-viewer').classList.toggle('placing', on || measuring() || askPointing)
+  held = null
   $('#h-place').textContent = on ? t('Click the scan… (Esc to stop)') : t('Place on the scan')
+}
+
+/** A hint for a place already chosen, with no click on the scan: the tool opened, what it is said, then its button puts it there. */
+export function hintAt(point) {
+  openToolNamed('hints')
+  if (openTool !== 'hints') return
+  setPlacing(false)
+  held = point
+  $('#h-place').textContent = t('Place it at ({at})', { at: point.map((v) => (inches() ? sizes().field(v) : v.toFixed(1))).join(', ') })
+  $('#h-text').focus()
 }
 
 export function showHintFields() {
@@ -37,7 +53,24 @@ export function showHintFields() {
   $('#h-text').placeholder = kind === 'feature' ? t('a Ø8 bore, through') : kind === 'ignore' ? t('what it is (optional): putty, a clamp') : t('a note (optional)')
 }
 
+// Ctrl + Z while the tool is open (STUDIO.md W50): a hint placed or removed, one at a time.
+const bare = ({ kind, text, point, radius, axis }) => ({ kind, text, point, radius, axis })
+const now = (job) => (job.hints ?? []).map(bare)
+let undoOf = null
+const stack = undoFor('hints', async (want) => {
+  const job = detail?.job
+  const j = job ? await matchKept(api, `/api/jobs/${job.id}/hints`, job.hints ?? [], want, bare) : null
+  if (!j || detail?.job?.id !== j.id) return
+  detail.job = j
+  showHints(j)
+})
+
 export function showHints(job) {
+  // Another part, or another run of it: its hints as they are, nothing to take back.
+  if (undoOf !== `${job.id}/${job.finished}`) {
+    undoOf = `${job.id}/${job.finished}`
+    stack.reset(now(job))
+  }
   const busy = job.status === 'running' || job.status === 'queued'
   const can = job.canHint && !busy && $('#d-viewer-wrap').hidden === false
   setAvail('hints', Boolean(can))
@@ -70,6 +103,7 @@ export async function placeHint(job, point) {
   $('#h-text').value = ''
   detail.job = j
   showHints(j)
+  stack.note(now(j))
 }
 
 $('#h-kind').onchange = showHintFields
@@ -79,13 +113,21 @@ $('#h-place').onclick = () => {
     $('#h-text').focus()
     return
   }
+  if (held && detail) {
+    const at = held
+    return placeHint(detail.job, at).then(() => setPlacing(false), (e) => ($('#h-note').textContent = e.message))
+  }
   setPlacing(!placing)
 }
+// Said, for a place already chosen: Enter puts it there.
+$('#h-text').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && held && !e.isComposing) $('#h-place').click()
+})
 // Esc: a hint being placed stopped, else a measurement under way started again, else the open tool closed, else a feature picked let go.
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open]')) return
   if (askPointing) setAskPointing(false)
-  else if (placing) setPlacing(false)
+  else if (placing || held) setPlacing(false)
   else if (markTool) setMarkTool('')
   else if (pendingPts.length) {
     setPendingPts([])
@@ -100,6 +142,7 @@ $('#h-list').onclick = async (e) => {
     const j = await api(`/api/jobs/${detail.job.id}/hints/${id}`, { method: 'DELETE' })
     detail.job = j
     showHints(j)
+    stack.note(now(j))
   } catch (err) {
     fail(err)
   }

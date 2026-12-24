@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { referenceOf, datumsFor, offIdentity, inspectVerdict, boundsOf, bandsFor, scannerCheck, PASS_PCT } from '../src/inspect.js'
+import { checkedWords, referenceOf, datumsFor, offIdentity, inspectVerdict, boundsOf, bandsFor, scannerCheck, PASS_PCT } from '../src/inspect.js'
 import { renderReport } from '../src/report.js'
 
 test('a STEP beside a scan is the CAD part to check against; a STEP alone is the scan', () => {
@@ -58,6 +58,8 @@ test('pass or fail at the mark, the places over tolerance named', () => {
   assert.match(fail.words, /under the mark of 99 %; 2 places over tolerance/)
   assert.equal(PASS_PCT, 99)
   assert.equal(inspectVerdict({ review: null, T: 0.1 }), null)
+  // The run's last log line says what the page does.
+  assert.deepEqual([pass, fail, { pass: null, untold: true }, null].map(checkedWords), ['pass', 'fail', 'cannot be told', 'not judged'])
 })
 
 test("the scanner's error by its last check: a verdict it could turn either way cannot be told", () => {
@@ -96,7 +98,9 @@ test('the report of a check says pass or fail, the CAD part, and how the scan sa
     inspect: { reference: 'bracket.step', fit: { rms: 0.042, matched: 50211 }, verdict: inspectVerdict({ review: { withinT: 91.2, places: [] }, T: 0.1 }) },
   })
   assert.match(md, /# bracket — scan checked against its CAD part/)
-  assert.match(md, /\*\*Verdict: fail\*\*/)
+  assert.match(md, /\*\*Verdict: fail\*\* · checked against a CAD part · /)
+  assert.doesNotMatch(md, /route: |How it was built|\b[Tt]he part\b/)
+  assert.match(md, /the scan against the CAD part/)
   assert.match(md, /No check of the scanner is on record/)
   assert.match(md, /Against bracket\.step, the CAD part dropped with the scan: the scan best-fitted onto it \(RMS 0\.042 mm over 50211 points\)/)
 })

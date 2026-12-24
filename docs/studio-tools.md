@@ -1,0 +1,131 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+# Studio's tools, each seen to work
+
+Engine: Banana Scan e9fc3e7 (ScanRuler 0.15.11). Run of 2026-12-23.
+
+Each of the ribbon's seventy tools was run once to an OK on a made-up part,
+and the part was then put back as it was. A tool that cannot do its work would
+stand here with the reason; in this run there is none.
+
+Run it again after the engine moves, or after a change to the ribbon or to a
+tool's box:
+
+    node server/scripts/studio-tools.mjs http://localhost:7410
+
+The app must be running, with its engine started. The run takes some minutes
+and calls no AI model. It makes two parts, removes them at the end, and prints
+the table below. `--only=sweep,shell` runs some of the tools, `--keep` keeps the parts.
+A tool fails if it gives no answer, or an answer that is not right for the
+part: a wrong volume, radius or count.
+
+## The parts
+
+Both are made in `server/bench/toolpart.js`.
+
+- **The plate**: 120 × 70 × 8 mm with a bore, one round corner, a ball, a cone,
+  a threaded post (M12), a gear, a bent bar and a smooth lump. The finished
+  part is only the plate and its bore, so there is something left to model.
+- **The pebble**: a small smooth body, for the patch network alone.
+
+## What each tool answered
+
+| Tab | Tool | Engine tool or kind | Tried on | Answer |
+|---|---|---|---|---|
+| Scan | Check the scan | `scan_qa` | the plate’s scan | holes, noise and thickness read |
+| Scan | Inspect the mesh | `mesh_inspect` | the plate’s scan | its triangles counted |
+| Scan | Find faults | `mesh_doctor` | the plate’s scan | the kinds of fault counted |
+| Scan | Thickness | `thickness_measure` | the plate’s scan | the walls measured |
+| Scan | Flat regions | `scan_segment` | the plate’s scan | 260 flat faces found |
+| Scan | Curvature | `scan_curvature` | the ball | the bend at a point read |
+| Scan | Outline | `scan_outline` | the plate from above | 3 loops |
+| Scan | Height map | `scan_heightmap` | the plate from above | a picture |
+| Scan | Repeats round an axis | `scan_pattern` | the gear | count 18 |
+| Scan | Draft of the walls | `scan_draft` | the plate’s scan | 12 walls |
+| Scan | Gears | `scan_gear` | the gear | teeth 18 |
+| Scan | Read a thread | `reverse_thread_read` | the threaded post | pitch 1.742 |
+| Scan | Tube centreline | `reverse_scan_tube_trace` | the bent bar | bend radius 10.003 |
+| Reference | Fit a plane | `element_fit` | the plate’s top | normal along Z 1 |
+| Reference | Fit a cylinder | `element_fit` | the bore | radius 5.001 |
+| Reference | Fit a cone | `element_fit` | the cone | half angle 19.652 |
+| Reference | Fit a sphere | `element_fit` | the ball | radius 9 |
+| Reference | Fit a circle | `element_fit` | the bore’s rim | radius 5.202 |
+| Reference | Line | `element_construct` | two fitted points | Line 1 |
+| Reference | Point | `element_fit` | the plate’s top | Point 1 |
+| Reference | Curved patch | `scan_fit_surface` | the lump | read as a dome |
+| Reference | Construct | `element_construct` | a fitted plane | Plane 2 |
+| Reference | Dimension | `dimension_add` | two fitted planes | distance in mm 8 |
+| Sketch | Sketch from the scan’s cut | the page’s own | the plate’s scan, cut at 4 mm | a sketch of 7 lines and arcs |
+| Sketch | New sketch | kind `sketch` | the plate’s top | Sketch 3 |
+| Sketch | Slices at several heights | `reverse_section_stack` | the plate’s scan | heights 3 |
+| Sketch | Edit the sketch | the page’s own | the plate’s outline | a circle drawn in it |
+| Sketch | Suggest relations | `reverse_sketch_candidates` | the plate’s scan, cut and fitted | 4 relations |
+| Solid | Extrude | kind `extrude` | a circle on XY | volume in mm³ 67514.159 |
+| Solid | Revolve | kind `revolve` | a rectangle beside Z | volume in mm³ 678.584 |
+| Solid | Sweep | kind `sweep` | the bent bar: a circle and its path | volume in mm³ 1631.654 |
+| Solid | Loft | kind `loft` | two circles, the cone’s ends | volume in mm³ 2565.634 |
+| Solid | Hole | kind `hole` | the plate’s top | volume in mm³ 66345.487 |
+| Solid | Thread | kind `thread` | a round post, Ø12 | an M12 thread cut |
+| Solid | Gear | kind `gear` | the numbers read off the scan’s gear | a gear of 18 teeth |
+| Solid | Sheet | kind `sheet` | a line across the plate | an open surface |
+| Solid | Pattern | kind `pattern` | a small post | posts 4 |
+| Solid | Mirror | kind `mirror` | a small post | posts 2 |
+| Solid | Import a STEP | `reverse_import_step` | the plate’s own STEP | volume in mm³ 66571.682 |
+| Modify | Round | kind `fillet` | an upright edge of the plate | volume in mm³ 66528.761 |
+| Modify | Chamfer | kind `chamfer` | an upright edge of the plate | volume in mm³ 66471.682 |
+| Modify | Shell | kind `shell` | a block, open at its top | volume in mm³ 2110.5 |
+| Modify | Draft angle | kind `draft` | a side of a block | volume in mm³ 5955.553 |
+| Modify | Thicken | kind `thicken` | a surface fitted to the lump | a closed wall |
+| Modify | Offset the body | kind `offsetBody` | a block | a larger block |
+| Modify | Move a face | kind `moveFace` | the plate’s side | volume in mm³ 68491.682 |
+| Modify | Delete a face | kind `deleteFace` | the bore | volume in mm³ 67200 |
+| Modify | Move the body | kind `moveBody` | a block | height in mm 18 |
+| Modify | Combine bodies | kind `boolean` | the plate and a block | bodies 1 |
+| Modify | Split | kind `split` | the plate, with an open surface across it | volume in mm³ 33600 |
+| Modify | Cut by a plane | kind `cutPlane` | the plate, at 4 mm | volume in mm³ 33285.841 |
+| Modify | Trim | kind `trim` | six fitted planes: the plate’s faces | volume in mm³ 67198.934 |
+| Surface | Freeform body | `reverse_freeform_body` | the lump | a closed solid |
+| Surface | Patch network | `reverse_network_auto` | the pebble | 6 patches |
+| Surface | Patch network by curves | `reverse_network_create` | four curves on the plate’s top | 1 patch |
+| Surface | Edit a patch network | `reverse_network_edit` | the network of four curves | a corner moved |
+| Surface | Surface | kind `surface` | the lump | rms in mm 0.018 |
+| Surface | Extract | kind `extract` | the ball’s fitted sphere | volume in mm³ 3053.438 |
+| Surface | Wrap | kind `wrap` | a rectangle on the bent bar’s cylinder | a raised patch |
+| Inspect | Fit against the scan | `reverse_body_compare` | the plate | the fit read |
+| Inspect | Volume error | `reverse_body_volume_compare` | the plate | 8 places |
+| Inspect | Review | `reverse_body_review` | the plate | the worst places, with a picture |
+| Inspect | Read the rounds | `reverse_body_fillet_read` | the plate’s edge that is round on the scan | radius 5.009 |
+| Inspect | Try a round’s sizes | `reverse_body_fillet_try` | a round on the plate | largest 5 |
+| Inspect | Fit a feature again | `reverse_feature_refit` | a round of 3 mm where the scan has 5 | radius 5.009 |
+| Inspect | Check the body | `reverse_body_check` | the plate | closed |
+| Inspect | Cut at a plane | `reverse_body_section` | the plate | its outline |
+| Inspect | Measure | `reverse_body_probe` | the plate’s top | distance in mm 0 |
+| Inspect | Clearance | `reverse_body_clearance` | the plate and a block 4 mm over it | a gap of 4 mm |
+| Inspect | Cutaway | the page’s own | the view | the view’s own, no tool of the engine’s: seen in the page |
+
+70 of 70 answered, on Banana Scan 0.15.11.
+
+"Tried on" says what the tool was given; what it needed first (a sketch, a
+second body, a surface) was made for it.
+
+## By hand in the page
+
+The script sends what a tool's box would send, but it clicks nothing. These
+were also run to OK in the page, on the same plate: Fit a sphere, Sweep, Shell,
+Delete a face, Split, Trim, Thicken, Freeform body, Patch network by curves,
+Edit a patch network, Surface, Wrap, Try a round's sizes, Fit a feature again.
+Cutaway is the view's own and was switched on there.
+
+## Worth knowing
+
+- **Shell, Delete a face**: OK pressed while faces were still being picked used
+  to lose the faces. It now takes them.
+- **Fit a feature again**: the engine knows by itself only the numbers fitted
+  since the part was opened. The box now names the number for a round, a
+  chamfer, a draft and an extrusion.
+- **Patch network by curves**: on a scan with no open edge the engine's "all
+  regions" can leave out the only one, so the box asks for a point in each.
+- **Patch network**: quick on the pebble. On the whole scan of the plate it ran
+  for more than five minutes and did not stop at its own limit. Give it a small
+  scan, or use Freeform body on a part of a large one.
+- **Fit a cylinder** on a threaded post needs a least and a greatest radius
+  (under More).

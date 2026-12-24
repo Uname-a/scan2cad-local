@@ -72,7 +72,7 @@ export function connect() {
       renderQueue()
       // Not while the next part picked loads: the head would be the part before's again (AUDIT-2026-11-30 U3).
       if (shownJob() && ['queued', 'running'].includes(detail.job.status)) renderDetailHead()
-    } else if (msg.type === 'removed') refresh()
+    } else if (['removed', 'placed'].includes(msg.type)) refresh()
     else if (msg.type === 'local-progress') onLocalProgress(msg)
     else if (msg.type === 'engine-log' && /connected|closed|exited/i.test(msg.line)) refresh()
     else if (msg.type === 'studio') onStudio(msg)

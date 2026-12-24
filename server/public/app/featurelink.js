@@ -35,7 +35,7 @@ export function syncFeature() {
   const tool = editingFaces()
   // While faces are edited the picked ones are blue: the feature's own are picked, none lit beside them.
   viewer?.setLit(tool ? [] : lit)
-  for (const li of document.querySelectorAll('#t-features > li')) {
+  for (const li of document.querySelectorAll('#t-features > li[data-feature]')) {
     const on = Boolean(f) && Number(li.dataset.feature) === chosen
     li.classList.toggle('on', on)
     li.querySelector('button.fname').setAttribute('aria-pressed', String(on))

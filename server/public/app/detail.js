@@ -490,10 +490,12 @@ function renderDetail() {
         ? `<span>${
             cut.request?.instruction
               ? t('The app stopped before this change was made: <b>{instruction}</b>. The part is as it stood.', { instruction: esc(cut.request.instruction) })
-              : t('The app stopped before this change was made. The part is as it stood.')
-          }</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Make the change again'))}</button>`
+              : cut.request?.addScan
+                ? t('The app stopped before the scan <b>{file}</b> was added. The part is as it stood.', { file: esc(cut.request.addScan.file) })
+                : t('The app stopped before this change was made. The part is as it stood.')
+          }</span> <button type="button" id="d-resume-go" class="primary">${esc(cut.request?.addScan ? t('Add the scan again') : t('Make the change again'))}</button>`
         : `<span>${cutWords(cut, job.stage)}</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Pick up where it stopped'))}</button> <button type="button" id="d-resume-again">${esc(t('Start again'))}</button>`
-    const paid = cut.kind !== 'edit' ? paidWords(job, state) : cut.request?.instruction ? paidWords(job, state, { change: true }) : ''
+    const paid = cut.kind !== 'edit' ? paidWords(job, state) : cut.request?.instruction ? paidWords(job, state, { change: true }) : cut.request?.addScan ? rebuildPaid(job) : ''
     if (paid) $('#d-resume > span').append(` ${paid}`)
     const go = (p) => api(p, { method: 'POST' }).then(() => select(job.id)).catch(fail)
     $('#d-resume-go').onclick = () => go(`/api/jobs/${job.id}/resume`)

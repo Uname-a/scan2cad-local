@@ -6,7 +6,7 @@
 import { $, FINISHED, api, detail, esc } from './core.js'
 import { num } from '../format.js'
 import { t, tn } from '../i18n.js'
-import { len } from '../lengths.js'
+import { len, tu } from '../lengths.js'
 import { fail } from '../ui.js'
 import { select } from './detail.js'
 import { sendScan } from './upload.js'
@@ -59,7 +59,11 @@ export function addedHtml(result) {
   if (!places.length) said.push(t('The part fits it.'))
   else if (a.rebuilt) said.push(tn(places.length, 'It showed {n} place otherwise than the part, which was built again.', 'It showed {n} places otherwise than the part, which was built again.'))
   else said.push(tn(places.length, 'It shows {n} place otherwise than the part:', 'It shows {n} places otherwise than the part:'))
-  const at = (p) => (p.mean === null || p.beyond ? t('at {at}: no face of the part is near', { at: p.at.map((v) => len(v)).join(', ') }) : p.mean > 0 ? t('at {at}: {by} more material on the scan', { at: p.at.map((v) => len(v)).join(', '), by: len(Math.abs(p.mean)) }) : t('at {at}: {by} less material on the scan', { at: p.at.map((v) => len(v)).join(', '), by: len(Math.abs(p.mean)) }))
+  const at = (p) => {
+    const vars = { at: p.at.map((v) => len(v, 1)).join('; '), by: p.mean === null ? '' : len(Math.abs(p.mean), 2) }
+    if (p.mean === null || p.beyond) return tu('at ({at}) mm: no face of the part is near', vars)
+    return p.mean > 0 ? tu('at ({at}) mm: {by} mm more material on the scan', vars) : tu('at ({at}) mm: {by} mm less material on the scan', vars)
+  }
   return `<li>${esc(said.join(' '))}${places.length && !a.rebuilt ? `<ul>${places.map((p) => `<li>${esc(at(p))}</li>`).join('')}</ul>` : ''}</li>`
 }
 

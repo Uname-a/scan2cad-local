@@ -25,6 +25,7 @@ const { linkAction, fromService, isJobId, studioUrl, isPrintFile, isStepFile, is
 const { activeJobs, closeAction, closeChoice, quitWhenIdle, PowerHold, CrashGuard, crashed, devToolsAllowed, launchToken, noticeOf, taskbarProgress, sameProgress } = require('./runstate.cjs')
 const { trayQueueAction, queueStartedAtTime, windowCloseAction, queueSummary, sameSummary, trayWanted, loginItemSupported, loginItem, loginItemOn, TRAY_START_ARG, shouldTellTray } = require('./tray.cjs')
 const { placeWindow, besideOthers, keepPlace } = require('./windowplace.cjs')
+const { appFolders } = require('./folders.cjs')
 const { RotatingLog, logLimit, LOG_KEEP } = require('./logfile.cjs')
 const updates = require('./updates.cjs')
 
@@ -35,8 +36,9 @@ if (process.env.SCANLOCAL_USER_DATA) app.setPath('userData', process.env.SCANLOC
 const packaged = app.isPackaged
 const resources = packaged ? process.resourcesPath : path.resolve(__dirname, '..')
 const serverDir = path.join(resources, 'server')
-const engineDir = path.join(resources, 'engine')
-const docs = path.join(app.getPath('documents'), 'Scan2CAD')
+// The engine's folder and the like: from the sources, the ones the environment names; installed, always the app's own.
+const folders = appFolders({ packaged, env: process.env, resources, documents: app.getPath('documents') })
+const docs = folders.data
 const icon = path.join(__dirname, 'build', 'icon.png')
 // Windows' own (build/make-app-ico.cjs), for the windows and the tray: the size it needs is in it at each display
 // scale, where it would shrink the PNG's 512 px roughly. Given by its path, so that Windows picks.
@@ -54,9 +56,9 @@ const controlFile = path.join(app.getPath('userData'), 'control.json')
 // Windows shows an app's notifications under its app id, the installer's (electron-builder appId).
 if (process.platform === 'win32') app.setAppUserModelId('local.scan2cad.app')
 
-process.env.SCANLOCAL_ENGINE_DIR = engineDir
-process.env.SCANLOCAL_ROOT = resources
-process.env.SCANLOCAL_DATA_DIR = docs
+process.env.SCANLOCAL_ENGINE_DIR = folders.engine
+process.env.SCANLOCAL_ROOT = folders.root
+process.env.SCANLOCAL_DATA_DIR = folders.data
 process.env.SCANLOCAL_JOBS_DIR = process.env.SCANLOCAL_JOBS_DIR || path.join(docs, 'jobs')
 process.env.SCANLOCAL_INBOX_DIR = process.env.SCANLOCAL_INBOX_DIR || path.join(docs, 'Inbox')
 process.env.SCANLOCAL_CONFIG_DIR = process.env.SCANLOCAL_CONFIG_DIR || path.join(app.getPath('userData'), 'config')

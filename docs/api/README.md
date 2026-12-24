@@ -268,6 +268,7 @@ a script most often wants:
 | `SCANLOCAL_API_TOKEN` | service | This launch's token (installed app: only with `--devtools`). `none`: no token, from source only. |
 | `SCANLOCAL_USER_DATA` | desktop, `scan2cad`, `scan2cad-mcp` | A separate profile: its own control file, settings and single-instance lock. |
 | `SCANLOCAL_JOBS_DIR`, `SCANLOCAL_INBOX_DIR`, `SCANLOCAL_CONFIG_DIR`, `SCANLOCAL_DATA_DIR`, `SCANLOCAL_MODELS_DIR` | service | Where jobs, the inbox, settings and keys, data and downloaded models live. |
+| `SCANLOCAL_ENGINE_DIR`, `SCANLOCAL_ROOT` | service, desktop | Another engine checkout (its `dist/` and `mcp/` built), another folder of the app's own files. The desktop app keeps these and `SCANLOCAL_DATA_DIR` only when run from the sources; installed, it always uses its own. |
 | `SCANLOCAL_DEVTOOLS=1` | desktop | Reload and developer tools in an installed app (as `--devtools`). |
 | `SCAN2CAD_MCP_ANSWER_MS` | `scan2cad-mcp` | How long a tool call waits before answering "still working" (45000). |
 | `SCAN2CAD_APP`, `SCAN2CAD_APP_DIR` | `scan2cad`, `scan2cad-mcp` | The app to start when none is running, from source (Electron, and the `desktop/` folder). The installed launchers run as the app's own executable and need neither. |

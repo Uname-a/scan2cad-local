@@ -33,6 +33,7 @@ files:
   - origin.cjs
   - runstate.cjs
   - windowplace.cjs
+  - folders.cjs
   - tray.cjs
   - finishcmd.cjs
   - logfile.cjs

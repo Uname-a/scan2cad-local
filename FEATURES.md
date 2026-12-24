@@ -90,7 +90,11 @@ the work is in Banana Scan (its own repository), "app" means it is here.
     and PDF; picks dragged and snapped; before and after.
   - Clean the scan before modelling, a setting: the table, doubled layers
     and a cloud's specks taken from a scan for CAD before the run models
-    it.
+    it. A raw capture (a table, marker blocks or a clamp in it, several
+    scans, or fused from its scanner's frames) takes the whole one click
+    first, in the same job; the part says what was taken, opens that cleanup
+    to change it, and waits where the cleanup is unsure, until each place is
+    answered there or it is gone on with as it is (K80, K81).
   - Selecting on a mesh of millions of triangles off the page's thread: a
     worker finds the triangles, the brush's ray goes through a tree
     (`server/public/clean/meshselect.js` and its worker; STUDIO.md W42).
@@ -592,7 +596,9 @@ the plan that owns it:
   translations (W38, on hold) and the
   built app's own check (W71, needs an installer). Its table "Where it
   stands" says for each what was seen and what was not tried, and phase 6 (W73 on) holds what is left.
-- The cleanup: `CLEANUP.md` phase 8 (K80 to K94), not built.
+- The cleanup: `CLEANUP.md` phase 8 (K80 to K94): K81 built, K80 built and
+  measured, off by default as it is not yet as good as by hand on every scan,
+  the rest not built.
 - New functions: `ROADMAP.md` A9, B7, D8 and D9, not built; B8 is built.
 - The page's own views on the graphics card: `GPU.md` GP26 and GP27, not
   built.

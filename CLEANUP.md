@@ -17,7 +17,7 @@ scanning program. What that adds is [phase 7](#phase-7--any-scanners-captures-6-
 
 **Added 23 December:** [phase 8](#phase-8--after-the-hand-tools-a-review-of-every-open-plan-23-december)
 (K80 to K94), from a review of every open plan against the code. K81 is
-built.
+built; K80 is built, measured and off, its "Done when" not met.
 
 ## The short version
 
@@ -134,7 +134,7 @@ what the review of 2 December found.
 | K77 A watched folder | built 7 December: a folder of its own beside the inbox, set in Settings › Inbox; each scan that lands cleaned and meshed with the preset chosen, its files only read; each once, remembered past a restart; a file still written waited for; asked about the scans already there | made-up files in temp folders: one file once, a half-written file waited for, the files there at start-up, switched off; with the engine 9 December: a made-up box and Revo's Merge_03 cleaned with Standard and meshed, closed, their files copied to the results folder; a file written in pieces waited for; a restart took only the scan added while stopped; a line of points and the engine's page lost now reported, not left running ([measured](docs/cleanup-measurements.md#k77)) |
 | K79 The cleanup ends in a mesh, sent to Scan to CAD for its STEP | built 9 December: the mesh to download as a button, its steps shown in Simple too, and "Send to Scan to CAD" (was "Model this part") turning the app to Scan to CAD with a new part made from the mesh, for what Scan to CAD has chosen; refused with no mesh or one the points changed since | made-up block: tidied, meshed, sent from Clean a scan; the app turned to Scan to CAD and the new part, for printing as chosen there, made its STEP, 3MF and STL |
 | K78 From the frames, in the one click | built 6 December: a one-click take from a project that kept its frames is checked (every step taken), its marker layout checked, fused again at the preset's distance, kept near the program's own scan, then cleaned | on a real project 42 s before the cleanup; the preset's distance kept from a cleanup fused so, or set in "Keep as a preset" |
-| K80 to K94 What a review of every open plan added | phase 8, 23 December: K81 built (24 December), the rest to do | P1: K80 one press from a capture to the STEP, K81 unsure places one click each. Each was checked against the code as not there; none was tried in the running app |
+| K80 to K94 What a review of every open plan added | phase 8, 23 December: K81 built (24 December); K80 built (24 December) and off, its "Done when" not met; the rest to do | P1: K80 one press from a capture to the STEP, K81 unsure places one click each. Each was checked against the code as not there; none was tried in the running app |
 
 **Open problems,** in one place:
 
@@ -1497,7 +1497,7 @@ is built yet.
 ### Phase 8 · After the hand tools: a review of every open plan (23 December)
 
 Every open plan was read again on 23 December and each idea below checked
-against the code at `3f9f260` as not there. None is built. The page's own
+against the code at `3f9f260` as not there. K80 and K81 are built since. The page's own
 layout is `STUDIO.md` (phase 5, W41 to W72); what follows is what the
 cleanup could do and does not. The rule held to: Simple gets one more
 answer or one more button, never one more question; Engineer gets the tool
@@ -1520,6 +1520,43 @@ on the strip or in the stage it belongs to.
   loss. *Done when:* on K74's Revo scenes, the STEP made from the raw
   capture fits the hand-cleaned scan no worse than the STEP made from the
   hand-cleaned scan itself.
+  **Built (24 December), off by default.** With "Clean the scan before
+  modelling" on, a raw capture (its table, marker blocks or a clamp in it,
+  pieces apart, several scans, or fused from its frames) takes the whole one
+  click in the same job, its mesh left open where nothing was scanned
+  (`cloud/wholeclean.js`), and is modelled from that mesh. The part says
+  what was taken; "Open the cleanup" opens it to change, and "Build the part
+  again" there builds the same part, the one before kept as a version.
+  Where the cleanup is unsure the part waits: its cleanup asks one place at
+  a time, as K81 does, and the last answer builds the part, the mesh made
+  again first where an answer changed the points. "Go on as it is" builds it
+  without. On the way: the table's last ring round a part's foot goes, and a
+  finished mesh is no longer cut as if marker blocks stood round it.
+  **What it showed.** 3aed2317, a turned part, fitted 2.1 % within 0.1 mm
+  from the raw capture, 51.1 % by hand, though the cleaned mesh covers 97.7 %
+  of the hand's. The cause is measured: the route finds a turned part by its
+  side normals meeting on one axis, within some 3° on this part, and those
+  of the rougher mesh stand 1.9° off in the middle where the hand's stand
+  1.0°. Where they do not meet as read they are now averaged over a small
+  patch (`profile.js` turnedAxis): 53 % become 68 %, over the 60 % asked. Of
+  49 other meshes and 43 other clouds none is newly taken for turned.
+  The route
+  run with it brings 3aed2317's raw capture from 2.1 to 48.2 % within 0.1 mm
+  (51.1 % by hand). "Build the part again" and the last answer building the
+  part were tried in the running app and work.
+  Thirteen reference parts come out the same to the byte.
+  **"Done when" is not met.** Of the five projects read as raw captures,
+  72f3b78a and fc8168ec are no worse from the raw capture than by hand;
+  e529f51d covers about a point less, 3aed2317 8 points less at 0.25 mm, and
+  f3759c9c is worse throughout in the last run, though far better in one
+  before and in that run's own first pass (83 %). The setting stays off.
+  **Left.** That first pass was thrown away with its files written: a call of
+  the last check took over 11 minutes, the engine was closed as not answering,
+  and the pass made again fell the other side of the route's 20 % limit, under
+  which it takes the scan's own surfaces. 34cf221e and 44a8ac6f do not
+  read as raw captures and get the light cleaning; the second is worse for it.
+  A place with only a tool to settle it by does not count as answered, so it
+  does not send the part on. Figures: `docs/cleanup-measurements.md` ("K80").
 - **K81 · Unsure places, one click each · Both · S · P1.** The one click
   says what it is unsure of (K75) as one line of words and amber balls on
   the scan; nothing can be clicked. Each becomes a line of its own: a click
@@ -1545,7 +1582,7 @@ on the strip or in the stage it belongs to.
   the part has no "Take it away", since no one step takes it alone. A scan
   left out was tested on made-up states, not on real scans; the second look
   on made-up answers, not an AI model's. `scan2cad_clean` (your own agent)
-  cannot answer one yet. K80 does not use it yet.
+  cannot answer one yet.
 
 *More scans, and more than one part.*
 

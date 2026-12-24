@@ -26,7 +26,8 @@ export function keptTriangles(dir) {
  * The scans' triangles whose three corners are among the cleaned points (result: a cloud as store.js reads it),
  * written to out as a binary STL in mm. A corner is matched by its exact position: read, put in mm and placed as the
  * scans were, it lands on the very same numbers as its point, unless a step moved it. scans: [{ name, units, pose }]
- * (clean.js); fileOf(scan): where its file is. Returns { how, kept, of }.
+ * (clean.js); fileOf(scan): where its file is. Returns { how, kept, of, cut }, cut: those with some of their corners
+ * kept and some taken.
  */
 export function keptTrianglesOf({ scans, result, fileOf, out }) {
   // The cleaned points by their exact positions.
@@ -35,6 +36,7 @@ export function keptTrianglesOf({ scans, result, fileOf, out }) {
   for (let i = 0; i < result.count; i++) here.add(`${bits[3 * i]},${bits[3 * i + 1]},${bits[3 * i + 2]}`)
   const tris = []
   let of = 0
+  let cut = 0
   for (const s of scans) {
     const file = fileOf(s)
     const read = fs.existsSync(file) ? scanTriangles(file) : null
@@ -48,7 +50,11 @@ export function keptTrianglesOf({ scans, result, fileOf, out }) {
     const has = (v) => here.has(`${b[3 * v]},${b[3 * v + 1]},${b[3 * v + 2]}`)
     const T = read.triangles
     of += T.length / 3
-    for (let t = 0; t + 2 < T.length; t += 3) if (has(T[t]) && has(T[t + 1]) && has(T[t + 2])) tris.push(P[3 * T[t]], P[3 * T[t] + 1], P[3 * T[t] + 2], P[3 * T[t + 1]], P[3 * T[t + 1] + 1], P[3 * T[t + 1] + 2], P[3 * T[t + 2]], P[3 * T[t + 2] + 1], P[3 * T[t + 2] + 2])
+    for (let t = 0; t + 2 < T.length; t += 3) {
+      const n = has(T[t]) + has(T[t + 1]) + has(T[t + 2])
+      if (n === 1 || n === 2) cut++
+      if (n === 3) tris.push(P[3 * T[t]], P[3 * T[t] + 1], P[3 * T[t] + 2], P[3 * T[t + 1]], P[3 * T[t + 1] + 1], P[3 * T[t + 1] + 2], P[3 * T[t + 2]], P[3 * T[t + 2] + 1], P[3 * T[t + 2] + 2])
+    }
   }
   const kept = tris.length / 9
   if (of && kept < 0.01 * of) throw new Error(`Only ${kept} of the scan's ${of} triangles kept: a step moved its points (smoothing, scaling, a scan moved). Make the mesh closed or open instead, or take those steps off.`)
@@ -66,5 +72,5 @@ export function keptTrianglesOf({ scans, result, fileOf, out }) {
     for (let a = 0; a < 9; a++) buf.writeFloatLE(c[a], o + 12 + 4 * a)
   }
   fs.writeFileSync(out, buf)
-  return { how: `the scan's own triangles, ${kept.toLocaleString('en')} of ${of.toLocaleString('en')} kept`, kept, of }
+  return { how: `the scan's own triangles, ${kept.toLocaleString('en')} of ${of.toLocaleString('en')} kept`, kept, of, cut }
 }

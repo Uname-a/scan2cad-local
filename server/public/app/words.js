@@ -58,7 +58,7 @@ export function badgeOf(j) {
   // Checked against a CAD part (server inspect.js): pass or fail, in both levels.
   if (FINISHED.includes(s) && typeof j.result?.inspect?.pass === 'boolean') return j.result.inspect.pass ? { cls: 'good', text: t('Pass') } : { cls: 'look', text: t('Fail') }
   if (FINISHED.includes(s) && j.result?.inspect && j.result.withinT != null) return { cls: 'close', text: t('Cannot be told') }
-  return { cls: css, text: level() === 'engineer' ? statusWord(s) : t(PLAIN[cls]) }
+  return { cls: css, text: level() === 'engineer' ? (j.waitFor === 'cleaned' ? t('check the cleanup') : statusWord(s)) : t(PLAIN[cls]) }
 }
 
 // Failures in plain words: what happened and what to try, the raw message kept under Details.

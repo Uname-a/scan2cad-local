@@ -23,6 +23,7 @@ export const PURPOSES = ['cad', 'print', 'inspect', 'sheet', 'clean']
 import { brokenOf } from './broken.js'
 import { checkPiecePairs } from './pieces.js'
 import { runClean } from './cloud/cleanjobs.js'
+import { WHOLE_DIR, changedByHand, readWhole } from './cloud/wholeclean.js'
 import { readState } from './cloud/clean.js'
 import { pairsFromPlaces, partPieces } from './cloud/piecepairs.js'
 import { boxInRun, makePrepare, prepareInRun } from './prepare.js'
@@ -139,6 +140,8 @@ export function cleanableFiles(jobDir, kinds) {
   if (kinds.readings) READING_FILES.forEach(add)
   // The part as it was before each change (versions.js): the part as it stands stays.
   if (kinds.versions) add(VERSIONS)
+  // The part's own cleanup of a raw capture (cloud/wholeclean.js): made again by the next run, but for one changed by hand.
+  if ((kinds.checkpoints && !changedByHand(jobDir)) || kinds.inputs) add(WHOLE_DIR)
   // The scans as given: without them the part cannot be built again.
   if (kinds.inputs) list('input').filter((f) => !madeByRun(f)).forEach((f) => add(`input/${f}`))
   return [...out]
@@ -554,7 +557,7 @@ export class JobStore {
     // at (look.js); none where neither shows the scan.
     const frame = this.frameFor(job)
     const hints = frame ? hintsInRun(job.hints, frame) : []
-    return { runUsage: job.uncounted?.usage ?? null, id, name, status, stage, progress, created, finished, error, description, fields: fields ?? {}, tolerance, sprayMm, units, checkAxes, orientation, broken: broken ?? null, scanFrame: scanFrame ?? null, pieces: pieces === true, piecePairs: job.piecePairs ?? null, piecesClean: job.piecesClean ?? null, piecesFor: job.piecesFor ?? null, interrupted: interrupted ?? null, pausing: job.pausing === true, canPause: this.running?.id === id && !this.running.request, handed: Boolean(job.handed), outputs, usage, spent: spent ?? null, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(frame) && status !== BY_HAND, prepare: frame ? prepareInRun(job.prepare, frame) : null, prepareChanged: Boolean(prepareChanged), calipers: frame ? calipersInRun(job.calipers, frame) : [], calipersChanged: Boolean(calipersChanged), purpose: purpose ?? null, cleanPreset: job.cleanPreset?.name ?? null, preview: job.preview ?? null, preset: preset ?? null, llm: llm ?? null, againOf: againOf ?? null, versions: versions ?? 0, look: this.canLook(job), pictured: job.pictured ?? null, group: job.group ?? null, pinned: job.pinned === true, ...(job.splitFrom ? { splitFrom: job.splitFrom } : {}), ...(this.partsMade(job).length ? { splitInto: this.partsMade(job) } : {}), ...(job.plan ? { plan: { id: job.plan.id, name: job.plan.name, rev: job.plan.rev, own: job.plan.own === true } } : {}) }
+    return { runUsage: job.uncounted?.usage ?? null, id, name, status, stage, progress, created, finished, error, description, fields: fields ?? {}, tolerance, sprayMm, units, checkAxes, orientation, broken: broken ?? null, scanFrame: scanFrame ?? null, pieces: pieces === true, piecePairs: job.piecePairs ?? null, piecesClean: job.piecesClean ?? null, piecesFor: job.piecesFor ?? null, interrupted: interrupted ?? null, pausing: job.pausing === true, canPause: this.running?.id === id && !this.running.request, handed: Boolean(job.handed), outputs, usage, spent: spent ?? null, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(frame) && status !== BY_HAND, prepare: frame ? prepareInRun(job.prepare, frame) : null, prepareChanged: Boolean(prepareChanged), calipers: frame ? calipersInRun(job.calipers, frame) : [], calipersChanged: Boolean(calipersChanged), purpose: purpose ?? null, cleanPreset: job.cleanPreset?.name ?? null, preview: job.preview ?? null, preset: preset ?? null, llm: llm ?? null, againOf: againOf ?? null, versions: versions ?? 0, look: this.canLook(job), pictured: job.pictured ?? null, group: job.group ?? null, pinned: job.pinned === true, ...(job.splitFrom ? { splitFrom: job.splitFrom } : {}), ...(this.partsMade(job).length ? { splitInto: this.partsMade(job) } : {}), ...(job.plan ? { plan: { id: job.plan.id, name: job.plan.name, rev: job.plan.rev, own: job.plan.own === true } } : {}), waitFor: status === 'waiting' ? (job.waitFor ?? 'axes') : null, cleanOf: job.cleanOf?.id ?? null }
   }
 
   /**
@@ -634,7 +637,7 @@ export class JobStore {
     return path.join(this.dir, id)
   }
 
-  create({ name, description = '', tolerance = null, sprayMm = null, units = null, checkAxes = false, broken = null, scanFrame = null, hideNames = null, pieces = false, agent = null, route = null, purpose = null, calibration = null, cleanPreset = null, cleanFirst = false, source = 'upload', capture = null, fields = null, group = null, plan = null, measure = null }) {
+  create({ name, description = '', tolerance = null, sprayMm = null, units = null, checkAxes = false, broken = null, scanFrame = null, hideNames = null, pieces = false, agent = null, route = null, purpose = null, calibration = null, cleanPreset = null, cleanFirst = false, source = 'upload', capture = null, fields = null, group = null, plan = null, measure = null, cleanOf = null }) {
     const id = `${jobStamp()}-${crypto.randomBytes(3).toString('hex')}`
     fs.mkdirSync(path.join(this.dir, id, 'input'), { recursive: true })
     fs.mkdirSync(path.join(this.dir, id, 'out'), { recursive: true })
@@ -665,6 +668,9 @@ export class JobStore {
       // Cleaned before it is modelled whatever Settings say (CAPTURE.md Y41, a scan taken whole from a scanner's program):
       // only what is not the part taken away, as cleaning.beforeRuns does (cloud/beforerun.js).
       ...(cleanFirst === true && purpose !== 'clean' ? { cleanFirst: true } : {}),
+      // A cleanup opened from a part whose scan was cleaned whole (CLEANUP.md K80): { id: the part's, at: which of its
+      // cleanups }. Its mesh sent back builds that part again.
+      ...(cleanOf?.id && purpose === 'clean' ? { cleanOf: { id: String(cleanOf.id), at: cleanOf.at ?? null } } : {}),
       // The scanner calibration it is corrected by (calibration.js): one of the settings' by its id, 'none', or not said: the one
       // new scans take as the job is added. Kept by id, so a calibration named or applied otherwise later holds for a run again.
       calibration: calibrationOf(calibration, this.settings?.get?.()?.calibration),
@@ -987,10 +993,13 @@ export class JobStore {
     const job = this.jobs.get(id)
     if (!job) throw new Error('No such job')
     if (job.status === 'queued' || job.status === 'running') throw new Error('Wait for the job to finish first.')
-    const was = { orientation: job.orientation ?? null, axesConfirmed: job.axesConfirmed }
+    const was = { orientation: job.orientation ?? null, axesConfirmed: job.axesConfirmed, cleanConfirmed: job.cleanConfirmed }
     const o = compose(job.orientation, choice)
     job.orientation = isIdentity(o) ? null : o
     job.axesConfirmed = true
+    // The scan as cleaned was in the view with them: what that cleanup (by when it was made) was unsure of is settled
+    // too (CLEANUP.md K80).
+    if (job.status === 'waiting' && job.waitFor === 'cleaned') job.cleanConfirmed = readWhole(path.join(this.dir, id))?.at ?? null
     return this.start(id, { was })
   }
 
@@ -1324,11 +1333,20 @@ export class JobStore {
     const files = fs.existsSync(from) ? fs.readdirSync(from).filter((f) => !madeByRun(f) && fs.statSync(path.join(from, f)).isFile()) : []
     if (!files.length) throw new Error('Its scans are no longer kept (cleaned up): drop the scan again to build it with another model.')
     checkRoom(this.dir, 2 * folderBytes(from), { what: 'a copy of its scans', free: this.free })
-    const again = this.create({ name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, broken: job.broken, scanFrame: job.scanFrame, pieces: job.pieces, purpose: job.purpose, calibration: job.calibration ?? 'none', source: job.source, capture: job.capture ?? null, fields: job.fields ?? null, group: job.group })
+    const again = this.create({ name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, broken: job.broken, scanFrame: job.scanFrame, pieces: job.pieces, purpose: job.purpose, calibration: job.calibration ?? 'none', cleanFirst: job.cleanFirst === true, source: job.source, capture: job.capture ?? null, fields: job.fields ?? null, group: job.group })
     Object.assign(again, { preset: job.preset ?? null, hideNames: job.hideNames ?? null, orientation: job.orientation, hints: structuredClone(job.hints ?? []), calipers: structuredClone(job.calipers ?? []), prepare: job.prepare?.marks ? { box: null, smooth: 'none', fillHolesMm: null, marks: structuredClone(job.prepare.marks) } : null, llm: provider === 'none' ? { provider: 'none' } : { provider, model: String(model ?? '').trim().slice(0, 200) }, againOf: id })
     try {
       for (const f of files) fs.copyFileSync(path.join(from, f), path.join(this.dir, again.id, 'input', f))
       if (again.prepare?.marks) fs.copyFileSync(path.join(this.dir, id, MARKS), path.join(this.dir, again.id, MARKS))
+      // Its cleanup too (CLEANUP.md K80), as the person left it: known by its scans' own times.
+      if (readWhole(path.join(this.dir, id))) {
+        for (const f of files) {
+          const st = fs.statSync(path.join(from, f))
+          fs.utimesSync(path.join(this.dir, again.id, 'input', f), st.atime, st.mtime)
+        }
+        fs.cpSync(path.join(this.dir, id, WHOLE_DIR), path.join(this.dir, again.id, WHOLE_DIR), { recursive: true, preserveTimestamps: true })
+        again.cleanConfirmed = job.cleanConfirmed ?? null
+      }
     } catch (err) {
       this.remove(again.id, { forever: true })
       throw new Error(`Its scans could not be copied: ${err.message}`, { cause: err })
@@ -1663,7 +1681,7 @@ export class JobStore {
       // refused plainly now rather than failing part way with a full disk.
       checkRoom(this.dir, 2 * (folderBytes(path.join(this.dir, id, 'input')) + folderBytes(path.join(this.dir, id, ADDED))), { what: 'this run', free: this.free })
       const calibration = this.settings?.get?.()?.calibration?.list?.find((c) => c.id === job.calibration) ?? null
-      const spec = { id, dir: path.join(this.dir, id), name: job.name, description: job.description, fields: job.fields ?? {}, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, orientation: job.orientation, checkAxes: job.checkAxes, axesConfirmed: job.axesConfirmed, hints: job.hints ?? [], calipers: job.calipers ?? [], frame: job.frame, broken: job.broken ?? null, prepare: job.prepare ?? null, scanFrame: job.scanFrame ?? null, hideNames: job.hideNames ?? null, pieces: job.pieces === true, piecePairs: job.piecePairs ?? null, purpose: job.purpose ?? null, cleanPreset: job.cleanPreset ?? null, cleanFirst: job.cleanFirst === true, capture: job.capture ?? null, source: job.source ?? null, calibration, calibrationMissing: Boolean(job.calibration) && !calibration, resume: job.resume === true, byHand: byHand(job) && !job.handed, handed: job.handed ?? null, measure: job.measure ?? null, plan: job.plan ?? null, added: job.added ?? [] }
+      const spec = { id, dir: path.join(this.dir, id), name: job.name, description: job.description, fields: job.fields ?? {}, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, orientation: job.orientation, checkAxes: job.checkAxes, axesConfirmed: job.axesConfirmed, hints: job.hints ?? [], calipers: job.calipers ?? [], frame: job.frame, broken: job.broken ?? null, prepare: job.prepare ?? null, scanFrame: job.scanFrame ?? null, hideNames: job.hideNames ?? null, pieces: job.pieces === true, piecePairs: job.piecePairs ?? null, purpose: job.purpose ?? null, cleanPreset: job.cleanPreset ?? null, cleanFirst: job.cleanFirst === true, capture: job.capture ?? null, source: job.source ?? null, calibration, calibrationMissing: Boolean(job.calibration) && !calibration, resume: job.resume === true, byHand: byHand(job) && !job.handed, handed: job.handed ?? null, measure: job.measure ?? null, plan: job.plan ?? null, added: job.added ?? [], cleanConfirmed: job.cleanConfirmed ?? null }
       // The pause handle (pipeline.js modelAndFinish) rides on the spec unlisted, so the spec stays plain data to copy or save.
       Object.defineProperty(spec, 'pause', { value: ctx.pause, enumerable: false })
       // A run picked up from its checkpoint goes on with the hints, caliper readings and preparation it began with:
@@ -1695,10 +1713,11 @@ export class JobStore {
         return
       }
       if (result.status === 'waiting') {
-        // Stopped before modelling: the queue goes on while the person looks.
-        Object.assign(job, { status: 'waiting', stage: 'axes', progress: 25, result: null })
+        // Stopped before modelling: the queue goes on while the person looks. For its axes, or for what the cleanup of a
+        // raw capture is unsure of (CLEANUP.md K80).
+        Object.assign(job, { status: 'waiting', stage: 'axes', progress: 25, result: null, waitFor: result.waitFor ?? 'axes' })
         job.outputs = fs.readdirSync(path.join(this.dir, id, 'out'))
-        this.log(id, 'Waiting for the axes to be checked')
+        this.log(id, job.waitFor === 'cleaned' ? 'Waiting: the cleanup is unsure of a place' : 'Waiting for the axes to be checked')
         outcome = 'waiting'
         return
       }

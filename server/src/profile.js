@@ -95,69 +95,123 @@ export function faceExtents(cloud, bounds, { band = 1, facing = 0.95, minPoints 
  * point nearest every such line is found by least squares, lines further
  * than thr from it dropped and it found again; the axis kept is the one most
  * of whose side points' normals run through it, from all round (cover).
+ *
+ * thr is a length, so what it asks of a normal is an angle: on a part 40 mm
+ * across, some 3°, which the vertex normals of a rough mesh miss on a true
+ * cylinder (CLEANUP.md K80: Revo's 3aed2317, 1.0° off at half its wall's
+ * points as cleaned by hand, 1.9° as meshed here: 65 and 53 % through its
+ * axis). Where no axis is found by the points' own normals they are read
+ * again, each averaged with its like within thr of it: noise goes, while a
+ * flat side's or a slot's normals stay as they are and meet no better.
  * Returns { axis: 0 | 1 | 2, center: [ci, cj] (on the next two axes round:
- * x → y, z; y → z, x; z → x, y), share, cover, rms } or null.
+ * x → y, z; y → z, x; z → x, y), share, cover, rms, over (mm the normals
+ * were averaged within; null: as read) } or null.
  */
 export function turnedAxis(cloud, { maxPoints = 40000, side = 0.3, minShare = 0.6, minCover = 0.75 } = {}) {
   if (!cloud?.count) return null
-  const P = cloud.positions
-  const N = cloud.normals
-  const step = Math.max(1, Math.floor(cloud.count / maxPoints))
-  let best = null
-  for (const a of [0, 1, 2]) {
-    const i = (a + 1) % 3
-    const j = (a + 2) % 3
-    const L = []
-    let lo = [Infinity, Infinity]
-    let hi = [-Infinity, -Infinity]
-    for (let k = 0; k < cloud.count; k += step) {
-      if (Math.abs(N[3 * k + a]) > side) continue
-      const ni = N[3 * k + i]
-      const nj = N[3 * k + j]
-      const m = Math.hypot(ni, nj)
-      if (m < 1e-6) continue
-      const px = P[3 * k + i]
-      const py = P[3 * k + j]
-      L.push([px, py, ni / m, nj / m])
-      lo = [Math.min(lo[0], px), Math.min(lo[1], py)]
-      hi = [Math.max(hi[0], px), Math.max(hi[1], py)]
+  const all = every(cloud, Math.max(1, Math.floor(cloud.count / maxPoints)))
+  const turned = (found) => found.filter((x) => x && x.share >= minShare && x.cover >= minCover).reduce((best, x) => (!best || x.share > best.share ? x : best), null)
+  const read = [0, 1, 2].map((a) => sidesOf(all, a, side))
+  const asRead = turned(read.map((s, a) => meetingOf(s, a)))
+  if (asRead) return { ...asRead, over: null }
+  return turned(read.map((s, a) => (s.L.length < 50 ? null : { ...meetingOf(sidesOf({ ...all, normals: evened(all, s.thr) }, a, side), a), over: s.thr })))
+}
+
+/** Each step-th point of a cloud, with its normal. */
+function every({ positions: P, normals: N, count }, step) {
+  const n = Math.ceil(count / step)
+  const out = { positions: new Float32Array(3 * n), normals: new Float32Array(3 * n), count: n }
+  for (let k = 0; k < n; k++) {
+    for (let d = 0; d < 3; d++) {
+      out.positions[3 * k + d] = P[3 * k * step + d]
+      out.normals[3 * k + d] = N[3 * k * step + d]
     }
-    if (L.length < 50) continue
-    // A line's distance from c is |n × (c − p)|, linear in c.
-    const thr = Math.max(0.25, 0.02 * Math.max(hi[0] - lo[0], hi[1] - lo[1]))
-    const off = (c, [px, py, ni, nj]) => Math.abs(nj * (c[0] - px) - ni * (c[1] - py))
-    let use = L
-    let c = null
-    for (let it = 0; it < 5 && use.length >= 20; it++) {
-      let a11 = 0
-      let a12 = 0
-      let a22 = 0
-      let b1 = 0
-      let b2 = 0
-      for (const [px, py, ni, nj] of use) {
-        const r = nj * px - ni * py
-        a11 += nj * nj
-        a12 -= nj * ni
-        a22 += ni * ni
-        b1 += nj * r
-        b2 -= ni * r
-      }
-      const det = a11 * a22 - a12 * a12
-      // Normals all one way (a flat side): they meet nowhere.
-      if (det < 1e-6 * use.length * use.length) {
-        c = null
-        break
-      }
-      c = [(b1 * a22 - b2 * a12) / det, (a11 * b2 - a12 * b1) / det]
-      use = L.filter((l) => off(c, l) <= thr)
-    }
-    if (!c || !use.length) continue
-    const bins = new Set(use.map(([px, py]) => Math.floor(((Math.atan2(py - c[1], px - c[0]) + Math.PI) / (2 * Math.PI)) * 36) % 36))
-    const rms = Math.sqrt(use.reduce((s, l) => s + off(c, l) ** 2, 0) / use.length)
-    const found = { axis: a, center: c, share: use.length / L.length, cover: bins.size / 36, rms }
-    if (found.share >= minShare && found.cover >= minCover && (!best || found.share > best.share)) best = found
   }
-  return best
+  return out
+}
+
+/** Each point's normal averaged with those within reach of it that face as it does (within some 25°). */
+function evened({ positions: P, normals: N, count }, reach) {
+  const cells = new Map()
+  const at = (k) => [0, 1, 2].map((d) => Math.floor(P[3 * k + d] / reach))
+  const key = (x, y, z) => `${x},${y},${z}`
+  for (let k = 0; k < count; k++) {
+    const c = key(...at(k))
+    if (cells.has(c)) cells.get(c).push(k)
+    else cells.set(c, [k])
+  }
+  const out = new Float32Array(3 * count)
+  for (const [c, own] of cells) {
+    const [x, y, z] = c.split(',').map(Number)
+    const near = []
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let l = -1; l <= 1; l++) for (const m of cells.get(key(x + i, y + j, z + l)) ?? []) near.push(m)
+    for (const k of own) {
+      const s = [0, 0, 0]
+      for (const m of near) {
+        const d = (P[3 * k] - P[3 * m]) ** 2 + (P[3 * k + 1] - P[3 * m + 1]) ** 2 + (P[3 * k + 2] - P[3 * m + 2]) ** 2
+        if (d > reach * reach || N[3 * k] * N[3 * m] + N[3 * k + 1] * N[3 * m + 1] + N[3 * k + 2] * N[3 * m + 2] < 0.9) continue
+        for (let i = 0; i < 3; i++) s[i] += N[3 * m + i]
+      }
+      const m = Math.hypot(...s)
+      for (let i = 0; i < 3; i++) out[3 * k + i] = m > 0 ? s[i] / m : N[3 * k + i]
+    }
+  }
+  return out
+}
+
+/** The points facing square to an axis, as [across, up, their normal's two parts], and how near the axis a normal's line must pass: { L, thr }. */
+function sidesOf({ positions: P, normals: N, count }, a, side) {
+  const i = (a + 1) % 3
+  const j = (a + 2) % 3
+  const L = []
+  let lo = [Infinity, Infinity]
+  let hi = [-Infinity, -Infinity]
+  for (let k = 0; k < count; k++) {
+    if (Math.abs(N[3 * k + a]) > side) continue
+    const ni = N[3 * k + i]
+    const nj = N[3 * k + j]
+    const m = Math.hypot(ni, nj)
+    if (m < 1e-6) continue
+    const px = P[3 * k + i]
+    const py = P[3 * k + j]
+    L.push([px, py, ni / m, nj / m])
+    lo = [Math.min(lo[0], px), Math.min(lo[1], py)]
+    hi = [Math.max(hi[0], px), Math.max(hi[1], py)]
+  }
+  return { L, thr: Math.max(0.25, 0.02 * Math.max(hi[0] - lo[0], hi[1] - lo[1])) }
+}
+
+/** Where the lines along the normals of sidesOf meet: { axis, center, share, cover, rms }, or null where they do not. */
+function meetingOf({ L, thr }, a) {
+  if (L.length < 50) return null
+  // A line's distance from c is |n × (c − p)|, linear in c.
+  const off = (c, [px, py, ni, nj]) => Math.abs(nj * (c[0] - px) - ni * (c[1] - py))
+  let use = L
+  let c = null
+  for (let it = 0; it < 5 && use.length >= 20; it++) {
+    let a11 = 0
+    let a12 = 0
+    let a22 = 0
+    let b1 = 0
+    let b2 = 0
+    for (const [px, py, ni, nj] of use) {
+      const r = nj * px - ni * py
+      a11 += nj * nj
+      a12 -= nj * ni
+      a22 += ni * ni
+      b1 += nj * r
+      b2 -= ni * r
+    }
+    const det = a11 * a22 - a12 * a12
+    // Normals all one way (a flat side): they meet nowhere.
+    if (det < 1e-6 * use.length * use.length) return null
+    c = [(b1 * a22 - b2 * a12) / det, (a11 * b2 - a12 * b1) / det]
+    use = L.filter((l) => off(c, l) <= thr)
+  }
+  if (!c || !use.length) return null
+  const bins = new Set(use.map(([px, py]) => Math.floor(((Math.atan2(py - c[1], px - c[0]) + Math.PI) / (2 * Math.PI)) * 36) % 36))
+  const rms = Math.sqrt(use.reduce((s, l) => s + off(c, l) ** 2, 0) / use.length)
+  return { axis: a, center: c, share: use.length / L.length, cover: bins.size / 36, rms }
 }
 
 /**

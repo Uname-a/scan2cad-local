@@ -334,6 +334,15 @@ and **Run again with these axes** rebuilds the part in that pose. Tick "Let me
 check the axes and mark the scan before modelling" in the details and a job
 waits after alignment, before any AI is used, for **Model with these axes**.
 
+**A raw capture, straight to its STEP:** with Settings › Pipeline › "Clean
+the scan before modelling" on, a scan with its table, marker blocks or a
+clamp still in it, a part in several scans, or a project fused from its
+scanner's frames is first cleaned as Clean a scan's one click does, then
+modelled, in one job. The part says what was taken. **Open the cleanup**
+shows it; change it there and **Build the part again**. Where the app is not
+sure of something it took, the job waits: **Go on as it is**, or open the
+cleanup. Off unless you choose it.
+
 **Scan check:** before modelling, a box at the top of the job says what in
 the scan may lead the model wrong: two layers of scan facing the same way a
 fraction of a millimetre apart (two passes not aligned to each other in Revo

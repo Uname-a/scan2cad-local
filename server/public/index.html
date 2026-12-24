@@ -222,6 +222,17 @@
         <span><b>Your turn.</b> Check the part is the right way up in the 3D view. If it is not, turn it with Up and Long side, then build. <span id="d-wait-model"></span></span>
         <button type="button" id="d-wait-go" class="primary">Build with these axes</button>
       </div>
+      <!-- A raw capture cleaned before it was modelled (app/whole.js, CLEANUP.md K80): the part that waits where the
+           cleanup is unsure, and on every such part what was taken, with the door to the cleanup. -->
+      <div id="d-unsure" class="banner turn" hidden>
+        <span id="d-unsure-say"></span>
+        <button type="button" id="d-unsure-go" class="primary">Go on as it is</button>
+        <button type="button" id="d-unsure-open">Open the cleanup</button>
+      </div>
+      <div id="d-whole" class="banner quiet" hidden>
+        <span id="d-whole-say"></span>
+        <button type="button" id="d-whole-open" title="Opens this part’s cleanup in Clean a scan. Change it, make its mesh, and send it back: the part is built again.">Open the cleanup</button>
+      </div>
       <!-- A scan prepared for the person to model (server byhand.js, app/studio.js): the one way on, and why the last try made no part. -->
       <div id="d-hand" class="banner turn" hidden>
         <span><b>Your turn.</b> The scan is ready: model it in Studio, then press Update the part there. What you make is kept when you close the window.</span>
@@ -1326,7 +1337,7 @@
       </div>
       <label class="row check"><input type="checkbox" id="p-look"> <span>Show each scan before it runs <small class="dim">(a scan dropped on the window is shown as its file has it and waits: set what it is for, its units, a box to keep and what to leave out, then start it. The inbox, the command line and your own AI agent’s scans always start at once.)</small></span></label>
       <label class="row check"><input type="checkbox" id="p-markers"> <span>Remove marker dots: 6 mm (Revopoint) and 3 mm (aftermarket), cut out and filled, listed in the report</span></label>
-      <label class="row check"><input type="checkbox" id="p-cleanfirst"> <span>Clean the scan before modelling <small class="dim">(as Clean a scan does: the table or turntable it stood on, doubled layers and a point cloud’s floating specks taken away first, where it finds them. Nothing is smoothed or thinned; what was taken is listed in the report.)</small></span></label>
+      <label class="row check"><input type="checkbox" id="p-cleanfirst"> <span>Clean the scan before modelling <small class="dim">(the table or turntable it stood on, doubled layers and a point cloud’s floating specks taken away first, where it finds them. A raw capture, with a table, marker blocks or a clamp in it, in several scans, or fused from its scanner’s frames, gets the whole of Clean a scan. The part says what was taken, and waits for you where the app is not sure.)</small></span></label>
       <label class="row check"><input type="checkbox" id="p-stl"> <span>Also export a printable STL</span></label>
       <label class="row check"><input type="checkbox" id="p-3mf"> <span>And a 3MF beside it (millimetres, said in the file; opens in OrcaSlicer, Bambu Studio, PrusaSlicer)</span></label>
       <label class="row check"><input type="checkbox" id="p-inches"> <span>And an STL in inches <small class="dim">(every point divided by 25.4, for a program that reads an STL as inches). The STEP stays in millimetres, which the file says: CAD set to inches opens it at its true size.</small></span></label>

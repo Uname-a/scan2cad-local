@@ -763,6 +763,75 @@ which Simple gains most from, and W60. The P2s as wanted, the small ones
 (W46, W47, W48, W51, W53, W55, W56, W63) a day or less each. W72 after W44
 and W59, which it leans on.
 
+### Phase 6 · What the second build left open or untried (23 December)
+
+Asked for by the user: every open or unproven point as a task. The table
+"Where it stands" has each in its own row's words. **(Owner)** marks one that
+waits for a decision or for something only the owner has.
+
+*To mend.*
+
+- **W73 · both · S · P2 · The view held still in Simple while a run goes.**
+  A run's steps come above the 3D view in Simple and in a stacked window and
+  push it down by 140 to 190 px. At 900 px wide, Engineer's toolbar wraps
+  onto a second row as a model comes (545 to 507 px).
+- **W74 · Studio · S · P2 · A test for a step taken back.** What a tool made
+  and could not build is taken back and its box stays (`toolbox.js`
+  `runTool`): seen in the app, with no test.
+- **W75 · clean · S · P3 · The count under the view while the tools act on
+  the mesh** still gives the points. It gives the triangles.
+- **W76 · clean · M · P3 · A change to the mesh without making every step
+  again.** One stroke of Smooth takes a second in the engine, and the whole
+  wait is 1 to 3.4 minutes, because each step on the mesh is made anew.
+- **W77 · both · M · P2 · Nothing starts a paid run without the model being
+  in sight.** A queue picked up after a restart, the sample, the inbox, a
+  watched folder, a file opened from the file manager, a scanner's scan,
+  "Send to Scan to CAD", an agent's tools and the command line do not name
+  the model first; and a part put in line while the AI is off is built with
+  the paid model if the AI is switched on before its turn. **(Owner)**:
+  which of them should ask, and which should only say.
+- **W78 · Studio · M · P3 · A handle for the rest of the extrudes:** one of a
+  body's face, one up to something, and a coil's length (W62 has the others).
+- **W79 · E · S · P3 · A heavily drafted part about 2° askew** can be taken
+  for one that stands square (W44).
+- **W80 · both · S · P3 · More than 200 selections inside one another** are
+  refused, in plain words (W42).
+
+*To try.*
+
+- **W81 · both · M · P1 · With a real AI model and a real agent (Owner:
+  costs money).** Ask for a change in Studio (W61), a change in words refused
+  or cut short by a freeze (W68), "Improve with an AI model" from Simple
+  (W44), the model's own question at Cancel (W54). All ran with a made-up
+  model and a scripted agent only.
+- **W82 · both · M · P1 · In the built desktop app (Owner: a release goes
+  with each installer).** W71's list, the freeze guard's reading inside the
+  desktop app, a real drag of files, Undo after Delete, the tour, the
+  notices.
+- **W83 · both · S · P2 · By hand and by ear (Owner).** A finger and a pen on
+  a real screen (W64), Narrator through one build, one cleanup and one change
+  in Studio, and a real Windows contrast theme (W66).
+- **W84 · both · S · P2 · The computer put to sleep in the middle of a
+  build,** and woken again: the guard was tried with a made-up clock only.
+- **W85 · both · M · P3 · On Linux and macOS (Owner: a Mac).** The freeze
+  guard's reading on a live Chrome on Linux; on macOS it reads nothing yet
+  (`ps -M` or `proc_pidinfo`), and the one menu bar that both windows share.
+- **W86 · clean · S · P3 · A cloud past the worker's memory** (over 11.5
+  million points with normals), its words seen; marker dots timed on a quiet
+  machine (51 s by the clock on a busy one, 17 s of them work); a scanner's
+  own P3 file (W69).
+- **W87 · both · S · P3 · The papers printed:** the report and the inspection
+  PDF looked at as print, their new rows among it.
+
+*To decide (Owner).*
+
+- **W88 · both · The freeze.** Whether the engine starts afresh with
+  TurboFan off after a freeze (`SCANLOCAL_ENGINE_TURBOFAN=off`: no freeze in
+  six builds, smoothing 1.6 to 2 times slower); whether a run may outlive
+  more than one (`section_cut` froze in two of four full builds of the test
+  plate); the 11 minutes of patience where nothing can be read; whether the
+  report at the foot of this plan goes to Chromium.
+
 ## Other things worth doing, not in this plan
 
 As first written. All nine are items now (phase 5, or `ROADMAP.md`).
@@ -880,7 +949,6 @@ at in the running app before the next, and committed.
 | W52 | built 23 December (its commit “Sizes shown and typed in millimetres or in inches…”), decision 8 taken as proposed: Settings has “Sizes in: millimetres / inches” at the top beside Language, one choice for the whole app. In inches every length the windows show and take is in inches (four decimals where mm has two or three), in the main window, Studio and the cleanup page, the report, the inspection PDF, the cleanup’s report and the parts’ CSV, which says so in its head. A text box also takes `1/4`, `1 1/4"`, `6.35 mm` and `0.25 in`; a number inside a formula is mm. The model, the engine, the files (STEP, STL, 3MF, DXF), the log, the points’ CSV and what the AI model is told stay in mm. Seen with the real engine on a made-up 3 × 2 × 0.5 in plate with four Ø0.25 holes: 0.2500 under Features, in Studio’s sketch editor, the report and the PDF; 0.3 typed in inches sent exactly 7.62 mm. Left in mm: feature names (“Round R0.50”), older changes’ bare numbers, Pattern’s “Angle or spacing” and a dimension’s nominal and limits (labelled “mm or °”). **Finished the same day over what came in beside it** (the commit “Inches in what came in beside them…”): Studio’s tips give their defaults in inches (they said “in; 0.1 by default” where the 0.1 was mm), two kinds of box that still took mm are brought over, the cutaway keeps a typed 0.125 in, handles drag in round inch steps, and the guide, the parameters under Features and the desktop notices follow. Tried in inches: a cleanup step (0.03 in reached it as 0.762 mm), calibration (4.961 in read as 126.0094 mm), the look-over before a run, 241 of Studio’s boxes (Extrude dragged to 0.7800 in gave 19.812 mm; “3/4” reached the engine as 19.05 mm), the report and the inspection. `test/unitwords.test.js` finds the next bare “mm” in a page text. Also left in mm: boxes labelled mm² or “mm or °” (a linear pattern’s spacing is one), marker dots, some of the engine’s own descriptions. Not tried: a printed PDF, a desktop notice on screen, the scanner panes, another language. |
 | Faults the build found, mended | 23 December. **In Studio and the sketch editor** (nine, f397890 to 49aed96): “Update the part” asked about a tool whose box only showed its result; a box dragged off the view slid the whole view; a line, arc or circle drawn from a point or a centre is now joined to it; the editor’s busy sign could stay on for good; Discard during a compare read as a loss; “sheet metal” for a sheet; Sweep’s path not marked as needed; a sketch from the scan’s cut on a fitted plane followed the surface’s roughness (201 chains straying 0.95 mm, now 3 outlines straying 0.14 mm, the scan read 0.25 mm to the side an arrow shows, with “Other side”); stopping a frozen engine with Studio open took 33 s, now 11 s. **Runs and quitting** (979bf04 to 35c3ad7, 9ae9b88, 623852f): a part open in Studio could be queued to build again from the main window, and is now refused with what to do first; a run just leaving the queue as the app quit dropped out of it; quitting waited up to 4 s for the page’s own connections and could leave the engine or the model runner running when a job would not stop; a second quit cut the first short; an installed app took the engine’s and the model runner’s folders from the environment. Proven by tests; the desktop app itself was run from the sources for the quit, not as installed. **Paid runs** (the commits “Build again with another model opens on the built-in route…” and “A part built again follows Settings as they are now…”): a part once built with a paid AI model was built with it again though the AI model was switched off in Settings, and “Build again with another model” opened on a paid provider with Build ready; a finished part now follows Settings, a model that costs money is named before Build again, Try again or Resume is pressed, and a run that never finished keeps its own model, named. Still without a sight of the model first, by the code: the queue after a restart, the inbox and watched folder, the scanner, the cleanup’s “Send to Scan to CAD”, and the MCP tools and the CLI, all by Settings. **For the owner to decide:** a part queued while the AI model is off uses the paid model if it is switched on before its turn. **The main window** (five more): Ctrl + K finds a part by number, revision, customer, note and group; the inspection PDF of a scan held against a CAD part no longer says it was modelled; the report says “Material missing” or “Material extra” for the engine’s “off”; a marker file whose markers lie off the scan is said as that; leaving a cleanup while its points load no longer shows an error. **The page’s own test** waits on conditions now, and a failing test no longer takes the next with it. **Studio, a second round** (nine commits, “The main window’s sketch editor too opens a sketch in the scan’s surface…” to “A sketch under Features is not opened while Studio has a part…”): what the rows of W41, W43, W62 and W70 say, and “Edit the sketch” in the main window while Studio has the part says so at once in place of an empty editor. **Studio’s words** (the commit “What the engine refuses in Studio is said plainly and once…”): about 150 wrong inputs were put through the boxes of 61 of the ribbon’s tools, and what came back is put plainly by rules in one place: no JSON, tool names or kernel errors, said at the field it is about where that is known. A sketch with several closed regions offers each as a button in Extrude and Revolve; a long reason shows its first sentence and the size that would work, the rest under “Read more”, in the box or the banner and not both. Each field has a short description, the app’s own for the twelve commonest tools, with the engine’s whole text under “More about these fields”. Not heard with a real screen reader; no wrong input was tried for Inspect the mesh, Find faults, Patch network, Review, Import a STEP, Sketch from the scan’s cut, Edit the sketch and Cutaway. **Cleanup, papers and the queue** (six commits, from “An Item shown and counted on the cleanup page is the very points Delete takes…” on): an answer that comes late stays with the cleanup it was asked of (a late Delete had put its steps on the next cleanup opened, or thrown on a CAD part; marker dots and the scan check of one were shown on the next), guarded for steps, dots, pieces, gaps, the scan check, tidy, align, paste pose, planes, AI help, points and compare; not tried live for AI help, align, paste pose, gaps and planes, and no test of its own. The 3D view keeps its height from the first frame (cleanup in Engineer was 785 then 764 px; Simple 670, 698, 660, 643 px), checked by the page’s own test; a window so narrow that the note takes two lines is not tried. The papers of a scan checked against a CAD part say “the CAD part” throughout and “checked against a CAD part” in place of “route: inspect”, without the empty “How it was built”; the verdicts on standard sizes still say “built Ø…” there. A job taken from the queue as the app stops is first in the queue at the next start; not tried in the desktop app. “Loading the part…” could stay over the 3D view for good: a part drawn again within 150 ms while it loaded, or one passed over for a part that was there quicker (in the app since the audit of 30 November; it was what twice stopped the page’s own test). The cover now goes with the last load of the part shown (`app/cover.js`). |
 | W61 | built 23 December (its commit “Ask for a change in words, in Studio…”), decision 9 taken as proposed. “Ask for a change” is in Studio’s head: the AI model works on the part as it stands there, with the person’s unsaved steps and what they have picked; each thing it does is a step in History with an “AI” mark and the fit after it, to edit, suppress or undo, and nothing is kept until “Update the part”. It is asked once a session and for one model, held to the spend limit of a change (checked after each turn, so the last turn can pass it), at most 25 turns, with Stop; while it works the person’s own changes wait. A change sent from the main window for a part open in Studio is refused, with “Go to Studio”. **Tried with a made-up model on this computer only: no real AI model was ever called, so how well one follows Studio’s instructions is not known.** Seen with it on the fulcrum: the question before the first call, a round and three parameter changes one by one (98.4 % to 98.0 %), Stop, the limit, the steps undone by hand, the window reloaded mid-run, Update and Discard. **Your own agent** joins the same way over MCP (its commit “Your own AI agent makes a change in Studio…”, the same day): “Let your own AI agent do it” in the box, a yes each time and no money question, and `scan2cad_jobs` lists it as a change in Studio. Its steps show with the fit after each, it cannot undo the person’s own, and `finish` keeps nothing. Stop, 10 minutes without it, or Studio’s window gone for 3 minutes ends it, and its next call is told how. Seen on the fulcrum with the app’s MCP server driven by a script: steps, refusals, Stop, Discard, and Update as a new version. **No real agent has tried it.** Tried since with the made-up model: a scan with no part yet, the dark theme (all readable), the agent’s waiting card with the time it gives up, and Stop (“Stopped. It had changed nothing.”). |
-| W65 | to do: needs a 3D mouse on the desk. |
 | W71 | tried 23 December in the desktop app run from the sources (its commits “A right click in a text field of the desktop app…”, “The desktop app’s Help menu has Show me round too”, “A click on the desktop app’s notice shows the part it is about…”); **the built app is still to do.** Studio with its sketch editor, the menus, the keys (none swallowed by the shell), right clicks, modelling by hand, the windows as left, quitting, unsent edits and the views were each run once on the fulcrum. Mended: no cut, copy and paste menu in text fields, a click on a notice that did not show its part, Show me round missing from Help. Quitting took 0.2 to 0.9 s with the engine on and 0.6 s with Studio open; one quit in about a dozen took 8.6 s (Studio open, after six minutes of sketching). **The six faults that trial left** (six commits, from “The taskbar button is yellow for a part waiting to be modelled by hand too…” on): five mended. A run cut short says how far it had got, for the built-in route too (“…while the part was being modelled. The scan is kept as it was prepared: modelling starts again from there.”); a part with no activity yet no longer shows “143 lines” of the part before it; on Windows and Linux Studio’s window has its own menu (Search tools, Guide by F1, Keys, Update the part act in Studio; Add a scan and Settings bring up the main window); the taskbar button is yellow for a part waiting to be modelled by hand, as the tray counts it; a call to the engine takes its listener off the session’s signal once answered (52 listeners and as many late cancellations after one sketching session, now none). **Not mended:** the slow quit’s tail is Electron’s own closing (of a 16.3 s quit 0.9 s was the app’s; a bare Electron window took up to 2.2 s on the loaded machine), likely the load and not proven; the log now names the step a slow quit waited for and where the app’s own part ends. Not tried: macOS, where the one menu still acts on the main window; from Studio’s menu Add a scan, the update box and “Run a program”. Windows shows no notice from the sources, so a notice on the screen and a click on it wait for a built app, as do the page’s files out of the package, “What’s new” after the version is raised, and the pinned Electron (the trial ran an older 45.4.1). |
 | The page’s own test | run once on the first round together (8d8900d): 16 of 17, then 17 of 17; the one failure was the test reading the view before the part’s size had come. Both are mended since (the test waits for the model; the size stands from the start). To run once more on the whole at the end. |
 

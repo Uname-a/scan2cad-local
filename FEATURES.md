@@ -352,6 +352,12 @@ the work is in Banana Scan (its own repository), "app" means it is here.
 - **Selecting on a large scan stays quick:** a worker finds the points, the count says "working…" meanwhile, and what an Item shows is what Delete takes; Grow and Shrink as often as you like (`server/public/clean/resized.js`).
 - **Cut, copy, paste and Select all on a right-click** in every text box of the desktop app (`desktop/textmenu.cjs`).
 - **An inspection’s papers speak of the CAD part,** and a job caught by a quit keeps its place in the queue.
+- **A scan checked against its CAD part is shown in 3D,** coloured by the difference, and "Show me where" goes through the places.
+- **The engine stopping by itself is noticed and mended:** started afresh, and the build, the change or the cleanup’s mesh goes on once from the last save (`server/src/pagewatch.js`, `afresh.js`). On macOS it is noticed only after 11 minutes.
+- **The axes by picked faces:** a scan that lies a few degrees askew is stood square by the face that lies flat and one for the front; an AI agent gives directions, or asks for square.
+- **A broken part made whole** has its share of the scan this side of the break beside the whole one, and the carried-on places marked, in the review, the reports and Studio.
+- **Slips asked about before they are built:** very many copies, or a size far off the part’s (`server/public/copies.js`, `server/public/studio/slips.js`).
+- **Studio’s own menu in the desktop app,** with Search tools, Keys and Update the part; F1 opens the guide.
 - **A search of commands** (Ctrl+K), Settings in four groups with a field to find one, and Ctrl+Z back to the version before the last change.
 - **Add a feature by hand** (Engineer, Feature under Edit): a round, chamfer or hole picked on the part, built, measured and exported with no AI model. **Edit in Banana Scan…**: the part opened in Banana Scan's own window, the queue held, the changes brought back as a change.
 - **Into your CAD program, editable:** a FreeCAD macro and a Fusion script beside each STEP build the part again from its feature tree (sketches, extrusions, revolves, booleans, rounds, chamfers, holes, drafts, shells, mirrors, a fitted roof, parameters); what they cannot build is named (`server/src/cadscript.js`).
@@ -529,9 +535,9 @@ Done since the review:
 the plan that owns it:
 
 - The window: `STUDIO.md` phase 5 (W41 to W72): built the same day, but the
-  translations (W38, on hold), a 3D mouse (W65, needs the device) and the
+  translations (W38, on hold) and the
   built app's own check (W71, needs an installer). Its table "Where it
-  stands" says for each what was seen and what was not tried.
+  stands" says for each what was seen and what was not tried, and phase 6 (W73 on) holds what is left.
 - The cleanup: `CLEANUP.md` phase 8 (K80 to K94), not built.
 - New functions: `ROADMAP.md` A9, B7, B8, D8 and D9, not built.
 - The page's own views on the graphics card: `GPU.md` GP26 and GP27, not

@@ -56,6 +56,13 @@
 // against a part, the window asks for its STEP at the press and takes the
 // scan with it when it lands.
 //
+// Several scans one after another (Y83): with { keep: true } the wait stays
+// after each scan and takes every next one straight in, or scans made before
+// are given at once ({ each: [...] }). Either way they stand in a line
+// (takeline.js), copied or fused one behind the other, and each job waits its
+// turn in the app's queue. The mesh a program makes of a cloud taken already
+// is the same scan, and passed over.
+//
 //   GET  /api/scanners                            { addons: [each brand's status], scans: [the enabled brands' scans] }
 //   GET  /api/scanners/compute                    what fusion runs on (Y55): { compute: 'auto', 'gpu' or 'cpu' (settings
 //                                                  capture.compute), card: its name or null, why: no card, in words }
@@ -69,6 +76,8 @@
 //   GET  /api/scanners/<brand>/preview/<project>  the project's picture
 //   POST /api/scanners/<brand>/take               { project, rel, start, ...the details a dropped scan has } → the job;
 //                                                  { pieces: [{ project, rel }], ... }: several scans of one part (Y14);
+//                                                  { each: [{ project, rel }], ... }: several, each a part of its own, one
+//                                                  after another (Y83) → { inLine: how many };
 //                                                  { fuse: { spacing }, ... }: fused again from its frames (Y19);
 //                                                  fuse.mend: [step ids], by the project's last check (Y71);
 //                                                  fuse.fine: { spacing, places: [{ at: [x, y, z], r }] }, finer there (Y21)
@@ -94,7 +103,9 @@
 //   PUT  /api/scanners/<brand>/cad?name=<x.step>  the CAD part each scan is laid on as it lands, its STEP the body: { name, faces }
 //   DELETE /api/scanners/<brand>/cad              kept no more, and with it what its scans saw
 //   POST /api/scanners/<brand>/scan               { details: what a take would be given, whole } → its program started, waited for;
-//                                                  { addTo: a job } → its next scan added to that part (Y91)
+//                                                  { addTo: a job } → its next scan added to that part (Y91);
+//                                                  keep: true, every next scan until stopped, one after another (Y83)
+//   POST /api/scanners/<brand>/scan/keep          a wait under way made one for every next scan (Y83)
 //   POST /api/scanners/<brand>/scan/stop          the waiting stopped
 //   POST /api/scanners/<brand>/live               { mode?: one of the brand's camera modes, else the likely one } →
 //                                                  its camera read live as its program left it, nothing sent (Y108, Y109)
@@ -103,7 +114,8 @@
 //   POST /api/scanners/<brand>/live/record        { seconds } → a few seconds recorded whole: { file, frames, skipped, bytes }
 //   POST /api/scanners/<brand>/live/stop          the stream stopped, and the laser with it
 //
-// A scan that lands is told to the window as { type: 'scan-landed', scan, wanted?, job?, error? }; the waiting started
+// A scan that lands is told to the window as { type: 'scan-landed', scan, wanted?, job?, error?, quiet? }, quiet for one
+// of several taken one after another, which the window does not come forward for; the waiting started
 // or stopped as { type: 'scanner-waiting', addon }; what a scan that landed still lacks as { type: 'scan-seen', scan,
 // seen }, as the route seen answers it; a fusion's progress as { type: 'scan-fusing', addon, project,
 // done, total }, ended by one with end: true; a check's the same, with checking: true. A live stream's start and end
@@ -135,12 +147,15 @@ import { stepFacesApart } from '../scanwork.js'
 import { makeSeen, takeStep } from './seenkept.js'
 import { planSay } from './planmarkers.js'
 import { frameFile, markerFrames, writeStartPoses } from './markerframes.js'
+import { Busy, TakeLine } from './takeline.js'
 import { KEEP_LINES, faultText, lastLines } from './faultreport.js'
 
 /** A marker's grade in a layout view's dots (Y66): its place in this list; 3 for one too seldom in view to say. */
 const GRADES = ['good', 'fair', 'poor', null]
 /** The points a scan is thinned to, to show its marker layout on (Y66). */
 const SHOWN_POINTS = 300000
+/** Scans given at once to be taken one after another (Y83). */
+const MANY = 100
 
 const offWords = (brand) => `The ${brand.name} add-on is off: switch it on in Settings → Add-ons.`
 
@@ -193,8 +208,11 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
   /**
    * Brands waited for after "Scan with …": id → { since, details, whole, agreed }. One scan each; pressed again to wait
    * again. agreed: the paid models named at the press (jobs.js wouldPay), all its scan may be modelled with unasked.
+   * keep: every next scan until stopped (Y83), taken: how many so far, clouds: the projects one was a cloud of.
    */
   const waits = new Map()
+  /** Scans taken one after another (Y83), each brand's in a line of its own. */
+  const line = new TakeLine({ onChange: (id) => broadcast({ type: 'scanner-waiting', addon: id }) })
   /** Each brand's program found or not, looked for when its add-on is on and again on each press: id → { exe, dir } | null. */
   const found = new Map()
   const lookFor = async (brand) => {
@@ -224,28 +242,62 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
    * to model, the next step after fusing.
    */
   const wants = (w, scan) => w.whole || Boolean(w.addTo) || !w.details?.purpose || w.details.purpose === 'clean' || scan.kind === 'mesh'
-  /** Whether a wait's scan is taken straight in: set so, or pressed whole; to check against a part, never (its STEP is the window's). */
-  const goes = (brand, w) => Boolean(w?.details) && w.details.purpose !== 'inspect' && (w.whole || own(brand.id).go === 'always')
+  /** Whether a wait's scan is taken straight in: set so, pressed whole, or one of several; to check against a part, never (its STEP is the window's). */
+  const goes = (brand, w) => Boolean(w?.details) && w.details.purpose !== 'inspect' && (w.whole || w.keep || own(brand.id).go === 'always')
+  /** Whether a wait can be one for every next scan (Y83): where each is taken in, here or by the window with the STEP it holds. */
+  const mayKeep = (w) => Boolean(w?.details) && !w.addTo && (w.whole || w.details.purpose !== 'inspect')
+  /** The mesh made of a cloud this wait took already: the same scan. */
+  const again = (w, project, scan) => scan.kind === 'mesh' && w.clouds.has(project.id)
 
   /** A scan that landed: said to the window; the one waited for brought forward, or taken straight in when set so. */
   async function landed(brand, project, scan) {
-    const said = { addon: brand.id, software: brand.software, project: { id: project.id, name: project.name }, kind: scan.kind, name: scan.name, rel: scan.rel }
+    const said = saidOf(brand, project, scan)
     // The mesh made of a cloud adds nothing to what the cloud showed.
     if (enabled(brand.id) && scan.kind === 'cloud') tellSeen(brand, project, scan, said)
     const w = waits.get(brand.id)
-    if (!w || !enabled(brand.id) || !wants(w, scan)) return broadcast({ type: 'scan-landed', scan: said })
-    waits.delete(brand.id)
+    if (!w || !enabled(brand.id) || !wants(w, scan) || again(w, project, scan)) return broadcast({ type: 'scan-landed', scan: said })
+    if (w.keep) {
+      w.taken++
+      if (scan.kind === 'cloud') w.clouds.add(project.id)
+    } else waits.delete(brand.id)
     if (w.addTo) return addLanded(brand, w, said, scan)
     // Checking against a part waits for its STEP, picked in the window: never taken straight in.
-    if (!goes(brand, w)) return broadcast({ type: 'scan-landed', scan: said, wanted: true, ...(w.whole ? { whole: true } : {}) })
-    try {
-      const job = await take(brand, { ...w.details, project: project.id, rel: scan.rel }, { cleanFirst: w.whole, go: { agreed: w.agreed } })
-      broadcast({ type: 'scan-landed', scan: said, wanted: true, job: jobs.summary(job) })
-    } catch (err) {
-      log(`${brand.software}: the scan waited for could not be taken: ${err.message}`)
-      broadcast({ type: 'scan-landed', scan: said, wanted: true, error: err.message })
-    }
+    if (!goes(brand, w)) return broadcast({ type: 'scan-landed', scan: said, wanted: true, ...(w.whole ? { whole: true } : {}), ...(w.keep ? { quiet: true } : {}) })
+    await takeInLine(brand, said, w.details, { cleanFirst: w.whole, agreed: w.agreed, quiet: w.keep })
   }
+
+  /**
+   * A scan taken in behind those in line (Y83), and the window told. details: as a take has them; agreed: the paid
+   * models its press named; quiet: one of several. A serial number is one part's, not several scans'.
+   */
+  const takeInLine = (brand, said, details, { cleanFirst = false, agreed, quiet = false }) =>
+    line.add(brand.id, said.project.name, async () => {
+      const msg = { type: 'scan-landed', scan: said, wanted: true, ...(quiet ? { quiet: true } : {}) }
+      try {
+        // Another scan of the brand's being fused or checked from the window: behind that too.
+        await fusing.free(brand.id)
+        const job = await take(brand, { ...details, ...(quiet ? { serial: '' } : {}), project: said.project.id, rel: said.rel }, { cleanFirst, go: { agreed } })
+        broadcast({ ...msg, job: jobs.summary(job) })
+      } catch (err) {
+        log(`${brand.software}: ${said.project.name} could not be taken: ${err.message}`)
+        broadcast({ ...msg, error: err.message })
+      }
+    })
+
+  /** Scans listed already, each taken as a part of its own, one after another (Y83). { inLine }. */
+  function takeEach(brand, { each, ...details }) {
+    if (!enabled(brand.id)) throw Object.assign(new Error(offWords(brand)), { status: 403 })
+    if (!Array.isArray(each) || !each.length || each.length > MANY) throw Object.assign(new Error(`One to ${MANY} scans to take one after another.`), { status: 400 })
+    const got = each.map((x) => watches.get(brand.id).find(x?.project, x?.rel))
+    if (got.some((g) => !g)) throw Object.assign(new Error(`One of those scans is no longer in ${brand.software}'s projects.`), { status: 404 })
+    if (details.purpose === 'inspect') throw Object.assign(new Error('To check several scans against a CAD part, a measuring plan has it.'), { status: 400 })
+    const agreed = jobs.wouldPay?.(null) ?? []
+    for (const { project, scan } of got) takeInLine(brand, saidOf(brand, project, scan), details, { agreed, quiet: true })
+    log(`${brand.software}: ${got.length} scans to be taken one after another`)
+    return { inLine: got.length }
+  }
+  /** A scan as the window is told of it. */
+  const saidOf = (brand, project, scan) => ({ addon: brand.id, software: brand.software, project: { id: project.id, name: project.name }, kind: scan.kind, name: scan.name, rel: scan.rel })
 
   /** The scan waited for, of the places a part was scanned badly at, added to that part (addscan.js, Y91). */
   async function addLanded(brand, w, said, scan) {
@@ -359,7 +411,10 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       if (enabled(brand.id) && own(brand.id).watch !== false && folder) watch.start()
       else watch.stop()
       if (!watch.running) waits.delete(brand.id)
-      if (!enabled(brand.id)) stopLive(brand)
+      if (!enabled(brand.id)) {
+        stopLive(brand)
+        line.drop(brand.id)
+      }
       if (enabled(brand.id) && brand.program && !found.has(brand.id)) lookFor(brand)
     }
   }
@@ -387,7 +442,9 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
         program: brand.program ? { name: brand.program.name, found: found.has(brand.id) ? Boolean(found.get(brand.id)) : null } : null,
         // The CAD part its scans are laid on as they land (Y78).
         cad: seen.cadOf(brand.id),
-        waiting: w ? { since: w.since, purpose: w.details?.purpose ?? null, go: goes(brand, w), whole: w.whole, ...(w.addTo ? { addTo: w.addTo, part: w.part } : {}) } : null,
+        waiting: w ? { since: w.since, purpose: w.details?.purpose ?? null, go: goes(brand, w), whole: w.whole, keep: w.keep ? { taken: w.taken } : mayKeep(w) ? false : null, ...(w.addTo ? { addTo: w.addTo, part: w.part } : {}) } : null,
+        // Its scans being taken one after another (Y83): { now, next }, or null.
+        line: line.of(brand.id),
         // The scanner itself, where the brand reads it (Y88): null while off or where it does not.
         device: deviceOf(brand),
         // Its camera, where the brand reads it live (Y108): its modes, and the stream while one runs or the last one.
@@ -455,10 +512,22 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     if (!running) program.open(p)
     const details = body?.details && typeof body.details === 'object' && !Array.isArray(body.details) ? body.details : null
     const whole = body?.whole === true
-    waits.set(brand.id, { since: Date.now(), details, whole, agreed: jobs.wouldPay?.(part) ?? [], ...(part ? { addTo: part.id, part: part.name } : {}) })
-    log(`${brand.software}: ${running ? 'already open' : 'started'}; waiting for its next scan${part ? `, to add to job ${part.id}` : ''}${details?.purpose ? ` (${details.purpose}${whole ? ', all the way' : ''})` : ''}`)
+    const w = { since: Date.now(), details, whole, keep: false, taken: 0, clouds: new Set(), agreed: jobs.wouldPay?.(part) ?? [], ...(part ? { addTo: part.id, part: part.name } : {}) }
+    waits.set(brand.id, w)
+    if (body?.keep === true && mayKeep(w)) w.keep = true
+    log(`${brand.software}: ${running ? 'already open' : 'started'}; waiting for its next scan${w.keep ? 's, one after another' : ''}${part ? `, to add to job ${part.id}` : ''}${details?.purpose ? ` (${details.purpose}${whole ? ', all the way' : ''})` : ''}`)
     broadcast({ type: 'scanner-waiting', addon: brand.id })
     return { opened: !running, waiting: status().find((a) => a.id === brand.id).waiting }
+  }
+  /** The wait under way made one for every next scan, until it is stopped (Y83): its press is this one's too, the models it would pay named again. */
+  function keepWaiting(brand) {
+    const w = waits.get(brand.id)
+    if (!w) throw Object.assign(new Error(`No scan of ${brand.software}'s is waited for.`), { status: 409 })
+    if (!mayKeep(w)) throw Object.assign(new Error('Only scans each taken in as a part of its own can be taken one after another.'), { status: 409 })
+    if (!w.keep) log(`${brand.software}: every next scan taken in, one after another, until stopped`)
+    Object.assign(w, { keep: true, agreed: jobs.wouldPay?.(null) ?? [] })
+    broadcast({ type: 'scanner-waiting', addon: brand.id })
+    return { waiting: status().find((a) => a.id === brand.id).waiting }
   }
   const stopWaiting = (brand) => {
     waits.delete(brand.id)
@@ -522,7 +591,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
   }
 
   /** A fusion or a check running for each brand: one at a time, since each copies its project's frames and fills the memory. */
-  const fusing = new Set()
+  const fusing = new Busy()
   /** Each project's last check (Y71): `${brand}/${project}` → { stamp, result }, good while the project stands as it was. */
   const checks = new Map()
   const stampOf = (brand, project) => `${watches.get(brand.id).projects.get(project.id)?.stampMtime ?? ''}/${project.framesBytes}`
@@ -1094,8 +1163,8 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     }
     if (m[2] === 'take' && req.method === 'POST') {
       try {
-        const job = await take(brand, await readJson(req))
-        send(res, 200, jobs.summary(job))
+        const body = await readJson(req)
+        send(res, 200, body?.each !== undefined ? takeEach(brand, body) : jobs.summary(await take(brand, body)))
       } catch (err) {
         send(res, err.status ?? 400, { error: err.message })
       }
@@ -1176,6 +1245,14 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       }
       return true
     }
+    if (m[2] === 'scan/keep' && req.method === 'POST') {
+      try {
+        send(res, 200, keepWaiting(brand))
+      } catch (err) {
+        send(res, err.status ?? 400, { error: err.message })
+      }
+      return true
+    }
     if (m[2] === 'scan/stop' && req.method === 'POST') {
       stopWaiting(brand)
       send(res, 200, { waiting: null })
@@ -1241,11 +1318,12 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     return true
   }
 
-  return { watches, apply, status, view, take: (id, body) => take(byId.get(id), body), check: (id, body) => checkProject(byId.get(id), body), hand: (id, body) => changeHandOf(byId.get(id), body), handOf: (id, project) => handView(byId.get(id), framedProject(byId.get(id), { project })), layout: (id, body) => checkLayoutOf(byId.get(id), body), points: (id, project, rel) => pointsOf(byId.get(id), project, rel), scan: (id, body) => startScan(byId.get(id), body), landed, route, seen: (id, body) => seenOf(byId.get(id), body), stop: () => {
+  return { watches, apply, status, view, take: (id, body) => take(byId.get(id), body), takeEach: (id, body) => takeEach(byId.get(id), body), keep: (id) => keepWaiting(byId.get(id)), check: (id, body) => checkProject(byId.get(id), body), hand: (id, body) => changeHandOf(byId.get(id), body), handOf: (id, project) => handView(byId.get(id), framedProject(byId.get(id), { project })), layout: (id, body) => checkLayoutOf(byId.get(id), body), points: (id, project, rel) => pointsOf(byId.get(id), project, rel), scan: (id, body) => startScan(byId.get(id), body), landed, route, seen: (id, body) => seenOf(byId.get(id), body), stop: () => {
     seen.stop()
     watches.forEach((w) => w.stop())
     links.forEach((l) => l.stop())
     links.clear()
     streams.forEach((s) => s.live?.stop())
+    brands.forEach((b) => line.drop(b.id))
   } }
 }

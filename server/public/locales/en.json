@@ -1108,6 +1108,7 @@
   "Drop a scan, say what it is for": "Drop a scan, say what it is for",
   "Drop an STL, PLY, OBJ, 3MF or a point cloud. \"What is it for?\" sets the file each part leads with: a STEP to edit in CAD, a 3MF to print, a check against its CAD part, or the outline to cut from sheet. Drop a STEP of the part with the scan, and the scan is checked against it instead of modelled. Ctrl + K finds any command, setting or part by its name; Settings has a field of its own to find a setting.": "Drop an STL, PLY, OBJ, 3MF or a point cloud. \"What is it for?\" sets the file each part leads with: a STEP to edit in CAD, a 3MF to print, a check against its CAD part, or the outline to cut from sheet. Drop a STEP of the part with the scan, and the scan is checked against it instead of modelled. Ctrl + K finds any command, setting or part by its name; Settings has a field of its own to find a setting.",
   "Drop the STEP of the part with its scan: the scan is checked against it, pass or fail, with a deviation map and a report.": "Drop the STEP of the part with its scan: the scan is checked against it, pass or fail, with a deviation map and a report.",
+  "Each a part of its own": "Each a part of its own",
   "Each as that program has it by default. The keys work while the 3D view is shown, unless you are typing in a box.": "Each as that program has it by default. The keys work while the 3D view is shown, unless you are typing in a box.",
   "Each cloud or mesh {software} fuses is listed, with Clean it, Model it and Inspect it: no export needed. The projects are only read, never changed.": "Each cloud or mesh {software} fuses is listed, with Clean it, Model it and Inspect it: no export needed. The projects are only read, never changed.",
   "Each dimension with its figures, then each part with its values": "Each dimension with its figures, then each part with its values",
@@ -1201,6 +1202,7 @@
   "Every region": "Every region",
   "Every region of the scan": "Every region of the scan",
   "Every run as CSV": "Every run as CSV",
+  "Every scan made there from now on is taken in until you stop, each waiting its turn in the queue: scan one part after another": "Every scan made there from now on is taken in until you stop, each waiting its turn in the queue: scan one part after another",
   "Every suggested model is already here.": "Every suggested model is already here.",
   "Every tool (Engineer)": "Every tool (Engineer)",
   "Every tool: axes, hints, the feature tree, sections, the activity": "Every tool: axes, hints, the feature tree, sections, the activity",
@@ -1735,6 +1737,7 @@
   "Keep running in the background": "Keep running in the background",
   "Keep running in the tray": "Keep running in the tray",
   "Keep running in the tray, the inbox watched": "Keep running in the tray, the inbox watched",
+  "Keep taking scans": "Keep taking scans",
   "Keep the markers of {name} for the scans after it. What is the mat or the fixture called?": "Keep the markers of {name} for the scans after it. What is the mat or the fixture called?",
   "Keep the move": "Keep the move",
   "Keep the old address": "Keep the old address",
@@ -3224,6 +3227,7 @@
   "Taken": "Taken",
   "Taken away, the rules and the AI model agreeing:": "Taken away, the rules and the AI model agreeing:",
   "Taken from {software}: {name}": "Taken from {software}: {name}",
+  "Taken in one after another, each waiting its turn in the queue: to clean, or to model, as chosen under New scan": "Taken in one after another, each waiting its turn in the queue: to clean, or to model, as chosen under New scan",
   "Takes faces away and closes the gap: a round, a hole, a boss.": "Takes faces away and closes the gap: a round, a hole, a boss.",
   "Takes the other face as the first one.": "Takes the other face as the first one.",
   "Takes the rest of the round, hole or boss a picked face belongs to as well.": "Takes the rest of the round, hole or boss a picked face belongs to as well.",
@@ -3232,6 +3236,7 @@
     "one": "Takes {about}, going by {n} past run like it.",
     "other": "Takes {about}, going by {n} past runs like it."
   },
+  "Taking in {name}.": "Taking in {name}.",
   "Taking the changes back…": "Taking the changes back…",
   "Taking the preview back…": "Taking the preview back…",
   "Taking up the session…": "Taking up the session…",
@@ -4052,6 +4057,10 @@
   "Waiting for you: {n}": "Waiting for you: {n}",
   "Waiting for your AI agent…": "Waiting for your AI agent…",
   "Waiting for your agent. Ask it in its own app: “Take up the job waiting in Scan2CAD Local.”": "Waiting for your agent. Ask it in its own app: “Take up the job waiting in Scan2CAD Local.”",
+  "Waiting for {software}: each mesh made there is taken in to model, one after another.": "Waiting for {software}: each mesh made there is taken in to model, one after another.",
+  "Waiting for {software}: each scan fused there is checked against {file}, one after another.": "Waiting for {software}: each scan fused there is checked against {file}, one after another.",
+  "Waiting for {software}: each scan fused there is cleaned and modelled here, one after another.": "Waiting for {software}: each scan fused there is cleaned and modelled here, one after another.",
+  "Waiting for {software}: each scan fused there is taken in to clean, one after another.": "Waiting for {software}: each scan fused there is taken in to clean, one after another.",
   "Waiting for {software}: the next mesh made there comes up here.": "Waiting for {software}: the next mesh made there comes up here.",
   "Waiting for {software}: the next mesh made there is taken straight in to model.": "Waiting for {software}: the next mesh made there is taken straight in to model.",
   "Waiting for {software}: the next scan fused there comes up here.": "Waiting for {software}: the next scan fused there comes up here.",
@@ -4059,6 +4068,7 @@
   "Waiting for {software}: the next scan fused there is checked against {file}.": "Waiting for {software}: the next scan fused there is checked against {file}.",
   "Waiting for {software}: the next scan fused there is cleaned and modelled here.": "Waiting for {software}: the next scan fused there is cleaned and modelled here.",
   "Waiting for {software}: the next scan fused there is taken straight in to clean.": "Waiting for {software}: the next scan fused there is taken straight in to clean.",
+  "Waiting for {software}: the scans fused there come up here.": "Waiting for {software}: the scans fused there come up here.",
   "Waiting: the scan as aligned, X red · Y green · Z blue. Turn it with Up and Long side if they are wrong, then model.": "Waiting: the scan as aligned, X red · Y green · Z blue. Turn it with Up and Long side if they are wrong, then model.",
   "Wall, mm": "Wall, mm",
   "Walls at least, mm": "Walls at least, mm",
@@ -5674,13 +5684,22 @@
     "one": "{n} scan",
     "other": "{n} scans"
   },
+  "{n} scan behind it.": {
+    "one": "{n} scan behind it.",
+    "other": "{n} scans behind it."
+  },
   "{n} scan has no serial number or no inspector and is not counted": {
     "one": "{n} scan has no serial number or no inspector and is not counted",
     "other": "{n} scans have no serial number or no inspector and are not counted"
   },
+  "{n} scan taken in.": {
+    "one": "{n} scan taken in.",
+    "other": "{n} scans taken in one after another."
+  },
   "{n} scans are in.": "{n} scans are in.",
   "{n} scans are in: look each over and start it, or start them all from the first.": "{n} scans are in: look each over and start it, or start them all from the first.",
   "{n} scans as the pieces of one part": "{n} scans as the pieces of one part",
+  "{n} scans ticked:": "{n} scans ticked:",
   "{n} sharp edge laid as a curve. Delete takes out one the pointer is on.": {
     "one": "{n} sharp edge laid as a curve. Delete takes out one the pointer is on.",
     "other": "{n} sharp edges laid as curves. Delete takes out one the pointer is on."
@@ -5719,6 +5738,7 @@
     "one": "{n} step",
     "other": "{n} steps"
   },
+  "{n} taken so far.": "{n} taken so far.",
   "{n} that cannot be told": "{n} that cannot be told",
   "{n} thread {mm} mm looser to print — the STEP keeps them nominal": {
     "one": "{n} thread {mm} mm looser to print — the STEP keeps them nominal",

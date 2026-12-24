@@ -2376,6 +2376,20 @@ second half of Y78 and for Y83.
 - **Y83 · A queue of scans · Both · S · P2.** Several scans taken one
   after another, each processed behind the next, on the job queue the
   app has.
+  - **Built 24 December** (`server/src/capture/takeline.js`,
+    `public/app/scanners.js`). After "Scan with Revo Scan", *Keep taking
+    scans* (both levels): every next scan is taken in as it lands, for what
+    the press said, until *Stop waiting*. The window stays behind Revo Scan
+    and only says what it took. Copies, and fusions from frames, stand in a
+    line, one at a time; each job then waits in the app's queue, which can be
+    held for the night as ever. The mesh made of a cloud taken already is
+    passed over. Scans made before are ticked and taken with *Each a part of
+    its own* (Engineer).
+  - To check against a part in Simple, each scan is held to the STEP picked at
+    the press, by the window, which has to stay open. In Engineer a check of
+    several goes by a measuring plan (Y49). What is still in line when the app
+    stops is not taken; it stays in Revo Scan's projects.
+  - Tested on a made-up brand. **Not tried** with the scanner.
 
 ### Phase 4 · One flow
 
@@ -3029,7 +3043,7 @@ means it works on a scan however it arrived.
 | Calibration reminders, a record, temperature | Creality, Shining, ZEISS | Y27, Y38 | Driven |
 | Photogrammetry for large parts | Scantech, Creality, Shining, ZEISS, Artec | Y81 | Driven |
 | Edges and holes from pictures; pipes | Scantech, Shining | Y82; pipes out | Driven |
-| Several scans before processing | Einstar users | Y83 | Any |
+| Several scans before processing | Einstar users | Have (Y83) | Any |
 | The turntable programmed: rounds of turns and tilts | Revo Scan 5 (since removed); Revopoint users since 2023, with tools of their own | Y102 | The table connected; any |
 | A set routine, then only the places that scanned badly, then turned over | Desk scanners for small parts; a Revopoint user, for jewellery | Y103, Y91 | Driven; proposed scan by scan with the bridge |
 | An API, a robot | Polyga, Matter and Form, Creaform; Revopoint and Einstar users | Y43 | Driven |

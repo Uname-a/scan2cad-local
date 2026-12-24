@@ -166,6 +166,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   face that lies flat, and a second for the front, see it, then build again.
   Walls that lean by a draft no longer count as a sign of wrong axes; a scan
   that leans as a whole does.
+- **Two scans side by side in the cleanup** are both shown whole, also when
+  the view was zoomed in on one place before.
+- **On a light contrast theme of Windows** a scan without colour is drawn dark
+  enough to be seen on the cleanup page, and a screen reader hears each change
+  of a cleanup and of the queue once, without the queue strip's buttons.
 - **Quitting the desktop app** no longer waits up to 4 seconds for its own
   page, and asking to quit twice no longer cuts the first quit short. Run
   from the sources, the desktop app keeps `SCANLOCAL_ENGINE_DIR`,

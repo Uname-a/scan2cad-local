@@ -90,6 +90,8 @@ export function schemaForm(el, schema, opts = {}) {
   /** The fields on the page now: path → { box, put(v), redraw() }. */
   let spots = new Map()
   let picking = null
+  /** The last pick, over once what was picked is in its field; false where some of it could not be taken. */
+  let taken = Promise.resolve()
   let alive = true
   let count = 0
   const newId = () => `${id}-${++count}`
@@ -432,7 +434,9 @@ export function schemaForm(el, schema, opts = {}) {
     const mine = picking?.path === path
     const b = h('button', { type: 'button', class: `small sf-pick${mine ? ' on' : ''}`, 'aria-pressed': String(mine), title: mine ? t('Picking… click in the view, Esc to stop') : t('Pick in the view') }, mine ? t('Picking…') : t('Pick'))
     b.dataset.pick = f.pick
-    b.addEventListener('click', () => pickFor(f, at, path, multiple))
+    b.addEventListener('click', () => {
+      if (!picking) taken = pickFor(f, at, path, multiple)
+    })
     return b
   }
 
@@ -481,6 +485,7 @@ export function schemaForm(el, schema, opts = {}) {
     } else drawAgain(path)
     if (lost || good.length < values.length) say(path, f.pick === 'normal' || f.pick === 'plane' ? t('No flat face there: pick a flat one') : t('That place could not be read: pick again, or give its number'))
     spots.get(path)?.box.querySelector('.sf-pick')?.focus()
+    return !lost && good.length === values.length
   }
 
   /** A face or an edge says which body it is on: the field for it beside the pick is filled when it is empty. */
@@ -583,6 +588,8 @@ export function schemaForm(el, schema, opts = {}) {
   const value = () => valueOf(fields, raw)
   return {
     value,
+    /** Resolves once a pick that has ended is in its field (the engine is asked for its face or edge first): false where that failed. */
+    picked: () => taken,
     problems: () => problemsOf(fields, raw),
     show,
     /** Set the field at a path ('radius', 'extent.to', 'edges.0') to a value; undefined empties it. */

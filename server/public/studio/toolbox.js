@@ -412,8 +412,15 @@ async function run(how) {
   const now = box
   if (!(now?.form || now?.own) || now.running) return
   if (session.busy) return
-  if (picking()) endPick(null)
-  if (now.own) return makeOwn(now)
+  if (now.own) {
+    if (picking()) endPick(null)
+    return makeOwn(now)
+  }
+  // What is picked already counts, though the pick was not ended first.
+  const ending = picking()
+  if (ending) endPick('done')
+  if ((await now.form.picked()) === false && ending) return
+  if (box !== now || now.running || !now.form || session.busy) return
   if (now.entry?.file && !now.file) return complain([{ text: t('Choose the file first.') }])
   const wrong = now.form.problems()
   complain(wrong)

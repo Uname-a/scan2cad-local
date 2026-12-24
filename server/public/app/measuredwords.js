@@ -24,7 +24,7 @@ export function itemValue(kind, x) {
   if (kind === 'points') return { value: x.deviationMm == null ? '—' : tu(x.u == null ? '{v} mm' : '{v} ± {u} mm', { v: signed(x.deviationMm, by), u: by(x.u ?? 0) }), limits: tu('±{T} mm', { T: by(x.tolMm) }) }
   if (kind === 'faces') return { value: x.withinPct == null ? '—' : t('{pct} % within', { pct: num(x.withinPct, 1) }), limits: tu('±{T} mm', { T: by(x.tolMm) }) }
   const unit = x.kind === 'angle' ? (s) => s : (s) => tu('{v} mm', { v: s })
-  const value = x.value == null ? '—' : unit(`${x.kind === 'diameter' ? 'Ø' : ''}${by(x.value)} ± ${by(x.u)}`)
+  const value = x.value == null ? '—' : unit(`${{ diameter: 'Ø', radius: 'R' }[x.kind] ?? ''}${by(x.value)} ± ${by(x.u)}`)
   const limits = x.lower == null ? t('at most {v}', { v: by(x.upper) }) : x.upper == null ? t('at least {v}', { v: by(x.lower) }) : t('{a} to {b}', { a: by(x.lower), b: by(x.upper) })
   return { value, limits }
 }

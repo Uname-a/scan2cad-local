@@ -270,7 +270,7 @@ test('the verdict, the first-article table and its CSV with the scan set by datu
   const all = characteristicsOf(i)
   assert.deepEqual(all.map((x) => [x.no, x.name, x.what]), [[1, 'Corner', 'point'], [2, 'Top', 'face'], [3, 'Thick', 'distance'], [4, 'Bore', 'diameter'], [5, 'Over', 'distance']])
   const csv = firstArticleCsv(i).split('\r\n')
-  assert.match(csv[4], /^4,Bore,diameter,A B C,mm,10,9\.98,10\.03,,10\.0\d+,0\.\d+,0\.0\d+,[\d.]+,fail$/)
+  assert.match(csv[4], /^4,Bore,diameter,A B C,mm,10,9\.98,10\.03,,10\.0\d+,0\.\d+,0\.0\d+,[\d.]+,fail,$/)
   assert.match(csv[2], /^2,Top,face,A B C,percent,,99,,0\.1,[\d.]+,,,[\d.]+,/)
   const tables = (unit) => measuredTables(i, { t: (s, v = {}) => s.replace(/\{(\w+)\}/g, (_, k) => String(v[k])), sz: sizesIn(unit, { num: (v, n) => (typeof v === 'number' ? v.toFixed(n) : '—') }) })
   assert.deepEqual(tables('mm').map((x) => x.title), ['Datums', 'First article', 'Named points', 'Chosen faces', 'Sizes'])

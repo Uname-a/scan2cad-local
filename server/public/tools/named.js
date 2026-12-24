@@ -4,7 +4,8 @@
 // clicked on the scan or typed by its coordinates, faces of the CAD part picked with their own
 // tolerance, a size of one or two faces with its limits; each read at once,
 // with its own ± and verdict, listed, numbered on the part, and printed in
-// the reports. All features offers every flat and round face, ball and circle
+// the reports. On a cut: the same sizes, and an arc's radius, of the lines and
+// arcs a cut through the part makes (cutsheet.js, Y51). All features offers every flat and round face, ball and circle
 // of the CAD part at once, each measured, any of them put on the list with
 // limits (Y50). And the three datums the scan is set by, for all of these to be
 // read from there and not from the best fit (ROADMAP B7).
@@ -18,6 +19,7 @@ import { showLook } from '../app/view.js'
 import { mark, t, tn } from '../i18n.js'
 import { len, tu } from '../lengths.js'
 import { openTool } from './bar.js'
+import { drawSheet, markPicked } from './cutsheet.js'
 
 /** The list of the part shown, as the service answered it: { id, measure, inspect, T }. */
 let has = null
@@ -27,13 +29,19 @@ let clicked = null
 let taken = []
 /** Every feature of the CAD part as last read: { id, stamp, features, left }, stamp the datums it was read by. */
 let feats = null
+/** The cut drawn (measure/cut), with the part it is of, and the faces clicked on it. */
+let sheet = null
+let onCut = []
+let datumsWere = null
 let busy = false
 /** The last question to the service of what the faces picked are: only its answer is shown. */
 let asked = 0
 
 export const naming = () => openTool === 'named'
-/** The kind of thing being added: 'points', 'faces', 'sizes', 'features' or 'datums'. */
+/** The kind of thing being added: 'points', 'faces', 'sizes', 'cuts', 'features' or 'datums'. */
 const kindNow = () => document.querySelector('#v-named [data-n-kind][aria-pressed="true"]')?.dataset.nKind ?? 'points'
+/** The faces picked: in the view, or on the cut's sheet. */
+const pickedNow = () => (kindNow() === 'cuts' ? onCut : (viewer?.pickedFaces() ?? []))
 /** A click in the view is this tool's point. */
 export const namingPoint = () => naming() && kindNow() === 'points'
 
@@ -66,6 +74,9 @@ function take(id, got) {
   has = { id, ...got }
   draw()
   if (naming() && kindNow() === 'features') readFeatures()
+  // Another part, or its datums changed: the scan lies otherwise on it.
+  if (naming() && kindNow() === 'cuts' && (sheet?.id !== id || datumsWere !== JSON.stringify(got.measure?.datums ?? null))) readCut()
+  datumsWere = JSON.stringify(got.measure?.datums ?? null)
 }
 
 function said(err) {
@@ -79,6 +90,7 @@ function setKind(kind) {
   const faces = kind !== 'points'
   clicked = null
   taken = []
+  onCut = []
   if (faces) {
     if (!$('#v-model').checked) {
       $('#v-model').checked = true
@@ -86,13 +98,14 @@ function setKind(kind) {
     }
     showLook('faces')
   } else showLook('deviation')
-  viewer?.setFacePicking(faces && kind !== 'features' ? () => (said(null), showPicked()) : null)
+  viewer?.setFacePicking(faces && !['features', 'cuts'].includes(kind) ? () => (said(null), showPicked()) : null)
   if (kind === 'features') {
     $('#n-unit').hidden = false
     $('#n-deg').hidden = true
     readFeatures()
   }
-  $('#d-viewer').classList.toggle('picking', faces && kind !== 'features')
+  if (kind === 'cuts') readCut()
+  $('#d-viewer').classList.toggle('picking', faces && !['features', 'cuts'].includes(kind))
   $('#d-viewer').classList.toggle('placing', !faces)
   said(null)
   showPicked()
@@ -102,7 +115,7 @@ function setKind(kind) {
 function showPicked() {
   if (!naming()) return
   const kind = kindNow()
-  const n = viewer?.pickedFaces().length ?? 0
+  const n = pickedNow().length
   $('#n-add').hidden = kind === 'features'
   if (kind === 'features') {
     $('#n-again').hidden = true
@@ -125,23 +138,61 @@ function showPicked() {
         ? tn(n, '{n} face picked', '{n} faces picked')
         : kind === 'faces'
           ? t('Click the faces to hold to a tolerance of their own.')
-          : t('Click one round face for its diameter, or two faces for their distance or angle.')
-  if (kind === 'sizes' && n) sizePicked()
+          : kind === 'cuts'
+            ? t('Click an arc for its radius or diameter, or two lines or arcs for their distance, thickness or angle. The wheel zooms.')
+            : t('Click one round face for its diameter, or two faces for their distance or angle.')
+  if (['sizes', 'cuts'].includes(kind) && n) sizePicked()
 }
+
+/** The part cut where the boxes say, asked of the service: the middle where the place is left empty. */
+async function readCut() {
+  const id = has?.id
+  if (!id) return
+  const turn = ++asked
+  onCut = []
+  said(null)
+  $('#n-cut').innerHTML = `<p class="dim small">${esc(t('Cutting…'))}</p>`
+  try {
+    const got = await api(`/api/jobs/${id}/measure/cut`, { method: 'POST', body: JSON.stringify({ plane: $('#n-cut-plane').value, offset: boxNumber('#n-cut-at') }) })
+    if (turn !== asked || kindNow() !== 'cuts') return
+    sheet = { id, ...got }
+    $('#n-cut-at').value = String(got.cut.offset)
+    $('#n-cut-at').min = String(got.range[0])
+    $('#n-cut-at').max = String(got.range[1])
+    drawSheet($('#n-cut'), sheet, { picked: onCut, onPick: pickOnCut })
+  } catch (err) {
+    if (turn !== asked) return
+    sheet = null
+    $('#n-cut').innerHTML = ''
+    said(err)
+  }
+  showPicked()
+}
+/** A line or arc clicked, or let go again; a third begins anew. The face it is of lights up in the view. */
+function pickOnCut(face) {
+  onCut = onCut.includes(face) ? onCut.filter((f) => f !== face) : onCut.length < 2 ? [...onCut, face] : [face]
+  viewer?.setPickedFaces(onCut)
+  markPicked($('#n-cut'), onCut)
+  said(null)
+  showPicked()
+}
+
+/** The cut the size is on, for the service. */
+const cutNow = () => (kindNow() === 'cuts' && sheet ? { cut: sheet.cut } : {})
 
 /** What size the faces picked have, asked of the service. */
 async function sizePicked() {
   const turn = ++asked
   const id = has?.id
   try {
-    const r = await api(`/api/jobs/${id}/measure/picked`, { method: 'POST', body: JSON.stringify({ which: viewer.pickedFaces(), as: 'size' }) })
-    if (turn !== asked || kindNow() !== 'sizes') return
-    $('#n-picked').textContent = { diameter: tu('Diameter, {v} mm on the CAD part', { v: len(r.nominal, 3) }), distance: tu('Distance, {v} mm on the CAD part', { v: len(r.nominal, 3) }), angle: t('Angle, {v}° on the CAD part', { v: r.nominal.toFixed(2) }) }[r.kind]
+    const r = await api(`/api/jobs/${id}/measure/picked`, { method: 'POST', body: JSON.stringify({ which: pickedNow(), as: 'size', ...cutNow() }) })
+    if (turn !== asked || !['sizes', 'cuts'].includes(kindNow())) return
+    $('#n-picked').textContent = { radius: tu('Radius, {v} mm on the CAD part', { v: len(r.nominal, 3) }), diameter: tu('Diameter, {v} mm on the CAD part', { v: len(r.nominal, 3) }), distance: tu('Distance, {v} mm on the CAD part', { v: len(r.nominal, 3) }), angle: t('Angle, {v}° on the CAD part', { v: r.nominal.toFixed(2) }) }[r.kind]
     // Its limits are lengths, or degrees for an angle.
     $('#n-unit').hidden = r.kind === 'angle'
     $('#n-deg').hidden = r.kind !== 'angle'
   } catch (err) {
-    if (turn !== asked || kindNow() !== 'sizes') return
+    if (turn !== asked || !['sizes', 'cuts'].includes(kindNow())) return
     $('#n-picked').textContent = err.message
     $('#n-add').disabled = true
   }
@@ -278,12 +329,14 @@ async function add() {
   else {
     // An angle's are degrees: read as the box shows them, whatever unit lengths are in.
     const read = (sel) => ($('#n-unit').hidden ? shownNumber(sel) : boxNumber(sel))
-    item = { name, which: viewer.pickedFaces(), under: read('#n-under'), over: read('#n-over') }
+    item = { name, which: pickedNow(), ...cutNow(), under: read('#n-under'), over: read('#n-over') }
   }
-  if (!(await send(kind, { method: 'POST', body: JSON.stringify(item) }))) return
+  if (!(await send(kind === 'cuts' ? 'sizes' : kind, { method: 'POST', body: JSON.stringify(item) }))) return
   clicked = null
   $('#n-name').value = ''
   for (const b of boxes()) b.value = ''
+  onCut = []
+  markPicked($('#n-cut'), onCut)
   viewer?.setPickedFaces([])
   showPicked()
 }
@@ -305,7 +358,7 @@ function draw() {
       ...list.map((x) => {
         const v = itemVerdict(x)
         const { value, limits } = itemValue(k, x)
-        const more = [x.seenPct != null ? t('{pct} % of it seen', { pct: Math.round(x.seenPct) }) : '', x.offPartMm ? tu('its place lies {mm} mm off the CAD part', { mm: len(Math.abs(x.offPartMm), 3) }) : ''].filter(Boolean).join('; ')
+        const more = [x.cut ? t('on the cut {plane} at {v}', { plane: x.cut.plane, v: tu('{v} mm', { v: len(x.cut.offset, 3) }) }) : '', x.seenPct != null ? t('{pct} % of it seen', { pct: Math.round(x.seenPct) }) : '', x.offPartMm ? tu('its place lies {mm} mm off the CAD part', { mm: len(Math.abs(x.offPartMm), 3) }) : ''].filter(Boolean).join('; ')
         return `<tr title="${esc(more)}"><td>${esc(x.name)}</td><td class="num">${esc(value)}</td><td class="num dim">${esc(limits)}</td><td class="n-${v.cls}">${esc(v.text)}</td><td><button type="button" class="ghost small" data-n-off="${esc(x.id)}" aria-label="${esc(t('Take {name} off the list', { name: x.name }))}" title="${esc(t('Take {name} off the list', { name: x.name }))}"${busy ? ' disabled' : ''}>✕</button></td></tr>`
       }),
     ]
@@ -343,5 +396,10 @@ addMarks('named', {
 for (const b of document.querySelectorAll('#v-named [data-n-kind]')) b.onclick = () => setKind(b.dataset.nKind)
 for (const b of boxes()) b.oninput = showPicked
 $('#n-add').onclick = add
+$('#n-cut-plane').onchange = () => {
+  $('#n-cut-at').value = ''
+  readCut()
+}
+$('#n-cut-at').onchange = readCut
 $('#n-again').onclick = () => setKind('datums')
 for (const sel of ['#n-name', '#n-tol', '#n-under', '#n-over', '#n-x', '#n-y', '#n-z']) $(sel).addEventListener('keydown', (e) => e.key === 'Enter' && !e.isComposing && add())

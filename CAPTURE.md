@@ -2463,6 +2463,33 @@ requests, made under its own rules.
   distances, angle, arc and corner radius, diameter and thickness Revo
   Measure lists, and the scan's outline laid over the CAD part's. Checked
   first against what the engine's 2D sheet already does.
+  - **What the engine's sheet does** (read in its manual and source, 24
+    December): a cut of the scan lands on its 2D Measure sheet, where points,
+    lines, circles, arcs and splines are fitted to it by a click on the edge,
+    and the distance between points and lines, the width between near-parallel
+    lines and the angle of two lines are read; a circle or arc gives its
+    diameter or radius; report, CSV, SVG and DXF of it. So every kind on Revo
+    Measure's list can be read there. What it does not do: lay the CAD part's
+    outline under the scan's, know a size's nominal or its limits, give a ±, or
+    be driven by this app's plans and reports.
+  - **Built (24 December): those.** *On a cut*, beside Point, Faces and Size
+    (Engineer), cuts the CAD part across X, Y or Z at any place and lays the
+    scan beside the cut over it, coloured by how far off it is. An arc clicked
+    gives its radius, or its diameter where it goes two thirds round; two lines
+    or arcs their distance (a thickness is that) or their angle. No engine is
+    asked (`server/src/cuts.js`). Each is an item in the list of sizes, with
+    limits, so the verdict, the reports, the CSVs, datums and plans take it as
+    any other; the cut stays at its place on the CAD part, and a new CAD part it
+    does not go through there loses the size, named. The scan is read within
+    0.25 mm of the cut, up to 2 mm where there are few points. Refused, with
+    the reason: walls more than 10° from square to the cut, round ones whose
+    axis leans, balls and tori.
+  - **Measured on made-up scans** (`test/cuts.test.js`, `TRIALS=120`): a 5 mm
+    corner, a hole, a cone, a 2 mm wall and three distances, each part made
+    otherwise than drawn: the ± covers the truth 97.7 % of the time. Quarter
+    rounds of 0.5 to 8 mm alone: 96 %; but 90 % where the scatter hangs
+    together over a length like the arc's own and no check of the scanner is on
+    record, for the arc alone cannot show it. **Not tried:** a real scan.
 - **Y52 · Reports as CSV and JSON · Both · S · P2.** Beside the PDF, with
   the project, part and inspector in the header.
 - **Y53 · Units · Both · S · P3.** cm, m and feet beside mm and inches.

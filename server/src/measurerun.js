@@ -16,7 +16,8 @@ import { countOf, itemsOf, measuredWords, noItems, takeMeasured, withDatums, wit
 import { fingerprint, readRecord, recordName, recordOf, writeRecord } from './record.js'
 import { writeReport } from './report.js'
 import { notSet } from './measured.js'
-import { measureItemsApart, pickedFacesApart, pointUnderApart, stepFacesApart } from './scanwork.js'
+import { cutIn } from './cuts.js'
+import { cutSheetApart, measureItemsApart, pickedFacesApart, pointUnderApart, stepFacesApart } from './scanwork.js'
 import { partFaces } from './stepfaces.js'
 import { writeFileAtomic } from './atomic.js'
 
@@ -54,6 +55,8 @@ export async function measureCheck({ dir, outDir, base, result, measure, plan = 
 export const statusOf = (result) => (result.inspect?.verdict?.pass ? 'done' : 'not_done')
 
 const refuse = (why, status = 409) => Object.assign(new Error(why), { status })
+
+const NO_CUT = 'A cut is square to X, Y or Z, at a place along it.'
 
 /** The measurements of finished checks, changed from the window: one change of a part at a time. */
 export class Measuring {
@@ -107,6 +110,15 @@ export class Measuring {
     return { features: read.features.list, left: read.features.left, datums: Boolean(datums), name: result.name ?? null }
   }
 
+  /** The CAD part cut square to an axis, with the scan beside the cut (measured.js cutSheet): plane XY, XZ or YZ; offset, mm along it, the middle where none is given. */
+  async cut(id, plane, offset = null) {
+    if (!cutIn({ plane, offset: offset ?? 0 })) throw refuse(NO_CUT, 400)
+    const { dir, job, result } = await this.#faces(id)
+    const sheet = await cutSheetApart({ dir, cut: { plane, offset }, datums: (job.measure ?? result.measure)?.datums ?? null })
+    if (sheet.why) throw refuse('The scan could not be set by its datums, so nothing is read from them.', 422)
+    return { ...sheet, T: result.tolerance?.T ?? null }
+  }
+
   /** The place on the CAD part under a click on the scan: { at, normal, off }. */
   async under(id, at) {
     if (!Array.isArray(at) || at.length !== 3 || !at.every(Number.isFinite)) throw refuse('A place is x, y and z.', 400)
@@ -117,11 +129,13 @@ export class Measuring {
   }
 
   /** What faces picked are (measured.js pickedFaces): as 'faces', 'size' or 'datums' (a list each of A, B and C, or of the first of them). */
-  async picked(id, which, as) {
+  async picked(id, which, as, onCut = null) {
     const some = (w) => Array.isArray(w) && w.length > 0 && w.length <= 500 && w.every(Number.isInteger)
     if (as === 'datums' ? !Array.isArray(which) || !which.length || which.length > 3 || !which.every(some) : !some(which)) throw refuse('Pick the faces first.', 400)
     const { dir } = await this.#faces(id)
-    const r = await pickedFacesApart({ dir, which, as })
+    const cut = onCut && cutIn(onCut)
+    if (onCut && !cut) throw refuse(NO_CUT, 400)
+    const r = await pickedFacesApart({ dir, which, as, cut })
     if (!r.why) return r
     throw refuse(
       {
@@ -129,6 +143,9 @@ export class Measuring {
         'one-flat': 'One flat face has no size of its own: pick the face opposite it too, or a round one.',
         'not-parallel': 'These two faces are neither parallel nor both flat, so there is no one distance between them.',
         'same-place': 'These two faces lie in one place: there is no distance between them.',
+        'cut-apart': 'The cut does not go through that face there.',
+        'cut-lean': 'A size on a cut is read between walls square to it, within 10°, and round ones whose axis is: one picked leans more.',
+        'cut-kind': 'A size on a cut is read between straight lines and arcs: one picked is neither.',
         many: 'A size is of one round face, or between two faces: more were picked.',
         'datum-kind': `Datum ${r.letter} is a flat face or a round (cylindrical) one: this is neither.`,
         'datum-apart': `The faces picked for datum ${r.letter} do not lie in one plane, or on one round.`,
@@ -146,7 +163,7 @@ export class Measuring {
     return this.#change(id, async (measure) => {
       if (kind === 'datums') return withDatums(measure, (await this.picked(id, x.which, 'datums')).datums)
       const item = { ...x }
-      if (Array.isArray(x.which)) Object.assign(item, await this.picked(id, x.which, kind === 'sizes' ? 'size' : 'faces'))
+      if (Array.isArray(x.which)) Object.assign(item, await this.picked(id, x.which, kind === 'sizes' ? 'size' : 'faces', kind === 'sizes' ? x.cut : null))
       if (kind === 'sizes' && Number.isFinite(item.nominal)) {
         // Limits given as they stand off the CAD part's own size ("+0.1, −0.05").
         if (Number.isFinite(x.under)) item.lower = item.nominal - Math.abs(x.under)

@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { OcctKernel } from 'occt-wasm'
+import { elementOf } from '../src/measured.js'
 
 /** The plate's STEP. thick: another height; hole: another diameter of the large hole. */
 export async function plateStep({ thick = 10, hole = 10 } = {}) {
@@ -141,4 +142,38 @@ export const tallies = () => {
   }
   const covers = (gs = Object.values(all)) => (100 * gs.reduce((s, g) => s + g.in, 0)) / gs.reduce((s, g) => s + g.n, 0)
   return { all, count, covers }
+}
+
+const dot = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0)
+/** A place put on an element of a CAD part (measured.js elementOf) along the way it faces: { p, n }. */
+export function onto(e, q) {
+  if (e.kind === 'plane') return { p: add(q, e.n, dot(add(e.at, q, -1), e.n)), n: e.n }
+  const s = e.side === 'bore' ? -1 : 1
+  const d = add(q, e.at, -1)
+  const z = e.axis ? dot(d, e.axis) : 0
+  const r = e.axis ? add(d, e.axis, -z) : d
+  const l = Math.hypot(...r)
+  const out = r.map((v) => v / l)
+  if (e.kind !== 'cone') return { p: add(add(e.at, e.axis ?? out, z), out, e.radius), n: out.map((v) => s * v) }
+  const c = 1 / Math.hypot(1, e.slope)
+  return { p: add(add(e.at, e.axis, z), out, e.radius + e.slope * z), n: add(out, e.axis, -e.slope).map((v) => s * c * v) }
+}
+
+/** The surface of a CAD part (measured.js readFaces) as points, one each `each` mm², on its true rounds and not on their facets: [{ p, n, face }]. */
+export function surfaceOf(part, s, each = 0.2) {
+  const out = []
+  part.faces.forEach((f, i) => {
+    const e = elementOf(part, [i])
+    for (let t = f.tris[0]; t < f.tris[0] + f.tris[1]; t++) {
+      const [a, b, c] = [0, 1, 2].map((k) => [...part.soup.subarray(9 * t + 3 * k, 9 * t + 3 * k + 3)])
+      const [u, v] = [add(b, a, -1), add(c, a, -1)]
+      const area = Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2
+      for (let n = Math.floor(area / each + s.rnd()); n > 0; n--) {
+        let [x, y] = [s.rnd(), s.rnd()]
+        if (x + y > 1) [x, y] = [1 - x, 1 - y]
+        out.push({ ...onto(e, add(add(a, u, x), v, y)), face: i })
+      }
+    }
+  })
+  return out
 }

@@ -24,6 +24,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { outline, parseFaces } from '../public/facemesh.js'
 import { writeFileAtomic } from './atomic.js'
+import { DEPTHS, ENOUGH, alongCut, cutElement, cutIn, ontoCut, piecesOf, wayOf } from './cuts.js'
 import { LETTERS, datumRules, laidBy, moveSize, moved, setBy, turned } from './datums.js'
 import { readDeviationPly } from './deviation.js'
 import { across, along, angleBetween, axisAt, fitElement, independentOf, limitVerdict, meetsAt, moveRow, planeAt, planeHit, readSize, scatterOf, sizeOf, spread, unit, weigh } from './featurefit.js'
@@ -31,6 +32,7 @@ import { PASS_PCT, scannerCheck } from './inspect.js'
 import { SEARCH_MM, nearestOn, triangleTree } from './livemeasure.js'
 import { FEWEST, RADIUS, WIDEST, readPoint } from './points.js'
 import { readCloudPly } from './scancheck.js'
+import { PLANES } from './sections.js'
 import { createHash } from 'node:crypto'
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -499,7 +501,7 @@ function setOn(dir, ctx, datums) {
       move = move ? { R: set.move.R.map((r) => [0, 1, 2].map((j) => r[0] * move.R[0][j] + r[1] * move.R[1][j] + r[2] * move.R[2][j])), t: moved(set.move, move.t) } : set.move
       now = readAgain(scan, ctx.of, part, move)
       if (step < 0.02) break
-      got = on({ ...ctx, scan: now.scan, of: now.of })
+      got = on({ ...ctx, scan: now.scan, of: now.of, byFace: null })
     }
     writeFileAtomic(file, Buffer.concat([Buffer.from(Float64Array.from([...head, ...move.R.flat(), ...move.t]).buffer), Buffer.from(now.scan.values.buffer), Buffer.from(now.of.buffer)]))
   }
@@ -799,12 +801,102 @@ function fitOf(ctx, g, few = 0) {
   return made
 }
 
+/** A side of a size on the CAD part: its faces, and what they are; on a cut, the line or arc they make there. */
+function sideOf(part, which, cut = null) {
+  const element = elementOf(part, which)
+  if (!cut || element.why) return { which, element }
+  const pieces = piecesOf(trianglesOf(part, which), cut)
+  return { which, cut, pieces, element: cutElement(element, cut, pieces) }
+}
+
+/** A line or arc of a cut fitted to the scan beside it, from as near the cut as has points enough: { fit, seenPct, depthMm }. */
+function cutFitOf(ctx, g) {
+  const key = `${g.cut.plane} ${g.cut.offset} ${g.which.join()}`
+  const had = ctx.fits.get(key)
+  if (had) return had
+  const { scan, part } = ctx
+  const way = wayOf(g.cut)
+  const margin = marginOf(part, g.which)
+  const along1 = alongCut(g.pieces, margin)
+  const all = []
+  for (const i of pointsOf(ctx, g.which)) {
+    const p = at3(scan.positions, i)
+    const off = Math.abs(dot(p, way) - g.cut.offset)
+    if (off <= DEPTHS.at(-1)) all.push({ off, from: p, p: ontoCut(g.element, g.cut, p) })
+  }
+  let made = null
+  for (const depthMm of DEPTHS) {
+    const near = all.filter((x) => x.off <= depthMm && along1.keep(x.p))
+    if (near.length < ENOUGH && depthMm !== DEPTHS.at(-1)) continue
+    made = { fit: fitElement(g.element, Float64Array.from(near.flatMap((x) => x.p)), { from: Float64Array.from(near.flatMap((x) => x.from)) }), seenPct: along1.seen(near.map((x) => x.p)), depthMm }
+    break
+  }
+  ctx.fits.set(key, made)
+  return made
+}
+
+/** What the readings are made on: the scan where the best fit has it, which face each of its points is on, the fits made so far. */
+function contextOf(dir, part, calibration = null) {
+  const scan = readScan(dir)
+  const { mid, size, corners } = middleOf(scan)
+  let under = null
+  return {
+    part,
+    scan,
+    mid,
+    corners,
+    check: scannerCheck(calibration, size),
+    normalAt: (p) => nominalAt(part, p)?.normal ?? [0, 0, 1],
+    fits: new Map(),
+    laid: null,
+    get of() {
+      return (under ??= facesUnder(dir, scan, part))
+    },
+  }
+}
+
+/** The most of the scan drawn on a cut's sheet. */
+const SHEET_POINTS = 4000
+/**
+ * A cut as a sheet to pick from (tools/named.js): { cut, range (how far the part goes along it), outline: [{ face, what:
+ * 'line' | 'arc' | null (no size to be had of it), pts: [[u, v], …] pairs }], scan: [[u, v, off]] }, u and v the drawing's
+ * axes of that plane (sections.js PLANES), the scan as it lies: by its datums where it has them.
+ */
+export function cutSheet({ dir, cut: asked, datums = null }) {
+  const part = readFaces(path.join(dir, 'faces.bin'))
+  const { u, v, axis } = PLANES[asked.plane]
+  let [lo, hi] = [Infinity, -Infinity]
+  for (let i = axis; i < part.soup.length; i += 3) {
+    lo = Math.min(lo, part.soup[i])
+    hi = Math.max(hi, part.soup[i])
+  }
+  const cut = cutIn({ plane: asked.plane, offset: asked.offset ?? (lo + hi) / 2 })
+  const on = (p) => [round(dot(p, u), 3), round(dot(p, v), 3)]
+  const outline = part.faces.flatMap((_, face) => {
+    const { pieces, element } = { pieces: piecesOf(trianglesOf(part, [face]), cut), element: elementOf(part, [face]) }
+    if (!pieces.length) return []
+    const e = element.why ? element : cutElement(element, cut, pieces)
+    return [{ face, what: e.why ? null : e.kind === 'plane' ? 'line' : 'arc', pts: pieces.map((s) => s.map(on)) }]
+  })
+  let ctx = contextOf(dir, part)
+  if (datums) {
+    const set = setOn(dir, ctx, datums)
+    if (!set.ctx) return { why: 'datums' }
+    ctx = set.ctx
+  }
+  const { scan } = ctx
+  const beside = []
+  for (let i = 0; i < scan.count; i++) if (Math.abs(scan.positions[3 * i + axis] - cut.offset) <= DEPTHS[0] && !Number.isNaN(scan.values[i])) beside.push(i)
+  const step = Math.max(1, Math.ceil(beside.length / SHEET_POINTS))
+  return { cut, range: [round(lo, 3), round(hi, 3)], outline, scan: beside.filter((_, j) => j % step === 0).map((i) => [...on(at3(scan.positions, i)), round(scan.values[i], 3)]) }
+}
+
 /** A size: its faces fitted, read, and held to its limits. */
 function sizeReading(ctx, item) {
   const limits = { nominal: round(item.size.nominal), lower: item.lower ?? null, upper: item.upper ?? null }
   const fits = []
   for (const g of item.groups) {
-    const got = fitOf(ctx, g)
+    const got = g.cut ? cutFitOf(ctx, g) : fitOf(ctx, g)
     if (!got.fit) return { ...limits, kind: item.size.kind, seenPct: got.seenPct, verdict: 'none' }
     fits.push(got)
   }
@@ -814,7 +906,7 @@ function sizeReading(ctx, item) {
   const n = fits.reduce((a, f) => a + f.fit.n, 0)
   const seenPct = Math.min(...fits.map((f) => f.seenPct))
   if (!held) return { ...limits, kind: item.size.kind, n, seenPct, verdict: 'none' }
-  return { ...limits, kind: item.size.kind, value: round(r.value), u: round(r.u), scatterU: round(r.scatter), scannerU: round(Math.hypot(r.scanner, r.scale)), n, seenPct, verdict: limitVerdict(r.value, item.lower, item.upper, r.u) }
+  return { ...limits, kind: item.size.kind, value: round(r.value), u: round(r.u), scatterU: round(r.scatter), scannerU: round(Math.hypot(r.scanner, r.scale)), n, seenPct, ...(fits[0].depthMm ? { depthMm: Math.max(...fits.map((f) => f.depthMm)) } : {}), verdict: limitVerdict(r.value, item.lower, item.upper, r.u) }
 }
 
 /**
@@ -837,11 +929,7 @@ const tally = (list) => ({ in: 0, out: 0, untold: 0, none: 0, ...Object.fromEntr
  */
 export function measureItems({ dir, items, T, calibration = null, features = false }) {
   const part = readFaces(path.join(dir, 'faces.bin'))
-  const scan = readScan(dir)
-  const { mid, size, corners } = middleOf(scan)
-  let ctx = { part, scan, mid, corners, check: scannerCheck(calibration, size), normalAt: (p) => nominalAt(part, p)?.normal ?? [0, 0, 1], fits: new Map(), laid: null }
-  let under = null
-  Object.defineProperty(ctx, 'of', { enumerable: true, get: () => (under ??= facesUnder(dir, scan, part)) })
+  let ctx = contextOf(dir, part, calibration)
   let datums = null
   if (items.datums) {
     const set = setOn(dir, ctx, items.datums)
@@ -866,12 +954,12 @@ export function measureItems({ dir, items, T, calibration = null, features = fal
     return { ...base, at, ...faceReading(ctx, { which: found.which, tolMm: f.tolMm, element: element.why ? null : element, at }, T) }
   })
   const sizes = (items.sizes ?? []).map((s) => {
-    const base = { id: s.id, name: s.name }
+    const base = { id: s.id, name: s.name, ...(s.cut ? { cut: s.cut } : {}) }
     const groups = []
     for (const g of [s.a, s.b].filter(Boolean)) {
       const found = facesOf(part, g)
       if (found.gone) return { ...base, kind: s.kind, nominal: s.nominal, lower: s.lower, upper: s.upper, gone: found.gone, verdict: 'none' }
-      groups.push({ which: found.which, element: elementOf(part, found.which) })
+      groups.push(sideOf(part, found.which, s.cut))
     }
     const size1 = groups.some((g) => g.element.why) ? { why: 'kind' } : sizeOf(groups[0].element, groups[1]?.element ?? null)
     if (size1.why) return { ...base, kind: s.kind, nominal: s.nominal, lower: s.lower, upper: s.upper, verdict: 'none' }
@@ -898,8 +986,9 @@ export function notSet(items, T, why = {}) {
  * faces.bin, in the order picked. { faces: signatures, area } for a check of the faces; { a, b, kind, nominal } for the
  * size they have, or { why }: 'kind', 'apart', 'one-flat', 'not-parallel', 'same-place', 'many'. For datums, which has the
  * faces of A, B and C, each a list, or of the first of them: { datums: [{ letter, faces, kind }] }, or { why, letter }.
+ * cut (cuts.js): the size the lines and arcs they make on it have.
  */
-export function pickedFaces({ dir, which, as }) {
+export function pickedFaces({ dir, which, as, cut = null }) {
   const part = readFaces(path.join(dir, 'faces.bin'))
   if (!which.length || which.flat().some((i) => !part.faces[i])) return { why: 'gone' }
   const signed = (list) => list.map((i) => ({ index: i, ...signatureOf(part.faces[i]) }))
@@ -925,10 +1014,11 @@ export function pickedFaces({ dir, which, as }) {
     else groups.push(own)
   }
   if (groups.length > 2) return { why: 'many' }
-  const els = groups.map((g) => elementOf(part, g))
-  if (els.some((e) => e.why)) return { why: 'kind' }
+  const els = groups.map((g) => sideOf(part, g, cut).element)
+  const odd = els.find((e) => e.why)
+  if (odd) return { why: cut && odd.why.startsWith('cut') ? odd.why : 'kind' }
   const size = sizeOf(els[0], els[1] ?? null)
-  return size.why ? size : { a: signed(groups[0]), b: groups[1] ? signed(groups[1]) : null, kind: size.kind, nominal: round(size.nominal) }
+  return size.why ? size : { a: signed(groups[0]), b: groups[1] ? signed(groups[1]) : null, kind: size.kind, nominal: round(size.nominal), ...(cut ? { cut } : {}) }
 }
 
 /** The place on the CAD part under a click (nominalAt), for a point to be named there. */
@@ -958,7 +1048,9 @@ export function itemsOn({ file, was = null, items }) {
   const sizes = (items.sizes ?? []).flatMap((s) => {
     const a = again(s.a)
     const b = s.b ? again(s.b) : null
-    return a && (!s.b || b) ? [{ ...s, a, b }] : (lost.push(s.name), [])
+    // On a cut: it still goes through them there.
+    const met = !s.cut || [a, b].every((g) => !g || !sideOf(part, g.map((f) => f.index), s.cut).element.why)
+    return a && (!s.b || b) && met ? [{ ...s, a, b }] : (lost.push(s.name), [])
   })
   const points = (items.points ?? []).filter((p) => !old || off(part, p.at) <= off(old, p.at) + 0.05 || (lost.push(p.name), false))
   const datums = items.datums?.map((d) => ({ ...d, faces: again(d.faces) ?? (lost.push(`datum ${d.letter}`), null) }))

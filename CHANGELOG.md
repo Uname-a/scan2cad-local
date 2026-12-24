@@ -19,6 +19,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   circle with its size on the scan and its ±, and how far off its place is; +
   puts one on the list with limits, and all of them can be saved as a CSV.
   Cones and balls can be picked as sizes too.
+- **Sizes on a cut through the part.** *On a cut*, under Points and faces
+  (Engineer), cuts the CAD part where you say, lays the scan over its outline,
+  and gives the radius of a corner, a diameter, a thickness, a distance or an
+  angle from a click or two, with limits and its own ± as any other size, in the
+  reports and in measuring plans.
 - **What the cleanup is not sure of is settled in one click each.** The one
   click said it all in one line, with amber balls on the scan and nothing to
   click. Each is now a question of its own: a click turns the view to the

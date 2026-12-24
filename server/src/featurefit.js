@@ -261,6 +261,19 @@ function rowsAt(el, P, idx) {
   const rows = []
   const ys = []
   const ns = []
+  // On a cut (cuts.js) an element has no tilt out of the sheet: that unknown, the last way across, is not asked. The way
+  // the surface faces there is the drawing's, by how it leans.
+  if (el.cut && el.kind === 'plane') {
+    const u = unit(cross(el.cut, el.n))
+    const n = add(el.n, scale(el.cut, el.lean ?? 0))
+    for (const i of idx) {
+      const d = [P[3 * i] - el.at[0], P[3 * i + 1] - el.at[1], P[3 * i + 2] - el.at[2]]
+      rows.push([1, dot(d, u)])
+      ys.push(dot(d, el.n))
+      ns.push(n)
+    }
+    return { rows, ys, ns, basis: [u, el.cut] }
+  }
   if (el.kind === 'plane') {
     const [u, v] = across(el.n)
     for (const i of idx) {
@@ -304,9 +317,9 @@ function rowsAt(el, P, idx) {
     const [x, y, z] = [dot(d, u), dot(d, v), dot(d, el.axis)]
     const r = Math.hypot(x, y) || 1e-9
     const [c, q] = [x / r, y / r]
-    rows.push([s, s * c, s * q, s * z * c, s * z * q])
+    rows.push(el.cut ? [s, s * c, s * q] : [s, s * c, s * q, s * z * c, s * z * q])
     ys.push(s * (r - el.radius))
-    ns.push(scale(add(scale(u, c), scale(v, q)), s))
+    ns.push(scale(add(add(scale(u, c), scale(v, q)), scale(el.axis, el.lean ?? 0)), s))
   }
   return { rows, ys, ns, basis: [u, v] }
 }
@@ -314,19 +327,20 @@ function rowsAt(el, P, idx) {
 /**
  * An element of the CAD part ({ kind: 'plane', n, at }, { kind: 'cylinder', axis, at, radius, side: 'bore' | 'boss' },
  * { kind: 'cone', the same, slope }: its radius at that place on its axis, growing by slope along it, or { kind: 'sphere',
- * at, radius, side }) fitted to the scan's points on it (P: x, y, z each). Returns { element (as fitted), nominal, coef, inv, points (their
+ * at, radius, side }; a plane or a cylinder on a cut, a line or an arc, has cut, the way square to it) fitted to the scan's points on it (P: x, y, z each). Returns { element (as fitted), nominal, coef, inv, points (their
  * places and normals), rows, scatter, n } or null where they are too few or do not fix it. Points far off the rest are
- * left out, twice.
+ * left out, twice. from: where each point lay before it was brought onto a cut: how near two are says how much they err alike.
  */
 const UNKNOWNS = { plane: 3, sphere: 4, cylinder: 5, cone: 6 }
-export function fitElement(nominal, P, { most = MOST } = {}) {
+const ON_CUT = { plane: 2, cylinder: 3 }
+export function fitElement(nominal, P, { most = MOST, from = P } = {}) {
   const count = Math.floor(P.length / 3)
   const step = Math.max(1, Math.ceil(count / most))
   let idx = []
   for (let i = 0; i < count; i += step) idx.push(i)
   if (idx.length < FEWEST_FIT) return null
-  const k = UNKNOWNS[nominal.kind]
-  const axial = nominal.kind === 'cylinder' || nominal.kind === 'cone'
+  const k = (nominal.cut ? ON_CUT : UNKNOWNS)[nominal.kind]
+  const axial = !nominal.cut && (nominal.kind === 'cylinder' || nominal.kind === 'cone')
   let el = { ...nominal }
   // The fitted element less the drawing's, in the drawing's own basis: summed over the passes.
   let made = null
@@ -353,11 +367,11 @@ export function fitElement(nominal, P, { most = MOST } = {}) {
       nominal.kind === 'sphere'
         ? { ...el, radius: el.radius + coef[0], at: add(el.at, coef.slice(1)) }
         : nominal.kind === 'plane'
-          ? { ...el, at: add(el.at, scale(el.n, coef[0])), n: unit(add(el.n, add(scale(u, -coef[1]), scale(v, -coef[2])))) }
-          : { ...el, radius: el.radius + coef[0], at: add(el.at, add(scale(u, coef[1]), scale(v, coef[2]))), axis: unit(add(el.axis, add(scale(u, coef[3]), scale(v, coef[4])))), ...(axial && k === 6 ? { slope: el.slope + coef[5] } : {}) }
+          ? { ...el, at: add(el.at, scale(el.n, coef[0])), n: unit(add(el.n, add(scale(u, -coef[1]), scale(v, -(coef[2] ?? 0))))) }
+          : { ...el, radius: el.radius + coef[0], at: add(el.at, add(scale(u, coef[1]), scale(v, coef[2]))), axis: axial ? unit(add(el.axis, add(scale(u, coef[3]), scale(v, coef[4])))) : el.axis, ...(k === 6 ? { slope: el.slope + coef[5] } : {}) }
     if (nominal.kind !== 'plane' && !(el.radius > 0)) return null
     const places = new Float64Array(3 * idx.length)
-    idx.forEach((i, j) => places.set([P[3 * i], P[3 * i + 1], P[3 * i + 2]], 3 * j))
+    idx.forEach((i, j) => places.set([from[3 * i], from[3 * i + 1], from[3 * i + 2]], 3 * j))
     const last = pass === 4
     made = { element: el, nominal, rows, inv, ns, basis, places, n: idx.length, unknowns: k, scatter: last ? scatterOf(residuals, places, k) : { sd: Math.sqrt(residuals.reduce((s, r) => s + r * r, 0) / Math.max(1, idx.length - k)) } }
     if (pass === 1 || pass === 2) {
@@ -403,9 +417,11 @@ export const meetsAt = (cone, flat) => dot(sub(flat.at, cone.at), flat.n) / dot(
 /**
  * What a size between the CAD part's faces is: { kind: 'diameter' | 'distance' | 'angle', nominal } of one round face
  * (a cone's: its whole angle), of two flat or round ones that are parallel, or of two flat ones at an angle; the diameter
- * of a cone where it meets a flat face square to it; or { why } where there is none to read.
+ * of a cone where it meets a flat face square to it; an arc's radius on a cut, where it goes less than two thirds round;
+ * or { why } where there is none to read.
  */
 export function sizeOf(a, b = null) {
+  if (!b && a.cut && a.sweep < (4 * Math.PI) / 3) return { kind: 'radius', nominal: a.radius }
   if (!b) return a.kind === 'plane' ? { why: 'one-flat' } : a.kind === 'cone' ? { kind: 'angle', nominal: coneAngle(a.slope) } : { kind: 'diameter', nominal: 2 * a.radius }
   if ([a, b].some((e) => e.kind === 'cone' || e.kind === 'sphere')) {
     const [cone, flat] = a.kind === 'cone' ? [a, b] : [b, a]
@@ -458,6 +474,7 @@ function sizeMoves(size, fa, fb) {
     const place = add(E.at, scale(E.axis, z))
     return { value: 2 * (E.radius + E.slope * z), on: [[cone, [2, 0, 0, 0, 0, 2 * z]], [flat, planeAt(flat, place).map((v) => (v * 2 * E.slope) / dot(E.axis, flat.element.n))]], move: null }
   }
+  if (size.kind === 'radius') return { value: fa.element.radius, on: [[fa, [1, 0, 0, 0, 0]]], move: null }
   if (size.kind === 'diameter') return { value: 2 * fa.element.radius, on: [[fa, [2, 0, 0, 0, 0]]], move: null }
   const [A, B] = [fa.nominal, fb.nominal]
   if (size.kind === 'angle') {

@@ -30,7 +30,7 @@ import { endPick, pick, picking, viewer } from './view.js'
 
 /**
  * The box open now, or null: { id?, name?, title, tip, entry, kind?, def?, editing (a feature's id) or null, schema, form,
- * mark, made, running, el: its elements, own: the form of an entry that draws its own (sketch-cut.js) }. made: the feature as it stands on the part for this box, { id, sent, seq,
+ * mark, made, running, done (it ran, and only shows what came of it), el: its elements, own: the form of an entry that draws its own (sketch-cut.js) }. made: the feature as it stands on the part for this box, { id, sent, seq,
  * added, failed }, null while there is none.
  */
 let box = null
@@ -53,8 +53,8 @@ const planes = () => (planeDefs ??= sharedDefs(schemaPart, ['plane']).catch(() =
 
 // ---- open and close
 
-/** The tool open now: { id | name, title } or null. */
-export const openNow = () => (box ? { ...(box.id ? { id: box.id } : { name: box.name }), title: box.title } : null)
+/** The tool open now: { id | name, title, done: it ran and only shows what came of it } or null. */
+export const openNow = () => (box ? { ...(box.id ? { id: box.id } : { name: box.name }), title: box.title, done: Boolean(box.done) } : null)
 
 /** Open a ribbon tool's box by its id in COMMANDS; preset: fields from what is picked; from: that itself, as the view has it. */
 export async function openCommand(id, preset = {}, from = null) {
@@ -301,6 +301,7 @@ function changed(now) {
     return
   }
   now.at = held
+  now.done = false
   if (!now.running) say('')
   handle()
 }
@@ -429,6 +430,7 @@ async function run(how) {
     return
   }
   drawResult(now, null)
+  now.done = false
   const r = await running(now, how === 'preview' ? t('Building…') : t('Working…'), () => (now.kind ? build(now) : runTool(now)))
   if (!r || box !== now) return
   if (r.stopped) return say(t('Stopped.'), { warn: true })
@@ -446,6 +448,7 @@ async function run(how) {
   const warnings = [...warningsOf(r.json), ...othersFailed(now, r.json)]
   if (how === 'preview') return say([t('A preview: OK keeps it, Cancel takes it back.'), ...warnings].join(' '), { warn: warnings.length > 0 })
   const changes = now.kind || now.def?.changes
+  if (how !== 'again' || !changes) now.done = true
   if (!changes) return drawResult(now, r)
   if (how === 'again') return next(now, r, warnings)
   if (now.entry?.answer || (!now.entry && !now.kind && hasMore(r))) {

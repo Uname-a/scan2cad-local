@@ -138,7 +138,8 @@ async function update() {
   if (rolled.length) why.push(tn(rolled.length, '{n} feature is rolled back, and will be missing from the part: {names}.', '{n} features are rolled back, and will be missing from the part: {names}.', { names: names(rolled) }))
   if (why.length && !(await ask(`${why.join(' ')} ${t('Update the part all the same?')}`, { ok: t('Update the part'), safe: true }))) return
   const tool = openNow()
-  if (tool && !(await ask(t('“{name}” is still open. Update the part without it?', { name: tool.title }), { ok: t('Update the part') }))) return
+  // One that ran and only shows what came of it leaves nothing out.
+  if (tool && !tool.done && !(await ask(t('“{name}” is still open. Update the part without it?', { name: tool.title }), { ok: t('Update the part') }))) return
   await closeTool()
   endPick(null)
   // What the open tool only showed is gone with it: there may be nothing left to keep.

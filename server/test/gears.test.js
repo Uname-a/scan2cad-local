@@ -16,6 +16,7 @@ const GEAR = {
   shift: 1.3637,
   tipDiameter: 97.4266,
   rootDiameter: 84.4083,
+  baseDiameter: 83.33,
   phaseDeg: 4.6,
   standard: { module: 2.25, pressureDeg: 14.5, name: 'm 2.25, 14.5°' },
   flankRms: 0.0654,
@@ -349,4 +350,34 @@ test('a gear’s root rounded where the part fits the scan better: each size tri
   assert.equal(old, null)
   assert.equal(lines.length, 2)
   assert.deepEqual(gearFields({ ...gear, helixDeg: 0, pressureDeg: 20, shift: 0, from: 0, to: 10, rootFillet: 0.6 }).rootFillet, 0.6)
+})
+
+/** An engine whose cuts across Z repeat as often as the gear's teeth: whole as scan.gear first reads it, and above(radius) as it reads it from that radius out. */
+const wholeGear = (whole, above = () => null) =>
+  fake({
+    scan_pattern: (a) => ({ heights: a.axis === 'Z' ? [{ count: whole.teeth, score: 0.95 }] : [] }),
+    scan_gear: (a) => ({ gears: [typeof a.axis === 'string' ? whole : above(a.radius.min)].filter(Boolean) }),
+  })
+/** The bench's whole 18-tooth gear of module 2.5, 20°, as the engine first reads it: its flanks from under the base circle, 42.29, too. */
+const FEET = { ...GEAR, from: 0, to: 12, teeth: 18, module: 2.5, pressureDeg: 25, helixDeg: 0, shift: -0.01, tipDiameter: 50.03, rootDiameter: 38.62, baseDiameter: 40.78, flankRms: 0.109, broken: [] }
+
+test('a whole gear is read again above its base circle, and taken from there where its flanks lie closer', async () => {
+  const upper = { ...FEET, pressureDeg: 20, rootDiameter: 40.9, baseDiameter: 42.29, flankRms: 0.011 }
+  const a = wholeGear(FEET, () => upper)
+  const [g] = (await readGears({ tryCall: a.tryCall, T: 0.1 })).gears
+  assert.deepEqual([g.pressureDeg, g.flankRms, g.rootDiameter], [20, 0.011, 38.62])
+  // The same band, about the teeth's own axis, from a fifth of their height up: once, for its base circle lies under what was read.
+  const again = a.calls.filter((c) => c.tool === 'scan_gear').slice(1).map((c) => c.args)
+  assert.deepEqual(again, [{ axis: { origin: GEAR.axis.origin, dir: GEAR.axis.dir }, from: 0, to: 12, teeth: 18, radius: { min: 20.451 } }])
+  // A 12-tooth one, whose whole flanks lie so far off that it was no gear.
+  assert.equal((await readGears({ tryCall: wholeGear({ ...FEET, flankRms: 0.41 }, () => upper).tryCall, T: 0.1 })).gears.length, 1)
+  // The base circle higher still: from two fifths up.
+  const high = wholeGear(FEET, (min) => (min < 21 ? { ...upper, baseDiameter: 43, flankRms: 0.05 } : upper))
+  assert.equal((await readGears({ tryCall: high.tryCall, T: 0.1 })).gears[0].flankRms, 0.011)
+  assert.equal(high.calls.filter((c) => c.tool === 'scan_gear').length, 3)
+  // No closer, or not read: as it was.
+  for (const above of [() => ({ ...upper, flankRms: 0.09 }), () => null]) assert.deepEqual((await readGears({ tryCall: wholeGear(FEET, above).tryCall, T: 0.1 })).gears, [FEET])
+  // An involute down to its roots (the Artec gear): not read again at all.
+  const down = wholeGear(GEAR, () => assert.fail('read again'))
+  assert.deepEqual((await readGears({ tryCall: down.tryCall, T: 0.1 })).gears, [GEAR])
 })

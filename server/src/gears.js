@@ -97,8 +97,12 @@ async function gearsByRepeat({ tryCall, T, spans = {}, log = () => {} }) {
       radius = heights.some((h) => h.count >= 2 && h.score >= REPEAT_SCORE) ? await rimOf({ tryCall, axis, at, spans, toothed }) : null
       if (!radius) continue
     }
-    const g = (await tryCall('scan_gear', { axis, ...(radius ? { radius } : {}) }, { quiet: true }))?.json
-    const all = g?.gears ?? []
+    const all = []
+    for (const x of (await tryCall('scan_gear', { axis, ...(radius ? { radius } : {}) }, { quiet: true }))?.json?.gears ?? []) {
+      // The same band about its teeth's own axis, the cuts read from this radius out.
+      const readFrom = async (min) => (await tryCall('scan_gear', { axis: { origin: x.axis.origin, dir: x.axis.dir }, from: x.from, to: x.to, teeth: x.teeth, radius: { min } }, { quiet: true }))?.json?.gears?.[0]
+      all.push(await clearOfFeet(x, readFrom))
+    }
     if (!all.length) continue
     const limit = gearRmsLimit(T)
     const gears = all.filter((x) => x.flankRms <= limit && Math.abs(x.shift) <= SHIFT_MOST)
@@ -140,13 +144,10 @@ async function gearsWithGaps({ tryCall, T, spans = {}, log = () => {} }) {
     for (const b of bands) {
       const dir = [0, 0, 0]
       dir[i] = 1
-      const readFrom = async (share) => {
-        const radius = { min: r4(b.root + share * (b.tip - b.root)) }
-        return (await tryCall('scan_gear', { axis: { origin: b.origin, dir }, from: r4(b.from), to: r4(b.to), teeth: b.teeth, radius }, { quiet: true }))?.json?.gears?.[0]
-      }
+      const readFrom = async (min) => (await tryCall('scan_gear', { axis: { origin: b.origin, dir }, from: r4(b.from), to: r4(b.to), teeth: b.teeth, radius: { min } }, { quiet: true }))?.json?.gears?.[0]
       // Nothing under the root circle: a tooth that broke out some of the rim with it would be read as the teeth's roots.
-      const whole = await readFrom(-0.1)
-      const g = whole ? flanksAlone(whole, await readFrom(FLANK_FLOOR)) : whole
+      const whole = await readFrom(r4(b.root - 0.1 * (b.tip - b.root)))
+      const g = whole ? await clearOfFeet(whole, readFrom) : whole
       const said = `${b.teeth} teeth round ${axis}, from ${r4(b.from)} to ${r4(b.to)} mm, ${b.teeth - b.standing} of them gone or damaged`
       const no = whyNotGear(g, b, T)
       if (no) log(`${said}, are not read as a gear: ${no}`)
@@ -161,17 +162,37 @@ async function gearsWithGaps({ tryCall, T, spans = {}, log = () => {} }) {
 }
 const GEAR_AXES_XYZ = ['X', 'Y', 'Z']
 
-/** The flanks read again from this share of the teeth's height up. */
-const FLANK_FLOOR = 0.2
-/** The second reading is taken where its flanks lie this much closer, as a share of the first's. */
+/** The flanks read again from this share of the teeth's height up, and from the next where the first was still too low. */
+const FLANK_FLOORS = [0.2, 0.4]
+/** A second reading is taken where its flanks lie this much closer, as a share of the first's. */
 const FLANK_CLOSER = 0.7
+/** The engine takes a tooth's flank from this share of the height it is given, and names no base circle above that. */
+const FLANK_LOW = 0.2
 
 /**
  * A gear by its flanks above the base circle alone, where they lie closer to involutes than the whole teeth do. With 26
- * teeth or fewer the base circle of a 20° gear lies above its roots; what is under it is no involute, and the engine,
- * which takes the flanks from a fifth of their height, then named one of 18 teeth 25°, 0.11 mm off, where it is 20° and
- * 0.01. whole and upper: the two readings; the roots and how short each broken tooth is stay the whole reading's.
+ * teeth or fewer the base circle of a 20° gear lies more than a fifth of the teeth's height above their roots; what is
+ * under it is no involute, and the engine, which takes the flanks from that fifth up and names no base circle higher,
+ * called one of 18 teeth 25°, 0.11 mm off, where it is 20° and 0.01, and one of 12 no gear at all. A gear whose base
+ * circle is read well under that is an involute all the way down, and is left as it was read. whole: the first reading;
+ * readFrom(radius): the same teeth read from that radius out.
  */
+async function clearOfFeet(whole, readFrom) {
+  const root = whole.rootDiameter / 2
+  const height = whole.tipDiameter / 2 - root
+  if (whole.baseDiameter / 2 <= root + (FLANK_LOW / 2) * height) return whole
+  let best = whole
+  for (const share of FLANK_FLOORS) {
+    const upper = await readFrom(r4(root + share * height))
+    if (!upper) break
+    best = flanksAlone(best, upper)
+    // Its base circle lies under the flanks it was read from: nothing of the feet is in it.
+    if (upper.baseDiameter / 2 < root + (share + FLANK_LOW * (1 - share)) * height) break
+  }
+  return best
+}
+
+/** The two readings of clearOfFeet as one: the upper where its flanks lie enough closer; the roots and how short each broken tooth is stay the whole reading's. */
 function flanksAlone(whole, upper) {
   if (!upper || !(upper.flankRms < FLANK_CLOSER * whole.flankRms)) return whole
   const pitch = 360 / whole.teeth

@@ -2392,6 +2392,39 @@ requests, made under its own rules.
   on the report, and it is this ± that decides "cannot be told". The fits'
   share is a Banana Scan pull request. Held to the truth on made-up scans: the
   stated ± must cover the true value 95 times in 100.
+  - **The app's side built 24 December** (`server/src/featurefit.js`,
+    `measured.js`), without the engine: flat and round faces are fitted again
+    from the scan's points, and each figure is a weighted sum of those points'
+    errors. Its ± puts together the scatter, counted by how far neighbours err
+    together; the scanner's error by its last check, tried as a smooth bend at
+    five wave lengths and never divided by the number of points; and its scale
+    over the length. How much was seen comes out of the weights, with no rule
+    for it. Beside every value in the window, the report, the PDF and the CSVs;
+    a value within its ± of a limit "cannot be told". With no check of the
+    scanner on record its error is not in the ±, and the window says so.
+  - **Measured on made-up scans** (`test/coverage.test.js`, seeded, 60 of each
+    in the suite, `TRIALS=300` for these): a diameter seen all round 97.7 %,
+    over half 96.0, a quarter 98.3, a tenth 95.7; a thickness 98.7, a step 97.7,
+    hole to hole 98.7, an angle 98.7; together 97.7 %. The scanner's error left
+    out, where there was one, 55.8 %. Points, 360 at each of three seeds: 95.8,
+    94.4 and 96.1 %, 95.5 % together, so just at the bar and at one seed under it.
+    The first way of reading them, by the patch of 1 mm alone, covered 91.9 %:
+    a patch cannot show an error it shares, so the surface 6 mm round it is
+    read too.
+  - The made-up scanner errs in the way the ± supposes (smooth, as large as its
+    check says). **Not shown:** that a real scanner does; that takes a
+    reference part measured another way (Y90's bars). Not in the ±: the best
+    fit's own error, which moves points and faces but not sizes; the
+    facets of a coarse mesh (the Ø4 pin of the M12 charger, a CAD mesh, reads
+    3.972 ± 0.002); and cones, balls and tori, which are not offered as sizes.
+  - **What an engine change would give.** A fit answers `usedPoints`,
+    `regionSize`, `sigma`, `formError`, `residualMin` and `residualMax`, and
+    how much was seen only for cylinders, cones (`tubeCoverage`) and tori
+    (`spineCoverage`). Not enough: the ± needs, for each fit, the covariance of
+    its parameters for a unit error of a point, the points used (or their
+    numbers on the scan) with their normals and leftovers, and the coverage for
+    planes and balls as well. With those the engine's own dimensions, on
+    every kind of feature, take their ± from `spread()` as it is.
 - **Y92 · Parts of one kind, charted · Both · M · P2 · after Y49.** Y49 runs
   one plan on every next part and keeps a history. Added to it: each dimension
   charted across the parts with its limits, a warning when values drift

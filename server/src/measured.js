@@ -20,7 +20,7 @@ import path from 'node:path'
 import { outline, parseFaces } from '../public/facemesh.js'
 import { writeFileAtomic } from './atomic.js'
 import { readDeviationPly } from './deviation.js'
-import { across, angleBetween, fitElement, limitVerdict, readSize, scatterOf, sizeOf, spread, unit } from './featurefit.js'
+import { across, angleBetween, fitElement, independentOf, limitVerdict, readSize, scatterOf, sizeOf, spread, unit } from './featurefit.js'
 import { PASS_PCT, scannerCheck } from './inspect.js'
 import { SEARCH_MM, nearestOn, triangleTree } from './livemeasure.js'
 import { FEWEST, RADIUS, WIDEST, readPoint } from './points.js'
@@ -36,6 +36,10 @@ const at3 = (a, i) => [a[3 * i], a[3 * i + 1], a[3 * i + 2]]
 
 /** Vertices facing more than this far from a point's normal are another side of the part. */
 const FACING = Math.cos((60 * Math.PI) / 180)
+/** How far round a point its scatter is read, mm: neighbours err together over more than the patch it is read from. */
+const AROUND = 6
+/** The most vertices that is read from. */
+const AROUND_MOST = 2500
 /** The most points a face's share is counted on. */
 const FACE_POINTS = 60000
 /** A face's edges as made are broken or rounded: this far from them, mm at most, is left out of a fit. */
@@ -344,6 +348,34 @@ export function nominalAt(part, p, reach = 5) {
 }
 
 /**
+ * The scatter of the scan round a point, off a flat trend: { sd, near, length, from } (featurefit.js scatterOf), or null
+ * with too few vertices. The patch a point is read from cannot show an error its vertices all share.
+ */
+function scatterAround({ scan }, at, normal) {
+  let which = []
+  for (let i = 0; i < scan.count; i++) {
+    if (Number.isNaN(scan.values[i])) continue
+    const d = sub(at3(scan.positions, i), at)
+    if (dot(d, d) > AROUND ** 2 || (scan.normals && dot(at3(scan.normals, i), normal) < FACING)) continue
+    which.push(i)
+  }
+  if (which.length < 30) return null
+  const every = Math.ceil(which.length / AROUND_MOST)
+  which = which.filter((_, k) => k % every === 0)
+  const [u, v] = across(normal)
+  const rows = which.map((i) => {
+    const d = sub(at3(scan.positions, i), at)
+    return [1, dot(d, u), dot(d, v)]
+  })
+  const m = [0, 1, 2].map((a) => [0, 1, 2].map((b) => rows.reduce((s, r) => s + r[a] * r[b], 0)))
+  const trend = solve3(m, [0, 1, 2].map((a) => rows.reduce((s, r, k) => s + r[a] * scan.values[which[k]], 0)))
+  if (!trend) return null
+  const left = rows.map((r, k) => scan.values[which[k]] - trend[0] - trend[1] * r[1] - trend[2] * r[2])
+  const scatter = scatterOf(left, Float64Array.from(which.flatMap((i) => at3(scan.positions, i))), 3)
+  return { ...scatter, from: independentOf(which.map((i) => ({ w: 1 / which.length, p: at3(scan.positions, i), n: normal })), scatter) }
+}
+
+/**
  * A point read off the scan: its vertices round it that face its way, by how far each stands from the part (so a curved
  * face reads true, where a plane through them would cut its corner), met along the point's normal. A point off the
  * part's surface, or a scan with no readings there, by the plane through them (points.js readPoint).
@@ -399,7 +431,9 @@ function pointReading(ctx, p) {
   const points = read.map((i, k) => ({ w: weights[k], p: at3(scan.positions, i), n: on.normal }))
   // From the nominal place, which may stand off the part itself, along its own normal.
   const t = (height - on.off) / cos
-  const { u: spreadU } = spread([{ points, scatter: scatterOf(left, places, unknowns), unknowns }], { lengthMm: Math.hypot(...sub(p.at, mid)), check })
+  // By its own patch's scatter and by the surface's round it: the wider of the two.
+  const lengthMm = Math.hypot(...sub(p.at, mid))
+  const spreadU = Math.max(...[scatterOf(left, places, unknowns), scatterAround(ctx, p.at, on.normal)].filter(Boolean).map((scatter) => spread([{ points, scatter, unknowns }], { lengthMm, check }).u))
   return {
     actual: p.at.map((x, i) => round(x + t * way[i])),
     deviationMm: round(t),

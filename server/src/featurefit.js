@@ -192,6 +192,9 @@ export function worstSmooth(points) {
   return Math.sqrt(worst)
 }
 
+/** How many independent points a scatter was read from, for one used on other points than its own (spread: scatter.from). */
+export const independentOf = (points, scatter) => scatterShare(points, scatter).independent
+
 /** The weighted sum's variance from one feature's scatter, and how many independent points it amounts to. */
 function scatterShare(points, s) {
   const white = Math.max(0, s.sd ** 2 - s.near ** 2)
@@ -240,7 +243,7 @@ export function spread(parts, { lengthMm = 0, check = null, perMm = 1 } = {}) {
   for (const f of parts) {
     const s = scatterShare(f.points, f.scatter)
     variance += s.variance
-    dof = Math.min(dof, s.independent - f.unknowns)
+    dof = Math.min(dof, (f.scatter.from ?? s.independent) - f.unknowns)
   }
   const scatter = t95(dof) * Math.sqrt(variance)
   const rms = Number(check?.rmsMm) > 0 ? Number(check.rmsMm) : 0

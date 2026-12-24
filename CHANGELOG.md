@@ -13,7 +13,9 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   their own, and a diameter, distance or angle with its limits. Each is read
   at once with its own ±, numbered on the part, and printed in the report,
   the PDF and a CSV; one outside fails the part, one within its own ± of a
-  limit cannot be told.
+  limit cannot be told. The ± comes from the points' scatter, how much of the
+  feature was seen and the scanner's last check; on made-up scans it covered
+  the true size at least 95 times in 100.
 - **Measuring plans.** What is measured on a part is saved as a plan with its
   CAD part (Engineer, *Save as a measuring plan…*) and run on every next scan
   of it: chosen in New scan, from the inbox folder `Plans/<its name>`, or on

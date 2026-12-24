@@ -34,10 +34,13 @@ export function score(query, name, more = '') {
   return sum
 }
 
-/** The entries { name, more, off } that answer it, best first and in their own order where alike; those that cannot be used now (off) after the rest. */
+/** Found by its own search (found) and not by its name: after those whose name or place has the words. */
+const FOUND_ELSEWHERE = 100
+
+/** The entries { name, more, off, found } that answer it (found: a search of its own, told what was typed), best first and in their own order where alike; those that cannot be used now (off) after the rest. */
 export function matching(query, entries) {
   return entries
-    .map((entry, i) => ({ entry, i, s: score(query, entry.name, entry.more) }))
+    .map((entry, i) => ({ entry, i, s: score(query, entry.name, entry.more) ?? (entry.found?.(query) ? FOUND_ELSEWHERE : null) }))
     .filter((x) => x.s !== null)
     .sort((x, y) => Number(Boolean(x.entry.off)) - Number(Boolean(y.entry.off)) || x.s - y.s || x.i - y.i)
     .map((x) => x.entry)

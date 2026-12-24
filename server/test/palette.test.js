@@ -4,6 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { matching, score } from '../public/app/match.js'
+import { foundBy } from '../public/partsearch.js'
 import { versionAfter, versionBefore, wentBack } from '../public/app/versionbefore.js'
 
 test('every word typed must be found, a name’s start before a word’s start before a word’s middle, where it belongs last', () => {
@@ -21,6 +22,15 @@ test('every word typed must be found, a name’s start before a word’s start b
     matching('scan', e).map((x) => x.name),
     ['Scanner', 'New scan', 'Open a scan file', 'Rescan', 'Scan faces'],
   )
+})
+
+test('a part is found by what the list finds it by: its number, revision, customer, note and group, after what is called that', () => {
+  const part = (job) => ({ name: job.name, more: 'Open part · Good', found: (q) => foundBy(job, q) })
+  const list = [part({ name: 'hub.stl', fields: { partNumber: 'PH-7', revision: 'C2', customer: 'Smith & Sons', note: 'for the spare' }, group: 'Pump' }), part({ name: 'smith-arm.stl' }), { name: 'Settings' }]
+  const names = (q) => matching(q, list).map((e) => e.name)
+  for (const q of ['ph-7', 'c2', 'smith & sons', 'the spare', 'pump']) assert.deepEqual(names(q), ['hub.stl'], q)
+  assert.deepEqual(names('smith'), ['smith-arm.stl', 'hub.stl'])
+  assert.deepEqual(names('ph-8'), [])
 })
 
 test('the version before the last change: the newest, but not one that came after it, nor the part itself', () => {

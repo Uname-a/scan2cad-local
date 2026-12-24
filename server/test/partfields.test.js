@@ -73,6 +73,7 @@ test('found by the search: the name, the description and each field, case aside'
   const job = { name: 'hub.stl', description: 'A pump hub', fields: { partNumber: 'PH-7', customer: 'Smith & Sons', note: 'for the spare' } }
   for (const q of ['', '  ', 'HUB', 'pump', 'ph-7', 'smith', ' spare ']) assert.ok(foundBy(job, q), q)
   assert.ok(!foundBy(job, 'bracket'))
+  assert.ok(foundBy({ ...job, group: 'Bracket set' }, 'bracket'), 'the group it is in')
   assert.ok(foundBy({ name: 'old.stl' }, 'old') && !foundBy({ name: 'old.stl' }, 'ph'))
 })
 

@@ -9,6 +9,7 @@ import { t } from '../i18n.js'
 import { otherLevel, wordsOf } from '../viewmenu.js'
 import { select } from './detail.js'
 import { openGuide } from './guide.js'
+import { foundBy } from '../partsearch.js'
 import { matching } from './match.js'
 import { openNew } from './newscan.js'
 import { openSettings } from './settings.js'
@@ -74,7 +75,7 @@ function gather() {
       $('#guide-about').scrollIntoView({ block: 'nearest' })
     },
   })
-  for (const j of state.jobs) list.push({ name: j.name, where: `${t('Open part')} · ${badgeOf(j).text}`, part: true, off: j.id === selected ? t('Shown now') : '', run: () => select(j.id) })
+  for (const j of state.jobs) list.push({ name: j.name, where: `${t('Open part')} · ${badgeOf(j).text}`, part: true, found: (words) => foundBy(j, words), off: j.id === selected ? t('Shown now') : '', run: () => select(j.id) })
   return list
 }
 

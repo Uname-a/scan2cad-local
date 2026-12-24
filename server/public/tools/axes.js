@@ -66,3 +66,5 @@ function go() {
 }
 $('#v-axes-go').onclick = go
 $('#d-wait-go').onclick = go
+// The part that waits where its cleanup is unsure (app/whole.js): gone on with, in the axes shown.
+$('#d-unsure-go').onclick = go

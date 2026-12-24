@@ -164,6 +164,9 @@ export const SCENES = {
   'plate among marker blocks': () => blockScene(plate, { spacing: 0.5, seed: 14 }),
 }
 
+/** The part in each scene, by the scene's name: its true shape. */
+export const SCENE_PARTS = Object.fromEntries(Object.keys(SCENES).map((n) => [n, n.startsWith('plate') ? plate : n.startsWith('bracket') ? bracket : boss]))
+
 /** A scene written as a PLY with normals and colours, for the one click to read as a scanner's file. */
 export function writeScene(file, cloud) {
   writeCloudPly(file, cloud, { withNormals: true })

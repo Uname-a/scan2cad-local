@@ -633,10 +633,15 @@ export async function main(argv = process.argv.slice(2), { stop = new AbortContr
       }
       const c = r.clean ?? s.job?.result?.clean
       const score = c ? ` — ${c.kept.toLocaleString('en')} of ${c.points.toLocaleString('en')} points kept${c.mesh ? `, a mesh of ${(c.mesh.triangles ?? 0).toLocaleString('en')} triangles` : ''}` : r.review?.withinT != null ? ` — ${r.review.withinT} % within ±${r.tolerance?.T} mm` : ''
+      // What the cleanup of a raw capture took before the part was modelled (CLEANUP.md K80).
+      const w = r.whole ?? null
+      const cleaned = w ? `, cleaned first: ${(w.points - w.kept).toLocaleString('en')} of ${w.points.toLocaleString('en')} points taken away` : ''
+      const unsure = st === 'waiting' && s.job.waitFor === 'cleaned'
+      const word = unsure ? 'waiting: its cleanup is unsure of a place, look at it in the app' : o.clean && st === 'done' ? 'cleaned' : (WORDS[st] ?? st)
       const why = st === 'failed' ? `: ${s.job.error ?? 'see its log in the app'}` : ''
       const seconds = r.started && r.finished ? (Date.parse(r.finished) - Date.parse(r.started)) / 1000 : (Date.now() - j.t0) / 1000
-      if (o.json) console.log(JSON.stringify({ scan: j.scan, job: j.id, status: st, ...(c ? { kept: c.kept, points: c.points, triangles: c.mesh?.triangles ?? null } : {}), withinT: r.review?.withinT ?? null, tolerance: r.tolerance?.T ?? null, route: r.route ?? null, seconds: Math.round(seconds), error: st === 'failed' ? (s.job.error ?? null) : null, folder: s.files?.length ? dest : null, files: (s.files ?? []).map((f) => f.name) }))
-      else console.log(`[${k + 1}/${jobs.length}] ${path.basename(j.scan)}: ${o.clean && st === 'done' ? 'cleaned' : (WORDS[st] ?? st)}${score}${why} (${clock(r.started && r.finished ? (Date.parse(r.finished) - Date.parse(r.started)) / 1000 : (Date.now() - j.t0) / 1000)})${s.files?.length ? ` → ${dest}` : ''}`)
+      if (o.json) console.log(JSON.stringify({ scan: j.scan, job: j.id, status: st, ...(c ? { kept: c.kept, points: c.points, triangles: c.mesh?.triangles ?? null } : {}), ...(w ? { cleaned: { points: w.points, kept: w.kept, scans: w.scans, unsure: w.unsure.map((u) => u.words) } } : {}), withinT: r.review?.withinT ?? null, tolerance: r.tolerance?.T ?? null, route: r.route ?? null, seconds: Math.round(seconds), error: st === 'failed' ? (s.job.error ?? null) : null, folder: s.files?.length ? dest : null, files: (s.files ?? []).map((f) => f.name) }))
+      else console.log(`[${k + 1}/${jobs.length}] ${path.basename(j.scan)}: ${word}${score}${cleaned}${why} (${clock(r.started && r.finished ? (Date.parse(r.finished) - Date.parse(r.started)) / 1000 : (Date.now() - j.t0) / 1000)})${s.files?.length ? ` → ${dest}` : ''}`)
       if (!ok) failed++
     }
     const as = o.clean ? 'cleaned' : 'came out as parts'

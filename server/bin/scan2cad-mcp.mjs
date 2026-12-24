@@ -35,7 +35,7 @@ import { stateLines } from '../src/cloud/aiclean.js'
 /** How long a call is waited for before it answers "still working", ms. */
 export const ANSWER_MS = Number(process.env.SCAN2CAD_MCP_ANSWER_MS) || 45000
 
-const WORDS = { done: 'met', target_reached: 'target reached', not_done: 'not done', changed: 'changed', failed: 'failed', cancelled: 'cancelled', waiting: 'waiting for its axes to be checked in the app', interrupted: 'cut short when the app stopped', paused: 'paused in the app' }
+const WORDS = { done: 'met', target_reached: 'target reached', not_done: 'not done', changed: 'changed', failed: 'failed', cancelled: 'cancelled', waiting: 'waiting to be looked at in the app', interrupted: 'cut short when the app stopped', paused: 'paused in the app' }
 
 const INSTRUCTIONS = `Scan2CAD Local turns a 3D scan (STL, PLY, OBJ, 3MF or a point cloud) into a parametric CAD part, exported as STEP and STL with a report.
 
@@ -227,6 +227,9 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
     const r = s.result ?? {}
     const st = s.job?.status
     const lines = [`Job ${s.job?.id} (${s.job?.name}): ${WORDS[st] ?? st}${st === 'failed' && s.job?.error ? ` — ${s.job.error}` : ''}.`]
+    // A raw capture cleaned before it was modelled (CLEANUP.md K80), and what stopped the part where that is unsure.
+    if (r.whole) lines.push(`Cleaned first: ${r.whole.points - r.whole.kept} of ${r.whole.points} points taken away.`)
+    if (st === 'waiting' && s.job.waitFor === 'cleaned') lines.push(`It waits because its cleanup is unsure of: ${r.whole?.unsure?.map((u) => u.words).join('; ')}. The person looks at it in the app; scan2cad_axes with up "+z" and x "+x" goes on as it is.`)
     // A change that could not be made leaves the part as it stood, and says why.
     if (st !== 'failed' && s.job?.error) lines.push(s.job.error)
     if (r.review?.withinT != null) lines.push(`The part: ${r.review.withinT} % of the scan within ±${r.tolerance?.T} mm.`)
@@ -262,7 +265,7 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
       const { sessions, coming = [] } = await api.get('/api/agent')
       const lines = sessions.map((x) => `${x.job} — ${x.name}: waiting since ${x.since}, ${x.calls} calls`)
       // Started in the app for an agent, the scan still queued or being prepared: scan2cad_join waits for its brief.
-      for (const x of coming) lines.push(`${x.job} — ${x.name}: ${x.status === 'queued' ? 'queued in the app' : x.status === 'waiting' ? 'waiting for its axes to be checked in the app' : `its scan being prepared (${x.stage ?? 'starting'})`}; scan2cad_join waits for it`)
+      for (const x of coming) lines.push(`${x.job} — ${x.name}: ${x.status === 'queued' ? 'queued in the app' : x.status === 'waiting' ? 'waiting to be looked at in the app' : `its scan being prepared (${x.stage ?? 'starting'})`}; scan2cad_join waits for it`)
       if (!lines.length) lines.push('No job is waiting for an AI agent.')
       if (current) lines.push(`You are on job ${current.id} (${current.name}).`)
       return text(lines.join('\n'))

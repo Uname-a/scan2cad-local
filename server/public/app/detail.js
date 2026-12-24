@@ -28,6 +28,7 @@ import { pickTab, syncTabs, tabAvail } from './tabs.js'
 import { showTree, showTried, tree, treeEdits } from './tree.js'
 import { showUpload, uploads } from './upload.js'
 import { showSections, showViewer } from './view.js'
+import { showWhole } from './whole.js'
 import { showClean } from '../clean/workspace.js'
 import { badgeOf, failureOf, grade, notCleaned, opensCount, routeWord, stageWord, statusLine } from './words.js'
 
@@ -215,7 +216,7 @@ export function verdictOf(job, result) {
     return { cls: 'busy', text: t('In line: it starts when the job before it finishes.') }
   }
   if (s === 'paused') return { cls: 'turn', text: t('Paused: its checkpoint is kept. Resume it when you are ready.') }
-  if (s === 'waiting') return { cls: 'turn', text: t('Your turn: check the axes, then build.') }
+  if (s === 'waiting') return { cls: 'turn', text: job.waitFor === 'cleaned' ? t('Your turn: look at what the cleanup took.') : t('Your turn: check the axes, then build.') }
   if (s === 'failed') return { cls: 'failed', text: failureOf(job).title }
   // Shown before it runs (look.js): the scan in the view, what it is to be, and one button to start it.
   if (s === 'draft' && looking(job)) return { cls: 'turn', text: t('Your turn: look the scan over, then start.') }
@@ -239,7 +240,7 @@ export function renderDetailHead() {
   const v = verdictOf(job, result)
   $('#d-verdict').className = `verdict ${v.cls}`
   $('#d-verdict').textContent = v.text
-  $('#d-sub').textContent = `${job.result?.clean ? badgeOf(job).text : statusLine(job.status)}${job.stage && job.status === 'running' ? ` · ${stageWord(job.stage)}` : ''}${job.usage ? ` · ${tn(job.usage.turns, '{n} turn', '{n} turns')}` : ''}`
+  $('#d-sub').textContent = `${job.result?.clean ? badgeOf(job).text : job.waitFor === 'cleaned' ? t('check the cleanup') : statusLine(job.status)}${job.stage && job.status === 'running' ? ` · ${stageWord(job.stage)}` : ''}${job.usage ? ` · ${tn(job.usage.turns, '{n} turn', '{n} turns')}` : ''}`
   const busy = ['running', 'queued'].includes(job.status)
   $('#d-progress').hidden = !busy
   $('#d-bar').style.width = `${job.progress || 2}%`
@@ -259,7 +260,8 @@ export function renderDetailHead() {
   $('#d-sent').hidden = !(job.usage || job.spent || /agent/.test(job.result?.route ?? ''))
   $('#d-dots').hidden = [...document.querySelectorAll('#d-dots .menu-list > button')].every((b) => b.hidden)
   diagLinks(job)
-  $('#d-wait').hidden = job.status !== 'waiting'
+  $('#d-wait').hidden = job.status !== 'waiting' || job.waitFor === 'cleaned'
+  showWhole(job, result)
   // A finished part can be edited by hand in Banana Scan's window (desktop); while it is open there, said, with the way back.
   $('#d-banana').hidden = !(window.scan2cad?.showEngine && FINISHED.includes(job.status) && !state.engineEdit && !state.studio)
   $('#d-banana-open').hidden = state.engineEdit?.job !== job.id

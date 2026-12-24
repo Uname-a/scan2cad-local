@@ -2469,9 +2469,14 @@ function showMeshPanel() {
   $('#cl-files-lead').hidden = !stl
   $('#cl-files-none').hidden = Boolean(stl)
   if (stl) $('#cl-mesh-get').href = `/api/jobs/${job.id}/out/${encodeURIComponent(stl)}?download`
-  $('#cl-mesh-get').classList.toggle('primary', !m.stale)
   $('#cl-model').disabled = Boolean(m.stale)
-  $('#cl-model').title = m.stale ? t('The points changed since the mesh was made: make it again first.') : t('Opens Scan to CAD with a new part made from this mesh, its STEP made there')
+  // A part's own cleanup (CLEANUP.md K80) goes back to that part, while it is there.
+  const forPart = job.cleanOf && state?.jobs?.some((j) => j.id === job.cleanOf)
+  $('#cl-mesh-get').classList.toggle('primary', !m.stale && !forPart)
+  $('#cl-model').classList.toggle('primary', !m.stale && Boolean(forPart))
+  $('#cl-files-lead').textContent = forPart ? t('Build the part again from this mesh, or save the mesh.') : t('Save the mesh, or send it to Scan to CAD to have its STEP made.')
+  $('#cl-model').textContent = forPart ? t('Build the part again') : t('Send to Scan to CAD')
+  $('#cl-model').title = m.stale ? t('The points changed since the mesh was made: make it again first.') : forPart ? t('Builds the part this cleanup was opened from again, from this mesh. The part as it was is kept as a version.') : t('Opens Scan to CAD with a new part made from this mesh, its STEP made there')
   // The openings left open, each with its kind (CLEANUP.md K16) and its colour in the view: each to fill on asking,
   // or all of a kind.
   const left = (c?.holes?.list ?? []).filter((h) => !h.fill)

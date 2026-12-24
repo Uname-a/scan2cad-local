@@ -1224,6 +1224,15 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       if (size === null) return
       return send(res, 200, { ok: true, name: path.basename(target), size })
     }
+    // A part's own cleanup, made of its raw capture before it was modelled (CLEANUP.md K80), opened as a cleanup.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/cleanup$/)
+    if (mm && m === 'POST') {
+      try {
+        return send(res, 200, cleaning.openFor(mm[1]))
+      } catch (err) {
+        return send(res, err.status ?? 400, { error: err.message })
+      }
+    }
     // The part's axes as seen on screen: { up, x } (axes.js); runs the job with them.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/axes$/)
     if (mm && m === 'POST') {

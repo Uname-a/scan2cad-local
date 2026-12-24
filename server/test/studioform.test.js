@@ -5,7 +5,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { EXTRA, Kept, changesOf, fieldRaw, fieldsOf, labelOf, missingRefs, numberOf, pickResolver, pickedValue, problemsOf, rawOf, sharedDefs, shortPick, startOf, unitOf, valueOf, wholeSchema } from '../public/studio/formmodel.js'
 import { setSizes } from '../public/lengths.js'
-import { folded, shortHelp } from '../public/studio/plaintext.js'
+import { refitSaid } from '../public/studio/refitsaid.js'
+import { folded, forPerson, shortHelp } from '../public/studio/plaintext.js'
 import { ASK, MOST, putRight, slipsOf } from '../public/studio/slips.js'
 import { argsFor, fieldSpokenOf, nothingRead, plainly, refusalOf } from '../public/studio/tool-run.js'
 
@@ -20,7 +21,7 @@ const by = (fields) => Object.fromEntries(fields.map((f) => [f.key, f]))
 const trip = (fields, value) => valueOf(fields, rawOf(fields, value))
 
 test('a key made a label', () => {
-  const says = { sketchId: 'Sketch', radiusMm: 'Radius', throughAll: 'Through all', angleDeg: 'Angle', distance2: 'Distance 2', op: 'Operation', dir: 'Direction', id: 'Id', max_move_mm: 'Max move', maxDeg: 'Max' }
+  const says = { sketchId: 'Sketch', radiusMm: 'Radius', throughAll: 'Through all', angleDeg: 'Angle', distance2: 'Distance 2', op: 'Operation', dir: 'Direction', p95: '95 % lie below', rms: 'RMS', node: 'Point', id: 'Id', max_move_mm: 'Max move', maxDeg: 'Max' }
   for (const [key, label] of Object.entries(says)) assert.equal(labelOf(key), label)
 })
 
@@ -387,6 +388,31 @@ test('what the scan’s, the review’s and the import’s tools say, put plainl
   assert.equal(plainly('not compared yet — reverse.body.volume_compare: how much material is wrong'), 'not compared yet.')
   assert.equal(shortHelp('T, ± mm; the plan’s T by default.'), '')
   assert.equal(labelOf('withinT'), 'Within tolerance')
+})
+
+test('an answer as a person reads it: no tool of the engine’s, no guide to read and no plan to set, what was given left as it is', () => {
+  const said = forPerson({
+    next: 'reverse.feature.refit { feature: 64 }',
+    target: null,
+    targetWhy: 'no plan set: reverse.plan.set names one',
+    note: 'Curved runs are read as flats. element.fit_marked fits one.',
+    name: 'scan.heightmap test',
+    fileName: 'scan_qa.stl',
+    findings: ['nearParallel 0.65° at Solid 1', 'reverse.sketch.edit puts it right'],
+    count: 0,
+  })
+  assert.deepEqual(said, { note: 'Curved runs are read as flats.', name: 'scan.heightmap test', fileName: 'scan_qa.stl', findings: ['Near parallel 0.65° at Solid 1'], count: 0 })
+  assert.equal(forPerson({ say: 'tell the person' }), undefined)
+  assert.deepEqual(forPerson({ rows: [] }), { rows: [] })
+})
+
+test('a feature fitted again: what it was and what the scan gives, first', () => {
+  const answer = (was, value) => ({ feature: { name: 'Lug pad' }, was: { 'extent.to': was }, fitted: { 'extent.to': { value, points: 950, rms: 0.0001 } } })
+  const [x] = refitSaid(answer(11, 13.001))
+  assert.match(x.head, /^Lug pad: 11(\.000)? mm before, 13\.001 mm fitted$/)
+  assert.match(x.rest, /950 points of the scan\.$/)
+  assert.match(refitSaid(answer(8.4163, 8.4161))[0].head, /8\.416 mm fitted, the same as before$/)
+  assert.deepEqual(refitSaid(null), [])
 })
 
 test('a comparison whose box holds none of the scan says so', () => {

@@ -6,9 +6,12 @@ import { num } from '../format.js'
 import { t } from '../i18n.js'
 import { verdictOf } from './detail.js'
 import { heardOf, howLongFor, usualWords } from './howlong.js'
-import { fmtDur, stageWord } from './words.js'
+import { fmtDur, stageWord, statusWord } from './words.js'
 
 const RUN_ORDER = ['ingest', 'cleanfirst', 'merge', 'open', 'wrap', 'inspect', 'repair', 'align', 'model', 'review', 'export', 'verify', 'report']
+/** A part modelled by hand (server byhand.js) runs twice: until it is the person's turn, and from what they made in Studio to its report. */
+const HAND_FIRST = ['ingest', 'cleanfirst', 'merge', 'open', 'wrap', 'inspect', 'repair', 'align', 'byhand']
+const HAND_THEN = ['engine', 'review', 'export', 'verify', 'report']
 /** A cleanup's run (cloud/cleanjobs.js, meshing.js): its stages, those it reaches shown. */
 const CLEAN_ORDER = ['clean', 'scans', 'steps', 'mesh', 'mend', 'meshread']
 export const EDIT_STAGES = ['edit', 'instruction', 'revert']
@@ -25,6 +28,13 @@ function currentRun(log) {
   // One entry per stage: the first time it was reached.
   return stages.filter((x, i) => stages.findIndex((y) => y.stage === x.stage) === i)
 }
+/** The stage lines of a hand-made part's second run: from its last start of the engine on, not from the scan's reading, hours before. */
+function secondRun(log) {
+  const from = log.findLastIndex((l) => stageOf(l) === 'engine')
+  const stages = from < 0 ? [] : log.slice(from).map((l) => ({ stage: stageOf(l), at: new Date(l.t).getTime() })).filter((x) => HAND_THEN.includes(x.stage))
+  return stages.filter((x, i) => stages.findIndex((y) => y.stage === x.stage) === i)
+}
+const wordFor = (s) => (s === 'byhand' ? statusWord(s) : stageWord(s))
 export function renderSteps() {
   const box = $('#d-steps')
   const job = detail?.job
@@ -32,7 +42,8 @@ export function renderSteps() {
   box.hidden = !busy
   if (!busy) return
   // A part waiting in line has not begun: its log is an earlier run's, not this one's (no steps, no time so far).
-  const run = job.status === 'queued' ? [] : currentRun(detail.log ?? [])
+  const hand = job.llm?.provider === 'hand' && job.purpose !== 'clean'
+  const run = job.status === 'queued' ? [] : hand && job.handed ? secondRun(detail.log ?? []) : currentRun(detail.log ?? [])
   const seen = run.map((x) => x.stage)
   const edit = seen.length && EDIT_STAGES.includes(seen[0])
   const now0 = job.status === 'running' ? job.stage : null
@@ -41,9 +52,11 @@ export function renderSteps() {
       ? CLEAN_ORDER.filter((s) => seen.includes(s) || s === now0)
       : edit
         ? [seen[0], 'export', 'verify', 'report']
-        : RUN_ORDER.filter((s) => !['merge', 'wrap', 'review'].includes(s) || seen.includes(s) || (s === 'merge' && job.pieces))
+        : hand && job.handed
+          ? HAND_THEN
+          : (hand ? HAND_FIRST : RUN_ORDER).filter((s) => !['cleanfirst', 'merge', 'wrap', 'review'].includes(s) || seen.includes(s) || (s === 'cleanfirst' && (job.cleanFirst || state?.settings?.cleaning?.beforeRuns)) || (s === 'merge' && job.pieces))
   for (const s of seen) if (!order.includes(s)) order = [...order, s]
-  const now = job.status === 'running' ? (job.stage === 'engine' ? 'ingest' : job.stage) : null
+  const now = job.status !== 'running' ? null : hand && job.handed ? (job.stage === 'model' ? 'engine' : job.stage) : job.stage === 'engine' ? 'ingest' : job.stage
   const at = Object.fromEntries(run.map((x) => [x.stage, x.at]))
   const nowIdx = order.indexOf(now)
   box.innerHTML =
@@ -53,7 +66,7 @@ export function renderSteps() {
         const cls = s === now ? 'now' : done ? 'done' : ''
         const next = order.slice(i + 1).map((x) => at[x]).find(Boolean)
         const took = s === now && at[s] ? fmtDur(Date.now() - at[s]) : done && at[s] && next ? fmtDur(next - at[s]) : ''
-        return `<li class="${cls}"><span>${esc(stageWord(s))}</span>${took ? `<span class="took">${esc(took)}</span>` : ''}</li>`
+        return `<li class="${cls}"><span>${esc(wordFor(s))}</span>${took ? `<span class="took">${esc(took)}</span>` : ''}</li>`
       })
       .join('') + (run.length ? `<li class="run-time">${esc(runSoFar(job, run[0].at, usual(job, edit)))}</li>` : `<li class="run-time">${esc([verdictOf(job, detail.result).text, usual(job, edit)].filter(Boolean).join(' · '))}</li>`)
 }

@@ -17,6 +17,7 @@ import { runFacts } from './compare.js'
 import { checkRoom } from './disk.js'
 import { MARK_POINTS, SCAN_POINTS_NOTE } from './marks.js'
 import { toRunMatrix } from './scanframe.js'
+import { emptySheet } from './thumbnail.js'
 
 export const VERSIONS = 'versions'
 /** The most versions a part keeps: past it the oldest goes, but the first, the part as built. */
@@ -174,7 +175,9 @@ export function versionFile(dir, n, what) {
     return null
   }
   const found = what === 'picture' ? names.find((f) => /_model\.png$/i.test(f)) : names.filter((f) => /\.(step|stp)$/i.test(f)).sort((a, b) => /_whole\./i.test(a) - /_whole\./i.test(b) || (a < b ? -1 : 1))[0]
-  return found ? path.join(out, found) : null
+  // A sheet with no part on it: the part over its scan instead, pictured at the same time.
+  const over = what === 'picture' && found && emptySheet(path.join(out, found)) && names.find((f) => /_views\.png$/i.test(f))
+  return found ? path.join(out, over || found) : null
 }
 
 /**

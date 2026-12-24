@@ -1422,7 +1422,7 @@ export function changedWords(kinds = []) {
 export function resumeNote(resume) {
   const turns = resume.turns ?? 0
   return [
-    `RESUMED: this run was cut short${turns ? `, after ${turns} turns of modelling` : ', before modelling began'}.`,
+    `RESUMED: this run was cut short${turns ? `, after ${turns} turns of modelling` : ', before any modelling was kept'}.`,
     turns
       ? 'The session you are in is the project saved then: the scan prepared and aligned as above, and the features, bodies and plan you had built (reverse_feature_list, reverse_plan, session_state). Read them first, review the part against the scan, and carry on from where it stood — do not start over unless what is there is wrong.'
       : 'The session you are in is the prepared scan, as above: model it from the start.',

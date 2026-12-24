@@ -34,5 +34,5 @@ test('model use added across a run cut short and its pick-up; what the resumed m
   assert.equal(addedUsage(null, b), b)
   assert.equal(addedUsage(a, { ...b, costKnown: false }).costKnown, false)
   assert.match(resumeNote({ turns: 12 }), /RESUMED.*after 12 turns.*do not start over/s)
-  assert.match(resumeNote({ turns: 0 }), /before modelling began.*from the start/s)
+  assert.match(resumeNote({ turns: 0 }), /before any modelling was kept.*from the start/s)
 })

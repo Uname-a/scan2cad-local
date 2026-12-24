@@ -51,6 +51,7 @@ function readCheckpointInfo(dir) {
 }
 
 // interrupted: cut short when the app stopped; offered again from its checkpoint (pipeline.js) or, a change, in its words.
+// Its stage: the step the run was at (public/cutshort.js says it).
 // byhand: its scan prepared, waiting for the person to model it in Studio (byhand.js).
 // paused: stopped on asking at a safe point (between the AI model's turns), its checkpoint kept to resume from.
 const TERMINAL = new Set(['done', 'target_reached', 'not_done', 'changed', 'failed', 'cancelled', 'waiting', 'interrupted', 'paused', 'byhand'])
@@ -328,7 +329,7 @@ export class JobStore {
           const cp = readCheckpointInfo(path.join(this.dir, id))
           if (cp) {
             j.status = 'interrupted'
-            j.interrupted = { kind: 'run', turns: cp.turns ?? 0, savedAt: cp.savedAt ?? null, cost: cp.usage?.cost ?? null }
+            j.interrupted = { kind: 'run', turns: cp.turns ?? 0, savedAt: cp.savedAt ?? null, cost: cp.usage?.cost ?? null, stage: j.stage ?? null }
             j.error = null
           } else {
             j.status = 'failed'
@@ -1622,7 +1623,7 @@ export class JobStore {
         // from its checkpoint as #loadAll offers it, or failed without one.
         const cp = begun ? readCheckpointInfo(path.join(this.dir, id)) : null
         if (!begun) Object.assign(job, { status: 'queued', error: null })
-        else if (cp) Object.assign(job, { status: 'interrupted', error: null, interrupted: { kind: 'run', turns: cp.turns ?? 0, savedAt: cp.savedAt ?? null, cost: cp.usage?.cost ?? null } })
+        else if (cp) Object.assign(job, { status: 'interrupted', error: null, interrupted: { kind: 'run', turns: cp.turns ?? 0, savedAt: cp.savedAt ?? null, cost: cp.usage?.cost ?? null, stage: job.stage ?? null } })
         else Object.assign(job, { status: 'failed', error: 'The app stopped while this job ran. Retry it.' })
         untouched = !begun
         this.#tryLog(id, begun ? 'Cut short: the app is quitting' : 'Not started: the app is quitting', { kind: 'error' })

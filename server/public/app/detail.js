@@ -4,6 +4,7 @@
 
 import { $, FINISHED, api, detail, esc, level, selected, setDetail, setSelected, shownJob, state } from './core.js'
 import { renderJob as renderRunChoices } from '../choices.js'
+import { cutWords } from '../cutshort.js'
 import { num, plainDirections, timeText, usd } from '../format.js'
 import { language, mark, t, tn } from '../i18n.js'
 import { len, lenAsIs, saySizes, tnu, tu, unitWord } from '../lengths.js'
@@ -475,13 +476,7 @@ function renderDetail() {
               ? t('The app stopped before this change was made: <b>{instruction}</b>. The part is as it stood.', { instruction: esc(cut.request.instruction) })
               : t('The app stopped before this change was made. The part is as it stood.')
           }</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Make the change again'))}</button>`
-        : `<span>${
-            !cut.turns
-              ? t('This run was <b>cut short</b> when the app stopped, before modelling began. Its last checkpoint is kept.')
-              : cut.cost
-                ? tn(cut.turns, 'This run was <b>cut short</b> when the app stopped after {n} turn of modelling, ${cost} spent. Its last checkpoint is kept.', 'This run was <b>cut short</b> when the app stopped after {n} turns of modelling, ${cost} spent. Its last checkpoint is kept.', { cost: num(cut.cost, 2) })
-                : tn(cut.turns, 'This run was <b>cut short</b> when the app stopped after {n} turn of modelling. Its last checkpoint is kept.', 'This run was <b>cut short</b> when the app stopped after {n} turns of modelling. Its last checkpoint is kept.')
-          }</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Pick up where it stopped'))}</button> <button type="button" id="d-resume-again">${esc(t('Start again'))}</button>`
+        : `<span>${cutWords(cut, job.stage)}</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Pick up where it stopped'))}</button> <button type="button" id="d-resume-again">${esc(t('Start again'))}</button>`
     const paid = cut.kind !== 'edit' ? paidWords(job, state) : cut.request?.instruction ? paidWords(job, state, { change: true }) : ''
     if (paid) $('#d-resume > span').append(` ${paid}`)
     const go = (p) => api(p, { method: 'POST' }).then(() => select(job.id)).catch(fail)

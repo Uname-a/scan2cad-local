@@ -59,6 +59,13 @@ test('no place over tolerance: no map, said so; the built-in route named', () =>
   assert.doesNotMatch(html, /class="legend"/)
 })
 
+test('a scan checked against a CAD part: nothing was modelled, and the part it was held against is named', () => {
+  const r = { ...result, status: 'done', agent: null, route: 'inspect', inspect: { reference: 'flange rev B.step', fit: { rms: 0.03 }, verdict: null } }
+  const html = renderInspection(r, { outDir: os.tmpdir(), base: 'none-such' })
+  assert.match(html, /Nothing was modelled: the scan was held against flange rev B\.step, the CAD part that came with it\. Lengths in millimetres; places in the CAD part’s own coordinates\./)
+  assert.doesNotMatch(html, /Modelled by|built-in route/)
+})
+
 test('a face that stands off the scan is said by the side the scan lies on, and the page says the same (STUDIO.md W45)', () => {
   const off = (n, mean) => ({ n, kind: 'off', mean, maxDepth: 0.3, mm3: 1, area: 4, at: [0, 0, 0], face: null })
   const review = { ...result.review, places: [off(1, 0.2), off(2, -0.2)] }

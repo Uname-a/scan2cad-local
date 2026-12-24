@@ -178,7 +178,10 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
       : t('the built-in route (no AI model)')
   H.push(
     `<p class="built">${esc(
-      r.exportFrame === 'scan'
+      // Checked against the person's own CAD part (inspect.js): no one modelled anything.
+      r.inspect
+        ? `${t('Nothing was modelled: the scan was held against {file}, the CAD part that came with it.', { file: r.inspect.reference })} ${r.inspect.fit ? t('Lengths in millimetres; places in the CAD part’s own coordinates.') : t('Lengths in millimetres.')}`
+        : r.exportFrame === 'scan'
         ? t('Modelled by {who}. Lengths in millimetres; places in the run’s axes, the files in the scanner’s own coordinates.', { who: built })
         : t('Modelled by {who}. Lengths in millimetres; places in the run’s axes, as exported.', { who: built }),
     )}</p>`,

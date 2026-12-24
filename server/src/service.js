@@ -1374,24 +1374,26 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       }
     }
     // A cleanup (cloud/cleanjobs.js, CLEANUP.md K1, K3; docs/api/http.md): its list of steps and what they leave.
-    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model|align|poses|gaps|ai|pictures|preset|report|snap|madeup|texture|findings)(?:\/([^/]+))?)?$/)
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model|align|poses|gaps|ai|pictures|preset|report|snap|madeup|texture|findings|stop)(?:\/([^/]+))?)?$/)
     if (mm) {
       const [, id, part, sub] = mm
       try {
         if (!part && m === 'GET') return send(res, 200, cleaning.view(id))
+        // What the page no longer waits for is not worked out further.
+        const gone = new AbortController()
+        res.once('close', () => gone.abort())
+        // What was asked of it and is not done yet, stopped (AUDIT-2026-11-30 C1).
+        if (part === 'stop' && !sub && m === 'POST') return send(res, 200, cleaning.stop(id))
         if (part === 'points' && m === 'GET') {
           const q = url.searchParams
           const box = q.has('min') && q.has('max') ? { min: q.get('min').split(',').map(Number), max: q.get('max').split(',').map(Number) } : null
-          const body = packPoints(await cleaning.points(id, { max: q.get('max_points') ?? undefined, box, before: q.has('before') }))
+          const body = packPoints(await cleaning.points(id, { max: q.get('max_points') ?? undefined, box, before: q.has('before'), signal: gone.signal }))
           res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'Cache-Control': 'no-store' })
           return res.end(body)
         }
         if (part === 'select' && m === 'POST') {
           const b = await readJson(req)
           if (b.prepare === true) return send(res, 200, { prepared: await cleaning.prepareSelect(id, b.by) })
-          // Given up by the page (its answer no longer wanted) before its turn: not worked out.
-          const gone = new AbortController()
-          res.once('close', () => gone.abort())
           const r = await cleaning.select(id, b.selection, b.first, b.box ?? null, { signal: gone.signal })
           return send(res, 200, { count: r.count, total: r.total, size: r.size ?? null, first: Buffer.from(r.first.buffer, r.first.byteOffset, r.first.length).toString('base64') })
         }
@@ -1407,7 +1409,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         if (part === 'steps' && sub && m === 'DELETE') return send(res, 200, await cleaning.removeStep(id, sub))
         if (part === 'analyse' && sub && m === 'POST') {
           const b = await readJson(req)
-          const r = await cleaning.analyse(id, sub, { first: b.first, box: b.box ?? null, sizes: b.sizes, find: b.find, listed: b.listed === true })
+          const r = await cleaning.analyse(id, sub, { first: b.first, box: b.box ?? null, sizes: b.sizes, find: b.find, listed: b.listed === true, signal: gone.signal })
           if (r.first instanceof Uint16Array) return send(res, 200, { ...r, first: Buffer.from(r.first.buffer, r.first.byteOffset, r.first.byteLength).toString('base64') })
           return send(res, 200, r)
         }

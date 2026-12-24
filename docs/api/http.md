@@ -490,6 +490,19 @@ place: before that step, or last for `null`). `DELETE` takes it out. Answer: the
 
 The list as it was before its last change (50 kept), and back. Answer: the cleanup.
 
+### `POST /api/jobs/{id}/clean/stop`
+
+Gives up what is being worked out for the cleanup and what waits its turn: a
+step played, a look at the cloud, an alignment, a selection. The cleanup stays
+as it was, and what was asked answers 409 with `code` `stopped`. A result
+already being written is finished. Answer: `{ stopped }`, false where there
+was nothing to stop.
+
+One such request a cleanup is worked out at a time, the others in turn (a
+selection beside them). One that has run ten minutes, and three more for each
+million points the scans have, without getting further is stopped by itself:
+409 with `code` `slow`.
+
 ### `POST /api/jobs/{id}/clean/lists`, `POST /api/jobs/{id}/clean/lists/{name}`, `DELETE /api/jobs/{id}/clean/lists/{name}`
 
 Keep the list as it stands by name, `{ name }` (five kept, the oldest let

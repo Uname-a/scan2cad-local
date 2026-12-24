@@ -12,7 +12,9 @@ import { askInWords, checkProposed, runAssistant, secondLook, stateLines, whichI
 import { configureLlm, keyProblem } from '../pipeline.js'
 import { runsHere } from '../llm.js'
 import { PROVIDERS } from '../providers.js'
-import { apart } from './work.js'
+import { apart, limitFor } from './work.js'
+import { CleanWork } from './cleanwork.js'
+import { OPS } from './ops.js'
 import { SelectSession } from './selectsession.js'
 import { buildMesh, madeUpFile, textureUvFile, textureViewFile } from './meshing.js'
 import { classifyInputs } from '../meshprep.js'
@@ -293,6 +295,12 @@ export async function runClean(spec, ctx) {
   return { status: 'done', clean: { scans: state.scans.length, points: total, kept: state.current.count, steps: state.steps.filter((s) => s.enabled).length, file: path.basename(out), files: written, mesh } }
 }
 
+/** The marker sizes and the ways of finding asked for, held to what the markers step takes; those not given left out. */
+function dotsAsked({ sizes, find }) {
+  const p = OPS.markers.check({ sizes: sizes ?? undefined, find: find ?? undefined })
+  return { ...(sizes ? { sizes: p.sizes } : {}), ...(find ? { find: p.find } : {}) }
+}
+
 /** What the page asks of clean jobs: one action at a time a job. */
 export class CleanJobs {
   /** jobs: the store (jobs.js). */
@@ -301,8 +309,10 @@ export class CleanJobs {
     this.locks = new Map()
     // The parts' pictures for the list, a cleanup's made again as its points change.
     this.pictures = new ListPictures(apart)
+    // What the page asks for, one worker a cleanup at a time, stoppable and within a time (cleanwork.js).
+    this.work = new CleanWork()
     // The selections on the view's points, each gone on from the one before (selectsession.js).
-    this.selecting = new SelectSession()
+    this.selecting = new SelectSession({ aside: (...a) => this.work.ask(...a) })
     // The store asks before it runs a cleanup (jobs.js #cleanAtRest).
     jobs.cleanBusy = (id) => this.locks.has(id)
   }
@@ -318,6 +328,25 @@ export class CleanJobs {
 
   #dir(id) {
     return this.jobs.dirOf(id)
+  }
+
+  /** A task on the job's cloud in its turn (cleanwork.js), within the time its points give it. */
+  #work(id, task, args, { log, signal } = {}) {
+    return this.work.ask(this.#dir(id), task, args, { log, signal, limit: this.#limit(id) })
+  }
+
+  /** How long one step or one look at the job's cloud may take, ms. */
+  #limit(id) {
+    return limitFor(readState(this.#dir(id)).scans.reduce((n, s) => n + (Number(s.count) || 0), 0))
+  }
+
+  /** What the page asked of the cleanup and is not done, stopped: the cleanup as it was before. Returns { stopped }. */
+  stop(id) {
+    this.#job(id, { idle: false })
+    const dir = this.#dir(id)
+    const was = [this.work.stop(dir), this.selecting.stop(dir)]
+    if (was.includes(true)) this.jobs.log(id, 'Stopped by you: the cleanup is as it was before')
+    return { stopped: was.includes(true) }
   }
 
   /** fn run once the job's earlier actions are done. */
@@ -359,7 +388,7 @@ export class CleanJobs {
       const from = appended ? { current: state.current, step: next.steps[n] } : null
       const ply = path.join(dir, 'out', cleanedName(job.name))
       const played = stepsChanged || !resultIsFor(dir, next)
-      if (played) next.current = await apart('replay', { jobDir: dir, state: next, from, ply }, { log: (l) => this.jobs.log(id, l) })
+      if (played) next.current = await this.#work(id, 'replay', { jobDir: dir, state: next, from, ply }, { log: (l) => this.jobs.log(id, l) })
       // A mesh made from the cloud as it was is not of it now: said so, and made again when asked (not at every step).
       if (stepsChanged && next.mesh.current) next.mesh = { ...next.mesh, stale: true }
       writeState(dir, next)
@@ -562,10 +591,10 @@ export class CleanJobs {
     if (!resultIsFor(jobDir, state)) throw Object.assign(new Error('Its scans are not read yet: run it first.'), { status: 409 })
     const ks = Array.isArray(which) ? which.map(Number).filter((k) => state.scans.some((s) => s.k === k)) : null
     const log = (l) => this.jobs.log(id, l)
-    if (how === 'auto') return apart('alignAuto', { jobDir, state, which: ks }, { log })
-    if (how === 'pairs') return apart('alignPairs', { jobDir, state, move: Number(move), pairs, fine: fine !== false })
-    if (how === 'markers') return apart('alignMarkers', { jobDir, state, sizes, which: ks }, { log })
-    if (how === 'picked') return apart('alignPicked', { jobDir, state, move: Number(move), onto: Number(onto), from, to, fine: fine !== false })
+    if (how === 'auto') return this.#work(id, 'alignAuto', { jobDir, state, which: ks }, { log })
+    if (how === 'pairs') return this.#work(id, 'alignPairs', { jobDir, state, move: Number(move), pairs, fine: fine !== false })
+    if (how === 'markers') return this.#work(id, 'alignMarkers', { jobDir, state, sizes: dotsAsked({ sizes }).sizes, which: ks }, { log })
+    if (how === 'picked') return this.#work(id, 'alignPicked', { jobDir, state, move: Number(move), onto: Number(onto), from, to, fine: fine !== false })
     throw Object.assign(new Error('Align: auto, pairs, markers or picked.'), { status: 400 })
   }
 
@@ -620,7 +649,7 @@ export class CleanJobs {
   async aiPieces(id) {
     const r = await this.#aiReady(id)
     r.log(`Asking ${r.llm.label} which of the pieces is the part`)
-    const prep = await apart('aiPrepare', { jobDir: r.jobDir, closeups: true })
+    const prep = await this.#work(id, 'aiPrepare', { jobDir: r.jobDir, closeups: true })
     const out = await whichIsPart({ llm: r.llm, prep, description: r.job.description ?? '', spend: r.spend })
     r.log(`The AI model: ${out.pieces.map((p) => `${p.letter} ${p.model}${p.agree ? '' : ` (the rules: ${p.rules})`}`).join(', ')}; $${r.spent().toFixed(3)}`)
     return { ...out, model: r.llm.label, vision: r.llm.vision }
@@ -631,7 +660,7 @@ export class CleanJobs {
     if (!String(text ?? '').trim()) throw Object.assign(new Error('Say what to do.'), { status: 400 })
     const r = await this.#aiReady(id)
     r.log(`Asking ${r.llm.label}: ${String(text).slice(0, 200)}`)
-    const prep = await apart('aiPrepare', { jobDir: r.jobDir, closeups: false })
+    const prep = await this.#work(id, 'aiPrepare', { jobDir: r.jobDir, closeups: false })
     const out = await askInWords({ llm: r.llm, prep, state: r.state, text, spend: r.spend, hideNames: r.hideNames })
     return { ...out, model: r.llm.label }
   }
@@ -639,7 +668,7 @@ export class CleanJobs {
   /** A second look at doubtful places (K36): suggestions, each with the step it would add. */
   async aiLook(id) {
     const r = await this.#aiReady(id)
-    const look = await apart('aiLook', { jobDir: r.jobDir, state: r.state })
+    const look = await this.#work(id, 'aiLook', { jobDir: r.jobDir, state: r.state })
     if (!look.items.length) return { items: [], model: r.llm.label }
     r.log(`Asking ${r.llm.label} for a second look at ${look.items.length} place${look.items.length === 1 ? '' : 's'}`)
     const out = await secondLook({ llm: r.llm, look, spend: r.spend })
@@ -658,7 +687,7 @@ export class CleanJobs {
     const on = {
       state: async () => stateLines(readState(r.jobDir), { hideNames: r.hideNames }).join('\n'),
       render: async (focus) => {
-        const x = await apart('aiRender', { jobDir: r.jobDir, focus })
+        const x = await this.#work(id, 'aiRender', { jobDir: r.jobDir, focus })
         return { text: x.lines.join('\n'), images: x.pngs }
       },
       apply: async (step) => {
@@ -725,13 +754,13 @@ export class CleanJobs {
   snap(id, point) {
     this.#job(id, { idle: false })
     if (!Array.isArray(point) || point.length !== 3 || !point.every((v) => Number.isFinite(Number(v)))) throw Object.assign(new Error('Snap: a point, x y z.'), { status: 400 })
-    return apart('snap', { jobDir: this.#dir(id), point: point.map(Number) })
+    return this.#work(id, 'snap', { jobDir: this.#dir(id), point: point.map(Number) })
   }
 
   /** Pictures of the cleaned cloud for an agent (K32): the lettered sheet and the pieces' table; with focus a close-up. */
   async pictures(id, focus = null) {
     this.#job(id, { idle: false })
-    const x = await apart('aiRender', { jobDir: this.#dir(id), focus })
+    const x = await this.#work(id, 'aiRender', { jobDir: this.#dir(id), focus })
     return { text: x.lines.join('\n'), images: x.pngs.map((p) => Buffer.from(p).toString('base64')) }
   }
 
@@ -740,24 +769,24 @@ export class CleanJobs {
     this.#job(id, { idle: false })
     const b = box && Array.isArray(box.min) && Array.isArray(box.max) ? { min: box.min.map(Number), max: box.max.map(Number) } : null
     const jobDir = this.#dir(id)
-    return apart('gaps', { jobDir, state: readState(jobDir), first: Math.max(1000, Math.min(5_000_000, Math.floor(Number(first) || 600000))), box: b })
+    return this.#work(id, 'gaps', { jobDir, state: readState(jobDir), first: Math.max(1000, Math.min(5_000_000, Math.floor(Number(first) || 600000))), box: b })
   }
 
   /**
    * What the cloud holds, read without changing it (analyse.js): 'pieces' (and the view's points' piece), 'dots',
    * 'planes' (the marker files' cutting planes, K66) or 'check'. listed: the marker files' markers alone, even where a markers step took them out, the search only where
-   * they give none (the cutting plane through three markers, K66).
+   * they give none (the cutting plane through three markers, K66). signal: given up, it is not worked out further.
    */
-  analyse(id, what, { first = 600000, box = null, sizes, find, listed = false } = {}) {
+  analyse(id, what, { first = 600000, box = null, sizes, find, listed = false, signal } = {}) {
     this.#job(id, { idle: false })
     const jobDir = this.#dir(id)
     if (what === 'pieces') {
       const b = box && Array.isArray(box.min) && Array.isArray(box.max) ? { min: box.min.map(Number), max: box.max.map(Number) } : null
-      return apart('pieces', { jobDir, first: Math.max(0, Math.min(5_000_000, Math.floor(Number(first) || 0))), box: b })
+      return this.#work(id, 'pieces', { jobDir, first: Math.max(0, Math.min(5_000_000, Math.floor(Number(first) || 0))), box: b }, { signal })
     }
-    if (what === 'dots') return apart('dots', { jobDir, sizes, find, listed: listed === true })
-    if (what === 'planes') return apart('planes', { jobDir })
-    if (what === 'check') return apart('check', { jobDir })
+    if (what === 'dots') return this.#work(id, 'dots', { jobDir, ...dotsAsked({ sizes, find }), listed: listed === true }, { signal })
+    if (what === 'planes') return this.#work(id, 'planes', { jobDir }, { signal })
+    if (what === 'check') return this.#work(id, 'check', { jobDir }, { signal })
     throw Object.assign(new Error('Analyse: pieces, dots, planes or check.'), { status: 400 })
   }
 
@@ -780,12 +809,12 @@ export class CleanJobs {
   }
 
   /** The first max points of the result (an even sample), or, with box, the first max inside it. */
-  points(id, { max = 500000, box = null, before = false } = {}) {
+  points(id, { max = 500000, box = null, before = false, signal } = {}) {
     this.#job(id, { idle: false })
     const m = Math.max(1000, Math.min(5_000_000, Math.floor(Number(max) || 500000)))
     // The scans as read, before the steps (CLEANUP.md K23).
-    if (before) return apart('before', { jobDir: this.#dir(id), scans: readState(this.#dir(id)).scans, max: m })
-    return box ? apart('box', { jobDir: this.#dir(id), box, max: m }) : apart('sample', { jobDir: this.#dir(id), max: m })
+    if (before) return this.#work(id, 'before', { jobDir: this.#dir(id), scans: readState(this.#dir(id)).scans, max: m }, { signal })
+    return box ? this.#work(id, 'box', { jobDir: this.#dir(id), box, max: m }, { signal }) : this.#work(id, 'sample', { jobDir: this.#dir(id), max: m }, { signal })
   }
 
   /**
@@ -795,13 +824,13 @@ export class CleanJobs {
   select(id, selection, first = 500000, box = null, { signal } = {}) {
     this.#job(id, { idle: false })
     const b = box && Array.isArray(box.min) && Array.isArray(box.max) ? { min: box.min.map(Number), max: box.max.map(Number) } : null
-    return this.selecting.select(this.#dir(id), { selection, first: Math.max(0, Math.min(5_000_000, Math.floor(Number(first) || 0))), box: b }, { signal })
+    return this.selecting.select(this.#dir(id), { selection, first: Math.max(0, Math.min(5_000_000, Math.floor(Number(first) || 0))), box: b }, { signal, limit: this.#limit(id) })
   }
 
   /** The points read, their pieces told apart, and sorted to grow by `by` mm, ahead of the first Item or Piece (the page, as the tool is taken up). */
   prepareSelect(id, by = null) {
     this.#job(id, { idle: false })
-    return this.selecting.prepare(this.#dir(id), Number(by) > 0 && Number(by) <= 50 ? Number(by) : null)
+    return this.selecting.prepare(this.#dir(id), Number(by) > 0 && Number(by) <= 50 ? Number(by) : null, { limit: this.#limit(id) })
   }
 }
 

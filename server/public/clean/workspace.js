@@ -14,7 +14,7 @@
 import * as THREE from 'three'
 import { OrbitControls } from '../vendor/three/OrbitControls.js'
 import { TransformControls } from '../vendor/three/TransformControls.js'
-import { $, api, esc, state } from '../app/core.js'
+import { $, api as ask, esc, state } from '../app/core.js'
 import { mark, t, tn } from '../i18n.js'
 import { areaNum, inches, len, lenAsIs, lenText, tnu, tu, volumeNum } from '../lengths.js'
 import { fail, notify } from '../ui.js'
@@ -31,6 +31,7 @@ import { howOf, leftDoes, moveView } from './viewmouse.js'
 import { MeshTriangles } from './meshselect.js'
 import { LastOnly, bytesOf } from './lastonly.js'
 import { resized } from './resized.js'
+import { initStop } from './stopwork.js'
 import { addPlace } from './stroke.js'
 import { initFold, unfold } from './planebox.js'
 import { BRUSHES, CLICKS, SELECTS, ON_MESH, ON_POINTS, brushSize, initTakeAway, offered, setBrushSize, showStrip, stepBrush, takesAway, toolButton } from './strip.js'
@@ -40,6 +41,9 @@ import { styleName } from '../navstyles.js'
 import { cubeFor } from '../viewcube.js'
 import { readSize } from '../app/headsize.js'
 import { boxText, scaleBar } from '../scalebar.js'
+
+/** A request to the service, Stop shown while a cleanup's takes long (stopwork.js). */
+const api = initStop($('#cl-stop'), { shown: () => job?.id, ask })
 
 /** How many points the view holds: an even sample of a larger cloud. */
 const SAMPLE = 600_000
@@ -2143,7 +2147,10 @@ async function changed(promise, { told = false } = {}) {
       if (!told && !gone() && view.current?.count === JSON.parse(before)[1]) tell($('#cl-status').textContent)
     }
   } catch (err) {
-    if (!gone()) fail(err)
+    if (gone()) return
+    // A tick put on or off, and not kept: as it was.
+    if (view) showSteps()
+    fail(err)
   }
 }
 
@@ -2315,7 +2322,9 @@ async function findDots() {
     showDots()
     if (!dots.length && !addedDots.length && r.offScan) $('#cl-found-note').textContent = offScanWords(r.offScan)
   } catch (err) {
-    if (!gone()) fail(err)
+    if (gone()) return
+    $('#cl-found-note').hidden = true
+    fail(err)
   }
 }
 
@@ -2395,7 +2404,9 @@ async function checkScan() {
     const c = await api(`/api/jobs/${job.id}/clean/analyse/check`, { method: 'POST', body: '{}' })
     if (!gone()) $('#cl-found-note').textContent = checkWords(c)
   } catch (err) {
-    if (!gone()) fail(err)
+    if (gone()) return
+    $('#cl-found-note').hidden = true
+    fail(err)
   }
 }
 

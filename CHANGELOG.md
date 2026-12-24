@@ -16,6 +16,18 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   step like any other, so Undo takes it back, and it stands when the cleanup
   is run again. The AI model's second look shows each place before its "Do
   it".
+- **A cleanup is not held up by an odd file.** Placing scans by their marker
+  files takes a fraction of the time it took (Revo's own lists some 12 times
+  sooner, the same places), and is bounded: hundreds of markers in even rows
+  held it for a minute and more. A marker file of over 2,000 markers is
+  refused and said by name. An E57 file whose pages or packets are not the
+  standard's sizes is refused at once, not read a byte at a time. A long
+  cleanup stays quick to change: its list of steps is kept a hundredth of
+  the size it grew to (60 lassos: 2.5 MB, not 210), undo and all. And a
+  step with a large distance (stray points within 50 mm, a selection shrunk
+  by 50 mm) no longer runs for hours. What takes long has Stop under the
+  view, and is stopped by itself where it gets no further; the cleanup is
+  then as it was, and says so.
 - **A part that is no good match says what to do next, and shows where.**
   Under its sentence stands one line with one button: read it as inches,
   check the axes and build again, an AI model where one is set up, or

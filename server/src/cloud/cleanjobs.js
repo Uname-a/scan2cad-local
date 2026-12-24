@@ -21,6 +21,7 @@ import { classifyInputs } from '../meshprep.js'
 import { languageOf, sizesOf } from '../locale.js'
 import { reportHtml, reportOf, writeReport } from './cleanreport.js'
 import { unsureWords } from './selfcheck.js'
+import { matchHoles } from '../../public/clean/holes.js'
 import { withoutStep, withSplit } from './splitoff.js'
 import { keepChanged, openWhole, readWhole } from './wholeclean.js'
 import { alignUnattended, placeAdded } from './placescans.js'
@@ -31,7 +32,19 @@ import { MAX_OWN_PRESETS, keptPresets, meshFor, presetFromState, presetNamed, re
 /** The mesh's settings and steps, as a run makes the mesh from them: a change to these makes it again. */
 /** What a part sent to Scan to CAD may be for (modelIt): checking needs its CAD part, so it is not offered. */
 const MODEL_PURPOSES = ['cad', 'print', 'sheet']
-const meshAsAsked = (m) => JSON.stringify([m.method, m.quality, m.detail, m.size, m.holes, m.triangles, m.spikes, m.even === true, m.formats, m.cloudFormats, m.wanted, m.steps])
+const meshAsAsked = (m) => JSON.stringify([m.method, m.quality, m.detail, m.size, m.holes, m.triangles, m.spikes, m.even === true, m.formats, m.cloudFormats, m.wanted, stepsAsAsked(m)])
+
+/**
+ * The mesh's steps that make it what it is: an opening left open on purpose (CLEANUP.md K83) is one of them where the
+ * fills there are would take it, or would have; one open anyway needs no mesh made again.
+ */
+function stepsAsAsked({ steps, current }) {
+  const filled = [...(current?.half?.holes ?? []), ...(current?.steps ?? []).flatMap((d) => d.did?.holes ?? [])]
+  const held = new Set((current?.steps ?? []).filter((d) => d.did?.held).map((d) => d.id))
+  const bulk = steps.some((s) => s.enabled && ((s.op === 'fillHoles' && !s.params.of && !s.params.holes && !s.params.at) || s.op === 'repair')) || Boolean(current?.half)
+  const matters = (s) => bulk && (held.has(s.id) || matchHoles([s.params], filled)[0] !== null)
+  return steps.filter((s) => s.op !== 'leave' || (s.enabled && matters(s)))
+}
 
 /** The file a cleaned scan is written to, in the job's out/. */
 export const cleanedName = (name) => `${String(name || 'scan').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 100)}_clean.ply`
@@ -358,7 +371,7 @@ export class CleanJobs {
     const p = preset ? this.#preset(preset) : null
     return this.change(id, (s) => {
       let next = meshSettings(s, body)
-      if (defaults && !next.mesh.steps.length) {
+      if (defaults && next.mesh.steps.every((x) => x.op === 'leave')) {
         const steps = p ? meshFor({ ...p, mesh: true }, fillHolesMm).steps : meshFor(null, fillHolesMm).steps
         // One undo for them all: the first step's.
         steps.forEach((st, i) => {

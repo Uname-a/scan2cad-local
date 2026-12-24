@@ -223,6 +223,7 @@
   "Alt + ← →": "Alt + ← →",
   "Amber: the part where no scan is near — inferred by the model, or not scanned. The numbers are the regions the model named, listed under What the model assumed.": "Amber: the part where no scan is near — inferred by the model, or not scanned. The numbers are the regions the model named, listed under What the model assumed.",
   "An engine update is one file (.s2c-engine) from whoever gave you the app, so the engine can be brought up to date without a new installer. It is checked against the maker’s signature and kept beside the app. The app switches to it once no scan is running or waiting, and goes back to the engine before it if it does not start.": "An engine update is one file (.s2c-engine) from whoever gave you the app, so the engine can be brought up to date without a new installer. It is checked against the maker’s signature and kept beside the app. The app switches to it once no scan is running or waiting, and goes back to the engine before it if it does not start.",
+  "An opening of the part’s own: no filling by size takes it, and the report says it was left open": "An opening of the part’s own: no filling by size takes it, and the report says it was left open",
   "And a 3MF beside it (millimetres, said in the file; opens in OrcaSlicer, Bambu Studio, PrusaSlicer)": "And a 3MF beside it (millimetres, said in the file; opens in OrcaSlicer, Bambu Studio, PrusaSlicer)",
   "And an STL in inches": "And an STL in inches",
   "And {n} joined end.": {
@@ -936,6 +937,7 @@
   "Every file of this part, in one zip": "Every file of this part, in one zip",
   "Every flat and round face, ball and circle of the CAD part, each measured on the scan": "Every flat and round face, ball and circle of the CAD part, each measured on the scan",
   "Every frame of the next {n} seconds written whole into the recordings folder, with its picture type beside it. The scanner’s start button does the same.": "Every frame of the next {n} seconds written whole into the recordings folder, with its picture type beside it. The scanner’s start button does the same.",
+  "Every hole is filled, or left open as you said.": "Every hole is filled, or left open as you said.",
   "Every place is settled: the part is now built from this cleanup.": "Every place is settled: the part is now built from this cleanup.",
   "Every place it was not sure of is settled": "Every place it was not sure of is settled",
   "Every run as CSV": "Every run as CSV",
@@ -990,6 +992,7 @@
   "File names kept out": "File names kept out",
   "Files": "Files",
   "Files to write": "Files to write",
+  "Fill a hole": "Fill a hole",
   "Fill holes": "Fill holes",
   "Fill holes under": "Fill holes under",
   "Fill it": "Fill it",
@@ -1406,7 +1409,9 @@
   "Lay the plane on the triangles selected: select a flat piece of the mesh": "Lay the plane on the triangles selected: select a flat piece of the mesh",
   "Lays a sketch round a fitted cylinder or cone, raised or sunk: letters, a logo. The sketch is on a plane that touches it.": "Lays a sketch round a fitted cylinder or cone, raised or sunk: letters, a logo. The sketch is on a plane that touches it.",
   "Leave": "Leave",
+  "Leave a hole open": "Leave a hole open",
   "Leave it": "Leave it",
+  "Leave it open": "Leave it open",
   "Leave it out": "Leave it out",
   "Leave now and its upload breaks off; the scan is not kept.": "Leave now and its upload breaks off; the scan is not kept.",
   "Leave out": "Leave out",
@@ -1418,6 +1423,7 @@
   "Left": "Left",
   "Left empty, they are in none.": "Left empty, they are in none.",
   "Left empty: the part’s own tolerance": "Left empty: the part’s own tolerance",
+  "Left open": "Left open",
   "Left open:": "Left open:",
   "Left out by hand": "Left out by hand",
   "Left out by the check": "Left out by the check",
@@ -2011,6 +2017,7 @@
   },
   "Preset": "Preset",
   "Preview": "Preview",
+  "Previous": "Previous",
   "Priced from Anthropic’s list prices of {date}: the spend limits apply. A price changed since is not known here.": "Priced from Anthropic’s list prices of {date}: the spend limits apply. A price changed since is not known here.",
   "Priced from the price you gave: the spend limits apply.": "Priced from the price you gave: the spend limits apply.",
   "Print them": "Print them",
@@ -2713,6 +2720,7 @@
     "other": "The group for these {n} parts: a customer or an assembly, say."
   },
   "The handle’s arrows to move it, or its rings to turn it": "The handle’s arrows to move it, or its rings to turn it",
+  "The holes of the mesh are listed under Mesh, More, each ringed in the view. Next and Previous, or a click on a line, turn the view to one. Fill it, or press Leave it open where the part has an opening there: the report then says so, and no filling by size takes it. One that was filled can be opened again.": "The holes of the mesh are listed under Mesh, More, each ringed in the view. Next and Previous, or a click on a line, turn the view to one. Fill it, or press Leave it open where the part has an opening there: the report then says so, and no filling by size takes it. One that was filled can be opened again.",
   "The inbox folder already holds {n} scan.": {
     "one": "The inbox folder already holds {n} scan.",
     "other": "The inbox folder already holds {n} scans."
@@ -2753,6 +2761,7 @@
   "The mesh made again of triangles of one size (the size given, else its own average), smaller where the surface turns; each new corner on the mesh as made": "The mesh made again of triangles of one size (the size given, else its own average), smaller where the surface turns; each new corner on the mesh as made",
   "The mesh reduced to at most this many triangles; empty, as made": "The mesh reduced to at most this many triangles; empty, as made",
   "The mesh reduced to triangles about this size; empty, as made": "The mesh reduced to triangles about this size; empty, as made",
+  "The mesh’s holes": "The mesh’s holes",
   "The model (solid) with the scan’s points over it: turn it round to check every side was modelled.": "The model (solid) with the scan’s points over it: turn it round to check every side was modelled.",
   "The model answered but did not call the tool: {text}": "The model answered but did not call the tool: {text}",
   "The model downloaded, but could not be found afterwards. Choose it in Settings → AI model.": "The model downloaded, but could not be found afterwards. Choose it in Settings → AI model.",
@@ -2958,6 +2967,7 @@
   "The window is not responding.": "The window is not responding.",
   "The window keeps crashing": "The window keeps crashing",
   "The {n} largest are listed.": "The {n} largest are listed.",
+  "The {n} widest of {all} are listed.": "The {n} widest of {all} are listed.",
   "Then ask it, in Claude Code, Claude Desktop or another MCP client connected to Scan2CAD Local: “Take up the job waiting in Scan2CAD Local.” Settings › AI model in the main window says how to connect it.": "Then ask it, in Claude Code, Claude Desktop or another MCP client connected to Scan2CAD Local: “Take up the job waiting in Scan2CAD Local.” Settings › AI model in the main window says how to connect it.",
   "Then ask your agent, say, “Model the scan D:\\scans\\bracket.stl with Scan2CAD Local”. Or drop a scan here with “Model it with your own AI agent” ticked and ask it to take up the job waiting in Scan2CAD Local: the job waits up to 30 minutes for it, then goes on without it.": "Then ask your agent, say, “Model the scan D:\\scans\\bracket.stl with Scan2CAD Local”. Or drop a scan here with “Model it with your own AI agent” ticked and ask it to take up the job waiting in Scan2CAD Local: the job waits up to 30 minutes for it, then goes on without it.",
   "There is no earlier version of this part to go back to.": "There is no earlier version of this part to go back to.",
@@ -3125,6 +3135,8 @@
   "Turn the view": "Turn the view",
   "Turn the view (V)": "Turn the view (V)",
   "Turn the view to it": "Turn the view to it",
+  "Turn the view to the hole before": "Turn the view to the hole before",
+  "Turn the view to the next hole": "Turn the view to the next hole",
   "Turn {n}: the model called {calls}": "Turn {n}: the model called {calls}",
   "Turn {n}: the model wrote": "Turn {n}: the model wrote",
   "Turned by {deg}°, so that the scan stands square.": "Turned by {deg}°, so that the scan stands square.",
@@ -3380,7 +3392,8 @@
   "a base found": "a base found",
   "a base the part stood on": "a base the part stood on",
   "a block against the part, {pct} % of its size, taken as a clamp": "a block against the part, {pct} % of its size, taken as a clamp",
-  "a bore’s end, kept open": "a bore’s end, kept open",
+  "a bore’s end": "a bore’s end",
+  "a bridge first": "a bridge first",
   "a clamp": "a clamp",
   "a clamp against the part": "a clamp against the part",
   "a feature of the part": "a feature of the part",
@@ -3580,11 +3593,13 @@
   "face draft": "face draft",
   "fail": "fail",
   "failed": "failed",
+  "filled": "filled",
   "fine": "fine",
   "fit": "fit",
   "fitted closely: {pct} % on the others, {mm} mm apart": "fitted closely: {pct} % on the others, {mm} mm apart",
   "fitted to {n} points of the scan": "fitted to {n} points of the scan",
   "flat": "flat",
+  "following the surface round it": "following the surface round it",
   "for 3D printing": "for 3D printing",
   "for one scanner": "for one scanner",
   "for printing": "for printing",
@@ -3663,6 +3678,7 @@
   "kept here, not sent": "kept here, not sent",
   "laser lines": "laser lines",
   "leans {v}°": "leans {v}°",
+  "left open": "left open",
   "left out": "left out",
   "light": "light",
   "lightly": "lightly",
@@ -4110,6 +4126,7 @@
   "{gpu} for a model on the GPU, {cpu} on the CPU": "{gpu} for a model on the GPU, {cpu} on the CPU",
   "{h} h {m} min": "{h} h {m} min",
   "{in} tokens in, {out} out": "{in} tokens in, {out} out",
+  "{i} of {n}": "{i} of {n}",
   "{kept} of {of} points kept.": "{kept} of {of} points kept.",
   "{k}k context": "{k}k context",
   "{length}, {n} turn": {
@@ -4323,9 +4340,17 @@
     "one": "{n} has no STEP.",
     "other": "{n} have no STEP."
   },
+  "{n} hole": {
+    "one": "{n} hole",
+    "other": "{n} holes"
+  },
   "{n} hole filled": {
     "one": "{n} hole filled",
     "other": "{n} holes filled"
+  },
+  "{n} hole not found any more": {
+    "one": "{n} hole not found any more",
+    "other": "{n} holes not found any more"
   },
   "{n} is running: cancel it first.": {
     "one": "{n} is running: cancel it first.",
@@ -4392,6 +4417,10 @@
   "{n} of 7 balls read, {rms} mm RMS from where the calipers put them.": "{n} of 7 balls read, {rms} mm RMS from where the calipers put them.",
   "{n} of the scan’s {of} parts in place, one file": "{n} of the scan’s {of} parts in place, one file",
   "{n} of the {total} points here": "{n} of the {total} points here",
+  "{n} of them on purpose.": {
+    "one": "{n} of them on purpose.",
+    "other": "{n} of them on purpose."
+  },
   "{n} of them uses {model}, which costs money.": {
     "one": "{n} of them uses {model}, which costs money.",
     "other": "{n} of them use {model}, which costs money."
@@ -4635,6 +4664,7 @@
   "{what}, {mm} mm deep.": "{what}, {mm} mm deep.",
   "{what}, {where}.": "{what}, {where}.",
   "{what}: {deg}° off the scan under it": "{what}: {deg}° off the scan under it",
+  "{what}: {size}": "{what}: {size}",
   "{which} does not set the part": "{which} does not set the part",
   "{which} not on this CAD part": "{which} not on this CAD part",
   "{x} × {y} × {z} mm": "{x} × {y} × {z} mm",

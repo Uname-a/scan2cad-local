@@ -1632,6 +1632,19 @@ on the strip or in the stage it belongs to.
   them. Each hole takes its own patch (flat, tangent, curved, a bridge) or
   "Leave it open", which the report then says. A filled hole stays in the
   list, to be opened again. All of them, not thirty.
+  **Built (24 December).** The list has every hole (the 2,000 widest at
+  most): open, filled, or left open, the widest first (`clean/holeslist.js`,
+  `clean/holes.js`). The engine numbers the rims afresh each time, so a hole
+  is known by its place and how long round it is. "Leave it open" is a mesh
+  step of its own, `leave`: a fill by size or kind, half-closed and Mesh
+  Doctor's repair pass that hole by, wherever the step stands. The mesh is
+  made again only where one of them would have taken it. "Open it again"
+  takes the hole out of the step that filled it alone, and leaves open one
+  that was filled with many. The patch is chosen in Engineer; Simple fills
+  with the tangent one. The list hid the holes under the filling size that
+  were open still, and the report did not count them: both have them now. Not
+  listed: a hole closed by deleting triangles with "Fill the hole it leaves",
+  and one the closed mesh was drawn across.
 - **K84 · Before and after, by a line to drag · Both · M · P2.** "Compare"
   chooses after, before or both (the before as a grey layer), for the
   points alone. A line dragged across the view, before on its left and

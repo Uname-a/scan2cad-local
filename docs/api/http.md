@@ -652,7 +652,8 @@ in the queue.
 
 | `op` | `params` | |
 |---|---|---|
-| `fillHoles` | `size` (mm, 8) or `holes` (rim numbers, as `current.holes.list` gives them) or `at` (a point), `patch` (`tangent` \| `curved` \| `flat`) | Banana Scan's Fill holes. |
+| `fillHoles` | `size` (mm, 8) or `of` (holes as `current.holes.list` gives them, each found again by its `centre` and `perimeter`) or `holes` (their numbers) or `at` (a point), `patch` (`tangent` \| `curved` \| `flat`) | Banana Scan's Fill holes. What it filled is in the step's `did.holes`. |
+| `leave` | a hole as `current.holes.list` gives it (`centre`, `across`, `perimeter`, `kind`, `normal`) | The hole left open on purpose: no fill by size or kind takes it, whichever comes first. |
 | `bridge` | `from`, `to` (points on a hole's rim) | A strip across a large hole, to fill each half after. |
 | `smooth` | `size?`, `limit` (0.05), `keepEdges`, `spheres?` (`[{ centre, radius }]`, a brush's strokes) | |
 | `simplify` | `ratio` (0.5) or `tolerance` (mm) or `triangles` | Reduced and applied. |

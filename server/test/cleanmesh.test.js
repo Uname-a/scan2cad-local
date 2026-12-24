@@ -186,7 +186,7 @@ test('a mesh built on the engine: made open by the normals, its steps played in 
   assert.match(r.raw.how, /open where it was not scanned/)
   const tools = engine.calls.map((c) => c[0])
   // The fill by size looks at the holes first (CLEANUP.md K16): the only one, 22 mm across, is past 8 mm, so none is filled.
-  assert.deepEqual(tools.filter((t) => t.startsWith('mesh_') && !['mesh_inspect'].includes(t)), ['mesh_repair', 'mesh_fill_holes_preview', 'mesh_fill_holes_preview', 'mesh_doctor', 'mesh_export', 'mesh_export'])
+  assert.deepEqual(tools.filter((t) => t.startsWith('mesh_') && !['mesh_inspect'].includes(t)), ['mesh_fill_holes_preview', 'mesh_repair', 'mesh_fill_holes_preview', 'mesh_fill_holes_preview', 'mesh_doctor', 'mesh_export', 'mesh_export'])
   assert.equal(r.current.holes.count, 1)
   assert.equal(r.current.holes.list[0].fill, false, 'a large opening listed, not filled')
   assert.deepEqual(r.current.doctor, { faults: 3, kinds: { nonManifoldEdges: 3 } })
@@ -432,7 +432,9 @@ test('the makers’ choices (K71): half-closed shuts the small holes and leaves 
   assert.equal(typeof r.current.spikes.moved, 'number')
   const fills = engine.calls.filter((c) => c[0] === 'mesh_fill_holes')
   assert.deepEqual(fills.map((c) => c[1].holes), [[1]], lines.join(String.fromCharCode(10)))
-  assert.deepEqual(r.current.half, { perimeter: 40, filled: null, keptOpen: 0 })
+  const { holes: shut, ...half } = r.current.half
+  assert.deepEqual(half, { perimeter: 40, filled: null, keptOpen: 0 })
+  assert.deepEqual(shut.map((h) => [h.across, h.centre]), [[6, [5, 5, 6]]], 'which they were is kept, to be opened again')
   // At most 2,000 triangles of the 4,000 made: reduced to that.
   assert.equal(engine.calls.find((c) => c[0] === 'mesh_reduce')[1].maxTriangles, 2000)
   assert.equal(r.current.shaped.most, 2000)

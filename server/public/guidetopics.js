@@ -62,6 +62,7 @@ export const GUIDE = [
     id: 'meshing',
     title: mark('Meshing and aligning in a cleanup'),
     text: [
+      mark('The holes of the mesh are listed under Mesh, More, each ringed in the view. Next and Previous, or a click on a line, turn the view to one. Fill it, or press Leave it open where the part has an opening there: the report then says so, and no filling by size takes it. One that was filled can be opened again.'),
       mark('A closed mesh is drawn across what the scanner did not see, a guess the report gives in mm²; an open mesh leaves those places open. Quick is for a look, Fine for the most detail. Several scans are aligned by their shape, by three points picked on each, or by marker dots: drop Revo Scan’s marker files (.mkf) with the scans and its markers are used. A scan not placed for certain is shown with its best fit: tick “keep this fit” if it is right, or use three points.'),
     ],
   },

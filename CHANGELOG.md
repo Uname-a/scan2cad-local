@@ -16,6 +16,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 - **Split off:** select a part of a scan and keep it by itself, where it lies:
   as a scan of the same cleanup, or as a cleanup of its own. The Files stage
   saves each scan of a cleanup by itself.
+- **The holes of a mesh are walked one by one:** all of them are listed, not
+  the first thirty. Next and Previous, or a click on a line, turn the view to a
+  hole. Each is filled with its own patch or left open on purpose, which the
+  report says and no later filling undoes; one that was filled can be opened
+  again.
 - **After the points change, the cleanup page shows the points,** not the mesh
   made before the change.
 - **One press from a raw capture to its STEP.** With "Clean the scan before

@@ -33,6 +33,7 @@ import { LastOnly, bytesOf } from './lastonly.js'
 import { resized } from './resized.js'
 import { initStop } from './stopwork.js'
 import { addPlace } from './stroke.js'
+import { goToHole, holeRingsShown, initHoles, showHoles, showRings } from './holeslist.js'
 import { initScansList, scanFiles, scanRows } from './scanslist.js'
 import { initFold, unfold } from './planebox.js'
 import { BRUSHES, CLICKS, SELECTS, ON_MESH, ON_POINTS, brushSize, initTakeAway, offered, setBrushSize, showStrip, stepBrush, takesAway, toolButton } from './strip.js'
@@ -2463,6 +2464,9 @@ async function toPart(id) {
   select(id)
 }
 
+/** The view turned to a place, looked at from the way dir, reach about it in sight. */
+const turnTo = ({ at, dir, reach }) => cube.toPoint(at, dir, reach / Math.sin((main.camera.fov * Math.PI) / 360))
+
 /** What it was unsure of (CLEANUP.md K81): what findings.js needs of the view and the list. */
 function initUnsure() {
   initFindings({
@@ -2475,7 +2479,7 @@ function initUnsure() {
       marker(at, spacingNow() * 8, colour, group)
       showMarks()
     },
-    turnTo: ({ at, dir, reach }) => cube.toPoint(at, dir, reach / Math.sin((main.camera.fov * Math.PI) / 360)),
+    turnTo,
     load: async (part) => {
       const res = await fetch(`/api/jobs/${job.id}/clean/${part}`)
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? res.statusText)
@@ -2629,6 +2633,7 @@ const MOP_WORDS = {
   delete: () => t('Delete the selection'),
   keep: () => t('Keep only the selection'),
   fillHoles: () => t('Fill holes'),
+  leave: () => t('Leave a hole open'),
   bridge: () => t('Bridge a hole'),
   smooth: () => t('Smooth the mesh'),
   simplify: () => t('Simplify the mesh'),
@@ -2661,6 +2666,8 @@ function meshDidWords(s, d) {
     const w = tu('{from} → {to} triangles, strays at most {max} mm (99.9 % within {p999} mm)', { from: fmt(d.did.from ?? 0), to: fmt(d.did.to ?? 0), max: lenAsIs(dv.max), p999: lenAsIs(dv.p999) })
     return dv.max > 0.1 ? `${w} · ${tu('past ±0.1 mm')}` : w
   }
+  if (s.op === 'leave') return ''
+  if (d.did?.missing) return tn(d.did.missing, '{n} hole not found any more', '{n} holes not found any more')
   if (s.op === 'fillHoles' && d.did?.keptOpen?.length) return `${tn(d.did.filled ?? 0, '{n} filled', '{n} filled', { n: fmt(d.did.filled ?? 0) })} · ${tn(d.did.keptOpen.length, '{n} bore end left open', '{n} bore ends left open')}`
   return d.triangles ? tn(d.triangles, '{n} triangle after', '{n} triangles after', { n: fmt(d.triangles) }) : ''
 }
@@ -2722,18 +2729,7 @@ function showMeshPanel() {
   $('#cl-files-lead').textContent = forPart ? t('Build the part again from this mesh, or save the mesh.') : t('Save the mesh, or send it to Scan to CAD to have its STEP made.')
   $('#cl-model').textContent = forPart ? t('Build the part again') : t('Send to Scan to CAD')
   $('#cl-model').title = m.stale ? t('The points changed since the mesh was made: make it again first.') : forPart ? t('Builds the part this cleanup was opened from again, from this mesh. The part as it was is kept as a version.') : t('Opens Scan to CAD with a new part made from this mesh, its STEP made there')
-  // The openings left open, each with its kind (CLEANUP.md K16) and its colour in the view: each to fill on asking,
-  // or all of a kind.
-  const left = (c?.holes?.list ?? []).filter((h) => !h.fill)
-  $('#cl-mesh-holes-box').hidden = !left.length
-  $('#cl-mesh-holes-note').textContent = left.length ? tn(left.length, '{n} opening left open: fill it only where the part has no opening there.', '{n} openings left open: fill each only where the part has no opening there.') : ''
-  const kinds = [...new Set(left.map((h) => h.kind).filter(Boolean))]
-  $('#cl-mesh-kinds').innerHTML = kinds.map((k) => `<button type="button" class="small" data-kind="${k}"><span class="hole-dot" style="background:${HOLE_COLOURS[k]}"></span>${esc(t('Fill the {kind}', { kind: HOLE_WORDS[k]?.() ?? k }))}</button>`).join('')
-  $('#cl-mesh-holes').innerHTML = left
-    .slice(0, 30)
-    .map((h) => `<li data-hole="${h.number}"><span class="hole-dot" style="background:${HOLE_COLOURS[h.kind] ?? HOLE_COLOURS.unscanned}"></span><span>${esc(tu('{mm} mm across', { mm: lenAsIs(Number(h.across).toPrecision(3)) }))}${h.kind ? ` · ${esc(HOLE_ONE[h.kind]?.() ?? h.kind)}` : ''}</span> <button type="button" data-fill>${esc(t('Fill it'))}</button></li>`)
-    .join('')
-  showHoleRings()
+  showHoles()
   const faults = c?.doctor?.faults ?? 0
   $('#cl-mesh-doctor').hidden = !c?.doctor
   $('#cl-mesh-faults').textContent = c?.doctor ? (faults ? tn(faults, 'Mesh Doctor: {n} fault ({kinds}).', 'Mesh Doctor: {n} faults ({kinds}).', { n: fmt(faults), kinds: faultWords(c.doctor.kinds) }) : t('Mesh Doctor: no faults.')) : ''
@@ -2849,7 +2845,7 @@ async function loadMesh() {
     triangles = null
     $('#cl-look-row').hidden = true
     setTarget('points')
-    showHoleRings()
+    showRings()
     showWhat()
     strip()
     return
@@ -2902,7 +2898,7 @@ async function loadMesh() {
   lookMesh()
   main.scene.add(meshObj)
   meshShown = key
-  showHoleRings()
+  showRings()
   clip()
   $('#cl-show').value = view.mesh.stale ? 'points' : 'mesh'
   showWhat()
@@ -2978,36 +2974,8 @@ function meshAside() {
 /** The marks on the scan, shown or not (W12): the dots found, the places in doubt, the holes' rings. */
 function showMarks() {
   const on = $('#cl-show-marks').checked
-  if (holeRings) holeRings.visible = on && Boolean(meshObj?.visible)
+  holeRingsShown(on && Boolean(meshObj?.visible))
   for (const m of main.marks.children) if (['dots', 'unsure'].includes(m.userData.group)) m.visible = on
-}
-
-// Holes by kind (CLEANUP.md K16): their colours on the view and in the list, and their words.
-const HOLE_COLOURS = { bore: '#d4a017', marker: '#3b82f6', gap: '#22a06b', unscanned: '#d9534f' }
-const HOLE_WORDS = { bore: () => t('bore ends'), marker: () => t('marker holes'), gap: () => t('small gaps'), unscanned: () => t('sides not scanned') }
-const HOLE_ONE = { bore: () => t('a bore’s end, kept open'), marker: () => t('a marker hole'), gap: () => t('a small gap'), unscanned: () => t('a side not scanned') }
-let holeRings = null
-
-/** Each hole of the mesh ringed on the view in its kind's colour: those filled (green) and those left open. */
-function showHoleRings() {
-  if (holeRings) main.scene.remove(holeRings)
-  holeRings = null
-  const list = view?.mesh?.current?.holes?.list ?? []
-  if (!list.length || !meshObj) return
-  holeRings = new THREE.Group()
-  for (const h of list) {
-    const n = new THREE.Vector3(...(h.normal ?? [0, 0, 1])).normalize()
-    const r = Math.max(0.3, h.across / 2)
-    const pts = []
-    for (let k = 0; k <= 48; k++) pts.push(new THREE.Vector3(Math.cos((k / 48) * Math.PI * 2) * r, Math.sin((k / 48) * Math.PI * 2) * r, 0))
-    const ring = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: h.fill ? '#22a06b' : (HOLE_COLOURS[h.kind] ?? HOLE_COLOURS.unscanned), depthTest: false }))
-    ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n)
-    ring.position.set(...h.centre)
-    ring.renderOrder = 10
-    holeRings.add(ring)
-  }
-  main.scene.add(holeRings)
-  showMarks()
 }
 
 const meshPost = (body) => changed(post('mesh', body))
@@ -3093,14 +3061,23 @@ function initMesh() {
   }
   $('#cl-mesh-look').onchange = lookMesh
   $('#cl-compare').onchange = compare
-  $('#cl-mesh-holes').onclick = (e) => {
-    const li = e.target.closest('[data-hole]')
-    if (li && e.target.matches('[data-fill]')) addMeshStep('fillHoles', { holes: [Number(li.dataset.hole)], patch: 'tangent' })
-  }
-  $('#cl-mesh-kinds').onclick = (e) => {
-    const b = e.target.closest('[data-kind]')
-    if (b) addMeshStep('fillHoles', { kind: b.dataset.kind, patch: 'tangent' })
-  }
+  initHoles({
+    view: () => view,
+    scene: () => main.scene,
+    points: () => sample?.positions ?? new Float32Array(0),
+    hasMesh: () => Boolean(meshObj),
+    showMesh: () => {
+      if ($('#cl-show').value !== 'points' || !meshObj) return
+      $('#cl-show').value = 'mesh'
+      $('#cl-show').dispatchEvent(new Event('change'))
+    },
+    marksShown: showMarks,
+    turnTo,
+    bridge: () => setTool('bridge'),
+    add: addMeshStep,
+    change: (id, params) => changed(api(`/api/jobs/${job.id}/clean/meshsteps/${id}`, { method: 'PATCH', body: JSON.stringify({ params }) })),
+    drop: (id) => changed(api(`/api/jobs/${job.id}/clean/meshsteps/${id}`, { method: 'DELETE' })),
+  })
   for (const b of document.querySelectorAll('[data-mformat], [data-cformat]')) {
     b.onchange = () =>
       meshPost({
@@ -3123,6 +3100,8 @@ function initMesh() {
     if (e.target.matches('[data-edit]') && document.body.dataset.level === 'engineer') {
       const st = steps[at]
       if (st.op === 'cut' && st.params.normal) return editCutStep(st)
+      // Holes named by their places are changed in their list.
+      if (st.op === 'leave' || st.params.of) return goToHole(st.params.of ?? [st.params])
       if (!MFIELDS[st.op]) return
       meditTarget = id
       $('#cl-mop').value = st.op

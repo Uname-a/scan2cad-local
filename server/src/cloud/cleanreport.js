@@ -16,6 +16,7 @@ import { MESH_OPS } from './meshops.js'
 import { captureWords } from '../capture/words.js'
 import { settledText, triedText, unsureText } from '../../public/clean/unsure.js'
 import { findingsOf } from './findings.js'
+import { holesOf } from '../../public/clean/holes.js'
 
 const r3 = (v) => (Number.isFinite(Number(v)) ? +Number(v).toFixed(3) : null)
 
@@ -70,7 +71,9 @@ export function reportOf(state, { name = 'scan', capture = null } = {}) {
   ]
   const filledHoles = meshSteps.filter((s) => s.enabled && (s.op === 'fillHoles' || s.op === 'delete')).reduce((n, s) => n + (Number(s.did?.filled) || 0), 0)
   const kinds = {}
-  for (const h of c?.holes?.list ?? []) if (!h.fill) kinds[h.kind ?? 'unknown'] = (kinds[h.kind ?? 'unknown'] ?? 0) + 1
+  for (const h of c?.holes?.list ?? []) kinds[h.kind ?? 'unknown'] = (kinds[h.kind ?? 'unknown'] ?? 0) + 1
+  // Those of them left open on purpose (CLEANUP.md K83).
+  const onPurpose = holesOf(state.mesh).filter((h) => h.state === 'left').map(({ across, kind, centre }) => ({ across, kind, centre }))
   return {
     name,
     made: new Date().toISOString(),
@@ -88,7 +91,7 @@ export function reportOf(state, { name = 'scan', capture = null } = {}) {
     inferred: { dotPoints: steps.filter((s) => s.enabled && s.dots).reduce((n, s) => n + s.dots.filled, 0), holesFilled: filledHoles, drawnAcross: drawn },
     pastSpec,
     mesh: c
-      ? { triangles: c.triangles, edge: c.edge ?? null, closed: Boolean(c.closed), area: c.area ?? null, volume: c.closed ? (c.volume ?? null) : null, box: c.box ?? null, how: c.how ?? null, shaped: c.shaped ?? null, spikes: c.spikes ?? null, even: c.even ?? null, half: c.half ?? null, faults: c.doctor?.faults ?? null, holesLeft: kinds, steps: meshSteps, files: c.files ?? [], stale: Boolean(state.mesh.stale), madeUp: c.madeUp ?? null }
+      ? { triangles: c.triangles, edge: c.edge ?? null, closed: Boolean(c.closed), area: c.area ?? null, volume: c.closed ? (c.volume ?? null) : null, box: c.box ?? null, how: c.how ?? null, shaped: c.shaped ?? null, spikes: c.spikes ?? null, even: c.even ?? null, half: c.half ?? null, faults: c.doctor?.faults ?? null, holesLeft: kinds, leftOnPurpose: onPurpose, steps: meshSteps, files: c.files ?? [], stale: Boolean(state.mesh.stale), madeUp: c.madeUp ?? null }
       : null,
   }
 }
@@ -175,7 +178,7 @@ ${m ? `<h2>${H(t(mark('Mesh')))}</h2><p>${H(tn(m.triangles ?? 0, '{n} triangle',
 ${meshSize ? `<p>${H(meshSize)}</p>` : ''}
 ${shapedWords ? `<p>${H(shapedWords)}</p>` : ''}
 ${k71Words ? `<p>${H(k71Words)}</p>` : ''}
-${Object.keys(m.holesLeft).length ? `<p>${H(t(mark('Left open:')))} ${Object.entries(m.holesLeft).map(([k, n]) => H((KIND[k] ?? KIND.unknown)(n))).join(', ')}</p>` : ''}
+${Object.keys(m.holesLeft).length ? `<p>${H(t(mark('Left open:')))} ${Object.entries(m.holesLeft).map(([k, n]) => H((KIND[k] ?? KIND.unknown)(n))).join(', ')}${m.leftOnPurpose?.length ? `. ${H(tn(m.leftOnPurpose.length, '{n} of them on purpose.', '{n} of them on purpose.', { n: fmt(m.leftOnPurpose.length) }))}` : ''}</p>` : ''}
 ${m.steps.length ? `<table><tr><th>${H(t(mark('Mesh step')))}</th><th>${H(t(mark('Made')))}</th></tr>${m.steps.map((s) => `<tr><td>${H(t(s.words))}${s.enabled ? '' : ` (${H(t(mark('off')))})`}${s.error ? ` — ${H(sz.say(s.error))}` : H(meshDid(s))}</td><td>${H(by[s.by] ?? s.by)}</td></tr>`).join('')}</table>` : ''}
 ${m.madeUp ? `<p>${H(t(mark('{pct} % of its surface made up rather than scanned: amber in the PLY, OBJ and GLB; the STL and 3MF carry no colour.'), { pct: (100 * m.madeUp.share).toFixed(1) }))}</p>` : ''}
 <p class="dim">${H(m.files.join(', '))}</p>` : ''}

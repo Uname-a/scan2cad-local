@@ -9,6 +9,7 @@
 import { isGone } from '../afresh.js'
 import { HOLE_KINDS, holesToFill } from './holeclass.js'
 import { checkSelection } from './select.js'
+import { holeOf, matchHoles } from '../../public/clean/holes.js'
 import { MOST_PLACES } from '../../public/clean/stroke.js'
 
 const NO = Symbol('none')
@@ -31,11 +32,30 @@ const patchOf = (p) => {
   if (!PATCHES.includes(p)) throw new Error(`Patch: ${PATCHES.join(', ')}.`)
   return p
 }
+/** A hole as the page or the engine lists it, checked, to be known again by its place (public/clean/holes.js). */
+function placeOf(h) {
+  const { perimeter, across } = h ?? {}
+  if (!(Number(perimeter) > 0) || !(Number(across) >= 0)) throw new Error('A hole: its place, how wide and how long round.')
+  return holeOf({ centre: point(h.centre, 'A hole'), across, perimeter, kind: HOLE_KINDS.includes(h.kind) ? h.kind : null, normal: isPoint(h.normal) ? h.normal.map(Number) : null })
+}
 const PLANES = ['XY', 'YZ', 'XZ']
 /** The plane square to X, Y and Z. */
 const ACROSS = ['YZ', 'XZ', 'XY']
 const REPAIR_KINDS = ['degenerateTriangles', 'duplicateTriangles', 'nonManifoldEdges', 'nonManifoldVertices', 'flippedTriangles', 'smallPieces', 'smallHoles']
 
+/** The numbers a fill would take, less those of the openings asked to be left open, each it would have marked (held). */
+function lessLeft(numbers, list, leave) {
+  const out = new Set(numbers)
+  matchHoles(leave, list).forEach((h, i) => {
+    if (h && out.delete(h.number)) leave[i].held = true
+  })
+  return [...out]
+}
+/** The holes of these numbers, as they are kept with a step. */
+const thoseOf = (list, numbers) => {
+  const want = new Set(numbers)
+  return list.filter((h) => want.has(h.number)).map(holeOf)
+}
 /** The answer's own words of what a change did, kept short for the list. */
 const reportOf = (r) => r?.json?.report ?? null
 
@@ -61,7 +81,9 @@ export function rimNumbers(rims, list) {
  * engine; mesh: { spacing, triangles, size } of the mesh as the steps before left it; take(selection, { keep, rims }):
  * triangles taken off the mesh's file and the rest opened in the engine (triangles.js takeTriangles); flatten({ point,
  * normal }): the flat face a cut was closed with there, without triangles of no area (capflat.js, W69);
- * within(spheres): the numbers of the mesh's vertices in any of them, null where they cannot be told (smoothplaces.js).
+ * within(spheres): the numbers of the mesh's vertices in any of them, null where they cannot be told (smoothplaces.js);
+ * holes(): the holes as they are, each classed (holeclass.js); leave: those asked to be left open (the leave steps'),
+ * which no fill by size or kind takes, whichever comes first in the list.
  */
 export const MESH_OPS = {
   // STUDIO.md W11: the triangles selected on the mesh go; with fill, the holes that leaves are closed.
@@ -105,28 +127,43 @@ export const MESH_OPS = {
       // CLEANUP.md K71: holes round under a perimeter, as the makers' programs fill small holes.
       const perimeter = num(p?.perimeter, 1, 5000, null, 'Holes round under, mm')
       if (perimeter && (holes || at || kind)) throw new Error('Fill holes round under a perimeter, by their numbers, of a kind or at a place: one of them.')
-      return { size: num(p?.size, 0.01, 1000, holes || at || kind || perimeter ? null : 8, 'Holes up to, mm'), perimeter, patch: patchOf(p?.patch), holes, at, kind, bores: p?.bores === true, note: noteOf(p) }
+      // CLEANUP.md K83: those numbers by their places, as the numbers change with the steps before.
+      const of = p?.of === undefined || p?.of === null ? null : p.of
+      if (of && (!Array.isArray(of) || !of.length || of.length > 500)) throw new Error('Holes: 1 to 500 of them.')
+      if (of && (holes || at || kind || perimeter)) throw new Error('Fill holes by their places, or another way: one of them.')
+      return { size: num(p?.size, 0.01, 1000, holes || at || kind || perimeter || of ? null : 8, 'Holes up to, mm'), perimeter, patch: patchOf(p?.patch), holes, at, kind, bores: p?.bores === true, ...(of ? { of: of.map(placeOf) } : {}), note: noteOf(p) }
     },
-    async apply({ call, holes: classed }, p) {
+    async apply({ call, holes: classed, leave = [] }, p) {
+      if (p.of) {
+        const list = (await call('mesh_fill_holes_preview', { size: 1000 }))?.json?.list ?? []
+        const found = matchHoles(p.of, list)
+        const numbers = found.filter(Boolean).map((h) => h.number)
+        const missing = p.of.length - numbers.length
+        if (!numbers.length) return { filled: 0, missing }
+        const r = await call('mesh_fill_holes', { patch: p.patch, holes: numbers })
+        return { filled: reportOf(r)?.filled ?? numbers.length, holes: p.of.filter((_, i) => found[i]), ...(missing ? { missing } : {}) }
+      }
       // By perimeter: those round under it, bores' ends left open unless asked; across a circle's where the holes
       // cannot be listed.
       if (p.perimeter && !p.size) {
         const list = classed ? await classed() : null
         if (!list) return MESH_OPS.fillHoles.apply({ call }, { ...p, perimeter: null, size: +(p.perimeter / Math.PI).toFixed(3) })
         const under = list.filter((h) => h.perimeter <= p.perimeter)
-        const numbers = under.filter((h) => p.bores || h.kind !== 'bore').map((h) => h.number)
+        const numbers = lessLeft(under.filter((h) => p.bores || h.kind !== 'bore').map((h) => h.number), list, leave)
         const keptOpen = under.filter((h) => !p.bores && h.kind === 'bore').map((h) => h.number)
         if (!numbers.length) return { filled: 0, keptOpen }
-        return { ...(await MESH_OPS.fillHoles.apply({ call }, { ...p, perimeter: null, holes: numbers })), keptOpen }
+        return { ...(await MESH_OPS.fillHoles.apply({ call }, { ...p, perimeter: null, holes: numbers })), keptOpen, holes: thoseOf(list, numbers) }
       }
       // By size or by kind, where the holes can be told apart: the numbers of those to fill, bores' ends left open.
       let numbers = p.holes
       let keptOpen = []
-      if (!numbers && !p.at && classed && (p.kind || !p.bores)) {
+      let taken = []
+      if (!numbers && !p.at && classed) {
         const list = await classed()
-        numbers = holesToFill(list, { size: p.size, kind: p.kind, bores: p.bores })
-        if (!p.kind) keptOpen = list.filter((h) => h.kind === 'bore' && h.across <= p.size).map((h) => h.number)
+        numbers = lessLeft(holesToFill(list, { size: p.size, kind: p.kind, bores: p.bores }), list, leave)
+        if (!p.kind && !p.bores) keptOpen = list.filter((h) => h.kind === 'bore' && h.across <= p.size).map((h) => h.number)
         if (!numbers.length) return { filled: 0, keptOpen }
+        taken = thoseOf(list, numbers)
       }
       const args = { patch: p.patch, ...(numbers ? { holes: numbers } : p.at ? { at: p.at, size: p.size ?? 1000 } : { size: p.size }) }
       const r = await call('mesh_fill_holes', args).catch((err) => {
@@ -136,8 +173,14 @@ export const MESH_OPS = {
       })
       if (r === NO) return { filled: 0, keptOpen }
       const e = reportOf(r)
-      return { filled: e?.filled ?? e?.holes ?? null, keptOpen }
+      return { filled: e?.filled ?? e?.holes ?? null, keptOpen, ...(taken.length ? { holes: taken } : {}) }
     },
+  },
+  // CLEANUP.md K83: an opening left open on purpose: nothing is done to the mesh, but no fill by size or kind takes it.
+  leave: {
+    words: 'Leave a hole open',
+    check: (p) => ({ ...placeOf(p), note: noteOf(p) }),
+    apply: async () => ({}),
   },
   // K16: a strip across a large hole, from one place on its rim to another.
   bridge: {
@@ -219,16 +262,26 @@ export const MESH_OPS = {
         note: noteOf(p),
       }
     },
-    async apply({ call }, p) {
-      const r = await call('mesh_repair', { holePerimeter: p.holePerimeter, pieceSize: p.pieceSize, patch: p.patch, ...(p.kinds ? { kinds: p.kinds } : {}) }).catch((err) => {
+    async apply({ call, holes: classed, leave = [] }, p) {
+      // An opening left open on purpose that it would fill as a small hole: the others are filled apart from it.
+      const wanted = p.kinds ?? REPAIR_KINDS
+      const list = classed && wanted.includes('smallHoles') ? await classed() : []
+      const small = list.filter((h) => h.perimeter <= p.holePerimeter).map((h) => h.number)
+      const numbers = lessLeft(small, list, leave)
+      const spare = numbers.length < small.length
+      if (spare && numbers.length) await call('mesh_fill_holes', { patch: p.patch, holes: numbers })
+      const kinds = spare ? wanted.filter((k) => k !== 'smallHoles') : p.kinds
+      const holes = numbers.length ? { holes: thoseOf(list, numbers) } : {}
+      if (kinds && !kinds.length) return holes
+      const r = await call('mesh_repair', { holePerimeter: p.holePerimeter, pieceSize: p.pieceSize, patch: p.patch, ...(kinds ? { kinds } : {}) }).catch((err) => {
         // Nothing of the kinds named to mend: nothing done, not a failure.
         if (/nothing/i.test(err.message)) return NO
         throw err
       })
-      if (r === NO) return { fixed: 0 }
+      if (r === NO) return { fixed: 0, ...holes }
       const e = reportOf(r) ?? {}
       const sum = (o) => (o && typeof o === 'object' ? Object.values(o).reduce((a, v) => a + (Number(v) || 0), 0) : null)
-      return { before: sum(e.before), after: sum(e.after), unfilled: e.unfilled ?? null }
+      return { before: sum(e.before), after: sum(e.after), unfilled: e.unfilled ?? null, ...holes }
     },
   },
   // K21: cut at a plane, the cut closed or left open: one of the three, or any through a point, the side its normal

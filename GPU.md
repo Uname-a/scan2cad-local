@@ -878,6 +878,13 @@ begun.
   bracket's run (GP2): 615 of its 694 s in the modelling, the kernel adding,
   editing, comparing and undoing features. They want their own look, apart
   from this plan, and it is where the built-in route's minutes are.
+  *One part of it done on 24 December:* the largest Revo mesh, once GP25 let
+  it run to its end, spent 17 of its 18 minutes of modelling on finishing a
+  profile that fits 23.7 % of the scan, and gained nothing. Under
+  `FINISH_FROM` (`details.js`, 25 %) its short sides, leaning walls and
+  chamfers are left out now: 157 s of modelling where there were 1095 s, 297 s
+  of engine calls for 1334 s. The time of a part that does fit is still where
+  it was, but for the rounds' third pass, whose edges are no longer read again.
 - [x] **GP25 · P1 · run · The repair of a large mesh.** The largest Revo
   mesh (4.4 million triangles) spent over 44 minutes filling 270 small
   holes and did not finish (GP2). *Done 23 December, in the app alone.* The

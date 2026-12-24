@@ -548,6 +548,17 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   card tells inside from outside, 31 s; the job's log says so. The meshes are
   otherwise the same to the last bit, with a card or without.
 
+- **A part the built-in route cannot fit no longer spends minutes on its
+  finish.** Without an AI model, the app squares a part's short sides, leans
+  its walls and puts rounds and chamfers on after it has kept its best
+  profile. Where under 25 % of the scan lies within tolerance of that profile,
+  there is too little of it on the part to read these off: the short sides,
+  the walls and the chamfers are now left out, and the log says so; the rounds
+  stay. A freeform mesh kept at 23.7 % took 6 minutes from start to end in
+  place of 25, and ended at the same 23.7 %. Parts that fit better keep every
+  step. On those, where edges were tried both as rounds and as bevels and the
+  rounds stay, what built is put back, in place of every edge being read and
+  tried a third time.
 - **The small holes of a large scan are filled in seconds.** While repairing
   a scan the app closed its holes one at a time wherever some had to stay
   open (the open end of a bore), and each took the engine another pass over

@@ -310,7 +310,10 @@ look at, DXF for CAD.
 
 The scan's faces as the run read them (`regions.js`), for the 3D view's
 Regions tool: `{ faces, rounds, freeform }`. `404` before a run has read
-them.
+them. Where regions corrected by hand in Studio stand among them
+(`handfaces.js`), also `byHand`: `{ regions, inPlaceOf, was }`, how many, for how
+many of the run's own, and how well the part fitted that they were corrected on
+(`{ withinT, T }`); and `own`, the run's own faces before that.
 
 ### `GET /api/jobs/{id}/scan-points`
 
@@ -1251,7 +1254,8 @@ gzip, base64; `regions` is `{ id, own, kind, was, name }[]`, `own` where a
 person corrected it; `corrected` says what those are in the axes of the scan's
 file, mm. They are a draft until `keep` makes them the part's; `close` drops
 them. A later run of the part puts the corrected ones in place of what it reads
-there itself (`handfaces.js`). Answer: `{ state }`.
+there itself (`handfaces.js`), and says so in the log and in its warnings where
+the part fits the scan less well for it. Answer: `{ state }`.
 
 #### `GET /api/jobs/{id}/studio/shape/{seq}/stl`, `…/scan`, `…/reference`, `…/faces`
 

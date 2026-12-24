@@ -14,7 +14,7 @@ import { CLOSE_GAPS } from './cutmaths.js'
 import { showHandle } from './handle.js'
 import { elementOf, lineAt } from './regionpick.js'
 import { lying, nameOf, now as regions, pickRegions, placesOf, regionOf } from './regions.js'
-import { call, session, stop } from './session.js'
+import { call, joinSteps, session, stop } from './session.js'
 import { make } from './shell-ui.js'
 import { dot } from './surfit.js'
 import { plainly } from './tool-run.js'
@@ -489,6 +489,8 @@ export const wizardForm = (which) => (el, host) => {
     const got = await spec.build(now.list, { ...now.held, tolerance }, now.place)
     if (now.gone) return
     now.laid = { ok: true, json: null, steps: now.steps }
+    // At once, not first with OK: Undo may be pressed before that is done.
+    joinSteps(now.steps, session.state.steps)
     for (const [k, v] of Object.entries(got.values)) if (inputs[k] && document.activeElement !== inputs[k]) inputs[k].value = String(r3(v))
     if (along) along.value = got.values.along
     op.options[0].textContent = got.values.op === 'cut' ? t('As the scan says: cut') : t('As the scan says: add')

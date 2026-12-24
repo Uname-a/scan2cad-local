@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 globalThis.location ??= { hash: '#job=j1' }
-const { beat, call, discard, on, session } = await import('../public/studio/session.js')
+const { beat, call, discard, joinSteps, on, redo, session, undo } = await import('../public/studio/session.js')
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 const ENDED = () => json({ error: 'This part is not open in Studio any more.', code: 'ended' }, 409)
@@ -50,4 +50,33 @@ test('an end from elsewhere is a loss', async () => {
   open({ beat: ENDED })
   assert.equal(await beat(), false)
   assert.deepEqual(ends, ['ended'])
+})
+
+test('the steps of one tool go back at one press, though the engine does not tell every time that there is one to undo', async () => {
+  const state = (steps, more = {}) => ({ steps, seq: 1, canUndo: false, canRedo: false, features: [], parameters: [], bodies: [], elements: [], dimensions: [], sections: [], scan: null, ...more })
+  let steps = 9
+  let asked = 0
+  open({
+    undo: () => (asked++, steps ? json({ state: state(--steps) }) : json({ error: 'There is nothing to undo.', code: 'refused' }, 409)),
+    redo: () => json({ state: state(++steps) }),
+  })
+  session.state = state(9)
+  joinSteps(4, 9)
+  await undo()
+  assert.deepEqual([steps, asked], [4, 5])
+  await redo()
+  assert.equal(steps, 9)
+  // None joined: one step.
+  steps = 12
+  session.state = state(12)
+  await undo()
+  assert.equal(steps, 11)
+  // A history that reaches less far back than the steps: what could be undone is, with no error.
+  steps = 2
+  asked = 0
+  joinSteps(0, 9)
+  session.state = state(9)
+  globalThis.fetch = async () => (asked++ < 2 ? json({ state: state(9 - asked) }) : json({ error: 'There is nothing to undo.', code: 'refused' }, 409))
+  await undo()
+  assert.deepEqual([asked, session.state.steps], [3, 7])
 })

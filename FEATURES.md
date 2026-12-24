@@ -506,6 +506,13 @@ an item in the plan that owns it, checked against the code as not there:
 - The page's own views on the graphics card: `GPU.md` GP26 and GP27.
 - The engine's mesh tools on the cleanup page: `SCANRULER-0.15.md` SR14.
 
+**In place of QuickSurface Pro and Geomagic Design X (23 December, none
+built):** `PARITY.md`, X1 to X45: the three programs' ways of turning a scan
+into a part set side by side, and what this app needs to be worked by hand
+as they are: selecting and regions on the scan, alignment in a box, wizards
+from regions, surfaces trimmed and drawn by hand, an automatic surface that
+always closes, the accuracy dock, SOLIDWORKS proven.
+
 First among them: the scan shown under a sketch while it is edited (W67,
 asked for by name), every tool of Studio's ribbon seen to work (W41),
 selecting on a mesh of millions of triangles (W42), the worst places one

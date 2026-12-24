@@ -1,0 +1,1185 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+# Scan2CAD Local in place of QuickSurface Pro and Geomagic Design X: the plan
+
+Written 23 December 2026, on `dev` at `e53f0a7` (0.12.0, the engine pinned at
+`e9fc3e7`). Ids `X1` to `X45`. Nothing here is built; it is the list, the
+contrast it comes from, and the order.
+
+**What was asked.** "I want to fully replace QuickSurface Pro and Geomagic
+Design X in my workflow: what features, UI, mechanisms and control need to be
+added to this program to fully cover my needs. Create a plan with all these
+included, and fully expand and contrast the things that allow me to reverse
+engineer items."
+
+**What it rests on.**
+
+- This app as it stands: `FEATURES.md`, `STUDIO.md` (W1 to W72), `ROADMAP.md`,
+  `CLEANUP.md`, the ribbon's list (`server/public/studio/commands.js`), and
+  the engine's own reference of its tools (`engine/plugins/reverse/guides/
+  model-reference.md`, the Reverse engineer's and Mesh Tools' READMEs). Read
+  in the code and the documents on the day; nothing was run for this plan.
+- QuickSurface Pro 2027 (8.0, KVS) and Geomagic Design X 2026.2 (Hexagon's
+  since April 2025; Go, Plus and Pro), from what could be read on the day
+  ([Sources](#sources)). **Neither program was run.** How sure:
+  - QuickSurface: its maker's product, comparison, price and what's-new
+    pages, its brochure and the titles of its 95 tutorials. It has no
+    written manual, so its commands' *names* are sure and their options
+    mostly not.
+  - Design X: its release notes for 2024.3 to 2026.2, its makers' table of
+    the three plans (read off a PDF, so a row may be a column off), and its
+    2014 user guide for what each command's options are. Hexagon's own
+    product pages refused to be read.
+  - A row below that names one of their commands is as those pages give
+    it. Check it against the program before leaning on it, as
+    `ROADMAP.md`'s parity table already says.
+- Your work as the plans so far describe it: a Revopoint scanner, parts that
+  are machined, turned, cast, moulded (the cap), bent from sheet, geared and
+  now and then organic; Fusion and SOLIDWORKS as the CAD the part goes on to.
+  If your work with the two programs has a habit this list does not name,
+  X44 is where it is found.
+
+**How each item is marked**, as in the other plans: where it is built (**app**
+this repository, **engine** a Banana Scan pull request you merge, **both**) ·
+size (**S** a day or less, **M** a few days, **L** a week or more) · priority
+(**P1** you cannot do the job by hand without it, **P2** you can but slower
+or worse than in the two programs, **P3** polish).
+
+## The short version
+
+1. **The app's own way stays, and is no longer its alone.** A scan dropped
+   in becomes a part by itself (an AI model, or the built-in route with
+   none), with proof against the scan. Design X makes you the modeller from
+   the first click. QuickSurface gained the same idea in November 2026:
+   QUICKSURFACE AI lets an outside assistant build the feature tree over
+   MCP, for prismatic parts already aligned, nothing free-form. Replacing
+   the two is not about that route: it is about the day the automatic part
+   is wrong, or the part is one no model gets right, and you must do it by
+   hand as you would there.
+2. **By hand, the engine can already do most of what QuickSurface Pro does,
+   and the window does not yet let you.** 29 kinds of feature, a sketch
+   solver with relations and dimensions, sections fitted to lines and arcs,
+   fitted surfaces, patch networks drawn patch by patch, rounds read off the
+   scan, history with rollback. Studio reaches them through forms. What is
+   missing is the *hands*: selecting on the scan, regions you can see and
+   edit, picks made from regions, an alignment box, handles in the view, a
+   deviation read-out that is always there. And Studio opens finished parts
+   only (W60 is the item that changes that; it is the first thing to build).
+3. **Against Design X the real gaps are five mechanisms**, in the order they
+   hurt: regions as the thing everything is picked from (X4 to X6); the
+   wizards that turn a region into a sketch and a feature in one box (X16);
+   an automatic surface that always closes (X25); the surface tools worked
+   by hand, trim, extend, fill, sew (X24); and LiveTransfer, the history
+   rebuilt inside SOLIDWORKS with its sketches' relations (X36, X37).
+4. **Against QuickSurface Pro the real gaps are three**: selecting an area of
+   the mesh (brush, magic wand, lasso) and getting a primitive from it in
+   two clicks (X3, X11); its free-form surface with a control cage that
+   snaps to the mesh (X26, X27, of which the engine has the patch-by-patch
+   half already); and its Live Deviation Analyzer, colours that follow
+   every drag of an extrude, a loft or a round (X29).
+5. **Some things will not be matched as they are, and the plan says so**
+   ([What is not matched](#what-is-not-matched-and-why)): the Parasolid
+   kernel both programs stand on (this app's is Open CASCADE, run in the
+   engine's browser), so a few operations, face rounds, shells of awkward
+   bodies, are weaker and will stay weaker; IGES (on hold by your decision);
+   the history rebuilt inside NX, Creo and Inventor; other CAD programs'
+   own files read in; scanning straight into the
+   program (`CAPTURE.md`, set aside).
+6. **The proof is a test, not a table**: seven parts of yours, each taken
+   from its scan to a part in your CAD by hand in this app alone, timed, with
+   every tool you reached for and did not find written down (X44). Done when
+   you have gone a month of real jobs without opening either program.
+
+## How the three programs turn a scan into a part
+
+This is the heart of it: the mechanisms that make reverse engineering
+possible at all, what each program's version of each is, and what that means
+for this app. "Now" is this app on the day; "Missing" names the item.
+
+### The idea behind each
+
+| | Geomagic Design X | QuickSurface Pro | Scan2CAD Local |
+|---|---|---|---|
+| Who models | You, with wizards that propose | You, with fits that propose; since 2027 an outside AI assistant too, for prismatic parts | The app first; you after, or instead |
+| What you pick from | **Regions**: the mesh cut into faces by kind before anything else | **A selection** painted or flooded on the mesh, then a fit | A point on the scan (the fit grows from it), a box, or a region the app found |
+| What a part is | A full CAD history on a full CAD kernel (Parasolid): sketches, features, surfaces, as in SOLIDWORKS | A lighter history: primitives, section sketches, solids, free-form surfaces, trimmed against each other | A full history too (sketches with a solver, 29 kinds of feature, parameters), on Open CASCADE |
+| How you know it is right | The Accuracy Analyzer, a dock always open: colours on bodies, whiskers on sketches | Deviation colours that move as you drag | The fit said after every change, a colour map, a review with the worst places, an inspection PDF |
+| Where the part goes | LiveTransfer: the history rebuilt in SOLIDWORKS, NX, Creo and Inventor, pausing where a feature will not build; geometry alone to Fusion | QSConnect: the history into SOLIDWORKS and Inventor; STEP, IGES, Parasolid | STEP; a script that rebuilds it in FreeCAD, Fusion (an add-in too) and SOLIDWORKS (a macro, not yet run) |
+| Its weight | Heavy: eleven tabs, seven modes, weeks to learn. The automatic tools (Auto Segment, the wizards, Auto Sketch, the Align Wizard) are in Pro alone: about $7,280 a year or $22,040 to keep, by resellers' pages | Light: one Main tab that is the order of the work. Pro €1,700 a year or €5,250 to keep, nothing held back | Lightest for a whole part; by hand, as light as its window is made. No seat to pay for |
+
+The two programs agree on the order of the work, and so does every tutorial
+written for either: **mesh ready → regions or a selection → align → reference
+geometry → a section and a sketch on it → solid features → surfaces where
+sketches stop → check against the scan → out to CAD.** The sections below
+go down that order.
+
+### 1 · The mesh made ready
+
+*Why it matters.* Everything after is fitted to the mesh. A hole, a spike or
+a doubled skin becomes a wrong plane or a sketch with a notch in it.
+
+| | Design X | QuickSurface Pro | Now | Missing |
+|---|---|---|---|---|
+| Point clouds to a mesh | Its own tools: filter noise, sample, normals, triangulate; a Mesh Buildup Wizard from raw scans (Pro); LAS, E57 and more | PTX only; raw aligned scans merged and re-polygonized | Yes: nine cloud formats, wrapped or meshed on the engine, a cleanup page of its own (`CLEANUP.md`) | — |
+| Healing | Healing Wizard: non-manifold, folded, dangling, crossing and small faces, small clusters and tunnels, each with its threshold | Prepare Scan, a guided wizard; floating outliers removed | Mesh Doctor, the scan check, repair before every run | — |
+| Holes | By a sketch and a cut; no hole feature found on its pages | The same | A plain hole, a hole for a heat-set insert, a thread by its standard, the report's standard sizes | Counterbored, countersunk and tapped as one feature (X19): beyond both |
+| Size | Decimate, Global Remesh (even triangles to an edge length), Subdivide | Polygon reduction | Reduce, densify, simplify to a count | An even remesh (X35) |
+| Shape | Smooth, Smart Brush (smooth, clean, enhance, deform), Enhance Shape, Defeature, Remove Markers, Rewrap, Shrink Wrap | Smooth; De-feature, stamps and markers gone in one click | Smooth, smooth by brush, delete and fill, marker dots found and filled; in the engine also Magic extend, a wall moved, a bore resized, wrap | Defeature in one step, sharpened edges (X35) |
+| Edges of the mesh | Edit Boundaries; Split by a plane, a drawn line or an entity; Trim | Boundary edit (smooth, zip); a clipping box; the mesh split by primitives, a 3D sketch or surfaces | Cut at a plane, trim, a box to keep | Boundaries edited; the mesh split along a curve or a surface (X35) |
+| Several scans | Align Between Scan Data, Merge, Combine, Average | N-point and global fine alignment, merge | Aligned by shape, three points, markers or hand; merged; refused rather than guessed | — |
+| Where it is done | A Polygons tab in the same window as the modelling | The same window | The cleanup page, a different path from Studio; in Studio the mesh tools are under All tools only | A Mesh tab in Studio (X34) |
+
+Here this app is about level with both; Design X's toolbox is the largest
+of the three. What is missing is small and is mostly about *where*: in both programs you mend the mesh in
+the window you model in, mid-job, when a sketch shows a notch.
+
+### 2 · Regions, and selecting on the mesh
+
+*Why it matters.* This is the mechanism the two programs differ on most, and
+the one this app lacks most. A scan is a million triangles; a part is forty
+faces. Something has to say which triangles are which face.
+
+- **Design X: regions first.** Auto Segment (Pro) cuts the whole mesh into
+  regions by curvature, with a sensitivity slider and the mesh's roughness
+  estimated, and classifies each by its geometry (plane, cylinder, cone,
+  sphere, torus, a surface of revolution, of extrusion, freeform: the list
+  as I know it, not confirmed on a current page). The regions are objects:
+  coloured on the mesh, kept, and edited by hand (Insert, Merge, Split,
+  Separate, Enlarge, Shrink, Resegment). From then on *a region is what you
+  click*: a plane is fitted to a region, a sketch plane taken from one, an
+  extrude run "Up To Region", a surface fitted over one, a wizard fed with
+  them. A right click on a region offers the feature its shape suggests
+  (Quick Modeling). You rarely select triangles again.
+- **QuickSurface: a selection, then a fit.** You paint with a brush, draw
+  a freeform outline, or click with the magic wand, and extract what the
+  selection is: a plane, a cylinder, a cone, a sphere, a revolved or an
+  extruded surface, or a free-form patch. Pro also segments automatically
+  by curvature, live. But its regions are not objects you edit and keep:
+  the selection has done its work once the primitive exists. Faster on a
+  simple part; on a part of sixty faces it is sixty selections.
+- **Now.** The engine grows a fit from one clicked point (`element_fit`):
+  no selection needed for a clean face, and no control when the fit runs
+  across a blend onto the next face, except a box (`within`) typed in
+  numbers. The app finds regions itself on every run (`regions.js`: flat,
+  round, cone, sphere, freeform), colours the scan by them (the Faces tool)
+  and offers "Make a feature here" on a click. But the regions cannot be
+  edited, are not shown in Studio, and no tool takes one as its pick. The
+  cleanup page has every selecting tool (rectangle, lasso, polygon, brush,
+  piece, grow, shrink, seen or through), for deleting only.
+
+| | Design X | QuickSurface Pro | Now | Missing |
+|---|---|---|---|---|
+| Segment the whole mesh | Auto Segment: sensitivity, roughness (Pro) | Automatic segmentation (Pro), not kept | Each run, fixed settings, main window only | X4 |
+| Kinds named | Geometry Classification | By what you extract: plane, cylinder, cone, sphere, revolved, extruded, free-form | Flat, round, cone, sphere, freeform | Torus, extruded, revolved (X4) |
+| Regions edited | Insert, merge, split, separate, enlarge, shrink, resegment | — | No | X5 |
+| Select on the mesh | Line, rectangle, circle, polyline, freehand, paint brush, flood fill, by angle, extend to similar, to a sudden change, by smart selection; visible only or through | Brush, magic wand, freeform | On the cleanup page only | X3 |
+| Pick a region in a tool | Everywhere | The live selection | A point, a box | X6 |
+
+Both ways are built (X3, X4 to X6): the selection because it is the quicker
+for five faces, the regions because nothing else scales to fifty, and
+because the wizards (X16) stand on them.
+
+### 3 · Alignment
+
+*Why it matters.* A sketch plane "square to Z" is only the part's own top
+face if the part stands square. Every dimension, every pattern, every
+symmetric feature is easier, and the CAD model that goes out has its origin
+where a designer would have put it.
+
+| | Design X | QuickSurface Pro | Now | Missing |
+|---|---|---|---|---|
+| A first guess | Align Wizard (Pro): candidate coordinate systems from the regions, ranked, to choose from | Quick Align (2027), one step | `align_auto`; Check the axes (up, long side) | — |
+| By datums | Interactive Alignment, 3-2-1 (plane, vector, position) or X-Y-Z, each with a flip, a manipulator to drag | Align with primitives: a primary, a secondary and a third feature to the world; a manipulator | The engine's `align_datum` (plane, line, origin), by a form in Studio's All tools | A box with a live preview (X7) |
+| By symmetry | A mirror plane found from a first guess and the mesh | Symmetry Plane, with its own colour map and fine tuning; Show Mirrored Points, the mirrored copy shown live | `align_symmetry`; a symmetry plane constructed | In the same box, the halves' agreement shown (X7) |
+| To a CAD part | Quick Fit, Best Fit (whole or chosen faces, axes locked), Datum Match (Pro) | N points, then a fine alignment | Best fit (a STEP dropped with the scan, B3) | Picked pairs, datums (X9, and `ROADMAP.md` B7) |
+| Again later | Any time: the model moves with the scan | Any time | The run's frame follows a re-alignment; the features of a part in Studio do not move with it | X8 |
+| Several frames | Coordinate systems as objects; export in any | — | One frame, and "keep the scanner's coordinates" for the files | X8 |
+
+### 4 · Reference geometry and fitted primitives
+
+*Why it matters.* These are the bones: the plane a sketch lies on, the axis
+a revolve turns about, the point a pattern counts from. The quality of a
+reverse-engineered part is mostly the quality of the datums, and the
+decision of which of them are *exact by intent* (this face is parallel to
+that one; this bore is Ø8, not Ø8.03).
+
+| | Design X | QuickSurface Pro | Now | Missing |
+|---|---|---|---|---|
+| Fitted to the scan | Plane, vector, point, coordinate system; solid and surface primitives (cylinder, cone, sphere, torus, box) found by themselves from regions, each arriving with a dimensioned sketch | Plane, cylinder, cone, sphere (no torus), and surfaces of extrusion and revolution, from a selection | Plane, cylinder, cone, sphere, torus, circle, point (`element_fit`), with outlier rejection, inside or outside, a radius range, an axis given | From a region or selection (X6) |
+| Ways to make a plane | Some nineteen: offset, rotation, three points, the average of several, tangent, orthogonal, mirror, a line drawn across the view, the view's direction, the extreme position of the mesh | Constructed from primitives; the ways are not written down anywhere public | Twelve: offset by a distance or to a point, three points, mid-plane, at an angle, through a line and a point, a line and a plane, two lines, tangent to a ball or a round face, by numbers, symmetry; and planes square to a path | The mean of several, at the scan's extreme along a direction, drawn across the view (X10) |
+| Ways to make an axis | Some seventeen: two planes, a cylinder's, a cone's, a slot's, **the revolving axis of a region, the extrusion axis of a region**, the axis of a pattern | Reference lines and points | Two points, a round element's axis, two planes, a plane's normal through a point, projected onto a plane, by numbers | The axis a region is turned about, the direction a region is pulled along (X10) |
+| A fit held to an intent | On a fit: a fixed radius, an axis constraint, the outlier rule, the smallest or largest boundary; the fit's deviation shown on its preview | Auto constrain primitives: square, parallel, coincident between fitted primitives in one step | `orient { to, relation }` on a fit; the report's standard sizes; nominal values offered in sketches | A fixed or rounded radius, coaxial with, through a point; fitted things related to each other in one step; shown before it is kept (X11) |
+| Primitives into a solid | Surfaces by kind, trimmed and sewn | **The core of its quick route**: primitives trimmed against each other into a body | `extract` makes an element a body; `trim` closes a set of surfaces into a solid | Seen to work from Studio (W41) |
+
+The two finders in bold are Design X's quiet strength: point at the side of
+a moulding and it tells you the direction it was pulled from the tool; point
+at a turned face and it gives the axis. This app's built-in route tells a
+turned part's axis for the whole part, and reads walls' lean against a pull
+it is given, but finds neither for a region you point at. In the count of
+ways to construct a plane, a line or a point the engine is already level
+(thirty methods); in Studio they sit behind one "Construct" box with a list
+of names.
+
+### 5 · Sections and sketches
+
+*Why it matters.* This is where a scan becomes design intent: a cut through
+the mesh is a wobbly polyline; a sketch is six lines, two arcs, three
+relations and four numbers a person chose. Both programs, and this one, do
+it the same way in outline. The differences are in how much is done for you
+and how well you can see what you are doing.
+
+| | Design X | QuickSurface Pro | Now | Missing |
+|---|---|---|---|---|
+| Where the cut is | Mesh Sketch: a base plane and an offset set by an arrow or a number; a rotational method that turns the plane about an axis; several cuts in one sketch | Mesh section: a plane square to the world, on a primitive, a CAD face or a curve, dragged; stacked sections | A plane and a height in a form, then the cut; through an axis at an angle; several levels in one sketch | The handle and the live cut (X12) |
+| A silhouette | Silhouette Range: a slab of the mesh either side of the plane, its outline projected; a draft angle taken out of the section | Mesh Outline | In the engine (`through`, a shadow section); not in a box of Studio's | X12 |
+| Auto-fit | The cut comes already cut into lines and arcs (a resolution slider); Auto Sketch (Pro) makes them a sketch with relations | Fit a line, an arc or a curve to picked points; Auto Sketcher; a Sketch Assistant; one stroke recognised as a rectangle, a slot or a hexagon | Yes: Fit all chains, a Detail slider, a tolerance, lines laid along the axes, corners joined, a spline through n points | A stroke recognised as a shape (X13) |
+| What you draw with | A full CAD sketcher: line, rectangle, polygon, circle and arc several ways, ellipse, slot, spline, text (Pro); fillet, chamfer, offset, trim, extend, split, convert entities, mirror, patterns, entities moved, turned and scaled | Corner Trim, Auto Fillet, trim, offset, mirror, patterns, other sketches projected | Line, rectangle, polygon, circle, arc, curve, slot and ellipse in the engine; trim, a corner round, patterns, an inset, edges projected | Mirror, extend, split, a corner chamfer, an offset of chosen pieces, text (X13) |
+| Relations and sizes | A solver; Smart Dimension; coincident, perpendicular, concentric, tangent, mid point, equal, collinear and more | Constraints and dimensions (their names are not published) | A solver: coincident, level, upright, parallel, square, tangent, concentric, equal, on, in line, symmetric; length, radius, diameter, distance, angle, each a number or a parameter; relations the pieces *nearly* have offered with their evidence in sigmas | Its state seen (what is still free, in colour), sizes put on in one go, a round value taken by a key (X14) |
+| Against the scan while sketching | Accuracy Analyzer: whiskers from each piece to the cut | The cut coloured, live | The cut coloured by how near the sketch lies; each fitted piece's own miss in numbers | — (X29 puts the numbers in a dock) |
+| The scan under the sketch | The mesh shaded behind the sheet, cut or whole | The same | The engine's own window: no part, section, or full part. The app's editor: the cut's line only | `STUDIO.md` W67, asked for by name |
+| Curves not in a plane | 3D Sketch (free) and 3D Mesh Sketch (on the mesh): splines, sections, boundaries, intersections, projections, a feature line traced, the sharp edge two regions would meet in; helix and spiral | 3D Sketch on the mesh, blend curves, curves from boundaries, a helix with its pitch read from the scan | Curves inside a patch network; a tube's centreline traced; planes along a path | Curves on the scan as features of their own (X15) |
+
+The fit itself is this app's strong point: neither program's pages describe
+evidence like "these two lines are 0.4° from parallel, 1.3 sigmas: within
+the noise". What is behind is the feel of the editor: the handle, the tools
+of an afternoon's sketching, and seeing the mesh under the sheet.
+
+### 6 · Solid features, and the wizards
+
+*Why it matters.* Most parts people reverse engineer are prismatic: plates,
+brackets, housings, shafts. They are sketches extruded, revolved, cut,
+rounded and patterned, and the speed of the job is the number of clicks from
+"this face" to "this feature, to this depth, matching the scan".
+
+| | Design X | QuickSurface Pro | Now | Missing |
+|---|---|---|---|---|
+| Extrude | Blind, through all, up to a vertex, a surface, a body or **a region**; a custom direction; **Extrusion Wizard** (Pro): side, top and bottom regions in; the plane, the sketch, the depth and the draft out, each with an Estimate button | Extruded feature; draft with a live angle; snapping | Every end condition, the scan's own face among them (`toScan`); draft; askew | The wizard (X16); a thin wall from an open profile (X19) |
+| Revolve | Revolve Wizard: the axis and the half profile found | Yes | Yes, a coil too; the built-in route finds a turned part's axis and profile for the whole part | The wizard for a region (X16) |
+| Sweep | Profile and path; Sweep Wizard (both found); **Pipe Wizard** from a seed on a tube | Sweep; Pipe (a curve and a radius) | One profile along a sketch's chain or a route with bend radii; a tube's centreline traced off the scan | Guide curves, twist, the pipe as one box (X16, X17) |
+| Loft | Sections and guides; Loft Wizard: sections cut along a path by a count or by an allowed deviation | Loft and Blend with contact, tangent or curvature at the ends, sections weighted | Through sketches, or through planes it cuts and fits itself (`sections`, `fit.like`), with an inner twin for a wall | Guide curves, tangency to what it starts on, closed (X17) |
+| Rounds | Constant, variable (a graph of the radius, **fitted to the mesh**), face round with a hold line, full round, conic | Round with a live analyser and an arrow to drag; variable and three-face; **the radius read from the scan** over a whole part (2026) | Constant, variable along an edge, and the radius read off the scan with its uncertainty (`radius: "fit"`, `reverse_body_fillet_read`) | Face rounds, full rounds, corners set back, curvature-continuous (X18) |
+| Chamfer | Distance, angle and distance; the distance estimated from the mesh | Yes | The three kinds, and read off the scan; a countersink read | — |
+| Holes | Hole with its standard forms | By sketch and cut | A plain hole, a thread by its standard, the report's standard sizes | Counterbored, countersunk and tapped as one feature (X19) |
+| Draft, shell, thicken | Draft about a neutral plane or a parting line, the angle estimated from the mesh; shell, thicken, offset (Plus and Pro) | Draft a face; shell; thicken and offset | Draft (the angle read off the scan), shell, thicken, offset | A shell at the scan's own wall, several thicknesses (X22) |
+| Patterns, mirror | Linear, circular, along a curve (Pro); of faces; mirror | Linear, circular, mirror | Bodies in a row, a grid or round an axis; sketch pieces; mirror; the scan's repeats counted (`scan_pattern`) | Features repeated, along a curve, with gaps, straight from the count (X20) |
+| Faces moved | Delete, move, replace, split face; **Refit**: the faces of a body brought in from CAD fitted to the scan again, tightly, loosely or left | Move, offset, draft a face; a surface extended | Move, delete (healed), offset the body, split by a surface; a feature's own numbers fitted to the scan again | Replace a face by a fitted one in one step, a face split by a sketch, a surface carried on past its edge, a brought-in body's faces refitted (X21) |
+| Special | Emboss, helix, spiral, unroll and roll (Pro) | Helix; roll and unroll; flatten with its strain | Wrap (emboss on a cylinder, cone or freeform), unroll, gear, thread, sheet with its flat pattern | A rib (X19) |
+
+The kinds are nearly all there. Both programs read a round's radius off the
+scan, and Design X a chamfer's distance and a draft's angle too; what
+neither gives is how sure the reading is, a gear, a thread by its standard,
+or a hole matched to a screw. What Design X has and this app lacks is the
+*wizard*: you click two regions and get a sketch and a feature you can then
+edit. The built-in route is that wizard run over a whole part with nobody
+watching; X16 puts the same reading under one click on one region.
+
+### 7 · Surfaces
+
+*Why it matters.* Where no sketch describes the shape, a moulded cover, a
+handle, a casting's skin, a blade, the part is surfaces fitted to the scan.
+This is where the two programs are furthest from each other, and where a
+part takes a day instead of an hour.
+
+There are four different mechanisms, and a program that replaces both needs
+all four:
+
+1. **One fitted surface** over one region (Design X: Mesh Fit; QuickSurface:
+   Fit Surface). A B-spline pressed onto the triangles, larger than the
+   region, to be trimmed by its neighbours. For a single dome or a gently
+   curved wall. *Now:* yes (`surface`: a net of 3 to 20 each way, smoothness,
+   stray points left out, the height direction set). QuickSurface's can be changed after
+   the fit: its degree, its layout, its continuity. *Missing:* its flow
+   turned, its edges held tangent to what is beside it, the region picked as
+   a region (X23).
+2. **Surfaces trimmed and sewn by hand** (Design X: Trim, Extend, Untrim,
+   Fill Face, Sew with tangent or curvature held, Solidify; QuickSurface:
+   Trimming, where primitives and fitted surfaces cut each other, automatic
+   or by hand, Quick Solidify, Fill Surface, Extend). This is
+   how a part that is half prismatic and half free is closed into a solid.
+   *Now:* `trim` closes a set of surfaces into a solid by itself, `split`
+   cuts a body with surfaces and keeps a side, sheets join. *Missing:* doing
+   it by eye, choosing the pieces; a surface carried on past its edge; a gap
+   filled with a patch tangent to its neighbours (X24).
+3. **Automatic surfacing of a whole mesh** (Design X: Auto Surface, with a
+   mechanical and an organic mode, a target number of patches and a
+   deviation preview; QuickSurface: Auto Freeform, the fewest patches,
+   curvature held across them). One click, a closed NURBS body over
+   a watertight mesh, always. Not editable in any useful way, but it is the
+   answer for a sculpture, a bone, a casting to be machined round. *Now:*
+   `reverse_network_auto` and `reverse_freeform_body`, which lay patches out
+   along the creases and fit them together; honest about what they could not
+   close (the sample bracket: 72 %). *Missing:* that it **always** closes
+   (X25). This is the largest single shortfall for organic parts.
+4. **Surfaces drawn by hand over the mesh**, patch by patch:
+   - Design X calls it **Exact Surfacing** (Pro, a tab of its own): contour
+     curves extracted or drawn on the mesh, a patch network constructed,
+     its patch groups shuffled, patches relaxed and repaired, surfaces
+     fitted to them. Control over where every patch edge runs.
+   - QuickSurface's **Free Form** is its best-known tool, and Design X has
+     nothing like it: four-sided surfaces whose control points snap to the
+     mesh (Snap Mode, on or off), edges creased, surfaces merged, wrapped,
+     sliced by planes, offset and thickened, and all of it a feature of the
+     history that stays editable beside prismatic ones. As I know it from
+     use elsewhere, not confirmed on its pages: loops added across a strip,
+     an edge pulled out into a new row, one half mirrored.
+   - *Now:* the engine's Patch network is built on QuickSurface's way of
+     drawing (click a patch's corners, drag an edge out to make the next,
+     C for a crease, the wheel for a strip's spans, tangent across every
+     shared edge, G2 on request, creases suggested from the scan). It exists
+     in the engine's own window. In Studio it is a form you cannot draw in.
+     *Missing:* the drawing in Studio's view (X26); and the cage's controls:
+     a loop put across a strip, symmetry, a patch let go of the scan (X27).
+
+| | Design X | QuickSurface Pro | Now | Missing |
+|---|---|---|---|---|
+| One fitted surface | Mesh Fit | Fit Surface | Yes | X23 |
+| Trim, extend, fill, sew by hand | A full set | Trim by picking pieces | Automatic closing only | X24 |
+| Automatic, always closed | Auto Surface | Automatic surface | Closes some parts | X25 |
+| Drawn patch by patch | Exact Surfacing | Free Form | In the engine's window | X26, X27 |
+| Free and prismatic in one part | Hybrid modelling, with the same kernel | Its usual way | Freeform pieces on a base of profiles (`ROADMAP.md` A6) | X28 |
+| Smoothness shown | Continuity, curvature, zebra in the analyzer | Zebra, curvature | The worst angle and gap of a network, in numbers; curvature on the scan | X30 |
+
+### 8 · Checking against the scan
+
+*Why it matters.* It is the only thing that separates reverse engineering
+from drawing a similar part. Both programs make it constant: you never ask
+for the deviation, it is on the screen.
+
+| | Design X | QuickSurface Pro | Now | Missing |
+|---|---|---|---|---|
+| Body against the scan | Accuracy Analyzer, a dock, live while a command previews: colours or vectors, a tolerance band, in-tolerance hidden | Live Deviation Analyzer: deviation shown during extrude, loft, round and shell, with pass or fail | A colour map with tolerance and range; the share within tolerance said after every change in Studio; a review that ranks the worst places; volume missing and extra; by feature | Always on, in every tool's preview, a histogram (X29) |
+| Sketch against the cut | Whiskers | Colours | Colours, and numbers per piece | — |
+| The body's own shape | Curvature, continuity along edges (contact, tangent, curvature), environment mapping, draft against a pull direction, torsion of curves, open ends of a sketch | Zebra, curvature, a draft analyser, straightness | A body check (slivers, steps, near-parallel faces, a STEP round trip) | Curvature, zebra, continuity, draft and undercut, wall thickness, on the body (X30) |
+| Measuring | Distance, angle, radius, between anything | The same | Distance, angle, radius by points; dimensions between fitted elements with limits, and their form and orientation (flatness, roundness, parallelism, coaxiality); a probe of the body | Between anything picked on scan or body, kept as tags (X31) |
+| A report | Publish to PDF, screen captures; inspection is another product (Control X) | None found | An inspection PDF with the places numbered, sizes against standards, where each face comes from | — (and `ROADMAP.md` B7 for datums and limits) |
+
+In what it measures this app is ahead: neither program says "measured,
+partial or inferred" per face, ranks the places, gives the uncertainty of a
+number read off the scan, or writes the report. It is behind in presence:
+in both, the colours are there while you drag.
+
+### 9 · History and parameters
+
+| | Design X | QuickSurface Pro | Now | Missing |
+|---|---|---|---|---|
+| A feature tree | Yes: a feature tree over a model tree; edit, suppress, roll back and forward, an error list | Objects over History, a tick per feature to switch it off; no reordering found | Yes: edit by double click, suppress, delete, move, roll back, failed features named with why | Dragged, grouped, parents and children shown, rebuilds held (X32) |
+| Parameters | Dimensions; arithmetic in a field since 2026.1; no named values found | Dimensions; none found | Named parameters, expressions in every number field, changed from the main window, by an AI model in words, or by an agent | Variants of one part from a table (X33) |
+| Undo | Yes | Yes | Yes, the engine's; versions of the part kept | `STUDIO.md` W50 |
+
+### 10 · Out to CAD
+
+*Why it matters.* The part is rarely finished in the reverse-engineering
+program. It goes on to be changed, drawn and made, and a dead solid cannot
+be changed.
+
+| | Design X | QuickSurface Pro | Now | Missing |
+|---|---|---|---|---|
+| Neutral files | STEP, IGES; Parasolid, ACIS and CATIA (Pro) | STEP, IGES, Parasolid (Pro); DXF | STEP (read back and checked), STL, 3MF, DXF | IGES (`ROADMAP.md` D3, on hold); Parasolid (not matched) |
+| The history rebuilt in CAD | **LiveTransfer** to SOLIDWORKS, NX, Creo and Inventor through each one's own interface: features, sketches, dimensions; it pauses at a feature it cannot build, you make that one by hand, it goes on | QSConnect to SOLIDWORKS and Inventor, the whole tree | A FreeCAD macro, a Fusion script and add-in (run and proven on three bench parts), a SOLIDWORKS macro (written, **never run**). Sketches go over as geometry; parameters drive extrudes, rounds and chamfers only | SOLIDWORKS proven and live (X36); relations and dimensions carried (X37); what a script cannot build sent as its body (X38) |
+| What does not transfer | Patterned faces and more, by its own release notes; to Fusion geometry only, no history | Not said | The script names what it cannot build and stops short | X38 |
+
+### 11 · The window and its controls
+
+| | Design X | QuickSurface Pro | Now (Studio) | Missing |
+|---|---|---|---|---|
+| Layout | Eleven tabs (Home, LiveCapture, Points, Polygons, Region, Alignment, Sketch, 3D Sketch, Model, Exact Surfacing); seven modes that swap the tools; a feature tree over a model tree; docks for display, properties, the analyzer, the colour bar, errors | Ten tabs with a Main tab in the order of the work (scan data, primitives, align, cross sections, surfacing, freeform, analysis, export); Objects over History; a tool's box over the view | QuickSurface's layout whole (`STUDIO.md`): ribbon with Main first, objects over history, the tool's box, the colour bar, the buttons for what is picked | Region, Align and Mesh tabs (X4, X7, X34); the accuracy dock (X29) |
+| What a click takes | A selection filter bar (regions, faces, edges, bodies, sketches…), several selecting shapes, seen only or through | Brush, lasso, flood on the mesh; faces and edges on bodies | A face, an edge near a point, a point on the scan, an element, one at a time and only when a tool asks | A filter, a window, what lies behind (X40); selecting on the scan (X3) |
+| A tool's main number | Typed, and dragged by a handle | Dragged by a handle | Typed | `STUDIO.md` W62 |
+| What is shown | Each object's look and transparency; the mesh shaded, as regions, as curvature, as points | Transparency, the mesh's look | Ticks to show and hide; faces, deviation or scan; a cutaway (not capped, W43) | A look per object, the scan's looks, one thing alone, two views (X41) |
+| Mouse and keys | Its own mouse scheme with an overlay that shows it; documented keys (Ctrl+Space repeats the last command, Alt+1 to 7 the views, F5 to F9 the mesh's looks) | Its own; published nowhere in text | Mouse as this app, Fusion, SOLIDWORKS or FreeCAD; few tool keys yet (W63) | The two programs' own mouse schemes, keys you set (X42) |
+| Finding a tool | Menus and tabs | The ribbon | The ribbon, All tools, Ctrl+K | A page that says where each of their commands is here (X45) |
+| Size it holds | Very large meshes and clouds, scans kept on disk until wanted | "About 100 million triangles", by its maker | Selecting tried to 85,732 triangles (W42); a mesh over 400,000 thinned for drawing in the main window | X1 |
+
+## Parity at a glance
+
+`yes` has it · `part` some of it · `—` not at all. The last column is this
+app once the P1 and P2 items here are built.
+
+| Mechanism | Design X | QuickSurface Pro | Now | After |
+|---|---|---|---|---|
+| A part made with nobody modelling | — | part (QUICKSURFACE AI, 2027: prismatic, aligned first, an outside assistant) | yes | yes |
+| Model by hand from an empty tree | yes | yes | — (W60) | yes |
+| Mesh repair and editing | yes | yes | yes, on another page | yes |
+| Selecting on the mesh while modelling | yes | yes | — | yes |
+| Regions: automatic, edited, picked from | yes | part (automatic, not kept) | part | yes |
+| Alignment by datums, live | yes | yes | part | yes |
+| Reference geometry, the full set | yes | part | yes, but two finders | yes |
+| Fits held to relations and round values | yes | part | part | yes |
+| Section sketch, auto-fitted | yes | yes | yes | yes |
+| A sketcher's full tool set | yes | part | part | yes |
+| The scan under the sketch | yes | yes | — (W67) | yes |
+| Curves in 3D on the mesh | yes | yes | part | yes |
+| Wizards from regions | yes | — | part (whole part only) | yes |
+| Extrude, revolve, pattern, mirror, draft, shell | yes | yes | yes | yes |
+| Sweep and loft with guides | yes | part | part | yes |
+| Rounds read off the scan | yes | yes | yes | yes |
+| Face and full rounds | yes | part (three-face) | — | part |
+| One fitted surface | yes | yes | yes | yes |
+| Trim, extend, fill, sew by hand | yes | yes | part | yes |
+| Automatic surface, always closed | yes | yes | part | yes |
+| Patches drawn by hand | yes | yes | part (engine's window) | yes |
+| A free-form cage | — | yes | — | part |
+| Deviation always on screen | yes | yes | part | yes |
+| Curvature, zebra, continuity on the body | yes | yes | — | yes |
+| History: edit, suppress, reorder, roll back | yes | part | yes | yes |
+| Named parameters and expressions | part | — | yes | yes |
+| History into SOLIDWORKS | yes | yes | written, not run | yes |
+| History into Fusion and FreeCAD | — | — | yes | yes |
+| History into NX, Creo, Inventor | yes | Inventor | — | — |
+| Other CAD programs' own files read in | yes (Pro) | — | — | — |
+| A body from CAD refitted to the scan | yes | — | part | yes |
+| IGES, Parasolid | yes | yes | — | — (on hold) |
+| Scanning into the program | yes | — | — | — (`CAPTURE.md`) |
+| Inspection report, faces measured or inferred | part (a PDF of views) | — | yes | yes |
+| Sheet metal flat pattern, gears, threads read | part (unroll) | part (flatten, unroll, a helix) | yes | yes |
+| Driven by an AI model or your own agent | — (its assistant answers questions) | yes, prismatic parts (2027) | yes | yes |
+
+## The items
+
+Items already in another plan are named by their own ids and not repeated:
+this plan leans on them and says where.
+
+### Phase 0 · The ground everything else stands on
+
+Already listed, and first here too:
+
+- **`STUDIO.md` W60 · Studio on a scan with no part yet.** Without it there
+  is no modelling by hand from a scan at all, only the editing of a part the
+  app made. Every item below assumes it.
+- **`STUDIO.md` W41 · Every tool of the ribbon seen to work.** Eight of the
+  seventy were refused on the test part, among them shell, sweep, surface,
+  thicken and freeform: the very tools this plan counts as "yes".
+- **`STUDIO.md` W68** (a step that never comes back) and **W42** (selecting
+  on millions of triangles).
+
+New:
+
+- **X1 · both · L · P1 · A scan of millions of triangles in Studio.** QuickSurface's
+  maker says "about 100 million triangles"; Design X keeps scans on disk
+  until they are wanted. Here the largest mesh selected on was 85,732 triangles, the main
+  window thins a mesh over 400,000 for drawing, and the engine works in a
+  browser's memory. Measure first, on the 4.4 million triangle Revo mesh:
+  the time to open in Studio, frames a second while turning, the time of a
+  plane fit, a cut, a region grow, a fitted surface, and the memory at each.
+  Then: the view draws a thinned mesh while it moves and the full one when
+  it rests; picks and fits always read the full mesh; what is too slow goes
+  to a worker or the card (`GPU.md` GP26, GP27). *Done when:* that mesh
+  opens in Studio in under 20 s, turns at 30 frames a second, a click to a
+  fitted plane takes under 2 s, and a mesh of 10 million either works or is
+  refused in words before anything is lost; the figures in
+  `docs/cleanup-measurements.md`.
+- **X2 · app · S · P1 · The kernel's refusals, counted.** Both programs
+  stand on Parasolid; this app on Open CASCADE, which refuses or fails more
+  often on rounds, shells, offsets and booleans of touching faces. Which of
+  those matter is not known. Every refusal and failed feature in Studio is
+  kept in a file beside the part (the tool, its fields, the engine's words,
+  the time taken), nothing sent anywhere, and Help has "Refusals" to read
+  and export them. The engine's work in X17, X18, X21 and X24 is then aimed
+  at what fails most on your parts. *Done when:* after X44's seven parts the
+  list says which five operations failed most, with a part for each.
+
+### Phase 1 · Reading the scan: select, regions, align, datums
+
+- **X3 · app · M · P1 · Selecting on the scan, in Studio.** The cleanup
+  page's selecting tools (`server/public/clean/`, `src/cloud/select.js`,
+  `triangles.js`) on Studio's scan: rectangle, lasso, polygon, a brush with
+  a size, piece, grow and shrink, seen only or through, a shape adds and
+  Ctrl + Shift takes away, the view moving under every tool as there. New
+  for this: **Flood**, a click takes everything joined to the point whose
+  normal turns less than a set angle from its neighbour, stopping at
+  creases, with the angle on the wheel while the button is held
+  (QuickSurface's flood; Design X's Extend to Similar). The selection is a
+  thing of the session: it has a count and an area in the foot line, it is
+  what "Fit a plane" and its kin take when one exists
+  (`element_fit_marked`), and it can be kept as a region (X5). *Done when:*
+  on the bracket, a flood click on each of its faces selects that face and
+  no other at the default angle, and plane, cylinder and cone are each two
+  clicks: flood, fit.
+- **X4 · both · L · P1 · Regions as objects.** A **Regions** tab and a
+  Regions folder under Objects. **Segment** cuts the whole scan into regions
+  with one slider (coarse to fine, the engine's `maxDeg` and `maxRms` behind
+  it), drawn live on the scan in a colour each, named by kind: flat, round
+  (cylinder), cone, ball, ring (torus), pulled (a surface of extrusion),
+  turned (a surface of revolution), free. The app's `regions.js` has the
+  first four and free; ring, pulled and turned are new, and need the
+  engine's `scan_segment` to answer classes beside planes (the app works a
+  round run's axis out from flat strips today, which is the wrong end to do
+  it from). Each region lists its kind, area, noise, and its neighbours
+  with the angle between (a crease or a smooth join). Kept with the part.
+  The automatic routes read the same regions, so what you correct by hand
+  is what a later run starts from. *Done when:* on the eight bench parts 95 %
+  of the scan's area lies in a region of the right kind at the default
+  setting, the moulded cover's drafted walls are "pulled" with their pull
+  direction, the shaft's steps "turned" about one axis, and a change of the
+  slider redraws in under 2 s on a scan of a million triangles.
+- **X5 · app · M · P1 · Regions edited by hand.** On a region picked, or a
+  selection: **Merge** (two regions one), **Split** (by a line drawn across
+  it, or by the selection), **New from the selection**, **Add to** and
+  **Take from** with the brush, **Grow** and **Shrink** by a ring of
+  triangles, **Set its kind** (the app thought a shallow cone flat),
+  **Delete** (its triangles belong to none). Undo as any step. *Done when:*
+  a blend the segmenting gave to the face beside it is split off and made a
+  region of its own in three clicks, and the two faces' fits improve by the
+  numbers the Regions list shows.
+- **X6 · app · M · P1 · A region is a pick, everywhere.** Every Pick button
+  that takes a place on the scan takes a region (or several): the fits of
+  the Reference tab (the region's points fitted, not grown from a seed), a
+  sketch's plane (a flat region: the plane through it), a fitted surface's
+  region (in place of a typed box), a wrap's region, a hole's axis (a round
+  region), the wizards (X16). And the other way round, as the picked-thing
+  buttons already work for a sketch or a face: a region clicked with no tool
+  open offers what its kind suggests: flat → Plane, Sketch on it, Extrude
+  up to it; round → Cylinder, Axis, Hole, Boss; turned → Axis, Revolve;
+  pulled → Direction, Extrude; free → Fit a surface (Design X's Quick Modeling, on a right click). *Done when:* the bench
+  plate is modelled from an empty tree with no number typed for any plane,
+  axis or box.
+- **X7 · app · M · P1 · Alignment, in a box with the result live.** An
+  **Align** group on the Main tab, first in the order of the work. One box,
+  three rows, as both programs have it: a plane (or flat region, or three
+  points) and the axis it faces; a line (an axis, an edge, two points, a
+  second plane) and the axis it runs along; a point (a centre, a corner)
+  for the origin. As each row is filled the scan turns to where it would
+  stand and a triad shows X, Y and Z; OK keeps it (`align_datum`). Beside
+  it **Quick** (`align_auto`, the largest face down, as "Check the axes"
+  does), **By symmetry** (`align_symmetry`, the mirror plane shown first
+  with how well the two halves agree), and **Undo the alignment**
+  (`align_clear`). What the engine says about a datum that leaves a
+  coordinate open ("the origin sets only Y") is said in the box. *Done
+  when:* the fridge bracket is set on its mounting face, its long edge
+  along X and a hole at zero in under a minute, and the same picks typed
+  into `align_datum` give the same frame to the last digit.
+- **X8 · engine · M · P2 · Aligned again after modelling has begun, and
+  more than one frame.** Today a part open in Studio keeps its features
+  where they were when the scan is re-aligned under it. Both programs move
+  scan and model together. `align_datum` gains `carry: true`: every feature,
+  element, section and note moves with the scan, one undo step. And named
+  **coordinate systems** as reference objects (made as X7 makes an
+  alignment, without moving anything): a sketch can be dimensioned to one,
+  and the STEP written in one (X39), which is how a part modelled square to
+  its own faces goes back into the assembly's frame. *Done when:* the plate,
+  modelled, then re-aligned to a hole's centre, fits the scan to the same
+  figure as before, and its STEP in a second frame lands on the scanner's
+  coordinates.
+- **X9 · app · M · P2 · Aligned to a CAD part or another scan, from
+  Studio.** "Import a STEP" as a **reference**, not as bodies: the scan is
+  laid on it by best fit (`deviation_align`, there), by three or more pairs
+  of points clicked on each, or by datums picked on its faces (the
+  mechanism of `ROADMAP.md` B7). For the job both programs call "update the
+  CAD to as built": you model against the old part and the scan at once.
+  *Done when:* the M12's scan, turned and moved, is laid on its STEP by
+  three pairs within 0.05 mm of the best fit.
+- **X10 · both · M · P1 · Reference geometry: the finders, and the last
+  few methods.** The engine constructs planes twelve ways, lines six and
+  points eight (`element_construct`; Studio's Construct lists them). What
+  it lacks against Design X:
+  - **The axis a region is turned about** and **the direction a region is
+    pulled along** (the two finders of section 4). For a whole part the
+    app tells a turned one by its sides' normals all running through one
+    line, and reads the walls' lean against a pull it is given
+    (`walldraft.js`, `scan_draft`); a finder aimed at one region, in the
+    engine, is new. X16's wizards stand on both.
+  - Planes: the mean of several planes; at the scan's furthest point along
+    a direction (the top of a dome, the end of a casting); from the view (a
+    line drawn across the screen, the plane seen edge on). Points: the
+    scan's furthest point along a direction. Lines: through a point
+    parallel to another.
+  - Each made thing remembers what it was made from and follows it (an
+    offset plane moves with its parent), as features do.
+  - In Studio, each method on the Reference tab as a button with a small
+    picture of what it takes, not one "Construct" box with a list of
+    thirty names; the method is chosen for you from what is picked (two
+    planes picked: their mid-plane, or the line where they meet).
+
+  *Done when:* each new method has a test in the engine against a made-up
+  scan with the true answer known, the pull direction of the moulded cover
+  is found within 0.2° from one wall region, the shaft's axis within
+  0.02 mm from one step's region, and two planes picked in Studio offer
+  their mid-plane and their line without a list being opened.
+- **X11 · both · M · P1 · Fits held to an intent, and round numbers.** The
+  engine's fits take `orient` (parallel or square to something) already.
+  Added: a cylinder, cone or sphere at a **given radius**; **coaxial** with
+  an axis; **through** a point; a plane at a **given distance** from
+  another; a cone at a given angle. In the box, each fit shows the free
+  fit's number beside the nearest round value and the nearest standard
+  (the report's tables: "7.96 · Ø8 · M8 clearance is 8.4") with how many
+  sigmas off each is, and a click takes one. **Relate them**: fitted things that are
+  nearly parallel, square, in one plane or on one axis are offered with
+  their evidence, as a sketch's pieces are, and taken together in one step
+  (QuickSurface's Auto constrain primitives). The fit is drawn on the scan
+  before it is kept, the scan under it coloured by its miss, with the form
+  error, the share of the region it covers and a small histogram. *Done
+  when:* on the flange, the bolt holes fitted free differ from each other
+  by the scan's noise; fitted "equal, Ø6.6, on one circle about the bore"
+  they are exact, every hole's miss is under the noise, and the box said so
+  before OK.
+
+### Phase 2 · Sketching on the scan
+
+Already listed: **`STUDIO.md` W67** (the scan shown under the sketch, P1,
+asked for by name) and **W70**.
+
+- **X12 · app · M · P1 · A sketch from the scan, one box, dragged.**
+  "Sketch from the scan's cut" today asks for a plane and a height, then
+  cuts. One box in its place:
+  - *Where:* a plane (a region, a face, an element, X, Y or Z), and an
+    arrow in the view that drags it along its normal; the cut is redrawn as
+    it moves (the engine cuts in milliseconds), so you see the profile
+    appear and stop where it is cleanest. Or *through an axis*, with an arc
+    to drag its angle, for a turned part's half profile.
+  - *What:* the **cut** at the plane; or the **outline** of a band of the
+    scan either side of it (a depth, dragged), for walls that lean or are
+    rounded at the plane (the engine's `through` and shadow sections); or
+    **several levels** laid on one sheet.
+  - *How fine:* the Detail slider and tolerance of the engine's fit, the
+    pieces redrawn as it moves.
+  - OK makes the sketch with its fitted pieces, relations within the noise
+    taken if ticked.
+
+  *Done when:* the bracket's side profile is a closed sketch in four
+  actions (pick the face, drag in, OK, Done), and the cut follows the arrow
+  at 15 frames a second on a scan of a million triangles.
+- **X13 · both · L · P1 · The sketch editor's missing tools.** The editor
+  (`server/public/sketcher.js`) has line, rectangle, arc, circle, curve,
+  construction, trim, a corner round, relations by button and dimensions.
+  To add, each as a tool with a key: **mirror** about a line (the copies
+  held symmetric); **offset** of picked pieces by a distance (the engine's
+  `inset` moves a whole profile only); **extend** to the next piece;
+  **split** at a point; a corner **chamfer**; **slot**, **polygon** and
+  **ellipse** (the engine draws them; the editor has no button);
+  **pattern** in a row and round a point (the engine's, no button);
+  **project** a body's edges and **cut the body** at the sheet (the
+  engine's `project`); **fit here**: drag along a stretch of the cut and
+  get a line, an arc or a curve through just that stretch (the engine's
+  `fit.within`); **text** (engine: outlines from a font, for a part number
+  embossed); a **stroke** drawn along the cut recognised as a rectangle, a
+  slot or a hexagon and made as one (QuickSurface's; the engine's fit
+  already answers "not round: 6 flats"). *Done when:* the fulcrum's profile is redrawn from nothing in
+  the editor using mirror, offset and a slot, and builds the same solid.
+- **X14 · app · M · P2 · A sketch's state seen, and sized in one go.** As
+  CAD sketchers show it: pieces still free in one colour, held in another,
+  over-held in red (`solve.underConstrained` says which); a count in the
+  bar ("3 free"). **Size it all** puts on the dimensions that are missing,
+  each at the round value within the noise where there is one and at the
+  measured value where there is not, the round ones marked so you can see
+  what was assumed. On a dimension, Tab steps through "as measured · round
+  · standard". Relations the pieces nearly have (`reverse_sketch_candidates`)
+  are drawn as faint marks on the sheet to click, not only listed. *Done
+  when:* the plate's outline goes from fitted to fully held in two clicks,
+  and every assumed value is in the report's list of what was chosen.
+- **X15 · engine · L · P2 · Curves in 3D on the scan.** A feature kind
+  `curve`: a spline through points clicked on the scan (each kept on it);
+  along a crease the scan has (`reverse_network_suggest_creases` finds
+  them); along a region's rim; along the
+  sharp edge two regions would meet in were they carried on, under a round
+  or a worn corner (Design X's virtual sharp edge); where two surfaces or a surface and a plane
+  meet; a sketch dropped onto a surface; a tube's traced centreline; a
+  curve offset along the surface. Taken as a sweep's path, a loft's guide
+  (X17), the line a face is split along (X21), a surface's edge (X24), a
+  pattern's path (X20). In the view: points dragged along the scan, the
+  curve's distance from the scan shown as on a sketch. *Done when:* a
+  handle's centreline drawn in six clicks sweeps a profile that fits its
+  scan as well as the traced route does.
+
+### Phase 3 · Solids
+
+- **X16 · app · L · P1 · Wizards: from regions to a sketch and a feature.**
+  Five boxes on the Solid tab, each a chain of engine tools the app already
+  calls one by one, previewed against the scan before anything is kept, and
+  leaving ordinary features (a plane, a sketch, a feature) in the history to
+  edit:
+  - **Extrude from regions.** Pick the wall regions (or one "pulled"
+    region), or the flat top. It finds the direction (X10), cuts square to
+    it where the profile is cleanest, fits the sketch, reads both ends off
+    the scan (`toScan`, or the flat regions that cap it), reads the draft
+    (`scan_draft`), and shows add or cut by which side the scan is on.
+  - **Revolve from regions.** Pick turned regions: the axis, a half cut
+    through it at the angle clear of holes, the fitted profile closed on
+    the axis.
+  - **Pipe.** A click on a tube: the centreline traced
+    (`reverse_scan_tube_trace`), its diameter and bend radii read, swept;
+    a wall if the inside was scanned.
+  - **Loft through stations.** A path (a curve, an axis, a centreline) and
+    a count: planes along it, each cut fitted like the first (`sections`,
+    `fit.like`), lofted.
+  - **Primitive.** A region whose kind is a cylinder, cone, ball, ring or
+    box: the solid itself, sized and placed.
+
+  The built-in route becomes the same wizards run over every region, so a
+  part it gets wrong is corrected region by region rather than started
+  again. *Done when:* the bench plate, bracket, shaft and flange are each
+  modelled from an empty tree by wizards alone to the fit the AI model
+  reaches, the plate in under five minutes by the clock.
+- **X17 · engine · L · P2 · Sweep and loft to parity.** Sweep: one or two
+  **guide curves** the profile is scaled to; the profile kept square to the
+  path or to a fixed direction; a **twist** in degrees; several profiles
+  along one path. Loft: **guide curves**; at each end **tangent to** the
+  face it starts on or **square to** its sketch, with a weight; **closed**
+  (the last section joined to the first); smooth through more than two
+  sections without folding (`loftFold.ts` reports folds today). *Done when:*
+  a made-up duct (a rectangle to a circle on a bent path) and the wing of
+  the agent rounds are each one feature, within tolerance of their meshes,
+  and export clean.
+- **X18 · engine · L · P2 · Rounds beyond an edge at one radius.** A round
+  between two **sets of faces** (which crosses the small edges that stop an
+  edge round); a **full round** over a thin wall's top; **corners** where
+  three rounds meet set back and blended, not left to the kernel; a round
+  that keeps **curvature** across its seams (a conic or G2 section) for
+  styled parts; and for every round that fails, the largest radius that
+  would build, said in the box (the engine says it for some). Open CASCADE
+  gives less here than Parasolid: this item is held to what can be made to
+  work, and X2's list says how much it matters. *Done when:* on a made-up ribbed cover the rib tops carry full rounds and
+  the base a round across its split walls, or the box says in plain words
+  why not and what would.
+- **X19 · both · M · P3 · Holes by their standard, ribs, thin walls.**
+  Past parity: neither program has a hole feature by its pages. Kept
+  because the report already knows which screw a hole is for. A
+  hole as one feature with a form: plain, **counterbored**, **countersunk**,
+  **tapped** (the thread with it), its sizes from the tables the report
+  already matches against, placed on a point, a region or a pattern, and
+  read off the scan as a whole (the countersink's angle and diameter are
+  read today, the counterbore by its two cylinders). A **rib**: an open line
+  in a sketch, a thickness, pulled to the next faces either way, with
+  draft. A **thin extrude**: an open profile given a wall. *Done when:* the
+  chamfered block's counterbored holes are one feature each (or one and a
+  pattern), named in the tree by the screw they take.
+- **X20 · both · M · P2 · Patterns of features, along a curve, with gaps,
+  from the scan's own count.** A pattern takes **features** (a pocket with
+  its round and its hole) as well as a body, in a row, a grid, round an
+  axis, or **along a curve** (X15); single copies can be **left out** by a
+  click on their preview. And one button from reading to feature: "Repeats
+  round an axis" (`scan_pattern`) answers a count and a pitch; **Make the
+  pattern** takes the feature picked and repeats it so, each copy's fit to
+  the scan shown, a copy that does not match the scan (a missing tooth, a
+  blocked hole) marked. *Done when:* the flange's bolt circle is one hole,
+  one click on "Make the pattern", and a part with one of six holes plugged
+  shows that copy in red.
+- **X21 · engine · M · P2 · Faces replaced, split and carried on.**
+  **Replace a face**: a face of the body swapped for a surface fitted to
+  the scan there, the neighbours carried on or cut back to meet it (the
+  main window's "Cut the part to this surface" does a special case by a
+  split; this is the general one). **Split a face** along a sketch or a
+  curve, so one half can be drafted, moved or coloured. **Extend** a
+  sheet's edge by a distance, straight or following its curvature;
+  **untrim** a face back to its whole surface. **Refit a brought-in body**: the faces of a STEP imported as
+  bodies moved onto the scan, each held tightly, loosely or left alone
+  (Design X's Refit; `reverse_feature_refit` does it for a feature's own
+  numbers today). *Done when:* the housing's
+  flat roof is replaced by its fitted dome in one feature that survives a
+  change of the wall's height.
+- **X22 · both · S · P3 · A shell at the scan's own wall.** Shell and
+  thicken take `thickness: "fit"`: the wall read off the scan where both
+  skins were scanned (`thickness_measure`), with its spread, and the round
+  value offered. Faces given their own thickness. *Done when:* the housing
+  shells to the round value of its own wall, read with its spread, without
+  a number typed.
+
+### Phase 4 · Surfaces
+
+- **X23 · both · M · P1 · One fitted surface, with its controls.** The
+  `surface` feature takes a region (X6) or the selection (X3). In the view:
+  its net drawn on it, the count each way on two sliders with the fit's
+  miss redrawn live (it fits in 10 to 20 ms); an arrow to **turn its flow**
+  so the net's lines run along the shape, not across it; how far it reaches
+  past the region (`expandPct`), dragged. Each edge can be **held** to a
+  neighbouring face, in contact or tangent (the patch network has `side`
+  for this; the single surface has not). *Done when:* the domed cover's
+  roof is fitted from its region in three clicks, tangent to the wall's
+  round along one edge to within 0.5°.
+- **X24 · both · L · P1 · Surfaces trimmed, carried on, filled and sewn by
+  hand.** A **Trim** box in which surfaces and bodies cut each other and
+  the pieces are shown apart, each clicked to keep or drop, with the result
+  previewed and the open edges that remain drawn in red (the engine's
+  `trim` decides by itself today and answers "not closed, N open edges").
+  **Extend** (X21). **Fill**: a gap bounded by edges closed with a patch, in
+  contact or tangent to each neighbour, three to six sides and more by
+  splitting (the network's cell fill, offered on a body's open edges).
+  **Sew** with a tolerance, saying what it joined and what is still open.
+  **Offset** a surface. **Cut a body by a surface** (`split`) with the side
+  to keep clicked. *Done when:* a part made on purpose of four planes, a
+  cylinder and one fitted surface is closed into a valid solid by hand, in
+  the order a QuickSurface tutorial does it, and its STEP reads back
+  closed.
+- **X25 · engine · L · P1 · An automatic surface that always closes.**
+  `reverse_network_auto` lays patches along the scan's creases and leaves
+  out what it cannot lay out (the bracket: 72 %). Two modes, as Design X
+  names them. **Mechanical**: as now, the creases kept, with the regions it
+  cannot lay out today (the two no cut stays inside, the tangle, the cells
+  whose maps fold) closed by a fallback. **Organic**: no creases wanted; an
+  even four-sided layout over the whole mesh from a field of directions
+  (the principal curvatures, smoothed), a target count of patches on a
+  slider, every watertight mesh closed, always. Both answer what they do
+  now: the share within tolerance, the worst patch, the worst angle. The
+  result is one feature; X27 edits it. *Done when:* the eight bench scans,
+  the cap, the Artec gear and ten organic meshes from public sets each
+  come out a closed, valid solid that reads back from STEP, 99 % within
+  0.1 mm (organic: within three times the scan's noise), none in over five
+  minutes.
+- **X26 · app · L · P1 · Patch networks drawn in Studio's view.** The
+  engine's drawing (corners clicked on the scan, an edge dragged out into
+  the next patch, a point put into an edge and dragged, C for a crease, the
+  wheel for a strip's spans, a click to fill, creases suggested and
+  accepted) works in the engine's own window. In Studio "Patch network by
+  curves" is a form. The same interaction in Studio's view, by
+  `reverse_network_create` and `reverse_network_edit`: the scan coloured by
+  curvature while the box is open, the patches shown as fitted within a
+  quarter of a second, a row per patch with its miss, the line of status
+  (patches, worst angle, worst gap), a body's edge picked as a boundary
+  with contact or tangent. *Done when:* the scooter cover's 2 × 3 network
+  of agent round 12 is drawn in Studio by clicks to the same figures.
+- **X27 · engine · L · P2 · A free-form cage's controls on a patch
+  network.** What QuickSurface's Free Form has beyond drawing: a **loop**
+  put across a strip in one click (every patch of the strip split, the
+  network staying four-sided); an edge **pulled out** into a new row along
+  its whole strip; **symmetry**, one half drawn and the other kept its
+  mirror across a plane, tangent across it; a patch or a corner **let go of
+  the scan** and placed by hand, for the part of a shape that is broken,
+  worn or was never scanned, the rest still fitted; corners where three or
+  five patches meet held smooth exactly (they are held near tangent today,
+  and the angle reported); a wall given to an open network in the same box
+  (`thicken`, refused both ways for several patches today). *Done when:* the
+  cap is modelled as one symmetric network with its worn rim let go and
+  drawn true, 99 % of the rest within 0.1 mm, zebra stripes (X30) unbroken
+  across every patch edge that is no crease.
+- **X28 · both · M · P2 · Free and prismatic in one part, joined well.**
+  `ROADMAP.md` A6 joins freeform pieces to a base of profiles where they
+  stand on a flat face. Left open there: the piece closed where it is cut
+  and with a hole through it; a part moulded all over. With X23 and X24 a
+  fitted surface replaces or cuts any face of a prismatic body, and with
+  X26 a network's edge runs along a body's edge tangent to its face: the
+  wizard for it is "this region is free: fit it and join it", from the
+  region's buttons (X6). *Done when:* the fridge bracket is profiles where
+  it is flat and surfaces where it is moulded, 95 % within tolerance, and
+  its wall thickness still a number to change.
+
+### Phase 5 · Checking
+
+- **X29 · app · M · P1 · The accuracy dock.** A panel that stays open down
+  the right of Studio (and can be closed): what is compared (the bodies,
+  the open sketch, the tool's preview, one feature, one region); the
+  tolerance and the range, typed or dragged on the colour bar; a histogram
+  with the share inside tolerance; the worst places as a list to click
+  (`STUDIO.md` W45 is the same list); "Only what I am working on". It is
+  **live in every tool's preview**: an extrude's depth dragged (W62)
+  recolours the scan under the preview before OK, as QuickSurface does,
+  using the app's own measure (`server/src/livemeasure.js`, which agrees
+  with the engine to 0.2 %) so that it keeps up. *Done when:* dragging a round's
+  radius from 1 to 4 mm recolours the scan beside it at ten frames a
+  second, and the figure shown at rest equals `reverse_body_compare`'s.
+- **X30 · both · M · P2 · The body's own shape, analysed.** Looks for the
+  part in the view, chosen in the dock: **curvature** (colour); **zebra**
+  stripes and a mapped room, to see a kink in a highlight; **continuity**
+  along each edge between two faces, in contact, tangent or curvature, as
+  a colour on the edge with the angle and the jump (the engine reads it for
+  a network; here for any two faces); **draft** against a pull direction
+  with undercuts in red (`scan_draft` reads the scan; this reads the body);
+  **wall thickness** of the body with thin places marked (the fin check,
+  `server/src/fins.js`, is one case). Zebra, curvature and draft are
+  shaders on the page; continuity and thickness are the engine's. *Done
+  when:* on a made-up body with one tangent and one merely touching edge
+  the two read as such, and a made-up cover with one undercut rib shows it
+  red at its pull direction.
+- **X31 · app · M · P2 · Measured between anything, and kept.** Measure in
+  Studio takes any two picked things (a point on the scan, a fitted
+  element, a face, an edge, a corner, an axis) and gives the distance, the
+  angle, the radius, with the scan's value and the body's side by side
+  where both exist. A reading can be **pinned**: a tag in the view with a
+  leader, listed under Objects, updated when the part changes, printed in
+  the inspection PDF. *Done when:* a pinned reading, a bore to an edge with the scan's value
+  beside the body's, follows a change of the plate's length and is in the
+  PDF.
+
+Already listed: **`ROADMAP.md` B7** (inspection by datums and limits) and
+**D8** (a drawing of the part).
+
+### Phase 6 · History and parameters
+
+- **X32 · app · M · P2 · History to parity.** Features **dragged** to a new
+  place (Move up and down exist), refused with the reason where the engine
+  refuses; **groups** to fold (the engine has folders for bodies); a
+  feature's **parents and children** lit on hover and listed (the rows
+  carry `uses`); **Hold the rebuild**, so five edits build once (the
+  engine's batch `build: "end"`); **copy** a feature with its sketch to
+  another place or plane; a failed feature's box opening on the field that
+  failed. *Done when:* a pocket's sketch, cut and round are copied to a
+  second face in one action and edited apart.
+- **X33 · app · S · P3 · Variants from a table.** The parameters as a table
+  with a column per variant ("M6", "M8", "M10"), one built at a time, each
+  exported with its name. Neither program has it; SOLIDWORKS users expect
+  it. *Done when:* the flange in three bolt sizes is three STEPs from one
+  part.
+
+Already listed: **`STUDIO.md` W48** (suppress and roll back from the main
+window), **W50** (undo for each thing done by hand), **W54** (edits kept).
+
+### Phase 7 · The mesh, inside the modelling window
+
+- **X34 · app · M · P2 · A Mesh tab in Studio.** `STUDIO.md`'s decision 5
+  keeps the tools that change the scan off the ribbon, since the part is
+  measured against the scan. Both programs have them a tab away. A **Mesh**
+  tab with the engine's mesh tools (fill holes, smooth, the smooth brush,
+  reduce, cut, delete the selection, remove islands, flip, and X35's), on
+  one rule that keeps the reason for decision 5: the scan **as opened** is
+  kept, the edited mesh is what tools read, and the dock (X29) says which
+  of the two the part is being measured against, with a switch. A mesh edit
+  is a step of the session's undo like any other. *Done when:* a notch in a
+  section, traced to a dent in the scan, is brushed smooth and the sketch
+  refitted without leaving Studio, and the inspection PDF still measures
+  against the scan as opened and says so.
+- **X35 · engine · M · P2 · The mesh tools the two have and this has not.**
+  **Defeature**: a selection replaced by the surface carried across from
+  round it (delete and tangent fill, in one step, previewed), for a boss,
+  lettering or a marker dot's scar. **Remesh** to even triangles of a given
+  size, edges kept. **Sharpen**: the scan's rounded-over edges made sharp
+  where two flat or evenly curved regions meet, by carrying both on to
+  their meeting line (regions give the two sides; Design X's Enhance
+  Shape). **Boundaries**: an open rim smoothed, carried on by a distance,
+  or fitted to a circle or a straight line. **Split**: the mesh cut along
+  a curve drawn on it (X15) or by a surface, each side a mesh of its own. *Done when:* each has its test
+  on a made-up mesh with the true shape known, and the sharpened bench
+  block's edges lie within the scan's noise of its true edges.
+
+Already listed: **`SCANRULER-0.15.md` SR14** (the engine's mesh tools on the
+cleanup page), **`CLEANUP.md` phase 8**.
+
+### Phase 8 · Out to CAD
+
+- **X36 · app · L · P1 · SOLIDWORKS: the macro proven, then a live
+  add-in.** `<part>_solidworks.bas` has never been run in SOLIDWORKS. First
+  that: the eight bench parts built by their macros in SOLIDWORKS, each
+  compared with its STEP by volume and by a body compare, every refused
+  step mended, as the Fusion script was (which found eight bugs no stand-in
+  could). Then what LiveTransfer and QSConnect are, with LiveTransfer's manners (a
+  step that will not build is stopped at, made by hand, and gone on from):
+  an add-in
+  (as `server/integrations/fusion/` is for Fusion) that lists the app's
+  parts, builds one into the open document as native features, and builds
+  it again where it stands when it changes in the app. *Done when:* of the
+  eight parts those whose plans name no missing step come out to 0.01 % of
+  their STEP's volume, with a feature tree a SOLIDWORKS user would not
+  redraw. **Needs SOLIDWORKS on this computer, and you to run it.**
+- **X37 · app · M · P1 · Sketches go over with their relations and their
+  sizes.** The scripts draw a sketch's pieces where they lie; in the CAD
+  program the sketch is then under-defined blue lines, and a parameter
+  drives extrudes, rounds and chamfers only. Each of the engine's relations
+  and dimensions has its twin in Fusion, SOLIDWORKS and FreeCAD: the script
+  adds them after the pieces, a dimension as a driving dimension tied to
+  the parameter of the same name, sketch planes tied to the faces or planes
+  they were made on. What a program refuses is named and the piece left
+  fixed where it is. *Done when:* the plate in Fusion and in FreeCAD has
+  fully defined sketches, and the block made higher there takes its
+  counterbores up with it (it keeps them where they were today).
+- **X38 · app · M · P2 · What a script cannot build goes over as its
+  body.** A plan with a thread, a fitted surface, a patch network or a gear
+  stops short today and names what is missing. Instead: the features up to
+  it are built natively, the body as it stands after the step that cannot
+  be built is brought in from a STEP at that point of the tree, and the
+  features after it are built on that, as both programs do with their
+  fitted surfaces. *Done when:* all eight bench parts and the cap arrive
+  whole in Fusion and FreeCAD, each tree saying which steps are native.
+- **X39 · app · S · P2 · What is written, chosen.** Under More files and in
+  Studio: which bodies; solids, or the surfaces alone; in which coordinate
+  system (X8); STEP AP214 or AP242, with names and colours; the units. And
+  said plainly beside it: IGES is on hold (`ROADMAP.md` D3), Parasolid is
+  not written.
+
+### Phase 9 · The window's controls
+
+Already listed and counted on: **`STUDIO.md` W62** (a handle in the view for
+a tool's main number), **W63** (keys for the commonest tools, the last tool
+again), **W49** (a right-click menu), **W51** (a flat view), **W43** (the cut
+capped and dragged), **W47** (a scale bar).
+
+- **X40 · app · M · P1 · What a click takes: a filter, a window, what lies
+  behind.** A small bar in Studio's view: Scan · Regions · Elements ·
+  Sketches · Faces · Edges · Corners · Bodies, each a toggle with a key;
+  with no tool open a click takes the nearest thing allowed, and a tool
+  sets the bar itself to what its field needs. **Shift + drag** draws a
+  window (to the right what lies inside, to the left what it touches, as
+  the engine's own window and CAD do). A second click in the same place, or
+  a held click, lists **what lies under the pointer** to choose from (the
+  face behind, the region under the body). Ctrl adds, as on the cleanup
+  page. An edge picked can be widened to its **tangent chain** or its
+  **loop**, a face to **every face of its feature**. *Done when:* twelve
+  edges of the bracket are picked for one round by one loop pick and one
+  window, and a region under a body is picked without hiding the body.
+- **X41 · app · M · P2 · What is shown, per object.** In Objects, each row:
+  an eye, a colour, a see-through slider, and for the scan its look:
+  shaded smooth, shaded flat, points, wire, by region, by curvature, by
+  deviation. Bodies: shaded, with edges, edges alone, see-through.
+  **Alone** (hide all else) and back. **Two views** side by side that turn
+  as one, the scan in one and the part in the other, or two looks of the
+  part. **Views kept by name** with the part. *Done when:* the cap is
+  worked with the scan by curvature at left and the network over a faint
+  scan at right, and the layout is there when the part is opened again.
+- **X42 · app · S · P2 · The mouse and keys you already know.** Settings ›
+  3D view has this app's, Fusion's, SOLIDWORKS' and FreeCAD's mouse. Added:
+  **Design X's** (from its guide and its Mouse Help overlay) and
+  **QuickSurface's** (published nowhere in writing: set from what you tell
+  or show), since they are the two your hands know. And a
+  table in Settings where any tool is given a key, kept with the settings,
+  shown in the tooltips and in Help › Keyboard. *Done when:* you turn, pan
+  and zoom a part in Studio without thinking about it on the first try.
+- **X43 · app · S · P3 · Panels moved, and a second screen.** Studio's left
+  column, the tool's box and the dock (X29) dragged to either side or off
+  into a window of their own (a second screen holds the tree and the dock),
+  the arrangement kept (`STUDIO.md` W55 keeps the windows' own places).
+
+### Phase 10 · Proof
+
+- **X44 · you and the app · L · P1 · The replacement test.** Seven of your
+  own scans, one of each kind of work: a machined plate or bracket; a
+  turned part; a casting with draft; a moulded shell (the cap); a bent
+  sheet part; a gear or a threaded part; one organic shape. Each is taken
+  from scan to a part open in your CAD, **by hand in Studio, no AI model**,
+  and then once more the app's own way. For each: the time by the clock,
+  the share within tolerance, the count of features, and a list, kept as
+  you go, of every moment you reached for something and it was not there or
+  did not work (X2 keeps the refusals by itself). Run once now as the
+  baseline (it will not get far before W60), and again after each phase.
+  Where you still hold a licence, the same part in QuickSurface or Design X
+  with the same clock is the comparison. What the list turns up becomes
+  items here. *Done when:* all seven are finished by hand in this app in no
+  more than one and a half times what the other program takes you, each at
+  or above its fit there, and you have done a month of real jobs without
+  opening either.
+- **X45 · app · S · P2 · "Where is it here?"** A page under Help, and the
+  command search (Ctrl+K) taught the same words: the names of Design X's
+  and QuickSurface's commands, each answered with this app's tool and
+  where it is. "Auto Segment" finds Segment; "Mesh Fit" finds Fit a
+  surface; "Accuracy Analyzer" opens the dock; "LiveTransfer" opens the
+  scripts. A command with no match here says so, with the item of this plan
+  that will add it. *Done when:* every command named in this document
+  finds its answer.
+
+## What this app has that the two lack, or have less of
+
+Kept, and not traded for parity; some are the reason to move.
+
+- **The part made by itself with no AI at all** (the built-in route), or by
+  an AI model of your choice, one on this computer included: free-form
+  pieces too, an honest verdict, and changed in words afterwards ("make the
+  two holes Ø8"). QUICKSURFACE AI (2027) builds prismatic parts through an
+  outside assistant; Design X's assistant answers questions.
+- **Your own agent in the modeller's seat** over MCP, as QuickSurface now
+  has too; here it also cleans the scan, and gets every tool this plan
+  adds: what you can click, it can call.
+- **What the scanner missed, inferred and marked so**: bores too deep,
+  undersides, broken parts rebuilt from their mirror, a replacement piece
+  cut at the break; every face of the part measured, partial or inferred.
+- **Numbers read with how sure they are**: a round, a draft, a chamfer, a
+  thread, a gear's module and teeth, a hole against the standard sizes, a
+  relation "1.3 sigmas from parallel".
+- **The inspection PDF**, the scan check's warnings (a doubled skin,
+  tracking drift, a warp), the scale from one caliper reading, the scanner's
+  calibration.
+- **Cleanup as a scanner program does it**, with marker dots and blocks
+  found, scans aligned and merged, presets, and batches.
+- **Sheet metal's flat pattern as a DXF, gears, threads, printing** (3MF,
+  slicers, printers).
+- **Named parameters with expressions**, versions of every part, a command
+  line for a night's batch.
+- **Local, yours, no seat to pay for.**
+
+## What is not matched, and why
+
+| What | Why | What instead |
+|---|---|---|
+| The Parasolid kernel | Both programs license it. This app's kernel is Open CASCADE, run inside the engine's browser. Rounds across awkward edges, shells and offsets of tight shapes, and booleans of touching faces fail more often and take longer; a build step has a five-minute limit. | X2 counts what fails on your parts; X18, X21 and X24 mend what matters most; the engine already retries booleans, guards volumes and names the cause. A part that will not round here still goes to your CAD with its history (X36 to X38), where its kernel rounds it. |
+| IGES | On hold by your decision of 17 November (`ROADMAP.md` D3): the kernel library the engine uses writes STEP and STL only. | STEP, which everything that reads IGES reads. Say so if a customer of yours still asks for IGES. |
+| Parasolid files (x_t) | No open writer. | STEP. |
+| The history rebuilt inside NX, Creo and Inventor (LiveTransfer; QSConnect for Inventor) | Each needs that program here to prove it (X36's lesson: nothing unrun counts). | STEP into them; Onshape and Inventor wait on `ROADMAP.md` decision 2. Named in [Decisions](#decisions-for-you). |
+| Other CAD programs' own files read in (CATIA, NX, Creo, SOLIDWORKS, Inventor: Design X Pro) | Each is its maker's format, read by licensed libraries. | STEP from that program; a STEP is brought in as bodies or as the reference (X9). |
+| Scanning straight into the program, probing arms | `CAPTURE.md`, set aside since 6 December for any maker's captures. | The inbox folder a scanner program exports into. |
+| Design X's point-cloud scale (hundreds of millions of points from long-range scanners) | Not your work as the plans describe it. | E57, LAS and PTX are read; X1 sets and says the limit. |
+| Texture and colour on the mesh | Its own plan (`engine/docs/texture-plan.md`). | — |
+| Their exact names and looks | Only the way of working is taken, never code, pictures or wording. | X45 answers their names. |
+
+## The order
+
+1. **First, so that there is a by-hand route at all:** W60 (Studio on a
+   scan), W41 (every tool works), W68, then X44 run once as the baseline
+   and X2 switched on.
+2. **Reading the scan (P1):** X3 selecting, X4 to X6 regions, X7 alignment,
+   X10 and X11 datums, X40 picking. After these, a prismatic part can be
+   set up by hand as in either program.
+3. **Sketch and solid (P1):** W67 the scan under the sketch, X12 the
+   dragged cut, X13 the editor's tools, X16 the wizards, W62 handles, X29
+   the dock. After these, QuickSurface Pro's prismatic work is covered;
+   run X44 again.
+4. **Surfaces (P1):** X23, X26, X24, X25. After these, its free-form work
+   and Design X's surfacing are covered for most parts.
+5. **Out (P1):** X36 SOLIDWORKS, X37 relations carried.
+6. **X1** beside all of it, measured at the start, mended as the figures
+   say.
+7. **The P2s by what X44 turned up**, likely: X27, X28, X15, X17, X20,
+   X30, X34 and X35, X38, X8, X9, X14, X21, X31, X32, X41, X42, X45, X18,
+   X39.
+8. **P3:** X19, X22, X33, X43.
+
+In sizes: 13 items are L, 25 are M, 7 are S; 21 are P1. Twenty need the
+engine (eight are the engine's alone, twelve are both; a Banana Scan pull
+request each, which you merge), and the engine's own are the long ones: X25,
+X27, X17, X18, X15. Built as `STUDIO.md` was,
+by subagents in rounds with each round looked at in the running app, the P1s
+are a matter of weeks, not days; the whole list of months. X44 decides how
+much of the P2 list you need at all.
+
+## Decisions for you
+
+1. **Which CAD is the target of the live link**: SOLIDWORKS (X36, as
+   `ROADMAP.md` decision 2 says), or is Fusion, which is done, enough for
+   your own work? X36 needs SOLIDWORKS installed here and you to run it.
+2. **Do you use QuickSurface's Free Form enough to want its cage** (X27, L,
+   engine)? The patch-by-patch drawing (X26) and the automatic surface
+   (X25) cover most of it. Proposed: build X26 and X25, decide X27 after
+   X44.
+3. **Mesh tools on Studio's ribbon** (X34) changes `STUDIO.md`'s decision
+   5. Proposed: yes, with the scan as opened always kept and named.
+4. **Regions kept with the part and read by the automatic routes** (X4): a
+   region you correct changes what the next run builds. Proposed: yes.
+5. **IGES stays on hold**, Parasolid files are not written, the
+   history is not rebuilt inside NX, Creo or Inventor. Say if a customer needs
+   one.
+6. **The seven parts of X44**: which scans. Proposed: the fulcrum or the
+   fridge bracket, a turned part of yours, the housing, the cap, a sheet
+   part, the Artec gear, and one organic scan you choose.
+7. **Design X's and QuickSurface's mouse schemes** (X42): wanted, or are
+   your hands on Fusion's by now?
+
+## Where it stands
+
+| Item | State |
+|---|---|
+| X1 to X45 | to do: written 23 December, none begun. Checked against `FEATURES.md`, `STUDIO.md`, `ROADMAP.md`, the ribbon's list and the engine's reference at `e53f0a7` as not there; nothing was run in the app for this plan. The two programs' side was set against their makers' pages the same day (see Sources for what could and could not be read). |
+| W41, W42, W60, W67, W68 | to do, in `STUDIO.md`; first here too. |
+
+## Sources
+
+The app: `FEATURES.md`, `STUDIO.md`, `ROADMAP.md`, `CLEANUP.md`,
+`server/public/studio/commands.js`, and in the engine
+`plugins/reverse/guides/model-reference.md`, `plugins/reverse/README.md`,
+`plugins/mesh-tools/README.md`.
+
+The two programs, read on 23 December 2026, not run. Those at the end of
+`ROADMAP.md`, and:
+
+QuickSurface (its maker's own):
+
+- [QuickSurface Pro](https://www.quicksurface.com/quicksurface-pro/), [the editions compared](https://www.quicksurface.com/compare-quicksurface-products/), [prices](https://www.quicksurface.com/price/), [FAQ](https://www.quicksurface.com/faq/)
+- [What's new in 2027](https://www.quicksurface.com/whats-new-quicksurface-2027/), [in 2026](https://www.quicksurface.com/whats-new-qs2026), [QUICKSURFACE AI](https://www.quicksurface.com/quicksurface-ai/)
+- [The workflow in nine steps](https://www.quicksurface.com/3d-reverse-engineering-workflow/), [the tutorials](https://www.quicksurface.com/?p=quicksurface_tutorials) (95 titles, a line and a video each)
+- [The 2027 brochure](https://irp.cdn-website.com/15430313/files/uploaded/QUICKSURFACE_brochure_2027_WEB.pdf) (the ribbon and the Main tab's order)
+- Second hand: [Novedge on QuickSurface 2024](https://www.novedge.com/blogs/news/quicksurface-2024-the-ultimate-reverse-engineering-software-for-parametric-design), [Shining 3D's EXModel table](https://www.shining3d.com/solutions/quicksurface/) (the same program under another name)
+
+Geomagic Design X:
+
+- Release notes [2026.2](https://s3.us-east-2.amazonaws.com/dl.geomagic.com/binaries/support/downloads/ApplicationInstallers/Design+X/GeomagicDesignX_ReleaseNotes_v2026.2.0_en-US.pdf) (2026.1 and 2025.1 beside it) and [2024.3](https://s3.amazonaws.com/dl.3dsystems.com/binaries/support/downloads/ApplicationInstallers/Design+X/GeomagicDesignX_ReleaseNotes_v2024.3.0_en-US.pdf)
+- [The plans compared, 2026](https://digitizedesigns.com/wp-content/uploads/2026/10/Geomagic_DesignX_Plan_Comparison_2026.pdf) (its maker's table, on a reseller's site; which plan has which command)
+- [The 2014 user guide](https://www.engineering.pitt.edu/contentassets/52314f399aba40fa86709314a569641c/geomagicdesignx2014userguide.pdf) (every command's options; old, so a name or an option may have changed)
+- Second hand, for prices and the plans in words: [Optimum Arc](https://www.optimumarc.com/blog/design-x-go-vs-plus-vs-pro/), [Hawk Ridge](https://hawkridgesys.com/blog/from-go-to-pro-geomagic-design-x-software), [GoEngineer](https://www.goengineer.com/geomagic-design-x/)
+- Not read: Hexagon's own product and plans pages (hexagon.com), which
+  refuse a program's reading.
+
+What could not be confirmed and is marked so where it matters: the list of
+kinds Design X sorts regions into; QuickSurface's relations by name, its
+mouse scheme, and the loops, pulled edges and mirroring of its Free Form.
+User reviews of either were too few to lean on.

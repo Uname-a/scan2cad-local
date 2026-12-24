@@ -85,9 +85,11 @@ test('the CSV: the head a line a field, then the characteristics, then the place
 
 test('written beside the report, and what was typed runs in none of them', async () => {
   const result = checked()
+  result.inspect.sizes.list[0].lower = 73.8 + 0.1 + 0.0001
   await writeInspection({ result, outDir: dir, base: 'plate', brand: { company: 'A & B' } })
   const json = JSON.parse(fs.readFileSync(path.join(dir, 'plate_inspection.json'), 'utf8'))
   assert.deepEqual([json.format, json.layout, json.inspector, json.company], ['scan2cad-inspection', 1, TAG, 'A & B'])
+  assert.deepEqual([json.characteristics[0].lower, json.bestFit.rmsMm], [73.9001, 0.02])
   assert.ok(fs.readFileSync(path.join(dir, 'plate_inspection.csv'), 'utf8').startsWith('\ufeffproject,"\'=HYPERLINK'))
   const html = renderInspection(result, { outDir: dir, base: 'plate' })
   assert.ok(!html.includes('<img src=x') && html.includes('&lt;img src=x'))

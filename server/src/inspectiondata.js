@@ -45,7 +45,9 @@ export function inspectionData(r, { company = null, app = null } = {}) {
     scan: some({ file: r.scanFile, triangles: r.scan?.triangles, sizeMm: r.scan?.size }),
     calibration: r.calibration ? some({ name: r.calibration.name, date: r.calibration.date, uPct: r.calibration.uPct }) : null,
     scannerCheck: i?.check ?? null,
-    verdict: some({ result: verdictWord(r), withinPct: iv?.withinT ?? r.review?.withinT, toleranceMm: iv?.T ?? r.tolerance?.T, passPct: iv?.passPct, lowPct: iv?.lowPct, highPct: iv?.highPct, words: iv?.words, rmsMm: r.review?.rms, p95Mm: r.review?.p95 }),
+    verdict: some({ result: verdictWord(r), withinPct: iv?.withinT ?? r.review?.withinT, toleranceMm: iv?.T ?? r.tolerance?.T, passPct: iv?.passPct, lowPct: iv?.lowPct, highPct: iv?.highPct, words: iv?.words }),
+    // The colour map's, which stays by best fit where the verdict goes by datums.
+    bestFit: some({ rmsMm: r.review?.rms, p95Mm: r.review?.p95 }),
     setBy: d ? { how: 'datums', set: d.set, ...some({ movedMm: d.movedMm, turnedDeg: d.turnedDeg, plusMinusMm: d.u }), datums: d.list.map((x) => some({ letter: x.letter, kind: x.kind, side: x.side, at: x.at ?? x.face, points: x.n, seenPct: x.seenPct })) } : i ? { how: 'best fit', ...some({ rmsMm: i.fit?.rms, points: i.fit?.matched }) } : null,
     characteristics: characteristicsOf(i ?? {}).map(({ verdict, unit, cut, tolMm, u, off, ...x }) => ({ ...x, unit: { '°': 'deg', '%': 'percent' }[unit] ?? unit, toleranceMm: tolMm, plusMinus: u, offNominal: off, cut: cut ? { ...cut, name: cutName(cut) } : null, result: WORD[verdict] })),
     places: placesOf(r.review ?? {}).map((p) => some({ no: p.n, kind: p.kind, deepestMm: p.mm, volumeMm3: p.mm3, areaMm2: p.area, at: p.at, region: p.region })),
@@ -69,9 +71,12 @@ export function inspectionCsv(d) {
   return csvOf(rows)
 }
 
+/** A limit worked out from a size and what it may be off by (73.9 + 0.0001), without the last figures of the sum. */
+const tidy = (_, v) => (typeof v === 'number' ? Number(v.toFixed(6)) : v)
+
 /** Both files written beside the report. The CSV has a byte order mark, so that Excel reads it as UTF-8. */
 export function writeInspectionData(outDir, base, r, about) {
   const data = inspectionData(r, about)
-  writeFileAtomic(path.join(outDir, `${base}_inspection.json`), `${JSON.stringify(data, null, 2)}\n`)
+  writeFileAtomic(path.join(outDir, `${base}_inspection.json`), `${JSON.stringify(data, tidy, 2)}\n`)
   fs.writeFileSync(path.join(outDir, `${base}_inspection.csv`), `\uFEFF${inspectionCsv(data)}`)
 }

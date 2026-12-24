@@ -85,7 +85,7 @@ export async function editFeature(id) {
   if (row.kind === 'sketch') return (await settle()) ? editSketch(id) : undefined
   // The words and the picture of the ribbon's tool for its kind; every field is shown, for each may be what is to change.
   const like = COMMANDS.find((c) => c.kind === row.kind)
-  await openBox({ name: `edit:${id}`, title: t('Edit {name}', { name: row.name }), tip: '', icon: like?.icon ?? null, like: like && { tab: like.tab, labels: like.labels, picks: like.picks, lists: like.lists }, kind: row.kind, editing: id })
+  await openBox({ name: `edit:${id}`, title: t('Edit {name}', { name: row.name }), tip: '', icon: like?.icon ?? null, like: like && { tab: like.tab, labels: like.labels, picks: like.picks, lists: like.lists, oneOf: like.oneOf, oneOfWhen: like.oneOfWhen }, kind: row.kind, editing: id })
 }
 
 /** The view's own cutaway, by the button that opens its controls. */

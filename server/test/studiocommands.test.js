@@ -77,6 +77,29 @@ test('a sweep asks for its path, unless it goes by points', () => {
   assert.deepEqual(wrong({ profile: 1, route: { bendRadius: 2 } }), ['route.points needed'])
 })
 
+test('one of several fields asked for: the first marked, and only while the tool cannot do without', () => {
+  const num = { type: 'number' }
+  const wrong = (id, properties, held) => {
+    const entry = commandOf(id)
+    const hints = hintsFor(entry, (x) => x)
+    const fields = fieldsOf(schemaFor(entry, { type: 'object', properties }), { hints })
+    return problemsOf(fields, rawOf(fields, held), !hints.oneOfWhen || hints.oneOfWhen(held) ? hints.oneOf : []).map((p) => p.path)
+  }
+  const extrude = { sketchId: num, face: { type: 'object', properties: { body: num } } }
+  assert.deepEqual([wrong('extrude', extrude, {}), wrong('extrude', extrude, { sketchId: 1 }), wrong('extrude', extrude, { face: { body: 1 } })], [['sketchId'], [], []])
+  assert.deepEqual(wrong('extract', { element: num, section: num }, {}), ['element'])
+  assert.deepEqual(wrong('wrap', { surface: num, region: num }, { region: 2 }), [])
+  assert.deepEqual(wrong('move-body', { translate: num, rotate: num, copy: { type: 'boolean' } }, {}), ['translate'])
+  // A hole into a flat face is given a size; down a bore, or on a cylinder fitted, it has one.
+  const was = session.state
+  session.state = { elements: [{ id: 1, kind: 'cylinder' }, { id: 2, kind: 'line' }] }
+  const hole = (axis, more = {}) => wrong('hole', { axis: { type: 'object', additionalProperties: true }, radius: num, insert: { type: 'string' } }, { axis, ...more })
+  assert.deepEqual([hole({ kind: 'point', face: 3 }), hole({ kind: 'element', id: 2 })], [['radius'], ['radius']])
+  assert.deepEqual([hole({ kind: 'point', face: 3 }, { insert: 'M3' }), hole({ kind: 'face', face: 3 }), hole({ kind: 'element', id: 1 })], [[], [], []])
+  session.state = was
+  assert.deepEqual(['line-two-points', 'line-coords', 'plane-symmetry'].map((method) => wrong('construct', { refs: { type: 'array', items: num }, method: { type: 'string' } }, { method })), [['refs'], [], []])
+})
+
 test('a patch network by curves asks for a point in each region to fill', () => {
   const draw = commandOf('network-draw')
   const point = { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 }

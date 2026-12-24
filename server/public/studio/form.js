@@ -85,7 +85,7 @@ const helpOf = (f) => (f.help && isLength(f, f.label) ? unitWord(f.help) : f.hel
 /**
  * The form of a schema drawn into el.
  * opts: { value: the fields of a feature being edited, start: fields given beforehand to something new, hints (formmodel's, and
- *   first: [keys] shown first in that order, the others under "More"), defs,
+ *   first: [keys] shown first in that order, the others under "More"; oneOfWhen(value): whether one of oneOf is wanted now), defs,
  *   lists: { sketches, bodies, features, elements, parameters, sections, dimensions } of [{ id, name, kind? }],
  *   pick(kind, { multiple, hint }) → Promise (studio/view.js pick; null when given up),
  *   resolve(kind, picked) → Promise: a picked face or edge found on the engine's body (formmodel's pickResolver); null when it is not there,
@@ -116,8 +116,12 @@ export function schemaForm(el, schema, opts = {}) {
   const lines = h('datalist', { id: `${id}-params` })
   for (const p of lists.parameters ?? []) lines.append(h('option', { value: p.name ?? String(p.id) }))
 
+  /** The fields of which one is wanted, as the form stands. */
+  const oneOf = () => (!opts.hints?.oneOfWhen || opts.hints.oneOfWhen(valueOf(fields, raw)) ? opts.hints?.oneOf : [])
+
   function changed(path) {
     if (!alive) return
+    for (const m of root.querySelectorAll('.sf-asked')) m.hidden = !oneOf()?.length
     // What was said of a field, or of what it is part of, no longer stands.
     for (const at of [...spots.keys()]) if (path !== undefined && (at === path || path.startsWith(`${at}.`) || at.startsWith(`${path}.`))) say(at, null)
     onChange()
@@ -152,7 +156,8 @@ export function schemaForm(el, schema, opts = {}) {
     return box
   }
 
-  const labelled = (f, name, forId) => h('label', { for: forId, title: helpOf(f), class: 'sf-label' }, unitWord(name), f.required || f.asked ? h('span', { class: 'sf-need', 'aria-hidden': 'true' }, ' *') : null)
+  const star = (f) => (f.required || f.asked ? h('span', { class: f.required ? 'sf-need' : 'sf-need sf-asked', 'aria-hidden': 'true', hidden: !f.required && !oneOf()?.length }, ' *') : null)
+  const labelled = (f, name, forId) => h('label', { for: forId, title: helpOf(f), class: 'sf-label' }, unitWord(name), star(f))
   const common = (f, bare, name) => ({ title: helpOf(f), ...(bare ? { 'aria-label': name } : {}), ...(f.required ? { 'aria-required': 'true' } : {}) })
   const unit = (f) => (f.unit ? h('span', { class: 'sf-unit' }, f.unit === 'mm' ? unitWord() : f.unit) : !inches() ? null : isLength(f) ? h('span', { class: 'sf-unit' }, unitWord()) : ['number', 'expression'].includes(f.kind) && EITHER.has(f.key) ? h('span', { class: 'sf-unit' }, t('mm or °')) : null)
   const line = (box, label, ...kids) => box.append(h('div', { class: label ? 'sf-line' : 'sf-line bare' }, label, h('div', { class: 'sf-cell' }, ...kids)))
@@ -327,7 +332,7 @@ export function schemaForm(el, schema, opts = {}) {
 
   function listBox(f, box, at, path, { bare, name }) {
     const nid = newId()
-    const label = bare ? null : h('span', { class: 'sf-label', id: nid, title: helpOf(f) }, unitWord(name), f.required ? h('span', { class: 'sf-need', 'aria-hidden': 'true' }, ' *') : null)
+    const label = bare ? null : h('span', { class: 'sf-label', id: nid, title: helpOf(f) }, unitWord(name), star(f))
     const row = (i) => ({
       get: () => at.get()?.[i],
       set: (v) => {
@@ -559,7 +564,10 @@ export function schemaForm(el, schema, opts = {}) {
       // A part no field shows (the engine names a list's inside, a shape's word): said of the nearest field it is in.
       let at = p.path
       while (at && !spots.has(at)) at = at.includes('.') ? at.slice(0, at.lastIndexOf('.')) : ''
-      if (at) say(at, problemText(p, fieldAt(at)?.unit), shortHelp(helpAt(at)))
+      // What is missing by its name in the box: what the engine says of it tells how it is given, not what to give.
+      const missing = at && p.why === 'needed' && !p.text && !spots.get(at).box.classList.contains('sf-axis')
+      if (missing) say(at, t('Needed: {field}', { field: unitWord(spots.get(at).name) }))
+      else if (at) say(at, problemText(p, fieldAt(at)?.unit), shortHelp(helpAt(at)))
       else loose.push(p.path ? `${p.path}: ${problemText(p)}` : problemText(p))
     }
     general.replaceChildren(...loose.map((x) => h('div', {}, x)))
@@ -610,7 +618,7 @@ export function schemaForm(el, schema, opts = {}) {
     value,
     /** Resolves once a pick that has ended is in its field (the engine is asked for its face or edge first): false where that failed. */
     picked: () => taken,
-    problems: () => problemsOf(fields, raw, opts.hints?.oneOf),
+    problems: () => problemsOf(fields, raw, oneOf()),
     show,
     /** Set the field at a path ('radius', 'extent.to', 'edges.0') to a value; undefined empties it. */
     set(path, v) {

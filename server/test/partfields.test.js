@@ -33,12 +33,14 @@ test('kept: only those filled in, on one line but for the note, none too long', 
   assert.equal(fieldsOf({ partNumber: 1234 }).partNumber, '1234')
   assert.equal(fieldsOf({ revision: 'x'.repeat(99) }).revision.length, 40)
   assert.deepEqual(fieldsOf(null), {})
+  assert.deepEqual(fieldsOf({ project: ' Pumps ', serial: 17, inspector: 'M. B.' }), { project: 'Pumps', serial: '17', inspector: 'M. B.' })
 })
 
 test('printed: the material and process apart from the description’s other words, each once', () => {
   const job = { description: 'Material: Steel. Process: cast. A pump hub', fields: { material: 'Steel', process: 'cast', partNumber: 'PH-7' } }
   assert.deepEqual(printedFields(job), { partNumber: 'PH-7', material: 'Steel', process: 'cast', description: 'A pump hub' })
   assert.deepEqual(fieldLines(printedFields(job), (s) => s).map((x) => x.label), ['Part number', 'Material', 'Process', 'Description'])
+  assert.deepEqual(fieldLines({ inspector: 'B', serial: '3', project: 'P' }, (s) => s).map((x) => x.label), ['Project', 'Serial number', 'Inspector'])
   // A part made before there were fields: its description whole.
   assert.deepEqual(printedFields({ description: 'Material: Steel. A hub' }), { description: 'Material: Steel. A hub' })
   assert.deepEqual(printedFields({ description: '' }), {})

@@ -80,7 +80,7 @@ export function recordOf({ job = {}, result = {}, files = [], report = null, ver
     trim: null,
     cleanup: { before: result.cleaned ?? null, preset: job.cleanPreset?.name ?? null },
     preparation: (result.prep ?? []).map((p) => (typeof p === 'string' ? p : p?.step ?? null)).filter(Boolean),
-    alignment: result.inspect ? { reference: result.inspect.reference ?? null, fit: result.inspect.fit ?? null } : result.orientation ? { orientation: result.orientation } : null,
+    alignment: result.inspect ? { reference: result.inspect.reference ?? null, fit: result.inspect.fit ?? null, ...(result.inspect.datums ? { datums: pick(result.inspect.datums, ['set', 'list', 'movedMm', 'turnedDeg', 'u', 'gone', 'missing']) } : {}) } : result.orientation ? { orientation: result.orientation } : null,
     tolerance: result.tolerance ?? null,
     // own: what is measured was changed by hand since, on this part alone.
     plan: job.plan ? pick(job.plan, ['id', 'name', 'rev', 'sha256', 'own']) : null,

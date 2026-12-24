@@ -108,8 +108,16 @@ const CLEANABLE = new Set(['done', 'target_reached', 'not_done', 'changed', 'fai
 /** A part with something to show for it: changed, kept and gone back to. */
 const FINISHED = new Set(['done', 'target_reached', 'not_done', 'changed'])
 const CHECKPOINT_FILES = ['checkpoint.json', 'checkpoint.bananascan', EDIT_SAVE]
+/** What the parts list keeps of a check against a CAD part: set by its datums, the share the verdict goes by too. */
+export const inspectBrief = (i) => ({
+  reference: i.reference,
+  pass: i.verdict?.pass ?? null,
+  rms: i.fit?.rms ?? null,
+  ...(i.datums?.set && i.datums.withinT != null ? { withinT: i.datums.withinT } : {}),
+})
+
 /** The readings the 3D view colours a part by (pipeline.js): without them the deviation view is empty. */
-const READING_FILES = ['scan-points.ply', 'deviation-scan.ply', 'deviation-reference.ply', 'markers-scan.ply', SCAN_POINTS_NOTE, MARK_POINTS]
+const READING_FILES = ['scan-points.ply', 'deviation-scan.ply', 'deviation-reference.ply', 'markers-scan.ply', 'scan-faces.bin', 'scan-datums.bin', SCAN_POINTS_NOTE, MARK_POINTS]
 
 /** The files (paths in the job folder, with /) that the kinds asked for would take from one job. */
 export function cleanableFiles(jobDir, kinds) {
@@ -1077,13 +1085,14 @@ export class JobStore {
    * What is measured on a finished check changed and read again (measurerun.js Measuring): its list, the verdict now,
    * the files there are.
    */
-  setMeasured(id, { measure = null, result = null, outputs = null }) {
+  setMeasured(id, { measure = null, result = null, outputs = null, fields = null }) {
     const job = this.jobs.get(id)
     if (!job) return
     if (measure) job.measure = measure
+    if (fields) job.fields = fields
     if (result) {
       job.status = result.status
-      if (job.result?.inspect) job.result.inspect = { ...job.result.inspect, pass: result.inspect.verdict?.pass ?? null }
+      if (job.result?.inspect) job.result.inspect = inspectBrief(result.inspect)
     }
     if (outputs) job.outputs = outputs
     this.#save(job)
@@ -1682,7 +1691,7 @@ export class JobStore {
         // The last scan added to it (addscan.js), and where it showed otherwise.
         added: result.addedScans?.length ? { file: result.addedScans.at(-1).file, count: result.addedScans.length, places: result.addedScans.at(-1).places?.length ?? 0, rebuilt: result.addedScans.at(-1).rebuilt === true } : null,
         // Checked against a CAD part (inspect.js): the STEP's name and the verdict.
-        inspect: result.inspect ? { reference: result.inspect.reference, pass: result.inspect.verdict?.pass ?? null, rms: result.inspect.fit?.rms ?? null } : null,
+        inspect: result.inspect ? inspectBrief(result.inspect) : null,
       }
       // What was measured on it (measurerun.js), a CSV's points among it: kept for the window and the next run.
       if (result.measure) job.measure = result.measure

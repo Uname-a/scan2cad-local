@@ -82,14 +82,38 @@ test('a plan: made of a part’s list with a copy of its CAD part, read back, ch
   assert.equal(plans.change(p.id, { tolerance: 0.2 }).rev, 2)
   assert.throws(() => plans.change(p.id, { onFail: 'shrug' }), /No such choice/)
   assert.throws(() => plans.change(p.id, { asideTo: 'rejects' }), /whole path/)
-  // What a later version writes beside the items is kept (ROADMAP B7).
+  // What a later version writes beside the items is kept.
   const file = path.join(plans.dirOf(p.id), 'plan.json')
   const raw = JSON.parse(fs.readFileSync(file, 'utf8'))
-  fs.writeFileSync(file, JSON.stringify({ ...raw, measure: { ...raw.measure, datums: [{ letter: 'A' }] } }))
+  fs.writeFileSync(file, JSON.stringify({ ...raw, measure: { ...raw.measure, later: [{ letter: 'A' }] } }))
   const later = new Plans({ dir: plans.dir })
-  assert.deepEqual(later.change(p.id, { tolerance: 0.3 }).measure.datums, [{ letter: 'A' }])
+  assert.deepEqual(later.change(p.id, { tolerance: 0.3 }).measure.later, [{ letter: 'A' }])
   plans.remove(p.id)
   assert.deepEqual([plans.list().length, fs.existsSync(plans.dirOf(p.id))], [0, false])
+})
+
+test('the datums a part was set by are the plan’s alignment: run with, taken from a part, and not left out of a new CAD part', async () => {
+  const plans = plansIn()
+  const dir = path.join(tmp, 'made')
+  const { faces } = readFaces(path.join(dir, 'faces.bin'))
+  const at = (f) => faces.findIndex(f)
+  const datums = (...which) => pickedFaces({ dir, which: which.map((i) => [i]), as: 'datums' }).datums
+  const [bottom, front, left, large] = [at((f) => f.way[2] < -0.9), at((f) => f.kind === 'plane' && f.way[1] < -0.9), at((f) => f.kind === 'plane' && f.way[0] < -0.9), at((f) => f.radius === 5)]
+  const p = await plans.create({ name: 'Plate', step, file: 'plate.step', measure: { ...measure, datums: datums(bottom, front, left) }, tolerance: 0.1 })
+  assert.deepEqual([p.alignment.how, p.alignment.datums.map((d) => d.letter), p.measure.datums], ['datums', ['A', 'B', 'C'], undefined])
+  assert.equal(planUnknown(planRef(p)), null)
+  assert.match(planUnknown({ ...planRef(p), alignment: { how: 'datums', datums: p.alignment.datums.slice(1) } }), /the alignment “datums”/)
+  const job = planJob({ jobs: fakeJobs(), plans, plan: p, name: 'a.stl' })
+  assert.deepEqual(job.measure.datums, p.alignment.datums, 'a run’s list has them')
+  const now = plans.change(p.id, { measure: { ...measure, datums: datums(bottom, front, large) } })
+  assert.deepEqual([now.rev, now.alignment.datums[2].faces[0].radius], [2, 5])
+  assert.equal(plans.change(p.id, { measure }).alignment.how, 'best-fit')
+  plans.change(p.id, { measure: { ...measure, datums: datums(bottom, front, large) } })
+  // The hole a datum is has another size: every value would be from elsewhere.
+  const wider = path.join(tmp, 'datum.step')
+  fs.writeFileSync(wider, await plateStep({ hole: 11 }))
+  for (const leave of [false, true]) await assert.rejects(plans.retie(p.id, { step: wider, leave }), /datum C of this plan is|datum A and datum C of this plan are/)
+  assert.equal(plans.get(p.id).part.file, 'plate.step')
 })
 
 test('another CAD part, or one that asks for what this version cannot do: said, nothing run', async () => {
@@ -134,6 +158,17 @@ test('given another CAD part: what is still there is kept, what is not is named 
   assert.deepEqual(fs.readdirSync(plans.dirOf(p.id)).sort(), ['part.step', 'plan.json'])
 })
 
+test('a plan’s project and inspector are at the head of every part’s papers; a scan’s own goes over them, and a serial number is never the plan’s', async () => {
+  const plans = plansIn()
+  const p = await plans.create({ name: 'Headed', step, file: 'plate.step', measure, tolerance: 0.1, fields: { project: 'Pumps', inspector: 'A', serial: '7', note: 'x' } })
+  assert.deepEqual(p.fields, { project: 'Pumps', inspector: 'A' })
+  assert.deepEqual([plans.change(p.id, { fields: { inspector: 'B' } }).fields, plans.get(p.id).rev], [{ project: 'Pumps', inspector: 'B' }, 1], 'what is measured is the same')
+  const now = plans.get(p.id)
+  assert.deepEqual(planJob({ jobs: fakeJobs(), plans, plan: now, name: 'a.stl' }).fields, { project: 'Pumps', inspector: 'B' })
+  assert.deepEqual(planJob({ jobs: fakeJobs(), plans, plan: now, name: 'a.stl', details: { fields: { serial: '8', inspector: 'C', project: '' } } }).fields, { project: 'Pumps', inspector: 'C', serial: '8' })
+  assert.deepEqual(plans.change(p.id, { fields: { inspector: '' } }).fields, { project: 'Pumps' })
+})
+
 test('the history: a line a run with every value; one that cannot be told is no pass; stop and set aside', async () => {
   const plans = plansIn()
   const p = await plans.create({ name: 'Plate', step, measure, tolerance: 0.1, onFail: 'stop' })
@@ -160,6 +195,7 @@ test('the history: a line a run with every value; one that cannot be told is no 
   const csv = historyCsv(plans.history(p.id)).trim().split('\r\n')
   assert.match(csv[0], /^when,scan,plan_rev,result,within_pct,Bore,Bore ±,Bore verdict$/)
   assert.deepEqual(csv.slice(1).map((l) => l.replace(/^[^,]*,/, '')), ['a.stl,1,pass,99.4,10.02,0.01,in', 'b.stl,1,cannot be told,99.4,10.02,0.01,untold', '"c, d.stl",1,fail,99.4,10.02,0.01,out', 'e.stl,1,not measured,,,,'])
+  assert.match(historyCsv([{ ...plans.history(p.id)[3], serial: '7' }]), /Bore verdict,number\r\n.*,in,7\r\n/, 'a column of numbers where there is one')
   assert.equal(historyLine({ id: 'x', name: 'x' }, { inspect: { verdict: { pass: null, untold: true } } }).pass, null)
   // A half line, the app stopped as it was written, is passed over.
   fs.appendFileSync(path.join(plans.dirOf(p.id), 'history.jsonl'), '{"at":')

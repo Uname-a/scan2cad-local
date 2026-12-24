@@ -10,16 +10,22 @@
 // In a job (job.measure) and a plan alike:
 //   { points: [{ id, name, at, normal, tolMm, from: 'csv' | 'typed' | 'click' }],
 //     faces:  [{ id, name, faces: [{ index, kind, at, way, area, radius? }], tolMm }],
-//     sizes:  [{ id, name, kind, nominal, lower, upper, a: [face], b: [face] | null }],
-//     list }   the CSV whose points were taken in, by its fingerprint: read once
+//     sizes:  [{ id, name, kind, nominal, lower, upper, a: [face], b: [face] | null,
+//                cut: { plane, offset } }],  only where it is read on a cut through the part (cuts.js)
+//     list,    the CSV whose points were taken in, by its fingerprint: read once
+//     datums: [{ letter: 'A' | 'B' | 'C', faces: [face] }] }   all three, or none: what the scan is set by
+//                                                              (datums.js, ROADMAP B7), else by the best fit
 //
-// What B7 (datums) adds goes beside these three: an item's unknown fields are
-// left out here, a list's are kept.
+// An item's unknown fields are left out here, a list's are kept.
 
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { mark } from '../public/i18n.js'
+import { csvOf } from './csv.js'
+import { cutIn, cutName } from './cuts.js'
+import { LETTERS } from './datums.js'
+import { PASS_PCT } from './inspect.js'
 import { MAX_POINTS, pointsCsv, pointsWords } from './points.js'
 
 export const MAX_FACES = 100
@@ -37,6 +43,22 @@ const facesIn = (list) =>
   Array.isArray(list) && list.length && list.length <= 500 && list.every((f) => Number.isInteger(f?.index) && typeof f.kind === 'string' && three(f.at) && three(f.way) && f.area > 0)
     ? list.map((f) => ({ index: f.index, kind: f.kind.slice(0, 20), at: three(f.at), way: three(f.way), area: Number(f.area), ...(f.radius > 0 ? { radius: Number(f.radius) } : {}) }))
     : null
+
+/** The three datums as kept, in their order, or null where they are not three. */
+export function datumsOf(list) {
+  if (!Array.isArray(list) || list.length !== 3) return null
+  const out = LETTERS.map((letter) => ({ letter, faces: facesIn(list.find((d) => d?.letter === letter)?.faces) }))
+  return out.every((d) => d.faces) ? out : null
+}
+/** The list with the scan set by three datums ([{ letter, faces }]), or by the best fit again (null). */
+export function withDatums(m, list) {
+  const rest = { ...noItems(), ...m }
+  delete rest.datums
+  if (!list) return rest
+  const datums = datumsOf(list)
+  if (!datums) throw bad('Pick the faces of all three datums: A, B and C.')
+  return { ...rest, datums }
+}
 
 /** The list with nothing in it. */
 export const noItems = () => ({ points: [], faces: [], sizes: [] })
@@ -61,12 +83,14 @@ export function itemOf(kind, x) {
   if (kind === 'sizes') {
     const a = facesIn(x?.a)
     const b = x?.b ? facesIn(x.b) : null
-    if (!a || (x.b && !b) || !['diameter', 'distance', 'angle'].includes(x.kind)) throw bad('Pick one round face, or two faces, for a size.')
+    if (!a || (x.b && !b) || !['diameter', 'radius', 'distance', 'angle'].includes(x.kind)) throw bad('Pick one round face, or two faces, for a size.')
     const [lower, upper] = [limitOf(x.lower), limitOf(x.upper)]
     if (Number.isNaN(lower) || Number.isNaN(upper)) throw bad('A limit is a number, or left empty.')
     if (lower === null && upper === null) throw bad('A size needs a limit, at least one.')
     if (lower !== null && upper !== null && lower > upper) throw bad('The lower limit is above the upper one.')
-    return { id, name, kind: x.kind, nominal: Number(x.nominal), lower, upper, a, b }
+    const cut = cutIn(x.cut)
+    if (x.cut && !cut) throw bad('A cut is square to X, Y or Z, at a place along it.')
+    return { id, name, kind: x.kind, nominal: Number(x.nominal), lower, upper, a, b, ...(cut ? { cut } : {}) }
   }
   throw bad('No such kind of measurement.')
 }
@@ -83,6 +107,9 @@ function named(m, kind, item) {
 /** The list as kept in a file or sent whole: each item checked, those that are not one left out. */
 export function itemsOf(m) {
   const out = { ...(m && typeof m === 'object' ? m : {}), ...noItems() }
+  delete out.datums
+  const datums = datumsOf(m?.datums)
+  if (datums) out.datums = datums
   for (const k of KINDS)
     for (const x of Array.isArray(m?.[k]) ? m[k].slice(0, MOST[k]) : []) {
       try {
@@ -106,6 +133,7 @@ export function withItem(m, kind, x) {
 
 /** The list without an item, or null where there is none by that id. */
 export function withoutItem(m, id) {
+  if (id === 'datums' && m?.datums) return withDatums(m, null)
   if (!KINDS.some((k) => m?.[k]?.some((x) => x.id === id))) return null
   return { ...m, ...Object.fromEntries(KINDS.map((k) => [k, (m[k] ?? []).filter((x) => x.id !== id)])) }
 }
@@ -154,21 +182,51 @@ export function withMeasured(verdict, inspect, { every = false } = {}) {
   return open.length ? { ...verdict, pass: null, untold: true, words: `Cannot be told: ${open.join('; ')}. ${rest}` } : verdict
 }
 
+const LIST_WORDS = { gone: 'is not on this CAD part', missing: 'has no scan on it to be set by' }
+/** Why the scan could not be set by its datums, in words. */
+export function notSetWords(d) {
+  const which = d.gone ?? d.missing
+  if (which?.length) return `datum ${which.join(' and ')} ${LIST_WORDS[d.gone ? 'gone' : 'missing']}`
+  return d.letter ? `datum ${d.letter} does not set the part` : 'the faces of the CAD part could not be read'
+}
+
+/**
+ * The whole part's verdict with the scan set by its datums (measured.js: result.inspect.datums), judged as the best
+ * fit's is (inspect.js inspectVerdict), each reading's error with the datums' own ± in it. A scan that could not be set
+ * cannot be told, whatever the best fit says.
+ */
+export function datumVerdict(d, whole) {
+  const T = d.T ?? whole.T
+  const base = { T, passPct: PASS_PCT, errorMm: null, datums: true }
+  if (!d.set) return { ...base, pass: null, untold: true, withinT: null, words: `Cannot be told: the scan could not be set by its datums (${notSetWords(d)}), so nothing was read from them. By best fit: ${whole.withinT.toFixed(1)} % of it within ±${T} mm.` }
+  const pass = d.lowPct >= PASS_PCT ? true : d.highPct < PASS_PCT ? false : null
+  const own = `the datums' own ± is up to ${d.u} mm`
+  const said = `${d.withinT.toFixed(1)} % of the scan within ±${T} mm of the CAD part, set by the datums A, B and C`
+  const fit = `by best fit ${whole.withinT.toFixed(1)} %`
+  const words =
+    pass === true ? `Pass: ${said} (the mark is ${PASS_PCT} %; ${own}; ${fit}).` : pass === false ? `Fail: ${said}, under the mark of ${PASS_PCT} % (${own}; ${fit}).` : `Cannot be told: ${said}, against the mark of ${PASS_PCT} %, but ${own}, which with the scanner's error could take it either way: ${d.lowPct.toFixed(1)} to ${d.highPct.toFixed(1)} % (${fit}).`
+  return { ...base, pass, untold: pass === null, withinT: d.withinT, lowPct: d.lowPct, highPct: d.highPct, words }
+}
+/** The verdict the whole part has by itself: by its datums where it has them, else by the best fit. */
+export const wholeOf = (inspect) => inspect?.datums?.verdict ?? inspect?.whole ?? inspect?.verdict ?? null
+
 /**
  * What was read (measured.js measureItems) taken into a run's result: its tables, and the verdict of the whole part
- * (kept apart as inspect.whole, so a measurement added later is judged with it) taken together with theirs.
+ * (kept apart as inspect.whole, so a measurement added later is judged with it) taken together with theirs. Set by
+ * datums, the whole part is judged as it lies by them.
  */
 export function takeMeasured(result, read, { measure = null, every = false } = {}) {
   const i = result.inspect
   i.whole ??= i.verdict
-  for (const k of KINDS) delete i[k]
+  for (const k of [...KINDS, 'datums']) delete i[k]
   if (read?.points) {
     const { list, ...n } = read.points
     i.points = { file: measure?.list?.file ?? null, points: list, ...n }
   }
   if (read?.faces) i.faces = read.faces
   if (read?.sizes) i.sizes = read.sizes
-  i.verdict = withMeasured(i.whole, i, { every })
+  if (read?.datums) i.datums = { ...read.datums, verdict: datumVerdict(read.datums, i.whole) }
+  i.verdict = withMeasured(wholeOf(i), i, { every })
   return result
 }
 
@@ -180,13 +238,32 @@ export function measuredWords(inspect) {
     const n = inspect[k]
     return `${{ points: 'named points', faces: 'chosen faces', sizes: 'sizes' }[k]}: ${n.in} of ${rows.length} within${n.out ? `, ${n.out} outside` : ''}${n.untold ? `, ${n.untold} cannot be told` : ''}${n.none ? `, ${n.none} not read` : ''}`
   }).filter(Boolean)
+  const d = inspect?.datums
+  if (d) say.unshift(d.set ? `set by the datums A, B and C, ${d.movedMm} mm and ${d.turnedDeg}° from the best fit` : `not set by its datums: ${notSetWords(d)}`)
   return say.length ? `Measured: ${say.join('; ')}` : null
 }
 
 // ------------------------------------------------------------ into the papers
 
 const VERDICT = { in: mark('within'), out: mark('outside'), untold: mark('cannot be told'), none: mark('no scan there') }
-const KIND = { diameter: mark('diameter'), distance: mark('distance'), angle: mark('angle') }
+const KIND = { diameter: mark('diameter'), radius: mark('radius'), distance: mark('distance'), angle: mark('angle') }
+const SHAPE = { plane: mark('flat face'), bore: mark('hole'), boss: mark('pin'), cylinder: mark('round face') }
+const RESULT = { in: mark('pass'), out: mark('fail'), untold: mark('cannot be told'), none: mark('not measured') }
+
+/**
+ * All that is measured as the numbered characteristics of a first-article check: [{ no, name, what, unit, nominal, lower,
+ * upper, tolMm, value, u, off (from nominal), verdict, seenPct }], points, faces, sizes. A face is held to a share: its
+ * value is how much of it is within tolMm.
+ */
+export function characteristicsOf(inspect) {
+  const of = {
+    points: (p) => ({ what: 'point', unit: 'mm', nominal: 0, lower: -p.tolMm, upper: p.tolMm, tolMm: p.tolMm, value: p.deviationMm ?? null, u: p.u ?? null, off: p.deviationMm ?? null }),
+    faces: (f) => ({ what: 'face', unit: '%', nominal: null, lower: PASS_PCT, upper: null, tolMm: f.tolMm, value: f.withinPct ?? null, u: null, off: null }),
+    sizes: (s) => ({ what: s.kind, ...(s.cut ? { cut: s.cut } : {}), unit: s.kind === 'angle' ? '°' : 'mm', nominal: s.nominal ?? null, lower: s.lower ?? null, upper: s.upper ?? null, tolMm: null, value: s.value ?? null, u: s.u ?? null, off: s.value == null || s.nominal == null ? null : Number((s.value - s.nominal).toFixed(4)) }),
+  }
+  return KINDS.flatMap((k) => readOf(inspect, k).map((x) => ({ name: x.name, ...of[k](x), verdict: x.verdict, seenPct: x.seenPct ?? null }))).map((x, i) => ({ no: i + 1, ...x }))
+}
+
 /** Rows a paper shows of one table; the CSV has them all. */
 const SHOWN = 60
 
@@ -200,6 +277,7 @@ export function measuredTables(inspect, { t, sz }) {
   const mm = (v) => (typeof v === 'number' ? sz.num(v, 3) : '—')
   const at = (p) => (p ? p.map((v) => sz.num(v, 3)).join(', ') : '—')
   const pct = (v) => (typeof v === 'number' ? v.toFixed(1) : '—')
+  const onCut = (x) => (x.cut ? `, ${cutName(x.cut, mm)}` : '')
   const word = (x) => (x.gone ? t(mark('not on this CAD part')) : t(VERDICT[x.verdict]))
   // Where no check of the scanner is on record, each ± is the scan's own scatter alone.
   const own = inspect.check
@@ -207,6 +285,30 @@ export function measuredTables(inspect, { t, sz }) {
     : t(mark('Each value has its own ±, at 95 in 100, from the scatter of its points and how much of it was seen. No check of the scanner is on record, so its own error is not in it.'))
   const add = (title, note, heads, all, cells) =>
     out.push({ title: t(title), note: `${note} ${own}`, heads: heads.map(([text, num]) => ({ text: sz.words(t(text)), num: Boolean(num) })), rows: all.slice(0, SHOWN).map((x) => ({ cells: cells(x), out: x.verdict === 'out' })), more: Math.max(0, all.length - SHOWN) })
+  const d = inspect.datums
+  if (d) {
+    const note = d.set
+      ? sz.words(t(mark('The scan is set by these three, A before B before C, {mm} mm and {deg}° from where the best fit had it. The points, faces and sizes below and the verdict are read from there; the colour map, the places on it, the sections and the angles by the best fit. The datums’ own ± is up to {u} mm, and in each value’s.'), { mm: d.movedMm, deg: d.turnedDeg, u: d.u }))
+      : t(mark('The scan could not be set by these three ({which}), so nothing below was read.'), { which: [...(d.gone ?? d.missing ?? [d.letter ?? '—'])].join(', ') })
+    out.push({
+      title: t(mark('Datums')),
+      note,
+      heads: [[mark('Datum')], [mark('What')], [mark('Where (x, y, z mm)')], [mark('Points read'), 1], [mark('Scatter, mm'), 1], [mark('Seen, %'), 1]].map(([text, num]) => ({ text: sz.words(t(text)), num: Boolean(num) })),
+      rows: d.list.map((x) => ({ cells: [x.letter, `${t(SHAPE[x.side] ?? SHAPE[x.kind] ?? x.kind)}${x.radius ? sz.words(` Ø${(2 * x.radius).toFixed(3)} mm`) : ''}`, at(x.at ?? x.face), x.n ?? '—', mm(x.scatterMm), pct(x.seenPct)], out: !d.set && (d.gone ?? d.missing ?? [d.letter]).includes(x.letter) })),
+      more: 0,
+    })
+    const all = characteristicsOf(inspect)
+    const by = (x, v, sign = '') => (typeof v !== 'number' ? '—' : x.unit === '%' ? `${v.toFixed(1)} %` : `${sign && v > 0 ? sign : ''}${x.unit === '°' ? `${v.toFixed(3)}°` : mm(v)}`)
+    const what = { point: mark('point, along its normal'), face: mark('face'), ...KIND }
+    if (all.length)
+      out.push({
+        title: t(mark('First article')),
+        note: t(mark('Every characteristic, numbered as in its CSV, from the datums A, B and C.')),
+        heads: [[mark('No.')], [mark('Characteristic')], [mark('What')], [mark('On the CAD part'), 1], [mark('Lower'), 1], [mark('Upper'), 1], [mark('Measured'), 1], [mark('Its own ±'), 1], [mark('Off nominal'), 1], [mark('Result')]].map(([text, num]) => ({ text: sz.words(t(text)), num: Boolean(num) })),
+        rows: all.slice(0, SHOWN).map((x) => ({ cells: [x.no, x.name, `${t(what[x.what] ?? x.what)}${x.what === 'face' ? ` ±${mm(x.tolMm)}` : ''}${onCut(x)}`, by(x, x.nominal), by(x, x.lower), by(x, x.upper), by(x, x.value), by(x, x.u), by(x, x.off, '+'), t(RESULT[x.verdict])], out: x.verdict === 'out' })),
+        more: Math.max(0, all.length - SHOWN),
+      })
+  }
   const pts = inspect.points
   if (pts?.points?.length)
     add(
@@ -233,7 +335,7 @@ export function measuredTables(inspect, { t, sz }) {
       t(mark('Each fitted to the scan on its faces, their edges left out.')),
       [[mark('Size')], [mark('What')], [mark('On the CAD part'), 1], [mark('Lower'), 1], [mark('Upper'), 1], [mark('Measured'), 1], [mark('Its own ±'), 1], [mark('Seen, %'), 1], [mark('Verdict')]],
       sizes,
-      (s) => [s.name, t(KIND[s.kind] ?? s.kind), by(s, s.nominal), by(s, s.lower), by(s, s.upper), by(s, s.value), by(s, s.u), pct(s.seenPct), word(s)],
+      (s) => [s.name, `${t(KIND[s.kind] ?? s.kind)}${onCut(s)}`, by(s, s.nominal), by(s, s.lower), by(s, s.upper), by(s, s.value), by(s, s.u), pct(s.seenPct), word(s)],
     )
   }
   return out
@@ -262,19 +364,33 @@ export function measuredMarkdown(inspect, { t, sz }) {
   return measuredTables(inspect, { t, sz }).flatMap((x) => [`**${x.title}.** ${x.note}`, '', row(x.heads.map((h) => h.text)), `| ${x.heads.map((h) => (h.num ? '---:' : '---')).join(' | ')} |`, ...x.rows.map((r) => row(r.cells)), '', ...(x.more ? [moreWords(x.more, t), ''] : [])])
 }
 
-const csvCell = (v) => (typeof v === 'number' ? (Number.isFinite(v) ? String(v) : '') : /[",\n]/.test(v ?? '') ? `"${v.replace(/"/g, '""')}"` : (v ?? ''))
-
 /** The faces and sizes measured, as a CSV: one line each, mm (an angle: degrees). */
 export function measuredCsv(inspect) {
-  const rows = [['what', 'name', 'nominal', 'lower', 'upper', 'measured', 'plus_minus', 'within_pct', 'farthest_mm', 'seen_pct', 'points_read', 'verdict']]
-  for (const f of readOf(inspect, 'faces')) rows.push(['face', f.name, 0, -f.tolMm, f.tolMm, f.meanMm, f.u, f.withinPct, f.worstMm, f.seenPct, f.n, f.verdict])
-  for (const s of readOf(inspect, 'sizes')) rows.push([s.kind, s.name, s.nominal, s.lower, s.upper, s.value, s.u, '', '', s.seenPct, s.n, s.verdict])
-  return `${rows.map((r) => r.map(csvCell).join(',')).join('\r\n')}\r\n`
+  const rows = [['what', 'name', 'nominal', 'lower', 'upper', 'measured', 'plus_minus', 'within_pct', 'farthest_mm', 'seen_pct', 'points_read', 'verdict', 'cut']]
+  for (const f of readOf(inspect, 'faces')) rows.push(['face', f.name, 0, -f.tolMm, f.tolMm, f.meanMm, f.u, f.withinPct, f.worstMm, f.seenPct, f.n, f.verdict, ''])
+  for (const s of readOf(inspect, 'sizes')) rows.push([s.kind, s.name, s.nominal, s.lower, s.upper, s.value, s.u, '', '', s.seenPct, s.n, s.verdict, s.cut ? cutName(s.cut) : ''])
+  return csvOf(rows)
 }
 
-/** The CSVs beside the report, of what is measured now: <part>_points.csv and <part>_measured.csv, each only where it has a line. */
+/** Every feature of the CAD part as it was read off the scan (measured.js readFeatures), as a CSV: a flat one's value is how far it stands off the CAD part; a cone's its whole angle, degrees. */
+export function featuresCsv(list) {
+  const rows = [['feature', 'kind', 'side', 'unit', 'nominal', 'measured', 'plus_minus', 'off_nominal', 'place_off_mm', 'place_plus_minus', 'lean_deg', 'seen_pct', 'points_read', 'x', 'y', 'z']]
+  for (const f of list) rows.push([f.name, f.kind, { bore: 'hole', boss: 'pin' }[f.side] ?? '', f.kind === 'cone' ? 'deg' : 'mm', f.nominal, f.value, f.u, f.value === undefined ? '' : Number((f.value - f.nominal).toFixed(4)), f.off, f.offU, f.leanDeg, f.seenPct, f.n, ...f.at])
+  return csvOf(rows)
+}
+
+/** The first-article table as a CSV: a line a characteristic, all of them, what it is held to and how it came out. */
+export function firstArticleCsv(inspect) {
+  const rows = [['no', 'characteristic', 'what', 'datums', 'unit', 'nominal', 'lower', 'upper', 'tolerance_mm', 'measured', 'plus_minus', 'off_nominal', 'seen_pct', 'result', 'cut']]
+  const result = { in: 'pass', out: 'fail', untold: 'cannot be told', none: 'not measured' }
+  for (const x of characteristicsOf(inspect)) rows.push([x.no, x.name, x.what, LETTERS.join(' '), { '%': 'percent', '°': 'deg' }[x.unit] ?? x.unit, x.nominal, x.lower, x.upper, x.tolMm, x.value, x.u, x.off, x.seenPct, result[x.verdict], x.cut ? cutName(x.cut) : ''])
+  return csvOf(rows)
+}
+
+/** The CSVs beside the report, of what is measured now: <part>_points.csv, <part>_measured.csv and, set by datums, <part>_first_article.csv, each only where it has a line. */
 export function writeMeasured(outDir, base, inspect) {
   const put = (name, text) => (text ? fs.writeFileSync(path.join(outDir, name), text) : fs.rmSync(path.join(outDir, name), { force: true }))
   put(`${base}_points.csv`, inspect.points?.points.length ? pointsCsv(inspect.points.points) : null)
   put(`${base}_measured.csv`, readOf(inspect, 'faces').length || readOf(inspect, 'sizes').length ? measuredCsv(inspect) : null)
+  put(`${base}_first_article.csv`, inspect.datums && characteristicsOf(inspect).length ? firstArticleCsv(inspect) : null)
 }

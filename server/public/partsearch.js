@@ -13,7 +13,7 @@ export function foundBy(job, words) {
 }
 
 /** As a part's own fields are called where they are typed in, the closest to a name first. */
-const CALLED = { partNumber: mark('Part number'), revision: mark('Revision'), customer: mark('Customer'), group: mark('Group'), material: mark('Material'), process: mark('Process'), note: mark('Note'), description: mark('Description') }
+const CALLED = { partNumber: mark('Part number'), serial: mark('Serial number'), revision: mark('Revision'), project: mark('Project'), customer: mark('Customer'), inspector: mark('Inspector'), group: mark('Group'), material: mark('Material'), process: mark('Process'), note: mark('Note'), description: mark('Description') }
 /** Letters shown before the words found, and of the text in all. */
 const BEFORE = 16
 const LONG = 70

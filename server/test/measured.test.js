@@ -193,7 +193,7 @@ test('the papers: three tables with each value’s own ±, in mm or inches, and 
 
 /** The queue's store, as much of it as is asked. */
 function store(jobDir, job) {
-  return { get: (id) => (id === 'j1' ? job : null), dirOf: () => jobDir, log: () => {}, setMeasured: (id, x) => Object.assign(job, x.result ? { status: x.result.status } : {}, x.measure ? { measure: x.measure } : {}, { outputs: x.outputs }) }
+  return { get: (id) => (id === 'j1' ? job : null), dirOf: () => jobDir, log: () => {}, setMeasured: (id, x) => Object.assign(job, x.result ? { status: x.result.status } : {}, x.measure ? { measure: x.measure } : {}, x.fields ? { fields: x.fields } : {}, { outputs: x.outputs }) }
 }
 
 test('after the run: measured again at each change, the result and the papers written, the PDF once, a job at work refused', async () => {
@@ -225,6 +225,14 @@ test('after the run: measured again at each change, the result and the papers wr
   const result = JSON.parse(fs.readFileSync(path.join(j, 'result.json'), 'utf8'))
   assert.deepEqual([result.inspection.pdf, result.inspect.sizes.out, result.measure.points.length], [true, 1, 1])
   assert.ok(fs.readFileSync(path.join(j, 'out', 'plate_REPORT.md'), 'utf8').includes('| S1 | distance |'))
+  // The head of its papers, typed once it is measured (Y52): on all of them, and nothing measured is another.
+  const headed = await ask('POST', '/api/jobs/j1/measure/header', { project: 'Pumps', inspector: '<b>M</b>', serial: '7' })
+  assert.deepEqual([headed.code, headed.fields, job.fields], [200, { project: 'Pumps', inspector: '<b>M</b>', serial: '7' }, headed.fields])
+  assert.deepEqual([headed.measure.points.length, headed.inspect.sizes.list[0].value], [1, two.inspect.sizes.list[0].value])
+  const data = JSON.parse(fs.readFileSync(path.join(j, 'out', 'plate_inspection.json'), 'utf8'))
+  assert.deepEqual([data.project, data.part.serial, data.inspector, data.characteristics.find((c) => c.name === 'S1').result], ['Pumps', '7', '<b>M</b>', 'fail'])
+  assert.match(fs.readFileSync(path.join(j, 'out', 'plate_inspection.csv'), 'utf8'), /^\ufeffproject,Pumps\r\n/)
+  assert.match(fs.readFileSync(path.join(j, 'out', 'plate_REPORT.md'), 'utf8'), /\| Project \| Pumps \|/)
   // The size taken off: the part passes again, by the whole part's own verdict.
   const less = await ask('DELETE', `/api/jobs/j1/measure/${two.measure.sizes[0].id}`)
   assert.deepEqual([less.inspect.verdict.pass, job.status], [true, 'done'])

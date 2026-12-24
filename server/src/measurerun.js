@@ -12,14 +12,15 @@ import path from 'node:path'
 import { writeInspection } from './inspection.js'
 import { languageOf, sizesOf } from './locale.js'
 import { MAX_POINTS, measurePoints } from './points.js'
-import { countOf, itemsOf, measuredWords, noItems, takeMeasured, withItem, withoutItem, writeMeasured } from './measureset.js'
+import { countOf, itemsOf, measuredWords, noItems, takeMeasured, withDatums, withItem, withoutItem, writeMeasured } from './measureset.js'
 import { fingerprint, readRecord, recordName, recordOf, writeRecord } from './record.js'
 import { writeReport } from './report.js'
-import { measureItemsApart, pickedFacesApart, pointUnderApart, stepFacesApart } from './scanwork.js'
+import { notSet } from './measured.js'
+import { cutIn } from './cuts.js'
+import { changedFields, printedFields } from './partfields.js'
+import { cutSheetApart, measureItemsApart, pickedFacesApart, pointUnderApart, stepFacesApart } from './scanwork.js'
 import { partFaces } from './stepfaces.js'
 import { writeFileAtomic } from './atomic.js'
-
-const counted = (list) => (list.length ? { list, ...Object.fromEntries(['in', 'out', 'untold', 'none'].map((v) => [v, list.filter((x) => x.verdict === v).length])) } : null)
 
 /**
  * A run's measurements taken as it is judged: dir, the job's folder; result, its inspect with the whole part's
@@ -28,7 +29,7 @@ const counted = (list) => (list.length ? { list, ...Object.fromEntries(['in', 'o
  */
 export async function measureCheck({ dir, outDir, base, result, measure, plan = null, T, call = null, log = () => {} }) {
   const items = itemsOf(measure)
-  if (countOf(items)) {
+  if (countOf(items) || items.datums) {
     let read
     try {
       if (!(await partFaces(dir, result, { read: stepFacesApart }))) throw new Error('its STEP is not there')
@@ -36,9 +37,12 @@ export async function measureCheck({ dir, outDir, base, result, measure, plan = 
     } catch (err) {
       log(`The CAD part's faces could not be measured on: ${err.message}`)
       if (!call) throw err
-      const missed = (list) => counted(list.map(({ id, name, tolMm, lower, upper, kind, nominal }) => ({ id, name, tolMm: tolMm ?? T, lower, upper, kind, nominal, verdict: 'none' })))
-      const { points, ...n } = await measurePoints(items.points, { call, T, e: result.inspect.check?.errorMm ?? 0 })
-      read = { points: points.length ? { list: points.map((p, i) => ({ id: items.points[i].id, from: items.points[i].from, ...p })), ...n } : null, faces: missed(items.faces), sizes: missed(items.sizes) }
+      // The engine reads points where the best fit has them: with datums, nothing is read rather than from there.
+      read = notSet(items, T)
+      if (!items.datums && items.points.length) {
+        const { points, ...n } = await measurePoints(items.points, { call, T, e: result.inspect.check?.errorMm ?? 0 })
+        read.points = { list: points.map((p, i) => ({ id: items.points[i].id, from: items.points[i].from, ...p })), ...n }
+      }
     }
     takeMeasured(result, read, { measure: items, every: Boolean(plan) })
     log(measuredWords(result.inspect))
@@ -53,14 +57,16 @@ export const statusOf = (result) => (result.inspect?.verdict?.pass ? 'done' : 'n
 
 const refuse = (why, status = 409) => Object.assign(new Error(why), { status })
 
+const NO_CUT = 'A cut is square to X, Y or Z, at a place along it.'
+
 /** The measurements of finished checks, changed from the window: one change of a part at a time. */
 export class Measuring {
   #busy = new Map()
   #printing = new Map()
 
   /** settings: () => Settings.get(); printPdf(file): the page host's, or null; wait: ms after the last change the PDF is printed. */
-  constructor({ jobs, settings, printPdf = null, log = () => {}, wait = 1500 }) {
-    Object.assign(this, { jobs, settings, printPdf, log, wait })
+  constructor({ jobs, settings, printPdf = null, log = () => {}, wait = 1500, headed = () => {} }) {
+    Object.assign(this, { jobs, settings, printPdf, log, wait, headed })
   }
 
   /** A finished check's folder and result, or an error said plainly. */
@@ -86,11 +92,32 @@ export class Measuring {
     return at
   }
 
-  /** What is measured on a part: { measure, inspect: { check, points, faces, sizes } }. */
+  /** What is measured on a part: { measure, inspect: { check, points, faces, sizes, datums } }. */
   read(id) {
     const { job, result } = this.#of(id)
-    const { check, points, faces, sizes, verdict, reference } = result.inspect
-    return { measure: { ...noItems(), ...(job.measure ?? result.measure) }, inspect: { check, points, faces, sizes, verdict, reference }, T: result.tolerance?.T ?? null, room: MAX_POINTS }
+    const { check, points, faces, sizes, datums, verdict, reference } = result.inspect
+    return { measure: { ...noItems(), ...(job.measure ?? result.measure) }, inspect: { check, points, faces, sizes, datums, verdict, reference }, T: result.tolerance?.T ?? null, room: MAX_POINTS, fields: job.fields ?? {} }
+  }
+
+  /**
+   * Every plane, cylinder, cone, sphere and circle of the CAD part, read off the scan as its points and sizes are, by the
+   * datums where it has them (measured.js readFeatures): { features, left, datums }. Kept nowhere: read when asked.
+   */
+  async features(id) {
+    const { dir, job, result } = await this.#faces(id)
+    const datums = (job.measure ?? result.measure)?.datums
+    const read = await measureItemsApart({ dir, items: { ...noItems(), ...(datums ? { datums } : {}) }, T: result.tolerance?.T, calibration: result.calibration ?? null, features: true })
+    if (!read.features) throw refuse('The scan could not be set by its datums, so nothing is read from them.', 422)
+    return { features: read.features.list, left: read.features.left, datums: Boolean(datums), name: result.name ?? null }
+  }
+
+  /** The CAD part cut square to an axis, with the scan beside the cut (measured.js cutSheet): plane XY, XZ or YZ; offset, mm along it, the middle where none is given. */
+  async cut(id, plane, offset = null) {
+    if (!cutIn({ plane, offset: offset ?? 0 })) throw refuse(NO_CUT, 400)
+    const { dir, job, result } = await this.#faces(id)
+    const sheet = await cutSheetApart({ dir, cut: { plane, offset }, datums: (job.measure ?? result.measure)?.datums ?? null })
+    if (sheet.why) throw refuse('The scan could not be set by its datums, so nothing is read from them.', 422)
+    return { ...sheet, T: result.tolerance?.T ?? null }
   }
 
   /** The place on the CAD part under a click on the scan: { at, normal, off }. */
@@ -102,11 +129,14 @@ export class Measuring {
     return p
   }
 
-  /** What faces picked are (measured.js pickedFaces): as 'faces' or 'size'. */
-  async picked(id, which, as) {
-    if (!Array.isArray(which) || !which.length || which.length > 500 || !which.every(Number.isInteger)) throw refuse('Pick the faces first.', 400)
+  /** What faces picked are (measured.js pickedFaces): as 'faces', 'size' or 'datums' (a list each of A, B and C, or of the first of them). */
+  async picked(id, which, as, onCut = null) {
+    const some = (w) => Array.isArray(w) && w.length > 0 && w.length <= 500 && w.every(Number.isInteger)
+    if (as === 'datums' ? !Array.isArray(which) || !which.length || which.length > 3 || !which.every(some) : !some(which)) throw refuse('Pick the faces first.', 400)
     const { dir } = await this.#faces(id)
-    const r = await pickedFacesApart({ dir, which, as })
+    const cut = onCut && cutIn(onCut)
+    if (onCut && !cut) throw refuse(NO_CUT, 400)
+    const r = await pickedFacesApart({ dir, which, as, cut })
     if (!r.why) return r
     throw refuse(
       {
@@ -114,17 +144,27 @@ export class Measuring {
         'one-flat': 'One flat face has no size of its own: pick the face opposite it too, or a round one.',
         'not-parallel': 'These two faces are neither parallel nor both flat, so there is no one distance between them.',
         'same-place': 'These two faces lie in one place: there is no distance between them.',
+        'cut-apart': 'The cut does not go through that face there.',
+        'cut-lean': 'A size on a cut is read between walls square to it, within 10°, and round ones whose axis is: one picked leans more.',
+        'cut-kind': 'A size on a cut is read between straight lines and arcs: one picked is neither.',
         many: 'A size is of one round face, or between two faces: more were picked.',
+        'datum-kind': `Datum ${r.letter} is a flat face or a round (cylindrical) one: this is neither.`,
+        'datum-apart': `The faces picked for datum ${r.letter} do not lie in one plane, or on one round.`,
+        'datum-flat': 'Datum A is the flat face the part is set on: pick a flat one.',
+        'datum-across': `Datum ${r.letter} has to stand across A: a side face, or a hole or pin square to it.`,
+        'datum-square': `Datum ${r.letter}, a round one, has to stand square to A.`,
+        'datum-same': 'Datum C says nothing A and B have not said: pick a face across both, or a hole away from B.',
       }[r.why] ?? 'These faces are not on the CAD part any more.',
       422,
     )
   }
 
-  /** An item added or changed, and the part measured again. x: as measureset.js itemOf, or { which: [faces picked] } for faces and sizes. */
+  /** An item added or changed, and the part measured again. x: as measureset.js itemOf, or { which: [faces picked] } for faces and sizes. kind 'datums': which, the faces of A, B and C, a list each. */
   add(id, kind, x) {
     return this.#change(id, async (measure) => {
+      if (kind === 'datums') return withDatums(measure, (await this.picked(id, x.which, 'datums')).datums)
       const item = { ...x }
-      if (Array.isArray(x.which)) Object.assign(item, await this.picked(id, x.which, kind === 'sizes' ? 'size' : 'faces'))
+      if (Array.isArray(x.which)) Object.assign(item, await this.picked(id, x.which, kind === 'sizes' ? 'size' : 'faces', kind === 'sizes' ? x.cut : null))
       if (kind === 'sizes' && Number.isFinite(item.nominal)) {
         // Limits given as they stand off the CAD part's own size ("+0.1, −0.05").
         if (Number.isFinite(x.under)) item.lower = item.nominal - Math.abs(x.under)
@@ -147,10 +187,22 @@ export class Measuring {
     return this.#change(id, () => itemsOf(items))
   }
 
-  #change(id, fn) {
+  /** What is at the head of its papers (partfields.js: project, partNumber, revision, serial, customer, inspector, note), only what is named; the papers written anew with it. */
+  header(id, patch) {
+    return this.#change(id, null, (job) => changedFields(job.fields, patch ?? {}))
+  }
+
+  /** One change after another: fn gives the new list, or, null, head the new fields. */
+  #change(id, fn, head = null) {
     const before = this.#busy.get(id) ?? Promise.resolve()
     const now = before.catch(() => {}).then(async () => {
-      const { job } = this.#of(id)
+      const { job, result } = this.#of(id)
+      if (head) {
+        await this.#measure(id, { ...noItems(), ...(job.measure ?? result.measure) }, head(job))
+        // Its number, in its measuring plan's history too (plans.js).
+        this.headed(this.jobs.get(id))
+        return this.read(id)
+      }
       const measure = await fn({ ...noItems(), ...job.measure })
       // Its list is no longer the measuring plan's (plans.js): said in the record, and offered to the plan.
       const { plan } = job
@@ -168,7 +220,7 @@ export class Measuring {
     return now
   }
 
-  async #measure(id, measure) {
+  async #measure(id, measure, fields = null) {
     const { job, dir, result } = await this.#faces(id)
     const outDir = path.join(dir, 'out')
     const report = fs.readdirSync(outDir).find((f) => f.endsWith('_REPORT.md'))
@@ -179,13 +231,14 @@ export class Measuring {
     // Begun meanwhile (Run again): that run's result is its own.
     if (this.jobs.get(id) !== job || ['queued', 'running'].includes(job.status)) throw refuse('The part began to run again: measure once it has finished.')
     result.status = statusOf(result)
+    if (fields) result.fields = printedFields({ ...job, fields })
     // The PDF there is of what was measured before: gone until it is printed again.
     for (const kind of ['pdf', 'html']) fs.rmSync(path.join(outDir, `${base}_inspection.${kind}`), { force: true })
     result.inspection = await writeInspection({ ...papers, result, outDir, base, printPdf: null, sections: sectionsOf(dir) })
     writeFileAtomic(path.join(dir, 'result.json'), JSON.stringify(result, null, 2))
     writeReport(path.join(outDir, `${base}_REPORT.md`), result, papers)
     await this.#record({ job, outDir, base, result })
-    this.jobs.setMeasured(id, { measure: result.measure, result, outputs: fs.readdirSync(outDir) })
+    this.jobs.setMeasured(id, { measure: result.measure, result, fields, outputs: fs.readdirSync(outDir) })
     this.#printSoon(id, { dir, outDir, base, papers })
   }
 

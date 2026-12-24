@@ -20,6 +20,7 @@
 
 import fs from 'node:fs'
 import { mark } from '../public/i18n.js'
+import { cell } from './csv.js'
 
 /** Points read from a list, at most. */
 export const MAX_POINTS = 500
@@ -186,8 +187,7 @@ export function pointsCsv(points) {
   const f = (v) => (typeof v === 'number' && Number.isFinite(v) ? String(v) : '')
   const rows = ['name,x,y,z,nx,ny,nz,actual_x,actual_y,actual_z,deviation_mm,plus_minus_mm,tolerance_mm,verdict,points_read,scatter_mm,from']
   for (const p of points) {
-    const name = /[",\n]/.test(p.name) ? `"${p.name.replace(/"/g, '""')}"` : p.name
-    rows.push([name, ...p.nominal.map(f), ...(p.normal ?? [null, null, null]).map(f), ...(p.actual ?? [null, null, null]).map(f), f(p.deviationMm), f(p.u), f(p.tolMm), p.verdict, f(p.n), f(p.scatterMm), p.from ?? ''].join(','))
+    rows.push([cell(p.name), ...p.nominal.map(f), ...(p.normal ?? [null, null, null]).map(f), ...(p.actual ?? [null, null, null]).map(f), f(p.deviationMm), f(p.u), f(p.tolMm), p.verdict, f(p.n), f(p.scatterMm), p.from ?? ''].join(','))
   }
   return `${rows.join('\r\n')}\r\n`
 }

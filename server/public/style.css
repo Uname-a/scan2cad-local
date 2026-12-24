@@ -479,8 +479,10 @@ body.live-on:not(.faces-on) .vtools [data-tool]:not([data-tool="faces"], [data-t
 .sk-foot #sk-hint { flex: 1 1 45%; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .sk-foot .live { flex: 1 1 50%; min-width: 0; height: 3em; overflow: auto; } .sk-foot .acts { margin-left: auto; display: flex; gap: var(--s2); }
 .sk-head .num { width: 5.5em; }
 .sk-tools { display: inline-flex; gap: 4px; flex-wrap: wrap; } .sk-tools [aria-pressed="true"] { background: var(--soft); border-color: var(--accent); }
+.sk-more { flex-basis: 100%; align-items: center; } .sk-gap { width: var(--s2); } .sk-opts { display: inline-flex; flex-wrap: wrap; gap: 4px var(--s3); margin-left: var(--s3); } .sk-opts .sk-text { width: 12em; }
+.sk-part { stroke: var(--hint-sym); stroke-width: 1.4; opacity: .7; }
 .sk-body { flex: 1; min-height: 0; display: flex; }
-.sk-sheet { flex: 1; min-width: 0; min-height: 0; background: var(--bg); touch-action: none; cursor: default; }
+.sk-sheet { flex: 1; min-width: 0; min-height: 0; background: var(--bg); touch-action: none; user-select: none; cursor: default; }
 .sk-sheet.sk-drawing { cursor: crosshair; }
 /* The scan under the sheet (sketchscan.js): a canvas behind it, the sheet clear over it. */
 .sk-body { position: relative; }

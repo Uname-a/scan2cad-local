@@ -4,7 +4,7 @@
 // what is picked, and a corner's round that leaves the outline its size.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { constructionStep, anchorsOf, arcThrough, boundsOf, curvePoints, cutRuns, cutShare, densified, dimensionStep, dist, distanceTo, drawnOn, fitCircle, fitLine, fitToCut, joined, labelAt, lastAnswer, materialSide, measured, movedPiece, nearestAnchor, nearestPiece, pathOf, pieceReadings, readCut, rectangleOn, relationPieces, relationsFor, roundStep } from '../public/sketchmath.js'
+import { constructionStep, anchorsOf, arcThrough, boundsOf, curvePoints, cutRuns, cutShare, densified, dimensionStep, dist, distanceTo, drawnOn, fitCircle, fitLine, fitToCut, joined, labelAt, lastAnswer, liesAsDrawn, materialSide, measured, movedPiece, nearestAnchor, nearestPiece, pathOf, pieceReadings, readCut, rectangleOn, relationPieces, relationsFor, roundStep } from '../public/sketchmath.js'
 
 const near = (a, b, tol = 1e-6) => assert.ok(Math.abs(a - b) <= tol, `${a} is not ${b} within ${tol}`)
 const LINE = { id: 1, kind: 'line', a: [0, 0], b: [10, 0] }
@@ -224,6 +224,18 @@ test("a corner's round leaves the outline its size: a side's length is held to t
   // No radius given: the scan's. Nothing held: nothing moved.
   assert.deepEqual(roundStep(1, 2, { pieces: ALL, relations: [] }), { add: { rounds: [{ a: 1, b: 2 }], infer: false } })
   assert.equal(roundStep(1, 3, { pieces: ALL, relations }).remove, undefined)
+})
+
+test('a sketch set whole lies as it was drawn, or not: each piece by its number, an arc by its ends too', () => {
+  const was = { entities: ALL }
+  const moved = (id, d) => ({ entities: ALL.map((e) => (e.id === id ? { ...e, ...d } : e)) })
+  assert.ok(liesAsDrawn(was, { entities: [...ALL].reverse() }))
+  assert.ok(liesAsDrawn(was, moved(1, { b: [10.004, 0] })))
+  assert.equal(liesAsDrawn(was, moved(1, { b: [10, 0.3] })), false)
+  assert.equal(liesAsDrawn(was, moved(4, { r: 2.1 })), false)
+  assert.equal(liesAsDrawn(was, moved(3, { sweep: 1.5 })), false)
+  assert.equal(liesAsDrawn(was, { entities: ALL.slice(1) }), false)
+  assert.equal(liesAsDrawn(was, null), false)
 })
 
 test('pieces as construction, and as outline again: taken out and drawn again as the other', () => {

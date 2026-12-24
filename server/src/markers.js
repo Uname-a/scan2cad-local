@@ -105,7 +105,7 @@ const cellKey = (x, y, z) => (((x & 0x1ffff) * 131072 + (y & 0x1ffff)) * 131072 
  * The points of a cloud by cell, for the points near a place: buckets in one
  * array (CSR) under the cell's own number, so a search allocates nothing.
  */
-function pointGrid(positions, count, G) {
+export function pointGrid(positions, count, G) {
   const bucketOf = new Map()
   const which = new Int32Array(count)
   const sizes = []
@@ -509,6 +509,20 @@ export function dotVertices(positions, normals, count, dots) {
   return Uint32Array.from(out).sort()
 }
 
+/** The rim a dot's cut left, of those the engine lists: the one nearest its middle, inside the sphere cut and no wider than that leaves; its number, or null. */
+function rimOfCut(f, list) {
+  let best = null
+  let from = f.diameter / 2 + CUT_MARGIN
+  for (const r of list) {
+    if (!(r.across < f.diameter + 4)) continue
+    const d = Math.hypot(r.centre[0] - f.center[0], r.centre[1] - f.center[1], r.centre[2] - f.center[2])
+    if (d > from) continue
+    from = d
+    best = r.number
+  }
+  return best
+}
+
 /**
  * Find the dots on the open scan and take them off it: each cut out (a sphere
  * a little wider than the dot, only the points facing its way) and the hole
@@ -517,10 +531,10 @@ export function dotVertices(positions, normals, count, dots) {
  *
  * Every edit is a pass over the whole mesh in the engine (a new copy built
  * and loaded), some ten seconds on six million triangles: so all the dots go
- * in one cut, by their vertices, and their holes in one fill — when the scan
- * has no hole of that size already, which a fill by size would close too.
- * Otherwise, and when the mesh is not the one exported (an edit before this
- * one numbers its vertices anew), a dot at a time as before.
+ * in one cut, by their vertices, and their holes in one fill: by size when
+ * the scan has no hole of that size already, which that would close too, else
+ * by the numbers the engine lists its rims under. When the mesh is not the
+ * one exported (an edit before this one numbers its vertices anew), a cut a dot.
  */
 export async function removeMarkerDots({ dir, call, tryCall, log = () => {} }) {
   const file = path.join(dir, 'markers-scan.ply')
@@ -554,13 +568,20 @@ export async function removeMarkerDots({ dir, call, tryCall, log = () => {} }) {
       if (ok) cut.push(f)
     }
   }
-  // The fill: every hole under the size at once when the cuts made them all, else one at a time.
+  // The fill: every hole under the size at once when the cuts made them all, else those the cuts left, by number.
   const removed = []
   if (cut.length && holesBefore === 0) {
     const fill = await tryCall('mesh_fill_holes', { size: fillSize, patch: 'curved' }, { quiet: true })
     for (const f of cut) removed.push({ ...f, filled: Boolean(fill) })
-  } else {
-    for (const f of cut) {
+  } else if (cut.length) {
+    const list = (await tryCall('mesh_fill_holes_preview', { size: fillSize }, { quiet: true }))?.json?.list
+    if (Array.isArray(list)) {
+      const rims = cut.map((f) => rimOfCut(f, list))
+      const holes = [...new Set(rims.filter((n) => n !== null))]
+      const fill = holes.length ? await tryCall('mesh_fill_holes', { size: fillSize, patch: 'curved', holes }, { quiet: true }) : null
+      cut.forEach((f, i) => removed.push({ ...f, filled: Boolean(fill) && rims[i] !== null }))
+    } else for (const f of cut) {
+      // No list of the rims: a dot at a time, each the hole nearest it.
       const fill = await tryCall('mesh_fill_holes', { at: f.center, size: f.diameter + 4, patch: 'curved' }, { quiet: true })
       removed.push({ ...f, filled: Boolean(fill) })
     }

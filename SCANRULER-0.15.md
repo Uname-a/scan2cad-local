@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Scan2CAD Local: what ScanRuler 0.15.0 brings, the plan
 
+**What comes next, across every plan,** is in `FEATURES.md` under "The order now (24 December 2026)"; it goes before the order in this file.
+
 Written 12 December 2026. Banana Scan took in ScanRuler 0.11.3 to 0.15.0 (its
 pull request 67), and the app's pin moved to that merge the same day
 (`594abaf`, engine `6fe34e3`). This file is what the app does with ScanRuler's

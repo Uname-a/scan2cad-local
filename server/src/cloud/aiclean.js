@@ -436,8 +436,8 @@ export function lookItems(jobDir, state) {
 
 /**
  * A second look at doubtful places (K36): the model sees each close up and says which it is and why; each answer is
- * a suggestion with the step it would add. look: lookItems'. Returns { items: [{ n, what, at, number, is, sure, why,
- * step }] }.
+ * a suggestion with the step it would add. look: lookItems'. Returns { items: [{ n, what, at, reach (how far round it
+ * goes, mm), number, is, sure, why, step }] }.
  */
 export async function secondLook({ llm, look, signal, spend = () => {} }) {
   const { items, images } = look
@@ -469,7 +469,7 @@ export async function secondLook({ llm, look, signal, spend = () => {} }) {
       if (it.what === 'dot') step = is === 'marker' ? { list: 'cloud', op: 'markers', params: { add: [{ centre: it.at, d: it.d }] } } : is === 'feature' ? { list: 'cloud', op: 'markers', params: { reject: [it.at] } } : null
       else if (it.what === 'rough') step = is === 'noise' ? { list: 'cloud', op: 'smooth', params: { strength: 0.7, selection: { kind: 'sphere', centre: it.at, radius: it.radius }, note: 'scanner noise there' } } : null
       else if (is === 'fill') step = { list: 'mesh', op: 'fillHoles', params: { holes: [it.number], patch: 'tangent' } }
-      return { n: i + 1, what: it.what, at: it.at, number: it.number ?? null, is: is || 'unknown', sure: Math.max(0, Math.min(1, Number(m.sure) || 0)), why: String(m.why ?? '').slice(0, 300), step }
+      return { n: i + 1, what: it.what, at: it.at, reach: it.radius ?? (it.d ?? it.across) / 2, number: it.number ?? null, is: is || 'unknown', sure: Math.max(0, Math.min(1, Number(m.sure) || 0)), why: String(m.why ?? '').slice(0, 300), step }
     }),
   }
 }

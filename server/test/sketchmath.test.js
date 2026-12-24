@@ -4,7 +4,7 @@
 // what is picked, and a corner's round that leaves the outline its size.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { constructionStep, anchorsOf, arcThrough, boundsOf, curvePoints, cutRuns, cutShare, densified, dimensionStep, dist, distanceTo, drawnOn, fitCircle, fitLine, fitToCut, joined, labelAt, lastAnswer, materialSide, measured, movedPiece, nearestAnchor, nearestPiece, pathOf, pieceReadings, readCut, relationPieces, relationsFor, roundStep } from '../public/sketchmath.js'
+import { constructionStep, anchorsOf, arcThrough, boundsOf, curvePoints, cutRuns, cutShare, densified, dimensionStep, dist, distanceTo, drawnOn, fitCircle, fitLine, fitToCut, joined, labelAt, lastAnswer, materialSide, measured, movedPiece, nearestAnchor, nearestPiece, pathOf, pieceReadings, readCut, rectangleOn, relationPieces, relationsFor, roundStep } from '../public/sketchmath.js'
 
 const near = (a, b, tol = 1e-6) => assert.ok(Math.abs(a - b) <= tol, `${a} is not ${b} within ${tol}`)
 const LINE = { id: 1, kind: 'line', a: [0, 0], b: [10, 0] }
@@ -162,6 +162,26 @@ test('a piece drawn on a point, or on a centre, is joined to it by name; ends on
   // Steps given ids already, and steps whose ids are not known yet.
   assert.equal(drawnOn(line, from, sheet, [{ add: { entities: [{ id: 20 }] } }]).entities[0].id, 21)
   assert.ok(drawnOn(line, from, sheet, [], true).entities[0].id > 1000)
+})
+
+test('a rectangle’s corners put on a point or a centre are joined to it, whichever way it is drawn; nothing where nothing was', () => {
+  const POINT = { id: 9, kind: 'point', p: [3, 3] }
+  const sheet = { pieces: [...ALL, POINT], relations: [{ id: 12, kind: 'horizontal', entity: 1 }] }
+  const on = { p: [3, 3], on: { entity: 9, at: 'center' } }
+  // The engine's sides, bottom, right, top and left, each start at a corner: which one the point is at.
+  for (const [to, side] of [[[8, 9], 0], [[1, 9], 1], [[1, 1], 2], [[8, 1], 3]]) {
+    const r = rectangleOn([on, { p: to }], sheet)
+    assert.deepEqual(r, { shapes: [{ kind: 'rectangle', from: [3, 3], to, id: 13 }], constraints: [{ kind: 'coincident', p: { entity: 13 + side, at: 'a' }, q: on.on }] })
+    assert.deepEqual(rectangleOn([{ p: to }, on], sheet).constraints, r.constraints, 'the opposite corner')
+  }
+  const both = rectangleOn([on, { p: [20, 0], on: { entity: 4, at: 'center' } }], sheet)
+  assert.deepEqual(both.constraints.map((c) => [c.p.entity, c.q.entity]), [[16, 9], [14, 4]])
+  // On a line's end, the engine's own; on nothing, as before.
+  const plain = { shapes: [{ kind: 'rectangle', from: [10, 6], to: [12, 9] }] }
+  assert.deepEqual(rectangleOn([{ p: [10, 6], on: { entity: 2, at: 'b' } }, { p: [12, 9] }], sheet), plain)
+  assert.deepEqual(rectangleOn([{ p: [10, 6] }, { p: [12, 9] }], sheet), plain)
+  // The next piece is numbered past its four sides.
+  assert.equal(drawnOn({ kind: 'line', a: [3, 3], b: [5, 5] }, [on, { p: [5, 5] }], sheet, [{ add: both }]).entities[0].id, 17)
 })
 
 test('the side of a fitted plane the material is on: what the scan says there, else where more of it lies', () => {

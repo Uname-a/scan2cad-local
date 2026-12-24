@@ -1658,8 +1658,7 @@ async function editOnce(job, request, ctx, kept) {
   // Edited by hand in Banana Scan's own window (service.js /banana) or in Studio (studio.js, request.studio: what was done there): the project as the person left it.
   const from = request.revert ? asBuilt : request.fromEngine ? path.join(job.dir, ENGINE_EDIT_FILE) : project
   if (!fs.existsSync(from)) throw new Error(request.revert ? 'This part has not been changed: there is no earlier version to go back to.' : request.fromEngine ? `The part as edited in ${request.studio ? 'Studio' : 'Banana Scan'} was not saved: open it there again.` : 'This job has no Banana Scan project to change.')
-  // Warnings of the export are made again; the run's own stay.
-  result.warnings = (result.warnings ?? []).filter((w) => !/^The STL/.test(w) && !/off by more than ±[\d.]+°: the part is not met/.test(w))
+  result.warnings = runWarnings(result.warnings)
   const call = async (tool, args, { timeoutMs } = {}) => whole(await engine.call(tool, args, { signal, ...(timeoutMs ? { timeoutMs } : {}) }))
   const tryCall = async (tool, args, { quiet = false, refused = null, timeoutMs } = {}) => {
     try {
@@ -2338,6 +2337,12 @@ export function finsWords(fins) {
   if (!n) return 'none'
   return `${n} fin${n === 1 ? '' : 's'} (${fins.list.slice(0, 3).map((f) => finWords(f, { T: fins.T })).join('; ')}${n > 3 ? `; and ${n - 3} more` : ''})`
 }
+
+/** What the check and the export of a finished part warn of, by how each begins; the angles by how it ends. */
+const OF_THE_EXPORT = [/^The STL/, /^The part has (a fin|\d+ fins): /, /^The bend lines are not parallel/, /^\d+ bends? (is|are) not on the skin laid out/, /^The part's outline changes through its /, /^No outline to cut could be read/, /^Judged at the run's ±/, /off by more than ±[\d.]+°: the part is not met/]
+
+/** A finished part's warnings as a change to it begins: the run's own stay; those of the check and the export go, for they are made again. */
+export const runWarnings = (list) => (list ?? []).filter((w) => !OF_THE_EXPORT.some((is) => is.test(w)))
 
 /** The warning a finished part's fins leave in its result, and so in its report: each, with the cut that left it. */
 export function finsWarning(fins) {

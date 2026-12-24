@@ -1374,7 +1374,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       }
     }
     // A cleanup (cloud/cleanjobs.js, CLEANUP.md K1, K3; docs/api/http.md): its list of steps and what they leave.
-    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model|align|poses|gaps|ai|pictures|preset|report|snap|madeup|texture|stop)(?:\/([^/]+))?)?$/)
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model|align|poses|gaps|ai|pictures|preset|report|snap|madeup|texture|findings|stop)(?:\/([^/]+))?)?$/)
     if (mm) {
       const [, id, part, sub] = mm
       try {
@@ -1459,6 +1459,14 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
           const b = await readJson(req)
           return send(res, 200, await cleaning.setPoses(id, b.poses))
         }
+        // What the one click was unsure of (cloud/findings.js, CLEANUP.md K81): the list, the points it is about, an answer.
+        if (part === 'findings' && !sub && m === 'GET') return send(res, 200, { findings: cleaning.findings(id) })
+        if (part === 'findings' && sub === 'points' && m === 'GET') {
+          const body = packPoints(cleaning.findings(id, { points: true }))
+          res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'Cache-Control': 'no-store' })
+          return res.end(body)
+        }
+        if (part === 'findings' && sub && m === 'POST') return send(res, 200, await cleaning.answer(id, decodePart(sub), (await readJson(req)).answer ?? null))
         if (part === 'gaps' && m === 'GET') {
           const q = url.searchParams
           const box = q.has('min') && q.has('max') ? { min: q.get('min').split(',').map(Number), max: q.get('max').split(',').map(Number) } : null

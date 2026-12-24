@@ -860,7 +860,7 @@ test("the angle check looks at the scan's own triangles where the part has a fla
 })
 
 test("the fin check: with the mid-run angle check and on the finished part, the part's own mesh read for a wall a hair thick, the engine's rays for its thickness and its two faces; quiet where the engine gives no mesh", async () => {
-  const [{ anglesMidRun, checkFins, finsWarning, finsWords, partFins }, fs, path, os] = await Promise.all([import('../src/pipeline.js'), import('node:fs'), import('node:path'), import('node:os')])
+  const [{ anglesMidRun, checkFins, finsWarning, finsWords, partFins, runWarnings }, fs, path, os] = await Promise.all([import('../src/pipeline.js'), import('node:fs'), import('node:path'), import('node:os')])
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-fins-'))
   // A block 20 × 10 × 3 with a fin 8.6 × 0.1 × 2 standing on its top, at y 4 to 4.1: a slot cut 0.1 mm short of a face.
   const quad = (a, b, c, d) => [a, b, c, a, c, d]
@@ -977,6 +977,8 @@ test("the fin check: with the mid-run angle check and on the finished part, the 
     assert.equal(fs.existsSync(path.join(dir, 'fins-part.stl')), false)
     assert.match(end[0], /^Fin check: 1 fin \(8\.6 × 2 mm, 0\.1 mm thick, at 9\.3, 4\.05, 4 between .*\) — under 0\.3 mm thick, and the scan has no such wall \(\d/)
     assert.match(finsWarning(fins), /^The part has a fin: a wall under 0\.3 mm thick that the scan does not have \(8\.6 × 2 mm, 0\.1 mm thick, at 9\.3, 4\.05, 4 between .*; the scan within ±0\.1 mm on 0 % of it, none in reach on 100 % — Slot stops short of the face Blank made there\)\. A cut that ends on an edge, or a hair short of it, leaves one: the solid is valid, but no mill or printer makes it\. Check the STEP before using it\.$/)
+    // A change makes it again: the one before goes, the run's own warnings stay (STUDIO.md W87).
+    assert.deepEqual(runWarnings([finsWarning(fins), 'The model stopped: no answer', finsWarning({ ...fins, list: [fin, fin] }), 'The part has a hollow sealed inside it. Check the STEP before using it.']), ['The model stopped: no answer', 'The part has a hollow sealed inside it. Check the STEP before using it.'])
     assert.match(finsWarning({ ...fins, list: [fin, fin, fin, fin, fin] }), /^The part has 5 fins: walls under 0\.3 mm thick that the scan does not have \(.*; and 1 more\)\./)
     // A part with none: said so. No closed solid, or no mesh: nothing said.
     const clean = engine({ reverse_export_stl: (args) => (fs.writeFileSync(args.path, (() => { const b = Buffer.alloc(84 + 50 * 12); b.writeUInt32LE(12, 80); box([0, 0, 0], [20, 10, 3]).forEach((p, i) => p.forEach((x, k) => b.writeFloatLE(x, 84 + 50 * Math.floor(i / 3) + 12 + 4 * (3 * (i % 3) + k)))); return b })()), answer({ triangles: 12 })) })

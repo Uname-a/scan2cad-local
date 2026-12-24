@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The handle in the view for the open tool's main number (STUDIO.md W62): an
-// arrow on an extrude's end, a dot on a revolve's turn or where a round begins.
+// arrow on an extrude's end or along a coil, a dot on a revolve's turn or where
+// a round begins.
 // Dragged, the box shows the number; typed, the handle follows. toolbox.js says
 // what is open (showHandle) and is asked for the preview.
 //
@@ -13,7 +14,7 @@
 // the mouse before the view does, and the keyboard reaches it as a slider.
 
 import { num } from '../format.js'
-import { t } from '../i18n.js'
+import { t, tn } from '../i18n.js'
 import { dragStep } from '../lengthfield.js'
 import { inches, lenText } from '../lengths.js'
 import { alongLine, angleAt, ghostOf, handleOf, hasHandle, numberFor, stepAt, turned } from './handlemath.js'
@@ -61,15 +62,22 @@ function make() {
   return { root, line, head, said, title, grip }
 }
 
-const SAYS = { distance: () => t('Distance'), angle: () => t('Angle'), radius: () => t('Radius') }
+const SAYS = { distance: () => t('Distance'), angle: () => t('Angle'), radius: () => t('Radius'), offset: () => t('Offset from the plane'), length: () => t('Length') }
 const TIPS = {
   distance: () => t('Drag to set the distance. Hold Alt for fine steps.'),
   angle: () => t('Drag to set the angle. Hold Alt for fine steps.'),
   radius: () => t('Drag to set the radius. Hold Alt for fine steps.'),
+  offset: () => t('Drag to set the offset from the plane it goes up to. Hold Alt for fine steps.'),
+  length: () => t('Drag to set the length: the number of turns changes, the pitch stays. Hold Alt for fine steps. Preview builds it.'),
 }
 /** With no more places than it has, two at most. */
 const short = (v) => num(v, [0, 1].find((d) => Math.abs(v - +v.toFixed(d)) < 0.005) ?? 2)
-const written = (h) => (h.shape === 'turn' ? `${short(h.deg)}°` : inches() ? lenText(h.value ?? 0, 2) : `${short(h.value ?? 0)} mm`)
+/** The number dragged: the field's own, or what stands for it (a coil's length). */
+const numberOf = (h) => h.shown ?? h.value
+const lengthOf = (h) => (inches() ? lenText(numberOf(h) ?? 0, 2) : `${short(numberOf(h) ?? 0)} mm`)
+const written = (h) => (h.shape === 'turn' ? `${short(h.deg)}°` : h.turns !== undefined ? tn(h.turns, '{length}, {n} turn', '{length}, {n} turns', { length: lengthOf(h), n: short(h.turns) }) : lengthOf(h))
+/** The step a drag goes by where the handle stands, mm. */
+const stepNow = (fine) => dragStep(fine ? 0.01 : stepAt(perPixel(placeOf(now)) * Math.abs(now.scale)))
 
 // ---- what is open
 
@@ -115,7 +123,7 @@ function lay() {
   if (!now) return
   const { grip, title } = parts
   title.textContent = TIPS[now.what]()
-  const said = { 'aria-label': SAYS[now.what](), 'aria-valuenow': now.shape === 'turn' ? now.deg : (now.value ?? 0), 'aria-valuetext': written(now), ...(now.most ? { 'aria-valuemax': now.most } : {}), ...(now.over === undefined ? {} : { 'aria-valuemin': now.over }) }
+  const said = { 'aria-label': SAYS[now.what](), 'aria-valuenow': now.shape === 'turn' ? now.deg : (numberOf(now) ?? 0), 'aria-valuetext': written(now), ...(now.most && !now.asks ? { 'aria-valuemax': now.most } : {}), ...(now.over === undefined ? {} : { 'aria-valuemin': now.over }) }
   for (const k of ['aria-valuemin', 'aria-valuemax']) grip.removeAttribute(k)
   for (const [k, v] of Object.entries(said)) grip.setAttribute(k, v)
 }
@@ -206,16 +214,17 @@ function move(e) {
 }
 function follow(e) {
   drag.at = reachOf(drag.h, e, drag.at)
-  const step = drag.h.shape === 'turn' ? (e.altKey ? 0.1 : 1) : dragStep(e.altKey ? 0.01 : stepAt(perPixel(placeOf(now)) * drag.h.scale))
+  const step = drag.h.shape === 'turn' ? (e.altKey ? 0.1 : 1) : stepNow(e.altKey)
   put(numberFor(drag.h, drag.at - drag.by, step))
 }
 /** The number in the box, and the engine asked once it rests. */
 function put(v) {
   if (v === now?.value) return
-  want = true
   undo = false
   clearTimeout(rest)
-  rest = setTimeout(ask, REST_MS)
+  // A coil takes the engine a minute: its ghost shows it, and Preview builds it.
+  want = !now.slow
+  if (want) rest = setTimeout(ask, REST_MS)
   open.set(now.path, v)
 }
 
@@ -249,8 +258,8 @@ function giveUp() {
   clearTimeout(rest)
   if (!open) return
   // What the drag had built by the way is built again as it was, or goes where nothing was.
-  want = previewed && (now?.value !== was || open.running() || want)
-  undo = !previewed && (open.previewed || open.running())
+  want = !h.slow && previewed && (now?.value !== was || open.running() || want)
+  undo = !h.slow && !previewed && (open.previewed || open.running())
   if (now?.value !== was) open.set(h.path, was)
   ask()
 }
@@ -263,8 +272,8 @@ function key(e) {
     const by = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[e.key]
     if (!by || drag || !now || e.ctrlKey || e.metaKey) return
     const turn = now.shape === 'turn'
-    const step = turn ? (e.altKey ? 0.1 : 1) : dragStep(e.altKey ? 0.01 : stepAt(perPixel(placeOf(now)) * now.scale))
-    put(numberFor({ ...now, scale: 1 }, (turn ? now.deg : (now.value ?? now.along * now.scale)) + by * step, step))
+    const step = turn ? (e.altKey ? 0.1 : 1) : stepNow(e.altKey)
+    put(numberFor({ ...now, scale: 1 }, (turn ? now.deg : (numberOf(now) ?? now.along * now.scale)) + by * step, step))
   }
   e.preventDefault()
   e.stopPropagation()

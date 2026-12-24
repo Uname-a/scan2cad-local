@@ -6,7 +6,8 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { MAX_UNDO, addStep, changeStep, changeScan, forgetList, meshSettings, moveStep, readState, redo, removeStep, resultIsFor, saveList, setPoses, snapshot, undo, useList, viewOf, writeState } from './clean.js'
+import { MAX_UNDO, addStep, changeStep, changeScan, forgetList, meshSettings, moveStep, readState, redo, removeStep, resultIsFor, saveList, setPoses, snapshot, undo, useList, writeState } from './clean.js'
+import { answer, answerWords, findingsOf, foundPoints, viewOf } from './findings.js'
 import { askInWords, checkProposed, runAssistant, secondLook, stateLines, whichIsPart } from './aiclean.js'
 import { configureLlm, keyProblem } from '../pipeline.js'
 import { runsHere } from '../llm.js'
@@ -246,7 +247,7 @@ export async function runClean(spec, ctx) {
         next.current = await apart('replay', { jobDir: dir, state: next, ply: out }, { log, signal })
       }
       // A scan left out is said first: the person may want it back.
-      const unsure = [...(aligned?.left ?? []).map((l) => ({ why: 'unplaced', name: l.name, scan: l.k, at: null })), ...audit.unsure].slice(0, 20)
+      const unsure = [...(aligned?.left ?? []).map((l) => ({ why: 'unplaced', name: l.name, scan: l.k, at: null, pose: next.scans.find((s) => s.k === l.k)?.pose })), ...audit.unsure].slice(0, 20)
       for (const u of unsure) log(`Unsure: ${unsureWords(u)}${u.at ? ` (at ${u.at.join(', ')})` : ''}`)
       next.preset = { name: p.name, at: new Date().toISOString(), played: true, found: check.words, partKept: audit.partKept, tried: audit.tried, unsure }
       if (aligned) next.preset.aligned = { placed: aligned.placed, byMarkers: aligned.byMarkers, offered: Object.fromEntries(aligned.left.filter((l) => l.offered).map((l) => [l.k, l.offered])) }
@@ -555,6 +556,20 @@ export class CleanJobs {
 
   changeScan(id, k, body) {
     return this.change(id, (s) => changeScan(s, k, body))
+  }
+
+  /** What the one click was unsure of answered (findings.js, CLEANUP.md K81): is 'keep', 'take', or null to ask again. */
+  answer(id, finding, is) {
+    return this.change(id, (s) => answer(s, finding, is)).then((v) => {
+      this.jobs.log(id, answerWords(v.findings.find((f) => f.id === finding), is))
+      return v
+    })
+  }
+
+  /** What the one click was unsure of, each with its answers and what was answered; points: those they are about. */
+  findings(id, { points = false } = {}) {
+    this.#job(id, { idle: false })
+    return points ? foundPoints(this.#dir(id)) : findingsOf(readState(this.#dir(id)))
   }
 
   /** Where scans stand, kept ({ k: pose }), one undo: the cloud played again from the scans so placed. */

@@ -177,7 +177,7 @@ Each step stands on its own and leaves the app working. Wording changes go throu
 
 ### Step 4 · The 3D view's toolbar
 - [x] One row of tool buttons; the open tool's controls and its help in one strip under it; Esc closes the tool (D15, D17).
-- [ ] Each tool's code moves out of `app.js` into its own module (`tools/axes.js`, `hints.js`, `prepare.js`, `measure.js`). *Not done: the tools share the viewer and the job shown with the rest of `app.js`. Only the dialogs and menus moved out (`public/ui.js`).*
+- [x] Each tool's code moves out of `app.js` into its own module (`tools/axes.js`, `hints.js`, `prepare.js`, `measure.js`). *Done since, found so on 24 December: `server/public/tools/` holds each.*
 - Done when: no tool row is visible until its button is pressed, and every tool does what it does today (axes preview, hint placing, the box preview, the three measurements).
 
 ### Step 5 · Running, waiting, failing

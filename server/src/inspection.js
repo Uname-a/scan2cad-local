@@ -168,6 +168,8 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
     { k: t('Within ±{T} mm', { T: num(T) }), v: `${num(rv.withinT, 1)} %`, s: `${t('of the scan')} · ${r.tolerance?.why ?? ''}` },
     // The share at the T the verdict was given at, beside the run's (V6).
     judged ? { k: t('Judged at ±{T} mm', { T: num(judged.T) }), v: `${num(judged.withinT, 1)} %`, s: `${t('the model’s own tolerance, counted up to {factor}× T with the STL watertight', { factor: LOOSER_FACTOR })}${judged.cut ? ` · ${t('it chose ±{T} mm', { T: num(judged.modelT) })}` : ''}` } : null,
+    // Set by its datums (ROADMAP B7): the share the verdict goes by, beside the best fit's.
+    r.inspect?.datums?.set ? { k: t('Set by the datums A, B and C'), v: `${num(r.inspect.datums.withinT, 1)} %`, s: t('of the scan within ±{T} mm, which the verdict goes by; beside it, by best fit', { T: num(T) }) } : null,
     { k: t('RMS / 95th percentile'), v: `${num(rv.rms)} / ${num(rv.p95)} mm`, s: cad(mark('distance from the scan to the part'), mark('distance from the scan to the CAD part')) },
     // A broken part carried on past its scan (pastbreak.js): the share without the scan at the break, beside the whole one.
     rv.thisSide ? { k: t('This side of the break'), v: `${num(rv.thisSide.withinT, 1)} %`, s: t('within ±{T} mm, the {pct} % of the scan at the break left out', { T: num(T), pct: num(rv.thisSide.leftOutPct, 1) }) } : null,

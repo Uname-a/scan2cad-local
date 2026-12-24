@@ -80,6 +80,7 @@ export const GUIDE = [
     text: [
       mark('Points and faces (Engineer) measures single things on a scan checked against its CAD part. Point: click the part, or type where the point is on the CAD part, and give it a tolerance if it has one of its own. Faces: click one or more faces to hold to their own tolerance; at least 99 % of the scan on them must lie within it. Size: click one round face for its diameter, or two faces for their distance or angle, and give how much smaller and larger it may be.'),
       mark('Each value is read at once and shown with its own ±: how far the scan can be trusted there, 95 times in 100. A value whose ± reaches over a limit says “cannot be told”. Without a check of your scanner on record the ± leaves the scanner’s own error out. One thing outside its limits fails the part; all of them are in the report, the inspection PDF and the CSV files. The same list is used again when you run the part again.'),
+      mark('Datums, beside them, sets the scan as a drawing does, by three faces of the CAD part, instead of the best fit: A, the flat face the part is set on; B, a side of it, or a hole or pin square to A; C, an end across both, or another hole. Every value and the verdict are then read from there, with the datums’ own ± in each, and the report gets a numbered first-article table, also as a CSV. The colours in the view stay the best fit’s.'),
     ],
   },
   {

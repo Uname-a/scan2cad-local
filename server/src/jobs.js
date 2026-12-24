@@ -108,7 +108,7 @@ const CLEANABLE = new Set(['done', 'target_reached', 'not_done', 'changed', 'fai
 const FINISHED = new Set(['done', 'target_reached', 'not_done', 'changed'])
 const CHECKPOINT_FILES = ['checkpoint.json', 'checkpoint.bananascan', EDIT_SAVE]
 /** The readings the 3D view colours a part by (pipeline.js): without them the deviation view is empty. */
-const READING_FILES = ['scan-points.ply', 'deviation-scan.ply', 'deviation-reference.ply', 'markers-scan.ply', SCAN_POINTS_NOTE, MARK_POINTS]
+const READING_FILES = ['scan-points.ply', 'deviation-scan.ply', 'deviation-reference.ply', 'markers-scan.ply', 'scan-faces.bin', 'scan-datums.bin', SCAN_POINTS_NOTE, MARK_POINTS]
 
 /** The files (paths in the job folder, with /) that the kinds asked for would take from one job. */
 export function cleanableFiles(jobDir, kinds) {

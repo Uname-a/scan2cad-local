@@ -2,6 +2,7 @@
 // A finished check of a made-up scan against a made-up CAD part, as the run leaves it in the job's folder: a plate
 // 40 × 30 × 10 with a Ø10 and a Ø6 hole through it, and a scan of it made as told. For the tests of what is measured
 // on one (measured.test.js, plans.test.js, measureacc.test.js).
+import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { OcctKernel } from 'occt-wasm'
@@ -98,4 +99,46 @@ export function seeded(seed) {
   }
   const gauss = () => Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(2 * Math.PI * rnd())
   return { rnd, gauss }
+}
+
+const add = (a, b, k = 1) => a.map((v, i) => v + k * b[i])
+
+/** What a made-up scanner does to a point: its scatter, its smooth error (waves about L long, rms its size) and scale. */
+export function scanner({ rnd, gauss }, size) {
+  const way = () => {
+    const v = [gauss(), gauss(), gauss()]
+    const l = Math.hypot(...v)
+    return v.map((x) => x / l)
+  }
+  const wave = (L, rms) => {
+    const waves = Array.from({ length: 10 }, () => ({ k: way().map((v) => (2 * Math.PI * v) / (L * (0.7 + 0.6 * rnd()))), f: 2 * Math.PI * rnd() }))
+    return (p) => waves.reduce((s, w) => s + rms * Math.sqrt(0.2) * Math.cos(w.k[0] * p[0] + w.k[1] * p[1] + w.k[2] * p[2] + w.f), 0)
+  }
+  const sigma = 0.004 + 0.03 * rnd()
+  const together = rnd() < 0.6 ? wave(0.8 + 5 * rnd(), sigma * (0.3 + rnd())) : () => 0
+  // One in five scans by a scanner with no smooth error, and none said.
+  const rmsMm = rnd() < 0.8 ? 0.005 + 0.03 * rnd() : 0
+  const uPct = rmsMm ? 0.01 + 0.05 * rnd() : 0
+  const L = size * (0.3 + 3 * rnd())
+  // Carrying the surface along whole, or pushing it along its normal.
+  const carried = rnd() < 0.5
+  const e = Array.from({ length: carried ? 3 : 1 }, () => wave(L, rmsMm))
+  const times = 1 + (gauss() * uPct) / 200
+  const off = (p, n) => together(p) + sigma * gauss() + (carried ? e[0](p) * n[0] + e[1](p) * n[1] + e[2](p) * n[2] : e[0](p))
+  return { off, times, check: rmsMm ? { rmsMm, uPct } : null, spoil: (p, n) => add(p, n, off(p, n)).map((v) => v * times), way }
+}
+
+/** How often a stated ± covers the truth, by name: { all, count, covers }. */
+export const tallies = () => {
+  const all = {}
+  const count = (name, truth, r) => {
+    assert.ok(r, `${name}: not read`)
+    const g = (all[name] ??= { n: 0, in: 0, parts: [] })
+    g.n++
+    const part = Math.abs(r.value - truth) / r.u
+    if (part <= 1) g.in++
+    g.parts.push(part)
+  }
+  const covers = (gs = Object.values(all)) => (100 * gs.reduce((s, g) => s + g.in, 0)) / gs.reduce((s, g) => s + g.n, 0)
+  return { all, count, covers }
 }

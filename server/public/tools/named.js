@@ -4,12 +4,13 @@
 // clicked on the scan or typed by its coordinates, faces of the CAD part picked with their own
 // tolerance, a size of one or two faces with its limits; each read at once,
 // with its own ± and verdict, listed, numbered on the part, and printed in
-// the reports.
+// the reports. And the three datums the scan is set by, for all of these to be
+// read from there and not from the best fit (ROADMAP B7).
 
 import { $, api, detail, esc, viewer } from '../app/core.js'
 import { select } from '../app/detail.js'
 import { addMarks, showMarks } from '../app/marks.js'
-import { KINDS, itemValue, itemVerdict, readOf } from '../app/measuredwords.js'
+import { KINDS, datumsLine, itemValue, itemVerdict, readOf } from '../app/measuredwords.js'
 import { showPlanOf } from '../app/plans.js'
 import { showLook } from '../app/view.js'
 import { mark, t, tn } from '../i18n.js'
@@ -20,12 +21,14 @@ import { openTool } from './bar.js'
 let has = null
 /** The point clicked, not added yet: { at, normal }. */
 let clicked = null
+/** The faces taken for A, then B, a list each: with C the three are sent. */
+let taken = []
 let busy = false
 /** The last question to the service of what the faces picked are: only its answer is shown. */
 let asked = 0
 
 export const naming = () => openTool === 'named'
-/** The kind of thing being added: 'points', 'faces' or 'sizes'. */
+/** The kind of thing being added: 'points', 'faces', 'sizes' or 'datums'. */
 const kindNow = () => document.querySelector('#v-named [data-n-kind][aria-pressed="true"]')?.dataset.nKind ?? 'points'
 /** A click in the view is this tool's point. */
 export const namingPoint = () => naming() && kindNow() === 'points'
@@ -42,6 +45,7 @@ export function stopNamed() {
   $('#d-viewer').classList.remove('placing', 'picking', 'naming')
   viewer?.setFacePicking(null)
   clicked = null
+  taken = []
   showMarks('named', false)
 }
 
@@ -69,6 +73,7 @@ function setKind(kind) {
   for (const el of document.querySelectorAll('#v-named [data-n-for]')) el.hidden = !el.dataset.nFor.split(' ').includes(kind)
   const faces = kind !== 'points'
   clicked = null
+  taken = []
   if (faces) {
     if (!$('#v-model').checked) {
       $('#v-model').checked = true
@@ -90,8 +95,14 @@ function showPicked() {
   const n = viewer?.pickedFaces().length ?? 0
   const at = pointBoxes()
   $('#n-add').disabled = busy || !has || (kind === 'points' ? !at : !n)
+  $('#n-add').textContent = kind === 'datums' ? t('Take as {letter}', { letter: 'ABC'[taken.length] }) : t('Add')
+  $('#n-again').hidden = kind !== 'datums' || !taken.length
   $('#n-picked').textContent =
-    kind === 'points'
+    kind === 'datums'
+      ? n
+        ? tn(n, '{n} face picked for {letter}', '{n} faces picked for {letter}', { letter: 'ABC'[taken.length] })
+        : [t('A: click the flat face the part is set on.'), t('B: click a side of it, or a hole or pin square to A.'), t('C: click an end across both, or another hole.')][taken.length]
+      : kind === 'points'
       ? clicked
         ? t('On the CAD part under the click. Add it, or change the numbers first.')
         : t('Click a place on the part, or type where it is on the CAD part.')
@@ -164,10 +175,30 @@ async function send(path, opts) {
 }
 
 const boxNumber = (sel) => ($(sel).value.trim() === '' ? null : Number($(sel).value))
+/** The faces picked taken for the next datum, asked of the service first; the third sets the scan. */
+async function takeDatum() {
+  const id = has.id
+  const which = [...taken, viewer.pickedFaces()]
+  said(null)
+  if (which.length < 3) {
+    try {
+      await api(`/api/jobs/${id}/measure/picked`, { method: 'POST', body: JSON.stringify({ which, as: 'datums' }) })
+      if (has?.id !== id || kindNow() !== 'datums') return
+      taken = which
+    } catch (err) {
+      return said(err)
+    }
+  } else if (await send('datums', { method: 'POST', body: JSON.stringify({ which }) })) taken = []
+  else return
+  viewer?.setPickedFaces([])
+  showPicked()
+}
+
 async function add() {
   const kind = kindNow()
   const name = $('#n-name').value
   if ($('#n-add').disabled) return
+  if (kind === 'datums') return takeDatum()
   const tolMm = boxNumber('#n-tol')
   let item
   if (kind === 'points') {
@@ -211,6 +242,11 @@ function draw() {
       }),
     ]
   })
+  const d = has?.inspect.datums
+  if (d) {
+    const { value, limits, text, cls } = datumsLine(d)
+    rows.unshift(`<tr class="n-h"><th colspan="5">${esc(t('Datums'))}</th></tr>`, `<tr><td>A, B, C</td><td>${esc(value)}</td><td class="num dim">${esc(limits)}</td><td class="n-${cls}">${esc(text)}</td><td><button type="button" class="ghost small" data-n-off="datums" aria-label="${esc(t('Back to the best fit'))}" title="${esc(t('Back to the best fit'))}"${busy ? ' disabled' : ''}>✕</button></td></tr>`)
+  }
   $('#n-list').innerHTML = rows.join('')
   $('#n-list-wrap').hidden = !rows.length
   $('#n-note').textContent = busy
@@ -220,6 +256,7 @@ function draw() {
       : has.inspect.check
         ? t('Each ± is at 95 in 100: the scatter of its points, how much was seen, and the scanner’s error by its last check.')
         : t('Each ± is at 95 in 100, from the scatter of its points and how much was seen. No check of the scanner is on record, so its own error is not in it.')
+  if (d?.set && !busy) $('#n-note').textContent += ` ${t('All of it is read from the datums, their own ± in each; the colours in the view are the best fit’s.')}`
   for (const b of document.querySelectorAll('#n-list [data-n-off]')) b.onclick = () => send(b.dataset.nOff, { method: 'DELETE' })
   showPlanOf(detail?.job)
   $('#n-plan-save').disabled = busy || !has
@@ -231,10 +268,11 @@ function draw() {
 addMarks('named', {
   button: '#n-marks',
   colour: '#1f6feb',
-  places: () => (has && detail?.job?.id === has.id ? KINDS.flatMap((k) => readOf(has.inspect, k).map((x) => ({ at: x.nominal && k === 'points' ? x.nominal : x.at, text: x.name, colour: { in: '#2b8a3e', out: '#cf222e' }[x.verdict] ?? '#9a6700' })).filter((p) => p.at)) : []),
+  places: () => (has && detail?.job?.id === has.id ? [...(has.inspect.datums?.list ?? []).map((x) => ({ at: x.at ?? x.face, text: x.letter, colour: '#1f6feb' })), ...KINDS.flatMap((k) => readOf(has.inspect, k).map((x) => ({ at: x.nominal && k === 'points' ? x.nominal : x.at, text: x.name, colour: { in: '#2b8a3e', out: '#cf222e' }[x.verdict] ?? '#9a6700' })).filter((p) => p.at))] : []),
 })
 
 for (const b of document.querySelectorAll('#v-named [data-n-kind]')) b.onclick = () => setKind(b.dataset.nKind)
 for (const b of boxes()) b.oninput = showPicked
 $('#n-add').onclick = add
+$('#n-again').onclick = () => setKind('datums')
 for (const sel of ['#n-name', '#n-tol', '#n-under', '#n-over', '#n-x', '#n-y', '#n-z']) $(sel).addEventListener('keydown', (e) => e.key === 'Enter' && !e.isComposing && add())

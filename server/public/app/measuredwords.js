@@ -34,6 +34,18 @@ const signed = (v, by) => {
   return `${!/[1-9]/.test(s) ? '' : v > 0 ? '+' : '−'}${s}`
 }
 
+/** Why the scan could not be set by its datums (result.inspect.datums), in words. */
+export function datumsWhy(d) {
+  if (d.gone?.length) return t('{which} not on this CAD part', { which: d.gone.join(', ') })
+  if (d.missing?.length) return t('no scan on {which}', { which: d.missing.join(', ') })
+  return d.letter ? t('{which} does not set the part', { which: d.letter }) : t('the CAD part’s faces could not be read')
+}
+/** The datums as a line of the list: { value, limits, text, cls }. */
+export function datumsLine(d) {
+  if (!d.set) return { value: '—', limits: '', text: datumsWhy(d), cls: 'warn' }
+  return { value: tu('{mm} mm and {deg}° from the best fit', { mm: len(d.movedMm, 3), deg: num(d.turnedDeg, 3) }), limits: tu('own ± up to {u} mm', { u: len(d.u, 3) }), text: t('set'), cls: 'ok' }
+}
+
 const SAID = { points: [mark('{n} named point outside its tolerance'), mark('{n} named points outside their tolerance')], faces: [mark('{n} face outside its tolerance'), mark('{n} faces outside their tolerance')], sizes: [mark('{n} size outside its limits'), mark('{n} sizes outside their limits')] }
 
 /**
@@ -43,10 +55,21 @@ const SAID = { points: [mark('{n} named point outside its tolerance'), mark('{n}
 export function measuredVerdict(result) {
   const i = result?.inspect
   const iv = i?.verdict
-  if (!iv || !i.whole || iv.pass === i.whole.pass) return null
+  if (!iv || !i.whole) return null
+  const d = i.datums
+  if (d && !d.set) return { cls: 'close', text: t('Cannot be told: the scan could not be set by its datums ({why}), so nothing was read from them.', { why: datumsWhy(d) }) }
+  // Set by its datums, the whole part is judged as it lies by them, not by the best fit.
+  const own = d?.verdict ?? i.whole
+  if (iv.pass === own.pass) {
+    if (!d) return null
+    const vars = { pct: num(d.withinT, 1), T: len(own.T), file: i.reference, mark: num(own.passPct), u: len(d.u, 3) }
+    if (iv.pass === null) return { cls: 'close', text: tu('Cannot be told: set by its datums A, B and C, {pct} % of the scan is within ±{T} mm of {file}, against the {mark} % it takes to pass, and the datums’ own ±{u} mm and the scanner’s error could take it either way.', vars) }
+    return iv.pass ? { cls: 'good', text: tu('Pass: set by its datums A, B and C, {pct} % of the scan is within ±{T} mm of {file}.', vars) } : { cls: 'look', text: tu('Fail: set by its datums A, B and C, {pct} % of the scan is within ±{T} mm of {file}, under the {mark} % it takes to pass.', vars) }
+  }
   const names = (v) => KINDS.flatMap((k) => readOf(i, k).filter((x) => x.verdict === v).map((x) => x.name))
   const some = (list) => `${list.slice(0, 4).join(', ')}${list.length > 4 ? ', …' : ''}`
-  const whole = tu('The scan as a whole: {pct} % within ±{T} mm of {file}.', { pct: num(i.whole.withinT, 1), T: len(i.whole.T), file: i.reference })
+  const share = { pct: num(own.withinT, 1), T: len(own.T), file: i.reference }
+  const whole = d ? tu('The scan as a whole, set by its datums: {pct} % within ±{T} mm of {file}.', share) : tu('The scan as a whole: {pct} % within ±{T} mm of {file}.', share)
   if (iv.pass === false) {
     const out = KINDS.map((k) => [k, readOf(i, k).filter((x) => x.verdict === 'out').length]).filter(([, n]) => n)
     return { cls: 'look', text: `${t('Fail: {what} ({names}).', { what: out.map(([k, n]) => tn(n, ...SAID[k])).join('; '), names: some(names('out')) })} ${whole}` }

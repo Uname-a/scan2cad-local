@@ -55,6 +55,7 @@ const whatOf = (p) =>
     p.items.faces ? tn(p.items.faces, '{n} face', '{n} faces') : '',
     p.items.sizes ? tn(p.items.sizes, '{n} size', '{n} sizes') : '',
     tu('the whole part ±{T} mm', { T: len(p.tolerance) }),
+    p.alignment?.how === 'datums' ? t('set by its datums A, B and C') : '',
   ]
     .filter(Boolean)
     .join(', ')

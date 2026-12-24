@@ -151,14 +151,14 @@ function cellsOf(points, size) {
 }
 
 /** Cells of the points, few enough to take each with each. */
-function cellsWithin(points, extent, most = CELLS) {
+export function cellsWithin(points, extent, most = CELLS) {
   let size = extent / 40 || 1
   let cells = cellsOf(points, size)
   while (cells.length > most) cells = cellsOf(points, (size *= 1.3))
   return cells
 }
 
-const extentOf = (points) => {
+export const extentOf = (points) => {
   const lo = [Infinity, Infinity, Infinity]
   const hi = [-Infinity, -Infinity, -Infinity]
   for (const { p } of points) for (let c = 0; c < 3; c++) {
@@ -168,13 +168,16 @@ const extentOf = (points) => {
   return Math.max(1e-6, Math.hypot(...sub(hi, lo)))
 }
 
+/** The wave lengths a smooth error is tried at, as shares of what it lies over. */
+export const WAVES = [1 / 8, 1 / 4, 1 / 2, 1, 2]
+
 /** How far a smooth error of 1 mm (rms), at its worst, moves the weighted sum: over the wave lengths, along the normals or as a whole. */
 export function worstSmooth(points) {
   if (!points.length) return 0
   const extent = extentOf(points)
   const cells = cellsWithin(points, extent)
   let worst = 0
-  for (const share of [1 / 8, 1 / 4, 1 / 2, 1, 2]) {
+  for (const share of WAVES) {
     const l2 = 2 * (share * extent) ** 2
     let along = 0
     let whole = 0
@@ -343,18 +346,20 @@ export function weigh(fit, g) {
 }
 
 /** How a fitted plane's height over a place (along the drawing's own normal) moves with its unknowns. */
-const planeAt = (fit, p) => {
+export const planeAt = (fit, p) => {
   const d = sub(p, fit.element.at)
   return [1, dot(d, fit.basis[0]), dot(d, fit.basis[1])]
 }
 /** Where a fitted plane stands over a place on the drawing's plane, along direction dir. */
-const planeHit = (el, p, dir) => dot(sub(el.at, p), el.n) / dot(dir, el.n)
+export const planeHit = (el, p, dir) => dot(sub(el.at, p), el.n) / dot(dir, el.n)
 /** How a fitted axis's place, along a direction square to it, at a height along it, moves with its unknowns. */
-const axisAt = (fit, dir, z) => {
+export const axisAt = (fit, dir, z) => {
   const [a, b] = [dot(dir, fit.basis[0]), dot(dir, fit.basis[1])]
   return [0, a, b, z * a, z * b]
 }
-const along = (el, p) => dot(sub(p, el.at), el.axis)
+export const along = (el, p) => dot(sub(p, el.at), el.axis)
+/** How a place's height along a direction moves with the scan as a whole: by its three shifts, then its three turns (radians) about the origin. */
+export const moveRow = (dir, p) => [...dir, ...cross(p, dir)]
 
 /** Degrees between two directions, 0 to 90 (parallel either way is 0). */
 export const angleBetween = (a, b) => (Math.acos(Math.min(1, Math.abs(dot(unit(a), unit(b))))) * 180) / Math.PI
@@ -393,13 +398,18 @@ export function sizeOf(a, b = null) {
 /**
  * A size read off the fits of its faces (one, or two): { value, u (±, 95 in 100), scatter, scanner, scale }, in mm, or
  * degrees for an angle. The distance of two faces is taken between their middles, along the first one's own direction as
- * drawn. check: the scanner's last, or null.
+ * drawn. check: the scanner's last, or null. laid: the datums the scan is set by (datums.js laidBy), whose own ± is
+ * added, or null.
  */
-export function readSize(size, fa, fb = null, { check = null } = {}) {
-  if (size.kind === 'diameter') {
-    const value = 2 * fa.element.radius
-    return { value, ...spread([weigh(fa, [2, 0, 0, 0, 0])], { lengthMm: value, check }) }
-  }
+export function readSize(size, fa, fb = null, { check = null, laid = null } = {}) {
+  const { value, on, move, angle = false } = sizeMoves(size, fa, fb)
+  if (laid) return { value, ...laid.spread({ on, move, check, lengths: !angle }) }
+  return { value, ...spread(on.map(([f, g]) => weigh(f, g)), angle ? { check: check && { ...check, uPct: 0 } } : { lengthMm: value, check }) }
+}
+
+/** A size with how it moves: on, with each fit's unknowns ([[fit, g]]); move, with the scan as a whole (moveRow). */
+function sizeMoves(size, fa, fb) {
+  if (size.kind === 'diameter') return { value: 2 * fa.element.radius, on: [[fa, [2, 0, 0, 0, 0]]], move: null }
   const [A, B] = [fa.nominal, fb.nominal]
   if (size.kind === 'angle') {
     const value = 180 - (Math.acos(Math.max(-1, Math.min(1, dot(fa.element.n, fb.element.n)))) * 180) / Math.PI
@@ -411,7 +421,7 @@ export function readSize(size, fa, fb = null, { check = null } = {}) {
       const deg = (s * 180) / Math.PI
       return [0, -dot(way, f.basis[0]) * deg, -dot(way, f.basis[1]) * deg]
     }
-    return { value, ...spread([weigh(fa, turn(fa, B.n)), weigh(fb, turn(fb, A.n))], { check: check && { ...check, uPct: 0 } }) }
+    return { value, on: [[fa, turn(fa, B.n)], [fb, turn(fb, A.n)]], move: null, angle: true }
   }
   // Along the flat one's normal where there is one, else straight from the one axis to the other.
   const flat = A.kind === 'plane' ? A : B.kind === 'plane' ? B : null
@@ -426,14 +436,14 @@ export function readSize(size, fa, fb = null, { check = null } = {}) {
     const { nominal: N, element: E } = f
     if (N.kind === 'plane') {
       const s = Math.sign(dot(N.n, dir)) || 1
-      return { off: planeHit(E, N.at, dir), g: planeAt(f, N.at).map((v) => s * v) }
+      return { off: planeHit(E, N.at, dir), g: planeAt(f, N.at).map((v) => s * v), move: moveRow(scale(N.n, s), N.at) }
     }
     const z = along(E, N.at)
-    return { off: dot(sub(add(E.at, scale(E.axis, z)), N.at), dir), g: axisAt(f, dir, z) }
+    return { off: dot(sub(add(E.at, scale(E.axis, z)), N.at), dir), g: axisAt(f, dir, z), move: moveRow(dir, N.at) }
   }
   const [ea, eb] = [end(fa), end(fb)]
   const value = dot(sub(B.at, A.at), dir) + eb.off - ea.off
-  return { value, ...spread([weigh(fb, eb.g), weigh(fa, ea.g.map((v) => -v))], { lengthMm: value, check }) }
+  return { value, on: [[fb, eb.g], [fa, ea.g.map((v) => -v)]], move: eb.move.map((v, i) => v - ea.move[i]) }
 }
 
 /**

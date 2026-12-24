@@ -6,8 +6,10 @@
 //   POST   /api/jobs/<id>/measure/under      { at }: the CAD part under a click
 //   POST   /api/jobs/<id>/measure/picked     { which, as }: what faces picked are
 //   POST   /api/jobs/<id>/measure/<kind>     an item added, or changed by its id;
-//                                            kind: points, faces or sizes
-//   DELETE /api/jobs/<id>/measure/<item>     one taken off
+//                                            kind: points, faces or sizes; or
+//                                            datums, { which: [[A], [B], [C]] }, what
+//                                            the scan is set by
+//   DELETE /api/jobs/<id>/measure/<item>     one taken off; datums: the best fit again
 //
 // Each change answers with the list as GET does, measured again.
 
@@ -24,7 +26,7 @@ export async function measureRoutes({ req, res, p, m, send, readJson, measuring 
     else if (m === 'POST' && what) {
       const b = await readJson(req)
       if (what === 'under') send(res, 200, await measuring.under(id, b.at))
-      else if (what === 'picked') send(res, 200, await measuring.picked(id, b.which, b.as === 'size' ? 'size' : 'faces'))
+      else if (what === 'picked') send(res, 200, await measuring.picked(id, b.which, ['size', 'datums'].includes(b.as) ? b.as : 'faces'))
       else send(res, 200, await measuring.add(id, what, b))
     } else return false
   } catch (err) {

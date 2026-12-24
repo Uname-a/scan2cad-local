@@ -300,6 +300,30 @@ agent tools and the command line. Nothing is taken out of Engineer.
   *Done when:* on the M12 against its STEP, with datums and five sizes given
   limits, each reading is within the scan's noise of the calipers', and a
   size out of its limits fails alone.
+  **Built (24 December), not yet done:** *Datums*, beside Point, Faces and Size
+  (Engineer), takes three faces of the CAD part: A flat; B a side or a round
+  hole or pin square to A; C an end across both, or another round one
+  (`server/src/datums.js`). The scan is set by them from where the best fit
+  has it, and the points, faces, sizes and the share of the whole scan are read
+  from there; the colour map, its places, the sections and the angles stay the
+  best fit's, and the report says so. Worked out in the app, no engine: its
+  `align_datum` makes the move but does not say how well it is known. Here
+  each value stays one weighted sum of points' errors, the datums' points
+  among them, so its ± has the datums' in it. A datum with no scan on it leaves
+  everything "cannot be told". The report gets the datums, a numbered
+  first-article table and `<part>_first_article.csv`; a measuring plan keeps
+  the datums as its alignment, and refuses a new CAD part one of them is not on.
+  *Measured on made-up scans* (`test/datums.test.js`, `TRIALS=300`): the
+  stated ± covers the truth 98.0 % of the time, 91.0 % with the datums taken as
+  exact; through a check's files, the scan first laid up to 0.08 mm and 0.1°
+  off, 533 of 540. On the M12's STEP (66,000 made-up points, 12 scans by scanners
+  of 0 to 0.034 mm, the scan up to 0.28 mm off its datums), five sizes: all 60
+  readings within their own ± of the CAD part's true sizes; one side made
+  0.18 mm short was out in the 6 scans good enough to tell and "cannot be told"
+  in the other 6, and no other size failed. *Left:* there are no caliper
+  readings of the M12, so the bar above is not met; a real scan of a part whose
+  sizes are known another way. Drafts over 45°, a round A and datum
+  targets (single points) are not offered.
 - **B8 · A scan added to a part already built · Both · M · P1.** Added 23
   December by the same review; not built. Where a side was not scanned, the
   page says to scan it again turned over "and drop both scans together as

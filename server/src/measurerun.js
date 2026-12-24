@@ -12,14 +12,13 @@ import path from 'node:path'
 import { writeInspection } from './inspection.js'
 import { languageOf, sizesOf } from './locale.js'
 import { MAX_POINTS, measurePoints } from './points.js'
-import { countOf, itemsOf, measuredWords, noItems, takeMeasured, withItem, withoutItem, writeMeasured } from './measureset.js'
+import { countOf, itemsOf, measuredWords, noItems, takeMeasured, withDatums, withItem, withoutItem, writeMeasured } from './measureset.js'
 import { fingerprint, readRecord, recordName, recordOf, writeRecord } from './record.js'
 import { writeReport } from './report.js'
+import { notSet } from './measured.js'
 import { measureItemsApart, pickedFacesApart, pointUnderApart, stepFacesApart } from './scanwork.js'
 import { partFaces } from './stepfaces.js'
 import { writeFileAtomic } from './atomic.js'
-
-const counted = (list) => (list.length ? { list, ...Object.fromEntries(['in', 'out', 'untold', 'none'].map((v) => [v, list.filter((x) => x.verdict === v).length])) } : null)
 
 /**
  * A run's measurements taken as it is judged: dir, the job's folder; result, its inspect with the whole part's
@@ -28,7 +27,7 @@ const counted = (list) => (list.length ? { list, ...Object.fromEntries(['in', 'o
  */
 export async function measureCheck({ dir, outDir, base, result, measure, plan = null, T, call = null, log = () => {} }) {
   const items = itemsOf(measure)
-  if (countOf(items)) {
+  if (countOf(items) || items.datums) {
     let read
     try {
       if (!(await partFaces(dir, result, { read: stepFacesApart }))) throw new Error('its STEP is not there')
@@ -36,9 +35,12 @@ export async function measureCheck({ dir, outDir, base, result, measure, plan = 
     } catch (err) {
       log(`The CAD part's faces could not be measured on: ${err.message}`)
       if (!call) throw err
-      const missed = (list) => counted(list.map(({ id, name, tolMm, lower, upper, kind, nominal }) => ({ id, name, tolMm: tolMm ?? T, lower, upper, kind, nominal, verdict: 'none' })))
-      const { points, ...n } = await measurePoints(items.points, { call, T, e: result.inspect.check?.errorMm ?? 0 })
-      read = { points: points.length ? { list: points.map((p, i) => ({ id: items.points[i].id, from: items.points[i].from, ...p })), ...n } : null, faces: missed(items.faces), sizes: missed(items.sizes) }
+      // The engine reads points where the best fit has them: with datums, nothing is read rather than from there.
+      read = notSet(items, T)
+      if (!items.datums && items.points.length) {
+        const { points, ...n } = await measurePoints(items.points, { call, T, e: result.inspect.check?.errorMm ?? 0 })
+        read.points = { list: points.map((p, i) => ({ id: items.points[i].id, from: items.points[i].from, ...p })), ...n }
+      }
     }
     takeMeasured(result, read, { measure: items, every: Boolean(plan) })
     log(measuredWords(result.inspect))
@@ -86,11 +88,11 @@ export class Measuring {
     return at
   }
 
-  /** What is measured on a part: { measure, inspect: { check, points, faces, sizes } }. */
+  /** What is measured on a part: { measure, inspect: { check, points, faces, sizes, datums } }. */
   read(id) {
     const { job, result } = this.#of(id)
-    const { check, points, faces, sizes, verdict, reference } = result.inspect
-    return { measure: { ...noItems(), ...(job.measure ?? result.measure) }, inspect: { check, points, faces, sizes, verdict, reference }, T: result.tolerance?.T ?? null, room: MAX_POINTS }
+    const { check, points, faces, sizes, datums, verdict, reference } = result.inspect
+    return { measure: { ...noItems(), ...(job.measure ?? result.measure) }, inspect: { check, points, faces, sizes, datums, verdict, reference }, T: result.tolerance?.T ?? null, room: MAX_POINTS }
   }
 
   /** The place on the CAD part under a click on the scan: { at, normal, off }. */
@@ -102,9 +104,10 @@ export class Measuring {
     return p
   }
 
-  /** What faces picked are (measured.js pickedFaces): as 'faces' or 'size'. */
+  /** What faces picked are (measured.js pickedFaces): as 'faces', 'size' or 'datums' (a list each of A, B and C, or of the first of them). */
   async picked(id, which, as) {
-    if (!Array.isArray(which) || !which.length || which.length > 500 || !which.every(Number.isInteger)) throw refuse('Pick the faces first.', 400)
+    const some = (w) => Array.isArray(w) && w.length > 0 && w.length <= 500 && w.every(Number.isInteger)
+    if (as === 'datums' ? !Array.isArray(which) || !which.length || which.length > 3 || !which.every(some) : !some(which)) throw refuse('Pick the faces first.', 400)
     const { dir } = await this.#faces(id)
     const r = await pickedFacesApart({ dir, which, as })
     if (!r.why) return r
@@ -115,14 +118,21 @@ export class Measuring {
         'not-parallel': 'These two faces are neither parallel nor both flat, so there is no one distance between them.',
         'same-place': 'These two faces lie in one place: there is no distance between them.',
         many: 'A size is of one round face, or between two faces: more were picked.',
+        'datum-kind': `Datum ${r.letter} is a flat face or a round (cylindrical) one: this is neither.`,
+        'datum-apart': `The faces picked for datum ${r.letter} do not lie in one plane, or on one round.`,
+        'datum-flat': 'Datum A is the flat face the part is set on: pick a flat one.',
+        'datum-across': `Datum ${r.letter} has to stand across A: a side face, or a hole or pin square to it.`,
+        'datum-square': `Datum ${r.letter}, a round one, has to stand square to A.`,
+        'datum-same': 'Datum C says nothing A and B have not said: pick a face across both, or a hole away from B.',
       }[r.why] ?? 'These faces are not on the CAD part any more.',
       422,
     )
   }
 
-  /** An item added or changed, and the part measured again. x: as measureset.js itemOf, or { which: [faces picked] } for faces and sizes. */
+  /** An item added or changed, and the part measured again. x: as measureset.js itemOf, or { which: [faces picked] } for faces and sizes. kind 'datums': which, the faces of A, B and C, a list each. */
   add(id, kind, x) {
     return this.#change(id, async (measure) => {
+      if (kind === 'datums') return withDatums(measure, (await this.picked(id, x.which, 'datums')).datums)
       const item = { ...x }
       if (Array.isArray(x.which)) Object.assign(item, await this.picked(id, x.which, kind === 'sizes' ? 'size' : 'faces'))
       if (kind === 'sizes' && Number.isFinite(item.nominal)) {

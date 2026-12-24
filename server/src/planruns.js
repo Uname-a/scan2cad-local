@@ -13,7 +13,7 @@ import path from 'node:path'
 import { writeFileAtomic } from './atomic.js'
 import { texturesOf } from './inbox.js'
 import { SIDECAR_EXT, ext } from './meshprep.js'
-import { planRef } from './plans.js'
+import { measureOf, planRef } from './plans.js'
 import { overlaps, scansWaiting } from './watched.js'
 
 const STABLE_MS = 4000
@@ -46,7 +46,7 @@ export function planJob({ jobs, plans, plan, name, files = [], steps = [], sourc
   }
 }
 /** What a job made with a plan has of it (jobs.create). */
-export const planDetails = (plan) => ({ purpose: 'inspect', agent: null, route: null, pieces: false, ...(plan.tolerance ? { tolerance: plan.tolerance } : {}), ...(plan.scan?.units ? { units: plan.scan.units } : {}), ...(plan.scan?.sprayMm ? { sprayMm: plan.scan.sprayMm } : {}), plan: planRef(plan), measure: plan.measure })
+export const planDetails = (plan) => ({ purpose: 'inspect', agent: null, route: null, pieces: false, ...(plan.tolerance ? { tolerance: plan.tolerance } : {}), ...(plan.scan?.units ? { units: plan.scan.units } : {}), ...(plan.scan?.sprayMm ? { sprayMm: plan.scan.sprayMm } : {}), plan: planRef(plan), measure: measureOf(plan) })
 
 export class PlanRuns {
   /** taken(): [{ folder, what }], folders the app takes scans from already. now(): a clock, for the tests. */

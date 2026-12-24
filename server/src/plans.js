@@ -15,10 +15,10 @@
 // plans/<id>/plan.json:
 //   { plan: 1, id, name, rev, created, changed,
 //     part: { file, sha256, bytes },
-//     alignment: { how: 'best-fit', datums: null },    ROADMAP B7 fills datums
+//     alignment: { how: 'best-fit' | 'datums', datums: [{ letter, faces }] | null },   set by A, B and C (ROADMAP B7)
 //     calls: [{ tool, args }],                          the engine's commands asked for, in order (none yet)
 //     scan: { units, sprayMm }, tolerance, onFail, asideTo,
-//     measure: { points, faces, sizes },                 B7 adds its own beside these
+//     measure: { points, faces, sizes },
 //     held: { at, job, name, why } | null }
 // plans/<id>/part.step      the CAD part itself
 // plans/<id>/history.jsonl  one line a run
@@ -32,7 +32,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { writeFileAtomic } from './atomic.js'
 import { freeName } from './inbox.js'
-import { KINDS, countOf, itemsOf, readOf } from './measureset.js'
+import { KINDS, countOf, datumsOf, itemsOf, readOf, wholeOf, withDatums } from './measureset.js'
 import { fingerprint } from './record.js'
 
 /** plan.json's own layout: a newer one is left alone, not guessed at. */
@@ -50,13 +50,23 @@ const same = (a, b) => a.toLowerCase() === b.toLowerCase()
 /** The engine's commands a plan may hold that a run here plays: none yet, everything measured is in measure. */
 const KNOWN_CALLS = new Set()
 
+/** A part's list (measureset.js) as a plan keeps it: what is measured, and how the scan is laid, each in its place. A CSV's points are the plan's own from here on, not read from a list dropped with each scan. */
+function parted(m) {
+  const { datums = null, ...measure } = itemsOf(m)
+  delete measure.list
+  return { measure, alignment: datums ? { how: 'datums', datums } : { how: 'best-fit', datums: null } }
+}
+/** What a plan measures, as a job has it: its datums among its list. */
+export const measureOf = (p) => withDatums(p.measure, p.alignment?.how === 'datums' ? p.alignment.datums : null)
+
 /** What a job keeps of the plan it is run with. */
 export const planRef = (p) => ({ id: p.id, name: p.name, rev: p.rev, sha256: p.part.sha256, file: p.part.file, alignment: p.alignment, calls: p.calls ?? [] })
 
 /** What a plan asks for that this version cannot do, in words, or null. */
 export function planUnknown(ref) {
   const how = ref.alignment?.how ?? 'best-fit'
-  const asked = [...new Set([...(how === 'best-fit' ? [] : [`the alignment “${how}”`]), ...(ref.calls ?? []).map((c) => String(c?.tool ?? 'a command with no name')).filter((c) => !KNOWN_CALLS.has(c))])]
+  const lays = how === 'best-fit' || (how === 'datums' && datumsOf(ref.alignment.datums))
+  const asked = [...new Set([...(lays ? [] : [`the alignment “${how}”`]), ...(ref.calls ?? []).map((c) => String(c?.tool ?? 'a command with no name')).filter((c) => !KNOWN_CALLS.has(c))])]
   return asked.length ? `The plan “${ref.name}” asks for ${asked.slice(0, 4).join(', ')}, which this version of the app cannot do. Nothing was measured.` : null
 }
 
@@ -81,7 +91,7 @@ export function historyLine(job, result, { at = new Date().toISOString() } = {})
   if (!i?.verdict) return { ...base, pass: null, error: String(job.error ?? 'It could not be measured.').slice(0, 400) }
   const value = { points: (x) => x.deviationMm, faces: (x) => x.withinPct, sizes: (x) => x.value }
   const items = KINDS.flatMap((kind) => readOf(i, kind).map((x) => ({ kind, id: x.id, name: x.name, value: value[kind](x) ?? null, u: x.u ?? null, ...(kind === 'sizes' ? { of: x.kind, lower: x.lower ?? null, upper: x.upper ?? null } : { tolMm: x.tolMm }), verdict: x.verdict })))
-  return { ...base, pass: i.verdict.pass, untold: i.verdict.untold === true, withinT: i.whole?.withinT ?? i.verdict.withinT ?? null, T: i.verdict.T ?? null, wholePass: (i.whole ?? i.verdict).pass, items }
+  return { ...base, pass: i.verdict.pass, untold: i.verdict.untold === true, withinT: wholeOf(i).withinT ?? null, T: i.verdict.T ?? null, wholePass: wholeOf(i).pass, ...(i.datums ? { datums: i.datums.set } : {}), items }
 }
 
 const cell = (v) => (v === null || v === undefined ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v))
@@ -156,16 +166,14 @@ export class Plans {
   async create({ name, step, file, measure, tolerance, scan = {}, onFail = 'go-on', asideTo = '' }) {
     if (this.plans.size >= MAX_PLANS) throw refuse(`There are ${MAX_PLANS} plans already.`)
     const n = this.#name(name)
-    const items = itemsOf(measure)
+    const { measure: items, alignment } = parted(measure)
     if (!countOf(items) && !(tolerance > 0)) throw refuse('Nothing is measured on this part yet.')
     const id = crypto.randomBytes(5).toString('hex')
     fs.mkdirSync(this.dirOf(id), { recursive: true })
     try {
       fs.copyFileSync(step, this.stepOf(id))
       const now = new Date().toISOString()
-      // A CSV's points are the plan's own from here on: read from it, not from a list dropped with each scan.
-      delete items.list
-      return this.#save({ plan: PLAN_LAYOUT, id, name: n, rev: 1, created: now, changed: now, part: { file: path.basename(file ?? step), sha256: await fingerprint(this.stepOf(id)), bytes: fs.statSync(this.stepOf(id)).size }, alignment: { how: 'best-fit', datums: null }, calls: [], scan: { units: scan.units ?? null, sprayMm: scan.sprayMm ?? null }, tolerance: tolerance > 0 ? Number(tolerance) : null, onFail: ON_FAIL.includes(onFail) ? onFail : 'go-on', asideTo: String(asideTo ?? ''), measure: items, held: null })
+      return this.#save({ plan: PLAN_LAYOUT, id, name: n, rev: 1, created: now, changed: now, part: { file: path.basename(file ?? step), sha256: await fingerprint(this.stepOf(id)), bytes: fs.statSync(this.stepOf(id)).size }, alignment, calls: [], scan: { units: scan.units ?? null, sprayMm: scan.sprayMm ?? null }, tolerance: tolerance > 0 ? Number(tolerance) : null, onFail: ON_FAIL.includes(onFail) ? onFail : 'go-on', asideTo: String(asideTo ?? ''), measure: items, held: null })
     } catch (err) {
       fs.rmSync(this.dirOf(id), { recursive: true, force: true })
       throw err
@@ -185,16 +193,13 @@ export class Plans {
       if (to && !path.isAbsolute(to)) throw refuse('Give the whole path of the folder.')
       p.asideTo = to
     }
-    const before = JSON.stringify([p.tolerance, p.measure])
+    const before = JSON.stringify([p.tolerance, p.measure, p.alignment])
     if (patch.tolerance !== undefined) {
       if (!(Number(patch.tolerance) > 0 && Number(patch.tolerance) < 100)) throw refuse('The tolerance is a number of millimetres.')
       p.tolerance = Number(patch.tolerance)
     }
-    if (patch.measure !== undefined) {
-      p.measure = itemsOf(patch.measure)
-      delete p.measure.list
-    }
-    if (JSON.stringify([p.tolerance, p.measure]) !== before) Object.assign(p, { rev: p.rev + 1, changed: new Date().toISOString() })
+    if (patch.measure !== undefined) Object.assign(p, parted(patch.measure))
+    if (JSON.stringify([p.tolerance, p.measure, p.alignment]) !== before) Object.assign(p, { rev: p.rev + 1, changed: new Date().toISOString() })
     return this.#save(p)
   }
 
@@ -214,18 +219,21 @@ export class Plans {
     try {
       await this.readFaces({ step, file: scratch })
       await this.readFaces({ step: this.stepOf(id), file: old })
-      got = await this.itemsOn({ file: scratch, was: old, items: p.measure })
+      got = await this.itemsOn({ file: scratch, was: old, items: measureOf(p) })
     } catch (err) {
       throw refuse(`${path.basename(file ?? step)} could not be read as a CAD part: ${err.message}`, 422)
     } finally {
       for (const f of [scratch, old]) fs.rmSync(f, { force: true })
     }
+    // Without a datum the scan lies another way and every value is another one: that is a new plan, not this one with less in it.
+    const { datums, ...items } = got.items
+    if (datums === null) throw refuse(`${got.lost.filter((n) => /^datum [ABC]$/.test(n)).join(' and ')} of this plan ${got.lost.filter((n) => /^datum [ABC]$/.test(n)).length > 1 ? 'are' : 'is'} not on ${path.basename(file ?? step)} as the plan has it, and the scan is set by it. Check a scan against the new CAD part, pick its datums there and save a new plan.`, 409)
     if (got.lost.length && !leave) return { plan: p, lost: got.lost, asked: true }
     // Changed meanwhile: that change is not written over.
     if (this.get(id) !== p) throw refuse('The plan was changed meanwhile: try again.', 409)
     fs.copyFileSync(step, `${this.stepOf(id)}.new`)
     fs.renameSync(`${this.stepOf(id)}.new`, this.stepOf(id))
-    return { plan: this.#save({ ...p, rev: p.rev + 1, changed: new Date().toISOString(), part: { file: path.basename(file ?? step), sha256, bytes: fs.statSync(step).size }, measure: { ...p.measure, ...got.items } }), lost: got.lost }
+    return { plan: this.#save({ ...p, rev: p.rev + 1, changed: new Date().toISOString(), part: { file: path.basename(file ?? step), sha256, bytes: fs.statSync(step).size }, measure: { ...p.measure, ...items }, ...(datums ? { alignment: { ...p.alignment, datums } } : {}) }), lost: got.lost }
   }
 
   remove(id) {

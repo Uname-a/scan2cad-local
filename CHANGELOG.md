@@ -7,6 +7,13 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A scan checked from datums, not by best fit alone.** *Datums*, under
+  Points and faces (Engineer), sets the scan by three faces of the CAD part, as
+  a drawing does: a flat face, a side or a hole, and an end or another hole.
+  Points, faces, sizes and the verdict are then read from there, and each
+  value's ± has the datums' own in it. The report gets a numbered first-article
+  table, also as a CSV, and a measuring plan keeps its datums. A datum the scan
+  does not show leaves the check "cannot be told", never passed.
 - **What the cleanup is not sure of is settled in one click each.** The one
   click said it all in one line, with amber balls on the scan and nothing to
   click. Each is now a question of its own: a click turns the view to the

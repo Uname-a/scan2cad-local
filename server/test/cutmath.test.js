@@ -5,7 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { alongLine } from '../public/boxdrag.js'
-import { cutOnFace, cutsKept, draggedTo, insideOf, movedTo, planeOf, reachOf, scanLine, sectionOf, spacingOf, tidyCut } from '../public/cutmath.js'
+import { cutOnFace, cutsKept, draggedTo, edgeOn, insideOf, movedTo, planeOf, reachOf, scanLine, sectionOf, spacingOf, tidyCut } from '../public/cutmath.js'
 
 const near = (a, b, by = 1e-9) => a.forEach((x, i) => assert.ok(Math.abs(x - b[i]) < by, `${a} for ${b}`))
 const dot = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0)
@@ -173,4 +173,17 @@ test('each part’s cut is kept while the app runs, and let go when it is taken 
   const bare = cutsKept({ getItem: () => '{', setItem: () => { throw new Error('full') } })
   bare.keep('a', slope)
   assert.deepEqual(bare.of('a'), slope)
+})
+
+test('a cut seen edge-on is told from one seen aslant, by how thin it is on the screen', () => {
+  const plane = planeOf({ axis: 'y', at: 0 })
+  // 30 by 20 mm across, 0.05 mm a pixel.
+  const seen = (sight, px = 0.05, most) => edgeOn(plane, sight, [30, 20], px, most)
+  assert.equal(seen([5, 0, 0]), true)
+  assert.equal(seen([1, 0.005, 0]), true)
+  assert.equal(seen([1, 0.05, 0]), false)
+  assert.equal(seen([1, 0.05, 0], 1), true, 'small in the view, the same turn leaves it a line')
+  assert.equal(seen([1, 0.005, 0], 0.001), false, 'and near by it opens')
+  assert.equal(seen([1, 0.005, 0], 0.001, 900), true, 'but for what is in view')
+  assert.equal(seen([0, 3, 0]), false)
 })

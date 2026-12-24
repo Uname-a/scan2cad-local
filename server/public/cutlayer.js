@@ -13,7 +13,7 @@
 
 import * as THREE from 'three'
 import { alongLine, nearestOnScreen } from './boxdrag.js'
-import { draggedTo, insideOf, planeOf, reachOf, scanLine, sectionOf, slackFor, spacingOf } from './cutmath.js'
+import { draggedTo, edgeOn, insideOf, planeOf, reachOf, scanLine, sectionOf, slackFor, spacingOf } from './cutmath.js'
 
 // Quiet, and darker than the faces' colours (facemesh.js PALETTE), so the cut is told from a face on a light view and a dark one.
 const FILL = '#b9c3cf'
@@ -202,6 +202,7 @@ export function createCutLayer({ el, canvas, camera, group, shown, accent, draw,
     cap.geometry.setAttribute('place', new THREE.BufferAttribute(Float32Array.from(corners.flatMap((c) => [c[0] - (lo[0] + hi[0]) / 2, c[1] - (lo[1] + hi[1]) / 2])), 2))
     cap.geometry.setIndex([0, 1, 2, 0, 2, 3])
     cap.userData.middle = from
+    cap.userData.size = [hi[0] - lo[0], hi[1] - lo[1]]
   }
 
   /** The plane's outline, a little wider than what is shown, and the handle on the side of it that is nearest the top. */
@@ -282,10 +283,15 @@ export function createCutLayer({ el, canvas, camera, group, shown, accent, draw,
     if (!all.visible) return clips
     const [w, h] = [el.clientWidth || 1, el.clientHeight || 1]
     for (const o of [rim, scan]) o.material.uniforms.size.value.set(w, h)
+    scan.material.visible = true
     if (cap.visible) {
       // The hatch in the part's own millimetres, so it turns with it; closer or wider by twos as the view is zoomed.
-      const px = pixelAt(camera, cap.userData.middle.clone().applyMatrix4(group.matrixWorld), h)
+      const middle = cap.userData.middle.clone().applyMatrix4(group.matrixWorld)
+      const px = pixelAt(camera, middle, h)
       cap.material.uniforms.step.value = 2 ** Math.round(Math.log2(HATCH_PX * Math.SQRT2 * px))
+      // Edge-on the part's cut and the scan's are one line: drawn both, now one and now the other showed through in specks.
+      const sight = camera.isOrthographicCamera ? camera.getWorldDirection(new THREE.Vector3()) : middle.sub(camera.position)
+      scan.material.visible = !(rim.visible && edgeOn(plane, sight.transformDirection(group.matrixWorld.clone().invert()).toArray(), cap.userData.size, px, Math.max(w, h)))
     }
     frame.visible = handle.visible = !away
     frame.material.color.set(accent())

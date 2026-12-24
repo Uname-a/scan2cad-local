@@ -69,6 +69,16 @@ export function draggedTo(was, gone, reach) {
 /** What is taken as lying in the plane, for a part of this size: a face the plane is set on is kept whole, not cut to shreds by its last digits. */
 export const slackFor = (size) => 1e-5 * size
 
+/**
+ * Whether a cut in the plane is seen edge-on, thinner on the screen than the lines round it: sight, the way it is looked
+ * along; size, the cut's along u and v, mm; px, the mm a pixel covers there; most, the most of it in view, px.
+ */
+export function edgeOn(plane, sight, size, px, most = Infinity) {
+  const [n, u, v] = [plane.dir, plane.u, plane.v].map((a) => Math.abs(a[0] * sight[0] + a[1] * sight[1] + a[2] * sight[2]) / Math.hypot(...sight))
+  const flat = Math.hypot(u, v)
+  return flat > 0 && n * Math.min(most, (u * size[0] + v * size[1]) / flat / px) < 5
+}
+
 /** Open ends past this many are no part's mesh with a gap in it: no cap is made. */
 const MOST_ENDS = 600
 

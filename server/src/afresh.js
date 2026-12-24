@@ -22,6 +22,16 @@ export const GOES_ON = { run: 3, change: 1, mesh: 3 }
 const isFrozen = (err) => err?.frozen === true
 
 /**
+ * Whether a call is known to freeze the page in this run (froze: throughFreeze's), so that one the work can do without is
+ * left out and not made again: at work until its time ran out, it is too much for the engine and would be again; standing
+ * still, the page hung, which a fresh one may not, until it did so twice.
+ */
+export const stallsIn = (froze, tool) => {
+  const same = (froze ?? []).filter((f) => f.tool === tool)
+  return same.some((f) => f.atWork) || same.length > 1
+}
+
+/**
  * Whether an engine call's error ends the work it was part of, whatever that call was for: cancelled, or the engine's
  * page gone. No refusal of the engine's: a step the work can do without is not to be taken for refused on it.
  */
@@ -56,7 +66,8 @@ const WORDS = {
 /**
  * attempt(ctx) with ctx as given, and again after a freeze, as often as GOES_ON says: job.resume says whether from its checkpoint or, where
  * it had not come to one, from the start. steps: the checkpoint's { read(dir), write(dir, state) }, and added(a, b),
- * two uses of a model as one. what: 'run', 'change' or 'mesh', in the words said.
+ * two uses of a model as one. what: 'run', 'change' or 'mesh', in the words said. Each attempt is given froze: what the
+ * ones before it froze in, for a step the work can do without (stallsIn).
  */
 export async function throughFreeze(job, ctx, attempt, steps, what = 'run') {
   const words = WORDS[what]
@@ -64,6 +75,7 @@ export async function throughFreeze(job, ctx, attempt, steps, what = 'run') {
   const before = job.resume ? (steps.read(job.dir)?.usage ?? null) : null
   let used = null
   let asked = false
+  const froze = []
   const note = (e, usage) => ctx.event?.(usage ? { ...e, usage } : e)
   for (let n = 1; ; n++) {
     const was = used
@@ -72,6 +84,7 @@ export async function throughFreeze(job, ctx, attempt, steps, what = 'run') {
         ...ctx,
         // Spent in this run and no earlier: what the month's limit does not know of yet.
         spent: was?.cost ?? 0,
+        froze: [...froze],
         event: (e) => {
           if (e.usage) used = was ? steps.added(was, e.usage) : e.usage
           if (e.type === 'agent') asked = true
@@ -80,6 +93,7 @@ export async function throughFreeze(job, ctx, attempt, steps, what = 'run') {
       })
     } catch (err) {
       if (!isFrozen(err) || ctx.signal?.aborted) throw err
+      froze.push({ tool: err.tool, atWork: err.atWork === true })
       const at = steps.read(job.dir)
       if (n > GOES_ON[what]) throw ended(words.last(err.tool, at))
       // Without a checkpoint nothing was modelled, and the scan is prepared again; never a model asked from the start again.

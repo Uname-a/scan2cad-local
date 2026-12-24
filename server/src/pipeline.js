@@ -65,7 +65,7 @@ import { datumArgs, describe as describeAxes, isIdentity, isOblique, valid as va
 import { askewOf, turnedAlign } from './askew.js'
 import { markCarried } from './pastbreak.js'
 import { languageNote, runAgent, systemPrompt } from './agent.js'
-import { isGone, orElse, throughFreeze } from './afresh.js'
+import { isGone, orElse, throughFreeze, stallsIn } from './afresh.js'
 import { runExternalAgent } from './external.js'
 import { createLlm, fallbackFor } from './llm.js'
 import { writeReport } from './report.js'
@@ -460,7 +460,7 @@ async function runJob(job, ctx, run = {}) {
     }
     let kept = false
     try {
-      const done = await modelAndFinish({ engine, settings, s, job, result, call, tryCall, log, stage, clock, event, signal, qa: resume.qa, inspect: resume.inspect, align: resume.align, bounds: resume.bounds, tol: resume.tol, base, outDir, resume })
+      const done = await modelAndFinish({ engine, settings, s, job, result, call, tryCall, log, stage, clock, event, signal, qa: resume.qa, inspect: resume.inspect, align: resume.align, bounds: resume.bounds, tol: resume.tol, base, outDir, resume, froze: ctx.froze })
       if (job.handed) dropHandWork(job.dir, [job.handed.project, job.handed.note])
       return done
     } catch (err) {
@@ -1058,7 +1058,7 @@ async function runJob(job, ctx, run = {}) {
   }
 
   result.tolerance = tol
-  if (ref) return inspectAndFinish({ engine, s, job, result, call, tryCall, log, stage, clock, tol, base, outDir, refFile: ref.reference, namedPoints })
+  if (ref) return inspectAndFinish({ engine, s, job, result, call, tryCall, log, stage, clock, tol, base, outDir, refFile: ref.reference, namedPoints, froze: ctx.froze })
   // The checkpoint: what the run knows so far and the prepared scan's project, to pick up from if the app stops.
   writeCheckpoint(job.dir, { result, qa, inspect, align, bounds, tol, turns: 0, usage: null }, path.join(outDir, `${base}_prep.bananascan`))
   // Modelled by the person in Studio (byhand.js): the run ends here, its checkpoint kept for them to go on from.
@@ -1071,7 +1071,7 @@ async function runJob(job, ctx, run = {}) {
   }
   let kept = false
   try {
-    return await modelAndFinish({ engine, settings, s, job, result, call, tryCall, log, stage, clock, event, signal, qa, inspect, align, bounds, tol, base, outDir, resume: null })
+    return await modelAndFinish({ engine, settings, s, job, result, call, tryCall, log, stage, clock, event, signal, qa, inspect, align, bounds, tol, base, outDir, resume: null, froze: ctx.froze })
   } catch (err) {
     kept = keepsCheckpoint(err)
     throw err
@@ -1086,7 +1086,7 @@ async function runJob(job, ctx, run = {}) {
  * coordinates, the part brought in as the body, then the run's own review and reports, without exports
  * of the part (it is the person's own). Pass or fail at the tolerance.
  */
-async function inspectAndFinish({ engine, s, job, result, call, tryCall, log, stage, clock = null, tol, base, outDir, refFile, namedPoints = null }) {
+async function inspectAndFinish({ engine, s, job, result, call, tryCall, log, stage, clock = null, tol, base, outDir, refFile, namedPoints = null, froze = [] }) {
   stage('model', 40)
   const placed = await placeOnReference({ refFile, T: tol.T, call, tryCall, log })
   result.inspect = { ...result.inspect, fit: placed.fit, bounds: placed.bounds }
@@ -1114,6 +1114,7 @@ async function inspectAndFinish({ engine, s, job, result, call, tryCall, log, st
     sizes: sizesOf(s),
     inspectOnly: true,
     namedPoints,
+    froze,
     isMet: () => false,
   })
 }
@@ -1160,7 +1161,7 @@ export function dropCheckpoint(dir) {
  * checkpoint's (resume: what the cut-short run had spent and built). While
  * the AI model works, the project is saved every few turns as the checkpoint.
  */
-async function modelAndFinish({ engine, settings, s, job, result, call, tryCall, log, stage, clock, event, signal, qa, inspect, align, bounds, tol, base, outDir, resume }) {
+async function modelAndFinish({ engine, settings, s, job, result, call, tryCall, log, stage, clock, event, signal, qa, inspect, align, bounds, tol, base, outDir, resume, froze = [] }) {
   // ---- model
   stage('model', 25)
   // Asked to pause (jobs.js pause) before modelling began: stopped here, the checkpoint saved before modelling kept.
@@ -1261,7 +1262,7 @@ ${resumeNote(resume)}` : opening}`
       // The scan's overhangs, for a finish sent back: the review's worst places on them named (agent.js overhangPlaces).
       overhangs: facts?.overhangs ?? [],
       // The app's angle check under the model's reviews once the score reaches the target (agent.js anglesNote).
-      angles: () => anglesMidRun({ dir: job.dir, T: tol.T, call, log }),
+      angles: async () => (stallsIn(froze, COMPARE) ? null : anglesMidRun({ dir: job.dir, T: tol.T, call, log })),
       curves: () => sketchCurves({ T: tol.T, get: async (tool, args) => (await call(tool, args))?.json ?? null }),
       language: languageName(languageOf(s)),
       // The part's and its files' names kept out of what the model reads (F9): the job's choice, else the settings'.
@@ -1399,7 +1400,7 @@ ${resumeNote(resume)}` : opening}`
     }
   }
   // Walls the model left leaning against the scan, leaned to it by a draft where the part and its fit hold (mendAngles).
-  if (route === 'agent' && hasBody() && !signal?.aborted && !job.broken) {
+  if (route === 'agent' && hasBody() && !signal?.aborted && !job.broken && !stallsIn(froze, COMPARE)) {
     const md = await mendAngles({ dir: job.dir, T: tol.T, call, log })
     if (md?.mended.length) {
       result.anglesMended = md
@@ -1436,6 +1437,7 @@ ${resumeNote(resume)}` : opening}`
     base,
     T: tol.T,
     givenT: tol.why === 'given',
+    froze,
     result,
     call,
     printPdf: (file) => engine.printPdf(file),
@@ -1900,7 +1902,7 @@ async function editOnce(job, request, ctx, kept) {
   // judged as the build judged it (builtMet): the built-in route's part never claims it (AUDIT-2026-11-30 J10).
   const isMet = request.revert || (request.addScan && !result.edits?.length) ? (target) => builtMet(result, target) : (target) => target?.met === true
   kept.finishing = true
-  return finishPart({ dir: job.dir, job, outDir, base, T: result.tolerance?.T, givenT: result.tolerance?.why === 'given', result, call, tryCall, log, stage, printPdf: (file) => engine.printPdf(file), exportStl: settings.get().pipeline.exportStl, printOptions: { export3mf: settings.get().pipeline.export3mf !== false || job.purpose === 'print', clearanceMm: settings.get().pipeline.printClearanceMm ?? 0.15, stlInches: settings.get().pipeline.exportStlInches === true, stepSchema: settings.get().pipeline.stepSchema, kFactor: settings.get().pipeline.kFactor }, purpose: job.purpose, cad: outputBase(settings.get().pipeline.fileNames, job, base), inScanFrame: job.scanFrame ?? settings.get().pipeline.keepScanFrame === true, lang: languageOf(settings.get()), sizes: sizesOf(settings.get()), isMet })
+  return finishPart({ dir: job.dir, job, outDir, base, T: result.tolerance?.T, givenT: result.tolerance?.why === 'given', result, call, tryCall, log, stage, printPdf: (file) => engine.printPdf(file), exportStl: settings.get().pipeline.exportStl, printOptions: { export3mf: settings.get().pipeline.export3mf !== false || job.purpose === 'print', clearanceMm: settings.get().pipeline.printClearanceMm ?? 0.15, stlInches: settings.get().pipeline.exportStlInches === true, stepSchema: settings.get().pipeline.stepSchema, kFactor: settings.get().pipeline.kFactor }, purpose: job.purpose, cad: outputBase(settings.get().pipeline.fileNames, job, base), inScanFrame: job.scanFrame ?? settings.get().pipeline.keepScanFrame === true, lang: languageOf(settings.get()), sizes: sizesOf(settings.get()), isMet, froze: ctx.froze })
 }
 
 /**
@@ -1939,7 +1941,7 @@ const LOOSER_VOLUME_S = 30
 /** The same for the review of the model's last part against its best, at the run's end (keepBestOfRun). */
 const BEST_VOLUME_S = 30
 
-export async function finishPart({ dir, outDir, base, cad = base, T, givenT = false, result, call, tryCall, log, stage, clock = null, exportStl = true, printOptions = {}, isMet, printPdf = null, inScanFrame = false, lang = 'en', sizes = 'mm', inspectOnly = false, purpose = null, job = null, namedPoints = null }) {
+export async function finishPart({ dir, outDir, base, cad = base, T, givenT = false, result, call, tryCall, log, stage, clock = null, exportStl = true, printOptions = {}, isMet, printPdf = null, inScanFrame = false, lang = 'en', sizes = 'mm', inspectOnly = false, purpose = null, job = null, namedPoints = null, froze = [] }) {
   // A replacement piece (broken.js): the whole part is what is held against
   // the scan; the piece is exported as the part, the whole beside it.
   const pc = result.broken?.piece ? result.broken : null
@@ -2087,7 +2089,9 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
   // save, so the project is as the model left it.
   // A replacement piece: the readings are the whole part's, the piece hidden meanwhile.
   await show(pc?.piece, false)
-  result.deviationMap = await deviationReadings({ dir, T, tryCall, log })
+  const stalled = stallsIn(froze, COMPARE)
+  result.deviationMap = await deviationReadings({ dir, T, tryCall, log, stalled })
+  if (stalled) result.warnings.push('The engine could not compare the scan with this part point by point: the colours on the part are left out, and what is read from them, its angles against the scan among it. The part and its files are whole.')
   // Each face: measured, partial or inferred, from those readings (provenance.js).
   result.provenance = result.deviationMap?.reference ? await partProvenance({ dir, T, result, tryCall, log }) : null
   // Much of the part with no scan near it: said with the likely cause, the sides not scanned among them (scanadvice.js).
@@ -2268,6 +2272,8 @@ async function writeRunRecord({ job, dir, outDir, base, result, tryCall, log }) 
 }
 
 export const DEVIATION_LIMIT_MS = 10 * 60 * 1000
+/** The call behind the colours, the angle check and the fin check. */
+const COMPARE = 'reverse_body_compare_in_deviation'
 
 /**
  * The finished part against the scan, as readings the results page colours:
@@ -2277,12 +2283,21 @@ export const DEVIATION_LIMIT_MS = 10 * 60 * 1000
  * scan stands outside the part; deviation-reference.ply, a reading per sample
  * on the part, positive where the part stands outside the scan. Returns what
  * the page needs to read them, or null when the engine could not measure.
+ * stalled: this comparison held the engine's page past every limit earlier in
+ * this run (afresh.js stallsIn). It is not made again: each time costs the page,
+ * the part built and exported anew, and the fourth the whole run.
  */
-export async function deviationReadings({ dir, T, tryCall, log = () => {} }) {
+export async function deviationReadings({ dir, T, tryCall, log = () => {}, stalled = false }) {
+  // What a part before this one was read as is not this one's.
+  for (const side of ['scan', 'reference']) fs.rmSync(path.join(dir, `deviation-${side}.ply`), { force: true })
+  if (stalled) {
+    log('Deviation colours: the engine did not come to the end of comparing the scan with the part earlier in this run; left out')
+    return null
+  }
   // A part of freeform bodies (millions of triangles) once took 35 min here: past the limit the colours are left out.
   let late = false
   const refused = (e) => (late ||= e?.code === 'timeout')
-  const compared = await tryCall('reverse_body_compare_in_deviation', { tolerance: T }, { quiet: true, refused, timeoutMs: DEVIATION_LIMIT_MS })
+  const compared = await tryCall(COMPARE, { tolerance: T }, { quiet: true, refused, timeoutMs: DEVIATION_LIMIT_MS })
   if (late) log(`Deviation colours: the scan against the part took past ${DEVIATION_LIMIT_MS / 60000} min; left out`)
   if (!compared) return null
   const out = { tolerance: T }
@@ -2428,7 +2443,7 @@ export function finsWords(fins) {
 }
 
 /** What the check and the export of a finished part warn of, by how each begins; the angles by how it ends. */
-const OF_THE_EXPORT = [/^The STL/, /^The part has (a fin|\d+ fins): /, /^The bend lines are not parallel/, /^\d+ bends? (is|are) not on the skin laid out/, /^The part's outline changes through its /, /^No outline to cut could be read/, /^Judged at the run's ±/, /off by more than ±[\d.]+°: the part is not met/]
+const OF_THE_EXPORT = [/^The STL/, /^The engine could not compare the scan with this part/, /^The part has (a fin|\d+ fins): /, /^The bend lines are not parallel/, /^\d+ bends? (is|are) not on the skin laid out/, /^The part's outline changes through its /, /^No outline to cut could be read/, /^Judged at the run's ±/, /off by more than ±[\d.]+°: the part is not met/]
 
 /** A finished part's warnings as a change to it begins: the run's own stay; those of the check and the export go, for they are made again. */
 export const runWarnings = (list) => (list ?? []).filter((w) => !OF_THE_EXPORT.some((is) => is.test(w)))
@@ -2642,7 +2657,7 @@ export async function anglesMidRun({ dir, T, call, log = () => {} }) {
   const check = (await shownBodies({ check: (await quiet('reverse_body_check', {}))?.json, tryCall: quiet })).check
   const wanted = new Set((check?.bodies ?? []).filter((b) => b.closed && b.solids >= 1).map((b) => b.name))
   if (!wanted.size) return null
-  if (!(await quiet('reverse_body_compare_in_deviation', { tolerance: T }, { timeoutMs: ANGLES_MID_RUN_MS }))) return null
+  if (!(await quiet(COMPARE, { tolerance: T }, { timeoutMs: ANGLES_MID_RUN_MS }))) return null
   const file = path.join(dir, 'agent', 'angles-reference.ply')
   const scanFile = path.join(dir, 'agent', 'angles-scan.stl')
   fs.mkdirSync(path.dirname(file), { recursive: true })

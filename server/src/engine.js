@@ -86,10 +86,12 @@ export class PageLostError extends EngineError {
  * (pipeline.js), Studio from its last save.
  */
 export class FrozenPageError extends EngineError {
-  constructor(tool) {
+  /** atWork: its thread was at work or could not be read, and the time ran out; else it stood still for good. */
+  constructor(tool, { atWork = false } = {}) {
     super('page_lost', `The engine stopped answering during ${tool} and was closed.`)
     this.frozen = true
     this.tool = tool
+    this.atWork = atWork
   }
 }
 
@@ -286,7 +288,7 @@ export class Engine {
     this.log(`The engine page has said nothing for ${Math.round(ms / 1000)} s during ${tool}, ${idle ? 'and does no work: it is frozen, and' : 'though it may be at work: it'} is closed, to start afresh`)
     // Refused from here on, whoever asks while it closes; stop() lets go of a lost session, so it is said again after.
     this.afterFreeze()
-    const lost = { tool, at: new Date().toISOString(), frozen: true }
+    const lost = { tool, at: new Date().toISOString(), frozen: true, atWork: !idle }
     this.closing = this.stop()
       .catch((err) => this.log(`The frozen engine could not be closed: ${err.message}`))
       .finally(() => {
@@ -294,7 +296,7 @@ export class Engine {
         this.closing = null
       })
     await this.closing
-    return new FrozenPageError(tool)
+    return new FrozenPageError(tool, { atWork: !idle })
   }
 
   /**
@@ -702,7 +704,7 @@ export class Engine {
     }
     if (this.closing) await inTime(this.closing, { signal })
     // A session lost with its page: nothing is sent to the new one but what opens a session again (J11).
-    if (this.lost && !LOADS_SESSION.has(name) && !NEEDS_NO_SESSION.has(name)) throw this.lost.frozen ? new FrozenPageError(this.lost.tool) : new PageLostError(this.lost.tool)
+    if (this.lost && !LOADS_SESSION.has(name) && !NEEDS_NO_SESSION.has(name)) throw this.lost.frozen ? new FrozenPageError(this.lost.tool, this.lost) : new PageLostError(this.lost.tool)
     return this.watch.over(name, (cut) => this.#ask(name, args, { timeoutMs, signal, cut }), this.silentMs)
   }
 

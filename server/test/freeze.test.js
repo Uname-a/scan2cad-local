@@ -18,8 +18,8 @@ after(() => fs.rmSync(tmp, { recursive: true, force: true }))
 const { Engine, FrozenPageError } = await import('../src/engine.js')
 const { PageWatch, SILENT_MS, SILENT_STOPPED_MS, toolLimit } = await import('../src/pagewatch.js')
 const { procStat, stoodStill, threadLook, windowsLook } = await import('../src/threadtime.js')
-const { throughFreeze } = await import('../src/afresh.js')
-const { EDIT_SAVE, addedUsage, projectFiles, readCheckpoint, runEdit, runPipeline } = await import('../src/pipeline.js')
+const { stallsIn, throughFreeze } = await import('../src/afresh.js')
+const { EDIT_SAVE, addedUsage, deviationReadings, projectFiles, readCheckpoint, runEdit, runPipeline } = await import('../src/pipeline.js')
 const { runExternalAgent, agentSession } = await import('../src/external.js')
 const { Settings } = await import('../src/settings.js')
 const { banana, call: made, madeUpModel } = await import('./madeupmodel.js')
@@ -67,7 +67,7 @@ test('a call whose page says nothing and does nothing is given up in time, the p
   // Two calls out at once: one page, closed once, both told.
   const both = await Promise.allSettled([engine.call('reverse_sketch_edit', {}), engine.call('reverse_sketch_edit', {})])
   assert.ok(Date.now() - at < 2000)
-  for (const r of both) assert.ok(r.reason instanceof FrozenPageError && r.reason.code === 'page_lost', String(r.reason))
+  for (const r of both) assert.ok(r.reason instanceof FrozenPageError && r.reason.code === 'page_lost' && !r.reason.atWork, String(r.reason))
   assert.match(both[0].reason.message, /^The engine stopped answering during reverse_sketch_edit and was closed\.$/)
   assert.equal(host.stops, 1)
   assert.ok(lines.some((l) => /has said nothing for .* s during reverse_sketch_edit, and does no work: it is frozen, and is closed/.test(l)), lines.join('\n'))
@@ -99,7 +99,9 @@ test('a long tool on a page that answers is waited for, and one on a page held u
   assert.equal(host.stops, 0)
   // One that counts without an end is closed at the last.
   Object.assign(page, { awake: false, works: true })
-  await assert.rejects(engine.call('mesh_smooth', {}), pageLost)
+  await assert.rejects(engine.call('mesh_smooth', {}), (e) => pageLost(e) && e.atWork)
+  // Whoever asks next is told the same of it.
+  await assert.rejects(engine.call('scan_query', {}), (e) => pageLost(e) && e.atWork)
   assert.equal(host.stops, 1)
   assert.ok(lines.some((l) => /though it may be at work: it is closed/.test(l)), lines.join('\n'))
 })
@@ -405,6 +407,68 @@ test('the pipeline: a freeze after the built-in route finished keeps its part', 
   assert.ok(seen.includes('reverse_export_step'), 'it comes to its export')
   assert.ok(lines.some((l) => /^The part was built already: it is checked/.test(l)), lines.join('\n'))
   assert.ok(!seen.some((n) => /^reverse_(sketch|section|feature_add|feature_clear)/.test(n)), `nothing of it is built again: ${seen.join(' ')}`)
+})
+
+const COMPARE = 'reverse_body_compare_in_deviation'
+
+test('a call the page froze in is known for the rest of the run: at once where it was at work, the second time where it hung', async () => {
+  assert.equal(stallsIn(undefined, COMPARE), false)
+  assert.equal(stallsIn([{ tool: COMPARE, atWork: false }, { tool: 'reverse_build', atWork: true }], COMPARE), false)
+  assert.equal(stallsIn([{ tool: COMPARE, atWork: true }], COMPARE), true)
+  assert.equal(stallsIn([{ tool: COMPARE, atWork: false }, { tool: COMPARE, atWork: false }], COMPARE), true)
+  const seen = []
+  const errors = [new FrozenPageError(COMPARE), new FrozenPageError(COMPARE, { atWork: true })]
+  await throughFreeze({ dir: 'x' }, {}, async (c) => {
+    seen.push(c.froze)
+    if (errors.length) throw errors.shift()
+  }, { read: () => null })
+  assert.deepEqual(seen, [[], [{ tool: COMPARE, atWork: false }], [{ tool: COMPARE, atWork: false }, { tool: COMPARE, atWork: true }]])
+})
+
+test('a comparison known to stall is not asked for, and the readings of a part before go', async () => {
+  const dir = fs.mkdtempSync(path.join(tmp, 'colours-'))
+  for (const side of ['scan', 'reference']) fs.writeFileSync(path.join(dir, `deviation-${side}.ply`), 'of the part before')
+  const lines = []
+  assert.equal(await deviationReadings({ dir, T: 0.1, tryCall: async () => assert.fail('asked'), log: (l) => lines.push(l), stalled: true }), null)
+  assert.deepEqual(fs.readdirSync(dir), [])
+  assert.match(lines.join(' | '), /earlier in this run; left out$/)
+})
+
+test('the pipeline: a comparison that holds the page past every limit costs the run its colours, not its part', async () => {
+  const dir = fs.mkdtempSync(path.join(tmp, 'job-'))
+  for (const d of ['input', 'out']) fs.mkdirSync(path.join(dir, d))
+  const settings = new Settings(path.join(dir, 'settings.json'))
+  settings.update({ pipeline: { useLlm: false, exportStl: false, export3mf: false } })
+  const qa = { noise: { median: 0.01 } }
+  fs.writeFileSync(path.join(dir, 'checkpoint.bananascan'), 'project')
+  fs.writeFileSync(
+    path.join(dir, 'checkpoint.json'),
+    JSON.stringify({ result: { id: 'j', name: 'part', prep: [], warnings: [], qa, scanFile: 'part.stl', profile: { kept: 'Surfaces' } }, qa, inspect: null, align: {}, bounds: { min: [0, 0, 0], max: [10, 10, 10] }, tol: { T: 0.1, why: 'the id' }, turns: 0, usage: null, modelled: true, route: 'profile' }),
+  )
+  let pages = 0
+  let asked = 0
+  const engine = {
+    tools: new Map(),
+    hasTool: () => false,
+    printPdf: async () => null,
+    ensurePage: async () => void pages++,
+    call: async (name, args) => {
+      if (name === COMPARE) {
+        asked++
+        throw new FrozenPageError(name, { atWork: true })
+      }
+      if (name === 'reverse_body_check') return { json: { bodies: [{ id: 1, name: 'Surfaces', closed: true, solids: 1, faults: 0, volume: 5 }] } }
+      if (/^reverse_export_step|^project_save/.test(name)) fs.writeFileSync(args.path, 'made')
+      return { text: '{}', json: {}, images: [] }
+    },
+  }
+  const lines = []
+  const result = await runPipeline({ id: 'j', name: 'part', dir, resume: true }, { engine, settings, log: (m) => lines.push(m), stage: () => {} })
+  assert.equal(asked, 1, 'not asked for again')
+  assert.equal(pages, 2)
+  assert.equal(result.deviationMap, null)
+  assert.equal(result.warnings.filter((w) => /^The engine could not compare the scan with this part point by point/.test(w)).length, 1)
+  assert.ok(fs.existsSync(path.join(dir, 'out', 'part.step')), fs.readdirSync(path.join(dir, 'out')).join(' '))
 })
 
 // ---- a change to a finished part (pipeline.js runEdit)

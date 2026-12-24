@@ -16,6 +16,15 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   plate 80 mm wide). A dimension the part will not build on is left off on
   its own, and where only the dimensions or only the parameters would spoil
   the fit, the other is kept.
+- **No paid AI model runs without your word.** Where nobody pressed a button (a
+  scan from the inbox or the file manager, a part still waiting when the app
+  was closed, a model changed since), the part waits in the list with the
+  model's name, to be built with it or by the built-in route, one at a time or
+  all at once, while the other parts go on. Where you start a part yourself,
+  the model is named beside the button, a second opinion and a fallback too.
+- **The report follows the unit you set.** After switching between millimetres
+  and inches, the report shown with a part is in the new unit. The files made
+  with the part stay as they were.
 - **A run outlives more than one freeze of the engine.** It goes on from its
   last save up to three times, where the second freeze used to end it. After
   the first, the engine runs without the part of the browser that freezes it,

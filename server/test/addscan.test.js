@@ -335,7 +335,7 @@ test('the app stopping while it is built again: the part with the scan added', a
 test('with an AI model set up the model is asked, in the places’ words; never for a part the built-in route was asked for', async () => {
   const settings = { pipeline: { useLlm: true }, llm: { provider: 'openrouter', model: 'a/b' } }
   const p = part({ places: [place] }, { settings })
-  p.store.start(p.id)
+  p.store.start(p.id, { asked: true })
   await p.idle()
   p.store.addScan(p.id, p.send())
   await p.idle()
@@ -346,7 +346,7 @@ test('with an AI model set up the model is asked, in the places’ words; never 
   assert.deepEqual([p.at().status, p.at().result.added.rebuilt, kept().addedScans[0].rebuilt], ['changed', false, false])
 
   const well = part({ places: [place], mends: 20 }, { settings })
-  well.store.start(well.id)
+  well.store.start(well.id, { asked: true })
   await well.idle()
   well.store.addScan(well.id, well.send())
   await well.idle()
@@ -354,14 +354,14 @@ test('with an AI model set up the model is asked, in the places’ words; never 
 
   const free = part({ places: [place] }, { settings })
   free.at().llm = { provider: 'none' }
-  free.store.start(free.id)
+  free.store.start(free.id, { asked: true })
   await free.idle()
   free.store.addScan(free.id, free.send())
   await free.idle()
   assert.deepEqual(free.asked, ['run', 'add', 'run'])
 
   const off = part({ places: [place] }, { settings })
-  off.store.start(off.id)
+  off.store.start(off.id, { asked: true })
   await off.idle()
   off.store.addScan(off.id, { ...off.send(), rebuild: false })
   await off.idle()

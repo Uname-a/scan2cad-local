@@ -480,6 +480,7 @@ export class Settings {
       }
     }
     writeFileAtomic(this.file, JSON.stringify(this.#onDisk(), null, 2), { mode: 0o600 })
+    this.onSaved?.()
   }
 
   get() {

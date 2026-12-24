@@ -13,6 +13,7 @@
 //   scan2cad diagnostics [<job id>] [--out <file>] [--no-pictures]
 //   scan2cad queue [pause | resume | at <HH:MM> | move <job id> up|down|top|bottom|<n>]
 //   scan2cad pause <job id> | resume <job id>
+//   scan2cad allow <job id> | all [--builtin]
 //   scan2cad cleanup [--days <n>] [--with <kinds>] [--without <kinds>] [--dry-run]
 //
 // Each scan's files land in <out>/<scan name>/, by default a folder beside the
@@ -31,6 +32,13 @@ import { addedLines } from '../src/addedwords.js'
 /** A job's statuses that end the wait: jobs.js TERMINAL (a test keeps the two the same). */
 export const DONE = new Set(['done', 'target_reached', 'not_done', 'changed', 'failed', 'cancelled', 'waiting', 'byhand', 'interrupted', 'paused'])
 const WORDS = { done: 'met', target_reached: 'target reached', not_done: 'not done', changed: 'changed', failed: 'failed', cancelled: 'cancelled', waiting: 'waiting for its axes', byhand: 'waiting to be modelled in Studio', interrupted: 'cut short when the app stopped (pick it up in the app)', paused: 'paused (scan2cad resume <job id>, or in the app)' }
+
+/** Whether a job's wait is over from here: it ended, or it waits in the queue for the person's OK to a paid AI model. */
+export const settled = (job) => DONE.has(job?.status) || Boolean(job?.asks)
+/** The paid models a start was told of (the job's pays), for its line: '' for none. */
+export const paysWords = (job) => (job?.pays?.length ? `uses ${job.pays.join(' and ')}, which costs money` : '')
+/** What a job that waits for an OK says of itself, or null. */
+const asksWords = (job) => (job?.asks ? `waiting for your OK: it would use ${job.asks.join(' and ')}, which costs money (scan2cad allow ${job.id}, or in the app)` : null)
 
 const HELP = `scan2cad — scans to CAD through Scan2CAD Local
 
@@ -95,6 +103,15 @@ const HELP = `scan2cad — scans to CAD through Scan2CAD Local
   scan2cad pause <job id>         pause the job under way at its next safe point,
                                   its checkpoint kept; scan2cad resume <job id>
                                   picks it up (it waits its turn in the queue)
+
+  scan2cad allow <job id> | all [--builtin]
+
+  A part nobody pressed a button for (from the inbox folder, or kept in the
+  queue across a restart) waits for your OK before an AI model that costs
+  money builds it: scan2cad queue names the model. This gives the OK, for one
+  part or all that wait. --builtin: by the built-in route instead, no AI
+  model and nothing spent. A scan sent from here is your own start: it goes,
+  and the model it uses is named.
 
   scan2cad cleanup [--days <n>] [--with <kinds>] [--without <kinds>] [--dry-run]
 
@@ -461,13 +478,16 @@ export function queueLines(q, jobs = []) {
   const at = q.runAt ? new Date(q.runAt).toLocaleString() : null
   return [
     q.running ? `Running: ${name(q.running)}${q.pausing ? ', pausing at its next safe point' : ''}` : 'Nothing running.',
-    at ? `The queue is held until ${at}.` : q.paused ? 'The queue is paused: nothing new starts (scan2cad queue resume).' : q.order.length ? 'The queue runs.' : 'Nothing waits.',
-    ...q.order.map((id, i) => `  ${i + 1}. ${name(id)}`),
+    at ? `The queue is held until ${at}.` : q.paused ? 'The queue is paused: nothing new starts (scan2cad queue resume).' : q.order.length > (q.asks?.length ?? 0) ? 'The queue runs.' : q.order.length ? 'Nothing goes on by itself: what waits needs your OK.' : 'Nothing waits.',
+    ...q.order.map((id, i) => {
+      const asks = q.asks?.includes(id) ? jobs.find((j) => j.id === id)?.asks : null
+      return `  ${i + 1}. ${name(id)}${asks ? `, waiting for your OK: it would use ${asks.join(' and ')}, which costs money (scan2cad allow ${id})` : ''}`
+    }),
   ]
 }
 
 /**
- * scan2cad queue | pause | resume | cleanup: the running app driven from here; the exit code.
+ * scan2cad queue | pause | resume | allow | cleanup: the running app driven from here; the exit code.
  * A clean-up with the app not running works on its files (appDirs).
  */
 export async function control(cmd, argv, { signal, say = (m) => console.log(m) } = {}) {
@@ -481,6 +501,9 @@ export async function control(cmd, argv, { signal, say = (m) => console.log(m) }
     if (cmd === 'cleanup') cleanup = parseCleanupArgs(argv)
     else if (cmd === 'pause' || cmd === 'resume') {
       if (argv.length !== 1 || !/^[\w-]+$/.test(argv[0])) throw new Error(`give one job id: scan2cad ${cmd} <job id>`)
+    } else if (cmd === 'allow') {
+      const ids = argv.filter((a) => a !== '--builtin')
+      if (ids.length !== 1 || !/^[\w-]+$/.test(ids[0]) || ids[0].startsWith('-')) throw new Error('give one job id, or all: scan2cad allow <job id> | all [--builtin]')
     } else if (!(argv.length === 0 || (argv.length === 1 && ['pause', 'resume'].includes(argv[0])) || (argv.length === 2 && argv[0] === 'at') || (argv.length === 3 && argv[0] === 'move'))) {
       throw new Error('scan2cad queue [pause | resume | at <HH:MM> | move <job id> up|down|top|bottom|<n>]')
     }
@@ -519,7 +542,17 @@ export async function control(cmd, argv, { signal, say = (m) => console.log(m) }
     }
     if (cmd === 'resume') {
       const j = await api.post(`/api/jobs/${argv[0]}/resume`)
-      say(j.status === 'running' ? `${j.name}: the pause is called off; it runs on.` : `${j.name}: ${j.status === 'queued' ? 'queued again, to pick up where it stopped' : j.status}.`)
+      say(j.status === 'running' ? `${j.name}: the pause is called off; it runs on.` : `${j.name}: ${j.status === 'queued' ? `queued again, to pick up where it stopped${paysWords(j) ? `; it ${paysWords(j)}` : ''}` : j.status}.`)
+      return 0
+    }
+    if (cmd === 'allow') {
+      const id = argv.find((a) => a !== '--builtin')
+      const builtin = argv.includes('--builtin')
+      // The models named are the ones seen now: were one switched since, the app refuses rather than pay another.
+      const asking = ((await api.get('/api/state')).jobs ?? []).filter((j) => j.asks && (id === 'all' || j.id === id))
+      if (!asking.length) return fail(id === 'all' ? 'no part waits for an OK.' : 'this part does not wait for an OK.', 1)
+      const r = await api.post('/api/queue/allow', { ids: asking.map((j) => j.id), ...(builtin ? { route: 'builtin' } : { models: [...new Set(asking.flatMap((j) => j.asks))] }) })
+      for (const j of r.jobs) say(`${j.name}: ${builtin ? 'to be built by the built-in route, nothing spent' : `goes on; it ${paysWords(j) || `uses ${asking.find((a) => a.id === j.id).asks.join(' and ')}, which costs money`}`}.`)
       return 0
     }
     let q
@@ -571,17 +604,18 @@ export async function addScan(argv, { signal, say = (m) => console.log(m), pause
     const { api } = found
     const sent = await api.putFile(`/api/jobs/${o.job}/scans/${encodeURIComponent(path.basename(o.file))}`, o.file)
     const j = await api.post(`/api/jobs/${o.job}/scans`, { id: sent.id, file: sent.file, units: o.units, shows: o.shows, rebuild: o.rebuild })
-    say(`${j.name}: ${sent.file} is being added.`)
+    say(`${j.name}: ${sent.file} is being added.${paysWords(j) ? ` Built again where it shows otherwise, it ${paysWords(j)}.` : ''}`)
     if (!o.wait) return 0
     let s
     for (;;) {
       s = await api.get(`/api/jobs/${o.job}`)
-      if (DONE.has(s.job?.status)) break
+      if (settled(s.job)) break
       await new Promise((r) => setTimeout(r, pause))
       if (signal?.aborted) return fail('stopped.', 130)
     }
     const a = s.result?.addedScans?.at(-1)
     if (a?.id === sent.id) for (const l of addedLines(s.result)) say(l)
+    if (s.job.asks) console.error(`${s.job.name}: to be built again, ${asksWords(s.job)}.`)
     if (s.job.error) console.error(s.job.error)
     if (s.result?.review?.withinT != null) say(`The part: ${s.result.review.withinT} % of the scan within ±${s.result.tolerance?.T} mm.`)
     return a?.id === sent.id ? 0 : 1
@@ -600,7 +634,7 @@ export async function main(argv = process.argv.slice(2), { stop = new AbortContr
   const signal = stop.signal
   if (argv[0] === 'diagnostics') return diagnostics(argv.slice(1), { signal })
   if (argv[0] === 'add') return addScan(argv.slice(1), { signal })
-  if (['queue', 'pause', 'resume', 'cleanup'].includes(argv[0])) return control(argv[0], argv.slice(1), { signal })
+  if (['queue', 'pause', 'resume', 'allow', 'cleanup'].includes(argv[0])) return control(argv[0], argv.slice(1), { signal })
   let o
   try {
     o = parseArgs(argv)
@@ -668,9 +702,9 @@ export async function main(argv = process.argv.slice(2), { stop = new AbortContr
       const job = await api.post('/api/jobs', { name, description: o.description, tolerance: o.tolerance, units: o.units, broken: o.broken, scanFrame: o.scanFrame, pieces, ...(o.preset ? { preset: o.preset } : {}), ...(o.route === 'builtin' ? { route: 'builtin' } : {}), ...(o.clean ? { purpose: 'clean', cleanPreset } : {}) })
       queued.push(job.id)
       for (const f of (pieces ? scans : [scan]).flatMap((one) => filesOf(one))) await api.putFile(`/api/jobs/${job.id}/files/${encodeURIComponent(path.basename(f))}`, f)
-      await api.post(`/api/jobs/${job.id}/start`)
-      jobs.push({ scan, id: job.id, last: '', t0: Date.now() })
-      say(`Queued ${path.basename(scan)}${o.clean ? ` to clean (${cleanPreset})` : ''}`)
+      const started = await api.post(`/api/jobs/${job.id}/start`)
+      jobs.push({ scan, id: job.id, last: '', t0: Date.now(), pays: started?.pays ?? null })
+      say(`Queued ${path.basename(scan)}${o.clean ? ` to clean (${cleanPreset})` : ''}${paysWords(started) ? `: it ${paysWords(started)}` : ''}`)
     }
     if (!o.wait) {
       say(`${jobs.length} scan${jobs.length === 1 ? '' : 's'} queued in Scan2CAD Local.`)
@@ -687,7 +721,7 @@ export async function main(argv = process.argv.slice(2), { stop = new AbortContr
           say(`[${k + 1}/${jobs.length}] ${path.basename(j.scan)}: ${o.clean ? 'cleaning' : 'modelling'}…`)
         }
         j.last = st
-        if (DONE.has(st)) break
+        if (settled(s.job)) break
         await pause(3000, signal)
       }
       const r = s.result ?? {}
@@ -707,10 +741,10 @@ export async function main(argv = process.argv.slice(2), { stop = new AbortContr
       const w = r.whole ?? null
       const cleaned = w ? `, cleaned first: ${(w.points - w.kept).toLocaleString('en')} of ${w.points.toLocaleString('en')} points taken away` : ''
       const unsure = st === 'waiting' && s.job.waitFor === 'cleaned'
-      const word = unsure ? 'waiting: its cleanup is unsure of a place, look at it in the app' : o.clean && st === 'done' ? 'cleaned' : (WORDS[st] ?? st)
+      const word = asksWords(s.job) ?? (unsure ? 'waiting: its cleanup is unsure of a place, look at it in the app' : o.clean && st === 'done' ? 'cleaned' : (WORDS[st] ?? st))
       const why = st === 'failed' ? `: ${s.job.error ?? 'see its log in the app'}` : ''
       const seconds = r.started && r.finished ? (Date.parse(r.finished) - Date.parse(r.started)) / 1000 : (Date.now() - j.t0) / 1000
-      if (o.json) console.log(JSON.stringify({ scan: j.scan, job: j.id, status: st, ...(c ? { kept: c.kept, points: c.points, triangles: c.mesh?.triangles ?? null } : {}), ...(w ? { cleaned: { points: w.points, kept: w.kept, scans: w.scans, unsure: w.unsure.map((u) => u.words) } } : {}), withinT: r.review?.withinT ?? null, tolerance: r.tolerance?.T ?? null, route: r.route ?? null, seconds: Math.round(seconds), error: st === 'failed' ? (s.job.error ?? null) : null, folder: s.files?.length ? dest : null, files: (s.files ?? []).map((f) => f.name) }))
+      if (o.json) console.log(JSON.stringify({ scan: j.scan, job: j.id, status: st, ...(s.job.asks ? { asks: s.job.asks } : {}), pays: j.pays, ...(c ? { kept: c.kept, points: c.points, triangles: c.mesh?.triangles ?? null } : {}), ...(w ? { cleaned: { points: w.points, kept: w.kept, scans: w.scans, unsure: w.unsure.map((u) => u.words) } } : {}), withinT: r.review?.withinT ?? null, tolerance: r.tolerance?.T ?? null, route: r.route ?? null, seconds: Math.round(seconds), error: st === 'failed' ? (s.job.error ?? null) : null, folder: s.files?.length ? dest : null, files: (s.files ?? []).map((f) => f.name) }))
       else console.log(`[${k + 1}/${jobs.length}] ${path.basename(j.scan)}: ${word}${score}${cleaned}${why} (${clock(r.started && r.finished ? (Date.parse(r.finished) - Date.parse(r.started)) / 1000 : (Date.now() - j.t0) / 1000)})${s.files?.length ? ` → ${dest}` : ''}`)
       if (!ok) failed++
     }

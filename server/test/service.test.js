@@ -147,6 +147,25 @@ test('a key is checked with the provider before it is kept: a refused one never 
   }
 })
 
+test('the report is written in the unit set now, whatever it was made in; none without a result (STUDIO.md W92)', async () => {
+  const json = { 'Content-Type': 'application/json' }
+  const job = await (await fetch(`${base}/api/jobs`, { method: 'POST', headers: json, body: JSON.stringify({ name: 'r.stl' }) })).json()
+  const report = () => fetch(`${base}/api/jobs/${job.id}/report`)
+  assert.equal((await report()).status, 404)
+  const why = 'the ideal ±0.1 mm; the two skins scan_qa found 2 mm apart are thin walls, not sheet metal (a CAD export)'
+  fs.writeFileSync(path.join(svc.jobs.dirOf(job.id), 'result.json'), JSON.stringify({ name: 'r', status: 'done', route: 'profile', prep: [], warnings: [], scanFile: 'r.stl', scan: { triangles: 12, size: 50.8 }, tolerance: { T: 0.1, why } }))
+  const mm = await (await report()).text()
+  assert.match(mm, /50\.8 mm across/)
+  assert.match(mm, /the scan's two skins 2 mm apart are thin walls/)
+  assert.doesNotMatch(mm, /scan_qa/)
+  const sizes = (v) => fetch(`${base}/api/settings`, { method: 'POST', headers: json, body: JSON.stringify({ ui: { sizes: v } }) })
+  assert.equal((await sizes('in')).status, 200)
+  const inch = await (await report()).text()
+  await sizes('mm')
+  assert.match(inch, /in inches; the STEP, STL and 3MF are in millimetres/)
+  assert.match(inch, /2(\.0+)? in across/)
+})
+
 test('a choice is switched by its index, from the part’s own result; an unknown one is refused', async () => {
   const job = await (await fetch(`${base}/api/jobs`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'c.stl' }) })).json()
   const post = (body) => fetch(`${base}/api/jobs/${job.id}/model`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })

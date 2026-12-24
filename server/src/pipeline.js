@@ -170,7 +170,7 @@ export function chooseTolerance({ jobTolerance, defaultTolerance, qa, sureness =
   const sheet = gauge
     ? `sheet metal, ${Number(gauge.toFixed(2))} mm gauge`
     : skins > 0
-      ? `the two skins scan_qa found ${Number(skins.toFixed(2))} mm apart are thin walls, not sheet metal (${qa?.tessellation?.cad ? 'a CAD export' : 'an uneven or thick gauge'})`
+      ? `the scan's two skins ${Number(skins.toFixed(2))} mm apart are thin walls, not sheet metal (${qa?.tessellation?.cad ? 'a CAD export' : 'an uneven or thick gauge'})`
       : ''
   if (three > IDEAL_T) {
     return { T: three, widened: true, why: `wider than the ideal ±${IDEAL_T} mm: ${own} ${Number(noise.toFixed(4))} mm (3 σ = ${three} mm), more than ±${IDEAL_T} mm can hold${sheet ? `; ${sheet}` : ''}`, ...(fromFrames ? { fromFrames: true } : {}) }

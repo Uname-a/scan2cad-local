@@ -91,6 +91,9 @@ the work is in Banana Scan (its own repository), "app" means it is here.
   - Clean the scan before modelling, a setting: the table, doubled layers
     and a cloud's specks taken from a scan for CAD before the run models
     it.
+  - Selecting on a mesh of millions of triangles off the page's thread: a
+    worker finds the triangles, the brush's ray goes through a tree
+    (`server/public/clean/meshselect.js` and its worker; STUDIO.md W42).
   - Hand tools as in Revo Scan (STUDIO.md, phase 1; `server/public/clean/`):
     - One strip at the view's foot; the view turns and moves under every
       tool. A shape adds, Ctrl + Shift or Alt takes away, only what is shown
@@ -187,8 +190,17 @@ the work is in Banana Scan (its own repository), "app" means it is here.
   surface between them are two faces of the part, not two passes.
 - **3D view:** turn, zoom and fit, with the part and the scan's points.
   - **A view cube** in its corner, at both levels, on the cleanup page and in
-    Studio (`server/public/viewcube.js`), and **a cutaway** across X, Y or Z to
-    look inside; the cut is not capped (`server/public/tools/cutaway.js`).
+    Studio (`server/public/viewcube.js`), and **a cutaway** across X, Y or Z,
+    or on a face clicked, to look inside (`server/public/tools/cutaway.js`):
+    the cut face filled and hatched, the scan's own cut a line on it, a
+    handle in the view to drag it, each part's cut kept while the app runs
+    (`server/public/cutlayer.js`, `cutmath.js`).
+  - **A scale bar** in every main 3D view and **the part's size** beside its
+    name (`server/public/scalebar.js`); **a flat view** without perspective
+    under Show and in Studio, one setting for both (`flatview.js`).
+  - **A right-click menu** in every view and on a part in the list: measure
+    from that place, a hint, a question, copy the point, fit, the six views
+    (`server/public/viewmenu.js`, `popmenu.js`, `app/viewmenus.js`).
   - **Mouse as the CAD program you know,** each with that program's own
     defaults; the choice is remembered, and the left button picks in all:
     - Scan2CAD (the app's own): middle turns, right or Ctrl + middle pans,
@@ -324,6 +336,12 @@ the work is in Banana Scan (its own repository), "app" means it is here.
 - **Faces, under Edit** (Engineer, the 3D view): faces of the finished part's STEP picked by a click, deleted, or combined into one smooth face (`server/src/facecurve.js`), tried live and kept with "Update the part" (`server/src/faceedits.js`, `server/src/stepfaces.js`, `server/public/tools/faces.js`). The view opens on the STEP's faces in both levels.
 - **A feature and its faces, each found from the other** (Engineer): a name picked under Features lights the faces it made on the part, a face clicked finds its feature in the list; live tries too (`server/public/app/featurelink.js`). Which feature made each face is read from the engine at every run and update, kept as `made.json` and put on the STEP's faces by their kind, place and size (`server/src/makers.js`).
 - **Studio** (STUDIO.md): a finished part in a window of its own (`server/public/studio.html`, `server/public/studio/`) with the engine's tools in a ribbon, every other one by search, and forms drawn from the engine's own schemas. Objects, parameters and history beside the view: features changed, suppressed, moved, deleted, rolled back; the fit said after each change; the result kept as a version. The session is the service's (`server/src/studio.js`), the engine held for it. Sketches are drawn in and changed there in the main window's own editor (`server/public/sketcher.js`, hosted by `studio/sketch-edit.js`), its steps made in the open session; "Sketch from the scan's cut" (`studio/sketch-cut.js`) cuts the scan at a plane, fits lines and arcs and opens them as a sketch.
+- **Studio, more of it:** an extrude's distance, a revolve's angle and a round's radius dragged by a handle in the view, a light ghost following until the engine has built (`studio/handle.js`, `handlemath.js`); keys for the commonest tools and Enter for the last one again; all 70 tools of the ribbon run to a right answer by `server/scripts/studio-tools.mjs` (`docs/studio-tools.md`). **Model it by hand:** a scan prepared and opened in Studio with no part yet, finished by "Update the part" in the same checks, files and report as any run, no AI model asked (`server/src/byhand.js`, status `byhand`).
+- **The scan under the sketch:** the sketch editor, in both windows, shows the scan itself under the sketch, its triangles or its points, all of it or what lies near the sheet, turned to look, with points taken from it (`server/public/sketchscan.js`, `sketchview.js`, route `GET /api/jobs/:id/scan-mesh`). A sketch step the engine does not answer in 20 s is given up with its steps kept (`server/src/steplimit.js`), and Studio left with a sketch open puts the later features back.
+- **A part that is no good match says what to do next** in one line with one button (`server/public/nextstep.js`), and **the worst places one click each**: one list for the report, the page and Studio (`server/public/places.js`), the view turned to each and what is wrong there said in a sentence.
+- **Features by hand in the main window:** suppress, delete and roll back from the Features tab, tried live and kept with "Update the part" (`app/featureacts.js`); **undo in every tool** with Ctrl + Z and Ctrl + Y, and "Forward again" after going back a version (`server/public/undostack.js`, `app/undotools.js`); **two versions or two runs in two live 3D views** that turn as one (`server/public/app/twoviews.js`, `twoparts.js`).
+- **The parts' list:** as rows or as pictures, each part cut to fill its picture and a cleanup with a picture of its own; parts in groups, folded or open, and a pin (`app/partgroups.js`, `POST /api/parts/place`); a part's own number, revision, customer and note on the report, the inspection PDF and the CSV, found by the search (`server/src/partfields.js`). **About how long a run takes**, from past runs like it (`server/src/howlong.js`). **The windows open as they were left**, with the part last shown (`desktop/windowplace.cjs`).
+- **Help where the tool is:** a "?" on each open tool opens the guide at its place, and the guide is searched (`server/public/guidetopics.js`, `guidebox.js`); **a first look round**, three notes once for each path, again from Help (`server/public/app/tour.js`).
 - **A search of commands** (Ctrl+K), Settings in four groups with a field to find one, and Ctrl+Z back to the version before the last change.
 - **Add a feature by hand** (Engineer, Feature under Edit): a round, chamfer or hole picked on the part, built, measured and exported with no AI model. **Edit in Banana Scan…**: the part opened in Banana Scan's own window, the queue held, the changes brought back as a change.
 - **Into your CAD program, editable:** a FreeCAD macro and a Fusion script beside each STEP build the part again from its feature tree (sketches, extrusions, revolves, booleans, rounds, chamfers, holes, drafts, shells, mirrors, a fitted roof, parameters); what they cannot build is named (`server/src/cadscript.js`).

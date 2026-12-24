@@ -37,7 +37,7 @@ import { checkRoom } from './disk.js'
 import { modelLabel, monthRefusal, monthSpend, paidModels, recordSpend } from './cost.js'
 import { PROVIDERS } from './providers.js'
 import { runsHere } from './llm.js'
-import { keptCapture } from './capture/capture.js'
+import { keptCapture, trialOf } from './capture/capture.js'
 import { BY_HAND, byHand, handReady } from './byhand.js'
 import { ADDED, addRequest, addedOf, dropUnused, fitsWorse, mendedAt, notMended, pct, rebuildPlan } from './addscan.js'
 import { checkedWords } from './inspect.js'
@@ -223,7 +223,7 @@ export function addUsage(total, u) {
 /** Deleted jobs wait here (inside the jobs folder) for TRASH_DAYS days, to be brought back. */
 export const TRASH = '.trash'
 export const TRASH_DAYS = 7
-const DELETED_AT = 'deleted-at.txt'
+export const DELETED_AT = 'deleted-at.txt'
 
 /** Bytes of the files in a folder, all levels down (a file: its own); 0 when it is missing. */
 function folderBytes(dir) {
@@ -674,7 +674,7 @@ export class JobStore {
     // at (look.js); none where neither shows the scan.
     const frame = this.frameFor(job)
     const hints = frame ? hintsInRun(job.hints, frame) : []
-    return { runUsage: job.uncounted?.usage ?? null, id, name, status, stage, progress, created, finished, error, description, fields: fields ?? {}, tolerance, sprayMm, units, checkAxes, orientation, broken: broken ?? null, scanFrame: scanFrame ?? null, pieces: pieces === true, piecePairs: job.piecePairs ?? null, piecesClean: job.piecesClean ?? null, piecesFor: job.piecesFor ?? null, interrupted: interrupted ?? null, pausing: job.pausing === true, canPause: this.running?.id === id && !this.running.request, handed: Boolean(job.handed), outputs, usage, spent: spent ?? null, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(frame) && status !== BY_HAND, prepare: frame ? prepareInRun(job.prepare, frame) : null, prepareChanged: Boolean(prepareChanged), calipers: frame ? calipersInRun(job.calipers, frame) : [], calipersChanged: Boolean(calipersChanged), purpose: purpose ?? null, cleanPreset: job.cleanPreset?.name ?? null, preview: job.preview ?? null, preset: preset ?? null, llm: llm ?? null, againOf: againOf ?? null, versions: versions ?? 0, look: this.canLook(job), pictured: job.pictured ?? null, copyScale: job.copyScale ?? null, group: job.group ?? null, pinned: job.pinned === true, ...(job.splitFrom ? { splitFrom: job.splitFrom } : {}), ...(this.partsMade(job).length ? { splitInto: this.partsMade(job) } : {}), ...(job.plan ? { plan: { id: job.plan.id, name: job.plan.name, rev: job.plan.rev, own: job.plan.own === true } } : {}), waitFor: status === 'waiting' ? (job.waitFor ?? 'axes') : null, cleanOf: job.cleanOf?.id ?? null, asks: job.asks?.models ?? null, pays: job.agreed?.length ? job.agreed : null }
+    return { runUsage: job.uncounted?.usage ?? null, id, name, status, stage, progress, created, finished, error, description, fields: fields ?? {}, tolerance, sprayMm, units, checkAxes, orientation, broken: broken ?? null, scanFrame: scanFrame ?? null, pieces: pieces === true, piecePairs: job.piecePairs ?? null, piecesClean: job.piecesClean ?? null, piecesFor: job.piecesFor ?? null, interrupted: interrupted ?? null, pausing: job.pausing === true, canPause: this.running?.id === id && !this.running.request, handed: Boolean(job.handed), outputs, usage, spent: spent ?? null, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(frame) && status !== BY_HAND, prepare: frame ? prepareInRun(job.prepare, frame) : null, prepareChanged: Boolean(prepareChanged), calipers: frame ? calipersInRun(job.calipers, frame) : [], calipersChanged: Boolean(calipersChanged), purpose: purpose ?? null, cleanPreset: job.cleanPreset?.name ?? null, preview: job.preview ?? null, preset: preset ?? null, llm: llm ?? null, againOf: againOf ?? null, versions: versions ?? 0, look: this.canLook(job), pictured: job.pictured ?? null, copyScale: job.copyScale ?? null, trial: trialOf(job.capture), group: job.group ?? null, pinned: job.pinned === true, ...(job.splitFrom ? { splitFrom: job.splitFrom } : {}), ...(this.partsMade(job).length ? { splitInto: this.partsMade(job) } : {}), ...(job.plan ? { plan: { id: job.plan.id, name: job.plan.name, rev: job.plan.rev, own: job.plan.own === true } } : {}), waitFor: status === 'waiting' ? (job.waitFor ?? 'axes') : null, cleanOf: job.cleanOf?.id ?? null, asks: job.asks?.models ?? null, pays: job.agreed?.length ? job.agreed : null }
   }
 
   /**
@@ -1525,7 +1525,7 @@ export class JobStore {
     const own = request?.instruction ? null : (job.llm ?? null)
     if (!own && monthLeft == null && !agreed) return this.settings
     const base = this.settings ?? {}
-    const away = (provider) => PROVIDERS[provider] && !runsHere(base, provider)
+    const away = ({ provider, model }) => PROVIDERS[provider] && !runsHere(base, provider, model)
     let began = null
     const get = () => {
       const d = base.get?.() ?? {}
@@ -1543,14 +1543,14 @@ export class JobStore {
           Object.assign(llm, began.llm)
           pipeline.useLlm = began.useLlm
         }
-        for (const k of ['reviewer', 'fallback']) if (d[k]?.enabled && away(d[k].provider) && !agreed.includes(modelLabel(d[k].provider, d[k].model))) out[k] = { ...d[k], enabled: false }
+        for (const k of ['reviewer', 'fallback']) if (d[k]?.enabled && away(d[k]) && !agreed.includes(modelLabel(d[k].provider, d[k].model))) out[k] = { ...d[k], enabled: false }
       }
       // Nothing left of the month (a run let through because its first model runs here): no paid second opinion or
       // fallback is asked, and the limit is never 0, which the agent reads as no limit (AUDIT-2026-11-30 M2).
       if (monthLeft != null && monthLeft <= 0) {
         llm.maxCostUsd = 0.000001
-        if (d.reviewer?.enabled && !runsHere(base, d.reviewer.provider)) out.reviewer = { ...d.reviewer, enabled: false }
-        if (d.fallback?.enabled && !runsHere(base, d.fallback.provider)) out.fallback = { ...d.fallback, enabled: false }
+        if (d.reviewer?.enabled && !runsHere(base, d.reviewer.provider, d.reviewer.model)) out.reviewer = { ...d.reviewer, enabled: false }
+        if (d.fallback?.enabled && !runsHere(base, d.fallback.provider, d.fallback.model)) out.fallback = { ...d.fallback, enabled: false }
       } else if (monthLeft != null) {
         // Both kept beside the limit they make: a run picked up from its checkpoint takes the cut-short run's spend off
         // its own limit, not off the month's, which counted it already (pipeline.js resumedCostLimit, AUDIT-2026-11-30 M5).
@@ -1715,6 +1715,7 @@ export class JobStore {
       return
     }
     const before = Date.now() - TRASH_DAYS * 864e5
+    let gone = 0
     for (const id of ids) {
       if (id === spare) continue
       const folder = path.join(bin, id)
@@ -1725,11 +1726,16 @@ export class JobStore {
         } catch {
           at = fs.statSync(folder).mtimeMs
         }
-        if (!(at > before)) fs.rmSync(folder, { recursive: true, force: true })
+        // One a delete for good did not get to the end of (forgood.js) goes on going.
+        if (!(at > before) || id.endsWith('~going')) {
+          fs.rmSync(folder, { recursive: true, force: true })
+          gone++
+        }
       } catch (err) {
         this.syslog(`The trash: ${id} could not be emptied yet: ${err.message}`)
       }
     }
+    if (gone) this.onPurged?.()
   }
 
   /**

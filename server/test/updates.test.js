@@ -322,6 +322,41 @@ test('up to date, an older manifest, not set up, the feed unreachable, and the .
   assert.equal(src.u.state.status, 'available')
 })
 
+test('a list past its end date is not taken for "up to date" (S14); one without a date, or with a newer version in it, as before', async () => {
+  const at = Date.parse('2026-12-24T12:00:00Z')
+  const on = (extra) => serve(signed(payload({ version: '0.5.0', ...extra })))
+  const u = (name, over) => updater(name, { now: () => at, ...over }).u
+  on({ signed: '2026-12-01', expires: '2026-12-24' })
+  const good = u('dated')
+  await good.check(`${base}/latest.json`)
+  assert.equal(good.state.status, 'current', 'its last day still counts')
+  on({ signed: '2026-09-01', expires: '2026-12-23' })
+  await good.check(`${base}/latest.json`)
+  assert.deepEqual([good.state.status, good.state.signed, good.state.until], ['stale', '2026-09-01', '2026-12-23'])
+  const said = U.manualMessage(good.view(), en)
+  assert.equal(said.type, 'warning')
+  assert.match(said.detail, /only good until 2026-12-23/)
+  on({})
+  await good.check(`${base}/latest.json`)
+  assert.equal(good.state.status, 'current')
+  // What it does offer is signed: taken.
+  serve(signed(payload({ signed: '2026-09-01', expires: '2026-12-23' })))
+  const newer = u('stale-newer')
+  await newer.check(`${base}/latest.json`)
+  assert.equal(newer.state.status, 'ready')
+  for (const bad of ['soon', '2026-02-30', '2026-12-24T00:00:00Z', 7, null]) assert.deepEqual(U.payloadProblems(payload({ expires: bad })), ['expires'], String(bad))
+})
+
+test('a copy made before the end date reads a list that has one', () => {
+  // The fields 0.6.0 to 0.12.0 look at (payloadProblems then): none of them is the new ones, and unknown ones were let be.
+  const now = U.dated(payload())
+  const before = payload()
+  for (const k of Object.keys(before)) assert.deepEqual(now[k], before[k])
+  assert.deepEqual(Object.keys(now).filter((k) => !(k in before)), ['signed', 'expires'])
+  assert.equal(JSON.parse(signed(now)).format, U.FORMAT, 'the envelope is the same')
+  assert.equal((Date.parse(now.expires) - Date.parse(now.signed)) / 864e5, U.LIST_HOLDS_DAYS)
+})
+
 test('two checks at once are one', async () => {
   serve(signed())
   let calls = 0
@@ -589,7 +624,19 @@ test('the release side: a key made outside the repository, the manifest built fr
     const latest = path.join(work, 'latest.json')
     const signedOut = node('update-manifest.mjs', ['sign', '--in', unsigned, '--key', path.join(work, 'keys', 'scan2cad-update-current.pem'), '--out', latest, '--dir', dist])
     assert.equal(signedOut.status, 0, signedOut.stderr)
-    assert.equal(U.verifyManifest(fs.readFileSync(latest, 'utf8'), keys.keys).ok, true)
+    const first = U.verifyManifest(fs.readFileSync(latest, 'utf8'), keys.keys)
+    assert.equal(first.ok, true)
+    assert.equal(first.payload.expires, U.dated({}).expires)
+    assert.match(signedOut.stdout, /holds until \d{4}-\d\d-\d\d/)
+    // Signed again before it ends, nothing else changed; never a list no key of the app's signed.
+    const renewed = path.join(work, 'renewed.json')
+    const again = node('update-manifest.mjs', ['renew', '--in', latest, '--key', path.join(work, 'keys', 'scan2cad-update-current.pem'), '--out', renewed, '--days', '200'])
+    assert.equal(again.status, 0, again.stderr)
+    const r = U.verifyManifest(fs.readFileSync(renewed, 'utf8'), keys.keys).payload
+    assert.equal(r.expires, U.dated({}, { days: 200 }).expires)
+    assert.deepEqual({ ...r, signed: 0, expires: 0 }, { ...first.payload, signed: 0, expires: 0 })
+    assert.match(node('update-manifest.mjs', ['renew', '--in', unsigned, '--key', path.join(work, 'keys', 'scan2cad-update-current.pem'), '--out', renewed]).stderr, /refused \(format\)/)
+    assert.match(node('update-manifest.mjs', ['sign', '--in', unsigned, '--key', path.join(work, 'keys', 'scan2cad-update-current.pem'), '--out', renewed, '--days', '0']).stderr, /--days: a whole number/)
     // A beta: built marked so, signed only beside the published stable release, whose files stay as they were.
     const betaDist = path.join(work, 'beta')
     fs.mkdirSync(betaDist)

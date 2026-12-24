@@ -22,7 +22,7 @@ Answer by number ("1 yes, 2 b, …"). Each one is explained further down.
 7. **Trial.** (a) A free mode limited by part count, (b) a mark on the outputs, or (c) trial licence files you issue. **Recommend: (c) plus (b).** A 30-day trial licence that you send on request, with every output marked "Trial". With no licence at all, the app runs only the built-in sample part.
 8. **Tracing a leak.** **Recommend: yes.** Put the licence id (not the customer's name) in the STEP header, the report and the inspection PDF, and say so in the terms.
 9. **The AGPL engine.** **Recommend: keep what is already built** (the source zip in every installer, the pinned commit, the licence text, the Help notice). Add four things: the AGPL text shown or linked on the installer's licence page; the engine left out of every licence and integrity check; a rule never to delete a commit that shipped; and an hour with a lawyer, using the questions in section 9.
-10. **Privacy note.** **Recommend: the draft in section 10**, shown in Settings and in the consent step. Fix first the three code gaps that it would otherwise state wrongly (section 11): the diagnostics button, deleting for good, and the engine's recovery copies.
+10. **Privacy note.** **Recommend: the draft in section 10**, shown in Settings and in the consent step. The code gaps that it would have stated wrongly are mended since 24 December (section 11).
 11. **Signing keys (L11).** **Recommend:** keep the licence-signing key off the development computer, as an encrypted file in your password manager plus one offline backup. Build a second, spare public key into the app now, so a leaked key can be replaced without reissuing every app.
 12. **Order of work.** **Recommend: the "before the first sale" list in section 8** (signed installers, licence file and checks, licence screen, trial, leak id, privacy note, EULA, lawyer). Leave activation, the asar hardening and signed updates until after it.
 
@@ -276,7 +276,7 @@ Short, in the app's own voice, for Settings → Privacy and linked from the cons
 >
 > **What goes to your AI model's provider.** When you use a cloud provider (OpenRouter, Anthropic, OpenAI, Google, DeepSeek, xAI, Mistral, Groq, or an address you entered), it receives what the model reads: measurements, reports, pictures of the part, file and part names, and the description and hints you give. That provider's own terms decide what it keeps and for how long. We can't delete anything from it. Don't process parts you may not share with that provider.
 >
-> **A model on this computer sends nothing out.** The built-in model, and Ollama or LM Studio on this computer, run here: your part never leaves it. Downloading a built-in model fetches it once from Hugging Face, which sees which model and your internet address, nothing about your parts. [Ollama's "cloud" models run on Ollama's servers: they count as a cloud provider.]
+> **A model on this computer sends nothing out.** The built-in model, and Ollama or LM Studio on this computer, run here: your part never leaves it. Downloading a built-in model fetches it once from Hugging Face, which sees which model and your internet address, nothing about your parts. Ollama's "cloud" models run on Ollama's servers: they count as a cloud provider.
 >
 > **Your API keys.** Stored encrypted by your system's secure store (Windows' DPAPI, the macOS Keychain, or the Linux keyring), so only your account on this computer can read them. Where there is no secure store, Settings says so and the key is kept in a settings file only your account can read. A key is sent only to its own provider, and never over an unencrypted connection off this computer.
 >
@@ -284,7 +284,7 @@ Short, in the app's own voice, for Settings → Privacy and linked from the cons
 >
 > **Diagnostics.** "Save diagnostics" puts a job's log, record, pictures (you can leave them out), the app's logs, versions, hardware and settings into one zip on your computer, for you to send to support if you choose. Every key and token is taken out and your user folder is written as `~`. Your part's files (scans, STEP, STL) aren't included, only their names and sizes. The app never sends it anywhere by itself.
 >
-> **Deleting a job.** Delete moves it to the trash, where Undo brings it back for a week. After that it is gone from this computer. [Once built: "Delete for good" removes it at once.] The scan file you dropped in stays where it was. What a cloud provider received follows that provider's terms.
+> **Deleting a job.** Delete moves it to the trash, where Undo brings it back for a week. After that it is gone from this computer. "Delete for good", under Settings → Storage, removes it at once, and the engine's recovery copies with it. The scan file you dropped in stays where it was, as do files you saved elsewhere. What a cloud provider received follows that provider's terms.
 
 ---
 
@@ -297,10 +297,10 @@ Every claim in section 10, with where it comes from. **Bold** marks the ones tha
 | No telemetry or crash reporting | Yes | No such calls in `server/src` or `desktop/*.cjs`. The only network calls are the model provider (`llm.js`), Hugging Face model downloads (`localModels.js`), local runners on `127.0.0.1`, and the update check |
 | The update check sends nothing about the client, and can be turned off | Yes | `desktop/updates.cjs` and `main.cjs`: a GET of the manifest, then of the installer. Its User-Agent is a plain `Scan2CAD-Local-Updater`, with no version. Settings → Updates has the switch and the address, and nothing is checked until a public key is built in. `server/test/updates.test.js` |
 | Engine and service run on this computer | Yes | Everything listens on `127.0.0.1` (`config.js` `HOST`, `desktop/main.cjs` header) |
-| What goes to the provider: measurements, reports, pictures, file names | Yes | The consent text (`locales/en.json`), and the pictures as base64 in `llm.js`. **Also the person's own description and hints** (`agent.js` system prompt): the note adds them, and the consent text doesn't mention them |
+| What goes to the provider: measurements, reports, pictures, names, the description and hints | Yes | The consent text (`index.html`, and Studio's), which has named the part's name, the description and the hints since 24 December, and the pictures as base64 in `llm.js` |
 | Provider learns the app's name | Small | OpenRouter receives `X-Title: scanlocal` (`llm.js:107`). Harmless, but true |
-| **The consent text names only Ollama and LM Studio as local** | **Gap** | `en.json:71` predates the built-in runner. Add "the built-in model". Text change only |
-| Local model sends nothing out | Yes, with a caveat | Built-in `llama-server` on `127.0.0.1` with a key per launch (`localModels.js`, `runnerKeys.js`). Ollama and LM Studio count as local by address (`providers.js` `isLocalUrl`). **Ollama's cloud models are reached through the local address but run remotely, and the app would call that "local"**: the note must say so, or the app should flag model names ending in `-cloud` |
+| The consent text names what runs here | Yes | The built-in model, Ollama and LM Studio; since 24 December also that Ollama's cloud models do not |
+| Local model sends nothing out | Yes | Built-in `llama-server` on `127.0.0.1` with a key per launch (`localModels.js`, `runnerKeys.js`). Ollama and LM Studio count as local by address (`providers.js` `isLocalUrl`), except a model named as Ollama names its cloud models (`…-cloud`, `…:cloud`; `isCloudModel`), since 24 December: it counts as a cloud provider's, for what is said, for the OK before money is spent and for the fallback. Settings marks such a model in the list. A cloud model a person copied to a name of their own is marked in that list, where Ollama says so itself, but nowhere else |
 | Model download from Hugging Face | Yes | `localModels.js:121`, pinned revisions. The UI doesn't name Hugging Face as the source: the note does |
 | Keys encrypted by the system's store | Yes in the desktop app | `settings.js` vault (Electron `safeStorage`) |
 | Plain-text keys where there is no store, file readable only by the user | Yes | `settings.js`, Settings says so (`en.json:514`), file `0600` (S6) |
@@ -308,27 +308,23 @@ Every claim in section 10, with where it comes from. **Bold** marks the ones tha
 | Key sent only to its provider, never over plain http off this computer | Yes | S9 in `settings.js`. A changed address is warned about, not refused (`en.json:240`) |
 | Job log and transcript in the job folder | Yes | `jobs.js` `log.jsonl`, `agent.js` `transcript.jsonl` and `view-*.png` pictures |
 | App log rotated | Yes | `desktop/logfile.cjs` (5 MB, 3 kept), in the config folder |
-| **"Save diagnostics" in the app** | **Not yet** | The bundle exists (`diagnostics.js`, `/api/jobs/<id>/diagnostics`, `/api/diagnostics`, `scan2cad diagnostics`), but **no button or menu item reaches it** in `app.js` or `desktop/main.cjs`. The note can't say "Save diagnostics" until one does. Until then, say "support may ask you to run a command" |
+| "Save diagnostics" in the app | Yes | In Help and in each part's menu, there also without the pictures (`index.html` `h-diag`, `d-diag`, `d-diag-nopics`) |
 | Diagnostics: keys and tokens scrubbed, home folder written `~`, part files left out, pictures optional | Yes | `diagnostics.js` header and patterns, `?pictures=0`, tested in `diagnostics.test.js`. Note that **pictures are in by default**: the button should ask |
-| Delete moves to trash, Undo, gone after 7 days | Yes | `jobs.js` `TRASH_DAYS = 7`, `app.js:1922` |
-| **"Delete for good" now** | **Not yet** | The API has `?forever`, but the UI uses it only for a broken upload (`app.js:1836`). There is no way for a client to empty the trash at once. Add one, or drop the bracketed line |
-| **Nothing else keeps a copy after delete** | **Likely not true: to check** | Banana Scan's page keeps **recovery checkpoints, with copies of the scan files**, in its browser storage (IndexedDB), up to 10 of them for up to 14 days (`engine/src/app/recoveryStorage.ts`, `useRecovery.ts`). Nothing seen turns this off in the app's hidden engine window, and deleting a job doesn't clear it. Check it in the running app. Then either clear the engine window's storage when the last job using a scan is deleted, or say in the note "the engine keeps recovery copies of recent scans for up to two weeks". Either fix is in the app, not the engine |
-| Scan file dropped in stays where it was | Yes for drag-in. Inbox files: to check | The inbox (`inbox.js`) wasn't read for what it does with a file after starting a job |
-| Linux spellcheck downloads | To check | The main window doesn't turn Electron's spellchecker off. On Linux, Electron fetches dictionaries from Google's servers. Windows and macOS use the system's spellchecker. Turn it off, or test |
+| Delete moves to trash, Undo, gone after 7 days | Yes | `jobs.js` `TRASH_DAYS = 7` |
+| "Delete for good" at once | Yes, since 24 December | Settings → Storage → Trash: one part, or all that is listed, after a question that names it, its size, and what stays (`forgood.js`). Only entries of the trash as they were shown; links in them are taken away, not followed. The files' space is freed, not written over |
+| Nothing else in the app keeps a copy after that | Yes, since 24 December | **It did not hold before:** the engine's page kept recovery copies with the whole scan file in its browser storage (seen in the running app: four copies after four parts, each with its `scan.stl`). They are cleared after a delete for good (`enginecopies.js`): at once when the engine is open and idle, else when its page next opens, which the app says. What the trash lets go after its week is followed the same way. The copies do not say whose they are, so all that no open page holds go, and an unsaved edit in Banana Scan's own window after a crash goes with them. Checked on the engine: none left. Not checked in the desktop app's own window, only in Chrome |
+| Scan file dropped in stays where it was | Yes for drag-in, and for the watched folder. The inbox **moves** a file it took to its `processed` folder (`inbox.js`), where it stays until the person deletes it |
+| No spellcheck downloads | Yes, since 24 December | Off in the app's windows on Windows and Linux, where Electron would fetch dictionaries from Google; on for a Mac, which has its own (`desktop/main.cjs` `spellcheck`). Read, not watched on a network |
 
 ### What contradicts the note today, in short
 
-Looked at again on 24 December: 1 is mended (Help › Save diagnostics, and on
-each part), and of 4 the built-in model is named now, the description and
-hints not. The rest stands. These do not wait for licensing: they are in
-`FEATURES.md`, batch 5.
-
-1. The diagnostics bundle has no button in the app.
-2. There is no way to delete a job for good at once.
-3. Banana Scan's recovery checkpoints probably keep copies of scans for up to 14 days after a job is deleted.
-4. The consent text doesn't name the built-in model as local, or the description and hints as sent.
-5. Ollama cloud models look local to the app but aren't.
-6. Possibly, on Linux, spellcheck dictionaries are fetched from Google.
+Nothing found is left (24 December). The six there were, all mended: no
+button for the diagnostics bundle; no way to delete a job for good at once;
+Banana Scan's recovery copies outliving a deleted job; the consent text not
+naming the built-in model, the description and the hints; Ollama's cloud
+models called local; spellcheck dictionaries fetched from Google. People who
+agreed to the consent text before are not asked again. The note itself is not
+in the app yet.
 
 ---
 

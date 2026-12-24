@@ -6,8 +6,8 @@
 
 import { readPointCloud } from '../pointcloud.js'
 
-/** The numbers of the points (x y z in a row) within any of the spheres, [{ centre, radius }]. */
-export function withinSpheres(positions, count, spheres) {
+/** hit(v) for each point (x y z in a row) within any of the spheres, [{ centre, radius }], in order: one pass however many there are. */
+export function eachWithin(positions, count, spheres, hit) {
   const cell = Math.max(...spheres.map((s) => s.radius))
   const lo = [0, 1, 2].map((a) => Math.min(...spheres.map((s) => s.centre[a])) - cell)
   const n = [0, 1, 2].map((a) => Math.floor((Math.max(...spheres.map((s) => s.centre[a])) + cell - lo[a]) / cell) + 1)
@@ -24,7 +24,6 @@ export function withinSpheres(positions, count, spheres) {
           else cells.set(key, [s])
         }
   }
-  const out = []
   for (let v = 0; v < count; v++) {
     const [x, y, z] = [positions[3 * v], positions[3 * v + 1], positions[3 * v + 2]]
     const i = Math.floor((x - lo[0]) / cell)
@@ -33,10 +32,16 @@ export function withinSpheres(positions, count, spheres) {
     if (!(i >= 0 && j >= 0 && k >= 0 && i < n[0] && j < n[1] && k < n[2])) continue
     for (const { centre: c, radius: r } of cells.get((i * n[1] + j) * n[2] + k) ?? [])
       if ((x - c[0]) ** 2 + (y - c[1]) ** 2 + (z - c[2]) ** 2 <= r * r) {
-        out.push(v)
+        hit(v)
         break
       }
   }
+}
+
+/** Their numbers. */
+export function withinSpheres(positions, count, spheres) {
+  const out = []
+  eachWithin(positions, count, spheres, (v) => out.push(v))
   return Uint32Array.from(out)
 }
 

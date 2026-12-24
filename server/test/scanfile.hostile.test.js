@@ -6,7 +6,11 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import zlib from 'node:zlib'
-import { scanTriangles, unzip } from '../src/scanfile.js'
+import { scanPoints, scanTriangles, unzip } from '../src/scanfile.js'
+import { readMesh } from '../src/cloud/meshread.js'
+import { readCloud, readHeader, writeCloud } from '../src/cloud/store.js'
+import { linesIn, readPointCloud } from '../src/pointcloud.js'
+import { lasFile } from './cloudfiles.js'
 
 const inTemp = (fn) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hostile-'))
@@ -117,3 +121,70 @@ test('a zip that unpacks past its cap, or names the same bytes twice, is refused
   const got = unzip(threeMf, { only: (n) => /\.model$/i.test(n), max: 1 << 20 })
   assert.deepEqual(got.map((x) => x.name), ['3D/3dmodel.model'])
 })
+
+test('a text cloud is given room for the points it can hold, not for its line ends (F7)', () => inTemp((dir) => {
+  const size = 4 << 20
+  const ends = Buffer.alloc(65536, 10)
+  assert.ok(linesIn(ends, size) <= size / 6 + 1)
+  assert.ok(linesIn(ends, size, 7) <= size / 14 + 1)
+  // An ordinary file's is as before: about its lines.
+  const line = '12.345 -6.789 101.112\n'
+  const n = linesIn(Buffer.from(line.repeat(100)), 100_000 * line.length)
+  assert.ok(n >= 100_000 && n < 104_000, String(n))
+  // The densest there is still reads whole.
+  const f = path.join(dir, 'dense.xyz')
+  fs.writeFileSync(f, '1 2 3\n'.repeat(5000))
+  assert.equal(readPointCloud(f).count, 5000)
+  const g = path.join(dir, 'empty.xyz')
+  fs.writeFileSync(g, `1 2 3\n${'\n'.repeat(70_000)}${'1 2 3\n'.repeat(499)}`)
+  assert.equal(readPointCloud(g).count, 500)
+}))
+
+test('a LAS record too short to hold a point is refused (F8)', () => inTemp((dir) => {
+  const good = lasFile({ format: 0, points: Array.from({ length: 500 }, (_, i) => [i, 1, 2]) })
+  const f = path.join(dir, 'a.las')
+  fs.writeFileSync(f, good)
+  assert.equal(readPointCloud(f).count, 500)
+  for (const short of [12, 13, 19]) {
+    const b = Buffer.from(good)
+    b.writeUInt16LE(short, 105)
+    fs.writeFileSync(f, b)
+    assert.throws(() => readPointCloud(f), new RegExp(`${short}-byte records`))
+  }
+}))
+
+test("a cleanup cloud's counts are not taken for room before the file is seen to hold them (F9)", () => inTemp((dir) => {
+  const f = path.join(dir, 'c.s2cc')
+  writeCloud(f, { count: 100, positions: new Float32Array(300) }, { note: 'x'.repeat(20) })
+  assert.equal(readCloud(f).count, 100)
+  const good = fs.readFileSync(f)
+  const put = (from, to) => {
+    const b = Buffer.from(good)
+    const at = b.indexOf(from)
+    assert.ok(at > 0)
+    // The same length, so the header's own is right: the note gives up its letters.
+    const text = b.toString('latin1', 12, 12 + b.readUInt32LE(8))
+    const made = text.replace(from, to)
+    const more = made.length - text.length
+    b.write(more > 0 ? made.replace('x'.repeat(more), '') : made.padEnd(text.length), 12, 'latin1')
+    fs.writeFileSync(f, b)
+  }
+  put('"count":100', '"count":1000000000')
+  assert.throws(() => readCloud(f), /ends before its points/)
+  assert.throws(() => readHeader(f), /ends before its points/)
+  put('"count":100', '"count":-10')
+  assert.throws(() => readCloud(f), /header is damaged/)
+  const b = Buffer.from(good)
+  b.writeUInt32LE(0xfffffff0, 8)
+  fs.writeFileSync(f, b)
+  assert.throws(() => readHeader(f), /ends before its points/)
+}))
+
+test('an OBJ whose line does not end is refused, not joined up for minutes (F10)', () => inTemp((dir) => {
+  const f = path.join(dir, 'long.obj')
+  fs.writeFileSync(f, `v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n# ${'x'.repeat(40 << 20)}`)
+  const t0 = Date.now()
+  assert.throws(() => scanPoints(f), /a line runs past 1 MB/)
+  assert.throws(() => readMesh(f), /a line runs past 1 MB/)
+  assert.ok(Date.now() - t0 < 5000)
+}))

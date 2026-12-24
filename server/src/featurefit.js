@@ -418,7 +418,8 @@ export const meetsAt = (cone, flat) => dot(sub(flat.at, cone.at), flat.n) / dot(
  * What a size between the CAD part's faces is: { kind: 'diameter' | 'distance' | 'angle', nominal } of one round face
  * (a cone's: its whole angle), of two flat or round ones that are parallel, or of two flat ones at an angle; the diameter
  * of a cone where it meets a flat face square to it; an arc's radius on a cut, where it goes less than two thirds round;
- * or { why } where there is none to read.
+ * or { why } where there is none to read. A slot's length over its two round ends (slots.js lengthOf) is a kind beside
+ * these, 'length'.
  */
 export function sizeOf(a, b = null) {
   if (!b && a.cut && a.sweep < (4 * Math.PI) / 3) return { kind: 'radius', nominal: a.radius }
@@ -509,6 +510,8 @@ function sizeMoves(size, fa, fb) {
   }
   const [ea, eb] = [end(fa), end(fb)]
   const value = dot(sub(B.at, A.at), dir) + eb.off - ea.off
+  // Over two round ends: from the far side of the one to the far side of the other.
+  if (size.kind === 'length') return { value: value + fa.element.radius + fb.element.radius, on: [[fb, [1, ...eb.g.slice(1)]], [fa, [1, ...ea.g.slice(1).map((v) => -v)]]], move: eb.move.map((v, i) => v - ea.move[i]) }
   return { value, on: [[fb, eb.g], [fa, ea.g.map((v) => -v)]], move: eb.move.map((v, i) => v - ea.move[i]) }
 }
 

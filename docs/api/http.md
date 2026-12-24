@@ -1510,6 +1510,18 @@ of them as a file.
 The disk the parts use (`storage.js`): each part by size, what the clean-up
 rules could take, the trash, and the space left.
 
+### `GET /api/trash` and `POST /api/trash/delete`
+
+What the trash holds, the latest first: `{ entries: [{ id, part, kind, name,
+deleted, bytes }] }`; `kind` is `part`, a deleted part whole
+([`/restore`](#post-apijobsidrestore) brings it back), or `files`, working
+files the clean-up took. `POST { ids }` deletes those entries at once and for
+good, and the engine's own recovery copies with them. Links in them are taken
+away, not followed. Answer: `{ gone: [{ id, name }], copies }`; `copies` is
+`now`, or `later` when the engine's copies go as its page next opens. `400`
+for no ids, `404` when one is not in the trash any more (nothing is deleted),
+`409` when a file of one is open in another program.
+
 ## Settings
 
 ### `POST /api/settings`

@@ -43,6 +43,7 @@ import { baseMask, components, pieceAt, scorePieces } from './clusters.js'
 import { itemMask } from './item.js'
 import { ALIKE, alikeMask, checkAlike } from './alike.js'
 import { Reach } from './growmask.js'
+import { eachWithin } from './smoothplaces.js'
 import { planeThrough, planeWhy } from '../../public/mesh/plane3.js'
 import { MOST_TIMES } from '../../public/clean/resized.js'
 import { polygonTest, project, shapeTest } from '../../public/mesh/shapes.js'
@@ -265,6 +266,16 @@ function take(sel, cloud, mask, last, kept) {
   if (slow) kept.keepMask(sel, mask)
 }
 
+/** A brush stroke's dabs: the spheres of a joined selection that is of nothing else, whole and as they are; else null. */
+function dabsOf(sel, out = []) {
+  for (const p of sel.parts) {
+    if (p.invert || p.shown) return null
+    if (p.kind === 'sphere') out.push(p)
+    else if (p.kind !== 'many' || p.op !== 'or' || !dabsOf(p, out)) return null
+  }
+  return out
+}
+
 /** The kinds worth keeping: the shapes are worked out again in a moment. */
 const SLOW = new Set(['piece', 'item', 'connected', 'alike', 'grow', 'shrink'])
 
@@ -346,6 +357,14 @@ function fill(sel, cloud, mask, allow, last, kept) {
       break
     }
     case 'many': {
+      // A stroke is looked through once, not once a dab (AUDIT-2026-11-30 C8).
+      const dabs = sel.op === 'or' ? dabsOf(sel) : null
+      if (dabs) {
+        eachWithin(P, n, dabs, (i) => {
+          mask[i] = 1
+        })
+        break
+      }
       let part = null
       // What the ones before the last came to, where it was kept: only the shapes added since are joined to it.
       const had = kept?.joined(sel)

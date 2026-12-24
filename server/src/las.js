@@ -20,6 +20,8 @@ const RGB_AT = { 2: 20, 3: 28, 5: 28, 7: 30, 8: 30, 10: 30 }
 
 const FOOT = 0.3048
 const US_FOOT = 1200 / 3937
+/** The shortest point record there is, format 0's (table 7): one shorter holds no point whole, and what follows X, Y, Z was read off the next (AUDIT-2026-11-30 F8). */
+const SHORTEST = 20
 /** Coordinates past this (m) from the origin are moved near it: a 32-bit float keeps under 1 mm out to some 8 km. */
 export const FAR = 5000
 
@@ -101,7 +103,7 @@ export function lasUnits(head, h) {
 export function readLas(src, head, { chunk = 1 << 24 } = {}) {
   const h = lasHeader(head)
   if (h.compressed) throw new Error('This is a LAZ file (LAS compressed): open it in CloudCompare or another point-cloud program and save it as LAS, PLY or E57, which this app reads.')
-  if (h.format > 10 || h.recordLength < 12) throw new Error(`LAS point format ${h.format} with ${h.recordLength}-byte records is not one this reads.`)
+  if (h.format > 10 || h.recordLength < SHORTEST) throw new Error(`LAS point format ${h.format} with ${h.recordLength}-byte records is not one this reads.`)
   const n = Math.min(h.count, Math.floor((src.size - h.dataOffset) / h.recordLength))
   if (!(n > 0)) throw new Error('This LAS file holds no points.')
   const unit = lasUnits(head, h)

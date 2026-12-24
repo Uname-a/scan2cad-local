@@ -17,8 +17,11 @@ export function againFirst({ on, provider, usable, ai = false }) {
   return ai ? '' : 'none'
 }
 
-/** Whether a provider runs on this computer, where it costs nothing. */
-const here = (state, provider) => Boolean(state.providers[provider]?.local) || /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/i.test(state.settings.keys?.[provider]?.baseUrl ?? '')
+/** Ollama's cloud models: asked for on this computer, run on its servers (the service's providers.js isCloudModel). */
+export const isCloudModel = (provider, model) => provider !== 'local' && provider !== 'lmstudio' && /[:-]cloud$/i.test(String(model ?? '').trim())
+
+/** Whether a provider's model runs on this computer, where it costs nothing. */
+const here = (state, provider, model) => !isCloudModel(provider, model) && (Boolean(state.providers[provider]?.local) || /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/i.test(state.settings.keys?.[provider]?.baseUrl ?? ''))
 
 const MADE = ['done', 'target_reached', 'not_done', 'changed']
 
@@ -40,7 +43,7 @@ export function modelNext(job, state, { change = false } = {}) {
   const p = state.providers[provider]
   if (!p) return null
   const model = (own ? own.model : s.llm.model) || p.defaultModel || ''
-  return { provider, model, label: [p.label, model].filter(Boolean).join(' · '), paid: !here(state, provider) }
+  return { provider, model, label: [p.label, model].filter(Boolean).join(' · '), paid: !here(state, provider, model) }
 }
 
 /**
@@ -54,7 +57,7 @@ function besides(job, state, { change = false } = {}) {
   const out = []
   const add = (r) => {
     const p = r?.enabled && state.providers[r.provider]
-    if (p && !here(state, r.provider)) out.push([p.label, r.model || p.defaultModel || ''].filter(Boolean).join(' · '))
+    if (p && !here(state, r.provider, r.model)) out.push([p.label, r.model || p.defaultModel || ''].filter(Boolean).join(' · '))
   }
   if (!change) add(s.reviewer)
   // After a model on this computer, one in the cloud is called only where that was allowed.

@@ -804,12 +804,14 @@ waits for a decision or for something only the owner has.
   table below). **Left, P3:** a fine serration (24 straight V teeth) is still
   read as a gear; a full-depth 30° gear is named by a module at 20° with a
   shift; internal splines, and a spline with a keyway or windows, are not
-  built as splines; no real splined shaft was there to try. **Left, P2, found
-  in the installer's check of 24 December:** a made-up shaft of ten straight
-  teeth whose body was turned at the teeth's root was not built as a spline:
-  there was nothing outside the root to clear away, the engine refused the
-  empty cut, and the teeth were left to the profiles (100 % within ±0.1 mm,
-  10 angles off).
+  built as splines; no real splined shaft was there to try. *Mended the same
+  day:* a body turned at the teeth's root has nothing outside it to clear
+  away; the engine refused the empty cut and the teeth were left to the
+  profiles (a made-up shaft of ten straight teeth: 100 % within ±0.1 mm, 10
+  angles off). That one refusal is now taken as its answer and the build goes
+  on; any other still leaves the spline. On the engine the same shaft is built
+  as 10 splines 4 mm wide, Ø24 × Ø30, 100 % within ±0.1 mm, no angle off, and
+  a made-up gear of 18 teeth still reads as one, module 2.5, 20°.
 - **W92 · both · S · P3 · One small one left.** (Mended 24 December: the
   report under a part is written in the unit and language set now, and the
   tolerance sentence no longer says "scan_qa".) The engine changes an extrude pulled

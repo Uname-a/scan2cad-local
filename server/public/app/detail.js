@@ -270,6 +270,9 @@ function drawHead() {
   // A scan that is a copy at another scale, made to print (CLEANUP.md K90): never taken for the part's true size.
   $('#d-copyscale').hidden = !job.copyScale
   write($('#d-copyscale'), job.copyScale ? t('This scan is a copy at {pct} % of the part’s size, made to print: what is built or measured from it is at that scale.', { pct: num(+(100 * job.copyScale).toFixed(2)) }) : '')
+  // Its points put together here from the scanner's frames, and that not yet shown to be accurate (REQ-42).
+  $('#d-trial').hidden = !job.trial
+  write($('#d-trial'), job.trial ? t('Trial: this scan was put together here from the scanner’s saved frames. How accurate that is has not been shown on an object of known size yet, so take its sizes as a trial.') : '')
   renderNext(v.cls)
   syncPlaces()
   // A scan checked against a CAD part: its line above opens with Pass or Fail, which the run's own "not done" would speak over.

@@ -11,7 +11,7 @@ import http from 'node:http'
 import https from 'node:https'
 import zlib from 'node:zlib'
 import Anthropic from '@anthropic-ai/sdk'
-import { PROVIDERS, providerInfo, isLocalUrl } from './providers.js'
+import { PROVIDERS, providerInfo, isCloudModel, isLocalUrl } from './providers.js'
 import { runnerKeyFor } from './runnerKeys.js'
 
 export class LlmError extends Error {
@@ -595,7 +595,7 @@ export function createLlm(cfg) {
           const key = full.apiKey || runnerKeyFor(full.baseUrl)
           const r = await chatImpl(key ? { ...full, apiKey: key } : full, req)
           // A model on this computer costs nothing: $0, known, so the spend limit does not warn it could not apply.
-          if (info.local && r.usage && r.usage.cost == null) r.usage.cost = 0
+          if (info.local && !isCloudModel(cfg.provider, cfg.model) && r.usage && r.usage.cost == null) r.usage.cost = 0
           // A provider that does not say: priced from what you said the model costs, so the limits apply to it too.
           if (r.usage && r.usage.cost == null && full.price) r.usage.cost = costFromPrice(r.usage, full.price)
           return r
@@ -614,9 +614,12 @@ export function createLlm(cfg) {
   }
 }
 
-/** Whether a provider, at the address set for it, runs on this computer: what it reads then stays here. */
-export function runsHere(settings, provider) {
-  return Boolean(PROVIDERS[provider]?.local) || isLocalUrl(settings.baseUrlFor?.(provider))
+/**
+ * Whether a provider's model, at the address set for it, runs on this computer: what it reads then stays here. model:
+ * its name, for Ollama's cloud models are asked for here and run elsewhere (providers.js isCloudModel).
+ */
+export function runsHere(settings, provider, model = '') {
+  return (Boolean(PROVIDERS[provider]?.local) || isLocalUrl(settings.baseUrlFor?.(provider))) && !isCloudModel(provider, model)
 }
 
 /**
@@ -632,7 +635,7 @@ export function fallbackFor(settings) {
   if (f.provider === s.llm.provider && (f.model || '') === (s.llm.model || '')) return null
   const info = PROVIDERS[f.provider]
   const label = `${info.label} · ${f.model || info.defaultModel || 'no model chosen'}`
-  if (runsHere(settings, s.llm.provider) && !runsHere(settings, f.provider) && f.cloudOk !== true) {
+  if (runsHere(settings, s.llm.provider, s.llm.model) && !runsHere(settings, f.provider, f.model) && f.cloudOk !== true) {
     return { refused: `The fallback model (${label}) was not used: the model runs on this computer, and the fallback would send this part to ${info.label}. Allow it in Settings → AI model → Fallback model.` }
   }
   try {

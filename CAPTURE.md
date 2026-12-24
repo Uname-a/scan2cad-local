@@ -212,7 +212,7 @@ last row holds for it, is the first thing phase 0 finds out (Y3, Y4).
 ## What is missing
 
 As of 2 December, before the work. Since then 1, 2 and 6 are built, 7 but for
-slots (Y46) and what a check does not have of Y45 and Y47, and 3 to 5 in part,
+what a check does not have of Y45 and Y47, and 3 to 5 in part,
 set aside on 6 December.
 
 1. Any knowledge of a scan before it is exported: the app waits for a file.
@@ -1309,9 +1309,19 @@ core.
     modelling and the preset; the preparation; the fit onto the CAD part;
     the tolerance; the figures the report prints; the app's version and the
     engine's pin and page version; who (the company the reports carry) and
-    when; and the report's own fingerprint. Firmware, temperature, trim,
-    plan and trial are there as null until something gives them (Y87, Y49,
-    licensing); nothing is guessed.
+    when; and the report's own fingerprint. Firmware and trim are there as
+    null until something gives them (Y87); nothing is guessed.
+  - **The scanner's temperature and "trial", since 24 December.** The
+    temperature is the capture's own (Y88): at the scan and at its calibration,
+    null where it was not read. "Trial" is REQ-42's: a scan whose points this app
+    put together from the scanner's saved frames (own fusion) is marked in the
+    window, in the log, in the record, over the verdict of the report and the
+    inspection PDF, in the cleanup's report and in the report's JSON and CSV. A
+    scan taken as Revo Scan fused it is not marked: its points are Revo Scan's.
+    The mark goes when a route is put on one list (`capture.js` `PROVEN`),
+    which is for a passed accuracy check (Y86) and is empty. Not marked: the
+    STEP's drawing. The direct route has no scans of parts yet; it gets the
+    same mark with its first.
   - **What has changed behind it:** `GET /api/jobs/<id>/record` reads the
     record again and says what has changed: a file of the job, a newer
     calibration of the same scanner (or the one used gone), another version
@@ -2348,7 +2358,7 @@ requests, made under its own rules.
   (Banana Scan's pull request 96, pinned at `7300ac9`) **and offered in
   Studio** (Engineer, the Reference tab: *Fit a slot*; its length and width in
   *Dimension*), with the engine's virtual caliper (pull request 97) beside it.
-  **Left:** Y50's slots, in a check. Not tried: a real scan.
+  In a check too since 24 December (Y50). Not tried: a real scan.
 - **Y47 · RPS and local alignment · Engineer · Engine · P1.** *Merged in
   Banana Scan 24 December, with Y45.* Alignment on
   reference points, circles and spheres with a direction and a weight
@@ -2531,10 +2541,11 @@ requests, made under its own rules.
   scatter takes, split into repeat and person, by the published method (gauge
   R&R). Under a tenth is good; over three tenths is not fit for that
   dimension, and the report says so. Works on scans from any route.
-- **Y50 · Features read off the CAD part · Both · M · P2.** Every plane,
+- **Y50 · Features read off the CAD part · Both · M · P2.** *Built 24
+  December.* Every plane,
   cylinder, cone, sphere, circle and slot of the STEP offered as a nominal
   feature at once, each measured on the scan.
-  - **Built (24 December), all but slots:** *All features*, beside Point, Faces
+  - **Built (24 December):** *All features*, beside Point, Faces
     and Size (Engineer), from `featuresOf` in `server/src/measured.js`: a hole
     a kernel wrote in halves is one; a circle is where a cylinder or a cone
     meets a flat face square to it. Each is read by the same fits as the sizes,
@@ -2544,8 +2555,19 @@ requests, made under its own rules.
     scan says so and gives no figure. + puts one on the list with limits, which
     is what a report and a plan then hold it to; the features themselves pass or
     fail nothing. As a CSV too. At most 300, the largest first.
-  - **Slots** wait for Y46; a kind more in `featuresOf`. Simple does not get
-    it: what it would ask (limits) is a question. Tori are not read. A fillet
+  - **Slots (built 24 December,** `server/src/slots.js`**):** a slot, or a key of
+    that shape, is two walls and two round ends found together; a pocket with
+    rounded corners is none. Its width is read between the walls, its length
+    over the ends as the engine's own slot has it, and how far its middle is
+    off, each with its own ±. + puts two sizes on the list, its width and its
+    length (a kind of size more, *length over its ends*, which only this
+    offers: two round faces picked by hand are still measured from middle to
+    middle). In the CSV it has a line for each. With one end not seen it is not
+    read. On 300 made-up scans the ± covers the truth 98.0 % of the time for the
+    width, all of the time for the length and the middle. Not read: a slot whose
+    ends are flat or whose wall another cut parts in two; how it leans.
+  - Simple does not get all of this: what it would ask (limits) is a question.
+    Tori are not read. A fillet
     is offered as the cylinder it is, and its short arc has a wide ±.
   - **Measured on made-up scans** (`test/features.test.js`, `TRIALS=300`): the
     ± covers the truth for a cone's angle 97.3 % of the time, its rim 98.0 %, a
@@ -2717,7 +2739,7 @@ with a measuring plan (Y49); the table turned to where the scan is thin
 | Features: point, line, plane, circle, cylinder, sphere, cone | Have, and torus |
 | Feature: slot | Have, in Studio (Y46) |
 | Fit from a brushed, boxed or lassoed selection; by picked points; typed | Have |
-| Features from the CAD part, all at once | Have, but slots (Y50) |
+| Features from the CAD part, all at once | Have (Y50) |
 | Constructions: intersections, bisector, axis, mid-plane, cut circles | Have most; checked in Y9 |
 | Distances and angles between features, with nominal and tolerance | Have |
 | Volume | Have |

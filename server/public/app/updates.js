@@ -36,6 +36,8 @@ function updateText(s) {
       return t('Checking…')
     case 'current':
       return t('Up to date. Checked {time}.', { time: dateTimeText(s.checkedAt) })
+    case 'stale':
+      return t('The update list has no newer version, but it was only good until {until}: a newer one may be out that the update address does not show. Look at the app’s releases page, or ask whoever gave you the app. If this computer’s date is wrong, set it right and check again.', { until: s.until })
     case 'downloading':
       return t('Version {version} is out: downloading it, {pct} %.', { ...v, pct: Math.floor((100 * (s.done || 0)) / (s.size || 1)) })
     case 'ready':
@@ -56,7 +58,7 @@ function showUpdates(s) {
   updateState = s
   $('#u-version').textContent = t('This is version {version}.', { version: s.current })
   $('#u-state').textContent = updateText(s)
-  $('#u-state').classList.toggle('bad', s.status === 'refused' || s.status === 'error')
+  $('#u-state').classList.toggle('bad', ['refused', 'error', 'stale'].includes(s.status))
   const news = ['ready', 'available', 'downloading'].includes(s.status)
   $('#u-notes').hidden = !(news && s.notes)
   $('#u-notes').textContent = news ? (s.notes ?? '') : ''

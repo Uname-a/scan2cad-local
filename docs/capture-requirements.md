@@ -104,7 +104,7 @@ You, 2 Dec: "Make sure it can match the scanners stated accuracy".
 | REQ-39 | Reach its stated accuracy over a volume: 0.015 + 0.04 mm × L (L in metres), so 0.021 mm at 150 mm and 0.033 at 450 | Must | The calibration bars' lengths, in seven positions | Y64, Y86, Y90 |
 | REQ-40 | Fuse down to the scanner's stated 0.05 mm point distance | Must | Fine detail of a known size | Y19 |
 | REQ-41 | Be no worse than Revo Scan on the same scanner, the same object, the same day, beyond what repeating a scan varies by | Must | Y8's yardstick, scanned both ways | Y8, Y86 |
-| REQ-42 | Mark a route's scans "trial", in the window and on every report, until REQ-37 to REQ-41 are shown for it | Must | The mark is there, and goes only on a passed check | Y86, Y89 |
+| REQ-42 | Mark a route's scans "trial", in the window and on every report, until REQ-37 to REQ-41 are shown for it | Must | The mark is there, and goes only on a passed check. *There since 24 December for scans fused here from the frames (Y107); no route has passed yet* | Y86, Y89, Y107 |
 | REQ-43 | Lose no accuracy in its own steps: a "measuring" cleanup that moves no point, and every step that does move points saying by how much | Must | A scan of the bar measured before and after cleanup | Y89 |
 | REQ-44 | State on every inspection report the scanner's last check and its error, and report a dimension closer to its limit than that error as "cannot be told" | Must | A report with a dimension inside the error band | Y89 |
 | REQ-45 | Claim no more than the reference object can prove: "unchanged" and "as good as Revo Scan" with a bar known only from the scanner; "within the stated accuracy" only with a certified length behind it | Must | The report's wording for each kind of reference object | Y86 |

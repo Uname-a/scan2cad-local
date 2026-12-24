@@ -84,10 +84,21 @@ function headerAt(fd) {
   if (head.toString('latin1', 0, 4) !== MAGIC) throw new Error('Not a cleanup cloud file')
   if (head.readUInt32LE(4) !== VERSION) throw new Error(`A cleanup cloud file of version ${head.readUInt32LE(4)}, not ${VERSION}`)
   const len = head.readUInt32LE(8)
+  const short = () => new Error('A cleanup cloud file ends before its points do')
+  const { size } = fs.fstatSync(fd)
+  if (12 + len > size) throw short()
   const json = Buffer.alloc(len)
   fs.readSync(fd, json, 0, len, 12)
   const header = JSON.parse(json.toString('utf8'))
-  return { header, start: align8(12 + len) }
+  const start = align8(12 + len)
+  // What the header counts is in the file, before room is made for it (AUDIT-2026-11-30 F9).
+  const whole = (v) => Number.isSafeInteger(v) && v >= 0
+  if (!whole(header.count) || !Array.isArray(header.sections)) throw new Error('A cleanup cloud file whose header is damaged')
+  for (const s of header.sections) {
+    const kind = ARRAYS[s?.name]
+    if (kind && (!whole(s.offset) || start + s.offset + header.count * kind.per * kind.Type.BYTES_PER_ELEMENT > size)) throw short()
+  }
+  return { header, start }
 }
 
 /** A cloud file's header alone: { count, bounds, sections, …meta }. */

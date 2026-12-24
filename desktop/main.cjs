@@ -51,6 +51,7 @@ let hiddenMode = process.argv.includes('--hidden')
 // --tray (the login item, "Start with Windows"): no window, the icon in the tray, the inbox watched (AUDIT F11).
 const trayStart = process.argv.includes(TRAY_START_ARG)
 // Reload and the developer tools: from the sources, or with --devtools / SCANLOCAL_DEVTOOLS=1; never a client's by default (AUDIT S13).
+const spellcheck = process.platform === 'darwin' // the Mac's own; elsewhere Electron fetches its dictionaries from Google
 const devTools = devToolsAllowed({ packaged, env: process.env, argv: process.argv })
 // The control file: where the command line finds this app (its address and this launch's token).
 const controlFile = path.join(app.getPath('userData'), 'control.json')
@@ -237,7 +238,7 @@ function createSetupWindow(url, { parent = null, onClosed = () => {} } = {}) {
     parent: parent ?? undefined,
     autoHideMenuBar: true,
     show: false,
-    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, devTools },
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck, devTools },
   })
   win.once('ready-to-show', () => win.show())
   guardLinks(win, new URL(url).origin)
@@ -267,7 +268,7 @@ function createStudioWindow(id) {
       title: 'Scan2CAD Local Studio',
       icon: winIcon,
       autoHideMenuBar: true,
-      webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, devTools },
+      webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck, devTools },
     },
     others,
   )
@@ -296,7 +297,7 @@ function createMainWindow(url) {
       minHeight: 560,
       title: 'Scan2CAD Local',
       icon: winIcon,
-      webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, devTools },
+      webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck, devTools },
     },
   )
   background = false
@@ -1249,6 +1250,7 @@ handle('hide-engine', () => engineWin?.hide())
 // in passing — a copy to the clipboard, full screen, the 3D view's pointer lock.
 const PERMITTED = new Set(['clipboard-sanitized-write', 'fullscreen', 'pointerLock'])
 app.whenReady().then(() => {
+  session.defaultSession.setSpellCheckerEnabled(spellcheck)
   session.defaultSession.setPermissionRequestHandler((_contents, permission, done) => {
     if (!PERMITTED.has(permission)) log(`Refused a page the permission "${permission}"`)
     done(PERMITTED.has(permission))

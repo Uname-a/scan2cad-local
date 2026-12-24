@@ -19,6 +19,9 @@ import { readPicture, sampleAt } from './picturefile.js'
 /** The mesh formats read here. */
 export const MESH_READ_EXT = new Set(['obj', 'gltf', 'glb', 'fbx'])
 
+/** The longest line a text mesh may have: one with no end was joined to all before it at each read (AUDIT-2026-11-30 F10). */
+export const LINE_MAX = 1 << 20
+
 /** Numbers pushed into a typed array that grows as it fills. */
 class Grow {
   constructor(Type = Float64Array, n = 1024) {
@@ -51,6 +54,7 @@ function eachLine(file, fn) {
       const text = rest + buf.toString('latin1', 0, n)
       const lines = text.split('\n')
       rest = lines.pop()
+      if (rest.length > LINE_MAX) throw new Error('Not a mesh as text: a line runs past 1 MB')
       for (const l of lines) fn(l)
     }
     if (rest) fn(rest)

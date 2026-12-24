@@ -28,6 +28,7 @@ import { DEPTHS, ENOUGH, alongCut, cutElement, cutIn, ontoCut, piecesOf, wayOf }
 import { LETTERS, datumRules, laidBy, moveSize, moved, setBy, turned } from './datums.js'
 import { readDeviationPly } from './deviation.js'
 import { across, along, angleBetween, axisAt, fitElement, independentOf, limitVerdict, meetsAt, moveRow, planeAt, planeHit, readSize, scatterOf, sizeOf, spread, unit, weigh } from './featurefit.js'
+import { lengthOf, middleOff, slotsIn } from './slots.js'
 import { PASS_PCT, scannerCheck } from './inspect.js'
 import { SEARCH_MM, nearestOn, triangleTree } from './livemeasure.js'
 import { FEWEST, RADIUS, WIDEST, readPoint } from './points.js'
@@ -716,21 +717,23 @@ function marginOf(part, which) {
 /** The most features of a CAD part read unasked, the largest first, and the points each is fitted to. */
 const FEATURES = 300
 const FEATURE_POINTS = 1500
-const NAMES = { plane: 'Plane', cylinder: 'Cylinder', cone: 'Cone', sphere: 'Sphere', circle: 'Circle' }
+const NAMES = { plane: 'Plane', cylinder: 'Cylinder', cone: 'Cone', sphere: 'Sphere', circle: 'Circle', slot: 'Slot' }
 
 /**
- * Every plane, cylinder, cone, sphere and circle of the CAD part (CAPTURE.md Y50): [{ id, kind, name, faces, groups:
+ * Every plane, cylinder, cone, sphere, circle and slot of the CAD part (CAPTURE.md Y50): [{ id, kind, name, faces, groups:
  * [{ which, element }], at }]. A round one in halves is one; a circle is where a cylinder or a cone meets a flat face
- * square to it. Named by kind and number, in the STEP's own order. A slot (Y46) is to be one more kind here.
+ * square to it; a slot is two walls and two round ends (slots.js), its groups the ends and then the walls, and has its
+ * width and length too. Named by kind and number, in the STEP's own order.
  */
 export function featuresOf(part) {
   const list = []
   const taken = new Set()
   const count = {}
-  const put = (kind, groups, at) => {
+  const put = (kind, groups, at, more = {}) => {
     const n = (count[kind] = (count[kind] ?? 0) + 1)
-    list.push({ id: `${kind}${n}`, kind, name: `${NAMES[kind]} ${n}`, faces: groups.flatMap((g) => g.which), groups, at })
+    list.push({ id: `${kind}${n}`, kind, name: `${NAMES[kind]} ${n}`, faces: groups.flatMap((g) => g.which), groups, at, ...more })
   }
+  const sides = []
   part.faces.forEach((f, i) => {
     if (taken.has(i) || !(f.kind in NAMES)) return
     const which = wholeRound(part, [i])
@@ -738,6 +741,7 @@ export function featuresOf(part) {
     const element = elementOf(part, which)
     if (element.why) return
     put(f.kind, [{ which, element }], element.at)
+    if (f.kind === 'plane' || f.kind === 'cylinder') sides.push({ which, element, meets: new Set(which.flatMap((w) => part.faces[w].meets)) })
     if (f.kind !== 'cylinder' && f.kind !== 'cone') return
     const at = []
     for (const j of new Set(which.flatMap((w) => part.faces[w].meets))) {
@@ -750,7 +754,23 @@ export function featuresOf(part) {
       put('circle', [{ which, element }, { which: [j], element: flat }], add(element.at, scale(element.axis, z)))
     }
   })
+  for (const { ends, walls, at, width, length } of slotsIn(sides)) put('slot', [...ends, ...walls].map(({ which, element }) => ({ which, element })), at, { width, length })
   return list
+}
+
+/** A slot read off the scan: its width as its size, its length beside it, and how far its middle is off, each with its ±. */
+function slotReading(ctx, f, fits, base, read) {
+  const nominal = round(f.width)
+  const lengthNominal = round(f.length)
+  const more = { ...base, nominal, lengthNominal, ends: f.groups.slice(0, 2).flatMap((g) => g.which), walls: f.groups.slice(2).flatMap((g) => g.which) }
+  if (fits.some((x) => !x.fit)) return { ...more, read: false }
+  const [ea, eb, wa, wb] = fits.map((x) => x.fit)
+  const by = { check: ctx.check, laid: ctx.laid }
+  const width = readSize({ kind: 'distance' }, wa, wb, by)
+  const length = readSize({ kind: 'length' }, ea, eb, by)
+  const middle = middleOff({ ends: [ea, eb], walls: [wa, wb], at: f.at })
+  const got = held({ ...more, read: true, n: fits.reduce((s, x) => s + x.fit.n, 0), scatterMm: round(Math.max(...fits.map((x) => x.fit.scatter.sd))), value: round(width.value), u: round(width.u), length: round(length.value), lengthU: round(length.u), off: round(middle.off), offU: round(Math.hypot(...middle.ways.map(({ on, move }) => read(on, move, f.at)))) })
+  return got.read && length.u < Math.max(1, f.length) ? got : { ...got, value: undefined, u: undefined, length: undefined, lengthU: undefined, off: undefined, offU: undefined, read: false }
 }
 
 /** One feature read off the scan as it lies: its size (a flat one's place along its normal), how far its place is off and how it leans, each length with its ±. */
@@ -760,13 +780,14 @@ function featureReading(ctx, f) {
   const fits = f.groups.map((g) => fitOf(ctx, g, FEATURE_POINTS))
   const seenPct = Math.min(...fits.map((x) => x.seenPct))
   const base = { id: f.id, kind: f.kind, name: f.name, faces: f.faces, at: f.at.map((v) => round(v, 3)), ...(E0.side ? { side: E0.side } : {}), seenPct }
+  const { check, laid } = ctx
+  const read = (on, move, at) => (laid ? laid.spread({ on, move, check }) : spread(on.map(([x, g]) => weigh(x, g)), { lengthMm: Math.hypot(...sub(at, ctx.mid)), check })).u
+  if (f.kind === 'slot') return slotReading(ctx, f, fits, base, read)
   const size = f.kind === 'plane' ? null : sizeOf(E0, f.kind === 'circle' && E0.kind === 'cone' ? b.element : null)
   const nominal = size?.nominal ?? 0
   if (fits.some((x) => !x.fit)) return { ...base, nominal: round(nominal), read: false }
   const { fit } = fits[0]
   const { element: E, nominal: N } = fit
-  const { check, laid } = ctx
-  const read = (on, move, at) => (laid ? laid.spread({ on, move, check }) : spread(on.map(([x, g]) => weigh(x, g)), { lengthMm: Math.hypot(...sub(at, ctx.mid)), check })).u
   const base1 = { ...base, nominal: round(nominal), read: true, n: fits.reduce((s, x) => s + x.fit.n, 0), scatterMm: round(fit.scatter.sd) }
   const lean = E.axis ?? E.n ? { leanDeg: round(angleBetween(E.axis ?? E.n, N.axis ?? N.n), 3) } : {}
   if (f.kind === 'plane') return held({ ...base1, value: round(planeHit(E, N.at, N.n)), u: round(read([[fit, planeAt(fit, N.at)]], moveRow(N.n, N.at), N.at)), ...lean })
@@ -961,7 +982,7 @@ export function measureItems({ dir, items, T, calibration = null, features = fal
       if (found.gone) return { ...base, kind: s.kind, nominal: s.nominal, lower: s.lower, upper: s.upper, gone: found.gone, verdict: 'none' }
       groups.push(sideOf(part, found.which, s.cut))
     }
-    const size1 = groups.some((g) => g.element.why) ? { why: 'kind' } : sizeOf(groups[0].element, groups[1]?.element ?? null)
+    const size1 = groups.some((g) => g.element.why) ? { why: 'kind' } : (s.kind === 'length' ? lengthOf : sizeOf)(groups[0].element, groups[1]?.element ?? null)
     if (size1.why) return { ...base, kind: s.kind, nominal: s.nominal, lower: s.lower, upper: s.upper, verdict: 'none' }
     return { ...base, at: groups[0].element.at.map((v) => round(v, 3)), ...sizeReading(ctx, { groups, size: size1, lower: s.lower, upper: s.upper }) }
   })
@@ -986,7 +1007,7 @@ export function notSet(items, T, why = {}) {
  * faces.bin, in the order picked. { faces: signatures, area } for a check of the faces; { a, b, kind, nominal } for the
  * size they have, or { why }: 'kind', 'apart', 'one-flat', 'not-parallel', 'same-place', 'many'. For datums, which has the
  * faces of A, B and C, each a list, or of the first of them: { datums: [{ letter, faces, kind }] }, or { why, letter }.
- * cut (cuts.js): the size the lines and arcs they make on it have.
+ * cut (cuts.js): the size the lines and arcs they make on it have. as 'length': a slot's length over its two round ends.
  */
 export function pickedFaces({ dir, which, as, cut = null }) {
   const part = readFaces(path.join(dir, 'faces.bin'))
@@ -1017,7 +1038,7 @@ export function pickedFaces({ dir, which, as, cut = null }) {
   const els = groups.map((g) => sideOf(part, g, cut).element)
   const odd = els.find((e) => e.why)
   if (odd) return { why: cut && odd.why.startsWith('cut') ? odd.why : 'kind' }
-  const size = sizeOf(els[0], els[1] ?? null)
+  const size = (as === 'length' ? lengthOf : sizeOf)(els[0], els[1] ?? null)
   return size.why ? size : { a: signed(groups[0]), b: groups[1] ? signed(groups[1]) : null, kind: size.kind, nominal: round(size.nominal), ...(cut ? { cut } : {}) }
 }
 

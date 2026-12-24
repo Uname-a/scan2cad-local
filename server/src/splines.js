@@ -39,6 +39,8 @@ const UNDER_ROOT = 0.5
 const PAST_TIP = 1
 /** Teeth further off straight along the axis than this are a helix, not a spline, degrees. */
 const HELIX_MOST = 0.5
+/** The engine's words for a cut that met nothing of its body (its core/build.ts, tookSomething): the one refusal that says there was nothing to clear. */
+const NOTHING_CUT = /meets nothing of .+ the cut took nothing out/
 /** With this share of the scan within T the part is the turned body and its teeth, %: no profile is tried. The page calls it a close match from here on; the profiles of a ten-tooth one gave 72 % after twelve minutes. */
 export const SPLINE_FITS = 85
 
@@ -206,7 +208,7 @@ export function toothOutline({ angle, tip, root, ...flank }, uv) {
  * The teeth put on the turned body: what it has outside the root circle over their run cut away, one tooth drawn and stood
  * up, patterned round the axis and joined. band: from, to, clearFrom and clearTo as gears.js gearFaces gives them. The
  * features are "<name> ring", "<name> clear", "<name> cleared", "<name> tooth outline", "<name> tooth", "<name> teeth" and
- * name. Returns { features, elements }, or { refused } with what the engine said — the caller takes the part back.
+ * name; without the first three on a body turned at the teeth's root already, which has nothing to clear. Returns { features, elements }, or { refused } with what the engine said — the caller takes the part back.
  */
 export async function splineOnto({ tryCall, body, axis, band, tooth, name }) {
   const { origin, dir, zeroDir } = band.axis
@@ -233,14 +235,23 @@ export async function splineOnto({ tryCall, body, axis, band, tooth, name }) {
     const [a, b] = [r4(-along * before), r4(along * (width + after))]
     return { kind: 'distance', from: Math.min(a, b), to: Math.max(a, b) }
   }
-  const features = [`${name} ring`, `${name} clear`, `${name} cleared`, `${name} tooth outline`, `${name} tooth`, `${name} teeth`, name]
+  let features = [`${name} ring`, `${name} clear`, `${name} cleared`, `${name} tooth outline`, `${name} tooth`, `${name} teeth`, name]
   const outer = r4(tooth.tip + PAST_TIP)
   const inner = r4(tooth.root)
   if (!(await step({ kind: 'sketch', name: features[0], plane, sketch: { entities: [{ kind: 'circle', c, r: inner }, { kind: 'circle', c, r: outer }], infer: false } }))) return { refused }
   if (!(await step({ kind: 'extrude', name: features[1], sketchId: features[0], regions: [{ at: [r4(c[0] + (inner + outer) / 2), c[1]] }], extent: run(band.clearFrom ?? 0, band.clearTo ?? 0), op: 'new' }))) return { refused }
-  if (!(await step({ kind: 'boolean', name: features[2], op: 'cut', body, tool: features[1] }))) return { refused }
-  if (!(await step({ kind: 'sketch', name: features[3], plane, sketch: { entities: toothOutline(tooth, uv), infer: false } }))) return { refused }
-  if (!(await step({ kind: 'extrude', name: features[4], sketchId: features[3], regions: 'largest', extent: run(0, 0), op: 'new' }))) return { refused }
+  if (!(await step({ kind: 'boolean', name: features[2], op: 'cut', body, tool: features[1] }))) {
+    if (!NOTHING_CUT.test(refused)) return { refused }
+    // Turned at the root: the cut goes again, and what was drawn for it, or it would stand in the part as a body of its own.
+    for (const feature of features.slice(0, 3).reverse()) {
+      if (!(await tryCall('reverse_feature_remove', { feature, detail: 'none' }, { quiet: true }))) return { refused }
+    }
+    refused = null
+    features = features.slice(3)
+  }
+  const [outline, bar, teeth] = features.slice(-4)
+  if (!(await step({ kind: 'sketch', name: outline, plane, sketch: { entities: toothOutline(tooth, uv), infer: false } }))) return { refused }
+  if (!(await step({ kind: 'extrude', name: bar, sketchId: outline, regions: 'largest', extent: run(0, 0), op: 'new' }))) return { refused }
   // The pattern turns about a line of its own along the teeth's axis.
   const elements = []
   const point = async (h, what) => {
@@ -253,8 +264,8 @@ export async function splineOnto({ tryCall, body, axis, band, tooth, name }) {
   const line = ends.every((e) => e != null) ? (await tryCall('element_construct', { kind: 'line', method: 'line-two-points', refs: ends, name: `${name} axis` }, { quiet: true }))?.json?.element?.id : null
   if (line == null) return { refused: 'its axis could not be drawn' }
   elements.push(line)
-  if (!(await step({ kind: 'pattern', name: features[5], body: features[4], mode: 'circular', axis: { kind: 'element', id: line }, count: band.teeth, step: 360 }))) return { refused }
-  if (!(await step({ kind: 'boolean', name, op: 'join', body, tool: features[5] }))) return { refused }
+  if (!(await step({ kind: 'pattern', name: teeth, body: bar, mode: 'circular', axis: { kind: 'element', id: line }, count: band.teeth, step: 360 }))) return { refused }
+  if (!(await step({ kind: 'boolean', name, op: 'join', body, tool: teeth }))) return { refused }
   for (const element of elements) await tryCall('element_set_visible', { element, visible: false }, { quiet: true })
   return { features, elements }
 }

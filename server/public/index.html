@@ -159,7 +159,7 @@
         </li>
         <li id="setup-consent">
           <h3>2 · Start the engine</h3>
-          <p data-i18n-html>Banana Scan runs on this computer. <b>When an AI model is set up, what it reads goes to that model’s provider</b>: measurements, reports, pictures of the part and file names. That’s unless the model runs on this computer (built in, Ollama, LM Studio). Don’t process parts you may not share with your provider.</p>
+          <p data-i18n-html>Banana Scan runs on this computer. <b>When an AI model is set up, what it reads goes to that model’s provider</b>: measurements, reports, pictures of the part, file and part names, and the description and hints you give. That’s unless the model runs on this computer (built in, Ollama, LM Studio). Ollama’s cloud models run on Ollama’s servers. Don’t process parts you may not share with your provider.</p>
           <p class="dim small">The same goes for an AI app of yours (Claude Code, Claude Desktop, Codex): what it reads goes to its maker, on your account there.</p>
           <button type="button" id="setup-consent-btn" class="primary">I understand — start the engine</button>
           <span id="setup-consent-msg" class="dim" role="status"></span>
@@ -189,6 +189,8 @@
           <div class="d-line"><h2 id="d-name"></h2><span id="d-size" class="dim small" title="Its size across X, Y and Z" hidden></span></div>
           <p id="d-verdict" class="verdict" aria-live="polite"></p>
           <p id="d-copyscale" class="verdict turn" hidden></p>
+          <!-- A scan by a route whose accuracy is not shown yet (REQ-42). -->
+          <p id="d-trial" class="behind small" hidden></p>
           <!-- What has changed behind the reports since they were made (CAPTURE.md Y107). -->
           <p id="d-behind" class="behind small" hidden></p>
           <!-- Why the last change was not made, where it cannot be said beside what it was asked with (app/refusals.js). -->
@@ -1367,7 +1369,7 @@
       <p class="dim small" data-i18n-html>Keys are stored only on this computer, in <code id="s-datadir"></code>. A frontier cloud model does this best; a local model keeps everything on this computer and does well on simpler parts.</p>
       <div id="s-agent" class="agent-setup">
         <h3>An AI app you already have</h3>
-        <p class="small">It models a part in place of the model above, on your own plan and with no API key. Its thinking runs in its own app: Scan2CAD Local calls no AI provider for it and never sees your login. What it reads of a scan (measurements, reports, pictures of the part, file names) goes to its maker, and it uses up your plan’s own limits.</p>
+        <p class="small">It models a part in place of the model above, on your own plan and with no API key. Its thinking runs in its own app: Scan2CAD Local calls no AI provider for it and never sees your login. What it reads of a scan (measurements, reports, pictures of the part, file and part names, your description and hints) goes to its maker, and it uses up your plan’s own limits.</p>
         <ul id="s-agents" class="own-agents"></ul>
         <details id="s-agent-hand">
           <summary>By hand, or another MCP client</summary>
@@ -1565,6 +1567,12 @@
       <div class="row"><button type="button" id="c-now" class="ghost">Clean up now…</button> <span id="c-msg" class="dim small" role="status"></span></div>
       <h3 class="st-h">Parts</h3>
       <table class="st-table small" id="st-jobs"></table>
+      <div id="st-trash-wrap" hidden>
+        <h3 class="st-h">Trash</h3>
+        <table class="st-table small" id="st-trash"></table>
+        <button type="button" id="st-trash-empty" class="ghost danger">Empty the trash…</button>
+      </div>
+      <p id="st-trash-msg" class="dim small" role="status"></p>
       <h3 class="st-h">Local AI models</h3>
       <table class="st-table small" id="st-models"></table>
       <p class="dim small">Models that came from Ollama or LM Studio are removed there.</p>

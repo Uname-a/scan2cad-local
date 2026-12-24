@@ -107,12 +107,17 @@ function byteStream(src, start, chunk = CHUNK) {
   return s
 }
 
-/** About how many lines a file holds, from those in its head: room for its points, allocated once. */
-function linesIn(head, size) {
+/**
+ * About how many points a text file holds, from the lines in its head: room for them, allocated once. At most one for
+ * each `columns` numbers it has room for, a digit and what parts it from the next: a file of line ends asked for twelve
+ * times its size (AUDIT-2026-11-30 F7).
+ */
+export function linesIn(head, size, columns = 3) {
   let lines = 0
   for (let at = 0; (at = head.indexOf(10, at) + 1) > 0; ) lines++
-  if (head.length >= size) return lines + 1
-  return Math.ceil(((size * Math.max(lines, 1)) / Math.max(head.length, 1)) * 1.02) + 1024
+  const most = Math.floor(size / (2 * columns)) + 1
+  if (head.length >= size) return Math.min(lines + 1, most)
+  return Math.min(Math.ceil(((size * Math.max(lines, 1)) / Math.max(head.length, 1)) * 1.02) + 1024, most)
 }
 
 /** Numbers pushed `per` at a time (three: a point's x y z, its normal or its colour; one: its intensity), the array grown as it fills. */
@@ -417,7 +422,6 @@ export function textLayout(lines) {
  * then normals, colour and intensity where textColumns finds them.
  */
 function readText(src, head) {
-  const room = linesIn(head, src.size)
   const layout = textLayout(head.toString('latin1').split('\n').slice(0, 400))
   const h = layout.header
   const split = layout.split
@@ -438,11 +442,13 @@ function readText(src, head) {
     const three = (at) => (at >= 0 ? [at, at + 1, at + 2] : null)
     cols = { normals: three(c.normals), colors: three(c.colors), intensity: c.intensity }
   }
+  const width = Math.max(...X) + 1
+  // Every column a point is read from is on its line.
+  const room = linesIn(head, src.size, Math.max(width, ...(cols.normals ?? []).map((c) => c + 1), ...(cols.colors ?? []).map((c) => c + 1), cols.intensity + 1))
   const pos = new Floats(room)
   const nrm = cols.normals ? new Floats(room) : null
   const col = cols.colors ? new Floats(room) : null
   const ins = cols.intensity >= 0 ? new Floats(room, Float32Array, 1) : null
-  const width = Math.max(...X) + 1
   let rows = 0
   let bad = false
   eachLine(src, 0, (line) => {
@@ -484,11 +490,12 @@ function readText(src, head) {
  */
 export function readPtx(input, head) {
   const src = Buffer.isBuffer(input) ? sourceOf(input) : input
-  const room = linesIn(head ?? headOf(src), src.size)
+  const first = head ?? headOf(src)
+  const room = linesIn(first, src.size, 4)
   const pos = new Floats(room)
   // Its intensity (0–1) and colour, while every point read has them.
   let ins = new Floats(room, Float32Array, 1)
-  let col = new Floats(room)
+  let col = new Floats(linesIn(first, src.size, 7))
   let header = []
   let scan = null
   let scans = 0

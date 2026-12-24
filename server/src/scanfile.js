@@ -10,7 +10,7 @@ import { stlCorners } from './verify.js'
 import { readPointCloud } from './pointcloud.js'
 import { zipFiles } from './zip.js'
 import { ext } from './meshprep.js'
-import { readMesh } from './cloud/meshread.js'
+import { LINE_MAX, readMesh } from './cloud/meshread.js'
 
 const NUMBER = '[-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?'
 
@@ -88,6 +88,7 @@ function eachLine(file, fn) {
     for (let n; (n = fs.readSync(fd, buf, 0, buf.length, null)) > 0; ) {
       const lines = (rest + buf.toString('latin1', 0, n)).split('\n')
       rest = lines.pop()
+      if (rest.length > LINE_MAX) throw new Error('Not a mesh as text: a line runs past 1 MB')
       for (const l of lines) fn(l, '\n')
     }
     if (rest) fn(rest, '')

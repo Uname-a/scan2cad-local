@@ -6,7 +6,8 @@
 //   node scripts/update-manifest.mjs build  --dir <installers> --out latest.unsigned.json [--version 0.6.0]
 //                                           [--changelog CHANGELOG.md] [--base-url <url>] [--link <url>]
 //   node scripts/update-manifest.mjs sign   --in latest.unsigned.json --key <private.pem> --out latest.json
-//                                           [--with <the published latest.json>]
+//                                           [--with <the published latest.json>] [--days 90]
+//   node scripts/update-manifest.mjs renew  --in latest.json --key <private.pem> --out latest.json [--days 90]
 //   node scripts/update-manifest.mjs verify --in latest.json [--dir <installers>]
 //
 // build    each installer's name, size and SHA-512, the version (desktop/package.json's unless given), and that
@@ -18,6 +19,10 @@
 //          the key is one of desktop/update-keys.json's: an app would refuse what it signs. A beta needs --with: it goes
 //          in beside the stable release of that manifest (checked first), which stays what stable copies are offered.
 //          A stable release signed --with keeps that manifest's beta while it is still the newer one.
+//          The list says when it was signed and until when it holds (--days, 90 unless given): past that day the app
+//          no longer says "up to date" by it, only that it cannot tell (AUDIT-2026-11-30 S14).
+// renew    a signed list, checked first, signed again with a new end date and nothing else changed: when no release
+//          comes out before the one it has.
 // verify   the signature against desktop/update-keys.json's keys and, with --dir, each installer's size and SHA-512.
 
 import crypto from 'node:crypto'
@@ -136,10 +141,17 @@ async function sign(payloadText, keyFiles) {
   return U.signManifest(payloadText, keys)
 }
 
+/** --days: how long the list holds. */
+function daysOf(a) {
+  const days = Number(a.one('days') ?? U.LIST_HOLDS_DAYS)
+  return Number.isInteger(days) && days >= 1 && days <= 730 ? days : fail('--days: a whole number of days, 1 to 730')
+}
+
 async function verify(text, dir, only = null) {
   const v = U.verifyManifest(text, builtIn().keys)
   if (!v.ok) fail(`verify: refused (${v.reason}${v.detail ? `: ${v.detail}` : ''})`)
   console.log(`Signed by the ${v.slot} key (${v.keyId}): ${v.payload.app} ${v.payload.version}, ${Object.keys(v.payload.files).join(', ')}`)
+  console.log(v.payload.expires ? `  signed ${v.payload.signed}, holds until ${v.payload.expires}${U.listExpired(v.payload) ? ' — past: renew it' : ''}` : '  no end date')
   if (v.payload.beta) console.log(`  beta: ${v.payload.beta.version}, ${Object.keys(v.payload.beta.files).join(', ')}`)
   if (dir) {
     // Both releases' files; just after signing one release, only its own are in the folder.
@@ -157,9 +169,8 @@ if (a.cmd === 'build') {
   const payload = await build(a)
   const out = a.one('out') ?? fail('build: --out <file>')
   if (a.all('key').length && payload.channel === 'beta') fail('build: a beta is signed on its own: sign --with <the published latest.json>')
-  const text = JSON.stringify(payload, null, 2)
-  if (a.all('key').length) fs.writeFileSync(out, `${JSON.stringify(await sign(text, a.all('key')), null, 2)}\n`)
-  else fs.writeFileSync(out, `${text}\n`)
+  if (a.all('key').length) fs.writeFileSync(out, `${JSON.stringify(await sign(JSON.stringify(U.dated(payload, { days: daysOf(a) }), null, 2), a.all('key')), null, 2)}\n`)
+  else fs.writeFileSync(out, `${JSON.stringify(payload, null, 2)}\n`)
   console.log(`${a.all('key').length ? 'Signed manifest' : 'Unsigned payload'} for ${payload.version}: ${out} (${Object.keys(payload.files).join(', ')})`)
 } else if (a.cmd === 'sign') {
   const input = a.one('in') ?? fail('sign: --in <unsigned payload>')
@@ -167,13 +178,22 @@ if (a.cmd === 'build') {
   const built = JSON.parse(fs.readFileSync(input, 'utf8'))
   const bad = U.payloadProblems(built)
   if (bad.length) fail(`sign: the payload would be refused: ${bad.join(', ')}`)
-  const m = await sign(JSON.stringify(withPublished(built, a.one('with')), null, 2), a.all('key'))
+  const m = await sign(JSON.stringify(U.dated(withPublished(built, a.one('with')), { days: daysOf(a) }), null, 2), a.all('key'))
   fs.writeFileSync(out, `${JSON.stringify(m, null, 2)}\n`)
   await verify(JSON.stringify(m), a.one('dir'), built.version)
+  console.log(`Wrote ${out}`)
+} else if (a.cmd === 'renew') {
+  const input = a.one('in') ?? fail('renew: --in <the signed latest.json>')
+  const out = a.one('out') ?? fail('renew: --out <file>')
+  const v = U.verifyManifest(fs.readFileSync(input, 'utf8'), builtIn().keys)
+  if (!v.ok) fail(`renew: ${input}: refused (${v.reason}${v.detail ? `: ${v.detail}` : ''})`)
+  const m = await sign(JSON.stringify(U.dated(v.payload, { days: daysOf(a) }), null, 2), a.all('key'))
+  fs.writeFileSync(out, `${JSON.stringify(m, null, 2)}\n`)
+  await verify(JSON.stringify(m), null)
   console.log(`Wrote ${out}`)
 } else if (a.cmd === 'verify') {
   await verify(fs.readFileSync(a.one('in') ?? fail('verify: --in <manifest>'), 'utf8'), a.one('dir'))
 } else {
-  console.error('node scripts/update-manifest.mjs build|sign|verify … (see the top of this file)')
+  console.error('node scripts/update-manifest.mjs build|sign|renew|verify … (see the top of this file)')
   process.exit(2)
 }

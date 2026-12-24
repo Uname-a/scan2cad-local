@@ -100,7 +100,7 @@ export class Measuring {
   }
 
   /**
-   * Every plane, cylinder, cone, sphere and circle of the CAD part, read off the scan as its points and sizes are, by the
+   * Every plane, cylinder, cone, sphere, circle and slot of the CAD part, read off the scan as its points and sizes are, by the
    * datums where it has them (measured.js readFeatures): { features, left, datums }. Kept nowhere: read when asked.
    */
   async features(id) {
@@ -129,7 +129,7 @@ export class Measuring {
     return p
   }
 
-  /** What faces picked are (measured.js pickedFaces): as 'faces', 'size' or 'datums' (a list each of A, B and C, or of the first of them). */
+  /** What faces picked are (measured.js pickedFaces): as 'faces', 'size', 'length' (a slot's) or 'datums' (a list each of A, B and C, or of the first of them). */
   async picked(id, which, as, onCut = null) {
     const some = (w) => Array.isArray(w) && w.length > 0 && w.length <= 500 && w.every(Number.isInteger)
     if (as === 'datums' ? !Array.isArray(which) || !which.length || which.length > 3 || !which.every(some) : !some(which)) throw refuse('Pick the faces first.', 400)
@@ -147,6 +147,7 @@ export class Measuring {
         'cut-apart': 'The cut does not go through that face there.',
         'cut-lean': 'A size on a cut is read between walls square to it, within 10°, and round ones whose axis is: one picked leans more.',
         'cut-kind': 'A size on a cut is read between straight lines and arcs: one picked is neither.',
+        ends: 'A slot’s length is read over its two round ends: pick those.',
         many: 'A size is of one round face, or between two faces: more were picked.',
         'datum-kind': `Datum ${r.letter} is a flat face or a round (cylindrical) one: this is neither.`,
         'datum-apart': `The faces picked for datum ${r.letter} do not lie in one plane, or on one round.`,
@@ -164,7 +165,7 @@ export class Measuring {
     return this.#change(id, async (measure) => {
       if (kind === 'datums') return withDatums(measure, (await this.picked(id, x.which, 'datums')).datums)
       const item = { ...x }
-      if (Array.isArray(x.which)) Object.assign(item, await this.picked(id, x.which, kind === 'sizes' ? 'size' : 'faces', kind === 'sizes' ? x.cut : null))
+      if (Array.isArray(x.which)) Object.assign(item, await this.picked(id, x.which, kind !== 'sizes' ? 'faces' : x.kind === 'length' ? 'length' : 'size', kind === 'sizes' ? x.cut : null))
       if (kind === 'sizes' && Number.isFinite(item.nominal)) {
         // Limits given as they stand off the CAD part's own size ("+0.1, −0.05").
         if (Number.isFinite(x.under)) item.lower = item.nominal - Math.abs(x.under)

@@ -66,6 +66,20 @@ test('a scan checked against a CAD part: nothing was modelled, and the part it w
   assert.doesNotMatch(html, /Modelled by|built-in route/)
 })
 
+test('a scan checked against a CAD part: every sentence speaks of the CAD part, in millimetres and in inches', () => {
+  const r = { ...result, status: 'not_done', agent: null, route: 'inspect', inspect: { reference: 'flange rev B.step', fit: { rms: 0.03 }, verdict: null } }
+  const words = (x, more) => renderInspection(x, { outDir: os.tmpdir(), base: 'none-such', ...more }).replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, '\n')
+  for (const sizes of ['mm', 'in']) {
+    const text = words(r, { sizes })
+    assert.match(text, /Deviation: the scan against the CAD part/)
+    // "the part" alone would be a part of the app's own making, which there is none of.
+    assert.doesNotMatch(text, /\b[Tt]he part\b/, sizes)
+  }
+  // A part the app made is still spoken of as the part.
+  assert.match(words(result), /Deviation: the part against the scan/)
+  assert.doesNotMatch(words(result), /CAD part/)
+})
+
 test('a face that stands off the scan is said by the side the scan lies on, and the page says the same (STUDIO.md W45)', () => {
   const off = (n, mean) => ({ n, kind: 'off', mean, maxDepth: 0.3, mm3: 1, area: 4, at: [0, 0, 0], face: null })
   const review = { ...result.review, places: [off(1, 0.2), off(2, -0.2)] }

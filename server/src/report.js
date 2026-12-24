@@ -52,6 +52,8 @@ export function builtMoulded(r) {
 export function renderReport(r, { brand = null, lang = 'en', sizes = 'mm' } = {}) {
   const sz = sizesIn(sizes, { num: sizes === 'in' ? (x, d) => (typeof x === 'number' ? x.toFixed(d) : '—') : n })
   const { t, tn } = translatorFor(lang)
+  // Checked against the person's CAD part (inspect.js), it is that part the report speaks of: nothing was modelled.
+  const cad = (part, theirs, vars) => t(r.inspect ? theirs : part, vars)
   /** A table's head and its rule. */
   const head = (...cells) => [`| ${cells.map((c) => (c ? sz.words(t(c)) : '')).join(' | ')} |`.replaceAll('|  |', '| |'), `|${'---|'.repeat(cells.length)}`]
   const f = r.agent?.finish
@@ -62,7 +64,7 @@ export function renderReport(r, { brand = null, lang = 'en', sizes = 'mm' } = {}
   L.push(`# ${r.inspect ? t('{name} — scan checked against its CAD part', { name: r.name }) : t('{name} — scan to CAD report', { name: r.name })}`, '')
   const words = (s) => (s === 'done' ? t('met') : s === 'target_reached' ? t('target reached, verdict open') : t('not done'))
   const verdict = iv ? (iv.untold ? t('cannot be told') : iv.pass ? t('pass') : t('fail')) : r.status === 'changed' ? t('changed after the build') : words(r.status)
-  L.push(`**${t('Verdict: {verdict}', { verdict })}** · ${t('route: {route}', { route: r.route === 'hand' ? t('by hand, in Studio') : r.route })}${r.agent ? ` (${r.agent.model})` : ''} · ${r.finished ?? ''}`, '')
+  L.push(`**${t('Verdict: {verdict}', { verdict })}** · ${r.inspect ? t('checked against a CAD part') : t('route: {route}', { route: r.route === 'hand' ? t('by hand, in Studio') : r.route })}${r.agent ? ` (${r.agent.model})` : ''} · ${r.finished ?? ''}`, '')
   // Checked against a CAD part (inspect.js): the verdict in words, the STEP, and how the scan sat on it.
   if (r.inspect) {
     if (iv) L.push(iv.words, '')
@@ -127,7 +129,7 @@ export function renderReport(r, { brand = null, lang = 'en', sizes = 'mm' } = {}
   if (b) {
     const bands = [Number(r.tolerance?.T) !== b.ideal.mm ? `±${n(b.ideal.mm)} mm (${t('ideal')}): ${n(b.ideal.pct, 1)} %` : null, `±${n(b.tolerable.mm)} mm (${t('tolerable')}): ${n(b.tolerable.pct, 1)} %`].filter(Boolean)
     L.push(`| ${t('Bands')} | ${t('{bands} of the scan’s {n} readings', { bands: bands.join(' · '), n: b.measured })} |`)
-    if (b.part) L.push(`| — ${t('of the part’s surface')} | ${t('{bands} of {n} points spread evenly over it, where the scan is near', { bands: `±${n(b.ideal.mm)} mm: ${n(b.part.ideal, 1)} % · ±${n(b.tolerable.mm)} mm: ${n(b.part.tolerable, 1)} %`, n: b.part.measured })} |`)
+    if (b.part) L.push(`| — ${cad(mark('of the part’s surface'), mark('of the CAD part’s surface'))} | ${t('{bands} of {n} points spread evenly over it, where the scan is near', { bands: `±${n(b.ideal.mm)} mm: ${n(b.part.ideal, 1)} % · ±${n(b.tolerable.mm)} mm: ${n(b.part.tolerable, 1)} %`, n: b.part.measured })} |`)
   }
   if (r.angles) L.push(`| ${t('Angles')} | ${r.angles.off ? `**${t('{n} off by more than ±{deg}°', { n: r.angles.off, deg: r.angles.limitDeg })}**` : t('all within ±{deg}°', { deg: r.angles.limitDeg })} — ${t('{read} of {checked} planes and axes read against the scan; {pairs} pairs parallel, square, 45° or coaxial (see "Angles")', { read: r.angles.faces.read, checked: r.angles.faces.checked, pairs: r.angles.pairs.checked })} |`)
   L.push(`| RMS / p95 | ${n(r.review?.rms)} / ${n(r.review?.p95)} mm |`)
@@ -191,7 +193,8 @@ export function renderReport(r, { brand = null, lang = 'en', sizes = 'mm' } = {}
       L.push('Rebuilt **whole**, across the break: the missing region is inferred (below), from the part\'s own symmetry, repeats and walls.')
     }
   }
-  L.push('', `## ${t('How it was built')}`, '')
+  L.push('')
+  if (!r.inspect) L.push(`## ${t('How it was built')}`, '')
   if (f?.summary && r.seedKept) L.push(`The AI model's part ${r.seedKept.model !== null ? `fitted the scan less well (${n(r.seedKept.model, 1)} % against ${n(r.seedKept.seed, 1)} %)` : 'was no closed solid'}, so the built-in route's part it started from is kept. The model's own summary, not borne out by the part: "${f.summary}"`, '')
   else if (f?.summary && r.routeKept?.lost) L.push(`The AI model's part fitted ${n(r.routeKept.model, 1)} % of the scan, but could not be put back after the built-in route's part was built to compare, so the built-in route's part${r.routeKept.route >= 0 ? ` (${n(r.routeKept.route, 1)} %)` : ''} is exported. The model's own summary, of a part not exported: "${f.summary}"`, '')
   else if (f?.summary && r.routeKept) L.push(`The AI model's part fitted the scan less well than the built-in route's (${n(r.routeKept.model, 1)} % against ${n(r.routeKept.route, 1)} %), so the built-in route's part is kept. The model's own summary, not borne out by the part: "${f.summary}"`, '')
@@ -299,14 +302,14 @@ export function renderReport(r, { brand = null, lang = 'en', sizes = 'mm' } = {}
   const pv = r.provenance
   if (pv?.byFeature?.length) {
     // Each face measured (≥ 80 % of it within ±T of the scan), inferred (under 20 % with any scan near) or partial; summed by feature.
-    L.push(`## ${t('Where the part comes from')}`, '', t('{backed} % of the part’s surface lies within ±{T} mm of the scan, and {inferred} % has no scan near it (inferred). Faces: {measured} measured, {partial} partial, {unseen} inferred — read from {samples} points spread over the part.', { backed: n(pv.backedPct, 1), T: n(pv.T), inferred: n(pv.inferredPct, 1), measured: pv.faces.measured, partial: pv.faces.partial, unseen: pv.faces.inferred, samples: pv.samples }), '')
-    L.push(...head(mark('Feature'), mark('Faces'), mark('Measured'), mark('Partial'), mark('Inferred'), mark('Surface within ±T'), mark('Surface with no scan')))
+    L.push(`## ${cad(mark('Where the part comes from'), mark('Where the scan covers the CAD part'))}`, '', cad(mark('{backed} % of the part’s surface lies within ±{T} mm of the scan, and {inferred} % has no scan near it (inferred). Faces: {measured} measured, {partial} partial, {unseen} inferred — read from {samples} points spread over the part.'), mark('{backed} % of the CAD part’s surface lies within ±{T} mm of the scan, and {inferred} % has no scan near it. Faces: {measured} within ±{T} mm, {partial} partly, {unseen} with no scan — read from {samples} points spread over it.'), { backed: n(pv.backedPct, 1), T: n(pv.T), inferred: n(pv.inferredPct, 1), measured: pv.faces.measured, partial: pv.faces.partial, unseen: pv.faces.inferred, samples: pv.samples }), '')
+    L.push(...head(mark('Feature'), mark('Faces'), ...(r.inspect ? [mark('Within ±T'), mark('Partly'), mark('No scan')] : [mark('Measured'), mark('Partial'), mark('Inferred')]), mark('Surface within ±T'), mark('Surface with no scan')))
     for (const g of [...pv.byFeature].sort((a, b) => b.inferredPct - a.inferredPct || a.backedPct - b.backedPct)) {
       L.push(`| ${String(g.feature).replace(/\|/g, '\\|')} | ${g.faces} | ${g.measured} | ${g.partial} | ${g.inferred} | ${n(g.backedPct, 1)} % | ${n(g.inferredPct, 1)} % |`)
     }
     L.push('')
     if (pv.omitted?.length) {
-      L.push(t('Omitted from the scan, not part of the part:'), '')
+      L.push(cad(mark('Omitted from the scan, not part of the part:'), mark('Omitted from the scan, not part of the CAD part:')), '')
       for (const o of pv.omitted) L.push(`- ${o.what} — ${o.why}`)
       L.push('')
     }
@@ -316,7 +319,7 @@ export function renderReport(r, { brand = null, lang = 'en', sizes = 'mm' } = {}
     // Each plane and axis against the scan under it, then the pairs meant parallel, square, 45° or coaxial (angles.js, AUDIT Q2).
     const deg = (x) => (typeof x === 'number' ? `${n(x, 3)}°` : '—')
     const word = { ok: t('ok'), off: `**${t('off')}**`, unread: t('not read'), 'as-scanned': t('as the scan has it'), look: t('check it') }
-    L.push(`## ${t('Angles')}`, '', lang !== 'en' ? t('Each flat face and each round face’s axis against the scan under it; then the pairs within {window}° of parallel, square, 45° or coaxial, with each other and with the part’s axes, against the exact angle.', { window: a.windowDeg }) : `Each flat face and round face's axis against the scan under it, read from the deviation readings on it; then every pair within ${a.windowDeg}° of parallel, square, 45° or coaxial — with each other and with the part's X, Y and Z — against the exact angle. Limit ±${a.limitDeg}°. ${a.off ? `**${a.off} off**: the part is not met until they are within it.` : 'All within it.'}`, '')
+    L.push(`## ${t('Angles')}`, '', lang !== 'en' ? cad(mark('Each flat face and each round face’s axis against the scan under it; then the pairs within {window}° of parallel, square, 45° or coaxial, with each other and with the part’s axes, against the exact angle.'), mark('Each flat face and each round face’s axis of the CAD part against the scan under it; then the pairs within {window}° of parallel, square, 45° or coaxial, with each other and with the CAD part’s axes, against the exact angle.'), { window: a.windowDeg }) : `Each flat face and round face's axis against the scan under it, read from the deviation readings on it; then every pair within ${a.windowDeg}° of parallel, square, 45° or coaxial — with each other and with the ${r.inspect ? 'CAD ' : ''}part's X, Y and Z — against the exact angle. Limit ±${a.limitDeg}°. ${a.off ? `**${a.off} off**${r.inspect ? '.' : ': the part is not met until they are within it.'}` : 'All within it.'}`, '')
     L.push(`Planes and axes: ${a.faces.checked}, ${a.faces.read} read against the scan (${a.faces.ok} within ±${a.limitDeg}°, ${a.faces.off} off), ${a.faces.unread} with too little scan to read. Pairs: ${a.pairs.checked}, ${a.pairs.exact} exact, ${a.pairs.ok - a.pairs.exact} within ±${a.limitDeg}°, ${a.pairs.off} off${a.pairs.asScanned ? `, ${a.pairs.asScanned} off as the scan has them` : ''}${a.pairs.look ? `, ${a.pairs.look} off with no scan to say` : ''}.`, '')
     // Round walls left unread for the scan's own facets under them (angles.js facetsUnder): said for what they are, not as too little scan.
     if (a.coarse?.length) {
@@ -368,7 +371,7 @@ export function renderReport(r, { brand = null, lang = 'en', sizes = 'mm' } = {}
     if (others.length) {
       const some = others.slice(0, 8)
       L.push(
-        `Of those off, ${others.length} flat face${others.length === 1 ? ' is' : 's are'} too far off to be leaning (${some.map((e) => `${e.id}: ${n(e.tiltDeg, 2)}°, ${otherWords(e.other)}`).join('; ')}${others.length > some.length ? `; and ${others.length - some.length} more` : ''}). The scan has another surface there — a bevel, a round or a step where the part's face is flat, or no face where the part has one — and the angle is that of a plane laid through what scan lies near the face, not a lean of it. A draft does not set it right; the face is to be rebuilt as the scan runs there. ${others.length === 1 ? 'It stays counted, with the pairs it is in' : 'They stay counted, with the pairs they are in'}.`,
+        `Of those off, ${others.length} flat face${others.length === 1 ? ' is' : 's are'} too far off to be leaning (${some.map((e) => `${e.id}: ${n(e.tiltDeg, 2)}°, ${otherWords(e.other)}`).join('; ')}${others.length > some.length ? `; and ${others.length - some.length} more` : ''}). The scan has another surface there — a bevel, a round or a step where the ${r.inspect ? 'CAD ' : ''}part's face is flat, or no face where the ${r.inspect ? 'CAD ' : ''}part has one — and the angle is that of a plane laid through what scan lies near the face, not a lean of it.${r.inspect ? '' : ' A draft does not set it right; the face is to be rebuilt as the scan runs there.'} ${others.length === 1 ? 'It stays counted, with the pairs it is in' : 'They stay counted, with the pairs they are in'}.`,
         '',
       )
     }
@@ -379,7 +382,7 @@ export function renderReport(r, { brand = null, lang = 'en', sizes = 'mm' } = {}
       L.push('')
     }
     if (a.pairList.length) {
-      L.push(...head(mark('Pair'), mark('Off on the part'), mark('Off on the scan'), ''))
+      L.push(...head(mark('Pair'), r.inspect ? mark('Off on the CAD part') : mark('Off on the part'), mark('Off on the scan'), ''))
       for (const p of a.pairList.slice(0, 20)) L.push(`| ${pairWords(p).replace(/\|/g, '\\|')}${p.offsetMm !== undefined ? ` (axes ${n(p.offsetMm, 3)} mm apart)` : ''} | ${deg(p.offDeg)} | ${deg(p.scanOffDeg)} | ${word[p.verdict]} |`)
       L.push('')
     }
@@ -390,7 +393,7 @@ export function renderReport(r, { brand = null, lang = 'en', sizes = 'mm' } = {}
     const snaps = r.standards.filter((s) => s.snapped)
     const past = snaps.filter((s) => /check it/.test(s.verdict))
     L.push(`## ${t('Standard sizes')}`, '', `${r.standards.length} round feature${r.standards.length === 1 ? '' : 's'}, each beside the nearest standard size: ISO and ANSI clearance holes and tap drills, socket-head counterbores, radial bearings, thread diameters. A standard counts only within ±${n(T)} mm of the scan. ${snaps.length ? `${snaps.length} ${snaps.length === 1 ? 'is' : 'are'} at a standard or round size` : 'None is at a standard size'}${past.length ? `, and ${past.length} of them lie${past.length === 1 ? 's' : ''} further than ±${n(T)} mm from the scan: check ${past.length === 1 ? 'it' : 'them'}` : ''}.`, '')
-    L.push(...head(mark('Feature'), mark('Built Ø'), mark('Scan Ø'), mark('Nearest standard'), mark('Verdict')))
+    L.push(...head(mark('Feature'), r.inspect ? mark('CAD part Ø') : mark('Built Ø'), mark('Scan Ø'), mark('Nearest standard'), mark('Verdict')))
     for (const s of r.standards) {
       const what = `${s.side}${s.count > 1 ? ` ×${s.count}` : ''}${s.feature ? ` (${s.feature})` : ''}`
       const std = s.standard ? `Ø${n(s.standard.d)}: ${nameOf(s.standard)}` : '—'
@@ -460,7 +463,7 @@ export function renderReport(r, { brand = null, lang = 'en', sizes = 'mm' } = {}
   if (r.step) L.push(`- ${r.step.file} — ${t('the solid for CAD')}`)
   if (r.stl) L.push(`- ${r.stl.file} — ${t('for printing')}`)
   L.push(`- *.bananascan — ${t('the Banana Scan project (open it in Banana Scan to continue by hand)')}`)
-  L.push(`- *_deviation.png, *_views.png — ${t('the model against the scan')}`)
+  L.push(`- *_deviation.png, *_views.png — ${cad(mark('the model against the scan'), mark('the scan against the CAD part'))}`)
   if (sz.inches) {
     // The sentences, whoever wrote them: names, what the person asked for and the logo are left as they are.
     const names = [r.name, r.scanFile, r.inspect?.reference, r.inspect?.points?.file, brand?.company, ...Object.values(r.fields ?? {}), ...(r.edits ?? []).map((e) => e.instruction), ...(r.hints ?? []).map((h) => h.text), ...(r.standards ?? []).map((s) => (s.standard ? nameOf(s.standard) : null))].filter((x) => typeof x === 'string')

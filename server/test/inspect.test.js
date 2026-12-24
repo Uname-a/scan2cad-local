@@ -96,7 +96,9 @@ test('the report of a check says pass or fail, the CAD part, and how the scan sa
     inspect: { reference: 'bracket.step', fit: { rms: 0.042, matched: 50211 }, verdict: inspectVerdict({ review: { withinT: 91.2, places: [] }, T: 0.1 }) },
   })
   assert.match(md, /# bracket — scan checked against its CAD part/)
-  assert.match(md, /\*\*Verdict: fail\*\*/)
+  assert.match(md, /\*\*Verdict: fail\*\* · checked against a CAD part · /)
+  assert.doesNotMatch(md, /route: |How it was built|\b[Tt]he part\b/)
+  assert.match(md, /the scan against the CAD part/)
   assert.match(md, /No check of the scanner is on record/)
   assert.match(md, /Against bracket\.step, the CAD part dropped with the scan: the scan best-fitted onto it \(RMS 0\.042 mm over 50211 points\)/)
 })

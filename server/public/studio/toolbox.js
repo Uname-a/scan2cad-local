@@ -211,6 +211,17 @@ async function takeBack(now, { quiet = false } = {}) {
   return true
 }
 
+/** The preview gone and the box still open, as it was before the first one. */
+async function unpreview(now) {
+  if (box !== now || now.running || !now.made || now.made.untouched) return
+  const first = now.made.first ?? now.made.sent
+  if (!(await running(now, t('Taking the preview back…'), () => takeBack(now))) || box !== now) return
+  if (now.editing) now.made = { id: now.editing, sent: first, seq: session.state.seq, added: false, untouched: true }
+  complain([])
+  buttons()
+  handle()
+}
+
 // ---- the box drawn
 
 function drawBox() {
@@ -324,10 +335,12 @@ function handle() {
     value: now.form.value(),
     given: now.editing ? (now.made?.first ?? now.made?.sent) : null,
     built: now.made && !now.made.failed ? now.made.sent : null,
+    previewed: Boolean(now.made && !now.made.untouched),
     edge: now.edge,
     running: () => Boolean(now.running),
     set: (path, v) => box === now && now.form?.set(path, v),
     preview: () => box === now && !now.form?.problems().length && run('preview'),
+    takeBack: () => unpreview(now),
     ok: () => run('ok'),
   })
 }

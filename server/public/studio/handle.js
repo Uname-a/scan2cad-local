@@ -23,14 +23,16 @@ import { viewer } from './view.js'
 /** A drag held still for so long is taken as its number: the engine builds it. */
 const REST_MS = 350
 
-/** What toolbox.js last said: { kind, value, given, built, edge, running(), set, preview, ok }, or null. */
+/** What toolbox.js last said: { kind, value, given, built, previewed, edge, running(), set, preview, takeBack, ok }, or null. */
 let open = null
 /** The handle as it stands (handlemath.js handleOf), or null. */
 let now = null
-/** A drag under way: { was (the number before), from: the pointer's reach less the handle's, start: [x, y], h }. */
+/** A drag under way: { was (the number before), previewed (whether a preview stood before), from: the pointer's reach less the handle's, start: [x, y], h }. */
 let drag = null
 /** The number was dragged and the engine has not been asked for it yet. */
 let want = false
+/** A drag was taken back that had begun the first preview: it goes again, once the engine has built it. */
+let undo = false
 let rest = 0
 let parts = null
 
@@ -94,11 +96,11 @@ export function showHandle(what) {
   open = what && hasHandle(what.kind) && viewer() ? what : null
   if (!open) {
     clearTimeout(rest)
-    want = false
+    want = undo = false
     drag = null
   }
   lay()
-  if (want && !drag) ask()
+  if ((want || undo) && !drag) ask()
 }
 
 function lay() {
@@ -183,7 +185,7 @@ function press(e) {
   parts.root.classList.add('by-mouse')
   parts.grip.focus({ preventScroll: true })
   parts.grip.setPointerCapture(e.pointerId)
-  drag = { h: now, was: now.value, start: [e.clientX, e.clientY], at: now.shape === 'turn' ? now.deg : now.along, by: 0, moved: false }
+  drag = { h: now, was: now.value, previewed: open.previewed && !undo, start: [e.clientX, e.clientY], at: now.shape === 'turn' ? now.deg : now.along, by: 0, moved: false }
   drag.by = now.shape === 'turn' ? 0 : reachOf(now, e, drag.at) - now.along
 }
 
@@ -210,6 +212,7 @@ function follow(e) {
 function put(v) {
   if (v === now?.value) return
   want = true
+  undo = false
   clearTimeout(rest)
   rest = setTimeout(ask, REST_MS)
   open.set(now.path, v)
@@ -218,7 +221,12 @@ function put(v) {
 function ask() {
   clearTimeout(rest)
   // Asked again when what is being built is done.
-  if (!want || !open || open.running() || session.busy) return
+  if (!(want || undo) || !open || open.running() || session.busy) return
+  if (undo) {
+    undo = false
+    if (open.previewed) open.takeBack()
+    return
+  }
   want = false
   if (now?.whole) open.preview()
 }
@@ -231,16 +239,18 @@ function release(e) {
   parts.root.classList.remove('dragging')
   ask()
 }
-/** The drag taken back: the number as it was before it. */
+/** The drag taken back: the box as it was before it. */
 function giveUp() {
-  const { was, h } = drag
+  const { was, h, previewed } = drag
   drag = null
   next = null
   parts.root.classList.remove('dragging')
-  if (!open || now?.value === was) return
-  // What the drag had built by the way is built again as it was.
-  want = Boolean(open.built) || open.running()
-  open.set(h.path, was)
+  clearTimeout(rest)
+  if (!open) return
+  // What the drag had built by the way is built again as it was, or goes where nothing was.
+  want = previewed && (now?.value !== was || open.running() || want)
+  undo = !previewed && (open.previewed || open.running())
+  if (now?.value !== was) open.set(h.path, was)
   ask()
 }
 

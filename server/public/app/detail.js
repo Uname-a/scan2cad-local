@@ -266,6 +266,9 @@ function drawHead() {
   const v = verdictOf(job, result)
   $('#d-verdict').className = `verdict ${v.cls}`
   write($('#d-verdict'), v.text)
+  // A scan that is a copy at another scale, made to print (CLEANUP.md K90): never taken for the part's true size.
+  $('#d-copyscale').hidden = !job.copyScale
+  write($('#d-copyscale'), job.copyScale ? t('This scan is a copy at {pct} % of the part’s size, made to print: what is built or measured from it is at that scale.', { pct: num(+(100 * job.copyScale).toFixed(2)) }) : '')
   renderNext(v.cls)
   syncPlaces()
   // A scan checked against a CAD part: its line above opens with Pass or Fail, which the run's own "not done" would speak over.

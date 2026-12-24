@@ -31,11 +31,11 @@ export function showStage(name, { byPerson = false } = {}) {
 /** Another cleanup opened: the stage follows its work again. */
 export const newWork = () => (picked = false)
 
-/** The stage the work is at: the mesh once there is one or something to make it of, else tidying. */
-export function followWork({ scans, steps, mesh }) {
+/** The stage the work is at: the mesh once there is one or something to make it of, else tidying. stay: the one shown, where it still is one. */
+export function followWork({ scans, steps, mesh, stay = false }) {
   $('#cl-tab-align').hidden = scans < 2
   if (shown === 'align' && scans < 2) showStage('tidy')
-  if (!picked) showStage(mesh || steps ? 'mesh' : 'tidy')
+  if (!picked && !stay) showStage(mesh || steps ? 'mesh' : 'tidy')
 }
 
 /** Engineer has everything open; in Simple what is not the stage's one button is under More. */

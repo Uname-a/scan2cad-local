@@ -17,7 +17,7 @@ and in what order; this page says what, and when it counts as done.
   "proposed" is mine and waits on your word (the decisions at the end).
 - **Items.** The `Y` numbers in `CAPTURE.md`.
 
-Nothing here is built yet.
+Written before any of it was built; `CAPTURE.md` says of each item what is.
 
 **The priority changed on 6 December 2026:** section 14 goes first, and
 the requirements for driving the scanner from the app (REQ-5, sections 12
@@ -293,7 +293,6 @@ decisions in `CAPTURE.md`.
 
 | Decision | Touches |
 |---|---|
-| 4 · The Revo Measure items now, as their own work? | REQ-8 |
 | 5 · A phone as a second screen? | Not a requirement until asked |
 | 9 · The tracking figures: harder or easier? | REQ-22, REQ-26 to REQ-28 |
 | 10 · Micrometers, a certified gauge block or a lab measurement for the bars? | REQ-45 |

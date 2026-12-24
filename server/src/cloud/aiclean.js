@@ -62,6 +62,13 @@ const MESH_SCHEMA = {
   keep: 'selection (as for the points, but never scan or item) — all but the triangles selected taken away',
   mirror: 'plane, offset, mode: whole | symmetric, keep',
   flip: '— every triangle turned over',
+  clearance: 'distance (mm), direction: shrink | expand — every face moved in or out',
+  hollow: 'thickness (mm of wall), mode: hollow | thicken',
+  stretch: 'along: X | Y | Z, amount (mm, negative takes out), at (mm)',
+  repeat: 'count (units of a repeating part put in, negative takes out), along: X | Y | Z',
+  bore: 'at: point on a round hole or boss\'s axis, diameter (mm), current (mm, its diameter now), mode: move | boolean',
+  body: 'file (one the person sent with the cleanup), how: subtract | add | intersect, shift: [x, y, z] mm',
+  scaled: 'factor, minWall, minTopBottom (mm) — a copy at another scale beside the mesh, only when the person asks for one',
 }
 const SELECTIONS = `A selection (for delete, keep, and smooth to smooth only there) is one of: { kind: "box", min: [x,y,z], max: [x,y,z] }; { kind: "sphere", centre: [x,y,z], radius }; { kind: "plane", point, normal } (the side the normal points to); { kind: "piece", point } (the piece a point on it is in, as the pieces are lettered: give the piece's "point on it", never its box's centre, which may be in the air); { kind: "item", point } (the item a point is on, whole: its piece with what only hangs off it, a strip of table or a sheet of flare joined to it, cut away where they meet; "keep" with it keeps the part and nothing else); { kind: "scan", scan: k }; { kind: "many", parts: [selection …], op: "or" }; any may carry invert: true. Places are points in mm, never point numbers.`
 

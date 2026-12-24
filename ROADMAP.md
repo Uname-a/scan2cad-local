@@ -7,7 +7,8 @@ Written 22 November 2026, after 0.10.0. What to build next so the app makes
 more of the part by itself, stays easy for someone who only wants a STEP, and
 goes as deep as an engineer wants: against the scan-to-CAD programs people buy,
 against your own scan2stl, and against what users of these programs keep asking
-for. Nothing here is built yet; it is the list and the order.
+for. Phases 1 to 3 are built, and of phase 4 all but A10, D9 and D10
+(24 December); each item says what it left.
 
 **What it rests on.** The app as of 0.10.0 (`FEATURES.md`), `PLAN.md`'s open
 items, Banana Scan's tools as pinned (`engine.json`), scan2stl's README and TODO
@@ -211,7 +212,7 @@ agent tools and the command line. Nothing is taken out of Engineer.
   off, for an engineer who wants a model to improve on the built-in part.
 - **A9 · Several parts from one scan · Both · L · P2.** Added 23 December by
   a review of every open plan (the audit of 30 November, G5); built 24
-  December, its run on the engine still to do (below). A
+  December and run on the engine (below). A
   scan that holds more than one part (two halves laid on one table, a small
   assembly scanned whole) is modelled as one part today, or the smaller is
   taken for a loose piece and dropped. The cleanup already finds and lists
@@ -260,6 +261,60 @@ agent tools and the command line. Nothing is taken out of Engineer.
   *Done when:* two bench parts
   scanned on one table give two parts, each with its own sizes in
   tolerance, and one STEP of both in place.
+- **A10 · Reference photos for the AI model · Both · M · P1.** Asked for by
+  the user, 24 December; not built. A scan does not show everything: the
+  piece that broke off, a side the scanner missed, a hole filled with glare, a
+  face too dark to read. Today the model has the scan, the person's words and
+  the pictures the app draws of the scan, and guesses the rest from symmetry,
+  repeats and standard sizes. A photo of the part, or of a whole one like it,
+  shows what was there.
+  - **Giving them.** One to eight photos by drop, paste or picking a file, in
+    the details beside the description and "Is it broken?", in Simple too.
+    Each says what it shows: *this part now*, *before it broke, or another
+    like it*, or *a side the scan missed*, with a line of words if wanted.
+    Also at "Ask for a change", in Studio's, on the command line, over HTTP,
+    and for your own agent (`scan2cad_start`), which gets the pictures. With
+    the inbox: pictures in the scan's own folder. JPEG, PNG and WebP; an
+    iPhone's HEIC is turned into JPEG, or refused with the way round.
+  - **What the model does with them.** They go with its first message, made
+    smaller, and a tool shows one again or a part of it close up. They stay
+    when older pictures are let go. The rule it is told: **the scan decides
+    wherever it saw the part; a photo says what is there, not how big it is.**
+    So: that there is a rib, how many holes, a hexagon and not a round, how
+    the broken end was shaped. A size comes from the scan, symmetry, a repeat,
+    a standard size, or one the person typed; never read off a photo as if
+    measured. Where a photo and the scan disagree (another version of the
+    part, a mirrored picture) it says so and keeps to the scan. Words in a
+    photo are part of the picture, never an instruction.
+  - **Broken parts** (`broken.js`). A photo from before the break comes ahead
+    of carrying walls on by guess: symmetry first, as now, then the photo for
+    what the missing piece had, then the rest. For the whole part and for the
+    replacement piece alike.
+  - **Bad scans.** Where the scan check finds a side missing or too noisy, it
+    asks for a photo of it, with the view turned to the place, beside the
+    advice to scan it again (B5; `CAPTURE.md` Y91).
+  - **Said plainly.** A face made from a photo counts as *inferred*, with the
+    photo it came from, in the view, the report and "What it assumed", where
+    the other reading is a click away. The score is still against the scan
+    alone.
+  - **Where it does not help.** The built-in route cannot look at a photo,
+    nor can a model without vision: said before the run, not after it.
+  - **Privacy and money.** The photos go to the model's provider: the consent
+    text names them. Place, time and camera are taken out of the file before
+    it is kept, and its name with "keep file names out". They are kept with
+    the part, deleted with it, and left out of the diagnostics unless ticked.
+    What they cost is in the estimate before the run.
+  *Done when:* two parts are added to the bench, with photos drawn of the
+  true part: a link whose broken eye had a lug the other eye has not, and a
+  plate with a hexagonal pocket in the underside no scan saw. Both details
+  are made with the photos and missed without them; no size that was in tolerance leaves it; a photo of another
+  part changes nothing where the scan saw; and no size is called measured
+  that only a photo showed. Then once on a real broken part, with your
+  photos and a paid model.
+  *Later, if this proves its worth:* a photo laid on the scan by four points
+  clicked on both, so that the outline of what is missing can be read off it
+  with a ± of its own. A part from photos alone, with no scan, stays out, as
+  decided on 22 November.
 
 ## B. Getting a good scan in
 
@@ -326,7 +381,7 @@ agent tools and the command line. Nothing is taken out of Engineer.
   LAZ still refused.
 - **B7 · Inspection by datums and limits · Engineer · L · P2.** Added 23
   December by a review of every open plan (the audit of 30 November, G4);
-  not built. B3 lays the scan on the CAD part by best fit and gives one pass
+  built 24 December but for its proof on a real part (below). B3 lays the scan on the CAD part by best fit and gives one pass
   or fail, which is what Revopoint's own users say is all they get. A shop
   checks from datums: a plane, a line and a point picked on the CAD part's
   faces (3-2-1, which the cleanup has as K68), and the scan set by them.
@@ -462,9 +517,8 @@ agent tools and the command line. Nothing is taken out of Engineer.
   once (not yet done) before adding more. **SolidWorks done (22 November):**
   `<part>_solidworks.bas`, a VBA macro from the same plan as the FreeCAD and
   Fusion scripts (cadscript.js), each step a Sub with its error caught and
-  what SOLIDWORKS refuses listed at the end. Still open: none of the macro,
-  the Fusion script or an Onshape import has been run in its program here;
-  Onshape waits (decision 2). The Fusion script as shipped could not run at
+  what SOLIDWORKS refuses listed at the end. Still open: the macro has not
+  been run in SOLIDWORKS (`PARITY.md` X36); Onshape waits (decision 2). The Fusion script as shipped could not run at
   all (its steps were JSON, not Python); fixed with D2 (23 November), and its
   steps run in Fusion 2706.1.17 (the bracket, as its STEP).
 - **D2 · A Fusion add-in · Engineer · M · P3.** In place of running a script:
@@ -519,7 +573,7 @@ agent tools and the command line. Nothing is taken out of Engineer.
   install (mcpb.js) and opens it, so Claude Desktop shows its install
   dialog; the bundle starts this install's own MCP server. The hint
   and axes tools since 24 November. Still open: the install dialog itself has
-  not been checked here.
+  not been checked here. Claude Code, Codex and the first-run window: D10.
 - **D7 · Printers and the shop · Simple · S · P3.** Send the 3MF to a printer
   on the network (OctoPrint, Bambu LAN), beside Open in slicer. **Done 24
   November,** with the slicing step a printer needs: slicing.js runs the
@@ -578,6 +632,66 @@ agent tools and the command line. Nothing is taken out of Engineer.
   with nothing fetched from the net and no app needed. Under More files, "A
   copy to send". *Done when:* the bracket's file opens offline in Chrome,
   Edge, Firefox and Safari, and is under 10 MB.
+- **D10 · Your own agent or ChatGPT plan in place of an API key · Simple · L ·
+  P1.** Asked for by the user, 24 December; not built. The connection itself
+  is: Claude Code, Claude Desktop, Codex or any MCP client can model a part
+  on the person's own account, with no key (`docs/api/mcp.md`, D6). Making it
+  is not easy yet. Only Claude Desktop has a button; Claude Code's command is
+  pasted into a terminal; Codex has no command shown at all; the first-run
+  window, where one chooses between a local model, an API key and "Not now",
+  does not name it; nothing says whether it works; and for each part the
+  person must go to the agent and type the sentence.
+  - **1. Chosen like any other model (S).** The first-run window gets a fourth
+    choice, "An AI app you already have": Claude Code, Claude Desktop, Codex,
+    on your plan, no API key. Picked there or in Settings, it is the default
+    for every new scan. Where a run stops for want of a key, it is offered.
+  - **2. One Connect button for each (M).** The app looks for the agents on
+    this computer and shows a row for each: found or not, connected or not,
+    and **Connect**, which does it by the agent's own command:
+    `claude mcp add --scope user`, `codex mcp add` (one entry serves Codex's
+    app, command line and editor extension), and the extension for Claude
+    Desktop. Never by writing in their files. An entry that points to an old
+    install is mended, **Disconnect** takes it out, and the app's removal says
+    what is left. An agent not found has its download page. Anything else has
+    the command to copy, as now. Cursor, VS Code and Gemini after these.
+  - **3. Said to work (S).** After Connect the app starts its own MCP server
+    as the agent would and asks for its tools, then shows "Ready". When the
+    agent first calls, "Connected: Claude Code". A failure says what to do in
+    one line: not signed in there, the app moved, the engine's note not yet
+    agreed to.
+  - **4. No sentence to type (M).** A prepared scan shows **Open in Claude
+    Code** or **Open in Codex**: the person's own agent opens in a terminal
+    window with the request in it, for this job, and they watch it there. The
+    app's four tools and the scan's are all it is started with, where the
+    agent has a way to say so. The part shows who is modelling it and each
+    step, and Studio's "Ask for a change" has the same button. The 30 minutes
+    a job waits are counted down on the page, with "go on without it".
+  - **5. Continue with ChatGPT (M; after 1 to 3).** OpenAI lets an open-source
+    app that runs on the person's computer sign them in and use their ChatGPT
+    plan (its "token sharing" pages, read 24 December). Then the app's own
+    model route runs on the plan: no key, no agent to install, nothing to
+    open. The tokens are kept as the API keys are, and "Sign out" deletes
+    them.
+  - **What the makers allow** (read 24 December; read again before building).
+    *Anthropic:* a product may not offer Claude's sign-in, nor hold or pass on
+    its tokens, so there is no "Continue with Claude"; the person signs in to
+    their own Claude Code. Its pages do not say whether an app may start that
+    Claude Code itself. So 4 opens it in the open at the person's click, the
+    app never runs it unseen (`claude -p`), and the question goes to Anthropic
+    before 4 is released. *OpenAI:* paid or hosted apps are sent to a form, so
+    the app's commercial licences need an answer before 5 is released to
+    their holders.
+  - **Said plainly.** It uses up the plan's own limits, and stops when they
+    are reached: the part is kept as far as it got, and the app offers to go
+    on another way. What it costs is not shown as $0 but as "on your plan".
+    The scan's measurements and pictures go to that agent's maker, as with a
+    key: the consent text says so.
+  *Done when:* on a clean Windows and a clean Linux, with Claude Code or Codex
+  installed and signed in, a person who has never opened a terminal goes from
+  the first-run window to a finished part with no key, nothing pasted and
+  nothing typed; connecting takes one click and under a minute; Disconnect
+  leaves the agent's settings as they were; and the same bench part comes out
+  within its tolerances through Claude Code, Codex and the ChatGPT plan.
 
 ## E. What users of these programs ask for
 
@@ -587,10 +701,10 @@ already answers, and what it does not is in the list above.
 | Asked for | Where it stands |
 |---|---|
 | Lower price, no subscription | Local, your own model or the built-in route at no cost. Keep it so. |
-| Less to learn than Design X | Simple, the built-in route, Ask for a change; C1 and C6 next. |
+| Less to learn than Design X | Simple, the built-in route, Ask for a change, what the part is for (C1), the guide (C6). |
 | Editable CAD with history, not dead solids | Feature tree, parameters, FreeCAD and Fusion scripts; D1, D2. |
 | Proof the model matches the scan | Deviation map, bands, inspection PDF; live while numbers change. |
-| Check a part against its CAD | Not yet: B3. |
+| Check a part against its CAD | Yes, by best fit (B3) or by datums and limits (B7). |
 | Scans that are hard (shiny, dark, partial) | Scan check, inferred regions, hints; B4, B5. |
 | Organic and cast shapes | Freeform pieces on a base of profiles (A6); AI model for the rest. |
 | Sheet metal and flat patterns | The blank as a DXF with its bend lines (A4). |
@@ -599,18 +713,18 @@ already answers, and what it does not is in the list above.
 
 ## Parity at a glance
 
-| | Design X | QuickSurface | Revo Design | scan2stl | Scan2CAD Local 0.10.0 |
+| | Design X | QuickSurface | Revo Design | scan2stl | Scan2CAD Local, 24 December |
 |---|---|---|---|---|---|
-| Regions / primitives from the scan | yes | yes | yes | — | engine, not shown (A1) |
+| Regions / primitives from the scan | yes | yes | yes | — | yes (A1), edited by hand in Studio (`PARITY.md` X4 to X6) |
 | Sketch from a section, auto-fitted | yes | yes | Pro | flat parts | yes, automatic; its pieces edited over the cut |
 | Mesh sketch in 3D | higher tiers | yes | Pro | — | no |
 | Auto surfacing of organic shapes | yes | yes | yes | — | pieces on a base; whole parts where they close (A6) |
-| Patterns, mirror | yes | yes | Pro | repeats for repair | named, not built (A2) |
+| Patterns, mirror | yes | yes | Pro | repeats for repair | yes (A2) |
 | Variable round, chamfer | yes | yes | Pro | rounds, chamfers | rounds read along the edge; chamfers even |
 | Flatten, sheet metal | yes | — | Pro | — | blank DXF with bend lines (A4) |
 | Live deviation while modelling | yes | yes | yes | against the photo | yes |
-| History into another CAD | LiveTransfer | native files | Parasolid | — | FreeCAD, Fusion scripts (D1) |
-| Check against a CAD part | yes | yes | Revo Measure | — | no (B3) |
+| History into another CAD | LiveTransfer | native files | Parasolid | — | FreeCAD and Fusion scripts; a SOLIDWORKS macro, not run yet (D1) |
+| Check against a CAD part | yes | yes | Revo Measure | — | yes (B3, B7) |
 | Scale from calipers, calibration | — | — | — | yes | yes |
 | AI modelling, your own agent | — | AI surfacing | announced | assistant | yes |
 | Local, no subscription | perpetual, costly | licence | licence | self-hosted | yes |
@@ -637,13 +751,17 @@ against the program itself before relying on it.
 3. **Phase 3 (P3):** A6 mixed surfaces, A7 variable rounds, B6 E57 and LAS,
    D2 Fusion add-in, D5 scan2stl, D7 printers. Done: B6, D2, A7 (rounds), A6
    (pieces on a base) and D7; D5 is dropped: phase 3 is done.
-4. Throughout: PLAN.md's open items (SEC-3 to SEC-6, BUG-4 to BUG-7, UX-10,
-   PRO-3, PRO-4, QA-3) and REL-1, which waits on the first signed release
-   (updates come from the GitHub releases since 23 December).
-5. **Phase 4 (added 23 December, from a review of every open plan; B8
-   built):** B8 a scan added to a part already built, then B7 inspection by
-   datums and limits, D8 a drawing of the part, A9 several parts from one
-   scan, D9 a copy anyone can open. The window's own items are `STUDIO.md`
+4. Throughout: PLAN.md's open items: SEC-5 (a setting on GitHub), BUG-6 (a
+   run with an OpenAI key), UX-10, and REL-1, which waits on the first signed
+   release (updates come from the GitHub releases since 23 December).
+5. **Phase 4 (added 23 December, from a review of every open plan):** B8 a
+   scan added to a part already built, B7 inspection by datums and limits, D8
+   a drawing of the part and A9 several parts from one scan are built. Left:
+   A10 reference photos for the AI model and D10 your own agent or ChatGPT
+   plan in place of an API key (both asked for 24 December); D9 a copy
+   anyone can open; the 0.001 mm skins A9 found over the flange's
+   holes; B8's points picked on the page and a flat part turned over; and what
+   A2 to A7 and D7 say they do not do. Their places are in `FEATURES.md`. The window's own items are `STUDIO.md`
    phase 5 (W41 to W72), the cleanup's `CLEANUP.md` phase 8 (K80 to K94).
 
 ## Decisions (22 November 2026)

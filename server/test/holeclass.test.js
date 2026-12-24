@@ -51,18 +51,18 @@ test('a fill by size leaves the bores’ ends open; by kind, takes those alone',
     return { json: { report: { filled: args.holes?.length ?? 0 } } }
   }
   const classed = async () => [
-    { number: 1, across: 8, kind: 'bore' },
-    { number: 2, across: 6, kind: 'marker' },
-    { number: 5, across: 40, kind: 'unscanned' },
+    { number: 1, across: 8, centre: [0, 0, 0], kind: 'bore' },
+    { number: 2, across: 6, centre: [20, 0, 0], kind: 'marker' },
+    { number: 5, across: 40, centre: [60, 0, 0], kind: 'unscanned' },
   ]
   let did = await MESH_OPS.fillHoles.apply({ call, holes: classed }, checkMeshStep('fillHoles', { size: 10 }))
   assert.deepEqual(calls.at(-1)[1].holes, [2])
   assert.deepEqual(did.keptOpen, [1])
   await MESH_OPS.fillHoles.apply({ call, holes: classed }, checkMeshStep('fillHoles', { kind: 'unscanned' }))
   assert.deepEqual(calls.at(-1)[1].holes, [5])
-  // Bores too, when asked: the size alone, as before.
+  // Bores too, when asked: by their numbers, so that one left open on purpose can be taken from them.
   await MESH_OPS.fillHoles.apply({ call, holes: classed }, checkMeshStep('fillHoles', { size: 10, bores: true }))
-  assert.deepEqual(calls.at(-1)[1], { patch: 'tangent', size: 10 })
+  assert.deepEqual(calls.at(-1)[1], { patch: 'tangent', holes: [1, 2] })
   assert.throws(() => checkMeshStep('fillHoles', { kind: 'crack' }), /Kind/)
   assert.throws(() => checkMeshStep('fillHoles', { kind: 'gap', holes: [1] }), /one of them/)
 })

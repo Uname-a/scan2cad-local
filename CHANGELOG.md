@@ -7,6 +7,81 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A check that "cannot be told" is said so everywhere.** The command line and
+  an AI agent's tools called a scan checked against its CAD part "not done"
+  when the scanner's own error leaves its verdict open. They now say *pass*,
+  *fail* or *cannot be told*, the last with its reason, and `--json` has the
+  word as `check`.
+- **Straightness, true position and run-out, in Studio.** *Dimension* on the
+  Reference tab measures them: a hole's position from up to three datums and
+  the place the drawing gives, how straight an axis or a face is, and the
+  circular or total run-out about an axis. Where the scan did not show enough
+  of the part, the value is the least it can be and the limit "cannot be
+  told", never a pass. Straightness and run-out have the scan's own noise in
+  them, and say so. A part with one of these in it does not open in an earlier
+  version of the app.
+- **The scan laid by its drawing, in Studio.** Two more tools on the Scan tab:
+  *On reference points*, where the drawing gives the places of balls, circles
+  or points, and *Zero, Z and X by hand*.
+- **The engine is Banana Scan `01878ee`.** Its wall thickness and deviation
+  share one search tree, with the same readings.
+- **Another scan can be added to a cleanup already begun:** the underside,
+  say, scanned afterwards. Drop it on the cleanup, or press "Add a scan" in its
+  list of scans: it is read, placed on the scans there and merged with them.
+  Where the place is not sure it is left out, and the page asks. What you did
+  before is left alone. A scan can also be taken out again, and renamed; Undo
+  takes back each of these.
+- **Split off:** select a part of a scan and keep it by itself, where it lies:
+  as a scan of the same cleanup, or as a cleanup of its own. The Files stage
+  saves each scan of a cleanup by itself.
+- **The holes of a mesh are walked one by one:** all of them are listed, not
+  the first thirty. Next and Previous, or a click on a line, turn the view to a
+  hole. Each is filled with its own patch or left open on purpose, which the
+  report says and no later filling undoes; one that was filled can be opened
+  again.
+- **Before and after, by a line to drag:** Compare, "by a line to drag", shows
+  the scan as read on its left and as it is now on its right, the mesh
+  included. In Simple, "Tidy it up" opens with the line in the middle. "Colour
+  by: how far it moved" shows what smoothing did to the points, and "Mesh in:
+  how far off the points" what meshing did.
+- **Measure while you clean:** a distance, an angle or a circle, clicked on the
+  points or on the mesh of a cleanup, with Measure on the strip (its key is D).
+- **The slice at the cutting plane, seen flat (Engineer):** the thin slab of
+  points there, each scan in its colour and the mesh as a line, in a small box
+  beside the view. Doubled layers, the gap between two scans and a wall's
+  thickness are seen at once, and measured with a click.
+- **Select what is alike (Engineer):** click a place, and the points of like
+  colour or intensity, as rough, or facing the same way are selected, joined to
+  it or wherever they are, with a slider for how alike. And "Select within … mm
+  of it" in the cutting plane's box, for what is left of a table or for one
+  face.
+- **The mesh made to fit, to print (Engineer):** new mesh steps give it a
+  clearance, hollow it to a wall, stretch it at a cut, lengthen a part that
+  repeats, resize a round hole or boss the engine finds, and cut away or join
+  another body (a STEP file, or a light STL). Each is undone like the others.
+- **A copy at another scale (Engineer):** a file of its own beside the mesh,
+  its walls kept thick enough to print, its scale in its name. Taken in as a
+  scan, even renamed, the part says it is a copy and at what scale.
+- **Each finding of "Check the scan" has its step (Engineer):** the base, the
+  loose pieces, the doubled layers, the dots, the stray points and the noise
+  each stand on a line with the step that mends it as a button, its numbers
+  filled in. "Tidy it up" still does them all.
+- **After the points change, the cleanup page shows the points,** not the mesh
+  made before the change.
+- **A symmetric part keeps its numbers to change.** A part the built-in route
+  drew as half and its mirror ended with no sketch dimensions and no
+  parameters: the half lost its joined corners, came apart once it was
+  dimensioned, and everything was taken back. The half now keeps the corners
+  and directions it had and is held on a centreline, so a size changed moves
+  both sides alike, and its sizes are the half's (40 mm from the middle for a
+  plate 80 mm wide). A dimension the part will not build on is left off on
+  its own, and where only the dimensions or only the parameters would spoil
+  the fit, the other is kept.
+- **Holes in a pattern stay through when a part is made thicker.** Built without
+  an AI model, a plate's holes kept the depth they were made with, so a
+  greater thickness left them blind. They now go as deep as the plate, or the
+  step of a stacked part, they were cut through. Parts already built keep
+  theirs until they are run again.
 - **No paid AI model runs without your word.** Where nobody pressed a button (a
   scan from the inbox or the file manager, a part still waiting when the app
   was closed, a model changed since), the part waits in the list with the

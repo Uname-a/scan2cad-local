@@ -180,6 +180,20 @@ test('a paid AI model is named in the answer; a part that waits for the OK to on
   assert.ok(!toolList().some((t) => /allow/.test(t.name)), 'no tool gives the OK')
 })
 
+test('a scan checked against its CAD part: cannot be told is said with its reason, and is not called not done', async () => {
+  const result = async (pass, words) => {
+    const s = { job: { id: 'J6', name: 'lid.stl', status: pass ? 'done' : 'not_done' }, result: { inspect: { verdict: { pass, words } } }, files: [] }
+    const api = { get: async (p) => (p === '/api/state' ? { settings: { engine: { consent: true } } } : s), post: async () => ({}), putFile: async () => ({}) }
+    const { call } = makeServer({ getApp: async () => api, log: () => {}, answerMs: 20000 })
+    return (await call('scan2cad_result', { job: 'J6' })).content.map((c) => c.text).join('\n')
+  }
+  const open = await result(null, 'Cannot be told: the scanner’s error could take it either way.')
+  assert.match(open, /\(lid\.stl\): cannot be told\.\nCannot be told: the scanner’s error could take it either way\./)
+  assert.doesNotMatch(open, /not done/)
+  assert.match(await result(false, 'Fail.'), /\(lid\.stl\): fail\./)
+  assert.match(await result(true, 'Pass.'), /\(lid\.stl\): pass\./)
+})
+
 test('the app used as it is: built its own way, changed in words and numbers, its tree and report read', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-mcp-'))
   const scan = path.join(dir, 'plate.stl')

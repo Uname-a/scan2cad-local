@@ -4,7 +4,8 @@
 // back as it was.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { sketchDimensions, parameterPlan, dimensionPart } from '../src/dimensions.js'
+import { sketchDimensions, parameterPlan, dimensionPart, dimensionGuarded, impliedLengths, depthUpdates } from '../src/dimensions.js'
+import { halveSketch } from '../src/mirror.js'
 import { renderReport } from '../src/report.js'
 
 const sketch = {
@@ -76,8 +77,8 @@ test('the part dimensioned: sketches, then parameters, then the features on them
   })
   const out = await dimensionPart({ tryCall, sketches: ['Sketch y'], extrudes: [{ feature: 'Body y', axis: 'y', value: 28.6 }] })
   assert.deepEqual(out, { sketches: [{ sketch: 'Sketch y', dimensions: 3 }], parameters: ['len_y'] })
-  assert.deepEqual(calls.map((c) => c.tool), ['reverse_feature_list', 'reverse_sketch_edit', 'reverse_parameter_add', 'reverse_feature_update'])
-  assert.equal(calls[1].args.add.constraints.length, 3)
+  assert.deepEqual(calls.map((c) => c.tool), ['reverse_feature_list', 'reverse_feature_list', 'reverse_sketch_edit', 'reverse_parameter_add', 'reverse_feature_update'])
+  assert.equal(calls[2].args.add.constraints.length, 3)
 })
 
 test('dimensions that would over-define a sketch, or features that will not build on their parameters, are undone', async () => {
@@ -134,8 +135,7 @@ test('the report lists the model’s choices, and which were switched', () => {
   assert.match(md, /\| R1 rounds \| sharp \\| edges \| as built \|/)
 })
 
-test('the lengths a closed loop already says are left off: two round a loop of held directions, one with a direction free, none with two', async () => {
-  const { impliedLengths } = await import('../src/dimensions.js')
+test('the lengths a closed loop already says are left off: two round a loop of held directions, one with a direction free, none with two', () => {
   const L = (id, a, b) => ({ id, kind: 'line', a, b })
   // A rectangle, each side level or upright.
   const rect = [L(1, [0, 0], [10, 0]), L(2, [10, 0], [10, 5]), L(3, [10, 5], [0, 5]), L(4, [0, 5], [0, 0])]
@@ -163,4 +163,115 @@ test('the lengths a closed loop already says are left off: two round a loop of h
   assert.equal(impliedLengths({ entities: rounded, constraints: tg }).size, 2)
   assert.equal(impliedLengths({ entities: rect.slice(0, 3), constraints: hv }).size, 0)
   assert.equal(impliedLengths(null).size, 0)
+})
+
+const line = (id, a, b) => ({ id, kind: 'line', a, b })
+/** A plate 80 × 50 with a centred bore Ø20, as the route fits it: corners joined, sides level and upright. */
+const plate = {
+  entities: [line(1, [-40, -25], [40, -25]), line(2, [40, -25], [40, 25]), line(3, [40, 25], [-40, 25]), line(4, [-40, 25], [-40, -25]), { id: 11, kind: 'circle', c: [0.002, 0], r: 10 }],
+  constraints: [
+    ...[[1, 2], [2, 3], [3, 4], [4, 1]].map(([p, q], i) => ({ id: 5 + i, kind: 'coincident', p: { entity: p, at: 'b' }, q: { entity: q, at: 'a' } })),
+    ...[['horizontal', 1], ['vertical', 2], ['horizontal', 3], ['vertical', 4]].map(([kind, entity], i) => ({ id: 15 + i, kind, entity })),
+  ],
+  nextId: 20,
+}
+
+test('a sketch drawn as half gets the half’s sizes: none on the lines that close it, nor on the side the rest already say', () => {
+  const half = (sketch) => halveSketch(sketch, { n: [1, 0], c: 0, keep: 1 }).sketch
+  const said = (sketch) => sketchDimensions(half(sketch)).map(({ kind, entity, value }) => [kind, entity, value])
+  // 40 out from the middle, 50 along it, the bore's radius: the far side's 40 follows.
+  assert.deepEqual(said(plate), [['length', 1, 40], ['length', 2, 50], ['radius', 11, 10]])
+  // A pocket across the middle is a run of its own, so one of its lengths follows too.
+  const pocket = [line(30, [-6, -5], [6, -5]), line(31, [6, -5], [6, 5]), line(32, [6, 5], [-6, 5]), line(33, [-6, 5], [-6, -5])]
+  const held = [['horizontal', 30], ['vertical', 31], ['horizontal', 32], ['vertical', 33]].map(([kind, entity], i) => ({ id: 40 + i, kind, entity }))
+  const both = { entities: [...plate.entities.slice(0, 4), ...pocket], constraints: [...plate.constraints, ...held], nextId: 50 }
+  assert.deepEqual(said(both), [['length', 1, 40], ['length', 2, 50], ['length', 30, 6], ['length', 31, 10]])
+  // A side at a free angle: nothing follows, so both are said.
+  const free = { ...plate, constraints: plate.constraints.filter((c) => c.entity !== 2) }
+  assert.deepEqual([...impliedLengths(half(free))], [])
+})
+
+test('a dimension the sketch takes but the part would not build on is undone, and the parameters kept', async () => {
+  // The outline comes apart when piece 1 is dimensioned: the sketch solves, the body made from it fails (a plate drawn as half).
+  const { calls, tryCall } = engine({
+    reverse_feature_list: (a) => (a.feature ? { sketch } : { features: [{ id: 5, status: 'ok' }, { id: 6, status: 'ok' }, { id: 9, status: 'failed' }] }),
+    // Feature 9 had failed before: it is not the dimensions' doing.
+    reverse_sketch_edit: (a) => ({ feature: { status: 'ok' }, solve: { ok: true, redundant: 0 }, failed: [{ id: 9 }, ...(a.add.constraints.some((c) => c.entity === 1) ? [{ id: 6 }] : [])] }),
+    reverse_parameter_add: { parameters: [] },
+    reverse_feature_update: { updated: [{ status: 'ok' }], failed: [{ id: 9 }] },
+    history_undo: { ok: true },
+  })
+  const out = await dimensionPart({ tryCall, sketches: ['Sketch z'], extrudes: [{ feature: 'Body z', axis: 'z', value: 6.04 }] })
+  assert.deepEqual(out, { sketches: [{ sketch: 'Sketch z', dimensions: 2, over: 1 }], parameters: ['len_z'] })
+  assert.equal(calls.filter((c) => c.tool === 'history_undo').length, 3)
+  // None it would build on: said so, the parameters kept all the same.
+  const none = engine({
+    reverse_feature_list: (a) => (a.feature ? { sketch } : { features: [] }),
+    reverse_sketch_edit: { feature: { status: 'ok' }, solve: { ok: true, redundant: 0 }, failed: [{ id: 6 }] },
+    reverse_parameter_add: { parameters: [] },
+    reverse_feature_update: { updated: [{ status: 'ok' }] },
+    history_undo: { ok: true },
+  })
+  assert.deepEqual(await dimensionPart({ tryCall: none.tryCall, sketches: ['Sketch z'], extrudes: [{ feature: 'Body z', axis: 'z', value: 6.04 }] }), {
+    sketches: [{ sketch: 'Sketch z', left: 'the part would not build on them' }],
+    parameters: ['len_z'],
+  })
+})
+
+test('dimensions and parameters that do not both hold the fit are tried apart, the one that does kept', async () => {
+  const run = async (keeps) => {
+    const { tryCall } = engine({
+      reverse_feature_list: (a) => (a.feature ? { sketch } : { features: [] }),
+      reverse_sketch_edit: { feature: { status: 'ok' }, solve: { ok: true, redundant: 0 } },
+      reverse_parameter_add: { parameters: [] },
+      reverse_feature_update: { updated: [{ status: 'ok' }] },
+    })
+    const tried = []
+    const guarded = async (what, edits) => {
+      await edits()
+      tried.push(what)
+      return keeps(what)
+    }
+    return { tried, out: await dimensionGuarded({ guarded, tryCall, sketches: ['Sketch z'], extrudes: [{ feature: 'Body z', axis: 'z', value: 6.04 }] }) }
+  }
+  assert.deepEqual(await run(() => true), { tried: ['The dimensions'], out: { sketches: [{ sketch: 'Sketch z', dimensions: 3 }], parameters: ['len_z'] } })
+  assert.deepEqual((await run((w) => w === 'The parameters alone')).out, { sketches: [{ sketch: 'Sketch z', left: 'the part would fit the scan less well' }], parameters: ['len_z'] })
+  assert.deepEqual((await run((w) => w === 'The sketch dimensions alone')).out, { sketches: [{ sketch: 'Sketch z', dimensions: 3 }], parameters: [] })
+  assert.deepEqual(await run(() => false), { tried: ['The dimensions', 'The parameters alone', 'The sketch dimensions alone'], out: { sketches: [], parameters: [], undone: true } })
+})
+
+test('a hole pattern goes as deep as the extrude it goes through, by the numbers that one follows', () => {
+  const value = (expr, vars) => Function(...Object.keys(vars), `return ${expr}`)(...Object.values(vars))
+  const ends = (u, vars) => ['extent.from', 'extent.to'].map((k) => Number(value(u.set.exprs[k], vars).toFixed(6)))
+  // A plate extruded both ways of its sketch: half its thickness each way, a hair past both faces, whichever way the tool runs.
+  const plain = parameterPlan({ extrudes: [{ feature: 'Body z', axis: 'z', value: 6.04 }] }).updates
+  for (const flip of [false, true]) {
+    const [u] = depthUpdates(plain, [{ tool: 'Hole pattern tool', feature: 'Body z', flip }])
+    assert.equal(u.feature, 'Hole pattern tool')
+    assert.deepEqual(ends(u, { len_z: 8 }), [-4.001, 4.001])
+  }
+  // A stacked part's slab between two levels, its sketch at 9: turned with a tool that runs against it.
+  const slab = [{ feature: 'Body z level 2', set: { exprs: { 'extent.from': 'z_level_2 - 9', 'extent.to': 'z_level_3 - 9' } } }]
+  const at = { z_level_2: 8, z_level_3: 12 }
+  assert.deepEqual(ends(depthUpdates(slab, [{ tool: 'T', feature: 'Body z level 2', flip: false }])[0], at), [-1.001, 3.001])
+  assert.deepEqual(ends(depthUpdates(slab, [{ tool: 'T', feature: 'Body z level 2', flip: true }])[0], at), [-3.001, 1.001])
+  // An extrude that follows no parameter: its holes left as they are.
+  assert.deepEqual(depthUpdates(plain, [{ tool: 'T', feature: 'Body x', flip: false }]), [])
+  assert.deepEqual(depthUpdates(plain), [])
+})
+
+test('hole patterns that would not build on the thickness are left at their depth, the parameters kept', async () => {
+  const run = async (status) => {
+    const { calls, tryCall } = engine({
+      reverse_feature_list: { features: [] },
+      reverse_parameter_add: { parameters: [] },
+      reverse_feature_update: (a) => ({ updated: [{ status: a.features[0].feature === 'Body z' ? 'ok' : status }] }),
+      history_undo: { ok: true },
+    })
+    const out = await dimensionPart({ tryCall, extrudes: [{ feature: 'Body z', axis: 'z', value: 6.04 }], depths: [{ tool: 'Hole pattern tool', feature: 'Body z', flip: false }] })
+    return { out, updates: calls.filter((c) => c.tool === 'reverse_feature_update').map((c) => c.args.features[0].feature), undone: calls.filter((c) => c.tool === 'history_undo').length }
+  }
+  const out = { sketches: [], parameters: ['len_z'] }
+  assert.deepEqual(await run('ok'), { out, updates: ['Body z', 'Hole pattern tool'], undone: 0 })
+  assert.deepEqual(await run('failed'), { out, updates: ['Body z', 'Hole pattern tool'], undone: 1 })
 })

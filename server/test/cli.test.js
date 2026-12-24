@@ -9,7 +9,7 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { DONE, main, parseAddArgs, putFile } from '../bin/scan2cad.mjs'
+import { DONE, checkWord, main, parseAddArgs, putFile } from '../bin/scan2cad.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const scratch = () => fs.mkdtempSync(path.join(os.tmpdir(), 's2c-cli-'))
@@ -48,6 +48,12 @@ test('the wait ends on every status jobs.js counts as the end, interrupted among
   const terminal = [...m[1].matchAll(/'(\w+)'/g)].map((x) => x[1])
   assert.deepEqual([...DONE].sort(), terminal.sort())
   assert.ok(DONE.has('interrupted'))
+})
+
+test('a check against a CAD part is said by its verdict: one that cannot be told is neither pass nor fail', () => {
+  const s = (pass, status = 'not_done') => ({ job: { status }, result: { inspect: { verdict: { pass } } } })
+  assert.deepEqual([checkWord(s(true, 'done')), checkWord(s(false)), checkWord(s(null))], ['pass', 'fail', 'cannot be told'])
+  assert.deepEqual([checkWord({ job: { status: 'not_done' }, result: {} }), checkWord({ job: { status: 'failed' } }), checkWord(s(null, 'cancelled'))], ['', '', ''])
 })
 
 test('putFile sends the file as a stream with its length and the token', async () => {

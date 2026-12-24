@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The app's languages: the English catalogue up to date with the sources, and
 // every other language holding every text, with the same {names} and tags.
+// While the translations are on hold a language may lack texts, which the app
+// shows in English, and keep some no longer used; what it does hold is still
+// checked.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -12,6 +15,12 @@ import { renderInspection } from '../src/inspection.js'
 
 const read = (code) => JSON.parse(fs.readFileSync(path.join(LOCALES_DIR, `${code}.json`), 'utf8'))
 
+/**
+ * The owner set the nine translations aside on 23 December 2026 (STUDIO.md W38): new texts are English only until
+ * told otherwise. Set to false when they are taken up again, and every language has to be whole.
+ */
+const TRANSLATIONS_ON_HOLD = true
+
 test('the English catalogue is up to date with the sources (node scripts/i18n-extract.mjs)', () => {
   const { catalog, bad } = extract()
   assert.deepEqual(bad, [], 'a t() with ${} in it cannot be looked up: pass {names} instead')
@@ -19,17 +28,26 @@ test('the English catalogue is up to date with the sources (node scripts/i18n-ex
 })
 
 for (const { code } of LANGUAGES.filter((l) => l.code !== 'en')) {
-  test(`${code}: every text, with the same {names} and tags as the English`, () => {
+  test(`${code}: ${TRANSLATIONS_ON_HOLD ? 'the texts it has' : 'every text'}, with the same {names} and tags as the English`, (t) => {
     const en = read('en')
     const tr = read(code)
     const missing = Object.keys(en).filter((k) => !(k in tr))
-    assert.deepEqual(missing, [], `${missing.length} texts missing`)
     const unused = Object.keys(tr).filter((k) => !(k in en))
-    assert.deepEqual(unused, [], 'texts no longer used')
+    // A text the English has since given a plural: its one form is shown for every count (i18n.js tn).
+    const oneForm = Object.keys(en).filter((k) => typeof en[k] === 'object' && typeof tr[k] === 'string')
+    if (TRANSLATIONS_ON_HOLD) t.diagnostic(`on hold: ${missing.length} texts missing, ${unused.length} no longer used, ${oneForm.length} with no plural yet`)
+    else {
+      assert.deepEqual(missing, [], `${missing.length} texts missing`)
+      assert.deepEqual(unused, [], 'texts no longer used')
+    }
     const forms = new Intl.PluralRules(code).resolvedOptions().pluralCategories
     for (const [key, english] of Object.entries(en)) {
+      if (!(key in tr)) continue
       const v = tr[key]
-      if (typeof english === 'object') {
+      if (TRANSLATIONS_ON_HOLD && oneForm.includes(key)) {
+        assert.ok(v.trim(), `${key}: empty`)
+        assert.deepEqual(placeholders(v), placeholders(english.one), `${code}: {names} in "${key}"`)
+      } else if (typeof english === 'object') {
         assert.equal(typeof v, 'object', `${key}: needs its plural forms (${forms.join(', ')})`)
         for (const f of forms) {
           assert.ok(typeof v[f] === 'string' && v[f], `${key}: no "${f}" form`)

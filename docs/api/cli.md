@@ -69,6 +69,9 @@ The outcome words are `met`, `target reached`, `not done`, `changed`,
 app stopped` and `paused`. Where Settings' AI model was changed to another that
 costs money while a scan waited, or the app was started again, it is `waiting for
 your OK`, with the model: see [The OK to a paid model](#the-ok-to-a-paid-model).
+A scan checked against its CAD part says `pass`, `fail` or `cannot be told` in
+place of `met` and `not done`; the last is neither, and the reason stands on
+the next line.
 
 With `--clean`, a scan that came out says `cleaned`, with the points kept and
 the mesh's triangles:
@@ -91,6 +94,7 @@ One line per scan, as it finishes:
 | `scan` | The scan, its full path. |
 | `job` | The job's id in the app. |
 | `status` | The job's status ([statuses](README.md#jobs-statuses-and-stages)). |
+| `check`, `checkWords` | For a scan checked against its CAD part: `pass`, `fail` or `cannot be told`, and the verdict in words. `status` is `not_done` for the last two alike. |
 | `withinT` | The share of the scan within ±T of the part, %, or null. |
 | `tolerance` | T, ± mm, or null. |
 | `route` | `agent`, `profile`, `agent+profile`, `hand` or `inspect`, or null. |

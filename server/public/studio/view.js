@@ -25,6 +25,8 @@ export const viewer = () => stage
 /** How near an edge a click takes it, px: asked for one, and with nothing asked. */
 const EDGE_ASKED = 14
 const EDGE_BY = 4
+/** And a sketch's line, px. */
+const SKETCH_BY = 6
 
 // ---- what is shown
 
@@ -327,6 +329,10 @@ function under(e) {
   }
   if (kind !== 'face') {
     const edge = stage.edgeAt(e, kind === 'edge' ? EDGE_ASKED : EDGE_BY, hit)
+    // A sketch lies on the edges made from it, and is drawn over them.
+    const sketch = kind ? null : stage.sketchAt(e, SKETCH_BY)
+    const f = sketch && (!edge || sketch.off <= Math.max(3, edge.off + 1)) && session.state?.features.find((x) => x.id === sketch.id)
+    if (f) return { type: 'sketch', value: { id: f.id, name: f.name }, hot: { sketch: sketch.ends } }
     if (edge) return { type: 'edge', value: { near: edge.near, faces: edge.faces }, ends: edge.ends, hot: { edges: [edge.ends] } }
     if (kind === 'edge') return hit && !hit.cap && { type: 'edge', value: { near: hit.at, faces: null }, hot: { points: [hit.at] } }
   }
@@ -370,6 +376,7 @@ export function pickAt(e) {
     face: () => (now.type === 'feature' ? facesOf(now.id) : now.type === 'body' ? (bodyFaces().get(now.id) ?? []) : now.type === 'face' ? [now.face] : []).includes(value.face),
     edge: () => now.type === 'edge' && edges.get(edgeKey(now)) === got.ends,
     element: () => now.type === 'element' && now.id === value.id,
+    sketch: () => now.type === 'sketch' && now.id === value.id,
   }[got.type]
   if (!now || !same()) click(e)
 }
@@ -385,7 +392,7 @@ function listen(canvas) {
   // Lit under the pointer, once a frame, while no button is held.
   let moved = null
   const over = (next) => {
-    if (JSON.stringify([next?.faces, next?.points]) === JSON.stringify([hot?.faces, hot?.points]) && next?.edges?.[0] === hot?.edges?.[0]) return
+    if (JSON.stringify([next?.faces, next?.points]) === JSON.stringify([hot?.faces, hot?.points]) && next?.edges?.[0] === hot?.edges?.[0] && next?.sketch === hot?.sketch) return
     hot = next
     relight()
   }

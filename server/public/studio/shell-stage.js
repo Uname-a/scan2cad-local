@@ -330,12 +330,13 @@ export function createStage(el, { cubeHost = null } = {}) {
     litGroup.add(m)
     if (line) litLine(outline(read, list))
   }
-  /** Seen through the part. */
-  function litLine(ends) {
+  /** Seen through the part; whole: on both sides of a cutaway too. */
+  function litLine(ends, whole = false) {
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(ends), 3))
     const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: css('--accent'), depthTest: false, transparent: true }))
     l.renderOrder = 3
+    l.userData.whole = whole
     litGroup.add(l)
   }
   function litDot(at) {
@@ -349,12 +350,13 @@ export function createStage(el, { cubeHost = null } = {}) {
   function sizeDots() {
     for (const g of [litGroup, elementGroup]) for (const o of g.children) if (o.userData.dot) o.scale.setScalar(camera.mmPerPixel(o.position, el.clientHeight) * 5)
   }
-  /** Light faces (numbers), edges (their ends, six numbers a segment) and points in blue; hot: the same, fainter, under the pointer. */
+  /** Light faces (numbers), edges (their ends, six numbers a segment) and points in blue; hot: the same, fainter, under the pointer, and a sketch's lines. */
   function setLit({ faces = [], edges = [], points = [], hot = {} } = {}) {
     empty(litGroup)
     litFaces(faces, 0.55, true)
     litFaces(hot.faces ?? [], 0.25, false)
     for (const e of [...edges, ...(hot.edges ?? [])]) litLine(e)
+    if (hot.sketch) litLine(hot.sketch, true)
     for (const p of [...points, ...(hot.points ?? [])]) litDot(p)
     draw()
   }
@@ -434,6 +436,7 @@ export function createStage(el, { cubeHost = null } = {}) {
       }
       const l = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(ends), new THREE.LineBasicMaterial({ color: css(on.has(f.id) ? '--accent' : '--inferred'), depthTest: false, transparent: true }))
       l.renderOrder = 3
+      l.userData = { sketch: f.id, ends: ends.flatMap((p) => p.toArray()) }
       sketchGroup.add(l)
     }
     draw()
@@ -507,7 +510,7 @@ export function createStage(el, { cubeHost = null } = {}) {
   })
   function clip() {
     const want = cutLayer?.lay() ?? null
-    for (const o of [part?.mesh, part?.lines, part?.coloured, scan?.points, ...litGroup.children]) {
+    for (const o of [part?.mesh, part?.lines, part?.coloured, scan?.points, ...litGroup.children.filter((o) => !o.userData.whole)]) {
       if (!o || o.material.clippingPlanes === want) continue
       o.material.clippingPlanes = want
       o.material.needsUpdate = true
@@ -604,6 +607,35 @@ export function createStage(el, { cubeHost = null } = {}) {
     let o = hit.object
     while (o.userData.element === undefined) o = o.parent
     return { id: o.userData.element, far: hit.distance }
+  }
+
+  /**
+   * The sketch drawn with a line within px of the pointer and no face of the part before it: { id, off (px), ends (its
+   * lines, six numbers a segment) }, or null. A sketch is drawn whole beside a cutaway, and is met there so too.
+   */
+  function sketchAt(e, px) {
+    const at = aim(e)
+    const [w, h] = [el.clientWidth, el.clientHeight]
+    const [a, b, onRay, onLine, q] = Array.from({ length: 5 }, () => new THREE.Vector3())
+    const near = []
+    for (const { userData } of sketchGroup.children) {
+      const best = { id: userData.sketch, ends: userData.ends, off: Infinity, at: null }
+      for (let i = 0; i < best.ends.length; i += 6) {
+        ray.ray.distanceSqToSegment(a.fromArray(best.ends, i), b.fromArray(best.ends, i + 3), onRay, onLine)
+        q.copy(onLine).project(camera)
+        const off = Math.hypot(((q.x + 1) / 2) * w - at[0], ((1 - q.y) / 2) * h - at[1])
+        if (off <= px && off < best.off) Object.assign(best, { off, at: onLine.clone() })
+      }
+      if (best.at) near.push(best)
+    }
+    const r = canvas.getBoundingClientRect()
+    for (const s of near.sort((x, y) => x.off - y.off)) {
+      // Looked at where the line itself is: beside it a sloping face may lie much nearer.
+      q.copy(s.at).project(camera)
+      const hit = partAt({ clientX: r.left + ((q.x + 1) / 2) * r.width, clientY: r.top + ((1 - q.y) / 2) * r.height })
+      if (!hit || s.at.distanceTo(ray.ray.origin) < hit.far + across() / 200) return { id: s.id, off: s.off, ends: s.ends }
+    }
+    return null
   }
 
   /** The lines between two faces, { faces: [a, b], ends: six numbers a segment }: list, all; of, those of each face. Made once a shape. */
@@ -761,6 +793,7 @@ export function createStage(el, { cubeHost = null } = {}) {
     partAt,
     scanAt,
     elementAt,
+    sketchAt,
     edgeAt,
     /** The part's faces as its STEP has them: [{ kind, at, way, area, meets, by }]; none where they could not be read. */
     faces: () => part?.read?.faces ?? [],

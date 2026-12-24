@@ -17,10 +17,12 @@
 // - clamp: such a block the scan told apart (its colour, scatter, spacing), taken;
 // - apart: a piece apart from the part kept;
 // - unplaced (cleanjobs.js, K76): a scan of several not placed for sure, left out.
+// Each with what can be answered to it (findanswers.js, K81).
 // The measure (K75): every scan the bench says the one click got wrong is one
 // it said it was unsure of.
 
 import { scorePieces } from './clusters.js'
+import { withAnswers } from './findanswers.js'
 import { fixtureMask, joinedFixtures } from './fixture.js'
 import { Grid } from './grid.js'
 import { itemMask } from './item.js'
@@ -88,7 +90,7 @@ function pointOf(c, labels, k, centre = null) {
 /**
  * What the item finder (item.js, K64), clicked at the middle of a cloud's part piece, cuts off that piece, where it is
  * HANGS_SHARE of the piece or more: { share (of the part left, as a piece kept against it is said), at (a point of it,
- * the nearest its middle) }; else null. pieces: the cloud's (clusters.js scorePieces).
+ * the nearest its middle), click, own (a mask of it) }; else null. pieces: the cloud's (clusters.js scorePieces).
  */
 export function hangsOff(c, pieces) {
   const part = pieces.pieces[0]
@@ -97,10 +99,12 @@ export function hangsOff(c, pieces) {
   if (!click) return null
   const mask = itemMask(c, click, { pieces }).mask
   const mid = [0, 0, 0]
+  const own = new Uint8Array(c.count)
   let cut = 0
   for (let i = 0; i < c.count; i++) {
     if (pieces.labels[i] !== 0 || mask[i]) continue
     cut++
+    own[i] = 1
     for (let a = 0; a < 3; a++) mid[a] += c.positions[3 * i + a]
   }
   if (cut < HANGS_SHARE * part.count) return null
@@ -116,7 +120,7 @@ export function hangsOff(c, pieces) {
       best = i
     }
   }
-  return { share: +(cut / Math.max(1, part.count - cut)).toFixed(3), at: at3(c.positions, best) }
+  return { share: +(cut / Math.max(1, part.count - cut)).toFixed(3), at: at3(c.positions, best), click, own }
 }
 
 /** Which of the points (a Float32Array of places) have a point of the cloud within reach: a byte each. */
@@ -191,7 +195,8 @@ export function gentler(step) {
 /**
  * The cleanup's result read against the scans before any step (the state's steps as played): { partKept (share of the
  * part), tried: [{ id, op, how, was, now, kept }], changes: [{ id, enabled, params }] (the gentler steps to keep), unsure:
- * [{ why, at, share?, sure? }] }. Runs in a worker: it plays the steps again in memory to try another way.
+ * [{ why, at, share?, sure?, … }] with what can be answered to each (findanswers.js) }. Runs in a worker: it plays the
+ * steps again in memory to try another way.
  */
 export function selfCheck(jobDir, state, { log = () => {} } = {}) {
   // A scan left out whole (K76: not placed for sure) is not of the scans as they were, and its step not tried again.
@@ -201,8 +206,9 @@ export function selfCheck(jobDir, state, { log = () => {} } = {}) {
   const before = prefix(whole, SAMPLE)
   const pieces = scorePieces(before)
   const part = pieces.pieces[0]
-  const unsure = []
-  if (!part) return { partKept: 1, tried: [], changes: [], unsure }
+  // What it is unsure of, each with what its answers are worked out from (findanswers.js withAnswers).
+  const asks = []
+  if (!part) return { partKept: 1, tried: [], changes: [], unsure: [] }
   const sp = pieces.spacing
   const steps = state.steps.filter((s) => s.enabled)
   // Points are judged kept within a spacing, or the thinning's distance where the list thins them; scans merged, within
@@ -218,6 +224,7 @@ export function selfCheck(jobDir, state, { log = () => {} } = {}) {
   let result = readCloud(resultFile(jobDir))
   let kept = keptOf(partPts, result, reach)
   let partKept = share(kept)
+  let list = steps.map((s) => ({ ...s }))
   const tried = []
   const changes = []
   if (partKept < PART_KEPT) {
@@ -230,7 +237,6 @@ export function selfCheck(jobDir, state, { log = () => {} } = {}) {
       took.push({ step: s, took: last - now })
       last = now
     })
-    let list = steps.map((s) => ({ ...s }))
     for (const { step } of took.filter((x) => x.took >= TOOK && !leftOut(x.step)).sort((a, b) => b.took - a.took).slice(0, 3)) {
       const g = gentler(step)
       if (!g) continue
@@ -254,19 +260,30 @@ export function selfCheck(jobDir, state, { log = () => {} } = {}) {
   if (partKept < PART_KEPT) {
     // Where it went: the middle of the part's points not kept.
     const m = [0, 0, 0]
-    let n = 0
+    const gone = []
     for (let i = 0; i < kept.length; i++) if (!kept[i]) {
       for (let a = 0; a < 3; a++) m[a] += partPts[3 * i + a]
-      n++
+      gone.push(partPts[3 * i], partPts[3 * i + 1], partPts[3 * i + 2])
     }
-    unsure.push({ why: 'lost', share: +(1 - partKept).toFixed(4), at: n ? m.map((v) => +(v / n).toFixed(2)) : pointOf(before, pieces.labels, 0) })
+    const n = gone.length / 3
+    const at = n ? m.map((v) => +(v / n).toFixed(2)) : pointOf(before, pieces.labels, 0)
+    // The middle may be in the air: the lost point nearest it is what a step is told to keep.
+    let on = 0
+    for (let i = 1; i < n; i++) if (Math.hypot(...at.map((v, a) => gone[3 * i + a] - v)) < Math.hypot(...at.map((v, a) => gone[3 * on + a] - v))) on = i
+    asks.push({ u: { why: 'lost', share: +(1 - partKept).toFixed(4), at }, gone: true, at: n ? at3(gone, on) : at, pts: Float32Array.from(gone), size: (1 - partKept) * part.count })
   }
-  if (part.sure < CLOSE_SURE && pieces.pieces.length > 1) unsure.push({ why: 'which', sure: part.sure, at: pointOf(before, pieces.labels, 0, part.centre) })
+  if (part.sure < CLOSE_SURE && pieces.pieces.length > 1) {
+    const at = pointOf(before, pieces.labels, 0, part.centre)
+    const o = pieces.pieces.slice(1).filter((p) => p.kind !== 'marker' && p.kind !== 'base').sort((a, b) => b.count - a.count)[0]
+    asks.push({ u: { why: 'which', sure: part.sure, at }, at, pts: partPts, size: part.count, other: { at: pointOf(before, pieces.labels, o.k, o.centre), pts: pickOf(before, pieces.labels, o.k, o.count, 2000) } })
+  }
   // Large pieces apart from the part, taken.
   for (const p of pieces.pieces.slice(1, 50)) {
     if (p.kind !== 'unknown' || p.count < TAKEN_SHARE * part.count) continue
     const pts = pickOf(before, pieces.labels, p.k, p.count, 2000)
-    if (share(keptOf(pts, result, reach)) < 0.5) unsure.push({ why: 'taken', share: +(p.count / part.count).toFixed(3), at: pointOf(before, pieces.labels, p.k, p.centre) })
+    if (share(keptOf(pts, result, reach)) >= 0.5) continue
+    const at = pointOf(before, pieces.labels, p.k, p.centre)
+    asks.push({ u: { why: 'taken', share: +(p.count / part.count).toFixed(3), at }, gone: true, at, pts, size: p.count })
   }
   // Each such block: taken (the scan told it apart, analyse.js) or kept; either is said, with its place.
   for (const f of blocks) {
@@ -275,7 +292,8 @@ export function selfCheck(jobDir, state, { log = () => {} } = {}) {
     for (let i = 0; i < before.count; i++) if (mask[i] && pieces.labels[i] === 0) count++
     const pts = pickOf(before, pieces.labels, 0, count, 2000, mask.map((x) => x ^ 1))
     const ofPart = +(f.share / Math.max(1e-6, 1 - f.share)).toFixed(3)
-    unsure.push({ why: share(keptOf(pts, result, reach)) < 0.5 ? 'clamp' : 'against', share: ofPart, at: f.at })
+    const gone = share(keptOf(pts, result, reach)) < 0.5
+    asks.push({ u: { why: gone ? 'clamp' : 'against', share: ofPart, at: f.at }, gone, at: f.at, pts, size: count, own: (c) => fixtureMask(c, [f]), sels: [{ selection: f.selection, fixture: true }] })
   }
   // What is left beside the part.
   const after = prefix(result, SAMPLE)
@@ -283,13 +301,30 @@ export function selfCheck(jobDir, state, { log = () => {} } = {}) {
   const partAfter = left.pieces[0]?.count ?? 0
   for (const p of left.pieces.slice(1, 50)) {
     if (p.count < LEFT_SHARE * partAfter || !['fixture', 'unknown', 'base'].includes(p.kind)) continue
-    unsure.push({ why: p.kind === 'fixture' ? 'against' : 'apart', share: +(p.count / partAfter).toFixed(3), at: pointOf(after, left.labels, p.k, p.centre) })
+    const at = pointOf(after, left.labels, p.k, p.centre)
+    // As the Piece tool takes it; else by what lies within the reach the pieces were told apart by here.
+    const sels = [{ kind: 'piece', point: at }, { kind: 'connected', point: at, gap: Math.min(50, Math.max(4 * left.spacing, 0.5)) }].map((selection) => ({ selection }))
+    asks.push({ u: { why: p.kind === 'fixture' ? 'against' : 'apart', share: +(p.count / partAfter).toFixed(3), at }, at, own: () => Uint8Array.from(left.labels, (k) => (k === p.k ? 1 : 0)), sels })
   }
   // What hangs off the part's own piece, one piece with it: a stand, a sheet of flare, a strip of table seen at a
   // slant. Said, not cut: the finder is not sure enough to take it unasked (K64).
   const hang = partAfter ? hangsOff(after, left) : null
-  if (hang) unsure.push({ why: 'against', share: hang.share, at: hang.at })
-  return { partKept: +partKept.toFixed(4), tried, changes, unsure: unsure.slice(0, 20) }
+  if (hang) {
+    // Its piece, less the item: what the item's click leaves of it.
+    const selection = { kind: 'many', op: 'and', parts: [{ kind: 'piece', point: hang.click }, { kind: 'item', point: hang.click, invert: true }] }
+    asks.push({ u: { why: 'against', share: hang.share, at: hang.at }, at: hang.at, own: () => hang.own, sels: [{ selection }] })
+  }
+  const unsure = withAnswers(jobDir, asks.slice(0, 20), {
+    before,
+    result,
+    after,
+    left,
+    partCount: part.count,
+    steps: list,
+    play: (cloud, played, fn) => play(cloud, played, stepContext(jobDir, { ...state, steps: played }), fn),
+    keptShare: (pts, cloud) => share(keptOf(pts, cloud, reach)),
+  })
+  return { partKept: +partKept.toFixed(4), tried, changes, unsure }
 }
 
 /** An unsure finding in words, English (the log; the page and the report say it in their language). */

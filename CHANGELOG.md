@@ -7,6 +7,13 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Points, faces and sizes measured on a scan checked against its CAD
+  part.** *Points and faces*, under Inspect (Engineer), takes a point by a
+  click or by its coordinates, faces of the CAD part with a tolerance of
+  their own, and a diameter, distance or angle with its limits. Each is read
+  at once with its own ±, numbered on the part, and printed in the report,
+  the PDF and a CSV; one outside fails the part, one within its own ± of a
+  limit cannot be told.
 - **A part that is no good match says what to do next, and shows where.**
   Under its sentence stands one line with one button: read it as inches,
   check the axes and build again, an AI model where one is set up, or

@@ -2,7 +2,7 @@
 // The 3D view of the part shown (viewer.js): made on first use, filled, fitted to
 // the window; its mouse, background and pictures; and the cuts through the part.
 
-import { $, api, detail, esc, level, mmText, selected, setViewer, state, viewer } from './core.js'
+import { $, FINISHED, api, detail, esc, level, mmText, selected, setViewer, state, viewer } from './core.js'
 import { mark, t } from '../i18n.js'
 import { inches } from '../lengths.js'
 import { MOUSE_STYLES, keyAction, styleName } from '../navstyles.js'
@@ -13,6 +13,7 @@ import { forgetMarks } from '../tools/brush.js'
 import { placeHint, placing, setPlacing, showHintFields, showHints } from '../tools/hints.js'
 import { addMeasurePoint, setMeasures, setPendingPts, showCalipers, showMeasures } from '../tools/measure.js'
 import { boxDragged, showPrepare } from '../tools/prepare.js'
+import { namePointAt, namingPoint } from '../tools/named.js'
 import { showRegions } from '../tools/regions.js'
 import { fail, menu } from '../ui.js'
 import { liveChanged } from '../live.js'
@@ -143,6 +144,7 @@ async function makeViewer() {
     }
     // A place on the part after all: the word about the cut goes.
     if (askPointing || placing) $('#v-pick').textContent = ''
+    if (point && !askPointing && namingPoint()) return void namePointAt(point)
     // Beside the part: nothing there for a tool; a feature picked is let go.
     if (!point) return askPointing || placing || axesPicking || measuring() ? undefined : pickFace()
     if (askPointing) {
@@ -505,6 +507,7 @@ export async function showViewer(job, files, result) {
     showTried(job)
     // Its faces deleted or combined: of a part of its own, not a replacement piece, nor the person's own CAD part.
     setAvail('faces', !waiting && viewer.hasFaces() && Boolean(viewer.deviation()) && !result?.broken?.files && !result?.inspect)
+    setAvail('named', !waiting && FINISHED.includes(job.status) && viewer.hasFaces() && Boolean(viewer.deviation()) && Boolean(result?.inspect?.verdict))
     if (!got) return // already shown
     if (lastShown !== job.id) {
       lastShown = job.id

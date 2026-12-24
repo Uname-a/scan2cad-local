@@ -591,6 +591,16 @@ body.live-on:not(.faces-on) .vtools [data-tool]:not([data-tool="faces"], [data-t
 .vpanel select { width: auto; }
 .vpanel .note { flex-basis: 100%; }
 .vpanel .h-text { width: 16em; }
+/* What is measured on a checked scan (tools/named.js). */
+#v-named, #v-named .row { min-width: 0; flex-wrap: wrap; }
+#v-named input.num { width: 6.2em; }
+#v-named > .note { min-width: 0; }
+#n-list-wrap { min-width: 0; max-width: 100%; }
+#n-table { width: 100%; border-collapse: collapse; font-size: var(--fs-s); }
+#n-table td, #n-table th { padding: 2px 6px 2px 0; text-align: left; vertical-align: baseline; overflow-wrap: anywhere; }
+#n-table td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#n-table .n-h th { padding-top: 6px; font-weight: 600; }
+#n-table .n-ok { color: var(--ok); } #n-table .n-bad { color: var(--bad); font-weight: 600; } #n-table .n-warn { color: var(--warn); }
 .viewer-box { position: relative; }
 .v-lost { position: absolute; inset: 0; display: grid; place-content: center; gap: var(--s3); text-align: center; background: color-mix(in srgb, var(--panel) 92%, transparent); border-radius: var(--radius-s); }
 .v-lost p { margin: 0; }

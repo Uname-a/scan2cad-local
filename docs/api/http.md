@@ -209,6 +209,25 @@ sandboxed, pictures and PDFs as they are. `?download` adds
 Every file in `out/`, as one zip named after the part, streamed as it is made.
 `404` when it has none yet.
 
+### `GET /api/jobs/{id}/measure`
+
+What is measured on a finished check of a scan against its CAD part
+(`measureroutes.js`): `measure`, the list — `points`, `faces`, `sizes`, each
+item with its `id` and `name`, its tolerance (`tolMm`) or its `lower` and
+`upper` limit; `inspect`, what was read — each value with `u`, its own ± at
+95 in 100, and `verdict`: `in`, `out`, `untold` (within its own ± of a limit)
+or `none` (no scan there); `T`, the part's tolerance. Any other job answers
+`409`.
+
+- `POST /api/jobs/{id}/measure/points`: `{ name, at: [x, y, z], normal, tolMm }`, on the CAD part in mm; without a normal the surface's own there is taken.
+- `POST /api/jobs/{id}/measure/faces`: `{ name, which, tolMm }`, `which` the faces' numbers as `faces/current.bin` has them.
+- `POST /api/jobs/{id}/measure/sizes`: `{ name, which, under, over }`: one round face's diameter, or two faces' distance or angle; how far below and above the CAD part's own it may be.
+- `DELETE /api/jobs/{id}/measure/{item}` takes one off.
+- `POST /api/jobs/{id}/measure/under`, `{ at }`: the CAD part's surface nearest a place. `POST /api/jobs/{id}/measure/picked`, `{ which, as }`: what size the faces make (`as: "size"`), or that they can be measured.
+
+A change measures the list again without the engine and answers as `GET` does;
+the reports, the CSVs and the record are written anew, the PDF a moment later.
+
 ### `GET /api/jobs/{id}/record`
 
 The record behind the part's reports, and what has changed behind them

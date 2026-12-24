@@ -2323,10 +2323,29 @@ requests, made under its own rules.
     the counts, and `<part>_points.csv` beside the report every point with
     its actual place. A CSV with no name column is still a point cloud.
   - **Tested** on made-up vertices (`test/points.test.js`) and the engine's
-    answer read in its source; not yet run through the engine (this
-    worktree has none, and the main checkout's would share the app's port).
-    Still to do: a label by a click on the scan and typed coordinates in the
-    window, and the deviation of chosen CAD faces alone.
+    answer read in its source.
+  - **Built 23 December, the rest** (`server/src/measured.js`,
+    `measureset.js`, `measurerun.js`; in the window *Points and faces*, under
+    Inspect, Engineer only): a point by a click or by typed coordinates,
+    chosen CAD faces with a tolerance of their own, and a size (a round
+    face's diameter, two faces' distance or angle) with its limits. One kind
+    of record for a clicked, a typed and a listed point, `from` saying which;
+    all in the same table of the report and the PDF, in `<part>_points.csv`
+    and `<part>_measured.csv`. Everything is read from the files the check
+    leaves in the job's folder, without the engine, so the list is changed on
+    a finished check and the papers follow. A face is within its tolerance
+    where 99 % of the scan on it is. What cannot be read does not fail a
+    part checked by hand; in a measuring plan (Y49) it leaves "cannot be
+    told". Where the faces of the CAD part cannot be read, the points of a
+    list are asked of the engine as before.
+  - **Run** once through the engine on the M12 charger case (its CAD mesh as
+    the scan, 20 points on it and one in the air): 20 read, all within
+    0.005 mm, the one in the air "no scan there"; then in the window a
+    clicked and a typed point, a face and a diameter added, one taken off,
+    and the PDF's text read. That scan is a CAD mesh: its Ø4 pin reads
+    3.972 mm, as its flat facets lie inside the circle, and its ± does not
+    say so. **Not tried:** a real scan, a scanner with a check on record, the
+    engine's own reading of the points after this change.
 - **Y49 · Measuring plans · Both · L · P1.** What was measured on one part
   saved as a plan and run on every next scan of it: from a folder, from the
   Inbox, or as each scan lands from the scanner (Y11), with a stop after a

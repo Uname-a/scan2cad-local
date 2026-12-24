@@ -1547,14 +1547,15 @@ on the strip or in the stage it belongs to.
   part were tried in the running app and work.
   Thirteen reference parts come out the same to the byte.
   **"Done when" is not met.** Of the five projects read as raw captures,
-  72f3b78a and fc8168ec are no worse from the raw capture than by hand;
-  e529f51d covers about a point less, 3aed2317 8 points less at 0.25 mm, and
-  f3759c9c is worse throughout in the last run, though far better in one
-  before and in that run's own first pass (83 %). The setting stays off.
-  **Left.** That first pass was thrown away with its files written: a call of
-  the last check took over 11 minutes, the engine was closed as not answering,
-  and the pass made again fell the other side of the route's 20 % limit, under
-  which it takes the scan's own surfaces. 34cf221e and 44a8ac6f do not
+  72f3b78a, fc8168ec and, run again, f3759c9c are no worse from the raw
+  capture than by hand; e529f51d covers about a point less, 3aed2317 8 points
+  less at 0.25 mm. The setting stays off.
+  f3759c9c (83.4 % within 0.1 mm, 28.0 % by hand) had lost that part before: a
+  comparison in the last check held the engine past 11 minutes, it was closed,
+  and the pass made again was a worse one. A built-in part is saved once built
+  since, and a comparison that held the engine is left out the next time, with
+  the colours and the angle check that need it.
+  **Left.** 34cf221e and 44a8ac6f do not
   read as raw captures and get the light cleaning; the second is worse for it.
   A place with only a tool to settle it by does not count as answered, so it
   does not send the part on. Figures: `docs/cleanup-measurements.md` ("K80").

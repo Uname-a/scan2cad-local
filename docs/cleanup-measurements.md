@@ -2920,8 +2920,8 @@ by hand).
 | | hand | 47.6 | 51.8 / 73.3 | 7.7 / 10.8 | |
 | e529f51d | raw | 49.4 | 73.6 / 88.1 | 57.1 / 68.5 | cover **1.2 and 0.7 worse**, fit level |
 | | hand | 76.7 | 74.8 / 88.8 | 56.6 / 68.6 | |
-| f3759c9c | raw | 22.4 | 17.4 / 36.0 | 19.4 / 39.8 | **worse** in all four; see below |
-| | hand | 22.2 | 29.8 / 47.5 | 26.4 / 42.0 | |
+| f3759c9c | raw | 83.4 | 68.3 / 81.3 | 56.3 / 67.2 | better, run again; see below |
+| | hand | 28.0 | 31.1 / 63.8 | 29.5 / 59.6 | |
 | fc8168ec | raw | 72.8 | 75.4 / 88.7 | 51.4 / 61.5 | no worse |
 | | hand | 69.9 | 72.3 / 87.9 | 47.9 / 59.3 | |
 | 34cf221e | raw | 58.5 | 60.7 / 79.3 | 24.4 / 34.2 | better; not read as raw: the light cleaning |
@@ -2933,12 +2933,12 @@ Both arms of 34cf221e and the raw one of 44a8ac6f are of the night before, not
 run again: the first gave way to others at the engine, the second takes 22
 minutes, and no part's reading changed there since.
 
-**K80's "Done when" is not met.** Of the five projects read as raw captures two
-are no worse from the raw capture in cover and fit, three are worse in some of
-it: e529f51d by about a point, 3aed2317 at 0.25 mm, f3759c9c in all.
+**K80's "Done when" is not met.** Of the five projects read as raw captures
+three are no worse from the raw capture in cover and fit, two are worse in some
+of it: e529f51d by about a point, 3aed2317 at 0.25 mm.
 
-**f3759c9c comes out one way or another by chance.** The night before, its raw
-arm gave 83.4 within T, cover 68.3 / 81.3, fit 56.3 / 67.2. The route takes the
+**f3759c9c came out one way or another by chance, in its first runs.** The
+night before, its raw arm gave 83.4 within T, cover 68.3 / 81.3, fit 56.3 / 67.2. The route takes the
 scan's own surfaces only where its best profile fits under 20 % of the scan.
 Now the first pass had 15.3 %, kept the surfaces, at 83 %, and had written its
 files; but one call of the last check (`reverse_body_compare_in_deviation`) said
@@ -2947,8 +2947,25 @@ The pass made again on a fresh engine had 22.2 % for the same levels (0.3 % at
 first), so the surfaces were not tried, and the worse part took the good one's
 place. The run was made with the compiler tier off (below), which makes the
 engine slower and may be why it ran past that time. The hand's, 21.2 %, fell on
-the same side of the limit. Not the cleaning, and not run again: 34 minutes, and
-it would not change what is said above.
+the same side of the limit. Not the cleaning.
+
+**f3759c9c run again** (24 December, 10:57 to 13:00, both arms, the engine at
+`e9fc3e7`, the compiler tier on). First on dev at `54db89f`, which saves a
+built-in part once built: the 83 % was kept, but the comparison held the page
+past 11 minutes again (672 s, then 666 s with the compiler tier off), and after
+each the part was built, reviewed and exported anew to come to it again. It was
+stopped after the second; the fourth would have ended the run without its part.
+Since then a comparison that held the page is not made again in the same run
+(`afresh.js` stallsIn). Then with that, the figures in the table: the raw arm in
+29 minutes, to the tenth those of the night before. The change was not called on:
+the engine's own limit of 600 s ended the comparison before the watch did, and
+the part went on without its colours. What makes it the one or the other was not
+measured; the computer was full of other work both times. That a stall costs the
+colours alone is so far shown by a test with a stand-in engine, not by the engine.
+
+The raw arm is ahead by the route's limit, not by its mesh: its best profile
+fits 15.3 %, so the surfaces were tried; the hand's fits 23.8 %, over the 20 %,
+so they were not.
 
 Made-up scenes, the share of the part within 0.25 mm of the true shape. The
 foot is the table's last ring round it, left on the part before:

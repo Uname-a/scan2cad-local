@@ -517,7 +517,7 @@ order given, two or three workers at once.
 | P1 | 8 One press, made good | batch 1 merged | K80's rest: `f3759c9c` measured again now that a built-in part is saved once built, then `3aed2317` and `e529f51d` no worse than by hand; `34cf221e` and `44a8ac6f` read as raw captures; a place that only a tool settles sends the part on; then the setting on. A9's 0.001 mm skins over the flange's six holes: first whether `a32733b`, which takes a pattern's holes a hair past both faces, has ended them. K81's places answered by an agent (`scan2cad_clean`). K48's marks carried into the modelling. K67 on the makers' open samples until real files come |
 | P1 | 4 In place of QuickSurface Pro and Design X, by hand | now | X1's measuring; X40, X29, X11; X13; X37; X23, X26, X24 (after batch 9's Extend); X1's mending. Then what the built ones left: X16 (a box; rounds and chamfers in *Every region*), X7 (By symmetry's time, an edge as a line), X4 (the slider's 5.6 s), X5 (split by a line drawn) |
 | P1 | 9 Banana Scan, for batch 4 | the pin moved | X21's Extend (a P2, but X24 needs it); X25, with what is left of row 5 of the engine's table below; X10's half in the engine; Y94's half in the engine; W92's "There is no feature 0"; a time limit that holds for a patch network over a whole part (W43) |
-| P1 | 10 Scan again where the model asks | now | B8's rest (points picked on the page, a flat part turned over), then Y91 |
+| P1 | 10 What the scan does not show | now | A10, reference photos for the AI model (asked for by the owner, 24 December); B8's rest (points picked on the page, a flat part turned over); then Y91, scan again where the model asks |
 | P1 to P3 | 5 Small mends | now; C8, W75, W76, W80, W86 and K91 to K94 after batch 1 | "Trial" said on a route's scans until it is proven (REQ-42), and the scan's temperature in the record (Y107). What the privacy note could not say truthfully (`docs/licensing-plan.md`, section 11): a part deleted for good, the engine's recovery copies, the consent text, Ollama's cloud models, the spellchecker. The end date in the signed update list (S14); a build attestation (REL-3). C8, F7 to F10 (`AUDIT-2026-11-30.md`). W75, W76, W80, W86 but its P3 file. K91 to K94. The 3MF's colours (K48, K53, K63) |
 | P1, P2 | 11 Captures, without driving the scanner | 8 | A plan chosen as a scan comes through the bridge (Y49, Y16); the fusion helper in the installers, with its choice in Settings (Y55); Y71 on full-field frames, Y19's half-size depth. Then Y93's sums, Y15, Y17's test, Y21's rest, the bridge's half of Y42 and Y78, Y95, Y88's part temperature, Y97, Y80, Y83, Y98 on a recorded scan, Y43's list |
 | P2 | 12 Batch 4's second round | 4, 9 | X14, X32, X31, X41, X9, X38, X8, X39, X30, X15, X20, X17, the rest of X21, X35, X28, X18, X42's own keys, X45. X44 puts them in another order once it was run |
@@ -550,7 +550,8 @@ order given, two or three workers at once.
 - *To make or measure:* the calibration bars (Y90, P1), then the accuracy
   check and the trim (Y86, Y87, P1), whose code could be made before them but
   not proven; Y5, Y8, Y84 and Y9 at the scanner; B2's printed part.
-- *Keys, or paid:* W81 (P1), with O2's check beside it; SR6 with SR13; A12
+- *Keys, or paid:* W81 (P1), with O2's check beside it; A10's last proof, a
+  real broken part with your photos of it (P1); SR6 with SR13; A12
   (`AUDIT.md`; BUG-6 in `PLAN.md`); L7 and R2 (`AUDIT-2026-11-30.md`).
 - *Hardware, or by hand:* GP6, GP7's other rows, GP21 and GP22 (P1), GP23,
   GP26 (only if a slower card needs it); W83 (with W64 and W66), W84, W85;
@@ -644,7 +645,8 @@ the plan that owns it:
   measured, off by default as it is not yet as good as by hand on every scan;
   K82 to K89 built and not merged yet, K90 being written, K91 to K94 not
   built.
-- New functions: `ROADMAP.md` A9, B7, B8 and D8, built; D9, not built.
+- New functions: `ROADMAP.md` A9, B7, B8 and D8, built; D9, not built, nor
+  A10 (reference photos), added on 24 December.
 - The page's own views on the graphics card: `GPU.md` GP26, not needed so
   far, and GP27, not built.
 - The engine's mesh tools on the cleanup page: `SCANRULER-0.15.md` SR14, with

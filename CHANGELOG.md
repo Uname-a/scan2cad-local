@@ -209,6 +209,9 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 - **Smaller things in the main window:** what "Try it first" found stays in
   sight at the top of Features; Scan faces stays painted after a change, and
   its buttons work at the first press.
+- **"Loading the part…" no longer stays over a part that is there,** which
+  could happen when parts were changed quickly or a part was updated as it
+  loaded.
 - **Quitting the desktop app** no longer waits up to 4 seconds for its own
   page, and asking to quit twice no longer cuts the first quit short. Run
   from the sources, the desktop app keeps `SCANLOCAL_ENGINE_DIR`,

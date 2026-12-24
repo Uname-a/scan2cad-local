@@ -273,6 +273,21 @@ test('the first look round: three notes once, beside what they name, and again f
   await js("document.querySelector('#tour-skip').click()")
 })
 
+test('a part drawn again while it loads: "Loading the part…" goes once it is there', { skip }, async () => {
+  svc.settings.update({ engine: { consent: true }, setup: { done: true, choice: 'skip' }, pipeline: { useLlm: false }, ui: { tour: { cad: true, clean: true } } })
+  await size(1280, 800)
+  await open(`#job=${ids[4]}`)
+  await settle()
+  // Its files slow to come, and its record read again meanwhile, as a change to it does.
+  await js(`(() => { const f = window.fetch; window.fetch = (u, o) => (String(u).includes('/out/') ? new Promise((r) => setTimeout(r, 700)).then(() => f(u, o)) : f(u, o)) })()`)
+  await js(`(async () => { location.hash = 'job=${ids[5]}'; await new Promise((r) => setTimeout(r, 60)); window.dispatchEvent(new HashChangeEvent('hashchange')) })()`)
+  await until("!document.querySelector('#v-loading').hidden", 'the cover')
+  await settle()
+  await new Promise((r) => setTimeout(r, 300))
+  assert.equal(await js("document.querySelector('#v-loading').hidden"), true, 'and it stays away')
+  await send('Page.navigate', { url: 'about:blank' })
+})
+
 test('a finished part at 1280 × 800: its sentence, Save STEP, the whole view and the request or the tabs, nothing scrolled', { skip }, async () => {
   svc.settings.update({ engine: { consent: true }, setup: { done: true, choice: 'skip' }, pipeline: { useLlm: false } })
   await size(1280, 800)

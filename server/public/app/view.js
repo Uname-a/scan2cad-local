@@ -17,6 +17,7 @@ import { showRegions } from '../tools/regions.js'
 import { fail, menu } from '../ui.js'
 import { liveChanged } from '../live.js'
 import { syncInferred } from './assumptions.js'
+import { loadCover } from './cover.js'
 import { pickFace, syncFeature } from './featurelink.js'
 import { headSize, readSize, recordSize } from './headsize.js'
 import { lookOf, looking, showLookPanel } from './look.js'
@@ -288,24 +289,18 @@ new ResizeObserver(fitSoon).observe($('#detail'))
 
 /**
  * The part's picture and "Loading the part…" over the view while its model loads (PLAN UX-3); a model already
- * shown, or loaded within a moment, shows nothing. Returns the call that takes it away.
+ * shown, or loaded within a moment, shows nothing (cover.js).
  */
-let covering = 0
-function coverWhileLoading(job) {
-  const shot = thumbOf(job)
-  const mine = ++covering
-  const timer = setTimeout(() => {
+const cover = loadCover({
+  show: (shot) => {
     const s = $('#v-load-shot')
     if (shot) s.style.backgroundImage = `url("${shot}")`
     else s.removeAttribute('style')
     $('#v-loading').hidden = false
-  }, 150)
-  return () => {
-    clearTimeout(timer)
-    // A part passed over, its load ending late, leaves the cover of the part loading now where it is.
-    if (mine === covering) $('#v-loading').hidden = true
-  }
-}
+  },
+  hide: () => ($('#v-loading').hidden = true),
+})
+const coverWhileLoading = (job) => cover.start(job.id, thumbOf(job))
 
 /** The line under the view for each look of the part shown: { faces, deviation }. */
 let notes = null
@@ -428,6 +423,7 @@ async function showBefore(job) {
 }
 
 export async function showViewer(job, files, result) {
+  cover.pick(job.id)
   if (looking(job)) return showBefore(job)
   $('#d-viewer-wrap').classList.remove('looking')
   // A replacement piece (a broken part): the whole part shown with its deviation colours, the piece over it in orange.
@@ -469,6 +465,7 @@ export async function showViewer(job, files, result) {
       syncLook()
       setNote(t('The scan, aligned: the part is being modelled on it.'))
     } catch {
+      uncover()
       if (!passedOver(job)) wrap.hidden = true
     }
     return
@@ -547,6 +544,8 @@ export async function showViewer(job, files, result) {
     // The part made anew with Scan faces open: the scan's faces painted again, their buttons for the part as it is now.
     if (openTool === 'regions') showRegions().catch(() => {})
   } catch (err) {
+    // A view that could not start never came to its load.
+    uncover()
     if (passedOver(job)) return
     showDeviation(null)
     setNote(t('The 3D view could not start here ({error}); the pictures below show the model from every side.', { error: err.message }))

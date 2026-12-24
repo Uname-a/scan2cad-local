@@ -1282,7 +1282,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         const b = await readJson(req)
         return send(res, 200, jobs.summary(jobs.setAxes(mm[1], { up: String(b.up), x: String(b.x) })))
       } catch (err) {
-        return send(res, 400, { error: err.message })
+        return send(res, err.status ?? 400, { error: err.message, code: err.code })
       }
     }
     // Prepare the scan (prepare.js): { box, smooth, fillHolesMm, marks (marks.js; left out: as they are, null: none), preview }.
@@ -1292,7 +1292,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         const b = await readJson(req)
         return send(res, 200, jobs.summary(jobs.setPrepare(mm[1], b, { preview: b.preview === true })))
       } catch (err) {
-        return send(res, err.status ?? 400, { error: err.message })
+        return send(res, err.status ?? 400, { error: err.message, code: err.code })
       }
     }
     // A scan looked at before it runs (look.js): GET what it is — its counts, its size in the units it is read in, what
@@ -1598,7 +1598,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       try {
         return send(res, 200, jobs.summary(jobs.rerunInUnits(mm[1], String((await readJson(req)).units))))
       } catch (err) {
-        return send(res, 400, { error: err.message })
+        return send(res, err.status ?? 400, { error: err.message, code: err.code })
       }
     }
     // A section of the part over the scan (sections.js), as a picture or a DXF for CAD.
@@ -1662,7 +1662,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       try {
         return send(res, 200, jobs.summary(jobs.resume(mm[1])))
       } catch (err) {
-        return send(res, 400, { error: err.message })
+        return send(res, err.status ?? 400, { error: err.message, code: err.code })
       }
     }
     // The person's own AI agent over the app's MCP server (external.js, bin/scan2cad-mcp.mjs): the jobs waiting for
@@ -1732,7 +1732,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         jobs.cancel(mm[1])
         return send(res, 200, { ok: true })
       } catch (err) {
-        return send(res, 400, { error: err.message })
+        return send(res, err.status ?? 400, { error: err.message, code: err.code })
       }
     }
     // What was sent to the AI model, in order and with sizes (AUDIT F9, transcript.js); the pictures come from /seen/.
@@ -1843,7 +1843,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
           // preview: tried first (ROADMAP C2), measured against the scan, nothing kept.
           return send(res, 200, jobs.summary(jobs.edit(j.id, b.preview === true ? { edits: b.edits, preview: true } : { edits: b.edits })))
         } catch (err) {
-          return send(res, 400, { error: err.message })
+          return send(res, err.status ?? 400, { error: err.message, code: err.code })
         }
       }
     }

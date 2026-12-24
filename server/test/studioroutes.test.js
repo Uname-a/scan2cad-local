@@ -65,3 +65,32 @@ test('back to an earlier version is refused while the part is open in Studio, an
   assert.equal(after.status, 400)
   assert.doesNotMatch(after.body.error, /Studio/)
 })
+
+test('a part open in Studio is not built again nor changed from the main window, and only then', async (t) => {
+  const [open, other] = [(await post('/api/jobs', { name: 'f.stl' })).body.id, (await post('/api/jobs', { name: 'g.stl' })).body.id]
+  // Held, so that nothing runs here: what is let through only waits.
+  await post('/api/queue', { paused: true })
+  const finished = { status: 'done', stage: 'report', progress: 100, finished: '2026-12-23T10:00:00Z', result: { withinT: 99 } }
+  for (const id of [open, other]) {
+    fs.writeFileSync(svc.jobs.inputPath(id, 'a.stl'), 'solid x')
+    fs.writeFileSync(path.join(svc.jobs.dirOf(id), 'result.json'), '{}')
+    Object.assign(svc.jobs.get(id), structuredClone(finished))
+  }
+  // A change the app's stopping cut short, on offer to be made again.
+  const cut = { kind: 'edit', request: { revert: true }, at: '2026-12-23T10:00:00Z' }
+  svc.jobs.get(open).interrupted = cut
+  const before = JSON.stringify(svc.jobs.get(open))
+  const state = t.mock.method(Studio.prototype, 'state', () => ({ job: open }))
+  const asks = [['start'], ['axes', { up: '+x', x: '+y' }], ['units', { units: 'in' }], ['prepare', { smooth: 1, preview: true }], ['model', { revert: true }], ['resume']]
+  for (const [what, body] of asks) {
+    const no = await post(`/api/jobs/${open}/${what}`, body)
+    assert.deepEqual([what, no.status, no.body], [what, 409, { error: 'This part is open in Studio: update it or discard its changes there first.', code: 'busy' }])
+  }
+  assert.equal(JSON.stringify(svc.jobs.get(open)), before, 'left as it was')
+  // Studio's own "Update the part" goes through, and another part may wait its turn.
+  assert.equal((await post(`/api/jobs/${other}/start`)).body.status, 'queued')
+  assert.equal(svc.jobs.edit(open, { fromEngine: true, studio: [] }).status, 'queued')
+  svc.jobs.cancel(open)
+  state.mock.restore()
+  assert.equal((await post(`/api/jobs/${open}/start`)).body.status, 'queued')
+})

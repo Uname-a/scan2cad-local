@@ -723,15 +723,25 @@ export class JobStore {
     if (job.purpose === 'clean' && this.cleanBusy?.(job.id)) throw Object.assign(new Error('A change to its steps is being played: start it again when that is done.'), { status: 409 })
   }
 
+  /**
+   * What is open in Studio is not run from outside it: queued, it could no longer be updated from there, and the run
+   * would clear a scan with no part yet from under it. Studio's own hand-over is no such run.
+   */
+  #notInStudio(job) {
+    if (!this.inStudio?.(job.id)) return
+    throw Object.assign(new Error(job.status === BY_HAND ? 'It is open in Studio: update the part or discard what was done there first.' : 'This part is open in Studio: update it or discard its changes there first.'), { status: 409, code: 'busy' })
+  }
+
   start(id, { resume = false, was = {}, handed = null } = {}) {
     const job = this.jobs.get(id)
     if (!job) throw new Error('No such job')
     if (job.status === 'queued' || job.status === 'running') return job
     this.#cleanAtRest(job)
-    // Open in Studio on a scan with no part yet, the run would clear the scan from under it.
-    if (job.status === BY_HAND && !handed && this.inStudio?.(id)) {
+    try {
+      if (!handed) this.#notInStudio(job)
+    } catch (err) {
       Object.assign(job, was)
-      throw Object.assign(new Error('It is open in Studio: update the part or discard what was done there first.'), { status: 409 })
+      throw err
     }
     const input = path.join(this.dir, id, 'input')
     if (!fs.readdirSync(input).length) throw new Error('The job has no files yet.')
@@ -799,6 +809,7 @@ export class JobStore {
     if (!job?.interrupted) throw new Error('Nothing was cut short here.')
     if (job.interrupted.kind === 'edit') {
       const request = job.interrupted.request
+      this.#notInStudio(job)
       job.interrupted = null
       return this.edit(id, request)
     }
@@ -817,6 +828,7 @@ export class JobStore {
     if (!job) throw new Error('No such job')
     if (!FINISHED.has(job.status)) throw new Error('Only a finished part can be changed.')
     if (!fs.existsSync(path.join(this.dir, id, 'result.json'))) throw new Error('This job has no result to change.')
+    if (!request.studio) this.#notInStudio(job)
     // Tried first, nothing is kept of the change, nor of the part.
     if (!request.preview) this.#keep(job)
     // The version that holds the part as it stands: put back whole if the change fails part way (AUDIT-2026-11-30 J1).
@@ -910,6 +922,7 @@ export class JobStore {
     const job = this.jobs.get(id)
     if (!job) throw new Error('No such job')
     if (job.status === 'queued' || job.status === 'running') throw new Error('Wait for the job to finish first.')
+    if (preview) this.#notInStudio(job)
     const frame = this.frameFor(job)
     if (!frame) throw new Error('The scan is prepared in the 3D view: run the job first. Tick "Check the axes first" to stop before modelling, with the scan shown.')
     // Looked at before any run (look.js): the box is drawn on the scan as its file has it, and cut there.

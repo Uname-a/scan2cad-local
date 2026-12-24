@@ -138,6 +138,11 @@ Answer: `{ ok: true, name, size }`.
 
 Queue the job. Answer: its summary.
 
+A part open in [Studio](#studio-a-part-worked-on-by-hand-studio) is not run
+from outside it: `start`, `resume`, `axes`, `units`, `prepare` with
+`preview`, and a change (`POST …/model`) are refused with 409 and code
+`busy` until the part is updated there or its changes discarded.
+
 ### `POST /api/jobs/{id}/cancel`
 
 Cancel the job, queued or running. A cancelled run keeps its checkpoint.
@@ -841,8 +846,9 @@ prepared scan, with no body yet. The window is
 opened with `window.open('/studio.html#job=' + id)`.
 
 One part can be open at a time. While it is, no job starts (the queue waits,
-unpaused), no part is opened live or in Banana Scan, and the engine is not
-updated. `/api/state` `studio` says which part, and a `studio` event is sent as
+unpaused), the part itself is not built again or changed from outside
+([`start`](#post-apijobsidstart)), no part is opened live or in Banana Scan,
+and the engine is not updated. `/api/state` `studio` says which part, and a `studio` event is sent as
 it opens and as its session ends, whatever ended it.
 
 An error is `{ error, code }`, `error` a sentence for the person:

@@ -575,3 +575,54 @@ test('the nearest point found ring by ring is the one a search of every cell wit
   }
   assert.ok(found > 1000 && none > 300, `${found} found, ${none} with nothing in reach`)
 })
+
+test('the pieces found cell by cell are those of every pair of points tried, numbered by size, then by their lowest point', () => {
+  let r = 5
+  const R = () => (r = (r * 1664525 + 1013904223) % 4294967296) / 4294967296
+  const plain = ({ positions: P, count: n }, gap, only) => {
+    const of = Array.from({ length: n }, (_, i) => (only && !only[i] ? -1 : i))
+    const seen = new Uint8Array(n)
+    const groups = []
+    for (let i = 0; i < n; i++) {
+      if (of[i] < 0 || seen[i]) continue
+      const group = [i]
+      seen[i] = 1
+      for (const a of group) {
+        for (let b = 0; b < n; b++) {
+          if (of[b] < 0 || seen[b]) continue
+          const [x, y, z] = [0, 1, 2].map((k) => P[3 * a + k] - P[3 * b + k])
+          if (x * x + y * y + z * z > gap * gap) continue
+          seen[b] = 1
+          group.push(b)
+        }
+      }
+      groups.push(group)
+    }
+    groups.sort((a, b) => b.length - a.length || a[0] - b[0])
+    const labels = new Int32Array(n).fill(-1)
+    groups.forEach((g, k) => g.forEach((i) => (labels[i] = k)))
+    return { labels, sizes: groups.map((g) => g.length) }
+  }
+  const n = 700
+  const cloudOf = (at) => ({ count: n, positions: Float32Array.from({ length: 3 * n }, (_, i) => at(Math.floor(i / 3), i % 3)) })
+  const clouds = {
+    strewn: cloudOf(() => 12 * R()),
+    'on a lattice': cloudOf(() => Math.round(9 * R())),
+    'a sheet and lumps': cloudOf((i, a) => (i % 3 ? (a === 2 ? 0.1 * R() : 20 * R()) : 4 * (i % 5) + R())),
+    'strays far off': cloudOf((i, a) => (i % 50 ? 10 * R() : 1e6 * (i % 7) * (a + 1) - 3e6)),
+    'a broken file\'s strays': cloudOf((i) => (i % 90 ? 10 * R() : 3e9 * (1 + (i % 4)))),
+  }
+  const some = Uint8Array.from({ length: n }, () => (R() < 0.6 ? 1 : 0))
+  let many = 0
+  for (const [name, cloud] of Object.entries(clouds)) {
+    for (const gap of [0.4, 1, 1.5, 4]) {
+      for (const only of [null, some]) {
+        const got = components(cloud, gap, only)
+        assert.deepEqual(got, plain(cloud, gap, only), `${name}, ${gap} mm${only ? ', some of the points' : ''}`)
+        if (got.sizes.length > 5) many++
+      }
+    }
+  }
+  assert.ok(many > 15, `${many} in several pieces`)
+  assert.deepEqual(components(clouds.strewn, 1, new Uint8Array(n)), { labels: new Int32Array(n).fill(-1), sizes: [] })
+})

@@ -318,6 +318,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   card tells inside from outside, 31 s; the job's log says so. The meshes are
   otherwise the same to the last bit, with a card or without.
 
+- **Finding a scan's loose pieces is some ten times faster on a large cloud.** On
+  2.9 million points 0.7 s of processor time for 7.9, the same pieces. It is
+  behind taking loose bits away, the walls and background, clamps, marker
+  dots, selecting a piece and the AI's look at a cleanup.
+
 - **The AI's close-ups of a loose piece show it whole.** While cleaning a scan
   with the AI's help, a wall of the part in front of the piece, outside the
   picture, cut a gap in it: of a bit beside the cap, the lower half was gone.

@@ -11,7 +11,8 @@ import { undoFor } from './undotools.js'
 const fields = () => [...document.querySelectorAll('#d-tree input[data-type]')]
 const nameOf = (i) => `${i.dataset.type}/${i.dataset.sketch ?? ''}/${i.dataset.id}`
 
-const now = () =>
+/** All that is changed and not made yet, as it stands. */
+export const now = () =>
   structuredClone({
     numbers: Object.fromEntries(fields().filter((i) => i.value !== i.dataset.orig).map((i) => [nameOf(i), i.value])),
     asked,
@@ -20,7 +21,8 @@ const now = () =>
     faces: faceEdits,
   })
 
-function put(state) {
+/** Things put as a state has them. */
+export function put(state) {
   const s = structuredClone(state)
   for (const i of fields()) i.value = s.numbers[nameOf(i)] ?? i.dataset.orig
   setAsked(s.asked)

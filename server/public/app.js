@@ -63,6 +63,7 @@ import './app/updates.js'
 import './app/scanners.js'
 import './app/viewmenus.js'
 import './app/tour.js'
+import { keepEdits } from './app/keptedits.js'
 
 // Choices before and around a run (choices.js): the cost, presets, building again with another model, comparing runs.
 initCalibration({ api, state: () => state, refresh: () => refresh() })
@@ -88,6 +89,7 @@ initSketcher({
     else if (ops.length) sketchEdits.set(sketch, ops)
     else sketchEdits.delete(sketch)
   },
+  stepped: keepEdits,
   closed: () => {
     noteEdits()
     trackChanges()

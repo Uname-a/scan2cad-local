@@ -778,6 +778,21 @@ again, and its files made again; its status becomes `changed`. A change that
 cannot be made leaves the part as it was, with `job.error` saying why. Answer:
 the job's summary.
 
+### `GET /api/jobs/{id}/unsent`, `PUT …/unsent`
+
+The edits made under Features and in the sketch editor and not sent yet, kept
+beside the part (`unsent.js`), so a reload or a crash does not lose them.
+
+`GET` answers `{ finished, kept: [{ slot, at, state }] }`, the newest first:
+only those made on the part as it stands, told by `finished`, when its run
+finished (`null` where there is no finished part).
+
+`PUT { slot, finished, state, instead }` writes one: `slot` a name the page
+chooses, `finished` as `GET` gave it, `state` what is unsent (`null` takes the
+slot away), `instead` another slot to take away in the same writing. Answer:
+`{ ok, at }`. `409` with `code` `changed` where the part has changed since.
+All of them go once the part is changed or built again.
+
 ### `POST /api/jobs/{id}/banana`
 
 Edit a finished part by hand in Banana Scan's own window: `{ action }`.

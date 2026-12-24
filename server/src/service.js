@@ -52,6 +52,7 @@ import { readPointCloud } from './pointcloud.js'
 import { packReadings, readDeviationPly } from './deviation.js'
 import { withFrom } from './makers.js'
 import { planEdits } from './model.js'
+import { dropOldUnsent, keepUnsent, unsentOf } from './unsent.js'
 import { ENGINE_EDIT_FILE, improveInstruction, projectFiles, safeName } from './pipeline.js'
 import { detectHardware } from './hardware.js'
 import { RUNTIMES, PROVIDER_RUNTIME, IDLE_UNLOAD_MIN, localOverview, prepareLocalModel, runnerCheck } from './localModels.js'
@@ -524,6 +525,10 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
     } catch (err) {
       syslog(`${j.name}: its files could not be copied to the results folder: ${err.message}`)
     }
+  })
+  // Edits kept for the part as it was before a change or a new build are of it no more (unsent.js).
+  jobs.on((msg) => {
+    if (msg.type === 'finished' && msg.outcome === 'made') dropOldUnsent(jobs.dirOf(msg.id), { log: syslog })
   })
   const engineLog = []
   const origLog = engine.log
@@ -1840,6 +1845,19 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         } catch (err) {
           return send(res, 400, { error: err.message })
         }
+      }
+    }
+    // Edits under Features and in the sketch editor not yet sent, kept beside the part (unsent.js, STUDIO.md W54).
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/unsent$/)
+    if (mm && (m === 'GET' || m === 'PUT')) {
+      if (!jobs.get(mm[1])) return send(res, 404, { error: 'No such job' })
+      const dir = jobs.dirOf(mm[1])
+      if (m === 'GET') return send(res, 200, unsentOf(dir, { log: syslog }))
+      const b = await readJson(req, 4e6)
+      try {
+        return send(res, 200, keepUnsent(dir, b, { log: syslog }))
+      } catch (err) {
+        return send(res, err.code === 'changed' ? 409 : 400, { error: err.message, code: err.code ?? null })
       }
     }
     // A finished part edited by hand in Banana Scan's own window: { action: open | take | discard }. Open holds the

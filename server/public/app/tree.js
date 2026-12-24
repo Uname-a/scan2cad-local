@@ -13,6 +13,7 @@ import { showFaceEdits } from '../tools/faces.js'
 import { isDeleted, setAsked, showFeatureStates, stateEdits } from './featureacts.js'
 import { forgetFeature, syncFeature } from './featurelink.js'
 import { forgetEdits, noteEdits } from './featureundo.js'
+import { keepEdits, mayLetGo, offerKept } from './keptedits.js'
 import { showAddFeature } from './pointing.js'
 import { openSettings } from './settings.js'
 import { setAvail } from '../tools/bar.js'
@@ -87,13 +88,12 @@ export const sketchEdits = new Map()
 export const newSketches = []
 /** Faces deleted or combined on the part and not yet made (tools/faces.js), in the order they were: each on the part the ones before it left. */
 export const faceEdits = []
-let newId = 0
 const newSketchEdit = ({ plane, ops, extrude }) => ({ type: 'newsketch', plane, ops, extrude })
-/** A new sketch opened in the editor: one drawn already, or on a plane. */
-export function drawNew(of) {
+/** A new sketch opened in the editor: one drawn already, or on a plane. had: its steps under Features, where it opens with others (keptedits.js). */
+export function drawNew(of, { had } = {}) {
   if (!tree?.data || tree.busy) return
-  const n = of.id ? of : { id: ++newId, ops: [], extrude: { op: 'join', depth: 5 }, ...of }
-  openSketch({ job: tree.jobId, sketch: { new: n.plane, id: n.id }, name: n.words, T: detail?.result?.tolerance?.T ?? 0.1, ops: n.ops, about: n })
+  const n = of.id ? of : { id: Math.max(0, ...newSketches.map((x) => x.id)) + 1, ops: [], extrude: { op: 'join', depth: 5 }, ...of }
+  openSketch({ job: tree.jobId, sketch: { new: n.plane, id: n.id }, name: n.words, T: detail?.result?.tolerance?.T ?? 0.1, ops: n.ops, had, about: n })
 }
 /** What the editor leaves with: kept with the part's other changes, or let go where nothing was drawn. */
 export function keepNew(n, ops) {
@@ -238,6 +238,7 @@ export function trackChanges() {
     : busy && tree?.asking
       ? t('The AI model is making your change…')
       : t('The AI model ({model}) makes it, checks it against the scan and exports the part again. Back to the part as built undoes it.', { model: llm.model })
+  keepEdits()
   $('#t-note').textContent = busy
     ? tree?.asking
       ? t('The AI model is making your change…')
@@ -312,6 +313,7 @@ export async function showTree(job) {
   tree.data = data
   renderTree(job, data)
   liveShown(job.id)
+  offerKept()
 }
 
 $('#d-tree').addEventListener('input', (e) => {
@@ -379,6 +381,7 @@ export async function sendTree(body, errorBox = '#t-error') {
   const jobId = tree?.jobId
   if (!jobId) return
   $(errorBox).hidden = true
+  if (!body.preview && !(await mayLetGo())) return
   try {
     await api(`/api/jobs/${jobId}/model`, { method: 'POST', body: JSON.stringify(body) })
     // Another part picked while it was sent: its tree is not the one being rebuilt.

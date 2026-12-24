@@ -83,6 +83,7 @@ const MAIN = {
  *   solve({ job, sketch, about, ops, seq, cut })   { sheet, refused?: { at, why }, cut?, superseded? } (live.js sketch)
  *   show(), hide()      the editor put up and away
  *   scan                what is shown under the sketch, kept (sketchscan.js)
+ *   stepped()           a step made, taken back or answered (sketchNow)
  *   keep(sketch, ops, about), editsWith(…), api   the main window's: Done keeps the steps, "Check the part" tries them
  *   done(ops), cancel(ops)   in their place, where the steps are made already: Done and Cancel wait for them, and the
  *                       editor stays, saying why, where one throws
@@ -141,12 +142,15 @@ export function sketchKey(e) {
   stepBack()
 }
 
+/** The sketch open and its steps, changed: from those it was opened with; null for none. */
+export const sketchNow = () => s && { sketch: s.about ? null : s.sketch, about: s.about, ops: [...s.ops], changed: JSON.stringify(s.ops) !== s.had }
+
 /** The editor away as it is, nothing kept or taken back: what it worked in is gone. */
 export const dropSketch = () => s && close()
 
-/** Open a sketch of the part, with the steps it has been changed by already. fresh: made just now, and gone again with Cancel. */
-export async function openSketch({ job, sketch, name, T, ops = [], first = [], about = null, fresh = false }) {
-  s = { job, sketch, name, T, about, fresh, ending: false, asked: null, ops: [...ops, ...first], had: JSON.stringify(ops), redo: [], sheet: null, cut: null, pts: [], read: [], readings: new Map(), picked: [], tool: 'select', drawing: [], drag: null, at: null, view: null, busy: true, ended: false }
+/** Open a sketch of the part, with the steps it has been changed by already. fresh: made just now, and gone again with Cancel. had: the steps Cancel goes back to, where ops are others, kept from before (app/keptedits.js). */
+export async function openSketch({ job, sketch, name, T, ops = [], first = [], about = null, fresh = false, had = ops }) {
+  s = { job, sketch, name, T, about, fresh, ending: false, asked: null, ops: [...ops, ...first], had: JSON.stringify(had), replay: had !== ops, redo: [], sheet: null, cut: null, pts: [], read: [], readings: new Map(), picked: [], tool: 'select', drawing: [], drag: null, at: null, view: null, busy: true, ended: false }
   const mine = s
   $('#sk-name').textContent = name
   $('#sk-offset').value = '0'
@@ -215,9 +219,12 @@ async function solve(cut) {
     const size = b ? Math.max(b.max[0] - b.min[0], b.max[1] - b.min[1]) : 10
     s.pts = densified(r.cut.chains, Math.max(0.1, size / 600))
   }
+  const kept = s.replay
+  s.replay = false
   if (r.refused) {
+    const out = s.ops.length - r.refused.at
     s.ops = s.ops.slice(0, r.refused.at)
-    say(t('This cannot be done: {why}', { why: r.refused.why }))
+    say(kept ? tn(out, 'Step {at} of those kept cannot be made any more, and is left out: {why}', 'Step {at} of those kept cannot be made any more, and the last {n} are left out: {why}', { at: r.refused.at + 1, why: r.refused.why }) : t('This cannot be done: {why}', { why: r.refused.why }))
   } else say(r.sheet.short ? t('A relation or a dimension holds it: it did not go all the way. Let go of that first.') : null)
   reread()
   s.picked = s.picked.filter((x) => piece(x.piece))
@@ -624,6 +631,7 @@ function drawingPath(px) {
 
 function buttons() {
   if (!s) return
+  app.stepped?.()
   const over = s.ended || s.ending
   $('#sk-undo').disabled = !s.ops.length || over
   $('#sk-redo').disabled = !s.redo.length || over

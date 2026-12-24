@@ -31,6 +31,7 @@ import { pickTab, syncTabs, tabAvail } from './tabs.js'
 import { showTree, showTried, tree, treeEdits } from './tree.js'
 import { showUpload, uploads } from './upload.js'
 import { showSections, showViewer } from './view.js'
+import { editsKept } from './keptedits.js'
 import { showClean } from '../clean/workspace.js'
 import { badgeOf, failureOf, grade, notCleaned, opensCount, routeWord, stageWord, statusLine } from './words.js'
 
@@ -38,8 +39,9 @@ import { badgeOf, failureOf, grade, notCleaned, opensCount, routeWord, stageWord
 let picking = 0
 export async function select(id, { keepSide = false } = {}) {
   // Changes under Features not yet made are let go with the part: asked first, as Settings and the sketch editor ask
-  // (AUDIT-2026-11-30 U5). Not once they are sent, while the part is rebuilt with them.
-  if (selected !== id && unmadeEdits() && !(await ask(t('Open another part? Your changes under Features are not made yet, and are let go.'), { ok: t('Discard changes'), safe: true }))) return
+  // (AUDIT-2026-11-30 U5). Not once they are sent, while the part is rebuilt with them, nor where they are kept beside
+  // the part, to be offered when it is shown again (keptedits.js).
+  if (selected !== id && unmadeEdits() && !editsKept() && !(await ask(t('Open another part? Your changes under Features are not made yet, and are let go.'), { ok: t('Discard changes'), safe: true }))) return
   const ticket = ++picking
   const changed = selected !== id
   setSelected(id)

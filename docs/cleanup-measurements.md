@@ -2811,7 +2811,57 @@ one in another. The step sorts the cloud once for a row, not once for each:
 before and 7.0 s after; Grow and Shrink in turn, 40 of them, 111 s and 5.9 s;
 on the 185,964, 1.4 s and 0.2 s. The same points each time.
 
+**How large a scan may be before it slows (23 December, after).** "Fused
+1129_1" (2,880,632 points with normals) laid side by side, in one process, the
+machine 60 to 100 % busy, growing by 0.6 mm:
+
+| | 5,761,264 | 11,522,528 | 14,403,160 |
+|---|---|---|---|
+| A ball | 0.05 s | 0.09 s | 0.08 s |
+| Its first Grow | 4.1 s | 8.1 s | 10.3 s |
+| The first Item | 92 s | 63 s | 80 s |
+| Grow after the Item, three times | 0.16 to 0.17 s | 0.33 to 0.40 s | 2.4 to 3.2 s |
+| Held at the end | 343 MB | 654 MB | 726 MB, some let go |
+
+So the 768 MB are met between 11.5 and 14.4 million points here, and past them
+every selection takes seconds that took a third of one. What is sorted to grow
+by takes 22 bytes a point here and up to 39 by a distance shorter against the
+points' spacing: the page counts with 39 and calls a scan large from about 11.5
+million points with normals, 13.9 million without. It says so once, beside
+"working…"; and on any scan of a million points or more once a selection has
+taken 5 s, as a first Item does long before the memory is full.
+
 **Tests:** `server/test/selectkept.test.js` (sixteen steps in a row on three
 made-up clouds, with scans and a plane hiding and without, against every
 part worked out afresh; the cloud held, read again and let go; clicks made
 one).
+
+## The Smooth brush: a whole stroke (23 December)
+
+A stroke was cut at its first 200 places without a word, and each place was a
+pass of the engine's smoothing over the whole mesh. A stroke is now one pass,
+over the vertices any of its places covers. The machine was 60 to 100 % busy;
+one run each.
+
+| Mesh | Stroke | Smoothing, before | after |
+|---|---|---|---|
+| 296,716 triangles | 6 places | 10.5 s | 0.98 s |
+| 296,716 | 200 places | not run: about 350 s at 1.75 s a place | 1.0 s |
+| 286,390 | 453 places, painted in the page | cut at 200 | 3.3 s |
+| 4,355,686 | 6 places | 148 s | 34.8 s |
+| 4,355,686 | 200 places | not run | 56.7 s |
+
+The whole wait is longer, since every step on the mesh is made again and a
+texture laid on again: 1 to 2 minutes on the textured mesh, about 3.4 minutes
+on the large one. The line under the view says how long the last one took,
+from 20 s on. A stroke holds 3,600 places, as the selecting Brush does; past
+that the page says that no more is painted.
+
+## Finding marker dots: the load, not a fault (23 December)
+
+Dots took 39 s on the 185,964 points on a busy machine. Again with the profile,
+the machine 99 % busy: 51.2 s by the clock, 17.1 s of processor time, so two
+thirds of it was waiting for a turn. Of the work, 59 % is the search for raised
+discs (a ring fitted at every millimetre of the surface) and 37 % the nearest
+neighbours of every point, for the normals and the holes. No single cause
+stands out, and nothing was changed. Not measured on a quiet machine.

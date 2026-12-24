@@ -4,6 +4,7 @@
 
 import { $ } from '../app/core.js'
 import { t } from '../i18n.js'
+import { smoothKeys } from './stroke.js'
 import { howOf } from './viewmouse.js'
 
 /** The tools that select: points, or with the strip turned to the mesh its triangles (STUDIO.md W11). */
@@ -22,14 +23,14 @@ export const offered = (b) => Boolean(b) && !b.disabled && !b.closest('[hidden]:
 /** The button of a tool that can be pressed now, or null: a key works only where there is one (W14). */
 export const toolButton = (name) => [...document.querySelectorAll(`[data-cl-tool="${name}"]`)].find(offered) ?? null
 
-/** The keys of the tool held, for the line under the view. */
-export function keysOf(tool, split = false) {
+/** The keys of the tool held, for the line under the view. took: how long the last change to the mesh took, ms. */
+export function keysOf(tool, split = false, took = 0) {
   if (split) return t('Click a point in each view · Drag turns · Shift + drag moves · the wheel zooms')
   if (tool === 'orbit') return t('Drag turns · Shift + drag moves · the wheel zooms · Ctrl + D shows the whole scan')
   if (tool === 'polygon') return t('Click the corners, then Enter · Ctrl + drag turns · Shift + drag moves · Ctrl + Shift takes away · Del deletes · Esc lets go')
   if (tool === 'line') return t('Drag a line: the side its arrow points to is selected · Ctrl + drag turns · Shift + drag moves · Del deletes · Esc lets go')
   if (tool === 'brush') return t('Drag paints · [ and ] change the size · Ctrl + drag turns · Shift + drag moves · Ctrl + Shift takes away · Del deletes · Esc lets go')
-  if (tool === 'msmooth') return t('Drag smooths the mesh · [ and ] change the size · Ctrl + drag turns · Shift + drag moves')
+  if (tool === 'msmooth') return smoothKeys(took)
   if (tool === 'piece' || tool === 'item') return t('Click selects · Drag turns · Shift + drag moves · Ctrl + Shift takes away · Del deletes · Esc lets go')
   if (CLICKS.has(tool)) return t('Click to pick · Drag turns · Shift + drag moves · Esc starts again')
   return t('Drag selects · Ctrl + drag turns · Shift + drag moves · Ctrl + Shift takes away · Del deletes · Esc lets go')
@@ -88,8 +89,8 @@ export function initTakeAway() {
   window.addEventListener('blur', () => held(false))
 }
 
-/** The strip as it stands: { tool, target ('points' | 'mesh'), hasMesh, selected (whether anything is), split }. */
-export function showStrip({ tool, target, hasMesh, selected, split }) {
+/** The strip as it stands: { tool, target ('points' | 'mesh'), hasMesh, selected (whether anything is), split, took (keysOf) }. */
+export function showStrip({ tool, target, hasMesh, selected, split, took }) {
   const mesh = target === 'mesh'
   $('#cl-strip').hidden = split
   $('#cl-target').hidden = !hasMesh
@@ -111,6 +112,6 @@ export function showStrip({ tool, target, hasMesh, selected, split }) {
   $('#cl-fill-row').hidden = !mesh
   $('#cl-plane-mesh').hidden = !mesh
   $('#cl-size-row').hidden = split || !BRUSHES.has(tool)
-  $('#cl-keys').textContent = keysOf(tool, split)
+  $('#cl-keys').textContent = keysOf(tool, split, took)
   $('#cl-help').dataset.help = `clean-${tool}`
 }

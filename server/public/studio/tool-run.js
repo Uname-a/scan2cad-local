@@ -7,7 +7,7 @@
 import { t, tn } from '../i18n.js'
 import { helpsFor } from './fieldwords.js'
 import { fieldsOf, labelOf } from './formmodel.js'
-import { plainly } from './plaintext.js'
+import { forPerson, plainly } from './plaintext.js'
 
 export { plainly } from './plaintext.js'
 
@@ -150,10 +150,10 @@ export function fieldSpokenOf(message, held) {
   return found
 }
 
-/** The engine's own warnings worth a person's reading: not those that send a program to its guide. */
+/** The engine's own warnings worth a person's reading: not what sends a program to its guide. */
 export function warningsOf(json) {
   const all = [json?.warning, json?.warnings, json?.result?.warning].flat().filter(Boolean)
-  return all.map((w) => (typeof w === 'string' ? w : (w.message ?? w.text ?? ''))).filter((w) => w && !/guide_read/.test(w)).map(plainly)
+  return all.map((w) => (typeof w === 'string' ? w : (w.message ?? w.text ?? ''))).map((w) => forPerson(w)).filter(Boolean)
 }
 
 /** What is wrong with a comparison that read none of the scan, its box being off the part; '' where it read some. */

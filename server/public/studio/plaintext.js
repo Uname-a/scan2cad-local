@@ -9,8 +9,8 @@ import { labelOf } from './formmodel.js'
 
 /** A tool of the engine's by its name ("reverse.body.check", "scan_qa"): not a file's name ("scan.stl"). */
 const TOOL = /\b(?:reverse|element|scan|mesh|history|session|section|deviation|dimension|guide)(?:\.(?!(?:stl|ply|obj|3mf|ste?p|asc|xyz)\b)[a-z]\w*|_[a-z]+)/
-/** What is written for a program: such a name, or fields in braces. */
-const PROGRAM = new RegExp(String.raw`${TOOL.source}|\{\s*"?\w+"?\s*[:,}]`)
+/** What is written for a program: such a name, fields in braces, or the work order it is given by its guide. */
+const PROGRAM = new RegExp(String.raw`${TOOL.source}|\bcompare_in_deviation\b|\bno plan set\b|\bthe handover\b|\bin the chat\b|\bthe model guide\b|\{\s*"?\w+"?\s*[:,}]`)
 /** What the kernel said itself, at an end in brackets: "(Shelling: the kernel refused (…))". */
 const KERNEL = /^\([A-Z]\w+ing: /
 
@@ -47,12 +47,12 @@ function clauses(text, at = / — |; |(?<=[.!?]) (?=\S)/g) {
   return out
 }
 
-/** Without the clauses written for a program; the text as it is where nothing else would be left. */
-function withoutPrograms(text) {
+/** Without the clauses written for a program; where nothing else would be left, the text as it is, or none at all (bare). */
+function withoutPrograms(text, bare) {
   if (!PROGRAM.test(text)) return text
   const all = clauses(text)
   const kept = all.filter((c) => !PROGRAM.test(c.text))
-  if (!kept.length) return text
+  if (!kept.length) return bare ? '' : text
   const out = kept.map((c, i) => c.text + (i < kept.length - 1 ? c.sep : '')).join('')
   return /[.!?)]$/.test(out) ? out : `${out}.`
 }
@@ -74,8 +74,8 @@ const REWORDED = [
   [/^(.+) make no dimension on their own — name a type\.$/, (m) => t('{name} cannot be measured like this: choose a type, or add what to measure to.', { name: m[1] })],
 ]
 
-/** An engine's message without what only a program can use: the tools it names, JSON, the kernel's own errors, its features' numbers. */
-export function plainly(said) {
+/** An engine's message without what only a program can use: the tools it names, JSON, the kernel's own errors, its features' numbers. bare: nothing where all of it was for a program. */
+export function plainly(said, { bare = false } = {}) {
   let text = String(said ?? '').trim()
   for (const [is, words] of REWORDED) {
     const m = is.exec(text)
@@ -91,13 +91,42 @@ export function plainly(said) {
   text = without(text, (g) => PROGRAM.test(g) || KERNEL.test(g) || /^\((?:(?:feature|body) \d+|step \d+(?:, [^()]*)?|limit)\)$/.test(g))
   // The same inside a bracket that stays: "(plane, made by Pocket (feature 66))".
   text = text.replace(/ \(feature \d+\)/g, '')
-  text = withoutPrograms(text)
+  text = withoutPrograms(text, bare)
   return text
     .replace(NAMES, (x) => (x.includes('.') ? `“${x.split('.').map(labelOf).join(' › ')}”` : labelOf(x).toLowerCase()))
     .replace(/\bsource elements?\b/g, (x) => x.replace('source ', ''))
     .replace(/\bthe op\b/g, 'the operation')
     .replace(/\ba (?=(?:extrude|extract|offset)\b)/g, 'an ')
     .trim()
+}
+
+/** The answers' names that hold advice for a program, or why it was not given one: what to run next, what to tell the person. */
+const ADVICE = new Set(['next', 'say', 'targetWhy', 'pictureWhy', 'planWarning'])
+/** The names whose text somebody gave, or a file has: never read as the engine's words. */
+const GIVEN = new Set(['name', 'madeBy', 'fileName', 'path', 'text', 'mimeType', 'topic', 'title'])
+/** The gates the engine puts before a program's first feature: "no plan set: …; the model guide's §2 Building was not read: …". */
+const GATE = /(?:^|; )(?:no plan set\b|the model guide['’]s\b).*$/s
+
+/** An answer's text as a person reads it; '' where it was all for a program. */
+function answerText(said) {
+  const text = said.replace(GATE, '')
+  // A finding begins with its kind: "nearParallel 0.65° at …"; others stand in it: "onDatum", "maxRms".
+  return text && plainly(text, { bare: true }).replace(/^[a-z]+[A-Z]\w*(?= )/, (x) => labelOf(x)).replace(/(?<![\w“"'.])[a-z]+[A-Z][a-z]\w*/g, (x) => labelOf(x).toLowerCase())
+}
+
+/** An engine's answer as a person may read it: every text in it put plainly, and what only sends a program on left out. undefined where nothing is left. */
+export function forPerson(value, key = '') {
+  if (typeof value === 'string') return GIVEN.has(key) ? value : answerText(value) || undefined
+  if (value === null || typeof value !== 'object') return value
+  if (Array.isArray(value)) return value.map((x) => forPerson(x, key)).filter((x) => x !== undefined)
+  const out = {}
+  for (const [k, v] of Object.entries(value)) {
+    // "target: null" with its why is a thing never set.
+    if (ADVICE.has(k) || (v === null && ADVICE.has(`${k}Why`) && `${k}Why` in value)) continue
+    const said = forPerson(v, k)
+    if (said !== undefined) out[k] = said
+  }
+  return Object.keys(out).length || !Object.keys(value).length ? out : undefined
 }
 
 /** Longer than this, a text is shown by its first sentence. */

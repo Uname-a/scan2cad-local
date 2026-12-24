@@ -13,7 +13,8 @@ import { translatorFor } from '../locale.js'
 import { OPS } from './ops.js'
 import { MESH_OPS } from './meshops.js'
 import { captureWords } from '../capture/words.js'
-import { triedText, unsureText } from '../../public/clean/unsure.js'
+import { settledText, triedText, unsureText } from '../../public/clean/unsure.js'
+import { findingsOf } from './findings.js'
 
 const r3 = (v) => (Number.isFinite(Number(v)) ? +Number(v).toFixed(3) : null)
 
@@ -74,7 +75,7 @@ export function reportOf(state, { name = 'scan', capture = null } = {}) {
     made: new Date().toISOString(),
     preset: state.preset?.played ? state.preset.name : null,
     // The one click's check of itself (CLEANUP.md K75): the part kept, the steps tried again, what it is unsure of.
-    checked: state.preset?.played && state.preset.partKept != null ? { partKept: state.preset.partKept, tried: (state.preset.tried ?? []).filter((x) => x.kept).map((x) => ({ op: x.op, words: OPS[x.op]?.words ?? x.op, was: x.was, now: x.now })), unsure: state.preset.unsure ?? [] } : null,
+    checked: state.preset?.played && state.preset.partKept != null ? { partKept: state.preset.partKept, tried: (state.preset.tried ?? []).filter((x) => x.kept).map((x) => ({ op: x.op, words: OPS[x.op]?.words ?? x.op, was: x.was, now: x.now })), unsure: findingsOf(state).map(({ why, share, sure, name, at, answered }) => ({ why, share, sure, name, at, answered })) } : null,
     // What a scan taken through a scanner add-on was made with (CAPTURE.md Y13).
     capture: capture ?? null,
     scans: state.scans.map((s) => ({ name: s.name, points: s.count, format: s.format, units: s.units, unitsFrom: s.unitsFrom, placed: Array.isArray(s.pose) && s.pose.some((v, i) => v !== [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1][i]) })),
@@ -164,7 +165,7 @@ ${r.capture ? `<div class="dim">${H(t(mark('Scanned with {what}'), { what: sz.sa
 <h2>${H(t(mark('Steps')))}</h2>
 ${r.steps.length ? `<table><tr><th>${H(t(mark('Step')))}</th><th>${H(t(mark('Made')))}</th><th>${H(t(mark('What it did')))}</th></tr>${r.steps.map(stepRow).join('')}</table>` : `<p>${H(t(mark('No steps: the scan as read.')))}</p>`}
 <p>${H(t(mark('{kept} of {of} points kept.'), { kept: fmt(r.result.points), of: fmt(r.result.of) }))}${r.result.size ? ` ${H(t(mark('They span {size}.'), { size: sizeWords(r.result.size) }))}` : ''}</p>
-${r.checked ? `<h2>${H(t(mark('Checked by itself')))}</h2><p>${H(t(mark('Of the part as scanned, {pct} % kept.'), { pct: +(100 * r.checked.partKept).toFixed(2) }))}</p>${r.checked.tried.map((x) => `<p>${H(triedText(x, t(x.words), t))}</p>`).join('')}${r.checked.unsure.length ? `<p><b>${H(t(mark('Unsure of:')))}</b></p><ul>${r.checked.unsure.map((u) => `<li>${H(unsureText(u, t))}${u.at ? ` <span class="dim">(${u.at.map((v) => (sz.inches ? sz.num(Number(v), 1) : Number(v).toFixed(1))).join(', ')} ${sz.unit})</span>` : ''}</li>`).join('')}</ul>` : `<p>${H(t(mark('Nothing it was unsure of.')))}</p>`}` : ''}
+${r.checked ? `<h2>${H(t(mark('Checked by itself')))}</h2><p>${H(t(mark('Of the part as scanned, {pct} % kept.'), { pct: +(100 * r.checked.partKept).toFixed(2) }))}</p>${r.checked.tried.map((x) => `<p>${H(triedText(x, t(x.words), t))}</p>`).join('')}${r.checked.unsure.length ? `<p><b>${H(t(mark('Unsure of:')))}</b></p><ul>${r.checked.unsure.map((u) => `<li>${H(unsureText(u, t))}${u.answered ? `: <b>${H(settledText(u, u.answered, t))}</b>` : ''}${u.at ? ` <span class="dim">(${u.at.map((v) => (sz.inches ? sz.num(Number(v), 1) : Number(v).toFixed(1))).join(', ')} ${sz.unit})</span>` : ''}</li>`).join('')}</ul>` : `<p>${H(t(mark('Nothing it was unsure of.')))}</p>`}` : ''}
 <h2>${H(t(mark('Accuracy')))}</h2>
 <p>${H(r.moved.max > 0 ? t(mark('Smoothing moved no point more than {mm} mm.'), { mm: L(r.moved.max) }) : t(mark('No step moved a point: what is kept lies where it was scanned.')))}${r.moved.scaled ? ` ${H(r.moved.shifted > 0 ? t(mark('The scan was scaled on purpose: its points moved up to {mm} mm.'), { mm: L(r.moved.shifted) }) : t(mark('The scan was scaled on purpose.')))}` : ''}</p>
 <p>${H(t(mark('Made up rather than scanned: {dots} points where marker dots were, {holes} holes filled, {drawn} mm² drawn across where nothing was scanned.'), { dots: fmt(r.inferred.dotPoints), holes: fmt(r.inferred.holesFilled), drawn: sz.inches ? sz.area(r.inferred.drawnAcross) : fmt(r.inferred.drawnAcross) }))}</p>

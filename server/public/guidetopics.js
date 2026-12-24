@@ -126,6 +126,7 @@ export const GUIDE = [
       mark('When you sketch from the scan’s cut on a plane fitted to the scan, the scan is cut 0.25 mm to the side the arrow points to. Press Other side if that is the wrong one.'),
       mark('“Ask for a change” at the top of Studio takes a change in your own words, for the AI model set up in Settings or for your own AI agent: each thing it does shows as a step with the fit after it, Stop keeps what is done so far, and nothing is kept until you press “Update the part”.'),
       mark('A sketch that is shown can be picked by clicking one of its lines.'),
+      mark('If a sketch has several closed outlines, Extrude and Revolve list them when you press OK: click the ones to use, then OK again.'),
     ],
   },
   {

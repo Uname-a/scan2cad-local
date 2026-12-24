@@ -143,6 +143,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   in Studio: "Ask for a change", then "Let your own AI agent do it". You
   watch each step, Stop takes the part back, and nothing is kept until
   "Update the part". Tried with a script in the agent's place only.
+- **Studio says plainly why a tool was refused** and what to do, once and in
+  short, at the field it is about; the engine's long reason is behind "Read
+  more". A sketch with several closed outlines offers each to choose with a
+  click, and each field has a short description.
 - **Quitting the desktop app** no longer waits up to 4 seconds for its own
   page, and asking to quit twice no longer cuts the first quit short. Run
   from the sources, the desktop app keeps `SCANLOCAL_ENGINE_DIR`,

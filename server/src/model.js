@@ -11,6 +11,7 @@ import { isGone, orElse } from './afresh.js'
 import { checkFaceEdit, faceEditWord, makeFaceEdit } from './faceedits.js'
 import { checkFace, faceFeatures, faceWord } from './facefeature.js'
 import { madeFrom } from './makers.js'
+import { parametersRefused, patternOf } from './manycopies.js'
 import { addNewSketch, checkNewSketch, freeName, MAX_NEW } from './newsketch.js'
 import { checkOps, opsWords, playOps } from './sketchedit.js'
 import { wholeAnswer } from './spilled.js'
@@ -142,8 +143,9 @@ const round = (v) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 : v)
 /**
  * The tree for the page, from reverse.feature.list (brief and full) and
  * reverse.parameter.list: each feature with its status, its key number and
- * whether it can be edited here, each sketch with its dimensions, and what
- * each is made from (from: ids of sketches, of surfaces it cuts with).
+ * whether it can be edited here, each sketch with its dimensions, what
+ * each is made from (from: ids of sketches, of surfaces it cuts with), and
+ * how many copies a pattern makes of what (pattern: manycopies.js).
  */
 export function summarizeModel(brief, full, parameters) {
   const whole = new Map((full?.features ?? []).map((f) => [f.id, f]))
@@ -158,6 +160,7 @@ export function summarizeModel(brief, full, parameters) {
       status: b.status,
       ...(b.message ? { message: b.message } : {}),
       ...(madeFrom(f).length ? { from: madeFrom(f) } : {}),
+      ...(patternOf(f) ? { pattern: patternOf(f) } : {}),
     }
     if (b.value !== undefined && field) {
       Object.assign(row, { value: round(b.value), unit: b.unit, label: keyLabel(f), ...(expr ? { expr } : {}), editable: !expr && b.status !== 'rolled back' })
@@ -193,7 +196,10 @@ export async function readModel(call) {
   const brief = (await call('reverse_feature_list', { detail: 'brief' })).json
   const full = wholeAnswer((await call('reverse_feature_list', { detail: 'full' })).json)
   const parameters = (await call('reverse_parameter_list', {})).json
-  return summarizeModel(brief, full, parameters)
+  const tree = summarizeModel(brief, full, parameters)
+  // How many copies a pattern may make goes by the faces of what it copies.
+  if (tree.features.some((f) => f.pattern)) tree.bodies = ((await call('session_state', {})).json?.plugins?.reverse?.bodies ?? []).map(({ id, name, faces }) => ({ id, name, faces }))
+  return tree
 }
 
 /**
@@ -331,6 +337,8 @@ export function planEdits(tree, edits) {
       else adds.push({ kind: e.kind, at, size, depth, name: addName(tree, e.kind, size, adds) })
     } else problems.push('An unknown kind of change.')
   }
+  const many = parametersRefused(tree, params)
+  if (many) problems.push(many)
   for (const s of sheets) if (sketches.has(s.id)) problems.push(`${s.name}: change its dimensions in the sketch or in the list, not in both.`)
   if (problems.length) throw new Error(problems.join(' '))
   return { params, features, sketches: [...sketches.values()], sheets, states, adds }

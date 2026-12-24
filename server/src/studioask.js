@@ -34,14 +34,14 @@ import { runsHere } from './llm.js'
 import { languageName, languageOf } from './locale.js'
 import { configureLlm, INSTRUCTION_STEPS, instructionMessage, keyProblem, tokenLimit } from './pipeline.js'
 import { inTime } from './steplimit.js'
-import { StudioError } from './studio.js'
+import { BY_MODEL, StudioError } from './studio.js'
 
 /** How long a request may be, as the main window's. */
 export const ASK_CHARS = 2000
 /** Requests of a session kept to be shown. */
 const RUNS = 20
 /** What stands before a step's line, by who made it: the app's model, or the person's own agent. */
-const BY = { model: 'AI model', agent: 'Your AI agent' }
+const BY = { model: BY_MODEL, agent: 'Your AI agent' }
 /** How long the person's own agent has to take a change up, and may then go without a call; and may work with nobody watching. */
 export const COME_MS = 10 * 60 * 1000
 export const AWAY_MS = 10 * 60 * 1000

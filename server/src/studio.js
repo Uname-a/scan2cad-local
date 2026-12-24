@@ -43,6 +43,7 @@ import { isGone } from './afresh.js'
 import { writeFileAtomic } from './atomic.js'
 import { confineCall, opensSession, READS_INTO_PART } from './enginetools.js'
 import { readMakers } from './makers.js'
+import { toolRefused } from './manycopies.js'
 import { summarizeModel } from './model.js'
 import { BY_HAND, handProject } from './byhand.js'
 import { closedSolid, ENGINE_EDIT_FILE, projectFiles, waitForBodies } from './pipeline.js'
@@ -81,6 +82,9 @@ export class StudioError extends Error {
     this.code = code
   }
 }
+
+/** What stands before the line of a step the app's own AI model made (studioask.js). */
+export const BY_MODEL = 'AI model'
 
 /** Codes the service answers with 409; any other is 400. */
 export const STUDIO_CONFLICTS = new Set(['busy', 'ended', 'stopped', 'lost', 'engine'])
@@ -867,6 +871,9 @@ export class Studio {
           throw Object.assign(new StudioError('lost', over ? twiceWords(null, s.asked.before !== undefined) : 'The engine stopped answering after your last call, and was started afresh. This call was not made. The part is as it was last saved.'), { state: s.state, over })
         }
         const call = step ? (name, given) => inTime(calls.call(name, given), { ms: this.stepMs, signal: calls.signal }) : calls.call
+        // The app's own AI model decides for itself; anyone else's slip is not sent.
+        const many = by === BY_MODEL ? null : toolRefused(tool, checked.args, s.state)
+        if (many) return no(many)
         let r = null
         let refused = null
         try {

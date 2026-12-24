@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { AUTOSAVE_FILE, didLine, QUIET_MS, Studio, toolChanges, toolList } from '../src/studio.js'
+import { BY_MODEL, AUTOSAVE_FILE, didLine, QUIET_MS, Studio, toolChanges, toolList } from '../src/studio.js'
 import { ENGINE_EDIT_FILE, studioNote } from '../src/pipeline.js'
 
 const SOLID = { bodies: [{ closed: true, solids: 1 }] }
@@ -183,6 +183,17 @@ test('a call: confined to the job, its answer and the state after it, a refusal 
   assert.deepEqual([no.ok, no.error, no.state], [false, 'There is no such edge.', undefined])
   await studio.call('j1', 'reverse_export_step', { path: 'mine.step' })
   assert.equal(calls.findLast((c) => c[0] === 'reverse_export_step')[1].path, path.join(dir, 'input', 'mine.step'))
+  await studio.close()
+})
+
+test('more copies than the engine can hold are not sent, but by the app’s own AI model', async () => {
+  const { studio, calls } = rig()
+  await studio.open('j1')
+  const many = { feature: { kind: 'pattern', name: 'Row', body: 64, mode: 'linear', axis: 'x', step: 9, count: 100000 } }
+  const n = calls.length
+  for (const by of [null, 'Your AI agent']) assert.match((await studio.call('j1', 'reverse_feature_add', many, { by })).error, /^Row: That makes 100,000 copies/)
+  assert.equal(calls.length, n, 'none reached the engine')
+  assert.equal((await studio.call('j1', 'reverse_feature_add', many, { by: BY_MODEL })).ok, true)
   await studio.close()
 })
 

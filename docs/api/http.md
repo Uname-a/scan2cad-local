@@ -774,7 +774,8 @@ sorted ahead of the first `grow` by that much; answer `{ prepared: true }`.
 The part's feature tree (`model.json`): `{ tree, edits, canRevert }`. `tree`
 has `parameters` (`id`, `name`, `expression`, `value`, `unit`) and `features`
 (`id`, `name`, `kind`, `status`, `label`, `value`, `unit`, `editable`, and a
-sketch's `dimensions`). `edits` are the changes made so far. `canRevert` says
+sketch's `dimensions`, a pattern's `pattern`: its counts and what drives them).
+A part with a pattern has `bodies` too (`id`, `name`, `faces`). `edits` are the changes made so far. `canRevert` says
 whether the part as first built can be returned to. `404` when the part has
 no tree.
 
@@ -784,7 +785,7 @@ Queue a change to the finished part. One of:
 
 | Body | What |
 |---|---|
-| `{ edits: [...] }` | Numbers changed, or a fillet, chamfer or hole added, as in [`scan2cad_set`](mcp.md#scan2cad_set). Checked against the tree before the job is queued. |
+| `{ edits: [...] }` | Numbers changed, or a fillet, chamfer or hole added, as in [`scan2cad_set`](mcp.md#scan2cad_set). Checked against the tree before the job is queued; a number that makes more copies in a pattern than the engine can hold is refused, with how many it can. |
 | `{ edits: [{ type: "faces", op, faces, whole }] }` | Faces of the part deleted (`op: "delete"`), the faces round them closing the gap, or combined into one (`op: "combine"`), a line, arc or curve drawn in their place where they are pieces of one extruded sketch, else the largest running on over the others. `faces`: each `{ kind, at, way, area }` as `GET …/faces` gives it. `whole: true` (delete) takes the rest of the hole, boss or round each is part of. |
 | `{ edits: [{ type: "suppress", id, on }, { type: "remove", id }, { type: "rollback", after }] }` | A feature left out of the part (`on: true`) or brought back (`on: false`), taken out of the list, or the part rolled back to stand as it did after a feature (`after: null`: every feature again). With numbers changed too, those are made first; what is added comes after. Refused where another feature cannot be built without it. |
 | `{ edits: [...], preview: true }` | Tried first, measured against the scan, nothing kept. |

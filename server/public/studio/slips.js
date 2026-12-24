@@ -6,8 +6,10 @@
 // and hardly anyone means. The fields are told by what the schema says of them,
 // never by the tool. No page needed: node tests it.
 
+import { ASK, FACES, MOST, tooMany } from '../copies.js'
 import { num } from '../format.js'
-import { t, tn } from '../i18n.js'
+import { valuesOf, worksOutTo } from '../formula.js'
+import { t } from '../i18n.js'
 import { inches, tu } from '../lengths.js'
 import { Kept, isLength, numberOf, rawOf } from './formmodel.js'
 
@@ -15,25 +17,20 @@ import { Kept, isLength, numberOf, rawOf } from './formmodel.js'
 export const FAR = 100
 /** And under this, mm: the page shows no less. */
 export const LEAST = 0.001
-/**
- * Faces of all the copies together, measured on this app's test part (43 faces, Banana Scan 0.15.11): 25 copies were
- * built and shown in 17 s, 50 in 50 s, 200 (8600 faces) in four minutes. 800 still built, with no time left to show them.
- */
-export const ASK = 1500
-export const MOST = 10000
+/** Faces of all the copies together: asked about over ASK, not sent over MOST (../copies.js, which the service reads too). */
+export { ASK, MOST }
 /** Turns asked about: a coil of 20 took the engine 110 s, a thread of 200 took 147 s. It gives up by itself after 300 s, so none are refused. */
 export const COILS = 15
 export const THREADS = 100
-/** Faces a body is taken to have where the part does not say. */
-const FACES = 50
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const blank = (v) => v === undefined || v === null || v === ''
 const NUMBERS = ['number', 'integer', 'expression']
 
+const textOf = (raw) => String((isObject(raw) ? raw.text : raw) ?? '').trim()
 /** A number as the form holds it: typed, or a parameter's by its name. NaN for a formula, and for nothing. */
 function read(raw, parameters = []) {
-  const text = String((isObject(raw) ? raw.text : raw) ?? '').trim()
+  const text = textOf(raw)
   const n = numberOf(text)
   return Number.isNaN(n) && text ? Number(parameters.find((p) => p.name === text)?.value ?? NaN) : n
 }
@@ -70,7 +67,8 @@ function copiesOf(fields, raw, parameters) {
     if (!m || !NUMBERS.includes(f.kind) || f.max !== undefined) continue
     const other = m[1] && fields.find((x) => x.key === `axis${m[1]}`)
     if (other && blank(raw[other.key])) continue
-    const n = Math.abs(read(raw[f.key], parameters))
+    const typed = read(raw[f.key], parameters)
+    const n = Math.abs(Number.isNaN(typed) ? worksOutTo(textOf(raw[f.key]), valuesOf(parameters)) : typed)
     if (!Number.isFinite(n)) continue
     if (path === null || n > all) path = f.key
     all = (all ?? 1) * n
@@ -122,10 +120,9 @@ export function slipsOf(fields, raw, about = {}) {
       const all = made.n * faces
       if (all <= ASK) return
       const at = path ? `${path}.${made.path}` : made.path
-      const n = num(made.n)
-      const most = roundDown(MOST / faces)
-      if (all > MOST) out.push({ path: at, key: `${at}=${made.n}`, stop: true, text: tn(most, 'That makes {copies} copies. The engine could run out of memory and build nothing more: {n} copy of this body at most.', 'That makes {copies} copies. The engine could run out of memory and build nothing more: {n} copies of this body at most.', { copies: n, n: num(most) }) })
-      else out.push({ path: at, key: `${at}=${made.n}`, text: t('That makes {copies} copies. Building and showing them can take minutes.', { copies: n }) })
+      const no = tooMany(made.n, faces)
+      if (no) out.push({ path: at, key: `${at}=${made.n}`, stop: true, text: no })
+      else out.push({ path: at, key: `${at}=${made.n}`, text: t('That makes {copies} copies. Building and showing them can take minutes.', { copies: num(made.n) }) })
     },
     number(f, r, path, beside, tuple) {
       if (!(size > 0) || !lengthNow(f, beside)) return
@@ -147,11 +144,6 @@ function groupAt(raw, fields, parameters) {
   let n = null
   walk(fields, raw, { group: (own, held) => (n ??= copiesOf(own, held, parameters)?.n ?? null) })
   return n
-}
-/** To a figure easily read: 465 → 460. */
-const roundDown = (v) => {
-  const ten = 10 ** Math.max(0, Math.floor(Math.log10(v)) - 1)
-  return Math.max(2, Math.floor(v / ten) * ten)
 }
 
 /**

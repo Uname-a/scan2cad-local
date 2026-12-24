@@ -756,7 +756,13 @@ How much a selection takes of every point: `{ selection, first, box? }`.
 Answer: `{ count, total, size, first }`, `first` a byte for each of the first
 `first` points (those inside `box`, with one), 1 where selected, in base64:
 the points `…/clean/points` gave, marked. `size`: the box of every point
-selected, `{ min, max, size }` in mm, `null` when none is.
+selected, `{ min, max, size }` in mm, `null` when none is. The points of the
+cleanup last asked about, and what its last selections came to, are kept in
+memory for three minutes, so a selection that holds the one before (grown,
+shrunk, inverted, one more shape joined to it) goes on from there. With
+`{ prepare: true, by? }` nothing is selected: the points are read and their
+pieces told apart ahead of the first `item` or `piece` and, with `by` (mm),
+sorted ahead of the first `grow` by that much; answer `{ prepared: true }`.
 
 ## Changing a finished part
 

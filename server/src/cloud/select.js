@@ -35,9 +35,10 @@
 // not; and in a shape on screen that takes only what is seen, what was not shown hides nothing behind it. Kept with
 // the selection, so a step replays the same; without it every point counts, as before.
 
-import { Grid, spacingOf } from './grid.js'
+import { spacingOf } from './grid.js'
 import { baseMask, components, pieceAt, scorePieces } from './clusters.js'
 import { itemMask } from './item.js'
+import { Reach } from './growmask.js'
 import { planeThrough, planeWhy } from '../../public/clean/plane3.js'
 import { polygonTest, project, shapeTest } from '../../public/clean/shapes.js'
 
@@ -228,21 +229,29 @@ function shownMask(shown, cloud) {
 
 /**
  * A selection's whole meaning into an empty mask: its kind, then inverted, then less what was not shown. last: the
- * mask of what was shown made last, for a selection of many shapes drawn on the same view.
+ * mask of what was shown made last, for a selection of many shapes drawn on the same view. kept: what was worked out
+ * for the selections before it (selectkept.js), or null; what took long is kept there again.
  */
-function take(sel, cloud, mask, last) {
+function take(sel, cloud, mask, last, kept) {
+  const slow = kept && SLOW.has(sel.kind)
+  const had = slow && kept.mask(sel)
+  if (had) return mask.set(had)
   let allow = null
   if (sel.shown) {
     const key = JSON.stringify(sel.shown)
     if (last.key !== key) Object.assign(last, { key, mask: shownMask(sel.shown, cloud) })
     allow = last.mask
   }
-  fill(sel, cloud, mask, allow, last)
+  fill(sel, cloud, mask, allow, last, kept)
   if (sel.invert) for (let i = 0; i < cloud.count; i++) mask[i] ^= 1
   if (allow) for (let i = 0; i < cloud.count; i++) mask[i] &= allow[i]
+  if (slow) kept.keepMask(sel, mask)
 }
 
-function fill(sel, cloud, mask, allow, last) {
+/** The kinds worth keeping: the shapes are worked out again in a moment. */
+const SLOW = new Set(['piece', 'item', 'connected', 'grow', 'shrink'])
+
+function fill(sel, cloud, mask, allow, last, kept) {
   const P = cloud.positions
   const n = cloud.count
   switch (sel.kind) {
@@ -288,7 +297,7 @@ function fill(sel, cloud, mask, allow, last) {
     case 'piece': {
       // A piece as the scan's pieces are told apart (clusters.js scorePieces): the base taken out first, so a clamp on
       // the table is a piece of its own; the base itself where the point is on it.
-      const s = scorePieces(cloud)
+      const s = kept?.pieces() ?? scorePieces(cloud)
       const [k] = pieceAt(cloud, s.labels, [sel.point], Math.max(5, 10 * s.spacing))
       if (k >= 0) for (let i = 0; i < n; i++) mask[i] = s.labels[i] === k ? 1 : 0
       else if (s.base) {
@@ -300,50 +309,44 @@ function fill(sel, cloud, mask, allow, last) {
       break
     }
     case 'item':
-      mask.set(itemMask(cloud, sel.point).mask)
+      mask.set(itemMask(cloud, sel.point, kept ? { pieces: kept.pieces(), usual: (r) => kept.usual(r), cellsAs: (k, make) => kept.cells(k, make) } : {}).mask)
       break
     case 'grow':
     case 'shrink': {
       const of = new Uint8Array(n)
-      take(sel.of, cloud, of, last)
+      take(sel.of, cloud, of, last, kept)
       // Grow: a point is in where any selected lies within by. Shrink: a selected point stays where none left out does.
-      const want = sel.kind === 'grow' ? 1 : 0
-      const g = new Grid(P, n, sel.by)
-      for (let i = 0; i < n; i++) {
-        if (of[i] === want) {
-          mask[i] = want
-          continue
-        }
-        let hit = false
-        g.near(P[3 * i], P[3 * i + 1], P[3 * i + 2], sel.by, (j) => {
-          if (of[j] === want) {
-            hit = true
-            return false
-          }
-        })
-        mask[i] = hit ? want : 1 - want
-      }
+      const reach = kept?.reach(sel.by) ?? new Reach(P, n, sel.by)
+      reach.spread(of, sel.kind === 'grow' ? 1 : 0, mask)
       break
     }
     case 'many': {
       const part = new Uint8Array(n)
+      // What the ones before the last came to, where it was kept: only the shapes added since are joined to it.
+      const had = kept?.joined(sel)
+      if (had?.mask) mask.set(had.mask)
       sel.parts.forEach((p, k) => {
+        if (k < (had?.from ?? 0)) return
         part.fill(0)
-        take(p, cloud, part, last)
+        take(p, cloud, part, last, kept)
         if (k === 0) mask.set(part)
         else if (sel.op === 'and') for (let i = 0; i < n; i++) mask[i] &= part[i]
         else for (let i = 0; i < n; i++) mask[i] |= part[i]
       })
+      kept?.keepJoined(sel, mask)
       break
     }
   }
 }
 
-/** The selection's mask over the cloud's points: a byte a point, 1 where it is selected. */
-export function selectionMask(selection, cloud) {
+/**
+ * The selection's mask over the cloud's points: a byte a point, 1 where it is selected. kept: a Kept of this very cloud
+ * (selectkept.js), so a selection made from the one before goes on from it.
+ */
+export function selectionMask(selection, cloud, kept = null) {
   const sel = checkSelection(selection)
   const mask = new Uint8Array(cloud.count)
-  take(sel, cloud, mask, {})
+  take(sel, cloud, mask, {}, kept)
   return mask
 }
 

@@ -27,6 +27,7 @@ import { paneMenu } from './menu.js'
 import { isEraser } from '../fingers.js'
 import { howOf, leftDoes, moveView } from './viewmouse.js'
 import { MeshTriangles } from './meshselect.js'
+import { LastOnly, bytesOf } from './lastonly.js'
 import { initFold, unfold } from './planebox.js'
 import { BRUSHES, CLICKS, SELECTS, ON_MESH, ON_POINTS, brushSize, initTakeAway, offered, setBrushSize, showStrip, stepBrush, takesAway, toolButton } from './strip.js'
 import { followWork, initStages, newWork, showStage, stageNow } from './stages.js'
@@ -209,6 +210,7 @@ async function loadPoints(box = null) {
   selMask = null
   if (sel) await preview()
   build()
+  readyPieces()
   return true
 }
 
@@ -401,7 +403,12 @@ function status() {
   const onMesh = target === 'mesh'
   $('#cl-picked-n').textContent = sel ? [onMesh ? tn(selCount, '{n} triangle selected', '{n} triangles selected', { n: fmt(selCount) }) : tn(selCount, '{n} point selected', '{n} points selected', { n: fmt(selCount) }), ...(selSize && selCount ? [sizeText(selSize.size)] : [])].join(' · ') : ''
   strip()
-  $('#cl-plane-fit').disabled = !sel || !selCount
+  // The selection still being worked out: said beside the count that is on the screen, which is the one before it (none yet: alone).
+  const busy = Boolean(sel) && pending.said
+  if (busy && !selCount) $('#cl-picked-n').textContent = ''
+  $('#cl-picked-w').textContent = busy ? t('working…') : ''
+  for (const id of ['#cl-grow', '#cl-shrink']) $(id).setAttribute('aria-busy', String(busy))
+  $('#cl-plane-fit').disabled = !sel || (!selCount && !busy)
   // What "Keep only" keeps and what goes, counted over every point.
   $('#cl-keep').title = !sel || !sample ? t('Keep what is selected and delete the rest') : shownNow() ? t('Keep the {n} selected and delete the rest of what is shown', { n: fmt(selCount) }) : t('Keep the {n} selected and delete the other {m}', { n: fmt(selCount), m: fmt(Math.max(0, (onMesh ? (triangles?.count ?? 0) : sampleBox ? view.current.count : sample.total) - selCount)) })
 }
@@ -472,12 +479,44 @@ async function choose(next, how, shown = shownNow()) {
 /** The shown scans or the plane changed: what is selected counted again on what is shown. */
 const shownChanged = () => (sel ? preview() : status())
 
-/** The selection measured over every point by the service; the sample's points it takes marked. */
+/** A selection asked for and not answered yet: said beside the count after a moment, so a quick one does not flicker. */
+const pending = { timer: null, said: false }
+function waitOver() {
+  clearTimeout(pending.timer)
+  pending.timer = null
+  if (!pending.said) return
+  pending.said = false
+  status()
+}
+
+/** The selection worked out, on the points or the mesh, and shown. False where it was refused. */
 let previews = 0
 async function preview() {
   // Shapes drawn one after another: only the last one's answer is shown.
   const ticket = ++previews
-  if (target === 'mesh') return (finding = previewMesh(ticket))
+  pending.timer ??= setTimeout(() => {
+    pending.said = true
+    status()
+  }, 150)
+  finding = target === 'mesh' ? previewMesh(ticket) : previewPoints(ticket)
+  const ok = await finding
+  if (ticket === previews) waitOver()
+  return ok
+}
+
+/** The points of a selection, asked of the service one at a time (lastonly.js). */
+const askPoints = new LastOnly(({ url, body }, signal) => api(url, { method: 'POST', body: JSON.stringify(body), signal }))
+const selectUrl = () => `/api/jobs/${job.id}/clean/select`
+/** The selection the marks and the count on the screen are of. */
+let shownSel = null
+
+/** With Item or Piece in hand, the scan's pieces told apart, and it sorted for Grow, before the first click asks for them. */
+function readyPieces() {
+  if (job && sample && target === 'points' && (tool === 'item' || tool === 'piece')) api(selectUrl(), { method: 'POST', body: JSON.stringify({ prepare: true, by: growBy() }) }).catch(() => {})
+}
+
+/** The selection measured over every point by the service; the sample's points it takes marked. */
+async function previewPoints(ticket) {
   if (!sel) {
     selMask = null
     selCount = 0
@@ -486,25 +525,46 @@ async function preview() {
   }
   let ok = true
   try {
-    const r = await api(`/api/jobs/${job.id}/clean/select`, { method: 'POST', body: JSON.stringify({ selection: selNow(), first: sample.count, box: sampleBox }) })
-    if (ticket !== previews) return true
-    selMask = Uint8Array.from(atob(r.first), (c) => c.charCodeAt(0))
+    const r = await askPoints.ask({ url: selectUrl(), body: { selection: selNow(), first: sample.count, box: sampleBox } }, job.id)
+    if (!r || ticket !== previews) return true
+    selMask = bytesOf(r.first)
     selCount = r.count
     selSize = r.size ?? null
+    shownSel = sel
+    pending.said = false
   } catch (err) {
     if (ticket !== previews) return true
     ok = false
-    sel = null
-    selMask = null
-    selCount = 0
+    // Refused: what is on the screen stays selected.
+    sel = selMask ? shownSel : null
+    if (!sel) {
+      selMask = null
+      selCount = 0
+    }
     fail(err)
   }
   paint()
   return ok
 }
 
-/** The mesh's selection as it is being found: a button that acts on it waits for this. */
+/** The selection as it is being found: a button that acts on it waits for this. */
 let finding = null
+let acting = false
+/** What acts on the selection waits until it is worked out, and pressed again meanwhile is done once: whether to go on. */
+async function selected() {
+  if (acting || !sel) return false
+  acting = true
+  try {
+    let f
+    do {
+      f = finding
+      await f
+    } while (f !== finding)
+  } finally {
+    acting = false
+  }
+  return Boolean(sel)
+}
 /** The triangles selected found by the mesh's worker, less what the plane hides now, and lit (W11, W42). False where they could not be. */
 async function previewMesh(ticket) {
   let ok = true
@@ -519,6 +579,7 @@ async function previewMesh(ticket) {
     }
   }
   if (ticket !== previews) return true
+  pending.said = false
   selCount = got?.count ?? 0
   selSize = got?.size ?? null
   light(got?.mask ?? null)
@@ -531,9 +592,11 @@ const light = (mask) => triangles?.light(mask)
 
 function clearSelection() {
   previews++
+  askPoints.drop()
   sel = null
   selMask = null
   selCount = 0
+  waitOver()
   light(null)
   paint()
 }
@@ -710,6 +773,8 @@ function pickAt(e, reach = 2) {
 
 /** The cloud's spacing, as its scans were read: what a brush, a grow and a pick are sized by. */
 const spacingNow = () => Math.max(0.05, Math.min(...view.scans.map((s) => s.spacing || 0.5)))
+/** What Grow and Shrink go by on the points, mm. */
+const growBy = () => spacingNow() * 2
 
 /** A brush stroke: spheres along the surface under the pointer, a brush's width at that depth. */
 const stroke = { centres: [], radius: 0 }
@@ -977,6 +1042,7 @@ function setTool(name) {
   if (plane) plane.gizmo.enabled = plane.gizmo.getHelper().visible = name !== 'plane3' && name !== 'mark3'
   strip()
   drawShape()
+  readyPieces()
 }
 
 /**
@@ -1085,8 +1151,7 @@ function planeClick(at) {
 
 /** The plane laid on the points selected (W9): those of them the view holds. */
 async function planeToSelection() {
-  if (!sel) return
-  if (target === 'mesh') await finding
+  if (!(await selected())) return
   const P = []
   if (target !== 'mesh') for (let i = 0; i < (selMask?.length ?? 0); i++) if (selMask[i]) P.push(sample.positions[3 * i], sample.positions[3 * i + 1], sample.positions[3 * i + 2])
   const p = target === 'mesh' ? await triangles?.plane().catch(() => null) : fitPlane(P)
@@ -2977,16 +3042,13 @@ function init() {
     paint()
   }
   $('#cl-delete').onclick = async () => {
-    if (!sel) return
-    if (target !== 'mesh') return addStep('delete', { selection: selNow() })
-    await finding
-    if (sel && selCount) addMeshStep('delete', { selection: selNow(), fill: $('#cl-fill').checked })
+    if (!(await selected())) return
+    if (target !== 'mesh') addStep('delete', { selection: selNow() })
+    else if (selCount) addMeshStep('delete', { selection: selNow(), fill: $('#cl-fill').checked })
   }
   // What is not shown is neither selected nor let go: kept with the selection.
   $('#cl-keep').onclick = async () => {
-    if (!sel) return
-    if (target === 'mesh') await finding
-    if (!sel) return
+    if (!(await selected())) return
     const shown = shownNow()
     const selection = shown ? { kind: 'many', op: 'or', parts: [selNow(), others({ kind: 'all', shown })] } : sel
     if (target !== 'mesh') addStep('keep', { selection })
@@ -3116,7 +3178,7 @@ function init() {
     choose({ kind: 'piece', point: at }, howOf(e))
   }
   // By two spacings of the points, or by a ring of triangles.
-  const resize = (kind) => sel && ((sel = { kind, of: sel, ...(target === 'mesh' ? { rings: 1 } : { by: spacingNow() * 2 }) }), preview())
+  const resize = (kind) => sel && ((sel = { kind, of: sel, ...(target === 'mesh' ? { rings: 1 } : { by: growBy() }) }), preview())
   $('#cl-grow').onclick = () => resize('grow')
   $('#cl-shrink').onclick = () => resize('shrink')
   $('#cl-pane-a').onchange = () => {

@@ -1299,6 +1299,8 @@ body:not(.bench) .vpanel { padding-right: 44px; }
 .clean-picked, .clean-size { margin: 0; display: flex; align-items: center; gap: var(--s2); padding: 3px var(--s3); border: 1px solid var(--line); border-radius: 999px; background: var(--panel); font-size: var(--fs-s); }
 .clean-picked { border-color: var(--accent); font-variant-numeric: tabular-nums; }
 .clean-size input { width: 130px; padding: 0; }
+.clean-picked #cl-picked-w:empty { display: none; }
+.clean-strip button[aria-busy="true"] { cursor: progress; opacity: 0.8; }
 .clean-picked label { margin: 0; display: inline-flex; align-items: center; gap: 6px; }
 .clean-picked label[hidden] { display: none; }
 .clean-picked input[type="checkbox"] { width: auto; flex: none; }

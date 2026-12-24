@@ -12,6 +12,7 @@ import { configureLlm, keyProblem } from '../pipeline.js'
 import { runsHere } from '../llm.js'
 import { PROVIDERS } from '../providers.js'
 import { apart } from './work.js'
+import { SelectSession } from './selectsession.js'
 import { buildMesh, madeUpFile, textureUvFile, textureViewFile } from './meshing.js'
 import { classifyInputs } from '../meshprep.js'
 import { languageOf, sizesOf } from '../locale.js'
@@ -299,6 +300,8 @@ export class CleanJobs {
     this.locks = new Map()
     // The parts' pictures for the list, a cleanup's made again as its points change.
     this.pictures = new ListPictures(apart)
+    // The selections on the view's points, each gone on from the one before (selectsession.js).
+    this.selecting = new SelectSession()
     // The store asks before it runs a cleanup (jobs.js #cleanAtRest).
     jobs.cleanBusy = (id) => this.locks.has(id)
   }
@@ -770,11 +773,20 @@ export class CleanJobs {
     return box ? apart('box', { jobDir: this.#dir(id), box, max: m }) : apart('sample', { jobDir: this.#dir(id), max: m })
   }
 
-  /** How many points a selection takes of the whole result, and which of its first `first` (of those inside box, with one). */
-  select(id, selection, first = 500000, box = null) {
+  /**
+   * How many points a selection takes of the whole result, and which of its first `first` (of those inside box, with
+   * one). signal: given up, it is not worked out where its turn has not come.
+   */
+  select(id, selection, first = 500000, box = null, { signal } = {}) {
     this.#job(id, { idle: false })
     const b = box && Array.isArray(box.min) && Array.isArray(box.max) ? { min: box.min.map(Number), max: box.max.map(Number) } : null
-    return apart('select', { jobDir: this.#dir(id), selection, first: Math.max(0, Math.min(5_000_000, Math.floor(Number(first) || 0))), box: b })
+    return this.selecting.select(this.#dir(id), { selection, first: Math.max(0, Math.min(5_000_000, Math.floor(Number(first) || 0))), box: b }, { signal })
+  }
+
+  /** The points read, their pieces told apart, and sorted to grow by `by` mm, ahead of the first Item or Piece (the page, as the tool is taken up). */
+  prepareSelect(id, by = null) {
+    this.#job(id, { idle: false })
+    return this.selecting.prepare(this.#dir(id), Number(by) > 0 && Number(by) <= 50 ? Number(by) : null)
   }
 }
 

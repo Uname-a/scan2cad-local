@@ -1365,7 +1365,11 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         }
         if (part === 'select' && m === 'POST') {
           const b = await readJson(req)
-          const r = await cleaning.select(id, b.selection, b.first, b.box ?? null)
+          if (b.prepare === true) return send(res, 200, { prepared: await cleaning.prepareSelect(id, b.by) })
+          // Given up by the page (its answer no longer wanted) before its turn: not worked out.
+          const gone = new AbortController()
+          res.once('close', () => gone.abort())
+          const r = await cleaning.select(id, b.selection, b.first, b.box ?? null, { signal: gone.signal })
           return send(res, 200, { count: r.count, total: r.total, size: r.size ?? null, first: Buffer.from(r.first.buffer, r.first.byteOffset, r.first.length).toString('base64') })
         }
         if (part === 'steps' && !sub && m === 'POST') {

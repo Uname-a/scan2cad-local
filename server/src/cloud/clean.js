@@ -521,8 +521,12 @@ export function pointsInBox(jobDir, box, max) {
  * `first` runs over the points inside it, as pointsInBox gave them to the view.
  */
 export function previewSelection(jobDir, selection, first, box = null) {
-  const c = readCloud(resultFile(jobDir), { only: ['positions', 'scan'] })
-  const mask = selectionMask(selection, c)
+  return previewOn(readCloud(resultFile(jobDir), { only: ['positions', 'scan'] }), selection, first, box)
+}
+
+/** previewSelection on a cloud read already; kept: what the selections before it on this cloud left (selectkept.js). */
+export function previewOn(c, selection, first, box = null, kept = null) {
+  const mask = selectionMask(selection, c, kept)
   // The box of all it selects, mm (CLEANUP.md K73): said beside the count.
   const size = selectedBox(c.positions, mask)
   if (!box) return { count: size.count, total: c.count, first: mask.slice(0, Math.min(first, c.count)), size: size.box }

@@ -2735,3 +2735,63 @@ count tried on the 85,732 triangle mesh.
 **Tests:** `server/test/meshselect.test.js` (the tree against every triangle
 tried, and against three.js for a ray; the search going on from the one
 before against one afresh), `server/test/cleantriangles.test.js`.
+
+<a id="points-select"></a>
+
+## Selecting points, one selection going on from the one before
+
+**Built (23 December).** Each Item, Grow, Shrink and Invert on the points
+was a worker of its own that read the cloud and worked the whole selection
+out again from its first shape. Now one worker holds the cloud
+(`cloud/selectsession.js`, `cloud/selectwork.js`) with what the last twelve
+selections came to and what every Item needs of the cloud: its pieces, its
+usual density (`cloud/selectkept.js`). Grow and Shrink search only the points
+along the selection's border (`cloud/growmask.js`). Taking up Item or Piece
+has the pieces told apart ahead of the first click. The page asks for one
+selection at a time, of those pressed meanwhile only the last
+(`public/clean/lastonly.js`).
+
+**How the figures were taken.** The cleanup page in a headless Chrome of its
+own (1600 × 1000), from letting go or pressing to the count on the screen;
+the code before and after minutes apart with the same script, on a machine
+other work kept 57 to 100 % busy (read before and after each run). The clouds: Revo
+Scan's 20261118171902, 185,964 points (after: three runs), and tx22-3's "Fused
+1129_1", 2,880,632 points, the largest in `testdata/revo`.
+
+| | 185,964, before | after | 2,880,632, before | after |
+|---|---|---|---|---|
+| Rectangle, the first | 0.37 s | 0.13 to 0.24 s | 1.7 s | 0.37 s |
+| Rectangle, the next | 0.35 s | 0.07 to 0.08 s | 1.2 s | 0.53 s |
+| Lasso | 0.36 s | 0.09 to 0.21 s | 1.1 s | 0.79 s |
+| Grow of a lasso, the first Grow | 0.67 s | 0.19 to 0.52 s | 48 s | 5.2 s |
+| Item, its tool taken up 4 s (45 s) before | 3.2 s | 0.58 to 0.76 s | 35 s | 15 s |
+| Grow after the Item | 4.7 and 7.2 s | 0.02 to 0.03 s | 59 and 57 s | 0.29 to 0.39 s |
+| Shrink | 4.2 s | 0.03 to 0.08 s | 115 s | 0.27 s |
+| Invert | 3.0 s | 0.02 s | 152 and 73 s | 0.07 to 0.08 s |
+| Grow pressed five times, 60 ms apart | 5.4 s | 0.3 s | not measured | 0.8 s, 3 requests |
+
+**Where it went.** On the 185,964 points, one after another in one process
+(97 % busy): reading the cloud 2 ms; its spacing 0.25 s, the search for a
+base 0.57 s and the pieces 0.27 s, 1.0 s together; the item cut out of its
+piece 0.3 s, 0.2 s of it the usual density. A box over every point took 3
+ms, asked of a worker of its own 0.3 s. The answer is 248 kB (800 kB for the
+600,000 points the view holds of the large scan), and the page has it on
+the screen 10 to 20 ms after it comes (40 to 100 ms for the large one).
+
+**Memory.** 13 bytes a point for the cloud, about 39 to grow by, 4 for its
+pieces and one for each selection kept (twelve at most): 195 MB for the
+2,880,632 points, and the cells of the piece clicked last. At most 768 MB:
+past that the oldest used is let go, and a cloud larger than that alone is
+not held between selections. Let go three minutes after the last selection,
+or when a selection is made on another cleanup; read again when a step has
+changed the cloud.
+
+**The same points.** At every step above the count was the same before and
+after. Selections of eight and more steps in a row (Item, Grow, Grow, Shrink,
+a box, an Item, Shrink, Invert) on 20261120153942's 119,274 points gave byte
+for byte what the code before gave; on the 185,964 the first five of them.
+
+**Tests:** `server/test/selectkept.test.js` (sixteen steps in a row on three
+made-up clouds, with scans and a plane hiding and without, against every
+part worked out afresh; the cloud held, read again and let go; clicks made
+one).

@@ -7,6 +7,15 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **What the cleanup is not sure of is settled in one click each.** The one
+  click said it all in one line, with amber balls on the scan and nothing to
+  click. Each is now a question of its own: a click turns the view to the
+  place and lights the piece it is about, also one already taken away, and
+  "Keep it" or "Take it away" ("Put it back" or "Leave it out") settles it.
+  Simple asks them one at a time, Engineer lists them all. An answer is a
+  step like any other, so Undo takes it back, and it stands when the cleanup
+  is run again. The AI model's second look shows each place before its "Do
+  it".
 - **A part that is no good match says what to do next, and shows where.**
   Under its sentence stands one line with one button: read it as inches,
   check the axes and build again, an AI model where one is set up, or

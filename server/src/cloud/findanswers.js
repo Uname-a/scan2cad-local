@@ -11,7 +11,7 @@
 //   piece that was kept, a step that deletes it.
 //
 // Each is tried here before it is offered: a delete must take what the finding
-// is about and leave the part, a step taken back must bring it back and little
+// is about and leave all else, a step taken back must bring it back and little
 // else (the base's step switched off brings the table with it). One that does
 // not is not offered; the page's own tool for it is named instead (tool).
 //
@@ -31,7 +31,7 @@ export const FOUND_FILE = 'found.s2cc'
 export const foundFile = (jobDir) => path.join(jobDir, 'clean', FOUND_FILE)
 /** Points kept of each, at most. */
 const LIT = 3000
-/** A delete takes this share at least of what the finding is about, and this share of the rest of the part at most. */
+/** A delete takes this share at least of what the finding is about; and of all else, the part or another piece, no more than this share of the part. */
 const TAKES = 0.7
 const SPARES = 0.01
 /** A step taken back brings this share of it back at least; and of other points, no more than this many times its own. */
@@ -109,17 +109,17 @@ export function withAnswers(jobDir, asks, { before, result, after, left, partCou
   const takes = (sel, own) => {
     kept ??= new Kept(result)
     const mask = selectionMask(sel, result, kept)
-    const n = { own: 0, ownIn: 0, part: 0, partIn: 0 }
+    const n = { own: 0, ownIn: 0, part: 0, elseIn: 0 }
     for (let i = 0; i < after.count; i++) {
       if (own[i]) {
         n.own++
         n.ownIn += mask[i]
-      } else if (left.labels[i] === 0) {
-        n.part++
-        n.partIn += mask[i]
+      } else {
+        if (left.labels[i] === 0) n.part++
+        n.elseIn += mask[i]
       }
     }
-    return n.ownIn >= TAKES * Math.max(1, n.own) && n.partIn <= SPARES * n.part
+    return n.ownIn >= TAKES * Math.max(1, n.own) && n.elseIn <= SPARES * n.part
   }
 
   const answersOf = (a) => {

@@ -48,7 +48,7 @@ function light(positions) {
   for (const [depthTest, opacity] of [[false, 0.18], [true, 1]]) {
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(positions, 3))
-    const p = new THREE.Points(g, new THREE.PointsMaterial({ size: 4, sizeAttenuation: false, color: AMBER, transparent: true, opacity, depthTest, depthWrite: false }))
+    const p = new THREE.Points(g, new THREE.PointsMaterial({ size: depthTest ? 6 : 4, sizeAttenuation: false, color: AMBER, transparent: true, opacity, depthTest, depthWrite: false }))
     p.renderOrder = 4
     p.userData.group = 'lit'
     work.marks().add(p)
@@ -167,6 +167,11 @@ function draw() {
 /** The lines as the cleanup stands: once it is loaded, and after every change of its list. */
 export function showFindings() {
   if (on !== null && !on.startsWith('ai-') && !all().some((f) => f.id === on)) leaveFindings()
+  // The mesh come in while a place is shown: put aside as it would have been.
+  if (on !== null && was !== 'mesh' && $('#cl-show').value === 'mesh') {
+    was = 'mesh'
+    showAs('points')
+  }
   draw()
 }
 
@@ -182,6 +187,8 @@ export function letFindingsGo() {
 
 async function settle(f, is) {
   for (const b of $('#cl-findings').querySelectorAll('button')) b.disabled = true
+  // The steps are played again: seconds on a large scan.
+  $('#cl-findings-h').textContent = t('working…')
   const gone = work.leaving()
   await work.answer(f.id, is)
   if (gone()) return
@@ -195,10 +202,16 @@ async function settle(f, is) {
   draw()
 }
 
-function toolFor({ tool }) {
+async function toolFor(f) {
+  const { tool } = f
+  if (tool.name === 'select') {
+    // In view as it is selected.
+    if (on !== f.id) await show(f)
+    if (on === f.id) work.select(tool.selection)
+    return
+  }
   leaveFindings()
   if (tool.name === 'align') work.align(tool)
-  else if (tool.name === 'select') work.select(tool.selection)
   else work.step(tool.step)
 }
 

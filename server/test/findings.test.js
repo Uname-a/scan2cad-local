@@ -11,6 +11,7 @@ import path from 'node:path'
 import { rawCloud, writeCloudPly } from '../bench/rawclouds.js'
 import { box, cyl, diff } from '../bench/shapes.js'
 import { addStep, changeStep, importScans, readState, redo, removeStep, replay, undo, writeState } from '../src/cloud/clean.js'
+import { withAnswers } from '../src/cloud/findanswers.js'
 import { answer, answerIn, findingsOf, foundPoints, openFindings, viewOf } from '../src/cloud/findings.js'
 import { selfCheck } from '../src/cloud/selfcheck.js'
 import { CleanJobs, runClean } from '../src/cloud/cleanjobs.js'
@@ -172,6 +173,23 @@ test('two pieces of a size: the other one is the part, by one answer', () => {
   const b = replay(dir, next).bounds
   assert.ok(first ? b.min[0] > 90 : b.max[0] < 70, JSON.stringify(b))
   assert.equal(findingsOf(next).find((x) => x.id === f.id).answered, 'take')
+})
+
+test('a delete that would take another piece along is not offered: the page selects it instead', () => {
+  const dir = path.join(tmp, 'spares')
+  fs.mkdirSync(path.join(dir, 'clean'), { recursive: true })
+  // The part along X at y 0; two pieces, at y 10 and y 20.
+  const n = 400
+  const positions = Float32Array.from({ length: 9 * n }, (_, i) => (i % 3 === 0 ? 0.1 * (Math.floor(i / 3) % n) : i % 3 === 1 ? 10 * Math.floor(i / (3 * n)) : 0))
+  const cloud = { count: 3 * n, positions }
+  const labels = Int32Array.from({ length: 3 * n }, (_, i) => Math.floor(i / n))
+  const box = (y0, y1) => ({ selection: { kind: 'box', min: [-1, y0, -1], max: [41, y1, 1] } })
+  const ask = (sels) => withAnswers(dir, [{ u: { why: 'against', share: 1, at: [20, 10, 0] }, at: [20, 10, 0], own: () => Uint8Array.from(labels, (k) => (k === 1 ? 1 : 0)), sels }], { before: cloud, result: cloud, after: cloud, left: { labels }, partCount: n, steps: [], play: (c) => c, keptShare: () => 1 })[0]
+  const both = ask([box(5, 25)])
+  assert.deepEqual([Object.keys(both.do), both.tool.name], [['keep'], 'select'])
+  assert.deepEqual(Object.keys(ask([box(-5, 15)]).do), ['keep'], 'nor one that takes the part')
+  const one = ask([box(5, 25), box(5, 15)])
+  assert.deepEqual([Object.keys(one.do), one.do.take.params.selection.max[1], one.tool], [['keep', 'take'], 15, undefined])
 })
 
 test('a scan left out: left so, or brought back and placed; nothing of an older cleanup is offered that was not worked out', () => {

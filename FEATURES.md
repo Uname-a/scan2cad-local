@@ -506,7 +506,6 @@ Studio; in a check they are left (`CAPTURE.md`).
 
 | What | Where it stands | Left |
 |---|---|---|
-| W90 and W91: gears named by the wrong angle, splines, short flats (P2) | `claude/w90-gears`, nothing in it yet | all of it |
 | Y46's slots | in the engine and in Studio, the pin moved (24 December) | Y50's slots, in a check |
 
 **2. Next, no input needed.** One batch at a time to one worker, each in the
@@ -644,8 +643,8 @@ the plan that owns it:
 - The window: `STUDIO.md` phase 5 (W41 to W72): built the same day, but the
   translations (W38, on hold) and the built app's own check (W71, needs an
   installer). Its table "Where it stands" says for each what was seen and
-  what was not tried. Of phase 6 (W73 on), open are W75, W76, W80 to W86, W90,
-  W91 and the engine's half of W92.
+  what was not tried. Of phase 6 (W73 on), open are W75, W76, W80 to W86
+  and the engine's half of W92.
 - The cleanup: `CLEANUP.md` phase 8 (K80 to K94): K81 built, K80 built and
   measured, off by default as it is not yet as good as by hand on every scan;
   K82 to K90 built, K91 to K94 not built.

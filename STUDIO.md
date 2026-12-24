@@ -768,8 +768,8 @@ and W59, which it leans on.
 
 ### Phase 6 · What the second build left open or untried (23 December)
 
-**Open (24 December):** W75, W76, W80 to W86, W90, W91 and W92's half in the
-engine. **Done:** W73, W74, W77 to W79, W87 to W89, each with its row in the
+**Open (24 December):** W75, W76, W80 to W86 and W92's half in the engine.
+**Done:** W73, W74, W77 to W79, W87 to W91, each with its row in the
 table.
 
 Asked for by the user: every open or unproven point as a task. The table
@@ -798,16 +798,13 @@ waits for a decision or for something only the owner has.
   for one that stands square (W44).
 - **W80 · both · S · P3 · More than 200 selections inside one another** are
   refused, in plain words (W42).
-- **W90 · both · S · P2 · A small whole gear named by the wrong pressure
-  angle.** A whole 18-tooth 20° gear is read as 25°, its flanks 0.11 mm off,
-  because they are read from below the base circle too. One with teeth gone
-  is read again from above it and comes out right (`gears.js` flanksAlone):
-  the same for a whole one, tried on the real gear scans before it is kept.
-- **W91 · both · M · P2 · Splines and short flats on gears.** A whole splined
-  hub is taken for a gear (a straight 10-tooth one as m 3.5). On small gears
-  the angle check counts the 1.4 mm flats under the base circle, 5 to 6° off,
-  and on two parts a face of a tooth made whole, where there is no scan: 30
-  to 53 angles off, and so "not done" at 97 to 99 %.
+- **W90 · both · A small whole gear named by the wrong pressure angle.** Built
+  24 December (the table below).
+- **W91 · both · Splines and short flats on gears.** Built 24 December (the
+  table below). **Left, P3:** a fine serration (24 straight V teeth) is still
+  read as a gear; a full-depth 30° gear is named by a module at 20° with a
+  shift; internal splines, and a spline with a keyway or windows, are not
+  built as splines; no real splined shaft was there to try.
 - **W92 · both · S · P3 · One small one left.** (Mended 24 December: the
   report under a part is written in the unit and language set now, and the
   tolerance sentence no longer says "scan_qa".) The engine changes an extrude pulled
@@ -976,6 +973,8 @@ at in the running app before the next, and committed.
 | W87 | done 24 December (6001a58): the report and the inspection PDF made of 13 cases in millimetres and inches and most of them looked at page by page. Mended: a long name that shrank the whole page, one section that filled a page (a shaft’s PDF goes from 6 pages to 4), headings parted from their tables, tables cut with no head on the next page, a scroll bar printed. **For the owner to see:** a part built with no AI model says “No target set” where it said “Not met” in red. A warning of the check or the export is no longer added again at each change. Left: the last page often holds one picture alone. |
 | W89 | done 24 December (201f1dc): a rectangle’s corners are joined to the point, centre or line’s end they are put on, first corner and last, in both windows; one Undo takes both back. |
 | W88 | done 24 December: a run, and a cleanup's mesh, goes on after the engine froze up to three times, not once; the fourth freeze ends it, its save kept. After the first freeze every engine page, in the service's browser and in the desktop app's own window, runs without TurboFan until the app is started again, and the log says so; a sketch step given up after 20 s counts as one. A change to a finished part goes on once, as before. Tried on the real engine with its page held up as the freeze holds it: found in 22 to 23 s, gone on with, the fourth said plainly. In Electron 45 the switch given to one window was measured to act there alone (a script loop 2.5 times slower in it, as fast as before in the next). Not tried: the real freeze itself, and the built desktop app. |
+| W90 | done 24 December (255c9c8): a whole gear is read again from a fifth, then two fifths, of its teeth’s height up, and that is kept where the flanks lie clearly closer; one that is an involute down to its root is left as read. Of 45 made gears of 12 to 40 teeth, 19 were named right before and 45 now. The 18-tooth one built whole: 25° and 75.2 % within ±0.1 mm before, 20° and 100 % now. The Artec gear is as it was (54.4 %) |
+| W91 | done 24 December (ec11607, 62d4ee4, 82f47e7): teeth that reach less past their middle line than a gear’s, or stand lower and lie off involutes, are a spline’s (15 of 19 made splines were taken for gears before, none now), and are built as one tooth patterned round the turned body (`splines.js`), its sides flat or, on an involute spline, arcs. A 10-tooth hub: a false gear at 79.1 % before, 94.7 % in 45 s now. The angle check leaves out a gear’s flat feet between its root and base circles, and the faces of a tooth made whole, known by the gear feature that made them and its circles, never by their size; the log and the report say how many. Its ±0.5° and every other face are as before. A gear with a tooth gone: 38 angles off before, none now |
 | The page’s own test | run once on the first round together (8d8900d): 16 of 17, then 17 of 17; the one failure was the test reading the view before the part’s size had come. Both are mended since (the test waits for the model; the size stands from the start). To run once more on the whole at the end. |
 
 ## The engine's freeze: a report for Chromium, written and not sent

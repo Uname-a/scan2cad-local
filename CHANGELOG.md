@@ -7,6 +7,16 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Small gears come out right.** A whole gear with few teeth was read partly
+  below its base circle, where there is no involute, and got the wrong
+  pressure angle: one of 18 teeth at 20° was built at 25°. It now gets its
+  own module and angle.
+- **A splined shaft is no longer built as a gear,** but as one tooth, straight
+  or curved, patterned round its body.
+- **The angle check leaves out a gear's own flats and the teeth made whole.**
+  The small flats at the foot of its teeth, and a tooth the app made where the
+  scan has none, are no faces of the scan. The report says how many were left
+  out; every other face is held to ±0.5° as before.
 - **A check that "cannot be told" is said so everywhere.** The command line and
   an AI agent's tools called a scan checked against its CAD part "not done"
   when the scanner's own error leaves its verdict open. They now say *pass*,

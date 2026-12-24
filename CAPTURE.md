@@ -2360,8 +2360,10 @@ second half of Y78 and for Y83.
     on a kept frame, six at least, begins in that frame's coordinates, and
     several scans of one part are placed through it. The report names the
     frame. A frame the program measured for the project goes first.
-  - Tested on made markers; no two of the real scans here were tried on one
-    kept frame, and a scan modelled without a cleanup is not moved onto it.
+  - Tested on made markers, and in the app with one real scan: its 37 markers
+    kept, the origin set, one taken away, and the same scan taken to clean
+    placed by the other 36. A second scan of the same mat has not been tried,
+    and a scan modelled without a cleanup is not moved onto the frame.
 - **Y81 · Large parts · Engineer · XL · P3.** Coded targets and a scale bar
   photographed with the scanner's own cameras, for a frame that holds over
   metres. The calibration bars of Y90 serve as the scale bars, each as good as

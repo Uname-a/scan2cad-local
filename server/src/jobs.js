@@ -1014,10 +1014,11 @@ export class JobStore {
    * What is measured on a finished check changed and read again (measurerun.js Measuring): its list, the verdict now,
    * the files there are.
    */
-  setMeasured(id, { measure = null, result = null, outputs = null }) {
+  setMeasured(id, { measure = null, result = null, outputs = null, fields = null }) {
     const job = this.jobs.get(id)
     if (!job) return
     if (measure) job.measure = measure
+    if (fields) job.fields = fields
     if (result) {
       job.status = result.status
       if (job.result?.inspect) job.result.inspect = { ...job.result.inspect, pass: result.inspect.verdict?.pass ?? null }

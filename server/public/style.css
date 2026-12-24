@@ -606,6 +606,9 @@ body.live-on:not(.faces-on) .vtools [data-tool]:not([data-tool="faces"], [data-t
 #v-named input.num { width: 6.2em; }
 #v-named > .note { min-width: 0; }
 #n-list-wrap, #n-features { min-width: 0; max-width: 100%; }
+.n-head-set { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; align-items: end; padding-top: 6px; }
+.n-head-set input { width: 100%; }
+.n-head-set button { justify-self: start; }
 #n-cut { min-width: 0; max-width: 100%; }
 #n-cut svg { display: block; width: 100%; height: 280px; border: 1px solid var(--line); border-radius: var(--radius-s); background: #fff; }
 #n-cut path { fill: none; vector-effect: non-scaling-stroke; }

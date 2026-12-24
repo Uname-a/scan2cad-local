@@ -153,7 +153,8 @@ export async function submitFiles(fileList, { answered = false } = {}) {
     const name = pieces ? tn(scans.length - 1, '{name} and {n} more piece', '{name} and {n} more pieces', { name: scan.name }) : scan.name
     let job
     try {
-      job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ ...nextDetails(), name, description: desc, tolerance: tol || null, sprayMm: spray || null, units, checkAxes, broken, scanFrame, hideNames, pieces, agent, route, ...(plan ? { plan } : {}), purpose: cad || plan ? 'inspect' : purpose === 'inspect' ? null : purpose, ...(purpose === 'clean' && !cad && $('#next-clean').value ? { cleanPreset: $('#next-clean').value } : {}) }) })
+      // A serial number is one part's, not several scans'.
+      job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ ...nextDetails(), ...(scans.length > 1 && !pieces ? { serial: '' } : {}), name, description: desc, tolerance: tol || null, sprayMm: spray || null, units, checkAxes, broken, scanFrame, hideNames, pieces, agent, route, ...(plan ? { plan } : {}), purpose: cad || plan ? 'inspect' : purpose === 'inspect' ? null : purpose, ...(purpose === 'clean' && !cad && $('#next-clean').value ? { cleanPreset: $('#next-clean').value } : {}) }) })
     } catch (err) {
       // The app restarted (a stale token): every other scan would be refused the same way, and the page says so once.
       if (err?.quiet) throw err

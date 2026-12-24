@@ -31,8 +31,10 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { writeFileAtomic } from './atomic.js'
+import { csvOf } from './csv.js'
 import { freeName } from './inbox.js'
 import { KINDS, countOf, datumsOf, itemsOf, readOf, wholeOf, withDatums } from './measureset.js'
+import { fieldsOf } from './partfields.js'
 import { fingerprint } from './record.js'
 
 /** plan.json's own layout: a newer one is left alone, not guessed at. */
@@ -58,6 +60,10 @@ function parted(m) {
 }
 /** What a plan measures, as a job has it: its datums among its list. */
 export const measureOf = (p) => withDatums(p.measure, p.alignment?.how === 'datums' ? p.alignment.datums : null)
+
+/** What is at the head of each part's papers, the same for every part a plan measures (partfields.js): not its serial number. */
+const HEAD = ['project', 'partNumber', 'revision', 'customer', 'inspector']
+const headOf = (fields) => Object.fromEntries(Object.entries(fieldsOf(fields)).filter(([k]) => HEAD.includes(k)))
 
 /** What a job keeps of the plan it is run with. */
 export const planRef = (p) => ({ id: p.id, name: p.name, rev: p.rev, sha256: p.part.sha256, file: p.part.file, alignment: p.alignment, calls: p.calls ?? [] })
@@ -94,7 +100,6 @@ export function historyLine(job, result, { at = new Date().toISOString() } = {})
   return { ...base, pass: i.verdict.pass, untold: i.verdict.untold === true, withinT: wholeOf(i).withinT ?? null, T: i.verdict.T ?? null, wholePass: wholeOf(i).pass, ...(i.datums ? { datums: i.datums.set } : {}), items }
 }
 
-const cell = (v) => (v === null || v === undefined ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v))
 /** A plan's history as a CSV: a line a run, the oldest first, a column for each item's value and its verdict. */
 export function historyCsv(lines) {
   const order = [...lines].sort((a, b) => a.at.localeCompare(b.at))
@@ -106,7 +111,7 @@ export function historyCsv(lines) {
     const by = new Map((l.items ?? []).map((x) => [`${x.kind} ${x.id}`, x]))
     rows.push([l.at, l.scan, l.rev, word(l), l.withinT, ...[...cols.keys()].flatMap((k) => [by.get(k)?.value, by.get(k)?.u, by.get(k)?.verdict])])
   }
-  return `${rows.map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`
+  return csvOf(rows)
 }
 
 export class Plans {
@@ -162,8 +167,8 @@ export class Plans {
     return n
   }
 
-  /** A plan made of what was measured on a part: step, its CAD part's file; measure (measureset.js); tolerance, mm. */
-  async create({ name, step, file, measure, tolerance, scan = {}, onFail = 'go-on', asideTo = '' }) {
+  /** A plan made of what was measured on a part: step, its CAD part's file; measure (measureset.js); tolerance, mm; fields, the part's own (partfields.js). */
+  async create({ name, step, file, measure, tolerance, fields = null, scan = {}, onFail = 'go-on', asideTo = '' }) {
     if (this.plans.size >= MAX_PLANS) throw refuse(`There are ${MAX_PLANS} plans already.`)
     const n = this.#name(name)
     const { measure: items, alignment } = parted(measure)
@@ -173,14 +178,14 @@ export class Plans {
     try {
       fs.copyFileSync(step, this.stepOf(id))
       const now = new Date().toISOString()
-      return this.#save({ plan: PLAN_LAYOUT, id, name: n, rev: 1, created: now, changed: now, part: { file: path.basename(file ?? step), sha256: await fingerprint(this.stepOf(id)), bytes: fs.statSync(this.stepOf(id)).size }, alignment, calls: [], scan: { units: scan.units ?? null, sprayMm: scan.sprayMm ?? null }, tolerance: tolerance > 0 ? Number(tolerance) : null, onFail: ON_FAIL.includes(onFail) ? onFail : 'go-on', asideTo: String(asideTo ?? ''), measure: items, held: null })
+      return this.#save({ plan: PLAN_LAYOUT, id, name: n, rev: 1, created: now, changed: now, part: { file: path.basename(file ?? step), sha256: await fingerprint(this.stepOf(id)), bytes: fs.statSync(this.stepOf(id)).size }, alignment, calls: [], scan: { units: scan.units ?? null, sprayMm: scan.sprayMm ?? null }, tolerance: tolerance > 0 ? Number(tolerance) : null, onFail: ON_FAIL.includes(onFail) ? onFail : 'go-on', asideTo: String(asideTo ?? ''), measure: items, fields: headOf(fields), held: null })
     } catch (err) {
       fs.rmSync(this.dirOf(id), { recursive: true, force: true })
       throw err
     }
   }
 
-  /** Only what is named in patch: name, onFail, asideTo, tolerance, measure. The last two make it another rev. */
+  /** Only what is named in patch: name, onFail, asideTo, fields, tolerance, measure. The last two make it another rev. */
   change(id, patch) {
     const p = { ...this.#must(id) }
     if (patch.name !== undefined) p.name = this.#name(patch.name, id)
@@ -193,6 +198,7 @@ export class Plans {
       if (to && !path.isAbsolute(to)) throw refuse('Give the whole path of the folder.')
       p.asideTo = to
     }
+    if (patch.fields !== undefined) p.fields = headOf({ ...p.fields, ...patch.fields })
     const before = JSON.stringify([p.tolerance, p.measure, p.alignment])
     if (patch.tolerance !== undefined) {
       if (!(Number(patch.tolerance) > 0 && Number(patch.tolerance) < 100)) throw refuse('The tolerance is a number of millimetres.')

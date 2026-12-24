@@ -28,7 +28,7 @@ export function planSummary(p, { runs, plans, history = plans.history(p.id) }) {
   // A part run again counts as it came out last.
   const seen = new Set()
   for (const l of history) if (!seen.has(l.job) && seen.add(l.job)) tally[l.error ? 'error' : l.pass === true ? 'pass' : l.pass === false ? 'fail' : 'untold']++
-  return { id: p.id, name: p.name, rev: p.rev, changed: p.changed, part: p.part, alignment: p.alignment, tolerance: p.tolerance, onFail: p.onFail, asideTo: p.asideTo, aside: plans.asideFolder(p), held: p.held, count: countOf(p.measure), items: Object.fromEntries(['points', 'faces', 'sizes'].map((k) => [k, p.measure[k].length])), run: runs.of(p.id), runs: history.length, tally, last: history[0] ? { at: history[0].at, scan: history[0].scan, job: history[0].job } : null }
+  return { id: p.id, name: p.name, rev: p.rev, changed: p.changed, part: p.part, alignment: p.alignment, tolerance: p.tolerance, fields: p.fields ?? {}, onFail: p.onFail, asideTo: p.asideTo, aside: plans.asideFolder(p), held: p.held, count: countOf(p.measure), items: Object.fromEntries(['points', 'faces', 'sizes'].map((k) => [k, p.measure[k].length])), run: runs.of(p.id), runs: history.length, tally, last: history[0] ? { at: history[0].at, scan: history[0].scan, job: history[0].job } : null }
 }
 
 export async function planRoutes({ req, res, p, m, url, send, readJson, receiveUpload, plans, runs, jobs, maxUpload }) {
@@ -50,7 +50,7 @@ export async function planRoutes({ req, res, p, m, url, send, readJson, receiveU
     if (!result?.inspect?.verdict || ['queued', 'running'].includes(job.status)) throw refuse('A plan is made of a scan checked against its CAD part, once the check is finished.', 409)
     const step = shownStep(dir, result)
     if (!step) throw refuse('The CAD part this scan was checked against is no longer in the job.', 409)
-    return { step, file: result.inspect.reference, measure: job.measure ?? result.measure, tolerance: result.tolerance?.T, scan: { units: job.units, sprayMm: job.sprayMm } }
+    return { step, file: result.inspect.reference, measure: job.measure ?? result.measure, tolerance: result.tolerance?.T, fields: job.fields, scan: { units: job.units, sprayMm: job.sprayMm } }
   }
   try {
     if (!id) {

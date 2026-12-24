@@ -24,6 +24,13 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   and gives the radius of a corner, a diameter, a thickness, a distance or an
   angle from a click or two, with limits and its own ± as any other size, in the
   reports and in measuring plans.
+- **The inspection report as data.** Beside its PDF, every inspection report is
+  written as a JSON file for a program and a CSV for a spreadsheet: the verdict,
+  each size with its limits, its ± and its result, and the places over
+  tolerance. *Project*, *Serial number* and *Inspector* can be typed with a
+  scan, on a finished check or in a measuring plan (Engineer), and are at the
+  head of all of them. Text a spreadsheet would run as a formula stays text in
+  every CSV the app writes.
 - **What the cleanup is not sure of is settled in one click each.** The one
   click said it all in one line, with amber balls on the scan and nothing to
   click. Each is now a question of its own: a click turns the view to the

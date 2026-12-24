@@ -100,6 +100,7 @@ function draw() {
   $('#mp-aside-row').hidden = p.onFail !== 'aside'
   if (document.activeElement !== $('#mp-aside')) $('#mp-aside').value = p.asideTo
   $('#mp-aside').placeholder = p.aside
+  for (const key of ['project', 'inspector']) if (document.activeElement !== $(`#mp-${key}`)) $(`#mp-${key}`).value = p.fields?.[key] ?? ''
   const run = p.run
   $('#mp-run-set').hidden = Boolean(run?.on)
   $('#mp-run-on').hidden = !run?.on
@@ -159,6 +160,7 @@ $('#mp-which').onchange = () => show($('#mp-which').value).catch(fail)
 $('#mp-go-on').onclick = () => send('/release')
 $('#mp-fail').onchange = () => send('', { onFail: $('#mp-fail').value })
 $('#mp-aside').onchange = () => send('', { asideTo: $('#mp-aside').value.trim() })
+for (const key of ['project', 'inspector']) $(`#mp-${key}`).onchange = () => send('', { fields: { [key]: $(`#mp-${key}`).value } })
 $('#mp-run').onclick = () => send('/run', { folder: $('#mp-folder').value.trim(), count: number('#mp-count'), hours: number('#mp-hours'), fromNow: $('#mp-now').checked })
 $('#mp-stop').onclick = () => send('/run', { stop: true })
 for (const [button, input] of [

@@ -71,6 +71,9 @@ async function load() {
 }
 function take(id, got) {
   if (detail?.job?.id !== id) return
+  const typed = [...$('#n-head').querySelectorAll('input')]
+  // Being typed in: left as it is.
+  if (has?.id !== id || !typed.includes(document.activeElement)) for (const el of typed) el.value = got.fields?.[el.id.slice('n-h-'.length)] ?? ''
   has = { id, ...got }
   draw()
   if (naming() && kindNow() === 'features') readFeatures()
@@ -347,6 +350,12 @@ const shownNumber = (sel) => {
   return v === '' ? null : Number(v)
 }
 
+/** The fields at the head of the papers, printed anew with them. */
+$('#n-h-save').onclick = () => {
+  if (!has || busy) return
+  send('header', { method: 'POST', body: JSON.stringify(Object.fromEntries([...$('#n-head').querySelectorAll('input')].map((el) => [el.id.slice('n-h-'.length), el.value]))) })
+}
+
 const HEADS = { points: mark('Points'), faces: mark('Chosen faces'), sizes: mark('Sizes') }
 function draw() {
   if (!naming()) return
@@ -381,6 +390,7 @@ function draw() {
   for (const b of document.querySelectorAll('#n-list [data-n-off]')) b.onclick = () => send(b.dataset.nOff, { method: 'DELETE' })
   showPlanOf(detail?.job)
   $('#n-plan-save').disabled = busy || !has
+  $('#n-h-save').disabled = busy || !has
   if (!$('#n-tol').placeholder && has?.T) $('#n-tol').placeholder = len(has.T)
   showMarks('named')
   if (kindNow() === 'features') drawFeatures()

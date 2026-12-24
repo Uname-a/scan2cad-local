@@ -158,6 +158,17 @@ test('given another CAD part: what is still there is kept, what is not is named 
   assert.deepEqual(fs.readdirSync(plans.dirOf(p.id)).sort(), ['part.step', 'plan.json'])
 })
 
+test('a plan’s project and inspector are at the head of every part’s papers; a scan’s own goes over them, and a serial number is never the plan’s', async () => {
+  const plans = plansIn()
+  const p = await plans.create({ name: 'Headed', step, file: 'plate.step', measure, tolerance: 0.1, fields: { project: 'Pumps', inspector: 'A', serial: '7', note: 'x' } })
+  assert.deepEqual(p.fields, { project: 'Pumps', inspector: 'A' })
+  assert.deepEqual([plans.change(p.id, { fields: { inspector: 'B' } }).fields, plans.get(p.id).rev], [{ project: 'Pumps', inspector: 'B' }, 1], 'what is measured is the same')
+  const now = plans.get(p.id)
+  assert.deepEqual(planJob({ jobs: fakeJobs(), plans, plan: now, name: 'a.stl' }).fields, { project: 'Pumps', inspector: 'B' })
+  assert.deepEqual(planJob({ jobs: fakeJobs(), plans, plan: now, name: 'a.stl', details: { fields: { serial: '8', inspector: 'C', project: '' } } }).fields, { project: 'Pumps', inspector: 'C', serial: '8' })
+  assert.deepEqual(plans.change(p.id, { fields: { inspector: '' } }).fields, { project: 'Pumps' })
+})
+
 test('the history: a line a run with every value; one that cannot be told is no pass; stop and set aside', async () => {
   const plans = plansIn()
   const p = await plans.create({ name: 'Plate', step, measure, tolerance: 0.1, onFail: 'stop' })

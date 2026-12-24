@@ -115,7 +115,7 @@ async function showTime(job) {
 }
 
 /** The part's own fields (server partfields.js), by the field that holds each. */
-const OWN = [['lk-number', 'partNumber'], ['lk-revision', 'revision'], ['lk-customer', 'customer'], ['lk-pnote', 'note']]
+const OWN = [['lk-project', 'project'], ['lk-number', 'partNumber'], ['lk-revision', 'revision'], ['lk-serial', 'serial'], ['lk-customer', 'customer'], ['lk-inspector', 'inspector'], ['lk-pnote', 'note']]
 let formOf = null
 /** The panel over the view, for the job shown: hidden unless it is looked at; its fields filled when the job changes. */
 export function showLookPanel(job) {

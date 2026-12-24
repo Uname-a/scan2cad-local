@@ -254,9 +254,12 @@
           <label id="lk-units-wrap">Units of the file <select id="lk-units"><option value="">Auto: what the file says, else mm</option><option value="mm">Millimetres</option><option value="cm">Centimetres</option><option value="in">Inches</option></select></label>
           <label id="lk-tol-wrap">Tolerance ± mm <input id="lk-tol" data-mm type="number" step="0.01" min="0" placeholder="auto"></label>
           <label id="lk-desc-wrap" class="look-wide">What is it? <textarea id="lk-desc" rows="1" maxlength="4000" placeholder="e.g. Aluminium mounting bracket, machined; M5 clearance holes; the underside wasn’t scanned"></textarea></label>
+          <label class="lk-own eng">Project <input id="lk-project" maxlength="120"></label>
           <label class="lk-own eng">Part number <input id="lk-number" maxlength="80"></label>
           <label class="lk-own eng">Revision <input id="lk-revision" maxlength="40"></label>
+          <label class="lk-own eng">Serial number <input id="lk-serial" maxlength="80"></label>
           <label class="lk-own eng">Customer <input id="lk-customer" maxlength="120"></label>
+          <label class="lk-own eng">Inspector <input id="lk-inspector" maxlength="80"></label>
           <label class="lk-own eng">Note <input id="lk-pnote" maxlength="1000"></label>
           <div class="look-checks look-wide">
             <label class="row check" id="lk-axes-wrap"><input type="checkbox" id="lk-axes"> <span>Stop after aligning, so I can check the axes before anything is modelled</span></label>
@@ -784,6 +787,16 @@
             <button type="button" id="n-marks" class="link" hidden></button>
           </div>
           <span class="dim small note" id="n-note" role="status"></span>
+          <details id="n-head" class="note">
+            <summary>At the head of the report</summary>
+            <div class="n-head-set">
+              <label>Project <input id="n-h-project" maxlength="120"></label>
+              <label>Part number <input id="n-h-partNumber" maxlength="80"></label>
+              <label>Serial number <input id="n-h-serial" maxlength="80"></label>
+              <label>Inspector <input id="n-h-inspector" maxlength="80"></label>
+              <button type="button" id="n-h-save" class="small">Print them</button>
+            </div>
+          </details>
           <span class="small note" id="n-plan-by" hidden></span>
           <span class="row note"><button type="button" id="n-plan-take" class="small" title="The next scans the plan measures are measured as this one is now" hidden>Put this list in the plan</button><button type="button" id="n-plan-save" class="small">Save as a measuring plan…</button><button type="button" class="link" data-plans>Measuring plans…</button></span>
         </div>
@@ -1115,11 +1128,14 @@
     </div>
     <!-- The part's own fields (STUDIO.md W53, server partfields.js): for the report, the inspection PDF, the CSV and the list's search. -->
     <div class="two eng">
+      <label>Project <input id="next-project" maxlength="120"></label>
       <label>Part number <input id="next-number" maxlength="80"></label>
       <label>Revision <input id="next-revision" maxlength="40"></label>
+      <label>Serial number <input id="next-serial" maxlength="80"></label>
       <label>Customer <input id="next-customer" maxlength="120"></label>
+      <label>Inspector <input id="next-inspector" maxlength="80"></label>
       <label>Note <input id="next-note" maxlength="1000"></label>
-      <p class="dim small wide">Printed on the report and found by the list’s search. The AI model is not told these four.</p>
+      <p class="dim small wide">Printed on the report and found by the list’s search. The AI model is not told these.</p>
     </div>
     <details class="next" id="next-details">
       <summary>More details <span class="dim">(optional, helps the model)</span></summary>
@@ -1565,6 +1581,7 @@
         <option value="aside">Copy it to a folder, and go on</option>
       </select></label>
       <label class="row" id="mp-aside-row" hidden>Copy to <input id="mp-aside" class="grow"><button type="button" id="mp-aside-browse" class="ghost nowrap" hidden>Browse…</button></label>
+      <p class="row"><label class="row">Project <input id="mp-project" maxlength="120"></label> <label class="row">Inspector <input id="mp-inspector" maxlength="80"></label> <span class="dim small">at the head of every part’s report</span></p>
       <h3>Run on a folder</h3>
       <div id="mp-run-set">
         <label class="row">Folder <input id="mp-folder" class="grow" placeholder="Where the scanner’s program saves its scans"><button type="button" id="mp-folder-browse" class="ghost nowrap" hidden>Browse…</button></label>

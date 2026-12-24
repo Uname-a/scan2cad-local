@@ -1,24 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// A part's own fields (STUDIO.md W53): its number, revision, customer and a
+// A part's own fields (STUDIO.md W53, CAPTURE.md Y52): the project it is of,
+// its number, revision and serial number, the customer, who inspected it and a
 // note, beside the material, process and description it is made with. They
 // are the shop's, for its papers: in the report's head, the inspection PDF
 // and the CSV of several parts, and found by the list's search. The AI model
-// is not told the four; material and process it reads in the description
+// is not told these; material and process it reads in the description
 // (presets.js describe), as before.
 //
-// job.fields holds those filled in: { partNumber, revision, customer, note,
-// material, process }.
+// job.fields holds those filled in: { project, partNumber, revision, serial,
+// customer, inspector, note, material, process }.
 
 import { mark } from '../public/i18n.js'
 import { describe } from './presets.js'
 
-/** The four that are the shop's own, as a request or a details file names them, with their longest. */
-const OWN = { partNumber: 80, revision: 40, customer: 120, note: 1000 }
+/** Those that are the shop's own, as a request or a details file names them, with their longest. */
+const OWN = { project: 120, partNumber: 80, revision: 40, serial: 80, customer: 120, inspector: 80, note: 1000 }
 export const OWN_FIELDS = Object.keys(OWN)
 const LENGTHS = { ...OWN, material: 80, process: 80 }
 
 /** As they are printed, in this order. */
-const LABELS = { partNumber: mark('Part number'), revision: mark('Revision'), customer: mark('Customer'), material: mark('Material'), process: mark('Process'), description: mark('Description'), note: mark('Note') }
+const LABELS = { project: mark('Project'), partNumber: mark('Part number'), revision: mark('Revision'), serial: mark('Serial number'), customer: mark('Customer'), inspector: mark('Inspector'), material: mark('Material'), process: mark('Process'), description: mark('Description'), note: mark('Note') }
 export const PRINTED = Object.keys(LABELS)
 
 /** The fields given, made safe to keep: only those filled in, on one line but for the note. */

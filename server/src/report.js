@@ -89,8 +89,8 @@ export function renderReport(r, { brand = null, lang = 'en', sizes = 'mm' } = {}
     L.push(t('The score meets the plan’s target — {got} % of the scan within ±{T} mm against {target} % — but the plan’s verdict is still open: {open}', { got: n(g.got, 1), T: n(g.tolerance ?? r.tolerance?.T), target: n(g.target, 0), open }), '')
   }
   L.push('| | |', '|---|---|')
-  // The part's own fields (partfields.js), each on its line of the table.
-  for (const x of fieldLines(r.fields, t)) L.push(`| ${x.label} | ${x.value.replace(/\|/g, '/').replace(/\s*\n\s*/g, ' ')} |`)
+  // The part's own fields (partfields.js), each on its line of the table; what was typed is no tag to a program that shows Markdown.
+  for (const x of fieldLines(r.fields, t)) L.push(`| ${x.label} | ${x.value.replace(/\|/g, '/').replace(/\s*\n\s*/g, ' ').replace(/<(?=[a-z/!?])/gi, '\\<')} |`)
   L.push(`| ${t('Scan')} | ${t('{file} — {triangles} triangles, {size} mm across', { file: r.scanFile, triangles: r.scan?.triangles ?? '—', size: n(r.scan?.size, 1) })} |`)
   if (r.capture) L.push(`| ${t('Scanned with')} | ${captureWords(r.capture, t)} |`)
   if (r.axes && r.axes.words !== 'as auto-aligned') L.push(`| ${t('Axes')} | ${r.axes.words} |`)

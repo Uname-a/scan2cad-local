@@ -20,6 +20,7 @@ import { translatorFor } from './locale.js'
 import { reportBrand } from './settings.js'
 import { LOOSER_FACTOR } from './looser.js'
 import { fieldLines } from './partfields.js'
+import { writeInspectionData } from './inspectiondata.js'
 
 const VERSION = (() => {
   try {
@@ -320,6 +321,8 @@ export async function writeInspection({ result, outDir, base, printPdf, log = ()
   const htmlFile = path.join(outDir, `${base}_inspection.html`)
   const pdfFile = path.join(outDir, `${base}_inspection.pdf`)
   fs.writeFileSync(htmlFile, html)
+  // The same as data beside it (CAPTURE.md Y52), for a program and for a spreadsheet.
+  writeInspectionData(outDir, base, result, { company: brand?.company ?? null, app: VERSION })
   if (printPdf) {
     try {
       const pdf = await printPdf(htmlFile)

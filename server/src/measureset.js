@@ -22,6 +22,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { mark } from '../public/i18n.js'
+import { csvOf } from './csv.js'
 import { cutIn, cutName } from './cuts.js'
 import { LETTERS } from './datums.js'
 import { PASS_PCT } from './inspect.js'
@@ -363,21 +364,19 @@ export function measuredMarkdown(inspect, { t, sz }) {
   return measuredTables(inspect, { t, sz }).flatMap((x) => [`**${x.title}.** ${x.note}`, '', row(x.heads.map((h) => h.text)), `| ${x.heads.map((h) => (h.num ? '---:' : '---')).join(' | ')} |`, ...x.rows.map((r) => row(r.cells)), '', ...(x.more ? [moreWords(x.more, t), ''] : [])])
 }
 
-const csvCell = (v) => (typeof v === 'number' ? (Number.isFinite(v) ? String(Number(v.toFixed(6))) : '') : /[",\n]/.test(v ?? '') ? `"${v.replace(/"/g, '""')}"` : (v ?? ''))
-
 /** The faces and sizes measured, as a CSV: one line each, mm (an angle: degrees). */
 export function measuredCsv(inspect) {
   const rows = [['what', 'name', 'nominal', 'lower', 'upper', 'measured', 'plus_minus', 'within_pct', 'farthest_mm', 'seen_pct', 'points_read', 'verdict', 'cut']]
   for (const f of readOf(inspect, 'faces')) rows.push(['face', f.name, 0, -f.tolMm, f.tolMm, f.meanMm, f.u, f.withinPct, f.worstMm, f.seenPct, f.n, f.verdict, ''])
   for (const s of readOf(inspect, 'sizes')) rows.push([s.kind, s.name, s.nominal, s.lower, s.upper, s.value, s.u, '', '', s.seenPct, s.n, s.verdict, s.cut ? cutName(s.cut) : ''])
-  return `${rows.map((r) => r.map(csvCell).join(',')).join('\r\n')}\r\n`
+  return csvOf(rows)
 }
 
 /** Every feature of the CAD part as it was read off the scan (measured.js readFeatures), as a CSV: a flat one's value is how far it stands off the CAD part; a cone's its whole angle, degrees. */
 export function featuresCsv(list) {
   const rows = [['feature', 'kind', 'side', 'unit', 'nominal', 'measured', 'plus_minus', 'off_nominal', 'place_off_mm', 'place_plus_minus', 'lean_deg', 'seen_pct', 'points_read', 'x', 'y', 'z']]
   for (const f of list) rows.push([f.name, f.kind, { bore: 'hole', boss: 'pin' }[f.side] ?? '', f.kind === 'cone' ? 'deg' : 'mm', f.nominal, f.value, f.u, f.value === undefined ? '' : Number((f.value - f.nominal).toFixed(4)), f.off, f.offU, f.leanDeg, f.seenPct, f.n, ...f.at])
-  return `${rows.map((r) => r.map(csvCell).join(',')).join('\r\n')}\r\n`
+  return csvOf(rows)
 }
 
 /** The first-article table as a CSV: a line a characteristic, all of them, what it is held to and how it came out. */
@@ -385,7 +384,7 @@ export function firstArticleCsv(inspect) {
   const rows = [['no', 'characteristic', 'what', 'datums', 'unit', 'nominal', 'lower', 'upper', 'tolerance_mm', 'measured', 'plus_minus', 'off_nominal', 'seen_pct', 'result', 'cut']]
   const result = { in: 'pass', out: 'fail', untold: 'cannot be told', none: 'not measured' }
   for (const x of characteristicsOf(inspect)) rows.push([x.no, x.name, x.what, LETTERS.join(' '), { '%': 'percent', '°': 'deg' }[x.unit] ?? x.unit, x.nominal, x.lower, x.upper, x.tolMm, x.value, x.u, x.off, x.seenPct, result[x.verdict], x.cut ? cutName(x.cut) : ''])
-  return `${rows.map((r) => r.map(csvCell).join(',')).join('\r\n')}\r\n`
+  return csvOf(rows)
 }
 
 /** The CSVs beside the report, of what is measured now: <part>_points.csv, <part>_measured.csv and, set by datums, <part>_first_article.csv, each only where it has a line. */

@@ -2463,7 +2463,7 @@ requests, made under its own rules.
   distances, angle, arc and corner radius, diameter and thickness Revo
   Measure lists, and the scan's outline laid over the CAD part's. Checked
   first against what the engine's 2D sheet already does.
-  - **What the engine's sheet does** (read in its manual and source, 24
+  - **What the engine's sheet does** (read in its manual, 24
     December): a cut of the scan lands on its 2D Measure sheet, where points,
     lines, circles, arcs and splines are fitted to it by a click on the edge,
     and the distance between points and lines, the width between near-parallel
@@ -2492,6 +2492,27 @@ requests, made under its own rules.
     record, for the arc alone cannot show it. **Not tried:** a real scan.
 - **Y52 · Reports as CSV and JSON · Both · S · P2.** Beside the PDF, with
   the project, part and inspector in the header.
+  - **Built (24 December):** every inspection report writes
+    `<part>_inspection.json` and `<part>_inspection.csv` beside its PDF
+    (`server/src/inspectiondata.js`), and writes them again with it at every
+    change of what is measured. At their head: project, part (name, number,
+    revision, serial number, customer), inspector, company, scan and CAD part;
+    then the verdict with its shares, how the scan was set, every
+    characteristic with its limits, its value, its own ± and its result, and
+    the places over tolerance. "Cannot be told" is written as that. Always in
+    English, in mm and degrees.
+  - **The header.** Project, serial number and inspector join the part's own
+    fields (`partfields.js`): typed in New scan or when a scan is first looked
+    at (Engineer), in a details file, or, on a finished check, under *At the
+    head of the report* in Points and faces, which prints the papers anew. A
+    measuring plan keeps its project and inspector for every part it measures,
+    never a serial number.
+  - **What is typed is only ever text.** Escaped in the PDF and its HTML; in
+    every CSV the app writes (now one `csv.js` for all; the named points'
+    did not guard their names) a cell starting with = + - @, a tab or their
+    full-width kin is kept as text; no tag in the Markdown report.
+  - **Not tried:** the CSV opened in Excel itself, and the PDF printed with
+    the new fields (its HTML is tested).
 - **Y53 · Units · Both · S · P3.** cm, m and feet beside mm and inches.
 
 ## Parity with Revo Scan 6.4.5: scanning

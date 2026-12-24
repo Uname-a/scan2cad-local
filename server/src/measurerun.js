@@ -17,6 +17,7 @@ import { fingerprint, readRecord, recordName, recordOf, writeRecord } from './re
 import { writeReport } from './report.js'
 import { notSet } from './measured.js'
 import { cutIn } from './cuts.js'
+import { changedFields, printedFields } from './partfields.js'
 import { cutSheetApart, measureItemsApart, pickedFacesApart, pointUnderApart, stepFacesApart } from './scanwork.js'
 import { partFaces } from './stepfaces.js'
 import { writeFileAtomic } from './atomic.js'
@@ -95,7 +96,7 @@ export class Measuring {
   read(id) {
     const { job, result } = this.#of(id)
     const { check, points, faces, sizes, datums, verdict, reference } = result.inspect
-    return { measure: { ...noItems(), ...(job.measure ?? result.measure) }, inspect: { check, points, faces, sizes, datums, verdict, reference }, T: result.tolerance?.T ?? null, room: MAX_POINTS }
+    return { measure: { ...noItems(), ...(job.measure ?? result.measure) }, inspect: { check, points, faces, sizes, datums, verdict, reference }, T: result.tolerance?.T ?? null, room: MAX_POINTS, fields: job.fields ?? {} }
   }
 
   /**
@@ -186,10 +187,20 @@ export class Measuring {
     return this.#change(id, () => itemsOf(items))
   }
 
-  #change(id, fn) {
+  /** What is at the head of its papers (partfields.js: project, partNumber, revision, serial, customer, inspector, note), only what is named; the papers written anew with it. */
+  header(id, patch) {
+    return this.#change(id, null, (job) => changedFields(job.fields, patch ?? {}))
+  }
+
+  /** One change after another: fn gives the new list, or, null, head the new fields. */
+  #change(id, fn, head = null) {
     const before = this.#busy.get(id) ?? Promise.resolve()
     const now = before.catch(() => {}).then(async () => {
-      const { job } = this.#of(id)
+      const { job, result } = this.#of(id)
+      if (head) {
+        await this.#measure(id, { ...noItems(), ...(job.measure ?? result.measure) }, head(job))
+        return this.read(id)
+      }
       const measure = await fn({ ...noItems(), ...job.measure })
       // Its list is no longer the measuring plan's (plans.js): said in the record, and offered to the plan.
       const { plan } = job
@@ -207,7 +218,7 @@ export class Measuring {
     return now
   }
 
-  async #measure(id, measure) {
+  async #measure(id, measure, fields = null) {
     const { job, dir, result } = await this.#faces(id)
     const outDir = path.join(dir, 'out')
     const report = fs.readdirSync(outDir).find((f) => f.endsWith('_REPORT.md'))
@@ -218,13 +229,14 @@ export class Measuring {
     // Begun meanwhile (Run again): that run's result is its own.
     if (this.jobs.get(id) !== job || ['queued', 'running'].includes(job.status)) throw refuse('The part began to run again: measure once it has finished.')
     result.status = statusOf(result)
+    if (fields) result.fields = printedFields({ ...job, fields })
     // The PDF there is of what was measured before: gone until it is printed again.
     for (const kind of ['pdf', 'html']) fs.rmSync(path.join(outDir, `${base}_inspection.${kind}`), { force: true })
     result.inspection = await writeInspection({ ...papers, result, outDir, base, printPdf: null, sections: sectionsOf(dir) })
     writeFileAtomic(path.join(dir, 'result.json'), JSON.stringify(result, null, 2))
     writeReport(path.join(outDir, `${base}_REPORT.md`), result, papers)
     await this.#record({ job, outDir, base, result })
-    this.jobs.setMeasured(id, { measure: result.measure, result, outputs: fs.readdirSync(outDir) })
+    this.jobs.setMeasured(id, { measure: result.measure, result, fields, outputs: fs.readdirSync(outDir) })
     this.#printSoon(id, { dir, outDir, base, papers })
   }
 

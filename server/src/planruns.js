@@ -30,7 +30,7 @@ const stamp = (f) => {
  * the scan, copied in too, so that the run holds them against the plan's (plans.js planPartWrong).
  */
 export function planJob({ jobs, plans, plan, name, files = [], steps = [], source, details = {} }) {
-  const job = jobs.create({ ...details, ...(name ? { name } : {}), ...(source ? { source } : {}), ...planDetails(plan) })
+  const job = jobs.create({ ...details, ...(name ? { name } : {}), ...(source ? { source } : {}), ...planDetails(plan), fields: { ...plan.fields, ...filled(details.fields) } })
   try {
     // The plan's own first: one of the same name found beside the scan goes over it, and is held against it.
     fs.copyFileSync(plans.stepOf(plan.id), jobs.inputPath(job.id, plan.part.file))
@@ -45,6 +45,8 @@ export function planJob({ jobs, plans, plan, name, files = [], steps = [], sourc
     throw err
   }
 }
+/** Only what was filled in for this scan goes over the plan's. */
+const filled = (fields) => Object.fromEntries(Object.entries(fields ?? {}).filter(([, v]) => (typeof v === 'string' && v.trim()) || typeof v === 'number'))
 /** What a job made with a plan has of it (jobs.create). */
 export const planDetails = (plan) => ({ purpose: 'inspect', agent: null, route: null, pieces: false, ...(plan.tolerance ? { tolerance: plan.tolerance } : {}), ...(plan.scan?.units ? { units: plan.scan.units } : {}), ...(plan.scan?.sprayMm ? { sprayMm: plan.scan.sprayMm } : {}), plan: planRef(plan), measure: measureOf(plan) })
 

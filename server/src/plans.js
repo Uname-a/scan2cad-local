@@ -15,13 +15,14 @@
 // plans/<id>/plan.json:
 //   { plan: 1, id, name, rev, created, changed,
 //     part: { file, sha256, bytes },
-//     alignment: { how: 'best-fit', datums: null },    ROADMAP B7 fills datums
+//     alignment: { how: 'best-fit' | 'datums', datums: [{ letter, faces }] | null },   set by A, B and C (ROADMAP B7)
 //     calls: [{ tool, args }],                          the engine's commands asked for, in order (none yet)
 //     scan: { units, sprayMm }, tolerance, onFail, asideTo,
-//     measure: { points, faces, sizes },                 B7 adds its own beside these
+//     fields: { project, inspector, … },                at the head of every part's papers (partfields.js)
+//     measure: { points, faces, sizes },
 //     held: { at, job, name, why } | null }
 // plans/<id>/part.step      the CAD part itself
-// plans/<id>/history.jsonl  one line a run
+// plans/<id>/history.jsonl  one line a run; or { named: <job>, serial }, a part's serial number typed after its run
 // rev goes up with each change to what is measured, so a report names the plan as it was.
 //
 // A plan that asks for what this version cannot do (another alignment, a command it does not know: written by a newer
@@ -31,8 +32,11 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { writeFileAtomic } from './atomic.js'
+import { csvOf } from './csv.js'
 import { freeName } from './inbox.js'
-import { KINDS, countOf, itemsOf, readOf } from './measureset.js'
+import { KINDS, countOf, datumsOf, itemsOf, readOf, wholeOf, withDatums } from './measureset.js'
+import { fieldsOf } from './partfields.js'
+import { chartsOf, driftsIn, laidBy } from './plancharts.js'
 import { fingerprint } from './record.js'
 
 /** plan.json's own layout: a newer one is left alone, not guessed at. */
@@ -50,13 +54,27 @@ const same = (a, b) => a.toLowerCase() === b.toLowerCase()
 /** The engine's commands a plan may hold that a run here plays: none yet, everything measured is in measure. */
 const KNOWN_CALLS = new Set()
 
+/** A part's list (measureset.js) as a plan keeps it: what is measured, and how the scan is laid, each in its place. A CSV's points are the plan's own from here on, not read from a list dropped with each scan. */
+function parted(m) {
+  const { datums = null, ...measure } = itemsOf(m)
+  delete measure.list
+  return { measure, alignment: datums ? { how: 'datums', datums } : { how: 'best-fit', datums: null } }
+}
+/** What a plan measures, as a job has it: its datums among its list. */
+export const measureOf = (p) => withDatums(p.measure, p.alignment?.how === 'datums' ? p.alignment.datums : null)
+
+/** What is at the head of each part's papers, the same for every part a plan measures (partfields.js): not its serial number. */
+const HEAD = ['project', 'partNumber', 'revision', 'customer', 'inspector']
+const headOf = (fields) => Object.fromEntries(Object.entries(fieldsOf(fields)).filter(([k]) => HEAD.includes(k)))
+
 /** What a job keeps of the plan it is run with. */
 export const planRef = (p) => ({ id: p.id, name: p.name, rev: p.rev, sha256: p.part.sha256, file: p.part.file, alignment: p.alignment, calls: p.calls ?? [] })
 
 /** What a plan asks for that this version cannot do, in words, or null. */
 export function planUnknown(ref) {
   const how = ref.alignment?.how ?? 'best-fit'
-  const asked = [...new Set([...(how === 'best-fit' ? [] : [`the alignment “${how}”`]), ...(ref.calls ?? []).map((c) => String(c?.tool ?? 'a command with no name')).filter((c) => !KNOWN_CALLS.has(c))])]
+  const lays = how === 'best-fit' || (how === 'datums' && datumsOf(ref.alignment.datums))
+  const asked = [...new Set([...(lays ? [] : [`the alignment “${how}”`]), ...(ref.calls ?? []).map((c) => String(c?.tool ?? 'a command with no name')).filter((c) => !KNOWN_CALLS.has(c))])]
   return asked.length ? `The plan “${ref.name}” asks for ${asked.slice(0, 4).join(', ')}, which this version of the app cannot do. Nothing was measured.` : null
 }
 
@@ -77,26 +95,27 @@ export async function planPartWrong(ref, steps) {
 /** A run's line in its plan's history: the scan, the verdict, and every item with its value, its own ± and pass or fail. */
 export function historyLine(job, result, { at = new Date().toISOString() } = {}) {
   const i = result?.inspect
-  const base = { at, job: job.id, scan: job.name, source: job.source ?? null, rev: job.plan?.rev ?? null, ...(job.plan?.own ? { own: true } : {}) }
+  const base = { at, job: job.id, scan: job.name, source: job.source ?? null, ...(job.fields?.serial ? { serial: job.fields.serial } : {}), rev: job.plan?.rev ?? null, ...(job.plan?.own ? { own: true } : {}) }
   if (!i?.verdict) return { ...base, pass: null, error: String(job.error ?? 'It could not be measured.').slice(0, 400) }
   const value = { points: (x) => x.deviationMm, faces: (x) => x.withinPct, sizes: (x) => x.value }
   const items = KINDS.flatMap((kind) => readOf(i, kind).map((x) => ({ kind, id: x.id, name: x.name, value: value[kind](x) ?? null, u: x.u ?? null, ...(kind === 'sizes' ? { of: x.kind, lower: x.lower ?? null, upper: x.upper ?? null } : { tolMm: x.tolMm }), verdict: x.verdict })))
-  return { ...base, pass: i.verdict.pass, untold: i.verdict.untold === true, withinT: i.whole?.withinT ?? i.verdict.withinT ?? null, T: i.verdict.T ?? null, wholePass: (i.whole ?? i.verdict).pass, items }
+  return { ...base, pass: i.verdict.pass, untold: i.verdict.untold === true, withinT: wholeOf(i).withinT ?? null, T: i.verdict.T ?? null, wholePass: wholeOf(i).pass, ...(i.datums ? { datums: i.datums.set } : {}), laid: laidBy(job.plan?.sha256, (job.plan?.own ? result.measure?.datums : job.plan?.alignment?.datums) ?? null), items }
 }
 
-const cell = (v) => (v === null || v === undefined ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v))
 /** A plan's history as a CSV: a line a run, the oldest first, a column for each item's value and its verdict. */
 export function historyCsv(lines) {
   const order = [...lines].sort((a, b) => a.at.localeCompare(b.at))
   const cols = new Map()
   for (const l of order) for (const x of l.items ?? []) cols.set(`${x.kind} ${x.id}`, x.name)
+  // The parts' numbers last, where any has one.
+  const numbered = lines.some((l) => l.serial)
   const word = (l) => (l.error ? 'not measured' : l.pass === true ? 'pass' : l.pass === false ? 'fail' : 'cannot be told')
-  const rows = [['when', 'scan', 'plan_rev', 'result', 'within_pct', ...[...cols.values()].flatMap((n) => [n, `${n} ±`, `${n} verdict`])]]
+  const rows = [['when', 'scan', 'plan_rev', 'result', 'within_pct', ...[...cols.values()].flatMap((n) => [n, `${n} ±`, `${n} verdict`]), ...(numbered ? ['number'] : [])]]
   for (const l of order) {
     const by = new Map((l.items ?? []).map((x) => [`${x.kind} ${x.id}`, x]))
-    rows.push([l.at, l.scan, l.rev, word(l), l.withinT, ...[...cols.keys()].flatMap((k) => [by.get(k)?.value, by.get(k)?.u, by.get(k)?.verdict])])
+    rows.push([l.at, l.scan, l.rev, word(l), l.withinT, ...[...cols.keys()].flatMap((k) => [by.get(k)?.value, by.get(k)?.u, by.get(k)?.verdict]), ...(numbered ? [l.serial] : [])])
   }
-  return `${rows.map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`
+  return csvOf(rows)
 }
 
 export class Plans {
@@ -152,27 +171,25 @@ export class Plans {
     return n
   }
 
-  /** A plan made of what was measured on a part: step, its CAD part's file; measure (measureset.js); tolerance, mm. */
-  async create({ name, step, file, measure, tolerance, scan = {}, onFail = 'go-on', asideTo = '' }) {
+  /** A plan made of what was measured on a part: step, its CAD part's file; measure (measureset.js); tolerance, mm; fields, the part's own (partfields.js). */
+  async create({ name, step, file, measure, tolerance, fields = null, scan = {}, onFail = 'go-on', asideTo = '' }) {
     if (this.plans.size >= MAX_PLANS) throw refuse(`There are ${MAX_PLANS} plans already.`)
     const n = this.#name(name)
-    const items = itemsOf(measure)
+    const { measure: items, alignment } = parted(measure)
     if (!countOf(items) && !(tolerance > 0)) throw refuse('Nothing is measured on this part yet.')
     const id = crypto.randomBytes(5).toString('hex')
     fs.mkdirSync(this.dirOf(id), { recursive: true })
     try {
       fs.copyFileSync(step, this.stepOf(id))
       const now = new Date().toISOString()
-      // A CSV's points are the plan's own from here on: read from it, not from a list dropped with each scan.
-      delete items.list
-      return this.#save({ plan: PLAN_LAYOUT, id, name: n, rev: 1, created: now, changed: now, part: { file: path.basename(file ?? step), sha256: await fingerprint(this.stepOf(id)), bytes: fs.statSync(this.stepOf(id)).size }, alignment: { how: 'best-fit', datums: null }, calls: [], scan: { units: scan.units ?? null, sprayMm: scan.sprayMm ?? null }, tolerance: tolerance > 0 ? Number(tolerance) : null, onFail: ON_FAIL.includes(onFail) ? onFail : 'go-on', asideTo: String(asideTo ?? ''), measure: items, held: null })
+      return this.#save({ plan: PLAN_LAYOUT, id, name: n, rev: 1, created: now, changed: now, part: { file: path.basename(file ?? step), sha256: await fingerprint(this.stepOf(id)), bytes: fs.statSync(this.stepOf(id)).size }, alignment, calls: [], scan: { units: scan.units ?? null, sprayMm: scan.sprayMm ?? null }, tolerance: tolerance > 0 ? Number(tolerance) : null, onFail: ON_FAIL.includes(onFail) ? onFail : 'go-on', asideTo: String(asideTo ?? ''), measure: items, fields: headOf(fields), held: null })
     } catch (err) {
       fs.rmSync(this.dirOf(id), { recursive: true, force: true })
       throw err
     }
   }
 
-  /** Only what is named in patch: name, onFail, asideTo, tolerance, measure. The last two make it another rev. */
+  /** Only what is named in patch: name, onFail, asideTo, fields, tolerance, measure. The last two make it another rev. */
   change(id, patch) {
     const p = { ...this.#must(id) }
     if (patch.name !== undefined) p.name = this.#name(patch.name, id)
@@ -185,16 +202,14 @@ export class Plans {
       if (to && !path.isAbsolute(to)) throw refuse('Give the whole path of the folder.')
       p.asideTo = to
     }
-    const before = JSON.stringify([p.tolerance, p.measure])
+    if (patch.fields !== undefined) p.fields = headOf({ ...p.fields, ...patch.fields })
+    const before = JSON.stringify([p.tolerance, p.measure, p.alignment])
     if (patch.tolerance !== undefined) {
       if (!(Number(patch.tolerance) > 0 && Number(patch.tolerance) < 100)) throw refuse('The tolerance is a number of millimetres.')
       p.tolerance = Number(patch.tolerance)
     }
-    if (patch.measure !== undefined) {
-      p.measure = itemsOf(patch.measure)
-      delete p.measure.list
-    }
-    if (JSON.stringify([p.tolerance, p.measure]) !== before) Object.assign(p, { rev: p.rev + 1, changed: new Date().toISOString() })
+    if (patch.measure !== undefined) Object.assign(p, parted(patch.measure))
+    if (JSON.stringify([p.tolerance, p.measure, p.alignment]) !== before) Object.assign(p, { rev: p.rev + 1, changed: new Date().toISOString() })
     return this.#save(p)
   }
 
@@ -214,18 +229,21 @@ export class Plans {
     try {
       await this.readFaces({ step, file: scratch })
       await this.readFaces({ step: this.stepOf(id), file: old })
-      got = await this.itemsOn({ file: scratch, was: old, items: p.measure })
+      got = await this.itemsOn({ file: scratch, was: old, items: measureOf(p) })
     } catch (err) {
       throw refuse(`${path.basename(file ?? step)} could not be read as a CAD part: ${err.message}`, 422)
     } finally {
       for (const f of [scratch, old]) fs.rmSync(f, { force: true })
     }
+    // Without a datum the scan lies another way and every value is another one: that is a new plan, not this one with less in it.
+    const { datums, ...items } = got.items
+    if (datums === null) throw refuse(`${got.lost.filter((n) => /^datum [ABC]$/.test(n)).join(' and ')} of this plan ${got.lost.filter((n) => /^datum [ABC]$/.test(n)).length > 1 ? 'are' : 'is'} not on ${path.basename(file ?? step)} as the plan has it, and the scan is set by it. Check a scan against the new CAD part, pick its datums there and save a new plan.`, 409)
     if (got.lost.length && !leave) return { plan: p, lost: got.lost, asked: true }
     // Changed meanwhile: that change is not written over.
     if (this.get(id) !== p) throw refuse('The plan was changed meanwhile: try again.', 409)
     fs.copyFileSync(step, `${this.stepOf(id)}.new`)
     fs.renameSync(`${this.stepOf(id)}.new`, this.stepOf(id))
-    return { plan: this.#save({ ...p, rev: p.rev + 1, changed: new Date().toISOString(), part: { file: path.basename(file ?? step), sha256, bytes: fs.statSync(step).size }, measure: { ...p.measure, ...got.items } }), lost: got.lost }
+    return { plan: this.#save({ ...p, rev: p.rev + 1, changed: new Date().toISOString(), part: { file: path.basename(file ?? step), sha256, bytes: fs.statSync(step).size }, measure: { ...p.measure, ...items }, ...(datums ? { alignment: { ...p.alignment, datums } } : {}) }), lost: got.lost }
   }
 
   remove(id) {
@@ -256,10 +274,18 @@ export class Plans {
       return []
     }
     const out = []
+    // A number typed after a run stands in place of the run's own; the last typed counts.
+    const named = new Map()
     for (const line of text.split('\n').reverse()) {
       if (!line.trim()) continue
       try {
-        out.push(JSON.parse(line))
+        const l = JSON.parse(line)
+        if (l.named) {
+          if (!named.has(l.named)) named.set(l.named, l.serial)
+          continue
+        }
+        if (named.has(l.job)) l.serial = named.get(l.job) || undefined
+        out.push(l)
       } catch {
         /* cut short */
       }
@@ -270,7 +296,7 @@ export class Plans {
 
   /**
    * A job with a plan has ended (jobs.js 'finished'): its line in the history, and what the plan says of a part that
-   * does not pass. dir: the job's folder; result: its result.json, or null. Returns the line.
+   * does not pass. dir: the job's folder; result: its result.json, or null. Returns the line, with the drifts towards a limit this part brought (plancharts.js).
    */
   finished(job, { dir, result }) {
     const p = this.get(job.plan?.id)
@@ -283,10 +309,26 @@ export class Plans {
         this.log(`${job.name}: it could not be set aside: ${err.message}`)
       }
     }
+    const drifting = () => driftsIn(chartsOf(p, this.history(p.id, Infinity)))
+    const before = new Set(drifting().map((d) => `${d.id} ${d.towards}`))
     fs.appendFileSync(path.join(this.dirOf(p.id), 'history.jsonl'), `${JSON.stringify(line)}\n`)
+    // Only what this part brought: one said already is not said at each next part.
+    const drifts = drifting().filter((d) => !before.has(`${d.id} ${d.towards}`))
+    for (const d of drifts) this.log(`Measuring plan “${p.name}”: ${d.name} drifts towards its ${d.towards} limit, ${d.perPart} a part over the last ${d.over} parts; no part has failed for it yet`)
     if (line.pass !== true && p.onFail === 'stop') this.hold(p.id, { at: line.at, job: job.id, name: job.name, why: line.error ? 'error' : line.pass === false ? 'fail' : 'untold' })
     else for (const fn of this.listeners) fn(p)
-    return line
+    return { ...line, drifts }
+  }
+
+  /** A part's serial number typed after its run: its line in the history has it from here on. */
+  numbered(job) {
+    const p = this.get(job.plan?.id)
+    if (!p) return
+    const line = this.history(p.id, Infinity).find((l) => l.job === job.id)
+    const serial = job.fields?.serial ?? ''
+    if (!line || (line.serial ?? '') === serial) return
+    fs.appendFileSync(path.join(this.dirOf(p.id), 'history.jsonl'), `${JSON.stringify({ named: job.id, serial, at: new Date().toISOString() })}\n`)
+    for (const fn of this.listeners) fn(p)
   }
 
   /** Where a plan's parts that do not pass are copied. */

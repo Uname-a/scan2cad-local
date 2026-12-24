@@ -110,7 +110,7 @@ is the job's summary.
 | `route` | `"builtin"` | The built-in route alone: no AI model, nothing spent, whatever Settings say. |
 | | `"hand"` | A person models it in Studio: the scan is prepared, then the job waits (status `byhand`) until Studio's [`keep`](#post-apijobsidstudio) ends the run. No AI model. Left out for a cleanup and a check against a CAD part. |
 | `purpose` | `cad` \| `print` \| `inspect` \| `sheet` \| `clean` | What the part is for: the files it leads with, and a cut outline for sheet. `clean`: the scan cleaned, nothing modelled ([a cleanup](#a-cleanup)). |
-| `partNumber`, `revision`, `customer`, `note` | string | The part's own fields (`partfields.js`; 80, 40, 120 and 1000 characters at most): on the report, the inspection PDF and the CSV of several parts, and found by the list's search. The AI model is not told them. |
+| `project`, `partNumber`, `revision`, `serial`, `customer`, `inspector`, `note` | string | The part's own fields (`partfields.js`; 120, 80, 40, 80, 120, 80 and 1000 characters at most): on the report, the inspection PDF, its JSON and CSV and the CSV of several parts, and found by the list's search. The AI model is not told them. |
 | `calibration` | string | A scanner calibration's id, or `"none"`. Left out: the one Settings use for new scans. |
 | `cleanPreset` | string | With `purpose: "clean"`: a cleanup preset (`draft`, `standard`, `fine`, or one of yours by its name, Settings `cleaning.presets`). Its first run checks the scan and plays the preset's steps, then makes its mesh: the scan cleaned unattended. One with several scans waits until they are aligned. An unknown name is refused (400). |
 | `preset`, `material`, `process` | string | A preset's details, with a material and process over it (`presets.js`): they give the description and, unless `tolerance` is given, the tolerance. |
@@ -193,7 +193,7 @@ the job's summary.
 
 | Field | What |
 |---|---|
-| `job` | The job's summary: `id`, `name`, `status`, `stage`, `progress` (0–100), `created`, `finished`, `error`, `description`, `fields` (the part's own, those filled in: `partNumber`, `revision`, `customer`, `note`, `material`, `process`), `tolerance`, `units`, `checkAxes`, `orientation`, `broken`, `scanFrame`, `pieces`, `purpose`, `preset`, `llm` (`{ provider: "external" }` for your agent, `"none"` for the built-in route), `hints`, `calipers`, `prepare`, `interrupted`, `pausing`, `canPause`, `handed` (a part modelled by hand, on its way from Studio to its report), `canHint`, `look` (not yet run: its scan can be looked at first), `usage`, `spent`, `outputs`, `source`, `againOf`, `versions`, and flags for hints, prepare or calipers changed since the last run. |
+| `job` | The job's summary: `id`, `name`, `status`, `stage`, `progress` (0–100), `created`, `finished`, `error`, `description`, `fields` (the part's own, those filled in: `project`, `partNumber`, `revision`, `serial`, `customer`, `inspector`, `note`, `material`, `process`), `tolerance`, `units`, `checkAxes`, `orientation`, `broken`, `scanFrame`, `pieces`, `purpose`, `preset`, `llm` (`{ provider: "external" }` for your agent, `"none"` for the built-in route), `hints`, `calipers`, `prepare`, `interrupted`, `pausing`, `canPause`, `handed` (a part modelled by hand, on its way from Studio to its report), `canHint`, `look` (not yet run: its scan can be looked at first), `usage`, `spent`, `outputs`, `source`, `againOf`, `versions`, and flags for hints, prepare or calipers changed since the last run. |
 | `log` | The job's log, the last 400 lines: `{ t, msg, … }[]`. |
 | `result` | `result.json` once the run has written it, else null (see [the result](README.md#the-result)). |
 | `files` | What `out/` holds: `{ name, size }[]`. |
@@ -223,11 +223,19 @@ or `none` (no scan there); `T`, the part's tolerance. Any other job answers
 - `POST /api/jobs/{id}/measure/points`: `{ name, at: [x, y, z], normal, tolMm }`, on the CAD part in mm; without a normal the surface's own there is taken.
 - `POST /api/jobs/{id}/measure/faces`: `{ name, which, tolMm }`, `which` the faces' numbers as `faces/current.bin` has them.
 - `POST /api/jobs/{id}/measure/sizes`: `{ name, which, under, over }`: one round face's diameter, or two faces' distance or angle; how far below and above the CAD part's own it may be.
+- `POST /api/jobs/{id}/measure/header`: `{ project, partNumber, revision, serial, customer, inspector, note }`, only what is named: the head of the part's papers, printed anew.
 - `DELETE /api/jobs/{id}/measure/{item}` takes one off.
 - `POST /api/jobs/{id}/measure/under`, `{ at }`: the CAD part's surface nearest a place. `POST /api/jobs/{id}/measure/picked`, `{ which, as }`: what size the faces make (`as: "size"`), or that they can be measured.
 
 A change measures the list again without the engine and answers as `GET` does;
 the reports, the CSVs and the record are written anew, the PDF a moment later.
+
+The inspection report as data is among the job's files:
+`<part>_inspection.json` (`format: "scan2cad-inspection"`, `layout: 1`) and
+`<part>_inspection.csv`, in English, mm and degrees whatever the paper is in:
+`project`, `part`, `inspector`, `verdict`, `setBy`, `characteristics` (each with
+its limits, `value`, `plusMinus` and `result`: `pass`, `fail`, `cannot be told`
+or `not measured`) and `places`.
 
 ### `GET /api/jobs/{id}/record`
 
@@ -399,8 +407,8 @@ far; `404` with fewer than two.
 What a job is to be, changed before its first run: any of `description`,
 `tolerance`, `sprayMm`, `units` (`mm`, `cm`, `m`, `in`, or `null` for what the
 file says), `checkAxes`, `scanFrame`, `purpose` (`cad`, `print` or `sheet`,
-for a job that is one of them), the part's own `partNumber`, `revision`,
-`customer` and `note`, and, for a cleanup, `cleanPreset` (a preset's name). Only what is named changes. `409` once the job has run. Answer: the
+for a job that is one of them), the part's own `project`, `partNumber`,
+`revision`, `serial`, `customer`, `inspector` and `note`, and, for a cleanup, `cleanPreset` (a preset's name). Only what is named changes. `409` once the job has run. Answer: the
 job's summary.
 
 ### `POST /api/jobs/{id}/axes`
@@ -1456,8 +1464,8 @@ in the scan's details file.
 
 - `GET /api/plans`: each plan with its `part`, `tolerance`, `items` (how many points, faces and sizes), `onFail`, `held` (the part it stopped at, or `null`), `run` (its folder run) and `tally`.
 - `POST /api/plans`, `{ job, name, onFail, asideTo }`: made of what is measured on a finished check. `onFail`: `go-on`, `stop` (the inbox and the folder run wait for `release`) or `aside` (copied to `asideTo`); it holds for a part that fails, cannot be told or could not be measured.
-- `GET /api/plans/{plan}`: the same with `measure`, the list, and `history`: a line a run, newest first, `pass` being `true`, `false` or `null` (cannot be told, or not measured: `error`), with each item's value, its ± (`u`) and `verdict`. `GET /api/plans/{plan}/history.csv`: the same as a CSV.
-- `POST /api/plans/{plan}`: `{ name, onFail, asideTo, tolerance }`, or `{ fromJob }`, a part measured by it whose list was changed since. What is measured changed makes a new version (`rev`). `DELETE` takes the plan and its history away, not the parts.
+- `GET /api/plans/{plan}`: the same with `measure`, the list, and `history`: a line a run, newest first, `pass` being `true`, `false` or `null` (cannot be told, or not measured: `error`), with each item's value, its ± (`u`) and `verdict`. `charts`: the parts (by `serial`, or counted; one measured again as it came out last) and each named point and size across them, with `drift` towards a limit or `null`, and `capability` (`cp`, `cpk`, `ppk`, each with its ± as `cpU`, `cpkU`, `ppkU`, and `verdict`: `in`, `out` or `untold`) from thirty parts on. `GET /api/plans/{plan}/history.csv`: every run as a CSV. `GET /api/plans/{plan}/lot.csv`: the dimensions with their figures, then the parts with their values.
+- `POST /api/plans/{plan}`: `{ name, onFail, asideTo, tolerance, fields }` (`fields`: `project`, `partNumber`, `revision`, `customer`, `inspector`, at the head of every part's papers), or `{ fromJob }`, a part measured by it whose list was changed since. What is measured changed makes a new version (`rev`). `DELETE` takes the plan and its history away, not the parts.
 - `PUT /api/plans/{plan}/part?name=<file>.step`: another drawing of the part. Where something measured is not on it, `asked` is `true`, `lost` names it and nothing is changed; sent again with `&leave`, those are left out.
 - `POST /api/plans/{plan}/run`: `{ folder, count, hours, fromNow }`, every scan in a folder one after another, until so many or so long; `{ stop: true }` ends it. The files are only read.
 - `POST /api/plans/{plan}/release`: go on after `stop`.

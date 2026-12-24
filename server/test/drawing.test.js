@@ -146,7 +146,7 @@ test('no text lies over another, however many sizes there are, however odd the p
   for (const [name, shape] of Object.entries(parts)) {
     const read = await readDrawing({ step: stepOf(name, shape) })
     for (const sizes of ['mm', 'in']) {
-      const sheet = sheetOf(read, result({ name: `${name} with a name much longer than the room its title has on the sheet`, fields: { partNumber: 'P-1', revision: 'C', customer: 'A customer of a long name, and Sons, of some town', material: 'S355', process: 'milled', description: 'd '.repeat(200), note: 'n'.repeat(900) } }), { sizes })
+      const sheet = sheetOf(read, result({ name: `${name} with a name much longer than the room its title has on the sheet`, fields: { project: 'P'.repeat(120), partNumber: 'P-1', revision: 'C', serial: '0012', inspector: 'An inspector', customer: 'A customer of a long name, and Sons, of some town', material: 'S355', process: 'milled', description: 'd '.repeat(200), note: 'n'.repeat(900) } }), { sizes })
       assert.deepEqual(clashes(sheet), [], `${name}, ${sizes}`)
       const across1 = sheet.items.filter((i) => i.line || i.points).flatMap((i) => i.points ?? [i.line.slice(0, 2), i.line.slice(2)])
       assert.ok(across1.every(([x, y]) => x >= 7.9 && y >= 7.9 && x <= sheet.w - 7.9 && y <= sheet.h - 7.9), `${name}, ${sizes}: on the sheet`)

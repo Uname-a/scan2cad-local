@@ -456,14 +456,17 @@ function renderDetail() {
   const figures = []
   const figure = (label, value, more = {}) => figures.push({ label, value, ...more })
   // Numbers as the page's language writes them, "37,5 %" in German (AUDIT-2026-11-30 U13).
-  if (result?.review) figure(tu('within ±{T} mm', { T: len(result.tolerance?.T) }), `${num(result.review.withinT ?? '?')} %`)
+  // Set by its datums, the verdict's share goes first, and the rest are said to be the best fit's.
+  const set = result?.inspect?.datums?.set ? result.inspect.datums : null
+  if (set) figure(tu('within ±{T} mm, by the datums', { T: len(result.tolerance?.T) }), `${num(set.withinT ?? '?')} %`)
+  if (result?.review) figure(set ? tu('within ±{T} mm, by best fit', { T: len(result.tolerance?.T) }) : tu('within ±{T} mm', { T: len(result.tolerance?.T) }), `${num(result.review.withinT ?? '?')} %`)
   // The tolerable band beside T (AUDIT Q3), and the ideal band where T was widened past it.
   const bands = result?.bands
-  if (bands?.ideal && Number(result.tolerance?.T) !== bands.ideal.mm) figure(tu('within ±{T} mm, the ideal', { T: len(bands.ideal.mm) }), `${num(bands.ideal.pct ?? '?')} %`, { line: true })
-  if (bands?.tolerable) figure(tu('within ±{T} mm, tolerable', { T: len(bands.tolerable.mm) }), `${num(bands.tolerable.pct ?? '?')} %`, { line: true })
+  if (bands?.ideal && Number(result.tolerance?.T) !== bands.ideal.mm) figure(set ? tu('within ±{T} mm, the ideal, by best fit', { T: len(bands.ideal.mm) }) : tu('within ±{T} mm, the ideal', { T: len(bands.ideal.mm) }), `${num(bands.ideal.pct ?? '?')} %`, { line: true })
+  if (bands?.tolerable) figure(set ? tu('within ±{T} mm, tolerable, by best fit', { T: len(bands.tolerable.mm) }) : tu('within ±{T} mm, tolerable', { T: len(bands.tolerable.mm) }), `${num(bands.tolerable.pct ?? '?')} %`, { line: true })
   const ang = result?.angles
   if (ang) figure(t('angles within ±{deg}°', { deg: num(ang.limitDeg) }), ang.off ? tn(ang.off, '{n} off', '{n} off') : t('all'), { line: true, go: ang.off ? 'off' : '' })
-  if (result?.review?.rms !== undefined) figure(t('rms deviation'), `${len(result.review.rms)} ${unitWord()}`, { line: true })
+  if (result?.review?.rms !== undefined) figure(set ? t('rms deviation, by best fit') : t('rms deviation'), `${len(result.review.rms)} ${unitWord()}`, { line: true })
   if (result?.route) figure(t('route'), routeWord(result.route))
   if (result?.stl) figure('STL', result.stl.manifold ? t('watertight') : t('open edges'), { line: true })
   if (result?.agent?.finish?.inferred?.length) figure(t('inferred regions'), String(result.agent.finish.inferred.length), { line: true, go: 'assumed' })

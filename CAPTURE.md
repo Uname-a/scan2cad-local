@@ -2416,7 +2416,7 @@ requests, made under its own rules.
     reference part measured another way (Y90's bars). Not in the ±: the best
     fit's own error, which moves points and faces but not sizes; the
     facets of a coarse mesh (the Ø4 pin of the M12 charger, a CAD mesh, reads
-    3.972 ± 0.002); and cones, balls and tori, which are not offered as sizes.
+    3.972 ± 0.002); and tori, which are not offered as sizes.
   - **What an engine change would give.** A fit answers `usedPoints`,
     `regionSize`, `sigma`, `formError`, `residualMin` and `residualMax`, and
     how much was seen only for cylinders, cones (`tubeCoverage`) and tori
@@ -2431,6 +2431,39 @@ requests, made under its own rules.
   towards a limit before any part fails, the usual capability figures (Cp,
   Cpk) once there are thirty parts, and the lot as CSV. A part is told from
   the next by a typed or scanned number, or counted.
+  - **Built (24 December), Engineer only as the plans are:** under *Results*
+    in the plan's window, a chart for each named point and size across the
+    parts (`server/src/plancharts.js`, `public/app/plancharts.js`), its
+    limits across, each value with its own ±, and a mark's shape saying within,
+    outside or cannot be told. A face's share within its tolerance is no
+    dimension: it is in the CSV only.
+  - **Which part:** by its serial number, typed or scanned into the field in
+    New scan, given in the scan's details file (the folder run reads one too
+    now), or typed on the part after its check; else counted. A part measured
+    again under its number counts as it came out last. Only what was measured
+    to the same limits, by the same datums and on the same CAD part is one row
+    of values; the others are counted and left out.
+  - **The drift:** a straight line through the last 8, 12, 18 or 27 parts,
+    told where its slope stands clear of the scatter (one side in 10,000) and
+    a part would reach its limit, less its own ±, within as many parts more.
+    Said once, by the part that brought it: in the window, the activity log
+    and the CSV. Made up: of parts drifting 0.001 to 0.004 mm each with a
+    scatter of 0.005 to 0.01 mm, 98 to 100 in 100 lots were warned of before
+    one was outside ±0.1 mm (86 in 100 with a scatter of 0.02 mm); of steady
+    lots of a hundred parts, 1 to 4 in 100 were warned of wrongly, for each
+    dimension.
+  - **Cp and Cpk from thirty parts on**, from the scatter between neighbouring
+    parts, and Ppk from all of it, each with its own ±: what so many parts can
+    say of a scatter, and the values' own ± as if it were the same way on every
+    part. Made up, 93 to 95 in 100 hold the true figure. Capable is said only
+    where both ranges are over 1.33 (the usual figure, a default), not capable
+    where one is under it; else it cannot be told, which thirty parts mostly
+    leave it at. They take the values to scatter evenly about their mean (a
+    normal distribution); whether they do is not checked.
+  - **The lot as CSV:** a line a dimension with its figures, then a line a part
+    with its values. *Every run as CSV* is as before, with the numbers.
+  - **Not tried:** real parts, a run of thirty in the app, a barcode scanner.
+    The charts were looked at in a browser with made-up parts, light and dark.
 - **Y93 · A repeatability study · Engineer · M · P2 · after Y49.** How far the
   whole chain, scanner, person and app, can be trusted on your own part, not
   on a reference object: the same parts scanned several times by several
@@ -2441,12 +2474,78 @@ requests, made under its own rules.
 - **Y50 · Features read off the CAD part · Both · M · P2.** Every plane,
   cylinder, cone, sphere, circle and slot of the STEP offered as a nominal
   feature at once, each measured on the scan.
+  - **Built (24 December), all but slots:** *All features*, beside Point, Faces
+    and Size (Engineer), from `featuresOf` in `server/src/measured.js`: a hole
+    a kernel wrote in halves is one; a circle is where a cylinder or a cone
+    meets a flat face square to it. Each is read by the same fits as the sizes,
+    with cones and balls added to them (`featurefit.js`): its diameter (a
+    cone: its angle; a flat face: how far it stands off) and how far its place
+    is off, each with its own ±, and how it leans. One with too little
+    scan says so and gives no figure. + puts one on the list with limits, which
+    is what a report and a plan then hold it to; the features themselves pass or
+    fail nothing. As a CSV too. At most 300, the largest first.
+  - **Slots** wait for Y46; a kind more in `featuresOf`. Simple does not get
+    it: what it would ask (limits) is a question. Tori are not read. A fillet
+    is offered as the cylinder it is, and its short arc has a wide ±.
+  - **Measured on made-up scans** (`test/features.test.js`, `TRIALS=300`): the
+    ± covers the truth for a cone's angle 97.3 % of the time, its rim 98.0 %, a
+    ball 98.7 %. On a made-up scan of the M12's STEP laid on it by the engine,
+    109 features in half a second, 8 of them not seen enough to read. **Not
+    tried:** a real scan.
 - **Y51 · Sections measured in 2D · Engineer · M · P2.** On a cut: the
   distances, angle, arc and corner radius, diameter and thickness Revo
   Measure lists, and the scan's outline laid over the CAD part's. Checked
   first against what the engine's 2D sheet already does.
+  - **What the engine's sheet does** (read in its manual, 24
+    December): a cut of the scan lands on its 2D Measure sheet, where points,
+    lines, circles, arcs and splines are fitted to it by a click on the edge,
+    and the distance between points and lines, the width between near-parallel
+    lines and the angle of two lines are read; a circle or arc gives its
+    diameter or radius; report, CSV, SVG and DXF of it. So every kind on Revo
+    Measure's list can be read there. What it does not do: lay the CAD part's
+    outline under the scan's, know a size's nominal or its limits, give a ±, or
+    be driven by this app's plans and reports.
+  - **Built (24 December): those.** *On a cut*, beside Point, Faces and Size
+    (Engineer), cuts the CAD part across X, Y or Z at any place and lays the
+    scan beside the cut over it, coloured by how far off it is. An arc clicked
+    gives its radius, or its diameter where it goes two thirds round; two lines
+    or arcs their distance (a thickness is that) or their angle. No engine is
+    asked (`server/src/cuts.js`). Each is an item in the list of sizes, with
+    limits, so the verdict, the reports, the CSVs, datums and plans take it as
+    any other; the cut stays at its place on the CAD part, and a new CAD part it
+    does not go through there loses the size, named. The scan is read within
+    0.25 mm of the cut, up to 2 mm where there are few points. Refused, with
+    the reason: walls more than 10° from square to the cut, round ones whose
+    axis leans, balls and tori.
+  - **Measured on made-up scans** (`test/cuts.test.js`, `TRIALS=120`): a 5 mm
+    corner, a hole, a cone, a 2 mm wall and three distances, each part made
+    otherwise than drawn: the ± covers the truth 97.7 % of the time. Quarter
+    rounds of 0.5 to 8 mm alone: 96 %; but 90 % where the scatter hangs
+    together over a length like the arc's own and no check of the scanner is on
+    record, for the arc alone cannot show it. **Not tried:** a real scan.
 - **Y52 · Reports as CSV and JSON · Both · S · P2.** Beside the PDF, with
   the project, part and inspector in the header.
+  - **Built (24 December):** every inspection report writes
+    `<part>_inspection.json` and `<part>_inspection.csv` beside its PDF
+    (`server/src/inspectiondata.js`), and writes them again with it at every
+    change of what is measured. At their head: project, part (name, number,
+    revision, serial number, customer), inspector, company, scan and CAD part;
+    then the verdict with its shares, how the scan was set, every
+    characteristic with its limits, its value, its own ± and its result, and
+    the places over tolerance. "Cannot be told" is written as that. Always in
+    English, in mm and degrees.
+  - **The header.** Project, serial number and inspector join the part's own
+    fields (`partfields.js`): typed in New scan or when a scan is first looked
+    at (Engineer), in a details file, or, on a finished check, under *At the
+    head of the report* in Points and faces, which prints the papers anew. A
+    measuring plan keeps its project and inspector for every part it measures,
+    never a serial number.
+  - **What is typed is only ever text.** Escaped in the PDF and its HTML; in
+    every CSV the app writes (now one `csv.js` for all; the named points'
+    did not guard their names) a cell starting with = + - @, a tab or their
+    full-width kin is kept as text; no tag in the Markdown report.
+  - **Not tried:** the CSV opened in Excel itself, and the PDF printed with
+    the new fields (its HTML is tested).
 - **Y53 · Units · Both · S · P3.** cm, m and feet beside mm and inches.
 
 ## Parity with Revo Scan 6.4.5: scanning

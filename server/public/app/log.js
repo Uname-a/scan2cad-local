@@ -64,7 +64,7 @@ $('#log-copy').onclick = async () => {
 
 // A small Markdown renderer for the report: headings, tables, lists, bold.
 export function mdToHtml(md) {
-  const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\*(?!\s)(.+?)(?<!\s)\*/g, '<i>$1</i>').replace(/`(.+?)`/g, '<code>$1</code>')
+  const inline = (s) => esc(s).replace(/\\(?=&lt;)/g, '').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\*(?!\s)(.+?)(?<!\s)\*/g, '<i>$1</i>').replace(/`(.+?)`/g, '<code>$1</code>')
   const out = []
   const lines = md.split('\n')
   for (let i = 0; i < lines.length; i++) {

@@ -374,13 +374,14 @@ export function sheetOf(read, r, { sizes = 'mm', lang = 'en', company = null } =
   p.text(cols[0] + 3, fy + TITLE - 8, cut(typed(r.name), 4.6, inner(0) / 1.08), { size: 4.6, bold: true, layer: 'TEXT' })
   if (company) p.text(cols[0] + 3, fy + TITLE - 14, cut(typed(company), 3, inner(0)), { size: 3, layer: 'TEXT' })
   p.text(cols[0] + 3, fy + 3, cut(t('Drawn from the model by Scan2CAD Local'), 2.2, inner(0)), { size: 2.2, layer: 'TEXT' })
-  // Up to seven fields, in two columns: the short ones first, the description and the note as far as the line goes.
+  // The fields filled in, up to ten, in two columns: the short ones first, the description and the note as far as the line goes.
   const fields = fieldLines(r.fields, t)
   const half = (inner(1) - 4) / 2
   const long = fields.filter((f) => ['description', 'note'].includes(f.key))
   const short = fields.filter((f) => !long.includes(f))
-  short.forEach((f, i) => cell(cols[1] + 3 + (i % 2) * (half + 4), fy + TITLE - 5 - 5 * Math.floor(i / 2), half, f.label, typed(f.value)))
-  long.forEach((f, i) => cell(cols[1] + 3, fy + TITLE - 5 - 5 * (Math.ceil(short.length / 2) + i), inner(1), f.label, typed(f.value)))
+  const pitch = Math.min(5, (TITLE - 7) / Math.max(1, Math.ceil(short.length / 2) + long.length - 1))
+  short.forEach((f, i) => cell(cols[1] + 3 + (i % 2) * (half + 4), fy + TITLE - 5 - pitch * Math.floor(i / 2), half, f.label, typed(f.value)))
+  long.forEach((f, i) => cell(cols[1] + 3, fy + TITLE - 5 - pitch * (Math.ceil(short.length / 2) + i), inner(1), f.label, typed(f.value)))
   const rows = [
     [t('Tolerance'), `±${n(T)} ${sz.unit}${r.status === 'not_done' && r.agent ? ` — ${t('not met')}` : ''}`],
     [t('Scale'), `${scaleWords(s)} (${p.name})`],

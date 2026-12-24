@@ -7,7 +7,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { runFacts } from './compare.js'
 import { MM_PER_INCH } from '../public/lengths.js'
-import { PRINTED, printedFields } from './partfields.js'
+import { csvOf } from './csv.js'
+import { printedFields } from './partfields.js'
 
 /** The most parts one request may name. */
 export const MAX_PARTS = 2000
@@ -59,15 +60,9 @@ export function copySteps(jobs, parts, to) {
   return { saved: files.map((f) => f.name), without }
 }
 
-/** A cell of a CSV (RFC 4180); text a spreadsheet would run as a formula is kept as text. */
-export function cell(v) {
-  if (v === null || v === undefined) return ''
-  if (typeof v === 'number') return Number.isFinite(v) ? String(v) : ''
-  const s = /^[=+\-@\t\r]/.test(v) ? `'${v}` : String(v)
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
-}
-
-const COLUMNS = ['Name', 'Status', 'Within tolerance (%)', 'Tolerance (mm)', 'rms (mm)', 'Cost (USD)', 'Time (min)', 'Model', 'Finished', 'Id', 'Part number', 'Revision', 'Customer', 'Material', 'Process', 'Description', 'Note']
+/** The part's own fields as the columns end with them; a new one goes last, so that the others keep their place. */
+const FIELDS = ['partNumber', 'revision', 'customer', 'material', 'process', 'description', 'note', 'project', 'serial', 'inspector']
+const COLUMNS = ['Name', 'Status', 'Within tolerance (%)', 'Tolerance (mm)', 'rms (mm)', 'Cost (USD)', 'Time (min)', 'Model', 'Finished', 'Id', 'Part number', 'Revision', 'Customer', 'Material', 'Process', 'Description', 'Note', 'Project', 'Serial number', 'Inspector']
 
 /**
  * The parts' results as a CSV, a line a part: its figures as its last run left
@@ -100,8 +95,8 @@ export function partsCsv(jobs, parts, { sizes = 'mm' } = {}) {
       f.builtIn ? 'built-in route' : f.model,
       f.finished ?? j.finished,
       j.id,
-      ...PRINTED.map((k) => own[k]),
+      ...FIELDS.map((k) => own[k]),
     ]
   })
-  return `\ufeff${[columns, ...lines].map((l) => l.map(cell).join(',')).join('\r\n')}\r\n`
+  return `\ufeff${csvOf([columns, ...lines])}`
 }

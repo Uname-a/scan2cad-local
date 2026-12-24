@@ -3,7 +3,7 @@
 // window's side.
 
 import { $, api, desktop, detail, esc, level, selected, setDetail, setSelected, state } from './core.js'
-import { dateText } from '../format.js'
+import { dateText, num } from '../format.js'
 import { language, t, tn } from '../i18n.js'
 import { lenAsIs, tu } from '../lengths.js'
 import { foundBy, foundIn, foundWords } from '../partsearch.js'
@@ -115,7 +115,7 @@ export function renderJobs() {
           : j.result?.clean
             ? tn(j.result.clean.kept, '{n} point now', '{n} points now', { n: j.result.clean.kept.toLocaleString() })
             : j.result
-            ? tu('{pct} % within ±{T} mm', { pct: j.result.withinT ?? '?', T: lenAsIs(j.result.T) })
+            ? tu('{pct} % within ±{T} mm', { pct: num(j.result.inspect?.withinT ?? j.result.withinT ?? '?'), T: lenAsIs(j.result.T) })
             : j.error
               ? level() === 'engineer'
                 ? j.error

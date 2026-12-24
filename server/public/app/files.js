@@ -42,8 +42,10 @@ const forEngineer = (f) => FILE_RANK(f) === WORKING || /_drawing\.dxf$/i.test(f.
 /** The rank of the app's own working files, shown in Engineer only. */
 const WORKING = 9
 const FILE_KIND = [mark('CAD model'), mark('for 3D printing'), mark('for slicers, in millimetres'), mark('inspection report'), mark('report, as text'), mark('editable in FreeCAD: run as a macro'), mark('editable in Fusion: run as a script'), mark('outline to cut, for laser or waterjet'), mark('editable in SOLIDWORKS: import as a macro'), mark('working file')]
+/** The report as data (server inspectiondata.js). */
+const DATA = { json: mark('inspection report, for a program'), csv: mark('inspection report, for a spreadsheet') }
 /** A file's kind in words: a bent sheet's blank is a DXF to cut like the outline, and folded on its bend lines. */
-const kindOf = (f) => (/_flat\.dxf$/i.test(f.name) ? mark('blank to cut and fold, its bend lines marked') : FILE_RANK(f) === DRAWING ? (/\.dxf$/i.test(f.name) ? mark('the drawing, for CAD') : mark('drawing with its sizes, on one sheet')) : FILE_KIND[FILE_RANK(f)])
+const kindOf = (f) => DATA[f.name.match(/_inspection\.(json|csv)$/i)?.[1].toLowerCase()] ?? (/_flat\.dxf$/i.test(f.name) ? mark('blank to cut and fold, its bend lines marked') : FILE_RANK(f) === DRAWING ? (/\.dxf$/i.test(f.name) ? mark('the drawing, for CAD') : mark('drawing with its sizes, on one sheet')) : FILE_KIND[FILE_RANK(f)])
 /** What the part is for (server settings pipeline.purpose) puts its file first, on the Save button: the 3MF to print, the DXF to cut, the report of a check. */
 const LEAD = { print: 2, sheet: 7, inspect: 3 }
 const SAVE_WORDS = { 0: mark('Save STEP'), 2: mark('Save 3MF'), 3: mark('Save the report'), 7: mark('Save DXF') }

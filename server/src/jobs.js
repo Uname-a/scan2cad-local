@@ -109,8 +109,16 @@ const CLEANABLE = new Set(['done', 'target_reached', 'not_done', 'changed', 'fai
 /** A part with something to show for it: changed, kept and gone back to. */
 const FINISHED = new Set(['done', 'target_reached', 'not_done', 'changed'])
 const CHECKPOINT_FILES = ['checkpoint.json', 'checkpoint.bananascan', EDIT_SAVE]
+/** What the parts list keeps of a check against a CAD part: set by its datums, the share the verdict goes by too. */
+export const inspectBrief = (i) => ({
+  reference: i.reference,
+  pass: i.verdict?.pass ?? null,
+  rms: i.fit?.rms ?? null,
+  ...(i.datums?.set && i.datums.withinT != null ? { withinT: i.datums.withinT } : {}),
+})
+
 /** The readings the 3D view colours a part by (pipeline.js): without them the deviation view is empty. */
-const READING_FILES = ['scan-points.ply', 'deviation-scan.ply', 'deviation-reference.ply', 'markers-scan.ply', SCAN_POINTS_NOTE, MARK_POINTS]
+const READING_FILES = ['scan-points.ply', 'deviation-scan.ply', 'deviation-reference.ply', 'markers-scan.ply', 'scan-faces.bin', 'scan-datums.bin', SCAN_POINTS_NOTE, MARK_POINTS]
 
 /** The files (paths in the job folder, with /) that the kinds asked for would take from one job. */
 export function cleanableFiles(jobDir, kinds) {
@@ -1078,13 +1086,14 @@ export class JobStore {
    * What is measured on a finished check changed and read again (measurerun.js Measuring): its list, the verdict now,
    * the files there are.
    */
-  setMeasured(id, { measure = null, result = null, outputs = null }) {
+  setMeasured(id, { measure = null, result = null, outputs = null, fields = null }) {
     const job = this.jobs.get(id)
     if (!job) return
     if (measure) job.measure = measure
+    if (fields) job.fields = fields
     if (result) {
       job.status = result.status
-      if (job.result?.inspect) job.result.inspect = { ...job.result.inspect, pass: result.inspect.verdict?.pass ?? null }
+      if (job.result?.inspect) job.result.inspect = inspectBrief(result.inspect)
     }
     if (outputs) job.outputs = outputs
     this.#save(job)
@@ -1255,7 +1264,7 @@ export class JobStore {
   /**
    * Parts of one scan, each made a job of its own (ROADMAP.md A9; what splits a scan by hand comes in here too, K88):
    * pieces [{ file (written already, moved into its job), min, max (its box in the scan file's units) }] in the scan
-   * file's own units and coordinates; units: which those are. Each has this job's details, the hints that lie on it and
+   * file's own units and coordinates; units: which those are. Each has this job's details (but its serial number, which is one part's), the hints that lie on it and
    * every caliper reading (the scan's scale is theirs all), is exported where it lay in the scan (scanframe.js), and is
    * started; all in one group. This job stays as it is, not run, and names them. Returns the parts' jobs.
    */
@@ -1270,7 +1279,7 @@ export class JobStore {
     const made = []
     try {
       pieces.forEach((p, i) => {
-        const c = this.create({ name: `${name} part ${i + 1}`, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units, checkAxes: job.checkAxes, scanFrame: true, hideNames: job.hideNames, purpose: job.purpose, calibration: job.calibration ?? 'none', cleanFirst: job.cleanFirst === true, source: job.source, capture: job.capture ?? null, fields: job.fields ?? null, group })
+        const c = this.create({ name: `${name} part ${i + 1}`, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units, checkAxes: job.checkAxes, scanFrame: true, hideNames: job.hideNames, purpose: job.purpose, calibration: job.calibration ?? 'none', cleanFirst: job.cleanFirst === true, source: job.source, capture: job.capture ?? null, fields: job.fields ? { ...job.fields, serial: '' } : null, group })
         made.push(c)
         const on = (h) => h.at.every((v, a) => v >= p.min[a] - 0.02 * (p.max[a] - p.min[a]) && v <= p.max[a] + 0.02 * (p.max[a] - p.min[a]))
         Object.assign(c, { preset: job.preset ?? null, hints: structuredClone((job.hints ?? []).filter(on)), calipers: structuredClone(job.calipers ?? []), prepare: job.prepare ? { ...structuredClone(job.prepare), box: null, marks: null } : null, splitFrom: { id, name: job.name, k: i + 1, of: pieces.length } })
@@ -1730,7 +1739,7 @@ export class JobStore {
         // The last scan added to it (addscan.js), and where it showed otherwise.
         added: result.addedScans?.length ? { file: result.addedScans.at(-1).file, count: result.addedScans.length, places: result.addedScans.at(-1).places?.length ?? 0, rebuilt: result.addedScans.at(-1).rebuilt === true } : null,
         // Checked against a CAD part (inspect.js): the STEP's name and the verdict.
-        inspect: result.inspect ? { reference: result.inspect.reference, pass: result.inspect.verdict?.pass ?? null, rms: result.inspect.fit?.rms ?? null } : null,
+        inspect: result.inspect ? inspectBrief(result.inspect) : null,
       }
       // What was measured on it (measurerun.js), a CSV's points among it: kept for the window and the next run.
       if (result.measure) job.measure = result.measure

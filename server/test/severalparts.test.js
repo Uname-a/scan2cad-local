@@ -177,7 +177,7 @@ test('each part is a job of its own: the details and its hints, exported where i
   const jobs = new JobStore({ dir: fs.mkdtempSync(path.join(root, 'jobs-')), run: async () => {}, settings: null })
   const started = []
   jobs.start = (id) => started.push(id)
-  const j = jobs.create({ name: 'Two v1.2', description: 'cast', tolerance: 0.2, units: null, fields: { material: 'steel' } })
+  const j = jobs.create({ name: 'Two v1.2', description: 'cast', tolerance: 0.2, units: null, fields: { material: 'steel', serial: '0012' } })
   j.hints = [{ id: 'a', kind: 'feature', text: 'bore', at: [5, 5, 5] }, { id: 'b', kind: 'feature', text: 'slot', at: [55, 5, 5] }, { id: 'c', kind: 'ignore', at: [500, 0, 0], radius: 4 }]
   j.calipers = [{ id: 'q', what: 'x', a: [0, 0, 0], b: [10, 0, 0], true: 10.1 }]
   const files = ['one', 'two'].map((n) => path.join(jobs.dirOf(j.id), `${n}.stl`))
@@ -194,6 +194,7 @@ test('each part is a job of its own: the details and its hints, exported where i
     assert.deepEqual(c.hints.map((h) => h.id), [['a'], ['b']][i])
     assert.equal(c.calipers.length, 1)
     assert.deepEqual(fs.readdirSync(path.join(jobs.dirOf(c.id), 'input')), [`Two v1 2 part ${i + 1}.stl`])
+    assert.deepEqual(c.fields, { material: 'steel' }, "the scan's serial number is no part's")
     assert.deepEqual(jobs.summary(c).splitFrom, { id: j.id, name: 'Two v1.2', k: i + 1, of: 2 })
   }
   assert.equal(j.status, 'draft')

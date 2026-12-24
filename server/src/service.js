@@ -1751,6 +1751,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       const name = path.basename(jobs.inputPath(j.id, decodePart(mm[2])))
       const can = addable(name)
       if (!can.ok) return send(res, 415, { error: can.why })
+      if (!j.result) return send(res, 409, { error: 'Only a finished part takes another scan.' })
       const size = Number(req.headers['content-length'] || 0)
       if (size > maxUpload) return send(res, 413, { error: 'File too large' })
       checkRoom(jobs.dirOf(j.id), 3 * size, { what: 'another scan of this part' })

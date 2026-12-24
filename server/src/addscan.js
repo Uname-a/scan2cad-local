@@ -20,6 +20,7 @@ import { closeCloudApart, cloudToSplatsApart } from './cloudwork.js'
 import { CLOUD_EXT, MESH_EXT, ext, isMarkerText, isPointText } from './meshprep.js'
 import { MM_PER, chooseUnits } from './units.js'
 import { forgetScanPoints } from './marks.js'
+import { readDeviationPly } from './deviation.js'
 import { placeWords } from './addedwords.js'
 
 export const ADDED = 'added'
@@ -30,7 +31,7 @@ const STAYS = 0.02
 /** New surface under this share of the scan shows nothing the first did not. */
 const SHOWS = 0.005
 
-const pct = (x) => `${Math.round(100 * x)} %`
+export const pct = (x) => (x === null ? '?' : `${Math.round(100 * x)} %`)
 const mm = (x) => `${Number(Math.abs(x).toPrecision(2))} mm`
 
 /** Whether a file can be a scan to add: { ok, why }. */
@@ -330,6 +331,52 @@ export function rebuildPlan({ result, request, llm }) {
 
 /** Whether a part built again (its record's result) fits worse than it did (a version, versions.js): by half a percent, or at a looser tolerance. */
 export const fitsWorse = (now, was) => !(now?.withinT >= (was.withinT ?? 0) - 0.5) || now.T > 1.05 * was.T
+
+/** Built again, a place counts as mended where this share of the scan off the part there lies on it since. */
+const MENDED = 0.5
+
+/** The share of the scan within ±T of the part at the places (in the axes of frame), by the readings kept in dir; null where there are none. */
+function shareAt(dir, places, frame, T) {
+  let r
+  let F
+  try {
+    r = readDeviationPly(path.join(dir, 'deviation-scan.ply'))
+    F = JSON.parse(fs.readFileSync(path.join(dir, 'result.json'), 'utf8')).frame ?? frame
+  } catch {
+    return null
+  }
+  const R = F.rotation
+  const t = F.translation
+  let n = 0
+  let on = 0
+  for (let i = 0; i < r.count; i++) {
+    const d = [0, 1, 2].map((a) => r.positions[3 * i + a] - t[a])
+    const p = inFrame([0, 1, 2].map((a) => R[a] * d[0] + R[3 + a] * d[1] + R[6 + a] * d[2]), frame)
+    if (!places.some(({ box: b }) => p.every((v, a) => v >= b.min[a] && v <= b.max[a]))) continue
+    n++
+    if (Math.abs(r.values[i]) <= T) on++
+  }
+  return n ? on / n : null
+}
+
+/**
+ * Whether a part built again was mended where the last added scan shows otherwise: { mended, was, now }, the shares of
+ * the scan on it there, before (the version's folder) and since. The whole part's fit does not tell: it can rise a
+ * little with the place left as it was, and the part have lost its dimensions for it.
+ */
+export function mendedAt(dir, before) {
+  let old
+  try {
+    old = JSON.parse(fs.readFileSync(path.join(before, 'result.json'), 'utf8'))
+  } catch {
+    return { mended: false, was: null, now: null }
+  }
+  const places = old.addedScans?.at(-1)?.places ?? []
+  const T = old.tolerance?.T ?? 0.1
+  const was = old.frame ? shareAt(before, places, old.frame, T) : null
+  const now = old.frame ? shareAt(dir, places, old.frame, T) : null
+  return { mended: was !== null && now !== null && now - was >= MENDED * (1 - was) && now > was, was, now }
+}
 
 /**
  * The scans added to a part, merged in a run from the start (pipeline.js runJob), where they were placed before: the

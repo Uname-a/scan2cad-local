@@ -37,7 +37,7 @@ import { PROVIDERS } from './providers.js'
 import { runsHere } from './llm.js'
 import { keptCapture } from './capture/capture.js'
 import { BY_HAND, byHand, handReady } from './byhand.js'
-import { ADDED, addRequest, addedOf, dropUnused, fitsWorse, rebuildPlan } from './addscan.js'
+import { ADDED, addRequest, addedOf, dropUnused, fitsWorse, mendedAt, pct, rebuildPlan } from './addscan.js'
 
 // waiting: stopped before modelling for the person to check the axes.
 // changed: a finished part changed after the build, by hand or in words.
@@ -1130,7 +1130,7 @@ export class JobStore {
     }
     const plan = rebuildPlan({ result, request: request.addScan, llm })
     if (plan.how) {
-      this.log(job.id, `Built again where the added scan shows otherwise, by ${plan.how === 'model' ? 'the AI model' : 'the built-in route'}`)
+      this.log(job.id, `To be built again where the added scan shows otherwise, by ${plan.how === 'model' ? 'the AI model' : 'the built-in route'}`)
       return { ...plan, scan: request.addScan.id }
     }
     if (plan.why === 'fits') this.log(job.id, 'The part fits the added scan: nothing to build again')
@@ -1654,9 +1654,9 @@ export class JobStore {
         scaled: result.scaled ? { factor: result.scaled.factor, pct: result.scaled.pct } : null,
         // The scanner calibration it was corrected by (calibration.js).
         calibration: result.calibration ?? null,
-        // Checked against a CAD part (inspect.js): the STEP's name and the verdict.
         // The last scan added to it (addscan.js), and where it showed otherwise.
         added: result.addedScans?.length ? { file: result.addedScans.at(-1).file, count: result.addedScans.length, places: result.addedScans.at(-1).places?.length ?? 0, rebuilt: result.addedScans.at(-1).rebuilt === true } : null,
+        // Checked against a CAD part (inspect.js): the STEP's name and the verdict.
         inspect: result.inspect ? { reference: result.inspect.reference, pass: result.inspect.verdict?.pass ?? null, rms: result.inspect.fit?.rms ?? null } : null,
       }
       job.outputs = fs.readdirSync(path.join(this.dir, id, 'out'))
@@ -1664,11 +1664,17 @@ export class JobStore {
       if (request) {
         job.added = result.addedScans?.length ? result.addedScans : undefined
         if (request.addScan) again = this.#afterAdding(job, result, request)
+        if (request.forScan && stood?.version != null) {
+          const m = mendedAt(path.join(this.dir, id), path.join(this.dir, id, VERSIONS, String(stood.version)))
+          if (!m.mended) this.log(id, `Where the added scan shows otherwise the part is not mended: ${pct(m.now)} of it within tolerance there, ${pct(m.was)} before`, { kind: 'error' })
+        }
       } else if (job.rebuild) {
-        // Built again for an added scan by the built-in route: kept only where it fits no worse than the part did.
+        // Built again for an added scan by the built-in route: kept only where it was mended there, and fits no worse.
         const was = listVersions(path.join(this.dir, id)).find((v) => v.n === job.rebuild.version)
-        if (was && fitsWorse(job.result, was)) {
-          const said = `Built again, the part fits worse (${job.result.withinT ?? '?'} % within ±${job.result.T} mm, ${was.withinT ?? '?'} % within ±${was.T} mm before): it stays as it was, the added scan in it.`
+        const m = was && mendedAt(path.join(this.dir, id), path.join(this.dir, id, VERSIONS, String(was.n)))
+        if (was && (!m.mended || fitsWorse(job.result, was))) {
+          const how = m.mended ? `fits worse (${job.result.withinT ?? '?'} % within ±${job.result.T} mm, ${was.withinT ?? '?'} % within ±${was.T} mm before)` : `is not mended where the added scan shows otherwise (${pct(m.now)} of it within tolerance there, ${pct(m.was)} before)`
+          const said = `Built again by the built-in route, the part ${how}: it stays as it was, the added scan in it. Change it there by hand, or in words with an AI model.`
           if (this.#putBack(job, said)) {
             this.log(id, said)
             return

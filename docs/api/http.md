@@ -749,8 +749,9 @@ overlap, rms, freshArea, within, places: [{ at, box, area, mean, worst, beyond
 Where there are places, the part is built again there: by the AI model in
 Settings, where one is set up (a cloud model costs money), as a change in
 words; else by the built-in route, where that built the part and nothing was
-changed by hand since. One that then fits worse, fails or is cancelled is not
-kept. A later run from the start merges the added scans where they were placed.
+changed by hand since. One not mended at
+those places, or that fits worse, fails or is cancelled is not kept, and the
+job's `error` says so. A later run from the start merges the added scans where they were placed.
 
 ### `POST /api/jobs/{id}/pieces`
 

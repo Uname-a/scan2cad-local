@@ -9,7 +9,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { JobStore } from '../src/jobs.js'
 import { howMade } from '../src/versions.js'
-import { ADDED, addRequest, addable, fitsWorse, mergeAt, poseInFile, rebuildInstruction, rebuildPlan, refusalWords } from '../src/addscan.js'
+import { ADDED, addRequest, addable, fitsWorse, mendedAt, mergeAt, poseInFile, rebuildInstruction, rebuildPlan, refusalWords } from '../src/addscan.js'
 import { addedLines, placeWords } from '../src/addedwords.js'
 import { applyTo } from '../src/cloud/register.js'
 
@@ -77,6 +77,42 @@ test('merged only where the engine leaves it; the scan opened beside the part le
 
 const place = { at: [0, 0, 0.1], box: { min: [-40, -25, 0], max: [40, 25, 0.2] }, area: 3700, mean: 0.5, worst: 0.62, beyond: false }
 
+/** The scan's readings against the part, as the engine writes them: rows of x, y, z, how far off. */
+function readings(dir, rows) {
+  const head = `ply\nformat binary_little_endian 1.0\nelement vertex ${rows.length}\nproperty float x\nproperty float y\nproperty float z\nproperty float deviation\nproperty uchar measured\nend_header\n`
+  const body = Buffer.alloc(17 * rows.length)
+  rows.forEach((r, i) => {
+    for (let k = 0; k < 4; k++) body.writeFloatLE(r[k], 17 * i + 4 * k)
+    body.writeUInt8(1, 17 * i + 16)
+  })
+  fs.writeFileSync(path.join(dir, 'deviation-scan.ply'), Buffer.concat([Buffer.from(head), body]))
+}
+const PLAIN = { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0] }
+/** Twenty readings at the place, on of them on the part, and the rest of the scan well on it. */
+const rows = (on, to = (p) => p) => [
+  ...Array.from({ length: 20 }, (_, i) => [...to([i, 0, 0.1]), i < on ? 0.02 : 0.5]),
+  ...Array.from({ length: 200 }, (_, i) => [...to([i / 5, 0, 6]), 0.01]),
+]
+
+test('built again, the place is judged and not the whole part’s fit, whichever way the part now lies', () => {
+  const dir = fs.mkdtempSync(path.join(tmp, 'mended-'))
+  const was = path.join(dir, 'was')
+  fs.mkdirSync(was)
+  const write = (d, r) => fs.writeFileSync(path.join(d, 'result.json'), JSON.stringify(r))
+  write(was, { frame: PLAIN, tolerance: { T: 0.1 }, addedScans: [{ places: [place] }] })
+  readings(was, rows(1))
+  // Turned a quarter about Z and moved, as a later run may leave it.
+  const turned = { rotation: [0, -1, 0, 1, 0, 0, 0, 0, 1], translation: [5, 0, 30] }
+  const to = ([x, y, z]) => [-y + 5, x, z + 30]
+  write(dir, { frame: turned })
+  readings(dir, rows(20, to))
+  assert.deepEqual(mendedAt(dir, was), { mended: true, was: 0.05, now: 1 })
+  readings(dir, rows(4, to))
+  assert.equal(mendedAt(dir, was).mended, false)
+  fs.rmSync(path.join(dir, 'deviation-scan.ply'))
+  assert.deepEqual(mendedAt(dir, was), { mended: false, was: 0.05, now: null }, 'not known to be mended: not kept')
+})
+
 test('how it is built again: by the model, by the built-in route, or not', () => {
   const result = (more = {}) => ({ route: 'profile', addedScans: [{ file: 'u.stl', places: [place] }], ...more })
   assert.deepEqual(rebuildPlan({ result: { addedScans: [{ places: [] }] }, llm: true }), { how: null, why: 'fits' })
@@ -120,7 +156,8 @@ function part(hooks = {}, { settings = {}, free = () => 100 * GB } = {}) {
     fs.mkdirSync(out, { recursive: true })
     fs.writeFileSync(path.join(out, 'p.step'), `part ${k}`)
     const r = { route: 'profile', finished: new Date(Date.UTC(2026, 11, 23, 10, 0, k)).toISOString(), status: 'done', warnings: [], review: { withinT: 98 }, tolerance: { T: 0.1 }, ...more }
-    fs.writeFileSync(path.join(spec.dir, 'result.json'), JSON.stringify(r))
+    fs.writeFileSync(path.join(spec.dir, 'result.json'), JSON.stringify({ frame: PLAIN, ...r }))
+    readings(spec.dir, rows(asked.length > 2 ? (hooks.mends ?? 0) : 0))
     return r
   }
   const runners = {
@@ -235,8 +272,8 @@ test('the app stopping while it is added: the part as it was, the scan offered a
   assert.equal(p.kept(), true)
 })
 
-test('where it shows otherwise the built-in route builds it again, and a worse part is not kept', async () => {
-  const p = part({ places: [place] })
+test('where it shows otherwise the built-in route builds it again, and a part no better is not kept', async () => {
+  const p = part({ places: [place], mends: 20 })
   p.store.start(p.id)
   await p.idle()
   p.store.addScan(p.id, p.send())
@@ -247,7 +284,15 @@ test('where it shows otherwise the built-in route builds it again, and a worse p
   assert.equal(p.at().result.added.rebuilt, true)
   assert.deepEqual(p.store.versions(p.id).versions.map((v) => v.how.kind), ['scan', 'built'])
 
-  const worse = part({ places: [place], run: (spec, _c, write, asked) => write(spec, asked.length > 1 ? { review: { withinT: 70 } } : {}) })
+  const still = part({ places: [place], run: (spec, _c, write, asked) => write(spec, asked.length > 1 ? { review: { withinT: 99 } } : {}) })
+  still.store.start(still.id)
+  await still.idle()
+  still.store.addScan(still.id, still.send())
+  await still.idle()
+  assert.equal(still.step(), 'part 2', 'it fits a little better as a whole, the place as it was')
+  assert.match(still.at().error, /not mended/)
+
+  const worse = part({ places: [place], mends: 20, run: (spec, _c, write, asked) => write(spec, asked.length > 1 ? { review: { withinT: 70 } } : {}) })
   worse.store.start(worse.id)
   await worse.idle()
   worse.store.addScan(worse.id, worse.send())

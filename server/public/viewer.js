@@ -19,6 +19,7 @@ import { createMarkLayer } from './marklayer.js'
 import { alongLine, handlesOf, moveSide, nearestOnScreen } from './boxdrag.js'
 import { colourOf, defaultRange, readingGrid, refine, shares, surfaceArea } from './deviation.js'
 import { cubeFor, standardViews } from './viewcube.js'
+import { canBeFlat, movedBy, sizeLabels } from './flatview.js'
 
 const css = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
 
@@ -34,7 +35,8 @@ export function createViewer(el, { cubeHost = null } = {}) {
   const FOV = 35
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 100000)
   camera.up.set(0, 0, 1) // Banana Scan's Z is up
-  const controls = new OrbitControls(camera, renderer.domElement)
+  const controls = new OrbitControls(canBeFlat(camera), renderer.domElement)
+  movedBy(camera, controls)
   controls.enableDamping = true
   scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.1))
   const sun = new THREE.DirectionalLight(0xffffff, 1.6)
@@ -131,6 +133,7 @@ export function createViewer(el, { cubeHost = null } = {}) {
   const draw = () => {
     markLayer?.beforeDraw()
     sizeClipDots()
+    sizeLabels(camera, [hintGroup, inferGroup, flagGroup, measureGroup])
     clipToCut()
     sun.position.copy(camera.position)
     renderer.render(scene, camera)
@@ -327,10 +330,9 @@ export function createViewer(el, { cubeHost = null } = {}) {
   function sizeClipDots() {
     if (!clipDots.length) return
     group.updateMatrixWorld(true)
-    const perPixel = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / (el.clientHeight || 1)
     for (const d of clipDots) {
       const hot = clipHot === d.userData.key
-      d.scale.setScalar(d.getWorldPosition(dotAt).distanceTo(camera.position) * perPixel * (hot ? 9 : 6.5))
+      d.scale.setScalar(camera.mmPerPixel(d.getWorldPosition(dotAt), el.clientHeight) * (hot ? 9 : 6.5))
       d.material.color.set(hot ? '#51cf66' : CLIP)
     }
   }
@@ -796,6 +798,12 @@ export function createViewer(el, { cubeHost = null } = {}) {
     placeAt,
     setMouseStyle,
     nudge,
+    /** Flat (flatview.js), without perspective, or with it; the part stays as large as it is. */
+    setFlat(on) {
+      if (camera.flat === Boolean(on)) return
+      camera.setFlat(on)
+      draw()
+    },
     /**
      * Show a job's model and scan; does nothing when that job's files are
      * already shown. deviation: the job's result.deviationMap, or null —

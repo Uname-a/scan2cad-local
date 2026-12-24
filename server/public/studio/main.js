@@ -306,7 +306,7 @@ async function main() {
   decorate()
   initHead(ui.mouseStyle)
   initStatus()
-  initView($('#st-canvas'), { mouseStyle: ui.mouseStyle })
+  initView($('#st-canvas'), { mouseStyle: ui.mouseStyle, flatView: ui.flatView })
   initObjects($('#st-objects'))
   initHistory($('#st-history'))
   initRibbon()

@@ -18,6 +18,7 @@ import { colourOf, defaultRange, readingGrid, refine, shares, surfaceArea } from
 import { PALETTE, faceColours, outline, parseFaces } from '../facemesh.js'
 import { driveByMouse } from '../navmouse.js'
 import { cubeFor, standardViews } from '../viewcube.js'
+import { canBeFlat, movedBy } from '../flatview.js'
 import { piecePoints } from './handlemath.js'
 
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
@@ -33,7 +34,8 @@ export function createStage(el, { cubeHost = null } = {}) {
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 100000)
   camera.up.set(0, 0, 1)
-  const controls = new OrbitControls(camera, canvas)
+  const controls = new OrbitControls(canBeFlat(camera), canvas)
+  movedBy(camera, controls)
   controls.enableDamping = true
   scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.1))
   const sun = new THREE.DirectionalLight(0xffffff, 1.6)
@@ -334,8 +336,7 @@ export function createStage(el, { cubeHost = null } = {}) {
   }
   /** Dots the same size on the screen however near. */
   function sizeDots() {
-    const perPixel = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / (el.clientHeight || 1)
-    for (const g of [litGroup, elementGroup]) for (const o of g.children) if (o.userData.dot) o.scale.setScalar(o.position.distanceTo(camera.position) * perPixel * 5)
+    for (const g of [litGroup, elementGroup]) for (const o of g.children) if (o.userData.dot) o.scale.setScalar(camera.mmPerPixel(o.position, el.clientHeight) * 5)
   }
   /** Light faces (numbers), edges (their ends, six numbers a segment) and points in blue; hot: the same, fainter, under the pointer. */
   function setLit({ faces = [], edges = [], points = [], hot = {} } = {}) {
@@ -638,7 +639,7 @@ export function createStage(el, { cubeHost = null } = {}) {
         q.copy(onLine).project(camera)
         const off = Math.hypot(((q.x + 1) / 2) * w - at[0], ((1 - q.y) / 2) * h - at[1])
         if (off > px) continue
-        const far = onLine.distanceTo(camera.position)
+        const far = camera.flat ? camera.before(onLine) : onLine.distanceTo(camera.position)
         if (!best || (hit ? off < best.off : far < best.far)) best = { near: onLine.toArray(), faces: border.faces, ends: border.ends, off, far }
       }
     }
@@ -654,6 +655,11 @@ export function createStage(el, { cubeHost = null } = {}) {
     fit,
     view: (name) => !extent().isEmpty() && views.view(name),
     setMouseStyle: (name) => mouse.setStyle(name),
+    /** Flat (flatview.js), without perspective, or with it. */
+    setFlat(on) {
+      camera.setFlat(on)
+      draw()
+    },
     /** Seen by another camera meanwhile, (the canvas's rect) → camera; null: the view's own again. */
     setThrough(cameraFor) {
       through = cameraFor

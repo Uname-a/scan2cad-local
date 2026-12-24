@@ -125,10 +125,11 @@ export const DEFAULTS = {
   setup: { done: false, choice: null, at: null },
   /** The app's language: auto (this computer's, else English) or one of public/i18n.js LANGUAGES.
    *  The 3D view's mouse and keys as a CAD program has them (public/navstyles.js MOUSE_STYLES): Fusion unless chosen.
+   *  flatView: the 3D views drawn without perspective (public/flatview.js), in Engineer and in Studio.
    *  The level of detail the window shows: simple (the default: the part, its files, asking for a change) or engineer (every tool).
    *  The sketch editor (public/sketchscan.js): what it shows under the sketch, the scan's cut or the scan itself; of the
    *  scan, what lies within so many millimetres of the sheet (0: all of it), and how strongly, in percent. */
-  ui: { language: 'auto', mouseStyle: DEFAULT_STYLE, level: 'simple', onClose: 'ask', sketchShow: 'cut', sketchWithin: 0, sketchStrength: 60 },
+  ui: { language: 'auto', mouseStyle: DEFAULT_STYLE, flatView: false, level: 'simple', onClose: 'ask', sketchShow: 'cut', sketchWithin: 0, sketchStrength: 60 },
   /** What the AI model reads (AUDIT F9): hideNames, the part's and its files' names kept out of what is sent — the part
    *  called "part", its scans "part.stl" and the like (agent.js nameHider). A job can say otherwise. */
   privacy: { hideNames: false },
@@ -559,6 +560,7 @@ export class Settings {
     this.data.pipeline.printClearanceMm = Number.isFinite(pc) && pc >= 0 && pc <= 1 ? pc : 0.15
     if (this.data.ui.language !== 'auto' && !LANGUAGES.some((l) => l.code === this.data.ui.language)) this.data.ui.language = 'auto'
     this.data.ui.mouseStyle = styleName(this.data.ui.mouseStyle)
+    this.data.ui.flatView = this.data.ui.flatView === true
     if (!UI_LEVELS.includes(this.data.ui.level)) this.data.ui.level = 'simple'
     this.save()
     // keyDropped: this save changed a keyed provider's address without a key for it, so the key was dropped.

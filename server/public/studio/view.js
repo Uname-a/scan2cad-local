@@ -11,7 +11,7 @@ import { legendGradient } from '../deviation.js'
 import { num } from '../format.js'
 import { lights } from '../facemesh.js'
 import { t, tn } from '../i18n.js'
-import { bytes } from './api.js'
+import { api, bytes } from './api.js'
 import { emit, featureFull, on, session, showWith } from './session.js'
 import { createStage } from './shell-stage.js'
 import { $ } from './shell-ui.js'
@@ -429,8 +429,23 @@ function initCut() {
   }
 }
 
-/** The view made in el; mouseStyle: how the mouse moves it (Settings, 3D view). */
-export function initView(el, { mouseStyle } = {}) {
+/** The flat view (flatview.js), kept in Settings for the main window's too. */
+function initFlat(on) {
+  const lay = () => {
+    $('#st-flat').setAttribute('aria-pressed', String(on))
+    stage?.setFlat(on)
+  }
+  $('#st-flat').onclick = () => {
+    on = !on
+    lay()
+    // Not kept: flat in this window all the same.
+    api('/api/settings', { body: { ui: { flatView: on } } }).catch((err) => console.warn(err))
+  }
+  lay()
+}
+
+/** The view made in el; mouseStyle: how the mouse moves it, flatView: without perspective (Settings, 3D view). */
+export function initView(el, { mouseStyle, flatView = false } = {}) {
   showWith(showShape)
   try {
     stage = createStage(el, { cubeHost: $('#st-cube') })
@@ -444,6 +459,7 @@ export function initView(el, { mouseStyle } = {}) {
     listen(stage.canvas)
   }
   initCut()
+  initFlat(flatView === true)
   for (const b of document.querySelectorAll('#st-looks button')) b.onclick = () => setLook(b.dataset.look)
   $('#st-hint-done').onclick = () => endPick('done')
   $('#st-hint-stop').onclick = () => endPick(null)

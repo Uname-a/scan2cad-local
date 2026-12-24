@@ -27,6 +27,11 @@ test('the level is kept in the settings: Simple for a new one, Engineer kept, an
     // A change to another ui choice keeps the level.
     assert.equal(s.update({ ui: { mouseStyle: 'solidworks' } }).ui.level, 'engineer')
     assert.equal(s.update({ ui: { level: 'expert' } }).ui.level, 'simple')
+    // The flat view (W51): off for a new one, kept as chosen, anything but yes is no.
+    assert.equal(DEFAULTS.ui.flatView, false)
+    assert.equal(s.update({ ui: { flatView: true } }).ui.flatView, true)
+    assert.equal(new Settings(file).get().ui.flatView, true)
+    assert.equal(s.update({ ui: { flatView: 'perspective' } }).ui.flatView, false)
     // Settings saved before the level was there: Simple.
     fs.writeFileSync(file, JSON.stringify({ ui: { language: 'de' } }))
     assert.equal(new Settings(file).get().ui.level, 'simple')

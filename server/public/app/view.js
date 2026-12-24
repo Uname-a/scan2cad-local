@@ -2,7 +2,7 @@
 // The 3D view of the part shown (viewer.js): made on first use, filled, fitted to
 // the window; its mouse, background and pictures; and the cuts through the part.
 
-import { $, detail, esc, level, mmText, selected, setViewer, state, viewer } from './core.js'
+import { $, api, detail, esc, level, mmText, selected, setViewer, state, viewer } from './core.js'
 import { mark, t } from '../i18n.js'
 import { MOUSE_STYLES, keyAction, styleName } from '../navstyles.js'
 import { showAxes } from '../tools/axes.js'
@@ -57,6 +57,20 @@ export function applyMouseStyle() {
 }
 $('#v-mouse').onclick = () => openSettings('view')
 
+// The flat view (flatview.js), chosen under Show and kept in Settings: Engineer's, as Show is. Simple is in perspective.
+export function applyFlat() {
+  const on = state?.settings?.ui?.flatView === true
+  $('#v-flat').checked = on
+  viewer?.setFlat(on && level() === 'engineer')
+}
+$('#v-flat').onchange = () => {
+  const flatView = $('#v-flat').checked
+  if (state?.settings) state.settings.ui = { ...state.settings.ui, flatView }
+  applyFlat()
+  api('/api/settings', { method: 'POST', body: JSON.stringify({ ui: { flatView } }) }).catch(fail)
+}
+new MutationObserver(applyFlat).observe(document.body, { attributes: true, attributeFilter: ['data-level'] })
+
 // The view keys, over the whole page unless something is being typed or a
 // dialog is open, as the chosen style's program has them (navstyles.js
 // keyAction). FreeCAD's V then F: the V waits a second and a half for the F.
@@ -103,6 +117,7 @@ async function makeViewer() {
   $('#v-fit').onclick = () => viewer.fit()
   // The mouse as the CAD program the person knows, chosen in Settings (applyMouseStyle).
   applyMouseStyle()
+  applyFlat()
   const recolour = () => showDeviation(viewer.setDeviation({ on: $('#v-dev-on').checked, T: Number($('#v-dev-t').value), R: Number($('#v-dev-r').value) }))
   $('#v-dev-on').onchange = recolour
   $('#v-dev-t').onchange = recolour

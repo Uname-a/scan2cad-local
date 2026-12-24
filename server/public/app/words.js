@@ -67,8 +67,8 @@ export function badgeOf(j) {
 const FAILURES = [
   { test: /did not answer within|\btimed? ?out\b/i, title: mark('The scan engine stopped answering.'), next: mark('Large scans can keep it busy for a long time. Try again; if it happens twice, restart the engine first.'), engine: true },
   { test: /point cloud \(no triangles\)/i, title: mark('This file is a point cloud, not a mesh.'), next: mark('Export a mesh from Revo Scan (Mesh → Export as STL, PLY or OBJ) and drop that.'), file: true },
-  { test: /^no key is set for|key store could not open it/i, title: mark('No key is set for the AI model.'), next: mark('Set one in Settings → AI model, or switch the AI model off to build with the built-in route.'), settings: true },
-  { test: /\b40[13]\b|api key|unauthori[sz]ed|invalid.{0,20}key|no key/i, title: mark('The AI provider refused the key.'), next: mark('Check the key in Settings → AI model, then try again.'), settings: true },
+  { test: /^no key is set for|key store could not open it/i, title: mark('No key is set for the AI model.'), next: mark('Set one in Settings → AI model, or switch the AI model off to build with the built-in route.'), settings: true, agent: true },
+  { test: /\b40[13]\b|api key|unauthori[sz]ed|invalid.{0,20}key|no key/i, title: mark('The AI provider refused the key.'), next: mark('Check the key in Settings → AI model, then try again.'), settings: true, agent: true },
   { test: /ENOSPC|no space left/i, title: mark('The disk is full.'), next: mark('Make room on the disk the jobs are kept on, then try again.') },
   // The network's own failures, not any "network" in the words: the engine's freeform tools are reverse_network_*, and
   // their errors read as "The AI provider could not be reached" (AUDIT-2026-11-30 U12).
@@ -78,8 +78,9 @@ const FAILURES = [
 ]
 export function failureOf(job) {
   const f = FAILURES.find((x) => x.test.test(job.error ?? ''))
+  // agent: a model that cannot be called, which the person's own AI app can stand in for (ROADMAP D10).
   // file: the file itself is the trouble, so trying again is not the first thing to do.
-  if (f) return { title: t(f.title), next: t(f.next), engine: f.engine, settings: f.settings, file: f.file }
+  if (f) return { title: t(f.title), next: t(f.next), engine: f.engine, settings: f.settings, file: f.file, agent: f.agent }
   return { title: t('Something went wrong while {stage}.', { stage: stageWord(job.stage) || t('building') }), next: t('Try again. If it happens again, the details below say what went wrong.') }
 }
 

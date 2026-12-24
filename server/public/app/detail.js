@@ -24,7 +24,8 @@ import { keepingRoom } from './holdhead.js'
 import { looking, showLookPanel } from './look.js'
 import { measuredVerdict } from './measuredwords.js'
 import { addMarks, showMarks, syncMarks } from './marks.js'
-import { AGENT_PAST, renderJobs, setSideOpen, sideOpen } from './parts.js'
+import { showAgent } from './ownagent.js'
+import { renderJobs, setSideOpen, sideOpen } from './parts.js'
 import { renderSteps } from './run.js'
 import { openNew } from './newscan.js'
 import { forgetPointing } from './pointing.js'
@@ -308,18 +309,8 @@ function drawHead() {
   $('#d-banana').hidden = !(window.scan2cad?.showEngine && FINISHED.includes(job.status) && !state.engineEdit && !state.studio)
   $('#d-banana-open').hidden = state.engineEdit?.job !== job.id
   syncStudio()
-  // A part for the person's own AI agent (external.js), queued or not yet past modelling: how to hand it over.
-  $('#d-agent').hidden = !(job.llm?.provider === 'external' && ['queued', 'running'].includes(job.status) && !AGENT_PAST.has(job.stage))
-  // What the agent is doing (service state.agents, external.js): its calls so far and the last one's time; until its first, how to hand the part over.
-  const ag = (state.agents ?? []).find((a) => a.job === job.id)
-  const clock = (iso) => timeText(iso, { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-  $('#d-agent-now').hidden = !ag
-  $('#d-agent-now').textContent = !ag
-    ? ''
-    : ag.calls
-      ? tn(ag.calls, 'Your AI agent is modelling this part: {n} call so far, the last at {time}.', 'Your AI agent is modelling this part: {n} calls so far, the last at {time}.', { time: clock(ag.lastCall) })
-      : t('Ready for your AI agent since {time}: it has made no call yet.', { time: clock(ag.since) })
-  $('#d-agent-ask').hidden = Boolean(ag?.calls)
+  // A part for the person's own AI agent (external.js), queued or not yet past modelling: whose agent is at it, or how to hand it over.
+  showAgent()
   renderFailure(job)
   renderSteps()
   // While a run is under way, its activity is the thing to read, at either level.
@@ -337,13 +328,19 @@ function renderFailure(job) {
   if (box.hidden) return
   const f = failureOf(job)
   box.innerHTML = `<b>${esc(f.title)}</b><span>${esc([f.next, paidWords(job, state)].filter(Boolean).join(' '))}</span>
-    <span class="fail-acts"><button type="button" class="${f.file ? '' : 'primary'}" data-fail="again">${esc(t('Try again'))}</button>${f.engine ? `<button type="button" data-fail="engine">${esc(t('Restart engine'))}</button>` : ''}${f.settings ? `<button type="button" data-fail="settings">${esc(t('Settings'))}</button>` : ''}</span>
+    <span class="fail-acts"><button type="button" class="${f.file ? '' : 'primary'}" data-fail="again">${esc(t('Try again'))}</button>${f.engine ? `<button type="button" data-fail="engine">${esc(t('Restart engine'))}</button>` : ''}${f.settings ? `<button type="button" data-fail="settings">${esc(t('Settings'))}</button>` : ''}${f.agent && !['clean', 'inspect'].includes(job.purpose) ? `<button type="button" data-fail="agent">${esc(t('Use an AI app you already have'))}</button>` : ''}</span>
     <details><summary>${esc(t('Details'))}</summary><pre>${esc(job.error ?? '')}</pre></details>`
 }
 $('#d-fail').addEventListener('click', async (e) => {
   const what = e.target.closest('button[data-fail]')?.dataset.fail
   if (!what || !detail) return
   if (what === 'settings') return openSettings('model')
+  // No key to call the model with: the part given to the person's own agent instead (ROADMAP D10).
+  if (what === 'agent') {
+    return api(`/api/jobs/${detail.job.id}/agent/take`, { method: 'POST', body: '{}' })
+      .then(() => select(detail.job.id))
+      .catch(fail)
+  }
   // A run the provider refused the key of kept its checkpoint (AUDIT Q4): trying again picks up there.
   if (what === 'again' && (detail.job.interrupted?.keyRefused || detail.job.interrupted?.keyMissing)) {
     return api(`/api/jobs/${detail.job.id}/resume`, { method: 'POST' })
@@ -480,7 +477,7 @@ function renderDetail() {
   if (result?.stl) figure('STL', result.stl.manifold ? t('watertight') : t('open edges'), { line: true })
   if (result?.agent?.finish?.inferred?.length) figure(t('inferred regions'), String(result.agent.finish.inferred.length), { line: true, go: 'assumed' })
   const u = job.usage || result?.agent?.usage
-  if (u) figure(job.spent?.runs > 1 ? t('model turns, last run') : t('model turns'), `${num(u.turns)}${u.costKnown && u.cost ? ` · ${usd(u.cost)}` : ''}`)
+  if (u) figure(job.spent?.runs > 1 ? t('model turns, last run') : t('model turns'), `${num(u.turns)}${job.llm?.provider === 'external' ? ` · ${t('on your plan')}` : u.costKnown && u.cost ? ` · ${usd(u.cost)}` : ''}`)
   // The part's whole spend, over every run and change.
   if (job.spent?.runs > 1) figure(t('model cost in all, {runs} runs and changes', { runs: job.spent.runs }), job.spent.costKnown ? usd(job.spent.cost) : t('at least ${cost}', { cost: num(job.spent.cost, 2) }))
   if (job.status === 'changed') figure(t('changed after the build'), tn(result?.edits?.length ?? 0, '{n} change', '{n} changes'))

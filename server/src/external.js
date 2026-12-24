@@ -40,7 +40,7 @@ export function agentFarewell(jobId) {
 
 /** The sessions open, as the MCP server lists them; studio and change: a change asked for in Studio, and its words. */
 export function agentSessions() {
-  return [...sessions.values()].map((s) => ({ job: s.jobId, name: s.name, since: new Date(s.since).toISOString(), calls: s.calls, lastCall: s.calls ? new Date(s.last).toISOString() : null, ...(s.studio ? { studio: true, change: s.change } : {}) }))
+  return [...sessions.values()].map((s) => ({ job: s.jobId, name: s.name, since: new Date(s.since).toISOString(), calls: s.calls, lastCall: s.calls ? new Date(s.last).toISOString() : null, by: s.by, doing: s.doing, until: s.until ? new Date(s.until).toISOString() : null, ...(s.studio ? { studio: true, change: s.change } : {}) }))
 }
 
 /**
@@ -48,7 +48,7 @@ export function agentSessions() {
  * launcher beside the installed app (scan2cad-mcp.cmd on Windows,
  * scan2cad-mcp on Linux), else, run from source, Node and bin/scan2cad-mcp.mjs.
  * Paths are written out whole: %LOCALAPPDATA% is filled in only by the classic
- * Command Prompt. Returns { command, args, claudeCode, desktop }.
+ * Command Prompt. Returns { command, args, claudeCode, codex, desktop }.
  */
 export function mcpSetup({ execPath = process.execPath, electron = Boolean(process.versions.electron), platform = process.platform, exists = fs.existsSync, binFile = path.resolve(import.meta.dirname, '..', 'bin', 'scan2cad-mcp.mjs') } = {}) {
   const p = platform === 'win32' ? path.win32 : path.posix
@@ -59,6 +59,7 @@ export function mcpSetup({ execPath = process.execPath, electron = Boolean(proce
     command,
     args,
     claudeCode: `claude mcp add --scope user scan2cad -- ${[command, ...args].map(q).join(' ')}`,
+    codex: `codex mcp add scan2cad -- ${[command, ...args].map(q).join(' ')}`,
     desktop: JSON.stringify({ mcpServers: { scan2cad: { command, ...(args.length ? { args } : {}) } } }, null, 2),
   }
 }
@@ -93,7 +94,7 @@ export function runExternalAgent({ engine, job, brief, signal, hideNames = job?.
     const hider = hideNames ? nameHider(job, os.homedir(), pathKeys(engine.tools)) : null
     const hide = hider?.hide ?? ((text) => text)
     // The session's name is the person's, for the page's list; the brief is the agent's, so hidden.
-    const s = { jobId: job.id, name: job.name, brief: hide(brief), since: Date.now(), last: Date.now(), calls: 0, busy: 0, cut: 0, ...(studio ? { studio: true, change: hide(studio.change), taken: null, until: null } : {}) }
+    const s = { jobId: job.id, name: job.name, brief: hide(brief), since: Date.now(), last: Date.now(), calls: 0, busy: 0, cut: 0, by: null, doing: null, until: null, ...(studio ? { studio: true, change: hide(studio.change), taken: null } : {}) }
     let timer = null
     let over = false
     const close = (how) => {
@@ -120,6 +121,14 @@ export function runExternalAgent({ engine, job, brief, signal, hideNames = job?.
         end({ finish: null, calls: s.calls, error: `Your AI agent made no call for ${minutes} minutes and was left` }, 'away')
       }, ms)
     }
+    /** The person's own word, on the page: no longer waited for, the run goes on without it. Not in Studio, which has Stop. */
+    s.leave = () => {
+      // A call of its still running would work on the part beside the run that goes on.
+      if (studio || over || s.busy) return false
+      log('Your AI agent is waited for no longer, as you asked: carrying on without it')
+      end({ finish: null, calls: s.calls, error: 'Your AI agent was left, as you asked' }, 'left')
+      return true
+    }
     /** A change in Studio taken up: its brief was read, or a call made. */
     s.take = () => {
       if (!studio || over || s.taken) return
@@ -143,10 +152,11 @@ export function runExternalAgent({ engine, job, brief, signal, hideNames = job?.
       const rel = `banana-scan-work/answers/${name}`
       return `${text.slice(0, ANSWER_CHARS)}\n…[cut at ${ANSWER_CHARS} of ${text.length} characters; the full answer is in ${rel} — read on with banana { tool: "bananascan_read", arguments: { path: "${rel}", offset: ${ANSWER_CHARS} } }]`
     }
-    /** One of the agent's calls: { content, isError?, images?, finished? }. */
-    s.call = async (name, args = {}) => {
+    /** One of the agent's calls, by the agent of that name where it said one: { content, isError?, images?, finished? }. */
+    s.call = async (name, args = {}, by = null) => {
       if (over) return { content: agentFarewell(job.id) ?? 'This job is no longer waiting for an agent.', isError: true }
       s.take()
+      if (by) s.by = by
       s.calls++
       s.last = Date.now()
       s.busy++
@@ -165,6 +175,7 @@ export function runExternalAgent({ engine, job, brief, signal, hideNames = job?.
         await onCall(s.calls)
         // A batch's calls as JSON text, or holding a null, named without throwing (AUDIT-2026-11-30 L4).
         const label = callLabel({ name, args })
+        s.doing = label
         onEvent({ type: 'tool', name: label })
         // The names the agent was given put back in the files it names; its answer hidden again, as the app's model's.
         const r = await engineTool({ engine, job, signal, name, args: hider ? hider.reveal(plainArgs(name, args)) : args })

@@ -153,12 +153,14 @@
           <div class="choices">
             <button type="button" class="choice" id="setup-local"><b>On this computer</b><span class="dim small">Private and free per part: nothing you scan leaves it. A one-time model download.</span></button>
             <button type="button" class="choice" id="setup-cloud"><b>A cloud provider</b><span class="dim small">The best results (Claude Opus 5.5, 6.1 Sol…). Needs an API key from the provider; a few dollars a part.</span></button>
+            <button type="button" class="choice" id="setup-agent"><b>An AI app you already have</b><span class="dim small">Claude Code, Claude Desktop or Codex, on your own plan: no API key. It uses up your plan’s own limits, and what it reads of a scan goes to its maker.</span></button>
             <button type="button" class="choice" id="setup-skip-model"><b>Not now</b><span class="dim small">The built-in route only: it suits extruded and turned parts — profiles, their rounds and holes. Teeth, ribs and cast or moulded shapes need an AI model.</span></button>
           </div>
         </li>
         <li id="setup-consent">
           <h3>2 · Start the engine</h3>
           <p data-i18n-html>Banana Scan runs on this computer. <b>When an AI model is set up, what it reads goes to that model’s provider</b>: measurements, reports, pictures of the part and file names. That’s unless the model runs on this computer (built in, Ollama, LM Studio). Don’t process parts you may not share with your provider.</p>
+          <p class="dim small">The same goes for an AI app of yours (Claude Code, Claude Desktop, Codex): what it reads goes to its maker, on your account there.</p>
           <button type="button" id="setup-consent-btn" class="primary">I understand — start the engine</button>
           <span id="setup-consent-msg" class="dim" role="status"></span>
         </li>
@@ -307,8 +309,9 @@
         <div class="progress"><div id="d-upload-bar"></div></div>
       </div>
       <div id="d-agent" class="banner turn" hidden>
-        <span id="d-agent-now" class="agent-now" hidden></span>
-        <span id="d-agent-ask"><b>For your own AI agent.</b> If it has not taken this part up, ask it in Claude Code, Claude Desktop or another MCP client connected to Scan2CAD Local: “Take up the job waiting in Scan2CAD Local.” Modelling waits up to 30 minutes for it, then goes on without it.</span>
+        <span id="d-agent-now" class="agent-now"></span>
+        <span id="d-agent-ask">Ask your agent to take it up: Claude Code, Claude Desktop, Codex or another MCP client connected to Scan2CAD Local (Settings → AI model).</span>
+        <span id="d-agent-acts" class="ask-acts"></span>
       </div>
       <div id="d-banana-open" class="banner turn" hidden>
         <span><b>Open in Banana Scan.</b> Edit the part in its window: the feature tree, sketches, new features. Then bring the changes back: the app measures the part against the scan and exports it again. Nothing else is built meanwhile.</span>
@@ -1300,6 +1303,7 @@
 
     <section data-pane="model" role="tabpanel">
       <label class="row check"><input type="checkbox" id="s-usellm"> <span>Use an AI model to drive the modelling</span></label>
+      <label class="row check"><input type="checkbox" id="s-agent-default"> <span>Model new scans with an AI app you already have <small class="dim">(Claude Code, Claude Desktop or Codex, on your own plan, with no API key: connect it below. The model set up here then does the rest: changes in words, and scans nobody is there for.)</small></span></label>
       <label>Provider <select id="s-provider"></select></label>
       <div id="s-local" class="local" hidden>
         <div class="eng">
@@ -1362,16 +1366,20 @@
       <div class="row"><button type="button" id="s-test" class="ghost">Save and test the model</button> <span id="s-test-out" class="dim" role="status"></span></div>
       <p class="dim small" data-i18n-html>Keys are stored only on this computer, in <code id="s-datadir"></code>. A frontier cloud model does this best; a local model keeps everything on this computer and does well on simpler parts.</p>
       <div id="s-agent" class="agent-setup">
-        <h3>Your own AI agent (MCP)</h3>
-        <p class="small">Claude Code or Claude Desktop on your Claude subscription, Codex or any MCP client can model a part in place of the model above. Its thinking runs in its own app, on your account: Scan2CAD Local calls no AI provider for it and never holds your login.</p>
-        <p class="small">Add Scan2CAD Local to Claude Code once, in a terminal:</p>
-        <div class="agent-cmd"><code id="s-agent-cmd" data-i18n-skip></code><button type="button" id="s-agent-copy" class="ghost nowrap" data-copy="s-agent-cmd">Copy</button></div>
-        <p class="small">For Claude Desktop, add it as an extension in one step: Claude Desktop asks you to install it.</p>
-        <div class="row"><a id="s-agent-claude" class="btn" href="/api/mcp/bundle" download="Scan2CAD-Local.mcpb">Add to Claude Desktop</a> <span id="s-agent-claude-out" class="dim small" role="status"></span></div>
-        <p class="small">Or by hand: put this in its claude_desktop_config.json (Settings → Developer → Edit Config), then restart it:</p>
-        <div class="agent-cmd"><pre id="s-agent-json" data-i18n-skip></pre><button type="button" id="s-agent-copy-json" class="ghost nowrap" data-copy="s-agent-json">Copy</button></div>
-        <p class="small">Then ask your agent, say, “Model the scan D:\scans\bracket.stl with Scan2CAD Local”. Or drop a scan here with “Model it with your own AI agent” ticked and ask it to take up the job waiting in Scan2CAD Local: the job waits up to 30 minutes for it, then goes on without it.</p>
-        <label class="row check"><input type="checkbox" id="s-agent-default"> <span>Tick “Model it with your own AI agent” for every new scan</span></label>
+        <h3>An AI app you already have</h3>
+        <p class="small">It models a part in place of the model above, on your own plan and with no API key. Its thinking runs in its own app: Scan2CAD Local calls no AI provider for it and never sees your login. What it reads of a scan (measurements, reports, pictures of the part, file names) goes to its maker, and it uses up your plan’s own limits.</p>
+        <ul id="s-agents" class="own-agents"></ul>
+        <details id="s-agent-hand">
+          <summary>By hand, or another MCP client</summary>
+          <p class="small">Claude Code, in a terminal:</p>
+          <div class="agent-cmd"><code id="s-agent-cmd" data-i18n-skip></code><button type="button" id="s-agent-copy" class="ghost nowrap" data-copy="s-agent-cmd">Copy</button></div>
+          <p class="small">Codex, in a terminal:</p>
+          <div class="agent-cmd"><code id="s-agent-codex" data-i18n-skip></code><button type="button" id="s-agent-copy-codex" class="ghost nowrap" data-copy="s-agent-codex">Copy</button></div>
+          <p class="small">Claude Desktop: put this in its claude_desktop_config.json (Settings → Developer → Edit Config), then restart it. Other clients take the same command:</p>
+          <div class="agent-cmd"><pre id="s-agent-json" data-i18n-skip></pre><button type="button" id="s-agent-copy-json" class="ghost nowrap" data-copy="s-agent-json">Copy</button></div>
+          <p class="small">Or start from the agent: ask it, say, “Model the scan D:\scans\bracket.stl with Scan2CAD Local”.</p>
+        </details>
+        <p class="small dim">A part waits up to 30 minutes for the agent, then is built without it.</p>
       </div>
     </section>
 

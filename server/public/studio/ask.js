@@ -14,7 +14,7 @@ import { num, timeText, usd } from '../format.js'
 import { t, tn } from '../i18n.js'
 import { inches, len, saySizes, tu } from '../lengths.js'
 import { ask, fail, notify } from '../ui.js'
-import { api } from './api.js'
+import { api, jobId } from './api.js'
 import { asked, emit, on, session, toolDef } from './session.js'
 import { $, make } from './shell-ui.js'
 import { sketching } from './sketch-edit.js'
@@ -25,6 +25,19 @@ import { picked, setPicked } from './view.js'
 const LOOK_MS = 700
 /** The person's own agent without a call for this long: said, with the time it is left at. */
 const QUIET_MS = 60 * 1000
+
+/** The agents this app can open for the person (GET /api/agent openers, ROADMAP D10), read as their agent is waited for. */
+let openers = []
+async function readOpeners() {
+  const got = await fetch('/api/agent').then((r) => r.json()).catch(() => null)
+  openers = got?.openers ?? []
+  draw()
+}
+/** One of them opened in a terminal window, the request for this part in it. */
+async function openAgent(a) {
+  const r = await fetch(`/api/agents/${a.id}/open`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ job: jobId }) }).catch((err) => ({ json: async () => ({ error: err.message }) }))
+  if (!r.ok) fail(new Error((await r.json().catch(() => ({}))).error ?? '?'))
+}
 
 /** The service's last word (GET studio/ask), or null: not asked yet. */
 let now = null
@@ -135,6 +148,7 @@ function runCard(run) {
     agents ? make('p', { class: 'dim small', text: t('By your own AI agent') }) : null,
     run.steps.length ? make('ol', { class: 'st-list' }, ...run.steps.map(stepRow)) : null,
     doing,
+    agents && run.status === 'running' && !run.taken && openers.length ? make('p', { class: 'st-ask-open' }, ...openers.map((a) => make('button', { class: 'small', text: t('Open in {name}', { name: a.name }), click: () => openAgent(a) }))) : null,
     run.status === 'running' ? null : make('p', { class: ['done', 'stopped'].includes(run.status) ? 'small' : 'small st-ask-short', text: ending(run) }),
     run.assumptions.length ? make('ul', { class: 'small' }, ...run.assumptions.map((x) => make('li', { text: t('Assumed: {what}', { what: saySizes(x) }) }))) : null,
     fits || spent ? make('p', { class: 'dim small', text: [fits, spent].filter(Boolean).join(' · ') }) : null,
@@ -240,6 +254,7 @@ async function go(by = 'model') {
   await followed(async () => {
     const v = await api('studio/ask', { body: { text, about: what, by, ...(first ? { agreed: true } : {}) } })
     $('#st-ask-text').value = ''
+    if (by === 'agent') readOpeners()
     return v
   })
 }
@@ -249,6 +264,7 @@ export async function askOpened() {
   now = null
   session.byAi = new Map()
   const v = await look().catch(() => null)
+  if (v?.running && v.runs.at(-1)?.by === 'agent') readOpeners()
   if (v?.running && !session.busy) await followed(async () => v)
 }
 

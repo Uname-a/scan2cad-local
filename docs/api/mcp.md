@@ -58,12 +58,15 @@ server then fails to connect.
 
 Or use the extension below.
 
+**Codex:** `codex mcp add scan2cad -- "<the launcher's path>"`; the one entry
+serves its app, its command line and its editor extension.
+
 **Any other MCP client:** a stdio server whose command is the launcher, with
 no arguments (from source: `node` with `server/bin/scan2cad-mcp.mjs`).
 
 ### Claude Desktop extension
 
-Settings → AI model → "Add to Claude Desktop" makes `Scan2CAD-Local.mcpb`
+Settings → AI model → Claude Desktop → "Connect" makes `Scan2CAD-Local.mcpb`
 (`GET /api/mcp/bundle`), an MCP Bundle. In the desktop app it is opened in
 Claude Desktop at once, which asks to install it; in a browser it downloads,
 to open in Claude Desktop by hand. It holds no
@@ -71,6 +74,28 @@ copy of the app: its manifest (MCPB `manifest_version` 0.3, name
 `scan2cad-local`) runs a few lines of Node that start *this install's*
 `scan2cad-mcp` and copy stdio both ways. Make it again after moving the app.
 Code: `server/src/mcpb.js`.
+
+### Connect, and opening a job in the agent
+
+Settings → AI model and the first-run window do the above at a press
+(`server/src/ownagents.js`, [the routes](http.md#get-apiagents)). The app looks
+for `claude` and `codex` on the PATH and where their installers put them, and
+asks them (`claude mcp get`, `codex mcp get --json`) whether they have this
+install. **Connect** runs `claude mcp add --scope user` or `codex mcp add`,
+each as a list of arguments, never through a shell; it replaces an entry of
+an older install of this app and leaves any other server of the same name alone.
+The agent's settings file (`~/.claude.json`, `~/.codex/config.toml`) is copied
+beside itself first, as `<file>.before-scan2cad`; the app itself never writes
+in it. **Disconnect** runs the agent's `mcp remove`. Then the app starts
+`scan2cad-mcp` as the agent would and asks for its tools: "Ready".
+
+A prepared part's page has **Open in Codex**: a terminal window with Codex in
+it, read-only toward the computer, and the request for this job. It is opened
+only where Windows Terminal, or a Linux terminal the app knows, is there;
+elsewhere, and for the other agents, the page has the request to copy.
+Opening Claude Code is built the same way (with the app's MCP server as its
+only one, and only the tools of a job) and switched off (`MAY_OPEN`), until
+Anthropic says whether an app may open the person's own Claude Code.
 
 ### What it needs
 

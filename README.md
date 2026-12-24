@@ -245,7 +245,15 @@ delayed expansion (`!SCAN2CAD_NAME!`): a name holding `%` arrives empty as
 **Your own AI agent (MCP):** Claude Code or Claude Desktop on your Claude
 subscription, Codex, or any MCP client can model a part in the app's place.
 The install folder has an MCP server, `scan2cad-mcp`, beside `scan2cad`.
-Add it once, with the launcher's full path (your own user name in it):
+
+Settings → AI model lists the ones on this computer, with a **Connect** button
+for each; so does the first-run window ("An AI app you already have").
+Connect runs the agent's own command, shown beside the button, and then says
+"Ready" once the app's MCP server answers. **Disconnect** takes the entry out
+again. No API key is needed: the agent runs on your own plan with its maker,
+uses up that plan's limits, and what it reads of a scan goes to that maker.
+
+By hand, add it once, with the launcher's full path (your own user name in it):
 
 ```
 claude mcp add --scope user scan2cad -- "C:\Users\<you>\AppData\Local\Programs\Scan2CAD Local\scan2cad-mcp.cmd"
@@ -268,13 +276,15 @@ checks the part, reviews it against the scan and exports it, as it does any
 part. The files are copied beside the scan ("<scan name> CAD") and the job
 appears in the app as built by "your own AI agent".
 
-Settings → AI model shows the setup command and the Claude Desktop entry for
-this install, ready to copy. To start from the app instead, tick "Model it
-with your own AI agent" under "New scan → More details" and drop the scan
-(Settings can tick it for every new scan). The scan is prepared, then waits
-at the modelling step; ask your agent to "take up the job waiting in Scan2CAD
-Local": it calls `scan2cad_jobs` and `scan2cad_join`. Its files stay in the
-app.
+Settings → AI model also has the commands to copy ("By hand, or another MCP
+client"). To start from the app instead, tick "Model new scans with an AI app
+you already have" there, or "Model it with your own AI agent" under "New scan
+→ More details" for one scan, and drop the scan. It is prepared, then waits
+at the modelling step for up to 30 minutes, counted down on the part's page.
+**Open in Codex** there opens your Codex in a terminal window with the request
+in it; for the others, **Copy the request** and paste it to your agent. It
+calls `scan2cad_join`, and the page shows who is at it and each step. "Go on
+without it" builds the part without an agent. Its files stay in the app.
 
 Your agent can also use the app as it is, without modelling: ask it to
 "build D:\scans\bracket.stl with Scan2CAD Local the app's own way"

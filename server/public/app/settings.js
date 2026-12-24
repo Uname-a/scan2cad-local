@@ -18,18 +18,11 @@ import { cleanupRules, fillCleanup, loadStorage } from './storage.js'
 import { trackChanges } from './tree.js'
 import { fillUpdates, loadUpdates } from './updates.js'
 import { loadScans } from './scanners.js'
+import { agentList } from '../ownagents.js'
 import { applyMouseStyle, mouseStyle, showMouseStyle } from './view.js'
 
-// Settings › AI model, "Add to Claude Desktop" (server mcpb.js): in the desktop app the extension is made and opened in
-// Claude Desktop, which asks to install it; in a browser the link downloads it, to open there.
-$('#s-agent-claude').onclick = async (e) => {
-  if (!window.scan2cad?.addToClaude) return
-  e.preventDefault()
-  const out = $('#s-agent-claude-out')
-  out.textContent = ''
-  const r = await window.scan2cad.addToClaude().catch((err) => ({ error: err.message }))
-  out.textContent = r?.ok ? t('Claude Desktop is asking to install it: say yes there.') : t('Claude Desktop did not open it ({error}). Is Claude Desktop installed? The extension is saved at {file}: open it from there, or add it by hand below.', { error: r?.error ?? '?', file: r?.file ?? '—' })
-}
+// Settings › AI model, the AI apps the person already has (ownagents.js): connected at once, not on Save.
+const ownAgents = agentList($('#s-agents'), { api })
 
 // Every field applies on Save, which closes the dialog; Cancel, ✕ and Esc ask
 // before dropping changes. Load list keeps only the key it needs, Restart
@@ -119,6 +112,7 @@ export function openSettings(tab = 'model') {
   $('#p-frame').checked = s.pipeline.keepScanFrame === true
   // The person's own AI agent over the app's MCP server: how to add it, worked out by the service for this install.
   $('#s-agent-cmd').textContent = state.mcp?.claudeCode ?? ''
+  $('#s-agent-codex').textContent = state.mcp?.codex ?? ''
   $('#s-agent-json').textContent = state.mcp?.desktop ?? ''
   $('#s-agent-default').checked = s.pipeline.ownAgent === true
   $('#p-clear').value = s.pipeline.printClearanceMm ?? 0.15
@@ -291,6 +285,8 @@ export function setTab(tab) {
   document.querySelectorAll('[data-pane]').forEach((p) => (p.hidden = p.dataset.pane !== tab))
   $('.s-panes').scrollTop = 0
   fillPick()
+  // The AI apps are asked what they have only once their list is there to be read.
+  if (tab === 'model') ownAgents.load()
   if (tab === 'storage') loadStorage()
   if (tab === 'printers') loadPrinters()
   if (tab === 'updates') loadUpdates()

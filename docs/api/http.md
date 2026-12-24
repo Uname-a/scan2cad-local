@@ -46,11 +46,11 @@ Everything the window needs at once:
 | `inbox` | `{ folder, running }`. |
 | `queue` | As [`GET /api/queue`](#get-apiqueue). |
 | `dataDir`, `jobsDir`, `configDir`, `engineDir` | Where things are. |
-| `mcp` | How to add `scan2cad-mcp`: `{ command, args, claudeCode, desktop }` (the Claude Code command and the Claude Desktop entry, ready to copy). |
+| `mcp` | How to add `scan2cad-mcp`: `{ command, args, claudeCode, codex, desktop }` (the Claude Code and Codex commands and the Claude Desktop entry, ready to copy). |
 | `engineEdit` | A part open in Banana Scan's own window: `{ job, held, since }`, or null. |
 | `live` | A part open for live tries, or null. |
 | `studio` | A part open in [Studio](#studio-a-part-worked-on-by-hand-studio): `{ job, since }`, or null. |
-| `agents` | Outside agents at work: `{ job, name, since, calls, lastCall }[]`. |
+| `agents` | Outside agents at work: `{ job, name, since, calls, lastCall, by, doing, until }[]`, as [`GET /api/agent`](#get-apiagent). |
 | `jobs` | Every job's summary, newest first (as `job` in [`GET /api/jobs/{id}`](#get-apijobsid)). |
 
 The engine's status is the last one known, asked again in the background at
@@ -1359,13 +1359,58 @@ the modelling step with an *agent session*: the brief, and the four tools
 
 ### `GET /api/agent`
 
-`{ sessions, coming, held }`. `sessions`: the jobs holding for an agent now,
-`{ job, name, since, calls, lastCall }[]`; with `studio: true` and `change`, the
+`{ sessions, coming, held, openers }`. `sessions`: the jobs holding for an agent now,
+`{ job, name, since, calls, lastCall, by, doing, until, request }[]`: `by` the
+agent's name once it has called, `doing` its last step, `until` when it is
+given up if it makes no call, `request` the words to give it. With `studio: true` and `change`, the
 person's words, for a [change in Studio](#a-change-in-studio-made-by-your-own-agent),
 on a finished part and not one to model. `held`: why no queued job can start
 now (`a part is open in Studio`), or null. `coming`: jobs started for an agent
 whose scan is still queued, being prepared or waiting for its axes,
-`{ job, name, status, stage, created }[]`.
+`{ job, name, status, stage, created }[]`. `openers`: the agents the app may
+open for a job on this computer, `{ id, name }[]`
+([below](#post-apiagentsidopen)).
+
+### `GET /api/agents`
+
+The AI apps on this computer that can model with the app, each asked now by
+its own command: `{ agents: [{ id, name, maker, found, entry, at, why,
+signedIn, lastSeen, command, download, copy, opens, byHand }] }`.
+`id`: `claude-code`, `claude-desktop` or `codex`. `entry`: `no` (not
+connected), `yes`, `old` (connected to another install, `at`), `other` (another
+program's server has the name) or `unknown` (`why`). `signedIn`: null where it
+cannot be asked. `command` is what connecting runs, `copy` the copy of the
+agent's settings kept from before, `byHand` an agent only a shell could start.
+Nothing is changed by asking, and no session of the agent is started.
+
+### `POST /api/agents/{id}/connect`, `disconnect`, `check`
+
+The app's MCP server put in Claude Code or Codex by the agent's own command
+(`claude mcp add --scope user`, `codex mcp add`), or taken out again. The
+agent's settings file is copied beside itself first
+(`<file>.before-scan2cad`). An entry to another install is replaced; one that
+is not this app's is left alone (`409`, `other`). `connect` and `check` then
+start the app's MCP server as the agent would and ask for its tools; the row
+answered has `ready`, and where it is not, `needs`: `sign-in`, `consent` (the
+engine's note) or `server`. Claude Desktop has no such command: it opens
+[the extension](mcp.md#claude-desktop-extension).
+
+### `POST /api/agents/{id}/open`
+
+`{ job }`: the person's agent opened in a terminal window of its own, the
+request for that job in it. `409` where the job waits for no agent, the agent
+is not connected (`not-connected`), or the app does not open it
+(`not-opened`): so far Codex alone is opened.
+
+### `POST /api/agents/hello`
+
+`{ client }`: what `scan2cad-mcp` says of the agent that calls it.
+
+### `POST /api/jobs/{id}/agent/leave`, `take`
+
+`leave`: the run goes on without the agent; `409` while a call of its runs.
+`take`: a part whose run stopped for want of a model's key given to the
+person's own agent, from its checkpoint where one was kept.
 
 ### `GET /api/jobs/{id}/agent`
 
@@ -1378,7 +1423,7 @@ start now, or null.
 
 ### `POST /api/jobs/{id}/agent`
 
-One of the agent's calls: `{ name, args }`, where `name` is `banana`,
+One of the agent's calls: `{ name, args, by? }` (`by`: the agent's own name), where `name` is `banana`,
 `banana_batch`, `banana_tools` or `finish` and `args` is as
 [the MCP tools](mcp.md#tools) take them. The body may be 8 MB.
 

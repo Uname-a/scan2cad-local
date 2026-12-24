@@ -33,7 +33,7 @@ export async function refresh() {
 }
 
 function modelLabel(s) {
-  if (!s.pipeline.useLlm) return { text: t('Built-in route (no AI model)'), cls: '' }
+  if (!s.pipeline.useLlm) return s.pipeline.ownAgent ? { text: t('Your own AI app'), cls: 'ok' } : { text: t('Built-in route (no AI model)'), cls: '' }
   const p = state.providers[s.llm.provider]
   const k = s.keys[s.llm.provider]
   if (p?.needsKey && !k?.hasKey) return { text: t('{provider}: no key', { provider: p.label }), cls: 'warn' }
@@ -103,7 +103,7 @@ async function startEngine() {
 }
 
 function modelChosen(s) {
-  if (!s.pipeline.useLlm) return true
+  if (!s.pipeline.useLlm || s.pipeline.ownAgent) return true
   const p = state.providers[s.llm.provider]
   return (!p?.needsKey || s.keys[s.llm.provider]?.hasKey) && Boolean(s.llm.model || p?.defaultModel)
 }
@@ -127,21 +127,22 @@ export function renderSetup() {
   $('#setup-model').classList.toggle('done', modelOk)
   $('#setup-consent').classList.toggle('done', consentOk)
   // Step 1 ticked: the choice that ticked it marked, "Not now" too, rather than three buttons alike (AUDIT-2026-11-30 U12).
-  const picked = !modelOk ? null : !s.pipeline.useLlm ? 'skip-model' : state.providers[s.llm.provider]?.local ? 'local' : 'cloud'
-  for (const id of ['local', 'cloud', 'skip-model']) $(`#setup-${id}`).setAttribute('aria-pressed', String(picked === id))
+  const picked = !modelOk ? null : s.pipeline.ownAgent ? 'agent' : !s.pipeline.useLlm ? 'skip-model' : state.providers[s.llm.provider]?.local ? 'local' : 'cloud'
+  for (const id of ['local', 'cloud', 'agent', 'skip-model']) $(`#setup-${id}`).setAttribute('aria-pressed', String(picked === id))
 }
 
 // The setup wizard (setup.html) in this window, back here when it is done.
 export const openSetup = (choice) => (location.href = `/setup.html?back${choice ? `&choice=${choice}` : ''}`)
 $('#setup-local').onclick = () => openSetup('local')
 $('#setup-cloud').onclick = () => openSetup('cloud')
+$('#setup-agent').onclick = () => openSetup('agent')
 $('#setup-skip-model').onclick = async () => {
   try {
     localStorage.setItem('skipModel', '1')
   } catch {
     /* the setting says it too */
   }
-  await api('/api/settings', { method: 'POST', body: JSON.stringify({ pipeline: { useLlm: false } }) })
+  await api('/api/settings', { method: 'POST', body: JSON.stringify({ pipeline: { useLlm: false, ownAgent: false } }) })
   refresh()
 }
 $('#setup-consent-btn').onclick = async () => {

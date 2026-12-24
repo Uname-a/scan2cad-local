@@ -204,7 +204,7 @@ export const GUIDE = [
     id: 'agent',
     title: mark('Your own AI agent'),
     text: [
-      mark('Claude Code, Claude Desktop or another MCP client can model parts on your own subscription. Settings → AI model has the command for Claude Code and "Add to Claude Desktop". Tick "Model it with your own AI agent" for a scan, and ask your agent to take it up.'),
+      mark('Claude Code, Claude Desktop or another MCP client can model parts on your own subscription. Settings → AI model finds the ones on this computer, with a Connect button for each. Tick "Model new scans with an AI app you already have" there, or "Model it with your own AI agent" for one scan: the part’s page then opens the agent, or gives you the words to paste to it.'),
       mark('In Studio, “Ask for a change” has “Let your own AI agent do it”: say yes, then tell your agent “Take up the job waiting in Scan2CAD Local.” You see each step it makes, Stop takes the part back at any moment, and it has 10 minutes to begin.'),
     ],
   },

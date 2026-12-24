@@ -196,21 +196,28 @@ function unpack(buf) {
 }
 
 async function loadPoints(box = null) {
+  if (!job) return false
   const ticket = ++loading
   const q = new URLSearchParams({ max_points: String(SAMPLE) })
   if (box) {
     q.set('min', box.min.join(','))
     q.set('max', box.max.join(','))
   }
-  const res = await fetch(`/api/jobs/${job.id}/clean/points?${q}`)
-  if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? res.statusText)
-  const got = unpack(await res.arrayBuffer())
+  let got
+  try {
+    const res = await fetch(`/api/jobs/${job.id}/clean/points?${q}`)
+    if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? res.statusText)
+    got = unpack(await res.arrayBuffer())
+  } catch (err) {
+    if (ticket === loading) throw err
+  }
   if (ticket !== loading) return false
   sample = got
   sampleBox = box
   attrs = null
   selMask = null
   if (sel) await preview()
+  if (ticket !== loading) return false
   build()
   readyPieces()
   return true
@@ -1201,11 +1208,14 @@ async function startPlaneMarks() {
   $('#cl-plane-pick').hidden = false
   if (!marks3.list) {
     showPlaneMarks(t('Looking for the markers…'))
+    const gone = leaving()
     try {
       const r = await api(`/api/jobs/${job.id}/clean/analyse/dots`, { method: 'POST', body: JSON.stringify({ listed: true }) })
+      if (gone()) return
       marks3.list = r.dots
       marks3.offScan = r.offScan ?? 0
     } catch (err) {
+      if (gone()) return
       $('#cl-plane-pick').hidden = true
       if (tool === 'mark3') setTool('orbit')
       return fail(err)
@@ -1296,11 +1306,15 @@ const filePlanes = { list: [], next: 0 }
 /** The files' planes read each time the plane is shown (an alignment may have moved the scans); the button shown where there is one. */
 async function loadFilePlanes() {
   $('#cl-plane-file').hidden = true
+  const gone = leaving()
+  let list = []
   try {
-    filePlanes.list = (await api(`/api/jobs/${job.id}/clean/analyse/planes`, { method: 'POST', body: '{}' })).planes ?? []
+    list = (await api(`/api/jobs/${job.id}/clean/analyse/planes`, { method: 'POST', body: '{}' })).planes ?? []
   } catch {
-    filePlanes.list = []
+    /* none */
   }
+  if (gone()) return
+  filePlanes.list = list
   filePlanes.next = 0
   $('#cl-plane-file').hidden = !plane || !filePlanes.list.length
 }
@@ -1630,8 +1644,10 @@ async function align(how, body = {}) {
   note.textContent = how === 'markers' ? t('Finding the marker dots on each scan, then matching them…') : how === 'pairs' ? t('Placing it by the pairs…') : how === 'picked' ? t('Matching the markers picked…') : t('Aligning the scans: a few seconds for each pair of them…')
   const buttons = ['#cl-align-auto', '#cl-align-pairs', '#cl-align-dots', '#cl-pairs-align', '#cl-pairs-markers']
   for (const b of buttons) $(b).disabled = true
+  const gone = leaving()
   try {
     const r = await post('align', { how, ...body })
+    if (gone()) return
     proposal = how === 'pairs' || how === 'picked' ? { how, scans: [{ ...r, name: scanOf(r.k)?.name, placed: true, fixed: false }] } : { how, scans: r.scans, kept: new Set() }
     if (split) toggleSplit()
     if (colourBy !== 'scan') {
@@ -1648,11 +1664,12 @@ async function align(how, body = {}) {
     showProposal()
     paint()
   } catch (err) {
+    if (gone()) return
     note.hidden = true
     fail(err)
   } finally {
     for (const b of buttons) $(b).disabled = false
-    pairsChanged()
+    if (!gone()) pairsChanged()
   }
 }
 
@@ -1780,12 +1797,14 @@ async function copyPose(k) {
   }
 }
 async function pastePose(k) {
+  const gone = leaving()
   let text = ''
   try {
     text = await navigator.clipboard.readText()
   } catch {
     /* asked for below */
   }
+  if (gone()) return
   if (!/^\s*\[/.test(text)) text = window.prompt(t('Paste where it should stand (16 numbers):'), '') ?? ''
   if (!text.trim()) return
   let pose
@@ -1802,6 +1821,7 @@ async function findGaps() {
   if (findGaps.busy === sample) return
   const mine = sample
   findGaps.busy = mine
+  const gone = leaving()
   $('#cl-legend').textContent = t('Measuring the gaps between the scans…')
   try {
     const q = new URLSearchParams({ max_points: String(SAMPLE) })
@@ -1810,12 +1830,12 @@ async function findGaps() {
       q.set('max', sampleBox.max.join(','))
     }
     const r = await api(`/api/jobs/${job.id}/clean/gaps?${q}`)
-    if (mine !== sample) return
+    if (mine !== sample || gone()) return
     const bytes = Uint8Array.from(atob(r.values), (c) => c.charCodeAt(0))
     gaps = { sample: mine, values: new Float32Array(bytes.buffer), gate: r.gate, scans: r.scans }
     paint()
   } catch (err) {
-    fail(err)
+    if (!gone()) fail(err)
   } finally {
     if (findGaps.busy === mine) findGaps.busy = null
   }
@@ -1843,11 +1863,10 @@ const kindWords = (k) => KIND_WORDS[k]?.() ?? k
 
 /** The AI help's panel as it can be: hidden with the AI model off; where the pictures go said. */
 async function showAi() {
-  try {
-    ai = await api(`/api/jobs/${job.id}/clean/ai`)
-  } catch {
-    ai = { on: false, why: 'off' }
-  }
+  const gone = leaving()
+  const got = job && (await api(`/api/jobs/${job.id}/clean/ai`).catch(() => null))
+  if (gone()) return
+  ai = got ?? { on: false, why: 'off' }
   $('#cl-ai').hidden = ai.why === 'off'
   $('#cl-ai-on').checked = ai.why !== 'switch'
   $('#cl-ai-acts').hidden = !ai.on
@@ -1863,17 +1882,19 @@ async function showAi() {
   $('#cl-ai-where').textContent = where
 }
 
-/** One of the AI help's actions, its buttons held while it runs; null where it failed (said). */
+/** One of the AI help's actions, its buttons held while it runs; null where it failed (said), or another part is shown by then. */
 async function asking(what, fn) {
   const note = $('#cl-ai-note')
   const buttons = ['#cl-ai-pieces', '#cl-ai-look', '#cl-ai-ask', '#cl-ai-assist']
   for (const b of buttons) $(b).disabled = true
   note.hidden = false
   note.textContent = what
+  const gone = leaving()
   try {
-    return await fn()
+    const r = await fn()
+    return gone() ? null : r
   } catch (err) {
-    fail(err)
+    if (!gone()) fail(err)
     return null
   } finally {
     note.hidden = true
@@ -2045,11 +2066,14 @@ function showScans() {
   $('#cl-align').hidden = view.scans.length < 2
 }
 
-/** The list changed on the service: shown, and the points loaded again where they changed. */
+/** The list changed on the service: shown, and the points loaded again where they changed; let be where another part is shown by then. */
 async function changed(promise) {
+  const gone = leaving()
   try {
     const before = JSON.stringify([view.steps, view.current?.count, view.scans.map((x) => x.pose)])
-    view = await promise
+    const got = await promise
+    if (gone()) return
+    view = got
     if (proposal) {
       proposal = null
       showProposal()
@@ -2058,14 +2082,15 @@ async function changed(promise) {
     showMeshPanel()
     clearSelection()
     if (!view.mesh.current && meshObj) await loadMesh()
+    if (gone()) return
     // The scans placed otherwise: their before-and-after layer is of where they stood.
     if (JSON.stringify(view.scans.map((x) => x.pose)) !== JSON.stringify(JSON.parse(before)[2])) dropBefore()
     if (JSON.stringify([view.steps, view.current?.count, view.scans.map((x) => x.pose)]) !== before) {
       await loadPoints(sampleBox)
-      tell($('#cl-status').textContent)
+      if (!gone()) tell($('#cl-status').textContent)
     }
   } catch (err) {
-    fail(err)
+    if (!gone()) fail(err)
   }
 }
 
@@ -2189,15 +2214,16 @@ async function findPieces() {
   if (findPieces.busy === sample) return
   const mine = sample
   findPieces.busy = mine
+  const gone = leaving()
   try {
     const r = await api(`/api/jobs/${job.id}/clean/analyse/pieces`, { method: 'POST', body: JSON.stringify({ first: mine.count, box: sampleBox }) })
-    if (mine !== sample) return
+    if (mine !== sample || gone()) return
     const bytes = Uint8Array.from(atob(r.first), (c) => c.charCodeAt(0))
     pieces = { sample: mine, first: new Uint16Array(bytes.buffer, 0, bytes.length / 2), list: r.pieces, total: r.total, base: r.base }
     showPieces()
     paint()
   } catch (err) {
-    fail(err)
+    if (!gone()) fail(err)
   } finally {
     findPieces.busy = null
   }
@@ -2228,13 +2254,15 @@ function pointOfPiece(k) {
 async function findDots() {
   $('#cl-found-note').hidden = false
   $('#cl-found-note').textContent = t('Looking for marker dots…')
+  const gone = leaving()
   try {
     const r = await api(`/api/jobs/${job.id}/clean/analyse/dots`, { method: 'POST', body: '{}' })
+    if (gone()) return
     dots = r.dots.map((d) => ({ ...d, keep: !d.doubtful }))
     showDots()
     if (!dots.length && !addedDots.length && r.offScan) $('#cl-found-note').textContent = offScanWords(r.offScan)
   } catch (err) {
-    fail(err)
+    if (!gone()) fail(err)
   }
 }
 
@@ -2309,10 +2337,12 @@ async function checkScan() {
   $('#cl-found-note').textContent = t('Checking the scan…')
   $('#cl-found').innerHTML = ''
   $('#cl-dot-acts').hidden = true
+  const gone = leaving()
   try {
-    $('#cl-found-note').textContent = checkWords(await api(`/api/jobs/${job.id}/clean/analyse/check`, { method: 'POST', body: '{}' }))
+    const c = await api(`/api/jobs/${job.id}/clean/analyse/check`, { method: 'POST', body: '{}' })
+    if (!gone()) $('#cl-found-note').textContent = checkWords(c)
   } catch (err) {
-    fail(err)
+    if (!gone()) fail(err)
   }
 }
 
@@ -2408,6 +2438,7 @@ async function tidy() {
   $('#cl-tidy').disabled = true
   $('#cl-tidy-note').hidden = false
   $('#cl-tidy-note').textContent = t('Checking the scan and cleaning it…')
+  const gone = leaving()
   try {
     let check = null
     await changed(
@@ -2416,7 +2447,7 @@ async function tidy() {
         return v
       }),
     )
-    $('#cl-tidy-note').textContent = check ? checkWords(check) : ''
+    if (!gone()) $('#cl-tidy-note').textContent = check ? checkWords(check) : ''
   } finally {
     $('#cl-tidy').disabled = false
   }
@@ -2764,16 +2795,19 @@ let beforeLayer = null
 async function compare() {
   const how = $('#cl-compare').value
   if (how !== 'after' && !beforeLayer) {
+    const gone = leaving()
     try {
       const res = await fetch(`/api/jobs/${job.id}/clean/points?before&max_points=${SAMPLE}`)
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? res.statusText)
       const got = unpack(await res.arrayBuffer())
+      if (gone()) return
       const g = new THREE.BufferGeometry()
       g.setAttribute('position', new THREE.BufferAttribute(got.positions.slice(0, got.count * 3), 3))
       beforeLayer = new THREE.Points(g, new THREE.PointsMaterial({ size: 2, sizeAttenuation: false, color: 0x9aa3ad, transparent: true, opacity: 0.35, depthWrite: false }))
       main.scene.add(beforeLayer)
       clip()
     } catch (err) {
+      if (gone()) return
       $('#cl-compare').value = 'after'
       return fail(err)
     }
@@ -3381,6 +3415,28 @@ function takeUp(name) {
 
 /** Each showing begun, counted: what comes for one before it is dropped (its points or mesh on their way when another part was picked). */
 let showing = 0
+/** Asked before a wait: a question for after it, whether the cleanup shown is no longer the one it was for. */
+function leaving() {
+  const id = job?.id
+  return () => !job || job.id !== id
+}
+/** Another part picked: nothing of the one before is taken for it, neither its selection, worked out or not, nor what was found on it. */
+function letGo() {
+  previews++
+  askPoints.drop()
+  sel = null
+  sampleBox = null
+  waitOver()
+  pieces = null
+  dots = null
+  addedDots = []
+  clearMarkers('dots')
+  $('#cl-found').innerHTML = ''
+  $('#cl-found-note').hidden = true
+  $('#cl-dot-acts').hidden = true
+  $('#cl-align-note').hidden = true
+  $('#cl-compare').value = 'after'
+}
 /** The workspace shown for a cleanup job (and the part's own view hidden), or put away for any other. */
 export async function showClean(j) {
   const box = $('#d-clean')
@@ -3389,6 +3445,7 @@ export async function showClean(j) {
   // The page laid out for it (style.css): the view the window's height.
   document.body.classList.toggle('cleaning', isClean && !['queued', 'running'].includes(j.status))
   if (!isClean) {
+    if (job && ready) letGo()
     job = null
     showing++
     // Points still on their way are not drawn.
@@ -3397,6 +3454,7 @@ export async function showClean(j) {
   }
   const another = job?.id !== j.id
   const fresh = another || job?.finished !== j.finished
+  if (another && ready) letGo()
   job = j
   const busy = ['queued', 'running'].includes(j.status)
   // While its run is under way, the run's own list of stages (above) says how far it is.

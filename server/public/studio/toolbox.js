@@ -40,7 +40,7 @@ import { referMenu } from './refer.js'
 import { hold } from './regiontools.js'
 import { crossOn, cutForm } from './sketch-cut.js'
 import { editSketch, initSketchEdit } from './sketch-edit.js'
-import { argsFor, changesScan, fieldSpokenOf, hintsFor, keepFor, nothingRead, plainly, refusalOf, schemaFor, startFor, titleOf, warningsOf } from './tool-run.js'
+import { allOrNone, argsFor, changesScan, failureOf, fieldSpokenOf, hintsFor, keepFor, nothingRead, plainly, refusalOf, schemaFor, startFor, titleOf, warningsOf } from './tool-run.js'
 import { endPick, facesOf, pick, picking, viewer } from './view.js'
 import { everyForm } from './everyregion.js'
 import { WIZARDS, wizardForm } from './wizards.js'
@@ -324,16 +324,7 @@ async function makeOwn(now) {
   say('')
   const r = await running(now, t('Working…'), async () => {
     await setMark(now)
-    const seq = session.state.seq
-    // One that throws part way has made something too.
-    const got = await now.own.make().catch((err) => {
-      if (err.code === 'ended') throw err
-      return { ok: false, error: err.message }
-    })
-    const why = got.ok ? failureOf(got.json) : got.error
-    // What failed is not left on the part.
-    if (why && session.state.seq !== seq && now.mark) await call('history_restore', { checkpoint: now.mark })
-    return { ...got, why }
+    return allOrNone(() => now.own.make(), { seq: () => session.state.seq, back: () => now.mark && call('history_restore', { checkpoint: now.mark }) })
   })
   if (!r || box !== now) return
   if (r.why) return say(plainly(r.why), { bad: true })
@@ -741,7 +732,6 @@ async function build(now) {
   return r
 }
 
-const failureOf = (json) => (json?.result?.status === 'failed' || json?.feature?.status === 'failed' ? (json.result?.message ?? json.feature?.message ?? t('The engine could not build it.')) : null)
 
 /** The place in the engine's history to go back to, taken before the box's first step. */
 async function setMark(now) {
@@ -798,7 +788,9 @@ function setPlace() {
     el.style.left = el.style.top = el.style.maxHeight = ''
     return
   }
-  const left = Math.max(0, Math.min(place.left, room.clientWidth - 120))
+  // Where the box stands over the lists (studio.css, a narrow window with the accuracy panel open), it goes no further left than they do.
+  const least = getComputedStyle(room).overflowX === 'visible' ? 8 - room.offsetLeft : 0
+  const left = Math.max(least, Math.min(place.left, room.clientWidth - 120))
   const top = Math.max(0, Math.min(place.top, room.clientHeight - 120))
   Object.assign(el.style, { left: `${left}px`, top: `${top}px`, maxHeight: `${room.clientHeight - top - 8}px` })
 }

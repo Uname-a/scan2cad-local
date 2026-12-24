@@ -1423,6 +1423,9 @@ body:not(.bench) .vpanel { padding-right: 44px; }
 .clean-measure .row { margin: 0; align-items: center; flex-wrap: nowrap; }
 .clean-measure select { flex: none; width: auto; padding-block: 4px; }
 .clean-measure .link { flex: none; }
+.clean-mend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.clean-mend > span { flex: 1 1 11em; }
+.clean-mend > button { margin-left: auto; }
 .clean-measure input[type="range"] { flex: 1 1 90px; min-width: 60px; }
 .clean-measure output { flex: 0 0 9.5em; }
 .clean-measure label.check { display: flex; gap: 6px; margin: 0; }

@@ -37,6 +37,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   it or wherever they are, with a slider for how alike. And "Select within … mm
   of it" in the cutting plane's box, for what is left of a table or for one
   face.
+- **Each finding of "Check the scan" has its step (Engineer):** the base, the
+  loose pieces, the doubled layers, the dots, the stray points and the noise
+  each stand on a line with the step that mends it as a button, its numbers
+  filled in. "Tidy it up" still does them all.
 - **After the points change, the cleanup page shows the points,** not the mesh
   made before the change.
 - **One press from a raw capture to its STEP.** With "Clean the scan before

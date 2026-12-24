@@ -1708,6 +1708,13 @@ on the strip or in the stage it belongs to.
   scan" prints what it found as words ("12 % of it seen twice, a little
   apart"). Each finding gets the step that mends it as a button, its
   numbers filled in. "Tidy it up" still does them all in one press.
+  **Built (24 December).** `mends` beside the check's words and steps
+  (`analyse.js`, `clean/mendlist.js`). Marker blocks, the mat and loose
+  pieces are one line, as one step takes them. Two lines the words did not
+  have: the stray points, and noise of 0.025 mm or more with "Smooth the
+  points", which "Tidy it up" leaves alone because it moves points. Where the
+  scan is too noisy to fix there is no button, as there is no step. Undone,
+  a button can be pressed again.
 
 *The mesh, for a copy that is printed.*
 

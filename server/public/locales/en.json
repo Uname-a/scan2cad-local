@@ -186,6 +186,7 @@
   "Add-ons": "Add-ons",
   "Add-ons are off until you switch them on. Until then nothing of them shows in the window or runs.": "Add-ons are off until you switch them on. Until then nothing of them shows in the window or runs.",
   "Added scan": "Added scan",
+  "Added to the steps": "Added to the steps",
   "Adding the scan: read, then placed on the others…": {
     "one": "Adding the scan: read, then placed on the others…",
     "other": "Adding {n} scans: read, then placed on the others…"
@@ -3988,6 +3989,7 @@
   "stopped by the spend limit": "stopped by the spend limit",
   "stopped by the turn budget": "stopped by the turn budget",
   "stray points": "stray points",
+  "stray points off the surface": "stray points off the surface",
   "strong": "strong",
   "suggested: {models}": "suggested: {models}",
   "suppressed": "suppressed",
@@ -4099,6 +4101,7 @@
   "uniform": "uniform",
   "until {n} are measured": "until {n} are measured",
   "until {when}": "until {when}",
+  "up to {n} % of its size": "up to {n} % of its size",
   "upper limit": "upper limit",
   "used by {features}": "used by {features}",
   "usually {about}": "usually {about}",
@@ -4181,12 +4184,16 @@
     "one": "{length}, {n} turn",
     "other": "{length}, {n} turns"
   },
+  "{list} mm across": "{list} mm across",
   "{missing} % / {extra} % of the volume": "{missing} % / {extra} % of the volume",
+  "{mm} mm about it": "{mm} mm about it",
   "{mm} mm across": "{mm} mm across",
   "{mm} mm and {deg}° from the best fit": "{mm} mm and {deg}° from the best fit",
+  "{mm} mm at most": "{mm} mm at most",
   "{mm} mm deep": "{mm} mm deep",
   "{mm} mm from the face": "{mm} mm from the face",
   "{mm} mm high": "{mm} mm high",
+  "{mm} mm of noise": "{mm} mm of noise",
   "{model} is not in this app’s list of Claude prices: the spend limits cannot stop a run. Give its price here, or set a token limit.": "{model} is not in this app’s list of Claude prices: the spend limits cannot stop a run. Give its price here, or set a token limit.",
   "{model} on this computer": "{model} on this computer",
   "{mode}: {rate} frames a second, {dropped} missed": "{mode}: {rate} frames a second, {dropped} missed",
@@ -4566,6 +4573,10 @@
     "one": "{n} piece can still move.",
     "other": "{n} pieces can still move."
   },
+  "{n} piece, and what is loose": {
+    "one": "{n} piece, and what is loose",
+    "other": "{n} pieces, and what is loose"
+  },
   "{n} place it is not sure of": {
     "one": "{n} place it is not sure of",
     "other": "{n} places it is not sure of"
@@ -4620,6 +4631,10 @@
   "{n} spike taken off": {
     "one": "{n} spike taken off",
     "other": "{n} spikes taken off"
+  },
+  "{n} step": {
+    "one": "{n} step",
+    "other": "{n} steps"
   },
   "{n} that cannot be told": "{n} that cannot be told",
   "{n} thread {mm} mm looser to print — the STEP keeps them nominal": {

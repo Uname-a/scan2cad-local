@@ -497,6 +497,7 @@ one before it changes:
 | `scan` | `scan` | Every point of one of the job's scans, by its number. |
 | `piece` | `point` | The piece the point is on, the base taken out first (as `…/clean/analyse/pieces` tells them apart); the base where the point is on it. |
 | `connected` | `point`, `gap?` | Every point joined to it within the gap (mm; four times the spacing by default). |
+| `alike` | `point`, `by`, `within?`, `joined?` (`true`) | What is like the point (K86) by its `colour` (within ΔE 1 to 100; 15), `intensity` (1 to 100 % of the scan's range; 10), `rough` (10 to 900 % more scatter, or that much less; 60) or the way it is `facing` (1 to 90°; 15); joined to it, or with `joined: false` wherever it is. |
 | `grow`, `shrink` | `of` (a selection), `by` (mm), `times?` (1 to 1,000; 1) | The selection with every point within `by` of it added, or with every point within `by` of what it leaves out taken off; and that `times` over. At most 200 selections one inside another are read, so a row of the same is one with its `times`. |
 | `all` | | |
 | `many` | `parts` (selections), `op` (`or` \| `and`) | |
@@ -580,7 +581,9 @@ files list, where none of them lies on the scan's points. `planes`: `{ planes: [
 name, point, normal }] }`, the cutting planes the scans' own marker files
 hold (a P3's), placed with each scan's pose; the files only, never the
 cloud (K66). `check`: `{ points, spacing, noise, doubled, base, pieces,
-dots, colours, raw, words, steps }`, `steps` the ones `…/clean/tidy` adds.
+dots, colours, raw, words, steps, mends }`, `steps` the ones `…/clean/tidy`
+adds, `mends`: `[{ words, steps }]`, each finding with the steps that mend it
+alone (K89).
 
 ### `POST /api/jobs/{id}/clean/mesh`
 
@@ -668,8 +671,8 @@ in the queue.
 A `selection` of a mesh's triangles is written as [a cloud's](#a-cleanup) and
 kept as its shape, so the step finds its triangles again on a mesh made
 otherwise. A triangle is taken where its middle is in the shape, by a `sphere`
-also where it passes within a quarter of the radius of the centre. The kinds `scan`, `item` and
-`connected` are the points' alone and refused; `piece` is the piece of the mesh
+also where it passes within a quarter of the radius of the centre. The kinds `scan`, `item`,
+`alike` and `connected` are the points' alone and refused; `piece` is the piece of the mesh
 at `point`, corner to corner, none where the mesh is over 5 mm away; `grow` and
 `shrink` take `rings` (1 to 50, rings of neighbouring triangles) in place of
 `by`, and `times` as a cloud's do; of `shown` only its `plane` counts. What `did` says: `{ removed }`, and
@@ -950,11 +953,7 @@ in base64. Past 150,000 points they are an even sample of the `count`.
 How much a selection takes of every point: `{ selection, first, box? }`.
 Answer: `{ count, total, size, first }`, `first` a byte for each of the first
 `first` points (those inside `box`, with one), 1 where selected, in base64:
-the points `…/clean/points` gave, marked. A selection is a shape or what a
-place is on, listed at the top of `server/src/cloud/select.js`; one of them is
-`{ kind: "alike", point, by, within, joined }`, what is like the point by its
-`colour` (within ΔE), `intensity` (% of the scan's range), `rough` (% more or
-less scatter) or `facing` (degrees). `size`: the box of every point
+the points `…/clean/points` gave, marked. `size`: the box of every point
 selected, `{ min, max, size }` in mm, `null` when none is. The points of the
 cleanup last asked about, and what its last selections came to, are kept in
 memory for three minutes, so a selection that holds the one before (grown,

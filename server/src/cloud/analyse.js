@@ -100,12 +100,34 @@ function captureOf(jobDir) {
 
 /** Scatter (mm) past which a scan is said to be too noisy to fix: the design spec's ±0.1 mm. */
 export const TOO_NOISY = 0.1
+/** Scatter (mm) from which smoothing is offered: half of what smoothing may move a point by itself (ops.js smooth). */
+const WORTH_SMOOTHING = 0.025
+
+/**
+ * Each finding with the steps that mend it (CLEANUP.md K89): the check's words in its order, the steps those one click
+ * adds. Those of one step — the marker blocks, the mat and the loose pieces go together — are one finding. The strays
+ * and the scatter are said though the check's words do not name them; smoothing is not in the one click, as it moves points.
+ */
+function mendsOf(words, steps, { noise, tooNoisy }) {
+  const of = (test) => words.filter((w) => test.test(w))
+  const by = (op, fixture = false) => steps.filter((s) => s.op === op && Boolean(s.params.fixture) === fixture)
+  const mends = [
+    { words: of(/^a base|^the table/), steps: by('base') },
+    { words: of(/^a clamp|^clamps/), steps: by('delete', true) },
+    { words: of(/marker blocks?|marker mat|apart from the part$/), steps: by('isolate') },
+    { words: of(/seen twice/), steps: by('overlap') },
+    { words: of(/marker dots?$/), steps: by('markers') },
+    { words: ['stray points off the surface'], steps: by('strays') },
+  ]
+  if (noise >= WORTH_SMOOTHING && !tooNoisy) mends.push({ words: [`${noise.toFixed(3)} mm of noise`], steps: [{ op: 'smooth', params: { strength: 0.5, limit: 0.05, keepEdges: true } }] })
+  return mends.filter((m) => m.words.length && m.steps.length)
+}
 
 /**
  * The scan check, on an even sample of the result (its first 400,000 points): { points, spacing, noise (mm, the
  * median scatter off a local plane), doubled (share of points in doubled layers), base (found or not), pieces,
  * colours, raw (a raw scan's signs: doubled layers, uneven spacing), words: [what it says], steps: [{ op, params }] —
- * the steps one click adds }. scan: one of the cleanup's scans by itself, as it was read, where it stands (K82).
+ * the steps one click adds, mends: [{ words, steps }] — each finding with the steps that mend it, by itself (K89) }. scan: one of the cleanup's scans by itself, as it was read, where it stands (K82).
  */
 export function checkCloud(jobDir, scan = null) {
   const whole = scan ? loadScans(jobDir, [scan]) : readCloud(resultFile(jobDir))
@@ -236,5 +258,6 @@ export function checkCloud(jobDir, scan = null) {
     tooNoisy,
     words,
     steps,
+    mends: mendsOf(words, steps, { noise, tooNoisy }),
   }
 }

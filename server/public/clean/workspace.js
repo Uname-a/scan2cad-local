@@ -35,6 +35,7 @@ import { initStop } from './stopwork.js'
 import { addPlace } from './stroke.js'
 import { meshColours, movedWords, pointColours, readMoved } from './movedlook.js'
 import { wipeOver } from './wipe.js'
+import { initMends, mendPressed, mendsFit, restOf, showMends } from './mendlist.js'
 import { dropMeasures, initMeasure, measureAt, measured, measuresFit, measuring, unpickMeasure } from './measuretool.js'
 import { initSlice, redrawSlice, sliceChanged } from './slicebox.js'
 import { goToHole, holeRingsShown, initHoles, showHoles, showRings } from './holeslist.js'
@@ -2155,6 +2156,7 @@ const onScans = (s) => (s.scans && view.scans.some((x) => !s.scans.includes(x.k)
 
 function showSteps() {
   measuresFit(view)
+  mendsFit(view.steps)
   const did = new Map((view.current?.steps ?? []).map((s) => [s.id, s]))
   const back = holdPlace($('#cl-steps'), 'data-step')
   $('#cl-steps').innerHTML = view.steps.length
@@ -2491,6 +2493,8 @@ function checkWord(w) {
   if ((m = w.match(/^([\d.]+) % of it seen twice, a little apart$/))) return t('{pct} % of it seen twice, a little apart', { pct: m[1] })
   if ((m = w.match(/^(\d+) marker dots?$/))) return tn(Number(m[1]), '{n} marker dot', '{n} marker dots')
   if ((m = w.match(/^fused by (.+) at ([\d.]+) mm, its points now about ([\d.]+) mm apart$/))) return tu('fused by {software} at {mm} mm, its points now about {s} mm apart', { software: m[1], mm: lenAsIs(m[2]), s: lenAsIs(m[3]) })
+  if (w === 'stray points off the surface') return t('stray points off the surface')
+  if ((m = w.match(/^([\d.]+) mm of noise$/))) return tu('{mm} mm of noise', { mm: lenAsIs(m[1]) })
   if ((m = w.match(/^too noisy to fix: ([\d.]+) mm of scatter/))) return tu('too noisy to fix: {mm} mm of scatter, more than the ±0.1 mm a part is held to. Scan it again closer, slower, or with scanning spray.', { mm: lenAsIs(m[1]) })
   return w
 }
@@ -2503,7 +2507,9 @@ async function checkScan() {
   const gone = leaving()
   try {
     const c = await api(`/api/jobs/${job.id}/clean/analyse/check`, { method: 'POST', body: '{}' })
-    if (!gone()) $('#cl-found-note').textContent = checkWords(c)
+    if (gone()) return
+    $('#cl-found-note').textContent = checkWords(restOf(c))
+    showMends(c, checkWord)
   } catch (err) {
     if (gone()) return
     $('#cl-found-note').hidden = true
@@ -3028,7 +3034,7 @@ function targetShown() {
 /** The scans as read, before any step: a grey layer behind the result, or in its place. */
 let beforeLayer = null
 async function compare() {
-  const how = $('#cl-compare').value
+  let how = $('#cl-compare').value
   // The side by side view has no line; what is selected is selected on the result, all of it seen.
   wipe ??= wipeOver(main.el)
   wipe.shown(how === 'line', { middle: !wipe.on })
@@ -3040,6 +3046,9 @@ async function compare() {
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? res.statusText)
       const got = unpack(await res.arrayBuffer())
       if (gone()) return
+      // Chosen otherwise while they were read, and perhaps read twice over.
+      if (beforeLayer) return
+      how = $('#cl-compare').value
       const g = new THREE.BufferGeometry()
       g.setAttribute('position', new THREE.BufferAttribute(got.positions.slice(0, got.count * 3), 3))
       if (got.colors) g.setAttribute('color', new THREE.BufferAttribute(got.colors.slice(0, got.count * 3), 3, true))
@@ -3188,6 +3197,18 @@ function initMesh() {
   }
   $('#cl-mesh-look').onchange = lookMesh
   $('#cl-compare').onchange = compare
+  initMends({
+    words: opWords,
+    add: async (steps) => {
+      const were = new Set(view.steps.map((s) => s.id))
+      for (const { op, params } of steps) {
+        const n = view.steps.length
+        await addStep(op, params)
+        if (!view || view.steps.length <= n) return null
+      }
+      return view.steps.filter((s) => !were.has(s.id)).map((s) => s.id)
+    },
+  })
   initAlike({
     selected: () => sel,
     choose: (next, how) => {
@@ -3490,6 +3511,8 @@ function init() {
     showDots()
   }
   $('#cl-found').onclick = (e) => {
+    const mend = e.target.closest('[data-mend]')
+    if (mend) return mendPressed(mend).catch(fail)
     const li = e.target.closest('[data-piece]')
     if (!li || !pieces) return
     const at = pointOfPiece(Number(li.dataset.piece))

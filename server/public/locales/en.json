@@ -789,7 +789,7 @@
   "Cuts of the scan": "Cuts of the scan",
   "Cuts the scan at a plane and makes a sketch of the outline.": "Cuts the scan at a plane and makes a sketch of the outline.",
   "Cuts the scan at several heights and sets the cuts side by side.": "Cuts the scan at several heights and sets the cuts side by side.",
-  "Cuts the scan at stations along an axis, fits each like the first, and joins them.": "Cuts the scan at stations along an axis, fits each like the first, and joins them.",
+  "Cuts the scan at stations along an axis, fits each into the same pieces, and joins them.": "Cuts the scan at stations along an axis, fits each into the same pieces, and joins them.",
   "Cuts the view open to look inside. The part stays as it is.": "Cuts the view open to look inside. The part stays as it is.",
   "Cuts the whole scan into its faces, a colour each. Regions corrected by hand stay as they are.": "Cuts the whole scan into its faces, a colour each. Regions corrected by hand stay as they are.",
   "Cutting from sheet": "Cutting from sheet",

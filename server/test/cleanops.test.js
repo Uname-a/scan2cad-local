@@ -95,6 +95,12 @@ test('the base: found as the flat that runs out past the rest, taken with nothin
   }
   assert.ok(left.length < t.table[1] * 0.005, `${left.length} of the table left`)
   assert.ok(left.filter((d) => d > 0.5).length <= 2, `the farthest ${Math.max(...left)} mm from a foot`)
+  // With normals, none of it: a point against the foot that faces as the base does is the base's (K80). Without them,
+  // a strip stays.
+  assert.ok(messy.normals)
+  assert.ok(left.length <= 2, `${left.length} of the table left at the foot`)
+  const bare = tally(messy, baseMask({ ...messy, normals: null }, b))
+  assert.ok(bare.part[0] <= 2 && bare.table[1] - bare.table[0] > 20, `${bare.table[1] - bare.table[0]} left without normals`)
   // A part alone, its top face larger than anything: no base.
   assert.equal(findBase(rawCloud(plate, { spacing: 0.5, seed: 3, table: null })), null)
   // The pieces scored: the part largest (the clamp against it is joined to it: touching, they are one piece to a

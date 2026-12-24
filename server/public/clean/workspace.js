@@ -38,6 +38,8 @@ import { initStop } from './stopwork.js'
 import { addPlace } from '../mesh/stroke.js'
 import { meshColours, movedWords, pointColours, readMoved } from './movedlook.js'
 import { wipeOver } from './wipe.js'
+import { popMenu } from '../popmenu.js'
+import { comparedOther, comparedWith, comparing, initKept, showKept } from './keptlists.js'
 import { FIT_WORDS, copyNote, fitBeside, fitChanged, fitDid, fitFields, fitForget, fitFrom, fitRead, fitShown } from './fitform.js'
 import { initMends, mendPressed, mendsFit, restOf, showMends } from './mendlist.js'
 import { dropMeasures, initMeasure, measureAt, measured, measuresFit, measuring, unpickMeasure } from './measuretool.js'
@@ -2757,6 +2759,7 @@ function readMeshFields(op) {
 const MOP_WORDS = {
   delete: () => t('Delete the selection'),
   keep: () => t('Keep only the selection'),
+  onto: () => t('Make a face flat or round'),
   fillHoles: () => t('Fill holes'),
   leave: () => t('Leave a hole open'),
   bridge: () => t('Bridge a hole'),
@@ -2793,6 +2796,11 @@ function meshDidWords(s, d) {
     return dv.max > 0.1 ? `${w} · ${tu('past ±0.1 mm')}` : w
   }
   if (s.op === 'leave') return ''
+  // Laid on the shape that fits it (CLEANUP.md K92): which, and how far that moved it; past half of ±0.1 mm, said so.
+  if (s.op === 'onto' && d.did) {
+    const { radius, max, median, past } = d.did
+    return [radius ? tu('round, Ø{d} mm', { d: lenAsIs(+(2 * radius).toFixed(2)) }) : t('flat'), tu('moved at most {max} mm, most of it {median} mm', { max: lenAsIs(max), median: lenAsIs(median) }), past ? tu('past half of ±0.1 mm') : null].filter(Boolean).join(' · ')
+  }
   if (fitDid(s, d) !== null) return fitDid(s, d)
   if (d.did?.missing) return tn(d.did.missing, '{n} hole not found any more', '{n} holes not found any more')
   if (s.op === 'fillHoles' && d.did?.keptOpen?.length) return `${tn(d.did.filled ?? 0, '{n} filled', '{n} filled', { n: fmt(d.did.filled ?? 0) })} · ${tn(d.did.keptOpen.length, '{n} bore end left open', '{n} bore ends left open')}`
@@ -3418,6 +3426,13 @@ function init() {
     if (!(await selected())) return
     if (target !== 'mesh') addStep('delete', { selection: selNow() })
     else if (selCount) addMeshStep('delete', { selection: selNow(), fill: $('#cl-fill').checked })
+  }
+  $('#cl-onto').onclick = async (e) => {
+    const b = e.currentTarget
+    if (!(await selected())) return
+    const selection = selNow()
+    const lay = (shape) => () => addMeshStep('onto', { selection, shape })
+    popMenu(b, [{ label: t('Flat'), icon: 'refPlane', run: lay('plane') }, { label: t('Round, a cylinder'), icon: 'refCylinder', run: lay('cylinder') }], { label: t('Flat or round') })
   }
   // What is not shown is neither selected nor let go: kept with the selection.
   $('#cl-keep').onclick = async () => {

@@ -105,7 +105,7 @@ const PLAYED = 1
 const playedOf = (steps) => (steps ?? []).filter((s) => s.enabled && !['leave', 'scaled'].includes(s.op))
 
 /** The steps that open the mesh from its file before they begin (take and within, below), whatever was played before them. */
-const fromFile = (s) => ['delete', 'keep'].includes(s.op) || (s.op === 'smooth' && s.params.spheres?.length > 1)
+const fromFile = (s) => ['delete', 'keep', 'onto'].includes(s.op) || (s.op === 'smooth' && s.params.spheres?.length > 1)
 
 /** The keys the mesh as made and after each of its steps is kept by (meshplayed.js): of all that decides what it is. */
 function keysOf(dir, mesh, { spacing, fillUnder }) {
@@ -436,6 +436,15 @@ async function meshOnce({ dir, name, mesh, engine, settings, signal, log, stage 
     edited = false
     return did
   }
+  // CLEANUP.md K92: triangles laid onto the shape that fits them, on the mesh's own file, opened again as the mesh.
+  const onto = async (selection, shape) => {
+    const from = edited && (await writeEdited(stepIn)) ? stepIn : made
+    const did = await apart('onto', { from, to: stepOut, selection, shape }, { signal })
+    await call('scan_open', { path: stepOut, discard: true, units: 'mm' })
+    made = stepOut
+    edited = false
+    return did
+  }
   // STUDIO.md W69: the flat face a cut was closed with, drawn over without triangles of no area, and opened as the mesh.
   const flatten = async (plane) => {
     if (!(await writeEdited(stepIn))) return
@@ -499,9 +508,9 @@ async function meshOnce({ dir, name, mesh, engine, settings, signal, log, stage 
     }
     const t = Date.now()
     try {
-      const taken = ['delete', 'keep'].includes(step.op)
-      const did = await MESH_OPS[step.op].apply({ call, take, flatten, unfold, within, body, holes: classed, leave, mesh: { spacing, triangles: now.triangles ?? 0 } }, step.params)
-      // Triangles taken off leave a file of their own, no edited copy, unless their holes were filled after.
+      const taken = ['delete', 'keep', 'onto'].includes(step.op)
+      const did = await MESH_OPS[step.op].apply({ call, take, onto, flatten, unfold, within, body, holes: classed, leave, mesh: { spacing, triangles: now.triangles ?? 0 } }, step.params)
+      // Triangles taken off, or laid on a shape, leave a file of their own, no edited copy, unless their holes were filled after.
       if (!taken || did.filled) edited = true
       now = await inspect(settings?.holeSize ?? 8)
       steps.push({ id: step.id, did, triangles: now.triangles ?? null, ms: Date.now() - t })

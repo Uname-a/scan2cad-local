@@ -60,6 +60,7 @@ const MESH_SCHEMA = {
   cut: 'plane: XY | YZ | XZ, offset, keep: plus | minus, cap; or point, normal (the side the normal points to stays), cap',
   delete: 'selection (as for the points, but never scan or item), fill (true: the holes it leaves are closed), patch: tangent | curved | flat — the triangles selected taken away',
   keep: 'selection (as for the points, but never scan or item) — all but the triangles selected taken away',
+  onto: 'selection (as for delete, one face of the mesh), shape: plane | cylinder — those triangles laid on the flat or round face that fits them, only when the person asks for it',
   mirror: 'plane, offset, mode: whole | symmetric, keep',
   flip: '— every triangle turned over',
   clearance: 'distance (mm), direction: shrink | expand — every face moved in or out',

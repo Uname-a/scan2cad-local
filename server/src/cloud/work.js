@@ -25,6 +25,7 @@ import { despikeStl } from './spikes.js'
 import { remeshStl } from './remesh.js'
 import { evenFlatStl } from './capflat.js'
 import { dropFoldsStl } from './folds.js'
+import { ontoShapeStl } from './ontoshape.js'
 import { bodyStep } from './bodystep.js'
 import { verticesWithin } from './smoothplaces.js'
 import { textureOfJob } from './texture.js'
@@ -58,6 +59,8 @@ const TASKS = {
   evenFlat: ({ from, to, plane }) => ({ result: evenFlatStl(from, to, plane) }),
   // A hollow without the pairs of triangles that lie on each other (CLEANUP.md K90).
   dropFolds: ({ from, to }) => ({ result: dropFoldsStl(from, to) }),
+  // Triangles laid onto the plane or the cylinder that fits them (CLEANUP.md K92).
+  onto: ({ from, to, selection, shape }) => ({ result: ontoShapeStl(from, to, selection, shape) }),
   // A body to cut away or join, as the engine takes one (CLEANUP.md K90).
   bodyStep: async ({ from, to, shift }) => ({ result: await bodyStep(from, to, shift) }),
   // The vertices a stroke of the Smooth brush covers (CLEANUP.md K18).

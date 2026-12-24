@@ -102,7 +102,7 @@ export function showStrip({ tool, target, hasMesh, selected, split, took }) {
     if (ON_POINTS.includes(b.dataset.clTool)) b.hidden = mesh
   }
   const at = document.activeElement
-  for (const id of ['#cl-delete', '#cl-invert', '#cl-keep', '#cl-split-off', '#cl-grow', '#cl-shrink', '#cl-away']) $(id).disabled = !selected
+  for (const id of ['#cl-delete', '#cl-invert', '#cl-keep', '#cl-split-off', '#cl-onto', '#cl-grow', '#cl-shrink', '#cl-away']) $(id).disabled = !selected
   // With nothing left to take from, the next shape selects again.
   if (!selected && away) setTakeAway(false)
   // Its work done, the button waits for the next selection: the keyboard goes on from the tool in hand.
@@ -112,6 +112,7 @@ export function showStrip({ tool, target, hasMesh, selected, split, took }) {
   say($('#cl-plane-fit'), mesh ? t('Lay the plane on the triangles selected: select a flat piece of the mesh') : '')
   $('#cl-fill-row').hidden = !mesh
   $('#cl-split-off').hidden = mesh
+  $('#cl-onto').hidden = !mesh
   $('#cl-plane-mesh').hidden = !mesh
   $('#cl-size-row').hidden = split || !BRUSHES.has(tool)
   $('#cl-keys').textContent = keysOf(tool, split, took)

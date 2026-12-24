@@ -151,6 +151,8 @@ export function reportHtml(r, { lang = 'en', sizes = 'mm' } = {}) {
   // A mesh step's row: a reduction says how far it strays, and past ±0.1 mm where it does.
   const meshDid = (s) => {
     if (s.op === 'smooth' && s.enabled && s.limit) return ` — ${t(mark('moved at most {mm} mm'), { mm: L(s.limit) })}`
+    // CLEANUP.md K92: a face laid on the shape that fits it, how far that moved it.
+    if (s.op === 'onto' && s.enabled && s.did) return ` — ${s.did.radius ? `${t(mark('onto a cylinder of Ø{mm} mm'), { mm: L(+(2 * s.did.radius).toFixed(3)) })} · ` : ''}${t(mark('moved at most {mm} mm'), { mm: L(s.did.max) })}${s.did.past ? ` · ${t(mark('past half of ±0.1 mm, as asked'))}` : ''}`
     // CLEANUP.md K90: faces moved on purpose, and a copy at another scale beside the mesh.
     if (s.enabled && s.did?.moved) return ` — ${t(mark('every face moved {mm} mm'), { mm: L(s.did.moved) })}`
     if (s.enabled && s.did?.wall) return ` — ${t(mark('a wall of {mm} mm'), { mm: L(s.did.wall) })}`

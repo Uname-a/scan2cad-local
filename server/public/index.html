@@ -705,11 +705,13 @@
                   <button type="button" data-cut="x" aria-pressed="false" data-i18n-skip>X</button>
                   <button type="button" data-cut="y" aria-pressed="false" data-i18n-skip>Y</button>
                   <button type="button" data-cut="z" aria-pressed="false" data-i18n-skip>Z</button>
+                  <button type="button" id="v-cut-face" class="eng" aria-pressed="false" title="Set the cut on a face you click, at any angle">Face</button>
                 </div>
                 <input type="range" id="v-cut-at" aria-label="Where the part is cut">
                 <label class="row"><input type="number" id="v-cut-mm" class="num" aria-label="Where the part is cut, in mm"> mm</label>
                 <button type="button" id="v-cut-flip" class="small" title="Cut the other side away">Flip</button>
                 <button type="button" id="v-cut-x" class="ghost small" aria-label="Make the part whole again" title="Make the part whole again">✕</button>
+                <p id="v-cut-hint" class="small" role="status" hidden></p>
               </div>
               <div id="v-cube" class="vcube-host"></div>
             </div>

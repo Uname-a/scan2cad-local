@@ -50,8 +50,11 @@ function entry(name, point) {
 
 function openOnPart(e) {
   const job = detail?.job?.id
-  const point = viewer.placeAt(e)?.point ?? null
-  const groups = viewEntries({ view: 'part', level: level(), place: Boolean(point), can: { hint: toolShown('hints'), ask: tabAvail.ask } })
+  const met = viewer.placeAt(e)
+  const point = met?.point ?? null
+  // On the cutaway's cut face (W43): a place inside the part, to measure from or copy, but none for a hint or a question.
+  const solid = met?.on !== 'cut'
+  const groups = viewEntries({ view: 'part', level: level(), place: Boolean(point), can: { hint: solid && toolShown('hints'), ask: solid && tabAvail.ask } })
   // Another part shown while the menu stood open: the place was on the one before.
   const mine = (item) => item && { ...item, run: () => detail?.job?.id === job && item.run() }
   popMenu({ x: e.clientX, y: e.clientY }, itemsOf(groups, (name) => mine(entry(name, point))), { label: t('The view'), over: $('#d-viewer') })

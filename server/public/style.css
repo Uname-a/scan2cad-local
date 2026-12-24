@@ -490,10 +490,12 @@ body.live-on:not(.faces-on) .vtools [data-tool]:not([data-tool="faces"], [data-t
 /* Under the bar: the cutaway's controls at the left while they are open, the cube at the right. The room between is the view's. */
 .vlow { flex: 1 0 100%; min-width: 0; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s2); }
 .vlow > .vcut { pointer-events: auto; }
-.vcut { flex: 0 1 460px; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--s2); padding: 5px var(--s2); border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--panel); font-size: var(--fs-s); }
+.vcut { flex: 0 1 520px; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--s2); padding: 5px var(--s2); border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--panel); font-size: var(--fs-s); }
 .vcut input[type="range"] { flex: 1 1 110px; width: 110px; min-width: 0; padding: 0; }
 .vcut label.row { margin: 0; }
 .vcut input.num { padding: 3px 6px; }
+.vcut p { flex-basis: 100%; margin: 0; }
+.viewer.cut-face { cursor: crosshair; }
 .vcube-host { position: relative; flex: none; margin-left: auto; }
 
 /* The view cube (viewcube.js): six buttons turned in space. The host is the view's; in one that is not laid out for it, the cube keeps to its top right corner. */

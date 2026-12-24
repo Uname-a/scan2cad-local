@@ -19,6 +19,8 @@ import { createMarkLayer } from './marklayer.js'
 import { alongLine, handlesOf, moveSide, nearestOnScreen } from './boxdrag.js'
 import { colourOf, defaultRange, readingGrid, refine, shares, surfaceArea } from './deviation.js'
 import { cubeFor, standardViews } from './viewcube.js'
+import { createCutLayer } from './cutlayer.js'
+import { cutOnFace, cutsKept, reachOf, tidyCut } from './cutmath.js'
 import { canBeFlat, movedBy, sizeLabels } from './flatview.js'
 import { scaleBar, sidesOf } from './scalebar.js'
 
@@ -27,9 +29,12 @@ const css = (name, fallback) => getComputedStyle(document.documentElement).getPr
 // How the view is moved, as the CAD programs people know (navstyles.js).
 export { MOUSE_STYLES, VIEWS, VIEW_KEYS, VIEW_KEYS_SOLIDWORKS } from './navstyles.js'
 
+/** The cuts through the parts looked at, each kept with its part while the app runs: past a view made anew. */
+const cuts = cutsKept(globalThis.sessionStorage, 'cuts')
+
 /** The view in el; cubeHost: the element over it that holds its cube (viewcube.js), if it has one. */
 export function createViewer(el, { cubeHost = null } = {}) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, stencil: true })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   el.appendChild(renderer.domElement)
   const scene = new THREE.Scene()
@@ -115,17 +120,32 @@ export function createViewer(el, { cubeHost = null } = {}) {
   // The brush and the lasso (marklayer.js): made on first use; over the scan and the part while shown.
   let markLayer = null
   let marking = false
-  // The cutaway (setCutaway): the part, its faces and the scan left out on one side of a plane square to an axis. What
-  // marks a place (hints, measurements, labels, the axes) stays whole.
+  // The cutaway (setCutaway): the part, its faces and the scan left out on one side of a plane, the cut face filled
+  // (cutlayer.js). What marks a place (hints, measurements, labels, the axes) stays whole.
   renderer.localClippingEnabled = true
-  let cut = null
-  // The plane in the part's axes, and as the axes preview may have turned it: what a material is cut by.
-  const cutLocal = new THREE.Plane()
-  const cutPlane = new THREE.Plane()
-  // What is shown, measured once for a cut's outline while its plane is moved.
-  let cutBox = null
-  let cutLine = null
   let onCutaway = () => {}
+  // The part whose cut is kept (cuts), and a face asked for to set the plane on (askCutFace).
+  let cutOf = null
+  let cutAsked = null
+  const cutLayer = createCutLayer({
+    el,
+    canvas: renderer.domElement,
+    camera,
+    group,
+    accent: () => css('--accent', '#1f6feb'),
+    draw: () => draw(),
+    onHold: () => views.stop(),
+    onMove: (next) => {
+      setCut(next)
+      draw()
+      onCutaway(next)
+    },
+    shown: () => {
+      const part = [solid?.mesh, model].some((o) => o?.visible) ? (solid?.mesh ?? model).geometry : null
+      // The scan's line is on the cut whether or not its points are shown: it is what the cut is held against.
+      return { part, surface: unrun?.visible ? unrun.geometry : null, scan: points && !marking && (part || points.visible) ? points.geometry.getAttribute('position').array : null, box: extent }
+    },
+  })
 
   // The standard views, and the cube that shows them.
   const views = standardViews({ camera, controls, fit: () => fit(), draw: () => draw() })
@@ -240,54 +260,35 @@ export function createViewer(el, { cubeHost = null } = {}) {
 
   /** The cut laid on whatever is shown now, before each drawing: a part tried live, or another look, brings materials of its own. */
   function clipToCut() {
-    let planes = null
-    if (cut) {
-      group.updateMatrixWorld()
-      cutPlane.copy(cutLocal).applyMatrix4(group.matrixWorld)
-      planes = [cutPlane]
-    }
+    const planes = cutLayer.lay()
     const shapes = [model, points, unrun, piece]
     for (const s of [solid, kept?.solid]) if (s) shapes.push(s.mesh, s.lines, s.round)
     for (const m of [plain.model, plain.points, coloured.model, coloured.points, ...shapes.map((o) => o?.material)]) if (m) m.clippingPlanes = planes
   }
 
-  function dropCutLine() {
-    if (!cutLine) return
-    group.remove(cutLine)
-    cutLine.geometry.dispose()
-    cutLine.material.dispose()
-    cutLine = null
-  }
-
-  /** The cut's plane, and a faint outline of it a little wider than what is shown. */
-  function layCut() {
-    dropCutLine()
-    if (!cut) return
-    const k = 'xyz'.indexOf(cut.axis)
-    // Kept: what lies below the plane along the axis; flipped, what lies above it.
-    const side = cut.flip ? 1 : -1
-    cutLocal.set(new THREE.Vector3().setComponent(k, side), -side * cut.at)
-    cutBox ??= extent()
-    if (cutBox.isEmpty()) return
-    const over = cutBox.getSize(new THREE.Vector3()).length() * 0.03
-    const [u, v] = [0, 1, 2].filter((i) => i !== k)
-    const [lo, hi] = [cutBox.min.toArray(), cutBox.max.toArray()]
-    const corner = (a, b) => new THREE.Vector3().setComponent(k, cut.at).setComponent(u, a).setComponent(v, b)
-    const [u0, u1, v0, v1] = [lo[u] - over, hi[u] + over, lo[v] - over, hi[v] + over]
-    const g = new THREE.BufferGeometry().setFromPoints([corner(u0, v0), corner(u1, v0), corner(u1, v1), corner(u0, v1)])
-    cutLine = new THREE.LineLoop(g, new THREE.LineBasicMaterial({ color: css('--accent', '#1f6feb'), transparent: true, opacity: 0.6 }))
-    group.add(cutLine)
-  }
-
-  /** Cut there ({ axis, at, flip }), or whole again (null). */
+  /** Cut there ({ axis, at, flip } or on a face, cutmath.js), or whole again (null); kept with the part. */
   function setCut(next) {
-    const at = Number(next?.at)
-    const was = cut
-    cut = next && ['x', 'y', 'z'].includes(next.axis) && Number.isFinite(at) ? { axis: next.axis, at, flip: Boolean(next.flip) } : null
-    if (!cut) cutBox = null
-    layCut()
-    // The page's controls hear of a cut the view let go of itself: another part shown.
-    if (was && !cut) onCutaway(null)
+    cutLayer.set(tidyCut(next))
+    if (cutOf) cuts.keep(cutOf, cutLayer.cut())
+  }
+
+  /** Another part is shown: its own cut as it was left, held to the part as it is now. */
+  function cutAgain(key) {
+    cutOf = key
+    const was = cuts.of(key)
+    const box = extent()
+    if (!was || box.isEmpty()) return
+    const { min, max } = reachOf(was, { min: box.min.toArray(), max: box.max.toArray() })
+    setCut({ ...was, at: Math.min(max, Math.max(min, was.at)) })
+    draw()
+    onCutaway(cutLayer.cut())
+  }
+
+  function endCutAsk(got) {
+    const asked = cutAsked
+    cutAsked = null
+    el.classList.remove('cut-face')
+    asked?.(got)
   }
 
   function clearClip() {
@@ -439,7 +440,13 @@ export function createViewer(el, { cubeHost = null } = {}) {
   }
 
   function clear() {
-    setCut(null)
+    // Let go of here, and kept with its part; the page's controls hear of it.
+    cutOf = null
+    endCutAsk(null)
+    if (cutLayer.cut()) {
+      cutLayer.set(null)
+      onCutaway(null)
+    }
     clearHints()
     clearInferred()
     clearFlags()
@@ -621,10 +628,15 @@ export function createViewer(el, { cubeHost = null } = {}) {
     ray.params.Points.threshold = extent().getSize(new THREE.Vector3()).length() / 300
     ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera)
     const hits = ray.intersectObjects(targets, false)
-    // Through what is cut away, to what is seen behind it.
-    return cut ? hits.find((h) => cutPlane.distanceToPoint(h.point) >= 0) : hits[0]
+    if (!cutLayer.cut()) return hits[0]
+    // Through what is cut away, to what is seen behind it: a point of the scan by where it is itself, not where the ray
+    // passed it. The cut face stands before what lies behind it: { cap: true, point } where it is met first.
+    const at = new THREE.Vector3()
+    const hit = hits.find((h) => cutLayer.seen(h.object.isPoints ? at.fromBufferAttribute(h.object.geometry.getAttribute('position'), h.index).applyMatrix4(group.matrixWorld) : h.point))
+    const face = cutLayer.faceAt(ray.ray)
+    return face && (!hit || face.distance < hit.distance) ? { cap: true, ...face } : hit
   }
-  const pickingNow = () => facePicking && !faceHold && facesShown() && solid.mesh.visible
+  const pickingNow = () => ((facePicking && !faceHold) || cutAsked) && facesShown() && solid.mesh.visible
   // The face under the pointer lit, once a frame, while faces are picked and no button is held.
   let moved = null
   function hover(i) {
@@ -643,7 +655,7 @@ export function createViewer(el, { cubeHost = null } = {}) {
         moved = null
         if (!at || !pickingNow()) return
         const hit = under(at, [solid.mesh])
-        hover(hit ? solid.faceOf[hit.faceIndex] : -1)
+        hover(hit && !hit.cap ? solid.faceOf[hit.faceIndex] : -1)
       })
     moved = e
   })
@@ -754,10 +766,23 @@ export function createViewer(el, { cubeHost = null } = {}) {
     // The left button picks; the others move the view.
     if (e.button !== 0) return
     if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return
+    // A face asked for to cut from: the plane is set on it. The cut face itself is none.
+    if (cutAsked) {
+      const hit = under(e, [model, solid?.mesh, unrun].filter((o) => o?.visible))
+      if (!hit || hit.cap) return
+      hover(-1)
+      const n = hit.object.geometry.getAttribute('normal')
+      const normal = [hit.face.a, hit.face.b, hit.face.c].reduce((s, i) => s.add(new THREE.Vector3().fromBufferAttribute(n, i)), new THREE.Vector3())
+      const at = group.worldToLocal(hit.point.clone())
+      const eye = group.worldToLocal(camera.position.clone())
+      return endCutAsk(cutOnFace(at.toArray(), normal.toArray(), at.clone().sub(eye).toArray()))
+    }
     // Faces being picked: the one clicked is taken, or let go; a click beside the part lets them all go.
     if (facePicking && faceHold) return
     if (pickingNow()) {
       const hit = under(e, [solid.mesh])
+      // The cut face is no face of the part's, nor beside it: what is picked stays.
+      if (hit?.cap) return
       if (hit) {
         const i = solid.faceOf[hit.faceIndex]
         if (!picked.delete(i)) picked.add(i)
@@ -775,6 +800,8 @@ export function createViewer(el, { cubeHost = null } = {}) {
     if (!targets.length) return null
     const hit = under(e, targets)
     if (!hit) return { point: null }
+    // On the cut face: a place inside the part, with no reading and no face of the STEP's there.
+    if (hit.cap) return { point: group.worldToLocal(hit.point.clone()).toArray(), on: 'cut' }
     // A scan point: the point itself, not where the ray passed it.
     const world = hit.object === points ? new THREE.Vector3().fromBufferAttribute(points.geometry.getAttribute('position'), hit.index).applyMatrix4(group.matrixWorld) : hit.point.clone()
     const p = group.worldToLocal(world)
@@ -882,6 +909,7 @@ export function createViewer(el, { cubeHost = null } = {}) {
       }
       this.setVisible(this.visible ?? { model: true, scan: true })
       fit()
+      cutAgain(jobId)
       onFaces()
       return { model: Boolean(model), scan: Boolean(points), deviation: this.deviation(), faces: Boolean(solid) }
     },
@@ -915,6 +943,7 @@ export function createViewer(el, { cubeHost = null } = {}) {
       group.matrixWorldNeedsUpdate = true
       this.setVisible(this.visible ?? { model: true, scan: true })
       fit()
+      cutAgain(`look/${jobId}`)
       return { scan: true }
     },
     /** Whether what the view holds, or is loading, is this job's: not the part shown before it. */
@@ -950,8 +979,6 @@ export function createViewer(el, { cubeHost = null } = {}) {
         group.add(points)
       } else if (kept.dev.scanD) dev.scanD = new Float32Array(kept.dev.scanD.length).fill(NaN)
       paint()
-      cutBox = null
-      layCut()
       this.setVisible(this.visible ?? { model: true, scan: true })
       onFaces()
       return this.deviation()
@@ -966,8 +993,6 @@ export function createViewer(el, { cubeHost = null } = {}) {
       kept = null
       Object.assign(dev, { on, T, R })
       paint()
-      cutBox = null
-      layCut()
       this.setVisible(this.visible ?? { model: true, scan: true })
       onFaces()
       return true
@@ -1149,16 +1174,24 @@ export function createViewer(el, { cubeHost = null } = {}) {
       return b.isEmpty() ? null : { min: b.min.toArray(), max: b.max.toArray() }
     },
     /**
-     * Cut the part, its faces and the scan away on one side of a plane square to an axis: { axis: 'x'|'y'|'z', at: mm in
-     * the part's axes, flip: boolean }, or null for whole. Away goes what lies above at along the axis; with flip, below.
+     * Cut the part, its faces and the scan away on one side of a plane: square to an axis, { axis: 'x'|'y'|'z', at: mm in
+     * the part's axes, flip: boolean }, or set on a face (askCutFace), or null for whole. Away goes what lies above at
+     * along the axis; with flip, below.
      */
     setCutaway(next) {
       setCut(next)
       draw()
     },
     /** The cut as it is, or null. */
-    cutaway: () => (cut ? { ...cut } : null),
-    /** Called with null when the part is whole again: by setCutaway, or another part shown. */
+    cutaway: () => (cutLayer.cut() ? { ...cutLayer.cut() } : null),
+    /** The next click on a face of the part gives a cut set on it, at any angle, to fn; null where it is called off, or with no fn. */
+    askCutFace(fn = null) {
+      endCutAsk(null)
+      hover(-1)
+      cutAsked = fn
+      el.classList.toggle('cut-face', Boolean(fn))
+    },
+    /** Called with the cut when the view changes it itself: dragged by its handle, another part shown with its own (or null: none). */
     onCutaway(fn) {
       onCutaway = fn
     },
@@ -1231,7 +1264,8 @@ export function createViewer(el, { cubeHost = null } = {}) {
     },
     /**
      * Called with { point, d, on, face } when the part or the scan is clicked; d undefined without readings, NaN where none
-     * was near; face: the STEP's face there, its number in faces(). { point: null } for a click beside them.
+     * was near; face: the STEP's face there, its number in faces(). on: 'scan', 'model' or 'cut' (the cutaway's cut face,
+     * inside the part). { point: null } for a click beside them.
      */
     onPick(fn) {
       onPick = fn
@@ -1276,11 +1310,15 @@ export function createViewer(el, { cubeHost = null } = {}) {
     },
     /** The view as it is now, drawn at once onto a canvas of its own (its background left clear, for the page's colour under it). */
     snapshot() {
+      // The picture is of the part: the cut's handle and its plane's outline are the window's.
+      cutLayer.putAway(true)
       draw()
+      cutLayer.putAway(false)
       const c = document.createElement('canvas')
       c.width = renderer.domElement.width
       c.height = renderer.domElement.height
       c.getContext('2d').drawImage(renderer.domElement, 0, 0)
+      draw()
       return c
     },
     /** The canvas the view draws on: for the page to hear of a lost graphics context. */
@@ -1289,6 +1327,7 @@ export function createViewer(el, { cubeHost = null } = {}) {
       cancelAnimationFrame(frame)
       sizer.disconnect()
       clear()
+      cutLayer.dispose()
       markLayer?.dispose()
       cube?.dispose()
       bar.el.remove()

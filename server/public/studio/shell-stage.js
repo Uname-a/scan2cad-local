@@ -18,6 +18,8 @@ import { colourOf, defaultRange, readingGrid, refine, shares, surfaceArea } from
 import { PALETTE, faceColours, outline, parseFaces } from '../facemesh.js'
 import { driveByMouse } from '../navmouse.js'
 import { cubeFor, standardViews } from '../viewcube.js'
+import { createCutLayer } from '../cutlayer.js'
+import { tidyCut } from '../cutmath.js'
 import { canBeFlat, movedBy } from '../flatview.js'
 import { scaleBar, sidesOf } from '../scalebar.js'
 import { piecePoints } from './handlemath.js'
@@ -27,7 +29,7 @@ const FOV = 35
 const V = (p) => new THREE.Vector3(...p)
 
 export function createStage(el, { cubeHost = null } = {}) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, stencil: true })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   renderer.localClippingEnabled = true
   const canvas = renderer.domElement
@@ -63,12 +65,15 @@ export function createStage(el, { cubeHost = null } = {}) {
   let first = true
   // The sketch editor's camera while its sheet is seen through (sketchscan.js), made for the canvas's place on the page.
   let through = null
+  // The cutaway (cutlayer.js): made further down, after the first drawing.
+  let cutLayer = null
 
   // Who lays something over the view, told of every drawing of it (handle.js).
   const drawnToo = new Set()
   const draw = () => {
     sun.position.copy(camera.position)
     sizeDots()
+    clip()
     renderer.render(scene, through?.(canvas.getBoundingClientRect()) ?? camera)
     cube?.sync()
     bar.sync(camera, controls.target, Boolean(part || scan) && !through)
@@ -240,7 +245,6 @@ export function createStage(el, { cubeHost = null } = {}) {
       if (coloured) paint(scan.points, scan.d)
     }
     elementGroup.visible = shows.elements
-    clip()
     draw()
   }
 
@@ -348,7 +352,6 @@ export function createStage(el, { cubeHost = null } = {}) {
     litFaces(hot.faces ?? [], 0.25, false)
     for (const e of [...edges, ...(hot.edges ?? [])]) litLine(e)
     for (const p of [...points, ...(hot.points ?? [])]) litDot(p)
-    clip()
     draw()
   }
 
@@ -462,28 +465,38 @@ export function createStage(el, { cubeHost = null } = {}) {
     draw()
   }
 
-  // ---- the cutaway: the part and the scan left out on one side of a plane square to an axis
+  // ---- the cutaway: the part and the scan left out on one side of a plane, the cut face filled (cutlayer.js)
 
-  let cut = null
-  const cutPlane = new THREE.Plane()
-  const planes = [cutPlane]
+  let onCutaway = () => {}
+  cutLayer = createCutLayer({
+    el,
+    canvas,
+    camera,
+    group,
+    accent: () => css('--accent'),
+    draw,
+    onHold: () => views.stop(),
+    onMove(next) {
+      setCutaway(next)
+      onCutaway(next)
+    },
+    shown: () => {
+      const seen = part && [part.mesh, part.coloured].some((o) => o?.visible)
+      // The scan's line is on the cut whether or not its points are shown: it is what the cut is held against.
+      return { part: seen ? (part.mesh ?? part.coloured).geometry : null, scan: scan && (seen || scan.points.visible) ? scan.points.geometry.getAttribute('position').array : null, box: extent }
+    },
+  })
   function clip() {
+    const want = cutLayer?.lay() ?? null
     for (const o of [part?.mesh, part?.lines, part?.coloured, scan?.points, ...litGroup.children]) {
-      const want = cut ? planes : null
       if (!o || o.material.clippingPlanes === want) continue
       o.material.clippingPlanes = want
       o.material.needsUpdate = true
     }
   }
-  /** As viewer.js setCutaway: { axis: 'x' | 'y' | 'z', at, flip }, or null for whole. Away goes what lies above at; with flip, below. */
+  /** As viewer.js setCutaway: { axis: 'x' | 'y' | 'z', at, flip }, or set on a face (cutmath.js), or null for whole. Away goes what lies above at; with flip, below. */
   function setCutaway(next) {
-    const at = Number(next?.at)
-    cut = next && ['x', 'y', 'z'].includes(next.axis) && Number.isFinite(at) ? { axis: next.axis, at, flip: Boolean(next.flip) } : null
-    if (cut) {
-      const side = cut.flip ? 1 : -1
-      cutPlane.set(new THREE.Vector3().setComponent('xyz'.indexOf(cut.axis), side), -side * cut.at)
-    }
-    clip()
+    cutLayer.set(tidyCut(next))
     draw()
   }
 
@@ -497,8 +510,11 @@ export function createStage(el, { cubeHost = null } = {}) {
     ray.setFromCamera(new THREE.Vector2((at[0] / r.width) * 2 - 1, -(at[1] / r.height) * 2 + 1), camera)
     return at
   }
-  const isCut = (p) => cut !== null && cutPlane.distanceToPoint(p) < 0
-  /** The part under the pointer: { face (its number; undefined where the faces are not known), at, normal, far }, or null. */
+  const isCut = (p) => !cutLayer.seen(p)
+  /**
+   * The part under the pointer: { face (its number; undefined where the faces are not known), at, normal, far }, or null.
+   * Where the cutaway's cut face is met first, that: cap true, face undefined, at a place inside the part.
+   */
   function partAt(e) {
     aim(e)
     const o = part && [part.mesh, part.coloured].find((x) => x?.visible)
@@ -506,6 +522,8 @@ export function createStage(el, { cubeHost = null } = {}) {
     const seen = (x) => ray.intersectObject(x, false).find((h) => !isCut(h.point))
     // In the deviation's colours too the faces are known: the same ray on them, though they are not drawn.
     const hit = (part.mesh ? seen(part.mesh) : null) ?? seen(o)
+    const cap = cutLayer.faceAt(ray.ray)
+    if (cap && (!hit || cap.distance < hit.distance)) return { cap: true, face: undefined, at: cap.point.toArray(), normal: cap.normal.toArray(), far: cap.distance }
     if (!hit) return null
     const n = hit.object.geometry.getAttribute('normal')
     const normal = [hit.face.a, hit.face.b, hit.face.c].reduce((s, i) => s.add(new THREE.Vector3().fromBufferAttribute(n, i)), new THREE.Vector3()).normalize()
@@ -549,7 +567,9 @@ export function createStage(el, { cubeHost = null } = {}) {
     aim(e)
     const reach = across() / 300
     ray.params.Points.threshold = reach
-    const hits = ray.intersectObject(scan.points, false).filter((h) => !isCut(h.point))
+    // By where the point itself is, not where the ray passes it.
+    const [xyz, own] = [scan.points.geometry.getAttribute('position'), new THREE.Vector3()]
+    const hits = ray.intersectObject(scan.points, false).filter((h) => !isCut(own.fromBufferAttribute(xyz, h.index)))
     if (!hits.length) return null
     // Of the ones met first, the nearest to the ray.
     const hit = hits.filter((h) => h.distance - hits[0].distance < 4 * reach).reduce((a, b) => (b.distanceToRay < a.distanceToRay ? b : a))
@@ -625,7 +645,8 @@ export function createStage(el, { cubeHost = null } = {}) {
 
   /**
    * The part's edge within px of the pointer: { near, faces, ends }, near the point on it by the pointer; or null. hit is
-   * partAt's answer: the edges of the face there; beside the part, any edge, the nearest to the eye first.
+   * partAt's answer: the edges of the face there; beside the part, any edge, the nearest to the eye first; on the cut
+   * face, any edge not behind it.
    */
   function edgeAt(e, px, hit) {
     if (!part?.read || look === 'scan' || !shows.part) return null
@@ -634,6 +655,8 @@ export function createStage(el, { cubeHost = null } = {}) {
     const [w, h] = [el.clientWidth, el.clientHeight]
     const [a, b, onRay, onLine, q] = Array.from({ length: 5 }, () => new THREE.Vector3())
     let best = null
+    // The cut face's own depth, counted as "far" is below: flat, a ray starts behind the eye, so its length is no depth.
+    const capFar = !hit?.cap ? 0 : camera.flat ? camera.before(q.fromArray(hit.at)) : hit.far
     for (const border of hit?.face !== undefined ? (of.get(hit.face) ?? []) : list) {
       if (border.faces.some((f) => hiddenFaces.has(f))) continue
       for (let i = 0; i < border.ends.length; i += 6) {
@@ -643,6 +666,7 @@ export function createStage(el, { cubeHost = null } = {}) {
         const off = Math.hypot(((q.x + 1) / 2) * w - at[0], ((1 - q.y) / 2) * h - at[1])
         if (off > px) continue
         const far = camera.flat ? camera.before(onLine) : onLine.distanceTo(camera.position)
+        if (hit?.cap && far > capFar * 1.001) continue
         if (!best || (hit ? off < best.off : far < best.far)) best = { near: onLine.toArray(), faces: border.faces, ends: border.ends, off, far }
       }
     }
@@ -701,7 +725,11 @@ export function createStage(el, { cubeHost = null } = {}) {
     rayAt,
     edgeFrame,
     setCutaway,
-    cutaway: () => (cut ? { ...cut } : null),
+    cutaway: () => (cutLayer.cut() ? { ...cutLayer.cut() } : null),
+    /** Called with the cut as its handle is dragged in the view. */
+    onCutaway(fn) {
+      onCutaway = fn
+    },
     partAt,
     scanAt,
     elementAt,
@@ -741,6 +769,7 @@ export function createStage(el, { cubeHost = null } = {}) {
     },
     dispose() {
       cancelAnimationFrame(frame)
+      cutLayer.dispose()
       sizer.disconnect()
       cube?.dispose()
       views.dispose()

@@ -7,11 +7,12 @@
 // point picked here names the same place to the engine. A face's number is the
 // view's own (the exported STEP's), not the engine's.
 
+import { cutOnFace, cutsKept, movedTo, reachOf } from '../cutmath.js'
 import { legendGradient } from '../deviation.js'
 import { num } from '../format.js'
 import { lights } from '../facemesh.js'
 import { t, tn } from '../i18n.js'
-import { api, bytes } from './api.js'
+import { api, bytes, jobId } from './api.js'
 import { showBox } from '../scalebar.js'
 import { emit, featureFull, on, session, showWith } from './session.js'
 import { createStage } from './shell-stage.js'
@@ -174,6 +175,7 @@ async function showShape(shape) {
   layBodies()
   relight()
   syncBar()
+  cutAgain()
 }
 
 /** Faces and edges picked are of the shape before: let go. */
@@ -315,7 +317,7 @@ function under(e) {
   if (kind !== 'face') {
     const edge = stage.edgeAt(e, kind === 'edge' ? EDGE_ASKED : EDGE_BY, hit)
     if (edge) return { type: 'edge', value: { near: edge.near, faces: edge.faces }, ends: edge.ends, hot: { edges: [edge.ends] } }
-    if (kind === 'edge') return hit && { type: 'edge', value: { near: hit.at, faces: null }, hot: { points: [hit.at] } }
+    if (kind === 'edge') return hit && !hit.cap && { type: 'edge', value: { near: hit.at, faces: null }, hot: { points: [hit.at] } }
   }
   if (!kind) {
     // An element lying on the face it was fitted to is not in front of it.
@@ -326,11 +328,12 @@ function under(e) {
       if (value) return { type: 'element', value, hot: {} }
     }
   }
-  return hit && { type: 'face', value: faceOf(hit), hot: { faces: hit.face === undefined ? [] : [hit.face] } }
+  // The cutaway's cut face is no face of the part: a point is taken on it, nothing else.
+  return hit && !hit.cap && { type: 'face', value: faceOf(hit), hot: { faces: hit.face === undefined ? [] : [hit.face] } }
 }
 
 function click(e) {
-  const got = under(e)
+  const got = under(e) || null
   if (got?.ends) edges.set(edgeKey(got.value), got.ends)
   if (!asked) return setPicked(got && { type: got.type, ...got.value })
   if (!got) return
@@ -393,40 +396,87 @@ function listen(canvas) {
 
 // ---- the cutaway's controls
 
+/** The cut kept while the app runs, the page loaded again or not. */
+const cuts = cutsKept(globalThis.sessionStorage, 'studio-cuts')
+/** The cut kept laid on the part once it is first there. */
+let cutAgain = () => {}
+
 function initCut() {
   const box = $('#st-cut-box')
   const range = $('#st-cut-at')
+  const onFace = $('#st-cut-face')
   let cut = { axis: 'x', at: null, flip: false }
+  // A face is being asked for, to set the plane on.
+  let asking = false
+  /** The controls as the cut is. */
+  const write = () => {
+    const reach = reachOf(cut, stage.bounds())
+    range.min = String(reach.min)
+    range.max = String(reach.max)
+    range.value = String(cut.at)
+    $('#st-cut-say').textContent = `${num(cut.at, 1)} mm`
+    $('#st-cut-say').title = cut.axis === 'face' ? t('How deep from the face clicked, mm') : ''
+    for (const a of box.querySelectorAll('[data-axis]')) a.setAttribute('aria-pressed', String(!asking && a.dataset.axis === cut.axis))
+    onFace.setAttribute('aria-pressed', String(asking || cut.axis === 'face'))
+    $('#st-cut-flip').setAttribute('aria-pressed', String(cut.flip))
+    cuts.keep(jobId ?? '', cut)
+  }
   const lay = () => {
     const b = stage?.bounds()
     if (!b) return
     const k = 'xyz'.indexOf(cut.axis)
-    range.min = String(b.min[k])
-    range.max = String(b.max[k])
-    cut.at = Math.max(b.min[k], Math.min(b.max[k], cut.at ?? (b.min[k] + b.max[k]) / 2))
-    range.value = String(cut.at)
-    $('#st-cut-say').textContent = `${num(cut.at, 1)} mm`
-    for (const a of box.querySelectorAll('[data-axis]')) a.setAttribute('aria-pressed', String(a.dataset.axis === cut.axis))
-    $('#st-cut-flip').setAttribute('aria-pressed', String(cut.flip))
+    cut = movedTo(cut, cut.at ?? (b.min[k] + b.max[k]) / 2, reachOf({ ...cut, at: cut.at ?? 0 }, b))
     stage.setCutaway(cut)
+    write()
+  }
+  const open = (on) => {
+    box.hidden = !on
+    $('#st-cut').setAttribute('aria-pressed', String(on))
   }
   $('#st-cut').onclick = () => {
-    box.hidden = !box.hidden
-    $('#st-cut').setAttribute('aria-pressed', String(!box.hidden))
-    if (box.hidden) stage?.setCutaway(null)
-    else lay()
+    open(box.hidden)
+    if (!box.hidden) return lay()
+    if (asking) endPick(null)
+    stage?.setCutaway(null)
+    cuts.keep(jobId ?? '', null)
   }
   for (const a of box.querySelectorAll('[data-axis]'))
     a.onclick = () => {
+      if (asking) endPick(null)
       cut = { ...cut, axis: a.dataset.axis, at: null }
       lay()
     }
+  onFace.onclick = async () => {
+    if (asking) return endPick(null)
+    const asked = pick('face', { hint: t('Click the face to set the cut on') })
+    asking = true
+    lay()
+    const got = await asked
+    asking = false
+    // Put away meanwhile: whole it stays.
+    if (box.hidden) return
+    const eye = stage.camera.position.toArray()
+    cut = (got?.normal && cutOnFace(got.at, got.normal, got.at.map((v, i) => v - eye[i]))) || cut
+    lay()
+  }
   range.oninput = () => {
-    cut.at = Number(range.value)
+    cut = { ...cut, at: Number(range.value) }
     lay()
   }
   $('#st-cut-flip').onclick = () => {
-    cut.flip = !cut.flip
+    cut = { ...cut, flip: !cut.flip }
+    lay()
+  }
+  stage?.onCutaway((next) => {
+    cut = next
+    write()
+  })
+  cutAgain = () => {
+    cutAgain = () => {}
+    const was = cuts.of(jobId ?? '')
+    if (!was || !box.hidden) return
+    cut = was
+    open(true)
     lay()
   }
 }

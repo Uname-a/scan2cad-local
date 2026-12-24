@@ -20,6 +20,7 @@ import { alongLine, handlesOf, moveSide, nearestOnScreen } from './boxdrag.js'
 import { colourOf, defaultRange, readingGrid, refine, shares, surfaceArea } from './deviation.js'
 import { cubeFor, standardViews } from './viewcube.js'
 import { canBeFlat, movedBy, sizeLabels } from './flatview.js'
+import { scaleBar, sidesOf } from './scalebar.js'
 
 const css = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
 
@@ -129,6 +130,7 @@ export function createViewer(el, { cubeHost = null } = {}) {
   // The standard views, and the cube that shows them.
   const views = standardViews({ camera, controls, fit: () => fit(), draw: () => draw() })
   const cube = cubeHost ? cubeFor(cubeHost, { camera, controls, fit: () => fit(), draw: () => draw(), views }) : null
+  const bar = scaleBar(el)
 
   const draw = () => {
     markLayer?.beforeDraw()
@@ -138,6 +140,7 @@ export function createViewer(el, { cubeHost = null } = {}) {
     sun.position.copy(camera.position)
     renderer.render(scene, camera)
     cube?.sync()
+    bar.sync(camera, controls.target, Boolean(model || points || unrun))
   }
   const loop = () => {
     frame = requestAnimationFrame(loop)
@@ -1132,6 +1135,14 @@ export function createViewer(el, { cubeHost = null } = {}) {
       }
       draw()
     },
+    /** The part's own sides across X, Y and Z, mm; the scan's while there is no part; null for neither. */
+    size() {
+      const o = model ?? unrun ?? points
+      if (!o) return null
+      o.geometry.computeBoundingBox()
+      const b = o.geometry.boundingBox
+      return b.isEmpty() ? null : sidesOf({ min: b.min.toArray(), max: b.max.toArray() })
+    },
     /** What is shown, in the part's axes: { min, max } of the part and the scan. */
     bounds() {
       const b = extent()
@@ -1280,6 +1291,7 @@ export function createViewer(el, { cubeHost = null } = {}) {
       clear()
       markLayer?.dispose()
       cube?.dispose()
+      bar.el.remove()
       views.dispose()
       controls.dispose()
       renderer.dispose()

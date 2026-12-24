@@ -41,6 +41,8 @@ watch.observe($('#d-viewer-wrap'), { attributes: true, attributeFilter: ['hidden
 watch.observe($('#detail'), { attributes: true, attributeFilter: ['hidden'] })
 watch.observe(document.body, { attributes: true, attributeFilter: ['data-level'] })
 new ResizeObserver(syncBench).observe($('#pane'))
+// The view's scale bar stands on what is said over the view's foot (style.css .scalebar).
+new ResizeObserver(() => $('#d-viewer').style.setProperty('--under', `${$('.vunder').offsetHeight}px`)).observe($('.vunder'))
 
 // ---- What this window keeps: the panel's width, the parts folded.
 const kept = (key) => {

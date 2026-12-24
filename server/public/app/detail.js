@@ -49,6 +49,7 @@ export async function select(id, { keepSide = false } = {}) {
     $('#detail').hidden = false
     $('#detail').classList.add('loading')
     $('#d-name').textContent = j?.name ?? ''
+    $('#d-size').hidden = true
     $('#d-verdict').className = 'verdict busy'
     $('#d-verdict').textContent = t('Loading…')
     $('#pane').scrollTop = 0

@@ -5,6 +5,7 @@
 import { $, api, detail, esc, level, mmText, selected, setViewer, state, viewer } from './core.js'
 import { mark, t } from '../i18n.js'
 import { MOUSE_STYLES, keyAction, styleName } from '../navstyles.js'
+import { showBox } from '../scalebar.js'
 import { showAxes } from '../tools/axes.js'
 import { closeTool, measuring, openTool, setAvail, showDeviation } from '../tools/bar.js'
 import { forgetMarks } from '../tools/brush.js'
@@ -123,7 +124,10 @@ async function makeViewer() {
   $('#v-dev-t').onchange = recolour
   $('#v-dev-r').onchange = recolour
   viewer.onClipBox(boxDragged)
-  viewer.onFaces(syncFeature)
+  viewer.onFaces(() => {
+    syncFeature()
+    showSize()
+  })
   viewer.onPick(({ point, d, face }) => {
     // Beside the part: nothing there for a tool; a feature picked is let go.
     if (!point) return askPointing || placing || measuring() ? undefined : pickFace()
@@ -168,6 +172,9 @@ $('#v-restart').onclick = () => {
   $('#v-lost').hidden = true
   if (detail) showViewer(detail.job, detail.files, detail.result)
 }
+
+/** The box beside the part's name (scalebar.js): the part's in the view, or the scan's while there is no part yet. */
+const showSize = (size = viewer?.size()) => showBox($('#d-size'), size)
 
 /** A part's name as a file name: its extension off, anything but letters, digits, dots and dashes one underscore. */
 const fileBase = (name) => name.replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '') || 'part'
@@ -383,6 +390,7 @@ async function showBefore(job) {
     if (passedOver(job)) return
     const drawn = viewer.showLook(job.id, got.facts.key, { kind: got.facts.shown.kind, shape: got.shape, mmPer: got.facts.mmPerUnit })
     if (drawn) viewer.setPreview(null)
+    showSize(got.facts.sizeMm ?? undefined)
     showHintFields()
     showHints(detail.job)
     showPrepare(detail.job)
@@ -428,6 +436,7 @@ export async function showViewer(job, files, result) {
       const got = await viewer.show(job.id, null, `running-${job.started ?? job.created}`, null, null, null).finally(uncover)
       if (passedOver(job)) return
       if (got && !got.scan) wrap.hidden = true
+      showSize()
       if (got) {
         $('#v-scan').checked = true
         viewer.setVisible({ model: true, scan: true })
@@ -462,6 +471,7 @@ export async function showViewer(job, files, result) {
     // "Build with these axes" on the part on screen would build this one (AUDIT-2026-11-30 U2).
     if (passedOver(job)) return
     if (got) viewer.setPreview(null)
+    showSize()
     await showAxes(job)
     if (passedOver(job)) return
     showHintFields()

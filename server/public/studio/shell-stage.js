@@ -19,6 +19,7 @@ import { PALETTE, faceColours, outline, parseFaces } from '../facemesh.js'
 import { driveByMouse } from '../navmouse.js'
 import { cubeFor, standardViews } from '../viewcube.js'
 import { canBeFlat, movedBy } from '../flatview.js'
+import { scaleBar, sidesOf } from '../scalebar.js'
 import { piecePoints } from './handlemath.js'
 
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
@@ -70,9 +71,11 @@ export function createStage(el, { cubeHost = null } = {}) {
     sizeDots()
     renderer.render(scene, through?.(canvas.getBoundingClientRect()) ?? camera)
     cube?.sync()
+    bar.sync(camera, controls.target, Boolean(part || scan) && !through)
     for (const fn of drawnToo) fn()
   }
   const views = standardViews({ camera, controls, fit: () => fit(), draw })
+  const bar = scaleBar(el)
   const cube = cubeHost ? cubeFor(cubeHost, { camera, controls, fit: () => fit(), draw, views }) : null
   let frame = 0
   const loop = () => {
@@ -714,6 +717,8 @@ export function createStage(el, { cubeHost = null } = {}) {
       return { min: b.min.toArray(), max: b.max.toArray() }
     },
     has: () => ({ model: Boolean(part), scan: Boolean(scan) }),
+    /** The part's own sides across X, Y and Z, mm, or null. */
+    size: () => (part ? sidesOf({ min: part.box.min.toArray(), max: part.box.max.toArray() }) : null),
     bounds() {
       const b = extent()
       return b.isEmpty() ? null : { min: b.min.toArray(), max: b.max.toArray() }

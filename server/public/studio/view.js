@@ -12,6 +12,7 @@ import { num } from '../format.js'
 import { lights } from '../facemesh.js'
 import { t, tn } from '../i18n.js'
 import { api, bytes } from './api.js'
+import { showBox } from '../scalebar.js'
 import { emit, featureFull, on, session, showWith } from './session.js'
 import { createStage } from './shell-stage.js'
 import { $ } from './shell-ui.js'
@@ -169,6 +170,7 @@ async function showShape(shape) {
     stage.setScan(scan ?? (await bytes('scan-points')), Boolean(scan))
   } else if (!stage.has().scan) stage.setScan(await bytes('scan-points'), false)
   shownSeq = shape.seq
+  showBox($('#st-size'), stage.size())
   layBodies()
   relight()
   syncBar()

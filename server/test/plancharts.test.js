@@ -25,6 +25,11 @@ test('a part is known by its number, or counted; measured again it counts as it 
   const { parts, again } = partsIn(history)
   assert.deepEqual([parts.map((p) => [p.no, p.number, p.line.scan]), again], [[[1, null, 'scan-2.stl'], [2, 'A1', 'scan-3.stl']], 1])
   assert.deepEqual([{ no: 1, number: null }, { no: 2, number: 'A1' }].map(partName), ['Part 1', 'No. A1'])
+  // Measured in the same millisecond: in the order they came, the first first.
+  const at = history[0].at
+  const together = [line(3, 10.03, { at }), line(2, 10.02, { at }), line(1, 10.01, { at })]
+  assert.deepEqual(partsIn(together).parts.map((p) => p.line.scan), ['scan-1.stl', 'scan-2.stl', 'scan-3.stl'])
+  assert.deepEqual(historyCsv(together).split('\r\n').slice(1, 4).map((r) => r.split(',')[1]), ['scan-1.stl', 'scan-2.stl', 'scan-3.stl'])
 })
 
 test('each dimension with its limits; only what was measured alike is one row, and the others are counted', () => {

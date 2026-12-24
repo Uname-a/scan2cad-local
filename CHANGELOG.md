@@ -12,6 +12,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   times by several people. For each point and size it shows how much of the
   tolerance the scatter alone takes, from repeat and from person. Over 30 % is
   not fit for that dimension, and the reports after it say so (Engineer).
+- **What a scan still lacks, before you put the scanner down.** Each scan
+  Revo Scan makes is read as it lands: a side not seen, a surface that reads
+  noisy, holes not seen to their ends. Give the CAD part's STEP and the faces
+  no scan has seen yet are named and shown.
 - **Fuse a place of a scan finer than the rest.** Under a Revo Scan scan,
   *Finer in a place*: click it on the scan, and *Fuse again* makes the points
   dense there and leaves the rest as light as asked (Engineer).

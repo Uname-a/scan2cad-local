@@ -2311,6 +2311,22 @@ second half of Y78 and for Y83.
   by deviation as it grows, and the CAD faces not yet seen are shown, so
   scanning stops when the part is covered and judged. For the bridge,
   the same after each scan lands: "faces 12 to 15 have not been seen".
+  - **The bridge's half, built 24 December** (`capture/seen.js` and
+    `seenkept.js`, `public/app/scanseen.js`). Under "Scan with Revo Scan",
+    *Which faces of a CAD part are not seen yet…* takes its STEP (Engineer; in
+    Simple the STEP picked to check against is used, with nothing more
+    asked). Each scan that lands is laid on it by shape, and the faces under
+    20 % seen, or under 70 %, are named and shown on the scan. What any scan
+    since the STEP was given saw counts. A part that looks the same turned
+    round is said to, and a scan that lies on it over less than 60 % is
+    refused.
+  - **Measured** on the M12 charger's scan and its engineer's STEP (98
+    faces): whole, every face seen, 0.022 mm RMS; the half of it that faces
+    up alone laid within 0.013 mm of the same place, 93 % seen, seven faces
+    named. 7 s on a loaded computer. **Not tried:** a scan from the scanner
+    against its own CAD part (none is here). A scan with much table in it is
+    refused: take the table away in the scanner's program first. The face
+    numbers are the STEP's own order.
 - **Y79 · Keys, choices and manners · Both · M · P2.** The scanner's
   buttons set to taste, the turntable and "finish" among them; keyboard
   and macro-pad keys for exposure, start and pause; every choice
@@ -2357,6 +2373,20 @@ second half of Y78 and for Y83.
   has not been seen", "this face reads noisy: shiny? try the spray", "these
   holes are deeper than the cross lines reach: single line". B5's advice,
   moved to where it can still be acted on.
+  - **The bridge's half, built 24 December** (`capture/seen.js`). Each fused
+    cloud that lands is read in a worker and what it lacks is said, under its
+    row and as a notice; *What is still missing?* asks it of any scan listed.
+    A side not seen: the areas facing each way cancel out on a whole part, so
+    what is left over is the opening, its size and its direction. A noisy
+    face: how far points lie from a curved surface through their neighbours,
+    patch by patch. A hole whose wall was seen but neither floor nor rim at
+    its end, unless it ends on the side not seen.
+  - **Looked at** on 24 of the projects here (read only), 1 to 6 s each on a
+    free computer: 21 have a side not seen, seven a noisy face, no hole was
+    called too deep. Whether each is right was not checked against the parts.
+    Two openings facing each other cancel out and are not told; holes need a
+    wall seen most of the way round; a scan whose points do not say which way
+    they face is told nothing.
 - **Y91 · Scan again where the model asks · Both · L · P1.** The step back
   that only one program can take. When the part is modelled and reviewed
   against the scan, each place where the two disagree is sorted: the scan is

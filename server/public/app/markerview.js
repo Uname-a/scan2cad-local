@@ -260,17 +260,19 @@ function fit(v, box) {
 
 /**
  * The layout check `r` (the bridge's view) of scan `s` shown on the part: the dialog opened at once, the scan's
- * points read from the bridge and drawn under the markers when they come.
+ * points read from the bridge and drawn under the markers when they come. Another reading drawn the same way (scanseen.js)
+ * gives its own title, key ([{ grade, say }]) and the words for nothing found (none).
  */
-export async function showLayout(s, r) {
+export async function showLayout(s, r, { title = null, key = null, none = null } = {}) {
   const dlg = $('#ml-dlg')
-  $('#ml-title').textContent = t('The markers on {name}', { name: s.project.name })
-  $('#ml-key').innerHTML =
-    GRADES.map((g, i) => `<span><i style="background:${g.colour}"></i>${esc(g.say())} (${(r.dots ?? []).filter((d) => d[3] === i).length})</span>`).join('') +
+  $('#ml-title').textContent = title ?? t('The markers on {name}', { name: s.project.name })
+  $('#ml-key').innerHTML = key
+    ? key.map((k) => `<span><i style="background:${GRADES[k.grade].colour}"></i>${esc(k.say)}</span>`).join('')
+    : GRADES.map((g, i) => `<span><i style="background:${g.colour}"></i>${esc(g.say())} (${(r.dots ?? []).filter((d) => d[3] === i).length})</span>`).join('') +
     `<span><i class="ml-add" style="background:${ADD}"></i>${esc(t('One more marker here'))}</span>`
   $('#ml-list').innerHTML = r.findings.length
     ? r.findings.map((f, k) => `<li data-k="${k}" tabindex="0"><b>${k + 1}</b> ${esc(saySizes(t(f.say.key, f.say.vars)))}</li>`).join('')
-    : `<li class="dim">${esc(t('Nothing in the layout to change.'))}</li>`
+    : `<li class="dim">${esc(none ?? t('Nothing in the layout to change.'))}</li>`
   dlg.showModal()
   view ??= makeView()
   const v = view

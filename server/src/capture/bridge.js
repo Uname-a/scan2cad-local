@@ -81,6 +81,11 @@
 //                                                  where it is, graded 0 well, 1 fairly, 2 poorly, 3 not to say; ids its dots
 //   GET  /api/scanners/<brand>/points/<project>?rel=  the scan's points thinned to show the layout on (Y66): float32
 //                                                  x, y, z, then nx, ny, nz (0 where it has none), X-Count header
+//   POST /api/scanners/<brand>/seen               { project, rel } → what that scan still lacks (Y42, seen.js): { project, rel,
+//                                                  lacks: [{ kind, …, say }], cad: against the CAD part kept (Y78): null, or
+//                                                  { name, faces, unseen, partly, unseenList, partlyList, share, scans, fits, alike, dots } }
+//   PUT  /api/scanners/<brand>/cad?name=<x.step>  the CAD part each scan is laid on as it lands, its STEP the body: { name, faces }
+//   DELETE /api/scanners/<brand>/cad              kept no more, and with it what its scans saw
 //   POST /api/scanners/<brand>/scan               { details: what a take would be given, whole } → its program started, waited for;
 //                                                  { addTo: a job } → its next scan added to that part (Y91)
 //   POST /api/scanners/<brand>/scan/stop          the waiting stopped
@@ -92,7 +97,8 @@
 //   POST /api/scanners/<brand>/live/stop          the stream stopped, and the laser with it
 //
 // A scan that lands is told to the window as { type: 'scan-landed', scan, wanted?, job?, error? }; the waiting started
-// or stopped as { type: 'scanner-waiting', addon }; a fusion's progress as { type: 'scan-fusing', addon, project,
+// or stopped as { type: 'scanner-waiting', addon }; what a scan that landed still lacks as { type: 'scan-seen', scan,
+// seen }, as the route seen answers it; a fusion's progress as { type: 'scan-fusing', addon, project,
 // done, total }, ended by one with end: true; a check's the same, with checking: true. A live stream's start and end
 // as { type: 'scanner-live', addon, live }, and each button pressed on the scanner as { type: 'scanner-button', addon,
 // button }. Reading the state or the preview keeps a stream going: one not looked at for 10 s is stopped (live.js).
@@ -117,6 +123,9 @@ import { ProjectWatch } from './watch.js'
 import { presetNamed } from '../cloud/cleanpresets.js'
 import { framesStamp, writeCaptureSource } from './frametexture.js'
 import { ADDED } from '../addscan.js'
+import { apart } from '../cloud/work.js'
+import { stepFacesApart } from '../scanwork.js'
+import { makeSeen } from './seenkept.js'
 
 /** A marker's grade in a layout view's dots (Y66): its place in this list; 3 for one too seldom in view to say. */
 const GRADES = ['good', 'fair', 'poor', null]
@@ -131,9 +140,9 @@ const offWords = (brand) => `The ${brand.name} add-on is off: switch it on in Se
  * as they are (throws { status, message } when refused); broadcast(msg); log(line). brands, folders, program and
  * cells, card: for tests (other add-ons; { id: folder } in place of each program's own; { find, running, open } in place
  * of program.js; the binning fusion uses, compute.js chooseCells by default; the graphics card, its cardState). handFile: where the frames left out by hand
- * are kept (Y119); null, in memory only.
+ * are kept (Y119); null, in memory only. look, readStep: what reads a scan and a STEP, each in a worker of its own.
  */
-export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {}, log = () => {}, brands = BRANDS, folders = {}, intervalMs, program = { find: findProgram, running: isRunning, open: openProgram }, cells = (compute) => chooseCells(compute), card = () => cardState(), devices = true, recordingsDir = path.join(os.tmpdir(), 'scan2cad-recordings'), live: liveOpen = openLive, handFile = null } = {}) {
+export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {}, log = () => {}, brands = BRANDS, folders = {}, intervalMs, program = { find: findProgram, running: isRunning, open: openProgram }, cells = (compute) => chooseCells(compute), card = () => cardState(), devices = true, recordingsDir = path.join(os.tmpdir(), 'scan2cad-recordings'), live: liveOpen = openLive, handFile = null, look = apart, readStep = stepFacesApart } = {}) {
   const byId = new Map(brands.map((brand) => [brand.id, brand]))
   const enabled = (id) => settings.get().addons?.[id] === true
   const own = (id) => settings.get().scanners?.[id] ?? {}
@@ -166,6 +175,22 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     return p
   }
 
+  /** What each landed scan still lacks, and which faces of the CAD part kept no scan has seen (Y42, Y78). */
+  const seen = makeSeen({ look, readStep, log })
+  /** What a scan listed still lacks: as the window is given it. */
+  async function seenOf(brand, body) {
+    if (!enabled(brand.id)) throw Object.assign(new Error(offWords(brand)), { status: 403 })
+    const got = watches.get(brand.id).find(body?.project, body?.rel)
+    if (!got) throw Object.assign(new Error(`That scan is no longer in ${brand.software}'s projects.`), { status: 404 })
+    return seen.of(brand, got.project, got.scan)
+  }
+  /** A scan that landed read for what it lacks, and the window told: never in the way of the scan itself. */
+  const tellSeen = (brand, project, scan, said) =>
+    seen.of(brand, project, scan).then(
+      (r) => enabled(brand.id) && broadcast({ type: 'scan-seen', scan: said, seen: r }),
+      (err) => log(`${brand.software}: what ${project.name} still lacks could not be read: ${err.message}`),
+    )
+
   /**
    * The kind of scan a wait is for: any, to clean (or when nothing was said), or pressed whole (the app meshes it); a mesh
    * to model, the next step after fusing.
@@ -177,6 +202,8 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
   /** A scan that landed: said to the window; the one waited for brought forward, or taken straight in when set so. */
   async function landed(brand, project, scan) {
     const said = { addon: brand.id, software: brand.software, project: { id: project.id, name: project.name }, kind: scan.kind, name: scan.name, rel: scan.rel }
+    // The mesh made of a cloud adds nothing to what the cloud showed.
+    if (enabled(brand.id) && scan.kind === 'cloud') tellSeen(brand, project, scan, said)
     const w = waits.get(brand.id)
     if (!w || !enabled(brand.id) || !wants(w, scan)) return broadcast({ type: 'scan-landed', scan: said })
     waits.delete(brand.id)
@@ -312,6 +339,8 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
         strange: watch.running ? watch.strange() : null,
         // Its program, for "Scan with …": null where the brand names none; found, once looked for.
         program: brand.program ? { name: brand.program.name, found: found.has(brand.id) ? Boolean(found.get(brand.id)) : null } : null,
+        // The CAD part its scans are laid on as they land (Y78).
+        cad: seen.cadOf(brand.id),
         waiting: w ? { since: w.since, purpose: w.details?.purpose ?? null, go: goes(brand, w), whole: w.whole, ...(w.addTo ? { addTo: w.addTo, part: w.part } : {}) } : null,
         // The scanner itself, where the brand reads it (Y88): null while off or where it does not.
         device: deviceOf(brand),
@@ -988,6 +1017,27 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       }
       return true
     }
+    if (m[2] === 'seen' && req.method === 'POST') {
+      try {
+        send(res, 200, await seenOf(brand, await readJson(req)))
+      } catch (err) {
+        send(res, err.status ?? 500, { error: err.message })
+      }
+      return true
+    }
+    if (m[2] === 'cad' && req.method === 'PUT') {
+      try {
+        send(res, 200, await seen.setCad(brand, new URL(req.url, 'http://x').searchParams.get('name'), req))
+      } catch (err) {
+        send(res, err.status ?? 400, { error: err.message })
+      }
+      return true
+    }
+    if (m[2] === 'cad' && req.method === 'DELETE') {
+      seen.clearCad(brand.id)
+      send(res, 200, { cad: null })
+      return true
+    }
     if (m[2] === 'scan' && req.method === 'POST') {
       try {
         send(res, 200, await startScan(brand, await readJson(req)))
@@ -1061,7 +1111,8 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     return true
   }
 
-  return { watches, apply, status, view, take: (id, body) => take(byId.get(id), body), check: (id, body) => checkProject(byId.get(id), body), hand: (id, body) => changeHandOf(byId.get(id), body), handOf: (id, project) => handView(byId.get(id), framedProject(byId.get(id), { project })), layout: (id, body) => checkLayoutOf(byId.get(id), body), points: (id, project, rel) => pointsOf(byId.get(id), project, rel), scan: (id, body) => startScan(byId.get(id), body), landed, route, stop: () => {
+  return { watches, apply, status, view, take: (id, body) => take(byId.get(id), body), check: (id, body) => checkProject(byId.get(id), body), hand: (id, body) => changeHandOf(byId.get(id), body), handOf: (id, project) => handView(byId.get(id), framedProject(byId.get(id), { project })), layout: (id, body) => checkLayoutOf(byId.get(id), body), points: (id, project, rel) => pointsOf(byId.get(id), project, rel), scan: (id, body) => startScan(byId.get(id), body), landed, route, seen: (id, body) => seenOf(byId.get(id), body), stop: () => {
+    seen.stop()
     watches.forEach((w) => w.stop())
     links.forEach((l) => l.stop())
     links.clear()

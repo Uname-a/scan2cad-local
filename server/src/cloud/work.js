@@ -32,6 +32,7 @@ import { sliceOf } from './slice.js'
 import { writeSelected, writeSplit } from './splitoff.js'
 import { placeAndRead } from './addedread.js'
 import { scanAgainFrom } from '../scanagain.js'
+import { seenFrom } from '../capture/seen.js'
 import { cardWords, openCard } from './card.js'
 import { cardHostNow } from './cardhost.js'
 import { makePicture } from '../listpicture.js'
@@ -111,6 +112,8 @@ const TASKS = {
   addScan: (args, log) => ({ result: placeAndRead(args, log) }),
   // Where a part and its scan part company for want of scan (CAPTURE.md Y91).
   scanAgain: (args) => ({ result: scanAgainFrom(args) }),
+  // What a scan a scanner's program just made still lacks, and the faces of its CAD part it saw (CAPTURE.md Y42, Y78).
+  scanSeen: (args) => ({ result: seenFrom(args) }),
   alignShape: ({ jobDir, state, move, onto }) => ({ result: alignShape(jobDir, state, { move, onto }) }),
   aiPrepare: ({ jobDir, closeups }) => ({ result: prepareForAi(jobDir, { closeups }) }),
   aiRender: ({ jobDir, focus }) => ({ result: renderForAi(jobDir, focus) }),

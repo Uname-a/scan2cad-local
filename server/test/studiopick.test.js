@@ -92,6 +92,26 @@ function picking(resolve) {
 }
 const later = (value) => new Promise((done) => setTimeout(done, 5, value))
 
+test('a field wanted only by another’s choice comes out from under "More" when that is made, and is marked', () => {
+  const num = { type: 'number' }
+  const schema = { type: 'object', required: ['refs'], properties: { refs: num, type: { type: 'string' }, position: { type: 'object', properties: { x: num } } } }
+  const el = new El('div')
+  schemaForm(el, schema, { hints: { first: ['refs', 'type'], oneOf: ['position'], oneOfWhen: (v) => v.type === 'loc-position' } })
+  const folds = () => el.querySelectorAll('details').filter((d) => /More$|Position/.test(d.querySelector('summary').textContent)).map((d) => Boolean(d.open))
+  const star = () => {
+    const s = el.querySelector('.sf-asked')
+    return s.hidden ?? 'hidden' in s.attrs
+  }
+  const type = el.querySelectorAll('input')[1]
+  assert.deepEqual([folds(), star()], [[false, false], true])
+  type.value = 'size-diameter'
+  type.heard.input()
+  assert.deepEqual([folds(), star()], [[false, false], true])
+  type.value = 'loc-position'
+  type.heard.input()
+  assert.deepEqual([folds(), star()], [[true, true], false])
+})
+
 test('what is picked counts when the box is sent with the pick still under way, once the engine has found it', async () => {
   const { form, view, click } = picking((kind, p) => later({ ...p, index: p.face }))
   click(4)

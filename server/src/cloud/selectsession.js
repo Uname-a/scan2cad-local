@@ -13,7 +13,7 @@ import { apart, givenUp } from './work.js'
 const REST_MS = 3 * 60_000
 
 /** Whether a selection needs the cloud's pieces, which take a while the first time: such a one waits for them. */
-const needsPieces = (sel) => madeOf(sel, ['piece', 'item', 'connected'])
+const needsPieces = (sel) => madeOf(sel, ['piece', 'item', 'connected', 'alike'])
 
 /** One cleanup's worker and what is asked of it, in turn. */
 class One {

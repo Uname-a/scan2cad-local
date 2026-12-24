@@ -21,10 +21,15 @@ import { keptTriangles } from './kept.js'
 import { despikeStl } from './spikes.js'
 import { remeshStl } from './remesh.js'
 import { evenFlatStl } from './capflat.js'
+import { dropFoldsStl } from './folds.js'
+import { bodyStep } from './bodystep.js'
 import { verticesWithin } from './smoothplaces.js'
 import { textureOfJob } from './texture.js'
 import { framesTextureOfJob } from '../capture/frametexture.js'
 import { selfCheck } from './selfcheck.js'
+import { meshMoved, pointsMoved } from './moved.js'
+import { sliceOf } from './slice.js'
+import { writeSelected, writeSplit } from './splitoff.js'
 import { placeAndRead } from './addedread.js'
 import { cardWords, openCard } from './card.js'
 import { cardHostNow } from './cardhost.js'
@@ -43,6 +48,10 @@ const TASKS = {
   despike: ({ from, to }) => ({ result: despikeStl(from, to) }),
   // The flat face a cut is closed with, without triangles of no area (STUDIO.md W69).
   evenFlat: ({ from, to, plane }) => ({ result: evenFlatStl(from, to, plane) }),
+  // A hollow without the pairs of triangles that lie on each other (CLEANUP.md K90).
+  dropFolds: ({ from, to }) => ({ result: dropFoldsStl(from, to) }),
+  // A body to cut away or join, as the engine takes one (CLEANUP.md K90).
+  bodyStep: async ({ from, to, shift }) => ({ result: await bodyStep(from, to, shift) }),
   // The vertices a stroke of the Smooth brush covers (CLEANUP.md K18).
   within: ({ file, spheres }) => {
     const vertices = verticesWithin(file, spheres)
@@ -56,7 +65,7 @@ const TASKS = {
     return { result: r, transfer: r ? [r.uv.buffer, r.png.buffer, r.view.png.buffer] : [] }
   },
   holeClasses: ({ jobDir, holes, fillUnder }) => ({ result: classifyHoles(readCloud(resultFile(jobDir)), holes, { fillUnder }) }),
-  import: ({ jobDir, files, units }, log) => ({ result: importScans(jobDir, files, { units, log }) }),
+  import: ({ jobDir, files, ks, units }, log) => ({ result: importScans(jobDir, files, { units, ks, log }) }),
   replay: ({ jobDir, state, from, ply }, log, tell) => ({ result: replay(jobDir, state, { log, from, ply, ...tell }) }),
   sample: ({ jobDir, max }) => {
     const r = samplePoints(jobDir, max)
@@ -88,6 +97,9 @@ const TASKS = {
   dots: ({ jobDir, sizes, find, listed }) => ({ result: analyseDots(jobDir, { sizes, find, listed }) }),
   planes: ({ jobDir }) => ({ result: analysePlanes(jobDir) }),
   check: ({ jobDir }) => ({ result: checkCloud(jobDir) }),
+  splitOff: ({ jobDir, ...split }) => ({ result: writeSplit(jobDir, split) }),
+  writeSelected: ({ jobDir, selection, file }) => ({ result: writeSelected(jobDir, selection, file) }),
+  checkScan: ({ jobDir, scan }) => ({ result: checkCloud(jobDir, scan) }),
   selfCheck: ({ jobDir, state }, log) => ({ result: selfCheck(jobDir, state, { log }) }),
   alignAuto: ({ jobDir, state, which }, log) => ({ result: alignAuto(jobDir, state, { which, log }) }),
   alignPairs: ({ jobDir, state, move, pairs, fine }) => ({ result: alignPairs(jobDir, state, { move, pairs, fine }) }),
@@ -101,6 +113,16 @@ const TASKS = {
   aiRender: ({ jobDir, focus }) => ({ result: renderForAi(jobDir, focus) }),
   listPicture: ({ jobDir }) => ({ result: makePicture(jobDir) }),
   aiLook: ({ jobDir, state }) => ({ result: lookItems(jobDir, state) }),
+  // How far the points, or the mesh's triangles, moved (moved.js, K84).
+  moved: ({ jobDir, state, stl, first, box }) => {
+    const r = stl ? meshMoved(jobDir, state, stl) : pointsMoved(jobDir, state, { first, box })
+    return { result: r, transfer: [r.values.buffer] }
+  },
+  // The slab at the cutting plane, laid flat (slice.js, K87).
+  slice: ({ jobDir, ...at }) => {
+    const r = sliceOf(jobDir, at)
+    return { result: r, transfer: [r.flat.buffer, r.scan.buffer] }
+  },
   gaps: ({ jobDir, state, first, box }) => {
     const r = scanGaps(jobDir, state, { first, box })
     return { result: r, transfer: [r.values.buffer] }

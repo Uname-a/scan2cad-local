@@ -41,15 +41,15 @@ function upload(jobId, file, onProgress, to = 'files') {
     x.send(file)
   })
 }
-/** A scan sent to be added to a part (addscan.js), its progress over the part: { id, file } as the service keeps it. */
-export async function sendScan(jobId, file) {
+/** A scan sent to be added to a part (addscan.js) or, to 'files', to a cleanup (clean/scanslist.js), its progress over it: { id, file } as the service keeps it. */
+export async function sendScan(jobId, file, to = 'scans') {
   uploads.set(jobId, { name: file.name, loaded: 0, total: file.size })
   try {
     showUpload()
     return await upload(jobId, file, (loaded) => {
       uploads.set(jobId, { name: file.name, loaded, total: file.size })
       showUpload()
-    }, 'scans')
+    }, to)
   } finally {
     uploads.delete(jobId)
     showUpload()
@@ -71,7 +71,7 @@ export const setHeldFiles = (v) => (heldFiles = v)
 
 const nameBase = (n) => n.replace(/\.[^.]+$/, '').toLowerCase()
 /** A marker list (CSV, TXT, ASC with "marker" in its name) is not a scan (CLEANUP.md K61). */
-const markerList = (f) => /\.(txt|asc|csv)$/i.test(f.name) && /marker/i.test(f.name)
+export const isMarkerList = (f) => /\.(txt|asc|csv)$/i.test(f.name) && /marker/i.test(f.name)
 
 /**
  * What each file is taken for, as the next scans' purpose has it: scans; cads, the STEP a scan is checked against;
@@ -82,7 +82,7 @@ export async function sortFiles(files) {
   const purpose = purposeNow()
   // Lists of named points and marker lists are not scans.
   const named = await pointsLists(files)
-  const all = files.filter((f) => /\.(stl|ply|obj|3mf|step|stp|asc|xyz|pts|pcd|ptx|las|laz|e57|gltf|glb|fbx|csv)$/i.test(f.name) && !named.includes(f) && !markerList(f))
+  const all = files.filter((f) => /\.(stl|ply|obj|3mf|step|stp|asc|xyz|pts|pcd|ptx|las|laz|e57|gltf|glb|fbx|csv)$/i.test(f.name) && !named.includes(f) && !isMarkerList(f))
   // A STEP beside scans is the CAD part to check them against (server inspect.js): it goes with the scan of its
   // name, or with every scan when it is the only one. A STEP alone is a scan, as before.
   const isCad = (f) => /\.(step|stp)$/i.test(f.name)
@@ -96,7 +96,7 @@ export async function sortFiles(files) {
   // Sidecars only: a folder dropped whole may hold notes or other files the service would refuse.
   // A glTF's .bin goes with it. Cleaning, the marker lists (Revo Scan's .mkf, Shining's .p3, a text list) go too, for
   // marker alignment (server cloud/markerfile.js).
-  const sidecars = files.filter((f) => !scans.includes(f) && (/\.(mtl|png|jpe?g|bmp|webp|bin)$/i.test(f.name) || (purpose === 'clean' && (/\.(mkf|p3)$/i.test(f.name) || markerList(f)))))
+  const sidecars = files.filter((f) => !scans.includes(f) && (/\.(mtl|png|jpe?g|bmp|webp|bin)$/i.test(f.name) || (purpose === 'clean' && (/\.(mkf|p3)$/i.test(f.name) || isMarkerList(f)))))
   const wrong = !scans.length
     ? t('No scan among these files. Drop an STL, PLY, OBJ or 3MF.')
     : planNow()
@@ -435,7 +435,7 @@ window.addEventListener('pointerdown', dragOutEnded, true)
  * The files of a drop, a folder's own among them (PLAN UX-9): an OBJ dropped as the folder Revo Scan wrote, with
  * its MTL and textures, comes in whole. A folder's files one level down only; anything else as dropped.
  */
-async function droppedFiles(dt) {
+export async function droppedFiles(dt) {
   const entries = [...(dt?.items ?? [])].map((i) => (i.kind === 'file' ? i.webkitGetAsEntry?.() : null))
   if (!entries.some((e) => e?.isDirectory)) return [...(dt?.files ?? [])]
   const fileOf = (entry) => new Promise((resolve) => entry.file(resolve, () => resolve(null)))

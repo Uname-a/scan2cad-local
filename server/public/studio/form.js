@@ -119,6 +119,12 @@ export function schemaForm(el, schema, opts = {}) {
   const lines = h('datalist', { id: `${id}-params` })
   for (const p of lists.parameters ?? []) lines.append(h('option', { value: p.name ?? String(p.id) }))
 
+  /** What is folded over a field, and the field itself, opened. */
+  const unfold = (box) => {
+    for (let d = box?.querySelector('details') ?? box?.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true
+  }
+  /** The field that is wanted only because of another, as the form last stood. */
+  let wanted = null
   /** The fields of which one is wanted, as the form stands. */
   const oneOf = () => (!opts.hints?.oneOfWhen || opts.hints.oneOfWhen(valueOf(fields, raw)) ? opts.hints?.oneOf : [])
 
@@ -126,6 +132,10 @@ export function schemaForm(el, schema, opts = {}) {
     if (!alive) return
     for (const x of root.querySelectorAll('.sf-righted')) x.remove()
     for (const m of root.querySelectorAll('.sf-asked')) m.hidden = !oneOf()?.length
+    // Wanted only since this choice (a position's place): not left folded away under "More".
+    const first = opts.hints?.oneOfWhen ? oneOf()?.[0] : null
+    if (first && first !== wanted) unfold(spots.get(first)?.box)
+    wanted = first
     // What was said of a field, or of what it is part of, no longer stands.
     for (const at of [...spots.keys()]) if (path !== undefined && (at === path || path.startsWith(`${at}.`) || at.startsWith(`${path}.`))) say(at, null)
     onChange()
@@ -332,7 +342,7 @@ export function schemaForm(el, schema, opts = {}) {
     }
     const v = at.get()
     const open = v !== undefined && v !== null && (v[GIVEN] || Object.keys(v).length > 0 || v[EXTRA] !== undefined)
-    box.append(h('details', { class: 'sf-more', open }, h('summary', { title: helpOf(f) }, name), h('div', { class: 'sf-in' }, ...kids)))
+    box.append(h('details', { class: 'sf-more', open }, h('summary', { title: helpOf(f) }, name, star(f)), h('div', { class: 'sf-in' }, ...kids)))
   }
 
   function listBox(f, box, at, path, { bare, name }) {

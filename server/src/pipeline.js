@@ -27,7 +27,7 @@ import { whole, wholeAnswer } from './spilled.js'
 import { cutOpenings, gearFaces, gearFields, gearsOnBest, gearTurn, holesOffTeeth, onTeeth, readGears, snappedTeeth } from './gears.js'
 import { draftWalls, pickDrafted } from './walldraft.js'
 import { boxesWords, buildBoxes, readBoxes } from './mouldedboxes.js'
-import { buildShell, MOULDED_FITS, MOULDED_GAIN, readShell, settleRibs, shellParameters, shellWords } from './moulded.js'
+import { buildShell, MOULDED_FITS, MOULDED_GAIN, readOtherwise, readShell, settleRibs, shellParameters, shellWords } from './moulded.js'
 import { noisySummary, scanAdvice, unseenSides } from './scanadvice.js'
 import { chamferEdges, closedCuts, cutThreads, cutsNote, drilledPatternItems, exactPatterns, FINISH_FROM, holePatternFeatures, holePatterns, patternWords, readBevels, roundsOrBevels, sketchPatternItems, surfaceBody, worthFinishing } from './details.js'
 import { cadScripts, readTree } from './cadscript.js'
@@ -45,10 +45,10 @@ import { appliedCalibration, calibrationStep } from './calibration.js'
 import { stretchCloud } from './scanfile.js'
 import { bandsFor, referenceOf, placeOnReference, inspectVerdict, scannerCheck } from './inspect.js'
 import { mostlyFreeform, readRegions, regionsNote } from './regions.js'
-import { correctedByHand } from './handfaces.js'
+import { correctedByHand, fellByHand } from './handfaces.js'
 import { frameOf, hintFacts, hintsInRun, ignoreRegions, toRun } from './hints.js'
 import { fillScanHoles } from './holes.js'
-import { dimensionPart } from './dimensions.js'
+import { dimensionGuarded } from './dimensions.js'
 import { dropEmptyWork, dropWorkFile, partProvenance } from './provenance.js'
 import { PIECE_BODY, WHOLE_BODY, brokenBrief } from './broken.js'
 import { withPrintClearance } from './printable.js'
@@ -673,6 +673,12 @@ async function runJob(job, ctx, run = {}) {
   const opened = await call('scan_open', { path: scanFile, discard: true, units: units.units })
   result.scan = opened.json?.scan ?? null
   log(`Opened: ${result.scan?.triangles ?? '?'} triangles, size ${result.scan?.size?.toFixed?.(1) ?? '?'} mm`)
+  // A copy at another scale made to print (scaledcopy.js): said in the log and the report, as nothing else tells it from the part.
+  if (job.copyScale) {
+    const said = `This scan is a copy at ${+(100 * job.copyScale).toFixed(2)} % of the part's size, made to print: every size here is the copy's.`
+    result.warnings.push(said)
+    log(said)
+  }
   const large = largeScanNote(result.scan?.triangles)
   if (large) {
     result.warnings.push(large)
@@ -1014,7 +1020,7 @@ async function runJob(job, ctx, run = {}) {
   const regions = correctedByHand(job.dir, await readRegions({ tryCall, log }), result.frame, log)
   if (regions) {
     writeJson(job.dir, 'regions.json', regions)
-    result.regions = { faces: regions.faces.length, rounds: regions.rounds.length, freeform: regions.freeform.length }
+    result.regions = { faces: regions.faces.length, rounds: regions.rounds.length, freeform: regions.freeform.length, ...(regions.byHand ? { byHand: regions.byHand } : {}) }
     // Whether the scan lies askew as a whole, told from walls that lean by a draft (askew.js; STUDIO.md W44).
     result.align.askew = askewOf(regions)
   }
@@ -1962,6 +1968,13 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
       ...(ownRegions(review.json).length ? { regions: ownRegions(review.json) } : {}),
     }
     const short = regionsShort(result.review.regions)
+    const fell = fellByHand(result, T)
+    if (fell) {
+      result.warnings.push(fell)
+      log(fell)
+    }
+    // Said of the run alone, not of what is changed on the part after it.
+    delete result.regions?.byHand?.was
     if (short.length) log(`Regions short of their share at their own T: ${short.map((r) => `${r.name} ${r.got ?? '—'} % of ${r.target} at ±${r.tolerance} mm`).join('; ')}`)
   } else if (!inspectOnly) {
     // No review: the score of the part before a change must not stand for the changed one (AUDIT-2026-11-30 V3).
@@ -3629,15 +3642,23 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   if (scan.read && dir && !gearsRead?.gears.length && !signal?.aborted) {
     let faces = null
     let roundFaces = []
+    let own = null
     try {
       const read = JSON.parse(fs.readFileSync(path.join(dir, 'regions.json'), 'utf8'))
       faces = read.faces
       roundFaces = read.rounds ?? []
+      own = read.own ?? null
     } catch {
       // No faces read: nothing to tell a moulded part by.
     }
     const walls = faces ? await scan.roundWalls(ends) : []
-    let shell = faces ? readShell(faces, ends, [...roundFaces.filter((c) => !walls.some((w) => w.side === c.side && Math.abs(w.radius - c.radius) < 1)), ...walls]) : null
+    const shellOf = (planes, rounds) => readShell(planes, ends, [...rounds.filter((c) => !walls.some((w) => w.side === c.side && Math.abs(w.radius - c.radius) < 1)), ...walls])
+    let shell = faces ? shellOf(faces, roundFaces) : null
+    // Regions corrected by hand (handfaces.js): where another part is read off them, what would have been is told.
+    if (own) {
+      const otherwise = readOtherwise(shell, shellOf(own.faces, own.rounds))
+      if (otherwise) log(otherwise)
+    }
     if (shell?.ribs.length || shell?.bosses?.length) shell = await settleRibs(shell, scan.sketchSamples)
     const made = shell ? await buildShell({ shell, ends, faces, tryCall, fitProfile, log, name: 'Body shell' }) : null
     if (made) {
@@ -4125,6 +4146,8 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   // Holes the middle sections did not cross, read off the scan (scanholes.js) and drilled to the depth it shows them.
   const holesSeen = scan.read && !beyond && !signal?.aborted ? holesOffTeeth(await scanHolesOnce(), gearsMade ? gearsMade.made.map((m) => m.gear) : []) : []
   if (holesSeen.length) result.profile.holes = await drillScanHoles({ holes: holesSeen, body: bodyName, T, withinT: pick.withinT, tryCall, log })
+  // The hole patterns that go as deep as an extrude (dimensions.js depthUpdates).
+  let holeDepths = []
   // Circles of the kept sketches that repeat — a bolt circle, a row, a grid — made an exact pattern where the part fits as well (details.js).
   if (!beyond && !signal?.aborted) {
     const withinNow = result.profile.holes?.withinT ?? pick.withinT
@@ -4137,6 +4160,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     if (items.length && !signal?.aborted) {
       const score = async () => compareScore((await tryCall('reverse_body_compare', { tolerance: T, bodies: [bodyName], detail: 'score' }, { quiet: true }))?.json)?.withinT ?? -1
       const pf = await holePatternFeatures({ tryCall, body: bodyName, items, T, withinT: exact.reduce((m, e) => Math.max(m, e.withinT), withinNow), score, log })
+      holeDepths = pf.made.flatMap((m) => m.depth ?? [])
       if (pf.made.length) {
         result.profile.patternFeatures = pf.made.map(({ name, from, words, count, withinT }) => ({ name, from, words, count, withinT }))
         if (pf.parameters.length) result.profile.patternParameters = pf.parameters
@@ -4233,31 +4257,29 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
 
   // Numbers to change on the results page: the kept sketches dimensioned, the extrudes' lengths and the rounds' radii parameters.
   const dimsWas = (await scoreOf(bodyName)).withinT
-  let dims = null
-  const dimsRun = await guarded('The dimensions', dimsWas, async () => {
-    dims = await dimensionPart({
-      tryCall,
-      log,
-      // The revolved half profile is left as fitted: closed along the axis and the scan's bounds, dimensions on it moved it off the scan (the bench's flange, 0.9 mm).
-      // A level's sketch is dimensioned like any other: its slab picks its regions by a point inside each, and takes the same ones again.
-      sketches: keptSketches.filter((n) => n !== 'Sketch turned'),
-      extrudes: pick.axes.filter((a) => a !== 'turned' && a !== 'shell' && a !== 'boxes').flatMap((a) => {
-        const t = tried.find((x) => x.axis === a)
-        // A stacked part's slabs follow its levels (below), not thicknesses of their own.
-        if (t?.slabs) return []
-        return [{ feature: `Body ${a}`, axis: a[0], value: t?.span }]
-      }),
-      fillets,
-      // A stacked part's levels as parameters, each slab between two of them: rounded to 0.01 mm, two slabs meeting at a level still meet (profile.js).
-      also: pick.axes.flatMap((a) => {
-        if (a === 'shell') return [shellParameters(moulded)]
-        if (a === 'boxes') return []
-        const t = tried.find((x) => x.axis === a)
-        return t?.slabs ? [levelParameterPlan({ axis: a[0], levels: t.levels, slabs: t.slabs })] : []
-      }),
-    })
+  result.profile.dimensions = await dimensionGuarded({
+    guarded: async (what, edits) => (await guarded(what, dimsWas, edits)).kept,
+    tryCall,
+    log,
+    // The revolved half profile is left as fitted: closed along the axis and the scan's bounds, dimensions on it moved it off the scan (the bench's flange, 0.9 mm).
+    // A level's sketch is dimensioned like any other: its slab picks its regions by a point inside each, and takes the same ones again.
+    sketches: keptSketches.filter((n) => n !== 'Sketch turned'),
+    extrudes: pick.axes.filter((a) => a !== 'turned' && a !== 'shell' && a !== 'boxes').flatMap((a) => {
+      const t = tried.find((x) => x.axis === a)
+      // A stacked part's slabs follow its levels (below), not thicknesses of their own.
+      if (t?.slabs) return []
+      return [{ feature: `Body ${a}`, axis: a[0], value: t?.span }]
+    }),
+    fillets,
+    // A stacked part's levels as parameters, each slab between two of them: rounded to 0.01 mm, two slabs meeting at a level still meet (profile.js).
+    also: pick.axes.flatMap((a) => {
+      if (a === 'shell') return [shellParameters(moulded)]
+      if (a === 'boxes') return []
+      const t = tried.find((x) => x.axis === a)
+      return t?.slabs ? [levelParameterPlan({ axis: a[0], levels: t.levels, slabs: t.slabs })] : []
+    }),
+    depths: holeDepths,
   })
-  result.profile.dimensions = dimsRun.kept ? dims : { sketches: [], parameters: [], undone: true }
 
   // A slab's pockets whose walls lean (a chamfered recess): read off the
   // scan's walls in the band, filled and cut again from their mouths at the

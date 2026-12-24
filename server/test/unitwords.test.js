@@ -18,6 +18,7 @@ const RIGHT = [
   // Turned where they are shown.
   ['guidetopics.js', 'A closed mesh', 'guidebox.js'],
   ['guidetopics.js', 'When you sketch', 'guidebox.js'],
+  ['guidetopics.js', 'Alike (Engineer)', 'guidebox.js'],
   ['nextstep.js', 'It is only {size} mm', 'said through saySizes'],
   ['app/upload.js', 'Each scan tidied, thinned', 'said through tu'],
   ['studio/commands.js', 'Sizes, mm', 'a label form.js draws'],
@@ -32,8 +33,8 @@ const RIGHT = [
   ['clean/workspace.js', '{d} mm dot', 'marker dots are sold by their mm'],
   ['app/pointing.js', 'at ({at}) mm', 'told to the AI model'],
 ]
-/** clean/workspace.js draws its steps' boxes from lists of [name, () => label, …]; showFields marks each data-mm but the dots' sizes. */
-const STEP_BOX = /\['\w+', \(\) => $/
+/** clean/workspace.js draws its steps' boxes, and those of fitform.js, from lists of [name, () => label, …]; showFields marks each data-mm but the dots' sizes. */
+const STEP_BOX = /\[(?:'\w+'|`\w+\$\{\w+\}`), \(\) => $/
 
 const files = fs.readdirSync(PUBLIC, { recursive: true }).map((f) => f.replaceAll('\\', '/')).filter((f) => f.endsWith('.js') && !/^(locales|vendor)\//.test(f))
 
@@ -54,7 +55,7 @@ test('no page text says "mm" whatever Settings has', () => {
   for (const f of files) {
     for (const { line, before, text } of bareIn(fs.readFileSync(path.join(PUBLIC, f), 'utf8'))) {
       if (RIGHT.some(([file, begins]) => file === f && text.startsWith(begins))) continue
-      if (f === 'clean/workspace.js' && STEP_BOX.test(before)) continue
+      if (['clean/workspace.js', 'clean/fitform.js'].includes(f) && STEP_BOX.test(before)) continue
       found.push(`${f}:${line} ${text.slice(0, 80)}`)
     }
   }

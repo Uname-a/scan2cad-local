@@ -107,11 +107,30 @@ export function withCorrected(regions, corrected, frame, was = null) {
   return { regions: out, by: mine.length, dropped }
 }
 
-/** The same for a job's folder: what its part has kept (Studio's drafts are no part of it). */
+/** The fit falls by this many points of the scan within T before it is said. */
+const FELL = 1
+
+/**
+ * What to say where a part built on corrected regions fits the scan less well than the one they were corrected on, or null.
+ * result: the run's, reviewed; its regions.byHand as correctedByHand made it.
+ */
+export function fellByHand(result, T) {
+  const { regions: n, was } = result.regions?.byHand ?? {}
+  const now = result.review?.withinT
+  if (!n || !Number.isFinite(was?.withinT) || !Number.isFinite(now) || Math.abs((was.T ?? T) - T) > 1e-6 || now > was.withinT - FELL) return null
+  return `The part fits the scan less well than the one the regions were corrected on: ${now} % of the scan within ±${T} mm, against ${was.withinT} %. It was built on ${n === 1 ? 'the region' : `the ${n} regions`} corrected by hand in Studio: look ${n === 1 ? 'it' : 'them'} over there, or undo ${n === 1 ? 'it' : 'them'} and build again.`
+}
+
+/**
+ * The same for a job's folder: what its part has kept (Studio's drafts are no part of it). With corrected ones the answer has
+ * byHand: { regions, inPlaceOf, was (the fit of the part they were corrected on) } and own: the run's own faces.
+ */
 export function correctedByHand(dir, regions, frame, log = () => {}) {
   const doc = keptRegions(dir)
   if (!doc?.corrected?.length) return regions
   const got = withCorrected(regions, doc.corrected, frame, doc.mm)
-  if (got.by) log(`Regions corrected by hand in Studio: ${got.by}, in place of ${got.dropped} the scan was read to have`)
-  return got.regions
+  if (!got.by) return regions
+  log(`Regions corrected by hand in Studio: ${got.by}, in place of ${got.dropped} the scan was read to have`)
+  const { faces, rounds, freeform } = regions
+  return { ...got.regions, byHand: { regions: got.by, inPlaceOf: got.dropped, ...(doc.fit ? { was: doc.fit } : {}) }, own: { faces, rounds, freeform } }
 }

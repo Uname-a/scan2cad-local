@@ -88,6 +88,17 @@ test('a sweep asks for its path, unless it goes by points', () => {
   assert.deepEqual(wrong({ profile: 1, route: { bendRadius: 2 } }), ['route.points needed'])
 })
 
+test('a slot fitted and a caliper set: one place picked is enough, sent as the engine takes it; the second jaw may be left to it', () => {
+  const place = { oneOf: [{ type: 'object', properties: { vertex: { type: 'integer' } } }, { type: 'object', properties: { point: { type: 'array' } } }] }
+  const [slot, caliper] = ['fit-slot', 'caliper'].map(commandOf)
+  assert.deepEqual(argsFor(slot, { at: [1, 2, 3] }), { kind: 'slot', at: { point: [1, 2, 3] } })
+  assert.deepEqual(argsFor(caliper, { at: [1, 2, 3], mode: 'inside' }), { at: { point: [1, 2, 3] }, mode: 'inside' })
+  assert.deepEqual(argsFor(caliper, { at: [1, 2, 3], opposite: [4, 5, 6] }).opposite, { point: [4, 5, 6] })
+  const fields = fieldsOf(schemaFor(caliper, { type: 'object', required: ['at'], properties: { at: place, opposite: place } }), { hints: hintsFor(caliper, (x) => x) })
+  assert.deepEqual(problemsOf(fields, rawOf(fields, {}), []).map((p) => p.path), ['at'])
+  assert.deepEqual(problemsOf(fields, rawOf(fields, { at: [1, 2, 3] }), []), [])
+})
+
 test('one of several fields asked for: the first marked, and only while the tool cannot do without', () => {
   const num = { type: 'number' }
   const wrong = (id, properties, held) => {
@@ -108,6 +119,9 @@ test('one of several fields asked for: the first marked, and only while the tool
   assert.deepEqual([hole({ kind: 'point', face: 3 }), hole({ kind: 'element', id: 2 })], [['radius'], ['radius']])
   assert.deepEqual([hole({ kind: 'point', face: 3 }, { insert: 'M3' }), hole({ kind: 'face', face: 3 }), hole({ kind: 'element', id: 1 })], [[], [], []])
   session.state = was
+  // A position tolerance is of a place the drawing gives; no other kind has one.
+  assert.deepEqual(['loc-position', 'loc-coaxiality', undefined].map((type) => wrong('dimension', { refs: { type: 'array', items: num }, type: { type: 'string' }, position: { type: 'object', properties: { x: num } } }, { refs: [1], ...(type ? { type } : {}) })), [['position'], [], []])
+  assert.deepEqual([wrong('align-frame', { origin: num, z: num, x: num }, {}), wrong('align-frame', { origin: num, z: num, x: num }, { z: 3 })], [['origin'], []])
   assert.deepEqual(['line-two-points', 'line-coords', 'plane-symmetry'].map((method) => wrong('construct', { refs: { type: 'array', items: num }, method: { type: 'string' } }, { method })), [['refs'], [], []])
 })
 

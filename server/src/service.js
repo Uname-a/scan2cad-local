@@ -1383,6 +1383,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       const tmp = path.join(jobs.dirOf(j.id), `.upload-${crypto.randomBytes(6).toString('hex')}.part`)
       const size = await receiveUpload(req, res, target, tmp, maxUpload)
       if (size === null) return
+      jobs.noteCopy(j.id)
       return send(res, 200, { ok: true, name: path.basename(target), size })
     }
     // A part's own cleanup, made of its raw capture before it was modelled (CLEANUP.md K80), opened as a cleanup.
@@ -1511,7 +1512,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       }
     }
     // A cleanup (cloud/cleanjobs.js, CLEANUP.md K1, K3; docs/api/http.md): its list of steps and what they leave.
-    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model|align|poses|gaps|ai|pictures|preset|report|snap|madeup|texture|findings|stop)(?:\/([^/]+))?)?$/)
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model|align|poses|gaps|ai|pictures|preset|report|snap|madeup|texture|findings|split|moved|slice|bodies|stop)(?:\/([^/]+))?)?$/)
     if (mm) {
       const [, id, part, sub] = mm
       try {
@@ -1604,11 +1605,19 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
           return res.end(body)
         }
         if (part === 'findings' && sub && m === 'POST') return send(res, 200, await cleaning.answer(id, decodePart(sub), (await readJson(req)).answer ?? null))
-        if (part === 'gaps' && m === 'GET') {
+        // And how far the cleanup moved them, or with sub 'mesh', the mesh off them (K84).
+        if ((part === 'gaps' || part === 'moved') && m === 'GET') {
           const q = url.searchParams
           const box = q.has('min') && q.has('max') ? { min: q.get('min').split(',').map(Number), max: q.get('max').split(',').map(Number) } : null
-          const r = await cleaning.gaps(id, { first: q.get('max_points') ?? undefined, box })
+          const r = await cleaning[part](id, { first: q.get('max_points') ?? undefined, box, mesh: sub === 'mesh' })
           return send(res, 200, { ...r, values: Buffer.from(r.values.buffer, r.values.byteOffset, r.values.byteLength).toString('base64') })
+        }
+        // The slab at the cutting plane, laid flat (K87).
+        if (part === 'slice' && !sub && m === 'GET') {
+          const three = (k) => (url.searchParams.get(k) ?? '').split(',').map(Number)
+          const { flat, scan, ...r } = await cleaning.slice(id, { point: three('point'), normal: three('normal'), thick: url.searchParams.get('thick') })
+          const text = (a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString('base64')
+          return send(res, 200, { ...r, flat: text(flat), scan: text(scan) })
         }
         // The AI model's help (CLEANUP.md phase 4): what it can do, its proposals, the assistant, pictures for an agent.
         if (part === 'ai' && !sub && m === 'GET') return send(res, 200, cleaning.aiStatus())
@@ -1641,6 +1650,12 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
           return send(res, 200, await cleaning.changeStep(id, sub, { enabled: b.enabled, params: b.params }, 'mesh'))
         }
         if (part === 'meshsteps' && sub && m === 'DELETE') return send(res, 200, await cleaning.removeStep(id, sub, 'mesh'))
+        // A body to cut away or join (CLEANUP.md K90), kept with the cleanup under its file's name.
+        if (part === 'bodies' && sub && m === 'PUT') {
+          const target = cleaning.bodyPath(id, decodePart(sub))
+          if ((await receiveUpload(req, res, target, `${target}.part`, Math.min(maxUpload, 64 * 1024 * 1024))) === null) return
+          return send(res, 200, { name: path.basename(target) })
+        }
         if (part === 'undo' && m === 'POST') return send(res, 200, await cleaning.undo(id))
         if (part === 'redo' && m === 'POST') return send(res, 200, await cleaning.redo(id))
         if (part === 'lists' && !sub && m === 'POST') return send(res, 200, await cleaning.saveList(id, (await readJson(req)).name))
@@ -1648,8 +1663,25 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         if (part === 'lists' && sub && m === 'DELETE') return send(res, 200, await cleaning.forgetList(id, decodePart(sub)))
         if (part === 'scans' && sub && /^\d+$/.test(sub) && m === 'PATCH') {
           const b = await readJson(req)
-          return send(res, 200, await cleaning.changeScan(id, Number(sub), { visible: b.visible, locked: b.locked }))
+          return send(res, 200, await cleaning.changeScan(id, Number(sub), { visible: b.visible, locked: b.locked, name: b.name }))
         }
+        // A scan added to the cleanup, its file sent before (CLEANUP.md K82), or one taken out had back; taken out.
+        if (part === 'scans' && !sub && m === 'POST') {
+          const { back } = await readJson(req)
+          return send(res, 200, await (Number.isInteger(back) ? cleaning.putBackScan(id, back) : cleaning.addScans(id)))
+        }
+        // One scan of the cleaned ones, a PLY to save; a selection split off as a scan, or as a cleanup, of its own (K88).
+        if (part === 'scans' && sub && /^\d+$/.test(sub) && m === 'GET') {
+          const { name, file } = await cleaning.scanPly(id, Number(sub))
+          res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': fs.statSync(file).size, 'Content-Disposition': attachment(name), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
+          res.once('close', () => fs.rm(file, { force: true }, () => {}))
+          return fs.createReadStream(file).pipe(res)
+        }
+        if (part === 'split' && !sub && m === 'POST') {
+          const b = await readJson(req)
+          return send(res, 200, await (b.to === 'cleanup' ? cleaning.splitToCleanup(id, b) : cleaning.splitOff(id, b)))
+        }
+        if (part === 'scans' && sub && /^\d+$/.test(sub) && m === 'DELETE') return send(res, 200, await cleaning.takeOutScan(id, Number(sub)))
       } catch (err) {
         return send(res, err.status ?? (err.code === 'ENOENT' ? 409 : 400), { error: err.code === 'ENOENT' ? 'Its scans are not read yet: run it first.' : err.message })
       }

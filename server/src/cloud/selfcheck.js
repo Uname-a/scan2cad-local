@@ -29,6 +29,7 @@ import { itemMask } from './item.js'
 import { readCloud } from './store.js'
 import { loadScans, resultFile, stepContext } from './clean.js'
 import { OPS, checkStep } from './ops.js'
+import { playStep } from './scanlist.js'
 import { STRAY_SIGMA } from './filters.js'
 
 /** Of the part, this share kept at least; less, its steps are tried again. */
@@ -149,7 +150,7 @@ function play(cloud, steps, ctx, fn = () => {}) {
   for (const s of steps) {
     if (!s.enabled) continue
     try {
-      c = OPS[s.op].apply(c, s.params, ctx).cloud
+      c = playStep(c, s, ctx).cloud
     } catch {
       // A step that cannot be applied is left out, as the replay leaves it.
     }

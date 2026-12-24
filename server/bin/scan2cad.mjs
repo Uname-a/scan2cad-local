@@ -31,6 +31,14 @@ import { addedLines } from '../src/addedwords.js'
 
 /** A job's statuses that end the wait: jobs.js TERMINAL (a test keeps the two the same). */
 export const DONE = new Set(['done', 'target_reached', 'not_done', 'changed', 'failed', 'cancelled', 'waiting', 'byhand', 'interrupted', 'paused'])
+/**
+ * What a finished check of a scan against its CAD part came to (inspect.js), '' for any other job: its status alone
+ * is not_done for a failure and for one that cannot be told alike, and the second is neither pass nor fail.
+ */
+export function checkWord(s) {
+  const v = ['done', 'not_done'].includes(s.job?.status) ? s.result?.inspect?.verdict : null
+  return !v ? '' : v.pass === true ? 'pass' : v.pass === false ? 'fail' : 'cannot be told'
+}
 const WORDS = { done: 'met', target_reached: 'target reached', not_done: 'not done', changed: 'changed', failed: 'failed', cancelled: 'cancelled', waiting: 'waiting for its axes', byhand: 'waiting to be modelled in Studio', interrupted: 'cut short when the app stopped (pick it up in the app)', paused: 'paused (scan2cad resume <job id>, or in the app)' }
 
 /** Whether a job's wait is over from here: it ended, or it waits in the queue for the person's OK to a paid AI model. */
@@ -741,11 +749,13 @@ export async function main(argv = process.argv.slice(2), { stop = new AbortContr
       const w = r.whole ?? null
       const cleaned = w ? `, cleaned first: ${(w.points - w.kept).toLocaleString('en')} of ${w.points.toLocaleString('en')} points taken away` : ''
       const unsure = st === 'waiting' && s.job.waitFor === 'cleaned'
-      const word = asksWords(s.job) ?? (unsure ? 'waiting: its cleanup is unsure of a place, look at it in the app' : o.clean && st === 'done' ? 'cleaned' : (WORDS[st] ?? st))
+      const check = checkWord(s)
+      const word = asksWords(s.job) ?? (unsure ? 'waiting: its cleanup is unsure of a place, look at it in the app' : o.clean && st === 'done' ? 'cleaned' : check || (WORDS[st] ?? st))
       const why = st === 'failed' ? `: ${s.job.error ?? 'see its log in the app'}` : ''
       const seconds = r.started && r.finished ? (Date.parse(r.finished) - Date.parse(r.started)) / 1000 : (Date.now() - j.t0) / 1000
-      if (o.json) console.log(JSON.stringify({ scan: j.scan, job: j.id, status: st, ...(s.job.asks ? { asks: s.job.asks } : {}), pays: j.pays, ...(c ? { kept: c.kept, points: c.points, triangles: c.mesh?.triangles ?? null } : {}), ...(w ? { cleaned: { points: w.points, kept: w.kept, scans: w.scans, unsure: w.unsure.map((u) => u.words) } } : {}), withinT: r.review?.withinT ?? null, tolerance: r.tolerance?.T ?? null, route: r.route ?? null, seconds: Math.round(seconds), error: st === 'failed' ? (s.job.error ?? null) : null, folder: s.files?.length ? dest : null, files: (s.files ?? []).map((f) => f.name) }))
+      if (o.json) console.log(JSON.stringify({ scan: j.scan, job: j.id, status: st, ...(s.job.asks ? { asks: s.job.asks } : {}), pays: j.pays, ...(check ? { check, checkWords: r.inspect.verdict.words ?? null } : {}), ...(c ? { kept: c.kept, points: c.points, triangles: c.mesh?.triangles ?? null } : {}), ...(w ? { cleaned: { points: w.points, kept: w.kept, scans: w.scans, unsure: w.unsure.map((u) => u.words) } } : {}), withinT: r.review?.withinT ?? null, tolerance: r.tolerance?.T ?? null, route: r.route ?? null, seconds: Math.round(seconds), error: st === 'failed' ? (s.job.error ?? null) : null, folder: s.files?.length ? dest : null, files: (s.files ?? []).map((f) => f.name) }))
       else console.log(`[${k + 1}/${jobs.length}] ${path.basename(j.scan)}: ${word}${score}${cleaned}${why} (${clock(r.started && r.finished ? (Date.parse(r.finished) - Date.parse(r.started)) / 1000 : (Date.now() - j.t0) / 1000)})${s.files?.length ? ` → ${dest}` : ''}`)
+      if (!o.json && check === 'cannot be told' && r.inspect.verdict.words) say(`  ${r.inspect.verdict.words}`)
       if (!ok) failed++
     }
     const as = o.clean ? 'cleaned' : 'came out as parts'

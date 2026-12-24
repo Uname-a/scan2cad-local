@@ -1062,8 +1062,11 @@ export class Studio {
   keepRegions(id, doc) {
     const s = this.#of(id)
     // In the mm this run read the file in: another may take other units.
-    const { mmPerUnit, stretch } = this.#result(id)?.frame ?? {}
-    if (doc) writeDraft(s.dir, { ...doc, mm: { mmPerUnit, stretch } })
+    const { frame, review, tolerance } = this.#result(id) ?? {}
+    const { mmPerUnit, stretch } = frame ?? {}
+    // And how well the part fits as it is: a run on them that fits less well says so (handfaces.js).
+    const fit = Number.isFinite(review?.withinT) ? { withinT: review.withinT, T: tolerance?.T } : null
+    if (doc) writeDraft(s.dir, { ...doc, mm: { mmPerUnit, stretch }, ...(fit ? { fit } : {}) })
     // Undone to what the part has: nothing of it to keep.
     else dropDraft(s.dir)
     s.state = { ...s.state, changed: this.#changed(s) || hasDraft(s.dir) }

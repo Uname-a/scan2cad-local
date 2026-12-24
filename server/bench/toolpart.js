@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The scans scripts/studio-tools.mjs tries Studio's tools on: a made-up part
 // that has something for each of them to find — a plate, one corner of it round, with a ball, a cone, a
-// threaded post, a bore, a gear, a bent bar and a lump no sketch describes.
+// threaded post, a bore, a slot, a gear, a bent bar and a lump no sketch describes.
 // Where each stands is in AT, in the scan's own coordinates, for the script to
 // aim at. And a pebble, for the tool that covers a whole scan with patches. Not
 // reference parts: the bench scores neither.
@@ -19,6 +19,7 @@ export const AT = {
   cone: { base: [-45, -18, 8], r1: 10, r2: 5, top: 22 },
   thread: { at: [-15, -20], from: 8, to: 28, major: 12, pitch: 1.75 },
   bore: { at: [-15, 22], r: 5 },
+  slot: { at: [2, -28], length: 18, width: 6 },
   lump: { centre: [-18, 0, 8], r: [9, 7, 5] },
   gear: { at: [32, -12], teeth: 18, module: 2, from: 8, to: 20, bore: 8 },
   bar: { r: 3, start: [12, 26, 8], corner: [12, 26, 32], end: [50, 26, 32], bend: 10 },
@@ -79,13 +80,14 @@ function ellipsoid(centre, r) {
   })
 }
 
-const { plate, ball, cone, bore, lump } = AT
+const { plate, ball, cone, bore, lump, slot } = AT
+const [slotEnd, slotR] = [(slot.length - slot.width) / 2, slot.width / 2]
 const post = AT.thread
 
 export const TOOL_PART = {
   title: 'A plate with something for each of Studio’s tools',
   part: union(
-    diff(box(plate.min, plate.max), cyl(z, [...bore.at, 0], bore.r, -1, 9), cyl(z, [...AT.gear.at, 0], AT.gear.bore / 2, -1, 9), diff(box([55, 30, -1], [61, 36, 9]), cyl(z, [55, 30, 0], AT.corner.r, -2, 10))),
+    diff(box(plate.min, plate.max), cyl(z, [...bore.at, 0], bore.r, -1, 9), custom((x, y, h) => Math.max(Math.hypot(Math.max(0, Math.abs(x - slot.at[0]) - slotEnd), y - slot.at[1]) - slotR, -1 - h, h - 9)), cyl(z, [...AT.gear.at, 0], AT.gear.bore / 2, -1, 9), diff(box([55, 30, -1], [61, 36, 9]), cyl(z, [55, 30, 0], AT.corner.r, -2, 10))),
     custom((x, y, h) => Math.hypot(x - ball.centre[0], y - ball.centre[1], h - ball.centre[2]) - ball.r),
     revolve(z, [cone.base[0], cone.base[1], 0], [[0, 7], [cone.r1, 7], [cone.r1, 8], [cone.r2, cone.top], [0, cone.top]]),
     inter(cyl(z, [...post.at, 0], post.major / 2, 7, post.to), thread(z, [...post.at, 0], { from: 7, to: post.to, major: post.major, pitch: post.pitch })),

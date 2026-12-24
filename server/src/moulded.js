@@ -348,6 +348,18 @@ export function shellWords(s) {
   return `a ${round(s.wall, 100)} mm wall, open at its ${s.open < 0 ? 'low' : 'high'} end along ${AXES[s.i].toUpperCase()}${s.leanDeg ? `, drafted ${Math.abs(s.leanDeg)}°` : ''}${s.ribs.length ? `, ${s.ribs.length} rib${s.ribs.length === 1 ? '' : 's'}` : ''}${s.bosses?.length ? `, ${s.bosses.length} boss${s.bosses.length === 1 ? '' : 'es'}` : ''}`
 }
 
+/**
+ * What another reading of the same scan makes of its cover, in words, or null where both are one: mine with the regions
+ * corrected by hand, theirs as the run read them itself; null for no cover.
+ */
+export function readOtherwise(mine, theirs) {
+  const words = (s) => (s ? `a moulded cover, ${shellWords(s)}` : 'no moulded cover')
+  if (words(mine) !== words(theirs)) return `With the regions corrected by hand the scan reads as ${words(mine)}; as the run read them itself, as ${words(theirs)}`
+  const same = (k) => JSON.stringify(mine?.[k] ?? null) === JSON.stringify(theirs?.[k] ?? null)
+  const other = ['ribs', 'bosses'].filter((k) => !same(k))
+  return other.length ? `With the regions corrected by hand the cover’s ${other.join(' and ')} are read to another size or place than the run read them itself` : null
+}
+
 const ok = (r) => Boolean(r) && (r.json?.status ?? 'ok') === 'ok'
 
 /** The top surface is fitted this far in from the part's outside, mm, or this share of the part, where its edge is round. */

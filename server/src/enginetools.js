@@ -207,12 +207,14 @@ export const REVIEWED = {
     reverse_export_stl: ['path'],
     scan_heightmap: ['path'],
     section_render: ['path'],
+    stl2cad_export_step: ['path'],
+    texture_export_stl: ['path'],
     view_render: ['path'],
   },
   none: [
-    'align_auto', 'align_clear', 'align_datum', 'align_symmetry', 'bananascan_status', 'bananascan_wait', 'deviation_align', 'deviation_hotspots',
-    'deviation_measure', 'deviation_set_target', 'deviation_settings', 'deviation_volume', 'dimension_add', 'dimension_remove', 'dimension_set_basic',
-    'dimension_set_limit', 'element_construct', 'element_fit', 'element_fit_marked', 'element_remove', 'element_rename', 'element_set_visible',
+    'align_auto', 'align_clear', 'align_datum', 'align_frame', 'align_references', 'align_symmetry', 'bananascan_status', 'bananascan_wait', 'deviation_align', 'deviation_hotspots',
+    'deviation_measure', 'deviation_set_target', 'deviation_settings', 'deviation_volume', 'dimension_add', 'dimension_caliper', 'dimension_remove', 'dimension_set_basic',
+    'dimension_set_limit', 'dimension_set_position', 'element_construct', 'element_fit', 'element_fit_marked', 'element_remove', 'element_rename', 'element_set_visible',
     'element_unlink', 'flat_calibrate', 'flat_curvature', 'flat_detect_edges', 'flat_dimension_add', 'flat_edges', 'flat_edit', 'flat_fit',
     'flat_note_add', 'flat_objects', 'flat_profile', 'flat_remove', 'flat_report', 'flat_set_alignment', 'guide_read', 'history_checkpoint',
     'history_redo', 'history_restore', 'history_undo', 'mesh_apply_reduced', 'mesh_apply_wrap', 'mesh_boolean', 'mesh_bridge_hole', 'mesh_cut',
@@ -232,6 +234,13 @@ export const REVIEWED = {
     'reverse_sketch_edit', 'reverse_sketch_wrap_read', 'reverse_thread_read', 'scan_curvature', 'scan_draft', 'scan_fit_surface', 'scan_gear',
     'scan_nearest', 'scan_outline', 'scan_pattern', 'scan_qa', 'scan_query', 'scan_scale', 'scan_segment', 'section_cut', 'section_get',
     'session_recent', 'session_state', 'thickness_measure', 'thickness_settings', 'view_set', 'workspace_set',
+    // The workspaces in beta, there only once switched on in the engine page's own settings, with their two files above.
+    // texture_delete is for good, but of a texture in that page's library: no file, and nothing of the part.
+    'stl2cad_absorb_loose', 'stl2cad_add_to_face', 'stl2cad_build_solid', 'stl2cad_faces', 'stl2cad_find_faces', 'stl2cad_make_face',
+    'stl2cad_remove_from_face', 'texture_capture_keep', 'texture_capture_lift', 'texture_capture_tile', 'texture_delete', 'texture_fill',
+    'texture_layer_add', 'texture_layer_lay', 'texture_layer_move', 'texture_layer_place', 'texture_layer_remove', 'texture_layer_set',
+    'texture_layers', 'texture_library', 'texture_make_starter', 'texture_part', 'texture_rename', 'texture_smart_apply', 'texture_smart_find',
+    'texture_smart_keep_clear',
   ],
 }
 

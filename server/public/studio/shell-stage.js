@@ -115,8 +115,19 @@ export function createStage(el, { cubeHost = null } = {}) {
     o.removeFromParent()
     o.traverse((x) => {
       x.geometry?.dispose()
-      x.material?.dispose()
+      if (!x.material?.userData.kept) x.material?.dispose()
     })
+  }
+  /**
+   * The material of what is drawn anew at every move of the pointer, made once for each use and look (how) and kept: with
+   * the last of its kind the browser lets its program go too, and builds it again for the next, a tenth of a second
+   * where there is no graphics card.
+   */
+  const kept = new Map()
+  function heldMaterial(use, Kind, how) {
+    const key = use + JSON.stringify(how)
+    if (!kept.has(key)) kept.set(key, Object.assign(new Kind(how), { userData: { kept: true } }))
+    return kept.get(key)
   }
   const empty = (g) => [...g.children].forEach(drop)
 
@@ -345,7 +356,7 @@ export function createStage(el, { cubeHost = null } = {}) {
     }
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(corners), 3))
-    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: css('--accent'), transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }))
+    const m = new THREE.Mesh(g, heldMaterial('lit', THREE.MeshBasicMaterial, { color: css('--accent'), transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }))
     m.renderOrder = 1
     litGroup.add(m)
     if (line) litLine(outline(read, list))
@@ -354,13 +365,13 @@ export function createStage(el, { cubeHost = null } = {}) {
   function litLine(ends, whole = false) {
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(ends), 3))
-    const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: css('--accent'), depthTest: false, transparent: true }))
+    const l = new THREE.LineSegments(g, heldMaterial(whole ? 'lit whole' : 'lit', THREE.LineBasicMaterial, { color: css('--accent'), depthTest: false, transparent: true }))
     l.renderOrder = 3
     l.userData.whole = whole
     litGroup.add(l)
   }
   function litDot(at) {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: css('--accent'), depthTest: false, transparent: true }))
+    const m = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), heldMaterial('dot', THREE.MeshBasicMaterial, { color: css('--accent'), depthTest: false, transparent: true }))
     m.position.set(...at)
     m.renderOrder = 4
     m.userData.dot = true
@@ -421,6 +432,19 @@ export function createStage(el, { cubeHost = null } = {}) {
       const ring = Array.from({ length: 96 }, (_, i) => new THREE.Vector3(f.radius * Math.cos((i / 48) * Math.PI), 0, f.radius * Math.sin((i / 48) * Math.PI)))
       o.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(ring), pen()), rod(new THREE.TorusGeometry(f.radius, size / 150, 6, 48).rotateX(Math.PI / 2)))
       turned(f.normal)
+    } else if (f.kind === 'slot') {
+      // Its wall, open at both ends as a bore's: the length along X, the depth along Z.
+      const [r, h] = [f.width / 2, Math.max(0, (f.length - f.width) / 2)]
+      const rim = Array.from({ length: 66 }, (_, i) => {
+        const a = ((i % 33) / 32 - 0.5) * Math.PI + (i < 33 ? 0 : Math.PI)
+        return [(i < 33 ? h : -h) + r * Math.cos(a), r * Math.sin(a)]
+      })
+      const [low, high] = [-f.depth / 2, f.depth / 2].map((z) => rim.map(([x, y]) => new THREE.Vector3(x, y, z)))
+      const wall = new THREE.BufferGeometry().setFromPoints([...low, ...high])
+      wall.setIndex(rim.flatMap((_, i) => { const [n, j] = [rim.length, (i + 1) % rim.length]; return [i, j, n + j, i, n + j, n + i] }))
+      o.add(new THREE.Mesh(wall, skin()), ...[low, high].map((c) => new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(c), pen())))
+      const [x, z] = [V(f.dir).normalize(), V(f.axis).normalize()]
+      o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, z.clone().cross(x), z))
     } else {
       // A line; and a cone or a torus, marked where it stands along its axis.
       const l = f.length || size / 3
@@ -467,7 +491,7 @@ export function createStage(el, { cubeHost = null } = {}) {
     empty(drawnGroup)
     list.forEach(({ points, ends, colour }, i) => {
       const g = ends ? new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(ends, 3)) : new THREE.BufferGeometry().setFromPoints(points.map(V))
-      const l = new (ends ? THREE.LineSegments : THREE.Line)(g, new THREE.LineBasicMaterial({ color: css(colour), depthTest: false, transparent: true }))
+      const l = new (ends ? THREE.LineSegments : THREE.Line)(g, heldMaterial('drawn', THREE.LineBasicMaterial, { color: css(colour), depthTest: false, transparent: true }))
       // The later over the earlier, where they lie on each other.
       l.renderOrder = 3 + i / 1000
       drawnGroup.add(l)
@@ -484,8 +508,8 @@ export function createStage(el, { cubeHost = null } = {}) {
     if (ghost) {
       const of = (list) => new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(Float32Array.from(list), 3))
       const colour = css('--accent')
-      const skin = new THREE.Mesh(of(ghost.triangles), new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false, depthTest: false }))
-      const pen = new THREE.LineSegments(of(ghost.lines), new THREE.LineBasicMaterial({ color: colour, depthTest: false, transparent: true }))
+      const skin = new THREE.Mesh(of(ghost.triangles), heldMaterial('ghost', THREE.MeshBasicMaterial, { color: colour, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false, depthTest: false }))
+      const pen = new THREE.LineSegments(of(ghost.lines), heldMaterial('ghost', THREE.LineBasicMaterial, { color: colour, depthTest: false, transparent: true }))
       skin.renderOrder = 2
       pen.renderOrder = 3
       ghostGroup.add(skin, pen)
@@ -898,6 +922,7 @@ export function createStage(el, { cubeHost = null } = {}) {
       cube?.dispose()
       views.dispose()
       controls.dispose()
+      for (const m of kept.values()) m.dispose()
       renderer.dispose()
       canvas.remove()
     },

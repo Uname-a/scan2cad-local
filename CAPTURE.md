@@ -7,7 +7,10 @@ Written 2 December 2026, on the branch `revopoint-capture`. A plan for one
 goal: the Revopoint MetroY Ultra connected to this app, by cable or by Wi-Fi,
 and the whole way from scanner to CAD part and inspection report in one
 window, with what Revo Scan 6 and Revo Measure do matched along the way.
-Nothing here is built yet; it is the list, the order and the questions.
+It began as the list, the order and the questions. Built since: the bridge and
+our own fusion (phases 1 and 2) but for a few items, most of phase 5, and of
+phase 3 the parts tried on 3 December before it was set aside. An item with no
+word on it is not built.
 
 **The priority changed on 6 December 2026.** The focus is now what comes
 after the scan: cleaning, aligning and meshing what any maker's scanning
@@ -44,7 +47,8 @@ be met, is in `docs/capture-requirements.md` (REQ-1 to REQ-120).
   3. **Direct.** The app drives the scanner: connect, preview, laser modes,
      markers, live cloud, turntable. The largest thing this app has taken
      on. Revopoint's own version of it is some forty libraries.
-- **What comes next is under "The order now"** (6 December): seven steps,
+- **What comes next is in `FEATURES.md`,** and for this plan's own part under
+  "The order now" (6 December): eight steps,
   from every maker's files and projects coming in, through every tool by
   hand, to a one-press conversion measured on real scans. The ten steps of
   3 December for driving the scanner ("Next, in order") are set aside.
@@ -206,6 +210,10 @@ last row holds for it, is the first thing phase 0 finds out (Y3, Y4).
 | A helper program in the installer | llama-server, pinned by hash, started by the app | `scripts/fetch-llama.mjs`, `desktop/main.cjs` |
 
 ## What is missing
+
+As of 2 December, before the work. Since then 1, 2 and 6 are built, 7 but for
+slots (Y46) and what a check does not have of Y45 and Y47, and 3 to 5 in part,
+set aside on 6 December.
 
 1. Any knowledge of a scan before it is exported: the app waits for a file.
 2. A reader for Revo Scan's project folder and its frames.
@@ -1337,7 +1345,7 @@ What is in it, and how it is laid out, is in `docs/capture-frames-file.md`.
   - **On the four real copies** (the probe now uses this reader), the same
     as Y6: 0.050 mm full-field, 0.030 mm laser type 2, 0.032 mm type 7, and
     0.29 mm for the half-size depth mode.
-  - Not yet in the window: nothing calls it but the probe until Y19.
+  - In the window since Y19 (3 December).
 - **Y55 · The sums on the card · Engineer · L · P1.** The helper program with
   its CUDA kernels and, built without CUDA, the processor twin; the service's
   side of the pipe in `server/src/capture/compute.js`; the card chosen through
@@ -2258,7 +2266,8 @@ second half of Y78 and for Y83.
   needed, and whether the marker mat or a frame round the part serves better
   than dots on it, shown as a picture to work from. By Y66's rules, so a
   layout made this way passes Y66's check. It serves the bridge too.
-- **Y57 · The cleanup on the card · Engineer · L · P2.** The cleanup's
+- **Y57 · The cleanup on the card · Engineer · L · P2.** *(Overtaken: `GPU.md`
+  phase 3, GP15 to GP18, settled 23 December.)* The cleanup's
   slowest steps moved onto Y55's layer where measuring shows a gain:
   neighbour searches (strays, overlap, smoothing), normals, and the fit of
   one scan onto another, asked of the helper over the pipe. Each keeps its
@@ -2300,13 +2309,64 @@ requests, made under its own rules.
 - **Y45 · The four missing tolerances · Engineer · Engine · P1.**
   Straightness, true position, circular run-out and total run-out, beside
   the eight the engine has.
+  - **Built 24 December, in the engine** (Banana Scan's pull request 92,
+    pinned at `01878ee`) **and offered in Studio** (Engineer: *Dimension* on
+    the Reference tab, the engine's own tool). A true position is from up to
+    three datums in their order and the place the drawing gives. A run-out or
+    a straightness the scan did not show whole is "≥" its value, and inside
+    its limit "cannot be told"; every reader of a verdict in the app says so,
+    the command line and the agent's tools too.
+  - **Held to the truth on a made-up part** (`server/bench/tolerances.mjs`, by
+    itself, with the engine built): a hole 0.13 mm out of its place, a seat
+    0.05 mm out of true with its journal, a pin bowed 0.08 mm. With no noise:
+    position 0.260 (true 0.260), both run-outs 0.100 (0.100), the pin's axis
+    0.070 and its lines 0.072 (0.080), a flat face's lines 0.000 (0). With
+    0.015 mm of noise: position 0.262, circular run-out 0.173, total 0.181,
+    the pin's axis 0.070, its lines 0.120, the flat face's lines 0.086. With
+    no noise and the seat seen from one side: "≥ 0.100", not told at a limit
+    of 0.15 and a failure at 0.05.
+  - **Position and the app's own measuring agree.** *Points and faces* of a
+    check reads how far a hole is off its place from the same datums; twice
+    that is the position's diameter: 0.262 ± 0.003 beside the engine's 0.262,
+    and the hole 16.000 both ways. The app's own stays: it has a ±, which the
+    engine's has not. It reads no straightness and no run-out, so nothing
+    there is to compare.
+  - **The noise is in straightness and run-out:** they are the furthest points
+    apart, so a run-out of 0.10 reads 0.18 on that scan and fails a limit of
+    0.15 it keeps. Studio says it under the figure. Taking the noise out, or
+    giving a ±, is the engine's to do.
+  - **Left:** these as items of a check's *Points and faces*, its measuring
+    plans, its report and its CSV. A check is measured again in the app, with
+    no engine: the engine reads them from fitted elements in an open session,
+    so a finished check would have to be opened again at each change, and a
+    batch at each part. A position held to a limit needs no engine, for what
+    is read is there already; it needs its own item, limit and column. Not
+    tried: a real scan. In the page itself only the position was run to its
+    answer, by a script pressing the box's buttons.
 - **Y46 · Slots · Engineer · Engine · P2.** A slot fitted as one feature,
-  with its length, width and centre.
-- **Y47 · RPS and local alignment · Engineer · Engine · P1.** Alignment on
+  with its length, width and centre. **Built 24 December, in the engine**
+  (Banana Scan's pull request 96, pinned at `7300ac9`) **and offered in
+  Studio** (Engineer, the Reference tab: *Fit a slot*; its length and width in
+  *Dimension*), with the engine's virtual caliper (pull request 97) beside it.
+  **Left:** Y50's slots, in a check. Not tried: a real scan.
+- **Y47 · RPS and local alignment · Engineer · Engine · P1.** *Merged in
+  Banana Scan 24 December, with Y45.* Alignment on
   reference points, circles and spheres with a direction and a weight
   each, and a best fit on chosen features only; alignment onto a
   coordinate system made by hand. The engine has best fit, picked pairs and
   3-2-1.
+  - **Built 24 December, in the engine** (pull request 92) **and two of the
+    three offered in Studio** (Engineer, the Scan tab): *On reference points*,
+    each a fitted ball, circle or point or a place on the scan, with the ways
+    it is held and its weight, and how far each is off said after; *Zero, Z
+    and X by hand*. On the made-up part of Y45, laid 39 mm askew, three balls
+    brought it back to 0.001 mm with 0.015 mm of noise; three balls held along
+    Z alone are refused, with what is left free.
+  - **Left:** a check's scan laid on reference points or fitted on chosen
+    faces alone (`deviation.align`, `placed` and `local`). The app lays a
+    check by the best fit and by its three datums (B7), and works out what is
+    measured from the first; another way to lie would go through its report,
+    its plans and the ± its datums pass on. Not tried: a real scan.
 - **Y48 · Deviation at named points · Both · M · P1.** A label by a click,
   by typed coordinates, or from a CSV list of points, each with nominal,
   actual and deviation; and the deviation of chosen CAD faces alone with
@@ -2586,10 +2646,10 @@ Revo Scan does it and the bridge inherits it.
 | Scanner buttons | Revo | Y34 |
 | Graphics card: NVIDIA only for laser modes; CPU or GPU compute mode | Revo | NVIDIA by CUDA, Y55, Y56; AMD's too, Y58; Intel's if possible |
 | Templates | Revo; carried by Y13 | Y39 |
-| Key frames edit, raw data edit | Revo | Y21 (route 2) |
+| Key frames edit, raw data edit | Revo | Have (Y71, Y119); a region fused again finer: Y21 |
 | Fusion: point distance, fast or high quality | Revo | Y19 (route 2) |
 | Colour scanning | Revo; point colour kept (K2) | Y37 |
-| Texture, texture capture, 3DGS | Revo | Out |
+| Texture, texture capture, 3DGS | Revo; texture on the mesh: `CLEANUP.md` K63 | Capturing it, and 3DGS: out |
 | Revo Mirror on a phone | Revo | Y44 |
 | Open in Revo Measure, Revo Design | This app instead: Y11, Y16 | Same |
 | Large turntable, IMU calibration, colour tracking | Revo | Out: other scanners' |
@@ -2652,25 +2712,26 @@ with a measuring plan (Y49); the table turned to where the scan is thin
 | Units mm, cm, m, in, ft | Have mm, cm, m, in; Y53 |
 | Alignment: automatic best fit, picked pairs, by hand | Have |
 | Alignment: 3-2-1, datums | Have |
-| Alignment: RPS, local, onto a made coordinate system | Y47 |
+| Alignment: RPS, onto a made coordinate system | Have, in Studio (Y47); in a check: Y47, left |
+| Alignment: local, on chosen features | The engine has it; in the app: Y47, left |
 | Features: point, line, plane, circle, cylinder, sphere, cone | Have, and torus |
-| Feature: slot | Y46 |
+| Feature: slot | Have, in Studio (Y46) |
 | Fit from a brushed, boxed or lassoed selection; by picked points; typed | Have |
-| Features from the CAD part, all at once | Y50 |
+| Features from the CAD part, all at once | Have, but slots (Y50) |
 | Constructions: intersections, bisector, axis, mid-plane, cut circles | Have most; checked in Y9 |
 | Distances and angles between features, with nominal and tolerance | Have |
 | Volume | Have |
 | Flatness, circularity, cylindricity, parallelism, perpendicularity, angularity, coaxiality | Have, and sphericity |
-| Straightness, true position, circular and total run-out | Y45 |
+| Straightness, true position, circular and total run-out | Have, in Studio (Y45); in a check: Y45, left |
 | Datums A to Z | Checked in Y9 |
 | Deviation colour map, scale and tolerance bands | Have |
-| Deviation of chosen faces; labels at points, from a CSV | Y48 |
+| Deviation of chosen faces; labels at points, from a CSV | Have (Y48) |
 | Sections by plane, line, axis | Have |
-| 2D dimensions on a section; reference outline laid over | Y51 |
+| 2D dimensions on a section; reference outline laid over | Have (Y51) |
 | Wall thickness | Have (Revo Measure has none) |
 | Report as PDF | Have |
-| Report as CSV, JSON; header fields | Y52 |
-| Templates run on a folder, with live watching | Y49 |
+| Report as CSV, JSON; header fields | Have (Y52) |
+| Templates run on a folder, with live watching | Have (Y49); a scan through the bridge does not choose one yet |
 | 12 languages | Have 9 |
 | Evaluated by PTB | Not here; see below |
 
@@ -2726,9 +2787,9 @@ means it works on a scan however it arrived.
 - **Certified measuring.** Revopoint had Revo Measure's algorithms
   evaluated by PTB. This app's are measured on its own bench. A shop that
   must show certified software needs to know that.
-- Texture maps, 3D Gaussian splats, phone apps, other makers' scanners,
-  CAD formats that need a bought reader.
-- Licensing, signing, updates, IGES and the Mac build: on hold as before.
+- 3D Gaussian splats, phone apps, driving other makers' scanners (their files
+  and projects are in, Y115 to Y117), CAD formats that need a bought reader.
+- Licensing, signing, IGES and the Mac build: on hold as before.
   The bridge would work on a Mac build unchanged; route 3 is built for
   Windows and Linux together.
 
@@ -2806,7 +2867,11 @@ one. but also have a very strong auto conversion." And the same evening:
 items with an invert so you can delete all but the item selected."
 
 This section goes before every older order in this plan and in
-`CLEANUP.md`. The new cleaning, aligning and meshing items (K61 to K78) are
+`CLEANUP.md`; `FEATURES.md`, "The order now (24 December 2026)", goes before
+it, as the owner's later word. Where its steps stand: 2 and 4 built; 1, 3 and
+5 built for Revo Scan, the other makers waiting for their files; 6 built but
+for the texture in the 3MF; 7 yours; 8 with K81 built, K80 built and off, and
+K82 on in `FEATURES.md`'s batches. The new cleaning, aligning and meshing items (K61 to K78) are
 in `CLEANUP.md` under phase 7; the new items for the makers' programs (Y115
 to Y119) are below.
 
@@ -2839,7 +2904,7 @@ K60) and Revo Scan 6's projects come in by themselves (routes 1 and 2).
 | Have today | Missing, worst first |
 |---|---|
 | Revo Scan 6's projects taken as they are saved, fused again from their frames, the frames checked and mended, the marker layout checked and shown on the part | **Any other maker's projects**: Creality Scan and Shining's programs are not read at all (Y115, Y116) |
-| In: STL, PLY, OBJ with its MTL and pictures, 3MF, STEP, ASC, XYZ, PTS, PCD, PTX, LAS, LAZ, E57, GLTF, GLB, FBX, plain text and CSV clouds, marker files (K61). Out: the same and FBX, GLTF beside GLB, LAS, markers as P3 and `.mkf` (K62) | Shining's P3 and Creality's marker file read by a guess at their layout, and the units of Revo Scan's own FBX and GLB unconfirmed: each waits for a real file (K61) |
+| In: STL, PLY, OBJ with its MTL and pictures, 3MF, STEP, ASC, XYZ, PTS, PCD, PTX, LAS, E57, GLTF, GLB, FBX, plain text and CSV clouds, marker files (K61). Out: the same and FBX, GLTF beside GLB, LAS, markers as P3 and `.mkf` (K62) | LAZ (LAS compressed) is refused with the way round; Shining's P3 and Creality's marker file read by a guess at their layout, and the units of Revo Scan's own FBX and GLB unconfirmed: each waits for a real file (K61) |
 | Selecting by rectangle, polygon, lasso, brush, a line, a piece or the item whole by a click (K64, K65), connected, grow, shrink, invert, delete, keep only, the cutting plane by hand, through three markers or from a P3 file (K66); the selection tools in Simple (K65) | The item's click leaves the strands off a Revo scan's edges out (K64, 9 December), but each strand's first 1.5 mm and a fringe so thick it counts as surface; on 2 million points that costs 2.7 s more |
 | Stray points, isolation, base, overlap, smoothing, simplifying, marker dots, all as steps that can be changed afterwards | A part of about 40 mm with flat faces read as a marker block; a clamp touching the part taken only where the scan tells it apart by colour, scatter or spacing, else said as unsure (K75) |
 | Alignment by shape, by three or more pairs, by markers found or picked by hand (K69); nudging and typed moves; a flat made the base; plane, line, point; all scans together; merge; a thin sheet, a near-round cup and a long box placed right or refused, a sheet's far side offered near the truth, the cup's turn and a sheet's far side told by markers where the shape cannot (K70) | The cup's first scan refused (it shares no marker, and fits as well at every turn of 30°); a sheet's far side offered, not placed, unless markers turned over with it (its shape cannot tell how far) (K70) |
@@ -2917,7 +2982,9 @@ own, tracking while scanning (Y59 to Y68, where it does not serve saved
 frames), our own calibration and the accuracy check on the board (Y38,
 Y113, Y114), the rest of Revo Scan's scanning, the turntable, Wi-Fi, Linux
 on the Steam Deck (Y58), and the recordings (Y112). Phase 5, measuring
-against Revo Measure, keeps its place: it shares nothing with this.
+against Revo Measure, shares nothing with this and is mostly built: left are
+Y46, Y53, Y93, the engine's share of Y94, and Y45 and Y47 in a check (in
+Studio they are).
 
 **The new items for the makers' programs.**
 
@@ -2966,7 +3033,7 @@ against Revo Measure, keeps its place: it shares nothing with this.
 | Cloud: ASC | yes | yes | yes | Have | Have |
 | Cloud: PLY | yes | yes | no | Have | Have |
 | Cloud: OBJ | yes | unclear | no | Have | Have (K55) |
-| Cloud: XYZ, PTS, PCD, PTX, E57, LAS, LAZ | no | no | no | Have | Have; LAS since K62 |
+| Cloud: XYZ, PTS, PCD, PTX, E57, LAS, LAZ | no | no | no | Have but LAZ, which is refused | Have but LAZ; LAS since K62 |
 | Cloud: plain text, CSV | no | no | no | Have (K61): any separator, decimal commas, a header | no need |
 | Mesh: STL, PLY, OBJ | yes | yes | yes | Have | Have |
 | Mesh: 3MF | yes | yes | yes | Have | Have |
@@ -3213,7 +3280,8 @@ answered) and a fan reading (none of the answers looked like one).
 
 ## The order
 
-This is the order as first planned; "Next, in order" above goes before it.
+This is the order as first planned, kept as a record: "Next, in order" went
+before it, "The order now" before that, and `FEATURES.md` before them all.
 
 1. **Now, side by side:** phase 0 with the scanner connected and the bridge
    (phase 1), the accuracy check and trim among its first items (Y86, Y87,
@@ -3344,8 +3412,7 @@ plugged in.
 3. **The bar for our own points. Decided, 2 December:** the scanner's
    stated accuracy, shown on certified objects, and no worse than Revo
    Scan the same day. Until then a route's scans are marked "trial".
-4. **Phase 5 now?** It is Banana Scan work mostly, in its own repository.
-   It could run as its own session beside this.
+4. **Phase 5 now? Settled by the work:** most of it is built (24 December).
 5. **A phone as a second screen (Y44)?** It means the service answering on
    the network. I would leave it out until asked for.
 6. **Linux. Answered, 3 December:** needed, because Revo Scan has no Linux.

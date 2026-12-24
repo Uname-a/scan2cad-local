@@ -264,11 +264,14 @@ since: `{ record, file, changed: [{ kind, words }] }`. `changed` lists the
 scan files, calibrations and app version that are no longer the ones the
 record names. `{ record: null, changed: [] }` for a part with no record.
 
-### `POST /api/parts/csv` and `POST /api/parts/steps`
+### `POST /api/parts/csv`, `POST /api/parts/cleanups` and `POST /api/parts/steps`
 
 Several parts at once: `{ ids: [...] }`. `csv` answers a CSV of their results
 and their own fields (`Scan2CAD-parts.csv`); its two lengths are in mm, or in
-inches where Settings show sizes in them, and its head says which. `steps` answers their STEPs in one zip
+inches where Settings show sizes in them, and its head says which. `cleanups` answers a
+CSV of those of them that are cleanups (`Scan2CAD-cleanups.csv`), a line each:
+points in and out, what each step took, holes filled and left, the area made
+up, the mesh, what the one click was unsure of. `steps` answers their STEPs in one zip
 (`Scan2CAD-steps.zip`), with the header `X-Parts-Without` saying how many had
 no STEP; `404` when none had one.
 

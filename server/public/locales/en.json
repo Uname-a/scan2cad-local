@@ -3246,7 +3246,7 @@
   "The regions kept with this part are of another scan: they are left out.": "The regions kept with this part are of another scan: they are left out.",
   "The regions picked, with Shift held, made one.": "The regions picked, with Shift held, made one.",
   "The report": "The report",
-  "The results as a table (CSV): name, share within tolerance, rms, cost, time and model": "The results as a table (CSV): name, share within tolerance, rms, cost, time and model",
+  "The results as a table (CSV): name, share within tolerance, rms, cost, time and model. Cleanups in one of their own: points, steps, holes, what was made up, the mesh": "The results as a table (CSV): name, share within tolerance, rms, cost, time and model. Cleanups in one of their own: points, steps, holes, what was made up, the mesh",
   "The rules": "The rules",
   "The rules and the AI model agree on:": "The rules and the AI model agree on:",
   "The rules say {rules}; the AI model says {model}.": "The rules say {rules}; the AI model says {model}.",

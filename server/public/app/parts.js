@@ -246,7 +246,18 @@ async function saveMade(url, ids, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 60000)
   return r
 }
-$('#j-sel-csv').onclick = () => saveMade('/api/parts/csv', [...(chosen ?? [])], 'Scan2CAD-parts.csv').catch(fail)
+// The cleanups picked go in a table of their own: they have no fit, and the parts no points (CLEANUP.md K93).
+$('#j-sel-csv').onclick = async () => {
+  const ids = [...(chosen ?? [])]
+  const cleanups = ids.filter((id) => state.jobs.find((j) => j.id === id)?.purpose === 'clean')
+  const parts = ids.filter((id) => !cleanups.includes(id))
+  try {
+    if (parts.length) await saveMade('/api/parts/csv', parts, 'Scan2CAD-parts.csv')
+    if (cleanups.length) await saveMade('/api/parts/cleanups', cleanups, 'Scan2CAD-cleanups.csv')
+  } catch (err) {
+    fail(err)
+  }
+}
 $('#j-sel-steps').onclick = async () => {
   const ids = [...(chosen ?? [])]
   try {

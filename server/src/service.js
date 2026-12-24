@@ -71,6 +71,7 @@ import { checkZipSize, streamZip, zipFiles } from './zip.js'
 import { exportSettings, importSettings, MAX_BYTES as SETTINGS_FILE_MAX } from './settingsio.js'
 import { OWN_FIELDS } from './partfields.js'
 import { partsCsv, partsOf, stepsOf } from './partsout.js'
+import { cleanupsCsv } from './cloud/cleancsv.js'
 import { PARTS_LABELS, askable, keptParts } from './partsplit.js'
 import { assemblyOf } from './stepassembly.js'
 import { versionFacts, versionFile, versionSide } from './versions.js'
@@ -1323,14 +1324,17 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         return send(res, 400, { error: err.message })
       }
     }
-    // Several parts at once (partsout.js): their results as a CSV, or their STEPs in one zip. { ids }.
-    mm = p.match(/^\/api\/parts\/(csv|steps)$/)
+    // Several parts at once (partsout.js): their results as a CSV, the cleanups' among them (cloud/cleancsv.js), or their
+    // STEPs in one zip. { ids }.
+    mm = p.match(/^\/api\/parts\/(csv|cleanups|steps)$/)
     if (mm && m === 'POST') {
       try {
         const parts = partsOf(jobs, (await readJson(req)).ids)
-        if (mm[1] === 'csv') {
-          const body = Buffer.from(partsCsv(jobs, parts, { sizes: sizesOf(settings.get()) }), 'utf8')
-          res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Length': body.length, 'Content-Disposition': attachment('Scan2CAD-parts.csv'), 'Cache-Control': 'no-store' })
+        if (mm[1] !== 'steps') {
+          const cleanups = mm[1] === 'cleanups'
+          const sizes = sizesOf(settings.get())
+          const body = Buffer.from(cleanups ? cleanupsCsv(jobs, parts.filter((j) => j.purpose === 'clean'), { sizes }) : partsCsv(jobs, parts, { sizes }), 'utf8')
+          res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Length': body.length, 'Content-Disposition': attachment(cleanups ? 'Scan2CAD-cleanups.csv' : 'Scan2CAD-parts.csv'), 'Cache-Control': 'no-store' })
           return res.end(body)
         }
         const { files, without } = stepsOf(jobs, parts)

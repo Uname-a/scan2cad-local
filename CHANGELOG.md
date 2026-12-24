@@ -71,6 +71,33 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   tool opens the guide at its place, and the guide can be searched. The
   first finished part and the first cleanup each show three short notes
   beside what they name, once; Help › Show me round plays them again.
+- **Changes not sent yet are kept.** What is changed under Features and the
+  sketch open in the editor are kept with the part as they are made, and
+  offered when it is next shown: "Take them up" or "Let them go". A reload,
+  a crash or closing the window no longer loses them.
+- **Touch and pen.** Two fingers move the view under every tool: together
+  they pan, apart they zoom, twisted they turn it, and three turn it any
+  way. A pinch zooms the sketch editor, the cleanup's strip has a Take away
+  switch, a pen's eraser end takes away, and a long press opens the
+  right-click menu. Tried with made-up touch events only so far.
+- **Contrast themes and screen readers.** Windows' contrast themes are
+  followed in every window, and a screen reader is told what each control
+  is, where the keyboard is after a change, and what the change did. The
+  left and right arrow keys go along a row of tools. Not yet heard with
+  Narrator.
+- **Studio and the sketch editor, mended.** A sketch from the scan's cut on
+  a plane fitted to the scan reads the scan just inside it, with the side
+  shown and an "Other side" button; lines, arcs and circles drawn from a
+  point stay joined to it; Sweep marks its path as needed; Discard, "Update
+  the part" and the tool's box no longer say or show the wrong thing;
+  stopping the engine with Studio open no longer waits half a minute for a
+  frozen page.
+- **Runs and quitting, mended.** A part open in Studio could be queued to
+  build again from the main window: it now says to update or discard there
+  first. A run just leaving the queue as the app quit dropped out of it.
+  Quitting with a job that would not stop could leave the engine or the
+  model runner running. An installed app no longer takes the model runner's
+  folder from the environment.
 - **Quitting the desktop app** no longer waits up to 4 seconds for its own
   page, and asking to quit twice no longer cuts the first quit short. Run
   from the sources, the desktop app keeps `SCANLOCAL_ENGINE_DIR`,

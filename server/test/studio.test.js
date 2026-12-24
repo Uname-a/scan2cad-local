@@ -348,6 +348,52 @@ test('a window gone quiet: its session saved, the engine let go, and picked up a
   assert.deepEqual([idle.saves, idle.studio.state()], [[], null])
 })
 
+test('a window gone with its sketch editor open: the later features are back, the sketch as it had got, and which is said', async () => {
+  const bars = []
+  const start = async () => {
+    const r = rig({ answer: (n, a, { e }) => {
+      if (n === 'reverse_feature_rollback') bars.push(a.to === undefined ? 'down' : a.to)
+      if (n === 'reverse_feature_rollback' || n === 'reverse_feature_update') return void Object.assign(e, { past: [...e.past, n], future: [] })
+    } })
+    r.studio.engine.tools = new Map([...TOOLS, tool('reverse_feature_rollback', false), tool('reverse_feature_update', false, {}, { title: 'Edit a feature' })])
+    await r.studio.open('j1')
+    // As the page's editor opens on a sketch (feature 1).
+    assert.deepEqual(r.studio.sketch('j1', { id: 1, bar: { to: null } }), { ok: true })
+    await r.studio.call('j1', 'reverse_feature_rollback', { after: 1 })
+    return r
+  }
+  const draw = (r) => r.studio.call('j1', 'reverse_feature_update', { feature: 1, set: {} })
+  // Gone quiet.
+  const quiet = await start()
+  await draw(quiet)
+  await draw(quiet)
+  quiet.clock.t += QUIET_MS
+  await quiet.studio.lookQuiet()
+  assert.deepEqual(bars, ['down', null])
+  const again = await quiet.studio.open('j1', { from: 'autosave' })
+  assert.deepEqual([again.left, again.state.did], ['Plate', ['Edit a feature: Plate']])
+  // Opened again before that: the same, once.
+  const back = await start()
+  await draw(back)
+  const taken = await back.studio.open('j1')
+  assert.deepEqual([taken.left, taken.state.did, bars.at(-1)], ['Plate', ['Edit a feature: Plate'], null])
+  assert.equal((await back.studio.open('j1')).left, null)
+  // Nothing drawn: nothing changed, nothing to pick up.
+  const idle = await start()
+  idle.clock.t += QUIET_MS
+  await idle.studio.lookQuiet()
+  assert.deepEqual([idle.saves, idle.studio.view('j1').autosave, idle.e.past], [[], false, []])
+  // Away again by Done or Cancel: a session left later is left as it stands.
+  const done = await start()
+  await draw(done)
+  done.studio.sketch('j1', null)
+  const n = bars.length
+  done.clock.t += QUIET_MS
+  await done.studio.lookQuiet()
+  assert.equal(bars.length, n)
+  assert.throws(() => done.studio.sketch('j1', null), code('ended'))
+})
+
 test('a long call is no quiet window; stopped, it says so and the session goes on', async () => {
   let started
   const begun = new Promise((r) => (started = r))

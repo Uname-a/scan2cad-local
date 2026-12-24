@@ -835,11 +835,12 @@ nothing: `state` is the state last read.
 
 | `action` | What |
 |---|---|
-| `open` | Open the part, `from: "autosave"` the saved session. Answer once it stands in the engine (seconds; a minute on a cold engine): `{ state, T, tools }`, `T` the part's tolerance in mm, `tools` how many the engine has. A part already open answers its state. |
+| `open` | Open the part, `from: "autosave"` the saved session. Answer once it stands in the engine (seconds; a minute on a cold engine): `{ state, T, tools }`, `T` the part's tolerance in mm, `tools` how many the engine has. A part already open answers its state. `left`: the name of the sketch the editor was open on, and had changed, when the window went away; else null. |
 | `beat` | The window is still there: send it every 30 s or so. Answer: `{ ok: true }`. Without a beat or a call for three minutes, and with nothing running, the session is saved beside the part and ended. |
 | `undo`, `redo` | A step of the engine's own history. Answer: `{ state }`. |
 | `reset` | Back to the part as opened. Answer: `{ state }`. |
 | `stop` | Stop the step under way, and those waiting behind it. Answer at once: `{ ok: true, stopped }`, how many. A feature whose build is stopped may be left suppressed: the state says. |
+| `sketch` | The window's sketch editor opened on a sketch, said before it moves the rollback bar: `sketch: { id, bar: { to } }`, `to` where the bar stood, null for the end; `sketch: null`: away again. Answer: `{ ok: true }`. A session left, or opened again, with the editor open has the bar put back and the sketch kept as it had got. |
 | `keep` | "Update the part": the engine's project saved and the part queued to be measured and exported as a change, noted "Edited in Studio: …" with what was done. Answer: the job's summary. The session is over. |
 | `discard` | End it and keep nothing, any saved session included. Answer: `{ ok: true }`. |
 

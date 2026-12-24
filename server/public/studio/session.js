@@ -149,10 +149,10 @@ async function shapeNow() {
 
 // ---- open and close
 
-/** Open the part (from: 'autosave' for the session left earlier), or take up the session open already; then the tools, then its shape. */
+/** Open the part (from: 'autosave' for the session left earlier), or take up the session open already; then the tools, then its shape. Resolves to the name of the sketch that was being edited when its window went away, or null. */
 export async function open({ from } = {}) {
   Object.assign(session, { job: jobId, ended: null, state: null, shape: null, fitWas: null, shapeError: null })
-  await changing('open', async () => {
+  return changing('open', async () => {
     const r = await api('studio', { body: { action: 'open', ...(from ? { from } : {}) } })
     const list = await api('studio/tools')
     Object.assign(session, { tools: list.tools, kinds: list.kinds, T: r.T })
@@ -162,6 +162,7 @@ export async function open({ from } = {}) {
     emit('opened')
     take(r.state)
     await shapeNow()
+    return r.left ?? null
   })
 }
 

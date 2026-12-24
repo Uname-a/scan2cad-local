@@ -144,6 +144,8 @@ body.sk-through :is(#st-cube, #st-bar, #st-context, #st-toolbox, .st-low, .st-to
 .sk-in .sk-head .num { width: 4.4em; padding: 2px 5px; }
 .sk-in .sk-head select { padding: 2px 5px; }
 .sk-in .sk-foot .live { flex: 1 1 40%; height: auto; min-height: 1.5em; max-height: 3em; }
+/* The hint whole, its two lines kept free so that the sheet does not move from tool to tool. */
+.sk-in .sk-foot #sk-hint { min-height: 3em; align-content: center; white-space: normal; overflow: visible; }
 body.sketching :is(#st-tabs, #st-tools, #st-side, .st-undo, #st-search, #st-reset, #st-keep) { opacity: .4; }
 
 /* The form of "Sketch from the scan's cut" in the tool's box (sketch-cut.js). */

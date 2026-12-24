@@ -7,7 +7,7 @@
 import { loadLanguage, pickLanguage, t, tn, translatePage } from '../i18n.js'
 import { decorate } from '../icons.js'
 import { styleOf } from '../navstyles.js'
-import { ask } from '../ui.js'
+import { ask, notify } from '../ui.js'
 import { api, jobId } from './api.js'
 import { initContext, lastTool, openFor } from './context.js'
 import { deleteFeature, featureOf, initHistory } from './history.js'
@@ -75,10 +75,11 @@ async function start({ from = null } = {}) {
       ])
     }
     cover(now.open ? t('Taking up the session…') : t('Opening the part…'), now.open ? '' : t('The engine loads it and measures it against the scan.'), [], { wait: true })
-    await open({ from: from === 'autosave' && !now.open ? from : null })
+    const left = await open({ from: from === 'autosave' && !now.open ? from : null })
     if (session.ended) return
     uncover()
     syncHead()
+    if (left) notify(t('Studio was left while “{name}” was being edited. The sketch is as far as it had got, and the features after it are back.', { name: left }), { ms: 15000 })
   } catch (err) {
     refused(err, from)
   }

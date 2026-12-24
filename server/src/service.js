@@ -1935,7 +1935,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       return res.end(body)
     }
     // A finished part worked on by hand in Studio's window (studio.js says what each answers, docs/api/http.md in full):
-    // whether it is open, and { action: open | beat | undo | redo | reset | stop | keep | discard }; the engine's tools;
+    // whether it is open, and { action: open | beat | undo | redo | reset | stop | sketch | keep | discard }; the engine's tools;
     // one of them run; the part built and read; and a shape's files, as a live try's are given.
     // A file for one of its tools to read (a STEP to import), put apart from the part's scans: a STEP among those is
     // the CAD part the next run would check the scan against instead of modelling.
@@ -1971,8 +1971,9 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         if (part) return send(res, 404, { error: 'Unknown API' })
         if (b.action === 'open') return send(res, 200, await studio.open(id, { from: b.from ?? null }))
         if (b.action === 'keep') return send(res, 200, jobs.summary(await studio.keep(id)))
+        if (b.action === 'sketch') return send(res, 200, studio.sketch(id, b.sketch ?? null))
         if (['beat', 'undo', 'redo', 'reset', 'stop', 'discard'].includes(b.action)) return send(res, 200, await studio[b.action](id))
-        throw new Error('Say open, beat, undo, redo, reset, stop, keep or discard.')
+        throw new Error('Say open, beat, undo, redo, reset, stop, sketch, keep or discard.')
       } catch (err) {
         return send(res, err.status ?? (STUDIO_CONFLICTS.has(err.code) ? 409 : 400), { error: err.message, code: err.code ?? null })
       }

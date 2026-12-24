@@ -88,6 +88,8 @@ async function start() {
   now.start ??= await markNow()
   now.whole = await featureFull(now.id)
   if (!now.whole?.sketch) throw new Error(t('The engine does not know this feature any more.'))
+  // The window gone from here on, the service puts the bar back (src/studio.js sketch).
+  await api('studio', { body: { action: 'sketch', sketch: { id: now.id, bar: now.bar } } })
   await tool('reverse_feature_rollback', { after: now.id, detail: 'none' })
   Object.assign(now, { mark: await markNow(), plane: now.whole.plane, pieces: now.whole.sketch.entities ?? [], none: vanished(now.whole.sketch), opened: true })
 }
@@ -288,6 +290,7 @@ export function initSketchEdit() {
     hide: () => hold(false),
     closed: () => {
       e = null
+      if (!session.ended) api('studio', { body: { action: 'sketch', sketch: null } }).catch(() => {})
       const then = after
       after = null
       viewer()?.canvas.focus?.()

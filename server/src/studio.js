@@ -13,6 +13,7 @@
 //          beat                             { ok: true }
 //          undo | redo | reset              { state }
 //          stop                             { ok: true, stopped: how many calls }
+//          sketch { sketch: { id, bar } | null }  { ok: true }; the sketch editor opened on a sketch, or away
 //          keep                             the job's summary; the session is over
 //          discard                          { ok: true }; the session is over
 //   GET  /api/jobs/:id/studio/tools         { tools: [{ name, group, title, description, inputSchema, changes }], kinds }
@@ -295,9 +296,11 @@ export class Studio {
   async open(id, { from = null } = {}) {
     // A session just ended lets the engine settle first.
     if (this.session?.over) await this.closing
-    const opened = (s) => ({ state: s.state, T: s.T, tools: toolList(this.engine.tools ?? new Map()).tools.length })
+    const opened = (s, left = null) => ({ state: s.state, T: s.T, tools: toolList(this.engine.tools ?? new Map()).tools.length, left })
     if (this.session?.id === id) {
       const s = this.session
+      // The window went away with its sketch editor open, and is back.
+      if (s.state && s.sketch) return this.#then(s, 'open', async ({ tryCall }) => opened(s, await this.#endSketch(s, tryCall)))
       return s.state ? ((s.last = this.now()), opened(s)) : this.#then(s, 'open', async () => opened(s))
     }
     const no = this.#refusal(id)
@@ -316,6 +319,8 @@ export class Studio {
       project: saved ? path.join(dir, AUTOSAVE_FILE) : projectFiles(dir, job.name).project,
       // What was done before this session, where it picks one up.
       saved: Boolean(saved),
+      // The sketch open in the window's editor, or null: see sketch().
+      sketch: null,
       earlier: saved?.did ?? [],
       // One item a step of the engine's history since the opening: its line, or null where one call made several.
       steps: [],
@@ -358,7 +363,7 @@ export class Studio {
         throw new StudioError(err.code ?? null, plain(err))
       }
       this.log(`Studio: ${s.name} is open${saved ? ', picked up where it was left' : ''}`)
-      return opened(s)
+      return opened(s, saved?.left ?? null)
     })
   }
 
@@ -429,9 +434,10 @@ export class Studio {
   }
 
   async #leave(s) {
-    await this.#then(s, 'autosave', async ({ call }) => {
+    await this.#then(s, 'autosave', async ({ call, tryCall }) => {
       try {
-        if (s.state) await this.#autosave(s, call)
+        const left = s.state ? await this.#endSketch(s, tryCall) : null
+        if (s.state) await this.#autosave(s, call, left)
       } finally {
         this.#finish(s)
       }
@@ -449,8 +455,8 @@ export class Studio {
     return true
   }
 
-  /** The engine's project saved beside the part, with what was done. Nothing changed: nothing to pick up. */
-  async #autosave(s, call) {
+  /** The engine's project saved beside the part, with what was done. Nothing changed: nothing to pick up. left: the sketch that was open in the editor. */
+  async #autosave(s, call, left = null) {
     if (!this.#changed(s)) {
       if (s.wrote) this.#dropAutosave(s.dir)
       s.wrote = false
@@ -459,7 +465,7 @@ export class Studio {
     // Under another name first: a save cut short leaves the last one whole.
     const fresh = path.join(s.dir, AUTOSAVE_NEW)
     await call('project_save', { path: fresh })
-    writeFileAtomic(path.join(s.dir, AUTOSAVE_NOTE), JSON.stringify({ finished: this.jobs.get(s.id)?.finished ?? null, did: this.#did(s), before: s.before, at: new Date(this.now()).toISOString() }))
+    writeFileAtomic(path.join(s.dir, AUTOSAVE_NOTE), JSON.stringify({ finished: this.jobs.get(s.id)?.finished ?? null, did: this.#did(s), before: s.before, ...(left ? { left } : {}), at: new Date(this.now()).toISOString() }))
     fs.renameSync(fresh, path.join(s.dir, AUTOSAVE_FILE))
     s.wrote = true
   }
@@ -571,6 +577,41 @@ export class Studio {
     return { ok: true }
   }
 
+  /**
+   * The window's sketch editor opened on a sketch, said before it moves the rollback bar: { id, bar }, bar what
+   * reverse_feature_rollback takes to put it back; or null, away again, its end made by itself.
+   */
+  sketch(id, sketch = null) {
+    const s = this.#of(id)
+    s.last = this.now()
+    if (sketch !== null && (!Number.isInteger(sketch?.id) || !(sketch.bar?.to === null || Number.isInteger(sketch.bar?.to)))) throw new StudioError('bad', 'Name the sketch, and where the rollback bar stood.')
+    // was: the steps before the editor's; from: those with the bar moved, its first (call()).
+    s.sketch = sketch && { id: sketch.id, bar: sketch.bar.to, was: s.steps.length, from: null }
+    return { ok: true }
+  }
+
+  /**
+   * The window gone with its sketch editor open: the features the editor held back brought back, the sketch as it had
+   * got; the name of the sketch, or null where nothing was drawn. Its steps are one line of what was done, as Done has it.
+   */
+  async #endSketch(s, tryCall) {
+    const o = s.sketch
+    if (!o) return null
+    s.sketch = null
+    if (s.steps.length <= (o.from ?? o.was)) {
+      // Only the bar was moved: undone, there is nothing to pick up.
+      for (let n = s.steps.length - o.was; n > 0 && (await tryCall('history_undo')); n--) await this.#refresh(s, { how: 'undo' })
+      if (s.steps.length <= o.was) return null
+    }
+    const { name } = s.state.features.find((f) => f.id === o.id) ?? {}
+    await tryCall('reverse_feature_rollback', { to: o.bar, detail: 'none' })
+    await this.#refresh(s, { changes: true })
+    s.steps.fill(null, o.was)
+    s.steps[o.was] = didLine(this.engine.tools?.get('reverse_feature_update'), { feature: o.id }, null, s.state)
+    s.state = { ...s.state, did: this.#did(s) }
+    return name ?? null
+  }
+
   /** The calls under way and waiting are stopped; how many. */
   stop(id) {
     const s = this.#of(id)
@@ -643,6 +684,7 @@ export class Studio {
         const seq = s.seq
         // Refused, some of it may have been done all the same (the first of several features).
         const state = changes ? await this.#refresh(s, how ? { how: refused ? 'restore' : how, n: refused ? 0 : how === 'restore' ? (r?.json?.undone?.length ?? 0) : 1 } : { line: didLine(def, checked.args, r?.json, s.state), changes: !refused }) : null
+        if (s.sketch && tool === 'reverse_feature_rollback') s.sketch.from ??= s.steps.length
         if (refused) return { ...no(refused), ...(state && s.seq !== seq ? { state } : {}) }
         return { ok: true, json: r.json ?? null, text: r.json == null ? (r.text ?? '') : '', images: r.images ?? [], error: null, ...(state ? { state } : {}) }
       })

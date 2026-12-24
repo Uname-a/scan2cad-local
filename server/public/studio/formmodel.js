@@ -252,10 +252,10 @@ export async function wholeSchema(ask, kind) {
  * pick on another kind: 'point', 'normal' (a face's direction), 'plane', 'element': it can be filled by a pick as well.
  * path: dotted keys, '*' for a list's row; a union's shapes share its path. min/max are kept to, over/under are not reached.
  * hints: { hide: [paths], labels: { path }, picks: { path: 'face' }, lists: { path: 'bodies' }, show: [paths],
- * need: [paths the schema calls optional and this use wants filled] }. Left out unless show names them: a tool's own wait and timings switches, and its path, a file's (a path that is no text is the tool's own).
+ * need: [paths the schema calls optional and this use wants filled], oneOf: [top fields of which one is wanted] }. Left out unless show names them: a tool's own wait and timings switches, and its path, a file's (a path that is no text is the tool's own).
  */
 export function fieldsOf(schema, { defs = schema?.$defs ?? {}, hints = {} } = {}) {
-  const ctx = { defs: { ...schema?.$defs, ...schema?.definitions, ...defs }, hints: { hide: [], labels: {}, picks: {}, lists: {}, show: [], need: [], ...hints }, refs: [], depth: 0, slots: null }
+  const ctx = { defs: { ...schema?.$defs, ...schema?.definitions, ...defs }, hints: { hide: [], labels: {}, picks: {}, lists: {}, show: [], need: [], oneOf: [], ...hints }, refs: [], depth: 0, slots: null }
   const { schema: s, refs } = follow(schema ?? {}, ctx)
   if (!isObject(s?.properties)) {
     const f = fieldOf(s ?? {}, { key: '', path: '', required: true }, { ...ctx, refs })
@@ -306,7 +306,7 @@ function fieldOf(schema, { key, path, required, axes }, ctx) {
   const inner = { ...ctx, refs, depth: ctx.depth + 1 }
   const help = typeof s?.description === 'string' ? s.description : ''
   required ||= ctx.hints.need.includes(path)
-  const base = { key, path, label: ctx.hints.labels[path] ?? labelOf(key), help, required }
+  const base = { key, path, label: ctx.hints.labels[path] ?? labelOf(key), help, required, ...(path && path === ctx.hints.oneOf[0] ? { asked: true } : {}) }
   const json = (extra) => ({ ...base, kind: 'json', ...extra })
   const pickHint = ctx.hints.picks[path]
   const listHint = ctx.hints.lists[path]
@@ -798,11 +798,13 @@ export function changesOf(was, now, names) {
 /**
  * What is wrong before sending: [{ path, why, … }], the path with a row's number in it ('edges.0.radius').
  * why: 'needed' | 'number' | 'whole' | 'min' { min } | 'max' { max } | 'over' { min } | 'under' { max } | 'json' | 'object' |
- * 'pick' | 'rows' { min } | 'most' { max }
+ * 'pick' | 'rows' { min } | 'most' { max }. oneOf: fields of which one is wanted; with none, the first is said to be needed.
  */
-export function problemsOf(fields, raw) {
+export function problemsOf(fields, raw, oneOf = []) {
   const out = []
   for (const f of fields) problemsAt(f, (raw ?? {})[f.key], f.rest ? f.path : f.key, out)
+  const of = fields.filter((f) => oneOf.includes(f.key))
+  if (of.length && !of.some((f) => holds(f, raw?.[f.key]))) out.push({ path: oneOf[0], why: 'needed' })
   return out
 }
 

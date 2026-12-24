@@ -64,6 +64,19 @@ test('a feature fitted again: the number its kind has is named, unless some are;
   session.state = was
 })
 
+test('a sweep asks for its path, unless it goes by points', () => {
+  const sweep = commandOf('sweep')
+  const engine = { type: 'object', required: ['profile'], properties: { profile: { type: 'number' }, path: { oneOf: [{ type: 'number' }, { type: 'string' }] }, route: { type: 'object', required: ['points', 'bendRadius'], properties: { points: { type: 'array', items: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 }, minItems: 2 }, bendRadius: { type: 'number' } } } } }
+  const hints = hintsFor(sweep, (x) => x)
+  const fields = fieldsOf(schemaFor(sweep, engine), { hints })
+  const wrong = (held) => problemsOf(fields, rawOf(fields, held), hints.oneOf).map((p) => `${p.path} ${p.why}`)
+  assert.deepEqual(fields.filter((f) => f.asked).map((f) => f.key), ['path'])
+  assert.deepEqual(wrong({ profile: 1 }), ['path needed'])
+  assert.deepEqual(wrong({ profile: 1, path: 2 }), [])
+  assert.deepEqual(wrong({ profile: 1, route: { points: [[0, 0, 0], [0, 0, 9]], bendRadius: 2 } }), [])
+  assert.deepEqual(wrong({ profile: 1, route: { bendRadius: 2 } }), ['route.points needed'])
+})
+
 test('a patch network by curves asks for a point in each region to fill', () => {
   const draw = commandOf('network-draw')
   const point = { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 }

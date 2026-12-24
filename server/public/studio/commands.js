@@ -10,7 +10,7 @@
 //   mainGroup  its group's name on the Main tab
 //   takes      with needs: only these kinds of face or element
 //   first      the fields shown first, in this order; the others go under "More"
-//   labels, picks, lists, need, show   the form's hints (formmodel.js); need: fields the engine calls optional that this use wants
+//   labels, picks, lists, need, oneOf, show   the form's hints (formmodel.js); need: fields the engine calls optional that this use wants; oneOf: fields of which it wants one, the first marked
 //   places     a field that takes a place on the scan, drawn as a point to pick (1) or as at least so many (3)
 //   enums      the words a text field takes, where only its description lists them
 //   reshape    the schema as the form is to draw it; args turns what the form holds into what the tool takes
@@ -124,7 +124,7 @@ export const COMMANDS = [
   // ---- Solid
   { id: 'extrude', tab: 'solid', group: CREATE, also: ['main'], mainGroup: mark('Solid'), label: mark('Extrude'), icon: 'extrude', kind: 'extrude', preset: { extent: { kind: 'distance', from: 0 } }, first: ['sketchId', 'extent', 'op'], needs: 'sketch', tip: mark('Pulls a sketch into a solid, or cuts it out of one.') },
   { id: 'revolve', tab: 'solid', group: CREATE, also: ['main'], mainGroup: mark('Solid'), label: mark('Revolve'), icon: 'revolve', kind: 'revolve', first: ['sketchId', 'axis', 'angleDeg', 'op'], needs: 'sketch', tip: mark('Turns a sketch about an axis into a solid, or cuts it out of one.') },
-  { id: 'sweep', tab: 'solid', group: CREATE, label: mark('Sweep'), icon: 'sweep', kind: 'sweep', first: ['profile', 'path', 'op'], labels: { route: mark('Or a path by points') }, tip: mark('Runs a sketch along a path: a bent bar, a handle, a rim. The path is a second sketch, from the first one’s middle and square to it.') },
+  { id: 'sweep', tab: 'solid', group: CREATE, label: mark('Sweep'), icon: 'sweep', kind: 'sweep', oneOf: ['path', 'route'], first: ['profile', 'path', 'op'], labels: { route: mark('Or a path by points') }, tip: mark('Runs a sketch along a path: a bent bar, a handle, a rim. The path is a second sketch, from the first one’s middle and square to it.') },
   { id: 'loft', tab: 'solid', group: CREATE, label: mark('Loft'), icon: 'loft', kind: 'loft', hide: ['sections', 'fit', 'inner'], need: ['sketches'], first: ['sketches', 'ruled', 'op'], tip: mark('Joins two sketches or more into one solid.') },
   { id: 'hole', tab: 'solid', group: CREATE, also: ['main'], mainGroup: mark('Solid'), label: mark('Hole'), icon: 'hole', kind: 'hole', preset: { axis: { kind: 'point' } }, first: ['axis', 'radius', 'depth', 'insert'], labels: { axis: mark('Where') }, again: true, needs: 'face', takes: ['plane', 'cylinder'], tip: mark('Drills a hole into a flat face, down a bore or along an axis.') },
   { id: 'thread', tab: 'solid', group: CREATE, label: mark('Thread'), icon: 'thread', kind: 'thread', first: ['face', 'standard', 'size', 'length'], needs: 'face', takes: ['cylinder'], tip: mark('Cuts a screw thread on a round face: a shaft’s or a bore’s.') },

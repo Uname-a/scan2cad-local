@@ -140,7 +140,7 @@ export function schemaForm(el, schema, opts = {}) {
     return box
   }
 
-  const labelled = (f, name, forId) => h('label', { for: forId, title: f.help || undefined, class: 'sf-label' }, name, f.required ? h('span', { class: 'sf-need', 'aria-hidden': 'true' }, ' *') : null)
+  const labelled = (f, name, forId) => h('label', { for: forId, title: f.help || undefined, class: 'sf-label' }, name, f.required || f.asked ? h('span', { class: 'sf-need', 'aria-hidden': 'true' }, ' *') : null)
   const common = (f, bare, name) => ({ title: f.help || undefined, ...(bare ? { 'aria-label': name } : {}), ...(f.required ? { 'aria-required': 'true' } : {}) })
   const unit = (f) => (f.unit ? h('span', { class: 'sf-unit' }, f.unit) : null)
   const line = (box, label, ...kids) => box.append(h('div', { class: label ? 'sf-line' : 'sf-line bare' }, label, h('div', { class: 'sf-cell' }, ...kids)))
@@ -590,7 +590,7 @@ export function schemaForm(el, schema, opts = {}) {
     value,
     /** Resolves once a pick that has ended is in its field (the engine is asked for its face or edge first): false where that failed. */
     picked: () => taken,
-    problems: () => problemsOf(fields, raw),
+    problems: () => problemsOf(fields, raw, opts.hints?.oneOf),
     show,
     /** Set the field at a path ('radius', 'extent.to', 'edges.0') to a value; undefined empties it. */
     set(path, v) {

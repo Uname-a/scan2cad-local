@@ -26,7 +26,7 @@ export function schemaFor(entry, schema) {
 /** The form's hints of an entry. */
 export function hintsFor(entry, t) {
   const labels = Object.fromEntries(Object.entries(entry?.labels ?? {}).map(([k, v]) => [k, t(v)]))
-  return { hide: [...NEVER, ...(entry?.hide ?? [])], labels, picks: entry?.picks ?? {}, lists: entry?.lists ?? {}, need: entry?.need ?? [], show: entry?.show ?? [], ...(entry?.first ? { first: entry.first } : {}) }
+  return { hide: [...NEVER, ...(entry?.hide ?? [])], labels, picks: entry?.picks ?? {}, lists: entry?.lists ?? {}, need: entry?.need ?? [], oneOf: entry?.oneOf ?? [], show: entry?.show ?? [], ...(entry?.first ? { first: entry.first } : {}) }
 }
 
 /** The fields the form starts from: the entry's own and those given (what is picked) over them, but for the hidden ones. */

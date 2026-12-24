@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Scan2CAD Local in place of QuickSurface Pro and Geomagic Design X: the plan
 
+**What comes next, across every plan,** is in `FEATURES.md` under "The order now (24 December 2026)"; it goes before the order in this file.
+
 Written 23 December 2026, on `dev` at `e53f0a7` (0.12.0, the engine pinned at
 `e9fc3e7`). Ids `X1` to `X45`. Nothing here is built; it is the list, the
 contrast it comes from, and the order.
@@ -1167,7 +1169,8 @@ Kept, and not traded for parity; some are the reason to move.
 
 ## The order
 
-1. **First:** X44 run once as the baseline, and X2 switched on. The
+1. **First:** X44 run once as the baseline (yours: your parts, your hand,
+   your clock), and X2 switched on. The
    by-hand route they need (W60 Studio on a scan, W41 every tool works,
    W68) was built on 23 December.
 2. **Reading the scan (P1):** X3 selecting, X4 to X6 regions, X7 alignment,
@@ -1207,7 +1210,8 @@ much of the P2 list you need at all.
 3. **Mesh tools on Studio's ribbon** (X34) changes `STUDIO.md`'s decision
    5. Proposed: yes, with the scan as opened always kept and named.
 4. **Regions kept with the part and read by the automatic routes** (X4): a
-   region you correct changes what the next run builds. Proposed: yes.
+   region you correct changes what the next run builds. **Decided 24 December:
+   yes**, and X4 is built with batch 4 (`FEATURES.md`, "The order now").
 5. **IGES stays on hold**, Parasolid files are not written, the
    history is not rebuilt inside NX, Creo or Inventor. Say if a customer needs
    one.

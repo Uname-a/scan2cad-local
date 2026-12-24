@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Scan2CAD Local: work on the graphics card, the plan
 
+**What comes next, across every plan,** is in `FEATURES.md` under "The order now (24 December 2026)"; it goes before the order in this file.
+
 Written 13 December 2026. What in the app can run on the graphics card to
 make a run faster, in the order worth doing. Ids `GP1` to `GP25`; `GP26`
 and `GP27` (phase 4, the window's own views) were added on 23 December.

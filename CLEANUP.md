@@ -101,7 +101,7 @@ what the review of 2 December found.
 | K46 A bench on the Revo scans | built |  |
 | K47 A part of known size, scanned | to do |  |
 | K48 The guessed surface marked on the mesh | built | 3MF's colour; "Model this part" carrying it; colour by distance |
-| K49 An audit of the cleanup's code | done; P1s fixed | C1, C2, C8, F5, F7–F10 |
+| K49 An audit of the cleanup's code | done; P1s fixed | C1, C2, C8, F7–F10 |
 | K50 Clouds without normals, measured | built | the same within 0.2 points |
 | K51 Large clouds and large parts, measured | built | 20 million points in 3.5 GB, the view at 144 frames a second |
 | K52 Marker files for dots and holes | built | Revo's discs taken from its files; the hole half not built |
@@ -154,7 +154,7 @@ what the review of 2 December found.
   the cloud (K48, K53); a Revopoint global-marker PLY (K27, never seen); a
   texture made from a project's colour pictures, the texture in the view
   and in the 3MF (K63).
-- **Before shipping:** what the audit left open (K49: C1, C2, F5); the version,
+- **Before shipping:** what the audit left open (K49: C1, C2); the version,
   the installer and its release, yours to set going (K56).
 - **Yours to decide:** decision 7 (K47).
 
@@ -725,8 +725,9 @@ In three groups: what is wrong now, what is missing, what could be better.
   the service, a 3MF that unpacked to gigabytes, a face that ran it out of
   memory); those and four smaller ones fixed. Open: unbounded work in a
   step and the page's workers (C1), `clean.json` growing with the square of
-  the steps (C2), the markers' slow path (F5), and five P3s. **F6 fixed
-  (23 December)**: an E57's pages and packets held to the standard's sizes.
+  the steps (C2), and five P3s. **F5 and F6 fixed (23 December)**: the
+  work of matching markers bounded, and an E57's pages and packets held to
+  the standard's sizes.
 - **K50 · Clouds without normals, measured · S · P2.** The closed mesh
   rests on the normals, and every Revo scan brings its own. The Revo scans
   with their normals taken off (as an XYZ export has none) are meshed, and

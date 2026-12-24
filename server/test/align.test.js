@@ -14,7 +14,7 @@ import { mergeMask } from '../src/cloud/merge.js'
 import { addStep, readState, saveList, setPoses, undo, useList, writeState } from '../src/cloud/clean.js'
 import { CleanJobs, runClean } from '../src/cloud/cleanjobs.js'
 import { pick, shuffled } from '../src/cloud/store.js'
-import { readMarkerFile, writeMarkerFile } from '../src/cloud/markerfile.js'
+import { MOST_MARKERS, markerFilesIn, readMarkerFile, writeMarkerFile } from '../src/cloud/markerfile.js'
 import { MOVED_UNDER } from '../src/cloud/align.js'
 import { poseOf, rawPieces, rawViews, writeCloudPly } from '../bench/rawclouds.js'
 import { box, cyl, diff, union } from '../bench/shapes.js'
@@ -166,6 +166,44 @@ test('by marker dots: matched by the distances among them, a dot missing on one'
   assert.ok(f.rms < 0.05)
   assert.ok(missBy(f.T, truth) < 0.1)
   assert.equal(fitDots(seen.slice(0, 2), dots), null)
+})
+
+test('marker dots by the hundred: the work of a fit is bounded, dots shared late in the list still found (AUDIT-2026-11-30 F5)', () => {
+  let seed = 11
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+  const truth = poseOf([10, 170, -40], [8, 3, -20])
+  const sheet = (n) => Array.from({ length: n }, () => [600 * rnd(), 600 * rnd(), 20 * rnd()])
+  // On an even grid every pair fits hundreds of others: 480 of them took a minute, and more by the power of 4.6.
+  const lattice = Array.from({ length: 480 }, (_, i) => [15 * (i % 22), 15 * Math.floor(i / 22), 0])
+  const budget = { left: 2e6 }
+  const t0 = Date.now()
+  const g = fitDots(lattice.map((p) => applyTo(truth, ...p)), lattice, { budget })
+  assert.ok(Date.now() - t0 < 20_000, `${Date.now() - t0} ms`)
+  assert.ok(g && g.matched === 480, `matched ${g?.matched}`)
+  assert.ok(budget.left <= 0 && budget.left > -1e6, `${budget.left} left`)
+  // None left of the shared work: a fit still tries pairs at random. The last 60 of 300 are on both scans.
+  const own = sheet(240)
+  const both = sheet(60)
+  const f = fitDots([...own, ...both], [...sheet(200), ...both].map((p) => applyTo(truth, ...p)), { budget: { left: 0 } })
+  assert.ok(f && !f.ambiguous && f.matched >= 60, `matched ${f?.matched}`)
+  assert.ok(CORNERS.every((p) => Math.hypot(...applyTo(f.T, ...p).map((v, a) => v - applyTo(truth, ...p)[a])) < 0.2))
+  // The same markers seen by many scans: past the most a fit takes, one of each place is enough.
+  const many = Array.from({ length: 20 }, () => own.map((p) => p.map((v) => v + 0.02 * rnd()))).flat()
+  const m = fitDots(own.map((p) => applyTo(truth, ...p)), many)
+  assert.ok(m && m.matched === 240 && !m.ambiguous, `matched ${m?.matched}`)
+})
+
+test('a marker file of more markers than a scan holds is refused, and said (AUDIT-2026-11-30 F5)', () => {
+  const dir = path.join(tmp, 'mkf-many')
+  fs.mkdirSync(path.join(dir, 'input'), { recursive: true })
+  const list = (n) => Array.from({ length: n }, (_, i) => [i, 2 * i, 0])
+  assert.equal(readMarkerFile(writeMarkerFile(list(MOST_MARKERS))).length, MOST_MARKERS)
+  fs.writeFileSync(path.join(dir, 'input', 'fuse.mkf'), writeMarkerFile(list(MOST_MARKERS + 1)))
+  fs.writeFileSync(path.join(dir, 'input', 'a_markers.txt'), list(MOST_MARKERS + 1).map((p) => p.join(' ')).join('\n'))
+  const r = markerFilesIn(dir, [{ k: 0, name: 'a.ply' }])
+  assert.equal(r.frame, null)
+  assert.equal(r.byScan.size, 0)
+  assert.deepEqual(r.bad, ['a_markers.txt (2,001 markers, more than the 2,000 a scan holds)', 'fuse.mkf (2,001 markers, more than the 2,000 a scan holds)'])
 })
 
 test('Revo Scan marker files: a scan’s own list by its name; two sharing two markers placed through the mat’s frame', async () => {

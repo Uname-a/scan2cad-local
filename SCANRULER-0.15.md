@@ -166,7 +166,10 @@ Cleared, with no change needed:
   within T is left, and the polygon's arguments are read off the engine's
   schema, not tried.
 
-## New outputs, for you to decide
+## New outputs
+
+Decided 24 December: SR9 yes, built with `CLEANUP.md` K90; SR8 and SR11 not
+now, as nothing waits on them.
 
 - [ ] **SR8 · P3 · A pre-deformed STL.** `deviation_pre_deform` writes the
   part moved the opposite way to how a print of it came out, so the next

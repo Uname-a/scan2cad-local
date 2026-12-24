@@ -494,7 +494,7 @@ order given, two or three workers at once.
 
 | Batch | Starts after | Items, in order |
 |---|---|---|
-| 1 The cleanup | the cleanup faults, K80, K81 | K82, K88, K83, K84, K85, K87, K86, K89, K90 with SR14 (without its smart scale, which is SR9) |
+| 1 The cleanup | the cleanup faults, K80, K81 | K82, K88, K83, K84, K85, K87, K86, K89, K90 with SR14 and SR9 (its smart scale) |
 | 2 Measuring | Y48, Y49, Y94 | B7, Y50 (its slots after Y46), Y51, Y52, Y92 |
 | 3 Parts | B8 | A9, D8 |
 | 4 In place of QuickSurface Pro and Design X | Studio's second build in `dev` | X2; X12 and X7, but for a region as the plane; X3 to X6 and X10; then X16. The rest of X1 to X45 as X44 orders them |
@@ -504,9 +504,12 @@ order given, two or three workers at once.
 
 **3. Waits for the owner.**
 
-- *To decide:* W77, W88, SEC-5, SR8, SR9, SR11, T47 (Texture out of beta),
-  `PARITY.md`'s decisions but its fourth (X4: yes, 24 December), and merging
-  Banana Scan's pull requests.
+- *To decide:* `PARITY.md`'s decisions but its fourth (X4: yes, 24 December),
+  and merging Banana Scan's pull requests. Decided 24 December: SR9 yes, with
+  K90; SEC-5 by GitHub's private reporting; SR8, SR11 and T47 (Texture out of
+  beta) not now, Texture only once it was tried on real scans; W77, W88, W90
+  and W91 answered to Studio's own session.
+- *A setting on GitHub:* private vulnerability reporting, for SEC-5.
 - *A release:* REL-1, K56, S14's setting on GitHub, W71, W82.
 - *Files and scans:* K67, K61, Y115 to Y118, K47, Y93, and the seven parts of
   X44.
@@ -524,7 +527,7 @@ is worked by the owner's hand and clock on parts of their choosing: it waits,
 and only the app's own run of such parts could be made without them. X16
 picks regions and a direction, which are X3 to X6 and X10, so those come
 first. Y118 has no sample: no `.revo` project is among the test scans. K90's
-smart scale is SR9, still to decide. T47 is the step out of beta, not work.
+smart scale is SR9, decided since (yes). T47 is the step out of beta, not work.
 GP12 and GP13 are not held by hardware: no run of the app calls the first and
 the clock has not named the second; only GP12's shared tree is worth making.
 The 3D view's tools are in modules of their own already (`server/public/tools`).

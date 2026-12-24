@@ -10,8 +10,10 @@ any of these — please tell us privately first.
 
 ## Reporting a problem
 
-- **Where:** `SECURITY-CONTACT-TO-BE-FILLED-IN` (an address the team reads).
-  <!-- Replace the placeholder above with the security contact before the next release. -->
+- **Where:** on GitHub, **Security → Report a vulnerability** in this
+  repository
+  (https://github.com/Uname-a/scan2cad-local/security/advisories/new). Only
+  its maintainers see it.
 - **Not** in a public issue, a forum or a pull request while it is unfixed.
 - **What helps:** the app's version (Help → About), Windows or Linux, what you
   did, what happened, and what you expected. A scan or project file that shows

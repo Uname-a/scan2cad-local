@@ -23,6 +23,14 @@ export function tell(text) {
 }
 
 /**
+ * A text written where the page says it out loud (role="status", aria-live), only where it is another one: written
+ * again as it stood, it is said again.
+ */
+export function write(el, text) {
+  if (el.textContent !== text) el.textContent = text
+}
+
+/**
  * The keyboard's place in a list about to be drawn anew: call it before, and what it answers after. The same control of
  * the same row again (rows known by the attribute key), else of the row that has taken its place, else the list's last;
  * no row left, the list itself.

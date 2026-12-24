@@ -35,6 +35,7 @@ import { showUpload, uploads } from './upload.js'
 import { fitViewer, showSections, showViewer, syncSize } from './view.js'
 import { editsKept } from './keptedits.js'
 import { showClean } from '../clean/workspace.js'
+import { write } from '../say.js'
 import { modelNext, paidWords } from '../whichmodel.js'
 import { badgeOf, failureOf, grade, notCleaned, opensCount, routeWord, stageWord, statusLine } from './words.js'
 
@@ -217,7 +218,7 @@ export function verdictOf(job, result) {
       text: g === 'good' ? tu('Good match: {pct} % of the scan within ±{T} mm.', vars) : g === 'close' ? tu('Close match: {pct} % of the scan within ±{T} mm. The coloured areas show where it differs.', vars) : tu('Needs a look: {pct} % of the scan within ±{T} mm. The red and blue areas show where it differs.', vars),
     }
   }
-  if (s === 'running') return { cls: 'busy', text: t('Building: {stage}…', { stage: stageWord(job.stage) }) }
+  if (s === 'running') return { cls: 'busy', text: t('Building: {stage}…', { stage: stageWord(job.stage ?? 'clean') }) }
   if (s === 'queued') {
     const q = state.queue
     if (q?.runAt) return { cls: 'busy', text: t('In line: the queue starts at {time}.', { time: timeText(q.runAt, { hour: '2-digit', minute: '2-digit' }) }) }
@@ -250,7 +251,7 @@ export function renderDetailHead() {
   showLookPanel(job)
   const v = verdictOf(job, result)
   $('#d-verdict').className = `verdict ${v.cls}`
-  $('#d-verdict').textContent = v.text
+  write($('#d-verdict'), v.text)
   renderNext(v.cls)
   syncPlaces()
   $('#d-sub').textContent = `${job.result?.clean ? badgeOf(job).text : statusLine(job.status)}${job.stage && job.status === 'running' ? ` · ${stageWord(job.stage)}` : ''}${job.usage ? ` · ${tn(job.usage.turns, '{n} turn', '{n} turns')}` : ''}`

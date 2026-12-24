@@ -6,6 +6,7 @@
 import { $, api, desktop, state } from './core.js'
 import { timeText } from '../format.js'
 import { t, tn } from '../i18n.js'
+import { write } from '../say.js'
 import { ask, fail, menu } from '../ui.js'
 import { chosen } from './parts.js'
 
@@ -46,15 +47,15 @@ export function renderQueue() {
   $('#q-icon').innerHTML = Q_ICONS[kind]
   const at = q.runAt ? timeText(q.runAt, { hour: '2-digit', minute: '2-digit' }) : ''
   if (kind === 'building') {
-    $('#q-title').textContent = t('Building {name}', { name: running?.name ?? '' })
-    $('#q-sub').textContent = waiting ? tn(waiting, '{n} more waiting', '{n} more waiting') : t('Nothing else waiting')
+    write($('#q-title'), t('Building {name}', { name: running?.name ?? '' }))
+    write($('#q-sub'), waiting ? tn(waiting, '{n} more waiting', '{n} more waiting') : t('Nothing else waiting'))
   } else if (kind === 'paused') {
-    $('#q-title').textContent = waiting ? tn(waiting, 'Paused · {n} waiting', 'Paused · {n} waiting') : t('Paused')
-    $('#q-sub').textContent = running ? t('{name} finishes first; nothing new starts until you resume.', { name: running.name }) : t('Nothing new starts until you resume.')
+    write($('#q-title'), waiting ? tn(waiting, 'Paused · {n} waiting', 'Paused · {n} waiting') : t('Paused'))
+    write($('#q-sub'), running ? t('{name} finishes first; nothing new starts until you resume.', { name: running.name }) : t('Nothing new starts until you resume.'))
   } else {
-    $('#q-title').textContent = waiting ? tn(waiting, '{n} part starts at {time}', '{n} parts start at {time}', { time: at }) : t('The queue starts at {time}', { time: at })
+    write($('#q-title'), waiting ? tn(waiting, '{n} part starts at {time}', '{n} parts start at {time}', { time: at }) : t('The queue starts at {time}', { time: at }))
     // The desktop app keeps the computer awake while parts wait (desktop/runstate.cjs PowerHold).
-    $('#q-sub').textContent = [untilText(q.runAt), running ? t('{name} finishes first', { name: running.name }) : '', waiting && desktop ? t('the computer is kept awake') : ''].filter(Boolean).join(' · ')
+    write($('#q-sub'), [untilText(q.runAt), running ? t('{name} finishes first', { name: running.name }) : '', waiting && desktop ? t('the computer is kept awake') : ''].filter(Boolean).join(' · '))
   }
   const main = $('#q-main')
   main.textContent = kind === 'building' ? t('Pause') : kind === 'paused' ? t('Resume') : t('Start now')

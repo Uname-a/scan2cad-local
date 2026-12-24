@@ -18,7 +18,7 @@ import { $, api, esc, state } from '../app/core.js'
 import { mark, t, tn } from '../i18n.js'
 import { areaNum, inches, len, lenAsIs, lenText, tnu, tu, volumeNum } from '../lengths.js'
 import { fail, notify } from '../ui.js'
-import { holdPlace, tell } from '../say.js'
+import { holdPlace, tell, write } from '../say.js'
 import { spanOf } from './attrs.js'
 import { unsureText } from './unsure.js'
 import { boxWanted } from './detail.js'
@@ -419,7 +419,7 @@ function status() {
   // How much is selected, over the strip (W8).
   $('#cl-picked').hidden = !sel || split
   const onMesh = target === 'mesh'
-  $('#cl-picked-n').textContent = sel ? [onMesh ? tn(selCount, '{n} triangle selected', '{n} triangles selected', { n: fmt(selCount) }) : tn(selCount, '{n} point selected', '{n} points selected', { n: fmt(selCount) }), ...(selSize && selCount ? [sizeText(selSize.size)] : [])].join(' · ') : ''
+  write($('#cl-picked-n'), sel ? [onMesh ? tn(selCount, '{n} triangle selected', '{n} triangles selected', { n: fmt(selCount) }) : tn(selCount, '{n} point selected', '{n} points selected', { n: fmt(selCount) }), ...(selSize && selCount ? [sizeText(selSize.size)] : [])].join(' · ') : '')
   strip()
   // The selection still being worked out: said beside the count that is on the screen, which is the one before it (none yet: alone).
   const busy = Boolean(sel) && pending.said
@@ -2098,7 +2098,8 @@ async function changed(promise) {
     if (JSON.stringify(view.scans.map((x) => x.pose)) !== JSON.stringify(JSON.parse(before)[2])) dropBefore()
     if (JSON.stringify([view.steps, view.current?.count, view.scans.map((x) => x.pose)]) !== before) {
       await loadPoints(sampleBox)
-      if (!gone()) tell($('#cl-status').textContent)
+      // Another count of points is said by the sentence over the view.
+      if (!gone() && view.current?.count === JSON.parse(before)[1]) tell($('#cl-status').textContent)
     }
   } catch (err) {
     if (!gone()) fail(err)
@@ -2591,9 +2592,10 @@ function showMeshPanel() {
   $('#cl-mesh-make').classList.toggle('primary', !c || m.stale)
   $('#cl-to-files').hidden = !c || m.stale
   $('#cl-mesh-note').hidden = !c && !m.stale
-  $('#cl-mesh-note').textContent = !c
+  const about = !c
     ? ''
     : `${tn(c.triangles ?? 0, '{n} triangle', '{n} triangles', { n: fmt(c.triangles ?? 0) })}${c.edge ? ` ${tu('about {mm} mm', { mm: lenAsIs(Number(c.edge).toPrecision(2)) })}` : ''} · ${c.closed ? t('closed') : tn(c.holes.count, 'open: {n} rim', 'open: {n} rims')}${c.area ? ` · ${tu('area {mm2} mm²', { mm2: areaNum(c.area, 0) })}` : ''}${c.closed && c.volume ? ` · ${tu('volume {mm3} mm³', { mm3: volumeNum(c.volume, 0) })}` : ''}${c.box ? ` · ${sizeText(c.box.size)}` : ''}${c.half ? ` · ${tnu(c.half.filled ?? 0, 'half-closed: {n} hole round under {mm} mm shut', 'half-closed: {n} holes round under {mm} mm shut', { n: fmt(c.half.filled ?? 0), mm: lenAsIs(c.half.perimeter) })}` : ''}${c.spikes?.moved ? ` · ${tn(c.spikes.moved, '{n} spike taken off', '{n} spikes taken off', { n: fmt(c.spikes.moved) })}` : ''}${c.even ? ` · ${tu('even triangles about {mm} mm, at most {max} mm off', { mm: lenAsIs(c.even.size), max: lenAsIs(c.even.deviation?.max ?? '?') })}` : ''}${c.shaped?.said === 'coarser already' ? ` · ${t('coarser than the size asked already: Fine quality makes it finer')}` : ''}${c.shaped?.deviation?.max > 0.1 ? ` · ${tu('reduced past ±0.1 mm, as asked')}` : ''}${c.madeUp?.share >= 0.001 ? ` · ${t('{pct} % made up rather than scanned, in amber', { pct: (100 * c.madeUp.share).toFixed(1) })}` : ''}${c.texture ? ` · ${c.texture.from === 'frames' ? t('textured from {n} colour pictures: {seen} triangles coloured, {unseen} seen in none', { n: fmt(c.texture.frames), seen: fmt(c.texture.seen), unseen: fmt(c.texture.unseen) }) : t('textured: {kept} triangles as scanned, {baked} laid on again', { kept: fmt(c.texture.kept), baked: fmt(c.texture.baked) })}` : ''}${m.stale ? ` · ${t('the points changed since: make it again to follow them')}` : ''}`
+  write($('#cl-mesh-note'), about)
   $('#cl-mesh-files').innerHTML = (c?.files ?? []).map((f) => `<li><a href="/api/jobs/${job.id}/out/${encodeURIComponent(f)}?download" download>${esc(f)}</a></li>`).join('')
   // The cleanup's end (CLEANUP.md K79): the mesh to download, or sent to Scan to CAD for its STEP; neither while the
   // points have changed since it was made.

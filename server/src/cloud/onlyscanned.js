@@ -54,13 +54,13 @@ export function leaveOut({ from, out, cloud }) {
   }
   // The triangles' own size, as if each were equilateral: a mesh may be coarser than its points.
   const h = Math.sqrt((4 * area) / n / Math.sqrt(3))
-  const { scanned, openArea } = scannedOf(mesh, { P: cloud.positions, N: cloud.normals ?? null, n: cloud.count, h, spacing: medianSpacing(cloud.positions, cloud.count) })
+  const { scanned, openArea } = scannedOf(mesh, { P: cloud.positions, N: cloud.normals ?? null, n: cloud.count, h, spacing: cloud.spacing ?? medianSpacing(cloud.positions, cloud.count) })
   if (!(openArea > 0) || openArea > MOST * area) return null
   writeMeshStl(out, { positions: Q, triangles: scanned })
   return { triangles: n - scanned.length / 3, area: Math.round(openArea), share: +(openArea / area).toFixed(4) }
 }
 
-/** A cloud with itself laid across a mirror plane { point, normal } beside it. */
+/** A cloud with itself laid across a mirror plane { point, normal } beside it, and its own spacing: the two together lie closer where both sides were scanned. */
 function withAcross({ positions: P, normals: N, count }, plane) {
   const both = (A, opts) => {
     const out = new Float32Array(6 * count)
@@ -68,7 +68,7 @@ function withAcross({ positions: P, normals: N, count }, plane) {
     out.set(across(A, count, plane, opts), 3 * count)
     return out
   }
-  return { positions: both(P), normals: N ? both(N, { directions: true }) : null, count: 2 * count }
+  return { positions: both(P), normals: N ? both(N, { directions: true }) : null, count: 2 * count, spacing: medianSpacing(P, count) }
 }
 
 /** The mesh of the cleanup in jobDir (stl), as the part is to be modelled from it: written to out without what was made up, or null where it goes as it is. */

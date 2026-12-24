@@ -251,11 +251,12 @@ export async function wholeSchema(ask, kind) {
  *   pick      pick: 'face' | 'edge'
  * pick on another kind: 'point', 'normal' (a face's direction), 'plane', 'element': it can be filled by a pick as well.
  * path: dotted keys, '*' for a list's row; a union's shapes share its path. min/max are kept to, over/under are not reached.
- * hints: { hide: [paths], labels: { path }, picks: { path: 'face' }, lists: { path: 'bodies' }, show: [paths],
+ * said: the app's own words on the field, in place of help's first sentence.
+ * hints: { hide: [paths], labels: { path }, helps: { path: said }, picks: { path: 'face' }, lists: { path: 'bodies' }, show: [paths],
  * need: [paths the schema calls optional and this use wants filled], oneOf: [top fields of which one is wanted] }. Left out unless show names them: a tool's own wait and timings switches, and its path, a file's (a path that is no text is the tool's own).
  */
 export function fieldsOf(schema, { defs = schema?.$defs ?? {}, hints = {} } = {}) {
-  const ctx = { defs: { ...schema?.$defs, ...schema?.definitions, ...defs }, hints: { hide: [], labels: {}, picks: {}, lists: {}, show: [], need: [], oneOf: [], ...hints }, refs: [], depth: 0, slots: null }
+  const ctx = { defs: { ...schema?.$defs, ...schema?.definitions, ...defs }, hints: { hide: [], labels: {}, helps: {}, picks: {}, lists: {}, show: [], need: [], oneOf: [], ...hints }, refs: [], depth: 0, slots: null }
   const { schema: s, refs } = follow(schema ?? {}, ctx)
   if (!isObject(s?.properties)) {
     const f = fieldOf(s ?? {}, { key: '', path: '', required: true }, { ...ctx, refs })
@@ -306,7 +307,7 @@ function fieldOf(schema, { key, path, required, axes }, ctx) {
   const inner = { ...ctx, refs, depth: ctx.depth + 1 }
   const help = typeof s?.description === 'string' ? s.description : ''
   required ||= ctx.hints.need.includes(path)
-  const base = { key, path, label: ctx.hints.labels[path] ?? labelOf(key), help, required, ...(path && path === ctx.hints.oneOf[0] ? { asked: true } : {}) }
+  const base = { key, path, label: ctx.hints.labels[path] ?? labelOf(key), help, ...(ctx.hints.helps[path] ? { said: ctx.hints.helps[path] } : {}), required, ...(path && path === ctx.hints.oneOf[0] ? { asked: true } : {}) }
   const json = (extra) => ({ ...base, kind: 'json', ...extra })
   const pickHint = ctx.hints.picks[path]
   const listHint = ctx.hints.lists[path]

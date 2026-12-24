@@ -7,6 +7,7 @@
 import { t } from '../i18n.js'
 import { saySizes } from '../lengths.js'
 import { ask } from '../ui.js'
+import { plainly } from './plaintext.js'
 import { on, session } from './session.js'
 import { run } from './shell-act.js'
 import { $, kindIcon, kindWord, make, picture, popMenu } from './shell-ui.js'
@@ -93,7 +94,7 @@ function row(f, i) {
   const state = stateWord(f)
   const b = make(
     'button',
-    { class: 'st-row', 'aria-pressed': 'false', title: saySizes(f.message) || f.name },
+    { class: 'st-row', 'aria-pressed': 'false', title: (f.message && saySizes(plainly(f.message))) || f.name },
     make('span', { class: 'st-no', text: String(i + 1) }),
     picture(kindIcon(f.kind)),
     make('span', { class: 'st-name', text: f.name }),

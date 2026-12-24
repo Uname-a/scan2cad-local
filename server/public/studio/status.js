@@ -10,13 +10,12 @@ import { areaNum, inches, len, lenText, saySizes, tu, unitWord, volumeNum } from
 import { tell } from '../say.js'
 import { featureOf, stateWord } from './history.js'
 import { on, refreshShape, session, stop, undo } from './session.js'
+import { longText } from './longtext.js'
+import { folded, plainly } from './plaintext.js'
 import { step } from './shell-act.js'
 import { $, faceWord, kindWord, make, shapeWord } from './shell-ui.js'
-import { editFeature, showPlaces } from './toolbox.js'
+import { editFeature, saysFailed, showPlaces } from './toolbox.js'
 import { facesOf, picked, viewer } from './view.js'
-
-/** The engine's words without what it says to programs: "(reverse.feature.update { … })". */
-const plain = (text) => saySizes(String(text ?? '').replace(/ ?\((?:reverse|element|scan)[._][^()]*\)/g, ''))
 
 function fitLine() {
   const el = $('#st-fit')
@@ -60,7 +59,7 @@ function pickedLine() {
   const f = featureOf(p.id)
   if (!f) return ''
   const n = f.kind === 'sketch' ? 0 : facesOf(f.id).length
-  const why = f.status === 'failed' && f.message ? `${stateWord(f)}: ${plain(f.message)}` : stateWord(f)
+  const why = f.status === 'failed' && f.message ? `${stateWord(f)}: ${saySizes(folded(plainly(f.message)).head)}` : stateWord(f)
   return [f.name, kindWord(f.kind), f.value !== undefined ? `${f.unit === 'mm' ? len(f.value) : num(f.value)} ${unitWord(f.unit ?? '')}`.trim() : '', f.plane && f.kind === 'sketch' ? t('on {plane}', { plane: f.plane }) : '', n ? tn(n, '{n} face', '{n} faces') : '', why].filter(Boolean).join(' · ')
 }
 function sayPicked() {
@@ -97,21 +96,26 @@ function busy() {
   e.textContent = session.ended ? t('Closed') : session.busy ? t('Engine working') : session.reading ? t('Engine reading') : t('Engine ready')
 }
 
-/** The features that do not build. Put away by the person, they come back when another fails. */
+/** The features that do not build, but for one the tool's box says itself. Put away by the person, they come back when another fails. */
 let away = ''
+/** What it says now: drawn again only where that changes, for each time is read out, and what was unfolded would close. */
+let saying = ''
 function banner() {
   const el = $('#st-banner')
-  const failed = (session.state?.features ?? []).filter((f) => f.status === 'failed')
+  const failed = (session.state?.features ?? []).filter((f) => f.status === 'failed' && !saysFailed(f.id))
   const key = failed.map((f) => f.id).join()
   if (!key) away = ''
   const trouble = session.shapeError
   el.hidden = !trouble && (!key || key === away)
+  const now = el.hidden ? '' : JSON.stringify([trouble, key !== away && failed.map((f) => [f.id, f.name, f.message]), session.state?.canUndo])
+  if (now === saying) return
+  saying = now
   if (el.hidden) return
   const button = (text, run, cls = 'small') => make('button', { class: cls, text, click: run })
   const rows = []
   if (trouble) rows.push(make('div', { class: 'st-trouble' }, make('span', { text: t('The view is out of date: {why}', { why: trouble }) }), button(t('Bring it up to date'), () => refreshShape())))
   if (key && key !== away) {
-    for (const f of failed.slice(0, 2)) rows.push(make('div', { class: 'st-trouble' }, make('span', {}, make('b', { text: t('{name} does not build.', { name: f.name }) }), ` ${plain(f.message)}`), button(t('Edit it'), () => session.busy || editFeature(f.id))))
+    for (const f of failed.slice(0, 2)) rows.push(make('div', { class: 'st-trouble' }, make('span', {}, make('b', { text: t('{name} does not build.', { name: f.name }) }), ' ', ...longText(plainly(f.message))), button(t('Edit it'), () => session.busy || editFeature(f.id))))
     if (failed.length > 2) rows.push(make('div', { class: 'dim small', text: tn(failed.length - 2, 'and {n} more, red in History', 'and {n} more, red in History') }))
     rows.push(make('div', { class: 'st-acts' }, session.state.canUndo ? button(t('Undo'), () => session.busy || step(undo)) : null, button(t('Hide'), () => ((away = key), banner()), 'small ghost')))
   }
@@ -137,6 +141,7 @@ export function initStatus() {
     tell($('#st-fit > :first-child')?.textContent)
   })
   on('picked', sayPicked)
+  for (const what of ['said', 'tool']) on(what, banner)
   on('busy', busy)
   on('ended', busy)
 }

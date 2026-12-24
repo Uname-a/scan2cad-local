@@ -9,7 +9,9 @@
 import { icon } from '../icons.js'
 import { t, tn } from '../i18n.js'
 import { inches, lenAsIs, saySizes, sizes, unitWord } from '../lengths.js'
-import { EXTRA, GIVEN, Kept, changesOf, fieldRaw, fieldsOf, pickedValue, problemsOf, rawOf, same, shortPick, startField, startOf, startVariant, valueOf } from './formmodel.js'
+import { EXTRA, GIVEN, Kept, changesOf, fieldRaw, fieldsOf, labelOf, pickedValue, problemsOf, rawOf, same, shortPick, startField, startOf, startVariant, valueOf } from './formmodel.js'
+import { longText } from './longtext.js'
+import { shortHelp } from './plaintext.js'
 
 let forms = 0
 
@@ -79,8 +81,9 @@ const LENGTHS = new Set(['from', 'to', 'overlap', 'radii', 'uMax', 'vMin', 'vMax
 const EITHER = new Set(['step', 'nominal', 'min', 'max', 'plus', 'minus'])
 /** A box a length is typed in (lengthfield.js): its unit says so, or the name the app gives it; a point's three too. */
 const isLength = (f, name) => f.unit === 'mm' || (!f.unit && (f.tuple ? f.pick === 'point' : ['number', 'expression'].includes(f.kind) && (LENGTHS.has(f.key) || /\bmm\b/.test(name ?? ''))))
-/** What the engine says of a field, a length's in the unit it is typed in. */
-const helpOf = (f) => (f.help && isLength(f, f.label) ? unitWord(f.help) : f.help || undefined)
+const inUnit = (f, text) => (text && isLength(f, f.label) ? unitWord(text) : text || undefined)
+/** What is said of a field, in a tooltip and to a screen reader: the app's own words, else the engine's first sentence; a length's in the unit it is typed in. */
+const helpOf = (f) => inUnit(f, f.said ?? shortHelp(f.help))
 
 /**
  * The form of a schema drawn into el.
@@ -135,6 +138,7 @@ export function schemaForm(el, schema, opts = {}) {
     const spot = {
       box,
       name,
+      f,
       put(v) {
         at.set(fieldRaw(f, v))
         spot.redraw()
@@ -533,7 +537,34 @@ export function schemaForm(el, schema, opts = {}) {
     if (words) spot.box.append(h('div', { class: 'sf-note', role: 'status' }, words))
   }
 
-  function say(path, words, help) {
+  /**
+   * What the field could be given (a refusal's offers), as buttons: several may be chosen, one pressed again is let go.
+   * They stay while the field has nothing else in it.
+   */
+  function offered(path, words, offers) {
+    const chosen = () => (getIn(valueOf(fields, raw), path) ?? [])
+    const has = (list, o) => Array.isArray(list) && list.some((x) => same(x, o.value))
+    return h('div', { class: 'sf-offers', role: 'group', 'aria-label': words }, ...offers.map((o, i) => {
+      const read = (v) => lenAsIs(Math.round(v * 100) / 100, 2)
+      const size = `${o.size.map(read).join(' × ')} ${unitWord()}`
+      const where = t('its middle at {at}', { at: o.at.map(read).join(', ') })
+      const label = [size, where, o.holes ? tn(o.holes, 'with {n} hole in it', 'with {n} holes in it') : ''].filter(Boolean).join(', ')
+      return h('button', {
+        type: 'button',
+        class: 'small',
+        'aria-pressed': String(has(chosen(), o)),
+        onclick: () => {
+          const list = offers.filter((x) => (x === o ? !has(chosen(), o) : has(chosen(), x))).map((x) => x.value)
+          spots.get(path).put(list.length ? list : undefined)
+          changed(path)
+          say(path, words, '', offers)
+          spots.get(path).box.querySelectorAll('.sf-offers button')[i]?.focus()
+        },
+      }, label)
+    }))
+  }
+
+  function say(path, words, help, offers) {
     const spot = spots.get(path)
     if (!spot) return
     const host = spot.box.classList.contains('sf-axis') ? spot.box.closest('.sf-field') : spot.box
@@ -548,8 +579,12 @@ export function schemaForm(el, schema, opts = {}) {
     }
     const el = mine ?? h('div', { class: 'sf-wrong', id: newId() })
     el.dataset.at = path
-    el.replaceChildren(h('strong', {}, spot.box.classList.contains('sf-axis') ? `${spot.name.split(' ').at(-1)}: ${words}` : words), ...(help ? [h('span', {}, `${/[.!?:]$/.test(words) ? '' : ':'} ${help}`)] : []))
+    el.replaceChildren(h('strong', {}, ...longText(spot.box.classList.contains('sf-axis') ? `${spot.name.split(' ').at(-1)}: ${words}` : words)), ...(help ? [h('span', {}, `${/[.!?:]$/.test(words) ? '' : ':'} ${help}`)] : []), ...(offers ? [offered(path, words, offers)] : []))
+    // Chosen from what was offered: nothing is wrong any more, the buttons stay for another choice.
+    const settled = Boolean(offers) && getIn(valueOf(fields, raw), path) !== undefined
+    el.className = `sf-wrong${settled ? ' settled' : ''}`
     if (!mine) host.append(el)
+    if (settled) return
     input?.setAttribute('aria-invalid', 'true')
     input?.setAttribute('aria-describedby', el.id)
     for (let d = spot.box.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true
@@ -557,7 +592,9 @@ export function schemaForm(el, schema, opts = {}) {
 
   const general = h('div', { class: 'sf-wrong sf-all', role: 'alert', hidden: true })
 
+  /** What is wrong shown at its fields, the rest under the form. Answers what was said at the fields. */
   function show(problems = []) {
+    const told = []
     for (const path of [...spots.keys()]) say(path, null)
     const loose = []
     for (const p of problems) {
@@ -566,18 +603,24 @@ export function schemaForm(el, schema, opts = {}) {
       while (at && !spots.has(at)) at = at.includes('.') ? at.slice(0, at.lastIndexOf('.')) : ''
       // What is missing by its name in the box: what the engine says of it tells how it is given, not what to give.
       const missing = at && p.why === 'needed' && !p.text && !spots.get(at).box.classList.contains('sf-axis')
-      if (missing) say(at, t('Needed: {field}', { field: unitWord(spots.get(at).name) }))
-      else if (at) say(at, problemText(p, fieldAt(at)?.unit), p.bare ? '' : shortHelp(helpAt(at)))
-      else loose.push(p.path ? `${p.path}: ${problemText(p)}` : problemText(p))
+      const words = missing ? t('Needed: {field}', { field: unitWord(spots.get(at).name) }) : problemText(p, at ? fieldAt(at)?.unit : undefined)
+      if (at) {
+        say(at, words, missing || p.bare ? '' : helpAt(at), p.offers)
+        told.push(words)
+      } else loose.push(p.path && !p.bare ? `${labelOf(p.path.split('.').at(-1))}: ${words}` : words)
     }
-    general.replaceChildren(...loose.map((x) => h('div', {}, x)))
+    general.replaceChildren(...loose.map((x) => h('div', {}, ...longText(x))))
     general.hidden = !loose.length
+    // What there is to choose from is where the keyboard goes on.
+    root.querySelector('.sf-offers button')?.focus()
+    return told
   }
 
   /** What the schema says of the field at a path. */
   function helpAt(path) {
     const f = fieldAt(path)
-    return f ? helpOf(f) : ''
+    const s = f ? (helpOf(f) ?? '') : ''
+    return s.length > 160 ? '' : s
   }
   function fieldAt(path) {
     let list = fields
@@ -591,6 +634,20 @@ export function schemaForm(el, schema, opts = {}) {
     return f
   }
 
+  /** The engine's whole text on the fields shown, for those the tooltip says less of: written when it is opened. */
+  function aboutFields() {
+    const list = h('dl', { class: 'sf-about' })
+    const more = () => [...spots.values()].filter((s) => s.f?.help && !s.box.classList.contains('sf-axis') && inUnit(s.f, s.f.help).replace(/\.$/, '') !== String(helpOf(s.f) ?? '').replace(/\.$/, ''))
+    if (!more().length) return null
+    const el = h('details', { class: 'sf-more sf-rest' }, h('summary', {}, t('More about these fields')), list)
+    el.addEventListener('toggle', () => {
+      const seen = new Set()
+      list.replaceChildren()
+      if (el.open) for (const s of more()) if (!seen.has(s.name + s.f.help) && seen.add(s.name + s.f.help)) list.append(h('dt', {}, unitWord(s.name)), h('dd', {}, inUnit(s.f, s.f.help)))
+    })
+    return el
+  }
+
   // ---- The whole
 
   function drawAll() {
@@ -598,13 +655,13 @@ export function schemaForm(el, schema, opts = {}) {
     const at = { get: () => raw, set: (v) => (raw = v) }
     const order = opts.hints?.first
     if (!order) {
-      root.replaceChildren(lines, ...groupBody({ fields }, at, ''), general)
+      root.replaceChildren(...[lines, ...groupBody({ fields }, at, ''), aboutFields(), general].filter(Boolean))
       return
     }
     // What a person needs most first; a field that must be filled is never put away.
     const front = [...order.map((k) => fields.find((f) => f.key === k)).filter(Boolean), ...fields.filter((f) => f.required && !order.includes(f.key))]
     const rest = groupBody({ fields: fields.filter((f) => !front.includes(f)) }, at, '')
-    root.replaceChildren(lines, ...groupBody({ fields: front }, at, ''), ...(rest.length ? [h('details', { class: 'sf-more sf-rest' }, h('summary', {}, t('More')), h('div', { class: 'sf-in' }, ...rest))] : []), general)
+    root.replaceChildren(...[lines, ...groupBody({ fields: front }, at, ''), ...(rest.length ? [h('details', { class: 'sf-more sf-rest' }, h('summary', {}, t('More')), h('div', { class: 'sf-in' }, ...rest))] : []), aboutFields(), general].filter(Boolean))
   }
 
   // One body, one sketch: no question which.
@@ -650,14 +707,6 @@ export async function pickTaken(form, { picking, endPick }) {
   const ending = picking()
   if (ending) endPick('done')
   return (await form.picked()) !== false || !ending
-}
-
-/** The first sentence of a help, for beside a problem: the whole is in the field's tooltip. */
-function shortHelp(help = '') {
-  const s = help.split(/(?<=[.;])\s/)[0].replace(/^(mm|in|°|degrees) — (.)/, (m, unit, c) => c.toUpperCase()).replace(/;$/, '')
-  // Said for a program that calls the engine: of no use to a person.
-  if (/\breverse\./.test(s) || s === 'mm' || s === 'in') return ''
-  return s.length > 140 ? `${s.slice(0, 139).trimEnd()}…` : s
 }
 
 /** Fields of the same name and kind take over what was typed in the shape left. */

@@ -11,6 +11,7 @@ const { session } = await import('../public/studio/session.js')
 const { ON_A_BODY, wantsBody } = await import('../public/studio/needsbody.js')
 const { argsFor, hintsFor, schemaFor } = await import('../public/studio/tool-run.js')
 const { fieldsOf, problemsOf, rawOf } = await import('../public/studio/formmodel.js')
+const { HELPED, helpsFor } = await import('../public/studio/fieldwords.js')
 
 test('every tool of the ribbon has an id of its own, a tab there is, words, a picture, and one thing it does', () => {
   const tabs = TABS.map((x) => x.id)
@@ -40,6 +41,16 @@ test('a tool is found by its id; one this engine does not have is left out, and 
   assert.ok(COMMANDS.every(available))
   Object.assign(session, { tools: [{ name: 'scan_qa' }], kinds: ['extrude'] })
   assert.deepEqual(['scan-check', 'mesh-inspect', 'extrude', 'revolve', 'cutaway'].map((id) => available(commandOf(id))), [true, false, true, false, true])
+})
+
+test('the app’s own words on a tool’s fields: for tools of the ribbon, short, and over the engine’s', () => {
+  assert.deepEqual(HELPED.filter((id) => !commandOf(id)), [])
+  for (const id of HELPED) for (const [path, words] of Object.entries(helpsFor(id))) assert.ok(words.length <= 140, `${id} ${path}: ${words.length}`)
+  assert.deepEqual(helpsFor('no-such'), {})
+  const shell = commandOf('shell')
+  const [thickness, spare] = fieldsOf({ type: 'object', properties: { thickness: { type: 'number', description: 'The wall, mm.' }, spare: { type: 'number', description: 'mm.' } } }, { hints: hintsFor(shell, (x) => x) })
+  assert.deepEqual([thickness.said, thickness.help, thickness.unit], ['How thick the wall is.', 'The wall, mm.', 'mm'], 'what the engine says still gives the unit')
+  assert.equal(spare.said, undefined)
 })
 
 test('a tool that works on a body says so while there is none, and only then', () => {

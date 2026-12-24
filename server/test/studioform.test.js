@@ -4,6 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { EXTRA, Kept, changesOf, fieldRaw, fieldsOf, labelOf, missingRefs, numberOf, pickResolver, pickedValue, problemsOf, rawOf, sharedDefs, shortPick, startOf, unitOf, valueOf, wholeSchema } from '../public/studio/formmodel.js'
+import { folded, shortHelp } from '../public/studio/plaintext.js'
 import { argsFor, fieldSpokenOf, plainly, refusalOf } from '../public/studio/tool-run.js'
 
 const obj = (properties, required = [], more = {}) => ({ type: 'object', properties, required, additionalProperties: false, ...more })
@@ -339,9 +340,57 @@ test('a ribbon entry’s places and hidden fields are put into what the tool tak
 
 test('a refusal is read into the fields it names, without what is said to programs', () => {
   assert.deepEqual(refusalOf('input.feature.radius: expected a number; input.feature.radius: must be more than 0 — reverse.feature.schema { "kind": "hole" } gives the fields.', { kind: 'hole' }), [{ path: 'radius', text: 'must be more than 0' }])
-  assert.deepEqual(refusalOf('input.at.point[1]: expected a number', { places: { at: 1 } }), [{ path: 'at.1', text: 'expected a number' }])
+  assert.deepEqual(refusalOf('input.at.point[1]: expected a number', { places: { at: 1 } }), [{ path: 'at.1', why: 'number' }])
   assert.deepEqual(refusalOf('There is no element 1.'), [{ text: 'There is no element 1.' }])
   assert.equal(plainly('Too small (reverse.body.check lists such faces); take it off. (Filleting: operation failed [faulty edges: 36000])'), 'Too small; take it off.')
+})
+
+test('a sketch with several closed regions: which there are, each to be chosen, and no JSON', () => {
+  const said = 'Sketch 57 has 2 closed regions — say which in regions ("all", "largest", their keys, or a point inside each): [{"key":"5@25.00,5.00","area":12.55,"inside":[25,5],"holes":0,"min":[23,3],"max":[27,7]},{"key":"1.2.3.4@25.00,5.00","area":87.45,"inside":[21.5,5.123456],"holes":1,"min":[20,0],"max":[30,10]}]'
+  const [p, ...others] = refusalOf(said, { kind: 'extrude' }, ['sketchId', 'regions'])
+  assert.deepEqual(others, [])
+  assert.deepEqual([p.path, p.text], ['regions', 'Sketch 57 has 2 closed regions. Choose which to use.'])
+  assert.deepEqual(p.offers.map((o) => [o.size, o.holes, o.value]), [[[10, 10], 1, { at: [21.5, 5.1235] }], [[4, 4], 0, { at: [25, 5] }]], 'the largest first')
+  // A tool with no such field: said all the same, without the rows.
+  assert.doesNotMatch(refusalOf(said)[0].text, /[{}]|"key"/)
+})
+
+test('a refusal finds its field by the words it starts with, or by what it counts; the checker’s own words are put plainly', () => {
+  assert.deepEqual(refusalOf('sheet: Plate is a solid.', null, ['sheet']), [{ path: 'sheet', bare: true, text: 'Plate is a solid.' }])
+  assert.deepEqual(refusalOf('sheet: Plate is a solid.'), [{ text: 'sheet: Plate is a solid.' }])
+  assert.deepEqual(refusalOf('Through two points takes 2 source elements (Point A, Point B), not 1.', null, ['refs', 'params']), [{ path: 'refs', bare: true, text: 'Through two points takes 2 elements (Point A, Point B), not 1.' }])
+  assert.deepEqual(refusalOf('input.feature.body: required'), [{ path: 'body', why: 'needed' }])
+  assert.deepEqual(refusalOf('input.set.radius: not a known field — the fields here: kind, sketchId'), [{ path: 'radius', text: 'It has no “Radius”.', bare: true }])
+  assert.doesNotMatch(refusalOf('input.feature.regions: expected one of string, { at }, array')[0].text, /string|array|\{/)
+})
+
+test('an engine’s message loses its tools, its JSON and its kernel’s errors, and keeps the rest', () => {
+  assert.equal(plainly('Plate has no edge 99 — it has 12; reverse.body.describe lists them.'), 'Plate has no edge 99 — it has 12.')
+  assert.equal(plainly('It is too thin. (Shelling: the kernel refused (shellWithHistory: operation failed))'), 'It is too thin.')
+  assert.equal(plainly('0.6 mm on face 31 (cylinder, made by Counterbore (feature 74)); or cut an inner body (a sketch\'s inset, offsetBody).'), '0.6 mm on face 31 (cylinder, made by Counterbore); or cut an inner body (a sketch\'s inset, offset body).')
+  assert.equal(plainly('Sketch the profile square to it — the plane { kind: "world", axis: "x", offset: 20 } is square to it there.'), 'Sketch the profile square to it — the YZ plane at X = 20 mm is square to it there.')
+  assert.equal(plainly('Name the numbers (angleDeg, extent.to).'), 'Name the numbers (angle, “Extent › To”).')
+  assert.match(plainly('The offsetBody is missing something it needs — see the feature’s fields.'), /^Something it needs is missing/)
+  assert.match(plainly('Reading the faces: out of memory: the WebAssembly memory could not grow'), /^The engine ran out of memory/)
+  assert.equal(plainly('The edge does not round at 50 mm — drawn red on the part. Try less.'), 'The edge does not round at 50 mm. Try less.')
+  // A person's own words are left: a file, a name in quotes.
+  for (const own of ['The file scan.stl is empty.', 'There is no parameter “angleDeg”.', 'iPhone holder does not build.']) assert.equal(plainly(own), own)
+})
+
+test('a long text: its first sentence and how far it would go first, the whole of it behind', () => {
+  assert.deepEqual(folded('Too small.'), { head: 'Too small.', rest: '' })
+  const why = `A wall of 0.6 mm does not fit the body even with no face opened: the body is thinner than two walls at (2.07, 1.25, 6.62)${', and there'.repeat(12)}. It hollows at a wall of up to 0.3 mm. Shell before the cut instead.`
+  assert.deepEqual(folded(why), { head: 'A wall of 0.6 mm does not fit the body even with no face opened. It hollows at a wall of up to 0.3 mm.', rest: why })
+  const list = folded(`There is no such size (see: the table): ${'M1, '.repeat(80)}`)
+  assert.equal(list.head, 'There is no such size (see: the table).')
+})
+
+test('what is said of a field: the first sentence, for a person', () => {
+  assert.equal(shortHelp('mm along the normal where it starts; negative is behind.'), 'Along the normal where it starts.')
+  assert.equal(shortHelp('A body, by id or name. A feature that made several.'), 'A body.')
+  assert.equal(shortHelp('With "fit": how far from each edge the scan is read, mm, as reverse.body.fillet_read takes it — it caps.'), 'With "fit": how far from each edge the scan is read, mm.')
+  assert.deepEqual(['mm.', 'mm² — a', 'Degrees.', '', undefined].map((x) => shortHelp(x)), ['', 'A.', '', '', ''])
+  assert.ok(shortHelp(`A plane ${'and another '.repeat(40)}`).length <= 160)
 })
 
 test('the number a failed build speaks of is found in the form', () => {

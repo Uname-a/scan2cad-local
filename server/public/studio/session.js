@@ -25,7 +25,7 @@ export const session = { job: null, name: '', T: null, state: null, tools: [], k
 const listeners = new Map()
 /**
  * Listen: 'state' (the State changed), 'shape' (a new shape is in the view), 'busy' (a call began or ended), 'ended' (the
- * session is over: { why, code }), 'picked' (what is picked changed), 'tool' (a tool's box opened or closed). Returns a
+ * session is over: { why, code }), 'picked' (what is picked changed), 'tool' (a tool's box opened or closed), 'said' (the box says that something does not build, or no longer). Returns a
  * function that stops listening.
  */
 export function on(event, fn) {

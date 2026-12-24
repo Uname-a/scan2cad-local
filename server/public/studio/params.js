@@ -7,6 +7,7 @@ import { num } from '../format.js'
 import { t } from '../i18n.js'
 import { inches, len, saySizes, unitWord } from '../lengths.js'
 import { ask } from '../ui.js'
+import { plainly } from './plaintext.js'
 import { on, session } from './session.js'
 import { run } from './shell-act.js'
 import { make, picture, popMenu } from './shell-ui.js'
@@ -25,7 +26,7 @@ async function set(p, expression) {
     return draw()
   }
   const r = await run('reverse_parameter_set', { parameter: p.id, expression }, { quiet: true })
-  refused = r && !r.ok ? { id: p.id, text: r.error, typed: expression, seq: session.state?.seq } : null
+  refused = r && !r.ok ? { id: p.id, text: plainly(r.error), typed: expression, seq: session.state?.seq } : null
   draw()
 }
 
@@ -36,7 +37,7 @@ async function add() {
     return draw()
   }
   const r = await run('reverse_parameter_add', { name, expression }, { quiet: true })
-  refused = r && !r.ok ? { id: 0, text: r.error, seq: session.state?.seq } : null
+  refused = r && !r.ok ? { id: 0, text: plainly(r.error), seq: session.state?.seq } : null
   if (r?.ok) fresh = { name: '', expression: '' }
   draw()
 }

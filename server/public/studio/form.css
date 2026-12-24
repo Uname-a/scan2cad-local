@@ -36,7 +36,13 @@
 .sf-chip { flex: 1 1 0; min-width: 0; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); overflow-wrap: anywhere; }
 .sf-note { color: var(--dim); font-size: var(--fs-xs); margin-top: 2px; }
 .sf-wrong { color: var(--bad); font-size: var(--fs-xs); margin-top: 2px; overflow-wrap: anywhere; }
-.sf-wrong span { color: var(--dim); }
+.sf-wrong > span { color: var(--dim); }
+.sf-wrong.settled strong { color: var(--dim); font-weight: normal; }
+.sf-offers { display: grid; gap: 4px; margin-top: 4px; justify-items: start; }
+.sf-offers button { text-align: left; }
+.sf-offers button[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); }
+.sf-about { margin: 4px 0 2px; font-size: var(--fs-xs); overflow-wrap: anywhere; }
+.sf-about dd { margin: 0 0 6px; color: var(--dim); }
 .sform [aria-invalid="true"] { border-color: var(--bad); }
 /* A row that is one of several shapes: which, and what it holds, on one line where that fits. */
 .sf-row > .sf-either { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 4px; }
@@ -48,5 +54,6 @@
 /* ---- Windows' contrast themes (STUDIO.md W66) ---- */
 @media (forced-colors: active) {
   .sform button.sf-pick.on { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
+  .sf-offers button[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
   .sf-wrong { border-left: 4px solid CanvasText; padding-left: 6px; }
 }

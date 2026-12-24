@@ -17,10 +17,12 @@ import { ask } from '../ui.js'
 import { drawAnswer } from './answer.js'
 import { jobId } from './api.js'
 import { COMMANDS, commandOf } from './commands.js'
+import { folded } from './plaintext.js'
 import { pickTaken, schemaForm } from './form.js'
 import { wantsBody } from './needsbody.js'
 import { changesOf, pickResolver, sharedDefs } from './formmodel.js'
 import { showHandle } from './handle.js'
+import { longText } from './longtext.js'
 import { noteUsed } from './keys.js'
 import { call, emit, featureFull, featureSchema, lists, on, session, stop, toolDef } from './session.js'
 import { holdFor, sameNow } from './keyplace.js'
@@ -34,7 +36,8 @@ import { endPick, facesOf, pick, picking, viewer } from './view.js'
 /**
  * The box open now, or null: { id?, name?, title, tip, entry, kind?, def?, editing (a feature's id) or null, schema, form,
  * mark, made, running, done (it ran, and only shows what came of it), el: its elements, own: the form of an entry that draws its own (sketch-cut.js) }. made: the feature as it stands on the part for this box, { id, sent, seq,
- * added, failed }, null while there is none.
+ * added, failed }, null while there is none. stood: the ids that failed before the change under way; others: features
+ * further down the box says it broke (saysFailed).
  */
 let box = null
 /** Counts the boxes opened: what was awaited for one closed since is let go. */
@@ -58,6 +61,13 @@ const planes = () => (planeDefs ??= sharedDefs(schemaPart, ['plane']).catch(() =
 
 /** The tool open now: { id | name, title, done: it ran and only shows what came of it, bare: with nothing left in it to fill in } or null. */
 export const openNow = () => (box ? { ...(box.id ? { id: box.id } : { name: box.name }), title: box.title, done: Boolean(box.done), bare: Boolean(box.done) && !box.form } : null)
+
+/** Whether the box itself says, or is about to, that this feature does not build: then nothing else in the window does. */
+export function saysFailed(id) {
+  if (!box) return false
+  if (box.running) return Boolean(box.kind) && (box.made?.id === id || !box.stood?.has(id))
+  return (box.made?.id === id && Boolean(box.made.failed)) || Boolean(box.others?.includes(id))
+}
 
 /** Open a ribbon tool's box by its id in COMMANDS; preset: fields from what is picked; from: that itself, as the view has it. */
 export async function openCommand(id, preset = {}, from = null) {
@@ -85,7 +95,7 @@ export async function editFeature(id) {
   if (row.kind === 'sketch') return (await settle()) ? editSketch(id) : undefined
   // The words and the picture of the ribbon's tool for its kind; every field is shown, for each may be what is to change.
   const like = COMMANDS.find((c) => c.kind === row.kind)
-  await openBox({ name: `edit:${id}`, title: t('Edit {name}', { name: row.name }), tip: '', icon: like?.icon ?? null, like: like && { tab: like.tab, labels: like.labels, picks: like.picks, lists: like.lists, oneOf: like.oneOf, oneOfWhen: like.oneOfWhen }, kind: row.kind, editing: id })
+  await openBox({ name: `edit:${id}`, title: t('Edit {name}', { name: row.name }), tip: '', icon: like?.icon ?? null, like: like && { id: like.id, tab: like.tab, labels: like.labels, picks: like.picks, lists: like.lists, oneOf: like.oneOf, oneOfWhen: like.oneOfWhen }, kind: row.kind, editing: id })
 }
 
 /** The view's own cutaway, by the button that opens its controls. */
@@ -205,7 +215,7 @@ async function takeBack(now, { quiet = false } = {}) {
   else if (made.added) r = await call('reverse_feature_remove', { feature: made.id }, { quiet })
   else r = await call('reverse_feature_update', { feature: made.id, set: changesOf(made.sent, made.first, now.schema.names?.field) }, { quiet })
   if (!r.ok) {
-    complain([{ text: r.error }])
+    complain([{ text: plainly(r.error) }])
     return false
   }
   now.made = null
@@ -245,12 +255,7 @@ function drawBox() {
 
 /** A long description by its first sentence, the rest on asking. */
 function drawTip(p, tip = '') {
-  const cut = tip.length > 190 ? (/^.{40,190}?[.;:](?=\s)/s.exec(tip)?.[0] ?? `${tip.slice(0, 160)}…`) : tip
-  p.append(cut.replace(/[;:]$/, '.'))
-  if (cut === tip) return
-  const more = make('button', { class: 'link', text: t('Read more') })
-  more.onclick = () => p.replaceChildren(tip)
-  p.append(' ', more)
+  p.append(...longText(tip))
 }
 
 /** A form of the entry's own in the box: what is made of it is a sketch, opened in the editor. */
@@ -323,7 +328,10 @@ function changed(now) {
   }
   now.at = held
   now.done = false
-  if (!now.running) say('')
+  if (!now.running) {
+    say('')
+    if (now.others?.length) (now.others = null), emit('said')
+  }
   handle()
 }
 
@@ -370,16 +378,16 @@ function focusForm() {
 /** One line under the form; bad: something is wrong. */
 function say(text, { bad = false, warn = false } = {}) {
   if (!box) return
-  box.el.said.textContent = saySizes(text)
+  box.el.said.replaceChildren(...(text ? longText(text) : []))
   box.el.said.className = `tb-say${bad ? ' bad' : warn ? ' warn' : ''}`
 }
 /** What is wrong, by the fields it names; what names none under the form. */
-function complain(problems) {
+function complain(problems, { onIt = false } = {}) {
   if (!box) return
   if (box.form) {
-    box.form.show(problems)
-    // One said at its field, where the keyboard is not: under the form they are said as they come.
-    tell(problems.filter((p) => p.path).map((p) => p.text).join(' '))
+    const told = box.form.show(problems)
+    // One said at its field, where the keyboard is not: under the form they are said as they come. What was wrong before sending has the keyboard put on it.
+    if (!onIt) tell(saySizes(told.map((x) => folded(x).head).join(' ')))
     if (problems.length) box.el.form.querySelector('.sf-wrong:not([hidden])')?.scrollIntoView({ block: 'nearest' })
     say('')
   } else say(problems.map((p) => p.text).join(' '), { bad: true })
@@ -421,6 +429,8 @@ function buttons() {
 
 /** fn while the box waits, with a Stop. What fn answers, or false where it threw: that is said in the box. */
 async function running(now, words, fn) {
+  now.stood = new Set(session.state?.features.filter((f) => f.status === 'failed').map((f) => f.id))
+  now.others = null
   now.running = words
   buttons()
   try {
@@ -432,6 +442,7 @@ async function running(now, words, fn) {
   } finally {
     now.running = false
     if (box === now) (buttons(), handle())
+    emit('said')
   }
 }
 
@@ -448,17 +459,21 @@ async function run(how) {
   if (box !== now || now.running || !now.form || session.busy) return
   if (now.entry?.file && !now.file) return complain([{ text: t('Choose the file first.') }])
   const wrong = now.form.problems()
-  complain(wrong)
+  complain(wrong, { onIt: true })
   if (wrong.length) {
     now.el.form.querySelector('[aria-invalid="true"]')?.focus()
     return
   }
   drawResult(now, null)
   now.done = false
-  const r = await running(now, how === 'preview' ? t('Building…') : t('Working…'), () => (now.kind ? build(now) : runTool(now)))
+  const r = await running(now, how === 'preview' ? t('Building…') : t('Working…'), async () => {
+    const got = await (now.kind ? build(now) : runTool(now))
+    now.others = (got?.json?.failed ?? []).map((f) => f.id).filter((id) => id !== now.made?.id)
+    return got
+  })
   if (!r || box !== now) return
   if (r.stopped) return say(t('Stopped.'), { warn: true })
-  if (!r.ok) return complain(refusalOf(r.error, now.kind ? { ...now.entry, kind: now.kind } : now.entry))
+  if (!r.ok) return complain(refusalOf(r.error, now.kind ? { ...now.entry, kind: now.kind } : now.entry, Object.keys(now.schema.properties)))
   if (now.made?.failed) {
     const message = plainly(now.made.failed)
     const path = fieldSpokenOf(message, now.form.value())

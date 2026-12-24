@@ -116,6 +116,14 @@ test('a pick that could not all be taken stops it once, and says so at its field
   assert.equal(await pickTaken(form, view), true, 'pressed again, it goes with what is there')
 })
 
+test('a refusal at a field and one of no field are both said, and what was said at the fields is answered', () => {
+  const { el, form } = picking((kind, p) => p)
+  const told = form.show([{ text: 'A wall of 2 mm does not fit.' }, { path: 'thickness', text: 'It does not build with this.', bare: true }, { path: 'nowhere.deep', text: 'must be more than 0' }])
+  assert.deepEqual(told, ['It does not build with this.'])
+  assert.match(el.textContent, /A wall of 2 mm does not fit\./)
+  assert.match(el.textContent, /Deep: must be more than 0/)
+})
+
 test('nothing picked yet: the pick is over and the box names the field it needs', async () => {
   const { el, form, view } = picking((kind, p) => p)
   assert.equal(await pickTaken(form, view), true)

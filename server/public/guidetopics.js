@@ -120,6 +120,7 @@ export const GUIDE = [
     title: mark('Changing a sketch'),
     text: [
       mark('Under Features, “Edit the sketch” beside a sketch (Engineer) opens its lines, arcs and circles over the scan’s cut, green where it lies within the tolerance. Drag them, draw new ones, trim, round corners, put a piece on the scan, give relations and dimensions. Done keeps it with the other changes until “Update the part”.'),
+      mark('The second row has the other shapes and what is made of pieces already drawn. Pick the pieces first (Shift adds, Shift and a drag draws a window, Ctrl + A takes all), then press Mirror, Offset or Row. Trace takes a stroke drawn along the scan’s cut and puts a line, an arc or a curve on just that stretch; drawn all the way round, a circle, a rectangle, a slot or a hexagon. In Studio, “Part’s edges” shows the edges of the part on the sheet: click one to take it in.'),
       mark('Set Show to “the scan” to see the scan itself under your sketch: “Within” keeps only what lies near the sheet, “Take a point” puts a construction point where you click the scan, and F lays a turned sheet square again. If the engine stops answering while you draw, your steps are kept: press Try again.'),
     ],
   },
@@ -229,7 +230,7 @@ export const GUIDE = [
       mark('Sketch is for the outlines that solids are made from: “New sketch” wants a plane or a flat face, “Sketch from the scan’s cut” a plane to cut the scan at and lines fitted to the cut, and “Edit the sketch” a sketch that is there. Done in the editor keeps what you drew.'),
       mark('Solid makes material, or cuts it away where Operation says so: have ready what it starts from, a sketch for Extrude and Revolve, a face for Hole, a body for Pattern and Mirror, look at it with Preview, and keep it with OK. What is kept stands in History.'),
       mark('Modify changes the body that is there: pick its edges for Round and Chamfer, its faces for Shell, “Move a face” and “Delete a face”, or the body itself, give the size, and press OK. Cancel takes a preview back.'),
-      mark('Surface is for shapes no sketch describes: “Freeform body” wants a place on the scan and where the body ends, Surface a box round what it is to follow, Extract something fitted under Reference, and “Patch network” covers the whole scan by itself. OK builds it, which can take minutes.'),
+      mark('Surface is for shapes no sketch describes: “Freeform body” wants a place on the scan and where the body ends, “Fit a surface” one or more regions of the scan, Extract something fitted under Reference, and “Patch network” covers the whole scan by itself. With “Draw a patch network” you click curves along the scan: each region they close is filled at once, and Drag, C, the wheel and Delete change what is drawn. OK builds it, which can take minutes.'),
       mark('Inspect checks the part and changes nothing on it: press Run, and the answer stands in the box. Two are not like the rest: “Fit a feature again” changes a number of the part to what the scan has, and Cutaway cuts only the view open.'),
     ],
   },

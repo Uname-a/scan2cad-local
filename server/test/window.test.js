@@ -290,6 +290,26 @@ test('a finished part at 1280 × 800: its sentence, Save STEP, the whole view an
   await level('simple')
 })
 
+/** The heights a view is drawn at, frame by frame, from the page's start until `there` and a moment more. */
+async function heights(sel, hash, there) {
+  const source = `addEventListener('DOMContentLoaded', () => { const seen = (window.__heights = []); const look = () => { const h = Math.round(document.querySelector(${JSON.stringify(sel)})?.getBoundingClientRect().height ?? 0); if (h && seen.at(-1) !== h) seen.push(h); requestAnimationFrame(look) }; look() })`
+  const { identifier } = await send('Page.addScriptToEvaluateOnNewDocument', { source })
+  await send('Page.navigate', { url: 'about:blank' })
+  await open(hash)
+  await there()
+  await new Promise((r) => setTimeout(r, 600))
+  await drawn()
+  await send('Page.removeScriptToEvaluateOnNewDocument', { identifier })
+  return js('window.__heights')
+}
+test('the 3D view keeps its height from the first frame, as the model and the words under it come in', { skip }, async () => {
+  for (const l of ['engineer', 'simple']) {
+    await level(l)
+    const seen = await heights('#d-viewer', `#job=${ids[5]}`, settle)
+    assert.equal(seen.length, 1, `${l}: ${seen.join(', ')} px`)
+  }
+})
+
 test('the list: a long name whole (up to three lines, as wide fonts need), its picture one view of the part', { skip }, async () => {
   const name = await js(`(() => { const b = [...document.querySelectorAll('#jobs .job')].find((x) => x.textContent.includes(${JSON.stringify(LONG)})); const n = b?.querySelector('.jn'); return n && { cut: n.scrollHeight > n.clientHeight + 1 || n.scrollWidth > n.clientWidth + 1, title: b.title || n.title } })()`)
   assert.ok(name, 'the long name is listed')
@@ -587,8 +607,8 @@ test('the cleanup page: under the Rectangle tool a drag selects, Ctrl + drag tur
   svc.jobs.start(job.id)
   for (const end = Date.now() + LIMIT; Date.now() < end && ['queued', 'running'].includes(svc.jobs.get(job.id).status); ) await new Promise((r) => setTimeout(r, 100))
   assert.equal(svc.jobs.get(job.id).status, 'done', svc.jobs.get(job.id).error ?? '')
-  await open(`#job=${job.id}`)
-  await until("!document.querySelector('#d-clean').hidden && !document.querySelector('#cl-main').hidden && /^2,400 points/.test(document.querySelector('#cl-status').textContent)", 'the cleanup page with its points')
+  const tall = await heights('#cl-view', `#job=${job.id}`, () => until("!document.querySelector('#d-clean').hidden && !document.querySelector('#cl-main').hidden && /^2,400 points/.test(document.querySelector('#cl-status').textContent)", 'the cleanup page with its points'))
+  assert.equal(tall.length, 1, `the view keeps its height as the points come in: ${tall.join(', ')} px`)
   const strip = await where('#cl-strip')
   assert.ok(inView(strip) && strip.onTop, 'the strip of tools on screen')
   const v = await where('#cl-view')

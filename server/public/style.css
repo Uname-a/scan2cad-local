@@ -571,6 +571,8 @@ body.live-on:not(.faces-on) .vtools [data-tool]:not([data-tool="faces"], [data-t
 .vunder { grid-area: under; display: grid; gap: 4px; }
 .vunder > :first-child { margin-top: var(--s2); }
 .vunder p { margin: 0; }
+/* Its line is kept from the start: the words come with the model, and the view over it would shrink then. */
+#v-note { min-height: 1lh; }
 .vpanels { grid-area: panels; display: grid; gap: var(--s2); padding-bottom: var(--s2); }
 .vpanels:not(.open):not(:has(> ol:not([hidden]))) { display: none; }
 .vpanel-head { display: none; }
@@ -625,7 +627,7 @@ body.bench .viewer .scalebar { bottom: max(var(--s3), var(--under, 0px)); }
 #mk-count { flex-basis: 100%; min-height: 1.4em; }
 #mk-count:empty { display: none; }
 #mk-count.bad-text { font-weight: 600; }
-#v-dev-stats:empty, #v-pick:empty, #v-note:empty { display: none; }
+#v-dev-stats:empty, #v-pick:empty { display: none; }
 .legend { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px var(--s4); }
 .legend-scale { flex: 1 1 320px; max-width: 560px; min-width: 0; }
 .legend-bar { height: 10px; border-radius: 3px; border: 1px solid var(--line); }
@@ -1313,8 +1315,8 @@ body:not(.bench) .vpanel { padding-right: 44px; }
 /* Two lines' room whatever tool is held: the view keeps its height, so a shape half drawn stays under the pointer. */
 .clean-under { display: flex; justify-content: space-between; gap: 2px var(--s4); margin: 0; min-height: 2.8em; line-height: 1.4; }
 .clean-under > :last-child { white-space: nowrap; }
-.clean-legend { margin: 0; }
-.clean-legend:empty { display: none; }
+/* Its line is kept while it says nothing: what the colours mean comes with the points, and the view over it would shrink then. */
+.clean-legend { margin: 0; min-height: 1lh; }
 /* The panel (W13): the stage's tabs, the stage, the steps always under it. */
 .clean-side { display: flex; flex-direction: column; gap: var(--s2); font-size: var(--fs-s); min-height: 0; }
 .clean-side h3 { margin: var(--s2) 0 0; font-size: var(--fs-m); }

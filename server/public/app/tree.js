@@ -240,7 +240,23 @@ export function trackChanges() {
   showFeatureStates()
   showAddFeature()
   renderNew()
-  // Asking for a change in words: only with an AI model set up; without one, the way to set one up.
+  showAskWith(busy)
+  keepEdits()
+  $('#t-note').textContent = busy
+    ? tree?.asking
+      ? t('The AI model is making your change…')
+      : tree?.trying
+        ? t('Trying your change against the scan: nothing is kept…')
+        : t('Rebuilding the part with your changes…')
+    : n
+      ? tn(n, '{n} change: rebuilding exports the STEP and STL again and measures the part against the scan.', '{n} changes: rebuilding exports the STEP and STL again and measures the part against the scan.')
+      : tree?.fields
+        ? t('Change a number, then rebuild.')
+        : t('Nothing here has a number to change.')
+}
+
+/** Asking for a change in words: only with an AI model set up; without one, the way to set one up. */
+function showAskWith(busy) {
   const llm = state?.settings?.llm
   const hasModel = Boolean(state?.settings?.pipeline?.useLlm && llm?.model)
   // Open in Studio, a change is asked for there (studio/ask.js).
@@ -257,18 +273,6 @@ export function trackChanges() {
     : busy && tree?.asking
       ? t('The AI model is making your change…')
       : t('The AI model ({model}) makes it, checks it against the scan and exports the part again. Back to the part as built undoes it.', { model: modelNext(null, state, { change: true })?.label ?? llm.model })
-  keepEdits()
-  $('#t-note').textContent = busy
-    ? tree?.asking
-      ? t('The AI model is making your change…')
-      : tree?.trying
-        ? t('Trying your change against the scan: nothing is kept…')
-        : t('Rebuilding the part with your changes…')
-    : n
-      ? tn(n, '{n} change: rebuilding exports the STEP and STL again and measures the part against the scan.', '{n} changes: rebuilding exports the STEP and STL again and measures the part against the scan.')
-      : tree?.fields
-        ? t('Change a number, then rebuild.')
-        : t('Nothing here has a number to change.')
 }
 
 export async function showTree(job) {
@@ -312,6 +316,8 @@ export async function showTree(job) {
     forgetFeature()
   }
   tree = { key, jobId: job.id, busy: false }
+  // Its lines are there before the part's features are read: they stand under the 3D view in Simple, and take their room from it.
+  showAskWith(false)
   let data
   try {
     data = await api(`/api/jobs/${job.id}/model`)

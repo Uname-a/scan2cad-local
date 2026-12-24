@@ -32,7 +32,7 @@ import { syncPlaces } from './places.js'
 import { pickTab, syncTabs, tabAvail } from './tabs.js'
 import { showTree, showTried, tree, treeEdits } from './tree.js'
 import { showUpload, uploads } from './upload.js'
-import { showSections, showViewer, syncSize } from './view.js'
+import { fitViewer, showSections, showViewer, syncSize } from './view.js'
 import { editsKept } from './keptedits.js'
 import { showClean } from '../clean/workspace.js'
 import { modelNext, paidWords } from '../whichmodel.js'
@@ -530,6 +530,8 @@ function renderDetail() {
   $('#d-report').innerHTML = ''
   if (rep) fetch(`/api/jobs/${job.id}/out/${encodeURIComponent(rep.name)}`).then((r) => r.text()).then((md) => detail?.job?.id === job.id && ($('#d-report').innerHTML = mdToHtml(md)))
   syncTabs()
+  // All that takes room from the 3D view is there now: fitted before it is first drawn, not a frame after.
+  fitViewer()
 
   const ol = $('#d-log')
   ol.innerHTML = ''

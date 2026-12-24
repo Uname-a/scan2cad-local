@@ -254,7 +254,7 @@ const AFTER_ALIGN = ['model', 'review', 'export', 'verify', 'report']
  * sticks to the pane's foot (style.css .dtabs, .ask). In the
  * workbench (bench.js) the page's own grid gives it the room there is.
  */
-function fitViewer() {
+export function fitViewer() {
   syncBench()
   if (bench()) return
   const wrap = $('#d-viewer-wrap')

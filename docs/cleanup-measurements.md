@@ -2904,25 +2904,54 @@ again, its mesh made from it.
 ## K80 · One press from a capture to the STEP (24 December)
 
 `server/bench/onepress.mjs`: each scan built by the built-in route from its raw
-cloud (raw) and from the copy cleaned by hand (hand). Shares in %, T 0.1 mm,
-one run each, the machine in use. **Not finished:** a dash is not measured, and
-every figure is from before the turned part's change below.
+cloud (raw) and from the copy cleaned by hand (hand). Shares in %, T 0.1 mm.
+Cover is the share of the hand's mesh within 0.1 and 0.25 mm of the part, fit
+the share of the part within them of that mesh: both against the one mesh, so
+the arms compare by them. "Within T" is the app's own review of the scan it
+modelled, counted by readings on that scan's own mesh, and does not compare
+between two meshes of another fineness (e529f51d: 24,245 readings raw, 181,673
+by hand).
 
-Within T, as the app's own review has it, of the scan it modelled:
+| Revo project | | within T | cover | fit | raw against hand |
+|---|---|---|---|---|---|
+| 3aed2317 | raw | 48.2 | 50.0 / 62.8 | 35.2 / 45.3 | cover at 0.25 mm **7.9 worse**, fit better |
+| | hand | 51.1 | 50.0 / 70.7 | 27.4 / 39.6 | |
+| 72f3b78a | raw | 50.0 | 52.1 / 75.5 | 11.5 / 16.5 | no worse |
+| | hand | 47.6 | 51.8 / 73.3 | 7.7 / 10.8 | |
+| e529f51d | raw | 49.4 | 73.6 / 88.1 | 57.1 / 68.5 | cover **1.2 and 0.7 worse**, fit level |
+| | hand | 76.7 | 74.8 / 88.8 | 56.6 / 68.6 | |
+| f3759c9c | raw | 22.4 | 17.4 / 36.0 | 19.4 / 39.8 | **worse** in all four; see below |
+| | hand | 22.2 | 29.8 / 47.5 | 26.4 / 42.0 | |
+| fc8168ec | raw | 72.8 | 75.4 / 88.7 | 51.4 / 61.5 | no worse |
+| | hand | 69.9 | 72.3 / 87.9 | 47.9 / 59.3 | |
+| 34cf221e | raw | 58.5 | 60.7 / 79.3 | 24.4 / 34.2 | better; not read as raw: the light cleaning |
+| | hand | 4.6 | 5.3 / 13.4 | 0.1 / 0.4 | |
+| 44a8ac6f | raw | 49.2 | 63.2 / 77.8 | 57.1 / 70.4 | **worse**; not read as raw: the light cleaning |
+| | hand | 53.0 | 71.0 / 89.1 | 72.9 / 90.9 | |
 
-| Revo project | raw | hand | |
-|---|---|---|---|
-| 3aed2317 | 2.1 | 51.1 | fails; see below |
-| fc8168ec | 70.4 | 69.9 | raw before the foot's mend |
-| 34cf221e | 58.5 | 4.6 | not read as raw: the light cleaning only |
-| 72f3b78a | 50.0 | – | |
-| f3759c9c | 83.4 | – | raw before the foot's mend |
-| 44a8ac6f | 49.2 | – | not read as raw: the light cleaning only |
-| e529f51d | – | 76.7 | |
+Both arms of 34cf221e and the raw one of 44a8ac6f are of the night before, not
+run again: the first gave way to others at the engine, the second takes 22
+minutes, and no part's reading changed there since.
+
+**K80's "Done when" is not met.** Of the five projects read as raw captures two
+are no worse from the raw capture in cover and fit, three are worse in some of
+it: e529f51d by about a point, 3aed2317 at 0.25 mm, f3759c9c in all.
+
+**f3759c9c comes out one way or another by chance.** The night before, its raw
+arm gave 83.4 within T, cover 68.3 / 81.3, fit 56.3 / 67.2. The route takes the
+scan's own surfaces only where its best profile fits under 20 % of the scan.
+Now the first pass had 15.3 %, kept the surfaces, at 83 %, and had written its
+files; but one call of the last check (`reverse_body_compare_in_deviation`) said
+nothing for 666 s, and the engine's page was closed, "though it may be at work".
+The pass made again on a fresh engine had 22.2 % for the same levels (0.3 % at
+first), so the surfaces were not tried, and the worse part took the good one's
+place. The run was made with the compiler tier off (below), which makes the
+engine slower and may be why it ran past that time. The hand's, 21.2 %, fell on
+the same side of the limit. Not the cleaning, and not run again: 34 minutes, and
+it would not change what is said above.
 
 Made-up scenes, the share of the part within 0.25 mm of the true shape. The
-foot is the table's last ring round it, left on the part before. The hand
-arms are from the run before the foot's mend, and were not run again:
+foot is the table's last ring round it, left on the part before:
 
 | Scene | raw, before the foot | raw, after | hand |
 |---|---|---|---|
@@ -2930,6 +2959,14 @@ arms are from the run before the foot's mend, and were not run again:
 | bracket on a turntable | 74.6 | 99.9 | 45.0 |
 | boss on a table | 69.5 | 100 | 100 |
 | plate among marker blocks | 100 | 100 | 100 |
+
+**The engine's page froze** in Chrome 159 (STUDIO.md W68) in both arms of the
+bracket scene, three runs of three, with and without the turned part's change,
+and in the raw arm of the marker blocks: those runs failed. With
+`SCANLOCAL_ENGINE_TURBOFAN=off` none froze since; the marker blocks' hand arm
+gave the same figures with and without it. Every run from f3759c9c's raw arm on
+was made with it, both sides of every before and after but 3aed2317's: its raw
+arm after the change was run without.
 
 **Why 3aed2317 failed.** Not the cleaning: its mesh covers 97.7 % of the hand's
 within 0.1 mm and 98.1 % of it lies on the hand's. Nor the alignment: each mesh
@@ -2969,6 +3006,13 @@ of the part, fit the share of the part within them of that mesh:
 The sides' normals averaged over 0.79 mm, 67 % ran through one axis, and half
 the profile revolved was kept. It is level with the hand's within 0.1 mm of
 cover, ahead of it in fit, and behind it within T and at 0.25 mm of cover.
+
+**The reference bench, before and after** (`server/bench/run.mjs`, the built-in
+route, the light cleaning off): flange, shaft, bolt, plate, bracket, link,
+housing, block, wedge, corner, the fulcrum, the M12 charger and the fridge
+bracket. All thirteen came out the same, the STL to the byte. The bracket scene
+gave the same figures before and after too. Only 3aed2317's raw capture is read
+by the averaged normals.
 
 **In the running app** (the bracket on a turntable, its clamp the one place in
 doubt; the page worked by hand). The part waited; "Open the cleanup" asked the

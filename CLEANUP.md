@@ -17,7 +17,7 @@ scanning program. What that adds is [phase 7](#phase-7--any-scanners-captures-6-
 
 **Added 23 December:** [phase 8](#phase-8--after-the-hand-tools-a-review-of-every-open-plan-23-december)
 (K80 to K94), from a review of every open plan against the code. K81 is
-built; K80 is built and off, its measuring not finished.
+built; K80 is built, measured and off, its "Done when" not met.
 
 ## The short version
 
@@ -1540,16 +1540,23 @@ on the strip or in the stage it belongs to.
   1.0°. Where they do not meet as read they are now averaged over a small
   patch (`profile.js` turnedAxis): 53 % become 68 %, over the 60 % asked. Of
   49 other meshes and 43 other clouds none is newly taken for turned.
-  The route run
-  with it brings 3aed2317's raw capture from 2.1 to 48.2 % within 0.1 mm
+  The route
+  run with it brings 3aed2317's raw capture from 2.1 to 48.2 % within 0.1 mm
   (51.1 % by hand). "Build the part again" and the last answer building the
   part were tried in the running app and work.
-  **Left.** Not measured yet: the hand arms of 72f3b78a,
-  f3759c9c and 44a8ac6f; the raw arm of e529f51d, and again of f3759c9c and
-  fc8168ec since the foot's mend. 34cf221e and 44a8ac6f
-  do not read as raw captures and get the light cleaning. The setting stays
-  off until "Done when" is met. Figures: `docs/cleanup-measurements.md`
-  ("K80").
+  Thirteen reference parts come out the same to the byte.
+  **"Done when" is not met.** Of the five projects read as raw captures,
+  72f3b78a and fc8168ec are no worse from the raw capture than by hand;
+  e529f51d covers about a point less, 3aed2317 8 points less at 0.25 mm, and
+  f3759c9c is worse throughout in the last run, though far better in one
+  before and in that run's own first pass (83 %). The setting stays off.
+  **Left.** That first pass was thrown away with its files written: a call of
+  the last check took over 11 minutes, the engine was closed as not answering,
+  and the pass made again fell the other side of the route's 20 % limit, under
+  which it takes the scan's own surfaces. 34cf221e and 44a8ac6f do not
+  read as raw captures and get the light cleaning; the second is worse for it.
+  A place with only a tool to settle it by does not count as answered, so it
+  does not send the part on. Figures: `docs/cleanup-measurements.md` ("K80").
 - **K81 · Unsure places, one click each · Both · S · P1.** The one click
   says what it is unsure of (K75) as one line of words and amber balls on
   the scan; nothing can be clicked. Each becomes a line of its own: a click

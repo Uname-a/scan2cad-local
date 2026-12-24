@@ -597,7 +597,8 @@ the plan that owns it:
   built app's own check (W71, needs an installer). Its table "Where it
   stands" says for each what was seen and what was not tried, and phase 6 (W73 on) holds what is left.
 - The cleanup: `CLEANUP.md` phase 8 (K80 to K94): K81 built, K80 built and
-  off by default until it is measured whole, the rest not built.
+  measured, off by default as it is not yet as good as by hand on every scan,
+  the rest not built.
 - New functions: `ROADMAP.md` A9, B7, B8, D8 and D9, not built.
 - The page's own views on the graphics card: `GPU.md` GP26 and GP27, not
   built.

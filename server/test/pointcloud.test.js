@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { readPointCloud, estimateNormals, thin, cloudToSplats, writeSplatStl, orientNormals } from '../src/pointcloud.js'
+import { readPointCloud, nearest, estimateNormals, thin, cloudToSplats, writeSplatStl, orientNormals } from '../src/pointcloud.js'
 import { readStl } from '../src/verify.js'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scan2cad-pc-'))
@@ -290,4 +290,27 @@ test('a point that is not a number is left out whatever the reader; one stray fa
   // With no stray the whole box is kept.
   const plate = P.subarray(0, 3 * (n - 1))
   assert.deepEqual(bulkBounds(plate, n - 1).max.map((v) => +v.toFixed(3)), [99.5, 49.5, 0.06])
+})
+
+test('the nearest neighbours: those a search of every point finds, for every point or every so many', () => {
+  // Points on two sheets, a stray far off among them; the neighbours checked where the search is sure to look that far.
+  let r = 9
+  const R = () => (r = (r * 1664525 + 1013904223) % 4294967296) / 4294967296
+  const n = 1500
+  const P = new Float32Array(3 * n)
+  for (let i = 0; i < n; i++) P.set([30 * R(), 20 * R(), i % 2 ? 0.02 * R() : 4 + R()], 3 * i)
+  P.set([400, 0, 0], 3 * 700)
+  const k = 5
+  const got = nearest(P, n, k)
+  const far = (i, j) => (P[3 * i] - P[3 * j]) ** 2 + (P[3 * i + 1] - P[3 * j + 1]) ** 2 + (P[3 * i + 2] - P[3 * j + 2]) ** 2
+  let sure = 0
+  for (let i = 0; i < n; i++) {
+    const want = Array.from({ length: n }, (_, j) => j).filter((j) => j !== i).sort((a, b) => far(i, a) - far(i, b)).slice(0, k)
+    if (far(i, want[k - 1]) > 3) continue
+    sure++
+    assert.deepEqual([...got.subarray(k * i, k * i + k)].map((j) => far(i, j)), want.map((j) => far(i, j)), `point ${i}`)
+  }
+  assert.ok(sure > 1000, `${sure} checked`)
+  const some = nearest(P, n, k, 7)
+  for (let i = 0; i < n; i++) assert.deepEqual([...some.subarray(k * i, k * i + k)], i % 7 ? Array(k).fill(-1) : [...got.subarray(k * i, k * i + k)])
 })

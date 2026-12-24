@@ -77,6 +77,11 @@ export class Grid {
     }
   }
 
+  /** Cell (x, y, z)'s slot of the table: its points are order[start[slot] … + len[slot]); −1 where it holds none. */
+  slotAt(x, y, z) {
+    return this.#slot(x, y, z)
+  }
+
   /** fn(j, d²) for every point within r of (x, y, z); fn returning false stops. */
   near(x, y, z, r, fn) {
     const c = this.cell

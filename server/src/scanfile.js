@@ -473,8 +473,14 @@ export function stretchScan(src, dst, k) {
   } else throw new Error(`A ${e.toUpperCase()} cannot be scaled along one axis here`)
 }
 
-/** A point cloud held in memory ({ positions, normals, count }) scaled the same way, its normals turned with it. */
-export function stretchCloud({ positions: P, normals: N, count }, k) {
+/**
+ * A point cloud held in memory ({ positions, normals, count }) scaled the same way, its normals turned with it. How far
+ * apart its points were (spacing, radii: pointcloud.js cloudToSplats) is so no more: taken off, to be worked out again.
+ */
+export function stretchCloud(cloud, k) {
+  const { positions: P, normals: N, count } = cloud
+  delete cloud.spacing
+  delete cloud.radii
   for (let i = 0; i < count; i++) {
     const o = 3 * i
     for (let a = 0; a < 3; a++) P[o + a] *= k[a]

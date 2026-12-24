@@ -24,6 +24,7 @@ import { textureOfJob } from './texture.js'
 import { framesTextureOfJob } from '../capture/frametexture.js'
 import { selfCheck } from './selfcheck.js'
 import { cardWords, openCard } from './card.js'
+import { cardHostNow } from './cardhost.js'
 
 const buffersOf = (o) => Object.values(o).filter((v) => ArrayBuffer.isView(v)).map((v) => v.buffer)
 
@@ -92,17 +93,12 @@ const TASKS = {
   },
 }
 
-/** The graphics card's page (cardhost.js), where the service has one: a task's worker asks it for its searches. */
-let cardHost = null
-export const useCardHost = (host) => {
-  cardHost = host
-}
-
 /** One task in a worker of its own; its log lines passed on as they come. Cancelling stops the worker. */
 export function apart(task, args, { log = () => {}, signal } = {}) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(Object.assign(new Error('Cancelled'), { code: 'cancelled' }))
-    const host = cardHost?.wanted() ? cardHost : null
+    // The graphics card's page, where the service has one: the task's worker asks it for its searches.
+    const host = cardHostNow()
     const w = new Worker(new URL(import.meta.url), { workerData: { cleanTask: task, args, card: Boolean(host) } })
     let settled = false
     const settle = (fn, v) => {

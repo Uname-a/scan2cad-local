@@ -64,7 +64,7 @@ flowchart TB
 | **The engine client** | The service's one door to Banana Scan. An MCP client that starts `banana-scan-mcp` as a child process over stdio, makes sure a page is paired, and turns every engine tool call into a result or an `EngineError`. Every pipeline stage and the AI model go through `call()`. | `server/src/engine.js` |
 | **banana-scan-mcp** | Banana Scan's own agent server, unchanged. It serves the built page (`--serve engine/dist`) and listens for it on a WebSocket, and offers the page's commands as MCP tools. | `engine/mcp` |
 | **The Banana Scan page** | Where the scan work happens: Banana Scan is a web app (WebGL, workers, WebAssembly CAD kernel). In the desktop app it runs in an offscreen window; with the service run on its own, in a Chrome or Edge the service starts headless and drives over a pipe. | `engine/dist`; `desktop/engine-window.cjs`, `server/src/browser.js` |
-| **The graphics card's page** | Where a cleanup's neighbour searches run on the card (GPU.md GP15): a page of the service's own, WebGPU only, opened at the first search that wants it. The task's worker asks and waits (`card.js`), the service's thread hands the search to the page and its answers back (`cardhost.js`). | `server/src/cloud/cardpage.js`; `desktop/card-window.cjs`, `server/src/browser.js` |
+| **The graphics card's page** | Where a cleanup's neighbour searches run on the card (GPU.md GP15), and a large cloud's winding number as it is closed (GP17): a page of the service's own, WebGPU only, opened at the first search that wants it. The task's worker asks and waits (`card.js`), the service's thread hands the search to the page and its answers back (`cardhost.js`). | `server/src/cloud/cardpage.js`; `desktop/card-window.cjs`, `server/src/browser.js` |
 | **The AI model** | Optional. A cloud provider (OpenAI-compatible or Anthropic's API), or a model on this computer: the built-in `llama-server`, Ollama or LM Studio. Without one, the built-in route models prismatic parts from profiles. | `server/src/llm.js`, `providers.js`, `localModels.js`, `profile.js` |
 | **scan2cad-mcp** | The app as an MCP server, for the person's own agent to model a scan in the app's model's place. It finds the running app through `control.json` (or starts it hidden) and calls the service. The agent gets the same brief and the same four tools as the app's model. | `server/bin/scan2cad-mcp.mjs`, `server/src/external.js`, `mcpb.js` |
 
@@ -203,7 +203,7 @@ separate programs:
 |---|---|
 | How the engine is started, its port, token or environment | `server/src/engine.js`, `config.js` |
 | Where the page runs | `desktop/engine-window.cjs` (desktop), `server/src/browser.js` (service alone) |
-| What a cleanup's searches do on the graphics card | `server/src/cloud/card.js` (the worker's side), `cardhost.js`, `cardpage.js` (the kernel) |
+| What a cleanup's searches do on the graphics card | `server/src/cloud/card.js` (the worker's side), `cardwind.js` (the closed skin's), `cardhost.js`, `cardpage.js` (the kernels) |
 | A stage of the pipeline, or which tools it calls | `server/src/pipeline.js` and the module named in the diagram |
 | What the AI model may call, its brief, budget and fence | `server/src/agent.js` |
 | The built-in route | `server/src/profile.js`, `scanholes.js`, `pockets.js`, `freeform.js` |

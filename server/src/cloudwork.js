@@ -8,6 +8,8 @@
 // points come back as typed arrays handed over, not copied.
 
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
+import { cardWords, openCard } from './cloud/card.js'
+import { cardHostNow } from './cloud/cardhost.js'
 import { cloudToSplats } from './pointcloud.js'
 import { closeCloud, writeMeshStl } from './closecloud.js'
 import { checkStl } from './verify.js'
@@ -17,7 +19,7 @@ import { measureCalibration } from './calibration.js'
 const TASKS = {
   splats: ({ input, outFile, maxPoints }, log) => {
     const r = cloudToSplats(input, outFile, { log, ...(maxPoints ? { maxPoints } : {}) })
-    return { result: r, transfer: [r.data.positions.buffer, r.data.normals.buffer] }
+    return { result: r, transfer: [r.data.positions.buffer, r.data.normals.buffer, r.data.radii.buffer] }
   },
   // all: every triangle, the side never scanned drawn across too (a cleanup's closed mesh); else the scanned ones.
   close: ({ data, file, all = false, cells }) => {
@@ -37,12 +39,15 @@ const TASKS = {
 function apart(task, args, { log = () => {}, signal, transfer = [] } = {}) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(Object.assign(new Error('Cancelled'), { code: 'cancelled' }))
-    const w = new Worker(new URL(import.meta.url), { workerData: { cloudTask: task, args }, transferList: [...new Set(transfer)] })
+    // The graphics card's page, where the service has one: closing a large cloud asks it (GPU.md GP17).
+    const host = task === 'close' ? cardHostNow() : null
+    const w = new Worker(new URL(import.meta.url), { workerData: { cloudTask: task, args, card: Boolean(host) }, transferList: [...new Set(transfer)] })
     let settled = false
     const settle = (fn, v) => {
       if (settled) return
       settled = true
       signal?.removeEventListener('abort', onAbort)
+      host?.drop(w)
       fn(v)
     }
     const onAbort = () => {
@@ -51,7 +56,8 @@ function apart(task, args, { log = () => {}, signal, transfer = [] } = {}) {
     }
     signal?.addEventListener('abort', onAbort, { once: true })
     w.on('message', (m) => {
-      if (m.log !== undefined) log(m.log)
+      if (m.card) host?.handle(w, m.card)
+      else if (m.log !== undefined) log(m.log)
       else if (m.error !== undefined) settle(reject, Object.assign(new Error(m.error), m.code ? { code: m.code } : {}))
       else settle(resolve, m.result)
     })
@@ -68,7 +74,7 @@ export const cloudToSplatsApart = (input, outFile, { log, signal, maxPoints } = 
  * { triangles (a count), cell, spacing, inferredArea }. The cloud's arrays
  * are copied over, so the caller's stay whole.
  */
-export const closeCloudApart = (data, file, { signal, all = false, cells } = {}) => apart('close', { data, file, all, cells }, { signal })
+export const closeCloudApart = (data, file, { log, signal, all = false, cells } = {}) => apart('close', { data, file, all, cells }, { log, signal })
 
 /** checkStl (verify.js), off the service's thread. */
 export const checkStlApart = (file, { signal } = {}) => apart('check', { file }, { signal })
@@ -81,8 +87,11 @@ export const calibrateApart = (file, mmPerUnit, readings, { signal } = {}) => ap
 
 // Run as that worker.
 if (!isMainThread && workerData?.cloudTask) {
+  if (workerData.card) openCard((card) => parentPort.postMessage({ card }))
   try {
     const { result, transfer } = TASKS[workerData.cloudTask](workerData.args, (line) => parentPort.postMessage({ log: line }))
+    const words = cardWords()
+    if (words) parentPort.postMessage({ log: words })
     parentPort.postMessage({ result }, [...new Set(transfer ?? [])])
   } catch (err) {
     parentPort.postMessage({ error: err.message, code: err.code })

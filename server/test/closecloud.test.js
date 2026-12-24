@@ -2,6 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { closeCloud, manifoldMesh, surfaceNets, withoutCrumbs } from '../src/closecloud.js'
+import { localRadii, medianSpacing } from '../src/pointcloud.js'
 import { box, cyl, diff, union, volumeOf } from '../bench/shapes.js'
 import { makeScan } from '../bench/parts.js'
 
@@ -172,4 +173,23 @@ test('points along a line, none near another, get a cell no finer than the line 
   const m = closeCloud({ positions, normals, count: n })
   assert.ok(m.cell >= 58 / 20000, `cell ${m.cell}`)
   assert.ok(Date.now() - t < 20000)
+})
+
+test('a skin of more than 2.1 million vertices: its edges are not taken for one another', () => {
+  // Four corners past 2^21: numbered u × 2^32 + v, edges to neighbouring vertices came out the same number, and the
+  // skin of a large part was split in thousands of places, some of its vertices no numbers.
+  const base = 2 ** 21 + 10
+  const a = tet([0, 0, 0], 10, base)
+  const positions = new Float64Array(3 * (base + 4))
+  positions.set(a.P, 3 * base)
+  const m = manifoldMesh({ positions, triangles: Uint32Array.from(a.T) })
+  assert.equal(m.split, 0)
+  assert.equal(m.positions.length, 12)
+  assert.ok(Math.abs(volumeOf(m) - 1000 / 6) < 1e-9)
+})
+
+test('the points\' spacing and reach handed on by the step before give the same skin', () => {
+  const c = cloudOf({ part: cyl('z', [0, 0, 0], 6, 0, 9), bounds: [[-6, -6, 0], [6, 6, 9]], cell: 0.4, hidden: [{ normal: [0, 0, -1], minDot: 0.9 }], markers: [], pose: at, seed: 6 })
+  const spacing = medianSpacing(c.positions, c.count)
+  assert.deepEqual(closeCloud({ ...c, spacing, radii: localRadii(c.positions, c.count, 6) }), closeCloud(c))
 })

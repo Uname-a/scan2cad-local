@@ -125,6 +125,18 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   same results, STEP and STL as on the engine before. The AI model may use the
   two new mesh tools, `mesh_find_bores` and `mesh_resize_bore`.
 
+- **A large part's mesh is no longer damaged, and closing a cloud takes about
+  a fifth of the time.** A mesh of more than 2.1 million vertices (a large
+  part at Fine) had edges taken for one another as it was closed: the skin of
+  a 570 mm part was split in 157,000 places where 8,600 were right, had
+  vertices that were no numbers, and its sides never scanned were not left
+  open. In 0.12.0; a large part meshed at Fine with it is worth meshing again.
+  Closing now also works each distance and each inside-or-outside out once,
+  not up to eight times: 222 s of processor time became 41 on a scan of 2.9
+  million points at Fine, 28 became 6 on a small one at Quick. On the largest clouds the graphics
+  card tells inside from outside, 31 s; the job's log says so. The meshes are
+  otherwise the same to the last bit, with a card or without.
+
 - **Cleaning a scan is faster on a computer with a graphics card.** The
   searches for each point's nearest neighbours, under the stray points, the
   doubled layers, the smoothing, the normals and the marker dots, run on the

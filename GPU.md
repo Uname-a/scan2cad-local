@@ -11,7 +11,9 @@ every reading of the three bench parts agrees with the processor's to
 2e-6 mm (GP6), once a fault in the engine's search on long thin faces was
 mended. A cleanup's neighbour searches run on the card too (GP15), and so
 does the deviation map's facing search (GP10): the plate's map on the
-reference in 1.2 s for 25.2, its whole run in 34 to 40 s for 62.
+reference in 1.2 s for 25.2, its whole run in 34 to 40 s for 62. Closing a
+large cloud asks the card what is inside (GP17); most of what that item
+gained, 222 s to 41, came from work the processor did several times over.
 
 `engine.json` pins Banana Scan `e9fc3e7` (23 December, its 0.15.11), which
 holds that mend (`5ab8a13`) and the facing search (`564e431`; its pull
@@ -739,8 +741,56 @@ suits a card, but Node has no WebGPU of its own. The largest piece here.
 - [ ] **GP16 · P3 · Scans placed on one another.** The description of each
   point (FPFH), the scoring of the rough fits (RANSAC) and the fine fit's
   pairing (`cloud/register.js`).
-- [ ] **GP17 · P3 · The closed skin.** The winding number at every cell of
+- [x] **GP17 · P3 · The closed skin.** The winding number at every cell of
   the grid, summed over the points (`closecloud.js`).
+
+  **Done (23 December).** Clocked first, stage by stage, and the card was not
+  the first thing to do. The winding number was 40 to 50 % of the closing,
+  but read up to eight times at one place (a brick's nodes are its
+  neighbours' too); each point's distance to its neighbours was worked out
+  again though the step before had it; the skin was drawn through a lookup a
+  node. Each is now done once (`nearest`, `windingTree`, `sparseNets`,
+  `scannedOf`, `manifoldMesh`), on every computer.
+
+  **Then the card**, for what is left of it on large clouds: 400,000 brick
+  corners and more (`cloud/cardwind.js`, a second kernel in
+  `cloud/cardpage.js`, by GP15's page and its fallbacks). It walks the
+  processor's own tree. Places are counted in whole steps of the grid and
+  points kept from the grid's node nearest them, so that single precision is
+  as good 200 mm out as at the corner. With each reading it works out how far
+  off it can be; past 1e-4, or where a cluster lies just at the limit of
+  being far, it leaves the place to the processor (0.2 % of them). The skin
+  asks only which side of a half a reading or a blend of eight is on: one
+  within 2e-4 of it is read again on the processor. So the mesh is the same to
+  the last bit.
+
+  **run** (the RTX 5070 Ti; Revo clouds; seconds of processor time, the
+  machine being shared, each against the code before):
+
+  | Cloud | Points | Before | Processor | Card |
+  |---|---|---|---|---|
+  | 8651cd4d, Quick | 315,267 | 27.5 | 6.2 | not asked |
+  | Merge_05, Quick | 374,022 | 31.8 | 4.9 | not asked |
+  | 12a751e2, Fine | 485,536 | 40.4 | 8.2 | not asked |
+  | fc8168ec, Fine | 892,930 | 60.2 | 9.8 | – |
+  | 59c08636 (570 mm), Fine | 2,012,614 | 130.5 | 25.8 to 37.4 | 27.4 |
+  | b33f7c38 (280 mm), Fine | 2,880,632 | 187.3 to 222 | 37.3 to 40.6 | 31.3 |
+
+  Where two figures stand, the lower is from a quieter hour. The card saved
+  9 to 10 s of the two largest, run one after the other with the processor
+  (37.4 and 40.6 there); its own part took 1.6 and 3.0 s, the page's opening
+  included. 26 million places read both ways on the cap: at most 2.3e-6
+  apart.
+
+  Every mesh is the one the code before made, compared by hash, but for the
+  two largest, where that code was wrong: it numbered an edge u × 2^32 + v,
+  which past 2.1 million vertices no double holds, and took edges for one
+  another (157,031 split for 8,587, 45 vertices no numbers, nothing left
+  open; in 0.12.0). With that number alone mended, the code before gives the
+  same two meshes.
+
+  **To check** with GP7 and GP23: on built-in graphics, whether 400,000 is
+  the right floor.
 - [ ] **GP18 · P3 · The cloud's pictures** (`cloud/pictures.js`). Splats into
   a depth buffer; small beside the rest. Likely left as it is.
 

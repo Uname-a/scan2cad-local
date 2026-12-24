@@ -214,6 +214,23 @@ body.sketching :is(#st-tabs, #st-tools, #st-side, .st-undo, #st-search, #st-rese
 .wz-left { display: grid; gap: var(--s2); }
 .wz-left p { margin: 0; }
 .wz-left .cut-line { flex-wrap: wrap; }
+/* "Fit as meant" (asmeant.js). */
+.am-parts, .am-rules, .am-numbers { display: grid; gap: var(--s2); }
+.am-parts[hidden] { display: none; }
+.am-parts p { margin: 0; }
+.am-rule { align-items: flex-start; }
+.am-rule > input { margin-top: 3px; }
+.am-rule > span > span { display: block; }
+.am-rule:has(input:disabled) { opacity: .5; }
+.am-number { display: grid; gap: var(--s1); }
+.am-number .am-of { flex: 1; min-width: 0; }
+.am-number .cut-line input { flex: 0 0 84px; }
+.am-number .cut-chips button { font-size: var(--fs-xs); padding: 2px 8px; }
+.am-number .cut-chips button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft, var(--soft)); }
+.am-far { color: var(--bad); }
+.am-each { width: 100%; border-collapse: collapse; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.am-each :is(th, td) { padding: 2px 4px; text-align: right; font-weight: 400; }
+.am-each tr > :first-child { text-align: left; }
 
 /* ---- The foot ---- */
 .st-foot { display: flex; align-items: center; gap: var(--s4); min-height: 26px; padding: 2px var(--s3); background: var(--panel); border-top: 1px solid var(--line); font-size: var(--fs-xs); white-space: nowrap; }

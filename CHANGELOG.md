@@ -7,6 +7,13 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Fits held to what was meant.** *Fit as meant* on Studio's Reference tab
+  takes faces of the scan and says what they nearly keep: one direction, one
+  size, one axis, a bolt circle evenly spaced, one plane, the zero point. Beside
+  each size stand the round and the standard numbers near it, "6.6 · M6
+  clearance". Each has how far off it is in the scan's own scatter; what the scan
+  cannot tell from exact is ticked. The fits are drawn over the scan first, with
+  how far each face then lies off, and OK makes them all in one step.
 - **How far the scan is off, while you drag.** *Accuracy* at the foot of Studio
   opens a panel that stays open: the share within the tolerance, a histogram,
   the worst places, and the scan in its colours over the part. As you drag an

@@ -160,6 +160,7 @@ export function regionOffers(open, known) {
     ...(kinds.size === 1 && SHAPE[some[0].kind] ? [{ label: t('One fit to all'), icon: all[some[0].kind][0].icon, run: on(async (r, list) => show(await fitThere(SHAPE[r.kind], list.map((x) => x.id), { quiet: true }))) }] : []),
     ...(known('wizard-extrude') && !turned ? [{ label: t('Extrude'), icon: 'wizardExtrude', run: on((r, list) => open('wizard-extrude', { regions: list.map((x) => x.id) })) }] : []),
     ...(known('wizard-revolve') && turned ? [{ label: t('Revolve'), icon: 'wizardRevolve', run: on((r, list) => open('wizard-revolve', { regions: list.map((x) => x.id) })) }] : []),
+    ...(known('as-meant') ? [{ label: t('As meant'), icon: 'asMeant', run: on((r, list) => open('as-meant', { regions: list.map((x) => x.id) })) }] : []),
     { label: t('Merge'), icon: 'regionMerge', run: go('merge') },
   ]
 }

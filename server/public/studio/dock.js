@@ -189,7 +189,7 @@ function draw() {
   parts.within.textContent = none ? t('Not measured') : tu('within ±{T} mm', { T: len(T) })
   const facts = [d?.read ? tu('typically {rms} mm off', { rms: len(d.rms, 3) }) : '', d?.read ? tn(d.read, '{n} point', '{n} points') : '']
   parts.facts.textContent = facts.filter(Boolean).join(' · ')
-  parts.how.textContent = !d ? '' : d.live ? t('As you drag, by the app’s own measure') : d.waits ? t('Coloured again when the drag rests') : engines ? t('Measured by the engine') : t('By the app’s own measure')
+  parts.how.textContent = none ? '' : d.live ? t('As you drag, by the app’s own measure') : d.waits ? t('Coloured again when the drag rests') : engines ? t('Measured by the engine') : t('By the app’s own measure')
   parts.of.textContent = only ? (d?.of ?? t('Pick a face, a feature or a region, or drag a handle')) : t('The whole part')
   if (d) drawBars(parts.bars, d.bars, T, R)
   parts.scale.style.background = legendGradient(T, R)

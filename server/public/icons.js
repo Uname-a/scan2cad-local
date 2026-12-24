@@ -124,6 +124,7 @@ export const ICONS = {
 
   // ---- Studio: reference
   refPlane: p('M3 17l4.5-10H21l-4.5 10z') + dot(12, 12, 1.2),
+  asMeant: '<circle cx="12" cy="12" r="2.5"/><circle cx="12" cy="12" r="8" stroke-dasharray="2.6 2.4"/><circle cx="12" cy="4" r="1.6"/><circle cx="18.9" cy="16" r="1.6"/><circle cx="5.1" cy="16" r="1.6"/>',
   refCylinder: '<ellipse cx="12" cy="6" rx="6" ry="2.5"/>' + p('M6 6v12c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5V6'),
   refCone: p('M12 3L5 18c0 1.5 3 2.7 7 2.7s7-1.2 7-2.7z') + dash('M5 18c0-1.5 3-2.5 7-2.5s7 1 7 2.5', '2 2'),
   refSphere: ring(12, 12, 8.5) + '<ellipse cx="12" cy="12" rx="8.5" ry="3"/>',

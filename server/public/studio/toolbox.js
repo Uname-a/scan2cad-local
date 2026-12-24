@@ -22,6 +22,7 @@ import { folded } from './plaintext.js'
 import { pickTaken, schemaForm } from './form.js'
 import { wantsBody } from './needsbody.js'
 import { changesOf, pickResolver, sharedDefs } from './formmodel.js'
+import { asMeantForm } from './asmeant.js'
 import { showDock } from './dock.js'
 import { showHandle } from './handle.js'
 import { longText } from './longtext.js'
@@ -73,6 +74,7 @@ const OWN = {
   cut: { form: cutForm, ok: mark('Make the sketch'), wait: mark('There is no cut of the scan there yet'), then: (r, { before }) => editSketch(r.json.feature?.id ?? r.json.id, { before }) },
   ...Object.fromEntries(Object.keys(WIZARDS).map((k) => [`wizard-${k}`, { form: wizardForm(k), ok: mark('OK'), wait: mark('Nothing is built yet: pick on the scan first'), then: (r) => joinSteps(r.from, session.state.steps) }])),
   'wizard-all': { form: everyForm, ok: mark('Keep'), wait: mark('Nothing is made yet'), then: (r) => joinSteps(r.from, session.state.steps) },
+  'as-meant': { form: asMeantForm, ok: mark('OK'), wait: mark('Pick faces of the scan first'), then: (r) => joinSteps(r.from, session.state.steps) },
   align: { form: alignForm, ok: mark('OK'), wait: mark('Nothing turns the scan yet'), then: () => refreshShape() },
 }
 

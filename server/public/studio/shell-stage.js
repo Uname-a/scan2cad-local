@@ -518,6 +518,19 @@ export function createStage(el, { cubeHost = null } = {}) {
     draw()
   }
 
+  /** Places of the scan in colours of their own, over all but what hides them: three numbers each; null takes them away. */
+  let missPoints = null
+  function setMisses(P, colours) {
+    drop(missPoints)
+    missPoints = null
+    if (P) {
+      const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(P, 3)).setAttribute('color', new THREE.BufferAttribute(colours, 3))
+      missPoints = new THREE.Points(g, nearer(new THREE.PointsMaterial({ size: 4, sizeAttenuation: false, vertexColors: true })))
+      scene.add(missPoints)
+    }
+    draw()
+  }
+
   /** What a tool is about to make, light and seen through the part: { triangles, lines }, flat lists of places (handlemath.js ghostOf); null takes it away. */
   const ghostGroup = new THREE.Group()
   scene.add(ghostGroup)
@@ -936,6 +949,7 @@ export function createStage(el, { cubeHost = null } = {}) {
     },
     setLit,
     setMarks,
+    setMisses,
     /** As viewer.js: the part's surface { positions, index }, or null; and a turn to a place of it (places.js sightOf), which then stands so many px right of the view's middle. */
     surface: () => (part?.read ? { positions: part.read.positions, index: part.read.indices } : part?.soup ? { positions: part.soup.positions, index: null } : null),
     lookAt({ at, dir }, reach, right = 0) {

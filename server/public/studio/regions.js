@@ -119,6 +119,16 @@ export function hitAt(e, past = null) {
   return got ? { triangle: got.triangle, point: got.point, at: placed(m, got.point), far: got.distance } : null
 }
 
+/** The triangles of some regions as they lie in the part, nine numbers each. */
+export function regionSoup(ids) {
+  const are = new Set(ids)
+  const P = scanNow()?.geometry.getAttribute('position').array
+  const m = moved()
+  const out = []
+  if (P && labels) for (let i = 0; i < labels.length; i++) if (are.has(labels[i])) for (let k = 0; k < 3; k++) out.push(...placed(m, [P[9 * i + 3 * k], P[9 * i + 3 * k + 1], P[9 * i + 3 * k + 2]]))
+  return Float32Array.from(out)
+}
+
 /** Whether the triangles stand in the view, and alone. */
 const asking = () => wanted > 0
 let wanted = 0

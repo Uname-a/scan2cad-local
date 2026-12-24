@@ -21,6 +21,7 @@ import { commandOfKey, toolKeysFree } from './keys.js'
 import { initObjects, removeElement } from './objects.js'
 import { initPalette, openPalette } from './palette.js'
 import { initPickBar, takeKey } from './pickbar.js'
+import { initDock } from './dock.js'
 import { initRibbon } from './ribbon.js'
 import { beat, canStep, discard, keep, on, open, redo, reset, session, stepWord, undo } from './session.js'
 import { step } from './shell-act.js'
@@ -358,6 +359,7 @@ async function main() {
   initHistory($('#st-history'))
   initRegions($('#st-view'))
   initPickBar()
+  initDock()
   initRibbon()
   initEdges()
   on('ended', over)

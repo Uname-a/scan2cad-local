@@ -17,6 +17,7 @@ import { num } from '../format.js'
 import { t, tn } from '../i18n.js'
 import { dragStep } from '../lengthfield.js'
 import { inches, lenText } from '../lengths.js'
+import { follow as tellDock } from './dock.js'
 import { alongLine, angleAt, ghostOf, handleOf, hasHandle, numberFor, stepAt, turned } from './handlemath.js'
 import { featureFull, session } from './session.js'
 import { $ } from './shell-ui.js'
@@ -119,6 +120,7 @@ function lay() {
   // What is built is seen itself.
   const built = now && open.built && JSON.stringify(open.built) === JSON.stringify(open.value)
   viewer().setGhost(now?.whole && !built ? ghostOf(now) : null)
+  tellDock(open, now, Boolean(now?.whole && !built))
   place()
   if (!now) return
   const { grip, title } = parts

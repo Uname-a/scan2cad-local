@@ -22,6 +22,7 @@ import { folded } from './plaintext.js'
 import { pickTaken, schemaForm } from './form.js'
 import { wantsBody } from './needsbody.js'
 import { changesOf, pickResolver, sharedDefs } from './formmodel.js'
+import { showDock } from './dock.js'
 import { showHandle } from './handle.js'
 import { longText } from './longtext.js'
 import { noteUsed } from './keys.js'
@@ -107,6 +108,7 @@ export async function openCommand(id, preset = {}, from = null) {
   // A shape to be fitted, with triangles selected or a region picked: to those, at once.
   if (SHAPES[id] && !Object.keys(preset).length && (await fitChosen(SHAPES[id]))) return noteUsed(`c:${id}`)
   if (entry.action === 'cutaway') return (noteUsed(`c:${id}`), openCutaway())
+  if (entry.action === 'dock') return (noteUsed(`c:${id}`), showDock())
   if (entry.action === 'sketch') return (await settle()) ? (noteUsed(`c:${id}`), editSketch(preset.id)) : undefined
   await openBox({ id, entry, over, given, edge: from?.type === 'edge' ? edgeOf(from) : null, title: t(entry.label), tip: t(entry.tip), icon: entry.icon, kind: entry.kind, def: entry.tool ? toolDef(entry.tool) : null, wants: wantsBody(entry) }, given)
 }

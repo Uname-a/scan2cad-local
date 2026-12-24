@@ -7,6 +7,13 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **How far the scan is off, while you drag.** *Accuracy* at the foot of Studio
+  opens a panel that stays open: the share within the tolerance, a histogram,
+  the worst places, and the scan in its colours over the part. As you drag an
+  extrude, a revolve or a round, the colours and the figure follow at once; when
+  you let go, the engine's own figure takes their place. The tolerance and the
+  range are typed or dragged on the colour bar, and "Only what I am working on"
+  leaves out the rest.
 - **Several things picked at once in Studio, and only the kind you mean.** A
   row of small pictures at the foot of the view says what a click takes: scan
   points, regions, elements, sketches, faces, edges, corners or bodies. Shift

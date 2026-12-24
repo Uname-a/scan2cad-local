@@ -175,11 +175,19 @@ export function setLook(next) {
   syncBar()
 }
 
+/** The accuracy dock (dock.js) is open: it has the colours' bar, and the scan shows its colours over the part whatever the look. */
+let dockOn = false
+export function setAccuracy(yes) {
+  dockOn = yes
+  stage?.setAccuracy(yes)
+  syncBar()
+}
+
 /** The colour bar down the right edge: its colours, and its limits. */
 function syncBar() {
   const bar = $('#st-bar')
   const d = stage?.deviation()
-  bar.hidden = look !== 'deviation' || !d
+  bar.hidden = look !== 'deviation' || !d || dockOn
   if (bar.hidden) return
   $('#st-bar-none').hidden = d.measured
   $('#st-bar-scale').style.background = legendGradient(d.T, d.R).replace('to right', 'to top')
@@ -205,7 +213,10 @@ let pointsIn = null
 function laidScan() {
   const pose = session.state?.scan?.pose ?? null
   const move = between(pointsIn, pose)
-  if (move && stage?.has().scan) stage.moveScan(columns(move))
+  if (move && stage?.has().scan) {
+    stage.moveScan(columns(move))
+    emit('laid')
+  }
   pointsIn = pose
 }
 
@@ -244,6 +255,7 @@ async function showShape(shape) {
   relight()
   syncBar()
   cutAgain()
+  emit('laid')
 }
 
 /** Faces and edges picked are of the shape before: let go. */

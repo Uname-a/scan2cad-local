@@ -127,6 +127,10 @@ What a click takes (`PARITY.md` X40) was tried on the bench bracket: the bar of
 kinds, an edge's loop, windows both ways, the list of what lies under the
 pointer, and seventeen edges given to one Round.
 
+The accuracy panel (X29) was tried on the same part: a round and an extrude
+dragged with it open, the tolerance and the range dragged on its bar, the worst
+places, a face picked with "Only what I am working on".
+
 ## Worth knowing
 
 - **Shell, Delete a face**: OK pressed while faces were still being picked used

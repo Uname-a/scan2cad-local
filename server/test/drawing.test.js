@@ -72,6 +72,25 @@ test("the bench plate's drawing has its eight sizes, each once, on one sheet", a
   assert.ok(!texts(sheetOf(read, result())).some((s) => /counterbore/.test(s)), 'a hole straight through is no counterbore')
 })
 
+test('a hole through the part is through however the part is turned, one with a skin left over it is not', async () => {
+  const stub = less(k.fuse(k.makeCylinder(30, 8.05), k.makeCylinder(15, 20.05)), drill(0, 0, 8), drill(23, 0, 3.3, -1, 9.049))
+  for (const [x, turn] of [[0, 0], [1, 0.4], [2, 1.1], [3, 2.7]]) {
+    const c = Math.cos(turn)
+    const s = Math.sin(turn)
+    const lean = { x: Math.sin(x), y: Math.cos(x), z: 0.3 }
+    const about = { point: { x: 0, y: 0, z: 0 }, direction: lean }
+    const moved = k.translate(k.rotate(stub, about, turn), 215, -45, 260)
+    // The frame that takes it back (Rodrigues' formula, turned the other way).
+    const l = Math.hypot(lean.x, lean.y, lean.z)
+    const [u, v, w] = [lean.x / l, lean.y / l, lean.z / l]
+    const R = [c + u * u * (1 - c), u * v * (1 - c) + w * s, u * w * (1 - c) - v * s, u * v * (1 - c) - w * s, c + v * v * (1 - c), v * w * (1 - c) + u * s, u * w * (1 - c) + v * s, v * w * (1 - c) - u * s, c + w * w * (1 - c)]
+    const T = [0, 1, 2].map((i) => -(R[3 * i] * 215 + R[3 * i + 1] * -45 + R[3 * i + 2] * 260))
+    const read = await readDrawing({ step: stepOf(`stub${x}`, moved), matrix: [R[0], R[1], R[2], T[0], R[3], R[4], R[5], T[1], R[6], R[7], R[8], T[2], 0, 0, 0, 1] })
+    const bores = Object.fromEntries(read.holes.filter((h) => h.bore).map((h) => [h.d, h.through]))
+    assert.deepEqual(bores, { 16: true, 6.6: false }, `turned ${turn}`)
+  }
+})
+
 test('hidden edges are dashed, from the views they are hidden in, and none at an angle', async () => {
   const read = await readDrawing({ step: stepOf('blind', less(box(0, 0, 0, 40, 30, 20), drill(20, 15, 5, 12, 20))) })
   const upright = (v) => v.filter((e) => e.line && Math.abs(e.line[0] - e.line[2]) < 1e-6 && Math.abs(Math.abs(e.line[3] - e.line[1]) - 8) < 1e-6).length

@@ -178,16 +178,24 @@ function cylindersOf({ mesh, faces }) {
   return out
 }
 
-/** Whether a line through the part from a point, one way, meets a face of it. Plain numbers throughout: it is asked for every hole, of every triangle. */
-function hits({ positions: P, indices: I }, [ox, oy, oz], [wx, wy, wz]) {
-  for (let t = 0; t + 2 < I.length; t += 3) {
+/**
+ * Whether a line from a point, one way, meets a face of the part but own ones: the hole's walls, which never close it,
+ * though the kernel's mesh of one may have a triangle right across it at its seam (seen on a bore of the bench's
+ * flange). Plain numbers throughout: it is asked for every hole, of every triangle.
+ */
+function hits({ mesh: { positions: P, indices: I }, faces }, own, from, way) {
+  return faces.some((f, i) => !own.includes(i) && f.tris.some(([first, count]) => meetsAny(P, I, 3 * first, 3 * (first + count), from, way)))
+}
+function meetsAny(P, I, start, end, [ox, oy, oz], [wx, wy, wz]) {
+  for (let t = start; t < end; t += 3) {
     const [i, j, k] = [3 * I[t], 3 * I[t + 1], 3 * I[t + 2]]
     const [ax, ay, az] = [P[i], P[i + 1], P[i + 2]]
     const [ex, ey, ez] = [P[j] - ax, P[j + 1] - ay, P[j + 2] - az]
     const [fx, fy, fz] = [P[k] - ax, P[k + 1] - ay, P[k + 2] - az]
     const [px, py, pz] = [wy * fz - wz * fy, wz * fx - wx * fz, wx * fy - wy * fx]
     const det = ex * px + ey * py + ez * pz
-    if (det < 1e-12 && det > -1e-12) continue
+    // Along a wall, or as good as: what the way leans toward by a rounding error stops nothing.
+    if (Math.abs(det) <= 1e-4 * Math.hypot(ey * fz - ez * fy, ez * fx - ex * fz, ex * fy - ey * fx)) continue
     const [sx, sy, sz] = [ox - ax, oy - ay, oz - az]
     const u = (sx * px + sy * py + sz * pz) / det
     if (u < 0 || u > 1) continue
@@ -281,7 +289,7 @@ function roundsOf({ mesh, faces, meets }, cylinders, readings) {
 }
 
 /** Holes and pegs alike — side, size, direction, depth — as one: { bore, d, along (0 x, 1 y, 2 z, or null at an angle), through, depth, at: [[x, y, z]], pattern, inferred }. */
-function holesOf({ mesh }, cylinders, readings) {
+function holesOf(got, cylinders, readings) {
   const groups = []
   for (const c of cylinders) {
     if (c.round < WHOLE || c.to - c.from < SLIVER) continue
@@ -294,7 +302,7 @@ function holesOf({ mesh }, cylinders, readings) {
       const p = at.map((v, i) => v + c.r * (0.131 * c.e1[i] + 0.073 * c.e2[i]))
       // The wider end of a stepped hole has its own depth, though the narrow one goes on through it.
       const stepped = cylinders.some((o) => o !== c && o.bore && o.round >= WHOLE && o.r < c.r - SAME && sameLine(o, c))
-      through = !stepped && !hits(mesh, p, c.a) && !hits(mesh, p, c.a.map((v) => -v))
+      through = !stepped && !hits(got, c.faces, p, c.a) && !hits(got, c.faces, p, c.a.map((v) => -v))
     }
     const depth = c.to - c.from
     const d = 2 * c.r

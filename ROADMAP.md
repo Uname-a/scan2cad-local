@@ -248,7 +248,15 @@ agent tools and the command line. Nothing is taken out of Engineer.
   before, and so is one with a box or marks set, a cleanup, a check or
   pieces. The scan's colours are not carried to a part's mesh. Left for
   K88: `jobs.splitInto` takes any files already written, however they were
-  picked. Not run yet: the "Done when" on the engine.
+  picked. Run on the engine 24 December, by the built-in route: the bench's
+  plate and flange scanned on one table, asked about, made two parts, each
+  with 8 of its 8 sizes in tolerance (worst +0.041 and +0.050 mm, both the
+  thickness, whose underside no scan saw), 99.4 % and 99.6 % of the scan
+  within ±0.1 mm, and one STEP of the two solids where they lay. The
+  flange's six bolt holes each have a skin 0.001 mm thick left over them,
+  which the fin check says; the flange scanned by itself has them too, so
+  they are the built-in route's (its hole pattern stops short of the face)
+  and still to be mended there.
   *Done when:* two bench parts
   scanned on one table give two parts, each with its own sizes in
   tolerance, and one STEP of both in place.
@@ -555,8 +563,11 @@ agent tools and the command line. Nothing is taken out of Engineer.
   size, a section view, a second sheet. A check of a CAD part has no
   drawing; of a broken part the whole one is drawn. A STEP that takes over
   90 seconds to read has none, said in the log. Tried on ten STEPs of
-  earlier runs and on the plate drawn as CAD, whose eight sizes it gives.
-  Not run yet: the plate from its scan, on the engine.
+  earlier runs, and on the engine 24 December on the bench's plate from its
+  scan (the one on a table with the flange, A9): its eight sizes, 80 × 50 ×
+  6.04 *, Ø20 and 4 × Ø6.6, 64 × 34 apart, each the model's to 0.01 mm, on
+  one A4 sheet. A part of 1830 faces takes 17 seconds, most of it in the
+  CAD kernel.
   *Done when:* the bench plate's drawing
   gives every one of its eight sizes, each equal to the model's, on one A4
   or Letter sheet.

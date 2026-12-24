@@ -366,8 +366,11 @@ export class JobStore {
 
   /** The queue's order and hold written (best effort: a full disk must not stop the queue), and told to listeners. */
   #saveQueue() {
+    // The job taken from the queue is written first until its run begins: should the app stop before then, it waits
+    // again at the next start, and where it was.
+    const taken = this.running && !this.running.request && this.jobs.get(this.running.id)?.status === 'queued' ? [this.running.id] : []
     try {
-      writeFileAtomic(path.join(this.dir, QUEUE_FILE), JSON.stringify({ paused: this.hold.paused, runAt: this.hold.runAt, order: this.queue.filter((q) => !q.request).map((q) => q.id) }, null, 2))
+      writeFileAtomic(path.join(this.dir, QUEUE_FILE), JSON.stringify({ paused: this.hold.paused, runAt: this.hold.runAt, order: [...taken, ...this.queue.filter((q) => !q.request).map((q) => q.id)] }, null, 2))
     } catch (err) {
       this.syslog(`The queue's order could not be saved: ${err.message}`)
     }
@@ -1663,6 +1666,8 @@ export class JobStore {
       // Told once, as the run or change ends: what the desktop app's notifications and the person's on-finish program go
       // by. A part's record saved later (a rename, a hint, the clean-up) is no finish (AUDIT-2026-11-30 J6).
       if (outcome) this.#emit({ type: 'finished', id, outcome, job: this.summary(job) })
+      // Taken as the app quit and never begun: back at the head of the queue, where it was.
+      if (this.closing && untouched && job.status === 'queued') this.queue.unshift({ id })
       this.#saveQueue()
       this.#pump()
     }

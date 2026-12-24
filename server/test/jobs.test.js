@@ -539,6 +539,35 @@ test('the app quits as a resumed run, or a part built again, is taken from the q
   assert.deepEqual([last.get(job.id).status, last.get(job.id).offered], ['not_done', undefined])
 })
 
+test('the app stops as a job is taken from the queue: at the next start it is still the first of those waiting', async () => {
+  // Closed properly, or not at all (a crash) while the job waits for the engine.
+  for (const quit of [true, false]) {
+    const { s, dir, calls } = store()
+    s.setQueue({ paused: true })
+    const [a, b, c] = ['a.stl', 'b.stl', 'c.stl'].map((name) => {
+      const j = s.create({ name })
+      fs.writeFileSync(s.inputPath(j.id, name), 'solid x')
+      s.start(j.id)
+      return j
+    })
+    // The last made goes first, so that its age does not put it back there.
+    s.move(c.id, 'top')
+    let free = null
+    s.yieldEngine = () => new Promise((r) => (free = r))
+    s.setQueue({ paused: false })
+    assert.equal(s.queueState().running, c.id)
+    assert.deepEqual(s.queueState().order, [a.id, b.id], 'the one taken is not shown as waiting')
+    if (quit) {
+      const closed = s.shutDown()
+      free()
+      await closed
+    }
+    assert.equal(calls.length, 0, 'never started')
+    const { specs } = await runAfterRestart(dir)
+    assert.deepEqual(specs.map((x) => x.id), [c.id, a.id, b.id], quit ? 'quit' : 'crash')
+  }
+})
+
 test('a part open in Banana Scan holds the engine whatever the queue says; let go, the queue goes on (AUDIT-2026-11-30 J9)', async () => {
   const { s } = store()
   let held = 'a part is open in Banana Scan'

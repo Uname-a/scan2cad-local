@@ -350,6 +350,19 @@ export function selectionMask(selection, cloud, kept = null) {
   return mask
 }
 
+/** Whether a selection, or one it is made from, is of one of these kinds. */
+export function madeOf(sel, kinds) {
+  const left = [sel]
+  while (left.length) {
+    const s = left.pop()
+    if (!s || typeof s !== 'object') continue
+    if (kinds.includes(s.kind)) return true
+    if (s.of) left.push(s.of)
+    if (Array.isArray(s.parts)) left.push(...s.parts)
+  }
+  return false
+}
+
 /** How many bytes of a mask are set. */
 export function countSet(mask) {
   let k = 0

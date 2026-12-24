@@ -2778,7 +2778,8 @@ ms, asked of a worker of its own 0.3 s. The answer is 248 kB (800 kB for the
 600,000 points the view holds of the large scan), and the page has it on
 the screen 10 to 20 ms after it comes (40 to 100 ms for the large one).
 
-**Memory.** 13 bytes a point for the cloud, about 39 to grow by, 4 for its
+**Memory.** 13 bytes a point for the cloud, 12 more for its normals from the
+first Item on, about 39 to grow by, 4 for its
 pieces and one for each selection kept (twelve at most): 195 MB for the
 2,880,632 points, and the cells of the piece clicked last. At most 768 MB:
 past that the oldest used is let go, and a cloud larger than that alone is
@@ -2790,6 +2791,17 @@ changed the cloud.
 after. Selections of eight and more steps in a row (Item, Grow, Grow, Shrink,
 a box, an Item, Shrink, Invert) on 20261120153942's 119,274 points gave byte
 for byte what the code before gave; on the 185,964 the first five of them.
+
+**The normals (23 December, after).** The view's selection was read without
+the cloud's normals, before this and after it, and the step reads them: an
+Item, cut where the surface folds, could show and count other points than
+Delete took. The Item is right with them (K64 was built and measured with
+the scans' own normals). Three clicks on "Fused 1129_1" (2,880,632 points):
+the view said 1,215,341, 846,099 and 1,215,341, the step took 1,106,607,
+806,447 and 992,232; now both the step's, no point of the 600,000 in the
+view otherwise. No difference on the 185,964. An Item takes as long as it did
+(9.3, 6.0 and 7.7 s before, 8.4, 6.2 and 5.8 s after, one run each); the
+normals are read in about 10 ms and hold 35 MB.
 
 **Tests:** `server/test/selectkept.test.js` (sixteen steps in a row on three
 made-up clouds, with scans and a plane hiding and without, against every

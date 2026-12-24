@@ -7,13 +7,13 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { cleanDir, previewSelection, resultFile } from '../src/cloud/clean.js'
+import { addStep, cleanDir, previewSelection, readState, replay, resultFile } from '../src/cloud/clean.js'
 import { Grid } from '../src/cloud/grid.js'
 import { itemMask } from '../src/cloud/item.js'
 import { checkSelection, countSet, selectionMask } from '../src/cloud/select.js'
 import { Kept } from '../src/cloud/selectkept.js'
 import { SelectSession } from '../src/cloud/selectsession.js'
-import { writeCloud } from '../src/cloud/store.js'
+import { readCloud, writeCloud } from '../src/cloud/store.js'
 import { LastOnly, bytesOf } from '../public/clean/lastonly.js'
 import { rng } from '../bench/shapes.js'
 
@@ -173,6 +173,59 @@ test('a cleanup’s cloud is held between selections, read again when it changes
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
     fs.rmSync(other, { recursive: true, force: true })
+  }
+})
+
+/** A box's skin and a strip off its foot whose normals go on from its side's: held one by them, folded without them. */
+function stripped(seed = 6) {
+  const r = rng(seed)
+  const P = []
+  const N = []
+  const put = (x, y, z, n) => {
+    P.push(x + r.gauss() * 0.02, y + r.gauss() * 0.02, z + r.gauss() * 0.02)
+    N.push(...n)
+  }
+  for (let a = -10; a <= 10; a += 0.4) {
+    for (let b = -10; b <= 10; b += 0.4) put(a, b, 15, [0, 0, 1])
+    for (let z = 0; z < 15; z += 0.4) for (const s of [-1, 1]) {
+      put(s * 10, a, z, [s, 0, 0])
+      put(a, s * 10, z, [0, s, 0])
+    }
+    if (Math.abs(a) < 8) for (let x = 10.2; x < 40 - 4 * r(); x += 0.4) put(x, a, 0, [1, 0, 0])
+  }
+  const count = P.length / 3
+  return { count, positions: Float32Array.from(P), normals: Float32Array.from(N), scan: new Uint8Array(count) }
+}
+
+test('what the view shows and counts is what the step takes, on a cloud with normals', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scanlocal-select-'))
+  const s = new SelectSession()
+  try {
+    fs.mkdirSync(cleanDir(dir), { recursive: true })
+    const cloud = stripped()
+    writeCloud(resultFile(dir), cloud, {})
+    const item = { kind: 'item', point: [0, 0, 15] }
+    const bare = countSet(selectionMask(item, { ...cloud, normals: null }))
+    assert.notEqual(countSet(selectionMask(item, cloud)), bare, 'the normals make the difference here')
+    // A shape first: the cloud is held without its normals until an Item asks for them.
+    for (const selection of [rect, item, grow(item), { kind: 'many', op: 'or', parts: [rect, item], invert: true }]) {
+      const want = selectionMask(selection, cloud)
+      for (const [how, got] of [['held', await s.select(dir, { selection, first: Infinity, box: null })], ['afresh', previewSelection(dir, selection, Infinity)]]) {
+        assert.deepEqual(got.first, want, `${selection.kind}, ${how}`)
+        assert.equal(got.count, countSet(want))
+      }
+    }
+    // And by the step itself.
+    const shown = await s.select(dir, { selection: item, first: Infinity, box: null })
+    const { state } = addStep(readState(dir), { op: 'delete', params: { selection: item } })
+    replay(dir, state, { from: { current: { steps: [] }, step: state.steps[0] } })
+    const left = readCloud(resultFile(dir))
+    assert.equal(left.count, cloud.count - shown.count)
+    const stay = Array.from({ length: cloud.count }, (_, i) => i).filter((i) => !shown.first[i])
+    assert.deepEqual([...left.positions], stay.flatMap((i) => [...cloud.positions.subarray(3 * i, 3 * i + 3)]))
+  } finally {
+    s.close()
+    fs.rmSync(dir, { recursive: true, force: true })
   }
 })
 

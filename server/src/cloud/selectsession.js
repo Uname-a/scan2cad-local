@@ -6,6 +6,7 @@
 // is more than is kept.
 
 import { Worker } from 'node:worker_threads'
+import { madeOf } from './select.js'
 import { apart } from './work.js'
 
 /** Kept this long after the last selection. */
@@ -13,7 +14,7 @@ const REST_MS = 3 * 60_000
 
 const cancelled = () => Object.assign(new Error('Cancelled'), { code: 'cancelled' })
 /** Whether a selection needs the cloud's pieces, which take a while the first time: such a one waits for them. */
-const needsPieces = (sel) => ['piece', 'item', 'connected'].includes(sel?.kind) || Boolean(sel?.of && needsPieces(sel.of)) || (Array.isArray(sel?.parts) && sel.parts.some(needsPieces))
+const needsPieces = (sel) => madeOf(sel, ['piece', 'item', 'connected'])
 
 /** One cleanup's worker and what is asked of it, in turn. */
 class One {

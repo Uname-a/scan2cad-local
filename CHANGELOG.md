@@ -7,6 +7,75 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A part that is no good match says what to do next, and shows where.**
+  Under its sentence stands one line with one button: read it as inches,
+  check the axes and build again, an AI model where one is set up, or
+  "Show me where". That turns the view to each place over the tolerance,
+  worst first, and says what is wrong there in a sentence, with Next;
+  Engineer starts a change or a hint from a place, and Studio's Review is
+  clicked the same way. The inspection PDF no longer calls a face where the
+  part is too big "Material missing". Before a run and under its steps the
+  app says about how long it takes, once three runs like it are known.
+- **The 3D view: the part's size, a flat view, a cut you can read, a
+  right-click menu.** A scale bar stands in every main 3D view and the part's
+  size beside its name, so a scan read in the wrong units is seen at once.
+  Show › Flat view (Engineer) and Flat in Studio draw without perspective,
+  so that parallel edges look parallel. The cutaway fills and hatches the
+  cut face, draws the scan's own cut on it as a line, is dragged by a handle
+  in the view, can be set on any face clicked (Engineer and Studio), and is
+  kept with each part while the app runs. A right click that does not drag
+  opens what can be done at that place: measure from it, a hint, a question,
+  copy the point, fit, the six views; on a part in the list, its own menu.
+- **Features by hand, and undo.** Each row under Features (Engineer) can
+  leave its feature out, delete it or show the part as it stood after it,
+  tried live with the fit said, and kept with "Update the part". Ctrl + Z
+  takes back the last thing done in the open tool or under Features, Ctrl +
+  Y puts it back, and a part gone back a version offers "Forward again".
+  Two versions of a part, or two runs, open in two live 3D views that turn
+  as one, side by side or one over the other with a line to drag.
+- **Model it by hand.** New scan › More details (Engineer) has "Model it by
+  hand": the scan is prepared and opens in Studio with no part yet, for a
+  person to model; "Update the part" checks, measures and exports it as any
+  run, and no AI model is asked.
+- **Studio: a handle in the view, keys, the scan under the sketch.** An
+  extrude's distance, a revolve's angle and a round's radius are dragged in
+  the view (a light ghost follows, the part is built when the drag rests).
+  E, H, I, M and Shift + F open Extrude, Hole, Measure, Move a face and
+  Round, and Enter the last tool again. The sketch editor, here and in the
+  main window, can show the scan itself under the sketch, not only its cut:
+  all of it or what lies near the sheet, turned to look, and with points
+  taken from it. All 70 tools of the ribbon were run to a right answer
+  (`docs/studio-tools.md`); on the way, OK pressed while faces are still
+  being picked now keeps them, Fit a feature again works on a finished part,
+  and Patch network by curves asks which regions to fill.
+- **A sketch step that never came back.** The engine's page can freeze for
+  good in Chrome 159. A sketch step it does not answer in 20 seconds is now
+  given up with your steps kept, and "Try again" makes them on a fresh
+  engine. Studio closed or left with a sketch open brings the later features
+  back when it is opened again, keeps what was drawn, and says so. Not
+  guarded yet: a run or a build that meets the same freeze.
+- **The parts' list: pictures, groups, a pin, a part's own fields.** The list
+  can be shown as pictures, each part cut to fill its picture, and a cleanup
+  has a picture of its own. Parts go in groups, folded or open, and a pin
+  keeps one at the top. In Engineer, New scan takes a part number, a
+  revision, a customer and a note, printed on the report, the inspection PDF
+  and the CSV, and found by the search. The main window and Studio open
+  where and as large as they were left, with the part last looked at.
+- **The cleanup page on big meshes.** Selecting on a mesh stays quick on
+  millions of triangles: on one of 4.4 million a lasso lights in under a
+  second with the view live, and the brush follows the pointer (144 frames a
+  second, from 3.5). A mesh cut closed along a plane no longer leaves dozens
+  of triangles without area, and keeping a preset says plainly that a
+  plane's cut is not part of it.
+- **Help where the tool is, and a first look round.** A "?" on each open
+  tool opens the guide at its place, and the guide can be searched. The
+  first finished part and the first cleanup each show three short notes
+  beside what they name, once; Help › Show me round plays them again.
+- **Quitting the desktop app** no longer waits up to 4 seconds for its own
+  page, and asking to quit twice no longer cuts the first quit short. Run
+  from the sources, the desktop app keeps `SCANLOCAL_ENGINE_DIR`,
+  `SCANLOCAL_ROOT` and `SCANLOCAL_DATA_DIR` where they are set; an
+  installed app always uses its own.
 - **The cleanup page selects and deletes as a scanner program does.** The
   tools were a row of words over the view, and the view stood still while one
   was held. They are now one strip at the view's foot, with pictures, in Revo

@@ -22,6 +22,7 @@ export const GUIDE = [
     title: mark('Drop a scan, say what it is for'),
     text: [
       mark('Drop an STL, PLY, OBJ, 3MF or a point cloud. "What is it for?" sets the file each part leads with: a STEP to edit in CAD, a 3MF to print, a check against its CAD part, or the outline to cut from sheet. Drop a STEP of the part with the scan, and the scan is checked against it instead of modelled. Ctrl + K finds any command, setting or part by its name; Settings has a field of its own to find a setting.'),
+      mark('In Engineer, New scan also takes a part number, a revision, a customer and a note: they are printed on the report and the inspection PDF, and the search over the parts finds them. To keep a customer’s parts together, press Select above the list, pick them and press Group…; the pin on a part keeps it at the top. Show me round, under Help, plays the first notes again.'),
     ],
   },
   {
@@ -45,6 +46,7 @@ export const GUIDE = [
     title: mark('Many scans at once, and cleanup presets'),
     text: [
       mark('“Clean it with” in New scan cleans each scan as it comes in: Draft for a quick look, Standard, Fine detail for the most detail, or a preset of your own (Engineer: Keep as a preset, under the steps). The one chosen is remembered for each scanner calibration. A folder named Clean in the inbox does the same unattended, and a folder in it named after a preset (Fine detail, say) cleans with that one; so does scan2cad --clean on the command line.'),
+      mark('A preset holds no plane: set the cutting plane again on each scan.'),
     ],
   },
   {
@@ -60,6 +62,7 @@ export const GUIDE = [
     text: [
       mark('The sentence with the part’s name says how well it matches the scan, and the colours switched on over the view show where it does not: red where the scan stands outside the part, blue where it lies inside.'),
       mark('The share of the scan within ±T of the part: T is the tolerance, from the process or as you set it. The deviation colours show where they differ: red where the scan stands outside the part (the part is too small there), blue where it lies inside. Amber is surface the scanner never saw, inferred. The cube in the view’s corner turns with the part: click a side to look from there, drag it to turn the part, or press the house for the whole part. To look inside, cut the part open: Cutaway under Show (Engineer), “Cut the part open” under More tools (Simple). Only the view is cut, not the part.'),
+      mark('Show me where turns the part to the worst place and says what is wrong there; Next goes on to the next one. In the cutaway, drag the blue arrows to move the cut, or press Face and click a face to cut from there (Engineer, Studio); the brown line on the cut is the scan, and Measure works across the cut, to read a wall’s thickness. Right-click the part, without dragging, to measure from that point, ask about it or fit the view; in Engineer also to place a hint, copy the point or turn to a side.'),
     ],
   },
   {
@@ -81,6 +84,7 @@ export const GUIDE = [
     title: mark('Changing a sketch'),
     text: [
       mark('Under Features, “Edit the sketch” beside a sketch (Engineer) opens its lines, arcs and circles over the scan’s cut, green where it lies within the tolerance. Drag them, draw new ones, trim, round corners, put a piece on the scan, give relations and dimensions. Done keeps it with the other changes until “Update the part”.'),
+      mark('Set Show to “the scan” to see the scan itself under your sketch: “Within” keeps only what lies near the sheet, “Take a point” puts a construction point where you click the scan, and F lays a turned sheet square again. If the engine stops answering while you draw, your steps are kept: press Try again.'),
     ],
   },
   {
@@ -97,6 +101,7 @@ export const GUIDE = [
       mark('“Ask for a change” is where you say in your own words what should be different, once an AI model is set up.'),
       mark('In Engineer, the tools under Edit change the part by hand, Studio beside them opens it with every tool, and Ask takes a change in your own words.'),
       mark('Under Features every number can be changed: "Try it first" measures what it does to the fit and keeps nothing, "Update the part" makes it. Add a round, a chamfer or a hole there by picking on the part. With an AI model set up, "Ask for a change" takes it in your words. "Back to the part as built" undoes every change, and Ctrl + Z only the last one, once you say yes.'),
+      mark('Under Features, the ⋯ on a row leaves a feature out, deletes it, or shows the part as it stood after it; nothing is kept until you update the part. Ctrl + Z takes back the last thing you did in the open tool, and Ctrl + Y puts it back. To compare two versions in 3D, open ⋯ › Versions, tick Compare on two of them and choose Show both in 3D; for another run, use ⋯ › Compare with another run.'),
     ],
   },
   {
@@ -104,6 +109,7 @@ export const GUIDE = [
     title: mark('Studio: every tool by hand'),
     text: [
       mark('Studio opens a finished part in a window of its own, with the engine’s tools in a ribbon along the top: press Studio under Edit (Engineer), or “Edit in Studio…” under ⋯. Ctrl + K finds a tool by its name. A tool opens as a box over the view: fill it in, with Pick for a face, an edge or a place in the view, look at it with Preview where there is one, then OK or Cancel. On the left, Objects are shown or hidden by their ticks; History lists the features in order: double-click one to change it, or roll back to it from its menu. Under Sketch, a sketch is drawn and changed in the same editor as the main window’s: “Edit the sketch”, “New sketch” on a plane or a flat face, or “Sketch from the scan’s cut”, which cuts the scan at a plane and fits lines and arcs to the cut. The foot says the fit against the scan after each change. “Update the part” keeps the result as a new version, “Back to as opened” undoes it all, “Discard” closes and keeps nothing. While a part is open there the engine is held for it, and nothing else is built. Changes left unkept in a window that was closed are offered the next time.'),
+      mark('With Extrude, Revolve or Round open, drag the blue handle in the view to set its size, holding Alt for fine steps; the part is built when you let go. Press Enter with no tool open to use the last tool again, and OK while still picking: what you have picked is used. If Studio is closed while you edit a sketch, what you drew is kept: open the part in Studio again and choose “Pick up where it stopped”. To model a scan yourself, tick “Model it by hand” under More details in New scan; when the scan is ready, press Open in Studio, draw the part, then press Update the part.'),
     ],
   },
   {
@@ -118,6 +124,7 @@ export const GUIDE = [
     title: mark('Size and units'),
     text: [
       mark('A file that does not say its units is read in millimetres; a part under 8 mm is offered in inches. To correct the size from the real part, measure a length in Measure, type what calipers read, and build again: the scan is scaled to it.'),
+      mark('The bar in the view’s corner shows how long a length is where the view turns about; what is nearer looks a little larger. For a view like a drawing’s, tick Flat view under Show (Engineer): there the bar is true everywhere.'),
     ],
   },
   {

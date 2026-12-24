@@ -50,7 +50,7 @@ import { dropEmptyWork } from './provenance.js'
 import { sessionScanMesh } from './scanmesh.js'
 import { measureLiveApart, scanMeshApart, stepFacesApart } from './scanwork.js'
 import { whole } from './spilled.js'
-import { inTime, settledIn, STEP_LIMIT_MS } from './steplimit.js'
+import { inTime, settledIn, STEP_LIMIT_MS, STOP_WAIT_MS } from './steplimit.js'
 
 /** A finished part's statuses a session may be opened on. */
 const FINISHED = new Set(['done', 'target_reached', 'not_done', 'changed'])
@@ -64,7 +64,7 @@ const AUTOSAVE_NEW = 'studio-autosave.new.bananascan'
 /** Without a word from the window for this long, and nothing running, the session is saved and the engine let go. */
 export const QUIET_MS = 3 * 60 * 1000
 const LOOK_EVERY_MS = 10 * 1000
-/** How long the engine's stop waits for the session to be saved: a page that answers nothing would hold it for good. */
+/** How long the engine's stop waits for the session to be saved, by a page that answers at all (STOP_WAIT_MS); one that does not is not waited for. */
 const LEAVE_MS = 30 * 1000
 /** How long a change is given to build a solid before it is said to leave none. */
 const SOLID_MS = 2000
@@ -150,7 +150,7 @@ export class Studio {
    * busy(id): why the engine cannot be had now for that part, or null. stopLive(): the live view let go of the engine.
    * tell({ job, open }): a part opened, or its session over. now: the clock. steps: the pipeline's, for a test's own.
    */
-  constructor({ engine, jobs, log = () => {}, busy = () => null, stopLive = async () => {}, tell = () => {}, now = Date.now, steps = {}, stepMs = STEP_LIMIT_MS, leaveMs = LEAVE_MS }) {
+  constructor({ engine, jobs, log = () => {}, busy = () => null, stopLive = async () => {}, tell = () => {}, now = Date.now, steps = {}, stepMs = STEP_LIMIT_MS, leaveMs = LEAVE_MS, heardMs = STOP_WAIT_MS }) {
     this.engine = engine
     this.jobs = jobs
     this.log = log
@@ -160,6 +160,7 @@ export class Studio {
     this.now = now
     this.stepMs = stepMs
     this.leaveMs = leaveMs
+    this.heardMs = heardMs
     this.steps = { waitForBodies, measure: measureLiveApart, readFaces: stepFacesApart, scanMesh: scanMeshApart, ...steps }
     /** The part open: see open(). Set as long as the engine is held. */
     this.session = null
@@ -442,7 +443,11 @@ export class Studio {
     const s = this.session
     if (!s || s.over) return this.closing
     for (const ac of s.calls) ac.abort()
-    if (await settledIn(this.#leave(s), this.leaveMs)) return
+    // A small question first: a frozen page would take the whole of the save's time, and save nothing.
+    let hear
+    const heard = new Promise((r) => (hear = r))
+    const left = this.#leave(s, hear)
+    if ((await settledIn(Promise.race([heard, left]), this.heardMs)) && (await settledIn(left, this.leaveMs))) return
     this.log(`Studio: the engine does not answer: the session of ${s.name} is closed as it was last saved`)
     this.#finish(s)
     this.work = Promise.resolve()
@@ -453,9 +458,11 @@ export class Studio {
     if (this.session?.id === id && !this.session.over) await this.#shut(this.session)
   }
 
-  async #leave(s) {
+  /** heard(): the engine's page answers. */
+  async #leave(s, heard = null) {
     await this.#then(s, 'autosave', async ({ call, tryCall }) => {
       try {
+        if (heard) heard(await tryCall('session_state'))
         const left = s.state ? await this.#endSketch(s, tryCall) : null
         if (s.state) await this.#autosave(s, call, left)
       } finally {

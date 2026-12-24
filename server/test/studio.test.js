@@ -446,7 +446,7 @@ test('the engine that cannot be started afresh ends the session, which can be pi
 
 test('the engine stopped while nothing is answered: the session ends all the same', async () => {
   let dead = false
-  const { studio, freed } = rig({ limits: { leaveMs: 40 }, answer: () => (dead ? new Promise(() => {}) : undefined) })
+  const { studio, freed } = rig({ limits: { leaveMs: 40, heardMs: 40 }, answer: () => (dead ? new Promise(() => {}) : undefined) })
   await studio.open('j1')
   await studio.call('j1', 'reverse_feature_add', add('A'))
   dead = true
@@ -457,6 +457,26 @@ test('the engine stopped while nothing is answered: the session ends all the sam
   dead = false
   assert.equal((await studio.open('j1')).state.job, 'j1')
   await studio.discard('j1')
+})
+
+test('the engine stopped: a page that answers is given its time to save, a frozen one is not waited for', async () => {
+  let save
+  let answers = true
+  const { studio, saves, freed } = rig({ limits: { leaveMs: 5000, heardMs: 40 }, answer: (n) => (!answers ? new Promise(() => {}) : n === 'project_save' && save === undefined ? new Promise((r) => (save = r)) : undefined) })
+  await studio.open('j1')
+  await studio.call('j1', 'reverse_feature_add', add('A'))
+  const over = studio.leave()
+  await new Promise((r) => setTimeout(r, 120))
+  assert.equal(studio.state()?.job, 'j1', 'the save, slower than an answer, is waited for')
+  save(null)
+  await over
+  assert.deepEqual([saves.length, freed(), studio.view('j1').autosave], [1, 1, true])
+  await studio.open('j1', { from: 'autosave' })
+  answers = false
+  const t = Date.now()
+  await studio.leave()
+  assert.ok(Date.now() - t < 2000)
+  assert.deepEqual([freed(), studio.state(), studio.view('j1').autosave], [2, null, true])
 })
 
 test('discarded while a call runs: it ends, and the engine is let go only then', async () => {

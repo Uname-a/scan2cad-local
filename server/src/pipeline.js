@@ -43,7 +43,7 @@ import { MM_PER, chooseUnits, unitsHint } from './units.js'
 import { caliperReferences, describeScale } from './caliper.js'
 import { appliedCalibration, calibrationStep } from './calibration.js'
 import { stretchCloud } from './scanfile.js'
-import { bandsFor, referenceOf, placeOnReference, inspectVerdict, scannerCheck, withPoints } from './inspect.js'
+import { bandsFor, referenceOf, placeOnReference, inspectVerdict, scannerCheck } from './inspect.js'
 import { mostlyFreeform, readRegions, regionsNote } from './regions.js'
 import { frameOf, hintFacts, hintsInRun, ignoreRegions, toRun } from './hints.js'
 import { fillScanHoles } from './holes.js'
@@ -84,7 +84,9 @@ import { dropRenamed, outputBase, stlInches, stepSchema } from './exportnames.js
 import { describeReduction, largeScanNote, reduceTolerance } from './reduction.js'
 import { fingerprint, filesOf, recordName, recordOf, writeRecord } from './record.js'
 import { reportBrand } from './settings.js'
-import { isPointsList, measurePoints, pointsCsv, readPointsList } from './points.js'
+import { isPointsList, readPointsList } from './points.js'
+import { measureCheck } from './measurerun.js'
+import { withList } from './measureset.js'
 import { runClock, stoppedWords } from './runclock.js'
 
 const AXES = [
@@ -498,7 +500,7 @@ async function runJob(job, ctx, run = {}) {
     if (ref.others.length) result.warnings.push(`More than one STEP came with the scan: checked against ${result.inspect.reference}, the largest; ${ref.others.join(', ')} left out.`)
     if (lists.length) {
       const list = readPointsList(fs.readFileSync(lists[0], 'utf8'))
-      namedPoints = { file: path.basename(lists[0]), points: list.points }
+      namedPoints = { file: path.basename(lists[0]), sha256: await fingerprint(lists[0]), points: list.points }
       log(`${list.points.length} named points to read, from ${namedPoints.file}${list.skipped.length ? `; ${list.skipped.length} lines left out (line ${list.skipped[0].line}: ${list.skipped[0].why})` : ''}`)
       if (list.skipped.length) result.warnings.push(`${list.skipped.length} lines of ${namedPoints.file} were left out: line ${list.skipped[0].line}, ${list.skipped[0].why}${list.skipped.length > 1 ? ', and others' : ''}.`)
       if (lists.length > 1) result.warnings.push(`More than one list of points came with the scan: ${namedPoints.file} read, ${lists.slice(1).map((f) => path.basename(f)).join(', ')} left out.`)
@@ -2094,15 +2096,9 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
       if (got?.measured) shares = { low: T - check.errorMm > 0 ? got.within[at[0]] : 0, high: got.within[at.at(-1)] }
     }
     result.inspect = { ...result.inspect, check, verdict: inspectVerdict({ review: result.review, T, check, shares }) }
-    // Named points (Y48): each read off the scan, judged at its own tolerance with the scanner's error; a point outside
-    // it fails the part, one the error could take either way leaves a pass untold. Kept beside the report as a CSV too.
-    if (namedPoints?.points.length) {
-      const pts = await measurePoints(namedPoints.points, { call, T, e: check?.errorMm ?? 0 })
-      result.inspect.points = { file: namedPoints.file, ...pts }
-      result.inspect.verdict = withPoints(result.inspect.verdict, pts)
-      fs.writeFileSync(path.join(outDir, `${base}_points.csv`), pointsCsv(pts.points))
-      log(`Named points: ${pts.in} of ${pts.points.length} within their tolerance${pts.out ? `, ${pts.out} outside` : ''}${pts.untold ? `, ${pts.untold} cannot be told` : ''}${pts.none ? `, ${pts.none} with no scan there` : ''}`)
-    }
+    // Named points, chosen faces and sizes (measurerun.js, Y48): each read off the scan and judged by its own tolerance
+    // and its own ±; one outside fails the part, one that cannot be told leaves a pass untold. CSVs beside the report.
+    await measureCheck({ dir, outDir, base, result, measure: withList(job?.measure, namedPoints), plan: job?.plan ?? null, T, call, log })
     result.status = result.inspect.verdict?.pass ? 'done' : 'not_done'
     log(check ? `The scanner's last check: its calibration "${check.name}" of ${check.date}, an error of about ±${check.errorMm} mm over this part` : 'No check of the scanner on record: the verdict takes it to read true')
     if (result.inspect.verdict?.untold) log(result.inspect.verdict.words)

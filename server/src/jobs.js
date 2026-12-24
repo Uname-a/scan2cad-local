@@ -1007,6 +1007,22 @@ export class JobStore {
     return c
   }
 
+  /**
+   * What is measured on a finished check changed and read again (measurerun.js Measuring): its list, the verdict now,
+   * the files there are.
+   */
+  setMeasured(id, { measure = null, result = null, outputs = null }) {
+    const job = this.jobs.get(id)
+    if (!job) return
+    if (measure) job.measure = measure
+    if (result) {
+      job.status = result.status
+      if (job.result?.inspect) job.result.inspect = { ...job.result.inspect, pass: result.inspect.verdict?.pass ?? null }
+    }
+    if (outputs) job.outputs = outputs
+    this.#save(job)
+  }
+
   removeCaliper(id, caliperId) {
     const job = this.jobs.get(id)
     if (!job) throw new Error('No such job')
@@ -1481,7 +1497,7 @@ export class JobStore {
       // refused plainly now rather than failing part way with a full disk.
       checkRoom(this.dir, 2 * folderBytes(path.join(this.dir, id, 'input')), { what: 'this run', free: this.free })
       const calibration = this.settings?.get?.()?.calibration?.list?.find((c) => c.id === job.calibration) ?? null
-      const spec = { id, dir: path.join(this.dir, id), name: job.name, description: job.description, fields: job.fields ?? {}, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, orientation: job.orientation, checkAxes: job.checkAxes, axesConfirmed: job.axesConfirmed, hints: job.hints ?? [], calipers: job.calipers ?? [], frame: job.frame, broken: job.broken ?? null, prepare: job.prepare ?? null, scanFrame: job.scanFrame ?? null, hideNames: job.hideNames ?? null, pieces: job.pieces === true, piecePairs: job.piecePairs ?? null, purpose: job.purpose ?? null, cleanPreset: job.cleanPreset ?? null, cleanFirst: job.cleanFirst === true, capture: job.capture ?? null, source: job.source ?? null, calibration, calibrationMissing: Boolean(job.calibration) && !calibration, resume: job.resume === true, byHand: byHand(job) && !job.handed, handed: job.handed ?? null }
+      const spec = { id, dir: path.join(this.dir, id), name: job.name, description: job.description, fields: job.fields ?? {}, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, orientation: job.orientation, checkAxes: job.checkAxes, axesConfirmed: job.axesConfirmed, hints: job.hints ?? [], calipers: job.calipers ?? [], frame: job.frame, broken: job.broken ?? null, prepare: job.prepare ?? null, scanFrame: job.scanFrame ?? null, hideNames: job.hideNames ?? null, pieces: job.pieces === true, piecePairs: job.piecePairs ?? null, purpose: job.purpose ?? null, cleanPreset: job.cleanPreset ?? null, cleanFirst: job.cleanFirst === true, capture: job.capture ?? null, source: job.source ?? null, calibration, calibrationMissing: Boolean(job.calibration) && !calibration, resume: job.resume === true, byHand: byHand(job) && !job.handed, handed: job.handed ?? null, measure: job.measure ?? null, plan: job.plan ?? null }
       // The pause handle (pipeline.js modelAndFinish) rides on the spec unlisted, so the spec stays plain data to copy or save.
       Object.defineProperty(spec, 'pause', { value: ctx.pause, enumerable: false })
       // A run picked up from its checkpoint goes on with the hints, caliper readings and preparation it began with:
@@ -1557,6 +1573,8 @@ export class JobStore {
         // Checked against a CAD part (inspect.js): the STEP's name and the verdict.
         inspect: result.inspect ? { reference: result.inspect.reference, pass: result.inspect.verdict?.pass ?? null, rms: result.inspect.fit?.rms ?? null } : null,
       }
+      // What was measured on it (measurerun.js), a CSV's points among it: kept for the window and the next run.
+      if (result.measure) job.measure = result.measure
       job.outputs = fs.readdirSync(path.join(this.dir, id, 'out'))
       job.progress = 100
       if (run.pausing) this.log(id, 'It finished before it reached a point to pause at')

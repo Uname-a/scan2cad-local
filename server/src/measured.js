@@ -1,0 +1,573 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// What a person asks to have measured on a scan checked against its CAD part
+// (CAPTURE.md Y48, Y94), read from what the check itself kept: the scan's
+// points in the part's coordinates with their distance from it
+// (deviation-scan.ply), their normals (scan-points.ply), and the part's faces
+// (faces.bin, stepfaces.js). No engine: a place clicked is read at once, and
+// a run, a plan and a click read it by the same rule.
+//
+//   a point   its nominal place, the scan met along the normal there; clicked,
+//             typed or from a CSV, one kind of record (points.js)
+//   a face    one or more faces of the CAD part: the share of the scan on them
+//             within their own tolerance
+//   a size    a diameter, or the distance or angle of two faces, fitted to the
+//             scan (featurefit.js) and held to its limits
+//
+// Each has its own ± (95 in 100), and it is this that decides "cannot be told".
+
+import fs from 'node:fs'
+import path from 'node:path'
+import { outline, parseFaces } from '../public/facemesh.js'
+import { writeFileAtomic } from './atomic.js'
+import { readDeviationPly } from './deviation.js'
+import { across, angleBetween, fitElement, limitVerdict, readSize, scatterOf, sizeOf, spread, unit } from './featurefit.js'
+import { PASS_PCT, scannerCheck } from './inspect.js'
+import { SEARCH_MM, nearestOn, triangleTree } from './livemeasure.js'
+import { FEWEST, RADIUS, WIDEST, readPoint } from './points.js'
+import { readCloudPly } from './scancheck.js'
+
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+const scale = (a, k) => [a[0] * k, a[1] * k, a[2] * k]
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+const round = (v, d = 4) => Number(v.toFixed(d)) + 0
+const at3 = (a, i) => [a[3 * i], a[3 * i + 1], a[3 * i + 2]]
+
+/** Vertices facing more than this far from a point's normal are another side of the part. */
+const FACING = Math.cos((60 * Math.PI) / 180)
+/** The most points a face's share is counted on. */
+const FACE_POINTS = 60000
+/** A face's edges as made are broken or rounded: this far from them, mm at most, is left out of a fit. */
+const EDGE = 0.5
+
+// ------------------------------------------------------------ the part's faces
+
+/** faces.bin read (facemesh.js parseFaces), with a tree over its triangles. */
+export function readFaces(file) {
+  const b = fs.readFileSync(file)
+  const f = parseFaces(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength))
+  const soup = new Float32Array(3 * f.indices.length)
+  for (let i = 0; i < f.indices.length; i++) soup.set(f.positions.subarray(3 * f.indices[i], 3 * f.indices[i] + 3), 3 * i)
+  return { ...f, soup, tree: triangleTree(soup) }
+}
+
+/** What a face is known by, for it to be found again in another STEP of the part: kept with a plan. */
+export const signatureOf = (f) => ({ kind: f.kind, at: f.at, way: f.way, area: f.area, ...(f.radius ? { radius: f.radius } : {}) })
+
+/**
+ * The face a signature is of, its number among faces, or −1: of the same kind, in the same place facing the same way,
+ * about as large. Its own number first (index), so a part unchanged is found at once.
+ */
+export function findFace(faces, sig, index = -1) {
+  const fits = (f) => f && f.kind === sig.kind && Math.hypot(...sub(f.at, sig.at)) <= 0.05 && dot(f.way, sig.way) > 0.999 * Math.hypot(...f.way) * Math.hypot(...sig.way) - 1e-6 && Math.abs(f.area - sig.area) <= Math.max(0.05, 0.01 * sig.area) && Math.abs((f.radius ?? 0) - (sig.radius ?? 0)) <= 0.005
+  if (fits(faces[index])) return index
+  return faces.findIndex(fits)
+}
+
+/** Each triangle of some faces: its corners. */
+function* trianglesOf(part, which) {
+  for (const i of which) {
+    const [from, count] = part.faces[i].tris
+    for (let t = from; t < from + count; t++) yield [0, 1, 2].map((k) => at3(part.soup, 3 * t + k))
+  }
+}
+
+/** The way a symmetric 3×3 matrix is weakest (its smallest eigenvector), by turning it diagonal. */
+function weakest(m) {
+  const a = m.map((r) => [...r])
+  const v = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+  for (let sweep = 0; sweep < 40; sweep++) {
+    let off = 0
+    for (const [p, q] of [[0, 1], [0, 2], [1, 2]]) {
+      off += Math.abs(a[p][q])
+      if (Math.abs(a[p][q]) < 1e-15) continue
+      const th = (a[q][q] - a[p][p]) / (2 * a[p][q])
+      const t = Math.sign(th || 1) / (Math.abs(th) + Math.sqrt(th * th + 1))
+      const c = 1 / Math.sqrt(t * t + 1)
+      const s = t * c
+      for (let k = 0; k < 3; k++) [a[k][p], a[k][q]] = [c * a[k][p] - s * a[k][q], s * a[k][p] + c * a[k][q]]
+      for (let k = 0; k < 3; k++) [a[p][k], a[q][k]] = [c * a[p][k] - s * a[q][k], s * a[p][k] + c * a[q][k]]
+      for (let k = 0; k < 3; k++) [v[k][p], v[k][q]] = [c * v[k][p] - s * v[k][q], s * v[k][p] + c * v[k][q]]
+    }
+    if (off < 1e-14) break
+  }
+  const i = [0, 1, 2].reduce((x, y) => (a[y][y] < a[x][x] ? y : x))
+  return unit(v.map((r) => r[i]))
+}
+
+/**
+ * The flat or round surface some faces of the part lie on together, as the drawing has it (featurefit.js): exact, from
+ * their triangles' corners, which lie on it. { why } where they are not one: 'kind', 'apart'.
+ */
+export function elementOf(part, which) {
+  const kinds = new Set(which.map((i) => part.faces[i]?.kind))
+  const [kind] = kinds
+  if (!which.length || kinds.size !== 1 || !['plane', 'cylinder'].includes(kind)) return { why: 'kind' }
+  const tris = [...trianglesOf(part, which)].map(([a, b, c]) => {
+    const n = cross(sub(b, a), sub(c, a))
+    const area = Math.hypot(...n) / 2
+    return { a, b, c, n: area > 0 ? unit(n) : [0, 0, 0], area, mid: scale(add(a, add(b, c)), 1 / 3) }
+  })
+  const area = tris.reduce((s, t) => s + t.area, 0)
+  if (!(area > 0)) return { why: 'kind' }
+  const mean = (f) => scale(tris.reduce((s, t) => add(s, scale(f(t), t.area)), [0, 0, 0]), 1 / area)
+  const at = mean((t) => t.mid)
+  if (kind === 'plane') {
+    const n = unit(mean((t) => t.n))
+    // One plane, facing one way.
+    if (tris.some((t) => t.area > 1e-6 && (dot(t.n, n) < 0.9999 || Math.abs(dot(sub(t.mid, at), n)) > 0.01))) return { why: 'apart' }
+    return { kind, n, at, area }
+  }
+  // Every triangle of a round face runs along its axis: the axis is the one way none of them faces.
+  const m = [0, 1, 2].map((i) => [0, 1, 2].map((j) => tris.reduce((s, t) => s + t.area * t.n[i] * t.n[j], 0) / area))
+  const axis = weakest(m)
+  const [u, v] = across(axis)
+  // The circle through the corners seen along it.
+  const s = Array.from({ length: 3 }, () => [0, 0, 0])
+  const b = [0, 0, 0]
+  let [lo, hi] = [Infinity, -Infinity]
+  for (const t of tris)
+    for (const p of [t.a, t.b, t.c]) {
+      const d = sub(p, at)
+      const row = [dot(d, u), dot(d, v), 1]
+      const y = row[0] ** 2 + row[1] ** 2
+      for (let i = 0; i < 3; i++) {
+        b[i] += row[i] * y
+        for (let j = 0; j < 3; j++) s[i][j] += row[i] * row[j]
+      }
+      const z = dot(d, axis)
+      lo = Math.min(lo, z)
+      hi = Math.max(hi, z)
+    }
+  const c = solve3(s, b)
+  if (!c) return { why: 'apart' }
+  const [x, y] = [c[0] / 2, c[1] / 2]
+  const radius = Math.sqrt(c[2] + x * x + y * y)
+  const centre = add(at, add(add(scale(u, x), scale(v, y)), scale(axis, (lo + hi) / 2)))
+  // Two holes, or two sizes of one, are not one round face.
+  for (const i of which) if (Math.abs((part.faces[i].radius ?? radius) - radius) > 0.01) return { why: 'apart' }
+  const out = tris.reduce((q, t) => q + t.area * Math.sign(dot(t.n, sub(t.mid, add(centre, scale(axis, dot(sub(t.mid, centre), axis)))))), 0)
+  return { kind, axis, at: centre, radius, side: out < 0 ? 'bore' : 'boss', area, tall: hi - lo }
+}
+
+function solve3(m, b) {
+  const det = (q) => q[0][0] * (q[1][1] * q[2][2] - q[1][2] * q[2][1]) - q[0][1] * (q[1][0] * q[2][2] - q[1][2] * q[2][0]) + q[0][2] * (q[1][0] * q[2][1] - q[1][1] * q[2][0])
+  const d = det(m)
+  if (!(Math.abs(d) > 1e-12)) return null
+  return [0, 1, 2].map((i) => det(m.map((r, k) => r.map((v, j) => (j === i ? b[k] : v)))) / d)
+}
+
+/** Round faces picked, with the rest of the same round (a kernel writes a hole as two halves): its faces, in order. */
+export function wholeRound(part, which) {
+  const out = new Set(which)
+  const queue = [...which]
+  while (queue.length) {
+    const i = queue.pop()
+    const f = part.faces[i]
+    if (f?.kind !== 'cylinder') continue
+    for (const j of f.meets) {
+      if (out.has(j) || part.faces[j].kind !== 'cylinder' || Math.abs(part.faces[j].radius - f.radius) > 1e-3) continue
+      const e = elementOf(part, [...out, j])
+      if (!e.why) {
+        out.add(j)
+        queue.push(j)
+      }
+    }
+  }
+  return [...out].sort((a, b) => a - b)
+}
+
+// ------------------------------------------------------------ the scan on them
+
+/** The run's scan: its points, their distance from the part, their normals where the same points were kept with theirs. */
+export function readScan(dir) {
+  const s = readDeviationPly(path.join(dir, 'deviation-scan.ply'))
+  let normals = null
+  try {
+    const c = readCloudPly(path.join(dir, 'scan-points.ply'))
+    if (c.count === s.count && [0, c.count >> 1, c.count - 1].every((i) => Math.hypot(...sub(at3(c.positions, i), at3(s.positions, i))) < 1e-3)) normals = c.normals
+  } catch {
+    /* without: by nearness alone */
+  }
+  return { count: s.count, positions: s.positions, values: s.values, normals }
+}
+
+/** Which face each of the scan's points lies on, −1 where none is within reach; kept beside the scan (scan-faces.bin) while both files stand. */
+export function facesUnder(dir, scan, part) {
+  const file = path.join(dir, 'scan-faces.bin')
+  const stampOf = (f) => {
+    const s = fs.statSync(path.join(dir, f))
+    return [s.size, Math.round(s.mtimeMs)]
+  }
+  const head = Float64Array.from([1, scan.count, part.faces.length, ...stampOf('deviation-scan.ply'), ...stampOf('faces.bin')])
+  try {
+    const b = fs.readFileSync(file)
+    const a = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)
+    if (a.byteLength === head.byteLength + 4 * scan.count && new Float64Array(a, 0, head.length).every((v, i) => v === head[i])) return new Int32Array(a, head.byteLength)
+  } catch {
+    /* read now */
+  }
+  const of = new Int32Array(scan.count).fill(-1)
+  for (let i = 0; i < scan.count; i++) {
+    if (Number.isNaN(scan.values[i])) continue
+    const hit = nearestOn(part.tree, at3(scan.positions, i), scan.normals && at3(scan.normals, i))
+    if (hit) of[i] = part.faceOf[hit.triangle]
+  }
+  writeFileAtomic(file, Buffer.concat([Buffer.from(head.buffer), Buffer.from(of.buffer)]))
+  return of
+}
+
+/** How far a place is from the line round some faces, mm: asked of many places, its segments sorted into cells once. */
+function edgeOf(part, which, reach) {
+  const ends = outline(part, which)
+  const cell = Math.max(reach, 1)
+  const cells = new Map()
+  const key = (x, y, z) => (x + 100000) * 4e10 + (y + 100000) * 200000 + z + 100000
+  const floor = (p) => p.map((v) => Math.floor(v / cell))
+  for (let s = 0; s + 5 < ends.length; s += 6) {
+    const a = at3(ends, s / 3)
+    const b = at3(ends, s / 3 + 1)
+    const n = Math.max(1, Math.ceil((2 * Math.hypot(...sub(b, a))) / cell))
+    // Into the cells about it as well, so that a place asks its own alone.
+    const in1 = new Set()
+    for (let i = 0; i <= n; i++) {
+      const c = floor(add(a, scale(sub(b, a), i / n)))
+      for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) in1.add(key(c[0] + x, c[1] + y, c[2] + z))
+    }
+    for (const k of in1) (cells.get(k) ?? cells.set(k, []).get(k)).push([a, b])
+  }
+  return (p) => {
+    let best = Infinity
+    for (const [a, b] of cells.get(key(...floor(p))) ?? []) {
+      const d = sub(b, a)
+      const t = Math.max(0, Math.min(1, dot(sub(p, a), d) / (dot(d, d) || 1)))
+      best = Math.min(best, Math.hypot(p[0] - a[0] - t * d[0], p[1] - a[1] - t * d[1], p[2] - a[2] - t * d[2]))
+    }
+    return best
+  }
+}
+
+/** Places spread evenly over some faces, some 300 of them: { places, spacing }. */
+function spreadOver(part, which) {
+  const area = which.reduce((s, i) => s + part.faces[i].area, 0)
+  const spacing = Math.sqrt(area / 300) || 1
+  const places = []
+  let owed = 0
+  for (const [a, b, c] of trianglesOf(part, which)) {
+    const u = sub(b, a)
+    const v = sub(c, a)
+    owed += Math.hypot(...cross(u, v)) / 2 / (spacing * spacing)
+    const n = Math.floor(owed)
+    owed -= n
+    for (let k = 0; k < n; k++) {
+      // Evenly in a triangle, by the golden ratio's two companions.
+      let [x, y] = [((k + 0.5) * 0.7548776662) % 1, ((k + 0.5) * 0.569840291) % 1]
+      if (x + y > 1) [x, y] = [1 - x, 1 - y]
+      places.push(add(a, add(scale(u, x), scale(v, y))))
+    }
+  }
+  return { places, spacing }
+}
+
+/** The share of some faces with scan on them, 0 to 100. feet: where the scan's points on them lie on the part. */
+function seenShare(part, which, feet) {
+  const { places, spacing } = spreadOver(part, which)
+  if (!places.length || !feet.length) return 0
+  const cell = 1.5 * spacing
+  const cells = new Map()
+  for (const f of feet) {
+    const k = f.map((v) => Math.floor(v / cell)).join()
+    ;(cells.get(k) ?? cells.set(k, []).get(k)).push(f)
+  }
+  let seen = 0
+  for (const p of places) {
+    const c = p.map((v) => Math.floor(v / cell))
+    let hit = false
+    for (let x = -1; x <= 1 && !hit; x++) for (let y = -1; y <= 1 && !hit; y++) for (let z = -1; z <= 1 && !hit; z++) hit = (cells.get([c[0] + x, c[1] + y, c[2] + z].join()) ?? []).some((f) => Math.hypot(...sub(f, p)) <= cell)
+    if (hit) seen++
+  }
+  return round((100 * seen) / places.length, 1)
+}
+
+/**
+ * The scan's points on some faces: { values, positions, feet, seenPct }; those that hang over the faces' own edge (a
+ * corner's round, the next wall) left out. margin: also those within so far of it.
+ */
+function scanOn(ctx, which, { margin = 0, most = FACE_POINTS } = {}) {
+  const { scan, part, of } = ctx
+  const want = new Set(which)
+  const idx = []
+  for (let i = 0; i < scan.count; i++) if (want.has(of[i])) idx.push(i)
+  const step = Math.max(1, Math.ceil(idx.length / most))
+  const far = edgeOf(part, which, Math.max(margin, 0.01))
+  const values = []
+  const positions = []
+  const feet = []
+  for (let j = 0; j < idx.length; j += step) {
+    const i = idx[j]
+    const p = at3(scan.positions, i)
+    const hit = nearestOn(part.tree, p, scan.normals && at3(scan.normals, i))
+    if (!hit || far(hit.foot) <= Math.max(margin, 1e-3)) continue
+    values.push(scan.values[i])
+    positions.push(...p)
+    feet.push(hit.foot)
+  }
+  return { values, positions, feet, seenPct: seenShare(part, which, feet) }
+}
+
+// ------------------------------------------------------------ the readings
+
+const middleOf = (scan) => {
+  const lo = [Infinity, Infinity, Infinity]
+  const hi = [-Infinity, -Infinity, -Infinity]
+  for (let i = 0; i < scan.count; i++) for (let k = 0; k < 3; k++) {
+    const v = scan.positions[3 * i + k]
+    if (v < lo[k]) lo[k] = v
+    if (v > hi[k]) hi[k] = v
+  }
+  return { mid: scale(add(lo, hi), 0.5), size: Math.max(...sub(hi, lo)) }
+}
+
+/** The place on the CAD part nearest to one clicked, and the way it faces there: { at, normal }, or null with none within reach. */
+export function nominalAt(part, p, reach = 5) {
+  const hit = nearestOn(part.tree, p, null, reach)
+  if (!hit) return null
+  const [a, b, c] = [0, 1, 2].map((k) => part.indices[3 * hit.triangle + k])
+  // The surface's own normal there: its corners' normals, by how near each is.
+  const [A, B, C] = [a, b, c].map((i) => at3(part.positions, i))
+  const n = cross(sub(B, A), sub(C, A))
+  const l2 = dot(n, n)
+  const w = l2 > 0 ? [dot(cross(sub(C, B), sub(hit.foot, B)), n) / l2, dot(cross(sub(A, C), sub(hit.foot, C)), n) / l2] : [1, 0]
+  const normal = unit(add(add(scale(at3(part.normals, a), w[0]), scale(at3(part.normals, b), w[1])), scale(at3(part.normals, c), 1 - w[0] - w[1])))
+  return { at: hit.foot.map((v) => round(v)), normal: normal.map((v) => round(v, 5)), face: part.faceOf[hit.triangle], off: hit.d }
+}
+
+/**
+ * A point read off the scan: its vertices round it that face its way, by how far each stands from the part (so a curved
+ * face reads true, where a plane through them would cut its corner), met along the point's normal. A point off the
+ * part's surface, or a scan with no readings there, by the plane through them (points.js readPoint).
+ */
+function pointReading(ctx, p) {
+  const { scan, part, check, mid } = ctx
+  const on = nominalAt(part, p.at, SEARCH_MM)
+  const normal = p.normal ?? on?.normal ?? null
+  let near = []
+  let radius = RADIUS
+  for (; radius <= WIDEST; radius *= 2) {
+    near = []
+    for (let i = 0; i < scan.count; i++) {
+      const o = 3 * i
+      const x = scan.positions[o] - p.at[0]
+      if (x > radius || x < -radius) continue
+      const y = scan.positions[o + 1] - p.at[1]
+      const z = scan.positions[o + 2] - p.at[2]
+      if (x * x + y * y + z * z > radius * radius) continue
+      if (normal && scan.normals && dot(at3(scan.normals, i), normal) < FACING) continue
+      near.push(i)
+    }
+    if (near.length >= FEWEST) break
+  }
+  if (near.length < FEWEST) return null
+  const cos = on && normal ? dot(on.normal, normal) : 0
+  const read = on && cos > 0.3 ? near.filter((i) => !Number.isNaN(scan.values[i])) : []
+  const way = normal ?? [0, 0, 1]
+  if (read.length < FEWEST) {
+    if (!scan.normals) return null
+    const r = readPoint({ at: p.at, normal }, near.map((i) => at3(scan.positions, i)), near.map((i) => at3(scan.normals, i)))
+    if (!r) return null
+    const s = { sd: r.scatterMm, near: 0, length: 0 }
+    const points = near.map((i) => ({ w: 1 / near.length, p: at3(scan.positions, i), n: way }))
+    return { ...r, u: spread([{ points, scatter: s, unknowns: 3 }], { lengthMm: Math.hypot(...sub(p.at, mid)), check }).u }
+  }
+  // Their distance from the part as it runs across the face, read at the point itself.
+  const [u, v] = across(on.normal)
+  const rows = read.map((i) => {
+    const d = sub(at3(scan.positions, i), p.at)
+    return [1, dot(d, u), dot(d, v)]
+  })
+  const m = [0, 1, 2].map((a) => [0, 1, 2].map((b) => rows.reduce((s, r) => s + r[a] * r[b], 0)))
+  const cols = [0, 1, 2].map((k) => solve3(m, [0, 1, 2].map((i) => (i === k ? 1 : 0))))
+  // Vertices all in a line fix no slope: their mean.
+  const flat = cols.every(Boolean)
+  const weights = rows.map((r) => (flat ? cols[0][0] * r[0] + cols[0][1] * r[1] + cols[0][2] * r[2] : 1 / rows.length))
+  const height = read.reduce((s, i, k) => s + weights[k] * scan.values[i], 0)
+  const slope = flat ? [1, 2].map((a) => rows.reduce((s, r, k) => s + (cols[a][0] * r[0] + cols[a][1] * r[1] + cols[a][2] * r[2]) * scan.values[read[k]], 0)) : [0, 0]
+  const left = read.map((i, k) => scan.values[i] - height - slope[0] * rows[k][1] - slope[1] * rows[k][2])
+  const places = Float64Array.from(read.flatMap((i) => at3(scan.positions, i)))
+  const unknowns = flat ? 3 : 1
+  const points = read.map((i, k) => ({ w: weights[k], p: at3(scan.positions, i), n: on.normal }))
+  // From the nominal place, which may stand off the part itself, along its own normal.
+  const t = (height - on.off) / cos
+  const { u: spreadU } = spread([{ points, scatter: scatterOf(left, places, unknowns), unknowns }], { lengthMm: Math.hypot(...sub(p.at, mid)), check })
+  return {
+    actual: p.at.map((x, i) => round(x + t * way[i])),
+    deviationMm: round(t),
+    normal: way.map((x) => round(x, 5)),
+    n: read.length,
+    scatterMm: round(Math.sqrt(left.reduce((s, r) => s + r * r, 0) / left.length)),
+    u: spreadU / cos,
+    ...(Math.abs(on.off) > 0.05 ? { offPartMm: round(on.off, 3) } : {}),
+  }
+}
+
+/** A face, or several: the share of the scan on them within their tolerance, judged as the part is (inspect.js inspectVerdict). */
+function faceReading(ctx, item, T) {
+  const s = scanOn(ctx, item.which)
+  const tol = item.tolMm ?? T
+  const n = s.values.length
+  if (n < FEWEST) return { tolMm: tol, seenPct: s.seenPct, verdict: 'none' }
+  const mean = s.values.reduce((a, b) => a + b, 0) / n
+  const worst = s.values.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a))
+  const sample = Math.max(1, Math.ceil(n / 6000))
+  const take = (a) => a.filter((_, i) => i % sample === 0)
+  const places = Float64Array.from(take(s.values.map((_, i) => at3(s.positions, i))).flat())
+  const kept = take(s.values)
+  const el = item.element
+  const points = kept.map((_, i) => ({ w: 1 / kept.length, p: at3(places, i), n: el?.kind === 'plane' ? el.n : ctx.normalAt(at3(places, i)) }))
+  const lengthMm = Math.hypot(...sub(item.at ?? ctx.mid, ctx.mid))
+  const { u } = spread([{ points, scatter: scatterOf(kept.map((v) => v - mean), places, 1), unknowns: 1 }], { lengthMm, check: ctx.check })
+  // One reading of the scan is off by the scanner's error alone: its own scatter is part of what is judged.
+  const one = ctx.check ? Math.hypot(2 * (Number(ctx.check.rmsMm) || 0), ((Number(ctx.check.uPct) || 0) / 100) * lengthMm) : 0
+  const share = (t) => (t <= 0 ? 0 : (100 * s.values.filter((v) => Math.abs(v) <= t + 5e-5).length) / n)
+  const [low, high] = [share(tol - one), share(tol + one)]
+  const verdict = low >= PASS_PCT ? 'in' : high < PASS_PCT ? 'out' : 'untold'
+  return { tolMm: tol, withinPct: round(share(tol), 1), meanMm: round(mean), u: round(u), worstMm: round(worst), rmsMm: round(Math.sqrt(s.values.reduce((a, b) => a + b * b, 0) / n)), n, seenPct: s.seenPct, verdict }
+}
+
+/** A size: its faces fitted, read, and held to its limits. */
+function sizeReading(ctx, item) {
+  const limits = { nominal: round(item.size.nominal), lower: item.lower ?? null, upper: item.upper ?? null }
+  const fits = []
+  for (const g of item.groups) {
+    const area = g.which.reduce((s, i) => s + ctx.part.faces[i].area, 0)
+    const ends = outline(ctx.part, g.which)
+    let round1 = 0
+    for (let i = 0; i + 5 < ends.length; i += 6) round1 += Math.hypot(ends[i] - ends[i + 3], ends[i + 1] - ends[i + 4], ends[i + 2] - ends[i + 5])
+    // A narrow face is not left without its middle: at most a sixth of its width from each side.
+    const margin = round1 > 0 ? Math.min(EDGE, area / round1 / 3) : 0
+    const s = scanOn(ctx, g.which, { margin, most: 20000 })
+    const fit = fitElement(g.element, Float64Array.from(s.positions))
+    if (!fit) return { ...limits, kind: item.size.kind, seenPct: s.seenPct, verdict: 'none' }
+    fits.push({ fit, seenPct: s.seenPct })
+  }
+  const r = readSize(item.size, fits[0].fit, fits[1]?.fit ?? null, { check: ctx.check })
+  // A ± as large as the size itself says the scan does not hold it at all.
+  const held = Number.isFinite(r.value) && Number.isFinite(r.u) && r.u < Math.max(1, Math.abs(r.value))
+  const n = fits.reduce((a, f) => a + f.fit.n, 0)
+  const seenPct = Math.min(...fits.map((f) => f.seenPct))
+  if (!held) return { ...limits, kind: item.size.kind, n, seenPct, verdict: 'none' }
+  return { ...limits, kind: item.size.kind, value: round(r.value), u: round(r.u), scatterU: round(r.scatter), scannerU: round(Math.hypot(r.scanner, r.scale)), n, seenPct, verdict: limitVerdict(r.value, item.lower, item.upper, r.u) }
+}
+
+/**
+ * The faces an item names, found in the part's STEP as it is: { which } or { gone: how many are not there }. faces:
+ * [{ index, ...signatureOf }].
+ */
+export function facesOf(part, faces) {
+  const which = (faces ?? []).map((f) => findFace(part.faces, f, f.index))
+  return which.includes(-1) ? { gone: which.filter((i) => i < 0).length } : { which: [...new Set(which)] }
+}
+
+const tally = (list) => ({ in: 0, out: 0, untold: 0, none: 0, ...Object.fromEntries(['in', 'out', 'untold', 'none'].map((v) => [v, list.filter((x) => x.verdict === v).length])) })
+
+/**
+ * All that is asked of a finished check, read (in the worker, scanwork.js measuredApart): dir, the job's folder; items
+ * { points, faces, sizes } (measureset.js); T, the part's tolerance, for what has none of its own; calibration, the
+ * run's (result.calibration), for the scanner's error. Returns { points, faces, sizes }, each { list, in, out, untold,
+ * none } or null, each of the list its item with what was read and its verdict.
+ */
+export function measureItems({ dir, items, T, calibration = null }) {
+  const part = readFaces(path.join(dir, 'faces.bin'))
+  const scan = readScan(dir)
+  const { mid, size } = middleOf(scan)
+  const ctx = { part, scan, mid, check: scannerCheck(calibration, size), normalAt: (p) => nominalAt(part, p)?.normal ?? [0, 0, 1] }
+  let under = null
+  Object.defineProperty(ctx, 'of', { get: () => (under ??= facesUnder(dir, scan, part)) })
+  const points = (items.points ?? []).map((p) => {
+    const r = pointReading(ctx, p)
+    const tolMm = p.tolMm ?? T
+    const base = { id: p.id, name: p.name, from: p.from, nominal: p.at, normal: r?.normal ?? p.normal ?? null, tolMm }
+    if (!r) return { ...base, verdict: 'none' }
+    return { ...base, actual: r.actual, deviationMm: r.deviationMm, u: round(r.u), n: r.n, scatterMm: r.scatterMm, ...(r.offPartMm ? { offPartMm: r.offPartMm } : {}), verdict: limitVerdict(r.deviationMm, -tolMm, tolMm, r.u) }
+  })
+  const faces = (items.faces ?? []).map((f) => {
+    const base = { id: f.id, name: f.name, faces: f.faces.length }
+    const found = facesOf(part, f.faces)
+    if (found.gone) return { ...base, tolMm: f.tolMm ?? T, gone: found.gone, verdict: 'none' }
+    const element = elementOf(part, found.which)
+    const at = part.faces[found.which[0]].at
+    return { ...base, at, ...faceReading(ctx, { which: found.which, tolMm: f.tolMm, element: element.why ? null : element, at }, T) }
+  })
+  const sizes = (items.sizes ?? []).map((s) => {
+    const base = { id: s.id, name: s.name }
+    const groups = []
+    for (const g of [s.a, s.b].filter(Boolean)) {
+      const found = facesOf(part, g)
+      if (found.gone) return { ...base, kind: s.kind, nominal: s.nominal, lower: s.lower, upper: s.upper, gone: found.gone, verdict: 'none' }
+      groups.push({ which: found.which, element: elementOf(part, found.which) })
+    }
+    const size1 = groups.some((g) => g.element.why) ? { why: 'kind' } : sizeOf(groups[0].element, groups[1]?.element ?? null)
+    if (size1.why) return { ...base, kind: s.kind, nominal: s.nominal, lower: s.lower, upper: s.upper, verdict: 'none' }
+    return { ...base, at: groups[0].element.at.map((v) => round(v, 3)), ...sizeReading(ctx, { groups, size: size1, lower: s.lower, upper: s.upper }) }
+  })
+  const all = (list) => (list.length ? { list, ...tally(list) } : null)
+  return { points: all(points), faces: all(faces), sizes: all(sizes) }
+}
+
+/**
+ * What faces picked in the window are, for an item to be made of them (measureset.js): faces, their numbers in
+ * faces.bin, in the order picked. { faces: signatures, area } for a check of the faces; { a, b, kind, nominal } for the
+ * size they have, or { why }: 'kind', 'apart', 'one-flat', 'not-parallel', 'same-place', 'many'.
+ */
+export function pickedFaces({ dir, which, as }) {
+  const part = readFaces(path.join(dir, 'faces.bin'))
+  if (!which.length || which.some((i) => !part.faces[i])) return { why: 'gone' }
+  const signed = (list) => list.map((i) => ({ index: i, ...signatureOf(part.faces[i]) }))
+  if (as === 'faces') return { faces: signed(which), area: round(which.reduce((s, i) => s + part.faces[i].area, 0), 2) }
+  // The halves of one round face, and the pieces of one flat one, are one side of the size.
+  const groups = []
+  for (const i of which) {
+    if (groups.some((g) => g.includes(i))) continue
+    const own = part.faces[i].kind === 'cylinder' ? wholeRound(part, [i]) : [i]
+    const with1 = groups.find((g) => !elementOf(part, [...g, ...own]).why)
+    if (with1) with1.push(...own.filter((j) => !with1.includes(j)))
+    else groups.push(own)
+  }
+  if (groups.length > 2) return { why: 'many' }
+  const els = groups.map((g) => elementOf(part, g))
+  if (els.some((e) => e.why)) return { why: 'kind' }
+  const size = sizeOf(els[0], els[1] ?? null)
+  return size.why ? size : { a: signed(groups[0]), b: groups[1] ? signed(groups[1]) : null, kind: size.kind, nominal: round(size.nominal) }
+}
+
+/** The place on the CAD part under a click (nominalAt), for a point to be named there. */
+export const pointUnder = ({ dir, at }) => nominalAt(readFaces(path.join(dir, 'faces.bin')), at)
+
+/**
+ * A plan's items on another STEP of the part (plans.js): each face found again by what it is, its number there. { items,
+ * lost: [names of those whose faces are not there] }, those lost left out.
+ */
+export function itemsOn({ file, items }) {
+  const part = readFaces(file)
+  const lost = []
+  const again = (list) => {
+    const f = facesOf(part, list)
+    return f.gone ? null : (list ?? []).map((x) => {
+      const i = findFace(part.faces, x, x.index)
+      return { index: i, ...signatureOf(part.faces[i]) }
+    })
+  }
+  const faces = (items.faces ?? []).flatMap((f) => {
+    const now = again(f.faces)
+    return now ? [{ ...f, faces: now }] : (lost.push(f.name), [])
+  })
+  const sizes = (items.sizes ?? []).flatMap((s) => {
+    const a = again(s.a)
+    const b = s.b ? again(s.b) : null
+    return a && (!s.b || b) ? [{ ...s, a, b }] : (lost.push(s.name), [])
+  })
+  return { items: { points: items.points ?? [], faces, sizes }, lost }
+}
+
+export { angleBetween }

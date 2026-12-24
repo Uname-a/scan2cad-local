@@ -77,6 +77,8 @@ import { LOOK_SHAPE, keptLook, lookScans, lookTools, lookUnits, lookView } from 
 import { toRunMatrix } from './scanframe.js'
 import { scanIsMesh } from './scanmesh.js'
 import { partFaces } from './stepfaces.js'
+import { Measuring } from './measurerun.js'
+import { measureRoutes } from './measureroutes.js'
 import { MM_PER, UNITS, chooseUnits } from './units.js'
 import { SAMPLE, writeSample } from './sample.js'
 import { agentFarewell, agentSession, agentSessions, mcpSetup } from './external.js'
@@ -432,6 +434,8 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
   const syslog = (m) => log(`[${new Date().toLocaleTimeString()}] ${m}`)
   const engine = new Engine({ settings, log: syslog, pageHost })
   const jobs = new JobStore({ dir: JOBS_DIR, engine, settings, log: syslog })
+  // Points, faces and sizes measured on a scan checked against its CAD part (CAPTURE.md Y48).
+  const measuring = new Measuring({ jobs, settings: () => settings.get(), printPdf: (file) => engine.printPdf(file), log: syslog })
   // "Clean the scan" jobs' lists of steps (cloud/cleanjobs.js, CLEANUP.md K1).
   const cleaning = new CleanJobs(jobs)
   // The graphics card for their neighbour searches (GPU.md GP15), unless Settings › Engine › Engine graphics is on Software.
@@ -1553,6 +1557,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         return send(res, 400, { error: err.message })
       }
     }
+    if (await measureRoutes({ req, res, p, m, send, readJson, measuring })) return
     // The part built again with another model, as a new job beside it (jobs.runAgain): { provider, model }, provider 'none' for the built-in route.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/again$/)
     if (mm && m === 'POST') {
@@ -2258,6 +2263,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         'the graphics card page': () => card.stop(),
         'the inbox': () => inbox.stop(),
         'the watched folder': () => watched.stop(),
+        'the measuring': () => measuring.stop(),
         'the scanner add-on': () => bridge.stop(),
         'the model downloads': () => Object.values(local.downloads).forEach((d) => d.abort?.abort()),
         'the web server': () => {

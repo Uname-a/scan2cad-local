@@ -567,7 +567,7 @@ export function schemaForm(el, schema, opts = {}) {
       // What is missing by its name in the box: what the engine says of it tells how it is given, not what to give.
       const missing = at && p.why === 'needed' && !p.text && !spots.get(at).box.classList.contains('sf-axis')
       if (missing) say(at, t('Needed: {field}', { field: unitWord(spots.get(at).name) }))
-      else if (at) say(at, problemText(p, fieldAt(at)?.unit), shortHelp(helpAt(at)))
+      else if (at) say(at, problemText(p, fieldAt(at)?.unit), p.bare ? '' : shortHelp(helpAt(at)))
       else loose.push(p.path ? `${p.path}: ${problemText(p)}` : problemText(p))
     }
     general.replaceChildren(...loose.map((x) => h('div', {}, x)))
@@ -644,6 +644,13 @@ export function schemaForm(el, schema, opts = {}) {
 }
 
 const own = (o, k) => o !== undefined && Object.hasOwn(o, k)
+
+/** A pick still under way ended with what it has, and in its field: true once the form can be sent, false where a part of the pick was not taken. */
+export async function pickTaken(form, { picking, endPick }) {
+  const ending = picking()
+  if (ending) endPick('done')
+  return (await form.picked()) !== false || !ending
+}
 
 /** The first sentence of a help, for beside a problem: the whole is in the field's tooltip. */
 function shortHelp(help = '') {

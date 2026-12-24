@@ -17,7 +17,7 @@ import { ask } from '../ui.js'
 import { drawAnswer } from './answer.js'
 import { jobId } from './api.js'
 import { COMMANDS, commandOf } from './commands.js'
-import { schemaForm } from './form.js'
+import { pickTaken, schemaForm } from './form.js'
 import { wantsBody } from './needsbody.js'
 import { changesOf, pickResolver, sharedDefs } from './formmodel.js'
 import { showHandle } from './handle.js'
@@ -444,9 +444,7 @@ async function run(how) {
     return makeOwn(now)
   }
   // What is picked already counts, though the pick was not ended first.
-  const ending = picking()
-  if (ending) endPick('done')
-  if ((await now.form.picked()) === false && ending) return
+  if (!(await pickTaken(now.form, { picking, endPick }))) return
   if (box !== now || now.running || !now.form || session.busy) return
   if (now.entry?.file && !now.file) return complain([{ text: t('Choose the file first.') }])
   const wrong = now.form.problems()
@@ -464,7 +462,7 @@ async function run(how) {
   if (now.made?.failed) {
     const message = plainly(now.made.failed)
     const path = fieldSpokenOf(message, now.form.value())
-    return complain([{ text: message }, ...(path ? [{ path, text: t('It does not build with this.') }] : [])])
+    return complain([{ text: message }, ...(path ? [{ path, text: t('It does not build with this.'), bare: true }] : [])])
   }
   if (now.entry?.draws) {
     const { made, mark: before } = now

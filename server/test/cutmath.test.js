@@ -42,6 +42,20 @@ test('the plane of a cut: its direction, its place, and two axes of its own squa
   }
 })
 
+test('where bodies run into each other the cut is filled, one inside another too; a hollow stays empty', () => {
+  const plane = planeOf({ axis: 'x', at: 5, flip: false })
+  // Two boxes that share a part, a third within the first, and a hollow in the second.
+  const parts = [boxOf([0, 0, 0], [10, 10, 10]), boxOf([0, 6, 0], [10, 20, 10]), boxOf([2, 1, 1], [8, 3, 3]), boxOf([1, 14, 2], [9, 18, 8], true)]
+  const s = sectionOf(soup(...parts), null, plane, 30)
+  assert.equal(s.wound, true)
+  for (const [y, yes] of [[4, true], [8, true], [2, true], [12, true], [16, false], [21, false]]) assert.equal(insideOf(s, at(plane, [5, y, 2.5])), yes, `at y ${y}`)
+  // A triangle turned the other way: no round to count, an odd number of sides as before.
+  const side = parts[0].toSpliced(12, 3, parts[0][12], parts[0][14], parts[0][13])
+  const askew = sectionOf(soup(side), null, planeOf({ axis: 'z', at: 5 }), 30)
+  assert.equal(askew.wound, false)
+  assert.equal(insideOf(askew, at(planeOf({ axis: 'z', at: 5 }), [5, 5, 5])), true)
+})
+
 test('the plane set on a face clicked goes into the part, whichever way the file has the face', () => {
   // Looked at from above and in front: the top of a slope.
   const sight = [0, 1, -1]

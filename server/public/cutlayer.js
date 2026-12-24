@@ -6,10 +6,12 @@
 // cutmath.js.
 //
 // The filling is by the stencil: the section's sides are drawn as triangles
-// from one point, each turning the stencil over where it lies, so it is left
-// on wherever an odd number of them do: the inside, however many outlines and
-// holes there are. A mesh that is not closed has its gaps shut by a straight
-// line across them (cutmath.js sectionOf).
+// from one point, counted up where they are seen from one side and down from
+// the other, so what is left is how many bodies lie there: the inside, however
+// many outlines and holes there are, and where bodies run into each other. A
+// mesh that is not closed has its gaps shut by a straight line across them
+// (cutmath.js sectionOf); that, and one whose triangles are not all turned one
+// way, turns the stencil over instead: inside is where an odd number do.
 
 import * as THREE from 'three'
 import { alongLine, nearestOnScreen } from './boxdrag.js'
@@ -74,10 +76,10 @@ export function createCutLayer({ el, canvas, camera, group, shown, accent, draw,
   all.visible = false
   group.add(all)
   // In the opaque pass, after the part: the stencil, then what it lets through.
-  const stencil = new THREE.Mesh(
+  const stencils = [THREE.FrontSide, THREE.BackSide].map((side) => new THREE.Mesh(
     new THREE.BufferGeometry(),
-    new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false, depthWrite: false, depthTest: false, stencilWrite: true, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.InvertStencilOp }),
-  )
+    new THREE.MeshBasicMaterial({ side, colorWrite: false, depthWrite: false, depthTest: false, stencilWrite: true, stencilFunc: THREE.AlwaysStencilFunc }),
+  ))
   const cap = new THREE.Mesh(
     new THREE.BufferGeometry(),
     new THREE.ShaderMaterial({
@@ -106,9 +108,9 @@ export function createCutLayer({ el, canvas, camera, group, shown, accent, draw,
       polygonOffsetUnits: 1,
     }),
   )
-  stencil.renderOrder = 10
+  for (const o of stencils) o.renderOrder = 10
   cap.renderOrder = 11
-  stencil.frustumCulled = cap.frustumCulled = false
+  for (const o of [...stencils, cap]) o.frustumCulled = false
   const rim = wideLines(RIM, RIM_PX, 12)
   const scan = wideLines(SCAN, SCAN_PX, 13)
   const frame = new THREE.LineLoop(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ transparent: true, opacity: 0.6 }))
@@ -129,7 +131,7 @@ export function createCutLayer({ el, canvas, camera, group, shown, accent, draw,
     }
     if (!colour) handle.userData.paint = m
   }
-  all.add(stencil, cap, rim, scan, frame, handle)
+  all.add(...stencils, cap, rim, scan, frame, handle)
 
   let cut = null
   /** The cut's plane: worked out (cutmath.js planeOf); as the materials are cut by it, the axes preview's turn in it; the slack taken off. */
@@ -177,7 +179,7 @@ export function createCutLayer({ el, canvas, camera, group, shown, accent, draw,
 
   function setCap() {
     const filled = section?.filled
-    stencil.visible = cap.visible = Boolean(filled)
+    for (const o of [...stencils, cap]) o.visible = Boolean(filled)
     if (!filled) return
     const sides = [...section.lines, ...section.closers]
     const [lo, hi] = [[Infinity, Infinity], [-Infinity, -Infinity]]
@@ -193,9 +195,13 @@ export function createCutLayer({ el, canvas, camera, group, shown, accent, draw,
       lift(sides[i], sides[i + 1]).toArray(fan, at + 3)
       lift(sides[i + 2], sides[i + 3]).toArray(fan, at + 6)
     }
-    stencil.geometry.dispose()
-    stencil.geometry = new THREE.BufferGeometry()
-    stencil.geometry.setAttribute('position', new THREE.BufferAttribute(fan, 3))
+    stencils[0].geometry.dispose()
+    const fans = new THREE.BufferGeometry()
+    fans.setAttribute('position', new THREE.BufferAttribute(fan, 3))
+    stencils.forEach((o, i) => {
+      o.geometry = fans
+      o.material.stencilZPass = !section.wound ? THREE.InvertStencilOp : i ? THREE.DecrementWrapStencilOp : THREE.IncrementWrapStencilOp
+    })
     const corners = [lo, [hi[0], lo[1]], hi, [lo[0], hi[1]]]
     cap.geometry.dispose()
     cap.geometry = new THREE.BufferGeometry().setFromPoints(corners.map((c) => lift(...c)))

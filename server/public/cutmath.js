@@ -85,7 +85,8 @@ const MOST_ENDS = 600
 /**
  * The part's section at a plane (planeOf): lines, u v u v a segment, where its triangles cross the plane; closers, the
  * same, laid across the gaps where the mesh is not closed, nearest open ends first; filled, whether together they shut
- * an inside (insideOf). positions x y z a corner, index three corners a triangle or null, size of the part.
+ * an inside (insideOf); wound, whether every side goes on from another the way its triangles are turned, as those of
+ * closed bodies do. positions x y z a corner, index three corners a triangle or null, size of the part.
  */
 export function sectionOf(positions, index, plane, size) {
   const { dir, off, keep, u, v } = plane
@@ -97,6 +98,8 @@ export function sectionOf(positions, index, plane, size) {
   const places = new Map()
   const at = []
   const ends = []
+  // How many more sides leave a place than come to it.
+  const more = []
   /** Where the side from a kept corner to a cut one meets the plane: the same for both triangles that share it. */
   const crossing = (a, b) => {
     const s = d[a] / (d[a] - d[b])
@@ -108,6 +111,7 @@ export function sectionOf(positions, index, plane, size) {
       places.set(key, (id = ends.length))
       at.push(x, y)
       ends.push(0)
+      more.push(0)
     }
     return id
   }
@@ -118,13 +122,17 @@ export function sectionOf(positions, index, plane, size) {
     // Most triangles lie on one side: passed over before anything is made of them.
     const there = d[i] >= 0
     if (there === d[j] >= 0 && there === d[k] >= 0) continue
-    const kept = [i, j, k].filter((c) => d[c] >= 0)
-    const gone = [i, j, k].filter((c) => d[c] < 0)
-    const a = crossing(kept[0], gone[0])
-    const b = kept.length === 2 ? crossing(kept[1], gone[0]) : crossing(kept[0], gone[1])
+    // From where the triangle's round leaves what is kept to where it comes back: the triangle beside it goes on from there.
+    let [a, b] = [0, 0]
+    for (const [p, q] of [[i, j], [j, k], [k, i]]) {
+      if (d[p] >= 0 && d[q] < 0) a = crossing(p, q)
+      else if (d[p] < 0 && d[q] >= 0) b = crossing(q, p)
+    }
     if (a === b) continue
     ends[a]++
     ends[b]++
+    more[a]++
+    more[b]--
     lines.push(at[2 * a], at[2 * a + 1], at[2 * b], at[2 * b + 1])
   }
   const open = ends.flatMap((m, i) => (m % 2 ? [i] : []))
@@ -141,19 +149,26 @@ export function sectionOf(positions, index, plane, size) {
       closers.push(at[2 * a], at[2 * a + 1], at[2 * b], at[2 * b + 1])
     }
   }
-  return { lines: Float64Array.from(lines), closers: Float64Array.from(closers), filled: lines.length > 0 && open.length <= MOST_ENDS }
+  return { lines: Float64Array.from(lines), closers: Float64Array.from(closers), filled: lines.length > 0 && open.length <= MOST_ENDS, wound: more.every((m) => m === 0) }
 }
 
-/** Whether a place on the plane lies in the part's material: an odd number of the section's sides on one hand of it. */
+/**
+ * Whether a place on the plane lies in the part's material: in one of its bodies, or in several that run into each
+ * other, by how often the sides go round it; where they are not wound, an odd number of them on one hand of it.
+ */
 export function insideOf(section, [x, y]) {
   if (!section?.filled) return false
   let odd = false
+  let round = 0
   for (const l of [section.lines, section.closers])
     for (let i = 0; i < l.length; i += 4) {
       const [ax, ay, bx, by] = [l[i], l[i + 1], l[i + 2], l[i + 3]]
-      if (ay > y !== by > y && x < ax + ((y - ay) / (by - ay)) * (bx - ax)) odd = !odd
+      if (ay > y !== by > y && x < ax + ((y - ay) / (by - ay)) * (bx - ax)) {
+        odd = !odd
+        round += ay > by ? 1 : -1
+      }
     }
-  return odd
+  return section.wound ? round !== 0 : odd
 }
 
 /**

@@ -766,7 +766,8 @@ body.bench .viewer-wrap { display: contents; }
 body.bench .viewer-box { min-height: 0; }
 body.bench .viewer { height: 100%; }
 /* What is said of the view lies over its foot, on a card, so the view keeps its height. */
-body.bench .vunder { grid-area: view; z-index: 2; align-self: end; justify-self: start; max-width: 100%; box-sizing: border-box; padding: var(--s2); pointer-events: none; }
+body.bench .vunder { grid-area: view; z-index: 2; align-self: end; width: 100%; box-sizing: border-box; padding: var(--s2); pointer-events: none; }
+body.bench #v-note { max-width: min(100%, 560px); }
 body.bench .vunder > * { justify-self: start; margin: 0; max-width: 100%; box-sizing: border-box; padding: 4px 10px; border: 1px solid var(--line); border-radius: var(--radius-s); background: color-mix(in srgb, var(--panel) 92%, transparent); }
 body.bench .vunder > :empty, body.bench #v-note.look { display: none; }
 body.bench .legend { width: 440px; }

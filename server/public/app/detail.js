@@ -257,7 +257,9 @@ function drawHead() {
   write($('#d-verdict'), v.text)
   renderNext(v.cls)
   syncPlaces()
-  $('#d-sub').textContent = `${job.result?.clean ? badgeOf(job).text : statusLine(job.status)}${job.stage && job.status === 'running' ? ` · ${stageWord(job.stage)}` : ''}${job.usage ? ` · ${tn(job.usage.turns, '{n} turn', '{n} turns')}` : ''}`
+  // A scan checked against a CAD part: its line above opens with Pass or Fail, which the run's own "not done" would speak over.
+  const judged = FINISHED.includes(job.status) && result?.inspect?.verdict
+  $('#d-sub').textContent = `${judged ? '' : job.result?.clean ? badgeOf(job).text : statusLine(job.status)}${job.stage && job.status === 'running' ? ` · ${stageWord(job.stage)}` : ''}${job.usage ? ` · ${tn(job.usage.turns, '{n} turn', '{n} turns')}` : ''}`
   const busy = ['running', 'queued'].includes(job.status)
   $('#d-progress').hidden = !busy
   $('#d-bar').style.width = `${job.progress || 2}%`

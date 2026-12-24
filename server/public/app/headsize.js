@@ -18,6 +18,9 @@ const WIDEST = [888.8, 888.8, 888.8]
  * scanner's axes made before their size in the run's was kept (stl.runSize).
  */
 export function recordSize(job, result, files = []) {
+  // A scan checked against the person's CAD part: the view shows that part.
+  const theirs = result?.inspect?.bounds
+  if (!NO_PART.includes(job.status) && theirs?.min && theirs.max) return sidesOf(theirs)
   const stl = result?.stl
   if (NO_PART.includes(job.status) || result?.broken?.files || !stl?.file) return null
   if (files.find((f) => /\.stl$/i.test(f.name))?.name !== stl.file) return null

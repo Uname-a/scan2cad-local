@@ -205,9 +205,11 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
     H.push(`<p class="note">${esc(views ? cad(mark('No place over ±{T} mm to point at: the part on the scan is pictured below.'), mark('No place over ±{T} mm to point at: the CAD part on the scan is pictured below.'), { T: num(T) }) : t('No place over ±{T} mm to point at.', { T: num(T) }))}</p>`)
   }
   if (places.length) {
-    H.push(`<table><thead><tr><th>#</th><th>${esc(cad(mark('On the part'), mark('Against the CAD part')))}</th><th class="n">${esc(t('Deepest, mm'))}</th><th class="n">${esc(t('Volume, mm³'))}</th><th class="n">${esc(t('Area, mm²'))}</th><th>${esc(t('Where (x, y, z mm)'))}</th><th>${esc(t('Face made by'))}</th></tr></thead><tbody>`)
+    // The person's own CAD part came as one body: which face is whose has nothing to say.
+    const made = !r.inspect || new Set(places.map((p) => p.madeBy).filter(Boolean)).size > 1
+    H.push(`<table><thead><tr><th>#</th><th>${esc(cad(mark('On the part'), mark('Against the CAD part')))}</th><th class="n">${esc(t('Deepest, mm'))}</th><th class="n">${esc(t('Volume, mm³'))}</th><th class="n">${esc(t('Area, mm²'))}</th><th>${esc(t('Where (x, y, z mm)'))}</th>${made ? `<th>${esc(t('Face made by'))}</th>` : ''}</tr></thead><tbody>`)
     for (const p of places) {
-      H.push(`<tr><td><span class="pin ${p.kind}">${esc(p.n)}</span></td><td>${esc(wrongAt(p, t, { inspect: Boolean(r.inspect) }))}${p.region ? ` — ${esc(p.region)}` : ''}</td><td class="n">${sz.num(p.mm, 2)}</td><td class="n">${sz.volume(p.mm3, 1)}</td><td class="n">${sz.area(p.area, 1)}</td><td>${at(p.at)}</td><td>${esc(p.madeBy || '—')}</td></tr>`)
+      H.push(`<tr><td><span class="pin ${p.kind}">${esc(p.n)}</span></td><td>${esc(wrongAt(p, t, { inspect: Boolean(r.inspect) }))}${p.region ? ` — ${esc(p.region)}` : ''}</td><td class="n">${sz.num(p.mm, 2)}</td><td class="n">${sz.volume(p.mm3, 1)}</td><td class="n">${sz.area(p.area, 1)}</td><td>${at(p.at)}</td>${made ? `<td>${esc(p.madeBy || '—')}</td>` : ''}</tr>`)
     }
     H.push('</tbody></table>')
   }

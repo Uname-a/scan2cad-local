@@ -177,5 +177,6 @@ export async function placeOnReference({ refFile, T, call, tryCall, log = () => 
     fit: { rms: Number(Number(a.rms).toFixed(4)), matched: a.matched, ambiguous: a.ambiguous === true, rotationDeg: a.transform.rotationDeg ?? null, distanceMm: a.transform.distanceMm ?? null, settled: left },
     pose: moved.json,
     bodies,
+    bounds: box,
   }
 }

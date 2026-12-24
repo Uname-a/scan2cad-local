@@ -193,7 +193,9 @@ const showSize = (size = viewer?.size()) => size && readSize(size)
 /** That box as the head is drawn, before the view has its model: the record's, or its room where the view is to bring one. */
 export function syncSize(job, result, files = []) {
   const scan = job.purpose === 'clean' || Boolean(job.result?.clean) || looking(job) || ['waiting', 'byhand'].includes(job.status) || (job.status === 'running' && AFTER_ALIGN.includes(job.stage))
-  headSize(job, recordSize(job, result, files), scan || (!['queued', 'running'].includes(job.status) && files.some((f) => /\.stl$/i.test(f.name) || f.name === result?.step?.file)))
+  // A view is to come: of its STL, else of its STEP, or of the person's own CAD part a scan was checked against.
+  const comes = files.some((f) => /\.stl$/i.test(f.name) || f.name === result?.step?.file) || Boolean(result?.inspect && result.deviationMap)
+  headSize(job, recordSize(job, result, files), scan || (!['queued', 'running'].includes(job.status) && comes))
 }
 
 /** A part's name as a file name: its extension off, anything but letters, digits, dots and dashes one underscore. */

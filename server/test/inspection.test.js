@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { renderInspection, writeInspection } from '../src/inspection.js'
+import { judge } from '../src/standards.js'
 import { placesOf } from '../public/places.js'
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
@@ -67,17 +68,36 @@ test('a scan checked against a CAD part: nothing was modelled, and the part it w
 })
 
 test('a scan checked against a CAD part: every sentence speaks of the CAD part, in millimetres and in inches', () => {
-  const r = { ...result, status: 'not_done', agent: null, route: 'inspect', inspect: { reference: 'flange rev B.step', fit: { rms: 0.03 }, verdict: null } }
+  // Its sizes as the run judges them: one at a standard, one past ±T, one at no standard.
+  const standards = [[6.6, 6.58], [3.4, 3.7], [7.23, 7.2]].map(([built, measured]) => ({ side: 'bore', feature: 'Hole', count: 1, built, measured, ...judge({ built, measured, side: 'bore' }, 0.1, { inspect: true }) }))
+  const r = { ...result, status: 'not_done', agent: null, route: 'inspect', standards, inspect: { reference: 'flange rev B.step', fit: { rms: 0.03 }, verdict: null } }
   const words = (x, more) => renderInspection(x, { outDir: os.tmpdir(), base: 'none-such', ...more }).replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, '\n')
   for (const sizes of ['mm', 'in']) {
     const text = words(r, { sizes })
     assert.match(text, /Deviation: the scan against the CAD part/)
     // "the part" alone would be a part of the app's own making, which there is none of.
     assert.doesNotMatch(text, /\b[Tt]he part\b/, sizes)
+    assert.match(text, sizes === 'mm' ? /the CAD part is at the standard, Ø3\.4; the scan is 0\.3 mm off it: past ±0\.1 mm — check it/ : /the CAD part is at the standard, Ø0\.134 in; the scan is 0\.012 in off it: past ±0\.0039 in — check it/)
+    assert.doesNotMatch(text, /snapped|\bbuilt\b/i, sizes)
   }
   // A part the app made is still spoken of as the part.
   assert.match(words(result), /Deviation: the part against the scan/)
   assert.doesNotMatch(words(result), /CAD part/)
+})
+
+test('a part carried on past its break has its share this side of it beside the whole one, in millimetres and in inches (STUDIO.md W44)', () => {
+  const place = { n: 1, kind: 'excess', mm3: 1517, maxDepth: 22.77, at: [-33.5, -1.3, 2.1], pastBreak: true }
+  const link = { ...result, status: 'not_done', agent: null, route: 'profile', broken: { mode: 'whole' }, review: { ...result.review, withinT: 92.1, places: [place], thisSide: { withinT: 99.8, leftOutPct: 11.6 } } }
+  const text = (r, sizes) => renderInspection(r, { outDir: os.tmpdir(), base: 'none-such', sizes }).replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, '\n').replace(/\n+/g, '\n')
+  assert.match(text(link, 'mm'), /This side of the break\n99\.8 %\nwithin ±0\.1 mm, the 11\.6 % of the scan at the break left out\n/)
+  assert.match(text(link, 'in'), /This side of the break\n99\.8 %\nwithin ±0\.0039 in, the 11\.6 % of the scan at the break left out\n/)
+  for (const sizes of ['mm', 'in']) {
+    // The whole scan's own share stays, and the place is no fault.
+    assert.match(text(link, sizes), /92\.1 %/)
+    assert.match(text(link, sizes), /The scan ends here; the part was carried on/)
+    // Any other part has no such tile.
+    assert.doesNotMatch(text(result, sizes), /This side of the break|at the break left out/)
+  }
 })
 
 test('a face that stands off the scan is said by the side the scan lies on, and the page says the same (STUDIO.md W45)', () => {
@@ -132,4 +152,13 @@ test('written as a PDF when the page host prints it, kept as HTML when it cannot
   assert.ok(fs.existsSync(path.join(dir, 'q_inspection.html')))
   assert.match(logs[0], /cannot print/)
   fs.rmSync(dir, { recursive: true, force: true })
+})
+
+test('a check against a CAD part leaves out which feature made a face, where the part is one body', () => {
+  const inspect = { reference: 'flange rev B.step', fit: { rms: 0.03 }, verdict: null }
+  const place = (n, madeBy) => ({ n, kind: 'missing', mm3: 2, maxDepth: 0.3, at: [1, 2, 3], face: { index: n, madeBy } })
+  const html = (r, ...by) => renderInspection({ ...result, status: 'not_done', agent: null, ...r, review: { ...result.review, places: by.map((b, i) => place(i + 1, b)) } }, { outDir: '.', base: 'x' })
+  assert.doesNotMatch(html({ route: 'inspect', inspect }, 'CAD part', 'CAD part'), /Face made by/)
+  assert.match(html({ route: 'inspect', inspect }, 'Lid', 'Base'), /Face made by[\s\S]*Lid[\s\S]*Base/)
+  assert.match(html({}, 'Hole', 'Hole'), /Face made by[\s\S]*Hole/)
 })

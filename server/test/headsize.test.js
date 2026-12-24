@@ -17,6 +17,13 @@ test('the record’s size: the box of the STL the view loads', () => {
   assert.deepEqual(recordSize({ ...job, status: 'changed' }, { stl, exportFrame: 'run' }, files), [10, 5, 0.5])
 })
 
+test('a scan checked against a CAD part: the CAD part’s, from the start', () => {
+  const inspect = { reference: 'cad.step', bounds: { min: [0, 0, 0], max: [35.7, 10.4, 18.4] } }
+  assert.deepEqual(recordSize({ ...job, status: 'not_done' }, { inspect, bounds: { min: [0, 0, 0], max: [35.7, 11, 18.4] } }, []), [35.7, 10.4, 18.4])
+  assert.equal(recordSize({ ...job, status: 'running' }, { inspect }, []), null)
+  assert.equal(recordSize(job, { inspect: { reference: 'cad.step' } }, []), null, 'checked before its size was kept')
+})
+
 test('files in the scanner’s axes: the size in the run’s, or none where it was not kept', () => {
   assert.deepEqual(recordSize(job, { stl: { ...stl, runSize: [7, 8, 9] }, exportFrame: 'scan' }, files), [7, 8, 9])
   assert.equal(recordSize(job, { stl, exportFrame: 'scan' }, files), null)

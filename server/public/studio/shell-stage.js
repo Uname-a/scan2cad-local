@@ -49,9 +49,10 @@ export function createStage(el, { cubeHost = null } = {}) {
   const group = new THREE.Group()
   const elementGroup = new THREE.Group()
   const sketchGroup = new THREE.Group()
+  const rimGroup = new THREE.Group()
   const litGroup = new THREE.Group()
   const drawnGroup = new THREE.Group()
-  scene.add(group, elementGroup, sketchGroup, litGroup, drawnGroup)
+  scene.add(group, elementGroup, sketchGroup, rimGroup, litGroup, drawnGroup)
   /** The scan's triangles, where the window shows them (regions.js). */
   let surface = null
   const axes = new THREE.AxesHelper(1)
@@ -505,6 +506,19 @@ export function createStage(el, { cubeHost = null } = {}) {
     draw()
   }
 
+  /** The open edges of surfaces (rims.js), each met by its place in the list. */
+  function setRims(list) {
+    empty(rimGroup)
+    list.forEach(({ ends }, i) => {
+      const g = new THREE.BufferGeometry()
+      g.setAttribute('position', new THREE.Float32BufferAttribute(ends, 3))
+      const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: css('--bad') }))
+      l.userData = { sketch: i, ends }
+      rimGroup.add(l)
+    })
+    draw()
+  }
+
   /** What a tool draws in the view meanwhile, seen through the part: [{ points: [[x, y, z], …], or ends: six numbers a piece; colour: a variable's name }]; none takes it away. */
   function setDrawn(list = []) {
     empty(drawnGroup)
@@ -745,12 +759,12 @@ export function createStage(el, { cubeHost = null } = {}) {
    * lines, six numbers a segment) }, or null. A sketch is drawn whole beside a cutaway, and is met there so too. behind:
    * all of them there, whatever lies before them.
    */
-  function sketchAt(e, px, behind = false) {
+  function sketchAt(e, px, behind = false, among = sketchGroup) {
     const at = aim(e)
     const [w, h] = [el.clientWidth, el.clientHeight]
     const [a, b, onRay, onLine, q] = Array.from({ length: 5 }, () => new THREE.Vector3())
     const near = []
-    for (const { userData } of sketchGroup.children) {
+    for (const { userData } of among.children) {
       const best = { id: userData.sketch, ends: userData.ends, off: Infinity, at: null }
       for (let i = 0; i < best.ends.length; i += 6) {
         ray.ray.distanceSqToSegment(a.fromArray(best.ends, i), b.fromArray(best.ends, i + 3), onRay, onLine)
@@ -960,6 +974,7 @@ export function createStage(el, { cubeHost = null } = {}) {
     },
     setElements,
     setSketches,
+    setRims,
     setDrawn,
     setGhost,
     /** fn after every drawing of the view. */
@@ -987,6 +1002,8 @@ export function createStage(el, { cubeHost = null } = {}) {
     elementAt,
     elementsThrough,
     sketchAt,
+    /** The open edge of a surface there, as sketchAt gives a sketch: { id: its place in the list, off, ends }. */
+    rimAt: (e, px, behind) => sketchAt(e, px, behind, rimGroup),
     edgeAt,
     edgesOn,
     cornerAt,

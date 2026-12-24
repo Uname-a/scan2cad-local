@@ -151,9 +151,24 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   the scan, over a wall or across a gap, with nothing fitted first; with too
   few points under a jaw it says the width is only a bound. A part with one of
   these in it does not open in an earlier version of the app.
-- **The engine is Banana Scan `7300ac9`.** Slots and the virtual caliper are
-  in it; its wall thickness and deviation share one search tree, with the same
-  readings.
+- **Studio: Extend.** A surface is carried on past its open edges by a
+  distance, straight or as it bends there, so that surfaces made short of one
+  another meet, to be split by each other and combined (*Surface › Extend*).
+  Click the edges in the view, or *Loop* for the whole rim: the open edges of
+  a surface are drawn there in red now. How far it goes on can be changed in
+  the tree afterwards.
+- **Studio: four more ways to construct.** The mean of several planes, a line
+  parallel to another through a point, and the scan's furthest point along a
+  direction, or a plane there. Each follows what it was made from. A part with
+  one of these in it, or with an Extend, does not open in an earlier version of
+  the app.
+- **A patch network's time limit counts laying out the scan too,** which on a
+  large scan takes longer than the patches. Past the limit it now ends.
+- **The engine is Banana Scan `365280f`.** The above is in it, with slots and
+  the virtual caliper; its wall thickness and deviation share one search tree,
+  with the same readings. What a flatness, a profile and the deviation's fit
+  read is now the very points the surface was fitted on, so these can shift a
+  little.
 - **Another scan can be added to a cleanup already begun:** the underside,
   say, scanned afterwards. Drop it on the cleanup, or press "Add a scan" in its
   list of scans: it is read, placed on the scans there and merged with them.

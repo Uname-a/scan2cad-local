@@ -162,13 +162,15 @@ async function solid(shape, from, to, op = 'new') {
 }
 const block = (from = 8) => solid(rectangle([20, 14], [44, 32]), from, from + 14)
 /** A face or an edge by a point on it, found as a click in the view finds it. */
-async function picked(kind, at) {
-  const got = await pickResolver(call)(kind, { at })
+async function picked(kind, at, more) {
+  const got = await pickResolver(call)(kind, { at, ...more })
   if (!got) throw new Error(`Before it: no ${kind} at ${at.join(', ')}`)
   return got.value
 }
 const face = (...at) => picked('face', at)
 const edge = (...at) => picked('edge', at)
+/** A surface's open edge, which the view knows the body of (rims.js). */
+const rim = (open, ...at) => picked('edge', at, { open })
 /** The part's own body. */
 const own = () => state.bodies[0].id
 
@@ -340,6 +342,15 @@ const TRIED = {
     said: (j) => isTrue(j.patches?.length > 0, 'a corner moved'),
   },
   surface: { on: 'the lump', box: () => ({ region: { box: LUMP } }), said: (j) => near(j.result.surface.rms, 0, 0.1, 'rms in mm') },
+  extend: {
+    on: 'an upright surface pulled from a line, its top edge',
+    box: async () => {
+      const line = await add({ kind: 'sketch', plane: 'XY', sketch: { entities: [{ kind: 'line', a: [20, 14], b: [44, 14] }] } })
+      const { id: sheet } = await add({ kind: 'sheet', sketchId: line.id, from: 10, to: 20 })
+      return { body: sheet, edges: [await rim(sheet, 32, 14, 20)], distance: 5 }
+    },
+    said: () => near(last().bounds.max[2], 25, 0.001, 'top in mm'),
+  },
   extract: { on: 'the ball’s fitted sphere', box: async () => ({ element: await fitted('sphere', [-45, 20, 24]) }), said: () => volume(last(), (4 / 3) * Math.PI * 729) },
   wrap: {
     on: 'a rectangle on the bent bar’s cylinder',

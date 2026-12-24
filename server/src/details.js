@@ -279,7 +279,7 @@ export async function surfaceBody({ tryCall, scoreOf, T = 0.1, at = null, bounds
     log(`Surfaces laid out over the scan: ${why}; left off`)
     return { closed: false, why }
   }
-  if (!made) return { closed: false, why: 'no region of the scan came out a cell' }
+  if (!made) return { closed: false, why: `no region of the scan came out a cell, or laying them out alone took over ${SURFACE_LIMIT_S} s` }
   const body = (await bodiesNow()).find((b) => !before.has(b.name) && b.closed && (Number(b.solids) || 1) >= 1)
   const cells = made.json?.layout?.cells ?? null
   if (made.json?.closed === false || !body) {

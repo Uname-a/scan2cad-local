@@ -63,6 +63,8 @@ test('a new number becomes the field Banana Scan’s panel sets', () => {
   assert.deepEqual(keySet({ kind: 'extrude', name: 'a', extent: { kind: 'distance', from: 2, to: -3 } }, 10), { extent: { kind: 'distance', from: 2, to: -8 } })
   assert.deepEqual(keySet({ kind: 'hole', name: 'b', radius: 4 }, 10), { radius: 5 })
   assert.deepEqual(keySet({ kind: 'fillet', name: 'c', radius: 1 }, 0.75), { radius: 0.75 })
+  assert.deepEqual(keySet({ kind: 'extend', name: 'x', distance: 5 }, 8), { distance: 8 })
+  assert.throws(() => keySet({ kind: 'extend', name: 'x' }, -1), /the distance must be above 0/)
   assert.throws(() => keySet({ kind: 'fillet', name: 'c' }, 0), /above 0/)
   assert.throws(() => keySet({ kind: 'revolve', name: 'd' }, 400), /360/)
   assert.throws(() => keySet({ kind: 'boolean', name: 'e' }, 1), /no number/)

@@ -25,7 +25,7 @@ import { picked, pickedAll, setPicked, widen } from './view.js'
 const OFFER = {
   sketch: ['extrude', 'revolve', 'sketch-edit'],
   face: ['sketch-new', 'hole', 'thread', 'move-face', 'delete-face', 'round', 'chamfer'],
-  edge: ['round', 'chamfer', 'rounds-read'],
+  edge: ['round', 'chamfer', 'rounds-read', 'extend'],
   element: ['sketch-new', 'hole', 'extract', 'construct', 'dimension', 'thread-read'],
   body: ['move-body', 'shell', 'body-check'],
   point: ['fit-plane', 'fit-cylinder', 'curvature'],
@@ -70,6 +70,8 @@ function fits(entry, p) {
     const takes = ELEMENTS[entry.id] ?? entry.takes
     return !takes || takes.includes(p.kind)
   }
+  // Past a surface's open edge the surface goes on; there is nothing there to round.
+  if (p.type === 'edge') return pickedAll().every((x) => x.open !== undefined) === (entry.id === 'extend')
   return p.type !== 'point' || p.on === 'scan'
 }
 
@@ -129,7 +131,7 @@ function own(p) {
     const e = session.state.elements.find((x) => x.id === p.id)
     return e ? [{ label: t('Rename'), icon: 'rename', run: () => rename(e) }, { label: t('Delete'), icon: 'delete', run: () => removeElement(e) }] : []
   }
-  if (p.type === 'edge' && p.faces) return [
+  if (p.type === 'edge' && (p.faces || p.open !== undefined)) return [
     { label: t('Tangent chain'), icon: 'chain', title: t('The edges this one goes on into smoothly, too'), run: () => widen('chain') },
     { label: t('Loop'), icon: 'loop', title: t('Every edge round the face it was picked on; again: round the face on its other side'), run: () => widen('loop') },
   ]

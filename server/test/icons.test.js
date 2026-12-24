@@ -14,7 +14,7 @@ refPlane asMeant refCylinder refCone refSphere refSlot refCircle refLine refPoin
 sketchNew sketchFromCut slices sketchEdit candidates
 extrude revolve sweep loft hole sheet pattern mirror importStep
 fillet chamfer shell thicken offsetBody moveFace deleteFace moveBody boolean split cutPlane trim
-freeform network surface extract wrap
+freeform network surface extend extract wrap
 fitScan volume review readRounds tryRound refit bodyCheck bodySection probe clearance
 suppress rollback moveUp moveDown body scan`.split(/\s+/)
 

@@ -36,6 +36,7 @@ export function keyField(f) {
       return 'radius'
     case 'chamfer':
     case 'offsetBody':
+    case 'extend':
       return 'distance'
     case 'hole':
       return 'radius'
@@ -62,6 +63,7 @@ export function keyLabel(f) {
     case 'fillet':
       return 'radius'
     case 'chamfer':
+    case 'extend':
       return 'distance'
     case 'hole':
       return 'diameter'
@@ -75,7 +77,7 @@ export function keyLabel(f) {
 }
 
 /** Kinds whose key number must be above zero. */
-const POSITIVE = new Set(['extrude', 'revolve', 'shell', 'thicken', 'extract', 'fillet', 'chamfer', 'hole'])
+const POSITIVE = new Set(['extrude', 'revolve', 'shell', 'thicken', 'extract', 'fillet', 'chamfer', 'hole', 'extend'])
 
 /**
  * The `set` that gives a feature (as reverse.feature.list gives it whole) a
@@ -107,6 +109,7 @@ export function keySet(f, value) {
       return { radius: v }
     case 'chamfer':
     case 'offsetBody':
+    case 'extend':
       return { distance: v }
     case 'hole':
       return { radius: v / 2 }

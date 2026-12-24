@@ -256,6 +256,20 @@ test('a pick as the engine takes it', () => {
   assert.deepEqual(trip([f], { plane: 'XY' }), { plane: 'XY' })
 })
 
+test('a surface’s open edge is found on the surface, not on the solid beside it', async () => {
+  const asked = []
+  const call = async (tool, args) => {
+    asked.push(tool)
+    if (tool === 'reverse_body_probe') return { ok: true, json: { points: [{ distance: 0, body: { id: 2 }, face: { index: 4 } }] } }
+    return { ok: true, json: { bodies: [{ id: 5, edgeList: [{ index: 7, faces: [1, 0], fingerprint: { kind: 'line' } }, { index: 3, faces: [0], fingerprint: { kind: 'line', origin: 5 } }] }] } }
+  }
+  const rim = { near: [60, 15, 20], faces: null, open: 5 }
+  assert.deepEqual(await pickResolver(call)('edge', rim), { ...rim, body: 5, value: 3 })
+  assert.deepEqual((await pickResolver(call, { fingerprint: true })('edge', rim)).value, { kind: 'line', origin: 5 })
+  assert.ok(!asked.includes('reverse_body_probe'), 'which knows solids alone')
+  assert.equal(await pickResolver(async () => ({ ok: true, json: { bodies: [{ id: 2, edgeList: [{ index: 7, faces: [1, 4] }] }] } }))('edge', rim), null)
+})
+
 test('a pick in short', () => {
   assert.deepEqual(shortPick('face', 12), { what: 'face', n: 12 })
   assert.deepEqual(shortPick('edge', { through: { at: [10.2, 4, 0], within: 0.5 } }), { what: 'edgeNear', at: '10.2, 4, 0' })

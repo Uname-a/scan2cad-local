@@ -635,9 +635,16 @@ New:
   *Done when:* the M12's scan, turned and moved, is laid on its STEP by
   three pairs within 0.05 mm of the best fit.
 - **X10 · both · M · P1 · Reference geometry: the finders, and the last
-  few methods: the app's half built 24 December.** The engine constructs planes twelve ways, lines six and
-  points eight (`element_construct`; Studio's Construct lists them). What
-  it lacks against Design X:
+  few methods: the app's half built 24 December, and four of the methods in
+  the engine.** The engine constructs planes fourteen ways, lines seven and
+  points nine (`element_construct`; Studio's Construct lists them): with
+  `365280f` the mean of several planes (`plane-mean`), a line parallel to
+  another through a point (`line-parallel-point`), and the scan's furthest
+  point, or a plane there (`point-furthest`, `plane-furthest`), each
+  following what it is made from. Left: `refer.js` makes these four as
+  elements of numbers still, and can now call `element_construct` with
+  `refs`; and the engine's own finders for a region's axis and its pull
+  direction. What it lacked against Design X:
   - **The axis a region is turned about** and **the direction a region is
     pulled along** (the two finders of section 4). For a whole part the
     app tells a turned one by its sides' normals all running through one
@@ -837,8 +844,20 @@ sketch on a fitted plane or on a face of the part opens over its cut).
   main window's "Cut the part to this surface" does a special case by a
   split; this is the general one). **Split a face** along a sketch or a
   curve, so one half can be drafted, moved or coloured. **Extend** a
-  sheet's edge by a distance, straight or following its curvature;
-  **untrim** a face back to its whole surface. **Refit a brought-in body**: the faces of a STEP imported as
+  sheet's edge by a distance, straight or following its curvature:
+  *built 24 December* (the engine's feature `extend`, pinned at `365280f`;
+  Studio's *Surface › Extend*, its open edges picked in the view). A surface
+  that would fold over itself is refused with the most that goes. Studio's
+  view draws the open edges of every body that is not closed, in red
+  (`studio/rims.js`), but not the surface itself: the engine's STEP and STL
+  leave surfaces out, and no other command was found that gives their triangles. X24's box
+  needs that of the engine. A curve that is no line or circle is drawn as the
+  arc through its ends and middle, and a closed one of those not at all. (For the engine:
+  `reverse_body_describe` refuses `where: { open: true }`, as it first asks its
+  faces, so the view reads every edge of the surface instead; and `open: true`
+  takes a round sheet's seam for an open edge, so that an Extend of a whole tube
+  by that query is refused. The view leaves the seam out.) The rest
+  of this item is left: replace, split, untrim, refit. **Untrim** a face back to its whole surface. **Refit a brought-in body**: the faces of a STEP imported as
   bodies moved onto the scan, each held tightly, loosely or left alone
   (Design X's Refit; `reverse_feature_refit` does it for a feature's own
   numbers today). *Done when:* the housing's
@@ -868,7 +887,8 @@ sketch on a fitted plane or on a face of the part opens over its cut).
   the pieces are shown apart, each clicked to keep or drop, with the result
   previewed and the open edges that remain drawn in red (the engine's
   `trim` decides by itself today and answers "not closed, N open edges").
-  **Extend** (X21). **Fill**: a gap bounded by edges closed with a patch, in
+  **Extend** (X21) is built, and this item no longer waits for it.
+  **Fill**: a gap bounded by edges closed with a patch, in
   contact or tangent to each neighbour, three to six sides and more by
   splitting (the network's cell fill, offered on a body's open edges).
   **Sew** with a tolerance, saying what it joined and what is still open.
@@ -881,9 +901,9 @@ sketch on a fitted plane or on a face of the part opens over its cut).
   `reverse_network_auto` lays patches along the scan's creases and leaves
   out what it cannot lay out (the bracket: 72 %). From Studio it covered a
   pebble of 20,336 triangles in 13 s, and ran 231 s on the whole test
-  plate, 201 s of it laying out, which its own limit does not count. Two
-  modes, as Design X
-  names them. **Mechanical**: as now, the creases kept, with the regions it
+  plate, 201 s of it laying out. Its limit counts the laying out too since
+  `365280f`: past it the call is refused with nothing changed. The two modes
+  below are not begun. As Design X names them: **Mechanical**: as now, the creases kept, with the regions it
   cannot lay out today (the two no cut stays inside, the tangle, the cells
   whose maps fold) closed by a fallback. **Organic**: no creases wanted; an
   even four-sided layout over the whole mesh from a field of directions
@@ -1195,8 +1215,8 @@ Kept, and not traded for parity; some are the reason to move.
 
 What is left of it, as `FEATURES.md` has it (its batches 4, 9, 12 and 13):
 step 1 waits for you but for X2, which is built; of steps 2 and 3 there is
-left X13; then 4 to 8. Two changes: X21's Extend comes
-before X24, which needs it, and X30 before X27, whose proof uses its zebra.
+left X13; then 4 to 8. Two changes: X21's Extend came
+before X24, which needs it (built 24 December), and X30 before X27, whose proof uses its zebra.
 X44 orders the P2s alone, so the P1s do not wait for it.
 
 1. **First:** X44 run once as the baseline (yours: your parts, your hand,
@@ -1263,7 +1283,7 @@ much of the P2 list you need at all.
 | X4, the routes | built 24 December (`src/handfaces.js`): a run puts the corrected regions in place of those it reads there itself, in `regions.json`, which the moulded and freeform routes, the flat pattern and the AI model's brief read. On the bracket a second run with none corrected gave the same file to the byte, and with one bore said to be free that region was in it. The built-in route's profiles and holes are read off sections and never from regions, so a correction does not change those. Built through to the end on the bench cover (moulded route, some 4 minutes a run; the regions corrected in Studio, kept by "Update the part", the part run again): with nothing corrected the STL was the same to the byte in two runs of the code before and one after; one face of a rib said to be free left that rib short, 96.2 % of the scan within ±0.1 mm against 99.4 %; the four inner walls said to be free left no cover to be read, and the profiles held 74.2 %. Both said so in the log and in the run's warnings: the part's fit is kept with the corrected regions, and a run on them that loses a point of it or more is told (`fellByHand`), and what the cover was read as with and without them is logged (`readOtherwise`). The correction stands either way: no run sets it aside. The freeform and flat routes were not run on a corrected region. |
 | X5 | built 24 December. New from the selection, add to, take from, split by the selection, merge, larger, smaller, set its kind, rename, delete, each a step of undo and redo with the engine's. Splitting is by a selection (a rectangle or a lasso drawn across), not by a line drawn. On the bracket: a region made from a rectangle and a brush stroke, undone and redone, kept over a reload. The three clicks for a blend were not tried. |
 | X6 | built 24 December (`studio/regionpick.js`, `overregions.js`). A region is taken where a plane, an axis, an element or a direction is asked for, by *Curved patch*, *Fit a surface* and *Wrap* in place of a box, and offers what its kind suggests. The plate was modelled from an empty tree by one region and one button, no number typed: 99.5 % within ±0.1 mm. |
-| X10 | built 24 December in the app (`studio/refer.js`). The two finders, a mean plane, the scan's furthest plane and point, a plane from a line drawn across the view, a parallel line; each way a row in *Plane by…*, *Line by…*, *Point by…* that says what it takes (words, not a picture); two or more elements picked with Shift offer what is made of them. The finder read the shaft's axis within 0.005 mm of the part's own from one step's region; the cover's pull direction is told from its walls together or from one wall with those beside it that lean alike, within 0.01° on the bench scan. One flat wall alone is refused, for it can be pulled many ways. What the app works out itself is an element of numbers and does not follow what it was made from. For that the engine would have to work it out (read off its sources at e9fc3e7, not tried): more rows in its table of ways to make an element (`core/elements/construct.ts`), each with a case in `evaluateConstruction`, its words and its tests. A mean plane (its places are a fixed number today, so two to so many of them is new there) and a line parallel to another through a point need their parents alone. The scan's furthest point or plane along an element's direction, a region's axis and its pull direction need the scan as well, which a construction does not see: found numbers are carried as hidden parameters there (the centroid, the plane of symmetry), so these would follow the direction they were taken along but be found again only when asked. A project file with one of them would not open in an engine before it. The app's rows in `refer.js` would then call `element_construct` with the parents in place of numbers. |
+| X10 | built 24 December in the app (`studio/refer.js`). The two finders, a mean plane, the scan's furthest plane and point, a plane from a line drawn across the view, a parallel line; each way a row in *Plane by…*, *Line by…*, *Point by…* that says what it takes (words, not a picture); two or more elements picked with Shift offer what is made of them. The finder read the shaft's axis within 0.005 mm of the part's own from one step's region; the cover's pull direction is told from its walls together or from one wall with those beside it that lean alike, within 0.01° on the bench scan. One flat wall alone is refused, for it can be pulled many ways. What the app works out itself is an element of numbers and does not follow what it was made from. Four of them the engine works out itself since `365280f` (24 December): `plane-mean` of two planes or more, `line-parallel-point`, `point-furthest` and `plane-furthest`, each made from its parents (`refs`) and following them; the furthest place is looked for once, when the direction is chosen, and a direction that moves later turns the plane about it. They are in Studio's *Construct*. Left in the app: `refer.js` calls `element_construct` with the parents in place of numbers. Left in the engine: a region's axis and its pull direction. What that takes (read off its sources at e9fc3e7, before the four): more rows in its table of ways to make an element (`core/elements/construct.ts`), each with a case in `evaluateConstruction`, its words and its tests. A mean plane (its places are a fixed number today, so two to so many of them is new there) and a line parallel to another through a point need their parents alone. The scan's furthest point or plane along an element's direction, a region's axis and its pull direction need the scan as well, which a construction does not see: found numbers are carried as hidden parameters there (the centroid, the plane of symmetry), so these would follow the direction they were taken along but be found again only when asked. A project file with one of them would not open in an engine before it. The app's rows in `refer.js` would then call `element_construct` with the parents in place of numbers. |
 | X11 | the app's half built 24 December (`studio/asmeant.js`, `asmeantmaths.js`; the standard sizes moved to `public/mesh/standardsizes.js`, which the report uses too). "Fit as meant" on Reference, and "As meant" for several regions picked: flat, round, coned and ball faces are fitted in the page, free, then again with what is ticked held and the rest left free. Offered: one direction (or one of the part's own axes, or square to another), one size, one axis, a circle about another's axis, evenly spaced, one plane, the zero point; for each size, pitch circle, height and cone angle the nearest round number and, for a diameter, the nearest standard. Each says how much worse the faces then miss their scan, in the scan's own scatter; up to one is ticked, up to three offered. The bench flange (171,080 triangles, twelve faces): the six holes read Ø6.602 to 6.606 free; held they are Ø6.6, evenly on Ø46 about the bore, along Z, each missing by 0.022 to 0.023 mm where its own fit misses by 0.021 to 0.023; Ø6.3 typed is said to be wrong of all six before OK. **What is made:** the engine has no cylinder, cone or ball from numbers, so a round face becomes a circle with its size and axis, a cone its axis, a ball its middle, a flat face a plane; they do not follow the scan if it is fitted again. A hole takes such a circle for its axis (tried in the engine). Left for the engine: `cylinder-coords`, `cone-coords` and `sphere-coords` in `element_construct` beside the `circle-coords` it has, or a fit that takes an axis, a point or a half angle to hold and keeps the measured one beside it, as `orient` does. Left in the app: an element or a point already there to hold to, and the free number in the boxes of the single fits. Not tried on a real scan, nor in the browser with a cone, a ball or a leaning direction. |
 | X16 | built 24 December (`studio/wizards.js`, `wizardmaths.js`): extrude, revolve, pipe, loft and simple solid (cylinder, cone, ball, ring; no box). Each builds at once in the engine, a number changed builds again, and one Undo takes the lot (until the window is reloaded, then step by step). On bench scans, no number typed: plate in one box 99.5 % within ±0.1 mm; bracket in five (its profile, four holes) 99.5 %; shaft in two 99.7 %; flange in two 98.8 %; a made-up tube Ø 8 / 5 with a bend, found as 8.01 / 5.00 and radius 12.0, 97.9 %; the housing's outer and inner walls with their draft, 54.7 % without its dome and ribs, which no wizard makes. What was not scanned is closed straight or square across, and said. A made-up handle lofted through five cuts holds 98.3 %. On a real scan, the fridge bracket, two boxes made an ordinary sketch and extrude each, but the part is moulded, its walls leaning and its edges round, and 53.6 % is all they hold: its faces want many boxes, and rounds after them. |
 | X16, every region | built 24 December (`studio/everyregion.js`, `everymaths.js`; *Solid › From regions › Every region*): the wizards' own builds, tried over the regions the part does not go over yet, the largest first. The first shape is the best of up to a dozen or so tries; after it a feature stays only where the scan within the tolerance grows by a third of what its regions are of it. It ends when nothing helps, at 60 tries or 48 steps of the history (the engine keeps 64), or by *Stop*, which keeps what holds; *Cancel* takes all back, one *Undo* after *Keep* too. It lists the regions the part does not go over, each a button that shows it: rounds for Fillet, chamfers for Chamfer, free surfaces, those nothing fitted better on, those a feature was made of and does not reach; and every try with what came of it. Share of the scan within ±0.1 mm, no number typed, beside a whole run of the built-in route on the same machine: plate 99.5 % (built-in 99.4), bracket 99.5 (99.7), flange 98.8 (99.6), shaft 99.7 (99.9), link 95.8 (95.7; its broken end), block 79.6 (92.7: its step and chamfers left), housing 54.7 (99.4 by the moulded route: its dome and ribs left), bolt 36.4 (99.8: its thread left), the fridge bracket 74.1 at the 60 tries (84.7). In 4 to 34 s, the fridge bracket 202, with the machine quiet; three times that beside other work. So it does what the built-in route does on plain turned and pulled parts and less on the rest, and does not take its place: the route goes on as it is. No fillet, chamfer, rib, thread or free surface is made by it. |

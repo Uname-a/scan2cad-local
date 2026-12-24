@@ -52,6 +52,7 @@ function said({ type, value }) {
   if (type === 'face') return { icon: 'faces', label: line(t('Face'), faceWord(value.kind), value.by && featureOf(value.by)?.name) }
   if (type === 'edge') {
     const names = (value.faces ?? []).map((i) => faceWord(viewer().faces()[i]?.kind))
+    if (value.open !== undefined) return { icon: 'edge', label: t('Open edge of {name}', { name: session.state?.bodies.find((x) => x.id === value.open)?.name ?? t('a surface') }) }
     return { icon: 'edge', label: line(t('Edge'), names.length === 2 ? t('between {a} and {b}', { a: names[0], b: names[1] }) : '') }
   }
   if (type === 'region') return { icon: 'region', label: line(value.name, kindOf(regionOf(value.region ?? value.id) ?? value)) }

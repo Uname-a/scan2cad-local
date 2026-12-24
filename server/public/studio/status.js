@@ -59,14 +59,14 @@ function pickedLine() {
   const f = featureOf(p.id)
   if (!f) return ''
   const n = f.kind === 'sketch' ? 0 : facesOf(f.id).length
-  const why = f.status === 'failed' && f.message ? `${stateWord(f)}: ${saySizes(folded(plainly(f.message)).head)}` : stateWord(f)
-  return [f.name, kindWord(f.kind), f.value !== undefined ? `${f.unit === 'mm' ? len(f.value) : num(f.value)} ${unitWord(f.unit ?? '')}`.trim() : '', f.plane && f.kind === 'sketch' ? t('on {plane}', { plane: f.plane }) : '', n ? tn(n, '{n} face', '{n} faces') : '', why].filter(Boolean).join(' · ')
+  return [f.name, kindWord(f.kind), f.value !== undefined ? `${f.unit === 'mm' ? len(f.value) : num(f.value)} ${unitWord(f.unit ?? '')}`.trim() : '', f.plane && f.kind === 'sketch' ? t('on {plane}', { plane: f.plane }) : '', n ? tn(n, '{n} face', '{n} faces') : '', stateWord(f)].filter(Boolean).join(' · ')
 }
 function sayPicked() {
   const line = pickedLine()
   $('#st-picked').textContent = line
-  $('#st-picked').title = line
   const f = featureOf(picked()?.id)
+  // Why it does not build is said in the tool's box or over the view: here only that it does not, the reason on resting on it.
+  $('#st-picked').title = f?.status === 'failed' && f.message ? `${line}: ${saySizes(folded(plainly(f.message)).head)}` : line
   $('#st-picked').classList.toggle('bad', ['feature', 'sketch'].includes(picked()?.type) && f?.status === 'failed')
 }
 

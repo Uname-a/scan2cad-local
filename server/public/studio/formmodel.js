@@ -60,10 +60,13 @@ const put = (o, k, v) => Object.defineProperty(o, k, { value: v, enumerable: tru
 // ---- Words
 
 /** Short names the engine uses that say nothing by themselves. */
-const WORDS = { dir: 'direction', op: 'operation', exprs: 'formulas', pts: 'points', expr: 'formula', refs: 'references', params: 'parameters', t: 'tolerance' }
+const WORDS = { dir: 'direction', op: 'operation', exprs: 'formulas', pts: 'points', expr: 'formula', refs: 'references', params: 'parameters', t: 'tolerance', node: 'point', nodes: 'points' }
+/** Keys that are a measure's name in statistics: said whole. */
+const MEASURES = { rms: 'RMS', p5: '5 % lie below', p10: '10 % lie below', p50: 'Half lie below', p90: '90 % lie below', p95: '95 % lie below', p99: '99 % lie below' }
 
 /** A label from a key: 'sketchId' → 'Sketch', 'radiusMm' → 'Radius', 'throughAll' → 'Through all'. */
 export function labelOf(key) {
+  if (Object.hasOwn(MEASURES, String(key).toLowerCase())) return MEASURES[String(key).toLowerCase()]
   const words = String(key)
     .replace(/([a-z\d])([A-Z])/g, '$1 $2')
     .replace(/([a-zA-Z])(\d)/g, '$1 $2')

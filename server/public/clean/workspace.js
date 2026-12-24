@@ -31,6 +31,7 @@ import { howOf, leftDoes, moveView } from './viewmouse.js'
 import { MeshTriangles } from './meshselect.js'
 import { LastOnly, bytesOf } from './lastonly.js'
 import { resized } from './resized.js'
+import { addPlace } from './stroke.js'
 import { initFold, unfold } from './planebox.js'
 import { BRUSHES, CLICKS, SELECTS, ON_MESH, ON_POINTS, brushSize, initTakeAway, offered, setBrushSize, showStrip, stepBrush, takesAway, toolButton } from './strip.js'
 import { followWork, initStages, newWork, showStage, stageNow } from './stages.js'
@@ -38,7 +39,7 @@ import { decorate } from '../icons.js'
 import { styleName } from '../navstyles.js'
 import { cubeFor } from '../viewcube.js'
 import { readSize } from '../app/headsize.js'
-import { scaleBar } from '../scalebar.js'
+import { boxText, scaleBar } from '../scalebar.js'
 
 /** How many points the view holds: an even sample of a larger cloud. */
 const SAMPLE = 600_000
@@ -92,8 +93,8 @@ const noAxes = () => ({ flat: null, line: undefined, from: null })
 let editing = null
 
 const fmt = (n) => Number(n).toLocaleString()
-/** A box's size across X, Y and Z, to a tenth of a mm (CLEANUP.md K73). */
-const sizeText = (size) => tu('{x} × {y} × {z} mm', { x: len(size[0], 1), y: len(size[1], 1), z: len(size[2], 1) })
+/** A box's size across X, Y and Z (CLEANUP.md K73), as beside the part's name. */
+const sizeText = boxText
 /** A length to so many figures, with its unit. */
 const figuresText = (v, n) => (inches() ? lenText(v) : `${Number(v.toPrecision(n))} mm`)
 
@@ -424,7 +425,7 @@ function status() {
   // The selection still being worked out: said beside the count that is on the screen, which is the one before it (none yet: alone).
   const busy = Boolean(sel) && pending.said
   if (busy && !selCount) $('#cl-picked-n').textContent = ''
-  $('#cl-picked-w').textContent = busy ? t('working…') : ''
+  write($('#cl-picked-w'), busy ? (pending.large ? t('working… This is a large scan, so selecting takes longer here.') : t('working…')) : '')
   for (const id of ['#cl-grow', '#cl-shrink']) $(id).setAttribute('aria-busy', String(busy))
   $('#cl-plane-fit').disabled = !sel || (!selCount && !busy)
   // What "Keep only" keeps and what goes, counted over every point.
@@ -432,7 +433,7 @@ function status() {
 }
 
 /** The strip as things stand (strip.js). */
-const strip = () => showStrip({ tool, target, hasMesh: Boolean(meshObj), selected: Boolean(sel), split })
+const strip = () => showStrip({ tool, target, hasMesh: Boolean(meshObj), selected: Boolean(sel), split, took: view?.mesh?.current?.ms })
 
 // ---------------------------------------------------------------- selecting
 
@@ -498,10 +499,21 @@ async function choose(next, how, shown = shownNow()) {
 const shownChanged = () => (sel ? preview() : status())
 
 /** A selection asked for and not answered yet: said beside the count after a moment, so a quick one does not flicker. */
-const pending = { timer: null, said: false }
+const pending = { timer: null, slow: null, said: false, large: false }
+/**
+ * The cleanup said to be large: once, the first time a selection is waited for where the scan is too large for the
+ * service to keep all the next one goes on from (view.large), or waited for this long (ms) where it has a million points.
+ */
+let largeSaid = null
+const SLOW = 5000
+function sayLarge() {
+  pending.large = target !== 'mesh' && largeSaid !== job?.id
+  if (pending.large) largeSaid = job.id
+}
 function waitOver() {
   clearTimeout(pending.timer)
-  pending.timer = null
+  clearTimeout(pending.slow)
+  pending.timer = pending.slow = null
   if (!pending.said) return
   pending.said = false
   status()
@@ -514,8 +526,15 @@ async function preview() {
   const ticket = ++previews
   pending.timer ??= setTimeout(() => {
     pending.said = true
+    pending.large = false
+    if (view?.large) sayLarge()
     status()
   }, 150)
+  pending.slow ??= setTimeout(() => {
+    if (pending.large || !((view?.current?.count ?? 0) >= 1e6)) return
+    sayLarge()
+    if (pending.large) status()
+  }, SLOW)
   finding = target === 'mesh' ? previewMesh(ticket) : previewPoints(ticket)
   const ok = await finding
   if (ticket === previews) waitOver()
@@ -795,7 +814,7 @@ const spacingNow = () => Math.max(0.05, Math.min(...view.scans.map((s) => s.spac
 const growBy = () => spacingNow() * 2
 
 /** A brush stroke: spheres along the surface under the pointer, a brush's width at that depth. */
-const stroke = { centres: [], radius: 0 }
+const stroke = { centres: [], radius: 0, full: false }
 
 function brushRadius(at) {
   // The brush's size in pixels, at the point's distance from the camera.
@@ -807,9 +826,13 @@ function brushAt(e) {
   const at = pickAt(e)
   if (!at) return
   if (!stroke.radius) stroke.radius = brushRadius(at)
-  const last = stroke.centres.at(-1)
-  if (last && Math.hypot(at[0] - last[0], at[1] - last[1], at[2] - last[2]) < stroke.radius * 0.7) return
-  stroke.centres.push(at)
+  const did = addPlace(stroke.centres, at, stroke.radius)
+  // No more of it taken: said once, as it happens.
+  if (did === 'full' && !stroke.full) {
+    stroke.full = true
+    notify(t('This stroke is as long as one can be: from here on nothing more is painted. Let go, and paint the rest as a second stroke.'))
+  }
+  if (did !== 'added') return
   marker(at, stroke.radius * 0.5, 0xff7a00, 'brush')
 }
 
@@ -943,6 +966,7 @@ function initDrawing() {
     if (BRUSHES.has(tool)) {
       stroke.centres = []
       stroke.radius = 0
+      stroke.full = false
       drawing.start = p
       return brushAt(e)
     }
@@ -1002,8 +1026,8 @@ function initDrawing() {
     if (tool === 'msmooth') {
       drawing.start = null
       clearMarkers('brush')
-      // The mesh smoothed where painted: one step, its places at most 200.
-      if (stroke.centres.length) addMeshStep('smooth', { spheres: stroke.centres.slice(0, 200).map((c) => ({ centre: c, radius: stroke.radius })) })
+      // The mesh smoothed where painted: the whole stroke, one step.
+      if (stroke.centres.length) addMeshStep('smooth', { spheres: stroke.centres.map((c) => ({ centre: c, radius: stroke.radius })) })
       return
     }
     const p = ndc(e)
@@ -1490,7 +1514,8 @@ function snapPick(p, list, i) {
   const at = list[i]
   post('snap', { point: at })
     .then((r) => {
-      if (!r.snap || list[i] !== at) return
+      // Moved or let go meanwhile, with the pairs or with the part they were picked on.
+      if (!r.snap || list[i] !== at || (list !== pairs.a && list !== pairs.b)) return
       list[i] = r.snap.at
       p.marks.children[i]?.position.set(...r.snap.at)
       $('#cl-pairs-errors').textContent = r.snap.kind === 'dot' ? t('Snapped to a marker dot’s centre') : tu('Snapped to a hole’s centre, {mm} mm across', { mm: lenAsIs(r.snap.d) })
@@ -1679,8 +1704,10 @@ async function align(how, body = {}) {
     note.hidden = true
     fail(err)
   } finally {
-    for (const b of buttons) $(b).disabled = false
-    if (!gone()) pairsChanged()
+    if (!gone()) {
+      for (const b of buttons) $(b).disabled = false
+      pairsChanged()
+    }
   }
 }
 
@@ -1706,6 +1733,7 @@ function pairsChanged() {
   // The markers picked (K69): three or more on each, in any order, not as many on each.
   $('#cl-pairs-markers').disabled = !(split && pairs.a.length >= 3 && pairs.b.length >= 3 && $('#cl-pane-a').value !== $('#cl-pane-b').value)
   $('#cl-pairs-errors').textContent = ''
+  pairsAsking = null
   if (!ready) return
   const mine = JSON.stringify([pairs.a, pairs.b])
   pairsAsking = mine
@@ -1908,8 +1936,10 @@ async function asking(what, fn) {
     if (!gone()) fail(err)
     return null
   } finally {
-    note.hidden = true
-    for (const b of buttons) $(b).disabled = false
+    if (!gone()) {
+      note.hidden = true
+      for (const b of buttons) $(b).disabled = false
+    }
   }
 }
 
@@ -2077,8 +2107,8 @@ function showScans() {
   $('#cl-align').hidden = view.scans.length < 2
 }
 
-/** The list changed on the service: shown, and the points loaded again where they changed; let be where another part is shown by then. */
-async function changed(promise) {
+/** The list changed on the service: shown, and the points loaded again where they changed; let be where another part is shown by then. told: who asked says what came of it. */
+async function changed(promise, { told = false } = {}) {
   const gone = leaving()
   try {
     const before = JSON.stringify([view.steps, view.current?.count, view.scans.map((x) => x.pose)])
@@ -2099,7 +2129,7 @@ async function changed(promise) {
     if (JSON.stringify([view.steps, view.current?.count, view.scans.map((x) => x.pose)]) !== before) {
       await loadPoints(sampleBox)
       // Another count of points is said by the sentence over the view.
-      if (!gone() && view.current?.count === JSON.parse(before)[1]) tell($('#cl-status').textContent)
+      if (!told && !gone() && view.current?.count === JSON.parse(before)[1]) tell($('#cl-status').textContent)
     }
   } catch (err) {
     if (!gone()) fail(err)
@@ -2412,13 +2442,16 @@ const presetWords = (name) => {
 async function keepPreset() {
   const name = $('#cl-preset-name').value.trim()
   if (!name) return notify(t('Give the preset a name.'), { bad: true })
+  const gone = leaving()
   try {
     const fuse = $('#cl-preset-fuse').value.trim()
     if (fuse && !(Number(fuse) >= 0 && Number(fuse) <= 10)) return notify(tu('A distance to fuse at from 0 to 10 mm, or blank.'), { bad: true })
     const r = await post('preset', { name, scanner: $('#cl-preset-scanner').value.trim(), fuseMm: fuse ? Number(fuse) : null })
     if (state?.settings) state.settings.cleaning = { ...state.settings.cleaning, presets: r.presets }
-    showPresets(r.preset.name)
+    // Another part shown by then: in its list too, the one chosen there left as it is.
+    showPresets(gone() ? null : r.preset.name)
     document.dispatchEvent(new Event('clean-presets'))
+    if (gone()) return
     $('#cl-preset-name').value = ''
     $('#cl-preset-fuse').value = ''
     const LEFT = { delete: () => t('selections'), keep: () => t('selections'), 'mesh delete': () => t('selections on the mesh'), 'mesh keep': () => t('selections on the mesh'), plane: () => t('what was deleted beyond a plane'), 'mesh cut': () => t('the mesh’s cut along a plane'), simplify: () => t('thinning by a share'), merge: () => t('merging scans') }
@@ -2451,6 +2484,7 @@ async function tidy() {
   $('#cl-tidy-note').hidden = false
   $('#cl-tidy-note').textContent = t('Checking the scan and cleaning it…')
   const gone = leaving()
+  const before = view.current?.count
   try {
     let check = null
     await changed(
@@ -2458,10 +2492,12 @@ async function tidy() {
         check = v.check
         return v
       }),
+      { told: true },
     )
-    if (!gone()) $('#cl-tidy-note').textContent = check ? checkWords(check) : ''
+    // Another count is said by the sentence over the view; the same one here.
+    if (!gone()) $('#cl-tidy-note').textContent = check ? [checkWords(check), ...(view.current?.count === before ? [t('no points taken away')] : [])].join(' · ') : ''
   } finally {
-    $('#cl-tidy').disabled = false
+    if (!gone()) $('#cl-tidy').disabled = false
   }
 }
 
@@ -2952,16 +2988,19 @@ function initMesh() {
   $('#cl-model').onclick = async () => {
     const b = $('#cl-model')
     b.disabled = true
+    const gone = leaving()
     try {
       const purpose = $('#next-purpose')?.value
       const made = await post('model', { purpose: ['cad', 'print', 'sheet'].includes(purpose) ? purpose : 'cad' })
       const [{ setMode }, { select }] = await Promise.all([import('../app/upload.js'), import('../app/detail.js')])
+      // Another part opened meanwhile stays: the new one is in the list.
+      if (gone()) return
       setMode('cad')
       select(made.id)
     } catch (err) {
       fail(err)
     } finally {
-      b.disabled = Boolean(view?.mesh?.stale)
+      if (!gone()) b.disabled = Boolean(view?.mesh?.stale)
     }
   }
   $('#cl-mesh-repair').onclick = () => addMeshStep('repair', { patch: 'tangent' })
@@ -3425,8 +3464,16 @@ function leaving() {
   const id = job?.id
   return () => !job || job.id !== id
 }
-/** Another part picked: nothing of the one before is taken for it, neither its selection, worked out or not, nor what was found on it. */
+/** The buttons held while what they asked for is worked out: for the part it was asked of alone. */
+const HELD = ['#cl-align-auto', '#cl-align-pairs', '#cl-align-dots', '#cl-tidy', '#cl-ai-pieces', '#cl-ai-look', '#cl-ai-ask', '#cl-ai-assist']
+/** Another part picked: nothing of the one before is taken for it, neither its selection, worked out or not, nor what was found on it or offered for it. */
 function letGo() {
+  for (const b of HELD) $(b).disabled = false
+  $('#cl-ai-note').hidden = true
+  if (proposal) {
+    proposal = null
+    showProposal()
+  }
   previews++
   askPoints.drop()
   sel = null

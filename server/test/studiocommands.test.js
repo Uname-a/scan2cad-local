@@ -111,6 +111,22 @@ test('one of several fields asked for: the first marked, and only while the tool
   assert.deepEqual(['line-two-points', 'line-coords', 'plane-symmetry'].map((method) => wrong('construct', { refs: { type: 'array', items: num }, method: { type: 'string' } }, { method })), [['refs'], [], []])
 })
 
+test('editing a patch network: networks alone to choose from, then its points and curves by number, the points marked where they lie', async () => {
+  const entry = commandOf('network-edit')
+  assert.equal(entry.lists.feature, 'networks')
+  const asked = []
+  const json = { nodes: [{ id: 2, at: [1, -20.04, 8] }, { id: 4, at: [5, 6, 7] }], curves: [{ id: 5, from: 2, to: 4 }] }
+  const call = async (tool, args) => (asked.push([tool, args]), { ok: true, json })
+  const got = await entry.offers(call, { feature: 93 })
+  assert.deepEqual(asked, [['reverse_network_read', { feature: 93, detail: 'full' }]])
+  assert.deepEqual(got.lists.nodes.map((x) => x.id), [2, 4])
+  assert.match(got.lists.nodes[0].name, /^2 · 1(\.0)?, -20(\.0)?, 8(\.0)? mm$/)
+  assert.equal(got.lists.curves[0].name, '5 · from point 2 to point 4')
+  assert.deepEqual(got.marks.map((x) => [x.at, x.text]), [[[1, -20.04, 8], '2'], [[5, 6, 7], '4']])
+  assert.deepEqual((await entry.offers(call, {})).lists, { nodes: [], curves: [] })
+  assert.equal(asked.length, 1, 'nothing read while none is chosen')
+})
+
 test('a patch network by curves asks for a point in each region to fill', () => {
   const draw = commandOf('network-draw')
   const point = { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 }

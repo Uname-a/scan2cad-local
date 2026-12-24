@@ -317,6 +317,8 @@ async function meshOnce({ dir, name, mesh, engine, settings, signal, log, stage 
   stage('mesh', 70)
   const raw = await rawMesh({ dir, mesh, raw: mesh.raw, call, tryCall, log, signal })
   onRaw(raw)
+  // How long a change to the mesh takes, all of it but the mesh made from the points: said before the next one.
+  const began = Date.now()
   // CLEANUP.md K71: spikes taken off the mesh as made, in a worker, before the engine opens it.
   let made = rawFile(dir)
   let spikes = null
@@ -398,12 +400,28 @@ async function meshOnce({ dir, name, mesh, engine, settings, signal, log, stage 
     await call('scan_open', { path: stepOut, discard: true, units: 'mm' })
     made = stepOut
   }
+  // CLEANUP.md K18: the vertices a brush's stroke covers, numbered as the engine has them: the mesh so far opened as the
+  // scan, and written out as its points.
+  const within = async (spheres) => {
+    if (edited && (await writeEdited(stepOut))) {
+      await call('scan_open', { path: stepOut, discard: true, units: 'mm' })
+      made = stepOut
+    }
+    edited = false
+    const file = path.join(cleanDir(dir), 'mesh-points.ply')
+    try {
+      if (!(await tryCall('export_cloud', { format: 'ply', path: file })) || !fs.existsSync(file)) return null
+      return await apart('within', { file, spheres }, { signal })
+    } finally {
+      fs.rmSync(file, { force: true })
+    }
+  }
   for (const step of mesh.steps ?? []) {
     if (!step.enabled) continue
     const t = Date.now()
     try {
       const taken = ['delete', 'keep'].includes(step.op)
-      const did = await MESH_OPS[step.op].apply({ call, take, flatten, holes: classed, mesh: { spacing, triangles: now.triangles ?? 0 } }, step.params)
+      const did = await MESH_OPS[step.op].apply({ call, take, flatten, within, holes: classed, mesh: { spacing, triangles: now.triangles ?? 0 } }, step.params)
       // Triangles taken off leave a file of their own, no edited copy, unless their holes were filled after.
       if (!taken || did.filled) edited = true
       now = await inspect(settings?.holeSize ?? 8)
@@ -517,6 +535,7 @@ async function meshOnce({ dir, name, mesh, engine, settings, signal, log, stage 
       drawnAcross: raw.drawnAcross ?? null,
       madeUp: { area: Math.round(madeUp.area), share: +madeUp.share.toFixed(4), reach: +madeUp.reach.toFixed(3) },
       texture: texture ? { kept: texture.kept, baked: texture.baked, width: texture.width, height: texture.height, picture: texture.picture, ...(texture.from ? { from: texture.from, frames: texture.frames, seen: texture.seen, unseen: texture.unseen } : {}) } : null,
+      ms: Date.now() - began,
       at: new Date().toISOString(),
     },
   }

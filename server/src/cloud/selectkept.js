@@ -11,6 +11,10 @@ import { Reach } from './growmask.js'
 
 /** What is kept for one cloud, at most: the oldest used is let go first. */
 export const KEEP_BYTES = 768 * 1024 * 1024
+/** Bytes a point of what a selection goes on from: the cloud, its normals (an Item's), its pieces, it sorted to grow by, two selections. */
+const A_POINT = { cloud: 13, normals: 12, pieces: 4, reach: 39, masks: 2 }
+/** Whether a cloud is too large for all of that to be kept: some is worked out afresh at every selection, which then takes seconds. */
+export const tooLarge = (count, normals = false) => count * (A_POINT.cloud + (normals ? A_POINT.normals : 0) + A_POINT.pieces + A_POINT.reach + A_POINT.masks) > KEEP_BYTES
 /** At most this many selections' points: a byte a point each. */
 const KEEP_MASKS = 12
 

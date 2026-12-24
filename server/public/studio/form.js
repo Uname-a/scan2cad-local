@@ -706,6 +706,8 @@ export function schemaForm(el, schema, opts = {}) {
       }
       changed(path)
     },
+    /** Drawn again, what it holds kept: its lists have changed. */
+    redraw: () => drawAll(),
     focus() {
       ;[...root.querySelectorAll('input, select, textarea, button')].find((x) => !x.disabled && x.getClientRects().length)?.focus()
     },

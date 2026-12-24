@@ -23,6 +23,7 @@ import { ARRAYS, concat, readCloud, readHeader, shuffled, pick, writeCloud, boun
 import { OPS, checkStep } from './ops.js'
 import { MESH_OPS, checkMeshStep } from './meshops.js'
 import { checkSelection, selectionMask, countSet, madeOf } from './select.js'
+import { tooLarge } from './selectkept.js'
 import { CLOUD_FORMATS, MARKER_FORMATS, MESH_FORMATS } from './files.js'
 import { isRigid } from './register.js'
 import { markersPlaced } from './markerfile.js'
@@ -70,7 +71,8 @@ export function writeState(jobDir, state) {
 /** The state as the page and the agent see it: no undo stacks, how far each goes instead. */
 export function viewOf(state) {
   const { undo, redo, ...rest } = state
-  return { ...rest, canUndo: undo.length > 0, canRedo: redo.length > 0, ops: Object.entries(OPS).map(([op, o]) => ({ op, words: o.words })), meshOps: Object.entries(MESH_OPS).map(([op, o]) => ({ op, words: o.words })) }
+  // large: selecting on it is slow (selectkept.js), which the page says once.
+  return { ...rest, large: tooLarge(state.current?.count ?? 0, state.scans.some((s) => s.normals)), canUndo: undo.length > 0, canRedo: redo.length > 0, ops: Object.entries(OPS).map(([op, o]) => ({ op, words: o.words })), meshOps: Object.entries(MESH_OPS).map(([op, o]) => ({ op, words: o.words })) }
 }
 
 // ---------------------------------------------------------------- the scans

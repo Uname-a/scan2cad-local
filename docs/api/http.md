@@ -192,7 +192,7 @@ the job's summary.
 
 | Field | What |
 |---|---|
-| `job` | The job's summary: `id`, `name`, `status`, `stage`, `progress` (0–100), `created`, `finished`, `error`, `description`, `fields` (the part's own, those filled in: `partNumber`, `revision`, `customer`, `note`, `material`, `process`), `tolerance`, `units`, `checkAxes`, `orientation`, `broken`, `scanFrame`, `pieces`, `purpose`, `preset`, `llm` (`{ provider: "external" }` for your agent, `"none"` for the built-in route), `hints`, `calipers`, `prepare`, `interrupted`, `pausing`, `canPause`, `canHint`, `look` (not yet run: its scan can be looked at first), `usage`, `spent`, `outputs`, `source`, `againOf`, `versions`, and flags for hints, prepare or calipers changed since the last run. |
+| `job` | The job's summary: `id`, `name`, `status`, `stage`, `progress` (0–100), `created`, `finished`, `error`, `description`, `fields` (the part's own, those filled in: `partNumber`, `revision`, `customer`, `note`, `material`, `process`), `tolerance`, `units`, `checkAxes`, `orientation`, `broken`, `scanFrame`, `pieces`, `purpose`, `preset`, `llm` (`{ provider: "external" }` for your agent, `"none"` for the built-in route), `hints`, `calipers`, `prepare`, `interrupted`, `pausing`, `canPause`, `handed` (a part modelled by hand, on its way from Studio to its report), `canHint`, `look` (not yet run: its scan can be looked at first), `usage`, `spent`, `outputs`, `source`, `againOf`, `versions`, and flags for hints, prepare or calipers changed since the last run. |
 | `log` | The job's log, the last 400 lines: `{ t, msg, … }[]`. |
 | `result` | `result.json` once the run has written it, else null (see [the result](README.md#the-result)). |
 | `files` | What `out/` holds: `{ name, size }[]`. |

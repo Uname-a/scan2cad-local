@@ -3,7 +3,7 @@
 // the number a drag gives.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { alongLine, angleAt, ghostOf, handleOf, hasHandle, numberFor, onStep, piecePoints, regionsOf, stepAt, turned } from '../public/studio/handlemath.js'
+import { alongLine, angleAt, edgeOfRound, ghostOf, handleOf, hasHandle, numberFor, onStep, piecePoints, regionsOf, stepAt, turned } from '../public/studio/handlemath.js'
 
 const near = (a, b, by = 1e-6) => [a].flat().forEach((x, i) => assert.ok(Math.abs(x - [b].flat()[i]) < by, `${a} is not ${b}`))
 
@@ -130,4 +130,20 @@ test('the ghost: the outline at both ends and the sides between', () => {
   const y = g.triangles.filter((_, i) => i % 3 === 1)
   near([Math.min(...y), Math.max(...y)], [2, 8])
   assert.equal(piecePoints({ kind: 'circle', c: [0, 0], r: 1 }).length, 49)
+})
+
+test('the edge a round stands on, read off the round itself: outside, in a corner, and none for one that is not straight', () => {
+  const turn = (deg) => [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180), 0]
+  // Round the edge x = 10, y = 6 of a block, 2 mm, from z = 0 to 8; places in no order.
+  const on = (c, out, from) => [40, 90, 0, 65, 20].flatMap((d) => [8, 0].map((z) => ({ p: turn(from + d).map((x, i) => c[i] + 2 * x + (i === 2 ? z : 0)), n: turn(from + d).map((x) => out * x + 0) })))
+  const outer = edgeOfRound(on([8, 4, 0], 1, 0), 2)
+  near(outer.at, [10, 6, 4])
+  assert.equal(outer.sides.length, 2)
+  near(outer.sides.map((s) => s[0]).sort((a, b) => a - b), [-1, 0])
+  // A corner, the walls x = 0 and y = 0 and the part beyond them.
+  near(edgeOfRound(on([2, 2, 0], -1, 180), 2).at, [0, 0, 4])
+  const h = handleOf('fillet', { value: { edges: [1], radius: 3 }, edge: outer })
+  near([h.along, h.scale], [3, 1])
+  assert.equal(edgeOfRound(on([8, 4, 0], 1, 0), 3), null, 'of another radius')
+  assert.equal(edgeOfRound([...on([8, 4, 0], 1, 0), { p: [0, 0, 0], n: [0, 0.6, 0.8] }], 2), null)
 })

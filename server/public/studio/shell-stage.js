@@ -23,7 +23,7 @@ import { tidyCut } from '../cutmath.js'
 import { canBeFlat, movedBy, sizeLabels } from '../flatview.js'
 import { scaleBar, sidesOf } from '../scalebar.js'
 import { label } from '../viewlabel.js'
-import { piecePoints } from './handlemath.js'
+import { edgeOfRound, piecePoints } from './handlemath.js'
 
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 const FOV = 35
@@ -583,6 +583,19 @@ export function createStage(el, { cubeHost = null } = {}) {
     })
     return sides.every(Boolean) ? { at: [...near], sides } : null
   }
+  /** The edge a round was put on, as edgeFrame gives one, read off the longest straight run of its faces (their numbers); or null. */
+  function roundFrame(which, radius) {
+    if (!part?.read) return null
+    const { read } = part
+    const runs = which.filter((i) => read.faces[i]?.kind === 'cylinder').sort((a, b) => read.faces[b].area - read.faces[a].area)
+    for (const i of runs) {
+      const [from, n] = read.faces[i].tris
+      const at = [...new Set(read.indices.subarray(3 * from, 3 * (from + n)))]
+      const edge = edgeOfRound(at.map((k) => ({ p: [...read.positions.subarray(3 * k, 3 * k + 3)], n: [...read.normals.subarray(3 * k, 3 * k + 3)] })), radius)
+      if (edge) return edge
+    }
+    return null
+  }
   /** The scan's point under the pointer: { point, far }, or null. */
   function scanAt(e) {
     if (!scan?.points.visible) return null
@@ -784,6 +797,7 @@ export function createStage(el, { cubeHost = null } = {}) {
     whenDrawn: (fn) => drawnToo.add(fn),
     rayAt,
     edgeFrame,
+    roundFrame,
     setCutaway,
     cutaway: () => (cutLayer.cut() ? { ...cutLayer.cut() } : null),
     /** Called with the cut as its handle is dragged in the view. */

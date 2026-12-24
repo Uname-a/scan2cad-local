@@ -29,7 +29,7 @@ import { $, make, picture } from './shell-ui.js'
 import { crossOn, cutForm } from './sketch-cut.js'
 import { editSketch, initSketchEdit } from './sketch-edit.js'
 import { argsFor, changesScan, fieldSpokenOf, hintsFor, keepFor, plainly, refusalOf, schemaFor, startFor, titleOf, warningsOf } from './tool-run.js'
-import { endPick, pick, picking, viewer } from './view.js'
+import { endPick, facesOf, pick, picking, viewer } from './view.js'
 
 /**
  * The box open now, or null: { id?, name?, title, tip, entry, kind?, def?, editing (a feature's id) or null, schema, form,
@@ -143,6 +143,7 @@ async function openBox(spec, preset = {}) {
     now.schema = schemaFor(now.entry, schema ?? { type: 'object', properties: {} })
     say('')
     drawForm(now.editing ? { value: full } : { start: startFor(now.entry, preset) })
+    if (now.editing && now.kind === 'fillet') now.edge = viewer()?.roundFrame(facesOf(now.editing), full.radius) ?? null
     if (now.editing) now.made = { id: now.editing, sent: now.form.value(), seq: session.state.seq, added: false, untouched: true }
     const waits = now.entry?.start && !Object.keys(preset).length
     if (waits) startPick()

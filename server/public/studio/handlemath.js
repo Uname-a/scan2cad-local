@@ -182,6 +182,34 @@ function roundHandle({ value, given, edge }) {
   return { shape: 'dot', what: 'radius', path: 'radius', value: now, at: edge.at, dir: a, along: back, base: 0, scale: Math.tan(half), over: 0, whole: r > 0, rim: r > 0 ? [arc] : [], moves: [(x) => x] }
 }
 
+/**
+ * The edge a round of that radius was put on, { at, sides } as roundHandle takes it, from places on the round and the way the
+ * part looks there, [{ p, n }]; null where it is no straight round of that radius. at lies half way along it.
+ */
+export function edgeOfRound(places, radius) {
+  if (!(radius > 0) || places.length < 4) return null
+  // Its two ends across: the places that look most apart.
+  let [p, q] = [places[0], places[0]]
+  for (let k = 0; k < 2; k++) {
+    q = places.reduce((x, y) => (dot(y.n, p.n) < dot(x.n, p.n) ? y : x))
+    p = places.reduce((x, y) => (dot(y.n, q.n) < dot(x.n, q.n) ? y : x))
+  }
+  const way = unit(cross(p.n, q.n))
+  if (!way || dot(p.n, q.n) < -0.99 || places.some((x) => Math.abs(dot(x.n, way)) > 0.01)) return null
+  const along = places.map((x) => dot(x.p, way))
+  const middle = (Math.min(...along) + Math.max(...along)) / 2
+  const [a, b] = [p, q].map((x) => add(x.p, way, middle - dot(x.p, way)))
+  // Round an outer edge the part looks away from the round's middle, in a corner toward it.
+  for (const out of [1, -1]) {
+    const [c, d] = [add(a, p.n, -out * radius), add(b, q.n, -out * radius)]
+    if (Math.hypot(...sub(c, d)) > 0.02 * radius + 1e-3) continue
+    const at = add(c, add(p.n, q.n), (out * radius) / (1 + dot(p.n, q.n)))
+    const sides = [a, b].map((x) => unit(sub(x, at)))
+    return sides.every(Boolean) ? { at, sides } : null
+  }
+  return null
+}
+
 const KINDS = { extrude: extrudeHandle, revolve: revolveHandle, fillet: roundHandle }
 /** Whether a kind has a handle at all, and whether it stands on its sketch. */
 export const hasHandle = (kind) => Object.hasOwn(KINDS, kind)

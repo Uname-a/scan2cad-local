@@ -548,7 +548,9 @@ function renderDetail() {
   const rep = files.find((f) => /_REPORT\.md$/.test(f.name))
   tabAvail.report = Boolean(rep)
   $('#d-report').innerHTML = ''
-  if (rep) fetch(`/api/jobs/${job.id}/out/${encodeURIComponent(rep.name)}`).then((r) => r.text()).then((md) => detail?.job?.id === job.id && ($('#d-report').innerHTML = mdToHtml(md)))
+  // In the unit and the language set now; the file beside the part stays as it was written.
+  const asWritten = () => fetch(`/api/jobs/${job.id}/out/${encodeURIComponent(rep.name)}`)
+  if (rep) fetch(`/api/jobs/${job.id}/report`).then((r) => (r.ok ? r : asWritten())).then((r) => r.text()).then((md) => detail?.job?.id === job.id && ($('#d-report').innerHTML = mdToHtml(md)))
   syncTabs()
   // All that takes room from the 3D view is there now: fitted before it is first drawn, not a frame after.
   fitViewer()

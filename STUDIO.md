@@ -810,9 +810,9 @@ waits for a decision or for something only the owner has.
   the angle check counts the 1.4 mm flats under the base circle, 5 to 6° off,
   and on two parts a face of a tooth made whole, where there is no scan: 30
   to 53 angles off, and so "not done" at 97 to 99 %.
-- **W92 · both · S · P3 · Three small ones.** The report under a part keeps
-  the unit it was written in when the setting is changed; the tolerance
-  sentence shows the word "scan_qa"; the engine changes an extrude pulled
+- **W92 · both · S · P3 · One small one left.** (Mended 24 December: the
+  report under a part is written in the unit and language set now, and the
+  tolerance sentence no longer says "scan_qa".) The engine changes an extrude pulled
   from a face and then refuses with "There is no feature 0" (gone round in
   `studio.js`; to be mended in Banana Scan).
 

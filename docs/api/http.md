@@ -237,6 +237,13 @@ The inspection report as data is among the job's files:
 its limits, `value`, `plusMinus` and `result`: `pass`, `fail`, `cannot be told`
 or `not measured`) and `places`.
 
+### `GET /api/jobs/{id}/report`
+
+The part's report as Markdown (`text/markdown`), written as it is asked for:
+its lengths in the unit and its words in the language Settings have now. The
+file among the part's outputs, `<part>_REPORT.md`, keeps those it was made in.
+`404` for a part with no result.
+
 ### `GET /api/jobs/{id}/record`
 
 The record behind the part's reports, and what has changed behind them

@@ -33,7 +33,7 @@ import os from 'node:os'
 import { pipeline as streamPipeline } from 'node:stream/promises'
 import { Transform } from 'node:stream'
 import { HOST, PORT, JOBS_DIR, PUBLIC_DIR, DATA_DIR, ENGINE_DIR, ENGINES_DIR, INBOX_DIR, CONFIG_DIR, ROOT } from './config.js'
-import { Settings, LOGO_MAX_BYTES } from './settings.js'
+import { Settings, LOGO_MAX_BYTES, reportBrand } from './settings.js'
 import { readTranscript } from './transcript.js'
 import { Engine } from './engine.js'
 import { EngineUpdates } from './engineupdate.js'
@@ -56,7 +56,8 @@ import { changedSince, fingerprint, readRecord } from './record.js'
 import { PROVIDERS, isLocalUrl } from './providers.js'
 import { listModels, runsHere, testLlm } from './llm.js'
 import { sectionSvg, sectionDxf } from './sections.js'
-import { sizesOf } from './locale.js'
+import { languageOf, sizesOf } from './locale.js'
+import { renderReport } from './report.js'
 import { ACCEPTED_EXT, MARKER_EXT, ext } from './meshprep.js'
 import { readPointCloud } from './pointcloud.js'
 import { packReadings, readDeviationPly } from './deviation.js'
@@ -1323,6 +1324,22 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       } catch (err) {
         return send(res, 400, { error: err.message })
       }
+    }
+    // The part's report as Markdown, written now: its lengths in the unit and its words in the language set now, where the
+    // file in out/ keeps those it was made in (STUDIO.md W92). 404 where the part has no result to write it from.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/report$/)
+    if (mm && m === 'GET') {
+      const j = jobs.get(mm[1])
+      if (!j) return send(res, 404, { error: 'No such job' })
+      let text
+      try {
+        const result = JSON.parse(fs.readFileSync(path.join(jobs.dirOf(j.id), 'result.json'), 'utf8'))
+        text = renderReport(result, { brand: reportBrand(), lang: languageOf(settings.get()), sizes: sizesOf(settings.get()) })
+      } catch {
+        return send(res, 404, { error: 'This part has no report.' })
+      }
+      res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8', 'Cache-Control': 'no-store' })
+      return res.end(text)
     }
     // The record behind the part's reports (record.js, CAPTURE.md Y107), and what has changed behind them since:
     // { record, changed: [{ kind, words }] }; { record: null } for a part with none.

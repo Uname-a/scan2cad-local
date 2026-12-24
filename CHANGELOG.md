@@ -7,6 +7,9 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **The report follows the unit you set.** After switching between millimetres
+  and inches, the report shown with a part is in the new unit. The files made
+  with the part stay as they were.
 - **A run outlives more than one freeze of the engine.** It goes on from its
   last save up to three times, where the second freeze used to end it. After
   the first, the engine runs without the part of the browser that freezes it,

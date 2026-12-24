@@ -27,7 +27,7 @@ import { whole, wholeAnswer } from './spilled.js'
 import { cutOpenings, gearFaces, gearFields, gearsOnBest, gearTurn, holesOffTeeth, onTeeth, readGears, snappedTeeth } from './gears.js'
 import { draftWalls, pickDrafted } from './walldraft.js'
 import { boxesWords, buildBoxes, readBoxes } from './mouldedboxes.js'
-import { buildShell, MOULDED_FITS, MOULDED_GAIN, readShell, settleRibs, shellParameters, shellWords } from './moulded.js'
+import { buildShell, MOULDED_FITS, MOULDED_GAIN, readOtherwise, readShell, settleRibs, shellParameters, shellWords } from './moulded.js'
 import { noisySummary, scanAdvice, unseenSides } from './scanadvice.js'
 import { chamferEdges, closedCuts, cutThreads, cutsNote, drilledPatternItems, exactPatterns, holePatternFeatures, holePatterns, patternWords, readBevels, roundsOrBevels, sketchPatternItems, surfaceBody } from './details.js'
 import { cadScripts, readTree } from './cadscript.js'
@@ -45,7 +45,7 @@ import { appliedCalibration, calibrationStep } from './calibration.js'
 import { stretchCloud } from './scanfile.js'
 import { bandsFor, referenceOf, placeOnReference, inspectVerdict, scannerCheck } from './inspect.js'
 import { mostlyFreeform, readRegions, regionsNote } from './regions.js'
-import { correctedByHand } from './handfaces.js'
+import { correctedByHand, fellByHand } from './handfaces.js'
 import { frameOf, hintFacts, hintsInRun, ignoreRegions, toRun } from './hints.js'
 import { fillScanHoles } from './holes.js'
 import { dimensionPart } from './dimensions.js'
@@ -1014,7 +1014,7 @@ async function runJob(job, ctx, run = {}) {
   const regions = correctedByHand(job.dir, await readRegions({ tryCall, log }), result.frame, log)
   if (regions) {
     writeJson(job.dir, 'regions.json', regions)
-    result.regions = { faces: regions.faces.length, rounds: regions.rounds.length, freeform: regions.freeform.length }
+    result.regions = { faces: regions.faces.length, rounds: regions.rounds.length, freeform: regions.freeform.length, ...(regions.byHand ? { byHand: regions.byHand } : {}) }
     // Whether the scan lies askew as a whole, told from walls that lean by a draft (askew.js; STUDIO.md W44).
     result.align.askew = askewOf(regions)
   }
@@ -1960,6 +1960,13 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
       ...(ownRegions(review.json).length ? { regions: ownRegions(review.json) } : {}),
     }
     const short = regionsShort(result.review.regions)
+    const fell = fellByHand(result, T)
+    if (fell) {
+      result.warnings.push(fell)
+      log(fell)
+    }
+    // Said of the run alone, not of what is changed on the part after it.
+    delete result.regions?.byHand?.was
     if (short.length) log(`Regions short of their share at their own T: ${short.map((r) => `${r.name} ${r.got ?? '—'} % of ${r.target} at ±${r.tolerance} mm`).join('; ')}`)
   } else if (!inspectOnly) {
     // No review: the score of the part before a change must not stand for the changed one (AUDIT-2026-11-30 V3).
@@ -3614,15 +3621,23 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   if (scan.read && dir && !gearsRead?.gears.length && !signal?.aborted) {
     let faces = null
     let roundFaces = []
+    let own = null
     try {
       const read = JSON.parse(fs.readFileSync(path.join(dir, 'regions.json'), 'utf8'))
       faces = read.faces
       roundFaces = read.rounds ?? []
+      own = read.own ?? null
     } catch {
       // No faces read: nothing to tell a moulded part by.
     }
     const walls = faces ? await scan.roundWalls(ends) : []
-    let shell = faces ? readShell(faces, ends, [...roundFaces.filter((c) => !walls.some((w) => w.side === c.side && Math.abs(w.radius - c.radius) < 1)), ...walls]) : null
+    const shellOf = (planes, rounds) => readShell(planes, ends, [...rounds.filter((c) => !walls.some((w) => w.side === c.side && Math.abs(w.radius - c.radius) < 1)), ...walls])
+    let shell = faces ? shellOf(faces, roundFaces) : null
+    // Regions corrected by hand (handfaces.js): where another part is read off them, what would have been is told.
+    if (own) {
+      const otherwise = readOtherwise(shell, shellOf(own.faces, own.rounds))
+      if (otherwise) log(otherwise)
+    }
     if (shell?.ribs.length || shell?.bosses?.length) shell = await settleRibs(shell, scan.sketchSamples)
     const made = shell ? await buildShell({ shell, ends, faces, tryCall, fitProfile, log, name: 'Body shell' }) : null
     if (made) {

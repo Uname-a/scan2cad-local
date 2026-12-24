@@ -11,7 +11,7 @@ import test from 'node:test'
 import { PARTS, makeScan } from '../bench/parts.js'
 import { pickMesh } from '../public/mesh/meshpick.js'
 import { RegionWork } from '../public/studio/regionwork.js'
-import { correctedByHand, withCorrected } from '../src/handfaces.js'
+import { correctedByHand, fellByHand, withCorrected } from '../src/handfaces.js'
 import { keepDraft, writeDraft } from '../src/studioregions.js'
 
 const s = makeScan(PARTS.plate)
@@ -47,11 +47,29 @@ test('with nothing corrected a run’s faces are the very same', () => {
   keepDraft(dir)
   const said = []
   const got = correctedByHand(dir, regions, null, (l) => said.push(l))
+  // How well the part fitted that they were corrected on is kept with them.
+  const fit = { withinT: 99.2, T: 0.1 }
+  writeDraft(dir, { ...work.kept(), labels: 'x', corrected: work.corrected(null), fit })
+  keepDraft(dir)
+  assert.deepEqual(correctedByHand(dir, regions, null).byHand.was, fit)
   work.undo()
   assert.equal(got.rounds.length, regions.rounds.length - 1)
   assert.equal(got.freeform.length, 1)
   assert.equal(said.length, 1)
+  // What the run read itself goes with it, and what was corrected is told.
+  assert.deepEqual(got.own.rounds, regions.rounds)
+  assert.deepEqual(got.byHand, { regions: 1, inPlaceOf: 1 })
   fs.rmSync(dir, { recursive: true })
+})
+
+test('a part that fits less well for a corrected region is told so, one that does not is not', () => {
+  const run = (withinT, more = {}) => ({ regions: { byHand: { regions: 1, inPlaceOf: 1, was: { withinT: 99.2, T: 0.1 } } }, review: { withinT }, ...more })
+  assert.match(fellByHand(run(71.4), 0.1), /71\.4 % of the scan within ±0\.1 mm, against 99\.2 %.*the region corrected by hand/)
+  assert.equal(fellByHand(run(98.6), 0.1), null)
+  // Measured at another tolerance the two are not one number; nor is anything said with nothing corrected.
+  assert.equal(fellByHand(run(71.4), 0.25), null)
+  assert.equal(fellByHand({ regions: { faces: 6 }, review: { withinT: 10 } }, 0.1), null)
+  assert.equal(fellByHand({ review: { withinT: 10 } }, 0.1), null)
 })
 
 test('a bore said to be another kind, and two faces made one, stand for what was read there', () => {

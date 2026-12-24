@@ -14,7 +14,8 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   selection, add to one or take from it, grow, shrink, rename them or say
   their kind. They are kept with the part, and a later run of the app reads
   the ones you corrected in place of its own; with none corrected it builds
-  what it did before.
+  what it did before. Where the part then fits the scan less well than the one
+  you corrected them on, the run says so.
 - **Selecting on the scan in Studio.** Flood (a click takes the face up to its
   edges, the wheel sets the angle), brush, rectangle, lasso, polygon and
   piece, as on the cleanup page. *Fit a plane* and the other fits take what is

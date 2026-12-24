@@ -16,6 +16,8 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   step like any other, so Undo takes it back, and it stands when the cleanup
   is run again. The AI model's second look shows each place before its "Do
   it".
+- **Words can be typed to the AI model in a cleanup again.** The box took no
+  letters, only pasted text; so it was in 0.12.0.
 - **A cleanup is not held up by an odd file.** Placing scans by their marker
   files takes a fraction of the time it took (Revo's own lists some 12 times
   sooner, the same places), and is bounded: hundreds of markers in even rows

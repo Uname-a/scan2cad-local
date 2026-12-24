@@ -225,6 +225,8 @@ export function verdictOf(job, result) {
     const q = state.queue
     if (q?.runAt) return { cls: 'busy', text: t('In line: the queue starts at {time}.', { time: timeText(q.runAt, { hour: '2-digit', minute: '2-digit' }) }) }
     if (q?.paused) return { cls: 'busy', text: t('In line: the queue is paused.') }
+    // None before it: it starts at once, and is said to be starting, as it will be.
+    if (!(q?.order?.indexOf(job.id) > 0) && (!q?.running || q.running === job.id) && !state.jobs.some((j) => j.id !== job.id && j.status === 'running')) return { cls: 'busy', text: t('Building: {stage}…', { stage: stageWord('clean') }) }
     return { cls: 'busy', text: t('In line: it starts when the job before it finishes.') }
   }
   if (s === 'paused') return { cls: 'turn', text: t('Paused: its checkpoint is kept. Resume it when you are ready.') }

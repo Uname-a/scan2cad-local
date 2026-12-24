@@ -14,7 +14,7 @@
 // how the steps are solved, what Done and Cancel do, how the sheet is shown.
 
 import { mark, t, tn } from './i18n.js'
-import { isEraser, takeFingers } from './fingers.js'
+import { isEraser, onLongPress, takeFingers } from './fingers.js'
 import { MM_PER_INCH, inches, len, lenAsIs, saySizes, tu, unitWord } from './lengths.js'
 import { liveFit, liveLost, liveOpen } from './live.js'
 import { initSketchScan } from './sketchscan.js'
@@ -98,12 +98,14 @@ export function initSketcher(given) {
   scan = initSketchScan({ svg, host: () => app, redraw: () => draw(), say, switched: scanSwitched })
   // Before the sheet's own: two fingers pan and zoom it, whatever is in hand (W64).
   takeFingers(svg, { move: byFingers })
+  // A finger held still is the right click, its release sets no place: Windows' browsers send theirs only once the finger is up.
+  onLongPress(svg, endDrawing, () => Boolean(s?.sheet) && s.tool !== 'select')
   svg.addEventListener('pointerdown', down)
   svg.addEventListener('pointermove', move)
   svg.addEventListener('pointerup', up)
   svg.addEventListener('pointercancel', () => s && ((s.drag = null), (s.touch = false), draw()))
   svg.addEventListener('wheel', wheel, { passive: false })
-  svg.addEventListener('contextmenu', (e) => (e.preventDefault(), noPlace(e), s?.tool === 'spline' ? endCurve() : stopDrawing()))
+  svg.addEventListener('contextmenu', (e) => (e.preventDefault(), noPlace(e), endDrawing()))
   for (const b of document.querySelectorAll('[data-sk-tool]')) b.onclick = () => pickTool(b.dataset.skTool)
   $('#sk-undo').onclick = undo
   $('#sk-redo').onclick = redo
@@ -355,6 +357,8 @@ function down(e) {
   $('#sk-sheet').setPointerCapture(e.pointerId)
   s.touch = e.pointerType === 'touch'
   const p = toSheet(e)
+  // A finger sends no move before it touches: what it draws is shown from here on.
+  if (p) s.at = p
   if (e.button === 1 || e.button === 2 || s.ended || !p) {
     s.drag = { pan: true, look: scan.on(), x: e.clientX, y: e.clientY, last: [e.clientX, e.clientY] }
     return
@@ -467,6 +471,9 @@ function stopDrawing() {
   s.drawing = []
   draw()
 }
+
+/** The right click: a curve is ended there, anything else begun is let go. */
+const endDrawing = () => (s?.tool === 'spline' ? endCurve() : stopDrawing())
 
 function pickTool(tool) {
   if (!s) return

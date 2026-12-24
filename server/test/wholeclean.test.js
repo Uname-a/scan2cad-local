@@ -13,7 +13,7 @@ import { rawCloud, writeCloudPly } from '../bench/rawclouds.js'
 import { box, cyl, diff } from '../bench/shapes.js'
 import { CleanJobs } from '../src/cloud/cleanjobs.js'
 import { readState } from '../src/cloud/clean.js'
-import { WHOLE_DIR, changedByHand, cleanWhole, describeWhole, rawWhy, readWhole, wholeDir } from '../src/cloud/wholeclean.js'
+import { WHOLE_DIR, changedByHand, cleanWhole, describeWhole, rawWhy, readWhole, scannersCloud, wholeDir } from '../src/cloud/wholeclean.js'
 import { JobStore, cleanableFiles } from '../src/jobs.js'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scan2cad-wholeclean-'))
@@ -107,6 +107,22 @@ test('a cloud on its table is cleaned whole, once; a clean one is left to the li
   assert.equal((await cleanWhole({ job: { id: 'a', dir, name: 'plate' }, files: [file] }, ctx)).why, 'not a raw capture')
 })
 
+test('a point cloud as its scanner’s program wrote it is a raw capture, whatever stands round it; another program’s is not told so', async () => {
+  const { dir, file } = folder('revo', rawCloud(plate, { spacing: 0.6, seed: 6, table: null }))
+  assert.equal(scannersCloud(file), false)
+  const b = fs.readFileSync(file)
+  const at = b.indexOf('element vertex')
+  fs.writeFileSync(file, Buffer.concat([b.subarray(0, at), Buffer.from('comment created by revopoint 3D\n'), b.subarray(at)]))
+  assert.equal(scannersCloud(file), true)
+  const r = await cleanWhole({ job: { id: 'r', dir, name: 'plate' }, files: [file] }, { engine: fakeEngine(), settings, log: () => {} })
+  assert.equal(r.whole, true, r.why)
+  assert.match(r.summary.why, /as its scanner’s program wrote them/)
+  // Its mesh, which that program made after the person had cleaned it, is not.
+  const mesh = path.join(tmp, 'mesh.ply')
+  fs.writeFileSync(mesh, 'ply\nformat ascii 1.0\ncomment created by revopoint 3D\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\nelement face 1\nproperty list uchar int vertex_indices\nend_header\n0 0 0\n1 0 0\n0 1 0\n3 0 1 2\n')
+  assert.equal(scannersCloud(mesh), false)
+})
+
 /** A queue whose runs clean as pipeline.js runJob does, with a part in it whose cleanup is unsure of a block; used: what each run was handed. */
 function waiting(folderName, engine, used) {
   const s = new JobStore({
@@ -196,7 +212,7 @@ test('a part whose cleanup is unsure waits, goes on as it is, and is built again
 })
 
 test('what a waiting part is unsure of is answered in its cleanup, and with the last answer the part goes on: its mesh made again only where the answer changed it', async () => {
-  for (const [is, folderName] of [['take', 'answered'], ['keep', 'kept']]) {
+  for (const [is, folderName] of [['take', 'answered'], ['keep', 'kept'], ['take', 'byhand']]) {
     const engine = fakeEngine()
     const used = []
     const { s, part, cleaning } = waiting(folderName, engine, used)
@@ -210,7 +226,9 @@ test('what a waiting part is unsure of is answered in its cleanup, and with the 
     let v
     for (const f of asked) {
       assert.equal(s.get(part.id).status, 'waiting', 'until every one is answered')
-      v = await cleaning.answer(open.id, f.id, is)
+      // byhand: as where no answer does it, the block selected and deleted by the person.
+      v = folderName === 'byhand' ? await cleaning.addStep(open.id, { op: 'delete', params: { selection: { kind: 'box', min: [61.5, 0, -20], max: [80, 40, 30] } } }) : await cleaning.answer(open.id, f.id, is)
+      if (v.sentTo) break
     }
     assert.equal(v.sentTo, part.id)
     await settle(s)

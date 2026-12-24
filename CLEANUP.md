@@ -104,7 +104,7 @@ what the review of 2 December found.
 | K45 Quick is quick again | built | the closing's own time varies with the machine's load |
 | K46 A bench on the Revo scans | built |  |
 | K47 A part of known size, scanned | to do |  |
-| K48 The guessed surface marked on the mesh | built | 3MF's colour; "Model this part" carrying it; colour by distance |
+| K48 The guessed surface marked on the mesh | built | 3MF's colour; colour by distance |
 | K49 An audit of the cleanup's code | done; P1s and P2s fixed | C8, F7–F10 |
 | K50 Clouds without normals, measured | built | the same within 0.2 points |
 | K51 Large clouds and large parts, measured | built | 20 million points in 3.5 GB, the view at 144 frames a second |
@@ -713,8 +713,23 @@ In three groups: what is wrong now, what is missing, what could be better.
   amber" on 63920be9, Quick, closed: 5,283 mm², of which 3,814 drawn
   across). The PLY, OBJ and GLB carry the colour, amber and grey; the
   report gives the share and says the STL and 3MF carry none.
-  Open: the 3MF's colour (the engine writes it), "Model this part" carrying
-  the marks, and the mesh coloured by its distance from the cloud.
+  Open: the 3MF's colour (the engine writes it) and the mesh coloured by its
+  distance from the cloud.
+  **Carried into the modelling (24 December).** The part made from a cleanup
+  ("Model this part", or a scan cleaned whole before its run) is modelled
+  from the mesh without the sides and wide holes drawn across
+  (`cloud/onlyscanned.js`): left open to the last points, as a point cloud's
+  unscanned side is, and the report says how much. The cleanup's own mesh and
+  files stay whole. A mesh cut, mirrored, joined or thickened by hand, or kept
+  as scanned, goes as it is: what lies off its points is meant. The bench's
+  plate and bracket, their undersides not scanned, built by the built-in
+  route from their points closed all round and from the same mesh so left
+  open: 75.6 and 97.3 % of the mesh within ±0.1 mm for the plate, 83.1 and
+  97.8 % for the bracket. The bracket's sizes in tolerance went from 4 to 5
+  of 7, the plate's stayed 7 of 8. Not mended: the skin runs on past the
+  last points by 0.6 mm, so the thickness to the side not scanned is that
+  much too large either way. Not tried on a real cleanup, nor with an AI
+  model.
 - **K49 · An audit of the cleanup's code · M · P1.** The audit of
   30 November was written before any of this, and does not name it: 27
   files and about 8,500 lines in `server/src/cloud`, `public/clean`, the
@@ -1555,10 +1570,20 @@ on the strip or in the stage it belongs to.
   and the pass made again was a worse one. A built-in part is saved once built
   since, and a comparison that held the engine is left out the next time, with
   the colours and the angle check that need it.
-  **Left.** 34cf221e and 44a8ac6f do not
-  read as raw captures and get the light cleaning; the second is worse for it.
-  A place with only a tool to settle it by does not count as answered, so it
-  does not send the part on. Figures: `docs/cleanup-measurements.md` ("K80").
+  **Since (24 December, evening).** 34cf221e and 44a8ac6f read as raw captures:
+  a point cloud that says in its file that a scanner's program wrote it is one.
+  Only Revo Scan's own words have been seen; Creality's and Shining's go by
+  their names. Run again with splines read: 34cf221e is better from the raw
+  capture; 44a8ac6f covers 10 points less at 0.25 mm and fits 21 less, 16 % of
+  the hand's mesh being closed over what was never scanned; e529f51d covers as
+  much and fits 7 less, for an inner wall neither scan shows; 3aed2317 is as it
+  was. **"Done when" is still not met and the setting stays off.** A turned
+  part's profile read at other angles, and the scan's own surfaces tried on any
+  poor fit, helped neither 3aed2317 nor e529f51d and are not kept.
+  **Left.** 3aed2317, turned over two thirds of its sides alone, has no form in
+  the route; where the route closes a profile over a side not scanned.
+  A place with only a tool to settle it by sends the part on since, once the
+  tool has done it (K81). Figures: `docs/cleanup-measurements.md` ("K80").
 - **K81 · Unsure places, one click each · Both · S · P1.** The one click
   says what it is unsure of (K75) as one line of words and amber balls on
   the scan; nothing can be clicked. Each becomes a line of its own: a click
@@ -1583,8 +1608,14 @@ on the strip or in the stage it belongs to.
   date, as after any step. On two of the scans tried a large piece against
   the part has no "Take it away", since no one step takes it alone. A scan
   left out was tested on made-up states, not on real scans; the second look
-  on made-up answers, not an AI model's. `scan2cad_clean` (your own agent)
-  cannot answer one yet.
+  on made-up answers, not an AI model's.
+  **An agent answers them too (24 December).** `scan2cad_clean` lists the open
+  places in `state`, `answer` settles one, `open` opens the cleanup of a part
+  that waits, and the last one settled answers with the built part; `start`
+  takes a preset, so the one click runs first. A place no answer settles
+  counts as settled once nearly all its points (90 %) are gone from the
+  cleaned scan, or back in it, by any other step. Tested against a stand-in
+  app; not tried with a real agent.
 
 *More scans, and more than one part.*
 

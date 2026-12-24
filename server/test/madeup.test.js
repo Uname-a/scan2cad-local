@@ -6,6 +6,9 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { madeUpOf, MADE_UP_RGB, SCANNED_RGB } from '../src/cloud/madeup.js'
+import { cleanDir, readState, writeState } from '../src/cloud/clean.js'
+import { writeCloud } from '../src/cloud/store.js'
+import { leaveOut, leftOutOf, leftOutWords, noteLeftOut, onlyScanned } from '../src/cloud/onlyscanned.js'
 import { writeMeshAs } from '../src/cloud/files.js'
 
 // A 10 mm box, each side a grid of 1 mm squares (1200 triangles), as a binary STL.
@@ -161,3 +164,71 @@ test('a coloured scan: each vertex takes its nearest point’s colour, made up s
   writeMeshAs(stl, file, 'ply', { madeUp: marks.flags, colours: { cloud: cloudWithoutTop(), reach: marks.reach } })
   assert.deepEqual(at(readPly(file).vertices, 5, 5, 0).c, SCANNED_RGB)
 }))
+
+// The same box's points with the way each faces.
+function facing(cloud) {
+  const N = new Float32Array(3 * cloud.count)
+  for (let i = 0; i < cloud.count; i++) {
+    const [x, y, z] = cloud.positions.subarray(3 * i, 3 * i + 3)
+    const n = z === 0 ? [0, 0, -1] : y === 0 ? [0, -1, 0] : y === 10 ? [0, 1, 0] : x === 0 ? [-1, 0, 0] : [1, 0, 0]
+    N.set(n, 3 * i)
+  }
+  return { ...cloud, normals: N }
+}
+
+test('the part is modelled from the mesh without its made-up side: left open to the last points', () => withBox(({ dir, stl, tris }) => {
+  const out = path.join(dir, 'part.stl')
+  const top = (t) => t.every((p) => p[2] === 10)
+  // Which way the points face known: the whole of the top goes, its rim beside the sides' points too.
+  const left = leaveOut({ from: stl, out, cloud: facing(cloudWithoutTop()) })
+  assert.deepEqual(left, { triangles: 200, area: 100, share: 0.1667 })
+  const b = fs.readFileSync(out)
+  const kept = tris.filter((t) => !top(t))
+  assert.equal(b.readUInt32LE(80), kept.length)
+  kept.forEach((t, k) => assert.equal(b.readFloatLE(84 + 50 * k + 12), t[0][0]))
+  fs.rmSync(out)
+  // Not known: what lies off the points goes, then its rim ring by ring, and nothing of the sides.
+  const cloud = cloudWithoutTop()
+  assert.equal(leaveOut({ from: stl, out, cloud }).triangles, 200)
+  fs.rmSync(out)
+  // Points of another place, or none: as it is, and nothing is written.
+  assert.equal(leaveOut({ from: stl, out, cloud: { ...cloud, positions: cloud.positions.map((x) => x + 50) } }), null)
+  assert.equal(leaveOut({ from: stl, out, cloud: { positions: new Float32Array(0), count: 0 } }), null)
+  assert.ok(!fs.existsSync(out))
+}))
+
+test('a cleanup: what the person made on purpose is no guess, nor is a scan’s own triangles', () => withBox(({ dir, stl }) => {
+  const ask = () => onlyScanned({ jobDir: dir, stl, out: path.join(dir, 'part.stl') })
+  const mesh = (m) => {
+    const s = readState(dir)
+    writeState(dir, { ...s, mesh: { ...s.mesh, ...m } })
+  }
+  fs.mkdirSync(cleanDir(dir), { recursive: true })
+  mesh({ method: 'closed', steps: [] })
+  assert.equal(ask(), null, 'no cleaned points kept')
+  writeCloud(path.join(cleanDir(dir), 'result.s2cc'), facing(cloudWithoutTop()))
+  assert.equal(ask().triangles, 200)
+  mesh({ steps: [{ id: 'a', op: 'smooth', params: {}, enabled: true }] })
+  assert.equal(ask().triangles, 200)
+  mesh({ steps: [{ id: 'b', op: 'mirror', params: {}, enabled: true }] })
+  assert.equal(ask(), null)
+  mesh({ steps: [{ id: 'b', op: 'mirror', params: {}, enabled: false }] })
+  assert.equal(ask().triangles, 200)
+  for (const method of ['scan', 'open']) {
+    mesh({ method, steps: [] })
+    assert.equal(ask(), null, method)
+  }
+}))
+
+test('what was left out is said in the part’s report, for the scan it was left out of alone', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'madeup-'))
+  try {
+    assert.equal(leftOutOf(dir, 'x.stl'), null)
+    noteLeftOut(dir, 'x.stl', { triangles: 10, area: 1200, share: 0.123 })
+    assert.equal(leftOutOf(dir, path.join('input', 'y.stl')), null)
+    const n = leftOutOf(dir, path.join('input', 'x.stl'))
+    assert.match(leftOutWords(n).step, /1,200 mm², 12\.3 % of its mesh/)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})

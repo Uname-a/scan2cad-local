@@ -819,6 +819,11 @@ Answer one: `{ answer: "keep" | "take" }`, or `{ answer: null }` to ask it
 again. An answer is a change of the list, one undo: a step added, or the step
 it doubts taken back; the one that leaves things as they are changes no step.
 `404` for a finding there is not, `409` for an answer it does not have.
+A finding is `answered` too once nearly all the points it is about (90 %) are
+gone from the cleaned scan, or back in it, by any other step. In the cleanup of
+a part that waits for these answers (its `waitFor` is `cleaned`), the change
+that settles the last one sends the part on: the cleanup then has `sentTo`, the
+part's id.
 Answer: the cleanup.
 
 ### `GET /api/jobs/{id}/clean/ai`

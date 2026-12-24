@@ -285,6 +285,11 @@ export function stateLines(state, { hideNames = false } = {}) {
   const holes = state.mesh?.current?.holes?.list ?? []
   if (state.mesh?.current) lines.push(`The mesh: ${state.mesh.current.triangles} triangles, ${state.mesh.current.closed ? 'closed' : `${holes.length} open rims`}.`)
   for (const h of holes.slice(0, 20)) lines.push(`- hole ${h.number}: ${r1(h.across)} mm across at (${h.centre.map(r1).join(', ')})${h.fill ? ', filled' : ''}`)
+  // What the one click was unsure of (CLEANUP.md K81), where the view has it: each to be answered.
+  if (state.findings?.length) {
+    lines.push(`Unsure of, ${state.findings.filter((f) => !f.answered).length} of ${state.findings.length} still open:`)
+    for (const f of state.findings) lines.push(`- ${f.id}: ${f.words}${f.at ? `, at (${f.at.map(r1).join(', ')})` : ''}: ${f.answered ? `answered ${f.answered}` : `answers: ${f.answers.join(', ')}${f.tool ? ` (or by steps of your own)` : ''}`}`)
+  }
   if (state.mesh?.steps?.length) lines.push(`Mesh steps: ${state.mesh.steps.map((s) => `${s.op} ${JSON.stringify(s.params)}`).join('; ')}.`)
   return lines
 }

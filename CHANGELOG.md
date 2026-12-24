@@ -7,6 +7,22 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A Revo Scan point cloud is known by its file as a raw capture.** With "Clean
+  the scan before modelling" on, it takes the whole cleaning, also where only
+  a few specks stand apart from the part. The setting stays off by default.
+- **No more skins over a hole pattern's holes.** The tool that cuts them could
+  stop a fraction of a thousandth of a millimetre short of the part's face,
+  and each hole was closed by a skin with no thickness. It now runs 0.001 mm
+  past both faces, from its plane's exact place.
+- **A part made from a cleanup is not fitted to what the cleanup made up.** The
+  sides and wide holes its mesh drew across, amber in the view, are left open
+  in the copy the part is modelled from, and the report says how much. The
+  mesh you save stays closed.
+- **Your own AI agent answers what a cleanup is unsure of.** `scan2cad_clean`
+  lists the places, settles each with *keep* or *take*, and opens the cleanup of
+  a part that waits for them; with the last one the part is built. A place the
+  cleanup has no button for is settled by your own selection too: once it is
+  gone, or back, the waiting part goes on by itself.
 - **A Revo Scan scan is fused again on the graphics card in an installed app
   too.** The program that does it on an NVIDIA card (GTX 16, RTX 20 and newer)
   comes with the installers now, 0.2 MB of it and nothing of NVIDIA's. Settings

@@ -49,7 +49,7 @@ export function packState(state) {
     if (Array.isArray(e)) return refs(e)
     return { ...e, steps: refs(e.steps), ...(e.meshSteps ? { meshSteps: refs(e.meshSteps) } : {}), ...(Array.isArray(e.poses) ? { poses: e.poses.map((p) => poses.put(p)) } : {}) }
   }
-  const out = { ...state, steps: refs(state.steps), mesh: { ...state.mesh, steps: refs(state.mesh?.steps) }, undo: state.undo.map(entry), redo: state.redo.map(entry), saved: state.saved.map(entry) }
+  const out = { ...state, steps: refs(state.steps), mesh: { ...state.mesh, steps: refs(state.mesh?.steps) }, undo: (state.undo ?? []).map(entry), redo: (state.redo ?? []).map(entry), saved: (state.saved ?? []).map(entry) }
   return { ...out, table: steps.list, poses: poses.list }
 }
 

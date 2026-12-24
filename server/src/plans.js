@@ -104,7 +104,8 @@ export function historyLine(job, result, { at = new Date().toISOString() } = {})
 
 /** A plan's history as a CSV: a line a run, the oldest first, a column for each item's value and its verdict. */
 export function historyCsv(lines) {
-  const order = [...lines].sort((a, b) => a.at.localeCompare(b.at))
+  // As given the newest is first: turned round before the sort, those of the same millisecond stay in the order they came.
+  const order = [...lines].reverse().sort((a, b) => a.at.localeCompare(b.at))
   const cols = new Map()
   for (const l of order) for (const x of l.items ?? []) cols.set(`${x.kind} ${x.id}`, x.name)
   // The parts' numbers last, where any has one.

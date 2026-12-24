@@ -5,6 +5,7 @@
 import { $, FINISHED, api, detail, esc, state } from './core.js'
 import { dateTimeText, num, usd } from '../format.js'
 import { mark, t, tn } from '../i18n.js'
+import { inches, len, lenAsIs, saySizes, tu, unitWord } from '../lengths.js'
 import { liveChanged, liveEnded, liveShown } from '../live.js'
 import { openSketch } from '../sketcher.js'
 import { dimensionStep } from '../sketchmath.js'
@@ -114,17 +115,20 @@ function renderNew() {
   $('#tn-draw').disabled = busy
   $('#tn-list').innerHTML = newSketches
     .map(
-      (n) => `<li data-new="${n.id}"><span class="fname">${esc(n.words)}</span> <select data-new-op aria-label="${esc(t('What is made of it'))}"${busy ? ' disabled' : ''}><option value="join"${n.extrude.op === 'join' ? ' selected' : ''}>${esc(t('Add'))}</option><option value="cut"${n.extrude.op === 'cut' ? ' selected' : ''}>${esc(t('Cut'))}</option></select> <input type="number" class="num" min="0.05" step="0.5" data-new-depth value="${n.extrude.depth}" aria-label="${esc(t('Depth'))}"${busy ? ' disabled' : ''}> mm <span class="pill">${esc(tn(n.ops.length, '{n} change in the sketch', '{n} changes in the sketch'))}</span> <button type="button" class="small ghost" data-new-open${busy ? ' disabled' : ''}>${esc(t('Edit the sketch'))}</button><button type="button" class="link" data-new-gone${busy ? ' disabled' : ''}>${esc(t('Take out'))}</button></li>`,
+      (n) => `<li data-new="${n.id}"><span class="fname">${esc(n.words)}</span> <select data-new-op aria-label="${esc(t('What is made of it'))}"${busy ? ' disabled' : ''}><option value="join"${n.extrude.op === 'join' ? ' selected' : ''}>${esc(t('Add'))}</option><option value="cut"${n.extrude.op === 'cut' ? ' selected' : ''}>${esc(t('Cut'))}</option></select> <input type="number" class="num" min="0.05" step="0.5" data-mm data-new-depth value="${n.extrude.depth}" aria-label="${esc(t('Depth'))}"${busy ? ' disabled' : ''}> ${unitWord()} <span class="pill">${esc(tn(n.ops.length, '{n} change in the sketch', '{n} changes in the sketch'))}</span> <button type="button" class="small ghost" data-new-open${busy ? ' disabled' : ''}>${esc(t('Edit the sketch'))}</button><button type="button" class="link" data-new-gone${busy ? ' disabled' : ''}>${esc(t('Take out'))}</button></li>`,
     )
     .join('')
 }
 
-function fieldInput({ type, id, sketch, value, number, name }) {
-  const attrs = `data-type="${type}" data-id="${id}"${sketch !== undefined ? ` data-sketch="${sketch}"` : ''} data-orig="${esc(value)}" value="${esc(value)}"`
+function fieldInput({ type, id, sketch, value, number, name, unit }) {
+  const attrs = `${unit === 'mm' ? 'data-mm ' : ''}data-type="${type}" data-id="${id}"${sketch !== undefined ? ` data-sketch="${sketch}"` : ''} data-orig="${esc(value)}" value="${esc(value)}"`
   return number
     ? `<input type="number" step="any" class="num" ${attrs} aria-label="${esc(number)}">`
-    : `<input type="text" class="expr" spellcheck="false" ${attrs} aria-label="${esc(name ? t('Expression of {name}', { name }) : t('expression'))}">`
+    : `<input type="text" class="expr" spellcheck="false"${inches() ? ` data-said title="${esc(t('In inches: 0.25, 1/4 or 6.35 mm. A number inside a formula is in millimetres.'))}"` : ''} ${attrs} aria-label="${esc(name ? t('Expression of {name}', { name }) : t('expression'))}">`
 }
+
+/** A feature's number as it reads: a length in the unit chosen, an angle or a count as it is. */
+const shown = (v, unit) => (unit === 'mm' ? len(v) : num(v))
 
 function renderTree(job, data) {
   const tr = data.tree
@@ -134,14 +138,14 @@ function renderTree(job, data) {
     ? `<div class="params"><b class="small">${esc(t('Parameters'))}</b><ul class="params-list" aria-label="${esc(t('Parameters'))}">${tr.parameters
         .map(
           (p) =>
-            `<li><span>${p.pinned ? '★ ' : ''}<b>${esc(p.name)}</b></span><span class="dim small">${esc(p.drives.length ? t('drives {what}', { what: p.drives.join(', ') }) : t('drives nothing'))}</span><span class="fval">${fieldInput({ type: 'parameter', id: p.id, value: p.expression, name: p.name })}<span class="dim small">= ${esc(num(p.value ?? '?'))} ${esc(p.unit ?? '')}</span></span></li>`,
+            `<li><span>${p.pinned ? '★ ' : ''}<b>${esc(p.name)}</b></span><span class="dim small">${esc(p.drives.length ? t('drives {what}', { what: p.drives.join(', ') }) : t('drives nothing'))}</span><span class="fval">${fieldInput({ type: 'parameter', id: p.id, value: p.expression, name: p.name, unit: p.unit })}<span class="dim small">= ${esc(shown(p.value ?? '?', p.unit))} ${esc(unitWord(p.unit ?? ''))}</span></span></li>`,
         )
         .join('')}</ul></div>`
     : ''
   const number = (f, label) =>
     f.editable
-      ? `${fieldInput({ ...f, value: f.value, number: label })} ${esc(f.unit)}`
-      : `<span class="driven" title="${esc(t('Follows this expression: change its parameter'))}">= ${esc(f.expr ?? '')}</span> ${esc(num(f.value))} ${esc(f.unit)}`
+      ? `${fieldInput({ ...f, value: f.value, number: label })} ${esc(unitWord(f.unit))}`
+      : `<span class="driven" title="${esc(t('Follows this expression: change its parameter'))}">= ${esc(f.expr ?? '')}</span> ${esc(shown(f.value, f.unit))} ${esc(unitWord(f.unit))}`
   $('#t-features').innerHTML = tr.features
     .map((f) => {
       // How it stands, or will: filled in by showFeatureStates, with what is asked for and not made yet.
@@ -166,7 +170,7 @@ function renderTree(job, data) {
             .join('')}</ul>`
         : ''
       const draw = f.kind === 'sketch' && f.status !== 'rolled back' ? `<span class="sk-row eng" data-sk-row="${esc(f.id)}"><span class="pill" hidden></span><button type="button" class="link" data-sk-back="${esc(f.id)}" hidden>${esc(t('Undo'))}</button><button type="button" class="small ghost" data-sk-open="${esc(f.id)}" aria-label="${esc(`${t('Edit the sketch')}: ${f.name}`)}">${esc(t('Edit the sketch'))}</button>${value ? '' : more}</span>` : ''
-      return `<li data-feature="${esc(f.id)}"><div class="feat"><button type="button" class="fname" aria-pressed="false" title="${esc(t('Show its faces on the part'))}">${esc(f.name)}</button><span class="fkind">${esc(kindWord(f.kind))}</span>${status}${prov}${value}${draw}${value || draw ? '' : more}</div>${f.message ? `<div class="msg">${esc(f.message)}</div>` : ''}${dims}</li>`
+      return `<li data-feature="${esc(f.id)}"><div class="feat"><button type="button" class="fname" aria-pressed="false" title="${esc(t('Show its faces on the part'))}">${esc(f.name)}</button><span class="fkind">${esc(kindWord(f.kind))}</span>${status}${prov}${value}${draw}${value || draw ? '' : more}</div>${f.message ? `<div class="msg">${esc(saySizes(f.message))}</div>` : ''}${dims}</li>`
     })
     .join('')
   const edits = data.edits ?? []
@@ -174,9 +178,9 @@ function renderTree(job, data) {
   $('#t-history').innerHTML = edits
     .map((e) => {
       const when = `<time class="dim">${esc(dateTimeText(e.at))}</time>`
-      if (!e.instruction) return `<li>${when} — ${esc(e.changes.join('; '))}</li>`
+      if (!e.instruction) return `<li>${when} — ${esc(saySizes(e.changes.join('; ')))}</li>`
       const turns = e.usage ? ` · ${tn(e.usage.turns, '{n} turn', '{n} turns')}${e.usage.costKnown && e.usage.cost ? ` · ${usd(e.usage.cost)}` : ''}` : ''
-      return `<li>${when} — ${esc(t('asked “{instruction}”', { instruction: e.instruction }))}: ${esc(e.changes.join('; '))}${e.status !== 'met' ? ` <span class="pill warn">${esc(t('not fully made'))}</span>` : ''} <span class="dim">(${esc(e.model ?? '')}${esc(turns)})</span></li>`
+      return `<li>${when} — ${esc(t('asked “{instruction}”', { instruction: e.instruction }))}: ${esc(saySizes(e.changes.join('; ')))}${e.status !== 'met' ? ` <span class="pill warn">${esc(t('not fully made'))}</span>` : ''} <span class="dim">(${esc(e.model ?? '')}${esc(turns)})</span></li>`
     })
     .join('')
   $('#t-revert').hidden = !data.canRevert
@@ -338,7 +342,7 @@ $('#tn-draw').onclick = () => {
   const at = Number($('#tn-at').value) || 0
   const point = [0, 0, 0]
   point[axis] = at
-  drawNew({ plane: { normal: [0, 1, 2].map((k) => (k === axis ? 1 : 0)), point, scan: $('#tn-scan').checked }, words: t('New sketch at {axis} {at} mm', { axis: 'XYZ'[axis], at }) })
+  drawNew({ plane: { normal: [0, 1, 2].map((k) => (k === axis ? 1 : 0)), point, scan: $('#tn-scan').checked }, words: tu('New sketch at {axis} {at} mm', { axis: 'XYZ'[axis], at: lenAsIs(at) }) })
 }
 $('#tn-list').addEventListener('click', (e) => {
   const n = newSketches.find((x) => x.id === Number(e.target.closest('[data-new]')?.dataset.new))
@@ -416,10 +420,10 @@ export function showTried(job) {
   if (!show) return
   const pct = (x) => (x == null ? '?' : x)
   $('#t-tried-text').textContent = p.broken
-    ? t('This change cannot be made: {why}', { why: p.broken.map((b) => `${b.name} (${b.message})`).join('; ') })
+    ? t('This change cannot be made: {why}', { why: p.broken.map((b) => `${b.name} (${saySizes(b.message)})`).join('; ') })
     : !p.solid
     ? t('Tried: after this change the part is no closed solid. Nothing was kept.')
-    : t('Tried: {before} % → {after} % of the scan within ±{T} mm ({changes}). Nothing was kept yet.', { before: pct(p.before?.withinT), after: pct(p.after?.withinT), T: p.T, changes: (p.changes ?? []).join('; ') })
+    : tu('Tried: {before} % → {after} % of the scan within ±{T} mm ({changes}). Nothing was kept yet.', { before: pct(p.before?.withinT), after: pct(p.after?.withinT), T: lenAsIs(p.T), changes: saySizes((p.changes ?? []).join('; ')) })
   $('#t-tried-make').hidden = !p.solid
 }
 $('#t-tried-make').onclick = () => {

@@ -75,7 +75,7 @@ import { prepareLocalModel } from './localModels.js'
 import { MADE_FILE, keepMakers } from './makers.js'
 import { applyEdits, planEdits, readModel, brokenBy, brokenWords } from './model.js'
 import { needsWords } from './treestate.js'
-import { languageOf, languageName } from './locale.js'
+import { languageOf, languageName, sizesOf } from './locale.js'
 import { clearHalf, dropHandWork, handSteps, waitByHand } from './byhand.js'
 import { dropRenamed, outputBase, stlInches, stepSchema } from './exportnames.js'
 import { describeReduction, largeScanNote, reduceTolerance } from './reduction.js'
@@ -1027,6 +1027,7 @@ async function inspectAndFinish({ engine, s, job, result, call, tryCall, log, st
     stage,
     clock,
     lang: languageOf(s),
+    sizes: sizesOf(s),
     inspectOnly: true,
     namedPoints,
     isMet: () => false,
@@ -1339,6 +1340,7 @@ ${resumeNote(resume)}` : opening}`
     purpose: job.purpose,
     inScanFrame: job.scanFrame ?? s.pipeline.keepScanFrame === true,
     lang: languageOf(s),
+    sizes: sizesOf(s),
     // Met only where the review said so: with no review there is no verdict to claim (AUDIT-2026-11-30 V3).
     isMet: (target) => builtMet(result, target),
   })
@@ -1728,7 +1730,7 @@ export async function runEdit(job, request, ctx) {
   // A change by hand can claim the plan's verdict only where the review says so. Back to the part as built, it is
   // judged as the build judged it (builtMet): the built-in route's part never claims it (AUDIT-2026-11-30 J10).
   const isMet = request.revert ? (target) => builtMet(result, target) : (target) => target?.met === true
-  return finishPart({ dir: job.dir, job, outDir, base, T: result.tolerance?.T, givenT: result.tolerance?.why === 'given', result, call, tryCall, log, stage, printPdf: (file) => engine.printPdf(file), exportStl: settings.get().pipeline.exportStl, printOptions: { export3mf: settings.get().pipeline.export3mf !== false || job.purpose === 'print', clearanceMm: settings.get().pipeline.printClearanceMm ?? 0.15, stlInches: settings.get().pipeline.exportStlInches === true, stepSchema: settings.get().pipeline.stepSchema, kFactor: settings.get().pipeline.kFactor }, purpose: job.purpose, cad: outputBase(settings.get().pipeline.fileNames, job, base), inScanFrame: job.scanFrame ?? settings.get().pipeline.keepScanFrame === true, lang: languageOf(settings.get()), isMet })
+  return finishPart({ dir: job.dir, job, outDir, base, T: result.tolerance?.T, givenT: result.tolerance?.why === 'given', result, call, tryCall, log, stage, printPdf: (file) => engine.printPdf(file), exportStl: settings.get().pipeline.exportStl, printOptions: { export3mf: settings.get().pipeline.export3mf !== false || job.purpose === 'print', clearanceMm: settings.get().pipeline.printClearanceMm ?? 0.15, stlInches: settings.get().pipeline.exportStlInches === true, stepSchema: settings.get().pipeline.stepSchema, kFactor: settings.get().pipeline.kFactor }, purpose: job.purpose, cad: outputBase(settings.get().pipeline.fileNames, job, base), inScanFrame: job.scanFrame ?? settings.get().pipeline.keepScanFrame === true, lang: languageOf(settings.get()), sizes: sizesOf(settings.get()), isMet })
 }
 
 /**
@@ -1764,7 +1766,7 @@ const LOOSER_VOLUME_S = 30
 /** The same for the review of the model's last part against its best, at the run's end (keepBestOfRun). */
 const BEST_VOLUME_S = 30
 
-export async function finishPart({ dir, outDir, base, cad = base, T, givenT = false, result, call, tryCall, log, stage, clock = null, exportStl = true, printOptions = {}, isMet, printPdf = null, inScanFrame = false, lang = 'en', inspectOnly = false, purpose = null, job = null, namedPoints = null }) {
+export async function finishPart({ dir, outDir, base, cad = base, T, givenT = false, result, call, tryCall, log, stage, clock = null, exportStl = true, printOptions = {}, isMet, printPdf = null, inScanFrame = false, lang = 'en', sizes = 'mm', inspectOnly = false, purpose = null, job = null, namedPoints = null }) {
   // A replacement piece (broken.js): the whole part is what is held against
   // the scan; the piece is exported as the part, the whole beside it.
   const pc = result.broken?.piece ? result.broken : null
@@ -2015,7 +2017,7 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
   if (job) result.fields = printedFields(job)
   stage('report', 98)
   // The inspection report on paper (inspection.js): the colour map and its callouts, the verdict, the sizes.
-  result.inspection = await writeInspection({ result, outDir, base, printPdf, log, sections, lang })
+  result.inspection = await writeInspection({ result, outDir, base, printPdf, log, sections, lang, sizes })
   // The engine's work folder, made in out/ while a change has the project open there, gone when empty: not one of
   // the part's files (AUDIT-2026-11-30 R5).
   dropEmptyWork(outDir)
@@ -2023,7 +2025,7 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
   // part has none of its own, and the result keeps the run's.
   clock?.stop()
   writeJson(dir, 'result.json', result)
-  writeReport(path.join(outDir, `${base}_REPORT.md`), result, { lang })
+  writeReport(path.join(outDir, `${base}_REPORT.md`), result, { lang, sizes })
   await writeRunRecord({ job, dir, outDir, base, result, tryCall, log })
   return result
 }

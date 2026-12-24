@@ -4,6 +4,7 @@
 // feature that did not build. The tool's box says its own (toolbox.js).
 
 import { t } from '../i18n.js'
+import { saySizes } from '../lengths.js'
 import { fail, notify } from '../ui.js'
 import { call } from './session.js'
 
@@ -17,7 +18,7 @@ export async function run(tool, args, { quiet = false } = {}) {
     if (err.code !== 'ended') fail(err)
     return null
   }
-  if (!r.ok && !r.stopped && !quiet) notify(r.error, { bad: true })
+  if (!r.ok && !r.stopped && !quiet) notify(saySizes(r.error), { bad: true })
   return r
 }
 

@@ -149,7 +149,7 @@ body.sk-through :is(#st-cube, #st-bar, #st-context, #st-toolbox, .st-low, .st-to
 .sk-in .sk-head h2 { font-size: var(--fs-m); max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sk-in .sk-head button { padding: 3px 7px; }
 .sk-in .sk-head label.row { margin: 0; gap: 4px; white-space: nowrap; }
-.sk-in .sk-head .num { width: 4.4em; padding: 2px 5px; }
+.sk-in .sk-head .num { width: 5.6em; padding: 2px 5px; }
 .sk-in .sk-head select { padding: 2px 5px; }
 .sk-in .sk-foot .live { flex: 1 1 40%; height: auto; min-height: 1.5em; max-height: 3em; }
 /* The hint whole, its two lines kept free so that the sheet does not move from tool to tool. */

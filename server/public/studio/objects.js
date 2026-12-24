@@ -6,6 +6,7 @@
 
 import { num } from '../format.js'
 import { t } from '../i18n.js'
+import { unitWord, volumeNum } from '../lengths.js'
 import { ask } from '../ui.js'
 import { deleteFeature, featureOf, renameFeature } from './history.js'
 import { initParams } from './params.js'
@@ -117,7 +118,7 @@ function draw() {
   const sketches = drawn.map((f) => row({ key: `s${f.id}`, name: f.name, icon: 'sketch', shown: see.sketches.has(f.id), tick: (yes) => setShown({ sketch: { [f.id]: yes } }), on: is('sketch', f.id), pick: pickOr('sketch', f), menu: (at) => sketchMenu(f, at) }))
   const bodies = s.bodies.map((b) =>
     row({
-      key: `b${b.id}`, name: b.name, icon: 'body', note: b.solid ? `${num(b.volume, 0)} mm³` : t('not closed'), shown: see.part && !see.hiddenBodies.has(b.id), on: is('body', b.id), pick: pickOr('body', b), menu: (at) => bodyMenu(b, at),
+      key: `b${b.id}`, name: b.name, icon: 'body', note: b.solid ? `${volumeNum(b.volume, 0)} ${unitWord('mm³')}` : t('not closed'), shown: see.part && !see.hiddenBodies.has(b.id), on: is('body', b.id), pick: pickOr('body', b), menu: (at) => bodyMenu(b, at),
       tick: (yes) => setShown({ part: true, body: { [b.id]: yes } }),
     }),
   )

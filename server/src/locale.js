@@ -27,6 +27,9 @@ export function languageOf(settings) {
   return pickLanguage(settings?.ui?.language, systemLanguages())
 }
 
+/** The unit lengths are shown in, from the settings (ui.sizes): 'mm' or 'in' (public/lengths.js). */
+export const sizesOf = (settings) => (settings?.ui?.sizes === 'in' ? 'in' : 'mm')
+
 /** The English name of a language, for the AI model (it writes its notes in it). */
 export function languageName(code) {
   const names = { en: 'English', de: 'German', fr: 'French', es: 'Spanish', it: 'Italian', 'pt-BR': 'Brazilian Portuguese', pl: 'Polish', ja: 'Japanese', 'zh-CN': 'Simplified Chinese', ko: 'Korean' }

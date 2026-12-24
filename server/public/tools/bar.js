@@ -9,7 +9,7 @@ import { pointing, setAskPointing } from '../app/pointing.js'
 import { pickTab } from '../app/tabs.js'
 import { showLook, syncLook } from '../app/view.js'
 import { num } from '../format.js'
-import { t } from '../i18n.js'
+import { len, tu } from '../lengths.js'
 import { decorate } from '../icons.js'
 import { putMarksAway } from './brush.js'
 import { startFaces, stopFaces } from './faces.js'
@@ -163,7 +163,7 @@ export function showDeviation(d) {
   const parts = []
   const pct = (v) => `${num(v, 1)} %`
   // Numbers only into the HTML (the deviation's settings come from the page's fields).
-  if (d.part) parts.push(t('Part: <b>{within}</b> of its surface within ±{T} mm of the scan; {unread} has no scan near it (grey; amber with Inferred on) — inferred or not scanned.', { within: pct(Number(d.part.within)), T: num(d.T), unread: pct(Number(d.part.unread)) }))
-  if (d.scan) parts.push(t('Scan: <b>{within}</b> of its points within ±{T} mm of the part.', { within: pct(Number(d.scan.within)), T: num(d.T) }))
+  if (d.part) parts.push(tu('Part: <b>{within}</b> of its surface within ±{T} mm of the scan; {unread} has no scan near it (grey; amber with Inferred on) — inferred or not scanned.', { within: pct(Number(d.part.within)), T: len(d.T), unread: pct(Number(d.part.unread)) }))
+  if (d.scan) parts.push(tu('Scan: <b>{within}</b> of its points within ±{T} mm of the part.', { within: pct(Number(d.scan.within)), T: len(d.T) }))
   $('#v-dev-stats').innerHTML = parts.join(' ')
 }

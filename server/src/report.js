@@ -15,6 +15,7 @@ import { translatorFor } from './locale.js'
 import { LOOSER_FACTOR } from './looser.js'
 import { checkWords } from './scancheck.js'
 import { mark } from '../public/i18n.js'
+import { sizesIn } from '../public/lengths.js'
 import { fieldLines } from './partfields.js'
 import { captureWords } from './capture/words.js'
 import { surenessWords } from './sureness.js'
@@ -45,11 +46,13 @@ export function builtMoulded(r) {
  * brand: the client's company and logo at the head (AUDIT F13; settings.js reportBrand), the logo inside the file. lang: the
  * app's language (PLAN UX-10): its headings, labels, verdicts and the scan's warnings. How the part was built, and what the AI
  * model or the engine wrote, stays as it was written, in English or the model's language.
+ * sizes: the unit its lengths are in, 'mm' or 'in' (public/lengths.js): the tables' by sz, the sentences' figures as the report is given back.
  */
-export function renderReport(r, { brand = null, lang = 'en' } = {}) {
+export function renderReport(r, { brand = null, lang = 'en', sizes = 'mm' } = {}) {
+  const sz = sizesIn(sizes, { num: sizes === 'in' ? (x, d) => (typeof x === 'number' ? x.toFixed(d) : '—') : n })
   const { t, tn } = translatorFor(lang)
   /** A table's head and its rule. */
-  const head = (...cells) => [`| ${cells.map((c) => (c ? t(c) : '')).join(' | ')} |`.replaceAll('|  |', '| |'), `|${'---|'.repeat(cells.length)}`]
+  const head = (...cells) => [`| ${cells.map((c) => (c ? sz.words(t(c)) : '')).join(' | ')} |`.replaceAll('|  |', '| |'), `|${'---|'.repeat(cells.length)}`]
   const f = r.agent?.finish
   const L = []
   if (brand?.logo && /^image\/(png|jpeg|webp)$/.test(brand.logo.mime) && /^[A-Za-z0-9+/=]+$/.test(brand.logo.data)) L.push(`![${String(brand.company || 'Logo').replace(/[[\]\\]/g, '')}](data:${brand.logo.mime};base64,${brand.logo.data})`, '')
@@ -66,8 +69,8 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
     const pts = r.inspect.points
     if (pts?.points?.length) {
       const word = { in: t('within'), out: t('outside'), untold: t('cannot be told'), none: t('no scan there') }
-      L.push(`${pointsWords(pts, t)}.`, '', `| ${t('Point')} | ${t('Nominal (x, y, z mm)')} | ${t('Deviation, mm')} | ± | ${t('Verdict')} |`, '| --- | --- | ---: | ---: | --- |')
-      for (const p of pts.points.slice(0, 60)) L.push(`| ${p.name.replace(/\|/g, '/')} | ${p.nominal.map((v) => n(v, 3)).join(', ')} | ${p.deviationMm == null ? '—' : n(p.deviationMm, 3)} | ${n(p.tolMm, 3)} | ${word[p.verdict]} |`)
+      L.push(`${pointsWords(pts, t)}.`, '', `| ${t('Point')} | ${sz.words(t('Nominal (x, y, z mm)'))} | ${sz.words(t('Deviation, mm'))} | ± | ${t('Verdict')} |`, '| --- | --- | ---: | ---: | --- |')
+      for (const p of pts.points.slice(0, 60)) L.push(`| ${p.name.replace(/\|/g, '/')} | ${p.nominal.map((v) => sz.num(v, 3)).join(', ')} | ${p.deviationMm == null ? '—' : sz.num(p.deviationMm, 3)} | ${sz.num(p.tolMm, 3)} | ${word[p.verdict]} |`)
       if (pts.points.length > 60) L.push('', t('And {n} more, in the points CSV beside this report.', { n: pts.points.length - 60 }))
       L.push('')
     }
@@ -96,6 +99,7 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
   if (r.axes && r.axes.words !== 'as auto-aligned') L.push(`| ${t('Axes')} | ${r.axes.words} |`)
   if (r.exportFrame === 'scan') L.push(`| ${t('Coordinates')} | ${t('the STEP, STL and 3MF in the scanner’s own coordinates (where the part sat in the scan); places in this report are in the run’s axes')} |`)
   if (r.units) L.push(`| ${t('Units')} | ${r.units.units !== 'mm' ? t('{units}, scaled to mm on opening', { units: r.units.units }) : r.units.units} (${r.units.from}) |`)
+  if (sz.inches) L.push(`| ${t('Lengths')} | ${t('in inches; the STEP, STL and 3MF are in millimetres')} |`)
   if (r.flatPattern) L.push(`| ${t('Flat pattern')} | ${r.flatPattern.file}: ${flatWords(r.flatPattern)}; bend lines on layer BEND, K ${r.flatPattern.kFactor ? 'as set in Settings' : "from DIN 6935's rule of thumb"} |`)
   if (r.cutDxf) L.push(`| ${t('To cut')} | ${tn(r.cutDxf.openings, '{file}: the outline and {n} opening, cut halfway through its {mm} mm', '{file}: the outline and {n} openings, cut halfway through its {mm} mm', { file: r.cutDxf.file, mm: n(r.cutDxf.thickness, 2) })}${r.cutDxf.flat ? '' : ` (${t('the outline changes through it')})`} |`)
   if (r.scaled) L.push(`| ${t('Scale')} | ×${Number(r.scaled.factor).toFixed(5)} (${r.scaled.pct >= 0 ? '+' : ''}${n(r.scaled.pct, 2)} %) ${tn(r.scaled.readings?.length ?? 0, 'from {n} caliper reading', 'from {n} caliper readings')}: ${(r.scaled.readings ?? []).map((x) => `${n(x.measured, 2)} → ${n(x.true, 2)} mm`).join(', ')} |`)
@@ -165,7 +169,7 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
   if (r.markers?.length) {
     // What was taken off the scan before measuring: omitted, by position.
     L.push('', `## ${t('Omitted: marker dots')}`, '', ...head('Ø mm', mark('Proud mm'), mark('Where (x, y, z mm)'), mark('Filled')))
-    for (const m of r.markers) L.push(`| ${m.diameter} | ${m.height} | ${m.center.map((v) => v.toFixed(2)).join(', ')} | ${m.filled ? t('yes') : t('no')} |`)
+    for (const m of r.markers) L.push(`| ${sz.inches ? sz.num(m.diameter) : m.diameter} | ${sz.inches ? sz.num(m.height) : m.height} | ${m.center.map((v) => (sz.inches ? sz.num(v, 2) : v.toFixed(2))).join(', ')} | ${m.filled ? t('yes') : t('no')} |`)
   }
   if (r.hints?.length) {
     // What the person marked on the scan, in the part's axes, and how each was taken.
@@ -204,9 +208,9 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
       const onFace = f.slanted ? `the sloping face through (${f.slanted.point.join(', ')}) facing (${f.slanted.normal.map((v) => n(v, 3)).join(', ')}), the profile cut off at it` : `the face at ${f.axis.toUpperCase()} ${f.at} mm`
       if (f.pieces.length) L.push(`Freeform: ${f.pieces.length === 1 ? 'one piece' : `${f.pieces.length} pieces`} of the scan standing on ${onFace}, which no profile makes, ${f.pieces.length === 1 ? 'is a surface' : 'are surfaces'} fitted to it and joined to the base (${f.pieces.map((p) => `${p.name}: ${p.faces ?? '?'} faces, ${p.withinT} % of the piece within tolerance`).join('; ')}). ${f.pieces.length === 1 ? 'It has' : 'They have'} no dimensions to change: to have them, model it in your CAD program over the STEP.`)
     }
-    if (r.profile.fillets?.length) L.push(`Rounds read off the scan: ${r.profile.fillets.map(roundWords).join(', ')}.`)
+    if (r.profile.fillets?.length) L.push(`Rounds read off the scan: ${r.profile.fillets.map((x) => roundWords(sz.inches ? { ...x, radius: sz.num(x.radius), variable: x.variable?.map((v) => sz.num(v)) } : x)).join(', ')}.`)
     // Chamfers, threads and repeated holes (details.js).
-    if (r.profile.chamfers?.length) L.push(`Chamfers read off the scan: ${r.profile.chamfers.map((x) => `C${x.distance} ×${x.edges}`).join(', ')}.`)
+    if (r.profile.chamfers?.length) L.push(`Chamfers read off the scan: ${r.profile.chamfers.map((x) => `C${sz.inches ? sz.num(x.distance) : x.distance} ×${x.edges}`).join(', ')}.`)
     if (r.profile.threads?.length) L.push(`Threads read off the scan, at the standard size each matches: ${r.profile.threads.map((x) => `${x.size}${x.internal ? ' (tapped)' : ''}`).join(', ')}.`)
     if (r.profile.patterns?.length) L.push(`Holes in a pattern: ${r.profile.patterns.map(patternWords).join('; ')}.`)
     if (r.profile.exact?.length) L.push(`Made an exact pattern, as measured: ${r.profile.exact.map((p) => p.words).join('; ')} — each set of circles moved onto the circle, row or grid their mean describes, all one size, and kept because the part fits the scan as well (${r.profile.exact[r.profile.exact.length - 1].withinT} % within ±${n(r.tolerance?.T)} mm).`)
@@ -220,7 +224,7 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
     // Gears read off the scan and built as gears (gears.js).
     for (const g of r.profile.gears ?? []) {
       const broken = g.broken?.length ? ` The scan's ${g.broken.length === 1 ? 'tooth' : 'teeth'} ${g.broken.map((b) => `${b.index + 1} (at ${n(b.angleDeg, 1)}°)`).join(', ')} ${g.broken.length === 1 ? 'is' : 'are'} broken or worn off the others: whole on the gear, as the rest show ${g.broken.length === 1 ? 'it' : 'them'}.` : ''
-      L.push(`${g.name}: an involute gear read off the scan round ${g.axis.toUpperCase()} — ${g.words}; tip Ø${n(g.tipDiameter, 3)}, root Ø${n(g.rootDiameter, 3)}${g.rootFillet ? `, its root rounded R${n(g.rootFillet, 3)}` : ''}, ${n(g.width, 2)} mm wide. ${g.standard ? `The module and pressure angle are the standard ${g.standard}` : 'No standard module at a standard pressure angle fits its flanks as well as the scan does: the module is as measured, at 20°'}; its flanks lie ${n(g.flankRms, 3)} mm from the scan's (rms). Its band of teeth is cleared off the part outside the root circle and the gear joined there (${n(g.withinT, 1)} % within ±${n(r.tolerance?.T)} mm after).${broken}${g.openings ? ` Cut through it, as the scan shows: ${g.openings}.` : ''}${g.parameters?.length ? ` Its numbers are the parameters ${g.parameters.join(', ')}.` : ''}`)
+      L.push(`${g.name}: an involute gear read off the scan round ${g.axis.toUpperCase()} — ${g.words}; tip Ø${n(g.tipDiameter, 3)}, root Ø${n(g.rootDiameter, 3)}${g.rootFillet ? `, its root rounded R${sz.num(g.rootFillet, 3)}` : ''}, ${n(g.width, 2)} mm wide. ${g.standard ? `The module and pressure angle are the standard ${g.standard}` : 'No standard module at a standard pressure angle fits its flanks as well as the scan does: the module is as measured, at 20°'}; its flanks lie ${n(g.flankRms, 3)} mm from the scan's (rms). Its band of teeth is cleared off the part outside the root circle and the gear joined there (${n(g.withinT, 1)} % within ±${n(r.tolerance?.T)} mm after).${broken}${g.openings ? ` Cut through it, as the scan shows: ${g.openings}.` : ''}${g.parameters?.length ? ` Its numbers are the parameters ${g.parameters.join(', ')}.` : ''}`)
     }
     if (r.gearsLeft?.length) L.push(`Teeth left to the profiles, their flanks too far from true involutes to be a gear: ${r.gearsLeft.map((g) => `${g.teeth} teeth from ${n(g.from, 2)} to ${n(g.to, 2)} mm (${n(g.flankRms, 2)} mm rms)`).join('; ')} — a sprocket, a spline or worn teeth.`)
     // A moulded cover, made as its outside hollowed to its wall (moulded.js).
@@ -265,7 +269,7 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
   // Walls leaned to the scan after the model, by a draft each, and faces turned to it by their lines in the sketch (pipeline.js mendAngles).
   const md = r.anglesMended
   if (md?.mended?.length) {
-    const where = (m, what) => `${m.feature ? `${m.feature}'s ${what}` : `a ${what}`} at ${m.at.map((x) => n(x, 1)).join(', ')} by ${n(Math.abs(m.angleDeg), 2)}°`
+    const where = (m, what) => `${m.feature ? `${m.feature}'s ${what}` : `a ${what}`} at ${m.at.map((x) => sz.num(x, 1)).join(', ')} by ${n(Math.abs(m.angleDeg), 2)}°`
     const [turned, leaned] = [md.mended.filter((m) => m.way === 'line'), md.mended.filter((m) => m.way !== 'line')]
     const said = [
       leaned.length ? `Walls leaned to the scan by the app, a draft each at the scan's own angle: ${leaned.map((m) => `${where(m, 'wall')} (it stood ${n(m.wasDeg, 2)}° off)`).join('; ')}.` : '',
@@ -354,7 +358,7 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
     const strips = a.elements.filter((e) => e.verdict === 'off' && e.strip && !e.row)
     if (strips.length) {
       L.push(
-        `Of those off, ${strips.length} face${strips.length === 1 ? ' is' : 's are'} flat and true to the scan but for a strip along one edge (${strips.map((e) => `${e.id}: ${n(e.strip.flatTiltDeg, 2)}° over ${n(e.strip.flatMm, 1)} mm of it, the ${n(e.strip.widthMm, 1)} mm toward ${e.strip.toward} from ${e.strip.at.map((x) => n(x, 1)).join(', ')} up to ${n(Math.abs(e.strip.offMm), 2)} mm ${e.strip.offMm > 0 ? 'outside' : 'inside'} the scan`).join('; ')}). The scan turns there — a round, a bevel or a step the face runs over or stops short of — and the check, which reads each face to its edges, counts the strip as a lean. The face's edge moved to that line ends it; a draft does not.`,
+        `Of those off, ${strips.length} face${strips.length === 1 ? ' is' : 's are'} flat and true to the scan but for a strip along one edge (${strips.map((e) => `${e.id}: ${n(e.strip.flatTiltDeg, 2)}° over ${n(e.strip.flatMm, 1)} mm of it, the ${n(e.strip.widthMm, 1)} mm toward ${e.strip.toward} from ${e.strip.at.map((x) => sz.num(x, 1)).join(', ')} up to ${n(Math.abs(e.strip.offMm), 2)} mm ${e.strip.offMm > 0 ? 'outside' : 'inside'} the scan`).join('; ')}). The scan turns there — a round, a bevel or a step the face runs over or stops short of — and the check, which reads each face to its edges, counts the strip as a lean. The face's edge moved to that line ends it; a draft does not.`,
         '',
       )
     }
@@ -370,7 +374,7 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
     const read = a.elements.filter((e) => e.verdict !== 'unread').slice(0, 20)
     if (read.length) {
       L.push(...head(mark('Face'), mark('Where (x, y, z mm)'), mark('Against the scan'), '±', mark('Readings'), ''))
-      for (const e of read) L.push(`| ${elementWords(e).replace(/\|/g, '\\|')}${e.diameter ? ` Ø${n(e.diameter, 2)}` : ''} | ${e.at.map((x) => n(x, 1)).join(', ')} | ${deg(e.tiltDeg)} | ${deg(e.seDeg)} | ${e.readings} | ${word[e.verdict]} |`)
+      for (const e of read) L.push(`| ${elementWords(e).replace(/\|/g, '\\|')}${e.diameter ? ` Ø${n(e.diameter, 2)}` : ''} | ${e.at.map((x) => sz.num(x, 1)).join(', ')} | ${deg(e.tiltDeg)} | ${deg(e.seDeg)} | ${e.readings} | ${word[e.verdict]} |`)
       L.push('')
     }
     if (a.pairList.length) {
@@ -389,7 +393,7 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
     for (const s of r.standards) {
       const what = `${s.side}${s.count > 1 ? ` ×${s.count}` : ''}${s.feature ? ` (${s.feature})` : ''}`
       const std = s.standard ? `Ø${n(s.standard.d)}: ${nameOf(s.standard)}` : '—'
-      L.push(`| ${what.replace(/\|/g, '\\|')} | ${n(s.built)} | ${s.measured === null || s.measured === undefined ? '—' : n(s.measured)} | ${std.replace(/\|/g, '\\|')} | ${String(s.verdict).replace(/\|/g, '\\|')} |`)
+      L.push(`| ${what.replace(/\|/g, '\\|')} | ${sz.num(s.built)} | ${s.measured === null || s.measured === undefined ? '—' : sz.num(s.measured)} | ${std.replace(/\|/g, '\\|')} | ${String(s.verdict).replace(/\|/g, '\\|')} |`)
     }
     L.push('')
   }
@@ -419,7 +423,7 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
   const open = [...(f?.open ?? [])]
   if (r.review?.places?.length) {
     L.push(`## ${t('Largest remaining deviations')}`, '', ...head('#', mark('Kind'), 'mm³', mark('Depth mm'), mark('Where')))
-    for (const p of r.review.places) L.push(`| ${p.n} | ${p.kind === 'missing' ? t('missing') : p.kind === 'excess' ? t('excess') : p.kind} | ${n(p.mm3, 0)} | ${n(p.maxDepth, 2)} | (${(p.at ?? []).map((x) => n(x, 1)).join(', ')}) |`)
+    for (const p of r.review.places) L.push(`| ${p.n} | ${p.kind === 'missing' ? t('missing') : p.kind === 'excess' ? t('excess') : p.kind} | ${sz.volume(p.mm3, 0)} | ${sz.num(p.maxDepth, 2)} | (${(p.at ?? []).map((x) => sz.num(x, 1)).join(', ')}) |`)
     L.push('')
   }
   if (open.length) {
@@ -454,9 +458,14 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
   if (r.stl) L.push(`- ${r.stl.file} — ${t('for printing')}`)
   L.push(`- *.bananascan — ${t('the Banana Scan project (open it in Banana Scan to continue by hand)')}`)
   L.push(`- *_deviation.png, *_views.png — ${t('the model against the scan')}`)
+  if (sz.inches) {
+    // The sentences, whoever wrote them: names, what the person asked for and the logo are left as they are.
+    const names = [r.name, r.scanFile, r.inspect?.reference, r.inspect?.points?.file, brand?.company, ...Object.values(r.fields ?? {}), ...(r.edits ?? []).map((e) => e.instruction), ...(r.hints ?? []).map((h) => h.text), ...(r.standards ?? []).map((s) => (s.standard ? nameOf(s.standard) : null))].filter((x) => typeof x === 'string')
+    return `${L.map((l) => (l.startsWith('![') ? l : sz.say(l, { keep: names, bare: true }))).join('\n')}\n`
+  }
   return `${L.join('\n')}\n`
 }
 
-export function writeReport(file, result, { brand = reportBrand(), lang = 'en' } = {}) {
-  fs.writeFileSync(file, renderReport(result, { brand, lang }))
+export function writeReport(file, result, { brand = reportBrand(), lang = 'en', sizes = 'mm' } = {}) {
+  fs.writeFileSync(file, renderReport(result, { brand, lang, sizes }))
 }

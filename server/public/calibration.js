@@ -6,6 +6,7 @@
 
 import { num } from './format.js'
 import { t } from './i18n.js'
+import { inches, len, tu } from './lengths.js'
 import { ask, notify, fail } from './ui.js'
 
 const $ = (s) => document.querySelector(s)
@@ -19,6 +20,7 @@ let listKey = ''
 
 export function initCalibration(shared) {
   app = shared
+  if (inches()) $('#cal-units').textContent = t('In inches, to 0.0005; X and Y above the first layer. What the printer got wrong is in these readings, so it does not count against the scanner.')
   $('#cal-pick').onclick = () => $('#cal-file').click()
   $('#cal-file').onchange = () => {
     $('#cal-file-name').textContent = $('#cal-file').files[0]?.name ?? ''
@@ -109,7 +111,7 @@ async function measure() {
     turned: () => t('The axes differ by {d} %, but the part lay {deg}° off the scan’s axes: lay it square and scan it again for a scale on each.', { d: m.spreadPct, deg: m.offAxisDeg }),
     few: () => t('Fewer than six balls were found: too few to tell the axes apart.'),
   }[m.why]()
-  const notes = [t('{n} of 7 balls read, {rms} mm RMS from where the calipers put them.', { n: m.balls, rms: m.rms }), why]
+  const notes = [tu('{n} of 7 balls read, {rms} mm RMS from where the calipers put them.', { n: m.balls, rms: inches() ? len(m.rms) : m.rms }), why]
   if (m.warped) notes.push(t('The balls do not lie quite as printed: the print may be warped, or the scan rough.'))
   if (!m.measurable) notes.push(t('The error is smaller than this reading can tell: there is nothing to correct.'))
   $('#cal-notes').innerHTML = notes.map((n) => `<li>${esc(n)}</li>`).join('')

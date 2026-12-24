@@ -7,6 +7,8 @@
 import { loadLanguage, pickLanguage, t, tn, translatePage } from '../i18n.js'
 import { initHelp, showGuide } from '../guidebox.js'
 import { decorate } from '../icons.js'
+import { watchLengths } from '../lengthfield.js'
+import { lenAsIs, saySizes, setSizes, tu } from '../lengths.js'
 import { styleOf } from '../navstyles.js'
 import '../toolbarkeys.js'
 import { ask, notify } from '../ui.js'
@@ -171,11 +173,11 @@ async function follow(did) {
   }
   const again = { label: t('Go on editing'), run: () => start() }
   if (!FINISHED.includes(job.status) || job.error || job.finished === was) {
-    return cover(first ? t('The part was not made') : t('The part was not updated'), [first ? t('What you modelled is kept: go on from it.') : '', job.error ?? '', t('The main window’s Activity says what happened.')], [again, wayOut({ primary: true })])
+    return cover(first ? t('The part was not made') : t('The part was not updated'), [first ? t('What you modelled is kept: go on from it.') : '', saySizes(job.error ?? ''), t('The main window’s Activity says what happened.')], [again, wayOut({ primary: true })])
   }
-  const list = did.length ? [make('ul', {}, ...did.slice(0, 8).map((x) => make('li', { text: x }))), did.length > 8 ? t('and {n} more', { n: did.length - 8 }) : ''] : []
+  const list = did.length ? [make('ul', {}, ...did.slice(0, 8).map((x) => make('li', { text: saySizes(x) }))), did.length > 8 ? t('and {n} more', { n: did.length - 8 }) : ''] : []
   const fit = job.result?.withinT
-  cover(first ? t('The part is made') : t('Kept as a new version'), [Number.isFinite(fit) ? t('{n} % of the scan lies within ±{T} mm of it.', { n: fit, T: job.result.T }) : '', ...list, first ? t('Its report and files are in the main window.') : t('The version before is kept too: the main window can go back to it.')], [again, wayOut({ primary: true })])
+  cover(first ? t('The part is made') : t('Kept as a new version'), [Number.isFinite(fit) ? tu('{n} % of the scan lies within ±{T} mm of it.', { n: fit, T: lenAsIs(job.result.T) }) : '', ...list, first ? t('Its report and files are in the main window.') : t('The version before is kept too: the main window can go back to it.')], [again, wayOut({ primary: true })])
 }
 
 async function throwAway() {
@@ -315,6 +317,8 @@ async function main() {
   }
   await loadLanguage(pickLanguage(ui.language ?? 'auto', navigator.languages))
   translatePage()
+  setSizes(ui.sizes)
+  watchLengths()
   decorate()
   initHelp()
   initKeyPlace()

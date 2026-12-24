@@ -4,6 +4,7 @@
 
 import { $ } from './core.js'
 import { t } from '../i18n.js'
+import { inches, sizes, tu } from '../lengths.js'
 import { closeTool, measuring, openTool } from '../tools/bar.js'
 import { placing, setPlacing } from '../tools/hints.js'
 import { sendTree, tree } from './tree.js'
@@ -38,7 +39,7 @@ export function showAddFeature() {
   const kind = $('#ta-kind').value
   $('#ta-size-label').textContent = kind === 'fillet' ? t('Radius') : kind === 'chamfer' ? t('Distance') : t('Diameter')
   $('#ta-depth-wrap').hidden = kind !== 'hole'
-  $('#ta-at').textContent = addAt ? t('At ({at}) mm', { at: addAt.map((v) => v.toFixed(1)).join(', ') }) : kind === 'hole' ? t('Pick the flat face to drill into, where the hole goes.') : t('Pick the edge to round or chamfer.')
+  $('#ta-at').textContent = addAt ? tu('At ({at}) mm', { at: addAt.map((v) => (inches() ? sizes().field(v) : v.toFixed(1))).join(', ') }) : kind === 'hole' ? t('Pick the flat face to drill into, where the hole goes.') : t('Pick the edge to round or chamfer.')
   $('#ta-go').disabled = !addAt || !(Number($('#ta-size').value) > 0) || Boolean(tree?.busy)
 }
 $('#ta-kind').onchange = showAddFeature
@@ -56,6 +57,7 @@ $('#ta-go').onclick = async () => {
 }
 export function writePoint(point) {
   const box = $('#t-ask')
+  // In mm whatever the page shows: it is for the AI model, which works in mm (lengths.js).
   const at = t('at ({at}) mm', { at: point.map((v) => v.toFixed(1)).join(', ') })
   const i = box.selectionStart ?? box.value.length
   const before = box.value.slice(0, i)

@@ -8,6 +8,7 @@ import { select } from '../app/detail.js'
 import { undoFor } from '../app/undotools.js'
 import { num } from '../format.js'
 import { mark, t, tn } from '../i18n.js'
+import { inches, len, sizes, tu } from '../lengths.js'
 import { POINTS, measure } from '../measure.js'
 import { fail } from '../ui.js'
 import { matchKept } from '../undostack.js'
@@ -113,7 +114,7 @@ function offerCaliper(m) {
     $('#m-cal-what').value = d[i] >= 0.97 * m.value ? 'xyz'[i] : 'distance'
   }
   $('#m-cal-true').value = ''
-  $('#m-cal-true').placeholder = m.value.toFixed(2)
+  $('#m-cal-true').placeholder = inches() ? sizes().field(m.value) : m.value.toFixed(2)
 }
 
 export function showCalipers(job) {
@@ -122,7 +123,7 @@ export function showCalipers(job) {
   if (!can) $('#m-cal').hidden = true
   $('#m-cal-list').hidden = !list.length
   $('#m-cal-list').innerHTML = list
-    .map((c) => `<li>${esc(t(CAL_WORDS[c.what] ?? CAL_WORDS.distance))}: ${esc(t('{scan} mm on the scan, calipers {true} mm', { scan: num(c.measured, 2), true: num(c.true) }))}<button type="button" class="ghost" data-caliper="${esc(c.id)}" aria-label="${esc(t('Remove this caliper reading'))}">×</button></li>`)
+    .map((c) => `<li>${esc(t(CAL_WORDS[c.what] ?? CAL_WORDS.distance))}: ${esc(tu('{scan} mm on the scan, calipers {true} mm', { scan: len(c.measured, 2), true: len(c.true) }))}<button type="button" class="ghost" data-caliper="${esc(c.id)}" aria-label="${esc(t('Remove this caliper reading'))}">×</button></li>`)
     .join('')
   // A scan looked at before it runs (app/look.js): its own button starts it, the readings with it.
   $('#m-cal-run').hidden = !can || !job.calipersChanged || Boolean(job.look)

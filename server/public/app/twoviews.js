@@ -13,6 +13,7 @@ import { $, api, esc, mmText, state } from './core.js'
 import { colourOf, defaultRange, legendGradient, readingGrid, refine, surfaceArea } from '../deviation.js'
 import { dateTimeText } from '../format.js'
 import { t } from '../i18n.js'
+import { lenAsIs, tu } from '../lengths.js'
 import { driveByMouse } from '../navmouse.js'
 import { keyAction, styleName } from '../navstyles.js'
 import { acrossView, holdLine, howTheyLie, oneScale, panes, sideFiles } from '../twoparts.js'
@@ -254,7 +255,7 @@ function setLine(at) {
 
 /** Which one a side is, when it was made, and how well it fits. */
 function writeTag(k, side, facts) {
-  const fit = Number.isFinite(facts.withinT) ? t('{pct} % within ±{T} mm', { pct: facts.withinT, T: facts.T }) : t('Its fit is not known.')
+  const fit = Number.isFinite(facts.withinT) ? tu('{pct} % within ±{T} mm', { pct: facts.withinT, T: lenAsIs(facts.T) }) : t('Its fit is not known.')
   const el = $(`#tv-tag-${k}`)
   el.style.setProperty('--tv', COLOURS[k])
   el.innerHTML = `<b>${esc(side.title)}</b> <span class="dim small">${esc(facts.finished ? dateTimeText(facts.finished) : '')}</span><br>${esc(fit)}`
@@ -266,7 +267,7 @@ function noteOf(facts, lie, scale) {
   if (lie.kind === 'other') say.push(t('These two were not built on the same scan, or it was read in other units. Each is shown in its own axes, so where one lies against the other says nothing.'))
   if (lie.kind === 'unknown') say.push(t('Whether these two lie in the same axes is not known. Each is shown in its own.'))
   if (lie.kind === 'moved') say.push(t('The two were built in different axes. The second is turned to the first here, by the scan they share.'))
-  if (scale && !scale.sameT) say.push(t('They were held to different tolerances. The colours of both use the tighter, ±{T} mm.', { T: scale.T }))
+  if (scale && !scale.sameT) say.push(tu('They were held to different tolerances. The colours of both use the tighter, ±{T} mm.', { T: lenAsIs(scale.T) }))
   if (!facts.a.readings || !facts.b.readings) say.push(scale ? t('One of them has no readings against the scan kept, so it is grey.') : t('Neither has readings against the scan kept, so there are no deviation colours.'))
   return say.join(' ')
 }

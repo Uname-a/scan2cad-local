@@ -48,6 +48,7 @@ import { changedSince, fingerprint, readRecord } from './record.js'
 import { PROVIDERS, isLocalUrl } from './providers.js'
 import { listModels, runsHere, testLlm } from './llm.js'
 import { sectionSvg, sectionDxf } from './sections.js'
+import { sizesOf } from './locale.js'
 import { ACCEPTED_EXT, MARKER_EXT, ext } from './meshprep.js'
 import { readPointCloud } from './pointcloud.js'
 import { packReadings, readDeviationPly } from './deviation.js'
@@ -1224,7 +1225,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       try {
         const parts = partsOf(jobs, (await readJson(req)).ids)
         if (mm[1] === 'csv') {
-          const body = Buffer.from(partsCsv(jobs, parts), 'utf8')
+          const body = Buffer.from(partsCsv(jobs, parts, { sizes: sizesOf(settings.get()) }), 'utf8')
           res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Length': body.length, 'Content-Disposition': attachment('Scan2CAD-parts.csv'), 'Cache-Control': 'no-store' })
           return res.end(body)
         }
@@ -1624,7 +1625,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       const s = list.find((x) => x.plane === mm[2] && x.level === Number(mm[3]))
       if (!s) return send(res, 404, { error: 'No such section.' })
       const job = jobs.get(mm[1])
-      const body = mm[4] === 'svg' ? sectionSvg(s, { width: 900 }) : sectionDxf(s)
+      const body = mm[4] === 'svg' ? sectionSvg(s, { width: 900, sizes: sizesOf(settings.get()) }) : sectionDxf(s)
       const name = `${safeName(job?.name ?? 'part')}_section-${s.plane}-${s.level}.dxf`
       res.writeHead(200, { 'Content-Type': mm[4] === 'svg' ? 'image/svg+xml' : 'application/dxf', ...outFileHeaders(`section.${mm[4]}`), ...(mm[4] === 'dxf' ? { 'Content-Disposition': attachment(name) } : {}) })
       return res.end(body)

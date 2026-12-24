@@ -250,7 +250,7 @@
           </select></label>
           <label id="lk-clean-wrap" hidden>Clean it with <select id="lk-clean"></select></label>
           <label id="lk-units-wrap">Units of the file <select id="lk-units"><option value="">Auto: what the file says, else mm</option><option value="mm">Millimetres</option><option value="cm">Centimetres</option><option value="in">Inches</option></select></label>
-          <label id="lk-tol-wrap">Tolerance ± mm <input id="lk-tol" type="number" step="0.01" min="0" placeholder="auto"></label>
+          <label id="lk-tol-wrap">Tolerance ± mm <input id="lk-tol" data-mm type="number" step="0.01" min="0" placeholder="auto"></label>
           <label id="lk-desc-wrap" class="look-wide">What is it? <textarea id="lk-desc" rows="1" maxlength="4000" placeholder="e.g. Aluminium mounting bracket, machined; M5 clearance holes; the underside wasn’t scanned"></textarea></label>
           <label class="lk-own eng">Part number <input id="lk-number" maxlength="80"></label>
           <label class="lk-own eng">Revision <input id="lk-revision" maxlength="40"></label>
@@ -509,7 +509,7 @@
                 <h3>Kept for other scans</h3>
                 <label>Kept lists <select id="cl-lists"></select></label> <button type="button" id="cl-use-list">Use</button>
                 <div class="row"><input id="cl-list-name" aria-label="A name for this list" maxlength="60" placeholder="A name for this list"> <button type="button" id="cl-keep-list">Keep this list</button></div>
-                <div class="row clean-preset-keep"><input id="cl-preset-name" aria-label="A name for a preset" maxlength="60" placeholder="A name for a preset"> <input id="cl-preset-scanner" aria-label="Its scanner (optional)" maxlength="60" placeholder="Its scanner (optional)"> <input id="cl-preset-fuse" type="number" min="0" max="10" step="0.01" placeholder="Fused from its frames at, mm" title="Where a scanner’s project kept its frames, the one click fuses the scan again from them at this distance. Blank: the scan’s own distance, or the one this scan was fused again at; 0: the scan as its program fused it." hidden> <button type="button" id="cl-preset-keep" title="The kinds of step in this list and their numbers, and the mesh’s, kept as a preset for any scan">Keep as a preset</button></div>
+                <div class="row clean-preset-keep"><input id="cl-preset-name" aria-label="A name for a preset" maxlength="60" placeholder="A name for a preset"> <input id="cl-preset-scanner" aria-label="Its scanner (optional)" maxlength="60" placeholder="Its scanner (optional)"> <input id="cl-preset-fuse" data-mm type="number" min="0" max="10" step="0.01" placeholder="Fused from its frames at, mm" title="Where a scanner’s project kept its frames, the one click fuses the scan again from them at this distance. Blank: the scan’s own distance, or the one this scan was fused again at; 0: the scan as its program fused it." hidden> <button type="button" id="cl-preset-keep" title="The kinds of step in this list and their numbers, and the mesh’s, kept as a preset for any scan">Keep as a preset</button></div>
                 <button type="button" class="link danger" id="cl-preset-del" hidden>Delete this preset</button>
                 <p id="cl-preset-note" class="dim small" role="status" hidden></p>
               </div>
@@ -537,10 +537,10 @@
               <div id="cl-move" class="clean-move" hidden>
                 <p class="small"><b id="cl-move-name"></b>: drag the arrows, or use the arrow keys (Page Up and Page Down for height; Shift ten times, Alt a tenth), or type a move.</p>
                 <div class="row clean-xyz">
-                  <label>X <input type="number" id="cl-move-x" step="0.1" value="0"></label>
-                  <label>Y <input type="number" id="cl-move-y" step="0.1" value="0"></label>
-                  <label>Z <input type="number" id="cl-move-z" step="0.1" value="0"></label>
-                  <span class="dim small">mm</span>
+                  <label>X <input type="number" id="cl-move-x" data-mm step="0.1" value="0"></label>
+                  <label>Y <input type="number" id="cl-move-y" data-mm step="0.1" value="0"></label>
+                  <label>Z <input type="number" id="cl-move-z" data-mm step="0.1" value="0"></label>
+                  <span class="dim small" data-mm>mm</span>
                 </div>
                 <div class="row clean-xyz">
                   <label>X <input type="number" id="cl-move-rx" step="1" value="0"></label>
@@ -568,7 +568,7 @@
                     <option value="open">open where not scanned</option>
                     <option value="scan" title="A scan that came as a mesh keeps its own triangles, less what the steps took away">as scanned</option>
                   </select></label>
-                  <label id="cl-mesh-holes-at" title="Half-closed: the holes round under this perimeter are shut" hidden>Holes shut, round under, mm <input id="cl-mesh-holes-under" type="number" min="1" max="5000" step="1" placeholder="30"></label>
+                  <label id="cl-mesh-holes-at" title="Half-closed: the holes round under this perimeter are shut" hidden>Holes shut, round under, mm <input id="cl-mesh-holes-under" data-mm type="number" min="1" max="5000" step="1" placeholder="30"></label>
                   <label class="check" title="Stray vertices standing out of the surface, or sunk into it, in a narrow cone are put back among their neighbours"><input type="checkbox" id="cl-mesh-spikes"> Remove spikes</label>
                 </div>
                 <div class="row eng">
@@ -581,7 +581,7 @@
                     <option value="medium">medium</option>
                     <option value="low">low</option>
                   </select></label>
-                  <label title="The mesh reduced to triangles about this size; empty, as made">Triangles, mm <input id="cl-mesh-size" type="number" min="0.05" max="100" step="0.05" placeholder="as made"></label>
+                  <label title="The mesh reduced to triangles about this size; empty, as made">Triangles, mm <input id="cl-mesh-size" data-mm type="number" min="0.05" max="100" step="0.05" placeholder="as made"></label>
                   <label class="check" title="The mesh made again of triangles of one size (the size given, else its own average), smaller where the surface turns; each new corner on the mesh as made"><input type="checkbox" id="cl-mesh-even"> Even triangles</label>
                   <label title="The mesh reduced to at most this many triangles; empty, as made">Most triangles <input id="cl-mesh-most" type="number" min="1000" max="50000000" step="1000" placeholder="as made"></label>
                 </div>
@@ -723,7 +723,7 @@
                   <button type="button" id="v-cut-face" class="eng" aria-pressed="false" title="Set the cut on a face you click, at any angle">Face</button>
                 </div>
                 <input type="range" id="v-cut-at" aria-label="Where the part is cut">
-                <label class="row"><input type="number" id="v-cut-mm" class="num" aria-label="Where the part is cut, in mm"> mm</label>
+                <label class="row"><input type="number" id="v-cut-mm" data-mm class="num" aria-label="Where the part is cut, in mm"> mm</label>
                 <button type="button" id="v-cut-flip" class="small" title="Cut the other side away">Flip</button>
                 <button type="button" class="ghost small help-q" data-help="cutaway" aria-label="Help with this tool" title="Help with this tool, in the guide">?</button>
                 <button type="button" id="v-cut-x" class="ghost small" aria-label="Make the part whole again" title="Make the part whole again">✕</button>
@@ -753,8 +753,8 @@
         </div>
         <div class="vpanel" data-tool-panel="deviation" id="v-dev" hidden>
           <label class="row"><input type="checkbox" id="v-dev-on" checked> Deviation colours</label>
-          <label class="row">Tolerance ± <input type="number" id="v-dev-t" class="num" min="0.01" step="0.05"> mm</label>
-          <label class="row">Range ± <input type="number" id="v-dev-r" class="num" min="0.02" step="0.1"> mm</label>
+          <label class="row">Tolerance ± <input type="number" id="v-dev-t" data-mm class="num" min="0.01" step="0.05"> mm</label>
+          <label class="row">Range ± <input type="number" id="v-dev-r" data-mm class="num" min="0.02" step="0.1"> mm</label>
           <p class="small eng note" id="v-dev-stats"></p>
           <!-- The places over tolerance, by the inspection report's numbers (app/places.js). -->
           <section id="v-places" class="places eng note" hidden>
@@ -776,7 +776,7 @@
             <option value="symmetric">Symmetric here</option>
           </select>
           <input id="h-text" class="h-text" maxlength="200" spellcheck="false" placeholder="a Ø8 bore, through" aria-label="What it is">
-          <label class="row" id="h-radius-wrap" hidden>Radius <input type="number" id="h-radius" class="num" value="4" min="0.5" max="60" step="0.5"> mm</label>
+          <label class="row" id="h-radius-wrap" hidden>Radius <input type="number" id="h-radius" data-mm class="num" value="4" min="0.5" max="60" step="0.5"> mm</label>
           <label class="row" id="h-axis-wrap" hidden>Plane square to <select id="h-axis" data-i18n-skip><option value="x">X</option><option value="y">Y</option><option value="z">Z</option></select></label>
           <button type="button" id="h-place">Place on the scan</button>
           <button type="button" id="h-run" class="primary" hidden>Build again with the hints</button>
@@ -784,14 +784,14 @@
         </div>
         <div class="vpanel" data-tool-panel="prepare" id="v-prepare" hidden>
           <label class="row"><input type="checkbox" id="pp-box"> Keep only inside a box</label>
-          <span id="pp-box-fields" class="row wrap" hidden>
-            X <input type="number" class="num" id="pp-x0" aria-label="From X" step="0.5"> to <input type="number" class="num" id="pp-x1" aria-label="To X" step="0.5">
-            Y <input type="number" class="num" id="pp-y0" aria-label="From Y" step="0.5"> to <input type="number" class="num" id="pp-y1" aria-label="To Y" step="0.5">
-            Z <input type="number" class="num" id="pp-z0" aria-label="From Z" step="0.5"> to <input type="number" class="num" id="pp-z1" aria-label="To Z" step="0.5"> mm
+          <span id="pp-box-fields" data-mm class="row wrap" hidden>
+            X <input type="number" class="num" id="pp-x0" aria-label="From X" data-mm step="0.5"> to <input type="number" class="num" id="pp-x1" aria-label="To X" data-mm step="0.5">
+            Y <input type="number" class="num" id="pp-y0" aria-label="From Y" data-mm step="0.5"> to <input type="number" class="num" id="pp-y1" aria-label="To Y" data-mm step="0.5">
+            Z <input type="number" class="num" id="pp-z0" aria-label="From Z" data-mm step="0.5"> to <input type="number" class="num" id="pp-z1" aria-label="To Z" data-mm step="0.5"> mm
             <span class="dim small">Or drag a dot on the box in the view to move that side.</span>
           </span>
-          <label class="row">Smooth <select id="pp-smooth"><option value="none">no</option><option value="light">lightly</option><option value="medium">more</option><option value="texture" title="For a textured or lettered surface: bumps up to 3 mm across smoothed away, sharp edges rounded off by up to 0.8 mm">texture away</option></select></label>
-          <label class="row">Fill holes under <input type="number" class="num" id="pp-fill" min="0" max="100" step="1" placeholder="as set"> mm</label>
+          <label class="row">Smooth <select id="pp-smooth"><option value="none">no</option><option value="light">lightly</option><option value="medium">more</option><option value="texture" data-mm title="For a textured or lettered surface: bumps up to 3 mm across smoothed away, sharp edges rounded off by up to 0.8 mm">texture away</option></select></label>
+          <label class="row">Fill holes under <input type="number" class="num" id="pp-fill" data-mm min="0" max="100" step="1" placeholder="as set"> mm</label>
           <!-- What is not the part, brushed away (marks.js, marklayer.js): the scan's points marked, and left out of the next run. -->
           <div class="marks row wrap" id="pp-marks" role="group" aria-label="Brush away what is not the part">
             <span>Leave out</span>
@@ -824,7 +824,7 @@
           <button type="button" id="m-clear" class="ghost">Clear</button>
           <span class="dim small note" id="m-note">On the part or on the scan’s points, in the part’s axes.</span>
           <span id="m-cal" class="row wrap" hidden>
-            <label class="row">Calipers read <input type="number" id="m-cal-true" class="num" min="0.5" step="0.01"> mm</label>
+            <label class="row">Calipers read <input type="number" id="m-cal-true" data-mm class="num" min="0.5" step="0.01"> mm</label>
             <select id="m-cal-what" aria-label="What the calipers measured">
               <option value="distance">between the two points</option>
               <option value="x">across X</option>
@@ -848,8 +848,8 @@
         <!-- A feature added by hand (model.js planEdits, type add): a round or chamfer on the edge picked, a hole into the face picked. -->
         <div class="vpanel eng" data-tool-panel="feature" id="t-add" hidden>
           <select id="ta-kind" aria-label="Kind of feature"><option value="fillet">Round</option><option value="chamfer">Chamfer</option><option value="hole">Hole</option></select>
-          <label class="row small"><span id="ta-size-label">Radius</span> <input id="ta-size" type="number" class="num" min="0.05" step="0.1" value="1"> mm</label>
-          <label class="row small" id="ta-depth-wrap" hidden>Depth <input id="ta-depth" type="number" class="num" min="0.1" step="0.5" placeholder="through"> mm</label>
+          <label class="row small"><span id="ta-size-label">Radius</span> <input id="ta-size" data-mm type="number" class="num" min="0.05" step="0.1" value="1"> mm</label>
+          <label class="row small" id="ta-depth-wrap" hidden>Depth <input id="ta-depth" data-mm type="number" class="num" min="0.1" step="0.5" placeholder="through"> mm</label>
           <button type="button" id="ta-pick" class="ghost">Pick on the part</button>
           <span class="small dim" id="ta-at">Pick the edge to round or chamfer.</span>
           <button type="button" id="ta-go" class="primary" disabled>Add and rebuild</button>
@@ -858,7 +858,7 @@
         <!-- A sketch on a new plane, drawn in the sketch editor (newsketch.js). -->
         <div class="vpanel eng" data-tool-panel="sketch" id="t-new" hidden>
           <select id="tn-plane" aria-label="Its plane"><option value="2">XY, from above</option><option value="1">XZ, from the front</option><option value="0">YZ, from the side</option></select>
-          <label class="row small">at <input id="tn-at" type="number" class="num" step="0.5" value="0"> mm</label>
+          <label class="row small">at <input id="tn-at" data-mm type="number" class="num" step="0.5" value="0"> mm</label>
           <label class="small sk-con-box"><input type="checkbox" id="tn-scan"> <span>From the scan’s outline there</span></label>
           <button type="button" id="tn-draw">Draw it</button>
         </div>
@@ -1071,18 +1071,18 @@
         <option value="whole">Broken: rebuild it whole</option>
         <option value="piece">Broken: make only the missing piece, to print</option>
       </select> <small class="dim">The AI model finds the break and rebuilds the part across it, from its symmetry, repeats and the walls round the gap.</small></label>
-      <label id="next-clearance-wrap" hidden>Fit clearance, mm <input id="next-clearance" type="number" step="0.05" min="0" max="1" value="0.2"> <small class="dim">The piece’s broken face is set back by this from the break, so it fits against the part.</small></label>
+      <label id="next-clearance-wrap" hidden>Fit clearance, mm <input id="next-clearance" data-mm type="number" step="0.05" min="0" max="1" value="0.2"> <small class="dim">The piece’s broken face is set back by this from the break, so it fits against the part.</small></label>
       <label class="row check"><input type="checkbox" id="next-hide"> <span>Keep this scan’s file names out of what the AI model reads <small class="dim">(it reads "part" and "part.stl" instead)</small></span></label>
       <label class="row check"><input type="checkbox" id="next-agent"> <span>Model it with your own AI agent <small class="dim">(Claude Code, Claude Desktop or another MCP client, on your own account: the scan is prepared, then waits for your agent to take it up. Settings → AI model says how to connect it.)</small></span></label>
       <div class="eng">
         <label class="row check"><input type="checkbox" id="next-hand"> <span>Model it by hand <small class="dim">(no AI model: the scan is repaired, squared and given its tolerance, then waits for you to model it in Studio)</small></span></label>
-        <label>Tolerance ± mm <input id="next-tol" type="number" step="0.01" min="0" placeholder="auto"> <small class="dim">Empty: ±0.1 mm, the ideal, wider only where the scan’s own scatter needs it. The share within ±0.25 mm, the tolerable band, is reported beside it.</small></label>
+        <label>Tolerance ± mm <input id="next-tol" data-mm type="number" step="0.01" min="0" placeholder="auto"> <small class="dim">Empty: ±0.1 mm, the ideal, wider only where the scan’s own scatter needs it. The share within ±0.25 mm, the tolerable band, is reported beside it.</small></label>
         <label class="row check"><input type="checkbox" id="next-axes"> <span>Let me check the axes and mark the scan before modelling <small class="dim">(the job waits after alignment, the scan in the 3D view: turn its axes, or place hints such as “a Ø8 bore” or “ignore this”)</small></span></label>
         <label class="row check"><input type="checkbox" id="next-frame"> <span>Keep the scanner’s coordinates <small class="dim">(the STEP, STL and 3MF where the part sat in the scan, as Revo Scan wrote it — so parts of an assembly, scanned together, line up; otherwise squared to the axes)</small></span></label>
         <label id="next-cal-wrap" hidden>Scanner calibration <select id="next-cal"><option value="none">None</option></select></label>
         <label>Units of the file <select id="next-units"><option value="">Auto: what the file says, else mm</option><option value="mm">Millimetres</option><option value="cm">Centimetres</option><option value="in">Inches</option></select></label>
       </div>
-      <label id="next-spray-wrap" class="eng">Scanning spray, mm thick <input id="next-spray" type="number" step="0.005" min="0" max="0.2" placeholder="none"> <small class="dim">The scan is shrunk by it before measuring: sprayed parts scan fat by the coat (often 0.01–0.04 mm).</small></label>
+      <label id="next-spray-wrap" class="eng">Scanning spray, mm thick <input id="next-spray" data-mm type="number" step="0.005" min="0" max="0.2" placeholder="none"> <small class="dim">The scan is shrunk by it before measuring: sprayed parts scan fat by the coat (often 0.01–0.04 mm).</small></label>
       <button type="button" class="link simple-only" data-show-engineer>More options</button>
     </details>
   </div>
@@ -1105,7 +1105,7 @@
 
 <dialog id="settings" aria-labelledby="s-title">
   <form method="dialog" class="settings">
-    <header><h2 id="s-title">Settings</h2><label class="lang">Language <select id="s-lang" data-i18n-skip></select></label><button type="button" id="s-close" class="ghost icon" aria-label="Close">✕</button></header>
+    <header><h2 id="s-title">Settings</h2><label class="lang">Language <select id="s-lang" data-i18n-skip></select></label><label class="lang" title="Sizes shown, and taken where one is typed, in the whole app. The part and its files are in millimetres either way.">Sizes in <select id="s-sizes"><option value="mm">millimetres</option><option value="in">inches</option></select></label><button type="button" id="s-close" class="ghost icon" aria-label="Close">✕</button></header>
     <!-- The panes listed at the left in four groups, the one open at the right (STUDIO.md W33, app/settings.js). In a
          narrow window the list is one box to choose from. A new pane goes into its group here: the field that finds a
          setting and the search of commands read the list. -->
@@ -1236,11 +1236,11 @@
 
     <section data-pane="pipeline" role="tabpanel" hidden>
       <div class="two">
-        <label>Default tolerance ± mm <input id="p-tol" type="number" step="0.01" min="0" placeholder="auto"> <small class="dim">Empty: ±0.1 mm, the ideal, wider only where the scan’s own scatter needs it. The share within ±0.25 mm, the tolerable band, is reported beside it.</small></label>
+        <label>Default tolerance ± mm <input id="p-tol" data-mm type="number" step="0.01" min="0" placeholder="auto"> <small class="dim">Empty: ±0.1 mm, the ideal, wider only where the scan’s own scatter needs it. The share within ±0.25 mm, the tolerable band, is reported beside it.</small></label>
         <label>Reduce scans above, triangles <input id="p-maxtri" type="number" step="10000" min="20000"></label>
       </div>
       <div class="two">
-        <label>Fill scan holes under, mm <input id="p-holes" type="number" step="0.5" min="0"></label>
+        <label>Fill scan holes under, mm <input id="p-holes" data-mm type="number" step="0.5" min="0"></label>
         <label class="row check"><input type="checkbox" id="p-islands"> <span>Remove floating specks</span></label>
       </div>
       <label class="row check"><input type="checkbox" id="p-look"> <span>Show each scan before it runs <small class="dim">(a scan dropped on the window is shown as its file has it and waits: set what it is for, its units, a box to keep and what to leave out, then start it. The inbox, the command line and your own AI agent’s scans always start at once.)</small></span></label>
@@ -1252,7 +1252,7 @@
       <label>K-factor for bent sheet <input id="p-k" type="number" step="0.01" min="0.1" max="0.5" placeholder="auto"> <small class="dim">For the flat pattern. Empty: by each bend’s radius, as DIN 6935 has it.</small></label>
       <label>STEP format <select id="p-step"><option value="AP214">AP214: any CAD program</option><option value="AP242">AP242: newer CAD programs that ask for it</option></select> <small class="dim">The same solids either way.</small></label>
       <label class="row check"><input type="checkbox" id="p-frame"> <span>Export in the scanner’s coordinates by default <small class="dim">(where the part sat in the scan; each scan can say otherwise under "More details")</small></span></label>
-      <label>Thread print clearance, mm <input id="p-clear" type="number" step="0.05" min="0" max="1"> <small class="dim">Threads in the STL and 3MF are made this much looser so they print and screw in; the STEP keeps them nominal. 0 prints them as built.</small></label>
+      <label>Thread print clearance, mm <input id="p-clear" data-mm type="number" step="0.05" min="0" max="1"> <small class="dim">Threads in the STL and 3MF are made this much looser so they print and screw in; the STEP keeps them nominal. 0 prints them as built.</small></label>
       <label>Name the STEP, STL and 3MF <input id="p-names" maxlength="120" placeholder="{name}" spellcheck="false" data-i18n-skip> <small class="dim">{name} the part, {date} the day it was added, {id} the job, {preset} its preset. The pictures and the report keep the part’s name.</small> <small id="p-names-eg" class="dim"></small></label>
     </section>
 
@@ -1323,7 +1323,7 @@
         <ul id="cal-list" class="cal-list small"></ul>
       </div>
       <h3>1 · Print the part</h3>
-      <p class="small">As it lies, at 100 %, without supports. It is 126 × 106 × 78 mm.</p>
+      <p class="small" data-mm>As it lies, at 100 %, without supports. It is 126 × 106 × 78 mm.</p>
       <div class="row"><a class="btn" href="/api/calibration/part.3mf" download="scanner-calibration-part.3mf">Save the 3MF</a> <a class="btn" href="/api/calibration/part.stl" download="scanner-calibration-part.stl">Save the STL</a></div>
       <h3>2 · Measure it with calipers</h3>
       <svg class="cal-pic" viewBox="0 0 420 190" aria-hidden="true">
@@ -1338,14 +1338,14 @@
         <g class="cal-dims" fill="currentColor" font-size="12" data-i18n-skip><text x="110" y="18">X</text><text x="54" y="37">WX</text><text x="238" y="114">Y</text><text x="208" y="156">WY</text><text x="366" y="132">Z</text><text x="249" y="165">T</text></g>
       </svg>
       <div class="cal-readings">
-        <label><span><b data-i18n-skip>X</b> <span>Across the two posts at the ends of a long side</span></span><input id="cal-x" inputmode="decimal" placeholder="126" data-i18n-skip></label>
-        <label><span><b data-i18n-skip>WX</b> <span>One of those posts, the same way</span></span><input id="cal-wx" inputmode="decimal" placeholder="16" data-i18n-skip></label>
-        <label><span><b data-i18n-skip>Y</b> <span>Across the two posts at the ends of a short side</span></span><input id="cal-y" inputmode="decimal" placeholder="106" data-i18n-skip></label>
-        <label><span><b data-i18n-skip>WY</b> <span>One of those posts, the same way</span></span><input id="cal-wy" inputmode="decimal" placeholder="16" data-i18n-skip></label>
-        <label><span><b data-i18n-skip>Z</b> <span>From the underside to the flat top of the tower</span></span><input id="cal-z" inputmode="decimal" placeholder="78" data-i18n-skip></label>
-        <label><span><b data-i18n-skip>T</b> <span>The thickness of the frame</span></span><input id="cal-t" inputmode="decimal" placeholder="8" data-i18n-skip></label>
+        <label><span><b data-i18n-skip>X</b> <span>Across the two posts at the ends of a long side</span></span><input id="cal-x" data-mm inputmode="decimal" placeholder="126" data-i18n-skip></label>
+        <label><span><b data-i18n-skip>WX</b> <span>One of those posts, the same way</span></span><input id="cal-wx" data-mm inputmode="decimal" placeholder="16" data-i18n-skip></label>
+        <label><span><b data-i18n-skip>Y</b> <span>Across the two posts at the ends of a short side</span></span><input id="cal-y" data-mm inputmode="decimal" placeholder="106" data-i18n-skip></label>
+        <label><span><b data-i18n-skip>WY</b> <span>One of those posts, the same way</span></span><input id="cal-wy" data-mm inputmode="decimal" placeholder="16" data-i18n-skip></label>
+        <label><span><b data-i18n-skip>Z</b> <span>From the underside to the flat top of the tower</span></span><input id="cal-z" data-mm inputmode="decimal" placeholder="78" data-i18n-skip></label>
+        <label><span><b data-i18n-skip>T</b> <span>The thickness of the frame</span></span><input id="cal-t" data-mm inputmode="decimal" placeholder="8" data-i18n-skip></label>
       </div>
-      <p class="dim small">In millimetres, to 0.01; X and Y above the first layer. What the printer got wrong is in these readings, so it does not count against the scanner.</p>
+      <p class="dim small" id="cal-units">In millimetres, to 0.01; X and Y above the first layer. What the printer got wrong is in these readings, so it does not count against the scanner.</p>
       <h3>3 · Scan it</h3>
       <p class="small">From all sides, so every ball is seen. Lay it square to the scanner’s axes if each axis is to have a scale of its own.</p>
       <div class="row"><button type="button" id="cal-pick" class="ghost">Choose the scan…</button> <span id="cal-file-name" class="dim"></span></div>
@@ -1572,13 +1572,13 @@
     <button type="button" id="sk-undo" class="small ghost" title="Undo (Ctrl + Z)">Undo</button>
     <button type="button" id="sk-redo" class="small ghost" title="Redo (Ctrl + Y)">Redo</button>
     <button type="button" id="sk-fit" class="small ghost" title="The whole sketch in view (F)">Fit</button>
-    <label class="row small" title="How far along the sheet’s normal the scan is cut">Cut at <input type="number" id="sk-offset" class="num" step="0.5" value="0"> mm</label>
+    <label class="row small" title="How far along the sheet’s normal the scan is cut">Cut at <input type="number" id="sk-offset" data-mm class="num" step="0.5" value="0"> mm</label>
     <label class="row small" title="What lies under the sketch: the scan’s cut alone, or the scan itself">Show <select id="sk-show"><option value="cut">the cut</option><option value="scan">the scan</option></select></label>
     <span id="sk-scan-how" class="sk-scan-how" hidden>
-      <label class="row small" title="Only what of the scan lies so near the sheet; empty: all of it">Within <input type="number" id="sk-within" class="num" min="0" step="1" placeholder="all"> mm</label>
+      <label class="row small" title="Only what of the scan lies so near the sheet; empty: all of it">Within <input type="number" id="sk-within" data-mm class="num" min="0" step="1" placeholder="all"> mm</label>
       <label class="row small" title="How strongly the scan shows; what is nearer the sheet shows stronger">Strength <input type="range" id="sk-strength" min="5" max="100" step="5"></label>
     </span>
-    <label class="row small" title="The radius of a corner rounded; empty: as the scan has it">Round R <input type="number" id="sk-round" class="num" min="0" step="0.5"> mm</label>
+    <label class="row small" title="The radius of a corner rounded; empty: as the scan has it">Round R <input type="number" id="sk-round" data-mm class="num" min="0" step="0.5"> mm</label>
     <button type="button" class="ghost small help-q" data-help="sketch" aria-label="Help with this tool" title="Help with this tool, in the guide">?</button>
   </header>
   <div class="sk-body">

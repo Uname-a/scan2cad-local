@@ -261,7 +261,7 @@ export function planEdits(tree, edits) {
       const expression = String(e.expression ?? '').trim()
       if (!p) problems.push(`No parameter ${e.id}.`)
       else if (!expression || expression.length > 200) problems.push(`${p.name}: give a value or an expression.`)
-      else params.push({ id: p.id, name: p.name, expression })
+      else params.push({ id: p.id, name: p.name, expression, ...(p.unit ? { unit: p.unit } : {}) })
     } else if (e?.type === 'feature') {
       const f = tree.features.find((x) => x.id === e.id)
       const value = Number(e.value)
@@ -341,14 +341,16 @@ export function planEdits(tree, edits) {
  */
 export async function applyEdits(call, plan) {
   const done = []
+  /** A number with its unit, where it is a number: an expression is said as it is. */
+  const said = (value, unit) => (unit === 'mm' && String(value).trim() !== '' && Number.isFinite(Number(value)) ? `${value} mm` : unit === '°' ? `${value}°` : String(value))
   for (const p of plan.params) {
     await call('reverse_parameter_set', { parameter: p.id, expression: p.expression })
-    done.push(`parameter ${p.name} = ${p.expression}`)
+    done.push(`parameter ${p.name} = ${p.unit === 'mm' ? said(p.expression, 'mm') : p.expression}`)
   }
   for (const e of plan.features) {
     const f = (await call('reverse_feature_list', { feature: e.id, detail: 'full' })).json
     await call('reverse_feature_update', { feature: e.id, set: keySet(f, e.value) })
-    done.push(`${f.name}: ${keyLabel(f)} ${e.value}`)
+    done.push(`${f.name}: ${keyLabel(f)} ${said(e.value, /angle/.test(keyLabel(f)) ? '°' : 'mm')}`)
   }
   for (const s of plan.sketches) {
     const f = (await call('reverse_feature_list', { feature: s.id, detail: 'full' })).json
@@ -357,7 +359,7 @@ export async function applyEdits(call, plan) {
       const c = sketch.constraints.find((x) => x.id === d.id)
       if (!c) throw new Error(`${f.name}: its dimension ${d.id} is gone.`)
       c.value = d.value
-      done.push(`${f.name}: ${d.label} ${d.value}`)
+      done.push(`${f.name}: ${d.label} ${said(d.value, DIMENSION_KINDS[c.kind])}`)
     }
     await call('reverse_feature_update', { feature: s.id, set: { sketch } })
   }

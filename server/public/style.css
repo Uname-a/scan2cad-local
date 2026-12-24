@@ -899,6 +899,7 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .settings footer .grow { flex: 1; }
 .settings section { padding: var(--s2) var(--s4) var(--s3); }
 .settings header .lang { display: flex; align-items: center; gap: 6px; margin: 0 0 0 auto; font-size: var(--fs-s); }
+.settings header .lang + .lang { margin-left: 14px; }
 .settings header .lang select { width: auto; }
 /* The panes listed down the left in groups, the one open at the right (STUDIO.md W33). One height for every pane, so the
    window does not jump from one to the next; the list and the pane scroll each on their own. */

@@ -6,6 +6,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { runFacts } from './compare.js'
+import { MM_PER_INCH } from '../public/lengths.js'
 import { PRINTED, printedFields } from './partfields.js'
 
 /** The most parts one request may name. */
@@ -71,9 +72,13 @@ const COLUMNS = ['Name', 'Status', 'Within tolerance (%)', 'Tolerance (mm)', 'rm
 /**
  * The parts' results as a CSV, a line a part: its figures as its last run left
  * them, the model by its name ("built-in route" for none), the cost blank
- * where a call's was not told; last, the part's own fields as they are now (partfields.js). With a byte order mark, so Excel reads it as UTF-8.
+ * where a call's was not told; its lengths in the unit chosen in Settings, named in its head (sizes: 'mm' or 'in'); last, the part's own fields as they are now (partfields.js). With a byte order mark, so Excel reads it as UTF-8.
  */
-export function partsCsv(jobs, parts) {
+export function partsCsv(jobs, parts, { sizes = 'mm' } = {}) {
+  const inches = sizes === 'in'
+  /** Two decimals more in inches. */
+  const length = (x, d) => (Number.isFinite(x) ? Number((inches ? x / MM_PER_INCH : x).toFixed(inches ? d + 2 : d)) : null)
+  const columns = inches ? COLUMNS.map((c) => c.replace('(mm)', '(in)')) : COLUMNS
   const lines = parts.map((j) => {
     let result = null
     try {
@@ -88,8 +93,8 @@ export function partsCsv(jobs, parts) {
       j.name,
       j.status,
       f.withinT ?? j.result?.withinT,
-      f.T ?? j.result?.T,
-      round(f.rms, 4),
+      inches ? length(f.T ?? j.result?.T, 4) : (f.T ?? j.result?.T),
+      length(f.rms, 4),
       f.cost ? (f.cost.known ? round(f.cost.usd, 4) : null) : j.result ? 0 : null,
       f.seconds === null ? null : round(f.seconds / 60, 1),
       f.builtIn ? 'built-in route' : f.model,
@@ -98,5 +103,5 @@ export function partsCsv(jobs, parts) {
       ...PRINTED.map((k) => own[k]),
     ]
   })
-  return `\ufeff${[COLUMNS, ...lines].map((l) => l.map(cell).join(',')).join('\r\n')}\r\n`
+  return `\ufeff${[columns, ...lines].map((l) => l.map(cell).join(',')).join('\r\n')}\r\n`
 }

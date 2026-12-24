@@ -16,7 +16,7 @@ import { OrbitControls } from '../vendor/three/OrbitControls.js'
 import { TransformControls } from '../vendor/three/TransformControls.js'
 import { $, api, esc, state } from '../app/core.js'
 import { mark, t, tn } from '../i18n.js'
-import { num } from '../format.js'
+import { areaNum, inches, len, lenAsIs, lenText, tnu, tu, volumeNum } from '../lengths.js'
 import { fail, notify } from '../ui.js'
 import { holdPlace, tell } from '../say.js'
 import { spanOf } from './attrs.js'
@@ -84,7 +84,9 @@ let editing = null
 
 const fmt = (n) => Number(n).toLocaleString()
 /** A box's size across X, Y and Z, to a tenth of a mm (CLEANUP.md K73). */
-const sizeText = (size) => t('{x} × {y} × {z} mm', { x: num(size[0], 1), y: num(size[1], 1), z: num(size[2], 1) })
+const sizeText = (size) => tu('{x} × {y} × {z} mm', { x: len(size[0], 1), y: len(size[1], 1), z: len(size[2], 1) })
+/** A length to so many figures, with its unit. */
+const figuresText = (v, n) => (inches() ? lenText(v) : `${Number(v.toPrecision(n))} mm`)
 
 // ---------------------------------------------------------------- panes
 
@@ -301,7 +303,7 @@ function baseColours() {
       .filter((g) => view.scans.find((x) => x.k === g.k)?.visible !== false)
       .map((g) => `${view.scans.find((x) => x.k === g.k)?.name ?? g.k} ${Math.round(g.overlap * 100)} %`)
       .join(', ')
-    $('#cl-legend').textContent = `${t('The gap to the nearest point of another scan: blue on it, red {mm} or more apart; grey where no other scan is near.', { mm: `${Number((2 * gaps.gate).toPrecision(2))} mm` })} ${on ? t('On the others: {list}.', { list: on }) : ''}`
+    $('#cl-legend').textContent = `${t('The gap to the nearest point of another scan: blue on it, red {mm} or more apart; grey where no other scan is near.', { mm: figuresText(2 * gaps.gate, 2) })} ${on ? t('On the others: {list}.', { list: on }) : ''}`
     return out
   }
   if (colourBy === 'sure') {
@@ -321,7 +323,7 @@ function baseColours() {
       else out.set(GREY, 3 * i)
     }
     const median = seen.length ? seen[Math.floor(0.5 * (seen.length - 1))] : null
-    $('#cl-legend').textContent = t('How far the frames that saw each point disagreed: blue not at all, red {hi} or more (the median {median}); grey where one frame alone saw it.', { hi: `${Number(hi.toPrecision(2))} mm`, median: median === null ? '—' : `${Number(median.toPrecision(2))} mm` })
+    $('#cl-legend').textContent = t('How far the frames that saw each point disagreed: blue not at all, red {hi} or more (the median {median}); grey where one frame alone saw it.', { hi: figuresText(hi, 2), median: median === null ? '—' : figuresText(median, 2) })
     return out
   }
   if (colourBy === 'piece') {
@@ -354,7 +356,7 @@ function baseColours() {
 
 function legend(lo, hi) {
   const el = $('#cl-legend')
-  const mm = (v) => `${Number(v.toPrecision(3))} mm`
+  const mm = (v) => figuresText(v, 3)
   el.textContent =
     colourBy === 'height'
       ? t('Blue low, red high: {lo} to {hi}.', { lo: mm(lo), hi: mm(hi) })
@@ -1117,8 +1119,8 @@ const sameAt = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 0.0
 
 /** The words for a plane the three markers cannot set (plane3.js planeThrough). */
 function planeRefused(r) {
-  if (r.error === 'close') return t('Two of the three markers are {mm} mm apart: pick three different markers, at least {min} mm apart.', { mm: num(r.apart, 1), min: 2 })
-  return t('The three markers lie nearly in a line (the third {off} mm off it, {need} mm needed): pick markers spread as a triangle.', { off: num(r.off, 1), need: num(r.need, 1) })
+  if (r.error === 'close') return tu('Two of the three markers are {mm} mm apart: pick three different markers, at least {min} mm apart.', { mm: len(r.apart, 1), min: lenAsIs(2) })
+  return tu('The three markers lie nearly in a line (the third {off} mm off it, {need} mm needed): pick markers spread as a triangle.', { off: len(r.off, 1), need: len(r.need, 1) })
 }
 
 /** Picking on: the markers read (once), ringed in the view and listed; a click near one picks it. */
@@ -1393,7 +1395,7 @@ function snapPick(p, list, i) {
       if (!r.snap || list[i] !== at) return
       list[i] = r.snap.at
       p.marks.children[i]?.position.set(...r.snap.at)
-      $('#cl-pairs-errors').textContent = r.snap.kind === 'dot' ? t('Snapped to a marker dot’s centre') : t('Snapped to a hole’s centre, {mm} mm across', { mm: r.snap.d })
+      $('#cl-pairs-errors').textContent = r.snap.kind === 'dot' ? t('Snapped to a marker dot’s centre') : tu('Snapped to a hole’s centre, {mm} mm across', { mm: lenAsIs(r.snap.d) })
       pairsChanged()
     })
     .catch(() => {})
@@ -1501,24 +1503,24 @@ function previewMoves(deltas = null) {
 }
 
 /** A distance in mm as the proposal says it: to a thousandth. */
-const mm3 = (v) => (v === null || v === undefined ? '–' : Number(v).toFixed(3))
+const mm3 = (v) => (v === null || v === undefined ? '–' : lenAsIs(Number(v).toFixed(3)))
 
 /** A placed scan's result, in a few words. */
 function placedWords(s) {
   if (s.fixed) return t('held still')
-  if (!s.placed && s.doubt && DOUBT[s.why]) return `${DOUBT[s.why](s.doubt)} ${t('{pct} % on the others, {mm} mm apart', { pct: Math.round((s.doubt.overlap ?? 0) * 100), mm: mm3(s.doubt.rms) })}`
+  if (!s.placed && s.doubt && DOUBT[s.why]) return `${DOUBT[s.why](s.doubt)} ${tu('{pct} % on the others, {mm} mm apart', { pct: Math.round((s.doubt.overlap ?? 0) * 100), mm: mm3(s.doubt.rms) })}`
   if (!s.placed) return WHY[s.why]?.() ?? t('not placed')
   if (s.errors) {
     const worst = Math.max(...s.errors)
-    const pairsSay = t('the pairs {mm} mm apart at most', { mm: worst.toFixed(2) })
-    return s.fine?.used ? `${pairsSay}; ${t('fitted closely: {pct} % on the others, {mm} mm apart', { pct: Math.round(s.fine.overlap * 100), mm: mm3(s.fine.rms) })}` : pairsSay
+    const pairsSay = tu('the pairs {mm} mm apart at most', { mm: lenAsIs(worst.toFixed(2)) })
+    return s.fine?.used ? `${pairsSay}; ${tu('fitted closely: {pct} % on the others, {mm} mm apart', { pct: Math.round(s.fine.overlap * 100), mm: mm3(s.fine.rms) })}` : pairsSay
   }
   if (s.matched) {
-    const said = `${t('{n} marker dots matched, {mm} mm apart', { n: s.matched, mm: mm3(s.rms) })}${s.listed ? ` ${t('(from its marker file)')}` : ''}`
+    const said = `${tu('{n} marker dots matched, {mm} mm apart', { n: s.matched, mm: mm3(s.rms) })}${s.listed ? ` ${t('(from its marker file)')}` : ''}`
     // K59: markers place the mat, not the part; a part turned over on it fits its markers and lies off the others.
     return s.moved ? `${said}; ${t('its markers fit, but only {pct} % of it lies on the others: the part may have been moved on its mat between scans. Try aligning it by its shape:', { pct: Math.round((s.onOthers ?? 0) * 100) })}` : said
   }
-  return t('{pct} % on the others, {mm} mm apart', { pct: Math.round((s.overlap ?? 0) * 100), mm: mm3(s.rms) })
+  return tu('{pct} % on the others, {mm} mm apart', { pct: Math.round((s.overlap ?? 0) * 100), mm: mm3(s.rms) })
 }
 
 function showProposal() {
@@ -1568,7 +1570,7 @@ async function align(how, body = {}) {
     if (r.frame) said.push(r.frame.used ? t('Fitted on the marker frame {name} ({n} markers) as well as on each other. Markers place the mat: a part moved on it between scans is placed wrong.', { name: r.frame.name, n: r.frame.markers }) : t('The marker frame {name} was left out: no scan held still fits it.', { name: r.frame.name }))
     if (r.bad?.length) said.push(t('Not read as Revo Scan marker files: {names}.', { names: r.bad.join(', ') }))
     // The markers picked (K69): how many landed on a marker, and how many the pose rests on.
-    if (how === 'picked') said.push(t('{n} markers picked matched, {mm} mm apart at worst; placed on {m} markers in all.', { n: r.picked, mm: Math.max(...r.errors).toFixed(2), m: r.matched || r.picked }))
+    if (how === 'picked') said.push(tu('{n} markers picked matched, {mm} mm apart at worst; placed on {m} markers in all.', { n: r.picked, mm: lenAsIs(Math.max(...r.errors).toFixed(2)), m: r.matched || r.picked }))
     note.textContent = said.join(' ')
     showProposal()
     paint()
@@ -1609,7 +1611,7 @@ function pairsChanged() {
   post('align', { how: 'pairs', move: Number($('#cl-pane-a').value), pairs: pairsNow(), fine: false })
     .then((r) => {
       if (pairsAsking !== mine) return
-      $('#cl-pairs-errors').textContent = t('Each pair apart, mm: {list}', { list: r.errors.map((e) => e.toFixed(2)).join(', ') })
+      $('#cl-pairs-errors').textContent = tu('Each pair apart, mm: {list}', { list: r.errors.map((e) => lenAsIs(e.toFixed(2))).join(', ') })
     })
     .catch((err) => pairsAsking === mine && ($('#cl-pairs-errors').textContent = err.message))
 }
@@ -1897,7 +1899,7 @@ function didWords(s, d) {
   if (!d) return ''
   if (d.error) return t('not applied: {why}', { why: d.error })
   if (s.op === 'base' && d.did?.found === false) return t('no base found')
-  if (s.op === 'smooth') return t('moved at most {mm} mm', { mm: d.did?.moved?.max ?? 0 })
+  if (s.op === 'smooth') return tu('moved at most {mm} mm', { mm: lenAsIs(d.did?.moved?.max ?? 0) })
   if (s.op === 'scale') return `× ${(d.did?.scaled ?? []).join(' × ')}`
   if (s.op === 'place') return d.did?.between != null ? t('turned {deg}°, moved to its origin; the faces meet at {angle}°', { deg: d.did.turned ?? 0, angle: d.did.between }) : t('turned {deg}°, moved to its origin', { deg: d.did?.turned ?? 0 })
   if (s.op === 'markers') return t('{dots} dots, {filled} points laid where they were', { dots: d.did?.taken ?? 0, filled: fmt(d.did?.filled ?? 0) })
@@ -2061,7 +2063,8 @@ function showFields(op, params = null, defs = FIELDS, box = '#cl-op-fields') {
       if (kind === 'select') return `<label>${esc(label())} <select data-f="${k}">${o.map(([v, w]) => `<option value="${v}" ${(params?.[k] ?? o[0][0]) === v ? 'selected' : ''}>${esc(w())}</option>`).join('')}</select></label>`
       if (kind === 'check') return `<label class="check"><input type="checkbox" data-f="${k}" ${(params?.[k] ?? o.value) ? 'checked' : ''}> ${esc(label())}</label>`
       const v = shown(k, o)
-      return `<label>${esc(label())} <input type="${kind}" data-f="${k}" ${kind === 'number' ? `min="${o.min}" max="${o.max}" step="${o.step}"` : ''} value="${esc(v)}" ${o.auto ? `placeholder="${esc(t('auto'))}"` : ''}></label>`
+      // A length is typed in the unit chosen; the dots' sizes stay in mm, as they are sold (lengths.js).
+      return `<label>${esc(label())} <input type="${kind}" ${k !== 'sizes' && /\bmm\b/.test(label()) ? 'data-mm ' : ''}data-f="${k}" ${kind === 'number' ? `min="${o.min}" max="${o.max}" step="${o.step}"` : ''} value="${esc(v)}" ${o.auto ? `placeholder="${esc(t('auto'))}"` : ''}></label>`
     })
     .join('')
 }
@@ -2202,7 +2205,7 @@ function takeTheDots() {
 /** What the scan check says, in words: a line for the note. */
 function checkWords(c) {
   const parts = [
-    t('{n} points, about {s} mm apart, {noise} mm of noise', { n: fmt(c.points), s: Number(c.spacing.toPrecision(2)), noise: Number(c.noise.toPrecision(2)) }),
+    tu('{n} points, about {s} mm apart, {noise} mm of noise', { n: fmt(c.points), s: lenAsIs(Number(c.spacing.toPrecision(2))), noise: lenAsIs(Number(c.noise.toPrecision(2))) }),
     c.raw ? t('a raw scan (passes not merged into one)') : t('already processed'),
     ...c.words.map((w) => checkWord(w)),
   ]
@@ -2222,8 +2225,8 @@ function checkWord(w) {
   if ((m = w.match(/^(\d+) pieces? apart from the part$/))) return tn(Number(m[1]), '{n} piece apart from the part', '{n} pieces apart from the part')
   if ((m = w.match(/^([\d.]+) % of it seen twice, a little apart$/))) return t('{pct} % of it seen twice, a little apart', { pct: m[1] })
   if ((m = w.match(/^(\d+) marker dots?$/))) return tn(Number(m[1]), '{n} marker dot', '{n} marker dots')
-  if ((m = w.match(/^fused by (.+) at ([\d.]+) mm, its points now about ([\d.]+) mm apart$/))) return t('fused by {software} at {mm} mm, its points now about {s} mm apart', { software: m[1], mm: m[2], s: m[3] })
-  if ((m = w.match(/^too noisy to fix: ([\d.]+) mm of scatter/))) return t('too noisy to fix: {mm} mm of scatter, more than the ±0.1 mm a part is held to. Scan it again closer, slower, or with scanning spray.', { mm: m[1] })
+  if ((m = w.match(/^fused by (.+) at ([\d.]+) mm, its points now about ([\d.]+) mm apart$/))) return tu('fused by {software} at {mm} mm, its points now about {s} mm apart', { software: m[1], mm: lenAsIs(m[2]), s: lenAsIs(m[3]) })
+  if ((m = w.match(/^too noisy to fix: ([\d.]+) mm of scatter/))) return tu('too noisy to fix: {mm} mm of scatter, more than the ±0.1 mm a part is held to. Scan it again closer, slower, or with scanning spray.', { mm: lenAsIs(m[1]) })
   return w
 }
 
@@ -2295,7 +2298,7 @@ async function keepPreset() {
   if (!name) return notify(t('Give the preset a name.'), { bad: true })
   try {
     const fuse = $('#cl-preset-fuse').value.trim()
-    if (fuse && !(Number(fuse) >= 0 && Number(fuse) <= 10)) return notify(t('A distance to fuse at from 0 to 10 mm, or blank.'), { bad: true })
+    if (fuse && !(Number(fuse) >= 0 && Number(fuse) <= 10)) return notify(tu('A distance to fuse at from 0 to 10 mm, or blank.'), { bad: true })
     const r = await post('preset', { name, scanner: $('#cl-preset-scanner').value.trim(), fuseMm: fuse ? Number(fuse) : null })
     if (state?.settings) state.settings.cleaning = { ...state.settings.cleaning, presets: r.presets }
     showPresets(r.preset.name)
@@ -2428,8 +2431,8 @@ function meshDidWords(s, d) {
   // What simplifying cost (CLEANUP.md K19): how far it strays from the mesh it was made of; past ±0.1 mm, said so.
   if (s.op === 'simplify' && d.did?.deviation) {
     const dv = d.did.deviation
-    const w = t('{from} → {to} triangles, strays at most {max} mm (99.9 % within {p999} mm)', { from: fmt(d.did.from ?? 0), to: fmt(d.did.to ?? 0), max: dv.max, p999: dv.p999 })
-    return dv.max > 0.1 ? `${w} · ${t('past ±0.1 mm')}` : w
+    const w = tu('{from} → {to} triangles, strays at most {max} mm (99.9 % within {p999} mm)', { from: fmt(d.did.from ?? 0), to: fmt(d.did.to ?? 0), max: lenAsIs(dv.max), p999: lenAsIs(dv.p999) })
+    return dv.max > 0.1 ? `${w} · ${tu('past ±0.1 mm')}` : w
   }
   if (s.op === 'fillHoles' && d.did?.keptOpen?.length) return `${tn(d.did.filled ?? 0, '{n} filled', '{n} filled', { n: fmt(d.did.filled ?? 0) })} · ${tn(d.did.keptOpen.length, '{n} bore end left open', '{n} bore ends left open')}`
   return d.triangles ? tn(d.triangles, '{n} triangle after', '{n} triangles after', { n: fmt(d.triangles) }) : ''
@@ -2474,7 +2477,7 @@ function showMeshPanel() {
   $('#cl-mesh-note').hidden = !c && !m.stale
   $('#cl-mesh-note').textContent = !c
     ? ''
-    : `${tn(c.triangles ?? 0, '{n} triangle', '{n} triangles', { n: fmt(c.triangles ?? 0) })}${c.edge ? ` ${t('about {mm} mm', { mm: Number(c.edge).toPrecision(2) })}` : ''} · ${c.closed ? t('closed') : tn(c.holes.count, 'open: {n} rim', 'open: {n} rims')}${c.area ? ` · ${t('area {mm2} mm²', { mm2: num(c.area, 0) })}` : ''}${c.closed && c.volume ? ` · ${t('volume {mm3} mm³', { mm3: num(c.volume, 0) })}` : ''}${c.box ? ` · ${sizeText(c.box.size)}` : ''}${c.half ? ` · ${tn(c.half.filled ?? 0, 'half-closed: {n} hole round under {mm} mm shut', 'half-closed: {n} holes round under {mm} mm shut', { n: fmt(c.half.filled ?? 0), mm: c.half.perimeter })}` : ''}${c.spikes?.moved ? ` · ${tn(c.spikes.moved, '{n} spike taken off', '{n} spikes taken off', { n: fmt(c.spikes.moved) })}` : ''}${c.even ? ` · ${t('even triangles about {mm} mm, at most {max} mm off', { mm: c.even.size, max: c.even.deviation?.max ?? '?' })}` : ''}${c.shaped?.said === 'coarser already' ? ` · ${t('coarser than the size asked already: Fine quality makes it finer')}` : ''}${c.shaped?.deviation?.max > 0.1 ? ` · ${t('reduced past ±0.1 mm, as asked')}` : ''}${c.madeUp?.share >= 0.001 ? ` · ${t('{pct} % made up rather than scanned, in amber', { pct: (100 * c.madeUp.share).toFixed(1) })}` : ''}${c.texture ? ` · ${c.texture.from === 'frames' ? t('textured from {n} colour pictures: {seen} triangles coloured, {unseen} seen in none', { n: fmt(c.texture.frames), seen: fmt(c.texture.seen), unseen: fmt(c.texture.unseen) }) : t('textured: {kept} triangles as scanned, {baked} laid on again', { kept: fmt(c.texture.kept), baked: fmt(c.texture.baked) })}` : ''}${m.stale ? ` · ${t('the points changed since: make it again to follow them')}` : ''}`
+    : `${tn(c.triangles ?? 0, '{n} triangle', '{n} triangles', { n: fmt(c.triangles ?? 0) })}${c.edge ? ` ${tu('about {mm} mm', { mm: lenAsIs(Number(c.edge).toPrecision(2)) })}` : ''} · ${c.closed ? t('closed') : tn(c.holes.count, 'open: {n} rim', 'open: {n} rims')}${c.area ? ` · ${tu('area {mm2} mm²', { mm2: areaNum(c.area, 0) })}` : ''}${c.closed && c.volume ? ` · ${tu('volume {mm3} mm³', { mm3: volumeNum(c.volume, 0) })}` : ''}${c.box ? ` · ${sizeText(c.box.size)}` : ''}${c.half ? ` · ${tnu(c.half.filled ?? 0, 'half-closed: {n} hole round under {mm} mm shut', 'half-closed: {n} holes round under {mm} mm shut', { n: fmt(c.half.filled ?? 0), mm: lenAsIs(c.half.perimeter) })}` : ''}${c.spikes?.moved ? ` · ${tn(c.spikes.moved, '{n} spike taken off', '{n} spikes taken off', { n: fmt(c.spikes.moved) })}` : ''}${c.even ? ` · ${tu('even triangles about {mm} mm, at most {max} mm off', { mm: lenAsIs(c.even.size), max: lenAsIs(c.even.deviation?.max ?? '?') })}` : ''}${c.shaped?.said === 'coarser already' ? ` · ${t('coarser than the size asked already: Fine quality makes it finer')}` : ''}${c.shaped?.deviation?.max > 0.1 ? ` · ${tu('reduced past ±0.1 mm, as asked')}` : ''}${c.madeUp?.share >= 0.001 ? ` · ${t('{pct} % made up rather than scanned, in amber', { pct: (100 * c.madeUp.share).toFixed(1) })}` : ''}${c.texture ? ` · ${c.texture.from === 'frames' ? t('textured from {n} colour pictures: {seen} triangles coloured, {unseen} seen in none', { n: fmt(c.texture.frames), seen: fmt(c.texture.seen), unseen: fmt(c.texture.unseen) }) : t('textured: {kept} triangles as scanned, {baked} laid on again', { kept: fmt(c.texture.kept), baked: fmt(c.texture.baked) })}` : ''}${m.stale ? ` · ${t('the points changed since: make it again to follow them')}` : ''}`
   $('#cl-mesh-files').innerHTML = (c?.files ?? []).map((f) => `<li><a href="/api/jobs/${job.id}/out/${encodeURIComponent(f)}?download" download>${esc(f)}</a></li>`).join('')
   // The cleanup's end (CLEANUP.md K79): the mesh to download, or sent to Scan to CAD for its STEP; neither while the
   // points have changed since it was made.
@@ -2495,7 +2498,7 @@ function showMeshPanel() {
   $('#cl-mesh-kinds').innerHTML = kinds.map((k) => `<button type="button" class="small" data-kind="${k}"><span class="hole-dot" style="background:${HOLE_COLOURS[k]}"></span>${esc(t('Fill the {kind}', { kind: HOLE_WORDS[k]?.() ?? k }))}</button>`).join('')
   $('#cl-mesh-holes').innerHTML = left
     .slice(0, 30)
-    .map((h) => `<li data-hole="${h.number}"><span class="hole-dot" style="background:${HOLE_COLOURS[h.kind] ?? HOLE_COLOURS.unscanned}"></span><span>${esc(t('{mm} mm across', { mm: Number(h.across).toPrecision(3) }))}${h.kind ? ` · ${esc(HOLE_ONE[h.kind]?.() ?? h.kind)}` : ''}</span> <button type="button" data-fill>${esc(t('Fill it'))}</button></li>`)
+    .map((h) => `<li data-hole="${h.number}"><span class="hole-dot" style="background:${HOLE_COLOURS[h.kind] ?? HOLE_COLOURS.unscanned}"></span><span>${esc(tu('{mm} mm across', { mm: lenAsIs(Number(h.across).toPrecision(3)) }))}${h.kind ? ` · ${esc(HOLE_ONE[h.kind]?.() ?? h.kind)}` : ''}</span> <button type="button" data-fill>${esc(t('Fill it'))}</button></li>`)
     .join('')
   showHoleRings()
   const faults = c?.doctor?.faults ?? 0

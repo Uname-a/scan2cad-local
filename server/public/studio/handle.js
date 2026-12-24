@@ -14,6 +14,7 @@
 
 import { num } from '../format.js'
 import { t } from '../i18n.js'
+import { inches, lenText } from '../lengths.js'
 import { alongLine, angleAt, ghostOf, handleOf, hasHandle, numberFor, stepAt, turned } from './handlemath.js'
 import { featureFull, session } from './session.js'
 import { $ } from './shell-ui.js'
@@ -65,7 +66,7 @@ const TIPS = {
 }
 /** With no more places than it has, two at most. */
 const short = (v) => num(v, [0, 1].find((d) => Math.abs(v - +v.toFixed(d)) < 0.005) ?? 2)
-const written = (h) => (h.shape === 'turn' ? `${short(h.deg)}°` : `${short(h.value ?? 0)} mm`)
+const written = (h) => (h.shape === 'turn' ? `${short(h.deg)}°` : inches() ? lenText(h.value ?? 0, 2) : `${short(h.value ?? 0)} mm`)
 
 // ---- what is open
 

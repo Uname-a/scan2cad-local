@@ -9,6 +9,7 @@ import { forgetFeature } from '../app/featurelink.js'
 import { askPointing, setAskPointing } from '../app/pointing.js'
 import { undoFor } from '../app/undotools.js'
 import { t } from '../i18n.js'
+import { inches, lenAsIs, sizes, tu } from '../lengths.js'
 import { fail } from '../ui.js'
 import { matchKept } from '../undostack.js'
 import { previewing } from './axes.js'
@@ -21,10 +22,10 @@ export let placing = false
 let held = null
 
 function hintWords(h) {
-  const at = h.point.map((v) => v.toFixed(1)).join(', ')
+  const at = h.point.map((v) => (inches() ? sizes().field(v) : v.toFixed(1))).join(', ')
   const note = h.text ? `: ${h.text}` : ''
   if (h.kind === 'feature') return t('“{text}” at ({at})', { text: h.text, at })
-  if (h.kind === 'ignore') return t('Ignore within {r} mm of ({at})', { r: h.radius, at }) + note
+  if (h.kind === 'ignore') return tu('Ignore within {r} mm of ({at})', { r: lenAsIs(h.radius), at }) + note
   return (h.axis ? t('Symmetric about the plane through ({at}), square to {axis}', { at, axis: h.axis.toUpperCase() }) : t('Symmetric about the plane through ({at})', { at })) + note
 }
 
@@ -41,7 +42,7 @@ export function hintAt(point) {
   if (openTool !== 'hints') return
   setPlacing(false)
   held = point
-  $('#h-place').textContent = t('Place it at ({at})', { at: point.map((v) => v.toFixed(1)).join(', ') })
+  $('#h-place').textContent = t('Place it at ({at})', { at: point.map((v) => (inches() ? sizes().field(v) : v.toFixed(1))).join(', ') })
   $('#h-text').focus()
 }
 

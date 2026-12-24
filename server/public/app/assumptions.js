@@ -6,6 +6,7 @@
 
 import { $, FINISHED, api, detail, esc, level, state, viewer } from './core.js'
 import { t, tn } from '../i18n.js'
+import { saySizes } from '../lengths.js'
 import { ask } from '../ui.js'
 import { select } from './detail.js'
 import { addMarks, showMarks } from './marks.js'
@@ -50,7 +51,7 @@ export function showAssumptions(job, result) {
   if (box.hidden) return
   $('#a-error').hidden = true
   $('#a-inferred').innerHTML = inferred
-    .map((r) => `<li><b>${esc(r.region)}</b> — ${esc(r.evidence)}${pointOk(r.at) ? '' : ` <span class="dim">${esc(t('(no place given)'))}</span>`}</li>`)
+    .map((r) => `<li><b>${esc(saySizes(r.region))}</b> — ${esc(saySizes(r.evidence))}${pointOk(r.at) ? '' : ` <span class="dim">${esc(t('(no place given)'))}</span>`}</li>`)
     .join('')
   const states = choiceStates(result)
   const idle = FINISHED.includes(job.status)
@@ -59,13 +60,13 @@ export function showAssumptions(job, result) {
       const switched = states.get(i) === true
       return `<li class="${switched ? 'switched' : ''}"><span class="what">${
         switched
-          ? `<span>${t('Switched to: <b>{other}</b>', { other: esc(c.other) })}</span><span class="dim small">${esc(t('Built first: {built}', { built: c.built }))}</span>`
-          : `<span>${t('Built: <b>{built}</b>', { built: esc(c.built) })}</span><span class="dim small">${esc(t('Or: {other}', { other: c.other }))}</span>`
-      }</span><button type="button" data-choice="${i}" data-back="${switched}" data-other="${esc(c.other)}" ${idle ? '' : 'disabled'}>${esc(switched ? t('Switch back') : t('Make it: {other}', { other: c.other }))}</button></li>`
+          ? `<span>${t('Switched to: <b>{other}</b>', { other: esc(saySizes(c.other)) })}</span><span class="dim small">${esc(t('Built first: {built}', { built: saySizes(c.built) }))}</span>`
+          : `<span>${t('Built: <b>{built}</b>', { built: esc(saySizes(c.built)) })}</span><span class="dim small">${esc(t('Or: {other}', { other: saySizes(c.other) }))}</span>`
+      }</span><button type="button" data-choice="${i}" data-back="${switched}" data-other="${esc(c.other)}" ${idle ? '' : 'disabled'}>${esc(switched ? t('Switch back') : t('Make it: {other}', { other: saySizes(c.other) }))}</button></li>`
     })
     .join('')
   // Its working notes folded (PLAN UX-5): the regions it inferred and the choices come first; an engineer sees them open.
-  $('#a-other').innerHTML = other.map((a) => `<li>${esc(a)}</li>`).join('')
+  $('#a-other').innerHTML = other.map((a) => `<li>${esc(saySizes(a))}</li>`).join('')
   $('#a-more').hidden = !other.length
   $('#a-more').open = level() === 'engineer'
   $('#a-more-sum').textContent = tn(other.length, 'One other decision', '{n} other decisions')

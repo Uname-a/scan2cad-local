@@ -8,6 +8,7 @@
 
 import { icon } from '../icons.js'
 import { t, tn } from '../i18n.js'
+import { inches, lenAsIs, saySizes, sizes, unitWord } from '../lengths.js'
 import { EXTRA, GIVEN, Kept, changesOf, fieldRaw, fieldsOf, pickedValue, problemsOf, rawOf, same, shortPick, startField, startOf, startVariant, valueOf } from './formmodel.js'
 
 let forms = 0
@@ -29,8 +30,9 @@ const wordOf = (word) =>
   ({ number: t('A number'), text: t('Text'), list: t('A list'), json: t('Written out (JSON)'), fields: t('Fields'), planes: t('XY, YZ or XZ'), on: t('On'), off: t('Off') })[word] ?? ''
 
 /** A problem as a sentence. One that came with its own words (the engine's) keeps them. */
-export function problemText(p) {
-  if (p.text) return p.text
+export function problemText(p, unit) {
+  if (p.text) return saySizes(p.text)
+  const limit = (v) => (unit === 'mm' ? lenAsIs(v) : v)
   switch (p.why) {
     case 'needed':
       return t('Needed')
@@ -39,13 +41,13 @@ export function problemText(p) {
     case 'whole':
       return t('A whole number is needed')
     case 'min':
-      return t('At least {min}', { min: p.min })
+      return t('At least {min}', { min: limit(p.min) })
     case 'max':
-      return t('At most {max}', { max: p.max })
+      return t('At most {max}', { max: limit(p.max) })
     case 'over':
-      return t('More than {min}', { min: p.min })
+      return t('More than {min}', { min: limit(p.min) })
     case 'under':
-      return t('Less than {max}', { max: p.max })
+      return t('Less than {max}', { max: limit(p.max) })
     case 'json':
       return t('Not valid JSON')
     case 'object':
@@ -63,12 +65,22 @@ export function problemText(p) {
 
 function pickText(kind, value) {
   const s = shortPick(kind, value)
+  if (s.at && inches()) s.at = s.at.split(', ').map((v) => sizes().field(v)).join(', ')
   if (s.what === 'face') return t('Face {n}', { n: s.n })
   if (s.what === 'edge') return t('Edge {n}', { n: s.n })
   if (s.what === 'edgeNear') return t('Edge near {at}', { at: s.at })
   if (s.what === 'faceAt') return t('Face at {at}', { at: s.at })
   return kind === 'edge' ? t('Edges by a query') : t('Faces by a query')
 }
+
+/** Lengths the engine's schema gives no unit: where a sweep starts and ends, a cut's overlap, radii to try, a plane's reach. */
+const LENGTHS = new Set(['from', 'to', 'overlap', 'radii', 'uMax', 'vMin', 'vMax'])
+/** mm or degrees, by what the rest of the box says: taken as the engine has it, in mm, whatever unit is shown. */
+const EITHER = new Set(['step', 'nominal', 'min', 'max', 'plus', 'minus'])
+/** A box a length is typed in (lengthfield.js): its unit says so, or the name the app gives it; a point's three too. */
+const isLength = (f, name) => f.unit === 'mm' || (!f.unit && (f.tuple ? f.pick === 'point' : ['number', 'expression'].includes(f.kind) && (LENGTHS.has(f.key) || /\bmm\b/.test(name ?? ''))))
+/** What the engine says of a field, a length's in the unit it is typed in. */
+const helpOf = (f) => (f.help && isLength(f, f.label) ? unitWord(f.help) : f.help || undefined)
 
 /**
  * The form of a schema drawn into el.
@@ -140,9 +152,9 @@ export function schemaForm(el, schema, opts = {}) {
     return box
   }
 
-  const labelled = (f, name, forId) => h('label', { for: forId, title: f.help || undefined, class: 'sf-label' }, name, f.required || f.asked ? h('span', { class: 'sf-need', 'aria-hidden': 'true' }, ' *') : null)
-  const common = (f, bare, name) => ({ title: f.help || undefined, ...(bare ? { 'aria-label': name } : {}), ...(f.required ? { 'aria-required': 'true' } : {}) })
-  const unit = (f) => (f.unit ? h('span', { class: 'sf-unit' }, f.unit) : null)
+  const labelled = (f, name, forId) => h('label', { for: forId, title: helpOf(f), class: 'sf-label' }, unitWord(name), f.required || f.asked ? h('span', { class: 'sf-need', 'aria-hidden': 'true' }, ' *') : null)
+  const common = (f, bare, name) => ({ title: helpOf(f), ...(bare ? { 'aria-label': name } : {}), ...(f.required ? { 'aria-required': 'true' } : {}) })
+  const unit = (f) => (f.unit ? h('span', { class: 'sf-unit' }, f.unit === 'mm' ? unitWord() : f.unit) : !inches() ? null : isLength(f) ? h('span', { class: 'sf-unit' }, unitWord()) : ['number', 'expression'].includes(f.kind) && EITHER.has(f.key) ? h('span', { class: 'sf-unit' }, t('mm or °')) : null)
   const line = (box, label, ...kids) => box.append(h('div', { class: label ? 'sf-line' : 'sf-line bare' }, label, h('div', { class: 'sf-cell' }, ...kids)))
   const small = (name, words, onclick) => {
     const b = h('button', { type: 'button', class: 'ghost sf-icon', 'aria-label': words, title: words, onclick })
@@ -159,6 +171,7 @@ export function schemaForm(el, schema, opts = {}) {
       id: nid,
       autocomplete: 'off',
       spellcheck: 'false',
+      ...(isLength(f, name) ? { 'data-mm': '' } : {}),
       ...(isNumber && f.kind !== 'expression' ? { inputmode: 'decimal' } : {}),
       ...(f.kind === 'expression' && lists.parameters?.length ? { list: lines.id } : {}),
       ...common(f, bare, name),
@@ -210,7 +223,7 @@ export function schemaForm(el, schema, opts = {}) {
       },
     })
     input.checked = at.get() ?? f.default ?? false
-    box.append(h('label', { class: 'check row sf-check', title: f.help || undefined }, input, bare ? t('Yes') : name))
+    box.append(h('label', { class: 'check row sf-check', title: helpOf(f) }, input, bare ? t('Yes') : name))
   }
 
   function choiceBox(f, box, at, path, { bare, name }) {
@@ -264,7 +277,7 @@ export function schemaForm(el, schema, opts = {}) {
       })
       const chip = h('span', { class: 'sf-chip', id: nid, title: typeof v === 'object' ? JSON.stringify(v) : undefined }, pickText(f.pick, v))
       // A row has its own button to take it away.
-      line(box, bare ? null : h('span', { class: 'sf-label', title: f.help || undefined }, name), chip, bare ? null : clear, bare ? null : pickButton(f, at, path, false))
+      line(box, bare ? null : h('span', { class: 'sf-label', title: helpOf(f) }, name), chip, bare ? null : clear, bare ? null : pickButton(f, at, path, false))
       return
     }
     const input = h('input', { type: 'text', id: nid, autocomplete: 'off', ...common(f, bare, name), placeholder: t('Number'), oninput: () => (at.set(input.value), changed(path)) })
@@ -304,17 +317,17 @@ export function schemaForm(el, schema, opts = {}) {
     }
     if (f.required) {
       const nid = newId()
-      box.append(h('div', { class: 'sf-head' }, h('span', { class: 'sf-label', id: nid, title: f.help || undefined }, name)), h('div', { class: 'sf-in', role: 'group', 'aria-labelledby': nid }, ...kids))
+      box.append(h('div', { class: 'sf-head' }, h('span', { class: 'sf-label', id: nid, title: helpOf(f) }, name)), h('div', { class: 'sf-in', role: 'group', 'aria-labelledby': nid }, ...kids))
       return
     }
     const v = at.get()
     const open = v !== undefined && v !== null && (v[GIVEN] || Object.keys(v).length > 0 || v[EXTRA] !== undefined)
-    box.append(h('details', { class: 'sf-more', open }, h('summary', { title: f.help || undefined }, name), h('div', { class: 'sf-in' }, ...kids)))
+    box.append(h('details', { class: 'sf-more', open }, h('summary', { title: helpOf(f) }, name), h('div', { class: 'sf-in' }, ...kids)))
   }
 
   function listBox(f, box, at, path, { bare, name }) {
     const nid = newId()
-    const label = bare ? null : h('span', { class: 'sf-label', id: nid, title: f.help || undefined }, name, f.required ? h('span', { class: 'sf-need', 'aria-hidden': 'true' }, ' *') : null)
+    const label = bare ? null : h('span', { class: 'sf-label', id: nid, title: helpOf(f) }, unitWord(name), f.required ? h('span', { class: 'sf-need', 'aria-hidden': 'true' }, ' *') : null)
     const row = (i) => ({
       get: () => at.get()?.[i],
       set: (v) => {
@@ -327,10 +340,11 @@ export function schemaForm(el, schema, opts = {}) {
       const cells = f.tuple.map((axis, i) => {
         const input = h('input', {
           type: 'text',
+          'data-mm': isLength(f) ? '' : undefined,
           inputmode: f.item.kind === 'expression' ? undefined : 'decimal',
           autocomplete: 'off',
           'aria-label': `${name} ${axis}`,
-          title: f.help || undefined,
+          title: helpOf(f),
           placeholder: axis,
           ...(f.item.kind === 'expression' && lists.parameters?.length ? { list: lines.id } : {}),
           oninput: () => {
@@ -545,7 +559,7 @@ export function schemaForm(el, schema, opts = {}) {
       // A part no field shows (the engine names a list's inside, a shape's word): said of the nearest field it is in.
       let at = p.path
       while (at && !spots.has(at)) at = at.includes('.') ? at.slice(0, at.lastIndexOf('.')) : ''
-      if (at) say(at, problemText(p), shortHelp(helpAt(at)))
+      if (at) say(at, problemText(p, fieldAt(at)?.unit), shortHelp(helpAt(at)))
       else loose.push(p.path ? `${p.path}: ${problemText(p)}` : problemText(p))
     }
     general.replaceChildren(...loose.map((x) => h('div', {}, x)))
@@ -554,15 +568,19 @@ export function schemaForm(el, schema, opts = {}) {
 
   /** What the schema says of the field at a path. */
   function helpAt(path) {
+    const f = fieldAt(path)
+    return f ? helpOf(f) : ''
+  }
+  function fieldAt(path) {
     let list = fields
     let f = null
     for (const step of path.split('.')) {
       if (/^\d+$/.test(step) && f?.item) f = f.item
       else f = list.find((x) => x.key === step) ?? null
-      if (!f) return ''
+      if (!f) return null
       list = f.fields ?? f.variants?.flatMap((v) => v.field.fields ?? []) ?? []
     }
-    return f.help
+    return f
   }
 
   // ---- The whole
@@ -621,9 +639,9 @@ const own = (o, k) => o !== undefined && Object.hasOwn(o, k)
 
 /** The first sentence of a help, for beside a problem: the whole is in the field's tooltip. */
 function shortHelp(help = '') {
-  const s = help.split(/(?<=[.;])\s/)[0].replace(/^(mm|°|degrees) — (.)/, (m, unit, c) => c.toUpperCase()).replace(/;$/, '')
+  const s = help.split(/(?<=[.;])\s/)[0].replace(/^(mm|in|°|degrees) — (.)/, (m, unit, c) => c.toUpperCase()).replace(/;$/, '')
   // Said for a program that calls the engine: of no use to a person.
-  if (/\breverse\./.test(s) || s === 'mm') return ''
+  if (/\breverse\./.test(s) || s === 'mm' || s === 'in') return ''
   return s.length > 140 ? `${s.slice(0, 139).trimEnd()}…` : s
 }
 

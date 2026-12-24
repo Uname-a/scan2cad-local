@@ -10,6 +10,7 @@
 import { $, viewer } from '../app/core.js'
 import { movedTo, reachOf } from '../cutmath.js'
 import { t } from '../i18n.js'
+import { lenAsIs, tu, unitWord } from '../lengths.js'
 
 /** The side cut away first: the one toward the home view (from the front, the right and above), so the inside is seen at once. */
 const FLIPPED = { x: false, y: true, z: false }
@@ -36,8 +37,8 @@ function write() {
   for (const field of [$('#v-cut-at'), $('#v-cut-mm')]) for (const k of ['min', 'max', 'step']) field[k] = String(reach[k])
   const mm = String(tidy(cut.at))
   $('#v-cut-at').value = mm
-  $('#v-cut-at').setAttribute('aria-valuetext', onFace ? t('{mm} mm from the face', { mm }) : `${cut.axis.toUpperCase()} ${mm} mm`)
-  $('#v-cut-mm').title = onFace ? t('How deep from the face clicked, mm') : ''
+  $('#v-cut-at').setAttribute('aria-valuetext', onFace ? tu('{mm} mm from the face', { mm: lenAsIs(mm) }) : `${cut.axis.toUpperCase()} ${lenAsIs(mm)} ${unitWord()}`)
+  $('#v-cut-mm').title = onFace ? tu('How deep from the face clicked, mm') : ''
   if (document.activeElement !== $('#v-cut-mm')) $('#v-cut-mm').value = mm
 }
 

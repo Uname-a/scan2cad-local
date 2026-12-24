@@ -6,6 +6,7 @@ import { $, FINISHED, api, detail, esc, level, selected, setDetail, setSelected,
 import { renderJob as renderRunChoices } from '../choices.js'
 import { num, plainDirections, timeText, usd } from '../format.js'
 import { language, mark, t, tn } from '../i18n.js'
+import { len, lenAsIs, saySizes, tnu, tu, unitWord } from '../lengths.js'
 import { closeTool } from '../tools/bar.js'
 import { showHints } from '../tools/hints.js'
 import { showCalipers } from '../tools/measure.js'
@@ -196,22 +197,22 @@ export function verdictOf(job, result) {
     const open = opensCount(s) ? openOf(result) : []
     const g = grade(s, w, open.length > 0)
     if (s === 'target_reached' && !open.length) open.push(t('the plan’s verdict (see the report)'))
-    const vars = { pct: num(w), T: num(T) }
+    const vars = { pct: num(w), T: len(T) }
     const iv = result?.inspect?.verdict
     if (iv) {
       const ref = { ...vars, file: result.inspect.reference, mark: num(iv.passPct) }
-      if (iv.untold) return { cls: 'close', text: t('Cannot be told: {pct} % of the scan within ±{T} mm of {file}, against the {mark} % it takes to pass, and the scanner’s own error (±{e} mm by its last check) could take it either way.', { ...ref, e: num(iv.errorMm) }) }
-      return iv.pass ? { cls: 'good', text: t('Pass: {pct} % of the scan within ±{T} mm of {file}.', ref) } : { cls: 'look', text: t('Fail: {pct} % of the scan within ±{T} mm of {file}, under the {mark} % it takes to pass. The red and blue areas show where the part differs from it.', ref) }
+      if (iv.untold) return { cls: 'close', text: tu('Cannot be told: {pct} % of the scan within ±{T} mm of {file}, against the {mark} % it takes to pass, and the scanner’s own error (±{e} mm by its last check) could take it either way.', { ...ref, e: len(iv.errorMm) }) }
+      return iv.pass ? { cls: 'good', text: tu('Pass: {pct} % of the scan within ±{T} mm of {file}.', ref) } : { cls: 'look', text: tu('Fail: {pct} % of the scan within ±{T} mm of {file}, under the {mark} % it takes to pass. The red and blue areas show where the part differs from it.', ref) }
     }
     if (g !== 'good' && open.length) {
       const and = { ...vars, open: open.join('; ') }
       // Simple opens with the word its list has on the part; Engineer's list has the exact status.
-      if (level() === 'engineer') return { cls: g, text: t('Not met yet: {pct} % of the scan within ±{T} mm. Still open: {open}.', and) }
-      return { cls: g, text: g === 'close' ? t('Close match: {pct} % of the scan within ±{T} mm. Still open: {open}.', and) : t('Needs a look: {pct} % of the scan within ±{T} mm. Still open: {open}.', and) }
+      if (level() === 'engineer') return { cls: g, text: tu('Not met yet: {pct} % of the scan within ±{T} mm. Still open: {open}.', and) }
+      return { cls: g, text: g === 'close' ? tu('Close match: {pct} % of the scan within ±{T} mm. Still open: {open}.', and) : tu('Needs a look: {pct} % of the scan within ±{T} mm. Still open: {open}.', and) }
     }
     return {
       cls: g,
-      text: g === 'good' ? t('Good match: {pct} % of the scan within ±{T} mm.', vars) : g === 'close' ? t('Close match: {pct} % of the scan within ±{T} mm. The coloured areas show where it differs.', vars) : t('Needs a look: {pct} % of the scan within ±{T} mm. The red and blue areas show where it differs.', vars),
+      text: g === 'good' ? tu('Good match: {pct} % of the scan within ±{T} mm.', vars) : g === 'close' ? tu('Close match: {pct} % of the scan within ±{T} mm. The coloured areas show where it differs.', vars) : tu('Needs a look: {pct} % of the scan within ±{T} mm. The red and blue areas show where it differs.', vars),
     }
   }
   if (s === 'running') return { cls: 'busy', text: t('Building: {stage}…', { stage: stageWord(job.stage) }) }
@@ -345,7 +346,7 @@ function sideName(side) {
 /** One piece of scanning advice (scanadvice.js) in words: what the scan shows, its likely cause, what helps. */
 function adviceHtml(a) {
   if (a.kind === 'noisy') {
-    const what = tn(a.faces, '{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.', '{n} faces read noisy: their points scatter {sigma} mm, against {rest} mm on the rest of the scan.', { sigma: num(a.sigma), rest: num(a.rest) })
+    const what = tnu(a.faces, '{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.', '{n} faces read noisy: their points scatter {sigma} mm, against {rest} mm on the rest of the scan.', { sigma: len(a.sigma), rest: len(a.rest) })
     const help = a.sprayed ? t('The part was sprayed: a second light coat, or scanning closer and slower, may help.') : t('Shiny, dark or clear surfaces scatter the scanner’s light. A light coat of scanning spray helps; give its thickness for the next scan and it is taken off.')
     return `<li>${esc(what)} ${esc(help)}${a.sprayed ? '' : ` <button type="button" class="link" id="d-advice-spray">${esc(t('Set the spray for the next scan'))}</button>`}</li>`
   }
@@ -372,7 +373,7 @@ export function openSpray() {
  */
 function checkText(c) {
   const vars = c.say?.vars && Object.fromEntries(Object.entries(c.say.vars).map(([k, v]) => [k, num(v)]))
-  const text = language() !== 'en' && c.say?.key ? t(c.say.key, vars) : c.text
+  const text = saySizes(language() !== 'en' && c.say?.key ? t(c.say.key, vars) : c.text)
   return level() === 'simple' ? plainDirections(text) : text
 }
 
@@ -429,14 +430,14 @@ function renderDetail() {
   const figures = []
   const figure = (label, value, more = {}) => figures.push({ label, value, ...more })
   // Numbers as the page's language writes them, "37,5 %" in German (AUDIT-2026-11-30 U13).
-  if (result?.review) figure(t('within ±{T} mm', { T: num(result.tolerance?.T) }), `${num(result.review.withinT ?? '?')} %`)
+  if (result?.review) figure(tu('within ±{T} mm', { T: len(result.tolerance?.T) }), `${num(result.review.withinT ?? '?')} %`)
   // The tolerable band beside T (AUDIT Q3), and the ideal band where T was widened past it.
   const bands = result?.bands
-  if (bands?.ideal && Number(result.tolerance?.T) !== bands.ideal.mm) figure(t('within ±{T} mm, the ideal', { T: num(bands.ideal.mm) }), `${num(bands.ideal.pct ?? '?')} %`, { line: true })
-  if (bands?.tolerable) figure(t('within ±{T} mm, tolerable', { T: num(bands.tolerable.mm) }), `${num(bands.tolerable.pct ?? '?')} %`, { line: true })
+  if (bands?.ideal && Number(result.tolerance?.T) !== bands.ideal.mm) figure(tu('within ±{T} mm, the ideal', { T: len(bands.ideal.mm) }), `${num(bands.ideal.pct ?? '?')} %`, { line: true })
+  if (bands?.tolerable) figure(tu('within ±{T} mm, tolerable', { T: len(bands.tolerable.mm) }), `${num(bands.tolerable.pct ?? '?')} %`, { line: true })
   const ang = result?.angles
   if (ang) figure(t('angles within ±{deg}°', { deg: num(ang.limitDeg) }), ang.off ? tn(ang.off, '{n} off', '{n} off') : t('all'), { line: true, go: ang.off ? 'off' : '' })
-  if (result?.review?.rms !== undefined) figure(t('rms deviation'), `${num(result.review.rms)} mm`, { line: true })
+  if (result?.review?.rms !== undefined) figure(t('rms deviation'), `${len(result.review.rms)} ${unitWord()}`, { line: true })
   if (result?.route) figure(t('route'), routeWord(result.route))
   if (result?.stl) figure('STL', result.stl.manifold ? t('watertight') : t('open edges'), { line: true })
   if (result?.agent?.finish?.inferred?.length) figure(t('inferred regions'), String(result.agent.finish.inferred.length), { line: true, go: 'assumed' })
@@ -481,7 +482,7 @@ function renderDetail() {
   const hint = result?.unitsHint
   $('#d-units').hidden = !hint || offers('units') || job.status === 'running' || job.status === 'queued'
   if (hint) {
-    $('#d-units').innerHTML = `<span>${t('This part is <b>{size} mm</b>, read as millimetres because the file does not say. If the file is in inches it is {inches} mm.', { size: hint.sizeMm.join(' × '), inches: hint.ifInches.join(' × ') })}</span> <button type="button" id="d-units-in">${esc(t('Build again in inches'))}</button>`
+    $('#d-units').innerHTML = `<span>${tu('This part is <b>{size} mm</b>, read as millimetres because the file does not say. If the file is in inches it is {inches} mm.', { size: hint.sizeMm.map((v) => lenAsIs(v)).join(' × '), inches: hint.ifInches.map((v) => lenAsIs(v)).join(' × ') })}</span> <button type="button" id="d-units-in">${esc(t('Build again in inches'))}</button>`
     $('#d-units-in').onclick = () => api(`/api/jobs/${job.id}/units`, { method: 'POST', body: JSON.stringify({ units: 'in' }) }).then(() => select(job.id)).catch(fail)
   }
 

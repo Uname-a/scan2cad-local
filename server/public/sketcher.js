@@ -15,6 +15,7 @@
 
 import { mark, t, tn } from './i18n.js'
 import { isEraser, takeFingers } from './fingers.js'
+import { MM_PER_INCH, inches, len, lenAsIs, saySizes, tu, unitWord } from './lengths.js'
 import { liveFit, liveLost, liveOpen } from './live.js'
 import { initSketchScan } from './sketchscan.js'
 import { onSheet, panned, sheetMatrix, turned, zoomed } from './sketchview.js'
@@ -613,7 +614,9 @@ function draw() {
 
 const DIM_SIGN = { radius: 'R', diameter: 'Ø' }
 const num = (v) => String(Math.round(v * 1000) / 1000)
-const dimWords = (c) => `${DIM_SIGN[c.kind] ?? ''}${num(c.value)}${c.kind === 'angle' ? '°' : ''}`
+/** A length on the sheet as it reads, in the unit chosen (lengths.js). */
+const lenNum = (v) => (inches() ? len(v) : num(v))
+const dimWords = (c) => `${DIM_SIGN[c.kind] ?? ''}${c.kind === 'angle' ? num(c.value) : lenNum(c.value)}${c.kind === 'angle' ? '°' : ''}`
 
 /** The relations that are drawn: a letter beside the piece, as CAD marks them. */
 function relationMarks(pieces, px) {
@@ -633,16 +636,18 @@ function relationMarks(pieces, px) {
 }
 
 function gridPath(c, k, r) {
-  // A line every 1, 2 or 5 × 10ⁿ mm, 40 px apart or so.
-  const raw = 40 / k
+  // A line every 1, 2 or 5 × 10ⁿ mm (or in), 40 px apart or so.
+  const one = inches() ? MM_PER_INCH : 1
+  const raw = 40 / k / one
   const p = 10 ** Math.floor(Math.log10(raw))
-  const g = [1, 2, 5, 10].map((x) => x * p).find((x) => x >= raw)
+  const each = [1, 2, 5, 10].map((x) => x * p).find((x) => x >= raw)
+  const g = each * one
   const [x0, x1] = [c[0] - r.width / 2 / k, c[0] + r.width / 2 / k]
   const [y0, y1] = [-c[1] - r.height / 2 / k, -c[1] + r.height / 2 / k]
   let d = ''
   for (let x = Math.ceil(x0 / g) * g; x <= x1; x += g) d += `M${x} ${y0}V${y1}`
   for (let y = Math.ceil(y0 / g) * g; y <= y1; y += g) d += `M${x0} ${y}H${x1}`
-  $('#sk-grid').textContent = t('Grid {n} mm', { n: num(g) })
+  $('#sk-grid').textContent = tu('Grid {n} mm', { n: num(each) })
   return d
 }
 
@@ -681,9 +686,9 @@ function buttons() {
 
 const pieceWords = (e) => {
   if (!e) return ''
-  if (e.kind === 'line') return t('Line, {l} mm', { l: num(dist(e.a, e.b)) })
-  if (e.kind === 'arc') return t('Arc, R{r} mm', { r: num(e.r) })
-  if (e.kind === 'circle') return t('Circle, Ø{d} mm', { d: num(2 * e.r) })
+  if (e.kind === 'line') return tu('Line, {l} mm', { l: lenNum(dist(e.a, e.b)) })
+  if (e.kind === 'arc') return tu('Arc, R{r} mm', { r: lenNum(e.r) })
+  if (e.kind === 'circle') return tu('Circle, Ø{d} mm', { d: lenNum(2 * e.r) })
   return t(PIECE_WORDS[e.kind])
 }
 const AT_WORDS = { a: mark('start'), b: mark('end'), center: mark('centre') }
@@ -697,7 +702,7 @@ function show() {
   const only = new Set(s.picked.map((x) => x.piece))
   const { n, within } = cutShare(s.read, s.mine, s.T)
   const facts = [
-    n ? t('{pct} % of the scan’s cut here is within ±{T} mm of the sketch.', { pct: num(Math.round((1000 * within) / n) / 10), T: s.T }) : (s.about || s.fresh) && s.cut?.chains?.length ? '' : t('The scan is not cut here: change the height of the cut.'),
+    n ? tu('{pct} % of the scan’s cut here is within ±{T} mm of the sketch.', { pct: num(Math.round((1000 * within) / n) / 10), T: lenAsIs(s.T) }) : (s.about || s.fresh) && s.cut?.chains?.length ? '' : t('The scan is not cut here: change the height of the cut.'),
     tn(sheet.regions, '{n} closed region.', '{n} closed regions.'),
     sheet.open ? tn(sheet.open, 'The outline is open at {n} place.', 'The outline is open at {n} places.') : '',
     sheet.loose?.length ? tn(sheet.loose.length, '{n} piece can still move.', '{n} pieces can still move.') : '',
@@ -707,7 +712,7 @@ function show() {
     const r = s.readings.get(x.piece)
     const where = x.at ? ` · ${AT_WORDS[x.at] ? t(AT_WORDS[x.at]) : x.at}` : ''
     const p = x.at ? anchorAt(e, x.at) : null
-    return `<li><b>${esc(pieceWords(e))}</b>${esc(where)}${p ? ` <span class="dim">(${num(p[0])}, ${num(p[1])})</span>` : ''}<div class="dim small">${esc([e.projected ? t('taken from the part') : e.fitted ? t('fitted to {n} points of the scan', { n: e.fitted }) : t('drawn'), r ? t('cut {rms} mm off, {max} at most', { rms: num(r.rms), max: num(r.max) }) : ''].filter(Boolean).join(' · '))}</div></li>`
+    return `<li><b>${esc(pieceWords(e))}</b>${esc(where)}${p ? ` <span class="dim">(${lenNum(p[0])}, ${lenNum(p[1])})</span>` : ''}<div class="dim small">${esc([e.projected ? t('taken from the part') : e.fitted ? t('fitted to {n} points of the scan', { n: e.fitted }) : t('drawn'), r ? tu('cut {rms} mm off, {max} at most', { rms: lenNum(r.rms), max: lenNum(r.max) }) : ''].filter(Boolean).join(' · '))}</div></li>`
   })
   const can = relationsFor(s.picked, sheet.pieces, sheet.relations)
   const one = s.picked.length === 1 && !s.picked[0].at ? piece(s.picked[0].piece) : null
@@ -725,7 +730,7 @@ function show() {
   const joins = only.size ? 0 : sheet.relations.length - rels.length
   const relRow = (c) => {
     const words = t(RELATION_WORDS[c.kind === 'distance' && c.axis ? `distance${c.axis.toUpperCase()}` : c.kind] ?? c.kind)
-    const val = c.value === undefined ? '' : c.expr ? `<span class="dim">= ${esc(c.expr)}</span> ${num(c.value)}` : `<input type="number" step="any" class="num" data-sk-dim="${c.id}" value="${num(c.value)}" aria-label="${esc(words)}"> ${c.kind === 'angle' ? '°' : 'mm'}`
+    const val = c.value === undefined ? '' : c.expr ? `<span class="dim">= ${esc(c.expr)}</span> ${c.kind === 'angle' ? num(c.value) : lenNum(c.value)}` : `<input type="number" step="any" class="num" ${c.kind === 'angle' ? '' : 'data-mm '}data-sk-dim="${c.id}" value="${num(c.value)}" aria-label="${esc(words)}"> ${c.kind === 'angle' ? '°' : unitWord()}`
     return `<li><button type="button" class="link" data-sk-on="${c.id}" title="${esc(t('Show what it holds'))}">${esc(words)}</button><span class="fval">${val}<button type="button" class="link" data-sk-gone="${c.id}" aria-label="${esc(t('Let go'))}" title="${esc(t('Let go'))}">✕</button></span></li>`
   }
   $('#sk-side').innerHTML = `<p class="small">${facts.map(esc).join(' ')}</p>
@@ -785,7 +790,7 @@ function sideChange(e) {
 // ---- The end --------------------------------------------------------------------------
 
 function say(text, busy = false) {
-  $('#sk-say').textContent = text ?? ''
+  $('#sk-say').textContent = saySizes(text)
   $('#sk-busy').hidden = !busy
   if ($('#sk-again')) $('#sk-again').hidden = !s?.stuck
 }
@@ -837,7 +842,7 @@ async function check() {
         ? t('This change cannot be made: {why}', { why: r.error })
         : !r.solid
           ? t('After this change the part is no closed solid.')
-          : t('{before} % → {after} % of the scan within ±{T} mm.', { before: pct(r.before), after: pct(r.after), T: s.T }),
+          : tu('{before} % → {after} % of the scan within ±{T} mm.', { before: pct(r.before), after: pct(r.after), T: lenAsIs(s.T) }),
     )
     buttons()
   } catch (err) {

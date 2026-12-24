@@ -6,6 +6,7 @@
 
 import { num } from '../format.js'
 import { t, tn } from '../i18n.js'
+import { areaNum, inches, len, lenText, saySizes, tu, unitWord, volumeNum } from '../lengths.js'
 import { tell } from '../say.js'
 import { featureOf, stateWord } from './history.js'
 import { on, refreshShape, session, stop, undo } from './session.js'
@@ -15,23 +16,22 @@ import { editFeature, showPlaces } from './toolbox.js'
 import { facesOf, picked, viewer } from './view.js'
 
 /** The engine's words without what it says to programs: "(reverse.feature.update { … })". */
-const plain = (text) => String(text ?? '').replace(/ ?\((?:reverse|element|scan)[._][^()]*\)/g, '')
-const mm = (v, digits) => `${num(v, digits)} mm`
+const plain = (text) => saySizes(String(text ?? '').replace(/ ?\((?:reverse|element|scan)[._][^()]*\)/g, ''))
 
 function fitLine() {
   const el = $('#st-fit')
   const now = session.shape?.fit
-  const T = num(session.T)
+  const T = len(session.T)
   if (!session.shape) return el.replaceChildren()
   if (!now) {
     el.title = ''
     return el.replaceChildren(make('span', { text: session.state?.byHand ? t('Fit not known until there is a body') : t('Not measured: there is no solid body.') }))
   }
   const was = session.fitWas
-  const text = was && was.withinT !== now.withinT ? t('{before} % → {after} % within ±{T} mm', { before: num(was.withinT, 1), after: num(now.withinT, 1), T }) : t('{after} % within ±{T} mm', { after: num(now.withinT, 1), T })
+  const text = was && was.withinT !== now.withinT ? tu('{before} % → {after} % within ±{T} mm', { before: num(was.withinT, 1), after: num(now.withinT, 1), T }) : tu('{after} % within ±{T} mm', { after: num(now.withinT, 1), T })
   const opened = session.shape.before
   el.replaceChildren(make('button', { class: 'st-fit', text, click: () => session.busy || showPlaces() }), opened ? make('span', { class: 'dim', text: ` · ${t('as opened {n} %', { n: num(opened.withinT, 1) })}` }) : '')
-  el.title = [now.rms === null ? '' : t('Typical distance between the part and the scan: {rms} mm', { rms: num(now.rms, 3) }), t('Click for the worst places.')].filter(Boolean).join('\n')
+  el.title = [now.rms === null ? '' : tu('Typical distance between the part and the scan: {rms} mm', { rms: len(now.rms, 3) }), t('Click for the worst places.')].filter(Boolean).join('\n')
 }
 
 /** What is picked and its numbers, in a line. */
@@ -42,7 +42,7 @@ function pickedLine() {
     const f = viewer()?.faces()[p.face]
     if (!f) return t('A place on the part')
     const by = p.by ? featureOf(p.by) : null
-    return [t('Face'), faceWord(f.kind), t('{n} mm²', { n: num(f.area, f.area < 10 ? 2 : 0) }), by ? t('made by {feature}', { feature: by.name }) : t('which feature made it is not known')].join(' · ')
+    return [t('Face'), faceWord(f.kind), tu('{n} mm²', { n: areaNum(f.area, f.area < 10 ? 2 : 0) }), by ? t('made by {feature}', { feature: by.name }) : t('which feature made it is not known')].join(' · ')
   }
   if (p.type === 'edge') {
     const names = (p.faces ?? []).map((i) => faceWord(viewer()?.faces()[i]?.kind))
@@ -50,18 +50,18 @@ function pickedLine() {
   }
   if (p.type === 'element') {
     const e = session.state.elements.find((x) => x.id === p.id)
-    return [e?.name ?? p.name, shapeWord(e?.kind), e?.fit?.radius ? `Ø ${mm(2 * e.fit.radius, 3)}` : '', e?.fit?.formError ? t('the scan strays {n} mm from it', { n: num(e.fit.formError, 3) }) : ''].filter(Boolean).join(' · ')
+    return [e?.name ?? p.name, shapeWord(e?.kind), e?.fit?.radius ? `Ø ${lenText(2 * e.fit.radius, 3)}` : '', e?.fit?.formError ? tu('the scan strays {n} mm from it', { n: len(e.fit.formError, 3) }) : ''].filter(Boolean).join(' · ')
   }
   if (p.type === 'body') {
     const b = session.state.bodies.find((x) => x.id === p.id)
     if (!b) return ''
-    return [b.name, t('{n} mm³', { n: num(b.volume, 1) }), tn(b.faces, '{n} face', '{n} faces'), b.bounds?.size ? `${b.bounds.size.map((v) => num(v, 2)).join(' × ')} mm` : ''].filter(Boolean).join(' · ')
+    return [b.name, tu('{n} mm³', { n: volumeNum(b.volume, 1) }), tn(b.faces, '{n} face', '{n} faces'), b.bounds?.size ? `${b.bounds.size.map((v) => len(v, 2)).join(' × ')} ${unitWord()}` : ''].filter(Boolean).join(' · ')
   }
   const f = featureOf(p.id)
   if (!f) return ''
   const n = f.kind === 'sketch' ? 0 : facesOf(f.id).length
   const why = f.status === 'failed' && f.message ? `${stateWord(f)}: ${plain(f.message)}` : stateWord(f)
-  return [f.name, kindWord(f.kind), f.value !== undefined ? `${num(f.value)} ${f.unit ?? ''}`.trim() : '', f.plane && f.kind === 'sketch' ? t('on {plane}', { plane: f.plane }) : '', n ? tn(n, '{n} face', '{n} faces') : '', why].filter(Boolean).join(' · ')
+  return [f.name, kindWord(f.kind), f.value !== undefined ? `${f.unit === 'mm' ? len(f.value) : num(f.value)} ${unitWord(f.unit ?? '')}`.trim() : '', f.plane && f.kind === 'sketch' ? t('on {plane}', { plane: f.plane }) : '', n ? tn(n, '{n} face', '{n} faces') : '', why].filter(Boolean).join(' · ')
 }
 function sayPicked() {
   const line = pickedLine()
@@ -119,6 +119,10 @@ function banner() {
 }
 
 export function initStatus() {
+  if (inches()) {
+    $('#st-unit').textContent = unitWord()
+    $('#st-unit').title = t('Lengths are in inches. A number inside a formula is in millimetres.')
+  }
   $('#st-stop').onclick = () => step(stop)
   const all = () => {
     fitLine()

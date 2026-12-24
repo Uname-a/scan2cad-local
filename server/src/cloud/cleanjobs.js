@@ -14,7 +14,7 @@ import { PROVIDERS } from '../providers.js'
 import { apart } from './work.js'
 import { buildMesh, madeUpFile, textureUvFile, textureViewFile } from './meshing.js'
 import { classifyInputs } from '../meshprep.js'
-import { languageOf } from '../locale.js'
+import { languageOf, sizesOf } from '../locale.js'
 import { reportHtml, reportOf, writeReport } from './cleanreport.js'
 import { unsureWords } from './selfcheck.js'
 import { markerFilesIn } from './markerfile.js'
@@ -279,7 +279,7 @@ export async function runClean(spec, ctx) {
   // The report (CLEANUP.md K22): JSON, and a page printed to PDF by the engine's browser where it runs, else HTML.
   const printPdf = ctx.engine && typeof ctx.engine.printPdf === 'function' ? (f) => ctx.engine.printPdf(f) : null
   try {
-    written.push(...(await writeReport(path.join(dir, 'out'), readState(dir), { name: spec.name, capture: spec.capture ?? null, lang: languageOf(settingsOf(ctx)), printPdf, log })))
+    written.push(...(await writeReport(path.join(dir, 'out'), readState(dir), { name: spec.name, capture: spec.capture ?? null, lang: languageOf(settingsOf(ctx)), sizes: sizesOf(settingsOf(ctx)), printPdf, log })))
   } catch (err) {
     log(`The report was not written: ${err.message}`)
   }
@@ -679,7 +679,7 @@ export class CleanJobs {
     const state = readState(this.#dir(id))
     if (!state.scans.length) throw Object.assign(new Error('Its scans are not read yet: run it first.'), { status: 409 })
     const r = reportOf(state, { name: job.name, capture: job.capture ?? null })
-    return { json: r, html: reportHtml(r, { lang: languageOf(this.jobs.settings?.get?.() ?? {}) }) }
+    return { json: r, html: reportHtml(r, { lang: languageOf(this.jobs.settings?.get?.() ?? {}), sizes: sizesOf(this.jobs.settings?.get?.() ?? {}) }) }
   }
 
   /**

@@ -6,6 +6,7 @@
 import { $, detail, esc, level, state } from './core.js'
 import { num } from '../format.js'
 import { t } from '../i18n.js'
+import { saySizes } from '../lengths.js'
 import { BUTTONS, nextSteps } from '../nextstep.js'
 import { openToolNamed } from '../tools/bar.js'
 import { openSpray } from './detail.js'
@@ -36,7 +37,7 @@ export function renderNext(grade) {
   steps = nextSteps({ grade, result: detail?.result, ai })
   const el = $('#d-next')
   el.hidden = !steps.length
-  const row = (s) => `<div class="next-row"><span>${esc(t(s.why, Object.fromEntries(Object.entries(s.vars).map(([k, v]) => [k, typeof v === 'number' ? num(v, 1) : v]))))}</span> <button type="button" data-next="${s.id}">${esc(t(BUTTONS[s.id]))}</button></div>`
+  const row = (s) => `<div class="next-row"><span>${esc(saySizes(t(s.why, Object.fromEntries(Object.entries(s.vars).map(([k, v]) => [k, typeof v === 'number' ? num(v, 1) : v])))))}</span> <button type="button" data-next="${s.id}">${esc(t(BUTTONS[s.id]))}</button></div>`
   const [first, ...rest] = steps.map(row)
   const html = !first ? '' : level() === 'engineer' ? first + rest.join('') : `${first}${rest.length ? `<details><summary>${esc(t('Other things to try'))}</summary>${rest.join('')}</details>` : ''}`
   // Drawn again on every live update: left as it is where nothing changed, so what is unfolded stays so.

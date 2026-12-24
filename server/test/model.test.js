@@ -75,7 +75,7 @@ test('edits are checked against the tree, and ordered: parameters, features, one
     { type: 'feature', id: 2, value: 100 },
     { type: 'parameter', id: 1, expression: '22' },
   ])
-  assert.deepEqual(plan.params, [{ id: 1, name: 'height', expression: '22' }])
+  assert.deepEqual(plan.params, [{ id: 1, name: 'height', expression: '22', unit: 'mm' }])
   assert.deepEqual(plan.features, [{ id: 2, name: 'Body x', value: 100 }])
   assert.deepEqual(plan.sketches, [{ id: 1, name: 'Sketch x', dimensions: [{ id: 35, label: 'length of line 3', value: 15 }] }])
   assert.throws(() => planEdits(t, [{ type: 'feature', id: 6, value: 30 }]), /follows the expression height/)
@@ -94,7 +94,7 @@ test('the edits go to Banana Scan as its commands, the sketch handed back whole 
     return { json: {} }
   }
   const done = await applyEdits(call, planEdits(t, [{ type: 'parameter', id: 1, expression: '22' }, { type: 'feature', id: 8, value: 10 }, { type: 'dimension', sketch: 1, id: 35, value: 15 }]))
-  assert.deepEqual(done, ['parameter height = 22', 'Bore: diameter 10', 'Sketch x: length of line 3 15'])
+  assert.deepEqual(done, ['parameter height = 22 mm', 'Bore: diameter 10 mm', 'Sketch x: length of line 3 15 mm'])
   assert.deepEqual(sent[0], ['reverse_parameter_set', { parameter: 1, expression: '22' }])
   assert.deepEqual(sent[2], ['reverse_feature_update', { feature: 8, set: { radius: 5 } }])
   const sketchUpdate = sent[4]

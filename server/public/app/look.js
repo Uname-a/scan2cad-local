@@ -4,8 +4,8 @@
 // of it and starts the run.
 
 import { $, api, detail, esc, selected, state } from './core.js'
-import { num } from '../format.js'
 import { language, mark, t, tn } from '../i18n.js'
+import { len, lenAsIs, tu, unitWord } from '../lengths.js'
 import { lendTools, openToolNamed } from '../tools/bar.js'
 import { keepPrepare } from '../tools/prepare.js'
 import { fail, notify } from '../ui.js'
@@ -75,7 +75,7 @@ function factsLine(f) {
   const n = (v) => Number(v).toLocaleString(language())
   if (f.triangles) out.push(tn(f.triangles, '{n} triangle', '{n} triangles', { n: n(f.triangles) }))
   else if (f.points) out.push(tn(f.points, '{n} point', '{n} points', { n: n(f.points) }))
-  if (f.sizeMm) out.push(`${f.sizeMm.map((v) => num(v, v < 10 ? 2 : 1)).join(' × ')} mm`)
+  if (f.sizeMm) out.push(`${f.sizeMm.map((v) => len(v, v < 10 ? 2 : 1)).join(' × ')} ${unitWord()}`)
   if (f.reference) out.push(t('checked against {file}', { file: f.reference }))
   return out.join(' · ')
 }
@@ -143,7 +143,7 @@ export function showLookPanel(job) {
   const hint = f?.unitsHint
   $('#lk-inches').hidden = !hint
   if (hint) {
-    $('#lk-inches').innerHTML = `<span>${t('This part is <b>{size} mm</b>, read as millimetres because the file does not say. If the file is in inches it is {inches} mm.', { size: hint.sizeMm.join(' × '), inches: hint.ifInches.join(' × ') })}</span> <button type="button" id="lk-inches-go">${esc(t('Read it as inches'))}</button>`
+    $('#lk-inches').innerHTML = `<span>${tu('This part is <b>{size} mm</b>, read as millimetres because the file does not say. If the file is in inches it is {inches} mm.', { size: hint.sizeMm.map((v) => lenAsIs(v)).join(' × '), inches: hint.ifInches.map((v) => lenAsIs(v)).join(' × ') })}</span> <button type="button" id="lk-inches-go">${esc(t('Read it as inches'))}</button>`
     $('#lk-inches-go').onclick = () => setUnits('in')
   }
   $('#lk-purpose-wrap').hidden = clean || inspect

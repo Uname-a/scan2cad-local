@@ -8,6 +8,7 @@
 // a little longer, and what lies behind a little shorter.
 
 import { num } from './format.js'
+import { MM_PER_INCH, inches, len, unitWord } from './lengths.js'
 
 /** The bar's most, px: a third of a small view's width. */
 const LONGEST = 120
@@ -20,16 +21,16 @@ export function plainLength(most) {
   return Number(((most / ten >= 5 ? 5 : most / ten >= 2 ? 2 : 1) * ten).toPrecision(1))
 }
 
-/** The bar for a view where a pixel covers so many mm: { mm, px }, or null where there is none to draw. */
-export function barFor(mmPerPixel, longest = LONGEST) {
-  const mm = plainLength(mmPerPixel * longest)
+/** The bar for a view where a pixel covers so many mm: { mm, px }, or null where there is none to draw. unitMm: the unit it is plain in, 25.4 for inches. */
+export function barFor(mmPerPixel, longest = LONGEST, unitMm = 1) {
+  const mm = plainLength((mmPerPixel * longest) / unitMm) * unitMm
   return mm ? { mm, px: mm / mmPerPixel } : null
 }
 
 /** A box's sides, mm, as they are said: "110.7 × 42 × 30 mm", to a tenth, or to a hundredth under 10 mm. '' for none. */
 export function boxText(size) {
   if (!size?.length || !size.every((v) => Number.isFinite(v))) return ''
-  return `${size.map((v) => num(Number(v.toFixed(Math.abs(v) < 10 ? 2 : 1)))).join(' × ')} mm`
+  return `${size.map((v) => (inches() ? len(v, 2) : num(Number(v.toFixed(Math.abs(v) < 10 ? 2 : 1))))).join(' × ')} ${unitWord()}`
 }
 /** The sides of { min, max }. */
 export const sidesOf = (box) => (box ? box.max.map((v, i) => v - box.min[i]) : null)
@@ -60,13 +61,13 @@ export function scaleBar(host) {
     el,
     sync(camera, target, shown = true) {
       const height = host.clientHeight
-      const bar = shown && height ? barFor((2 * camera.position.distanceTo(target) * Math.tan((camera.fov * Math.PI) / 360)) / height) : null
+      const bar = shown && height ? barFor((2 * camera.position.distanceTo(target) * Math.tan((camera.fov * Math.PI) / 360)) / height, LONGEST, inches() ? MM_PER_INCH : 1) : null
       const next = bar ? `${bar.mm}/${bar.px.toFixed(1)}` : ''
       if (next === now) return
       now = next
       el.hidden = !bar
       if (!bar) return
-      text.textContent = `${num(bar.mm)} mm`
+      text.textContent = `${num(inches() ? Number((bar.mm / MM_PER_INCH).toPrecision(1)) : bar.mm)} ${unitWord()}`
       line.style.width = `${bar.px.toFixed(1)}px`
     },
   }

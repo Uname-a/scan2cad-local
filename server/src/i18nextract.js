@@ -97,11 +97,11 @@ export function jsTexts(src) {
     if (c !== undefined && c.includes('${')) bad.push(c)
     return unescapeJs(s)
   }
-  for (const m of src.matchAll(new RegExp(String.raw`(?<![\w.$])(?:t|mark)\(\s*${STR}`, 'g'))) {
+  for (const m of src.matchAll(new RegExp(String.raw`(?<![\w.$])(?:tu?|mark)\(\s*${STR}`, 'g'))) {
     const s = lit(m[1], m[2], m[3])
     if (!out.has(s)) out.set(s, s)
   }
-  for (const m of src.matchAll(new RegExp(String.raw`(?<![\w.$])tn\([^,]+,\s*${STR}\s*,\s*${STR}`, 'g'))) {
+  for (const m of src.matchAll(new RegExp(String.raw`(?<![\w.$])tnu?\([^,]+,\s*${STR}\s*,\s*${STR}`, 'g'))) {
     const one = lit(m[1], m[2], m[3])
     const other = lit(m[4], m[5], m[6])
     out.set(one, { one, other })

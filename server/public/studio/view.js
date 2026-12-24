@@ -9,9 +9,9 @@
 
 import { cutOnFace, cutsKept, movedTo, reachOf } from '../cutmath.js'
 import { legendGradient } from '../deviation.js'
-import { num } from '../format.js'
 import { lights } from '../facemesh.js'
 import { t, tn } from '../i18n.js'
+import { len, lenText, tu } from '../lengths.js'
 import { api, bytes, jobId } from './api.js'
 import { showBox } from '../scalebar.js'
 import { emit, featureFull, on, session, showWith } from './session.js'
@@ -152,7 +152,7 @@ function syncBar() {
   $('#st-bar-ticks').replaceChildren(
     ...[d.R, d.T, 0, -d.T, -d.R].map((v) => {
       const s = document.createElement('span')
-      s.textContent = `${v > 0 ? '+' : v < 0 ? '−' : ''}${num(Math.abs(v), v === 0 ? 0 : digits)}`
+      s.textContent = `${v > 0 ? '+' : v < 0 ? '−' : ''}${v === 0 ? 0 : len(Math.abs(v), digits)}`
       s.style.top = at(v)
       return s
     }),
@@ -425,8 +425,8 @@ function initCut() {
     range.min = String(reach.min)
     range.max = String(reach.max)
     range.value = String(cut.at)
-    $('#st-cut-say').textContent = `${num(cut.at, 1)} mm`
-    $('#st-cut-say').title = cut.axis === 'face' ? t('How deep from the face clicked, mm') : ''
+    $('#st-cut-say').textContent = lenText(cut.at, 1)
+    $('#st-cut-say').title = cut.axis === 'face' ? tu('How deep from the face clicked, mm') : ''
     for (const a of box.querySelectorAll('[data-axis]')) a.setAttribute('aria-pressed', String(!asking && a.dataset.axis === cut.axis))
     onFace.setAttribute('aria-pressed', String(asking || cut.axis === 'face'))
     $('#st-cut-flip').setAttribute('aria-pressed', String(cut.flip))

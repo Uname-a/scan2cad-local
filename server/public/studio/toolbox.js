@@ -11,6 +11,7 @@
 
 import { studioHelp } from '../guidetopics.js'
 import { mark, t } from '../i18n.js'
+import { saySizes } from '../lengths.js'
 import { tell } from '../say.js'
 import { ask } from '../ui.js'
 import { drawAnswer } from './answer.js'
@@ -355,7 +356,7 @@ function focusForm() {
 /** One line under the form; bad: something is wrong. */
 function say(text, { bad = false, warn = false } = {}) {
   if (!box) return
-  box.el.said.textContent = text
+  box.el.said.textContent = saySizes(text)
   box.el.said.className = `tb-say${bad ? ' bad' : warn ? ' warn' : ''}`
 }
 /** What is wrong, by the fields it names; what names none under the form. */

@@ -6,6 +6,7 @@
 import { $, detail, viewer } from '../app/core.js'
 import { num } from '../format.js'
 import { language, t } from '../i18n.js'
+import { lenText } from '../lengths.js'
 import { MAX_MARKED_SHARE, packBits, toBase64, unpackPoints } from '../marks.js'
 import { openTool } from './bar.js'
 
@@ -59,7 +60,7 @@ function markRadius() {
 }
 function showMarkSize() {
   const r = markRadius()
-  const text = `${num(2 * r, 2 * r < 10 ? 1 : 0)} mm`
+  const text = lenText(2 * r, 2 * r < 10 ? 1 : 0)
   $('#mk-size-mm').textContent = text
   $('#mk-size').setAttribute('aria-valuetext', text)
   viewer?.marks().setRadius(r)

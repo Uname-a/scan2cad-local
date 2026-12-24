@@ -4,6 +4,7 @@
 
 import { $, api, detail, esc, level, mmText, selected, setViewer, state, viewer } from './core.js'
 import { mark, t } from '../i18n.js'
+import { inches } from '../lengths.js'
 import { MOUSE_STYLES, keyAction, styleName } from '../navstyles.js'
 import { showBox } from '../scalebar.js'
 import { showAxes } from '../tools/axes.js'
@@ -41,7 +42,7 @@ export function showSections(job, result) {
     const lvl = $('#s-level').value
     const has = list.some((s) => s.plane === plane && String(s.level) === lvl)
     $('#s-big').hidden = !has
-    if (has) $('#s-big').href = $('#s-img').src = `/api/jobs/${job.id}/sections/${plane}/${lvl}.svg?t=${encodeURIComponent(job.finished ?? '')}`
+    if (has) $('#s-big').href = $('#s-img').src = `/api/jobs/${job.id}/sections/${plane}/${lvl}.svg?t=${encodeURIComponent(job.finished ?? '')}${inches() ? '&in' : ''}`
     $('#s-dxf').href = `/api/jobs/${job.id}/sections/${plane}/${lvl}.dxf`
   }
   $('#s-plane').onchange = draw

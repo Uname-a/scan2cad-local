@@ -5,6 +5,7 @@
 
 import { dateTimeText } from './format.js'
 import { t, tn } from './i18n.js'
+import { lenAsIs, tu } from './lengths.js'
 import { liveLetGo } from './live.js'
 import { ask, notify, fail } from './ui.js'
 import { compareTable } from './choices.js'
@@ -70,7 +71,7 @@ function render() {
     .map((v) => {
       const same = v.n !== 'now' && v.finished === list.now?.finished
       const at = `/api/jobs/${list.id}/versions/${v.n}`
-      const score = Number.isFinite(v.withinT) ? t('{pct} % within ±{T} mm', { pct: v.withinT, T: v.T }) : ''
+      const score = Number.isFinite(v.withinT) ? tu('{pct} % within ±{T} mm', { pct: v.withinT, T: lenAsIs(v.T) }) : ''
       return `<li data-n="${v.n}">
         <img src="${at}/picture?t=${encodeURIComponent(v.finished)}" alt="" loading="lazy">
         <div><b>${esc(nameOf(v.n))}</b>${same ? ` <span class="pill">${esc(t('the same as now'))}</span>` : ''} <time class="dim small">${esc(dateTimeText(v.finished))}</time>

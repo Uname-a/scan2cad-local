@@ -215,7 +215,8 @@ record names. `{ record: null, changed: [] }` for a part with no record.
 ### `POST /api/parts/csv` and `POST /api/parts/steps`
 
 Several parts at once: `{ ids: [...] }`. `csv` answers a CSV of their results
-and their own fields (`Scan2CAD-parts.csv`). `steps` answers their STEPs in one zip
+and their own fields (`Scan2CAD-parts.csv`); its two lengths are in mm, or in
+inches where Settings show sizes in them, and its head says which. `steps` answers their STEPs in one zip
 (`Scan2CAD-steps.zip`), with the header `X-Parts-Without` saying how many had
 no STEP; `404` when none had one.
 

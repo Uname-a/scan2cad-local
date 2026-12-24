@@ -6,8 +6,8 @@
 // part with no such place but angles off is walked round by those.
 
 import { $, FINISHED, detail, esc, level, shownJob, viewer } from './core.js'
-import { num } from '../format.js'
 import { t, tn } from '../i18n.js'
+import { areaNum, len, tu, volumeNum } from '../lengths.js'
 import { placeSentence, placesOf, sightOf, wrongAt } from '../places.js'
 import { openTool, openToolNamed } from '../tools/bar.js'
 import { hintAt } from '../tools/hints.js'
@@ -46,7 +46,7 @@ addMarks('places', {
   },
 })
 
-const sentenceOf = (stop, sight) => (stop.angle ? stop.angle.plain : placeSentence(stop.place, sight, { t, num, inspect: Boolean(detail.result?.inspect) }))
+const sentenceOf = (stop, sight) => (stop.angle ? stop.angle.plain : placeSentence(stop.place, sight, { t: tu, num: len, inspect: Boolean(detail.result?.inspect) }))
 
 /** Turn the view to a stop of the walk, mark it and say it. */
 function show(i) {
@@ -96,10 +96,10 @@ export function showWhere() {
 /** The numbers of a place as the report's table has them. */
 const figures = (p) =>
   [
-    p.mm === null ? '' : t('{mm} mm deep', { mm: num(p.mm, 2) }),
-    p.mm3 === null ? '' : t('{n} mm³', { n: num(p.mm3, 1) }),
-    p.area === null ? '' : t('{n} mm²', { n: num(p.area, 1) }),
-    p.at ? t('at ({at}) mm', { at: p.at.map((v) => num(v, 1)).join('; ') }) : '',
+    p.mm === null ? '' : tu('{mm} mm deep', { mm: len(p.mm, 2) }),
+    p.mm3 === null ? '' : tu('{n} mm³', { n: volumeNum(p.mm3, 1) }),
+    p.area === null ? '' : tu('{n} mm²', { n: areaNum(p.area, 1) }),
+    p.at ? tu('at ({at}) mm', { at: p.at.map((v) => len(v, 1)).join('; ') }) : '',
     p.madeBy ? t('made by {feature}', { feature: p.madeBy }) : '',
   ]
     .filter(Boolean)

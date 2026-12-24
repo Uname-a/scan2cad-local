@@ -9,6 +9,7 @@
 
 import fs from 'node:fs'
 import { signedDistancesApart } from './scanwork.js'
+import { MM_PER_INCH, sizesIn } from '../public/lengths.js'
 
 // Each section drawn on the axes a drawing would use, in the run's coordinates (origin 0): seen from
 // above (x across, y up), from the front (x across, z up), from the side (y across, z up).
@@ -193,7 +194,8 @@ export function axisName(dir) {
 }
 
 /** A section as SVG: the outline over the scan points, coloured by deviation; fitted into width × maxHeight px. */
-export function sectionSvg(s, { width = 640, maxHeight = 0.75 * width, T = s.stats.T } = {}) {
+export function sectionSvg(s, { width = 640, maxHeight = 0.75 * width, T = s.stats.T, sizes = 'mm' } = {}) {
+  const sz = sizesIn(sizes, { num: (v, places) => v.toFixed(places) })
   const all = [...s.part.flatMap((c) => c.pieces.flatMap(piecePoints)), ...s.scan.map((p) => [p[0], p[1]])]
   const lo = [Math.min(...all.map((p) => p[0])), Math.min(...all.map((p) => p[1]))]
   const hi = [Math.max(...all.map((p) => p[0])), Math.max(...all.map((p) => p[1]))]
@@ -212,10 +214,12 @@ export function sectionSvg(s, { width = 640, maxHeight = 0.75 * width, T = s.sta
   const an = axisName(s.frame?.u) ?? AXIS_NAMES[s.plane][0].toLowerCase()
   const bn = axisName(s.frame?.v) ?? AXIS_NAMES[s.plane][1].toLowerCase()
   // The scale bar: the longest of 1, 2 or 5 × 10ⁿ mm within a quarter of the part.
-  const p10 = Math.pow(10, Math.floor(Math.log10(span / 4)))
-  const bar = [5, 2, 1].map((k) => k * p10).find((b) => b <= span / 4) ?? p10
-  const scaleBar = `<line x1="${pad}" y1="${height - 8}" x2="${(pad + bar * scale).toFixed(1)}" y2="${height - 8}" stroke="#5b6475" stroke-width="2"/><text x="${(pad + bar * scale + 4).toFixed(1)}" y="${height - 4}" font-size="10" fill="#5b6475">${bar} mm</text>`
-  const label = `<text x="${pad}" y="14" font-size="11" fill="#5b6475">${s.plane} at ${s.level} % (${an} →, ${bn} ↑;${s.plane === 'XY' ? 'z' : s.plane === 'XZ' ? 'y' : 'x'} = ${s.offset} mm) · within ±${T} mm: ${s.stats.withinT ?? '–'} %, worst ${s.stats.max ?? '–'} mm</text>`
+  const one = sz.inches ? MM_PER_INCH : 1
+  const p10 = Math.pow(10, Math.floor(Math.log10(span / 4 / one)))
+  const bar = ([5, 2, 1].map((k) => k * p10).find((b) => b <= span / 4 / one) ?? p10) * one
+  const scaleBar = `<line x1="${pad}" y1="${height - 8}" x2="${(pad + bar * scale).toFixed(1)}" y2="${height - 8}" stroke="#5b6475" stroke-width="2"/><text x="${(pad + bar * scale + 4).toFixed(1)}" y="${height - 4}" font-size="10" fill="#5b6475">${sz.inches ? `${Number((bar / one).toPrecision(1))} in` : `${bar} mm`}</text>`
+  const words = (text) => sz.say(text)
+  const label = `<text x="${pad}" y="14" font-size="11" fill="#5b6475">${s.plane} at ${s.level} % (${an} →, ${bn} ↑;${s.plane === 'XY' ? 'z' : s.plane === 'XZ' ? 'y' : 'x'} ${words(`= ${s.offset} mm) · within ±${T} mm: ${s.stats.withinT ?? '–'} %, worst ${s.stats.max ?? '–'} mm`)}</text>`
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="#fff"/>${dots}${outline}${scaleBar}${label}</svg>`
 }
 

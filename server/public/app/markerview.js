@@ -14,6 +14,7 @@ import { OrbitControls } from '../vendor/three/OrbitControls.js'
 import { driveByMouse } from '../navmouse.js'
 import { $, esc } from './core.js'
 import { t } from '../i18n.js'
+import { saySizes } from '../lengths.js'
 import { fail } from '../ui.js'
 import { mouseStyle } from './view.js'
 
@@ -268,7 +269,7 @@ export async function showLayout(s, r) {
     GRADES.map((g, i) => `<span><i style="background:${g.colour}"></i>${esc(g.say())} (${(r.dots ?? []).filter((d) => d[3] === i).length})</span>`).join('') +
     `<span><i class="ml-add" style="background:${ADD}"></i>${esc(t('One more marker here'))}</span>`
   $('#ml-list').innerHTML = r.findings.length
-    ? r.findings.map((f, k) => `<li data-k="${k}" tabindex="0"><b>${k + 1}</b> ${esc(t(f.say.key, f.say.vars))}</li>`).join('')
+    ? r.findings.map((f, k) => `<li data-k="${k}" tabindex="0"><b>${k + 1}</b> ${esc(saySizes(t(f.say.key, f.say.vars)))}</li>`).join('')
     : `<li class="dim">${esc(t('Nothing in the layout to change.'))}</li>`
   dlg.showModal()
   view ??= makeView()

@@ -14,8 +14,8 @@ import { faceEdits, sendTree, trackChanges, tree, treeEdits } from '../app/tree.
 import { undoBy } from '../app/undotools.js'
 import { showLook } from '../app/view.js'
 import { touching } from '../facemesh.js'
-import { num } from '../format.js'
 import { t, tn } from '../i18n.js'
+import { areaNum, tnu } from '../lengths.js'
 import { liveNow, liveOff, liveOn, liveOpen } from '../live.js'
 import { openTool } from './bar.js'
 
@@ -75,7 +75,7 @@ export function showFaceEdits() {
   const busy = working || Boolean(tree?.busy) || !tree?.data
   const area = picked.reduce((s, i) => s + faces[i].area, 0)
   const apart = picked.length > 1 && !touching(faces, picked)
-  $('#f-picked').textContent = working ? t('Trying it on the part…') : picked.length ? tn(picked.length, '{n} face picked, {area} mm²', '{n} faces picked, {area} mm²', { area: num(area, area < 10 ? 2 : 0) }) : t('Click the faces to edit.')
+  $('#f-picked').textContent = working ? t('Trying it on the part…') : picked.length ? tnu(picked.length, '{n} face picked, {area} mm²', '{n} faces picked, {area} mm²', { area: areaNum(area, area < 10 ? 2 : 0) }) : t('Click the faces to edit.')
   $('#f-combine').disabled = busy || picked.length < 2 || apart
   $('#f-delete').disabled = busy || !picked.length
   $('#f-clear').disabled = working || !picked.length

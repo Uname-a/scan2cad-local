@@ -11,7 +11,7 @@
 // of the scan.
 
 import { t, tn } from '../i18n.js'
-import { num } from '../format.js'
+import { len, tu, unitWord } from '../lengths.js'
 import { materialSide, scanCut } from '../sketchmath.js'
 import { pickResolver } from './formmodel.js'
 import { call, session } from './session.js'
@@ -73,8 +73,8 @@ export function cutForm(el, host) {
   where.value = 'z'
   const face = make('button', { class: 'small', text: t('Pick a face'), title: t('Click a flat face of the part in the view') })
   const range = make('input', { type: 'range', step: 'any', 'aria-label': t('Distance along the plane’s normal') })
-  const at = make('input', { type: 'number', id: 'cut-at', step: '0.1' })
-  const T = make('input', { type: 'number', id: 'cut-T', step: '0.01', min: '0', value: String(session.T ?? 0.1) })
+  const at = make('input', { type: 'number', id: 'cut-at', 'data-mm': '', step: '0.1' })
+  const T = make('input', { type: 'number', id: 'cut-T', 'data-mm': '', step: '0.01', min: '0', value: String(session.T ?? 0.1) })
   const fit = make('button', { class: 'small', text: t('Fit lines and arcs') })
   const said = make('p', { class: 'cut-said', role: 'status' })
   // On a fitted plane itself: which side the scan is read on, and the other.
@@ -86,11 +86,11 @@ export function cutForm(el, host) {
       { class: 'cut-form' },
       make('h3', { text: t('Where to cut') }),
       make('div', { class: 'cut-line' }, make('label', { for: 'cut-where', text: t('Plane') }), where, face),
-      make('div', { class: 'cut-line' }, make('label', { for: 'cut-at', text: t('Distance') }), at, make('span', { class: 'dim', text: 'mm' })),
+      make('div', { class: 'cut-line' }, make('label', { for: 'cut-at', text: t('Distance') }), at, make('span', { class: 'dim', text: unitWord() })),
       range,
       inside,
       make('h3', { text: t('What to make from it') }),
-      make('div', { class: 'cut-line' }, make('label', { for: 'cut-T', text: t('Tolerance') }), T, make('span', { class: 'dim', text: 'mm' }), fit),
+      make('div', { class: 'cut-line' }, make('label', { for: 'cut-T', text: t('Tolerance') }), T, make('span', { class: 'dim', text: unitWord() }), fit),
       said,
     ),
   )
@@ -263,7 +263,7 @@ export function cutForm(el, host) {
       if (!counts.length) return unfit(t('Nothing here to fit lines and arcs to.'))
       const off = Math.max(...pieces.map((p) => p.residual?.max).filter(Number.isFinite))
       now.fitted = { pieces }
-      said.textContent = [`${counts.join(', ')}.`, Number.isFinite(off) ? t('The scan strays {n} mm from them at most.', { n: num(off, off < 0.01 ? 3 : 2) }) : ''].filter(Boolean).join(' ')
+      said.textContent = [`${counts.join(', ')}.`, Number.isFinite(off) ? tu('The scan strays {n} mm from them at most.', { n: len(off, off < 0.01 ? 3 : 2) }) : ''].filter(Boolean).join(' ')
       fit.disabled = false
       show()
       host.sync()

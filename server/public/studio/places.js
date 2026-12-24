@@ -3,8 +3,8 @@
 // click turns the view to the place and marks it by its number. The list, its
 // words and where a place is looked at from are the main window's (places.js).
 
-import { num } from '../format.js'
 import { t, tn } from '../i18n.js'
+import { len, tu, volumeNum } from '../lengths.js'
 import { placeSentence, placesOf, sightOf } from '../places.js'
 import { on } from './session.js'
 import { make } from './shell-ui.js'
@@ -32,8 +32,8 @@ export function drawPlaces(el, review) {
   const surface = viewer()?.surface() ?? null
   const rows = list.map((p) => {
     const sight = p.at ? sightOf(p.at, surface) : null
-    const facts = [p.mm3 === null ? '' : t('{n} mm³', { n: num(p.mm3, 1) }), p.madeBy ? t('made by {feature}', { feature: p.madeBy }) : ''].filter(Boolean).join(' · ')
-    const row = make('button', { class: 'place', 'aria-pressed': 'false', disabled: !sight }, make('span', { class: `pin ${p.kind}`, text: p.n }), make('span', {}, placeSentence(p, sight, { t, num }), facts ? make('br') : null, facts ? make('span', { class: 'dim small', text: facts }) : null))
+    const facts = [p.mm3 === null ? '' : tu('{n} mm³', { n: volumeNum(p.mm3, 1) }), p.madeBy ? t('made by {feature}', { feature: p.madeBy }) : ''].filter(Boolean).join(' · ')
+    const row = make('button', { class: 'place', 'aria-pressed': 'false', disabled: !sight }, make('span', { class: `pin ${p.kind}`, text: p.n }), make('span', {}, placeSentence(p, sight, { t: tu, num: len }), facts ? make('br') : null, facts ? make('span', { class: 'dim small', text: facts }) : null))
     row.onclick = () => {
       for (const r of rows) r.setAttribute('aria-pressed', String(r === row))
       setLook('deviation')

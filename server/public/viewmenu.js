@@ -7,6 +7,7 @@
 
 import { onLongPress } from './fingers.js'
 import { t } from './i18n.js'
+import { MM_PER_INCH, inches, tu } from './lengths.js'
 import { FACES } from './viewcube.js'
 
 const RIGHT = 2
@@ -67,15 +68,15 @@ export function sideItem(name, show) {
   return f ? { label: f.label(), title: f.title(), run: () => show(name) } : null
 }
 
-/** A point as copied: x, y, z in mm, three decimals, a full stop in each whatever the language. */
-export const pointText = (p) => p.map((v) => (Math.abs(v) < 0.0005 ? 0 : v).toFixed(3)).join(', ')
+/** A point as copied: x, y, z in mm, three decimals (in inches four), a full stop in each whatever the language. */
+export const pointText = (p) => p.map((v) => (Math.abs(v) < 0.0005 ? 0 : v)).map((v) => (inches() ? (v / MM_PER_INCH).toFixed(4) : v.toFixed(3))).join(', ')
 /** "Copy this point"; done(text) and failed(err) say how it went (ui.js notify, fail). */
 export function copyItem(point, done, failed) {
   const text = pointText(point)
   return {
     label: t('Copy this point'),
-    title: t('{at} mm, in the part’s axes', { at: text }),
-    run: () => navigator.clipboard.writeText(text).then(() => done(t('Copied: {at} mm, in the part’s axes', { at: text })), failed),
+    title: tu('{at} mm, in the part’s axes', { at: text }),
+    run: () => navigator.clipboard.writeText(text).then(() => done(tu('Copied: {at} mm, in the part’s axes', { at: text })), failed),
   }
 }
 

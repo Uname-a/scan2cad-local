@@ -5,6 +5,7 @@
 
 import { num } from '../format.js'
 import { t } from '../i18n.js'
+import { inches, len, saySizes, unitWord } from '../lengths.js'
 import { ask } from '../ui.js'
 import { on, session } from './session.js'
 import { run } from './shell-act.js'
@@ -55,11 +56,11 @@ function menu(p, at) {
   ], { label: p.name })
 }
 
-const said = (id) => (refused?.id === id ? make('p', { class: 'st-refused', role: 'alert', text: refused.text }) : null)
+const said = (id) => (refused?.id === id ? make('p', { class: 'st-refused', role: 'alert', text: saySizes(refused.text) }) : null)
 
 function row(p) {
   const users = usersOf(p)
-  const field = make('input', { type: 'text', spellcheck: 'false', 'aria-label': t('Expression of {name}', { name: p.name }), 'aria-invalid': refused?.id === p.id ? 'true' : null, 'data-key': `p${p.id}` })
+  const field = make('input', { type: 'text', spellcheck: 'false', 'aria-label': t('Expression of {name}', { name: p.name }), 'aria-invalid': refused?.id === p.id ? 'true' : null, 'data-key': `p${p.id}`, ...(p.unit === 'mm' ? { 'data-mm': '', 'data-said': '', title: inches() ? t('In inches: 0.25, 1/4 or 6.35 mm. A number inside a formula is in millimetres.') : null } : {}) })
   field.value = refused?.id === p.id ? refused.typed : p.expression
   field.disabled = session.busy
   field.addEventListener('keydown', (e) => {
@@ -74,7 +75,7 @@ function row(p) {
   field.addEventListener('blur', () => refused?.id === p.id && field.value === p.expression && set(p, p.expression))
   const more = make('button', { class: 'ghost st-more', 'aria-haspopup': 'menu', title: t('More'), 'aria-label': t('What to do with {name}', { name: p.name }) }, picture('more'))
   more.onclick = () => menu(p, more)
-  const value = `${num(p.value)}${p.unit ? ` ${p.unit}` : ''}`
+  const value = `${p.unit === 'mm' ? len(p.value) : num(p.value)}${p.unit ? ` ${unitWord(p.unit)}` : ''}`
   return make(
     'li',
     { class: 'st-param' },
@@ -95,9 +96,12 @@ function adding() {
     f.addEventListener('keydown', (e) => e.key === 'Enter' && add())
     return f
   }
+  // In inches a plain number is a length in them, as in the rows above; a formula is the engine's, in mm.
+  const value = field('expression', inches() ? t('0.5 in, or 2 * width') : t('12 mm, or 2 * width'), t('Its value or expression'))
+  if (inches()) value.dataset.mm = ''
   const b = make('button', { class: 'small', title: t('Add a parameter'), 'aria-label': t('Add a parameter'), disabled: session.busy }, picture('plus'))
   b.onclick = add
-  return make('li', { class: 'st-param st-padd' }, field('name', t('new name'), t('The new parameter’s name')), field('expression', t('12 mm, or 2 * width'), t('Its value or expression')), b, said(0))
+  return make('li', { class: 'st-param st-padd' }, field('name', t('new name'), t('The new parameter’s name')), value, b, said(0))
 }
 
 function draw() {

@@ -9,6 +9,7 @@
 
 import { dateText, dateTimeText, num, usd } from './format.js'
 import { t, tn } from './i18n.js'
+import { len, tu, unitWord, volumeNum } from './lengths.js'
 import { ask, notify, fail } from './ui.js'
 import { nextCalibration, resetCalibration } from './calibration.js'
 
@@ -185,8 +186,8 @@ export function renderJob(job, result) {
   const improve = `<button type="button" id="d-route-improve">${esc(t('Improve with an AI model'))}</button>`
   box.classList.toggle('quiet', !beyond)
   box.innerHTML = beyond
-    ? `<span>${esc(t('Made by the built-in route, which suits extruded and turned parts: profiles, their rounds and holes. This part fits {pct} % of the scan within ±{T} mm: teeth, ribs and cast or moulded shapes need an AI model.', { pct: num(within), T: num(T) }))}</span> ${improve} <button type="button" id="d-route-ai">${esc(t('Build again with an AI model…'))}</button>`
-    : `<span>${esc(t('Made by the built-in route, with no AI model: {pct} % of the scan within ±{T} mm. An AI model can start from this part and add what it lacks.', { pct: num(within), T: num(T) }))}</span> ${improve}`
+    ? `<span>${esc(tu('Made by the built-in route, which suits extruded and turned parts: profiles, their rounds and holes. This part fits {pct} % of the scan within ±{T} mm: teeth, ribs and cast or moulded shapes need an AI model.', { pct: num(within), T: len(T) }))}</span> ${improve} <button type="button" id="d-route-ai">${esc(t('Build again with an AI model…'))}</button>`
+    : `<span>${esc(tu('Made by the built-in route, with no AI model: {pct} % of the scan within ±{T} mm. An AI model can start from this part and add what it lacks.', { pct: num(within), T: len(T) }))}</span> ${improve}`
   $('#d-route-ai')?.addEventListener('click', () => openAgain({ ai: true }).catch(fail))
   $('#d-route-improve').onclick = async () => {
     try {
@@ -301,7 +302,7 @@ async function compareLive() {
 /** Two runs' figures side by side (server compare.js), the better marked at each row: the table's inside. heads: what each is called. */
 export function compareTable(c, heads) {
   const [a, b] = c.runs
-  const mm = (x, d = 3) => (x === null || x === undefined ? '—' : `${num(x, d)} mm`)
+  const mm = (x, d = 3) => (x === null || x === undefined ? '—' : `${len(x, d)} ${unitWord()}`)
   const cell = (row, side) => {
     const v = row[side]
     if (v === null || v === undefined) return '—'
@@ -313,7 +314,7 @@ export function compareTable(c, heads) {
         return mm(v)
       case 'missing':
       case 'excess':
-        return `${num(v, 1)} mm³`
+        return `${volumeNum(v, 1)} ${unitWord('mm³')}`
       case 'cost': {
         const f = c.runs[side === 'a' ? 0 : 1].cost
         return f ? `${f.known ? '' : '≥'}${usd(f.usd)}` : usd(0)
@@ -328,7 +329,7 @@ export function compareTable(c, heads) {
   const how = (f) => (f.builtIn ? t('Built-in route (no AI model)') : f.model || '—')
   const head = `<tr><th></th><th>${esc(heads[0])}</th><th>${esc(heads[1])}</th></tr>`
   const model = `<tr><th>${esc(t('Model'))}</th><td>${esc(how(a))}</td><td>${esc(how(b))}</td></tr>`
-  const tol = `<tr><th>${esc(t('Tolerance'))}</th><td>${a.T === null ? '—' : `±${num(a.T)} mm`}</td><td>${b.T === null ? '—' : `±${num(b.T)} mm`}</td></tr>`
+  const tol = `<tr><th>${esc(t('Tolerance'))}</th><td>${a.T === null ? '—' : `±${len(a.T)} ${unitWord()}`}</td><td>${b.T === null ? '—' : `±${len(b.T)} ${unitWord()}`}</td></tr>`
   const rows = c.rows.map((r) => `<tr><th>${esc(NAMES[r.key] ?? r.key)}</th><td${r.better === 'a' ? ' class="win"' : ''}>${esc(cell(r, 'a'))}</td><td${r.better === 'b' ? ' class="win"' : ''}>${esc(cell(r, 'b'))}</td></tr>`).join('')
   return head + model + tol + rows
 }

@@ -144,5 +144,5 @@ test('the share made up rather than scanned, and which files carry it (CLEANUP.m
   const r = reportOf(state({ how: 'closed by its normals', drawnAcross: 100, madeUp: { area: 120, share: 0.214, reach: 0.6 } }))
   assert.equal(r.mesh.madeUp.share, 0.214)
   assert.equal(reportOf(state({ how: 'closed by its normals' })).mesh.madeUp, null)
-  assert.match(reportHtml(r), /21\.4 % of its surface made up rather than scanned: amber in the PLY, OBJ and GLB/)
+  assert.match(reportHtml(r), /21\.4 % of its surface made up rather than scanned: amber in the PLY, OBJ, GLB and 3MF/)
 })

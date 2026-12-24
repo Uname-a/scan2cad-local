@@ -644,7 +644,7 @@ is not measured (the wrap's bridges). `even`, where asked: `{ from, to, size,
 adaptive, deviation: { max, p999, rms }, ms }`, the triangles before and after,
 the size in mm and how far the mesh as made lies from the new, mm. `madeUp: { area, share, reach }`: what
 of the mesh is made up rather than scanned, each triangle whose middle lies
-further than `reach` mm from every cleaned point; the PLY, OBJ and GLB are
+further than `reach` mm from every cleaned point; the PLY, OBJ, GLB and 3MF are
 coloured by it, amber made up and grey scanned; where the points have colours,
 each scanned vertex takes its nearest point's. `texture`, where one was laid
 on: `{ kept, baked, width, height, picture }`, the triangles that kept the

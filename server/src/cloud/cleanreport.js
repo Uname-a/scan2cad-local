@@ -184,7 +184,8 @@ ${shapedWords ? `<p>${H(shapedWords)}</p>` : ''}
 ${k71Words ? `<p>${H(k71Words)}</p>` : ''}
 ${Object.keys(m.holesLeft).length ? `<p>${H(t(mark('Left open:')))} ${Object.entries(m.holesLeft).map(([k, n]) => H((KIND[k] ?? KIND.unknown)(n))).join(', ')}${m.leftOnPurpose?.length ? `. ${H(tn(m.leftOnPurpose.length, '{n} of them on purpose.', '{n} of them on purpose.', { n: fmt(m.leftOnPurpose.length) }))}` : ''}</p>` : ''}
 ${m.steps.length ? `<table><tr><th>${H(t(mark('Mesh step')))}</th><th>${H(t(mark('Made')))}</th></tr>${m.steps.map((s) => `<tr><td>${H(t(s.words))}${s.enabled ? '' : ` (${H(t(mark('off')))})`}${s.error ? ` — ${H(sz.say(s.error))}` : H(meshDid(s))}</td><td>${H(by[s.by] ?? s.by)}</td></tr>`).join('')}</table>` : ''}
-${m.madeUp ? `<p>${H(t(mark('{pct} % of its surface made up rather than scanned: amber in the PLY, OBJ and GLB; the STL and 3MF carry no colour.'), { pct: (100 * m.madeUp.share).toFixed(1) }))}</p>` : ''}
+${m.madeUp ? `<p>${H(t(mark('{pct} % of its surface made up rather than scanned: amber in the PLY, OBJ, GLB and 3MF; the STL carries no colour.'), { pct: (100 * m.madeUp.share).toFixed(1) }))}</p>` : ''}
+${m.otherSide?.points ? `<p>${H(t(mark('{n} points brought from the part’s other side, across its mirror plane, where there was no scan.'), { n: fmt(m.otherSide.points) }))}${m.otherSide.rms !== undefined ? ` ${H(t(mark('Where both sides were scanned they lie {mm} mm off each other.'), { mm: L(m.otherSide.rms) }))}` : ''}${m.otherSide.ends ? ` ${H(t(mark('Where the middle lies was told only by where its faces end: to a few tenths of a millimetre.')))}` : ''}</p>` : ''}
 <p class="dim">${H(m.files.join(', '))}</p>` : ''}
 </body></html>`
 }

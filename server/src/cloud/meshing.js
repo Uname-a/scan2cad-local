@@ -30,7 +30,9 @@
 //   holes for the mesh's steps to fill. Every scan must be a mesh, and the
 //   steps must not have moved its points (smoothing, scaling).
 // The mesh made from the cloud is kept (clean/mesh-raw.stl) with what it was
-// made from, so a change to the mesh's steps alone does not make it again.
+// made from, so a change to the mesh's steps alone does not make it again; and
+// so is each mesh its steps left (meshplayed.js), so that a change plays only
+// the steps that are new.
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -39,7 +41,7 @@ import { cleanDir, writePly } from './clean.js'
 import { readCloud, readHeader } from './store.js'
 import { bodiesDir, boresOf, scaledCopies } from './meshfit.js'
 import { MESH_OPS, checkMeshStep } from './meshops.js'
-import { TEXTURED_FORMATS, stlArea, stlMeasures, writeMeshAs } from './files.js'
+import { TEXTURED_FORMATS, stlArea, stlMeasures } from './files.js'
 import { madeUpOf } from './madeup.js'
 import { closeCloudApart, cloudToSplatsApart } from '../cloudwork.js'
 import { isGone, throughFreeze } from '../afresh.js'
@@ -48,6 +50,7 @@ import { whole } from '../spilled.js'
 import { leftOpen } from '../../public/clean/holes.js'
 import { apart } from './work.js'
 import { takeTrianglesApart } from './triangles.js'
+import { keepPlayed, playedKeys, playedMesh } from './meshplayed.js'
 
 /**
  * Meshing's quality: how many of the cloud's points it is made from at most, and the closing grid's cells kept near the
@@ -94,6 +97,30 @@ function rawKey(dir, mesh) {
   const h = readHeader(path.join(cleanDir(dir), 'result.s2cc'))
   // Half-closed is made as open: its holes are shut after.
   return crypto.createHash('sha1').update(JSON.stringify([h.count, h.steps, h.bounds, mesh.method === 'half' ? 'open' : mesh.method, mesh.quality])).digest('hex').slice(0, 16)
+}
+
+/** Raised when what a step does to the mesh changes: a mesh kept from before is then played again (meshplayed.js). */
+const PLAYED = 1
+/** The mesh's steps that change it, in turn: one left open changes none, and a copy at another scale is made of the mesh as it ends. */
+const playedOf = (steps) => (steps ?? []).filter((s) => s.enabled && !['leave', 'scaled'].includes(s.op))
+
+/** The steps that open the mesh from its file before they begin (take and within, below), whatever was played before them. */
+const fromFile = (s) => ['delete', 'keep'].includes(s.op) || (s.op === 'smooth' && s.params.spheres?.length > 1)
+
+/** The keys the mesh as made and after each of its steps is kept by (meshplayed.js): of all that decides what it is. */
+function keysOf(dir, mesh, { spacing, fillUnder }) {
+  const body = (s) => {
+    try {
+      const st = fs.statSync(path.join(bodiesDir(dir), s.params.file))
+      return [st.size, Math.round(st.mtimeMs)]
+    } catch {
+      return null
+    }
+  }
+  return playedKeys(
+    [PLAYED, rawKey(dir, mesh), mesh.method, mesh.holes, mesh.spikes, mesh.even, mesh.size, mesh.detail, mesh.triangles, spacing, fillUnder, leftOpen(mesh.steps).map(({ centre, across, perimeter }) => [centre, across, perimeter])],
+    playedOf(mesh.steps).map((s) => [s.op, s.params, s.op === 'body' ? body(s) : null]),
+  )
 }
 
 /**
@@ -317,17 +344,30 @@ async function meshOnce({ dir, name, mesh, engine, settings, signal, log, stage 
       return null
     }
   }
-  await startEngine(engine, { log, signal })
-  await call('session_reset', { discard: true })
+  // The cloud's spacing, as its scans were read: what a smoothing's default size is reckoned from.
+  const spacing = settings?.spacing ?? 0.3
+  const fillUnder = settings?.holeSize ?? 8
+  // STUDIO.md W76: the mesh as the list's steps left it before, as far along it as one is kept.
+  const keys = keysOf(dir, mesh, { spacing, fillUnder })
+  // Gone on from only where that gives the mesh all the steps would. A file joins corners at one place that the engine
+  // may hold apart (two rims that touch): of a mesh where it does, a step not from the file is played after the others.
+  const list = playedOf(mesh.steps)
+  const kept = mesh.raw?.key === rawKey(dir, mesh) && fs.existsSync(rawFile(dir)) ? playedMesh(cleanDir(dir), keys, (at, { same }) => at === list.length || same || fromFile(list[at])) : null
+  // All of it, as an Undo finds it: nothing to play, and nothing to ask the engine but a copy at another scale.
+  const asBefore = kept?.at === keys.length - 1 ? kept.record.read : null
+  if (!asBefore || (mesh.steps ?? []).some((s) => s.enabled && s.op === 'scaled')) {
+    await startEngine(engine, { log, signal })
+    await call('session_reset', { discard: true })
+  }
   stage('mesh', 70)
   const raw = await rawMesh({ dir, mesh, raw: mesh.raw, call, tryCall, log, signal })
   onRaw(raw)
   // How long a change to the mesh takes, all of it but the mesh made from the points: said before the next one.
   const began = Date.now()
   // CLEANUP.md K71: spikes taken off the mesh as made, in a worker, before the engine opens it.
-  let made = rawFile(dir)
-  let spikes = null
-  if (mesh.spikes) {
+  let made = kept?.file ?? rawFile(dir)
+  let spikes = kept?.record.spikes ?? null
+  if (mesh.spikes && !kept) {
     const to = path.join(cleanDir(dir), 'mesh-despiked.stl')
     spikes = await apart('despike', { from: made, to }, { signal })
     made = to
@@ -335,26 +375,23 @@ async function meshOnce({ dir, name, mesh, engine, settings, signal, log, stage 
   }
   // CLEANUP.md K72: made again of even triangles, smaller where it turns, at the size asked (else the mesh's own
   // average edge), each new vertex on the mesh as made; in a worker, before the engine opens it.
-  let even = null
-  if (mesh.even) {
+  let even = kept?.record.even ?? null
+  if (mesh.even && !kept) {
     const to = path.join(cleanDir(dir), 'mesh-even.stl')
     even = await apart('remesh', { from: made, to, size: mesh.size > 0 ? mesh.size : null }, { signal })
     made = to
     log(`Even triangles about ${even.size} mm, smaller where it turns: ${even.from.toLocaleString('en')} → ${even.to.toLocaleString('en')}, the old surface ${even.deviation.max} mm off at most (${(even.ms / 1000).toFixed(1)} s)`)
   }
-  await call('scan_open', { path: made, discard: true, units: 'mm' })
+  if (!asBefore) await call('scan_open', { path: made, discard: true, units: 'mm' })
   const inspect = async (holeSize) => whole(await call('mesh_inspect', { pieceSize: 3, holeSize }))?.json ?? {}
-  let now = await inspect(settings?.holeSize ?? 8)
-  // The cloud's spacing, as its scans were read: what a smoothing's default size is reckoned from.
-  const spacing = settings?.spacing ?? 0.3
+  let now = asBefore?.now ?? (await inspect(fillUnder))
   stage('mend', 80)
   const steps = []
   let edited = false
-  const area = stlArea(made)
   // The mesh's holes as it stands, each classed (CLEANUP.md K16): bore, marker, gap or unscanned.
-  const fillUnder = settings?.holeSize ?? 8
   // Those asked to be left open (K83): no fill by size or kind takes one.
   const leave = leftOpen(mesh.steps)
+  leave.forEach((h, i) => kept?.record.held[i] && (h.held = true))
   const classed = async () => {
     const all = (await tryCall('mesh_fill_holes_preview', { size: 1000 }))?.json?.list
     if (!Array.isArray(all) || !all.length) return []
@@ -362,8 +399,8 @@ async function meshOnce({ dir, name, mesh, engine, settings, signal, log, stage 
   }
   // Half-closed (K71): the small holes shut, those round under the perimeter, bores' ends left open; before the
   // mesh is smoothed or reduced, so the patches are too.
-  let half = null
-  if (mesh.method === 'half') {
+  let half = kept?.record.half ?? null
+  if (mesh.method === 'half' && !kept) {
     const perimeter = mesh.holes > 0 ? mesh.holes : HALF_PERIMETER
     const did = await MESH_OPS.fillHoles.apply({ call, holes: classed, leave, mesh: { spacing, triangles: now.triangles ?? 0 } }, checkMeshStep('fillHoles', { perimeter, patch: 'tangent' }))
     half = { perimeter, filled: did.filled ?? null, keptOpen: did.keptOpen?.length ?? 0, ...(did.holes ? { holes: did.holes } : {}) }
@@ -373,8 +410,8 @@ async function meshOnce({ dir, name, mesh, engine, settings, signal, log, stage 
     }
     log(`Half-closed: holes round under ${perimeter} mm shut (${did.filled ?? '?'}), the larger left open`)
   }
-  const shaped = await shapeMesh({ ctx: { call, mesh: { spacing, triangles: now.triangles ?? 0 } }, mesh, area, log })
-  if (shaped && (shaped.detail !== 'high' || shaped.to !== shaped.from)) {
+  const shaped = kept ? kept.record.shaped : await shapeMesh({ ctx: { call, mesh: { spacing, triangles: now.triangles ?? 0 } }, mesh, area: stlArea(made), log })
+  if (!kept && shaped && (shaped.detail !== 'high' || shaped.to !== shaped.from)) {
     edited = true
     now = await inspect(settings?.holeSize ?? 8)
   }
@@ -443,6 +480,8 @@ async function meshOnce({ dir, name, mesh, engine, settings, signal, log, stage 
     return bodyAt
   }
   const copies = []
+  let played = 0
+  if (kept?.at) log(`The mesh as its ${asBefore ? '' : 'first '}${kept.at} step${kept.at === 1 ? '' : 's'} left it before: not played again`)
   for (const step of mesh.steps ?? []) {
     if (!step.enabled) continue
     // A copy at another scale is made of the mesh as it ends, wherever the step stands.
@@ -452,6 +491,10 @@ async function meshOnce({ dir, name, mesh, engine, settings, signal, log, stage 
     }
     if (step.op === 'leave') {
       steps.push({ id: step.id, did: leave.find((h) => h.id === step.id), ms: 0 })
+      continue
+    }
+    if (played < (kept?.at ?? 0)) {
+      steps.push({ ...kept.record.steps[played++], id: step.id })
       continue
     }
     const t = Date.now()
@@ -469,11 +512,14 @@ async function meshOnce({ dir, name, mesh, engine, settings, signal, log, stage 
     }
   }
   fs.rmSync(bodyAt, { force: true })
+  // What was played of them, before each is told what it held.
+  const held = leave.map((h) => Boolean(h.held))
+  const changed = steps.filter((s) => !leave.includes(s.did)).map(({ id: _id, ...s }) => s)
   // What each opening left open did: whether a fill would have taken it (cleanjobs.js stepsAsAsked).
   for (const s of steps) if (s.did && leave.includes(s.did)) s.did = s.did.held ? { held: true } : {}
   // Read back: the holes (each to fill at the size given, or to skip), Mesh Doctor's faults.
   stage('meshread', 90)
-  const preview = (await tryCall('mesh_fill_holes_preview', { size: settings?.holeSize ?? 8 }))?.json ?? null
+  const preview = asBefore ? null : ((await tryCall('mesh_fill_holes_preview', { size: fillUnder }))?.json ?? null)
   const rims = Array.isArray(preview?.list) ? preview.list : []
   // Every one (K83), the widest where there are more than a list can be walked of.
   const listed = rims.length > MOST_LISTED ? [...rims].sort((a, b) => b.across - a.across).slice(0, MOST_LISTED) : rims
@@ -488,29 +534,52 @@ async function meshOnce({ dir, name, mesh, engine, settings, signal, log, stage 
       log(`The holes could not be told apart: ${err.message}`)
     }
   }
-  const doctor = (await tryCall('mesh_doctor', { holePerimeter: 10, pieceSize: 3, limit: 20 }))?.json ?? null
+  const doctor = asBefore ? null : ((await tryCall('mesh_doctor', { holePerimeter: 10, pieceSize: 3, limit: 20 }))?.json ?? null)
   // Its round holes and bosses, to choose one to resize (SCANRULER-0.15.md SR14): only where the engine finds them.
-  const bores = engine.hasTool?.('mesh_find_bores') ? boresOf(await tryCall('mesh_find_bores', {})) : null
+  const bores = !asBefore && engine.hasTool?.('mesh_find_bores') ? boresOf(await tryCall('mesh_find_bores', {})) : null
   const kinds = {}
   for (const k of ['nonManifoldEdges', 'nonManifoldVertices', 'duplicateTriangles', 'degenerateTriangles', 'flippedTriangles', 'smallHoles', 'smallPieces']) if (doctor?.[k]) kinds[k] = doctor[k].count ?? 0
-  // Written: the engine's STL (and 3MF), then the others from it.
+  // Written: the engine's STL, then the others from it.
   const out = path.join(dir, 'out')
   const base = String(name || 'scan').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 100)
   const files = []
   const stl = path.join(out, `${base}_clean_mesh.stl`)
+  // The one before may be a mesh kept, under its second name (meshplayed.js): not written over.
+  fs.rmSync(stl, { force: true })
   // A step that found nothing to do (a repair with no faults, holes none) made no edited copy: then the mesh as made.
   if (edited) edited = await writeEdited(stl)
   if (!edited) fs.copyFileSync(made, stl)
   for (const f of [stepIn, stepOut]) fs.rmSync(f, { force: true })
   files.push(path.basename(stl))
   // Its area, volume and box, as the file has them (CLEANUP.md K73): a volume only where it is closed.
-  const measured = stlMeasures(stl)
+  const measured = asBefore?.measured ?? stlMeasures(stl)
   const closed = now.open === 0
   // What of it is made up rather than scanned (CLEANUP.md K48): kept for the view, and coloured in the files that
   // carry colour.
-  const cleaned = readCloud(path.join(cleanDir(dir), 'result.s2cc'), { only: ['positions', 'colors'] })
-  const madeUp = madeUpOf(stl, cleaned, { spacing })
+  const madeUp = asBefore ? { ...asBefore.madeUp, flags: kept.marks } : madeUpOf(stl, readCloud(path.join(cleanDir(dir), 'result.s2cc'), { only: ['positions'] }), { spacing })
   fs.writeFileSync(madeUpFile(dir), madeUp.flags)
+  const holes = asBefore?.holes ?? {
+    count: rims.length,
+    list: listed.map((r) => {
+      const k = holeKinds.get(r.number)
+      return { number: r.number, across: r.across, perimeter: r.perimeter, centre: r.centre, fill: Boolean(r.fill) && k?.kind !== 'bore', kind: k?.kind ?? null, normal: k?.normal ?? null }
+    }),
+  }
+  const doctored = asBefore ? asBefore.doctor : doctor ? { faults: doctor.faults ?? Object.values(kinds).reduce((a, b) => a + b, 0), kinds } : null
+  // STUDIO.md W76: kept as it is, for the next change to go on from. Not one with a step the engine refused, which
+  // might do it the next time.
+  if (!steps.some((s) => s.error))
+    try {
+      // Whether the file has as many corners as the engine: then it is that mesh, opened again.
+      const same = kept && asBefore ? kept.record.same : !edited || (await apart('corners', { stl }, { signal })) === now.vertices
+      const { area, volume, box } = measured
+      const read = { now, measured: { area, volume, box }, holes, doctor: doctored, bores: asBefore ? asBefore.bores : bores, madeUp: { area: madeUp.area, share: madeUp.share, reach: madeUp.reach } }
+      keepPlayed(cleanDir(dir), { key: keys.at(-1), stl, marks: madeUp.flags, record: { same, steps: changed, held, spikes, even, half, shaped, read } })
+    } catch (err) {
+      if (err.code === 'cancelled' || signal?.aborted) throw err
+      // No room, or a folder that cannot be written: the next change plays its steps from the first, as without it.
+      log(`The mesh was not kept for the next change: ${err.message}`)
+    }
   // CLEANUP.md K63: the scans' texture, where one has a picture, onto the mesh for the formats that carry one: its own
   // UVs where a triangle is the scan's, laid on again where not; one picture beside the files.
   let texture = null
@@ -537,16 +606,14 @@ async function meshOnce({ dir, name, mesh, engine, settings, signal, log, stage 
   for (const format of mesh.formats ?? []) {
     if (format === 'stl') continue
     const f = path.join(out, `${base}_clean_mesh.${format}`)
-    if (format === '3mf') {
-      if (edited) await tryCall('mesh_export', { part: 'edited', path: f, format: '3mf' })
-      else {
-        await tryCall('export_stl', { path: f, format: '3mf' })
-      }
-    } else {
-      const w = writeMeshAs(stl, f, format, { madeUp: madeUp.flags, colours: { cloud: cleaned, reach: madeUp.reach }, texture })
-      for (const x of w.extra ?? []) if (!files.includes(x)) files.push(x)
+    try {
+      const w = await apart('meshAs', { jobDir: dir, stl, file: f, format, madeUp: madeUp.flags, reach: madeUp.reach, texture }, { signal })
+      files.push(...(w.extra ?? []).filter((x) => !files.includes(x)), path.basename(f))
+    } catch (err) {
+      if (err.code === 'cancelled' || signal?.aborted) throw err
+      fs.rmSync(f, { force: true })
+      log(`No ${format.toUpperCase()} written: ${err.message}`)
     }
-    if (fs.existsSync(f)) files.push(path.basename(f))
   }
   // Last, as each is made of the mesh as written and opened in its place: the mesh itself stays the part's true size.
   const scaled = await scaledCopies({ steps: copies, stl, out, base: `${base}_clean_mesh`, formats: mesh.formats ?? [], call, log, fatal: (err) => isGone(err) || err.code === 'cancelled' || signal?.aborted })
@@ -568,16 +635,10 @@ async function meshOnce({ dir, name, mesh, engine, settings, signal, log, stage 
       spikes,
       even: even ? { from: even.from, to: even.to, size: even.size, adaptive: even.adaptive, deviation: even.deviation, ms: even.ms } : null,
       half,
-      holes: {
-        count: rims.length,
-        list: listed.map((r) => {
-          const k = holeKinds.get(r.number)
-          return { number: r.number, across: r.across, perimeter: r.perimeter, centre: r.centre, fill: Boolean(r.fill) && k?.kind !== 'bore', kind: k?.kind ?? null, normal: k?.normal ?? null }
-        }),
-      },
-      doctor: doctor ? { faults: doctor.faults ?? Object.values(kinds).reduce((a, b) => a + b, 0), kinds } : null,
+      holes,
+      doctor: doctored,
       steps,
-      bores,
+      bores: asBefore ? asBefore.bores : bores,
       files,
       how: raw.how,
       drawnAcross: raw.drawnAcross ?? null,

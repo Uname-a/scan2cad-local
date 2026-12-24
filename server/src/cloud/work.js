@@ -5,13 +5,14 @@
 // scan held every request for seconds. Results come back as typed arrays
 // handed over, not copied.
 
+import fs from 'node:fs'
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
 import { pickMesh } from '../../public/mesh/meshpick.js'
 import { stlPositions } from './triangles.js'
 import { beforePoints, importScans, playedPoints, readState, replay, resultFile, samplePoints, pointsInBox, previewSelection, writePly, writeResultPly } from './clean.js'
 import { markersPlaced } from './markerfile.js'
 import { readCloud } from './store.js'
-import { MARKER_FORMATS, writeCloudAs, writeMarkersAs } from './files.js'
+import { MARKER_FORMATS, writeCloudAs, writeMarkersAs, writeMeshAs } from './files.js'
 import { cleanedMarkers } from './markersout.js'
 import { analyseDots, analysePieces, analysePlanes, checkCloud } from './analyse.js'
 import { alignAuto, alignFine, alignMarkers, alignPairs, alignPicked, alignShape, scanGaps } from './align.js'
@@ -97,6 +98,10 @@ const TASKS = {
     writeCloudAs(file, readCloud(resultFile(jobDir)), format)
     return { result: true }
   },
+  // How many corners an STL has, those at one place joined (meshing.js, STUDIO.md W76).
+  corners: ({ stl }) => ({ result: pickMesh(stlPositions(fs.readFileSync(stl))).corners.count }),
+  // The mesh written in a format that has a place for its colours (files.js writeMeshAs, CLEANUP.md K48, K53, K63).
+  meshAs: ({ jobDir, stl, file, format, madeUp, reach, texture }) => ({ result: writeMeshAs(stl, file, format, { madeUp, colours: { cloud: readCloud(resultFile(jobDir), { only: ['positions', 'colors'] }), reach }, texture }) }),
   pieces: ({ jobDir, first, box }) => {
     const r = analysePieces(jobDir, { first, box })
     return { result: r, transfer: [r.first.buffer] }

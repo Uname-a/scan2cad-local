@@ -138,6 +138,8 @@ export function cleanableFiles(jobDir, kinds) {
   // The pictures the model looked at as it worked; the part's own pictures are outputs, in out/.
   if (kinds.pictures) list('agent').filter((f) => f !== 'transcript.jsonl').forEach((f) => add(`agent/${f}`))
   if (kinds.checkpoints) CHECKPOINT_FILES.forEach(add)
+  // A cleanup's mesh as its steps left it before, kept for the next change to go on from (cloud/meshplayed.js).
+  if (kinds.checkpoints) list('clean').filter((f) => f.startsWith('mesh-played')).forEach((f) => add(`clean/${f}`))
   if (kinds.readings) READING_FILES.forEach(add)
   // The part as it was before each change (versions.js): the part as it stands stays.
   if (kinds.versions) add(VERSIONS)

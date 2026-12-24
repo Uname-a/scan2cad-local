@@ -368,6 +368,13 @@ export function measuredCsv(inspect) {
   return `${rows.map((r) => r.map(csvCell).join(',')).join('\r\n')}\r\n`
 }
 
+/** Every feature of the CAD part as it was read off the scan (measured.js readFeatures), as a CSV: a flat one's value is how far it stands off the CAD part; a cone's its whole angle, degrees. */
+export function featuresCsv(list) {
+  const rows = [['feature', 'kind', 'side', 'unit', 'nominal', 'measured', 'plus_minus', 'off_nominal', 'place_off_mm', 'place_plus_minus', 'lean_deg', 'seen_pct', 'points_read', 'x', 'y', 'z']]
+  for (const f of list) rows.push([f.name, f.kind, { bore: 'hole', boss: 'pin' }[f.side] ?? '', f.kind === 'cone' ? 'deg' : 'mm', f.nominal, f.value, f.u, f.value === undefined ? '' : Number((f.value - f.nominal).toFixed(4)), f.off, f.offU, f.leanDeg, f.seenPct, f.n, ...f.at])
+  return `${rows.map((r) => r.map(csvCell).join(',')).join('\r\n')}\r\n`
+}
+
 /** The first-article table as a CSV: a line a characteristic, all of them, what it is held to and how it came out. */
 export function firstArticleCsv(inspect) {
   const rows = [['no', 'characteristic', 'what', 'datums', 'unit', 'nominal', 'lower', 'upper', 'tolerance_mm', 'measured', 'plus_minus', 'off_nominal', 'seen_pct', 'result']]

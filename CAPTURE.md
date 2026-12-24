@@ -2416,7 +2416,7 @@ requests, made under its own rules.
     reference part measured another way (Y90's bars). Not in the ±: the best
     fit's own error, which moves points and faces but not sizes; the
     facets of a coarse mesh (the Ø4 pin of the M12 charger, a CAD mesh, reads
-    3.972 ± 0.002); and cones, balls and tori, which are not offered as sizes.
+    3.972 ± 0.002); and tori, which are not offered as sizes.
   - **What an engine change would give.** A fit answers `usedPoints`,
     `regionSize`, `sigma`, `formError`, `residualMin` and `residualMax`, and
     how much was seen only for cylinders, cones (`tubeCoverage`) and tori
@@ -2441,6 +2441,24 @@ requests, made under its own rules.
 - **Y50 · Features read off the CAD part · Both · M · P2.** Every plane,
   cylinder, cone, sphere, circle and slot of the STEP offered as a nominal
   feature at once, each measured on the scan.
+  - **Built (24 December), all but slots:** *All features*, beside Point, Faces
+    and Size (Engineer), from `featuresOf` in `server/src/measured.js`: a hole
+    a kernel wrote in halves is one; a circle is where a cylinder or a cone
+    meets a flat face square to it. Each is read by the same fits as the sizes,
+    with cones and balls added to them (`featurefit.js`): its diameter (a
+    cone: its angle; a flat face: how far it stands off) and how far its place
+    is off, each with its own ±, and how it leans. One with too little
+    scan says so and gives no figure. + puts one on the list with limits, which
+    is what a report and a plan then hold it to; the features themselves pass or
+    fail nothing. As a CSV too. At most 300, the largest first.
+  - **Slots** wait for Y46; a kind more in `featuresOf`. Simple does not get
+    it: what it would ask (limits) is a question. Tori are not read. A fillet
+    is offered as the cylinder it is, and its short arc has a wide ±.
+  - **Measured on made-up scans** (`test/features.test.js`, `TRIALS=300`): the
+    ± covers the truth for a cone's angle 97.3 % of the time, its rim 98.0 %, a
+    ball 98.7 %. On a made-up scan of the M12's STEP laid on it by the engine,
+    109 features in half a second, 8 of them not seen enough to read. **Not
+    tried:** a real scan.
 - **Y51 · Sections measured in 2D · Engineer · M · P2.** On a cut: the
   distances, angle, arc and corner radius, diameter and thickness Revo
   Measure lists, and the scan's outline laid over the CAD part's. Checked

@@ -36,13 +36,14 @@ const APART = 1
 
 /**
  * What each datum fixes: conditions { i (which datum), kind: 'height' | 'slope' | 'axis', d (the direction) }, six in all,
- * of three elements of the CAD part (measured.js elementOf); or { why, which }: 'flat' (A is not flat), 'across' (it does
+ * of three elements of the CAD part (measured.js elementOf); or { why, which }: 'flat' (A is not flat), 'kind' (B or C is neither flat nor a cylinder), 'across' (it does
  * not stand across A), 'square' (a round one not square to A), 'same' (B and C fix the same way).
  */
 export function datumRules(elements) {
   const [A, B, C] = elements
   if (A.kind !== 'plane') return { why: 'flat', which: 0 }
   for (const [i, e] of [[1, B], [2, C]]) {
+    if (e.kind !== 'plane' && e.kind !== 'cylinder') return { why: 'kind', which: i }
     if (e.kind === 'plane' && Math.hypot(...cross(A.n, e.n)) < ACROSS) return { why: 'across', which: i }
     if (e.kind === 'cylinder' && Math.abs(dot(A.n, e.axis)) < SQUARE) return { why: 'square', which: i }
   }

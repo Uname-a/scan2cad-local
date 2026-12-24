@@ -26,7 +26,7 @@ import { outline, parseFaces } from '../public/facemesh.js'
 import { writeFileAtomic } from './atomic.js'
 import { LETTERS, datumRules, laidBy, moveSize, moved, setBy, turned } from './datums.js'
 import { readDeviationPly } from './deviation.js'
-import { across, angleBetween, fitElement, independentOf, limitVerdict, moveRow, readSize, scatterOf, sizeOf, spread, unit } from './featurefit.js'
+import { across, along, angleBetween, axisAt, fitElement, independentOf, limitVerdict, meetsAt, moveRow, planeAt, planeHit, readSize, scatterOf, sizeOf, spread, unit, weigh } from './featurefit.js'
 import { PASS_PCT, scannerCheck } from './inspect.js'
 import { SEARCH_MM, nearestOn, triangleTree } from './livemeasure.js'
 import { FEWEST, RADIUS, WIDEST, readPoint } from './points.js'
@@ -116,7 +116,7 @@ function weakest(m) {
 export function elementOf(part, which) {
   const kinds = new Set(which.map((i) => part.faces[i]?.kind))
   const [kind] = kinds
-  if (!which.length || kinds.size !== 1 || !['plane', 'cylinder'].includes(kind)) return { why: 'kind' }
+  if (!which.length || kinds.size !== 1 || !['plane', 'cylinder', 'cone', 'sphere'].includes(kind)) return { why: 'kind' }
   const tris = [...trianglesOf(part, which)].map(([a, b, c]) => {
     const n = cross(sub(b, a), sub(c, a))
     const area = Math.hypot(...n) / 2
@@ -132,6 +132,7 @@ export function elementOf(part, which) {
     if (tris.some((t) => t.area > 1e-6 && (dot(t.n, n) < 0.9999 || Math.abs(dot(sub(t.mid, at), n)) > 0.01))) return { why: 'apart' }
     return { kind, n, at, area }
   }
+  if (kind === 'sphere' || kind === 'cone') return { ...(kind === 'sphere' ? ballOf : coneOf)(part, which, tris, at), area }
   // Every triangle of a round face runs along its axis: the axis is the one way none of them faces.
   const m = [0, 1, 2].map((i) => [0, 1, 2].map((j) => tris.reduce((s, t) => s + t.area * t.n[i] * t.n[j], 0) / area))
   const axis = weakest(m)
@@ -164,6 +165,65 @@ export function elementOf(part, which) {
   return { kind, axis, at: centre, radius, side: out < 0 ? 'bore' : 'boss', area, tall: hi - lo }
 }
 
+/** The corners of some faces with the way the surface faces at each, by its triangles outward: [{ p, n }]. */
+function cornersOf(part, which) {
+  const out = []
+  for (const i of which) {
+    const [from, count] = part.faces[i].tris
+    for (let t = from; t < from + count; t++) for (let k = 0; k < 3; k++) out.push({ p: at3(part.soup, 3 * t + k), n: at3(part.normals, part.indices[3 * t + k]) })
+  }
+  return out
+}
+/** Least squares for three unknowns: rows [[a, b, c], y]. */
+const least3 = (rows) => solve3([0, 1, 2].map((i) => [0, 1, 2].map((j) => rows.reduce((s, [r]) => s + r[i] * r[j], 0))), [0, 1, 2].map((i) => rows.reduce((s, [r, y]) => s + r[i] * y, 0)))
+/** How far a corner may stand off the ball or cone it is taken to be on, mm. */
+const OFF = 0.01
+
+/** A ball by its corners: each one's own line inward meets the others in the middle. */
+function ballOf(part, which, tris, mid) {
+  const all = cornersOf(part, which)
+  // |p − c|² = r², from the corners' own mean place: linear in c once their mean is taken out.
+  const ds = all.map(({ p }) => sub(p, mid))
+  const m2 = ds.reduce((s, d) => s + dot(d, d), 0) / ds.length
+  const m1 = scale(ds.reduce(add, [0, 0, 0]), 1 / ds.length)
+  const c = least3(ds.map((d) => [scale(sub(d, m1), 2), dot(d, d) - m2]))
+  if (!c) return { why: 'apart' }
+  const radius = Math.sqrt(ds.reduce((s, d) => s + dot(sub(d, c), sub(d, c)), 0) / ds.length)
+  if (ds.some((d) => Math.abs(Math.hypot(...sub(d, c)) - radius) > OFF)) return { why: 'apart' }
+  const at = add(mid, c)
+  return { kind: 'sphere', at, radius, side: tris.reduce((s, t) => s + t.area * dot(t.n, unit(sub(t.mid, at))), 0) < 0 ? 'bore' : 'boss' }
+}
+
+/** A cone by its corners: every way it faces leans the same from its axis, and every tangent plane goes through its tip. */
+function coneOf(part, which, tris, mid) {
+  const all = cornersOf(part, which)
+  const mean = scale(all.reduce((s, { n }) => add(s, n), [0, 0, 0]), 1 / all.length)
+  const spreadOf = [0, 1, 2].map((i) => [0, 1, 2].map((j) => all.reduce((s, { n }) => s + (n[i] - mean[i]) * (n[j] - mean[j]), 0) / all.length))
+  let axis = weakest(spreadOf)
+  const tip = least3(all.map(({ p, n }) => [n, dot(n, sub(p, mid))]))
+  if (!tip) return { why: 'apart' }
+  // Wider along its axis from the tip.
+  if (dot(sub(all[0].p, add(mid, tip)), axis) < 0) axis = scale(axis, -1)
+  let [rr, zz, lo, hi, far] = [0, 0, Infinity, -Infinity, 0]
+  const seen = all.map(({ p }) => {
+    const d = sub(p, add(mid, tip))
+    const z = dot(d, axis)
+    const r = Math.hypot(...sub(d, scale(axis, z)))
+    rr += r * z
+    zz += z * z
+    lo = Math.min(lo, z)
+    hi = Math.max(hi, z)
+    return [r, z]
+  })
+  const slope = rr / zz
+  for (const [r, z] of seen) far = Math.max(far, Math.abs(r - slope * z))
+  if (!(slope > 1e-4) || lo < 0 || far > OFF) return { why: 'apart' }
+  const z = (lo + hi) / 2
+  const at = add(add(mid, tip), scale(axis, z))
+  const out = tris.reduce((s, t) => s + t.area * dot(t.n, unit(sub(t.mid, add(at, scale(axis, dot(sub(t.mid, at), axis)))))), 0)
+  return { kind: 'cone', axis, at, radius: slope * z, slope, side: out < 0 ? 'bore' : 'boss', tall: hi - lo }
+}
+
 function solve3(m, b) {
   const det = (q) => q[0][0] * (q[1][1] * q[2][2] - q[1][2] * q[2][1]) - q[0][1] * (q[1][0] * q[2][2] - q[1][2] * q[2][0]) + q[0][2] * (q[1][0] * q[2][1] - q[1][1] * q[2][0])
   const d = det(m)
@@ -171,6 +231,7 @@ function solve3(m, b) {
   return [0, 1, 2].map((i) => det(m.map((r, k) => r.map((v, j) => (j === i ? b[k] : v)))) / d)
 }
 
+const ROUND = new Set(['cylinder', 'cone', 'sphere'])
 /** Round faces picked, with the rest of the same round (a kernel writes a hole as two halves): its faces, in order. */
 export function wholeRound(part, which) {
   const out = new Set(which)
@@ -178,9 +239,9 @@ export function wholeRound(part, which) {
   while (queue.length) {
     const i = queue.pop()
     const f = part.faces[i]
-    if (f?.kind !== 'cylinder') continue
+    if (!ROUND.has(f?.kind)) continue
     for (const j of f.meets) {
-      if (out.has(j) || part.faces[j].kind !== 'cylinder' || Math.abs(part.faces[j].radius - f.radius) > 1e-3) continue
+      if (out.has(j) || part.faces[j].kind !== f.kind || Math.abs((part.faces[j].radius ?? 0) - (f.radius ?? 0)) > 1e-3) continue
       const e = elementOf(part, [...out, j])
       if (!e.why) {
         out.add(j)
@@ -306,15 +367,24 @@ function seenShare(part, which, feet) {
   return round((100 * seen) / places.length, 1)
 }
 
+/** Which of the scan's points lie on some faces, in order: sorted by face once for all that is asked. */
+function pointsOf(ctx, which) {
+  if (!ctx.byFace) {
+    const { of } = ctx
+    ctx.byFace = ctx.part.faces.map(() => [])
+    for (let i = 0; i < of.length; i++) if (of[i] >= 0) ctx.byFace[of[i]].push(i)
+  }
+  const lists = [...new Set(which)].map((f) => ctx.byFace[f])
+  return lists.length === 1 ? lists[0] : lists.flat().sort((a, b) => a - b)
+}
+
 /**
  * The scan's points on some faces: { values, positions, feet, seenPct }; those that hang over the faces' own edge (a
  * corner's round, the next wall) left out. margin: also those within so far of it.
  */
 function scanOn(ctx, which, { margin = 0, most = FACE_POINTS } = {}) {
-  const { scan, part, of } = ctx
-  const want = new Set(which)
-  const idx = []
-  for (let i = 0; i < scan.count; i++) if (want.has(of[i])) idx.push(i)
+  const { scan, part } = ctx
+  const idx = pointsOf(ctx, which)
   const step = Math.max(1, Math.ceil(idx.length / most))
   const far = edgeOf(part, which, Math.max(margin, 0.01))
   const values = []
@@ -641,13 +711,90 @@ function marginOf(part, which) {
   return round1 > 0 ? Math.min(EDGE, area / round1 / 3) : 0
 }
 
-/** Faces fitted to the scan on them: { fit, seenPct }, once for all that is read of them. */
-function fitOf(ctx, g) {
-  const key = g.which.join()
-  const had = ctx.fits.get(key)
+/** The most features of a CAD part read unasked, the largest first, and the points each is fitted to. */
+const FEATURES = 300
+const FEATURE_POINTS = 1500
+const NAMES = { plane: 'Plane', cylinder: 'Cylinder', cone: 'Cone', sphere: 'Sphere', circle: 'Circle' }
+
+/**
+ * Every plane, cylinder, cone, sphere and circle of the CAD part (CAPTURE.md Y50): [{ id, kind, name, faces, groups:
+ * [{ which, element }], at }]. A round one in halves is one; a circle is where a cylinder or a cone meets a flat face
+ * square to it. Named by kind and number, in the STEP's own order. A slot (Y46) is to be one more kind here.
+ */
+export function featuresOf(part) {
+  const list = []
+  const taken = new Set()
+  const count = {}
+  const put = (kind, groups, at) => {
+    const n = (count[kind] = (count[kind] ?? 0) + 1)
+    list.push({ id: `${kind}${n}`, kind, name: `${NAMES[kind]} ${n}`, faces: groups.flatMap((g) => g.which), groups, at })
+  }
+  part.faces.forEach((f, i) => {
+    if (taken.has(i) || !(f.kind in NAMES)) return
+    const which = wholeRound(part, [i])
+    which.forEach((j) => taken.add(j))
+    const element = elementOf(part, which)
+    if (element.why) return
+    put(f.kind, [{ which, element }], element.at)
+    if (f.kind !== 'cylinder' && f.kind !== 'cone') return
+    const at = []
+    for (const j of new Set(which.flatMap((w) => part.faces[w].meets))) {
+      const flat = part.faces[j].kind === 'plane' ? elementOf(part, [j]) : null
+      if (!flat || flat.why || Math.abs(dot(flat.n, element.axis)) < 0.99999) continue
+      const z = meetsAt(element, flat)
+      // Two flat faces at one height are one rim.
+      if (at.some((o) => Math.abs(o - z) < 0.01)) continue
+      at.push(z)
+      put('circle', [{ which, element }, { which: [j], element: flat }], add(element.at, scale(element.axis, z)))
+    }
+  })
+  return list
+}
+
+/** One feature read off the scan as it lies: its size (a flat one's place along its normal), how far its place is off and how it leans, each length with its ±. */
+function featureReading(ctx, f) {
+  const [a, b] = f.groups
+  const E0 = a.element
+  const fits = f.groups.map((g) => fitOf(ctx, g, FEATURE_POINTS))
+  const seenPct = Math.min(...fits.map((x) => x.seenPct))
+  const base = { id: f.id, kind: f.kind, name: f.name, faces: f.faces, at: f.at.map((v) => round(v, 3)), ...(E0.side ? { side: E0.side } : {}), seenPct }
+  const size = f.kind === 'plane' ? null : sizeOf(E0, f.kind === 'circle' && E0.kind === 'cone' ? b.element : null)
+  const nominal = size?.nominal ?? 0
+  if (fits.some((x) => !x.fit)) return { ...base, nominal: round(nominal), read: false }
+  const { fit } = fits[0]
+  const { element: E, nominal: N } = fit
+  const { check, laid } = ctx
+  const read = (on, move, at) => (laid ? laid.spread({ on, move, check }) : spread(on.map(([x, g]) => weigh(x, g)), { lengthMm: Math.hypot(...sub(at, ctx.mid)), check })).u
+  const base1 = { ...base, nominal: round(nominal), read: true, n: fits.reduce((s, x) => s + x.fit.n, 0), scatterMm: round(fit.scatter.sd) }
+  const lean = E.axis ?? E.n ? { leanDeg: round(angleBetween(E.axis ?? E.n, N.axis ?? N.n), 3) } : {}
+  if (f.kind === 'plane') return held({ ...base1, value: round(planeHit(E, N.at, N.n)), u: round(read([[fit, planeAt(fit, N.at)]], moveRow(N.n, N.at), N.at)), ...lean })
+  const r = readSize(size, fit, f.kind === 'circle' && E0.kind === 'cone' ? fits[1].fit : null, { check, laid })
+  // Its place: where its axis passes the drawing's own, or a ball's middle.
+  const z = E.axis ? along(E, f.at) : 0
+  const away = sub(E.axis ? add(E.at, scale(E.axis, z)) : E.at, f.at)
+  const off = Math.hypot(...away)
+  const dir = off > 1e-6 ? scale(away, 1 / off) : across(N.axis ?? [0, 0, 1])[0]
+  return held({ ...base1, value: round(r.value), u: round(r.u), off: round(off), offU: round(read([[fit, E.axis ? axisAt(fit, dir, z) : [0, ...dir]]], moveRow(dir, f.at), f.at)), ...lean })
+}
+/** A ± as large as the figure itself: the scan does not hold it. */
+const held = (x) => (Number.isFinite(x.value) && x.u < Math.max(1, x.nominal) ? x : { ...x, value: undefined, u: undefined, off: undefined, offU: undefined, leanDeg: undefined, read: false })
+
+/** Every feature of the CAD part read (featuresOf): { list, left (how many more there are) }. */
+function readFeatures(ctx) {
+  const all = featuresOf(ctx.part)
+  const area = (f) => f.faces.reduce((s, i) => s + ctx.part.faces[i].area, 0)
+  const keep = new Set(all.length > FEATURES ? [...all].sort((x, y) => area(y) - area(x)).slice(0, FEATURES) : all)
+  return { list: all.filter((f) => keep.has(f)).map((f) => featureReading(ctx, f)), left: all.length - keep.size }
+}
+
+/** Faces fitted to the scan on them: { fit, seenPct }, once for all that is read of them. few: to so many points at most, where a rougher fit will do. */
+function fitOf(ctx, g, few = 0) {
+  const full = g.which.join()
+  const key = few ? `${full} ${few}` : full
+  const had = ctx.fits.get(full) ?? ctx.fits.get(key)
   if (had) return had
-  const s = scanOn(ctx, g.which, { margin: marginOf(ctx.part, g.which), most: 20000 })
-  const made = { fit: fitElement(g.element, Float64Array.from(s.positions)), seenPct: s.seenPct }
+  const s = scanOn(ctx, g.which, { margin: marginOf(ctx.part, g.which), most: few ? 2 * few : 20000 })
+  const made = { fit: fitElement(g.element, Float64Array.from(s.positions), few ? { most: few } : {}), seenPct: s.seenPct }
   ctx.fits.set(key, made)
   return made
 }
@@ -684,10 +831,11 @@ const tally = (list) => ({ in: 0, out: 0, untold: 0, none: 0, ...Object.fromEntr
 /**
  * All that is asked of a finished check, read (in the worker, scanwork.js measuredApart): dir, the job's folder; items
  * { points, faces, sizes } (measureset.js); T, the part's tolerance, for what has none of its own; calibration, the
- * run's (result.calibration), for the scanner's error. Returns { points, faces, sizes }, each { list, in, out, untold,
- * none } or null, each of the list its item with what was read and its verdict.
+ * run's (result.calibration), for the scanner's error; features: every feature of the CAD part read too (readFeatures).
+ * Returns { points, faces, sizes }, each { list, in, out, untold, none } or null, each of the list its item with what was
+ * read and its verdict.
  */
-export function measureItems({ dir, items, T, calibration = null }) {
+export function measureItems({ dir, items, T, calibration = null, features = false }) {
   const part = readFaces(path.join(dir, 'faces.bin'))
   const scan = readScan(dir)
   const { mid, size, corners } = middleOf(scan)
@@ -730,7 +878,7 @@ export function measureItems({ dir, items, T, calibration = null }) {
     return { ...base, at: groups[0].element.at.map((v) => round(v, 3)), ...sizeReading(ctx, { groups, size: size1, lower: s.lower, upper: s.upper }) }
   })
   const all = (list) => (list.length ? { list, ...tally(list) } : null)
-  return { points: all(points), faces: all(faces), sizes: all(sizes), ...(datums ? { datums } : {}) }
+  return { points: all(points), faces: all(faces), sizes: all(sizes), ...(datums ? { datums } : {}), ...(features ? { features: readFeatures(ctx) } : {}) }
 }
 
 /** All that is asked, not read: the scan could not be set by its datums, why as datums' { gone, missing } (letters) or { why, letter }; or the part's faces could not be read. */
@@ -760,7 +908,7 @@ export function pickedFaces({ dir, which, as }) {
     const els = groups.map((g) => elementOf(part, g))
     const odd = els.findIndex((e) => e.why)
     if (odd >= 0) return { why: els[odd].why === 'apart' ? 'datum-apart' : 'datum-kind', letter: LETTERS[odd] }
-    const said = { flat: 'datum-flat', across: 'datum-across', square: 'datum-square', same: 'datum-same' }
+    const said = { flat: 'datum-flat', kind: 'datum-kind', across: 'datum-across', square: 'datum-square', same: 'datum-same' }
     // With the first alone, or two, what can be said of them already.
     const { why, which: at } = els.length === 3 ? datumRules(els) : datumRules([els[0], els[1] ?? els[0], els[1] ?? els[0]])
     if (why && (els.length === 3 || why === 'flat' || (els.length === 2 && at === 1))) return { why: said[why], letter: LETTERS[at] }
@@ -771,7 +919,7 @@ export function pickedFaces({ dir, which, as }) {
   const groups = []
   for (const i of which) {
     if (groups.some((g) => g.includes(i))) continue
-    const own = part.faces[i].kind === 'cylinder' ? wholeRound(part, [i]) : [i]
+    const own = wholeRound(part, [i])
     const with1 = groups.find((g) => !elementOf(part, [...g, ...own]).why)
     if (with1) with1.push(...own.filter((j) => !with1.includes(j)))
     else groups.push(own)

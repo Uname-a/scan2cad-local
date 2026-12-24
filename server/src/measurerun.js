@@ -95,6 +95,18 @@ export class Measuring {
     return { measure: { ...noItems(), ...(job.measure ?? result.measure) }, inspect: { check, points, faces, sizes, datums, verdict, reference }, T: result.tolerance?.T ?? null, room: MAX_POINTS }
   }
 
+  /**
+   * Every plane, cylinder, cone, sphere and circle of the CAD part, read off the scan as its points and sizes are, by the
+   * datums where it has them (measured.js readFeatures): { features, left, datums }. Kept nowhere: read when asked.
+   */
+  async features(id) {
+    const { dir, job, result } = await this.#faces(id)
+    const datums = (job.measure ?? result.measure)?.datums
+    const read = await measureItemsApart({ dir, items: { ...noItems(), ...(datums ? { datums } : {}) }, T: result.tolerance?.T, calibration: result.calibration ?? null, features: true })
+    if (!read.features) throw refuse('The scan could not be set by its datums, so nothing is read from them.', 422)
+    return { features: read.features.list, left: read.features.left, datums: Boolean(datums), name: result.name ?? null }
+  }
+
   /** The place on the CAD part under a click on the scan: { at, normal, off }. */
   async under(id, at) {
     if (!Array.isArray(at) || at.length !== 3 || !at.every(Number.isFinite)) throw refuse('A place is x, y and z.', 400)

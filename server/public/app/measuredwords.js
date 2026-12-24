@@ -46,6 +46,29 @@ export function datumsLine(d) {
   return { value: tu('{mm} mm and {deg}° from the best fit', { mm: len(d.movedMm, 3), deg: num(d.turnedDeg, 3) }), limits: tu('own ± up to {u} mm', { u: len(d.u, 3) }), text: t('set'), cls: 'ok' }
 }
 
+const GROUPS = [['cylinder', mark('Holes and pins')], ['cone', mark('Cones')], ['sphere', mark('Spheres')], ['circle', mark('Circles')], ['plane', mark('Flat faces')]]
+/** Every feature read off the scan (server measured.js readFeatures) by kind, round ones first: [{ head, list }]. */
+export const featureGroups = (features) => GROUPS.map(([kind, head]) => ({ head: t(head), list: features.filter((f) => f.kind === kind) })).filter((g) => g.list.length)
+const FEATURE = { cylinder: mark('Cylinder {n}'), cone: mark('Cone {n}'), sphere: mark('Sphere {n}'), circle: mark('Circle {n}'), plane: mark('Plane {n}') }
+export const featureName = (f) => t(FEATURE[f.kind], { n: f.id.slice(f.kind.length) })
+/** One of them as a line of the list: { value (with its ±), nominal, more }. */
+export function featureLine(f) {
+  const cone = f.kind === 'cone'
+  const by = cone ? deg : (v) => len(v, 3)
+  const unit = (s) => (cone ? s : tu('{v} mm', { v: s }))
+  const round = cone || f.kind === 'plane' ? '' : 'Ø'
+  const nominal = f.kind === 'plane' ? '' : t('CAD {v}', { v: `${round}${by(f.nominal)}` })
+  if (!f.read) return { value: t('no scan there'), nominal, more: '' }
+  const value = unit(`${f.kind === 'plane' ? signed(f.value, by) : `${round}${by(f.value)}`} ± ${by(f.u)}`)
+  const more = [
+    f.kind === 'plane' ? t('off the CAD part, outward +') : { bore: t('a hole'), boss: t('a pin') }[f.side],
+    f.off === undefined ? '' : tu('its place {v} ± {u} mm off', { v: len(f.off, 3), u: len(f.offU, 3) }),
+    f.leanDeg === undefined ? '' : t('leans {v}°', { v: num(f.leanDeg, 3) }),
+    t('{pct} % of it seen', { pct: Math.round(f.seenPct) }),
+  ]
+  return { value, nominal, more: more.filter(Boolean).join('; ') }
+}
+
 const SAID = { points: [mark('{n} named point outside its tolerance'), mark('{n} named points outside their tolerance')], faces: [mark('{n} face outside its tolerance'), mark('{n} faces outside their tolerance')], sizes: [mark('{n} size outside its limits'), mark('{n} sizes outside their limits')] }
 
 /**

@@ -4,13 +4,15 @@
 // clicked on the scan or typed by its coordinates, faces of the CAD part picked with their own
 // tolerance, a size of one or two faces with its limits; each read at once,
 // with its own ± and verdict, listed, numbered on the part, and printed in
-// the reports. And the three datums the scan is set by, for all of these to be
+// the reports. All features offers every flat and round face, ball and circle
+// of the CAD part at once, each measured, any of them put on the list with
+// limits (Y50). And the three datums the scan is set by, for all of these to be
 // read from there and not from the best fit (ROADMAP B7).
 
 import { $, api, detail, esc, viewer } from '../app/core.js'
 import { select } from '../app/detail.js'
 import { addMarks, showMarks } from '../app/marks.js'
-import { KINDS, datumsLine, itemValue, itemVerdict, readOf } from '../app/measuredwords.js'
+import { KINDS, datumsLine, featureGroups, featureLine, featureName, itemValue, itemVerdict, readOf } from '../app/measuredwords.js'
 import { showPlanOf } from '../app/plans.js'
 import { showLook } from '../app/view.js'
 import { mark, t, tn } from '../i18n.js'
@@ -23,12 +25,14 @@ let has = null
 let clicked = null
 /** The faces taken for A, then B, a list each: with C the three are sent. */
 let taken = []
+/** Every feature of the CAD part as last read: { id, stamp, features, left }, stamp the datums it was read by. */
+let feats = null
 let busy = false
 /** The last question to the service of what the faces picked are: only its answer is shown. */
 let asked = 0
 
 export const naming = () => openTool === 'named'
-/** The kind of thing being added: 'points', 'faces', 'sizes' or 'datums'. */
+/** The kind of thing being added: 'points', 'faces', 'sizes', 'features' or 'datums'. */
 const kindNow = () => document.querySelector('#v-named [data-n-kind][aria-pressed="true"]')?.dataset.nKind ?? 'points'
 /** A click in the view is this tool's point. */
 export const namingPoint = () => naming() && kindNow() === 'points'
@@ -61,6 +65,7 @@ function take(id, got) {
   if (detail?.job?.id !== id) return
   has = { id, ...got }
   draw()
+  if (naming() && kindNow() === 'features') readFeatures()
 }
 
 function said(err) {
@@ -81,8 +86,13 @@ function setKind(kind) {
     }
     showLook('faces')
   } else showLook('deviation')
-  viewer?.setFacePicking(faces ? () => (said(null), showPicked()) : null)
-  $('#d-viewer').classList.toggle('picking', faces)
+  viewer?.setFacePicking(faces && kind !== 'features' ? () => (said(null), showPicked()) : null)
+  if (kind === 'features') {
+    $('#n-unit').hidden = false
+    $('#n-deg').hidden = true
+    readFeatures()
+  }
+  $('#d-viewer').classList.toggle('picking', faces && kind !== 'features')
   $('#d-viewer').classList.toggle('placing', !faces)
   said(null)
   showPicked()
@@ -93,6 +103,11 @@ function showPicked() {
   if (!naming()) return
   const kind = kindNow()
   const n = viewer?.pickedFaces().length ?? 0
+  $('#n-add').hidden = kind === 'features'
+  if (kind === 'features') {
+    $('#n-again').hidden = true
+    return void ($('#n-picked').textContent = feats && feats.id === has?.id ? t('Click one to see it on the part. + puts it on the list with the limits typed here; a flat one with the part’s own tolerance.') : t('Measuring…'))
+  }
   const at = pointBoxes()
   $('#n-add').disabled = busy || !has || (kind === 'points' ? !at : !n)
   $('#n-add').textContent = kind === 'datums' ? t('Take as {letter}', { letter: 'ABC'[taken.length] }) : t('Add')
@@ -130,6 +145,59 @@ async function sizePicked() {
     $('#n-picked').textContent = err.message
     $('#n-add').disabled = true
   }
+}
+
+/** Every feature of the CAD part read off the scan, asked of the service once a part and its datums. */
+async function readFeatures() {
+  const id = has?.id
+  const stamp = JSON.stringify(has?.measure?.datums ?? null)
+  if (!id || (feats?.id === id && feats.stamp === stamp)) return drawFeatures()
+  feats = null
+  drawFeatures()
+  try {
+    const got = await api(`/api/jobs/${id}/measure/features`)
+    if (has?.id !== id) return
+    feats = { id, stamp, ...got }
+  } catch (err) {
+    if (kindNow() === 'features') {
+      said(err)
+      $('#n-picked').textContent = ''
+    }
+    return
+  }
+  if (kindNow() !== 'features') return
+  drawFeatures()
+  showPicked()
+}
+
+function drawFeatures() {
+  const mine = feats && feats.id === has?.id ? feats : null
+  $('#n-f-list').innerHTML = featureGroups(mine?.features ?? [])
+    .flatMap(({ head, list }) => [
+      `<tr class="n-h"><th colspan="4">${esc(head)}</th></tr>`,
+      ...list.map((f) => {
+        const { value, nominal, more } = featureLine(f)
+        const add = t('Put {name} on the list', { name: featureName(f) })
+        return `<tr data-n-f="${esc(f.id)}" title="${esc(more)}"><td>${esc(featureName(f))}</td><td class="num">${esc(value)}</td><td class="num dim">${esc(nominal)}</td><td>${f.read ? `<button type="button" class="ghost small" aria-label="${esc(add)}" title="${esc(add)}"${busy ? ' disabled' : ''}>+</button>` : ''}</td></tr>`
+      }),
+    ])
+    .join('') + (mine?.left ? `<tr><td colspan="4" class="dim">${esc(tn(mine.left, 'And {n} smaller one, not read.', 'And {n} smaller ones, not read.'))}</td></tr>` : '')
+  $('#n-f-csv').hidden = !mine?.features.length
+  if (mine) $('#n-f-csv').href = `/api/jobs/${mine.id}/measure/features.csv`
+  for (const row of document.querySelectorAll('#n-f-list [data-n-f]')) {
+    const f = mine.features.find((x) => x.id === row.dataset.nF)
+    row.onclick = () => viewer?.setPickedFaces(f.faces)
+    const plus = row.querySelector('button')
+    if (plus) plus.onclick = () => addFeature(f)
+  }
+}
+
+/** A feature put on the list: a round one as a size with the limits typed, a flat one as a face held to the part's tolerance. */
+function addFeature(f) {
+  viewer?.setPickedFaces(f.faces)
+  if (f.kind === 'plane') return send('faces', { method: 'POST', body: JSON.stringify({ name: featureName(f), which: f.faces }) })
+  const read = f.kind === 'cone' ? shownNumber : boxNumber
+  return send('sizes', { method: 'POST', body: JSON.stringify({ name: featureName(f), which: f.faces, under: read('#n-under'), over: read('#n-over') }) })
 }
 
 const boxes = () => ['x', 'y', 'z'].map((k) => $(`#n-${k}`))
@@ -262,6 +330,7 @@ function draw() {
   $('#n-plan-save').disabled = busy || !has
   if (!$('#n-tol').placeholder && has?.T) $('#n-tol').placeholder = len(has.T)
   showMarks('named')
+  if (kindNow() === 'features') drawFeatures()
   showPicked()
 }
 

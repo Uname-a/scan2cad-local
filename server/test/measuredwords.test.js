@@ -3,7 +3,7 @@
 // with its own ± and what it is held to, and the part's sentence where it is these that decide it.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { datumsLine, itemValue, itemVerdict, measuredVerdict } from '../public/app/measuredwords.js'
+import { datumsLine, featureGroups, featureLine, featureName, itemValue, itemVerdict, measuredVerdict } from '../public/app/measuredwords.js'
 
 const whole = { pass: true, untold: false, withinT: 99.6, T: 0.1 }
 const result = (verdict, more) => ({ inspect: { reference: 'plate.step', whole, verdict: { ...whole, ...verdict }, ...more } })
@@ -16,6 +16,16 @@ test('a value with its own ± and what it is held to', () => {
   assert.deepEqual(itemValue('sizes', { kind: 'angle', value: 90.004, u: 0.0106, lower: 89, upper: null }), { value: '90.00° ± 0.01°', limits: 'at least 89.00°' })
   assert.deepEqual(itemValue('faces', { withinPct: 99.24, tolMm: 0.1 }), { value: '99.2 % within', limits: '±0.100 mm' })
   assert.equal(itemVerdict({ verdict: 'none', gone: 1 }).text, 'not on this CAD part')
+})
+
+test('every feature of the CAD part: round ones first, each with its ± and how far off its place is', () => {
+  const hole = { id: 'cylinder12', kind: 'cylinder', side: 'bore', nominal: 6, read: true, value: 6.0312, u: 0.004, off: 0.02, offU: 0.003, leanDeg: 0.05, seenPct: 81.2 }
+  const flat = { id: 'plane1', kind: 'plane', nominal: 0, read: true, value: 0.0204, u: 0.001, leanDeg: 0.01, seenPct: 100 }
+  assert.deepEqual(featureGroups([flat, hole]).map((g) => [g.head, g.list.length]), [['Holes and pins', 1], ['Flat faces', 1]])
+  assert.equal(featureName(hole), 'Cylinder 12')
+  assert.deepEqual(featureLine(hole), { value: 'Ø6.031 ± 0.004 mm', nominal: 'CAD Ø6.000', more: 'a hole; its place 0.020 ± 0.003 mm off; leans 0.050°; 81 % of it seen' })
+  assert.deepEqual([featureLine(flat).value, featureLine(flat).nominal], ['+0.020 ± 0.001 mm', ''])
+  assert.deepEqual([featureLine({ id: 'cone1', kind: 'cone', nominal: 90, read: true, value: 90.21, u: 0.3, seenPct: 90 }).value, featureLine({ ...hole, read: false }).value], ['90.21° ± 0.30°', 'no scan there'])
 })
 
 test('set by its datums: the sentence goes by them, and says why where it could not be', () => {

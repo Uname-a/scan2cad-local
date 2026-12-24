@@ -3,6 +3,8 @@
 // CAPTURE.md Y48), asked by the window's Points and faces tool:
 //
 //   GET    /api/jobs/<id>/measure            the list, and what was read of it
+//   GET    /api/jobs/<id>/measure/features   every feature of the CAD part, read off the scan
+//   GET    /api/jobs/<id>/measure/features.csv
 //   POST   /api/jobs/<id>/measure/under      { at }: the CAD part under a click
 //   POST   /api/jobs/<id>/measure/picked     { which, as }: what faces picked are
 //   POST   /api/jobs/<id>/measure/<kind>     an item added, or changed by its id;
@@ -13,7 +15,10 @@
 //
 // Each change answers with the list as GET does, measured again.
 
-const PATH = /^\/api\/jobs\/([\w-]+)\/measure(?:\/([\w-]+))?$/
+import path from 'node:path'
+import { featuresCsv } from './measureset.js'
+
+const PATH = /^\/api\/jobs\/([\w-]+)\/measure(?:\/(features\.csv|[\w-]+))?$/
 
 /** True where the request was one of these, answered. */
 export async function measureRoutes({ req, res, p, m, send, readJson, measuring }) {
@@ -22,7 +27,14 @@ export async function measureRoutes({ req, res, p, m, send, readJson, measuring 
   const [, id, what] = mm
   try {
     if (m === 'GET' && !what) send(res, 200, measuring.read(id))
-    else if (m === 'DELETE' && what) send(res, 200, await measuring.remove(id, what))
+    else if (m === 'GET' && what === 'features') send(res, 200, await measuring.features(id))
+    else if (m === 'GET' && what === 'features.csv') {
+      const { features, name } = await measuring.features(id)
+      const body = Buffer.from(`\uFEFF${featuresCsv(features)}`)
+      const file = `${path.parse(name ?? 'part').name}_features.csv`
+      res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Length': body.length, 'Content-Disposition': `attachment; filename="features.csv"; filename*=UTF-8''${encodeURIComponent(file)}`, 'Cache-Control': 'no-store' })
+      res.end(body)
+    } else if (m === 'DELETE' && what) send(res, 200, await measuring.remove(id, what))
     else if (m === 'POST' && what) {
       const b = await readJson(req)
       if (what === 'under') send(res, 200, await measuring.under(id, b.at))

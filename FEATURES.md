@@ -341,7 +341,12 @@ the work is in Banana Scan (its own repository), "app" means it is here.
 - **A part that is no good match says what to do next** in one line with one button (`server/public/nextstep.js`), and **the worst places one click each**: one list for the report, the page and Studio (`server/public/places.js`), the view turned to each and what is wrong there said in a sentence.
 - **Features by hand in the main window:** suppress, delete and roll back from the Features tab, tried live and kept with "Update the part" (`app/featureacts.js`); **undo in every tool** with Ctrl + Z and Ctrl + Y, and "Forward again" after going back a version (`server/public/undostack.js`, `app/undotools.js`); **two versions or two runs in two live 3D views** that turn as one (`server/public/app/twoviews.js`, `twoparts.js`).
 - **The parts' list:** as rows or as pictures, each part cut to fill its picture and a cleanup with a picture of its own; parts in groups, folded or open, and a pin (`app/partgroups.js`, `POST /api/parts/place`); a part's own number, revision, customer and note on the report, the inspection PDF and the CSV, found by the search (`server/src/partfields.js`). **About how long a run takes**, from past runs like it (`server/src/howlong.js`). **The windows open as they were left**, with the part last shown (`desktop/windowplace.cjs`).
-- **Help where the tool is:** a "?" on each open tool opens the guide at its place, and the guide is searched (`server/public/guidetopics.js`, `guidebox.js`); **a first look round**, three notes once for each path, again from Help (`server/public/app/tour.js`).
+- **Help where the tool is:** a "?" on each open tool opens the guide at a sentence about that tool, in Studio about its tab, and the guide is searched (`server/public/guidetopics.js`, `guidebox.js`); **a first look round**, three notes once for each path, again from Help (`server/public/app/tour.js`).
+- **Sizes in millimetres or inches,** one choice in Settings for the whole app: every length shown and typed in the main window, Studio and the cleanup page, the report, the inspection PDF and the parts' CSV; a box takes `1/4`, `1 1/4"` or `6.35 mm` too (`server/public/lengths.js`, `lengthfield.js`). The model, the engine and the files stay in millimetres.
+- **Changes not sent yet are kept** with the part and offered again when it is opened: "Take them up" or "Let them go" (`server/src/unsent.js`, `server/public/unsent.js`, `app/keptedits.js`).
+- **Build again follows Settings as they are now,** never the paid model a part was once built with, and a model that costs money is named before the press (`server/public/whichmodel.js`).
+- **Touch and pen:** one finger does what the tool in hand does, two move the view, three turn it, a finger held still opens the menu; "Take away" on the cleanup's strip and the pen's eraser end take from a selection without a key (`server/public/fingers.js`). Tried with made-up touch events only.
+- **Contrast and screen readers:** the system's high-contrast colours are followed, every control has a name, what changes is said (`server/public/say.js`), and a row of tools is walked with the arrow keys (`toolbarkeys.js`). Not yet heard with a screen reader.
 - **A search of commands** (Ctrl+K), Settings in four groups with a field to find one, and Ctrl+Z back to the version before the last change.
 - **Add a feature by hand** (Engineer, Feature under Edit): a round, chamfer or hole picked on the part, built, measured and exported with no AI model. **Edit in Banana Scan…**: the part opened in Banana Scan's own window, the queue held, the changes brought back as a change.
 - **Into your CAD program, editable:** a FreeCAD macro and a Fusion script beside each STEP build the part again from its feature tree (sketches, extrusions, revolves, booleans, rounds, chamfers, holes, drafts, shells, mirrors, a fitted roof, parameters); what they cannot build is named (`server/src/cadscript.js`).
@@ -515,21 +520,23 @@ Done since the review:
 |---|---|---|---|---|
 | 1 | **Code-signed installers** | app | Here | No SmartScreen warning. |
 
-**Added by a review of every open plan (23 December), none built.** Each is
-an item in the plan that owns it, checked against the code as not there:
+**Added by a review of every open plan (23 December).** Each is an item in
+the plan that owns it:
 
-- The window: `STUDIO.md` phase 5 (W41 to W72).
-- The cleanup: `CLEANUP.md` phase 8 (K80 to K94).
-- New functions: `ROADMAP.md` A9, B7, B8, D8 and D9.
-- The page's own views on the graphics card: `GPU.md` GP26 and GP27.
-- The engine's mesh tools on the cleanup page: `SCANRULER-0.15.md` SR14.
+- The window: `STUDIO.md` phase 5 (W41 to W72): built the same day, but the
+  translations (W38, on hold), a 3D mouse (W65, needs the device) and the
+  built app's own check (W71, needs an installer). Its table "Where it
+  stands" says for each what was seen and what was not tried.
+- The cleanup: `CLEANUP.md` phase 8 (K80 to K94), not built.
+- New functions: `ROADMAP.md` A9, B7, B8, D8 and D9, not built.
+- The page's own views on the graphics card: `GPU.md` GP26 and GP27, not
+  built.
+- The engine's mesh tools on the cleanup page: `SCANRULER-0.15.md` SR14, not
+  built.
 
-First among them: the scan shown under a sketch while it is edited (W67,
-asked for by name), every tool of Studio's ribbon seen to work (W41),
-selecting on a mesh of millions of triangles (W42), the worst places one
-click each (W45), what to do next in one line (W44), a scan added to a part
-already built (B8), one press from a capture to the STEP (K80), the unsure
-places one click each (K81), Studio on a scan with no part yet (W60).
+First among those left: a scan added to a part already built (B8), one
+press from a capture to the STEP (K80), the unsure places one click each
+(K81), a drawing with dimensions (D8).
 
 ### Engine (Banana Scan)
 

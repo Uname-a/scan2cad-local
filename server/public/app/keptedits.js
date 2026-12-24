@@ -130,7 +130,7 @@ function showKept() {
   const inEditor = Boolean(first && on && !on.changed && !on.about && holdsSketch(first.state, on.sketch))
   if (inEditor !== Boolean(box.closest('#sk-dlg'))) {
     if (inEditor) $('#sk-dlg .sk-foot').before(box)
-    else $('#t-tried').after(box)
+    else $('#t-live-box').after(box)
   }
   const text = [part?.note, first && wordsOf(first, part.kept.length - 1), part?.trouble && t('What you change now could not be kept: {why}', { why: part.trouble })].filter(Boolean).join(' ')
   box.hidden = !text

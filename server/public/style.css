@@ -820,6 +820,7 @@ body[data-level="simple"] :is(#t-ask-setup, #t-ask-studio) { grid-column: 1 / -1
 .tree { display: grid; gap: var(--s2); }
 .tree-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
 .tree-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.tree-head > .tried, .tree-head > #t-error { flex: 1 0 100%; margin: 0; }
 .bad-text { color: var(--bad); margin: 0; }
 .features { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .features > li, .params { border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--panel); padding: 6px 10px; display: grid; gap: var(--s1); }

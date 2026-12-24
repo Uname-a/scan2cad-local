@@ -65,8 +65,8 @@ export class Measuring {
   #printing = new Map()
 
   /** settings: () => Settings.get(); printPdf(file): the page host's, or null; wait: ms after the last change the PDF is printed. */
-  constructor({ jobs, settings, printPdf = null, log = () => {}, wait = 1500 }) {
-    Object.assign(this, { jobs, settings, printPdf, log, wait })
+  constructor({ jobs, settings, printPdf = null, log = () => {}, wait = 1500, headed = () => {} }) {
+    Object.assign(this, { jobs, settings, printPdf, log, wait, headed })
   }
 
   /** A finished check's folder and result, or an error said plainly. */
@@ -199,6 +199,8 @@ export class Measuring {
       const { job, result } = this.#of(id)
       if (head) {
         await this.#measure(id, { ...noItems(), ...(job.measure ?? result.measure) }, head(job))
+        // Its number, in its measuring plan's history too (plans.js).
+        this.headed(this.jobs.get(id))
         return this.read(id)
       }
       const measure = await fn({ ...noItems(), ...job.measure })

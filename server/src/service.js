@@ -438,7 +438,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
   const engine = new Engine({ settings, log: syslog, pageHost })
   const jobs = new JobStore({ dir: JOBS_DIR, engine, settings, log: syslog })
   // Points, faces and sizes measured on a scan checked against its CAD part (CAPTURE.md Y48).
-  const measuring = new Measuring({ jobs, settings: () => settings.get(), printPdf: (file) => engine.printPdf(file), log: syslog })
+  const measuring = new Measuring({ jobs, settings: () => settings.get(), printPdf: (file) => engine.printPdf(file), log: syslog, headed: (job) => plans.numbered(job) })
   // Measuring plans (plans.js, CAPTURE.md Y49): what was measured on one part, run on every next scan of it.
   const plans = new Plans({ dir: path.join(DATA_DIR, 'plans'), log: syslog, itemsOn: itemsOnApart, readFaces: stepFacesApart })
   // "Clean the scan" jobs' lists of steps (cloud/cleanjobs.js, CLEANUP.md K1).
@@ -477,8 +477,9 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       /* said as not measured */
     }
     try {
-      plans.finished(job, { dir: jobs.dirOf(job.id), result })
+      const { drifts = [] } = plans.finished(job, { dir: jobs.dirOf(job.id), result }) ?? {}
       const p = plans.get(job.plan.id)
+      if (drifts.length) broadcast({ type: 'plans', id: p.id, name: p.name, drifts: drifts.map((d) => d.name) })
       if (p?.held?.job === job.id) broadcast({ type: 'plans', id: p.id, name: p.name, held: job.name })
     } catch (err) {
       syslog(`${job.name}: its line could not be written in its plan's history: ${err.message}`)

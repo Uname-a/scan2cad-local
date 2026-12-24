@@ -18,10 +18,11 @@
 //     alignment: { how: 'best-fit' | 'datums', datums: [{ letter, faces }] | null },   set by A, B and C (ROADMAP B7)
 //     calls: [{ tool, args }],                          the engine's commands asked for, in order (none yet)
 //     scan: { units, sprayMm }, tolerance, onFail, asideTo,
+//     fields: { project, inspector, … },                at the head of every part's papers (partfields.js)
 //     measure: { points, faces, sizes },
 //     held: { at, job, name, why } | null }
 // plans/<id>/part.step      the CAD part itself
-// plans/<id>/history.jsonl  one line a run
+// plans/<id>/history.jsonl  one line a run; or { named: <job>, serial }, a part's serial number typed after its run
 // rev goes up with each change to what is measured, so a report names the plan as it was.
 //
 // A plan that asks for what this version cannot do (another alignment, a command it does not know: written by a newer
@@ -35,6 +36,7 @@ import { csvOf } from './csv.js'
 import { freeName } from './inbox.js'
 import { KINDS, countOf, datumsOf, itemsOf, readOf, wholeOf, withDatums } from './measureset.js'
 import { fieldsOf } from './partfields.js'
+import { chartsOf, driftsIn, laidBy } from './plancharts.js'
 import { fingerprint } from './record.js'
 
 /** plan.json's own layout: a newer one is left alone, not guessed at. */
@@ -93,11 +95,11 @@ export async function planPartWrong(ref, steps) {
 /** A run's line in its plan's history: the scan, the verdict, and every item with its value, its own ± and pass or fail. */
 export function historyLine(job, result, { at = new Date().toISOString() } = {}) {
   const i = result?.inspect
-  const base = { at, job: job.id, scan: job.name, source: job.source ?? null, rev: job.plan?.rev ?? null, ...(job.plan?.own ? { own: true } : {}) }
+  const base = { at, job: job.id, scan: job.name, source: job.source ?? null, ...(job.fields?.serial ? { serial: job.fields.serial } : {}), rev: job.plan?.rev ?? null, ...(job.plan?.own ? { own: true } : {}) }
   if (!i?.verdict) return { ...base, pass: null, error: String(job.error ?? 'It could not be measured.').slice(0, 400) }
   const value = { points: (x) => x.deviationMm, faces: (x) => x.withinPct, sizes: (x) => x.value }
   const items = KINDS.flatMap((kind) => readOf(i, kind).map((x) => ({ kind, id: x.id, name: x.name, value: value[kind](x) ?? null, u: x.u ?? null, ...(kind === 'sizes' ? { of: x.kind, lower: x.lower ?? null, upper: x.upper ?? null } : { tolMm: x.tolMm }), verdict: x.verdict })))
-  return { ...base, pass: i.verdict.pass, untold: i.verdict.untold === true, withinT: wholeOf(i).withinT ?? null, T: i.verdict.T ?? null, wholePass: wholeOf(i).pass, ...(i.datums ? { datums: i.datums.set } : {}), items }
+  return { ...base, pass: i.verdict.pass, untold: i.verdict.untold === true, withinT: wholeOf(i).withinT ?? null, T: i.verdict.T ?? null, wholePass: wholeOf(i).pass, ...(i.datums ? { datums: i.datums.set } : {}), laid: laidBy(job.plan?.sha256, (job.plan?.own ? result.measure?.datums : job.plan?.alignment?.datums) ?? null), items }
 }
 
 /** A plan's history as a CSV: a line a run, the oldest first, a column for each item's value and its verdict. */
@@ -105,11 +107,13 @@ export function historyCsv(lines) {
   const order = [...lines].sort((a, b) => a.at.localeCompare(b.at))
   const cols = new Map()
   for (const l of order) for (const x of l.items ?? []) cols.set(`${x.kind} ${x.id}`, x.name)
+  // The parts' numbers last, where any has one.
+  const numbered = lines.some((l) => l.serial)
   const word = (l) => (l.error ? 'not measured' : l.pass === true ? 'pass' : l.pass === false ? 'fail' : 'cannot be told')
-  const rows = [['when', 'scan', 'plan_rev', 'result', 'within_pct', ...[...cols.values()].flatMap((n) => [n, `${n} ±`, `${n} verdict`])]]
+  const rows = [['when', 'scan', 'plan_rev', 'result', 'within_pct', ...[...cols.values()].flatMap((n) => [n, `${n} ±`, `${n} verdict`]), ...(numbered ? ['number'] : [])]]
   for (const l of order) {
     const by = new Map((l.items ?? []).map((x) => [`${x.kind} ${x.id}`, x]))
-    rows.push([l.at, l.scan, l.rev, word(l), l.withinT, ...[...cols.keys()].flatMap((k) => [by.get(k)?.value, by.get(k)?.u, by.get(k)?.verdict])])
+    rows.push([l.at, l.scan, l.rev, word(l), l.withinT, ...[...cols.keys()].flatMap((k) => [by.get(k)?.value, by.get(k)?.u, by.get(k)?.verdict]), ...(numbered ? [l.serial] : [])])
   }
   return csvOf(rows)
 }
@@ -270,10 +274,18 @@ export class Plans {
       return []
     }
     const out = []
+    // A number typed after a run stands in place of the run's own; the last typed counts.
+    const named = new Map()
     for (const line of text.split('\n').reverse()) {
       if (!line.trim()) continue
       try {
-        out.push(JSON.parse(line))
+        const l = JSON.parse(line)
+        if (l.named) {
+          if (!named.has(l.named)) named.set(l.named, l.serial)
+          continue
+        }
+        if (named.has(l.job)) l.serial = named.get(l.job) || undefined
+        out.push(l)
       } catch {
         /* cut short */
       }
@@ -284,7 +296,7 @@ export class Plans {
 
   /**
    * A job with a plan has ended (jobs.js 'finished'): its line in the history, and what the plan says of a part that
-   * does not pass. dir: the job's folder; result: its result.json, or null. Returns the line.
+   * does not pass. dir: the job's folder; result: its result.json, or null. Returns the line, with the drifts towards a limit this part brought (plancharts.js).
    */
   finished(job, { dir, result }) {
     const p = this.get(job.plan?.id)
@@ -297,10 +309,26 @@ export class Plans {
         this.log(`${job.name}: it could not be set aside: ${err.message}`)
       }
     }
+    const drifting = () => driftsIn(chartsOf(p, this.history(p.id, Infinity)))
+    const before = new Set(drifting().map((d) => `${d.id} ${d.towards}`))
     fs.appendFileSync(path.join(this.dirOf(p.id), 'history.jsonl'), `${JSON.stringify(line)}\n`)
+    // Only what this part brought: one said already is not said at each next part.
+    const drifts = drifting().filter((d) => !before.has(`${d.id} ${d.towards}`))
+    for (const d of drifts) this.log(`Measuring plan “${p.name}”: ${d.name} drifts towards its ${d.towards} limit, ${d.perPart} a part over the last ${d.over} parts; no part has failed for it yet`)
     if (line.pass !== true && p.onFail === 'stop') this.hold(p.id, { at: line.at, job: job.id, name: job.name, why: line.error ? 'error' : line.pass === false ? 'fail' : 'untold' })
     else for (const fn of this.listeners) fn(p)
-    return line
+    return { ...line, drifts }
+  }
+
+  /** A part's serial number typed after its run: its line in the history has it from here on. */
+  numbered(job) {
+    const p = this.get(job.plan?.id)
+    if (!p) return
+    const line = this.history(p.id, Infinity).find((l) => l.job === job.id)
+    const serial = job.fields?.serial ?? ''
+    if (!line || (line.serial ?? '') === serial) return
+    fs.appendFileSync(path.join(this.dirOf(p.id), 'history.jsonl'), `${JSON.stringify({ named: job.id, serial, at: new Date().toISOString() })}\n`)
+    for (const fn of this.listeners) fn(p)
   }
 
   /** Where a plan's parts that do not pass are copied. */

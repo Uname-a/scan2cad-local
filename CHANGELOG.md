@@ -31,6 +31,12 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   scan, on a finished check or in a measuring plan (Engineer), and are at the
   head of all of them. Text a spreadsheet would run as a formula stays text in
   every CSV the app writes.
+- **Parts of one kind, charted.** A measuring plan shows each dimension across
+  the parts it has measured, with its limits and each value's own ±, warns when
+  one drifts towards a limit before a part fails, and gives Cp, Cpk and Ppk
+  from thirty parts on, each with its own ±: capable, not capable or "cannot be
+  told". The lot can be saved as a CSV. A part is known by its serial number,
+  or counted.
 - **What the cleanup is not sure of is settled in one click each.** The one
   click said it all in one line, with amber balls on the scan and nothing to
   click. Each is now a question of its own: a click turns the view to the

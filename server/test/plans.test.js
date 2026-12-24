@@ -195,6 +195,7 @@ test('the history: a line a run with every value; one that cannot be told is no 
   const csv = historyCsv(plans.history(p.id)).trim().split('\r\n')
   assert.match(csv[0], /^when,scan,plan_rev,result,within_pct,Bore,Bore ±,Bore verdict$/)
   assert.deepEqual(csv.slice(1).map((l) => l.replace(/^[^,]*,/, '')), ['a.stl,1,pass,99.4,10.02,0.01,in', 'b.stl,1,cannot be told,99.4,10.02,0.01,untold', '"c, d.stl",1,fail,99.4,10.02,0.01,out', 'e.stl,1,not measured,,,,'])
+  assert.match(historyCsv([{ ...plans.history(p.id)[3], serial: '7' }]), /Bore verdict,number\r\n.*,in,7\r\n/, 'a column of numbers where there is one')
   assert.equal(historyLine({ id: 'x', name: 'x' }, { inspect: { verdict: { pass: null, untold: true } } }).pass, null)
   // A half line, the app stopped as it was written, is passed over.
   fs.appendFileSync(path.join(plans.dirOf(p.id), 'history.jsonl'), '{"at":')

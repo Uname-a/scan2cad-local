@@ -6,6 +6,7 @@
 
 import { $, api, desktop, detail, esc, level, state } from './core.js'
 import { itemValue } from './measuredwords.js'
+import { drawCharts } from './plancharts.js'
 import { select } from './detail.js'
 import { num } from '../format.js'
 import { language, t, tn } from '../i18n.js'
@@ -116,16 +117,26 @@ function draw() {
   $('#mp-tally').textContent = p.runs ? [t('{n} pass', { n: pass }), t('{n} fail', { n: bad }), untold ? t('{n} cannot be told', { n: untold }) : '', error ? t('{n} not measured', { n: error }) : ''].filter(Boolean).join(' · ') : t('Nothing has been measured by it yet.')
   $('#mp-csv').hidden = !p.runs
   $('#mp-csv').href = `/api/plans/${p.id}/history.csv`
+  $('#mp-lot').hidden = !p.runs
+  $('#mp-lot').href = `/api/plans/${p.id}/lot.csv`
+  drawCharts($('#mp-charts'), p.charts, { open: openPart })
   $('#mp-list').innerHTML = p.history
     .slice(0, ROWS)
     .map((l, i) => {
       const r = result(l)
       const why = whyOf(l)
       const has = (l.items ?? []).length
-      return `<tr><td class="nowrap">${esc(when(l.at))}</td><td><button type="button" class="link" data-mp-job="${esc(l.job)}"${state.jobs.some((j) => j.id === l.job) ? '' : ' disabled'}>${esc(l.scan)}</button></td><td class="n-${r.cls} nowrap">${esc(r.text)}</td><td class="num">${l.withinT == null ? '' : `${num(l.withinT, 1)} %`}</td><td>${esc(why)}${has ? ` <button type="button" class="link" data-mp-more="${i}" aria-expanded="false">${esc(t('values'))}</button>` : ''}</td></tr>`
+      return `<tr><td class="nowrap">${esc(when(l.at))}</td><td><button type="button" class="link" data-mp-job="${esc(l.job)}"${state.jobs.some((j) => j.id === l.job) ? '' : ' disabled'}>${esc(l.scan)}</button>${l.serial ? `<br><span class="dim">${esc(t('No. {number}', { number: l.serial }))}</span>` : ''}</td><td class="n-${r.cls} nowrap">${esc(r.text)}</td><td class="num">${l.withinT == null ? '' : `${num(l.withinT, 1)} %`}</td><td>${esc(why)}${has ? ` <button type="button" class="link" data-mp-more="${i}" aria-expanded="false">${esc(t('values'))}</button>` : ''}</td></tr>`
     })
     .join('')
   $('#mp-table').hidden = !p.runs
+}
+
+/** A part shown, where it is still there. */
+function openPart(id) {
+  if (!state.jobs.some((j) => j.id === id)) return notify(t('This part is no longer in the list.'))
+  dlg.close()
+  select(id).catch(fail)
 }
 
 /** A run's values, under its line. */
@@ -177,10 +188,7 @@ for (const [button, input] of [
 }
 $('#mp-list').onclick = (e) => {
   const job = e.target.closest('[data-mp-job]')
-  if (job) {
-    dlg.close()
-    select(job.dataset.mpJob).catch(fail)
-  }
+  if (job) openPart(job.dataset.mpJob)
   const values = e.target.closest('[data-mp-more]')
   if (values) more(values)
 }
@@ -255,8 +263,11 @@ export function showPlanOf(job) {
 
 /** The service says a plan changed, or a run of one ended (app/events.js). held: it stopped at that part. */
 let reading = null
-export function onPlans({ held = null, name = '' } = {}) {
-  if (held) notify(t('The measuring plan “{name}” stopped at {scan}, which did not pass.', { name, scan: held }), { bad: true, action: { label: t('Show the plan'), run: () => openPlans(plans.find((p) => p.name === name)?.id).catch(fail) } })
+export function onPlans({ held = null, drifts = [], name = '' } = {}) {
+  const showIt = { label: t('Show the plan'), run: () => openPlans(plans.find((p) => p.name === name)?.id).catch(fail) }
+  // Before a part fails: said once, when the drift first shows.
+  if (drifts.length) notify(t('In the measuring plan “{name}”, {what} drifts towards a limit; no part has failed for it yet.', { name, what: drifts.join(', ') }), { bad: true, action: showIt })
+  if (held) notify(t('The measuring plan “{name}” stopped at {scan}, which did not pass.', { name, scan: held }), { bad: true, action: showIt })
   if (!dlg.open && !$('#new-dlg').open) return
   clearTimeout(reading)
   reading = setTimeout(() => readPlans().catch(fail), 300)

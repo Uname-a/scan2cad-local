@@ -13,7 +13,9 @@ import path from 'node:path'
 import { writeFileAtomic } from './atomic.js'
 import { texturesOf } from './inbox.js'
 import { SIDECAR_EXT, ext } from './meshprep.js'
+import { fieldsOf } from './partfields.js'
 import { measureOf, planRef } from './plans.js'
+import { readDetailsFile } from './presets.js'
 import { overlaps, scansWaiting } from './watched.js'
 
 const STABLE_MS = 4000
@@ -173,11 +175,15 @@ export class PlanRuns {
       const beside = fs.readdirSync(dir).map((x) => path.join(dir, x))
       const own = beside.filter((x) => x !== f && stemOf(x) === stemOf(f) && SIDECAR_EXT.has(ext(x)))
       const files = [f, ...own, ...texturesOf(dir, own)]
+      // The part's serial number and its other fields, from a details file beside it (presets.js), as in the inbox.
+      const said = beside.find((x) => ext(x) === 'json' && stemOf(x) === stemOf(f))
+      const details = said ? readDetailsFile(said) : {}
+      if (details.error) this.log(`Measuring plan “${plan.name}”: ${path.basename(said)} was not read as details for ${path.basename(f)} (${details.error}): it is measured without them.`)
       // Taken before the job is made: one that cannot be copied is not tried at every look.
       const taken = { ...r.taken, [keyOf(f)]: now }
       let job
       try {
-        job = planJob({ jobs: this.jobs, plans: this.plans, plan, name: path.basename(f), files, steps: beside.filter((x) => ['step', 'stp'].includes(ext(x))), source: 'plan' })
+        job = planJob({ jobs: this.jobs, plans: this.plans, plan, name: path.basename(f), files, steps: beside.filter((x) => ['step', 'stp'].includes(ext(x))), source: 'plan', details: { fields: fieldsOf(details) } })
       } catch (err) {
         this.#save(plan.id, { ...r, taken })
         throw new Error(`${path.basename(f)} could not be copied into a job (${err.message}): left out until it changes`, { cause: err })

@@ -631,10 +631,28 @@ body.live-on:not(.faces-on) .vtools [data-tool]:not([data-tool="faces"], [data-t
 .mp-body p, .mp-body h3, .mp-body label { margin: 0; }
 .mp-body .row { flex-wrap: wrap; }
 .mp-body select { width: auto; }
+.mp-charts { position: relative; display: grid; gap: var(--s3); }
+.mp-key { display: flex; flex-wrap: wrap; gap: 2px var(--s3); }
+.mp-key svg { width: 14px; height: 14px; vertical-align: -2px; margin-right: 4px; }
+.mp-charts figure { margin: 0; display: grid; gap: 4px; }
+.mp-charts figcaption { display: flex; gap: var(--s2); align-items: baseline; }
+.mp-last { margin-left: auto; font-variant-numeric: tabular-nums; }
+.mp-charts figure svg { width: 100%; height: auto; display: block; cursor: pointer; }
+.mp-charts text { font-size: 11px; fill: var(--dim); font-variant-numeric: tabular-nums; }
+.mp-charts polyline { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.mp-charts .own { stroke: var(--accent); stroke-width: 1.5; }
+.mp-charts .own.out { stroke: var(--bad); }
+.mp-charts .own.untold { stroke: var(--warn); }
+.mp-charts .limit { stroke: var(--dim); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.mp-charts .here { stroke: var(--line); stroke-width: 1; }
+.mp-charts :is(circle, path) { stroke: var(--panel); stroke-width: 2; fill: var(--accent); }
+.mp-charts .untold { fill: var(--panel); stroke: var(--warn); }
+.mp-charts .out { fill: var(--bad); }
+.mp-tip { position: absolute; z-index: 1; pointer-events: none; padding: 4px 8px; max-width: 60%; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 2px 8px rgb(0 0 0 / .15); font-size: var(--fs-s); }
 .mp-body input.grow { flex: 1; min-width: 12em; width: auto; }
 #mp-run-set { display: grid; gap: var(--s2); }
 .mp-body input.num { width: 5.5em; }
-#mp-csv { color: var(--accent); }
+#mp-csv, #mp-lot { color: var(--accent); }
 #mp-table tr > :first-child { width: auto; }
 #mp-table [data-mp-job] { text-align: left; }
 .viewer-box { position: relative; }

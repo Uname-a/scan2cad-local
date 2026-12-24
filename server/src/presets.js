@@ -69,7 +69,11 @@ export function readDetailsFile(file) {
   }
   if (d === null || typeof d !== 'object' || Array.isArray(d)) return { error: 'not an object of details' }
   const out = {}
-  for (const k of ['preset', 'material', 'process', 'description', ...OWN_FIELDS]) if (typeof d[k] === 'string') out[k] = d[k]
+  for (const k of ['preset', 'material', 'process', 'description', ...OWN_FIELDS]) {
+    if (typeof d[k] === 'string') out[k] = d[k]
+    // A serial number written as a number.
+    else if (typeof d[k] === 'number' && OWN_FIELDS.includes(k)) out[k] = String(d[k])
+  }
   // Measured by a measuring plan (plans.js), by its name.
   if (typeof d.plan === 'string' && d.plan.trim()) out.plan = d.plan
   // To clean, not model (CLEANUP.md K39): a cleanup preset's name, or true for Settings' own.

@@ -2431,6 +2431,39 @@ requests, made under its own rules.
   towards a limit before any part fails, the usual capability figures (Cp,
   Cpk) once there are thirty parts, and the lot as CSV. A part is told from
   the next by a typed or scanned number, or counted.
+  - **Built (24 December), Engineer only as the plans are:** under *Results*
+    in the plan's window, a chart for each named point and size across the
+    parts (`server/src/plancharts.js`, `public/app/plancharts.js`), its
+    limits across, each value with its own ±, and a mark's shape saying within,
+    outside or cannot be told. A face's share within its tolerance is no
+    dimension: it is in the CSV only.
+  - **Which part:** by its serial number, typed or scanned into the field in
+    New scan, given in the scan's details file (the folder run reads one too
+    now), or typed on the part after its check; else counted. A part measured
+    again under its number counts as it came out last. Only what was measured
+    to the same limits, by the same datums and on the same CAD part is one row
+    of values; the others are counted and left out.
+  - **The drift:** a straight line through the last 8, 12, 18 or 27 parts,
+    told where its slope stands clear of the scatter (one side in 10,000) and
+    a part would reach its limit, less its own ±, within as many parts more.
+    Said once, by the part that brought it: in the window, the activity log
+    and the CSV. Made up: of parts drifting 0.001 to 0.004 mm each with a
+    scatter of 0.005 to 0.01 mm, 98 to 100 in 100 lots were warned of before
+    one was outside ±0.1 mm (86 in 100 with a scatter of 0.02 mm); of steady
+    lots of a hundred parts, 1 to 4 in 100 were warned of wrongly, for each
+    dimension.
+  - **Cp and Cpk from thirty parts on**, from the scatter between neighbouring
+    parts, and Ppk from all of it, each with its own ±: what so many parts can
+    say of a scatter, and the values' own ± as if it were the same way on every
+    part. Made up, 93 to 95 in 100 hold the true figure. Capable is said only
+    where both ranges are over 1.33 (the usual figure, a default), not capable
+    where one is under it; else it cannot be told, which thirty parts mostly
+    leave it at. They take the values to scatter evenly about their mean (a
+    normal distribution); whether they do is not checked.
+  - **The lot as CSV:** a line a dimension with its figures, then a line a part
+    with its values. *Every run as CSV* is as before, with the numbers.
+  - **Not tried:** real parts, a run of thirty in the app, a barcode scanner.
+    The charts were looked at in a browser with made-up parts, light and dark.
 - **Y93 · A repeatability study · Engineer · M · P2 · after Y49.** How far the
   whole chain, scanner, person and app, can be trusted on your own part, not
   on a reference object: the same parts scanned several times by several

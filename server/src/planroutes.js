@@ -16,18 +16,20 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { countOf } from './measureset.js'
+import { chartsOf, lotCsv } from './plancharts.js'
 import { historyCsv, planRef } from './plans.js'
 import { shownStep } from './stepfaces.js'
 
-const PATH = /^\/api\/plans(?:\/([\w-]+))?(?:\/(history\.csv|part|run|release))?$/
+const PATH = /^\/api\/plans(?:\/([\w-]+))?(?:\/(history\.csv|lot\.csv|part|run|release))?$/
 const refuse = (why, status = 400) => Object.assign(new Error(why), { status })
 
 /** A plan as the window lists it. */
 export function planSummary(p, { runs, plans, history = plans.history(p.id) }) {
   const tally = { pass: 0, fail: 0, untold: 0, error: 0 }
-  // A part run again counts as it came out last.
+  // A part run again, or measured again under its serial number, counts as it came out last.
   const seen = new Set()
-  for (const l of history) if (!seen.has(l.job) && seen.add(l.job)) tally[l.error ? 'error' : l.pass === true ? 'pass' : l.pass === false ? 'fail' : 'untold']++
+  const partOf = (l) => (l.serial ? `no ${l.serial.toLowerCase()}` : l.job)
+  for (const l of history) if (!seen.has(partOf(l)) && seen.add(partOf(l))) tally[l.error ? 'error' : l.pass === true ? 'pass' : l.pass === false ? 'fail' : 'untold']++
   return { id: p.id, name: p.name, rev: p.rev, changed: p.changed, part: p.part, alignment: p.alignment, tolerance: p.tolerance, fields: p.fields ?? {}, onFail: p.onFail, asideTo: p.asideTo, aside: plans.asideFolder(p), held: p.held, count: countOf(p.measure), items: Object.fromEntries(['points', 'faces', 'sizes'].map((k) => [k, p.measure[k].length])), run: runs.of(p.id), runs: history.length, tally, last: history[0] ? { at: history[0].at, scan: history[0].scan, job: history[0].job } : null }
 }
 
@@ -63,7 +65,7 @@ export async function planRoutes({ req, res, p, m, url, send, readJson, receiveU
     if (!plan) throw refuse('No such measuring plan.', 404)
     if (!what && m === 'GET') {
       const history = plans.history(id)
-      return send(res, 200, { ...planSummary(plan, { runs, plans, history }), measure: plan.measure, history }), true
+      return send(res, 200, { ...planSummary(plan, { runs, plans, history }), measure: plan.measure, history, charts: chartsOf(plan, plans.history(id, Infinity)) }), true
     }
     if (!what && m === 'POST') {
       const { fromJob, ...patch } = await readJson(req)
@@ -83,9 +85,11 @@ export async function planRoutes({ req, res, p, m, url, send, readJson, receiveU
       plans.remove(id)
       return send(res, 200, { ok: true }), true
     }
-    if (what === 'history.csv' && m === 'GET') {
-      const body = Buffer.from(`\uFEFF${historyCsv(plans.history(id, Infinity))}`)
-      res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Length': body.length, 'Content-Disposition': `attachment; filename="plan-history.csv"; filename*=UTF-8''${encodeURIComponent(`${plan.name} history.csv`)}`, 'Cache-Control': 'no-store' })
+    if (['history.csv', 'lot.csv'].includes(what) && m === 'GET') {
+      const lot = what === 'lot.csv'
+      const lines = plans.history(id, Infinity)
+      const body = Buffer.from(`\uFEFF${lot ? lotCsv(plan, lines) : historyCsv(lines)}`)
+      res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Length': body.length, 'Content-Disposition': `attachment; filename="plan-${what}"; filename*=UTF-8''${encodeURIComponent(`${plan.name} ${lot ? 'lot' : 'history'}.csv`)}`, 'Cache-Control': 'no-store' })
       res.end(body)
       return true
     }

@@ -46,13 +46,14 @@ export function datumsLine(d) {
   return { value: tu('{mm} mm and {deg}° from the best fit', { mm: len(d.movedMm, 3), deg: num(d.turnedDeg, 3) }), limits: tu('own ± up to {u} mm', { u: len(d.u, 3) }), text: t('set'), cls: 'ok' }
 }
 
-const GROUPS = [['cylinder', mark('Holes and pins')], ['cone', mark('Cones')], ['sphere', mark('Spheres')], ['circle', mark('Circles')], ['plane', mark('Flat faces')]]
+const GROUPS = [['cylinder', mark('Holes and pins')], ['slot', mark('Slots and keys')], ['cone', mark('Cones')], ['sphere', mark('Spheres')], ['circle', mark('Circles')], ['plane', mark('Flat faces')]]
 /** Every feature read off the scan (server measured.js readFeatures) by kind, round ones first: [{ head, list }]. */
 export const featureGroups = (features) => GROUPS.map(([kind, head]) => ({ head: t(head), list: features.filter((f) => f.kind === kind) })).filter((g) => g.list.length)
-const FEATURE = { cylinder: mark('Cylinder {n}'), cone: mark('Cone {n}'), sphere: mark('Sphere {n}'), circle: mark('Circle {n}'), plane: mark('Plane {n}') }
+const FEATURE = { cylinder: mark('Cylinder {n}'), cone: mark('Cone {n}'), sphere: mark('Sphere {n}'), circle: mark('Circle {n}'), plane: mark('Plane {n}'), slot: mark('Slot {n}') }
 export const featureName = (f) => t(FEATURE[f.kind], { n: f.id.slice(f.kind.length) })
 /** One of them as a line of the list: { value (with its ±), nominal, more }. */
 export function featureLine(f) {
+  if (f.kind === 'slot') return slotLine(f)
   const cone = f.kind === 'cone'
   const by = cone ? deg : (v) => len(v, 3)
   const unit = (s) => (cone ? s : tu('{v} mm', { v: s }))
@@ -67,6 +68,21 @@ export function featureLine(f) {
     t('{pct} % of it seen', { pct: Math.round(f.seenPct) }),
   ]
   return { value, nominal, more: more.filter(Boolean).join('; ') }
+}
+
+/** A slot as a line of the list: its width by its length, the larger of the two ±, and each with its own when pointed at. */
+function slotLine(f) {
+  const by = (v) => len(v, 3)
+  const nominal = t('CAD {v}', { v: `${by(f.nominal)} × ${by(f.lengthNominal)}` })
+  if (!f.read) return { value: t('no scan there'), nominal, more: '' }
+  const more = [
+    { bore: t('a slot'), boss: t('a key') }[f.side],
+    tu('{v} ± {u} mm wide', { v: by(f.value), u: by(f.u) }),
+    tu('{v} ± {u} mm long over its ends', { v: by(f.length), u: by(f.lengthU) }),
+    tu('its middle {v} ± {u} mm off', { v: by(f.off), u: by(f.offU) }),
+    t('{pct} % of it seen', { pct: Math.round(f.seenPct) }),
+  ]
+  return { value: tu('{v} mm', { v: `${by(f.value)} × ${by(f.length)} ± ${by(Math.max(f.u, f.lengthU))}` }), nominal, more: more.join('; ') }
 }
 
 const SAID = { points: [mark('{n} named point outside its tolerance'), mark('{n} named points outside their tolerance')], faces: [mark('{n} face outside its tolerance'), mark('{n} faces outside their tolerance')], sizes: [mark('{n} size outside its limits'), mark('{n} sizes outside their limits')] }

@@ -7,6 +7,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Slots among *All features* of a checked scan.** A slot, or a key of that
+  shape, is found on the CAD part and read off the scan as one thing: its width,
+  its length over the round ends and how far its middle is off, each with its own
+  ±. + puts the width and the length on the list with the limits typed.
 - **Small gears come out right.** A whole gear with few teeth was read partly
   below its base circle, where there is no involute, and got the wrong
   pressure angle: one of 18 teeth at 20° was built at 25°. It now gets its

@@ -83,7 +83,7 @@ export function itemOf(kind, x) {
   if (kind === 'sizes') {
     const a = facesIn(x?.a)
     const b = x?.b ? facesIn(x.b) : null
-    if (!a || (x.b && !b) || !['diameter', 'radius', 'distance', 'angle'].includes(x.kind)) throw bad('Pick one round face, or two faces, for a size.')
+    if (!a || (x.b && !b) || !['diameter', 'radius', 'distance', 'length', 'angle'].includes(x.kind)) throw bad('Pick one round face, or two faces, for a size.')
     const [lower, upper] = [limitOf(x.lower), limitOf(x.upper)]
     if (Number.isNaN(lower) || Number.isNaN(upper)) throw bad('A limit is a number, or left empty.')
     if (lower === null && upper === null) throw bad('A size needs a limit, at least one.')
@@ -246,7 +246,7 @@ export function measuredWords(inspect) {
 // ------------------------------------------------------------ into the papers
 
 const VERDICT = { in: mark('within'), out: mark('outside'), untold: mark('cannot be told'), none: mark('no scan there') }
-const KIND = { diameter: mark('diameter'), radius: mark('radius'), distance: mark('distance'), angle: mark('angle') }
+const KIND = { diameter: mark('diameter'), radius: mark('radius'), distance: mark('distance'), length: mark('length over its ends'), angle: mark('angle') }
 const SHAPE = { plane: mark('flat face'), bore: mark('hole'), boss: mark('pin'), cylinder: mark('round face') }
 const RESULT = { in: mark('pass'), out: mark('fail'), untold: mark('cannot be told'), none: mark('not measured') }
 
@@ -372,10 +372,11 @@ export function measuredCsv(inspect) {
   return csvOf(rows)
 }
 
-/** Every feature of the CAD part as it was read off the scan (measured.js readFeatures), as a CSV: a flat one's value is how far it stands off the CAD part; a cone's its whole angle, degrees. */
+/** Every feature of the CAD part as it was read off the scan (measured.js readFeatures), as a CSV: a flat one's value is how far it stands off the CAD part; a cone's its whole angle, degrees; a slot has a line for its width and one for its length. */
 export function featuresCsv(list) {
   const rows = [['feature', 'kind', 'side', 'unit', 'nominal', 'measured', 'plus_minus', 'off_nominal', 'place_off_mm', 'place_plus_minus', 'lean_deg', 'seen_pct', 'points_read', 'x', 'y', 'z']]
-  for (const f of list) rows.push([f.name, f.kind, { bore: 'hole', boss: 'pin' }[f.side] ?? '', f.kind === 'cone' ? 'deg' : 'mm', f.nominal, f.value, f.u, f.value === undefined ? '' : Number((f.value - f.nominal).toFixed(4)), f.off, f.offU, f.leanDeg, f.seenPct, f.n, ...f.at])
+  const lines = list.flatMap((f) => (f.kind === 'slot' ? [{ ...f, kind: 'slot width' }, { ...f, kind: 'slot length', nominal: f.lengthNominal, value: f.length, u: f.lengthU }] : [f]))
+  for (const f of lines) rows.push([f.name, f.kind, (f.kind.startsWith('slot') ? { bore: 'slot', boss: 'key' } : { bore: 'hole', boss: 'pin' })[f.side] ?? '', f.kind === 'cone' ? 'deg' : 'mm', f.nominal, f.value, f.u, f.value === undefined ? '' : Number((f.value - f.nominal).toFixed(4)), f.off, f.offU, f.leanDeg, f.seenPct, f.n, ...f.at])
   return csvOf(rows)
 }
 

@@ -5,9 +5,9 @@
 // tolerance, a size of one or two faces with its limits; each read at once,
 // with its own ± and verdict, listed, numbered on the part, and printed in
 // the reports. On a cut: the same sizes, and an arc's radius, of the lines and
-// arcs a cut through the part makes (cutsheet.js, Y51). All features offers every flat and round face, ball and circle
-// of the CAD part at once, each measured, any of them put on the list with
-// limits (Y50). And the three datums the scan is set by, for all of these to be
+// arcs a cut through the part makes (cutsheet.js, Y51). All features offers every
+// flat and round face, ball, circle and slot of the CAD part at once, each
+// measured, any of them put on the list with limits (Y50). And the three datums the scan is set by, for all of these to be
 // read from there and not from the best fit (ROADMAP B7).
 
 import { $, api, detail, esc, viewer } from '../app/core.js'
@@ -246,10 +246,15 @@ function drawFeatures() {
   }
 }
 
-/** A feature put on the list: a round one as a size with the limits typed, a flat one as a face held to the part's tolerance. */
-function addFeature(f) {
+/** A feature put on the list: a round one as a size with the limits typed, a flat one as a face held to the part's tolerance, a slot as two sizes, its width and its length. */
+async function addFeature(f) {
   viewer?.setPickedFaces(f.faces)
   if (f.kind === 'plane') return send('faces', { method: 'POST', body: JSON.stringify({ name: featureName(f), which: f.faces }) })
+  if (f.kind === 'slot') {
+    const [under, over] = [boxNumber('#n-under'), boxNumber('#n-over')]
+    const put = (name, more) => send('sizes', { method: 'POST', body: JSON.stringify({ name, under, over, ...more }) })
+    return (await put(t('{name} width', { name: featureName(f) }), { which: f.walls })) && put(t('{name} length', { name: featureName(f) }), { which: f.ends, kind: 'length' })
+  }
   const read = f.kind === 'cone' ? shownNumber : boxNumber
   return send('sizes', { method: 'POST', body: JSON.stringify({ name: featureName(f), which: f.faces, under: read('#n-under'), over: read('#n-over') }) })
 }

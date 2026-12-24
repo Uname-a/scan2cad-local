@@ -26,7 +26,7 @@ import { longText } from './longtext.js'
 import { noteUsed } from './keys.js'
 import { call, emit, featureFull, featureSchema, lists, on, session, stop, toolDef } from './session.js'
 import { holdFor, sameNow } from './keyplace.js'
-import { anotherOf } from './another.js'
+import { afterTool } from './another.js'
 import { drawPlaces, leavePlaces } from './places.js'
 import { $, make, picture } from './shell-ui.js'
 import { crossOn, cutForm } from './sketch-cut.js'
@@ -77,6 +77,12 @@ export async function openCommand(id, preset = {}, from = null) {
   if (entry.action === 'cutaway') return (noteUsed(`c:${id}`), openCutaway())
   if (entry.action === 'sketch') return (await settle()) ? (noteUsed(`c:${id}`), editSketch(preset.id)) : undefined
   await openBox({ id, entry, given: preset, edge: from?.type === 'edge' ? edgeOf(from) : null, title: t(entry.label), tip: t(entry.tip), icon: entry.icon, kind: entry.kind, def: entry.tool ? toolDef(entry.tool) : null, wants: wantsBody(entry) }, preset)
+}
+
+/** The face an extrude opened again was pulled from, off the end of what it made; null where that is not there to see. */
+function pulledFace(id, { face: { face }, extent }) {
+  const by = extent.kind === 'symmetric' ? [extent.total / 2, -extent.total / 2] : [extent.to, extent.from].filter(Number.isFinite)
+  return face?.dir ? (viewer()?.faceFrame(facesOf(id), { pulled: { at: face.centroid, dir: face.dir, by } }) ?? null) : null
 }
 
 /** Where an edge was picked, for the handle on it: read now, for the part may be another by the time it is asked. */
@@ -148,6 +154,8 @@ async function openBox(spec, preset = {}) {
     let full
     if (now.kind) schema = (await featureSchema(now.kind)).schema
     if (now.editing) full = await featureFull(now.editing)
+    // Pulled from a face, the engine says a sketch 0 with no regions.
+    if (full?.face && !full.sketchId) for (const k of ['sketchId', 'regions']) delete full[k]
     if (now.editing && !full) throw new Error(t('The engine does not know this feature any more.'))
     if (!now.kind && /"[^"]*plane[^"]*"/.test(JSON.stringify(Object.keys(schema?.properties ?? {})))) now.defs = await planes()
     if (mine !== turn) return
@@ -155,6 +163,7 @@ async function openBox(spec, preset = {}) {
     say('')
     drawForm(now.editing ? { value: full } : { start: startFor(now.entry, preset) })
     if (now.editing && now.kind === 'fillet') now.edge = viewer()?.roundFrame(facesOf(now.editing), full.radius) ?? null
+    if (now.editing && now.kind === 'extrude' && full.face) now.faces = { face: pulledFace(now.editing, full) }
     if (now.editing) now.made = { id: now.editing, sent: now.form.value(), seq: session.state.seq, added: false, untouched: true }
     const waits = now.entry?.start && !Object.keys(preset).length
     if (waits) startPick()
@@ -348,6 +357,7 @@ function changed(now) {
     now.form.set('axis.at', p.at.map((x) => Math.round(x * 1000) / 1000))
     return
   }
+  if (now.kind === 'extrude') now.faces = facesKept(now, held, p)
   now.at = held
   now.done = false
   offered(now)
@@ -356,6 +366,18 @@ function changed(now) {
     if (now.others?.length) (now.others = null), emit('said')
   }
   handle()
+}
+
+/** The faces the handle stands by, as the view had them where they were picked, by the field that holds each: one let go or typed over is no longer known. */
+function facesKept(now, held, p) {
+  const out = {}
+  for (const [path, of] of [['face', (v) => v?.face?.face], ['extent.plane', (v) => v?.extent?.plane?.face]]) {
+    const is = of(held)
+    if (is === undefined) continue
+    if (JSON.stringify(is) === JSON.stringify(of(now.at))) out[path] = now.faces?.[path]
+    else if (p?.at && p.normal && Number.isInteger(p.face)) out[path] = viewer()?.faceFrame(p.face, p)
+  }
+  return out
 }
 
 /** The handle in the view for the number of the box open now (handle.js), brought up to what the form holds. */
@@ -369,6 +391,7 @@ function handle() {
     built: now.made && !now.made.failed ? now.made.sent : null,
     previewed: Boolean(now.made && !now.made.untouched),
     edge: now.edge,
+    faces: now.faces,
     running: () => Boolean(now.running),
     set: (path, v) => box === now && now.form?.set(path, v),
     preview: () => box === now && !now.form?.problems().length && run('preview'),
@@ -601,16 +624,15 @@ async function runTool(now) {
   const before = new Set(session.state?.features.map((f) => f.id))
   await setMark(now)
   const r = await call(now.def.name, args)
-  now.another = r.ok ? anotherOf(r.json, before, now.def.name) : null
-  const why = r.ok ? (now.another?.failed ?? failureOf(r.json)) : r.error
+  const { another, back, held } = afterTool(r, { tool: now.def.name, before, count: session.state?.features.length ?? 0, mark: now.mark, failure: r.ok ? failureOf(r.json) : null })
+  now.another = another
   // What it made and could not build is not left on the part: the box stays, to try it otherwise.
-  if (why && !r.stopped && now.mark && now.def.name.startsWith('reverse_') && (session.state?.features.length ?? 0) > before.size) {
+  if (back) {
     await call('history_restore', { checkpoint: now.mark })
-    now.another = null
-    return { ...r, ok: false, error: why }
+    return { ...r, ok: false, error: back }
   }
   // Where it cannot be taken back so, it is this box’s to try again or take back, as one of its own kind is.
-  if (now.another?.failed) now.made = { ...now.another, sent: null, seq: session.state.seq, added: true }
+  if (held) now.made = { ...now.another, sent: null, seq: session.state.seq, added: true }
   return r
 }
 
@@ -681,6 +703,7 @@ function again(now, preset) {
   now.mark = null
   now.file = null
   now.edge = null
+  now.faces = null
   drawForm({ start: { ...startFor(now.entry, preset), ...kept } })
 }
 function next(now, r, warnings) {

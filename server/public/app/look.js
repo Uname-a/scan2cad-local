@@ -120,6 +120,8 @@ async function showTime(job) {
 
 /** The part's own fields (server partfields.js), by the field that holds each. */
 const OWN = [['lk-project', 'project'], ['lk-number', 'partNumber'], ['lk-revision', 'revision'], ['lk-serial', 'serial'], ['lk-customer', 'customer'], ['lk-inspector', 'inspector'], ['lk-pnote', 'note']]
+/** What a check against a CAD part asks for besides: of what it is made and how warm it was (server parttemp.js). */
+const WARM = [['lk-material', 'material'], ['lk-temp', 'temperature']]
 let formOf = null
 /** The panel over the view, for the job shown: hidden unless it is looked at; its fields filled when the job changes. */
 export function showLookPanel(job) {
@@ -161,6 +163,7 @@ export function showLookPanel(job) {
   $('#lk-desc-wrap').hidden = clean || inspect
   $('#lk-photos').hidden = clean || inspect
   for (const el of document.querySelectorAll('.lk-own')) el.hidden = clean
+  for (const el of document.querySelectorAll('.lk-warm')) el.hidden = !inspect
   $('#lk-axes-wrap').hidden = clean || inspect
   $('#lk-frame-wrap').hidden = clean
   // The others waiting to be looked at: started as they are, with this one.
@@ -181,7 +184,7 @@ export function showLookPanel(job) {
   $('#lk-tol').value = job.tolerance ?? ''
   $('#lk-desc').value = job.description ?? ''
   lookPhotos.show(job.id, job.photos)
-  for (const [id, key] of OWN) $(`#${id}`).value = job.fields?.[key] ?? ''
+  for (const [id, key] of [...OWN, ...WARM]) $(`#${id}`).value = job.fields?.[key] ?? ''
   $('#lk-axes').checked = job.checkAxes === true
   $('#lk-frame').checked = job.scanFrame ?? state?.settings?.pipeline?.keepScanFrame === true
 }
@@ -199,7 +202,10 @@ function detailsNow(job) {
   out.tolerance = $('#lk-tol').value === '' ? null : Number($('#lk-tol').value)
   out.scanFrame = $('#lk-frame').checked
   for (const [id, key] of OWN) out[key] = $(`#${id}`).value.trim()
-  if (inspect) return out
+  if (inspect) {
+    for (const [id, key] of WARM) out[key] = $(`#${id}`).value.trim()
+    return out
+  }
   out.purpose = $('#lk-purpose').value
   out.description = $('#lk-desc').value.trim()
   out.checkAxes = $('#lk-axes').checked
@@ -231,7 +237,7 @@ async function setUnits(units) {
   }
 }
 
-for (const id of ['lk-purpose', 'lk-clean', 'lk-tol', 'lk-desc', 'lk-axes', 'lk-frame', ...OWN.map(([id]) => id)]) $(`#${id}`).onchange = () => keepDetails().catch(fail)
+for (const id of ['lk-purpose', 'lk-clean', 'lk-tol', 'lk-desc', 'lk-axes', 'lk-frame', ...[...OWN, ...WARM].map(([id]) => id)]) $(`#${id}`).onchange = () => keepDetails().catch(fail)
 $('#lk-units').onchange = () => setUnits($('#lk-units').value)
 
 // A tool open over the view takes the room the fields had: they fold away while one is open, and come back when it is

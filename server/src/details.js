@@ -11,6 +11,7 @@
 // feature for the standard size it matches. Each is a feature the person can
 // change in the tree; one the kernel will not build is taken off.
 
+import { PAST_END } from './dimensions.js'
 import { addEdgeFeature, EDGE_LIMIT_S, limitedCall, putBack, SURFACE_LIMIT_S } from './rounds.js'
 import { wholeAnswer } from './spilled.js'
 
@@ -658,7 +659,6 @@ export async function exactPatterns({ tryCall, sketches, body, T, withinT, score
 
 const add3 = (a, b) => a.map((v, i) => v + b[i])
 const mul3 = (a, k) => a.map((v) => v * k)
-const r4w = (a) => a.map((v) => Number(v.toFixed(4)) + 0)
 
 /** A point on a sketch's plane in the part's frame: frame { origin, basisU, basisV }, [u, v]. */
 const onFrame = (frame, [u, v]) => add3(add3(frame.origin, mul3(frame.basisU, u)), mul3(frame.basisV, v))
@@ -716,8 +716,12 @@ export function holePatternPlan({ name, tag, layout }) {
  * engine refused a step — the caller takes back what was made.
  */
 // A tool's end rounded away from the part, never into it: rounded to the nearest, a through hole's tool stopped 8 nm
-// short of a 6.040615 mm plate's faces and each hole was sealed in by a skin (AUDIT-2026-11-30 V1).
-const outward = (v, side) => (side < 0 ? Math.floor(v * 1e4) : Math.ceil(v * 1e4)) / 1e4 + 0
+// short of a 6.040615 mm plate's faces and each hole was sealed in by a skin (AUDIT-2026-11-30 V1). And a hair past the
+// part's face (dimensions.js PAST_END), its plane at its hole's very place: put down to 0.1 µm, the plane alone took
+// a tool 0.02 µm short of the face, and each hole of the bench's plate had a skin again (ROADMAP.md A9).
+const outward = (v, side) => (side < 0 ? Math.floor((v - PAST_END) * 1e4) : Math.ceil((v + PAST_END) * 1e4)) / 1e4 + 0
+/** A place or a direction as exactly as the engine takes it: a direction to 4 figures tilts a tool 3 µm at 60 mm. */
+const r9w = (a) => a.map((v) => Number(v.toFixed(9)) + 0)
 
 export async function buildHolePattern({ tryCall, body, name, hole, layout }) {
   const elements = []
@@ -727,12 +731,12 @@ export async function buildHolePattern({ tryCall, body, name, hole, layout }) {
     return id
   }
   const line = async (at, dir, what) => {
-    const p0 = await construct({ kind: 'point', method: 'point-coords', params: r4w(at), name: `${name} ${what} start` })
-    const p1 = p0 != null ? await construct({ kind: 'point', method: 'point-coords', params: r4w(add3(at, mul3(dir, 10))), name: `${name} ${what} end` }) : null
+    const p0 = await construct({ kind: 'point', method: 'point-coords', params: r9w(at), name: `${name} ${what} start` })
+    const p1 = p0 != null ? await construct({ kind: 'point', method: 'point-coords', params: r9w(add3(at, mul3(dir, 10))), name: `${name} ${what} end` }) : null
     return p1 != null ? construct({ kind: 'line', method: 'line-two-points', refs: [p0, p1], name: `${name} ${what}` }) : null
   }
-  const [nx, ny, nz] = r4w(hole.dir)
-  const [px, py, pz] = r4w(hole.at)
+  const [nx, ny, nz] = r9w(hole.dir)
+  const [px, py, pz] = r9w(hole.at)
   const plane = await construct({ kind: 'plane', method: 'plane-coords', params: { nx, ny, nz, px, py, pz }, name: `${name} plane` })
   if (plane == null) return null
   const frame = (await tryCall('reverse_plane_describe', { plane: { kind: 'plane', id: plane } }, { quiet: true }))?.json

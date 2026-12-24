@@ -12,6 +12,7 @@ import { fitOps } from './meshfit.js'
 import { checkSelection } from './select.js'
 import { holeOf, matchHoles } from '../../public/clean/holes.js'
 import { MOST_PLACES } from '../../public/mesh/stroke.js'
+import { SHAPES } from './ontoshape.js'
 
 const NO = Symbol('none')
 
@@ -82,6 +83,7 @@ export function rimNumbers(rims, list) {
  * engine; mesh: { spacing, triangles, size } of the mesh as the steps before left it; take(selection, { keep, rims }):
  * triangles taken off the mesh's file and the rest opened in the engine (triangles.js takeTriangles); flatten({ point,
  * normal }): the flat face a cut was closed with there, without triangles of no area (capflat.js, W69);
+ * onto(selection, shape): triangles laid onto the shape that fits them, the mesh opened again (ontoshape.js);
  * within(spheres): the numbers of the mesh's vertices in any of them, null where they cannot be told (smoothplaces.js);
  * holes(): the holes as they are, each classed (holeclass.js); leave: those asked to be left open (the leave steps'),
  * which no fill by size or kind takes, whichever comes first in the list.
@@ -112,6 +114,15 @@ export const MESH_OPS = {
     words: 'Keep only the selection',
     check: (p) => ({ selection: checkSelection(p?.selection, 0, 'triangles'), note: noteOf(p) }),
     apply: async ({ take }, p) => ({ removed: (await take(p.selection, { keep: true })).removed }),
+  },
+  // K92: what is selected laid onto the plane or the cylinder that fits it, how far it moved said.
+  onto: {
+    words: 'Make a face flat or round',
+    check(p) {
+      if (!SHAPES.includes(p?.shape)) throw new Error(`Shape: ${SHAPES.join(', ')}.`)
+      return { selection: checkSelection(p?.selection, 0, 'triangles'), shape: p.shape, note: noteOf(p) }
+    },
+    apply: ({ onto }, p) => onto(p.selection, p.shape),
   },
   // K16: holes under a size, by number, or the one at a place; flat, curved or tangent.
   fillHoles: {

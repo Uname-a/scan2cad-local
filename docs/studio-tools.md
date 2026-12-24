@@ -91,9 +91,9 @@ Both are made in `server/bench/toolpart.js`.
 | Modify | Trim | kind `trim` | six fitted planes: the plate’s faces | volume in mm³ 67199.244 |
 | Surface | Freeform body | `reverse_freeform_body` | the lump | a closed solid |
 | Surface | Patch network | `reverse_network_auto` | the pebble | 6 patches |
-| Surface | Patch network by curves | `reverse_network_create` | four curves on the plate’s top | 1 patch |
+| Surface | Patch network by numbers | `reverse_network_create` | four curves on the plate’s top | 1 patch |
 | Surface | Edit a patch network | `reverse_network_edit` | the network of four curves | a corner moved |
-| Surface | Surface | kind `surface` | the lump | rms in mm 0.017 |
+| Surface | Surface in a box | kind `surface` | the lump | rms in mm 0.017 |
 | Surface | Extend | kind `extend` | an upright surface pulled from a line, its top edge | top in mm 25 |
 | Surface | Extract | kind `extract` | the ball’s fitted sphere | volume in mm³ 3053.666 |
 | Surface | Wrap | kind `wrap` | a rectangle on the bent bar’s cylinder | a raised patch |
@@ -118,8 +118,8 @@ second body, a surface) was made for it.
 
 The script sends what a tool's box would send, but it clicks nothing. These
 were also run to OK in the page, on the same plate: Fit a sphere, Sweep, Shell,
-Delete a face, Split, Trim, Thicken, Freeform body, Patch network by curves,
-Edit a patch network, Surface, Wrap, Try a round's sizes, Fit a feature again.
+Delete a face, Split, Trim, Thicken, Freeform body, Patch network by numbers,
+Edit a patch network, Surface in a box, Wrap, Try a round's sizes, Fit a feature again.
 Cutaway is the view's own and was switched on there.
 
 What a click takes (`PARITY.md` X40) was tried on the bench bracket: the bar of
@@ -139,6 +139,10 @@ engine's four new ways to construct (X10: a mean plane, the scan's furthest
 point, a plane there, a line parallel through a point) were each asked of it on
 the same part, not through the box.
 
+"Fit a surface" (X23) and "Draw a patch network" (X26) were tried on the bench
+housing: a surface through its roof's region, the net and the reach dragged; six
+patches clicked, changed and undone.
+
 ## Worth knowing
 
 - **Shell, Delete a face**: OK pressed while faces were still being picked used
@@ -146,7 +150,7 @@ the same part, not through the box.
 - **Fit a feature again**: the engine knows by itself only the numbers fitted
   since the part was opened. The box now names the number for a round, a
   chamfer, a draft and an extrusion.
-- **Patch network by curves**: on a scan with no open edge the engine's "all
+- **Patch network by numbers**: on a scan with no open edge the engine's "all
   regions" can leave out the only one, so the box asks for a point in each.
 - **Patch network**: quick on the pebble. On the whole scan of the plate it ran
   for more than five minutes. Its limit counts laying out the scan too since

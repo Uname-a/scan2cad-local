@@ -59,7 +59,7 @@ Or use the app as it is, without modelling yourself:
 - scan2cad_add_scan adds another scan of a finished part (the side it stood on, a bore the first did not reach): placed on the first, the part measured against it, and built again where it shows otherwise.
 - scan2cad_tree reads a finished part's parameters, features and sketch dimensions; scan2cad_set changes them, and the app rebuilds, measures and exports it.
 - scan2cad_report reads a finished part's report.
-- scan2cad_clean cleans a scan's point cloud — the table, clamps, specks, doubled layers, marker dots taken away; several scans merged — you choosing the steps: start, look (state, pictures), apply steps, undo, finish.
+- scan2cad_clean cleans a scan's point cloud — the table, clamps, specks, doubled layers, marker dots taken away; several scans merged — you choosing the steps: start, look (state, pictures), apply steps, answer what its one click was unsure of, undo, finish. A part that waits because its cleanup is unsure is opened with it, and goes on once every place is answered.
 Each takes job (an id from scan2cad_jobs or a start), the last part you worked on by default.`
 
 /** Photos given with a scan or a change (server photos.js), from files on the person's computer. */
@@ -180,16 +180,19 @@ export function toolList() {
     {
       name: 'scan2cad_clean',
       description:
-        'Clean a scan\'s point cloud in Scan2CAD Local ("Clean the scan", CLEANUP.md K35), you choosing the steps. action start { files } reads the scans into a new cleanup; state lists its scans, its steps and what each did, the mesh and its holes; pictures shows six views with the pieces coloured and lettered and their table (focus { min, max } for a close-up); apply { step: { list: "cloud" | "mesh", op, params, note } } adds a step, played at once; undo takes the last change back; finish { out? } copies the cleaned cloud (and mesh) to a folder. Look before you apply; take away only what is plainly not the part.',
+        'Clean a scan\'s point cloud in Scan2CAD Local ("Clean the scan", CLEANUP.md K35), you choosing the steps. action start { files, preset? } reads the scans into a new cleanup, cleaned at once with a preset where one is named ("Standard": the app\'s one click); open { job } opens the cleanup of a part that waits because its cleanup is unsure; state lists its scans, its steps and what each did, the mesh and its holes; pictures shows six views with the pieces coloured and lettered and their table (focus { min, max } for a close-up); apply { step: { list: "cloud" | "mesh", op, params, note } } adds a step, played at once; answer { finding, answer } settles a place state lists as unsure: "keep" (it is in the cleaned scan), "take" (it is not), "ask" to open it again: look at it first (pictures with a focus round it), and leave it to the person where you cannot tell; the last one settled sends a waiting part on; undo takes the last change back; finish { out? } copies the cleaned cloud (and mesh) to a folder. Look before you apply; take away only what is plainly not the part.',
       inputSchema: {
         type: 'object',
         properties: {
-          action: { type: 'string', enum: ['start', 'state', 'pictures', 'apply', 'undo', 'finish'] },
-          job: { type: 'string', description: 'The cleanup; the last one you worked on by default.' },
+          action: { type: 'string', enum: ['start', 'open', 'state', 'pictures', 'apply', 'answer', 'undo', 'finish'] },
+          job: { type: 'string', description: 'The cleanup; the last one you worked on by default. open: the part.' },
           files: BUILD_FIELDS.files,
           name: BUILD_FIELDS.name,
           description: BUILD_FIELDS.description,
           step: { type: 'object', properties: { list: { type: 'string', enum: ['cloud', 'mesh'] }, op: { type: 'string' }, params: { type: 'object' }, note: { type: 'string' } }, required: ['op'] },
+          preset: { type: 'string', description: 'start: clean at once with this preset (Light, Standard, Strong, or one of the person\'s own); no steps without it.' },
+          finding: { type: 'string', description: 'answer: the place\'s id, as state lists it.' },
+          answer: { type: 'string', enum: ['keep', 'take', 'ask'] },
           focus: { type: 'object', properties: { min: { type: 'array', items: { type: 'number' } }, max: { type: 'array', items: { type: 'number' } } } },
           out: { type: 'string', description: 'finish: where the files go; a folder beside the scan, "<scan name> clean", by default.' },
         },
@@ -287,7 +290,7 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
     if (s.job?.asks) lines.push(`It waits in the queue for the person's OK: it would use ${s.job.asks.join(' and ')}, which costs money. Tell them: the OK is theirs to give, in the app.`)
     // A raw capture cleaned before it was modelled (CLEANUP.md K80), and what stopped the part where that is unsure.
     if (r.whole) lines.push(`Cleaned first: ${r.whole.points - r.whole.kept} of ${r.whole.points} points taken away.`)
-    if (st === 'waiting' && s.job.waitFor === 'cleaned') lines.push(`It waits because its cleanup is unsure of: ${r.whole?.unsure?.map((u) => u.words).join('; ')}. The person looks at it in the app; scan2cad_axes with up "+z" and x "+x" goes on as it is.`)
+    if (st === 'waiting' && s.job.waitFor === 'cleaned') lines.push(`It waits because its cleanup is unsure of: ${r.whole?.unsure?.map((u) => u.words).join('; ')}. The person looks at it in the app, or you do: scan2cad_clean with action open and this job, then answer each. scan2cad_axes with up "+z" and x "+x" goes on as it is.`)
     // A change that could not be made leaves the part as it stood, and says why.
     if (st !== 'failed' && s.job?.error) lines.push(s.job.error)
     if (r.review?.withinT != null) lines.push(`The part: ${r.review.withinT} % of the scan within ±${r.tolerance?.T} mm.`)
@@ -468,7 +471,7 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
       }
       if (!scans.length) return text('No scan found in the files given.', true)
       const scan = scans[0]
-      const job = await api.post('/api/jobs', { name: args.name || path.basename(scan), description: args.description, purpose: 'clean' })
+      const job = await api.post('/api/jobs', { name: args.name || path.basename(scan), description: args.description, purpose: 'clean', ...(args.preset ? { cleanPreset: String(args.preset) } : {}) })
       for (const f of scans.flatMap((one) => filesOf(one))) await api.putFile(`/api/jobs/${job.id}/files/${encodeURIComponent(path.basename(f))}`, f)
       await api.post(`/api/jobs/${job.id}/start`)
       current = { id: job.id, name: job.name, out: path.join(path.dirname(scan), `${path.basename(scan, path.extname(scan))} clean`) }
@@ -487,7 +490,37 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
     const id = args.job || current?.id
     if (!id) return text('No cleanup: start one with action "start" and the scan\'s files.', true)
     if (args.job && current?.id !== id) current = { id, name: (await api.get(`/api/jobs/${id}`)).job?.name, out: null }
+    // A part's own cleanup (CLEANUP.md K80), opened: the part's folder stays the one its files go to once it is built.
+    if (action === 'open') {
+      const part = current?.id === id ? current : { id, name: null, out: null }
+      const job = await api.post(`/api/jobs/${id}/cleanup`)
+      current = { id: job.id, name: job.name, out: null, part }
+      const read = (async () => {
+        for (;;) {
+          const s = await api.get(`/api/jobs/${job.id}`)
+          if (DONE.has(s.job?.status)) break
+          await pause(1000)
+        }
+        return text(`Cleanup ${job.id} of the part ${id}:\n${stateLines(await api.get(`/api/jobs/${job.id}/clean`)).join('\n')}`)
+      })()
+      return settle('opening the cleanup', read)
+    }
     const base = `/api/jobs/${id}/clean`
+    /** What a change came to, and the part it sent on, followed to its end. */
+    const then = (v, words) => {
+      if (!v.sentTo) return text(words)
+      const part = current?.part?.id === v.sentTo ? current.part : { id: v.sentTo, name: current?.name, out: null }
+      current = part
+      return settle(`building the part from this cleanup (${words})`, finished(api, part))
+    }
+    if (action === 'answer') {
+      const is = { keep: 'keep', take: 'take', ask: null }[args.answer]
+      if (!args.finding || is === undefined) return text('answer needs finding (an id state lists) and answer: keep, take or ask.', true)
+      const v = await api.post(`${base}/findings/${encodeURIComponent(String(args.finding))}`, { answer: is })
+      const open = (v.findings ?? []).filter((f) => !f.answered)
+      const f = v.findings?.find((x) => x.id === args.finding)
+      return then(v, `${f?.words ?? args.finding}: ${is === 'keep' ? 'kept' : is === 'take' ? 'taken away' : 'open again'}; ${v.current.count.toLocaleString('en')} points now, ${open.length ? `${open.length} still open: ${open.map((x) => x.id).join(', ')}` : 'every place settled'}`)
+    }
     if (action === 'state') return text(stateLines(await api.get(base)).join('\n'))
     if (action === 'pictures') {
       const f = args.focus
@@ -502,7 +535,7 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
       const v = await api.post(`${base}/${mesh ? 'meshsteps' : 'steps'}`, { op: String(st.op ?? ''), params, by: 'ai' })
       if (mesh) return text(`Added mesh step ${v.added ?? ''}: the mesh is made again in the app's queue. ${v.queued ? 'It is queued.' : ''}`.trim())
       const d = v.current?.steps?.find((x) => x.id === v.added)
-      return text(d?.error ? `Added ${v.added}, but not applied: ${d.error}` : `Added ${v.added}: ${d ? (d.before - d.after).toLocaleString('en') : 0} points taken, ${v.current.count.toLocaleString('en')} left.`)
+      return then(v, d?.error ? `Added ${v.added}, but not applied: ${d.error}` : `Added ${v.added}: ${d ? (d.before - d.after).toLocaleString('en') : 0} points taken, ${v.current.count.toLocaleString('en')} left.`)
     }
     if (action === 'undo') {
       const v = await api.post(`${base}/undo`)
@@ -513,7 +546,7 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
       current = { ...current, id, out: job.out }
       return settle('waiting for the cleanup to finish', finished(api, job))
     }
-    return text('action: start, state, pictures, apply, undo or finish.', true)
+    return text('action: start, open, state, pictures, apply, answer, undo or finish.', true)
   }
 
   const server = new Server({ name: 'scan2cad', version: '1.0.0' }, { capabilities: { tools: {} }, instructions: INSTRUCTIONS })

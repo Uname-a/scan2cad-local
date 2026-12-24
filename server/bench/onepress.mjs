@@ -14,11 +14,11 @@
 // points alone, and the truth its true shape. No AI model: the built-in route, so the
 // same scan gives the same part.
 //
-//   node bench/onepress.mjs [scenes] [revo] [--handed] [--port 8470] [--token <api token>] [--label <name>] [--arms raw,hand,asis] [--timeout 40] [scan ...]
+//   node bench/onepress.mjs [scenes] [revo] [--handed] [--port 8470] [--token <api token>] [--label <name>] [--arms raw,hand,asis] [--timeout 40] [--out <folder>] [scan ...]
 //
 // --handed: only the cleanup, stopped before the part is modelled.
 // A part that waits because its cleanup is unsure is gone on with as it is,
-// and that is noted. Results go to testdata/bench-results/onepress-<when>-<label>.json.
+// and that is noted. Results go to onepress-<when>-<label>.json in testdata/bench-results, or in --out.
 // Run it on a quiet machine: one part at a time.
 
 import fs from 'node:fs'
@@ -40,12 +40,12 @@ const BANDS = [0.1, 0.25]
 const DONE = new Set(['done', 'target_reached', 'not_done', 'changed', 'failed', 'cancelled'])
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 
-const o = { port: 8470, token: process.env.SCANLOCAL_API_TOKEN ?? null, label: 'k80', arms: ['raw', 'hand', 'asis'], timeout: 40, names: [], what: [], handed: false }
+const o = { port: 8470, token: process.env.SCANLOCAL_API_TOKEN ?? null, label: 'k80', arms: ['raw', 'hand', 'asis'], timeout: 40, out: RESULTS, names: [], what: [], handed: false }
 const argv = process.argv.slice(2)
 for (let i = 0; i < argv.length; i++) {
   if (argv[i] === '--arms') o.arms = argv[++i].split(',')
   else if (argv[i] === '--port' || argv[i] === '--timeout') o[argv[i].slice(2)] = Number(argv[++i])
-  else if (argv[i] === '--token' || argv[i] === '--label') o[argv[i].slice(2)] = argv[++i]
+  else if (argv[i] === '--token' || argv[i] === '--label' || argv[i] === '--out') o[argv[i].slice(2)] = argv[++i]
   else if (argv[i] === '--handed') o.handed = true
   else if (argv[i] === 'scenes' || argv[i] === 'revo') o.what.push(argv[i])
   else o.names.push(argv[i])
@@ -130,8 +130,8 @@ async function part(id, arm, file, truth, tmp) {
 }
 
 const run = { what: 'onepress', label: o.label, started: new Date().toISOString(), bands: BANDS, scans: [] }
-fs.mkdirSync(RESULTS, { recursive: true })
-const out = path.join(RESULTS, `onepress-${run.started.replace(/[:T]/g, '-').slice(0, 16)}-${o.label}.json`)
+fs.mkdirSync(o.out, { recursive: true })
+const out = path.join(o.out, `onepress-${run.started.replace(/[:T]/g, '-').slice(0, 16)}-${o.label}.json`)
 const tmp = out.replace(/\.json$/, '')
 fs.mkdirSync(tmp, { recursive: true })
 const eng = await post('/api/engine/start', { consent: true })

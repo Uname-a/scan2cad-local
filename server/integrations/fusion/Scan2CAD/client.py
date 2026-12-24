@@ -176,6 +176,11 @@ def with_free_names(p, taken):
             s['exprs'] = {k: renamed(v) for k, v in s['exprs'].items()}
         if 'expr' in s:
             s['expr'] = renamed(s['expr'])
+        for part in ('upTo', 'stand'):
+            if isinstance(s.get(part), dict) and 'expr' in s[part]:
+                s[part] = dict(s[part], expr=renamed(s[part]['expr']))
+        if isinstance(s.get('ties'), list):
+            s['ties'] = [dict(t, expr=renamed(t['expr'])) if isinstance(t, dict) and 'expr' in t else t for t in s['ties']]
         steps.append(s)
     params = [[names[n], renamed(e), v] for n, e, v in p['parameters']]
     return dict(p, steps=steps, parameters=params), {v: k for k, v in names.items()}

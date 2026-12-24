@@ -72,7 +72,9 @@ import { RUNTIMES, PROVIDER_RUNTIME, IDLE_UNLOAD_MIN, localOverview, prepareLoca
 import { checkZipSize, streamZip, zipFiles } from './zip.js'
 import { exportSettings, importSettings, MAX_BYTES as SETTINGS_FILE_MAX } from './settingsio.js'
 import { OWN_FIELDS } from './partfields.js'
+import { aboutThis } from './aboutthis.js'
 import { partsCsv, partsOf, stepsOf } from './partsout.js'
+import { cleanupsCsv } from './cloud/cleancsv.js'
 import { PARTS_LABELS, askable, keptParts } from './partsplit.js'
 import { assemblyOf } from './stepassembly.js'
 import { versionFacts, versionFile, versionSide } from './versions.js'
@@ -279,6 +281,9 @@ async function readJson(req, limit = 1e6) {
     throw Object.assign(new Error('The body is not valid JSON.'), { status: 400 })
   }
 }
+
+/** A selection's body at most: hundreds of lassos one on another, each with its corners (STUDIO.md W80). */
+const SELECTION_BYTES = 16e6
 
 /**
  * A body's bytes as they came, limit bytes at most (413 past it). Past the limit it is refused at once, and
@@ -610,7 +615,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
   jobs.on(broadcast)
   // The scanner add-ons switched on (capture/addons.js, CAPTURE.md Y11): their programs' projects watched, read-only,
   // new scans offered in the window.
-  const bridge = makeScannerBridge({ settings, jobs, makeJob: jobFromDetails, broadcast, log: syslog, recordingsDir: path.join(DATA_DIR, 'recordings'), handFile: path.join(DATA_DIR, 'frames-by-hand.json') })
+  const bridge = makeScannerBridge({ settings, jobs, makeJob: jobFromDetails, broadcast, log: syslog, recordingsDir: path.join(DATA_DIR, 'recordings'), handFile: path.join(DATA_DIR, 'frames-by-hand.json'), framesFile: path.join(DATA_DIR, 'marker-frames.json'), about: () => aboutThis({ settings, secrets: [apiToken] }) })
   if (openInbox) bridge.apply()
   // A part the inbox made, copied to the results folder as it finishes (settings inbox.results): <results>/<scan name>/,
   // made again after a change. A copy that fails is logged, never the part. Only on the queue's one "finished" event
@@ -1332,14 +1337,17 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         return send(res, 400, { error: err.message })
       }
     }
-    // Several parts at once (partsout.js): their results as a CSV, or their STEPs in one zip. { ids }.
-    mm = p.match(/^\/api\/parts\/(csv|steps)$/)
+    // Several parts at once (partsout.js): their results as a CSV, the cleanups' among them (cloud/cleancsv.js), or their
+    // STEPs in one zip. { ids }.
+    mm = p.match(/^\/api\/parts\/(csv|cleanups|steps)$/)
     if (mm && m === 'POST') {
       try {
         const parts = partsOf(jobs, (await readJson(req)).ids)
-        if (mm[1] === 'csv') {
-          const body = Buffer.from(partsCsv(jobs, parts, { sizes: sizesOf(settings.get()) }), 'utf8')
-          res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Length': body.length, 'Content-Disposition': attachment('Scan2CAD-parts.csv'), 'Cache-Control': 'no-store' })
+        if (mm[1] !== 'steps') {
+          const cleanups = mm[1] === 'cleanups'
+          const sizes = sizesOf(settings.get())
+          const body = Buffer.from(cleanups ? cleanupsCsv(jobs, parts.filter((j) => j.purpose === 'clean'), { sizes }) : partsCsv(jobs, parts, { sizes }), 'utf8')
+          res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Length': body.length, 'Content-Disposition': attachment(cleanups ? 'Scan2CAD-cleanups.csv' : 'Scan2CAD-parts.csv'), 'Cache-Control': 'no-store' })
           return res.end(body)
         }
         const { files, without } = stepsOf(jobs, parts)
@@ -1531,7 +1539,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       try {
         const b = await readJson(req)
         const patch = {}
-        for (const k of ['description', 'tolerance', 'sprayMm', 'units', 'checkAxes', 'scanFrame', 'purpose', ...OWN_FIELDS]) if (Object.hasOwn(b ?? {}, k)) patch[k] = b[k]
+        for (const k of ['description', 'tolerance', 'sprayMm', 'units', 'checkAxes', 'scanFrame', 'purpose', 'material', ...OWN_FIELDS]) if (Object.hasOwn(b ?? {}, k)) patch[k] = b[k]
         if (Object.hasOwn(b ?? {}, 'cleanPreset')) {
           const name = typeof b.cleanPreset === 'string' ? b.cleanPreset.trim() : ''
           patch.cleanPreset = name ? cleanPresetNamed(settings.get().cleaning?.presets, name) : null
@@ -1556,22 +1564,22 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         if (part === 'points' && m === 'GET') {
           const q = url.searchParams
           const box = q.has('min') && q.has('max') ? { min: q.get('min').split(',').map(Number), max: q.get('max').split(',').map(Number) } : null
-          const body = packPoints(await cleaning.points(id, { max: q.get('max_points') ?? undefined, box, before: q.has('before'), signal: gone.signal }))
+          const body = packPoints(await cleaning.points(id, { max: q.get('max_points') ?? undefined, box, before: q.has('before'), list: q.get('list'), signal: gone.signal }))
           res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'Cache-Control': 'no-store' })
           return res.end(body)
         }
         if (part === 'select' && m === 'POST') {
-          const b = await readJson(req)
+          const b = await readJson(req, SELECTION_BYTES)
           if (b.prepare === true) return send(res, 200, { prepared: await cleaning.prepareSelect(id, b.by) })
           const r = await cleaning.select(id, b.selection, b.first, b.box ?? null, { signal: gone.signal })
           return send(res, 200, { count: r.count, total: r.total, size: r.size ?? null, first: Buffer.from(r.first.buffer, r.first.byteOffset, r.first.length).toString('base64') })
         }
         if (part === 'steps' && !sub && m === 'POST') {
-          const b = await readJson(req)
+          const b = await readJson(req, SELECTION_BYTES)
           return send(res, 200, await cleaning.addStep(id, { op: String(b.op ?? ''), params: b.params, by: b.by === 'ai' ? 'ai' : 'person', before: b.before ?? null }))
         }
         if (part === 'steps' && sub && m === 'PATCH') {
-          const b = await readJson(req)
+          const b = await readJson(req, SELECTION_BYTES)
           if (b.move) return send(res, 200, await cleaning.moveStep(id, sub, b.before ?? null))
           return send(res, 200, await cleaning.changeStep(id, sub, { enabled: b.enabled, params: b.params }))
         }
@@ -1616,7 +1624,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         // The mesh (CLEANUP.md phase 2): how it is made and written, its own steps, made again.
         if (part === 'mesh' && m === 'POST') {
           const b = await readJson(req)
-          return send(res, 200, await cleaning.meshSettings(id, { method: b.method, quality: b.quality, detail: b.detail, size: b.size, holes: b.holes, triangles: b.triangles, spikes: b.spikes, even: b.even, texture: b.texture, brightness: b.brightness, contrast: b.contrast, formats: b.formats, cloudFormats: b.cloudFormats, wanted: b.wanted, defaults: b.defaults === true, preset: typeof b.preset === 'string' && b.preset ? b.preset : null, fillHolesMm: Number(settings.get().pipeline?.fillHolesUnderMm) || 8 }))
+          return send(res, 200, await cleaning.meshSettings(id, { method: b.method, quality: b.quality, detail: b.detail, size: b.size, holes: b.holes, triangles: b.triangles, spikes: b.spikes, even: b.even, otherSide: b.otherSide, texture: b.texture, brightness: b.brightness, contrast: b.contrast, formats: b.formats, cloudFormats: b.cloudFormats, wanted: b.wanted, defaults: b.defaults === true, preset: typeof b.preset === 'string' && b.preset ? b.preset : null, fillHolesMm: Number(settings.get().pipeline?.fillHolesUnderMm) || 8 }))
         }
         if (part === 'remesh' && m === 'POST') return send(res, 200, await cleaning.remesh(id))
         // Aligning (CLEANUP.md phase 3): a proposal, then the poses kept; the gaps between the scans for the view.
@@ -1672,11 +1680,11 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
           return send(res, 200, await cleaning.modelIt(id, { purpose: String(b.purpose ?? 'cad') }))
         }
         if (part === 'meshsteps' && !sub && m === 'POST') {
-          const b = await readJson(req)
+          const b = await readJson(req, SELECTION_BYTES)
           return send(res, 200, await cleaning.addStep(id, { op: String(b.op ?? ''), params: b.params, by: b.by === 'ai' ? 'ai' : 'person', before: b.before ?? null, list: 'mesh' }))
         }
         if (part === 'meshsteps' && sub && m === 'PATCH') {
-          const b = await readJson(req)
+          const b = await readJson(req, SELECTION_BYTES)
           if (b.move) return send(res, 200, await cleaning.moveStep(id, sub, b.before ?? null, 'mesh'))
           return send(res, 200, await cleaning.changeStep(id, sub, { enabled: b.enabled, params: b.params }, 'mesh'))
         }
@@ -1709,7 +1717,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
           return fs.createReadStream(file).pipe(res)
         }
         if (part === 'split' && !sub && m === 'POST') {
-          const b = await readJson(req)
+          const b = await readJson(req, SELECTION_BYTES)
           return send(res, 200, await (b.to === 'cleanup' ? cleaning.splitToCleanup(id, b) : cleaning.splitOff(id, b)))
         }
         if (part === 'scans' && sub && /^\d+$/.test(sub) && m === 'DELETE') return send(res, 200, await cleaning.takeOutScan(id, Number(sub)))

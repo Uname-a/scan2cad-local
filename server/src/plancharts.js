@@ -120,25 +120,38 @@ const dimensionsOf = (plan) => [
   ...plan.measure.sizes.map((s) => ({ kind: 'sizes', id: s.id, name: s.name, of: s.kind, nominal: s.nominal ?? null, ...limitsOf('sizes', s) })),
 ]
 
-/** A plan's parts and its dimensions across them: { parts, again, enough, dimensions: [{ name, of, nominal, lower, upper, values: [{ no, value, u, verdict }], others, unread, drift, tooFew, capability, … }] }. */
-export function chartsOf(plan, history) {
-  const { parts, again } = partsIn(history)
+/**
+ * What runs of a plan (their lines, in the order asked) read of each of its dimensions: [{ …the dimension, readings: [{ of:
+ * the line, value, u, verdict }], others, unread }]. Only what was measured alike is among them; others are counted.
+ */
+export function readingsOf(plan, lines) {
   const datums = plan.alignment?.how === 'datums' ? plan.alignment.datums : null
   const laid = laidBy(plan.part.sha256, datums)
   // A line from before it was written down: by best fit, as all were.
   const was = datums ? null : laid
-  const dimensions = dimensionsOf(plan).map((d) => {
-    const values = []
+  return dimensionsOf(plan).map((d) => {
+    const readings = []
     let others = 0
     let unread = 0
-    for (const p of parts) {
-      const x = p.line.items?.find((i) => i.kind === d.kind && i.id === d.id)
+    for (const line of lines) {
+      const x = line.items?.find((i) => i.kind === d.kind && i.id === d.id)
       if (!x) continue
       const l = limitsOf(d.kind, x)
-      if ((p.line.laid ?? was) !== laid || !same(l.lower, d.lower) || !same(l.upper, d.upper)) others++
+      if ((line.laid ?? was) !== laid || !same(l.lower, d.lower) || !same(l.upper, d.upper)) others++
       else if (!Number.isFinite(x.value)) unread++
-      else values.push({ no: p.no, value: x.value, u: x.u ?? null, verdict: x.verdict })
+      else readings.push({ of: line, value: x.value, u: x.u ?? null, verdict: x.verdict })
     }
+    return { ...d, readings, others, unread }
+  })
+}
+
+/** A plan's parts and its dimensions across them: { parts, again, enough, dimensions: [{ name, of, nominal, lower, upper, values: [{ no, value, u, verdict }], others, unread, drift, tooFew, capability, … }] }. */
+export function chartsOf(plan, history) {
+  const { parts, again } = partsIn(history)
+  const noOf = new Map(parts.map((p) => [p.line, p.no]))
+  const dimensions = readingsOf(plan, parts.map((p) => p.line)).map(({ readings, ...d }) => {
+    const { others, unread } = d
+    const values = readings.map(({ of, ...x }) => ({ no: noOf.get(of), ...x }))
     const v = values.map((x) => x.value)
     // A value with no ± of its own is not taken for a sure one: nothing is worked out from it.
     const us = values.map((x) => x.u)

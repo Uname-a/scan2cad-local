@@ -244,7 +244,7 @@ through this server.
 | [`scan2cad_hint`](#scan2cad_hint) | Place, list or remove hints on the scan. | `POST`/`DELETE …/hints` |
 | [`scan2cad_axes`](#scan2cad_axes) | Set which way the part sits and run it again. | `POST …/axes` |
 | [`scan2cad_report`](#scan2cad_report) | A finished part's report, as Markdown. | `GET …/out/{name}_REPORT.md` |
-| [`scan2cad_clean`](#scan2cad_clean) | Clean a scan's point cloud, you choosing the steps. | `POST /api/jobs { purpose: "clean" }`, `GET …/clean`, `GET …/clean/pictures`, `POST …/clean/steps`, `…/meshsteps`, `…/undo` |
+| [`scan2cad_clean`](#scan2cad_clean) | Clean a scan's point cloud, you choosing the steps. | `POST /api/jobs { purpose: "clean" }`, `GET …/clean`, `GET …/clean/pictures`, `POST …/clean/steps`, `…/meshsteps`, `…/findings/{finding}`, `…/undo`, `POST /api/jobs/{part}/cleanup` |
 
 Answers are text (`{ type: "text" }`), with pictures (`{ type: "image" }`)
 where an engine tool returned them. An error answers with `isError: true` and
@@ -572,9 +572,12 @@ as made by an AI, and can be undone in the app.
 
 | Input | Type | |
 |---|---|---|
-| `action` | `start` \| `state` \| `pictures` \| `apply` \| `undo` \| `finish` | **Required.** |
+| `action` | `start` \| `open` \| `state` \| `pictures` \| `apply` \| `answer` \| `undo` \| `finish` | **Required.** |
 | `files`, `name`, `description` | | `start`: the scans, as for `scan2cad_start`; several are several scans of one part. |
-| `job` | string | The cleanup; the last one by default. |
+| `preset` | string | `start`: clean at once with this preset, as the app's one click does (`Standard`, or one of the person's own). Without it no step is made. |
+| `job` | string | The cleanup; the last one by default. `open`: the part. |
+| `finding` | string | `answer`: the place, by the id `state` lists. |
+| `answer` | `keep` \| `take` \| `ask` | `answer`: it is in the cleaned scan, it is not, or open it again. |
 | `step` | `{ list: "cloud" \| "mesh", op, params, note }` | `apply`: a step, played at once. |
 | `focus` | `{ min, max }` | `pictures`: a close-up of that box. |
 | `out` | string | `finish`: where the files go; `<scan name> clean` beside the scan by default. |
@@ -582,6 +585,13 @@ as made by an AI, and can be undone in the app.
 `state` answers with the scans, the steps and what each did, and the mesh's
 holes; `pictures` with six views, the pieces coloured and lettered, and
 their table.
+
+Where the one click was unsure of a place (CLEANUP.md K81), `state` lists it
+with its id, where it is and the answers it has; `answer` settles one, one
+undo each. A place with no such answer is settled by steps of your own, once
+its points are gone, or back. A part that waits because its cleanup is unsure
+(K80) is opened with `open` and the part's id; the last place settled sends the
+part on, and the call answers with the built part.
 
 ## The server's instructions
 

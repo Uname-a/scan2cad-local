@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // A cleanup's files (CLEANUP.md K22, K62): the cloud as PLY (clean.js), XYZ,
-// ASC, PTS, PCD, E57, OBJ or LAS; the mesh as STL or 3MF (the engine writes
-// those) or OBJ, PLY, GLB, glTF and FBX, made here from its STL with its
-// corners joined; the markers as Shining's P3 or Revo Scan's .mkf. Each
+// ASC, PTS, PCD, E57, OBJ or LAS; the mesh as STL (the engine writes it) or
+// 3MF, OBJ, PLY, GLB, glTF and FBX, made here from its STL with its corners
+// joined; the markers as Shining's P3 or Revo Scan's .mkf. Each
 // written beside the file whole or not at all.
 
 import fs from 'node:fs'
@@ -13,12 +13,13 @@ import { stlCorners } from '../verify.js'
 import { writeE57 } from './e57write.js'
 import { MADE_UP_RGB, SCANNED_RGB, madeUpVertices, nearestColours } from './madeup.js'
 import { writeMarkerFile, writeP3 } from './markerfile.js'
+import { write3mf } from './threemf.js'
 
 /** The cloud formats a cleanup writes, and the mesh formats. */
 export const CLOUD_FORMATS = ['ply', 'xyz', 'asc', 'pts', 'pcd', 'e57', 'obj', 'las']
 export const MESH_FORMATS = ['stl', '3mf', 'obj', 'ply', 'glb', 'gltf', 'fbx']
-/** The mesh formats that carry a texture (CLEANUP.md K63): the 3MF the engine writes does not. */
-export const TEXTURED_FORMATS = ['obj', 'ply', 'glb', 'gltf', 'fbx']
+/** The mesh formats that carry a texture (CLEANUP.md K63): all but the STL. */
+export const TEXTURED_FORMATS = ['3mf', 'obj', 'ply', 'glb', 'gltf', 'fbx']
 /** The markers' formats, written beside the cloud (CLEANUP.md K62): Shining's P3, Revo Scan's .mkf. */
 export const MARKER_FORMATS = ['p3', 'mkf']
 
@@ -218,6 +219,14 @@ export function texturedMesh(stlFile, uv) {
   return { positions: Float32Array.from(pos), triangles: tri, count: pos.length / 3, uv: Float32Array.from(uvs), group: Int32Array.from(group) }
 }
 
+/** A textured mesh (texturedMesh) with its vertices one a place again, whatever the picture's seams: { positions, triangles }. */
+function joinedByPlace({ positions, triangles, group }) {
+  const places = group.reduce((a, g) => Math.max(a, g + 1), 0)
+  const P = new Float32Array(3 * places)
+  for (let i = 0; i < group.length; i++) for (let a = 0; a < 3; a++) P[3 * group[i] + a] = positions[3 * i + a]
+  return { positions: P, triangles: triangles.map((v) => group[v]) }
+}
+
 /** Normals of vertices split at the texture's seams made one again: each the mean of its place's (so no seam shows in the shading). */
 function joinedNormals(n, group) {
   const places = group.reduce((a, g) => Math.max(a, g + 1), 0)
@@ -238,7 +247,8 @@ function joinedNormals(n, group) {
  * colours: each vertex then takes the nearest one's, made up still amber (K53). texture: { uv (a triangle's corners' u v,
  * in the STL's order, v up from the bottom), png (the picture's bytes), picture (its file's name, beside file) }
  * (texture.js, K63): OBJ then with its MTL naming the picture (written beside it: returned in extra), PLY naming it,
- * glTF and GLB with it inside, FBX with it inside and named. Returns { vertices, triangles, extra: [files written
+ * glTF, GLB and 3MF with it inside, FBX with it inside and named. A 3MF (threemf.js) has a triangle's colour, not a
+ * vertex's: one made up is amber to its edges, the scanned beside it as they are; textured, it has the picture alone. Returns { vertices, triangles, extra: [files written
  * beside], where there are any }.
  */
 export function writeMeshAs(stlFile, file, format, { madeUp = null, colours = null, texture = null } = {}) {
@@ -253,6 +263,17 @@ export function writeMeshAs(stlFile, file, format, { madeUp = null, colours = nu
   // Coloured where either is known; a vertex made up is amber, else its point's colour, else the scanned grey.
   const marked = flags || cols ? true : null
   const rgb = (i) => (flags?.[i] ? MADE_UP_RGB : cols ? [cols[3 * i], cols[3 * i + 1], cols[3 * i + 2]] : SCANNED_RGB)
+  if (format === '3mf') {
+    const packed = (c) => (c[0] << 16) | (c[1] << 8) | c[2]
+    const made = madeUp && madeUp.length === faces ? madeUp : null
+    const colour = made || cols ? (f, v) => packed(made?.[f] ? MADE_UP_RGB : cols ? [cols[3 * v], cols[3 * v + 1], cols[3 * v + 2]] : SCANNED_RGB) : null
+    const mesh = UV ? joinedByPlace(m) : { positions: P, triangles: T }
+    let written = 0
+    writeBeside(file, (fd) => {
+      written = write3mf(fd, { ...mesh, colour, texture: UV ? { png: texture.png, uv: UV, corners: T } : null })
+    })
+    return { vertices: mesh.positions.length / 3, triangles: written }
+  }
   if (format === 'obj') {
     // Textured: its MTL beside it, naming the picture (K63).
     const mtl = UV ? `${path.basename(file, path.extname(file))}.mtl` : null

@@ -200,7 +200,7 @@ export function parameterPlan({ extrudes = [], fillets = [] }) {
 }
 
 /** How far a hole's tool runs past the ends of the extrude it goes through, mm: flush with them, a skin could be left. */
-const PAST_END = 0.001
+export const PAST_END = 0.001
 
 /**
  * The tools of hole patterns made as deep as the extrudes their holes go through (details.js holePatternFeatures:

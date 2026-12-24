@@ -72,7 +72,7 @@ export function plyHeader(file) {
       const m = header.match(new RegExp(`element\\s+${name}\\s+(\\d+)`))
       return m ? Number(m[1]) : 0
     }
-    return { vertices: count('vertex'), faces: count('face'), format: (header.match(/format\s+(\S+)/) || [])[1] }
+    return { vertices: count('vertex'), faces: count('face'), format: (header.match(/format\s+(\S+)/) || [])[1], comments: [...header.matchAll(/^comment\s+(.*?)\s*$/gm)].map((m) => m[1]) }
   } finally {
     fs.closeSync(fd)
   }

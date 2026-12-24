@@ -24,6 +24,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { orElse } from './afresh.js'
+import { angleCorner, angleEnds, sketchTies, TIE_WORDS } from './cadties.js'
 import { wholeAnswer } from './spilled.js'
 import { heightSurface, readHeights, surfaceAt } from './heightgrid.js'
 
@@ -448,6 +449,31 @@ function copyOf(f, features) {
   return uses.length > 0 && uses.every((g) => g.kind === 'boolean' && g.op === 'intersect' && g.body !== f.id && g.body !== f.name) && features.some((g) => g.kind === 'shell' && g.body === f.body && g.thickness >= -f.distance)
 }
 
+/** A sketch's piece as the scripts draw one: in the part's frame, and on its sheet (uv). null: of a kind they do not draw. */
+function drawnPiece(e, frame) {
+  if (e.kind === 'line') return { kind: 'line', a: world(frame, e.a), b: world(frame, e.b), uv: [e.a, e.b] }
+  if (e.kind === 'point') return { kind: 'point', c: world(frame, e.p), uv: [e.p] }
+  if (e.kind === 'circle') return { kind: 'circle', c: world(frame, e.c), r: e.r, uv: [e.c] }
+  if (e.kind !== 'arc') return null
+  const at = (t) => [e.c[0] + e.r * Math.cos(t), e.c[1] + e.r * Math.sin(t)]
+  const a0 = e.start
+  const a1 = e.start + e.sweep
+  return { kind: 'arc', c: world(frame, e.c), r: e.r, start: Math.min(a0, a1), end: Math.max(a0, a1), ...(a1 < a0 ? { back: true } : {}), a: world(frame, at(a0)), m: world(frame, at((a0 + a1) / 2)), b: world(frame, at(a1)), uv: [e.c] }
+}
+
+/**
+ * What a sketch stands on, where that can move (PARITY.md X37): a flat face of a body — a point of it and its normal —
+ * or a coordinate plane so far along its axis as a parameter says. null: a plane that stays where it is.
+ */
+function sketchStand(f, bodyKey, lost) {
+  const p = f.plane
+  const n = unit3(f.frame.normal ?? cross3(f.frame.basisU, f.frame.basisV))
+  const expr = exprsOf(f).offset
+  const off = Number.isFinite(p?.offset) ? p.offset : 0
+  if (p?.kind === 'bodyFace' && p.body !== undefined && !lost(p.body)) return { face: bodyKey(typeof p.body === 'number' ? Math.floor(p.body) : p.body), at: add(f.frame.origin, mul(n, -off)), normal: n, offset: off, ...(expr ? { expr } : {}) }
+  return p?.kind === 'world' && expr ? { offset: off, expr } : null
+}
+
 /** The kinds left out, with how many of each: "a thread, 2 drafts". */
 export function leftOutWords(features) {
   const n = new Map()
@@ -486,21 +512,19 @@ export function scriptPlan({ features = [], parameters = [], elements = [], sect
         continue
       }
       const pieces = []
+      const drawn = []
       const keep = used.get(f.id)
       for (const e of f.sketch?.entities ?? []) {
         if (e.construction) continue
         // Only the loops the part is made of: a fitted piece that closes no loop would leave the profile open.
         if (keep && !keep.has(e.id)) continue
-        if (e.kind === 'line') pieces.push({ kind: 'line', a: world(f.frame, e.a), b: world(f.frame, e.b), uv: [e.a, e.b] })
-        else if (e.kind === 'circle') pieces.push({ kind: 'circle', c: world(f.frame, e.c), r: e.r, uv: [e.c] })
-        else if (e.kind === 'arc') {
-          const at = (t) => [e.c[0] + e.r * Math.cos(t), e.c[1] + e.r * Math.sin(t)]
-          const a0 = e.start
-          const a1 = e.start + e.sweep
-          pieces.push({ kind: 'arc', c: world(f.frame, e.c), r: e.r, start: Math.min(a0, a1), end: Math.max(a0, a1), a: world(f.frame, at(a0)), m: world(f.frame, at((a0 + a1) / 2)), b: world(f.frame, at(a1)), uv: [e.c] })
-        } else missed.push(`${f.name}: a ${e.kind} piece`)
+        const p = drawnPiece(e, f.frame)
+        if (!p) missed.push(`${f.name}: a ${e.kind} piece`)
+        else (pieces.push(p), drawn.push(e.id))
       }
-      steps.push({ kind: 'sketch', name: f.name, id: f.id, frame: f.frame, pieces })
+      const held = sketchTies({ entities: f.sketch?.entities, constraints: f.sketch?.constraints, drawn, frame: f.frame })
+      const on = sketchStand(f, bodyKey, (ref) => unmade(features, ref, made))
+      steps.push({ kind: 'sketch', name: f.name, id: f.id, frame: f.frame, pieces, ties: held.ties, helpers: held.helpers.map((e) => ({ ...drawnPiece(e, f.frame), con: true })), loose: held.loose, ...(on ? { stand: on } : {}) })
     } else if (f.kind === 'extrude') {
       const sk = sketchOf(features, f.sketchId)
       const x = f.extent ?? {}
@@ -666,8 +690,24 @@ export function scriptPlan({ features = [], parameters = [], elements = [], sect
 
 const IDENT = /^[A-Za-z_]\w*$/
 
+/** Names FreeCAD's spreadsheet refuses as an alias: a unit's (h is the hour), a constant's or a cell's (z1). Any of three letters or fewer is taken for one. */
+const NO_ALIAS = /^([A-Za-z\d]{1,3}|[A-Za-z]{1,2}\d{1,5}|kipf|thou|sqft|mmol|[munkM]?[Oo]hm|[mk]?VA[Rr]?)$/
+
+/** The parameters' names as the sheet's aliases, Map name → alias: the same but where FreeCAD would refuse it, an underscore after. */
+export function fcAliases(parameters) {
+  const names = parameters.map((p) => p.name).filter((n) => IDENT.test(n))
+  const taken = new Set(names)
+  return new Map(names.map((n) => {
+    let alias = n
+    if (NO_ALIAS.test(n)) do alias += '_'
+    while (taken.has(alias))
+    taken.add(alias)
+    return [n, alias]
+  }))
+}
+
 /** A parameter expression for FreeCAD's spreadsheet: names as the sheet's aliases. */
-const fcExpr = (e, names) => String(e).replace(/[A-Za-z_]\w*/g, (w) => (names.has(w) ? `Parameters.${w}` : w))
+const fcExpr = (e, names) => String(e).replace(/[A-Za-z_]\w*/g, (w) => (names.has(w) ? `Parameters.${names.get(w)}` : w))
 
 /** An extrude up to a body or from one that FreeCAD cannot build: no distance found at the last build. */
 const freecadCannot = (s) => s.kind === 'extrude' && s.upTo && !(Number.isFinite(s.from) && Number.isFinite(s.to))
@@ -677,10 +717,125 @@ export function freecadMissed(steps) {
   return steps.filter(freecadCannot).map((s) => `${s.name}: ${s.upTo.kind === 'toBody' ? 'up to' : 'from'} a body in Fusion and SOLIDWORKS alone — ${s.upTo.why}`)
 }
 
+// A sketch's relations and sizes in FreeCAD: each kept where the sketch solves with it and nothing moves; one that only
+// says again what others say is let go without a word, one refused is named.
+/** The relations and sizes of the sketches that no script can say, in words: their pieces are held where they lie. */
+const looseOf = (steps) => steps.flatMap((s) => (s.loose ?? []).map((x) => `${s.name}: ${x}`))
+
+const FREECAD_TIES = String.raw`loose = []
+def moved(was, sk):
+    most = 0
+    for a, b in zip(was, sk.Geometry):
+        for k in ('StartPoint', 'EndPoint', 'Center'):
+            if hasattr(a, k): most = max(most, getattr(a, k).distanceToPoint(getattr(b, k)))
+        if hasattr(a, 'Radius'): most = max(most, abs(a.Radius - b.Radius))
+    return most
+def tie(sk, what, args, expr=None):
+    was = sk.Geometry
+    i = sk.addConstraint(Sketcher.Constraint(*args))
+    ok = sk.solve() == 0
+    said = not ok and i + 1 in sk.RedundantConstraints and not sk.ConflictingConstraints
+    off = moved(was, sk) > 0.01
+    if ok and not off:
+        if expr:
+            sk.renameConstraint(i, 'd%d' % i)
+            sk.setExpression('Constraints.d%d' % i, expr)
+        return True
+    sk.delConstraint(i)
+    if off: sk.Geometry = was
+    sk.solve()
+    if what and not said: loose.append(sk.Label + ': ' + what)
+    return False
+def hold(sk):
+    # What is still free, by its size and its distances from the sketch's zero.
+    sk.solve()
+    for size in (True, False):
+        for g, e in enumerate(sk.Geometry):
+            if sk.FullyConstrained: return
+            if size:
+                if hasattr(e, 'Radius'): tie(sk, None, ('Radius', g, e.Radius))
+                continue
+            for p in (3, 1, 2) if hasattr(e, 'StartPoint') and hasattr(e, 'Center') else (3,) if hasattr(e, 'Center') else (1, 2) if hasattr(e, 'StartPoint') else (1,):
+                at = sk.getPoint(g, p)
+                for way, x in (('DistanceX', at.x), ('DistanceY', at.y)):
+                    if sk.FullyConstrained: return
+                    tie(sk, None, (way, -1, 1, g, p, x) if x >= 0 else (way, g, p, -1, 1, -x))
+def stand(sk, obj, at, n, there, expr=None):
+    # On the flat face of the part lying in its plane, nearest the sketch: moved with it.
+    if obj is None: return
+    doc.recompute()
+    best = None
+    mid = sk.Shape.BoundBox.Center if sk.Shape.Edges else V(*at)
+    for i, f in enumerate(obj.Shape.Faces):
+        if not isinstance(f.Surface, Part.Plane) or abs(abs(f.Surface.Axis.dot(V(*n))) - 1) > 1e-6 or abs((f.Surface.Position - V(*at)).dot(V(*n))) > 0.001: continue
+        d = f.distToShape(Part.Vertex(mid))[0]
+        if best is None or d < best[0]: best = (d, i + 1)
+    if best is None:
+        loose.append(sk.Label + ': the face it stands on')
+        return
+    sk.AttachmentSupport = [(obj, 'Face%d' % best[1])]
+    sk.MapMode = 'FlatFace'
+    doc.recompute()
+    base = sk.Placement
+    sk.AttachmentOffset = base.inverse().multiply(there)
+    if expr and base.Rotation.multVec(V(0, 0, 1)).dot(V(*n)) > 0.999: sk.setExpression('.AttachmentOffset.Base.z', '(' + expr + ') * 1 mm')
+    doc.recompute()`
+
+/** A sketch's ties as calls of the macro's own tie(), its pieces numbered as they are drawn. */
+function freecadTies(s, v, plainly) {
+  const all = [...s.pieces, ...(s.helpers ?? [])]
+  const g = (i) => (i < -1 ? s.pieces.length - 2 - i : i)
+  const geo = ([i, k]) => (i === -1 ? (k === 'v' ? -2 : -1) : g(i))
+  const pos = ([i, k]) => {
+    if (i === -1) return [-1, 1]
+    const e = all[g(i)]
+    if (e.kind === 'point') return [g(i), 1]
+    return [g(i), k === 'c' ? 3 : (k === 'a') !== Boolean(e.back) ? 1 : 2]
+  }
+  // An end that runs on smoothly into the next is one relation here, not two.
+  const smooth = new Map()
+  for (const x of s.ties) {
+    if (x.kind !== 'tangent') continue
+    const meet = s.ties.find((y) => y.kind === 'coincident' && !smooth.has(y) && y.on.every(([, k]) => k !== 'c') && [[0, 1], [1, 0]].some(([p, q]) => y.on[p][0] === x.on[0][0] && y.on[q][0] === x.on[1][0]))
+    if (meet) smooth.set(meet, x)
+  }
+  const taken = new Set(smooth.values())
+  return s.ties.flatMap((x) => {
+    if (taken.has(x)) return []
+    const [p, q, r] = x.on
+    const expr = plainly(x.expr)
+    const put = (args, what = TIE_WORDS[x.kind], e = expr) => `tie(${v}, ${what ? py(what) : 'None'}, (${args.map((y) => (typeof y === 'string' ? py(y) : num(y))).join(', ')})${e ? `, ${py(e)}` : ''})`
+    if (x.kind === 'coincident') {
+      const at = [...pos(p), ...pos(q)]
+      return smooth.has(x) ? [`${put(['Tangent', ...at], null)} or (${put(['Coincident', ...at])}, ${put(['Tangent', geo([p[0], '']), geo([q[0], ''])], TIE_WORDS.tangent)})`] : [put(['Coincident', ...at])]
+    }
+    if (x.kind === 'middle') return [put(['Symmetric', geo(q), 1, geo(q), 2, ...pos(p)])]
+    if (x.kind === 'horizontal' || x.kind === 'vertical') return [put([x.kind === 'horizontal' ? 'Horizontal' : 'Vertical', geo(p)])]
+    if (x.kind === 'concentric') return [put(['Coincident', geo(p), 3, geo(q), 3])]
+    // Two lines tangent to each other are one line.
+    if (x.kind === 'collinear') return [put(['Tangent', geo(p), geo(q)])]
+    if (['parallel', 'perpendicular', 'tangent', 'equal'].includes(x.kind)) return [put([x.kind[0].toUpperCase() + x.kind.slice(1), geo(p), geo(q)])]
+    if (x.kind === 'on') return [put(['PointOnObject', ...pos(p), geo(q)])]
+    if (x.kind === 'symmetric') return [put(['Symmetric', ...pos(p), ...pos(q), geo(r)])]
+    if (x.kind === 'length') return [put(['Distance', geo(p), x.value])]
+    if (x.kind === 'radius' || x.kind === 'diameter') return [put([x.kind === 'radius' ? 'Radius' : 'Diameter', geo(p), x.value])]
+    if (x.kind === 'apart') return [put(['Distance', ...pos(p), geo(q), x.value])]
+    if (x.kind === 'distance') return [put(['Distance', ...pos(p), ...pos(q), x.value])]
+    if (x.kind === 'distanceU' || x.kind === 'distanceV') return [put([x.kind === 'distanceU' ? 'DistanceX' : 'DistanceY', ...pos(p), ...pos(q), x.value])]
+    if (x.kind !== 'angle') return []
+    const uv = ([i]) => ({ a: all[g(i)].uv[0], b: all[g(i)].uv[1] })
+    const turn = angleEnds(uv(p), uv(q), x.value)
+    if (!turn) return [`loose.append(${py(`${s.name}: ${TIE_WORDS.angle}`)})`]
+    const at = [[geo(p), turn.ends[0] === 'a' ? 1 : 2], [geo(q), turn.ends[1] === 'a' ? 1 : 2]]
+    if (turn.first) at.reverse()
+    return [put(['Angle', ...at.flat(), (Math.abs(x.value) * Math.PI) / 180], undefined, expr && `(${expr}) * 1 deg`)]
+  })
+}
+
 /** The FreeCAD macro: Part workbench objects, each parametric, the parameters in a spreadsheet. */
 export function freecadMacro({ name, steps, missed: all, parameters }) {
   const missed = [...all, ...freecadMissed(steps)]
-  const names = new Set(parameters.map((p) => p.name).filter((n) => IDENT.test(n)))
+  const names = fcAliases(parameters)
   const L = []
   L.push('# -*- coding: utf-8 -*-')
   L.push(`# ${oneLine(name)}: the part's feature tree, written by Scan2CAD Local for FreeCAD 1.0 or later.`)
@@ -690,6 +845,7 @@ export function freecadMacro({ name, steps, missed: all, parameters }) {
   if (missed.length) L.push(`# Not rebuilt here (the STEP has them): ${oneLine(missed.join('; '))}.`)
   L.push('import FreeCAD as App')
   L.push('import Part')
+  L.push('import Sketcher')
   L.push('V = App.Vector')
   L.push(`doc = App.newDocument(${py(name.replace(/[^\w]/g, '_') || 'Part')})`)
   L.push(`missed = ${py(missed)}`)
@@ -745,6 +901,9 @@ export function freecadMacro({ name, steps, missed: all, parameters }) {
   L.push('        doc.removeObject(obj.Name)')
   L.push("        raise RuntimeError('FreeCAD did not make it')")
   L.push('    return obj')
+  L.push(FREECAD_TIES)
+  const unsaid = looseOf(steps)
+  if (unsaid.length) L.push(`loose += ${py(unsaid)}`)
   L.push('bodies = {}')
   L.push('sketches = {}')
   if (parameters.length) {
@@ -753,7 +912,7 @@ export function freecadMacro({ name, steps, missed: all, parameters }) {
       L.push(`sheet.set('A${i + 1}', ${py(p.name)})`)
       const plain = Number.isFinite(Number(p.expression))
       L.push(`sheet.set('B${i + 1}', ${py(plain ? String(Number(p.expression)) : `=${fcExpr(p.expression, names).replace(/Parameters\./g, '')}`)})`)
-      if (IDENT.test(p.name)) L.push(`sheet.setAlias('B${i + 1}', ${py(p.name)})`)
+      if (names.has(p.name)) L.push(`sheet.setAlias('B${i + 1}', ${py(names.get(p.name))})`)
     })
   }
   const bind = (obj, prop, e) => (e && /^[\w\s.+\-*/()]+$/.test(e) ? [`${obj}.setExpression(${py(prop)}, ${py(fcExpr(e, names))})`] : [])
@@ -767,14 +926,25 @@ export function freecadMacro({ name, steps, missed: all, parameters }) {
     const B = []
     if (s.kind === 'sketch') {
       B.push(`${v} = doc.addObject('Sketcher::SketchObject', 'Sketch${i}')`, `${v}.Label = ${py(s.name)}`)
-      B.push(`${v}.Placement = place(${vec(s.frame.origin)}, ${vec(s.frame.normal)}, ${vec(s.frame.basisU)}, ${vec(s.frame.basisV)})`)
-      for (const p of s.pieces) {
+      const at = `place(${vec(s.frame.origin)}, ${vec(s.frame.normal)}, ${vec(s.frame.basisU)}, ${vec(s.frame.basisV)})`
+      B.push(`${v}.Placement = ${at}`)
+      for (const p of [...s.pieces, ...(s.helpers ?? [])]) {
         // A sketch's own coordinates: [u, v] on its plane.
-        if (p.kind === 'line') B.push(`${v}.addGeometry(Part.LineSegment(V(${num(p.uv[0][0])}, ${num(p.uv[0][1])}, 0), V(${num(p.uv[1][0])}, ${num(p.uv[1][1])}, 0)), False)`)
-        else if (p.kind === 'circle') B.push(`${v}.addGeometry(Part.Circle(V(${num(p.uv[0][0])}, ${num(p.uv[0][1])}, 0), V(0, 0, 1), ${num(p.r)}), False)`)
-        else B.push(`${v}.addGeometry(Part.ArcOfCircle(Part.Circle(V(${num(p.uv[0][0])}, ${num(p.uv[0][1])}, 0), V(0, 0, 1), ${num(p.r)}), ${num(p.start)}, ${num(p.end)}), False)`)
+        const con = p.con ? 'True' : 'False'
+        if (p.kind === 'line') B.push(`${v}.addGeometry(Part.LineSegment(V(${num(p.uv[0][0])}, ${num(p.uv[0][1])}, 0), V(${num(p.uv[1][0])}, ${num(p.uv[1][1])}, 0)), ${con})`)
+        else if (p.kind === 'point') B.push(`${v}.addGeometry(Part.Point(V(${num(p.uv[0][0])}, ${num(p.uv[0][1])}, 0)), True)`)
+        else if (p.kind === 'circle') B.push(`${v}.addGeometry(Part.Circle(V(${num(p.uv[0][0])}, ${num(p.uv[0][1])}, 0), V(0, 0, 1), ${num(p.r)}), ${con})`)
+        else B.push(`${v}.addGeometry(Part.ArcOfCircle(Part.Circle(V(${num(p.uv[0][0])}, ${num(p.uv[0][1])}, 0), V(0, 0, 1), ${num(p.r)}), ${num(p.start)}, ${num(p.end)}), ${con})`)
       }
       B.push(`sketches[${py(s.name)}] = ${v}`)
+      // Its relations and sizes, then what is still free held where it lies; the plane last, tied to what it stands on.
+      const plainly = (e) => (e && /^[\w\s.+\-*/()]+$/.test(e) ? fcExpr(e, names) : null)
+      if (s.ties) B.push(...freecadTies(s, v, plainly), `hold(${v})`)
+      if (s.stand?.face) B.push(`stand(${v}, bodies.get(${py(s.stand.face)}), ${vec(s.stand.at)}, ${vec(s.stand.normal)}, ${at}${plainly(s.stand.expr) ? `, ${py(plainly(s.stand.expr))}` : ''})`)
+      else if (plainly(s.stand?.expr)) {
+        const k = s.frame.normal.findIndex((x) => Math.abs(Math.abs(x) - 1) < 1e-6)
+        if (k >= 0) B.push(`${v}.setExpression('.Placement.Base.${'xyz'[k]}', ${py(`${s.frame.normal[k] < 0 ? '-1 * ' : ''}(${plainly(s.stand.expr)}) * 1 mm`)})`)
+      }
     } else if (s.kind === 'extrude' || s.kind === 'revolve') {
       if (s.kind === 'extrude') {
         B.push(`${v} = doc.addObject('Part::Extrusion', 'Extrude${i}')`, `${v}.Label = ${py(s.name)}`, `${v}.Base = sketches[${py(s.sketch)}]`, `${v}.DirMode = 'Normal'`, `${v}.Solid = True`)
@@ -857,6 +1027,7 @@ export function freecadMacro({ name, steps, missed: all, parameters }) {
   L.push("    FreeCADGui.SendMsgToActiveView('ViewFit')")
   L.push(`print(${py(`${name}: built from its feature tree.`)})`)
   L.push("for m in missed: print('Not rebuilt: ' + m)")
+  L.push("for m in loose: print('Left out of a sketch, its pieces held where they lie: ' + m)")
   return `${L.join('\n')}\n`
 
   // An extrude's or revolve's operation: a new body, or joined to, cut from or intersected with its target.
@@ -892,8 +1063,18 @@ export function fusionScript({ name, steps, missed, parameters }) {
 export const fusionSteps = (steps) => steps.map(fusionStep)
 
 function fusionStep(s) {
-  if (s.kind === 'sketch') return { kind: 'sketch', name: s.name, origin: s.frame.origin, normal: s.frame.normal, pieces: s.pieces.map(({ uv: _uv, ...p }) => p) }
-  return s
+  if (s.kind !== 'sketch') return s
+  const plain = (list) => list.map(({ uv: _uv, con: _con, back: _back, ...p }) => p)
+  if (!s.ties) return { kind: 'sketch', name: s.name, origin: s.frame.origin, normal: s.frame.normal, pieces: plain(s.pieces) }
+  const all = (i) => (i < 0 ? s.helpers[-2 - i] : s.pieces[i])
+  // An angle is read inside the corner that measures it: the corner, and a way along each of its legs.
+  const ties = s.ties.map((x) => {
+    if (x.kind !== 'angle') return x
+    const [e, f] = x.on.map(([i]) => ({ a: all(i).uv[0], b: all(i).uv[1] }))
+    const corner = angleCorner(e, f, x.value)
+    return corner ? { ...x, corner: world(s.frame, corner.at), legs: corner.legs.map((d) => add(mul(s.frame.basisU, d[0]), mul(s.frame.basisV, d[1]))) } : { ...x, corner: null }
+  })
+  return { kind: 'sketch', name: s.name, origin: s.frame.origin, normal: s.frame.normal, u: s.frame.basisU, v: s.frame.basisV, pieces: plain(s.pieces), helpers: plain(s.helpers), ties, ...(s.loose?.length ? { loose: s.loose } : {}), ...(s.stand ? { stand: s.stand } : {}) }
 }
 
 /** What builds the steps in Fusion: the add-in's runner.py, below its marker line. */
@@ -956,13 +1137,14 @@ export function solidworksMacro({ name, steps, missed, parameters }) {
   const subs = []
   const main = ['Sub main()', '    If Not StartPart() Then Exit Sub']
   for (const m of missed) main.push(`    Note ${vbs(m)}`)
+  for (const m of looseOf(steps)) main.push(`    Note ${vbs(`${m}, left out: its pieces are held where they lie`)}`)
   for (const p of parameters) {
     if (!IDENT.test(p.name)) main.push(`    Note ${vbs(`parameter ${p.name}: not a name SOLIDWORKS takes`)}`)
     else main.push(`    AddGlobal ${vbs(p.name)}, ${vbs(swExpr(p.expression, names))}`)
   }
   const frames = new Map(steps.filter((s) => s.kind === 'sketch').map((s) => [s.name, s.frame]))
   steps.forEach((s, i) => {
-    const lines = swLines(s, axisOf.get(s.name), frames.get(s.sketch))
+    const lines = swLines(s, axisOf.get(s.name), frames.get(s.sketch), names)
     if (!lines) {
       main.push(`    Note ${vbs(`${s.name}: ${s.kind === 'hole' ? 'a hole (the STEP has it)' : `a ${s.kind} step`}`)}`)
       return
@@ -977,7 +1159,7 @@ export function solidworksMacro({ name, steps, missed, parameters }) {
 }
 
 /** One step as the runner's statements, one a line. A sketch's pieces in the part's frame, mm. Null: not built here. */
-function swLines(s, revolve, frame) {
+function swLines(s, revolve, frame, names = new Set()) {
   if (s.kind === 'sketch') {
     const n = s.frame.normal.map(Number)
     const axis = n.findIndex((v) => Math.abs(Math.abs(v) - 1) < 1e-6)
@@ -987,6 +1169,7 @@ function swLines(s, revolve, frame) {
       else if (q.kind === 'circle') out.push(`Ci ${[...q.c, q.r].map(vb).join(', ')}`)
       else out.push(`Ar ${[...q.a, ...q.b, ...q.m].map(vb).join(', ')}`)
     }
+    if (s.ties) out.push(...swTies(s, revolve, names))
     if (revolve) out.push(`Axis ${[...revolve.at.map((v, i) => v - 50 * revolve.dir[i]), ...revolve.at.map((v, i) => v + 50 * revolve.dir[i])].map(vb).join(', ')}`)
     out.push(`EndSketch ${vbs(s.name)}`)
     return out
@@ -1047,6 +1230,34 @@ function swLines(s, revolve, frame) {
   return null
 }
 
+/**
+ * A sketch's relations and sizes (cadties.js) as the runner's Tie, each piece by its place in the order drawn; what they
+ * leave free is fixed where it lies. A sketch that is turned about an axis has no construction line but that one, which is how
+ * SOLIDWORKS knows it: what is held by another is fixed with the rest.
+ */
+function swTies(s, revolve, names) {
+  const at = ([i, k]) => `${i === -1 ? '-1' : i < -1 ? s.pieces.length - 2 - i : i}:${k}`
+  const axis = (k) => `Guide ${[...s.frame.origin, ...s.frame.origin.map((o, i) => o + 10 * (k === 'u' ? s.frame.basisU : s.frame.basisV)[i])].map(vb).join(', ')}, "${k}"`
+  const ties = revolve ? s.ties.filter((x) => x.on.every(([i]) => i >= 0)) : s.ties
+  const out = [`Relate ${s.frame.basisU.map(vb).join(', ')}`]
+  if (!revolve) {
+    for (const q of s.helpers) {
+      if (q.kind === 'line') out.push(`Guide ${[...q.a, ...q.b].map(vb).join(', ')}, ""`)
+      else if (q.kind === 'point') out.push(`Pt ${q.c.map(vb).join(', ')}`)
+      else out.push(q.kind === 'circle' ? `Ci ${[...q.c, q.r].map(vb).join(', ')}` : `Ar ${[...q.a, ...q.b, ...q.m].map(vb).join(', ')}`, 'AsGuide')
+    }
+    for (const k of ['u', 'v']) if (ties.some((x) => x.on.some(([i, w]) => i === -1 && w === k))) out.push(axis(k))
+  }
+  for (const x of ties) {
+    // An angle's size is put where it reads between the two lines; it is left to the lines being fixed.
+    if (x.kind === 'angle') continue
+    const [a, b = '', c = ''] = x.on.map(at)
+    out.push(`Tie ${vbs(x.kind)}, ${vbs(a)}, ${vbs(b)}, ${vbs(c)}, ${vb(x.value ?? 0)}, ${vbs(x.expr ? swExpr(x.expr, names) : '')}, ${vbs(`${s.name}: ${TIE_WORDS[x.kind]}`)}`)
+  }
+  out.push('HoldRest')
+  return out
+}
+
 /** A surface in SOLIDWORKS is lofted through so many splines at most, so many points each at most (a line of VBA holds 1023 characters). */
 const SW_SECTIONS = 15
 const SW_POINTS = 25
@@ -1062,6 +1273,9 @@ const SW_DECLS = [
   'Dim Bodies As Object',
   'Dim Missed As String',
   'Dim Sk As Object',
+  'Dim Segs As Collection',
+  'Dim Guides(1) As Object',
+  'Dim Level As Integer',
   'Dim StepErr As String',
 ]
 
@@ -1137,6 +1351,8 @@ Sub BeginSketch(nm As String, axis As Integer, offset As Double)
     If Sk Is Nothing Then Fail "the sketch could not be opened"
     Part.SketchManager.AddToDB = True
     Part.SketchManager.DisplayWhenAdded = False
+    Set Segs = New Collection
+    Set Guides(0) = Nothing: Set Guides(1) = Nothing
 End Sub
 
 ' A point of the part's frame (mm) on the open sketch, metres.
@@ -1151,20 +1367,151 @@ End Function
 Sub Ln(x1 As Double, y1 As Double, z1 As Double, x2 As Double, y2 As Double, z2 As Double)
     Dim a As Variant, b As Variant
     a = At(x1, y1, z1): b = At(x2, y2, z2)
-    If Part.SketchManager.CreateLine(a(0), a(1), 0, b(0), b(1), 0) Is Nothing Then Fail "a line could not be drawn"
+    Drawn Part.SketchManager.CreateLine(a(0), a(1), 0, b(0), b(1), 0), "a line could not be drawn"
 End Sub
 
 Sub Ci(x As Double, y As Double, z As Double, r As Double)
     Dim c As Variant
     c = At(x, y, z)
-    If Part.SketchManager.CreateCircleByRadius(c(0), c(1), 0, r * MM) Is Nothing Then Fail "a circle could not be drawn"
+    Drawn Part.SketchManager.CreateCircleByRadius(c(0), c(1), 0, r * MM), "a circle could not be drawn"
 End Sub
 
 ' An arc from a to b through m.
 Sub Ar(ax As Double, ay As Double, az As Double, bx As Double, by As Double, bz As Double, mx As Double, my As Double, mz As Double)
     Dim a As Variant, b As Variant, m As Variant
     a = At(ax, ay, az): b = At(bx, by, bz): m = At(mx, my, mz)
-    If Part.SketchManager.Create3PointArc(a(0), a(1), 0, b(0), b(1), 0, m(0), m(1), 0) Is Nothing Then Fail "an arc could not be drawn"
+    Drawn Part.SketchManager.Create3PointArc(a(0), a(1), 0, b(0), b(1), 0, m(0), m(1), 0), "an arc could not be drawn"
+End Sub
+
+Sub Drawn(seg As Object, why As String)
+    If seg Is Nothing Then Fail why
+    Segs.Add seg
+End Sub
+
+' ---- A sketch's relations and sizes. Whatever of them is refused is noted, and the pieces are fixed where they lie.
+
+' Its pieces are drawn: whether its level is the part's (1), a quarter turn off it (-1) or neither (0).
+Sub Relate(ux As Double, uy As Double, uz As Double)
+    Dim o As Variant, u As Variant
+    o = At(0, 0, 0): u = At(ux, uy, uz)
+    Level = 0
+    If Abs(Abs(u(0) - o(0)) - MM) < 0.000000001 Then Level = 1
+    If Abs(Abs(u(1) - o(1)) - MM) < 0.000000001 Then Level = -1
+End Sub
+
+' A construction line: one of the sketch's own, or the axis u or v of its sheet.
+Sub Guide(x1 As Double, y1 As Double, z1 As Double, x2 As Double, y2 As Double, z2 As Double, which As String)
+    Dim a As Variant, b As Variant, seg As Object
+    a = At(x1, y1, z1): b = At(x2, y2, z2)
+    Set seg = Part.SketchManager.CreateCenterLine(a(0), a(1), 0, b(0), b(1), 0)
+    If seg Is Nothing Then Fail "a construction line could not be drawn"
+    If which = "" Then
+        Segs.Add seg
+    Else
+        Set Guides(IIf(which = "u", 0, 1)) = seg
+        Part.ClearSelection2 True
+        seg.Select4 False, Nothing
+        Part.SketchAddConstraints "sgFIXED"
+    End If
+End Sub
+
+Sub Pt(x As Double, y As Double, z As Double)
+    Dim p As Variant
+    p = At(x, y, z)
+    Drawn Part.SketchManager.CreatePoint(p(0), p(1), 0), "a point could not be drawn"
+End Sub
+
+' The piece drawn last: construction.
+Sub AsGuide()
+    Segs(Segs.Count).ConstructionGeometry = True
+End Sub
+
+' What "3:a" names picked: a piece ("3:"), its end a or b, its centre c; "-1:u" and "-1:v" the sheet's axes, "-1:o" its zero.
+Function PickRef(ref As String) As Boolean
+    Dim k As Integer, i As Long, w As String, x As Object
+    If ref = "" Then PickRef = True: Exit Function
+    k = InStr(ref, ":")
+    i = CLng(Left(ref, k - 1)): w = Mid(ref, k + 1)
+    If i = -1 And w = "o" Then
+        PickRef = Part.Extension.SelectByID2("Point1@Origin", "EXTSKETCHPOINT", 0, 0, 0, True, 0, Nothing, 0)
+        Exit Function
+    End If
+    If i = -1 Then
+        Set x = Guides(IIf(w = "u", 0, 1))
+    Else
+        Set x = Segs(i + 1)
+        If w = "a" Then
+            Set x = x.GetStartPoint2
+        ElseIf w = "b" Then
+            Set x = x.GetEndPoint2
+        ElseIf w = "c" Then
+            If TypeName(x) <> "ISketchPoint" And TypeName(x) <> "SketchPoint" Then Set x = x.GetCenterPoint2
+        End If
+    End If
+    PickRef = x.Select4(True, Nothing)
+End Function
+
+Sub Tie(kind As String, a As String, b As String, c As String, value As Double, expr As String, what As String)
+    On Error GoTo Refused
+    Dim rel As String, dd As Object, d As Object, ask As Boolean
+    Part.SketchManager.AddToDB = False
+    Part.ClearSelection2 True
+    If Not (PickRef(a) And PickRef(b) And PickRef(c)) Then GoTo Refused
+    Select Case kind
+        Case "coincident", "on": rel = "sgCOINCIDENT"
+        Case "middle": rel = "sgATMIDDLE"
+        Case "horizontal": rel = IIf(Level = 1, "sgHORIZONTAL2D", IIf(Level = -1, "sgVERTICAL2D", ""))
+        Case "vertical": rel = IIf(Level = 1, "sgVERTICAL2D", IIf(Level = -1, "sgHORIZONTAL2D", ""))
+        Case "parallel": rel = "sgPARALLEL"
+        Case "perpendicular": rel = "sgPERPENDICULAR"
+        Case "tangent": rel = "sgTANGENT"
+        Case "concentric": rel = "sgCONCENTRIC"
+        Case "equal": rel = "sgSAMELENGTH"
+        Case "collinear": rel = "sgCOLINEAR"
+        Case "symmetric": rel = "sgSYMMETRIC"
+        Case Else
+            If Sk.GetConstrainedStatus = 3 And expr = "" Then Exit Sub ' swFullyConstrained: said already.
+            ' No box asking for the value of each (swInputDimValOnCreate).
+            ask = swApp.GetUserPreferenceToggle(10)
+            swApp.SetUserPreferenceToggle 10, False
+            If (kind = "distanceU" And Level = 1) Or (kind = "distanceV" And Level = -1) Then
+                Set dd = Part.AddHorizontalDimension2(0, 0, 0)
+            ElseIf kind = "distanceU" Or kind = "distanceV" Then
+                If Level <> 0 Then Set dd = Part.AddVerticalDimension2(0, 0, 0)
+            ElseIf kind = "radius" Then
+                Set dd = Part.AddRadialDimension2(0, 0, 0)
+            ElseIf kind = "diameter" Then
+                Set dd = Part.AddDiameterDimension2(0, 0, 0)
+            Else
+                Set dd = Part.AddDimension2(0, 0, 0)
+            End If
+            swApp.SetUserPreferenceToggle 10, ask
+            If dd Is Nothing Then GoTo Refused
+            Set d = dd.GetDimension2(0)
+            d.SetSystemValue3 value * MM, 1, Nothing
+            If expr <> "" Then Part.GetEquationMgr.Add2 -1, """" & d.GetNameForSelection & """ = " & expr, True
+            Exit Sub
+    End Select
+    If rel = "" Then GoTo Refused
+    Part.SketchAddConstraints rel
+    Exit Sub
+Refused:
+    If ask Then swApp.SetUserPreferenceToggle 10, True
+    Note what & " refused in its sketch, its pieces held where they lie"
+End Sub
+
+' What the relations and sizes leave free: fixed where it is.
+Sub HoldRest()
+    On Error Resume Next
+    Dim i As Long
+    Part.SketchManager.AddToDB = False
+    For i = 1 To Segs.Count
+        If Sk.GetConstrainedStatus = 3 Then Exit For
+        Part.ClearSelection2 True
+        Segs(i).Select4 False, Nothing
+        Part.SketchAddConstraints "sgFIXED"
+    Next
+    Part.ClearSelection2 True
 End Sub
 
 ' A revolve's axis, as the sketch's one centreline.

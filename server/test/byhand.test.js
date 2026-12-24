@@ -181,6 +181,13 @@ test('through the bridge: frames left out and put back by hand, fused with the c
   assert.equal(f.mostFrames, 5)
   assert.ok(f.top < 315, 'frame 6 not fused')
 
+  // A place fused finer than the rest (Y21), with the same steps; one that is not finer is refused, and nothing is left running.
+  const at = [0, 1, 2].map((a) => r.path[0][4 + a])
+  const j2 = await take(one.bridge, { mend: ['leave-out:6-6'], fine: { spacing: 0.1, places: [{ at, r: 5 }] } })
+  assert.deepEqual([j2.capture.fine, j2.capture.mended], [{ spacing: 0.1, places: 1 }, { left: 3, placed: 0 }])
+  assert.match(j2.name, /at 0\.5 mm, 0\.1 mm in places, mended$/)
+  await assert.rejects(take(one.bridge, { fine: { spacing: 0.5, places: [{ at, r: 5 }] } }), (e) => e.status === 400 && /finer than the rest/.test(e.message))
+
   // Frame 6 put back against the check, and frame 2 put back: six frames on the plane, and frame 6 above it.
   const h2 = one.bridge.hand('revopoint', { project: id, back: [[2, 2], [6, 6]] })
   assert.deepEqual([h2.out, h2.kept], [[[3, 3]], [[6, 6]]])

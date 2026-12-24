@@ -44,6 +44,7 @@ import { removeMarkerDots } from './markers.js'
 import { MM_PER, chooseUnits, unitsHint } from './units.js'
 import { caliperReferences, describeScale } from './caliper.js'
 import { appliedCalibration, calibrationStep } from './calibration.js'
+import { toTwenty, twentyStep } from './parttemp.js'
 import { trialOf } from './capture/capture.js'
 import { stretchCloud } from './scanfile.js'
 import { bandsFor, referenceOf, placeOnReference, inspectVerdict, scannerCheck } from './inspect.js'
@@ -64,6 +65,7 @@ import { describePieces, mergePieces, piecesOf } from './pieces.js'
 import { apart } from './cloud/work.js'
 import { describeCleaned } from './cloud/beforerun.js'
 import { changedByHand, cleanWhole, describeWhole } from './cloud/wholeclean.js'
+import { leftOutOf, leftOutWords } from './cloud/onlyscanned.js'
 import { densifySparse } from './densify.js'
 import { standardSizes } from './standards.js'
 import { datumArgs, describe as describeAxes, isIdentity, isOblique, valid as validAxes } from './axes.js'
@@ -539,6 +541,8 @@ async function runJob(job, ctx, run = {}) {
   const cleanedAs = new Map()
   const pieceName = (file) => cleanedAs.get(path.basename(file))?.name ?? path.basename(file)
   const cleanFirst = s.cleaning?.beforeRuns === true || job.cleanFirst === true
+  // What a cleanup's mesh had made up, left out of the scan modelled (cloud/onlyscanned.js, CLEANUP.md K48).
+  let madeUp = leftOutOf(job.dir, scanFile)
   let toClean = cleanFirst && job.purpose !== 'clean' ? (pieces.length > 1 ? pieces : [scanFile ?? picked.cloud]).filter((f) => f && !/\.(step|stp)$/i.test(f)) : []
   // A raw capture takes the whole one click instead (CLEANUP.md K80, cloud/wholeclean.js), and is modelled from the
   // mesh it ends in; so does a cleanup of this part changed by hand, whatever Settings say now. Not a check against a
@@ -562,6 +566,7 @@ async function runJob(job, ctx, run = {}) {
         result.whole = { ...w.summary, by: w.by, at: w.at }
         result.cleaned = [{ file: files.map((f) => path.basename(f)).join(', '), points: w.summary.points, kept: w.summary.kept, steps: w.summary.steps, found: w.summary.found }]
         result.prep.push(describeWhole(w.summary, w.by))
+        madeUp = w.left
         log(`Cleaned whole before modelling: ${(w.summary.points - w.summary.kept).toLocaleString('en')} of ${w.summary.points.toLocaleString('en')} points taken away`)
       } else log(`Not cleaned whole before modelling: ${w.why}`)
     } catch (err) {
@@ -615,6 +620,11 @@ async function runJob(job, ctx, run = {}) {
         log(said)
       }
     }
+  }
+  if (madeUp) {
+    result.madeUp = madeUp
+    result.prep.push(leftOutWords(madeUp))
+    log(`${leftOutWords(madeUp).step[0].toUpperCase()}${leftOutWords(madeUp).step.slice(1)}`)
   }
   if (!scanFile && cloudFile) {
     // Points only: each becomes a small triangle in its tangent plane, wrapped into one skin after opening.
@@ -779,6 +789,25 @@ async function runJob(job, ctx, run = {}) {
     }
   }
   removeCalibrated(job.dir)
+  // A check of a part measured warm or cold: the scan brought back to 20 °C, what a drawing's sizes are at (parttemp.js).
+  if (job.purpose === 'inspect' && !/\.(step|stp)$/i.test(scanFile)) {
+    const twenty = toTwenty(job.fields, result.scan?.size)
+    if (twenty?.unknown) result.warnings.push(`The part was at ${twenty.c} °C, and how much "${twenty.material ?? 'no material'}" grows is not known here: its sizes are not brought back to 20 °C. Write its growth behind the material's name, such as "24 ppm".`)
+    else if (twenty) {
+      const r = await tryCall('scan_scale', { factor: twenty.factor })
+      if (r) {
+        mmPer *= twenty.factor
+        if (result.scan && r.json?.size?.after) result.scan = { ...result.scan, size: r.json.size.after }
+        const told = twentyStep(twenty)
+        result.prep.push(told)
+        log(`Temperature: ${told.step}`)
+      } else {
+        twenty.unknown = true
+        result.warnings.push('The scan could not be brought back to 20 °C: its sizes are those at the temperature it was measured at.')
+      }
+    }
+    if (twenty) result.twenty = twenty
+  }
 
   // What the person brushed away (marks.js): gone before anything is read off the scan, measured against or modelled.
   const left = await leaveOutMarked({ dir: job.dir, files: markFiles, prepare: job.prepare, mmPer, stretch, triangles: result.scan?.triangles, call, tryCall, log, signal, work: markPointsApart })

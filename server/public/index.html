@@ -59,6 +59,8 @@
     <section class="scanners" id="scanners" hidden>
       <h2 class="list-h" id="scanners-h"></h2>
       <div class="scan-go" id="scanners-go"></div>
+      <p id="mf-kept" class="small mk-ask eng" hidden></p>
+      <p class="small mk-ask"><button type="button" class="link small" id="mk-open" title="Before scanning: how many marker dots the part needs, on what, and where each goes">Where do the markers go?</button> <button type="button" class="link small" id="fr-open" title="One text file with what this app knows of the scanner, for you to send">A fault report…</button></p>
       <!-- The scanner's camera read live (CAPTURE.md Y108, app/scannerlive.js): nothing sent to the scanner; the laser on only while shown. -->
       <div class="scan-live" id="scanners-live" hidden></div>
       <p class="dim small" id="scanners-paid" hidden></p>
@@ -131,7 +133,7 @@
       <span class="sel-acts">
         <button type="button" id="j-sel-steps" class="small" disabled>Save STEPs</button>
         <button type="button" id="j-sel-again" class="small" disabled>Build again</button>
-        <button type="button" id="j-sel-csv" class="small" disabled title="The results as a table (CSV): name, share within tolerance, rms, cost, time and model">Results as CSV</button>
+        <button type="button" id="j-sel-csv" class="small" disabled title="The results as a table (CSV): name, share within tolerance, rms, cost, time and model. Cleanups in one of their own: points, steps, holes, what was made up, the mesh">Results as CSV</button>
         <button type="button" id="j-sel-group" class="small" disabled>Group…</button>
         <button type="button" id="j-sel-delete" class="small danger" disabled>Delete</button>
       </span>
@@ -299,6 +301,8 @@
           <label class="lk-own eng">Customer <input id="lk-customer" maxlength="120"></label>
           <label class="lk-own eng">Inspector <input id="lk-inspector" maxlength="80"></label>
           <label class="lk-own eng">Note <input id="lk-pnote" maxlength="1000"></label>
+          <label class="lk-warm eng" title="Such as aluminium 6061. One this app does not know: its growth behind its name, “24 ppm” a degree">Material <input id="lk-material" maxlength="80"></label>
+          <label class="lk-warm eng" title="The part’s own, as it is scanned. A check against a CAD part brings its sizes back to 20 °C, where a drawing has them, by what its material grows">Part temperature (°C) <input type="number" id="lk-temp" min="-60" max="250" step="0.5"></label>
           <div class="look-checks look-wide">
             <label class="row check" id="lk-axes-wrap"><input type="checkbox" id="lk-axes"> <span>Stop after aligning, so I can check the axes before anything is modelled</span></label>
             <label class="row check eng" id="lk-frame-wrap"><input type="checkbox" id="lk-frame"> <span>Keep the scanner’s coordinates</span></label>
@@ -367,6 +371,7 @@
                       <option value="line">by a line to drag</option>
                       <option value="both">before and after</option>
                     </select></label>
+                    <label id="cl-compare-with-row" class="eng" title="What stands as before: the scan as read, or what a kept list leaves of it" hidden>Before is <select id="cl-compare-with"></select></label>
                     <details class="clean-shows" id="cl-shows">
                       <summary title="Which scans are shown, the points or the mesh, the marks">Show</summary>
                       <div class="clean-shows-body">
@@ -480,6 +485,7 @@
                       <button type="button" id="cl-delete" data-icon="delete" disabled title="Delete what is selected (Delete)"><span>Delete</span></button>
                       <button type="button" id="cl-keep" data-icon="keep" class="eng" disabled><span>Keep only</span></button>
                       <button type="button" id="cl-split-off" data-icon="split" aria-haspopup="menu" disabled title="Keep what is selected by itself, where it lies: as a scan of this cleanup, or as a cleanup of its own"><span>Split off</span></button>
+                      <button type="button" id="cl-onto" data-icon="fitScan" class="eng" aria-haspopup="menu" disabled title="Lay what is selected on the flat or the round face that fits it: for putty, a label or a dent on a face"><span>Flat or round</span></button>
                       <button type="button" id="cl-through" data-icon="through" class="eng" aria-pressed="false" title="Select what lies behind too, not only what is seen (Ctrl + Shift + T)"><span>Through</span></button>
                       <button type="button" id="cl-grow" data-icon="grow" class="eng" disabled title="Grow the selection by a few points’ width"><span>Grow</span></button>
                       <button type="button" id="cl-shrink" data-icon="shrink" class="eng" disabled title="Shrink the selection by a few points’ width"><span>Shrink</span></button>
@@ -535,6 +541,7 @@
                 <button type="button" id="cl-to-mesh" class="clean-lead" data-cl-goto="mesh" hidden>Go on to the mesh</button>
               </div>
               <p id="cl-tidy-note" class="dim small" role="status" hidden></p>
+              <button type="button" id="cl-goback" class="small clean-lead" title="The steps as they were kept by a name; Undo has these back" hidden>Go back to…</button>
               <details class="clean-more"><summary>More</summary><div class="clean-more-body">
               <label class="small clean-preset-pick">Preset <select id="cl-preset" title="How it is tidied and meshed: Draft thins the points for a quick look, Fine detail keeps the most"></select></label>
               <div id="cl-ai" class="clean-ai" hidden>
@@ -587,7 +594,7 @@
               </div>
               <div class="eng clean-lists clean-kept">
                 <h3>Kept for other scans</h3>
-                <label>Kept lists <select id="cl-lists"></select></label> <button type="button" id="cl-use-list">Use</button>
+                <label>Kept lists <select id="cl-lists"></select></label> <div class="row"><button type="button" id="cl-use-list">Use</button> <button type="button" id="cl-forget-list" class="danger" title="This kept list deleted; the steps as they stand are not touched">Delete</button></div>
                 <div class="row"><input id="cl-list-name" aria-label="A name for this list" maxlength="60" placeholder="A name for this list"> <button type="button" id="cl-keep-list">Keep this list</button></div>
                 <div class="row clean-preset-keep"><input id="cl-preset-name" aria-label="A name for a preset" maxlength="60" placeholder="A name for a preset"> <input id="cl-preset-scanner" aria-label="Its scanner (optional)" maxlength="60" placeholder="Its scanner (optional)"> <input id="cl-preset-fuse" data-mm type="number" min="0" max="10" step="0.01" placeholder="Fused from its frames at, mm" title="Where a scanner’s project kept its frames, the one click fuses the scan again from them at this distance. Blank: the scan’s own distance, or the one this scan was fused again at; 0: the scan as its program fused it." hidden> <button type="button" id="cl-preset-keep" title="The kinds of step in this list and their numbers, and the mesh’s, kept as a preset for any scan">Keep as a preset</button></div>
                 <button type="button" class="link danger" id="cl-preset-del" hidden>Delete this preset</button>
@@ -663,6 +670,11 @@
                   </select></label>
                   <label title="The mesh reduced to triangles about this size; empty, as made">Triangles, mm <input id="cl-mesh-size" data-mm type="number" min="0.05" max="100" step="0.05" placeholder="as made"></label>
                   <label class="check" title="The mesh made again of triangles of one size (the size given, else its own average), smaller where the surface turns; each new corner on the mesh as made"><input type="checkbox" id="cl-mesh-even"> Even triangles</label>
+                  <label title="For a part that is its own mirror image: where a side was not scanned, the surface of the other is brought across the middle, and marked as made up. A hole of one side alone keeps open.">Sides not scanned <select id="cl-mesh-other">
+                    <option value="">as the scan has them</option>
+                    <option value="find">from the part’s other side</option>
+                    <option value="plane">from across the cutting plane</option>
+                  </select></label>
                   <label title="The mesh reduced to at most this many triangles; empty, as made">Most triangles <input id="cl-mesh-most" type="number" min="1000" max="50000000" step="1000" placeholder="as made"></label>
                 </div>
                 <div id="cl-mesh-holes-box" hidden>
@@ -1224,6 +1236,7 @@
       <label>Customer <input id="next-customer" maxlength="120"></label>
       <label>Inspector <input id="next-inspector" maxlength="80"></label>
       <label>Note <input id="next-note" maxlength="1000"></label>
+      <label title="The part’s own, as it is scanned. A check against a CAD part brings its sizes back to 20 °C, where a drawing has them, by what its material grows">Part temperature (°C) <input type="number" id="next-temp" min="-60" max="250" step="0.5"></label>
       <p class="dim small wide">Printed on the report and found by the list’s search. The AI model is not told these.</p>
     </div>
     <details class="next" id="next-details">
@@ -1704,6 +1717,7 @@
       <h3>Results</h3>
       <p class="row"><span id="mp-tally"></span><a id="mp-lot" class="link" download hidden title="Each dimension with its figures, then each part with its values">The lot as CSV</a><a id="mp-csv" class="link" download hidden>Every run as CSV</a></p>
       <div id="mp-charts" class="mp-charts" hidden></div>
+      <div id="mp-study" class="mp-body"></div>
       <table class="cmp" id="mp-table" hidden><thead><tr><th>When</th><th>Scan</th><th>Result</th><th class="num">Within ±T</th><th>What did not pass</th></tr></thead><tbody id="mp-list"></tbody></table>
     </div>
   </form>
@@ -1841,9 +1855,42 @@
   <header class="row"><h2 id="ml-title"></h2><span id="ml-say" class="dim small"></span><button type="button" id="ml-fit" class="small ghost" style="margin-left: auto">Fit</button><form method="dialog"><button value="close" class="ghost icon" aria-label="Close">✕</button></form></header>
   <div class="ml-body">
     <div id="ml-view" class="ml-view"><div id="ml-labels" class="ml-labels"></div></div>
-    <ol id="ml-list" class="ml-list"></ol>
+    <div class="ml-side"><div id="ml-tools" class="ml-tools small" hidden></div><ol id="ml-list" class="ml-list"></ol></div>
   </div>
   <footer id="ml-key" class="ml-key small"></footer>
+</dialog>
+
+<!-- Where the markers go, before scanning (CAPTURE.md Y95; app/markerplan.js). -->
+<dialog id="mk-dlg" class="mk-dlg" aria-labelledby="mk-title">
+  <header class="row"><h2 id="mk-title">Where do the markers go?</h2><form method="dialog" style="margin-left: auto"><button value="close" class="ghost icon" aria-label="Close">✕</button></form></header>
+  <form id="mk-form" class="mk-form small">
+    <label>Length <input type="number" id="mk-l" data-mm min="3" max="5000" step="1"> mm</label>
+    <label>Width <input type="number" id="mk-w" data-mm min="3" max="5000" step="1"> mm</label>
+    <label>Height <input type="number" id="mk-h" data-mm min="3" max="5000" step="1"> mm</label>
+    <label class="eng">Dots of <input type="number" id="mk-dot" data-mm min="1" max="25" step="0.5" value="6"> mm</label>
+    <button type="submit" id="mk-go" class="small">Lay them out</button>
+    <button type="button" id="mk-step" class="small ghost" title="Its STEP: the dots are put where the part is flat">From its CAD part…</button>
+    <input type="file" id="mk-file" accept=".step,.stp" hidden>
+    <span id="mk-busy" class="dim" role="status"></span>
+  </form>
+  <div id="mk-out" hidden>
+    <ul id="mk-say" class="small"></ul>
+    <div id="mk-pic" class="mk-pic"></div>
+    <div class="row"><span id="mk-key" class="ml-key small"></span><button type="button" id="mk-save" class="small ghost" style="margin-left: auto">Save the picture</button></div>
+  </div>
+</dialog>
+
+<!-- A fault report to send (CAPTURE.md Y97; app/faultreport.js). -->
+<dialog id="fr-dlg" class="mk-dlg fr-dlg" aria-labelledby="fr-title">
+  <header class="row"><h2 id="fr-title">A fault report</h2><form method="dialog" style="margin-left: auto"><button value="close" class="ghost icon" aria-label="Close">✕</button></form></header>
+  <form id="fr-form" class="small">
+    <p class="dim">One text file: the versions, the scanner and its connection, frame rates and losses, the graphics card, and the last errors. No scan is in it, and nothing is sent: you read it and send it as you choose.</p>
+    <label>What went wrong <textarea id="fr-what" rows="3" maxlength="2000"></textarea></label>
+    <label>Scanner model and firmware <input id="fr-scanner" maxlength="120" placeholder="As the scanner’s own program shows them"></label>
+    <label class="row check"><input type="checkbox" id="fr-names"> <span>With the names of my scans, and this app’s log from before it was last started</span></label>
+    <label class="row check"><input type="checkbox" id="fr-serial"> <span>With the scanner’s serial number</span></label>
+    <p class="row"><button type="submit" id="fr-go">Make the file</button></p>
+  </form>
 </dialog>
 
 <!-- A scanner project's frames along the scanner's path, left out or put back by hand (CAPTURE.md Y119; app/frameview.js). -->
@@ -1861,6 +1908,10 @@
       <p id="fp-hand"></p>
       <p><button type="button" id="fp-clear" class="link small">Put every frame back as the check has it</button></p>
       <p class="dim">The choice is kept for this project. The next fusion takes it with the check’s steps ticked.</p>
+      <h3>Finer in places</h3>
+      <p class="fp-range"><label><span>Round the point</span> <span><input type="number" data-mm id="fp-fine-r" min="0.5" max="200" step="0.5" value="5"> mm</span></label><label><span>Points apart</span> <span><input type="number" data-mm id="fp-fine-mm" min="0.05" max="10" step="0.01"> mm</span></label></p>
+      <p><button type="button" id="fp-fine" class="small" aria-pressed="false" title="Then click the scan: round that point it is fused finer than the rest">Mark a place</button></p>
+      <ul id="fp-fine-list" class="scan-steps"></ul>
     </div>
   </div>
   <footer id="fp-key" class="ml-key small"></footer>

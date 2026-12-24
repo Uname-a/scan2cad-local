@@ -4,8 +4,8 @@
 // taken whole from a scanner's program) gets the light cleaning of
 // beforerun.js, which takes only what is surely not the part. Where the scan
 // is a raw capture — a table under it, marker blocks, a clamp, several scans
-// or pieces, or fused from a scanner's own frames — it takes the whole one
-// click instead: runClean (cleanjobs.js) as an unattended cleanup runs it,
+// or pieces, a point cloud as its scanner's program wrote it, or fused from its
+// frames — it takes the whole one click instead: runClean (cleanjobs.js) as an unattended cleanup runs it,
 // aligned and merged, tidied, checked against itself, meshed. The part is then
 // modelled from the mesh it ends in, in the same job.
 //
@@ -55,6 +55,19 @@ export function rawWhy(check, { mesh = false } = {}) {
   if (step('delete', (p) => p.fixture)) return 'a clamp stands against it'
   if (!mesh && step('isolate', (p) => (p.remove?.length ?? 0) > (check?.markerPieces ?? 0))) return 'large pieces stand apart from it'
   return null
+}
+
+/** The makers of scanners whose programs name themselves in the clouds they write. Revo Scan's was seen ("created by revopoint 3D"); the others' are their names. */
+const SCANNER_MAKERS = /revopoint|revo scan|creality|shining|einscan|exscan|einstar/i
+
+/**
+ * Whether a file is a point cloud as a scanner's program wrote it: its fused points, before a mesh was made of them or
+ * anything was cut away (Revo's 34cf221e and 44a8ac6f, in which the check finds only small pieces apart). A cloud that
+ * another program wrote (this one, Banana Scan) is not told by its file.
+ */
+export function scannersCloud(file) {
+  const h = ext(file) === 'ply' ? plyHeader(file) : null
+  return h?.faces === 0 && h.comments.some((c) => SCANNER_MAKERS.test(c))
 }
 
 /**
@@ -136,6 +149,16 @@ const cloudOf = (dir, name) => {
   return fs.existsSync(file) ? file : null
 }
 
+/**
+ * The mesh as the part is modelled from it: without the wide sides and holes it made up (onlyscanned.js, K48), where a
+ * cleanup changed by hand was meshed closed, say. { file, left }: left what was left out, or null.
+ */
+async function forPart(dir, file, { log, signal }) {
+  const out = path.join(cleanDir(dir), 'for-part.stl')
+  const left = await apart('onlyScanned', { jobDir: dir, stl: file, out }, { log, signal })
+  return { file: left ? out : file, left }
+}
+
 /** Why the base the one click took is not to be trusted (beforerun.js BASE_REACH), or null. */
 function baseDoubt(dir, check) {
   const state = readState(dir)
@@ -148,7 +171,7 @@ function baseDoubt(dir, check) {
 
 /**
  * The scans of a CAD run cleaned whole where they are a raw capture. job: the run's spec (dir, name, units, capture);
- * files: its scan, or a part in pieces' scans. Returns { whole: true, file (an STL, mm), cloud, summary, by, at } or { whole:
+ * files: its scan, or a part in pieces' scans. Returns { whole: true, file (an STL, mm), left (forPart), cloud, summary, by, at } or { whole:
  * false, why }: then the light cleaning is the run's. What was found is kept, so that a run again does not ask again.
  */
 export async function cleanWhole({ job, files }, { engine, settings, log = () => {}, signal } = {}) {
@@ -167,7 +190,7 @@ export async function cleanWhole({ job, files }, { engine, settings, log = () =>
     const file = meshOf(dir)
     if (file) {
       log(had.by === 'person' ? 'Cleaned as you changed it: the cleanup taken as it stands' : 'Cleaned whole before: the cleanup taken as it stands')
-      return { whole: true, file, cloud: cloudOf(dir, job.name), summary: had.summary, by: had.by, at: had.at }
+      return { whole: true, ...(await forPart(dir, file, { log, signal })), cloud: cloudOf(dir, job.name), summary: had.summary, by: had.by, at: had.at }
     }
   }
   const mesh = files.every((f) => MESH_EXT.has(ext(f)) && !(ext(f) === 'ply' && plyHeader(f)?.faces === 0))
@@ -198,7 +221,7 @@ export async function cleanWhole({ job, files }, { engine, settings, log = () =>
     state.current = await apart('replay', { jobDir: dir, state }, { log, signal })
     writeState(dir, state)
     check = await apart('check', { jobDir: dir }, { log, signal })
-    why ??= rawWhy(check, { mesh })
+    why ??= rawWhy(check, { mesh }) ?? (scannersCloud(file) ? 'its points are as its scanner’s program wrote them' : null)
   }
   if (!why) return no('not a raw capture')
   log(`A raw capture (${why}): cleaned whole before it is modelled, as Clean a scan’s one click does`)
@@ -213,7 +236,7 @@ export async function cleanWhole({ job, files }, { engine, settings, log = () =>
   const summary = summaryOf(dir, { why })
   const at = new Date().toISOString()
   writeWhole(job.dir, { key, whole: true, by: 'app', at, summary })
-  return { whole: true, file, cloud: cloudOf(dir, job.name), summary, by: 'app', at }
+  return { whole: true, ...(await forPart(dir, file, { log, signal })), cloud: cloudOf(dir, job.name), summary, by: 'app', at }
 }
 
 /** What a cleanup took, in one line of English: the report's preparation line and the log. */

@@ -60,6 +60,7 @@ const MESH_SCHEMA = {
   cut: 'plane: XY | YZ | XZ, offset, keep: plus | minus, cap; or point, normal (the side the normal points to stays), cap',
   delete: 'selection (as for the points, but never scan or item), fill (true: the holes it leaves are closed), patch: tangent | curved | flat — the triangles selected taken away',
   keep: 'selection (as for the points, but never scan or item) — all but the triangles selected taken away',
+  onto: 'selection (as for delete, one face of the mesh), shape: plane | cylinder — those triangles laid on the flat or round face that fits them, only when the person asks for it',
   mirror: 'plane, offset, mode: whole | symmetric, keep',
   flip: '— every triangle turned over',
   clearance: 'distance (mm), direction: shrink | expand — every face moved in or out',
@@ -285,6 +286,11 @@ export function stateLines(state, { hideNames = false } = {}) {
   const holes = state.mesh?.current?.holes?.list ?? []
   if (state.mesh?.current) lines.push(`The mesh: ${state.mesh.current.triangles} triangles, ${state.mesh.current.closed ? 'closed' : `${holes.length} open rims`}.`)
   for (const h of holes.slice(0, 20)) lines.push(`- hole ${h.number}: ${r1(h.across)} mm across at (${h.centre.map(r1).join(', ')})${h.fill ? ', filled' : ''}`)
+  // What the one click was unsure of (CLEANUP.md K81), where the view has it: each to be answered.
+  if (state.findings?.length) {
+    lines.push(`Unsure of, ${state.findings.filter((f) => !f.answered).length} of ${state.findings.length} still open:`)
+    for (const f of state.findings) lines.push(`- ${f.id}: ${f.words}${f.at ? `, at (${f.at.map(r1).join(', ')})` : ''}: ${f.answered ? `answered ${f.answered}` : `answers: ${f.answers.join(', ')}${f.tool ? ` (or by steps of your own)` : ''}`}`)
+  }
   if (state.mesh?.steps?.length) lines.push(`Mesh steps: ${state.mesh.steps.map((s) => `${s.op} ${JSON.stringify(s.params)}`).join('; ')}.`)
   return lines
 }

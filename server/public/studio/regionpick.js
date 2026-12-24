@@ -138,7 +138,7 @@ function offers(open) {
     ring: [fit(t('Ring'), 'refTorus'), axis, wizard('wizard-revolve', t('Revolve'), 'wizardRevolve'), wizard('wizard-primitive', t('Solid'), 'wizardPrimitive')],
     turned: [axis, wizard('wizard-revolve', t('Revolve'), 'wizardRevolve')],
     pulled: [{ label: t('Direction'), icon: 'refLine', run: on(async (r) => show(await lineOf(r))) }, wizard('wizard-extrude', t('Extrude'), 'wizardExtrude')],
-    free: [{ label: t('Fit a surface'), icon: 'surface', run: on(async (r, all) => open('surface', { over: { name: all.map(nameOf).join(', '), vertices: await verticesOf(all.map((x) => x.id)) } })) }],
+    free: [{ label: t('Fit a surface'), icon: 'surface', run: on((r, all) => open('surface', { regions: all.map((x) => x.id) })) }],
   }
 }
 /** The axis of a round element, as a line. */

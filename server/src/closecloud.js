@@ -636,9 +636,10 @@ const PEEL = 3
  * than minShare of the skin, a gap between passes, stays; one that touches
  * nothing scanned, a bubble inside the part, goes. Round an opening the skin
  * is peeled back to the last points: carried on past them it would make the
- * part's side longer than it was scanned. Returns { scanned, openArea }.
+ * part's side longer than it was scanned. N null: how the points face is not known, and any point near will do. Returns
+ * { scanned, openArea }.
  */
-function scannedOf({ positions: Q, triangles: T }, { P, N, n, h, spacing }, { minShare = 0.005 } = {}) {
+export function scannedOf({ positions: Q, triangles: T }, { P, N, n, h, spacing }, { minShare = 0.005 } = {}) {
   // The points by cells of the reach looked in: a triangle's nearest point.
   const reach = Math.max(2 * spacing, 1.2 * h)
   const grid = new Grid(P, n, reach)
@@ -680,7 +681,7 @@ function scannedOf({ positions: Q, triangles: T }, { P, N, n, h, spacing }, { mi
     let best = reach
     let found = false
     // The points facing as the triangle does, of those in reach: at an edge both faces' points are.
-    let facing = false
+    let facing = !N
     const s = roundOf(Math.floor((px - grid.lo[0]) / reach), Math.floor((py - grid.lo[1]) / reach), Math.floor((pz - grid.lo[2]) / reach))
     for (let e = 27 * s; e < 27 * s + many[s]; e++) {
       const from = grid.start[slots[e]]

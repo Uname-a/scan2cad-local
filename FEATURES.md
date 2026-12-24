@@ -497,28 +497,34 @@ named items (X2 to X7, X10, X12, X16); the nine language tests that turned
 every push red on GitHub, which let a language on hold lack texts now (W38); the sizes and numbers to
 change kept on a part drawn as half and mirrored (d86a6db).
 Batch 1, the cleanup: K82 to K90, with SR14 and SR9 (24 December).
+Batch 5, the small mends: a spline's tooth on a body turned at its root (W91);
+Y50's slots, in a check; "trial" on a route's scans and the scan's temperature
+in the record (REQ-42, Y107); what the privacy note could not say truthfully
+(`docs/licensing-plan.md`, section 11); the end date in the signed update list
+(S14) and a build attestation (REL-3), both first used by the next release; C8,
+F7 to F10 (`AUDIT-2026-11-30.md`); W75, W76, W80, and W86 but a scanner's own P3
+file, which waits for one; K91 to K94; the 3MF's colours (K48, K53, K63).
 K80 is in, switched off: its "Done
 when" is not met. K90's is met but for the thinnest places: 2.0 % of the moulded
-cap's hollow reads under its wall, where the part itself is thin. The engine's pin is `7300ac9`: Y45, Y46, Y47 and the virtual caliper in
+cap's hollow reads under its wall, where the part itself is thin. The engine's pin is `365280f` since that evening, `7300ac9` before it: Y45, Y46, Y47 and the virtual caliper in
 Studio; in a check they are left (`CAPTURE.md`). W90 and W91, the gears and
 splines (`ec7bc08`).
 
 **1. Land what is built.** Nothing waits (24 December, afternoon): every
 branch is in `dev`, in both repositories, and the finished ones are deleted.
-The row it had left, Y50's slots in a check, stands in batch 5.
+The row it had left, Y50's slots in a check, is built too.
 
 **2. Next, no input needed.** One batch at a time to one worker, each in the
 order given, two or three workers at once.
 
 | | Batch | Starts after | Items, in order |
 |---|---|---|---|
-| P1 | 8 One press, made good | now | K80's rest (`f3759c9c` measured again on 24 December: no worse than by hand): `3aed2317` and `e529f51d` no worse than by hand; `34cf221e` and `44a8ac6f` read as raw captures; a place that only a tool settles sends the part on; then the setting on. A9's 0.001 mm skins over the flange's six holes: first whether `a32733b`, which takes a pattern's holes a hair past both faces, has ended them. K81's places answered by an agent (`scan2cad_clean`). K48's marks carried into the modelling. K67 on the makers' open samples until real files come |
+| P1 | 8 One press, made good | in part, 24 December | Built: `34cf221e` and `44a8ac6f` read as raw captures; a place that only a tool settles sends the part on; A9's skins over a hole pattern's holes mended; K81's places answered by an agent (`scan2cad_clean`); what a cleanup made up left out of the part modelled from it (K48). Left: K80's setting is still off, as `3aed2317`, `e529f51d` and `44a8ac6f` are not yet as good as by hand (`docs/cleanup-measurements.md`, K80). K67 waits for files: none of Creality's or Shining's are at hand |
 | P1 | 14 No API key needed | built, not proven | `ROADMAP.md` D10, asked for by the owner on 24 December. Built and tried with stand-ins: your own agent (Claude Code, Claude Desktop, Codex) as a choice in the first-run window; a Connect button for each; "Ready" shown once it works; the job opened in Codex by a button. Switched off until their makers answer: Open in Claude Code, and Continue with ChatGPT. Left: the proof with real agents on your own plans |
-| P1 | 4 In place of QuickSurface Pro and Design X, by hand | now | Built 24 December: X1's measuring, X40, X29, X11 (the app's half; a cylinder from numbers is the engine's). Left: X13; X37; X23, X26, X24 (after batch 9's Extend); X1's mending. Then what the built ones left: X16 (a box; rounds and chamfers in *Every region*), X7 (By symmetry's time, an edge as a line), X4 (the slider's 5.6 s), X5 (split by a line drawn) |
+| P1 | 4 In place of QuickSurface Pro and Design X, by hand | now | Built 24 December: X1's measuring, X40, X29, X11 (the app's half; a cylinder from numbers is the engine's), X13, X37 (run in FreeCAD; Fusion is yours to try), X26 (but a body's edge as a boundary), X23 (the app's half: its flow turned and its edges held are the engine's). Left: X24 (batch 9's Extend is in); X1's mending. Then what the built ones left: X16 (a box; rounds and chamfers in *Every region*), X7 (By symmetry's time, an edge as a line), X4 (the slider's 5.6 s), X5 (split by a line drawn) |
 | P1 | 9 Banana Scan, for batch 4 | now | Built 24 December and pinned at `365280f`: X21's Extend (X24 can begin); four of X10's ways to make an element; what a fit rests on, for Y94 (`element_evidence`); W92's "There is no feature 0"; a time limit that holds for a patch network's laying out too (W43). Left: X25's two modes, with what is left of row 5 of the engine's table below; X10's finders of a region's axis and pull direction; the rest of X21. In the app: `refer.js` onto X10's four, and Y94's evidence into its ± |
 | P1 | 10 What the scan does not show | built 24 December | A10, reference photos for the AI model, but its proof with a paid model on a real broken part; B8's rest (points picked on the page, a flat part turned over) and Y91, scan again where the model asks, both on made scans only: Y91 leaves a noisy face's own points in the scan, and its bridge half is not tried with a scanner |
-| P1 to P3 | 5 Small mends | now | *Done 24 December:* a spline's tooth on a body turned at its root (W91); Y50's slots, in a check; "trial" on a route's scans and the scan's temperature in the record (REQ-42, Y107); what the privacy note could not say truthfully (`docs/licensing-plan.md`, section 11); the end date in the signed update list (S14) and a build attestation (REL-3), both first used by the next release; C8, F7 to F10 (`AUDIT-2026-11-30.md`). *Left:* W75, W76, W80, W86 but its P3 file. K91 to K94. The 3MF's colours (K48, K53, K63) |
-| P1, P2 | 11 Captures, without driving the scanner | 8 | Done 24 December: the fusion helper in the installers, with its choice in Settings (Y55), Y71 on full-field frames, Y19's half-size depth, Y15, Y17's test. Left: a plan chosen as a scan comes through the bridge (Y49, Y16), last. Then Y93's sums, Y21's rest, the bridge's half of Y42 and Y78, Y95, Y88's part temperature, Y97, Y80, Y83, Y98 on a recorded scan, Y43's list |
+| P1, P2 | 11 Captures, without driving the scanner | 8 | Done 24 December: the fusion helper in the installers, with its choice in Settings (Y55), Y71 on full-field frames, Y19's half-size depth, Y15, Y17's test, Y93's sums, Y21's rest, the bridge's half of Y42 and Y78, Y95, Y88's part temperature, Y97, Y80. Left: Y83, Y98 on a recorded scan, Y43's list; last, a plan chosen as a scan comes through the bridge (Y49, Y16) |
 | P2 | 12 Batch 4's second round | 4, 9 | X14, X32, X31, X41, X9, X38, X8, X39, X30, X15, X20, X17, the rest of X21, X35, X28, X18, X42's own keys, X45. X44 puts them in another order once it was run |
 | P2, P3 | 6 What is left | 8, 4 | the gaps in A2 to A7 and D7; SR12, SR7, SR5's part in the engine; GP7's two rows for this computer (Edge, a virtual machine with no card); GP19's look at the kernel's time; D9; Y53's feet |
 | P3 | 13 Last | 12 | X19, X22, X33, X43; GP27; K52's hole and K58's two trials; LAZ in; what Banana Scan's Texture and STL to CAD name as not built |
@@ -642,11 +648,11 @@ the plan that owns it:
 - The window: `STUDIO.md` phase 5 (W41 to W72): built the same day, but the
   translations (W38, on hold) and the built app's own check (W71, needs an
   installer). Its table "Where it stands" says for each what was seen and
-  what was not tried. Of phase 6 (W73 on), open are W75, W76, W80 to W86
-  and the engine's half of W92.
+  what was not tried. Of phase 6 (W73 on), open are W81 to W85, W86's P3
+  file and the engine's half of W92.
 - The cleanup: `CLEANUP.md` phase 8 (K80 to K94): K81 built, K80 built and
   measured, off by default as it is not yet as good as by hand on every scan;
-  K82 to K90 built, K91 to K94 not built.
+  K82 to K94 built.
 - New functions: `ROADMAP.md` A9, B7, B8, D8, A10 (reference photos) and D10
   (your own agent in place of a key), built, the last two not yet proven with
   a paid model or a real agent; D9, not built.

@@ -77,3 +77,10 @@ export function takenUp(kept, now, tree) {
     left: [...new Set(left)],
   }
 }
+
+/**
+ * The part as it stands, told from itself once changed: by when it was made (result.finished, as versions.js tells its
+ * states apart), not by when its last run ended (job.finished). A change cancelled, refused or only tried ends a run
+ * and leaves the part as it was, and the edits on it stay in their fields.
+ */
+export const partKey = (job, result) => `${job.id}/${result?.finished ?? job.finished}`

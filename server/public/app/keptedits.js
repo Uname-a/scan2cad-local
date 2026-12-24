@@ -18,7 +18,7 @@ import { ask } from '../ui.js'
 import { changesIn, fieldKey, holdsSketch, takenUp, toKeep } from '../unsent.js'
 import { $, api, detail, level } from './core.js'
 import { noteEdits, now, put } from './featureundo.js'
-import { drawNew, heldByStudio, newSketches, sketchEdits, tree } from './tree.js'
+import { drawNew, heldByStudio, newSketches, sayRefused, sketchEdits, tree } from './tree.js'
 
 /** How long after a change it is written, ms. */
 const SETTLE_MS = 400
@@ -103,6 +103,8 @@ export async function offerKept() {
   if (tree?.key !== key || !r.finished) return
   part = { key, job: jobId, finished: r.finished, slot: crypto.randomUUID(), kept: r.kept, last: 'null', note: null, trouble: null }
   keepEdits()
+  // The last change could not be made, and is among these: why, too.
+  if (r.kept.length && detail?.job?.id === jobId) sayRefused(detail.job)
 }
 
 /** Whether what is changed on the part shown is kept beside it, or is a moment from it. */
@@ -170,6 +172,7 @@ function reopen({ sketch, about, ops }) {
 
 $('#t-kept-leave').onclick = () => {
   if (!part?.kept.length) return
+  $('#t-error').hidden = true
   const { slot } = part.kept.shift()
   write(unsent(), slot)
   flush()

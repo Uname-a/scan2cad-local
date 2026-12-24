@@ -20,6 +20,7 @@ import { openSettings } from './settings.js'
 import { setAvail } from '../tools/bar.js'
 import { syncTabs, tabAvail } from './tabs.js'
 import { modelNext } from '../whichmodel.js'
+import { partKey } from '../unsent.js'
 
 /** The part's features are there to change, or not: their tab, and the tools that add to them. */
 function offerFeatures(on) {
@@ -275,6 +276,13 @@ function showAskWith(busy) {
       : t('The AI model ({model}) makes it, checks it against the scan and exports the part again. Back to the part as built undoes it.', { model: modelNext(null, state, { change: true })?.label ?? llm.model })
 }
 
+/** Why the last change could not be made, where it was asked for. */
+export function sayRefused(job, box = '#t-error') {
+  if (!job.error) return
+  $(box).textContent = saySizes(job.error)
+  $(box).hidden = false
+}
+
 export async function showTree(job) {
   const busy = (job.status === 'running' || job.status === 'queued') && ['edit', 'try', 'revert', 'instruction', 'model', 'review', 'export', 'verify', 'report', 'engine', 'open'].includes(job.stage) && tree?.jobId === job.id
   if (busy) {
@@ -292,15 +300,17 @@ export async function showTree(job) {
     liveShown(null)
     return
   }
-  const key = `${job.id}/${job.finished}`
+  const key = partKey(job, detail?.result)
   if (tree?.key === key) {
-    // The same part as it was, and no longer under way: a change sent was cancelled before it started (the part is
-    // put back as it stood, jobs.cancel), so nothing is being rebuilt.
+    // The same part as it was, and no longer under way: a change sent was tried only, cancelled or could not be made
+    // (the part is put back as it stood, jobs.cancel). What was changed stands in its fields, to be put right.
     if (tree.busy) {
       tree.busy = false
       tree.asking = false
       tree.trying = false
       trackChanges()
+      liveShown(job.id)
+      sayRefused(job, tree.errorBox)
     }
     return
   }
@@ -347,6 +357,7 @@ $('#d-tree').addEventListener('input', (e) => {
   liveChanged()
 })
 $('#t-discard').onclick = () => {
+  $('#t-error').hidden = true
   for (const i of document.querySelectorAll('#d-tree input[data-type]')) i.value = i.dataset.orig
   setAsked({})
   sketchEdits.clear()
@@ -413,6 +424,7 @@ export async function sendTree(body, errorBox = '#t-error') {
     if (tree?.jobId !== jobId) return
     tree.busy = true
     tree.trying = body.preview === true
+    tree.errorBox = errorBox
     // The change takes the engine: the live view ends with it, and comes back with the part as changed.
     liveEnded()
     trackChanges()

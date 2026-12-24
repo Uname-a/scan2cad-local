@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { changesIn, holdsSketch, takenUp, toKeep } from '../public/unsent.js'
+import { changesIn, holdsSketch, partKey, takenUp, toKeep } from '../public/unsent.js'
 import { dropOldUnsent, keepUnsent, unsentOf, UNSENT_FILE } from '../src/unsent.js'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scanlocal-unsent-'))
@@ -52,6 +52,13 @@ test('two windows on one part never write over each other; one taken up goes wit
   assert.deepEqual(unsentOf(dir).kept.map((k) => k.slot), ['c', 'b'])
   for (const slot of ['d', 'e', 'f', 'g']) keepUnsent(dir, { slot, finished: V1, state: typed('1') })
   assert.deepEqual(JSON.parse(fs.readFileSync(file(dir), 'utf8')).kept.map((k) => k.slot), ['c', 'd', 'e', 'f', 'g'], 'the oldest goes past five')
+})
+
+test('a change that could not be made leaves the part the same one, its edits in their fields', () => {
+  const as = (finished, made) => partKey({ id: 'a', finished }, made && { finished: made })
+  assert.equal(as(V2, V1), as(V1, V1), 'a run that ended with nothing made')
+  assert.notEqual(as(V2, V2), as(V1, V1), 'made anew')
+  assert.equal(as(V1), `a/${V1}`, 'a result that does not say')
 })
 
 test('they belong to the part as it stood: not given for another version, back with it, gone once a part is made anew', () => {

@@ -5,6 +5,7 @@ import { $, api, detail, esc, isStale, level, selected, staleError, state } from
 import { nextDetails, resetDetails } from '../choices.js'
 import { cameBack, dragOutEnded } from '../dragout.js'
 import { mark, t, tn } from '../i18n.js'
+import { tu } from '../lengths.js'
 import { fail, notify } from '../ui.js'
 import { select } from './detail.js'
 import { refresh } from './header.js'
@@ -343,7 +344,7 @@ export function showCleanPresets() {
   $('#next-clean').value = cleanValue(last) || cleanValue(c.preset)
   const v = $('#next-clean').value
   $('#next-clean-note').hidden = $('#next-clean-row').hidden
-  $('#next-clean-note').textContent = CLEAN_NOTES[v] ? t(CLEAN_NOTES[v]) : t('Each scan tidied and meshed as it comes in, as your preset says.')
+  $('#next-clean-note').textContent = CLEAN_NOTES[v] ? tu(CLEAN_NOTES[v]) : t('Each scan tidied and meshed as it comes in, as your preset says.')
 }
 $('#next-clean').onchange = () => {
   const preset = $('#next-clean').value

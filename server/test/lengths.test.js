@@ -5,7 +5,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { inches, len, lenAsIs, lenText, placesFor, saySizes, setSizes, sizes, sizesIn, tnu, tu, unitWord } from '../public/lengths.js'
 import { num } from '../public/format.js'
-import { lengthField, stepInches } from '../public/lengthfield.js'
+import { moveSide } from '../public/boxdrag.js'
+import { draggedTo } from '../public/cutmath.js'
+import { dragStep, lengthField, lengthHelp, stepInches } from '../public/lengthfield.js'
 import { measure } from '../public/measure.js'
 import { barFor, boxText } from '../public/scalebar.js'
 
@@ -150,6 +152,10 @@ test('a box shows and takes inches, and is in mm to the code; one left alone ans
     assert.equal(f.value, '6.35')
     f.type_('width / 3')
     assert.equal(f.value, 'width / 3')
+    // A parameter as the engine writes it, its unit behind it.
+    f.value = '10.4 mm'
+    assert.equal(f.shown, '0.4094')
+    assert.equal(f.value, '10.4 mm')
   } finally {
     setSizes('mm')
   }
@@ -159,6 +165,38 @@ test('a box shows and takes inches, and is in mm to the code; one left alone ans
   el.type_('10 / 4')
   assert.equal(el.value, '10 / 4', 'in mm a sum is a sum')
   assert.deepEqual([0.01, 0.05, 0.1, 0.5, 1].map(stepInches), [0.0005, 0.002, 0.005, 0.02, 0.05])
+})
+
+test('dragged in a view: to round steps of the unit shown', () => {
+  const box = { min: [-10, -20, 0], max: [30, 20, 16] }
+  const cut = { axis: 'x', at: 5, flip: false }
+  const inch = (mm) => Number((mm / 25.4).toFixed(6))
+  assert.equal(dragStep(0.1), 0.1)
+  assert.equal(moveSide(box, 0, 'max', 41.234, { step: dragStep(0.1) }).max[0], 41.2)
+  setSizes('in')
+  try {
+    assert.equal(inch(dragStep(0.1)), 0.005)
+    assert.equal(inch(moveSide(box, 0, 'max', 41.234, { step: dragStep(0.1) }).max[0]), 1.625)
+    const at = inch(draggedTo(cut, 7.32, { min: -10, max: 30, step: dragStep(0.1) }).at)
+    assert.equal(at, 0.485)
+  } finally {
+    setSizes('mm')
+  }
+})
+
+test('what the engine says of a box: its default in inches too, and whole in mm where a figure’s unit is not plain', () => {
+  const plain = 'mm: an edge under this is listed; 0.1 by default.'
+  assert.equal(lengthHelp(plain), plain)
+  setSizes('in')
+  try {
+    assert.equal(lengthHelp(plain), 'in: an edge under this is listed; 0.0039 in by default.')
+    assert.equal(lengthHelp('The spacing along axis2, mm.'), 'The spacing along axis2, in.')
+    assert.equal(lengthHelp('A bore’s diameter, mm; 0 (the default) for none.'), 'A bore’s diameter, in; 0 (the default) for none.')
+    assert.equal(lengthHelp('mm either way; 2 % of it, 0.05 at least, by default.'), 'in either way; 2 % of it, 0.0020 in at least, by default.')
+    for (const s of ['mm: a step under max(0.1, T/2) is asked about; 0.2 by default', '25.4 for a file in inches read as mm.', 'mm²; 1 by default.']) assert.equal(lengthHelp(s), s)
+  } finally {
+    setSizes('mm')
+  }
 })
 
 test('the page’s own places in inches: a measurement, a size, the scale bar', () => {

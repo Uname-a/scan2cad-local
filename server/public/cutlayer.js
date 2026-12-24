@@ -13,6 +13,7 @@
 
 import * as THREE from 'three'
 import { alongLine, nearestOnScreen } from './boxdrag.js'
+import { dragStep } from './lengthfield.js'
 import { draggedTo, edgeOn, insideOf, planeOf, reachOf, scanLine, sectionOf, slackFor, spacingOf } from './cutmath.js'
 
 // Quiet, and darker than the faces' colours (facemesh.js PALETTE), so the cut is told from a face on a light view and a dark one.
@@ -336,7 +337,8 @@ export function createCutLayer({ el, canvas, camera, group, shown, accent, draw,
     e.stopPropagation()
     e.preventDefault()
     onHold()
-    drag = { line, from, was: cut, reach: reachOf(cut, { min: box.min.toArray(), max: box.max.toArray() }), pointer: e.pointerId }
+    const reach = reachOf(cut, { min: box.min.toArray(), max: box.max.toArray() })
+    drag = { line, from, was: cut, reach: { ...reach, step: dragStep(reach.step) }, pointer: e.pointerId }
     try {
       el.setPointerCapture(e.pointerId)
     } catch {

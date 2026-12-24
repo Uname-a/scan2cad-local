@@ -41,7 +41,7 @@ $('#r-list').addEventListener('click', async (e) => {
   // A freeform surface faces the way its strips do on the whole, the larger counting more.
   const normal = kind === 'freeform' ? meanNormal(f.strips) : f.normal
   // A sketch on the face, to draw on and add or cut (newsketch.js).
-  if (on) return drawNew({ plane: { normal, point, scan: false }, words: t('New sketch on the face at ({at})', { at: point.map((v) => v.toFixed(1)).join(', ') }) })
+  if (on) return drawNew({ plane: { normal, point, scan: false }, words: t('New sketch on the face at ({at})', { at: point.map((v) => (inches() ? len(v, 1) : v.toFixed(1))).join(', ') }) })
   await sendTree({ edits: [{ type: 'add', kind: 'face', face: { kind, side, axis, centre, radius, halfAngle, across, corner, flatDir, box, normal, point } }] }, '#r-error')
 })
 /** The strips' normals summed, each by its box's span across it: their way on the whole, of length 1. */

@@ -10,7 +10,7 @@
 import { $, viewer } from '../app/core.js'
 import { movedTo, reachOf } from '../cutmath.js'
 import { t } from '../i18n.js'
-import { lenAsIs, tu, unitWord } from '../lengths.js'
+import { inches, lenAsIs, tu, unitWord } from '../lengths.js'
 
 /** The side cut away first: the one toward the home view (from the front, the right and above), so the inside is seen at once. */
 const FLIPPED = { x: false, y: true, z: false }
@@ -22,7 +22,8 @@ let from = null
 const shown = () => !$('#v-cut').hidden
 /** A face is asked for, to set the plane on. */
 let asking = false
-const tidy = (v) => +v.toFixed(2)
+/** For the box: to a hundredth, or in inches as it stands to four places there, so 0.125 typed stays. */
+const tidy = (v) => +v.toFixed(inches() ? 4 : 2)
 
 /** The controls as the cut is now. */
 function write() {

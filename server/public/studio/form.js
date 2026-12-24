@@ -8,6 +8,7 @@
 
 import { icon } from '../icons.js'
 import { t, tn } from '../i18n.js'
+import { lengthHelp } from '../lengthfield.js'
 import { inches, lenAsIs, saySizes, sizes, unitWord } from '../lengths.js'
 import { EXTRA, GIVEN, Kept, changesOf, fieldRaw, fieldsOf, labelOf, pickedValue, problemsOf, rawOf, same, shortPick, startField, startOf, startVariant, valueOf } from './formmodel.js'
 import { longText } from './longtext.js'
@@ -76,14 +77,16 @@ function pickText(kind, value) {
 }
 
 /** Lengths the engine's schema gives no unit: where a sweep starts and ends, a cut's overlap, radii to try, a plane's reach. */
-const LENGTHS = new Set(['from', 'to', 'overlap', 'radii', 'uMax', 'vMin', 'vMax'])
+const LENGTHS = new Set(['from', 'to', 'overlap', 'radii', 'uMax', 'vMin', 'vMax', 'diameter'])
 /** mm or degrees, by what the rest of the box says: taken as the engine has it, in mm, whatever unit is shown. */
 const EITHER = new Set(['step', 'nominal', 'min', 'max', 'plus', 'minus'])
 /** A box a length is typed in (lengthfield.js): its unit says so, or the name the app gives it; a point's three too. */
-const isLength = (f, name) => f.unit === 'mm' || (!f.unit && (f.tuple ? f.pick === 'point' : ['number', 'expression'].includes(f.kind) && (LENGTHS.has(f.key) || /\bmm\b/.test(name ?? ''))))
-const inUnit = (f, text) => (text && isLength(f, f.label) ? unitWord(text) : text || undefined)
+const isLength = (f, name) => f.unit === 'mm' || (!f.unit && (f.tuple ? f.pick === 'point' || (f.tuple.length === 3 && ['min', 'max'].includes(f.key)) : ['number', 'expression'].includes(f.kind) && (LENGTHS.has(f.key) || /\bmm\b/.test(name ?? ''))))
+const inUnit = (f, text) => (text && (isLength(f, f.label) || ['group', 'list', 'either', 'pick'].includes(f.kind)) ? lengthHelp(text) : text || undefined)
 /** What is said of a field, in a tooltip and to a screen reader: the app's own words, else the engine's first sentence; a length's in the unit it is typed in. */
 const helpOf = (f) => inUnit(f, f.said ?? shortHelp(f.help))
+/** Its tooltip is in its unit already: lengthfield.js leaves it. */
+const said = (f) => (inches() && (f.said ?? f.help) ? { 'data-said': '' } : {})
 
 /**
  * The form of a schema drawn into el.
@@ -162,7 +165,7 @@ export function schemaForm(el, schema, opts = {}) {
 
   const star = (f) => (f.required || f.asked ? h('span', { class: f.required ? 'sf-need' : 'sf-need sf-asked', 'aria-hidden': 'true', hidden: !f.required && !oneOf()?.length }, ' *') : null)
   const labelled = (f, name, forId) => h('label', { for: forId, title: helpOf(f), class: 'sf-label' }, unitWord(name), star(f))
-  const common = (f, bare, name) => ({ title: helpOf(f), ...(bare ? { 'aria-label': name } : {}), ...(f.required ? { 'aria-required': 'true' } : {}) })
+  const common = (f, bare, name) => ({ title: helpOf(f), ...said(f), ...(bare ? { 'aria-label': name } : {}), ...(f.required ? { 'aria-required': 'true' } : {}) })
   const unit = (f) => (f.unit ? h('span', { class: 'sf-unit' }, f.unit === 'mm' ? unitWord() : f.unit) : !inches() ? null : isLength(f) ? h('span', { class: 'sf-unit' }, unitWord()) : ['number', 'expression'].includes(f.kind) && EITHER.has(f.key) ? h('span', { class: 'sf-unit' }, t('mm or °')) : null)
   const line = (box, label, ...kids) => box.append(h('div', { class: label ? 'sf-line' : 'sf-line bare' }, label, h('div', { class: 'sf-cell' }, ...kids)))
   const small = (name, words, onclick) => {
@@ -354,6 +357,7 @@ export function schemaForm(el, schema, opts = {}) {
           autocomplete: 'off',
           'aria-label': `${name} ${axis}`,
           title: helpOf(f),
+          ...said(f),
           placeholder: axis,
           ...(f.item.kind === 'expression' && lists.parameters?.length ? { list: lines.id } : {}),
           oninput: () => {
@@ -398,7 +402,7 @@ export function schemaForm(el, schema, opts = {}) {
         : h('button', {
             type: 'button',
             class: 'small ghost sf-add',
-            'aria-label': t('Add to {name}', { name }),
+            'aria-label': t('Add to {name}', { name: unitWord(name) }),
             onclick: () => {
               const a = at.get() ?? []
               a.push(startField(f.item))
@@ -603,7 +607,7 @@ export function schemaForm(el, schema, opts = {}) {
       while (at && !spots.has(at)) at = at.includes('.') ? at.slice(0, at.lastIndexOf('.')) : ''
       // What is missing by its name in the box: what the engine says of it tells how it is given, not what to give.
       const missing = at && p.why === 'needed' && !p.text && !spots.get(at).box.classList.contains('sf-axis')
-      const words = missing ? t('Needed: {field}', { field: unitWord(spots.get(at).name) }) : problemText(p, at ? fieldAt(at)?.unit : undefined)
+      const words = missing ? t('Needed: {field}', { field: unitWord(spots.get(at).name) }) : problemText(p, at ? unitAt(at) : undefined)
       if (at) {
         say(at, words, missing || p.bare ? '' : helpAt(at), p.offers)
         told.push(words)
@@ -621,6 +625,11 @@ export function schemaForm(el, schema, opts = {}) {
     const f = fieldAt(path)
     const s = f ? (helpOf(f) ?? '') : ''
     return s.length > 160 ? '' : s
+  }
+  /** The unit of the number at a path: mm for a length the engine gives none. */
+  function unitAt(path) {
+    const f = fieldAt(path)
+    return f && isLength(f, spots.get(path)?.name) ? 'mm' : f?.unit
   }
   function fieldAt(path) {
     let list = fields

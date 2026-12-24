@@ -8,11 +8,14 @@ import { $, FINISHED, api, detail, viewer } from '../app/core.js'
 import { select } from '../app/detail.js'
 import { undoFor } from '../app/undotools.js'
 import { t } from '../i18n.js'
+import { inches } from '../lengths.js'
 import { ask } from '../ui.js'
 import { openTool, setAvail } from './bar.js'
 import { forgetMarks, marksToSend, showMarks, tooMuchMarked } from './brush.js'
 
 const BOX_FIELDS = ['pp-x0', 'pp-y0', 'pp-z0', 'pp-x1', 'pp-y1', 'pp-z1']
+/** A side as its field has it: to a tenth, or in inches as it stands to four places there. */
+const shown = (v) => v.toFixed(inches() ? 4 : 1)
 let prepareJob = null
 
 // A field left empty is no number: Number('') is 0, and a box with a side at 0 would be kept in its place.
@@ -59,7 +62,7 @@ export function showPrepare(job) {
     const box = p?.box ?? null
     $('#pp-box').checked = Boolean(box)
     const b = box ?? viewer?.bounds()
-    if (b) BOX_FIELDS.forEach((id, i) => ($(`#${id}`).value = (i < 3 ? b.min[i] : b.max[i - 3]).toFixed(1)))
+    if (b) BOX_FIELDS.forEach((id, i) => ($(`#${id}`).value = shown(i < 3 ? b.min[i] : b.max[i - 3])))
     $('#pp-smooth').value = p?.smooth ?? 'none'
     $('#pp-fill').value = p?.fillHolesMm ?? ''
     stack.reset(now())
@@ -87,7 +90,7 @@ const say = (job, text) => {
 /** A side of the box dragged in the view (viewer.js onClipBox): the fields follow it, as if typed. */
 export function boxDragged(box, { done = false } = {}) {
   if (!$('#pp-box').checked) return
-  BOX_FIELDS.forEach((id, i) => ($(`#${id}`).value = (i < 3 ? box.min[i] : box.max[i - 3]).toFixed(1)))
+  BOX_FIELDS.forEach((id, i) => ($(`#${id}`).value = shown(i < 3 ? box.min[i] : box.max[i - 3])))
   if (done) stack.note(now())
 }
 
@@ -118,7 +121,7 @@ $('#pp-box').onchange = () => {
   // Starting a box: the part and scan as they stand.
   if ($('#pp-box').checked && !BOX_FIELDS.every((id) => $(`#${id}`).value !== '')) {
     const b = viewer?.bounds()
-    if (b) BOX_FIELDS.forEach((id, i) => ($(`#${id}`).value = (i < 3 ? b.min[i] : b.max[i - 3]).toFixed(1)))
+    if (b) BOX_FIELDS.forEach((id, i) => ($(`#${id}`).value = shown(i < 3 ? b.min[i] : b.max[i - 3])))
   }
   if (detail) showPrepare(detail.job)
   stack.note(now())

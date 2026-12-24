@@ -248,6 +248,7 @@ export function trackChanges() {
   $('#t-ask-studio').hidden = !there
   $('#t-ask-point').hidden = there
   $('#t-ask').disabled = busy || !hasModel || there
+  if (inches()) $('#t-ask').placeholder = t('Make the two mounting holes Ø1/4 in, through. Add a 1/16 in fillet on the top edges.')
   $('#t-ask-go').hidden = !hasModel || there
   $('#t-ask-go').disabled = busy || !$('#t-ask').value.trim()
   $('#t-ask-setup').hidden = hasModel || there

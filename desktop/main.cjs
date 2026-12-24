@@ -697,6 +697,8 @@ function updateTaskbar(force = false) {
 // computer's. A language changed in Settings shows here from the next start.
 let tr = null
 const t = (text, vars) => (tr ? tr.t(text, vars) : text.replace(/\{(\w+)\}/g, (m, k) => (vars?.[k] === undefined ? m : String(vars[k]))))
+/** A notification's text in the unit chosen in Settings, as it stands now (server/public/lengths.js); names left as they are. */
+let inUnit = (text) => text
 /** A text with a count, in the singular or the plural the language has (server/public/i18n.js tn). */
 const tn = (n, one, other, vars = {}) => (tr ? tr.tn(n, one, other, vars) : t(n === 1 ? one : other, { n, ...vars }))
 
@@ -728,7 +730,7 @@ function notifyJobs(jobs) {
     if (mainWin ? mainWin.isFocused() : !background) return
     mainWin?.flashFrame(true)
     if (Notification.isSupported()) {
-      const n = new Notification({ title: kind === 'waiting' || kind === 'byhand' ? t('A scan is waiting for you') : kind === 'changed' ? t('A change is made') : t('A scan is finished'), body: say(j), icon })
+      const n = new Notification({ title: kind === 'waiting' || kind === 'byhand' ? t('A scan is waiting for you') : kind === 'changed' ? t('A change is made') : t('A scan is finished'), body: inUnit(say(j), [j.name]), icon })
       n.on('click', () => showMainWindow(`#job=${j.id}`))
       n.show()
       log(`Notified: ${say(j)}`)
@@ -1274,7 +1276,9 @@ app.whenReady().then(async () => {
     })
     engineWin.settings = svc.settings
     // The menu and notifications in the app's language.
-    const { translatorFor, languageOf } = await import(pathToFileURL(path.join(serverDir, 'src', 'locale.js')).href)
+    const { translatorFor, languageOf, sizesOf } = await import(pathToFileURL(path.join(serverDir, 'src', 'locale.js')).href)
+    const { sizesIn } = await import(pathToFileURL(path.join(serverDir, 'public', 'lengths.js')).href)
+    inUnit = (text, keep) => sizesIn(sizesOf(svc.settings.get())).say(text, { keep })
     tr = translatorFor(languageOf(svc.settings.get()))
     buildMenu()
     await session.defaultSession.cookies.set({

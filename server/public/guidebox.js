@@ -6,6 +6,7 @@
 
 import { GUIDE, TOOL_HELP, findSentence, searchGuide, sentencesOf, topicOf } from './guidetopics.js'
 import { t, tn } from './i18n.js'
+import { tu } from './lengths.js'
 
 const $ = (s) => document.querySelector(s)
 const make = (tag, props = {}, ...inside) => {
@@ -13,6 +14,9 @@ const make = (tag, props = {}, ...inside) => {
   el.append(...inside)
   return el
 }
+
+/** A text of the guide in the unit sizes are shown in; one that is about inches names both, and stays. */
+const says = (english) => (/\binches\b/.test(english) ? t(english) : tu(english))
 
 /** A text with the words found in it marked. */
 function marked(text, words) {
@@ -38,7 +42,7 @@ function topicEl(topic, { words = [], begins = '' } = {}) {
   const p = make('p')
   for (const [k, english] of topic.text.entries()) {
     if (k) p.append(' ')
-    const said = t(english)
+    const said = says(english)
     const parts = sentencesOf(said)
     if (at?.piece !== k || parts.length !== sentencesOf(english).length) p.append(...marked(said, words))
     else for (const [i, s] of parts.entries()) p.append(i === at.index ? make('span', { className: 'guide-here', textContent: s }) : s)
@@ -52,7 +56,7 @@ function topicEl(topic, { words = [], begins = '' } = {}) {
 function draw() {
   const typed = $('#guide-find').value.trim()
   const words = typed.toLowerCase().split(/\s+/).filter(Boolean)
-  const found = searchGuide(typed, t)
+  const found = searchGuide(typed, says)
   $('#guide-body').replaceChildren(...found.map((x) => topicEl(x, { words })))
   $('#guide-found').textContent = !typed ? '' : found.length ? tn(found.length, '{n} topic has it.', '{n} topics have it.') : t('No topic has that. Try another word, or fewer.')
 }

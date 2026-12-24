@@ -12,7 +12,7 @@
 // In millimetres nothing here is touched, but that a text box also takes a
 // length with its unit written behind it.
 
-import { sizes } from './lengths.js'
+import { MM_PER_INCH, inches, sizes } from './lengths.js'
 
 const MARK = '[data-mm]'
 const native = (el, key) => Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), key)
@@ -21,6 +21,21 @@ export function stepInches(mm) {
   const v = mm / 25.4
   const ten = 10 ** Math.floor(Math.log10(v))
   return Number(([1, 2, 5, 10].reduce((best, k) => (Math.abs(Math.log(v / (k * ten))) < Math.abs(Math.log(v / (best * ten))) ? k : best), 1) * ten).toPrecision(1))
+}
+
+/** The step a thing dragged in a view goes by, mm: the one given, or in inches one about as long that reads well there. */
+export const dragStep = (mm) => (inches() ? stepInches(mm) * MM_PER_INCH : mm)
+
+/**
+ * What the engine says of a box (its schema's own words, in mm), for one that takes inches: "mm; 0.1 by default" is
+ * "in; 0.0039 in by default". One with a figure whose unit is not plain stays as the engine has it, mm and all: never
+ * "in" beside a number of millimetres.
+ */
+export function lengthHelp(text) {
+  if (!inches() || !text || text.includes('mm²')) return text
+  const said = text.replace(/(?<![\w.,/×-])((?:0\.\d+|[1-9]\d*(?:\.\d+)?))(?=(?: at least,?)? by default)/g, '$1 mm')
+  const left = said.replace(/\d+(?:\.\d+)?\s?(?:mm|%|°|×|degrees)(?!\w)|(?<!\w)\d+th\b|(?<![\w.])0(?![\w.]*\d)/g, '')
+  return /(?<!\w)\d/.test(left) ? text : sizes().words(said)
 }
 
 /** The texts of an element that name the unit: those in it, and those a tooltip or a reader has. */
@@ -38,7 +53,7 @@ function wordsOf(root) {
 }
 function attrsOf(el) {
   for (const a of ['title', 'aria-label', 'placeholder']) {
-    // data-said: a title that names both units already.
+    // data-said: a title that is in its unit already, or names both.
     if (a === 'title' && el.hasAttribute('data-said')) continue
     const was = el.getAttribute(a)
     if (!was) continue
@@ -59,7 +74,12 @@ export function lengthField(el) {
   const value = native(el, 'value')
   /** What it was last filled with, and how that is shown. */
   let given = value.get.call(el)
-  const shownAs = (mm) => (/^\s*-?(\d+\.?\d*|\.\d+)(e-?\d+)?\s*$/i.test(mm) ? own.field(Number(mm)) : mm)
+  /** A number, and one with its unit behind it (the engine writes a parameter "10.4 mm"); a formula as it is. */
+  const shownAs = (mm) => {
+    if (/^\s*-?(\d+\.?\d*|\.\d+)(e-?\d+)?\s*$/i.test(mm)) return own.field(Number(mm))
+    const typed = own.typed(mm)
+    return typed?.own ? own.field(typed.mm) : mm
+  }
   const put = (mm) => {
     given = mm === null || mm === undefined ? '' : String(mm)
     const text = own.inches ? shownAs(given) : given

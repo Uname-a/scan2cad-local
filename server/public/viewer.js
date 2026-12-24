@@ -16,11 +16,12 @@ import { STLLoader } from './vendor/three/STLLoader.js'
 import { driveByMouse } from './navmouse.js'
 import { PALETTE, faceColours, outline, parseFaces } from './facemesh.js'
 import { createMarkLayer } from './marklayer.js'
-import { alongLine, handlesOf, moveSide, nearestOnScreen } from './boxdrag.js'
+import { STEP, alongLine, handlesOf, moveSide, nearestOnScreen } from './boxdrag.js'
 import { colourOf, defaultRange, readingGrid, refine, shares, surfaceArea } from './deviation.js'
 import { cubeFor, standardViews } from './viewcube.js'
 import { createCutLayer } from './cutlayer.js'
 import { cutOnFace, cutsKept, reachOf, tidyCut } from './cutmath.js'
+import { dragStep } from './lengthfield.js'
 import { canBeFlat, movedBy, sizeLabels } from './flatview.js'
 import { scaleBar, sidesOf } from './scalebar.js'
 import { label } from './viewlabel.js'
@@ -703,7 +704,7 @@ export function createViewer(el, { cubeHost = null } = {}) {
     e.stopPropagation()
     const at = alongLine(sightAt(e), clipDrag.line)
     if (at === null || !clipNow) return
-    const next = moveSide(clipNow, clipDrag.axis, clipDrag.side, clipDrag.value + at - clipDrag.from, { within: clipDrag.within })
+    const next = moveSide(clipNow, clipDrag.axis, clipDrag.side, clipDrag.value + at - clipDrag.from, { within: clipDrag.within, step: dragStep(STEP) })
     if (next === clipNow) return
     clipNow = next
     drawClip()

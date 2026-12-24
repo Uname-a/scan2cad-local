@@ -3,6 +3,7 @@
 // (/studio.html#job=…), and calls to the API with JSON in and out.
 
 import { t } from '../i18n.js'
+import { saySizes } from '../lengths.js'
 
 /** The part this window is about, or null where its address names none. */
 export const jobId = /(?:^#|&)job=([\w-]+)/.exec(location.hash)?.[1] ?? null
@@ -20,7 +21,7 @@ async function answer(path, opts = {}) {
   const body = res.headers.get('content-type')?.includes('json') ? await res.json().catch(() => null) : null
   const code = body?.code ?? null
   // The service started again has another token, and this window the old one (app/core.js says the same).
-  const text = code === 'token' ? t('The app restarted: open its new address.') : body?.error || res.statusText || String(res.status)
+  const text = code === 'token' ? t('The app restarted: open its new address.') : saySizes(body?.error) || res.statusText || String(res.status)
   throw Object.assign(new Error(text), { status: res.status, code })
 }
 

@@ -11,7 +11,7 @@
 // of the scan.
 
 import { t, tn } from '../i18n.js'
-import { len, tu, unitWord } from '../lengths.js'
+import { inches, len, lenAsIs, lenText, tu, unitWord } from '../lengths.js'
 import { materialSide, scanCut } from '../sketchmath.js'
 import { pickResolver } from './formmodel.js'
 import { call, session } from './session.js'
@@ -79,7 +79,7 @@ export function cutForm(el, host) {
   const said = make('p', { class: 'cut-said', role: 'status' })
   // On a fitted plane itself: which side the scan is read on, and the other.
   const other = make('button', { class: 'small', text: t('Other side') })
-  const inside = make('div', { class: 'cut-line', hidden: true }, make('span', { class: 'dim', text: t('The scan is cut {n} mm off the plane, on the side the arrow points to: the plane itself lies in its surface.', { n: INSIDE }) }), other)
+  const inside = make('div', { class: 'cut-line', hidden: true }, make('span', { class: 'dim', text: tu('The scan is cut {n} mm off the plane, on the side the arrow points to: the plane itself lies in its surface.', { n: lenAsIs(INSIDE) }) }), other)
   el.append(
     make(
       'div',
@@ -181,6 +181,7 @@ export function cutForm(el, host) {
     now.at = Math.max(Number(range.min), Math.min(Number(range.max), r3(v)))
     if (from !== range) range.value = String(now.at)
     if (from !== at) at.value = String(now.at)
+    if (inches()) range.setAttribute('aria-valuetext', lenText(now.at))
     inside.hidden = now.at !== 0 || !now.side || onFace()
     moved()
   }

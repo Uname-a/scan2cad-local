@@ -6,7 +6,7 @@
 
 import { num } from '../format.js'
 import { t } from '../i18n.js'
-import { unitWord, volumeNum } from '../lengths.js'
+import { len, unitWord, volumeNum } from '../lengths.js'
 import { ask } from '../ui.js'
 import { deleteFeature, featureOf, renameFeature } from './history.js'
 import { initParams } from './params.js'
@@ -96,7 +96,7 @@ function group({ key, name, shown, some = false, tick, rows, none }) {
 }
 
 /** An element's own size, in a word: Ø of a round one. */
-const sizeOf = (e) => (e.fit?.radius ? `Ø ${num(2 * e.fit.radius, 3)}` : '')
+const sizeOf = (e) => (e.fit?.radius ? `Ø ${len(2 * e.fit.radius, 3)}` : '')
 const pickOr = (type, x) => () => setPicked(picked()?.type === type && picked().id === x.id ? null : { type, id: x.id, name: x.name, ...(type === 'element' ? { kind: x.kind } : {}) })
 
 function draw() {

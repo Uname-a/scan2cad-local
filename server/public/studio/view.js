@@ -11,7 +11,7 @@ import { cutOnFace, cutsKept, movedTo, reachOf } from '../cutmath.js'
 import { legendGradient } from '../deviation.js'
 import { lights } from '../facemesh.js'
 import { t, tn } from '../i18n.js'
-import { len, lenText, tu } from '../lengths.js'
+import { inches, len, lenText, tu } from '../lengths.js'
 import { api, bytes, jobId } from './api.js'
 import { showBox } from '../scalebar.js'
 import { emit, featureFull, on, session, showWith } from './session.js'
@@ -433,6 +433,7 @@ function initCut() {
     range.max = String(reach.max)
     range.value = String(cut.at)
     $('#st-cut-say').textContent = lenText(cut.at, 1)
+    if (inches()) range.setAttribute('aria-valuetext', lenText(cut.at, 1))
     $('#st-cut-say').title = cut.axis === 'face' ? tu('How deep from the face clicked, mm') : ''
     for (const a of box.querySelectorAll('[data-axis]')) a.setAttribute('aria-pressed', String(!asking && a.dataset.axis === cut.axis))
     onFace.setAttribute('aria-pressed', String(asking || cut.axis === 'face'))

@@ -14,6 +14,7 @@
 
 import { num } from '../format.js'
 import { t } from '../i18n.js'
+import { dragStep } from '../lengthfield.js'
 import { inches, lenText } from '../lengths.js'
 import { alongLine, angleAt, ghostOf, handleOf, hasHandle, numberFor, stepAt, turned } from './handlemath.js'
 import { featureFull, session } from './session.js'
@@ -205,7 +206,7 @@ function move(e) {
 }
 function follow(e) {
   drag.at = reachOf(drag.h, e, drag.at)
-  const step = drag.h.shape === 'turn' ? (e.altKey ? 0.1 : 1) : e.altKey ? 0.01 : stepAt(perPixel(placeOf(now)) * drag.h.scale)
+  const step = drag.h.shape === 'turn' ? (e.altKey ? 0.1 : 1) : dragStep(e.altKey ? 0.01 : stepAt(perPixel(placeOf(now)) * drag.h.scale))
   put(numberFor(drag.h, drag.at - drag.by, step))
 }
 /** The number in the box, and the engine asked once it rests. */
@@ -262,7 +263,7 @@ function key(e) {
     const by = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[e.key]
     if (!by || drag || !now || e.ctrlKey || e.metaKey) return
     const turn = now.shape === 'turn'
-    const step = turn ? (e.altKey ? 0.1 : 1) : e.altKey ? 0.01 : stepAt(perPixel(placeOf(now)) * now.scale)
+    const step = turn ? (e.altKey ? 0.1 : 1) : dragStep(e.altKey ? 0.01 : stepAt(perPixel(placeOf(now)) * now.scale))
     put(numberFor({ ...now, scale: 1 }, (turn ? now.deg : (now.value ?? now.along * now.scale)) + by * step, step))
   }
   e.preventDefault()

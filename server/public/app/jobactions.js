@@ -10,11 +10,19 @@ import { modelNext } from '../whichmodel.js'
 import { renderDetailHead, select } from './detail.js'
 import { refresh } from './header.js'
 import { clearDetail, restoreJobs } from './parts.js'
+import { tree } from './tree.js'
 
 // Cancel and Build again ask first when they would throw work away: a run's paid turns, a finished part's files.
 $('#d-cancel').onclick = async () => {
   const job = shownJob()
   if (!job) return
+  // A change to a finished part under way: its turns are the build's, and nothing is picked up again. Asked first only
+  // where an AI model makes it, whose work is paid for.
+  if (job.status === 'running' && job.result) {
+    const asked = ['instruction', 'model'].includes(job.stage) || (tree?.jobId === job.id && tree.asking)
+    if (asked && !(await ask(t('Cancel this change? The part stays as it was.'), { ok: t('Cancel the change'), cancel: t('Go on') }))) return
+    return api(`/api/jobs/${job.id}/cancel`, { method: 'POST' }).then(refresh).catch(fail)
+  }
   const turns = job.usage?.turns ?? 0
   if (job.status === 'running' && turns && !(await ask(tn(turns, 'Cancel this run after {n} turn of modelling? Its last checkpoint is kept: you can pick up from there.', 'Cancel this run after {n} turns of modelling? Its last checkpoint is kept: you can pick up from there.')))) return
   api(`/api/jobs/${job.id}/cancel`, { method: 'POST' }).then(refresh).catch(fail)

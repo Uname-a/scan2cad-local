@@ -40,16 +40,18 @@ export const opensCount = (status) => status !== 'changed' && status !== 'done'
 /** A cleanup nothing was done in yet: its scans read, no step made. clean: the job's result.clean. */
 export const notCleaned = (c) => c.steps === 0 && c.kept === c.points && !c.mesh
 const PLAIN = { good: mark('Good match'), close: mark('Close match'), look: mark('Needs a look'), busy: mark('Building'), queued: mark('In line'), turn: mark('Your turn'), failed: mark('Failed'), cancelled: mark('Cancelled'), stopped: mark('Stopped'), paused: mark('Paused'), draft: mark('Not started'), apart: mark('In parts') }
+/** A waiting part's place among those that will be built by themselves, 0 for the next: past the ones that wait for an OK (askpaid.js); -1 for none. */
+export const placeOf = (id) => (state?.queue?.order ?? []).filter((x) => !state.queue.asks?.includes(x)).indexOf(id)
 /** A job's badge: the plain grade or state (its colour in both levels), the exact status word in Engineer. */
 export function badgeOf(j) {
   const s = j.status
-  const cls = FINISHED.includes(s) ? grade(s, j.result?.withinT, opensCount(s) && openIn(j.result)) : s === 'running' ? 'busy' : s === 'queued' ? 'queued' : s === 'waiting' || s === 'byhand' ? 'turn' : s === 'failed' ? 'failed' : s === 'cancelled' ? 'cancelled' : s === 'interrupted' ? 'stopped' : s === 'paused' ? 'paused' : s === 'draft' && j.look && !uploads.has(j.id) ? 'turn' : 'draft'
+  const cls = j.asks ? 'turn' : FINISHED.includes(s) ? grade(s, j.result?.withinT, opensCount(s) && openIn(j.result)) : s === 'running' ? 'busy' : s === 'queued' ? 'queued' : s === 'waiting' || s === 'byhand' ? 'turn' : s === 'failed' ? 'failed' : s === 'cancelled' ? 'cancelled' : s === 'interrupted' ? 'stopped' : s === 'paused' ? 'paused' : s === 'draft' && j.look && !uploads.has(j.id) ? 'turn' : 'draft'
   const css = { queued: 'busy', stopped: 'turn', paused: 'turn', cancelled: '', draft: '' }[cls] ?? cls
   // A scan whose parts are modelled each by itself (severalparts.js): nothing waits for the person here.
   if (s === 'draft' && j.splitInto) return { cls: '', text: t(PLAIN.apart) }
   // A part waiting: its place in line, "Next" for the first.
   if (cls === 'queued') {
-    const at = state?.queue?.order?.indexOf(j.id) ?? -1
+    const at = placeOf(j.id)
     if (at === 0) return { cls: css, text: t('Next') }
     if (at > 0) return { cls: css, text: t('#{n} in line', { n: at + 1 }) }
   }
@@ -58,7 +60,7 @@ export function badgeOf(j) {
   // Checked against a CAD part (server inspect.js): pass or fail, in both levels.
   if (FINISHED.includes(s) && typeof j.result?.inspect?.pass === 'boolean') return j.result.inspect.pass ? { cls: 'good', text: t('Pass') } : { cls: 'look', text: t('Fail') }
   if (FINISHED.includes(s) && j.result?.inspect && j.result.withinT != null) return { cls: 'close', text: t('Cannot be told') }
-  return { cls: css, text: level() === 'engineer' ? (j.waitFor === 'cleaned' ? t('check the cleanup') : statusWord(s)) : t(PLAIN[cls]) }
+  return { cls: css, text: level() === 'engineer' ? (j.asks ? t('needs your OK') : j.waitFor === 'cleaned' ? t('check the cleanup') : statusWord(s)) : t(PLAIN[cls]) }
 }
 
 // Failures in plain words: what happened and what to try, the raw message kept under Details.

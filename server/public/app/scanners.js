@@ -32,6 +32,7 @@ import { nextDetails } from '../choices.js'
 import { t, tn } from '../i18n.js'
 import { inches, len, saySizes, tu, unitWord } from '../lengths.js'
 import { fail, notify } from '../ui.js'
+import { paidModels } from '../whichmodel.js'
 import { select } from './detail.js'
 import { refresh } from './header.js'
 import { renderLive } from './scannerlive.js'
@@ -75,6 +76,13 @@ function line(s) {
   const count = s.kind === 'mesh' ? (s.faces ? tn(s.faces, '{n} triangle', '{n} triangles', { n: number(s.faces) }) : '') : s.count ? tn(s.count, '{n} point', '{n} points', { n: number(s.count) }) : ''
   const named = /\(\s*\d+(?:\.\d+)?\s*mm\s*\)/i.test(s.name)
   return [count, s.spacing && !named ? `${inches() ? len(s.spacing) : number(s.spacing)} ${unitWord()}` : ''].filter(Boolean).join(' · ')
+}
+
+/** The paid AI model a scan modelled from here would use, by the details New scan has: beside "Scan with …" and "Model it". */
+function sayPaid() {
+  const model = paidModels({ purpose: 'cad', llm: handNow() ? { provider: 'hand' } : $('#next-agent').checked ? { provider: 'external' } : null }, state).join(' + ')
+  $('#scanners-paid').hidden = !model
+  $('#scanners-paid').textContent = model ? t('A scan modelled from here uses {model}, which costs money.', { model }) : ''
 }
 
 /** What is waited for: to clean, the next scan fused (cloud or mesh); to model, the next mesh, the step after fusing. */
@@ -150,6 +158,7 @@ export function renderScans() {
   box.hidden = !scans.length && !on.length
   if (box.hidden) return
   renderGo(on)
+  sayPaid()
   const programs = [...new Set((scans.length ? scans : on).map((s) => s.software))]
   $('#scanners-h').textContent = programs.length === 1 ? t('From {software}', { software: programs[0] }) : t('From your scanners')
   // "Fuse again" as it was ticked and typed, kept through the list drawn again.

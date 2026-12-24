@@ -394,6 +394,12 @@ model it yourself. It takes the same inputs as
 `description`, `tolerance`, `units`, `pieces`, `out`. It may be queued behind
 other parts, so expect `scan2cad_wait`.
 
+Where the app's AI model costs money the answer names it, here and for
+`scan2cad_change`, `scan2cad_add_scan` and `scan2cad_axes`. A part can also come
+to wait for the person's OK to such a model (Settings' model was changed while
+it waited, or the app was started again): the answer then says so. There is no
+tool to give that OK: it is the person's, in the app.
+
 ### `scan2cad_change`
 
 Have the app's AI model change a finished part, in words ("make the two

@@ -25,6 +25,15 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   or points, and *Zero, Z and X by hand*.
 - **The engine is Banana Scan `01878ee`.** Its wall thickness and deviation
   share one search tree, with the same readings.
+- **No paid AI model runs without your word.** Where nobody pressed a button (a
+  scan from the inbox or the file manager, a part still waiting when the app
+  was closed, a model changed since), the part waits in the list with the
+  model's name, to be built with it or by the built-in route, one at a time or
+  all at once, while the other parts go on. Where you start a part yourself,
+  the model is named beside the button, a second opinion and a fallback too.
+- **The report follows the unit you set.** After switching between millimetres
+  and inches, the report shown with a part is in the new unit. The files made
+  with the part stay as they were.
 - **A run outlives more than one freeze of the engine.** It goes on from its
   last save up to three times, where the second freeze used to end it. After
   the first, the engine runs without the part of the browser that freezes it,
@@ -38,7 +47,8 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   selection, add to one or take from it, grow, shrink, rename them or say
   their kind. They are kept with the part, and a later run of the app reads
   the ones you corrected in place of its own; with none corrected it builds
-  what it did before.
+  what it did before. Where the part then fits the scan less well than the one
+  you corrected them on, the run says so.
 - **Selecting on the scan in Studio.** Flood (a click takes the face up to its
   edges, the wheel sets the angle), brush, rectangle, lasso, polygon and
   piece, as on the cleanup page. *Fit a plane* and the other fits take what is
@@ -50,7 +60,9 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   *Loft* and *Simple solid* on the Solid tab: pick the faces on the scan, and
   the direction, the sketch, both ends and add or cut are found and built at
   once, to be held against the scan before OK. What is left are ordinary
-  sketches and features; one Undo takes the lot back.
+  sketches and features; one Undo takes the lot back. *Every region* goes over
+  the whole scan with these by itself, keeps each feature the part fits the scan
+  better by, stops when told, and lists the regions the part does not go over.
 - **Aligning the scan in one box.** *Align* on Studio's Main tab: a flat face, a
   line and a zero point, and the scan turns as each is picked. Also at once,
   by symmetry, or back to how it was scanned.

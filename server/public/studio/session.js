@@ -226,8 +226,17 @@ const historyStep = (action) =>
     const was = session.state
     try {
       const to = reachFrom(action, was?.steps)
-      do take((await api('studio', { body: { action } })).state)
-      while (to !== null && session.state[action === 'undo' ? 'canUndo' : 'canRedo'] && (action === 'undo' ? session.state.steps > to : session.state.steps < to))
+      // By the count of steps alone: read while the engine still builds, whether one can be undone is not always told.
+      const more = () => to !== null && (action === 'undo' ? session.state.steps > to : session.state.steps < to)
+      for (let n = 0; !n || more(); n++) {
+        try {
+          take((await api('studio', { body: { action } })).state)
+        } catch (err) {
+          // The history may reach no further back: what was undone of it stands.
+          if (!n || err.code !== 'refused') throw err
+          break
+        }
+      }
     } catch (err) {
       if (err.code === 'lost') {
         take(err.state)

@@ -76,13 +76,14 @@ function solve(A, b) {
   return M.map((r, i) => r[n] / r[i])
 }
 
-/** The numbers x that make the places' misses least, from a first guess: off(x) gives them all. */
+/** The numbers x that make the places' misses least, from a first guess: off(x) gives them all, and with J, a list a number, fills in how each miss goes with it. */
 function least(x, off) {
   const by = (a, b) => {
     let s = 0
     for (let j = 0; j < a.length; j++) s += a[j] * b[j]
     return s
   }
+  let J = x.map(() => new Float64Array(0))
   let e = off(x)
   // A guess at a patch needs no last digit.
   const guess = e.length <= 200
@@ -91,15 +92,10 @@ function least(x, off) {
   let sum = by(e, e)
   let damp = 1e-3
   for (let k = 0; k < rounds; k++) {
-    const J = x.map((v, i) => {
-      const h = 1e-5 * Math.max(1, Math.abs(v))
-      const y = [...x]
-      y[i] += h
-      const f = off(y)
-      for (let j = 0; j < f.length; j++) f[j] = (f[j] - e[j]) / h
-      return f
-    })
-    const A = J.map((a) => J.map((b) => by(a, b)))
+    if (!J[0].length) J = x.map(() => new Float64Array(e.length))
+    off(x, J)
+    const A = J.map((a, i) => J.map((b, j) => (j < i ? 0 : by(a, b))))
+    for (let i = 0; i < J.length; i++) for (let j = 0; j < i; j++) A[i][j] = A[j][i]
     const g = J.map((a) => -by(a, e))
     let better = false
     for (let tries = 0; tries < 5 && !better; tries++) {
@@ -203,6 +199,15 @@ function circleOf(U, V) {
 
 /** The axis tilted by two small numbers. */
 const tilted = (d, [u, v], a, b) => unit(d.map((x, i) => x + a * u[i] + b * v[i]))
+/** How it goes with each of the two. */
+function tilting(d, uv, a, b) {
+  const now = d.map((x, i) => x + a * uv[0][i] + b * uv[1][i])
+  const l = Math.hypot(...now)
+  return uv.map((q) => {
+    const along = dot(q, now) / l
+    return q.map((v, i) => (v - (along * now[i]) / l) / l)
+  })
+}
 
 /** A cylinder, or a cone with cone: true; null where the places make none. halfAngle in degrees, the radius at `at`, larger along the axis on a cone. */
 export function roundOf(P, N, { cone = false } = {}) {
@@ -229,17 +234,29 @@ export function roundOf(P, N, { cone = false } = {}) {
   if (!tries.length) return null
   const { axis, uv, U, V, H, c } = tries.length > 1 && tries[1].off < 0.8 * tries[0].off ? tries[1] : tries[0]
   // A misfit along the surface's normal, not across the axis: on a cone the shorter by its angle.
-  const off = ([a, b, u, v, r, k]) => {
+  const off = ([a, b, u, v, r, k = 0], J = null) => {
     const d = tilted(axis, uv, a, b)
     const o = [0, 1, 2].map((i) => mean[i] + u * uv[0][i] + v * uv[1][i])
-    const by = 1 / Math.sqrt(1 + (k ?? 0) ** 2)
+    const by = 1 / Math.sqrt(1 + k ** 2)
     const out = new Float64Array(n)
+    const [da, db] = J ? tilting(axis, uv, a, b) : []
+    const [ud, vd] = uv.map((q) => dot(q, d))
     for (let i = 0; i < n; i++) {
       const x = P[3 * i] - o[0]
       const y = P[3 * i + 1] - o[1]
       const z = P[3 * i + 2] - o[2]
       const h = x * d[0] + y * d[1] + z * d[2]
-      out[i] = (Math.sqrt(Math.max(0, x * x + y * y + z * z - h * h)) - r - (k ?? 0) * h) * by
+      const s = Math.sqrt(Math.max(0, x * x + y * y + z * z - h * h))
+      out[i] = (s - r - k * h) * by
+      if (!J) continue
+      const w = 1 / Math.max(s, 1e-9)
+      const f = -(h * w + k) * by
+      J[0][i] = f * (x * da[0] + y * da[1] + z * da[2])
+      J[1][i] = f * (x * db[0] + y * db[1] + z * db[2])
+      J[2][i] = ((h * ud - x * uv[0][0] - y * uv[0][1] - z * uv[0][2]) * w + k * ud) * by
+      J[3][i] = ((h * vd - x * uv[1][0] - y * uv[1][1] - z * uv[1][2]) * w + k * vd) * by
+      J[4][i] = -by
+      if (J[5]) J[5][i] = -h * by - out[i] * k * by * by
     }
     return out
   }
@@ -382,8 +399,10 @@ export function ringOf(P, N) {
   }
   const c = circleOf(...profile(t.axis, t.at))
   if (!c || c.r > 1e4) return null
-  const x = least([0, 0, 0, 0, c.c[0], c.c[1], c.r], ([a, b, u, v, R, h0, r]) => {
+  const x = least([0, 0, 0, 0, c.c[0], c.c[1], c.r], ([a, b, u, v, R, h0, r], J = null) => {
     const d = tilted(t.axis, uv, a, b)
+    const [da, db] = J ? tilting(t.axis, uv, a, b) : []
+    const [ud, vd] = uv.map((q) => dot(q, d))
     const o = t.at.map((q, i) => q + u * uv[0][i] + v * uv[1][i])
     const out = new Float64Array(n)
     for (let i = 0; i < n; i++) {
@@ -391,8 +410,22 @@ export function ringOf(P, N) {
       const q = P[3 * i + 1] - o[1]
       const w = P[3 * i + 2] - o[2]
       const h = p * d[0] + q * d[1] + w * d[2]
-      const e = Math.sqrt(Math.max(0, p * p + q * q + w * w - h * h)) - R
-      out[i] = Math.sqrt(e * e + (h - h0) * (h - h0)) - r
+      const s = Math.sqrt(Math.max(0, p * p + q * q + w * w - h * h))
+      const e = s - R
+      const m = Math.sqrt(e * e + (h - h0) * (h - h0))
+      out[i] = m - r
+      if (!J) continue
+      const E = e / Math.max(m, 1e-9)
+      const F = (h - h0) / Math.max(m, 1e-9)
+      const c = 1 / Math.max(s, 1e-9)
+      const f = F - E * h * c
+      J[0][i] = f * (p * da[0] + q * da[1] + w * da[2])
+      J[1][i] = f * (p * db[0] + q * db[1] + w * db[2])
+      J[2][i] = E * c * (h * ud - p * uv[0][0] - q * uv[0][1] - w * uv[0][2]) - F * ud
+      J[3][i] = E * c * (h * vd - p * uv[1][0] - q * uv[1][1] - w * uv[1][2]) - F * vd
+      J[4][i] = -E
+      J[5][i] = -F
+      J[6][i] = -1
     }
     return out
   })
@@ -457,7 +490,8 @@ export function offBy(s, x, y, z) {
     const k = (s.halfAngle * Math.PI) / 180
     return (rho - s.r - h * Math.tan(k)) * Math.cos(k)
   }
-  return Math.hypot(rho - s.R, h) - s.r
+  const u = rho - s.R
+  return Math.sqrt(u * u + h * h) - s.r
 }
 
 /** How a surface lies to the places: { rms (mm), deg (root mean square of the normals' angle) }. */

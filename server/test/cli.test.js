@@ -121,6 +121,41 @@ test('a job the app cut short (interrupted) ends the wait as not a part', async 
   }
 })
 
+test('a paid AI model is named as a scan is queued; one left waiting for the OK to another is said and not waited for', async () => {
+  const dir = scratch()
+  const scan = path.join(dir, 'bracket.stl')
+  fs.writeFileSync(scan, 'solid x\nendsolid x\n')
+  const server = http.createServer((req, res) => {
+    const p = new URL(req.url, 'http://x').pathname
+    const send = (b) => {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify(b))
+    }
+    if (p === '/api/state') return send({ settings: { engine: { consent: true } } })
+    if (p === '/api/jobs') return send({ id: 'j9' })
+    if (p.includes('/files/')) return req.resume().on('end', () => send({ ok: true }))
+    if (p.endsWith('/start')) return send({ id: 'j9', status: 'queued', pays: ['OpenRouter · m'], asks: null })
+    if (p === '/api/jobs/j9') return send({ job: { id: 'j9', status: 'queued', pays: ['OpenRouter · m'], asks: ['OpenRouter · n'] }, files: [] })
+    res.writeHead(404)
+    res.end()
+  })
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  fs.writeFileSync(path.join(dir, 'control.json'), JSON.stringify({ url: `http://127.0.0.1:${server.address().port}/`, token: 't' }))
+  try {
+    await withEnv({ SCANLOCAL_USER_DATA: dir }, async () => {
+      const said = await quietly(() => main([scan, '--out', path.join(dir, 'out')]))
+      assert.equal(said.result, 1)
+      assert.ok(said.out.some((l) => /Queued bracket\.stl: it uses OpenRouter · m, which costs money/.test(l)), said.out.join('\n'))
+      assert.ok(said.out.some((l) => /bracket\.stl: waiting for your OK: it would use OpenRouter · n, which costs money \(scan2cad allow j9, or in the app\)/.test(l)), said.out.join('\n'))
+      const json = await quietly(() => main([scan, '--json', '--out', path.join(dir, 'out')]))
+      const line = JSON.parse(json.out.find((l) => l.startsWith('{')))
+      assert.deepEqual([line.status, line.pays, line.asks], ['queued', ['OpenRouter · m'], ['OpenRouter · n']])
+    })
+  } finally {
+    server.close()
+  }
+})
+
 test('Ctrl+C closes an app the command line started', { timeout: 30000 }, async () => {
   const dir = scratch()
   const scan = path.join(dir, 'bracket.stl')

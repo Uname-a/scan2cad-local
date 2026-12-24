@@ -31,8 +31,9 @@ three parts' results, STEP data and STL files are the same, every reading
 within 1.3e-6 mm of software's, and the Revo cleanup job's mesh has the same
 figures (that job on `ff3cf8c` alone). **Not in an installed app before the next release.**
 
-Next, on this computer: the window's own views (phase 4); the cloud's
-pictures were clocked and left on the processor (GP18). On others: AMD
+Nothing here is next on this computer (`FEATURES.md` has the order): of the
+window's own views (phase 4) GP26 is not needed so far and GP27 comes last;
+the cloud's pictures were clocked and left on the processor (GP18). On others: AMD
 and Intel (GP7) on the Steam Deck and the Iris Xe laptop. The test scans
 (`testdata/`) are on the computer with the RTX 5070 Ti: the bench runs there.
 
@@ -615,7 +616,9 @@ Only where GP1 shows the time.
   does not build. Worth more first, on the CPU: the thickness tree is a
   second tree of the same scan beside the one the deviation searches
   (`scanSurfaceOf`); one tree for both would save the 7.5 s wherever a
-  deviation came first.
+  deviation came first. *That one tree is built* (Banana Scan's pull request
+  95, 24 December; in the app once its pin moves). The card's half is not
+  planned.
 - [ ] **GP13 · P3 · What else the clock names.** Segmentation, curvature,
   the mesh wrap and Mesh Doctor are per-vertex work that may suit; none is
   planned until GP1 shows it costs.
@@ -850,7 +853,11 @@ are the engine's browser and the service; these are the page a person
 looks at, where the card already draws (WebGL, every maker's). Neither is
 begun.
 
-- [ ] **GP26 · P2 · Selecting on the card.** On the cleanup page a shape
+- [ ] **GP26 · P2 · Selecting on the card.** *Not needed so far:* W42 was
+  built on 23 December and selects on 4.36 million triangles with the brush at
+  144 pictures a second on this computer. Left is a look on the Iris Xe laptop
+  and the Steam Deck; only under 30 there is any of this to be built. As
+  first written: on the cleanup page a shape
   drawn on a mesh finds its triangles on the page's own thread, and the
   brush's ray tries every triangle (`clean/workspace.js`); the largest mesh
   tried was 85,732 triangles, and Revo Scan's own run to 4.4 million.

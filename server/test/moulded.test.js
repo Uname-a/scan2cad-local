@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildShell, readShell, roundWalls, settleRibs, shellParameters, shellWords } from '../src/moulded.js'
+import { buildShell, readOtherwise, readShell, roundWalls, settleRibs, shellParameters, shellWords } from '../src/moulded.js'
 
 const face = (normal, point, min, max, area = 500) => ({ kind: 'plane', normal, point, area, box: { min, max } })
 /** The bench's cover: 70 × 45 × 19, a 2 mm wall drafted 1.5°, three 1.2 mm ribs, open underneath. */
@@ -41,6 +41,20 @@ test('a moulded cover read off its faces: its wall, its open end, its draft, its
   assert.equal(s.outer.length, 4)
   assert.deepEqual(s.ribs.map((r) => [r.n, r.u, r.at, r.t, r.from, r.span, r.roof]), [[0, 1, -12, 1.2, 5.02, [null, null], true], [0, 1, 12, 1.2, 5.02, [null, null], true]])
   assert.equal(shellWords(s), 'a 2 mm wall, open at its low end along Z, drafted 1.5°, 2 ribs')
+})
+
+test('a cover read otherwise for a region corrected by hand is told, one read the same is not', () => {
+  const theirs = readShell(cover(), ends)
+  assert.equal(readOtherwise(readShell(cover(), ends), theirs), null)
+  assert.equal(readOtherwise(null, null), null)
+  assert.match(readOtherwise(readShell(cover({ ribs: false }), ends), theirs), /reads as a moulded cover, a 2 mm wall.* as the run read them itself, as a moulded cover, .*, 2 ribs$/)
+  assert.match(readOtherwise(null, theirs), /reads as no moulded cover; /)
+  // One face of a rib said to be free: still two ribs, one of them half as long.
+  const short = cover()
+  short.splice(9, 1)
+  const mine = readShell(short, ends)
+  assert.equal(shellWords(mine), shellWords(theirs))
+  assert.match(readOtherwise(mine, theirs), /the cover’s ribs are read to another size or place/)
 })
 
 test('no cover: a solid block, a tube open at both ends, walls of two thicknesses', () => {

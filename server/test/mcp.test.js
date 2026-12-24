@@ -156,6 +156,30 @@ test('no consent yet, no scan in the files: said, and nothing sent', async () =>
   assert.equal(api.seen.posts.length, 0)
 })
 
+test('a paid AI model is named in the answer; a part that waits for the OK to one is said, and the OK left to the person', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-mcp-'))
+  const scan = path.join(dir, 'plate.stl')
+  fs.writeFileSync(scan, 'solid x\nendsolid x\n')
+  const run = async (end) => {
+    let job = { id: 'J5', name: 'plate.stl', status: 'draft' }
+    const api = {
+      get: async (p) => (p === '/api/state' ? { settings: { engine: { consent: true } } } : { job, result: null, files: [] }),
+      post: async (p) => {
+        if (!p.endsWith('/start')) return job
+        const started = { ...job, status: 'queued', pays: ['OpenRouter · m'], asks: null }
+        job = { ...started, ...end }
+        return started
+      },
+      putFile: async () => ({}),
+    }
+    const { call } = makeServer({ getApp: async () => api, log: () => {}, answerMs: 20000 })
+    return (await call('scan2cad_build', { files: [scan] })).content.map((c) => c.text).join('\n')
+  }
+  assert.match(await run({ status: 'done' }), /OpenRouter · m, which costs money/)
+  assert.match(await run({ status: 'queued', asks: ['OpenRouter · n'] }), /waits in the queue for the person's OK: it would use OpenRouter · n, which costs money.*theirs to give, in the app/)
+  assert.ok(!toolList().some((t) => /allow/.test(t.name)), 'no tool gives the OK')
+})
+
 test('the app used as it is: built its own way, changed in words and numbers, its tree and report read', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-mcp-'))
   const scan = path.join(dir, 'plate.stl')

@@ -4,7 +4,7 @@
 `scan2cad` turns scans into parts from a terminal or a script: one scan, a
 folder of them, a night's batch. It runs them through Scan2CAD Local with the
 app's settings, its AI model and its keys. It also holds and orders the
-queue, pauses and resumes a run, cleans up old working files and makes a
+queue, gives the OK to a part that waits for one, pauses and resumes a run, cleans up old working files and makes a
 diagnostics bundle.
 
 - Code: `server/bin/scan2cad.mjs`. Under it: the [HTTP service](http.md).
@@ -47,6 +47,13 @@ it.
 | `--quiet`, `-q` | Only each scan's outcome. |
 | `-h`, `--help` | The help. |
 
+Where the app's AI model costs money, the line that says a scan is queued names
+it: running the command is the go-ahead for it.
+
+```
+Queued bracket.stl: it uses OpenRouter · some/model, which costs money
+```
+
 Every scan is queued first, then waited for in turn, so the app runs them one
 after another. Each line says how the scan came out, its score and time, and
 where its files went:
@@ -59,9 +66,12 @@ where its files went:
 
 The outcome words are `met`, `target reached`, `not done`, `changed`,
 `failed` (with why), `cancelled`, `waiting for its axes`, `cut short when the
-app stopped` and `paused`. A scan checked against its CAD part says `pass`,
-`fail` or `cannot be told` in place of `met` and `not done`; the last is
-neither, and the reason stands on the next line.
+app stopped` and `paused`. Where Settings' AI model was changed to another that
+costs money while a scan waited, or the app was started again, it is `waiting for
+your OK`, with the model: see [The OK to a paid model](#the-ok-to-a-paid-model).
+A scan checked against its CAD part says `pass`, `fail` or `cannot be told` in
+place of `met` and `not done`; the last is neither, and the reason stands on
+the next line.
 
 With `--clean`, a scan that came out says `cleaned`, with the points kept and
 the mesh's triangles:
@@ -92,6 +102,8 @@ One line per scan, as it finishes:
 | `error` | Why it failed, or null. |
 | `folder` | Where its files were copied, or null when it has none. |
 | `files` | Their names. |
+| `pays` | The AI models that cost money the run was started with, as a list, or null. |
+| `asks` | Only on a scan left waiting for the person's OK: the models it waits for. |
 | `kept`, `points`, `triangles` | With `--clean`: the points kept, read and the mesh's triangles (null without one). |
 
 ### Exit codes
@@ -142,6 +154,25 @@ scan2cad queue move <job id> up | down | top | bottom | <n>
 | `queue move <job id> <to>` | Move a waiting job up, down, to the top or bottom, or to a position (1 is next). |
 
 Each prints the queue after. Exit 0, or 2 with the error.
+
+## The OK to a paid model
+
+```
+scan2cad allow <job id> | all [--builtin]
+```
+
+A part nobody pressed a button for (from the inbox, or kept in the queue while
+the app was closed) is not built with an AI model that costs money until the
+person says so. `scan2cad queue` shows which parts wait for it and the model
+each would use. The other parts go on past them.
+
+| | |
+|---|---|
+| `allow <job id>` | Build this part with the model it names. |
+| `allow all` | The same for every part that waits. |
+| `--builtin` | Use the built-in route instead: no AI model, nothing spent. |
+
+Exit 0, 1 when no such part waits, 2 with the error.
 
 ## Pausing a run
 

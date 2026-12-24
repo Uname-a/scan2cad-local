@@ -33,15 +33,16 @@ export const hasDraft = (dir) => fs.existsSync(path.join(dir, REGIONS_DRAFT))
 
 /**
  * What the window sends, checked: { key (the mesh they are of), how, next, regions: [{ id, own, kind, was, name }],
- * labels (gzip of an Int32 a triangle, base64), corrected: what those corrected by hand are, in the scan file's own axes, mm: { mmPerUnit, stretch } as it was read }.
+ * labels (gzip of an Int32 a triangle, base64), corrected: what those corrected by hand are, in the scan file's own axes, mm: { mmPerUnit, stretch } as it was read,
+ * fit: { withinT, T } of the part they were corrected on }.
  */
 export function checkRegions(doc) {
   if (!doc || typeof doc.key !== 'string' || typeof doc.labels !== 'string' || !Array.isArray(doc.regions)) throw bad('The regions are { key, how, next, regions, labels, corrected }.')
   if (doc.regions.length > MOST_REGIONS) throw bad(`More than ${MOST_REGIONS} regions are not kept.`)
   if (doc.regions.some((r) => !Number.isInteger(r?.id) || r.id < 1)) throw bad('Each region has a number of its own, from 1 up.')
   if (doc.corrected !== undefined && !Array.isArray(doc.corrected)) throw bad('"corrected" is a list of regions.')
-  const { key, how = {}, next = 1, regions, labels, corrected = [], mm } = doc
-  return { version: 1, key, how, next, regions, labels, corrected, ...(mm ? { mm } : {}) }
+  const { key, how = {}, next = 1, regions, labels, corrected = [], mm, fit } = doc
+  return { version: 1, key, how, next, regions, labels, corrected, ...(mm ? { mm } : {}), ...(fit ? { fit } : {}) }
 }
 
 export function writeDraft(dir, doc) {

@@ -8,6 +8,7 @@ import { timeText } from '../format.js'
 import { t, tn } from '../i18n.js'
 import { write } from '../say.js'
 import { ask, fail, menu } from '../ui.js'
+import { renderAsks } from './askpaid.js'
 import { chosen } from './parts.js'
 
 const Q_ICONS = {
@@ -43,7 +44,9 @@ export function renderQueue() {
   const q = state.queue
   const strip = $('#q-strip')
   const running = state.jobs.find((j) => j.status === 'running') ?? null
-  const waiting = q?.order?.length ?? 0
+  // Those that wait for the person's OK are said on their own (askpaid.js): nothing starts them.
+  const waiting = (q?.order?.length ?? 0) - (q?.asks?.length ?? 0)
+  renderAsks(Boolean(chosen))
   // The next one is told of a moment later: what stands there stays until then, and is changed only if none comes.
   if (!running && waiting && !q.paused && !q.runAt && !chosen) {
     between ??= { since: Date.now(), timer: setTimeout(renderQueue, BETWEEN_MS) }

@@ -40,6 +40,7 @@ import { crossOn, cutForm } from './sketch-cut.js'
 import { editSketch, initSketchEdit } from './sketch-edit.js'
 import { argsFor, changesScan, fieldSpokenOf, hintsFor, keepFor, nothingRead, plainly, refusalOf, schemaFor, startFor, titleOf, warningsOf } from './tool-run.js'
 import { endPick, facesOf, pick, picking, viewer } from './view.js'
+import { everyForm } from './everyregion.js'
 import { WIZARDS, wizardForm } from './wizards.js'
 
 /**
@@ -70,6 +71,7 @@ const schemaPart = async (args) => (await quietly('reverse_feature_schema', args
 const OWN = {
   cut: { form: cutForm, ok: mark('Make the sketch'), wait: mark('There is no cut of the scan there yet'), then: (r, { before }) => editSketch(r.json.feature?.id ?? r.json.id, { before }) },
   ...Object.fromEntries(Object.keys(WIZARDS).map((k) => [`wizard-${k}`, { form: wizardForm(k), ok: mark('OK'), wait: mark('Nothing is built yet: pick on the scan first'), then: (r) => joinSteps(r.from, session.state.steps) }])),
+  'wizard-all': { form: everyForm, ok: mark('Keep'), wait: mark('Nothing is made yet'), then: (r) => joinSteps(r.from, session.state.steps) },
   align: { form: alignForm, ok: mark('OK'), wait: mark('Nothing turns the scan yet'), then: () => refreshShape() },
 }
 

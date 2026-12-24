@@ -27,7 +27,9 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   *Loft* and *Simple solid* on the Solid tab: pick the faces on the scan, and
   the direction, the sketch, both ends and add or cut are found and built at
   once, to be held against the scan before OK. What is left are ordinary
-  sketches and features; one Undo takes the lot back.
+  sketches and features; one Undo takes the lot back. *Every region* goes over
+  the whole scan with these by itself, keeps each feature the part fits the scan
+  better by, stops when told, and lists the regions the part does not go over.
 - **Aligning the scan in one box.** *Align* on Studio's Main tab: a flat face, a
   line and a zero point, and the scan turns as each is picked. Also at once,
   by symmetry, or back to how it was scanned.

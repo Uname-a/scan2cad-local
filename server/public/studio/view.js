@@ -192,6 +192,8 @@ let shownSeq = null
 async function showShape(shape) {
   if (!stage || !shape || shape.seq === shownSeq) return
   const get = (what) => bytes(`studio/shape/${shape.seq}/${what}`)
+  // Every feature taken back: the part that was is not left standing.
+  const emptied = !shape.solid && !session.state?.features.length && stage.has().model
   if (shape.solid) {
     const [faces, reference, scan] = await Promise.all([shape.faces ? get('faces') : null, shape.colours ? get('reference') : null, shape.colours ? get('scan') : null])
     const stl = faces ? null : await get('stl')
@@ -204,10 +206,14 @@ async function showShape(shape) {
     stage.setScan(await bytes('scan-points'), false)
     pointsIn = session.state?.scan?.points ?? null
   }
+  if (emptied) {
+    forget()
+    stage.setPart({}, session.T)
+  }
   laidScan()
   // Opened with no part: the scan is all there is to see, until the first solid.
   const alone = !stage.has().model
-  if (alone ? shownSeq === null && !shown.scan : scanAlone) {
+  if (alone ? (shownSeq === null || emptied) && !shown.scan : scanAlone) {
     shown.scan = scanAlone = alone
     emit('shown')
   }

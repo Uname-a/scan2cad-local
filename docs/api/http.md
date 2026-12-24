@@ -1301,6 +1301,18 @@ transcripts, pictures and checkpoints of parts that ended more than 30 days
 ago). Running and queued jobs are not touched. The part's files, record and
 log stay. Answer: `{ days, kinds, jobs: [{ id, name, files, bytes }], files, bytes, dryRun }`.
 
+### `GET /api/refusals`
+
+What the engine refused in Studio, or took and could not build, over all the
+parts. Each is kept beside its part (`studio-refusals.jsonl`) as it happens and
+sent nowhere. Answers `{ total, operations: [{ operation, count, parts, last }],
+refusals: [{ job, part, at, outcome, tool, kind, feature, words, ms, by?,
+fields }] }`: the operations by how often they failed, the latest 500 refusals
+first to last back in time. `outcome` is `refused`, `failed` (the feature stands
+and does not build), `broke` (a later feature no longer builds) or `lost` (the
+engine stopped answering); `words` are the engine's own. `?format=csv` gives all
+of them as a file.
+
 ### `GET /api/storage`
 
 The disk the parts use (`storage.js`): each part by size, what the clean-up

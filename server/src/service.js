@@ -43,6 +43,7 @@ import { checkRoom } from './disk.js'
 import { LiveTry } from './live.js'
 import { Studio, STUDIO_CONFLICTS, STUDIO_INPUT } from './studio.js'
 import { settledIn } from './steplimit.js'
+import { refusalsCsv, refusalsReport } from './studiorefusals.js'
 import { StudioAsk } from './studioask.js'
 import { Inbox, scansWaiting } from './inbox.js'
 import { WatchedFolder, overlaps as watchedOverlaps } from './watched.js'
@@ -1804,6 +1805,14 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       }
     }
     // The disk the parts use (storage.js), for Settings → Storage: each part by size, what the clean-up rules could take, the trash, the space left.
+    // What the engine refused or could not build in Studio, over all the parts (studiorefusals.js, PARITY.md X2); ?format=csv as a file.
+    if (p === '/api/refusals' && m === 'GET') {
+      const parts = jobs.list().map((j) => ({ id: j.id, name: j.name, dir: jobs.dirOf(j.id) }))
+      if (url.searchParams.get('format') !== 'csv') return send(res, 200, refusalsReport(parts))
+      const body = Buffer.from(`\ufeff${refusalsCsv(parts)}`)
+      res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Length': body.length, 'Content-Disposition': attachment('refusals.csv'), 'Cache-Control': 'no-store' })
+      return res.end(body)
+    }
     if (p === '/api/storage' && m === 'GET') return send(res, 200, storageReport(jobs.dir, { jobs: [...jobs.jobs.values()] }))
     // Pause the run under way at its next safe point, its checkpoint kept (jobs.pause); /resume picks it up.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/pause$/)

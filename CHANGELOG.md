@@ -7,6 +7,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **What the engine would not do, counted.** Help, *Refusals* (Engineer) lists
+  every step in Studio the engine refused or could not build, over all your
+  parts: which operation, on which part, with its fields, the engine's words
+  and how long it took, the ones that fail most first, and all of them as a
+  CSV. It is kept beside your parts and sent nowhere.
 - **Several parts in one scan are modelled each by itself.** Two halves laid
   on one table were modelled as one part, or the smaller was dropped. A scan
   that holds more than one part now says so before it starts, with each part

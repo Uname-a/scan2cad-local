@@ -501,7 +501,7 @@ New:
   fitted plane takes under 2 s, and a mesh of 10 million either works or is
   refused in words before anything is lost; the figures in
   `docs/cleanup-measurements.md`.
-- **X2 · app · S · P1 · The kernel's refusals, counted.** Both programs
+- **X2 · app · S · P1 · The kernel's refusals, counted: built 24 December.** Both programs
   stand on Parasolid; this app on Open CASCADE, which refuses or fails more
   often on rounds, shells, offsets and booleans of touching faces. Which of
   those matter is not known. Since 23 December Studio says a refusal
@@ -511,7 +511,10 @@ New:
   kept in a file beside the part (the tool, its fields, the engine's words,
   the time taken), nothing sent anywhere, and Help has "Refusals" to read
   and export them. The engine's work in X17, X18, X21 and X24 is then aimed
-  at what fails most on your parts. *Done when:* after X44's seven parts the
+  at what fails most on your parts. Built as said (`server/src/studiorefusals.js`,
+  `studio-refusals.jsonl` beside the part, Help › Refusals in Engineer, a CSV);
+  a feature a later step broke and an engine that stopped answering are kept
+  too, and a step the AI model or an agent made says so. *Done when:* after X44's seven parts the
   list says which five operations failed most, with a part for each.
 
 ### Phase 1 · Reading the scan: select, regions, align, datums
@@ -1225,7 +1228,8 @@ much of the P2 list you need at all.
 
 | Item | State |
 |---|---|
-| X1 to X45 | to do: written 23 December, none begun. Checked against `FEATURES.md`, `STUDIO.md`, `ROADMAP.md`, the ribbon's list and the engine's reference at `e53f0a7` as not there; nothing was run in the app for this plan. The two programs' side was set against their makers' pages the same day (see Sources for what could and could not be read). |
+| X2 | built 24 December: tests on the file, the counts and the CSV. The list by X44's seven parts waits for X44, which is the user's. |
+| the rest of X1 to X45 | to do: written 23 December, none begun. Checked against `FEATURES.md`, `STUDIO.md`, `ROADMAP.md`, the ribbon's list and the engine's reference at `e53f0a7` as not there; nothing was run in the app for this plan. The two programs' side was set against their makers' pages the same day (see Sources for what could and could not be read). |
 | The check of 23 December | X1 to X45 set against `studio/merge` at `ca1fb3c`, by its `STUDIO.md`, `FEATURES.md`, `docs/studio-tools.md` and code: none is built there. Put right by it: X12 (the cut already follows a slider), X1's figures, Phase 0, the order, and the "Now" columns of sections 2 to 5, 7, 9 and 11. Nothing was run. |
 | W41, W42, W60, W67, W68 | built 23 December (`STUDIO.md`'s own table says what was seen), as are W43, W47 to W51, W54, W62 and W63, which this plan counts on. Open there and in this plan's way: W78, W82, W88. |
 

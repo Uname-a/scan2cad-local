@@ -53,6 +53,7 @@ import { dropEmptyWork } from './provenance.js'
 import { sessionScanMesh } from './scanmesh.js'
 import { measureLiveApart, scanMeshApart, stepFacesApart } from './scanwork.js'
 import { whole } from './spilled.js'
+import { failuresOf, keepRefusals } from './studiorefusals.js'
 import { inTime, settledIn, STEP_LIMIT_MS, STOP_WAIT_MS } from './steplimit.js'
 
 /** A finished part's statuses a session may be opened on. */
@@ -380,6 +381,8 @@ export class Studio {
       busy: 0,
       running: null,
       calls: new Set(),
+      // What of it was said not to build, for the count of what fails (#refused).
+      failedSaid: new Set(),
       abort: new AbortController(),
       over: false,
       // How often the engine was started afresh under it, and the change asked for in words that is being made: see askBegun().
@@ -858,8 +861,26 @@ export class Studio {
    * (life()) as who calls last knew it: started afresh since, the call is not made, but answered as one lost. over: true,
    * lost for the second time under one change asked for in words, which ends with it.
    */
-  async call(id, tool, args = {}, { step = false, by = null, life = null } = {}) {
+  async call(id, tool, args = {}, how = {}) {
     const s = this.#of(id)
+    const { features = [] } = s.state ?? {}
+    // Its turn may be long in coming: timed from where the engine is given it.
+    const clock = { from: this.now() }
+    const answer = await this.#callOne(s, tool, args, { ...how, clock })
+    // What the engine would not do is counted (studiorefusals.js); what the app itself did not send is not.
+    if (clock.asked) this.#refused(s, failuresOf(tool, args, answer, features), { args, ms: this.now() - clock.from, by: how.by })
+    return answer
+  }
+
+  /** What failed, kept once: a feature that does not build is said by the step that made it, and by every shape after it. */
+  #refused(s, list, about) {
+    const said = (x) => `${x.name} ${x.words}`
+    const news = list.filter((x) => x.outcome === 'refused' || x.outcome === 'lost' || x.outcome === 'failed' && x.tool || !s.failedSaid.has(said(x)))
+    for (const x of list) if (x.name) s.failedSaid.add(said(x))
+    keepRefusals(s.dir, news, { at: new Date(this.now()).toISOString(), ...about })
+  }
+
+  async #callOne(s, tool, args, { step = false, by = null, life = null, clock }) {
     const def = this.engine.tools?.get(tool)
     const no = (error) => ({ ok: false, json: null, text: '', images: [], error })
     s.last = this.now()
@@ -873,6 +894,7 @@ export class Studio {
     const how = { history_undo: 'undo', history_redo: 'redo', history_restore: 'restore' }[tool] ?? null
     try {
       return await this.#then(s, tool, async (calls) => {
+        clock.from = this.now()
         if (life !== null && life !== s.life) {
           const over = s.asked?.freezes > 1
           throw Object.assign(new StudioError('lost', over ? twiceWords(null, s.asked.before !== undefined) : 'The engine stopped answering after your last call, and was started afresh. This call was not made. The part is as it was last saved.'), { state: s.state, over })
@@ -883,6 +905,7 @@ export class Studio {
         if (many) return no(many)
         let r = null
         let refused = null
+        clock.asked = true
         try {
           r = await call(tool, checked.args)
         } catch (err) {
@@ -955,6 +978,7 @@ export class Studio {
       }
       const now = (await call('reverse_feature_list', { detail: 'brief' }))?.json?.features ?? []
       const failed = now.filter((f) => f.status === 'failed').map((f) => ({ id: f.id, name: f.name, message: f.message ?? '' }))
+      this.#refused(s, failed.map((f) => ({ outcome: 'failed', tool: null, kind: now.find((x) => x.id === f.id)?.kind ?? null, name: f.name, words: f.message })), { args: {} })
       const seq = ++s.shapes
       const answer = { seq, solid: Boolean(check && closedSolid(check)), faces: false, colours: false, fit: null, before: s.before, failed }
       if (answer.solid) {

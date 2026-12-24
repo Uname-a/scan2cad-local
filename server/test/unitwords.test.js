@@ -59,7 +59,7 @@ test('no page text says "mm" whatever Settings has', () => {
     }
   }
   // Ask for a change in Studio (STUDIO.md W61) is worked on beside this.
-  assert.deepEqual(found.filter((x) => !x.startsWith('studio/ask.js:')), [], 'say it with tu(), tnu(), unitWord() or saySizes(), or put it on the list with why')
+  assert.deepEqual(found, [], 'say it with tu(), tnu(), unitWord() or saySizes(), or put it on the list with why')
   // The check itself: a bare one is seen, one through tu() or a {mm} filled in is not.
   assert.equal(bareIn("x = t('Depth, mm') + tu('Depth, mm') + t('{mm} deep')").length, 1)
 })

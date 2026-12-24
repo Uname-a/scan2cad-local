@@ -103,6 +103,8 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   main window, Studio and the cleanup page, on the report, the inspection
   PDF and the parts' CSV; a box also takes `1/4`, `1 1/4"` or `6.35 mm`.
   The part and its files (STEP, STL, 3MF, DXF) stay in millimetres.
+  Studio's tips, the parameters, the guide and the desktop notices say
+  inches too, and handles drag in round inch steps.
 - **Build again follows Settings, and says what costs money.** A part once
   built with a paid AI model is no longer built with it again after the AI
   model is switched off in Settings; a model that costs money is named

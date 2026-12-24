@@ -22,7 +22,8 @@ export function versionBefore({ now, versions }, edits = []) {
   const at = versions.find((v) => v.finished === now.finished)?.n ?? Infinity
   const earlier = versions.filter((v) => v.n < at).sort((a, b) => b.n - a.n)
   // Built, or built again: what stood before it, whatever it was.
-  if (!edits.length) return earlier[0] ?? null
+  // So too with a scan added since (addscan.js), whatever was changed before.
+  if (!edits.length || now.how?.kind === 'scan') return earlier[0] ?? null
   const last = edits.at(-2)
   return earlier.find((v) => (last ? v.how.kind !== 'built' && same(last, v.how) : v.how.kind === 'built')) ?? null
 }

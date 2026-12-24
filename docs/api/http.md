@@ -782,6 +782,40 @@ repair and fill: `mesh cut`).
 Show or hide a scan in the 3D view, lock it: `{ visible, locked }`. A locked
 scan stays where it is when aligning. Answer: the cleanup.
 
+### `PUT /api/jobs/{id}/scans/{name}`, `POST /api/jobs/{id}/scans`
+
+Another scan added to a finished part: of the side it stood on, or a bore the
+first scan did not reach. `PUT` sends the file (a mesh or a point cloud) and
+answers `{ ok, id, file, size }`; it is kept beside the first scan's files,
+never in place of one. `POST` then adds it:
+
+| Field | Type | |
+|---|---|---|
+| `id`, `file` | string | **Required.** As `PUT` answered. |
+| `units` | string | `mm`, `cm`, `m` or `in`, where the file does not say. |
+| `pairs` | array | Three to 20 `{ scan: [x, y, z], part: [x, y, z] }`: the same places on the new scan, as its file has them, and on the part, mm in its axes. Left out, it places itself. |
+| `shows` | string | `unseen` (the default): the scan shows a side the first did not see, which tells a part's like sides apart. `any`: it may not, and a part that looks the same turned is refused as ambiguous. |
+| `rebuild` | boolean | `false`: only measure, and list the places where the part is otherwise. |
+
+Answer: the job, queued as a change to a part is. The scan is placed on the
+first: by the pairs, by marker dots both have, where its file put it, or by
+shape. Where that is not sure the job's `error` says why and what to do and the
+part is as it was; so it is when the change is cancelled, the disk is full or
+the app stops. Placed, its new surface is merged into the part's scan, the
+part measured against it with no feature changed, and the part before kept as
+a version. `GET /api/jobs/{id}` then has `result.addedScans`, the last one
+last: `{ id, file, at, source ("markers", "points", "frame" or "shape"),
+overlap, rms, freshArea, within, places: [{ at, box, area, mean, worst, beyond
+}], before (the faces measured, partial and inferred), rebuilt }`; `mean` and
+`worst` are mm, above 0 where the scan lies outside the part.
+
+Where there are places, the part is built again there: by the AI model in
+Settings, where one is set up (a cloud model costs money), as a change in
+words; else by the built-in route, where that built the part and nothing was
+changed by hand since. One not mended at
+those places, or that fits worse, fails or is cancelled is not kept, and the
+job's `error` says so. A later run from the start merges the added scans where they were placed.
+
 ### `POST /api/jobs/{id}/pieces`
 
 For a part scanned in pieces (`pieces: true`): pairs of points that place each

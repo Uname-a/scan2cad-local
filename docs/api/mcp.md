@@ -212,6 +212,7 @@ through this server.
 | [`scan2cad_result`](#scan2cad_result) | A job's state and result. | `GET /api/jobs/{id}` |
 | [`scan2cad_build`](#scan2cad_build) | Build a part the app's own way; answers with the result. | `POST /api/jobs`, `PUT …/files/{name}`, `POST …/start`, `GET /api/jobs/{id}` |
 | [`scan2cad_change`](#scan2cad_change) | Have the app's AI model change a finished part in words. | `POST …/model { instruction }` |
+| [`scan2cad_add_scan`](#scan2cad_add_scan) | Add another scan to a finished part, of what the first did not see. | `PUT …/scans/{name}`, `POST …/scans`, `GET /api/jobs/{id}` |
 | [`scan2cad_tree`](#scan2cad_tree) | A finished part's parameters, features and sketch dimensions. | `GET …/model` |
 | [`scan2cad_set`](#scan2cad_set) | Change those numbers, or add a fillet, chamfer or hole. | `POST …/model { edits }` |
 | [`scan2cad_hint`](#scan2cad_hint) | Place, list or remove hints on the scan. | `POST`/`DELETE …/hints` |
@@ -404,6 +405,24 @@ the part as it was and says why.
 | `job` | string | A job's id. |
 | `instruction` | string | **Required.** The change, under 2000 characters. |
 
+### `scan2cad_add_scan`
+
+Add another scan to a finished part: of the side it stood on, or a bore the
+first scan did not reach. Placed on the first, the part is measured against it,
+and built again where it shows otherwise: by the app's AI model where one is
+set up (which may cost money), else by its built-in route. A scan that cannot
+be placed surely is refused, the part left as it was, and the answer says why
+and what to do. Answers when that is done, with the places found.
+
+| Input | Type | |
+|---|---|---|
+| `job` | string | A job's id. |
+| `file` | string | **Required.** The new scan: the path of a mesh or a point cloud of the same part. |
+| `units` | string | `mm`, `cm` or `in`, where its file does not say. |
+| `pairs` | array | Three or more `{ scan: [x, y, z], part: [x, y, z] }`, the same places on both, where it is not placed by itself. |
+| `shows` | string | `unseen` (the default): it shows a side the first scan did not see. `any`: it may not. |
+| `rebuild` | boolean | `false`: only measure, and list the places where the part is otherwise. |
+
 ### `scan2cad_tree`
 
 A finished part's parameters, features and sketch dimensions, each with its
@@ -530,7 +549,7 @@ their model (with the wait as set):
 > jobs waiting for an agent, `scan2cad_join` takes one up. …
 >
 > Or use the app as it is, without modelling yourself: `scan2cad_build`,
-> `scan2cad_change`, `scan2cad_tree`, `scan2cad_set`, `scan2cad_report`.
+> `scan2cad_change`, `scan2cad_add_scan`, `scan2cad_tree`, `scan2cad_set`, `scan2cad_report`.
 
 The full text is `INSTRUCTIONS` in `server/bin/scan2cad-mcp.mjs`.
 

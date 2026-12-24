@@ -49,6 +49,7 @@ const nameOf = (n) => (n === 'now' ? t('Now') : t('Version {n}', { n }))
 /** How a version came to be, in words. */
 export function howWords(how) {
   if (how.kind === 'built') return t('as built')
+  if (how.kind === 'scan') return t('with the scan {file} added', { file: how.file })
   const what = how.changes.join('; ')
   return how.kind === 'asked' ? `${t('asked “{instruction}”', { instruction: how.instruction })}${what ? `: ${what}` : ''}` : what
 }

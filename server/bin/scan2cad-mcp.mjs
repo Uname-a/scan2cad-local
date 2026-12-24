@@ -29,6 +29,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import { DONE, connect, expandInputs, freeFolder, pause } from './scan2cad.mjs'
 import { filesOf } from '../src/openfiles.js'
+import { addedLines } from '../src/addedwords.js'
 import { agentTools } from '../src/agent.js'
 import { DIRS, axesAsked } from '../src/axes.js'
 import { stateLines } from '../src/cloud/aiclean.js'
@@ -54,6 +55,7 @@ The job waiting may be a change asked for in Studio, the app's window for editin
 Or use the app as it is, without modelling yourself:
 - scan2cad_build { files } builds the part the app's own way (its AI model as set up in the app, or its built-in route) and answers with the result, the files copied beside the scan.
 - scan2cad_change { instruction } has the app's AI model change a finished part in words ("make the two holes Ø8").
+- scan2cad_add_scan adds another scan of a finished part (the side it stood on, a bore the first did not reach): placed on the first, the part measured against it, and built again where it shows otherwise.
 - scan2cad_tree reads a finished part's parameters, features and sketch dimensions; scan2cad_set changes them, and the app rebuilds, measures and exports it.
 - scan2cad_report reads a finished part's report.
 - scan2cad_clean cleans a scan's point cloud — the table, clamps, specks, doubled layers, marker dots taken away; several scans merged — you choosing the steps: start, look (state, pictures), apply steps, undo, finish.
@@ -102,6 +104,22 @@ export function toolList() {
       inputSchema: { type: 'object', properties: { ...BUILD_FIELDS }, required: ['files'] },
     },
     { name: 'scan2cad_change', description: 'Have the app\'s AI model change a finished part, in words ("make the two mounting holes Ø8, through"); a place on the part as "at (x, y, z)" in mm. Answers when it is rebuilt, measured and exported.', inputSchema: { type: 'object', properties: { job: { type: 'string' }, instruction: { type: 'string' } }, required: ['instruction'] } },
+    {
+      name: 'scan2cad_add_scan',
+      description: 'Add another scan to a finished part: of the side it stood on, or a bore the first scan did not reach. It is placed on the first scan by marker dots both have, or by the shape they share; where that is not sure it is refused, the part left as it was, and the answer says why and what to do. Where the part fits it, its faces go from inferred to measured; where it does not, the places are listed and the part is built again there: by the app\'s AI model where one is set up (which may cost money), else by its built-in route. Answers when that is done.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          job: { type: 'string' },
+          file: { type: 'string', description: 'The new scan: the path of a mesh or a point cloud of the same part.' },
+          units: BUILD_FIELDS.units,
+          pairs: { type: 'array', minItems: 3, items: { type: 'object', properties: { scan: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 }, part: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 } }, required: ['scan', 'part'] }, description: 'Three or more places that are the same on both, where it is not placed by itself: scan, on the new scan as its file has it; part, on the part, mm in its axes.' },
+          shows: { type: 'string', enum: ['unseen', 'any'], description: 'unseen (the default): it shows a side the first scan did not see, which tells a part\'s like sides apart; any: it may not, and a part that looks the same turned is refused.' },
+          rebuild: { type: 'boolean', description: 'false: only measure, and list the places where the part is otherwise.' },
+        },
+        required: ['file'],
+      },
+    },
     { name: 'scan2cad_tree', description: 'A finished part\'s parameters, features and sketch dimensions, each with its id, for scan2cad_set.', inputSchema: { type: 'object', properties: { job: { type: 'string' } } } },
     {
       name: 'scan2cad_set',
@@ -245,6 +263,7 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
     // A change that could not be made leaves the part as it stood, and says why.
     if (st !== 'failed' && s.job?.error) lines.push(s.job.error)
     if (r.review?.withinT != null) lines.push(`The part: ${r.review.withinT} % of the scan within ±${r.tolerance?.T} mm.`)
+    if (!s.job?.error || r.addedScans?.at(-1)?.places?.length) lines.push(...addedLines(r))
     if (r.bands) lines.push(`Bands: ${JSON.stringify(r.bands)}`)
     for (const w of (r.warnings ?? []).slice(0, 8)) lines.push(`Warning: ${w}`)
     if (copied?.length) lines.push(`Files, copied to ${path.dirname(copied[0])}:`, ...copied.map((f) => `  ${f}`))
@@ -350,7 +369,7 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
       return external ? settle('waiting for the scan to be prepared', briefOf(api, id)) : settle('building the part', finished(api, was))
     }
     // A finished part used as it is: its tree read, its numbers or its words changed, its report read.
-    if (['scan2cad_change', 'scan2cad_tree', 'scan2cad_set', 'scan2cad_report'].includes(name)) {
+    if (['scan2cad_change', 'scan2cad_tree', 'scan2cad_set', 'scan2cad_report', 'scan2cad_add_scan'].includes(name)) {
       const id = args.job || current?.id
       if (!id) return text('No job: give job (scan2cad_jobs lists what is waiting; the app\'s parts have their ids in scan2cad_result), or start one.', true)
       const job = current?.id === id ? current : { id, name: (await api.get(`/api/jobs/${id}`)).job?.name, out: null }
@@ -360,6 +379,14 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
         const f = files.find((x) => /_REPORT\.md$/.test(x.name))
         if (!f) return text('This part has no report yet: it has not finished.', true)
         return text(String(await api.get(`/api/jobs/${id}/out/${encodeURIComponent(f.name)}`)))
+      }
+      if (name === 'scan2cad_add_scan') {
+        const file = path.resolve(String(args.file ?? ''))
+        if (!args.file || !fs.existsSync(file) || !fs.statSync(file).isFile()) return text(`No such file: ${args.file ?? '(none given)'}`, true)
+        const sent = await api.putFile(`/api/jobs/${id}/scans/${encodeURIComponent(path.basename(file))}`, file)
+        await api.post(`/api/jobs/${id}/scans`, { id: sent.id, file: sent.file, units: args.units ?? null, pairs: args.pairs ?? null, ...(args.shows ? { shows: args.shows } : {}), rebuild: args.rebuild !== false })
+        current = job
+        return settle('adding the scan', finished(api, job))
       }
       const body = name === 'scan2cad_change' ? { instruction: String(args.instruction ?? '') } : { edits: args.edits }
       await api.post(`/api/jobs/${id}/model`, body)

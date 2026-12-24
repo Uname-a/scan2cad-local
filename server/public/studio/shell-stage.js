@@ -432,6 +432,19 @@ export function createStage(el, { cubeHost = null } = {}) {
       const ring = Array.from({ length: 96 }, (_, i) => new THREE.Vector3(f.radius * Math.cos((i / 48) * Math.PI), 0, f.radius * Math.sin((i / 48) * Math.PI)))
       o.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(ring), pen()), rod(new THREE.TorusGeometry(f.radius, size / 150, 6, 48).rotateX(Math.PI / 2)))
       turned(f.normal)
+    } else if (f.kind === 'slot') {
+      // Its wall, open at both ends as a bore's: the length along X, the depth along Z.
+      const [r, h] = [f.width / 2, Math.max(0, (f.length - f.width) / 2)]
+      const rim = Array.from({ length: 66 }, (_, i) => {
+        const a = ((i % 33) / 32 - 0.5) * Math.PI + (i < 33 ? 0 : Math.PI)
+        return [(i < 33 ? h : -h) + r * Math.cos(a), r * Math.sin(a)]
+      })
+      const [low, high] = [-f.depth / 2, f.depth / 2].map((z) => rim.map(([x, y]) => new THREE.Vector3(x, y, z)))
+      const wall = new THREE.BufferGeometry().setFromPoints([...low, ...high])
+      wall.setIndex(rim.flatMap((_, i) => { const [n, j] = [rim.length, (i + 1) % rim.length]; return [i, j, n + j, i, n + j, n + i] }))
+      o.add(new THREE.Mesh(wall, skin()), ...[low, high].map((c) => new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(c), pen())))
+      const [x, z] = [V(f.dir).normalize(), V(f.axis).normalize()]
+      o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, z.clone().cross(x), z))
     } else {
       // A line; and a cone or a torus, marked where it stands along its axis.
       const l = f.length || size / 3

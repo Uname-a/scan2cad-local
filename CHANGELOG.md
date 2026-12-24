@@ -23,8 +23,16 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 - **The scan laid by its drawing, in Studio.** Two more tools on the Scan tab:
   *On reference points*, where the drawing gives the places of balls, circles
   or points, and *Zero, Z and X by hand*.
-- **The engine is Banana Scan `01878ee`.** Its wall thickness and deviation
-  share one search tree, with the same readings.
+- **A slot fitted, and a caliper, in Studio.** Two more tools on the Reference
+  tab. *Fit a slot*: click the wall of a slot with round ends, or of a key that
+  shape, and its length, width and middle are read; *Dimension* can hold each
+  to a limit, and *Extract* takes it. *Caliper* reads a width at one spot of
+  the scan, over a wall or across a gap, with nothing fitted first; with too
+  few points under a jaw it says the width is only a bound. A part with one of
+  these in it does not open in an earlier version of the app.
+- **The engine is Banana Scan `7300ac9`.** Slots and the virtual caliper are
+  in it; its wall thickness and deviation share one search tree, with the same
+  readings.
 - **Another scan can be added to a cleanup already begun:** the underside,
   say, scanned afterwards. Drop it on the cleanup, or press "Add a scan" in its
   list of scans: it is read, placed on the scans there and merged with them.

@@ -121,11 +121,13 @@ export const ICONS = {
   refCylinder: '<ellipse cx="12" cy="6" rx="6" ry="2.5"/>' + p('M6 6v12c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5V6'),
   refCone: p('M12 3L5 18c0 1.5 3 2.7 7 2.7s7-1.2 7-2.7z') + dash('M5 18c0-1.5 3-2.5 7-2.5s7 1 7 2.5', '2 2'),
   refSphere: ring(12, 12, 8.5) + '<ellipse cx="12" cy="12" rx="8.5" ry="3"/>',
+  refSlot: p('M8 7h8a5 5 0 0 1 0 10H8A5 5 0 0 1 8 7z') + dash('M8 12h8', '2 2'),
   refCircle: ring(12, 12, 8) + dot(12, 12, 1.3),
   refLine: p('M5 19L19 5') + dot(5, 19, 1.8) + dot(19, 5, 1.8),
   refPoint: dot(12, 12, 2) + p('M12 3.5v4.5M12 16v4.5M3.5 12H8M16 12h4.5'),
   patch: p('M3 9c4-5 8 1 18-4l-1 11c-7 5-11-1-16 4zM3.5 14.5c5-5 9 1 17-4M11.3 6.7l-.3 10.8'),
   construct: p('M12 6L6 21M12 6l6 15M8.5 15.5c2 1.5 5 1.5 7 0') + ring(12, 4.5, 1.8),
+  caliper: p('M3 4h18v4H3zM7 8v11l3-3V8M17 8v11l-3-3V8M13 4v2M17 4v2M9 4v2'),
   dimension: p('M4 5v14M20 5v14M4 12h16M7 9.5L4.3 12 7 14.5M17 9.5l2.7 2.5-2.7 2.5'),
 
   // ---- Studio: sketch

@@ -499,16 +499,15 @@ change kept on a part drawn as half and mirrored (d86a6db).
 Batch 1, the cleanup: K82 to K90, with SR14 and SR9 (24 December).
 K80 is in, switched off: its "Done
 when" is not met. K90's is met but for the thinnest places: 2.0 % of the moulded
-cap's hollow reads under its wall, where the part itself is thin. The engine's pin is `01878ee`: Y45 and Y47 in Studio, in a check
-left (`CAPTURE.md`). In Banana Scan's `dev` (`7300ac9`), not in the app yet:
-Y46's slots and the virtual caliper.
+cap's hollow reads under its wall, where the part itself is thin. The engine's pin is `7300ac9`: Y45, Y46, Y47 and the virtual caliper in
+Studio; in a check they are left (`CAPTURE.md`).
 
 **1. Land what is built.**
 
 | What | Where it stands | Left |
 |---|---|---|
 | W90 and W91: gears named by the wrong angle, splines, short flats (P2) | `claude/w90-gears`, nothing in it yet | all of it |
-| Y46's slots, the virtual caliper | merged into Banana Scan's `dev` (pull requests 96 and 97, 24 December) | the pin moved again; then Y50's slots |
+| Y46's slots | in the engine and in Studio, the pin moved (24 December) | Y50's slots, in a check |
 
 **2. Next, no input needed.** One batch at a time to one worker, each in the
 order given, two or three workers at once.

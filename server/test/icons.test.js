@@ -10,7 +10,7 @@ left right plus minus home fit studio window parameters
 turn rectangle polygon lasso piece item clip plane brush invert keep through grow shrink smooth bridge points mesh sideBySide colour
 measure deviation section faces feature sketch axes hints prepare regions cutaway
 check inspect faults thickness flat curvature outline heights repeats draft gear thread tube
-refPlane refCylinder refCone refSphere refCircle refLine refPoint patch construct dimension
+refPlane refCylinder refCone refSphere refSlot refCircle refLine refPoint patch construct dimension caliper
 sketchNew sketchFromCut slices sketchEdit candidates
 extrude revolve sweep loft hole sheet pattern mirror importStep
 fillet chamfer shell thicken offsetBody moveFace deleteFace moveBody boolean split cutPlane trim

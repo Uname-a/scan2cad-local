@@ -12,6 +12,7 @@ test('a feature the part did not have: the box is done with it, or holds why it 
   const why = 'No cell could be filled: not closed — open at (7.4, 2.4, 8.0).'
   assert.deepEqual(anotherOf({ line: '0 patches · 1 refused', feature: { id: 95, status: 'failed' }, result: { status: 'failed', message: why }, failed: [{ id: 95, message: 'No cell could be filled:' }] }, before), { id: 95, failed: why })
   assert.deepEqual(anotherOf({ dimension: { id: 4, name: 'Length 1' } }, before, 'dimension_add'), { id: 4, failed: null })
+  assert.deepEqual(anotherOf({ dimension: { id: 5, name: 'Caliper 1' } }, before, 'dimension_caliper'), { id: 5, failed: null })
 })
 
 test('a feature fitted or edited again, or an answer about no feature, is nothing new', () => {

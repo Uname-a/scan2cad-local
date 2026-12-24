@@ -2344,9 +2344,11 @@ requests, made under its own rules.
     tried: a real scan. In the page itself only the position was run to its
     answer, by a script pressing the box's buttons.
 - **Y46 · Slots · Engineer · Engine · P2.** A slot fitted as one feature,
-  with its length, width and centre. **Built 24 December on
-  `feature/slots`,** not pushed: that waits for your word. Y50's slots wait
-  for it.
+  with its length, width and centre. **Built 24 December, in the engine**
+  (Banana Scan's pull request 96, pinned at `7300ac9`) **and offered in
+  Studio** (Engineer, the Reference tab: *Fit a slot*; its length and width in
+  *Dimension*), with the engine's virtual caliper (pull request 97) beside it.
+  **Left:** Y50's slots, in a check. Not tried: a real scan.
 - **Y47 · RPS and local alignment · Engineer · Engine · P1.** *Merged in
   Banana Scan 24 December, with Y45.* Alignment on
   reference points, circles and spheres with a direction and a weight
@@ -2713,7 +2715,7 @@ with a measuring plan (Y49); the table turned to where the scan is thin
 | Alignment: RPS, onto a made coordinate system | Have, in Studio (Y47); in a check: Y47, left |
 | Alignment: local, on chosen features | The engine has it; in the app: Y47, left |
 | Features: point, line, plane, circle, cylinder, sphere, cone | Have, and torus |
-| Feature: slot | Built, not merged (Y46) |
+| Feature: slot | Have, in Studio (Y46) |
 | Fit from a brushed, boxed or lassoed selection; by picked points; typed | Have |
 | Features from the CAD part, all at once | Have, but slots (Y50) |
 | Constructions: intersections, bisector, axis, mid-plane, cut circles | Have most; checked in Y9 |

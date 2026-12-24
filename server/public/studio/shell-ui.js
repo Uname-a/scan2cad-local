@@ -68,6 +68,7 @@ const SHAPES = {
   cone: [mark('cone'), 'refCone', mark('round, a cone')],
   sphere: [mark('sphere'), 'refSphere', mark('round, a sphere')],
   torus: [mark('ring'), 'refSphere', mark('round, a ring')],
+  slot: [mark('slot'), 'refSlot'],
   circle: [mark('circle'), 'refCircle'],
   line: [mark('line'), 'refLine'],
   point: [mark('point'), 'refPoint'],

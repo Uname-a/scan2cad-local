@@ -29,7 +29,13 @@ export function dimensionSaid(json) {
   const why = v && v.pass !== true && v.pass !== false ? said(String(v.untold ?? '').replace(/^cannot be told: (.)/, (_, c) => c.toUpperCase())) : ''
   // Its furthest points apart: 0.015 mm of scatter reads a run-out of 0.10 as 0.18 (server/bench/tolerances.mjs).
   const noisy = typeof d.value === 'number' && /^(form-straightness|runout-)/.test(d.type ?? '') ? t('Read point by point, with the scan’s own noise in it: the part itself can be better.') : ''
-  return [{ head: typeof d.value === 'number' ? `${d.label}: ${d.atLeast ? '≥ ' : ''}${show(d.value)}` : `${d.label}: ${said(d.invalid) || '–'}`, rest: [ended(d.title), said(d.detail?.replaceAll(' · ', ', ')), kept, why, said(v?.alarm), said(d.atLeast), said(d.warning), noisy].filter(Boolean).join(' ') }]
+  return [{ head: typeof d.value === 'number' ? `${d.label}: ${d.atLeast ? '≥ ' : d.atMost ? '≤ ' : ''}${show(d.value)}` : `${d.label}: ${said(d.invalid) || '–'}`, rest: [ended(d.title), said(d.detail?.replaceAll(' · ', ', ')), kept, why, said(v?.alarm), said(d.atLeast ?? d.atMost), said(d.warning), noisy].filter(Boolean).join(' ') }]
+}
+
+/** dimension_caliper's answer: the width between the jaws; it rests on the scan's highest points, so its noise is in it. */
+export function caliperSaid(json) {
+  const [x] = dimensionSaid(json)
+  return x ? [{ ...x, rest: [x.rest, typeof json.dimension.value === 'number' ? t('It rests on the scan’s highest points: with a rough scan it reads a little large over a wall, a little small in a gap.') : ''].filter(Boolean).join(' ') }] : []
 }
 
 /** align_references' answer: how well the scan lies on its references as a whole, then how far each is off, one held no way at all as only read. */

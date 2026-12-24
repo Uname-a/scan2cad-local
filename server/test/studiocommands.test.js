@@ -88,6 +88,17 @@ test('a sweep asks for its path, unless it goes by points', () => {
   assert.deepEqual(wrong({ profile: 1, route: { bendRadius: 2 } }), ['route.points needed'])
 })
 
+test('a slot fitted and a caliper set: one place picked is enough, sent as the engine takes it; the second jaw may be left to it', () => {
+  const place = { oneOf: [{ type: 'object', properties: { vertex: { type: 'integer' } } }, { type: 'object', properties: { point: { type: 'array' } } }] }
+  const [slot, caliper] = ['fit-slot', 'caliper'].map(commandOf)
+  assert.deepEqual(argsFor(slot, { at: [1, 2, 3] }), { kind: 'slot', at: { point: [1, 2, 3] } })
+  assert.deepEqual(argsFor(caliper, { at: [1, 2, 3], mode: 'inside' }), { at: { point: [1, 2, 3] }, mode: 'inside' })
+  assert.deepEqual(argsFor(caliper, { at: [1, 2, 3], opposite: [4, 5, 6] }).opposite, { point: [4, 5, 6] })
+  const fields = fieldsOf(schemaFor(caliper, { type: 'object', required: ['at'], properties: { at: place, opposite: place } }), { hints: hintsFor(caliper, (x) => x) })
+  assert.deepEqual(problemsOf(fields, rawOf(fields, {}), []).map((p) => p.path), ['at'])
+  assert.deepEqual(problemsOf(fields, rawOf(fields, { at: [1, 2, 3] }), []), [])
+})
+
 test('one of several fields asked for: the first marked, and only while the tool cannot do without', () => {
   const num = { type: 'number' }
   const wrong = (id, properties, held) => {

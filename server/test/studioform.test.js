@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { EXTRA, Kept, changesOf, fieldRaw, fieldsOf, labelOf, missingRefs, numberOf, pickResolver, pickedValue, problemsOf, rawOf, sharedDefs, shortPick, startOf, unitOf, valueOf, wholeSchema } from '../public/studio/formmodel.js'
 import { setSizes } from '../public/lengths.js'
 import { refitSaid } from '../public/studio/refitsaid.js'
-import { dimensionSaid, referencesSaid, roundsSaid } from '../public/studio/answersaid.js'
+import { caliperSaid, dimensionSaid, referencesSaid, roundsSaid } from '../public/studio/answersaid.js'
 import { folded, forPerson, shortHelp } from '../public/studio/plaintext.js'
 import { ASK, MOST, putRight, slipsOf } from '../public/studio/slips.js'
 import { argsFor, fieldSpokenOf, nothingRead, plainly, refusalOf } from '../public/studio/tool-run.js'
@@ -405,6 +405,16 @@ test('an answer as a person reads it: no tool of the engine’s, no guide to rea
   assert.deepEqual(said, { note: 'Curved runs are read as flats.', name: 'scan.heightmap test', fileName: 'scan_qa.stl', findings: ['Near parallel 0.65° at Solid 1'], count: 0 })
   assert.equal(forPerson({ say: 'tell the person' }), undefined)
   assert.deepEqual(forPerson({ rows: [] }), { rows: [] })
+})
+
+test('a caliper’s width: said as a dimension is; too few points under a jaw make it a bound, the other way in a gap', () => {
+  const seen = { id: 3, label: 'Caliper, inside', unit: 'mm', value: 5.98, title: '', type: 'caliper', detail: 'mean 6.012 mm' }
+  assert.match(caliperSaid({ dimension: seen })[0].head, /^Caliper, inside: 5\.98/)
+  assert.match(caliperSaid({ dimension: seen })[0].rest, /^mean 6\.012 mm\. It rests on the scan’s highest points/i)
+  const [bound] = caliperSaid({ dimension: { ...seen, atMost: 'Too few points under jaw B.', verdict: { pass: null, over: 0, allowance: 'limit 6.1 mm' } } })
+  assert.match(bound.head, /: ≤ 5\.98/)
+  assert.match(bound.rest, /cannot be told: 6\.1 mm\..*Too few points under jaw B\./)
+  assert.deepEqual(caliperSaid(null), [])
 })
 
 test('a feature fitted again: what it was and what the scan gives, first', () => {

@@ -224,6 +224,7 @@ const TRIED = {
   'fit-cylinder': { on: 'the bore', box: () => ({ at: [-10, 22, 4] }), said: (j) => near(j.element.fit.radius, 5, 0.05, 'radius') },
   'fit-cone': { on: 'the cone', box: () => ({ at: [-37.5, -18, 15] }), said: (j) => near(j.element.fit.halfAngle, 19.65, 0.2, 'half angle') },
   'fit-sphere': { on: 'the ball', box: () => ({ at: [-45, 20, 24] }), said: (j) => near(j.element.fit.radius, 9, 0.05, 'radius') },
+  'fit-slot': { on: 'the slot', box: () => ({ at: [2, -25, 4] }), said: (j) => `${near(j.element.fit.length, 18, 0.05, 'length')}, ${near(j.element.fit.width, 6, 0.05, 'width')}` },
   'fit-circle': { on: 'the bore’s rim', box: () => ({ at: [[-10, 22, 8], [-15, 27, 8], [-20, 22, 8]] }), said: (j) => near(j.element.fit.radius, 5, 0.3, 'radius') },
   line: { on: 'two fitted points', box: async () => ({ refs: [await fitted('point', [-50, 0, 8]), await fitted('point', [50, 0, 8])] }), said: (j) => j.element.name },
   'fit-point': { on: 'the plate’s top', box: () => ({ at: TOP }), said: (j) => j.element.name },
@@ -231,6 +232,7 @@ const TRIED = {
   construct: { on: 'a fitted plane', box: async () => ({ refs: [await fitted('plane', TOP)], params: [5] }), said: (j) => j.element.name },
   // The one that asks the most of its box: three datums and a place. The bore is drawn 45 and 57 mm from the two sides.
   dimension: { on: 'the bore, from the underside and two sides', box: async () => ({ type: 'loc-position', refs: [await fitted('cylinder', [-10, 22, 4]), await fitted('plane', [40, 25, 0]), await fitted('plane', [-60, 0, 4]), await fitted('plane', SIDE)], position: { x: 45, y: 57 } }), said: (j) => near(j.dimension?.value ?? j.value, 0, 0.1, 'true position in mm') },
+  caliper: { on: 'the slot, across', box: () => ({ at: [2, -25, 4], mode: 'inside' }), said: (j) => near(j.dimension.value, 6, 0.1, 'width') },
 
   // Sketch
   'sketch-from-cut': {

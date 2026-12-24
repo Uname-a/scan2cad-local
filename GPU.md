@@ -21,9 +21,9 @@ mended. The repair of a large mesh, which never ended, takes a minute and a
 half (GP25), by asking the engine once instead of once a hole.
 
 `engine.json` pinned Banana Scan `e9fc3e7` (23 December, its 0.15.11), and
-`01878ee` since 24 December (tolerances and alignment, `CAPTURE.md` Y45 and
-Y47, and one search tree for thickness and deviation; nothing of the card in
-it). Both hold that mend (`5ab8a13`) and the
+`7300ac9` since 24 December (tolerances and alignment, `CAPTURE.md` Y45 and
+Y47, one search tree for thickness and deviation, slots and the virtual
+caliper; nothing of the card in it). Both hold that mend (`5ab8a13`) and the
 facing search (`564e431`; its pull requests 88 and 89). Benched first, on
 `ff3cf8c` and again on `e9fc3e7`, which adds a version number, against the engine before
 (`f0d6735` with the mend and the facing search) and against software: the

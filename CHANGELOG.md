@@ -159,6 +159,13 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   part" where they mean it.
 - **A job about to start when the app is closed** is first in the queue again
   at the next start.
+- **A broken part made whole:** the end past the break is no longer called
+  extra material, no AI model is offered for it, and the report gives the
+  share of the scan this side of the break beside the whole one.
+- **Axes: a scan that lies a few degrees askew can be stood square.** Pick the
+  face that lies flat, and a second for the front, see it, then build again.
+  Walls that lean by a draft no longer count as a sign of wrong axes; a scan
+  that leans as a whole does.
 - **Quitting the desktop app** no longer waits up to 4 seconds for its own
   page, and asking to quit twice no longer cuts the first quit short. Run
   from the sources, the desktop app keeps `SCANLOCAL_ENGINE_DIR`,

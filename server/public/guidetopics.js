@@ -135,6 +135,7 @@ export const GUIDE = [
     text: [
       mark('Hints, in the 3D view: a feature said in words ("a Ø8 bore, through"), an area to ignore, a plane the part is symmetric about. Prepare keeps only the scan inside a box, leaves out what you brush or lasso over (putty, a clamp), and smooths it. Both are used by the next build.'),
       mark('Axes (Engineer) is for a part that lies the wrong way round: choose which side is up and what its long side lies along, see the view turn to show it, then press “Build again with these axes”.'),
+      mark('If the scan lies a few degrees askew, press “Pick the face that lies flat” and click a flat face of the scan; if needed, “Pick the front face” and click one that stands up. The view shows the part turned, and nothing is built until you press “Build again with these axes”.'),
     ],
   },
   {

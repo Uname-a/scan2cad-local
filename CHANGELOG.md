@@ -13,6 +13,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   → Add-ons → *Fuse scans again on* chooses Auto, the graphics card or the
   processor, and says which card was found, or why none. On Auto, a computer
   without one, or a card that fails, uses the processor: slower, the same scan.
+- **Check its frames finds a full-field frame that slid along a flat face.**
+  Most of what such a frame sees is flat, so it still lay on the others'
+  surface and was passed. The check now looks at its edges and its markers
+  too, and proposes to place it again.
 - **An AI app you already have, in place of an API key.** The first-run window
   and Settings → AI model find Claude Code, Claude Desktop and Codex on this
   computer, each with a **Connect** button that uses the agent's own command,

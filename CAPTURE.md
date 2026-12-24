@@ -1492,8 +1492,7 @@ What is in it, and how it is laid out, is in `docs/capture-frames-file.md`.
     0.15 mm off to 0.025 mm); the others 5,383 and 5,619 frames in 13 and
     20 s. The cap fused mended at 0.5 mm in 7 s on the graphics card. Still
     to do: the bench scans Revo Scan gets wrong on purpose (phase 2's list),
-    to see the check finds what is known to be wrong. Depth frames (full
-    field) are checked the same way but not yet tried on a real scan.
+    to see the check finds what is known to be wrong.
   - **Placed by their markers too, 6 December** (8fa0c45). Where the frames
     kept their markers, the check also tracks every frame by them (Y59 to
     Y64: the map solved at the end, each frame's dots paired again) and
@@ -1529,6 +1528,28 @@ What is in it, and how it is laid out, is in `docs/capture-frames-file.md`.
       at most), as a few dozen frames among thousands would. Most of the
       mending's gain is still the surface's frames left out. Revo Scan's
       fused cloud is its own cleaned fusion, a reference, not the truth.
+  - **Full-field frames, 24 December.** Tried on 13 real full-field scans
+    (1,400 frames, all with markers): 0.4 to 10 s a scan, nothing proposed;
+    the frames' markers lie a median of 0.002 to 0.036 mm from Revo Scan's
+    places. So these scans had no bad frame to find, and four frames of
+    each were moved on purpose, in memory.
+    - The laser's test missed nearly all of them: a full-field frame is
+      mostly flat, and a frame moved along a flat face still lies on it. A
+      depth frame is now also read by the root mean square of its
+      distances, where the edges count, and by how far it lies from its
+      markers' place: 0.12 mm, or six times the scan's median.
+    - With markers, every frame moved 0.5 or 2 mm on five scans is found
+      and placed within 0.07 mm (most within 0.03). At 0.2 mm, 23 of 28 on
+      seven scans.
+    - With the markers hidden, 27 of 28 moved by 0.5 mm and 16 of 20 moved
+      by 2 mm are found, and placed about 0.15 mm from their place (0.07 to
+      0.68): a flat part holds a frame loosely. Two good frames of the
+      1,400 were proposed as well, each a step that can be switched off.
+    - The rigid move between the markers' world and Revo Scan's now leaves
+      out frames three times the median apart, not only those over 1 mm.
+      The laser scans' steps are the same as before.
+    - **Not yet:** a full-field scan known to have gone wrong in the
+      scanning, as phase 2's list asks.
 
 ### Phase 3 · Driving the scanner
 

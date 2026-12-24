@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import { checkFrames, mendingOf, placeAgain } from '../src/capture/mend.js'
 import { fuseFrames } from '../src/capture/fuse.js'
 import { openFrames } from '../src/capture/brands/revopoint/frames.js'
-import { apply, inverse, makeProject, poseOf, snapshot, tempDir, removeMade } from './revoproject.js'
+import { apply, depthBlob, inverse, makeProject, poseOf, snapshot, tempDir, removeMade } from './revoproject.js'
 
 after(removeMade)
 
@@ -147,6 +147,40 @@ test('with the markers the frames kept: a frame stored 8 mm off, left out by the
   // Fused with it on, the frame is in.
   const fused = await fuseFrames(make(true), { open: openFrames, spacing: 0.5, workDir, ...mendingOf(withMarkers.steps) })
   assert.equal(fused.info.frames, 14)
+})
+
+test('full field: a frame moved half a millimetre along a flat plate is found by the edges it sees, and placed by its markers where it kept them', async () => {
+  // A flat plate with raised blocks on it: most of every frame is flat, and says nothing of a move along it.
+  const ramp = (v) => Math.min(1, Math.max(0, v / 2))
+  const block = (v, from, last) => ramp(7 - Math.abs(v - from - 24 * Math.min(last, Math.max(0, Math.round((v - from) / 24)))))
+  const plate = (x, y) => 300 - 5 * block(x, -36, 3) * block(y, -24, 2)
+  const r = noise(17)
+  const dots = []
+  for (let x = -40; x <= 40; x += 16) for (let y = -30; y <= 30; y += 15) dots.push([x + 5 * r(), y + 5 * r(), 0])
+  for (const d of dots) d[2] = plate(d[0], d[1])
+  const poses = Array.from({ length: 12 }, (_, i) => poseOf(-15 + 2.5 * i, [Math.sin(i) * 4, Math.cos(i) * 3, -2 + 0.3 * i]))
+  const moved = (pose) => pose.map((v, k) => (k === 3 ? v + 0.5 : v))
+  const blobs = poses.map((pose) => depthBlob(pose, 1600, 1200, 29, plate))
+  const make = (markers, still = false) =>
+    makeProject({
+      markers: false,
+      frames: poses.map((pose, i) => ({
+        pose: i === 5 && !still ? moved(pose) : pose,
+        blob: blobs[i],
+        ...(markers ? { markers: dots.map((d) => ({ position: apply(inverse(pose), d).map((v) => v + 0.01 * r()), normal: [0, 0, -1], quality: 0.9, radius: 3 })) } : {}),
+      })),
+    })
+  const workDir = tempDir('s2c-mend-work-')
+  // As it should be: nothing is proposed, with markers or without.
+  for (const markers of [false, true]) assert.deepEqual((await checkFrames(make(markers, true), { open: openFrames, workDir })).steps, [])
+  const middle = apply(inverse(poses[5]), [0, 0, 300])
+  const from = (s) => Math.hypot(...apply(s.poses[5], middle).map((v, k) => v - [0, 0, 300][k]))
+  const without = await checkFrames(make(false), { open: openFrames, workDir })
+  assert.deepEqual(without.steps.map((s) => s.id), ['place-again:5-5'])
+  assert.ok(from(without.steps[0]) < 0.2, `${from(without.steps[0])} mm from its true place`)
+  const by = await checkFrames(make(true), { open: openFrames, workDir })
+  assert.deepEqual(by.steps.map((s) => s.id), ['place-again-by-markers:5-5'])
+  assert.ok(from(by.steps[0]) < 0.05, `${from(by.steps[0])} mm from its true place`)
 })
 
 test('a flat face does not move a frame along itself', () => {

@@ -178,22 +178,23 @@ function cylindersOf({ mesh, faces }) {
   return out
 }
 
-/** Whether a line through the part from a point, one way, meets a face of it. */
-function hits({ positions: P, indices: I }, from, way) {
+/** Whether a line through the part from a point, one way, meets a face of it. Plain numbers throughout: it is asked for every hole, of every triangle. */
+function hits({ positions: P, indices: I }, [ox, oy, oz], [wx, wy, wz]) {
   for (let t = 0; t + 2 < I.length; t += 3) {
-    const [a, b, c] = [0, 1, 2].map((j) => [0, 1, 2].map((x) => P[3 * I[t + j] + x]))
-    const e = b.map((v, i) => v - a[i])
-    const f = c.map((v, i) => v - a[i])
-    const p = [way[1] * f[2] - way[2] * f[1], way[2] * f[0] - way[0] * f[2], way[0] * f[1] - way[1] * f[0]]
-    const det = dot(e, p)
-    if (Math.abs(det) < 1e-12) continue
-    const s = from.map((v, i) => v - a[i])
-    const u = dot(s, p) / det
+    const [i, j, k] = [3 * I[t], 3 * I[t + 1], 3 * I[t + 2]]
+    const [ax, ay, az] = [P[i], P[i + 1], P[i + 2]]
+    const [ex, ey, ez] = [P[j] - ax, P[j + 1] - ay, P[j + 2] - az]
+    const [fx, fy, fz] = [P[k] - ax, P[k + 1] - ay, P[k + 2] - az]
+    const [px, py, pz] = [wy * fz - wz * fy, wz * fx - wx * fz, wx * fy - wy * fx]
+    const det = ex * px + ey * py + ez * pz
+    if (det < 1e-12 && det > -1e-12) continue
+    const [sx, sy, sz] = [ox - ax, oy - ay, oz - az]
+    const u = (sx * px + sy * py + sz * pz) / det
     if (u < 0 || u > 1) continue
-    const q = [s[1] * e[2] - s[2] * e[1], s[2] * e[0] - s[0] * e[2], s[0] * e[1] - s[1] * e[0]]
-    const v = dot(way, q) / det
+    const [qx, qy, qz] = [sy * ez - sz * ey, sz * ex - sx * ez, sx * ey - sy * ex]
+    const v = (wx * qx + wy * qy + wz * qz) / det
     if (v < 0 || u + v > 1) continue
-    if (dot(f, q) / det > 1e-6) return true
+    if ((fx * qx + fy * qy + fz * qz) / det > 1e-6) return true
   }
   return false
 }

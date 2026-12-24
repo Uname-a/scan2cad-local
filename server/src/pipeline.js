@@ -346,7 +346,7 @@ export async function runPipeline(job, ctx) {
   // The run's result and its clock, as runJob makes them: for a run that ends with no result (below).
   const run = {}
   try {
-    // Once more, from its checkpoint, where the engine's page froze under it (afresh.js).
+    // Again, from its checkpoint, where the engine's page froze under it (afresh.js).
     const checkpoint = { read: readCheckpoint, write: writeCheckpoint, added: addedUsage }
     return await throughFreeze(job, ctx, (c) => (run.clock?.stop(), runJob(job, c, run)), checkpoint)
   } catch (err) {

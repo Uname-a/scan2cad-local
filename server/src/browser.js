@@ -58,7 +58,7 @@ export const softwareWanted = (env = process.env) => String(env.SCANLOCAL_ENGINE
 /**
  * Whether the browser's script compiler runs without its top tier: SCANLOCAL_ENGINE_TURBOFAN=off asks for it. In Chrome
  * 159 that tier now and then never finishes the engine's sketch solver, and the page freezes (STUDIO.md W68). Off,
- * the engine's own calculations are slower (docs/api/README.md).
+ * the engine's own calculations are slower (docs/api/README.md). After a freeze it is off without being asked for (Engine).
  */
 export const turbofanOff = (env = process.env) => String(env.SCANLOCAL_ENGINE_TURBOFAN ?? '').toLowerCase() === 'off'
 
@@ -381,6 +381,15 @@ export class BrowserHost {
     this.fellBack = false
     /** Whether the running browser was started drawing in software; null while none runs. */
     this.startedSoftware = null
+    /** Set once the page has frozen (engine.js): the browser started from then on has its compiler's top tier off (turbofanOff). */
+    this.plain = false
+    /** Whether the running browser was started so. */
+    this.startedPlain = null
+  }
+
+  /** Whether the browser is (or is next) started without the compiler's top tier: asked for, or after a freeze. */
+  get withoutTurbofan() {
+    return this.plain || turbofanOff()
   }
 
   /** The engine graphics setting, the environment over it (GPU.md GP5): auto, card or software. */
@@ -435,6 +444,8 @@ export class BrowserHost {
       if (this.startedSoftware !== null && this.startedSoftware !== this.software) {
         this.log(`Engine graphics changed: starting the browser again${this.software ? ', drawing in software' : ', on the graphics card'}`)
         await this.stop()
+      } else if (this.startedPlain !== null && this.startedPlain !== this.withoutTurbofan) {
+        await this.stop()
       } else if (this.visible === showWindow) {
         if (await this.#page()) {
           await this.#navigate(url)
@@ -448,8 +459,9 @@ export class BrowserHost {
     if (!exe) throw new Error('No Chrome or Edge found. Install Chrome, or set its path under Settings → Engine.')
     fs.mkdirSync(this.profile, { recursive: true })
     const software = this.software
-    const args = browserArgs({ profile: this.profile, showWindow, software })
-    this.log(`Starting ${showWindow ? 'visible' : 'headless'} browser${software ? ', drawing in software' : ''}${turbofanOff() ? ', TurboFan off' : ''}: ${exe}`)
+    const plain = this.withoutTurbofan
+    const args = browserArgs({ profile: this.profile, showWindow, software, plain })
+    this.log(`Starting ${showWindow ? 'visible' : 'headless'} browser${software ? ', drawing in software' : ''}${plain ? ', TurboFan off' : ''}: ${exe}`)
     const proc = spawn(exe, args, { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'], detached: false, windowsHide: !showWindow })
     this.proc = proc
     this.cdp = new PipeCdp(proc.stdio[3], proc.stdio[4])
@@ -462,6 +474,7 @@ export class BrowserHost {
     })
     this.visible = showWindow
     this.startedSoftware = software
+    this.startedPlain = plain
     for (let i = 0; i < 40 && !(await this.alive()); i++) await sleep(250)
     if (!(await this.alive())) throw new Error('The browser started but never answered on its pipe.')
     // Started on a blank page, then sent to the pairing link over the pipe: the link carries the engine's token (AUDIT-2026-11-30 S6).
@@ -580,5 +593,6 @@ export class BrowserHost {
     this.cdp = null
     this.visible = null
     this.startedSoftware = null
+    this.startedPlain = null
   }
 }

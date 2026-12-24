@@ -84,7 +84,7 @@ export const IDLE_MS = 30 * 60 * 1000
  *
  * studio: a change asked for in Studio instead of a part to model (studioask.js): { change: its words, done: what finish
  * is answered with, farewell(how): what a call after its end is told, onTaken() }. how: 'finished', 'away' (no call for
- * idleMs, or not taken up for comeMs), 'frozen' (the engine, a second time), or the reason the signal was aborted with, 'closed' where it says none.
+ * idleMs, or not taken up for comeMs), 'frozen' (the engine; in Studio, a second time), or the reason the signal was aborted with, 'closed' where it says none.
  */
 export function runExternalAgent({ engine, job, brief, signal, hideNames = job?.hideNames === true, log = () => {}, onEvent = () => {}, onCall = async () => {}, idleMs = IDLE_MS, comeMs = idleMs, studio = null }) {
   return new Promise((resolve, reject) => {

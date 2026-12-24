@@ -36,6 +36,13 @@ test("the browser draws on the card unless software is asked for; SwiftShader st
   assert.equal(softwareWanted({}), false)
 })
 
+test('a browser started after a freeze has the compiler’s top tier off (STUDIO.md W88)', () => {
+  const host = new BrowserHost({ settings: { get: () => ({ engine: {} }) }, profile: 'p' })
+  assert.equal(host.withoutTurbofan, turbofanOff())
+  host.plain = true
+  assert.equal(host.withoutTurbofan, true)
+})
+
 test("a card's name read off its WebGL renderer, for every maker's way of writing it", () => {
   const names = {
     [NVIDIA]: 'NVIDIA GeForce RTX 5070 Ti',

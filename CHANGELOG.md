@@ -7,6 +7,12 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A run outlives more than one freeze of the engine.** It goes on from its
+  last save up to three times, where the second freeze used to end it. After
+  the first, the engine runs without the part of the browser that freezes it,
+  until the app is started again: some steps, smoothing above all, then take
+  up to twice as long. With an AI model, up to three turns may be paid again
+  each time.
 - **Regions: the scan cut into its faces, in Studio.** A *Regions* tab cuts the
   whole scan into regions with one slider, each in a colour and named by what
   it is: flat, round, cone, ball, ring, pulled, turned or free, with its size,

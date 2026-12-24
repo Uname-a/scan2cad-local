@@ -844,13 +844,11 @@ waits for a decision or for something only the owner has.
 
 *To decide (Owner).*
 
-- **W88 · both · The freeze.** Whether the engine starts afresh with
-  TurboFan off after a freeze (`SCANLOCAL_ENGINE_TURBOFAN=off`: no freeze in
-  six builds, smoothing 1.6 to 2 times slower); whether a run may outlive
-  more than one (`section_cut` froze in two of four full builds of the test
-  plate, and a resumed run of the bent sheet bracket froze twice and failed,
-  its save kept); the 11 minutes of patience where nothing can be read; whether the
-  report at the foot of this plan goes to Chromium.
+- **W88 · both · The freeze.** Decided 24 December and built (the table below):
+  a run goes on from its last save up to three times, with TurboFan off after
+  the first freeze. Left as they are: the 11 minutes of patience where nothing
+  can be read, and the report at the foot of this plan, which is not sent to
+  Chromium.
 
 ## Other things worth doing, not in this plan
 
@@ -976,6 +974,7 @@ at in the running app before the next, and committed.
 | W79 | done 24 December (7f3704b): walls that lean evenly about upright say that the part stands square; evenly about another way, that it lies askew, where a boss, a bore or square ribs say so too. Of 48 ways of lying 1.5 to 3° askew, a 5° dome with a boss is found in 35 (none before), a ribbed one in 46 (28), the cover of the test bench in 44 (29); no alarm on any of those parts laid square, and none new in 320,000 made-up ones. One tried to its end: a 5° cover the engine had laid 6.9° askew came out at 56.2 % and 22 angles off as laid, and at 99.3 % with none off after the axes the app proposed. Not to be told: a cover whose drafts are uneven, with nothing on it undrafted (28 of 48, as before). A little worse: uneven drafts with a flat top are missed in 3 to 6 % of made-up parts, 1 % before. |
 | W87 | done 24 December (6001a58): the report and the inspection PDF made of 13 cases in millimetres and inches and most of them looked at page by page. Mended: a long name that shrank the whole page, one section that filled a page (a shaft’s PDF goes from 6 pages to 4), headings parted from their tables, tables cut with no head on the next page, a scroll bar printed. **For the owner to see:** a part built with no AI model says “No target set” where it said “Not met” in red. A warning of the check or the export is no longer added again at each change. Left: the last page often holds one picture alone. |
 | W89 | done 24 December (201f1dc): a rectangle’s corners are joined to the point, centre or line’s end they are put on, first corner and last, in both windows; one Undo takes both back. |
+| W88 | done 24 December: a run, and a cleanup's mesh, goes on after the engine froze up to three times, not once; the fourth freeze ends it, its save kept. After the first freeze every engine page, in the service's browser and in the desktop app's own window, runs without TurboFan until the app is started again, and the log says so; a sketch step given up after 20 s counts as one. A change to a finished part goes on once, as before. Tried on the real engine with its page held up as the freeze holds it: found in 22 to 23 s, gone on with, the fourth said plainly. In Electron 45 the switch given to one window was measured to act there alone (a script loop 2.5 times slower in it, as fast as before in the next). Not tried: the real freeze itself, and the built desktop app. |
 | The page’s own test | run once on the first round together (8d8900d): 16 of 17, then 17 of 17; the one failure was the test reading the view before the part’s size had come. Both are mended since (the test waits for the model; the size stands from the start). To run once more on the whole at the end. |
 
 ## The engine's freeze: a report for Chromium, written and not sent

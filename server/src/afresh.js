@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // A run gone on with after the engine's page froze under it (pagewatch.js,
-// STUDIO.md W68): from its checkpoint, on a fresh page, once. A second freeze
-// in the same run ends it, said plainly, its checkpoint kept to pick up from.
-// A change to a finished part goes on the same way, from what its model had
-// done (pipeline.js runEdit); one of numbers is made again. So does a
-// cleanup's mesh (cloud/meshing.js).
+// STUDIO.md W68, W88): from its checkpoint, on a fresh page, up to three times;
+// the next freeze in the same run ends it, said plainly, its checkpoint kept to
+// pick up from. After the first, the page runs without the script compiler's
+// top tier, which is what froze it (engine.js afterFreeze).
+// A change to a finished part goes on the same way, once, from what its model
+// had done (pipeline.js runEdit); one of numbers is made again. A cleanup's
+// mesh (cloud/meshing.js) is made again up to three times.
 //
 // What a model was paid before the freeze is not asked for again where the
 // checkpoint holds it: the turns since the last one are (pipeline.js
 // CHECKPOINT_EVERY), and what they cost stays counted, in the run's own limit,
 // in the month's and in the report.
 
-/** How often the engine may freeze under a run before it is ended: once gone on with, no more. */
-const FREEZES = 2
+/**
+ * How often each is gone on with after a freeze: the owner's word for a run (24 December 2026), each time costing it at
+ * most the turns since its last save (pipeline.js CHECKPOINT_EVERY). A mesh costs time alone.
+ */
+export const GOES_ON = { run: 3, change: 1, mesh: 3 }
 
 const isFrozen = (err) => err?.frozen === true
 
@@ -31,25 +36,25 @@ export const orElse = (value) => (err) => {
 /** What the person reads of a freeze, by what it was in: a run, a change to a finished part, or a cleanup's mesh. */
 const WORDS = {
   run: {
-    second: (tool, at) => `The engine stopped answering a second time in this run, during ${tool}: the run stops here.${at ? ' Its last save is kept: pick it up from there.' : ' Start it again.'}`,
+    last: (tool, at) => `The engine stopped answering a fourth time in this run, during ${tool}: the run stops here.${at ? ' Its last save is kept: pick it up from there.' : ' Start it again.'}`,
     again: 'The run had not come to its first save: it starts over.',
     modelled: 'The run goes on from its last save, the modelling done.',
     turns: (n) => `The run goes on from its last save, ${n ? `after ${n} turns of modelling` : 'before modelling'}.`,
   },
   change: {
-    second: (tool) => `The engine stopped answering a second time in this change, during ${tool}: the change stops here. The part is as it was.`,
+    last: (tool) => `The engine stopped answering a second time in this change, during ${tool}: the change stops here. The part is as it was.`,
     again: 'The change is made again.',
     modelled: 'The change goes on from its last save, the model’s work done.',
     turns: (n) => (n ? `The change goes on from its last save, after ${n} turns of the model’s.` : 'The model had come to no save yet: it is asked again.'),
   },
   mesh: {
-    second: (tool) => `The engine stopped answering a second time while the mesh was made, during ${tool}: it is not made. The cleaned points are kept.`,
+    last: (tool) => `The engine stopped answering a fourth time while the mesh was made, during ${tool}: it is not made. The cleaned points are kept.`,
     again: 'The mesh is made again.',
   },
 }
 
 /**
- * attempt(ctx) with ctx as given, and once more after a freeze: job.resume says whether from its checkpoint or, where
+ * attempt(ctx) with ctx as given, and again after a freeze, as often as GOES_ON says: job.resume says whether from its checkpoint or, where
  * it had not come to one, from the start. steps: the checkpoint's { read(dir), write(dir, state) }, and added(a, b),
  * two uses of a model as one. what: 'run', 'change' or 'mesh', in the words said.
  */
@@ -76,7 +81,7 @@ export async function throughFreeze(job, ctx, attempt, steps, what = 'run') {
     } catch (err) {
       if (!isFrozen(err) || ctx.signal?.aborted) throw err
       const at = steps.read(job.dir)
-      if (n >= FREEZES) throw ended(words.second(err.tool, at))
+      if (n > GOES_ON[what]) throw ended(words.last(err.tool, at))
       // Without a checkpoint nothing was modelled, and the scan is prepared again; never a model asked from the start again.
       if (!at && (asked || job.handed)) throw ended(`The engine stopped answering during ${err.tool}, and this run has no save to go on from: start it again.`)
       if (at && used) steps.write(job.dir, { ...at, project: undefined, usage: steps.added(before, used) })

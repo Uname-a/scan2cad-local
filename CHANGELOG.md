@@ -7,6 +7,9 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A splined shaft whose body ends at the teeth's root is built as one.** With
+  nothing outside the root to clear away, its teeth were left to the profiles,
+  and came out with their sides off.
 - **A scan fused here says it is a trial.** Where the app puts a scan together
   itself from the scanner's saved frames, the window, the report, the
   inspection PDF and its data files say so beside the verdict, until that has

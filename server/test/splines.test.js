@@ -85,7 +85,7 @@ test('a curved side is an arc from the foot to the tip, bulging as the tooth doe
 
 /** The band as gears.js hands it on, and an engine that builds what it is told: normal, the way the sketch's plane faces. */
 const BAND = { teeth: 10, module: 3.5, helixDeg: 0, from: 2, to: 30, clearFrom: 0.6, clearTo: 0, tipDiameter: 38.1, rootDiameter: 31.8, axis: { origin: [0.5, 0, 0], dir: [0, 0, 1], zeroDir: [1, 0, 0] } }
-function engine({ refuse = null, normal = [0, 0, 1], chains = outline(TEN) } = {}) {
+function engine({ refuse = null, why = 'no', stuck = null, normal = [0, 0, 1], chains = outline(TEN) } = {}) {
   const calls = []
   let id = 0
   const tryCall = async (tool, args) => {
@@ -96,7 +96,8 @@ function engine({ refuse = null, normal = [0, 0, 1], chains = outline(TEN) } = {
     if (tool === 'section_get') return { json: { plane: { ...plane, basisV: [0, 1, 0] }, chains: chains.map((c, index) => ({ index, closed: true, sheet: c.points.map(([x, y]) => [x + 0.5, y]) })) } }
     if (tool === 'element_construct') return { json: { element: { id: ++id } } }
     if (tool === 'history_checkpoint') return { json: { checkpoint: 'c' } }
-    if (tool === 'reverse_feature_add' && args.feature.name === refuse) return { json: { status: 'failed', failed: [{ message: 'no' }] } }
+    if (tool === 'reverse_feature_add' && args.feature.name === refuse) return { json: { status: 'failed', failed: [{ message: why }] } }
+    if (tool === 'reverse_feature_remove' && args.feature === stuck) return null
     return { json: { status: 'ok' } }
   }
   return { tryCall, calls, made: () => calls.filter((c) => c.tool === 'reverse_feature_add').map((c) => c.args.feature) }
@@ -117,6 +118,26 @@ test('the spline is put on: cleared to the root circle, one tooth stood up, patt
   await splineOnto({ tryCall: back.tryCall, body: 'Body turned', axis: 'z', band: BAND, tooth, name: 'Spline' })
   assert.deepEqual([back.made()[1].extent.from, back.made()[1].extent.to], [-28, 0.6])
   assert.match((await splineOnto({ tryCall: engine({ refuse: 'Spline teeth' }).tryCall, body: 'b', axis: 'z', band: BAND, tooth, name: 'Spline' })).refused, /^Spline teeth: no$/)
+})
+
+test('on a body turned at the teeth’s root there is nothing to clear: the cut goes again and the teeth are put on', async () => {
+  const tooth = { angle: 0, half: 3, slope: 0, tip: 19, root: 16 }
+  const why = 'Spline clear meets nothing of Body turned — the cut took nothing out. Check where it stands against the body and how far it reaches.'
+  const put = async (more) => {
+    const e = engine({ refuse: 'Spline cleared', why, ...more })
+    const got = await splineOnto({ tryCall: e.tryCall, body: 'Body turned', axis: 'z', band: BAND, tooth, name: 'Spline' })
+    return { ...got, removed: e.calls.filter((c) => c.tool === 'reverse_feature_remove').map((c) => c.args.feature), last: e.made().at(-1) }
+  }
+  const good = await put()
+  assert.equal(good.refused, undefined)
+  assert.deepEqual(good.removed, ['Spline cleared', 'Spline clear', 'Spline ring'])
+  assert.deepEqual(good.features, ['Spline tooth outline', 'Spline tooth', 'Spline teeth', 'Spline'])
+  assert.deepEqual([good.last.op, good.last.body, good.last.tool], ['join', 'Body turned', 'Spline teeth'])
+  // Any other refusal of that cut is one, and so is a clearing body that would not go.
+  const other = await put({ why: 'The cut left no closed solid.' })
+  assert.match(other.refused, /^Spline cleared: The cut left no closed solid\.$/)
+  assert.deepEqual(other.removed, [])
+  assert.match((await put({ stuck: 'Spline clear' })).refused, /^Spline cleared: /)
 })
 
 test('a spline is kept only where the part fits better with it, and taken back otherwise', async () => {

@@ -57,6 +57,26 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   clearance". Each has how far off it is in the scan's own scatter; what the scan
   cannot tell from exact is ticked. The fits are drawn over the scan first, with
   how far each face then lies off, and OK makes them all in one step.
+- **The sketch editor draws more, and changes what is drawn.** Slot, polygon,
+  ellipse and text; mirror, offset, a row, copies round a point, extend, split
+  and chamfer of the pieces picked, in a window too. *Trace* takes a stroke along
+  the scan's cut and puts a line, an arc or a curve on just that stretch, or a
+  circle, a rectangle, a slot or a hexagon where it goes all the way round. In
+  Studio *Part's edges* takes in edges of the part. And Done in Studio no longer
+  moves a sketch by joining ends that only lay near each other.
+- **Sketches go to CAD with their relations and sizes.** The FreeCAD macro, the
+  Fusion script and add-in and the SOLIDWORKS macro now hold a sketch's pieces as
+  the part does, with sizes tied to the parameters; what a program refuses is named
+  and its pieces are held where they lie. Run in FreeCAD; not yet in the other two.
+- **A smooth surface through a region, seen as you set it.** Studio's *Fit a
+  surface* draws the net on the scan with how far it lies off as you move two
+  sliders or drag how far it reaches.
+- **Patch networks drawn on the scan.** With *Draw a patch network* you click curves
+  along the scan in Studio: each region they close is filled at once, and points,
+  curves, creases and spans are changed in the view.
+- **Studio at 1000 px wide:** a tool's box now opens over the lists where the accuracy
+  panel is open, so that the part stays in view. A box that makes several things
+  leaves none of them where one fails.
 - **How far the scan is off, while you drag.** *Accuracy* at the foot of Studio
   opens a panel that stays open: the share within the tolerance, a histogram,
   the worst places, and the scan in its colours over the part. As you drag an

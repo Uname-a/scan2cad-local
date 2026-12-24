@@ -18,6 +18,7 @@ import { alignForm } from './align.js'
 import { drawAnswer } from './answer.js'
 import { jobId } from './api.js'
 import { COMMANDS, commandOf } from './commands.js'
+import { networkForm } from './networkform.js'
 import { patchForm } from './patchform.js'
 import { folded } from './plaintext.js'
 import { pickTaken, schemaForm } from './form.js'
@@ -76,6 +77,7 @@ const OWN = {
   ...Object.fromEntries(Object.keys(WIZARDS).map((k) => [`wizard-${k}`, { form: wizardForm(k), ok: mark('OK'), wait: mark('Nothing is built yet: pick on the scan first'), then: (r) => joinSteps(r.from, session.state.steps) }])),
   'wizard-all': { form: everyForm, ok: mark('Keep'), wait: mark('Nothing is made yet'), then: (r) => joinSteps(r.from, session.state.steps) },
   'as-meant': { form: asMeantForm, ok: mark('OK'), wait: mark('Pick faces of the scan first'), then: (r) => joinSteps(r.from, session.state.steps) },
+  network: { form: networkForm, ok: mark('Keep'), wait: mark('No region is closed yet'), then: (r) => joinSteps(r.from, session.state.steps) },
   patch: { form: patchForm, ok: mark('OK'), wait: mark('Pick a region of the scan first'), then: () => {} },
   align: { form: alignForm, ok: mark('OK'), wait: mark('Nothing turns the scan yet'), then: () => refreshShape() },
 }

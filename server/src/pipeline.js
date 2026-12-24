@@ -58,6 +58,7 @@ import { checkScan } from './scancheck.js'
 import { describePieces, mergePieces, piecesOf } from './pieces.js'
 import { apart } from './cloud/work.js'
 import { describeCleaned } from './cloud/beforerun.js'
+import { changedByHand, cleanWhole, describeWhole } from './cloud/wholeclean.js'
 import { densifySparse } from './densify.js'
 import { standardSizes } from './standards.js'
 import { datumArgs, describe as describeAxes, isIdentity, isOblique, valid as validAxes } from './axes.js'
@@ -448,7 +449,7 @@ async function runJob(job, ctx, run = {}) {
     if (job.handed) {
       delete result.resumed
       log('The part modelled by hand in Studio: to be checked, measured and exported')
-    } else log(`Picked up where the last run stopped: the checkpoint saved ${resume.turns ? `after ${resume.turns} turns of modelling` : 'before modelling'}`)
+    } else log(`Picked up where the last run stopped: the checkpoint saved ${resume.turns ? `after ${resume.turns} turns of modelling` : resume.modelled ? 'once the part was built' : 'before modelling'}`)
     // Hints, caliper readings or the scan's preparation changed while it was paused: the run goes on with those it began
     // with, and says so rather than dropping them without a word (jobs.js, AUDIT-2026-11-30 J10).
     const unused = changedWords(job.changedSince)
@@ -531,7 +532,40 @@ async function runJob(job, ctx, run = {}) {
   /** A cleaned copy's file name → the piece's own, and its units as read. */
   const cleanedAs = new Map()
   const pieceName = (file) => cleanedAs.get(path.basename(file))?.name ?? path.basename(file)
-  const toClean = (s.cleaning?.beforeRuns === true || job.cleanFirst === true) && job.purpose !== 'clean' ? (pieces.length > 1 ? pieces : [scanFile ?? picked.cloud]).filter((f) => f && !/\.(step|stp)$/i.test(f)) : []
+  const cleanFirst = s.cleaning?.beforeRuns === true || job.cleanFirst === true
+  let toClean = cleanFirst && job.purpose !== 'clean' ? (pieces.length > 1 ? pieces : [scanFile ?? picked.cloud]).filter((f) => f && !/\.(step|stp)$/i.test(f)) : []
+  // A raw capture takes the whole one click instead (CLEANUP.md K80, cloud/wholeclean.js), and is modelled from the
+  // mesh it ends in; so does a cleanup of this part changed by hand, whatever Settings say now. Not a check against a
+  // CAD part, whose scan is measured as it was taken, nor pieces placed by the person's own points.
+  if ((toClean.length || changedByHand(job.dir)) && !ref && !job.piecePairs && job.purpose !== 'clean') {
+    const clouds = job.pieces && !picked.mesh ? piecesOf(picked.clouds) : []
+    const files = (clouds.length > 1 ? clouds : pieces.length > 1 ? pieces : [scanFile ?? picked.cloud]).filter((f) => f && !/\.(step|stp)$/i.test(f))
+    stage('cleanfirst', 3)
+    try {
+      const w = files.length ? await cleanWhole({ job, files }, { engine, settings, log, signal }) : { whole: false, why: 'no scan to clean' }
+      if (w.whole) {
+        // Beside the scans, as every copy a run makes: the engine keeps its work folder where the scan it opened lies.
+        const copy = path.join(inputDir, `${CLEANED}${path.parse(files[0]).name}.stl`)
+        fs.copyFileSync(w.file, copy)
+        if (!scanFile) cloudFile = w.cloud
+        scanFile = copy
+        cleanedUnits = { units: 'mm', from: 'put in mm when it was cleaned' }
+        toClean = []
+        // Aligned and merged by the cleanup: one scan from here.
+        pieces.length = 0
+        result.whole = { ...w.summary, by: w.by, at: w.at }
+        result.cleaned = [{ file: files.map((f) => path.basename(f)).join(', '), points: w.summary.points, kept: w.summary.kept, steps: w.summary.steps, found: w.summary.found }]
+        result.prep.push(describeWhole(w.summary, w.by))
+        log(`Cleaned whole before modelling: ${(w.summary.points - w.summary.kept).toLocaleString('en')} of ${w.summary.points.toLocaleString('en')} points taken away`)
+      } else log(`Not cleaned whole before modelling: ${w.why}`)
+    } catch (err) {
+      // A cleanup the person changed or answered is what the part is to be made of: not modelled without it.
+      if (err.code === 'cancelled' || signal?.aborted || changedByHand(job.dir)) throw err
+      const said = `The scan could not be cleaned whole before modelling (${err.message}): only what is surely not the part is taken away.`
+      result.warnings.push(said)
+      log(said)
+    }
+  }
   if (toClean.length) {
     stage('cleanfirst', 3)
     result.cleaned = []
@@ -1003,14 +1037,17 @@ async function runJob(job, ctx, run = {}) {
   result.scanChecks.push(...pieceWarnings.map((text) => ({ kind: 'pieces', text })))
   for (const c of result.scanChecks) result.warnings.push(c.text)
   // Asked to check the axes before modelling: stop here, the scan's points
-  // written for the 3D view, until the person confirms or turns them.
-  if (job.checkAxes && !job.axesConfirmed) {
+  // written for the 3D view, until the person confirms or turns them. So does a scan cleaned whole where the cleanup
+  // is unsure of what it took (CLEANUP.md K80), until the person goes on or changes the cleanup.
+  const unsure = result.whole?.by === 'app' && result.whole.unsure.length > 0 && job.cleanConfirmed !== result.whole.at
+  if ((job.checkAxes && !job.axesConfirmed) || unsure) {
+    result.waitFor = unsure ? 'cleaned' : 'axes'
     await tryCall('export_cloud', { format: 'ply', path: path.join(job.dir, 'scan-points.ply') }, { quiet: true })
     result.status = 'waiting'
     result.bounds = bounds
     clock.stop()
     writeJson(job.dir, 'result.json', result)
-    log('Waiting: check the axes in the 3D view, then model')
+    log(unsure ? `Waiting: the cleanup is unsure of ${result.whole.unsure.length} place${result.whole.unsure.length === 1 ? '' : 's'}; go on as it is, or open the cleanup` : 'Waiting: check the axes in the 3D view, then model')
     return result
   }
 
@@ -1127,7 +1164,7 @@ async function modelAndFinish({ engine, settings, s, job, result, call, tryCall,
   }
   // The person's own AI agent (external.js), through the app's MCP server: no model of the app's own is called.
   const external = s.llm?.provider === 'external' && s.pipeline?.useLlm !== false
-  // Its model had finished when the run was cut short: asked nothing again (saved so, below).
+  // Its model, or the built-in route, had finished when the run was cut short: nothing of it is made again (saved so, below).
   const modelled = resume?.modelled === true
   const chosen = external || modelled ? null : await configureLlm(settings, { log, warn: (w) => (result.warnings.push(w), log(w)) })
   const llm = chosen?.llm ?? null
@@ -1148,8 +1185,8 @@ async function modelAndFinish({ engine, settings, s, job, result, call, tryCall,
     result.hand = { did: handSteps(job.handed.did) }
     await waitForBodies(call, { log, signal, solidMs: 10000 }).catch((err) => (err.code === 'no_solid' ? null : Promise.reject(err)))
   } else if (modelled) {
-    route = 'agent'
-    log('The model had finished the part: it is checked, measured and exported from there')
+    route = resume.route ?? 'agent'
+    log(`${route === 'agent' ? 'The model had finished the part' : 'The part was built already'}: it is checked, measured and exported from there`)
     await waitForBodies(call, { log, signal, solidMs: 10000, busyMs: REOPEN_LIMIT_MS }).catch((err) => (err.code === 'no_solid' ? null : Promise.reject(err)))
   } else if (external) {
     route = 'agent'
@@ -1300,6 +1337,11 @@ ${resumeNote(resume)}` : opening}`
           : 'The built-in route found no plane the part is the mirror of itself across to make it whole by: it is modelled as scanned, break and all. An AI model rebuilds it otherwise: set one up, then run again.',
       )
     check = (await tryCall('reverse_body_check', {}))?.json
+    // The route's part saved as a model's is: minutes of work, and made again it need not come out the same.
+    if (hasBody()) {
+      const saved = await tryCall('project_save', { path: path.join(job.dir, 'checkpoint.bananascan') }, { quiet: true })
+      if (saved) writeCheckpoint(job.dir, { result, qa, inspect, align, bounds, tol, turns: result.agent?.usage?.turns ?? 0, usage: result.agent?.usage ?? null, modelled: true, route })
+    }
   }
   // A small closed body the model left beside its part — a piece a cut split off — set aside before the snaps, the
   // angles, the review and the exports read it as part of the part (setAsideLeftovers). Not a replacement piece's two
@@ -3237,7 +3279,7 @@ export function scanFactsNote(f) {
   lines.push(`- Extent between the end faces the scanner saw: ${f.ends.map((e, i) => `${names[i]} ${r(e.lo)} to ${r(e.hi)}`).join(', ')} mm.`)
   if (f.turn) {
     const others = [(f.turn.axis + 1) % 3, (f.turn.axis + 2) % 3]
-    lines.push(`- Turned: its sides' normals run ${Math.round(100 * f.turn.share)} % through one axis along ${names[f.turn.axis]}, at ${names[others[0]]} ${r(f.turn.center[0])}, ${names[others[1]]} ${r(f.turn.center[1])} — a revolve may model it.`)
+    lines.push(`- Turned: its sides' normals${f.turn.over ? `, averaged over ${r(f.turn.over)} mm,` : ''} run ${Math.round(100 * f.turn.share)} % through one axis along ${names[f.turn.axis]}, at ${names[others[0]]} ${r(f.turn.center[0])}, ${names[others[1]]} ${r(f.turn.center[1])} — a revolve may model it.`)
   }
   for (const l of f.levels) lines.push(`- Stacked across ${l.axis.toUpperCase()}: flat faces at ${l.at.map(r).join(', ')} mm, each slab between two of them an outline of its own.`)
   if (f.holes.length) {
@@ -3514,7 +3556,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
           snapsBy.set(sketch, snapsWere)
         }
       }
-      log(`Turned about ${AXES[turn.axis].axis.toUpperCase()} (${turn.share === null ? "its gear's axis" : `its sides' normals ${Math.round(100 * turn.share)} % through one axis`}), half its profile revolved: ${score}% of the scan within ±${T} mm`)
+      log(`Turned about ${AXES[turn.axis].axis.toUpperCase()} (${turn.share === null ? "its gear's axis" : `its sides' normals${turn.over ? `, averaged over ${Number(turn.over.toFixed(2))} mm,` : ''} ${Math.round(100 * turn.share)} % through one axis`}), half its profile revolved: ${score}% of the scan within ±${T} mm`)
       tried.push({ axis: 'turned', withinT: score, span: hi - lo, revolve: true, rms })
       for (const element of [p0, p1, axisId]) await tryCall('element_set_visible', { element, visible: false }, { quiet: true })
     } else {

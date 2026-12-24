@@ -452,8 +452,9 @@ export function baseMask(cloud, { point, normal, tolerance, above = 0, keepWalls
  * of the bracket in the AI model's trial, the bottom 0.1 mm of every side). A point in the band is the part's when the
  * part carries straight on above it: the points just over the band, seen down the plane's normal, mark where the walls
  * stand, and a point of the band within a cell or so of one (cells a quarter of the point spacing) stays. The table
- * round the foot lies beside the walls, not under them, so it goes; a strip of it about half a spacing wide stays with
- * the foot. Only what stands within twelve spacings of the base marks a wall: the table under an overhang higher
+ * round the foot lies beside the walls, not under them, so it goes; a strip of it about half a spacing wide would stay
+ * with the foot, and a mesh made of it flares out there (a plate 8 mm thick came out 9.6, K80): with normals, a point
+ * that faces as the base does is the base's, a wall's faces across it. Only what stands within twelve spacings of the base marks a wall: the table under an overhang higher
  * than that still goes.
  */
 function keepWallFeet(cloud, mask, { normal, d, top, spacing }) {
@@ -492,8 +493,11 @@ function keepWallFeet(cloud, mask, { normal, d, top, spacing }) {
     if (h <= slab) walls.add(key(i))
   }
   if (!walls.size) return
+  const N = cloud.normals
   for (let i = 0; i < n; i++) {
     if (!mask[i]) continue
+    // Within some 30° of the base's own normal (a wall leaning in as far as 60° keeps its foot).
+    if (N && nx * N[3 * i] + ny * N[3 * i + 1] + nz * N[3 * i + 2] > 0.86 * Math.hypot(N[3 * i], N[3 * i + 1], N[3 * i + 2])) continue
     const [a, b] = ij(i)
     for (let da = -1; da <= 1 && mask[i]; da++) {
       for (let db = -1; db <= 1; db++) {

@@ -105,7 +105,9 @@ export function renderJobs() {
       : j.status === 'running'
         ? `${stageWord(j.stage)}${j.usage && level() === 'engineer' ? ` · ${tn(j.usage.turns, '{n} turn', '{n} turns')}` : ''}`
         : j.status === 'waiting'
-          ? t('Check the axes, then build')
+          ? j.waitFor === 'cleaned'
+            ? t('Look at what the cleanup took')
+            : t('Check the axes, then build')
           : j.status === 'byhand'
           ? t('Ready to model in Studio')
           : j.status === 'draft' && j.splitInto

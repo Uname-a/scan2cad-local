@@ -45,6 +45,33 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   parts: which operation, on which part, with its fields, the engine's words
   and how long it took, the ones that fail most first, and all of them as a
   CSV. It is kept beside your parts and sent nowhere.
+- **A part built without an AI model is no longer lost to a frozen engine.**
+  It is saved as soon as it is built, as an AI model's part already was, so
+  an engine that stops answering in the last checks costs those checks, not
+  the part. It was built again from the start, and could come out worse.
+- **One press from a raw capture to its STEP.** With "Clean the scan before
+  modelling" on (Settings › Pipeline, still off unless chosen), a scan for CAD
+  that has its table, marker blocks or a clamp in it, comes in several scans,
+  or was fused from its scanner's frames now gets the whole of Clean a scan
+  first, then is modelled, in one job: from New scan, the inbox and the
+  command line alike. The part says what was taken ("Cleaned first: 81 % of
+  the points taken away"). "Open the cleanup" shows it; change it there, press
+  "Build the part again", and the part before is kept as a version. Where the
+  cleanup is unsure of something it took, the part waits for you: "Open the
+  cleanup" asks one place at a time, and the last answer builds the part.
+- **A turned part on a rough scan is found as one** without an AI model. It is
+  told by its sides all facing one axis, and a rough mesh's normals miss it by
+  a few degrees each: they are now averaged over a small patch where they do
+  not meet as read. A part that was found before, or is not turned, is built
+  as it was.
+- **A part cleaned off its table is no longer too tall.** The last ring of
+  table points round its foot stayed with it, and the mesh flared out there: a
+  plate 8 mm thick came out 9.6 mm. The ring now goes, told by which way its
+  points face. A scan without normals keeps it.
+- **A finished mesh is no longer cut as if marker blocks stood round it.**
+  "Clean the scan before modelling" took 41 % of the triangles of a clean CAD
+  export, and some of two other finished meshes. What is joined to the part by
+  the mesh's own triangles is now left.
 - **Several parts in one scan are modelled each by itself.** Two halves laid
   on one table were modelled as one part, or the smaller was dropped. A scan
   that holds more than one part now says so before it starts, with each part

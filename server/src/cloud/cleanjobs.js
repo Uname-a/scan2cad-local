@@ -21,6 +21,7 @@ import { classifyInputs } from '../meshprep.js'
 import { languageOf, sizesOf } from '../locale.js'
 import { reportHtml, reportOf, writeReport } from './cleanreport.js'
 import { unsureWords } from './selfcheck.js'
+import { keepChanged, openWhole, readWhole } from './wholeclean.js'
 import { markerFilesIn } from './markerfile.js'
 import { MAX_INSIDE, MIN_OVERLAP } from './register.js'
 import { ListPictures } from '../listpicture.js'
@@ -42,10 +43,12 @@ export function scansIn(inputDir) {
 }
 
 /** A file's size and time: whether it has changed since it was read. */
-const stamp = (file) => {
+export const stampOf = (file) => {
   const st = fs.statSync(file)
   return { size: st.size, mtimeMs: st.mtimeMs }
 }
+/** The same stamp: a file copied with its time keeps it to under a microsecond only, never to the last digit. */
+export const sameStamp = (a, b) => a?.size === b?.size && Math.abs((a?.mtimeMs ?? NaN) - (b?.mtimeMs ?? NaN)) < 1
 
 /** The settings, whether ctx holds the store or the values. */
 const settingsOf = (ctx) => (typeof ctx.settings?.get === 'function' ? ctx.settings.get() : ctx.settings) ?? {}
@@ -196,8 +199,8 @@ export async function runClean(spec, ctx) {
   let state = readState(dir)
   const same = state.scans.length === files.length && files.every((f, k) => {
     const s = state.scans[k]
-    const now = stamp(f)
-    return s && s.name === path.basename(f) && s.source?.size === now.size && s.source?.mtimeMs === now.mtimeMs
+    const now = stampOf(f)
+    return s && s.name === path.basename(f) && sameStamp(s.source, now)
   })
   const out = path.join(dir, 'out', cleanedName(spec.name))
   if (!same) {
@@ -205,7 +208,7 @@ export async function runClean(spec, ctx) {
     const scans = await apart('import', { jobDir: dir, files, units: spec.units ?? null }, { log, signal })
     // The poses, shown and locked a scan kept by its file's name, should the same files be read again.
     const was = new Map(state.scans.map((s) => [s.name, s]))
-    state = { ...state, scans: scans.map((s, k) => ({ ...s, source: stamp(files[k]), ...(was.has(s.name) ? { pose: was.get(s.name).pose, visible: was.get(s.name).visible, locked: was.get(s.name).locked } : {}) })) }
+    state = { ...state, scans: scans.map((s, k) => ({ ...s, source: stampOf(files[k]), ...(was.has(s.name) ? { pose: was.get(s.name).pose, visible: was.get(s.name).visible, locked: was.get(s.name).locked } : {}) })) }
   } else log('The scans as read before: not read again')
   if (!same || !resultIsFor(dir, state) || !fs.existsSync(out)) {
     stage('steps', 40)
@@ -505,18 +508,62 @@ export class CleanJobs {
    * Returns the new part's summary.
    */
   modelIt(id, { purpose = 'cad' } = {}) {
+    // The cleanup of a part (openFor below): its mesh goes back to that part, while the part is there.
+    const of = this.jobs.get(id)?.cleanOf?.id
+    const part = of ? this.jobs.get(of) : null
+    if (part) return this.#backTo(id, part)
     return this.#one(id, async () => {
       const job = this.#job(id)
-      const dir = this.#dir(id)
-      const state = readState(dir)
-      const meshFile = state.mesh.current?.files?.find((f) => /\.stl$/i.test(f))
-      if (!meshFile) throw Object.assign(new Error('Make the mesh first: the CAD part is made from it.'), { status: 409 })
-      if (state.mesh.stale) throw Object.assign(new Error('The points changed since the mesh was made: make it again first.'), { status: 409 })
-      const from = path.join(dir, 'out', meshFile)
-      if (!fs.existsSync(from)) throw Object.assign(new Error('Make the mesh first: the CAD part is made from it.'), { status: 409 })
+      const from = this.#meshReady(this.#dir(id))
       const made = this.jobs.create({ name: job.name, description: job.description, fields: job.fields ?? null, tolerance: job.tolerance, units: 'mm', purpose: MODEL_PURPOSES.includes(purpose) ? purpose : 'cad', source: 'cleanup', group: job.group })
       fs.copyFileSync(from, this.jobs.inputPath(made.id, path.basename(from)))
       return this.jobs.summary(this.jobs.start(made.id))
+    })
+  }
+
+  /** A mesh ready to be modelled: made, and of the points as they stand. Else it throws. */
+  #meshReady(dir) {
+    const state = readState(dir)
+    const f = state.mesh.current?.files?.find((x) => /\.stl$/i.test(x))
+    if (!f || !fs.existsSync(path.join(dir, 'out', f))) throw Object.assign(new Error('Make the mesh first: the CAD part is made from it.'), { status: 409 })
+    if (state.mesh.stale) throw Object.assign(new Error('The points changed since the mesh was made: make it again first.'), { status: 409 })
+    return path.join(dir, 'out', f)
+  }
+
+  /**
+   * A part's own cleanup, made of its raw capture before it was modelled (CLEANUP.md K80, wholeclean.js), opened as a
+   * cleanup to look at and change: the one opened before, where it is still of that cleanup, else a copy of it.
+   */
+  openFor(partId) {
+    const part = this.jobs.get(partId)
+    if (!part) throw Object.assign(new Error('No such job'), { status: 404 })
+    if (part.status === 'queued' || part.status === 'running') throw Object.assign(new Error('Wait for the part to finish first.'), { status: 409 })
+    const at = readWhole(this.#dir(partId))?.at ?? null
+    const open = this.jobs.list().find((j) => j.cleanOf === partId && this.jobs.get(j.id).cleanOf.at === at && !['failed', 'cancelled'].includes(j.status))
+    if (at && open) return open
+    const made = this.jobs.create({ name: part.name, description: part.description, tolerance: part.tolerance, units: part.units, purpose: 'clean', source: 'part', cleanOf: { id: partId, at }, capture: part.capture ?? null })
+    try {
+      openWhole(this.#dir(partId), this.#dir(made.id))
+    } catch (err) {
+      this.jobs.remove(made.id, { forever: true })
+      throw err
+    }
+    // Run once, as any cleanup is: its scans and steps are as played, so nothing is read or taken again.
+    return this.jobs.summary(this.jobs.start(made.id))
+  }
+
+  /**
+   * A part's cleanup sent back to it: the part built again from its mesh, the part before kept as a version. settled: by
+   * the last answer, whose points the mesh may not follow yet: the part's run makes it again first (wholeclean.js).
+   */
+  #backTo(id, part, { settled = false } = {}) {
+    return this.#one(id, async () => {
+      const job = this.#job(id)
+      if (!settled) this.#meshReady(this.#dir(id))
+      if (part.status === 'queued' || part.status === 'running') throw Object.assign(new Error('The part is being built: wait for it to finish first.'), { status: 409 })
+      job.cleanOf = { id: part.id, at: keepChanged(this.#dir(part.id), this.#dir(id)) }
+      this.jobs.log(id, settled ? `Every place is settled: ${part.name} is built from this cleanup` : `Sent back to ${part.name}: the part is built again from this mesh`)
+      return this.jobs.summary(this.jobs.start(part.id))
     })
   }
 
@@ -558,11 +605,24 @@ export class CleanJobs {
     return this.change(id, (s) => changeScan(s, k, body))
   }
 
-  /** What the one click was unsure of answered (findings.js, CLEANUP.md K81): is 'keep', 'take', or null to ask again. */
+  /**
+   * What the one click was unsure of answered (findings.js, CLEANUP.md K81): is 'keep', 'take', or null to ask again. In
+   * the cleanup of a part that waits for these answers (K80), the last one sends it back: the part goes on, and the view
+   * names it (sentTo).
+   */
   answer(id, finding, is) {
     return this.change(id, (s) => answer(s, finding, is)).then((v) => {
       this.jobs.log(id, answerWords(v.findings.find((f) => f.id === finding), is))
-      return v
+      const part = this.jobs.get(this.jobs.get(id)?.cleanOf?.id)
+      if (is === null || part?.status !== 'waiting' || part.waitFor !== 'cleaned' || v.findings.some((f) => !f.answered)) return v
+      return this.#backTo(id, part, { settled: true }).then(
+        () => ({ ...v, sentTo: part.id }),
+        // The answer is kept all the same: the part is sent for by hand.
+        (err) => {
+          this.jobs.log(id, `Every place is settled, but ${part.name} could not be built from it: ${err.message}`)
+          return v
+        },
+      )
     })
   }
 

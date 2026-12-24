@@ -711,7 +711,7 @@ const NOTICE = {
   changed: (j) => t('{name}: changed as asked — {pct} % of the scan within ±{T} mm. The STEP is ready.', fig(j)),
   failed: (j) => (j.error ? t('{name} failed: {error}', { name: j.name, error: j.error }) : t('{name} failed: see its log', { name: j.name })),
   byhand: (j) => t('{name} is ready: model it in Studio.', { name: j.name }),
-  waiting: (j) => t('{name} is waiting: check its axes in the 3D view, then model.', { name: j.name }),
+  waiting: (j) => (j.waitFor === 'cleaned' ? t('{name} is waiting: look at what its cleanup took, then go on.', { name: j.name }) : t('{name} is waiting: check its axes in the 3D view, then model.', { name: j.name })),
 }
 
 /**

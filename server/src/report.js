@@ -16,6 +16,7 @@ import { LOOSER_FACTOR } from './looser.js'
 import { checkWords } from './scancheck.js'
 import { mark } from '../public/i18n.js'
 import { sizesIn } from '../public/lengths.js'
+import { placesOf, wrongAt } from '../public/places.js'
 import { fieldLines } from './partfields.js'
 import { captureWords } from './capture/words.js'
 import { surenessWords } from './sureness.js'
@@ -423,7 +424,9 @@ export function renderReport(r, { brand = null, lang = 'en', sizes = 'mm' } = {}
   const open = [...(f?.open ?? [])]
   if (r.review?.places?.length) {
     L.push(`## ${t('Largest remaining deviations')}`, '', ...head('#', mark('Kind'), 'mm³', mark('Depth mm'), mark('Where')))
-    for (const p of r.review.places) L.push(`| ${p.n} | ${p.kind === 'missing' ? t('missing') : p.kind === 'excess' ? t('excess') : p.kind} | ${sz.volume(p.mm3, 0)} | ${sz.num(p.maxDepth, 2)} | (${(p.at ?? []).map((x) => sz.num(x, 1)).join(', ')}) |`)
+    // As the inspection PDF and the page say it: a face that only stands off the scan (the engine's "off") by the side the scan lies on.
+    const said = placesOf(r.review)
+    for (const [i, p] of r.review.places.entries()) L.push(`| ${p.n} | ${wrongAt(said[i], t, { inspect: Boolean(r.inspect) })} | ${sz.volume(p.mm3, 0)} | ${sz.num(p.maxDepth, 2)} | (${(p.at ?? []).map((x) => sz.num(x, 1)).join(', ')}) |`)
     L.push('')
   }
   if (open.length) {

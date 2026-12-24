@@ -25,6 +25,14 @@ test('the model’s cost is in dollars, the whole run’s and each model’s (AU
   assert.doesNotMatch(renderReport({ ...base, agent: { model: 'a', usage: { ...usage, costKnown: false, byModel: {} }, finish: {} } }), /\$1\.31/)
 })
 
+test('a place off the scan is said in words, by the side the scan lies on, as the inspection PDF says it (STUDIO.md W45)', () => {
+  const at = { mm3: 1, maxDepth: 0.3, at: [1, 2, 3] }
+  const places = [{ n: 1, kind: 'off', mean: 0.2, ...at }, { n: 2, kind: 'off', mean: -0.2, ...at }, { n: 3, kind: 'excess', ...at }]
+  const kinds = (more) => [...renderReport({ ...base, ...more, review: { ...base.review, places } }).matchAll(/^\| \d \| ([^|]+) \| 1 \|/gm)].map((m) => m[1])
+  assert.deepEqual(kinds(), ['Material missing', 'Material extra', 'Material extra'])
+  assert.deepEqual(kinds({ inspect: { reference: 'a.step', fit: null } }), ['Beyond the CAD part', 'Short of the CAD part', 'Short of the CAD part'])
+})
+
 test('a part built moulded is not also called sheet metal by the scan check (AUDIT-2026-11-30 R5)', () => {
   // As the fridge bracket's run had it: the scan check's two skins, the model's moulded part.
   const r = { ...base, agent: { model: 'm', finish: { archetype: 'injection-moulded bracket', summary: 'A moulded bracket.' } } }

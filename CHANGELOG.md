@@ -7,6 +7,15 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A symmetric part keeps its numbers to change.** A part the built-in route
+  drew as half and its mirror ended with no sketch dimensions and no
+  parameters: the half lost its joined corners, came apart once it was
+  dimensioned, and everything was taken back. The half now keeps the corners
+  and directions it had and is held on a centreline, so a size changed moves
+  both sides alike, and its sizes are the half's (40 mm from the middle for a
+  plate 80 mm wide). A dimension the part will not build on is left off on
+  its own, and where only the dimensions or only the parameters would spoil
+  the fit, the other is kept.
 - **A run outlives more than one freeze of the engine.** It goes on from its
   last save up to three times, where the second freeze used to end it. After
   the first, the engine runs without the part of the browser that freezes it,

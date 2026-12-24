@@ -19,6 +19,15 @@ const round = (x) => Number(x.toFixed(DECIMALS))
 const DIMENSIONED = new Set(['length', 'radius', 'diameter'])
 
 /**
+ * The lines closing a sketch drawn as half (mirror.js halveSketch): held along its centreline, a construction line. Their
+ * lengths follow from the outline they close, so they get no dimension of their own. Returns entity ids.
+ */
+function closingLines(sketch) {
+  const guides = new Set((sketch?.entities ?? []).filter((e) => e.construction).map((e) => e.id))
+  return new Set((sketch?.constraints ?? []).filter((c) => c.kind === 'collinear' && guides.has(c.on?.line)).map((c) => c.line))
+}
+
+/**
  * The dimensions a fitted sketch gets: one per piece not dimensioned yet —
  * a line's length, an arc's radius, a circle's diameter — numbered from the
  * sketch's next free id. sketch: { entities, constraints, nextId }.
@@ -26,7 +35,7 @@ const DIMENSIONED = new Set(['length', 'radius', 'diameter'])
 export function sketchDimensions(sketch) {
   const done = new Set((sketch?.constraints ?? []).filter((c) => DIMENSIONED.has(c.kind)).map((c) => c.entity))
   // The lengths a closed loop already says: left off, or the sketch is defined twice over.
-  const implied = impliedLengths(sketch)
+  const implied = new Set([...impliedLengths(sketch), ...closingLines(sketch)])
   let id = Number(sketch?.nextId) || 1 + Math.max(0, ...(sketch?.entities ?? []).map((e) => e.id), ...(sketch?.constraints ?? []).map((c) => c.id ?? 0))
   const out = []
   for (const e of sketch?.entities ?? []) {
@@ -51,7 +60,11 @@ const ARC_END = (e, t) => [e.c[0] + e.r * Math.cos(e.start + t * e.sweep), e.c[1
  * lines left off are taken one per direction, the last of each, so the two
  * left are not parallel. A snapped profile (snap.js) is mostly such loops:
  * dimensioned whole, every edit of it was refused as over-defined and tried
- * again in halves, seconds an edit on a long part. Returns entity ids.
+ * again in halves, seconds an edit on a long part. A sketch drawn as half
+ * is closed along its centreline by lines with no length of their own
+ * (closingLines): each run of pieces from the centreline back to it says one
+ * thing alone, that it ends as far out as it began, so one length follows
+ * from the rest, of a line not along the centreline. Returns entity ids.
  */
 export function impliedLengths(sketch) {
   const entities = (sketch?.entities ?? []).filter((e) => !e.construction)
@@ -71,6 +84,11 @@ export function impliedLengths(sketch) {
     else if (['parallel', 'perpendicular', 'angle'].includes(c.kind) && c.a !== undefined && c.b !== undefined) tie(c.a, c.b)
     else if (c.kind === 'tangent' && c.a !== undefined && c.b !== undefined) for (const x of [c.a, c.b]) tangents.set(x, (tangents.get(x) ?? 0) + 1)
   }
+  // A round piece with its centre on a centreline has that much less freedom.
+  const closers = closingLines(sketch)
+  const guides = new Map((sketch?.entities ?? []).filter((e) => e.construction && e.kind === 'line').map((e) => [e.id, e]))
+  const guideOf = new Map(constraints.filter((c) => c.kind === 'collinear' && closers.has(c.line)).map((c) => [c.line, guides.get(c.on.line)]))
+  const centred = new Set(constraints.filter((c) => c.kind === 'pointOn' && c.p?.at === 'center' && guides.has(c.on?.line)).map((c) => c.p.entity))
   // Loops: the pieces joined end to end.
   const ends = (e) => (e.kind === 'line' ? [e.a, e.b] : e.kind === 'arc' && e.c && e.r > 0 ? [ARC_END(e, 0), ARC_END(e, 1)] : null)
   const pieces = entities.filter((e) => e.kind !== 'point')
@@ -83,11 +101,8 @@ export function impliedLengths(sketch) {
       at.get(k).push(e)
     }
   }
-  const seen = new Set()
-  const out = new Set()
-  for (const start of pieces) {
-    if (seen.has(start) || !ends(start)) continue
-    // The loop through start: everything joined to it.
+  /** The pieces joined to start, those of among only. */
+  const joined = (start, seen, among = () => true) => {
     const loop = []
     const todo = [start]
     seen.add(start)
@@ -96,34 +111,61 @@ export function impliedLengths(sketch) {
       loop.push(e)
       for (const p of ends(e) ?? []) {
         for (const n of at.get(key(p)) ?? []) {
-          if (!seen.has(n)) {
+          if (!seen.has(n) && among(n)) {
             seen.add(n)
             todo.push(n)
           }
         }
       }
     }
+    return loop
+  }
+  const seen = new Set()
+  const out = new Set()
+  for (const start of pieces) {
+    if (seen.has(start) || !ends(start)) continue
+    // The loop through start: everything joined to it.
+    const loop = joined(start, seen)
     // Closed: every piece a plain line or arc, each end met by exactly one other.
     const closed = loop.every((e) => ends(e) && ends(e).every((p) => at.get(key(p)).length === 2))
     if (!closed) continue
+    const guide = guideOf.get(loop.find((e) => closers.has(e.id))?.id)
+    if (!guide) {
+      takeOff(loop, 2, [])
+      continue
+    }
+    const run = new Set()
+    for (const e of loop) {
+      if (closers.has(e.id) || run.has(e)) continue
+      const of = new Set(joined(e, run, (n) => !closers.has(n.id)))
+      takeOff(pieces.filter((x) => of.has(x)), 1, [unit(guide)])
+    }
+  }
+  return out
+
+  function unit(e) {
+    const d = [e.b[0] - e.a[0], e.b[1] - e.a[1]]
+    const n = Math.hypot(d[0], d[1]) || 1
+    return [d[0] / n, d[1] / n]
+  }
+
+  /** The lengths the pieces of a loop, or of a half's run, say already: says of them, less one for each direction left free. */
+  function takeOff(loop, says, taken) {
     const lines = loop.filter((e) => e.kind === 'line')
     const arcs = loop.filter((e) => e.kind === 'arc')
-    const free = new Set(lines.map((e) => root(e.id)).filter((r) => r !== root('axes'))).size + arcs.reduce((n, e) => n + Math.max(0, 2 - (tangents.get(e.id) ?? 0)), 0)
-    let drop = Math.max(0, 2 - free)
+    const free = new Set(lines.map((e) => root(e.id)).filter((r) => r !== root('axes'))).size + arcs.reduce((n, e) => n + Math.max(0, 2 - (tangents.get(e.id) ?? 0) - (centred.has(e.id) ? 1 : 0)), 0)
+    let drop = Math.max(0, says - free)
     // The last line of each direction held to the axes, taken off, until drop are.
     const held = lines.filter((e) => root(e.id) === root('axes')).reverse()
-    const taken = []
     for (const e of held) {
       if (!drop) break
-      const d = [e.b[0] - e.a[0], e.b[1] - e.a[1]]
-      const n = Math.hypot(d[0], d[1]) || 1
-      if (taken.some((t) => Math.abs(t[0] * d[1] - t[1] * d[0]) / n < 0.1)) continue
-      taken.push([d[0] / n, d[1] / n])
+      const d = unit(e)
+      if (taken.some((t) => Math.abs(t[0] * d[1] - t[1] * d[0]) < 0.1)) continue
+      taken.push(d)
       out.add(e.id)
       drop--
     }
   }
-  return out
 }
 
 /**
@@ -166,6 +208,10 @@ export function parameterPlan({ extrudes = [], fillets = [] }) {
  */
 export async function dimensionPart({ tryCall, log = () => {}, sketches = [], extrudes = [], fillets = [], also = [], maxEdits = 12 }) {
   const out = { sketches: [], parameters: [] }
+  // A sketch can take a dimension and the body made from it no longer build (its outline come apart at a corner): the
+  // features an answer says failed count, but for those that did before.
+  const failing = new Set(((await tryCall('reverse_feature_list', {}, { quiet: true }))?.json?.features ?? []).filter((f) => f.status === 'failed').map((f) => f.id))
+  const broke = (r) => (r?.failed ?? []).some((f) => !failing.has(f.id))
   for (const name of sketches) {
     const sketch = (await tryCall('reverse_feature_list', { feature: name, detail: 'full' }, { quiet: true }))?.json?.sketch
     const dims = sketchDimensions(sketch)
@@ -184,13 +230,13 @@ export async function dimensionPart({ tryCall, log = () => {}, sketches = [], ex
       if (edits++ >= most) return
       const r = (await tryCall('reverse_sketch_edit', { sketch: name, add: { constraints: group }, detail: 'brief' }, { quiet: true }))?.json
       const solve = r?.solve
-      if (r && (r.feature?.status ?? r.status) === 'ok' && solve?.ok !== false && !(solve?.redundant > 0)) {
+      if (r && (r.feature?.status ?? r.status) === 'ok' && solve?.ok !== false && !(solve?.redundant > 0) && !broke(r)) {
         kept += group.length
         return
       }
       // Over-defined, or the part would not build on it: back as it was.
       if (r) await tryCall('history_undo', {}, { quiet: true })
-      why ??= !r ? 'refused' : solve?.redundant > 0 ? 'the dimensions would over-define it' : 'it would not solve'
+      why ??= !r ? 'refused' : solve?.redundant > 0 ? 'the dimensions would over-define it' : solve?.ok !== false && broke(r) ? 'the part would not build on them' : 'it would not solve'
       if (group.length > 1 && r) {
         const half = Math.ceil(group.length / 2)
         await add(group.slice(0, half))
@@ -212,7 +258,7 @@ export async function dimensionPart({ tryCall, log = () => {}, sketches = [], ex
   }
   if (plan.parameters.length && (await tryCall('reverse_parameter_add', { parameters: plan.parameters }, { quiet: true }))) {
     const u = (await tryCall('reverse_feature_update', { features: plan.updates, detail: 'none' }, { quiet: true }))?.json
-    const ok = u && !u.stopped && (u.updated ?? []).every((x) => x.status === 'ok')
+    const ok = u && !u.stopped && (u.updated ?? []).every((x) => x.status === 'ok') && !broke(u)
     if (ok) out.parameters = plan.parameters.map((p) => p.name)
     else {
       // A feature that would not build on its parameter: the features as they
@@ -227,4 +273,31 @@ export async function dimensionPart({ tryCall, log = () => {}, sketches = [], ex
   const said = [dims ? `${dims} sketch dimension${dims === 1 ? '' : 's'}` : '', out.parameters.length ? `parameters ${out.parameters.join(', ')}` : ''].filter(Boolean)
   if (said.length) log(`Dimensioned the profile: ${said.join(', ')}`)
   return out
+}
+
+/**
+ * dimensionPart kept only where the part fits the scan as well after it. Where it does not, the sketch dimensions and the
+ * parameters are each tried alone, so that one that moves the part does not take the other with it. guarded(what, edits):
+ * runs the edits between checkpoints and answers whether they were kept (pipeline.js). opts: dimensionPart's. Returns its
+ * result as kept, { sketches: [], parameters: [], undone: true } where nothing was.
+ */
+export async function dimensionGuarded({ guarded, ...opts }) {
+  const attempt = async (what, only) => {
+    let made = null
+    const kept = await guarded(what, async () => {
+      made = await dimensionPart({ ...opts, ...only })
+    })
+    return { kept, made }
+  }
+  const both = await attempt('The dimensions', {})
+  if (both.kept) return both.made
+  const dimensioned = (both.made?.sketches ?? []).filter((s) => s.dimensions)
+  if (dimensioned.length && both.made.parameters.length) {
+    const less = 'the part would fit the scan less well'
+    const parameters = await attempt('The parameters alone', { sketches: [] })
+    if (parameters.kept && parameters.made.parameters.length) return { sketches: both.made.sketches.map((s) => (s.dimensions ? { sketch: s.sketch, left: less } : s)), parameters: parameters.made.parameters }
+    const sketches = await attempt('The sketch dimensions alone', { extrudes: [], fillets: [], also: [] })
+    if (sketches.kept) return sketches.made
+  }
+  return { sketches: [], parameters: [], undone: true }
 }

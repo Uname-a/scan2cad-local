@@ -48,7 +48,7 @@ import { mostlyFreeform, readRegions, regionsNote } from './regions.js'
 import { correctedByHand } from './handfaces.js'
 import { frameOf, hintFacts, hintsInRun, ignoreRegions, toRun } from './hints.js'
 import { fillScanHoles } from './holes.js'
-import { dimensionPart } from './dimensions.js'
+import { dimensionGuarded } from './dimensions.js'
 import { dropEmptyWork, dropWorkFile, partProvenance } from './provenance.js'
 import { PIECE_BODY, WHOLE_BODY, brokenBrief } from './broken.js'
 import { withPrintClearance } from './printable.js'
@@ -4218,31 +4218,28 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
 
   // Numbers to change on the results page: the kept sketches dimensioned, the extrudes' lengths and the rounds' radii parameters.
   const dimsWas = (await scoreOf(bodyName)).withinT
-  let dims = null
-  const dimsRun = await guarded('The dimensions', dimsWas, async () => {
-    dims = await dimensionPart({
-      tryCall,
-      log,
-      // The revolved half profile is left as fitted: closed along the axis and the scan's bounds, dimensions on it moved it off the scan (the bench's flange, 0.9 mm).
-      // A level's sketch is dimensioned like any other: its slab picks its regions by a point inside each, and takes the same ones again.
-      sketches: keptSketches.filter((n) => n !== 'Sketch turned'),
-      extrudes: pick.axes.filter((a) => a !== 'turned' && a !== 'shell' && a !== 'boxes').flatMap((a) => {
-        const t = tried.find((x) => x.axis === a)
-        // A stacked part's slabs follow its levels (below), not thicknesses of their own.
-        if (t?.slabs) return []
-        return [{ feature: `Body ${a}`, axis: a[0], value: t?.span }]
-      }),
-      fillets,
-      // A stacked part's levels as parameters, each slab between two of them: rounded to 0.01 mm, two slabs meeting at a level still meet (profile.js).
-      also: pick.axes.flatMap((a) => {
-        if (a === 'shell') return [shellParameters(moulded)]
-        if (a === 'boxes') return []
-        const t = tried.find((x) => x.axis === a)
-        return t?.slabs ? [levelParameterPlan({ axis: a[0], levels: t.levels, slabs: t.slabs })] : []
-      }),
-    })
+  result.profile.dimensions = await dimensionGuarded({
+    guarded: async (what, edits) => (await guarded(what, dimsWas, edits)).kept,
+    tryCall,
+    log,
+    // The revolved half profile is left as fitted: closed along the axis and the scan's bounds, dimensions on it moved it off the scan (the bench's flange, 0.9 mm).
+    // A level's sketch is dimensioned like any other: its slab picks its regions by a point inside each, and takes the same ones again.
+    sketches: keptSketches.filter((n) => n !== 'Sketch turned'),
+    extrudes: pick.axes.filter((a) => a !== 'turned' && a !== 'shell' && a !== 'boxes').flatMap((a) => {
+      const t = tried.find((x) => x.axis === a)
+      // A stacked part's slabs follow its levels (below), not thicknesses of their own.
+      if (t?.slabs) return []
+      return [{ feature: `Body ${a}`, axis: a[0], value: t?.span }]
+    }),
+    fillets,
+    // A stacked part's levels as parameters, each slab between two of them: rounded to 0.01 mm, two slabs meeting at a level still meet (profile.js).
+    also: pick.axes.flatMap((a) => {
+      if (a === 'shell') return [shellParameters(moulded)]
+      if (a === 'boxes') return []
+      const t = tried.find((x) => x.axis === a)
+      return t?.slabs ? [levelParameterPlan({ axis: a[0], levels: t.levels, slabs: t.slabs })] : []
+    }),
   })
-  result.profile.dimensions = dimsRun.kept ? dims : { sketches: [], parameters: [], undone: true }
 
   // A slab's pockets whose walls lean (a chamfered recess): read off the
   // scan's walls in the band, filled and cut again from their mouths at the

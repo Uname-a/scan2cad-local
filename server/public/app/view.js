@@ -401,6 +401,7 @@ async function showBefore(job) {
   }
   wrap.hidden = false
   wrap.classList.add('looking')
+  fitViewer()
   try {
     await ensureViewer()
     if (passedOver(job)) return

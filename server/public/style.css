@@ -239,6 +239,8 @@ body[data-mode="clean"] .empty-cad, body:not([data-mode="clean"]) .empty-clean {
 .scan-steps input { margin-top: 2px; }
 /* What has changed behind a part's reports since they were made (CAPTURE.md Y107). */
 .behind { margin: 2px 0 0; color: var(--warn); }
+/* Why a change was not made, said once (app/refusals.js). */
+.refused { margin: 2px 0 0; color: var(--bad); }
 /* "Scan with …" and the waiting for its scan (CAPTURE.md Y12). */
 .scan-go { display: flex; flex-direction: column; gap: var(--s1); margin: 0 var(--s1); }
 .scan-go:empty { display: none; }
@@ -347,10 +349,10 @@ body[data-level="simple"] .jobs-tools input { flex: 1.3 1 0; min-width: 0; }
 .jobs .jn { font-weight: 600; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; line-height: 1.3; }
 .jobs .jmeta { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .jobs .js { font-size: var(--fs-xs); color: var(--dim); min-width: 0; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.jobs .jbar { grid-column: 1 / -1; height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; }
-.jobs .jbar i { display: block; height: 100%; background: var(--accent); }
 /* Where the search found it, its name not having the words. */
 .jobs .jfound { font-size: var(--fs-xs); color: var(--dim); min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.jobs .jbar { grid-column: 1 / -1; height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.jobs .jbar i { display: block; height: 100%; background: var(--accent); }
 .badge { font-size: 11px; padding: 1px var(--s2); border-radius: 999px; border: 1px solid var(--line); white-space: nowrap; }
 .badge.good { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
 .badge.close, .badge.turn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
@@ -681,7 +683,7 @@ body.bench .d-head { position: static; margin: 0; padding: 0; border: 0; align-i
 body.bench .d-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s3); flex: 1; }
 body.bench .d-title h2 { font-size: var(--fs-l); max-width: 100%; }
 body.bench .verdict { margin: 0; font-size: var(--fs-s); }
-body.bench .behind { flex-basis: 100%; }
+body.bench :is(.behind, .refused) { flex-basis: 100%; }
 body.bench .d-actions button, body.bench .d-actions a.btn { padding-block: 5px; }
 body.bench .detail > .work { flex: 1 1 0; min-height: 340px; display: grid; grid-template-columns: minmax(0, 1fr) 13px var(--dock-w, 372px); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "tools tools tools" "view grip dock"; }
 body.bench .viewer-wrap { display: contents; }
@@ -889,9 +891,9 @@ body.live-on #v-studio { display: none; }
 .pal-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .pal-off { font-size: var(--fs-xs); }
 .pal-off::before { content: "· "; }
+.pal-found { display: block; font-size: var(--fs-xs); color: var(--dim); }
 .pal-where { flex: none; max-width: 45%; font-size: var(--fs-xs); color: var(--dim); }
 #pal-list li[aria-selected="true"] :is(.pal-where, .pal-off, .pal-found), #pal-list li[aria-selected="true"][aria-disabled="true"] { color: var(--ink); }
-.pal-found { display: block; font-size: var(--fs-xs); color: var(--dim); }
 #pal-none { margin: 0; padding: var(--s3) var(--s4); }
 #pal-none:empty { display: none; }
 

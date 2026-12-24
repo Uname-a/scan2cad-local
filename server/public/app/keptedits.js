@@ -19,7 +19,8 @@ import { ask } from '../ui.js'
 import { changesIn, fieldKey, holdsSketch, takenUp, toKeep } from '../unsent.js'
 import { $, api, detail, level } from './core.js'
 import { noteEdits, now, put } from './featureundo.js'
-import { drawNew, heldByStudio, newSketches, sayRefused, sketchEdits, tree, treeEdits } from './tree.js'
+import { headGone, sayRefused } from './refusals.js'
+import { drawNew, heldByStudio, newSketches, sketchEdits, tree, treeEdits } from './tree.js'
 
 /** How long after a change it is written, ms. */
 const SETTLE_MS = 400
@@ -174,6 +175,7 @@ function reopen({ sketch, about, ops }) {
 $('#t-kept-leave').onclick = () => {
   if (!part?.kept.length) return
   $('#t-error').hidden = true
+  headGone()
   const { slot } = part.kept.shift()
   write(unsent(), slot)
   flush()

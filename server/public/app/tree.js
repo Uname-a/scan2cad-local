@@ -16,11 +16,12 @@ import { forgetFeature, syncFeature } from './featurelink.js'
 import { forgetEdits, noteEdits } from './featureundo.js'
 import { keepEdits, mayLetGo, offerKept } from './keptedits.js'
 import { showAddFeature } from './pointing.js'
+import { headGone, sayRefusal } from './refusals.js'
 import { openSettings } from './settings.js'
 import { setAvail } from '../tools/bar.js'
 import { syncTabs, tabAvail } from './tabs.js'
-import { modelNext } from '../whichmodel.js'
 import { triedWords } from '../tried.js'
+import { modelNext } from '../whichmodel.js'
 import { partKey } from '../unsent.js'
 
 /** The part's features are there to change, or not: their tab, and the tools that add to them. */
@@ -277,18 +278,12 @@ function showAskWith(busy) {
       : t('The AI model ({model}) makes it, checks it against the scan and exports the part again. Back to the part as built undoes it.', { model: modelNext(null, state, { change: true })?.label ?? llm.model })
 }
 
-/** Why the last change could not be made, where it was asked for. */
-export function sayRefused(job, box = '#t-error') {
-  if (!job.error) return
-  $(box).textContent = saySizes(job.error)
-  $(box).hidden = false
-}
-
 export async function showTree(job) {
   const busy = (job.status === 'running' || job.status === 'queued') && ['edit', 'try', 'revert', 'instruction', 'model', 'review', 'export', 'verify', 'report', 'engine', 'open'].includes(job.stage) && tree?.jobId === job.id
   if (busy) {
     tree.busy = true
     if (['instruction', 'model'].includes(job.stage)) tree.asking = true
+    headGone()
     trackChanges()
     return
   }
@@ -296,6 +291,7 @@ export async function showTree(job) {
   if (!FINISHED.includes(job.status) || job.purpose === 'clean') {
     offerFeatures(false)
     tree = null
+    headGone()
     forgetFeature()
     syncTabs()
     liveShown(null)
@@ -311,7 +307,8 @@ export async function showTree(job) {
       tree.trying = false
       trackChanges()
       liveShown(job.id)
-      sayRefused(job, tree.errorBox)
+      sayRefusal(job, tree.errorBox ?? '#t-error')
+      tree.errorBox = null
     }
     return
   }
@@ -325,7 +322,11 @@ export async function showTree(job) {
   if (tree?.jobId !== job.id) {
     liveShown(null)
     forgetFeature()
-  }
+    // What was refused while another part was shown.
+    sayRefusal(job)
+  } else headGone()
+  // What the tools said was of the part before, or of a change made since.
+  toolsSaidGone()
   tree = { key, jobId: job.id, busy: false }
   // Its lines are there before the part's features are read: they stand under the 3D view in Simple, and take their room from it.
   showAskWith(false)
@@ -359,6 +360,7 @@ $('#d-tree').addEventListener('input', (e) => {
 })
 $('#t-discard').onclick = () => {
   $('#t-error').hidden = true
+  headGone()
   for (const i of document.querySelectorAll('#d-tree input[data-type]')) i.value = i.dataset.orig
   setAsked({})
   sketchEdits.clear()
@@ -414,18 +416,24 @@ $('#t-features').addEventListener('click', (e) => {
   const typed = ops.length ? [] : [...document.querySelectorAll(`#d-tree input[data-type="dimension"][data-sketch="${id}"]`)].filter((i) => i.value.trim() !== i.dataset.orig && Number(i.value) > 0)
   openSketch({ job: tree.jobId, sketch: id, name: f.name, T: detail?.result?.tolerance?.T ?? 0.1, ops, first: typed.flatMap((i) => (f.dimensions.find((d) => d.id === Number(i.dataset.id))?.relation ? [dimensionStep(f.dimensions.find((d) => d.id === Number(i.dataset.id)).relation, Number(i.value))] : [])) })
 })
+/** The reasons beside the tools a change is asked with, gone. */
+const toolsSaidGone = () => {
+  for (const box of ['#t-ask-error', '#ta-error', '#f-error', '#r-error']) $(box).hidden = true
+}
 export async function sendTree(body, errorBox = '#t-error') {
   const jobId = tree?.jobId
   if (!jobId) return
   $(errorBox).hidden = true
+  toolsSaidGone()
+  headGone()
   if (!body.preview && !(await mayLetGo())) return
+  tree.errorBox = errorBox
   try {
     await api(`/api/jobs/${jobId}/model`, { method: 'POST', body: JSON.stringify(body) })
     // Another part picked while it was sent: its tree is not the one being rebuilt.
     if (tree?.jobId !== jobId) return
     tree.busy = true
     tree.trying = body.preview === true
-    tree.errorBox = errorBox
     // The change takes the engine: the live view ends with it, and comes back with the part as changed.
     liveEnded()
     trackChanges()

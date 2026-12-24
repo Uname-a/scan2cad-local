@@ -26,6 +26,11 @@ let trying = null
 /** The part Live was switched on for by an edit here, not by the person: switched off with the edits. */
 let ours = null
 let error = ''
+/** The last reason gone, an edit's or that of a change sent from here (app/refusals.js): something else is done. */
+const noError = () => {
+  error = ''
+  $('#f-error').hidden = true
+}
 /** The edits taken back, of the tree they were made on: Ctrl + Y makes the last of them again. */
 let undone = { of: null, edits: [] }
 
@@ -34,7 +39,7 @@ export const editingFaces = () => openTool === 'faces'
 /** The tool opened: the part by its faces, a click taking one. */
 export function startFaces() {
   document.body.classList.add('faces-on')
-  error = ''
+  noError()
   if (!$('#v-model').checked) {
     $('#v-model').checked = true
     $('#v-model').onchange()
@@ -43,7 +48,7 @@ export function startFaces() {
   // A feature lit is put out: blue is for the faces picked.
   forgetFeature()
   viewer?.setFacePicking(() => {
-    error = ''
+    noError()
     forgetFeature()
     showFaceEdits()
   })
@@ -84,8 +89,11 @@ export function showFaceEdits() {
   $('#f-edits').hidden = !made
   $('#f-list').textContent = tn(made, '{n} edit of faces, not kept yet', '{n} edits of faces, not kept yet')
   $('#f-undo').disabled = $('#f-keep').disabled = busy
-  $('#f-error').textContent = error
-  $('#f-error').hidden = !error
+  // With none of its own, what stands there is why the edits sent were not made, and it stays.
+  if (error) {
+    $('#f-error').textContent = error
+    $('#f-error').hidden = false
+  }
 }
 
 /** An edit being tried, or done with: no clicks taken meanwhile. */
@@ -106,7 +114,7 @@ async function make(op) {
 /** An edit tried on the part, and kept with its other changes where it can be made: whether it was. */
 async function tryOn(edit) {
   const job = tree.jobId
-  error = ''
+  noError()
   setWorking(true)
   try {
     if (!liveOn()) ours = job
@@ -145,7 +153,7 @@ function drop(edit) {
 
 async function undo() {
   if (working || !faceEdits.length) return
-  error = ''
+  noError()
   if (undone.of !== tree?.key) undone = { of: tree?.key, edits: [] }
   undone.edits.push(faceEdits.pop())
   trackChanges()

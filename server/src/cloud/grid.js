@@ -112,6 +112,142 @@ export class Grid {
   }
 
   /**
+   * The cells in a box of their own, where that is small enough: each one's slot, −1 where it holds nothing (`at`),
+   * and how many rings out from it the first that holds something is (`off`, 255 for that and more); else null.
+   */
+  #boxed() {
+    if (this.box !== undefined) return this.box
+    this.box = null
+    const top = [0, 0, 0]
+    for (let i = 0; i < this.n; i++) for (let a = 0; a < 3; a++) if (this.ci[3 * i + a] > top[a]) top[a] = this.ci[3 * i + a]
+    const [w, h, d] = top.map((v) => v + 1)
+    if (this.n && w * h * d <= Math.max(1 << 20, 16 * this.n)) {
+      const at = new Int32Array(w * h * d).fill(-1)
+      for (let s = 0; s < this.start.length; s++) if (this.start[s] !== EMPTY) at[(this.kz[s] * h + this.ky[s]) * w + this.kx[s]] = s
+      const off = new Uint8Array(at.length)
+      for (let i = 0; i < at.length; i++) off[i] = at[i] < 0 ? 255 : 0
+      // Rings count as a king's steps: one pass forward and one back give them exactly.
+      const pass = (dir) => {
+        for (let i = 0; i < at.length; i++) {
+          const c = dir > 0 ? i : at.length - 1 - i
+          if (!off[c]) continue
+          const x = c % w
+          const y = Math.floor(c / w) % h
+          const z = Math.floor(c / (w * h))
+          let best = off[c]
+          for (let dz = -1; dz <= 0; dz++) {
+            for (let dy = -1; dy <= (dz ? 1 : 0); dy++) {
+              for (let dx = -1; dx <= (dz || dy ? 1 : -1); dx++) {
+                const X = x + dir * dx
+                const Y = y + dir * dy
+                const Z = z + dir * dz
+                if (X < 0 || Y < 0 || Z < 0 || X >= w || Y >= h || Z >= d) continue
+                const v = off[(Z * h + Y) * w + X] + 1
+                if (v < best) best = v
+              }
+            }
+          }
+          off[c] = best
+        }
+      }
+      pass(1)
+      pass(-1)
+      this.box = { w, h, d, at, off }
+    }
+    return this.box
+  }
+
+  /**
+   * The nearest point to (x, y, z) nearer than r, of those whose normal (N, one a point) faces (a, b, c)'s way where N
+   * is given: its index, or −1; its distance² (r² where none) in out[0]. Rings of cells are searched outward, and no
+   * further than one nearer still could lie; of points equally far it is the one `near` comes to first (by cell z,
+   * then y, then x, then in the cell's own order).
+   */
+  closest(x, y, z, r, out, N = null, a = 0, b = 0, c = 0) {
+    const { P, cell, lo, order, start, len } = this
+    const box = this.#boxed()
+    const px = x - lo[0]
+    const py = y - lo[1]
+    const pz = z - lo[2]
+    const cx = Math.floor(px / cell)
+    const cy = Math.floor(py / cell)
+    const cz = Math.floor(pz / cell)
+    const x0 = Math.floor((x - r - lo[0]) / cell)
+    const x1 = Math.floor((x + r - lo[0]) / cell)
+    const y0 = Math.floor((y - r - lo[1]) / cell)
+    const y1 = Math.floor((y + r - lo[1]) / cell)
+    const z0 = Math.floor((z - r - lo[2]) / cell)
+    const z1 = Math.floor((z + r - lo[2]) / cell)
+    const most = Math.max(cx - x0, x1 - cx, cy - y0, y1 - cy, cz - z0, z1 - cz)
+    // How near the walls of its own cell are: a ring further is a cell further than that.
+    const wall = Math.min(px - cx * cell, (cx + 1) * cell - px, py - cy * cell, (cy + 1) * cell - py, pz - cz * cell, (cz + 1) * cell - pz) - 1e-9 * cell
+    let best = -1
+    let bd = r * r
+    let bx = 0
+    let by = 0
+    let bz = 0
+    // Rings that hold nothing are passed over: as far as the box is, where the place is outside it.
+    let first = 0
+    if (box) {
+      const outside = Math.max(-cx, cx - box.w + 1, -cy, cy - box.h + 1, -cz, cz - box.d + 1)
+      first = outside > 0 ? outside : box.off[(cz * box.h + cy) * box.w + cx]
+    }
+    const slack = 1e-9 * cell
+    for (let ring = first; ring <= most; ring++) {
+      if (best >= 0) {
+        const past = wall + (ring - 1) * cell
+        if (past > 0 && bd < past * past) break
+      }
+      const zb = Math.min(z1, cz + ring)
+      for (let kz = Math.max(z0, cz - ring); kz <= zb; kz++) {
+        if (box && (kz < 0 || kz >= box.d)) continue
+        // How far off this layer of cells is, and below, this row of them: no point of one farther than the best is it.
+        const gz = Math.max(kz > cz ? kz * cell - pz : kz < cz ? pz - (kz + 1) * cell : 0, slack) - slack
+        if (gz * gz > bd) continue
+        const yb = Math.min(y1, cy + ring)
+        for (let ky = Math.max(y0, cy - ring); ky <= yb; ky++) {
+          if (box && (ky < 0 || ky >= box.h)) continue
+          const gy = Math.max(ky > cy ? ky * cell - py : ky < cy ? py - (ky + 1) * cell : 0, slack) - slack
+          if (gz * gz + gy * gy > bd) continue
+          // Only the ring's shell: inside it, a row's two ends alone.
+          const step = kz === cz - ring || kz === cz + ring || ky === cy - ring || ky === cy + ring ? 1 : 2 * ring
+          for (let kx = cx - ring; kx <= cx + ring; kx += step) {
+            if (kx < x0 || kx > x1) continue
+            let s
+            if (box) {
+              if (kx < 0 || kx >= box.w) continue
+              s = box.at[(kz * box.h + ky) * box.w + kx]
+            } else s = this.#slot(kx, ky, kz)
+            if (s < 0) continue
+            const en = start[s] + len[s]
+            for (let t = start[s]; t < en; t++) {
+              const j = 3 * order[t]
+              const dx = P[j] - x
+              const dy = P[j + 1] - y
+              const dz = P[j + 2] - z
+              const d2 = dx * dx + dy * dy + dz * dz
+              if (d2 > bd) continue
+              if (d2 === bd) {
+                // As far as the best so far: the one in the cell come to first, or as far as r itself: not within it.
+                if (best < 0) continue
+                if (kz !== bz ? kz > bz : ky !== by ? ky > by : kx >= bx) continue
+              }
+              if (N && !(N[j] * a + N[j + 1] * b + N[j + 2] * c > 0)) continue
+              bd = d2
+              best = order[t]
+              bx = kx
+              by = ky
+              bz = kz
+            }
+          }
+        }
+      }
+    }
+    out[0] = bd
+    return best
+  }
+
+  /**
    * The k nearest of point i (itself left out) into idx and d2 (sorted, nearest first): how many were found. Rings of
    * cells are searched outward until k are found nearer than the next ring can hold, or `reach` (cells) is passed.
    */

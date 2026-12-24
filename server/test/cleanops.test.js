@@ -535,3 +535,43 @@ test('a Revo marker: its flat disc on a curved part found by none of the searche
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('the nearest point found ring by ring is the one a search of every cell within reach finds, ties and all', () => {
+  let r = 77
+  const R = () => (r = (r * 1664525 + 1013904223) % 4294967296) / 4294967296
+  const n = 900
+  const spread = (span, step) => Float64Array.from({ length: 3 * n }, () => Math.round((span * R()) / step) * step)
+  const clouds = {
+    strewn: [spread(20, 1e-6), 1.5],
+    'on a lattice, many as far as others and in one place': [spread(9, 0.5), 1],
+    // Its box of cells is too large to keep: the table's own search.
+    'two lumps far apart': [spread(8, 0.25).map((v, i) => v + (i % 2 ? 0 : 9000)), 0.9],
+  }
+  let found = 0
+  let none = 0
+  for (const [name, [P, cell]] of Object.entries(clouds)) {
+    const N = Float64Array.from({ length: 3 * n }, () => R() - 0.5)
+    const grid = new Grid(P, n, cell)
+    for (let q = 0; q < 1500; q++) {
+      const i = Math.floor(R() * n)
+      const off = q % 5 ? 4 : 40
+      const at = [0, 1, 2].map((a) => P[3 * i + a] + (q % 3 ? off * (R() - 0.5) : Math.round(2 * (R() - 0.5)) / 2))
+      const reach = [0.5, 1, 2.75, 7][q % 4]
+      const way = q % 2 ? [R() - 0.5, R() - 0.5, R() - 0.5] : null
+      let want = -1
+      let bd = reach * reach
+      grid.near(...at, reach, (j, d2) => {
+        if (d2 < bd && (!way || N[3 * j] * way[0] + N[3 * j + 1] * way[1] + N[3 * j + 2] * way[2] > 0)) {
+          bd = d2
+          want = j
+        }
+      })
+      const out = [0]
+      const got = way ? grid.closest(...at, reach, out, N, ...way) : grid.closest(...at, reach, out)
+      assert.deepEqual([got, out[0]], [want, bd], `${name}, search ${q}`)
+      if (want < 0) none++
+      else found++
+    }
+  }
+  assert.ok(found > 1000 && none > 300, `${found} found, ${none} with nothing in reach`)
+})

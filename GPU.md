@@ -14,6 +14,8 @@ does the deviation map's facing search (GP10): the plate's map on the
 reference in 1.2 s for 25.2, its whole run in 34 to 40 s for 62. Closing a
 large cloud asks the card what is inside (GP17); most of what that item
 gained, 222 s to 41, came from work the processor did several times over.
+Placing scans on one another stays on the processor (GP16), its search
+mended.
 
 `engine.json` pins Banana Scan `e9fc3e7` (23 December, its 0.15.11), which
 holds that mend (`5ab8a13`) and the facing search (`564e431`; its pull
@@ -24,7 +26,8 @@ three parts' results, STEP data and STL files are the same, every reading
 within 1.3e-6 mm of software's, and the Revo cleanup job's mesh has the same
 figures (that job on `ff3cf8c` alone). **Not in an installed app before the next release.**
 
-Next, on this computer: scans placed on one another (GP16). On others: AMD
+Next, on this computer: a clock on the cloud's pictures (GP18), to settle
+whether to leave them; then the window's own views (phase 4). On others: AMD
 and Intel (GP7) on the Steam Deck and the Iris Xe laptop. The test scans
 (`testdata/`) are on the computer with the RTX 5070 Ti: the bench runs there.
 
@@ -738,9 +741,32 @@ suits a card, but Node has no WebGPU of its own. The largest piece here.
 
   **To check** with GP7: headless WebGPU on Linux may want a switch, and on
   built-in graphics whether 100 000 points is the right floor (GP23).
-- [ ] **GP16 · P3 · Scans placed on one another.** The description of each
+- [x] **GP16 · P3 · Scans placed on one another.** The description of each
   point (FPFH), the scoring of the rough fits (RANSAC) and the fine fit's
   pairing (`cloud/register.js`).
+
+  **Settled (23 December): not on the card.** Clocked on Revo's five merges,
+  the fine fit was 41 % and the check that no scan passes through another
+  24 %; the description 5 % and the rough fits 7 %. The first two are
+  hundreds of searches of 1,000 to 3,000 points, each waiting on the one
+  before. GP15 pays from 100,000 points a search: here the asking would cost
+  more than the search.
+
+  **What was slow was the search itself**: it read every cell within reach,
+  though the nearest point was in the first or second. `Grid.closest` goes
+  ring by ring, stops where nothing nearer can lie, starts past the empty
+  cells, and of points equally far takes the one the old search took. The
+  fine fit no longer makes a list for each point.
+
+  **run** (seconds of processor time, the machine being shared; the whole of
+  `alignAuto`, two starting seeds):
+
+  | | Before | After |
+  |---|---|---|
+  | Seed 1 | 97.4 | 55.0 |
+  | Seed 2 | 76.1 | 44.5 |
+
+  Every pose, figure and log line is the same on all five sets at both.
 - [x] **GP17 · P3 · The closed skin.** The winding number at every cell of
   the grid, summed over the points (`closecloud.js`).
 

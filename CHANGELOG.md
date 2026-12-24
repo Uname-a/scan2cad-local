@@ -137,6 +137,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   card tells inside from outside, 31 s; the job's log says so. The meshes are
   otherwise the same to the last bit, with a card or without.
 
+- **Aligning scans by their shape takes some 40 % less time.** The search for
+  the nearest point stops at the first that can be it, and passes over empty
+  space. Five sets of Revo scans land in the same places as before, to the
+  last digit. No graphics card needed.
+
 - **Cleaning a scan is faster on a computer with a graphics card.** The
   searches for each point's nearest neighbours, under the stray points, the
   doubled layers, the smoothing, the normals and the marker dots, run on the

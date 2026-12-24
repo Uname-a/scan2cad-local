@@ -4,8 +4,8 @@
 // taken whole from a scanner's program) gets the light cleaning of
 // beforerun.js, which takes only what is surely not the part. Where the scan
 // is a raw capture — a table under it, marker blocks, a clamp, several scans
-// or pieces, or fused from a scanner's own frames — it takes the whole one
-// click instead: runClean (cleanjobs.js) as an unattended cleanup runs it,
+// or pieces, a point cloud as its scanner's program wrote it, or fused from its
+// frames — it takes the whole one click instead: runClean (cleanjobs.js) as an unattended cleanup runs it,
 // aligned and merged, tidied, checked against itself, meshed. The part is then
 // modelled from the mesh it ends in, in the same job.
 //
@@ -55,6 +55,19 @@ export function rawWhy(check, { mesh = false } = {}) {
   if (step('delete', (p) => p.fixture)) return 'a clamp stands against it'
   if (!mesh && step('isolate', (p) => (p.remove?.length ?? 0) > (check?.markerPieces ?? 0))) return 'large pieces stand apart from it'
   return null
+}
+
+/** The makers of scanners whose programs name themselves in the clouds they write. Revo Scan's was seen ("created by revopoint 3D"); the others' are their names. */
+const SCANNER_MAKERS = /revopoint|revo scan|creality|shining|einscan|exscan|einstar/i
+
+/**
+ * Whether a file is a point cloud as a scanner's program wrote it: its fused points, before a mesh was made of them or
+ * anything was cut away (Revo's 34cf221e and 44a8ac6f, in which the check finds only small pieces apart). A cloud that
+ * another program wrote (this one, Banana Scan) is not told by its file.
+ */
+export function scannersCloud(file) {
+  const h = ext(file) === 'ply' ? plyHeader(file) : null
+  return h?.faces === 0 && h.comments.some((c) => SCANNER_MAKERS.test(c))
 }
 
 /**
@@ -198,7 +211,7 @@ export async function cleanWhole({ job, files }, { engine, settings, log = () =>
     state.current = await apart('replay', { jobDir: dir, state }, { log, signal })
     writeState(dir, state)
     check = await apart('check', { jobDir: dir }, { log, signal })
-    why ??= rawWhy(check, { mesh })
+    why ??= rawWhy(check, { mesh }) ?? (scannersCloud(file) ? 'its points are as its scanner’s program wrote them' : null)
   }
   if (!why) return no('not a raw capture')
   log(`A raw capture (${why}): cleaned whole before it is modelled, as Clean a scan’s one click does`)

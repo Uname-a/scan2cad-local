@@ -5,6 +5,7 @@
 // is needed here, so the tests read it as it is.
 
 import { mark } from './i18n.js'
+import { skinsOf } from './places.js'
 
 /** Under this share within ±T the built-in route says a part is beyond it (server profile.js ROUTE_REACH, choices.js). */
 const ROUTE_REACH = 20
@@ -56,7 +57,8 @@ export function nextSteps({ grade, result, ai = false, takes = false, photo = fa
   const past = list.filter((p) => p.pastBreak).length
   const angles = Number(result.angles?.off) || 0
   const rest = result.review.thisSide?.withinT
-  const whole = past > 0 && past === list.length && !angles && !(rest < GOOD)
+  const skins = skinsOf(result.fins).length
+  const whole = past > 0 && past === list.length && !angles && !skins && !(rest < GOOD)
 
   if (!own && ai && !whole && result.route === 'profile') {
     const improve = { id: 'improve', why: mark('It was built with no AI model. One can go on from this part and add what it lacks.') }
@@ -71,7 +73,9 @@ export function nextSteps({ grade, result, ai = false, takes = false, photo = fa
       ? Number.isFinite(rest)
         ? { why: mark('The scan ends at the break, and the part was carried on past it: that is no fault. Of the rest of the scan {pct} % is within tolerance.'), vars: { pct: rest } }
         : { why: mark('The scan ends at the break, and the part was carried on past it: that is no fault.') }
-      : list.length
+      : skins
+        ? { why: mark('The part has walls too thin to be made, and a hole may be closed by one. They are marked first.') }
+        : list.length
         ? { why: mark('The places that are off are marked, the worst first.') }
         : angles
           ? { why: mark('The faces that lean are marked on the part.') }

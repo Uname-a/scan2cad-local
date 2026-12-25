@@ -4214,6 +4214,7 @@
   "The part has no face there, or a hole already": "The part has no face there, or a hole already",
   "The part has no parameters yet. Give it some in Objects, under Parameters, and use their names in its sizes.": "The part has no parameters yet. Give it some in Objects, under Parameters, and use their names in its sizes.",
   "The part has no solid body.": "The part has no solid body.",
+  "The part has walls too thin to be made, and a hole may be closed by one. They are marked first.": "The part has walls too thin to be made, and a hole may be closed by one. They are marked first.",
   "The part in 3D. The tools above, Objects and History do the work; the mouse picks on it.": "The part in 3D. The tools above, Objects and History do the work; the mouse picks on it.",
   "The part in 3D. The tools over it and the panel beside it do the work.": "The part in 3D. The tools over it and the panel beside it do the work.",
   "The part in 3D: drag to turn it, scroll or pinch to zoom, right-drag or two fingers to move it; the arrow keys turn it, + and − zoom": "The part in 3D: drag to turn it, scroll or pinch to zoom, right-drag or two fingers to move it; the arrow keys turn it, + and − zoom",

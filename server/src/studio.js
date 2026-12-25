@@ -58,12 +58,14 @@ import { compareCounts, compareScore } from './profile.js'
 import { readTrust, restsFor } from './trust.js'
 import { dropEmptyWork } from './provenance.js'
 import { sessionScanMesh } from './scanmesh.js'
-import { measureLiveApart, readingsApart, scanMeshApart, stepFacesApart } from './scanwork.js'
+import { layOnReferenceApart, measureLiveApart, readingsApart, readReferenceApart, scanMeshApart, stepFacesApart } from './scanwork.js'
 import { whole } from './spilled.js'
 import { failuresOf, keepRefusals } from './studiorefusals.js'
 import { checkOver, elementsIn, named, rewriteReadings } from './pinned.js'
 import { checkPick, dropPinDraft, hasPinDraft, keepPins, pin, pinnedIn, repin } from './readings.js'
 import { dropDraft, hasDraft, keepDraft, readStudioRegions, writeDraft } from './studioregions.js'
+import { datumsFor } from './inspect.js'
+import { dropReference, keepReference, poseGiven, REFERENCE_FILE, referenceIn } from './studioref.js'
 import { poseIn, poseOf, wholeScan } from './studioscan.js'
 import { inTime, settledIn, STEP_LIMIT_MS, STOP_WAIT_MS } from './steplimit.js'
 
@@ -199,7 +201,7 @@ export class Studio {
     this.heardMs = heardMs
     this.later = later
     this.papers = papers
-    this.steps = { waitForBodies, measure: measureLiveApart, readFaces: stepFacesApart, scanMesh: scanMeshApart, readings: readingsApart, ...steps }
+    this.steps = { waitForBodies, measure: measureLiveApart, readFaces: stepFacesApart, scanMesh: scanMeshApart, readings: readingsApart, readReference: readReferenceApart, layOnReference: layOnReferenceApart, ...steps }
     /** The part open: see open(). Set as long as the engine is held. */
     this.session = null
     /** The engine's work, one step after another. */
@@ -1169,6 +1171,48 @@ export class Studio {
     const got = this.session?.id === id ? this.session.whole : null
     const file = points ? got?.points : got?.file
     return got?.n === n && file && fs.existsSync(file) ? file : null
+  }
+
+  /** The reference beside the part (studioref.js, PARITY.md X9): what is kept of it, or null; its faces' file; a file read as one, in place of the one there was. */
+  reference(id) {
+    return referenceIn(this.jobs.dirOf(id))
+  }
+  referenceFile(id) {
+    return this.reference(id) && path.join(this.jobs.dirOf(id), REFERENCE_FILE)
+  }
+  async setReference(id, from, name) {
+    const s = this.#of(id)
+    const file = path.join(s.dir, REFERENCE_FILE)
+    const made = `${file}.new`
+    try {
+      const got = await this.steps.readReference({ from, file: made }, { signal: s.abort.signal })
+      const seq = (referenceIn(s.dir)?.seq ?? 0) + 1
+      dropReference(s.dir)
+      fs.renameSync(made, file)
+      return keepReference(s.dir, { name, ...got, pose: null, seq })
+    } finally {
+      fs.rmSync(made, { force: true })
+    }
+  }
+  /**
+   * What is asked of it: { remove: true }; { pose }, where it stands (null: as its file has it); { lay: { how, pairs, faces, close } }, the move that
+   * lays the scan on it as it stands (studioref.js layOnReference), nothing moved yet: { laid } with args, what align_datum takes for it.
+   */
+  async changeReference(id, { remove = false, pose, lay = null } = {}) {
+    const s = this.#of(id)
+    const there = referenceIn(s.dir)
+    if (!there) throw new StudioError('bad', 'There is no reference beside this part.')
+    if (remove) return { reference: (dropReference(s.dir), null) }
+    if (pose !== undefined) return { reference: keepReference(s.dir, { ...there, pose: poseGiven(pose) }) }
+    const { how = 'best', pairs = [], faces = [], close = true } = lay ?? {}
+    const place = (p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)
+    if (!['best', 'points', 'datums'].includes(how) || !Array.isArray(pairs) || !pairs.every((p) => place(p?.scan) && place(p?.reference)) || !Array.isArray(faces) || !faces.every(Number.isInteger)) throw new StudioError('bad', 'Say how: best, points with pairs of { scan, reference }, or datums with three faces.')
+    if (how === 'points' && (pairs.length < 3 || pairs.length > 50)) throw new StudioError('bad', 'Three pairs of points at least, 50 at most.')
+    const got = await this.scanWhole(id)
+    const now = s.state.scan?.pose ?? null
+    const scan = got ? { stl: s.whole.file, move: between(got.pose, now) } : { ply: path.join(s.dir, 'scan-points.ply'), move: between(s.points, now) }
+    const laid = await this.#then(s, 'reference', ({ signal }) => this.steps.layOnReference({ file: path.join(s.dir, REFERENCE_FILE), scan, pose: there.pose, how, pairs, faces, close: close !== false, tol: this.#result(id)?.tolerance?.T ?? 0.1 }, { signal }), { quiet: true })
+    return { laid: { ...laid, args: datumsFor({ rotation: laid.move.r, translation: laid.move.t }) } }
   }
 
   /** The scan's regions as they stand (studioregions.js), or null; and those the window made or changed, kept as a draft until the part is updated. */

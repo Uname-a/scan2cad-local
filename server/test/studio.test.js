@@ -784,3 +784,28 @@ test('a reading is read, pinned, named, read again on the next shape and kept be
   assert.deepEqual([edits.length, list.j1.status, freed()], [0, 'done', 2], 'the part itself is as it was')
   assert.ok(fs.existsSync(path.join(dir, 'studio-readings.json')))
 })
+
+test('a reference beside the part: read, kept, the scan laid on it by numbers alone, moved and taken away', async () => {
+  const asked = []
+  const steps = {
+    readReference: async ({ from, file }) => (asked.push(path.basename(from)), fs.writeFileSync(file, 'faces'), { faces: 6, flat: true, triangles: 12, size: [1, 2, 3] }),
+    layOnReference: async (o) => (asked.push(o), { ambiguous: false, move: { r: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: [0, 0, 4] }, near: 100, within: 99, rms: 0.01 }),
+  }
+  const { studio, dir, edits } = rig({ steps })
+  await studio.open('j1')
+  assert.equal(studio.reference('j1'), null)
+  await assert.rejects(studio.changeReference('j1', { lay: { how: 'best' } }), code('bad'))
+  const kept = await studio.setReference('j1', path.join(dir, 'x.step'), 'x.step')
+  assert.deepEqual([kept.name, kept.pose, kept.seq, fs.existsSync(path.join(dir, 'studio-reference.bin'))], ['x.step', null, 1, true])
+  const { laid } = await studio.changeReference('j1', { lay: { how: 'best' } })
+  assert.deepEqual([asked[0], asked[1].how, asked[1].tol, laid.args.origin.point], ['x.step', 'best', 0.1, [0, 0, -4]])
+  for (const lay of [{ how: 'near' }, { how: 'points', pairs: [] }, { how: 'points', pairs: [{ scan: [0, 0], reference: [0, 0, 0] }] }, { how: 'datums', faces: ['a'] }]) await assert.rejects(studio.changeReference('j1', { lay }), code('bad'))
+  const pose = { r: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: [1, 2, 3] }
+  assert.deepEqual((await studio.changeReference('j1', { pose })).reference.pose, pose)
+  assert.equal((await studio.setReference('j1', path.join(dir, 'y.stl'), 'y.stl')).seq, 2)
+  assert.equal((await studio.changeReference('j1', { remove: true })).reference, null)
+  assert.equal(studio.referenceFile('j1'), null)
+  // No change of the part: nothing to be kept of it.
+  assert.equal(edits.length, 0)
+  await studio.discard('j1')
+})

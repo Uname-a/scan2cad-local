@@ -12,13 +12,14 @@ import { deleteFeature, featureOf, renameFeature } from './history.js'
 import { lookItems, scanMenu } from './looks.js'
 import { initParams } from './params.js'
 import { pinGroup } from './pins.js'
+import { referenceRow } from './reference.js'
 import { REGION_HINT, regionRows } from './regionbar.js'
 import { now as regions, setTicked } from './regions.js'
 import { colourOf } from './labels.js'
 import { on, session } from './session.js'
 import { run } from './shell-act.js'
 import { $, keepFor, kept, make, picture, popMenu, shapeIcon, shapeWord } from './shell-ui.js'
-import { editFeature, openTool } from './toolbox.js'
+import { editFeature, openCommand, openTool } from './toolbox.js'
 import { offBy } from './trustwords.js'
 import { askTrust, trustOf, trustTitle } from './trust.js'
 import { elementToo, isShown, picked, setPicked, setShown } from './view.js'
@@ -144,8 +145,10 @@ function draw() {
   const own = regionRows(row, (id) => p?.type === 'region' && p.ids.includes(id))
   const readings = pinGroup(row)
   if (own.more) own.rows.push(make('li', { class: 'st-none dim small', text: t('and {n} smaller', { n: num(own.more) }) }))
+  const reference = referenceRow(row, () => openCommand('align-on'))
   box.replaceChildren(
     row({ key: 'scan', name: t('Scan'), icon: 'scan', shown: see.scan, tick: (yes) => setShown({ scan: yes }), note: s.scan?.triangles ? t('{n} triangles', { n: num(s.scan.triangles) }) : '', title: s.scan?.fileName ?? '', menu: scanMenu }),
+    ...(reference ? [reference] : []),
     ...(s.scan?.triangles ? group({ key: 'regions', name: t('Regions'), rows: own.rows, count: own.count, shown: regions.tab || regions.ticked, tick: (yes) => setTicked(yes), none: t(REGION_HINT) }) : []),
     ...group({ key: 'reference', name: t('Reference'), rows: elements, shown: see.elements && seen > 0, some: see.elements && seen > 0 && seen < s.elements.length, tick: (yes) => setShown({ elements: yes, element: all(s.elements, yes) }), none: t('Fit a plane or a cylinder to the scan and it stands here.') }),
     ...group({ key: 'sketches', name: t('Sketches'), rows: sketches, shown: lit > 0, some: lit > 0 && lit < drawn.length, tick: (yes) => setShown({ sketch: all(drawn, yes) }), none: t('No sketch yet.') }),
@@ -172,6 +175,6 @@ export function initObjects(el) {
     foldParams()
   }
   foldParams()
-  for (const what of ['state', 'picked', 'shown', 'regions', 'trust', 'pins']) on(what, draw)
+  for (const what of ['state', 'picked', 'shown', 'regions', 'trust', 'pins', 'reference']) on(what, draw)
   for (const what of ['state', 'busy']) on(what, askTrust)
 }

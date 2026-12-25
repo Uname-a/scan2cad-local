@@ -46,6 +46,7 @@ import { settledIn } from './steplimit.js'
 import { refusalsCsv, refusalsReport } from './studiorefusals.js'
 import { MOST_BYTES as MOST_REGION_BYTES } from './studioregions.js'
 import { StudioAsk } from './studioask.js'
+import { REFERENCE_EXT } from './studioref.js'
 import { keepViews, readViews } from './studioviews.js'
 import { Inbox, scansWaiting } from './inbox.js'
 import { WatchedFolder, overlaps as watchedOverlaps } from './watched.js'
@@ -2418,6 +2419,31 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       if (size === null) return
       return send(res, 200, { ok: true, name: `${STUDIO_INPUT}/${path.basename(target)}`, size })
     }
+    // A CAD part or another scan as a reference beside the part (studioref.js, PARITY.md X9): sent, and its triangles.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio\/reference\/([^/]+)$/)
+    if (mm && (m === 'PUT' || (m === 'GET' && mm[2] === 'faces'))) {
+      const j = jobs.get(mm[1])
+      if (!j) return send(res, 404, { error: 'No such job' })
+      if (m === 'GET') {
+        const f = studio.referenceFile(j.id)
+        if (!f) return send(res, 404, 'Not found')
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': fs.statSync(f).size, 'Cache-Control': 'no-store' })
+        return void fs.createReadStream(f).on('error', () => res.destroy()).pipe(res)
+      }
+      const name = decodePart(mm[2])
+      if (!REFERENCE_EXT.includes(ext(name))) return send(res, 415, { error: `A reference is a STEP file, or a scan with a surface: ${name}` })
+      if (Number(req.headers['content-length'] || 0) > maxUpload) return send(res, 413, { error: 'File too large' })
+      let target
+      try {
+        target = studio.uploadTo(j.id, `reference-${path.basename(jobs.inputPath(j.id, name))}`)
+        if ((await receiveUpload(req, res, target, path.join(jobs.dirOf(j.id), `.upload-${crypto.randomBytes(6).toString('hex')}.part`), maxUpload)) === null) return
+        return send(res, 200, { reference: await studio.setReference(j.id, target, path.basename(name)) })
+      } catch (err) {
+        return send(res, err.status ?? (STUDIO_CONFLICTS.has(err.code) ? 409 : 400), { error: err.message, code: err.code ?? null })
+      } finally {
+        if (target) fs.rmSync(target, { force: true })
+      }
+    }
     // A change asked for in words there, and how it goes (studioask.js).
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio\/ask$/)
     if (mm && (m === 'GET' || m === 'POST')) {
@@ -2429,7 +2455,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         return send(res, err.status ?? 400, { error: err.message, code: err.code ?? null })
       }
     }
-    mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio(?:\/(tools|call|shape|scan|regions|trust|readings|views))?$/)
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio(?:\/(tools|call|shape|scan|regions|trust|readings|views|reference))?$/)
     if (mm && (m === 'GET' || m === 'POST')) {
       const [, id, part] = mm
       if (!jobs.get(id)) return send(res, 404, { error: 'No such job' })
@@ -2437,6 +2463,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         if (m === 'GET' && !part) return send(res, 200, studio.view(id))
         if (m === 'GET' && part === 'tools') return send(res, 200, studio.tools())
         if (m === 'GET' && part === 'views') return send(res, 200, { views: readViews(jobs.dirOf(id)) })
+        if (m === 'GET' && part === 'reference') return send(res, 200, { reference: studio.reference(id) })
         if (m === 'GET' && part === 'regions') return send(res, 200, { regions: studio.regions(id) })
         if (m === 'GET') return send(res, 404, { error: 'Unknown API' })
         // A sketch's pieces make a long call: as much room as an agent's has.
@@ -2449,6 +2476,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         if (part === 'shape') return send(res, 200, await studio.shape(id))
         if (part === 'trust') return send(res, 200, { trust: await studio.trust(id, b) })
         if (part === 'readings') return send(res, 200, await studio.readings(id, b))
+        if (part === 'reference') return send(res, 200, await studio.changeReference(id, b))
         if (part === 'scan') return send(res, 200, { scan: await studio.scanWhole(id) })
         // How the window looks: kept whether or not the part is open.
         if (part === 'views') return send(res, 200, (keepViews(jobs.dirOf(id), b.views), { ok: true }))

@@ -15,6 +15,7 @@ import { saySizes } from '../lengths.js'
 import { tell } from '../say.js'
 import { ask, fail } from '../ui.js'
 import { alignForm } from './align.js'
+import { referenceForm } from './referenceform.js'
 import { drawAnswer } from './answer.js'
 import { jobId } from './api.js'
 import { COMMANDS, commandOf } from './commands.js'
@@ -85,6 +86,7 @@ const OWN = {
   side: { form: sideForm, ok: mark('Keep'), wait: mark('Click the side to keep first'), then: (r) => joinSteps(r.from, session.state.steps) },
   patch: { form: patchForm, ok: mark('OK'), wait: mark('Pick a region of the scan first'), then: () => {} },
   measure: { form: measureForm, ok: mark('Pin it'), wait: mark('Click what to measure first'), then: () => {} },
+  reference: { form: referenceForm, ok: mark('OK'), wait: mark('Nothing is laid on the reference yet'), then: () => refreshShape() },
   align: { form: alignForm, ok: mark('OK'), wait: mark('Nothing turns the scan yet'), then: () => refreshShape() },
 }
 

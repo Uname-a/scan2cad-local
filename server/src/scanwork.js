@@ -260,6 +260,10 @@ export const cutSheetApart = (args, { signal } = {}) => once('cutSheet', args, {
 /** Readings between any two things of a part and its scan (readings.js takeReadings), off the service's thread. */
 export const readingsApart = (args, { signal } = {}) => once('readings', args, { signal })
 
+/** A CAD part or another scan read as Studio's reference (studioref.js readReference), and the scan laid on it (layOnReference), off the service's thread. */
+export const readReferenceApart = (args, { signal } = {}) => once('readReference', args, { signal })
+export const layOnReferenceApart = (args, { signal } = {}) => once('layOnReference', args, { signal })
+
 /** The share within ±T of the scan outside the boxes given (pastbreak.js shareOutside), from the same file. */
 export const shareOutsideApart = (file, boxes, T, { signal } = {}) => once('shareOutside', { file, boxes, T }, { signal })
 
@@ -336,6 +340,12 @@ const WORK = {
   },
   async stepFaces(st, args) {
     return (await import('./stepfaces.js')).writeStepFaces(args)
+  },
+  async readReference(st, args) {
+    return (await import('./studioref.js')).readReference(args)
+  },
+  async layOnReference(st, args) {
+    return (await import('./studioref.js')).layOnReference(args)
   },
   async drawRead(st, args) {
     return (await import('./drawread.js')).readDrawing(args)

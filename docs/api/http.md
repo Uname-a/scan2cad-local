@@ -1306,6 +1306,30 @@ Answer: `{ reading }` for `read`, else `{ pinned, state }`, the readings with
 | `gone` | Which of the two is no longer on the part. |
 | `unseen` | The scan does not have both. |
 
+#### `PUT /api/jobs/{id}/studio/reference/{name}`
+
+A STEP file, or another scan with a surface (`.stl`, `.ply`, `.obj`, `.3mf`, in
+millimetres), as a reference beside the part open in Studio, in place of the
+one there was: `{ reference: { name, faces, flat, triangles, size, pose, seq } }`.
+`flat` says whether it has flat faces to pick; `pose` is where it stands
+(`{ r: nine numbers, a row after a row, t: three }`), null as its file has it.
+It is kept with the part until it is taken away, and no part of it.
+`GET …/studio/reference/faces` gives its triangles, as a shape's `faces`.
+
+#### `GET` and `POST /api/jobs/{id}/studio/reference`
+
+`GET` answers `{ reference }`, null where there is none. `POST` takes one of:
+
+- `{ lay: { how, pairs, faces, close } }`: how the scan would lie on it, nothing
+  moved yet. `how` is `best`, `points` with `pairs` of `{ scan, reference }`,
+  three at least, places as they lie now, or `datums` with three of its
+  `faces` by number. `close: false` leaves the pairs' own fit. Answers
+  `{ laid: { move, args, ambiguous, pairs, near, within, rms } }`: `move` as a
+  pose, `args` what `align_datum` takes to make it, `near` the percentage of
+  the scan within 0.5 mm of the reference, `within` that within the part's
+  tolerance, `rms` over the near, mm.
+- `{ pose }`: the reference moved there; `{ remove: true }`: taken away.
+
 #### `GET` and `POST /api/jobs/{id}/studio/views`
 
 How the window was left with this part, and the views kept with it by a name:

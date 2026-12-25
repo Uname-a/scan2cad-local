@@ -210,7 +210,7 @@ where a designer would have put it.
 | A first guess | Align Wizard (Pro): candidate coordinate systems from the regions, ranked, to choose from | Quick Align (2027), one step | `align_auto`; Check the axes (up, long side); a scan that lies a few degrees askew read and stood square (W44) | — |
 | By datums | Interactive Alignment, 3-2-1 (plane, vector, position) or X-Y-Z, each with a flip, a manipulator to drag | Align with primitives: a primary, a secondary and a third feature to the world; a manipulator | The engine's `align_datum` (plane, line, origin), by a form in Studio's All tools; in the main window the Axes tool lays the axes by a face picked to lie flat and a second for the front, and the part is then built again (W44) | A box in Studio with a live preview, a line and an origin too, nothing built again (X7) |
 | By symmetry | A mirror plane found from a first guess and the mesh | Symmetry Plane, with its own colour map and fine tuning; Show Mirrored Points, the mirrored copy shown live | `align_symmetry`; a symmetry plane constructed | In the same box, the halves' agreement shown (X7) |
-| To a CAD part | Quick Fit, Best Fit (whole or chosen faces, axes locked), Datum Match (Pro) | N points, then a fine alignment | Best fit (a STEP dropped with the scan, B3) | Picked pairs, datums (X9, and `ROADMAP.md` B7) |
+| To a CAD part | Quick Fit, Best Fit (whole or chosen faces, axes locked), Datum Match (Pro) | N points, then a fine alignment | Best fit (a STEP dropped with the scan, B3); from Studio by best fit, picked pairs or three datum faces (X9, built 24 December) | — |
 | Again later | Any time: the model moves with the scan | Any time | The run's frame follows a re-alignment; the features of a part in Studio do not move with it | X8 |
 | Several frames | Coordinate systems as objects; export in any | — | One frame, and "keep the scanner's coordinates" for the files | X8 |
 
@@ -629,13 +629,21 @@ New:
   figure as before, and its STEP in a second frame lands on the scanner's
   coordinates.
 - **X9 · app · M · P2 · Aligned to a CAD part or another scan, from
-  Studio.** "Import a STEP" as a **reference**, not as bodies: the scan is
+  Studio: built 24 December.** "Import a STEP" as a **reference**, not as bodies: the scan is
   laid on it by best fit (`deviation_align`, there), by three or more pairs
   of points clicked on each, or by datums picked on its faces (the
   mechanism of `ROADMAP.md` B7). For the job both programs call "update the
   CAD to as built": you model against the old part and the scan at once.
   *Done when:* the M12's scan, turned and moved, is laid on its STEP by
-  three pairs within 0.05 mm of the best fit.
+  three pairs within 0.05 mm of the best fit. Seen: turned by some 50° and moved
+  by 86 mm, laid by three pairs clicked in the window it stands where the app's
+  best fit puts it, and 0.003 mm at the most from where the engine's
+  `deviation_align` does; by three faces 0.004 mm from the best fit. Under
+  Scan, *On a CAD part or scan* (server/src/studioref.js). The fit is the
+  app's own, for opening a reference on the engine begins its history anew and
+  Undo with it. Where a part is modelled already the reference moves to the
+  scan instead. Not there: a cutaway leaves the reference whole, and no tool
+  picks its faces to build on (*Import a STEP* brings it in as bodies for that).
 - **X10 · both · M · P1 · Reference geometry: the finders, and the last
   few methods: the app's half built 24 December, and four of the methods in
   the engine.** The engine constructs planes fourteen ways, lines seven and

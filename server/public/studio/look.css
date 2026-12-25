@@ -20,6 +20,9 @@ body.sk-through .st-pins { visibility: hidden; }
 .ms-table td { white-space: nowrap; }
 @media (forced-colors: active) { .st-pins path { stroke: CanvasText; } }
 
+/* ---- The reference: beside the scan, of its rank ---- */
+#st-objects > li:not(.st-head-row):has(> [data-key='ref-tick']) { padding-left: 0; }
+
 /* ---- Two views ---- */
 .st-view.two > .st-canvas { right: 50%; }
 .st-view.two > .st-half { left: 50%; right: 0; }

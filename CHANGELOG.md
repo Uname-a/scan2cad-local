@@ -7,6 +7,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Modelled against a CAD part.** Studio's *On a CAD part or scan*, under
+  *Scan*, takes a STEP file, or another scan, as a reference that is no part of
+  what you build, and lays your scan on it: by best fit, by three or more pairs
+  of points clicked on both, or by three of its faces as datums. The box says
+  how much of the scan then lies within the tolerance.
 - **Each thing shown as you like it, and two views.** In Studio's *Objects* a
   row's menu has *How it looks*: a colour and a see-through slider, a body
   shaded with or without its edges or as edges alone, the scan as points, wire,

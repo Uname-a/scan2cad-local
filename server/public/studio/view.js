@@ -151,7 +151,8 @@ function layBodies() {
     stage.setHiddenFaces(gone.flatMap((b) => of.get(b.id)))
   }
   const own = surface.shown()
-  stage.setVisible({ part: shown.part && !none && !surface.alone(), scan: !own && (shown.scan || asked?.kind === 'point'), elements: shown.elements || asked?.kind === 'element' })
+  if (asked?.own) stage.setVisible({ part: false, scan: asked.alone === 'scan', elements: false })
+  else stage.setVisible({ part: shown.part && !none && !surface.alone(), scan: !own && (shown.scan || asked?.kind === 'point'), elements: shown.elements || asked?.kind === 'element' })
   wear()
 }
 
@@ -401,10 +402,11 @@ const HINTS = {
  * kind 'element' → { id, name, kind }                                           // a fitted plane, cylinder, …
  * kind 'region'  → { id, name, kind }                                           // a region of the scan (regions.js pickRegions)
  * kind 'any'     → { type, … as that type has it }                                // any one thing but a region; a point of the scan where no part lies
+ * own(e): what is under the pointer in place of all that, as under() gives it, the part away meanwhile; alone: 'scan' for that alone, else nothing of it (referenceform.js).
  * regions: a region of the scan does too where the scan has been cut into them: { region: its number, name, kind, at }.
  * Another pick asked for ends the one before it, with null.
  */
-export function pick(kind, { multiple = false, hint = '', regions = false } = {}) {
+export function pick(kind, { multiple = false, hint = '', regions = false, own = null, alone = null } = {}) {
   endPick(null)
   if (!stage || !HINTS[kind]) return Promise.resolve(null)
   // Faces and edges are the part's: shown to be picked.
@@ -413,7 +415,7 @@ export function pick(kind, { multiple = false, hint = '', regions = false } = {}
     if (!shown.part) setShown({ part: true })
   }
   return new Promise((resolve) => {
-    asked = { kind, multiple, regions, hint: hint || HINTS[kind](), got: [], resolve }
+    asked = { kind, multiple, regions, own, alone, hint: hint || HINTS[kind](), got: [], resolve }
     hot = null
     takes.begin(kind, regions)
     surface.want(regions)
@@ -469,6 +471,7 @@ const besideOf = () => {
 /** What a click there would take: { type, value, hot (what to light) }, or null. */
 function under(e) {
   const kind = asked?.kind
+  if (asked?.own) return asked.own(e)
   if (!kind) return nearest(e)
   if (kind === 'any') return anything(e)
   const own = surface.shown() && (kind !== 'element' || asked.regions) ? surface.at(e) : null
@@ -556,7 +559,7 @@ function nearest(e, by = EDGE_BY) {
 
 /** All that lies under the pointer, one behind the other, as under() gives each: what a click there could take, whatever the bar lets through, or only what the pick asked for does. */
 export function lying(e) {
-  if (!stage) return []
+  if (!stage || asked?.own) return []
   const want = asked ? { face: ['face'], edge: ['edge'], element: ['element'], region: ['region'], point: [], any: ['edge', 'face', 'element'] }[asked.kind].concat(asked.regions ? ['region'] : []) : ['region', 'element', 'sketch', 'edge', 'face', 'body']
   const faces = stage.partThrough(e)
   const got = []

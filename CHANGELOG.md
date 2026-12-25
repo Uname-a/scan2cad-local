@@ -11,13 +11,13 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   network* until now, covers a whole scan with smooth patches in one of two ways: by the
   part's edges and rounds, which stay sharp, or evenly over a freeform shape. It
   offers the one that suits the part, with how many patches on a slider and how
-  long it takes, before and as it runs. **Stop** ends it and leaves the part as
-  it was. The result stands in the view before you keep it, with a list of the places
+  long it takes, before and as it runs. **Stop** ends it within seconds and leaves
+  the part as it was. The result stands in the view before you keep it, with a list of the places
   the surface went past, made up or folded: click one to see it. It nearly always
   closes to a solid now; before, much of a part with edges was left out.
 
 - **A part no profile fits is closed more often.** Built without an AI model, such a
-  part is covered evenly with patches: of three real scans all three closed to a
+  part is covered evenly with patches: of four real scans three closed to a
   solid within the three minutes allowed, with 95.8 to 100.0 % of the scan within
   0.1 mm. Laid out by the edges, as until now, the two tried did not close.
 
@@ -29,7 +29,8 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 - **Open surfaces are drawn.** Studio's view shows a surface that is no solid by itself,
   beside the scan and coloured by how far it lies off, as it does a body. Click
-  it to thicken it, carry it on, move or check it. Before, only its open edges showed.
+  it to thicken it, carry it on, move or check it, or pick several, by Ctrl or a window
+  with Shift held, for *Cut and sew*. Before, only its open edges showed.
 
 - **A cylinder, cone or ball by numbers.** *Round by numbers* on Studio's Reference tab
   makes one of the sizes you type, drawn as you type, and *Fit as meant* now makes

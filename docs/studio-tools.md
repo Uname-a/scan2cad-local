@@ -2,7 +2,8 @@
 # Studio's tools, each seen to work
 
 Engine: Banana Scan 0d14595 (ScanRuler 0.15.11). Run of 2026-12-25: every answer
-as on `a37e1fa`, to the last digit shown.
+as on `a37e1fa`, to the last digit shown. The table joins runs made on two branches that
+day; it has not been run whole since they were joined.
 
 Eighty-three of the ribbon's tools were each run once to an OK on a made-up part,
 and the part was then put back as it was. A tool that cannot do its work would

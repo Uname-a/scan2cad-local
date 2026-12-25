@@ -892,9 +892,9 @@ In three groups: what is wrong now, what is missing, what could be better.
   fitted 62 % in common with one sample of points and 7 % with another. The
   spacing comes from the largest scan; from the smallest, the median and
   between, each did worse somewhere (K25).
-  - Not tried: a spacing for each pair, from the two scans fitted.
-  - Not tried: the base taken out of each scan before it is described (the
-    cup's turntable is what coarsens the others).
+  - Tried and not kept: a spacing for each pair, from the two scans fitted.
+  - Tried and not kept: the base taken out of each scan before it is
+    described (the cup's turntable is what coarsens the others).
   - A fit made from two or three samples, and called doubtful where they
     disagree.
   **Done (3 December).** Each pair is fitted from two samples, a third
@@ -905,8 +905,12 @@ In three groups: what is wrong now, what is missing, what could be better.
   is now right each time (two of four before), the cap's offered fit 1.2 mm
   off at worst (6 mm), Merge_05 and Merge_01 unchanged; the cup under one
   seed offers its scans where it placed one. Aligning takes 30 to 60 % longer
-  ([measurements](docs/cleanup-measurements.md#k58)). The spacing for each
-  pair and the base taken out first are not tried.
+  ([measurements](docs/cleanup-measurements.md#k58)). **The spacing for each
+  pair and the base taken out first were tried on 25 December and not kept:**
+  over 18 samples the first offered the cap's right fit once where it is
+  offered 10 times now, and the second changed the cup only by holding another
+  scan still. Left: under some samples the shape alone still places a scan
+  wrong, the cup's in 2 of 18 and the plate's in 1.
 - **K59 · A part moved on its mat, said · Both · S · P2.** Markers place
   the mat, not the part: the cap and the D-shaped plate were turned over
   between scans, the markers matched at 0.06 mm, and 3 % of the cap lay on

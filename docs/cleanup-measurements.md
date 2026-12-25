@@ -2411,6 +2411,34 @@ spacings) is. Under seed 3001 the cup's three samples land apart; its scan
 with too little in common with the scan held still. Aligning took 7 s a
 merge for 5 before.
 
+**The two trials left, run (25 December): neither landed.** Revo's five
+merges again, on the code of that day, each run on another 80 % of the
+scans' points (300,000 at most) in another order and with other draws; the
+truth as in K70. *Own spacing:* each pair fitted at a spacing of its own,
+from its two scans' (their geometric mean; with the larger of the two, all
+placed and refused as now, in six runs of each merge). *No base:* the points
+`findBase` tells are the turntable taken out of a scan before it is
+described; only the cup's first scan has any (85 % of it).
+
+| Merge | Runs | Now | Own spacing | No base | Both |
+|---|---|---|---|---|---|
+| Merge_05 | 6 | placed right 6 | 6 | 6 | 6 |
+| Merge_01 | 6 | offered right 6 | 6 | 6 | 6 |
+| Merge_02, plate | 18 (no base: 6) | right 16, wrong 1, offered wrong 1 | right 15, offered wrong 3 | right 5 of 6, offered wrong 1 | right 6 of 6 |
+| Merge_04, cap | 18 (no base: 6) | offered right 10, wrong 1; nothing 7 | right 1, wrong 6; nothing 11 | as now, 6 of 6 | right 1, wrong 2 of 6 |
+| Merge_03, cup, two scans | 18 | one right 16, wrong 2; the other offered wrong 2 | right 17, wrong 1; offered wrong 1 | right 18; the other wrong 1, offered wrong 17 | right 18; offered wrong 18 |
+
+- A spacing of its own loses the cap: the fit offered was right 10 times in
+  18, now once. The plate and the cup move by one or two runs each way.
+- The base taken out looks like a gain on the cup, but it is not the base:
+  without it the first scan is no longer the largest, so another is held
+  still. That other held with the base left in gave the same, run for run
+  (right 18; the other wrong 1, offered wrong 17), and its price is a wrong
+  fit offered where now none is.
+- Left open: the shape alone placed the cup's second scan wrong in 2 runs of
+  18 (69.5 and 21.1 mm off, before its markers were asked) and the plate's in
+  1 (21.0 mm). The runs of K58 and K70, on all the points, had none.
+
 <a id="k59"></a>
 
 ## K59 · A part moved on its mat

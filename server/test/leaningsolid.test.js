@@ -88,6 +88,9 @@ test('a hollow is cut out past its end only where that is open: not over the led
   assert.equal(closedBy(wide, of([5])), true, 'its mouth, a boss standing in the middle of it whose foot would go too')
   assert.equal(closedBy(wide, of([40])), true)
   assert.equal(closedBy(wide, []), false)
+  // A rib 2 mm thick right across it, each half of the hollow going on beside it.
+  const half = (sign) => ({ index: sign, closed: true, points: square(1, [0, 0]).map(([u, v]) => [sign * (6.5 + 5.5 * u), 12 * v]) })
+  assert.equal(closedBy(wide, outlinesOf([{ index: 0, closed: true, points: square(20) }, half(1), half(-1)])), true, 'the top of a rib')
 })
 
 test('it stands alone where it fits nearly all of the scan and lacks nothing the scan has', () => {
@@ -315,6 +318,17 @@ test('what steps in over the base is a step, not a boss', async () => {
   const s = stand()
   assert.equal(leaningWords({ i: 2, items: [{}, { step: true }, { hollow: true }, {}].map((x) => ({ ...x, drafts: [] })) }), 'along Z: a base, 1 step, 1 boss, 1 hollow')
   assert.deepEqual((await buildLeaning({ ...s, ends, body: 'B' })).items.map((x) => x.step), [false, false, false])
+})
+
+test('it is not rounded, and taken off, where it lies far behind what is built already', async () => {
+  const edges = [{ mid: [0, 0, 5], radius: 1, round: true, radii: [1, 1] }]
+  for (const [best, kept] of [[95, false], [80, true]]) {
+    const s = stand({ edges })
+    const m = await buildLeaning({ ...s, ends, body: 'Body moulded', score: async () => 60, best })
+    assert.equal(m !== null, kept)
+    assert.equal(s.added.some((f) => f.kind === 'fillet'), kept)
+    assert.equal(s.live().length > 0, kept)
+  }
 })
 
 test('the largest round the kernel would not build is told: its edge stays sharp', async () => {

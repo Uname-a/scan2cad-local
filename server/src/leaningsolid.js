@@ -38,6 +38,8 @@ export const LEANING_FITS = 97
 /** Nor lacks anything the scan has (profile.js missedFeatures): a notch or a bevel is less than 3 % of a part. */
 export const standsAlone = (fit) => fit.withinT >= LEANING_FITS && !fit.missed
 export const LEANING_LEAST = 60
+/** What rounding its edges may still bring it, % of the scan: further behind the best of the others than this, it is not rounded. */
+const ROUNDS_BRING = 25
 /** Points it must fit better by than a moulded shell or a revolve, to be kept over that. */
 const OVER = 5
 export const fitsOver = (leaning, other) => leaning >= other + OVER
@@ -154,12 +156,14 @@ const outside = (p, poly) => off(p, poly).d
 /**
  * Whether there is material past the end of a hollow: closed there, it is no mouth to be cut out past. Asked just inside its
  * own outline all round, not at its middle: under a wide pocket a narrower one goes on, and the ledge round it is solid.
- * What stands in its mouth closes it too: cut out past it, the foot of that would go with it.
+ * What stands in its mouth closes it too: cut out past it, the foot of that would go with it. So does a rib across it, with
+ * a hollow either side: its top would go.
  * outlines: the next slab's.
  */
 export function closedBy(hollow, outlines) {
   const ps = hollow.points
   if (outlines.some((o) => o.depth % 2 === 0 && outside(o.points[0], ps) < 0)) return true
+  if (outlines.filter((o) => o.depth % 2 === 1 && o.area < hollow.area && outside(o.middle, ps) < 0 && outside(o.points[0], ps) < LEDGE_MM).length > 1) return true
   const turn = twice(ps) > 0 ? 1 : -1
   const at = thinned(ps.map((p, k) => [p, ps[(k + 1) % ps.length]]), 80).flatMap(([a, b]) => {
     const [ex, ey] = [b[0] - a[0], b[1] - a[1]]
@@ -641,9 +645,9 @@ export async function buildOutlines({ tryCall, scan, i, lo, hi, holes = [], fitP
 /**
  * The solid part whole: its outlines built so, its edges then rounded as the scan shows them, the larger rounds first (a
  * small one along the top runs over the corners rounded before it). bounds, score(): the scan's whole box, and the part's %
- * within ±T, for what stands on its ends. Returns buildOutlines' with { rounds, sharp (roundEdges'), words } or null.
+ * within ±T, for what stands on its ends; best: the best fit of the others so far. Returns buildOutlines' with { rounds, sharp (roundEdges'), words } or null.
  */
-export async function buildLeaning({ tryCall, scan, ends, bounds = null, holes = [], fitProfile, body, taken = new Set(), score = null, clock = clockOf(), log = () => {} }) {
+export async function buildLeaning({ tryCall, scan, ends, bounds = null, holes = [], fitProfile, body, taken = new Set(), score = null, best = 0, clock = clockOf(), log = () => {} }) {
   const read = async (pull) => (await tryCall('scan_draft', { pull, patches: 50, minArea: 5 }, { quiet: true }))?.json?.patches
   const pull = await pullOf(read)
   if (!pull) return null
@@ -651,6 +655,12 @@ export async function buildLeaning({ tryCall, scan, ends, bounds = null, holes =
   const made = await buildOutlines({ tryCall, scan, i, lo: ends[i].lo, hi: ends[i].hi, holes, fitProfile, body, clock })
   if (!made) {
     if (clock.over()) log('Moulded solid: not built in its time, left to the profiles')
+    return null
+  }
+  const at = score && best > ROUNDS_BRING ? await score() : null
+  if (at !== null && at < best - ROUNDS_BRING) {
+    for (const feature of [...made.features].reverse()) await tryCall('reverse_feature_remove', { feature, detail: 'none' }, { quiet: true })
+    log(`Moulded solid: ${at}% of the scan before its edges are rounded, against ${best}%: left there`)
     return null
   }
   const { rounds, sharp } = await roundEdges({ tryCall, body: made.body, i, taken, clock, log })

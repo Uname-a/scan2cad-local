@@ -3834,7 +3834,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   // Its holes are drilled after the choice: what it fits with them, and its rival too, is what is weighed.
   const withHoles = async (body, fit) => (signal?.aborted ? fit : fitWithHoles({ holes: await scanHolesOnce(), body, T, ...fit, tryCall }))
   if (scan.read && dir && !gearsRead?.gears.length && !splineFits() && !tried.some((t) => t.axis === 'shell' && t.withinT >= MOULDED_FITS) && !signal?.aborted && !isTurned(tried)) {
-    leaning = await buildLeaning({ tryCall, scan, ends, bounds, holes: await scanHolesOnce(), fitProfile, body: 'Body moulded', taken: roundNames, score: async () => (await scoreOf('Body moulded')).withinT, log })
+    leaning = await buildLeaning({ tryCall, scan, ends, bounds, holes: await scanHolesOnce(), fitProfile, body: 'Body moulded', taken: roundNames, score: async () => (await scoreOf('Body moulded')).withinT, best: Math.max(0, ...tried.map((t) => t.withinT)), log })
     if (leaning) {
       const { withinT: score, rms, missed } = await scoreOf(leaning.body, { sharp: leaning.sharp })
       const whole = await withHoles(leaning.body, { withinT: score, rms, missed, sharp: leaning.sharp })
@@ -4128,7 +4128,8 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     const score = async () => (await scoreOf(body)).withinT
     const d = there ? ((await slabsDrafted({ axes: o.axes, withinT: o.withinT, score })) ?? (await draftWalls({ tryCall, body, ends, T, withinT: o.withinT, score }))) : null
     const at = d?.withinT ?? o.withinT
-    let whole = { withinT: at }
+    // Not looked at, it is not said to lack nothing.
+    let whole = { withinT: at, missed: 1 }
     if (there && rounded) {
       await buildRounds({ tryCall, body, ...(await readRounds({ tryCall, body })), taken: new Set(roundNames) })
       const now = await scoreOf(body)

@@ -215,3 +215,9 @@ export function sightOf(at, surface) {
   const outer = Boolean(square) && Math.abs((square[2] > 0 ? max : min)[square[1]] - on[square[1]]) <= Math.max(0.5, 0.03 * (max[square[1]] - min[square[1]]))
   return { at: on, dir, side: square?.[0] ?? '', outer, inside, size }
 }
+
+/**
+ * Walls of the part too thin to be meant (server fins.js, hair: a few hundredths of a millimetre): a cut that stopped a
+ * hair short, a hole closed by it. fins: the result's. [{ n, at, mm (how thick), size }], as many as were found.
+ */
+export const skinsOf = (fins) => (fins?.list ?? []).filter((f) => f.hair).map((f, i) => ({ n: i + 1, at: f.at, mm: f.thickMm?.[1] ?? 0, size: f.sizeMm }))

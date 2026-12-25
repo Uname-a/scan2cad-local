@@ -860,7 +860,7 @@ test("the angle check looks at the scan's own triangles where the part has a fla
 })
 
 test("the fin check: with the mid-run angle check and on the finished part, the part's own mesh read for a wall a hair thick, the engine's rays for its thickness and its two faces; quiet where the engine gives no mesh", async () => {
-  const [{ anglesMidRun, checkFins, finsWarning, finsWords, partFins, runWarnings }, fs, path, os] = await Promise.all([import('../src/pipeline.js'), import('node:fs'), import('node:path'), import('node:os')])
+  const [{ anglesMidRun, checkFins, finsWarning, finsWarnings, finsWords, partFins, runWarnings }, fs, path, os] = await Promise.all([import('../src/pipeline.js'), import('node:fs'), import('node:path'), import('node:os')])
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-fins-'))
   // A block 20 × 10 × 3 with a fin 8.6 × 0.1 × 2 standing on its top, at y 4 to 4.1: a slot cut 0.1 mm short of a face.
   const quad = (a, b, c, d) => [a, b, c, a, c, d]
@@ -980,6 +980,19 @@ test("the fin check: with the mid-run angle check and on the finished part, the 
     // A change makes it again: the one before goes, the run's own warnings stay (STUDIO.md W87).
     assert.deepEqual(runWarnings([finsWarning(fins), 'The model stopped: no answer', finsWarning({ ...fins, list: [fin, fin] }), 'The part has a hollow sealed inside it. Check the STEP before using it.']), ['The model stopped: no answer', 'The part has a hollow sealed inside it. Check the STEP before using it.'])
     assert.match(finsWarning({ ...fins, list: [fin, fin, fin, fin, fin] }), /^The part has 5 fins: walls under 0\.3 mm thick that the scan does not have \(.*; and 1 more\)\./)
+    // Walls too thin to be any are said apart, for a hole under one is closed; the cut to carry on named.
+    const skins = [1, 2, 3, 4, 5, 6].map((k) => ({ ...fin, hair: true, at: [k, 0, 8.05], sizeMm: [6.6, 6.6], thickMm: [0.001, 0.001], scan: { read: 1, within: 1, none: 0 }, cause: { cut: 'Holes', short: 'Blank' } }))
+    const both = finsWarnings({ ...fins, list: [...skins, fin] })
+    assert.equal(both.length, 2)
+    assert.match(both[0], /^The part has 6 skins under 0\.05 mm thick, too thin to be made: 6\.6 × 6\.6 mm, 0\.001 mm thick, at 1, 0, 8\.05 between .* — Holes stops short of the face Blank made there; .*; and 2 more\. A cut that stops a hair short of a face leaves one: a hole there is closed in the STEP and the STL/)
+    assert.doesNotMatch(both[0], /of the scan|the scan within/)
+    assert.equal(both[1], finsWarning(fins))
+    assert.deepEqual(finsWarnings(null), [])
+    assert.deepEqual(runWarnings(both), [])
+    // Those alone, as the mend asks for them (finmend.js): this part's fin is a tenth thick, and none.
+    const hairs = engine()
+    assert.deepEqual(await partFins({ stl: path.join(dir, 'fins-mend.stl'), T: 0.1, wanted: new Set(['Part']), tryCall: (tool, args) => hairs.call(tool, args).catch(() => null), hairs: true }), { T: 0.1, limitMm: 0.05, list: [] })
+    assert.deepEqual(hairs.calls, ['reverse_export_stl'])
     // A part with none: said so. No closed solid, or no mesh: nothing said.
     const clean = engine({ reverse_export_stl: (args) => (fs.writeFileSync(args.path, (() => { const b = Buffer.alloc(84 + 50 * 12); b.writeUInt32LE(12, 80); box([0, 0, 0], [20, 10, 3]).forEach((p, i) => p.forEach((x, k) => b.writeFloatLE(x, 84 + 50 * Math.floor(i / 3) + 12 + 4 * (3 * (i % 3) + k)))); return b })()), answer({ triangles: 12 })) })
     const none = []

@@ -19,7 +19,7 @@ import { checkWords } from './scancheck.js'
 import { mark } from '../public/i18n.js'
 import { chosenWords } from './chosen.js'
 import { sizesIn } from '../public/lengths.js'
-import { placesOf, wrongAt } from '../public/places.js'
+import { placesOf, skinsOf, wrongAt } from '../public/places.js'
 import { fieldLines } from './partfields.js'
 import { captureWords, trialWords } from './capture/words.js'
 import { surenessWords } from './sureness.js'
@@ -92,7 +92,8 @@ export function renderReport(r, { brand = null, lang = 'en', sizes = 'mm' } = {}
   }
   if (r.status === 'target_reached') {
     const g = r.judgedAt?.target ?? r.review.target
-    const open = [r.angles?.off ? tn(r.angles.off, '{n} angle off by more than ±{deg}° (see "Angles")', '{n} angles off by more than ±{deg}° (see "Angles")', { deg: r.angles.limitDeg }) : null, g.next].filter(Boolean).join('; ') || t('see below')
+    const skins = skinsOf(r.fins).length
+    const open = [skins ? tn(skins, '{n} wall too thin to be made (see "Warnings")', '{n} walls too thin to be made (see "Warnings")') : null, r.angles?.off ? tn(r.angles.off, '{n} angle off by more than ±{deg}° (see "Angles")', '{n} angles off by more than ±{deg}° (see "Angles")', { deg: r.angles.limitDeg }) : null, g.next].filter(Boolean).join('; ') || t('see below')
     L.push(t('The score meets the plan’s target — {got} % of the scan within ±{T} mm against {target} % — but the plan’s verdict is still open: {open}', { got: n(g.got, 1), T: n(g.tolerance ?? r.tolerance?.T), target: n(g.target, 0), open }), '')
   }
   L.push('| | |', '|---|---|')
@@ -135,6 +136,9 @@ export function renderReport(r, { brand = null, lang = 'en', sizes = 'mm' } = {}
     if (b.part) L.push(`| — ${cad(mark('of the part’s surface'), mark('of the CAD part’s surface'))} | ${t('{bands} of {n} points spread evenly over it, where the scan is near', { bands: `±${n(b.ideal.mm)} mm: ${n(b.part.ideal, 1)} % · ±${n(b.tolerable.mm)} mm: ${n(b.part.tolerable, 1)} %`, n: b.part.measured })} |`)
   }
   if (r.angles) L.push(`| ${t('Angles')} | ${r.angles.off ? `**${t('{n} off by more than ±{deg}°', { n: r.angles.off, deg: r.angles.limitDeg })}**` : t('all within ±{deg}°', { deg: r.angles.limitDeg })} — ${t('{read} of {checked} planes and axes read against the scan; {pairs} pairs parallel, square, 45° or coaxial (see "Angles")', { read: r.angles.faces.read, checked: r.angles.faces.checked, pairs: r.angles.pairs.checked })} |`)
+  // Walls thinner than any can be meant (fins.js): where each is stands under the warnings.
+  const thin = skinsOf(r.fins)
+  if (thin.length) L.push(`| ${t('Too thin to be made')} | **${tn(thin.length, '{n} wall, {mm} mm thick at ({at})', '{n} walls, {mm} mm thick, the first at ({at})', { mm: n(Math.max(...thin.map((x) => x.mm))), at: thin[0].at.map((v) => n(v, 2)).join(', ') })}** — ${t('a cut that stops a hair short leaves one, and a hole under it is closed in the files (see "Warnings")')} |`)
   L.push(`| RMS / p95 | ${n(r.review?.rms)} / ${n(r.review?.p95)} mm |`)
   if (r.review?.thisSide) L.push(`| ${t('This side of the break')} | ${t('{pct} % of the scan within ±{T} mm, the {left} % of it at the break left out: the part was carried on there, past where the scan ends', { pct: n(r.review.thisSide.withinT, 1), T: n(r.tolerance?.T), left: n(r.review.thisSide.leftOutPct, 1) })} |`)
   if (r.review?.missing || r.review?.excess) L.push(`| ${t('Missing / excess volume')} | ${n(r.review?.missing?.volume, 1)} / ${n(r.review?.excess?.volume, 1)} mm³ |`)

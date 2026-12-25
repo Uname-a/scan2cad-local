@@ -3,7 +3,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FIN_MM, FIN_SAME_MM, RAY_START, finCause, finCauseWords, finProbed, finSame, finWords, finsOf, thinSpots } from '../src/fins.js'
+import { FINS_MOST, FIN_HAIR_MM, FIN_MM, FIN_SAME_MM, RAY_START, finCause, finCauseWords, finProbed, finSame, finWords, finsOf, thinSpots } from '../src/fins.js'
 
 /** A box's twelve triangles, each wound to look out of it; without: a side left open (0 its −z, 1 its +z, …). */
 function box(lo, hi, without = -1) {
@@ -103,7 +103,7 @@ test('the scan on both skins makes a thin wall the part\'s own; the scan missing
   assert.match(finWords(unread), /; no reading of the scan on it$/)
 })
 
-test('two faces in one place, back to back, are a wall of no thickness; the largest fins come first, six at most', () => {
+test('two faces in one place, back to back, are a wall of no thickness; the largest fins come first, FINS_MOST at most', () => {
   // A square at y = 0 told twice, once looking each way.
   const sheet = (x0) => [
     [x0, 0, 0], [x0 + 3, 0, 0], [x0 + 3, 0, 2], [x0, 0, 0], [x0 + 3, 0, 2], [x0, 0, 2],
@@ -112,9 +112,30 @@ test('two faces in one place, back to back, are a wall of no thickness; the larg
   const [flat] = finsOf(Float32Array.from(sheet(0)), null)
   assert.deepEqual([flat.thickMm, flat.sizeMm], [[0, 0], [3, 2]])
   assert.match(finWords(flat), /^3 × 2 mm, 0 mm thick, at 1\.5, 0, 1$/)
-  const many = finsOf(mesh(...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => box([10 * i, 0, 0], [10 * i + 1 + i, 0.1, 2]))), null)
-  assert.equal(many.length, 6)
-  assert.deepEqual(many.map((f) => f.sizeMm[0]), [8, 7, 6, 5, 4, 3])
+  const many = finsOf(mesh(...Array.from({ length: FINS_MOST + 2 }, (_, i) => box([60 * i, 0, 0], [60 * i + 1 + i, 0.1, 2]))), null)
+  assert.equal(many.length, FINS_MOST)
+  assert.deepEqual(many.slice(0, 3).map((f) => f.sizeMm[0]), [FINS_MOST + 2, FINS_MOST + 1, FINS_MOST])
+})
+
+test('a skin too thin to be any wall is one though the scan lies on both its sides, as over a hole closed when it was mended; a thin wall the scan has is not', () => {
+  // The bench flange's: 1.1 µm, over a hole; the scan's own mended mesh runs over it.
+  const on = (t, more = {}) => finsOf(mesh(box([0, 0, 0], [8, t, 6])), plateReadings({ x: [0, 8], z: [0, 6], ys: [0, t], value: () => 0.005 }), { T: 0.1, ...more })
+  const [skin, ...none] = on(0.0011)
+  assert.equal(none.length, 0)
+  assert.deepEqual([skin.hair, skin.thickMm, skin.sizeMm, skin.scan.within], [true, [0.001, 0.001], [8, 6], 1])
+  assert.ok(Math.abs(Math.abs(skin.dir[1]) - 1) < 1e-6, String(skin.dir))
+  assert.equal(on(FIN_HAIR_MM - 0.01)[0].hair, true)
+  assert.deepEqual(on(FIN_HAIR_MM + 0.02), [], 'a sheet the scan has on both sides')
+  // Beside a thin wall that is the part's own, and one patch with it: the skin alone is told.
+  const both = mesh(box([0, 0, 0], [10, 0.2, 6]), box([10.1, 0.19, 0], [14, 0.2, 6]))
+  const [alone, ...rest] = finsOf(both, plateReadings({ x: [0, 14], z: [0, 6], ys: [0, 0.2], value: () => 0 }), { T: 0.1 })
+  assert.equal(rest.length, 0)
+  assert.ok(alone.hair && alone.at[0] > 11 && alone.sizeMm[0] < 6.2, JSON.stringify(alone))
+  // What narrows to an edge is that thin along it: a blade 10° at its tip, the scan on both its sides, is the part's.
+  const [w, h] = [6, 6 * Math.tan((10 * Math.PI) / 180)]
+  const [a, b, c, d, e, f] = [[0, 0, 0], [w, 0, 0], [w, h, 0], [0, 0, 6], [w, 0, 6], [w, h, 6]]
+  const blade = [a, c, b, d, e, f, a, b, e, a, e, d, b, c, f, b, f, e, a, d, f, a, f, c].flat()
+  assert.deepEqual(finsOf(Float32Array.from(blade), null, { limit: FIN_HAIR_MM }).filter((x) => x.hair), [])
 })
 
 test("the engine's rays through a fin give its exact thickness and the two faces it stands between; the later feature is the cut that stops short", () => {

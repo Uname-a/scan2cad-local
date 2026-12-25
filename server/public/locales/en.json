@@ -4225,6 +4225,7 @@
   "The part is shown without the deviation’s colours: its readings are not kept any more, or none were taken.": "The part is shown without the deviation’s colours: its readings are not kept any more, or none were taken.",
   "The part is still being rebuilt.": "The part is still being rebuilt.",
   "The part is still being rebuilt: wait for it, or press Stop.": "The part is still being rebuilt: wait for it, or press Stop.",
+  "The part is {mm} mm thick here, over {long} × {wide} mm: too thin to be made. A cut that stops a hair short leaves that, and a hole under it is closed.": "The part is {mm} mm thick here, over {long} × {wide} mm: too thin to be made. A cut that stops a hair short leaves that, and a hole under it is closed.",
   "The part looks nearly the same another way round, so a face may be named for its like.": "The part looks nearly the same another way round, so a face may be named for its like.",
   "The part looks the same turned over: it was taken as the side not scanned before.": "The part looks the same turned over: it was taken as the side not scanned before.",
   "The part no longer has these, so what was changed of them is left out: {names}.": "The part no longer has these, so what was changed of them is left out: {names}.",
@@ -4747,6 +4748,7 @@
   "Too near: further away": "Too near: further away",
   "Too quick: slower": "Too quick: slower",
   "Too seldom in view to say": "Too seldom in view to say",
+  "Too thin to be made": "Too thin to be made",
   "Tool": "Tool",
   "Tools": "Tools",
   "Tools used": "Tools used",
@@ -5230,6 +5232,7 @@
   "a clamp against the part": "a clamp against the part",
   "a closed part hollowed": "a closed part hollowed",
   "a copy to send, opens in any browser": "a copy to send, opens in any browser",
+  "a cut that stops a hair short leaves one, and a hole under it is closed in the files (see \"Warnings\")": "a cut that stops a hair short leaves one, and a hole under it is closed in the files (see \"Warnings\")",
   "a distance": "a distance",
   "a feature of the part": "a feature of the part",
   "a file of the part has changed": "a file of the part has changed",
@@ -6090,6 +6093,7 @@
   "waits": "waits",
   "wall thickness": "wall thickness",
   "walls the scale left too thin made at least {wall} mm, tops and bottoms {top} mm: their faces moved by up to {by} mm": "walls the scale left too thin made at least {wall} mm, tops and bottoms {top} mm: their faces moved by up to {by} mm",
+  "walls too thin to be made: {n}": "walls too thin to be made: {n}",
   "walls {mm} mm thick (built as a moulded part, not sheet metal)": "walls {mm} mm thick (built as a moulded part, not sheet metal)",
   "watertight": "watertight",
   "what is dragged": "what is dragged",
@@ -6909,6 +6913,14 @@
   "{n} turn": {
     "one": "{n} turn",
     "other": "{n} turns"
+  },
+  "{n} wall too thin to be made (see \"Warnings\")": {
+    "one": "{n} wall too thin to be made (see \"Warnings\")",
+    "other": "{n} walls too thin to be made (see \"Warnings\")"
+  },
+  "{n} wall, {mm} mm thick at ({at})": {
+    "one": "{n} wall, {mm} mm thick at ({at})",
+    "other": "{n} walls, {mm} mm thick, the first at ({at})"
   },
   "{n} was the same scan again and is not counted": {
     "one": "{n} was the same scan again and is not counted",

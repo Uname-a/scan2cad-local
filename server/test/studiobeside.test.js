@@ -46,9 +46,9 @@ const LIES = turn(40, [120, -35, 18])
 function engineWith({ bounds }) {
   const e = { scan: null, beside: null, painted: null, workspace: 'reverse', features: [], past: [], future: [], refuse: null, stopAt: null, tolerance: 0.1, calls: [], auto: null }
   const snap = () => ({ scan: e.scan, beside: e.beside, features: e.features })
-  const step = (fn) => { const was = snap(); fn(); e.past.push({ was, now: snap() }); e.future = [] }
+  const step = (fn) => { const was = snap(); fn(); e.past.push({ was, now: snap(), at: e.workspace }); e.future = [] }
   const moveBy = (m, { carry, onto }) => step(() => { e.scan = then(m, e.scan); if (e.beside && carry && !onto) e.beside = { ...e.beside, pose: then(m, e.beside.pose) } })
-  const undo = () => { const s = e.past.pop(); Object.assign(e, s.was); e.future.push(s) }
+  const undo = () => { const s = e.past.pop(); Object.assign(e, s.was, { workspace: s.at }); e.future.push(s) }
   const box = () => { const P = [0, 1].flatMap((x) => [0, 1].flatMap((y) => [0, 1].map((z) => placed(e.scan, [bounds[x][0], bounds[y][1], bounds[z][2]])))); return { min: [0, 1, 2].map((a) => Math.min(...P.map((p) => p[a]))), max: [0, 1, 2].map((a) => Math.max(...P.map((p) => p[a]))) } }
   const told = () => e.beside && { fileName: e.beside.name, triangles: e.beside.soup.length / 9, shown: e.beside.shown, pose: json(e.beside.pose), fit: null }
   const refused = (message) => Object.assign(new Error(message), { code: 'invalid_state' })
@@ -57,8 +57,8 @@ function engineWith({ bounds }) {
     history_checkpoint: () => ({ checkpoint: `c${e.past.length}`, steps: e.past.length }),
     history_restore: ({ checkpoint }) => { const undone = []; while (e.past.length > Number(checkpoint.slice(1))) (undone.push('a step'), undo()); return { undone } },
     history_undo: () => { if (!e.past.length) throw refused('There is nothing to undo.'); undo(); return {} },
-    history_redo: () => { const s = e.future.pop(); if (!s) throw refused('There is nothing to redo.'); Object.assign(e, s.now); e.past.push(s); return {} },
-    deviation_open_reference: ({ path: file, beside, units }) => { assert.equal(beside, true); const soup = /\.stl$/.test(file) ? stlCorners(fs.readFileSync(file)) : new Float32Array(9); step(() => (e.beside = { name: path.basename(file), soup, units, pose: null, shown: true })); e.workspace = 'deviation'; return { beside: told() } },
+    history_redo: () => { const s = e.future.pop(); if (!s) throw refused('There is nothing to redo.'); Object.assign(e, s.now, { workspace: s.at }); e.past.push(s); return {} },
+    deviation_open_reference: ({ path: file, beside, units }) => { assert.equal(beside, true); const soup = /\.stl$/.test(file) ? stlCorners(fs.readFileSync(file)) : new Float32Array(9); step(() => (e.beside = { name: path.basename(file), soup, units, pose: null, shown: true })); return { beside: told() } },
     deviation_settings: ({ tolerance }) => { step(() => (e.tolerance = tolerance)); return {} },
     deviation_remove_beside: () => { step(() => (e.beside = null)); return {} },
     view_set: ({ show }) => { e.beside = { ...e.beside, shown: show.beside }; return {} },
@@ -98,6 +98,7 @@ function engineWith({ bounds }) {
         e.calls.push(name)
         // Refused or not, it has turned to its deviation for it.
         if (e.refuse === name) { if (name.startsWith('deviation_')) e.workspace = 'deviation'; throw refused('The engine will not.') }
+        if (/^deviation_(open|align)/.test(name)) e.workspace = 'deviation'
         const made = TOOLS[name]?.(args) ?? {}
         if (e.stopAt === name) { e.stopAt = null; e.stop(); throw Object.assign(new Error('Cancelled'), { code: 'cancelled' }) }
         return { json: made, text: '{}', images: name === 'view_render' ? [{ mime: 'image/png', data: 'AA' }] : [] }
@@ -148,9 +149,9 @@ test('a scan as the reference: opened, the scan laid on it by nothing said, each
   near(got.state.scan.pose, back(LIES), 0.6)
   assert.deepEqual([got.laid.moved, got.laid.unsure, got.state.reference.laid, got.state.reference.pose, got.state.steps], ['scan', false, true, null, 2])
   let now = (await studio.undo('j1')).state
-  assert.deepEqual([now.scan.pose, now.reference.laid], [null, false])
+  assert.deepEqual([now.scan.pose, now.reference.laid, e.workspace], [null, false, 'reverse'])
   now = (await studio.redo('j1')).state
-  assert.equal(now.reference.laid, true)
+  assert.deepEqual([now.reference.laid, e.workspace], [true, 'reverse'])
   await studio.undo('j1')
   now = (await studio.undo('j1')).state
   assert.deepEqual([now.reference, now.steps], [null, 0])

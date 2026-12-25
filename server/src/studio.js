@@ -812,6 +812,8 @@ export class Studio {
       const label = (x) => (x ? String(x).replace(/^Agent: /, '') : null)
       s.vertices = session.scan?.vertices ?? null
       s.beside = session.deviation?.beside ?? null
+      // Undone or done again, a step is shown where it was made: the engine's pictures are of the part again after it.
+      if (how && session.workspace === 'deviation') await call('workspace_set', { workspace: 'reverse' })
       // Undo shows it again as it stood: the window draws it itself.
       if (s.beside?.shown) await call('view_set', { show: { beside: false } })
       s.state = {

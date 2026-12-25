@@ -336,7 +336,7 @@ test('the part’s shape: its files, faces, colours and fit; the latest two kept
   const { studio, dir, saves, names } = rig({ steps: { waitForBodies: async () => { if (!solid) throw Object.assign(new Error('none'), { code: 'no_solid' }); return SOLID } } })
   await studio.open('j1')
   const first = await studio.shape('j1')
-  assert.deepEqual(first, { seq: 1, solid: true, faces: true, colours: true, fit: { withinT: 98, rms: 0.04 }, before: { withinT: 98, rms: 0.04 }, failed: [], unbuilt: [] })
+  assert.deepEqual(first, { seq: 1, solid: true, faces: true, colours: true, fit: { withinT: 98, rms: 0.04 }, before: { withinT: 98, rms: 0.04 }, failed: [], unbuilt: [], loose: {} })
   assert.ok(['stl', 'faces', 'scan', 'reference'].every((w) => studio.file('j1', 1, w)))
   assert.deepEqual([studio.file('j1', 1, 'x'), studio.file('j2', 1, 'stl'), studio.file('j1', 9, 'stl')], [null, null, null])
   assert.equal((await studio.shape('j1')).seq, 1)
@@ -718,6 +718,34 @@ test('a variant is built, written under its name, and the part put back, also wh
   await assert.rejects(studio.variant('j1', { name: 'M10', values: { width: '11' } }, how('M10')), code('stopped'))
   assert.deepEqual([e.past, studio.view('j1').state.steps], [['A'], 1])
   await assert.rejects(async () => studio.variant('j1', { name: ' ' }, how('x')), code('bad'))
+})
+
+test('the part is read as it stood before a feature, and put back, also where that is refused or stopped (PARITY.md X18, X19)', async () => {
+  let refuse = null
+  const answer = (name, args, { e }) => {
+    if (name === 'reverse_feature_rollback') return e.past.push(`bar ${args.to}`), { json: {} }
+    if (name === 'reverse_body_probe') return refuse ? refuse() : { json: { rays: args.rays.map(() => ({ hits: [{ t: e.past.length, way: 'enter' }] })) } }
+  }
+  const { studio, calls, e } = rig({ answer })
+  await studio.open('j1')
+  await studio.call('j1', 'reverse_feature_add', add('A'))
+  await studio.call('j1', 'reverse_feature_add', add('B'))
+  const { seq } = studio.view('j1').state
+  const rays = [{ from: [0, 0, 0], dir: [1, 0, 0] }]
+  const r = await studio.before('j1', { feature: 12, rays })
+  // Read with the bar above B, the second made: the plate and A stand.
+  assert.deepEqual(calls.findLast(([n]) => n === 'reverse_feature_rollback')[1], { to: 2, detail: 'none' })
+  assert.deepEqual(r.hits, [[{ t: 3, way: 'enter' }]])
+  // No step of the part's: the same count, and the bar is nothing to do again.
+  assert.deepEqual([e.past, r.state.seq, r.state.steps, r.state.canRedo], [['A', 'B'], seq, 2, false])
+  refuse = () => { throw refusal('invalid', 'No body there.') }
+  assert.match((await studio.before('j1', { feature: 12, rays })).error, /No body there/)
+  assert.deepEqual(e.past, ['A', 'B'])
+  refuse = () => { studio.stop('j1'); throw refusal('cancelled', 'Cancelled') }
+  await assert.rejects(studio.before('j1', { feature: 12, rays }), code('stopped'))
+  assert.deepEqual(e.past, ['A', 'B'])
+  await assert.rejects(studio.before('j1', { feature: 99, rays }), code('bad'))
+  await assert.rejects(studio.before('j1', { feature: 12 }), code('bad'))
 })
 
 test('a variant’s files keep all of its name, and one that comes to no solid says which feature failed', async () => {

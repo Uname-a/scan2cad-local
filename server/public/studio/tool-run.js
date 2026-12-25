@@ -6,7 +6,7 @@
 
 import { t, tn } from '../i18n.js'
 import { helpsFor } from './fieldwords.js'
-import { fieldsOf, labelOf } from './formmodel.js'
+import { changesOf, fieldsOf, labelOf } from './formmodel.js'
 import { forPerson, plainly } from './plaintext.js'
 
 export { plainly } from './plaintext.js'
@@ -31,7 +31,24 @@ export function schemaFor(entry, schema) {
 /** The form's hints of an entry. */
 export function hintsFor(entry, t) {
   const labels = Object.fromEntries(Object.entries(entry?.labels ?? {}).map(([k, v]) => [k, t(v)]))
-  return { hide: [...NEVER, ...(entry?.hide ?? [])], labels, helps: helpsFor(entry?.id), picks: entry?.picks ?? {}, lists: entry?.lists ?? {}, need: entry?.need ?? [], oneOf: entry?.oneOf ?? [], ...(entry?.oneOfWhen ? { oneOfWhen: entry.oneOfWhen } : {}), show: entry?.show ?? [], ...(entry?.first ? { first: entry.first } : {}) }
+  return { hide: [...NEVER, ...(entry?.hide ?? [])], labels, helps: helpsFor(entry?.id), picks: entry?.picks ?? {}, lists: entry?.lists ?? {}, need: entry?.need ?? [], oneOf: entry?.oneOf ?? [], ...chosenOf(entry, t), ...(entry?.oneOfWhen ? { oneOfWhen: entry.oneOfWhen } : {}), show: entry?.show ?? [], ...(entry?.first ? { first: entry.first } : {}) }
+}
+
+/** The words of an entry's choice between fields and of its rows, for the form. */
+const chosenOf = (entry, t) => ({
+  ...(entry?.choose ? { choose: { label: t(entry.choose.label), of: entry.choose.of.map((x) => ({ ...x, label: t(x.label) })) } } : {}),
+  ...(entry?.rows ? { rows: Object.fromEntries(Object.entries(entry.rows).map(([k, words]) => [k, words.map((w) => t(w))])) } : {}),
+})
+
+/**
+ * What changes a feature from what was sent to what is held (changesOf). Of fields the engine has but one of, the one given
+ * lets the others go: "none" for those would be taken for a second one given.
+ */
+export function changesFor(entry, was, held, names) {
+  const set = changesOf(was, held, names)
+  const now = entry?.choose?.of.find((x) => set[x.key])
+  if (now) for (const k of [...entry.choose.of.map((x) => x.key), ...(now.without ?? [])]) if (set[k] === null) delete set[k]
+  return set
 }
 
 /** The fields the form starts from: the entry's own and those given (what is picked) over them, but for the hidden ones. */

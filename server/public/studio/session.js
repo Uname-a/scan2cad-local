@@ -360,6 +360,14 @@ export const buildVariant = (variant) =>
     return r
   })
 
+/** Read on the part as it stood before one of its features, and the part put back: { feature, round: { body, between } } → { read }, { feature, rays } → { hits }; or { error }. */
+export const readBefore = (what) =>
+  changing('before', async () => {
+    const r = await api('studio/before', { body: what })
+    take(r.state)
+    return r
+  })
+
 /** The part as it stands, built, read and shown in the view: the /shape answer, or null where it could not be (session.shapeError says why). */
 export async function refreshShape() {
   if (session.busy) return null

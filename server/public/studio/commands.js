@@ -23,16 +23,21 @@
 //   offers     what the feature chosen gives the other fields to choose from, read off the engine: (call, what the form holds) => { lists, marks }
 //   file       a file is chosen in the box and sent beside the scan first: { accept, field }
 //   wall       under this field stands the wall read off the scan (wallread.js); sheet: beside the surface chosen, not of the whole scan
+//   choose     fields of which the engine takes but one, chosen by its word: { label, of: [{ key, label, without: the fields not for that one }] }
+//   rows       the words of a field's rows, where there are always so many: { field: [word, …] }
+//   off        fields that are not this use of the kind, hidden in a feature opened again too, where it is of this use
+//   prepare    done on the part before what is made is added, one step with it: (what the form holds) => { said? } or { error } (thinends.js)
 //   action     no tool of the engine's alone: 'cutaway' (the view's), 'dock' and 'shape' (the panels down the right, dockhead.js), 'sketch' (the sketch editor, sketch-edit.js), 'cut', 'align', 'measure' and 'wizard-…' (a form of its own in the box, sketch-cut.js, align.js, measure.js, wizards.js), 'select' and 'region' (regions.js, do says what), 'refer' (refer.js, a menu)
 //   over       field: the one that holds points of the scan, which regions can be given for (overregions.js); instead: those it then stands for
 //   draws      the sketch it makes begins empty and is opened in the editor
 
 import { patternOn } from './repeatmaths.js'
-import { mark } from '../i18n.js'
+import { mark, t } from '../i18n.js'
 import { caliperSaid, dimensionSaid, partedSaid, referencesSaid, replacedSaid, roundsSaid, untrimmedSaid } from './answersaid.js'
 import { NETWORK_LISTS, networkOffers } from './networkparts.js'
 import { refitSaid } from './refitsaid.js'
 import { session } from './session.js'
+import { carryOn } from './thinends.js'
 
 /** The ribbon's tabs in order; ribbon.js puts "All tools" after them. */
 export const TABS = [
@@ -112,6 +117,27 @@ const filledAt = (schema) => ({ ...schema, properties: { ...schema.properties, f
 /** An alignment takes what is modelled along. */
 const carried = (a) => ({ ...a, carry: true })
 
+/** What a round is put on: the engine takes one of them. A whole face's round has its radius from the face's own width. */
+const ROUNDED = {
+  label: mark('What to round'),
+  of: [
+    { key: 'edges', label: mark('Edges') },
+    { key: 'full', label: mark('A whole face'), without: ['radius', 'reach', 'chain', 'skipFailing'] },
+    { key: 'between', label: mark('Between faces'), without: ['reach', 'chain', 'skipFailing'] },
+  ],
+}
+
+/** Thin wall: whether its line's ends are carried on is this box's own question, and the engine's no field. */
+const withCarry = (schema) => ({ ...schema, properties: { ...schema.properties, carry: { type: 'boolean', default: false, description: 'The line’s ends go on, in its sketch, as far as the part.' } } })
+const withoutCarry = ({ carry: _, ...a }) => a
+/** What a thin wall is called in the History, unless it is given a name: the engine's would be an extrude's. */
+const wallName = () => {
+  const taken = new Set((session.state?.features ?? []).map((f) => f.name))
+  for (let n = 1; ; n++) if (!taken.has(t('Thin wall {n}', { n }))) return t('Thin wall {n}', { n })
+}
+/** Into the part where there is one; by itself where there is none. */
+const thinNow = () => (session.state?.bodies?.length ? {} : { op: 'new', carry: false })
+
 /**
  * The ribbon's tools. Those of Main come in the order of the work, so an entry's place here is its place there: from
  * the reference geometry to the check of the body.
@@ -185,9 +211,10 @@ export const COMMANDS = [
   { id: 'candidates', tab: 'sketch', group: CHANGE, label: mark('Suggest relations'), icon: 'candidates', tool: 'reverse_sketch_candidates', needs: 'sketch', tip: mark('Reads which lines of a sketch are nearly level, parallel, equal and so on.') },
 
   // ---- Solid
-  { id: 'extrude', tab: 'solid', group: CREATE, also: ['main'], mainGroup: mark('Solid'), label: mark('Extrude'), icon: 'extrude', kind: 'extrude', preset: { extent: { kind: 'distance', from: 0 } }, oneOf: ['sketchId', 'face'], first: ['sketchId', 'extent', 'op'], labels: { face: mark('Or a flat face') }, needs: 'sketch', tip: mark('Pulls a sketch into a solid, or cuts it out of one.') },
+  { id: 'extrude', tab: 'solid', group: CREATE, also: ['main'], mainGroup: mark('Solid'), label: mark('Extrude'), icon: 'extrude', kind: 'extrude', preset: { extent: { kind: 'distance', from: 0 } }, oneOf: ['sketchId', 'face'], hide: ['thin'], off: ['thin'], first: ['sketchId', 'extent', 'op'], labels: { face: mark('Or a flat face') }, needs: 'sketch', tip: mark('Pulls a sketch into a solid, or cuts it out of one.') },
   { id: 'revolve', tab: 'solid', group: CREATE, also: ['main'], mainGroup: mark('Solid'), label: mark('Revolve'), icon: 'revolve', kind: 'revolve', first: ['sketchId', 'axis', 'angleDeg', 'op'], needs: 'sketch', tip: mark('Turns a sketch about an axis into a solid, or cuts it out of one.') },
-  { id: 'thin-wall', tab: 'solid', group: CREATE, label: mark('Thin wall'), icon: 'thinWall', action: 'thin-wall', needs: 'sketch', tip: mark('A wall along an open line of a sketch, or a rib: so thick, pulled a distance or until it meets the part, with draft, its ends carried on to the part.') },
+  { id: 'thin-wall', tab: 'solid', group: CREATE, label: mark('Thin wall'), icon: 'thinWall', kind: 'extrude', preset: { extent: { kind: 'distance', from: 0 }, thin: { thickness: 2, side: 'both' }, carry: true }, now: thinNow, need: ['sketchId', 'thin'], hide: ['regions', 'face'], off: ['regions', 'face'], reshape: withCarry, args: (a) => ({ name: wallName(), ...withoutCarry(a) }), prepare: carryOn, first: ['sketchId', 'thin', 'extent', 'draftDeg', 'carry', 'op'], labels: { sketchId: mark('Sketch'), thin: mark('The wall'), carry: mark('Carry its ends on to the part') }, needs: 'sketch', tip: mark('Pulls the lines of a sketch into a wall that follows them: so thick, a distance or until it meets the part, with draft, its ends carried on to the part.') },
+  { id: 'rib', tab: 'solid', group: CREATE, label: mark('Rib'), icon: 'rib', kind: 'rib', preset: { side: 'both' }, first: ['sketchId', 'thickness', 'side', 'draftDeg', 'body'], labels: { sketchId: mark('Sketch'), draftDeg: mark('Draft'), reverse: mark('Fill to the line’s right, as drawn') }, needs: 'sketch', tip: mark('Fills an open line of a sketch in the sketch’s own plane as far as the part: a rib or a gusset between its walls. Draw the line across, where the rib’s top is.') },
   { id: 'sweep', tab: 'solid', group: CREATE, label: mark('Sweep'), icon: 'sweep', kind: 'sweep', oneOf: ['path', 'route'], first: ['profile', 'path', 'sections', 'guides', 'stand', 'twistDeg', 'op'], lists: { path: 'paths', 'guides.*': 'paths' }, labels: { profile: mark('Section'), route: mark('Or a path by points'), sections: mark('Further sections'), stretch: mark('Between two guides'), stand: mark('How it stands'), twistDeg: mark('Twist') }, tip: mark('Runs a sketch along a path: a bent bar, a handle, a rim. The path is a curve read off the scan, or a second sketch, from the first one’s middle and square to it.') },
   { id: 'loft', tab: 'solid', group: CREATE, label: mark('Loft'), icon: 'loft', kind: 'loft', hide: ['sections', 'fit', 'inner'], need: ['sketches'], first: ['sketches', 'guides', 'start', 'end', 'closed', 'ruled', 'op'], lists: { 'guides.*': 'paths' }, labels: { stretch: mark('Between two guides'), start: mark('At the first'), end: mark('At the last'), closed: mark('Round, the last to the first') }, tip: mark('Joins two sketches or more into one solid, straight or smooth, led by a curve or two beside them where you give any.') },
   { id: 'hole', tab: 'solid', group: CREATE, also: ['main'], mainGroup: mark('Solid'), label: mark('Hole'), icon: 'hole', kind: 'hole', preset: { axis: { kind: 'point' } }, oneOf: ['radius', 'insert'], oneOfWhen: (held) => !hasSize(held), first: ['axis', 'radius', 'depth', 'insert'], labels: { axis: mark('Where') }, again: true, needs: 'face', takes: ['plane', 'cylinder'], tip: mark('Drills a hole into a flat face, down a bore or along an axis.') },
@@ -210,9 +237,9 @@ export const COMMANDS = [
   { id: 'refit-body', tab: 'solid', group: BRING_IN, label: mark('Move onto the scan'), icon: 'refitBody', action: 'refit-body', tip: mark('A body brought in from a STEP has its faces moved, turned and resized until they lie on the scan. A row for each face says how far it went, and which ones the scan does not have.') },
 
   // ---- Modify
-  { id: 'round', tab: 'modify', group: EDGES, also: ['main'], mainGroup: mark('Modify'), label: mark('Round'), icon: 'fillet', kind: 'fillet', need: ['radius'], first: ['body', 'edges', 'radius', 'chain'], needs: 'edge', again: true, tip: mark('Rounds edges at a radius.') },
+  { id: 'round', tab: 'modify', group: EDGES, also: ['main'], mainGroup: mark('Modify'), label: mark('Round'), icon: 'fillet', kind: 'fillet', need: ['radius'], choose: ROUNDED, rows: { between: [mark('These faces'), mark('And these')] }, labels: { full: mark('Faces to round whole'), between: mark('Where they meet') }, first: ['body', 'edges', 'full', 'between', 'radius', 'chain'], needs: 'edge', again: true, tip: mark('Rounds edges at a radius; a wall’s whole top from side to side; or wherever two sets of faces meet.') },
   { id: 'chamfer', tab: 'modify', group: EDGES, also: ['main'], mainGroup: mark('Modify'), label: mark('Chamfer'), icon: 'chamfer', kind: 'chamfer', first: ['body', 'edges', 'distance', 'chain'], needs: 'edge', again: true, tip: mark('Bevels edges.') },
-  { id: 'shell', tab: 'modify', group: EDGES, label: mark('Shell'), icon: 'shell', kind: 'shell', first: ['body', 'faces', 'thickness'], labels: { faces: mark('Faces left open') }, wall: { field: 'thickness' }, tip: mark('Hollows a body to a wall, open at the faces you pick.') },
+  { id: 'shell', tab: 'modify', group: EDGES, label: mark('Shell'), icon: 'shell', kind: 'shell', first: ['body', 'faces', 'thickness', 'walls'], labels: { faces: mark('Faces left open'), walls: mark('Walls of their own'), 'walls.*.faces': mark('Faces of this wall') }, tip: mark('Hollows a body to a wall, open at the faces you pick. Faces can have a wall of their own, thicker or thinner than the rest.') },
   { id: 'draft', tab: 'modify', group: EDGES, label: mark('Draft angle'), icon: 'draft', kind: 'draft', preset: { neutral: 'XY' }, first: ['body', 'faces', 'neutral', 'angleDeg'], tip: mark('Tilts faces by a draft angle, as a mould needs.') },
   { id: 'thicken', tab: 'modify', group: EDGES, label: mark('Thicken'), icon: 'thicken', kind: 'thicken', first: ['sheet', 'thickness', 'side', 'op'], labels: { sheet: mark('Surface to thicken') }, wall: { field: 'thickness', sheet: true }, tip: mark('Makes a surface into a wall. It needs a surface: Surface fits one to the scan, Sheet pulls one from a sketch.') },
   { id: 'offset-body', tab: 'modify', group: EDGES, label: mark('Offset the body'), icon: 'offsetBody', kind: 'offsetBody', first: ['body', 'distance', 'keep'], tip: mark('Grows a body all round, or shrinks it. A surface is laid again so far beside itself.') },

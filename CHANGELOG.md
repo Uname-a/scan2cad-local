@@ -7,6 +7,27 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A shell with walls of their own.** Under *Walls of their own* in *Shell*, pick the
+  floor or a side and give it its thickness, or press *Read the wall off the scan*
+  under it: the scan is read over those faces alone. Each stands marked in the view,
+  and can follow a parameter.
+
+- **Rib, and a thin wall that follows its line.** *Rib* on Studio's Solid tab fills an
+  open line of a sketch down to the part. *Thin wall* is one feature now: change its
+  line and the wall goes along. In both, *Read it off the scan* gives the wall's
+  thickness at the line and its draft, and for a wall that leans to one side as a
+  whole, a press that makes it lean so. When the part is changed and the wall's ends
+  no longer reach it, the History says *ends free*, and one press carries them on
+  anew. Thin walls made before stay as they are.
+
+- **More to round.** *Round* takes a whole face, the top of a wall closed by one round
+  from side to side, and two sets of faces, rounded wherever they meet. *Read the
+  radius off the scan* stands under the radius, also once the round is made.
+
+- **More numbers to change in the main window.** A rib's and a thin wall's thickness,
+  a shell's walls of their own and the radius of a round between faces stand in the
+  part's list of features, for *Change in words* too.
+
 - **Curves in 3D.** *Curve* on Studio's Reference tab reads a line off the scan: through
   places you click, along a sharp edge, a face's rim, where two faces would meet under
   a round, a sketch projected, a tube's middle, or beside another curve. Drag its

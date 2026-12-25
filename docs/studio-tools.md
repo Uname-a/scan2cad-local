@@ -5,7 +5,7 @@ Engine: Banana Scan a37e1fa (ScanRuler 0.15.11). Run of 2026-12-25: every answer
 as on `7d8cde7`, to the last digit shown. *Move onto the scan* and
 *Untrim a face* were run that day on `1aa1b48`.
 
-Eighty of the ribbon's tools were each run once to an OK on a made-up part,
+Eighty-one of the ribbon's tools were each run once to an OK on a made-up part,
 and the part was then put back as it was. A tool that cannot do its work would
 stand here with the reason; in this run there is none. The other 31 are not
 tried here: aligning in one box, measuring, writing a STEP, selecting, the
@@ -75,7 +75,8 @@ Both are made in `server/bench/toolpart.js`.
 | Solid | Loft | kind `loft` | two circles, the cone’s ends | volume in mm³ 2565.634 |
 | Solid | Hole | kind `hole` | the plate’s top | volume in mm³ 66345.487 |
 | Solid | Screw hole | kinds `hole`, `chamfer`, `thread` | the block’s scan, then the block’s top | 2 × M6 counterbored read and made |
-| Solid | Thin wall | kinds `sketch`, `extrude` | an open line in a tray | volume in mm³ up by 853.646, as by hand |
+| Solid | Thin wall | kind `extrude` | two lines at a corner on the plate’s top | volume in mm³ 67251.682 |
+| Solid | Rib | kind `rib` | a line from a block down to the plate | volume in mm³ 72763.682 |
 | Solid | Thread | kind `thread` | a round post, Ø12 | an M12 thread cut |
 | Solid | Gear | kind `gear` | the numbers read off the scan’s gear | a gear of 18 teeth |
 | Solid | Sheet | kind `sheet` | a line across the plate | an open surface |
@@ -85,8 +86,11 @@ Both are made in `server/bench/toolpart.js`.
 | Solid | Variants | the page’s own | a flange with its bolt holes and thickness by parameters | three STEPs, volumes as by hand |
 | Solid | Move onto the scan | the page’s own | the plate with a side 0.3 mm too far out | the farthest face moved, mm 0.299, volume in mm³ 66582.414 |
 | Modify | Round | kind `fillet` | an upright edge of the plate | volume in mm³ 66528.761 |
+| Modify | Round | kind `fillet` | a wall’s top, whole: 2 mm wide | volume in mm³ 565.699 |
+| Modify | Round | kind `fillet` | where a block’s top meets two of its sides | volume in mm³ 6017.097 |
 | Modify | Chamfer | kind `chamfer` | an upright edge of the plate | volume in mm³ 66471.682 |
 | Modify | Shell | kind `shell` | a block, open at its top | volume in mm³ 2110.5 |
+| Modify | Shell | kind `shell` | the same with a floor of 4 mm and a side of 3 | volume in mm³ 3123 |
 | Modify | Draft angle | kind `draft` | a side of a block | volume in mm³ 5955.553 |
 | Modify | Thicken | kind `thicken` | a surface fitted to the lump | a closed wall |
 | Modify | Offset the body | kind `offsetBody` | a block | a larger block |
@@ -119,7 +123,8 @@ Both are made in `server/bench/toolpart.js`.
 | Inspect | Clearance | `reverse_body_clearance` | the plate and a block 4 mm over it | a gap of 4 mm |
 | Inspect | Cutaway | the page’s own | the view | the view’s own, no tool of the engine’s: seen in the page |
 
-75 of 75 answered, on Banana Scan 0.15.11.
+75 of 75 answered, on Banana Scan 0.15.11. Thin wall, Rib, and the ways of Round and
+Shell were run on 25 December on Banana Scan `1aa1b48`: 9 of 9, each volume as by hand.
 
 "Tried on" says what the tool was given; what it needed first (a sketch, a
 second body, a surface) was made for it.
@@ -211,6 +216,16 @@ X20 in `PARITY.md`.
 housing: a surface through its roof's region, the net and the reach dragged; six
 patches clicked, changed and undone.
 
+*Shell* with walls of their own, *Thin wall*, *Rib* and *Round* over a whole face and
+between faces (X22, X19, X18) were tried in the window on a made-up tray (walls of
+2, 4 and 5 mm, a rib with 1.5° of draft, a round of 3 mm at one corner, 0.015 mm of
+noise): every size read off the scan and pressed, previewed, cancelled, kept, undone,
+opened again from the History and changed; the part updated, and opened again after.
+Again on a real scan, a folded sheet bracket: both its bends rounded between faces
+at the R2.627 read, the sheet shelled to the 1.3 mm read, its end plate made as a
+thin wall, 1.6 mm at its foot and leaning 0.85° as the scan's; and on a tray with
+a hole in the scan of its floor.
+
 ## Worth knowing
 
 - **Shell, Delete a face**: OK pressed while faces were still being picked used
@@ -223,9 +238,20 @@ patches clicked, changed and undone.
   scan has it; where the part has no flat face there, or a hole already, the box
   leaves that one out and says so. A tapped hole is not told from a plain one
   on a scan: choose Tapped for it.
-- **Thin wall**: its outline is a sketch of its own. The line changed later does
-  not change the wall; undo it and make it again. A curve through points takes
-  none.
+- **Thin wall**: it follows its line when that is changed. The pieces that carry its
+  ends on to the part are drawn in the same sketch, held to the line. The part made
+  longer or shorter later does not redraw them: the History then says *ends free*
+  beside the wall, and opened, its box has *Carry the ends on anew*. So does any
+  other change of the wall in its box, by itself. The end of a curve is not carried
+  on: draw a straight line on from it. A wall whose lean is all to one side is told
+  as such, and *Lean it* pulls it that way. A wall made before 25 December stands on an
+  outline of its own, folded under one name: it opens and changes as an extrusion,
+  and does not follow its line.
+- **Rib**: the ends of the line have to run into the part, or be drawn down to it: a
+  line that ends in the air above it is refused. *Pattern of features* does not take
+  a rib: a thin wall it does.
+- **Round, between faces**: opened again, its radius is read on the part as it was
+  before the round, for the edges it stood on are gone.
 - **Variants**: the files lie in the part's folder under `variants/` until they
   are made again, and are saved from the box; they are not among the part's own
   results. A variant built before the part was changed is of the part as it was.

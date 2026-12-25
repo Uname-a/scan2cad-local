@@ -1116,6 +1116,7 @@ async function runJob(job, ctx, run = {}) {
     log('The scan is ready: model it in Studio')
     return result
   }
+  await openPrepared({ dir: job.dir, tryCall })
   let kept = false
   try {
     return await modelAndFinish({ engine, settings, s, job, result, call, tryCall, log, stage, clock, event, signal, qa, inspect, align, bounds, tol, base, outDir, resume: null, froze: ctx.froze })
@@ -1190,6 +1191,18 @@ export function readCheckpoint(dir) {
   } catch {
     return null
   }
+}
+
+/**
+ * The prepared scan opened from the checkpoint just written, so that a run models from what one picked up from it does
+ * (afresh.js): the engine puts the middle of a scan aligned in its session elsewhere than that of the same scan opened,
+ * a cut's axes start there, and outlines fitted from another start come out otherwise. One capture's levels fitted 0.3 %
+ * of it in a run and 22.2 % once its page had frozen and the run was gone on with, and so it was built one way or the
+ * other by chance (CLEANUP.md K80). Refused, the run goes on with the session as it is.
+ */
+export async function openPrepared({ dir, tryCall }) {
+  const file = path.join(dir, 'checkpoint.bananascan')
+  return fs.existsSync(file) && Boolean(await tryCall('project_load', { path: file, discard: true }, { quiet: true }))
 }
 
 /** The checkpoint written: the state as JSON, and the project — copied from a saved one, when given. */

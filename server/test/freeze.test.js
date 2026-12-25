@@ -471,6 +471,24 @@ test('the pipeline: a comparison that holds the page past every limit costs the 
   assert.ok(fs.existsSync(path.join(dir, 'out', 'part.step')), fs.readdirSync(path.join(dir, 'out')).join(' '))
 })
 
+test('the prepared scan is opened from its checkpoint before it is modelled, as a run gone on with after a freeze opens it (K80)', async () => {
+  const { openPrepared, writeCheckpoint } = await import('../src/pipeline.js')
+  const dir = fs.mkdtempSync(path.join(tmp, 'prepared-'))
+  const calls = []
+  const tryCall = async (name, args) => (calls.push([name, args]), { json: {} })
+  // The project could not be saved: there is nothing to open, and the session stays as it is.
+  assert.equal(await openPrepared({ dir, tryCall }), false)
+  assert.deepEqual(calls, [])
+  const prep = path.join(dir, 'part_prep.bananascan')
+  fs.writeFileSync(prep, 'project')
+  writeCheckpoint(dir, { result: {}, tol: { T: 0.1 } }, prep)
+  assert.equal(await openPrepared({ dir, tryCall }), true)
+  assert.deepEqual(calls, [['project_load', { path: path.join(dir, 'checkpoint.bananascan'), discard: true }]])
+  // Refused, the run goes on; the engine's page gone, it does not.
+  assert.equal(await openPrepared({ dir, tryCall: async () => null }), false)
+  await assert.rejects(openPrepared({ dir, tryCall: async () => Promise.reject(frozen('project_load')) }), (e) => e.frozen === true)
+})
+
 // ---- a change to a finished part (pipeline.js runEdit)
 
 /** A finished part, a stand-in engine that freezes where freeze(name, args) says, and runEdit on it, stopped at its export. */

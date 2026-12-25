@@ -94,6 +94,8 @@ export function createStage(el, { cubeHost = null } = {}) {
 
   // Who lays something over the view, told of every drawing of it (handle.js).
   const drawnToo = new Set()
+  /** What others draw in the scene that the cutaway cuts too (sheets.js). */
+  const clipped = new Set()
   const draw = () => {
     sun.position.copy(camera.position)
     sizeDots()
@@ -484,6 +486,11 @@ export function createStage(el, { cubeHost = null } = {}) {
       const tube = new THREE.CylinderGeometry(f.radius, f.radius, l, 48, 1, true)
       o.add(new THREE.Mesh(tube, skin()), new THREE.LineSegments(new THREE.EdgesGeometry(tube, 30), pen()), axis(l))
       turned(f.axis)
+    } else if (f.kind === 'cone' && f.radius > 0 && f.halfAngle > 0 && f.length > 0) {
+      const rise = (Math.tan(THREE.MathUtils.degToRad(f.halfAngle)) * f.length) / 2
+      const horn = new THREE.CylinderGeometry(f.radius + rise, Math.max(0, f.radius - rise), f.length, 48, 1, true)
+      o.add(new THREE.Mesh(horn, skin()), new THREE.LineSegments(new THREE.EdgesGeometry(horn, 30), pen()), axis(f.length))
+      turned(f.axis)
     } else if (f.kind === 'sphere') o.add(new THREE.Mesh(new THREE.SphereGeometry(f.radius, 32, 20), skin()))
     else if (f.kind === 'circle') {
       const ring = Array.from({ length: 96 }, (_, i) => new THREE.Vector3(f.radius * Math.cos((i / 48) * Math.PI), 0, f.radius * Math.sin((i / 48) * Math.PI)))
@@ -503,7 +510,7 @@ export function createStage(el, { cubeHost = null } = {}) {
       const [x, z] = [V(f.dir).normalize(), V(f.axis).normalize()]
       o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, z.clone().cross(x), z))
     } else {
-      // A line; and a cone or a torus, marked where it stands along its axis.
+      // A line; and a torus, marked where it stands along its axis.
       const l = f.length || size / 3
       o.add(axis(l), rod(new THREE.CylinderGeometry(size / 150, size / 150, 1.2 * l, 8)))
       if (f.kind !== 'line') o.add(new THREE.Mesh(new THREE.SphereGeometry(size / 60, 16, 12), skin()))
@@ -659,7 +666,7 @@ export function createStage(el, { cubeHost = null } = {}) {
   })
   function clip() {
     const want = cutLayer?.lay() ?? null
-    for (const o of [part?.mesh, part?.lines, part?.coloured, scan?.points, surface, ...over, ...wear.cut(), ...litGroup.children.filter((o) => !o.userData.whole)]) {
+    for (const o of [part?.mesh, part?.lines, part?.coloured, scan?.points, surface, ...over, ...clipped, ...wear.cut(), ...litGroup.children.filter((o) => !o.userData.whole)]) {
       if (!o || o.material.clippingPlanes === want) continue
       o.material.clippingPlanes = want
       o.material.needsUpdate = true
@@ -1052,6 +1059,9 @@ export function createStage(el, { cubeHost = null } = {}) {
     /** fn after every drawing of the view. */
     whenDrawn: (fn) => drawnToo.add(fn),
     rayAt,
+    clipped,
+    /** Whether the cutaway leaves a place standing. */
+    uncut: (p) => !isCut(V(p)),
     /** From a place in the scan's axes to the screen, sixteen numbers a column after a column; lies: where the scan lies in the part's, the same way, or null. */
     onScreen(lies) {
       camera.updateMatrixWorld()

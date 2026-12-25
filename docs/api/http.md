@@ -1521,6 +1521,13 @@ Its triangles as a binary STL; and its vertices as the engine numbers them
 (`{ vertex }` in its tools), float32 x, y, z. Only the last `n`, while the part
 is open; else `404`.
 
+#### `GET /api/jobs/{id}/studio/sheet/{body}`
+
+An open surface of the part as it stands, by its body's id: its triangles, one
+face thick, as a binary STL in the part's axes, for a window to draw; a surface
+is in none of the part's own files. `404` with code `gone` where there is no
+open surface by that id.
+
 #### `POST /api/jobs/{id}/chosen`
 
 `{ sketch, chosen: { id, kind, how, was, v?, label? }[] }`: the sizes a sketch was

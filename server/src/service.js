@@ -2551,6 +2551,16 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'Cache-Control': 'no-store' })
       return res.end(body)
     }
+    // An open surface of the part, for its view (studiosheet.js).
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio\/sheet\/(\d{1,9})$/)
+    if (mm && m === 'GET') {
+      if (!jobs.get(mm[1])) return send(res, 404, { error: 'No such job' })
+      try {
+        return sendFile(res, 'surface.stl', 'application/octet-stream', await studio.sheet(mm[1], Number(mm[2])))
+      } catch (err) {
+        return send(res, err.code === 'gone' ? 404 : (err.status ?? 400), { error: err.message, code: err.code ?? null })
+      }
+    }
     // The scan whole (studioscan.js): a long file, given piece by piece.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio\/scan\/(\d{1,9})(\/points)?$/)
     if (mm && m === 'GET') {

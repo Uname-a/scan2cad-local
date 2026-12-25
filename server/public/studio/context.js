@@ -30,12 +30,17 @@ const OFFER = {
   edge: ['round', 'chamfer', 'rounds-read', 'extend', 'measure'],
   element: ['sketch-new', 'hole', 'extract', 'construct', 'dimension', 'thread-read', 'measure'],
   body: ['move-body', 'shell', 'body-check'],
+  // An open surface: no solid to hollow, but one to thicken or to carry on.
+  surface: ['thicken', 'extend', 'move-body', 'body-check'],
   point: ['fit-plane', 'fit-cylinder', 'curvature', 'measure'],
 }
 /** Those that take one thing only, where several faces, edges or bodies are picked. */
 const ONE = new Set(['sketch-new', 'hole', 'screw-hole', 'thread', 'shell', 'body-check', 'rounds-read'])
 /** An element of these kinds does for an entry where the entry's own `takes` is of faces. */
 const ELEMENTS = { 'sketch-new': ['plane'], hole: ['cylinder', 'circle', 'line'] }
+
+const isOpen = (id) => session.state?.bodies.some((b) => b.id === id && !b.solid)
+const offersFor = (p) => OFFER[p.type === 'body' && isOpen(p.id) ? 'surface' : p.type]
 
 const round = (p) => p.map((x) => Math.round(x * 1e4) / 1e4)
 const quietly = (tool, args) => call(tool, args, { quiet: true })
@@ -46,6 +51,7 @@ async function presetFor(id, p) {
   if (p.type === 'sketch') return id === 'sketch-edit' ? { id: p.id } : { sketchId: p.id }
   // Another curve from it is one beside it.
   if (p.type === 'curve') return id === 'curve' ? { by: 'offset', curve: p.id } : { path: p.id, ...(id === 'pattern' ? { mode: 'curve' } : {}) }
+  if (p.type === 'body' && id === 'thicken') return { sheet: p.id }
   if (p.type === 'body') return id === 'move-body' ? { bodies: pickedAll().map((b) => b.id) } : { body: p.id }
   if (p.type === 'point') return { at: round(p.point) }
   if (p.type === 'element') {
@@ -109,7 +115,7 @@ export function openFor(id) {
   const p = pickedNow()
   const entry = commandOf(id)
   if (!entry || !available(entry)) return undefined
-  return p && (OFFER[p.type]?.includes(id) || entry.needs === p.type) && fits(entry, p) ? openWith(id) : openCommand(id)
+  return p && (offersFor(p)?.includes(id) || entry.needs === p.type) && fits(entry, p) ? openWith(id) : openCommand(id)
 }
 
 /** The tool used last that this engine has: { label, icon, run }, or null. For Enter, and for a menu's "The last tool again". */
@@ -183,7 +189,7 @@ export function offered() {
     return buttons.length ? { name: nameOf(p), buttons } : null
   }
   const more = COMMANDS.filter((c) => c.needs === p.type).map((c) => c.id)
-  const ids = [...new Set([...(OFFER[p.type] ?? []), ...(OFFER[p.type] ? [] : more)])]
+  const ids = [...new Set([...(offersFor(p) ?? []), ...(OFFER[p.type] ? [] : more)])]
   const buttons = [...ids.map(commandOf).filter((c) => fits(c, p)).map((c) => ({ label: t(c.label), icon: c.icon, title: withKey(t(c.tip), c.id), run: () => openWith(c.id) })), ...own(p)]
   return buttons.length ? { name: nameOf(p), buttons } : null
 }

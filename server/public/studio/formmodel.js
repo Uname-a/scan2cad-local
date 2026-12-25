@@ -973,7 +973,8 @@ export function pickResolver(call, { fingerprint = false } = {}) {
       }
       return null
     }
-    const hit = (await ask('reverse_body_probe', { points: [at] }))?.points?.[0]
+    // On a surface it is named too: by itself the engine reads the solids alone.
+    const hit = (await ask('reverse_body_probe', { points: [at], ...(picked.sheet === undefined ? {} : { bodies: [picked.sheet] }) }))?.points?.[0]
     const body = hit?.body?.id
     if (body === undefined) return null
     if (kind === 'face') {

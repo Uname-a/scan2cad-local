@@ -63,6 +63,7 @@ import { dropEmptyWork } from './provenance.js'
 import { sessionScanMesh } from './scanmesh.js'
 import { bodyShapeApart, layOnReferenceApart, measureLiveApart, readingsApart, readReferenceApart, scanMeshApart, stepChosenApart, stepFacesApart } from './scanwork.js'
 import { exportChosen } from './stepchosen.js'
+import { sheetStl } from './studiosheet.js'
 import { whole } from './spilled.js'
 import { failuresOf, keepRefusals } from './studiorefusals.js'
 import { checkOver, elementsIn, named, rewriteReadings } from './pinned.js'
@@ -1254,6 +1255,15 @@ export class Studio {
       throw this.session === s && !s.over ? err : new StudioError('ended', OVER)
     })
     return s.scanMesh
+  }
+
+  /** One open surface of the part as triangles, for the window to draw (studiosheet.js): an STL's bytes. */
+  async sheet(id, body) {
+    const s = this.#of(id)
+    return this.#then(s, 'export_stl', ({ call }) => {
+      if (!s.state?.bodies.some((b) => b.id === body && !b.solid)) throw new StudioError('gone', 'That surface is no longer there.')
+      return sheetStl({ body, dir: path.join(s.dir, STUDIO_DIR), call })
+    }, { quiet: true })
   }
 
   /** The scan whole (studioscan.js), for the window to cut and select on: { n, triangles, pose }, or null where it has no triangles. */

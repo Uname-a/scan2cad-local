@@ -34,12 +34,12 @@ const flags = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWit
 const base = (process.argv.slice(2).find((a) => !a.startsWith('--')) ?? 'http://localhost:7410').replace(/\/$/, '')
 const token = process.env.SCANLOCAL_API_TOKEN
 
-/** An answer of the service, however long it takes: fetch gives up after five minutes. */
+/** An answer of the service, however long it takes: fetch gives up after five minutes. A connection for each: one kept from the call before may be closed by the service just as the next goes out. */
 function ask(where, body, method = body === undefined ? 'GET' : 'POST') {
   const raw = Buffer.isBuffer(body)
   const headers = { ...(token && token !== 'none' ? { 'x-scan2cad-token': token } : {}), ...(body === undefined || raw ? {} : { 'content-type': 'application/json' }) }
   return new Promise((resolve, reject) => {
-    const req = http.request(base + where, { method, headers }, (res) => {
+    const req = http.request(base + where, { method, headers, agent: false }, (res) => {
       const parts = []
       res.on('data', (d) => parts.push(d))
       res.on('error', reject)

@@ -19,7 +19,8 @@ const tidied = (v) => Object.values(WAYS).find((w) => v[0] * w[0] + v[1] * w[1] 
 /** The numbers to begin with: of a fit ({ kind, center, axis, radius, halfAngle, length }), else a cylinder up the middle of the scan. */
 export function givenOf(fit, bounds) {
   const sides = bounds ? bounds.max.map((v, i) => v - bounds.min[i]) : [40, 40, 40]
-  const middle = bounds ? bounds.max.map((v, i) => r4((v + bounds.min[i]) / 2)) : [0, 0, 0]
+  const places = Math.min(...sides) < 2 ? 1e4 : 100
+  const middle = bounds ? bounds.max.map((v, i) => Math.round((places * (v + bounds.min[i])) / 2) / places + 0) : [0, 0, 0]
   // A part of a millimetre or two is not rounded to one.
   const even = (v) => (v >= 2 ? Math.round(v) : r4(Number(v.toPrecision(1))) || 1)
   const usual = { kind: 'cylinder', d: even(Math.min(...sides) / 2), halfAngle: 15, length: even(sides[2]), at: middle, dir: WAYS.z }

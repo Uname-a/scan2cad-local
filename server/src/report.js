@@ -248,7 +248,7 @@ export function renderReport(r, { brand = null, lang = 'en', sizes = 'mm' } = {}
       L.push(`Moulded: made as its outside${m.draftDeg ? `, its walls drafted ${m.draftDeg}°` : ''}${m.roof === 'freeform' ? ', its roof a surface fitted to the scan' : ''}, hollowed to a ${n(m.wall, 2)} mm wall from its ${m.open < 0 ? 'low' : 'high'} end along ${m.axis.toUpperCase()}${m.ribs ? `, with ${m.ribs} rib${m.ribs === 1 ? '' : 's'} inside` : ''}${m.bosses ? `${m.ribs ? ' and' : ', with'} ${m.bosses} boss${m.bosses === 1 ? '' : 'es'}${m.ribs ? '' : ' inside'}` : ''}. The wall is read between the inside and the outside where the scan shows both; where it shows one, the same wall is taken.`)
     }
     // A freeform part laid out in surfaces over the whole scan (details.js surfaceBody).
-    if (r.profile.surfaces) L.push(`Beyond the profiles: the part was laid out in surfaces over the whole scan${r.profile.surfaces.cells ? `, ${r.profile.surfaces.cells} cells` : ''}, sewn into a solid — ${n(r.profile.surfaces.withinT, 1)} % within ±T. It has no sketches or dimensions to change.`)
+    if (r.profile.surfaces) L.push(`Beyond the profiles: the part was laid out in surfaces over the whole scan${r.profile.surfaces.cells ? `, ${r.profile.surfaces.cells} of them` : ''}, sewn into a solid — ${n(r.profile.surfaces.withinT, 1)} % within ±T. It has no sketches or dimensions to change.`)
     const dm = r.profile.dimensions
     if (dm) {
       const count = (dm.sketches ?? []).reduce((n, s) => n + (s.dimensions ?? 0), 0)

@@ -6,6 +6,7 @@
 // What it makes is the engine's own element, to be built on and cut with.
 
 import { mark, t } from '../i18n.js'
+import { unitWord } from '../lengths.js'
 import { line } from './closeform.js'
 import { showHandle } from './handle.js'
 import { madeOf } from './regionpick.js'
@@ -46,14 +47,15 @@ export function roundForm(el, host) {
   way.value = Object.keys(WAYS).find((k) => WAYS[k].every((x, i) => x === now.dir[i])) ?? 'typed'
   const said = make('p', { class: 'cut-said', role: 'status' })
   const label = (id, text) => make('label', { for: id, text })
+  const unit = () => make('span', { class: 'dim', text: unitWord() })
   const rows = {
     half: line(label(half.id, t('Half its angle')), half, make('span', { class: 'dim', text: '°' })),
-    length: line(label(length.id, t('Length')), length),
+    length: line(label(length.id, t('Length')), length, unit()),
     way: line(label(way.id, t('It goes')), way),
     dir: line(make('span', { text: t('Direction') }), ...dir),
   }
   const across = label(d.id, t('Diameter'))
-  el.append(make('div', { class: 'cut-form' }, line(label(kind.id, t('Shape')), kind), line(across, d), rows.half, rows.length, line(make('span', { text: t('Middle') }), ...at), rows.way, rows.dir, said))
+  el.append(make('div', { class: 'cut-form' }, line(label(kind.id, t('Shape')), kind), line(across, d, unit()), rows.half, rows.length, line(make('span', { text: t('Middle') }), ...at, unit()), rows.way, rows.dir, said))
 
   function read() {
     const n = (input) => (input.value === '' ? NaN : Number(input.value))

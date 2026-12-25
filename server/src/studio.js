@@ -19,7 +19,9 @@
 //          discard                          { ok: true }; the session is over
 //   GET  /api/jobs/:id/studio/tools         { tools: [{ name, group, title, description, inputSchema, changes }], kinds }
 //   POST /api/jobs/:id/studio/call { tool, args }
-//                                           { ok, json, text, images, error, stopped?, lost?, state? }
+//                                           { ok, json, text, images, error, stopped?, lost?, trust?, state? }
+//   POST /api/jobs/:id/studio/trust { element } | { dimension }
+//                                           { trust }: the ± of what was fitted or measured (trust.js)
 //   POST /api/jobs/:id/studio/shape         { seq, solid, faces, colours, fit, before, failed }
 //   GET  /api/jobs/:id/studio/shape/:seq/(stl|faces|scan|reference)
 //   POST /api/jobs/:id/studio/scan          { scan: { n, triangles, pose } | null }; the scan whole, written out
@@ -48,9 +50,12 @@ import { readMakers } from './makers.js'
 import { toolRefused } from './manycopies.js'
 import { summarizeModel } from './model.js'
 import { BY_HAND, handProject } from './byhand.js'
+import { closedFrom, putBehind } from './behind.js'
 import { closedSolid, ENGINE_EDIT_FILE, projectFiles, waitForBodies } from './pipeline.js'
 import { markCarried, shareCounted } from './pastbreak.js'
 import { compareCounts, compareScore } from './profile.js'
+import { scannerCheck } from './inspect.js'
+import { readTrust } from './trust.js'
 import { dropEmptyWork } from './provenance.js'
 import { sessionScanMesh } from './scanmesh.js'
 import { measureLiveApart, scanMeshApart, stepFacesApart } from './scanwork.js'
@@ -383,6 +388,8 @@ export class Studio {
       // One item a step of the engine's history since the opening: its line, or null where one call made several.
       steps: [],
       undone: [],
+      // What its fitted elements rest on, as read (trust.js).
+      evidence: new Map(),
       mark: null,
       depth: 0,
       seq: 0,
@@ -761,6 +768,7 @@ export class Studio {
       const brief = (await call('reverse_feature_list', { detail: 'brief' }))?.json ?? {}
       const full = (await call('reverse_feature_list', { detail: 'full' }))?.json ?? {}
       const parameters = (await call('reverse_parameter_list'))?.json ?? {}
+      s.closedFrom = closedFrom(full.features)
       const label = (x) => (x ? String(x).replace(/^Agent: /, '') : null)
       s.vertices = session.scan?.vertices ?? null
       s.state = {
@@ -967,7 +975,9 @@ export class Studio {
         if (s.sketch && tool === 'reverse_feature_rollback') s.sketch.from ??= s.steps.length
         if (refused) return { ...no(refused), ...(state && s.seq !== seq ? { state } : {}) }
         if (tool === 'reverse_body_review' && r.json?.places?.length) r = { ...r, json: await this.#carriedOn(s, r.json, checked.args, calls.tryCall) }
-        return { ok: true, json: r.json ?? null, text: r.json == null ? (r.text ?? '') : '', images: r.images ?? [], error: null, ...(state ? { state } : {}) }
+        // Measured by the person: with how far it can be trusted. No reason to fail the step.
+        const trust = tool === 'dimension_add' && !by && r.json?.dimension ? await this.#trusted(s, { dimension: r.json.dimension }, calls.tryCall).catch(() => null) : null
+        return { ok: true, json: r.json ?? null, text: r.json == null ? (r.text ?? '') : '', images: r.images ?? [], error: null, ...(trust ? { trust } : {}), ...(state ? { state } : {}) }
       })
     } catch (err) {
       if (err.code === 'lost') return { ...no(err.message), lost: true, state: err.state, ...(err.over ? { over: true } : {}) }
@@ -991,6 +1001,20 @@ export class Studio {
     return { ...review, places, ...(thisSide ? { thisSide } : {}) }
   }
 
+  /** How far a fitted element, or a dimension, can be trusted (trust.js), with the scanner's last check in it where the scan has one. */
+  #trusted(s, what, tryCall) {
+    const box = s.state.scan?.bounds
+    const check = scannerCheck(this.#result(s.id)?.calibration, box ? Math.max(...box.max.map((v, i) => v - box.min[i])) : null)
+    return readTrust(what, { state: s.state, tryCall, kept: s.evidence, check })
+  }
+
+  /** The same asked for by the window: { element } or { dimension }, an id. The app's own step: nothing of the part changes. */
+  async trust(id, { element = null, dimension = null } = {}) {
+    const s = this.#of(id)
+    if (![element, dimension].some(Number.isInteger)) throw new StudioError('bad', 'Name an element or a dimension by its id.')
+    return this.#then(s, 'trust', ({ tryCall }) => this.#trusted(s, Number.isInteger(element) ? { element } : { dimension }, tryCall), { quiet: true })
+  }
+
   /** The part as it stands, built and read; its files in studio/<seq>/, of the latest two. */
   async shape(id) {
     const s = this.#of(id)
@@ -999,6 +1023,8 @@ export class Studio {
       if (s.shape?.of === s.seq && s.shape.answer.faces && s.shape.answer.colours) return s.shape.answer
       let check = null
       try {
+        // A surface a solid was closed from is not written a second time beside it.
+        await putBehind({ from: s.closedFrom ?? new Set(), bodies: s.state.bodies, put: (s.behind ??= new Set()), set: (body, visible) => tryCall('reverse_body_set', { body, visible }) })
         check = await this.steps.waitForBodies(call, { log: () => {}, signal, solidMs: this.#makesNone(s) ? 0 : SOLID_MS, pauseMs: 250 })
       } catch (err) {
         if (err.code !== 'no_solid') throw err

@@ -136,8 +136,15 @@ once, a wrong diameter typed, a relation left out, and what came of OK.
 Extend (X21) was tried on the bench bracket in the window itself: a rim's edges
 clicked in the view, its Loop, and an edge picked first and then the tool. The
 engine's four new ways to construct (X10: a mean plane, the scan's furthest
-point, a plane there, a line parallel through a point) were each asked of it on
-the same part, not through the box.
+point, a plane there, a line parallel through a point) were tried in the window
+on the plate, by the menus of *Plane by…*, *Line by…* and *Point by…* and from
+elements picked together, not through the Construct box.
+
+"Cut and sew", "Fill an opening" and "Cut, keep a side" (X24) were tried in the
+window on a made-up part of four planes, a cylinder and a domed top: six fitted
+surfaces closed into a solid in one press, its STEP read back closed; the same
+undone, done again and tried with nothing carried on; its top filled with a
+patch; the solid cut by a surface, each side clicked in turn.
 
 "Fit a surface" (X23) and "Draw a patch network" (X26) were tried on the bench
 housing: a surface through its roof's region, the net and the reach dragged; six

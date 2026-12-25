@@ -13,6 +13,8 @@ import { BY_MODEL, AUTOSAVE_FILE, didLine, QUIET_MS, Studio, toolChanges, toolLi
 import { ENGINE_EDIT_FILE, studioNote } from '../src/pipeline.js'
 import { readRefusals } from '../src/studiorefusals.js'
 
+import { dimension, fitted } from './madeupevidence.js'
+
 const SOLID = { bodies: [{ closed: true, solids: 1 }] }
 const refusal = (code, message) => Object.assign(new Error(`${code}: ${message}`), { code })
 const code = (c) => (e) => e.code === c
@@ -705,4 +707,42 @@ test('what the engine refuses or cannot build is counted beside the part, once; 
     ['failed', null, 'extrude', 'Nothing to pull.', null],
   ])
   assert.ok(kept.every((x) => typeof x.at === 'string'))
+})
+
+test('a dimension comes with its own ±, and an element is asked for once as it is fitted (CAPTURE.md Y94)', async () => {
+  const flat = (z) => Array.from({ length: 900 }, (_, i) => [(i % 30) - 15, Math.floor(i / 30) - 15, z + 0.01 * Math.sin(i * i)])
+  const [A, B] = [8, 0].map((z) => fitted(flat(z), { kind: 'plane', at: [0, 0, z], dir: [0, 0, 1] }))
+  const typed = { id: 900, name: 'Plane', kind: 'plane', fit: A.el.fit, source: { type: 'constructed', method: 'plane-coords', refs: [], params: [] } }
+  const thick = { ...dimension('dist-plane-plane', A.el, B.el), limit: { kind: 'max', max: 8 } }
+  const asked = []
+  const answer = (name, args) => {
+    if (name === 'session_state') return { json: { history: {}, elements: [A.el, B.el, typed], dimensions: [thick], plugins: { reverse: { bodies: [{ id: 64, closed: true }] } }, scan: { fileName: 'plate.stl', bounds: { min: [0, 0, 0], max: [30, 30, 8] } } } }
+    if (name === 'element_evidence') return (asked.push(args), { json: args.element === A.el.id ? A.ev : B.ev })
+    if (name === 'dimension_add') return { json: { dimension: thick } }
+  }
+  const TOOL = tool('dimension_add', false)
+  TOOLS.set(...TOOL)
+  try {
+    const { studio } = rig({ answer })
+    await studio.open('j1')
+    const r = await studio.call('j1', 'dimension_add', { type: 'dist-plane-plane', refs: [A.el.id, B.el.id] })
+    assert.ok(r.trust.u > 0.0003 && r.trust.u < 0.005, JSON.stringify(r.trust))
+    assert.deepEqual([r.trust.scanner, r.trust.verdict], [false, 'untold'])
+    assert.deepEqual(asked, [A, B].map((x) => ({ element: x.el.id, points: 6000 })))
+    // The AI model's own step is not kept waiting for one.
+    assert.equal((await studio.call('j1', 'dimension_add', {}, { by: BY_MODEL })).trust, undefined)
+    const one = await studio.trust('j1', { element: A.el.id })
+    assert.deepEqual([one.used, one.sizes, asked.length], [A.ev.used, {}, 2], 'known from the dimension')
+    assert.equal((await studio.trust('j1', { dimension: 1 })).u, r.trust.u)
+    assert.equal((await studio.trust('j1', { element: 900 })).why, 'numbers')
+    await assert.rejects(studio.trust('j1', {}), code('bad'))
+    await assert.rejects(studio.trust('j2', { element: 1 }), code('ended'))
+    // The scanner's last check, on record with the scan, is in it.
+    const checked = rig({ answer, result: { tolerance: { T: 0.1 }, calibration: { name: 'Mine', date: '2026-01-02', uPct: 0.02, rmsMm: 0.02 } } }).studio
+    await checked.open('j1')
+    const wide = await checked.trust('j1', { dimension: 1 })
+    assert.ok(wide.scanner && wide.u > 5 * r.trust.u, JSON.stringify(wide))
+  } finally {
+    TOOLS.delete(TOOL[0])
+  }
 })

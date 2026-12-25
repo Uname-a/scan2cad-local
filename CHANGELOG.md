@@ -7,6 +7,12 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A turned part open on one side makes up less.** Built without an AI model, a
+  part turned on a lathe whose inside or end was not scanned is now closed the
+  way that adds the least surface no one scanned, and a core seen inside a sleeve
+  is part of it. Before, a wall seen for a millimetre could be carried on for 25.
+  The log says how much of the surface was made up.
+
 - **Aligned again, the part goes along.** Once something is modelled in Studio,
   *Align the scan* and the other ways to align turn the part with the scan: it
   fits as before, and one undo takes all of it back. Until now the scan moved and

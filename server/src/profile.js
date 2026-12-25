@@ -299,7 +299,7 @@ export function profileAngle(cloud, turn, lo, hi, { bins = 100, radial = 200, st
 const dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1])
 
 /** A sketch piece's two ends, each with the way the piece runs out of it (lines only). */
-function endsOf(e) {
+export function endsOf(e) {
   if (e.kind === 'line') {
     const d = [e.a[0] - e.b[0], e.a[1] - e.b[1]]
     const m = Math.hypot(d[0], d[1]) || 1
@@ -325,7 +325,7 @@ function endsOf(e) {
 }
 
 /** Points along a piece from one end to the other, for the area a chain encloses. */
-function alongOf(e, from) {
+export function alongOf(e, from) {
   let pts
   if (e.kind === 'line') pts = [e.a, e.b]
   else if (e.kind === 'arc') pts = Array.from({ length: 9 }, (_, k) => [e.c[0] + e.r * Math.cos(e.start + (e.sweep * k) / 8), e.c[1] + e.r * Math.sin(e.start + (e.sweep * k) / 8)])
@@ -336,7 +336,7 @@ function alongOf(e, from) {
 const shoelace = (pts) => Math.abs(pts.reduce((s, p, k) => s + p[0] * pts[(k + 1) % pts.length][1] - pts[(k + 1) % pts.length][0] * p[1], 0) / 2)
 
 /** Whether a point lies inside a polygon (crossings of a ray along +u). */
-function insidePoly(q, pts) {
+export function insidePoly(q, pts) {
   let inside = false
   for (let k = 0, m = pts.length - 1; k < pts.length; m = k++) {
     const [a, b] = [pts[k], pts[m]]
@@ -371,6 +371,46 @@ export function sketchSamples(cloud, frame, { band = 0.3, max = 3000, minU = -In
   if (out.length <= max) return out
   const step = out.length / max
   return Array.from({ length: max }, (_, i) => out[Math.floor(i * step)])
+}
+
+/** Where a chain's end (endsOf) meets the bounds (box): along its line, else straight across; null when further than margin. */
+export function boundsOf(box, margin) {
+  const sides = [
+    { k: 0, at: box.min[0] },
+    { k: 0, at: box.max[0] },
+    { k: 1, at: box.min[1] },
+    { k: 1, at: box.max[1] },
+  ]
+  const clampTo = (q, s) => {
+    const o = 1 - s.k
+    const r = [...q]
+    r[s.k] = s.at
+    r[o] = Math.min(Math.max(r[o], box.min[o]), box.max[o])
+    return r
+  }
+  const onBox = (e) => {
+    if (e.dir) {
+      let hit = null
+      for (const s of sides) {
+        const d = e.dir[s.k]
+        if (Math.abs(d) < 1e-9) continue
+        const t = (s.at - e.p[s.k]) / d
+        if (t < -margin || t > margin || (hit && Math.abs(t) >= Math.abs(hit.t))) continue
+        const o = 1 - s.k
+        const q = e.p[o] + t * e.dir[o]
+        if (q < box.min[o] - margin || q > box.max[o] + margin) continue
+        hit = { s, t }
+      }
+      if (hit) return { q: clampTo([e.p[0] + hit.t * e.dir[0], e.p[1] + hit.t * e.dir[1]], hit.s), along: true }
+    }
+    let near = null
+    for (const s of sides) {
+      const d = Math.abs(e.p[s.k] - s.at)
+      if (d <= margin && (!near || d < near.d)) near = { s, d }
+    }
+    return near ? { q: clampTo(e.p, near.s), along: false } : null
+  }
+  return { sides, clampTo, onBox }
 }
 
 /**
@@ -437,42 +477,7 @@ export function closeOpenChains(entities, box, { margin = null, maxBridge = null
     return d1 * d2 < 0 && d3 * d4 < 0
   })
 
-  // Where an end meets the bounds: along its line, else straight across; null when further than margin.
-  const sides = [
-    { k: 0, at: box.min[0] },
-    { k: 0, at: box.max[0] },
-    { k: 1, at: box.min[1] },
-    { k: 1, at: box.max[1] },
-  ]
-  const clampTo = (q, s) => {
-    const o = 1 - s.k
-    const r = [...q]
-    r[s.k] = s.at
-    r[o] = Math.min(Math.max(r[o], box.min[o]), box.max[o])
-    return r
-  }
-  const onBox = (e) => {
-    if (e.dir) {
-      let hit = null
-      for (const s of sides) {
-        const d = e.dir[s.k]
-        if (Math.abs(d) < 1e-9) continue
-        const t = (s.at - e.p[s.k]) / d
-        if (t < -margin || t > margin || (hit && Math.abs(t) >= Math.abs(hit.t))) continue
-        const o = 1 - s.k
-        const q = e.p[o] + t * e.dir[o]
-        if (q < box.min[o] - margin || q > box.max[o] + margin) continue
-        hit = { s, t }
-      }
-      if (hit) return { q: clampTo([e.p[0] + hit.t * e.dir[0], e.p[1] + hit.t * e.dir[1]], hit.s), along: true }
-    }
-    let near = null
-    for (const s of sides) {
-      const d = Math.abs(e.p[s.k] - s.at)
-      if (d <= margin && (!near || d < near.d)) near = { s, d }
-    }
-    return near ? { q: clampTo(e.p, near.s), along: false } : null
-  }
+  const { sides, clampTo, onBox } = boundsOf(box, margin)
 
   const set = {}
   const add = []

@@ -205,6 +205,25 @@ const PATCH = [[22, 14], [42, 14], [42, 30], [22, 30]].map((p) => [...p, 8])
  */
 const TRIED = {
   // Scan
+  'align-on': {
+    on: 'the plate’s own scan as the reference, turned a quarter about Z and 30 mm up: three pairs, then closely',
+    run: async () => {
+      const { positions: P, triangles } = toolScan()
+      const there = ([x, y, z]) => [-y, x, z + 30]
+      const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 's2c-tools-')), 'turned.stl')
+      try {
+        writeStl(file, { positions: Float32Array.from({ length: P.length }, (_, i) => there(P.slice(i - (i % 3), i - (i % 3) + 3))[i % 3]), triangles })
+        await ask(`/api/jobs/${id}/studio/reference/turned.stl?units=mm`, fs.readFileSync(file), 'PUT')
+      } finally {
+        fs.rmSync(path.dirname(file), { recursive: true, force: true })
+      }
+      const pairs = [TOP, [-50, -25, 8], [52, -30, 8]].map((p) => ({ scan: p, reference: there(p) }))
+      const { laid } = await ask(`/api/jobs/${id}/studio/reference`, { lay: { how: 'points', pairs } })
+      const { compared } = await ask(`/api/jobs/${id}/studio/reference`, { compare: 'scan' })
+      return { ok: true, json: { laid, compared } }
+    },
+    said: (j) => (isTrue(j.laid.near > 99, 'all of the scan on it'), near(j.compared.rms, 0, 0.02, 'RMS in mm')),
+  },
   'align-references': { on: 'the ball held every way, two places on the top along Z, one on a side along Y', box: async () => ({ references: [{ element: await fitted('sphere', [-45, 20, 24]), nominal: [-45, 20, 15] }, { point: TOP, nominal: TOP, hold: 'z' }, { point: [-50, -25, 8], nominal: [-50, -25, 8], hold: 'z' }, { point: SIDE, nominal: SIDE, hold: 'y' }] }), said: (j) => near(j.rms, 0, 0.05, 'RMS in mm') },
   'align-frame': { on: 'the ball as the zero point, the plate’s top as Z', box: async () => ({ origin: { element: await fitted('sphere', [-45, 20, 24]) }, z: { element: await fitted('plane', TOP) } }), said: (j) => near(j.applied.translation[0], 45, 0.05, 'move along X in mm') },
   'scan-check': { on: 'the plate’s scan', box: () => ({}), said: (j) => isTrue(j.thickness !== undefined && j.noise !== undefined, 'holes, noise and thickness read') },

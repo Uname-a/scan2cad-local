@@ -2424,13 +2424,13 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       if (size === null) return
       return send(res, 200, { ok: true, name: `${STUDIO_INPUT}/${path.basename(target)}`, size })
     }
-    // A CAD part or another scan as a reference beside the part (studioref.js, PARITY.md X9): sent, and its triangles.
+    // A CAD part or another scan as a reference beside the part (studiobeside.js, PARITY.md X9): sent (?units=, a mesh's), and its triangles (?seq=, which one's).
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio\/reference\/([^/]+)$/)
     if (mm && (m === 'PUT' || (m === 'GET' && mm[2] === 'faces'))) {
       const j = jobs.get(mm[1])
       if (!j) return send(res, 404, { error: 'No such job' })
       if (m === 'GET') {
-        const f = studio.referenceFile(j.id)
+        const f = studio.referenceFile(j.id, Number(url.searchParams.get('seq')))
         if (!f) return send(res, 404, 'Not found')
         res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': fs.statSync(f).size, 'Cache-Control': 'no-store' })
         return void fs.createReadStream(f).on('error', () => res.destroy()).pipe(res)
@@ -2442,7 +2442,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       try {
         target = studio.uploadTo(j.id, `reference-${path.basename(jobs.inputPath(j.id, name))}`)
         if ((await receiveUpload(req, res, target, path.join(jobs.dirOf(j.id), `.upload-${crypto.randomBytes(6).toString('hex')}.part`), maxUpload)) === null) return
-        return send(res, 200, { reference: await studio.setReference(j.id, target, path.basename(name)) })
+        return send(res, 200, await studio.setReference(j.id, target, path.basename(name), url.searchParams.get('units') ?? 'mm'))
       } catch (err) {
         return send(res, err.status ?? (STUDIO_CONFLICTS.has(err.code) ? 409 : 400), { error: err.message, code: err.code ?? null })
       } finally {
@@ -2512,7 +2512,6 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         if (m === 'GET' && !part) return send(res, 200, studio.view(id))
         if (m === 'GET' && part === 'tools') return send(res, 200, studio.tools())
         if (m === 'GET' && part === 'views') return send(res, 200, { views: readViews(jobs.dirOf(id)) })
-        if (m === 'GET' && part === 'reference') return send(res, 200, { reference: studio.reference(id) })
         if (m === 'GET' && part === 'regions') return send(res, 200, { regions: studio.regions(id) })
         if (m === 'GET') return send(res, 404, { error: 'Unknown API' })
         // A sketch's pieces make a long call: as much room as an agent's has.

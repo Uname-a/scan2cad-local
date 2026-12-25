@@ -72,6 +72,13 @@ test('each other piece opened in its units, placed, merged less what it doubles;
   assert.match(told.warnings[0], /side\.stl was merged, but another placement/)
 })
 
+test('a piece in units the engine does not read is given to it as what it was made into', async () => {
+  const e = engine()
+  const opened = async (file, units) => (units === 'ft' ? { path: `/scans/in-${file.split('/').pop()}`, units: 'in' } : { path: file, units })
+  await mergePieces({ others: ['/scans/underside.stl', '/scans/side.stl'], unitsOf: (f) => ({ units: f.includes('side.stl') && !f.includes('under') ? 'mm' : 'ft' }), opened, call: e.call, tryCall: e.tryCall, log: () => {} })
+  assert.deepEqual(e.calls.filter(([t]) => t === 'mesh_merge_open').map(([, a]) => a), [{ path: '/scans/in-underside.stl', units: 'in' }, { path: '/scans/side.stl', units: 'mm' }])
+})
+
 test('a cleaned copy of a piece is told by the piece’s own name, and its pairs found by it', async () => {
   const e = engine()
   const asked = []

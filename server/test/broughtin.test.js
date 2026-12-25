@@ -79,10 +79,39 @@ test('two in a row are one body, a surface is none, and what is of a sheet comes
   assert.deepEqual(plan.missed, [])
 })
 
-test('a gear comes in as a body of its own and is joined natively; one the engine cannot write is named, the rest built', async () => {
-  const gear = { id: 11, kind: 'gear', name: 'Gear', teeth: 20, module: 2, pressureDeg: 20, helixDeg: 0, shift: 0, tipDiameter: 44, rootDiameter: 35, from: 0, to: 10, origin: [0, 0, 0], dir: [0, 0, 1], op: 'new', result: ok([11]) }
-  const join = { id: 12, kind: 'boolean', name: 'Join', op: 'join', body: 2, tool: 11, result: ok() }
-  const features = [SKETCH, BASE, gear, join, ROUND]
+const GEAR = { id: 11, kind: 'gear', name: 'Gear', teeth: 20, module: 2, pressureDeg: 20, helixDeg: 0, shift: 0, tipDiameter: 44, rootDiameter: 35, rootFillet: 0, from: 0, to: 10, origin: [0, 0, 0], dir: [0, 0, 1], zeroDir: [1, 0, 0], op: 'new', result: ok([11]) }
+const JOIN = { id: 12, kind: 'boolean', name: 'Join', op: 'join', body: 2, tool: 11, result: ok() }
+
+test('a spur gear goes over as a gear; a helical one, and one on a leaning axis, comes into Fusion alone as its body', async () => {
+  const kinds = (tree, program) => wholePlan(tree, program).steps.map((s) => s.kind)
+  const bring = async (gear, more = []) => {
+    const features = [SKETCH, BASE, gear, JOIN, ...more]
+    const e = engine(features, { 5: [solid(2)], 11: [solid(2), solid(11)] })
+    return { e, tree: await bringBodies({ tree: { features, parameters: [] }, call: e.call, dir }) }
+  }
+  const spur = await bring(GEAR)
+  assert.deepEqual([spur.e.calls, spur.tree.brought], [[], undefined], 'nothing is asked of the engine for it')
+  assert.deepEqual(kinds(spur.tree, 'freecad'), ['sketch', 'extrude', 'gear', 'boolean'])
+  assert.deepEqual(kinds(spur.tree, 'fusion'), ['sketch', 'extrude', 'sketch', 'extrude', 'boolean'])
+  for (const gear of [{ ...GEAR, helixDeg: 15 }, { ...GEAR, dir: [0, Math.SQRT1_2, Math.SQRT1_2] }]) {
+    const { tree } = await bring(gear)
+    assert.deepEqual(kinds(tree, 'freecad'), ['sketch', 'extrude', 'gear', 'boolean'])
+    assert.deepEqual(kinds(tree, 'fusion'), ['sketch', 'extrude', 'body', 'boolean'])
+    assert.deepEqual(wholePlan(tree, 'fusion').missed, [])
+  }
+  const helical = await bring({ ...GEAR, helixDeg: 15 })
+  const s = cadScripts('g', helical.tree)
+  assert.deepEqual([s.brought, s.missed, s.solidworksMissed.length], [['Gear: a helical gear'], [], 2], 'SOLIDWORKS has neither it nor its join')
+  assert.doesNotMatch(s.freecad, /def brought/)
+  // No body of it to bring in (a part kept before): named, as it was.
+  assert.match(cadScripts('g', { features: [SKETCH, BASE, { ...GEAR, helixDeg: 15 }] }).missed[0], /^Gear: an involute gear, 20 teeth/)
+  // A thread beside a spur gear: the thread alone is a body.
+  const both = await bring(GEAR, [THREAD])
+  assert.deepEqual(kinds(both.tree, 'fusion'), ['sketch', 'extrude', 'sketch', 'extrude', 'boolean', 'body'])
+})
+
+test('a gear no script draws comes in as a body of its own and is joined natively; one the engine cannot write is named, the rest built', async () => {
+  const features = [SKETCH, BASE, { ...GEAR, tipDiameter: 90 }, JOIN, ROUND]
   const after = { 11: [solid(2), solid(11)] }
   const tree = await bringBodies({ tree: { features, parameters: [] }, call: engine(features, after).call, dir })
   assert.deepEqual(wholePlan(tree, 'fusion').steps.map((s) => s.kind), ['sketch', 'extrude', 'body', 'boolean', 'fillet'])

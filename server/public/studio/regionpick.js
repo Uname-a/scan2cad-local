@@ -132,6 +132,7 @@ function offers(open) {
       fit(t('Cylinder'), 'refCylinder'),
       axis,
       { label: t('Hole'), icon: 'hole', run: on(async (r) => open('hole', { axis: { kind: 'element', id: (await elementOf(r)).id }, radius: Math.round(r.r * 100) / 100 })), off: () => !session.state.bodies.length },
+      { label: t('Screw hole'), icon: 'screwHole', run: on((r, all) => open('screw-hole', { regions: all.map((x) => x.id) })), off: () => !session.state.bodies.length },
       wizard('wizard-primitive', t('Boss'), 'wizardPrimitive'),
       wizard('wizard-revolve', t('Revolve'), 'wizardRevolve'),
     ],

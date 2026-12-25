@@ -26,7 +26,7 @@ import { buildRounds, cornerArcs, readRounds, roundWords, sharpen } from './roun
 import { whole, wholeAnswer } from './spilled.js'
 import { cutOpenings, gearFaces, gearFields, gearsOnBest, gearTurn, holesOffTeeth, onTeeth, readGears, snappedTeeth, teethApart, teethWords } from './gears.js'
 import { SPLINE_FITS, splinesOnto } from './splines.js'
-import { draftWalls, pickDrafted } from './walldraft.js'
+import { draftSlabs, draftWalls, pickDrafted } from './walldraft.js'
 import { boxesWords, buildBoxes, readBoxes } from './mouldedboxes.js'
 import { buildShell, MOULDED_FITS, MOULDED_GAIN, readOtherwise, readShell, settleRibs, shellParameters, shellWords } from './moulded.js'
 import { noisySummary, scanAdvice, unseenSides } from './scanadvice.js'
@@ -35,14 +35,14 @@ import { chamferEdges, closedCuts, cutThreads, cutsNote, drilledPatternItems, ex
 import { bringBodies } from './bringbodies.js'
 import { cadScripts, readTree } from './cadscript.js'
 import { LATE_MOST, fitLimitOf, fitOutline, isLate, limited } from './outlinefit.js'
-import { angleCheckApart, bandSharesApart, shareOutsideApart, finsApart, localScatterApart, markPointsApart, openScanApart, openSurenessApart, strayPiecesApart } from './scanwork.js'
+import { angleCheckApart, bandSharesApart, shareOutsideApart, finsApart, localScatterApart, markPointsApart, openScanApart, openSurenessApart, stepFacesApart, strayPiecesApart } from './scanwork.js'
 import { FIN_MM, finCause, finCauseWords, finProbed, finSame, finWords } from './fins.js'
 import { surenessWarnings, unsureLimit } from './sureness.js'
 import { removeStrays } from './strays.js'
 import { ANGLE_LIMIT_DEG, arcsForRows, curveRows, elementWords, elementsOf, lineOfFace, otherWords, rowOfWall, rowsOfSketch, turnOfLine } from './angles.js'
 import { copyFileAtomic, writeFileAtomic } from './atomic.js'
 import { removeMarkerDots } from './markers.js'
-import { MM_PER, chooseUnits, unitsHint } from './units.js'
+import { ENGINE_UNITS, MM_PER, chooseUnits, unitsHint } from './units.js'
 import { caliperReferences, describeScale } from './caliper.js'
 import { appliedCalibration, calibrationStep } from './calibration.js'
 import { toTwenty, twentyStep } from './parttemp.js'
@@ -82,6 +82,7 @@ import { writeInspection } from './inspection.js'
 import { writeDrawing } from './drawing.js'
 import { printedFields } from './partfields.js'
 import { toRunMatrix, withScanFrame } from './scanframe.js'
+import { partFaces } from './stepfaces.js'
 import { cutSections, cutterSection, cutterDxf } from './sections.js'
 import { flatPattern, flatWords } from './flatpattern.js'
 import { PROVIDERS } from './providers.js'
@@ -689,7 +690,15 @@ async function runJob(job, ctx, run = {}) {
   result.units = units
   if (units.units !== 'mm') log(`Units: ${units.units} (${units.from}); scaled to millimetres on opening`)
   if (cloud) cloudInMm(cloud, units.units)
-  const opened = await call('scan_open', { path: scanFile, discard: true, units: units.units })
+  // A file in units the engine does not read (feet) is opened as a copy in inches, beside the scan as a calibrated one is and gone with it.
+  const opens = async (file, u) => {
+    if (ENGINE_UNITS.includes(u)) return { path: file, units: u }
+    const out = path.join(inputDir, `${CALIBRATED}${u}-${path.basename(file).replace(CALIBRATED, '')}`)
+    const k = MM_PER[u] / MM_PER.in
+    await stretchScanApart(file, out, [k, k, k], { signal })
+    return { path: out, units: 'in' }
+  }
+  const opened = await call('scan_open', { ...(await opens(scanFile, units.units)), discard: true })
   result.scan = opened.json?.scan ?? null
   log(`Opened: ${result.scan?.triangles ?? '?'} triangles, size ${result.scan?.size?.toFixed?.(1) ?? '?'} mm`)
   // A copy at another scale made to print (scaledcopy.js): said in the log and the report, as nothing else tells it from the part.
@@ -706,7 +715,7 @@ async function runJob(job, ctx, run = {}) {
   if (pieces.length > 1) {
     stage('merge', 10)
     // A cleaned piece (above) is in mm, and told by its own name: in the log, the report and the pairs picked on it.
-    const done = await mergePieces({ others: pieces.slice(1), unitsOf: (file) => cleanedAs.get(path.basename(file))?.units ?? chooseUnits(file, job.units), nameOf: pieceName, call, tryCall, log, pairsOf: (name) => job.piecePairs?.[name] ?? null })
+    const done = await mergePieces({ others: pieces.slice(1), unitsOf: (file) => cleanedAs.get(path.basename(file))?.units ?? chooseUnits(file, job.units), nameOf: pieceName, opened: opens, call, tryCall, log, pairsOf: (name) => job.piecePairs?.[name] ?? null })
     result.pieces = done
     const told = describePieces(done)
     if (told.prep) result.prep.push(told.prep)
@@ -727,7 +736,7 @@ async function runJob(job, ctx, run = {}) {
       if (!['file', 'estimated'].includes(cloud.normals) || isGone(err) || signal?.aborted) throw err
       log(`${err.message.split(':')[0]}. Closing it by its normals instead`)
       const closed = await closeCloudApart(cloud.data, closedFile, { log, signal })
-      const reopened = await call('scan_open', { path: closedFile, discard: true, units: units.units })
+      const reopened = await call('scan_open', { ...(await opens(closedFile, units.units)), discard: true })
       const mm = MM_PER[units.units] ?? 1
       w = { closed: true, triangles: closed.triangles, cell: Number((closed.cell * mm).toFixed(3)), inferred: Number((closed.inferredArea * mm * mm).toFixed(0)), open: Number((closed.openArea * mm * mm).toFixed(0)) }
       result.scan = reopened.json?.scan ?? result.scan
@@ -2146,7 +2155,7 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
   result.deviationMap = await deviationReadings({ dir, T, tryCall, log, stalled })
   if (stalled) result.warnings.push('The engine could not compare the scan with this part point by point: the colours on the part are left out, and what is read from them, its angles against the scan among it. The part and its files are whole.')
   // Each face: measured, partial or inferred, from those readings (provenance.js).
-  result.provenance = result.deviationMap?.reference ? await partProvenance({ dir, T, result, tryCall, log }) : null
+  result.provenance = result.deviationMap?.reference ? await partProvenance({ dir, T, result, tryCall, log, faces: () => partFaces(dir, result, { read: stepFacesApart, matrix: result.exportFrame === 'scan' && result.frame ? toRunMatrix(result.frame) : null }) }) : null
   // Much of the part with no scan near it: said with the likely cause, the sides not scanned among them (scanadvice.js).
   const missing = scanAdvice({ inferredPct: result.provenance?.inferredPct, unseen: result.unseen })
   result.scanAdvice = [...(result.scanAdvice ?? []).filter((a) => a.kind !== 'missing'), ...missing]
@@ -4166,6 +4175,13 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     const [first, ...rest] = o.axes
     return { feature: { kind: 'boolean', name, op: o.kind, body: `Body ${first}`, tool: rest.length === 1 ? `Body ${rest[0]}` : rest.map((x) => `Body ${x}`) }, detail: 'none' }
   }
+  // A part made in slabs along one axis has its walls drafted slab by slab, where the scan leans them (walldraft.js draftSlabs).
+  const slabsDrafted = async ({ axes, ...opts }) => {
+    const stacks = axes.map((x) => [x, tried.find((t) => t.axis === x)?.slabs]).filter(([, s]) => s?.length)
+    if (stacks.length !== 1) return null
+    const [[key, slabs]] = stacks
+    return draftSlabs({ tryCall, i: 'xyz'.indexOf(key[0]), slabs, T, ...opts })
+  }
   // Drafted to see, between checkpoints (walldraft.js pickDrafted).
   const drafted = async (o) => {
     if (signal?.aborted) return -1
@@ -4174,7 +4190,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     const body = o.kind === 'single' ? `Body ${o.axes[0]}` : 'Profiles drafted'
     const there = o.kind === 'single' || (await tryCall('reverse_feature_add', combine(o, body), { quiet: true }))
     const score = async () => (await scoreOf(body)).withinT
-    const d = there ? await draftWalls({ tryCall, body, ends, T, withinT: o.withinT, score }) : null
+    const d = there ? ((await slabsDrafted({ axes: o.axes, withinT: o.withinT, score })) ?? (await draftWalls({ tryCall, body, ends, T, withinT: o.withinT, score }))) : null
     await tryCall('history_restore', { checkpoint: mark }, { quiet: true })
     return d?.withinT ?? o.withinT
   }
@@ -4303,7 +4319,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   if (finish && !beyond && !signal?.aborted && !pick.axes.includes('turned') && !gearsMade && !freeform && !moulded) {
     const was = (await scoreOf(bodyName)).withinT
     const score = async () => compareScore((await tryCall('reverse_body_compare', { tolerance: T, bodies: [bodyName], detail: 'score' }, { quiet: true }))?.json)?.withinT ?? -1
-    const d = await draftWalls({ tryCall, body: bodyName, ends, T, withinT: was, score, log })
+    const d = (await slabsDrafted({ axes: pick.axes, withinT: was, score, log })) ?? (await draftWalls({ tryCall, body: bodyName, ends, T, withinT: was, score, log }))
     if (d) result.profile.walls = d
   }
 

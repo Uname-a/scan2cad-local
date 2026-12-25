@@ -8,14 +8,55 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 ## Unreleased
 
 - **Whole in FreeCAD and Fusion.** What the FreeCAD macro and the Fusion script
-  cannot build, a thread, a freeform body, a gear, now comes in as the body it
-  made, at its place in the history, and the steps after it are built on that;
-  the script says which they are. Get the Fusion add-in again from Help › Guide:
+  cannot build, a thread, a freeform body, in Fusion a helical gear, now comes in
+  as the body it made, at its place in the history, and the steps after it are
+  built on that; the script says which they are. Get the Fusion add-in again from Help › Guide:
   the one you have refuses such a part. Not yet run in Fusion itself.
+
 - **A STEP with what you choose in it.** *Another STEP* under More files
   (Engineer) and *Write a STEP* on Studio's Inspect tab: which bodies, solids or
   their surfaces alone, AP214 or AP242, with or without names and colours, in
   millimetres or inches. The part's own files stay as they are.
+
+- **The part's own shape.** *Shape* on Studio's Inspect tab opens a panel down
+  the right, beside the accuracy one: how the part bends, stripes and a room
+  mirrored in it, how its faces meet at each edge (touching, tangent, bending
+  alike, with the angle), what a mould would catch on in red, and how thick its
+  walls are, with the thin places listed to click.
+
+- **Shell and Thicken read the wall off the scan.** A press under the thickness
+  finds the walls the scan has, how much they spread, and the round value to use.
+
+- **Holes by their screw.** *Screw hole* on Studio's Solid tab makes a plain,
+  counterbored, countersunk or tapped hole with the sizes of the screw you
+  choose. *Find them on the scan* reads every hole the scan has, its head with
+  it, and makes them all at once. Each stands in the History as one thing, named
+  by its screw.
+
+- **One part in several sizes.** *Variants* on Studio's Solid tab has the part's
+  parameters as a table with a column for each variant, M6, M8, M10. It builds
+  one after the other and saves a STEP of each under its name, an STL too where
+  you want one; the part itself stays as it is.
+
+- **Ribs and thin walls.** *Thin wall* on the Solid tab puts a wall along an open
+  line of a sketch: as thick as you say, a distance high or until it meets the
+  part, with draft, its ends carried on to the walls beside it.
+- **Leaning walls on stepped parts, and round corners inside a cover.** A cast
+  part built in several levels now has its walls leaned as the scan shows them,
+  level by level. A hollow cover gets the rounds its inside has, also where its
+  outside is sharp.
+- **Gears in the CAD scripts.** The FreeCAD macro draws a gear's teeth now,
+  helical ones too. The Fusion script and add-in and the SOLIDWORKS macro draw a
+  spur gear. A helical one comes into Fusion as its body; the SOLIDWORKS macro
+  names it, to be made by hand.
+- **Threaded and hollow parts are done sooner.** Saying where each face comes
+  from took most of a threaded part's run and is done in seconds now, and
+  a part with many sketches is rebuilt once for its dimensions instead of once a
+  sketch. A bench bolt takes 4 minutes instead of 10, a hollow housing just over
+  3 instead of 5.
+- **Parts with free curves are drawn as half too.** A sketch whose curve runs
+  over the part's mirror plane, or whose arc crosses it twice, is cut there and
+  mirrored like the others, so its sizes are one side's.
 - **Modelled against a CAD part.** Studio's *On a CAD part or scan*, under
   *Scan*, takes a STEP file, or another scan, as a reference that is no part of
   what you build, and lays your scan on it: by best fit, by three or more pairs
@@ -113,6 +154,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   takes how many you want, and other parts of the same group, on one plate.
   Once sliced, the job is shown as it will be printed, supports in orange,
   before you send it.
+- **Printing with QIDI Studio.** The Print window slices with it too, with the
+  printers, processes and filaments you have set up in it (Windows).
+- **Scans in feet and metres.** Both are in the list of the file's units now, a
+  file that says it is in feet is read so, and a length can be typed as `5 ft` or
+  `0.2 m`.
 - **Hexagons are read off a clean scan.** Six flats round one axis, a nut's
   shape or a key's socket, are listed under *Scan faces* as one hexagon with
   its size across flats, to make with a click.

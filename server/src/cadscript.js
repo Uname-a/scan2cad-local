@@ -28,6 +28,7 @@ import path from 'node:path'
 import { orElse } from './afresh.js'
 import { CANNOT, broughtWords, drawable, settle } from './broughtin.js'
 import { angleCorner, angleEnds, sketchTies, TIE_WORDS } from './cadties.js'
+import { gearSections, gearTooth } from './gearoutline.js'
 import { wholeAnswer } from './spilled.js'
 import { heightSurface, readHeights, surfaceAt } from './heightgrid.js'
 
@@ -402,8 +403,8 @@ function patternCopies(f, { features, steps, elements }) {
   return null
 }
 
-/** A gear feature as a drawing names it, for the CAD program's own gear tool:
- *  the scripts draw no involutes. "an involute gear, 34 teeth, module 2.25,
+/** A gear feature as a drawing names it: beside the gear a script draws, and for the CAD program's own gear tool where
+ *  it draws none. "an involute gear, 34 teeth, module 2.25,
  *  14.5°, helix 29.32° right hand, shift 1.364, tip Ø97.43, root Ø84.41, 13.13
  *  mm wide along [0, 0, 1] from [0.03, 0, 9.31]". */
 export function gearLine(f) {
@@ -411,6 +412,55 @@ export function gearLine(f) {
   const helix = Math.abs(f.helixDeg) < 0.005 ? 'spur' : `helix ${r(Math.abs(f.helixDeg), 2)}° ${f.helixDeg > 0 ? 'right' : 'left'} hand`
   const start = add(f.origin, mul(f.dir, f.from))
   return `an involute gear, ${f.teeth} teeth, module ${r(f.module)}, ${r(f.pressureDeg, 2)}°, ${helix}, shift ${r(f.shift, 3)}, tip Ø${r(f.tipDiameter, 3)}, root Ø${r(f.rootDiameter, 3)}${f.rootFillet ? `, root fillet R${r(f.rootFillet, 3)}` : ''}${f.bore ? `, a ring from Ø${r(f.bore, 3)} out` : ''}, ${r(f.to - f.from, 3)} mm wide along ${vec(f.dir)} from ${vec(start.map((v) => r(v, 3)))}`
+}
+
+/**
+ * A gear as a step: its outline a tooth at a time (gearoutline.js), turned to its places about the axis and, for a helical
+ * one, from section to section along it. Null for numbers that make no gear.
+ */
+function gearStep(f, bodyKey) {
+  if (f.kind !== 'gear' || !(f.to > f.from) || !Array.isArray(f.dir) || !Array.isArray(f.zeroDir)) return null
+  const n = unit3(f.dir)
+  const u = unit3(sub3(f.zeroDir, mul(n, dot3(f.zeroDir, n))))
+  const tooth = gearTooth(f)
+  if (!tooth || ![...n, ...u].every(Number.isFinite)) return null
+  const phase = ((f.phaseDeg ?? 0) * Math.PI) / 180
+  const sections = gearSections(f, f.from, f.to).map((s) => ({ h: s.h, turn: phase + s.turn }))
+  return { kind: 'gear', name: f.name, key: `b${f.id}`, op: f.op ?? 'new', target: bodyKey ? targetKey(f, bodyKey) : null, frame: { origin: f.origin, normal: n, basisU: u, basisV: cross3(n, u) }, from: f.from, to: f.to, teeth: f.teeth, tooth, sections, helical: sections[0].turn !== sections.at(-1).turn, tip: f.tipDiameter / 2, bore: f.bore > 0 ? f.bore / 2 : 0, line: gearLine(f) }
+}
+
+/**
+ * The steps for a program that builds them from sketches (Fusion, SOLIDWORKS): a spur gear as a sketch of its outline and
+ * an extrude of that. A helical one it does not build: named, and what joins it goes on without it.
+ * → { steps, missed }: what these leave out besides.
+ */
+export function gearsAsSketches(steps) {
+  const missed = []
+  const lost = new Set()
+  const out = steps.flatMap((s) => {
+    if (s.kind === 'boolean' && s.tools.some((t) => lost.has(t))) {
+      const tools = s.tools.filter((t) => !lost.has(t))
+      if (s.op === 'join' && tools.length) return [{ ...s, tools }]
+      missed.push(`${s.name}: ${s.op === 'join' ? 'what it joins' : 'the body it works with'} is not here`)
+      return []
+    }
+    if (s.kind !== 'gear') return [s]
+    if (s.helical) {
+      missed.push(`${s.name}: ${s.line} — make it with the CAD program's own gear tool and join it to the part`)
+      lost.add(s.key)
+      return []
+    }
+    const { origin, basisU, basisV } = s.frame
+    const [c, w] = [Math.cos(s.sections[0].turn), Math.sin(s.sections[0].turn)]
+    // Its first tooth's middle along the sketch's u.
+    const frame = { ...s.frame, basisU: add(mul(basisU, c), mul(basisV, w)), basisV: add(mul(basisU, -w), mul(basisV, c)) }
+    const sketch = `${s.name} outline`
+    return [
+      { kind: 'sketch', name: sketch, frame, pieces: s.bore ? [{ kind: 'circle', c: origin, r: s.bore, uv: [[0, 0]] }] : [], teeth: { n: s.teeth, tooth: s.tooth } },
+      { kind: 'extrude', name: s.name, key: s.key, sketch, op: s.op, target: s.target, symmetric: false, from: s.from, to: s.to, exprs: {} },
+    ]
+  })
+  return { steps: out, missed }
 }
 
 /** Whether a body is one no script makes: by the feature it is named by, or whose number it has. made: those made all the same (copyOf). */
@@ -480,7 +530,7 @@ function sketchStand(f, bodyKey, lost) {
 /** The kinds left out, with how many of each: "a thread, 2 drafts". */
 export function leftOutWords(features) {
   const n = new Map()
-  for (const f of features) if (!SCRIPTED.has(f.kind)) n.set(f.kind, (n.get(f.kind) ?? 0) + 1)
+  for (const f of features) if (!SCRIPTED.has(f.kind) && !gearStep(f, null)) n.set(f.kind, (n.get(f.kind) ?? 0) + 1)
   return [...n].map(([k, c]) => `${c} ${k}${c === 1 ? '' : 's'}`).join(', ')
 }
 
@@ -506,6 +556,7 @@ export function scriptPlan({ features = [], parameters = [], elements = [], sect
     let far = 0
     for (const s of steps) {
       if (s.kind === 'sketch') for (const q of s.pieces) for (const p of [q.a, q.b, q.m, q.c].filter(Boolean)) far = Math.max(far, ...p.map((v) => Math.abs(v) + (q.r ?? 0)))
+      if (s.kind === 'gear') far = Math.max(far, ...s.frame.origin.map((v) => Math.abs(v) + s.tip + Math.max(Math.abs(s.from), Math.abs(s.to))))
       if (s.kind === 'extrude' && s.op !== 'cut') far = Math.max(far, Math.abs(s.total ?? 0), Math.abs(s.from ?? 0), Math.abs(s.to ?? 0))
     }
     return Math.ceil(2 * far + 20)
@@ -603,7 +654,7 @@ export function scriptPlan({ features = [], parameters = [], elements = [], sect
       steps.push({ kind: 'revolve', name: f.name, key: `b${f.id}`, sketch: sk.name, op: f.op ?? 'new', target: targetKey(f, bodyKey), at: axis.at, dir: axis.dir, angle: f.angleDeg ?? 360 })
     } else if (f.kind === 'boolean') {
       const asked = Array.isArray(f.tool) ? f.tool : [f.tool]
-      // A tool no script makes (a freeform body, a gear, a sweep): joined, the part stands without it and the steps after
+      // A tool no script makes (a freeform body, a sweep): joined, the part stands without it and the steps after
       // it too; cut or intersected, the step would be another.
       const lost = asked.filter((t) => unmade(features, t, made))
       if (lost.length && (f.op !== 'join' || lost.length === asked.length)) {
@@ -690,7 +741,11 @@ export function scriptPlan({ features = [], parameters = [], elements = [], sect
     } else if (f.kind === 'surface' && (cutters.has(f.id) || cutters.has(f.name))) return
     else if (f.kind === 'split' && f.heights) steps.push({ kind: 'trim', name: f.name, body: bodyKey(f.body), away: f.heights.away, surface: heightSurface(f.heights) })
     else if (f.kind === 'split') missed.push(`${f.name}: a split — the body is not cut there`)
-    else if (f.kind === 'gear') missed.push(`${f.name}: ${gearLine(f)} — make it with the CAD program's own gear tool and join it to the part`)
+    else if (f.kind === 'gear') {
+      const gear = gearStep(f, bodyKey)
+      if (gear) (steps.push(gear), made.add(f.id))
+      else missed.push(`${f.name}: ${gearLine(f)} — make it with the CAD program's own gear tool and join it to the part`)
+    }
     else missed.push(`${f.name}: a ${f.kind}`)
   }
   // Of no solid by themselves: said as missing only where nothing brought in after them holds them.
@@ -729,7 +784,10 @@ const IDENT = /^[A-Za-z_]\w*$/
 export function wholePlan(tree, program, bring = null) {
   const had = new Map((tree.brought ?? []).map((b) => [b.feature, b]))
   const plan = scriptPlan(tree, { cannot: CANNOT[program], bring: bring ?? ((f) => had.get(f.id) ?? null) })
-  return { ...plan, steps: drawable(plan.steps, program) }
+  if (program !== 'fusion') return { ...plan, steps: drawable(plan.steps, program) }
+  // Its gears after its bodies: a helical one with no body to bring in is named as missing.
+  const { steps, missed } = gearsAsSketches(plan.steps)
+  return { ...plan, steps: drawable(steps, program), missed: [...plan.missed, ...missed] }
 }
 
 /** Names FreeCAD's spreadsheet refuses as an alias: a unit's (h is the hour), a constant's or a cell's (z1). Any of three letters or fewer is taken for one. */
@@ -822,6 +880,29 @@ def stand(sk, obj, at, n, there, expr=None):
     sk.AttachmentOffset = base.inverse().multiply(there)
     if expr and base.Rotation.multVec(V(0, 0, 1)).dot(V(*n)) > 0.999: sk.setExpression('.AttachmentOffset.Base.z', '(' + expr + ') * 1 mm')
     doc.recompute()`
+
+const FREECAD_GEAR = String.raw`import math
+def gear_outline(label, tooth, teeth, h, turn, o, n, u, v):
+    # A gear's outline square to its axis, so far up it and turned so far: one tooth's pieces, at every tooth's place.
+    pieces = []
+    for k in range(teeth):
+        a = turn + 2 * math.pi * k / teeth
+        c, s = math.cos(a), math.sin(a)
+        for kind, pts in tooth:
+            on = [(c * x - s * y, s * x + c * y) for x, y in pts]
+            at = [V(*[o[j] + h * n[j] + x * u[j] + y * v[j] for j in range(3)]) for x, y in on]
+            if kind == 'line': pieces.append(Part.LineSegment(*at).toShape())
+            elif kind == 'arc': pieces.append(Part.Arc(*at).toShape())
+            else:
+                m = (len(at) - 1) // 3
+                curve = Part.BSplineCurve()
+                curve.buildFromPolesMultsKnots(at, [4] + [3] * (m - 1) + [4], [float(i) for i in range(m + 1)], False, 3)
+                pieces.append(curve.toShape())
+    obj = doc.addObject('Part::Feature', 'Outline')
+    obj.Label = label
+    obj.Shape = Part.Wire(pieces)
+    obj.Visibility = False
+    return obj`
 
 /** A sketch's ties as calls of the macro's own tie(), its pieces numbered as they are drawn. */
 function freecadTies(s, v, plainly) {
@@ -976,6 +1057,7 @@ export function freecadMacro({ name, steps, missed: all, parameters }) {
   L.push('    return obj')
   L.push(FREECAD_TIES)
   if (steps.some((s) => s.kind === 'body')) L.push(FREECAD_BROUGHT)
+  if (steps.some((s) => s.kind === 'gear')) L.push(FREECAD_GEAR)
   const unsaid = looseOf(steps)
   if (unsaid.length) L.push(`loose += ${py(unsaid)}`)
   L.push('bodies = {}')
@@ -1065,6 +1147,19 @@ export function freecadMacro({ name, steps, missed: all, parameters }) {
       B.push(`${v} = doc.addObject('Part::Cut', 'Hole${i}')`, `${v}.Label = ${py(s.name)}`, `${v}.Base = base`, `${v}.Tool = cyl`, `bodies[${py(s.body)}] = ${v}`)
     }
     else if (s.kind === 'body') B.push(`came = {${s.bodies.map((b, k) => `${py(b.key)}: brought(${py(`Brought${i}${k ? `_${k}` : ''}`)}, ${py(broughtLabel(s, k))}, ${py(b.step)})`).join(', ')}}`, `leave(${s.there ? py(s.there) : 'None'}, came)`, 'bodies.update(came)')
+    else if (s.kind === 'gear') {
+      B.push(`# ${oneLine(s.line)}`)
+      B.push(`tooth = ${py(s.tooth.map((p) => [p.kind, (p.poles ?? [p.a, p.m, p.b].filter(Boolean)).map((q) => q.map(num))]))}`)
+      B.push(`cuts = [gear_outline(${py(`${s.name} outline`)}, tooth, ${s.teeth}, h, turn, ${vec(s.frame.origin)}, ${vec(s.frame.normal)}, ${vec(s.frame.basisU)}, ${vec(s.frame.basisV)}) for h, turn in ${py((s.helical ? s.sections : s.sections.slice(0, 1)).map((q) => [num(q.h), num(q.turn)]))}]`)
+      if (s.helical) B.push(`${v} = doc.addObject('Part::Loft', 'Gear${i}')`, `${v}.Label = ${py(s.name)}`, `${v}.Sections = cuts`, `${v}.Solid = True`, `${v}.Ruled = ${s.sections.length > 2 ? 'False' : 'True'}`)
+      else B.push(`${v} = doc.addObject('Part::Extrusion', 'Gear${i}')`, `${v}.Label = ${py(s.name)}`, `${v}.Base = cuts[0]`, `${v}.DirMode = 'Custom'`, `${v}.Dir = V(*${vec(s.frame.normal)})`, `${v}.LengthFwd = ${num(s.to - s.from)}`, `${v}.Solid = True`)
+      B.push(`made(${v})`)
+      if (s.bore) {
+        B.push(`cyl = doc.addObject('Part::Cylinder', 'Bore${i}')`, `cyl.Radius = ${num(s.bore)}`, `cyl.Height = ${num(s.to - s.from + 2)}`, `cyl.Placement = App.Placement(V(*${vec(add(s.frame.origin, mul(s.frame.normal, s.from - 1)))}), App.Rotation(V(0, 0, 1), V(*${vec(s.frame.normal)})))`)
+        B.push(`solid = ${v}`, `${v} = doc.addObject('Part::Cut', 'Ring${i}')`, `${v}.Label = ${py(s.name)}`, `${v}.Base = solid`, `${v}.Tool = cyl`)
+      }
+      B.push(...opLines(v, i, s))
+    }
     // The same solid under another name: nothing in FreeCAD's tree is used up by what is made of it.
     else if (s.kind === 'copy') B.push(`bodies[${py(s.key)}] = bodies[${py(s.body)}]`)
     else if (s.kind === 'mirror') {
@@ -1117,7 +1212,9 @@ export function freecadMacro({ name, steps, missed: all, parameters }) {
 }
 
 /** The Fusion script: a parametric design, lengths in mm, the parameters as user parameters. */
-export function fusionScript({ name, steps, missed, parameters }) {
+export function fusionScript({ name, steps: all, missed: left, parameters }) {
+  const { steps, missed: gears } = gearsAsSketches(all)
+  const missed = [...left, ...gears]
   const L = []
   L.push(`# ${oneLine(name)}: the part's feature tree, written by Scan2CAD Local for Autodesk Fusion.`)
   L.push('# Run it from Utilities > Add-Ins > Scripts and Add-Ins (+, then this file\'s folder): a new design is made')
@@ -1138,11 +1235,12 @@ export function fusionScript({ name, steps, missed, parameters }) {
 }
 
 /** The steps as the Fusion runner reads them: lengths stay in mm, the runner turns them to Fusion's cm. */
-export const fusionSteps = (steps) => steps.map(fusionStep)
+export const fusionSteps = (steps) => gearsAsSketches(steps).steps.map(fusionStep)
 
 function fusionStep(s) {
   if (s.kind === 'body') return { kind: 'body', name: s.name, label: broughtLabel(s), there: s.there, bodies: s.bodies.map(({ key, step }) => ({ key, step })) }
   if (s.kind !== 'sketch') return s
+  if (s.teeth) return { kind: 'sketch', name: s.name, origin: s.frame.origin, normal: s.frame.normal, u: s.frame.basisU, v: s.frame.basisV, pieces: s.pieces.map(({ uv: _uv, ...p }) => p), teeth: s.teeth }
   const plain = (list) => list.map(({ uv: _uv, con: _con, back: _back, ...p }) => p)
   if (!s.ties) return { kind: 'sketch', name: s.name, origin: s.frame.origin, normal: s.frame.normal, pieces: plain(s.pieces) }
   const all = (i) => (i < 0 ? s.helpers[-2 - i] : s.pieces[i])
@@ -1203,7 +1301,9 @@ const swExpr = (e, names) => {
 }
 
 /** The SolidWorks macro: main, a Sub per step, then the runner. */
-export function solidworksMacro({ name, steps, missed, parameters }) {
+export function solidworksMacro({ name, steps: all, missed: left, parameters }) {
+  const { steps, missed: gears } = gearsAsSketches(all)
+  const missed = [...left, ...gears]
   const names = new Set(parameters.map((p) => p.name).filter((n) => IDENT.test(n)))
   // The axis a revolve turns about, drawn into its sketch as a centreline: SolidWorks takes a sketch's one centreline as the axis.
   const axisOf = new Map(steps.filter((s) => s.kind === 'revolve').map((s) => [s.sketch, s]))
@@ -1239,6 +1339,14 @@ export function solidworksMacro({ name, steps, missed, parameters }) {
   return `${L.join('\r\n')}\r\n`
 }
 
+/** Points along a cubic spline, three to each of its pieces, for a program that draws one through points. */
+function along(poles) {
+  const at = (p, t) => [0, 1].map((i) => (1 - t) ** 3 * p[0][i] + 3 * t * (1 - t) ** 2 * p[1][i] + 3 * t * t * (1 - t) * p[2][i] + t ** 3 * p[3][i])
+  const out = [poles[0]]
+  for (let i = 0; i + 3 < poles.length; i += 3) out.push(at(poles.slice(i, i + 4), 1 / 3), at(poles.slice(i, i + 4), 2 / 3), poles[i + 3])
+  return out
+}
+
 /** One step as the runner's statements, one a line. A sketch's pieces in the part's frame, mm. Null: not built here. */
 function swLines(s, revolve, frame, names = new Set()) {
   if (s.kind === 'sketch') {
@@ -1250,6 +1358,8 @@ function swLines(s, revolve, frame, names = new Set()) {
       else if (q.kind === 'circle') out.push(`Ci ${[...q.c, q.r].map(vb).join(', ')}`)
       else out.push(`Ar ${[...q.a, ...q.b, ...q.m].map(vb).join(', ')}`)
     }
+    // A gear's outline: one tooth's pieces, each drawn at every tooth's place by the runner.
+    for (const p of s.teeth?.tooth ?? []) out.push(`Around ${s.teeth.n}, ${[...s.frame.origin, ...s.frame.basisU, ...s.frame.basisV].map(vb).join(', ')}, "${p.kind}", ${vbs((p.poles ? along(p.poles) : [p.a, p.m, p.b].filter(Boolean)).map((q) => q.map((v) => Number(v.toFixed(7))).join(' ')).join('|'))}`)
     if (s.ties) out.push(...swTies(s, revolve, names))
     if (revolve) out.push(`Axis ${[...revolve.at.map((v, i) => v - 50 * revolve.dir[i]), ...revolve.at.map((v, i) => v + 50 * revolve.dir[i])].map(vb).join(', ')}`)
     out.push(`EndSketch ${vbs(s.name)}`)
@@ -1800,6 +1910,29 @@ Sub Spl(points As String)
     If Part.SketchManager.CreateSpline2(d, True) Is Nothing Then Fail "a spline could not be drawn"
 End Sub
 
+' A piece of a gear's outline in the open sketch, drawn at each of n teeth: its points (mm) from the gear's middle o, along u and v.
+Sub Around(n As Integer, ox As Double, oy As Double, oz As Double, ux As Double, uy As Double, uz As Double, vx As Double, vy As Double, vz As Double, kind As String, points As String)
+    Dim pts() As String, xy() As String, i As Integer, k As Integer, t As Double, x As Double, y As Double, p() As Double, a As Variant
+    pts = Split(points, "|")
+    For k = 0 To n - 1
+        t = 8 * Atn(1) * k / n
+        ReDim p(3 * UBound(pts) + 2)
+        For i = 0 To UBound(pts)
+            xy = Split(pts(i), " ")
+            x = Cos(t) * Val(xy(0)) - Sin(t) * Val(xy(1)): y = Sin(t) * Val(xy(0)) + Cos(t) * Val(xy(1))
+            a = At(ox + x * ux + y * vx, oy + x * uy + y * vy, oz + x * uz + y * vz)
+            p(3 * i) = a(0): p(3 * i + 1) = a(1): p(3 * i + 2) = 0
+        Next
+        If kind = "line" Then
+            Drawn Part.SketchManager.CreateLine(p(0), p(1), 0, p(3), p(4), 0), "a line of the gear could not be drawn"
+        ElseIf kind = "arc" Then
+            Drawn Part.SketchManager.Create3PointArc(p(0), p(1), 0, p(6), p(7), 0, p(3), p(4), 0), "an arc of the gear could not be drawn"
+        Else
+            Drawn Part.SketchManager.CreateSpline2(p, True), "a flank of the gear could not be drawn"
+        End If
+    Next
+End Sub
+
 ' A body cut by the surface lofted through the sections, what lies beyond it up the axis (away 1) or down it (-1) taken off.
 Sub TrimBy(nm As String, body As String, section As String, n As Integer, axis As Integer, away As Integer)
     Dim i As Integer, t As Integer, sheets As Variant, sheet As Object, f As Object, er As Long, list(0) As Object
@@ -1992,5 +2125,5 @@ export function cadScripts(name, tree) {
   const fu = wholePlan(tree, 'fusion')
   const missed = [...new Set([...fc.missed, ...freecadMissed(fc.steps), ...fu.missed])]
   const brought = [...new Set([...broughtWords(fc.steps), ...broughtWords(fu.steps)])]
-  return { freecad: freecadMacro({ name, ...fc }), fusion: fusionScript({ name, ...fu }), solidworks: solidworksMacro({ name, ...plan }), missed, steps: fc.steps.filter((s) => s.kind !== 'body').length, brought, solidworksMissed: plan.missed }
+  return { freecad: freecadMacro({ name, ...fc }), fusion: fusionScript({ name, ...fu }), solidworks: solidworksMacro({ name, ...plan }), missed, steps: fc.steps.filter((s) => s.kind !== 'body').length, brought, solidworksMissed: [...plan.missed, ...gearsAsSketches(plan.steps).missed] }
 }

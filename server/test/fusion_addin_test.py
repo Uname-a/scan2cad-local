@@ -242,7 +242,7 @@ class Plans(unittest.TestCase):
         self.assertEqual([s['kind'] for s in p['steps']], ['sketch', 'extrude', 'sketch', 'extrude', 'sketch', 'extrude', 'boolean', 'chamfer', 'chamfer'])
 
     def test_one_that_is_not_is_refused(self):
-        for change in ({'format': 4}, {'steps': None}, {'steps': [{'kind': 'exec', 'name': 'x'}]}, {'steps': [{'kind': ['hole'], 'name': 'x'}]},{'steps': [{'kind': 'hole', 'name': 'x', 'r': float('nan')}]}, {'parameters': [['a']]}, {'missed': [1]}):
+        for change in ({'format': 4}, {'format': None}, {'steps': None}, {'steps': [{'kind': 'exec', 'name': 'x'}]}, {'steps': [{'kind': ['hole'], 'name': 'x'}]},{'steps': [{'kind': 'hole', 'name': 'x', 'r': float('nan')}]}, {'parameters': [['a']]}, {'missed': [1]}):
             with self.assertRaises(client.ScanError, msg=str(change)):
                 client.check_plan(dict(plan(), **change))
 
@@ -362,6 +362,21 @@ class Runner(unittest.TestCase):
             self.assertAlmostEqual(made.at, 2.5)
             self.assertEqual([p.deleted for p in c.planes], [False] if sign > 0 else [True, False])
         self.assertIsNone(runner.plane_for(Component(), [0, 0, 0], [0, 0.7, 0.7]))
+
+    def test_a_gear_s_outline_is_drawn_at_every_tooth(self):
+        spline = {'kind': 'spline', 'poles': [[10, 0], [11, 0], [12, 0], [13, 0], [14, 0], [15, 0], [16, 0]]}
+        sk = {'kind': 'sketch', 'name': 's', 'origin': [1, 2, 0], 'normal': [0, 0, 1], 'u': [1, 0, 0], 'v': [0, 1, 0], 'pieces': [], 'teeth': {'n': 4, 'tooth': [spline, {'kind': 'arc', 'a': [16, 0], 'm': [16, 1], 'b': [16, 2]}, {'kind': 'line', 'a': [16, 2], 'b': [0, 10]}]}}
+        c = Component()
+        asked = []
+        with mock.patch.object(core.NurbsCurve3D, 'createNonRational', lambda poles, degree, knots, periodic: asked.append((poles, degree, knots, periodic))):
+            self.assertEqual(self.build(c, [sk]), [])
+        self.assertEqual(len(asked), 4)
+        self.assertEqual(asked[0][1:], (3, [0.0] * 4 + [1.0] * 3 + [2.0] * 4, False))
+        # The second tooth a quarter turn on, about the gear's middle, in cm.
+        self.assertAlmostEqual(asked[1][0][0].x, 0.1)
+        self.assertAlmostEqual(asked[1][0][0].y, 1.2)
+        curves = c.made[0][1].sketchCurves
+        self.assertEqual([curves.sketchFixedSplines.addByNurbsCurve.call_count, curves.sketchArcs.addByThreePoints.call_count, curves.sketchLines.addByTwoPoints.call_count], [4, 4, 4])
 
     def test_an_extrude_along_the_frame_s_normal_whichever_way_the_sketch_faces(self):
         step = {'kind': 'extrude', 'name': 'e', 'key': 'b1', 'sketch': 's', 'op': 'new', 'target': None, 'symmetric': False, 'from': 1, 'to': 5, 'exprs': {}}

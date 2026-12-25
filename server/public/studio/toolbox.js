@@ -24,12 +24,17 @@ import { networkForm } from './networkform.js'
 import { closeForm, fillForm, sideForm } from './closeform.js'
 import { patchForm } from './patchform.js'
 import { folded } from './plaintext.js'
+import { thinForm, wallMade } from './thinform.js'
+import { variantsForm } from './variantsform.js'
 import { pickTaken, schemaForm } from './form.js'
 import { wantsBody } from './needsbody.js'
 import { changesOf, pickResolver, sharedDefs } from './formmodel.js'
 import { asMeantForm } from './asmeant.js'
 import { showDock } from './dock.js'
+import { showShape } from './shapepanel.js'
+import { wallLine } from './wallread.js'
 import { showHandle } from './handle.js'
+import { holeForm, holesMade } from './holeform.js'
 import { longText } from './longtext.js'
 import { noteUsed } from './keys.js'
 import { call, emit, featureFull, featureSchema, joinSteps, lists, on, refreshShape, session, stop, toolDef } from './session.js'
@@ -94,6 +99,9 @@ const OWN = {
   copy: { form: copyForm, ok: mark('Keep'), wait: mark('Click where it goes first'), then: (r) => joinSteps(r.from, session.state.steps) },
   repeat: { form: repeatForm, ok: mark('Make the pattern'), wait: mark('Say how many there are first'), then: (r) => (joinSteps(r.from, session.state.steps), repeated(r)) },
   step: { form: stepBox, ok: mark('Save STEP'), wait: mark('Choose a body first'), then: () => {} },
+  'screw-hole': { form: holeForm, ok: mark('OK'), wait: mark('Say where a hole goes first'), then: (r) => (joinSteps(r.from, session.state.steps), holesMade(r), refreshShape()) },
+  'thin-wall': { form: thinForm, ok: mark('OK'), wait: mark('There is no line to put a wall on yet'), then: (r) => (joinSteps(r.from, session.state.steps), wallMade(r), refreshShape()) },
+  variants: { form: variantsForm, ok: mark('Done'), wait: mark('The files are being made'), then: () => {} },
   align: { form: alignForm, ok: mark('OK'), wait: mark('Nothing turns the scan yet'), then: () => refreshShape() },
 }
 
@@ -130,6 +138,7 @@ export async function openCommand(id, preset = {}, from = null) {
   if (SHAPES[id] && !Object.keys(preset).length && (await fitChosen(SHAPES[id]))) return noteUsed(`c:${id}`)
   if (entry.action === 'cutaway') return (noteUsed(`c:${id}`), openCutaway())
   if (entry.action === 'dock') return (noteUsed(`c:${id}`), showDock())
+  if (entry.action === 'shape') return (noteUsed(`c:${id}`), showShape(true, preset.look))
   if (entry.action === 'sketch') return (await settle()) ? (noteUsed(`c:${id}`), editSketch(preset.id)) : undefined
   await openBox({ id, entry, over, given, edge: from?.type === 'edge' ? edgeOf(from) : null, title: t(entry.label), tip: t(entry.tip), icon: entry.icon, kind: entry.kind, def: entry.tool ? toolDef(entry.tool) : null, wants: wantsBody(entry) }, given)
 }
@@ -379,6 +388,7 @@ function drawForm(from) {
     ...(now.defs ? { defs: now.defs } : {}),
     hints: hintsFor(now.entry ?? now.like, t),
     lists: now.lists,
+    ...(now.entry?.wall ? { below: { [now.entry.wall.field]: wallLine({ sheet: now.entry.wall.sheet, held: () => now.form.value(), put: (v) => now.form.set(now.entry.wall.field, v) }) } } : {}),
     pick: async (kind, opts) => {
       try {
         const regions = TAKEN.has(opts.wants)

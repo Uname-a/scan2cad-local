@@ -15,10 +15,12 @@ import { FUSION_DIR, fusionSteps, wholePlan } from './cadscript.js'
 import { zipFiles } from './zip.js'
 
 /**
- * The plan's format, as the add-in's client.py (FORMATS) takes it: up when an older runner could not read it. 3 where a
- * body is brought in from a STEP (PARITY.md X38), which an add-in from before it refuses whole; 2 is a gear’s outline (ROADMAP A5); every other plan stays 1.
+ * The plan's format, as the add-in's client.py (FORMATS) takes it: up when an older runner could not read it. A part with
+ * a gear's outline in it is of the second (ROADMAP A5), one with a body brought in from a STEP, gear or not, of the third
+ * (PARITY.md X38); any other an add-in put in before those still builds.
  */
 export const PLAN_FORMAT = 1
+export const GEAR_FORMAT = 2
 export const PLAN_WITH_BODIES = 3
 
 const FINISHED = new Set(['done', 'target_reached', 'not_done', 'changed'])
@@ -36,7 +38,8 @@ export function readPlan(dir, name) {
     }
     // The version: what is built, so a part exported again unchanged, or renamed, is not called changed.
     const rev = crypto.createHash('sha256').update(JSON.stringify(built)).digest('hex').slice(0, 16)
-    return { format: plan.steps.some((s) => s.kind === 'body') ? PLAN_WITH_BODIES : PLAN_FORMAT, name, rev, missed: plan.missed, brought: broughtWords(plan.steps), ...built }
+    const format = built.steps.some((s) => s.kind === 'body') ? PLAN_WITH_BODIES : built.steps.some((s) => s.teeth) ? GEAR_FORMAT : PLAN_FORMAT
+    return { format, name, rev, missed: plan.missed, brought: broughtWords(plan.steps), ...built }
   } catch {
     return null
   }

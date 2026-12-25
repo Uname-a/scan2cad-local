@@ -51,7 +51,7 @@ export function addRequest(b) {
   const can = addable(file)
   if (!can.ok) throw bad(can.why)
   const units = b.units === undefined || b.units === null || b.units === '' || b.units === 'auto' ? null : String(b.units)
-  if (units && !MM_PER[units]) throw bad('units: mm, cm, m or in.')
+  if (units && !MM_PER[units]) throw bad('units: mm, cm, m, in or ft.')
   let pairs = null
   if (b.pairs !== undefined && b.pairs !== null) {
     const point = (p) => Array.isArray(p) && p.length === 3 && p.every((x) => Number.isFinite(x))

@@ -93,7 +93,7 @@ function list() {
     )
     .join('')
 }
-const slicerName = (id) => slicers?.find((s) => s.id === id)?.name ?? { orca: 'OrcaSlicer', bambu: 'Bambu Studio', prusa: 'PrusaSlicer' }[id] ?? id
+const slicerName = (id) => slicers?.find((s) => s.id === id)?.name ?? { orca: 'OrcaSlicer', bambu: 'Bambu Studio', qidi: 'QIDI Studio', prusa: 'PrusaSlicer' }[id] ?? id
 
 function edit(which) {
   editing = which
@@ -229,8 +229,8 @@ const printer = () => printers().find((p) => p.id === $('#pf-printer').value) ??
 async function pickPrinter() {
   forget()
   const p = printer()
-  // A Bambu takes its maker's kind of job, which PrusaSlicer does not make.
-  const fit = slicers.filter((s) => p?.kind !== 'bambu' || s.id !== 'prusa')
+  // A Bambu takes its maker's kind of job, which PrusaSlicer does not make, nor QIDI Studio for a Bambu.
+  const fit = slicers.filter((s) => p?.kind !== 'bambu' || !['prusa', 'qidi'].includes(s.id))
   $('#pf-slicer').innerHTML = options(fit.map((s) => ({ value: s.id, label: s.name })), p?.slicer ?? '')
   // Fixed for a printer whose slicer and printer there are chosen in Settings.
   const fixed = Boolean(p?.slicer && p.machine)

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What a CAD script cannot build, brought in as its body (PARITY.md X38). The
-// steps up to a feature no script makes (a thread, a gear, a patch network, a
+// steps up to a feature no script makes (a thread, a sweep, a patch network, a
 // fitted surface) are built natively; the body as it stands after it comes in
 // from a STEP at that point of the tree, and the steps after it work on that.
 //
@@ -32,6 +32,8 @@ export const CANNOT = {
   fusion: (s, steps) => {
     if ((s.kind === 'extrude' || s.kind === 'revolve') && !square(drawn(steps, s.sketch)?.frame?.normal)) return 'its sketch leans to the axes'
     if ((s.kind === 'draft' || s.kind === 'mirror') && !square(s.normal)) return 'its plane leans to the axes'
+    // A spur gear is a sketch of its teeth and an extrude (cadscript.js gearsAsSketches); a helical one no sketch makes.
+    if (s.kind === 'gear') return s.helical ? 'a helical gear' : square(s.frame.normal) ? null : 'its outline leans to the axes'
     return s.kind === 'hole' && s.from === 'axis' ? 'a hole along a leaning axis' : null
   },
 }

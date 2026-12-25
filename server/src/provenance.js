@@ -2,8 +2,9 @@
 // Where each face of the part comes from: how much of it the scan backs.
 // The part-side deviation readings (deviation-reference.ply) are spread
 // evenly over the part's surface, each with the scan's distance or NaN where
-// no scan is near; an even sample of them is probed for the face it lies on
-// (reverse.body.probe), and each face is then
+// no scan is near; for an even sample of them the face it lies on is found,
+// off the part's own STEP (facesunder.js) or, where that has none to show, by
+// the engine (reverse.body.probe), and each face is then
 //   measured  — at least 80 % of it within ±T of the scan,
 //   inferred  — under 20 % of it with any scan near (the model built it from
 //               the part's own evidence: symmetry, repeats, the walls round it),
@@ -14,13 +15,19 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { deviationSampleApart } from './scanwork.js'
+import { deviationSampleApart, facesUnderApart } from './scanwork.js'
 
 export const MEASURED = 0.8
 export const INFERRED = 0.2
 // The agent server cuts an answer past 40 000 characters (a probed point is
 // about 225): 100 points a probe, and a probe cut short asked again in halves.
 const PROBE_BATCH = 100
+/** The engine is asked for no longer than this, ms: a threaded part takes 0.15 s a point (GPU.md GP19). */
+const PROBE_MS = 60_000
+/** The STEP is the part the readings lie on where they lie this close to it, mm: its triangles and the engine's each stand a few hundredths off the surface. */
+const ON_IT = 0.1
+/** The share of them that must. */
+const ON_IT_SHARE = 0.98
 
 /** The folder Banana Scan saves a cut answer whole in, beside the project it has open (out/ during a change). */
 export const ENGINE_WORK = 'banana-scan-work'
@@ -135,11 +142,36 @@ export function omittedOf(result) {
 }
 
 /**
- * The part's provenance, after the deviation readings are written: sampled,
- * probed, tallied, written to provenance.json. Null without part-side
- * readings or when the probe is refused.
+ * The samples' faces off the part's STEP: [{ value, face }] as tally takes them, the feature by the name the tree has it
+ * under; null where the STEP is not the part the readings lie on. faces: () → the path of its faces.bin (stepfaces.js
+ * partFaces), or null; nameAt(i): the feature the engine has at sample i, for a face the STEP gives none (makers.js).
  */
-export async function partProvenance({ dir, T, result, tryCall, log = () => {}, max = 2500 }) {
+async function sampleFaces({ readings, faces, dir, nameAt }) {
+  const file = await faces?.()
+  if (!file) return null
+  const names = new Map(JSON.parse(fs.readFileSync(path.join(dir, 'model.json'), 'utf8')).features.map((f) => [f.id, f.name]))
+  const { list, face, off } = await facesUnderApart(readings.positions, file)
+  const n = readings.values.length
+  if (Array.from(off).filter((d) => d <= ON_IT).length < ON_IT_SHARE * n) return null
+  const feature = list.map((f) => names.get(f.by))
+  const nameless = [...new Set(face)].filter((f) => f >= 0 && !feature[f])
+  if (nameless.length > PROBE_BATCH) return null
+  for (const f of nameless) {
+    const on = [...face.keys()].filter((i) => face[i] === f)
+    feature[f] = await nameAt(on[on.length >> 1])
+  }
+  return Array.from(face, (f, i) => ({ value: readings.values[i], face: f < 0 ? null : { key: String(f), index: f, kind: list[f].kind, feature: feature[f] } }))
+}
+
+/**
+ * The part's provenance, after the deviation readings are written: sampled,
+ * each sample's face found, tallied, written to provenance.json. faces: where
+ * the part's STEP faces are (sampleFaces). Without them the engine is asked,
+ * for PROBE_MS at most: what it has read by then, spread over the part, is what
+ * is said, and how many. Null without part-side readings or when the probe is
+ * refused.
+ */
+export async function partProvenance({ dir, T, result, tryCall, log = () => {}, max = 2500, faces = null, now = () => performance.now() }) {
   const file = path.join(dir, 'deviation-reference.ply')
   if (!fs.existsSync(file) || !(T > 0)) return null
   // Read and sampled in a worker (scanwork.js): the readings sampled, in order.
@@ -149,11 +181,19 @@ export async function partProvenance({ dir, T, result, tryCall, log = () => {}, 
   } catch {
     return null
   }
-  const picks = Array.from({ length: readings.values.length }, (_, j) => j)
-  const samples = []
+  const n = readings.values.length
+  const at = (k) => [0, 1, 2].map((c) => Number(readings.positions[3 * k + c].toFixed(4)))
+  const nameAt = async (k) => (await tryCall('reverse_body_probe', { points: [at(k)] }, { quiet: true }))?.json?.points?.[0]?.face?.madeBy?.name
+  let samples = await sampleFaces({ dir, readings, faces, nameAt }).catch((err) => {
+    if (err.code === 'cancelled' || err.code === 'page_lost') throw err
+    return null
+  })
+  // In turns over the part, so that what is read by the time it is stopped is spread over it too.
+  const turns = Math.ceil(n / PROBE_BATCH)
+  const picks = samples ? [] : Array.from({ length: turns }, (_, t) => Array.from({ length: Math.ceil((n - t) / turns) }, (_, k) => t + k * turns)).flat()
+  samples ??= []
   const probe = async (chunk) => {
-    const points = chunk.map((k) => [readings.positions[3 * k], readings.positions[3 * k + 1], readings.positions[3 * k + 2]].map((v) => Number(v.toFixed(4))))
-    const r = await tryCall('reverse_body_probe', { points }, { quiet: true })
+    const r = await tryCall('reverse_body_probe', { points: chunk.map(at) }, { quiet: true })
     // A cut answer is saved whole beside the part (out/banana-scan-work/): not the person's file, taken away, its
     // folder too once empty (dropWorkFile).
     if (r?.json?.truncated && typeof r.json.file === 'string') dropWorkFile(r.json.file, dir)
@@ -168,7 +208,12 @@ export async function partProvenance({ dir, T, result, tryCall, log = () => {}, 
     })
     return true
   }
+  const from = now()
   for (let i = 0; i < picks.length; i += PROBE_BATCH) {
+    if (i && now() - from > PROBE_MS) {
+      log(`Where the part comes from: read at ${samples.length} of ${n} points, the rest left out: the engine takes ${((now() - from) / 1000 / samples.length).toFixed(2)} s a point on this part`)
+      break
+    }
     if (!(await probe(picks.slice(i, i + PROBE_BATCH)))) {
       log('Where the part comes from: the faces could not be read')
       return null

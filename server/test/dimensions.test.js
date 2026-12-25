@@ -77,8 +77,50 @@ test('the part dimensioned: sketches, then parameters, then the features on them
   })
   const out = await dimensionPart({ tryCall, sketches: ['Sketch y'], extrudes: [{ feature: 'Body y', axis: 'y', value: 28.6 }] })
   assert.deepEqual(out, { sketches: [{ sketch: 'Sketch y', dimensions: 3 }], parameters: ['len_y'] })
-  assert.deepEqual(calls.map((c) => c.tool), ['reverse_feature_list', 'reverse_feature_list', 'reverse_sketch_edit', 'reverse_parameter_add', 'reverse_feature_update'])
-  assert.equal(calls[2].args.add.constraints.length, 3)
+  // This engine takes no copy to try them on (reverse_feature_add): tried on the sketch itself.
+  assert.deepEqual(calls.map((c) => c.tool).filter((t) => t !== 'reverse_feature_add'), ['reverse_feature_list', 'reverse_feature_list', 'reverse_sketch_edit', 'reverse_parameter_add', 'reverse_feature_update'])
+  assert.equal(calls.find((c) => c.tool === 'reverse_sketch_edit').args.add.constraints.length, 3)
+})
+
+test('each sketch’s dimensions tried on a copy nothing stands on, then all of them and the parameters in one edit, the part built once (GPU.md GP19)', async () => {
+  // Over-defined with its piece 1 dimensioned; the part builds on all else.
+  const own = { ...sketch, entities: sketch.entities.map((e) => ({ ...e, rib: true })) }
+  const run = async (sketches, more = {}) => {
+    const { calls, tryCall } = engine({
+      reverse_feature_list: (a) => (a.feature ? { sketch: a.feature === 'Sketch rib' ? own : sketch } : { features: [] }),
+      reverse_feature_add: (a) => ({ status: 'ok', solve: { ok: true, redundant: a.feature.sketch.entities[0].rib && a.feature.sketch.constraints.some((c) => c.kind !== 'coincident' && c.entity === 1) ? 1 : 0 } }),
+      reverse_sketch_edit: { feature: { status: 'ok' }, solve: { ok: true, redundant: 0 } },
+      reverse_parameter_add: { parameters: [] },
+      // As the engine answers: a row for each edit, nothing of a sketch's solve in it.
+      reverse_feature_update: (a) => ({ updated: a.features.map(() => ({ status: 'ok' })) }),
+      history_undo: { ok: true },
+      ...more,
+    })
+    const out = await dimensionPart({ tryCall, sketches, extrudes: [{ feature: 'Body z', axis: 'z', value: 6.04 }] })
+    return { out, tools: calls.map((c) => c.tool).filter((t) => t !== 'reverse_feature_list'), calls }
+  }
+  const aside = ['reverse_feature_add', 'history_undo']
+  const all = await run(['Sketch z', 'Sketch boss'])
+  assert.deepEqual(all.out, { sketches: [{ sketch: 'Sketch z', dimensions: 3 }, { sketch: 'Sketch boss', dimensions: 3 }], parameters: ['len_z'] })
+  assert.deepEqual(all.tools, [...aside, ...aside, 'reverse_parameter_add', 'reverse_feature_update'], 'each copy taken off again, the part built once')
+  const { features } = all.calls.at(-1).args
+  assert.deepEqual(features.map((f) => f.feature), ['Sketch z', 'Sketch boss', 'Body z'])
+  assert.equal(features[0].set.sketch.constraints.length, (sketch.constraints ?? []).length + 3)
+  assert.equal(features[0].set.sketch.infer, false, 'no relation the sketch had not')
+  // One that would be over-defined: found in halves on its copy, the part still built once.
+  const some = await run(['Sketch z', 'Sketch rib', 'Sketch boss'])
+  assert.deepEqual(some.out.sketches[1], { sketch: 'Sketch rib', dimensions: 2, over: 1 })
+  assert.deepEqual(some.out.parameters, ['len_z'])
+  assert.equal(some.tools.filter((t) => t === 'reverse_feature_update').length, 1)
+  assert.ok(!some.tools.includes('reverse_sketch_edit'))
+  // A part that would not build on them all: put back, and each tried by itself.
+  const broke = await run(['Sketch z', 'Sketch boss'], { reverse_feature_update: (a) => ({ updated: a.features.map(() => ({ status: 'ok' })), ...(a.features.length > 1 ? { failed: [{ id: 6 }] } : {}) }) })
+  assert.deepEqual(broke.out, all.out)
+  assert.deepEqual(broke.tools.slice(4), ['reverse_parameter_add', 'reverse_feature_update', 'history_undo', 'history_undo', 'reverse_sketch_edit', 'reverse_sketch_edit', 'reverse_parameter_add', 'reverse_feature_update'])
+  // None it takes: said, and nothing built for it.
+  const none = await run(['Sketch z'], { reverse_feature_add: { status: 'ok', solve: { ok: true, redundant: 1 } } })
+  assert.deepEqual(none.out, { sketches: [{ sketch: 'Sketch z', left: 'the dimensions would over-define it' }], parameters: ['len_z'] })
+  assert.ok(!none.tools.includes('reverse_sketch_edit'))
 })
 
 test('dimensions that would over-define a sketch, or features that will not build on their parameters, are undone', async () => {

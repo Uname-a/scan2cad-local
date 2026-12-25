@@ -662,7 +662,15 @@ agent tools and the command line. Nothing is taken out of Engineer.
   three; sending to a real QIDI X-Plus 4 (Klipper; whole, not started), the
   other kinds against pretend printers only. The job has the part's
   picture for the printer's screen (thumbnail.js), but a Bambu's. Not done: starting a Bambu
-  (its screen does), Cura and QIDI Studio (OrcaSlicer has QIDI's printers).
+  (its screen does), Cura.
+  **QIDI Studio, 24 December.** Found where it is installed (Windows) and run
+  like the two it is made from, but for one option its command line refuses
+  (`--datadir`); its settings were read, sliced with and left as they were. For
+  real: a bent bracket on an X-Plus 4, one and four of them; fifty are said not to
+  fit. Not tried:
+  sending such a job to a printer, QIDI Studio on a Mac or Linux. **Cura is
+  left out:** it is not on this computer, so nothing of its command line or its
+  settings' files could be tried.
   **Several on one plate, and the job's picture, 24 December.** The Print
   window asks how many (up to 50 parts on a plate) and lists the other parts of
   the same group, one of each; the slicer lays them out, and what does not fit

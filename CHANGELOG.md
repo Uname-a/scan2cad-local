@@ -30,6 +30,8 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   takes how many you want, and other parts of the same group, on one plate.
   Once sliced, the job is shown as it will be printed, supports in orange,
   before you send it.
+- **Printing with QIDI Studio.** The Print window slices with it too, with the
+  printers, processes and filaments you have set up in it (Windows).
 - **Hexagons are read off a clean scan.** Six flats round one axis, a nut's
   shape or a key's socket, are listed under *Scan faces* as one hexagon with
   its size across flats, to make with a click.

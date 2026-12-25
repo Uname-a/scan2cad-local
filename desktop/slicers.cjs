@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The slicers on this computer, to open a finished part in: OrcaSlicer,
-// Bambu Studio, PrusaSlicer and UltiMaker Cura, where they install by
+// Bambu Studio, QIDI Studio, PrusaSlicer and UltiMaker Cura, where they install by
 // default (Windows), or on the PATH and as Flatpaks (Linux).
 
 const fs = require('node:fs')
@@ -10,6 +10,7 @@ const { newestFirst } = require('./cadapps.cjs')
 const WINDOWS = [
   { id: 'orca', name: 'OrcaSlicer', paths: ['OrcaSlicer\\orca-slicer.exe'] },
   { id: 'bambu', name: 'Bambu Studio', paths: ['Bambu Studio\\bambu-studio.exe'] },
+  { id: 'qidi', name: 'QIDI Studio', paths: ['QIDIStudio\\qidi-studio.exe'] },
   { id: 'prusa', name: 'PrusaSlicer', paths: ['Prusa3D\\PrusaSlicer\\prusa-slicer.exe'] },
 ]
 const LINUX = [

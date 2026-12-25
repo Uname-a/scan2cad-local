@@ -284,6 +284,8 @@ export function setPicked(p) {
 /** The lines of the edges picked, by the place each was picked at. */
 const edges = new Map()
 const edgeKey = (e) => e.near.join()
+/** The pieces of a picked edge as the view has it, six numbers each, or null. */
+export const piecesOf = (e) => edges.get(edgeKey(e)) ?? null
 
 /** The faces a feature made, or those of the features made from it (facemesh.js lights). */
 export function facesOf(id) {
@@ -491,7 +493,7 @@ export function lying(e) {
   }
   if (want.includes('face')) for (const hit of faces) got.push({ far: hit.far, ...faceThere(hit) })
   if (want.includes('element')) for (const el of stage.elementsThrough(e)) if (elementOf(el)) got.push({ far: el.far, ...elementThere(el) })
-  if (want.includes('region')) for (const { region, far } of surface.through(e)) got.push({ far, type: 'region', value: asked && asked.kind !== 'region' ? { region: region.id, name: region.name, kind: region.kind, at: null } : region, hot: { region: region.id } })
+  if (want.includes('region')) for (const { region, far, at } of surface.through(e)) got.push({ far, type: 'region', value: asked && asked.kind !== 'region' ? { region: region.id, name: region.name, kind: region.kind, at } : region, hot: { region: region.id } })
   if (want.includes('body')) {
     const seen = new Set()
     for (const hit of faces) {

@@ -161,8 +161,8 @@ def rebuild(design, comp, s, plan):
     return missed
 
 
-def outcome(title, missed):
-    return title + ('\n\nNot rebuilt here (the STEP has them):\n- ' + '\n- '.join(missed) if missed else '')
+def outcome(title, missed, brought):
+    return title + ('\n\nBrought in as bodies:\n- ' + '\n- '.join(brought) if brought else '') + ('\n\nNot rebuilt here (the STEP has them):\n- ' + '\n- '.join(missed) if missed else '')
 
 
 # ---- Build a Scan2CAD part
@@ -222,7 +222,7 @@ def build_execute(args):
         missed = rebuild(design, here[0][0], here[0][1], plan)
     else:
         _, missed = build_part(design, part['id'], plan)
-    say(outcome(plan['name'] + ': built from its feature tree.', missed))
+    say(outcome(plan['name'] + ': built from its feature tree.', missed, plan['brought']))
 
 
 # ---- Update Scan2CAD parts
@@ -252,7 +252,7 @@ def update_execute(args):
             continue
         try:
             plan = client.plan(control, s['id'])
-            said.append(outcome(plan['name'] + ': updated.', rebuild(design, comp, s, plan)))
+            said.append(outcome(plan['name'] + ': updated.', rebuild(design, comp, s, plan), plan['brought']))
         except client.ScanError as err:
             said.append(s.get('name', '?') + ': ' + str(err))
     say('\n\n'.join(said))

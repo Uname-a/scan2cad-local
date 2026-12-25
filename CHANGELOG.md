@@ -13,6 +13,21 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   cut off gives the points that are whole, and says how many. Points with near
   infrared or waveforms are still to be saved as LAS first, and the app says so.
 
+- **Whole in FreeCAD and Fusion.** What the FreeCAD macro and the Fusion script
+  cannot build, a thread, a freeform body, in Fusion a helical gear, now comes in
+  as the body it made, at its place in the history, and the steps after it are
+  built on that; the script says which they are. Get the Fusion add-in again from
+  Help › Guide: the one you have refuses such a part. Not yet run in Fusion itself.
+
+- **A cut with no body named is cut in the CAD scripts too.** Left empty in Studio,
+  such a cut or join was made on what it met, but stood as a loose body in the
+  FreeCAD, Fusion and SOLIDWORKS scripts.
+
+- **A STEP with what you choose in it.** *Another STEP* under More files
+  (Engineer) and *Write a STEP* on Studio's Inspect tab: which bodies, solids or
+  their surfaces alone, AP214 or AP242, with or without names and colours, in
+  millimetres or inches. The part's own files stay as they are.
+
 - **Studio's panels where you want them.** Objects and History, the tool's box,
   and Accuracy and Shape are dragged by their heads to the left or the right,
   or into a window of their own for a second screen. The small button in each
@@ -59,7 +74,8 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   outside is sharp.
 - **Gears in the CAD scripts.** The FreeCAD macro draws a gear's teeth now,
   helical ones too. The Fusion script and add-in and the SOLIDWORKS macro draw a
-  spur gear; a helical one is still named there, to be made by hand.
+  spur gear. A helical one comes into Fusion as its body; the SOLIDWORKS macro
+  names it, to be made by hand.
 - **Threaded and hollow parts are done sooner.** Saying where each face comes
   from took most of a threaded part's run and is done in seconds now, and
   a part with many sketches is rebuilt once for its dimensions instead of once a

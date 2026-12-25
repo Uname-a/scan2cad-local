@@ -27,7 +27,7 @@ export function stepText(s) {
 }
 
 /** The statements of a file's DATA section: [{ id, body }] (what stands after "#n ="). Quoted texts may hold ; and #. */
-function statementsOf(text) {
+export function statementsOf(text) {
   const from = text.search(/\bDATA\s*;/)
   if (from < 0) throw new Error('no DATA section')
   const out = []
@@ -41,14 +41,16 @@ function statementsOf(text) {
   }
 }
 
-const REFS = /'(?:[^']|'')*'|#(\d+)/g
-const typeOf = (body) => body.match(/^\s*([A-Z0-9_]+)\s*\(/)?.[1] ?? ''
+export const REFS = /'(?:[^']|'')*'|#(\d+)/g
+export const typeOf = (body) => body.match(/^\s*([A-Z0-9_]+)\s*\(/)?.[1] ?? ''
 /** The entities a statement names, in turn. */
-const refsOf = (body) => [...body.matchAll(REFS)].filter((m) => m[1]).map((m) => Number(m[1]))
-const num = (v) => {
-  const s = Number(v.toFixed(12)).toString()
+export const refsOf = (body) => [...body.matchAll(REFS)].filter((m) => m[1]).map((m) => Number(m[1]))
+/** A number as a STEP file has one, with a point in it; to so many digits after it, or so many in all. */
+export const stepNumber = (v, digits = null) => {
+  const s = Number(digits ? v.toPrecision(digits) : v.toFixed(12)).toString()
   return /[.e]/i.test(s) ? s.replace(/e/i, 'E').replace(/^(-?\d+)E/, '$1.E') : `${s}.`
 }
+const num = (v) => stepNumber(v)
 
 /**
  * One STEP of several: parts [{ name, text (its STEP file), place: { origin, z, x } — where its axes lie in the

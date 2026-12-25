@@ -13,6 +13,7 @@ import { classifyInputs, ext } from './meshprep.js'
 import { ENGINE_UNREAD, meshAsPly } from './cloud/meshread.js'
 import { checkStlApart, closeCloudApart, cloudToSplatsApart, stretchScanApart } from './cloudwork.js'
 import { SNAP_DEG, closeOpenChains, compareScore, levelParameterPlan, overhangWords, profileCombos, regionPicks, slabCuts, slabExtent, snapSummary, solidRegions } from './profile.js'
+import { closeTurned, closingWords } from './turnedclose.js'
 import { snapLog, snapPart, snapSketch, squareShort } from './snap.js'
 import { sweepBars, tracedBars } from './bars.js'
 import { draftPockets } from './pockets.js'
@@ -1699,7 +1700,7 @@ export function instructionMessage({ job, result, tree, instruction, maxSteps })
   const r = result.review ?? {}
   const finish = result.agent?.finish
   const features = (tree?.features ?? [])
-    .map((f) => `- ${f.id} ${f.name} (${f.kind}${f.status !== 'ok' ? `, ${f.status}` : ''})${f.value !== undefined ? ` ${f.label} ${f.value} ${f.unit}${f.expr ? ` = ${f.expr}` : ''}` : ''}${f.dimensions?.length ? `; dimensions: ${f.dimensions.map((d) => `${d.id} ${d.label} ${d.value} ${d.unit}`).join(', ')}` : ''}`)
+    .map((f) => `- ${f.id} ${f.name} (${f.kind}${f.status !== 'ok' ? `, ${f.status}` : ''})${f.value !== undefined ? ` ${f.label} ${f.value} ${f.unit}${f.expr ? ` = ${f.expr}` : ''}` : ''}${f.dimensions?.length ? `; dimensions: ${f.dimensions.map((d) => `${d.id} ${d.label} ${d.value} ${d.unit}${d.expr ? ` = ${d.expr}` : ''}`).join(', ')}` : ''}`)
     .join('\n')
   const params = (tree?.parameters ?? []).map((p) => `- ${p.name} = ${p.expression} (${p.value} ${p.unit ?? ''})`).join('\n')
   return [
@@ -3562,7 +3563,8 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     const listed = (await tryCall('reverse_feature_list', { feature: name, detail: 'full' }, { quiet: true }))?.json
     if (!listed?.open?.length || !listed.frame) return listed
     const samples = await scan.sketchSamples(listed.frame, { minU: opts.only ? 0 : -Infinity })
-    const c = closeOpenChains(listed.sketch?.entities, boxOf(listed.frame), { ...opts, samples })
+    // A half profile to revolve: the closing that makes up the least surface, where the plain one would make up a wall (turnedclose.js, CLEANUP.md K80).
+    const c = (opts.only ? closeTurned : closeOpenChains)(listed.sketch?.entities, boxOf(listed.frame), { ...opts, samples })
     if (!c.closed && !c.bridged) return listed
     const edit = { sketch: name, detail: 'none' }
     if (c.drop.length) edit.remove = { pieces: c.drop }
@@ -3570,6 +3572,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     if (c.add.length) edit.add = { entities: c.add }
     if (!(await tryCall('reverse_sketch_edit', edit, { quiet: true }))) return listed
     const said = [c.closed ? 'closed along the scan where a side was not scanned' : '', c.bridged ? `${c.bridged} gap${c.bridged === 1 ? '' : 's'} in the scan bridged` : '']
+    if (c.other) said.push(closingWords(c.other))
     log(`${name}: ${said.filter(Boolean).join('; ')}`)
     return (await tryCall('reverse_feature_list', { feature: name, detail: 'full' }, { quiet: true }))?.json ?? listed
   }

@@ -24,25 +24,28 @@ import { picked, pickedAll, setPicked, widen } from './view.js'
 
 /** What each pick offers of the ribbon, in order; a list by kind goes before the entries' own needs. */
 const OFFER = {
-  sketch: ['extrude', 'revolve', 'thin-wall', 'sketch-edit'],
-  face: ['sketch-new', 'hole', 'screw-hole', 'thread', 'move-face', 'delete-face', 'replace-face', 'split-face', 'round', 'chamfer', 'measure'],
+  sketch: ['extrude', 'revolve', 'thin-wall', 'rib', 'sketch-edit'],
+  curve: ['sweep', 'curve', 'pattern'],
+  face: ['sketch-new', 'hole', 'screw-hole', 'thread', 'move-face', 'delete-face', 'replace-face', 'split-face', 'untrim', 'round', 'chamfer', 'measure'],
   edge: ['round', 'chamfer', 'rounds-read', 'extend', 'measure'],
   element: ['sketch-new', 'hole', 'extract', 'construct', 'dimension', 'thread-read', 'measure'],
-  body: ['move-body', 'shell', 'body-check'],
+  body: ['move-body', 'shell', 'refit-body', 'body-check'],
   point: ['fit-plane', 'fit-cylinder', 'curvature', 'measure'],
 }
 /** Those that take one thing only, where several faces, edges or bodies are picked. */
-const ONE = new Set(['sketch-new', 'hole', 'screw-hole', 'thread', 'shell', 'body-check', 'rounds-read'])
+const ONE = new Set(['sketch-new', 'hole', 'screw-hole', 'thread', 'shell', 'body-check', 'rounds-read', 'untrim', 'refit-body'])
 /** An element of these kinds does for an entry where the entry's own `takes` is of faces. */
 const ELEMENTS = { 'sketch-new': ['plane'], hole: ['cylinder', 'circle', 'line'] }
 
 const round = (p) => p.map((x) => Math.round(x * 1e4) / 1e4)
 const quietly = (tool, args) => call(tool, args, { quiet: true })
 
-/** What is picked as the fields an entry's form starts with. null: the engine finds no such face or edge. */
-async function presetFor(id, p) {
+/** What is picked as the fields an entry's form starts with. null: the engine finds no such face or edge. how: which of Round's ways faces are for; seen: takes the faces and edges as they were picked and found. */
+async function presetFor(id, p, how, seen) {
   if (id === 'measure') return { of: chosen() }
   if (p.type === 'sketch') return id === 'sketch-edit' ? { id: p.id } : { sketchId: p.id }
+  // Another curve from it is one beside it.
+  if (p.type === 'curve') return id === 'curve' ? { by: 'offset', curve: p.id } : { path: p.id, ...(id === 'pattern' ? { mode: 'curve' } : {}) }
   if (p.type === 'body') return id === 'move-body' ? { bodies: pickedAll().map((b) => b.id) } : { body: p.id }
   if (p.type === 'point') return { at: round(p.point) }
   if (p.type === 'element') {
@@ -55,12 +58,15 @@ async function presetFor(id, p) {
   if (!found.length) return null
   // One body at a time: the first one's.
   const { body, value } = found[0]
+  seen.push(...found.map((x) => ({ ...x, type: p.type })))
   const values = [...new Set(found.filter((x) => x.body === body).map((x) => x.value))]
   if (p.type === 'edge') return { body, edges: values }
   if (id === 'sketch-new') return { plane: { kind: 'bodyFace', body, face: value } }
   if (id === 'hole') return { body, axis: p.kind === 'cylinder' ? { kind: 'face', face: value } : { kind: 'point', face: value, at: round(p.at) } }
   if (id === 'thread') return { body, face: value }
   if (id === 'screw-hole') return { at: p.at, normal: p.normal }
+  if (how === 'full') return { body, full: values }
+  if (how === 'between') return { body, between: values.map((v) => [v]) }
   // Every edge round the face.
   if (id === 'round' || id === 'chamfer') return { body, edges: values.map((v) => ({ faces: [v] })) }
   return { body, faces: values }
@@ -78,21 +84,23 @@ function fits(entry, p) {
   return p.type !== 'point' || p.on === 'scan'
 }
 
-/** What is picked, a sketch as the sketch it is: picked in the History it is a feature by its row. */
+/** What is picked, a sketch or a curve as what it is: picked in the History it is a feature by its row, and the view has a curve as a sketch. */
 function pickedNow() {
   const p = picked()
-  return p?.type === 'feature' && session.state?.features.find((f) => f.id === p.id)?.kind === 'sketch' ? { ...p, type: 'sketch' } : p
+  const kind = p?.type === 'feature' || p?.type === 'sketch' ? session.state?.features.find((f) => f.id === p.id)?.kind : null
+  return ['sketch', 'curve'].includes(kind) ? { ...p, type: kind } : p
 }
 
-async function openWith(id) {
+async function openWith(id, how) {
   const p = pickedNow()
   if (!p) return
   try {
-    const preset = await presetFor(id, p)
+    const seen = []
+    const preset = await presetFor(id, p, how, seen)
     if (!preset) return fail(new Error(t('The engine finds nothing there: pick it again, a little to the side.')))
     // The buttons are for this one pick: the tool has it now.
     setPicked(null)
-    await openCommand(id, preset, p)
+    await openCommand(id, preset, p, seen)
   } catch (err) {
     fail(err)
   }
@@ -138,15 +146,19 @@ function own(p) {
     { label: t('Tangent chain'), icon: 'chain', title: t('The edges this one goes on into smoothly, too'), run: () => widen('chain') },
     { label: t('Loop'), icon: 'loop', title: t('Every edge round the face it was picked on; again: round the face on its other side'), run: () => widen('loop') },
   ]
-  if (p.type === 'face' && p.by) return [{ label: t('Its feature’s faces'), icon: 'feature', title: t('Every face the same feature made, too'), run: () => widen('feature') }]
-  if (p.type !== 'feature' && p.type !== 'sketch') return []
+  if (p.type === 'face') return [
+    ...(available(commandOf('round')) && pickedAll().every((x) => x.kind === 'plane') ? [{ label: t('Round it whole'), icon: 'fillet', title: t('One round over all of it, from side to side: the top of a wall, a rib or a boss'), run: () => openWith('round', 'full') }] : []),
+    ...(available(commandOf('round')) && pickedAll().length === 2 ? [{ label: t('Round between them'), icon: 'fillet', title: t('A round wherever the one meets the other'), run: () => openWith('round', 'between') }] : []),
+    ...(p.by ? [{ label: t('Its feature’s faces'), icon: 'feature', title: t('Every face the same feature made, too'), run: () => widen('feature') }] : []),
+  ]
+  if (!['feature', 'sketch', 'curve'].includes(p.type)) return []
   const list = session.state.features
   const i = list.findIndex((x) => x.id === p.id)
   const f = list[i]
   if (!f) return []
   const last = !list.slice(i + 1).some((x) => !x.rolledBack)
   return [
-    ...(p.type === 'feature' ? [{ label: t('Edit'), icon: 'parameters', run: () => editFeature(f.id) }] : []),
+    ...(p.type !== 'sketch' ? [{ label: t('Edit'), icon: 'parameters', run: () => editFeature(f.id) }] : []),
     f.suppressed ? { label: t('Bring back'), icon: 'eye', run: () => suppressFeature(f, false) } : { label: t('Suppress'), icon: 'suppress', run: () => suppressFeature(f, true) },
     { label: t('Delete'), icon: 'delete', run: () => deleteFeature(f) },
     ...(last ? [] : [{ label: t('Roll back to here'), icon: 'rollback', run: () => run('reverse_feature_rollback', { after: f.id }) }]),

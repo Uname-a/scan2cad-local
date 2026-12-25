@@ -6,6 +6,7 @@
 
 import { buildTree } from '../mesh/meshtree.js'
 import { meshWork, serve } from '../mesh/meshwork.js'
+import { acrossAt, looksOf, wallAcross } from './acrossmaths.js'
 import { packed, unpacked } from './labels.js'
 import { cutOf } from './meshcut.js'
 import { lookOf } from './meshlook.js'
@@ -56,6 +57,16 @@ serve({
     m.tree ??= buildTree(m)
     const all = thicknesses({ P: m.positions, tree: m.tree }, { near })
     return [{ walls: wallsOf(all, { under }), range: rangeOf(all, { under }) }]
+  },
+  /** Its wall along a sketch's line, to the one side of it and to the other (acrossmaths.js): [as wallAcross gives it, or null, …]. */
+  across({ sketch, how, reach, under }) {
+    const m = mesh()
+    m.tree ??= buildTree(m)
+    const scan = { P: m.positions, tree: m.tree }
+    return [[1, -1].map((way) => {
+      const { from, along, d } = looksOf(sketch, { how, way, reach })
+      return wallAcross(d, acrossAt(scan, from, along), { under })
+    })]
   },
   /** What the first cut into regions needs, made while nobody waits for it. */
   ready() {

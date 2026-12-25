@@ -8,6 +8,7 @@ import { COMMANDS, TABS, available, commandOf } from './commands.js'
 import { keyOfCommand, withKey } from './keys.js'
 import { wantsBody } from './needsbody.js'
 import { held } from './regiontools.js'
+import { fitGroups, shutButton } from './ribbonfold.js'
 import { emit, on, session } from './session.js'
 import { $, keepFor, kept, make, picture, popMenu } from './shell-ui.js'
 import { openCommand, openNow, openTool } from './toolbox.js'
@@ -96,24 +97,17 @@ function drawTools() {
   el.classList.toggle('all', tab === ALL.id)
   if (tab === ALL.id) return drawAll(el)
   el.replaceChildren(
-    ...groupsOf(tab).map(({ name, items }) =>
-      make(
-        'div',
-        { class: 'st-tgroup', role: 'group', 'aria-label': t(name) },
-        make(
-          'div',
-          { class: 'st-tbuttons' },
-          ...items.map((c) => {
-            const b = make('button', { class: 'st-tool', 'data-command': c.id, title: withKey(c.tip ? t(c.tip) : t(c.label), c.id), 'aria-keyshortcuts': keyOfCommand(c.id) || null }, picture(c.icon, 24), make('span', { text: t(c.label) }))
-            b.onclick = () => openCommand(c.id)
-            return b
-          }),
-        ),
-        make('span', { class: 'st-tname', 'aria-hidden': 'true', text: t(name) }),
-      ),
-    ),
+    ...groupsOf(tab).map(({ name, items }) => {
+      const tools = items.map((c) => {
+        const b = make('button', { class: 'st-tool', 'data-command': c.id, title: withKey(c.tip ? t(c.tip) : t(c.label), c.id), 'aria-keyshortcuts': keyOfCommand(c.id) || null }, picture(c.icon, 24), make('span', { text: t(c.label) }))
+        b.onclick = () => openCommand(c.id)
+        return b
+      })
+      return make('div', { class: 'st-tgroup', role: 'group', 'aria-label': t(name) }, make('div', { class: 'st-tbuttons' }, ...tools, shutButton(t(name), tools)), make('span', { class: 'st-tname', 'aria-hidden': 'true', text: t(name) }))
+    }),
   )
   sync()
+  fitGroups(el)
 }
 
 function drawAll(el) {
@@ -174,6 +168,7 @@ export function initRibbon() {
     pickTab(ids[(to + ids.length) % ids.length], true)
   })
   draw()
+  new ResizeObserver(() => fitGroups($('#st-tools'))).observe($('#st-tools'))
   emit('tab', tab)
   on('opened', () => emit('tab', tab))
   on('regions', sync)

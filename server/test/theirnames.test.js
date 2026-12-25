@@ -34,7 +34,8 @@ test('the commands the plan names are found by name, each with this app’s own'
   assert.equal(at('Mesh Fit').command, 'surface')
   assert.equal(at('accuracy analyzer').command, 'accuracy')
   assert.match(placeOf(at('LiveTransfer')), /scripts.*X36/)
-  assert.match(placeOf(at('Curve Pattern')), /Not here yet.*X15/)
+  assert.match(placeOf(at('Curve Pattern')), /^Pattern of features/)
+  assert.match(placeOf(at('Blend curves')), /Not here yet.*X15/)
   // Those the plan names in its text, less what is a kind of thing and no command.
   const named = 'Align Wizard,Quick Align,Interactive Alignment,Datum Match,Best Fit,Quick Fit,Symmetry Plane,Show Mirrored Points,Mesh Sketch,3D Mesh Sketch,3D Sketch,Silhouette Range,Auto Sketch,Auto Sketcher,Sketch Assistant,Smart Dimension,Corner Trim,Auto Fillet,Mesh Outline,Extrusion Wizard,Revolve Wizard,Sweep Wizard,Pipe Wizard,Loft Wizard,Refit,Emboss,Auto Surface,Exact Surfacing,Free Form,Fit Surface,Live Deviation Analyzer,Publish to PDF,QSConnect,QUICKSURFACE AI,Healing Wizard,Global Remesh,Decimate,Subdivide,Smart Brush,Enhance Shape,Defeature,De-feature,Remove Markers,Rewrap,Shrink Wrap,Edit Boundaries,Align Between Scan Data,Prepare Scan,Geometry Classification,Extend to Similar,Quick Modeling,Up To Region,Auto constrain primitives,Mesh Buildup Wizard,Magic wand,Mouse Help,LiveCapture,Hybrid modelling'.split(',')
   for (const n of named) {

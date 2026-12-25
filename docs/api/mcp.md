@@ -503,6 +503,12 @@ feature f2: Base (extrude) depth 12 mm
   dimension d4 of sketch f1: width 80 mm
 ```
 
+A feature with more than one number has the others under it, their ids the
+engine's own fields: `dimension thin.thickness of feature 9: wall thickness 2 mm`
+of a thin wall, `walls.0.thickness` of a shell with walls of their own,
+`draftDeg` of a rib or a thin wall with a draft. A round over a whole face has
+no number: its radius comes from the face's width.
+
 A number marked "(follows an expression)" or `= <expr>` changes through its
 parameter.
 
@@ -526,7 +532,7 @@ Each edit is one of:
 |---|---|
 | A parameter | `{ type: "parameter", id, expression }` |
 | A feature's number | `{ type: "feature", id, value }` |
-| A sketch dimension | `{ type: "dimension", sketch, id, value }` |
+| A sketch dimension, or a further number of a feature | `{ type: "dimension", sketch, id, value }`: `sketch` the id of the sketch or of the feature it is listed under |
 | A feature added | `{ type: "add", kind: "fillet" \| "chamfer" \| "hole", at: [x, y, z], size, depth? }`: `at` on the edge, or on the flat face drilled; `size` the radius, distance or diameter in mm; `depth` for a hole (none drills through). |
 
 The edits are checked against the part's tree before the job is queued

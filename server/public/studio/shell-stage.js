@@ -527,7 +527,7 @@ export function createStage(el, { cubeHost = null } = {}) {
     }
   }
 
-  /** The sketches drawn: features whole ({ id, frame, sketch }), those in on (ids) in blue. */
+  /** The sketches drawn: features whole ({ id, frame, sketch }), and the curves ({ id, ends }), in the colour a reference has, seen on the scan's own; those in on (ids) in blue. */
   function setSketches(list, on = new Set()) {
     empty(sketchGroup)
     sketchesInto(sketchGroup, list, on)
@@ -535,14 +535,14 @@ export function createStage(el, { cubeHost = null } = {}) {
   }
   function sketchesInto(g, list, on = new Set()) {
     for (const f of list) {
-      if (!f?.frame || !f.sketch?.entities) continue
-      const [o, u, v] = [f.frame.origin, f.frame.basisU, f.frame.basisV].map(V)
-      const ends = []
-      for (const e of f.sketch.entities) {
+      if (!f?.ends && (!f?.frame || !f.sketch?.entities)) continue
+      const [o, u, v] = f.ends ? [] : [f.frame.origin, f.frame.basisU, f.frame.basisV].map(V)
+      const ends = f.ends ? Array.from({ length: f.ends.length / 3 }, (_, i) => V([f.ends[3 * i], f.ends[3 * i + 1], f.ends[3 * i + 2]])) : []
+      for (const e of f.ends ? [] : f.sketch.entities) {
         const pts = piecePoints(e).map(([a, b]) => o.clone().addScaledVector(u, a).addScaledVector(v, b))
         for (let i = 1; i < pts.length; i++) ends.push(pts[i - 1], pts[i])
       }
-      const l = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(ends), new THREE.LineBasicMaterial({ color: on.has(f.id) ? css('--accent') : (f.style?.colour ?? css('--inferred')), opacity: on.has(f.id) ? 1 : (f.style?.see ?? 1), depthTest: false, transparent: true }))
+      const l = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(ends), new THREE.LineBasicMaterial({ color: on.has(f.id) ? css('--accent') : (f.style?.colour ?? css(f.ends ? '--hint-sym' : '--inferred')), opacity: on.has(f.id) ? 1 : (f.style?.see ?? 1), depthTest: false, transparent: true }))
       l.renderOrder = 3
       l.userData = { sketch: f.id, ends: ends.flatMap((p) => p.toArray()) }
       g.add(l)
@@ -929,6 +929,19 @@ export function createStage(el, { cubeHost = null } = {}) {
     return best
   }
 
+  /** Where faces of one set meet faces of another, on the longest edge between them, as edgeFrame gives it; or null. Both by their numbers. */
+  function edgeBetween(one, two) {
+    const between = part?.read ? borders().list.map((b, i) => [b, i]).filter(([b]) => (one.includes(b.faces[0]) && two.includes(b.faces[1])) || (one.includes(b.faces[1]) && two.includes(b.faces[0]))) : []
+    if (!between.length) return null
+    const [, i] = between.reduce((a, b) => (b[0].ends.length && lengthOf(b[0].ends) > lengthOf(a[0].ends) ? b : a))
+    return edgeFrame(edgeNo(i))
+  }
+  const lengthOf = (ends) => {
+    let l = 0
+    for (let i = 0; i < ends.length; i += 6) l += Math.hypot(ends[i] - ends[i + 3], ends[i + 1] - ends[i + 4], ends[i + 2] - ends[i + 5])
+    return l
+  }
+
   /** The edges walked (edgewalk.js), made once a shape. */
   const net = () => (part.net ??= edgeNet(borders().list))
   /** An edge as edgeAt gives it, named by its middle. */
@@ -1060,6 +1073,7 @@ export function createStage(el, { cubeHost = null } = {}) {
       return [...m.elements]
     },
     edgeFrame,
+    edgeBetween,
     roundFrame,
     faceFrame,
     setCutaway,
@@ -1082,6 +1096,8 @@ export function createStage(el, { cubeHost = null } = {}) {
     inWindow,
     /** The part's faces as its STEP has them: [{ kind, at, way, area, meets, by }]; none where they could not be read. */
     faces: () => part?.read?.faces ?? [],
+    /** The part as facemesh.js reads it, its faces with their triangles; null where it has none. */
+    read: () => part?.read ?? null,
     /** A place on a face, clear of its edges, and the way it looks there: { at, normal }; off its largest triangle. */
     placeOn(face) {
       const { faces, indices, positions } = part.read

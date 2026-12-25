@@ -26,6 +26,11 @@
 // already made under "What is it for?". The one question asked is the STEP,
 // to check against a part: picked at the press, sent with the scan when it
 // lands.
+//
+// The wait can be made one for every next scan (Y83, "Keep taking scans"): each
+// is taken in as it lands, one after another, and the window stays where it is,
+// since the person is scanning. In Engineer, scans ticked can be taken so too,
+// each a part of its own.
 
 import { $, api, esc, level, state } from './core.js'
 import { nextDetails } from '../choices.js'
@@ -35,6 +40,7 @@ import { fail, notify } from '../ui.js'
 import { paidModels } from '../whichmodel.js'
 import { select } from './detail.js'
 import { fineFor, fineWrong, placeWords, placesOf } from './finer.js'
+import { planNow } from './plans.js'
 import { refresh } from './header.js'
 import { renderLive } from './scannerlive.js'
 import { keepFrame, renderFrames } from './markerframes.js'
@@ -92,6 +98,8 @@ function sayPaid() {
 function waitWords(a) {
   const software = a.software
   const any = !a.waiting.purpose || a.waiting.purpose === 'clean'
+  if (a.waiting.plan && !a.waiting.keep) return t('Waiting for {software}: the next scan fused there is measured by the plan “{plan}”.', { software, plan: a.waiting.plan })
+  if (a.waiting.keep) return [keepWords(a, any), a.waiting.keep.taken ? t('{n} taken so far.', { n: number(a.waiting.keep.taken) }) : ''].filter(Boolean).join(' ')
   if (a.waiting.addTo) return t('Waiting for {software}: the next scan fused there is added to {part}.', { software, part: a.waiting.part })
   if (a.waiting.whole && a.waiting.purpose === 'inspect') {
     const step = heldStep?.addon === a.id ? heldStep.file.name : null
@@ -100,6 +108,28 @@ function waitWords(a) {
   if (a.waiting.whole && !any) return t('Waiting for {software}: the next scan fused there is cleaned and modelled here.', { software })
   if (a.waiting.go) return any ? t('Waiting for {software}: the next scan fused there is taken straight in to clean.', { software }) : t('Waiting for {software}: the next mesh made there is taken straight in to model.', { software })
   return any ? t('Waiting for {software}: the next scan fused there comes up here.', { software }) : t('Waiting for {software}: the next mesh made there comes up here.', { software })
+}
+
+/** What becomes of every next scan (Y83). */
+function keepWords(a, any) {
+  const software = a.software
+  if (a.waiting.plan) return t('Waiting for {software}: each scan fused there is measured by the plan “{plan}”, one after another.', { software, plan: a.waiting.plan })
+  if (a.waiting.purpose === 'inspect') {
+    const step = heldStep?.addon === a.id ? heldStep.file.name : null
+    return step ? t('Waiting for {software}: each scan fused there is checked against {file}, one after another.', { software, file: step }) : t('Waiting for {software}: the scans fused there come up here.', { software })
+  }
+  if (any) return t('Waiting for {software}: each scan fused there is taken in to clean, one after another.', { software })
+  return a.waiting.whole ? t('Waiting for {software}: each scan fused there is cleaned and modelled here, one after another.', { software }) : t('Waiting for {software}: each mesh made there is taken in to model, one after another.', { software })
+}
+/** The button that makes the wait one for every next scan; '' where it is one, or cannot be. */
+const keepButton = (a) => (a.waiting.keep === false ? ` <button type="button" class="link small" data-keep-taking="${esc(a.id)}" title="${esc(t('Every scan made there from now on is taken in until you stop, each waiting its turn in the queue: scan one part after another'))}">${esc(t('Keep taking scans'))}</button>` : '')
+/** The scans being taken in one after another, those not in the queue yet (Y83). */
+function lineOf(a) {
+  const waits = a.held?.length ?? 0
+  if (!a.line && !waits) return ''
+  const n = a.line?.next.length ?? 0
+  const words = [a.line?.now ? t('Taking in {name}.', { name: a.line.now }) : '', n ? tn(n, '{n} scan behind it.', '{n} scans behind it.', { n: number(n) }) : '', waits ? tn(waits, '{n} scan waits for its measuring plan to take the next part.', '{n} scans wait for their measuring plan to take the next part.', { n: number(waits) }) : ''].filter(Boolean).join(' ')
+  return `<p class="dim small" role="status">${esc(words)}</p>`
 }
 
 /**
@@ -142,10 +172,10 @@ function renderGo(on) {
         .map(
       (a) =>
         (a.waiting
-          ? `<p class="scan-wait" role="status"><span>${esc(waitWords(a))}</span> <button type="button" class="link small" data-stop="${esc(a.id)}">${esc(t('Stop waiting'))}</button></p>`
+          ? `<p class="scan-wait" role="status"><span>${esc(waitWords(a))}</span>${keepButton(a)} <button type="button" class="link small" data-stop="${esc(a.id)}">${esc(t('Stop waiting'))}</button></p>`
           : a.program?.found
             ? `<button type="button" class="small" data-go="${esc(a.id)}">${esc(t('Scan with {software}', { software: a.software }))}</button>`
-            : '') + deviceLine(a) + (a.watching ? cadLine(a) : ''),
+            : '') + lineOf(a) + deviceLine(a) + (a.watching ? cadLine(a) : ''),
     )
     .join('') + on.map(strangeLine).join('')
   // The scanner's camera, live (Y108), where the add-on reads it.
@@ -270,7 +300,7 @@ function renderPieces() {
   for (const k of [...picked.keys()]) if (!listed.has(k)) picked.delete(k)
   const bar = $('#scanners-pieces')
   bar.hidden = picked.size < 2
-  if (!bar.hidden) $('#scanners-pieces-n').textContent = t('{n} scans as the pieces of one part', { n: picked.size })
+  if (!bar.hidden) $('#scanners-pieces-n').textContent = level() === 'engineer' ? t('{n} scans ticked:', { n: picked.size }) : t('{n} scans as the pieces of one part', { n: picked.size })
 }
 
 /** The details the next scan dropped would have, for a scan taken from a scanner's program. */
@@ -283,6 +313,8 @@ function details(purpose) {
     agent: $('#next-agent').checked ? 'external' : null,
     route: handNow() ? 'hand' : null,
     ...(purpose === 'clean' && $('#next-clean').value ? { cleanPreset: $('#next-clean').value } : {}),
+    // By the measuring plan chosen in New scan (Y49), which has the CAD part and says what is asked.
+    ...(purpose === 'inspect' && planNow() ? { plan: planNow() } : {}),
   }
 }
 
@@ -424,10 +456,10 @@ async function showOnPart(b) {
 }
 
 /** A scan taken: s.fuse, where given, has it fused again from its project's frames first. */
-async function take(s, purpose, { start = true } = {}) {
-  const job = await api(`/api/scanners/${encodeURIComponent(s.addon)}/take`, { method: 'POST', body: JSON.stringify({ ...details(purpose), project: s.project.id, rel: s.rel, start, ...(s.fuse ? { fuse: s.fuse } : {}) }) })
+async function take(s, purpose, { start = true, quiet = false } = {}) {
+  const job = await api(`/api/scanners/${encodeURIComponent(s.addon)}/take`, { method: 'POST', body: JSON.stringify({ ...details(purpose), ...(quiet ? { serial: '' } : {}), project: s.project.id, rel: s.rel, start, ...(s.fuse ? { fuse: s.fuse } : {}) }) })
   await refresh()
-  select(job.id)
+  if (!quiet) select(job.id)
   return job
 }
 
@@ -460,10 +492,10 @@ $('#scanners-step').onchange = async () => {
 }
 
 /** A scan checked against the STEP picked: taken without starting, the STEP sent, then started. */
-async function inspectWith(s, file) {
+async function inspectWith(s, file, { quiet = false } = {}) {
   let job = null
   try {
-    job = await take(s, 'inspect', { start: false })
+    job = await take(s, 'inspect', { start: false, quiet })
     const r = await fetch(`/api/jobs/${job.id}/files/${encodeURIComponent(file.name)}`, { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: file })
     if (!r.ok) throw new Error((await r.json().catch(() => null))?.error || r.statusText)
     await api(`/api/jobs/${job.id}/start`, { method: 'POST' })
@@ -499,10 +531,6 @@ $('#scanners-list').onchange = (e) => {
     box.checked = false
     return notify(t('The pieces of one part come from one program: untick the others first.'), { bad: true })
   }
-  if (box.checked && picked.size >= 8) {
-    box.checked = false
-    return notify(t('Eight pieces at most.'), { bad: true })
-  }
   if (box.checked) picked.set(keyOf(s), s)
   else picked.delete(keyOf(s))
   renderPieces()
@@ -517,11 +545,19 @@ $('#scanners-pieces').onclick = async (e) => {
   }
   const list = [...picked.values()]
   if (list.length < 2) return
+  const each = b.dataset.pieces === 'each'
+  if (!each && list.length > 8) return notify(t('Eight pieces at most.'), { bad: true })
   if (!state.settings?.engine?.consent) return notify(t('Start the engine first, then take the scan from {software}.', { software: list[0].software }), { bad: true })
   const cad = purposeNow() === 'clean' ? $('#next-purpose').value : purposeNow()
-  const purpose = b.dataset.pieces === 'clean' ? 'clean' : cad === 'inspect' ? 'cad' : cad
+  const purpose = each && planNow() ? 'inspect' : b.dataset.pieces === 'clean' || (each && purposeNow() === 'clean') ? 'clean' : cad === 'inspect' ? 'cad' : cad
   b.disabled = true
   try {
+    if (each) {
+      const r = await api(`/api/scanners/${encodeURIComponent(list[0].addon)}/take`, { method: 'POST', body: JSON.stringify({ ...details(purpose), each: list.map((s) => ({ project: s.project.id, rel: s.rel })) }) })
+      picked.clear()
+      notify(tn(r.inLine, '{n} scan taken in.', '{n} scans taken in one after another.', { n: number(r.inLine) }))
+      return await loadScans()
+    }
     const job = await api(`/api/scanners/${encodeURIComponent(list[0].addon)}/take`, { method: 'POST', body: JSON.stringify({ ...details(purpose), pieces: list.map((s) => ({ project: s.project.id, rel: s.rel })), start: true }) })
     picked.clear()
     renderScans()
@@ -559,7 +595,8 @@ $('#scanners-list').onclick = async (e) => {
   if (fuse && !(fuse.spacing >= 0.05 && fuse.spacing <= 10)) return notify(tu('A point distance from 0.05 to 10 mm, to fuse the scan again.'), { bad: true })
   const wrong = fuse && fineWrong(fuse.fine, fuse.spacing)
   if (wrong) return notify(wrong, { bad: true })
-  if (b.dataset.scan === 'inspect') {
+  // By a measuring plan its CAD part is there already.
+  if (b.dataset.scan === 'inspect' && !planNow()) {
     inspecting = { ...s, fuse }
     stepFor = cadFor = null
     return $('#scanners-step').click()
@@ -568,7 +605,7 @@ $('#scanners-list').onclick = async (e) => {
   const cad = purposeNow() === 'clean' ? $('#next-purpose').value : purposeNow()
   b.disabled = true
   try {
-    await take({ ...s, fuse, ...(raw ? { rel: s.raw } : {}) }, raw || b.dataset.scan === 'clean' ? 'clean' : cad === 'inspect' ? 'cad' : cad)
+    await take({ ...s, fuse, ...(raw ? { rel: s.raw } : {}) }, raw || b.dataset.scan === 'clean' ? 'clean' : b.dataset.scan === 'inspect' ? 'inspect' : cad === 'inspect' ? 'cad' : cad)
   } catch (err) {
     fail(err)
   } finally {
@@ -576,13 +613,16 @@ $('#scanners-list').onclick = async (e) => {
   }
 }
 
+// The first scan, led (Y98): drawn in 3D, so read only when it is asked for.
+$('#fs-open').onclick = () => import('./firstscan.js').then((m) => m.openFirstScan(scans)).catch(fail)
+
 $('#scanners-more').onclick = () => {
   all = !all
   renderScans()
 }
 
-/** What the scan waited for is for: to clean, or the CAD purpose chosen under "What is it for?". */
-const purposeForScan = () => (purposeNow() === 'clean' ? 'clean' : $('#next-purpose').value)
+/** What the scan waited for is for: to clean, or the CAD purpose chosen under "What is it for?"; by a measuring plan, to check. */
+const purposeForScan = () => (planNow() ? 'inspect' : purposeNow() === 'clean' ? 'clean' : $('#next-purpose').value)
 
 $('#scanners-go').onclick = async (e) => {
   const go = e.target.closest('button[data-go]')
@@ -595,6 +635,11 @@ $('#scanners-go').onclick = async (e) => {
   }
   const off = e.target.closest('button[data-cad-off]')
   if (off) return giveCad(off.dataset.cadOff, null)
+  const keep = e.target.closest('button[data-keep-taking]')
+  if (keep) {
+    await api(`/api/scanners/${encodeURIComponent(keep.dataset.keepTaking)}/scan/keep`, { method: 'POST' }).catch(fail)
+    return loadScans()
+  }
   if (stop) {
     if (heldStep?.addon === stop.dataset.stop) heldStep = null
     await api(`/api/scanners/${encodeURIComponent(stop.dataset.stop)}/scan/stop`, { method: 'POST' }).catch(fail)
@@ -641,21 +686,26 @@ async function goScan(go, purpose, whole) {
 
 /**
  * A scan a scanner's program has just made (the service's { type: 'scan-landed' }): said, and the list read again.
- * The one waited for after "Scan with …": the window brought forward, and the job it was taken into opened.
+ * The one waited for after "Scan with …": the window brought forward, and the job it was taken into opened. One of
+ * several taken one after another (quiet, Y83): only said, as the person is at the next one.
  */
-export async function onScanLanded({ scan, wanted, whole, job, error }) {
+export async function onScanLanded({ scan, wanted, whole, job, error, quiet, putOff }) {
   const name = `${scan.project.name} · ${scan.name}`
-  if (wanted) window.scan2cad?.comeForward?.()
+  if (putOff) {
+    notify(t('{name} from {software} waits for the measuring plan “{plan}” to take the next part.', { name, software: scan.software, plan: putOff }))
+    return loadScans()
+  }
+  if (wanted && !quiet) window.scan2cad?.comeForward?.()
   // Taken whole to check against a part: with the STEP picked at the press (Y41).
   const step = wanted && whole && !job && heldStep?.addon === scan.addon ? heldStep.file : null
-  if (wanted && whole) heldStep = null
+  if (wanted && whole && !quiet) heldStep = null
   if (step) {
     notify(t('Taken from {software}: {name}', { software: scan.software, name }))
-    await inspectWith(scan, step)
+    await inspectWith(scan, step, { quiet })
   } else if (job) {
     notify(t('Taken from {software}: {name}', { software: scan.software, name }))
     await refresh()
-    select(job.id)
+    if (!quiet) select(job.id)
   } else if (error) fail(new Error(t('The scan from {software} could not be taken: {error}', { software: scan.software, error })))
   else notify(t('A new scan from {software}: {name}', { software: scan.software, name }))
   loadScans()

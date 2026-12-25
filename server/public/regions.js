@@ -11,7 +11,9 @@ export const NONE = '#9aa1ab'
 /** The faces in the order points are given to them, largest first, each with its colour. */
 export function regionList(r) {
   // A freeform surface after the flat and round ones: what they take is theirs.
-  const all = [...[...(r?.faces ?? []), ...(r?.rounds ?? [])].sort((a, b) => b.area - a.area), ...(r?.freeform ?? []).filter((f) => f.box && f.strips?.length).sort((a, b) => b.area - a.area)]
+  // A hexagon's six flats are the hexagon.
+  const flats = new Set((r?.rounds ?? []).flatMap((f) => f.flats ?? []))
+  const all = [...[...(r?.faces ?? []).filter((f) => !flats.has(f.id)), ...(r?.rounds ?? [])].sort((a, b) => b.area - a.area), ...(r?.freeform ?? []).filter((f) => f.box && f.strips?.length).sort((a, b) => b.area - a.area)]
   return all.map((f, i) => ({ ...f, colour: PALETTE[i % PALETTE.length] }))
 }
 

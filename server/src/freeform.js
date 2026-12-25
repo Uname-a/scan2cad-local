@@ -422,15 +422,22 @@ export async function freeformOnto({ tryCall, body, stand, T, log = () => {} }) 
     const name = `Freeform ${i + 1}`
     let got = null
     let why = 'the engine refused it'
+    let holed = false
     for (const cut of CUTS) {
       const point = stand.point.map((v, k) => v + cut * stand.normal[k])
-      const { answer, stopped } = await limitedCall(tryCall, 'reverse_freeform_body', { at: piece.top, planes: [{ point, normal: stand.normal }], sink: cut + 1, tolerance: T, name, limit: SURFACE_LIMIT_S }, name, { quiet: true })
+      const { answer, stopped } = await limitedCall(tryCall, 'reverse_freeform_body', { at: piece.top, planes: [{ point, normal: stand.normal }], sink: cut + 1, tolerance: T, name, limit: SURFACE_LIMIT_S }, name, { quiet: true, refused: (e) => (holed ||= /\bholes? through it\b/.test(String(e?.message ?? ''))) })
       // Past its time on one cut, it would be on the next: taken off (limitedCall), and the piece left.
       if (stopped) {
         why = `it did not build within ${SURFACE_LIMIT_S} s`
         break
       }
       const r = answer?.json
+      // A hole through it is through it at the next cut too. Cut level through the hole it is made in slabs, but the
+      // kernel took minutes over joining the two, or did not finish: left to the profiles.
+      if (!r && holed) {
+        why = 'it has a hole through it'
+        break
+      }
       if (!r) continue
       const within = r.deviation?.within?.find((w) => Math.abs(w.mm - T) < 1e-6)?.pct ?? r.deviation?.within?.[0]?.pct ?? 0
       if (r.closed && r.valid !== false && within >= FOLLOWS) {

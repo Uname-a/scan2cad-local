@@ -164,6 +164,12 @@ test('one that does not close or follow its piece is cut further off, and left o
   const none = engine({ fits: () => null })
   assert.deepEqual(await freeformOnto({ tryCall: none.tryCall, body: 'B', stand: STAND, T: 0.1, log: (m) => said.push(m) }), [])
   assert.match(said[0], /1 piece standing on the base could not be made: the engine refused it/)
+  // A hole through it is through it at every cut: asked once, and said.
+  const holed = async (tool, a, { refused } = {}) => (none.calls.push([tool, a]), refused?.(new Error('invalid_input: The region has 1 hole through it: a freeform body is made over a piece without.')), null)
+  none.calls.length = 0
+  assert.deepEqual(await freeformOnto({ tryCall: holed, body: 'B', stand: STAND, T: 0.1, log: (m) => said.push(m) }), [])
+  assert.equal(none.calls.filter(([t]) => t === 'reverse_freeform_body').length, 1)
+  assert.match(said[1], /could not be made: it has a hole through it/)
 })
 
 test('one the engine stopped at its time limit is taken off, and not tried again cut further off (SR10)', async () => {

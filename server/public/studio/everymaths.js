@@ -19,6 +19,9 @@ const LEAST = 0.0002
 const TURNED = 0.15
 /** Two that meet turning less than this go on smoothly into each other, degrees. */
 const SMOOTH = 14
+/** A small round's first rows of triangles have turned further, by so many of them and this at most, degrees. */
+const ROWS = 3.5
+const ROUNDED = 25
 /** How far a wall may lean to the way it is pulled, and one from another of the same pull, degrees. */
 const MOST_DRAFT = 8
 const ALIKE = 0.4
@@ -56,13 +59,17 @@ export const worthIt = (was, is, part) => is - was >= Math.max(LEAST, WORTH * pa
 /**
  * What a region no try is made for is, or null: 'round' and 'chamfer' stand along an edge, which the wizards leave to
  * Fillet and Chamfer; 'free' has no shape to be read off it.
+ * wide: small rounds too whose faces the mesh shows at a corner, and the balls where rounds meet; the wizards have a try at
+ * those, for a step's or a bar's end may look the same.
  */
-export function leftTo(r) {
+export function leftTo(r, wide = false) {
   if (r.kind === 'free') return 'free'
-  const smooth = r.near.filter((m) => Math.abs(m.angleDeg) < SMOOTH)
+  const turns = wide && r.kind !== 'cone' && r.r > 0 && r.triangles > 0 ? ((ROWS * Math.sqrt((2 * r.area) / r.triangles)) / r.r) * (180 / Math.PI) : 0
+  const smooth = r.near.filter((m) => Math.abs(m.angleDeg) < Math.min(ROUNDED, Math.max(SMOOTH, turns)))
   const rim = r.near.reduce((s, m) => s + m.length, 0)
   const along = (list) => list.length > 1 && list.reduce((s, m) => s + m.length, 0) > 0.6 * rim
-  if (['round', 'ring', 'cone'].includes(r.kind) && along(smooth)) return 'round'
+  // A ball among them is the corner where such rounds meet.
+  if ((['round', 'ring', 'cone'].includes(r.kind) || (wide && r.kind === 'ball' && smooth.length > 2)) && along(smooth)) return 'round'
   if (['flat', 'cone'].includes(r.kind) && along(r.near.filter((m) => m.angleDeg > 20 && m.angleDeg < 70))) return 'chamfer'
   return null
 }

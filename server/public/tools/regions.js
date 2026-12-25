@@ -39,12 +39,12 @@ $('#r-list').addEventListener('click', async (e) => {
     $('#r-note').textContent = t('Open the part’s features first, and wait for a change being made.')
     return
   }
-  const { kind, side, axis, centre, radius, halfAngle, across, corner, flatDir, box, point } = f
+  const { kind, side, axis, centre, radius, halfAngle, across, corner, flatDir, ends, box, point } = f
   // A freeform surface faces the way its strips do on the whole, the larger counting more.
   const normal = kind === 'freeform' ? meanNormal(f.strips) : f.normal
   // A sketch on the face, to draw on and add or cut (newsketch.js).
   if (on) return drawNew({ plane: { normal, point, scan: false }, words: t('New sketch on the face at ({at})', { at: point.map((v) => (inches() ? len(v, 1) : v.toFixed(1))).join(', ') }) })
-  await sendTree({ edits: [{ type: 'add', kind: 'face', face: { kind, side, axis, centre, radius, halfAngle, across, corner, flatDir, box, normal, point } }] }, '#r-error')
+  await sendTree({ edits: [{ type: 'add', kind: 'face', face: { kind, side, axis, centre, radius, halfAngle, across, corner, flatDir, ends, box, normal, point } }] }, '#r-error')
 })
 /** The strips' normals summed, each by its box's span across it: their way on the whole, of length 1. */
 export function meanNormal(strips) {

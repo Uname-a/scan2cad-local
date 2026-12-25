@@ -3,12 +3,14 @@
 // first shape is tried several ways and the one that fits best kept; then what
 // the part does not go over yet is taken, the largest first, each try built by
 // the wizards themselves (wizards.js) and kept only where the engine finds the
-// part to fit the scan better by it. It stops when nothing helps any more, or
+// part to fit the scan better by it; last the rounds and bevels along the
+// part's edges, where regions stand for them (edgemaths.js), one size a feature. It stops when nothing helps any more, or
 // when Stop is pressed, with what holds; the regions the part does not go over
 // are listed. One press of Undo takes back the lot.
 
 import { mark, t, tn } from '../i18n.js'
 import { num } from '../format.js'
+import { edgeFeature, edgeTries } from './edgemaths.js'
 import { firstTries, isMade, leftTo, madeOf, nextTries, offPart, shareIn, worthIt } from './everymaths.js'
 import { cutOnce, kindOf, lying, nameOf, now as regions, placesOf, regionOf } from './regions.js'
 import { call, joinSteps, refreshShape, session, stop } from './session.js'
@@ -22,11 +24,16 @@ const MOST_TRIES = 60
 const MOST_STEPS = 48
 /** A first shape that fits so much of the scan is not weighed against others. */
 const ENOUGH = 0.95
+/** Edges rounded or bevelled over so much of the scan make a plain box worth a try, and the box is worth its rounds from this fit on. */
+const EDGED = 0.02
+const BOXY = 0.3
+/** Sizes tried along edges at most: the largest first, and one the kernel refuses takes seconds. */
+const MOST_SIZES = 8
 /** Places looked at on a region. */
 const PLACES = 150
 /** Regions named in the list of what is left. */
 const NAMED = 12
-const WORDS = { extrude: mark('Extrude'), revolve: mark('Revolve'), pipe: mark('Pipe'), loft: mark('Loft'), primitive: mark('Simple solid') }
+const WORDS = { extrude: mark('Extrude'), revolve: mark('Revolve'), pipe: mark('Pipe'), loft: mark('Loft'), primitive: mark('Simple solid'), fillet: mark('Round'), chamfer: mark('Chamfer') }
 const quietly = (tool, args) => call(tool, args, { quiet: true })
 const percent = (v) => `${num(100 * v, 1)} %`
 
@@ -49,7 +56,7 @@ export function everyForm(el, host) {
     if (!r.ok) throw new Error(plainly(r.error))
   }
   const over = () => now.halt || now.gone || Boolean(session.ended)
-  const fits = async () => (session.state.bodies.length ? shareIn((await quietly('reverse_body_compare', { tolerance: T, detail: 'score' })).json) : 0)
+  const fits = async () => (session.state.bodies.length ? shareIn((await quietly('reverse_body_compare', { range: T, tolerance: T, detail: 'score' })).json) : 0)
   const wordOf = (x) => t('{wizard}: {regions}', { wizard: t(WORDS[x.which]), regions: x.ids.length > 4 ? tn(x.ids.length, '{n} region', '{n} regions') : x.ids.map((id) => nameOf(regionOf(id))).join(', ') })
 
   /** One try built by its wizard: how much of the scan then fits, or null where it does not build. */
@@ -60,7 +67,8 @@ export function everyForm(el, host) {
     try {
       const list = x.ids.map(regionOf)
       const r = x.which === 'pipe' ? lying(list[0]) : null
-      await WIZARDS[x.which].build(list, { tolerance: T }, r ? { start: r.at, dir: r.axis } : null)
+      if (x.mids) await alongEdges(x)
+      else await WIZARDS[x.which].build(list, { tolerance: T }, r ? { start: r.at, dir: r.axis } : null)
       const failed = session.state.features.find((f) => f.status === 'failed')
       if (failed) throw new Error(plainly(failed.message ?? t('The engine could not build it.')))
       const share = await fits()
@@ -70,6 +78,10 @@ export function everyForm(el, host) {
       note(err.message)
       return null
     }
+  }
+  async function alongEdges(x) {
+    const r = await quietly('reverse_feature_add', { feature: edgeFeature(x) })
+    if (!r.ok) throw new Error(plainly(r.error))
   }
   /** A try taken: the view brought up to it, and a line for it. */
   async function keep(x, share) {
@@ -87,20 +99,44 @@ export function everyForm(el, host) {
     return regions.list.regions.filter((r) => !isMade(madeOf(places.get(r.id), off, T))).map(lying)
   }
 
-  async function first(every) {
+  /**
+   * A box from the largest flat face, with the rounds and bevels along its edges: the way it is drawn by hand, where an
+   * outline with the rounds in it lets no round run past them. How much of the scan then fits, kept as it stands, or null.
+   */
+  async function boxed(every, places) {
+    const top = every.filter((r) => r.kind === 'flat').sort((a, b) => b.area - a.area)[0]
+    if (!top) return null
+    const x = { which: 'primitive', ids: [top.id], area: top.area }
+    const share = await tried(x)
+    if (share === null || share < BOXY || over()) return null
+    now.share = share
+    await keep(x, share)
+    await edges(places)
+    return now.kept > 1 ? now.share : null
+  }
+
+  async function first(every, places, whole) {
     let best = null
     const mark = await checkpoint()
     const depth = session.state.steps
+    const edged = every.filter((r) => ['round', 'chamfer'].includes(leftTo(r, true))).reduce((s, r) => s + r.area, 0) > EDGED * whole
     for (const x of firstTries(every, regions.list.runs)) {
       // Loft goes over anything a little: only where nothing else does.
       if (over() || (x.which === 'loft' && best?.share > 0.5)) break
       const share = await tried(x)
-      if (share >= ENOUGH && !over()) {
+      if (share >= ENOUGH && !edged && !over()) {
         now.share = share
         return keep(x, share)
       }
       await backTo(mark, depth)
       if (share !== null && share > (best?.share ?? 0.05)) best = { x, share }
+    }
+    if (edged && !over()) {
+      const share = await boxed(every, places)
+      if (share !== null && share >= (best?.share ?? 0)) return
+      await backTo(mark, depth)
+      Object.assign(now, { kept: 0, used: new Set() })
+      steps.replaceChildren()
     }
     if (!best || now.gone) return
     // Stopped among them, the best so far stands.
@@ -142,6 +178,35 @@ export function everyForm(el, host) {
     return ''
   }
 
+  /** Rounds and bevels along the part's sharp edges, where a region of the scan is one: read once, one size at a time. */
+  async function edges(places) {
+    const left = (await missing(places)).map((r) => ({ id: r.id, area: r.area, why: leftTo(r, true), P: places.get(r.id) })).filter((r) => r.why === 'round' || r.why === 'chamfer')
+    if (!left.length || over()) return
+    said.textContent = t('Reading the rounded edges off the scan…')
+    const read = []
+    for (const body of session.state.bodies)
+      for (const [which, shape, why] of [['fillet', 'round', 'round'], ['chamfer', 'chamfer', 'chamfer']]) {
+        if (over() || !left.some((r) => r.why === why)) continue
+        const { json } = await quietly('reverse_body_fillet_read', { body: body.id, edges: [{ sharp: true }], shape })
+        read.push({ body: body.id, which, edges: json?.edges ?? [] })
+      }
+    const done = new Set()
+    for (const x of edgeTries(read, left).slice(0, MOST_SIZES)) {
+      // A region has one size: what is read along its other edges is another's.
+      if (x.ids.every((id) => done.has(id))) continue
+      if (over() || session.state.steps - now.from > MOST_STEPS) return
+      const mark = await checkpoint()
+      const depth = session.state.steps
+      const share = await tried(x)
+      // A round is a sliver of the scan: that the part fits better by it by more than chance is enough.
+      if (share !== null && !now.halt && worthIt(now.share, share, 0)) {
+        now.share = share
+        for (const id of x.ids) done.add(id)
+        await keep(x, share)
+      } else await backTo(mark, depth)
+    }
+  }
+
   async function run() {
     now.busy = true
     host.sync()
@@ -156,8 +221,9 @@ export function everyForm(el, host) {
       const places = new Map()
       for (const r of every) if (!over()) places.set(r.id, (await placesOf([r.id], PLACES)).P)
       now.share = await fits()
-      if (!session.state.bodies.length) await first(every)
+      if (!session.state.bodies.length) await first(every, places, whole)
       if (session.state.bodies.length && !over()) word = await rest(places, whole)
+      if (session.state.bodies.length && !over()) await edges(places)
       if (now.gone) return
       // At once, not first with Keep: Undo may be pressed before that is done.
       joinSteps(now.from, session.state.steps)
@@ -179,13 +245,13 @@ export function everyForm(el, host) {
   function told(open, whole) {
     if (!open.length) return left.replaceChildren(make('p', { text: t('The part goes over every region.') }))
     const share = (list) => percent(list.reduce((s, r) => s + r.area, 0) / whole)
-    const of = (why) => open.filter((r) => leftTo(r) === why).sort((a, b) => b.area - a.area)
+    const of = (why) => open.filter((r) => leftTo(r, true) === why).sort((a, b) => b.area - a.area)
     const names = (list) => [...list.slice(0, NAMED).map((r) => make('button', { class: 'small', text: `${nameOf(r)} (${kindOf(r)})`, click: () => setPicked({ type: 'region', id: r.id, ids: [r.id], name: nameOf(r), kind: r.kind }) })), list.length > NAMED ? make('span', { class: 'dim', text: t('and {n} more', { n: list.length - NAMED }) }) : null]
     const line = (list, text) => (list.length ? make('div', { class: 'cut-line wrap' }, make('span', { text }), ...names(list)) : null)
     left.replaceChildren(
       ...[
         make('p', { text: tn(open.length, 'The part does not go over {n} region, {share} of the scan:', 'The part does not go over {n} regions, {share} of the scan:', { share: share(open) }) }),
-        line(of('round'), t('Rounded edges, for Fillet:')),
+        line(of('round'), t('Rounded edges, for Round:')),
         line(of('chamfer'), t('Chamfers, for Chamfer:')),
         line(of('free'), t('Free surfaces:')),
         line(of(null).filter((r) => !now.used.has(r.id)), t('Nothing the wizards made of these fitted better:')),

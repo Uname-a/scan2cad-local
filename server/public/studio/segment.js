@@ -183,10 +183,18 @@ function orderOf(bend) {
 /** What the segmenting needs of a mesh whatever the slider says, made once: kept on the sheet. */
 export const ready = (sheet) => (sheet.order ??= orderOf((sheet.bend ??= bends(sheet))))
 
+/** Work done in steps, all of it at once. */
+export function atOnce(steps) {
+  for (;;) {
+    const { value, done } = steps.next()
+    if (done) return value
+  }
+}
+
 /**
- * The scan in regions: { label: a region's number a triangle (0: none), regions: [{ id, … as describe says }] , rules }.
+ * The scan in regions, in steps to pause between: { label: a region's number a triangle (0: none), regions: [{ id, … as describe says }] , rules }.
  */
-export function segment(sheet, how = {}) {
+function* segment(sheet, how = {}) {
   const rules = rulesOf(sheet, how)
   const { count, over, N, at, area } = sheet
   const order = ready(sheet)
@@ -338,6 +346,7 @@ export function segment(sheet, how = {}) {
   for (const t of order) {
     if (label[t] || spent[t]) continue
     if (failed > MOST_FLAT) break
+    yield
     const n = patch(t, GUESS_ON, rules.deg / 3)
     if (n < 12) {
       spent[t] = 1
@@ -375,6 +384,7 @@ export function segment(sheet, how = {}) {
     for (const t of order) {
       if (label[t] || spent[t]) continue
       if (failed > MOST_FAILED) break
+      yield
       const n = patch(t, size, 75)
       const fits = n >= Math.min(size / 3, 40) ? guessOf(placesOf(sheet, queue, n, GUESS_ON), rules) : null
       if (!fits || fits.kind === 'flat') {
@@ -402,6 +412,7 @@ export function segment(sheet, how = {}) {
     spent.fill(0)
   }
 
+  yield
   // ---- a strip along an edge, a triangle or two wide: the edge itself, rounded by the scanner. What it lies by takes it.
   const crumbs = []
   const slim = new Set()
@@ -430,7 +441,9 @@ export function segment(sheet, how = {}) {
     }
   }
   settle(sheet, label, surfaces, crumbs, rules)
+  yield
   joined(sheet, label, surfaces, rules)
+  yield
   islands(sheet, label, surfaces)
   threads(sheet, label, surfaces)
   return { label, rules, surfaces, kinds: new Map(surfaces.flatMap((s, id) => (id ? [[id, s?.kind ?? null]] : []))) }
@@ -578,11 +591,11 @@ const MOST = 250000
  * The mesh coarser: its places put together by cells of a grid: { mesh (as meshpick.js pickMesh takes it: its positions),
  * at: the cell of each corner of the fine one, cells, of: the cells of each corner of the coarse one }.
  */
-function coarser(mesh, area) {
+function coarser(mesh, area, most) {
   const { positions: P, count, corners } = mesh
   let whole = 0
   for (let t = 0; t < count; t++) whole += area[t]
-  const cell = Math.sqrt((2.2 * whole) / MOST)
+  const cell = Math.sqrt((2.2 * whole) / most)
   const n = corners.count
   const at = new Int32Array(n)
   let size = 1024
@@ -624,17 +637,31 @@ function coarser(mesh, area) {
   return { positions: Float32Array.from(out), of, at, cells: sum.length / 4 }
 }
 
+/** The coarser mesh of one, of about so many triangles, made once: kept on its sheet. */
+function coarseOf(mesh, sheet, most) {
+  const all = (sheet.coarse ??= new Map())
+  if (!all.has(most)) {
+    const got = coarser(mesh, sheet.area, most)
+    all.set(most, { ...got, sheet: sheetOf(pickMesh(got.positions)) })
+  }
+  return all.get(most)
+}
+
+/** A first look at a mesh's regions while the slider is moved: cut on a coarser one of about so many triangles, where it has more than twice as many. */
+export const GLANCE = 80000
+/** What a first look needs, made while nobody waits for it. */
+export const readyToGlance = (mesh, sheet) => ready(coarseOf(mesh, sheet, GLANCE).sheet)
+
 /**
- * A mesh in regions, whatever its size: { label, rules, kinds }. One of millions of triangles is cut on a coarser one, and
- * each of its triangles goes to the region there whose surface it lies on best. sheet: the mesh's own (meshgraph.js).
+ * A mesh in regions, whatever its size, in steps to pause between: { label, rules, kinds }. One of millions of triangles is
+ * cut on a coarser one of about `most`, and each of its triangles goes to the region there whose surface it lies on best.
+ * sheet: the mesh's own (meshgraph.js).
  */
-export function segmentMesh(mesh, sheet, how = {}) {
-  if (mesh.count <= 1.6 * MOST) return segment(sheet, how)
-  const c = (sheet.coarse ??= (() => {
-    const got = coarser(mesh, sheet.area)
-    return { ...got, sheet: sheetOf(pickMesh(got.positions)) }
-  })())
-  const got = segment(c.sheet, how)
+export function* segmentMesh(mesh, sheet, how = {}, most = MOST) {
+  if (mesh.count <= 1.6 * most) return yield* segment(sheet, how)
+  const c = coarseOf(mesh, sheet, most)
+  const got = yield* segment(c.sheet, how)
+  yield
   // The regions that meet in each cell: four at most.
   const near = new Int32Array(4 * c.cells)
   for (let k = 0; k < c.of.length; k++) {

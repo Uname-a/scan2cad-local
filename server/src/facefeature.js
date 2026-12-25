@@ -36,7 +36,9 @@ export function checkFace(f) {
     // Its corners: as read, but never inside its flats nor past sharp ones.
     const sharp = f.across / Math.sqrt(3)
     const corner = f.corner >= f.across / 2 && f.corner <= sharp ? f.corner : sharp
-    return { kind: 'hexagon', side: f.side, axis, centre: f.centre, across: f.across, corner, flatDir: unit(out), box: { min: f.box.min, max: f.box.max } }
+    // Its ends along the axis from its centre, where they were read (regions.js hexagonsOfFlats).
+    const own = Array.isArray(f.ends) && f.ends.length === 2 && f.ends.every((v) => Number.isFinite(v) && Math.abs(v) < 2000) && f.ends[1] - f.ends[0] > 0.1
+    return { kind: 'hexagon', side: f.side, axis, centre: f.centre, across: f.across, corner, flatDir: unit(out), box: { min: f.box.min, max: f.box.max }, ...(own ? { ends: f.ends } : {}) }
   }
   if (f?.kind === 'cone') {
     const ok = num3(f.axis) && num3(f.centre) && Math.hypot(...f.axis) > 0.5 && f.radius > 0 && f.radius < 500 && f.halfAngle > 0 && f.halfAngle < 89 && num3(f.box?.min) && num3(f.box?.max) && ['bore', 'boss'].includes(f.side)
@@ -61,6 +63,7 @@ function reach({ min, max }, p, d) {
 }
 /** The ends of a round face along its axis: its box's, less what its own roundness adds (a hexagon's, out to its corners). */
 export function ends(f) {
+  if (f.ends) return f.ends
   const [lo, hi] = reach(f.box, f.centre, f.axis)
   const over = (f.kind === 'hexagon' ? f.corner : f.radius) * f.axis.reduce((s, v) => s + Math.abs(v) * Math.sqrt(Math.max(0, 1 - v * v)), 0)
   return hi - lo > 2 * over ? [lo + over, hi - over] : [lo, hi]

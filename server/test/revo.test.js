@@ -592,7 +592,7 @@ test('"Scan with …": the program started once, its next scan of the kind wante
   const landed = async (rel) => {
     const f = scan(rel)
     await bridge.landed(brand, f.project, f.scan)
-    return said.at(-1)
+    return said.findLast((m) => m.type === 'scan-landed')
   }
 
   // Not installed: said plainly, nothing started.

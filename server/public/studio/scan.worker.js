@@ -7,6 +7,7 @@
 import { meshWork, serve } from '../mesh/meshwork.js'
 import { packed, unpacked } from './labels.js'
 import { cutOf } from './meshcut.js'
+import { mirrorPlane } from './mirrorplane.js'
 import { RegionWork } from './regionwork.js'
 
 const { steps, mesh } = meshWork()
@@ -14,6 +15,8 @@ let work = null
 const region = () => (work ??= new RegionWork(mesh()))
 /** What is shown of it: whether the regions have their colours, and those picked. */
 let look = { regions: true, hot: [] }
+/** The number of the last cut asked for. */
+let newest = 0
 /** The engine's vertices, by the address they were read from. */
 let cloud = { at: null, points: null }
 
@@ -31,6 +34,8 @@ serve({
     const ends = cutOf(mesh().positions, plane)
     return [{ ends }, [ends.buffer]]
   },
+  /** The plane it mirrors itself about (mirrorplane.js), or null. dirs: ways its faces look. */
+  mirror: ({ dirs }) => [{ plane: mirrorPlane(region().sheet, dirs) }],
   /** What the first cut into regions needs, made while nobody waits for it. */
   ready() {
     region().warm()
@@ -43,7 +48,21 @@ serve({
     look = { ...look, ...next }
     return seen({})
   },
-  segment: ({ how }) => seen(region().segment(how), true),
+  /** Another cut is wanted, turn its number: those before it are given up. */
+  newer({ turn }) {
+    newest = Math.max(newest, turn)
+    return [{}]
+  },
+  /** The colours a cut will give, about, on a scan so large that they are had sooner. */
+  glance({ how, turn }) {
+    if (turn < newest || !region().large) return [null]
+    const picture = region().glance(how, look)
+    return [{ picture }, [picture.buffer]]
+  },
+  async segment({ how, turn }) {
+    const got = turn < newest ? null : await region().segmentUnless(() => turn < newest, how)
+    return got ? seen(got, true) : [null]
+  },
   edit({ edit }) {
     const got = region().edit(edit)
     return got.why ? [got] : seen({ ...got, chosen: region().chosen() }, true)

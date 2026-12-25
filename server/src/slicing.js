@@ -14,6 +14,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { jobPictureApart } from './scanwork.js'
 import { putPicture, sheetOf, sizesOf } from './thumbnail.js'
 
 /** How each slicer is driven, and where its settings are. */
@@ -26,6 +27,8 @@ export const SLICERS = Object.keys(KINDS)
 /** A slice, or a question to a slicer, given up after this long. */
 const SLICE_MS = 10 * 60_000
 const ASK_MS = 60_000
+/** The most parts put on one plate. */
+export const MOST_PARTS = 50
 
 const bad = (msg, status = 400) => Object.assign(new Error(msg), { status, code: 'slicing' })
 
@@ -292,10 +295,11 @@ const KEEP_MS = 5 * 60_000
 
 /** The slicers of this computer ([{ id, name, exe }] from desktop/slicers.cjs) as this app can drive them. */
 export class Slicing {
-  constructor({ slicers = [], folderOf = slicerFolder, runner = run } = {}) {
+  constructor({ slicers = [], folderOf = slicerFolder, runner = run, drawn = jobPictureApart } = {}) {
     this.slicers = slicers.filter((s) => KINDS[s.id])
     this.folderOf = folderOf
     this.runner = runner
+    this.drawn = drawn
     this.kept = new Map()
   }
 
@@ -352,9 +356,10 @@ export class Slicing {
 
   /**
    * A part sliced: input (3MF or STL) with a slicer's printer, process and filament, into dir. orient: turned onto its
-   * best face first, where the slicer does that. → { files: { gcode, project? }, minutes, grams, layers, height, warnings }.
+   * best face first, where the slicer does that. others: more parts' files for the same plate, one named twice being two of it.
+   * → { files: { gcode, project?, picture? }, minutes, grams, layers, height, warnings, supports (whether it prints any; null where it was not drawn) }.
    */
-  async slice({ slicer, machine, process: proc, filament, plate = '', input, dir, orient = false, signal, picture = sheetOf(path.dirname(input)) }) {
+  async slice({ slicer, machine, process: proc, filament, plate = '', input, others = [], dir, orient = false, signal, picture = sheetOf(path.dirname(input)) }) {
     const s = this.#slicer(slicer)
     const { process: processes, filament: filaments, beds } = await this.profiles(slicer, machine)
     if (!processes.includes(proc)) throw bad(`"${proc}" is not a process of ${machine} in ${s.name}.`)
@@ -366,14 +371,20 @@ export class Slicing {
     fs.mkdirSync(dir, { recursive: true })
     const work = scratch()
     try {
-      const from = path.join(work, `part${path.extname(input).toLowerCase()}`)
-      fs.copyFileSync(input, from)
+      const from = [input, ...others].map((f, i) => {
+        const to = path.join(work, `part${i ? `_${i + 1}` : ''}${path.extname(f).toLowerCase()}`)
+        fs.copyFileSync(f, to)
+        return to
+      })
+      const several = from.length > 1
       let warnings = []
+      let lies = null // the printer's bed, as its slicer tells it
       let sizes = []
       const files = {}
       if (s.how === 'bambu') {
         const presets = await this.#presets(s)
         const own = presets.preset('machine', machine)
+        lies = own?.printable_area ?? null
         sizes = sizesOf(own?.thumbnails, own?.thumbnails_format)
         const f = Object.fromEntries(TYPES.map((t) => [t, path.join(work, `${t}.json`)]))
         presets.write('machine', machine, machine, f.machine)
@@ -385,7 +396,7 @@ export class Slicing {
         fs.mkdirSync(out)
         const r = await this.runner(
           s.exe,
-          ['--datadir', data, '--debug', '2', '--slice', '0', '--arrange', '1', '--orient', orient ? '1' : '0', '--curr-bed-type', plate, '--load-settings', `${f.machine};${f.process}`, '--load-filaments', f.filament, '--outputdir', out, '--export-3mf', 'sliced.gcode.3mf', from],
+          ['--datadir', data, '--debug', '2', '--slice', '0', '--arrange', '1', '--orient', orient ? '1' : '0', '--curr-bed-type', plate, '--load-settings', `${f.machine};${f.process}`, '--load-filaments', f.filament, '--outputdir', out, '--export-3mf', 'sliced.gcode.3mf', ...from],
           { ms: SLICE_MS, signal, cwd: work },
         )
         let said
@@ -395,28 +406,34 @@ export class Slicing {
           said = null
         }
         const gcode = path.join(out, 'plate_1.gcode')
-        if (r.code !== 0 || (said?.return_code ?? 0) !== 0 || !fs.existsSync(gcode)) throw bad(refusal(s.name, said?.error_string, r.text), 422)
-        if (fs.existsSync(path.join(out, 'plate_2.gcode'))) throw bad(`${s.name} put the part on more than one plate: open it in ${s.name} and slice it there.`, 422)
+        if (r.code !== 0 || (said?.return_code ?? 0) !== 0 || !fs.existsSync(gcode)) throw bad(refusal(s.name, said?.error_string, r.text, several), 422)
+        if (fs.existsSync(path.join(out, 'plate_2.gcode'))) throw bad(several ? `${from.length} parts do not fit on one plate of this printer: print fewer at a time.` : `${s.name} put the part on more than one plate: open it in ${s.name} and slice it there.`, 422)
         warnings = (said?.sliced_plates ?? []).map((p) => p.warning_message).filter((w) => typeof w === 'string' && w)
         files.gcode = move(gcode, path.join(dir, 'part.gcode'))
         const project = path.join(out, 'sliced.gcode.3mf')
         if (fs.existsSync(project)) files.project = move(project, path.join(dir, 'part.gcode.3mf'))
       } else {
-        const lies = (await this.#prusaPrinters(s)).find((p) => p.name === machine)?.bed
+        lies = (await this.#prusaPrinters(s)).find((p) => p.name === machine)?.bed
         const gcode = path.join(work, 'part.gcode')
+        // Merged alone, or put about a middle, several would all lie in one place: --duplicate has them laid out on the bed.
+        const place = several ? ['--merge', '--duplicate', '1'] : bedCenter(lies) ? ['--center', bedCenter(lies)] : []
         const r = await this.runner(
           prusaExe(s.exe),
-          ['--datadir', s.folder, '--printer-profile', machine, '--print-profile', proc, '--material-profile', filament, ...(bedCenter(lies) ? ['--center', bedCenter(lies)] : []), '--no-binary-gcode', '--export-gcode', '--output', gcode, from],
+          ['--datadir', s.folder, '--printer-profile', machine, '--print-profile', proc, '--material-profile', filament, ...place, '--no-binary-gcode', '--export-gcode', '--output', gcode, ...from],
           { ms: SLICE_MS, signal, cwd: work },
         )
-        if (!fs.existsSync(gcode)) throw bad(refusal(s.name, null, r.text), 422)
+        if (!fs.existsSync(gcode)) throw bad(refusal(s.name, null, r.text, several), 422)
+        if (several && /path conflicts found/i.test(r.text)) throw bad(`${s.name} laid the parts over each other: put them on the plate in ${s.name} itself.`, 422)
         warnings = r.text.split(/\r?\n/).map((l) => l.trim()).filter((l) => /^(print )?warning|supports needed:|stability/i.test(l)).slice(0, 5)
         files.gcode = move(gcode, path.join(dir, 'part.gcode'))
       }
       // What it says of itself is read first: a picture before it would be read past. A picture that cannot be put in is none.
       const says = readGcode(files.gcode)
       const pictures = await putPicture(files.gcode, picture, sizes.length ? sizes : SIZES).catch(() => [])
-      return { files, ...says, bed, warnings, pictures }
+      // The job as it will be printed, to look at before it is sent. None is no fault of the job's.
+      const drawn = await this.drawn(files.gcode, path.join(dir, 'job.png'), lies, { signal }).catch(() => null)
+      if (drawn) files.picture = path.join(dir, 'job.png')
+      return { files, ...says, bed, warnings, pictures, supports: drawn ? drawn.supports : null }
     } finally {
       fs.rmSync(work, { recursive: true, force: true, maxRetries: 3 })
     }
@@ -441,9 +458,9 @@ export function bedCenter(bed) {
 }
 
 /** Why a slicer made nothing, in words: its own where it has some. */
-function refusal(name, error, text) {
+function refusal(name, error, text, several = false) {
   const said = [error, ...text.split(/\r?\n/).reverse()].map((l) => String(l ?? '').replace(/^.*?(found error|run:|\[error\])[:,\s]*/i, '').trim()).find((l) => l && !/^success/i.test(l) && !/^(exit|Slic3r::)/i.test(l))
-  if (/outside of the print volume|no object is fully inside|not in.*plate|out of.*plate/i.test(`${error ?? ''} ${text}`)) return `${name}: the part does not fit this printer's bed as it lies.`
+  if (/outside of the print volume|no object is fully inside|not in.*plate|out of.*plate/i.test(`${error ?? ''} ${text}`)) return several ? `${name}: the parts do not all fit this printer's bed as they lie. Print fewer at a time.` : `${name}: the part does not fit this printer's bed as it lies.`
   return said ? `${name} could not slice the part: ${said.slice(0, 300)}` : `${name} could not slice the part, and did not say why. Open the part in it to see.`
 }
 

@@ -18,6 +18,56 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   elements has one in its answer: from the scatter of the points, how much was
   seen, and the scanner's error by its last check. A limit that ± reaches over
   is said to be one that cannot be told.
+- **Aligning by symmetry takes seconds.** In Studio's *Align the scan*, *By
+  symmetry* now finds the plane itself on a scan with triangles: 2 s on a
+  bracket where it was still looking after two and a half minutes. It says how
+  much of the scan finds its mirror image and how far off, and draws the plane.
+  *A line* takes an edge too: a straight one of the part, or one of the scan
+  where two flat regions meet.
+- **The region slider answers at once on a large scan.** The colours a cut will
+  give, about, show in under half a second on the two scans of 400,000
+  triangles tried; the exact regions follow in 2 to 5 s, and moving the slider
+  again gives up the cut under way.
+- **A region is split along a line.** Pick a region, press *Split* with nothing
+  selected, and drag a line across it.
+- **A box from one click, and rounds with every region.** *Simple solid* takes a
+  flat face: the box it belongs to, or, from a pocket's floor, the pocket.
+  *Every region* now ends with the rounds and chamfers along the part's edges,
+  one size a feature, and weighs a plain box with them as its first shape.
+- **A click on the scan takes its region again.** In Studio it stopped doing so
+  0.7 s after the regions had changed.
+- **Studio is quicker on a scan of millions of triangles.** On one of 4.36
+  million a feature is built and measured in 1 to 2 s, where it took 15 to 18,
+  and undone as fast. The first one after opening can still take 10 s. A scan
+  that takes long to save is saved in a pause, or after two minutes of changes.
+  The share of the scan within the tolerance is now read at the part's own
+  tolerance where that is not 0.1 mm.
+- **A copy to send.** *More files* has a line for one file with the part in 3D,
+  its deviation colours, the verdict and its numbers. Whoever gets it opens it
+  in a browser: no app and no internet needed. Nothing is uploaded; you send
+  the file yourself. Under 10 MB, also for a large part.
+- **Several parts in one print, and a picture of the job.** The Print window
+  takes how many you want, and other parts of the same group, on one plate.
+  Once sliced, the job is shown as it will be printed, supports in orange,
+  before you send it.
+- **Hexagons are read off a clean scan.** Six flats round one axis, a nut's
+  shape or a key's socket, are listed under *Scan faces* as one hexagon with
+  its size across flats, to make with a click.
+- **From scanner to inspection report, nothing clicked.** Choose a measuring
+  plan before *Scan with Revo Scan* and the scan is measured by it as it lands.
+  Or give the plan a name in *Measuring plans*: every new scan Revo Scan has
+  under that name is measured by itself, one after another. A plan that stops
+  at a part that does not pass keeps the next ones waiting (Engineer).
+- **Your first scan, step by step.** Eight steps from warming up to taking the
+  scan into the app, each shown on a recorded scan played back, so it can be
+  practised with no scanner. A scan of your own can be played back too.
+- **Your AI agent sees your scanner's scans.** Over MCP it can list what Revo
+  Scan has made (`scan2cad_scans`) and model, build or clean one of them,
+  nothing looked for on disk. It cannot start the scanner.
+- **Scan one part after another.** After *Scan with Revo Scan*, press *Keep
+  taking scans*: every scan made there is taken in by itself and waits its
+  turn, while you scan the next. Scans made before can be ticked and taken the
+  same way, *Each a part of its own* (Engineer).
 - **How far your measuring can be trusted, on your own part.** A measuring plan
   can hold a repeatability study (gauge R&R): the same parts scanned several
   times by several people. For each point and size it shows how much of the
@@ -33,10 +83,13 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   to work from.
 - **A part measured warm is checked at 20 °C.** Type its temperature and its
   material: the check against its CAD part brings the scan back to 20 °C, where
-  a drawing has its sizes, and the report says by how much (Engineer).
+  a drawing has its sizes, and the report says by how much. What that leaves
+  open counts in each size's ±: a size it could turn either way "cannot be
+  told", not pass or fail (Engineer).
 - **A mat's or a fixture's markers kept by name.** *Keep its markers…* under a
   scan, take away a marker that came off and set the origin on the others.
-  Scans made on it later are placed on it by themselves (Engineer).
+  Scans made on it later are placed on it by themselves, to clean or to model
+  (Engineer).
 - **A fault report to send** when the scanner, tracking or a scan fails: one
   text file you read first. No scan in it, names and serial number only when
   ticked, and the app sends nothing.

@@ -255,10 +255,11 @@ export const SURFACE_LIMIT_S = 180
 
 /**
  * A call that adds the feature `name` and takes `limit` in its input: { answer }; { stopped: true } where the engine
- * stopped the build past it and left `name` in the tree suppressed — taken off here; {} where it was refused.
+ * stopped the build past it and left `name` in the tree suppressed — taken off here; {} where it was refused, the error
+ * given to refused.
  */
-export async function limitedCall(tryCall, tool, input, name, { quiet = false } = {}) {
-  const answer = await tryCall(tool, input, { quiet })
+export async function limitedCall(tryCall, tool, input, name, { quiet = false, refused } = {}) {
+  const answer = await tryCall(tool, input, { quiet, ...(refused ? { refused } : {}) })
   if (answer) return { answer }
   const left = (await tryCall('reverse_feature_list', {}, { quiet: true }))?.json?.features?.find((f) => f.name === name)
   if (left?.status !== 'suppressed') return {}

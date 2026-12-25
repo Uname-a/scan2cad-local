@@ -254,6 +254,14 @@ sandboxed, pictures and PDFs as they are. `?download` adds
 Every file in `out/`, as one zip named after the part, streamed as it is made.
 `404` when it has none yet.
 
+### `GET /api/jobs/{id}/copy`
+
+A copy of the part anyone can open: one HTML file, under 10 MB, with the part in
+3D in the deviation's colours, the verdict and its numbers. It fetches nothing
+from the net. Made when asked for, in the language and unit set then; a part
+whose readings were cleared is shown without the colours. `404` for a part with
+no STEP, `409` while it is being worked on.
+
 ### `GET /api/jobs/{id}/measure`
 
 What is measured on a finished check of a scan against its CAD part
@@ -1764,7 +1772,7 @@ in the scan's details file.
 - `GET /api/plans`: each plan with its `part`, `tolerance`, `items` (how many points, faces and sizes), `onFail`, `held` (the part it stopped at, or `null`), `run` (its folder run) and `tally`.
 - `POST /api/plans`, `{ job, name, onFail, asideTo }`: made of what is measured on a finished check. `onFail`: `go-on`, `stop` (the inbox and the folder run wait for `release`) or `aside` (copied to `asideTo`); it holds for a part that fails, cannot be told or could not be measured.
 - `GET /api/plans/{plan}`: the same with `measure`, the list, and `history`: a line a run, newest first, `pass` being `true`, `false` or `null` (cannot be told, or not measured: `error`), with each item's value, its ± (`u`) and `verdict`. `charts`: the parts (by `serial`, or counted; one measured again as it came out last) and each named point and size across them, with `drift` towards a limit or `null`, and `capability` (`cp`, `cpk`, `ppk`, each with its ± as `cpU`, `cpkU`, `ppkU`, and `verdict`: `in`, `out` or `untold`) from thirty parts on. `GET /api/plans/{plan}/history.csv`: every run as a CSV. `GET /api/plans/{plan}/lot.csv`: the dimensions with their figures, then the parts with their values.
-- `POST /api/plans/{plan}`: `{ name, onFail, asideTo, tolerance, fields }` (`fields`: `project`, `partNumber`, `revision`, `customer`, `inspector`, at the head of every part's papers), or `{ fromJob }`, a part measured by it whose list was changed since. What is measured changed makes a new version (`rev`). `DELETE` takes the plan and its history away, not the parts.
+- `POST /api/plans/{plan}`: `{ name, onFail, asideTo, scanName, tolerance, fields }` (`scanName`: each new scan from a scanner's program whose project has this name, or it with a number behind it, is measured by the plan unasked; one plan a name; `fields`: `project`, `partNumber`, `revision`, `customer`, `inspector`, at the head of every part's papers), or `{ fromJob }`, a part measured by it whose list was changed since. What is measured changed makes a new version (`rev`). `DELETE` takes the plan and its history away, not the parts.
 - `PUT /api/plans/{plan}/part?name=<file>.step`: another drawing of the part. Where something measured is not on it, `asked` is `true`, `lost` names it and nothing is changed; sent again with `&leave`, those are left out.
 - `POST /api/plans/{plan}/run`: `{ folder, count, hours, fromNow }`, every scan in a folder one after another, until so many or so long; `{ stop: true }` ends it. The files are only read.
 - `POST /api/plans/{plan}/release`: go on after `stop`.
@@ -1775,8 +1783,8 @@ in the scan's details file.
 |---|---|
 | `GET /api/slicers` | The slicers found on this computer: `{ slicers }`. |
 | `GET /api/slicers/{slicer}` | The printers set up in it: `{ machines }`. With `?machine=`: that printer's processes and filaments. |
-| `POST /api/jobs/{id}/print` | Slice the finished part's 3MF (or STL): `{ slicer, machine, process, filament, plate, orient }`. Answer: `{ slice, minutes, grams, layers, height, bed, warnings, project }`. `409` when it is already being sliced or has no 3MF or STL. |
-| `GET /api/jobs/{id}/print/{slice}` | The sliced job to save: G-code, or with `?kind=project` the slicer's project. `404` with `code: "again"` when it is no longer held. |
+| `POST /api/jobs/{id}/print` | Slice the finished part's 3MF (or STL): `{ slicer, machine, process, filament, plate, orient, copies, with }`. `copies` (1) of it and one of each part named in `with` (job ids) go on one plate, 50 at most. Answer: `{ slice, minutes, grams, layers, height, bed, warnings, project, parts, picture, supports }`: `picture` whether the job was drawn, `supports` whether it prints any (`null` where it was not drawn). `409` when it is already being sliced or has no 3MF or STL. |
+| `GET /api/jobs/{id}/print/{slice}` | The sliced job to save: G-code, or with `?kind=project` the slicer's project, `?kind=picture` a PNG of the job as it will be printed, at an angle and from above. `404` with `code: "again"` when it is no longer held. |
 | `POST /api/jobs/{id}/print/send` | `{ slice, printer, start }`: send it to a printer on the network, and start it when `start` is true. Answer: `{ name, started }`. |
 | `POST /api/printers` | Add or change a printer (`printers.js`). Its key is taken, never given back. |
 | `POST /api/printers/{printer}/test` | Try reaching it: `{ says, state }`. |

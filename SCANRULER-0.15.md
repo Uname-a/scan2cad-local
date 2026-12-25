@@ -12,8 +12,8 @@ added on 23 December.
 
 **Where it stands.** The pin is moved and benched (SR1, SR2), and SR3 and
 SR4 are done and SR10 is checked: nothing to fix. SR5, SR6 and SR7 are built.
-Left: SR9 and SR14 with `CLEANUP.md` K90; SR12, SR7's and SR5's runs in the
-engine; a paid run for SR6, and SR13 with it. SR8 and SR11: not now (24
+SR7 and SR12 are run (24 December). Left: SR9 and SR14 with `CLEANUP.md` K90;
+SR5's run in the engine; a paid run for SR6, and SR13 with it. SR8 and SR11: not now (24
 December).
 
 How sure each item is: **run** (seen on the new engine), **read** (followed in
@@ -148,7 +148,7 @@ Cleared, with no change needed:
   by a review with a 30 s volume compare); (3) the report's rows, one a
   region, the short ones in bold, in all ten languages. Left: the real-model
   run on the lock part (with SR13).
-- [ ] **SR7 · P3 · read · A hexagon is built as a round, or passed over.**
+- [x] **SR7 · P3 · run · A hexagon is built as a round, or passed over.**
   `element_fit` now refuses a hexagon as *not round: 6 flats round the axis*,
   with its size across flats, its corners and its axis
   (`engine/src/core/fit/fitCylinderFromSeed.ts:165`). `regions.js:413` passes
@@ -168,6 +168,18 @@ Cleared, with no change needed:
   with the engine's answers faked. Not run: the engine. The test part built
   within T is left, and the polygon's arguments are read off the engine's
   schema, not tried.
+  **Run 24 Dec** on a bench part of its own (`hexes`: a boss 13 across flats
+  and a socket 8 across, both leaning 25°). On a clean scan the refusal never
+  comes: each flat is a flat face of its own, and no hexagon was read. So six
+  flat faces a sixth of a turn apart round one axis, as far from it, are read
+  as the hexagon too (`regions.js` `hexagonsOfFlats`), its ends off the
+  flats, a cap or a floor. Read: 13.0 and 8.0 across. Both built on a plain
+  plate as the Regions tool builds them: 99.8 % of the scan's points within
+  ±0.1 mm, the one place over it the marker dot. The tool's own button tried
+  in the page for the socket. Left: the built-in route does not build
+  them by itself (it drills the socket as a round hole and makes the boss a freeform
+  piece, 3 of 6 sizes); the refusal's route, for a worn hexagon read as
+  a round run, still has not met the real engine.
 
 ## New outputs
 
@@ -286,11 +298,14 @@ now, as nothing waits on them.
   and more. The to-do this closes: pass `limit` in `details.js` and `freeform.js` and to
   the reviews in `pipeline.js`, and take a stopped body off the tree as
   `addEdgeFeature` does.
-- [ ] **SR12 · P3 · to check · New refusals in the built-in route.** A profile
+- [x] **SR12 · P3 · run · New refusals in the built-in route.** A profile
   whose pieces do not meet end to end is refused, naming the pieces, where a
   sheet used to lose faces without a word; a shell that opens nothing is
   refused. The plate and the bracket pass (SR1). **Check:** the rest of the
   bench set once, reading the log for "do not meet" and "opens nothing".
+  **Run 24 Dec** on engine 0.15.11: shaft, flange, bolt, wedge, corner, link,
+  block, housing and the new `hexes`. Neither refusal in any log. `linklug`
+  and `hexplate`, a link and a plate again, were not run.
 - [ ] **SR13 · P3 · to check · The lock parts with the AI model.** test10-lock
   and test11-lock ran on the old pin on 12 December. One run on the new one
   says whether the new answers (the shell's creases, a round's limit, a

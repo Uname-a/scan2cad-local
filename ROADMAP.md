@@ -7,7 +7,7 @@ Written 22 November 2026, after 0.10.0. What to build next so the app makes
 more of the part by itself, stays easy for someone who only wants a STEP, and
 goes as deep as an engineer wants: against the scan-to-CAD programs people buy,
 against your own scan2stl, and against what users of these programs keep asking
-for. Phases 1 to 3 are built, and of phase 4 all but D9 and D10
+for. Phases 1 to 3 are built, and of phase 4 all but D10
 (24 December); each item says what it left.
 
 **What it rests on.** The app as of 0.10.0 (`FEATURES.md`), `PLAN.md`'s open
@@ -178,6 +178,14 @@ agent tools and the command line. Nothing is taken out of Engineer.
   stays with its profiles (the fridge bracket 84 %, where the whole as one
   freeform body reaches 97 % and is not editable), and so do the open Artec
   scans; the housing is a hollowed shell since 25 November (A3).
+  **A hole through a piece, tried 24 December and not built.** The engine
+  refuses a region with a hole through it. Cut level through the hole, a made
+  lug's two slabs are each a good body (95 and 99 % of their scan within
+  ±0.1 mm), but the kernel did not join the second in 40 to 300 s at any of six
+  cuts; two halves about a plane down the hole are refused too, as that plane
+  crosses the foot's. So such a piece is left to the profiles, said by name in
+  the log, and asked for once instead of at every cut. It wants the engine: a
+  freeform body over a region with a hole in it.
 - **A7 · Variable rounds and chamfers · Engineer · M · P3.** A round whose
   radius changes along an edge, read off the scan (Revo Design Pro). **Rounds
   done (23 November):** rounds.js, with a profile's corners left sharp for
@@ -630,8 +638,18 @@ agent tools and the command line. Nothing is taken out of Engineer.
   three; sending to a real QIDI X-Plus 4 (Klipper; whole, not started), the
   other kinds against pretend printers only. The job has the part's
   picture for the printer's screen (thumbnail.js), but a Bambu's. Not done: starting a Bambu
-  (its screen does), Cura and QIDI Studio (OrcaSlicer has QIDI's printers),
-  several parts on one plate, the job's picture before it is sent.
+  (its screen does), Cura and QIDI Studio (OrcaSlicer has QIDI's printers).
+  **Several on one plate, and the job's picture, 24 December.** The Print
+  window asks how many (up to 50 parts on a plate) and lists the other parts of
+  the same group, one of each; the slicer lays them out, and what does not fit
+  on one plate is refused. The sliced job is then drawn from its own G-code
+  (jobpicture.js): at an angle, and from above on the printer's bed, supports
+  orange, a brim or tower grey. Tried on this computer: OrcaSlicer and Bambu
+  Studio with four parts, with a 3MF beside an STL, and with 50, refused;
+  PrusaSlicer by its command line only, as it has no printer set up here;
+  the window in Chrome at two widths. Not tried: a job of several sent to a
+  printer, and a real job with supports drawn (a made G-code only). A group's
+  parts are the only others offered.
 - **D8 · A drawing of the part · Both · M · P2.** Added 23 December by a
   review of every open plan (`STUDIO.md`'s "other things" 7); built 24
   December.
@@ -673,11 +691,27 @@ agent tools and the command line. Nothing is taken out of Engineer.
   gives every one of its eight sizes, each equal to the model's, on one A4
   or Letter sheet.
 - **D9 · A copy anyone can open · Both · M · P3.** Added 23 December by the
-  same review; not built. To show a client the part and its proof is to
+  same review; built 24 December, not yet opened in Firefox and Safari. To show a client the part and its proof is to
   send a STEP and a PDF. One HTML file holds the part, the deviation
   colours, the verdict and its numbers, turned and zoomed in any browser,
   with nothing fetched from the net and no app needed. Under More files, "A
-  copy to send". *Done when:* the bracket's file opens offline in Chrome,
+  copy to send". Built (`sendcopy.js`, `copymesh.js`, the view
+  `public/copyview.js`): made when it is asked for, in one to two seconds, of
+  the part as it is then, so a part finished before has it too; in the
+  language and unit shown then. The part by its STEP's faces and edges, with
+  the colours of the 3D view (switched off by a tick), turned by mouse, touch
+  or arrow keys; the verdict and tiles of the inspection report, its fields
+  and the company and logo; not the AI model nor what it cost. Of a scan
+  checked against a CAD part, the CAD part is shown. Its own policy lets it
+  fetch nothing. Past 220 000 triangles the colours, then the shape, are
+  carried more coarsely, so any part stays under 10 MB (a made part of
+  720 000: 5 MB). Without WebGL a small picture stands in. Left out: the
+  places over tolerance by number, sizes, sections (the PDF has them), and
+  reading a distance under the pointer. Tried on the bench's bracket, run
+  on the engine, saved from More files: 5.1 MB, opened from the disk with no
+  net in Chrome and Edge 159 in about a second, nothing asked for but the
+  file; the plate and a check against a CAD part the same. Firefox and
+  Safari are not on this computer: left to try. *Done when:* the bracket's file opens offline in Chrome,
   Edge, Firefox and Safari, and is under 10 MB.
 - **D10 · Your own agent or ChatGPT plan in place of an API key · Simple · L ·
   P1.** Asked for by the user, 24 December. **Built (24 December), tried with
@@ -829,8 +863,9 @@ against the program itself before relying on it.
    scan added to a part already built, B7 inspection by datums and limits, D8
    a drawing of the part and A9 several parts from one scan are built. Left:
    A10's proof with a paid model, its photos built; D10 your own agent or
-   ChatGPT plan in place of an API key; D9 a copy
-   anyone can open; and what A2 to A7 and D7 say they do not do. Their places are in `FEATURES.md`. The window's own items are `STUDIO.md`
+   ChatGPT plan in place of an API key; D9's copy opened in Firefox and
+   Safari; and what A2 to A7 and D7 say they do not do, looked through on 24
+   December: most of it is the engine's. Their places are in `FEATURES.md`. The window's own items are `STUDIO.md`
    phase 5 (W41 to W72), the cleanup's `CLEANUP.md` phase 8 (K80 to K94).
 
 ## Decisions (22 November 2026)

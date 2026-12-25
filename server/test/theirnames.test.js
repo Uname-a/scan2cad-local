@@ -12,8 +12,8 @@ const { placeOf, theirsFor } = await import('../public/whereis.js')
 const { commandOf } = await import('../public/studio/commands.js')
 const plan = fs.readFileSync(new URL('../../PARITY.md', import.meta.url), 'utf8')
 
-test('Studio’s tools in short, for the main window, are those of its ribbon (node scripts/studio-tools.mjs)', async () => {
-  const { FILE, studioTools } = await import('../scripts/studio-tools.mjs')
+test('Studio’s tools in short, for the main window, are those of its ribbon (node scripts/studio-tool-list.mjs)', async () => {
+  const { FILE, studioTools } = await import('../scripts/studio-tool-list.mjs')
   assert.equal(fs.readFileSync(FILE, 'utf8').replace(/\r\n/g, '\n'), await studioTools())
 })
 

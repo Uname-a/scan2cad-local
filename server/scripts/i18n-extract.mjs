@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { extract, LOCALES_DIR } from '../src/i18nextract.js'
 import { LANGUAGES } from '../public/i18n.js'
-import { writeStudioTools } from './studio-tools.mjs'
+import { writeStudioTools } from './studio-tool-list.mjs'
 
 const check = process.argv.includes('--check')
 const { catalog, bad } = extract()

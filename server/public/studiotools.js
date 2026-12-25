@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Written by scripts/studio-tools.mjs from studio/commands.js: not edited by hand.
+// Written by scripts/studio-tool-list.mjs from studio/commands.js: not edited by hand.
 // Studio's tools for both windows: [id, label, the tab it stands on], in English; both are texts of the catalogue.
 export const STUDIO_TOOLS = [
   ['align', 'Align the scan', 'Scan'],

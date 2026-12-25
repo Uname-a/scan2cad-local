@@ -331,4 +331,11 @@ test('regions over an edit of the scan’s mesh: the same triangles moved keep t
   assert.ok(same > 0.999 * kept.length, `${same} of ${kept.length}`)
 
   assert.equal(fresh('shaft').carry(had), false)
+
+  // None left after an edit: kept as none, and of this mesh as it is opened again.
+  const none = JSON.parse(JSON.stringify(new RegionWork(pickMesh(P)).kept()))
+  assert.deepEqual(none.regions, [])
+  const bare = new RegionWork(pickMesh(P))
+  assert.equal(bare.take(none, new Int32Array(P.length / 9)), true)
+  assert.deepEqual(bare.list().regions, [])
 })

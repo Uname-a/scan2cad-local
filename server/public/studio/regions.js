@@ -27,6 +27,8 @@ let meta = null
 /** After an edit of the scan's mesh: the regions as they were on each mesh of this session, by its key, and the mesh they were on last. */
 const had = new Map()
 let last = null
+/** Those an edit left too little of, for when it is undone: had tells a mesh by its triangles' order, which is another once it was edited. */
+let lost = null
 /** The edit of the mesh the triangles drawn are of (the state's scan.edit). */
 let drawn = 0
 const editNow = () => session.state?.scan?.edit ?? 0
@@ -242,12 +244,19 @@ async function begin() {
   now.busy = t('Reading the scan…')
   emit('regions')
   try {
-    if (last) {
-      const { pose, ...of } = last
+    const edited = Boolean(last)
+    if (edited || had.size) {
+      const before = last ?? lost
+      const { pose, ...of } = before ?? {}
       last = null
-      const got = await work('carry', { had: [...had.values()], last: of, move: between(pose, scanNow()?.pose ?? null) })
+      const got = await work('carry', { had: [...had.values()], last: before && of, move: before && between(pose, scanNow()?.pose ?? null) })
+      lost = got.fits ? null : before
       if (got.fits) return void keepSoon()
+    }
+    if (edited) {
       await work('show', {})
+      // None are the part's now, until the edit is undone: kept so, or they would be taken for another scan's as it is opened again.
+      keepSoon()
       return notify(t('The edit left too little of the scan’s regions: cut it into regions again.'))
     }
     const kept = doc ?? (await api('studio/regions')).regions
@@ -256,7 +265,7 @@ async function begin() {
     if (got?.fits) now.fine = got.how.fine
     else await work('show', {})
     // Dropped with an edit of its mesh, which has said so: no more to say with the next.
-    if (kept && !got.fits && !had.size) notify(t('The regions kept with this part are of another scan: they are left out.'))
+    if (kept?.regions.length && !got.fits && !had.size) notify(t('The regions kept with this part are of another scan: they are left out.'))
     work('ready').catch(() => {})
   } finally {
     now.busy = null
@@ -269,7 +278,7 @@ let doc = null
 on('opened', () => {
   drop()
   had.clear()
-  last = null
+  last = lost = null
   api('studio/regions').then(({ regions }) => {
     doc = regions
     if (regions && hasTriangles()) ready().catch(() => {})
@@ -296,7 +305,8 @@ on('scan', () => {
     last = { meta, labels, ...lies }
   }
   drop()
-  if (last) ready().catch(fail)
+  // Without any on the mesh before, those of this very one may be known, as after an undo.
+  if (last || had.size) ready().catch(fail)
   else look()
 })
 on('state', () => {

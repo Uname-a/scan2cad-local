@@ -103,9 +103,9 @@ serve({
     if (!region().take(doc, labels) && !(doc.middles && region().carry({ meta: doc, labels, middles: Float32Array.from(await unpacked(doc.middles), (v) => v / 100) }, pose))) return [{ fits: false }]
     return seen({ fits: true, ...region().list() }, true)
   },
-  /** After an edit of the mesh (meshform.js): the regions as they were on this very mesh before (had: { meta, labels } each), else those of the mesh before it, last, by the triangles that still stand; fits: false where most are gone. */
+  /** After an edit of the mesh (meshform.js): the regions as they were on this very mesh before (had: { meta, labels } each), else those of the mesh before it, last (or null), by the triangles that still stand; fits: false where most are gone. */
   carry({ had, last, move }) {
-    if (!had.some((h) => region().take(h.meta, h.labels)) && !region().carry(last, move)) return [{ fits: false }]
+    if (!had.some((h) => region().take(h.meta, h.labels)) && !(last && region().carry(last, move))) return [{ fits: false }]
     return seen({ fits: true, ...region().list() }, true)
   },
   /** The regions as they are kept, their labels packed. pose: from the scan's file to these triangles; edited: of a mesh that was, with where each triangle lies. */

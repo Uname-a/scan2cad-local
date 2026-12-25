@@ -22,7 +22,7 @@ const MOST_UNDO = 60
 const MOST_PLACES = 4000
 /** A flat face taken out of a selection: its triangles lie so near its direction, degrees, and are so much of the selection's area. */
 const FLAT_DEG = 5
-const FLAT_SHARE = 0.6
+const FLAT_SHARE = 0.6
 /** A cut is paused this often, ms, to hear whether another is wanted. */
 const SLICE_MS = 80
 /** The kinds whose surface has a normal to be read off it. */

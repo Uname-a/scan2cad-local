@@ -9,6 +9,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { classifyHoles, holesToFill } from '../src/cloud/holeclass.js'
+import { markersListed, writeMarkerFile } from '../src/cloud/markerfile.js'
 import { MESH_OPS, checkMeshStep } from '../src/cloud/meshops.js'
 import { OPS, checkStep } from '../src/cloud/ops.js'
 import { addStep, meshSettings, readState, writeState } from '../src/cloud/clean.js'
@@ -42,6 +43,32 @@ test('holes told apart: the bore’s end, a marker’s hole, a small gap, a side
   const open = classifyHoles({ count: tube.length / 3, positions: Float32Array.from(tube) }, [{ number: 9, across: 8, perimeter: 8 * Math.PI, centre: [20, 20, 0] }])
   assert.equal(open[0].kind, 'bore', JSON.stringify(open[0]))
   assert.ok(Math.abs(open[0].normal[2]) > 0.95)
+})
+
+test('a marker’s hole told by the scans’ marker files, not by its shape (K52)', () => {
+  const c = rawCloud(plate, { spacing: 0.3, seed: 5, table: null })
+  const holes = [
+    { number: 1, across: 8, perimeter: 8 * Math.PI, centre: [20, 20, 8] },
+    // Round and a marker's size, at no listed marker.
+    { number: 2, across: 11, perimeter: 11 * Math.PI, centre: [45, 25, 8] },
+    { number: 3, across: 5, perimeter: 5 * Math.PI, centre: [50, 8, 8] },
+    // As Revo Scan's own meshes have them: ragged, a little off its middle. Told by its shape it is no marker's.
+    { number: 4, across: 17.9, perimeter: 53.8, centre: [35, 12.4, 8] },
+    // An opening round several markers is no marker's hole.
+    { number: 5, across: 40, perimeter: 140, centre: [35, 12, 8] },
+  ]
+  const kinds = (listed) => classifyHoles(c, holes, { fillUnder: 8, listed }).map((h) => h.kind)
+  assert.deepEqual(kinds(null), ['bore', 'marker', 'marker', 'unscanned', 'unscanned'])
+  const markers = [{ k: 0, centre: [35, 11, 8.1], normal: [0, 0, 1] }]
+  assert.deepEqual(kinds({ markers, every: true }), ['bore', 'unscanned', 'gap', 'marker', 'unscanned'])
+  // A scan without its marker file may have holes no file lists: those by their shape still.
+  assert.deepEqual(kinds({ markers, every: false }), ['bore', 'marker', 'marker', 'marker', 'unscanned'])
+  // Each scan's own file, where the scan stands.
+  const dir = path.join(tmp, 'listed')
+  fs.mkdirSync(path.join(dir, 'input'), { recursive: true })
+  fs.writeFileSync(path.join(dir, 'input', 'a.mkf'), writeMarkerFile([[1, 2, 3]]))
+  const scans = [{ k: 0, name: 'a.ply' }, { k: 1, name: 'b.ply' }]
+  assert.deepEqual([markersListed(dir, scans).every, markersListed(dir, scans.slice(0, 1)).every, markersListed(dir, scans.slice(1))], [false, true, null])
 })
 
 test('a fill by size leaves the bores’ ends open; by kind, takes those alone', async () => {

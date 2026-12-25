@@ -7,6 +7,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Holes where markers were.** Where a scan comes with its marker file, *Remove
+  marker dots* now fills the round holes Revo Scan leaves in place of the
+  markers, and a mesh's hole is called a marker's by that file, no longer by its
+  shape alone: bores and gaps of a marker's size are not taken for one.
+
 - **Studio's panels where you want them.** Objects and History, the tool's box,
   and Accuracy and Shape are dragged by their heads to the left or the right,
   or into a window of their own for a second screen. The small button in each

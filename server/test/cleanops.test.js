@@ -542,6 +542,28 @@ test('a Revo marker: its flat disc on a curved part found by none of the searche
   }
 })
 
+test('a Revo marker cut out and its place left empty: the hole filled from its marker file, not one at the scan’s edge (K52)', () => {
+  // The same cylinder, 11 mm empty at the middle and at its edge.
+  const R = 40
+  const pts = []
+  for (let y = -15; y <= 15; y += 0.25) for (let x = -15; x <= 15; x += 0.25) if (Math.hypot(x, y) >= REVO_FILL / 2 && Math.hypot(x, y - 15) >= REVO_FILL / 2) pts.push(x, y, Math.sqrt(R * R - x * x) - R)
+  const cloud = { count: pts.length / 3, positions: Float32Array.from(pts) }
+  assert.equal(findDots(cloud).dots.length, 0, 'wider than any sticker the search by shape looks for')
+  const markers = [[0, 0, 0], [0, 15, 0]].map((centre) => ({ k: 0, centre, normal: [0, 0, 1] }))
+  const r = OPS.markers.apply(cloud, OPS.markers.check({}), { markers })
+  assert.deepEqual([r.did.fromFiles, r.did.taken], [1, 1])
+  const P = r.cloud.positions
+  let filled = 0
+  for (let i = 0; i < r.cloud.count; i++) {
+    if (Math.hypot(P[3 * i], P[3 * i + 1]) >= 5) continue
+    filled++
+    assert.ok(Math.abs(Math.hypot(P[3 * i], P[3 * i + 2] + R) - R) < 0.05)
+  }
+  assert.ok(filled > 800, `${filled} points in the hole`)
+  // Its place alone, no normal in the file: the surface's round it.
+  assert.equal(OPS.markers.apply(cloud, OPS.markers.check({}), { markers: markers.map((m) => ({ ...m, normal: null })) }).did.taken, 1)
+})
+
 test('the nearest point found ring by ring is the one a search of every cell within reach finds, ties and all', () => {
   let r = 77
   const R = () => (r = (r * 1664525 + 1013904223) % 4294967296) / 4294967296

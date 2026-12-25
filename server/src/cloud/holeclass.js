@@ -4,8 +4,9 @@
 // what the scan missed and leaves what the part has.
 // - bore: round, with a wall going in from its rim (a drilled or cast hole's
 //   open end): left open, whatever its size, as a modelling run leaves it.
-// - marker: round, a sticker's size (2.5 to 14 mm), no wall: what another
-//   program's marker removal left.
+// - marker: what another program's marker removal left. Where every scan has
+//   its marker file (K52), a hole with a listed marker in its middle, and no
+//   other; else by its shape: round, a sticker's size (2.5 to 14 mm), no wall.
 // - gap: under the fill size, no wall: a place the scanner missed.
 // - unscanned: larger, a side never seen: listed, filled only when asked.
 
@@ -14,12 +15,17 @@ import { Grid, eigen3, spacingOf } from './grid.js'
 
 export const HOLE_KINDS = ['bore', 'marker', 'gap', 'unscanned']
 
+/** A listed marker's hole (mm): no wider than this, its middle no further than this from the marker's place (K52). */
+const LISTED_ACROSS = 20
+const LISTED_OFF = 2.5
+
 /**
  * holes: [{ number, across, perimeter, centre }] (the engine's preview). Returns them with { kind, normal, round (the
  * perimeter over a circle's of that width), wall (the share of the rim's turn a wall was seen on) }. fillUnder: the
- * fill's size, mm.
+ * fill's size, mm. listed: { markers: [{ centre }] (markerfile.js markersListed: where the scans' own files say each
+ * was), every (each scan has a file, so a hole at none of them is no marker's, whatever its shape) } or null.
  */
-export function classifyHoles(cloud, holes, { fillUnder = 8 } = {}) {
+export function classifyHoles(cloud, holes, { fillUnder = 8, listed = null } = {}) {
   if (!holes?.length) return []
   const P = cloud.positions
   const n = cloud.count
@@ -87,9 +93,10 @@ export function classifyHoles(cloud, holes, { fillUnder = 8 } = {}) {
         if (w >= 7 / 12) nrm = a
       }
     }
-    const isRound = round !== null && round <= 1.25
+    const isRound = round !== null && round <= 1.25 && !listed?.every
+    const atListed = h.across >= 2.5 && h.across <= LISTED_ACROSS && Boolean(listed?.markers.some((m) => Math.hypot(m.centre[0] - c[0], m.centre[1] - c[1], m.centre[2] - c[2]) <= LISTED_OFF))
     // A bore's end at an open edge has a ragged rim: with its wall seen all round, roundish is enough.
-    const kind = round !== null && round <= 1.5 && wall >= 7 / 12 ? 'bore' : isRound && h.across >= 2.5 && h.across <= 14 ? 'marker' : h.across <= fillUnder ? 'gap' : 'unscanned'
+    const kind = atListed ? 'marker' : round !== null && round <= 1.5 && wall >= 7 / 12 ? 'bore' : isRound && h.across >= 2.5 && h.across <= 14 ? 'marker' : h.across <= fillUnder ? 'gap' : 'unscanned'
     return { ...h, kind, normal: nrm.map((x) => +x.toFixed(4)), round, wall: +wall.toFixed(2) }
   })
 }

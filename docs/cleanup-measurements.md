@@ -2350,6 +2350,43 @@ Where the disc lay over 0.05 mm off, the median came down from 0.110 to
 with colour, is worse on the few rings smooth enough to judge. Most of the
 step's time is still the search that finds nothing on these scans.
 
+**Holes (24 December).** What was said above, that Revo Scan fills every
+marker's place, holds for some of its clouds only. Fewer than 12 points lie
+within 5.5 mm of a listed marker, with surface near, at 369 places in its fused
+clouds; most (265) are at the scan's edge, where the mat was cut away. The
+search by shape finds none: it looks for holes up to 9 mm, these are 11.
+
+On its meshes: the rims of all 41 `meshs/*.ply` that have any, with a `marker_framework.mkf`
+beside it, 6,245 of them. Marker's holes by the files: the rim goes round a
+listed marker (10 of 12 directions, three quarters of it 4 to 8 mm out).
+
+| Told | Of the 107 | Others called markers' |
+|---|---|---|
+| By shape (before) | 64 (36 taken for bores' ends) | 1,504 |
+| By the marker files | 107 | 2 (both a marker's hole the scan's edge cuts) |
+
+A hole of one marker is 10.6 to 18.4 mm across, its middle within 1.9 mm of
+the listed place; the next openings with a marker in them have it 4 mm and
+more off, or are over 20 mm. The lines are drawn at 20 mm and 2.5 mm.
+
+On its clouds, the holes with surface in 10 of 12 directions, filled:
+
+| Scan | Holes filled | Points added | Time |
+|---|---|---|---|
+| 3c369296, Fused 1 | 3 of 3 | 3,015 | 0.3 s |
+| 87d7cd26 | 3 of 3 | 781 | 0.1 s |
+| b33f7c38, Fused 1128_1 | 35 of 35 | 92,424 | 2.2 s |
+| d7802840 | 35 of 35 | 32,127 | 0.9 s |
+| e1f6f02a | 20 of 20 | 14,771 | 0.2 s |
+| f3759c9c | 8 of 8 | 3,145 | 0.2 s |
+
+How true the filling is: 179 holes of the same size cut where these scans had
+surface, filled, the points taken out against it: 0.023 mm off (median of the
+holes' medians), 0.119 for nine in ten, 1.87 at worst, across an edge of the
+part. Where the ring round a hole lies within 0.1 mm (root mean square) of one
+curve, 3 of 152 were over 0.1 mm off; past it 17 of 27, so those are listed as
+doubtful.
+
 
 ## K58 · Alignment steady whatever the sample
 

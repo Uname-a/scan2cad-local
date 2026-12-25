@@ -60,6 +60,9 @@ function around(cloud, grid, c, n, reach) {
   return out
 }
 
+/** Of the points round a place (around), the ring just outside a cut of radius R, on the surface (near it along the normal): what its place is filled from. */
+const ringOf = (near, R) => near.filter((p) => p.r > R + 0.2 && p.r < R + 2.5 && Math.abs(p.h) < 0.8)
+
 /** The size of the list nearest d, if within a third of it; else null. */
 const sizeFor = (d, sizes) => {
   const s = sizes.reduce((best, x) => (Math.abs(x - d) < Math.abs(best - d) ? x : best), sizes[0])
@@ -339,29 +342,49 @@ export function findDotsOffBase(cloud, opts = {}) {
 /** Across, mm, the flat disc of points Revo Scan lays where it cut a marker out: the same layout each time (K52). */
 export const REVO_FILL = 11
 
+/** Of twelve directions round a listed marker's empty place, how many must hold surface for it to be a hole in the part. */
+const ROUND_IT = 10
+/**
+ * The surface round such a hole lies this far (mm, root mean square) off the one curve laid through it at most, or its
+ * filling is doubtful: of 179 holes cut into Revo's scans where they had surface, 3 of the 152 under it were filled
+ * over 0.1 mm off, 17 of the 27 over it.
+ */
+const RING_OFF = 0.1
+
 /**
  * The markers a scan's marker file lists (markerfile.js markersPlaced) as dots, where the cloud has a surface there.
  * On Revo's scans nothing of a marker is left to find (K52): each is a flat disc 11 mm across, flat where the part is
- * curved. Taken across the disc and a little past, as deep as the disc lies off the surface round it, and filled again
- * from that surface.
+ * curved, or, saved without them, a hole as wide. Taken across the disc and a little past, as deep as the disc lies off
+ * the surface round it, and filled again from that surface. A hole (open: true) only with the surface going round it:
+ * at the edge of a scan, or where the mat was cut away, a listed marker's place is no hole in the part.
  */
 export function dotsFromFiles(cloud, markers, spacing = null) {
   if (!markers?.length || !cloud.count) return []
   const sp = spacing ?? spacingOf(cloud.positions, cloud.count)
   const grid = gridFor(cloud, sp)
+  const P = cloud.positions
   const out = []
   for (const m of markers) {
     let k = 0
     grid.near(m.centre[0], m.centre[1], m.centre[2], REVO_FILL / 2, () => k++)
-    if (k < 12) continue
+    const hole = k < 12
     let normal = m.normal
     if (!normal) {
       const list = []
-      grid.near(m.centre[0], m.centre[1], m.centre[2], REVO_FILL / 2 + 2, (i) => list.push(i))
-      normal = quadricOf(cloud.positions, list)?.frame.n ?? null
+      grid.near(m.centre[0], m.centre[1], m.centre[2], REVO_FILL / 2 + (hole ? 3 : 2), (i) => list.push(i))
+      normal = quadricOf(P, list)?.frame.n ?? null
     }
     if (!normal) continue
-    out.push({ centre: m.centre.map((x) => +x.toFixed(3)), normal: normal.map((x) => +x.toFixed(4)), d: 6, cut: REVO_FILL, depth: 1.5, how: 'file', doubtful: false, score: 0 })
+    let doubtful = false
+    if (hole) {
+      const R = REVO_FILL / 2 + 0.5
+      const ring = ringOf(around(cloud, grid, m.centre, normal, R + 3), R)
+      const seen = new Set(ring.map((p) => Math.floor(((Math.atan2(p.y, p.x) + Math.PI) / (2 * Math.PI)) * 12) % 12))
+      const surface = seen.size >= ROUND_IT ? quadricOf(P, ring.map((p) => p.i)) : null
+      if (!surface) continue
+      doubtful = Math.sqrt(ring.reduce((s, p) => s + surface.at(P[3 * p.i], P[3 * p.i + 1], P[3 * p.i + 2]) ** 2, 0) / ring.length) > RING_OFF
+    }
+    out.push({ centre: m.centre.map((x) => +x.toFixed(3)), normal: normal.map((x) => +x.toFixed(4)), d: 6, cut: REVO_FILL, depth: 1.5, how: 'file', ...(hole ? { open: true } : {}), doubtful, score: 0 })
   }
   return out
 }
@@ -385,8 +408,7 @@ export function takeDots(cloud, dots, { offset = 0.5, fill = true, spacing = nul
     // A hole is filled to its rim; a dot cut out to its outer edge (what stands proud) and the offset past it.
     const R = dot.how === 'hole' ? dot.hole / 2 : (dot.cut ?? dot.d) / 2 + offset
     const near = around(cloud, grid, dot.centre, dot.normal, R + 3)
-    // The ring outside the cut, on the surface (near it along the normal).
-    const ringPts = near.filter((p) => p.r > R + 0.2 && p.r < R + 2.5 && Math.abs(p.h) < 0.8)
+    const ringPts = ringOf(near, R)
     const surface = ringPts.length >= 12 ? quadricOf(P, ringPts.map((p) => p.i)) : null
     if (!surface) continue
     // The cut: within the radius and within half a millimetre of the surface (a sticker, not the part beneath an edge);

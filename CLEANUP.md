@@ -107,7 +107,7 @@ what the review of 2 December found.
 | K49 An audit of the cleanup's code | done; P1s and P2s fixed | C8, F7–F10 |
 | K50 Clouds without normals, measured | built | the same within 0.2 points |
 | K51 Large clouds and large parts, measured | built | 20 million points in 3.5 GB, the view at 144 frames a second |
-| K52 Marker files for dots and holes | built | Revo's discs taken from its files; the hole half not built |
+| K52 Marker files for dots and holes | built | Revo's discs, and the holes it leaves, taken from its files |
 | K53 Colour on the mesh | built, in the 3MF too since 24 December | the view |
 | K54 A page to pick pairs for mesh pieces | built | through a cleanup: placed there by shape, marker dots or three points |
 | K55 A cloud as OBJ | built |  |
@@ -801,9 +801,19 @@ In three groups: what is wrong now, what is missing, what could be better.
   The discs off the surface round them, median, before and after, on six
   scans: 0.131 to 0.013 mm, 0.055 to 0.010, 0.033 to 0.011, 0.031 to 0.021,
   0.014 to 0.004, and one worse, 0.075 to 0.102 on 8 markers
-  ([measurements](docs/cleanup-measurements.md#k52)). Not built: a hole at a
-  listed marker told as a marker's hole; Revo fills them, so there is none on
-  its scans.
+  ([measurements](docs/cleanup-measurements.md#k52)).
+  **Done (24 December), the first half.** Revo Scan does not always fill
+  them: six of its clouds have 104 holes 11 mm across in the part where a file
+  lists a marker, and five of its meshes have the rims of 107. Where every scan has its marker
+  file, a mesh's hole is a marker's when a listed marker lies in its middle,
+  and no other is, whatever its shape: on Revo's 41 meshes with holes, 107 of
+  107 told and 2 more called so that the edge of the scan cuts (by shape, 64
+  told and 1,504 others called markers' holes). On a cloud the markers step
+  now fills such a hole from the surface round it, where that goes round it:
+  104 of 104, the rest lying at a scan's edge. Filled holes cut where the
+  surface was known lay 0.023 mm off it (median of 179); where the ring round
+  one does not lie on one curve it is listed as doubtful. Not tried: files of
+  another maker than Revo.
 - **K53 · Colour on the mesh · Both · S · P3.** The points keep their
   colour (K2); `meshing.js` gives the mesh none. Checked first; then each
   vertex takes the colour of the points nearest it, written in PLY, GLB,

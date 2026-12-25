@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { rng } from '../bench/shapes.js'
-import { ROUTE_REACH, closeOpenChains, compareScore, faceExtents, missedFeatures, profileAngle, profileCombos, sketchSamples, solidRegions, turnedAxis } from '../src/profile.js'
+import { ROUTE_REACH, TURNED_PERHAPS, closeOpenChains, compareScore, faceExtents, missedFeatures, profileAngle, profileCombos, sketchSamples, solidRegions, turnedAxis } from '../src/profile.js'
 
 test('what a part lacks of its scan: the deep patches the engine calls a feature, near and past its reach', () => {
   const patch = (depth, kind = 'feature') => ({ kind, depth, area: 12 })
@@ -27,7 +27,7 @@ test("a body's share of the scan within ±T from the comparison alone: the point
 test('the combinations worth reading: every pair and all three extrudes, the revolve trimmed when it is best; none for a part beyond the route', () => {
   const three = [{ axis: 'x', withinT: 60 }, { axis: 'z', withinT: 40 }, { axis: 'y', withinT: 30 }]
   const a = profileCombos(three)
-  assert.equal(a.beyond, false)
+  assert.equal(a.poor, false)
   // Three pairs and the three together, each joined and intersected.
   assert.equal(a.combos.length, 8)
   assert.deepEqual(a.combos[0], { op: 'join', axes: ['x', 'z'] })
@@ -38,9 +38,23 @@ test('the combinations worth reading: every pair and all three extrudes, the rev
   // A revolve not the best is not trimmed.
   assert.ok(!profileCombos([{ axis: 'z', withinT: 50 }, { axis: 'turned', withinT: 40 }]).combos.some((c) => c.axes.includes('turned')))
   // The gear: its best profile 2.7 % — beyond the route, nothing more read.
-  assert.deepEqual(profileCombos([{ axis: 'z', withinT: 2.7 }, { axis: 'y', withinT: -1 }]), { combos: [], beyond: true })
-  assert.equal(profileCombos([{ axis: 'z', withinT: ROUTE_REACH }]).beyond, false)
-  assert.deepEqual(profileCombos([]), { combos: [], beyond: false })
+  assert.deepEqual(profileCombos([{ axis: 'z', withinT: 2.7 }, { axis: 'y', withinT: -1 }]), { combos: [], poor: true })
+  assert.equal(profileCombos([{ axis: 'z', withinT: ROUTE_REACH }]).poor, false)
+  assert.deepEqual(profileCombos([]), { combos: [], poor: false })
+})
+
+test('the best profile a little under the route’s reach: the few combinations that could bring it over, no others', () => {
+  // Three views of 19 % each: together they may fit up to 57 %, and any two of them 38 %.
+  const near = profileCombos([{ axis: 'x', withinT: 19.9 }, { axis: 'y', withinT: 18 }, { axis: 'z', withinT: 12 }])
+  assert.equal(near.poor, true)
+  assert.deepEqual(near.combos, [
+    { op: 'join', axes: ['x', 'y', 'z'] },
+    { op: 'intersect', axes: ['x', 'y', 'z'] },
+    { op: 'join', axes: ['x', 'y'] },
+    { op: 'intersect', axes: ['x', 'y'] },
+  ])
+  // A body that was refused, or of several solids unread, adds nothing.
+  assert.deepEqual(profileCombos([{ axis: 'x', withinT: 12 }, { axis: 'y', withinT: 7.9 }, { axis: 'z', withinT: -1 }]).combos, [])
 })
 
 /** A cloud from [[x, y, z, nx, ny, nz], …]. */
@@ -79,6 +93,22 @@ test('a turned part: the axis its sides turn round found, off the origin; a bloc
   for (let x = -20; x <= 20; x += 1) for (let y = -10; y <= 10; y += 1) pts.push([x, y, 10, 0, 0, 1])
   assert.equal(turnedAxis(cloudOf(pts)), null)
   assert.equal(turnedAxis(null), null)
+})
+
+test('a part that not quite enough of its sides say is turned: none as it is asked, its axis where nothing else fits', () => {
+  // The shaft on a square flange, 28 mm a side, whose points are this share of the shaft's.
+  const shaft = shaftCloud()
+  const on = (share) => {
+    const n = Math.round((share * shaft.count) / 4)
+    const flange = Array.from({ length: n }, (_, k) => [-14 + (28 * k) / (n - 1), 1 + (k % 9)]).flatMap(([s, z]) => [[s, -14, z, 0, -1, 0], [s, 14, z, 0, 1, 0], [-14, s, z, -1, 0, 0], [14, s, z, 1, 0, 0]])
+    return cloudOf([...Array.from({ length: shaft.count }, (_, k) => [...shaft.positions.slice(3 * k, 3 * k + 3), ...shaft.normals.slice(3 * k, 3 * k + 3)]), ...flange])
+  }
+  assert.ok(turnedAxis(on(0.45)).share > 0.6)
+  assert.equal(turnedAxis(on(0.8)), null)
+  const t = turnedAxis(on(0.8), TURNED_PERHAPS)
+  assert.ok(t.axis === 2 && t.share > 0.5 && t.share < 0.6 && Math.hypot(...t.center) < 0.05, JSON.stringify(t))
+  // More flange than shaft: not even perhaps.
+  assert.equal(turnedAxis(on(1.5), TURNED_PERHAPS), null)
 })
 
 test('a turned part on a rough scan: its normals off by some degrees each are averaged before they are asked; a rough block is none still', () => {

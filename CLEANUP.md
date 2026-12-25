@@ -1627,6 +1627,23 @@ on the strip or in the stage it belongs to.
   16 % of a mesh that its scanner's program made up. A part true to the scan
   cannot. The measure is not changed; whether made-up surface is to count is
   yours to say.
+  **f3759c9c no longer by chance (25 December).** Its 83 % had become 22 %: a run
+  whose engine froze went on from its save, and there the engine puts the scan's
+  middle elsewhere, so the same levels fitted 22.2 % of the scan and not 0.3, just
+  over the 20 % under which surfaces were tried. A run of the built-in route cut
+  short before its part is built prepares its scan again now, and comes out as one
+  that was not. Surfaces are tried under 60 % and kept where they win by the more,
+  the better the profiles fit, 10 points at 60 %; the scan in slabs too where one
+  body over the whole wins but fits under 90 %; a part that 45 % of its sides say is
+  turned, and not 60, as one more candidate where nothing else fits. **Before a merge that can reach the built-in route, the
+  cleanup or the engine's pin, run `node bench/captures.mjs`** (from `server/`): it
+  builds the captures and ends with an error where one is worse than the figures in
+  `bench/captures.json` (`server/bench/README.md`).
+  f3759c9c is at 83.4 % again, and 44a8ac6f better than it was (57.5 % within 0.1 mm,
+  50.1 before). Cleaned by hand, f3759c9c gained more, 29 to 87 %, so its raw
+  capture is behind the hand's now. 72f3b78a's figures of 24 and 25 December
+  were a run's that went through and a frozen one's (50.0 % and 51.2); it is made of
+  surfaces now and fits 59.6 %.
   **Left.** 3aed2317, turned over two thirds of its sides alone, has no form in
   the route; the 20 % limit f3759c9c falls on either side of; from the engine, a
   patch over a wide rim that is not flat.

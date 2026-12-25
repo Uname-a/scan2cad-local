@@ -471,6 +471,40 @@ test('the pipeline: a comparison that holds the page past every limit costs the 
   assert.ok(fs.existsSync(path.join(dir, 'out', 'part.step')), fs.readdirSync(path.join(dir, 'out')).join(' '))
 })
 
+test('a run of the built-in route cut short before its part is built prepares its scan again, as one never cut short; any other goes on from its save (K80)', async () => {
+  const { preparesAgain } = await import('../src/pipeline.js')
+  const cp = { result: {}, tol: { T: 0.1 }, turns: 0, usage: null }
+  assert.equal(preparesAgain(cp), true)
+  assert.equal(preparesAgain(null), false)
+  assert.equal(preparesAgain({ ...cp, modelled: true }), false)
+  assert.equal(preparesAgain({ ...cp, turns: 4 }), false)
+  assert.equal(preparesAgain({ ...cp, usage: { cost: 0.1 } }), false)
+  assert.equal(preparesAgain(cp, { useLlm: true }), false)
+  assert.equal(preparesAgain(cp, { job: { handed: {} } }), false)
+  assert.equal(preparesAgain(cp, { job: { changedSince: ['hints'] } }), false)
+
+  // Frozen in its first sketch: the scan is opened from its file again, not the project saved before modelling.
+  const dir = fs.mkdtempSync(path.join(tmp, 'job-'))
+  for (const d of ['input', 'out']) fs.mkdirSync(path.join(dir, d))
+  fs.writeFileSync(path.join(dir, 'input', 'part.stl'), 'solid part\nendsolid part\n')
+  const settings = new Settings(path.join(dir, 'settings.json'))
+  settings.update({ pipeline: { useLlm: false } })
+  const lines = []
+  const stages = []
+  const save = () => {
+    fs.writeFileSync(path.join(dir, 'checkpoint.bananascan'), 'project')
+    fs.writeFileSync(path.join(dir, 'checkpoint.json'), JSON.stringify({ ...cp, result: { id: 'j', name: 'part', prep: [], warnings: [] }, bounds: { min: [0, 0, 0], max: [10, 10, 10] } }))
+  }
+  save()
+  const seen = []
+  const engine = { tools: new Map(), hasTool: () => false, ensurePage: async () => {}, call: async (name) => (seen.push(name), Promise.reject(Object.assign(new Error('stop here'), { code: 'test_stop' }))) }
+  await runPipeline({ id: 'j', name: 'part', dir, resume: true }, { engine, settings, log: (m) => lines.push(m), stage: (n) => stages.push(n) }).catch((e) => e)
+  assert.equal(stages[0], 'ingest', stages.join(' '))
+  assert.ok(!seen.includes('project_load'), seen.join(' '))
+  assert.ok(lines.some((l) => /its scan is prepared again/.test(l)), lines.join('\n'))
+  assert.equal(fs.existsSync(path.join(dir, 'checkpoint.json')), false, 'the save it did not go on from is gone')
+})
+
 // ---- a change to a finished part (pipeline.js runEdit)
 
 /** A finished part, a stand-in engine that freezes where freeze(name, args) says, and runEdit on it, stopped at its export. */

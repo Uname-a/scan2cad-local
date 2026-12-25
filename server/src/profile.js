@@ -117,6 +117,12 @@ export function turnedAxis(cloud, { maxPoints = 40000, side = 0.3, minShare = 0.
   return turned(read.map((s, a) => (s.L.length < 50 ? null : { ...meetingOf(sidesOf({ ...all, normals: evened(all, s.thr) }, a, side), a), over: s.thr })))
 }
 
+/**
+ * What turnedAxis asks where no profile fits well (pipeline.js): a revolve costs seconds there and is kept only where it
+ * fits better, and a share just missed would else decide it, as 3aed2317's 53 % did: its part 2 % then, 48 % turned.
+ */
+export const TURNED_PERHAPS = { minShare: 0.45 }
+
 /** Each step-th point of a cloud, with its normal. */
 function every({ positions: P, normals: N, count }, step) {
   const n = Math.ceil(count / step)
@@ -1099,20 +1105,25 @@ export function snapSummary(snaps) {
   return `${snaps.length} face${snaps.length === 1 ? '' : 's'} snapped (${[...by].map(([w, n]) => `${n} ${w}`).join(', ')}), by ${Math.round(most * 1000) / 1000}° at most, moving the outline ${Math.round(moved * 1000) / 1000} mm at most`
 }
 
-/** Under this share of the scan within ±T, the best single profile says the part is beyond the built-in route. */
+/** Under this share of the scan within ±T, the best of the profiles, or of them combined, says the part is beyond the built-in route. */
 export const ROUTE_REACH = 20
+
+/** Combinations tried where the best single profile fits under ROUTE_REACH: each costs a minute or two on a large scan. */
+const COMBOS_POOR = 4
 
 /**
  * The combinations of the route's bodies worth reading against the scan,
  * given the single ones tried ([{ axis, withinT }], best first): each pair
  * of extruded profiles and all three, joined and intersected; the revolve,
- * when it is the best, trimmed by each extruded one. None when the best
- * single profile fits under reach % of the scan: such a part (teeth, ribs,
- * a casting) is beyond the route, and on a large scan each combination
- * costs a minute or two to read.
+ * when it is the best, trimmed by each extruded one. A combination's surface
+ * is made of its bodies' own, so it fits no more of the scan than they do
+ * together: where the best single profile fits under reach % (poor), only
+ * those that could come to reach are given, the few most likely first, and
+ * none of a part of teeth, ribs or cast shapes, whose profiles fit next to
+ * nothing (a gear's best 2.7 %).
  */
 export function profileCombos(tried, { reach = ROUTE_REACH } = {}) {
-  if (!tried.length || tried[0].withinT < reach) return { combos: [], beyond: tried.length > 0 }
+  if (!tried.length) return { combos: [], poor: false }
   const keys = tried.map((t) => t.axis)
   // The mid-section profiles ('x', 'y', 'z'); the levels (AUDIT Q5) have keys of their own: 'z levels'.
   const axes = keys.filter((x) => x.length === 1)
@@ -1123,5 +1134,8 @@ export function profileCombos(tried, { reach = ROUTE_REACH } = {}) {
   // A part's levels along one axis trimmed by the mid-section profile across
   // another: a stacked plate whose edges are chamfered seen from the side.
   for (const l of keys.filter((x) => x.endsWith(' levels'))) for (const x of axes.filter((x) => x !== l[0])) combos.push({ op: 'intersect', axes: [l, x] })
-  return { combos, beyond: false }
+  if (tried[0].withinT >= reach) return { combos, poor: false }
+  const fits = new Map(tried.map((t) => [t.axis, Math.max(0, t.withinT)]))
+  const most = (c) => c.axes.reduce((n, x) => n + fits.get(x), 0)
+  return { combos: combos.filter((c) => most(c) >= reach).sort((p, q) => most(q) - most(p)).slice(0, COMBOS_POOR), poor: true }
 }

@@ -13,7 +13,7 @@
 import { t } from '../i18n.js'
 import { dropSketch, initSketcher, openSketch, sketchKey } from '../sketcher.js'
 import { edgesOnSheet } from '../sketchpart.js'
-import { liesAsDrawn, openingCut, playOp, scanCut, sheetOf, vanished } from '../sketchmath.js'
+import { liesAsDrawn, nearOf, openingCut, playOp, scanCut, sheetOf, vanished } from '../sketchmath.js'
 import { ask, fail, notify } from '../ui.js'
 import { api } from './api.js'
 import { call, emit, featureFull, on, refreshShape, save, session } from './session.js'
@@ -26,7 +26,7 @@ const FOLD = 40
 /** And after so many marks: the engine keeps the last 100. */
 const MARKS = 80
 /** The engine calls a step is made of: quick ones, given up where they never come back. */
-const STEP = /^(reverse_sketch_edit|reverse_section_(stack|outline)|reverse_body_(section|describe))$/
+const STEP = /^(reverse_sketch_(edit|candidates)|reverse_section_(stack|outline)|reverse_body_(section|describe))$/
 /** In place of the mark before a sketch made just now, once the engine it was taken in is gone: no such mark, so Cancel takes the sketch out by hand. */
 const GONE = 'gone'
 
@@ -144,7 +144,7 @@ function solve({ ops, seq, cut }) {
       }
     }
     const f = await wholeNow(now)
-    return { sheet: sheetOf(f, now.done.at(-1)?.answer), ...(refused ? { refused } : {}), ...(cut ? { cut: await cutAt(now, cut.offset) } : {}) }
+    return { sheet: sheetOf(f, now.done.at(-1)?.answer, await nearOf(tool, f)), ...(refused ? { refused } : {}), ...(cut ? { cut: await cutAt(now, cut.offset) } : {}) }
   })
   work = run.catch(() => {})
   return run
@@ -303,6 +303,8 @@ export function initSketchEdit() {
     done,
     cancel,
     partPieces,
+    // Not waited for: a report without them is still right about the part.
+    chosen: (sketch, chosen) => chosen.length && api('chosen', { body: { sketch, chosen } }).catch(() => {}),
     show: () => {
       hold(true)
       $('#sk-sheet').focus({ preventScroll: true })

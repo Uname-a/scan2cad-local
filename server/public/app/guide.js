@@ -7,6 +7,8 @@ import { t } from '../i18n.js'
 import { CLEAN_SHORTCUTS, SHORTCUTS } from '../keys.js'
 import { MOUSE_STYLES } from '../navstyles.js'
 import { fail, menu, notify } from '../ui.js'
+import { showWhereIs } from '../whereis.js'
+import { studioKeyRows } from './studiokeys.js'
 import { mouseStyle } from './view.js'
 
 // Help on the page: the app's diagnostics bundle (AUDIT U15; the desktop has it in its Help menu too), and the storage view.
@@ -38,12 +40,14 @@ async function openWhatsNew() {
 /** Help › Keyboard: the app's keys, and the 3D view's as the chosen program has them. */
 export function openKeys() {
   const m = MOUSE_STYLES[mouseStyle()]
+  const studio = state?.settings?.ui?.level === 'engineer' ? studioKeyRows(state.settings.ui.toolKeys) : []
   const table = (rows) => `<table class="keys"><tbody>${rows.map(([keys, what]) => `<tr><th><kbd>${esc(t(keys))}</kbd></th><td>${esc(t(what))}</td></tr>`).join('')}</tbody></table>`
-  const html = `${table(SHORTCUTS)}<h3>${esc(t('In the 3D view, as in {program}', { program: m.label }))}</h3>${table(m.keys)}<h3>${esc(t('In Clean the scan, as in Revo Scan'))}</h3>${table(CLEAN_SHORTCUTS)}`
+  const html = `${table(SHORTCUTS)}<h3>${esc(t('In the 3D view, as in {program}', { program: m.label }))}</h3>${table(m.keys)}<h3>${esc(t('In Clean the scan, as in Revo Scan'))}</h3>${table(CLEAN_SHORTCUTS)}${studio.length ? `<h3>${esc(t('In Studio, its tools'))}</h3>${table(studio)}` : ''}`
   openSheet(t('Keyboard'), (body) => (body.innerHTML = html))
 }
 $('#h-guide').onclick = () => openGuide()
 $('#h-keys').onclick = () => openKeys()
+$('#h-where').onclick = () => showWhereIs()
 $('#h-new').onclick = () => openWhatsNew().catch(fail)
 
 /** After an update: What's new offered once, in a quiet note; the first start only remembers the version. */

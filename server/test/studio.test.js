@@ -13,6 +13,8 @@ import { BY_MODEL, AUTOSAVE_FILE, didLine, QUIET_MS, Studio, toolChanges, toolLi
 import { ENGINE_EDIT_FILE, studioNote } from '../src/pipeline.js'
 import { readRefusals } from '../src/studiorefusals.js'
 
+import { dimension, fitted } from './madeupevidence.js'
+
 const SOLID = { bodies: [{ closed: true, solids: 1 }] }
 const refusal = (code, message) => Object.assign(new Error(`${code}: ${message}`), { code })
 const code = (c) => (e) => e.code === c
@@ -338,6 +340,45 @@ test('the part’s shape: its files, faces, colours and fit; the latest two kept
   assert.equal(studio.state().job, 'j1')
   await studio.discard('j1')
   assert.deepEqual([fs.existsSync(path.join(dir, 'studio')), fs.existsSync(path.join(dir, AUTOSAVE_FILE))], [false, false])
+})
+
+test('a session slow to save is saved at a pause, not between one change and the next, and after two minutes all the same (PARITY.md X1)', async () => {
+  const put = []
+  const slow = 8000
+  const r = rig({ limits: { later: (fn, ms) => void put.push([fn, ms]) }, answer: (name) => void (name === 'project_save' && (r.clock.t += slow)) })
+  const { studio, saves, clock } = r
+  const change = async (name) => {
+    await studio.call('j1', 'reverse_feature_add', add(name))
+    await studio.shape('j1')
+    await studio.work
+  }
+  await studio.open('j1')
+  await change('A')
+  assert.deepEqual([saves.length, put.length], [1, 0], 'the first: it is not known yet to be slow')
+  await change('B')
+  await change('C')
+  assert.deepEqual([saves.length, put.map((p) => p[1])], [1, [2 * slow, 2 * slow]])
+  // The pause has come, but a step is under way: later again. Then nothing is.
+  const step = studio.call('j1', 'reverse_feature_list')
+  put.at(-1)[0]()
+  await step
+  assert.deepEqual([saves.length, put.length], [1, 3])
+  put.at(-1)[0]()
+  await studio.work
+  assert.equal(saves.length, 2)
+  // Saved as it stands: a late call saves nothing more.
+  put[0][0]()
+  await studio.work
+  assert.equal(saves.length, 2)
+  await change('D')
+  clock.t += 2 * 60 * 1000 + 1
+  await change('E')
+  assert.equal(saves.length, 3)
+  // Left with a change not saved yet: saved as it is left.
+  await change('F')
+  await studio.leave()
+  assert.equal(saves.length, 4)
+  assert.equal(studio.view('j1').autosave, true)
 })
 
 test('update the part: saved where a change by hand is taken from, queued as one, and the session over', async () => {
@@ -666,4 +707,42 @@ test('what the engine refuses or cannot build is counted beside the part, once; 
     ['failed', null, 'extrude', 'Nothing to pull.', null],
   ])
   assert.ok(kept.every((x) => typeof x.at === 'string'))
+})
+
+test('a dimension comes with its own ±, and an element is asked for once as it is fitted (CAPTURE.md Y94)', async () => {
+  const flat = (z) => Array.from({ length: 900 }, (_, i) => [(i % 30) - 15, Math.floor(i / 30) - 15, z + 0.01 * Math.sin(i * i)])
+  const [A, B] = [8, 0].map((z) => fitted(flat(z), { kind: 'plane', at: [0, 0, z], dir: [0, 0, 1] }))
+  const typed = { id: 900, name: 'Plane', kind: 'plane', fit: A.el.fit, source: { type: 'constructed', method: 'plane-coords', refs: [], params: [] } }
+  const thick = { ...dimension('dist-plane-plane', A.el, B.el), limit: { kind: 'max', max: 8 } }
+  const asked = []
+  const answer = (name, args) => {
+    if (name === 'session_state') return { json: { history: {}, elements: [A.el, B.el, typed], dimensions: [thick], plugins: { reverse: { bodies: [{ id: 64, closed: true }] } }, scan: { fileName: 'plate.stl', bounds: { min: [0, 0, 0], max: [30, 30, 8] } } } }
+    if (name === 'element_evidence') return (asked.push(args), { json: args.element === A.el.id ? A.ev : B.ev })
+    if (name === 'dimension_add') return { json: { dimension: thick } }
+  }
+  const TOOL = tool('dimension_add', false)
+  TOOLS.set(...TOOL)
+  try {
+    const { studio } = rig({ answer })
+    await studio.open('j1')
+    const r = await studio.call('j1', 'dimension_add', { type: 'dist-plane-plane', refs: [A.el.id, B.el.id] })
+    assert.ok(r.trust.u > 0.0003 && r.trust.u < 0.005, JSON.stringify(r.trust))
+    assert.deepEqual([r.trust.scanner, r.trust.verdict], [false, 'untold'])
+    assert.deepEqual(asked, [A, B].map((x) => ({ element: x.el.id, points: 6000 })))
+    // The AI model's own step is not kept waiting for one.
+    assert.equal((await studio.call('j1', 'dimension_add', {}, { by: BY_MODEL })).trust, undefined)
+    const one = await studio.trust('j1', { element: A.el.id })
+    assert.deepEqual([one.used, one.sizes, asked.length], [A.ev.used, {}, 2], 'known from the dimension')
+    assert.equal((await studio.trust('j1', { dimension: 1 })).u, r.trust.u)
+    assert.equal((await studio.trust('j1', { element: 900 })).why, 'numbers')
+    await assert.rejects(studio.trust('j1', {}), code('bad'))
+    await assert.rejects(studio.trust('j2', { element: 1 }), code('ended'))
+    // The scanner's last check, on record with the scan, is in it.
+    const checked = rig({ answer, result: { tolerance: { T: 0.1 }, calibration: { name: 'Mine', date: '2026-01-02', uPct: 0.02, rmsMm: 0.02 } } }).studio
+    await checked.open('j1')
+    const wide = await checked.trust('j1', { dimension: 1 })
+    assert.ok(wide.scanner && wide.u > 5 * r.trust.u, JSON.stringify(wide))
+  } finally {
+    TOOLS.delete(TOOL[0])
+  }
 })

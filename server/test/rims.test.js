@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { chainOf, edgeNet, loopOf } from '../public/studio/edgewalk.js'
-import { placesOf, rimsOf } from '../public/studio/rims.js'
+import { openEdges, placesOf, rimsOf } from '../public/studio/rims.js'
 
 const near = (a, b, within = 1e-9) => a.every((v, k) => Math.abs(v - b[k]) <= within)
 
@@ -32,6 +32,9 @@ test('a surface’s rim: every open edge, one between two faces and a hidden bod
   assert.deepEqual(loopOf(net, 0, rims[0].faces[0]).sort(), [0, 1, 2, 3])
   assert.deepEqual(chainOf(net, 0), [0], 'square corners')
   assert.deepEqual(rimsOf(json, new Set([5])), [])
+  // By number all of them, one that is not drawn too: whether a surface is closed is told by these.
+  const loop = { index: 7, kind: 'spline', faces: [0], length: 30, mid: [5, 0, 9], ends: [[0, 0, 9], [0, 0, 9]] }
+  assert.deepEqual(openEdges({ bodies: [{ id: 5, edgeList: [...edgeList.map((e) => ({ ...e, length: 25 })), loop] }] }).map((e) => [e.body, e.edge, e.length]), [[5, 0, 25], [5, 1, 25], [5, 2, 25], [5, 3, 25], [5, 7, 30]])
 })
 
 test('a round face’s seam is no open edge, on a tube, on one whose rim is in two arcs, or up to a pole', () => {

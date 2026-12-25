@@ -50,7 +50,8 @@ function work(what, args = {}, say = null) {
     try {
       const got = await whole.mesh.ask(what, args)
       if (got?.picture) paint(got.picture)
-      if (got?.labels) labels = got.labels
+      // The regions as they are kept have theirs packed into words: not those a click is read by.
+      if (ArrayBuffer.isView(got?.labels)) labels = got.labels
       if (got?.runs) now.list = got
       if (got?.chosen) now.chosen = got.chosen
       else if (got && 'count' in got) now.chosen = { count: got.count, area: got.area }
@@ -143,7 +144,7 @@ scanSurface({
     const r = hit && labels ? regionOf(labels[hit.triangle]) : null
     return hit && { ...hit, region: r && { id: r.id, ids: [r.id], name: nameOf(r), kind: r.kind } }
   },
-  /** Every region under the pointer, one behind the other, shown or not: [{ region, far }]. */
+  /** Every region under the pointer, one behind the other, shown or not: [{ region, far, at }]. */
   through(e) {
     const got = new Map()
     let past = null
@@ -152,7 +153,7 @@ scanSurface({
       if (!hit) break
       past = hit.far + 1e-3
       const r = regionOf(labels[hit.triangle])
-      if (r && !got.has(r.id)) got.set(r.id, { region: { id: r.id, ids: [r.id], name: nameOf(r), kind: r.kind }, far: hit.far })
+      if (r && !got.has(r.id)) got.set(r.id, { region: { id: r.id, ids: [r.id], name: nameOf(r), kind: r.kind }, far: hit.far, at: hit.at })
     }
     return [...got.values()]
   },
@@ -316,11 +317,19 @@ function keepPicked() {
 }
 
 export const toleranceOf = () => session.T ?? 0.1
-/** The scan cut into regions, fine from 0 (coarse) to 1. */
-export async function segment(fine = now.fine) {
+let cuts = 0
+let cutting = null
+/** The scan cut into regions, fine from 0 (coarse) to 1. One still under way for where the slider was is given up, and its asker gets this one's. */
+export const segment = (fine = now.fine) => (cutting = cut(fine, ++cuts))
+async function cut(fine, turn) {
   now.fine = fine
   await ready()
-  const got = await step('segment', { how: { fine, T: toleranceOf() } }, t('Cutting the scan into regions…'))
+  scanNow().mesh.ask('newer', { turn }).catch(() => {})
+  const args = { how: { fine, T: toleranceOf() }, turn }
+  const say = t('Cutting the scan into regions…')
+  await work('glance', args, say)
+  const got = turn === cuts ? await step('segment', args, say) : null
+  if (!got) return turn === cuts ? got : cutting
   keepPicked()
   return got
 }
@@ -328,6 +337,11 @@ export async function segment(fine = now.fine) {
 export async function cutOnce() {
   await ready()
   if (!now.list?.regions.length) await segment()
+}
+/** The plane the scan mirrors itself about, in the axes its triangles were read in: { normal, at, rms, share }, or null. */
+export async function mirrorOf() {
+  const flat = (now.list?.regions ?? []).filter((r) => r.kind === 'flat').sort((a, b) => b.area - a.area).slice(0, 8)
+  return (await work('mirror', { dirs: flat.map((r) => r.normal) })).plane
 }
 /** A selection made: sel as regionwork.js takes it. */
 export async function choose(sel, how = 'add', more = {}) {
@@ -339,6 +353,7 @@ const WHY = {
   none: () => t('Nothing is selected there: select triangles of the scan first.'),
   all: () => t('All of the region is selected: select a part of it to split it off.'),
   one: () => t('Pick two regions or more: click one, then the others with Shift held.'),
+  beside: () => t('The line does not go across the region picked: draw it from one edge of the region to another.'),
 }
 /** One edit by hand (regionwork.js edit), and the region it was about picked. */
 export async function edit(what) {
@@ -368,6 +383,8 @@ export async function regionCommand(what) {
   }
   const id = one()
   if (id === null) return
+  // Nothing selected to split off: the line that parts it is drawn (regiontools.js).
+  if (what === 'split' && !now.chosen.count) return void emit('line')
   if (what === 'name') {
     const name = await ask(t('Another name for {name}:', { name: nameOf(some[0]) }), { input: nameOf(some[0]), ok: t('Rename') })
     return name === null || name === undefined ? undefined : edit({ do: 'name', id, name })

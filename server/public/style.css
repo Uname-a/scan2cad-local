@@ -494,8 +494,13 @@ body.live-on:not(.faces-on) .vtools [data-tool]:not([data-tool="faces"], [data-t
 .sk-sheet path { fill: none; vector-effect: non-scaling-stroke; }
 .sk-grid { stroke: var(--line); stroke-width: 1; opacity: .6; } .sk-axis { stroke: var(--dim); stroke-width: 1; }
 .sk-far { stroke: var(--dim); stroke-width: 1; opacity: .55; } .sk-within { stroke: var(--ok); stroke-width: 5; opacity: .4; } .sk-off { stroke: var(--bad); stroke-width: 5; opacity: .6; }
-.sk-piece { stroke: var(--ink); stroke-width: 1.6; } .sk-fitted { stroke: var(--accent); } .sk-loose { stroke: var(--measure); }
+.sk-piece { stroke: var(--ink); stroke-width: 1.6; } .sk-fitted { stroke: var(--accent); } .sk-loose { stroke: var(--scan); }
 .sk-proj { stroke: var(--hint-sym); } .sk-con { stroke-dasharray: 6 4; } .sk-piece.sk-picked { stroke: var(--piece); stroke-width: 3; }
+.sk-over { stroke: var(--bad); stroke-width: 2.4; }
+.sk-near { opacity: .5; cursor: pointer; } .sk-near:hover { opacity: 1; } .sk-near circle { fill: var(--panel); stroke: var(--accent); stroke-dasharray: 2 2; vector-effect: non-scaling-stroke; } .sk-near text { fill: var(--accent); text-anchor: middle; }
+.sk-state { display: inline-flex; flex-wrap: wrap; gap: 0 var(--s3); font-weight: 600; } .sk-state i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; }
+.sk-k-free { background: var(--scan); } .sk-k-scan { background: var(--accent); } .sk-k-over { background: var(--bad); } .sk-k-held { background: var(--ink); }
+.sk-warn { color: var(--warn); } .sk-rels li { flex-wrap: wrap; } .sk-offers { flex-basis: 100%; text-align: right; color: var(--dim); } .sk-offers [aria-pressed="true"] { font-weight: 600; color: var(--ink); text-decoration: none; }
 .sk-new { stroke: var(--piece); stroke-width: 1.6; stroke-dasharray: 4 3; }
 .sk-anchor { fill: var(--panel); stroke: var(--ink); stroke-width: 1.2; vector-effect: non-scaling-stroke; } .sk-anchor.sk-centre { opacity: .55; } .sk-anchor.sk-picked { fill: var(--piece); }
 .sk-dim { fill: var(--accent); text-anchor: middle; } .sk-driven { fill: var(--dim); } .sk-rel { fill: var(--dim); }
@@ -1047,6 +1052,10 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .keys { border-collapse: collapse; margin: var(--s1) 0 var(--s2); }
 .keys th { text-align: left; font-weight: normal; white-space: nowrap; padding: 3px 14px 3px 0; vertical-align: top; }
 .keys td { padding: 3px 0; }
+.where-is th { white-space: normal; width: 48%; }
+#s-tool-keys { margin-top: var(--s3); }
+#s-tool-list { display: block; max-height: 260px; overflow: auto; }
+#s-tool-list td { width: 100%; padding-right: var(--s3); }
 .keys kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 1px 5px; background: var(--bg); }
 
 /* Settings → Storage (AUDIT F12) */

@@ -24,6 +24,7 @@
 //   over       field: the one that holds points of the scan, which regions can be given for (overregions.js); instead: those it then stands for
 //   draws      the sketch it makes begins empty and is opened in the editor
 
+import { patternOn } from './repeatmaths.js'
 import { mark } from '../i18n.js'
 import { caliperSaid, dimensionSaid, referencesSaid, roundsSaid } from './answersaid.js'
 import { NETWORK_LISTS, networkOffers } from './networkparts.js'
@@ -118,7 +119,7 @@ export const COMMANDS = [
   { id: 'curvature', tab: 'scan', group: FIND, label: mark('Curvature'), icon: 'curvature', tool: 'scan_curvature', hide: ['show'], places: { at: 1 }, first: ['at', 'quantity', 'radius'], tip: mark('Reads how the scan bends: over all of it, or at a point you pick.') },
   { id: 'outline', tab: 'scan', group: FIND, label: mark('Outline'), icon: 'outline', tool: 'scan_outline', first: ['axis', 'tolerance', 'loops'], tip: mark('Reads the scan’s outline as seen along an axis.') },
   { id: 'heights', tab: 'scan', group: FIND, label: mark('Height map'), icon: 'heights', tool: 'scan_heightmap', preset: { picture: true, grid: false }, first: ['axis', 'of', 'cell', 'levels', 'picture'], tip: mark('Maps how high the scan is, seen along an axis.') },
-  { id: 'repeats', tab: 'scan', group: FIND, label: mark('Repeats round an axis'), icon: 'repeats', tool: 'scan_pattern', preset: { axis: 'Z' }, first: ['axis', 'maxCount'], tip: mark('Counts what repeats round an axis: holes, blades, teeth.') },
+  { id: 'repeats', tab: 'scan', group: FIND, label: mark('Repeats round an axis'), icon: 'repeats', tool: 'scan_pattern', preset: { axis: 'Z' }, first: ['axis', 'maxCount'], goOn: patternOn, tip: mark('Counts what repeats round an axis: holes, blades, teeth.') },
   { id: 'scan-draft', tab: 'scan', group: FIND, label: mark('Draft of the walls'), icon: 'draft', tool: 'scan_draft', preset: { pull: [0, 0, 1] }, first: ['pull', 'nearDeg', 'patches'], labels: { pull: mark('Pull direction') }, tip: mark('Reads how far the walls lean from the way a mould opens.') },
   { id: 'gears', tab: 'scan', group: FIND, label: mark('Gears'), icon: 'gear', tool: 'scan_gear', preset: { axis: 'Z' }, first: ['axis', 'teeth'], tip: mark('Reads the gears that turn on an axis: teeth, module, angles.') },
   { id: 'thread-read', tab: 'scan', group: FIND, label: mark('Read a thread'), icon: 'thread', tool: 'reverse_thread_read', preset: { axis: { kind: 'element' } }, first: ['axis', 'standard'], needs: 'element', takes: ['cylinder'], tip: mark('Says whether a bore or a shaft of the scan is threaded, and which thread it is.') },
@@ -138,7 +139,7 @@ export const COMMANDS = [
   { id: 'region-new', tab: 'regions', group: REGIONS, label: mark('New region'), icon: 'regionNew', action: 'region', do: 'new', tip: mark('The selection, as a region of its own.') },
   { id: 'region-add', tab: 'regions', group: REGIONS, label: mark('Add to it'), icon: 'regionAdd', action: 'region', do: 'add', tip: mark('The selection goes to the region picked.') },
   { id: 'region-take', tab: 'regions', group: REGIONS, label: mark('Take from it'), icon: 'regionTake', action: 'region', do: 'take', tip: mark('The selection is taken out of the region picked.') },
-  { id: 'region-split', tab: 'regions', group: REGIONS, label: mark('Split'), icon: 'regionSplit', action: 'region', do: 'split', tip: mark('What is selected of the region picked becomes a region of its own.') },
+  { id: 'region-split', tab: 'regions', group: REGIONS, label: mark('Split'), icon: 'regionSplit', action: 'region', do: 'split', tip: mark('What is selected of the region picked becomes a region of its own. With nothing selected, draw a line across it.') },
   { id: 'region-merge', tab: 'regions', group: REGIONS, label: mark('Merge'), icon: 'regionMerge', action: 'region', do: 'merge', tip: mark('The regions picked, with Shift held, made one.') },
   { id: 'region-larger', tab: 'regions', group: REGIONS, label: mark('Larger'), icon: 'grow', action: 'region', do: 'larger', tip: mark('The region picked a ring of triangles larger.') },
   { id: 'region-smaller', tab: 'regions', group: REGIONS, label: mark('Smaller'), icon: 'shrink', action: 'region', do: 'smaller', tip: mark('The region picked a ring of triangles smaller.') },
@@ -182,10 +183,12 @@ export const COMMANDS = [
   { id: 'wizard-revolve', tab: 'solid', group: WIZARDS, label: mark('Revolve from regions'), icon: 'wizardRevolve', action: 'wizard-revolve', tip: mark('Pick turned faces on the scan: the axis and the half outline are found.') },
   { id: 'wizard-pipe', tab: 'solid', group: WIZARDS, label: mark('Pipe'), icon: 'tube', action: 'wizard-pipe', tip: mark('Click a tube on the scan: its middle line, its bends and its size are found.') },
   { id: 'wizard-loft', tab: 'solid', group: WIZARDS, label: mark('Loft through cuts'), icon: 'wizardLoft', action: 'wizard-loft', tip: mark('Cuts the scan at stations along an axis, fits each into the same pieces, and joins them.') },
-  { id: 'wizard-primitive', tab: 'solid', group: WIZARDS, label: mark('Simple solid'), icon: 'wizardPrimitive', action: 'wizard-primitive', tip: mark('Pick a round, coned, ball or ring face: the solid itself, sized and placed.') },
+  { id: 'wizard-primitive', tab: 'solid', group: WIZARDS, label: mark('Simple solid'), icon: 'wizardPrimitive', action: 'wizard-primitive', tip: mark('Pick a round, coned, ball or ring face, or a flat one of a box: the solid itself, sized and placed.') },
   { id: 'gear', tab: 'solid', group: CREATE, label: mark('Gear'), icon: 'gear', kind: 'gear', first: ['teeth', 'module', 'tipDiameter', 'rootDiameter', 'from', 'to', 'bore', 'op'], tip: mark('Makes a gear from its teeth, module and diameters.') },
   { id: 'sheet', tab: 'solid', group: CREATE, label: mark('Sheet'), icon: 'sheet', kind: 'sheet', first: ['sketchId', 'from', 'to'], tip: mark('Pulls a sketch’s lines into a surface, to split a body with.') },
   { id: 'pattern', tab: 'solid', group: REPEAT, also: ['main'], mainGroup: mark('Solid'), label: mark('Pattern'), icon: 'pattern', kind: 'pattern', preset: { mode: 'circular' }, first: ['body', 'mode', 'axis', 'count', 'step'], labels: { step: mark('Angle or spacing') }, tip: mark('Copies a body round an axis or along one.') },
+  { id: 'repeat-features', tab: 'solid', group: REPEAT, label: mark('Pattern of features'), icon: 'repeatFeature', action: 'repeat', tip: mark('A hole, a pocket or a boss, with what is made on it, repeated round an axis, in a row or a grid. Click a copy to leave it out; one the scan does not show is red.') },
+  { id: 'copy-features', tab: 'solid', group: REPEAT, label: mark('Copy to a face'), icon: 'copyFeature', action: 'copy', tip: mark('A feature with its sketch and what is made on it, copied to another flat face: the copies are edited apart.') },
   { id: 'mirror', tab: 'solid', group: REPEAT, also: ['main'], mainGroup: mark('Solid'), label: mark('Mirror'), icon: 'mirror', kind: 'mirror', preset: { plane: 'YZ' }, first: ['body', 'plane', 'join'], tip: mark('Mirrors a body across a plane.') },
   { id: 'import-step', tab: 'solid', group: BRING_IN, label: mark('Import a STEP'), icon: 'importStep', tool: 'reverse_import_step', hide: ['path', 'detail'], file: { accept: '.step,.stp', field: 'path' }, tip: mark('Brings a STEP file in as bodies of their own, beside the part.') },
 
@@ -213,6 +216,9 @@ export const COMMANDS = [
   { id: 'surface', tab: 'surface', group: FREE, label: mark('Fit a surface'), icon: 'surface', action: 'patch', tip: mark('A smooth surface through regions of the scan: its net follows two sliders, with how far it lies off said as they move.') },
   { id: 'surface-box', tab: 'surface', group: FREE, label: mark('Surface in a box'), icon: 'surface', kind: 'surface', over: { field: 'region' }, preset: { region: { box: {} } }, hide: ['constrain'], first: ['region', 'shape', 'fit'], tip: mark('Fits a surface through the scan inside a box, with every setting the engine has.') },
   { id: 'extend', tab: 'surface', group: FREE, label: mark('Extend'), icon: 'extend', kind: 'extend', first: ['body', 'edges', 'distance', 'way'], labels: { body: mark('Surface to carry on') }, needs: 'edge', tip: mark('Carries a surface on past its open edges, so that it meets the next one: split each by the other, then combine them.') },
+  { id: 'close-surfaces', tab: 'surface', group: FREE, label: mark('Cut and sew'), icon: 'cutSew', action: 'close', tip: mark('Surfaces carried on until they cross, each cut by the others and the piece you say kept, then sewn: a solid where no edge stays open.') },
+  { id: 'fill-opening', tab: 'surface', group: FREE, label: mark('Fill an opening'), icon: 'fillOpening', action: 'fill', tip: mark('Closes a surface’s opening of three to six edges with a patch laid on the scan there, touching the faces round it or tangent to them.') },
+  { id: 'cut-side', tab: 'surface', group: FREE, label: mark('Cut, keep a side'), icon: 'cutSide', action: 'side', tip: mark('Cuts a body or a surface with another one. You click the side to keep.') },
   { id: 'extract', tab: 'surface', group: FREE, label: mark('Extract'), icon: 'extract', kind: 'extract', oneOf: ['element', 'section'], first: ['element', 'section', 'thickness', 'op'], labels: { section: mark('Or a shadow section') }, needs: 'element', takes: ['plane', 'cylinder', 'cone', 'sphere', 'torus'], tip: mark('Makes a fitted element into a body.') },
   { id: 'wrap', tab: 'surface', group: FREE, label: mark('Wrap'), icon: 'wrap', kind: 'wrap', over: { field: 'region', instead: ['surface'] }, oneOf: ['surface', 'region'], first: ['sketchId', 'surface', 'depth', 'op'], labels: { region: mark('Or a region of the scan') }, tip: mark('Lays a sketch round a fitted cylinder or cone, raised or sunk: letters, a logo. The sketch is on a plane that touches it.') },
 

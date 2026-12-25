@@ -9,6 +9,7 @@ import test from 'node:test'
 import { PARTS, makeScan } from '../bench/parts.js'
 import { applyRot, rotationOf } from '../bench/shapes.js'
 import { pickMesh } from '../public/mesh/meshpick.js'
+import { boxOf, cornersAt, oddBox } from '../public/studio/boxmaths.js'
 import { RegionWork } from '../public/studio/regionwork.js'
 import { allRims, angleBetween, axisFor, bridged, chainsUnder, cleanest, closedOnAxis, endsOf, joined, looksOut, opensAt, pullOf, squared, standing, stationsOf, taperOf, turnedUnder, wallsBeside } from '../public/studio/wizardmaths.js'
 
@@ -184,4 +185,30 @@ test('a half profile is closed on its axis', () => {
   assert.equal(closedOnAxis([[[30, 0], [30, 8]]], 0.05, { corners: [[30, 0], [30, 8]] }).lines.length, 3)
   assert.equal(closedOnAxis([[[10, 0], [8, 0]]], 0.05, { corners: [[10, 9], [8, 9]], cut: true }).lines.length, 3)
   assert.deepEqual(stationsOf(0, 10, 3, 0), [0, 5, 10])
+})
+
+test('a box from its top and the walls beside it, a pocket from its floor', async () => {
+  const c = cut('block')
+  const byId = (id) => c.list.regions.find((r) => r.id === id)
+  const flats = c.list.regions.filter((r) => r.kind === 'flat')
+  const { P } = over(c, c.list.regions)
+  const bounds = { min: [0, 1, 2].map((k) => Math.min(...P.filter((_, i) => i % 3 === k))), max: [0, 1, 2].map((k) => Math.max(...P.filter((_, i) => i % 3 === k))) }
+  const about = { regionOf: byId, placesOf: async (ids) => c.work.places(ids, 2000), caps: flats, bounds, reach: 1.5 }
+  const up = c.way([0, 0, 1])
+  const looksUp = (z) => flats.filter((r) => angleBetween(r.normal, up) < 1 && Math.abs(dot(r.at.map((v, i) => v - c.at([0, 0, z])[i]), up)) < 0.2).sort((a, b) => b.area - a.area)[0]
+  const sizes = (b) => [b.max[0] - b.min[0], b.max[1] - b.min[1]].sort((x, y) => x - y)
+  const b = await boxOf(looksUp(14), about)
+  assert.equal(b.cut, false)
+  // One of its sides was scanned twice, 0.35 mm apart.
+  assert.ok(Math.abs(sizes(b)[0] - 30) < 0.4 && Math.abs(sizes(b)[1] - 50) < 0.06, String(sizes(b)))
+  assert.ok(Math.abs(b.max[2] - b.min[2] - 14) < 0.2 && !b.endOn && b.unseen === 0, JSON.stringify(b))
+  const corner = cornersAt(b, b.max[2])
+  assert.ok(corner.every((p) => Math.abs(dot(p.map((v, i) => v - c.at([0, 0, 14])[i]), up)) < 0.03))
+  const pocket = await boxOf(looksUp(10), about)
+  assert.equal(pocket.cut, true)
+  assert.ok(Math.abs(sizes(pocket)[0] - 10) < 0.1 && Math.abs(sizes(pocket)[1] - 12) < 0.1 && Math.abs(pocket.max[2] - pocket.min[2] - 4) < 0.05, JSON.stringify(pocket))
+  // It opens at the block's top: cut on past it.
+  assert.ok(pocket.through && pocket.endOn && !oddBox(pocket))
+  // A face that stands alone is no box's.
+  assert.equal((await boxOf({ ...looksUp(14), near: [] }, about)).why, 'walls')
 })

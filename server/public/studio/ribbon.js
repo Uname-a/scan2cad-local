@@ -152,7 +152,7 @@ function sync() {
     // One that works on a body, while there is none: it opens and says so, and says so here before it is pressed.
     const wants = c && wantsBody(c)
     b.classList.toggle('st-nobody', Boolean(wants))
-    if (c) b.title = [t(c.tip ?? c.label), wants].filter(Boolean).join(' ')
+    if (c) b.title = [withKey(t(c.tip ?? c.label), c.id), wants].filter(Boolean).join(' ')
   }
   for (const b of document.querySelectorAll('#st-tools.all > button')) b.disabled = session.busy || !session.state || Boolean(session.ended)
 }
@@ -177,6 +177,7 @@ export function initRibbon() {
   emit('tab', tab)
   on('opened', () => emit('tab', tab))
   on('regions', sync)
+  on('keys', draw)
   on('tool', sync)
   for (const what of ['busy', 'ended', 'state']) {
     on(what, () => {

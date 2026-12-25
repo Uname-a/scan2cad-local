@@ -19,7 +19,9 @@
 //          discard                          { ok: true }; the session is over
 //   GET  /api/jobs/:id/studio/tools         { tools: [{ name, group, title, description, inputSchema, changes }], kinds }
 //   POST /api/jobs/:id/studio/call { tool, args }
-//                                           { ok, json, text, images, error, stopped?, lost?, state? }
+//                                           { ok, json, text, images, error, stopped?, lost?, trust?, state? }
+//   POST /api/jobs/:id/studio/trust { element } | { dimension }
+//                                           { trust }: the ± of what was fitted or measured (trust.js)
 //   POST /api/jobs/:id/studio/shape         { seq, solid, faces, colours, fit, before, failed }
 //   GET  /api/jobs/:id/studio/shape/:seq/(stl|faces|scan|reference)
 //   POST /api/jobs/:id/studio/scan          { scan: { n, triangles, pose } | null }; the scan whole, written out
@@ -48,15 +50,19 @@ import { readMakers } from './makers.js'
 import { toolRefused } from './manycopies.js'
 import { summarizeModel } from './model.js'
 import { BY_HAND, handProject } from './byhand.js'
+import { closedFrom, putBehind } from './behind.js'
 import { closedSolid, ENGINE_EDIT_FILE, projectFiles, waitForBodies } from './pipeline.js'
 import { markCarried, shareCounted } from './pastbreak.js'
 import { compareCounts, compareScore } from './profile.js'
+import { scannerCheck } from './inspect.js'
+import { readTrust } from './trust.js'
 import { dropEmptyWork } from './provenance.js'
 import { sessionScanMesh } from './scanmesh.js'
 import { measureLiveApart, scanMeshApart, stepFacesApart } from './scanwork.js'
 import { whole } from './spilled.js'
 import { failuresOf, keepRefusals } from './studiorefusals.js'
 import { dropDraft, hasDraft, keepDraft, readStudioRegions, writeDraft } from './studioregions.js'
+import { refusedOf, togetherArgs } from './studiogroups.js'
 import { poseIn, poseOf, wholeScan } from './studioscan.js'
 import { inTime, settledIn, STEP_LIMIT_MS, STOP_WAIT_MS } from './steplimit.js'
 
@@ -78,6 +84,17 @@ const LOOK_EVERY_MS = 10 * 1000
 const LEAVE_MS = 30 * 1000
 /** How long a change is given to build a solid before it is said to leave none. */
 const SOLID_MS = 2000
+/** Features that make no solid by themselves: on them alone there is none to wait for. */
+const NO_BODY = new Set(['sketch', 'plane', 'axis', 'point'])
+/**
+ * The session is saved after every change, before the next one is taken up. Where that takes longer than this, as it does
+ * on a scan of millions of triangles, all of which are written each time, it waits for a pause: twice as long as a save takes,
+ * and after LATEST_SAVE_MS of changes on end it is saved all the same.
+ */
+const SLOW_SAVE_MS = 1000
+const LATEST_SAVE_MS = 2 * 60 * 1000
+/** A tolerance nothing lies over, mm: no patches of the scan are gathered. */
+const NO_PATCHES = 1e6
 /** The engine's undo history holds this many steps; past it the oldest fall off. */
 const HISTORY_STEPS = 64
 
@@ -166,9 +183,9 @@ export function didLine(tool, args, json, state) {
 export class Studio {
   /**
    * busy(id): why the engine cannot be had now for that part, or null. stopLive(): the live view let go of the engine.
-   * tell({ job, open }): a part opened, or its session over. now: the clock. steps: the pipeline's, for a test's own.
+   * tell({ job, open }): a part opened, or its session over. now: the clock; later: a call put off. steps: the pipeline's, for a test's own.
    */
-  constructor({ engine, jobs, log = () => {}, busy = () => null, stopLive = async () => {}, tell = () => {}, now = Date.now, steps = {}, stepMs = STEP_LIMIT_MS, leaveMs = LEAVE_MS, heardMs = STOP_WAIT_MS }) {
+  constructor({ engine, jobs, log = () => {}, busy = () => null, stopLive = async () => {}, tell = () => {}, now = Date.now, steps = {}, stepMs = STEP_LIMIT_MS, leaveMs = LEAVE_MS, heardMs = STOP_WAIT_MS, later = setTimeout }) {
     this.engine = engine
     this.jobs = jobs
     this.log = log
@@ -179,6 +196,7 @@ export class Studio {
     this.stepMs = stepMs
     this.leaveMs = leaveMs
     this.heardMs = heardMs
+    this.later = later
     this.steps = { waitForBodies, measure: measureLiveApart, readFaces: stepFacesApart, scanMesh: scanMeshApart, ...steps }
     /** The part open: see open(). Set as long as the engine is held. */
     this.session = null
@@ -371,6 +389,8 @@ export class Studio {
       // One item a step of the engine's history since the opening: its line, or null where one call made several.
       steps: [],
       undone: [],
+      // What its fitted elements rest on, as read (trust.js).
+      evidence: new Map(),
       mark: null,
       depth: 0,
       seq: 0,
@@ -393,6 +413,10 @@ export class Studio {
       asked: null,
       // What it was doing when it last froze.
       froze: null,
+      // How long the last save took, ms (before the first, the reading of it); when the next is made, and since when something is not saved: see #saveSoon.
+      saveMs: 0,
+      saveAt: null,
+      unsavedAt: null,
     }
     this.session = s
     this.#clean(dir)
@@ -424,7 +448,9 @@ export class Studio {
   /** The part (or the saved session) opened in the engine, and the mark "reset" goes back to. */
   async #load(s, { call, signal }) {
     await call('session_reset', { discard: true })
+    const from = this.now()
     await call('project_load', { path: s.project, discard: true })
+    s.saveMs = this.now() - from
     try {
       await this.steps.waitForBodies(call, { log: () => {}, signal, ...(s.bodiless ? { solidMs: 0 } : s.saved ? { solidMs: 10000 } : {}) })
     } catch (err) {
@@ -442,6 +468,7 @@ export class Studio {
   #finish(s) {
     if (this.session !== s) return
     s.over = true
+    clearTimeout(s.saveAt)
     s.abort.abort()
     this.session = null
     this.#clean(s.dir)
@@ -641,7 +668,10 @@ export class Studio {
     }
     // Under another name first: a save cut short leaves the last one whole.
     const fresh = path.join(s.dir, AUTOSAVE_NEW)
+    const from = this.now()
     await call('project_save', { path: fresh })
+    s.saveMs = this.now() - from
+    s.unsavedAt = null
     writeFileAtomic(path.join(s.dir, AUTOSAVE_NOTE), JSON.stringify({ finished: this.jobs.get(s.id)?.finished ?? null, did: this.#did(s), before: s.before, solid: s.shape?.of === s.seq ? s.shape.answer.solid : null, ...(left ? { left } : {}), at: new Date(this.now()).toISOString() }))
     fs.renameSync(fresh, path.join(s.dir, AUTOSAVE_FILE))
     s.wrote = true
@@ -698,8 +728,15 @@ export class Studio {
     return s.saved || s.steps.length > 0
   }
 
+  /**
+   * The share of the scan within ±T and the typical distance, and no more: on a scan of millions of points the engine's
+   * patches over the tolerance and its look at what lies past the reach take most of the comparison's time. Without the
+   * second, every point not read lies past the reach.
+   */
   async #score(s, tryCall) {
-    const r = compareScore((await tryCall('reverse_body_compare', { tolerance: s.T, detail: 'score' }))?.json)
+    const known = s.vertices > 0
+    const json = (await tryCall('reverse_body_compare', { range: s.T, tolerance: NO_PATCHES, patches: 0, features: 0, ...(known ? { far: 0 } : {}), detail: 'score' }))?.json
+    const r = compareScore(json && known ? { ...json, far: { count: Math.max(s.vertices - json.read, 0) } } : json)
     return r ? { withinT: r.withinT, rms: Number.isFinite(r.rms) ? r.rms : null } : null
   }
 
@@ -732,7 +769,9 @@ export class Studio {
       const brief = (await call('reverse_feature_list', { detail: 'brief' }))?.json ?? {}
       const full = (await call('reverse_feature_list', { detail: 'full' }))?.json ?? {}
       const parameters = (await call('reverse_parameter_list'))?.json ?? {}
+      s.closedFrom = closedFrom(full.features)
       const label = (x) => (x ? String(x).replace(/^Agent: /, '') : null)
+      s.vertices = session.scan?.vertices ?? null
       s.state = {
         job: s.id,
         seq: s.seq,
@@ -888,6 +927,28 @@ export class Studio {
     return answer
   }
 
+  /**
+   * Changes that waited (studiogroups.js WAITS), done one after the other and built once, at the last; none of them where one
+   * is refused: { ok, state } or { ok: false, error, index } with which.
+   */
+  async together(id, calls) {
+    const s = this.#of(id)
+    const args = togetherArgs(calls, (tool, given) => confineCall(tool, given, s.dir, this.engine.tools?.get(tool)))
+    return this.#then(s, 'together', async ({ call }) => {
+      let r = null
+      let error = null
+      try {
+        r = await call('bananascan_batch', args)
+      } catch (err) {
+        if (err.code === 'cancelled' || err.code === 'page_lost') throw err
+        error = plain(err)
+      }
+      const no = error === null ? refusedOf(r?.json) : { error }
+      const state = await this.#refresh(s, { line: `${calls.length} changes built together`, changes: !no })
+      return no ? { ok: false, ...no, state } : { ok: true, state }
+    })
+  }
+
   /** What failed, kept once: a feature that does not build is said by the step that made it, and by every shape after it. */
   #refused(s, list, about) {
     const said = (x) => `${x.name} ${x.words}`
@@ -937,7 +998,9 @@ export class Studio {
         if (s.sketch && tool === 'reverse_feature_rollback') s.sketch.from ??= s.steps.length
         if (refused) return { ...no(refused), ...(state && s.seq !== seq ? { state } : {}) }
         if (tool === 'reverse_body_review' && r.json?.places?.length) r = { ...r, json: await this.#carriedOn(s, r.json, checked.args, calls.tryCall) }
-        return { ok: true, json: r.json ?? null, text: r.json == null ? (r.text ?? '') : '', images: r.images ?? [], error: null, ...(state ? { state } : {}) }
+        // Measured by the person: with how far it can be trusted. No reason to fail the step.
+        const trust = tool === 'dimension_add' && !by && r.json?.dimension ? await this.#trusted(s, { dimension: r.json.dimension }, calls.tryCall).catch(() => null) : null
+        return { ok: true, json: r.json ?? null, text: r.json == null ? (r.text ?? '') : '', images: r.images ?? [], error: null, ...(trust ? { trust } : {}), ...(state ? { state } : {}) }
       })
     } catch (err) {
       if (err.code === 'lost') return { ...no(err.message), lost: true, state: err.state, ...(err.over ? { over: true } : {}) }
@@ -956,9 +1019,23 @@ export class Studio {
     const places = markCarried(review.places, this.#result(s.id))
     const boxes = places.filter((p) => p.pastBreak).map((p) => p.box)
     if (!boxes.length) return review
-    const count = async (within) => compareCounts((await tryCall('reverse_body_compare', { tolerance: review.tolerance ?? s.T, detail: 'score', ...(args.bodies ? { bodies: args.bodies } : {}), ...(within ? { within } : {}) }))?.json)
+    const count = async (within) => compareCounts((await tryCall('reverse_body_compare', { range: review.tolerance ?? s.T, tolerance: review.tolerance ?? s.T, detail: 'score', ...(args.bodies ? { bodies: args.bodies } : {}), ...(within ? { within } : {}) }))?.json)
     const thisSide = await shareCounted(count, boxes)
     return { ...review, places, ...(thisSide ? { thisSide } : {}) }
+  }
+
+  /** How far a fitted element, or a dimension, can be trusted (trust.js), with the scanner's last check in it where the scan has one. */
+  #trusted(s, what, tryCall) {
+    const box = s.state.scan?.bounds
+    const check = scannerCheck(this.#result(s.id)?.calibration, box ? Math.max(...box.max.map((v, i) => v - box.min[i])) : null)
+    return readTrust(what, { state: s.state, tryCall, kept: s.evidence, check })
+  }
+
+  /** The same asked for by the window: { element } or { dimension }, an id. The app's own step: nothing of the part changes. */
+  async trust(id, { element = null, dimension = null } = {}) {
+    const s = this.#of(id)
+    if (![element, dimension].some(Number.isInteger)) throw new StudioError('bad', 'Name an element or a dimension by its id.')
+    return this.#then(s, 'trust', ({ tryCall }) => this.#trusted(s, Number.isInteger(element) ? { element } : { dimension }, tryCall), { quiet: true })
   }
 
   /** The part as it stands, built and read; its files in studio/<seq>/, of the latest two. */
@@ -969,7 +1046,9 @@ export class Studio {
       if (s.shape?.of === s.seq && s.shape.answer.faces && s.shape.answer.colours) return s.shape.answer
       let check = null
       try {
-        check = await this.steps.waitForBodies(call, { log: () => {}, signal, solidMs: SOLID_MS, pauseMs: 250 })
+        // A surface a solid was closed from is not written a second time beside it.
+        await putBehind({ from: s.closedFrom ?? new Set(), bodies: s.state.bodies, put: (s.behind ??= new Set()), set: (body, visible) => tryCall('reverse_body_set', { body, visible }) })
+        check = await this.steps.waitForBodies(call, { log: () => {}, signal, solidMs: this.#makesNone(s) ? 0 : SOLID_MS, pauseMs: 250 })
       } catch (err) {
         if (err.code !== 'no_solid') throw err
       }
@@ -1000,14 +1079,31 @@ export class Studio {
       return answer
     })
     // Kept beside the part after the answer is given: a page lost costs what was done since at most.
-    if ((made.solid || s.byHand) && !s.over && s.kept !== s.seq) {
-      const seq = s.seq
+    if ((made.solid || s.byHand) && !s.over && s.kept !== s.seq) this.#saveSoon(s)
+    return made
+  }
+
+  /** The session as it stands saved: at once, or where a save is slow at the next pause. */
+  #saveSoon(s) {
+    clearTimeout(s.saveAt)
+    const save = () => {
+      if (s.over || this.session !== s || s.kept === s.seq) return
+      const { seq } = s
       this.#then(s, 'autosave', async ({ call }) => {
         await this.#autosave(s, call)
         s.kept = seq
       }, { quiet: true }).catch((err) => err.code !== 'ended' && this.log(`Studio: the session of ${s.name} could not be saved: ${plain(err)}`))
     }
-    return made
+    s.unsavedAt ??= this.now()
+    if (!(s.saveMs > SLOW_SAVE_MS) || this.now() - s.unsavedAt > LATEST_SAVE_MS) return save()
+    // A step under way by then: after a pause as long again.
+    s.saveAt = this.later(() => (s.busy ? this.#saveSoon(s) : save()), 2 * s.saveMs)
+    s.saveAt?.unref?.()
+  }
+
+  /** Whether nothing the part holds as last read can make a solid: a scan with sketches on it at most. */
+  #makesNone(s) {
+    return Boolean(s.state) && !s.state.bodies.length && s.state.features.every((f) => NO_BODY.has(f.kind))
   }
 
   /** The scan's triangles for the sketch editor (scanmesh.js): their file. */

@@ -19,6 +19,7 @@ import { drawAnswer } from './answer.js'
 import { jobId } from './api.js'
 import { COMMANDS, commandOf } from './commands.js'
 import { networkForm } from './networkform.js'
+import { closeForm, fillForm, sideForm } from './closeform.js'
 import { patchForm } from './patchform.js'
 import { folded } from './plaintext.js'
 import { pickTaken, schemaForm } from './form.js'
@@ -46,6 +47,9 @@ import { allOrNone, argsFor, changesScan, failureOf, fieldSpokenOf, hintsFor, ke
 import { endPick, facesOf, pick, picking, viewer } from './view.js'
 import { everyForm } from './everyregion.js'
 import { WIZARDS, wizardForm } from './wizards.js'
+import { copyForm } from './copyform.js'
+import { repeatForm, repeated } from './repeatform.js'
+import { holding, waitWith, waitingFor } from './waiting.js'
 
 /**
  * The box open now, or null: { id?, name?, title, tip, entry, kind?, def?, editing (a feature's id) or null, schema, form,
@@ -78,7 +82,12 @@ const OWN = {
   'wizard-all': { form: everyForm, ok: mark('Keep'), wait: mark('Nothing is made yet'), then: (r) => joinSteps(r.from, session.state.steps) },
   'as-meant': { form: asMeantForm, ok: mark('OK'), wait: mark('Pick faces of the scan first'), then: (r) => joinSteps(r.from, session.state.steps) },
   network: { form: networkForm, ok: mark('Keep'), wait: mark('No region is closed yet'), then: (r) => joinSteps(r.from, session.state.steps) },
+  close: { form: closeForm, ok: mark('Keep'), wait: mark('Nothing is cut yet'), then: (r) => joinSteps(r.from, session.state.steps) },
+  fill: { form: fillForm, ok: mark('Keep'), wait: mark('Click an open edge first'), then: (r) => joinSteps(r.from, session.state.steps) },
+  side: { form: sideForm, ok: mark('Keep'), wait: mark('Click the side to keep first'), then: (r) => joinSteps(r.from, session.state.steps) },
   patch: { form: patchForm, ok: mark('OK'), wait: mark('Pick a region of the scan first'), then: () => {} },
+  copy: { form: copyForm, ok: mark('Keep'), wait: mark('Click where it goes first'), then: (r) => joinSteps(r.from, session.state.steps) },
+  repeat: { form: repeatForm, ok: mark('Make the pattern'), wait: mark('Say how many there are first'), then: (r) => (joinSteps(r.from, session.state.steps), repeated(r)) },
   align: { form: alignForm, ok: mark('OK'), wait: mark('Nothing turns the scan yet'), then: () => refreshShape() },
 }
 
@@ -201,7 +210,9 @@ async function openBox(spec, preset = {}) {
     if (mine !== turn) return
     now.schema = schemaFor(now.entry, schema ?? { type: 'object', properties: {} })
     say('')
-    drawForm(now.editing ? { value: full } : { start: startFor(now.entry, preset) })
+    const wait = now.editing && waitingFor({ feature: now.editing })?.set
+    drawForm(now.editing ? { value: wait ? { ...full, ...wait } : full } : { start: startFor(now.entry, preset) })
+    if (now.editing) saysWhy(now, full)
     if (now.editing && now.kind === 'fillet') now.edge = viewer()?.roundFrame(facesOf(now.editing), full.radius) ?? null
     if (now.editing && now.kind === 'extrude' && full.face) now.faces = { face: pulledFace(now.editing, full) }
     if (now.editing) now.made = { id: now.editing, sent: now.form.value(), seq: session.state.seq, added: false, untouched: true }
@@ -213,6 +224,15 @@ async function openBox(spec, preset = {}) {
   }
   buttons()
   handle()
+}
+
+/** A feature opened that does not build: why, and at the field that is about. */
+function saysWhy(now, full) {
+  const row = session.state.features.find((f) => f.id === now.editing)
+  if (row?.status !== 'failed' || !row.message) return
+  const message = plainly(row.message)
+  const path = fieldSpokenOf(message, full)
+  complain([{ text: message }, ...(path ? [{ path, text: t('It does not build with this.'), bare: true }] : [])], { onIt: true })
 }
 
 /** The box away; the part as it stands stays. */
@@ -595,6 +615,13 @@ async function run(how) {
     now.el.form.querySelector('[aria-invalid="true"]')?.focus()
     return
   }
+  // With the rebuild held, a change to what stands waits for the others.
+  if (holding() && now.editing && now.made?.untouched) {
+    if (how === 'preview') return say(t('The rebuild is held: OK puts this with the changes that wait.'), { warn: true })
+    const set = changesOf(now.made.sent, now.form.value(), now.schema.names?.field)
+    if (Object.keys(set).length) waitWith('reverse_feature_update', { feature: now.editing, set })
+    return shut()
+  }
   drawResult(now, null)
   now.done = false
   const r = await running(now, how === 'preview' ? t('Building…') : t('Working…'), async () => {
@@ -778,7 +805,10 @@ function drawResult(now, r) {
   const places = review && drawPlaces(answer, r.json)
   const rest = places ? answer.appendChild(make('div')) : answer
   // A change's warnings are said under its form.
-  drawAnswer(rest, r, { title: now.title, leave: [...(places ? ['places', 'thisSide'] : []), ...(review ? FOR_PROGRAMS : []), ...(now.def?.changes ? ['warning', 'warnings'] : [])], lead: r.ok === false ? [] : now.entry?.lead?.(r.json), alone: now.entry?.alone })
+  drawAnswer(rest, r, { title: now.title, leave: [...(places ? ['places', 'thisSide'] : []), ...(review ? FOR_PROGRAMS : []), ...(now.def?.changes ? ['warning', 'warnings'] : [])], lead: r.ok === false ? [] : now.entry?.lead?.(r.json, r), alone: now.entry?.alone })
+  // What the answer leads to stands above it.
+  const on = r.ok === false ? [] : (now.entry?.goOn?.(r.json, now.form?.value()) ?? [])
+  if (on.length) rest.prepend(make('div', { class: 'cut-line' }, ...on.map((x) => make('button', { class: 'small', text: x.label, click: () => openCommand(x.id, x.preset) }))))
   answer.scrollIntoView({ block: 'nearest' })
 }
 

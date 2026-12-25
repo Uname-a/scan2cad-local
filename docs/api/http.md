@@ -1249,7 +1249,9 @@ Needs no session, but the engine running.
 `{ tool, args, step? }` (up to 8 MB): one tool run on the part, after the steps before
 it. A file it reads or writes must lie in the job's `input/` folder. Answer:
 `{ ok, json, text, images: [{ mime, data }], error, state? }`. `json` is the
-engine's answer, `text` its words where it is no JSON. In that of
+engine's answer, `text` its words where it is no JSON. With a dimension added
+(`dimension_add`) comes `trust`, as [`POST …/studio/trust`](#post-apijobsidstudiotrust)
+answers it. In that of
 `reverse_body_review` the places where a broken part was carried on past its
 scan have `pastBreak: true`, as in the job's own review, and `thisSide`
 (`{ withinT, leftOutPct }`) is the share within tolerance without the scan
@@ -1262,6 +1264,21 @@ engine started afresh with the part as it was last saved, `state` that part's.
 So is any call whose engine page freezes, or does not hear `stop`; `error` says
 what is lost. `undo`, `redo`, `reset`, `keep` and `shape` answer 409 then, with
 code `lost` and `state`.
+
+#### `POST /api/jobs/{id}/studio/trust`
+
+How far something read off the scan can be trusted. `{ element }` or
+`{ dimension }`, an id. Answer: `{ trust }`. Changes nothing.
+
+| Field | What |
+|---|---|
+| `u` | A dimension's own ±, in its unit, at 95 in 100: what its fits rest on, by the rule of a check's sizes. `scatter`, `scanner`, `scale`: what of it is the points' scatter, the scanner's error in one place and over a length. |
+| `verdict` | With a limit: `in`, `out`, or `untold` where the ± reaches over it. |
+| `used`, `sigma`, `coverage` | An element's: the points its fit used, their scatter in mm, and how much was seen (`share`, `roundDeg`, as the engine's `element_evidence` says it). |
+| `sizes` | An element's sizes: `diameter`, `tube`, `ring`, `width`, `length`, each `{ value, u }` in mm. |
+| `place`, `lean` | The ± of where an element's middle stands, mm, and of its direction, degrees; `lean` null for a ball. |
+| `scanner` | Whether the scanner's own error is in it: a check of the scanner is on record with this scan. |
+| `why` | No ± can be said, and why: `kind` (a form, a position or a run-out), `numbers` (it rests on what was typed in or picked, or is made of others in a way not followed), `cut` (fitted with a cut-off under 3), `turned` (its direction was laid square to something), `held` (the size was given), `few` (too few points), `apart` (the engine reads it another way). |
 
 #### `PUT /api/jobs/{id}/studio/files/{name}`
 
@@ -1385,6 +1402,29 @@ the file was written.
 Its triangles as a binary STL; and its vertices as the engine numbers them
 (`{ vertex }` in its tools), float32 x, y, z. Only the last `n`, while the part
 is open; else `404`.
+
+#### `POST /api/jobs/{id}/chosen`
+
+`{ sketch, chosen: { id, kind, how, was, v?, label? }[] }`: the sizes a sketch was
+given that no scan said, from "Size it all" or the numbers beside a dimension
+(`chosen.js`). `sketch` is its id or name, `id` a relation's or dimension's;
+`how` is `round`, `standard`, `relation` (held level or square) or `zero` (on a
+plane of the part); `was` what the scan reads. The report and the result's
+`chosen` list those the part still has as they were given.
+
+#### `POST /api/jobs/{id}/studio/together`
+
+`{ calls: { tool, args }[] }`, changes held back in the window, run in order and
+built once, at the last (`studiogroups.js`): `reverse_feature_update`,
+`_suppress`, `_move`, `_remove` and `reverse_parameter_set`, up to 200. Answers
+`{ ok: true, state }`, or `{ ok: false, index, error, state }` where one is
+refused: none of them is done then.
+
+#### `GET /api/jobs/{id}/studio/groups`, `POST …`
+
+The groups of the History: `{ groups: { id, name, features, folded }[] }`,
+`features` the ids of features that stand one after the other. Kept beside the
+part; they change nothing of it.
 
 #### `GET /api/jobs/{id}/studio/regions`
 

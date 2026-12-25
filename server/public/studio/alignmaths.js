@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The Align box without the page (PARITY.md X7): its three rows as
-// align_datum takes them, and what the engine's answer says of the origin.
+// align_datum takes them, what the engine's answer says of the origin, the pose
+// that puts a mirror plane on the axes, and a straight edge as two points.
+
+import { runOf } from './edgewalk.js'
+import { back, placed, pointed } from './rigid.js'
+import { cross, dot, unit } from './surfit.js'
 
 /** The kinds of fitted element each row takes. */
 export const TAKES = { face: ['plane'], line: ['line', 'cylinder', 'cone', 'plane'], zero: ['point', 'sphere', 'circle', 'plane', 'cylinder', 'cone', 'line'] }
@@ -28,6 +33,60 @@ export function datumArgs({ face, line, zero }) {
 
 /** The ways left for the line: not along the axis the face looks along. */
 export const waysLeft = (way) => WAYS.filter((w) => w[0] !== way?.[0])
+
+/**
+ * What align_datum is asked so that the scan's mirror plane { normal, at } is one of the coordinate planes: the axes as
+ * Quick has them (move: from the scan as it lies to there, null where it moves nothing), the one nearest the plane's
+ * normal turned onto it and the next squared to that, up kept as near up as it goes, the zero point put on the plane.
+ * { axis: 0 to 2, args }.
+ */
+export function mirrorArgs({ normal, at }, move) {
+  const home = move && back(move)
+  const axes = [0, 1, 2].map((k) => pointed(home, [0, 1, 2].map((i) => (i === k ? 1 : 0))))
+  const from = placed(home, [0, 0, 0])
+  const axis = [1, 2].reduce((b, i) => (Math.abs(dot(axes[i], normal)) > Math.abs(dot(axes[b], normal)) + 1e-9 ? i : b), 0)
+  const n = dot(axes[axis], normal) < 0 ? normal.map((v) => -v) : [...normal]
+  const off = dot(from, n) - dot(at, n)
+  const origin = from.map((v, i) => v - off * n[i])
+  const next = axis === 2 ? 0 : 2
+  const lean = dot(axes[next], n)
+  const along = unit(axes[next].map((v, i) => v - lean * n[i]))
+  return { axis, args: { primary: { plane: { origin, normal: n } }, primaryAxis: `${'xyz'[axis]}+`, secondary: { points: [origin, origin.map((v, i) => v + 100 * along[i])] }, secondaryAxis: `${'xyz'[next]}+`, origin: { point: origin } } }
+}
+
+/** Two points, 100 mm apart, along a line through a place: the way round that turns it least to run along way ('x+', …). */
+function runAlong(at, dir, way) {
+  const k = 'xyz'.indexOf(way[0])
+  const d = dir[k] * (way[1] === '-' ? -1 : 1) < 0 ? dir.map((v) => -v) : dir
+  return [at, at.map((v, i) => v + 100 * d[i])]
+}
+/** An edge of the part (its pieces, six numbers each) as two points along it, or null where it is no straight line. */
+export function straightEdge(ends, way) {
+  const { places, closed } = runOf({ faces: null, ends })
+  if (closed || places.length < 2) return null
+  const [a, b] = [places[0], places.at(-1)]
+  const long = Math.hypot(...b.map((v, i) => v - a[i]))
+  if (!(long > 1e-3)) return null
+  const d = unit(b.map((v, i) => v - a[i]))
+  const off = Math.max(...places.map((p) => Math.hypot(...cross(p.map((v, i) => v - a[i]), d))))
+  return off > Math.max(0.005, 0.002 * long) ? null : runAlong(a, d, way)
+}
+/** The edge of the scan nearest a place on a flat region, where it meets another flat one (near: those beside it, { at, normal }): two points along it, or null. */
+export function meetingEdge(flat, near, at, way) {
+  let best = null
+  for (const b of near) {
+    const c = cross(flat.normal, b.normal)
+    const s = Math.hypot(...c)
+    if (s < Math.sin((10 * Math.PI) / 180)) continue
+    const d = c.map((v) => v / s)
+    // The way in the first face that leads to the other's plane.
+    const to = cross(d, flat.normal)
+    const on = at.map((v, i) => v - flat.normal[i] * (dot(at, flat.normal) - dot(flat.at, flat.normal)))
+    const k = (dot(b.at, b.normal) - dot(on, b.normal)) / dot(to, b.normal)
+    if (!best || Math.abs(k) < best.far) best = { far: Math.abs(k), at: on.map((v, i) => v + k * to[i]), d }
+  }
+  return best && runAlong(best.at, best.d, way)
+}
 
 /** What the answer says beyond the turn: [{ kind: 'held', set: 'Y', at: [x, y, z] } | { kind: 'middle', axes: 'X, Y' } | { kind: 'larger', offset, times }]. */
 export function notesOf(json) {

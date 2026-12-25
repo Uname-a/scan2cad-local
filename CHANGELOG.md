@@ -22,6 +22,76 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 - **Parts with free curves are drawn as half too.** A sketch whose curve runs
   over the part's mirror plane, or whose arc crosses it twice, is cut there and
   mirrored like the others, so its sizes are one side's.
+- **Your own keys for Studio's tools.** Settings, 3D view gives any tool a
+  letter, alone or with Shift; it stands in the tool's tip, in Studio's Keys and
+  under Help, Keyboard, and an open Studio window has it as soon as it is saved.
+
+- **"Where is it here?"** Under Help, and in Studio's menu: what Design X and
+  QuickSurface call a command, and where it is in this app, or that it is still
+  to come. Studio's search (Ctrl+K) finds a tool by their names too.
+
+- **Holes, pockets and bosses repeated.** *Pattern of features* on Studio's Solid
+  tab repeats a feature with what is made on it round an axis, in a row or a
+  grid. The copies are drawn first, each with a number: click one to leave it
+  out. A copy the scan does not show is red. *Count them on the scan* reads how
+  many there are, and *Repeats round an axis* has *Make the pattern* under its
+  answer.
+
+- **The History does more.** Drag a feature to another place, or move it with
+  Alt and an arrow; the engine's reason is said where it cannot go. Shift +
+  click takes several, and *Group* folds them away under a name. Rest on a
+  feature to see what it is made on and what is made on it; its menu lists them.
+  *Hold the rebuild* lets sizes, order and parameters wait and builds them once.
+  *Copy to a face* copies a feature with its sketch and what is made on it to
+  another flat face, turned as you say, each copy edited apart. A feature that
+  failed opens with why, at the field it is about where that is known.
+
+- **A sketch shows what holds it, and is sized in one go.** In the sketch editor,
+  the main window's and Studio's, pieces that can still move, pieces only the
+  scan holds, pieces fully held and pieces held too much each have their own
+  colour, with the count in the bar. The relations they nearly have stand as
+  faint marks on the sheet to click. *Size it all* puts on every size that is
+  missing, round where the scan cannot tell it from that: those are marked ≈ and
+  listed in the report. Beside a dimension stand its measured, round and
+  standard numbers; Tab steps through them.
+
+- **Surfaces closed into a solid by hand.** Studio's *Surface* tab has *Cut and
+  sew*: surfaces fitted to the scan are carried on until they cross, each cut by
+  the others with the piece you choose kept, then sewn, a solid where no edge
+  stays open; else it says how many are, and shows them in red. *Fill an
+  opening* closes one with a patch, and *Cut, keep a side* cuts a body with a
+  surface, you clicking the side to keep.
+- **How well what you fitted is known.** In Studio a cylinder or a ball fitted
+  to the scan has its own ± beside its diameter, and a dimension between fitted
+  elements has one in its answer: from the scatter of the points, how much was
+  seen, and the scanner's error by its last check. A limit that ± reaches over
+  is said to be one that cannot be told.
+- **Aligning by symmetry takes seconds.** In Studio's *Align the scan*, *By
+  symmetry* now finds the plane itself on a scan with triangles: 2 s on a
+  bracket where it was still looking after two and a half minutes. It says how
+  much of the scan finds its mirror image and how far off, and draws the plane.
+  *A line* takes an edge too: a straight one of the part, or one of the scan
+  where two flat regions meet.
+- **The region slider answers at once on a large scan.** The colours a cut will
+  give, about, show in under half a second on the two scans of 400,000
+  triangles tried; the exact regions follow in 2 to 5 s, and moving the slider
+  again gives up the cut under way.
+- **A region is split along a line.** Pick a region, press *Split* with nothing
+  selected, and drag a line across it.
+- **A box from one click, and rounds with every region.** *Simple solid* takes a
+  flat face: the box it belongs to, or, from a pocket's floor, the pocket.
+  *Every region* now ends with the rounds and chamfers along the part's edges,
+  one size a feature, and weighs a plain box with them as its first shape.
+- **A click on the scan takes its region again.** In Studio it stopped doing so
+  0.7 s after the regions had changed.
+- **Studio is quicker on a scan of millions of triangles.** On one of 4.36
+  million a feature is built and measured in 1 to 2 s, where it took 15 to 18,
+  and undone as fast. The first one after opening can still take 10 s. A scan
+  that takes long to save is saved in a pause, or after two minutes of changes.
+- **Your tolerance counts on the way too.** With another than 0.1 mm, the
+  built-in route chose between ways to build a part by its fit at 0.1 mm, and
+  Studio showed that share. Both now count at the tolerance you gave. The final
+  report always did.
 - **A copy to send.** *More files* has a line for one file with the part in 3D,
   its deviation colours, the verdict and its numbers. Whoever gets it opens it
   in a browser: no app and no internet needed. Nothing is uploaded; you send
@@ -296,7 +366,8 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   the tree afterwards.
 - **Studio: four more ways to construct.** The mean of several planes, a line
   parallel to another through a point, and the scan's furthest point along a
-  direction, or a plane there. Each follows what it was made from. A part with
+  direction, or a plane there. Each follows what it was made from, in the
+  Construct box and by the clicks of *Plane by…*, *Line by…*, *Point by…*. A part with
   one of these in it, or with an Extend, does not open in an earlier version of
   the app.
 - **A patch network's time limit counts laying out the scan too,** which on a

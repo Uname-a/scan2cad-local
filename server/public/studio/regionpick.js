@@ -20,7 +20,8 @@ export async function madeOf(args) {
   const was = new Set(session.state.elements.map((e) => e.id))
   const r = await call('element_construct', args, { quiet: true })
   if (!r.ok) throw new Error(plainly(r.error))
-  return session.state.elements.find((e) => !was.has(e.id)) ?? null
+  // By its number where the answer has one: what it stands on may be made with it, and before it.
+  return session.state.elements.find((e) => e.id === r.json?.element?.id) ?? session.state.elements.find((e) => !was.has(e.id)) ?? null
 }
 /** A line through a place, that long, its middle there. */
 export function lineAt({ at, dir, length, name }) {
@@ -124,6 +125,7 @@ function offers(open) {
       { label: t('Sketch on it'), icon: 'sketchNew', run: on((r) => open('sketch-from-cut', { region: r.id })) },
       { label: t('Extrude up to it'), icon: 'extrude', run: on(async (r) => open('extrude', { ...(lastSketch() === undefined ? {} : { sketchId: lastSketch() }), extent: { kind: 'toPlane', plane: { kind: 'plane', id: (await elementOf(r)).id } } })) },
       wizard('wizard-extrude', t('Extrude it'), 'wizardExtrude'),
+      wizard('wizard-primitive', t('Box'), 'wizardPrimitive'),
       { label: t('Stand the part on it'), icon: 'axes', run: on((r) => open('align', { region: r.id })) },
     ],
     round: [

@@ -136,8 +136,35 @@ once, a wrong diameter typed, a relation left out, and what came of OK.
 Extend (X21) was tried on the bench bracket in the window itself: a rim's edges
 clicked in the view, its Loop, and an edge picked first and then the tool. The
 engine's four new ways to construct (X10: a mean plane, the scan's furthest
-point, a plane there, a line parallel through a point) were each asked of it on
-the same part, not through the box.
+point, a plane there, a line parallel through a point) were tried in the window
+on the plate, by the menus of *Plane by…*, *Line by…* and *Point by…* and from
+elements picked together, not through the Construct box.
+
+"Cut and sew", "Fill an opening" and "Cut, keep a side" (X24) were tried in the
+window on a made-up part of four planes, a cylinder and a domed top: six fitted
+surfaces closed into a solid in one press, its STEP read back closed; the same
+undone, done again and tried with nothing carried on; its top filled with a
+patch; the solid cut by a surface, each side clicked in turn.
+
+What holds a sketch, and *Size it all* (X14), were tried in Studio's window on an
+outline fitted to the bench bracket: four pieces held by the scan alone, fully
+held after two clicks, at 40 and 50 mm. The main window's editor has the same
+code and was not run; Tab from size to size was tried by its tests alone.
+
+The History's groups, dragging, *Hold the rebuild* and *Copy to a face* (X32) were
+tried in the window on a disc with a pocket, its rounds and a hole: the four
+copied to the other face, turned, the copy's depth changed alone; three changes
+held and built once; a group dragged, and a drag the engine refuses.
+
+The keys of the person's own (X42) and *Where is it here?* (X45) were tried in
+both windows: a key given, one taken from another tool, S refused; saved, read by
+Studio and by one open already; six of the two programs' names looked up on the
+page and in the search.
+
+*Pattern of features* (X20) was tried in the window on a disc whose scan lacks
+one of six holes, from "Repeats round an axis" to the pattern, the missing one
+red and left out by a click in the view; on that pocket, round an axis; and on a
+boss with a hole, in a grid.
 
 "Fit a surface" (X23) and "Draw a patch network" (X26) were tried on the bench
 housing: a surface through its roof's region, the net and the reach dragged; six

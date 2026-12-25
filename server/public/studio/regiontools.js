@@ -12,7 +12,7 @@ import { addPlace } from '../mesh/stroke.js'
 import { mark } from '../i18n.js'
 import { fail } from '../ui.js'
 import { columns } from './rigid.js'
-import { choose, hitAt, now } from './regions.js'
+import { choose, edit, hitAt, now, pickedRegions } from './regions.js'
 import { moved } from './scan.js'
 import { emit, on, session } from './session.js'
 import { picking, viewer } from './view.js'
@@ -25,6 +25,7 @@ export const TOOLS = {
   lasso: mark('Drag a line round what is to be selected.'),
   polygon: mark('Click the corners; a double click ends it, Esc lets it go.'),
   piece: mark('Click a piece: all that hangs together with it is selected.'),
+  line: mark('Drag a line across the region picked, or click its corners and double click to end it. What lies behind is split with it. Esc lets it go.'),
 }
 /** What is held: tool (null: a click picks a region), deg: how far a face may turn from a triangle to the next (Flood), size: the brush's radius, px, through: what lies behind is taken too. */
 export const held = { tool: null, deg: 5, size: 24, through: false }
@@ -88,10 +89,18 @@ function drop() {
   draft = null
   draw()
 }
+/** The region picked parted along a line, and the line let go; one that parted nothing is drawn again. */
+async function split(pts) {
+  const some = pickedRegions()
+  const got = some.length === 1 ? await edit({ do: 'split', id: some[0].id, line: onScreen('line', pts) }).catch(fail) : true
+  if (got && held.tool === 'line') hold('line')
+}
 function finish() {
-  const pts = draft?.at ?? []
+  // The double click that ends it has put its place twice.
+  const pts = (draft?.at ?? []).filter((p, i, all) => !i || p[0] !== all[i - 1][0] || p[1] !== all[i - 1][1])
   const { how } = draft
   drop()
+  if (held.tool === 'line') return pts.length > 1 ? split(pts) : undefined
   if (pts.length > 2) choose(onScreen('polygon', pts), how).catch(fail)
 }
 
@@ -116,14 +125,19 @@ function draw() {
   if (held.tool === 'rect') {
     const [a, b] = [pts[0], cursor ?? pts[0]]
     pts = [a, [b[0], a[1]], b, [a[0], b[1]]]
-  } else if (held.tool === 'polygon' && cursor) pts.push(cursor)
+  } else if (cornered() && cursor) pts.push(cursor)
   g.beginPath()
   pts.map(px).forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)))
-  g.closePath()
-  g.fill()
+  if (held.tool !== 'line') {
+    g.closePath()
+    g.fill()
+  }
   g.stroke()
-  if (held.tool === 'polygon') for (const [x, y] of draft.at.map(px)) g.strokeRect(x - 3, y - 3, 6, 6)
+  if (cornered()) for (const [x, y] of draft.at.map(px)) g.strokeRect(x - 3, y - 3, 6, 6)
 }
+
+/** Drawn by its corners, click by click. */
+const cornered = () => held.tool === 'polygon' || held.tool === 'line'
 
 /** Whether a tool is held that works now: the tab open, nothing else asking for a click. */
 const working = () => Boolean(now.tab && held.tool && viewer() && session.state && !session.ended && !picking())
@@ -153,10 +167,10 @@ export function initRegionTools(el) {
   hear('pointerdown', (e) => {
     if (!ours(e) || e.button !== 0 || leftDoes(e, true) !== 'draw') return
     e.stopPropagation()
-    if (held.tool !== 'polygon') el.setPointerCapture(e.pointerId)
+    if (!cornered()) el.setPointerCapture(e.pointerId)
     const how = howOf(e)
     const { tool } = held
-    if (tool === 'polygon') {
+    if (cornered()) {
       draft ??= { at: [], how }
       draft.at.push(at(e))
       return draw()
@@ -174,7 +188,7 @@ export function initRegionTools(el) {
     if (!working()) return
     cursor = e.target === canvas || draft ? at(e) : null
     if (!draft) return held.tool === 'brush' ? draw() : undefined
-    if (held.tool !== 'polygon') e.stopPropagation()
+    if (!cornered()) e.stopPropagation()
     if (draft.stroke) {
       const hit = hitAt(e)
       if (hit && addPlace(draft.centres, hit.point, draft.radius) === 'added') {
@@ -189,6 +203,15 @@ export function initRegionTools(el) {
   })
   hear('pointerup', (e) => {
     if (!working() || !draft || held.tool === 'polygon') return
+    if (held.tool === 'line') {
+      // Dragged: the line from where the button went down to where it was let go.
+      const [a, b] = [draft.at.at(-1), at(e)]
+      if (draft.at.length === 1 && Math.hypot((a[0] - b[0]) * canvas.clientWidth, (a[1] - b[1]) * canvas.clientHeight) > 12) {
+        drop()
+        split([a, b])
+      }
+      return
+    }
     e.stopPropagation()
     const { at: pts, how } = draft
     const end = at(e)
@@ -198,7 +221,7 @@ export function initRegionTools(el) {
   })
   hear('pointercancel', drop)
   hear('dblclick', (e) => {
-    if (!working() || held.tool !== 'polygon' || !draft) return
+    if (!working() || !cornered() || !draft) return
     e.stopPropagation()
     finish()
   })
@@ -217,9 +240,10 @@ export function initRegionTools(el) {
     draw()
   })
   controls.addEventListener('change', () => {
-    // A polygon half drawn is of the view it was drawn in.
-    if (draft?.at?.length && held.tool === 'polygon') drop()
+    // A shape half drawn is of the view it was drawn in.
+    if (draft?.at?.length && cornered()) drop()
   })
+  on('line', () => held.tool === 'line' || hold('line'))
   for (const what of ['regions', 'shown', 'ended']) on(what, () => (working() ? el.classList.add('rg-held') : (el.classList.remove('rg-held'), draw())))
 }
 

@@ -4,7 +4,7 @@
 //
 //   node bench/run.mjs [--port 8470] [--token <api token>] [--label <name>]
 //                      [--settings '<json>'] [--out <folder>] [--timeout <min>]
-//                      [--second yes] [--photos no|<part>] [part ...]
+//                      [--second yes] [--photos no|<part>] [--tolerance <mm>] [part ...]
 //   node bench/run.mjs --job <job id> <part>        (score a job already run)
 //   node bench/run.mjs --compare <results.json> <results.json> ...
 //
@@ -16,7 +16,8 @@
 // another model. --second yes adds the part's second scan (what the first did
 // not see) to the finished part and scores it again, sizes and faces. A part
 // with photos (ROADMAP.md A10) is given them; --photos no leaves them out, and
-// --photos <part> gives every part that part's, which are of another. Results are written to testdata/bench-results.
+// --photos <part> gives every part that part's, which are of another. --tolerance
+// has every part modelled at that tolerance, not its own. Results are written to testdata/bench-results.
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -32,7 +33,7 @@ const RESULTS = path.resolve(HERE, '../../testdata/bench-results')
 const DONE = new Set(['done', 'target_reached', 'not_done', 'changed', 'failed', 'cancelled', 'waiting'])
 
 function args(argv) {
-  const o = { port: 8470, token: process.env.SCANLOCAL_API_TOKEN ?? null, label: null, settings: null, out: RESULTS, timeout: 60, parts: [], compare: null, job: null, second: null, photos: null }
+  const o = { port: 8470, token: process.env.SCANLOCAL_API_TOKEN ?? null, label: null, settings: null, out: RESULTS, timeout: 60, parts: [], compare: null, job: null, second: null, photos: null, tolerance: null }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--compare') o.compare = argv.slice(i + 1)
@@ -41,7 +42,7 @@ function args(argv) {
       if (v === undefined) throw new Error(`${a} needs a value`)
       if (a === '--settings') o.settings = JSON.parse(v)
       else if (a === '--port' || a === '--timeout') o[a.slice(2)] = Number(v)
-      else if (['--token', '--label', '--out', '--job', '--second', '--photos'].includes(a)) o[a.slice(2)] = v
+      else if (['--token', '--label', '--out', '--job', '--second', '--photos', '--tolerance'].includes(a)) o[a.slice(2)] = v
       else throw new Error(`Unknown option ${a}`)
     } else o.parts.push(a)
     if (o.compare) break
@@ -99,7 +100,7 @@ function before(current, patch) {
   return out
 }
 
-async function runPart(api, refFile, { timeout, keepDir, log, jobId = null, second = false, photos = null }) {
+async function runPart(api, refFile, { timeout, keepDir, log, jobId = null, second = false, photos = null, tolerance = null }) {
   const ref = JSON.parse(fs.readFileSync(refFile, 'utf8'))
   const dir = path.dirname(refFile)
   const name = ref.synthetic ?? path.basename(dir)
@@ -107,7 +108,7 @@ async function runPart(api, refFile, { timeout, keepDir, log, jobId = null, seco
   let job = { id: jobId }
   if (!jobId) {
     const scan = fs.readFileSync(path.join(dir, ref.scan))
-    job = await api.post('/api/jobs', { name: `Bench · ${ref.title ?? name}`, units: ref.units ?? null, ...(ref.job ?? {}) })
+    job = await api.post('/api/jobs', { name: `Bench · ${ref.title ?? name}`, units: ref.units ?? null, ...(ref.job ?? {}), ...(tolerance ? { tolerance: Number(tolerance) } : {}) })
     await api.put(`/api/jobs/${job.id}/files/${encodeURIComponent(ref.scan)}`, scan)
     const of = photos && photos !== 'no' ? findReference(photos) : refFile
     const given = photos === 'no' ? [] : (JSON.parse(fs.readFileSync(of, 'utf8')).photos ?? [])
@@ -231,7 +232,7 @@ async function main() {
     const eng = await api.post('/api/engine/start').catch((e) => ({ ok: false, error: e.message }))
     if (eng.ok === false) throw new Error(`The engine did not start: ${eng.error}`)
     for (const ref of refs) {
-      run.parts.push(await runPart(api, ref, { timeout: o.timeout, keepDir: file.replace(/\.json$/, ''), log: console.log, jobId: o.job, second: o.second === 'yes', photos: o.photos }))
+      run.parts.push(await runPart(api, ref, { timeout: o.timeout, keepDir: file.replace(/\.json$/, ''), log: console.log, jobId: o.job, second: o.second === 'yes', photos: o.photos, tolerance: o.tolerance }))
       fs.writeFileSync(file, JSON.stringify(run, null, 2) + '\n')
     }
   } finally {

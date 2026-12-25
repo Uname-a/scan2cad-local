@@ -61,6 +61,19 @@ on('opened', drop)
 /** A plane of the part's as the triangles have it. */
 const inMesh = (m, { origin, normal }) => (m ? { origin: placed(back(m), origin), normal: pointed(back(m), normal) } : { origin, normal })
 
+/** How far places of the part, flat lists with the ways they look, lie from the scan's surface that looks their way, mm, NaN where there is none near; null where the scan has no triangles. */
+export async function offTheScan(P, N) {
+  const w = await scanWhole()
+  if (!w) return null
+  const m = moved()
+  if (m) {
+    const b = back(m)
+    const each = (list, fn) => Array.from({ length: list.length / 3 }, (_, i) => fn(b, list.slice(3 * i, 3 * i + 3))).flat()
+    ;[P, N] = [each(P, placed), each(N, pointed)]
+  }
+  return (await w.mesh.ask('off', { P, N })).d
+}
+
 /** Where a plane { origin, normal } cuts the scan: six numbers a piece, in the part's axes. Only once the scan is read (scanNow()). */
 export async function cutAt(plane) {
   const m = moved()

@@ -25,7 +25,7 @@ export const session = { job: null, name: '', T: null, state: null, tools: [], k
 const listeners = new Map()
 /**
  * Listen: 'state' (the State changed), 'shape' (a new shape is in the view), 'busy' (a call began or ended), 'ended' (the
- * session is over: { why, code }), 'picked' (what is picked changed), 'tool' (a tool's box opened or closed), 'said' (the box says that something does not build, or no longer). Returns a
+ * session is over: { why, code }), 'picked' (what is picked changed), 'tool' (a tool's box opened or closed), 'said' (the box says that something does not build, or no longer), 'trust' (an element's ± came: trust.js). Returns a
  * function that stops listening.
  */
 export function on(event, fn) {
@@ -335,6 +335,17 @@ export async function call(tool, args = {}, { quiet = false, step = false } = {}
     return r
   })
 }
+
+/** Changes that waited (waiting.js), sent as one and built once: { ok, error, index } as the server answers. */
+export const together = (calls) =>
+  changing('together', async () => {
+    const was = session.state
+    const r = await api('studio/together', { body: { calls } })
+    take(r.state)
+    if (r.state?.steps > was?.steps) joined = joined.filter((g) => g.to <= was.steps)
+    await follow(was)
+    return r
+  })
 
 /** The part as it stands, built, read and shown in the view: the /shape answer, or null where it could not be (session.shapeError says why). */
 export async function refreshShape() {

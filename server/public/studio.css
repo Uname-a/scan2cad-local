@@ -1,3 +1,4 @@
+.pal-theirs { height: auto; } .pal-theirs .pal-where { white-space: normal; flex: 1 1 0; } .pal-theirs .pal-name, .pal-theirs code { flex: none; }
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* Studio's window (studio.html), on style.css's tokens: the head, the ribbon, the lists beside the view, the line at
    the foot. The window itself never scrolls; the lists do. */
@@ -107,6 +108,18 @@ li:hover > .st-more, li.on > .st-more, .st-more:focus-visible, .st-more:hover { 
 #st-history li.out .st-name { text-decoration: line-through; }
 #st-history li.out .st-row, #st-history li.rolled .st-row { color: var(--dim); }
 #st-history li.rolled .st-name { font-style: italic; }
+#st-history li.parent { box-shadow: inset 2px 0 0 var(--scan); } #st-history li.child { box-shadow: inset 2px 0 0 var(--ok); }
+#st-history li.parent .st-state::after, #st-history li.child .st-state::after { content: ' · ' attr(data-kin); }
+#st-history li.several { background: var(--soft); }
+#st-history li.waits .st-state { color: var(--warn); }
+#st-history li.dragged { opacity: .45; }
+#st-history li.over-top { box-shadow: inset 0 2px 0 var(--accent); } #st-history li.over-foot { box-shadow: inset 0 -2px 0 var(--accent); }
+#st-history li.in-fold { padding-left: 16px; }
+.st-hold { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s2); padding: 0 var(--s3) 4px; font-size: var(--fs-xs); }
+.st-hold label { display: inline-flex; align-items: center; gap: 4px; } .st-hold input { width: auto; margin: 0; } .st-hold:empty { display: none; }
+.rp-copies { display: flex; flex-wrap: wrap; gap: 3px; max-height: 96px; overflow: auto; } .rp-copies button { min-width: 28px; padding: 1px 5px; }
+.rp-copies .rp-in { border-color: var(--accent); } .rp-copies .rp-bad { border-color: var(--bad); color: var(--bad); font-weight: 600; } .rp-copies .rp-out { opacity: .5; text-decoration: line-through; }
+.cp-along { display: grid; gap: 2px; max-height: 170px; overflow: auto; }
 #st-history li.st-roll { gap: var(--s2); min-height: 22px; padding: 0 var(--s2); font-size: var(--fs-xs); color: var(--warn); }
 .st-roll span { flex: 1; display: flex; align-items: center; gap: var(--s2); }
 .st-roll span::before, .st-roll span::after { content: ''; flex: 1; border-top: 1px dashed var(--warn); }
@@ -198,6 +211,7 @@ body.sketching :is(#st-tabs, #st-tools, #st-side, .st-undo, #st-search, #st-rese
 .cut-rows[hidden] { display: none; }
 .cut-tick { display: flex; align-items: center; gap: var(--s2); margin: 0; font-weight: 400; }
 .cut-tick input { flex: none; width: auto; margin: 0; }
+.cl-form .cut-line .cut-tick { flex: 0 0 104px; overflow-wrap: anywhere; }
 /* Align the scan (align.js): three rows, each a source and a way. */
 .al-form { gap: var(--s3); }
 .al-row { display: grid; gap: var(--s1); }

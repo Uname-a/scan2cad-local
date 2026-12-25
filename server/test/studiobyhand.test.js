@@ -230,6 +230,19 @@ test('Studio opens the prepared scan with nothing on it, its fit not known, and 
   await studio.close()
 })
 
+test('no solid is waited for where nothing the scan has on it could make one (PARITY.md X1)', async () => {
+  const { studio, waits, add } = rig()
+  await studio.open('j')
+  await studio.shape('j')
+  await add('sketch')
+  assert.equal((await studio.shape('j')).solid, false)
+  assert.deepEqual(waits, [0, 0, 0])
+  await add('extrude')
+  assert.equal((await studio.shape('j')).solid, true)
+  assert.ok(waits.at(-1) > 0)
+  await studio.close()
+})
+
 test('a sketch alone is kept to go on from, and is no part; with a solid the job is handed over, the session kept until it is made', async () => {
   const { studio, job, dir, loads, handed, add } = rig()
   await studio.open('j')

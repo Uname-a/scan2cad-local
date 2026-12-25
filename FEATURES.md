@@ -550,11 +550,14 @@ order given, two or three workers at once.
 - *A release:* 0.12.0 is tagged and has none, so that one or the next
   version: REL-1, K56, W82 (P1); W71.
 - *To decide:* in
-  `PARITY.md`: 6, the seven parts of X44 (P1); 1, SOLIDWORKS for X36 (P1); 7, the two programs' mouse
-  (X42); 2, the free-form cage (X27; proposed: after X44). In `CAPTURE.md`: 9,
-  10 and 14; 5 only if a phone is wanted. In `PLAN.md`: 3, the inbox on or off
+  `PARITY.md`: 6, the seven parts of X44 (P1); 7, the two programs' mouse
+  (X42). In `CAPTURE.md`: 9, 10 and 14. In `PLAN.md`: 3, the inbox on or off
   at first (it is on). In `STUDIO.md`: a part number given to a finished part
   (W53).
+- *Decided on 25 December, nothing to start:* the free-form cage (X27) waits
+  for X44; the SOLIDWORKS macro is tested in SOLIDWORKS first, by you, and the live
+  add-in (X36) is on hold; Onshape (D1) only if you or a customer needs it; no phone
+  as a second screen for now (Y44).
 - *Files and scans:* Creality's and Shining's projects and exports (Y115 and
   Y116, then Y117; K61, K67; P1); a part of known size, scanned (K47, P1);
   X44's seven parts (P1); a `.revo` project (Y118); other Revopoint models

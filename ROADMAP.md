@@ -1008,7 +1008,8 @@ against the program itself before relying on it.
 1. **scan2stl stays separate:** ideas only, as with PartWeaver; scan2stl is
    read, never changed. D5 is dropped; B1, B2 and D4 port its ideas here.
 2. **SolidWorks is the next CAD:** D1 is a SolidWorks macro; Onshape and
-   Inventor wait.
+   Inventor wait. **Said again on 25 December (D1):** SOLIDWORKS first;
+   Onshape only if you or a customer needs it.
 3. **Inspection (B3) is a first-class use** beside modelling: C1 offers it,
    and it has its own report.
 4. **The A8 bench run goes ahead** (about $8 with GPT-6.1 Sol).

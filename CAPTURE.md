@@ -2556,7 +2556,7 @@ second half of Y78 and for Y83.
     from the window, and nothing is written into the scanner's project.
   - **Left:** `scan2cad_scan`, which starts a scan. It needs the scanner
     driven (route 3) and Y105's rule for the laser.
-- **Y44 · A phone as a second screen · Simple · M · P3 · needs decision 5.**
+- **Y44 · A phone as a second screen · Simple · M · P3 · not now (decision 5).**
   What Revo Mirror does. The service listens on this computer only, on
   purpose; opening it to the network is a security decision first.
 - **Y97 · A fault report to send · Both · S · P2.** When connecting, tracking
@@ -3800,7 +3800,8 @@ plugged in.
    Scan the same day. Until then a route's scans are marked "trial".
 4. **Phase 5 now? Settled by the work:** most of it is built (24 December).
 5. **A phone as a second screen (Y44)?** It means the service answering on
-   the network. I would leave it out until asked for.
+   the network. I would leave it out until asked for. **Decided, 25 December:
+   no for now.**
 6. **Linux. Answered, 3 December:** needed, because Revo Scan has no Linux.
    Route 3 is built and tested on Windows and Linux together from Y23.
 7. **The name.** "Scan" is used here for the new place in the window.

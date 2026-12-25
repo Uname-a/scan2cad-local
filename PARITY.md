@@ -1074,8 +1074,8 @@ sketch on a fitted plane or on a face of the part opens over its cut).
   (patches, worst angle, worst gap), a body's edge picked as a boundary
   with contact or tangent. *Done when:* the scooter cover's 2 × 3 network
   of agent round 12 is drawn in Studio by clicks to the same figures.
-- **X27 · engine · L · P2 · A free-form cage's controls on a patch
-  network.** What QuickSurface's Free Form has beyond drawing: a **loop**
+- **X27 · engine · L · P2 · on hold till X44 (decision 2) · A free-form cage's
+  controls on a patch network.** What QuickSurface's Free Form has beyond drawing: a **loop**
   put across a strip in one click (every patch of the strip split, the
   network staying four-sided); an edge **pulled out** into a new row along
   its whole strip; **symmetry**, one half drawn and the other kept its
@@ -1207,7 +1207,7 @@ cleanup page), **`CLEANUP.md` phase 8**.
 ### Phase 8 · Out to CAD
 
 - **X36 · app · L · P1 · SOLIDWORKS: the macro proven, then a live
-  add-in.** `<part>_solidworks.bas` has never been run in SOLIDWORKS. First
+  add-in (on hold, decision 1).** `<part>_solidworks.bas` has never been run in SOLIDWORKS. First
   that: the eight bench parts built by their macros in SOLIDWORKS, each
   compared with its STEP by volume and by a body compare, every refused
   step mended, as the Fusion script was (which found eight bugs no stand-in
@@ -1435,10 +1435,12 @@ much of the P2 list you need at all.
 1. **Which CAD is the target of the live link**: SOLIDWORKS (X36, as
    `ROADMAP.md` decision 2 says), or is Fusion, which is done, enough for
    your own work? X36 needs SOLIDWORKS installed here and you to run it.
+   **Decided 25 December: the macro there is, tested in SOLIDWORKS first**, by
+   you; the live add-in is on hold.
 2. **Do you use QuickSurface's Free Form enough to want its cage** (X27, L,
    engine)? The patch-by-patch drawing (X26) and the automatic surface
    (X25) cover most of it. Proposed: build X26 and X25, decide X27 after
-   X44.
+   X44. **Decided 25 December: wait**, and decide after X44.
 3. **Mesh tools on Studio's ribbon** (X34) changes `STUDIO.md`'s decision
    5. **Decided 25 December: yes**, with the scan as opened always kept and
    named, as proposed.

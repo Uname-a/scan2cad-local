@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { IDENTITY, MAX_INSIDE, applyTo, asGood, compose, fitAll, fitDots, fitSteady, fitTwo, intrusion, invert, isRigid, pairsPose, prepareScan, turnOf, voxelFor } from '../src/cloud/register.js'
+import { IDENTITY, MAX_INSIDE, applyTo, asGood, compose, fitAll, fitDots, fitSteady, fitTwo, intrusion, invert, isRigid, ofSamples, pairsPose, prepareScan, turnOf, voxelFor } from '../src/cloud/register.js'
 import { mergeMask } from '../src/cloud/merge.js'
 import { addStep, readState, saveList, setPoses, undo, useList, writeState } from '../src/cloud/clean.js'
 import { CleanJobs, runClean } from '../src/cloud/cleanjobs.js'
@@ -511,6 +511,22 @@ test('two fits told apart by what passes inside only where the count can tell (C
   // As good, but for a point or two past what may pass inside: still another place it could be.
   assert.ok(asGood(fit(0.6, 0.0205 * n), fit(0.6, 0.0185 * n)))
   assert.ok(!asGood(fit(0.6, 0.0205 * n, 0.4), fit(0.6, 0.0185 * n)))
+})
+
+test('of a pair’s samples: the fit two agree on, in doubt where either is or where the third is as good elsewhere (CLEANUP.md K58)', () => {
+  const fit = (at, overlap, inside, more) => ({ at, overlap, inside, score: overlap - 20 * inside, scatter: 0.0005, rms: 0.1, ambiguous: false, ...more })
+  const same = (a, b) => (!a && !b) || Boolean(a && b && a.at === b.at)
+  const of = (...runs) => ofSamples(runs, same)
+  const [good, again, poor] = [fit(1, 0.35, 0), fit(1, 0.34, 0), fit(2, 0.2, 0)]
+  assert.deepEqual([of(again, good).overlap, of(again, good).ambiguous], [0.35, false])
+  assert.deepEqual([of(good, poor, again).at, of(good, poor, again).ambiguous], [1, false])
+  // One of the two found a rival as good, the better scored did not.
+  assert.equal(of(good, { ...again, ambiguous: true }).ambiguous, true)
+  // The third elsewhere as good; all three apart; nothing found by two, or by any.
+  assert.deepEqual([of(good, fit(2, 0.36, 0), again).at, of(good, fit(2, 0.36, 0), again).ambiguous], [2, true])
+  assert.deepEqual([of(good, poor, fit(3, 0.1, 0)).at, of(good, poor, fit(3, 0.1, 0)).ambiguous], [1, true])
+  assert.equal(of(null, good, null), null)
+  assert.equal(of(null, null), null)
 })
 
 test('by shape: a round table seen under a cup, and by itself with strays about it, fits at any turn: offered, never placed (CLEANUP.md K58)', () => {

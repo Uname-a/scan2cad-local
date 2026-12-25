@@ -1155,7 +1155,7 @@ const SAMPLES = [0, 7919, 15838]
  * 0.005 mm off, and the cap's offered fit came out 6 mm off with one and under 0.7 with the rest. Two are fitted; a
  * third where those two land apart. The fit two samples agree on is taken, not the best scored: the plate's right fit
  * passes 8 % inside the other (its rim seen rounded in one scan, sharp in the other) and scores below a wrong one 23 %
- * in common, which three of ten samples found. Unless the third, landing elsewhere, is as good (asGood): then the
+ * in common, which three of ten samples found. It is ambiguous where either of the two is. Unless the third, landing elsewhere, is as good (asGood): then the
  * better of the two places is taken and called ambiguous. Where all three land apart, the best scored is taken and
  * called ambiguous, for the person to judge. Returns fitTwo's answer with samples (how many were fitted), or null where the
  * samples agree on nothing fitted.
@@ -1164,29 +1164,33 @@ export function fitSteady(src, dst, { seed = 1 } = {}) {
   const S = src.vox
   const v = src.v
   const same = (a, b) => (!a && !b) || Boolean(a && b && apart(a.T, b.T, S.P, S.n) < 2 * v)
-  const score = (f) => (f ? scoreOf(f.overlap, f.inside) : -Infinity)
-  const better = (a, b) => (score(b) > score(a) || (score(b) === score(a) && b && a && b.rms < a.rms) ? b : a)
   const runs = []
   for (const add of SAMPLES) {
     if (runs.length === 2 && same(runs[0], runs[1])) break
     runs.push(fitTwo(src, dst, { seed: seed + add }))
   }
-  let pick = null
-  for (let x = 0; x < runs.length && !pick; x++) {
+  const f = ofSamples(runs, same)
+  return f && { ...f, samples: runs.length }
+}
+
+/** The fit of a pair's samples (each a fit or null; same(a, b): whether two land in one place), as fitSteady says, or null. */
+export function ofSamples(runs, same) {
+  const score = (f) => (f ? scoreOf(f.overlap, f.inside) : -Infinity)
+  const better = (a, b) => (score(b) > score(a) || (score(b) === score(a) && b && a && b.rms < a.rms) ? b : a)
+  for (let x = 0; x < runs.length; x++) {
     for (let y = x + 1; y < runs.length; y++) {
-      if (same(runs[x], runs[y])) {
-        pick = { f: better(runs[x], runs[y]) }
-        // The one left over, which landed elsewhere: as good as the two or better, and they agree on one of two places.
-        const odd = runs.find((r) => r && !same(r, runs[x]) && !same(r, runs[y]))
-        if (odd && asGood(odd, pick.f)) pick = { f: { ...better(pick.f, odd), ambiguous: true } }
-        break
-      }
+      if (!same(runs[x], runs[y])) continue
+      const f = better(runs[x], runs[y])
+      if (!f) return null
+      // The one left over, which landed elsewhere: as good as the two or better, and they agree on one of two places.
+      const odd = runs.find((r) => r && !same(r, runs[x]) && !same(r, runs[y]))
+      if (odd && asGood(odd, f)) return { ...better(f, odd), ambiguous: true }
+      // Either's doubt stands: a rival one sample tells apart by a hair, the other finds as good.
+      return { ...f, ambiguous: Boolean(runs[x].ambiguous || runs[y].ambiguous) }
     }
   }
-  const agreed = Boolean(pick)
-  if (!pick) pick = { f: runs.reduce(better) }
-  if (!pick.f) return null
-  return { ...pick.f, ambiguous: pick.f.ambiguous || !agreed, samples: runs.length }
+  const f = runs.reduce(better)
+  return f && { ...f, ambiguous: true }
 }
 
 // ---------------------------------------------------------------- several scans

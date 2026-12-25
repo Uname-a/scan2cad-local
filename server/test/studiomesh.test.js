@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { dropMesh, joinMesh, keptMesh, meshEdit, MESH_EDITS, MESH_FILE, nearestNumbers, nextMesh, packedIn, partMesh, takeMesh, zipOf } from '../src/studiomesh.js'
+import { dropMesh, joinMesh, keptMesh, meshEdit, meshSaid, MESH_EDITS, MESH_FILE, nearestNumbers, nextMesh, packedIn, partMesh, takeMesh, zipOf } from '../src/studiomesh.js'
 import { unzip } from '../src/scanfile.js'
 import { zipFiles } from '../src/zip.js'
 
@@ -131,4 +131,9 @@ test('a scan scaled after its mesh was edited is as large as opened and as edite
   project(at('part.bananascan'), { ...p, scale: 25.4 * 1.01 * 1.02, scaled: { factor: 1.01 * 1.02, references: [] } }, Buffer.from('in inches'))
   joinMesh({ project: at('part.bananascan'), dir, out: at('open.bananascan') })
   assert.ok(Math.abs(read(at('open.bananascan')).manifest.scan.scale - 1.01 * 1.02) < 1e-9)
+})
+
+test('the part’s papers name each edit once, with how many strokes alike', () => {
+  assert.equal(meshSaid(null), null)
+  assert.deepEqual(meshSaid({ edits: ['Smooth', 'Smooth', 'Smooth', 'Flip', 'Smooth'], at: 'now' }), { edits: ['Smooth (× 3)', 'Flip', 'Smooth'], at: 'now' })
 })

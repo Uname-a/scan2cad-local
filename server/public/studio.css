@@ -320,6 +320,11 @@ body.sketching :is(#st-tabs, #st-tools, #st-side, .st-undo, #st-search, #st-rese
 .st-view.rg-held canvas { cursor: crosshair; }
 .rg-strip { position: absolute; z-index: 5; top: var(--s2); left: var(--s2); width: 290px; max-height: calc(100% - 120px); overflow: auto; display: grid; gap: var(--s2); padding: var(--s3); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 2px 10px rgb(0 0 0 / .1); }
 .rg-strip[hidden] { display: none; }
+.ms-against { display: grid; gap: var(--s1); }
+.ms-against p { margin: 0; }
+.ms-which { display: flex; gap: var(--s1); }
+.ms-which button { flex: 1; }
+.ms-which button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft, var(--panel)); font-weight: 600; }
 .rg-strip p { margin: 0; }
 .rg-strip p:empty { display: none; }
 .rg-strip hr { width: 100%; margin: 0; border: 0; border-top: 1px solid var(--line); }

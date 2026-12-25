@@ -137,6 +137,7 @@ const madeOf = (s) =>
     s.parameters.map((p) => p.value),
     s.bodies.map(({ name: _n, visible: _v, ...b }) => b),
     s.scan,
+    s.mesh?.against,
   ])
 /** Tools that write only beside the part: names, notes, reference geometry, dimensions. The part is not built again for them. */
 const BESIDE = /^(align_system_|element_|dimension_|section_|thickness_|deviation_|flat_|view_|workspace_|reverse_(note|plan|feature_rename)|reverse_parameter_(add|rename|remove))/
@@ -347,6 +348,28 @@ export const together = (calls) =>
     if (r.state?.steps > was?.steps) joined = joined.filter((g) => g.to <= was.steps)
     await follow(was)
     return r
+  })
+
+/**
+ * One edit of the scan's mesh (meshform.js): { edit, given, of, preview } as src/studiomesh.js takes them; the server's { ok,
+ * json, error }. The engine's steps of it are one to undo. quiet: the shape is asked for later, by who sends it.
+ */
+export const meshEdit = (body, { quiet = false } = {}) =>
+  changing('mesh', async () => {
+    const was = session.state
+    const r = await api('studio/mesh', { body })
+    if (body.preview) return r
+    take(r.state)
+    if (r.state?.steps > was?.steps) joined = joined.filter((g) => g.to <= was.steps)
+    if (!quiet) await follow(was)
+    return r
+  })
+/** What the part is measured against from now on: 'opened', the scan as it was opened, or 'edited', its mesh as edited here. */
+export const measureAgainst = (against) =>
+  changing('mesh', async () => {
+    const was = session.state
+    take((await api('studio/mesh', { body: { against } })).state)
+    await follow(was)
   })
 
 /** One variant built and written out, the part put back as it was (variantsform.js): { name, files, volume, size } or { name, error }. */

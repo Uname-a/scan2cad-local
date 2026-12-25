@@ -13,13 +13,14 @@ import { studioHelp } from '../guidetopics.js'
 import { mark, t } from '../i18n.js'
 import { saySizes } from '../lengths.js'
 import { tell } from '../say.js'
-import { ask, fail } from '../ui.js'
+import { ask, fail, notify } from '../ui.js'
 import { alignForm } from './align.js'
 import { referenceForm } from './referenceform.js'
 import { drawAnswer } from './answer.js'
 import { jobId } from './api.js'
 import { COMMANDS, commandOf } from './commands.js'
 import { measureForm } from './measure.js'
+import { brushForm, meshForm, MESH_FORMS } from './meshform.js'
 import { networkForm } from './networkform.js'
 import { closeForm, fillForm, sideForm } from './closeform.js'
 import { patchForm } from './patchform.js'
@@ -50,6 +51,7 @@ import { referMenu } from './refer.js'
 import { hold } from './regiontools.js'
 import { crossOn, cutForm } from './sketch-cut.js'
 import { editSketch, initSketchEdit } from './sketch-edit.js'
+import { sketchRefitForm } from './sketchrefit.js'
 import { allOrNone, argsFor, changesScan, failureOf, fieldSpokenOf, hintsFor, keepFor, nothingRead, plainly, refusalOf, schemaFor, startFor, titleOf, warningsOf } from './tool-run.js'
 import { endPick, facesOf, pick, picking, viewer } from './view.js'
 import { everyForm } from './everyregion.js'
@@ -82,6 +84,8 @@ const host = () => $('#st-toolbox')
 const quietly = (tool, args) => call(tool, args, { quiet: true })
 const schemaPart = async (args) => (await quietly('reverse_feature_schema', args)).json
 
+/** What came of an edit of the mesh, in numbers. */
+const told = (r) => r.said && notify(r.said)
 /**
  * The boxes that draw a form of their own, by their entry's action: form (el, { say, sync, picked }) → { ready(): whether OK
  * can be pressed, enter(): Enter with it not, make(): the engine's answer, focus(), handle?(): its handle in the view,
@@ -90,6 +94,9 @@ const schemaPart = async (args) => (await quietly('reverse_feature_schema', args
 const OWN = {
   cut: { form: cutForm, ok: mark('Make the sketch'), wait: mark('There is no cut of the scan there yet'), then: (r, { before }) => editSketch(r.json.feature?.id ?? r.json.id, { before }) },
   ...Object.fromEntries(Object.keys(WIZARDS).map((k) => [`wizard-${k}`, { form: wizardForm(k), ok: mark('OK'), wait: mark('Nothing is built yet: pick on the scan first'), then: (r) => joinSteps(r.from, session.state.steps) }])),
+  ...Object.fromEntries(MESH_FORMS.map((k) => [`mesh-${k}`, { form: meshForm(k), ok: mark('OK'), wait: mark('Something it needs is missing: a selection on the scan, a place or a size'), then: told }])),
+  'sketch-refit': { form: sketchRefitForm, ok: mark('OK'), wait: mark('There is nothing here to trace again'), then: told },
+  'mesh-brush': { form: brushForm, ok: mark('Done'), wait: mark('Nothing is painted yet'), then: (r) => (told(r), refreshShape()) },
   'wizard-all': { form: everyForm, ok: mark('Keep'), wait: mark('Nothing is made yet'), then: (r) => joinSteps(r.from, session.state.steps) },
   'as-meant': { form: asMeantForm, ok: mark('OK'), wait: mark('Pick faces of the scan first'), then: (r) => joinSteps(r.from, session.state.steps) },
   network: { form: networkForm, ok: mark('Keep'), wait: mark('No region is closed yet'), then: (r) => joinSteps(r.from, session.state.steps) },
@@ -335,7 +342,7 @@ function drawBox() {
   const head = make('div', { class: 'tb-head' }, now.icon ? picture(now.icon, 18) : null, make('h2', { id: 'tb-title', text: now.title }), make('button', { class: 'ghost tb-x', 'data-help': studioHelp((now.entry ?? now.like)?.tab), 'aria-label': t('Help with this tool'), title: t('Help with this tool, in the guide') }, picture('help', 14)), standsButton('tool', 'tb-x'), make('button', { class: 'ghost tb-x', 'aria-label': t('Close'), title: t('Close (Esc)'), click: () => closeTool() }, picture('close', 14)))
   const tip = make('p', { class: 'tb-tip dim', id: 'tb-tip' })
   drawTip(tip, now.tip)
-  const warn = changesScan(now.def) ? make('p', { class: 'tb-warn' }, picture('warning', 14), make('span', { text: t('This changes the scan itself, which the part is measured against in this session.') })) : null
+  const warn = changesScan(now.def) ? make('p', { class: 'tb-warn' }, picture('warning', 14), make('span', { text: t('This changes the scan as the tools read it. The scan as opened is kept, and is what the report measures against.') })) : null
   const form = make('div', { class: 'tb-form' })
   const said = make('div', { class: 'tb-say', role: 'status' })
   const answer = make('div', { class: 'tb-answer', hidden: true })

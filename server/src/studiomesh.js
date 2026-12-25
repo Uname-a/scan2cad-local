@@ -358,5 +358,13 @@ export function takeMesh(dir) {
   fs.renameSync(path.join(dir, NEXT_FILE), path.join(dir, MESH_FILE))
   fs.renameSync(path.join(dir, NEXT_NOTE), path.join(dir, MESH_NOTE))
 }
-/** What the part's result says of it, for its papers. */
-export const meshSaid = (note) => (note ? { edits: note.edits, at: note.at } : null)
+/** What the part's result says of it, for its papers: strokes of the brush, one like the other, said once with how many. */
+export function meshSaid(note) {
+  if (!note) return null
+  const runs = []
+  for (const edit of note.edits) {
+    if (runs.at(-1)?.edit === edit) runs.at(-1).n++
+    else runs.push({ edit, n: 1 })
+  }
+  return { edits: runs.map(({ edit, n }) => (n > 1 ? `${edit} (× ${n})` : edit)), at: note.at }
+}

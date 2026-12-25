@@ -15,6 +15,7 @@ import { focusBy } from '../windows.js'
 import { barsEl, drawBars } from './bars.js'
 import { severalOf } from './context.js'
 import { dockHead, dockPanel, onlyDock } from './dockhead.js'
+import { againstRow } from './meshform.js'
 import { drawPlaces, leavePlaces } from './places.js'
 import { nameOf, pickedRegions, regionSoup } from './regions.js'
 import { call, on, session } from './session.js'
@@ -191,7 +192,10 @@ function draw() {
   parts.within.textContent = none ? t('Not measured') : tu('within ±{T} mm', { T: len(T) })
   const facts = [d?.read ? tu('typically {rms} mm off', { rms: len(d.rms, 3) }) : '', d?.read ? tn(d.read, '{n} point', '{n} points') : '']
   parts.facts.textContent = facts.filter(Boolean).join(' · ')
-  parts.how.textContent = none ? '' : d.live ? t('As you drag, by the app’s own measure') : d.waits ? t('Coloured again when the drag rests') : engines ? t('Measured by the engine') : t('By the app’s own measure')
+  parts.how.textContent = none ? '' : d.live ? t('As you drag, by the app’s own measure') : d.waits ? t('Coloured again when the drag rests') : engines && session.shape.against !== 'opened' ? t('Measured by the engine') : t('By the app’s own measure')
+  const focus = parts.against.contains(document.activeElement) ? document.activeElement.id : null
+  parts.against.replaceChildren(...[againstRow('st-dock-against')].filter(Boolean))
+  if (focus) document.getElementById(focus)?.focus({ preventScroll: true })
   parts.of.textContent = only ? (d?.of ?? t('Pick a face, a feature or a region, or drag a handle')) : t('The whole part')
   if (d) drawBars(parts.bars, d.bars, T, R)
   parts.scale.style.background = legendGradient(T, R)
@@ -288,6 +292,7 @@ function build() {
   $('#st-dock').replaceChildren(
     dockHead('accuracy'),
     make('div', { class: 'dock-figure', role: 'status' }, say('share', 'dock-share', 'strong'), say('within', '', 'span')),
+    say('against', '', 'div'),
     say('of', 'small'),
     say('facts', 'dim small'),
     say('how', 'dim small'),

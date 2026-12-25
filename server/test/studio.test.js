@@ -983,11 +983,12 @@ test('with an edited mesh the part is measured against the scan as opened, or ag
   fs.writeFileSync(path.join(dir, 'deviation-scan.ply'), 'x')
   await studio.open('j1')
   assert.equal((await studio.shape('j1')).fit.withinT, 98)
-  await studio.mesh('j1', { edit: 'flip', given: {} })
+  const { seq } = (await studio.mesh('j1', { edit: 'flip', given: {} })).state
   const own = await studio.shape('j1')
   assert.deepEqual([own.fit.withinT, own.against], [88.8, 'opened'])
   assert.equal(asked.at(-1).points, undefined)
   const r = await studio.mesh('j1', { against: 'edited' })
+  assert.ok(r.state.seq > seq, 'the page asks for its colours anew')
   assert.equal(r.state.mesh.against, 'edited')
   const other = await studio.shape('j1')
   assert.deepEqual([other.fit.withinT, other.against], [98, 'edited'])

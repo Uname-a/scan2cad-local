@@ -1042,8 +1042,10 @@ export class Studio {
     if (against !== null) {
       if (!['opened', 'edited'].includes(against)) throw new StudioError('bad', 'Measured against the scan as opened, or as edited: opened or edited.')
       if (against !== s.against) {
+        // The shape is another to who reads it: its colours and its figure are.
+        s.seq++
         Object.assign(s, { against, shape: null, fit: null })
-        s.state = { ...s.state, fit: null, mesh: s.state.mesh && { ...s.state.mesh, against } }
+        s.state = { ...s.state, seq: s.seq, fit: null, mesh: s.state.mesh && { ...s.state.mesh, against } }
       }
       return { ok: true, json: null, error: null, state: s.state }
     }

@@ -892,7 +892,10 @@ sketch on a fitted plane or on a face of the part opens over its cut).
   engine's `untrim`), *Untrim a face* on *Surface* and beside a face picked in
   the view. The answer says how large the surface is beside the face, how many
   holes closed and how far it goes on. An edge of a hole picked closes that one
-  alone, an outer edge carries the surface on past that side alone.
+  alone, an outer edge carries the surface on past that side alone. *Tried* on
+  the m12-charger: its top whole (3778 to 8760 mm², five holes closed), with one hole
+  closed, past one side by 4 mm, a cylinder, a ring and a fitted surface, each
+  in 0.1 to 0.3 s; the body split by the whole top; two faces are refused.
   **Refit a brought-in body**: *built 25 December* (the engine's `refitBody`),
   *Move onto the scan* on *Solid*, beside *Import a STEP*, and a double-click on
   its row in the History (`studio/refitbody.js`, `studio/refitform.js`). The

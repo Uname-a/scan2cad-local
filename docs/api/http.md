@@ -126,7 +126,8 @@ textures) the same way.
 - Accepted, by extension (`meshprep.js` `ACCEPTED_EXT`): meshes STL, PLY,
   OBJ, 3MF, and STEP or STP (a CAD part to inspect the scan against); point
   clouds ASC, XYZ, PTS, PCD, PTX, TXT, LAS, LAZ, E57; and sidecars MTL, PNG,
-  JPG, JPEG, BMP, WebP. Anything else is `415`. A LAZ is taken here but
+  JPG, JPEG, BMP, WebP. Anything else is `415`. A LAZ of a kind the app does
+  not read (LAS 1.4's layered one, points with waveforms) is taken here but
   refused by the run, which says how to save it as LAS, PLY or E57.
 - Up to 4 GiB. Send `Content-Length` where you can: a larger one is refused
   before any byte is read. A body sent in chunks is counted as it comes and

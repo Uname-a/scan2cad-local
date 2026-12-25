@@ -23,7 +23,7 @@ the work is in Banana Scan (its own repository), "app" means it is here.
   started without a window and closed again after.
 - Meshes: **STL, PLY, OBJ** (with its MTL and textures), **3MF**.
 - Point clouds: PLY without faces, **ASC, XYZ, PTS, TXT, PCD, PTX, LAS,
-  E57**, with nothing to install; their colour and intensity kept where the
+  LAZ, E57**, with nothing to install; their colour and intensity kept where the
   file has them. Normals come from the file or are estimated. The cloud is wrapped into one
   closed skin at the narrowest gap that holds, and the bridged area is
   reported. A cloud with a side never scanned (the end a part stood on),

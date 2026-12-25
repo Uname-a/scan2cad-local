@@ -540,11 +540,6 @@ order given, two or three workers at once.
 
 **3. Waits for the owner,** the first ones first.
 
-- *Before anything is released:* **Y2, the lawyer's read (P1).** Your decision
-  1 in `CAPTURE.md` holds back from clients whatever rests on Revo Scan's
-  frames file or on the scanner's traffic, and the code tagged `v0.12.0` has
-  the frames reader in it. The last installer published, 0.11.7, is older; the
-  source with it is on GitHub, public since 23 December.
 - *Settings on GitHub:* private vulnerability reporting (SEC-5, P1); an
   environment limited to `main` and tags for the update key (S14).
 - *A release:* 0.12.0 is tagged and has none, so that one or the next

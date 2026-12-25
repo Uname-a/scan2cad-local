@@ -2,8 +2,8 @@
 # Revo Scan 6's frames file, read
 
 What `CAPTURE.md` item Y6 found on 2 December 2026, by your decision 1 of that
-day: the frames file read on copies, for your own use. Nothing built on it
-goes to a client before the lawyer's read (Y2). The projects folder was only
+day: the frames file read on copies, for your own use. What is built on it
+may go to clients (your word of 25 December). The projects folder was only
 read; every file opened was a copy in a scratch folder. Nothing of Revopoint's
 programs was opened.
 

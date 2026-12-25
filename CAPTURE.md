@@ -54,7 +54,7 @@ be met, is in `docs/capture-requirements.md` (REQ-1 to REQ-120).
   3 December for driving the scanner ("Next, in order") are set aside.
 - **The gate has become a record.** Phase 0 was to end in a written go or
   no-go. On 3 December you said the scanner is to work here in full, so
-  route 3 goes on for your own use, and Y10 is written as the record of what
+  route 3 goes on, and Y10 is written as the record of what
   was measured. The one step that could still stop the laser modes is tried
   third (Y106): our own points from the cameras' pictures.
 - **Added up, it is a year's work for one person**, at the least: some 54
@@ -157,8 +157,7 @@ be met, is in `docs/capture-requirements.md` (REQ-1 to REQ-120).
   Nothing can be claimed for an Intel card.
 - The CUDA toolkit is not on this computer yet. Installing it is the first
   step of Y54.
-- Nothing here is legal advice. Where the law matters it is a decision for
-  you with a lawyer (decision 1).
+- Nothing here is legal advice.
 
 ## The scanner, as far as it is known
 
@@ -587,13 +586,14 @@ Banana Scan pull request first) and priority.
 About six weeks at the scanner, by its items' sizes; the first draft said a
 week, and added up it is more. It was to end in Y10 with nothing of phases 2
 and 3 started before; since 3 December route 3 goes on beside it ("Next, in
-order"), and Y10 is the record. Two things take longer still and are not waited for: the
-lawyer's answer (Y2), and the bars (Y90), which have to be bought and made. Y8
+order"), and Y10 is the record. One thing takes longer still and is not waited for: the bars
+(Y90), which have to be bought and made. Y8
 is done on the board at once and again on the bars when they are ready, and
 Y10 is written with whatever has come back, marked as such.
 
-There is no Y1: a letter to Revopoint was taken out on 2 December, and the
-other items keep their numbers. Added the same day: Y54 to Y58 with the
+There is no Y1: a letter to Revopoint was taken out on 2 December. There is
+no Y2: the lawyer's read was taken out on 25 December, at your word
+(decision 1). The other items keep their numbers. Added the same day: Y54 to Y58 with the
 graphics card, Y59 to Y71 with tracking, Y72 to Y83 from other programs, Y84
 to Y90 with accuracy, Y91 to Y99 from a look over the finished plan for what
 it lacked, Y100 to Y106 from a second look, with the turntable, and Y107 from
@@ -602,14 +602,6 @@ read by hand and showed what reading them needs, and Y111 to Y114 that
 evening, with the scanner's calibration read and the board's calibration
 looked up.
 
-- **Y2 · A lawyer's read · You · S · P1.** Four questions: reading your own
-  projects' frames file; watching what your own scanner and Revo Scan say
-  to each other in order to talk to the scanner yourself; driving the
-  turntable on commands its users have published; and shipping the
-  result to clients. The licence in Revo Scan's folder is under Chinese law,
-  has no clause on taking the program apart, grants install, use, display
-  and run only, and says the program checks the scanner's serial and works
-  only with authorised scanners. The same lawyer as for the AGPL boundary.
 - **Y3 · The scanner's own description · Engineer · S · P1 · done 3 December.** With the cable
   in: every USB interface, each camera's picture formats, sizes and rates,
   the extension channels, the HID channel's report layout. Read with the
@@ -982,8 +974,8 @@ looked up.
     is watched only when the check says one is due, or when you decide.
 - **Y10 · Go or no-go · Both · S · P1.** One page: what the scanner gives,
   what the card manages, how the early trial of the line matching went (Y106),
-  what the lawyer said if the answer has come, what routes 2 and 3 would cost
-  now that it is known, and a recommendation.
+  what routes 2 and 3 would cost now that it is known, and a
+  recommendation.
 
 ### Phase 1 · The bridge
 
@@ -1436,8 +1428,7 @@ What is in it, and how it is laid out, is in `docs/capture-frames-file.md`.
     it runs, and carries its kernels as PTX (`s2c-capture.ptx`, kept beside
     `s2c-capture.cu` and held to it by a hash). Nothing of NVIDIA's is
     shipped (`NOTICE.md`). That compiled kernels of our own may be shipped is
-    my reading, as other open programs do it; it goes on the lawyer's list
-    with the rest (Y2).
+    my reading, as other open programs do it.
     - **What it adds:** 210 KB on Windows, 72 KB on Linux (it was 1.2 MB).
       It builds with MSVC or c++, no CUDA toolkit, so GitHub's installers
       can build it; nvcc is needed only after a change to the kernels.
@@ -3237,7 +3228,6 @@ happens.
 | The early trial of the line matching fails, or no pictures can be had for it | Y106, before Y10 | Y10 says so. Route 3 is not begun on hope: it starts with that one step and stops after it if it fails. The bridge and route 2 stand |
 | Your turntable does not answer as its users' notes say | Y100 | What Revo Scan sends it is watched, as decision 1 allows. Failing that the table stays Revo Scan's: its own turntable mode through the bridge, and stops turned by hand, tracked by Y70 |
 | Revo Scan and the app want the scanner, or the table, at the same time | Y104, Y101 | One at a time, said plainly. The app lets go of both whenever it is not using them |
-| The lawyer's read says no | Y2 | The bridge, on files that are plainly readable, is the least exposed and is asked about first. Routes 2 and 3 stay on this computer or stop; nothing built on them goes to a client |
 | One scanner, one card and one person to test with | | Claims are kept to what was tried: this scanner model, NVIDIA cards with the processor twin for the rest, and Y96's list of models. Work goes on without the scanner, on recorded scans |
 | Route 3 is months of work and may not be finished | Y10, and each phase's end | Each phase ends in something usable. The bridge with phases 4 and 5 is already scanner to part and report in one window |
 | Revopoint brings out its own way in for Metro scanners | | It is taken as one more carrier beside Y23's, if its terms allow the app to go to clients |
@@ -3281,7 +3271,7 @@ to Y119) are below.
   no question asked; measured on real scans from each maker, and saying so
   itself when it is not sure.
 - **Looking inside another maker's project files** follows the rule already
-  set for Revo Scan's: for your own use now, to clients after the lawyer.
+  set for Revo Scan's (decision 1): what is built on it may go to clients.
   Their exported files need no such care.
 
 **Where it stands.** Most of the back half is built (`CLEANUP.md`, K1 to
@@ -3512,7 +3502,7 @@ and goes before the older order below wherever the two differ.
 
 **How I read your word** (say if any is wrong):
 
-- Route 3 goes on, for your own use: decisions 2 and 12 are answered. Y10 is
+- Route 3 goes on: decisions 2 and 12 are answered. Y10 is
   still written, as a record of what was measured, not as a gate.
 - Everything Revo Scan does with this scanner is first priority (the items
   marked "was P2").
@@ -3744,7 +3734,6 @@ December. Little of it is firm.
 |---|---|---|
 | The two bars, their plate and the case (Y90) | Up to $185 | The price caps of the buying list. The balls' price is not confirmed |
 | Scanning spray, only if the balls glint | $30 | My estimate |
-| The lawyer's read (Y2) | Not known | To be asked for as a fixed price for four questions. The one unknown that matters |
 | A way to "within the stated accuracy" (decision 10): micrometers over the balls, a gauge block with two more balls, or a lab | Not priced | The buying list asks for the prices. By my estimate the two large micrometers alone are more than the whole kit |
 | Revopoint's own ball plate, for comparison | $449 to $499 | Listings read 2 December. It covers 97 mm |
 | The CUDA toolkit (Y54) | Nothing | A free download from NVIDIA |
@@ -3770,7 +3759,7 @@ guesses.
 | Sitting 1 | The scanner on its battery grip: once on its own hotspot, once on your network | 30 minutes | Y7 |
 | Next sitting (step 1 of "Next, in order") | With the reader built: the board flat at 30 cm, then tilted, then a part on markers. Each scanned in Revo Scan in each mode, Revo Scan closed, and left untouched while the app records a few seconds. Then Revo Scan's accuracy check on the board while the cable is recorded, and a photograph of the board's back and label | 1 hour | Y112, Y113, Y114, Y105, Y5 |
 | Sitting 2, phase 0 | After ten minutes' warm-up, the calibration board scanned five times in each laser mode | 2 hours | Y8 |
-| Any day | Send the lawyer the four questions; say yes or no to the CUDA download; answer the open decisions, the first above all |  | Y2, Y54 |
+| Any day | Say yes or no to the CUDA download; answer the open decisions |  | Y54 |
 | When the parts have come | Make the two bars and their plate, then leave them a week | An evening | Y90 |
 | Sitting 3 | The bars on their plate scanned five times in each laser mode, then once in each of seven positions | 3 hours | Y8, Y86 |
 | Phase 2 | Scans made badly on purpose in Revo Scan: a hand over the cameras, a fast sweep, out of range, a marker moved, the part turned over | 1.5 hours | Y59, Y71 |
@@ -3788,13 +3777,14 @@ plugged in.
    The frames file is read on copies (Y6), and what the scanner and Revo Scan
    exchange on this computer is recorded (cable and Wi-Fi; and what Revo Scan
    sends the turntable over Bluetooth, if its users' notes do not hold for
-   yours). Nothing built on either goes to a client before the lawyer has read
-   it (Y2). The lines further up stand as before: nothing of Revopoint's
+   yours). What is built on either may go to clients: your word of
+   25 December, which takes the place of a hold until a lawyer had read it.
+   The lines further up stand as before: nothing of Revopoint's
    programs is taken apart, and its scrambled settings table stays unread.
 2. **Route 3 with no word from Revopoint. Answered, 3 December:** go on,
    as I read your word that day ("I need it to be feature complete … main
-   goal is to get it working perfectly"). For your own use; clients wait on
-   the lawyer (Y2). Say if you meant otherwise.
+   goal is to get it working perfectly"). For clients too (decision 1). Say
+   if you meant otherwise.
 3. **The bar for our own points. Decided, 2 December:** the scanner's
    stated accuracy, shown on certified objects, and no worse than Revo
    Scan the same day. Until then a route's scans are marked "trial".
@@ -3825,9 +3815,7 @@ plugged in.
     is ours, none of theirs; and what Revo Scan or those users' tools do with
     the table is matched (the turntable's parity table). One row is left out
     by your word the same day: Revo Scan's capture key is not pressed for you,
-    so a shot at each stop waits for the app driving the scanner. Still mine,
-    not yours: clients wait on the lawyer's read for this as for the rest
-    (Y2).
+    so a shot at each stop waits for the app driving the scanner.
 12. **Reading the scanner before Y10? Answered, 3 December:** yes, by the
     same word. Y108 and Y109 are step 1 of "Next, in order".
 13. **What may be sent to the scanner. Changed, 3 December,** as I read

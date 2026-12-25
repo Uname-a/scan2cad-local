@@ -11,9 +11,8 @@
 //
 // The spacing defaults to the project's own point distance. Give it a copy of a
 // project, as the plan asks: the frames file is copied again into a temporary
-// folder and only the copy is opened. Decided 2 December 2026 (CAPTURE.md,
-// decision 1): for the user's own use; nothing built on it goes to a client
-// before the lawyer's read (Y2).
+// folder and only the copy is opened. Allowed by the user (CAPTURE.md,
+// decision 1), for clients too.
 
 import fs from 'node:fs'
 import os from 'node:os'

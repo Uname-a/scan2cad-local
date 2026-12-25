@@ -437,8 +437,7 @@ files:
   decided not to do ourselves.
 
 Facts were taken from both, never code, and nothing in the second file has
-been checked on our scanner. Anything built on it waits for the lawyer
-before it reaches a client, like the rest of route 3. In the tables below,
+been checked on our scanner. In the tables below,
 "theirs" marks what comes from those notes.
 
 **Two of their open questions are answered here.**

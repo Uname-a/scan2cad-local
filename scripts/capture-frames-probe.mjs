@@ -7,8 +7,8 @@
 //   node scripts/capture-frames-probe.mjs <project folder> [--every N] [--sample N]
 //
 // Give it a copy of a project, as the plan asks. The reader copies the frames file into a temporary folder and
-// opens the copy; the project folder is only read. Decided 2 December 2026 (CAPTURE.md, decision 1): for the
-// user's own use; nothing built on what it shows goes to a client before the lawyer's read (Y2).
+// opens the copy; the project folder is only read. Allowed by the
+// user (CAPTURE.md, decision 1), for clients too.
 
 import fs from 'node:fs'
 import os from 'node:os'

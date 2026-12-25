@@ -12,8 +12,7 @@
 // 1200, the left above the right; byte 18 of the first row says which lines
 // were lit.
 //
-// Read for your own use (CAPTURE.md decision 1); nothing built on it goes to a
-// client before the lawyer's read (Y2).
+// What may be read, and that it may go to clients: CAPTURE.md, decision 1.
 
 import { lineCentres, centreAt } from '../../centres.js'
 import { sectionFor, toStraight, toRaw, partnerOf, pointOfPair, pointOnSheet } from './calibration.js'

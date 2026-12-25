@@ -9,8 +9,7 @@
 // The files are only read. The head of metroExtra.bin holds the scanner's
 // serial: it is skipped, never kept or said.
 //
-// Read for your own use (CAPTURE.md decision 1); nothing built on it goes to a
-// client before the lawyer's read (Y2).
+// What may be read, and that it may go to clients: CAPTURE.md, decision 1.
 
 import fs from 'node:fs'
 import path from 'node:path'

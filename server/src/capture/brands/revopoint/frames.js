@@ -19,8 +19,7 @@
 // mm, the world being frame 0's camera. Where Revo Scan keeps optimised poses
 // they are used; in every project read so far they equal the stored ones.
 //
-// Read for your own use (CAPTURE.md decision 1); nothing built on it goes to a
-// client before the lawyer's read (Y2).
+// What may be read, and that it may go to clients: CAPTURE.md, decision 1.
 
 import fs from 'node:fs'
 import path from 'node:path'

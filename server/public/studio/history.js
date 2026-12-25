@@ -10,6 +10,7 @@
 import { t, tn } from '../i18n.js'
 import { saySizes } from '../lengths.js'
 import { ask, fail } from '../ui.js'
+import { focusBy } from '../windows.js'
 import { wholeFeatures } from './copyform.js'
 import { familyOf } from './featurecopy.js'
 import { afterMove, dropAfter, grouped, tidied } from './groups.js'
@@ -241,8 +242,14 @@ function row(f, i) {
 
 /** A row that can be dragged to another place, and be dropped on. ids(): what goes with it. */
 let carrying = null
+const clear = () => list.querySelectorAll('.over-top, .over-foot').forEach((x) => x.classList.remove('over-top', 'over-foot'))
+/** Dropped on the features `own`, on the lower half or the upper. */
+function dropped(own, below) {
+  const moved = carrying
+  const after = dropAfter(features().map((f) => f.id), moved, below ? own.at(-1) : own[0], below)
+  if (after !== undefined) moveAfter(moved, after)
+}
 function dragged(li, ids) {
-  const clear = () => list.querySelectorAll('.over-top, .over-foot').forEach((x) => x.classList.remove('over-top', 'over-foot'))
   li.addEventListener('dragstart', (e) => {
     if (session.busy) return e.preventDefault()
     carrying = ids()
@@ -266,10 +273,7 @@ function dragged(li, ids) {
   li.addEventListener('drop', (e) => {
     if (!carrying) return
     e.preventDefault()
-    const moved = carrying
-    const own = ids()
-    const after = dropAfter(features().map((f) => f.id), moved, below(e) ? own.at(-1) : own[0], below(e))
-    if (after !== undefined) moveAfter(moved, after)
+    dropped(ids(), below(e))
   })
 }
 
@@ -295,7 +299,8 @@ function foldRow(g) {
 function drawHold() {
   const el = $('#st-hold')
   if (!features().length && !holding()) return el.replaceChildren()
-  const held = document.activeElement?.closest?.('#st-hold') ? document.activeElement.dataset.hold : null
+  const at = focusBy(el)
+  const held = el.contains(at) ? at.dataset.hold : null
   const tick = make('input', { type: 'checkbox', id: 'st-hold-on', 'data-hold': 'on', disabled: session.busy })
   tick.checked = holding()
   tick.onchange = () => holdRebuild(tick.checked)
@@ -310,7 +315,7 @@ function drawHold() {
 
 function draw() {
   drawHold()
-  const at = document.activeElement?.closest?.('#st-history li')?.dataset.id
+  const at = focusBy(list)?.closest?.('#st-history li')?.dataset.id
   const top = list.scrollTop
   const rows = features()
   const shown = tidied(groups, rows.map((f) => f.id))
@@ -336,6 +341,19 @@ function draw() {
 
 export function initHistory(el) {
   list = el
+  // The room under the last row is the end of the list.
+  const under = (e) => carrying && !e.target.closest('li') && features().length > 0
+  el.parentElement.addEventListener('dragover', (e) => {
+    if (!under(e)) return
+    e.preventDefault()
+    clear()
+    el.lastElementChild.classList.add('over-foot')
+  })
+  el.parentElement.addEventListener('drop', (e) => {
+    if (!under(e)) return
+    e.preventDefault()
+    dropped([features().at(-1).id], true)
+  })
   el.addEventListener('keydown', (e) => {
     const b = e.target.closest('.st-row')
     if (!b) return

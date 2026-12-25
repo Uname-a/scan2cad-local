@@ -9,7 +9,7 @@
 // down. The same sums say which dimension would hold what is still free, and
 // that is how "Size it all" picks them. Nothing here solves or draws.
 
-import { anchorAt, measured, relationPieces } from './sketchmath.js'
+import { anchorAt, dist, joined, measured, relationPieces } from './sketchmath.js'
 import { nearestStandard } from './mesh/standardsizes.js'
 
 const unit = (d) => {
@@ -399,6 +399,16 @@ function* possible(pieces, relations, traces, slackMm) {
   for (const e of pieces) for (const at of e.kind === 'line' ? ['a', 'b'] : e.kind === 'arc' ? ['center', 'a', 'b'] : e.kind === 'point' ? ['center'] : []) yield* from(e.id, at)
 }
 
+/** Lines so short that the sizes beside them, each put round, would leave them none, and the pieces they join: a ledge of a few microns between two walls. */
+function besideShort(pieces, relations, slackMm) {
+  const out = new Set()
+  for (const e of pieces) {
+    if (e.kind !== 'line' || dist(e.a, e.b) > 2 * slackMm(e)) continue
+    for (const at of ['a', 'b']) for (const x of joined(relations, e.id, at)) out.add(x.entity)
+  }
+  return out
+}
+
 /**
  * What holds all that is still free, one step: { add: [relations and dimensions, numbered from `next` up], chosen: [{ id, kind, v, was, how, label? }], curves: the
  * curves, whose points are left free, by id }. chosen: how each came to be: 'round' and 'standard' are assumed, 'measured' is the scan's own, 'relation' and 'zero' put
@@ -409,6 +419,7 @@ export function sizesFor(sheet, { readings = null, T = 0.1, inch = false, next =
   const eq = equations(sheet)
   for (const c of sheet.relations) eq.take(c)
   const slackMm = (e) => slackOf({ kind: 'length', entity: e.id }, pieces, readings, T)
+  const asIs = besideShort(pieces, sheet.relations, slackMm)
   const add = []
   const chosen = []
   const put = (c, how) => {
@@ -433,7 +444,8 @@ export function sizesFor(sheet, { readings = null, T = 0.1, inch = false, next =
       continue
     }
     if (!(seen > 1e-3) || !eq.take({ ...c, value: seen })) continue
-    const o = taken(offersOf(c, seen, slack, { inch }))
+    const offers = offersOf(c, seen, slack, { inch })
+    const o = relationPieces(c).some((id) => asIs.has(id)) ? offers[0] : taken(offers)
     put({ ...c, value: o.v }, { how: o.how, v: o.v, was: round(seen), ...(o.label ? { label: o.label } : {}) })
   }
   return { add, chosen, curves: pieces.filter((e) => e.kind === 'spline' && !e.fixed && !e.projected).map((e) => e.id) }

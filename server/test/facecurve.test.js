@@ -98,8 +98,9 @@ function engine({ after = 5, broken = false, refuse = false } = {}) {
     calls.push([tool, args])
     if (tool === 'reverse_feature_list') return { json: { features: [sector(), { ...extrude, ...(changed && broken ? { status: 'failed', message: 'no' } : {}) }] } }
     if (tool === 'history_checkpoint') return { json: { checkpoint: 'c' } }
-    if (tool === 'reverse_sketch_edit') {
-      if (refuse) throw new Error('refused')
+    // The steps, in one go (sketchedit.js playOps).
+    if (tool === 'bananascan_batch') {
+      if (refuse) return { json: { results: [{ ok: false, error: { message: 'refused' } }] } }
       changed = true
     }
     return { json: {} }
@@ -112,7 +113,7 @@ function engine({ after = 5, broken = false, refuse = false } = {}) {
 test('made in the engine: the strips taken out, the arc drawn and joined, the part built again', async () => {
   const e = engine()
   assert.deepEqual(await e.run(), { word: 'round' })
-  const [out, drawn, held] = e.calls.filter(([t]) => t === 'reverse_sketch_edit').map(([, a]) => a)
+  const [out, drawn, held] = e.calls.find(([t]) => t === 'bananascan_batch')[1].calls.map((c) => c.arguments)
   assert.equal(out.remove.pieces.length, 8)
   assert.deepEqual([drawn.add.entities[0].kind, drawn.add.entities[0].id], ['arc', 40])
   assert.deepEqual(held.add.constraints.map((c) => [c.kind, c.p.entity, c.p.at, c.q.entity, c.q.at]).sort((a, b) => a[3] - b[3]), [['coincident', 40, 'b', 20, 'a'], ['coincident', 40, 'a', 21, 'b']])

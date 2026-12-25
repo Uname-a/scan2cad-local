@@ -7,6 +7,23 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Studio's panels where you want them.** Objects and History, the tool's box,
+  and Accuracy and Shape are dragged by their heads to the left or the right,
+  or into a window of their own for a second screen. The small button in each
+  head does the same from a menu. The arrangement is kept; *Usual arrangement*
+  at the window's foot puts everything back.
+
+- **A sketch changed keeps its body whole.** A line or a circle drawn across a
+  sketch the part is made of could leave the body one piece of it: after *Update
+  the part*, *Check the part* or a live try the rest was gone. The features made
+  on the sketch now take both pieces.
+
+- **One Undo for one tool.** A round or an extrude dragged to several sizes before
+  *OK* took as many Undos; it is one step now.
+
+- **Fractions in inches.** Typing 1/8 in a number box gives an eighth; it was
+  taken as 18.
+
 - **The part's own shape.** *Shape* on Studio's Inspect tab opens a panel down
   the right, beside the accuracy one: how the part bends, stripes and a room
   mirrored in it, how its faces meet at each edge (touching, tangent, bending

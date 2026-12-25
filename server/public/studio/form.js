@@ -10,6 +10,7 @@ import { icon } from '../icons.js'
 import { t, tn } from '../i18n.js'
 import { lengthHelp } from '../lengthfield.js'
 import { inches, lenAsIs, saySizes, sizes, unitWord } from '../lengths.js'
+import { find } from '../windows.js'
 import { EXTRA, GIVEN, Kept, changesOf, fieldRaw, fieldsOf, isLength, labelOf, pickedValue, problemsOf, rawOf, same, shortPick, startField, startOf, startVariant, valueOf } from './formmodel.js'
 import { longText } from './longtext.js'
 import { shortHelp } from './plaintext.js'
@@ -447,7 +448,7 @@ export function schemaForm(el, schema, opts = {}) {
         }
         spots.get(path)?.redraw()
         changed(path)
-        document.getElementById(box.querySelector('select')?.id)?.focus()
+        find(`#${CSS.escape(box.querySelector('select')?.id ?? '')}`)?.focus()
       },
     })
     if (!f.required || !v) select.append(h('option', { value: '' }, f.required ? t('Choose…') : '–'))

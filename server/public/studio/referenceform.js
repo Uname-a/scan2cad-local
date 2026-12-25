@@ -80,8 +80,9 @@ export function referenceForm(el, host) {
     away.hidden = !n
     rest.hidden = !n
     for (const b of hows) {
-      b.hidden = b.dataset.how === 'datums' && !n?.flat
-      b.disabled = now.busy !== null
+      const none = b.dataset.how === 'datums' && !n?.flat
+      b.disabled = none || now.busy !== null
+      b.title = none ? t('A mesh has no faces to pick: this takes a STEP file') : HOW[b.dataset.how][1]
       b.setAttribute('aria-pressed', String(now.how === b.dataset.how))
     }
     choose.disabled = away.disabled = moves.disabled = now.busy !== null

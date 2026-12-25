@@ -21,7 +21,7 @@ const { pathToFileURL } = require('node:url')
 const { EngineWindow } = require('./engine-window.cjs')
 const { CardWindow } = require('./card-window.cjs')
 const { commandFor, madePart, readOnFinish, runFor, writeOnFinish } = require('./finishcmd.cjs')
-const { linkAction, fromService, isJobId, studioUrl, showScript, isPrintFile, isStepFile, isOutFile } = require('./origin.cjs')
+const { linkAction, fromService, isJobId, studioUrl, isPanelsUrl, showScript, isPrintFile, isStepFile, isOutFile } = require('./origin.cjs')
 const { activeJobs, closeAction, closeChoice, quitWhenIdle, PowerHold, CrashGuard, crashed, devToolsAllowed, launchToken, noticeOf, taskbarProgress, sameProgress } = require('./runstate.cjs')
 const { trayQueueAction, queueReady, queueStartedAtTime, windowCloseAction, queueSummary, sameSummary, trayWanted, loginItemSupported, loginItem, loginItemOn, TRAY_START_ARG, shouldTellTray } = require('./tray.cjs')
 const { placeWindow, besideOthers, keepPlace } = require('./windowplace.cjs')
@@ -153,6 +153,18 @@ const screenAreas = () => {
 }
 // What still waits to be written of the open windows' places, one a window.
 const placeKeepers = new Set()
+/** A window put to the place it was given, and that kept by its name from the answer's begin() on. */
+function keepAs(name, win, at) {
+  // Again, now that it stands on its screen: one scaled otherwise than the main screen gives it another size at first.
+  if ('x' in at) win.setBounds(at)
+  const keeper = keepPlace(win, {
+    screenOf: (r) => screen.getDisplayMatching(r).workArea,
+    save: (state) => writePrefs({ windows: { ...readPrefs().windows, [name]: state } }),
+  })
+  placeKeepers.add(keeper)
+  win.on('closed', () => placeKeepers.delete(keeper))
+  return keeper
+}
 /**
  * A window opened as one of its name ('main', 'studio') was left: its size, place and screen, and whether it was
  * maximised (windowplace.cjs); shown once its page is ready, and its place kept from then on.
@@ -162,14 +174,7 @@ function openAsLeft(name, usual, options, others = []) {
   const left = placeWindow(readPrefs().windows?.[name], screens, usual)
   const { maximized, ...at } = placeWindow(besideOthers(left, others), screens, usual)
   const win = new BrowserWindow({ ...options, ...at, show: false })
-  // Again, now that it stands on its screen: one scaled otherwise than the main screen gives it another size at first.
-  if ('x' in at) win.setBounds(at)
-  const keeper = keepPlace(win, {
-    screenOf: (r) => screen.getDisplayMatching(r).workArea,
-    save: (state) => writePrefs({ windows: { ...readPrefs().windows, [name]: state } }),
-  })
-  placeKeepers.add(keeper)
-  win.on('closed', () => placeKeepers.delete(keeper))
+  const keeper = keepAs(name, win, at)
   win.once('ready-to-show', () => {
     if (maximized) win.maximize()
     win.show()
@@ -182,6 +187,7 @@ function openAsLeft(name, usual, options, others = []) {
 function guardLinks(win, origin) {
   win.webContents.setWindowOpenHandler(({ url: u }) => {
     const act = linkAction(u, origin)
+    if (isPanelsUrl(u, origin)) return { action: 'allow', overrideBrowserWindowOptions: panelsOptions() }
     if (act === 'allow') return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, icon: winIcon } }
     if (act === 'external') shell.openExternal(u)
     return { action: 'deny' }
@@ -192,6 +198,11 @@ function guardLinks(win, origin) {
       e.preventDefault()
       if (act === 'external') shell.openExternal(u)
     }
+  })
+  // One that it opened is held to the same.
+  win.webContents.on('did-create-window', (child, { url: u }) => {
+    guardLinks(child, origin)
+    if (isPanelsUrl(u, origin)) takePanels(child)
   })
   // The service never redirects off itself: one that would is stopped, and not opened elsewhere either.
   win.webContents.on('will-redirect', (e, u) => {
@@ -280,6 +291,28 @@ function createStudioWindow(id) {
   })
   win.loadURL(studioUrl(svc.url, id))
   return win
+}
+
+/** The windows Studio's panels stand in (PARITY.md X43), opened by a Studio window's own page and closed with it. */
+const panelWins = new Set()
+/** Where such a window was left, on the screens there are now. */
+function panelsPlace() {
+  const usual = { width: 420, height: 860 }
+  const others = [...panelWins].filter((w) => !w.isDestroyed()).map((w) => w.getBounds())
+  return placeWindow(besideOthers(placeWindow(readPrefs().windows?.panels, screenAreas(), usual), others), screenAreas(), usual)
+}
+function panelsOptions() {
+  const { maximized: _, ...at } = panelsPlace()
+  return { ...at, minWidth: 260, minHeight: 320, title: 'Scan2CAD Local Studio', icon: winIcon, autoHideMenuBar: true }
+}
+function takePanels(win) {
+  const { maximized, ...at } = panelsPlace()
+  panelWins.add(win)
+  win.on('closed', () => panelWins.delete(win))
+  if (process.platform !== 'darwin') win.setMenu(Menu.buildFromTemplate(menuTemplate(true)))
+  const keeper = keepAs('panels', win, at)
+  if (maximized) win.maximize()
+  keeper.begin()
 }
 
 /** Whether the AI model was set up already: the setup finished or skipped, or a model chosen. */
@@ -805,7 +838,7 @@ function runOnFinish(jobs) {
 }
 
 /** Whether a window is one of Studio's. */
-const isStudio = (win) => Boolean(win) && [...studioWins.values()].includes(win)
+const isStudio = (win) => Boolean(win) && [...studioWins.values(), ...panelWins].includes(win)
 /** What a box asked for from the menu stands over: the window the menu is in, else the main one. */
 const boxOver = (win) => (win && !win.isDestroyed() ? win : (mainWin ?? undefined))
 
@@ -830,7 +863,7 @@ function pageItem(label, accelerator, what, inStudio = false) {
 /** The menus: the app's, and Studio's windows' own, where a window has one (macOS has the one at the top of the screen). */
 function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate(false)))
-  for (const win of studioWins.values()) if (!win.isDestroyed()) win.setMenu(Menu.buildFromTemplate(menuTemplate(true)))
+  for (const win of [...studioWins.values(), ...panelWins]) if (!win.isDestroyed()) win.setMenu(Menu.buildFromTemplate(menuTemplate(true)))
 }
 
 /** What the menu holds. studio: in a Studio window, whose search, guide, keys and "Update the part" stand in the place of the main window's. */

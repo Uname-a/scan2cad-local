@@ -8,6 +8,7 @@ import { num } from '../format.js'
 import { t } from '../i18n.js'
 import { len, unitWord, volumeNum } from '../lengths.js'
 import { ask } from '../ui.js'
+import { focusBy } from '../windows.js'
 import { deleteFeature, featureOf, renameFeature } from './history.js'
 import { lookItems, scanMenu } from './looks.js'
 import { initParams } from './params.js'
@@ -119,7 +120,7 @@ const pickOr = (type, x) => () => setPicked(picked()?.type === type && picked().
 function draw() {
   const s = session.state
   if (!box || !s) return
-  const key = document.activeElement?.closest?.('#st-objects') ? document.activeElement.dataset.key : null
+  const key = box.contains(focusBy(box)) ? focusBy(box).dataset.key : null
   const see = isShown()
   const p = picked()
   const is = (type, id) => p?.type === type && p.id === id

@@ -54,6 +54,8 @@ import { allOrNone, argsFor, changesScan, failureOf, fieldSpokenOf, hintsFor, ke
 import { endPick, facesOf, pick, picking, viewer } from './view.js'
 import { everyForm } from './everyregion.js'
 import { WIZARDS, wizardForm } from './wizards.js'
+import { dragPanel, standsButton } from './arrange.js'
+import { focusBy, focused } from '../windows.js'
 import { copyForm } from './copyform.js'
 import { repeatForm, repeated } from './repeatform.js'
 import { holding, waitWith, waitingFor } from './waiting.js'
@@ -200,7 +202,7 @@ async function settle() {
 async function openBox(spec, preset = {}) {
   if (!(await settle())) return
   const mine = ++turn
-  box = { editing: null, made: null, mark: null, running: false, form: null, ...spec, back: document.activeElement }
+  box = { editing: null, made: null, mark: null, running: false, form: null, ...spec, back: focused() }
   const now = box
   if (!now.editing) noteUsed(now.id ? `c:${now.id}` : `t:${now.name}`)
   drawBox()
@@ -252,7 +254,8 @@ function saysWhy(now, full) {
 function shut() {
   if (!box) return
   const { back } = box
-  const held = host().contains(document.activeElement) || document.activeElement === document.body
+  const at = focusBy(host())
+  const held = host().contains(at) || at === at.ownerDocument.body
   turn++
   if (picking()) endPick(null)
   leavePlaces()
@@ -263,10 +266,10 @@ function shut() {
   host().replaceChildren()
   emit('tool')
   const to = sameNow(back)
-  if (held && to?.isConnected && to !== document.body) {
+  if (held && to?.isConnected && to.tagName !== 'BODY') {
     to.focus({ preventScroll: true })
     // It waits while the part is built: given to it after.
-    if (document.activeElement !== to) return holdFor(to)
+    if (focusBy(to) !== to) return holdFor(to)
     returned = to
     to.addEventListener('blur', () => (returned = null), { once: true })
   }
@@ -321,7 +324,7 @@ async function unpreview(now) {
 
 function drawBox() {
   const now = box
-  const head = make('div', { class: 'tb-head' }, now.icon ? picture(now.icon, 18) : null, make('h2', { id: 'tb-title', text: now.title }), make('button', { class: 'ghost tb-x', 'data-help': studioHelp((now.entry ?? now.like)?.tab), 'aria-label': t('Help with this tool'), title: t('Help with this tool, in the guide') }, picture('help', 14)), make('button', { class: 'ghost tb-x', 'aria-label': t('Close'), title: t('Close (Esc)'), click: () => closeTool() }, picture('close', 14)))
+  const head = make('div', { class: 'tb-head' }, now.icon ? picture(now.icon, 18) : null, make('h2', { id: 'tb-title', text: now.title }), make('button', { class: 'ghost tb-x', 'data-help': studioHelp((now.entry ?? now.like)?.tab), 'aria-label': t('Help with this tool'), title: t('Help with this tool, in the guide') }, picture('help', 14)), standsButton('tool', 'tb-x'), make('button', { class: 'ghost tb-x', 'aria-label': t('Close'), title: t('Close (Esc)'), click: () => closeTool() }, picture('close', 14)))
   const tip = make('p', { class: 'tb-tip dim', id: 'tb-tip' })
   drawTip(tip, now.tip)
   const warn = changesScan(now.def) ? make('p', { class: 'tb-warn' }, picture('warning', 14), make('span', { text: t('This changes the scan itself, which the part is measured against in this session.') })) : null
@@ -419,9 +422,9 @@ async function offered(now) {
   const got = await now.entry.offers(quietly, held).catch(() => null)
   if (!got || box !== now || !now.form || now.offeredOf !== of) return
   Object.assign(now.lists, got.lists)
-  const was = document.activeElement?.id
+  const was = focusBy(host())?.id
   now.form.redraw()
-  if (was && !document.activeElement?.closest?.('#st-toolbox')) now.form.focus()
+  if (was && !focusBy(host())?.closest?.('#st-toolbox')) now.form.focus()
   viewer()?.setMarks(got.marks)
 }
 
@@ -498,7 +501,7 @@ function startPick() {
 function focusForm() {
   if (box?.entry?.file) $('#tb-file')?.focus()
   else box?.form?.focus()
-  if (!host().contains(document.activeElement)) box?.el.foot.querySelector('button.primary')?.focus()
+  if (!host().contains(focusBy(host()))) box?.el.foot.querySelector('button.primary')?.focus()
 }
 
 /** One line under the form; bad: something is wrong. */
@@ -525,7 +528,7 @@ function buttons() {
   const now = box
   if (!now) return
   const foot = now.el.foot
-  const had = foot.contains(document.activeElement) ? document.activeElement.dataset.do : null
+  const had = foot.contains(focusBy(foot)) ? focusBy(foot).dataset.do : null
   const add = (what, words, click, more = {}) => {
     const b = make('button', { class: `small${more.primary ? ' primary' : ''}`, 'data-do': what, text: words, click, disabled: Boolean(more.off), title: more.title })
     foot.append(b)
@@ -657,6 +660,8 @@ async function run(how) {
     return editSketch(made.id, { before })
   }
   const warnings = [...warningsOf(r.json), ...othersFailed(now, r.json)]
+  // Its previews are steps of the engine's; to the person all of it is one, for one Undo.
+  if (how !== 'preview' && now.kind && now.mark && now.made?.seq === session.state.seq) joinSteps(now.from, session.state.steps)
   if (how === 'preview') return say([t('A preview: OK keeps it, Cancel takes it back.'), ...warnings].join(' '), { warn: warnings.length > 0 })
   const changes = now.kind || now.def?.changes
   if (how !== 'again' || !changes) now.done = true
@@ -781,6 +786,7 @@ async function build(now) {
 /** The place in the engine's history to go back to, taken before the box's first step. */
 async function setMark(now) {
   if (now.made && !now.made.untouched) return
+  now.from = session.state.steps
   now.mark = (await call('history_checkpoint', {})).json?.checkpoint ?? null
 }
 
@@ -831,7 +837,8 @@ function drawResult(now, r) {
 /** The box where it was dragged, held in the view; its body scrolls where it is long. */
 function setPlace() {
   const el = host()
-  const room = el.offsetParent
+  // In a column or in the other window it stands where that has it (arrange.js).
+  const room = el.closest('.st-view') && el.offsetParent
   if (!place || !room) {
     el.style.left = el.style.top = el.style.maxHeight = ''
     return
@@ -843,26 +850,23 @@ function setPlace() {
   Object.assign(el.style, { left: `${left}px`, top: `${top}px`, maxHeight: `${room.clientHeight - top - 8}px` })
 }
 
-function drag(head) {
-  head.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || e.target.closest('button')) return
-    const el = host()
-    const from = { x: e.clientX - el.offsetLeft, y: e.clientY - el.offsetTop }
-    head.setPointerCapture(e.pointerId)
-    const move = (m) => {
-      place = { left: m.clientX - from.x, top: m.clientY - from.y }
+const drag = (head) =>
+  dragPanel(head, 'tool', {
+    free: (e) => {
+      const el = host()
+      const from = { x: e.clientX - el.offsetLeft, y: e.clientY - el.offsetTop }
+      return (m) => {
+        place = { left: m.clientX - from.x, top: m.clientY - from.y }
+        setPlace()
+      }
+    },
+    // Let go over the view, it hangs by its head there; taken to a side, it is next over the view where it usually is.
+    dropped: (at) => {
+      const r = $('#st-view').getBoundingClientRect()
+      place = at && { left: at.x - r.left - 90, top: at.y - r.top - 16 }
       setPlace()
-    }
-    const end = () => {
-      head.removeEventListener('pointermove', move)
-      head.removeEventListener('pointerup', end)
-      head.removeEventListener('pointercancel', end)
-    }
-    head.addEventListener('pointermove', move)
-    head.addEventListener('pointerup', end)
-    head.addEventListener('pointercancel', end)
+    },
   })
-}
 
 // ---- keys, and what happens elsewhere
 

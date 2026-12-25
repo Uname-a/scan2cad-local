@@ -48,6 +48,9 @@ const isJobId = (id) => typeof id === 'string' && /^[\w-]+$/.test(id)
 /** The page of a part's Studio window: the service's own, the job named after the #. */
 const studioUrl = (serviceUrl, id) => new URL(`/studio.html#job=${encodeURIComponent(id)}`, serviceUrl).href
 
+/** Whether a page opened by one of ours is the window Studio's panels stand in (public/studio/arrange.js, PARITY.md X43). */
+const isPanelsUrl = (url, origin) => sameOrigin(url, origin) && new URL(url).pathname === '/studio-panels.html'
+
 /**
  * Run in the main window's page: the part of this address (#job=<id>) shown. The address stays as it was while other
  * parts are picked, so the same one again changes nothing by itself: the page is told as if it had.
@@ -63,4 +66,4 @@ const isStepFile = (name) => typeof name === 'string' && /^[^\\/:*?"<>|]+\.(step
 /** Any of a part's files, by its bare name in the job's out folder (dragged out of the window): no folder, no drive, no dot file. */
 const isOutFile = (name) => typeof name === 'string' && name.length <= 255 && /^[^\\/:*?"<>|.][^\\/:*?"<>|]*$/.test(name) && !/[. ]$/.test(name)
 
-module.exports = { sameOrigin, linkAction, fromService, isJobId, studioUrl, showScript, isPrintFile, isStepFile, isOutFile }
+module.exports = { sameOrigin, linkAction, fromService, isJobId, studioUrl, isPanelsUrl, showScript, isPrintFile, isStepFile, isOutFile }

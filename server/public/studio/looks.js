@@ -8,6 +8,7 @@ import { num } from '../format.js'
 import { t } from '../i18n.js'
 import { len, tu } from '../lengths.js'
 import { ask, fail, notify } from '../ui.js'
+import { usedDoc } from '../windows.js'
 import { api } from './api.js'
 import { cutOnce, drawnWith } from './regions.js'
 import { columns } from './rigid.js'
@@ -104,7 +105,10 @@ function lookBox(kind, x, at) {
   colour.oninput = () => change({ colour: colour.value })
   usual.onclick = () => change({ colour: null })
   see.oninput = () => change({ see: 1 - Number(see.value) / 100 })
-  const before = document.activeElement
+  // In the window its button is in.
+  const doc = at instanceof Element ? at.ownerDocument : usedDoc()
+  const win = doc.defaultView
+  const before = doc.activeElement
   const away = (e) => !box.contains(e.target) && shut()
   const esc = (e) => {
     if (e.key !== 'Escape') return
@@ -114,18 +118,18 @@ function lookBox(kind, x, at) {
   }
   shut = () => {
     shut = () => {}
-    const held = box.contains(document.activeElement)
+    const held = box.contains(doc.activeElement)
     box.remove()
-    document.removeEventListener('pointerdown', away, true)
-    document.removeEventListener('keydown', esc, true)
+    doc.removeEventListener('pointerdown', away, true)
+    doc.removeEventListener('keydown', esc, true)
     if (held && before?.isConnected) before.focus()
   }
-  document.body.append(box)
+  doc.body.append(box)
   const r = at instanceof Element ? at.getBoundingClientRect() : { right: at.x, top: at.y }
-  box.style.left = `${Math.max(8, Math.min(r.right + 8, innerWidth - box.offsetWidth - 8))}px`
-  box.style.top = `${Math.max(8, Math.min(r.top, innerHeight - box.offsetHeight - 8))}px`
-  document.addEventListener('pointerdown', away, true)
-  document.addEventListener('keydown', esc, true)
+  box.style.left = `${Math.max(8, Math.min(r.right + 8, win.innerWidth - box.offsetWidth - 8))}px`
+  box.style.top = `${Math.max(8, Math.min(r.top, win.innerHeight - box.offsetHeight - 8))}px`
+  doc.addEventListener('pointerdown', away, true)
+  doc.addEventListener('keydown', esc, true)
   say()
   ;(as ?? see).focus()
 }

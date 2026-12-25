@@ -12,11 +12,13 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   a round, a sketch projected, a tube's middle, or beside another curve. Drag its
   places; its length and how far it lies off the scan stand beside it. A curve leads
   a sweep, a loft, a pattern or a cut. It is no body and is not in the STEP: the CAD
-  scripts name it with what it leads.
+  scripts name it with what it leads. How far it lies beside another curve, and a
+  sweep's twist, can be changed on the Features tab too.
 
 - **Sweep and loft do more.** A sweep takes a curve as its path, further sections, one
   or two guides and a twist, and can keep one side up. A loft takes guides, leaves its
-  ends square or tangent, and can close on itself.
+  ends square or tangent, and can close on itself. Sections picked out of their order
+  and a guide that does not touch the section are pointed out.
 
 - **A pattern along a curve.** *Pattern of features* and *Pattern* stand their copies along
   a curve or a sketch's line, so far apart or evenly to its end. Click a copy to

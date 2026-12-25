@@ -197,6 +197,12 @@ further sections by *Sweep*, guides and square ends by *Loft* (X17); holes and a
 along a curve; a surface and a face split along one, *Cut, keep a side* too. The six tools
 it touches (curve, sweep, loft, pattern, split, split a face) were run by the script
 on 25 December on Banana Scan `1aa1b48`: every answer as in the table.
+Tried again that day on `a37e1fa`, by another hand: forty places, a drag over the scan,
+undo with the box open, a curve that a sweep, a pattern and a split go by changed,
+suppressed, moved and deleted, a part in inches, in the dark and in a small window, the
+scan aligned again after, a part saved with all of it changed by its numbers and opened
+again, and a sweep on a scanner's scan of a grip. What that found is under X15, X17 and
+X20 in `PARITY.md`.
 
 "Fit a surface" (X23) and "Draw a patch network" (X26) were tried on the bench
 housing: a surface through its roof's region, the net and the reach dragged; six

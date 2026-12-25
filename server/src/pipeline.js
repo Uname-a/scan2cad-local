@@ -2006,6 +2006,10 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
   const pc = result.broken?.piece ? result.broken : null
   const show = async (body, visible) => pc && tryCall('reverse_body_set', { body, visible }, { quiet: true })
   await followRealignment({ dir, result, tryCall, log })
+  // The coordinate systems named beside the part's own: what its STEP can be written in (steproutes.js).
+  const { systems } = (await tryCall('session_state', {}, { quiet: true }))?.json?.scan ?? {}
+  if (systems?.length) result.systems = systems
+  else delete result.systems
   // ---- review
   stage('review', 88)
   const review = await tryCall('reverse_body_review', { tolerance: T, picture: true, inline: true, places: 8, ...(pc ? { bodies: [pc.whole] } : {}) })

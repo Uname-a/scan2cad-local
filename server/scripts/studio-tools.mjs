@@ -231,6 +231,7 @@ const TRIED = {
   line: { on: 'two fitted points', box: async () => ({ refs: [await fitted('point', [-50, 0, 8]), await fitted('point', [50, 0, 8])] }), said: (j) => j.element.name },
   'fit-point': { on: 'the plate’s top', box: () => ({ at: TOP }), said: (j) => j.element.name },
   'fit-patch': { on: 'the lump', box: () => ({ box: LUMP }), said: (j) => isTrue(j.best === 'quadric', 'read as a dome') },
+  system: { on: 'a name, zero at the fitted ball', box: async () => ({ name: 'Jig', origin: { element: await fitted('sphere', [-45, 20, 24]) } }), said: (j) => near(j.system.origin[0], -45, 0.05, 'zero along X in mm') },
   construct: { on: 'a fitted plane', box: async () => ({ refs: [await fitted('plane', TOP)], params: [5] }), said: (j) => j.element.name },
   // The one that asks the most of its box: three datums and a place. The bore is drawn 45 and 57 mm from the two sides.
   dimension: { on: 'the bore, from the underside and two sides', box: async () => ({ type: 'loc-position', refs: [await fitted('cylinder', [-10, 22, 4]), await fitted('plane', [40, 25, 0]), await fitted('plane', [-60, 0, 4]), await fitted('plane', SIDE)], position: { x: 45, y: 57 } }), said: (j) => near(j.dimension?.value ?? j.value, 0, 0.1, 'true position in mm') },

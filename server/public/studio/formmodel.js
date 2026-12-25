@@ -332,6 +332,9 @@ function fieldOf(schema, { key, path, required, axes }, ctx) {
   const pickHint = ctx.hints.picks[path]
   const listHint = ctx.hints.lists[path]
   if (listHint) return { ...base, kind: 'choice', list: listHint, choices: [], ...(listHint === 'elements' ? { pick: 'element' } : {}) }
+  // Which axes a plane or an axis is told on: a system by name. The numbers of those it was made on go along unseen.
+  if (key === 'system' && s?.type === 'string') return { ...base, kind: 'choice', list: 'systems', choices: [] }
+  if (key === 'pose' && s?.type === 'array' && s.minItems === 12) return json({ hidden: true })
   if (LISTS[pickHint]) return { ...base, kind: 'choice', list: LISTS[pickHint], choices: [], ...(pickHint === 'element' ? { pick: 'element' } : {}) }
   if (pickHint === 'face' || pickHint === 'edge') {
     if (s?.type !== 'array') return { ...base, kind: 'pick', pick: pickHint }

@@ -11,13 +11,14 @@
 // out, which a STEP need not have. That file, and one of surfaces, is read back
 // and held against the one it was made from before it is given.
 //
-// Its coordinate system is the file's own: another waits for X8. IGES and
-// Parasolid are not written (ROADMAP.md D3).
+// In another coordinate system (X8) every place and every direction of its
+// shapes is moved into it. IGES and Parasolid are not written (ROADMAP.md D3).
 
 import fs from 'node:fs'
 import path from 'node:path'
 import { stepSchema } from './exportnames.js'
 import { refsOf, statementsOf, stepNumber, stepText, typeOf } from './stepassembly.js'
+import { after, back, placed, pointed, systemMove } from '../public/studio/rigid.js'
 
 export const STEP_SCHEMAS = ['AP214', 'AP242']
 export const STEP_UNITS = ['mm', 'in']
@@ -113,21 +114,48 @@ function colourOf(by, id, seen = new Set()) {
 export const stepBodies = (text) => opened(text).bodies.map(({ n, name, colour, surface }) => ({ n, name, colour, surface }))
 
 /** What was chosen, checked; what is not said is as the engine writes it. */
-export function stepChoice({ bodies = null, what = 'solids', schema = 'AP214', names = true, colours = true, units = 'mm', title = null } = {}) {
+export function stepChoice({ bodies = null, what = 'solids', schema = 'AP214', names = true, colours = true, units = 'mm', title = null, system = null } = {}) {
   const one = (v, list, name) => {
     if (!list.includes(v)) throw Object.assign(new Error(`${name}: ${list.join(' or ')}.`), { status: 400 })
     return v
   }
   if (bodies !== null && (!Array.isArray(bodies) || !bodies.length || !bodies.every((b) => Number.isFinite(b) && b > 0))) throw Object.assign(new Error('Choose at least one body.'), { status: 400 })
-  return { bodies: bodies && [...new Set(bodies)], what: one(what, STEP_WHAT, 'what'), schema: one(schema, STEP_SCHEMAS, 'schema'), names: names !== false, colours: colours !== false, units: one(units, STEP_UNITS, 'units'), title: typeof title === 'string' && title.trim() ? title.trim() : null }
+  if (system !== null && (typeof system !== 'string' || !system.trim())) throw Object.assign(new Error('Name the coordinate system.'), { status: 400 })
+  return { bodies: bodies && [...new Set(bodies)], what: one(what, STEP_WHAT, 'what'), schema: one(schema, STEP_SCHEMAS, 'schema'), names: names !== false, colours: colours !== false, units: one(units, STEP_UNITS, 'units'), title: typeof title === 'string' && title.trim() ? title.trim() : null, system }
+}
+
+/** The name every part's scan has its own axes by, as the engine has it. */
+export const SCANNER = 'scanner'
+
+/**
+ * The move into a coordinate system of the part's (null: none asked for): result, the finished part's, with its frame, the
+ * systems named beside its own ({ name, origin, x, y, z }), and whether its files are in the scanner's axes already.
+ */
+export function intoSystem(name, result) {
+  if (!name) return null
+  const { rotation, translation } = result?.frame ?? {}
+  const scanner = rotation && translation ? { r: rotation, t: translation } : null
+  const one = result?.systems?.find((s) => s.name === name)
+  const there = name === SCANNER ? scanner && back(scanner) : one && back(square(systemMove(one)))
+  if (!there) throw Object.assign(new Error(`This part has no coordinate system “${name}”.`), { status: 400 })
+  const { r, t } = square(result.exportFrame === 'scan' && scanner ? after(there, scanner) : there)
+  return r.concat(t).every((v, i) => Math.abs(v - (i < 9 && i % 4 === 0 ? 1 : 0)) < 1e-9) ? null : { r, t }
+}
+/** A turn read off rounded numbers made one that neither bends nor stretches: its third row off the first two. */
+function square({ r, t }) {
+  const unit = (v) => v.map((x) => x / Math.hypot(...v))
+  const x = unit(r.slice(0, 3))
+  const k = x.reduce((sum, v, i) => sum + v * r[3 + i], 0)
+  const y = unit(r.slice(3, 6).map((v, i) => v - k * x[i]))
+  return { r: [...x, ...y, x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]], t }
 }
 
 /**
  * The STEP with what was chosen in it: { text, bodies: [{ name, surface }] }. choice as stepChoice takes it: bodies, by
  * their place in the file from 1 on (null: all), what, schema, names, colours, units, title (the file's name in its head, and its
- * body's where it holds one).
+ * body's where it holds one). move: where its shapes go (rigid.js), mm.
  */
-export function chosenStep(text, choice = {}) {
+export function chosenStep(text, choice = {}, move = null) {
   const c = stepChoice(choice)
   const { by, all, bodies } = opened(text)
   const missing = c.bodies?.find((n) => !bodies.some((b) => b.n === n))
@@ -179,6 +207,7 @@ export function chosenStep(text, choice = {}) {
   })
   if (c.what === 'surfaces') for (const b of taken) asSurfaces(by, b)
   const more = []
+  if (move) movedBy(by, keep, taken, move)
   if (c.units !== 'mm') inInches(by, keep, more)
   const { file, protocol, context } = SCHEMA[c.schema]
   for (const id of keep) {
@@ -204,6 +233,24 @@ function asSurfaces(by, b) {
     by.set(id, `SHELL_BASED_SURFACE_MODEL('',(${shells.map((s) => `#${s}`).join(',')}))`)
   }
   if (some) by.set(b.rep, by.get(b.rep).replace(/^\w+/, 'MANIFOLD_SURFACE_SHAPE_REPRESENTATION'))
+}
+
+/**
+ * Every shape of what is kept moved: its points and directions of three numbers; those of two are places on a face. The
+ * origin a body's representation itself names stays: it is the file's.
+ */
+function movedBy(by, keep, taken, move) {
+  const own = new Set()
+  for (const b of taken) for (const i of refsOf(by.get(b.rep))) if (typeOf(by.get(i)) === 'AXIS2_PLACEMENT_3D') for (const j of refsOf(by.get(i))) own.add(j)
+  for (const id of keep) {
+    const type = typeOf(by.get(id))
+    if ((type !== 'CARTESIAN_POINT' && type !== 'DIRECTION') || own.has(id)) continue
+    const v = valuesOf(by.get(id).replace(/\s*\n\s*/g, ' '))
+    const p = v[1].slice(1, -1).split(',').map(Number)
+    if (p.length !== 3) continue
+    if (!p.every(Number.isFinite)) throw new Error('A place in this STEP cannot be read.')
+    by.set(id, written(type, [v[0], `(${(type === 'DIRECTION' ? pointed : placed)(move, p).map((x) => stepNumber(x, 15)).join(',')})`]))
+  }
 }
 
 /** Every length of what is kept in inches, and the unit said so; more: the statements that takes besides, [number, body]. */
@@ -258,14 +305,14 @@ export async function readBack(text) {
 
 /**
  * from's STEP written to a file as chosen (chosenStep): { bodies, checked }. Where its shapes were written anew (inches,
- * surfaces) it is read back and held against the same bodies as they were: every face there, the same area, no less sound.
+ * surfaces, another coordinate system) it is read back and held against the same bodies as they were: every face there, the same area, no less sound.
  * Runs off the service's thread (scanwork.js stepChosenApart).
  */
-export async function writeChosenStep({ from, to, choice = {} }) {
+export async function writeChosenStep({ from, to, choice = {}, move = null }) {
   const c = stepChoice(choice)
   const text = fs.readFileSync(from, 'latin1')
-  const made = chosenStep(text, c)
-  const anew = c.units !== 'mm' || c.what === 'surfaces'
+  const made = chosenStep(text, c, move)
+  const anew = Boolean(move) || c.units !== 'mm' || c.what === 'surfaces'
   if (anew) {
     const was = await readBack(chosenStep(text, { bodies: c.bodies }).text)
     const now = await readBack(made.text)
@@ -282,11 +329,11 @@ export async function writeChosenStep({ from, to, choice = {} }) {
  * itself (whole solids in millimetres, named and coloured, of either protocol) is its own file, untouched; anything else is
  * written from that by write (writeChosenStep, off the service's thread). Returns { file }, and then { bodies, checked } too.
  */
-export async function exportChosen({ call, write, dir, name, bodies = null, what, schema, names, colours, units, title }) {
-  const c = stepChoice({ what, schema, names, colours, units, title })
+export async function exportChosen({ call, write, dir, name, bodies = null, what, schema, names, colours, units, title, system = null }) {
+  const c = stepChoice({ what, schema, names, colours, units, title, system })
   fs.mkdirSync(dir, { recursive: true })
   const file = path.join(dir, `${name}.step`)
-  const of = bodies ? { bodies } : {}
+  const of = { ...(bodies ? { bodies } : {}), ...(c.system ? { system: c.system } : {}) }
   if (c.what === 'solids' && c.units === 'mm' && c.names && c.colours && !c.title) {
     await call('reverse_export_step', { path: file, ...of, ...stepSchema(c.schema) })
     return { file }

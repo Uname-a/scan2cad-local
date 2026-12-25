@@ -71,6 +71,15 @@ test('a pattern opened again is as it was made; what is changed of it alone is s
   assert.deepEqual(made({ axis: Z }, [1, 2, 4, 5]), { axis: Z.ref })
   const grid = { id: 9, kind: 'pattern', mode: 'linear', axis: { kind: 'world', axis: 'x' }, count: 3, step: 9, axis2: { kind: 'world', axis: 'y' }, count2: 2, step2: 8, features: [4] }
   assert.deepEqual(howOf(grid), { mode: 'grid', axis: 'x', axis2: 'y', count: 3, step: 9, count2: 2, step2: 8, out: [] })
+  // Along axes the part had before it was aligned again: another than today's of the same name.
+  const pose = [0, -1, 0, 3, 1, 0, 0, 0, 0, 0, 1, 0]
+  const X = { origin: [0, 0, 0], dir: [1, 0, 0], ref: { kind: 'world', axis: 'x' } }
+  const old = { ...grid, axis: { ...grid.axis, pose }, axis2: { ...grid.axis2, pose } }
+  assert.deepEqual([howOf(old).axis, howOf(old).axis2], ['was', 'was2'])
+  const same = { ...how, mode: 'grid', count: 3, step: 9, count2: 2, step2: 8, axis: { ...X, ref: old.axis }, axis2: { ...Z, ref: old.axis2 } }
+  const all = new Set([1, 2, 3, 4, 5])
+  assert.deepEqual(changedIn(old, patternFor({ ids: [4], rows, how: same, wanted: all })), {})
+  assert.deepEqual(changedIn(old, patternFor({ ids: [4], rows, how: { ...same, axis: X }, wanted: all })).axis, X.ref)
   // A pattern of a body, as those made before the engine repeated features, opens in the engine’s own form.
   assert.equal(howOf({ ...grid, features: null }), null)
 })

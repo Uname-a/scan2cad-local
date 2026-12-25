@@ -7,6 +7,18 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Aligned again, the part goes along.** Once something is modelled in Studio,
+  *Align the scan* and the other ways to align turn the part with the scan: it
+  fits as before, and one undo takes all of it back. Until now the scan moved and
+  the part stayed where it was. *By symmetry* no longer leaves the scan drawn in
+  black over the part.
+
+- **Coordinate systems.** *Coordinate system* on Studio's Reference tab names a set
+  of axes, at a hole or square to a face, and moves nothing. It stands under
+  Reference and in the view, goes along when the part is aligned again, and a
+  sketch can stand on it. *Write a STEP* and *Another STEP* write the part in it,
+  or in the scanner's own coordinates.
+
 - **A face replaced, a face split.** *Replace a face* on Studio's Modify tab makes
   a flat roof the dome fitted to the scan there, in one step that holds when
   the walls below it change. *Split a face* parts a face along a sketch, a surface

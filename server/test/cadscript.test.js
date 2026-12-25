@@ -7,7 +7,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { bodyKeys, cadScripts, fcAliases, foundEnd, loopsUsed, readTree, scriptPlan, solidworksMacro } from '../src/cadscript.js'
+import { bodyKeys, cadScripts, fcAliases, foundEnd, loopsUsed, planeFrame, readTree, scriptPlan, solidworksMacro } from '../src/cadscript.js'
 
 const tree = JSON.parse(fs.readFileSync(new URL('./fixtures/block-tree.json', import.meta.url), 'utf8'))
 
@@ -283,6 +283,20 @@ test('a name with a line break stays on its comment line in all three scripts (A
   }
   assert.match(out.freecad, /# Boss import os; os\.system\("calc"\) {2}#/)
   assert.match(out.fusion, /# Not rebuilt here \(the STEP has them\): Boss import os {2}#/)
+})
+
+test('a coordinate plane and an axis the part was turned from since stand where they were made (PARITY.md X8)', () => {
+  // The axes they were made on: zero at 5, 0, 0, their X along Y, their Y along Z, their Z along X.
+  const pose = [0, 0, 1, 5, 1, 0, 0, 0, 0, 1, 0, 0]
+  const near = (got, want) => assert.ok(got.every((v, i) => Math.abs(v - want[i]) < 1e-9), `${got} is not ${want}`)
+  const top = planeFrame({ kind: 'world', axis: 'z', offset: 2, pose })
+  near(top.origin, [7, 0, 0])
+  near(top.normal, [1, 0, 0])
+  near(planeFrame({ kind: 'world', axis: 'z', offset: 2 }).origin, [0, 0, 2])
+  // Half a turn from it round their own Z: through it, and square to it.
+  const half = planeFrame({ kind: 'radial', axis: { kind: 'world', axis: 'z', pose }, angleDeg: 90, pose })
+  near([half.normal[0], half.basisV[0] ** 2], [0, 1])
+  near([half.origin[1], half.origin[2]], [0, 0])
 })
 
 test('plane cuts across a coordinate plane, and extrudes up to planes or between two, are in the scripts (AUDIT-2026-11-30 R4)', async () => {

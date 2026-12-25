@@ -95,6 +95,8 @@ function lay(whole) {
   mesh = new THREE.Mesh(whole.geometry, material)
   mesh.frustumCulled = false
   mesh.matrixAutoUpdate = false
+  // Read for something else (By symmetry), it is not to be seen: black, before it has colours.
+  mesh.visible = shows()
   place()
   viewer().setSurface(mesh)
 }

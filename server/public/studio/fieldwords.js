@@ -130,6 +130,12 @@ const HELPS = {
     'references.*.hold': mark('The ways it is held. The rest is left to the other references.'),
     'references.*.weight': mark('How much it counts beside the others. 0 only reads how far off it is.'),
   },
+  system: {
+    name: mark('What it is called: the name chosen under a plane, an axis or a STEP.'),
+    origin: mark('Where its 0, 0, 0 lies. Left empty: the part’s own.'),
+    z: mark('The way its Z runs: a flat face’s own direction, an axis, or a direction typed. Left empty: the part’s own.'),
+    x: mark('The way its X runs. It is turned square to Z where it is not.'),
+  },
   'align-frame': {
     origin: mark('The point that is to be 0, 0, 0. With Z or X given it may stay empty: it then stays where it is.'),
     z: mark('What is to run along Z: a flat face’s own direction, an axis, or a direction typed.'),

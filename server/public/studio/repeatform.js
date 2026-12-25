@@ -10,6 +10,7 @@
 import { t, tn } from '../i18n.js'
 import { focused } from '../windows.js'
 import { line, quietly } from './closeform.js'
+import { placed, pointed, rigidOf } from './rigid.js'
 import { alongList, askedFeatures, call, wholeFeatures } from './copyform.js'
 import { familyOf, nameFor } from './featurecopy.js'
 import { beside, changedIn, copiesOf, fitOf, howOf, missing, motionOf, notRepeated, ownFaces, patternFor, readingFor, refusedSaid, samplesOf } from './repeatmaths.js'
@@ -64,15 +65,17 @@ export function repeatForm(el, host) {
   let turn = 0
 
   const round = session.state.elements.filter((e) => TURNS.has(e.kind))
-  const choice = (id, chosen) => {
-    const s = make('select', { id }, ...Object.keys(AXES).map((k) => make('option', { value: k, text: k.toUpperCase() })), ...round.map((e) => make('option', { value: String(e.id), text: e.name })))
+  const choice = (id, chosen, more = []) => {
+    const s = make('select', { id }, ...Object.keys(AXES).map((k) => make('option', { value: k, text: k.toUpperCase() })), ...round.map((e) => make('option', { value: String(e.id), text: e.name })), ...more)
     s.value = String(chosen)
     if (!s.value) s.value = 'z'
     return s
   }
   const mode = make('select', { id: 'rp-mode' }, make('option', { value: 'round', text: t('Round an axis') }), make('option', { value: 'row', text: t('In a row') }), make('option', { value: 'grid', text: t('In a grid') }))
-  const axis = choice('rp-axis', before?.axis ?? reading?.ref ?? 'z')
-  const axis2 = choice('rp-axis2', before?.axis2 ?? 'y')
+  // An axis of the coordinates the part had before it was aligned again.
+  const old = (which) => (before?.[which]?.startsWith('was') ? [make('option', { value: before[which], text: t('{axis} as it was then', { axis: was[which].axis.toUpperCase() }) })] : [])
+  const axis = choice('rp-axis', before?.axis ?? reading?.ref ?? 'z', old('axis'))
+  const axis2 = choice('rp-axis2', before?.axis2 ?? 'y', old('axis2'))
   const count = field('rp-count', before?.count ?? (reading ? 2 : 6), { min: '2', max: '500', step: '1' })
   const span = field('rp-span', before?.span ?? 360, { min: '1', max: '360', step: '15' })
   const step = field('rp-step', before?.step ?? 10, { step: '1', 'data-mm': '' })
@@ -96,6 +99,11 @@ export function repeatForm(el, host) {
 
   /** An axis as a place and a way, with the engine's own word for it. */
   async function axisOf(value) {
+    if (value === 'was' || value === 'was2') {
+      const ref = value === 'was' ? was.axis : was.axis2
+      const m = rigidOf(ref.pose)
+      return { origin: placed(m, [0, 0, 0]), dir: pointed(m, AXES[ref.axis]), ref }
+    }
     if (AXES[value]) return { origin: [0, 0, 0], dir: AXES[value], ref: { kind: 'world', axis: value } }
     const id = Number(value)
     const f = (await quietly('reverse_plane_describe', { plane: { kind: 'radial', axis: { kind: 'element', id }, angleDeg: 0 } })).json

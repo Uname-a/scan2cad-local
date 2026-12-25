@@ -228,7 +228,7 @@ export function referenceForm(el, host) {
       await change({ pose: after(back(laid.move), now.was) })
     } else {
       now.mark ??= (await quietly('history_checkpoint')).json?.checkpoint ?? null
-      const r = await quietly('align_datum', laid.args)
+      const r = await quietly('align_datum', { ...laid.args, ...(session.state?.features?.length ? { carry: true } : {}) })
       if (!r.ok) throw new Error(plainly(r.error))
     }
     now.laid = { ...laid, moved: now.moves }

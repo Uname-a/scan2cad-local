@@ -9,6 +9,7 @@
 
 import { t, tn } from '../i18n.js'
 import { mirrored } from '../sketchtools.js'
+import { placed, pointed, rigidOf } from './rigid.js'
 
 const TAU = 2 * Math.PI
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -172,7 +173,7 @@ export function carriedFeature(full, { m, ids, body, face, way = 1, regions = nu
   const edgeTo = (e) => ({ ...e, mid: move(m, e.mid), dir: e.kind === 'line' || e.kind === 'circle' ? canonical(turn(m, e.dir)) : turn(m, e.dir), faces: e.faces.map((f) => ({ ...f, dir: AXIS_ONLY.has(f.kind) ? canonical(turn(m, f.dir)) : turn(m, f.dir) })), origin: origin(e.origin) })
   const planeTo = (p) => {
     if (p.kind === 'bodyFace') return { kind: 'bodyFace', body: bodyId(p.body), face: faceTo(p.face), ...(p.offset ? { offset: p.offset } : {}) }
-    const at = p.frame ? { point: p.frame.origin, normal: p.frame.normal } : p.kind === 'world' ? { point: [0, 0, 0].map((_, i) => (i === 'xyz'.indexOf(p.axis) ? (p.offset ?? 0) : 0)), normal: [0, 0, 0].map((_, i) => (i === 'xyz'.indexOf(p.axis) ? 1 : 0)) } : null
+    const at = p.frame ? { point: p.frame.origin, normal: p.frame.normal } : p.kind === 'world' ? { point: placed(rigidOf(p.pose), [0, 0, 0].map((_, i) => (i === 'xyz'.indexOf(p.axis) ? (p.offset ?? 0) : 0))), normal: pointed(rigidOf(p.pose), [0, 0, 0].map((_, i) => (i === 'xyz'.indexOf(p.axis) ? 1 : 0))) } : null
     if (!at) throw refuse(t('“{name}” reaches to a plane fitted to the scan, which does not go along.', { name }))
     return { kind: 'oriented', point: move(m, at.point), normal: turn(m, at.normal) }
   }

@@ -173,11 +173,11 @@ export function patternFor({ ids, rows, how, wanted }) {
     skip: skip.length ? skip : null,
   }
 }
-const refOf = (a) => (a?.kind === 'world' ? a.axis : a?.kind === 'element' && Number.isInteger(a.id) ? String(a.id) : null)
+const refOf = (a, posed = 'was') => (a?.kind === 'world' ? (a.pose || a.system ? posed : a.axis) : a?.kind === 'element' && Number.isInteger(a.id) ? String(a.id) : null)
 
 /** A pattern of features as the box shows it: { mode, axis, axis2, count, span, step, count2, step2, out: the copies left out }; null for one it has no words for. full: it whole. */
 export function howOf(full) {
-  const [axis, axis2] = [refOf(full.axis), full.axis2 ? refOf(full.axis2) : 'y']
+  const [axis, axis2] = [refOf(full.axis), full.axis2 ? refOf(full.axis2, 'was2') : 'y']
   if (full.kind !== 'pattern' || !full.features?.length || !axis || !axis2) return null
   const round = full.mode === 'circular'
   return { mode: round ? 'round' : full.axis2 && full.count2 > 1 ? 'grid' : 'row', axis, axis2, count: full.count, ...(round ? { span: full.step } : { step: full.step }), ...(full.axis2 ? { count2: full.count2, step2: full.step2 } : {}), out: full.skip ?? [] }
@@ -186,7 +186,7 @@ export function howOf(full) {
 /** What of a pattern is another now (patternFor): the fields to change, so that a number driven by a formula keeps it where it was not touched. */
 export function changedIn(full, now) {
   const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
-  const axis = (a) => (a ? refOf(a) : null)
+  const axis = (a) => (a ? [refOf(a), a.pose ?? null] : null)
   return Object.fromEntries(Object.entries(now).filter(([k, v]) => !(k.startsWith('axis') ? same(axis(full[k]), axis(v)) : same(full[k], v))))
 }
 

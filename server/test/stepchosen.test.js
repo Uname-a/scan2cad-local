@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { chosenStep, exportChosen, readBack, readText, stepBodies, stepChoice, writeChosenStep } from '../src/stepchosen.js'
+import { chosenStep, exportChosen, intoSystem, readBack, readText, stepBodies, stepChoice, writeChosenStep } from '../src/stepchosen.js'
 
 const { OcctKernel } = await import('occt-wasm')
 const k = await OcctKernel.init()
@@ -106,6 +106,35 @@ test('in inches it opens at the same size', async () => {
   near(now.area, was.area)
   // A size it does not know is not guessed at.
   assert.throws(() => chosenStep(text.replace(/CIRCLE\('',(#\d+),5\.\)/, "CLOTHOID_CURVE('',$1,5.)"), { units: 'in' }), /not written in inches here \(clothoid curve\)/)
+})
+
+test('in another coordinate system every shape goes along: the scanner’s, and one named (PARITY.md X8)', async () => {
+  // A quarter turn about Z and a push: what the scan file has at p lies at the part's (r p + t).
+  const frame = { rotation: [0, -1, 0, 1, 0, 0, 0, 0, 1], translation: [100, 20, -5], mmPerUnit: 1 }
+  const systems = [{ name: 'Fixture', origin: [10, 0, 0], x: [0, 0, 1], y: [1, 0, 0], z: [0, 1, 0] }]
+  const box = (t) => {
+    const s = k.importStep(t)
+    const b = k.getBoundingBox(s)
+    return { b: [b.xmin, b.ymin, b.zmin, b.xmax, b.ymax, b.zmax], v: k.getVolume(s), ok: k.isValid(s) }
+  }
+  const one = chosenStep(text, { bodies: [1] }).text
+  const was = box(one)
+  const at = (corner) => corner(was.b.slice(0, 3)).map((v, i) => [v, corner(was.b.slice(3))[i]]).map((p) => p.sort((a, b) => a - b))
+  const check = (move, corner) => {
+    const now = box(chosenStep(text, { bodies: [1] }, move).text)
+    near(now.v, was.v)
+    assert.ok(now.ok)
+    at(corner).forEach(([lo, hi], i) => { near(now.b[i], lo, 1e-4); near(now.b[i + 3], hi, 1e-4) })
+  }
+  check(intoSystem('scanner', { frame }), ([x, y, z]) => [y - 20, -(x - 100), z + 5])
+  check(intoSystem('Fixture', { frame, systems }), ([x, y, z]) => [z, x - 10, y])
+  // Files that are the scanner's already: nothing to move for it, and the named one from there.
+  assert.equal(intoSystem('scanner', { frame, exportFrame: 'scan' }), null)
+  check(intoSystem('Fixture', { frame, systems, exportFrame: 'scan' }), ([x, y, z]) => [z - 5, -y + 100 - 10, x + 20])
+  assert.equal(intoSystem(null, null), null)
+  assert.throws(() => intoSystem('Nope', { frame, systems }), /no coordinate system “Nope”/)
+  assert.throws(() => intoSystem('scanner', null), /no coordinate system/)
+  assert.throws(() => stepChoice({ system: 3 }), /Name the coordinate system/)
 })
 
 test('what cannot be is refused before anything is written', () => {

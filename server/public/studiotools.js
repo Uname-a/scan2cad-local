@@ -52,6 +52,7 @@ export const STUDIO_TOOLS = [
   ['refer-line', 'Line by…', 'Reference'],
   ['refer-point', 'Point by…', 'Reference'],
   ['construct', 'Construct', 'Reference'],
+  ['system', 'Coordinate system', 'Reference'],
   ['dimension', 'Dimension', 'Reference'],
   ['caliper', 'Caliper', 'Reference'],
   ['sketch-from-cut', 'Sketch from the scan’s cut', 'Sketch'],

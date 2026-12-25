@@ -4,7 +4,7 @@
 Engine: Banana Scan 7d8cde7 (ScanRuler 0.15.11). Run of 2026-12-24, late: every
 answer as on `365280f`, to the last digit shown.
 
-Seventy-six of the ribbon's tools were each run once to an OK on a made-up part,
+Seventy-seven of the ribbon's tools were each run once to an OK on a made-up part,
 and the part was then put back as it was. A tool that cannot do its work would
 stand here with the reason; in this run there is none. The other 31 are not
 tried here: aligning in one box, measuring, writing a STEP, selecting, the
@@ -59,6 +59,7 @@ Both are made in `server/bench/toolpart.js`.
 | Reference | Point | `element_fit` | the plate’s top | Point 1 |
 | Reference | Curved patch | `scan_fit_surface` | the lump | read as a dome |
 | Reference | Construct | `element_construct` | a fitted plane | Plane 2 |
+| Reference | Coordinate system | `align_system_add` | a name, zero at the fitted ball | zero along X in mm -44.999 |
 | Reference | Dimension | `dimension_add` | the bore, from the underside and two sides | true position in mm 0.008 |
 | Reference | Caliper | `dimension_caliper` | the slot, across | width 5.92 |
 | Sketch | Sketch from the scan’s cut | the page’s own | the plate’s scan, cut at 4 mm | a sketch of 11 lines and arcs |
@@ -174,6 +175,10 @@ The keys of the person's own (X42) and *Where is it here?* (X45) were tried in
 both windows: a key given, one taken from another tool, S refused; saved, read by
 Studio and by one open already; six of the two programs' names looked up on the
 page and in the search.
+
+*Align the scan* with a part modelled (X8) was tried in the window on a plate with
+four holes: to a hole's centre and 45° round, by Quick, by symmetry, taken back and
+done again, the part going along each time.
 
 *Pattern of features* (X20) was tried in the window on a disc whose scan lacks
 one of six holes, from "Repeats round an axis" to the pattern, the missing one

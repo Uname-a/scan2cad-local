@@ -809,6 +809,7 @@ export class Studio {
         elements: session.elements ?? [],
         dimensions: session.dimensions ?? [],
         sections: session.sections ?? [],
+        systems: session.scan?.systems ?? [],
         bodies: (session.plugins?.reverse?.bodies ?? []).map((b) => ({ ...b, solid: b.closed === true })),
         tree: summarizeModel(brief, full, parameters),
         scan: session.scan ? { fileName: session.scan.fileName, triangles: session.scan.triangles, bounds: session.scan.bounds, pose: poseOf(session.scan), points: s.points } : null,
@@ -1159,7 +1160,7 @@ export class Studio {
       const failed = now.filter((f) => f.status === 'failed').map((f) => ({ id: f.id, name: f.name, message: f.message ?? '' }))
       this.#refused(s, failed.map((f) => ({ outcome: 'failed', tool: null, kind: now.find((x) => x.id === f.id)?.kind ?? null, name: f.name, words: f.message })), { args: {} })
       const seq = ++s.shapes
-      const answer = { seq, solid: Boolean(check && closedSolid(check)), faces: false, colours: false, fit: null, before: s.before, failed }
+      const answer = { seq, solid: Boolean(check && closedSolid(check)), faces: false, colours: false, fit: null, before: s.before, failed, unbuilt: now.filter((f) => f.status === 'not built').map((f) => f.id) }
       if (answer.solid) {
         const dir = this.#dirFor(s, seq)
         const stl = path.join(dir, 'part.stl')

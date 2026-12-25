@@ -31,6 +31,7 @@ import { angleCorner, angleEnds, sketchTies, TIE_WORDS } from './cadties.js'
 import { gearSections, gearTooth } from './gearoutline.js'
 import { wholeAnswer } from './spilled.js'
 import { heightSurface, readHeights, surfaceAt } from './heightgrid.js'
+import { back, placed, pointed, rigidOf } from '../public/studio/rigid.js'
 
 /** The Fusion add-in (ROADMAP D2), whose runner the Fusion script carries too. */
 export const FUSION_DIR = path.resolve(import.meta.dirname, '..', 'integrations', 'fusion', 'Scan2CAD')
@@ -294,9 +295,12 @@ export function planeFrame(ref, { elements = [], sections = [] } = {}) {
   }
   const off = Number.isFinite(ref.offset) ? ref.offset : 0
   const along = (fr) => (fr && off ? { ...fr, origin: add(fr.origin, mul(fr.normal, off)) } : fr)
+  // Told on the axes it was made on, which the part has been turned from since.
+  const was = rigidOf(ref.pose)
+  const turned = (fr) => (fr && was ? { origin: placed(was, fr.origin), normal: pointed(was, fr.normal), basisU: pointed(was, fr.basisU), basisV: pointed(was, fr.basisV) } : fr)
   if (ref.kind === 'world') {
     const n = WORLD[ref.axis]
-    return n ? framed(mul(n, off), n) : null
+    return n ? turned(framed(mul(n, off), n)) : null
   }
   if (ref.kind === 'plane') {
     const fit = elements.find((e) => e.id === ref.id)?.fit
@@ -310,7 +314,9 @@ export function planeFrame(ref, { elements = [], sections = [] } = {}) {
     // u out along the radius, v up the axis, turned angleDeg about it; the sheet's zero the origin's foot on the axis (the engine's radialFrame).
     const a = ref.axis
     const fit = a?.kind === 'element' ? elements.find((e) => e.id === a.id)?.fit : null
-    const line = a?.kind === 'world' ? (WORLD[a.axis] ? { at: [0, 0, 0], dir: WORLD[a.axis] } : null) : fit?.kind === 'line' ? { at: fit.center, dir: fit.dir } : fit?.kind === 'cylinder' || fit?.kind === 'cone' ? { at: fit.center, dir: fit.axis } : fit?.kind === 'circle' ? { at: fit.center, dir: fit.normal } : null
+    const on = was && back(was)
+    const there = a?.kind === 'world' ? worldAxis(a) : fit?.kind === 'line' ? { at: fit.center, dir: fit.dir } : fit?.kind === 'cylinder' || fit?.kind === 'cone' ? { at: fit.center, dir: fit.axis } : fit?.kind === 'circle' ? { at: fit.center, dir: fit.normal } : null
+    const line = there && Array.isArray(there.dir) && Array.isArray(there.at) ? { at: placed(on, there.at), dir: pointed(on, there.dir) } : null
     let up = line && Array.isArray(line.dir) ? unit3(line.dir) : null
     if (!up || !Array.isArray(line.at) || !Number.isFinite(ref.angleDeg)) return null
     const k = [0, 1, 2].reduce((best, i) => (Math.abs(up[i]) > Math.abs(up[best]) ? i : best), 0)
@@ -319,9 +325,15 @@ export function planeFrame(ref, { elements = [], sections = [] } = {}) {
     const t = (ref.angleDeg * Math.PI) / 180
     const u = unit3(add(mul(zero, Math.cos(t)), mul(cross3(up, zero), Math.sin(t))))
     const origin = sub3(line.at, mul(up, dot3(line.at, up)))
-    return along({ origin, normal: cross3(u, up), basisU: u, basisV: up })
+    return turned(along({ origin, normal: cross3(u, up), basisU: u, basisV: up }))
   }
   return null
+}
+
+/** A coordinate axis of the part, or of the axes it had when it was named: { at, dir }. */
+function worldAxis({ axis, pose }) {
+  const was = rigidOf(pose)
+  return WORLD[axis] ? { at: placed(was, [0, 0, 0]), dir: pointed(was, WORLD[axis]) } : null
 }
 
 /**
@@ -388,7 +400,7 @@ function patternCopies(f, { features, steps, elements }) {
   const sk = sketchOf(features, src.sketchId)
   const step = steps.find((s) => s.kind === 'sketch' && s.name === sk?.name)
   if (!step) return 'its sketch is not drawn'
-  const axisOf = (a) => (a?.kind === 'element' ? elementAxis(elements, a) : a?.kind === 'world' ? { at: [0, 0, 0], dir: { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }[a.axis] } : null)
+  const axisOf = (a) => (a?.kind === 'element' ? elementAxis(elements, a) : a?.kind === 'world' ? worldAxis(a) : null)
   const axis = axisOf(f.axis)
   const axis2 = f.axis2 ? axisOf(f.axis2) : null
   if (!axis || (f.axis2 && !axis2)) return 'its axis is not a measured line'
@@ -539,7 +551,7 @@ function sketchStand(f, bodyKey, lost) {
   const expr = exprsOf(f).offset
   const off = Number.isFinite(p?.offset) ? p.offset : 0
   if (p?.kind === 'bodyFace' && p.body !== undefined && !lost(p.body)) return { face: bodyKey(typeof p.body === 'number' ? Math.floor(p.body) : p.body), at: add(f.frame.origin, mul(n, -off)), normal: n, offset: off, ...(expr ? { expr } : {}) }
-  return p?.kind === 'world' && expr ? { offset: off, expr } : null
+  return p?.kind === 'world' && !p.pose && expr ? { offset: off, expr } : null
 }
 
 /** The kinds left out, with how many of each: "a thread, 2 drafts". */

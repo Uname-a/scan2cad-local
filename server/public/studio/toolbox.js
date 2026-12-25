@@ -48,6 +48,7 @@ import { endPick, facesOf, pick, picking, viewer } from './view.js'
 import { everyForm } from './everyregion.js'
 import { WIZARDS, wizardForm } from './wizards.js'
 import { copyForm } from './copyform.js'
+import { repeatForm, repeated } from './repeatform.js'
 import { holding, waitWith, waitingFor } from './waiting.js'
 
 /**
@@ -86,6 +87,7 @@ const OWN = {
   side: { form: sideForm, ok: mark('Keep'), wait: mark('Click the side to keep first'), then: (r) => joinSteps(r.from, session.state.steps) },
   patch: { form: patchForm, ok: mark('OK'), wait: mark('Pick a region of the scan first'), then: () => {} },
   copy: { form: copyForm, ok: mark('Keep'), wait: mark('Click where it goes first'), then: (r) => joinSteps(r.from, session.state.steps) },
+  repeat: { form: repeatForm, ok: mark('Make the pattern'), wait: mark('Say how many there are first'), then: (r) => (joinSteps(r.from, session.state.steps), repeated(r)) },
   align: { form: alignForm, ok: mark('OK'), wait: mark('Nothing turns the scan yet'), then: () => refreshShape() },
 }
 
@@ -804,6 +806,9 @@ function drawResult(now, r) {
   const rest = places ? answer.appendChild(make('div')) : answer
   // A change's warnings are said under its form.
   drawAnswer(rest, r, { title: now.title, leave: [...(places ? ['places', 'thisSide'] : []), ...(review ? FOR_PROGRAMS : []), ...(now.def?.changes ? ['warning', 'warnings'] : [])], lead: r.ok === false ? [] : now.entry?.lead?.(r.json, r), alone: now.entry?.alone })
+  // What the answer leads to stands above it.
+  const on = r.ok === false ? [] : (now.entry?.goOn?.(r.json, now.form?.value()) ?? [])
+  if (on.length) rest.prepend(make('div', { class: 'cut-line' }, ...on.map((x) => make('button', { class: 'small', text: x.label, click: () => openCommand(x.id, x.preset) }))))
   answer.scrollIntoView({ block: 'nearest' })
 }
 

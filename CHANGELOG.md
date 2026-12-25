@@ -7,6 +7,13 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Holes, pockets and bosses repeated.** *Pattern of features* on Studio's Solid
+  tab repeats a feature with what is made on it round an axis, in a row or a
+  grid. The copies are drawn first, each with a number: click one to leave it
+  out. A copy the scan does not show is red. *Count them on the scan* reads how
+  many there are, and *Repeats round an axis* has *Make the pattern* under its
+  answer.
+
 - **The History does more.** Drag a feature to another place, or move it with
   Alt and an arrow; the engine's reason is said where it cannot go. Shift +
   click takes several, and *Group* folds them away under a name. Rest on a

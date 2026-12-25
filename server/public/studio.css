@@ -116,6 +116,8 @@ li:hover > .st-more, li.on > .st-more, .st-more:focus-visible, .st-more:hover { 
 #st-history li.in-fold { padding-left: 16px; }
 .st-hold { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s2); padding: 0 var(--s3) 4px; font-size: var(--fs-xs); }
 .st-hold label { display: inline-flex; align-items: center; gap: 4px; } .st-hold input { width: auto; margin: 0; } .st-hold:empty { display: none; }
+.rp-copies { display: flex; flex-wrap: wrap; gap: 3px; max-height: 96px; overflow: auto; } .rp-copies button { min-width: 28px; padding: 1px 5px; }
+.rp-copies .rp-in { border-color: var(--accent); } .rp-copies .rp-bad { border-color: var(--bad); color: var(--bad); font-weight: 600; } .rp-copies .rp-out { opacity: .5; text-decoration: line-through; }
 .cp-along { display: grid; gap: 2px; max-height: 170px; overflow: auto; }
 #st-history li.st-roll { gap: var(--s2); min-height: 22px; padding: 0 var(--s2); font-size: var(--fs-xs); color: var(--warn); }
 .st-roll span { flex: 1; display: flex; align-items: center; gap: var(--s2); }

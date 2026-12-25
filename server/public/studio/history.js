@@ -74,6 +74,14 @@ async function group(ids) {
   const next = grouped(groups, ids, name, features().map((f) => f.id))
   if (next) (several = new Set()), keepGroups(next)
 }
+/** Features that stand together put in a group, folded: what a tool made in several steps. */
+export function groupThese(ids, name) {
+  const order = features().map((f) => f.id)
+  // What stands among them is theirs too: a copy of the part taken before them.
+  const at = ids.map((id) => order.indexOf(id)).filter((i) => i >= 0)
+  const next = grouped(groups, order.slice(Math.min(...at), Math.max(...at) + 1), name, order)
+  if (next) keepGroups(next.map((g) => (g.name === name ? { ...g, folded: true } : g)))
+}
 function groupMenu(g, at) {
   const off = session.busy ? t('The part is still being rebuilt: wait for it, or press Stop.') : null
   const out = g.features.every((id) => featureOf(id)?.suppressed)

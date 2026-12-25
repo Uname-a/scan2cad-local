@@ -146,6 +146,21 @@ surfaces closed into a solid in one press, its STEP read back closed; the same
 undone, done again and tried with nothing carried on; its top filled with a
 patch; the solid cut by a surface, each side clicked in turn.
 
+What holds a sketch, and *Size it all* (X14), were tried in Studio's window on an
+outline fitted to the bench bracket: four pieces held by the scan alone, fully
+held after two clicks, at 40 and 50 mm. The main window's editor has the same
+code and was not run; Tab from size to size was tried by its tests alone.
+
+The History's groups, dragging, *Hold the rebuild* and *Copy to a face* (X32) were
+tried in the window on a disc with a pocket, its rounds and a hole: the four
+copied to the other face, turned, the copy's depth changed alone; three changes
+held and built once; a group dragged, and a drag the engine refuses.
+
+*Pattern of features* (X20) was tried in the window on a disc whose scan lacks
+one of six holes, from "Repeats round an axis" to the pattern, the missing one
+red and left out by a click in the view; on that pocket, round an axis; and on a
+boss with a hole, in a grid.
+
 "Fit a surface" (X23) and "Draw a patch network" (X26) were tried on the bench
 housing: a surface through its roof's region, the net and the reach dragged; six
 patches clicked, changed and undone.

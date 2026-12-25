@@ -653,7 +653,8 @@ New:
   when the scan is aligned again, and back with Undo; one that was not stays as
   its file has it, or goes with the part once something is modelled. A mesh is
   read in mm, cm, m or inches, and the box asks where the sizes are a unit
-  apart; it says so where the mirror image would lie closer. A part saved
+  apart; it says so where the mirror image would lie closer, and where the two
+  hands differ by less than the scan tells. A part saved
   before opens with its reference where it stood. The same scan in another place
   is a reference as well (0.0001 mm off). Not there: a cutaway leaves the reference whole, no tool
   picks its faces to build on (*Import a STEP* brings it in as bodies for that),

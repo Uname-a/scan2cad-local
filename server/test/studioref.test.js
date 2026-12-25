@@ -83,7 +83,7 @@ test('by three pairs alone', () => {
 test('how the scan lies on it, and whether its mirror image would lie closer', () => {
   const home = { stl: scan.stl, move: layOnReference({ file, scan, how: 'points', pairs: [[60, 0, 0], [0, 40, 20], [34, 14, 20]].map((p) => ({ scan: placed(lies, p), reference: p })) }).move }
   const got = lieOnReference({ file, scan: home, tol: 0.1, mirror: true })
-  assert.deepEqual([got.near, got.within, got.mirrored], [100, 100, undefined])
+  assert.deepEqual([got.near, got.within, got.mirrored, got.either], [100, 100, undefined, undefined])
   // The part of the other hand, lying as near as it goes with its arms swapped for one another's place.
   const other = writeStl(path.join(dir, 'other-hand.stl'), trianglesOf(null).map((t) => t.map(([x, y, z]) => [x, y, x > 21 && y > 7 ? z * 0.8 : z]).map(([x, y, z]) => [x, y, H - z])).map(([a, b, c]) => [a, c, b]))
   const lopsided = writeStl(path.join(dir, 'lopsided.stl'), trianglesOf(null).map((t) => t.map(([x, y, z]) => [x, y, x > 21 && y > 7 ? z * 0.8 : z])))
@@ -92,6 +92,30 @@ test('how the scan lies on it, and whether its mirror image would lie closer', (
     assert.ok(seen.within < 97 && seen.mirrored > 99, JSON.stringify(seen))
     assert.equal(lieOnReference({ file: path.join(dir, 'lopsided.bin'), scan: { stl: lopsided, move: null }, tol: 0.1, mirror: true }).mirrored, undefined)
   })
+})
+
+test('a hand told by little of the part, and one the scan cannot tell', async () => {
+  // A block with a rib over a corner of its top, which alone says which hand it is; far: one over the other corner too, heights in mm.
+  const block = (h, far = 0, side = 1) => {
+    const box = (lo, hi) => [0, 1, 2].flatMap((a) => [0, 1].flatMap((s) => {
+      const at = (u, v) => { const p = [0, 0, 0]; p[a] = (s ? hi : lo)[a]; p[(a + 1) % 3] = (u ? hi : lo)[(a + 1) % 3]; p[(a + 2) % 3] = (v ? hi : lo)[(a + 2) % 3]; return p }
+      const q = [at(0, 0), at(1, 0), at(1, 1), at(0, 1)]
+      return s ? [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] : [[q[0], q[2], q[1]], [q[0], q[3], q[2]]]
+    }))
+    const tris = [...box([0, 0, 0], [60, 30, 20]), ...box([60, 0, 0], [80, 30, 8]), ...box([5, 3, 20], [25, 9, 20 + h]), ...(far ? box([5, 21, 20], [25, 27, 20 + far]) : [])]
+    return side > 0 ? tris : tris.map((t) => t.map(([x, y, z]) => [x, 30 - y, z])).map(([a, b, c]) => [a, c, b])
+  }
+  const seen = async (h, ...scanned) => {
+    await readReference({ from: writeStl(path.join(dir, 'hand-ref.stl'), block(h)), file: path.join(dir, 'hand.bin') })
+    return lieOnReference({ file: path.join(dir, 'hand.bin'), scan: { stl: writeStl(path.join(dir, 'hand-scan.stl'), block(...scanned)), move: null }, tol: 0.1, mirror: true })
+  }
+  const other = await seen(1, 1, 0, -1)
+  assert.ok(other.within > 94 && other.mirrored > 99, JSON.stringify(other))
+  const right = await seen(1, 1)
+  assert.deepEqual([right.mirrored, right.either], [undefined, undefined])
+  // A rib 0.24 mm high, and a scan that has something of it on either side.
+  const unsure = await seen(0.24, 0.18, 0.15)
+  assert.deepEqual([unsure.mirrored, unsure.either], [undefined, true], JSON.stringify(unsure))
 })
 
 test('by three faces: a scan worn on another side is set by the three alone', () => {

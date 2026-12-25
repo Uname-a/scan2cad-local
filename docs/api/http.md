@@ -1351,7 +1351,7 @@ the session, undone as any other, and kept with the part. Answer: `{ state }`,
 
 | Field | What |
 |---|---|
-| `name`, `units` | The file's, and what a mesh was read in; null for a STEP. |
+| `name`, `units` | The file's, and what a mesh was read in; null for a STEP and a 3MF, which say it themselves. |
 | `seq` | Another number, other faces. |
 | `faces`, `flat`, `triangles`, `size` | How many faces it has, whether there are flat ones to pick, its triangles, and its box in mm. |
 | `pose` | Where it stands (`{ r: nine numbers, a row after a row, t: three }`), null as its file has it. |
@@ -1368,12 +1368,13 @@ the part as it was. All answer `state` too.
   `best`, `points` with `pairs` of `{ scan, reference }`, three at least, places as
   they lie now, or `datums` with three of its `faces` by number. `close: false`
   leaves the pairs' own fit. `moves: "reference"` moves the reference to the scan
-  instead. Answers `{ laid: { near, within, rms, ambiguous, unsure, mirrored, pairs, moved } }`:
+  instead. Answers `{ laid: { near, within, rms, ambiguous, unsure, mirrored, either, pairs, moved } }`:
   `near` the percentage of the scan within 0.5 mm of the reference, `within` that
   within the part's tolerance, `rms` over the near, mm; `ambiguous`, it
   lies nearly as well another way round; `unsure`, only the engine's own search
   found it; `mirrored`, the percentage within the tolerance were the scan its
-  mirror image, where that is clearly more; `pairs`, how far each is left apart.
+  mirror image, where that is clearly more; `either`, the two hands differ by less
+  than the scan tells; `pairs`, how far each is left apart.
 - `{ compare: "scan" | "part" }`: read against it by the engine, the part's own
   comparison left as it is. Answers `{ compared: { of, near, within, tolerance, rms, mean, min, max, range, image } }`,
   `range` (`low`, `high`) the colours' ends and `image` (`mime`, `data`) a picture from two sides.

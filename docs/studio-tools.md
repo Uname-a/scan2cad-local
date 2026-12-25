@@ -211,16 +211,22 @@ changed in part and with clamps left on:
 | By the engine alone (`mode: "auto"`) | 29 | 2 | 0.002, 0.97 | 7 s |
 | By the app alone, as before | 38 | 1 | 0.004, 0.13 | 17 s |
 | Which way round by the app, closely by the engine | 39 | 0 | 0.003, 0.14 | 16 s |
+| The same again, with the app's rough search of 25 December | 40 | 0 | 0.003, 0.14 | 12 s |
 | From four pairs a millimetre out, by the engine | 40 | 0 | 0.002, 0.14 | 0.9 s |
 | From the same pairs, by the app, as before | 39 | 0 | 0.004, 0.13 | 4 s |
 
 "Nothing said" is a wrong place with neither a second way round told nor little of the
-scan on the reference. The one wrong of the third row is a bracket with a part of it changed: 40 % of it lies
-near, and the box asks whether it is the same part. The most is the fridge
+scan on the reference. The one wrong of the third row is a bracket with a part of it changed: 40 % of it lay
+near, and the box asks then whether it is the same part; it was right in the second run. The most is the fridge
 bracket's own scan, a third of which lies 0.13 mm from where the whole does, by either fit. A scan in the
-wrong unit was refused eight times of eight; the engine alone lays it somewhere. Of six
-parts laid on their mirror image, four were told, one was not found, and one, the
-fridge bracket, was laid without a word.
+wrong unit was refused eight times of eight; the engine alone lays it somewhere.
+
+The hand of the part is read place by place: how many lie within the tolerance in the mirror image alone,
+and how many as the scan lies alone. Of eight parts laid on their mirror image, two are
+their own mirror image and five are told. The eighth is the fridge bracket: its two hands differ by
+less than 0.25 mm in a few percent of its places, and one place in twenty of its scan lies as far off its CAD part. The
+points cannot tell it, laid right or wrong, so the box says for that part, either way round, that
+the scan alone does not tell which hand it is. None of the parts laid right was called the other hand.
 
 *Pattern of features* (X20) was tried in the window on a disc whose scan lacks
 one of six holes, from "Repeats round an axis" to the pattern, the missing one

@@ -163,12 +163,19 @@ export function layClose({ P, N, n }, tree, T0, gates = GATES) {
   return { T }
 }
 
+/** Where a place of the scan comes to lie on the reference, or null: none of it within reach. */
+function hitOf({ P, N }, i, tree, T, reach) {
+  const way = N && [0, 1, 2].map((a) => T[a] * N[3 * i] + T[4 + a] * N[3 * i + 1] + T[8 + a] * N[3 * i + 2])
+  return nearestOn(tree, applyTo(T, P[3 * i], P[3 * i + 1], P[3 * i + 2]), way, reach)
+}
+/** Of each place, 1 where it lies within the tolerance then. */
+const withinAt = (scan, tree, T, tol) => Uint8Array.from({ length: scan.n }, (_, i) => Number(Math.abs(hitOf(scan, i, tree, T, tol)?.d ?? Infinity) <= tol))
 /** How the scan lies then: { near (% of it within reach of the reference), within (% within ±tol, of all of it), rms (mm, over those within reach) }. */
-export function readLie({ P, N, n }, tree, T, tol, reach = GATES.at(-1)) {
+export function readLie(scan, tree, T, tol, reach = GATES.at(-1)) {
+  const { n } = scan
   let [near, within, sum] = [0, 0, 0]
   for (let i = 0; i < n; i++) {
-    const way = N && [0, 1, 2].map((a) => T[a] * N[3 * i] + T[4 + a] * N[3 * i + 1] + T[8 + a] * N[3 * i + 2])
-    const hit = nearestOn(tree, applyTo(T, P[3 * i], P[3 * i + 1], P[3 * i + 2]), way, reach)
+    const hit = hitOf(scan, i, tree, T, reach)
     if (!hit) continue
     near++
     sum += hit.d * hit.d
@@ -250,22 +257,36 @@ export function layOnReference({ file, scan: from, pose = null, how = 'rough', p
   return { ambiguous: Boolean(found.ambiguous), move: seen(layByDatums(part, scan, got.T, datums)) }
 }
 
-/** So many places draw a rough fit in, and tell whether the scan's mirror image lies closer; and by so much more of it within the tolerance, %. */
+/** So many places draw a rough fit in, and tell whether the scan's mirror image lies closer. */
 const FEW_PLACES = 5000
-const MIRROR_BETTER = 3
+/**
+ * Read place by place, for the two hands of a part differ only in some: so many of them, %, lie within the tolerance in
+ * the mirror image alone where it is the other hand, and so many times as many as the scan has so to itself. (Of eight
+ * parts the five of the other hand had 5 to 23 %, and next to none the other way; the right ones no plane like it.)
+ */
+const MIRROR_MORE = 1
+const MIRROR_TIMES = 5
+/** Where each has so many the other has not, %, and as good as as many, the scan does not tell which hand it is. */
+const MIRROR_EITHER = 0.5
+const AS_GOOD = 2
+const MOST_ON = 60
 /**
  * How the scan lies on the reference where it is now (readLie); mirror: asked too whether its mirror image would lie
- * closer, the part of the other hand: mirrored, the % of that within the tolerance, where it is clearly more. Not asked
- * where half of what is near is out of the tolerance: then it lies wrong some other way. In a worker.
+ * closer, the part of the other hand: mirrored, the % of that within the tolerance, where it is clearly more; either:
+ * true, where the two differ by too little for the scan to tell. Not asked where half of what is near is out of the
+ * tolerance: then it lies wrong some other way. In a worker.
  */
 export function lieOnReference({ file, scan: from, pose = null, tol = 0.1, mirror = false }) {
   const part = readFaces(file)
   const scan = placesOf(from)
   const T = matrixOf(pose && back(pose))
   const out = readLie(scan, part.tree, T, tol)
-  if (!mirror || out.near < FEWEST_NEAR || out.within < out.near / 2 || out.within > 100 - MIRROR_BETTER) return out
-  const best = mirroredOn(part, scan, T, tol)
-  return best > readLie(fewer(scan), part.tree, T, tol).within + MIRROR_BETTER ? { ...out, mirrored: best } : out
+  if (!mirror || out.near < FEWEST_NEAR || out.within < out.near / 2 || out.within > 100 - MIRROR_MORE) return out
+  const seen = mirroredOn(part, scan, T, tol)
+  const other = seen.filter((m) => m.more >= MIRROR_MORE && m.more >= MIRROR_TIMES * m.less).sort((a, b) => b.more - b.less - (a.more - a.less))[0]
+  if (other) return { ...out, mirrored: other.within }
+  // Of a scan that lies half beside the reference, that is what there is to say.
+  return out.near >= MOST_ON && seen.some((m) => Math.min(m.more, m.less) >= MIRROR_EITHER && m.less - m.more < AS_GOOD) ? { ...out, either: true } : out
 }
 /** Less of the scan than this within reach of the reference, %, and it does not lie on it at all. */
 export const FEWEST_NEAR = 10
@@ -275,14 +296,18 @@ function fewer({ P, N, n }) {
   const pick = (A) => A && Float32Array.from({ length: 3 * m }, (_, i) => A[3 * step * Math.floor(i / 3) + (i % 3)])
   return { P: pick(P), N: pick(N), n: m }
 }
-/** The scan mirrored about each middle plane of the reference as it lies, and fitted closely again: the most of it within the tolerance. */
+/**
+ * The scan mirrored about each middle plane of the reference as it lies, and fitted closely again: { within, more, less },
+ * the % of it within the tolerance, and of its places those that are so in the mirror image alone, and as it lies alone.
+ */
 function mirroredOn(part, scan, T, tol) {
   const few = fewer(scan)
   const { P, n } = overSurface(part.soup, FEW_PLACES)
   const sum = (of) => { let t = 0; for (let i = 0; i < 3 * n; i += 3) t += of(i); return t / n }
   const c = [0, 1, 2].map((a) => sum((i) => P[i + a]))
   const planes = eigen3([[0, 0], [0, 1], [0, 2], [1, 1], [1, 2], [2, 2]].map(([a, b]) => sum((i) => (P[i + a] - c[a]) * (P[i + b] - c[b])))).vectors
-  let most = 0
+  const was = withinAt(few, part.tree, T, tol)
+  const out = []
   for (const way of planes) {
     const lies = { n: few.n, P: new Float32Array(3 * few.n), N: few.N && new Float32Array(3 * few.n) }
     for (let i = 0; i < few.n; i++) {
@@ -295,9 +320,12 @@ function mirroredOn(part, scan, T, tol) {
       for (let a = 0; a < 3; a++) lies.N[3 * i + a] = q[a] - w * way[a]
     }
     const got = layClose(lies, part.tree, matrixOf(null))
-    if (!got.few) most = Math.max(most, readLie(lies, part.tree, got.T, tol).within)
+    if (got.few) continue
+    const is = withinAt(lies, part.tree, got.T, tol)
+    const share = (of) => +((100 * is.reduce((t, x, i) => t + (of(x, was[i]) ? 1 : 0), 0)) / few.n).toFixed(1)
+    out.push({ within: share((x) => x), more: share((x, y) => x && !y), less: share((x, y) => y && !x) })
   }
-  return most
+  return out
 }
 /** Where the scan lies on the reference already: its place now, to go on from; else null. */
 function nearNow(scan, tree, home) {

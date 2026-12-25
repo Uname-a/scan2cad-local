@@ -73,7 +73,7 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   reads the scan, or the part, against it and shows it in colours. A mesh in
   inches, centimetres or metres is read as such, and the box asks when the sizes
   say so. It tells you too when the reference looks like the part of the other
-  hand. Parts saved before open as they were.
+  hand, and when the scan cannot tell. Parts saved before open as they were.
 
 - **Axes and directions that say how sure they are.** The axis a region is turned
   about, the direction walls are pulled along and a plane drawn across the view

@@ -106,13 +106,11 @@ ul { margin: 4px 0 0; padding-left: 16px; } li { margin: 2px 0; }
 `
 
 /**
- * The report's page: result is the job's result.json, outDir its output
- * folder (for the pictures), base the files' common name, lang the app's
- * language (src/locale.js). What the AI model wrote stays as it wrote it.
- * brand: the client's company and logo at its head (AUDIT F13; settings.js reportBrand), or null.
- * sizes: the unit its lengths are in, 'mm' or 'in' (public/lengths.js): every figure of it, the places' too.
+ * What a paper on the part says first, read off its result once for them all (this report, sendcopy.js): the words and
+ * numbers it is written with (t, tn, sz, cad, esc), its date, and the tiles of its numbers, [{ k, v, s, tone }], the
+ * verdict first.
  */
-export function renderInspection(r, { outDir, base, sections = [], lang = 'en', brand = null, sizes = 'mm' }) {
+export function headOf(r, { lang = 'en', brand = null, sizes = 'mm' }) {
   const own = translatorFor(lang)
   const sz = sizesIn(sizes, { num: sizes === 'in' ? (x, d) => (typeof x === 'number' ? x.toFixed(d) : '—') : num })
   const tn = own.tn
@@ -135,10 +133,6 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
   const noTarget = !iv && !r.inspect && !r.agent && r.status === 'not_done' && target?.target == null
   const verdict = noTarget ? t('No target set') : verdictKey ? t(verdictKey) : (r.status ?? '—')
   const prov = r.provenance
-  const deviation = picture(outDir, `${base}_deviation.png`)
-  const model = picture(outDir, `${base}_model.png`)
-  const views = picture(outDir, `${base}_views.png`)
-  const H = []
   let when = ''
   if (r.finished) {
     try {
@@ -147,20 +141,8 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
       when = new Date(r.finished).toISOString()
     }
   }
-  H.push(`<!doctype html><html lang="${esc(lang)}"><head><meta charset="utf-8"><title>${esc(t('{name} — inspection report', { name: r.name }))}</title><style>${CSS}</style></head><body>`)
-  // The report under the client's name: their logo and company above the title (F13).
-  if (brand?.company || brand?.logo) {
-    const logo = brand.logo && /^image\/(png|jpeg|webp)$/.test(brand.logo.mime) && /^[A-Za-z0-9+/=]+$/.test(brand.logo.data) ? `<img src="data:${brand.logo.mime};base64,${brand.logo.data}" alt="${esc(brand.company || t('Logo'))}">` : ''
-    H.push(`<div class="brand">${logo}${brand.company ? `<span class="co">${esc(brand.company)}</span>` : ''}</div>`)
-  }
-  H.push(`<div class="head"><div><div class="kind">${esc(r.inspect ? t('Inspection against the CAD part') : t('Inspection report'))}</div><h1>${esc(r.name)}</h1></div><div class="meta">${esc(when)}<br>${esc(t('Scan: {file}', { file: r.scanFile }))}<br>${r.inspect ? `${esc(t('CAD part: {file}', { file: r.inspect.reference }))}<br>` : ''}Scan2CAD Local ${esc(VERSION)}</div></div>`)
-  // The part's own fields (partfields.js): its number, revision and customer, what it is made of and how, and in what words.
-  const fields = fieldLines(r.fields, t)
-  if (fields.length) H.push(`<dl class="fields">${fields.map((x) => `<div${x.key === 'description' || x.key === 'note' ? ' class="wide"' : ''}><dt>${esc(x.label)}</dt><dd>${esc(x.value)}</dd></div>`).join('')}</dl>`)
-
   // A scan by a route whose accuracy is not shown yet (REQ-42): said over the verdict, and in its tile.
   const trial = trialWords(r.capture, t)
-  if (trial) H.push(`<p class="warning"><b>${esc(trial)}</b></p>`)
   // The numbers that say whether the part holds to the scan.
   const verdictNote = [
     trial ? t('a trial, as said above') : '',
@@ -190,6 +172,34 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
     // bodyVolume is 0 where it is not held against the STL (threads loosened, a replacement piece): the STL's own then (V6).
     r.stl ? { k: t('Solid'), v: r.stl.manifold ? t('Watertight') : t('Not watertight'), s: `${num(r.stl.bodyVolume || r.stl.volume, 1)} mm³`, tone: r.stl.manifold ? 'ok' : 'bad' } : null,
   ].filter(Boolean)
+  return { t, tn, sz, cad, esc, at, T, rv, target, prov, when, trial, tiles }
+}
+
+/**
+ * The report's page: result is the job's result.json, outDir its output
+ * folder (for the pictures), base the files' common name, lang the app's
+ * language (src/locale.js). What the AI model wrote stays as it wrote it.
+ * brand: the client's company and logo at its head (AUDIT F13; settings.js reportBrand), or null.
+ * sizes: the unit its lengths are in, 'mm' or 'in' (public/lengths.js): every figure of it, the places' too.
+ */
+export function renderInspection(r, { outDir, base, sections = [], lang = 'en', brand = null, sizes = 'mm' }) {
+  const { t, tn, sz, cad, esc, at, T, rv, target, prov, when, trial, tiles } = headOf(r, { lang, brand, sizes })
+  const deviation = picture(outDir, `${base}_deviation.png`)
+  const model = picture(outDir, `${base}_model.png`)
+  const views = picture(outDir, `${base}_views.png`)
+  const H = []
+  H.push(`<!doctype html><html lang="${esc(lang)}"><head><meta charset="utf-8"><title>${esc(t('{name} — inspection report', { name: r.name }))}</title><style>${CSS}</style></head><body>`)
+  // The report under the client's name: their logo and company above the title (F13).
+  if (brand?.company || brand?.logo) {
+    const logo = brand.logo && /^image\/(png|jpeg|webp)$/.test(brand.logo.mime) && /^[A-Za-z0-9+/=]+$/.test(brand.logo.data) ? `<img src="data:${brand.logo.mime};base64,${brand.logo.data}" alt="${esc(brand.company || t('Logo'))}">` : ''
+    H.push(`<div class="brand">${logo}${brand.company ? `<span class="co">${esc(brand.company)}</span>` : ''}</div>`)
+  }
+  H.push(`<div class="head"><div><div class="kind">${esc(r.inspect ? t('Inspection against the CAD part') : t('Inspection report'))}</div><h1>${esc(r.name)}</h1></div><div class="meta">${esc(when)}<br>${esc(t('Scan: {file}', { file: r.scanFile }))}<br>${r.inspect ? `${esc(t('CAD part: {file}', { file: r.inspect.reference }))}<br>` : ''}Scan2CAD Local ${esc(VERSION)}</div></div>`)
+  // The part's own fields (partfields.js): its number, revision and customer, what it is made of and how, and in what words.
+  const fields = fieldLines(r.fields, t)
+  if (fields.length) H.push(`<dl class="fields">${fields.map((x) => `<div${x.key === 'description' || x.key === 'note' ? ' class="wide"' : ''}><dt>${esc(x.label)}</dt><dd>${esc(x.value)}</dd></div>`).join('')}</dl>`)
+
+  if (trial) H.push(`<p class="warning"><b>${esc(trial)}</b></p>`)
   H.push(`<div class="tiles">${tiles.map((x) => `<div class="tile ${x.tone ?? ''}"><div class="k">${esc(x.k)}</div><div class="v">${esc(x.v)}</div><div class="s">${esc(x.s)}</div></div>`).join('')}</div>`)
   const u = r.agent?.usage
   const built = r.agent

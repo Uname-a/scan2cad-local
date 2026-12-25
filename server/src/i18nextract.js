@@ -27,7 +27,7 @@ export function sources() {
   )
   // The scanner add-ons (src/capture): the core's words and each brand's own, wherever its files are.
   const capture = fs.readdirSync(path.join(SERVER_DIR, 'src', 'capture'), { recursive: true }).map(String).filter((f) => f.endsWith('.js')).map((f) => path.join(SERVER_DIR, 'src', 'capture', f))
-  const more = [...['inspection.js', 'drawing.js', 'report.js', 'scancheck.js', 'sureness.js', 'points.js', 'parttemp.js', 'cloud/cleanreport.js'].map((f) => path.join(SERVER_DIR, 'src', f)), ...capture, ...['main.cjs', 'updates.cjs', 'textmenu.cjs'].map((f) => path.join(SERVER_DIR, '..', 'desktop', f))].filter((f) => fs.existsSync(f))
+  const more = [...['inspection.js', 'drawing.js', 'sendcopy.js', 'report.js', 'scancheck.js', 'sureness.js', 'points.js', 'parttemp.js', 'cloud/cleanreport.js'].map((f) => path.join(SERVER_DIR, 'src', f)), ...capture, ...['main.cjs', 'updates.cjs', 'textmenu.cjs'].map((f) => path.join(SERVER_DIR, '..', 'desktop', f))].filter((f) => fs.existsSync(f))
   return { html: ['index.html', 'setup.html', 'studio.html'].map((f) => path.join(pub, f)).filter((f) => fs.existsSync(f)), js: [...js, ...more] }
 }
 

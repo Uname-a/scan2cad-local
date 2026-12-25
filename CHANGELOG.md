@@ -7,6 +7,17 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A copy to send.** *More files* has a line for one file with the part in 3D,
+  its deviation colours, the verdict and its numbers. Whoever gets it opens it
+  in a browser: no app and no internet needed. Nothing is uploaded; you send
+  the file yourself. Under 10 MB, also for a large part.
+- **Several parts in one print, and a picture of the job.** The Print window
+  takes how many you want, and other parts of the same group, on one plate.
+  Once sliced, the job is shown as it will be printed, supports in orange,
+  before you send it.
+- **Hexagons are read off a clean scan.** Six flats round one axis, a nut's
+  shape or a key's socket, are listed under *Scan faces* as one hexagon with
+  its size across flats, to make with a click.
 - **From scanner to inspection report, nothing clicked.** Choose a measuring
   plan before *Scan with Revo Scan* and the scan is measured by it as it lands.
   Or give the plan a name in *Measuring plans*: every new scan Revo Scan has

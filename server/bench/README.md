@@ -26,6 +26,7 @@ scanner's coordinates.
 | `linklug` | The link again, whose broken eye had a lug the other eye has not: only its photo, from before the break, shows it. |
 | `hexplate` | A plate with a pocket for a nut in the underside no scan saw: the scan shows a plain hole, its photo the hexagon. |
 | `corner` | Sheet metal bent two ways: a 2 mm sheet with flanges up two edges at right angles to each other, R2 inside, the corner open. Its flat pattern has bend lines square to each other (A4). |
+| `hexes` | A plate with a hexagon boss and a hexagon socket, both leaning 25°: no profile makes them, only their faces do (SCANRULER-0.15.md SR7). |
 
 Real parts: a folder with a scan and a `reference.json` whose sizes were
 measured on the part with calipers, e.g.

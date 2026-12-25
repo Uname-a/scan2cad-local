@@ -72,6 +72,10 @@ const KIND_WORDS = {
   fill: mark('fill'),
   replaceFace: mark('replace face'),
   splitFace: mark('split face'),
+  curve: mark('curve'),
+  rib: mark('rib'),
+  refitBody: mark('refit body'),
+  untrim: mark('untrim'),
   network: mark('freeform'),
   trim: mark('trim'),
 }

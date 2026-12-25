@@ -23,20 +23,21 @@ function bench() {
   const shapes = []
   const said = { textContent: '' }
   const host = { said: '', say: (text) => (host.said = text), sync: () => {}, shape: async () => shapes.push([...stack]) }
-  const call = (tool, args) => new Promise((r) => waiting.push(() => (r({ ok: true, json: doings[tool](args) }), count())))
+  const call = (tool, args) => new Promise((r) => waiting.push(() => (r(tool === 'add' && out.answer ? { ok: false, ...out.answer } : { ok: true, json: doings[tool](args) }), count())))
   const own = tries(host, said, { call, leave: () => {} })
   const adding = (...names) => async (by) => {
     for (const name of names) await by('add', { name })
     return { stands: true, text: names.join(' ') }
   }
-  return {
-    ...own, host, said, shapes, adding,
+  const out = {
+    answer: null, ...own, host, said, shapes, adding,
     stack: () => stack,
     waiting,
     async let(n = 1e3) {
       for (await settled(); n-- > 0 && waiting.length; await settled()) waiting.shift()()
     },
   }
+  return out
 }
 
 test('left in the middle, what was made is undone and the rest is not made', async () => {
@@ -85,6 +86,33 @@ test('asked for otherwise meanwhile, the last asked for stands; pressed twice, t
   b.run(b.adding('r'))
   await b.let()
   assert.deepEqual(b.stack(), ['p', 'q'])
+})
+
+test('stopped, in a call or between two, nothing of it is tried on and nothing is left', async () => {
+  const b = bench()
+  const asked = []
+  // As closing.js does: refused, tried again otherwise.
+  const again = async (by) => {
+    for (const name of ['a', 'b', 'b2', 'b3']) (asked.push(name), await by('add', { name }))
+    return { stands: true, text: 'made' }
+  }
+  b.run(again)
+  await b.let(2)
+  session.stops++
+  await b.let()
+  assert.deepEqual([b.stack(), asked, b.host.said, b.said.textContent, b.form.ready()], [[], ['a', 'b'], 'Stopped.', '', false])
+  // The call itself answers that it was stopped, or that the engine was lost: no more calls, and for a new engine no way back.
+  for (const [answer, words] of [[{ stopped: true, error: 'Cancelled' }, 'Stopped.'], [{ lost: true, error: 'It did not answer.' }, 'It did not answer.']]) {
+    b.answer = answer
+    asked.length = 0
+    b.run(again)
+    await b.let()
+    assert.deepEqual([b.stack(), asked, b.host.said, b.form.ready()], [[], ['a'], words, false])
+    b.answer = null
+  }
+  b.run(b.adding('c'))
+  await b.let()
+  assert.deepEqual([b.stack(), b.host.said], [['c'], ''])
 })
 
 test('one that does not stand, or is refused, leaves nothing and says why', async () => {

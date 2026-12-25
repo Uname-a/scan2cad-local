@@ -26,10 +26,18 @@ export function tries(host, said, { call, leave }) {
   /** seen: the view shows what was tried; leaving: it is being taken back; work: what is under way. */
   const now = { steps: 0, mark: null, laid: false, busy: false, gone: false, seen: false, leaving: false, work: null }
   let next = null
+  /** The Stops there had been when this began. */
+  let stops = 0
   const halted = () => now.gone || now.leaving || next !== null
   const guarded = async (tool, args) => {
+    // Another of the window's calls under way would have it refused, which is no answer to what is asked.
+    while (session.busy && !halted()) await new Promise((r) => setTimeout(r, 50))
     if (halted()) throw new Error('left')
-    return call(tool, args)
+    const r = await call(tool, args)
+    // No refusal of the engine's, to be tried otherwise.
+    if (r.lost) throw Object.assign(new Error(plainly(r.error)), { lost: true })
+    if (r.stopped || session.stops !== stops) throw Object.assign(new Error(t('Stopped.')), { stopped: true })
+    return r
   }
   async function back() {
     if (now.mark && session.state.steps > now.steps) {
@@ -42,7 +50,11 @@ export function tries(host, said, { call, leave }) {
     if (now.busy) return last ? ((next = fn), now.work) : undefined
     now.busy = true
     return (now.work = (async () => {
-      for (let f = fn; f && !now.gone && !now.leaving; f = next) (next = null), await one(f)
+      for (let f = fn; f && !now.gone && !now.leaving; f = next) {
+        next = null
+        await one(f)
+        if (session.stops !== stops) break
+      }
       next = null
       now.busy = false
       if (now.gone) return
@@ -53,6 +65,7 @@ export function tries(host, said, { call, leave }) {
     })())
   }
   async function one(fn) {
+    stops = session.stops
     host.say('')
     said.textContent = t('Working it out…')
     host.sync()
@@ -69,7 +82,9 @@ export function tries(host, said, { call, leave }) {
       said.textContent = r.text
     } catch (err) {
       said.textContent = ''
-      if (!halted()) host.say(err.message, { bad: true })
+      // Started afresh, the engine holds the part as it was last saved: there is nothing to go back to.
+      if (err.lost) now.mark = null
+      if (err.stopped || !halted()) host.say(err.message, err.stopped ? { warn: true } : { bad: true })
       await back().catch(() => {})
     }
   }

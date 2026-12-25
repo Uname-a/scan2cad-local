@@ -20,7 +20,7 @@ import { wholeSchema } from './formmodel.js'
  * null; ended: { why, code } or null; byAi: the features the AI model or the person's agent made or changed here, by id,
  * 'model' or 'agent' (ask.js); asker: who is at it now: 'model', 'agent', 'waiting' (for the agent) or null.
  */
-export const session = { job: null, name: '', T: null, state: null, tools: [], kinds: [], shape: null, busy: false, doing: null, reading: 0, fitWas: null, shapeError: null, ended: null, byAi: new Map(), asker: null }
+export const session = { job: null, name: '', T: null, state: null, tools: [], kinds: [], shape: null, busy: false, doing: null, reading: 0, fitWas: null, shapeError: null, ended: null, byAi: new Map(), asker: null, stops: 0 }
 
 const listeners = new Map()
 /**
@@ -260,6 +260,8 @@ export async function reset() {
 
 /** Stop the step under way and those behind it. What was stopped answers for itself. */
 export async function stop() {
+  // Work of several calls (tries.js) hears it between two of them too.
+  session.stops++
   await api('studio', { body: { action: 'stop' } }).catch((err) => {
     throw noteEnd(err)
   })

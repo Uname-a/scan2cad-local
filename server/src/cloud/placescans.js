@@ -17,10 +17,12 @@ const FINE_ON = 0.3
  * Whether the shape's own fit of a scan placed by its markers (alignShape) says the part moved on the mat (K76): the
  * shape sure of its fit (not ambiguous, enough in common, passing through the others no more than alignAuto allows),
  * scoring SHAPE_BETTER more than the markers' place, judged alike both ways, SHAPE_ELSEWHERE spacings from there and
- * more, and fewer than three of the scan's markers on the others' there (the mat did not move with the part).
+ * more, and fewer than three of the scan's markers on the others' there (the mat did not move with the part). Where the
+ * shape leaves it open between two places (ambiguous), its word still counts against a markers' place that passes
+ * through the others more than that: whichever of its own is right, that one is not (K58).
  */
 export function markersElsewhere(s) {
-  if (!s?.pose || s.ambiguous || !s.there || !s.here) return false
+  if (!s?.pose || !s.there || !s.here || (s.ambiguous && !(s.here.inside > MAX_INSIDE))) return false
   const sure = s.there.overlap >= MIN_OVERLAP && s.there.inside <= MAX_INSIDE
   return sure && s.there.score >= s.here.score + SHAPE_BETTER && s.apart > SHAPE_ELSEWHERE * s.spacing && s.shared < 3
 }

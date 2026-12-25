@@ -13,6 +13,12 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   is part of it. Before, a wall seen for a millimetre could be carried on for 25.
   The log says how much of the surface was made up.
 
+- **Scans no longer laid wrong by their shape.** Aligning several scans by their
+  shape alone now and then laid one wrong without a word: a round part turned
+  about its axis (Revo's cup, 2 runs in 36), a plate turned over (1 in 36). The
+  round one is now left in doubt and offered, or placed by its markers, the
+  plate found the right way round, in each of 36 runs.
+
 - **Aligned again, the part goes along.** Once something is modelled in Studio,
   *Align the scan* and the other ways to align turn the part with the scan: it
   fits as before, and one undo takes all of it back. Until now the scan moved and

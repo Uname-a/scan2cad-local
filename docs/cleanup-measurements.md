@@ -2439,6 +2439,92 @@ described; only the cup's first scan has any (85 % of it).
   18 (69.5 and 21.1 mm off, before its markers were asked) and the plate's in
   1 (21.0 mm). The runs of K58 and K70, on all the points, had none.
 
+<a id="k58-mended"></a>
+
+**The three wrong ones, mended (25 December).** The same runs again, their
+seeds the same, each pair's samples set beside its true place.
+
+*The cup, seeds 1001 and 11001.* Its first scan shares only the turntable with
+its third, 11.1 % of it at any turn, the truth's included. What told the turns
+apart was the share passing inside, counted twenty times:
+
+| Seed 1001 | In common | Inside | Score |
+|---|---|---|---|
+| Taken, 108 mm off for the pair | 11.1 % | 0.18 % (14 points of 7,774) | 0.075 |
+| The next turn found | 11.1 % | 0.27 % (21 points) | 0.057 |
+| The truth, fitted | 11.1 % | 0.26 % (20 points) | 0.060 |
+
+A second fit was as good within a tenth of the best's overlap, here 0.011:
+seven points were enough to pass for sure. The scan was placed, and as it was,
+its 32 markers were never asked. The gap that counts is now a tenth of the
+overlap or twice the scatter of the two counts inside (the root of each),
+whichever is more: here 0.030.
+
+*The plate, seed 16001.* Its true place (35 % in common, 0.04 % inside, score
+0.34) is found only by turning half round the fit that lays it turned over
+(91 %, 7.6 % inside). That was tried only where the best fit itself passed
+inside the other. In two samples of three a fit 22 mm off that passed through
+nothing (23.5 %, 0.16 % inside, 0.20) stood first, so the turn was not tried,
+and the two agreed. The turn is now tried from the first fit that lays as much
+on the other as the best and passes inside it, wherever it stands.
+
+From there it is turned about its own middle alone: laid on the other's middle
+as well, which is still done where the best itself passes inside, it found no
+better plate and took six times as long.
+
+Five smaller ones found on the way:
+- Only the best scored of the other fits was asked whether it was as good. One
+  just out for its inside or its rms hid the next. Now any of them.
+- A fit inside by a point or two over 2 % was no rival. Now it is, within the
+  same scatter.
+- Where two samples agree and the third lands elsewhere as good, the pair is
+  now called ambiguous.
+- Of two samples that agree, the better scored one's word was taken alone. Now
+  either's doubt stands: a made-up table was placed 64 mm off where one sample
+  told the next turn apart by a hair (2.2 times the scatter) and the other did
+  not.
+- A markers' place that passes through the others (K76) was kept where the
+  shape was in doubt between two places of its own. Now it goes: neither is
+  that one. A made-up plate, its shape in doubt now that more rivals are asked,
+  was laid turned over by its markers until this.
+
+| Revo's merges | Runs | Before | Now |
+|---|---|---|---|
+| Merge_02, plate | 36 | right 31, wrong 1, offered wrong 4 | right 36 |
+| Merge_03, cup, scan 2 | 36 | right 34 (by markers), wrong 2 | right 36 (by markers) |
+| Merge_03, cup, scan 1 | 36 | nothing 34, offered wrong 2 | nothing 36 |
+| The plate, its scans in the other order | 18 | right 14, offered wrong 4 | right 18 |
+| The cup, the same, scan 2 | 18 | right 18 (by markers) | right 18 (by markers) |
+| The cup, the same, scan 1 | 18 | offered right 3, wrong 15 | the same |
+| Merge_04, cap | 18 | offered right 10, wrong 1; nothing 7 | the same |
+| Merge_05 | 12 | right 12 | right 12 |
+| Merge_01, sheet | 12 | offered right 12 | offered right 12 |
+
+Right is within 0.25 mm of the truth. Seconds of the processor a run, before
+and now: the plate 5.5 and 4.2 (36 runs). Six runs of each, one after the
+other on a busy machine: the sheet 12.1 and 12.6, the cup 10.2 and 9.3,
+Merge_05 7.3 and 7.1. The one click (`bench/revo.mjs oneclick`) places and
+leaves out the same scans, at the same distances, as at K70. The times, the
+one click and the cup's other order were measured before the last of the five
+above went in; it fits nothing more, and only puts more in doubt.
+
+*Made up:* a round table under a cup seen by one scan, the table with a few
+strays seen by the other, 45 draws: 23 placed 6 to 83 mm off before, none
+now, all offered: which turn is right nothing in them tells. Four turned plates, four poses each: 12 placed right, 4 (6 mm
+thick) offered as sheets, before and now. The bench of hard cases (K70,
+`bench/alignhard.mjs`, 120 cases) gives K70's table again, none wrong; its
+scenes with markers were not run whole again after that last one, those
+without were.
+
+None wrong in 36 runs still leaves room for about one in twelve.
+
+- Tests (`test/align.test.js`): "two fits told apart by what passes inside
+  only where the count can tell", "a round table seen under a cup" (one of the
+  23), "of a pair’s samples: the fit two agree on, in doubt where either is",
+  "a plate turned over between scans is found where another fit hides the
+  one passing inside" (offered 61 mm off before, right now). In `test/oneclickscans.test.js`:
+  "the markers’ place is not kept where it passes through the others".
+
 <a id="k59"></a>
 
 ## K59 · A part moved on its mat
